@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Conflict recovery</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:var(--vt)}a:hover{color:var(--ink)}
+.r{font-family:'Space Grotesk',system-ui,sans-serif;color:var(--ink);background:var(--bg);font-size:13px;line-height:1.45;box-sizing:border-box;-webkit-font-smoothing:antialiased;position:relative;overflow:hidden}.r *{box-sizing:border-box}.r :focus-visible,.r .fv{outline:2px solid var(--vi);outline-offset:2px}.r h1,.r h2,.r h3,.r p,.r ol,.r ul,.r dl,.r dd{margin:0;padding:0}.r ol,.r ul{list-style:none}.r h1{font-size:24px;font-weight:800;letter-spacing:-.02em;line-height:1.2}.r h2{font-size:15px;font-weight:800}.r h3{font-size:13px;font-weight:800}
+.mo{font-family:'Roboto Mono',monospace;font-variant-numeric:tabular-nums}.mu{color:var(--mu)}.nw{white-space:nowrap}.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}.eye{font:700 10px 'Roboto Mono',monospace;letter-spacing:.07em;text-transform:uppercase;color:var(--mu)}.fn{font-size:12px;color:var(--mu);line-height:1.5}
+.sh{display:grid;grid-template-columns:196px minmax(0,1fr) 44px;height:100%}.sd{background:var(--card);border-right:1px solid var(--hair);padding:14px 0;display:flex;flex-direction:column;gap:2px}.lg{padding:4px 16px 12px;display:flex;align-items:center;gap:8px;font-weight:800;font-size:14px}.lgm{width:20px;height:20px;border-radius:6px;background:#7c3aed;flex:none}.nav{display:flex;flex-direction:column;gap:2px}.nav a{display:flex;align-items:center;min-height:34px;padding:0 12px;margin:0 8px;border-radius:9px;font-size:13px;font-weight:600;color:var(--ink);text-decoration:none}.nav a[aria-current]{background:var(--lav);color:var(--vt);font-weight:800}
+.tb{height:52px;flex:none;border-bottom:1px solid var(--hair);background:var(--card);display:flex;align-items:center;justify-content:space-between;padding:0 30px;gap:14px}.srch{display:flex;align-items:center;gap:8px;height:32px;padding:0 12px;border:1px solid var(--hair2);border-radius:7px;width:280px;color:var(--mu)}.srch input{border:0;background:transparent;font:500 12.5px 'Space Grotesk',sans-serif;color:var(--ink);flex:1;min-width:0;padding:0}.srch input::placeholder{color:var(--mu);opacity:1}.bdg{padding:4px 9px;border-radius:999px;font:700 10px 'Roboto Mono',monospace;letter-spacing:.06em;color:#ffffff;background:#881337}.ib{display:grid;place-items:center;width:34px;height:34px;border-radius:9px;border:1px solid var(--hair);background:var(--card);color:var(--ink);padding:0;cursor:pointer}.av{display:grid;place-items:center;width:30px;height:30px;border-radius:999px;border:0;background:var(--raised);color:var(--ink);font:700 10px 'Roboto Mono',monospace;cursor:pointer}
+.sp{border-left:1px solid var(--hair);background:var(--card);display:flex;flex-direction:column;align-items:center;gap:12px;padding:16px 0}.sp button{width:28px;height:28px;border-radius:9px;border:0;padding:0;background:#7c3aed;color:#ffffff;font:800 13px 'Space Grotesk',sans-serif;cursor:pointer}.sp span{writing-mode:vertical-rl;transform:rotate(180deg);font:700 10px 'Roboto Mono',monospace;letter-spacing:.07em;text-transform:uppercase;color:var(--mu)}.mn{min-width:0;display:flex;flex-direction:column}.bd{padding:22px 30px 28px;display:flex;flex-direction:column;gap:16px;min-width:0}
+.card{background:var(--card);border:1px solid var(--hair);border-radius:12px;padding:16px 18px;display:flex;flex-direction:column;gap:12px;min-width:0}.ch{display:flex;justify-content:space-between;align-items:center;gap:8px 12px;flex-wrap:wrap}.box{border:1px solid var(--hair);border-radius:10px;padding:10px 12px;display:flex;flex-direction:column;gap:4px;min-width:0}.big{font:700 24px 'Roboto Mono',monospace;letter-spacing:-.02em;line-height:1.2}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:32px;padding:0 13px;border-radius:9px;font:700 12.5px 'Space Grotesk',sans-serif;white-space:nowrap;border:1px solid var(--hair2);background:var(--card);color:var(--ink);text-decoration:none;cursor:pointer}.btn.p{background:var(--pb);border-color:var(--pb);color:var(--pt)}.btn.t{border-color:transparent;background:transparent;color:var(--vt);padding:0 4px}.btn[aria-disabled="true"]{background:var(--raised);border-style:dashed;color:var(--mu);cursor:not-allowed}.btn.p:hover{color:var(--pt)}
+.c{display:inline-flex;align-items:center;gap:5px;padding:1px 8px;border-radius:999px;font-size:11px;font-weight:700;line-height:1.6;border:1px solid var(--hair2);white-space:nowrap;background:var(--raised);color:var(--ink)}.c.ok{color:var(--pos);background:var(--posBg);border-color:var(--posE)}.c.uk{color:var(--amT);background:transparent;border:1.5px dashed var(--amD)}.c.nr{color:var(--mu);background:transparent;border:1.5px dashed var(--hair2);font-style:italic}.c.un{color:var(--neg);background:var(--negBg);border-color:var(--negE);border-radius:4px}.c.dn{color:var(--ink);background:var(--raised);border:1.5px solid var(--ink)}.c.st{color:var(--amT);background:transparent;border:1.5px dotted var(--amD)}.c.z{color:var(--mu)}.c.es{color:var(--amT);background:var(--amBg);border-color:var(--amE)}.c.rq{color:var(--vt);background:var(--lav);border-color:var(--lavE)}
+.nt{display:flex;gap:10px;align-items:flex-start;padding:11px 13px;border-radius:10px;font-size:12.5px;border:1px solid var(--hair);background:var(--raised)}.nt .ic{width:20px;height:20px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-weight:800;font-size:11px;flex:none;border:1.5px solid currentColor}.nt.am{background:var(--amBg);border-color:var(--amE);color:var(--amT)}.nt.rd{background:var(--negBg);border-color:var(--negE);color:var(--neg)}.nt.gr{background:var(--posBg);border-color:var(--posE);color:var(--pos)}
+.mk{display:inline-flex;font:700 10.5px 'Roboto Mono',monospace;color:var(--mkT);background:var(--mkB);border:1px dashed var(--mkE);border-radius:6px;padding:1px 6px;white-space:nowrap}.q{display:inline-flex;font:700 10.5px 'Roboto Mono',monospace;color:var(--amT);background:var(--amBg);border:1px dashed var(--amD);border-radius:6px;padding:1px 6px;white-space:nowrap}
+.r table{border-collapse:collapse;width:100%;table-layout:fixed}.r th{text-align:left;font:700 10px 'Roboto Mono',monospace;letter-spacing:.07em;text-transform:uppercase;color:var(--mu);padding:8px 10px;border-bottom:1px solid var(--hair);white-space:nowrap}.r td{padding:9px 10px;border-bottom:1px solid var(--hair);vertical-align:top;font-size:12.5px}.r td small{display:block;color:var(--mu);font-size:11.5px}
+label.f{display:flex;flex-direction:column;gap:5px;font-size:12px;font-weight:700}.f input,.f select,.f textarea{min-height:36px;border:1px solid var(--hair2);border-radius:8px;background:var(--card);color:var(--ink);font:500 13px 'Space Grotesk',sans-serif;padding:0 10px}.rdo{display:flex;gap:9px;align-items:flex-start;padding:9px 11px;border:1px solid var(--hair);border-radius:9px;font-size:12.5px}.rdo input{accent-color:var(--vi);margin:2px 0 0}
+</style>
+</helmet>
+<div class="r" style="--bg:#f4f4f3;--card:#ffffff;--raised:#f8f8f7;--ink:#18181b;--mu:#5f6368;--hair:#e7e7e4;--hair2:#d4d4d0;--vi:#047857;--vt:#065f46;--lav:#ecfdf5;--lavE:#a7f3d0;--pos:#047857;--posBg:#ecfdf5;--posE:#a7f3d0;--neg:#b91c1c;--negBg:#fef2f2;--negE:#fecaca;--amT:#92400e;--amBg:#fffbeb;--amE:#fcd34d;--amD:#d97706;--dim:rgba(24,24,27,.38);--skel:#e7e7e4;--pb:#7c3aed;--pt:#ffffff;--mkT:#6d28d9;--mkB:#f5f3ff;--mkE:#a78bfa;width:1440px;height:840px">
+<div class="sh">
+<aside class="sd"><div class="lg"><span class="lgm" aria-hidden="true"></span>Axal VC</div><span class="eye" style="padding:6px 20px 4px">HQ</span>
+<nav class="nav" aria-label="HQ"><a href="#">Home</a><a href="#">Deals</a><a href="#">Licences</a><a href="#">Programs</a><a href="#">Funds oversight</a><a href="#">Fund admin</a><a href="#">Contracts</a><a href="#">Team</a><a href="#">Revenue</a><a href="#">Content</a><a href="Main.dc.html" aria-current="page">Platform</a><a href="#">AI agents</a><a href="#">Integration keys</a><a href="#">Support</a><a href="#">Security</a><a href="#">Settings</a></nav></aside>
+<div class="mn">
+<div class="tb"><label class="srch"><span aria-hidden="true">⌕</span><span class="sr">Search StudioOS</span><input type="search" placeholder="Search StudioOS" /></label><div style="display:flex;align-items:center;gap:12px"><span class="bdg">HQ</span><button type="button" class="ib" aria-label="Notifications"><svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"></path><path d="M13.7 21a2 2 0 0 1-3.4 0"></path></svg></button><button type="button" class="av" aria-label="Account menu, [Iris Chen], Super Admin">IC</button></div></div>
+<main class="bd">
+<p class="eye">Platform › Infrastructure › <a href="Main.dc.html">Unresolved operations</a> › <span style="color:var(--ink)">[PR-0192]</span></p>
+<header style="display:flex;justify-content:space-between;align-items:flex-end;gap:16px">
+<div style="display:flex;flex-direction:column;gap:6px"><span class="eye">Case · Packet release</span><h1 class="mo">[PR-0192]</h1><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span class="c st">◷ Your view is out of date</span><span class="c">You saw revision 4 · current is 5</span></div></div>
+<div style="display:flex;gap:8px"><a href="URC-05.dc.html" class="btn">Escalate</a><a href="URC-07.dc.html" class="btn p fv">Reload case</a></div>
+</header>
+<div class="nt rd" role="alert"><span class="ic" aria-hidden="true">!</span><div style="display:flex;flex-direction:column;gap:3px"><b>Not applied: a newer resolution exists.</b><p style="color:var(--ink)">You submitted against case revision 4. <b>[Noor Haddad]</b> recorded revision 5 at <span class="mo">[14:31 UTC]</span>. A submission based on an older revision never replaces a newer one, even when it agrees.</p></div></div>
+<div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px">
+<section class="card" aria-labelledby="cur" style="border:1.5px solid var(--pos)">
+<div class="ch"><h2 id="cur">Recorded · revision 5</h2><span class="c ok">✓ Current</span></div>
+<dl style="display:grid;grid-template-columns:130px minmax(0,1fr);gap:8px 12px;font-size:12.5px">
+<dt class="mu">Outcome</dt><dd><b>Delivered once</b></dd>
+<dt class="mu">Reason code</dt><dd class="mo">[provider_and_independent_match]</dd>
+<dt class="mu">Reference</dt><dd class="mo">[EVR-2293] · dated [18 Dec 2026]</dd>
+<dt class="mu">Recorded by</dt><dd><b>[Noor Haddad]</b> · <span class="mo">[18 Dec 2026] 14:31:08 UTC</span></dd>
+<dt class="mu">Based on</dt><dd class="mo">revision 4</dd>
+</dl>
+</section>
+<section class="card" aria-labelledby="mine" style="border:1.5px dashed var(--hair2);background:var(--raised)">
+<div class="ch"><h2 id="mine">Your submission</h2><span class="c dn">⊘ Not applied</span></div>
+<dl style="display:grid;grid-template-columns:130px minmax(0,1fr);gap:8px 12px;font-size:12.5px">
+<dt class="mu">Outcome</dt><dd><b>Delivered once</b></dd>
+<dt class="mu">Reason code</dt><dd class="mo">[provider_and_independent_match]</dd>
+<dt class="mu">Reference</dt><dd class="mo">[EVR-2291] · dated [18 Dec 2026]</dd>
+<dt class="mu">Submitted by</dt><dd><b>[Iris Chen]</b> · <span class="mo">[18 Dec 2026] 14:33:40 UTC</span></dd>
+<dt class="mu">Based on</dt><dd class="mo">revision 4 · stale</dd>
+</dl>
+<button type="button" class="btn" style="align-self:flex-start">Copy my entry</button>
+</section>
+</div>
+<section class="card" aria-labelledby="next">
+<h2 id="next">What happens next</h2>
+<ul style="display:flex;flex-direction:column;gap:6px;font-size:12.5px">
+<li>· The case keeps revision 5. Your attempt is kept in the history as <span class="c dn">⊘ Not applied</span>, with your name and time.</li>
+<li>· The receipts still settle once: <span class="mo">[rcpt ··11]</span>, <span class="mo">[rcpt ··12]</span> and <span class="mo">[ack ··e4]</span> belong to revision 5's settlement.</li>
+<li>· There is no Resubmit. Reload, read revision 5, then escalate if you disagree with it.</li>
+</ul>
+<div class="box" style="flex-direction:row;gap:10px;align-items:center;border-style:dashed"><span class="eye">aria-live assertive</span><span style="font-size:12.5px">“Not applied. A newer resolution, revision 5, was recorded by [Noor Haddad] at 14:31.”</span></div>
+<span class="mk" style="align-self:flex-start">◇ #10662 · 409 revision_conflict with the current revision in the body</span>
+</section>
+</main>
+</div>
+<aside class="sp" aria-label="Eadwyn"><button type="button" aria-label="Open Eadwyn" aria-expanded="false">E</button><span aria-hidden="true">Eadwyn</span></aside>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":840}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

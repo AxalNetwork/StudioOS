@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Revoke a shared link</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#6d28d9}a:hover{color:#5b21b6}
+.cv{font-family:'Space Grotesk',system-ui,sans-serif;font-size:13px;line-height:1.45;color:var(--ink);background:var(--bg);font-variant-numeric:tabular-nums;position:relative;overflow:hidden;box-sizing:border-box}
+.cv *{box-sizing:border-box}
+.cv h1,.cv h2,.cv h3,.cv p,.cv ul,.cv ol,.cv dl,.cv dd,.cv dt{margin:0;padding:0}
+.cv ul,.cv ol{list-style:none}
+.cv a{color:var(--vt);text-decoration:none}
+.cv :focus-visible,.cv .fv{outline:2px solid var(--vi);outline-offset:2px}
+.mo{font-family:'Roboto Mono',ui-monospace,monospace}
+.mu{color:var(--mu)}
+.eye{font:700 10px 'Roboto Mono',monospace;letter-spacing:.07em;text-transform:uppercase;color:var(--mu)}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:34px;padding:0 14px;border-radius:9px;font:700 12.5px 'Space Grotesk',sans-serif;border:1px solid var(--hair2);background:var(--card);color:var(--ink)!important;white-space:nowrap;cursor:pointer;text-decoration:none!important}
+.btn.p{background:#7c3aed;border-color:#7c3aed;color:#fff!important}
+.btn.x{background:#b91c1c;border-color:#b91c1c;color:#fff!important}
+.cd{background:var(--card);border:1px solid var(--hair);border-radius:12px;padding:16px 18px;display:flex;flex-direction:column;gap:12px;min-width:0}
+.nav a{display:flex;align-items:center;min-height:34px;padding:0 12px;margin:0 8px;border-radius:9px;font-size:13px;font-weight:600;color:var(--ink)}
+.row{display:grid;grid-template-columns:150px minmax(0,1fr);gap:10px;padding:7px 0;border-top:1px solid var(--hair);font-size:12.5px}
+</style>
+</helmet>
+<div class="cv" style="{{ tv }};width:1440px;height:720px">
+<div aria-hidden="true" style="display:grid;grid-template-columns:196px minmax(0,1fr) 44px;height:720px">
+  <aside style="background:var(--card);border-right:1px solid var(--hair);padding:14px 0;display:flex;flex-direction:column;gap:2px">
+    <div style="padding:4px 16px 12px;display:flex;align-items:center;gap:8px;font-weight:800;font-size:14px"><span style="width:20px;height:20px;border-radius:6px;background:#7c3aed"></span>Axal VC</div>
+    <div style="margin:0 8px 10px;min-height:34px;padding:0 10px;border:1px solid var(--hair);border-radius:9px;background:var(--raised);font:600 12.5px 'Space Grotesk',sans-serif;display:flex;justify-content:space-between;align-items:center">[Northwind Labs]<span>▾</span></div>
+    <div class="nav"><sc-for list="{{ nav }}" as="n" hint-placeholder-count="8"><a>{{ n }}</a></sc-for></div>
+  </aside>
+  <div style="min-width:0;display:flex;flex-direction:column">
+    <div style="height:52px;border-bottom:1px solid var(--hair);background:var(--card);display:flex;align-items:center;justify-content:space-between;padding:0 30px"><span style="display:flex;align-items:center;min-height:32px;padding:0 12px;border:1px solid var(--hair2);border-radius:7px;width:280px;color:var(--mu)">Search StudioOS</span><span style="display:grid;place-items:center;width:30px;height:30px;border-radius:999px;background:var(--lav);color:var(--vt);font:700 10px 'Roboto Mono',monospace;box-shadow:0 0 0 2px var(--vi)">MR</span></div>
+    <div style="padding:20px 30px;display:flex;flex-direction:column;gap:16px">
+      <span style="font-weight:700;font-size:12.5px;color:var(--vt)">‹ Learning</span>
+      <div><span class="eye">Learning · /learning/me/evidence</span><h1 style="font-size:24px;font-weight:800">My learning</h1></div>
+      <div style="display:flex;gap:24px;border-bottom:1px solid var(--hair);padding-bottom:10px;font-weight:600;color:var(--mu)"><span>History</span><span>Plan</span><span>Programs</span><span style="color:var(--ink);font-weight:800">Evidence</span></div>
+      <div class="cd" style="height:330px"></div>
+    </div>
+  </div>
+  <div style="border-left:1px solid var(--hair);background:var(--card)"></div>
+</div>
+<div aria-hidden="true" style="position:absolute;inset:0;background:var(--dim)"></div>
+
+<section role="alertdialog" aria-modal="true" aria-labelledby="dt" aria-describedby="dd" style="position:absolute;left:420px;top:150px;width:600px;background:var(--card);border:1px solid var(--hair);border-radius:16px;box-shadow:0 30px 80px rgba(0,0,0,.28);display:flex;flex-direction:column">
+  <header style="padding:18px 22px 12px;display:flex;flex-direction:column;gap:6px">
+    <span class="eye">Shared links · revoke</span>
+    <h2 id="dt" style="font-size:19px;font-weight:800;letter-spacing:-.02em">Revoke the link for [Hiring panel · Example Co]?</h2>
+    <p id="dd" style="font-size:13px;line-height:1.5">It stops working at once. Whoever opens it afterwards is told it cannot be opened, and sees nothing about you or the evidence. Your evidence record does not change, and the link’s history is kept.</p>
+  </header>
+  <div style="padding:0 22px 16px;display:flex;flex-direction:column;gap:12px">
+    <div class="cd" style="background:var(--raised);padding:10px 14px;gap:0">
+      <div class="row" style="border-top:0"><b>Shows</b><span>Assessed mastery · revision 1 · outcome, status and each criterion</span></div>
+      <div class="row"><b>Opened</b><span><span class="mo">[2]</span> times · last <span class="mo" style="white-space:nowrap">[16 Dec 2026 · 14:02]</span></span></div>
+      <div class="row"><b>Would expire</b><span class="mo" style="white-space:nowrap">[24 Dec 2026]</span></div>
+    </div>
+    <div style="display:flex;flex-direction:column;gap:5px">
+      <label for="nt" style="font-weight:700;font-size:12.5px">Note for your history <span class="mu" style="font-weight:500">· optional, only you see it</span></label>
+      <input id="nt" value="[Panel finished its review]" style="min-height:36px;padding:0 12px;border:1px solid var(--hair2);border-radius:9px;background:var(--card);color:var(--ink);font:500 12.5px 'Space Grotesk',sans-serif">
+    </div>
+    <p class="mu" style="font-size:12px">Focus starts on Cancel. Escape closes and returns focus to this row’s Revoke button.</p>
+  </div>
+  <footer style="display:flex;justify-content:flex-end;gap:8px;padding:12px 22px;border-top:1px solid var(--hair);background:var(--raised);border-radius:0 0 16px 16px">
+    <a class="btn fv" href="{{ L.LEV04 }}">Cancel</a>
+    <a class="btn x" href="{{ L.LEV06 }}">Revoke link</a>
+  </footer>
+</section>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"dark":{"editor":"boolean","default":false},"$preview":{"width":1440,"height":720}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const d = !!this.props.dark, s = d ? '-dark' : '', L = {};
+    ['LEV01','LEV02','LEV03','LEV04','LEV05','LEV06','LEV07','LEV08','LEV09','LEV10','LEV11','LEV12'].forEach((k) => { L[k] = k + s + '.dc.html'; });
+    const light = '--bg:#f4f3f7;--card:#ffffff;--raised:#f8f7fb;--ink:#18181b;--mu:#5f5a6b;--hair:#e4e2ea;--hair2:#cbc7d4;--vi:#7c3aed;--vt:#6d28d9;--lav:#f4f0fe;--lavE:#cdbcf7;--pos:#047857;--posBg:#ecfdf5;--posE:#6ee7b7;--neg:#b91c1c;--negBg:#fef2f2;--negE:#f19a9a;--amT:#92400e;--amBg:#fffbeb;--amE:#f0b429;--dim:rgba(24,24,27,.42);--skel:#e9e7ee';
+    const dark = '--bg:#0b1220;--card:#111827;--raised:#1f2937;--ink:#e5e7eb;--mu:#a1a8b3;--hair:#374151;--hair2:#566174;--vi:#a78bfa;--vt:#c4b5fd;--lav:#221d3f;--lavE:#5b4a9e;--pos:#34d399;--posBg:rgba(52,211,153,.1);--posE:rgba(52,211,153,.5);--neg:#f87171;--negBg:rgba(248,113,113,.1);--negE:rgba(248,113,113,.6);--amT:#fcd34d;--amBg:rgba(245,158,11,.1);--amE:rgba(245,158,11,.6);--dim:rgba(3,7,18,.7);--skel:#1f2937';
+    return { tv: d ? dark : light, L, nav: ['Studio', 'Spin-Out Lab', 'Validate', 'Build', 'Raise', 'Grow', 'Network', 'Research'] };
+  }
+}
+</script>
+</body>
+</html>

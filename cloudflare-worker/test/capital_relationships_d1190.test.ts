@@ -341,7 +341,7 @@ test('match: the directory with each fund’s Fit, the caller’s own warm paths
   assert.equal(f.get('alpha').fit.code, 'outside');
   assert.equal(f.get('gen').fit.code, 'fits', 'a generalist fits');
   assert.equal(f.get('eps').fit.code, 'unclear', 'no recorded focus is unclear, never a fit');
-  assert.deepEqual(f.get('beta').warm_paths, [{ name: 'Fixture Friend', title: 'Partner', sentence: 'Fixture Friend works there' }]);
+  assert.deepEqual(f.get('beta').warm_paths, [{ name: 'Fixture Friend', title: 'Partner', sentence: 'Fixture Friend may work there' }]);
   assert.deepEqual(f.get('alpha').warm_paths, [], 'another member’s network is never read');
   assert.ok(!r.text.includes('Fixture Theirs'));
   assert.deepEqual(f.get('beta').in_pipeline, { prospect_id: 40 });

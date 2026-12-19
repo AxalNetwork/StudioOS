@@ -131,6 +131,12 @@ test('each way a consumer can differ from the config has its own state, and fail
     ['dead_letter_differs', [worker()]],
     ['dead_letter_differs', [worker({ dead_letter_queue: 'prod-other-dlq' })]],
     ['retries_differ', [worker({ dead_letter_queue: 'prod-dlq', settings: { max_retries: 10 } })]],
+    // The config names max_retries, and wrangler sends it: a consumer showing none does not carry it.
+    ['retries_differ', [worker({ dead_letter_queue: 'prod-dlq', settings: {} })]],
+    ['retries_differ', [{ type: 'worker', script: SCRIPT, consumer_id: 'c1', dead_letter_queue: 'prod-dlq' }]],
+    // This Worker attached as configured, beside a consumer that would take some of its messages.
+    ['shared', [worker({ dead_letter_queue: 'prod-dlq' }), worker({ script: 'someone-else', consumer_id: 'c9', dead_letter_queue: 'prod-dlq' })]],
+    ['shared', [worker({ dead_letter_queue: 'prod-dlq' }), { type: 'http_pull', consumer_id: 'p1', settings: {} }]],
   ];
   for (const [state, consumers] of cases) {
     const result = await check(rows({ ...healthy(), 'prod-jobs': consumers }), true);
@@ -145,6 +151,9 @@ test('a row whose consumers cannot be read is inconclusive after publication, ne
   delete unread['prod-jobs'];
   assert.deepEqual(await check(rows(unread), true), { status: 'inconclusive', consumers: [{ queue: 'prod-jobs', state: 'unreadable' }, { queue: 'prod-dlq', state: 'attached' }] });
   assert.equal((await check(rows(unread), false)).status, 'verified');
+  // Two consumers for this Worker on one queue: which one carries the settings cannot be told.
+  const twice = { ...healthy(), 'prod-jobs': [worker({ dead_letter_queue: 'prod-dlq' }), worker({ consumer_id: 'c3', dead_letter_queue: 'prod-dlq' })] };
+  assert.deepEqual(await check(rows(twice), true), { status: 'inconclusive', consumers: [{ queue: 'prod-jobs', state: 'unreadable' }, { queue: 'prod-dlq', state: 'attached' }] });
 });
 
 test('a missing queue still stops the release before any consumer is read', async () => {
