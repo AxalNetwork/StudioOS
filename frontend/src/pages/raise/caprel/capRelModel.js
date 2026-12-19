@@ -16,7 +16,7 @@
  * Activity each draw their own read, whose rules are `capRelTabsModel.js`.
  */
 
-import { formatMinorOrCount, majorToMinor } from '../../../lib/money.js';
+import { currencyCode, formatMinorOrCount, majorToMinor, parseMinor } from '../../../lib/money.js';
 import { ventureRef, ventureSearch } from '../../cycles/ventureQuery.js';
 
 export const SLUG = 'capital-relationships';
@@ -182,33 +182,147 @@ const COLUMNS = {
   name: ['name', 'investor', 'investor name', 'full name'],
   email: ['email', 'e-mail', 'email address'],
   firm: ['firm', 'fund', 'company', 'organization'],
-  amount: ['amount', 'check size', 'check', 'commitment'],
   stage: ['stage', 'status in pipeline'],
   notes: ['notes', 'note', 'context'],
 };
 
 /**
+ * D10474 (#10474): the money columns. An indicative check and a commitment are
+ * different figures, so each header names one destination and none is taken
+ * because it comes first. A bare 'Amount' names neither: the member chooses.
+ */
+export const MONEY_COLUMNS = {
+  check: ['check size', 'check'],
+  commitment: ['commitment', 'committed'],
+  currency: ['currency', 'ccy'],
+};
+export const AMBIGUOUS_HEADERS = ['amount'];
+/** What the preview calls each destination. */
+export const DESTINATION_LABEL = {
+  name: 'name', email: 'email', firm: 'firm', stage: 'stage', notes: 'notes',
+  check: 'indicative check', commitment: 'commitment', currency: 'currency', ignore: 'not imported',
+};
+const AMOUNT_CHOICES = ['check', 'commitment', 'ignore'];
+
+/**
+ * A leading symbol the import reads as a currency. `$` stays US dollars, as the
+ * import has always read it; `¥` names two currencies and is never guessed.
+ */
+const SYMBOLS = [['US$', 'USD'], ['CA$', 'CAD'], ['C$', 'CAD'], ['AU$', 'AUD'], ['A$', 'AUD'], ['NZ$', 'NZD'],
+  ['$', 'USD'], ['€', 'EUR'], ['£', 'GBP'], ['₹', 'INR'], ['¥', null]];
+const SHAPE = /^(?:\d{1,3}(?:,\d{3})+|\d{1,3}(?: \d{3})+|\d+)(?:\.\d+)?$/;
+
+/**
+ * One money cell: its digits as plain major-unit text ("25000.50") and the
+ * currency its symbol or code names, or why it cannot be read. Never a number
+ * coerced from text that is not one.
+ */
+export function readMoneyCell(text) {
+  let t = String(text ?? '').trim();
+  if (t === '') return { empty: true };
+  let currency = null;
+  const sym = SYMBOLS.find(([s]) => t.startsWith(s));
+  if (sym) {
+    if (!sym[1]) return { error: `${sym[0]} names more than one currency; add a Currency column` };
+    currency = sym[1];
+    t = t.slice(sym[0].length).trim();
+  } else {
+    const code = /^([A-Za-z]{3})\s*(?=[\d.])/.exec(t) || /(?<=[\d.])\s*([A-Za-z]{3})$/.exec(t);
+    if (code) {
+      currency = currencyCode(code[1].toUpperCase());
+      if (!currency) return { error: `${code[1]} is not a currency code` };
+      t = t.replace(code[0], '').trim();
+    }
+  }
+  if (t.startsWith('-')) return { error: 'An amount cannot be negative' };
+  if (!SHAPE.test(t)) return { error: 'Not an amount the import can read' };
+  return { value: t.replace(/[, ]/g, ''), currency };
+}
+
+/**
+ * D10474: the money columns of a header, each resolved to a destination, with
+ * the member's `choices` ({ [column index]: 'check' | 'commitment' | 'currency' | 'ignore' })
+ * applied. A bare Amount with no choice, or two columns for one destination,
+ * is a question, and no row is read until every question has an answer.
+ */
+export function moneyColumns(header, raw, choices = {}) {
+  const dest = new Map();
+  const questions = [];
+  header.forEach((h, i) => {
+    const fixed = Object.keys(MONEY_COLUMNS).find((k) => MONEY_COLUMNS[k].includes(h));
+    const ambiguous = AMBIGUOUS_HEADERS.includes(h);
+    if (!fixed && !ambiguous) return;
+    const options = fixed === 'currency' ? ['currency', 'ignore'] : AMOUNT_CHOICES;
+    const chosen = choices[i] != null && options.includes(choices[i]) ? choices[i] : null;
+    const d = chosen ?? fixed ?? null;
+    if (!d) { questions.push({ column: i, heading: raw[i], reason: 'ambiguous', options }); return; }
+    dest.set(i, { d, options });
+  });
+  for (const k of Object.keys(MONEY_COLUMNS)) {
+    const cols = [...dest].filter(([, v]) => v.d === k);
+    if (cols.length > 1) for (const [i, v] of cols) questions.push({ column: i, heading: raw[i], reason: 'duplicate', destination: k, options: v.options });
+  }
+  questions.sort((a, b) => a.column - b.column);
+  const at = (k) => [...dest].find(([, v]) => v.d === k)?.[0] ?? -1;
+  return { questions, check: at('check'), commitment: at('commitment'), currency: at('currency'), ignored: [...dest].filter(([, v]) => v.d === 'ignore').map(([i]) => i) };
+}
+
+/**
  * A parsed CSV (`parseCsv`'s rows) as the writer's rows, with the column map
  * it found. Every data row is kept, even an empty-looking one, so the writer
  * reports it as skipped with its own row number rather than it vanishing.
+ *
+ * D10474 (#10474): the indicative check, the commitment and the currency are
+ * three fields. A row carries `check` and `commitment` as plain major-unit
+ * text and `currency` as a code: from the Currency column, else from the
+ * cell's own symbol or code. A cell that cannot be read, or whose symbol
+ * disagrees with the row's currency, is left blank and listed in `problems`.
+ * While a column's destination is a question, `needsMapping` lists it and
+ * `rows` is empty.
  */
-export function importRows(parsed) {
+export function importRows(parsed, choices = {}) {
   if (!Array.isArray(parsed) || parsed.length === 0) return { error: 'The file is empty' };
-  const header = parsed[0].map((h) => String(h || '').trim().toLowerCase());
+  const raw = parsed[0].map((h) => String(h || '').trim());
+  const header = raw.map((h) => h.toLowerCase());
   const map = Object.fromEntries(Object.entries(COLUMNS).map(([k, names]) => [k, header.findIndex((h) => names.includes(h))]));
   if (map.name === -1 && map.email === -1) return { error: 'The header row needs a name or an email column' };
-  const cell = (r, k) => (map[k] >= 0 ? String(r[map[k]] ?? '').trim() : '');
-  const rows = parsed.slice(1).map((r) => {
-    const amount = cell(r, 'amount').replace(/[$,\s]/g, '');
-    return {
-      name: cell(r, 'name'), email: cell(r, 'email'), firm: cell(r, 'firm'), notes: cell(r, 'notes'),
-      ...(cell(r, 'stage') ? { stage: cell(r, 'stage') } : {}),
-      ...(amount !== '' && Number.isFinite(Number(amount)) ? { amount: Number(amount) } : {}),
-    };
+  const money = moneyColumns(header, raw, choices);
+  const used = { ...map, check: money.check, commitment: money.commitment, currency: money.currency };
+  const mapped = Object.entries(used).filter(([, i]) => i >= 0).sort((a, b) => a[1] - b[1])
+    .map(([k, i]) => ({ field: k, column: parsed[0][i], label: DESTINATION_LABEL[k] }));
+  const ignored = parsed[0].filter((_, i) => !Object.values(used).includes(i) && !money.questions.some((q) => q.column === i));
+  if (money.questions.length) return { rows: [], mapped, ignored, problems: [], needsMapping: money.questions };
+  const cell = (r, i) => (i >= 0 ? String(r[i] ?? '').trim() : '');
+  const problems = [];
+  const rows = parsed.slice(1).map((r, n) => {
+    const row = { name: cell(r, map.name), email: cell(r, map.email), firm: cell(r, map.firm), notes: cell(r, map.notes) };
+    if (cell(r, map.stage)) row.stage = cell(r, map.stage);
+    const listed = cell(r, money.currency).toUpperCase();
+    if (listed) {
+      row.currency = listed;
+      if (!currencyCode(listed)) problems.push({ row: n + 1, column: parsed[0][money.currency], value: listed, reason: `${listed} is not a currency code, so this row will be skipped` });
+    }
+    const cells = ['check', 'commitment'].filter((k) => money[k] >= 0).map((k) => ({ k, text: cell(r, money[k]), read: readMoneyCell(cell(r, money[k])) }));
+    for (const c of cells) {
+      if (c.read.error) problems.push({ row: n + 1, column: parsed[0][money[c.k]], value: c.text, reason: `${c.read.error}; left blank` });
+    }
+    const readable = cells.filter((c) => c.read.value != null);
+    if (!row.currency) row.currency = readable.find((c) => c.read.currency)?.read.currency;
+    if (!row.currency) delete row.currency;
+    for (const c of readable) {
+      const column = parsed[0][money[c.k]];
+      if (c.read.currency && row.currency && c.read.currency !== row.currency) {
+        problems.push({ row: n + 1, column, value: c.text, reason: `${c.read.currency} disagrees with the row's currency ${row.currency}; left blank` });
+        continue;
+      }
+      const cur = currencyCode(row.currency);
+      const exact = cur ? parseMinor(c.read.value, cur) : { ok: true };
+      if (!exact.ok) { problems.push({ row: n + 1, column, value: c.text, reason: `${exact.message} Left blank` }); continue; }
+      row[c.k] = c.read.value;
+    }
+    return row;
   });
-  const mapped = Object.entries(map).filter(([, i]) => i >= 0).map(([k, i]) => ({ field: k, column: parsed[0][i] }));
-  const ignored = parsed[0].filter((_, i) => !Object.values(map).includes(i));
-  return { rows, mapped, ignored };
+  return { rows, mapped, ignored, problems, needsMapping: [] };
 }
 
 export const chunks = (rows, size = IMPORT_CHUNK) => Array.from({ length: Math.ceil(rows.length / size) }, (_, i) => rows.slice(i * size, (i + 1) * size));
