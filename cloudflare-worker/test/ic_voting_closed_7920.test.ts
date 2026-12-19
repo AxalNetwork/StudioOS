@@ -40,7 +40,9 @@ function freshDb() {
       outcome TEXT, created_by INTEGER, decided_at TEXT, dd_case_id INTEGER,
       created_at TEXT NOT NULL DEFAULT (datetime('now')),
       updated_at TEXT NOT NULL DEFAULT (datetime('now')),
-      company_id INTEGER
+      company_id INTEGER,
+      -- D10465: recording stores the meeting the decision was taken in.
+      meeting_id INTEGER
     );
     CREATE TABLE ic_votes (
       id INTEGER PRIMARY KEY AUTOINCREMENT, ic_decision_id INTEGER NOT NULL,
