@@ -314,3 +314,70 @@ test('#5460 leave warning keeps an edited draft open until local edits are disca
     assert.match(page.text(), /preparation/i);
   }, scenario(actor, tools));
 });
+
+// #5460 acceptance: session expiry and duplicate clicks keep identities and retries safe.
+const saveButton = (page) => page.nodes().find((node) => node.tagName === 'BUTTON' && typeof page.props(node)?.onClick === 'function'
+  && ['Save changes', 'Saving…', 'Check save outcome'].includes(page.props(node).children));
+
+test('#5460 a session that expires during a save signs in again here, saves nothing more, and retries the same operation', async (t) => {
+  // Mutations checked: the save's failure read as settled (no "Check save outcome", the operation key dropped, so a
+  // retry after signing in would write a second revision); autosave not stopped by the failure (a second PATCH).
+  const patches = [];
+  let expired = true;
+  t.mock.method(globalThis, 'fetch', async (raw, init) => {
+    assert.equal(urlOf(raw).pathname, '/api/admin/deals/' + A);
+    if (init.method !== 'PATCH') return Response.json(detail(A, 1, { title: 'Original' }));
+    patches.push(JSON.parse(init.body));
+    return expired ? bad(401, 'session_expired') : saved(A, 2);
+  });
+  await withPage('/admin/deals/' + A, async (page) => {
+    location.pathname = '/admin/deals/' + A;
+    localStorage.setItem('token', 'synthetic-token');
+    await change(page, 'Title', 'Edited before expiry');
+    // The debounce timer the failure re-arms is scheduled under the mocked clock, so ticking it proves nothing fires.
+    t.mock.timers.enable({ apis: ['setTimeout'] });
+    try {
+      await page.click('Save changes');
+      await act(async () => { t.mock.timers.tick(5_000); });
+    } finally { t.mock.timers.reset(); }
+    await page.flush();
+    assert.equal(patches.length, 1, 'nothing autosaves after the session expired');
+    assert.equal(localStorage.getItem('token'), null, 'the expired token is cleared');
+    assert.match(String(location.href), /^\/login\?/, 'the tab is sent to sign in again');
+    assert.match(String(location.href), /next=%2Fadmin%2Fdeals%2Fdraft-test-a/, 'and comes back to this draft');
+    assert.match(page.text(), /The outcome could not be confirmed/);
+    assert.equal(page.props(saveButton(page)).children, 'Check save outcome');
+    expired = false;
+    await page.click('Check save outcome');
+    assert.equal(patches.length, 2);
+    assert.deepEqual(patches[1], patches[0], 'the retry is the same operation: same key, same revision, same change');
+    assert.match(page.text(), /Private revision 2/);
+  });
+});
+
+test('#5460 a second click on Save while one is in flight sends nothing more, and one revision follows', async (t) => {
+  // Mutations checked: useDraftFlight's in-flight guard removed (two PATCHes, two operation keys); Save left enabled
+  // while busy.
+  const first = defer();
+  const patches = [];
+  t.mock.method(globalThis, 'fetch', async (raw, init) => {
+    assert.equal(urlOf(raw).pathname, '/api/admin/deals/' + A);
+    if (init.method !== 'PATCH') return Response.json(detail(A, 1, { title: 'Original' }));
+    patches.push(JSON.parse(init.body));
+    return first.promise;
+  });
+  await withPage('/admin/deals/' + A, async (page) => {
+    await change(page, 'Title', 'Once');
+    const onClick = page.props(saveButton(page)).onClick;
+    await act(async () => { onClick(); onClick(); });
+    await act(async () => page.props(saveButton(page)).onClick());
+    assert.equal(patches.length, 1, 'one PATCH for three clicks');
+    assert.equal(page.props(saveButton(page)).disabled, true, 'Save is disabled while the save is in flight');
+    assert.equal(page.props(saveButton(page)).children, 'Saving…');
+    await act(async () => first.resolve(saved(A, 2)));
+    await page.flush();
+    assert.equal(patches.length, 1);
+    assert.match(page.text(), /Private revision 2/);
+    assert.equal(page.props(saveButton(page)).disabled, true, 'nothing left to save');
+  });
+});
