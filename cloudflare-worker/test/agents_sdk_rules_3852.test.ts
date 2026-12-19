@@ -120,7 +120,7 @@ const CLASSIFIED: [RegExp, string][] = [
   [/^\.\/skills$/, 'D4555 (#4555): the skill parser and manifest source, imported only by services/agents/skillsSdk.ts over the D1-authorized run manifest'],
   [/^\.\/mcp(?:\/|$)|^\.\/agent-tools$|^\.\/skills\/tools(?:\/|$)|^\.\/experimental\/webmcp$/, 'tools and tool servers: not in v1'],
   [/^\.\/experimental\/channels(?:\/|$)|^\.\/voice(?:\/|$)/, 'channels and voice: not in v1'],
-  [/^\.\/(?:types|client|routing|streams|context|sessions|tasks|lifecycle|observability|react|websockets|state|schedule|queue|schedules|schedules\/parser|workflows|tsconfig|vite)$/, 'the framework\'s own parts and client: not imported'],
+  [/^\.\/(?:types|client|routing|streams|context|sessions|tasks|lifecycle|observability|observability\/pi|internal|react|websockets|state|schedule|queue|schedules|schedules\/parser|workflows|tsconfig|vite)$/, 'the framework\'s own parts and client: not imported'],
 ];
 
 test('rule 2: the runtime imports only Agent and getAgentByName from the package root; every subpath of the pinned package is classified', () => {
