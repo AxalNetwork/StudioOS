@@ -32,7 +32,7 @@ const TABLES = ['users', 'super_admins', 'user_sessions', 'activity_logs', 'vc_f
 const SCHEMA = TABLES.map((t) => stripForeignKeys(tableFromBaseline(baseline, t))).join('\n')
   + '\nCREATE UNIQUE INDEX idx_fund_report_periods_fund_period ON fund_report_periods(fund_id, period);\n'
   + ['312_fund_call_ledger.sql', '417_fund_position_valuations.sql', '418_fund_ledger.sql', '472_entity_bank_accounts.sql',
-    '473_fund_management_fees.sql', '474_mercury_entity_connections.sql', '476_fund_report_drafts.sql', '483_mercury_not_ours.sql'].map(mig).join('\n');
+    '473_fund_management_fees.sql', '474_mercury_entity_connections.sql', '476_fund_report_drafts.sql', '483_mercury_not_ours.sql', '202611152336_6238_capital_call_amendments.sql'].map(mig).join('\n');
 
 const SECRET = ['d712', 'pr2', 'fixture', 'secret'].join('-');
 const ADMIN = 1, SUPER2 = 3, LP_A = 5, LP_B = 6, LP_C = 7;
