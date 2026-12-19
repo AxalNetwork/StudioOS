@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Partial realization (dark)</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:var(--vt)}a:hover{color:var(--ink)}
+.r{font-family:'Space Grotesk',system-ui,sans-serif;color:var(--ink);background:var(--bg);font-size:13px;line-height:1.45;box-sizing:border-box}.r *{box-sizing:border-box}
+.mo{font-family:'Roboto Mono',monospace;font-variant-numeric:tabular-nums}.mu{color:var(--mu)}
+.eye{font-family:'Roboto Mono',monospace;font-size:10.5px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--mu)}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:32px;padding:0 13px;border-radius:9px;border:1px solid var(--hair2);background:var(--card);color:var(--ink);font:700 12.5px 'Space Grotesk',sans-serif;text-decoration:none;cursor:pointer;white-space:nowrap}
+.btn.p{background:#7c3aed;border-color:#7c3aed;color:#fff}.btn.t{border-color:transparent;background:transparent;color:var(--vt);padding:0 4px}.btn.x{background:var(--raised);border:1.5px dashed var(--hair2);color:var(--mu);cursor:not-allowed}
+.tg{display:inline-flex;align-items:center;gap:5px;padding:1px 8px;border-radius:999px;font-size:11px;font-weight:700;border:1px solid;white-space:nowrap}
+.ok{color:var(--pos);background:var(--posBg);border-color:var(--posE)}.am{color:var(--amT);background:var(--amBg);border-color:var(--amE)}.ng{color:var(--neg);background:var(--negBg);border-color:var(--negE)}.vo{color:var(--ink);background:var(--raised);border-color:var(--hair2)}.vi{color:var(--vt);background:var(--lav);border-color:var(--lavE)}.nr{color:var(--mu);background:transparent;border:1px dashed var(--mu);font-style:italic}.dn{color:var(--ink);background:var(--raised);border:1.5px solid var(--ink)}
+.mk{font-family:'Roboto Mono',monospace;font-size:10.5px;font-weight:700;color:var(--vt);border:1.5px dashed #7c3aed;border-radius:6px;padding:1px 6px;white-space:nowrap}.fl{font-family:'Roboto Mono',monospace;font-size:10.5px;font-weight:700;color:var(--amT);background:var(--amBg);border:1.5px solid var(--amD);border-radius:6px;padding:1px 6px;white-space:nowrap}
+table{border-collapse:collapse;width:100%;table-layout:fixed}th{text-align:left;font-size:11px;color:var(--mu);font-weight:700;padding:8px 12px;border-bottom:1px solid var(--hair);background:var(--raised)}td{padding:10px 12px;border-bottom:1px solid var(--hair);vertical-align:top;font-size:12.5px}
+td.mo{white-space:nowrap}
+.card{background:var(--card);border:1px solid var(--hair);border-radius:12px}
+.sd a{display:flex;align-items:center;min-height:34px;padding:0 12px;border-radius:9px;color:var(--ink);text-decoration:none;font-weight:600;font-size:13px}.sd a[aria-current]{background:var(--lav);color:var(--vt);font-weight:800}
+.zn{display:flex;gap:4px;border-bottom:1px solid var(--hair)}.zn a{padding:8px 12px;color:var(--mu);text-decoration:none;font-weight:600;border-bottom:2px solid transparent;margin-bottom:-1px}.zn a[aria-current]{color:var(--ink);font-weight:800;border-color:var(--vi)}
+.nt{display:flex;gap:10px;align-items:flex-start;padding:11px 13px;border-radius:10px;font-size:12.5px;border:1px solid var(--hair2);background:var(--raised)}
+</style>
+</helmet>
+<div class="r" style="color-scheme:dark;--bg:#121117;--card:#1b1a22;--raised:#22212b;--ink:#f4f3f7;--mu:#aaa4b6;--hair:#2e2c38;--hair2:#3d3a49;--vi:#a78bfa;--vt:#c4b5fd;--lav:#2a2440;--lavE:#4c3d80;--pos:#34d399;--posBg:#0f2a22;--posE:#1f5c47;--neg:#f87171;--negBg:#2e1416;--negE:#6b2a2e;--amT:#fbbf24;--amBg:#2b2210;--amE:#7a5a14;--amD:#f59e0b;--skel:#2e2c38;width:1440px;height:920px;overflow:hidden;display:grid;grid-template-columns:196px minmax(0,1fr) 44px"><aside class="sd" style="background:var(--card);border-right:1px solid var(--hair);padding:14px 8px;display:flex;flex-direction:column;gap:2px"><div style="display:flex;align-items:center;gap:8px;font-weight:800;font-size:14px;padding:4px 8px 12px"><span aria-hidden="true" style="width:20px;height:20px;border-radius:6px;background:#7c3aed"></span>Axal VC</div><nav aria-label="Workspace" style="display:flex;flex-direction:column;gap:2px"><a href="#">Studio</a><a href="#">Spin-Out Lab</a><a href="#">Deals</a><a href="PRD-01D.dc.html" aria-current="page">Portfolio</a><a href="#">Axal VC Fund</a><a href="#">Fund</a><a href="#">Network</a><a href="#">Research</a><a href="#">Trust</a></nav></aside>
+<div style="display:flex;flex-direction:column;min-width:0">
+<header style="height:52px;flex:none;display:flex;align-items:center;justify-content:space-between;padding:0 30px;background:var(--card);border-bottom:1px solid var(--hair)"><label style="width:280px;height:32px;border:1px solid var(--hair2);border-radius:8px;display:flex;align-items:center;gap:8px;padding:0 10px;color:var(--mu)"><span aria-hidden="true">⌕</span><span style="position:absolute;left:-9999px">Search</span><input type="search" placeholder="Search StudioOS" style="border:0;background:transparent;font:500 12.5px 'Space Grotesk',sans-serif;color:var(--ink);width:100%;outline:none"></label><div style="display:flex;align-items:center;gap:12px"><button type="button" class="btn" aria-label="Notifications" style="width:32px;padding:0"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"></path><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"></path></svg></button><button type="button" aria-label="Account menu: [Investor]" style="width:32px;height:32px;border-radius:50%;border:0;background:var(--lav);color:var(--vt);font:800 11px 'Space Grotesk',sans-serif;cursor:pointer">IN</button></div></header>
+<main style="padding:22px 30px;display:flex;flex-direction:column;gap:16px;min-height:0">
+<div style="display:flex;justify-content:space-between;align-items:flex-end;gap:16px">
+<div style="display:flex;flex-direction:column;gap:4px"><nav aria-label="Breadcrumb" style="font-size:12px;display:flex;gap:6px"><a href="PRD-01D.dc.html">Portfolio</a><span aria-hidden="true">›</span><span>[Sample Co]</span><span aria-hidden="true">›</span><a href="PRD-02D.dc.html">Support</a><span aria-hidden="true">›</span><b>Partial exit</b></nav><h1 style="margin:0;font-size:24px;font-weight:800;letter-spacing:-.02em">Partial exit of [25%] of [Sample Co]</h1><p class="mu" style="margin:0;font-size:13px">Each step is its own record. An offer is not a response, an estimate is not proceeds, and a recommendation is not a settlement.</p></div>
+<span class="mo mu" style="font-size:11.5px">As of [1 Feb 2027]</span>
+</div>
+<nav class="zn" aria-label="[Sample Co]"><a href="#">Overview</a><a href="#">Financials</a><a href="#">Reports</a><a href="PRD-02D.dc.html" aria-current="page">Support</a><a href="#">Activity</a></nav>
+<section class="card" aria-labelledby="ch" style="overflow:hidden">
+<div style="display:flex;justify-content:space-between;align-items:center;padding:12px 16px"><h2 id="ch" style="margin:0;font-size:14px;font-weight:800">The records, in order</h2><span class="mk">◇ #10457 · proceeds in minor units</span></div>
+<table><thead><tr><th scope="col" style="width:200px;padding-left:16px">Record</th><th scope="col" style="width:150px">Amount</th><th scope="col" style="width:160px">Date</th><th scope="col" style="width:170px">By</th><th scope="col">State</th></tr></thead>
+<tbody>
+<tr><td style="padding-left:16px"><b>Offer</b></td><td class="mo">[$410,000]</td><td class="mo">[5 Dec 2026]</td><td>[Buyer fund]</td><td><span class="tg vo"><span aria-hidden="true">◉</span>Received</span></td></tr>
+<tr><td style="padding-left:16px"><b>Estimate</b></td><td class="mo">[$400,000]</td><td class="mo">[9 Dec 2026]</td><td>[Investor]</td><td><span class="tg vo"><span aria-hidden="true">≈</span>Estimate only</span></td></tr>
+<tr><td style="padding-left:16px"><b>Human review</b></td><td class="mu">No amount</td><td class="mo">[12 Jan 2027]</td><td>[Investor C]</td><td><span class="tg ok"><span aria-hidden="true">✓</span>Approved for the committee</span></td></tr>
+<tr><td style="padding-left:16px"><b>Committee recommendation</b></td><td class="mu">No amount</td><td class="mo">[19 Jan 2027]</td><td>Investment committee</td><td><span class="tg ok"><span aria-hidden="true">✓</span>Recommended: sell [25%]</span></td></tr>
+<tr><td style="padding-left:16px"><b>Response to the offer</b></td><td class="mu">No amount</td><td class="mo">[20 Jan 2027]</td><td>[Investor]</td><td><span class="tg ok"><span aria-hidden="true">✓</span>Accepted</span></td></tr>
+<tr><td style="padding-left:16px"><b>Settlement</b></td><td class="mo">[$400,000] net</td><td class="mo">[29 Jan 2027]</td><td>[Buyer fund]</td><td><span class="tg ok"><span aria-hidden="true">✓</span>Settled</span></td></tr>
+<tr><td style="padding-left:16px"><b>Proceeds received</b></td><td class="mo">[$380,000]</td><td class="mo">[29 Jan 2027]</td><td>Bank confirmation</td><td><span class="tg ok"><span aria-hidden="true">✓</span>Received once</span></td></tr>
+<tr><td style="padding-left:16px;border-bottom:0"><b>Held in escrow</b></td><td class="mo" style="border-bottom:0">[$20,000]</td><td class="mo" style="border-bottom:0">Due [29 Jul 2027]</td><td style="border-bottom:0">[Buyer fund]</td><td style="border-bottom:0"><span class="tg am"><span aria-hidden="true">◐</span>Not received yet</span></td></tr>
+</tbody></table>
+</section>
+<div class="nt" role="status"><span aria-hidden="true" style="font-weight:800">=</span><div><b>Duplicate confirmation matched.</b> [Buyer fund]'s settlement confirmation arrived twice on <span class="mo">[29 Jan 2027]</span>. The second matched the same settlement and created no extra proceeds event. Proceeds stay <span class="mo">[$380,000]</span>.</div></div>
+<div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px">
+<section class="card" aria-labelledby="po" style="padding:14px 16px;display:flex;flex-direction:column;gap:8px">
+<h2 id="po" style="margin:0;font-size:14px;font-weight:800">The position now</h2>
+<div style="display:flex;justify-content:space-between;font-size:12.5px"><span>Sold</span><span class="mo">[25%]</span></div>
+<div style="display:flex;justify-content:space-between;font-size:12.5px"><span>Held</span><span class="mo">[75%]</span></div>
+<div style="display:flex;justify-content:space-between;font-size:12.5px"><span>Next check</span><span class="mo">[31 Mar 2027] · [Investor]</span></div>
+</section>
+<section class="card" aria-labelledby="ob" style="padding:14px 16px;display:flex;flex-direction:column;gap:8px">
+<h2 id="ob" style="margin:0;font-size:14px;font-weight:800">Obligations from this exit</h2>
+<div style="display:flex;justify-content:space-between;gap:8px;font-size:12.5px"><span>Information rights on the sold shares</span><span class="tg ok"><span aria-hidden="true">→</span>Transferred to [Buyer fund]</span></div>
+<div style="display:flex;justify-content:space-between;gap:8px;font-size:12.5px"><span>Escrow release of <span class="mo">[$20,000]</span></span><span class="tg am"><span aria-hidden="true">◐</span>Open · [Investor]</span></div>
+<div style="display:flex;justify-content:space-between;gap:8px;font-size:12.5px"><span>Brief shared with [Advisor]</span><span class="tg dn"><span aria-hidden="true">⊘</span>Grant ended [8 Jan 2027]</span></div>
+</section>
+</div>
+<div style="display:flex;justify-content:flex-end;gap:8px"><a href="PRD-05D.dc.html" class="btn">View the decision memo</a><a href="PRD-01D.dc.html" class="btn p">Back to the review queue</a></div>
+</main>
+
+</div>
+<aside aria-label="Eadwyn" style="background:var(--card);border-left:1px solid var(--hair);display:flex;flex-direction:column;align-items:center;gap:12px;padding:16px 0"><button type="button" aria-label="Open Eadwyn: Ask about this exit" aria-expanded="false" style="width:28px;height:28px;border-radius:8px;border:0;background:#7c3aed;color:#fff;font:800 13px 'Space Grotesk',sans-serif;cursor:pointer">E</button><span aria-hidden="true" class="mo" style="writing-mode:vertical-rl;font-size:10.5px;font-weight:700;letter-spacing:.1em;color:var(--mu)">ASK</span></aside>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":920}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

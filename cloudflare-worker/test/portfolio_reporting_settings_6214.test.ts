@@ -72,12 +72,12 @@ function synchronizeRuleReads(w: ReturnType<typeof world>) {
  w.env.DB={...original,prepare(sql:string){
   const statement=original.prepare(sql);
   if(!sql.startsWith('SELECT h.*,u.name AS updated_by_name'))return statement;
-  const wrapped={...statement,bind(...values:any[]){statement.bind(...values);return wrapped;},async all(){
+  const make = (statement: any): any => { const wrapped={...statement,bind(...values:any[]){return make(statement.bind(...values));},async all(){
    const result=await statement.all();joined+=1;
    if(joined<=2){if(joined===2)release();await barrier;}
    return result;
   }};
-  return wrapped;
+  return wrapped; }; return make(statement);
  }};
 }
 test('concurrent saves compare and insert atomically; only one revision wins',async()=>{

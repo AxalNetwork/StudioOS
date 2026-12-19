@@ -8,7 +8,7 @@ import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
 import { Hono } from 'hono';
 import { SignJWT } from 'jose';
-import { d1Over } from './_d1_sqlite.mjs';
+import { d1Over, patchStatement } from './_d1_sqlite.mjs';
 import { loadSchema } from './_schema_once.mjs';
 import { withThrownResponses } from '../src/util/thrownResponse.ts';
 
@@ -74,12 +74,12 @@ test('an omitted save also preserves an opt-out that reaches the database just b
     // The opt-out lands just before the upsert runs, whether the route runs it alone or in a batch.
     const optOut = () => db.exec('UPDATE investor_profiles SET contribute_to_signals = 0 WHERE user_id = 2');
     env.DB = { ...original, prepare(sql: string) {
-      const statement = original.prepare(sql);
-      if (!sql.includes('INSERT INTO investor_profiles')) return statement;
-      const run = statement.run;
-      statement.run = async () => { optOut(); return run(); };
-      (statement as any).profileUpsert = true;
-      return statement;
+      return patchStatement(original.prepare(sql), (statement: any) => {
+        if (!sql.includes('INSERT INTO investor_profiles')) return;
+        const run = statement.run;
+        statement.run = async () => { optOut(); return run(); };
+        (statement as any).profileUpsert = true;
+      });
     }, async batch(statements: any[]) {
       if (statements.some((st) => st?.profileUpsert)) optOut();
       return original.batch(statements);

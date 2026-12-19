@@ -123,6 +123,8 @@ export default function ProfileZone({ profileApi = api, draftApi = advisorProfil
   const [note, setNote] = useState(null);
   const [notice, setNotice] = useState(null);
   const [staleRead, setStaleRead] = useState(null);
+  // An explicit Reload after a conflict: `{ phase: 'loading' | 'error' | 'refused' }`, null when idle.
+  const [reloadRead, setReloadRead] = useState(null);
   const [dialog, setDialog] = useState(null);
   const [toast, setToast] = useState(null);
   const navigate = useNavigate();
@@ -161,6 +163,7 @@ export default function ProfileZone({ profileApi = api, draftApi = advisorProfil
   const load = useCallback(async () => {
     const generation = ++readGeneration.current;
     setStaleRead(null);
+    setReloadRead(null);
     setState((c) => ({ ...c, loading: true, error: '' }));
     setNotice(null);
     let profile;
@@ -188,7 +191,7 @@ export default function ProfileZone({ profileApi = api, draftApi = advisorProfil
   const edits = editsOf(basis, draft);
   const unsaved = Object.keys(edits).length > 0;
   const asTyped = { ...(saved?.profile || published || {}), ...edits };
-  const paused = phase === 'stale' || phase === 'unreadable' || phase === 'loading';
+  const paused = phase === 'stale' || phase === 'unreadable' || phase === 'loading' || reloadRead?.phase === 'loading';
   // The Changed tags: the form against the published profile, as typed.
   const changed = published ? changedKeys(published, asTyped) : [];
   // What Publish would apply: the SAVED draft against the published profile.
@@ -228,6 +231,34 @@ export default function ProfileZone({ profileApi = api, draftApi = advisorProfil
       if (generation !== readGeneration.current) return;
       setStaleRead({ phase: [401, 403].includes(err?.status) ? 'refused' : 'error' });
     }
+  };
+
+  // Reload after a conflict (S39, #9816). Unlike `load`, nothing is replaced
+  // until BOTH authoritative reads succeed: until then, and when either fails,
+  // the typed text, its basis, the conflict and its kept edits stay, and Try
+  // again only reads. The form is read-only while the reads are out, and a
+  // later load, Discard or unmount fences a late reply.
+  const reloadConflict = async () => {
+    const generation = ++readGeneration.current;
+    setReloadRead({ phase: 'loading' });
+    let profile;
+    let current = null;
+    try {
+      profile = (await profileApi.getMyAdvisor()) || null;
+      // No advisor row means no draft route can answer, as in `load`.
+      if (profile) current = (await draftApi.get())?.draft || null;
+    } catch (err) {
+      if (generation !== readGeneration.current) return;
+      setReloadRead({ phase: [401, 403].includes(err?.status) ? 'refused' : 'error' });
+      return;
+    }
+    if (generation !== readGeneration.current) return;
+    setReloadRead(null);
+    setStaleRead(null);
+    setNotice(null);
+    setState({ loading: false, error: '', profile });
+    setDraftRead({ phase: 'ready', draft: current });
+    seed(current ? current.profile : profile);
   };
 
   const failed = (kind, err, what) => {
@@ -303,6 +334,7 @@ export default function ProfileZone({ profileApi = api, draftApi = advisorProfil
     readGeneration.current += 1;
     // A failed DELETE must not leave a cancelled detail read "Checking…".
     setStaleRead((r) => r?.phase === 'loading' ? { phase: 'error' } : r);
+    setReloadRead((r) => r?.phase === 'loading' ? { phase: 'error' } : r);
     setBusy('discard');
     setNotice(null);
     try {
@@ -393,11 +425,22 @@ export default function ProfileZone({ profileApi = api, draftApi = advisorProfil
           ) : null}
           {notice?.kind === 'conflict' ? (
             <DraftNotice title="This draft changed somewhere else." testid="profile-conflict"
-              action={<button type="button" className={ghostButtonClass} onClick={load}>Reload draft</button>}>
+              action={<button type="button" className={ghostButtonClass} onClick={reloadConflict} disabled={reloadRead?.phase === 'loading' || Boolean(busy)}
+                data-testid="profile-conflict-reload">Reload draft</button>}>
               Reload the draft to see the latest. Your edits here are kept below so you can copy them.
               <span className="mt-1 block font-mono text-[11.5px]" data-testid="profile-conflict-kept">
-                {Object.keys(notice?.kept || {}).map((k) => `${LABELS[k]}: ${shownValue(notice?.kept, k)}`).join(' · ') || 'No unsaved edits.'}
+                {/* EX-20 A (owner, 10 Dec): the kept line follows later typing, so it is the live edits, not the snapshot. */}
+                {Object.keys(edits).map((k) => `${LABELS[k]}: ${shownValue(edits, k)}`).join(' · ') || 'No unsaved edits.'}
               </span>
+              {reloadRead?.phase === 'loading' ? <span role="status" className="block" data-testid="profile-conflict-reloading">Reloading the draft…</span>
+                : reloadRead?.phase === 'error' || reloadRead?.phase === 'refused' ? (
+                  <div className="mt-2" data-testid="profile-conflict-reload-unreadable">
+                    <DataState state={reloadRead?.phase === 'refused' ? 'refused' : 'unavailable'} announce="always"
+                      claim="The draft could not be reloaded. Your text is kept and nothing was replaced."
+                      reason="The latest draft and published profile were not both read."
+                      onRetry={reloadRead?.phase === 'error' ? reloadConflict : undefined} retryLabel="Try again" />
+                  </div>
+                ) : null}
             </DraftNotice>
           ) : null}
           {notice?.kind === 'saveFailed' ? (

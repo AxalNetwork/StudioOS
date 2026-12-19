@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>EAX-09 Missing data contracts and owner questions</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#6d28d9;text-underline-offset:2px}a:hover{color:#7c3aed}
+h1,h2,p,ol,ul{margin:0;padding:0}ol,ul{list-style:none}
+.mo{font-family:'Roboto Mono',monospace}
+.eye{font:700 10px 'Roboto Mono',monospace;letter-spacing:.07em;text-transform:uppercase;color:#5f5a68}
+.cs{background:#ffffff;border:1px solid #e4e2ea;border-radius:12px;padding:16px 18px;display:flex;flex-direction:column;gap:10px;box-sizing:border-box;min-width:0}
+.mk{display:inline-flex;align-items:center;gap:4px;padding:0 6px;border-radius:5px;font:700 10.5px 'Roboto Mono',monospace;line-height:1.7;color:#6d28d9;background:#f4f0fe;border:1px solid #ddd2fb;white-space:nowrap}
+.fl{display:inline-flex;align-items:center;gap:4px;padding:0 6px;border-radius:5px;font:700 10.5px 'Roboto Mono',monospace;line-height:1.7;color:#92400e;background:#fffbeb;border:1px solid #fcd34d;white-space:nowrap}
+.dc{display:grid;grid-template-columns:150px minmax(0,1fr);gap:12px;padding:9px 0;border-top:1px solid #e4e2ea;font-size:12.5px;line-height:1.5}
+.ok{display:grid;grid-template-columns:18px minmax(0,1fr);gap:6px;font-size:12.5px;line-height:1.5}
+</style>
+</helmet>
+<div style="width:1440px;height:720px;overflow:hidden;box-sizing:border-box;background:#f4f3f7;color:#18181b;font-family:'Space Grotesk',system-ui,sans-serif;font-size:13px;line-height:1.45;padding:40px 44px;display:flex;flex-direction:column;gap:20px">
+  <div style="display:flex;flex-direction:column;gap:6px;max-width:1100px">
+    <span class="eye">EAX-09 · handoff · for owner review, then design/incoming, before any UI is built</span>
+    <h1 style="font-size:26px;font-weight:800;letter-spacing:-.02em">Missing data contracts and owner questions</h1>
+    <p style="font-size:13.5px;color:#5f5a68">One read-only Worker explanation over the existing grant, subscription, order, usage and refund records. No second money or entitlement ledger. Nothing here authorises a live change, purchase, message or deployment.</p>
+  </div>
+
+  <div style="display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:16px;align-items:start">
+    <section class="cs" aria-labelledby="d1">
+      <h2 id="d1" style="font-size:15px;font-weight:800">Data contracts not on main <span class="mk"><span aria-hidden="true">◆</span>backend</span></h2>
+      <ul>
+        <li class="dc"><span><span class="mk"><span aria-hidden="true">◆</span>#10656</span></span><span><b>Access explanation for one tool:</b> each source with kind, effective from and to, state, payer shown as you or another party, governing policy version, and the time it was read. Drawn on EAX-01, EAX-02.</span></li>
+        <li class="dc"><span><span class="mk"><span aria-hidden="true">◆</span>#10656</span></span><span><b>Charge explanation for one order:</b> dated events, invoice and credit-note references, refund requested and settled as separate dates, and whether the net reconciles to the invoice or no invoice is available. EAX-03.</span></li>
+        <li class="dc"><span><span class="mk"><span aria-hidden="true">◆</span>#10656</span></span><span><b>Usage hold states per hold:</b> reserved, consumed, released and unconfirmed, with their sum checked. EAX-02, EAX-03.</span></li>
+        <li class="dc"><span><span class="mk"><span aria-hidden="true">◆</span>#10656</span></span><span><b>Scoped support reference:</b> a safe reference tied to a section, so a request carries no records. EAX-04.</span></li>
+        <li class="dc"><span><span class="mk"><span aria-hidden="true">◆</span>#5059</span></span><span><b>Licence as an entitlement source</b>, granting Validate + Build tools and no higher, with an end date and a payer other than the member. A Spin-Out Lab licence does not grant the founder lens on main today.</span></li>
+        <li class="dc"><span><span class="mk"><span aria-hidden="true">◆</span>#4653</span></span><span><b>Governing policy version</b> for a purchased entitlement and for a refund.</span></li>
+        <li class="dc"><span><span class="mk"><span aria-hidden="true">◆</span>#10440</span> <span class="mk"><span aria-hidden="true">◆</span>#9857</span></span><span><b>Event precedence:</b> success, refund and late-update orderings; a late event never restores a terminated entitlement. EAX-07.</span></li>
+        <li class="dc"><span><span class="mk"><span aria-hidden="true">◆</span>#10438</span></span><span><b>Billing identity on the order</b>, so an invoice renders for its own payer only.</span></li>
+      </ul>
+    </section>
+
+    <div style="display:flex;flex-direction:column;gap:16px">
+      <section class="cs" aria-labelledby="d2">
+        <h2 id="d2" style="font-size:15px;font-weight:800">Owner questions, option A drawn</h2>
+        <ol style="display:flex;flex-direction:column;gap:10px;font-size:12.5px;line-height:1.5">
+          <li><span class="fl"><span aria-hidden="true">⚑</span>Q1</span> <b>Two sources overlap: which comes first?</b><br>A (drawn): every source that grants access today, the one that lasts longer first. B: only the source that would keep access longest.</li>
+          <li><span class="fl"><span aria-hidden="true">⚑</span>Q2</span> <b>What may a member see of another payer?</b><br>A (drawn): the words “another party” and the source kind, no name, email or card fragment. B: the payer's organisation name.</li>
+          <li><span class="fl"><span aria-hidden="true">⚑</span>Q3</span> <b>Where does a scoped support request go?</b><br>A (drawn): a Help ticket at Help › Tickets carrying only the safe reference. B: a separate billing-support queue.</li>
+        </ol>
+      </section>
+      <section class="cs" aria-labelledby="d3">
+        <h2 id="d3" style="font-size:15px;font-weight:800">On main today</h2>
+        <ul style="display:flex;flex-direction:column;gap:5px">
+          <li class="ok"><span aria-hidden="true">✓</span><span>Account › Billing and orders and Usage sections</span></li>
+          <li class="ok"><span aria-hidden="true">✓</span><span>Market Intel's founder lens answers 402 when the plan is below Validate + Build</span></li>
+          <li class="ok"><span aria-hidden="true">✓</span><span>Help › Tickets</span></li>
+        </ul>
+      </section>
+    </div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":720}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

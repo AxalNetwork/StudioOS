@@ -1,0 +1,135 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>RST-26C · States</title><script src="./support.js"></script></head><body><x-dc><helmet>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:var(--vt)} a:hover{color:var(--vi)}
+.card{background:var(--card);border:1px solid var(--hair);border-radius:12px;padding:16px 18px;display:flex;flex-direction:column;gap:12px}
+.btn{min-height:32px;border-radius:9px;padding:0 13px;font:700 12.5px 'Space Grotesk',sans-serif;border:1px solid var(--hair2);background:var(--card);color:var(--ink);display:inline-flex;align-items:center;gap:6px;cursor:pointer;white-space:nowrap}
+.btn.p{background:#7c3aed;border-color:#7c3aed;color:#fff}
+.tag{display:inline-flex;align-items:center;gap:5px;padding:1px 8px;border-radius:999px;font-size:11px;font-weight:700;border:1px solid var(--hair2);white-space:nowrap;line-height:16px}
+.tag.ok{background:var(--posBg);border-color:var(--posE);color:var(--pos)}
+.tag.ch{background:var(--amBg);border-color:var(--amE);color:var(--amT)}
+.tag.ro{background:var(--raised);border-color:var(--hair2);color:var(--ink)}
+.nt{display:flex;gap:10px;padding:11px 13px;border-radius:10px;font-size:12.5px;line-height:1.45;border:1px solid var(--hair);background:var(--raised);align-items:flex-start}
+.gl{width:20px;height:20px;border-radius:50%;flex:none;display:inline-flex;align-items:center;justify-content:center;font-size:11px;font-weight:800;background:var(--card);border:1px solid var(--hair2)}
+.eye{font:600 10.5px 'Roboto Mono',monospace;letter-spacing:.06em;text-transform:uppercase;color:var(--mu)}
+.cap{font:700 11px 'Roboto Mono',monospace;letter-spacing:.04em;color:var(--mu)}
+.mono{font-family:'Roboto Mono',monospace;font-variant-numeric:tabular-nums}
+.row{display:flex;align-items:center;gap:10px;padding:10px 0;border-top:1px solid var(--hair)}
+.sk{background:var(--skel);border-radius:6px;display:block}
+.hd{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.hd h2{margin:0;font-size:15px;font-weight:800}
+.pk{display:flex;align-items:center;gap:10px;min-height:36px;padding:0 10px;font-size:13px;border-radius:6px}
+.err{color:var(--neg);font-size:12.5px;font-weight:600;display:flex;gap:6px;align-items:flex-start}
+.mk{display:inline-flex;border:1.5px dashed #7c3aed;border-radius:6px;color:var(--vt);font:700 10.5px 'Roboto Mono',monospace;padding:1px 6px}
+</style>
+</helmet>
+<div style="--bg:#f4f3f7;--card:#ffffff;--raised:#f8f7fb;--ink:#18181b;--mu:#625d6b;--hair:#ececf1;--hair2:#d6d3df;--vi:#7c3aed;--vt:#6d28d9;--lav:#f4f0fe;--lavE:#ddd2fb;--pos:#047857;--posBg:#ecfdf5;--posE:#a7f3d0;--neg:#b91c1c;--negBg:#fef2f2;--negE:#fecaca;--amT:#92400e;--amBg:#fffbeb;--amE:#fcd34d;--amD:#d97706;--skel:#ececf1;width:1440px;height:1640px;overflow:hidden;box-sizing:border-box;padding:40px;background:var(--bg);color:var(--ink);font-family:'Space Grotesk',system-ui,sans-serif;font-variant-numeric:tabular-nums;display:grid;grid-template-columns:664px 664px;column-gap:32px;row-gap:32px;align-content:start;align-items:start">
+
+<!-- 1 Loading -->
+<div style="display:flex;flex-direction:column;gap:8px">
+<span class="cap">LOADING · THE REVIEWERS SECTION IN ITS SHAPE</span>
+<section class="card" aria-busy="true" aria-label="Reviewers, loading">
+<div class="hd"><h2>Reviewers</h2><span class="mono mu" style="font-size:11.5px;color:var(--mu)">Loading reviewers…</span></div>
+<div style="display:flex;flex-direction:column;gap:6px"><span class="sk" style="width:100%;height:12px"></span><span class="sk" style="width:62%;height:12px"></span></div>
+<span class="sk" style="width:120px;height:12px"></span>
+<span class="sk" style="width:100%;height:80px;border-radius:8px"></span>
+<span class="sk" style="width:200px;height:11px"></span>
+<div class="row"><div style="flex:1;display:flex;flex-direction:column;gap:6px"><span class="sk" style="width:140px;height:13px"></span><span class="sk" style="width:240px;height:11px"></span></div><span class="sk" style="width:90px;height:18px;border-radius:999px"></span><span class="sk" style="width:72px;height:32px;border-radius:9px"></span></div>
+<div class="row"><div style="flex:1;display:flex;flex-direction:column;gap:6px"><span class="sk" style="width:140px;height:13px"></span><span class="sk" style="width:240px;height:11px"></span></div><span class="sk" style="width:90px;height:18px;border-radius:999px"></span><span class="sk" style="width:72px;height:32px;border-radius:9px"></span></div>
+<span class="sk" style="width:90px;height:11px"></span>
+<div class="row"><div style="flex:1;display:flex;flex-direction:column;gap:6px"><span class="sk" style="width:220px;height:13px"></span><span class="sk" style="width:360px;height:11px"></span></div><span class="sk" style="width:80px;height:11px"></span></div>
+</section>
+</div>
+
+<!-- 2 Unavailable -->
+<div style="display:flex;flex-direction:column;gap:8px">
+<span class="cap">UNAVAILABLE · THE REPORT ABOVE STILL SHOWS</span>
+<article class="card" aria-label="Report version [2]" style="gap:8px">
+<div class="hd"><span class="eye">Version [2] · frozen</span><span class="mono" style="font-size:11.5px;color:var(--mu)">Taken by [Founder A] on [10 Nov 2026]</span></div>
+<h2 style="margin:0;font-size:17px;font-weight:800;letter-spacing:-.01em">[Market study: Cold-chain sensors, EU]</h2>
+<div style="font-size:13px;font-weight:800;display:flex;gap:8px;align-items:center"><span class="mono" style="font-size:11px;color:var(--vt)">1</span>Scope, segments and origin</div>
+<p style="margin:0;font-size:12.5px;line-height:1.5;color:var(--mu)">Product: [Temperature sensors for refrigerated freight]. Linked venture [Polar Freight].</p>
+<div style="font-size:13px;font-weight:800;display:flex;gap:8px;align-items:center"><span class="mono" style="font-size:11px;color:var(--vt)">2</span>The decision</div>
+</article>
+<section class="card" aria-label="Reviewers">
+<div class="hd"><h2>Reviewers</h2><span class="tag" style="background:var(--negBg);border-color:var(--negE);color:var(--neg)">! Unavailable</span></div>
+<div class="nt" role="alert" style="background:var(--negBg);border-color:var(--negE)"><span class="gl" aria-hidden="true" style="background:var(--neg);border-color:var(--neg);color:#fff">!</span><div style="flex:1"><b>The reviewers could not be read.</b><br>The report above still shows. Nobody was named or removed.</div><button type="button" class="btn">Try again</button></div>
+</section>
+</div>
+
+<!-- 3 Name refused -->
+<div style="display:flex;flex-direction:column;gap:8px">
+<span class="cap">NAME REFUSED · THE WORKER'S SENTENCE INLINE UNDER THE PICKER</span>
+<section class="card" aria-label="Reviewers">
+<div class="hd"><h2>Reviewers</h2><span class="mk">◇ #7728 · refusal sentences</span></div>
+<p style="margin:0;font-size:12.5px;line-height:1.5;color:var(--mu)">Ask a co-founder to read version [2] and record a verdict. They see this version only, read-only, with no download.</p>
+<div style="display:flex;flex-direction:column;gap:6px">
+<span class="lbl" id="pk3-l" style="font-size:12px;font-weight:700">Name a reviewer</span>
+<div role="radiogroup" aria-labelledby="pk3-l" aria-describedby="pk3-e" style="border:1px solid var(--neg);border-radius:8px;padding:4px">
+<label class="pk" for="pk3-b" style="color:var(--mu)"><input type="radio" id="pk3-b" name="pk3" disabled="disabled"><span style="flex:1">[Co-founder B]</span><span class="tag ro">Named</span></label>
+<label class="pk" for="pk3-c" style="background:var(--lav)"><input type="radio" id="pk3-c" name="pk3" checked="checked"><span style="flex:1;font-weight:700">[Co-founder C]</span></label>
+</div>
+<div class="err" id="pk3-e" role="alert"><span aria-hidden="true">!</span><span>[Co-founder C] is not a founder or co-founder of [Polar Freight] now, so they cannot be named.</span></div>
+</div>
+<div><button type="button" class="btn p">Name</button></div>
+<span class="eye" style="padding-top:4px">The same place, for the other refusals</span>
+<div style="display:flex;flex-direction:column;gap:0">
+<div class="row" style="align-items:flex-start;padding:8px 0"><span class="mono" style="width:150px;flex:none;font-size:11px;color:var(--mu)">Naming yourself</span><span class="err"><span aria-hidden="true">!</span><span>You cannot name yourself. You own this study.</span></span></div>
+<div class="row" style="align-items:flex-start;padding:8px 0"><span class="mono" style="width:150px;flex:none;font-size:11px;color:var(--mu)">The limit of 20</span><span class="err"><span aria-hidden="true">!</span><span>Version [2] has 20 reviewers already. Remove one first.</span></span></div>
+<div class="row" style="align-items:flex-start;padding:8px 0"><span class="mono" style="width:150px;flex:none;font-size:11px;color:var(--mu)">Changed since opened</span><span class="err"><span aria-hidden="true">!</span><span>The reviewers changed since you opened this page. The list is read again; choose again.</span></span></div>
+</div>
+</section>
+</div>
+
+<!-- 4 Refused by venture access -->
+<div style="display:flex;flex-direction:column;gap:8px">
+<span class="cap">REFUSED BY VENTURE ACCESS · NO PICKER</span>
+<section class="card" aria-label="Reviewers">
+<div class="hd"><h2>Reviewers</h2><span class="tag ro" style="border:1.5px solid var(--ink)">⊘ Refused</span></div>
+<div class="nt"><span class="gl" aria-hidden="true">⊘</span><div><b>You cannot read the linked venture now, so you cannot name its teammates.</b><br>The reviewers already named on version [2] stay listed below.</div></div>
+<span class="eye">On this version · 2 of 20</span>
+<div>
+<div class="row"><div style="flex:1"><b style="font-size:13px">[Co-founder B]</b><div style="font-size:12px;color:var(--mu);margin-top:2px">Named by [Founder A] on [12 Nov 2026]</div></div><span class="tag ok">✓ Can open it</span><button type="button" class="btn">Remove</button></div>
+<div class="row"><div style="flex:1"><b style="font-size:13px">[Co-founder C]</b><div style="font-size:12px;color:var(--mu);margin-top:2px">Named by [Founder A] on [18 Nov 2026]</div></div><span class="tag ok">✓ Can open it</span><button type="button" class="btn">Remove</button></div>
+</div>
+</section>
+</div>
+
+<!-- 5 Archived -->
+<div style="display:flex;flex-direction:column;gap:8px">
+<span class="cap">ARCHIVED STUDY · READ-ONLY, NO NAME, NO REMOVE</span>
+<section class="card" aria-label="Reviewers">
+<div class="hd"><h2>Reviewers</h2><span class="tag ro">⊘ Read only</span></div>
+<p style="margin:0;font-size:12.5px;line-height:1.5">This study is archived. Its reviewers and verdicts stay readable; nobody can be named or removed.</p>
+<span class="eye">On this version · 2 of 20</span>
+<div>
+<div class="row"><div style="flex:1"><b style="font-size:13px">[Co-founder B]</b><div style="font-size:12px;color:var(--mu);margin-top:2px">Named by [Founder A] on [12 Nov 2026]</div></div><span class="tag ok">✓ Can open it</span></div>
+<div class="row"><div style="flex:1"><b style="font-size:13px">[Co-founder C]</b><div style="font-size:12px;color:var(--mu);margin-top:2px">Named by [Founder A] on [18 Nov 2026]</div></div><span class="tag ok">✓ Can open it</span></div>
+</div>
+<span class="eye">Verdicts · newest first</span>
+<div>
+<div class="row" style="align-items:flex-start"><div style="flex:1"><div style="display:flex;gap:8px;align-items:center"><b style="font-size:13px">[Co-founder B]</b><span class="tag ok">✓ Approved</span></div><div style="font-size:12.5px;margin-top:4px">“[The sizing holds; I would cite the 2023 count.]”</div></div><span class="mono" style="font-size:11.5px;color:var(--mu)">[20 Nov 2026]</span></div>
+<div class="row" style="align-items:flex-start"><div style="flex:1"><div style="display:flex;gap:8px;align-items:center"><b style="font-size:13px">[Co-founder B]</b><span class="tag ch">✎ Changes requested</span><span style="font-size:11.5px;color:var(--mu)">earlier, kept as history</span></div><div style="font-size:12.5px;margin-top:4px;font-style:italic;color:var(--mu)">No note</div></div><span class="mono" style="font-size:11.5px;color:var(--mu)">[14 Nov 2026]</span></div>
+</div>
+</section>
+</div>
+
+<!-- 6 Support session -->
+<div style="display:flex;flex-direction:column;gap:8px">
+<span class="cap">SUPPORT SESSION · READ-ONLY, WITH THE LINE SAYING WHY</span>
+<section class="card" aria-label="Reviewers">
+<div class="hd"><h2>Reviewers</h2><span class="tag ro">⊘ Read only</span></div>
+<div class="nt"><span class="gl" aria-hidden="true">⊘</span><div><b>Support session · read-only</b><br>You are in a support session on this study, so nobody can be named or removed here.</div></div>
+<span class="eye">On this version · 2 of 20</span>
+<div>
+<div class="row"><div style="flex:1"><b style="font-size:13px">[Co-founder B]</b><div style="font-size:12px;color:var(--mu);margin-top:2px">Named by [Founder A] on [12 Nov 2026]</div></div><span class="tag ok">✓ Can open it</span></div>
+<div class="row"><div style="flex:1"><b style="font-size:13px">[Co-founder C]</b><div style="font-size:12px;color:var(--mu);margin-top:2px">Named by [Founder A] on [18 Nov 2026]</div></div><span class="tag ok">✓ Can open it</span></div>
+</div>
+<span class="eye">Verdicts · newest first</span>
+<div class="row" style="align-items:flex-start"><div style="flex:1"><div style="display:flex;gap:8px;align-items:center"><b style="font-size:13px">[Co-founder B]</b><span class="tag ok">✓ Approved</span></div><div style="font-size:12.5px;margin-top:4px">“[The sizing holds; I would cite the 2023 count.]”</div></div><span class="mono" style="font-size:11.5px;color:var(--mu)">[20 Nov 2026]</span></div>
+</section>
+</div>
+
+</div>
+</x-dc><script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1640}}'>class Component extends DCLogic { renderVals() { return {}; } }</script></body></html>

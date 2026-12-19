@@ -9,18 +9,27 @@ const tabs = { ...contrast, target: ['[data-testid="link-mobile-tab-grow"]'] };
 const steps = { ...contrast, rule: 'scrollable-region-focusable', target: ['ol[aria-label="Steps"]'] };
 
 test('reports the new checkout element, tab and recovery list despite shared HTML or selector text', () => {
-  const { checkout, grow, recovery } = publicJourneyExceptions[390];
   const findings = [
     { rule: 'color-contrast', where: "Pricing, the chosen plan's checkout", target: ['#checkout-total'], html: '<p class="text-axal-faint">' },
     { rule: 'color-contrast', where: 'sign-in for Grow', target: ['[data-testid="link-mobile-tab-newthing"]'] },
     { rule: 'scrollable-region-focusable', where: 'sign-in after the session ended', target: ['ol'], html: '<ol aria-label="Steps">' },
   ];
-  const exceptions = [...checkout, ...grow, ...recovery];
+  const exceptions = [
+    { rule: 'color-contrast', where: 'Register, a refused field', target: ['#register-error'], max: 1, issue: 10331, expires: today },
+  ];
 
   assert.deepEqual(checkAxeExceptions(exceptions, findings, today).unexpected, findings);
-  assert.deepEqual(checkAxeExceptions(exceptions, [
+  assert.deepEqual(checkAxeExceptions([
+    { rule: 'scrollable-region-focusable', where: 'Grow, after recovery', target: ['ol'], max: 1, issue: 10331, expires: today },
+  ], [
     { rule: 'scrollable-region-focusable', where: 'Grow, after recovery', target: ['ol'] },
   ], today).unexpected, []);
+});
+
+test('the public journey lists no axe exception, because #10331 fixed those findings', () => {
+  for (const width of [1440, 390]) {
+    for (const list of Object.values(publicJourneyExceptions[width])) assert.deepEqual(list, []);
+  }
 });
 
 test('requires the exact rule, screen state and nested axe selector', () => {

@@ -2,6 +2,7 @@ import { Hono, type Context } from 'hono';
 import type { Env } from '../types';
 import { requireAuth } from '../auth';
 import { stripeCall } from './billing';
+import { invoiceClientSecret } from '../services/stripeInvoiceShape';
 import { ensureTierSchema, type TierUser } from '../middleware/requireTier';
 import { findCatalogPriceById, findCatalogProductByPriceId } from '../services/catalog';
 import { isTokenPackPrice } from '../services/aiCredits';
@@ -208,7 +209,8 @@ payments.post('/intent', async (c) => {
         'items[0][quantity]': plan ? '1' : String(quantity),
         payment_behavior: 'default_incomplete',
         'payment_settings[save_default_payment_method]': 'on_subscription',
-        'expand[0]': 'latest_invoice.payment_intent',
+        // D8510: Basil removed Invoice.payment_intent; the first invoice's secret is its confirmation_secret.
+        'expand[0]': 'latest_invoice.confirmation_secret',
         'metadata[user_id]': String(user.id),
         'metadata[uid]': user.uid,
         'metadata[price_id]': price.id,
@@ -243,9 +245,9 @@ payments.post('/intent', async (c) => {
         const sub = await stripeCall<{
           id: string;
           status: string;
-          latest_invoice?: { id?: string; payment_intent?: { client_secret?: string; id?: string } };
+          latest_invoice?: { id?: string; confirmation_secret?: { client_secret?: string } | null; payment_intent?: unknown };
         }>(c.env, '/subscriptions', subParams, { idempotencyKey, moneyKind });
-        const clientSecret = sub.latest_invoice?.payment_intent?.client_secret;
+        const clientSecret = invoiceClientSecret(sub.latest_invoice);
         if (!clientSecret) {
           // A 100%-off (or otherwise zero-due) first invoice has NO
           // PaymentIntent — the subscription is already active/trialing. Treat

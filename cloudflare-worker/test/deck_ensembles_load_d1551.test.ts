@@ -36,6 +36,7 @@ import { parseRequest, planAreas, type PlanCtx } from '../src/services/decks/are
 import { D1GenRuntime } from '../src/services/decks/genRuntime.ts';
 import { stepExecutor } from '../src/services/decks/stepExecutor.ts';
 import { DRIVERS } from '../src/durable-objects/deck-gen-room.ts';
+import { patchStatement } from './_d1_sqlite.mjs';
 
 const MODEL = '@cf/meta/llama-3.3-70b-instruct-fp8-fast';
 const FOUNDERS = 5, CARDS = 12;
@@ -108,12 +109,12 @@ function simClock() {
 function chargedD1(DB: any, trip: () => Promise<void>) {
   return {
     prepare(sql: string) {
-      const st = DB.prepare(sql);
-      for (const k of ['all', 'first', 'run'] as const) {
-        const call = st[k];
-        st[k] = async (...a: any[]) => { await trip(); return call(...a); };
-      }
-      return st;
+      return patchStatement(DB.prepare(sql), (st: any) => {
+        for (const k of ['all', 'first', 'run'] as const) {
+          const call = st[k];
+          st[k] = async (...a: any[]) => { await trip(); return call(...a); };
+        }
+      });
     },
     batch: async (stmts: any[]) => { await trip(); return DB.batch(stmts); },
     exec: async (sql: string) => { await trip(); return DB.exec(sql); },

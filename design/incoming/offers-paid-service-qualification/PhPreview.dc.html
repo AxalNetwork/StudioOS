@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Phone · buyer preview</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#92400e}a:hover{color:#78350f}
+.cv{font-family:'Space Grotesk',system-ui,sans-serif;background:var(--bg);color:var(--ink);font-size:14px;line-height:1.45;font-variant-numeric:tabular-nums;position:relative;overflow:hidden}
+.cv *{box-sizing:border-box}.cv h1,.cv h2,.cv h3,.cv p,.cv ul,.cv ol,.cv dl,.cv dd{margin:0;padding:0}.cv ul,.cv ol{list-style:none}.cv a{color:var(--vt)}
+.mo{font-family:'Roboto Mono',ui-monospace,monospace}.mu{color:var(--mu)}
+.eye{font:700 10px 'Roboto Mono',monospace;letter-spacing:.07em;text-transform:uppercase;color:var(--mu)}
+.cd{background:var(--card);border:1px solid var(--hair);border-radius:12px;padding:14px 16px;display:flex;flex-direction:column;gap:8px;min-width:0}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:44px;padding:0 16px;border-radius:10px;font:700 14px 'Space Grotesk',sans-serif;white-space:nowrap;border:1px solid var(--hair2);background:var(--card);color:var(--ink);cursor:pointer;text-decoration:none}
+.cv .btn.p{background:var(--pri);border-color:var(--pri);color:var(--onp)}.cv .btn.x{background:var(--raised);border:1px dashed var(--hair2);color:var(--mu);cursor:not-allowed}
+.pl{display:inline-flex;align-items:center;gap:5px;padding:0 9px;border-radius:999px;font:700 12px 'Space Grotesk',sans-serif;line-height:22px;white-space:nowrap;border:1px solid var(--hair2);background:var(--raised);color:var(--mu)}.pl.d{border-style:dashed}
+.tag{display:inline-flex;align-items:center;gap:4px;padding:0 7px;border-radius:5px;font:700 10px 'Roboto Mono',monospace;letter-spacing:.06em;text-transform:uppercase;line-height:18px;white-space:nowrap;border:1px dashed var(--amE);color:var(--amT)}
+.rw{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:center;min-height:40px;border-top:1px solid var(--hair)}.rw b{font:600 14px 'Roboto Mono',monospace;white-space:nowrap}
+.ib{display:grid;place-items:center;width:44px;height:44px;border-radius:10px;border:0;background:transparent;color:var(--ink);padding:0;cursor:pointer}
+.cv :focus-visible,.cv .fv{outline:2px solid var(--inf);outline-offset:2px}
+</style>
+</helmet>
+<div class="cv" style="{{ vars }};width:390px;height:1330px;display:flex;flex-direction:column">
+  <header style="height:56px;flex:none;display:flex;align-items:center;justify-content:space-between;padding:0 4px;background:var(--card);border-bottom:1px solid var(--hair)">
+    <a class="ib" href="{{ P.compare }}" aria-label="Back to comparison" style="text-decoration:none;font-size:20px;font-weight:700">‹</a>
+    <span style="font-weight:800;font-size:15px">Buyer preview</span>
+    <div style="display:flex"><button type="button" class="ib" aria-label="Open Eadwyn"><span aria-hidden="true" style="display:grid;place-items:center;width:28px;height:28px;border-radius:8px;background:var(--pri);color:var(--onp);font-size:13px;font-weight:800">E</span></button><button type="button" class="ib" aria-label="Account menu"><span aria-hidden="true" style="display:grid;place-items:center;width:30px;height:30px;border-radius:999px;background:var(--lav);color:var(--vt);font:700 10px 'Roboto Mono',monospace">AP</span></button></div>
+  </header>
+  <main style="padding:14px 16px 24px;display:flex;flex-direction:column;gap:14px">
+    <div role="note" style="padding:11px 13px;border-radius:10px;background:var(--infBg);border:1px solid var(--infE);font-size:13px"><b>Left out:</b> delivery cost, acquisition losses, infrastructure, support, follow-up, your margin and the verdict.</div>
+    <div style="display:flex;flex-direction:column;gap:6px"><span class="eye">Proposal from [Firm A]</span><h1 style="font-size:21px;font-weight:800;line-height:1.25">[Board-pack review] pilot for [Client A]</h1><p class="mo mu" style="font-size:12px">Version 2 · [2 Nov 2026] · USD</p><span class="tag" style="align-self:flex-start">Illustrative figures</span></div>
+    <section class="cd" aria-labelledby="pp-t" style="gap:0">
+      <h2 id="pp-t" class="eye" style="padding-bottom:6px">Your team’s time · hours</h2>
+      <div class="rw"><span>Today, per case</span><b>10.0 h</b></div>
+      <div class="rw"><span>Review you keep, per case</span><b>3.0 h</b></div>
+      <div class="rw"><span>Setup, once</span><b>24 h</b></div>
+      <div class="rw" style="min-height:52px"><span style="font-weight:800">Released per case</span><b style="font-size:18px">5.0 h</b></div>
+      <p class="mu" style="font-size:12.5px">60 h over 12 cases</p>
+    </section>
+    <section class="cd" aria-labelledby="pp-c" style="gap:0">
+      <h2 id="pp-c" class="eye" style="padding-bottom:6px">Your cash · dollars</h2>
+      <div class="rw"><span>Outside spend avoided, per case</span><b>$150</b></div>
+      <div class="rw"><span>One-time cost</span><b>$1,200</b></div>
+      <div class="rw"><span>Spread over 12 cases</span><b>$100</b></div>
+      <div class="rw" style="min-height:52px"><span style="font-weight:800">Saved per case</span><b style="font-size:18px">$50</b></div>
+    </section>
+    <section class="cd" aria-labelledby="pp-p" style="background:var(--raised)">
+      <h2 id="pp-p" class="eye">Proposed price</h2>
+      <p><b class="mo" style="font-size:20px">[$480]</b> <span class="mu">per case · [$5,760] for 12</span></p>
+      <span class="pl d" style="align-self:flex-start"><svg aria-hidden="true" width="11" height="11" viewBox="0 0 12 12"><circle cx="6" cy="6" r="4.5" fill="none" stroke="currentColor" stroke-width="1.5"></circle><path d="M6 3.5V6l1.8 1.2" fill="none" stroke="currentColor" stroke-width="1.5"></path></svg>Awaiting approval</span>
+    </section>
+    <section class="cd" aria-labelledby="pp-a">
+      <h2 id="pp-a" class="eye">Assumptions</h2>
+      <ul style="display:flex;flex-direction:column;gap:6px;font-size:13px">
+        <li>Time valued at $90 an hour · [28 Oct 2026]</li>
+        <li>A case takes 10.0 h today · [28 Oct 2026]</li>
+        <li>12 comparable cases in [12 months] · [28 Oct 2026]</li>
+        <li>Outside reviewer $150 a case · [28 Oct 2026]</li>
+      </ul>
+    </section>
+    <section class="cd" aria-labelledby="pp-s">
+      <h2 id="pp-s" class="eye">What would justify a second purchase</h2>
+      <p style="font-size:13.5px">[At least 4.0 h released per case, measured across 10 delivered cases.]</p>
+    </section>
+    <div style="display:flex;flex-direction:column;gap:6px">
+      <a class="btn p" href="{{ P.compare }}">Back to comparison</a>
+      <button type="button" class="btn x" aria-disabled="true" aria-describedby="pp-why">Send for acceptance</button>
+      <p id="pp-why" class="mu" style="font-size:12.5px;text-align:center">You can send this once v2 is approved.</p>
+    </div>
+  </main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"dark":{"editor":"boolean","default":false},"$preview":{"width":390,"height":1330}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const d = !!this.props.dark;
+    const T = d
+      ? { bg: '#0b1220', card: '#111827', raised: '#1f2937', ink: '#e5e7eb', mu: '#a8adb7', hair: '#374151', hair2: '#6b7280', vt: '#fcd34d', lav: 'rgba(245,158,11,.14)', pri: '#fbbf24', onp: '#1c1917', pos: '#34d399', posBg: 'rgba(52,211,153,.1)', posE: 'rgba(52,211,153,.5)', neg: '#fca5a5', negBg: 'rgba(248,113,113,.1)', negE: 'rgba(248,113,113,.5)', amT: '#fcd34d', amBg: 'rgba(245,158,11,.1)', amE: 'rgba(245,158,11,.55)', inf: '#93c5fd', infBg: 'rgba(147,197,253,.1)', infE: 'rgba(147,197,253,.5)', dim: 'rgba(3,7,18,.7)' }
+      : { bg: '#f6f5f2', card: '#ffffff', raised: '#faf9f6', ink: '#1c1917', mu: '#5f5a55', hair: '#e8e5df', hair2: '#a8a29e', vt: '#92400e', lav: '#fffbeb', pri: '#b45309', onp: '#ffffff', pos: '#047857', posBg: '#ecfdf5', posE: '#6ee7b7', neg: '#b91c1c', negBg: '#fef2f2', negE: '#fca5a5', amT: '#92400e', amBg: '#fffbeb', amE: '#d97706', inf: '#1d4ed8', infBg: '#eff6ff', infE: '#93c5fd', dim: 'rgba(28,25,23,.45)' };
+    const vars = Object.keys(T).map((k) => '--' + k + ':' + T[k]).join(';');
+    const s = d ? 'Dark' : '';
+    const P = { main: 'PhMain' + s + '.dc.html', compare: 'PhCompare' + s + '.dc.html', retained: 'PhRetained' + s + '.dc.html', preview: 'PhPreview' + s + '.dc.html', decision: 'PhDecision' + s + '.dc.html', ledger: 'PhLedger' + s + '.dc.html', blocked: 'PhBlocked' + s + '.dc.html' };
+    return { vars, P };
+  }
+}
+</script>
+</body>
+</html>

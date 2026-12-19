@@ -10,7 +10,7 @@ import { createAndSendEnvelope } from '../src/routes/esign.ts';
 import { AUTH_ERROR_STATUSES, branchSuspendedBody } from '../src/util/authErrors.ts';
 import { BRANCH_SUSPENDED } from '../src/util/branch.ts';
 import { tableFromBaseline } from './_baseline.mjs';
-import { d1Over } from './_d1_sqlite.mjs';
+import { d1Over, patchStatement } from './_d1_sqlite.mjs';
 import { ADMIN, SENDER, freshDb, envFor, token, call as esignCall } from './_esign_harness.ts';
 
 const app = new Hono<any>();
@@ -62,13 +62,13 @@ function failSQL(env: any, pattern: RegExp, method = 'run', once = false) {
   const original = env.DB;
   let fired = false;
   env.DB = { ...original, prepare(sql: string) {
-    const st = original.prepare(sql);
-    const run = st[method].bind(st);
-    st[method] = async (...args: any[]) => {
-      if (pattern.test(sql) && (!once || !fired)) { fired = true; throw new Error('synthetic injected database failure'); }
-      return run(...args);
-    };
-    return st;
+    return patchStatement(original.prepare(sql), (st: any) => {
+      const run = st[method].bind(st);
+      st[method] = async (...args: any[]) => {
+        if (pattern.test(sql) && (!once || !fired)) { fired = true; throw new Error('synthetic injected database failure'); }
+        return run(...args);
+      };
+    });
   } };
   return () => { env.DB = original; };
 }
@@ -88,12 +88,12 @@ test('D925: two racing terminates have exactly one winner and one audit', async 
   const original = f.env.DB; let reads = 0; let release!: () => void;
   const gate = new Promise<void>((r) => { release = r; });
   f.env.DB = { ...original, prepare(sql: string) {
-    const st = original.prepare(sql);
-    if (/SELECT id, user_id, granted_tier_founder/.test(sql)) {
-      const first = st.first.bind(st);
-      st.first = async () => { const r = await first(); if (++reads === 2) release(); await gate; return r; };
-    }
-    return st;
+    return patchStatement(original.prepare(sql), (st: any) => {
+      if (/SELECT id, user_id, granted_tier_founder/.test(sql)) {
+        const first = st.first.bind(st);
+        st.first = async () => { const r = await first(); if (++reads === 2) release(); await gate; return r; };
+      }
+    });
   } };
   const replies = await Promise.all([f.call('/deals/7/terminate',{ reason:'fixture' }),f.call('/deals/7/terminate',{ reason:'fixture' })]);
   assert.deepEqual(replies.map(r=>r.status).sort(),[200,409]);

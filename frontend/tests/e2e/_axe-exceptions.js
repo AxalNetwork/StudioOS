@@ -7,44 +7,11 @@ const nonemptyString = (value) => typeof value === 'string' && value.trim().leng
 const selector = (value) => Array.isArray(value) && value.length > 0 &&
   value.every((part) => nonemptyString(part) || selector(part));
 
-const contrast = 'color-contrast';
-const opening = 'Grow, Share an update';
-const refused = 'Grow, Share an update, one read refused';
-const step2 = 'Grow, Share an update, step 2';
-const recovery = 'Grow, after recovery';
-
-const exception = (rule, where, target) => ({ rule, where, target: [target], max: 1, issue: 10331, expires: '2027-01-13' });
-const registrationError = exception(contrast, 'Register, a refused field', '#register-error');
-const phoneGrow = (where) => [
-  exception(contrast, where, '.max-w-7xl > span'), // Copyright
-  exception(contrast, where, 'a[href$="terms"]'),
-  exception(contrast, where, 'a[href$="privacy"]'),
-  exception('label-content-name-mismatch', where, 'button[aria-label="Account"]'),
-  exception('scrollable-region-focusable', where, 'ol'), // Share an update steps
-];
-
 // Each list belongs to one Playwright test, so parallel or filtered runs cannot lend it evidence from another test.
+// #10331 fixed the D8537 findings at their source, so every journey list is empty and any serious finding fails.
 export const publicJourneyExceptions = {
-  1440: {
-    checkout: [registrationError, exception(contrast, "Pricing, the chosen plan's checkout", '.pt-3 > span')],
-    grow: [exception(contrast, opening, '.text-axal-faint'), exception(contrast, refused, '.text-axal-faint')],
-    recovery: [exception(contrast, recovery, '.text-axal-faint')],
-  },
-  390: {
-    checkout: [registrationError],
-    grow: [
-      exception(contrast, opening, '.mt-2'), // Period
-      ...phoneGrow(opening),
-      exception(contrast, refused, '.mt-2'),
-      ...phoneGrow(refused),
-      ...phoneGrow(step2),
-      exception(contrast, step2, 'a[data-testid="link-mobile-tab-validate"] > .max-w-full.truncate'),
-      exception(contrast, step2, 'a[data-testid="link-mobile-tab-build"] > .max-w-full.truncate'),
-      exception(contrast, step2, 'a[data-testid="link-mobile-tab-raise"] > .max-w-full.truncate'),
-      exception(contrast, step2, 'button[aria-label="More: open the menu"] > span'),
-    ],
-    recovery: [exception(contrast, recovery, '.mt-2'), ...phoneGrow(recovery)],
-  },
+  1440: { checkout: [], grow: [], recovery: [] },
+  390: { checkout: [], grow: [], recovery: [] },
 };
 
 function isoDay(value) {

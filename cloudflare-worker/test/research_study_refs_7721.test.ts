@@ -6,7 +6,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { SignJWT } from 'jose';
 import { Hono } from 'hono';
-import { d1Over } from './_d1_sqlite.mjs';
+import { d1Over, patchStatement } from './_d1_sqlite.mjs';
 import { openSchema } from './_schema_once.mjs';
 import refs from '../src/routes/research_study_refs.ts';
 import questions from '../src/routes/research_study_questions.ts';
@@ -52,12 +52,12 @@ function fixture() {
     ...base,
     prepare(sql: string) {
       hooks.prepared.push(sql);
-      const s = base.prepare(sql);
-      if (hooks.failSql?.test(sql)) {
-        const boom = async () => { throw new Error('D1_ERROR: synthetic read failure'); };
-        s.all = boom; s.first = boom; s.run = boom;
-      }
-      return s;
+      return patchStatement(base.prepare(sql), (s: any) => {
+        if (hooks.failSql?.test(sql)) {
+          const boom = async () => { throw new Error('D1_ERROR: synthetic read failure'); };
+          s.all = boom; s.first = boom; s.run = boom;
+        }
+      });
     },
     async batch(stmts: any[]) {
       const at = hooks.failBatchAt; delete hooks.failBatchAt;
