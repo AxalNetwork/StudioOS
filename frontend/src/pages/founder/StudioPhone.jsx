@@ -6,7 +6,7 @@
  * and the button that opens the Eadwyn menu (`EadwynMenu`, S5m). Under it the
  * chat, handed in as `children` by `FounderStudioHome`, which builds its one
  * `StudioInterview` element for either width. The chat draws the tab:
- * Conversations (the thread, the list below it, then the composer), Tasks or
+ * Chat (the thread, the Conversations list below it, then the composer), Teams (D9282), Tasks or
  * My tickets. D1419 (#3698, owner answer A): the founder's strip, profile
  * card and modules follow the chat, handed in as `after`; this file draws
  * none of them itself.
@@ -50,9 +50,9 @@ import { EadwynMenu } from './EadwynMenu';
 import { STUDIO_TICKET_PATH, conversationRows } from './studioPhoneModel';
 
 /** The bar's line under "Eadwyn AI" (SMP:184). */
-export const TAB_LABEL = { conversation: 'Conversations', tasks: 'Tasks', tickets: 'My tickets' };
+export const TAB_LABEL = { conversation: 'Chat', teams: 'Teams', tasks: 'Tasks', tickets: 'My tickets' };
 /** The drawer row each tab is, by its route in `EADWYN_MENU`. */
-const TAB_ROUTE = { conversation: '/studio', tasks: '/studio?tab=tasks', tickets: '/studio?tab=tickets' };
+const TAB_ROUTE = { conversation: '/studio', teams: '/studio?tab=teams', tasks: '/studio?tab=tasks', tickets: '/studio?tab=tickets' };
 
 export const NO_ADVISOR = 'The guided founder interview is not available in this environment.';
 /** The thread's anchor: the active profiling row scrolls here. */

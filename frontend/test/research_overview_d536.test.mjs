@@ -268,18 +268,22 @@ test('panel: never renders or names the advisor note, and its copy keeps the voi
   assert.doesNotMatch(codeOnly(PANEL), /advice|recommend|fiduciary/i);
 });
 
-test('panel: mounted on the founder desk, the investor workspace and the advisor and partner board', () => {
+test('panel: mounted on the founder desk, the investor workspace and the advisor and partner Overview', () => {
   const desk = codeOnly(DESK);
   assert.match(desk, /^import ResearchOverviewPanel from '\.\.\/research\/ResearchOverviewPanel';$/m);
   assert.match(desk, /<ResearchOverviewPanel \/>/);
   const inv = codeOnly(read('frontend/src/pages/investor/InvestorResearchWorkspace.jsx'));
   assert.match(inv, /^import ResearchOverviewPanel from '\.\.\/research\/ResearchOverviewPanel';$/m);
   assert.match(inv, /<ResearchOverviewPanel \/>/);
+  // D9832 (#9832): the advisor and partner root is their own Overview now, and
+  // the panel opens inside its collapsed Source coverage (RS-23), read only
+  // once it is opened.
+  const ov = codeOnly(read('frontend/src/pages/research/AdvisorPartnerOverview.jsx'));
+  assert.match(ov, /^import ResearchOverviewPanel from '\.\/ResearchOverviewPanel';$/m);
+  assert.match(ov, /\{open \? <ResearchOverviewPanel \/> : null\}/, 'the panel sits inside Source coverage, read when opened');
   const ws = codeOnly(read('frontend/src/workspaces/ResearchWorkspace.jsx'));
-  assert.match(ws, /^import ResearchOverviewPanel from '\.\.\/pages\/research\/ResearchOverviewPanel';$/m);
-  const boardBranch = ws.slice(ws.indexOf('if (board) return'), ws.indexOf('</>;', ws.indexOf('if (board) return')));
-  assert.match(boardBranch, /<ResearchOverviewPanel \/>[\s\S]*<BucketBoard /, 'the panel sits above the advisor and partner board');
-  // The board is the advisor and partner root: both registered, so both get the panel.
+  assert.match(ws, /<AdvisorPartnerOverview role=\{role\} \/>/);
+  // The board stays registered for both: the shell's crumb reads its section anchors.
   const boards = read('frontend/src/workspaces/boards/index.js');
   assert.match(boards, /'partner:\/research': researchBoard/);
   assert.match(boards, /'advisor:\/research': researchBoard/);

@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Evidence · data contracts and owner questions</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#6d28d9}a:hover{color:#5b21b6}
+.cv{font-family:'Space Grotesk',system-ui,sans-serif;font-size:13px;line-height:1.45;color:var(--ink);background:var(--bg);position:relative;overflow:hidden;box-sizing:border-box}
+.cv *{box-sizing:border-box}
+.cv h1,.cv h2,.cv p,.cv ul{margin:0;padding:0}
+.cv ul{list-style:none}
+.mo{font-family:'Roboto Mono',ui-monospace,monospace}
+.mu{color:var(--mu)}
+.eye{font:700 10px 'Roboto Mono',monospace;letter-spacing:.07em;text-transform:uppercase;color:var(--mu)}
+.cd{background:var(--card);border:1px solid var(--hair);border-radius:12px;padding:14px 16px;display:flex;flex-direction:column;gap:6px;min-width:0}
+.it{display:grid;grid-template-columns:88px minmax(0,1fr);gap:10px;padding:7px 0;border-top:1px solid var(--hair);font-size:12.5px}
+.tag{display:inline-flex;align-items:center;justify-content:center;gap:4px;padding:0 6px;border-radius:5px;font:700 10px 'Roboto Mono',monospace;white-space:nowrap;line-height:1.7;align-self:start}
+.d{border:1px dashed var(--vi);color:var(--vt);background:var(--lav)}
+.f{border:1px solid var(--amE);color:var(--amT);background:var(--amBg)}
+</style>
+</helmet>
+<div class="cv" style="{{ tv }};width:1440px;height:760px;padding:36px 44px;display:flex;flex-direction:column;gap:18px">
+  <header style="display:flex;flex-direction:column;gap:6px">
+    <span class="eye">LEV-42 · Engineering handoff</span>
+    <h1 style="font-size:24px;font-weight:800;letter-spacing:-.02em">Missing data contracts, owner questions and acceptance</h1>
+    <p class="mu" style="max-width:1150px">Nothing here is on main. Names are proposals for the Worker, D1 and private R2 storage the issue scopes. These boards go through owner review and design/incoming before any UI is built.</p>
+  </header>
+  <div style="display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:16px;align-items:start">
+    <section class="cd" aria-labelledby="dc">
+      <h2 id="dc" style="font-size:15px;font-weight:800">Missing data contracts</h2>
+      <div class="it"><span class="tag d">◇ #10659</span><span><b>Evidence record</b> (D1): kind (participation, task completion, assessed mastery, delayed transfer, practitioner), assessment and revision, rubric revision, assistance conditions, date, issuer, status Valid, Amended or Withdrawn, the revision it supersedes, a withdrawal reason.</span></div>
+      <div class="it"><span class="tag d">◇ #10659</span><span><b>Share</b> (D1): record and revision, permission (outcome and status, or with each criterion), audience label, expires at, revoked at, a hash of the token only.</span></div>
+      <div class="it"><span class="tag d">◇ #10659</span><span><b>Audit events</b>, append-only: created, opened, amended, withdrawn, reissued, revoked, expired. Kept after revoke or expiry.</span></div>
+      <div class="it"><span class="tag d">◇ #10659</span><span><b>Calibration review</b>: assessor and pass date. Issuance is refused without a passed review.</span></div>
+      <div class="it"><span class="tag d">◇ #10658</span><span><b>Ratings, adjudication and assistance</b> for an attempt, with its rubric revision; a missed delayed case stays unobserved.</span></div>
+      <div class="it"><span class="tag d">◇ #10659</span><span><b>Private evidence in R2</b>: the learner’s response, sources and comments. The share read returns only the permitted outcome and status, never a file.</span></div>
+      <div class="it"><span class="tag d">◇ #10659</span><span><b>Routes</b>: page <span class="mo">/learning/me/evidence</span>; public <span class="mo">/share/learning/:token</span>, refusing expired, revoked and unknown tokens alike, as <span class="mo">/share/evidence/:token</span> does on main (D6864).</span></div>
+      <div class="it"><span class="tag d">◇ #5510 · #4675</span><span><b>Retention and deletion</b> of records, shares and audit events; <b>#10403</b> decides what a member can take out and reuse.</span></div>
+    </section>
+    <div style="display:flex;flex-direction:column;gap:16px">
+      <section class="cd" aria-labelledby="oq">
+        <h2 id="oq" style="font-size:15px;font-weight:800">Owner questions, drawn as option A</h2>
+        <div class="it"><span class="tag f">⚑ Q1</span><span><b>Where does it live?</b> A: a fourth My learning tab, Evidence. B: a section inside History.</span></div>
+        <div class="it"><span class="tag f">⚑ Q2</span><span><b>How does a recipient get in?</b> A: the link is the capability, no sign-in, as Raise’s shared evidence. B: the recipient signs in with an address the learner names.</span></div>
+        <div class="it"><span class="tag f">⚑ Q3</span><span><b>What does an amended link show?</b> A: the current revision, the date and what changed. B: the current revision and the word Amended only.</span></div>
+        <div class="it"><span class="tag f">⚑ Q4</span><span><b>Does the learner see opens?</b> A: a count and the last open time. B: no open tracking.</span></div>
+      </section>
+      <section class="cd" aria-labelledby="ac">
+        <h2 id="ac" style="font-size:15px;font-weight:800">Acceptance criteria, mapped to boards</h2>
+        <div class="it"><span class="tag" style="border:1px solid var(--hair2);color:var(--ink)">AC 1</span><span>Five kinds kept apart, with rubric revision, assistance, date and issuer; no accreditation claim: <a href="LEV01.dc.html">LEV-01</a>, <a href="LEV02.dc.html">02</a>, <a href="LEV08.dc.html">08</a>.</span></div>
+        <div class="it"><span class="tag" style="border:1px solid var(--hair2);color:var(--ink)">AC 2</span><span>Preview the permitted subset, revoke, recipient sees only outcome and status, denied or expired reveal nothing: <a href="LEV03.dc.html">LEV-03</a>, <a href="LEV05.dc.html">05</a>, <a href="LEV11.dc.html">11</a>, <a href="LEV12.dc.html">12</a>, <a href="LEV24.dc.html">24</a>.</span></div>
+        <div class="it"><span class="tag" style="border:1px solid var(--hair2);color:var(--ink)">AC 3</span><span>Correction, expiry, withdrawal and reissue with history kept; calibration before issuance: <a href="LEV06.dc.html">LEV-06</a>, <a href="LEV07.dc.html">07</a>, <a href="LEV09.dc.html">09</a>, <a href="LEV10.dc.html">10</a>, <a href="LEV40.dc.html">40</a>.</span></div>
+      </section>
+    </div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":760}}'>
+class Component extends DCLogic {
+  renderVals() {
+    return { tv: '--bg:#f4f3f7;--card:#ffffff;--raised:#f8f7fb;--ink:#18181b;--mu:#5f5a6b;--hair:#e4e2ea;--hair2:#cbc7d4;--vi:#7c3aed;--vt:#6d28d9;--lav:#f4f0fe;--amT:#92400e;--amBg:#fffbeb;--amE:#f0b429' };
+  }
+}
+</script>
+</body>
+</html>

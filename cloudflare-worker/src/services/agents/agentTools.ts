@@ -13,7 +13,10 @@
  * `MAX_TOOL_READS` (5, `MAX_TOOL_CALLS_PER_TURN`); the model chooses none.
  * Each read is re-checked against the grant and the connection now, runs
  * through `callCustomTool` inside `meteredCall` (D844), and its result is cut
- * to `TOOL_RESULT_MAX` (8 KB). The results enter the prompt only through
+ * to `TOOL_RESULT_MAX` (8,192 UTF-8 bytes, cut on a whole character, D10416). Before
+ * the call its arguments are checked against the tool's approved input schema
+ * (`integrations/mcpArgs.ts`); a read that does not fit is refused 400 and nothing
+ * is sent. The results enter the prompt only through
  * `toolResultsForModel`, the untrusted-data wrapper Eadwyn's tools use.
  *
  * DISCONNECT. A granted server that is gone, not connected, or whose tool is no
@@ -29,6 +32,7 @@ import type { IntegrationRow } from '../../integrations/registry';
 import { CustomMcpError, callCustomTool, customMcpEnabled, customRowFor, grantableTools, isConnectionUid, type CustomDeps } from '../../integrations/customMcp';
 import { MAX_TOOL_CALLS_PER_TURN, toolResultsForModel, type EadwynToolResult } from '../eadwynTools';
 import { meteredCall } from '../metering';
+import { jsonBytes, MCP_ARGS_MAX_BYTES } from '../../integrations/mcpArgs';
 import type { AgentRow } from './teams';
 
 export const MAX_TOOL_READS = MAX_TOOL_CALLS_PER_TURN;
@@ -51,6 +55,8 @@ export function grantsOf(json: string): ToolGrant[] {
 }
 
 const serverOf = (uid: string, row: Pick<IntegrationRow, 'display_name'> | null) => ({ uid, name: row?.display_name || 'Your MCP server' });
+
+const ARGS_INVALID = 'The read\'s arguments do not fit the input the tool was approved with, so nothing was sent.';
 
 const NOT_APPROVED = 'Only read tools you approved on your own connected MCP servers can be given to an agent.';
 
@@ -105,17 +111,38 @@ export function cleanReads(raw: unknown, grants: ToolGrant[]): { ok: true; reads
     if (typeof uid !== 'string' || typeof tool !== 'string') return no(400, 'invalid_tool_reads', 'Each tool read names its server and its tool.');
     if (args !== undefined && (!args || typeof args !== 'object' || Array.isArray(args))) return no(400, 'invalid_tool_reads', 'A tool read\'s arguments are an object.');
     if (!grants.some((g) => g.integration_uid === uid && g.tool === tool)) return no(403, 'tool_not_granted', 'This agent was not given that tool.');
+    // D10416: a payload over the cap is refused here, before any server is opened.
+    const size = jsonBytes(args ?? {});
+    if (size === null || size > MCP_ARGS_MAX_BYTES) return no(400, 'tool_arguments_invalid', ARGS_INVALID, { reason: 'arguments_too_large' });
     reads.push({ integration_uid: uid, tool, arguments: (args as Record<string, unknown>) ?? {} });
   }
   return { ok: true, reads };
 }
 
-/** A result cut to 8 KB of JSON, said so when cut. */
+const utf8 = new TextEncoder();
+/**
+ * The longest prefix of `text` that is at most `max` UTF-8 bytes and ends on a whole character (D10416): a cut never
+ * splits a multi-byte character or a surrogate pair.
+ */
+export function utf8Prefix(text: string, max: number): string {
+  let bytes = 0;
+  let end = 0;
+  for (const ch of text) { // iterates code points, so a surrogate pair is one step
+    const cp = ch.codePointAt(0)!;
+    const n = cp < 0x80 ? 1 : cp < 0x800 ? 2 : cp < 0x10000 ? 3 : 4;
+    if (bytes + n > max) break;
+    bytes += n;
+    end += ch.length;
+  }
+  return text.slice(0, end);
+}
+
+/** A result cut to `TOOL_RESULT_MAX` UTF-8 bytes of JSON, said so when cut (D10416). */
 export function capResult(data: unknown): unknown {
   let text: string;
   try { text = JSON.stringify(data ?? null); } catch { return { unreadable: true }; }
-  if (text.length <= TOOL_RESULT_MAX) return data ?? null;
-  return { truncated: true, text: text.slice(0, TOOL_RESULT_MAX) };
+  if (utf8.encode(text).length <= TOOL_RESULT_MAX) return data ?? null;
+  return { truncated: true, text: utf8Prefix(text, TOOL_RESULT_MAX) };
 }
 
 export type ToolDeps = {
@@ -130,8 +157,8 @@ export type Disconnected = { ok: false; disconnected: { uid: string; name: strin
  * D4667-p4 — what one approved MCP read is as evidence, beside the native readers' (`reads.ts`). It differs from a
  * native read in three ways, and says so: its answer has no typed contract the platform checked (no coverage, period
  * or currency it can vouch for), so it meets no input of a first-ten skill (`skillInputs.ts` readiness reads native
- * readers only, before any MCP call); an answer over `TOOL_RESULT_MAX` is cut to a JSON prefix (`capResult`), so
- * `complete` is false and `bytes` is its whole length; and its identity is the sponsor's own connection and the tool
+ * readers only, before any MCP call); an answer over `TOOL_RESULT_MAX` UTF-8 bytes is cut to a JSON prefix (`capResult`), so
+ * `complete` is false and `bytes` is its whole encoded length; and its identity is the sponsor's own connection and the tool
  * approved on it (`ref: mcp_tool:<integration_uid>:<tool>`), read at `fetched_at`, not a record's own reference.
  * A read the tool refused is `outcome: 'refused'` and carries nothing. Never its arguments or its words.
  */
@@ -176,12 +203,17 @@ export async function readTools(env: Env, a: Pick<AgentRow, 'uid' | 'sponsor_use
       }, async () => call(env, row, r.tool, r.arguments, { ...deps.custom, agentContext: { agent_uid: a.uid, integration_uid: r.integration_uid } }));
       results.push({ name: r.tool, outcome: 'data', data: capResult(value.data) });
       let bytes: number | null = null;
-      try { bytes = JSON.stringify(value.data ?? null).length; } catch { bytes = null; }
+      bytes = jsonBytes(value.data); // D10416: the whole result's encoded length
       evidence.push({ ...mcpRef(r, row, n), outcome: 'data', complete: bytes !== null && bytes <= TOOL_RESULT_MAX, bytes });
     } catch (e) {
       // A schema changed at the server since it was pinned, or the sign-in was refused: the server is disconnected for this agent.
       if (e instanceof CustomMcpError && (e.code === 'tool_not_approved' || e.code === 'unauthorized' || e.code === 'not_found')) {
         return { ok: false, disconnected: serverOf(r.integration_uid, row) };
+      }
+      // D10416: arguments that do not fit the approved schema, or a schema the check cannot read, refuse the run.
+      if (e instanceof CustomMcpError && e.code === 'tool_arguments_invalid') return no(400, 'tool_arguments_invalid', ARGS_INVALID, { reason: e.detail });
+      if (e instanceof CustomMcpError && e.code === 'tool_schema_unsupported') {
+        return no(400, 'tool_schema_unsupported', 'That tool describes its input in a way Axal cannot check, so it was not read.');
       }
       results.push({ name: r.tool, outcome: 'refused', error: 'The tool could not be read.' });
       evidence.push({ ...mcpRef(r, row, n), outcome: 'refused', complete: false, bytes: null });

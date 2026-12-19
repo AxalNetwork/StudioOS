@@ -39,8 +39,23 @@ export const MATCH_FITS = Object.freeze(['fits', 'unclear', 'outside']);
 export const MATCH_SORT_VALUES = Object.freeze(['name', '-size', '-vintage']);
 export const ACTIVITY_KIND_VALUES = Object.freeze(['added', 'edited', 'steps', 'feedback', 'round', 'eadwyn']);
 export const COMMIT_STATUS_VALUES = Object.freeze(['received', 'signed', 'wired', 'confirmed', 'pending', 'indicated', 'soft', 'not_recorded']);
+/* D10475 (#10475): the mandate filters, as `parseMandateQuery` in
+ * researchFundMandate.ts takes them: a stage term (researchFundObservations.ts
+ * STAGE_TERMS) or none; where a fund invests, a two-letter country, one of
+ * REGION_TERMS or none; a whole cheque amount up to 10^12 with its
+ * three-letter currency, or worded / none. */
+export const MATCH_STAGE_VALUES = Object.freeze(['pre_seed', 'seed', 'series_a', 'series_b', 'series_c_plus', 'growth', 'early_stage', 'late_stage', 'multi_stage', 'none']);
+export const MATCH_REGION_VALUES = Object.freeze(['Europe', 'North America', 'Latin America', 'Asia', 'Middle East', 'Africa', 'Oceania', 'global']);
+const chequeRule = {
+  def: '',
+  read: (v) => {
+    const s = String(v ?? '').trim();
+    if (s === 'worded' || s === 'none') return s;
+    return /^[1-9]\d{0,12}$/.test(s) && Number(s) <= 1_000_000_000_000 ? s : '';
+  },
+};
 
-/** Match (CRL7). `offset` steps by the page of 25; `sort` defaults to name. */
+/** Match (CRL7). `offset` steps by the page of 25; `sort` defaults to name. D10475: stage, invests_in, cheque, cheque_currency. */
 export const MATCH_FILTERS = Object.freeze({
   q: text(100),
   hq_country: pattern(/^[A-Z]{2}$/),
@@ -48,6 +63,10 @@ export const MATCH_FILTERS = Object.freeze({
   size_band: oneOf(MATCH_SIZE_BANDS),
   fit: oneOf(MATCH_FITS),
   warm: flag,
+  stage: oneOf(MATCH_STAGE_VALUES),
+  invests_in: { def: '', read: (v) => (/^[A-Z]{2}$/.test(String(v ?? '')) || v === 'none' || MATCH_REGION_VALUES.includes(v) ? v : '') },
+  cheque: chequeRule,
+  cheque_currency: pattern(/^[A-Z]{3}$/),
   sort: { def: 'name', read: (v) => (MATCH_SORT_VALUES.includes(v) ? v : 'name') },
   offset: count(0, 100_000, 25),
 });

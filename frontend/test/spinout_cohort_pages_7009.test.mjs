@@ -70,11 +70,34 @@ test('a failed or blank read prints no cohort date or place count on a page that
 
 /* ── #7009 acceptance not yet met on main: each todo names what the page prints today. ── */
 
+test('D7009: the Lab page prints the cohort\'s start, deadline and places, and names it as the record does', () => {
+  const days = datesIn(open.lab).map((d) => d.day);
+  assert.ok(days.includes(DAYS.start) && days.includes(DAYS.deadline), 'the Lab page prints the start and the deadline');
+  assert.deepEqual([...new Set(placesIn(open.lab))], [PLACES]);
+  assert.deepEqual(cohortNamesIn(open.lab), [COHORT_NAME]);
+  assert.match(open.lab, /Apply to March 2031/);
+});
+
+test('D7009: a closed answer is not a failed read on the Lab page, and a failed read is not a closed one', () => {
+  // The hero, up to the starting points (the fixture serves no graduates list, which rightly reads Unavailable below).
+  const hero = (t) => t.slice(0, t.indexOf('Three starting points'));
+  assert.match(hero(texts.closed.lab), /Applications are closed\./);
+  assert.doesNotMatch(hero(texts.closed.lab), /Unavailable/);
+  assert.match(hero(texts.unavailable.lab), /Unavailable/);
+  assert.match(hero(texts.unavailable.lab), /not a statement that applications are closed/);
+  assert.doesNotMatch(texts.unavailable.lab, /Applications are closed\./);
+});
+
+test('D7009: blank cohort fields say Not recorded, and places the Worker could not read say Unavailable', () => {
+  assert.match(texts.blank.lab, /Apply by\s+—?\s*Not recorded/);
+  assert.match(texts.placesUnreadable.lab, /Places\s+\S*\s*Unavailable/);
+});
+
 test('every page names the cohort as the record does', { todo: 'home prints "Cohort 54" (openCohortCopy counts from COHORT_BASE); the other four print "March 2031"' }, () => {
   for (const name of NAMES) assert.deepEqual(cohortNamesIn(open[name]), [COHORT_NAME], `${name} names the cohort`);
 });
 
-test('every page prints the start, the deadline and the places', { todo: 'home prints no start date; the signed-out Lab page prints no place count' }, () => {
+test('every page prints the start, the deadline and the places', { todo: 'home prints no start date (the Lab page prints all three since D7009)' }, () => {
   for (const name of NAMES) {
     const days = datesIn(open[name]).map((d) => d.day);
     assert.ok(days.includes(DAYS.start), `${name} prints the start`);
@@ -96,12 +119,12 @@ test('home prints no cohort date while the cohort read fails', { todo: 'home pri
   assert.deepEqual(datesIn(texts.unavailable.home).filter((d) => cohortDays.includes(d.day)), []);
 });
 
-test('signed out, the Lab page says neither "arsenal" nor "gates"', { todo: 'LabIntro prints "the whole arsenal", "The arsenal", "four gates" and "Gate opens on"' }, () => {
+test('signed out, the Lab page says neither "arsenal" nor "gates"', () => {
   assert.doesNotMatch(open.lab, /\barsenal\b/i);
   assert.doesNotMatch(open.lab, /\bgates?\b/i);
 });
 
-test('with no open cohort, the Lab page\'s first action is "Read the programme brief"', { todo: 'LabHero leads with "Apply to the next cohort" whatever the record says, and a closed answer (no cohort) reads "Could not be read" in every row, like a failed read' }, () => {
+test('with no open cohort, the Lab page\'s first action is "Read the programme brief"', () => {
   const lab = texts.closed.lab;
   const brief = lab.indexOf('Read the programme brief');
   const apply = lab.search(/Apply to the next cohort|Apply to the .* cohort/);
@@ -109,6 +132,6 @@ test('with no open cohort, the Lab page\'s first action is "Read the programme b
   assert.ok(apply < 0 || brief < apply, 'the brief comes before any apply action');
 });
 
-test('a selected starting-point card says "Selected" in words', { todo: 'LabTracks marks the choice with aria-checked and a border only' }, () => {
+test('a selected starting-point card says "Selected" in words', () => {
   assert.match(open.lab, /\bSelected\b/);
 });

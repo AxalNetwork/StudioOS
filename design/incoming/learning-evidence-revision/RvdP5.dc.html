@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>390 · reveal and adjudicate</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#6d28d9}a:hover{color:#5b21b6}
+.lt{--bg:#f4f3f7;--card:#ffffff;--raised:#f8f7fb;--ink:#18181b;--mu:#5f5a6b;--hair:#e4e2ea;--hair2:#bdb8c8;--vi:#7c3aed;--vt:#6d28d9;--lav:#f4f0fe;--lavE:#b9a3f3;--pos:#047857;--posBg:#ecfdf5;--neg:#b91c1c;--negBg:#fef2f2;--amT:#92400e;--amBg:#fffbeb;--amE:#d97706}
+.dk{--bg:#0b1220;--card:#111827;--raised:#1f2937;--ink:#e5e7eb;--mu:#a3abb8;--hair:#374151;--hair2:#6b7280;--vi:#a78bfa;--vt:#c4b5fd;--lav:#221d3f;--lavE:#7c6bc4;--pos:#34d399;--posBg:#0f2a24;--neg:#f87171;--negBg:#2a1416;--amT:#fcd34d;--amBg:#2a2210;--amE:#f59e0b}
+.cv{font-family:'Space Grotesk',system-ui,sans-serif;background:var(--bg);color:var(--ink);font-size:14px;line-height:1.45;font-variant-numeric:tabular-nums;overflow:hidden;box-sizing:border-box;position:relative}
+.cv *{box-sizing:border-box}.cv h1,.cv h2,.cv h3,.cv p,.cv ul,.cv ol,.cv dl,.cv dd,.cv figure,.cv fieldset,.cv legend{margin:0;padding:0}.cv ul,.cv ol{list-style:none}.cv fieldset{border:0;min-width:0}
+.cv a{color:var(--vt);text-decoration:none;font-weight:700}.cv :focus-visible,.cv .fv{outline:2px solid var(--vi);outline-offset:2px}
+.mo{font-family:'Roboto Mono',ui-monospace,monospace}.mu{color:var(--mu)}.eye{font:700 10px 'Roboto Mono',monospace;letter-spacing:.07em;text-transform:uppercase;color:var(--mu)}
+.cd{background:var(--card);border:1px solid var(--hair);border-radius:12px;padding:14px;display:flex;flex-direction:column;gap:10px;min-width:0}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:48px;padding:0 14px;border-radius:10px;font:700 14px 'Space Grotesk',sans-serif;white-space:nowrap;border:1px solid var(--hair2);background:var(--card);color:var(--ink)}
+.cv a.btn{color:var(--ink)}.cv a.btn.p,.btn.p{background:#7c3aed;border-color:#7c3aed;color:#fff}.btn.off{background:var(--raised);border:1px dashed var(--hair2);color:var(--mu);cursor:not-allowed}
+.ch{display:inline-flex;align-items:center;gap:5px;min-height:22px;padding:0 8px;border-radius:6px;font:700 11px 'Roboto Mono',monospace;border:1px solid var(--hair2);color:var(--ink);background:var(--card);white-space:nowrap}
+.ch.ok{border-color:var(--pos);color:var(--pos);background:var(--posBg)}.ch.am{border-color:var(--amE);color:var(--amT);background:var(--amBg)}.ch.ng{border-color:var(--neg);color:var(--neg);background:var(--negBg)}.ch.vi{border-color:var(--lavE);color:var(--vt);background:var(--lav)}
+.ch.ds{border-style:dashed}.ch.dt{border-style:dotted;border-width:2px}.ch.db{border-style:double;border-width:3px}.ch.dn{border-width:2px;border-color:var(--ink)}
+.dia{display:inline-flex;align-items:center;gap:4px;padding:1px 7px;border:1px dashed var(--vi);border-radius:5px;font:700 10.5px 'Roboto Mono',monospace;color:var(--vt);background:var(--lav);white-space:nowrap}.flag{display:inline-flex;align-items:center;gap:4px;padding:1px 7px;border:1px solid var(--amE);border-radius:5px;font:700 10.5px 'Roboto Mono',monospace;color:var(--amT);background:var(--amBg);white-space:nowrap}
+.pt{height:56px;display:flex;align-items:center;justify-content:space-between;padding:0 4px;border-bottom:1px solid var(--hair);background:var(--card)}.pi{display:grid;place-items:center;min-width:44px;height:44px;border:0;background:transparent;color:var(--ink);font:700 18px 'Space Grotesk',sans-serif;padding:0}.eb{display:grid;place-items:center;width:26px;height:26px;border-radius:7px;background:#7c3aed;color:#fff;font:800 12px 'Space Grotesk',sans-serif}
+.rw{display:grid;grid-template-columns:minmax(0,1fr) 34px 34px 50px;gap:6px;align-items:center;padding:8px 0;border-bottom:1px solid var(--hair)}.fld{width:100%;border:1px solid var(--hair2);border-radius:9px;background:var(--card);color:var(--ink);font:500 14px 'Space Grotesk',sans-serif;padding:10px 12px;line-height:1.5;resize:none}
+.bar{position:absolute;left:0;right:0;bottom:0;background:var(--card);border-top:1px solid var(--hair);padding:12px 16px 16px;display:flex;flex-direction:column;gap:8px}.sc{display:flex;gap:6px}.sc label{display:grid;place-items:center;width:44px;height:44px;border:1px solid var(--hair2);border-radius:8px;font:700 14px 'Roboto Mono',monospace;background:var(--card);position:relative}.sc label:has(input:checked){border:2px solid var(--vi);background:var(--lav);color:var(--vt)}.sc label:has(input:focus-visible){outline:2px solid var(--vi);outline-offset:2px}.sc input{position:absolute;opacity:0;inset:0;margin:0}
+.rt{width:100%;border-collapse:collapse}.rt th,.rt td{padding:8px 4px 8px 0;border-bottom:1px solid var(--hair);text-align:left;vertical-align:middle;font-weight:500}.rt thead th{padding:4px 4px 6px 0}.rt tbody th{font-weight:700}.rt .tot th,.rt .tot td{border-bottom:0;font-weight:800}
+</style>
+</helmet>
+<div class="cv {{ th }}" style="width:390px;height:1420px;display:flex;flex-direction:column">
+  <div class="pt"><button type="button" class="pi" aria-label="Back to Learners">‹</button><b style="font-size:15px">Learning · Learners</b><div style="display:flex"><button type="button" class="pi" aria-label="Ask Eadwyn"><span class="eb" aria-hidden="true">E</span></button><button type="button" class="pi" aria-label="Notifications"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 8a6 6 0 1 1 12 0c0 7 3 8 3 8H3s3-1 3-8"></path><path d="M10 20a2 2 0 0 0 4 0"></path></svg></button></div></div>
+  <main style="padding:16px 16px 150px;display:flex;flex-direction:column;gap:14px">
+    <div style="display:flex;flex-direction:column;gap:4px"><span class="eye">Adjudicate · you rated neither</span><h1 style="font-size:20px;font-weight:800;line-height:1.25">[Maya Ruiz] · attempt 1</h1></div>
+    <div role="status" style="display:flex;gap:8px;align-items:flex-start;border:1px solid var(--pos);background:var(--posBg);border-radius:10px;padding:10px 12px"><span class="ch ok">✓ Both ratings in</span><span style="font-size:13px">Each submitted before seeing the other. Two criteria disagree.</span></div>
+    <section class="cd" aria-labelledby="pb" style="gap:0">
+      <h2 id="pb" style="font-size:16px;font-weight:800;margin-bottom:6px">Both ratings · 0 to 3</h2>
+      <table class="rt">
+        <caption style="position:absolute;left:-9999px">Rater A, rater B and final score, 0 to 3</caption>
+        <thead><tr><th scope="col" class="eye">Criterion</th><th scope="col" class="eye" style="width:68px">[Rater A]</th><th scope="col" class="eye" style="width:68px">[Rater B]</th><th scope="col" class="eye" style="width:80px">Final</th></tr></thead>
+        <tbody>
+        <tr><th scope="row">Framing</th><td class="mo">2</td><td class="mo">2</td><td class="mo">2</td></tr>
+        <tr><th scope="row" style="border-bottom:0">Evidence</th><td class="mo" style="border-bottom:0">3</td><td class="mo" style="border-bottom:0">2</td><td style="border-bottom:0;font-size:12px">↓ Set below</td></tr>
+        <tr><td colspan="4" style="padding:0 0 10px"><div style="display:flex;flex-direction:column;gap:8px;align-items:flex-start"><span class="ch am">≠ Differ by 1</span><fieldset style="display:flex;flex-direction:column;gap:6px"><legend style="position:absolute;left:-9999px">Evidence, adjudicated score</legend><span class="eye" aria-hidden="true">Final score</span><div class="sc"><label>0<input type="radio" name="pe" aria-label="Evidence, adjudicated 0"></label><label>1<input type="radio" name="pe" aria-label="Evidence, adjudicated 1"></label><label>2<input type="radio" name="pe" checked aria-label="Evidence, adjudicated 2"></label><label>3<input type="radio" name="pe" aria-label="Evidence, adjudicated 3"></label></div></fieldset></div></td></tr>
+        <tr><th scope="row" style="border-bottom:0">Test design</th><td class="mo" style="border-bottom:0">1</td><td class="mo" style="border-bottom:0">2</td><td style="border-bottom:0;font-size:12px">↓ Set below</td></tr>
+        <tr><td colspan="4" style="padding:0 0 10px"><div style="display:flex;flex-direction:column;gap:8px;align-items:flex-start"><span class="ch am">≠ Differ by 1</span><fieldset style="display:flex;flex-direction:column;gap:6px"><legend style="position:absolute;left:-9999px">Test design, adjudicated score</legend><span class="eye" aria-hidden="true">Final score</span><div class="sc"><label>0<input type="radio" name="pd" aria-label="Test design, adjudicated 0"></label><label>1<input type="radio" name="pd" aria-label="Test design, adjudicated 1"></label><label>2<input type="radio" name="pd" checked aria-label="Test design, adjudicated 2"></label><label>3<input type="radio" name="pd" aria-label="Test design, adjudicated 3"></label></div></fieldset></div></td></tr>
+        <tr><th scope="row">Quantitative judgment</th><td class="mo">2</td><td class="mo">2</td><td class="mo">2</td></tr>
+        <tr><th scope="row">Updating</th><td class="mo">3</td><td class="mo">3</td><td class="mo">3</td></tr>
+        </tbody>
+        <tfoot>
+        <tr class="tot"><th scope="row">Total of 15</th><td class="mo">11</td><td class="mo">11</td><td class="mo">11</td></tr>
+        </tfoot>
+      </table>
+    </section>
+    <section class="cd" aria-labelledby="pj">
+      <h2 id="pj" style="font-size:16px;font-weight:800">Reasons for the two</h2>
+      <label for="pj1" style="font-weight:700">Evidence · why 2</label>
+      <textarea id="pj1" class="fld" rows="3">[Ties both conclusions to sources but does not say E1’s sample size matters.]</textarea>
+      <label for="pj2" style="font-weight:700">Test design · why 2</label>
+      <textarea id="pj2" class="fld" rows="2">[Names a paid test of both tiers; who pays is left open.]</textarea>
+    </section>
+    <section class="cd" aria-labelledby="pc5" style="gap:6px">
+      <h2 id="pc5" style="font-size:16px;font-weight:800">Recorded with it</h2>
+      <p style="font-size:13px">Complete effort · [34 min] · 1 retry · r2 glossary (permitted) · untimed</p>
+      <p style="display:flex;justify-content:space-between;gap:8px;align-items:center"><span>Mastery · this case</span><span class="ch ok">✓ Met</span></p>
+      <p style="display:flex;justify-content:space-between;gap:8px;align-items:center"><span>Delayed transfer</span><span class="ch dt">○ Not observed yet</span></p>
+    </section>
+    <div id="rec" aria-live="polite"><sc-if value="{{ recorded }}" hint-placeholder-val="{{ true }}"><div style="display:flex;flex-direction:column;gap:6px;align-items:flex-start;border:1px dashed var(--hair2);border-radius:10px;padding:10px 12px"><span class="eye">After recording</span><span class="ch ok">✓ Recorded 16:30</span><p style="font-size:13px">The learner’s record then reads Mastery · Met on this case, and the fresh case opens [Fri 8 Jan 2027].</p><p class="mu" style="font-size:12px">Flow: <a href="RvdP3{{ sfx }}.dc.html">Learner’s record before adjudication (RVD-13)</a>. After recording, its Mastery chip reads ✓ Met.</p></div></sc-if></div>
+  </main>
+  <div class="bar"><button type="button" class="btn p" onClick="{{ record }}">Record adjudicated score</button></div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"dark":{"editor":"boolean","default":false},"$preview":{"width":390,"height":1420}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const dark = this.props.dark ?? false;
+    return { th: dark ? 'dk' : 'lt', sfx: dark ? 'Dk' : '', record: () => this.setState({ rec: true }), recorded: !!(this.state && this.state.rec) };
+  }
+}
+</script>
+</body>
+</html>

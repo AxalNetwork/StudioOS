@@ -27,7 +27,8 @@ import type { Env } from '../types';
 import { newUid } from '../routes/_t13t14t15_helpers';
 import { checkSlug, slugHolder } from './slugs';
 import { ownerUserId, projectMoveStatements } from './projectMove';
-import { catalogueForm } from './formationCatalogue';
+import { catalogueForm, currentVersion } from './formationCatalogue';
+import { FALLBACK_EVENT } from './formationCatalogueReaders';
 
 /** Each jurisdiction Incorporate sells (`routes/legal.ts` JURISDICTIONS), as the company records it. */
 export const JURISDICTION_MAP: Readonly<Record<string, { jurisdiction: string; legal_form: string }>> = Object.freeze({
@@ -52,19 +53,42 @@ export function mappedLegal(jurisdictionId: string | null): { jurisdiction: stri
  * JURISDICTION_MAP when the catalogue has no current version, no such form,
  * or no value. Catalogue version 1 holds exactly the array (D6690), so the
  * answer is the same until a later version changes it.
+ *
+ * D6716 part 1 (#6716): every time the array answers in the catalogue's place
+ * it is logged as one `formation_catalogue_fallback` line with
+ * `reader: 'legal_for'`, like the other readers (D6691), so a release's hits
+ * can be counted before the array is removed. An id neither holds is not a
+ * hit: the array supplies nothing.
  */
 export async function legalFor(env: Env, jurisdictionId: string | null): Promise<{ jurisdiction: string | null; legal_form: string | null }> {
   const fallback = mappedLegal(jurisdictionId);
   if (!jurisdictionId) return fallback;
+  const known = fallback.jurisdiction != null || fallback.legal_form != null;
+  const hit = (reason: string, fields?: string[]) => {
+    if (known) logLegalForFallback(reason, jurisdictionId, fields);
+    return fallback;
+  };
   let form: Awaited<ReturnType<typeof catalogueForm>> = null;
-  try { form = await catalogueForm(env, jurisdictionId); } catch { form = null; }
-  if (!form) return fallback;
+  try {
+    const v = await currentVersion(env);
+    if (!v) return hit('no_version');
+    form = await catalogueForm(env, jurisdictionId, { version: v });
+  } catch { return hit('read_failed'); }
+  if (!form) return hit('no_form');
   const country = form.jurisdiction?.country || null;
   const sub = form.jurisdiction?.subdivision || null;
+  const family = form.form.legal_form_family || null;
+  const missing = [...(country ? [] : ['jurisdiction']), ...(family ? [] : ['legal_form'])];
+  if (missing.length) hit('missing_field', missing);
   return {
     jurisdiction: country ? (sub ? `${country}-${sub}` : country) : fallback.jurisdiction,
-    legal_form: form.form.legal_form_family || fallback.legal_form,
+    legal_form: family || fallback.legal_form,
   };
+}
+
+/** D6716: one `legalFor` fallback hit, as one JSON line (the D6691 shape). */
+function logLegalForFallback(reason: string, formKey: string, fields?: string[]): void {
+  console.warn(JSON.stringify({ event: FALLBACK_EVENT, reader: 'legal_for', reason, form_key: formKey, ...(fields ? { fields } : {}) }));
 }
 
 /** D6694: the registered address as the registry gives it. `country` is ISO 3166-1 alpha-2. */

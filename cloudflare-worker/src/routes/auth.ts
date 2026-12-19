@@ -412,8 +412,7 @@ auth.post('/register', safe('register', 'Registration failed. Please try again i
   // (not the lane role) so it surfaces in the admin review queue from the
   // moment the account exists. The chosen lane (founder/partner/investor)
   // is preserved as the suggested_role via upsertSuggestedRole below, and
-  // is still used further down to seed lane-appropriate trust obligations
-  // and (for the investor lane) the trial window.
+  // is still used further down to seed lane-appropriate trust obligations.
   await ensureExploringSchema(c.env);
   const [user] = await sql`INSERT INTO users (email, name, role, email_verified) VALUES (${email}, ${name}, 'exploring', false) RETURNING *`;
   // Task #7 — persist the ?product= registration intent (see the
@@ -422,25 +421,8 @@ auth.post('/register', safe('register', 'Registration failed. Please try again i
     try { await sql`INSERT INTO user_spinout_flags (user_id, registration_product) VALUES (${user.id}, ${product}) ON CONFLICT(user_id) DO UPDATE SET registration_product = excluded.registration_product`; } catch {}
   }
   try { await upsertSuggestedRole(c.env, user.id, role || null); } catch (e) { console.error('[auth] suggested-role upsert failed', e); }
-  // Task #6 (W-1) — investor signups get a 14-day Professional trial.
-  // Cron in index.ts at 04:25 UTC downgrades expired trials to free.
-  if (role === 'investor') {
-    try {
-      // Task #43 — source dealroom cap from INVESTOR_QUOTAS so the trial
-      // initialisation tracks the canonical professional cap (still 5,
-      // but no longer a magic number that drifts from the constant).
-      const { ensureInvestorPaywallSchema, INVESTOR_QUOTAS } = await import('../middleware/requireInvestorTier');
-      await ensureInvestorPaywallSchema(c.env);
-      const trialEnds = new Date(Date.now() + 14 * 86400 * 1000).toISOString();
-      await c.env.DB.prepare(
-        `UPDATE users SET investor_tier = 'professional',
-                           investor_subscription_status = 'trialing',
-                           investor_trial_ends_at = ?,
-                           investor_dealroom_max = ?
-         WHERE id = ?`
-      ).bind(trialEnds, INVESTOR_QUOTAS.professional.dealroom_max, user.id).run();
-    } catch (e) { console.error('[auth] investor trial init failed', e); }
-  }
+  // D10152 (#10152, owner's B on #7003): an investor sign-up starts on the Free plan. The 14-day Professional trial
+  // this route used to grant is gone; trials already granted keep their end and lapse by licencePlans' expiry rule.
   // Task #3 (Y-1) — Trust Center: seed role-conditional obligations the
   // moment the account exists. Idempotent (UNIQUE on user_id+key) so a
   // second pass from /me self-heals if this throws.
