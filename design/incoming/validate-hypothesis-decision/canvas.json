@@ -1,0 +1,215 @@
+{
+"v": 3,
+"createdOnFiles": {
+"v": 1,
+"at": "2026-12-18T23:40:00Z"
+},
+"title": "Move from a founder hypothesis to a documented build, revise or stop decision (#10635)",
+"launch": {
+"view": "canvas"
+},
+"pages": [],
+"boards": {
+"Main.dc.html": {
+"x": 0,
+"y": 0,
+"w": 1440,
+"h": 920,
+"title": "HVD-01 · H3 saved before results, experiment below threshold",
+"is_interactive": true
+},
+"HVD-02.dc.html": {
+"x": 1520,
+"y": 0,
+"w": 1440,
+"h": 880,
+"title": "HVD-02 · Record a decision beside the source drawer",
+"is_interactive": true
+},
+"HVD-03.dc.html": {
+"x": 3040,
+"y": 0,
+"w": 1440,
+"h": 880,
+"title": "HVD-03 · A removed interview: excerpts withdrawn, review needed",
+"is_interactive": true
+},
+"HVD-04.dc.html": {
+"x": 4560,
+"y": 0,
+"w": 1440,
+"h": 700,
+"title": "HVD-04 · A contested theme and an AI draft theme",
+"is_interactive": true
+},
+"HVD-05.dc.html": {
+"x": 6080,
+"y": 0,
+"w": 1440,
+"h": 760,
+"title": "HVD-05 · Decision recorded, handed to one roadmap item",
+"is_interactive": true
+},
+"HVD-06.dc.html": {
+"x": 7600,
+"y": 0,
+"w": 1440,
+"h": 860,
+"title": "HVD-06 · Grow Feedback: the theme, its sources and a repeated import",
+"is_interactive": true
+},
+"HVD-07.dc.html": {
+"x": 9120,
+"y": 0,
+"w": 1440,
+"h": 720,
+"title": "HVD-07 · Redacted summary for teammates",
+"is_interactive": true
+},
+"HVD-01D.dc.html": {
+"x": 0,
+"y": 1040,
+"w": 1440,
+"h": 920,
+"title": "HVD-01 dark · H3 saved before results",
+"is_interactive": true
+},
+"HVD-02D.dc.html": {
+"x": 1520,
+"y": 1040,
+"w": 1440,
+"h": 880,
+"title": "HVD-02 dark · Record a decision beside the source drawer",
+"is_interactive": true
+},
+"HVD-03D.dc.html": {
+"x": 3040,
+"y": 1040,
+"w": 1440,
+"h": 880,
+"title": "HVD-03 dark · A removed interview",
+"is_interactive": true
+},
+"HVD-04D.dc.html": {
+"x": 4560,
+"y": 1040,
+"w": 1440,
+"h": 700,
+"title": "HVD-04 dark · A contested theme and an AI draft theme",
+"is_interactive": true
+},
+"HVD-05D.dc.html": {
+"x": 6080,
+"y": 1040,
+"w": 1440,
+"h": 760,
+"title": "HVD-05 dark · Decision recorded, one roadmap item",
+"is_interactive": true
+},
+"HVD-06D.dc.html": {
+"x": 7600,
+"y": 1040,
+"w": 1440,
+"h": 860,
+"title": "HVD-06 dark · Grow Feedback and a repeated import",
+"is_interactive": true
+},
+"HVD-07D.dc.html": {
+"x": 9120,
+"y": 1040,
+"w": 1440,
+"h": 720,
+"title": "HVD-07 dark · Redacted summary for teammates",
+"is_interactive": true
+},
+"HVD-11.dc.html": {
+"x": 0,
+"y": 2080,
+"w": 2620,
+"h": 960,
+"title": "HVD-11 · Phone 390 flow",
+"is_interactive": true
+},
+"HVD-11D.dc.html": {
+"x": 2700,
+"y": 2080,
+"w": 2620,
+"h": 960,
+"title": "HVD-11 dark · Phone 390 flow",
+"is_interactive": true
+},
+"HVD-08.dc.html": {
+"x": 5400,
+"y": 2080,
+"w": 1440,
+"h": 1040,
+"title": "HVD-08 · States: loading, empty, Not recorded, Unreadable, denied, stale, retry"
+},
+"HVD-09.dc.html": {
+"x": 6920,
+"y": 2080,
+"w": 1440,
+"h": 800,
+"title": "HVD-09 · Focus order, keyboard and screen-reader feedback"
+},
+"HVD-10.dc.html": {
+"x": 8440,
+"y": 2080,
+"w": 1440,
+"h": 720,
+"title": "HVD-10 · Handoff: data contracts and owner questions"
+}
+},
+"order": [
+"Main.dc.html",
+"HVD-02.dc.html",
+"HVD-03.dc.html",
+"HVD-04.dc.html",
+"HVD-05.dc.html",
+"HVD-06.dc.html",
+"HVD-07.dc.html",
+"HVD-01D.dc.html",
+"HVD-02D.dc.html",
+"HVD-03D.dc.html",
+"HVD-04D.dc.html",
+"HVD-05D.dc.html",
+"HVD-06D.dc.html",
+"HVD-07D.dc.html",
+"HVD-11.dc.html",
+"HVD-11D.dc.html",
+"HVD-08.dc.html",
+"HVD-09.dc.html",
+"HVD-10.dc.html"
+],
+"notes": {
+"title": {
+"x": 0,
+"y": -330,
+"text": "From a founder hypothesis to a build, revise or stop decision · #10635",
+"kind": "title1",
+"maxW": 10560
+},
+"brief": {
+"x": -680,
+"y": 0,
+"w": 560,
+"text": "#10635 (part of #10610). Extends /validate (Experiments and evidence), /validate/verdict and Grow › Customers › Feedback, continuing Validate v2 Verdict (V17 to V24) and Grow v2 Feedback (GR-21 on). The founder saves hypothesis, target segment, disconfirming evidence, threshold, test owner and observation window before results arrive. Permitted excerpts and survey versions are linked apart from AI-written themes. One human decision opens at most one roadmap item; a Stop keeps its reason and opens no work. Row 1 is the linked 1440 flow, light. Every person, venture and figure is fictional and in [brackets]. ◇ marks backend work not on main; ⚑ marks an owner question drawn as option A.",
+"fill": "orange"
+},
+"dark": {
+"x": -680,
+"y": 1040,
+"w": 560,
+"text": "Row 2: the same 1440 flow in dark, every screen with the shell, linked board to board (HVD-01 dark to HVD-07 dark).",
+"fill": "purple"
+},
+"rest": {
+"x": -680,
+"y": 2080,
+"w": 560,
+"text": "Row 3: the 390 phone flow in light and dark (six screens each), then the states board, focus order and screen-reader feedback, and the handoff with data contracts and the five owner questions.",
+"fill": "blue"
+}
+},
+"designSystems": []
+}

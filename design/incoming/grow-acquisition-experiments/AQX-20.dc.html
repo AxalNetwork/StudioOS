@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Accessibility and data contracts</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:var(--vt)}a:hover{color:var(--ink)}
+.r{font-family:'Space Grotesk',system-ui,sans-serif;color:var(--ink);background:var(--bg);font-size:13px;line-height:1.45;box-sizing:border-box;font-variant-numeric:tabular-nums}.r *{box-sizing:border-box}
+.r h1,.r h2,.r h3,.r p,.r ul,.r ol,.r dl,.r dd{margin:0;padding:0}.r ul,.r ol{list-style:none}.r :focus-visible{outline:2px solid var(--vi);outline-offset:2px}
+.mo{font-family:'Roboto Mono',monospace}.mu{color:var(--mu)}.n{font-family:'Roboto Mono',monospace;font-weight:600;white-space:nowrap}
+.eye{font:700 10.5px 'Roboto Mono',monospace;letter-spacing:.08em;text-transform:uppercase;color:var(--mu)}
+.card{background:var(--card);border:1px solid var(--hair);border-radius:12px;padding:16px 18px;display:flex;flex-direction:column;gap:10px;min-width:0}
+.mk{font:700 10.5px 'Roboto Mono',monospace;color:var(--vt);border:1.5px dashed #7c3aed;border-radius:6px;padding:1px 6px;white-space:nowrap}.fq{font:700 10.5px 'Roboto Mono',monospace;color:var(--amT);background:var(--amBg);border:1.5px solid var(--amD);border-radius:6px;padding:1px 6px;white-space:nowrap}
+.li{display:grid;grid-template-columns:24px minmax(0,1fr);gap:8px;padding:7px 0;border-top:1px solid var(--hair);font-size:12.5px}
+.li b.n{color:var(--vt)}
+.lr{font:600 12px 'Roboto Mono',monospace;background:var(--raised);border:1px solid var(--hair2);border-radius:8px;padding:8px 10px}
+</style>
+</helmet>
+<div class="r" style="--bg:#f4f3f7;--card:#ffffff;--raised:#f8f7fb;--ink:#18181b;--mu:#625d6b;--hair:#ececf1;--hair2:#d6d3df;--vi:#7c3aed;--vt:#6d28d9;--lav:#f4f0fe;--lavE:#ddd2fb;--pos:#047857;--posBg:#ecfdf5;--posE:#a7f3d0;--neg:#b91c1c;--negBg:#fef2f2;--negE:#fecaca;--amT:#92400e;--amBg:#fffbeb;--amE:#fcd34d;--amD:#d97706;--skel:#ececf1;--dim:rgba(24,24,27,.42);color-scheme:light;width:1440px;height:880px;overflow:hidden;position:relative;padding:32px 40px;display:flex;flex-direction:column;gap:22px">
+<div style="display:flex;flex-direction:column;gap:4px"><h1 style="font-size:24px;font-weight:800;letter-spacing:-.02em">Focus order, keyboard, screen reader, data contracts</h1><p class="mu">For every interactive board: AQX-01 to AQX-05, their dark copies AQX-06 to AQX-10, and the phone flow AQX-11 to AQX-18.</p></div>
+<div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:24px;align-items:start">
+
+<div style="display:flex;flex-direction:column;gap:16px;min-width:0">
+<section class="card" aria-labelledby="fo"><h2 id="fo" style="font-size:15px;font-weight:800">Focus order · 1440</h2>
+<ol>
+<li class="li"><b class="n">1</b><span><a href="Main.dc.html">AQX-01</a> sidebar → search → Notifications → Account → breadcrumb → Desk, Duties, Experiments → <b>Record decision</b> → Open channel comparison → Before you decide links → Eadwyn</span></li>
+<li class="li"><b class="n">2</b><span><a href="AQX-02.dc.html">AQX-02</a> breadcrumb → Check sensitivity → <b>Record decision</b> → each table row’s links → Eadwyn</span></li>
+<li class="li"><b class="n">3</b><span><a href="AQX-03.dc.html">AQX-03</a> Back to comparison → <b>Record decision</b> → Retry the read → assumption table</span></li>
+<li class="li"><b class="n">4</b><span><a href="AQX-04.dc.html">AQX-04</a> focus moves into the dialog, onto the Decision group; Tab: Close → Continue · Revise · Stop → Reason → Spend assumption → Cancel → <b>Record stop decision</b>. Focus stays inside until it closes.</span></li>
+<li class="li"><b class="n">5</b><span><a href="AQX-05.dc.html">AQX-05</a> focus lands on the “Decision recorded” status, then Open the brief → Back to Reporting → Download</span></li>
+</ol></section>
+<section class="card" aria-labelledby="fp"><h2 id="fp" style="font-size:15px;font-weight:800">Focus order · 390</h2>
+<ol>
+<li class="li"><b class="n">1</b><span><a href="AQX-11.dc.html">AQX-11</a> Notifications → Eadwyn → ‹ Grow → tabs → <b>Record decision</b> → comparison → brief → bottom nav</span></li>
+<li class="li"><b class="n">2</b><span><a href="AQX-12.dc.html">AQX-12</a> ‹ brief → Retry the read → panels → pinned <b>Record decision</b> → bottom nav</span></li>
+<li class="li"><b class="n">3</b><span><a href="AQX-13.dc.html">AQX-13</a> sheet: Close → Decision group → Reason → Spend assumption → Cancel → <b>Record stop decision</b></span></li>
+<li class="li"><b class="n">4</b><span><a href="AQX-14.dc.html">AQX-14</a> status → Download → <b>Back to Reporting</b> → bottom nav</span></li>
+</ol></section>
+</div>
+
+<div style="display:flex;flex-direction:column;gap:16px;min-width:0">
+<section class="card" aria-labelledby="kb"><h2 id="kb" style="font-size:15px;font-weight:800">Keyboard</h2>
+<ul>
+<li class="li"><b class="n">↹</b><span>Tab and Shift+Tab move in the orders listed; every control is a real link, button, input or select.</span></li>
+<li class="li"><b class="n">↑↓</b><span>Arrow keys move between Continue, Revise and Stop; Space selects.</span></li>
+<li class="li"><b class="n">⏎</b><span>Enter on Record stop decision saves; it is a link to the result only in this canvas.</span></li>
+<li class="li"><b class="n">⎋</b><span>Escape closes the dialog or sheet without saving and returns focus to Record decision.</span></li>
+<li class="li"><b class="n">⊘</b><span>A blocked button stays focusable (aria-disabled) so its reason, joined by aria-describedby, is read.</span></li>
+</ul></section>
+<section class="card" aria-labelledby="sr"><h2 id="sr" style="font-size:15px;font-weight:800">Screen-reader feedback</h2>
+<p class="eye">aria-live = polite</p><p class="lr">Decision recorded. [EXP-3] stopped at [10:14 UTC].</p>
+<p class="lr">Retrying the paid search read, attempt [2] of [3].</p>
+<p class="lr">Stale. Aggregates from [1 December, 09:00 UTC]. [3] observations since.</p>
+<p class="eye">role = alert</p><p class="lr">Paid search attribution unavailable since [24 November]. [3] opportunities unallocated.</p>
+<p class="lr">The dated aggregates could not be read. This is not a claim that nothing happened.</p>
+<p class="mu" style="font-size:12px">Tables are role=table with column headers. A figure is read with its denominator: “[31] of [1,240] referral visits”. Loading sets aria-busy on the panel.</p>
+</section>
+</div>
+
+<div style="display:flex;flex-direction:column;gap:16px;min-width:0">
+<section class="card" aria-labelledby="dc"><h2 id="dc" style="font-size:15px;font-weight:800">Missing data contracts</h2>
+<ul>
+<li class="li"><span class="mk" style="align-self:start">◇</span><span><b>#10643 · experiment brief record.</b> Audience, comparison, attribution rule, budget, success event, cutoff; locked when the window opens.</span></li>
+<li class="li"><span class="mk" style="align-self:start">◇</span><span><b>#10643 · dated aggregate snapshot.</b> Exposure with its unit and qualified opportunities by channel and UTC day; accepted, repeat and refund case counts with cohort maturity; exclusion counts.</span></li>
+<li class="li"><span class="mk" style="align-self:start">◇</span><span><b>#10643 · cost lines and assumption entries.</b> Spend by channel and month with its source: connector, direct observation or assumption.</span></li>
+<li class="li"><span class="mk" style="align-self:start">◇</span><span><b>#10643 · decision record.</b> Decision, reason, snapshot cited, assumption cited, author and time; append-only.</span></li>
+<li class="li"><span class="mk" style="align-self:start">◇</span><span><b>#10642 · approved placements</b> that define what counts as exposure.</span></li>
+<li class="li"><span class="mk" style="align-self:start">◇</span><span><b>#10615 · accepted and repeat measures</b> with cohort maturity and a reproducible cutoff.</span></li>
+</ul></section>
+<section class="card" aria-labelledby="oq"><h2 id="oq" style="font-size:15px;font-weight:800">Owner questions · option A drawn</h2>
+<ul>
+<li class="li"><span class="fq" style="align-self:start">⚑1</span><span><b>Where experiments live.</b> A, drawn: a third Reporting tab, Experiments, beside Desk and Duties. B: a section on the Desk.</span></li>
+<li class="li"><span class="fq" style="align-self:start">⚑2</span><span><b>Small samples.</b> A, drawn: every figure as “x of n”, no percentage on these pages. B: a rate once n reaches [a threshold].</span></li>
+<li class="li"><span class="fq" style="align-self:start">⚑3</span><span><b>Correcting a decision.</b> A, drawn: append-only; a correction is a new entry citing the first. B: editable for [24 hours].</span></li>
+</ul></section>
+</div>
+
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":880}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

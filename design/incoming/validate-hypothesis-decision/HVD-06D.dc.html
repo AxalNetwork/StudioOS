@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Grow Feedback theme and import · dark</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:var(--vt)}a:hover{color:var(--ink)}
+.r{font-family:'Space Grotesk',system-ui,sans-serif;color:var(--ink);background:var(--bg);font-size:13px;line-height:1.45;box-sizing:border-box;overflow:hidden;position:relative}.r *{box-sizing:border-box}.r h1,.r h2,.r h3,.r p,.r ul,.r ol,.r dl,.r dd,.r fieldset{margin:0;padding:0}.r ul,.r ol{list-style:none}.r fieldset{border:0}
+.mo{font-family:'Roboto Mono',monospace;font-variant-numeric:tabular-nums}.mu{color:var(--mu)}.eye{font:700 10.5px 'Roboto Mono',monospace;letter-spacing:.07em;text-transform:uppercase;color:var(--mu)}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:32px;padding:0 13px;border-radius:9px;border:1px solid var(--hair2);background:var(--card);color:var(--ink);font:700 12.5px 'Space Grotesk',sans-serif;text-decoration:none;white-space:nowrap;cursor:pointer}
+.btn.p{background:var(--btnp);border-color:var(--btnp);color:var(--btnpt)}.btn.d{color:var(--neg);border-color:var(--negE)}.btn.off{background:var(--raised);border:1px dashed var(--hair2);color:var(--mu);cursor:not-allowed}.btn.t{border-color:transparent;background:transparent;color:var(--vt);padding:0 4px}
+.tg{display:inline-flex;align-items:center;gap:5px;padding:1px 8px;border-radius:999px;font-size:11px;font-weight:700;border:1px solid var(--hair2);white-space:nowrap;background:var(--raised);color:var(--ink)}.tg.v{color:var(--vt);background:var(--lav);border-color:var(--lavE)}.tg.ok{color:var(--pos);background:var(--posBg);border-color:var(--posE)}.tg.am{color:var(--amT);background:var(--amBg);border-color:var(--amE)}.tg.bad{color:var(--neg);background:var(--negBg);border-color:var(--negE)}
+.tg.nr{background:transparent;border-style:dashed;font-style:italic;color:var(--mu)}.tg.dn{border:1.5px solid var(--ink)}.tg.ur{border:1.5px dotted var(--ink)}.tg.dr{border-style:dashed}
+.nt{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border-radius:10px;font-size:12.5px;border:1px solid var(--hair);background:var(--raised)}.nt.am{background:var(--amBg);border-color:var(--amE)}.nt.bad{background:var(--negBg);border-color:var(--negE)}.nt.ok{background:var(--posBg);border-color:var(--posE)}
+.gl{flex:none;width:20px;height:20px;border-radius:999px;display:inline-flex;align-items:center;justify-content:center;font-weight:800;font-size:11px;border:1px solid currentColor}
+.mk{font:700 10.5px 'Roboto Mono',monospace;color:var(--vt);border:1.5px dashed var(--vi);border-radius:6px;padding:1px 6px;white-space:nowrap}.fl{font:700 10.5px 'Roboto Mono',monospace;color:var(--amT);background:var(--amBg);border:1.5px solid var(--amD);border-radius:6px;padding:1px 6px;white-space:nowrap}
+.card{background:var(--card);border:1px solid var(--hair);border-radius:12px}
+.nav a{display:flex;align-items:center;min-height:34px;padding:0 12px;margin:0 8px;border-radius:9px;color:var(--ink);text-decoration:none;font-weight:600}.nav a[aria-current]{background:var(--lav);color:var(--vt);font-weight:800}
+.seg{display:inline-flex;gap:2px;padding:3px;border-radius:9px;background:var(--raised);border:1px solid var(--hair)}.seg a{min-height:28px;display:inline-flex;align-items:center;padding:0 12px;border-radius:7px;color:var(--mu);font-weight:600;font-size:12px;text-decoration:none}.seg a[aria-current]{background:var(--card);color:var(--ink);font-weight:800;box-shadow:0 0 0 1px var(--hair2)}
+.vh{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.it{display:grid;grid-template-columns:minmax(0,1fr) 150px 92px;gap:12px;align-items:center;padding:10px 14px;border-bottom:1px solid var(--hair);font-size:12.5px}
+</style>
+</helmet>
+<div class="r" style="--bg:#121117;--card:#1b1a22;--raised:#22212b;--ink:#f4f3f7;--mu:#aaa4b6;--hair:#2e2c38;--hair2:#3d3a49;--vi:#a78bfa;--vt:#c4b5fd;--lav:#2a2440;--lavE:#4c3d80;--pos:#34d399;--posBg:#0f2a22;--posE:#1f5c47;--neg:#f87171;--negBg:#2e1416;--negE:#6b2a2e;--amT:#fbbf24;--amBg:#2b2210;--amE:#7a5a14;--amD:#f59e0b;--skel:#2e2c38;--btnp:#7c3aed;--btnpt:#ffffff;--scrim:rgba(0,0,0,.6);width:1440px;height:860px;display:grid;grid-template-columns:196px minmax(0,1fr) 44px">
+<aside style="background:var(--card);border-right:1px solid var(--hair);padding:14px 0;display:flex;flex-direction:column;gap:10px">
+<div style="display:flex;align-items:center;gap:8px;font-weight:800;font-size:14px;padding:4px 16px 2px"><span aria-hidden="true" style="width:20px;height:20px;border-radius:6px;background:#7c3aed"></span>Axal VC</div>
+<div style="padding:0 12px"><button type="button" class="btn" aria-haspopup="listbox" aria-label="Venture: [Tidepool]. Change venture" style="width:100%;justify-content:space-between">[Tidepool] <span aria-hidden="true">▾</span></button></div>
+<nav class="nav" aria-label="Workspace" style="display:flex;flex-direction:column;gap:2px"><a href="#main">Studio</a><a href="#main">Spin-Out Lab</a><a href="HVD-01D.dc.html">Validate</a><a href="#main">Build</a><a href="#main">Raise</a><a href="HVD-06D.dc.html" aria-current="page">Grow</a><a href="#main">Network</a><a href="#main">Research</a></nav>
+</aside>
+<div style="display:flex;flex-direction:column;min-width:0">
+<div style="height:52px;flex:none;display:flex;align-items:center;justify-content:space-between;padding:0 30px;background:var(--card);border-bottom:1px solid var(--hair)"><label style="width:280px;height:32px;border:1px solid var(--hair2);border-radius:8px;display:flex;align-items:center;gap:8px;padding:0 10px;color:var(--mu)"><span aria-hidden="true">⌕</span><span class="vh">Search StudioOS</span><input type="search" placeholder="Search StudioOS" style="border:0;outline:0;background:transparent;flex:1;min-width:0;font:13px 'Space Grotesk',sans-serif;color:var(--ink)"></label><div style="display:flex;align-items:center;gap:12px"><button type="button" class="btn" aria-label="Notifications" style="width:34px;padding:0"><svg aria-hidden="true" width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M4 11V7a4 4 0 0 1 8 0v4l1.5 1.5h-11z"/><path d="M6.5 14h3"/></svg></button><button type="button" class="btn" aria-label="Account: [Mia Lund]" style="width:32px;height:32px;min-height:32px;padding:0;border-radius:999px;background:var(--lav);color:var(--vt);border-color:var(--lavE);font:700 10.5px 'Roboto Mono',monospace">ML</button></div></div>
+<main id="main" style="padding:22px 30px;display:flex;flex-direction:column;gap:14px;min-width:0">
+<div style="font-size:12px" class="mu"><a href="HVD-06D.dc.html">Grow</a> / <a href="HVD-06D.dc.html">Customers</a> / <b style="color:var(--ink)">Feedback</b> <span class="mo" style="margin-left:8px">/grow/product-improvement</span></div>
+<header style="display:flex;justify-content:space-between;gap:20px;align-items:flex-end"><div style="display:flex;flex-direction:column;gap:4px"><h1 style="font-size:24px;font-weight:800;letter-spacing:-.02em">Customers</h1><p class="mu">What customers, investors and your team ask for, grouped by theme, and who to tell when it ships.</p></div><button type="button" class="btn p">Add feedback</button></header>
+<nav class="seg" aria-label="Customers"><a href="#main">Pipeline</a><a href="#main">Accounts</a><a href="HVD-06D.dc.html" aria-current="page">Feedback <span class="mo" style="font-size:11px">[22]</span></a></nav>
+<div class="nt" role="status"><span class="gl" aria-hidden="true">↻</span><div style="flex:1"><b>[Setup survey] version 2 was imported again · <span class="mo">[18 Dec 2026, 09:02]</span></b><div class="mu">Read <span class="mo">[21]</span> responses · <span class="mo">[0]</span> new · <span class="mo">[21]</span> already counted. Unique respondents stay <b class="mo" style="color:var(--ink)">[21]</b>; nothing was added twice.</div></div><span class="mk">◇ #5825 · import once per respondent</span></div>
+<div style="display:grid;grid-template-columns:300px minmax(0,1fr);gap:16px;align-items:start">
+<section class="card" aria-labelledby="h-th" style="padding:14px 0;display:flex;flex-direction:column">
+<h2 id="h-th" style="font-size:14px;font-weight:800;padding:0 16px 10px">Themes · by item count</h2>
+<ul>
+<li><a href="HVD-06D.dc.html" aria-current="true" style="display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 8px;padding:10px 16px;text-decoration:none;color:var(--ink);background:var(--lav);border-left:3px solid var(--vi)"><b>[Setup needs a call with us]</b><b class="mo">[15]</b><span><span class="tg am">⇄ Contested</span></span><span class="mu" style="font-size:11.5px">Planned</span></a></li>
+<li><a href="#main" style="display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 8px;padding:10px 16px;text-decoration:none;color:var(--ink);border-top:1px solid var(--hair)"><b>[Rate table import]</b><b class="mo">[4]</b><span class="mu" style="font-size:11.5px">Open</span></a></li>
+<li><a href="#main" style="display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 8px;padding:10px 16px;text-decoration:none;color:var(--ink);border-top:1px solid var(--hair)"><b>[Driver app sign-in]</b><b class="mo">[3]</b><span class="mu" style="font-size:11.5px">Shipped</span></a></li>
+<li style="padding:10px 16px;border-top:1px solid var(--hair);display:flex;flex-direction:column;gap:4px"><span style="display:flex;justify-content:space-between"><b class="mu">[Carriers want a guided import]</b><span class="tg v dr">✎ Draft</span></span><span class="mu" style="font-size:11.5px">AI suggested · waiting for [Daniel Okafor] · not counted</span></li>
+</ul>
+</section>
+<section class="card" aria-labelledby="h-sel" style="display:flex;flex-direction:column">
+<div style="padding:14px 16px;display:flex;justify-content:space-between;align-items:flex-start;gap:12px;border-bottom:1px solid var(--hair)"><div style="display:flex;flex-direction:column;gap:4px"><h2 id="h-sel" style="font-size:16px;font-weight:800">[Setup needs a call with us]</h2><span class="mu" style="font-size:12.5px"><span class="mo">[15]</span> items: <span class="mo">[3]</span> interview excerpts and <span class="mo">[12]</span> survey responses to question 7. <span class="mo">[6]</span> survey responses conflict with this theme.</span></div><a href="HVD-01D.dc.html" class="btn">Open H3 in Validate</a></div>
+<div style="padding:12px 16px;display:flex;justify-content:space-between;align-items:center;gap:12px;border-bottom:1px solid var(--hair);background:var(--raised)"><div style="display:flex;flex-direction:column;gap:2px"><span class="eye">Roadmap item</span><b>[Guided setup call for new carriers] · Next</b><span class="mu" style="font-size:12px">Opened by the Pivot decision on H3, <span class="mo">[17 Dec 2026]</span></span></div><a href="HVD-05D.dc.html" class="btn">Open the decision</a></div>
+<div class="it eye" style="font-size:10px;padding-top:8px;padding-bottom:8px"><span>Item</span><span>Source</span><span>Status</span></div>
+<div class="it"><span>“[I would want someone on a call the first time I set it up.]” <span class="mu">· [Participant P-02]</span></span><span>Interview · E1</span><span class="tg">▷ Planned</span></div>
+<div class="it"><span>“[We stopped at the rate table and waited for help.]” <span class="mu">· [Participant P-04]</span></span><span>Interview · E3</span><span class="tg">▷ Planned</span></div>
+<div class="it"><span>“[The checklist made sense, but I still called.]” <span class="mu">· [Participant P-03]</span></span><span>Interview · E5</span><span class="tg">▷ Planned</span></div>
+<div class="it"><span>Question 7 · Disagree · <span class="mo">[12]</span> respondents, counted once each</span><span>Survey v2</span><span class="tg">▷ Planned</span></div>
+<div class="it" style="border-bottom:0;background:var(--amBg)"><span>Question 7 · Agree · <span class="mo">[6]</span> respondents · conflicts with this theme</span><span>Survey v2</span><span class="tg am">⇄ Conflicts</span></div>
+<div style="padding:12px 16px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;border-top:1px solid var(--hair)">
+<div class="nt" style="border-style:dashed"><span class="gl" aria-hidden="true">⊖</span><div><b>[2] items removed <span class="mo">[17 Dec 2026]</span></b><div class="mu">An interview was withdrawn; its items are no longer read here or anywhere.</div></div></div>
+<div style="border:1px solid var(--hair);border-radius:10px;padding:10px 12px;display:flex;flex-direction:column;gap:6px"><span class="eye">Survey versions · kept apart</span><div style="display:grid;grid-template-columns:30px minmax(0,1fr) 118px;gap:6px;font-size:12px"><b class="mo">v2</b><span>[2 Dec 2026] on · current</span><span class="mo" style="text-align:right;white-space:nowrap">[21] respondents</span><b class="mo">v1</b><span>retired [1 Dec 2026]</span><span class="mo" style="text-align:right;white-space:nowrap">[6] respondents</span></div></div>
+</div>
+<div style="padding:0 16px 14px;display:flex;gap:6px;flex-wrap:wrap"><span class="mk">◇ #10635 · feedback item to excerpt link</span><span class="mk">◇ #5825 · survey version on each response</span></div>
+</section>
+</div>
+</main>
+</div>
+<aside aria-label="Eadwyn" style="background:var(--card);border-left:1px solid var(--hair);display:flex;flex-direction:column;align-items:center;gap:12px;padding:16px 0"><button type="button" aria-label="Open Eadwyn" aria-expanded="false" style="width:28px;height:28px;border-radius:9px;background:#7c3aed;color:#fff;border:0;font-weight:800;cursor:pointer">E</button><span aria-hidden="true" class="eye" style="writing-mode:vertical-rl;transform:rotate(180deg)">Eadwyn</span></aside>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":860}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

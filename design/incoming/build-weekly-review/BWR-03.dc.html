@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Build · KPI · milestones traced to evidence</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:var(--vt)}a:hover{color:var(--ink)}
+.r{font-family:'Space Grotesk',system-ui,sans-serif;color:var(--ink);background:var(--bg);font-size:13px;line-height:1.45;box-sizing:border-box}
+.mo{font-family:'Roboto Mono',monospace;font-variant-numeric:tabular-nums}
+.eye{font-family:'Roboto Mono',monospace;font-size:10.5px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--mu)}
+.btn{display:inline-flex;align-items:center;gap:6px;min-height:32px;padding:0 12px;border-radius:9px;border:1px solid var(--hair2);background:var(--card);color:var(--ink);font:700 12px 'Space Grotesk',sans-serif;text-decoration:none;cursor:pointer;white-space:nowrap}
+.tg{display:inline-flex;align-items:center;gap:5px;padding:1px 8px;border-radius:999px;font-size:11px;font-weight:700;border:1px solid;white-space:nowrap}
+.tg.ok{color:var(--pos);background:var(--posBg);border-color:var(--posE)}.tg.bad{color:var(--neg);background:var(--negBg);border-color:var(--negE)}.tg.nr{color:var(--mu);border:1px dashed var(--hair2);font-style:italic;font-weight:600}.tg.am{color:var(--amT);background:var(--amBg);border-color:var(--amE)}.tg.nv{color:var(--mu);background:var(--card);border:1px solid var(--hair2)}
+.mk{font-family:'Roboto Mono',monospace;font-size:10.5px;font-weight:700;color:var(--vt);border:1.5px dashed #7c3aed;border-radius:6px;padding:1px 6px;white-space:nowrap}
+table{border-collapse:collapse;width:100%}th{text-align:left;font-size:11px;color:var(--mu);font-weight:700;padding:8px 10px;border-bottom:1px solid var(--hair);background:var(--raised)}td{padding:10px;border-bottom:1px solid var(--hair);vertical-align:top;font-size:12px}
+.tabs a{padding:8px 2px;text-decoration:none;color:var(--mu);font-weight:700;border-bottom:2px solid transparent}.tabs a[aria-current]{color:var(--ink);border-color:#7c3aed}
+.card{background:var(--card);border:1px solid var(--hair);border-radius:12px}.mu{color:var(--mu)}.nw{white-space:nowrap}
+.nav a{display:flex;align-items:center;height:34px;padding:0 10px;border-radius:9px;color:var(--ink);text-decoration:none;font-weight:600}.nav a[aria-current]{background:var(--lav);color:var(--vt);font-weight:800}.nav a.on{background:var(--lav);color:var(--vt);font-weight:800}
+.nav .sub{display:flex;flex-direction:column;padding:2px 0 4px 12px}.nav .sub a{height:26px;font-size:12px;font-weight:500;color:var(--mu)}.nav .sub a[aria-current]{background:transparent;color:var(--vt);font-weight:800;box-shadow:inset 2px 0 0 #7c3aed;border-radius:0 9px 9px 0}.nav .sh{font-family:'Roboto Mono',monospace;font-size:10px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--mu);padding:8px 10px 2px}.na{color:var(--mu);font-style:italic}
+</style>
+</helmet>
+<div class="r" style="--bg:#f4f3f7;--card:#ffffff;--raised:#f8f7fb;--ink:#18181b;--mu:#6b6577;--hair:#ececf1;--hair2:#8f8a9b;--vt:#6d28d9;--lav:#f4f0fe;--pos:#047857;--posBg:#ecfdf5;--posE:#a7f3d0;--neg:#b91c1c;--negBg:#fef2f2;--negE:#fecaca;--amT:#92400e;--amBg:#fffbeb;--amE:#fcd34d;width:1440px;height:680px;overflow:hidden;display:grid;grid-template-columns:196px minmax(0,1fr) 44px">
+<aside style="background:var(--card);border-right:1px solid var(--hair);padding:16px 12px;display:flex;flex-direction:column;gap:10px">
+<div style="display:flex;align-items:center;gap:8px;font-weight:800;font-size:14px;padding:0 6px"><span aria-hidden="true" style="width:20px;height:20px;border-radius:6px;background:#7c3aed"></span>StudioOS</div>
+<span class="eye" style="padding:6px 8px 0">[Venture A]</span>
+<nav class="nav" aria-label="Venture" style="display:flex;flex-direction:column;gap:2px"><a href="#">Studio</a><a href="#">Spin-Out Lab</a><a href="#">Validate</a><a href="#" class="on">Build</a><div class="sub" role="group" aria-label="Build pages"><a href="#">Overview</a><a href="#">Plan</a><a href="#">Progress</a><a href="#">Tools</a><span class="sh" aria-hidden="true">Modules</span><a href="#">Solution design</a><a href="#">Prototype / MVP</a><a href="#">Product roadmap</a><a href="#">Founding team</a><a href="#">Company creation</a><a href="#" aria-current="page">Operating systems</a></div><a href="#">Raise</a><a href="#">Grow</a><a href="#">Network</a><a href="#">Research</a></nav>
+</aside>
+<div style="display:flex;flex-direction:column;min-width:0">
+<div style="height:52px;flex:none;display:flex;align-items:center;justify-content:space-between;padding:0 30px;background:var(--card);border-bottom:1px solid var(--hair)">
+<div style="width:280px;height:32px;border:1px solid var(--hair2);border-radius:8px;display:flex;align-items:center;gap:8px;padding:0 10px;color:var(--mu);box-sizing:border-box"><span aria-hidden="true">⌕</span>Search StudioOS</div>
+<span role="img" aria-label="Account: [Founder A]" style="width:30px;height:30px;border-radius:50%;background:var(--lav);color:var(--vt);display:inline-flex;align-items:center;justify-content:center;font-weight:800;font-size:11px">FA</span>
+</div>
+<main style="padding:20px 30px;display:flex;flex-direction:column;gap:14px;min-width:0">
+<nav aria-label="Breadcrumb" style="font-size:12px;display:flex;gap:6px"><a href="#">Build</a><span aria-hidden="true">/</span><b>KPI</b></nav>
+<div style="display:flex;justify-content:space-between;align-items:flex-end"><div style="display:flex;flex-direction:column;gap:4px"><h1 style="margin:0;font-size:24px;font-weight:800;letter-spacing:-.02em">KPI · milestones and their evidence</h1><p class="mu" style="margin:0">Each milestone is verified by a reviewed artifact or a build result from this project, never by a finished task.</p></div><button type="button" class="btn">Add a milestone</button></div>
+<nav class="tabs" aria-label="Build views" style="display:flex;gap:22px;border-bottom:1px solid var(--hair)"><a href="Main.dc.html">This week</a><a href="BWR-02.dc.html">Board</a><a href="#" aria-current="page">KPI</a></nav>
+<section class="card" aria-label="Milestones">
+<table>
+<thead><tr><th scope="col" style="padding-left:16px">Milestone</th><th scope="col" class="nw">Owner · deadline</th><th scope="col">Outcome metric</th><th scope="col">Acceptance condition</th><th scope="col">Evidence</th><th scope="col">Verdict</th></tr></thead>
+<tbody>
+<tr><td style="padding-left:16px;width:210px"><b>[First ten paying team accounts]</b><div class="mu mo nw">Revision [3] · [00 Month]</div></td><td>[Founder A]<div class="mu mo nw">Due [00 Month]</div></td><td><b class="mo">[4]</b> of <b class="mo">[10]</b> paid team accounts</td><td>[Ten teams paid for one full month, read from billing]</td><td><a href="BWR-04.dc.html">[Build 0412]</a> checkout passed<div class="mu">Billing read [00:00]: <span class="mo">[4]</span> paid, none for a full month yet</div></td><td><span class="tg nv"><span aria-hidden="true">◌</span>Not verified</span></td></tr>
+<tr><td style="padding-left:16px"><b>[Self-serve onboarding]</b><div class="mu mo">Revision [1]</div></td><td>[Contributor B]<div class="mu mo nw">Due [00 Month]</div></td><td><b class="mo">[62]%</b> finish setup, target <b class="mo">[70]%</b></td><td>[Reviewed onboarding flow and a passing build]</td><td><a href="#">Reviewed artifact [Onboarding v2]</a> · approved by [Founder A]<div><a href="BWR-04.dc.html">[Build 0405]</a> passed</div></td><td><span class="tg ok"><span aria-hidden="true">✓</span>Verified · [00 Month]</span></td></tr>
+<tr><td style="padding-left:16px"><b>[Mobile release]</b><div class="mu mo">Revision [2]</div></td><td>[Founder A]<div class="mu mo nw">Due [00 Month]</div></td><td class="na">Not recorded</td><td>[A tagged release from this project's repository]</td><td><span class="tg am"><span aria-hidden="true">▲</span>Unavailable</span> <span class="mo mu">[venture-a/mobile]</span><div class="mu">This project's repository is not connected. No other project's build is shown in its place.</div></td><td><span class="tg nv"><span aria-hidden="true">◌</span>Not verified</span></td></tr>
+</tbody>
+</table>
+</section>
+<section class="card" aria-labelledby="rv" style="padding:14px 16px;display:flex;flex-direction:column;gap:8px">
+<h2 id="rv" style="margin:0;font-size:14px;font-weight:800">Revisions of “[First ten paying team accounts]”</h2>
+<ol style="margin:0;padding-left:18px;display:flex;flex-direction:column;gap:4px;font-size:12.5px">
+<li><b>Revision [3]</b> · [00 Month] · [Founder A] moved the deadline from [00 Month] to [00 Month]. Reason: “[Billing keys arrive late]”.</li>
+<li><b>Revision [2]</b> · [00 Month] · acceptance condition changed from “[ten sign-ups]” to “[ten paid for one full month]”.</li>
+<li><b>Revision [1]</b> · [00 Month] · created by [Founder A].</li>
+</ol>
+<p class="mu" style="margin:0;font-size:12px">Evidence stays bound to the revision it was recorded against. <span class="mk">◇ milestone revision · #10636</span></p>
+</section>
+</main>
+</div>
+<aside aria-label="Eadwyn" style="background:var(--card);border-left:1px solid var(--hair);display:flex;flex-direction:column;align-items:center;gap:14px;padding-top:12px"><button type="button" aria-label="Expand Eadwyn" aria-expanded="false" style="width:28px;height:28px;border-radius:8px;border:0;background:#7c3aed;color:#fff;font:800 13px 'Space Grotesk',sans-serif">E</button></aside>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":680}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Missing data contracts</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:var(--vt)}a:hover{color:var(--ink)}
+.r{font-family:'Space Grotesk',system-ui,sans-serif;color:var(--ink);background:var(--bg);font-size:13px;line-height:1.45;box-sizing:border-box}
+.mo{font-family:'Roboto Mono',monospace;font-variant-numeric:tabular-nums}.mu{color:var(--mu)}.sm{font-size:11.5px}
+.mk{font-family:'Roboto Mono',monospace;font-size:10.5px;font-weight:700;color:var(--vt);border:1.5px dashed #7c3aed;border-radius:6px;padding:1px 6px;white-space:nowrap}.fq{font-family:'Roboto Mono',monospace;font-size:10.5px;font-weight:700;color:var(--amT);background:var(--amBg);border:1.5px solid var(--amD);border-radius:6px;padding:1px 6px;white-space:nowrap}
+.card{background:var(--card);border:1px solid var(--hair);border-radius:12px;padding:16px 18px;display:flex;flex-direction:column;gap:10px;min-width:0}
+table{border-collapse:collapse;width:100%;table-layout:fixed}th{text-align:left;font-size:11px;color:var(--mu);font-weight:700;padding:8px 12px;border-bottom:1px solid var(--hair);background:var(--raised)}td{padding:9px 12px;border-bottom:1px solid var(--hair);font-size:12.5px;vertical-align:top}
+code{font-family:'Roboto Mono',monospace;font-size:11.5px;background:var(--raised);border:1px solid var(--hair);border-radius:4px;padding:0 4px}
+.q{display:flex;flex-direction:column;gap:3px;padding:9px 0;border-top:1px solid var(--hair)}
+</style>
+</helmet>
+<div class="r" style="--bg:#f4f3f7;--card:#ffffff;--raised:#f8f7fb;--ink:#18181b;--mu:#5f5a6b;--hair:#e7e5ee;--hair2:#d3d0dc;--vt:#6d28d9;--amT:#92400e;--amBg:#fffbeb;--amD:#d97706;width:1440px;height:900px;overflow:hidden;padding:32px 40px;display:flex;flex-direction:column;gap:18px">
+<div style="display:flex;flex-direction:column;gap:4px"><h1 style="margin:0;font-size:24px;font-weight:800;letter-spacing:-.02em">Data contracts still missing, and owner questions</h1><span class="mu">What the Worker would have to serve before these boards can be built. Existing stores reused: <code>engagement_deliverables</code>, <code>engagement_invoices</code>, <code>partner_retainers</code>, <code>partner_lead_passes</code> and the Grow customer records (<code>waitlist_signups</code>).</span></div>
+<section class="card" style="padding:0;gap:0">
+<table>
+<colgroup><col style="width:44px"><col style="width:290px"><col><col style="width:150px"><col style="width:150px"></colgroup>
+<thead><tr><th scope="col" style="padding-left:16px">#</th><th scope="col">Contract</th><th scope="col">What it needs</th><th scope="col">Owner issue</th><th scope="col">Boards</th></tr></thead>
+<tbody>
+<tr><td class="mo" style="padding-left:16px">1</td><td><b>Opportunity record</b></td><td>One id linking a customer or founder need to its owner, next action, buyer criterion, date, proposal versions, deliverables, invoice events and renewal decision; each state dated on its own.</td><td><span class="mk">◇ #10640</span></td><td class="mo sm">COR-01, 02, 06</td></tr>
+<tr><td class="mo" style="padding-left:16px">2</td><td><b>Import dedupe key</b></td><td>A repeated import of the same source row merges into the existing opportunity; an import never sends a message.</td><td><span class="mk">◇ #10640</span></td><td class="mo sm">COR-01, 19</td></tr>
+<tr><td class="mo" style="padding-left:16px">3</td><td><b>Disputed acceptance</b></td><td><code>engagement_deliverables</code> records <code>sent_at</code>, <code>opened_at</code> and <code>signed_off_at</code> only: a disputed state with the buyer's reason, its date and who recorded it.</td><td><span class="mk">◇ #10640</span></td><td class="mo sm">COR-03, 08</td></tr>
+<tr><td class="mo" style="padding-left:16px">4</td><td><b>Refund and payment event order</b></td><td>A refund is its own event; a late or repeated success event cannot revive a refunded amount.</td><td><span class="mk">◇ #10440</span></td><td class="mo sm">COR-03, 04</td></tr>
+<tr><td class="mo" style="padding-left:16px">5</td><td><b>Renewal decision</b></td><td>Decision (renew, not renewing, decide later), reason, decision date, recorded by; append-only. Recurring revenue reads only from it.</td><td><span class="mk">◇ #10640</span></td><td class="mo sm">COR-05</td></tr>
+<tr><td class="mo" style="padding-left:16px">6</td><td><b>Function grants</b></td><td>Sales, delivery, support and finance per person per opportunity, checked by the Worker for every state it serves.</td><td><span class="mk">◇ #10640</span></td><td class="mo sm">COR-20</td></tr>
+<tr><td class="mo" style="padding-left:16px">7</td><td><b>Linked product review</b></td><td>Opens a Grow › Feedback item carrying only permitted fields: reason, deliverable title, buyer criterion.</td><td><span class="mk">◇ #10640</span></td><td class="mo sm">COR-03, 05</td></tr>
+<tr><td class="mo" style="padding-left:16px">8</td><td><b>Founder-side delivery and invoices</b></td><td>The deliverable and invoice stores belong to partner engagements; a founder's customer opportunity has neither today.</td><td><span class="mk">◇ #10640</span></td><td class="mo sm">COR-02, 04</td></tr>
+</tbody>
+</table>
+</section>
+<section class="card" style="gap:0"><b style="margin-bottom:6px">Owner questions · option A is drawn</b>
+<div class="q"><span><span class="fq">⚑ 1</span> <b>Where does the opportunity detail live?</b></span><span class="mu">A · it opens over /grow/customers and /pipeline/leads, with no new address. B · a new detail address per opportunity.</span></div>
+<div class="q"><span><span class="fq">⚑ 2</span> <b>Who records a founder's deliverables?</b></span><span class="mu">A · the founder records them on the opportunity; the hand-off to /delivery/deliverables is the operating partner's. B · founders also get a Delivery zone.</span></div>
+<div class="q"><span><span class="fq">⚑ 3</span> <b>How are sales, delivery, support and finance kept apart?</b></span><span class="mu">A · four functions granted per person by the opportunity owner (COR-20). B · they follow the person's platform role.</span></div>
+<div class="q"><span><span class="fq">⚑ 4</span> <b>How does a refund show?</b></span><span class="mu">A · as its own invoice event that lowers collected cash on the day recorded. B · netted into the original invoice.</span></div>
+</section>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

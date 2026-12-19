@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Launch · dark · withdraw and corrections</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:var(--vt)}a:hover{color:var(--ink)}
+.r{font-family:'Space Grotesk',system-ui,sans-serif;color:var(--ink);background:var(--bg);font-size:13px;line-height:1.45;box-sizing:border-box}
+.mo{font-family:'Roboto Mono',monospace;font-variant-numeric:tabular-nums}.mu{color:var(--mu)}
+.eye{font-family:'Roboto Mono',monospace;font-size:10.5px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--mu)}
+.btn{display:inline-flex;align-items:center;gap:6px;min-height:32px;padding:0 13px;border-radius:9px;border:1px solid var(--hair2);background:var(--card);color:var(--ink);font:700 12.5px 'Space Grotesk',sans-serif;text-decoration:none;cursor:pointer;white-space:nowrap;box-sizing:border-box}
+.btn.p{background:#7c3aed;border-color:#7c3aed;color:#fff}.btn.dg{background:#b91c1c;border-color:#b91c1c;color:#fff}
+.tg{display:inline-flex;align-items:center;gap:5px;padding:1px 8px;border-radius:999px;font-size:11px;font-weight:700;border:1px solid;white-space:nowrap}
+.tg.ok{color:var(--pos);background:var(--posBg);border-color:var(--posE)}.tg.su{color:var(--neg);background:var(--negBg);border-color:var(--negE)}.tg.op{color:var(--amT);background:var(--amBg);border-color:var(--amE)}
+.nt{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border-radius:10px;font-size:12.5px;border:1px solid var(--posE);background:var(--posBg);color:var(--pos)}.nt .ic{width:20px;height:20px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-weight:800;font-size:11px;flex:none;border:1.5px solid currentColor}
+.mk{font-family:'Roboto Mono',monospace;font-size:10.5px;font-weight:700;color:var(--vt);border:1.5px dashed var(--vi);border-radius:6px;padding:1px 6px;white-space:nowrap}
+.card{background:var(--card);border:1px solid var(--hair);border-radius:12px}.cap{font-family:'Roboto Mono',monospace;font-size:11px;font-weight:700;color:var(--mu)}
+table{border-collapse:collapse;width:100%}th{text-align:left;font-size:11px;color:var(--mu);font-weight:700;padding:7px 12px;border-bottom:1px solid var(--hair);background:var(--raised)}td{padding:8px 12px;border-bottom:1px solid var(--hair);font-size:12.5px;vertical-align:top}
+.rd{background:var(--ink);color:var(--ink);border-radius:3px;padding:0 4px;font-size:11px}.hist td:nth-child(2){white-space:nowrap}
+.nav a{display:flex;align-items:center;height:34px;padding:0 10px;border-radius:9px;color:var(--ink);text-decoration:none;font-weight:600}.nav a[aria-current]{background:var(--lav);color:var(--vt);font-weight:800}
+</style>
+</helmet>
+<div class="r" style="--bg:#0b1220;--card:#111827;--raised:#1f2937;--ink:#e5e7eb;--mu:#9ca3af;--hair:#374151;--hair2:#4b5563;--vi:#a78bfa;--vt:#c4b5fd;--lav:rgba(167,139,250,.12);--pos:#34d399;--posBg:rgba(52,211,153,.1);--posE:rgba(52,211,153,.4);--amT:#fcd34d;--amBg:rgba(245,158,11,.1);--amE:rgba(245,158,11,.45);--neg:#fca5a5;--negBg:rgba(248,113,113,.12);--negE:rgba(248,113,113,.45);width:1440px;height:960px;overflow:hidden;display:grid;grid-template-columns:196px minmax(0,1fr) 44px">
+<aside style="background:var(--card);border-right:1px solid var(--hair);padding:16px 12px;display:flex;flex-direction:column;gap:10px">
+<div style="display:flex;align-items:center;gap:8px;font-weight:800;font-size:14px;padding:0 6px"><span aria-hidden="true" style="width:20px;height:20px;border-radius:6px;background:#7c3aed"></span>StudioOS</div>
+<button type="button" aria-label="Switch venture, current: [Venture A]" style="display:flex;align-items:center;justify-content:space-between;min-height:32px;padding:0 10px;border:1px solid var(--hair);border-radius:9px;background:var(--raised);color:var(--ink);font:600 12px 'Space Grotesk',sans-serif;cursor:pointer">[Venture A]<span aria-hidden="true">▾</span></button>
+<nav class="nav" aria-label="Main" style="display:flex;flex-direction:column;gap:2px"><a href="#">Studio</a><a href="#">Spin-Out Lab</a><a href="#">Validate</a><a href="#">Build</a><a href="#">Raise</a><a href="#" aria-current="page">Grow</a><a href="#">Network</a><a href="#">Research</a></nav>
+</aside>
+<div style="display:flex;flex-direction:column;min-width:0">
+<div style="height:52px;flex:none;display:flex;align-items:center;justify-content:space-between;padding:0 30px;background:var(--card);border-bottom:1px solid var(--hair)">
+<div style="width:280px;height:32px;border:1px solid var(--hair2);border-radius:8px;display:flex;align-items:center;gap:8px;padding:0 10px;color:var(--mu);box-sizing:border-box"><span aria-hidden="true">⌕</span>Search StudioOS</div>
+<button type="button" aria-label="Account menu, [Founder A]" aria-haspopup="menu" style="width:30px;height:30px;padding:0;border:0;border-radius:50%;background:var(--lav);color:var(--vt);display:inline-flex;align-items:center;justify-content:center;font:800 11px 'Space Grotesk',sans-serif;cursor:pointer">FA</button>
+</div>
+<main style="padding:20px 30px;display:flex;flex-direction:column;gap:14px;min-width:0">
+<nav aria-label="Breadcrumb" style="font-size:12px;display:flex;gap:6px"><a href="#">Grow</a><span aria-hidden="true">›</span><a href="#">Distribution</a><span aria-hidden="true">›</span><a href="GLC-07.dc.html">Launch</a><span aria-hidden="true">›</span><b>Corrections</b></nav>
+<div style="display:flex;justify-content:space-between;align-items:flex-end;gap:20px"><div style="display:flex;flex-direction:column;gap:4px"><span class="eye">Campaign · [Waitlist launch]</span><h1 style="margin:0;font-size:24px;font-weight:800;letter-spacing:-.02em">Withdraw a fact and its corrections</h1></div><a href="GLC-07.dc.html" class="btn">Back to the editor</a></div>
+<div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px 24px">
+
+<div style="display:flex;flex-direction:column;gap:8px"><span class="cap">1 · Withdraw one fact (the visible correction action)</span>
+<div style="background:rgba(0,0,0,.5);border:1px solid var(--hair);border-radius:12px;padding:18px;display:flex;justify-content:center">
+<section role="alertdialog" aria-modal="true" aria-labelledby="g9wd" aria-describedby="g9wdd" style="width:480px;background:var(--card);border:1px solid var(--hair2);border-radius:14px;display:flex;flex-direction:column">
+<header style="padding:14px 18px 2px"><h2 id="g9wd" style="margin:0;font-size:16px;font-weight:800">Withdraw “[C-4] Response time”?</h2></header>
+<div id="g9wdd" style="padding:8px 18px 12px;display:flex;flex-direction:column;gap:8px;font-size:12.5px">
+<p style="margin:0">Its 3 placements are suspended. The [5] other claims in this campaign, and the copy around this one, stay as they are.</p>
+<label for="g9why" style="font-size:12px;font-weight:700">Reason <span aria-label="required">*</span></label>
+<textarea id="g9why" style="font:13px/1.5 'Space Grotesk',sans-serif;border:1px solid var(--hair2);border-radius:8px;padding:8px;min-height:50px;resize:none;color:var(--ink);background:var(--raised)">[Support log Q3] has expired and the newer log does not support “4 hours”.</textarea>
+<span class="mu" style="font-size:11.5px">Kept in the approval history with your name.</span>
+</div>
+<footer style="padding:10px 18px;border-top:1px solid var(--hair);display:flex;justify-content:flex-end;gap:8px"><button type="button" class="btn">Cancel</button><button type="button" class="btn dg">Withdraw and suspend 3 placements</button></footer>
+</section></div></div>
+
+<div style="display:flex;flex-direction:column;gap:8px"><span class="cap">2 · After the withdrawal</span>
+<div class="nt" role="status"><span class="ic" aria-hidden="true">✓</span><div><b>[C-4] withdrawn on <span class="mo">[date]</span>.</b> 3 placements suspended; nothing else changed.</div></div>
+<section class="card" aria-label="Placements after withdrawal"><table>
+<thead><tr><th scope="col">Placement</th><th scope="col">Claim</th><th scope="col">State</th></tr></thead>
+<tbody>
+<tr><td>Homepage · support section</td><td>[C-4] Response time</td><td><span class="tg su"><span aria-hidden="true">⏸</span>Suspended</span></td></tr>
+<tr><td>Email · [Onboarding note 2]</td><td>[C-4] Response time</td><td><span class="tg su"><span aria-hidden="true">⏸</span>Suspended</span></td></tr>
+<tr><td>LinkedIn · [post, date]</td><td>[C-4] Response time</td><td><span class="tg su"><span aria-hidden="true">⏸</span>Suspended</span></td></tr>
+<tr><td>Homepage · hero</td><td>[C-1] Pilot time saving</td><td><span class="tg ok"><span aria-hidden="true">✓</span>Unchanged</span></td></tr>
+<tr><td style="border-bottom:0">Email · [Launch note]</td><td style="border-bottom:0">[C-1] Pilot time saving</td><td style="border-bottom:0"><span class="tg ok"><span aria-hidden="true">✓</span>Unchanged</span></td></tr>
+</tbody></table></section></div>
+
+<div style="display:flex;flex-direction:column;gap:8px"><span class="cap">3 · Outstanding external corrections (recorded separately)</span>
+<section class="card" aria-label="External corrections"><table>
+<thead><tr><th scope="col">Where it is already public</th><th scope="col">Correction</th><th scope="col">State</th></tr></thead>
+<tbody>
+<tr><td>LinkedIn · [post, date]</td><td>Edit or delete the post by hand</td><td><span class="tg op"><span aria-hidden="true">◷</span>Outstanding</span></td></tr>
+<tr><td>[Partner newsletter] · [issue, date]</td><td>Ask [Partner B] to correct it</td><td><span class="tg op"><span aria-hidden="true">◷</span>Outstanding</span></td></tr>
+</tbody></table>
+<div style="padding:10px 12px;display:flex;justify-content:space-between;align-items:center;gap:10px"><span class="mu" style="font-size:12px">StudioOS sends nothing to these channels. Mark each done once a person has corrected it.</span><button type="button" class="btn">Mark done</button></div></section></div>
+
+<div style="display:flex;flex-direction:column;gap:8px"><span class="cap">4 · Approval history of [C-4] (redacted)</span>
+<section class="card" aria-label="Approval history"><table class="hist">
+<thead><tr><th scope="col">When</th><th scope="col">Who</th><th scope="col">What</th></tr></thead>
+<tbody>
+<tr><td class="mo">[date]</td><td>[Founder A]</td><td>Withdrew the fact. Reason recorded.</td></tr>
+<tr><td class="mo">[date]</td><td>System</td><td>Evidence [Support log Q3] expired; approval lapsed.</td></tr>
+<tr><td class="mo">[date]</td><td>[Reviewer A]</td><td>Approved revision 2 for homepage, email, LinkedIn · [Ops leads, UK].</td></tr>
+<tr><td class="mo">[date]</td><td>[Reviewer A]</td><td>Requested changes: “Name the source <span class="rd" aria-label="redacted">██████</span>.”</td></tr>
+</tbody></table>
+<p class="mu" style="margin:0;padding:10px 12px;font-size:12px">Comments that name a customer or a private figure are redacted for anyone who cannot read the evidence record.</p></section></div>
+</div>
+<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;border-top:1px solid var(--hair);padding-top:12px">
+<span class="mu" style="font-size:12px">Dark of GLC-04. States keep their words and glyphs: ⏸ Suspended, ✓ Unchanged, ◷ Outstanding.</span><span class="mk">◇ #10642 · withdraw = suspend placements of one claim only</span><span class="mk">◇ #10642 · external corrections list, separate from placements</span><span class="mk">◇ #10642 · redacted approval history (WorkGraph approvals, R2 revisions)</span>
+</div>
+</main>
+</div>
+<aside aria-label="Eadwyn" style="background:var(--card);border-left:1px solid var(--hair);display:flex;flex-direction:column;align-items:center;gap:14px;padding-top:12px"><button type="button" aria-label="Expand Eadwyn" aria-expanded="false" style="width:28px;height:28px;border-radius:8px;border:0;background:#7c3aed;color:#fff;font:800 13px 'Space Grotesk',sans-serif">E</button></aside>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":960}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>
