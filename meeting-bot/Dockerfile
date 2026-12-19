@@ -15,9 +15,11 @@ WORKDIR /app
 # 4.5.0-6+deb12u5 (CVE-2026-12912, CVE-2026-52490). Moved to the 2026-12-08 23:26:07Z
 # debian-security snapshot, the first whose amd64 index carries all three fixes the 2026-12-13 scan found:
 # util-linux 2.38.1-5+deb12u4 (CVE-2026-53613), glibc 2.36-9+deb12u15 (CVE-2026-136270)
-# and dbus 1.14.10-1~deb12u2 (CVE-2026-143951). snapshot.debian.org serves the latest
-# snapshot at or before this timestamp.
-ARG DEBIAN_SNAPSHOT=20261208T232607Z
+# and dbus 1.14.10-1~deb12u2 (CVE-2026-143951). Moved to the 2026-12-15 20:13:58Z
+# debian-security snapshot for shadow's login and passwd 1:4.13.1+dfsg1-0+deb12u1
+# (CVE-2026-150246), which the 2026-12-19 scan found fixable. snapshot.debian.org serves
+# the latest snapshot at or before this timestamp.
+ARG DEBIAN_SNAPSHOT=20261215T201358Z
 RUN printf '%s\n' \
       'Types: deb' "URIs: http://snapshot.debian.org/archive/debian/${DEBIAN_SNAPSHOT}" \
       'Suites: bookworm bookworm-updates' 'Components: main' \
