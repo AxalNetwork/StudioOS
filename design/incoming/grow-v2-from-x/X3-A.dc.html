@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Post to X · Publish to sheet</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:var(--vt)}a:hover{color:var(--ink)}
+.r{font-family:'Space Grotesk',system-ui,sans-serif;color:var(--ink);background:var(--bg);font-size:13px;line-height:1.45;box-sizing:border-box}
+.mo{font-family:'Roboto Mono',monospace;font-variant-numeric:tabular-nums}.mu{color:var(--mu)}.sm{font-size:11.5px}
+.eye{font-family:'Roboto Mono',monospace;font-size:10.5px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--mu)}
+.btn{display:inline-flex;align-items:center;gap:6px;min-height:32px;padding:0 12px;border-radius:9px;border:1px solid var(--hair2);background:var(--card);color:var(--ink);font:700 12.5px 'Space Grotesk',sans-serif;text-decoration:none;cursor:pointer;white-space:nowrap}
+.btn.p{background:#7c3aed;border-color:#7c3aed;color:#fff}.btn.t{border-color:transparent;background:transparent;color:var(--vt);padding:0 6px}
+.mk{font-family:'Roboto Mono',monospace;font-size:10.5px;font-weight:700;color:var(--vt);border:1.5px dashed #7c3aed;border-radius:6px;padding:1px 6px;white-space:nowrap}
+.nav a{display:flex;align-items:center;height:32px;padding:0 10px;border-radius:9px;color:var(--ink);text-decoration:none;font-weight:600}.nav a[aria-current]{background:var(--lav);color:var(--vt);font-weight:800}
+.card{background:var(--card);border:1px solid var(--hair);border-radius:12px}
+.tb a{padding:0 9px;font-size:12.5px;white-space:nowrap}
+.pl{font-family:inherit;color:var(--ink);cursor:pointer;display:flex;align-items:center;gap:8px;min-height:40px;padding:0 12px;border:1px solid var(--hair);border-radius:10px;font-weight:700;font-size:12.5px;background:var(--card)}
+</style>
+</helmet>
+<div class="r" style="--bg:#f4f3f7;--card:#ffffff;--raised:#f8f7fb;--ink:#18181b;--mu:#6b6577;--hair:#ececf1;--hair2:#d6d3df;--vi:#7c3aed;--vt:#6d28d9;--lav:#f4f0fe;--lavE:#ddd2fb;--amT:#92400e;--amBg:#fffbeb;--amE:#fcd34d;width:1440px;height:820px;overflow:hidden;position:relative;display:grid;grid-template-columns:220px minmax(0,1fr)">
+<aside style="background:var(--card);border-right:1px solid var(--hair);padding:16px 12px;display:flex;flex-direction:column;gap:12px">
+<div style="display:flex;align-items:center;gap:8px;font-weight:800;font-size:14px;padding:0 6px"><span aria-hidden="true" style="width:20px;height:20px;border-radius:6px;background:#7c3aed"></span>Axal VC</div>
+<button type="button" class="btn" aria-label="Venture: [Lumen Labs]. Change venture" style="justify-content:space-between">[Lumen Labs]<span aria-hidden="true">▾</span></button>
+<nav class="nav" aria-label="Workspace" style="display:flex;flex-direction:column;gap:2px"><a href="#">Studio</a><a href="#">Spin-Out Lab</a><a href="#">Validate</a><a href="#">Build</a><a href="#">Raise</a><a href="#" aria-current="page">Grow</a><a href="#">Network</a><a href="#">Research</a></nav>
+</aside>
+<div style="display:flex;flex-direction:column;min-width:0"><div style="height:52px;flex:none;display:flex;align-items:center;justify-content:space-between;padding:0 28px;background:var(--card);border-bottom:1px solid var(--hair)"><div style="width:280px;height:32px;border:1px solid var(--hair2);border-radius:8px;display:flex;align-items:center;gap:8px;padding:0 10px;color:var(--mu);box-sizing:border-box"><span aria-hidden="true">⌕</span>Search StudioOS</div><span role="img" aria-label="Account: [Member A]" style="width:30px;height:30px;border-radius:50%;background:var(--lav);color:var(--vt);display:inline-flex;align-items:center;justify-content:center;font-weight:800;font-size:11px">MA</span></div>
+<main style="padding:22px 28px;display:flex;flex-direction:column;gap:14px;min-width:0">
+<nav aria-label="Breadcrumb" style="font-size:12px;display:flex;gap:6px"><a href="#">Grow</a><span aria-hidden="true">/</span><b>Team expansion</b></nav>
+<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:16px"><h1 style="margin:0;font-size:24px;font-weight:800;letter-spacing:-.02em">Team expansion</h1><button type="button" class="btn">Publish to… <span aria-hidden="true">▾</span></button></div>
+<nav class="nav tb" aria-label="Grow" style="display:flex;flex-wrap:nowrap;gap:2px;border-bottom:1px solid var(--hair);padding-bottom:8px"><a href="#">Overview</a><a href="#">Product improvement</a><a href="#">Distribution</a><a href="#">Revenue and traction</a><a href="#" aria-current="page">Team expansion</a><a href="#">Partner network</a><a href="#">Market expansion</a></nav>
+<section class="card" aria-labelledby="ro" style="padding:14px 16px;display:flex;justify-content:space-between;align-items:center;gap:12px;max-width:600px"><div><span class="eye">Open role</span><h2 id="ro" style="margin:2px 0 0;font-size:15px;font-weight:800">[Founding engineer]</h2><span class="mu sm">Opened [2026-12-02]</span></div><div style="display:flex;gap:8px"><button type="button" class="btn">Publish to…</button><button type="button" class="btn" aria-expanded="true">Post to X</button></div></section>
+</main>
+</div>
+<div aria-hidden="true" style="position:absolute;inset:0;background:rgba(24,24,27,.42)"></div>
+<section role="dialog" aria-modal="true" aria-labelledby="sh" style="position:absolute;top:0;right:0;bottom:0;width:540px;background:var(--card);border-left:1px solid var(--hair);box-shadow:0 10px 40px rgba(24,24,27,.18);display:flex;flex-direction:column">
+<header style="padding:18px 22px 14px;border-bottom:1px solid var(--hair);display:flex;justify-content:space-between;gap:12px">
+<div style="display:flex;flex-direction:column;gap:4px"><span class="eye">Publish to… · from the role [Founding engineer]</span><h2 id="sh" style="margin:0;font-size:16px;font-weight:800">Post to X</h2></div>
+<button type="button" class="btn" aria-label="Close" style="min-width:32px;padding:0;justify-content:center">✕</button>
+</header>
+<div style="padding:16px 22px;display:flex;flex-direction:column;gap:14px;flex:1;min-height:0">
+<div style="display:flex;flex-direction:column;gap:6px"><span style="font-size:12px;font-weight:700">Place</span><div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="pl" aria-pressed="true" style="border-color:#7c3aed;background:var(--lav);color:var(--vt)"><span aria-hidden="true">✓</span>X · selected</button><button type="button" class="pl" aria-pressed="false">Beehiiv</button><button type="button" class="pl" aria-pressed="false">Facebook</button></div></div>
+<div style="display:flex;align-items:center;justify-content:space-between;gap:10px;border:1px solid var(--hair);border-radius:10px;padding:8px 12px"><span style="display:flex;align-items:center;gap:8px"><span class="mo" style="font-weight:700">@[venturehandle]</span><span class="mu sm">on X</span></span><span style="display:flex;align-items:center;gap:8px"><span class="mo mu sm">/account/connectors/x</span><a href="#" style="font-size:12px">Change</a></span></div>
+<p style="margin:0;font-size:12.5px">Nothing is posted until you press Post. You can retract it afterwards.</p>
+<div style="display:flex;flex-direction:column;gap:6px">
+<label for="xp" class="mu sm">Drafted by Eadwyn from the role. Edit anything.</label>
+<textarea id="xp" style="min-height:260px;border:1px solid var(--hair2);border-radius:10px;padding:12px;font:13px/1.55 'Space Grotesk',sans-serif;color:var(--ink);background:var(--card);resize:none">[We are hiring a founding engineer at Lumen Labs. Draft text from the role; the founder edits it before posting.]</textarea>
+<div style="display:flex;justify-content:space-between;align-items:center"><span class="mu sm">One post, text only. No thread and no image.</span><span class="mo" style="font-size:12px;font-weight:700">[212] / 280</span></div>
+</div>
+<div style="display:flex;align-items:center;gap:8px;font-size:12.5px"><svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg>Public · Can be deleted later</div>
+<div style="display:flex;align-items:flex-start;gap:8px;padding:10px 12px;border:1.5px dashed #7c3aed;border-radius:10px;font-size:12.5px"><span class="mk">◇ preview</span><span>This post has a link. X charges more for posts with links.</span></div>
+<p class="mu sm" style="margin:0;margin-top:auto;padding-top:8px;border-top:1px solid var(--hair)">A direct Post to X appears only on Updates, Product improvement, Team expansion, Partner network and Market expansion. Everywhere else, X is a place inside Publish to….</p>
+</div>
+<footer style="padding:14px 22px;border-top:1px solid var(--hair);display:flex;justify-content:flex-end;gap:8px"><button type="button" class="btn">Cancel</button><a href="X3-BC.dc.html" class="btn p">Post</a></footer>
+</section>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":820}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

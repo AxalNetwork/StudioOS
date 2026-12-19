@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Distribution · where each old part goes</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:var(--vt)}a:hover{color:var(--ink)}
+.r{font-family:'Space Grotesk',system-ui,sans-serif;color:var(--ink);background:var(--bg);font-size:13px;line-height:1.45;box-sizing:border-box}.r *{box-sizing:border-box}
+.mo{font-family:'Roboto Mono',monospace}.eye{font:700 10.5px 'Roboto Mono',monospace;letter-spacing:.08em;text-transform:uppercase;color:var(--mu)}.cap{font:700 11px 'Roboto Mono',monospace;color:var(--mu)}
+.mu{color:var(--mu)}.q{font:700 10.5px 'Roboto Mono',monospace;color:var(--amT);background:var(--amBg);border:1.5px solid var(--amD);border-radius:6px;padding:1px 6px;white-space:nowrap}
+.blk{border-radius:10px;padding:10px 12px;font-size:12.5px;font-weight:600}.old{background:var(--raised);border:1.5px dashed var(--hair2);color:var(--mu)}.new{background:var(--lav);border:1px solid var(--lavE);color:var(--vt)}
+table{border-collapse:collapse;width:100%}th{text-align:left;font-size:11px;color:var(--mu);font-weight:700;padding:7px 10px;border-bottom:1px solid var(--hair)}td{padding:9px 10px;border-bottom:1px solid var(--hair);font-size:12.5px;vertical-align:middle}
+</style>
+</helmet>
+<div class="r" style="--bg:#f4f3f7;--card:#ffffff;--raised:#f8f7fb;--ink:#18181b;--mu:#6b6577;--hair:#ececf1;--hair2:#d6d3df;--vt:#6d28d9;--lav:#f4f0fe;--lavE:#ddd2fb;--amT:#92400e;--amBg:#fffbeb;--amD:#d97706;width:1440px;height:760px;overflow:hidden;padding:40px;display:flex;flex-direction:column;gap:20px">
+<div><span class="eye">For #6106 · Distribution Overview</span><h1 style="margin:4px 0 0;font-size:24px;font-weight:800">Where each old part goes</h1><p class="mu" style="margin:4px 0 0">The Overview today stacks DS1 above the old module body. After: DS1 cards, then GR-07, nothing else.</p></div>
+<div style="display:grid;grid-template-columns:1fr 1fr 1.25fr;gap:24px;align-items:start">
+<section aria-labelledby="bf" style="display:flex;flex-direction:column;gap:6px"><h2 id="bf" style="margin:0;font-size:14px;font-weight:800">Before</h2>
+<div class="blk new">DS1 cards</div>
+<div class="blk old">At-a-glance chart</div><div class="blk old">Channels table</div><div class="blk old">Draft band (outreach)</div><div class="blk old">This week calendar</div><div class="blk old">From Mercury (#from-mercury)</div><div class="blk old">From Beehiiv</div><div class="blk old">From TikTok</div><div class="blk old">From Facebook</div><div class="blk old">From Notion</div><div class="blk old">Tool doors</div>
+</section>
+<section aria-labelledby="af" style="display:flex;flex-direction:column;gap:6px"><h2 id="af" style="margin:0;font-size:14px;font-weight:800">After</h2>
+<div class="blk new">DS1 cards (KPI strip, Active campaigns, This week, Connected channels, Replies)</div>
+<div class="blk new" style="background:var(--card);border-style:dashed">GR-07 · channel summary</div>
+<span class="q" style="align-self:flex-start">⚑ Q2 · A: GR-07 stays</span>
+<p class="mu" style="margin:6px 0 0;font-size:12px">Nothing else sits below.</p>
+</section>
+<section aria-labelledby="mv" style="background:var(--card);border:1px solid var(--hair);border-radius:12px;padding:0"><h2 id="mv" style="margin:0;padding:14px 16px 6px;font-size:14px;font-weight:800">Where each part moves</h2>
+<table><thead><tr><th scope="col" style="padding-left:16px">Old part</th><th scope="col" aria-label="moves to"></th><th scope="col">Goes to</th></tr></thead><tbody>
+<tr><td style="padding-left:16px">This week calendar</td><td aria-hidden="true">→</td><td>DS1 “This week”</td></tr>
+<tr><td style="padding-left:16px">Outreach draft band</td><td aria-hidden="true">→</td><td>DS7 “Ask Eadwyn for a sequence”</td></tr>
+<tr><td style="padding-left:16px">Channels table, at-a-glance chart</td><td aria-hidden="true">→</td><td>GR-07 summary and DS2</td></tr>
+<tr><td style="padding-left:16px">From Mercury (#from-mercury)</td><td aria-hidden="true">→</td><td>DS2 Channels <span class="q">⚑ Q1 · A</span></td></tr>
+<tr><td style="padding-left:16px">From Facebook, From TikTok</td><td aria-hidden="true">→</td><td>DS2 Channels <span class="q">⚑ Q1 · A</span></td></tr>
+<tr><td style="padding-left:16px">From Beehiiv</td><td aria-hidden="true">→</td><td>DS6 Newsletter <span class="q">⚑ Q3 · A</span></td></tr>
+<tr><td style="padding-left:16px">From Notion</td><td aria-hidden="true">→</td><td>DS4 Calendar</td></tr>
+<tr><td style="padding-left:16px">Tool doors</td><td aria-hidden="true">→</td><td>DS2 doors</td></tr>
+</tbody></table></section>
+</div>
+<p style="margin:0;font-size:13px;font-weight:700">Nothing is lost; a link to #from-mercury opens Channels at that part.</p>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":760}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

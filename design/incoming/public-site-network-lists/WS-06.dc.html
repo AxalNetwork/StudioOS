@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>List states, focus and keyboard</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@800&amp;family=Public+Sans:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@500;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#6d28d9}a:hover{color:#5b21b6}
+.s{font-family:'Public Sans',system-ui,sans-serif;color:#141118;background:#faf9fc;box-sizing:border-box}
+.h{font-family:'Bricolage Grotesque',sans-serif;font-weight:800;letter-spacing:-.03em;margin:0;color:#141118;line-height:1.05}
+.b{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:0 16px;border-radius:11px;font-weight:800;font-size:14px;text-decoration:none;border:1px solid transparent;box-sizing:border-box;white-space:nowrap;font-family:'Public Sans',sans-serif;cursor:pointer}
+.b.p{background:#6d28d9;color:#fff}.b.q{background:#fff;border-color:#dedce4;color:#141118}
+.tl{color:#6d28d9;font-weight:700;text-decoration:none}
+.mu{color:#6b6577}.body{color:#4a4553;font-size:14.5px;line-height:1.55;margin:0}
+.pill{display:inline-flex;align-items:center;height:36px;padding:0 15px;border-radius:99px;border:1px solid #dedce4;font:600 13px 'Public Sans',sans-serif;color:#4a4553;background:#fff;cursor:pointer}.pill[aria-pressed="true"]{background:#6d28d9;border-color:#6d28d9;color:#fff}
+.fr{outline:2px solid #6d28d9;outline-offset:3px}
+.ann{display:flex;gap:12px;align-items:center;padding:10px 34px;background:#141118;color:#fff;font-family:'Roboto Mono',monospace;font-size:12px}.ann i{font-style:normal;color:#c4b5fd}
+.cap{font-family:'Roboto Mono',monospace;font-size:11px;font-weight:700;color:#6b6577}
+.pn{background:#fff;border:1px solid #ececf1;border-radius:15px;padding:20px;display:flex;flex-direction:column;gap:12px;min-height:250px;box-sizing:border-box}
+.row{display:flex;justify-content:space-between;gap:10px;padding:12px 0;border-top:1px solid #ececf1;font-size:14px}
+.sk{background:#ececf1;border-radius:6px;height:12px}
+</style>
+</helmet>
+<div class="s" style="width:1440px;height:770px;overflow:hidden;display:flex;flex-direction:column">
+<div class="ann"><b>WS-06</b><span>One list (Communities &amp; circles) drawn four ways · focus and keyboard</span><i>frontend only</i></div>
+<div style="padding:36px 34px;display:flex;flex-direction:column;gap:32px">
+<div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:20px">
+
+<div style="display:flex;flex-direction:column;gap:10px"><span class="cap">Loaded</span>
+<section class="pn" aria-labelledby="l1"><h2 id="l1" class="h" style="font-size:22px">Communities &amp; circles</h2>
+<div><div class="row"><b>[Circle name A]</b><span class="mu">[topic]</span></div><div class="row"><b>[Circle name B]</b><span class="mu">[topic]</span></div><div class="row"><b>[Circle name C]</b><span class="mu">[topic]</span></div></div></section></div>
+
+<div style="display:flex;flex-direction:column;gap:10px"><span class="cap">Empty · nothing published</span>
+<section class="pn" aria-labelledby="l2"><h2 id="l2" class="h" style="font-size:22px">Communities &amp; circles</h2>
+<div style="border:1.5px dashed #8e889a;border-radius:12px;padding:18px;display:flex;flex-direction:column;gap:12px;align-items:flex-start"><b><span aria-hidden="true">– </span>No circles are published yet.</b><a href="#" class="b p">Register interest in a circle →</a></div></section></div>
+
+<div style="display:flex;flex-direction:column;gap:10px"><span class="cap">Unavailable · the read failed</span>
+<section class="pn" aria-labelledby="l3"><h2 id="l3" class="h" style="font-size:22px">Communities &amp; circles</h2>
+<div role="alert" style="border:1.5px solid #b91c1c;background:#fef2f2;border-radius:12px;padding:18px;display:flex;flex-direction:column;gap:12px;align-items:flex-start"><b style="color:#b91c1c"><span aria-hidden="true">⊘ </span>Unavailable. We could not load this list.</b><button type="button" class="b q">↻ Try again</button></div></section></div>
+
+<div style="display:flex;flex-direction:column;gap:10px"><span class="cap">Loading</span>
+<section class="pn" aria-labelledby="l4" aria-busy="true"><h2 id="l4" class="h" style="font-size:22px">Communities &amp; circles</h2><span class="mu" style="font-size:12.5px">Loading circles…</span>
+<div aria-hidden="true" style="display:flex;flex-direction:column;gap:18px;padding-top:6px"><div style="display:flex;justify-content:space-between"><div class="sk" style="width:55%"></div><div class="sk" style="width:22%"></div></div><div style="display:flex;justify-content:space-between"><div class="sk" style="width:48%"></div><div class="sk" style="width:26%"></div></div><div style="display:flex;justify-content:space-between"><div class="sk" style="width:60%"></div><div class="sk" style="width:20%"></div></div></div></section></div>
+</div>
+<p class="mu" style="margin:-14px 0 0;font-size:12.5px">Empty is a dashed box with a dash and an action; Unavailable is a red solid box with ⊘ and Try again. They differ in words, glyph, border and fill, never colour alone. No count is drawn.</p>
+
+<div style="display:flex;flex-direction:column;gap:10px"><span class="cap">Focus and keyboard · the directory toolbar and a card</span>
+<div style="background:#fff;border:1px solid #ececf1;border-radius:15px;padding:28px;display:flex;flex-direction:column;gap:22px">
+<div style="display:flex;justify-content:space-between;align-items:center;gap:20px;flex-wrap:wrap">
+<div role="group" aria-label="Type" style="display:flex;gap:10px"><button type="button" class="pill" aria-pressed="false">All</button><button type="button" class="pill fr" aria-pressed="true">[Legal]</button><button type="button" class="pill" aria-pressed="false">[Finance]</button><button type="button" class="pill" aria-pressed="false">[Product design]</button></div>
+<div><label for="fs" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)">Search the directory</label><input id="fs" class="fr" type="search" value="[formation]" style="width:340px;height:44px;border:1px solid #6d28d9;border-radius:11px;padding:0 14px;font:400 14px 'Public Sans',sans-serif;box-sizing:border-box"></div>
+</div>
+<a href="#" class="fr" style="display:flex;flex-direction:column;gap:6px;max-width:380px;padding:20px 22px;border:1px solid #ececf1;border-radius:15px;text-decoration:none;color:#141118"><b style="font-size:17px">[Partner name A]</b><span class="mu">[Company name]</span><span class="body">[Legal · company formation]</span></a>
+<p class="mu" style="margin:0;font-size:12.5px">Focus ring: 2px violet outline, 3px offset, drawn here on a pill, the search field and a card at once to show it. [Legal] was selected by keyboard: Tab to the group, arrow keys move between pills, Space or Enter selects (aria-pressed). Tab order: pills, search, cards in reading order.</p>
+</div></div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":770}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>
