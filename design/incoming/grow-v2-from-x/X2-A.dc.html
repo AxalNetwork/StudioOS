@@ -20,21 +20,22 @@ a{color:var(--vt)}a:hover{color:var(--ink)}
 .stt{display:inline-flex;align-items:center;gap:5px;padding:1px 8px;border-radius:999px;font-size:11px;font-weight:700;border:1px solid var(--hair);background:var(--raised);color:var(--mu);white-space:nowrap}.stt.ok{color:var(--pos);background:var(--posBg);border-color:var(--posE)}
 table{border-collapse:collapse;width:100%}th{text-align:left;font-size:11px;color:var(--mu);font-weight:700;padding:7px 10px;border-bottom:1px solid var(--hair);background:var(--raised)}td{padding:8px 10px;border-bottom:1px solid var(--hair);vertical-align:top;font-size:12.5px}
 .nav a{display:flex;align-items:center;height:32px;padding:0 10px;border-radius:9px;color:var(--ink);text-decoration:none;font-weight:600}.nav a[aria-current]{background:var(--lav);color:var(--vt);font-weight:800}
+.tb a{padding:0 9px;font-size:12.5px;white-space:nowrap}th{white-space:nowrap}
 .card{background:var(--card);border:1px solid var(--hair);border-radius:12px}
 </style>
 </helmet>
-<div class="r" style="--bg:#f4f3f7;--card:#ffffff;--raised:#f8f7fb;--ink:#18181b;--mu:#6b6577;--hair:#ececf1;--hair2:#d6d3df;--vi:#7c3aed;--vt:#6d28d9;--lav:#f4f0fe;--lavE:#ddd2fb;--pos:#047857;--posBg:#ecfdf5;--posE:#a7f3d0;--amT:#92400e;--amBg:#fffbeb;--amE:#fcd34d;--amD:#d97706;width:1440px;height:1060px;overflow:hidden;display:grid;grid-template-columns:220px minmax(0,1fr) 300px">
+<div class="r" style="--bg:#f4f3f7;--card:#ffffff;--raised:#f8f7fb;--ink:#18181b;--mu:#6b6577;--hair:#ececf1;--hair2:#d6d3df;--vi:#7c3aed;--vt:#6d28d9;--lav:#f4f0fe;--lavE:#ddd2fb;--pos:#047857;--posBg:#ecfdf5;--posE:#a7f3d0;--amT:#92400e;--amBg:#fffbeb;--amE:#fcd34d;--amD:#d97706;width:1440px;height:960px;overflow:hidden;display:grid;grid-template-columns:220px minmax(0,1fr) 300px">
 <aside style="background:var(--card);border-right:1px solid var(--hair);padding:16px 12px;display:flex;flex-direction:column;gap:12px">
 <div style="display:flex;align-items:center;gap:8px;font-weight:800;font-size:14px;padding:0 6px"><span aria-hidden="true" style="width:20px;height:20px;border-radius:6px;background:#7c3aed"></span>Axal VC</div>
 <button type="button" class="btn" aria-label="Venture: [Lumen Labs]. Change venture" style="justify-content:space-between">[Lumen Labs]<span aria-hidden="true">▾</span></button>
-<nav class="nav" aria-label="Workspace" style="display:flex;flex-direction:column;gap:2px"><a href="#">Home</a><a href="#">Spin-Out Lab</a><a href="#">Validate</a><a href="#">Build</a><a href="#">Raise</a><a href="#" aria-current="page">Grow</a><a href="#">Network</a><a href="#">Research</a></nav>
+<nav class="nav" aria-label="Workspace" style="display:flex;flex-direction:column;gap:2px"><a href="#">Studio</a><a href="#">Spin-Out Lab</a><a href="#">Validate</a><a href="#">Build</a><a href="#">Raise</a><a href="#" aria-current="page">Grow</a><a href="#">Network</a><a href="#">Research</a></nav>
 </aside>
 <div style="display:flex;flex-direction:column;min-width:0">
-<div style="height:52px;flex:none;display:flex;align-items:center;padding:0 28px;background:var(--card);border-bottom:1px solid var(--hair)"><div style="width:280px;height:32px;border:1px solid var(--hair2);border-radius:8px;display:flex;align-items:center;gap:8px;padding:0 10px;color:var(--mu);box-sizing:border-box"><span aria-hidden="true">⌕</span>Search StudioOS</div></div>
+<div style="height:52px;flex:none;display:flex;align-items:center;justify-content:space-between;padding:0 28px;background:var(--card);border-bottom:1px solid var(--hair)"><div style="width:280px;height:32px;border:1px solid var(--hair2);border-radius:8px;display:flex;align-items:center;gap:8px;padding:0 10px;color:var(--mu);box-sizing:border-box"><span aria-hidden="true">⌕</span>Search StudioOS</div><span role="img" aria-label="Account: [Member A]" style="width:30px;height:30px;border-radius:50%;background:var(--lav);color:var(--vt);display:inline-flex;align-items:center;justify-content:center;font-weight:800;font-size:11px">MA</span></div>
 <main style="padding:22px 28px;display:flex;flex-direction:column;gap:14px;min-width:0">
 <nav aria-label="Breadcrumb" style="font-size:12px;display:flex;gap:6px"><a href="#">Grow</a><span aria-hidden="true">/</span><b>Revenue and traction</b></nav>
 <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:16px"><div><h1 style="margin:0;font-size:24px;font-weight:800;letter-spacing:-.02em">Revenue and traction</h1><p class="mu" style="margin:4px 0 0">What [Lumen Labs] earns, and the audience beside it.</p></div><button type="button" class="btn">Publish to… <span aria-hidden="true">▾</span></button></div>
-<nav class="nav" aria-label="Grow" style="display:flex;flex-wrap:wrap;gap:4px;border-bottom:1px solid var(--hair);padding-bottom:8px"><a href="#">Overview</a><a href="#">Product improvement</a><a href="#">Distribution</a><a href="#" aria-current="page">Revenue and traction</a><a href="#">Team expansion</a><a href="#">Partner network</a><a href="#">Market expansion</a></nav>
+<nav class="nav tb" aria-label="Grow" style="display:flex;flex-wrap:nowrap;gap:2px;border-bottom:1px solid var(--hair);padding-bottom:8px"><a href="#">Overview</a><a href="#">Product improvement</a><a href="#">Distribution</a><a href="#" aria-current="page">Revenue and traction</a><a href="#">Team expansion</a><a href="#">Partner network</a><a href="#">Market expansion</a></nav>
 <section class="card" aria-labelledby="rv" style="padding:14px 16px;display:flex;flex-direction:column;gap:10px">
 <div style="display:flex;justify-content:space-between;align-items:center"><h2 id="rv" style="margin:0;font-size:16px;font-weight:800">From Mercury · revenue</h2><span class="mo mu sm">From Mercury, as of [2026-12-14]</span></div>
 <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px">
@@ -42,11 +43,10 @@ table{border-collapse:collapse;width:100%}th{text-align:left;font-size:11px;colo
 <div style="border:1px solid var(--hair);border-radius:10px;padding:10px 12px"><span class="eye">Revenue · [Nov 2026]</span><div class="mo" style="font-size:22px;font-weight:700">[$11,860]</div></div>
 <div style="border:1px solid var(--hair);border-radius:10px;padding:10px 12px"><span class="eye">Paying customers · [Nov 2026]</span><div class="mo" style="font-size:22px;font-weight:700">[42]</div></div>
 </div>
-<p class="mu sm" style="margin:0">Revenue as Grow v2’s From Mercury part draws it.</p>
 </section>
 <section id="from-x" aria-labelledby="fxa" style="border:1px solid var(--hair2);border-radius:12px;background:var(--raised);display:flex;flex-direction:column">
 <header style="padding:14px 16px 10px;display:flex;justify-content:space-between;align-items:flex-start;gap:12px">
-<div style="display:flex;flex-direction:column;gap:4px"><h2 id="fxa" style="margin:0;font-size:16px;font-weight:800;display:flex;align-items:center;gap:8px">From X · audience <svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M4 4l16 16M20 4L4 20"/></svg></h2><p style="margin:0;font-size:12.5px">Your X audience, shown beside revenue and never as revenue.</p></div>
+<div style="display:flex;flex-direction:column;gap:4px"><h2 id="fxa" style="margin:0;font-size:16px;font-weight:800;display:flex;align-items:center;gap:8px">From X · audience <svg aria-hidden="true" viewBox="0 0 24 24" width="14" height="14"><path d="M3 3h5l13 18h-5z" fill="currentColor"/><path d="M20 3L4 21" stroke="currentColor" stroke-width="1.6"/></svg></h2><p style="margin:0;font-size:12.5px">Your X audience, shown beside revenue and never as revenue.</p></div>
 <span class="stt"><span aria-hidden="true">∅</span>Not counted in MRR, KPIs or the ledger.</span>
 </header>
 <div style="margin:0 16px 12px;padding:12px 14px;background:var(--card);border:1px solid var(--hair);border-radius:10px;display:flex;justify-content:space-between;align-items:center;gap:16px">
@@ -55,9 +55,9 @@ table{border-collapse:collapse;width:100%}th{text-align:left;font-size:11px;colo
 </div>
 <div style="margin:0 16px 12px;background:var(--card);border:1px solid var(--hair);border-radius:10px;overflow:hidden">
 <table>
-<thead><tr><th scope="col" style="padding-left:14px">Month</th><th scope="col">Followers at the month’s last sync</th><th scope="col">Impressions (sum)</th><th scope="col" style="padding-right:14px">Engagement · computed</th></tr></thead>
+<thead><tr><th scope="col" style="padding-left:14px;width:150px">Month</th><th scope="col">Followers at the month’s last sync</th><th scope="col">Impressions (sum)</th><th scope="col" style="padding-right:14px">Engagement · computed</th></tr></thead>
 <tbody>
-<tr><td style="padding-left:14px"><b>[Dec 2026]</b> <span class="mu">· to date</span></td><td class="mo">[4,210] <span class="mu sm">· sync [2026-12-14]</span></td><td class="mo">[18,400]</td><td class="mo" style="padding-right:14px">[512]</td></tr>
+<tr><td style="padding-left:14px;white-space:nowrap"><b>[Dec 2026]</b> <span class="mu">· to date</span></td><td class="mo">[4,210] <span class="mu sm">· sync [2026-12-14]</span></td><td class="mo">[18,400]</td><td class="mo" style="padding-right:14px">[512]</td></tr>
 <tr><td style="padding-left:14px"><b>[Nov 2026]</b></td><td class="mo">[4,172] <span class="mu sm">· sync [2026-11-29]</span></td><td class="mo">[31,900]</td><td class="mo" style="padding-right:14px">[884]</td></tr>
 <tr><td style="padding-left:14px"><b>[Oct 2026]</b></td><td class="na">Not recorded: no X snapshot this month</td><td class="mo">[22,050]</td><td class="mo" style="padding-right:14px">[640]</td></tr>
 <tr><td style="padding-left:14px"><b>[Sep 2026]</b></td><td class="mo">[3,980] <span class="mu sm">· sync [2026-09-30]</span></td><td class="na" colspan="2" style="padding-right:14px">Not recorded: no post of yours this month has landed</td></tr>
@@ -77,7 +77,7 @@ table{border-collapse:collapse;width:100%}th{text-align:left;font-size:11px;colo
 </aside>
 </div>
 </x-dc>
-<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1060}}'>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":960}}'>
 class Component extends DCLogic {
 renderVals() { return {}; }
 }

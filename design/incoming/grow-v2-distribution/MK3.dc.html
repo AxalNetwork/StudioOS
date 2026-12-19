@@ -24,11 +24,11 @@ table{border-collapse:collapse;width:100%}th{text-align:left;font-size:11px;colo
 .vc{background:var(--card);border:1px solid var(--hair);border-radius:12px;padding:12px 14px;display:flex;flex-direction:column;gap:8px}
 </style>
 </helmet>
-<div class="r" style="--bg:#f4f3f7;--card:#ffffff;--raised:#f8f7fb;--ink:#18181b;--mu:#6b6577;--hair:#ececf1;--hair2:#d6d3df;--vi:#7c3aed;--vt:#6d28d9;--lav:#f4f0fe;--lavE:#ddd2fb;--pos:#047857;--posBg:#ecfdf5;--posE:#a7f3d0;--neg:#b91c1c;--amT:#92400e;--amBg:#fffbeb;--amE:#fcd34d;--amD:#d97706;width:1440px;height:1000px;overflow:hidden;position:relative">
+<div class="r" style="--bg:#f4f3f7;--card:#ffffff;--raised:#f8f7fb;--ink:#18181b;--mu:#6b6577;--hair:#ececf1;--hair2:#d6d3df;--vi:#7c3aed;--vt:#6d28d9;--lav:#f4f0fe;--lavE:#ddd2fb;--pos:#047857;--posBg:#ecfdf5;--posE:#a7f3d0;--neg:#b91c1c;--amT:#92400e;--amBg:#fffbeb;--amE:#fcd34d;--amD:#d97706;width:1440px;height:760px;overflow:hidden;position:relative">
 <div aria-hidden="true" style="position:absolute;inset:0;padding:30px 30px 30px 230px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;align-content:start"><div style="height:160px;border-radius:12px;background:var(--card)"></div><div style="height:160px;border-radius:12px;background:var(--card)"></div><div style="height:160px;border-radius:12px;background:var(--card)"></div><div style="height:160px;border-radius:12px;background:var(--card)"></div><div style="height:160px;border-radius:12px;background:var(--card)"></div></div>
 <div aria-hidden="true" style="position:absolute;inset:0;background:rgba(24,24,27,.42)"></div>
 <div style="position:absolute;left:40px;top:460px;width:880px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px">
-<span class="cap" style="grid-column:1 / -1;color:#fff">Other states of the sheet (drawn beside it for the build)</span>
+<span class="cap" style="grid-column:1 / -1;justify-self:start;color:var(--ink);background:var(--card);padding:4px 10px;border-radius:6px">Other states of the sheet (drawn beside it for the build)</span>
 <div class="vc"><span class="cap">Draft</span><div style="display:flex;gap:6px"><button type="button" class="btn p">Activate</button></div></div>
 <div class="vc"><span class="cap">Paused</span><div style="display:flex;gap:6px"><button type="button" class="btn p">Resume</button><button type="button" class="btn">End campaign</button></div></div>
 <div class="vc"><span class="cap">Ended</span><span class="mu" style="font-size:12.5px">Ended campaigns can’t be restarted.</span></div>
@@ -41,7 +41,7 @@ table{border-collapse:collapse;width:100%}th{text-align:left;font-size:11px;colo
 <div style="display:flex;gap:6px"><button type="button" class="btn">Pause</button></div>
 </header>
 <div style="padding:16px 20px;display:flex;flex-direction:column;gap:16px;flex:1">
-<div class="sec"><h3>Dates and audience</h3><span class="mo">[5 Jan] – [31 Jan]</span><span>[Ops leads, 20–200 staff] · ICP from Validate</span><span class="mo mu" style="font-size:11.5px">utm_campaign=spring-demo</span></div>
+<div class="sec"><h3>Dates and audience</h3><span class="mo">[1 Oct] – [31 Jan]</span><span>[Ops leads, 20–200 staff] · ICP from Validate</span><span class="mo mu" style="font-size:11.5px">utm_campaign=spring-demo</span></div>
 <div class="sec"><h3>Channels</h3><table><thead><tr><th scope="col">Channel</th><th scope="col">Planned</th><th scope="col">Spent</th><th scope="col"><span style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)">Actions</span></th></tr></thead><tbody>
 <tr><td>Google Search</td><td class="mo">$[40] a day</td><td class="mo">$[320] <span class="tg">Mercury</span></td><td><button type="button" class="btn t">Remove</button></td></tr>
 <tr><td>LinkedIn</td><td class="mo">$[400] lifetime</td><td class="nr">Not recorded</td><td><button type="button" class="btn t">Remove</button></td></tr>
@@ -54,7 +54,7 @@ table{border-collapse:collapse;width:100%}th{text-align:left;font-size:11px;colo
 </section>
 </div>
 </x-dc>
-<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1000}}'>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":760}}'>
 class Component extends DCLogic {
 renderVals() { return {}; }
 }

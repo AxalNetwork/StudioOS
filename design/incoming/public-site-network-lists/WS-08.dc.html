@@ -25,58 +25,65 @@ a{color:#6d28d9}a:hover{color:#5b21b6}
 .chip{display:inline-flex;align-items:center;height:24px;padding:0 10px;border-radius:99px;background:#f4f0fe;color:#6d28d9;font-size:11.5px;font-weight:700;align-self:flex-start}
 .pill{display:inline-flex;align-items:center;height:44px;padding:0 16px;border-radius:99px;border:1px solid #dedce4;font:600 13px 'Public Sans',sans-serif;color:#4a4553;background:#fff;flex:none;cursor:pointer}.pill[aria-pressed="true"]{background:#6d28d9;border-color:#6d28d9;color:#fff}
 .cap{font-family:'Roboto Mono',monospace;font-size:11px;font-weight:700;color:#4a4553}
-.ph{width:390px;height:1000px;border-radius:28px;border:1px solid #dedce4;background:#fff;overflow:hidden;display:flex;flex-direction:column}
+.ph{width:390px;border-radius:28px;border:1px solid #dedce4;background:#fff;overflow:hidden;display:flex;flex-direction:column}
 .top{height:64px;flex:none;display:flex;align-items:center;gap:10px;padding:0 6px 0 16px;border-bottom:1px solid #ececf1}
 .mb{width:44px;height:44px;border:0;background:none;color:#141118;display:inline-flex;align-items:center;justify-content:center;cursor:pointer}
+.sn{display:flex;gap:20px;overflow-x:auto;scrollbar-width:none;padding:0 16px;border-bottom:1px solid #ececf1;flex:none}.sn a{flex:none;height:44px;display:inline-flex;align-items:center;font-size:13.5px;color:#4a4553;text-decoration:none;border-bottom:2px solid transparent;white-space:nowrap}.sn a[aria-current]{color:#6d28d9;font-weight:700;border-bottom-color:#6d28d9}
+.fs{background:#1a1328;color:#d9d3e6;font-size:12px;padding:16px;flex:none}.sx{scrollbar-width:none}
 .in{padding:24px 16px;display:flex;flex-direction:column;gap:16px}
 </style>
 </helmet>
-<div class="s" style="width:1760px;height:1120px;overflow:hidden;padding:40px;display:flex;gap:40px">
+<div class="s" style="width:1330px;height:1080px;overflow:hidden;padding:40px;display:flex;gap:40px">
 
 <div style="display:flex;flex-direction:column;gap:10px"><span class="cap">WS-08 · Articles (/articles)</span>
 <div class="ph">
-<div class="top"><img src="/_blob/192108b5f10acd58a19097cf5e31d773" alt="" style="width:28px;height:28px"><span class="wm" style="flex:1">Axal VC</span><a href="#" class="b p" style="min-height:40px;padding:0 12px;font-size:13px">Create account</a><button type="button" class="mb" aria-label="Open menu" aria-expanded="false"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"></path></svg></button></div>
+<div class="top"><img src="/_blob/192108b5f10acd58a19097cf5e31d773" alt="" style="width:28px;height:28px"><span class="wm" style="flex:1">Axal VC</span><a href="#" class="b p" style="padding:0 12px;font-size:13px">Create account</a><button type="button" class="mb" aria-label="Open menu" aria-expanded="false"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"></path></svg></button></div>
+<nav class="sn" aria-label="Network"><a href="#">Overview</a><a href="#" aria-current="page">Articles</a><a href="#">Directory</a><a href="#">Programs &amp; Events</a><a href="#">Communities &amp; Circles</a><a href="#">Jobs</a></nav>
 <div class="in">
 <div style="display:flex;flex-direction:column;gap:8px"><span class="lb">Articles</span><h1 class="h" style="font-size:36px">Articles</h1><p class="body">Writing on company formation, pre-seed investing and what we learn from running cohorts.</p></div>
-<div role="group" aria-label="Sector" style="display:flex;gap:8px;overflow-x:auto;margin:0 -16px;padding:0 16px"><button type="button" class="pill" aria-pressed="true">All</button><button type="button" class="pill" aria-pressed="false">AI / Machine learning</button><button type="button" class="pill" aria-pressed="false">Fintech</button><button type="button" class="pill" aria-pressed="false">SaaS</button></div>
+<div role="group" aria-label="Sector" class="sx" style="display:flex;gap:8px;overflow-x:auto;margin:0 -16px;padding:0 16px"><button type="button" class="pill" aria-pressed="true">All</button><button type="button" class="pill" aria-pressed="false">AI / Machine learning</button><button type="button" class="pill" aria-pressed="false">Fintech</button><button type="button" class="pill" aria-pressed="false">SaaS</button></div>
 <span class="lb" style="color:#6b6577">Featured</span>
-<a href="#" class="c" style="padding:0"><img src="/_blob/21d98f9ce52644ba5c37c87dfadd12ce" alt="" style="width:100%;height:180px;object-fit:cover"><span style="padding:14px 16px;display:flex;flex-direction:column;gap:6px"><span class="chip">SaaS</span><b style="font-size:18px">[Essay title 1]</b><span class="mu" style="font-size:13px">[Author name A] · <span class="mo">[12 Nov 2026]</span></span></span></a>
+<a href="#" class="c" style="padding:0"><img src="/_blob/21d98f9ce52644ba5c37c87dfadd12ce" alt="" style="width:100%;height:180px;object-fit:cover;object-position:center top"><span style="padding:14px 16px;display:flex;flex-direction:column;gap:6px"><span class="chip">SaaS</span><b style="font-size:18px">[Essay title 1]</b><span class="mu" style="font-size:13px">[Author name A] · <span class="mo">[12 Nov 2026]</span></span></span></a>
 <h2 class="h" style="font-size:24px">Latest</h2>
 <a href="#" class="c"><span class="chip">AI / Machine learning</span><b>[Essay title 2]</b><span class="mu" style="font-size:13px">[Author name B] · <span class="mo">[5 Nov 2026]</span></span></a>
 <a href="#" class="c"><span class="chip">Fintech</span><b>[Essay title 3]</b><span class="mu" style="font-size:13px">[Author name A] · <span class="mo">[29 Oct 2026]</span></span></a>
-</div></div></div>
+</div><div class="fs">Footer as HP-06 at 390.</div></div></div>
 
 <div style="display:flex;flex-direction:column;gap:10px"><span class="cap">WS-08 · Article end (/articles/:slug)</span>
 <div class="ph">
-<div class="top"><img src="/_blob/192108b5f10acd58a19097cf5e31d773" alt="" style="width:28px;height:28px"><span class="wm" style="flex:1">Axal VC</span><a href="#" class="b p" style="min-height:40px;padding:0 12px;font-size:13px">Create account</a><button type="button" class="mb" aria-label="Open menu" aria-expanded="false"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"></path></svg></button></div>
+<div class="top"><img src="/_blob/192108b5f10acd58a19097cf5e31d773" alt="" style="width:28px;height:28px"><span class="wm" style="flex:1">Axal VC</span><a href="#" class="b p" style="padding:0 12px;font-size:13px">Create account</a><button type="button" class="mb" aria-label="Open menu" aria-expanded="false"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"></path></svg></button></div>
 <div class="in">
 <p style="margin:0;font-size:17px;line-height:1.7;color:#4a4553">[The essay’s last paragraph, as written by its author.]</p>
 <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:14px 0;border-top:1px solid #ececf1;border-bottom:1px solid #ececf1"><span style="font-size:13px;font-weight:700;width:100%">Share</span><a href="#" class="b q">LinkedIn</a><a href="#" class="b q">X</a><button type="button" class="b q">Copy link</button></div>
-<section aria-labelledby="pnx" style="background:#faf9fc;border:1px solid #ececf1;border-radius:15px;padding:18px 16px;display:flex;flex-direction:column;gap:6px"><span id="pnx" class="lb">Next</span><a href="#" class="tl" style="font-size:17px">See how founders use StudioOS →</a><span class="mu" style="font-size:12.5px">Chosen by this essay’s tags; otherwise /about.</span></section>
+<section aria-labelledby="pnx" style="background:#faf9fc;border:1px solid #ececf1;border-radius:15px;padding:18px 16px;display:flex;flex-direction:column;gap:6px"><span id="pnx" class="lb">Next</span><a href="#" class="tl" style="font-size:17px">See how founders use StudioOS →</a></section><span class="cap" style="margin-top:-8px">One link, chosen by the essay’s tags; otherwise /about.</span>
 <h2 class="h" style="font-size:22px">More from [Author name A]</h2>
 <a href="#" class="c"><b>[Essay title 3]</b><span class="mo mu" style="font-size:12.5px">[29 Oct 2026]</span></a>
 <a href="#" class="c"><b>[Essay title 6]</b><span class="mo mu" style="font-size:12.5px">[24 Sep 2026]</span></a>
-</div></div></div>
+</div><div class="fs">Footer as HP-06 at 390.</div></div></div>
 
+<div style="display:flex;flex-direction:column;gap:40px">
 <div style="display:flex;flex-direction:column;gap:10px"><span class="cap">WS-08 · Circles (/circles) · empty</span>
 <div class="ph">
-<div class="top"><img src="/_blob/192108b5f10acd58a19097cf5e31d773" alt="" style="width:28px;height:28px"><span class="wm" style="flex:1">Axal VC</span><a href="#" class="b p" style="min-height:40px;padding:0 12px;font-size:13px">Create account</a><button type="button" class="mb" aria-label="Open menu" aria-expanded="false"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"></path></svg></button></div>
+<div class="top"><img src="/_blob/192108b5f10acd58a19097cf5e31d773" alt="" style="width:28px;height:28px"><span class="wm" style="flex:1">Axal VC</span><a href="#" class="b p" style="padding:0 12px;font-size:13px">Create account</a><button type="button" class="mb" aria-label="Open menu" aria-expanded="false"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"></path></svg></button></div>
+<nav class="sn" aria-label="Network"><div style="display:flex;gap:20px;margin-left:-250px"><a href="#">Overview</a><a href="#">Articles</a><a href="#">Directory</a><a href="#">Programs &amp; Events</a><a href="#" aria-current="page">Communities &amp; Circles</a><a href="#">Jobs</a></div></nav>
 <div class="in">
 <div style="display:flex;flex-direction:column;gap:8px"><span class="lb">Communities &amp; Circles</span><h1 class="h" style="font-size:36px">Communities &amp; circles</h1></div>
-<div style="border:1.5px dashed #dedce4;border-radius:15px;padding:18px 16px;display:flex;flex-direction:column;gap:12px"><b>No circles are published yet.</b><a href="#" class="b p" style="width:100%">Register interest in a circle →</a></div>
-</div></div></div>
+<div style="border:1.5px dashed #8e889a;border-radius:15px;padding:18px 16px;display:flex;flex-direction:column;gap:12px"><b><span aria-hidden="true">– </span>No circles are published yet.</b><a href="#" class="b p" style="width:100%">Register interest in a circle →</a></div>
+</div><div class="fs">Footer as HP-06 at 390.</div></div></div>
 
 <div style="display:flex;flex-direction:column;gap:10px"><span class="cap">WS-08 · Jobs (/jobs) · empty, filters hidden</span>
 <div class="ph">
-<div class="top"><img src="/_blob/192108b5f10acd58a19097cf5e31d773" alt="" style="width:28px;height:28px"><span class="wm" style="flex:1">Axal VC</span><a href="#" class="b p" style="min-height:40px;padding:0 12px;font-size:13px">Create account</a><button type="button" class="mb" aria-label="Open menu" aria-expanded="false"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"></path></svg></button></div>
+<div class="top"><img src="/_blob/192108b5f10acd58a19097cf5e31d773" alt="" style="width:28px;height:28px"><span class="wm" style="flex:1">Axal VC</span><a href="#" class="b p" style="padding:0 12px;font-size:13px">Create account</a><button type="button" class="mb" aria-label="Open menu" aria-expanded="false"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"></path></svg></button></div>
+<nav class="sn" aria-label="Network"><div style="display:flex;gap:20px;margin-left:-330px"><a href="#">Overview</a><a href="#">Articles</a><a href="#">Directory</a><a href="#">Programs &amp; Events</a><a href="#">Communities &amp; Circles</a><a href="#" aria-current="page">Jobs</a></div></nav>
 <div class="in">
 <div style="display:flex;flex-direction:column;gap:8px"><span class="lb">Jobs</span><h1 class="h" style="font-size:36px">Jobs</h1></div>
-<div style="border:1.5px dashed #dedce4;border-radius:15px;padding:18px 16px;display:flex;flex-direction:column;gap:12px"><b>No roles are open right now.</b><a href="#" class="b p" style="width:100%">Sign in to post a role →</a><span class="mu" style="font-size:12.5px">Signing in returns you to the posting form.</span></div>
-</div></div></div>
+<div style="border:1.5px dashed #8e889a;border-radius:15px;padding:18px 16px;display:flex;flex-direction:column;gap:12px"><b><span aria-hidden="true">– </span>No roles are open right now.</b><a href="#" class="b p" style="width:100%">Sign in to post a role →</a><span class="mu" style="font-size:12.5px">Signing in returns you to the posting form.</span></div>
+</div><div class="fs">Footer as HP-06 at 390.</div></div></div>
+</div>
 
 </div>
 </x-dc>
-<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1760,"height":1120}}'>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1330,"height":1080}}'>
 class Component extends DCLogic {
 renderVals() { return {}; }
 }

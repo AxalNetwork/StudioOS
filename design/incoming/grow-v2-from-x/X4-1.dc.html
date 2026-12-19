@@ -23,12 +23,12 @@ a{color:var(--vt)}a:hover{color:var(--ink)}
 .mk{font-family:'Roboto Mono',monospace;font-size:10.5px;font-weight:700;color:var(--vt);border:1.5px dashed #7c3aed;border-radius:6px;padding:1px 6px;white-space:nowrap}
 .cap{font-family:'Roboto Mono',monospace;font-size:11px;font-weight:700;color:var(--mu)}
 .pn{display:flex;flex-direction:column;gap:8px;min-width:0}
-.cd{background:var(--card);border:1px solid var(--hair);border-radius:12px;padding:14px 16px;display:flex;flex-direction:column;gap:10px}.cd h2{margin:0;font-size:15px;font-weight:800}
+.cd{flex:1;background:var(--card);border:1px solid var(--hair);border-radius:12px;padding:14px 16px;display:flex;flex-direction:column;gap:10px}.cd h2{margin:0;font-size:15px;font-weight:800}
 .sk{background:var(--skel);border-radius:6px;height:12px}
 mark{background:var(--amBg);color:var(--amT);border-bottom:2px solid var(--amD);padding:0 2px}
 </style>
 </helmet>
-<div class="r" style="--bg:#f4f3f7;--card:#ffffff;--raised:#f8f7fb;--ink:#18181b;--mu:#6b6577;--hair:#ececf1;--hair2:#d6d3df;--vt:#6d28d9;--lav:#f4f0fe;--neg:#b91c1c;--negBg:#fef2f2;--negE:#fecaca;--amT:#92400e;--amBg:#fffbeb;--amE:#fcd34d;--amD:#d97706;--skel:#ececf1;width:1440px;height:1400px;overflow:hidden;padding:40px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:28px 32px;align-content:start">
+<div class="r" style="--bg:#f4f3f7;--card:#ffffff;--raised:#f8f7fb;--ink:#18181b;--mu:#6b6577;--hair:#ececf1;--hair2:#d6d3df;--vt:#6d28d9;--lav:#f4f0fe;--neg:#b91c1c;--negBg:#fef2f2;--negE:#fecaca;--amT:#92400e;--amBg:#fffbeb;--amE:#fcd34d;--amD:#d97706;--skel:#ececf1;width:1440px;height:1280px;overflow:hidden;padding:40px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:28px 32px;align-content:start">
 
 <div class="pn"><span class="cap">S1 · not connected</span>
 <section class="cd" aria-labelledby="s1"><h2 id="s1">From X</h2>
@@ -67,10 +67,9 @@ mark{background:var(--amBg);color:var(--amT);border-bottom:2px solid var(--amD);
 <div aria-hidden="true" style="display:flex;flex-direction:column;gap:10px"><div class="sk" style="width:40%;height:26px"></div><div class="sk" style="width:60%"></div><div class="sk"></div><div class="sk"></div><div class="sk"></div><div class="sk" style="width:80%"></div></div>
 </section></div>
 
-<div class="pn"><span class="cap">S6 · outside the team (admin, partner, advisor, investor)</span>
+<div class="pn"><span class="cap">S6 · outside the team (admin, partner, advisor, investor) · no figures and no buttons</span>
 <section class="cd" aria-labelledby="s6"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><h2 id="s6">From X</h2><span class="stt lk"><span aria-hidden="true">⊘</span>Team only</span></div>
 <p style="margin:0">From the founder’s X: only the venture’s team sees these figures.</p>
-<span class="mu sm">No figures and no buttons.</span>
 </section></div>
 
 <div class="pn"><span class="cap">S7 · ◇ Add X as a channel?</span>
@@ -103,7 +102,7 @@ mark{background:var(--amBg);color:var(--amT);border-bottom:2px solid var(--amD);
 
 </div>
 </x-dc>
-<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1400}}'>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1280}}'>
 class Component extends DCLogic {
 renderVals() { return {}; }
 }

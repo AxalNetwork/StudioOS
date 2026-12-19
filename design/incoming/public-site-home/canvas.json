@@ -1,13 +1,13 @@
 {"v":3,"createdOnFiles":{"v":1,"at":"2026-12-15T13:10:00Z"},"title":"Public Site Home · HP-01 to HP-09","launch":{"view":"canvas"},"pages":[],"boards":{
-"Main.dc.html":{"x":0,"y":0,"w":1440,"h":4500,"title":"HP-01 · Home · desktop 1440 · frontend only"},
-"HP-02.dc.html":{"x":1520,"y":0,"w":1440,"h":2300,"title":"HP-02 · Lab band and essay states · desktop 1440 · frontend only"},
+"Main.dc.html":{"x":0,"y":0,"w":1440,"h":4300,"title":"HP-01 · Home · desktop 1440 · frontend only"},
+"HP-02.dc.html":{"x":1520,"y":0,"w":1440,"h":2160,"title":"HP-02 · Lab band and essay states · desktop 1440 · frontend only"},
 "HP-03.dc.html":{"x":3040,"y":0,"w":1680,"h":1600,"title":"HP-03 · Header and menu · 1440, 768, 390, 360, 320 · frontend only"},
-"HP-04.dc.html":{"x":1520,"y":2420,"w":390,"h":6500,"title":"HP-04 · Home · phone 390 · frontend only"},
-"HP-05.dc.html":{"x":1990,"y":2420,"w":768,"h":4900,"title":"HP-05 · Home · tablet 768 · frontend only"},
-"HP-06.dc.html":{"x":2838,"y":2420,"w":1440,"h":1800,"title":"HP-06 · Footer · desktop 1440 and phone 390 · frontend only"},
-"HP-07.dc.html":{"x":2838,"y":4340,"w":1440,"h":1100,"title":"HP-07 · Variants and form states · desktop 1440 · frontend only"},
-"HP-08.dc.html":{"x":4358,"y":2420,"w":1440,"h":1800,"title":"HP-08 · Headline option B · desktop 1440 and phone 390 · frontend only"},
+"HP-04.dc.html":{"x":1520,"y":2280,"w":390,"h":6480,"title":"HP-04 · Home · phone 390 · frontend only"},
+"HP-05.dc.html":{"x":1990,"y":2280,"w":768,"h":4880,"title":"HP-05 · Home · tablet 768 · frontend only"},
+"HP-06.dc.html":{"x":2838,"y":2280,"w":1440,"h":1940,"title":"HP-06 · Footer · desktop 1440 and phone 390 · frontend only"},
+"HP-07.dc.html":{"x":2838,"y":4340,"w":1440,"h":1060,"title":"HP-07 · Variants and form states · desktop 1440 · frontend only"},
+"HP-08.dc.html":{"x":4358,"y":2280,"w":1440,"h":1680,"title":"HP-08 · Headline option B · desktop 1440 and phone 390 · frontend only"},
 "HP-09.dc.html":{"x":4358,"y":4340,"w":1440,"h":1300,"title":"HP-09 · Contrast and zoom · frontend only"}
 },"order":["Main.dc.html","HP-02.dc.html","HP-03.dc.html","HP-04.dc.html","HP-05.dc.html","HP-06.dc.html","HP-07.dc.html","HP-08.dc.html","HP-09.dc.html"],"notes":{
-"brief":{"x":0,"y":-420,"w":560,"text":"Brief #6977, redraw from S26's prompt of 2026-12-13. A new canvas, Public Site Home (prefix HP); it supersedes NAV, HOME and FOOTER of Axal VC Website (D673). Decided by the owner (#6976, all A): founders first; headline 'Turn customer interviews into a pitch you can defend.'; StudioOS named on the first screen; no counts row; Step 3 shows Coming soon; plain example headings; the directory stays in the Network menu. Investors and Advisors chip text #047857 and #b45309. 'Starts' is the cohort's start_date. Backend required: none.","fill":"orange"}
+"brief":{"x":0,"y":-660,"w":560,"text":"Brief #6977, redraw from S26's prompt of 2026-12-13. A new canvas, Public Site Home (prefix HP); it supersedes NAV, HOME and FOOTER of Axal VC Website (D673). Decided by the owner (#6976, all A): founders first; headline 'Turn customer interviews into a pitch you can defend.'; StudioOS named on the first screen; no counts row; Step 3 shows Coming soon; plain example headings; the directory stays in the Network menu. Investors and Advisors chip text #047857 and #b45309. 'Starts' is the cohort's start_date. Backend required: none.","fill":"orange"}
 },"designSystems":[]}

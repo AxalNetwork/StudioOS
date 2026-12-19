@@ -25,11 +25,12 @@ a{color:#6d28d9}a:hover{color:#5b21b6}
 .nv a{color:#4a4553;text-decoration:none;font-size:14px;font-weight:600}
 .sub a{font-size:13.5px;font-weight:500;color:#4a4553;text-decoration:none;height:50px;display:inline-flex;align-items:center;border-bottom:2px solid transparent;white-space:nowrap}.sub a[aria-current]{color:#6d28d9;font-weight:700;border-bottom-color:#6d28d9}
 .cap{font-family:'Roboto Mono',monospace;font-size:11px;font-weight:700;color:#6b6577}
-.pn{border:1px solid #dedce4;border-radius:15px;background:#faf9fc;padding:28px;display:flex;flex-direction:column;gap:18px}
+.pn{flex:1;border:1px solid #dedce4;border-radius:15px;background:#faf9fc;padding:28px;display:flex;flex-direction:column;gap:18px}
+.pill{display:inline-flex;align-items:center;height:36px;padding:0 15px;border-radius:99px;border:1px solid #dedce4;font:600 13px 'Public Sans',sans-serif;color:#4a4553;background:#fff;cursor:pointer}.pill[aria-pressed="true"]{background:#6d28d9;border-color:#6d28d9;color:#fff}
 .row{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:14px 0;border-top:1px solid #ececf1}
 </style>
 </helmet>
-<div class="s" style="width:1440px;height:1080px;overflow:hidden;display:flex;flex-direction:column">
+<div class="s" style="width:1440px;height:1060px;overflow:hidden;display:flex;flex-direction:column">
 <div class="ann"><b>WS-03</b><span>Circles (/circles) and Jobs (/jobs) · empty and loaded</span><i>frontend only</i></div>
 <header style="height:64px;flex:none;border-bottom:1px solid #ececf1"><div style="max-width:1280px;margin:0 auto;padding:0 34px;height:64px;display:flex;align-items:center;gap:28px">
 <a href="#" aria-label="Axal VC home" style="display:inline-flex;align-items:center;gap:8px;color:#141118;text-decoration:none"><img src="/_blob/192108b5f10acd58a19097cf5e31d773" alt="" style="width:28px;height:28px;object-fit:contain"><span class="wm">Axal VC</span></a>
@@ -41,25 +42,26 @@ a{color:#6d28d9}a:hover{color:#5b21b6}
 
 <div style="display:flex;flex-direction:column;gap:10px"><span class="cap">Circles · empty</span>
 <section class="pn" aria-labelledby="c1"><span class="lb">Communities &amp; Circles</span><h1 id="c1" class="h" style="font-size:40px">Communities &amp; circles</h1>
-<div class="c" style="padding:24px;display:flex;flex-direction:column;gap:14px;align-items:flex-start"><b style="font-size:17px">No circles are published yet.</b><a href="#" class="b p">Register interest in a circle →</a></div></section></div>
+<div style="border:1.5px dashed #8e889a;border-radius:15px;background:#fff;padding:24px;display:flex;flex-direction:column;gap:14px;align-items:flex-start"><b style="font-size:17px"><span aria-hidden="true">– </span>No circles are published yet.</b><a href="#" class="b p">Register interest in a circle →</a></div></section></div>
 
 <div style="display:flex;flex-direction:column;gap:10px"><span class="cap">Circles · loaded</span>
 <section class="pn" aria-labelledby="c2"><span class="lb">Communities &amp; Circles</span><h2 id="c2" class="h" style="font-size:40px">Communities &amp; circles</h2>
-<div class="c" style="padding:4px 22px"><div class="row" style="border-top:0"><span><b>[Circle name A]</b> <span class="mu">· [topic]</span></span><a href="#" class="tl">Open →</a></div><div class="row"><span><b>[Circle name B]</b> <span class="mu">· [topic]</span></span><a href="#" class="tl">Open →</a></div><div class="row"><span><b>[Circle name C]</b> <span class="mu">· [topic]</span></span><a href="#" class="tl">Open →</a></div></div></section></div>
+<div class="c" style="padding:4px 22px"><div class="row" style="border-top:0"><span><b>[Circle name A]</b> <span class="mu">· [topic]</span></span><a href="/contact?topic=circle" class="tl">Register interest →</a></div><div class="row"><span><b>[Circle name B]</b> <span class="mu">· [topic]</span></span><a href="/contact?topic=circle" class="tl">Register interest →</a></div><div class="row"><span><b>[Circle name C]</b> <span class="mu">· [topic]</span></span><a href="/contact?topic=circle" class="tl">Register interest →</a></div></div></section></div>
 
 <div style="display:flex;flex-direction:column;gap:10px"><span class="cap">Jobs · empty · filters hidden</span>
 <section class="pn" aria-labelledby="j1"><span class="lb">Jobs</span><h2 id="j1" class="h" style="font-size:40px">Jobs</h2>
-<div class="c" style="padding:24px;display:flex;flex-direction:column;gap:14px;align-items:flex-start"><b style="font-size:17px">No roles are open right now.</b><a href="#" class="b p">Sign in to post a role →</a><span class="mu" style="font-size:12.5px">Signing in returns you to the posting form (/jobs/new).</span></div></section></div>
+<div style="border:1.5px dashed #8e889a;border-radius:15px;background:#fff;padding:24px;display:flex;flex-direction:column;gap:14px;align-items:flex-start"><b style="font-size:17px"><span aria-hidden="true">– </span>No roles are open right now.</b><a href="#" class="b p">Sign in to post a role →</a><span class="mu" style="font-size:12.5px">Signing in returns you to the posting form.</span></div></section><span class="cap">Sign in links to /login?next=/jobs/new</span></div>
 
 <div style="display:flex;flex-direction:column;gap:10px"><span class="cap">Jobs · loaded</span>
 <section class="pn" aria-labelledby="j2"><span class="lb">Jobs</span><h2 id="j2" class="h" style="font-size:40px">Jobs</h2>
+<div role="group" aria-label="Job type" style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="pill" aria-pressed="true">All</button><button type="button" class="pill" aria-pressed="false">[Full-time]</button><button type="button" class="pill" aria-pressed="false">[Part-time]</button><button type="button" class="pill" aria-pressed="false">[Contract]</button></div>
 <div><label for="js" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)">Search roles</label><input id="js" type="search" placeholder="Search by role or company" style="width:100%;height:44px;border:1px solid #dedce4;border-radius:11px;padding:0 14px;font:400 14px 'Public Sans',sans-serif;box-sizing:border-box;background:#fff"></div>
-<div class="c" style="padding:4px 22px"><div class="row" style="border-top:0"><span><b>[Role title A]</b> <span class="mu">· [Company name] · [location]</span></span><a href="#" class="tl">View role →</a></div><div class="row"><span><b>[Role title B]</b> <span class="mu">· [Company name] · Remote</span></span><a href="#" class="tl">View role →</a></div></div></section></div>
+<div class="c" style="padding:4px 22px"><div class="row" style="border-top:0"><span><b>[Role title A]</b> <span class="mu">· [Company name] · [location]</span></span><a href="#" class="tl">View role →</a></div><div class="row"><span><b>[Role title B]</b> <span class="mu">· [Company name] · [location]</span></span><a href="#" class="tl">View role →</a></div></div></section></div>
 </main>
 <footer style="margin-top:auto;background:#1a1328;color:#d9d3e6;font-size:12px;padding:18px 34px">Footer as HP-06, drawn in full on WS-01.</footer>
 </div>
 </x-dc>
-<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1080}}'>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1060}}'>
 class Component extends DCLogic {
 renderVals() { return {}; }
 }

@@ -22,13 +22,13 @@ a{color:#6d28d9}a:hover{color:#5b21b6}
 .hdr nav a,.hdr nav button{color:#141118;text-decoration:none;font:600 14px 'Public Sans',sans-serif;background:none;border:0;padding:0}
 .lg{display:inline-flex;align-items:center;gap:9px;font:700 19px 'Space Grotesk',sans-serif;letter-spacing:-.04em;color:#141118;text-decoration:none}.lg img{width:28px;height:28px}
 .ft{background:linear-gradient(160deg,#241636 0%,#1a1328 38%,#131022 100%);color:#c9c3d6}.ft a{color:#e9e5f2;text-decoration:none;font-size:13px}
-.tab{flex:1;text-align:left;border:1px solid #dedce4;border-radius:15px;background:#fff;padding:16px 18px;display:flex;flex-direction:column;gap:4px;font:14px 'Public Sans',sans-serif;color:#4a4553;cursor:pointer}
+.tab{text-align:left;border:1px solid #dedce4;border-radius:15px;background:#fff;padding:16px 18px;display:flex;flex-direction:column;gap:4px;font:14px 'Public Sans',sans-serif;color:#4a4553;cursor:pointer}
 .tab b{color:#141118;font-size:15px}.tab[aria-selected="true"]{border:2px solid #6d28d9;background:#f4f0fe}
 label{font-size:13px;font-weight:700;color:#141118}
 .in{height:44px;border:1px solid #dedce4;border-radius:11px;padding:0 14px;font:14.5px 'Public Sans',sans-serif;width:100%}
 </style>
 </helmet>
-<div class="s" style="width:1440px;height:1300px;overflow:hidden;display:flex;flex-direction:column">
+<div class="s" style="width:1440px;height:1000px;overflow:hidden;display:flex;flex-direction:column">
 <header class="hdr" style="height:64px;flex:none;border-bottom:1px solid #ececf1;background:#fff"><div class="w" style="height:64px;display:flex;align-items:center;justify-content:space-between;gap:24px">
 <a href="#" class="lg" aria-label="Axal VC home"><img src="/_blob/e4f806d46f36e2dcc882173006ac842e" alt="">Axal VC</a>
 <nav aria-label="Main" style="display:flex;gap:26px;align-items:center"><a href="#">Founders</a><a href="#">Investors</a><a href="#">Operating Partners</a><a href="#">Advisors</a><button type="button" aria-expanded="false" aria-haspopup="true">Network ▾</button><a href="#">Pricing</a></nav>
@@ -36,7 +36,7 @@ label{font-size:13px;font-weight:700;color:#141118}
 </div></header>
 <main id="main" style="flex:1;padding:64px 0 72px;background:#faf9fc"><div style="max-width:860px;margin:0 auto;padding:0 34px;display:flex;flex-direction:column;gap:24px">
 <div style="display:flex;flex-direction:column;gap:10px"><span class="lb" style="color:#6d28d9">Request a walkthrough</span><h1 class="h" style="font-size:52px;line-height:.98;letter-spacing:-.045em">Request a walkthrough.</h1><p style="margin:0;font-size:17px">Pick a subject. We reply to arrange a time.</p></div>
-<div role="tablist" aria-label="Subject" style="display:flex;gap:12px">
+<div role="tablist" aria-label="Subject" style="display:grid;grid-template-columns:1.4fr 1fr 1fr;gap:12px">
 <button type="button" role="tab" class="tab" aria-selected="true" aria-controls="form"><b>Product walkthrough · 30 minutes</b><span>For founders and teams who want to see StudioOS.</span></button>
 <button type="button" role="tab" class="tab" aria-selected="false" aria-controls="form"><b>Investor conversation</b><span>For investors and LPs who want to talk to the firm.</span></button>
 <button type="button" role="tab" class="tab" aria-selected="false" aria-controls="form"><b>Partnership enquiry</b><span>For firms that want to work with Axal VC.</span></button>
@@ -54,11 +54,10 @@ label{font-size:13px;font-weight:700;color:#141118}
 <div style="display:flex;gap:18px"><a href="#">Terms</a><a href="#">Privacy</a><a href="#">Cookie preferences</a><a href="#">Risk Disclosures</a><a href="#">Trust center</a><a href="#">Status</a></div>
 <p style="margin:0;font-size:12px">© 2026 Axal VC. Platform operated by Axal VC Management LLC. Brand and platform IP owned by Axal VC Holdings LLC. All rights reserved.</p>
 <p style="margin:0;font-size:12px"><strong>Disclosure:</strong> Investment in startups involves a high degree of risk and may result in the loss of your entire investment. Nothing on this site is an offer to sell securities — see <u>Risk Disclosures</u>.</p>
-<p style="margin:0;font-size:11px;color:#a59fb3">Footer columns and newsletter as on SITE-01.</p>
 </div></footer>
 </div>
 </x-dc>
-<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1300}}'>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1000}}'>
 class Component extends DCLogic {
 renderVals() { return {}; }
 }

@@ -22,7 +22,7 @@ body{margin:0}
 .top{height:52px;flex:none;display:flex;align-items:center;justify-content:space-between;padding:0 4px;background:var(--card);border-bottom:1px solid var(--hair)}
 .ib{width:44px;height:44px;border:0;background:transparent;color:var(--ink);font:800 16px 'Space Grotesk',sans-serif;border-radius:10px}
 .cc{background:var(--card);border:1px solid var(--hair);border-radius:12px;padding:12px;display:flex;flex-direction:column;gap:6px}
-.ny{display:flex;flex-direction:column;gap:6px;padding:10px 12px;background:var(--card);border:1px solid var(--hair);border-radius:10px}
+.ny{display:flex;flex-direction:column;gap:6px;padding:8px 10px;background:var(--card);border:1px solid var(--hair);border-radius:10px}
 label{font-size:12px;font-weight:700}input,select{height:44px;border:1px solid var(--hair2);border-radius:8px;padding:0 10px;font:13px 'Space Grotesk',sans-serif;background:var(--card);width:100%}
 </style>
 </helmet>
@@ -31,10 +31,13 @@ label{font-size:12px;font-weight:700}input,select{height:44px;border:1px solid v
 <div style="display:flex;flex-direction:column;gap:10px"><span class="cap">MK1 on a phone</span>
 <div class="ph">
 <div class="top"><button type="button" class="ib" aria-label="Open menu">☰</button><b style="font-size:15px">Campaigns</b><button type="button" class="ib" aria-label="Ask Eadwyn" style="color:#7c3aed">E</button></div>
-<div style="padding:14px 16px;display:flex;flex-direction:column;gap:10px">
+<div style="padding:12px 16px;display:flex;flex-direction:column;gap:8px">
+<a href="#" class="btn p" style="width:100%;min-height:48px;text-decoration:none">+ New campaign</a>
 <span class="eye">Needs you</span>
-<div class="ny"><span class="tg am" style="align-self:flex-start">UTM</span><span style="font-size:12.5px"><b>[Waitlist sign-ups]</b> has no UTM tag, so its leads are not counted.</span><button type="button" class="btn" style="width:100%">Add a UTM tag</button></div>
-<div class="ny"><span class="tg am" style="align-self:flex-start">REPLIES</span><span style="font-size:12.5px"><span class="mo">[4]</span> replies wait.</span><button type="button" class="btn" style="width:100%">Open Inbox</button></div>
+<div class="ny"><div style="display:flex;gap:8px;align-items:flex-start;font-size:12.5px"><span class="tg am" style="flex:none;width:76px;justify-content:center">UTM</span><span><b>[Waitlist sign-ups]</b> has no UTM tag, so its leads are not counted.</span></div><button type="button" class="btn" style="width:100%">Add a UTM tag</button></div>
+<div class="ny"><div style="display:flex;gap:8px;align-items:flex-start;font-size:12.5px"><span class="tg am" style="flex:none;width:76px;justify-content:center">BUDGET</span><span><b>[Pricing guide launch]</b> is paused: its budget was reached on [28 Nov].</span></div><button type="button" class="btn" style="width:100%">Change the budget</button></div>
+<div class="ny"><div style="display:flex;gap:8px;align-items:flex-start;font-size:12.5px"><span class="tg am" style="flex:none;width:76px;justify-content:center">REPLIES</span><span><span class="mo">[4]</span> replies wait.</span></div><a href="#" class="btn" style="width:100%;text-decoration:none">Open Inbox</a></div>
+<div class="ny"><div style="display:flex;gap:8px;align-items:flex-start;font-size:12.5px"><span class="tg am" style="flex:none;width:76px;justify-content:center">SEQUENCE</span><span><span class="mo">[2]</span> steps due</span></div><button type="button" class="btn" style="width:100%">Review and send</button></div>
 <div class="cc"><div style="display:flex;justify-content:space-between"><b>[Spring demo push]</b><span class="tg ok">✓ Active</span></div><span class="mo" style="font-size:12px">Leads [18] · Demos <b>[5]</b> · Customers [1]</span><span class="mu" style="font-size:12px">Budget used $[620] of $[1,000]</span></div>
 <div class="cc"><div style="display:flex;justify-content:space-between"><b>[Waitlist sign-ups]</b><span class="tg">○ Draft</span></div><span class="nr" style="font-size:12px">Leads, demos, customers: Not recorded</span><span class="mu" style="font-size:12px">Starts [4 Jan]</span></div>
 </div>
@@ -45,10 +48,13 @@ label{font-size:12px;font-weight:700}input,select{height:44px;border:1px solid v
 <div class="top"><button type="button" class="ib" aria-label="Back">‹</button><b style="font-size:15px">[Spring demo push]</b><button type="button" class="ib" aria-label="More actions: Edit, Archive">…</button></div>
 <div style="padding:14px 16px;display:flex;flex-direction:column;gap:12px;flex:1">
 <div style="display:flex;gap:6px"><span class="tg vi">Demos</span><span class="tg ok">✓ Active</span></div>
-<span class="mo">[5 Jan] – [31 Jan]</span>
+<span class="mo">[1 Oct] – [31 Jan]</span><span style="font-size:12.5px;margin-top:-6px">[Ops leads, 20–200 staff] · ICP from Validate</span>
 <span class="eye">Channels</span>
 <div class="cc"><b>Google Search</b><span class="mo" style="font-size:12px">Planned $[40] a day · Spent $[320] · Mercury</span></div>
 <div class="cc"><b>LinkedIn</b><span style="font-size:12px"><span class="mo">Planned $[400] lifetime</span> · Spent <span class="nr">Not recorded</span></span></div>
+<span class="eye">Linked pieces and drafts</span>
+<div class="cc" style="flex-direction:row;align-items:center;gap:8px;padding:6px 6px 6px 12px"><div style="flex:1;display:flex;flex-direction:column"><b style="font-size:12.5px">[Pricing guide] · LinkedIn</b><span class="mu" style="font-size:11.5px">Planned · [Tue 15 Dec, 9:00]</span></div><button type="button" class="btn" style="padding:0 12px">Unlink</button></div>
+<div class="cc" style="flex-direction:row;align-items:center;gap:8px;padding:6px 6px 6px 12px"><div style="flex:1;display:flex;flex-direction:column"><b style="font-size:12.5px">[Demo intent ad] · Google Search</b><span class="mu" style="font-size:11.5px">Draft</span></div><button type="button" class="btn" style="padding:0 12px">Unlink</button></div>
 <span class="eye">Results · lifetime</span>
 <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px"><div class="cc" style="padding:8px"><span class="cap">Leads</span><b class="mo">[18]</b></div><div class="cc" style="padding:8px"><span class="cap">Demos</span><b class="mo">[5]</b></div><div class="cc" style="padding:8px"><span class="cap">Customers</span><b class="mo">[1]</b></div></div>
 </div>
@@ -58,16 +64,17 @@ label{font-size:12px;font-weight:700}input,select{height:44px;border:1px solid v
 <div style="display:flex;flex-direction:column;gap:10px"><span class="cap">MK7c Add a prospect, full screen</span>
 <div class="ph">
 <div class="top"><button type="button" class="ib" aria-label="Close">✕</button><b style="font-size:15px">Add a prospect</b><span style="width:44px"></span></div>
-<div style="padding:14px 16px;display:flex;flex-direction:column;gap:8px;flex:1">
+<div style="padding:12px 16px;display:flex;flex-direction:column;gap:5px;flex:1">
 <label for="pn">Name</label><input id="pn" value="[Prospect J]">
 <label for="pc">Company</label><input id="pc" value="[Harbor Co]">
 <label for="pe">Email</label><input id="pe" placeholder="name@company"><span class="mu" style="font-size:11.5px">Shown only in this prospect’s own sheet.</span>
-<label for="ps">Source</label><select id="ps"><option>Added by hand</option></select>
+<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px"><div style="display:flex;flex-direction:column;gap:4px"><label for="ps">Source</label><select id="ps"><option>Added by hand</option></select></div><div style="display:flex;flex-direction:column;gap:4px"><label for="pg">Campaign</label><select id="pg"><option>[Ops leads outreach]</option></select></div></div>
 <fieldset style="border:0;padding:0;margin:0;display:flex;flex-direction:column;gap:6px"><legend style="font-size:12px;font-weight:700;margin-bottom:4px">How they agreed to hear from you</legend>
-<label style="display:flex;gap:10px;align-items:center;min-height:44px;border:1px solid var(--hair);border-radius:10px;padding:0 12px;background:var(--card);font-weight:600"><input type="radio" name="c" checked style="width:16px;height:16px"> Opted in on a form</label>
-<label style="display:flex;gap:10px;align-items:center;min-height:44px;border:1px solid var(--hair);border-radius:10px;padding:0 12px;background:var(--card);font-weight:600"><input type="radio" name="c" style="width:16px;height:16px"> Wrote to you first</label>
-<label style="display:flex;gap:10px;align-items:center;min-height:44px;border:1px solid var(--hair);border-radius:10px;padding:0 12px;background:var(--card);font-weight:600"><input type="radio" name="c" style="width:16px;height:16px"> No consent yet</label>
+<label style="display:flex;gap:10px;align-items:center;min-height:48px;border:1px solid var(--hair);border-radius:10px;padding:0 12px;background:var(--card);font-weight:600"><input type="radio" name="c" checked style="width:16px;height:16px;flex:none"><span style="display:flex;flex-direction:column;line-height:1.25">Opted in on a form<span class="mu" style="font-size:11px;font-weight:500">Keep the form and date as proof</span></span></label>
+<label style="display:flex;gap:10px;align-items:center;min-height:48px;border:1px solid var(--hair);border-radius:10px;padding:0 12px;background:var(--card);font-weight:600"><input type="radio" name="c" style="width:16px;height:16px;flex:none"><span style="display:flex;flex-direction:column;line-height:1.25">Wrote to you first<span class="mu" style="font-size:11px;font-weight:500">Their message is the proof</span></span></label>
+<label style="display:flex;gap:10px;align-items:center;min-height:48px;border:1px solid var(--hair);border-radius:10px;padding:0 12px;background:var(--card);font-weight:600"><input type="radio" name="c" style="width:16px;height:16px;flex:none"><span style="display:flex;flex-direction:column;line-height:1.25">No consent yet<span class="mu" style="font-size:11px;font-weight:500">Steps stay blocked until they agree</span></span></label>
 </fieldset>
+<label for="pt">Note</label><div style="display:flex;gap:6px"><input id="pt" placeholder="[Met at the ops meetup]" style="flex:1"><button type="button" class="btn" aria-label="Ask Eadwyn to draft the note" style="flex:none;color:var(--vt)">E · Ask</button></div>
 </div>
 <div style="padding:12px 16px;border-top:1px solid var(--hair);background:var(--card);display:flex;gap:8px"><button type="button" class="btn" style="flex:1">Cancel</button><button type="button" class="btn p" style="flex:1">Add prospect</button></div>
 </div></div>

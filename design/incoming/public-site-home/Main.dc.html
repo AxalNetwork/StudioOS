@@ -26,10 +26,11 @@ a{color:#6d28d9}a:hover{color:#5b21b6}
 .nav{display:flex;gap:24px;align-items:center}.nav a,.nav button{font-size:13.5px;font-weight:500;color:#4a4553;text-decoration:none;background:none;border:0;padding:6px 0;font-family:'Public Sans',sans-serif}
 .ft h2{font-family:'Public Sans',sans-serif;font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:.12em;color:#c4b5fd;margin:0 0 16px}.ft ul{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}.ft li a{color:rgba(255,255,255,.86);text-decoration:none;font-size:14px}
 .soc{width:40px;height:40px;border-radius:11px;background:rgba(255,255,255,.94);display:inline-flex;align-items:center;justify-content:center;color:#3b1a63;font-weight:800;font-size:12px;text-decoration:none}
+.vh{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}.nli{flex:1 1 auto;min-width:0;min-height:44px;padding:11px 14px;border-radius:10px;border:1px solid #8f8a9b;background:#fff;color:#141118;font-size:13.5px;font-family:'Public Sans',sans-serif}.nli::placeholder{color:#6b6577}
 .veil{position:absolute;inset:0}.art{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
 </style>
 </helmet>
-<div class="pr" style="width:1440px;height:4500px;overflow:hidden;position:relative">
+<div class="pr" style="width:1440px;height:4300px;overflow:hidden;position:relative;background:linear-gradient(0deg,#131022 280px,#fff 280px)">
 
 <a href="#main" class="tl" style="position:absolute;left:-9999px">Skip to main content</a>
 <header style="height:64px;background:rgba(255,255,255,.96);border-bottom:1px solid #f0eff3;position:relative;z-index:3">
@@ -117,7 +118,7 @@ a{color:#6d28d9}a:hover{color:#5b21b6}
 </section>
 
 <section aria-labelledby="nl" style="background:#faf9fc;border-top:1px solid #f0eff3;border-bottom:1px solid #f0eff3;padding:44px 0">
-<div class="w" style="display:flex;justify-content:space-between;align-items:center;gap:32px"><div><h2 id="nl" style="font-size:24px">The Axal VC Brief</h2><p style="color:#4a4553;margin-top:6px">Monthly: essays, portfolio news, open roles and events.</p></div><a href="#" class="btn qt">Choose your topics →</a></div>
+<div class="w" style="display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:32px;align-items:center"><div><h2 id="nl" style="font-size:24px">The Axal VC Brief</h2><p style="color:#4a4553;font-size:14px;margin:8px 0 10px">Monthly: essays, portfolio news, open roles and events.</p><a href="#" class="tl" style="font-size:13px">Choose your topics →</a></div><form style="display:flex;flex-direction:column;gap:10px"><div style="display:flex;gap:8px"><label for="nle" class="vh">Email</label><input id="nle" class="nli" type="email" placeholder="[you@company.com]"><button type="submit" class="btn pri">Subscribe</button></div><p style="font-size:11.5px;color:#6b6577">We&#39;ll email you to confirm. Unsubscribe in one click from any email. <a href="#" style="font-weight:700">Privacy policy</a></p></form></div>
 </section>
 </main>
 
@@ -140,7 +141,7 @@ a{color:#6d28d9}a:hover{color:#5b21b6}
 </footer>
 </div>
 </x-dc>
-<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":4500}}'>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":4300}}'>
 class Component extends DCLogic {
 renderVals() { return {}; }
 }

@@ -23,21 +23,22 @@ a{color:#6d28d9}a:hover{color:#5b21b6}
 .lg{display:inline-flex;align-items:center;gap:8px;font:700 18px 'Space Grotesk',sans-serif;letter-spacing:-.04em;color:#141118;text-decoration:none}.lg img{width:28px;height:28px}
 .tc{border:1px solid #ececf1;border-radius:13px;padding:10px;display:flex;flex-direction:column;gap:6px;background:#fff}.tc b{color:#141118;font-size:13.5px;line-height:1.25}.tc span{font-size:12.5px;line-height:1.4}
 .tile{height:64px;border-radius:9px;background:linear-gradient(160deg,#f6f3fe,#ece4fb);display:flex;align-items:center;justify-content:center}.tile img{height:58px}
-.mem{font-size:9.5px;font-weight:800;text-transform:uppercase;letter-spacing:.08em;color:#6b6577}
+.mem{display:inline-flex;flex-wrap:wrap;column-gap:4px;align-items:center;align-self:flex-start;margin-top:auto;font-size:10.5px;font-weight:800;line-height:1.35;text-transform:uppercase;letter-spacing:.1em;color:#4a4553;border:1px solid #dedce4;border-radius:99px;padding:3px 10px;background:#fff}.tc .mem,.tc .mem span{font-size:10.5px;line-height:1.35;white-space:nowrap}
+.tc.wide{grid-column:1 / -1;flex-direction:row;align-items:center;gap:12px}.tc.wide .tile{width:120px;flex:none}.tx{display:flex;flex-direction:column;gap:6px;min-width:0}
 .g2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
-.ft a{color:#e9e5f2;text-decoration:none;font-size:13px;min-height:32px;display:inline-flex;align-items:center}.ft h2{font:800 10.5px 'Public Sans',sans-serif;letter-spacing:.14em;text-transform:uppercase;color:#c4b5fd;margin:0 0 4px}
+.ft a{color:#e9e5f2;text-decoration:none;font-size:13px;min-height:44px;display:inline-flex;align-items:center}.ft h2{font:800 10.5px 'Public Sans',sans-serif;letter-spacing:.14em;text-transform:uppercase;color:#c4b5fd;margin:0 0 4px}
 </style>
 </helmet>
-<div class="s" style="width:390px;height:5300px;overflow:hidden">
+<div class="s" style="width:390px;height:5030px;overflow:hidden">
 <header style="height:64px;border-bottom:1px solid #ececf1;display:flex;align-items:center;justify-content:space-between;padding:0 8px 0 16px">
 <a href="#" class="lg" aria-label="Axal VC home"><img src="/_blob/e4f806d46f36e2dcc882173006ac842e" alt="">Axal VC</a>
-<div style="display:flex;gap:6px;align-items:center"><a href="#" class="b p" style="min-height:40px;padding:0 12px;font-size:13px">Create account</a><button type="button" aria-label="Open menu" aria-expanded="false" style="width:44px;height:44px;border:0;background:none;color:#141118"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"></path></svg></button></div>
+<div style="display:flex;gap:6px;align-items:center"><a href="#" class="b p" style="padding:0 12px;font-size:13px">Create account →</a><button type="button" aria-label="Open menu" aria-expanded="false" style="width:44px;height:44px;border:0;background:none;color:#141118"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"></path></svg></button></div>
 </header>
 <main id="main">
 <section style="padding:36px 16px;display:flex;flex-direction:column;gap:14px;border-bottom:1px solid #ececf1">
 <span class="lb" style="color:#6d28d9">The platform · StudioOS</span>
 <h1 class="h" style="font-size:36px;line-height:1;letter-spacing:-.045em">See how an interview becomes a slide.</h1>
-<p style="margin:0;font-size:16px">StudioOS keeps what you learn from customers and uses it in your pitch. Two examples first, then the full list of tools.</p>
+<p style="margin:0;font-size:17px">StudioOS keeps what you learn from customers and uses it in your pitch. Two examples first, then the full list of tools.</p>
 <a href="#" class="b p">Create account →</a><a href="#" class="b q">Request a walkthrough</a>
 <p style="margin:0;font-size:12.5px;color:#6b6577">Creating an account is free. Your membership is reviewed after you sign up.</p>
 </section>
@@ -49,31 +50,31 @@ a{color:#6d28d9}a:hover{color:#5b21b6}
 </section>
 <section aria-labelledby="e2" style="padding:32px 16px;display:flex;flex-direction:column;gap:12px;border-bottom:1px solid #ececf1">
 <h2 id="e2" class="h" style="font-size:24px">Example two: a use-of-funds plan</h2><span class="chip">Demonstration · fictional company [Company A]</span>
-<article class="c"><h3>What the founder entered</h3><span class="mo" style="font-size:13px;color:#141118">Engineering [x]% · Sales [y]% · Operations [z]%</span></article>
-<article class="c"><h3>The slide built from it</h3><div style="border:1px solid #dedce4;border-radius:11px;padding:14px;display:flex;flex-direction:column;gap:10px"><span class="lb">Use of funds</span><div aria-hidden="true" style="display:flex;height:12px;border-radius:99px;overflow:hidden"><span style="flex:5;background:#6d28d9"></span><span style="flex:3;background:#a78bfa"></span><span style="flex:2;background:#ddd2fb"></span></div><span class="mo" style="font-size:12px;color:#141118">Engineering [x]% · Sales [y]% · Operations [z]%</span></div></article>
+<article class="c"><h3>What the founder entered</h3><span class="lb">Use-of-funds plan</span><dl style="margin:0;display:grid;grid-template-columns:1fr auto;gap:6px 12px;font-size:14px"><dt>Engineering</dt><dd class="mo" style="margin:0;color:#141118">[x]%</dd><dt>Sales</dt><dd class="mo" style="margin:0;color:#141118">[y]%</dd><dt>Operations</dt><dd class="mo" style="margin:0;color:#141118">[z]%</dd></dl></article>
+<article class="c"><h3>The slide built from it</h3><div style="border:1px solid #dedce4;border-radius:11px;padding:14px;display:flex;flex-direction:column;gap:10px"><span class="lb">Use of funds</span><div aria-hidden="true" style="display:flex;height:12px;border-radius:99px;overflow:hidden"><span style="flex:5;background:#6d28d9"></span><span style="flex:3;background:#a78bfa"></span><span style="flex:2;background:#ddd2fb"></span></div><span class="mo" style="font-size:12px;color:#141118;display:flex;flex-wrap:wrap;column-gap:8px"><span>Engineering [x]% ·</span><span>Sales [y]% ·</span><span>Operations [z]%</span></span></div></article>
 <article class="c"><h3>What this example does not show</h3><p style="margin:0;font-size:14px">The split is whatever the founder entered. StudioOS does not judge whether it is sensible.</p></article>
 </section>
 <section aria-labelledby="all" style="padding:32px 16px;background:#faf9fc;display:flex;flex-direction:column;gap:18px">
 <div><h2 id="all" class="h" style="font-size:28px">Everything in StudioOS</h2><span class="mo" style="font-size:13px;color:#141118;font-weight:700">[n] modules</span> <span style="font-size:12.5px;color:#6b6577">· counted from the product</span></div>
 <div style="display:flex;flex-direction:column;gap:10px"><h3 class="lb" style="margin:0;color:#141118">About you and your team</h3><div class="g2">
-<div class="tc"><div class="tile"><img src="/_blob/a3ef3fb8849f4a7f9ad4738474f3b4c0" alt=""></div><b>Profiling</b><span>Your skills, values and founder type.</span><span class="mem">Members only · sign in to open</span></div>
-<div class="tc"><div class="tile" aria-hidden="true"></div><b>Startup record</b><span>The company, its team and data room.</span><span class="mem">Members only · sign in to open</span></div>
-<div class="tc"><div class="tile"><img src="/_blob/3674458c2097df0e81015ab916164da5" alt=""></div><b>Venture scoring · [n] dimensions</b><span>Scores the venture on weighted dimensions.</span><span class="mem">Members only · sign in to open</span></div>
+<div class="tc"><div class="tile"><img src="/_blob/a3ef3fb8849f4a7f9ad4738474f3b4c0" alt=""></div><b>Profiling</b><span>Your skills, values and founder type.</span><span class="mem"><span>Members only ·</span> <span>sign in to open</span></span></div>
+<div class="tc"><div class="tile" aria-hidden="true"></div><b>Startup record</b><span>The company, its team and data room.</span><span class="mem"><span>Members only ·</span> <span>sign in to open</span></span></div>
+<div class="tc wide"><div class="tile"><img src="/_blob/3674458c2097df0e81015ab916164da5" alt=""></div><div class="tx"><b>Venture scoring · [n] dimensions</b><span>Scores the venture on weighted dimensions.</span><span class="mem"><span>Members only ·</span> <span>sign in to open</span></span></div></div>
 </div></div>
 <div style="display:flex;flex-direction:column;gap:10px"><h3 class="lb" style="margin:0;color:#141118">What customers said</h3><div class="g2">
-<div class="tc"><div class="tile"><img src="/_blob/1b2d65131e5ed52559be0ec80b15e496" alt=""></div><b>Customer discovery</b><span>Interview notes and usable quotes.</span><span class="mem">Members only · sign in to open</span></div>
-<div class="tc"><div class="tile"><img src="/_blob/df5dc80200cf33297a838f232a09d911" alt=""></div><b>Market research</b><span>Market size, its method, competitors.</span><span class="mem">Members only · sign in to open</span></div>
-<div class="tc"><div class="tile" aria-hidden="true"></div><b>Revenue</b><span>From Stripe, a document or by hand.</span><span class="mem">Members only · sign in to open</span></div>
+<div class="tc"><div class="tile"><img src="/_blob/1b2d65131e5ed52559be0ec80b15e496" alt=""></div><b>Customer discovery</b><span>Interview notes and usable quotes.</span><span class="mem"><span>Members only ·</span> <span>sign in to open</span></span></div>
+<div class="tc"><div class="tile"><img src="/_blob/df5dc80200cf33297a838f232a09d911" alt=""></div><b>Market research</b><span>Market size, its method, competitors.</span><span class="mem"><span>Members only ·</span> <span>sign in to open</span></span></div>
+<div class="tc wide"><div class="tile" aria-hidden="true"></div><div class="tx"><b>Revenue</b><span>From Stripe, a document or by hand.</span><span class="mem"><span>Members only ·</span> <span>sign in to open</span></span></div></div>
 </div></div>
 <div style="display:flex;flex-direction:column;gap:10px"><h3 class="lb" style="margin:0;color:#141118">Running the company</h3><div class="g2">
-<div class="tc"><div class="tile" aria-hidden="true"></div><b>Roadmap</b><span>What to build first.</span><span class="mem">Members only · sign in to open</span></div>
-<div class="tc"><div class="tile" aria-hidden="true"></div><b>Brand and landing pages</b><span>A page for each audience.</span><span class="mem">Members only · sign in to open</span></div>
-<div class="tc"><div class="tile"><img src="/_blob/1667d55f904a431a72599d7a634ccd7f" alt=""></div><b>Pitch deck</b><span>Slides from what you recorded.</span><span class="mem">Members only · sign in to open</span></div>
+<div class="tc"><div class="tile" aria-hidden="true"></div><b>Roadmap</b><span>What to build first.</span><span class="mem"><span>Members only ·</span> <span>sign in to open</span></span></div>
+<div class="tc"><div class="tile" aria-hidden="true"></div><b>Brand and landing pages</b><span>A page for each audience.</span><span class="mem"><span>Members only ·</span> <span>sign in to open</span></span></div>
+<div class="tc wide"><div class="tile"><img src="/_blob/1667d55f904a431a72599d7a634ccd7f" alt=""></div><div class="tx"><b>Pitch deck</b><span>Slides from what you recorded.</span><span class="mem"><span>Members only ·</span> <span>sign in to open</span></span></div></div>
 </div></div>
 <div style="display:flex;flex-direction:column;gap:10px"><h3 class="lb" style="margin:0;color:#141118">Formation and funding</h3><div class="g2">
-<div class="tc"><div class="tile"><img src="/_blob/f33f1191b86317fc38e9a03a22d1bdd9" alt=""></div><b>Incorporate</b><span>The entity, documents and filing.</span><span class="mem">Members only · sign in to open</span></div>
-<div class="tc"><div class="tile"><img src="/_blob/67fd49cac896911019d1945faeb52f56" alt=""></div><b>Cap table</b><span>Stock, vesting, SAFEs, option pool.</span><span class="mem">Members only · sign in to open</span></div>
-<div class="tc"><div class="tile"><img src="/_blob/e9f2a673d3ff2f9388788a28fb18a390" alt=""></div><b>Capital</b><span>Investor pipeline and data room.</span><span class="mem">Members only · sign in to open</span></div>
+<div class="tc"><div class="tile"><img src="/_blob/f33f1191b86317fc38e9a03a22d1bdd9" alt=""></div><b>Incorporate</b><span>The entity, documents and filing.</span><span class="mem"><span>Members only ·</span> <span>sign in to open</span></span></div>
+<div class="tc"><div class="tile"><img src="/_blob/67fd49cac896911019d1945faeb52f56" alt=""></div><b>Cap table</b><span>Stock, vesting, SAFEs, option pool.</span><span class="mem"><span>Members only ·</span> <span>sign in to open</span></span></div>
+<div class="tc wide"><div class="tile"><img src="/_blob/e9f2a673d3ff2f9388788a28fb18a390" alt=""></div><div class="tx"><b>Capital</b><span>Investor pipeline and data room.</span><span class="mem"><span>Members only ·</span> <span>sign in to open</span></span></div></div>
 </div></div>
 </section>
 <section aria-labelledby="cl" style="position:relative;height:320px;overflow:hidden"><img src="/_blob/654a8fd6cc5a585d77675626a18f254b" alt="" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover"><div aria-hidden="true" style="position:absolute;inset:0;background:rgba(26,19,40,.78)"></div>
@@ -84,15 +85,17 @@ a{color:#6d28d9}a:hover{color:#5b21b6}
 <span class="lg" style="color:#fff"><img src="/_blob/e4f806d46f36e2dcc882173006ac842e" alt="">Axal VC</span>
 <div class="g2" style="gap:18px">
 <nav aria-label="For"><h2>For</h2><a href="#">Founders</a><br><a href="#">Investors</a><br><a href="#">Operating Partners</a><br><a href="#">Advisors</a></nav>
-<nav aria-label="Product"><h2>Product</h2><a href="#">Platform</a><br><a href="#">Pricing</a><br><a href="#">Spin-Out Lab</a><br><a href="#">Intelligence</a><br><a href="#">Request a walkthrough</a></nav>
+<nav aria-label="Product"><h2>Product</h2><a href="#">Platform</a><br><a href="#">Pricing</a><br><a href="#">Spin-Out Lab</a><br><a href="#">Intelligence</a><br><a href="#">Methodology</a><br><a href="#">Request a walkthrough</a></nav>
+<nav aria-label="Network"><h2>Network</h2><a href="#">Overview</a><br><a href="#">Articles</a><br><a href="#">Directory</a><br><a href="#">Programs &amp; Events</a><br><a href="#">Communities &amp; Circles</a><br><a href="#">Jobs</a></nav>
+<nav aria-label="Firm"><h2>Firm</h2><a href="#">About</a><br><a href="#">Team</a><br><a href="#">Contact</a><br><a href="#">Territory operators</a><br><a href="#">Influencers</a><br><a href="#">Newsletter</a><br><a href="#">Help</a></nav>
 </div>
-<p style="margin:0;font-size:11.5px;color:#a59fb3">Network and Firm columns as on SITE-01.</p>
+<div style="display:flex;flex-wrap:wrap;column-gap:16px;border-top:1px solid rgba(196,181,253,.25);padding-top:8px"><a href="#">Terms</a><a href="#">Privacy</a><a href="#">Cookie preferences</a><a href="#">Risk Disclosures</a><a href="#">Trust center</a><a href="#">Status</a></div>
 <p style="margin:0;font-size:12px">© 2026 Axal VC. Platform operated by Axal VC Management LLC. Brand and platform IP owned by Axal VC Holdings LLC. All rights reserved.</p>
 <p style="margin:0;font-size:12px"><strong>Disclosure:</strong> Investment in startups involves a high degree of risk and may result in the loss of your entire investment. Nothing on this site is an offer to sell securities — see <u>Risk Disclosures</u>.</p>
 </footer>
 </div>
 </x-dc>
-<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":5300}}'>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":5030}}'>
 class Component extends DCLogic {
 renderVals() { return {}; }
 }
