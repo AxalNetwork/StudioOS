@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Focus order, keyboard, screen reader and data contracts</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#92400e}a:hover{color:#78350f}
+.hd{font-family:'Space Grotesk',system-ui,sans-serif;background:#ffffff;color:#1c1917;font-size:13px;line-height:1.5}
+.hd *{box-sizing:border-box}.hd h1,.hd h2,.hd h3,.hd p,.hd ol,.hd ul{margin:0;padding:0}
+.hd h2{font-size:16px;font-weight:800;margin-bottom:8px}.hd li{margin:0 0 6px 18px}
+.mo{font-family:'Roboto Mono',ui-monospace,monospace}.mu{color:#5f5a55}
+.eye{font:700 10px 'Roboto Mono',monospace;letter-spacing:.07em;text-transform:uppercase;color:#5f5a55}
+.dia{display:inline-block;padding:0 6px;border-radius:5px;border:1px solid #93c5fd;background:#eff6ff;color:#1d4ed8;font:700 10.5px 'Roboto Mono',monospace;white-space:nowrap}
+.flag{display:inline-block;padding:0 6px;border-radius:5px;border:1px solid #d97706;background:#fffbeb;color:#92400e;font:700 10.5px 'Roboto Mono',monospace;white-space:nowrap}
+.box{border:1px solid #e8e5df;border-radius:12px;padding:16px 18px}
+</style>
+</helmet>
+<div class="hd" style="width:1440px;height:1060px;box-sizing:border-box;padding:36px 44px;display:flex;flex-direction:column;gap:20px">
+  <header style="display:flex;flex-direction:column;gap:6px"><span class="eye">QV-30 · handoff for #10654 · route through owner review and design/incoming before UI work</span><h1 style="font-size:26px;font-weight:800;letter-spacing:-.02em">Focus order, keyboard, screen reader and missing data contracts</h1><p class="mu" style="max-width:1100px">Extends /offers/testing (Offers · Product testing, <span class="mo">pages/partner/offers/TestingZone.jsx</span>) and /delivery/deliverables (<span class="mo">DeliverablesZone.jsx</span>). Both routes are guarded for admin and partner in App.jsx. All figures, names and dates in brackets are fictional and illustrative.</p></header>
+  <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px;align-items:stretch;flex:1">
+    <div style="display:flex;flex-direction:column;gap:16px">
+      <section class="box" aria-labelledby="h-fo"><h2 id="h-fo">Focus order, by board</h2>
+        <ol style="list-style:decimal">
+          <li><b>Every 1440 board</b>: sidebar rows (Studio … Research) → search → Notifications → Account menu → page content → Eadwyn rail.</li>
+          <li><b>QV-01</b>: + New programme → + New comparison → zone links → each row’s service link, then its Open or Fix inputs → Review applicants.</li>
+          <li><b>QV-02</b>: breadcrumb → version radios (arrow keys) → Buyer preview → 3.0 h retained review → Fewer cases, Cases (N), More cases → Edit (second purchase) → Seek approval → Revise scope → Decline.</li>
+          <li><b>QV-03</b> (dialog): focus moves to the heading; Tab cycles Close → three hour fields → + Add a step → Close → Save as v3 draft; Escape closes and returns focus to “3.0 h retained review”.</li>
+          <li><b>QV-04</b>: Your view / Buyer preview → Back to comparison → Send for acceptance (disabled, reason read from aria-describedby).</li>
+          <li><b>QV-05</b>: radios (one tab stop) → price → approver → Withdraw request → See the pilot in Delivery.</li>
+          <li><b>QV-06</b>: the alert is read first; focus goes to Cases (N), the first invalid field → one-time amount and date → Save and recalculate → Decline.</li>
+          <li><b>QV-07</b>: Log deliverable → zone links → comparison v2 link → Revise in Offers → table rows.</li>
+          <li><b>Phone</b>: menu → Eadwyn → Account → back link → content top to bottom → primary action last. Every target is at least 44 px.</li>
+        </ol>
+      </section>
+      <section class="box" aria-labelledby="h-kb"><h2 id="h-kb">Keyboard and screen-reader feedback</h2>
+        <ul>
+          <li>Cases (N) takes Up and Down to step; Fewer and More buttons step by 1 and never go below 1.</li>
+          <li>A recalculated ceiling is announced once, politely: “Buyer ceiling 500 dollars per case. Overlap, 380 to 500.” Hours and cash are announced as separate figures.</li>
+          <li>Blocked actions keep focus and read their reason; they are never removed from the tab order.</li>
+          <li>Chips are read as text (“Overlap”, “Not recorded”); glyphs are aria-hidden.</li>
+          <li>The verdict bar is decorative; the sentence under it carries the figures.</li>
+        </ul>
+      </section>
+      <section class="box" aria-labelledby="h-st" style="flex:1"><h2 id="h-st">Where each state is drawn</h2>
+        <ul>
+          <li><b>QV-20</b>: loading, empty, Not recorded, zero, Unreadable, denied, stale, retry, unavailable.</li>
+          <li><b>QV-06</b>: zero cases, a Not recorded input and mixed currencies block the price.</li>
+          <li><b>QV-05, QV-14</b>: decision locked while approval waits. <b>QV-15</b>: read failed, Retry.</li>
+        </ul>
+      </section>
+    </div>
+    <div style="display:flex;flex-direction:column;gap:16px">
+    <section class="box" aria-labelledby="h-dc"><h2 id="h-dc">Data contracts · on main and missing</h2>
+      <p class="mu" style="margin-bottom:10px">On main: <span class="mo">/api/partner/testing</span> (programmes), <span class="mo">/api/partner/delivery</span> (deliverables, retainers with <span class="mo">retained_hours</span>; its header says accepted quote values are one-off and never recurring), and the client’s own open record through <span class="mo">/api/client/deliverables/:uid/open</span>.</p>
+      <ul>
+        <li><span class="dia">◆ #10654</span> A versioned comparison per service and buyer: version, dated, currency, case count N, and each input with its source and date. Saving a changed input writes a new version; old versions stay readable.</li>
+        <li><span class="dia">◆ #10654</span> The ceiling worked out on the Worker: hourly value × (baseline − retained − setup ÷ N) + avoided cash − one-time cash ÷ N, returning hours released and cash savings as separate fields.</li>
+        <li><span class="dia">◆ #10654</span> A refusal, with no figure, for a missing input, mixed currencies or N ≤ 0, naming each input at fault.</li>
+        <li><span class="dia">◆ #10654</span> Seller cost lines (delivery, acquisition losses, infrastructure, support, follow-up), readable by the firm only.</li>
+        <li><span class="dia">◆ #10654</span> A buyer projection with an allow-list of fields, so no cost, margin or verdict can reach it.</li>
+        <li><span class="dia">◆ #10654</span> A decision record: seek approval (with approver and price), revise scope (new version), or decline (with reason).</li>
+        <li><span class="dia">◆ #10613</span> Buyer acceptance bound to one exact version, so a revised scope needs new acceptance.</li>
+        <li><span class="dia">◆ #10654</span> A commercial record per engagement: signed pilot, delivered cases, collected cash and repeat purchase as four fields. A pilot never counts as recurring revenue.</li>
+        <li><span class="dia">◆ #10654</span> The second-purchase criterion, its date and the measured value so far.</li>
+      </ul>
+      <p class="mu" style="margin-top:10px">Coordinate with #4653, #4656, #10411 and #10451. Nothing here authorises a live change, purchase, message or deployment.</p>
+    </section>
+      <section class="box" aria-labelledby="h-oq" style="flex:1"><h2 id="h-oq">Owner questions · each drawn as option A</h2>
+        <ul>
+          <li><span class="flag">⚑ Q1</span> When does a gap count as Overlap? <b>A</b>: any positive gap; Narrow scope only when the full scope has none and a named smaller scope does. B: require a minimum gap.</li>
+          <li><span class="flag">⚑ Q2</span> Who approves a quote? <b>A</b>: one named [Approver] in the firm, chosen per request. B: HQ approves every paid pilot.</li>
+          <li><span class="flag">⚑ Q3</span> Mixed currencies? <b>A</b>: block the recommendation, no conversion. B: convert at a dated, recorded rate.</li>
+        </ul>
+      </section>
+    </div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1060}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

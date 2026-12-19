@@ -230,7 +230,7 @@ export function accessRefusal(e) {
   return 'That did not go through. Try again.';
 }
 
-const SOURCE = { round_call: 'Round call', deal_page: 'Deal page' };
+const SOURCE = { round_call: 'Round call', deal_page: 'Deal page', deck_share: 'Shared deck' };
 /** The access requests (DR9): open first, as the Worker orders them, each with where it came from and its words. */
 export function requestRows(read) {
   return (read?.requests || []).map((q) => ({

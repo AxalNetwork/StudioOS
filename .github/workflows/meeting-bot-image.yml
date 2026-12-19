@@ -10,6 +10,9 @@ on:
       - 'scripts/lib/meetingBot*'
       - 'meeting-bot/**'
       - 'cloudflare-worker/src/services/meetingBot*'
+      # #10278: the other site-Worker files the bot Worker imports, as the deploy's push paths list them.
+      - 'cloudflare-worker/src/util/doNamespace.ts'
+      - 'cloudflare-worker/src/types.ts'
       - 'cloudflare-worker/src/durable-objects/meeting-bot-run.ts'
       - 'cloudflare-worker/test/meeting_bot*'
 
@@ -36,7 +39,7 @@ jobs:
       - name: Build the generated modules (D5612)
         run: node scripts/build-generated.mjs
       - name: Test image pipeline contracts
-        run: node --test scripts/lib/meetingBotImage.test.mjs scripts/lib/meetingBotDeploy.test.mjs
+        run: node --test scripts/lib/meetingBotImage.test.mjs scripts/lib/meetingBotDeploy.test.mjs scripts/lib/meetingBotPaths.test.mjs
       - name: Build fixture image (pipeline smoke only, no runtime or registry access)
         env:
           GITHUB_REPOSITORY: ${{ github.repository }}
