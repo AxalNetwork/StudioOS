@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Evidence revision · accessibility</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#6d28d9}a:hover{color:#5b21b6}
+.lt{--bg:#f4f3f7;--card:#ffffff;--raised:#f8f7fb;--ink:#18181b;--mu:#5f5a6b;--hair:#e4e2ea;--hair2:#bdb8c8;--vi:#7c3aed;--vt:#6d28d9;--lav:#f4f0fe;--lavE:#b9a3f3}
+.cv{font-family:'Space Grotesk',system-ui,sans-serif;background:var(--bg);color:var(--ink);font-size:13px;line-height:1.45;overflow:hidden;box-sizing:border-box;position:relative}
+.cv *{box-sizing:border-box}.cv h1,.cv h2,.cv h3,.cv p,.cv ul,.cv ol,.cv dl,.cv dd{margin:0;padding:0}.cv ul,.cv ol{list-style:none}
+.cv a{color:var(--vt);text-decoration:none;font-weight:700}
+.mo{font-family:'Roboto Mono',ui-monospace,monospace}.mu{color:var(--mu)}.eye{font:700 10px 'Roboto Mono',monospace;letter-spacing:.07em;text-transform:uppercase;color:var(--mu)}
+.cd{background:var(--card);border:1px solid var(--hair);border-radius:12px;padding:16px 18px;display:flex;flex-direction:column;gap:10px;min-width:0}
+.fo{display:flex;flex-direction:column;gap:5px}.fo li{display:grid;grid-template-columns:26px minmax(0,1fr);gap:8px;align-items:baseline}.fo i{font:700 11px 'Roboto Mono',monospace;font-style:normal;display:grid;place-items:center;width:22px;height:22px;border-radius:999px;background:var(--lav);color:var(--vt);border:1px solid var(--lavE)}
+.t{width:100%;border-collapse:separate;border-spacing:0;overflow:clip;border:1px solid var(--hair);border-radius:10px;background:var(--card)}.t th,.t td{text-align:left;padding:8px 12px;border-bottom:1px solid var(--hair);vertical-align:top;font-size:12.5px}.t thead th{background:var(--raised);font:700 10.5px 'Roboto Mono',monospace;letter-spacing:.05em;text-transform:uppercase;color:var(--mu)}.t tbody tr:last-child th,.t tbody tr:last-child td{border-bottom:0}
+</style>
+</helmet>
+<div class="cv lt" style="width:1440px;height:940px;padding:36px 44px;display:flex;flex-direction:column;gap:18px">
+  <header style="display:flex;flex-direction:column;gap:6px"><span class="eye">RVD-22 · Focus order, keyboard, screen-reader feedback</span><h1 style="font-size:24px;font-weight:800;letter-spacing:-.02em">Every interactive board, in the order a keyboard reaches it</h1><p class="mu">The sidebar first on every page (or ☰ on phones), the top bar, the breadcrumb and the content. The Eadwyn rail is last. Focus rings are 2 px violet, offset 2 px, in both themes.</p></header>
+  <div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;align-items:start">
+    <section class="cd"><h2 style="font-size:14px;font-weight:800"><a href="RvdL1.dc.html">RVD-01</a> · <a href="RvdP1.dc.html">11</a> Case and unaided answer</h2><ol class="fo"><li><i>1</i>Saved status (read, not a stop)</li><li><i>2</i>Case evidence E1 to E3 (read)</li><li><i>3</i>Conclusion 1 text, then Relies on E1, E2, E3</li><li><i>4</i>Conclusion 2 text, then its three boxes</li><li><i>5</i>What would change your mind</li><li><i>6</i>Save and leave</li><li><i>7</i>Submit unaided answer</li></ol></section>
+    <section class="cd"><h2 style="font-size:14px;font-weight:800"><a href="RvdL2.dc.html">RVD-02</a> · <a href="RvdP2.dc.html">12</a> Correction and revision</h2><ol class="fo"><li><i>1</i>Resumed note (announced once)</li><li><i>2</i>Comparison table: caption, then rows</li><li><i>3</i>Conclusion 1 revision</li><li><i>4</i>Conclusion 2: Keep or Revise (arrow keys)</li><li><i>5</i>Why you changed one</li><li><i>6</i>Assistance used (arrow keys)</li><li><i>7</i>Submit revision</li></ol></section>
+    <section class="cd"><h2 style="font-size:14px;font-weight:800"><a href="RvdA1.dc.html">RVD-04</a> · <a href="RvdP4.dc.html">14</a> Independent rubric</h2><ol class="fo"><li><i>1</i>Learning tabs (arrow keys between, Tab out)</li><li><i>2</i>The work, r1 beside r2 (read)</li><li><i>3</i>(390) Show r1 / Show r2 toggle, announces the swapped revision</li><li><i>4</i>Five criteria, one radio group each; 0 to 3 by arrow keys</li><li><i>5</i>Note for the adjudicator</li><li><i>6</i>Sealed note (read)</li><li><i>7</i>Submit my rating</li></ol></section>
+    <section class="cd"><h2 style="font-size:14px;font-weight:800"><a href="RvdA2.dc.html">RVD-05</a> · <a href="RvdP5.dc.html">15</a> Reveal and adjudicate</h2><ol class="fo"><li><i>1</i>Both-in status (announced)</li><li><i>2</i>Ratings table: caption, headers per cell</li><li><i>3</i>Evidence, adjudicated 0 to 3 (arrow keys)</li><li><i>4</i>Test design, adjudicated 0 to 3 (arrow keys)</li><li><i>5</i>Evidence reason, then Test design reason</li><li><i>6</i>Flow link: [Rater A]’s rating</li><li><i>7</i>Record adjudicated score, then focus moves to the recorded status</li><li><i>8</i>Learner’s record link</li></ol><p class="mu" style="font-size:12px"><a href="RvdL3.dc.html">RVD-03</a> · <a href="RvdP3.dc.html">13</a>: Start the fresh case is reachable and explains itself; then its Flow links and Back to the course.</p></section>
+  </div>
+  <section class="cd" aria-labelledby="sr">
+    <h2 id="sr" style="font-size:15px;font-weight:800">What a screen reader hears</h2>
+    <table class="t">
+      <thead><tr><th scope="col" style="width:24%">Moment</th><th scope="col" style="width:46%">Announcement</th><th scope="col" style="width:30%">How</th></tr></thead>
+      <tbody>
+        <tr><th scope="row">Draft saved</th><td>“Saved revision r2 at 14:32.” Once, not on every keystroke.</td><td>Polite live region beside the title</td></tr>
+        <tr><th scope="row">Resumed after interruption</th><td>“Resumed from your revision r2, saved at 14:10.”</td><td>Polite, on page load</td></tr>
+        <tr><th scope="row">A chip such as ▲ Changed or ≠ Differ by 1</th><td>“Changed” and the evidence name, or “Differ by 1” and the criterion; the glyph is hidden from speech.</td><td>Glyph aria-hidden, word read</td></tr>
+        <tr><th scope="row">Rating submitted</th><td>“Your rating is saved. [Rater B]’s rating is now shown.” Focus moves to the ratings table.</td><td>Polite, then focus to the table caption</td></tr>
+        <tr><th scope="row">A blocked action</th><td>“Start the fresh case, unavailable. Not open yet: opens [Friday 8 January 2027].”</td><td>aria-disabled with aria-describedby</td></tr>
+        <tr><th scope="row">Submit fails</th><td>“Your rating was not saved. Nothing was sent. Retry submit.” Focus to Retry.</td><td>Assertive alert</td></tr>
+      </tbody>
+    </table>
+  </section>
+  <p class="mu" style="font-size:12px">Phones: every control is at least 44 px tall; the bottom bar holds one primary action and does not cover the last field (content has 150 px of bottom padding). <a href="RvdHandoff.dc.html">RVD-23 handoff</a></p>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":940}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

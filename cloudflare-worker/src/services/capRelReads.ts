@@ -59,7 +59,7 @@
  */
 import type { Env } from '../types';
 import { fundFit, FIT_LABEL, receivedCredits, type Fit } from './raiseCycle';
-import { DirectoryQueryError, listDirectory, parseDirectoryQuery, servedFocusValues, type DirectoryQuery } from './researchFundDirectory';
+import { DirectoryQueryError, fundNameKey, listDirectory, parseDirectoryQuery, servedFocusValues, servedFundUidsByNameKey, type DirectoryQuery } from './researchFundDirectory';
 import { majorToMinor } from '../../../frontend/src/lib/money.js';
 
 // ───────────────────────────────────────────────────────────────── vocabulary
@@ -345,7 +345,7 @@ export class MatchQueryError extends Error {
 
 const FITS: readonly Fit[] = ['fits', 'outside', 'unclear'];
 
-/** Lower-cased and trimmed, the only way a network company is compared to a fund's name. */
+/** Lower-cased and trimmed: sectors only. A company is compared to a fund's name by `fundNameKey` (D10426). */
 const norm = (s: unknown) => String(s ?? '').trim().toLowerCase().replace(/\s+/g, ' ');
 
 /**
@@ -377,7 +377,7 @@ export async function matchRead(env: Env, a: { projectId: number; callerUserId: 
   ).bind(a.callerUserId).all<{ name: string; title: string | null; company: string }>()).results || []);
   const atCompany = new Map<string, Array<{ name: string; title: string | null }>>();
   for (const n of network) {
-    const k = norm(n.company);
+    const k = fundNameKey(n.company);
     atCompany.set(k, [...(atCompany.get(k) ?? []), { name: String(n.name), title: n.title ? String(n.title) : null }]);
   }
 
@@ -387,7 +387,10 @@ export async function matchRead(env: Env, a: { projectId: number; callerUserId: 
     q.focus_in = focuses.filter((v) => fundFit(v, sector) === fitQ);
     q.focus_in_blank = fitQ === 'unclear';
   }
-  if (warmQ === '1') q.name_in = [...atCompany.keys()];
+  // D10426: the filter keys the served funds' names with the same function as
+  // the rows below and passes their uids, so `total`, paging and the facets
+  // count exactly the funds that will show a warm path.
+  if (warmQ === '1') q.uid_in = await servedFundUidsByNameKey(env, new Set(atCompany.keys()));
 
   const dir = await listDirectory(env, q);
   const uids = dir.items.map((f) => String(f.uid));
@@ -398,11 +401,12 @@ export async function matchRead(env: Env, a: { projectId: number; callerUserId: 
 
   const items = dir.items.map((f) => {
     const fit = fundFit(f.sector_focus, sector);
-    const warm = atCompany.get(norm(f.name)) ?? [];
+    const warm = atCompany.get(fundNameKey(f.name)) ?? [];
     return {
       ...f,
       fit: { code: fit, label: FIT_LABEL[fit], their_focus: f.sector_focus ?? null, your_sector: sector },
-      warm_paths: warm.map((w) => ({ name: w.name, title: w.title, sentence: `${w.name} works there` })),
+      // D10426: the employer is what the contact recorded, not a confirmed relationship.
+      warm_paths: warm.map((w) => ({ name: w.name, title: w.title, sentence: `${w.name} may work there` })),
       in_pipeline: tracked.has(String(f.uid)) ? { prospect_id: tracked.get(String(f.uid)) } : null,
     };
   });
@@ -413,7 +417,7 @@ export async function matchRead(env: Env, a: { projectId: number; callerUserId: 
     sector,
     sector_reason: sector ? null : 'Your venture’s sector is not recorded, so every Fit reads Unclear. Set it on the venture.',
     fit_basis: 'Fit reads each fund’s stated focus against your venture’s sector through the Research crosswalk. It never shows another venture’s data.',
-    warm_basis: 'A warm path is someone in your own network whose company is the fund’s name.',
+    warm_basis: 'A warm path is a possible contact: someone in your own network whose recorded company has the fund’s name. It does not confirm they work there.',
     verified_investors: await verifiedInvestorsWhoFit(env, sector),
   };
 }

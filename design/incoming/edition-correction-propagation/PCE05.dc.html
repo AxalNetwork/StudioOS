@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Reader view · corrected edition</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:var(--vdeep)}a:hover{color:var(--ink)}
+.r{font-family:'Space Grotesk',system-ui,sans-serif;color:var(--ink);background:var(--bg);font-size:13px;line-height:1.45;box-sizing:border-box;overflow:hidden}.r *{box-sizing:border-box}.r :focus-visible{outline:2px solid var(--vio);outline-offset:2px}
+.mo{font-family:'Roboto Mono',monospace;font-variant-numeric:tabular-nums}.mu{color:var(--mut)}.card{background:var(--card);border:1px solid var(--line);border-radius:12px}.eye{font-family:'Roboto Mono',monospace;font-size:10.5px;font-weight:600;letter-spacing:.07em;text-transform:uppercase;color:var(--mut)}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:32px;padding:0 13px;border-radius:9px;border:1px solid var(--line2);background:var(--card);color:var(--ink);font:700 12.5px 'Space Grotesk',sans-serif;text-decoration:none;cursor:pointer;white-space:nowrap}.btn:hover{color:var(--ink)}.btn.p{background:#7c3aed;border-color:#7c3aed;color:#fff}.btn.off{background:var(--raised);border:1.5px dashed var(--line2);color:var(--mut);cursor:not-allowed}
+.ib{display:inline-flex;align-items:center;justify-content:center;width:36px;height:36px;flex:none;border-radius:9px;border:1px solid var(--line);background:var(--card);color:var(--ink);padding:0;font:700 13px 'Space Grotesk',sans-serif}
+.tg{display:inline-flex;align-items:center;gap:5px;padding:1px 8px 1px 6px;border-radius:999px;font-size:11px;font-weight:700;line-height:1.6;border:1px solid;white-space:nowrap;font-style:normal}
+.tg.am{color:var(--ambT);background:var(--ambF);border-color:var(--ambE)}.tg.ok{color:var(--pos);background:var(--posT);border-color:var(--pos)}.tg.no{color:var(--body);background:var(--chip);border-color:var(--line2)}.tg.nr{color:var(--mut);background:transparent;border-style:dashed;border-color:var(--mut);font-style:italic}.tg.ng{color:var(--neg);background:var(--negT);border-color:var(--negE)}.tg.ur{color:var(--neg);background:transparent;border:1.5px dotted var(--neg)}.tg.dn{color:var(--ink);background:var(--raised);border:1.5px solid var(--ink)}.tg.lv{color:var(--vdeep);background:var(--lav);border-color:var(--lavE)}.tg.sl{color:var(--ambT);background:transparent;border:1.5px dashed var(--ambE)}.tg.rq{color:var(--ambT);background:var(--ambF);border:1.5px solid var(--ambT)}
+.nt{display:flex;gap:10px;align-items:flex-start;padding:11px 13px;border-radius:10px;font-size:12.5px;border:1px solid var(--line);background:var(--raised)}.nt .ic{width:20px;height:20px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-weight:800;font-size:11px;flex:none;border:1.5px solid currentColor}.nt.am{background:var(--ambF);border-color:var(--ambE);color:var(--ambT)}.nt.ng{background:var(--negT);border-color:var(--negE);color:var(--neg)}
+.mk{font-family:'Roboto Mono',monospace;font-size:10.5px;font-weight:700;color:var(--vdeep);border:1.5px dashed var(--vio);border-radius:6px;padding:1px 6px;white-space:nowrap}.fl{font-family:'Roboto Mono',monospace;font-size:10.5px;font-weight:700;color:var(--ambT);background:var(--ambF);border:1.5px solid var(--ambT);border-radius:6px;padding:1px 6px;white-space:nowrap}
+.nav a{display:flex;align-items:center;min-height:34px;padding:0 10px;border-radius:9px;color:var(--body);text-decoration:none;font-weight:600;font-size:13px}.nav a[aria-current]{background:var(--lav);color:var(--vdeep);font-weight:800}
+.strip a{display:inline-flex;align-items:center;color:var(--mut);text-decoration:none;font-weight:600;font-size:13px;border-bottom:2px solid transparent}.strip a[aria-current]{color:var(--ink);font-weight:800;border-color:var(--vio)}
+.tb{width:100%;border-collapse:collapse;font-size:12.5px;table-layout:fixed}.tb th{text-align:left;font:600 10.5px 'Roboto Mono',monospace;letter-spacing:.06em;text-transform:uppercase;color:var(--mut);padding:8px 10px;border-bottom:1px solid var(--line);white-space:nowrap}.tb td{padding:9px 10px;border-bottom:1px solid var(--line);vertical-align:top}.tb tr:last-child td{border-bottom:0}
+.cl{display:flex;flex-direction:column;align-items:flex-start;gap:3px;text-decoration:none;color:var(--ink);border-radius:6px}.cl .mo{font-size:10.5px;color:var(--body);white-space:nowrap}
+dl{margin:0;display:grid;grid-template-columns:104px minmax(0,1fr);gap:7px 12px;font-size:12.5px}dt{color:var(--mut)}dd{margin:0;font-weight:600}.sr{position:absolute;width:1px;height:1px;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}input::placeholder{color:var(--mut);opacity:1}
+</style>
+</helmet>
+<div class="r" style="{{rootSt}}">
+<div role="status" style="height:40px;flex:none;display:flex;align-items:center;justify-content:center;gap:14px;background:#18181b;color:#fff;font-size:12.5px"><b>Editor preview · Beginner edition</b><span>Readers keep seeing [Release 3] until [Release 4] is published.</span><a href="{{p3}}" style="color:#ddd0fb;font-weight:700">Back to release checks</a></div>
+<header style="height:64px;flex:none;display:flex;align-items:center;gap:28px;padding:0 48px;background:var(--card);border-bottom:1px solid var(--line)">
+<a href="#" aria-label="Axal VC home" style="display:flex;align-items:center;gap:9px;text-decoration:none;color:var(--ink)"><span aria-hidden="true" style="width:26px;height:26px;border-radius:7px;background:#7c3aed;color:#fff;display:inline-flex;align-items:center;justify-content:center;font-weight:800;font-size:12px">A</span><span style="font-size:16px;font-weight:800;letter-spacing:-.02em">Axal VC</span></a>
+<nav aria-label="Site" style="display:flex;gap:22px;flex:1;justify-content:center;font-size:13.5px;font-weight:600"><a href="#" style="color:var(--body);text-decoration:none">Founders</a><a href="#" style="color:var(--body);text-decoration:none">Investors</a><a href="#" style="color:var(--body);text-decoration:none">Operating Partners</a><a href="#" style="color:var(--body);text-decoration:none">Advisors</a><button type="button" aria-expanded="false" style="border:0;background:transparent;padding:0;color:var(--ink);font:800 13.5px 'Space Grotesk',sans-serif">Network <span aria-hidden="true">▾</span></button></nav>
+<a href="#" style="font-size:13px;font-weight:600;color:var(--body);text-decoration:none">LP login</a><a href="#" class="btn p">Create account →</a>
+</header>
+<div style="flex:1;display:grid;grid-template-columns:220px 720px 260px;gap:40px;justify-content:center;padding:26px 48px;min-height:0">
+<nav aria-label="On this page" style="display:flex;flex-direction:column;gap:6px;font-size:12.5px;padding-top:70px"><span class="eye">On this page</span><a href="#s32" style="text-decoration:none;font-weight:800;color:var(--vdeep)">§[3.2] [Who owns the venture]</a><a href="#ex" style="text-decoration:none;color:var(--body)">Exercise [Ex 3.2-a]</a><a href="#hist" style="text-decoration:none;color:var(--body)">Correction history</a></nav>
+<article style="display:flex;flex-direction:column;gap:14px;min-width:0">
+<nav aria-label="Breadcrumb" class="mu" style="font-size:12px"><a href="#">Articles</a> / <b style="color:var(--ink)">[Venture creation handbook]</b></nav>
+<nav aria-label="Edition" style="display:flex;gap:6px;font-size:12.5px;font-weight:700"><span class="mu" style="align-self:center;margin-right:4px;font-weight:600">Edition</span><a href="#" style="display:inline-flex;align-items:center;min-height:32px;padding:0 12px;border:1px solid var(--line2);border-radius:9px;text-decoration:none;color:var(--ink)">Kids</a><a href="#" aria-current="page" style="display:inline-flex;align-items:center;min-height:32px;padding:0 12px;border:1.5px solid #7c3aed;background:var(--lav);border-radius:9px;text-decoration:none;color:var(--vdeep);font-weight:800">Beginner</a><a href="#" style="display:inline-flex;align-items:center;min-height:32px;padding:0 12px;border:1px solid var(--line2);border-radius:9px;text-decoration:none;color:var(--ink)">Expert</a></nav>
+<aside aria-labelledby="cnh" style="display:flex;gap:12px;padding:14px 16px;border:1.5px solid var(--ambT);border-radius:12px;background:var(--ambF);color:var(--ink)"><span aria-hidden="true" style="width:24px;height:24px;flex:none;border-radius:50%;border:1.5px solid var(--ambT);color:var(--ambT);display:inline-flex;align-items:center;justify-content:center;font-weight:800;font-size:12px">✎</span><div style="display:flex;flex-direction:column;gap:5px"><h2 id="cnh" style="margin:0;font-size:14px;font-weight:800">Corrected edition · <span class="mo">[date]</span></h2><p style="margin:0;font-size:12.5px">[Release 4] corrects the share founders keep after the first round in §[3.2] and §[3.5], after [Source S-3] was restated. The earlier release, [Release 3] of <span class="mo">[date]</span>, is still available.</p><div style="display:flex;gap:16px;font-size:12.5px;font-weight:700"><a href="#">Read [Release 3]</a><a href="#hist">See the correction history</a></div></div></aside>
+<header style="display:flex;flex-direction:column;gap:5px"><h1 style="margin:0;font-size:30px;font-weight:800;letter-spacing:-.02em;line-height:1.15">[Venture creation handbook] · Beginner edition</h1><p class="mu" style="margin:0;font-size:13px">[Author A] · [Release 4] · <span class="mo">[date]</span></p></header>
+<h2 style="margin:4px 0 0;font-size:19px;font-weight:800">[3 · Splitting the venture]</h2>
+<h3 id="s32" style="margin:0;font-size:15.5px;font-weight:800">§[3.2] [Who owns the venture]</h3>
+<p style="margin:0;font-size:15px;line-height:1.7;color:var(--body)">[After the first round, the founders together keep about 70 percent of the venture. The rest belongs to the new investors.] <a href="#hist" class="tg am" style="text-decoration:none;vertical-align:2px"><span aria-hidden="true">✎</span>Corrected <span class="mo">[date]</span></a></p>
+<p style="margin:0;font-size:15px;line-height:1.7;color:var(--body)">[Each later round shares the venture again, so a founder's part shrinks while the venture grows.]</p>
+<section id="ex" aria-labelledby="exh" class="card" style="padding:14px 16px;display:flex;flex-direction:column;gap:6px"><h3 id="exh" style="margin:0;font-size:14px;font-weight:800">Exercise [Ex 3.2-a]</h3><p style="margin:0;font-size:13.5px">[If the founders keep about 70 percent, what share do the new investors hold?]</p><p class="mu" style="margin:0;font-size:12px">Answer keys are not part of learner editions.</p></section>
+<section id="hist" aria-labelledby="hih" style="display:flex;flex-direction:column;gap:6px;padding-top:12px;border-top:1px solid var(--line)"><h2 id="hih" style="margin:0;font-size:15px;font-weight:800">Correction history</h2><ol style="margin:0;padding:0 0 0 18px;font-size:13px;display:flex;flex-direction:column;gap:4px"><li><b>[Release 4]</b> · <span class="mo">[date]</span> · corrected §[3.2] and §[3.5] after [Source S-3] was restated</li><li><b>[Release 3]</b> · <span class="mo">[date]</span> · <a href="#">read this release</a></li></ol></section>
+</article>
+<aside style="display:flex;flex-direction:column;gap:12px;padding-top:70px">
+<section class="card" aria-labelledby="trh" style="padding:14px 16px;display:flex;flex-direction:column;gap:6px"><h2 id="trh" style="margin:0;font-size:13.5px;font-weight:800">Listen to §[3.2]</h2><p class="mu" style="margin:0;font-size:12px">[Audio 3.2] · corrected with the text.</p><a href="#" style="font-size:12.5px;font-weight:700">Read the transcript</a></section>
+<span class="mk" style="align-self:flex-start">◇ #10660 · public edition notice</span>
+</aside>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"dark":{"editor":"boolean","default":false},"$preview":{"width":1440,"height":830}}'>
+class Component extends DCLogic {
+renderVals() {
+const d = !!this.props.dark;
+const L = '--bg:#f4f3f7;--card:#fff;--raised:#faf9fc;--ink:#18181b;--body:#3f3a47;--mut:#6b6577;--line:#ececf1;--line2:#d6d3df;--vio:#7c3aed;--vdeep:#6d28d9;--lav:#f4f0fe;--lavE:#ddd0fb;--chip:#f4f3f7;--pos:#047857;--posT:rgba(4,120,87,.09);--neg:#b91c1c;--negT:#fef2f2;--negE:#fecaca;--ambF:#fdf3cf;--ambT:#92400e;--ambE:#e0b43a;';
+const D = '--bg:#0b1220;--card:#111827;--raised:#1f2937;--ink:#e5e7eb;--body:#d1d5db;--mut:#9ca3af;--line:#374151;--line2:#4b5563;--vio:#a78bfa;--vdeep:#c4b5fd;--lav:rgba(167,139,250,.14);--lavE:rgba(167,139,250,.45);--chip:#1f2937;--pos:#34d399;--posT:rgba(52,211,153,.12);--neg:#f87171;--negT:rgba(248,113,113,.1);--negE:rgba(248,113,113,.4);--ambF:rgba(252,211,77,.12);--ambT:#fcd34d;--ambE:rgba(252,211,77,.45);color-scheme:dark;';
+const s = d ? 'D' : '';
+return {
+rootSt: (d ? D : L) + 'width:1440px;height:830px;display:flex;flex-direction:column',
+p1: d ? 'PCE01D.dc.html' : 'Main.dc.html', p2: 'PCE02' + s + '.dc.html', p3: 'PCE03' + s + '.dc.html', p4: 'PCE04' + s + '.dc.html', p5: 'PCE05' + s + '.dc.html'
+};
+}
+}
+</script>
+</body>
+</html>

@@ -10,9 +10,10 @@ import { request } from '../api.js';
 //                        sources: { prospects, round_calls, deals, mercury, closings }, words, basis }
 //                    Each investor counts once, by their strongest line; a missing amount is null, never 0.
 //                    Mercury's matched credits are read for the venture's founder alone.
-//   match(p, q)      GET /cycles/raise/capital-relationships/match?project=&q=&hq_country=&focus=&size_band=&fit=&warm=1&sort=&limit=&offset=
-//                    → the fund directory's answer, each fund with { fit, warm_paths, in_pipeline, stage: null };
-//                      verified_investors: { count }, never names. `stage` is refused (400).
+//   match(p, q)      GET /cycles/raise/capital-relationships/match?project=&q=&hq_country=&focus=&size_band=&fit=&warm=1&stage=&invests_in=&cheque=&cheque_currency=&sort=&limit=&offset=
+//                    → the fund directory's answer, each fund with { fit, warm_paths, in_pipeline, mandate };
+//                      verified_investors: { count }, never names. D10475: a mandate filter over fund statements
+//                      that cannot be read is a 503 `mandate_unavailable`; a cheque amount without its currency is a 400.
 //   matchRank(p, q, query?)  POST …/match/rank?project=&<the match filters> { query? }   #3938 RA11, the member's press:
 //                    → { job, steps: { retrieved, ranked, written }, rows: [{ uid, position, line }] }; a null line is none given.
 // D1193 (#3127) — part 5: Outreach, Activity and Eadwyn's proposals (`services/capRelTabs.ts`).
@@ -24,7 +25,7 @@ import { request } from '../api.js';
 //   draft(p, b)           POST …/drafts { prospect_id, purpose, via? }   one metered run; the founder sends it
 //   feedbackPattern(p)    POST …/feedback-pattern   CRL11: one metered run over recorded feedback; writes nothing
 //   A proposal or draft is edited or dismissed through `railProposalsApi.decide`.
-const MATCH_KEYS = ['q', 'hq_country', 'focus', 'size_band', 'fit', 'warm', 'sort', 'limit', 'offset'];
+const MATCH_KEYS = ['q', 'hq_country', 'focus', 'size_band', 'fit', 'warm', 'stage', 'invests_in', 'cheque', 'cheque_currency', 'sort', 'limit', 'offset'];
 const project = (projectId) => `project=${encodeURIComponent(String(projectId))}`;
 const pick = (q = {}, keys) => {
   const p = new URLSearchParams();

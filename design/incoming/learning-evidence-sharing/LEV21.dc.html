@@ -1,0 +1,169 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>My learning · Evidence · phone</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#6d28d9}a:hover{color:#5b21b6}
+.cv{font-family:'Space Grotesk',system-ui,sans-serif;font-size:13.5px;line-height:1.45;color:var(--ink);background:var(--bg);font-variant-numeric:tabular-nums;position:relative;overflow:hidden;box-sizing:border-box}
+.cv *{box-sizing:border-box}
+.cv h1,.cv h2,.cv h3,.cv p,.cv ul,.cv ol,.cv dl,.cv dd,.cv dt,.cv fieldset,.cv legend{margin:0;padding:0}
+.cv ul,.cv ol{list-style:none}
+.cv a{color:var(--vt);text-decoration:none}
+.cv :focus-visible,.cv .fv{outline:2px solid var(--vi);outline-offset:2px}
+.mo{font-family:'Roboto Mono',ui-monospace,monospace}
+.mu{color:var(--mu)}
+.eye{font:700 10px 'Roboto Mono',monospace;letter-spacing:.07em;text-transform:uppercase;color:var(--mu)}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:44px;padding:0 16px;border-radius:10px;font:700 14px 'Space Grotesk',sans-serif;border:1px solid var(--hair2);background:var(--card);color:var(--ink)!important;white-space:nowrap;text-decoration:none!important}
+.btn.p{background:#7c3aed;border-color:#7c3aed;color:#fff!important}
+.btn.x{background:#b91c1c;border-color:#b91c1c;color:#fff!important}
+.ib{display:grid;place-items:center;width:44px;height:44px;border:0;background:transparent;color:var(--ink);padding:0}
+.pl{display:inline-flex;align-items:center;gap:5px;padding:1px 8px 1px 6px;border-radius:999px;font:700 11.5px 'Space Grotesk',sans-serif;line-height:1.6;white-space:nowrap;border:1px solid var(--hair2);background:var(--raised);color:var(--ink)}
+.li{display:flex;flex-direction:column;gap:3px;padding:8px 14px;border-top:1px solid var(--hair)}
+.opt{display:grid;grid-template-columns:22px minmax(0,1fr);gap:4px 10px;align-items:start;padding:10px 12px;min-height:44px;border:1px solid var(--hair);border-radius:10px;background:var(--card);font-size:13px}
+.opt input{width:18px;height:18px;margin:1px 0 0;accent-color:#7c3aed}
+.tag{display:inline-flex;align-items:center;gap:4px;padding:0 6px;border-radius:5px;font:700 10px 'Roboto Mono',monospace;white-space:nowrap;line-height:1.7}
+</style>
+</helmet>
+<div class="cv" style="{{ tv }};width:390px;height:844px;display:flex;flex-direction:column">
+  <div style="height:56px;flex:none;display:flex;align-items:center;justify-content:space-between;padding:0 4px;background:var(--card);border-bottom:1px solid var(--hair)">
+    <button type="button" class="ib" aria-label="Open menu"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 7h16M4 12h16M4 17h16"></path></svg></button>
+    <b style="font-size:15px">My learning</b>
+    <div style="display:flex"><button type="button" class="ib" aria-label="Ask Eadwyn"><span aria-hidden="true" style="display:grid;place-items:center;width:26px;height:26px;border-radius:8px;background:#7c3aed;color:#fff;font-weight:800;font-size:12px">E</span></button><button type="button" class="ib" aria-label="Notifications"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"></path><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"></path></svg></button></div>
+  </div>
+  <nav aria-label="My learning" style="flex:none;display:flex;gap:20px;padding:0 16px;background:var(--card);border-bottom:1px solid var(--hair);font-size:14px">
+    <a href="#" style="display:flex;align-items:center;min-height:44px;color:var(--mu);font-weight:600">History</a>
+    <a href="#" style="display:flex;align-items:center;min-height:44px;color:var(--mu);font-weight:600">Plan</a>
+    <a href="#" style="display:flex;align-items:center;min-height:44px;color:var(--mu);font-weight:600">Programs</a>
+    <a href="{{ L.LEV21 }}" aria-current="page" style="display:flex;align-items:center;gap:6px;min-height:44px;color:var(--ink);font-weight:800;border-bottom:2px solid var(--vi)">Evidence <span class="tag" style="border:1px solid var(--amE);color:var(--amT);background:var(--amBg)">⚑ Q1 · A</span></a>
+  </nav>
+
+  <main style="flex:1;min-height:0;overflow:hidden;padding:14px 16px;display:flex;flex-direction:column;gap:12px">
+    <sc-if value="{{ base }}" hint-placeholder-val="{{ true }}">
+      <sc-if value="{{ isCreated }}" hint-placeholder-val="{{ false }}">
+        <section role="status" style="display:flex;flex-direction:column;gap:8px;padding:12px;border-radius:12px;background:var(--posBg);border:1px solid var(--posE)">
+          <p style="display:flex;gap:8px;align-items:flex-start;font-size:13px"><svg aria-hidden="true" width="14" height="14" viewBox="0 0 12 12" style="flex:none;margin-top:3px;color:var(--pos)"><path d="M2 6.5l2.5 2.5L10 3.5" fill="none" stroke="currentColor" stroke-width="2"></path></svg><span><b>Link created for [Programme lead · Example Accelerator].</b> Opens until <span class="mo" style="white-space:nowrap">[17 Jan 2027]</span>. Nothing was sent.</span></p>
+          <label for="lk" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)">Link to share</label>
+          <div style="display:flex;gap:8px"><input id="lk" readonly value="axal.vc/share/learning/[q7Xc…m2Ra]" style="flex:1;min-width:0;min-height:44px;padding:0 10px;border:1px solid var(--hair2);border-radius:10px;background:var(--card);color:var(--ink);font:500 12px 'Roboto Mono',monospace;text-overflow:ellipsis"><button type="button" class="btn p" style="flex:none">Copy link</button></div>
+        </section>
+      </sc-if>
+      <sc-if value="{{ isRevoked }}" hint-placeholder-val="{{ false }}">
+        <section role="status" style="display:flex;flex-direction:column;gap:6px;padding:12px;border-radius:12px;background:var(--raised);border:1.5px solid var(--ink);font-size:13px">
+          <p style="display:flex;gap:8px;align-items:flex-start"><svg aria-hidden="true" width="14" height="14" viewBox="0 0 12 12" style="flex:none;margin-top:3px"><circle cx="6" cy="6" r="4.6" fill="none" stroke="currentColor" stroke-width="1.5"></circle><path d="M3.6 6h4.8" stroke="currentColor" stroke-width="1.6"></path></svg><span><b>The link for [Hiring panel · Example Co] was revoked</b> at <span class="mo" style="white-space:nowrap">[18 Dec · 10:46]</span>. Its history is kept.</span></p>
+          <a href="{{ L.LEV32 }}" style="display:flex;align-items:center;min-height:44px;font-weight:700">See what they see now</a>
+        </section>
+      </sc-if>
+      <sc-if value="{{ isList }}" hint-placeholder-val="{{ true }}">
+        <p class="mu" style="font-size:12.5px;flex:none">Your work, sources and assessors’ comments stay private.</p>
+        <section aria-labelledby="rc" style="flex:none;background:var(--card);border:1px solid var(--hair);border-radius:12px;overflow:hidden">
+          <h2 id="rc" style="font-size:14.5px;font-weight:800;padding:11px 14px">Your evidence</h2>
+          <ul>
+            <li class="li"><span class="eye">Assessed mastery</span><b style="font-size:13.5px">[Evidence revision practicum · case A]</b><span style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span class="pl" style="color:var(--vt);background:var(--lav);border-color:var(--lavE)"><svg aria-hidden="true" width="11" height="11" viewBox="0 0 12 12"><path d="M9.8 4.4A4.2 4.2 0 1 0 10 7" fill="none" stroke="currentColor" stroke-width="1.6"></path><path d="M10.4 1.6v3.2H7.2" fill="none" stroke="currentColor" stroke-width="1.6"></path></svg>Amended · rev 2</span><span class="mu" style="font-size:12.5px"><span class="mo" style="white-space:nowrap">[3 of 5]</span> met · rubric [r3]</span></span></li>
+            <li class="li"><span class="eye">Participation</span><b style="font-size:13.5px">Evidence-based pitch narratives</b><span style="display:flex;gap:8px;align-items:center"><span class="pl" style="color:var(--pos);background:var(--posBg);border-color:var(--posE)"><svg aria-hidden="true" width="11" height="11" viewBox="0 0 12 12"><path d="M2 6.5l2.5 2.5L10 3.5" fill="none" stroke="currentColor" stroke-width="2"></path></svg>Valid</span><span class="mu" style="font-size:12.5px"><span class="mo" style="white-space:nowrap">[9 of 10]</span> lessons</span></span></li>
+            <li class="li"><span class="eye">Task completion</span><b style="font-size:13.5px">[Source a claim · exercise 4]</b><span style="display:flex;gap:8px;align-items:center"><span class="pl" style="color:var(--neg);background:var(--negBg);border:3px double var(--negE);padding:0 7px 0 5px"><svg aria-hidden="true" width="11" height="11" viewBox="0 0 12 12"><path d="M2.5 2.5l7 7M9.5 2.5l-7 7" stroke="currentColor" stroke-width="2.2"></path></svg>Withdrawn</span><span class="mu" style="font-size:12.5px">[9 Dec] · cannot be shared</span></span></li>
+            <li class="li"><span class="eye">Delayed transfer</span><span style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span class="pl" style="color:var(--mu);background:transparent;border:1.5px dotted var(--hair2)"><svg aria-hidden="true" width="11" height="11" viewBox="0 0 12 12"><path d="M2 6h8" stroke="currentColor" stroke-width="1.8"></path></svg>Not recorded</span><span class="mu" style="font-size:12.5px">[Case B] not attempted by [3 Dec]</span></span></li>
+            <li class="li"><span class="eye">Practitioner evidence</span><span style="font-size:12.5px"><b>None yet.</b> <span class="mu">Nothing to share.</span></span></li>
+          </ul>
+        </section>
+        <section aria-labelledby="sl0" style="flex:none;background:var(--card);border:1px solid var(--hair);border-radius:12px;overflow:hidden">
+          <a href="{{ L.LEV25 }}" aria-label="Shared links: [3] links, [2] active, [1] expired. Open the full list to revoke or see their view" style="display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:48px;padding:8px 14px;color:var(--ink)"><span style="display:flex;flex-direction:column;gap:2px;min-width:0"><b id="sl0" style="font-size:14.5px;font-weight:800">Shared links</b><span class="mu" style="font-size:12.5px"><span class="mo">[3]</span> links · <span class="mo">[2]</span> active · <span class="mo">[1]</span> expired</span></span><span style="display:flex;align-items:center;gap:4px;font-weight:700;font-size:13px;color:var(--vt)">Manage<svg aria-hidden="true" width="12" height="12" viewBox="0 0 12 12"><path d="M4.5 2.5L8 6l-3.5 3.5" fill="none" stroke="currentColor" stroke-width="1.8"></path></svg></span></a>
+        </section>
+      </sc-if>
+      <sc-if value="{{ showShares }}" hint-placeholder-val="{{ false }}">
+      <section aria-labelledby="sl" style="background:var(--card);border:1px solid var(--hair);border-radius:12px;overflow:hidden">
+        <h2 id="sl" style="font-size:14.5px;font-weight:800;padding:11px 14px">Shared links</h2>
+        <ul>
+          <sc-if value="{{ hasNew }}" hint-placeholder-val="{{ false }}">
+            <li class="li" style="flex-direction:row;justify-content:space-between;align-items:center;gap:10px;background:var(--lav)"><span style="display:flex;flex-direction:column;gap:3px;min-width:0"><b>[Programme lead · Example Accelerator]</b><span class="mu" style="font-size:12.5px">Mastery rev 2 · until <span class="mo" style="white-space:nowrap">[17 Jan 2027]</span> · opened 0 times</span><span style="display:flex;gap:6px"><span class="pl" style="background:var(--card)"><svg aria-hidden="true" width="11" height="11" viewBox="0 0 12 12"><circle cx="6" cy="6" r="3.6" fill="currentColor"></circle></svg>Active</span></span></span><a class="btn" href="{{ L.LEV26 }}" aria-label="Revoke the link for [Programme lead · Example Accelerator]">Revoke</a></li>
+          </sc-if>
+          <sc-if value="{{ panelActive }}" hint-placeholder-val="{{ true }}">
+            <li class="li" style="flex-direction:row;justify-content:space-between;align-items:center;gap:10px"><span style="display:flex;flex-direction:column;gap:3px;min-width:0"><b>[Hiring panel · Example Co]</b><span class="mu" style="font-size:12.5px">Mastery rev 1 · until <span class="mo" style="white-space:nowrap">[24 Dec 2026]</span></span><span style="display:flex;gap:6px"><span class="pl" style="background:var(--card)"><svg aria-hidden="true" width="11" height="11" viewBox="0 0 12 12"><circle cx="6" cy="6" r="3.6" fill="currentColor"></circle></svg>Active</span><span class="pl" style="color:var(--vt);background:var(--lav);border-color:var(--lavE)"><svg aria-hidden="true" width="11" height="11" viewBox="0 0 12 12"><path d="M9.8 4.4A4.2 4.2 0 1 0 10 7" fill="none" stroke="currentColor" stroke-width="1.6"></path><path d="M10.4 1.6v3.2H7.2" fill="none" stroke="currentColor" stroke-width="1.6"></path></svg>Amended</span></span></span><a class="btn" href="{{ L.LEV26 }}" aria-label="Revoke the link for [Hiring panel · Example Co]">Revoke</a></li>
+          </sc-if>
+          <sc-if value="{{ isRevoked }}" hint-placeholder-val="{{ false }}">
+            <li class="li" style="background:var(--raised)"><b>[Hiring panel · Example Co]</b><span class="mu" style="font-size:12.5px">Created [24 Nov] · opened [2 Dec], [16 Dec] · amended [10 Dec] · revoked [18 Dec]</span><span class="pl" style="border:1.5px solid var(--ink);background:var(--card);align-self:flex-start"><svg aria-hidden="true" width="11" height="11" viewBox="0 0 12 12"><circle cx="6" cy="6" r="4.6" fill="none" stroke="currentColor" stroke-width="1.5"></circle><path d="M3.6 6h4.8" stroke="currentColor" stroke-width="1.6"></path></svg>Revoked</span></li>
+          </sc-if>
+          <li class="li" style="flex-direction:row;justify-content:space-between;align-items:center;gap:10px"><span style="display:flex;flex-direction:column;gap:3px;min-width:0"><b>[Mentor · Example Studio]</b><span class="mu" style="font-size:12.5px">Task completion · until <span class="mo" style="white-space:nowrap">[29 Jan 2027]</span></span><span style="display:flex;gap:6px;flex-wrap:wrap"><span class="pl" style="background:var(--card)"><svg aria-hidden="true" width="11" height="11" viewBox="0 0 12 12"><circle cx="6" cy="6" r="3.6" fill="currentColor"></circle></svg>Active</span><span class="pl" style="color:var(--neg);background:var(--negBg);border:3px double var(--negE);padding:0 7px 0 5px"><svg aria-hidden="true" width="11" height="11" viewBox="0 0 12 12"><path d="M2.5 2.5l7 7M9.5 2.5l-7 7" stroke="currentColor" stroke-width="2.2"></path></svg>Withdrawn</span></span></span><span style="display:flex;flex-direction:column;gap:6px;flex:none"><a class="btn" href="{{ L.LEV26 }}" aria-label="Revoke the link for [Mentor · Example Studio]">Revoke</a><a class="btn" href="{{ L.LEV30 }}" aria-label="See what [Mentor · Example Studio] sees">Their view</a></span></li>
+          <li class="li"><b>[Recruiter · Example Talent]</b><span class="mu" style="font-size:12.5px">Participation · ended <span class="mo" style="white-space:nowrap">[1 Dec 2026]</span> · opened 0 times</span><span class="pl" style="color:var(--amT);background:var(--amBg);border-color:var(--amE);align-self:flex-start"><svg aria-hidden="true" width="11" height="11" viewBox="0 0 12 12"><path d="M3 1.5h6L6 6l3 4.5H3L6 6z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"></path></svg>Expired</span></li>
+        </ul>
+      </section>
+      </sc-if>
+    </sc-if>
+  </main>
+  <sc-if value="{{ base }}" hint-placeholder-val="{{ true }}">
+    <div style="flex:none;padding:10px 16px 22px;background:var(--card);border-top:1px solid var(--hair)"><a class="btn p" href="{{ L.LEV22 }}" style="width:100%">Share evidence</a></div>
+  </sc-if>
+
+  <sc-if value="{{ sheet }}" hint-placeholder-val="{{ false }}"><div aria-hidden="true" style="position:absolute;inset:0;background:var(--dim)"></div></sc-if>
+
+  <sc-if value="{{ isChoose }}" hint-placeholder-val="{{ false }}">
+  <section role="dialog" aria-modal="true" aria-labelledby="s1" style="position:absolute;left:0;right:0;bottom:0;background:var(--card);border-radius:16px 16px 0 0;display:flex;flex-direction:column">
+    <div style="display:flex;justify-content:space-between;align-items:flex-start;padding:12px 6px 6px 16px"><div><span class="eye">Step 1 of 2 · Choose evidence</span><h2 id="s1" style="font-size:18px;font-weight:800">Share evidence</h2></div><a class="ib" href="{{ L.LEV21 }}" aria-label="Close">✕</a></div>
+    <div style="padding:4px 16px 12px;display:flex;flex-direction:column;gap:8px">
+      <fieldset style="border:0;display:flex;flex-direction:column;gap:6px"><legend style="font-weight:800;margin-bottom:6px">Which record?</legend>
+        <label class="opt" style="border-color:var(--vi);box-shadow:0 0 0 1px var(--vi);background:var(--lav)"><input type="radio" name="r" checked><span><b>Assessed mastery · revision 2</b><br><span class="mu" style="font-size:12.5px">[Evidence revision practicum · case A]</span><br><span style="display:inline-flex;gap:6px;align-items:center;flex-wrap:wrap;margin-top:3px"><span class="pl" style="color:var(--vt);background:var(--card);border-color:var(--lavE)"><svg aria-hidden="true" width="11" height="11" viewBox="0 0 12 12"><path d="M9.8 4.4A4.2 4.2 0 1 0 10 7" fill="none" stroke="currentColor" stroke-width="1.6"></path><path d="M10.4 1.6v3.2H7.2" fill="none" stroke="currentColor" stroke-width="1.6"></path></svg>Amended · rev 2</span><span class="mu" style="font-size:12.5px">calibration review passed [28 Oct]</span></span></span></label>
+        <label class="opt"><input type="radio" name="r"><span><b>Participation</b><br><span class="mu" style="font-size:12.5px">Evidence-based pitch narratives</span><br><span style="display:inline-flex;gap:6px;align-items:center;flex-wrap:wrap;margin-top:3px"><span class="pl" style="color:var(--pos);background:var(--posBg);border-color:var(--posE)"><svg aria-hidden="true" width="11" height="11" viewBox="0 0 12 12"><path d="M2 6.5l2.5 2.5L10 3.5" fill="none" stroke="currentColor" stroke-width="2"></path></svg>Valid</span><span class="mu" style="font-size:12.5px">[9 of 10] lessons</span></span></span></label>
+        <label class="opt" style="background:var(--raised);border-style:dashed;border-color:var(--hair2)"><input type="radio" name="r" disabled aria-describedby="pw"><span><b>Task completion</b><br><span id="pw" style="display:inline-flex;gap:6px;align-items:center;flex-wrap:wrap;margin-top:3px"><span class="pl" style="color:var(--neg);background:var(--negBg);border:3px double var(--negE);padding:0 7px 0 5px"><svg aria-hidden="true" width="11" height="11" viewBox="0 0 12 12"><path d="M2.5 2.5l7 7M9.5 2.5l-7 7" stroke="currentColor" stroke-width="2.2"></path></svg>Withdrawn</span><span class="mu" style="font-size:12.5px">[9 Dec]: cannot be shared</span></span></span></label>
+        <label class="opt" style="background:var(--raised);border-style:dashed;border-color:var(--hair2)"><input type="radio" name="r" disabled aria-describedby="pd"><span><b>Delayed transfer</b><br><span id="pd" style="display:inline-flex;gap:6px;align-items:center;flex-wrap:wrap;margin-top:3px"><span class="pl" style="color:var(--mu);background:transparent;border:1.5px dotted var(--hair2)"><svg aria-hidden="true" width="11" height="11" viewBox="0 0 12 12"><path d="M2 6h8" stroke="currentColor" stroke-width="1.8"></path></svg>Not recorded</span><span class="mu" style="font-size:12.5px">case B was not attempted</span></span></span></label>
+      </fieldset>
+      <fieldset style="border:0;display:flex;flex-direction:column;gap:6px"><legend style="font-weight:800;margin-bottom:6px">What may they see?</legend>
+        <label class="opt"><input type="radio" name="p"><span><b>Outcome and status</b></span></label>
+        <label class="opt" style="border-color:var(--vi);box-shadow:0 0 0 1px var(--vi);background:var(--lav)"><input type="radio" name="p" checked><span><b>Outcome, status and each criterion</b></span></label>
+      </fieldset>
+      <p class="mu" style="font-size:12.5px;display:flex;gap:6px"><svg aria-hidden="true" width="12" height="12" viewBox="0 0 12 12" style="flex:none;margin-top:3px"><rect x="2.5" y="5.5" width="7" height="5" rx="1" fill="currentColor"></rect><path d="M4 5.5V4a2 2 0 0 1 4 0v1.5" fill="none" stroke="currentColor" stroke-width="1.4"></path></svg>Never shared: your response, sources, the assessors’ comments and each rater’s score.</p>
+    </div>
+    <div style="padding:10px 16px 22px;border-top:1px solid var(--hair)"><a class="btn p" href="{{ L.LEV23 }}" style="width:100%">Next: recipient and expiry</a></div>
+  </section>
+  </sc-if>
+
+  <sc-if value="{{ isRecipient }}" hint-placeholder-val="{{ false }}">
+  <section role="dialog" aria-modal="true" aria-labelledby="s2" style="position:absolute;left:0;right:0;bottom:0;background:var(--card);border-radius:16px 16px 0 0;display:flex;flex-direction:column">
+    <div style="display:flex;justify-content:space-between;align-items:flex-start;padding:12px 6px 6px 16px"><div><span class="eye">Step 2 of 2 · Recipient and expiry</span><h2 id="s2" style="font-size:18px;font-weight:800">Share evidence</h2><p class="mu" style="font-size:12.5px">Mastery rev 2 · outcome, status and each criterion</p></div><a class="ib" href="{{ L.LEV21 }}" aria-label="Close">✕</a></div>
+    <div style="padding:4px 16px 12px;display:flex;flex-direction:column;gap:12px">
+      <div style="display:flex;flex-direction:column;gap:5px"><label for="au" style="font-weight:800">Who is this for?</label><input id="au" aria-describedby="auh" value="[Programme lead · Example Accelerator]" style="min-height:44px;padding:0 12px;border:1px solid var(--hair2);border-radius:10px;background:var(--card);color:var(--ink);font:600 14px 'Space Grotesk',sans-serif"><p id="auh" class="mu" style="font-size:12.5px">Shown to them as “Shared with”. A label, not a check.</p></div>
+      <fieldset style="border:0;display:flex;flex-direction:column;gap:6px"><legend style="font-weight:800;margin-bottom:6px">How long may they open it?</legend>
+        <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px">
+          <label class="opt"><input type="radio" name="e"><span>7 days</span></label>
+          <label class="opt" style="border-color:var(--vi);box-shadow:0 0 0 1px var(--vi);background:var(--lav)"><input type="radio" name="e" checked><span><b>30 days</b></span></label>
+          <label class="opt"><input type="radio" name="e"><span>90 days</span></label>
+          <label class="opt"><input type="radio" name="e"><span>On a date</span></label>
+        </div>
+        <p style="font-size:13px">Stops working <b class="mo" style="white-space:nowrap">[17 Jan 2027 · 23:59 UTC]</b>.</p>
+      </fieldset>
+      <p style="font-size:12.5px;padding:10px 12px;border-radius:10px;background:var(--amBg);border:1px solid var(--amE)"><span class="tag" style="border:1px solid var(--amE);color:var(--amT);background:var(--card)">⚑ Q2 · A</span> Anyone holding the link can open it until then.</p>
+    </div>
+    <div style="padding:10px 16px 22px;border-top:1px solid var(--hair);display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px"><a class="btn" href="{{ L.LEV24 }}">Preview</a><a class="btn p" href="{{ L.LEV25 }}">Create link</a></div>
+  </section>
+  </sc-if>
+
+  <sc-if value="{{ isRevoke }}" hint-placeholder-val="{{ false }}">
+  <section role="alertdialog" aria-modal="true" aria-labelledby="s3" aria-describedby="s3d" style="position:absolute;left:0;right:0;bottom:0;background:var(--card);border-radius:16px 16px 0 0;display:flex;flex-direction:column">
+    <div style="padding:16px 16px 8px;display:flex;flex-direction:column;gap:6px"><span class="eye">Shared links · revoke</span><h2 id="s3" style="font-size:18px;font-weight:800">Revoke the link for [Hiring panel · Example Co]?</h2><p id="s3d" style="font-size:13.5px">It stops working at once. Whoever opens it afterwards sees nothing about you or the evidence. Your record does not change and the link’s history is kept.</p><p class="mu" style="font-size:12.5px">Opened <span class="mo">[2]</span> times · last <span class="mo" style="white-space:nowrap">[16 Dec · 14:02]</span></p></div>
+    <div style="padding:10px 16px 22px;border-top:1px solid var(--hair);display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px"><a class="btn fv" href="{{ L.LEV25 }}">Cancel</a><a class="btn x" href="{{ L.LEV27 }}">Revoke link</a></div>
+  </section>
+  </sc-if>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"dark":{"editor":"boolean","default":false},"screen":{"editor":"enum","options":["list","choose","recipient","created","revoke","revoked"],"default":"list"},"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const d = !!this.props.dark, s = d ? '-dark' : '', k = this.props.screen || 'list', L = {};
+    ['LEV21','LEV22','LEV23','LEV24','LEV25','LEV26','LEV27','LEV28','LEV29','LEV30','LEV31','LEV32'].forEach((x) => { L[x] = x + s + '.dc.html'; });
+    const light = '--bg:#f4f3f7;--card:#ffffff;--raised:#f8f7fb;--ink:#18181b;--mu:#5f5a6b;--hair:#e4e2ea;--hair2:#cbc7d4;--vi:#7c3aed;--vt:#6d28d9;--lav:#f4f0fe;--lavE:#cdbcf7;--pos:#047857;--posBg:#ecfdf5;--posE:#6ee7b7;--neg:#b91c1c;--negBg:#fef2f2;--negE:#f19a9a;--amT:#92400e;--amBg:#fffbeb;--amE:#f0b429;--dim:rgba(24,24,27,.42);--skel:#e9e7ee';
+    const dark = '--bg:#0b1220;--card:#111827;--raised:#1f2937;--ink:#e5e7eb;--mu:#a1a8b3;--hair:#374151;--hair2:#566174;--vi:#a78bfa;--vt:#c4b5fd;--lav:#221d3f;--lavE:#5b4a9e;--pos:#34d399;--posBg:rgba(52,211,153,.1);--posE:rgba(52,211,153,.5);--neg:#f87171;--negBg:rgba(248,113,113,.1);--negE:rgba(248,113,113,.6);--amT:#fcd34d;--amBg:rgba(245,158,11,.1);--amE:rgba(245,158,11,.6);--dim:rgba(3,7,18,.7);--skel:#1f2937';
+    const sheet = k === 'choose' || k === 'recipient' || k === 'revoke';
+    return { tv: d ? dark : light, L, sheet, base: true,
+      isList: k === 'list' || k === 'choose' || k === 'recipient', isChoose: k === 'choose', isRecipient: k === 'recipient',
+      isCreated: k === 'created' || k === 'revoke', isRevoke: k === 'revoke', isRevoked: k === 'revoked',
+      showShares: k !== 'list' && k !== 'choose' && k !== 'recipient', hasNew: k === 'created' || k === 'revoke' || k === 'revoked', panelActive: k !== 'revoked' };
+  }
+}
+</script>
+</body>
+</html>

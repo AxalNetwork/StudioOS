@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Delivery · Deliverables · commercial record</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#92400e}a:hover{color:#78350f}
+.cv{font-family:'Space Grotesk',system-ui,sans-serif;background:var(--bg);color:var(--ink);font-size:13px;line-height:1.45;font-variant-numeric:tabular-nums;position:relative;overflow:hidden}
+.cv *{box-sizing:border-box}.cv h1,.cv h2,.cv h3,.cv p,.cv ul,.cv ol,.cv dl,.cv dd{margin:0;padding:0}.cv ul,.cv ol{list-style:none}.cv a{color:var(--vt)}
+.mo{font-family:'Roboto Mono',ui-monospace,monospace}.mu{color:var(--mu)}.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.eye{font:700 10px 'Roboto Mono',monospace;letter-spacing:.07em;text-transform:uppercase;color:var(--mu)}
+.nav a{display:flex;align-items:center;min-height:34px;padding:0 12px;margin:0 8px;border-radius:9px;font-weight:600;color:var(--ink);text-decoration:none}.nav a[aria-current=page]{background:var(--lav);color:var(--vt);font-weight:800;box-shadow:inset 3px 0 0 var(--pri)}
+.zb a{color:var(--mu);font-weight:600;text-decoration:none;padding:8px 0 9px;border-bottom:2px solid transparent}.zb a[aria-current=page]{color:var(--ink);font-weight:800;border-color:var(--pri)}
+.cd{background:var(--card);border:1px solid var(--hair);border-radius:12px;padding:16px 18px;display:flex;flex-direction:column;gap:12px;min-width:0}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:34px;padding:0 14px;border-radius:9px;font:700 12.5px 'Space Grotesk',sans-serif;white-space:nowrap;border:1px solid var(--hair2);background:var(--card);color:var(--ink);cursor:pointer;text-decoration:none}
+.cv .btn.p{background:var(--pri);border-color:var(--pri);color:var(--onp)}.cv .btn.x{background:var(--raised);border:1px dashed var(--hair2);color:var(--mu);cursor:not-allowed}
+.pl{display:inline-flex;align-items:center;gap:5px;padding:0 9px;border-radius:999px;font:700 11px 'Space Grotesk',sans-serif;line-height:20px;white-space:nowrap;border:1px solid var(--hair2);background:var(--raised);color:var(--mu)}
+.pl.g{color:var(--pos);background:var(--posBg);border-color:var(--posE)}.pl.a{color:var(--amT);background:var(--amBg);border-color:var(--amE)}.pl.r{color:var(--neg);background:var(--negBg);border-color:var(--negE)}.pl.d{border-style:dashed}.pl.b{border-width:2px;line-height:18px}.pl.o{border-style:dotted;border-width:2px;line-height:18px}
+.tag{display:inline-flex;align-items:center;gap:4px;padding:0 7px;border-radius:5px;font:700 10px 'Roboto Mono',monospace;letter-spacing:.06em;text-transform:uppercase;line-height:18px;white-space:nowrap;border:1px dashed var(--amE);color:var(--amT)}.tag.dia{border:1px solid var(--infE);color:var(--inf);background:var(--infBg)}
+.tbl{width:100%;border-collapse:collapse}.tbl th{text-align:left;font:700 10px 'Roboto Mono',monospace;letter-spacing:.07em;text-transform:uppercase;color:var(--mu);padding:8px 10px;border-bottom:1px solid var(--hair);white-space:nowrap}.tbl td{padding:10px;border-bottom:1px solid var(--hair);vertical-align:middle}.tbl .n{text-align:right;font-family:'Roboto Mono',monospace;white-space:nowrap}
+.tile{border:1px solid var(--hair);border-radius:10px;padding:13px 15px;display:flex;flex-direction:column;gap:4px;align-items:flex-start;min-width:0}.tile b{font:700 22px 'Roboto Mono',monospace;letter-spacing:-.02em}.tile small{font-size:12px;color:var(--mu)}
+.cv :focus-visible,.cv .fv{outline:2px solid var(--inf);outline-offset:2px}
+</style>
+</helmet>
+<div class="cv" style="{{ vars }};width:1440px;height:950px;display:grid;grid-template-columns:200px minmax(0,1fr) 44px">
+  <aside style="background:var(--card);border-right:1px solid var(--hair);padding:14px 0;display:flex;flex-direction:column;gap:2px">
+    <div style="padding:4px 20px 6px;display:flex;align-items:center;gap:8px;font-weight:800;font-size:14px"><span aria-hidden="true" style="width:20px;height:20px;border-radius:6px;background:var(--pri)"></span>Axal VC</div>
+    <p class="eye" style="padding:0 20px 12px">[Firm A] · Operating partner</p>
+    <nav class="nav" aria-label="Workspace" style="display:flex;flex-direction:column;gap:2px">
+      <a href="#">Studio</a><a href="#">Spin-Out Lab</a><a href="#">Deals</a><a href="#">Pipeline</a><a href="{{ L.deliv }}" aria-current="page">Delivery</a><a href="{{ L.main }}">Offers</a><a href="#">Network</a><a href="#">Research</a>
+    </nav>
+  </aside>
+  <div style="min-width:0;display:flex;flex-direction:column">
+    <div style="height:52px;flex:none;border-bottom:1px solid var(--hair);background:var(--card);display:flex;align-items:center;justify-content:space-between;padding:0 28px">
+      <div style="display:flex;align-items:center;gap:8px"><label class="sr" for="q-dlv">Search StudioOS</label><input id="q-dlv" type="search" placeholder="Search StudioOS" style="width:300px;min-height:32px;padding:0 12px;border:1px solid var(--hair2);border-radius:8px;background:var(--card);color:var(--ink);font:500 12.5px 'Space Grotesk',sans-serif"></div>
+      <div style="display:flex;align-items:center;gap:10px">
+        <button type="button" class="btn" aria-label="Notifications" style="width:34px;padding:0"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"></path><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"></path></svg></button>
+        <button type="button" class="btn" aria-label="Account menu" style="width:34px;padding:0;border-radius:999px;background:var(--lav);color:var(--vt);font:700 10px 'Roboto Mono',monospace">AP</button>
+      </div>
+    </div>
+    <main style="padding:22px 28px 28px;display:flex;flex-direction:column;gap:16px;min-width:0">
+      <header style="display:flex;justify-content:space-between;align-items:flex-end;gap:16px">
+        <div style="display:flex;flex-direction:column;gap:4px"><span class="eye">Delivery</span><h1 style="font-size:24px;font-weight:800;letter-spacing:-.02em">Deliverables</h1><p class="mu" style="font-size:13.5px">What you sent each client, what they acknowledged, and what the work has earned so far.</p></div>
+        <button type="button" class="btn p">Log deliverable</button>
+      </header>
+      <nav class="zb" aria-label="Delivery zones" style="display:flex;gap:24px;border-bottom:1px solid var(--hair)"><a href="#">Board</a><a href="{{ L.deliv }}" aria-current="page">Deliverables</a><a href="#">Capacity</a><a href="#">Status reports</a><a href="#">Health</a></nav>
+      <section class="cd" aria-labelledby="cr-h">
+        <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px">
+          <div style="display:flex;flex-direction:column;gap:4px"><div style="display:flex;align-items:center;gap:8px"><h2 id="cr-h" style="font-size:16px;font-weight:800">Commercial record · [Client A] · [Board-pack review] pilot</h2><span class="tag dia">◆ Backend not on main · #10654</span></div><p class="mu" style="font-size:12.5px">From <a href="{{ L.compare }}">comparison v2</a>, accepted by [Client A] on [5 Nov 2026]. Four separate records; none stands in for another.</p></div>
+          <span class="tag">Illustrative figures</span>
+        </div>
+        <div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px">
+          <div class="tile"><span class="eye">Signed pilot</span><b>$5,760</b><small>12 cases × [$480] · signed [6 Nov 2026]</small><span class="pl g">✓ Signed</span></div>
+          <div class="tile"><span class="eye">Delivered work</span><b>8 of 12</b><small>cases · last delivered [16 Dec 2026]</small><span class="pl"><svg aria-hidden="true" width="11" height="11" viewBox="0 0 12 12"><circle cx="6" cy="6" r="4.5" fill="none" stroke="currentColor" stroke-width="1.5"></circle><path d="M6 1.5a4.5 4.5 0 0 1 0 9z" fill="currentColor"></path></svg>In progress</span></div>
+          <div class="tile"><span class="eye">Collected cash</span><b>$2,880</b><small>6 cases paid · $960 invoiced, not yet paid</small><span class="pl a"><svg aria-hidden="true" width="11" height="11" viewBox="0 0 12 12"><circle cx="6" cy="6" r="4.5" fill="none" stroke="currentColor" stroke-width="1.5"></circle><path d="M6 3.5V6l1.8 1.2" fill="none" stroke="currentColor" stroke-width="1.5"></path></svg>$960 outstanding</span></div>
+          <div class="tile" style="border-style:dashed;border-color:var(--hair2)"><span class="eye">Repeat purchase</span><b style="font:700 15px 'Space Grotesk',sans-serif;color:var(--mu);line-height:1.85">Not recorded</b><small>no second purchase yet</small><span class="pl d">◌ Not recorded</span></div>
+        </div>
+        <p style="font-size:12.5px;padding:10px 12px;border-radius:8px;background:var(--raised);border:1px solid var(--hair)"><b>A pilot is not recurring revenue.</b> This engagement counts as recurring only once a repeat purchase is recorded, and only from that purchase on.</p>
+        <div style="display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;align-items:center;border-top:1px solid var(--hair);padding-top:12px">
+          <div style="display:flex;flex-direction:column;gap:3px"><span class="eye">What would justify a second purchase · recorded [2 Nov 2026]</span><p style="font-size:13px">[At least 4.0 h released per case, measured across 10 delivered cases.] Measured so far: <b class="mo">[4.6 h]</b> across 8 cases.</p></div>
+          <span class="pl"><svg aria-hidden="true" width="11" height="11" viewBox="0 0 12 12"><circle cx="6" cy="6" r="4.5" fill="none" stroke="currentColor" stroke-width="1.5"></circle><path d="M6 3.5V6l1.8 1.2" fill="none" stroke="currentColor" stroke-width="1.5"></path></svg>Not yet met · 2 cases to go</span>
+        </div>
+        <p class="mu" style="font-size:12px">Scope changing? A revised scope needs new acceptance. <a href="{{ L.compare }}">Revise in Offers</a></p>
+      </section>
+      <section class="cd" aria-labelledby="dl-h" style="padding:0;gap:0">
+        <div style="padding:14px 18px 8px"><h2 id="dl-h" style="font-size:15px;font-weight:800">Sent deliverables</h2></div>
+        <table class="tbl" style="table-layout:fixed">
+          <colgroup><col style="width:150px"><col style="width:260px"><col style="width:90px"><col style="width:120px"><col style="width:270px"><col></colgroup>
+          <thead><tr><th scope="col" style="padding-left:18px">Client</th><th scope="col">Deliverable</th><th scope="col">Version</th><th scope="col">Sent</th><th scope="col">Acknowledgement</th><th scope="col">Read status</th></tr></thead>
+          <tbody>
+            <tr><td style="padding-left:18px;font-weight:700">[Client A]</td><td>[Board pack · case 8]</td><td class="mo">v1</td><td class="mo">[16 Dec]</td><td><span class="pl"><svg aria-hidden="true" width="11" height="11" viewBox="0 0 12 12"><circle cx="6" cy="6" r="4.5" fill="none" stroke="currentColor" stroke-width="1.5"></circle><path d="M6 3.5V6l1.8 1.2" fill="none" stroke="currentColor" stroke-width="1.5"></path></svg>Sent · no sign-off recorded</span></td><td><span class="pl d">◌ Not recorded</span></td></tr>
+            <tr><td style="padding-left:18px;font-weight:700">[Client A]</td><td>[Board pack · case 7]</td><td class="mo">v2</td><td class="mo">[11 Dec]</td><td><span class="pl g">✓ Signed off by client</span></td><td><span class="pl g">✓ Opened [12 Dec]</span></td></tr>
+            <tr><td style="padding-left:18px;font-weight:700">[Client A]</td><td>[Board pack · case 6]</td><td class="mo">v1</td><td class="mo">[4 Dec]</td><td><span class="pl g">✓ Signed off by client</span></td><td><span class="pl g">✓ Opened [5 Dec]</span></td></tr>
+            <tr><td style="padding-left:18px;font-weight:700;border-bottom:0">[Client E]</td><td style="border-bottom:0">[Hiring scorecard]</td><td class="mo" style="border-bottom:0">v2</td><td class="mo" style="border-bottom:0">[3 Dec]</td><td style="border-bottom:0"><span class="pl"><svg aria-hidden="true" width="11" height="11" viewBox="0 0 12 12"><circle cx="6" cy="6" r="4.5" fill="none" stroke="currentColor" stroke-width="1.5"></circle><path d="M6 3.5V6l1.8 1.2" fill="none" stroke="currentColor" stroke-width="1.5"></path></svg>Sent · no sign-off recorded</span></td><td style="border-bottom:0"><span class="pl o">⧄ Unavailable · read failed</span></td></tr>
+          </tbody>
+        </table>
+        <p class="mu" style="font-size:12px;padding:10px 18px;border-top:1px solid var(--hair)">Read status is set by the client opening the shared link. Not recorded: no open was recorded. Unavailable: the read failed just now; it is retried, never shown as unread.</p>
+      </section>
+    </main>
+  </div>
+  <aside aria-label="Eadwyn" style="border-left:1px solid var(--hair);background:var(--card);display:flex;flex-direction:column;align-items:center;gap:12px;padding:14px 0">
+    <button type="button" aria-label="Open Eadwyn: ask about Deliverables" aria-expanded="false" style="width:30px;height:30px;border-radius:9px;border:0;background:var(--pri);color:var(--onp);font:800 13px 'Space Grotesk',sans-serif;cursor:pointer">E</button>
+    <span class="eye" aria-hidden="true" style="writing-mode:vertical-rl;transform:rotate(180deg)">Ask</span>
+  </aside>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"dark":{"editor":"boolean","default":false},"$preview":{"width":1440,"height":950}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const d = !!this.props.dark;
+    const T = d
+      ? { bg: '#0b1220', card: '#111827', raised: '#1f2937', ink: '#e5e7eb', mu: '#a8adb7', hair: '#374151', hair2: '#6b7280', vt: '#fcd34d', lav: 'rgba(245,158,11,.14)', pri: '#fbbf24', onp: '#1c1917', pos: '#34d399', posBg: 'rgba(52,211,153,.1)', posE: 'rgba(52,211,153,.5)', neg: '#fca5a5', negBg: 'rgba(248,113,113,.1)', negE: 'rgba(248,113,113,.5)', amT: '#fcd34d', amBg: 'rgba(245,158,11,.1)', amE: 'rgba(245,158,11,.55)', inf: '#93c5fd', infBg: 'rgba(147,197,253,.1)', infE: 'rgba(147,197,253,.5)', dim: 'rgba(3,7,18,.7)' }
+      : { bg: '#f6f5f2', card: '#ffffff', raised: '#faf9f6', ink: '#1c1917', mu: '#5f5a55', hair: '#e8e5df', hair2: '#a8a29e', vt: '#92400e', lav: '#fffbeb', pri: '#b45309', onp: '#ffffff', pos: '#047857', posBg: '#ecfdf5', posE: '#6ee7b7', neg: '#b91c1c', negBg: '#fef2f2', negE: '#fca5a5', amT: '#92400e', amBg: '#fffbeb', amE: '#d97706', inf: '#1d4ed8', infBg: '#eff6ff', infE: '#93c5fd', dim: 'rgba(28,25,23,.45)' };
+    const vars = Object.keys(T).map((k) => '--' + k + ':' + T[k]).join(';');
+    const s = d ? 'Dark' : '';
+    const L = { main: 'Main' + s + '.dc.html', compare: 'Compare' + s + '.dc.html', retained: 'Retained' + s + '.dc.html', preview: 'Preview' + s + '.dc.html', decision: 'Decision' + s + '.dc.html', blocked: 'Blocked' + s + '.dc.html', deliv: 'Deliverables' + s + '.dc.html' };
+    return { vars, L };
+  }
+}
+</script>
+</body>
+</html>

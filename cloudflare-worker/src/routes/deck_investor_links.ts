@@ -7,6 +7,15 @@
  *   POST /api/decks/:id/investor-links/:shareId/withdraw  withdraw it; its analytics are kept
  *   GET  /api/decks/:id/variants                        this version's tailored variants
  *   POST /api/decks/:id/variants                        a variant: { name, prospect_id?, thesis, slide_order? }
+ *   PATCH  /api/decks/:id/variants/:uid                 D9790: rename it, { name } → { variant }
+ *   DELETE /api/decks/:id/variants/:uid                 D9790: delete it → { ok: true, links_unset }; 409
+ *                                                       `variant_live_shared` while a live link opens it
+ *
+ * D9790 (#9790): each row's `analytics.proved` lists which figures the
+ * investor proved on that link (`deck_proof.ts` records a `proof_opened`
+ * conversion per opening): the ref, how many openings and the last, and the
+ * figures on this version that cite it (`sharedProofFigures`, as the link
+ * sends them).
  *
  * BUILT ON THE EXISTING PER-PROSPECT LINKS (migration 463), not a second
  * store. A link is made by D902's one link writer (`createDeckLink`), which
@@ -33,9 +42,11 @@ import { Hono } from 'hono';
 import type { Env, User } from '../types';
 import { requireAuth } from '../auth';
 import { refuse } from '../util/refusal';
+import { readJsonObject } from '../util/jsonBody';
 import { getDeckRow, projectOwned, revokeShareLink, rowToDeck } from './decks';
 import { createDeckLink, WriterError } from '../services/raiseWriters';
 import { timePerSlideOn } from '../services/decks/slideAnalytics';
+import { parseShareInclude, shareGatesFor, sharedProofFigures, type ProofFigure } from '../services/decks/shareInclude';
 import { checkVariantFigures, cleanOrder, cleanThesis, tailorMatch, tailorPlan, variantSlides } from '../services/decks/variants';
 import { signalsForLinks } from '../services/raiseSignals';
 
@@ -63,6 +74,43 @@ export async function deckFor(c: any, user: User, write: boolean): Promise<{ row
   return { row };
 }
 
+type Proved = { ref: string; opens: number; last_opened_at: string | null; figures: Array<Omit<ProofFigure, 'ref'>> };
+
+/**
+ * D9790 (#9790) — which figures each link's investor proved: every
+ * `proof_opened` conversion on these links, by ref, with the figures on this
+ * version that carry that ref as the link sends them (proof on). A ref no
+ * figure carries any more (the card was edited since) keeps its openings and
+ * lists no figure.
+ */
+async function provedByLink(env: Env, deckId: number, links: LinkRow[], ids: string): Promise<Map<number, Proved[]>> {
+  const out = new Map<number, Proved[]>();
+  if (!links.length) return out;
+  const rows = (await env.DB.prepare(
+    `SELECT share_token_id AS id, ref_id AS ref, COUNT(*) AS n, MAX(created_at) AS last_at FROM deck_share_conversions
+      WHERE deck_id = ? AND type = 'proof_opened' AND ref_id IS NOT NULL
+        AND share_token_id IN (SELECT CAST(value AS INTEGER) FROM json_each(?))
+      GROUP BY share_token_id, ref_id ORDER BY share_token_id, MAX(created_at) DESC, ref_id`,
+  ).bind(deckId, ids).all<{ id: number; ref: string; n: number; last_at: string | null }>()).results || [];
+  if (!rows.length) return out;
+  const deck = await env.DB.prepare('SELECT project_id FROM pitch_decks WHERE id = ?').bind(deckId).first<{ project_id: number }>();
+  let row: any = null;
+  try { row = await getDeckRow(env, deckId); } catch { row = null; }
+  const slides = row ? rowToDeck(row).slides || [] : [];
+  const gates = await shareGatesFor(env, Number(deck?.project_id ?? 0));
+  const includeOf = new Map(links.map((l) => [Number(l.id), l.include_json]));
+  for (const r of rows) {
+    const id = Number(r.id);
+    const figures = sharedProofFigures(slides, { ...parseShareInclude(includeOf.get(id) ?? null), evidence: true }, gates)
+      .filter((f) => f.ref === r.ref)
+      .map(({ ref: _r, ...at }) => at);
+    const list = out.get(id) ?? [];
+    list.push({ ref: String(r.ref), opens: Number(r.n), last_opened_at: r.last_at ?? null, figures });
+    out.set(id, list);
+  }
+  return out;
+}
+
 /** One pd35 row: the link, its NDA, its cap and its analytics so far (kept after a withdraw). */
 export async function rowsOf(env: Env, deckId: number) {
   const links = (await env.DB.prepare(
@@ -87,6 +135,7 @@ export async function rowsOf(env: Env, deckId: number) {
   // D1568 (#3815): each link's signals, for pd35's TAG and pd37's visit timeline.
   const signalsOf = await signalsForLinks(env, links.map((l) => Number(l.id)));
   const ndaOf = new Map(ndas.map((n) => [Number(n.id), n.at]));
+  const provedOf = await provedByLink(env, deckId, links, ids);
   const now = Date.now();
   return links.map((l) => {
     const never = String(l.expires_at || '').startsWith(NEVER);
@@ -111,7 +160,10 @@ export async function rowsOf(env: Env, deckId: number) {
       // D1573: a link with Time per slide off stored no seconds, and one nobody has timed yet (no view, or no
       // heartbeat before the reader left) has none to sum: null, not 0.
       time_per_slide: timed,
-      analytics: { views: Number(v?.n ?? 0), last_viewed_at: v?.last_at ?? null, read_seconds: timed && Number(v?.seconds) > 0 ? Number(v?.seconds) : null },
+      analytics: {
+        views: Number(v?.n ?? 0), last_viewed_at: v?.last_at ?? null, read_seconds: timed && Number(v?.seconds) > 0 ? Number(v?.seconds) : null,
+        proved: provedOf.get(Number(l.id)) ?? [],
+      },
       signals: signalsOf.get(Number(l.id)) ?? [],
       created_at: l.created_at,
     };
@@ -216,6 +268,58 @@ deckInvestorLinks.post('/:id/variants', async (c) => {
   ).bind(uid, Number(got.row.id), Number(got.row.project_id), name, prospectId, JSON.stringify(thesis), JSON.stringify(order), JSON.stringify(emphasis), user.id).run();
   const v = await c.env.DB.prepare('SELECT * FROM deck_variants WHERE uid = ?').bind(uid).first<VariantRow>();
   return c.json({ variant: variantDto(v as VariantRow, await ventureOf(c.env, Number(got.row.project_id))) }, 201);
+});
+
+/** D9790: the variant this route names, on this deck; null when there is none (another deck's is none). */
+async function variantOf(env: Env, deckId: number, uid: string) {
+  return env.DB.prepare('SELECT * FROM deck_variants WHERE uid = ? AND deck_id = ?').bind(uid, deckId).first<VariantRow>();
+}
+const VARIANT_NOT_FOUND = { code: 'variant_not_found', message: 'That variant is not one of this version\'s.' } as const;
+
+deckInvestorLinks.patch('/:id/variants/:uid', async (c) => {
+  const user = await requireAuth(c);
+  const got = await deckFor(c, user, true);
+  if ('refused' in got) return got.refused;
+  const v = await variantOf(c.env, Number(got.row.id), String(c.req.param('uid')));
+  if (!v) return refuse(c, 404, VARIANT_NOT_FOUND);
+  const b = await readJsonObject(c);
+  if (b instanceof Response) return b;
+  const name = typeof b?.name === 'string' ? b.name.trim().slice(0, 80) : '';
+  if (!name) return refuse(c, 400, { code: 'name_missing', message: 'Name the variant, for example the investor it is for.' });
+  await c.env.DB.prepare('UPDATE deck_variants SET name = ? WHERE id = ? AND deck_id = ?').bind(name, v.id, Number(got.row.id)).run();
+  const after = await variantOf(c.env, Number(got.row.id), v.uid);
+  return c.json({ variant: variantDto(after as VariantRow, await ventureOf(c.env, Number(got.row.project_id))) });
+});
+
+/**
+ * D9790: delete a variant. A live link that opens it (not withdrawn, not
+ * expired, views left: the row's `live` status) refuses the delete with 409
+ * `variant_live_shared`: withdraw the link first. A withdrawn, expired or
+ * used-up link that named it is kept with its analytics and names no variant
+ * from then on (`variant_id` null, as migration 738's ON DELETE SET NULL
+ * does); `links_unset` counts them.
+ */
+deckInvestorLinks.delete('/:id/variants/:uid', async (c) => {
+  const user = await requireAuth(c);
+  const got = await deckFor(c, user, true);
+  if ('refused' in got) return got.refused;
+  const deckId = Number(got.row.id);
+  const v = await variantOf(c.env, deckId, String(c.req.param('uid')));
+  if (!v) return refuse(c, 404, VARIANT_NOT_FOUND);
+  const live = await c.env.DB.prepare(
+    `SELECT COUNT(*) AS n FROM pitch_deck_share_tokens
+      WHERE variant_id = ? AND deck_id = ? AND revoked_at IS NULL
+        AND (expires_at IS NULL OR datetime(expires_at) > datetime('now'))
+        AND (view_limit IS NULL OR COALESCE(view_count, 0) < view_limit)`,
+  ).bind(v.id, deckId).first<{ n: number }>();
+  if (Number(live?.n ?? 0) > 0) {
+    return refuse(c, 409, { code: 'variant_live_shared', message: 'Withdraw the live links before deleting this variant.', extra: { live_links: Number(live?.n) } });
+  }
+  const [unset] = await c.env.DB.batch([
+    c.env.DB.prepare('UPDATE pitch_deck_share_tokens SET variant_id = NULL WHERE variant_id = ? AND deck_id = ?').bind(v.id, deckId),
+    c.env.DB.prepare('DELETE FROM deck_variants WHERE id = ? AND deck_id = ?').bind(v.id, deckId),
+  ]);
+  return c.json({ ok: true, links_unset: Number((unset as any)?.meta?.changes ?? 0) });
 });
 
 export default deckInvestorLinks;

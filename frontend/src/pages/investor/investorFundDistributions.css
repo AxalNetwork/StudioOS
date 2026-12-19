@@ -1,0 +1,7 @@
+/* D6239 (#6239) — Fund · Distributions: the failed pill and the receipt facts. The rest reuses investorFundCalls.css. */
+.if2-pill.failed{color:#b91c1c;background:#fef2f2;border-color:#fecaca}.if2-pill.unknown{color:var(--muted);background:var(--paper);border-style:dashed}
+.if2-new-distribution{margin:0 0 14px}
+.if2-table-wrap tr.if2-selected td{background:color-mix(in srgb,var(--accent) 8%,transparent)}
+.if2-receipt-facts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:10px 0 0}.if2-receipt-facts dt{color:var(--muted);font-size:9px;text-transform:uppercase;letter-spacing:.07em;font-weight:800}.if2-receipt-facts dd{margin:3px 0 0;font-size:11.5px;color:var(--ink);overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.dark .if2-pill.failed{color:#fca5a5;background:#2f0f0f;border-color:#7f1d1d}
+@media(max-width:640px){.if2-receipt-facts{grid-template-columns:1fr}.if2-new-distribution .if2-issue{min-height:44px;width:100%}}
