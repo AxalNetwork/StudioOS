@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Preview, link and Undo · dark</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:var(--vt)}a:hover{color:var(--ink)}
+.r{font-family:'Space Grotesk',system-ui,sans-serif;color:var(--ink);background:var(--bg);font-size:13px;line-height:1.45;box-sizing:border-box}
+.mo{font-family:'Roboto Mono',monospace;font-variant-numeric:tabular-nums}
+.eye{font-family:'Roboto Mono',monospace;font-size:10.5px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--mu)}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:32px;padding:0 13px;border-radius:9px;border:1px solid var(--hair2);background:var(--card);color:var(--ink);font:700 12.5px 'Space Grotesk',sans-serif;text-decoration:none;cursor:pointer;white-space:nowrap}
+.btn.p{background:#7c3aed;border-color:#7c3aed;color:#fff}
+.tg{display:inline-flex;align-items:center;gap:5px;padding:1px 8px;border-radius:999px;font-size:11px;font-weight:700;border:1px solid;white-space:nowrap}
+.tg.ok{color:var(--pos);background:var(--posBg);border-color:var(--posE)}.tg.ro{color:var(--ink);background:var(--raised);border:1.5px solid var(--ink)}
+.nt{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border-radius:10px;font-size:12.5px;border:1px solid var(--hair);background:var(--raised)}
+.nt .ic{width:20px;height:20px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-weight:800;font-size:11px;flex:none;border:1.5px solid currentColor}
+.nt.gr{background:var(--posBg);border-color:var(--posE);color:var(--pos)}
+.mk{font-family:'Roboto Mono',monospace;font-size:10.5px;font-weight:700;color:var(--vt);border:1.5px dashed #a78bfa;border-radius:6px;padding:1px 6px;white-space:nowrap}
+.card{background:var(--card);border:1px solid var(--hair);border-radius:12px}.mu{color:var(--mu)}
+.cap{font-family:'Roboto Mono',monospace;font-size:11px;font-weight:700;color:var(--mu)}
+ul.l{margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:6px}ul.l li{display:flex;justify-content:space-between;gap:10px;padding:8px 10px;border:1px solid var(--hair);border-radius:8px;font-size:12.5px}
+</style>
+</helmet>
+<div class="r" style="--bg:#0b1220;--card:#111827;--raised:#1f2937;--ink:#e5e7eb;--mu:#9ca3af;--hair:#374151;--hair2:#4b5563;--vt:#c4b5fd;--lav:rgba(167,139,250,.12);--pos:#34d399;--posBg:rgba(52,211,153,.1);--posE:rgba(52,211,153,.4);--neg:#f87171;--negBg:rgba(248,113,113,.1);--negE:rgba(248,113,113,.45);--amT:#fcd34d;--amBg:rgba(245,158,11,.1);--amE:rgba(245,158,11,.45);--amD:#f59e0b;--skel:#1f2937;width:1440px;height:720px;overflow:hidden;padding:40px;display:grid;grid-template-columns:560px minmax(0,1fr);gap:40px">
+
+<div style="display:flex;flex-direction:column;gap:10px">
+<span class="cap">1 · Preview sheet, opened from Preview the links</span>
+<section role="dialog" aria-modal="true" aria-labelledby="pv" class="card" style="box-shadow:0 10px 40px rgba(0,0,0,.5);display:flex;flex-direction:column">
+<header style="padding:16px 20px 12px;border-bottom:1px solid var(--hair);display:flex;flex-direction:column;gap:4px"><span class="eye">Link as related · A and C</span><h2 id="pv" style="margin:0;font-size:16px;font-weight:800">What this link changes</h2><p class="mu" style="margin:0;font-size:12.5px">C stays its own record. It gains one dated edge to A.</p></header>
+<div style="padding:14px 20px;display:flex;flex-direction:column;gap:12px">
+<div style="display:flex;flex-direction:column;gap:6px"><b style="font-size:12.5px">Will change · 3</b>
+<ul class="l">
+<li><span>New edge: C is a programme of A</span><span class="mo mu">from [date]</span></li>
+<li><span>Research › Funds › A lists C under Programmes</span><span class="mu">reviewers only until 2nd verdict</span></li>
+<li><span>Network › Organizations › C shows “Part of A”</span><span class="mu">after both verdicts agree</span></li>
+</ul></div>
+<div style="display:flex;flex-direction:column;gap:6px"><b style="font-size:12.5px">Will not change</b>
+<ul class="l">
+<li><span>Private notes on A or C</span><span class="tg ro">⊘ Not copied</span></li>
+<li><span>Contact permissions and consent</span><span class="tg ro">⊘ Unchanged</span></li>
+<li><span>[Person B]’s roles and past transactions</span><span class="tg ro">⊘ Unchanged</span></li>
+</ul></div>
+<span class="mk" style="align-self:flex-start">◇ preview of downstream links · not on main</span>
+</div>
+<footer style="padding:12px 20px;border-top:1px solid var(--hair);display:flex;justify-content:space-between;align-items:center;gap:10px"><span class="mu" style="font-size:12px">You can undo this from the record’s history.</span><div style="display:flex;gap:8px"><a href="IDR-07.dc.html" class="btn">Back</a><a href="#saved" class="btn p">Link as related</a></div></footer>
+</section>
+</div>
+
+<div style="display:flex;flex-direction:column;gap:24px;min-width:0">
+<div id="saved" style="display:flex;flex-direction:column;gap:10px">
+<span class="cap">2 · After the link</span>
+<div class="nt gr" role="status"><span class="ic" aria-hidden="true">✓</span><div style="flex:1"><b>Your verdict is saved: A and C are related.</b> It takes effect on Network once the second reviewer agrees. <a href="IDR-10.dc.html">What founders see once both verdicts agree</a></div><a href="#undone" class="btn"><span aria-hidden="true">↶</span>Undo</a></div>
+<section class="card" aria-labelledby="hi" style="padding:14px 16px;display:flex;flex-direction:column;gap:8px">
+<h3 id="hi" style="margin:0;font-size:14px;font-weight:800">Review history · [Cluster C-014]</h3>
+<ol style="margin:0;padding-left:18px;display:flex;flex-direction:column;gap:4px;font-size:12.5px">
+<li><span class="mo">[date] [time]</span> · Reviewer A · <b>Related</b> (A and C) · “Same founders programme listed on A’s site.”</li>
+<li><span class="mo">[date]</span> · Reviewer A · <b>Keep separate</b> (A and B: manager and vehicle stay two records, edge kept)</li>
+<li><span class="mo">[date]</span> · Cluster opened by the importer · name match only</li>
+</ol>
+</section>
+</div>
+<div id="undone" style="display:flex;flex-direction:column;gap:10px">
+<span class="cap">3 · Undo</span>
+<div style="border:1.5px dashed var(--hair2);border-radius:10px;padding:10px 12px;display:flex;flex-direction:column;gap:6px"><span class="eye">Annotation · after Undo, this replaces the saved status (same live region)</span><div class="nt"><span class="ic" aria-hidden="true">↶</span><div><b>Undone.</b> The edge from C to A is removed, and the cluster is back in the queue. The undo is kept in the history with your name.</div></div></div>
+<section class="card" style="padding:14px 16px;display:flex;flex-direction:column;gap:6px">
+<span class="eye">History after undo</span>
+<p style="margin:0;font-size:12.5px"><span class="mo">[date] [time]</span> · Reviewer A · <b>Undid</b> “Related (A and C)”</p>
+<p style="margin:0;font-size:12.5px" class="mu"><span class="mo">[date] [time]</span> · Reviewer A · Related (A and C) · undone</p>
+</section>
+</div>
+<div style="display:flex;flex-direction:column;gap:10px">
+<span class="cap">4 · The two reviewers disagree</span>
+<div style="border:1.5px dashed var(--hair2);border-radius:10px;padding:10px 12px;display:flex;flex-direction:column;gap:6px"><span class="eye">Annotation · when the second verdict differs</span><div class="nt" style="background:var(--amBg);border-color:var(--amE);color:var(--amT)"><span class="ic" aria-hidden="true">!</span><div><b>Reviewer A said Related; Reviewer B said Keep separate.</b> Nothing is linked. The cluster goes to escalation with both reasons.</div></div></div>
+</div>
+</div>
+
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":720}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

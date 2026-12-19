@@ -1,0 +1,225 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Support access · dark</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:var(--vt)}a:hover{color:var(--ink)}:focus-visible{outline:2px solid #a78bfa;outline-offset:2px}
+.r{font-family:'Space Grotesk',system-ui,sans-serif;color:var(--ink);background:var(--bg);font-size:13px;line-height:1.45;box-sizing:border-box}
+.mo{font-family:'Roboto Mono',monospace;font-variant-numeric:tabular-nums}
+.eye{font-family:'Roboto Mono',monospace;font-size:10.5px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--mu)}
+.btn{display:inline-flex;align-items:center;gap:6px;min-height:32px;padding:0 13px;border-radius:9px;border:1px solid var(--hair2);background:var(--card);color:var(--ink);font:700 12.5px 'Space Grotesk',sans-serif;text-decoration:none;cursor:pointer;white-space:nowrap}
+.btn.p{background:#7c3aed;border-color:#7c3aed;color:#fff}.btn.dg{background:#b91c1c;border-color:#b91c1c;color:#fff}.btn[aria-disabled="true"],.btn.p[aria-disabled="true"]{background:var(--raised);border:1px dashed var(--hair2);color:var(--mu);cursor:not-allowed}
+.tg{display:inline-flex;align-items:center;gap:5px;padding:1px 8px;border-radius:999px;font-size:11px;font-weight:700;border:1px solid;white-space:nowrap}
+.tg.am{color:var(--amT);background:var(--amBg);border-color:var(--amE)}.tg.ok{color:var(--pos);background:var(--posBg);border-color:var(--posE)}.tg.bad{color:var(--neg);background:var(--negBg);border-color:var(--negE)}.tg.ro{color:var(--ink);background:var(--raised);border:1.5px solid var(--ink)}.tg.na{color:var(--mu);border-style:dashed;font-style:italic}.tg.nu{color:var(--ink);background:var(--raised);border-color:var(--hair2)}
+.nt{display:flex;gap:10px;align-items:flex-start;padding:11px 13px;border-radius:10px;font-size:12.5px;border:1px solid var(--hair);background:var(--raised)}
+.nt .ic{width:20px;height:20px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-weight:800;font-size:11px;flex:none;border:1.5px solid currentColor}
+.nt.am{background:var(--amBg);border-color:var(--amE);color:var(--amT)}.nt.rd{background:var(--negBg);border-color:var(--negE);color:var(--neg)}.nt.gr{background:var(--posBg);border-color:var(--posE);color:var(--pos)}
+.mk{font-family:'Roboto Mono',monospace;font-size:10.5px;font-weight:700;color:var(--vt);border:1.5px dashed var(--vt);border-radius:6px;padding:1px 6px;white-space:nowrap}
+.nav a{display:flex;align-items:center;height:32px;padding:0 10px;border-radius:9px;color:var(--ink);text-decoration:none;font-weight:600}.nav a[aria-current]{background:var(--lav);color:var(--vt);font-weight:800}
+.card{background:var(--card);border:1px solid var(--hair);border-radius:12px;padding:16px 18px;display:flex;flex-direction:column;gap:12px}.mu{color:var(--mu)}
+dl{margin:0;display:grid;grid-template-columns:150px 1fr;gap:7px 12px;font-size:12.5px}dt{color:var(--mu)}dd{margin:0;font-weight:600}
+.msk{font-family:'Roboto Mono',monospace;color:var(--mu);letter-spacing:.08em}
+label{font-size:12px;font-weight:700}.inp{min-height:36px;border:1px solid var(--hair2);border-radius:8px;padding:8px 10px;box-sizing:border-box;font-size:12.5px;background:var(--card)}
+table{border-collapse:collapse;width:100%}th{text-align:left;font-size:11px;color:var(--mu);font-weight:700;padding:8px 12px;border-bottom:1px solid var(--hair);background:var(--raised)}td{padding:9px 12px;border-bottom:1px solid var(--hair);font-size:12.5px;vertical-align:top}
+.tabs{display:flex;gap:4px;border-bottom:1px solid var(--hair)}.tabs a{padding:8px 12px;text-decoration:none;color:var(--mu);font-weight:700;font-size:12.5px;border-bottom:2px solid transparent}.tabs a[aria-current]{color:var(--vt);border-color:var(--vt)}.sub{display:flex;gap:6px;align-items:center}.sub a{padding:4px 12px;border-radius:999px;border:1px solid var(--hair2);text-decoration:none;color:var(--ink);font-weight:700;font-size:12px}.sub a[aria-current]{background:var(--lav);border-color:var(--lavE);color:var(--vt)}
+.cap{font-family:'Roboto Mono',monospace;font-size:11px;font-weight:700;color:var(--mu)}
+</style>
+
+</helmet>
+<div class="r" style="--bg:#0b1220;--card:#111827;--raised:#1f2937;--ink:#e5e7eb;--mu:#9ca3af;--hair:#374151;--hair2:#6b7280;--vi:#a78bfa;--vt:#c4b5fd;--lav:rgba(167,139,250,.12);--lavE:rgba(167,139,250,.4);--pos:#34d399;--posBg:rgba(52,211,153,.1);--posE:rgba(52,211,153,.4);--neg:#f87171;--negBg:rgba(248,113,113,.1);--negE:rgba(248,113,113,.45);--amT:#fcd34d;--amBg:rgba(245,158,11,.1);--amE:rgba(245,158,11,.45);--amD:#f59e0b;width:1440px;height:3056px;overflow:hidden;display:flex;flex-direction:column">
+<span class="cap" style="display:block;padding:16px 30px 10px">Requester · case and request (SE13) · dark</span>
+<div style="height:780px;flex:none;overflow:hidden;display:grid;grid-template-columns:196px minmax(0,1fr) 44px;border-top:1px solid var(--hair);border-bottom:1px solid var(--hair)">
+<aside style="background:var(--card);border-right:1px solid var(--hair);padding:16px 12px;display:flex;flex-direction:column;gap:8px">
+<div style="display:flex;align-items:center;gap:8px;font-weight:800;font-size:14px;padding:0 6px"><span aria-hidden="true" style="width:20px;height:20px;border-radius:6px;background:#7c3aed"></span>Axal VC</div>
+<span class="eye" style="padding:6px 8px 0">HQ</span>
+<nav class="nav" aria-label="HQ" style="display:flex;flex-direction:column;gap:1px"><a href="#">Home</a><a href="#">Deals</a><a href="#">Licences</a><a href="#">Programs</a><a href="#">Funds oversight</a><a href="#">Fund admin</a><a href="#">Contracts</a><a href="#">Team</a><a href="#">Revenue</a><a href="#">Content</a><a href="#">Platform</a><a href="#">AI agents</a><a href="#">Integration keys</a><a href="#" aria-current="page">Support</a><a href="SE14.dc.html">Security</a><a href="#">Settings</a></nav>
+</aside>
+<div style="display:flex;flex-direction:column;min-width:0">
+<div style="height:52px;flex:none;display:flex;align-items:center;justify-content:space-between;padding:0 30px;background:var(--card);border-bottom:1px solid var(--hair)">
+<div class="inp" style="width:280px;color:var(--mu)"><span aria-hidden="true">⌕</span> Search StudioOS</div>
+<div style="display:flex;align-items:center;gap:12px"><span class="mo" style="font-size:10.5px;font-weight:700;background:#881337;color:#fff;border-radius:6px;padding:3px 7px">HQ</span><span role="img" aria-label="Account: [Operator A]" style="width:30px;height:30px;border-radius:50%;background:var(--lav);color:var(--vt);display:inline-flex;align-items:center;justify-content:center;font-weight:800;font-size:11px">OA</span></div>
+</div>
+<main style="padding:22px 30px;display:flex;flex-direction:column;gap:14px;min-width:0">
+<nav aria-label="Breadcrumb" style="font-size:12px;display:flex;gap:6px;align-items:center"><a href="#">Support</a><span aria-hidden="true">›</span><a href="#">Queue</a><span aria-hidden="true">›</span><b>[Case SC-0000]</b><span class="mk" style="margin-left:6px">◇ #10618 · case page</span></nav>
+<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:20px">
+<div style="display:flex;flex-direction:column;gap:5px"><span class="eye">HQ · Support case</span><h1 style="margin:0;font-size:24px;font-weight:800;letter-spacing:-.02em">[Case SC-0000] · [Sign-in fails after plan change]</h1><p class="mu" style="margin:0;font-size:13px">You see redacted diagnostics. Anything more needs a request on this case, approved by someone else.</p></div>
+<span class="tg na" style="font-style:normal"><span aria-hidden="true">▦</span>Redacted diagnostics only</span>
+</div>
+<div style="display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:16px;align-items:start">
+<div style="display:flex;flex-direction:column;gap:14px">
+<section class="card" aria-labelledby="sc">
+<div style="display:flex;justify-content:space-between;align-items:center"><h2 id="sc" style="margin:0;font-size:15px;font-weight:800">Case scope</h2><span class="mk">◇ #10618 · case record</span></div>
+<dl><dt>Venture</dt><dd>[Venture A]</dd><dt>Represented member</dt><dd>[Member A] · founder</dd><dt>Reported problem</dt><dd>[Sign-in fails] since [date]</dd><dt>Assigned operator</dt><dd>[Operator A] (you)</dd><dt>Opened on</dt><dd class="mo">[date]</dd><dt>Case state</dt><dd><span class="tg nu"><span aria-hidden="true">●</span>Open</span></dd></dl>
+</section>
+<section class="card" aria-labelledby="rd">
+<div style="display:flex;justify-content:space-between;align-items:center"><h2 id="rd" style="margin:0;font-size:15px;font-weight:800">Redacted diagnostics</h2><span class="mu" style="font-size:12px">Read on <span class="mo">[date, time]</span></span></div>
+<dl style="grid-template-columns:190px 1fr">
+<dt>Account state</dt><dd>Active</dd>
+<dt>Plan</dt><dd>[Plan B] since <span class="mo">[date]</span></dd>
+<dt>Sign-in attempts, 24 h</dt><dd class="mo">[7] · all refused</dd>
+<dt>Refusal code</dt><dd class="mo">[plan_session_mismatch]</dd>
+<dt>Email address</dt><dd><span class="msk" aria-label="Masked">••••••@••••</span> <span class="mu" style="font-weight:500">masked</span></dd>
+<dt>Billing details</dt><dd><span class="msk" aria-label="Masked">•••• ••••</span> <span class="mu" style="font-weight:500">masked</span></dd>
+<dt>Workspace content</dt><dd><span class="tg na">○ Not shown to support</span></dd>
+</dl>
+<p class="mu" style="margin:0;font-size:12px">Diagnostics never show workspace content, messages or documents. Masked fields can be requested below.</p>
+</section>
+</div>
+<section class="card" aria-labelledby="rq" style="border-color:var(--lavE)">
+<div style="display:flex;flex-direction:column;gap:3px"><h2 id="rq" style="margin:0;font-size:15px;font-weight:800">Request limited access</h2><p class="mu" style="margin:0;font-size:12.5px">For this case only. It ends on expiry, when the case closes, or when anyone ends it.</p></div>
+<fieldset style="border:0;padding:0;margin:0;display:flex;flex-direction:column;gap:6px"><legend style="font-size:12px;font-weight:700;margin-bottom:6px">Fields to unmask</legend>
+<label style="font-weight:600;display:flex;gap:8px;align-items:center"><input type="checkbox" checked> Email address</label>
+<label style="font-weight:600;display:flex;gap:8px;align-items:center"><input type="checkbox" checked> Session history, [7] days</label>
+<label style="font-weight:600;display:flex;gap:8px;align-items:center"><input type="checkbox"> Billing details</label>
+<label class="mu" style="font-weight:600;display:flex;gap:8px;align-items:center"><input type="checkbox" disabled> Workspace content <span style="font-weight:500">· never available to support</span></label>
+</fieldset>
+<div style="display:flex;flex-direction:column;gap:5px"><label for="pur">Purpose <span class="mu" style="font-weight:500">· required, kept with the request</span></label><textarea id="pur" class="inp" rows="2" style="min-height:58px;resize:none;font-family:inherit;color:var(--ink)">[Confirm which session the plan change left behind, so the member can sign in.]</textarea></div>
+<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
+<div style="display:flex;flex-direction:column;gap:5px"><label for="dur">Length</label><select id="dur" class="inp" style="font-family:inherit;color:var(--ink)"><option>[30 min]</option><option selected="selected">[1 hour]</option><option>[4 hours]</option></select><span class="mo mu" style="font-size:11px">Longest: [4 hours] · policy [v3]</span></div>
+<div style="display:flex;flex-direction:column;gap:5px"><label for="apr">Approver</label><select id="apr" class="inp" style="font-family:inherit;color:var(--ink)"><option selected="selected">[Reviewer B]</option><option>[Reviewer D]</option></select><span class="mo mu" style="font-size:11px">Eligible reviewers · not you</span></div>
+</div>
+<div class="nt"><span class="ic" aria-hidden="true">i</span><div>You can’t approve your own request, and an approval can’t be reused on another case. A ticket link never grants access. <span class="mk">◇ policy [v3]</span></div></div>
+<div style="display:flex;justify-content:flex-end;gap:8px"><button type="button" class="btn">Cancel</button><a href="SE14.dc.html" class="btn p">Request limited access</a></div>
+</section>
+</div>
+</main>
+</div>
+<aside aria-label="Eadwyn" style="background:var(--card);border-left:1px solid var(--hair);display:flex;flex-direction:column;align-items:center;gap:14px;padding-top:12px"><button type="button" aria-label="Open Eadwyn: Ask about Support" aria-expanded="false" style="width:28px;height:28px;border-radius:8px;border:0;background:#7c3aed;color:#fff;font:800 13px 'Space Grotesk',sans-serif">E</button><span class="mo mu" aria-hidden="true" style="writing-mode:vertical-rl;font-size:10.5px;letter-spacing:.1em;text-transform:uppercase">Ask</span></aside>
+</div>
+<span class="cap" style="display:block;padding:16px 30px 10px">Approver · review (SE14) · dark</span>
+<div style="height:820px;flex:none;overflow:hidden;display:grid;grid-template-columns:196px minmax(0,1fr) 44px;border-top:1px solid var(--hair);border-bottom:1px solid var(--hair)">
+<aside style="background:var(--card);border-right:1px solid var(--hair);padding:16px 12px;display:flex;flex-direction:column;gap:8px">
+<div style="display:flex;align-items:center;gap:8px;font-weight:800;font-size:14px;padding:0 6px"><span aria-hidden="true" style="width:20px;height:20px;border-radius:6px;background:#7c3aed"></span>Axal VC</div>
+<span class="eye" style="padding:6px 8px 0">HQ</span>
+<nav class="nav" aria-label="HQ" style="display:flex;flex-direction:column;gap:1px"><a href="#">Home</a><a href="#">Deals</a><a href="#">Licences</a><a href="#">Programs</a><a href="#">Funds oversight</a><a href="#">Fund admin</a><a href="#">Contracts</a><a href="#">Team</a><a href="#">Revenue</a><a href="#">Content</a><a href="#">Platform</a><a href="#">AI agents</a><a href="#">Integration keys</a><a href="Main.dc.html">Support</a><a href="#" aria-current="page">Security</a><a href="#">Settings</a></nav>
+</aside>
+<div style="display:flex;flex-direction:column;min-width:0">
+<div style="height:52px;flex:none;display:flex;align-items:center;justify-content:space-between;padding:0 30px;background:var(--card);border-bottom:1px solid var(--hair)">
+<div class="inp" style="width:280px;color:var(--mu)"><span aria-hidden="true">⌕</span> Search StudioOS</div>
+<div style="display:flex;align-items:center;gap:12px"><span class="mo" style="font-size:10.5px;font-weight:700;background:#881337;color:#fff;border-radius:6px;padding:3px 7px">HQ</span><span role="img" aria-label="Account: [Reviewer B]" style="width:30px;height:30px;border-radius:50%;background:var(--lav);color:var(--vt);display:inline-flex;align-items:center;justify-content:center;font-weight:800;font-size:11px">RB</span></div>
+</div>
+<main style="padding:22px 30px;display:flex;flex-direction:column;gap:14px;min-width:0">
+<div style="display:flex;flex-direction:column;gap:5px"><span class="eye">HQ · Security</span><h1 style="margin:0;font-size:24px;font-weight:800;letter-spacing:-.02em">Access</h1><p class="mu" style="margin:0;font-size:13px">Sessions, administrator sign-in strength and support access.</p></div>
+<div style="display:flex;justify-content:space-between;align-items:center;gap:16px;border-bottom:1px solid var(--hair)"><nav class="tabs" aria-label="Security workspaces" style="border-bottom:0"><a href="#">Overview</a><a href="#">Events</a><a href="SE14.dc.html" aria-current="page">Access</a><a href="#">Privacy</a><a href="#">Trust</a><a href="#">AI Safety</a><a href="#">Resilience</a></nav><nav class="sub" aria-label="Support access view"><span class="eye">Support access</span><a href="#" aria-current="page">Requests</a><a href="SE17.dc.html">Review history</a></nav></div>
+<div style="display:grid;grid-template-columns:minmax(0,.9fr) minmax(0,1.1fr);gap:16px;align-items:start">
+<section class="card" aria-labelledby="ls" style="padding:0;gap:0;overflow:hidden">
+<div style="display:flex;justify-content:space-between;align-items:center;padding:14px 16px"><h2 id="ls" style="margin:0;font-size:15px;font-weight:800">Support access requests</h2><span class="mk">◇ #10618 · requests</span></div>
+<table><thead><tr><th scope="col">Case</th><th scope="col">Requested by</th><th scope="col">State</th></tr></thead><tbody>
+<tr style="background:var(--lav)"><td><b>[Case SC-0000]</b><div class="mu" style="font-size:11.5px">[Venture A] · 2 fields · [1 hour]</div></td><td>[Operator A]<div class="mo mu" style="font-size:11px">[time]</div></td><td><span class="tg am"><span aria-hidden="true">◐</span>Waiting for you</span></td></tr>
+<tr><td><b>[Case SC-0001]</b><div class="mu" style="font-size:11.5px">[Venture B] · 1 field · [30 min]</div></td><td>[Operator C]<div class="mo mu" style="font-size:11px">[time]</div></td><td><span class="tg ok"><span aria-hidden="true">✓</span>Approved · in use</span></td></tr>
+<tr><td><b>[Case SC-0003]</b><div class="mu" style="font-size:11.5px">[Venture B] · 1 field · [1 hour]</div></td><td>[Operator C]<div class="mo mu" style="font-size:11px">[time]</div></td><td><span class="tg ro"><span aria-hidden="true">⊘</span>Ended · case closed</span></td></tr>
+</tbody></table>
+<p class="mu" style="margin:0;padding:12px 16px;font-size:12px">Only requests naming you as approver are actionable here. Emergency access is reviewed separately in Review history.</p>
+</section>
+<section class="card" aria-labelledby="dt" style="border-color:var(--lavE)">
+<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px"><div style="display:flex;flex-direction:column;gap:3px"><span class="eye">Request · [Case SC-0000]</span><h2 id="dt" style="margin:0;font-size:16px;font-weight:800">[Operator A] asks for 2 fields on [Venture A]</h2></div><span class="tg am"><span aria-hidden="true">◐</span>Waiting for you</span></div>
+<dl><dt>Represented member</dt><dd>[Member A]</dd><dt>Fields</dt><dd>Email address · Session history, [7] days</dd><dt>Purpose</dt><dd style="font-weight:500">[Confirm which session the plan change left behind, so the member can sign in.]</dd><dt>Length</dt><dd>[1 hour] from approval</dd><dt>Policy</dt><dd class="mo">[v3]</dd><dt>Requested on</dt><dd class="mo">[date, time]</dd></dl>
+<ul style="margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:6px;font-size:12.5px">
+<li style="display:flex;gap:8px"><span class="tg ok"><span aria-hidden="true">✓</span>Passes</span>You are not the requester</li>
+<li style="display:flex;gap:8px"><span class="tg ok"><span aria-hidden="true">✓</span>Passes</span>Scoped to [Case SC-0000] only; cannot be reused on another case</li>
+<li style="display:flex;gap:8px"><span class="tg ok"><span aria-hidden="true">✓</span>Passes</span>The case is open</li>
+<li style="display:flex;gap:8px"><span class="tg ok"><span aria-hidden="true">✓</span>Passes</span>No workspace content requested</li>
+</ul>
+<div style="display:flex;flex-direction:column;gap:5px"><label for="dn">Decision note <span class="mu" style="font-weight:500">· required to decline, kept in review history</span></label><textarea id="dn" class="inp" rows="2" placeholder="Why are you approving or declining?" style="min-height:48px;resize:none;font-family:inherit;color:var(--ink)"></textarea></div>
+<div class="nt"><span class="ic" aria-hidden="true">i</span><div>Approving asks for your authenticator code. The access starts at approval and ends after [1 hour], when the case closes, or when anyone ends it.</div></div>
+<div style="display:flex;justify-content:flex-end;gap:8px"><button type="button" class="btn">Decline</button><a href="SE15.dc.html" class="btn p">Approve for [1 hour]</a></div>
+</section>
+</div>
+</main>
+</div>
+<aside aria-label="Eadwyn" style="background:var(--card);border-left:1px solid var(--hair);display:flex;flex-direction:column;align-items:center;gap:14px;padding-top:12px"><button type="button" aria-label="Open Eadwyn: Ask about Security" aria-expanded="false" style="width:28px;height:28px;border-radius:8px;border:0;background:#7c3aed;color:#fff;font:800 13px 'Space Grotesk',sans-serif">E</button><span class="mo mu" aria-hidden="true" style="writing-mode:vertical-rl;font-size:10.5px;letter-spacing:.1em;text-transform:uppercase">Ask</span></aside>
+</div>
+<span class="cap" style="display:block;padding:16px 30px 10px">Requester · limited access in progress (SE15) · dark</span>
+<div style="height:620px;flex:none;overflow:hidden;display:grid;grid-template-columns:196px minmax(0,1fr) 44px;border-top:1px solid var(--hair);border-bottom:1px solid var(--hair)">
+<aside style="background:var(--card);border-right:1px solid var(--hair);padding:16px 12px;display:flex;flex-direction:column;gap:8px">
+<div style="display:flex;align-items:center;gap:8px;font-weight:800;font-size:14px;padding:0 6px"><span aria-hidden="true" style="width:20px;height:20px;border-radius:6px;background:#7c3aed"></span>Axal VC</div>
+<span class="eye" style="padding:6px 8px 0">HQ</span>
+<nav class="nav" aria-label="HQ" style="display:flex;flex-direction:column;gap:1px"><a href="#">Home</a><a href="#">Deals</a><a href="#">Licences</a><a href="#">Programs</a><a href="#">Funds oversight</a><a href="#">Fund admin</a><a href="#">Contracts</a><a href="#">Team</a><a href="#">Revenue</a><a href="#">Content</a><a href="#">Platform</a><a href="#">AI agents</a><a href="#">Integration keys</a><a href="#" aria-current="page">Support</a><a href="SE14.dc.html">Security</a><a href="#">Settings</a></nav>
+</aside>
+<div style="display:flex;flex-direction:column;min-width:0">
+<div style="height:52px;flex:none;display:flex;align-items:center;justify-content:space-between;padding:0 30px;background:var(--card);border-bottom:1px solid var(--hair)">
+<div class="inp" style="width:280px;color:var(--mu)"><span aria-hidden="true">⌕</span> Search StudioOS</div>
+<div style="display:flex;align-items:center;gap:12px"><span class="mo" style="font-size:10.5px;font-weight:700;background:#881337;color:#fff;border-radius:6px;padding:3px 7px">HQ</span><span role="img" aria-label="Account: [Operator A]" style="width:30px;height:30px;border-radius:50%;background:var(--lav);color:var(--vt);display:inline-flex;align-items:center;justify-content:center;font-weight:800;font-size:11px">OA</span></div>
+</div>
+<div role="region" aria-label="Limited access in progress" style="display:flex;align-items:center;gap:14px;padding:12px 30px;background:var(--amBg);border-bottom:1.5px solid var(--amD);color:var(--amT)">
+<span aria-hidden="true" style="width:22px;height:22px;border-radius:50%;border:1.5px solid currentColor;display:inline-flex;align-items:center;justify-content:center;font-weight:800">!</span>
+<div style="flex:1;min-width:0"><b>Limited access to [Member A] on [Case SC-0000] · <span class="mo">[47] min</span> left</b><div style="font-size:12px">You act as [Operator A] for [Member A]. Approved by [Reviewer B]. Every read is recorded with both names.</div></div>
+<a href="SE16.dc.html" class="btn dg">End access now</a>
+</div>
+<main style="padding:20px 30px;display:flex;flex-direction:column;gap:14px;min-width:0">
+<nav aria-label="Breadcrumb" style="font-size:12px;display:flex;gap:6px;align-items:center"><a href="#">Support</a><span aria-hidden="true">›</span><a href="#">Queue</a><span aria-hidden="true">›</span><b>[Case SC-0000]</b><span class="mk" style="margin-left:6px">◇ #10618 · case page</span></nav>
+<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:20px"><div style="display:flex;flex-direction:column;gap:5px"><h1 style="margin:0;font-size:24px;font-weight:800;letter-spacing:-.02em">[Case SC-0000] · [Sign-in fails after plan change]</h1><p class="mu" style="margin:0;font-size:13px">Two fields are unmasked until <span class="mo">[time]</span>. Everything else stays redacted.</p></div><a href="Main.dc.html" class="btn">Return to redacted diagnostics</a></div>
+<div style="display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px;align-items:start">
+<section class="card" aria-labelledby="df">
+<div style="display:flex;justify-content:space-between;align-items:center"><h2 id="df" style="margin:0;font-size:15px;font-weight:800">Diagnostics with granted fields</h2><span class="mk">◇ #10618 · scoped read</span></div>
+<dl style="grid-template-columns:190px 1fr">
+<dt>Email address</dt><dd>[member email] <span class="tg ok"><span aria-hidden="true">✓</span>Granted</span></dd>
+<dt>Session history, [7] days</dt><dd>[3] sessions · [1] from before the plan change <span class="tg ok"><span aria-hidden="true">✓</span>Granted</span></dd>
+<dt>Billing details</dt><dd><span class="msk" aria-label="Masked">•••• ••••</span> <span class="mu" style="font-weight:500">masked · not requested</span></dd>
+<dt>Workspace content</dt><dd><span class="tg na">○ Not shown to support</span></dd>
+</dl>
+</section>
+<section class="card" aria-labelledby="ac">
+<div style="display:flex;justify-content:space-between;align-items:center"><h2 id="ac" style="margin:0;font-size:15px;font-weight:800">Recorded during this access</h2><span class="mk">◇ #10618 · access log</span></div>
+<table><thead><tr><th scope="col">When</th><th scope="col">What</th><th scope="col">Actor · for</th></tr></thead><tbody>
+<tr><td class="mo">[time]</td><td>Read email address</td><td>[Operator A] · [Member A]</td></tr>
+<tr><td class="mo">[time]</td><td>Read session history</td><td>[Operator A] · [Member A]</td></tr>
+<tr><td class="mo">[time]</td><td>Ended [1] stale session</td><td>[Operator A] · service action</td></tr>
+</tbody></table>
+<p class="mu" style="margin:0;font-size:12px">A service action keeps the operator’s own identity; it never runs as the member.</p>
+</section>
+</div>
+</main>
+</div>
+<aside aria-label="Eadwyn" style="background:var(--card);border-left:1px solid var(--hair);display:flex;flex-direction:column;align-items:center;gap:14px;padding-top:12px"><button type="button" aria-label="Open Eadwyn: Ask about Support" aria-expanded="false" style="width:28px;height:28px;border-radius:8px;border:0;background:#7c3aed;color:#fff;font:800 13px 'Space Grotesk',sans-serif">E</button><span class="mo mu" aria-hidden="true" style="writing-mode:vertical-rl;font-size:10.5px;letter-spacing:.1em;text-transform:uppercase">Ask</span></aside>
+</div>
+<span class="cap" style="display:block;padding:16px 30px 10px">Requester · access ended in an open tab (SE16) · dark</span>
+<div style="height:620px;flex:none;overflow:hidden;display:grid;grid-template-columns:196px minmax(0,1fr) 44px;border-top:1px solid var(--hair);border-bottom:1px solid var(--hair)">
+<aside style="background:var(--card);border-right:1px solid var(--hair);padding:16px 12px;display:flex;flex-direction:column;gap:8px">
+<div style="display:flex;align-items:center;gap:8px;font-weight:800;font-size:14px;padding:0 6px"><span aria-hidden="true" style="width:20px;height:20px;border-radius:6px;background:#7c3aed"></span>Axal VC</div>
+<span class="eye" style="padding:6px 8px 0">HQ</span>
+<nav class="nav" aria-label="HQ" style="display:flex;flex-direction:column;gap:1px"><a href="#">Home</a><a href="#">Deals</a><a href="#">Licences</a><a href="#">Programs</a><a href="#">Funds oversight</a><a href="#">Fund admin</a><a href="#">Contracts</a><a href="#">Team</a><a href="#">Revenue</a><a href="#">Content</a><a href="#">Platform</a><a href="#">AI agents</a><a href="#">Integration keys</a><a href="#" aria-current="page">Support</a><a href="SE14.dc.html">Security</a><a href="#">Settings</a></nav>
+</aside>
+<div style="display:flex;flex-direction:column;min-width:0">
+<div style="height:52px;flex:none;display:flex;align-items:center;justify-content:space-between;padding:0 30px;background:var(--card);border-bottom:1px solid var(--hair)">
+<div class="inp" style="width:280px;color:var(--mu)"><span aria-hidden="true">⌕</span> Search StudioOS</div>
+<div style="display:flex;align-items:center;gap:12px"><span class="mo" style="font-size:10.5px;font-weight:700;background:#881337;color:#fff;border-radius:6px;padding:3px 7px">HQ</span><span role="img" aria-label="Account: [Operator A]" style="width:30px;height:30px;border-radius:50%;background:var(--lav);color:var(--vt);display:inline-flex;align-items:center;justify-content:center;font-weight:800;font-size:11px">OA</span></div>
+</div>
+<main style="padding:20px 30px;display:flex;flex-direction:column;gap:14px;min-width:0">
+<nav aria-label="Breadcrumb" style="font-size:12px;display:flex;gap:6px;align-items:center"><a href="#">Support</a><span aria-hidden="true">›</span><a href="#">Queue</a><span aria-hidden="true">›</span><b>[Case SC-0000]</b><span class="mk" style="margin-left:6px">◇ #10618 · case page</span></nav>
+<div style="display:flex;flex-direction:column;gap:5px"><h1 style="margin:0;font-size:24px;font-weight:800;letter-spacing:-.02em">[Case SC-0000] · [Sign-in fails after plan change]</h1><p class="mu" style="margin:0;font-size:13px">The same tab, after the grant ended. The next read was refused.</p></div>
+<div style="display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px;align-items:stretch">
+<section class="card" role="alert" aria-labelledby="e0" style="border:1.5px solid var(--ink)">
+<div style="display:flex;justify-content:space-between;align-items:center;gap:10px"><h2 id="e0" style="margin:0;font-size:16px;font-weight:800">This access has ended</h2><span class="tg ro"><span aria-hidden="true">⊘</span>Ended</span></div>
+<p style="margin:0;font-size:13px">The granted fields on [Case SC-0000] are hidden again and won’t load in this tab. Nothing was lost from the case.</p>
+<dl style="grid-template-columns:130px 1fr"><dt>Ended on</dt><dd class="mo">[date, time]</dd><dt>Reason</dt><dd>[1 hour] ran out</dd><dt>Granted fields</dt><dd>Email address · Session history</dd></dl>
+<div style="display:flex;gap:8px;margin-top:auto"><a href="Main.dc.html" class="btn p">Return to redacted diagnostics</a><a href="Main.dc.html" class="btn">Request access again</a></div>
+<span class="mk" style="align-self:flex-start">◇ #10618 · every read checks the grant</span>
+</section>
+<section class="card" aria-labelledby="e1">
+<div style="display:flex;justify-content:space-between;align-items:center"><h2 id="e1" style="margin:0;font-size:15px;font-weight:800">Redacted diagnostics</h2><span class="tg na" style="font-style:normal"><span aria-hidden="true">▦</span>Redacted diagnostics only</span></div>
+<dl style="grid-template-columns:190px 1fr"><dt>Email address</dt><dd><span class="msk" aria-label="Masked">••••••@••••</span> <span class="mu" style="font-weight:500">masked</span></dd><dt>Session history, [7] days</dt><dd><span class="msk" aria-label="Masked">•••• ••••</span> <span class="mu" style="font-weight:500">masked</span></dd><dt>Billing details</dt><dd><span class="msk" aria-label="Masked">•••• ••••</span> <span class="mu" style="font-weight:500">masked</span></dd><dt>Workspace content</dt><dd><span class="tg na">○ Not shown to support</span></dd></dl>
+</section>
+</div>
+</main>
+</div>
+<aside aria-label="Eadwyn" style="background:var(--card);border-left:1px solid var(--hair);display:flex;flex-direction:column;align-items:center;gap:14px;padding-top:12px"><button type="button" aria-label="Open Eadwyn: Ask about Support" aria-expanded="false" style="width:28px;height:28px;border-radius:8px;border:0;background:#7c3aed;color:#fff;font:800 13px 'Space Grotesk',sans-serif">E</button><span class="mo mu" aria-hidden="true" style="writing-mode:vertical-rl;font-size:10.5px;letter-spacing:.1em;text-transform:uppercase">Ask</span></aside>
+</div>
+<p class="cap" style="margin:0;padding:16px 30px">Glyphs as on light: ● open (neutral), ◐ waiting, ✓ granted or passes, ⊘ ended (solid outline), ○ not shown to support. Dark SE17 is SE20c, SE18 is SE20d, phones SE20b.</p>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":3056}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

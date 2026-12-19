@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Decision version 2, phone</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:var(--vt,#6d28d9);text-decoration:none}a:hover{color:var(--vt,#5b21b6);text-decoration:underline}
+*{box-sizing:border-box}
+h1,h2,h3,p,ol,ul,dl,dd,blockquote{margin:0;padding:0}
+ol,ul{list-style:none}
+button{font-family:inherit;cursor:pointer}
+:focus-visible{outline:2px solid var(--ring,#7c3aed);outline-offset:2px}
+</style>
+</helmet>
+<div style="{{ root }}">
+<header style="height:56px;display:flex;align-items:center;justify-content:space-between;padding:0 4px;border-bottom:1px solid var(--hair);background:var(--card)"><a href="https://axal.vc/deals/commit" aria-label="Back to Commit" style="display:grid;place-items:center;width:44px;height:44px;color:var(--ink);font:700 22px var(--sg)">‹</a><b style="font-size:15px">Decision</b><button type="button" aria-label="Open Eadwyn: ask about this decision" style="display:grid;place-items:center;width:44px;height:44px;border:0;background:transparent;padding:0"><span style="display:grid;place-items:center;width:28px;height:28px;border-radius:9px;background:#7c3aed;color:#fff;font-weight:800;font-size:13px">E</span></button></header>
+<main style="padding:16px 16px 104px;display:flex;flex-direction:column;gap:14px">
+<div role="status" aria-live="polite" style="display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border-radius:10px;background:var(--posBg);border:1px solid var(--posE);font-size:12.5px;line-height:1.5"><span aria-hidden="true" style="display:grid;place-items:center;width:18px;height:18px;border-radius:999px;background:var(--pos);color:var(--card);font:800 11px var(--sg);flex:none">✓</span><span><b>Version 2 opened.</b> Version 1 is closed and keeps its date, outcome, [5] ballots and meeting.</span></div>
+<div style="display:flex;flex-direction:column;gap:8px">
+<p style="font:600 12px var(--sg);color:var(--mu)">Deals › Commit</p>
+<h1 style="font-size:22px;font-weight:800;letter-spacing:-.02em;line-height:1.2">[Acme Robotics] · Seed</h1>
+<div style="display:flex;gap:6px;flex-wrap:wrap"><span style="display:inline-flex;align-items:center;padding:1px 8px;border-radius:6px;border:1px solid var(--hair2);font:700 11px var(--mo)">Version 2 of 2</span><span style="display:inline-flex;align-items:center;gap:5px;padding:1px 9px;border-radius:999px;border:1px solid var(--lavE);background:var(--lav);color:var(--vt);font:700 11.5px var(--sg)"><span aria-hidden="true">⧗</span>Awaiting review</span><span style="display:inline-flex;align-items:center;gap:5px;padding:1px 9px;border-radius:6px;border:1px solid var(--ink);font:800 11.5px var(--sg)"><span aria-hidden="true">‖</span>Defer</span></div>
+<p style="font:500 12px var(--mo);color:var(--mu)">Amended 2 Dec 09:30 by you</p>
+</div>
+<dl style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px">
+<div style="background:var(--card);border:1px solid var(--hair);border-radius:12px;padding:11px 13px"><dt style="font-size:11.5px;color:var(--mu)">Votes cast on v2</dt><dd style="font:700 20px var(--mo)">0</dd></div>
+<div style="background:var(--card);border:1px solid var(--hair);border-radius:12px;padding:11px 13px"><dt style="font-size:11.5px;color:var(--mu)">Recused on v2</dt><dd style="font:700 20px var(--mo)">0</dd></div>
+<div style="background:var(--card);border:1px solid var(--hair);border-radius:12px;padding:11px 13px"><dt style="font-size:11.5px;color:var(--mu)">Outcome of v2</dt><dd style="font:700 14px var(--sg);line-height:1.9;color:var(--mu)">None yet</dd></div>
+<div style="background:var(--card);border:1px solid var(--hair);border-radius:12px;padding:11px 13px"><dt style="font-size:11.5px;color:var(--mu)">Versions</dt><dd style="font:700 20px var(--mo)">2</dd></div>
+</dl>
+<section aria-labelledby="prh" style="display:flex;flex-direction:column;gap:10px">
+<div style="display:flex;justify-content:space-between;align-items:center"><h2 id="prh" style="font-size:16px;font-weight:800">Revision history</h2><span style="display:inline-flex;gap:4px;padding:0 7px;border-radius:999px;border:1px dashed #a78bfa;font:700 10px var(--mo);letter-spacing:.05em;color:var(--vt);background:var(--lav)">◇ #10465</span></div>
+<p style="font-size:12.5px;color:var(--mu)">Oldest first. The author or an Admin may amend; a past version cannot be edited.</p>
+<ol style="display:flex;flex-direction:column;gap:10px">
+<li><a href="{{ L.v1 }}" style="display:flex;flex-direction:column;gap:8px;padding:12px 14px;border-radius:12px;border:1.5px solid var(--ink);background:var(--card);color:var(--ink)">
+<span style="display:flex;gap:6px;align-items:center;flex-wrap:wrap"><b style="font:700 14px var(--mo)">v1</b><span style="display:inline-flex;align-items:center;gap:5px;padding:1px 9px;border-radius:999px;border:1.5px solid var(--ink);font:700 11.5px var(--sg)"><svg aria-hidden="true" width="11" height="11" viewBox="0 0 12 12"><rect x="2.5" y="5.5" width="7" height="5" rx="1" fill="currentColor"></rect><path d="M4 5.5V4a2 2 0 0 1 4 0v1.5" fill="none" stroke="currentColor" stroke-width="1.4"></path></svg>Closed</span><span style="display:inline-flex;align-items:center;gap:5px;padding:1px 9px;border-radius:6px;border:1px solid var(--ink);font:800 11.5px var(--sg)"><span aria-hidden="true">●</span>Invest</span><span aria-hidden="true" style="margin-left:auto;color:var(--mu);font-size:16px">›</span></span>
+<span style="font:600 12px var(--mo)">Decided 14 Nov 2026 · closed 2 Dec</span>
+<span style="font-size:12.5px">Outcome Open · <span style="font:700 12px var(--mo)"><span style="white-space:nowrap">Invest [3]</span> · <span style="white-space:nowrap">Pass [0]</span> · <span style="white-space:nowrap">Abstain [1]</span></span> · <span style="white-space:nowrap"><span aria-hidden="true">⊘</span> [1] recused, not counted</span></span>
+<span style="font-size:12.5px;color:var(--mu)">Meeting 10 Nov 14:00 · recorded by [Name A]</span>
+<span style="font:700 12.5px var(--sg);color:var(--vt)">View version 1 and its [5] ballots</span>
+</a></li>
+<li style="display:flex;flex-direction:column;gap:8px;padding:12px 14px;border-radius:12px;border:1.5px solid var(--lavE);background:var(--card)">
+<span style="display:flex;gap:6px;align-items:center;flex-wrap:wrap"><b style="font:700 14px var(--mo);color:var(--vt)">v2</b><span style="display:inline-flex;align-items:center;gap:5px;padding:1px 9px;border-radius:999px;border:1px solid var(--lavE);background:var(--lav);color:var(--vt);font:700 11.5px var(--sg)"><span aria-hidden="true">⧗</span>Awaiting review</span><span style="display:inline-flex;align-items:center;gap:5px;padding:1px 9px;border-radius:6px;border:1px solid var(--ink);font:800 11.5px var(--sg)"><span aria-hidden="true">‖</span>Defer</span></span>
+<span style="font:600 12px var(--mo)">Opened 2 Dec 2026 · current</span>
+<span style="font-size:12.5px;color:var(--mu)">No outcome yet · <b style="font-family:var(--mo);color:var(--ink)">0</b> ballots cast</span>
+<span style="font-size:12.5px">Amended by [Name A], the author · 2 Dec 09:30</span>
+<blockquote style="padding:8px 11px;border-radius:8px;background:var(--raised);border:1px solid var(--hair);font-size:12.5px;line-height:1.5">[The founder disclosed a pending patent dispute on 1 Dec. We defer until counsel reports.]</blockquote>
+</li>
+</ol>
+</section>
+<section aria-labelledby="pom" style="background:var(--card);border:1px solid var(--hair);border-radius:12px;padding:14px;display:flex;flex-direction:column;gap:10px">
+<h2 id="pom" style="font-size:16px;font-weight:800">Meeting this decision was taken in</h2>
+<div style="display:flex;gap:6px;flex-wrap:wrap"><span style="display:inline-flex;gap:4px;padding:0 7px;border-radius:999px;border:1px dashed #a78bfa;font:700 10px var(--mo);letter-spacing:.05em;color:var(--vt);background:var(--lav)">◇ STORED · #10465</span><span style="display:inline-flex;gap:4px;padding:0 7px;border-radius:999px;border:1px solid var(--amE);background:var(--amBg);color:var(--amT);font:700 10px var(--mo);letter-spacing:.05em">⚑ DE21 · Q2 A</span></div>
+<p style="font-size:13px"><b>IC · [Acme Robotics]</b><span style="display:block;font:500 12px var(--mo);color:var(--mu)">Tue 10 Nov 2026 · 14:00 · organiser [Name A]</span></p>
+<p style="font-size:12.5px;color:var(--mu)">Stored with version 1 on 14 Nov. Invited [5]: an invitation, not a vote.</p>
+<div style="display:flex;flex-direction:column;gap:6px;padding-top:10px;border-top:1px solid var(--hair)"><h3 style="font-size:13px;font-weight:800">Minutes</h3><p style="font-size:12.5px;line-height:1.55">[The committee discussed the two pilot conversions and the cap table. Members asked for customer reference calls before Closing.]</p><p style="font:500 11px var(--mo);color:var(--mu)">Recorded by [Name A] · 10 Nov 16:20</p><button type="button" style="min-height:44px;border-radius:9px;border:1px solid var(--hair2);background:var(--card);color:var(--ink);font:700 13px var(--sg)">Edit minutes</button></div>
+</section>
+<section aria-labelledby="plm" style="background:var(--card);border:1px solid var(--hair);border-radius:12px;padding:14px;display:flex;flex-direction:column;gap:8px">
+<div style="display:flex;justify-content:space-between;align-items:center"><h2 id="plm" style="font-size:16px;font-weight:800">Later meetings for this deal</h2><span style="font:600 12px var(--mo);color:var(--mu)">2</span></div>
+<p style="font-size:12.5px;color:var(--mu)">Listed apart; never this decision’s roster or minutes.</p>
+<ul>
+<li style="display:flex;justify-content:space-between;gap:10px;align-items:center;min-height:56px;border-top:1px solid var(--hair);font-size:12.5px"><span><b style="font:600 12px var(--mo)">24 Nov · 15:00</b><span style="display:block">Follow-up · [Founder unavailable]</span></span><span style="display:inline-flex;gap:5px;padding:1px 8px;border-radius:6px;border:1px solid var(--hair2);font:700 11px var(--sg);color:var(--mu);text-decoration:line-through">✕ Cancelled</span></li>
+<li style="display:flex;justify-content:space-between;gap:10px;align-items:center;min-height:56px;border-top:1px solid var(--hair);font-size:12.5px"><span><b style="font:600 12px var(--mo)">9 Dec · 10:00</b><span style="display:block">Follow-up</span></span><span style="display:inline-flex;gap:5px;padding:1px 8px;border-radius:6px;border:1px solid var(--ink);font:700 11px var(--sg)"><span aria-hidden="true">○</span>Scheduled</span></li>
+</ul>
+</section>
+<section aria-labelledby="pvo" style="background:var(--card);border:1px solid var(--hair);border-radius:12px;padding:14px;display:flex;flex-direction:column;gap:8px">
+<h2 id="pvo" style="font-size:16px;font-weight:800">Votes on version 2</h2>
+<p style="font-size:13px"><b style="font-family:var(--mo)">0</b> cast. Each member votes again with a reason; your version 1 vote is not carried over.</p>
+<p style="font:600 12px var(--mo);color:var(--mu)"><span style="display:block">Eligible voters</span><span style="color:var(--ink)"><span style="white-space:nowrap">[5] eligible</span> · <span style="white-space:nowrap">0 voted</span> · <span style="white-space:nowrap">[5] to vote</span></span></p>
+</section>
+<section aria-labelledby="pme" style="background:var(--card);border:1px solid var(--hair);border-radius:12px;padding:14px;display:flex;flex-direction:column;gap:8px">
+<h2 id="pme" style="font-size:16px;font-weight:800">Memo and proposed terms</h2>
+<p style="font-size:12.5px;color:var(--mu)">Version 2 is undecided: editing changes it in place and makes no version.</p>
+<a href="{{ L.memo }}" style="display:flex;align-items:center;justify-content:center;min-height:44px;border-radius:9px;border:1px solid var(--hair2);color:var(--ink);font:700 13px var(--sg)">How editing differs</a>
+</section>
+</main>
+<div style="position:absolute;left:0;right:0;bottom:0;padding:12px 16px 16px;background:var(--card);border-top:1px solid var(--hair);display:grid;grid-template-columns:1fr 2fr;gap:8px"><button type="button" style="min-height:48px;border-radius:10px;border:1px solid var(--hair2);background:var(--card);color:var(--ink);font:700 13px var(--sg)">Recuse…</button><button type="button" style="min-height:48px;border-radius:10px;border:1px solid #7c3aed;background:#7c3aed;color:#fff;font:700 13px var(--sg)">Vote on version 2…</button></div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["light","dark"],"default":"light"},"$preview":{"width":390,"height":1860}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const dk = this.props.theme === 'dark';
+    const base = "position:relative;overflow:hidden;font-family:var(--sg);background:var(--bg);color:var(--ink);font-size:13px;line-height:1.45;font-variant-numeric:tabular-nums;-webkit-font-smoothing:antialiased;--sg:'Space Grotesk',system-ui,sans-serif;--mo:'Roboto Mono',ui-monospace,monospace;";
+    const lt = '--bg:#f4f3f7;--card:#ffffff;--raised:#f8f7fb;--ink:#18181b;--mu:#6b6577;--hair:#ececf1;--hair2:#d6d3df;--vt:#6d28d9;--lav:#f4f0fe;--lavE:#ddd2fb;--pos:#047857;--posBg:#ecfdf5;--posE:#a7f3d0;--neg:#b91c1c;--negBg:#fef2f2;--negE:#fecaca;--amT:#92400e;--amBg:#fffbeb;--amE:#fcd34d;--dim:rgba(24,24,27,.42);--skel:#e4e2ea;';
+    const dt = '--bg:#0b1220;--card:#111827;--raised:#1f2937;--ink:#e5e7eb;--mu:#9ca3af;--hair:#374151;--hair2:#4b5563;--vt:#c4b5fd;--lav:rgba(167,139,250,.14);--lavE:rgba(167,139,250,.45);--pos:#34d399;--posBg:rgba(52,211,153,.1);--posE:rgba(52,211,153,.4);--neg:#f87171;--negBg:rgba(248,113,113,.1);--negE:rgba(248,113,113,.45);--amT:#fcd34d;--amBg:rgba(245,158,11,.1);--amE:rgba(245,158,11,.5);--dim:rgba(3,7,18,.66);--skel:#273244;--ring:#a78bfa;color-scheme:dark;';
+    const s = dk ? '-dark' : '';
+    return {
+      root: 'width:390px;height:1860px;' + base + (dk ? dt : lt),
+      L: { v1: 'ICP03' + s + '.dc.html', memo: 'ICP06' + s + '.dc.html' }
+    };
+  }
+}
+</script>
+</body>
+</html>

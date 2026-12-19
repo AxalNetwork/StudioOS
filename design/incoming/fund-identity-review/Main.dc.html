@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Identity review · compare a cluster</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:var(--vt)}a:hover{color:var(--ink)}
+.r{font-family:'Space Grotesk',system-ui,sans-serif;color:var(--ink);background:var(--bg);font-size:13px;line-height:1.45;box-sizing:border-box}
+.mo{font-family:'Roboto Mono',monospace;font-variant-numeric:tabular-nums}
+.eye{font-family:'Roboto Mono',monospace;font-size:10.5px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--mu)}
+.btn{display:inline-flex;align-items:center;gap:6px;min-height:32px;padding:0 13px;border-radius:9px;border:1px solid var(--hair2);background:var(--card);color:var(--ink);font:700 12.5px 'Space Grotesk',sans-serif;text-decoration:none;cursor:pointer;white-space:nowrap}
+.btn.p{background:#7c3aed;border-color:#7c3aed;color:#fff}.btn[aria-disabled="true"]{background:var(--raised);border:1.5px dashed var(--hair2);color:var(--mu);cursor:not-allowed}
+.tg{display:inline-flex;align-items:center;gap:5px;padding:1px 8px;border-radius:999px;font-size:11px;font-weight:700;border:1px solid;white-space:nowrap}
+.tg.ok{color:var(--pos);background:var(--posBg);border-color:var(--posE)}.tg.aw{color:var(--amT);background:var(--amBg);border:1.5px dashed var(--amD)}.tg.bad{color:var(--neg);background:var(--negBg);border-color:var(--negE)}.tg.nr{color:var(--mu);border:1.5px dashed var(--hair2);font-style:italic}
+.nt{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border-radius:10px;font-size:12.5px;border:1px solid var(--hair);background:var(--raised)}
+.nt .ic{width:20px;height:20px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-weight:800;font-size:11px;flex:none;border:1.5px solid currentColor}
+.nt.am{background:var(--amBg);border-color:var(--amE);color:var(--amT)}.nt.rd{background:var(--negBg);border-color:var(--negE);color:var(--neg)}
+.mk{font-family:'Roboto Mono',monospace;font-size:10.5px;font-weight:700;color:var(--vt);border:1.5px dashed #7c3aed;border-radius:6px;padding:1px 6px;white-space:nowrap}
+table{border-collapse:collapse;width:100%}th{text-align:left;font-size:11px;color:var(--mu);font-weight:700;padding:8px 12px;border-bottom:1px solid var(--hair);background:var(--raised);vertical-align:top}td{padding:9px 12px;border-bottom:1px solid var(--hair);vertical-align:top;font-size:12.5px}
+.nav a{display:flex;align-items:center;height:32px;padding:0 10px;border-radius:9px;color:var(--ink);text-decoration:none;font-weight:600}.nav a[aria-current]{background:var(--lav);color:var(--vt);font-weight:800}
+.card{background:var(--card);border:1px solid var(--hair);border-radius:12px}.mu{color:var(--mu)}.na{color:var(--mu);font-style:italic}
+.opt{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border:1px solid var(--hair2);border-radius:10px}.opt.on{border:2px solid #7c3aed;background:var(--lav)}
+</style>
+</helmet>
+<div class="r" style="--bg:#f4f3f7;--card:#ffffff;--raised:#f8f7fb;--ink:#18181b;--mu:#5f5a6b;--hair:#e7e5ee;--hair2:#d3d0dc;--vt:#6d28d9;--lav:#f3effe;--pos:#047857;--posBg:#ecfdf5;--posE:#a7f3d0;--neg:#b91c1c;--negBg:#fef2f2;--negE:#fecaca;--amT:#92400e;--amBg:#fffbeb;--amE:#fcd34d;--amD:#d97706;--skel:#ebe9f1;width:1440px;height:860px;overflow:hidden;display:grid;grid-template-columns:196px minmax(0,1fr) 44px">
+<aside style="background:var(--card);border-right:1px solid var(--hair);padding:16px 12px;display:flex;flex-direction:column;gap:10px">
+<div style="display:flex;align-items:center;gap:8px;font-weight:800;font-size:14px;padding:0 6px"><span aria-hidden="true" style="width:20px;height:20px;border-radius:6px;background:#7c3aed"></span>Axal VC</div>
+<span class="eye" style="padding:6px 8px 0">HQ</span>
+<nav class="nav" aria-label="HQ" style="display:flex;flex-direction:column;gap:1px"><a href="#">Home</a><a href="#">Deals</a><a href="#">Licences</a><a href="#">Programs</a><a href="#">Funds oversight</a><a href="#">Fund admin</a><a href="#">Contracts</a><a href="#">Team</a><a href="#">Revenue</a><a href="#">Content</a><a href="#">Platform</a><a href="#">AI agents</a><a href="#">Integration keys</a><a href="#">Support</a><a href="#">Security</a><a href="#">Settings</a></nav>
+<p style="margin:auto 0 0;padding:8px;border:1.5px dashed var(--amD);border-radius:8px;font-size:11px;line-height:1.4;color:var(--amT);background:var(--amBg)"><b><span aria-hidden="true">⚑ </span>Owner question</b> · which role reviews identity. Option A drawn: HQ Super Admin on /research/funds; no HQ row covers it, so none is lit.</p>
+</aside>
+<div style="display:flex;flex-direction:column;min-width:0">
+<div style="height:52px;flex:none;display:flex;align-items:center;justify-content:space-between;padding:0 30px;background:var(--card);border-bottom:1px solid var(--hair)">
+<div style="width:280px;height:32px;border:1px solid var(--hair2);border-radius:8px;display:flex;align-items:center;gap:8px;padding:0 10px;color:var(--mu);box-sizing:border-box"><span aria-hidden="true">⌕</span>Search StudioOS</div>
+<div style="display:flex;align-items:center;gap:12px"><span class="mo" style="font-size:10.5px;font-weight:700;background:#18181b;color:#fff;border-radius:6px;padding:3px 7px">HQ · axal.vc</span><span role="img" aria-label="Account: Reviewer A" style="width:30px;height:30px;border-radius:50%;background:var(--lav);color:var(--vt);display:inline-flex;align-items:center;justify-content:center;font-weight:800;font-size:11px">RA</span></div>
+</div>
+<main style="padding:20px 30px;display:flex;flex-direction:column;gap:14px;min-width:0">
+<nav aria-label="Breadcrumb" style="font-size:12px;display:flex;gap:6px"><a href="#">Research</a><span aria-hidden="true">›</span><a href="#">Funds</a><span aria-hidden="true">›</span><a href="Main.dc.html">Identity review</a><span aria-hidden="true">›</span><b aria-current="page">[Cluster C-014]</b></nav>
+<div style="display:flex;justify-content:space-between;align-items:flex-end;gap:20px">
+<div style="display:flex;flex-direction:column;gap:4px"><span class="eye">Identity review · 3 candidate records · opened [date]</span><h1 style="margin:0;font-size:24px;font-weight:800;letter-spacing:-.02em">Are these the same manager, a related vehicle, or separate?</h1><p class="mu" style="margin:0">Compare identifiers, sources, aliases and dated roles. Every verdict can be undone, and nothing here changes contact permissions.</p></div>
+<div style="display:flex;flex-direction:column;align-items:flex-end;gap:4px;flex:none"><div role="tablist" aria-label="Surface" style="display:flex;gap:4px;border:1px solid var(--hair2);border-radius:10px;padding:3px"><button type="button" role="tab" aria-selected="true" class="btn" style="background:var(--lav);border-color:transparent;color:var(--vt)">Research › Funds</button><button type="button" role="tab" aria-selected="false" aria-describedby="tabn" class="btn" style="border-color:transparent">Network › Organizations</button></div><span id="tabn" class="mu" style="font-size:11px;max-width:300px;text-align:right">Same cluster and verdicts on /network/organizations, still in the HQ shell. Founders see reviewed relationships only (IDR-04).</span></div>
+</div>
+<div style="display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:14px;align-items:start">
+<section class="card" aria-labelledby="cmp" style="overflow:hidden">
+<header style="padding:12px 14px;display:flex;justify-content:space-between;align-items:center"><h2 id="cmp" style="margin:0;font-size:15px;font-weight:800">Side by side</h2><span class="mk">◇ #10612 · canonical entity, identifier sources</span></header>
+<table>
+<thead><tr><th scope="col" style="width:130px">Field</th><th scope="col">A · [Northbeam Capital]</th><th scope="col">B · [Northbeam Capital Fund II]</th><th scope="col">C · [Northbeam Capital]</th></tr></thead>
+<tbody>
+<tr><th scope="row">Kind</th><td><b>Manager</b></td><td><b>Fund vehicle</b></td><td><b>Organization</b> · Network</td></tr>
+<tr><th scope="row">Identifier</th><td><span class="mo">[REG-0000-A]</span><br><span class="mu" style="font-size:11.5px">Registry · authoritative</span></td><td><span class="mo">[REG-0000-B]</span><br><span class="mu" style="font-size:11.5px">Registry · authoritative</span></td><td><span class="tg nr">○ Not recorded</span><br><span class="mu" style="font-size:11.5px">Imported list only</span></td></tr>
+<tr><th scope="row">Aliases</th><td>[Northbeam Cap.]</td><td><span class="na">None</span></td><td>[NBC]</td></tr>
+<tr><th scope="row">Jurisdiction</th><td>[Jurisdiction A]</td><td>[Jurisdiction A]</td><td>[Jurisdiction B]</td></tr>
+<tr><th scope="row">Office</th><td>[City A]</td><td><span class="na">Uses the manager’s</span></td><td>[City B]</td></tr>
+<tr><th scope="row">Programme</th><td><span class="na">None</span></td><td><span class="na">None</span></td><td>[Founder programme X]</td></tr>
+<tr><th scope="row">Managed by</th><td>—</td><td>A · since [date]</td><td><span class="tg nr">○ Not recorded</span></td></tr>
+<tr><th scope="row">Last reviewed</th><td><span class="tg ok">✓ 14 days ago</span></td><td><span class="tg aw">◷ 92 days ago · stale</span></td><td><span class="tg nr">○ Never reviewed</span></td></tr>
+</tbody>
+</table>
+<div style="padding:12px 14px;display:flex;flex-direction:column;gap:8px">
+<h3 style="margin:0;font-size:13px;font-weight:800">People and roles, dated</h3>
+<ul style="margin:0;padding-left:18px;display:flex;flex-direction:column;gap:3px;font-size:12.5px">
+<li>[Person A] · Partner at A · <span class="mo">[date]</span> to now</li>
+<li>[Person B] · Partner at A · <span class="mo">[date]</span> to <span class="mo">[date]</span> · <b>ended</b>, 2 past transactions kept <a href="IDR-03.dc.html">See history</a></li>
+<li>[Person B] · Partner at C · <span class="mo">[date]</span> to now · source: imported list</li>
+</ul>
+</div>
+</section>
+<section class="card" aria-labelledby="vd" style="padding:14px;display:flex;flex-direction:column;gap:10px">
+<h2 id="vd" style="margin:0;font-size:15px;font-weight:800">Your verdict · A and C</h2>
+<p class="mu" style="margin:0;font-size:12px">A second reviewer gives a verdict without seeing yours. A disagreement goes to escalation.</p>
+<fieldset style="border:0;margin:0;padding:0;display:flex;flex-direction:column;gap:6px"><legend class="eye" style="margin-bottom:6px">Choose one</legend>
+<label class="opt"><input type="radio" name="v" aria-disabled="true" aria-describedby="lnkwhy"> <span><b>Same entity · Link</b><br><span id="lnkwhy" class="mu" style="font-size:11.5px">Unavailable: C has no authoritative identifier, and a shared name alone cannot link.</span></span></label>
+<label class="opt on"><input type="radio" name="v" checked> <span><b>Related · Link as related</b><br><span class="mu" style="font-size:11.5px">A programme or office of A, kept as its own record.</span></span></label>
+<label class="opt"><input type="radio" name="v"> <span><b>Distinct · Keep separate</b></span></label>
+<label class="opt"><input type="radio" name="v"> <span><b>Leave unresolved</b><br><span class="mu" style="font-size:11.5px">Stays in the queue with your note.</span></span></label>
+</fieldset>
+<label for="why" style="font-size:12px;font-weight:700">Why <span aria-label="required">*</span></label>
+<textarea id="why" rows="2" style="border:1px solid var(--hair2);border-radius:8px;padding:8px;font:inherit;resize:none">Same founders programme listed on A’s site; different jurisdiction, so not the same entity.</textarea>
+<a href="IDR-02.dc.html" class="btn p" style="justify-content:center">Preview the links</a>
+<p class="mu" style="margin:0;font-size:11.5px">Nothing changes until you confirm on the preview. Private notes are never copied, consent is never implied.</p>
+</section>
+</div>
+</main>
+</div>
+<aside aria-label="Eadwyn" style="background:var(--card);border-left:1px solid var(--hair);display:flex;flex-direction:column;align-items:center;gap:14px;padding-top:12px"><button type="button" aria-label="Expand Eadwyn" aria-expanded="false" style="width:28px;height:28px;border-radius:8px;border:0;background:#7c3aed;color:#fff;font:800 13px 'Space Grotesk',sans-serif">E</button><span class="mo mu" aria-hidden="true" style="writing-mode:vertical-rl;font-size:10.5px;letter-spacing:.1em;text-transform:uppercase">Ask about research</span></aside>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":860}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>
