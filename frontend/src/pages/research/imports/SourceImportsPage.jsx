@@ -240,7 +240,7 @@ function NewRun({ chooser, returnFocusTo, onClose, onRefused }) {
         {phase === 'stopped' ? <button type="button" className={primaryBtn} onClick={apply}>Resume with the same file</button> : null}
         {phase === 'uncertain' ? <button type="button" className={primaryBtn} onClick={reconcile}>Reconcile</button> : null}
         {phase === 'partial' ? <button type="button" className={primaryBtn} onClick={reconcile}>Apply again</button> : null}
-        {phase === 'complete' && state?.run_uid ? <Link className={primaryBtn} to={`/research/source-imports/runs/${encodeURIComponent(state.run_uid)}`}>Open the run</Link> : null}
+        {(phase === 'complete' || phase === 'closed') && state?.run_uid ? <Link className={primaryBtn} to={`/research/source-imports/runs/${encodeURIComponent(state.run_uid)}`}>Open the run</Link> : null}
       </span>
     </div>
   );
@@ -424,6 +424,7 @@ function ResultStep({ state, planInfo }) {
         {phase === 'failed' ? <p className="text-[13px] text-axal-ink dark:text-gray-100">{state.sentence ?? 'The run was refused before any write.'} Nothing changed.</p> : null}
         {phase === 'uncertain' ? <p className="text-[13px] text-axal-ink dark:text-gray-100">{state.sentence} A new run is refused until this one is reconciled.</p> : null}
         {phase === 'partial' ? <p className="text-[13px] text-axal-ink dark:text-gray-100">{state.sentence ? `${state.sentence} ` : ''}Not every record was stored and read back. Apply again sends only what is missing.</p> : null}
+        {phase === 'closed' ? <p className="text-[13px] text-axal-ink dark:text-gray-100">This run was closed elsewhere, so it takes no more batches. Its stored records stay. Open the run to see them; choose the file again to start a new run.</p> : null}
         {phase === 'blocked' ? (
           <p className="text-[13px] text-axal-ink dark:text-gray-100" data-testid="source-imports-blocked">
             {state.sentence}{' '}

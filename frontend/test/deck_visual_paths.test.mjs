@@ -121,7 +121,10 @@ test('every relative import of the harness and of the deck specs is selected', (
   assert.deepEqual(unmatched, [], `${WORKFLOW} does not select these imports:\n${unmatched.join('\n')}`);
   const imports = relativeImports(read(HARNESS), HARNESS);
   assert.ok(imports.length >= 13, `expected the harness's 13 relative imports, found ${imports.length}`);
-  for (const file of imports) assert.ok(existsSync(join(ROOT, file)), `${HARNESS} imports a missing file: ${file}`);
+  // Every resolved import, of the harness and of each deck spec, is a file that exists: a guard that
+  // only matched paths would pass on a pattern for a file that was renamed away.
+  const missing = sources.flatMap(file => relativeImports(read(file), file).filter(dep => !existsSync(join(ROOT, dep))).map(dep => `${file} -> ${dep}`));
+  assert.deepEqual(missing, [], `imports of missing files:\n${missing.join('\n')}`);
 });
 
 test('a new relative harness import with no pattern makes the guard fail', () => {

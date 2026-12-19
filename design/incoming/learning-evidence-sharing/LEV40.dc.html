@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Evidence · states</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#6d28d9}a:hover{color:#5b21b6}
+.cv{font-family:'Space Grotesk',system-ui,sans-serif;font-size:13px;line-height:1.45;color:var(--ink);background:var(--bg);font-variant-numeric:tabular-nums;position:relative;overflow:hidden;box-sizing:border-box}
+.cv *{box-sizing:border-box}
+.cv h1,.cv h2,.cv h3,.cv p,.cv ul,.cv ol{margin:0;padding:0}
+.cv ul,.cv ol{list-style:none}
+.cv a{color:var(--vt);text-decoration:none}
+.mo{font-family:'Roboto Mono',ui-monospace,monospace}
+.mu{color:var(--mu)}
+.eye{font:700 10px 'Roboto Mono',monospace;letter-spacing:.07em;text-transform:uppercase;color:var(--mu)}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:34px;padding:0 14px;border-radius:9px;font:700 12.5px 'Space Grotesk',sans-serif;border:1px solid var(--hair2);background:var(--card);color:var(--ink)!important;white-space:nowrap;cursor:pointer;text-decoration:none!important}
+.btn.off{background:var(--raised);border-style:dashed;color:var(--mu)!important;cursor:not-allowed}
+.cd{background:var(--card);border:1px solid var(--hair);border-radius:12px;padding:14px 16px;display:flex;flex-direction:column;gap:9px;min-width:0}
+.pl{display:inline-flex;align-items:center;gap:5px;padding:1px 8px 1px 6px;border-radius:999px;font:700 11px 'Space Grotesk',sans-serif;line-height:1.6;white-space:nowrap;border:1px solid var(--hair2);background:var(--raised);color:var(--ink);align-self:flex-start}
+.sk{display:block;height:12px;border-radius:6px;background:var(--skel)}
+.an{font-size:11.5px;color:var(--mu);border-top:1px solid var(--hair);padding-top:7px}
+.an b{color:var(--ink)}
+</style>
+</helmet>
+<div class="cv" style="{{ tv }};width:1440px;height:960px;padding:36px 44px;display:flex;flex-direction:column;gap:18px">
+  <header style="display:flex;flex-direction:column;gap:6px">
+    <span class="eye">LEV-40 · States for the Evidence tab, the share dialog and the recipient view</span>
+    <h1 style="font-size:24px;font-weight:800;letter-spacing:-.02em">Loading, empty, Not recorded, Unreadable, denied, stale and retry</h1>
+    <p class="mu" style="max-width:1150px">The Platform States vocabulary (D5129): each state has its own word, glyph and border, so none relies on colour. A failed read is never drawn as empty, zero or Not recorded. Each card says what a screen reader announces.</p>
+  </header>
+  <div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;align-items:start">
+    <section class="cd" aria-labelledby="s1" aria-busy="true">
+      <h2 id="s1" style="font-size:14px;font-weight:800">Loading</h2>
+      <p class="mu" style="font-size:12px">A skeleton in the table’s shape; no counts until the read returns.</p>
+      <div style="display:flex;flex-direction:column;gap:8px"><span class="sk" style="width:60%"></span><span class="sk"></span><span class="sk" style="width:85%"></span><span class="sk" style="width:70%"></span></div>
+      <p class="an"><b>Announced:</b> “Loading your evidence.” once; then the result.</p>
+    </section>
+    <section class="cd" aria-labelledby="s2">
+      <h2 id="s2" style="font-size:14px;font-weight:800">Empty · None</h2>
+      <div style="padding:10px 12px;border-radius:9px;background:var(--raised)"><b>No evidence records yet.</b> <span class="mu">A record appears here once an assessment is issued to you.</span></div>
+      <a class="btn" href="#" style="align-self:flex-start">Browse courses</a>
+      <p class="an"><b>Meaning:</b> the read succeeded and holds nothing. Share evidence is hidden, not disabled.</p>
+    </section>
+    <section class="cd" aria-labelledby="s3">
+      <h2 id="s3" style="font-size:14px;font-weight:800">Not recorded</h2>
+      <span class="pl" style="color:var(--mu);background:transparent;border:1.5px dotted var(--hair2)"><svg aria-hidden="true" width="11" height="11" viewBox="0 0 12 12"><path d="M2 6h8" stroke="currentColor" stroke-width="1.8"></path></svg>Not recorded</span>
+      <p style="font-size:12.5px">Delayed transfer · [Case B · 30 days later]. <span class="mu">The case was not attempted by [3 Dec 2026]. It stays unobserved and is never rounded up.</span></p>
+      <p class="an"><b>Rule:</b> a record with no outcome cannot be shared; the reason sits beside it in words.</p>
+    </section>
+    <section class="cd" aria-labelledby="s4">
+      <h2 id="s4" style="font-size:14px;font-weight:800">Zero is a value</h2>
+      <p style="font-size:20px;font-weight:800" class="mo">0 <span style="font:600 13px 'Space Grotesk',sans-serif">times opened</span></p>
+      <p class="mu" style="font-size:12.5px">A counted 0 is plain ink, like any figure. It is not Not recorded and not Unavailable.</p>
+      <p class="an"><b>When the count fails:</b> the cell reads Unavailable, never 0.</p>
+    </section>
+
+    <section class="cd" aria-labelledby="s5">
+      <h2 id="s5" style="font-size:14px;font-weight:800">Unavailable · retry</h2>
+      <div style="display:flex;flex-direction:column;gap:8px;padding:10px 12px;border-radius:9px;border:1.5px dashed var(--hair2)">
+        <span class="pl" style="background:var(--card);border:1.5px dashed var(--hair2)"><svg aria-hidden="true" width="11" height="11" viewBox="0 0 12 12" style="color:var(--neg)"><path d="M6 1.6v6" stroke="currentColor" stroke-width="2.2"></path><circle cx="6" cy="10.2" r="1.2" fill="currentColor"></circle></svg>Unavailable</span>
+        <p style="font-size:12.5px"><b>Shared links could not be read.</b> <span class="mu">This is not a claim that you have none. Records above loaded normally.</span></p>
+        <button type="button" class="btn" style="align-self:flex-start"><svg aria-hidden="true" width="12" height="12" viewBox="0 0 12 12"><path d="M9.8 4.4A4.2 4.2 0 1 0 10 7" fill="none" stroke="currentColor" stroke-width="1.6"></path><path d="M10.4 1.6v3.2H7.2" fill="none" stroke="currentColor" stroke-width="1.6"></path></svg>Try again</button>
+      </div>
+      <p class="an"><b>Retry:</b> the button reads “Trying again…” and is busy; on a second failure the time of the last try is shown. Revoke stays usable from the record’s history.</p>
+    </section>
+    <section class="cd" aria-labelledby="s6">
+      <h2 id="s6" style="font-size:14px;font-weight:800">Unreadable</h2>
+      <span class="pl" style="background:var(--card);border:1.5px solid var(--hair2)"><svg aria-hidden="true" width="11" height="11" viewBox="0 0 12 12" style="color:var(--neg)"><rect x="2.5" y="1.5" width="7" height="9" rx="1" fill="none" stroke="currentColor" stroke-width="1.3"></rect><path d="M4 5l1.2 1.2L6.4 5l1.2 1.2" fill="none" stroke="currentColor" stroke-width="1.2"></path></svg>Unreadable</span>
+      <p style="font-size:12.5px"><b>Revision 2 was found but its stored record could not be read.</b> <span class="mu">Nothing is guessed from revision 1.</span></p>
+      <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><button type="button" class="btn off" aria-disabled="true" aria-describedby="u1">Share</button><span id="u1" class="mu" style="font-size:12px">Off until the record reads again.</span></div>
+      <p class="an"><b>Differs from Unavailable:</b> the read worked, the content did not.</p>
+    </section>
+    <section class="cd" aria-labelledby="s7">
+      <h2 id="s7" style="font-size:14px;font-weight:800">Denied · Refused</h2>
+      <span class="pl" style="border:1px solid var(--ink)"><svg aria-hidden="true" width="11" height="11" viewBox="0 0 12 12"><circle cx="6" cy="6" r="4.6" fill="none" stroke="currentColor" stroke-width="1.6"></circle><path d="M2.8 9.2l6.4-6.4" stroke="currentColor" stroke-width="1.6"></path></svg>Refused</span>
+      <p style="font-size:12.5px"><b>A support session cannot open or share another member’s evidence.</b> <span class="mu">No record, count or link is drawn under it.</span></p>
+      <p class="an"><b>Recipient side:</b> revoked and unknown links get the same Refused page, which reveals nothing (LEV-12).</p>
+    </section>
+    <section class="cd" aria-labelledby="s8">
+      <h2 id="s8" style="font-size:14px;font-weight:800">Stale</h2>
+      <span class="pl" style="color:var(--amT);background:transparent;border:1.5px dashed var(--amE)"><svg aria-hidden="true" width="11" height="11" viewBox="0 0 12 12"><circle cx="6" cy="6" r="4.6" fill="none" stroke="currentColor" stroke-width="1.5"></circle><path d="M6 3.2V6l1.9 1.3" fill="none" stroke="currentColor" stroke-width="1.5"></path></svg>Stale · read 28 min ago</span>
+      <p style="font-size:12.5px"><b>Shown from [18 Dec · 10:12].</b> <span class="mu">A status may have changed since. Share and Revoke re-check before they act.</span></p>
+      <button type="button" class="btn" style="align-self:flex-start">Refresh</button>
+      <p class="an"><b>Age:</b> shown only when the read records it; otherwise “Stale · age not recorded”.</p>
+    </section>
+
+    <section class="cd" aria-labelledby="s9" style="grid-column:span 2">
+      <h2 id="s9" style="font-size:14px;font-weight:800">Blocked: issuance waits for a calibration review</h2>
+      <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap">
+        <button type="button" class="btn off" aria-disabled="true" aria-describedby="b1">Share evidence</button>
+        <p id="b1" style="font-size:12.5px;flex:1;min-width:300px"><b>Cannot be shared yet.</b> <span class="mu">The assessor’s calibration review for [Evidence revision practicum · case B] is</span> <span class="pl" style="color:var(--mu);background:transparent;border:1.5px dotted var(--hair2)"><svg aria-hidden="true" width="11" height="11" viewBox="0 0 12 12"><path d="M2 6h8" stroke="currentColor" stroke-width="1.8"></path></svg>Not recorded</span><span class="mu">. No real statement is issued until one has passed.</span></p>
+      </div>
+      <p class="an"><b>Disabled look:</b> raised surface, dashed border, muted text, never reduced opacity; the reason is linked by aria-describedby. <span class="mo">◇ calibration review record · #10659</span></p>
+    </section>
+    <section class="cd" aria-labelledby="s10" style="grid-column:span 2">
+      <h2 id="s10" style="font-size:14px;font-weight:800">Recipient view: loading and a failed status check</h2>
+      <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px">
+        <div aria-busy="true" style="display:flex;flex-direction:column;gap:8px;padding:10px 12px;border:1px solid var(--hair);border-radius:9px"><span class="eye">Checking this statement</span><span class="sk" style="width:80%"></span><span class="sk" style="width:55%"></span></div>
+        <div style="display:flex;flex-direction:column;gap:6px;padding:10px 12px;border:1.5px dashed var(--hair2);border-radius:9px"><span class="pl" style="background:var(--card);border:1.5px dashed var(--hair2)"><svg aria-hidden="true" width="11" height="11" viewBox="0 0 12 12" style="color:var(--neg)"><path d="M6 1.6v6" stroke="currentColor" stroke-width="2.2"></path><circle cx="6" cy="10.2" r="1.2" fill="currentColor"></circle></svg>Unavailable</span><p style="font-size:12.5px">The status could not be checked. <span class="mu">Nothing is shown until it can be, so an old outcome is never shown as current.</span></p><button type="button" class="btn" style="align-self:flex-start">Try again</button></div>
+      </div>
+      <p class="an"><b>Rule:</b> the outcome is shown only with a status read in the same request.</p>
+    </section>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":960}}'>
+class Component extends DCLogic {
+  renderVals() {
+    return { tv: '--bg:#f4f3f7;--card:#ffffff;--raised:#f8f7fb;--ink:#18181b;--mu:#5f5a6b;--hair:#e4e2ea;--hair2:#cbc7d4;--vi:#7c3aed;--vt:#6d28d9;--lav:#f4f0fe;--lavE:#cdbcf7;--pos:#047857;--posBg:#ecfdf5;--posE:#6ee7b7;--neg:#b91c1c;--negBg:#fef2f2;--negE:#f19a9a;--amT:#92400e;--amBg:#fffbeb;--amE:#f0b429;--dim:rgba(24,24,27,.42);--skel:#e9e7ee' };
+  }
+}
+</script>
+</body>
+</html>

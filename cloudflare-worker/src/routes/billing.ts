@@ -1773,6 +1773,15 @@ async function handleStripeEvent(
     }
     case 'customer.subscription.updated':
     case 'customer.subscription.created': {
+      // D9857 (#9857): an event for a subscription that has already ended
+      // changes nothing, whatever order it arrives in. A deletion clears the
+      // subscription id from the member's row, so without this a late, older
+      // `updated` matched the row by customer and gave the paid tier back.
+      {
+        const sid = typeof obj.id === 'string' ? obj.id : null;
+        const { hasSubscriptionEnded } = await import('../services/subscriptionEnds');
+        if (sid && await hasSubscriptionEnded(env, sid)) return;
+      }
       // D783: what the member pays for this plan, for its AI allowance. Never fails the webhook.
       // D4703: ordered by the event's own `created`, so a late older event cannot overwrite a newer amount.
       try { await recordSubscriptionAmount(env, obj, { isPlan, isTier, isInvestor }, typeof event.created === 'number' ? event.created : null); }
@@ -2029,6 +2038,10 @@ async function handleStripeEvent(
       const customer = obj.customer as string | null;
       const subId = obj.id as string | null;
       if (!customer || !subId) return;
+      // D9857 (#9857): remembered before the rows are cleared, so a late
+      // created/updated event for this subscription is refused.
+      const { recordSubscriptionEnded } = await import('../services/subscriptionEnds');
+      await recordSubscriptionEnded(env, subId, typeof event.id === 'string' ? event.id : null);
       // D783: a canceled plan gives no allowance. Never fails the webhook.
       try { await markSubscriptionAmountCanceled(env, subId); }
       catch (e) { console.warn('[billing] subscription amount not canceled:', (e as Error).message); }

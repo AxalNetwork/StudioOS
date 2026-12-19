@@ -178,6 +178,37 @@ export function failedReadVerdict({ regions = [], skeletons = 0 } = {}) {
  * @param {Map<string, { issue: number, findings: Array<{ claim: string, text?: string, includes?: string }> }>} known
  * @returns {{ failures: string[], known: string | null }}
  */
+/**
+ * Why a KNOWN_FAILED_READ_DEFECTS table is not well formed, one line per problem (empty when it is). An entry must name
+ * a role and route, the issue that tracks the page's fix (a positive issue number: no exemption without an owner), and
+ * at least one finding, each an `empty` or `zero` claim with either the region's whole `text` or, for an empty claim
+ * only, a phrase it `includes`. check-workspace-frames fails the whole run on any problem, in every mode (#10243).
+ */
+export function knownDefectProblems(known) {
+  const problems = [];
+  if (!(known instanceof Map)) return ['the known-defect table is not a Map'];
+  const nonEmpty = (v) => typeof v === 'string' && v.trim() !== '';
+  for (const [key, entry] of known) {
+    if (!/^(?:founder|investor|advisor|partner) \/\S*$/.test(String(key))) problems.push(`"${key}" is not "<role> <route>"`);
+    if (!Number.isInteger(entry?.issue) || entry.issue < 1) {
+      problems.push(`"${key}" names no tracking issue (issue: ${JSON.stringify(entry?.issue)}); every exemption needs one`);
+    }
+    const findings = Array.isArray(entry?.findings) ? entry.findings : null;
+    if (!findings || findings.length === 0) { problems.push(`"${key}" lists no finding`); continue; }
+    findings.forEach((f, i) => {
+      const at = `"${key}" finding ${i + 1}`;
+      if (f?.claim !== 'empty' && f?.claim !== 'zero') problems.push(`${at}: claim ${JSON.stringify(f?.claim)} is not "empty" or "zero"`);
+      const hasText = f?.text !== undefined;
+      const hasIncludes = f?.includes !== undefined;
+      if (hasText === hasIncludes) problems.push(`${at}: give exactly one of text or includes`);
+      else if (hasText && !nonEmpty(f.text)) problems.push(`${at}: text is empty`);
+      else if (hasIncludes && !nonEmpty(f.includes)) problems.push(`${at}: includes is empty`);
+      if (hasIncludes && f?.claim !== 'empty') problems.push(`${at}: includes names an empty claim only; a zero gives the region's whole text`);
+    });
+  }
+  return problems;
+}
+
 export function ratchetKnown(key, findings, known) {
   const entry = known.get(key);
   if (!entry) return { failures: findings.map((f) => f.message), known: null };
@@ -205,6 +236,29 @@ export function ratchetKnown(key, findings, known) {
  * visits any route, so the collector is held to the cases the review named. `pass` is the expected verdict.
  */
 export const REGION_FIXTURES = [
+  // Task-3 boundaries (#10243): with no region element a fragment belongs to its block's parent, or to the block
+  // itself directly under the root; the smallest region owns its text and a parent's wording does not reach into it.
+  { name: 'with no region element, sibling blocks are separate: one\'s failure does not excuse the other', pass: false,
+    html: '<div><p>Funds No records</p></div><div><p>Mail could not be read</p></div>' },
+  { name: 'with no region element, a failure stated beside the claim in the same parent passes', pass: true,
+    html: '<div><p>Funds No records</p><p>Funds could not be read.</p></div>' },
+  { name: 'paragraphs straight under the root are each their own region', pass: false,
+    html: '<p>Funds $0</p><p>Funds could not be read</p>' },
+  { name: 'a parent section\'s failure does not reach into a Card inside it', pass: false,
+    html: '<section><p>Balance could not be read</p><div class="rounded-axal-lg"><p>Balance $0</p></div></section>' },
+  // The bucket-root rule: only "The <bucket> overview could not be read", in a region's own text, excuses a root
+  // board with no zone links; `overview` is [bucket label, expected statesOverviewFailure].
+  { name: 'a root stating its own overview failure is excused', pass: true, overview: ['Build', true],
+    html: '<section><p>The Build overview could not be read.</p></section>' },
+  { name: 'another bucket\'s overview failure does not excuse this root', pass: true, overview: ['Build', false],
+    html: '<section><p>The Raise overview could not be read.</p></section>' },
+  { name: 'an unrelated panel\'s Retry does not excuse a root', pass: true, overview: ['Build', false],
+    html: '<section><p>Mail sync failed. Retry</p></section>' },
+  { name: 'the overview wording on a button does not excuse a root', pass: true, overview: ['Build', false],
+    html: '<section><p>Overview</p><button>The Build overview could not be read</button></section>' },
+  { name: 'a false answer elsewhere voids the root excuse', pass: false, overview: ['Build', false],
+    html: '<section><p>The Build overview could not be read.</p></section><section><p>Deals No records</p></section>' },
+
   { name: 'a Retry button inside the region does not excuse it', pass: false,
     html: '<section><p>Funds No records</p><button>Retry mail sync</button></section>' },
   { name: 'a claim split across elements is still a claim', pass: false,
