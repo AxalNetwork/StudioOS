@@ -2,15 +2,13 @@
 import { expect, test } from '@playwright/test';
 import { CONSENT_VERSION } from '../../src/lib/cookieConsent.js';
 
-const origin = process.env.PLAYWRIGHT_BASE_URL;
+const origin = () => test.info().project.use.baseURL;
 const path = '/hq/network/access';
 const grantsPath = '/api/intro-requests/operator/grants';
 const root = { id: 101, name: 'Synthetic Admin', role: 'admin', is_super_admin: 1, kyc_status: 'approved', email_verified: true };
 const grantee = { id: 102, name: 'Synthetic Holder', hq_admin: true };
 const row = { uid: 'synthetic-operator', user: grantee, kind: 'operator', reason: 'Handle incoming cases.',
   granted_at: '2026-12-05 10:00:00', granted_by: root.id, granted_by_name: root.name };
-
-test.skip(!origin, 'Set PLAYWRIGHT_BASE_URL to a locally served build or a preview.');
 
 async function visit(page, { user = root, theme = 'light', serveGrants, serveStepUp, initialPath = path } = {}) {
   const calls = [];
@@ -24,7 +22,7 @@ async function visit(page, { user = root, theme = 'light', serveGrants, serveSte
     localStorage.setItem('axal_cookie_consent_v1', JSON.stringify({ version: consent, decided: true, categories: { essential: true } }));
   }, { user, theme, consent: CONSENT_VERSION });
   await page.routeWebSocket(() => true, (ws) => ws.close());
-  await page.route((u) => u.origin !== new URL(origin).origin, (forward) => forward.abort());
+  await page.route((u) => u.origin !== new URL(origin()).origin, (forward) => forward.abort());
   await page.route((u) => u.pathname.startsWith('/api/'), async (forward) => {
     const request = forward.request();
     const p = new URL(request.url()).pathname;
@@ -48,7 +46,7 @@ async function visit(page, { user = root, theme = 'light', serveGrants, serveSte
     if (p === '/api/notifications/unread-count') return respond({ count: 0 });
     return respond({ error: 'Synthetic route unavailable' }, 404);
   });
-  await page.goto(new URL(initialPath, origin).href);
+  await page.goto(new URL(initialPath, origin()).href);
   return calls;
 }
 
@@ -202,7 +200,7 @@ for (const desk of ['/hq/network/introductions', '/hq/network/requester-reviews'
         if (elevation) {
           await expect(link).toBeVisible();
           await link.click();
-          await expect(page).toHaveURL(new URL(path, origin).href);
+          await expect(page).toHaveURL(new URL(path, origin()).href);
         } else {
           await expect(page.getByRole('main')).toContainText(/refus|grant/i);
           await expect(link).toHaveCount(0);
@@ -235,6 +233,6 @@ test('the HQ Team row opens Network access', async ({ page }) => {
   const link = page.getByRole('link', { name: 'Network access', exact: true });
   await expect(link).toHaveAttribute('href', path);
   await link.click();
-  await expect(page).toHaveURL(new URL(path, origin).href);
+  await expect(page).toHaveURL(new URL(path, origin()).href);
   await expect(page.getByRole('heading', { name: 'Network access', exact: true })).toBeVisible();
 });
