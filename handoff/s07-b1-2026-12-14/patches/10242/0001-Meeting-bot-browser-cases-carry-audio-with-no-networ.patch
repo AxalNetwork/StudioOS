@@ -1,0 +1,118 @@
+From ff542594aa3dabaa412d9b555b24d1261d275fba Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Mon, 14 Dec 2026 12:30:35 +0000
+Subject: [PATCH] Meeting bot browser cases: carry audio with no network, and
+ fail on a missing Playwright (#10242)
+
+Under the image step's --network none, loopback is the only interface and
+Chromium leaves it out of a peer connection's candidates, so the two WebRTC
+audio cases heard nothing (74 of 76). The fixture browser now allows
+loopback in peer connections; no production launch argument changes. The
+switch test also covers Playwright itself missing. Offline with the switch on:
+76 of 76, case list exit 0; 6 mutations, 6 caught.
+
+Agent-Slot: S07
+Agent-Task: #10242
+Agent-Run: manual
+Agent-Session: https://claude.ai/code/session_01Te8vPocvD5gNfoP4eWdsiF
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ .../architecture/decisions/D10242.md          | 24 +++++++++++++++++++
+ meeting-bot/test/_meet_browser.ts             |  5 +++-
+ meeting-bot/test/browser_required.test.ts     | 21 ++++++++++++++--
+ 3 files changed, 47 insertions(+), 3 deletions(-)
+
+diff --git a/documentation/architecture/decisions/D10242.md b/documentation/architecture/decisions/D10242.md
+index 31b4d241b5..d975ec653c 100644
+--- a/documentation/architecture/decisions/D10242.md
++++ b/documentation/architecture/decisions/D10242.md
+@@ -43,3 +43,27 @@ posted means the page is never listened to.
+ - The live Meet, Zoom and Teams checks stay with #3588.
+ - The local runs used the sandbox's Chrome for Testing 153, not the image's pinned Chromium: the image
+   could not be built here (disk). The new step is the first run of these cases on the pinned browser.
++
++### Found by running in a container with no network (2026-12-14, S07 continuation)
++
++- **`--network none` silenced the two WebRTC audio cases.** In a container with no network the only interface
++  is loopback, and Chromium leaves loopback out of a peer connection's candidates, so the fixture's local call
++  carried no audio: `meet_adapter` "audio: a remote WebRTC track…" and `teams_page_driver` c failed "the tone is
++  heard", 74 of 76. The same image and browser passed both under Docker's default bridge network, and on the
++  host. The earlier local runs were on the host, so they could not show it; the new step would have. The test
++  helper's fixture browser (`_meet_browser.ts`, which `_teams_browser.ts` re-exports) now adds
++  `--allow-loopback-in-peer-connection`. It changes no production launch argument and keeps `--network none`.
++- **A missing Playwright, not only a missing executable.** `browser_required.test.ts` makes `playwright`
++  unresolvable through a resolve hook: with the switch the file fails naming "Playwright is not installed";
++  without it the file still skips by name and exits 0.
++- **Evidence, all with the switch on and `--network none`:** in `mcr.microsoft.com/playwright` (the digest
++  ci.yml pins) with the sandbox's Chrome for Testing 158.0.8127.88 mounted, the five files: 76 of 76 passed,
++  0 skipped, case-list comparison exit 0, 62 s. Mutations, run the same way: the loopback switch removed
++  (the two audio cases fail); capture without a posted notice (case e); the audio subscribed before the
++  notice (cases d and e); the roster repair removed (case d and `teams_adapter` test 6); the switch ignoring a
++  missing Playwright, and a missing Playwright read as found (the new test): 6 mutations, 6 caught. The suite
++  job without a browser: 225 tests, 54 skipped by name, 0 failed.
++- **Still not run: the runtime image itself.** It could not be built here: the apt snapshot host and
++  Playwright's browser download host are outside the session's network, and no published image or run
++  artifact exists (PR run 49171905993 stopped at the Trivy step). The image would install Playwright 1.65.1's
++  Chromium revision 1255, 159.0.8154.6 (`playwright-core/browsers.json`), which the step's first check prints.
+diff --git a/meeting-bot/test/_meet_browser.ts b/meeting-bot/test/_meet_browser.ts
+index a6c5cb9830..e41e255452 100644
+--- a/meeting-bot/test/_meet_browser.ts
++++ b/meeting-bot/test/_meet_browser.ts
+@@ -22,7 +22,10 @@ async function findChromium(): Promise<{ launch: () => Promise<Browser> } | stri
+   try { pw = await import('playwright'); } catch { return 'Playwright is not installed'; }
+   const exe = process.env.CHROMIUM_PATH || process.env.PW_CHROMIUM_PATH || pw.chromium.executablePath();
+   if (!exe || !existsSync(exe)) return 'no Chromium (set CHROMIUM_PATH or PW_CHROMIUM_PATH)';
+-  const args = ['--lang=en-US', '--autoplay-policy=no-user-gesture-required', '--use-fake-ui-for-media-stream'];
++  // #10242: the fixture's WebRTC call is between two peers on this machine. The image step runs with
++  // `--network none`, where loopback is the only interface; Chromium leaves loopback out of a peer
++  // connection's candidates unless told otherwise, so the call would carry no audio there.
++  const args = ['--lang=en-US', '--autoplay-policy=no-user-gesture-required', '--use-fake-ui-for-media-stream', '--allow-loopback-in-peer-connection'];
+   return { launch: () => pw.chromium.launch({ executablePath: exe, args }) };
+ }
+ 
+diff --git a/meeting-bot/test/browser_required.test.ts b/meeting-bot/test/browser_required.test.ts
+index 6461db83de..6074040c6c 100644
+--- a/meeting-bot/test/browser_required.test.ts
++++ b/meeting-bot/test/browser_required.test.ts
+@@ -10,15 +10,21 @@ import { fileURLToPath } from 'node:url';
+ import { browserRequired } from './_meet_browser.ts';
+ 
+ const DIR = fileURLToPath(new URL('..', import.meta.url));
+-const runFile = (env: Record<string, string>) => {
++const runFile = (env: Record<string, string>, nodeArgs: string[] = []) => {
+   const base = { ...process.env };
+   delete base.MEETING_BOT_BROWSER_REQUIRED;
+   delete base.PW_CHROMIUM_PATH;
+   delete base.NODE_TEST_CONTEXT; // else the child reports to this runner, not as TAP
+-  return spawnSync(process.execPath, ['--experimental-strip-types', '--no-warnings', '--test', '--test-reporter=tap', 'test/meet_adapter.test.ts'], {
++  return spawnSync(process.execPath, [...nodeArgs, '--experimental-strip-types', '--no-warnings', '--test', '--test-reporter=tap', 'test/meet_adapter.test.ts'], {
+     cwd: DIR, encoding: 'utf8', env: { ...base, CHROMIUM_PATH: '/nonexistent/chromium', ...env },
+   });
+ };
++// A resolve hook that answers `playwright` as not installed, as on a machine that never ran npm ci for it.
++const NO_PLAYWRIGHT_HOOK = `export async function resolve(s, c, next) {
++  if (s === 'playwright' || s.startsWith('playwright/')) throw Object.assign(new Error('Cannot find package playwright'), { code: 'ERR_MODULE_NOT_FOUND' });
++  return next(s, c);
++}`;
++const noPlaywright = ['--import', `data:text/javascript,${encodeURIComponent(`import { register } from 'node:module'; register(${JSON.stringify(`data:text/javascript,${encodeURIComponent(NO_PLAYWRIGHT_HOOK)}`)});`)}`];
+ 
+ test('browserRequired: any non-empty value but "0" or "false"', () => {
+   assert.equal(browserRequired({}), false);
+@@ -42,3 +48,14 @@ test('with the switch a missing browser fails the file and exits non-zero, namin
+   assert.match(r.stdout + r.stderr, /MEETING_BOT_BROWSER_REQUIRED is set and no Chromium/);
+   assert.match(r.stdout, /# skipped 0/);
+ });
++
++test('with Playwright itself missing: the switch fails the file naming it; without the switch it still skips', () => {
++  const required = runFile({ MEETING_BOT_BROWSER_REQUIRED: '1' }, noPlaywright);
++  assert.notEqual(required.status, 0);
++  assert.match(required.stdout + required.stderr, /MEETING_BOT_BROWSER_REQUIRED is set and Playwright is not installed/);
++  assert.match(required.stdout, /# skipped 0/);
++  const ordinary = runFile({}, noPlaywright);
++  assert.equal(ordinary.status, 0, ordinary.stdout + ordinary.stderr);
++  assert.match(ordinary.stdout, /# SKIP Playwright is not installed/);
++  assert.match(ordinary.stdout, /# fail 0/);
++});
+-- 
+2.43.0
+

@@ -17,9 +17,9 @@
  * #9175 (D9175) adds one block at the end: a first visit to /login at 390 with no consent stored, where the cookie
  * banner and the sign-in sheet must both stay usable (hit targets, Tab order, reserved space).
  *
- * What is NOT in the app is a skipped test that names the gap (D8537 lists them): the Account recovery email link does
- * not return to the page the person started from. Focus on arrival at the public pages (G1) is built (#10245, D10245),
- * and `frontend/test/e2e_skip_allowlist_10245.test.mjs` fails on any skip under frontend/tests/ it does not list.
+ * Both D8537 gaps now run as tests: focus on arrival at the public pages (G1, #10245, D10245), and Account recovery
+ * by email returning to the page the person started from (G2, #10246, D10246).
+ * `frontend/test/e2e_skip_allowlist_10245.test.mjs` fails on any skip under frontend/tests/ it does not list.
  *
  *   npm run build                                   (repo root)
  *   cd frontend && npx --no-install playwright test -c playwright.config.js tests/e2e/public_journey.spec.js --trace off
@@ -52,30 +52,20 @@ const answers = ({ path, user }) => {
 
 const kept = (page) => page.evaluate(() => { try { return JSON.parse(localStorage.getItem('gvpn:next') || 'null')?.path ?? null; } catch { return null; } });
 const pathOf = (page) => { const u = new URL(page.url()); return u.pathname; };
+/** D10246: the Account recovery page's email layer, as the person uses it: their email, their options, the link. */
+async function recoverByEmail(page, email) {
+  await page.locator('#recover-email').fill(email);
+  await page.getByRole('button', { name: 'See my options' }).click();
+  await page.getByRole('button', { name: /Email me a link/ }).click();
+  await page.getByRole('button', { name: 'Email me a sign-in link' }).click();
+  await expect(page.getByText(/a sign-in link is on the way/)).toBeVisible({ timeout: 15_000 });
+}
 
 /**
- * Serious axe findings the app has today, each named in D8537 (G3) to be filed separately. Matched by rule and
- * element, so any other finding, or the same rule on another element, still fails the page.
+ * Serious axe findings the app has today. None: the D8537 (G3) findings were fixed at their source in #10331, so any
+ * serious or critical finding fails the page. A new entry needs its own issue, matched by rule and element.
  */
-const KNOWN = [
-  // The public header's logo link: named "Axal VC home", shows "Axal VC alpha".
-  { id: 'label-content-name-mismatch', html: 'aria-label="Axal VC home"' },
-  // The signed-in phone header's account button: named "Account", shows the member's initials.
-  { id: 'label-content-name-mismatch', html: 'aria-label="Account"' },
-  // Register's field error: red-600 on red-50, 4.36:1 at 12px.
-  { id: 'color-contrast', html: 'id="register-error"' },
-  // Grow's "Period" label (text-axal-faint); the phone cycle tabs' inactive labels and More (2.9:1); the signed-in
-  // footer's copyright line and its Terms and Privacy links (gray-400 on white, 2.6:1).
-  { id: 'color-contrast', html: 'text-axal-faint' },
-  { id: 'color-contrast', target: 'link-mobile-tab-' },
-  { id: 'color-contrast', target: 'More: open the menu' },
-  { id: 'color-contrast', html: '© Copyright' },
-  // The signed-in desktop sidebar's "Account" group label (gray-400 at 10px, 2.6:1).
-  { id: 'color-contrast', html: '<span>Account</span>' },
-  { id: 'color-contrast', html: 'hover:text-gray-700 dark:hover:text-gray-300 transition-colors' },
-  // The Share an update steps list scrolls sideways at 390 and cannot be reached by keyboard.
-  { id: 'scrollable-region-focusable', html: 'aria-label="Steps"' },
-];
+const KNOWN = [];
 const known = (id, node) => KNOWN.some((k) => k.id === id && (!k.html || node.html.includes(k.html)) && (!k.target || node.target.join(' ').includes(k.target)));
 
 /** No sideways scroll, and no serious or critical axe violation on the page as it stands beyond KNOWN. */
@@ -311,16 +301,54 @@ for (const [width, height, label] of [[1440, 900, 'desktop'], [390, 844, 'phone'
       }
     });
 
-    // ── Gaps: the step does not exist in the app. Each is listed in D8537 to be filed separately. ──────────────────
-
-    test.skip('GAP (D8537 G2): Account recovery by email returns to the page the person started from', async ({ page }) => {
-      // `/auth/recover` (linked as "Can't sign in? Account recovery") ends every method, the email link included, at
-      // `/account#security` (RecoverPage.jsx), and keeps no `?next=`. There is no `/forgot-password` page: sign-in has
-      // no password. The journey above recovers through the sign-in email link, which does keep the page.
-      await page.goto(`${worker.origin}/auth/recover?next=${encodeURIComponent('/grow/update')}`);
-      expect(new URL(page.url()).searchParams.get('next')).toBe('/grow/update');
-      throw new Error('not built: Account recovery keeps no return destination');
+    // D10246 (#10246, owner answer B, replaces the D8537 G2 skip): Account recovery by email returns to the page the
+    // person started from when a safe local `next` was kept, otherwise to Account > Security.
+    test('Account recovery by email → back on the page the person started from', async ({ page, browser }) => {
+      const email = `recovering.${width}@example.test`;
+      worker.addAccount({ email, name: 'Synthetic Founder', role: 'founder' });
+      await page.goto(`${worker.origin}/login?next=${encodeURIComponent('/grow/update')}`);
+      // The sign-in page's recovery link (under "Continue with Email") keeps the page (LoginPage.jsx `recoverHref`).
+      await page.getByRole('button', { name: 'Continue with Email' }).click();
+      await page.getByRole('link', { name: /Account recovery/ }).first().click();
+      await expect.poll(() => new URL(page.url()).searchParams.get('next'), { timeout: 15_000 }).toBe('/grow/update');
+      expect(pathOf(page)).toBe('/auth/recover');
+      await recoverByEmail(page, email);
+      await pageHolds(page, 'Account recovery, link sent');
+      const link = worker.linkFor(email);
+      expect(new URL(link).pathname).toBe('/auth/recover/email');
+      expect(new URL(link).searchParams.get('next')).toBe('/grow/update');
+      // The link is opened where the inbox is: a browser with nothing kept, so only the link can say where to go
+      // (this tab kept `gvpn:next` from the sign-in page, which would land on the page by another route).
+      const inbox = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce' });
+      try {
+        await controlledBrowser(inbox, worker.origin, CONSENT_VERSION);
+        const tab = await inbox.newPage();
+        await tab.goto(link);
+        await expect.poll(() => pathOf(tab), { timeout: 15_000 }).toBe('/grow/update');
+        await expect(tab.getByRole('heading', { name: 'Share an update' }).first()).toBeVisible({ timeout: 15_000 });
+        expect(await kept(tab)).toBe(null);
+      } finally {
+        await inbox.close();
+      }
     });
+
+    // Anything that is not a local path is dropped on the way, by the page and by the Worker, and recovery ends at
+    // Account > Security, as it does with no `next` at all.
+    for (const [name, next] of [['no next', null], ['another site', 'https://example.com/x'], ['a protocol-relative host', '//example.com/x'], ['a backslash host', '/\\example.com/x']]) {
+      test(`Account recovery by email with ${name} → Account > Security`, async ({ page }) => {
+        const email = `recovering.${width}.${name.replace(/\W+/g, '-')}@example.test`;
+        worker.addAccount({ email, name: 'Synthetic Founder', role: 'founder' });
+        await page.goto(`${worker.origin}/auth/recover${next === null ? '' : `?next=${encodeURIComponent(next)}`}`);
+        await recoverByEmail(page, email);
+        const start = worker.requests.find((r) => r.path === '/api/auth/recover/email/start');
+        expect(start?.body).toEqual({ email });
+        const link = worker.linkFor(email);
+        expect(new URL(link).searchParams.has('next')).toBe(false);
+        await page.goto(link);
+        await expect.poll(() => pathOf(page), { timeout: 15_000 }).toBe('/account');
+        expect(new URL(page.url()).hash).toBe('#security');
+      });
+    }
   });
 }
 
@@ -352,6 +380,67 @@ async function sendNewLinkFromHere(page, worker, email) {
   await expect(page.getByRole('heading', { level: 1, name: 'Check your email' })).toBeFocused();
   return worker.linkFor(email);
 }
+
+// One repeatable offline journey per member lane (#8680 with #8687): sign up from the lane's link, land on setup,
+// leave, and come back through /login's email link, whose Send waits for the verification check (D8687). The
+// local Worker and the stand-in Turnstile are this file's; no mailbox, no preview, no territory. The live
+// mailbox run (#8680 steps 2-5) and the populated territory (#8688) stay with their owners.
+test.describe('one offline journey per member lane: sign up, set up, leave, sign back in (#8680, #8687)', () => {
+  test.use({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
+  test.setTimeout(120_000);
+  let worker;
+  test.beforeEach(async ({ context }) => {
+    worker = await startLocalWorker({ handle: answers });
+    await controlledBrowser(context, worker.origin, CONSENT_VERSION);
+  });
+  test.afterEach(async ({ page }) => {
+    if (!page.isClosed()) await page.unrouteAll({ behavior: 'ignoreErrors' });
+    await worker?.close();
+  });
+
+  for (const { lane, role } of SIGNUP_LANES) {
+    test(`${lane}: the lane's sign-up link, setup, and back in through the readiness-gated link, one request each`, async ({ page }) => {
+      const email = `journey.${lane}@example.test`;
+      const starts = () => worker.requests.filter((r) => r.path === '/api/auth/magic/start' && r.body?.email === email);
+      // 1. The lane's sign-up link: one signup email, an exploring account that keeps the lane.
+      await page.goto(`${worker.origin}/register?lane=${lane}`);
+      await page.getByLabel('Full Name', { exact: true }).fill(`Synthetic ${lane}`);
+      await page.getByLabel('Email', { exact: true }).fill(email);
+      await page.getByRole('button', { name: 'Email me a link to create my account', exact: true }).click();
+      await expect.poll(() => worker.outbox.filter((m) => m.to === email).length).toBe(1);
+      expect(worker.outbox.find((m) => m.to === email).purpose).toBe('signup');
+      expect(worker.account(email)).toMatchObject({ role: 'exploring', suggested_role: role });
+      // 2. Its link, through /dashboard?magic=ok, settles on setup, signed in as this member.
+      await page.goto(worker.linkFor(email));
+      await expect.poll(() => pathOf(page), { timeout: 15_000 }).toBe('/onboarding');
+      await expect(page.getByRole('heading', LICENCE_PICKER)).toBeVisible({ timeout: 15_000 });
+      expect(await signedInAs(page)).toBe(email);
+      // 3. Leave: another browser, as far as the app can tell.
+      await page.evaluate(() => localStorage.removeItem('user'));
+      await page.goto('about:blank');
+      await page.context().clearCookies();
+      // 4. Back in through /login's link step: the line says who acts, Send waits for the check, one request.
+      await page.goto(`${worker.origin}/login?step=link`);
+      await expect(page.getByRole('heading', { level: 1, name: 'Email me a sign-in link' })).toBeVisible();
+      await expect(page.locator('#signin-readiness')).toHaveText('Ready · Check passed. You can send the link.');
+      await expect(page.getByText(/complete the verification challenge/i)).toHaveCount(0);
+      await page.getByLabel('Email', { exact: true }).fill(email);
+      await page.getByRole('button', { name: 'Send sign-in link', exact: true }).click();
+      await expect(page.getByRole('heading', { level: 1, name: 'Check your email' })).toBeFocused();
+      // One request for the sign-up (sent by /register, purpose signup) and exactly one for this sign-in.
+      expect(starts().map((r) => r.body?.purpose ?? 'signin')).toEqual(['signup', 'signin']);
+      expect(worker.outbox.filter((m) => m.to === email).map((m) => m.purpose)).toEqual(['signup', 'signin']);
+      // 5. The sign-in link lands where setup left off, and a reload keeps it.
+      await page.goto(worker.linkFor(email));
+      await expect.poll(() => pathOf(page), { timeout: 15_000 }).toBe('/onboarding');
+      await expect(page.getByRole('heading', LICENCE_PICKER)).toBeVisible({ timeout: 15_000 });
+      expect(await signedInAs(page)).toBe(email);
+      await page.reload();
+      await expect(page.getByRole('heading', LICENCE_PICKER)).toBeVisible({ timeout: 15_000 });
+      expect(pathOf(page)).toBe('/onboarding');
+    });
+  }
+});
 
 test.describe('member sign-up links (#8680)', () => {
   test.use({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });

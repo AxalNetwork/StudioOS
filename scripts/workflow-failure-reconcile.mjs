@@ -6,6 +6,7 @@ import { appendFile, readFile, rename, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { reconcileWindow } from '../engineering-notifications/reconcile.mjs';
+import { createIssueCheckpointStore } from './lib/workflowFailureCheckpoint.mjs';
 import { createWorkflowFailureReporter } from './lib/workflowFailureIssues.mjs';
 import { ensureMainRedIssue } from './health-alert-episodes.mjs';
 import { isSuccessfulProductionRun, workflowFailureHints } from './lib/workflowFailureHints.mjs';
@@ -14,6 +15,7 @@ const repository = 'AxalNetwork/StudioOS';
 const base = '/repos/' + repository + '/actions/runs';
 const HOUR = 3_600_000;
 const OVERLAP = 2 * 60_000;
+const COLD_LOOKBACK = 24 * HOUR;
 const failure = new Set(['failure', 'timed_out', 'startup_failure', 'action_required']);
 const positive = n => Number.isSafeInteger(n) && n > 0;
 
@@ -115,11 +117,14 @@ async function writeOutcomeSummary(outcomes, path) {
 
 function validateCheckpoint(state, until) {
   if (state.version !== 1 || !positive(state.until) || state.until > until || (state.auditBefore != null && (!positive(state.auditBefore) || state.auditBefore > until)) || !Array.isArray(state.tracked)) throw new Error('invalid_failure_checkpoint');
+  if (!positive(state.activation) || state.activation > state.until ||
+      (state.recoveryFloor != null && (!positive(state.recoveryFloor) ||
+        state.recoveryFloor < state.activation || state.recoveryFloor > state.until))) throw new Error('invalid_activation_time');
   const tracks = new Map();
   for (const row of state.tracked) {
     if (!positive(row?.id) || tracks.has(row.id) || !Number.isSafeInteger(row.done) || row.done < 0 ||
         typeof row.pending !== 'boolean' || !positive(row.created) || row.created > until) throw new Error('invalid_failure_checkpoint');
-    tracks.set(row.id, row);
+    tracks.set(row.id, { id: row.id, done: row.done, pending: row.pending, created: row.created });
   }
   return tracks;
 }
@@ -144,13 +149,30 @@ async function collectRuns(api, start, end, accept) {
   if (!complete) throw new Error('incomplete_run_window');
 }
 
+function coldRecovery(activation, until) {
+  if (!positive(activation) || activation > until) throw new Error('invalid_activation_time');
+  return { activation, start: Math.max(activation, until - COLD_LOOKBACK) };
+}
+
+function configuredActivation(value) {
+  if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/.test(value ?? '')) throw new Error('checkpoint_activation_not_configured');
+  const timestamp = Date.parse(value);
+  if (!positive(timestamp) || new Date(timestamp).toISOString().replace('.000Z', 'Z') !== value) {
+    throw new Error('invalid_activation_time');
+  }
+  return timestamp;
+}
+
 export async function reconcileFailures(options, state, now) {
   const { api } = options;
   const until = Math.floor(now / 1000) * 1000;
   const tracked = state ? validateCheckpoint(state, until) : new Map();
-  const activation = state?.activation ?? until - HOUR;
-  if (!positive(activation) || activation > until) throw new Error('invalid_activation_time');
-  const start = state ? state.until - OVERLAP : activation;
+  const cold = state ? null : coldRecovery(options.activation, until);
+  const activation = state?.activation ?? cold.activation;
+  // Preserve the cold gap independently of rollout. Historical sweeps can
+  // still observe pre-window creations whose exact attempts finished later.
+  const recoveryFloor = state?.recoveryFloor ?? cold?.start ?? activation;
+  const start = state ? state.until - OVERLAP : cold.start;
   const recent = new Map();
   await collectRuns(api, start, until, run => recent.set(run.id, run));
 
@@ -192,7 +214,7 @@ export async function reconcileFailures(options, state, now) {
     await collectRuns(api, auditStart, auditEnd, run => {
       if (recent.has(run.id)) return;
       if (run.run_attempt > 1 || run.status !== 'completed' ||
-          ((failure.has(run.conclusion) || isSuccessfulProductionRun(run)) && Date.parse(run.updated_at) >= activation)) recent.set(run.id, run);
+          ((failure.has(run.conclusion) || isSuccessfulProductionRun(run)) && Date.parse(run.updated_at) >= recoveryFloor)) recent.set(run.id, run);
     });
   }
 
@@ -203,24 +225,24 @@ export async function reconcileFailures(options, state, now) {
     let done = prior?.done ?? 0;
     const pending = run.status !== 'completed';
     const completedAttempts = run.run_attempt - (pending ? 1 : 0);
-    // Old runs can be rerun after activation. Check each exact attempt's completion
-    // timestamp so the reconciliation circuit never files historical pre-rollout bugs.
-    const predatesActivation = created < activation;
+    // Old creations can finish or be rerun within coverage. Apply the
+    // boundary to the exact attempt's completion, not the newest attempt.
+    const predatesCoverage = created < recoveryFloor;
     if (done > completedAttempts) throw new Error('regressed_attempt_history');
     while (done < completedAttempts) {
       const attempt = done + 1;
       const exact = attempt === run.run_attempt ? run : checkRun(
         await api(base + '/' + run.id + '/attempts/' + attempt), run.id, attempt);
       if (exact.status !== 'completed') throw new Error('previous_attempt_not_terminal');
-      if (predatesActivation && !Number.isFinite(Date.parse(exact.updated_at))) throw new Error('unverified_completion_time');
-      if (!predatesActivation || Date.parse(exact.updated_at) >= activation) {
+      if (predatesCoverage && !Number.isFinite(Date.parse(exact.updated_at))) throw new Error('unverified_completion_time');
+      if (!predatesCoverage || Date.parse(exact.updated_at) >= recoveryFloor) {
         await reportAttempt(options, run.id, attempt, exact);
       }
       done = attempt;
     }
     tracked.set(run.id, { id: run.id, created, done, pending });
   }
-  return { version: 1, activation, until, auditBefore: auditStart - 1000, tracked: [...tracked.values()].filter(row => row.pending || row.created >= until - OVERLAP) };
+  return { version: 1, activation, ...(recoveryFloor > activation ? { recoveryFloor } : {}), until, auditBefore: auditStart - 1000, tracked: [...tracked.values()].filter(row => row.pending || row.created >= until - OVERLAP) };
 }
 
 export function requestedAttempts({ ATTEMPTS, RUN_ID, RUN_ATTEMPT }) {
@@ -275,14 +297,59 @@ async function main(env) {
     if (errors) throw new Error('incomplete_dispatched_batch');
     return;
   }
-  let state;
-  try { state = JSON.parse(await readFile(env.CURSOR_FILE, 'utf8')); }
-  catch (error) { if (error.code !== 'ENOENT') throw error; }
-  if (!state) console.warn('::warning::No saved workflow-failure checkpoint. Reconciling the most recent hour of created runs.');
-  const next = await reconcileFailures(options, state, Date.now());
-  await writeOutcomeSummary(outcomes, env.GITHUB_STEP_SUMMARY);
+  await runScheduledReconciliation(options, outcomes, env, Date.now());
+}
+
+export async function runScheduledReconciliation(options, outcomes, env, now) {
+  const summary = env.GITHUB_STEP_SUMMARY;
+  const reportGap = async (level, message) => {
+    console[level]('::' + level.replace('warn', 'warning') + '::' + message);
+    if (summary) await appendFile(summary, '### Workflow failure checkpoint\n\n' + message + '\n\n');
+  };
+  let store, durable, state;
+  try {
+    store = createIssueCheckpointStore({
+      api: options.api, repository, issueNumber: env.WORKFLOW_FAILURE_STATE_ISSUE,
+    });
+    durable = await store.read();
+    state = durable?.state;
+    if (!durable) {
+      try { state = JSON.parse(await readFile(env.CURSOR_FILE, 'utf8')); }
+      catch (error) { if (error.code !== 'ENOENT') throw error; }
+    }
+    if (state !== undefined) {
+      const until = Math.floor(now / 1000) * 1000;
+      if (!state || !positive(state.activation) || state.activation > state.until) throw new Error('invalid_activation_time');
+      validateCheckpoint(state, until);
+    }
+  } catch (error) {
+    await reportGap('error', 'The workflow failure checkpoint could not be read or verified. Coverage since the last complete scan is unknown through ' + new Date(now).toISOString() + '. No checkpoint was advanced.');
+    throw error;
+  }
+  let activation;
+  if (!state) {
+    let gap = 'No workflow failure checkpoint is available. The last complete scan time is unknown.';
+    try {
+      activation = configuredActivation(env.WORKFLOW_FAILURE_ACTIVATION);
+      const { start } = coldRecovery(activation, Math.floor(now / 1000) * 1000);
+      const at = value => new Date(value).toISOString();
+      gap += ' Planned recovery scans creations from ' + at(start) + ' through ' + at(Math.floor(now / 1000) * 1000) + '.';
+      if (start > activation) gap += ' Potentially uncovered completion interval: [' + at(activation) + ', ' + at(start) + ').';
+    } catch {
+      gap += ' The fixed rollout time is missing or invalid. Coverage is unverified through ' + new Date(now).toISOString() + '. No checkpoint was advanced.';
+      await reportGap('error', gap);
+      await store.alertGap(gap);
+      throw new Error('invalid_checkpoint_recovery_configuration');
+    }
+    await reportGap('warn', gap);
+    await store.alertGap(gap);
+  }
+  const next = await reconcileFailures({ ...options, activation }, state, now);
+  await writeOutcomeSummary(outcomes, summary);
+  await store.write(durable, next);
   await writeFile(env.CURSOR_FILE + '.tmp', JSON.stringify(next), { mode: 0o600 });
   await rename(env.CURSOR_FILE + '.tmp', env.CURSOR_FILE);
+  if (env.GITHUB_OUTPUT) await appendFile(env.GITHUB_OUTPUT, 'checkpoint_saved=true\n');
   console.log('Reconciled through ' + new Date(next.until).toISOString() + ', tracking ' + next.tracked.filter(row => row.pending).length + ' unfinished runs.');
 }
 

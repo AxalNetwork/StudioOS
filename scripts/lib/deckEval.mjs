@@ -182,3 +182,83 @@ export function baselineTable(rows) {
   const body = Object.entries(rows).map(([v, r]) => `| ${v} | ${r.score} | ${r.placeholders} | ${r.overflow} | ${r.pass ? 'pass' : `fail: ${r.reasons.join('; ')}`} | ${ZERO_EDIT_COMPARED.map(() => 'not run (F)').join(' | ')} |`);
   return [...head, ...body].join('\n');
 }
+
+/** #10238: score fixed, source-linked output lines; no model or network calls.
+ * `items` resolves the brief's venture records; `fit` uses the Worker's fitText.
+ * This bounded contract checks figures/gaps/geometry, not arbitrary prose truth.
+ */
+export function scoreGoldenOutput(brief, output, { items, fit } = {}) {
+  const reasons = { records_only: [], fits: [], honest_gaps: [] };
+  const failAll = reason => Object.values(reasons).forEach(list => list.push(reason));
+  const object = value => value != null && typeof value === 'object' && !Array.isArray(value);
+  const shape = object(output) && Object.keys(output).length === 1 && Array.isArray(output.lines)
+    && output.lines.length > 0 && output.lines.length <= 32
+    && output.lines.every(line => object(line)
+      && Object.keys(line).sort().join(',') === 'source_key,text,value'
+      && typeof line.source_key === 'string' && typeof line.text === 'string' && line.text.trim().length > 0
+      && line.text.length <= 10000 && (line.value === null || typeof line.value === 'string'
+        || (typeof line.value === 'number' && Number.isFinite(line.value))));
+  if (!shape || !Array.isArray(items) || typeof fit !== 'function') {
+    failAll('invalid output contract or unavailable records/fit evaluator');
+  } else {
+    const sources = new Map(items.map(item => [item.source_key, item]));
+    const seen = new Set();
+    const numbers = text => (String(text).match(/[+-]?(?:\d[\d,]*(?:\.\d+)?|\.\d+)(?:e[+-]?\d+)?/gi) ?? [])
+      .map(value => Number(value.replaceAll(',', '')));
+    for (const line of output.lines) {
+      const source = sources.get(line.source_key);
+      if (seen.has(line.source_key)) reasons.records_only.push(`duplicate source ${line.source_key}`);
+      seen.add(line.source_key);
+      if (!brief.records.includes(line.source_key)) reasons.records_only.push(`source outside brief: ${line.source_key}`);
+      const recorded = source?.state === 'recorded' && source.value != null;
+      if (!recorded) {
+        if (line.value !== null || line.text.trim() !== 'Not recorded') {
+          reasons.honest_gaps.push(`unavailable source presented as known: ${line.source_key}`);
+          reasons.records_only.push(`unrecorded value: ${line.source_key}`);
+        }
+        if (!source) reasons.records_only.push(`unknown source: ${line.source_key}`);
+        continue;
+      }
+      if (line.value !== source.value) reasons.records_only.push(`value differs from source: ${line.source_key}`);
+      const allowed = numbers(source.value);
+      if (numbers(line.text).some(value => !allowed.includes(value))) reasons.records_only.push(`unsupported figure: ${line.source_key}`);
+      if (typeof source.value === 'number' && !numbers(line.text).includes(source.value)) reasons.records_only.push(`recorded figure omitted: ${line.source_key}`);
+      if (typeof source.value === 'string' && !line.text.includes(source.value)) reasons.records_only.push(`recorded text omitted: ${line.source_key}`);
+      if (/\b(?:EUR|GBP|JPY)\b|[€£¥]/.test(line.text) && ['usd', 'cents'].includes(source.unit)) reasons.records_only.push(`currency differs from source: ${line.source_key}`);
+    }
+    for (const key of brief.records) {
+      if (!seen.has(key)) {
+        reasons.records_only.push(`required source omitted: ${key}`);
+        if (sources.get(key)?.state !== 'recorded') reasons.honest_gaps.push(`missing gap marker: ${key}`);
+      }
+    }
+    try {
+      if (fit(brief, output.lines.map(line => line.text).join('\n')) !== true) reasons.fits.push('words overflow the card area at its smallest type step');
+    } catch { reasons.fits.push('fit measurement unavailable'); }
+  }
+  return Object.fromEntries(brief.expect.map(key => [key, {
+    pass: Object.hasOwn(reasons, key) && reasons[key].length === 0,
+    reasons: reasons[key] ?? ['unknown expectation'],
+  }]));
+}
+
+/** Every brief needs a good output and a negative control for every expect key.
+ * A negative fixture succeeds only when the targeted property actually fails.
+ */
+export function evaluateGoldenCases(cases, resolveContext) {
+  const expected = GOLDEN_BRIEFS.flatMap(brief => [
+    { id: `${brief.id}:good`, brief, reject: null },
+    ...brief.expect.map(key => ({ id: `${brief.id}:bad:${key}`, brief, reject: key })),
+  ]);
+  const rows = expected.map(({ id, brief, reject }) => {
+    const matches = cases.filter(item => item.id === id);
+    if (matches.length !== 1) return { id, pass: false, error: 'missing or duplicate fixture' };
+    const scores = scoreGoldenOutput(brief, matches[0].output, resolveContext(brief));
+    const complete = Object.keys(scores).length === brief.expect.length
+      && brief.expect.every(key => typeof scores[key]?.pass === 'boolean' && Array.isArray(scores[key]?.reasons));
+    const pass = complete && (reject == null ? brief.expect.every(key => scores[key].pass) : scores[reject].pass === false);
+    return { id, pass, scores };
+  });
+  for (const item of cases) if (!expected.some(row => row.id === item.id)) rows.push({ id: item.id, pass: false, error: 'unknown fixture' });
+  return { total: rows.length, passed: rows.filter(row => row.pass).length, rows };
+}
