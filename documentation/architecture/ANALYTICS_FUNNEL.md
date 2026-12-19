@@ -96,8 +96,41 @@ the actual interval shown on the clicked card, including a monthly fallback
 when yearly billing is unavailable. Models, contact links, current-plan
 management, and automatic checkout reopening do not count as selections.
 The Worker stores only the three allowed pricing properties. A selection is
-an intent signal. Use the existing anonymous ID to measure subsequent browser
-events within a fixed window, and use billing records separately for payment.
+an intent signal. Use billing records separately for payment.
+
+### Pricing selection share (D10452)
+
+The one tested definition is `cloudflare-worker/src/services/pricingSelectionCohort.ts`
+(`pricingSelection`, read by `readPricingSelection`):
+
+- **Browser.** One `anon_id`. A row with no `anon_id` belongs to no browser and is
+  reported apart as `unusable_rows`, never counted as a browser.
+- **Enrolled.** A browser whose **first** `pricing_view` falls in the enrolment
+  interval `[start, end)`. Duplicate views count once.
+- **Selected.** An enrolled browser with a `pricing_plan_selected` at or after that
+  first view and **less than 24 hours** after it. A later view does not restart the
+  24 hours; a selection before the first view does not count; duplicates count once.
+- **Time** is the server's `created_at`, never `client_ts`.
+- **Audience.** Optional: only rows whose `props.audience` is that pricing tab.
+- **Maturity.** Until `end + 24 hours` the answer is `window_open`, with no count at
+  all. An interval starting before the 180-day purge floor is refused as `purged`.
+  A read that fails is `unreadable` with its reason, never 0.
+- **Label.** Every answer carries it: browser intent among consented browsers only;
+  not sign-up, not payment, and not a share of all visitors.
+
+There is no route or page for it. Until one exists, run the reader's own statement
+(`PRICING_SELECTION_SQL`, printed here verbatim; bind the interval start and
+`end + 24 hours` as `YYYY-MM-DD HH:MM:SS` UTC) by the manual path below, and apply
+the rules above to its rows:
+
+```sql
+SELECT event, anon_id, created_at,
+       CASE WHEN json_valid(props) THEN json_extract(props, '$.audience') END AS audience
+  FROM funnel_events
+ WHERE event IN ('pricing_view', 'pricing_plan_selected')
+   AND created_at >= ? AND created_at < ?
+ ORDER BY created_at, id
+```
 
 ```
 landing_view
@@ -176,10 +209,15 @@ npx wrangler d1 execute studioos --remote \
 
 ## Baseline: server-side signup funnel from `activity_logs`
 
-`funnel_events` starts empty (and only counts consented visitors). The
-authoritative server-side baseline — registrations, verifications, sign-ins —
-lives in `activity_logs` and predates this instrumentation. Compare the two to
-estimate consent-rate and to sanity-check funnel numbers:
+`funnel_events` counts **consented browsers** only: each row is a browser
+that granted analytics consent, keyed by a random `anon_id`. `activity_logs`
+counts **accounts**: registrations, verifications and sign-ins, recorded
+server-side for every account and predating this instrumentation. They are
+two populations. Report them side by side, each under its own name, to
+sanity-check that both series move; their ratio is **not a consent-rate
+estimate** (a browser is not an account, and one person may be several of
+either), and payments, which are account records, are never divided by a
+consented-browser count. The account series:
 
 ```bash
 npx wrangler d1 execute studioos --remote --command "
@@ -202,3 +240,7 @@ Run with the same Node 22 PATH export used for deploys — see `replit.md`.)
 - No third-party analytics (GA, PostHog, …) — first-party only.
 - No dashboards — SQL over `funnel_events` via `wrangler d1 execute`.
 - No user-level identity stitching: `anon_id` is never joined to `users`.
+  `cloudflare-worker/test/funnel_no_identity_join_10452.test.ts` fails if
+  `funnel_events` gains an account, email, IP or phone column, if Worker SQL
+  names it beside an account table or compares `anon_id` to an account column,
+  or if a file outside its allow-list reads the table.

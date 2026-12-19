@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Evidence revision · states</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#6d28d9}a:hover{color:#5b21b6}
+.lt{--bg:#f4f3f7;--card:#ffffff;--raised:#f8f7fb;--ink:#18181b;--mu:#5f5a6b;--hair:#e4e2ea;--hair2:#bdb8c8;--vi:#7c3aed;--vt:#6d28d9;--lav:#f4f0fe;--lavE:#b9a3f3;--pos:#047857;--posBg:#ecfdf5;--neg:#b91c1c;--negBg:#fef2f2;--amT:#92400e;--amBg:#fffbeb;--amE:#d97706;--skel:#e4e2ea}
+.cv{font-family:'Space Grotesk',system-ui,sans-serif;background:var(--bg);color:var(--ink);font-size:13px;line-height:1.45;font-variant-numeric:tabular-nums;overflow:hidden;box-sizing:border-box;position:relative}
+.cv *{box-sizing:border-box}.cv h1,.cv h2,.cv h3,.cv p,.cv ul,.cv ol,.cv dl,.cv dd{margin:0;padding:0}.cv ul,.cv ol{list-style:none}
+.cv a{color:var(--vt);text-decoration:none;font-weight:700}.cv :focus-visible{outline:2px solid var(--vi);outline-offset:2px}
+.mo{font-family:'Roboto Mono',ui-monospace,monospace}.mu{color:var(--mu)}.eye{font:700 10px 'Roboto Mono',monospace;letter-spacing:.07em;text-transform:uppercase;color:var(--mu)}
+.cd{background:var(--card);border:1px solid var(--hair);border-radius:12px;padding:14px 16px;display:flex;flex-direction:column;gap:9px;min-width:0}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:36px;padding:0 14px;border-radius:9px;font:700 13px 'Space Grotesk',sans-serif;white-space:nowrap;border:1px solid var(--hair2);background:var(--card);color:var(--ink)}
+.cv a.btn{color:var(--ink)}.btn.p{background:#7c3aed;border-color:#7c3aed;color:#fff}.btn.off{background:var(--raised);border:1px dashed var(--hair2);color:var(--mu);cursor:not-allowed}
+.ch{display:inline-flex;align-items:center;gap:5px;min-height:22px;padding:0 8px;border-radius:6px;font:700 11px 'Roboto Mono',monospace;border:1px solid var(--hair2);color:var(--ink);background:var(--card);white-space:nowrap}
+.ch.ok{border-color:var(--pos);color:var(--pos);background:var(--posBg)}.ch.am{border-color:var(--amE);color:var(--amT);background:var(--amBg)}.ch.ng{border-color:var(--neg);color:var(--neg);background:var(--negBg)}.ch.vi{border-color:var(--lavE);color:var(--vt);background:var(--lav)}
+.ch.ds{border-style:dashed}.ch.dt{border-style:dotted;border-width:2px}.ch.db{border-style:double;border-width:3px}.ch.dn{border-width:2px;border-color:var(--ink)}
+.dia{display:inline-flex;align-items:center;gap:4px;padding:1px 7px;border:1px dashed var(--vi);border-radius:5px;font:700 10.5px 'Roboto Mono',monospace;color:var(--vt);background:var(--lav);white-space:nowrap}
+.sk{display:block;height:12px;border-radius:6px;background:var(--skel)}.hd{display:flex;justify-content:space-between;align-items:center;gap:8px}.hd b{font-size:14px}.wh{font-size:11.5px;color:var(--mu);border-top:1px solid var(--hair);padding-top:7px}
+</style>
+</helmet>
+<div class="cv lt" style="width:1440px;height:830px;padding:36px 44px;display:flex;flex-direction:column;gap:18px">
+  <header style="display:flex;flex-direction:column;gap:6px"><span class="eye">RVD-21 · States · Platform States (D5129)</span><h1 style="font-size:24px;font-weight:800;letter-spacing:-.02em">Each state has its own word, glyph and border, so none reads as another</h1><p class="mu" style="max-width:1100px">Loading, empty, Not recorded, Unreadable, denied, stale and retry, plus the three rules from the acceptance criteria: an interrupted attempt resumes from its own revision, a missed later case stays unobserved, and an untimed attempt never gains a deadline. Each card names where it appears.</p></header>
+  <div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;align-items:stretch">
+    <section class="cd" aria-busy="true" aria-labelledby="s1"><div class="hd"><b id="s1">Loading</b><span class="ch ds">… Loading</span></div><span class="sk" style="width:70%"></span><span class="sk" style="width:90%"></span><span class="sk" style="width:55%"></span><p class="mu" style="font-size:12px">Skeletons hold the layout. Screen readers hear “Loading the attempt” once.</p><p class="wh">RVD-01 to 05, every card</p></section>
+    <section class="cd" aria-labelledby="s2"><div class="hd"><b id="s2">Empty · nothing to rate</b><span class="ch">∅ None</span></div><p>No attempts are waiting for your rating in [Evidence correction practicum].</p><p class="mu" style="font-size:12px">A real count of zero, read successfully. Not the same as a failed read.</p><p class="wh">Learners tab, assessor</p></section>
+    <section class="cd" aria-labelledby="s3"><div class="hd"><b id="s3">Not recorded</b><span class="ch ds">— Not recorded</span></div><p>Assistance: not recorded for this attempt.</p><p class="mu" style="font-size:12px">The attempt predates declarations. It is never shown as “None”. <span class="dia">◇ #10658</span></p><p class="wh">RVD-03, RVD-05 conditions</p></section>
+    <section class="cd" aria-labelledby="s4"><div class="hd"><b id="s4">Unreadable</b><span class="ch ng db">≋ Unreadable</span></div><p>Revision r2 is stored but cannot be shown.</p><p class="mu" style="font-size:12px">Rating is blocked: an assessor cannot rate what they cannot read. Nothing is scored as Zero.</p><p class="wh">RVD-04 work column</p></section>
+    <section class="cd" aria-labelledby="s5"><div class="hd"><b id="s5">Unavailable · retry</b><span class="ch ng">! Unavailable</span></div><p>The ratings could not be read. That is not the same as none.</p><div style="display:flex;gap:8px;align-items:center"><button type="button" class="btn">Retry</button><span class="mo mu" style="font-size:11.5px">tried 16:05</span></div><p class="wh">RVD-05 table</p></section>
+    <section class="cd" aria-labelledby="s6"><div class="hd"><b id="s6">Denied</b><span class="ch dn">⊘ Refused</span></div><p>You are not an assigned admin of this program, so this learner’s work is not shown.</p><p style="font-size:12px">The read was refused. That is not a claim that nothing is recorded.</p><p class="mu" style="font-size:12px">Matches main: a plain Admin reads only work in programs assigned to them.</p><p class="wh">RVD-04, RVD-05</p></section>
+    <section class="cd" aria-labelledby="s7"><div class="hd"><b id="s7">Stale</b><span class="ch am ds">◷ Stale · [2 days]</span></div><p>The case was corrected again ([v3]) after this attempt.</p><p class="mu" style="font-size:12px">This rating stays tied to [v2], the version the learner answered. <a href="RvdA1.dc.html">Open [v3]</a></p><p class="wh">RVD-04 header</p></section>
+    <section class="cd" aria-labelledby="s8"><div class="hd"><b id="s8">Submit failed · retry</b><span class="ch ng ds">✕ Not saved</span></div><p>Your rating was not saved. Nothing was sent, and [Rater B]’s rating stays sealed.</p><div style="display:flex;gap:8px;align-items:center"><button type="button" class="btn p">Retry submit</button><span class="mo mu" style="font-size:11.5px">your choices kept</span></div><p class="wh">RVD-04 footer</p></section>
+    <section class="cd" aria-labelledby="s9"><div class="hd"><b id="s9">Interrupted · resumes</b><span class="ch vi">↺ Resumed</span></div><p>Back at your own revision r2, saved 14:10, not at a blank answer.</p><p class="mu" style="font-size:12px">Counted as one retry. <span class="dia">◇ #8288 resume</span></p><p class="wh">RVD-02, RVD-12</p></section>
+    <section class="cd" aria-labelledby="s10"><div class="hd"><b id="s10">Untimed</b><span class="ch">∞ No deadline</span></div><p>This attempt is untimed. No countdown, due date or late mark is ever added.</p><p class="mu" style="font-size:12px">Matches main: only a timed exam has a server deadline.</p><p class="wh">RVD-01 to 03 header</p></section>
+    <section class="cd" aria-labelledby="s11"><div class="hd"><b id="s11">Incomplete · not rounded</b><span class="ch am">◔ Incomplete</span></div><p>4 of 5 criteria adjudicated. Mastery is not claimed until all five are.</p><div style="display:flex;flex-direction:column;gap:6px"><button type="button" class="btn off" aria-disabled="true" aria-describedby="s11r">Record adjudicated score</button><span id="s11r" class="mu" style="font-size:12px">Adjudicate Test design first (4 of 5).</span></div><p class="wh">RVD-05 footer</p></section>
+    <section class="cd" aria-labelledby="s12"><div class="hd"><b id="s12">Missed later case</b><span class="ch dt">○ Not observed</span></div><p>The fresh case closed on [Fri 15 Jan 2027] unanswered.</p><p class="mu" style="font-size:12px">Delayed transfer stays Not observed. Not Zero, not failed; mastery on the first case is unchanged.</p><p class="wh">RVD-03, RVD-13 record</p></section>
+  </div>
+  <p class="mu" style="font-size:12px">Flow: <a href="Main.dc.html">RVD-00 overview</a> · <a href="RvdL2.dc.html">resume into RVD-02</a> · <a href="RvdA11y.dc.html">RVD-22 accessibility</a></p>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":830}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

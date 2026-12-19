@@ -41,6 +41,7 @@ import {
 import { refuse } from '../util/refusal';
 import { planSubscriptionKey, planSwapKey } from '../util/stripeKey';
 import { assertStripeMoneyKind, type StripeMoneyKind } from '../services/moneyRails';
+import { invoiceClientSecret } from '../services/stripeInvoiceShape';
 
 // Epic 6 — Market Intel Pro billing surface.
 //
@@ -84,14 +85,15 @@ export function stripePathOf(path: string): string {
 }
 
 /**
- * D8510 (#8510): the Stripe API version every platform call names. Unset
- * (null) until the owner reads the account's default version in Stripe
- * Workbench and posts it on #8510; while unset no `Stripe-Version` header is
- * sent, which is the behaviour before D8510. Never set to a guess: the
- * value, the invoice fixtures (`test/stripe_api_version_8510.test.ts`) and
- * the webhook destination's version move together in one reviewed change.
+ * D8510 (#8510): the Stripe API version every platform call names: the
+ * account's default and the live webhook destination's version, both read in
+ * Stripe Workbench on 2026-12-15 and recorded on #8510 and #8512. Never set to
+ * a guess: the value, the invoice fixtures (`test/stripe_api_version_8510.test.ts`)
+ * and the webhook destination's version move together in one reviewed change.
+ * `dahlia` is post-Basil, so invoice payments are read through
+ * `services/stripeInvoiceShape.ts` (`payments`, `confirmation_secret`).
  */
-export const STRIPE_API_VERSION: string | null = null;
+export const STRIPE_API_VERSION: string | null = '2026-04-22.dahlia';
 
 /** The version header for `version`, or none when it is unset. Pure. */
 export function stripeVersionHeaders(version: string | null = STRIPE_API_VERSION): Record<string, string> {
@@ -799,7 +801,9 @@ billing.post('/plan/checkout', async (c) => {
     'items[0][quantity]': '1',
     payment_behavior: 'default_incomplete',
     'payment_settings[save_default_payment_method]': 'on_subscription',
-    'expand[0]': 'latest_invoice.payment_intent',
+    // D8510 part 2: Basil removed `Invoice.payment_intent`; the first invoice's client secret is its
+    // `confirmation_secret` (the default PaymentIntent's). Expanding `latest_invoice.payment_intent` is refused on `dahlia`.
+    'expand[0]': 'latest_invoice.confirmation_secret',
     'metadata[kind]': 'plan',
     'metadata[plan_group]': group,
     'metadata[user_id]': String(user.id),
@@ -810,9 +814,9 @@ billing.post('/plan/checkout', async (c) => {
   try {
     const sub = await stripeCall<{
       id: string; status: string;
-      latest_invoice?: { payment_intent?: { client_secret?: string } };
+      latest_invoice?: unknown;
     }>(c.env, '/subscriptions', subParams, { moneyKind: 'platform_plan', idempotencyKey: planSubscriptionKey(user.uid, priceId) });
-    const clientSecret = sub.latest_invoice?.payment_intent?.client_secret;
+    const clientSecret = invoiceClientSecret(sub.latest_invoice);
     if (!clientSecret) {
       // Zero-due first invoice (e.g. a trial) → already active/trialing.
       if (sub.status === 'active' || sub.status === 'trialing') {
@@ -1769,6 +1773,15 @@ async function handleStripeEvent(
     }
     case 'customer.subscription.updated':
     case 'customer.subscription.created': {
+      // D9857 (#9857): an event for a subscription that has already ended
+      // changes nothing, whatever order it arrives in. A deletion clears the
+      // subscription id from the member's row, so without this a late, older
+      // `updated` matched the row by customer and gave the paid tier back.
+      {
+        const sid = typeof obj.id === 'string' ? obj.id : null;
+        const { hasSubscriptionEnded } = await import('../services/subscriptionEnds');
+        if (sid && await hasSubscriptionEnded(env, sid)) return;
+      }
       // D783: what the member pays for this plan, for its AI allowance. Never fails the webhook.
       // D4703: ordered by the event's own `created`, so a late older event cannot overwrite a newer amount.
       try { await recordSubscriptionAmount(env, obj, { isPlan, isTier, isInvestor }, typeof event.created === 'number' ? event.created : null); }
@@ -2025,6 +2038,10 @@ async function handleStripeEvent(
       const customer = obj.customer as string | null;
       const subId = obj.id as string | null;
       if (!customer || !subId) return;
+      // D9857 (#9857): remembered before the rows are cleared, so a late
+      // created/updated event for this subscription is refused.
+      const { recordSubscriptionEnded } = await import('../services/subscriptionEnds');
+      await recordSubscriptionEnded(env, subId, typeof event.id === 'string' ? event.id : null);
       // D783: a canceled plan gives no allowance. Never fails the webhook.
       try { await markSubscriptionAmountCanceled(env, subId); }
       catch (e) { console.warn('[billing] subscription amount not canceled:', (e as Error).message); }

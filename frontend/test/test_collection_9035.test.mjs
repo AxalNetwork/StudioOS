@@ -409,3 +409,42 @@ test('#10240 limit: a test run inside bash -c or sh -c is not followed, so it fa
     assert.equal(r.code, 1, run);
   }
 });
+
+test('#10240 part 2: a separator inside quotes is text, and a background & ends a command', () => {
+  for (const run of ['echo "done; node --test t/child.test.mjs"', "grep -E 'a|node --test t/child.test.mjs' t/parent.test.mjs", 'echo "a && node --test t/child.test.mjs"', "echo 'x || node t/child.test.mjs'", 'node --test t/parent.test.mjs & echo t/child.test.mjs']) {
+    const { r, child } = childCase({ steps: [PARENT_STEP, ['Quoted', run]] });
+    assert.equal(child, null, run);
+    assert.ok(unrunChild(r), run);
+  }
+  for (const run of ['node --test t/child.test.mjs &', 'echo start & node --test t/child.test.mjs', 'node --test t/child.test.mjs 2>&1 | tee out.log', 'node --test t/child.test.mjs &> out.log', 'echo "a;b"; node --test t/child.test.mjs']) {
+    assert.equal(childCase({ steps: [PARENT_STEP, ['Child', run]] }).child, 'child.yml › kids › Child', run);
+  }
+});
+
+test('#10240 part 2: a runner option whose value it skips, filters by or writes to is not a test the runner runs', () => {
+  // pytest on Python fixtures, so the cases hold unchanged once #10296's pytestCollect reads pytest commands.
+  const py = (run) => check({ 't/test_parent.py': '# parent\n', 't/test_child.py': '# child\n', '.github/workflows/child.yml': childWorkflow([['Py', run]]) }).how.get('t/test_child.py') ?? null;
+  for (const run of ['pytest t/test_parent.py --ignore=t/test_child.py', 'python -m pytest t/test_parent.py --ignore t/test_child.py', 'pytest t/test_parent.py --deselect t/test_child.py', 'pytest t/test_parent.py --junitxml=t/test_child.py']) assert.equal(py(run), null, run);
+  assert.equal(py('pytest --junitxml=out.xml t/test_child.py'), 'child.yml › kids › Py', 'a report option before the file');
+  for (const run of ['npx playwright test t/parent.test.mjs --grep t/child.test.mjs', 'npx playwright test t/parent.test.mjs --output t/child.test.mjs', 'npx vitest run t/parent.test.mjs --exclude t/child.test.mjs', 'npx jest t/parent.test.mjs --testPathIgnorePatterns t/child.test.mjs', 'npx mocha t/parent.test.mjs --ignore t/child.test.mjs', 'npx vitest run t/parent.test.mjs --outputFile=t/child.test.mjs']) {
+    const { r, child } = childCase({ steps: [['Runner', run]] });
+    assert.equal(child, null, run);
+    assert.ok(unrunChild(r), run);
+  }
+  for (const run of ['npx playwright test --reporter=line t/child.test.mjs', 'npx vitest run --reporter dot t/child.test.mjs', 'npx mocha --spec=t/child.test.mjs', 'npx jest -c jest.config.js t/child.test.mjs']) {
+    assert.equal(childCase({ steps: [PARENT_STEP, ['Child', run]] }).child, 'child.yml › kids › Child', run);
+  }
+});
+
+test('#10240 part 2: --ignore-scripts runs no install lifecycle script and no pre/post hook; the named script still runs', () => {
+  const hooked = { prepare: 'node --test t/child.test.mjs', 'unit:x': 'node --test t/parent.test.mjs', 'preunit:x': 'node --test t/child.test.mjs' };
+  for (const run of ['npm ci --ignore-scripts', 'npm install --ignore-scripts', 'npm run unit:x --ignore-scripts', 'npm --ignore-scripts run unit:x']) {
+    const { r, child } = childCase({ steps: [PARENT_STEP, ['Npm', run]], scripts: hooked });
+    assert.equal(child, null, run);
+    assert.ok(unrunChild(r), run);
+  }
+  for (const run of ['npm ci', 'npm run unit:x', 'npm run unit:x -- --ignore-scripts']) {
+    assert.equal(childCase({ steps: [PARENT_STEP, ['Npm', run]], scripts: hooked }).child, 'child.yml › kids › Npm', run);
+  }
+  assert.equal(childCase({ steps: [['Npm', 'npm run child:x --ignore-scripts']], scripts: { 'child:x': 'node --test t/child.test.mjs' } }).child, 'child.yml › kids › Npm', 'the named script itself still runs');
+});

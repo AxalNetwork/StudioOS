@@ -12,7 +12,7 @@ import { join, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
 import { spawnSync } from 'node:child_process';
 import {
-  buildManifest, chunkTables, compareCounts, describe, manifestShapeOk, migrationOrder, verifyBackup,
+  buildManifest, chunkTables, compareCounts, describe, manifestShapeOk, migrationOrder, recoveryPointAge, verifyBackup,
 } from '../../scripts/d1-backup-manifest.mjs';
 
 const SCRIPT = resolve(process.cwd(), 'scripts/d1-backup-manifest.mjs');
@@ -80,11 +80,38 @@ test('verify: a matching backup passes; each way it can be wrong fails closed wi
   assert.equal(await verifyBackup(sqlPath, m, { ...opts, key: 'd1/studioos-db/backup-2026-11-05.sql' }), 'key_mismatch');
   assert.equal(await verifyBackup(sqlPath, m, { ...opts, now: new Date('2026-11-07T22:00:01Z') }), 'stale', '37 h after the export');
   assert.equal(await verifyBackup(sqlPath, m, { ...opts, now: new Date('2026-11-07T22:00:01Z'), maxAgeHours: 48 }), null);
+  // D10259: one rule in whole seconds, and a stamp in the future never keeps a backup fresh.
+  const at = Date.parse(m.exported_at);
+  const after = (sec) => new Date(at + sec * 1000);
+  assert.equal(await verifyBackup(sqlPath, m, { ...opts, maxAgeHours: 30, now: after(108_000) }), null, 'exactly 30 h is fresh');
+  assert.equal(await verifyBackup(sqlPath, m, { ...opts, maxAgeHours: 30, now: after(108_001) }), 'stale', 'one second over 30 h');
+  assert.equal(await verifyBackup(sqlPath, m, { ...opts, maxAgeHours: 30, now: after(-24 * 3600) }), 'exported_in_future', 'stamped 24 h after now');
+  assert.equal(await verifyBackup(sqlPath, m, { ...opts, maxAgeHours: 30, now: after(-300) }), null, '300 s of clock skew is allowed');
+  assert.equal(await verifyBackup(sqlPath, m, { ...opts, maxAgeHours: 30, now: after(-301) }), 'exported_in_future');
+  assert.equal(await verifyBackup(sqlPath, m, { ...opts, db: m.database }), null, 'its own database');
+  assert.equal(await verifyBackup(sqlPath, m, { ...opts, db: 'other-db' }), 'database_mismatch');
   assert.equal(await verifyBackup(sqlPath, { ...m, migrations: { ...m.migrations, last: '999_not_here.sql' } }, opts), 'migration_unknown');
   assert.equal(await verifyBackup(sqlPath, { ...m, migrations: { ...m.migrations, last: '../../etc/passwd' } }, opts), 'migration_unknown');
   for (const bad of [null, {}, { ...m, version: 2 }, { ...m, sha256: 'x' }, { ...m, exported_at: 'yesterday' }, { ...m, tables: [{ name: 'u' }] }]) {
     assert.equal(await verifyBackup(sqlPath, bad, opts), 'manifest_invalid', JSON.stringify(bad)?.slice(0, 60));
   }
+});
+
+test('D10259 recoveryPointAge: the signed age in whole seconds, the same rule for every copy', () => {
+  const now = new Date('2026-12-13T00:00:00Z');
+  const ago = (sec) => new Date(now.getTime() - sec * 1000).toISOString();
+  assert.deepEqual(recoveryPointAge(ago(108_000), now, 30), { state: 'fresh', age_s: 108_000 });
+  assert.deepEqual(recoveryPointAge(ago(108_001), now, 30), { state: 'stale', age_s: 108_001 });
+  assert.deepEqual(recoveryPointAge(ago(111_599), now, 30), { state: 'stale', age_s: 111_599 }, '30 h 59 m 59 s is not 30 h');
+  assert.deepEqual(recoveryPointAge(ago(-300), now, 30), { state: 'fresh', age_s: -300 });
+  assert.deepEqual(recoveryPointAge(ago(-86_400), now, 30), { state: 'future', age_s: -86_400 });
+  assert.equal(recoveryPointAge('yesterday', now, 30).state, 'invalid');
+  assert.equal(recoveryPointAge(ago(10), now, 'x').state, 'invalid');
+  const cli = (args) => spawnSync(process.execPath, [SCRIPT, 'age', ...args], { encoding: 'utf8' });
+  const fresh = cli(['--exported-at', ago(108_000), '--max-age-hours', '30', '--now', now.toISOString()]);
+  assert.deepEqual([fresh.status, fresh.stdout.trim()], [0, 'age_s=108000 state=fresh']);
+  const future = cli(['--exported-at', ago(-86_400), '--max-age-hours', '30', '--now', now.toISOString()]);
+  assert.deepEqual([future.status, future.stdout.trim()], [1, 'age_s=-86400 state=future']);
 });
 
 test('compare: a table whose restored count differs, or that was not counted, is named; counts only', () => {

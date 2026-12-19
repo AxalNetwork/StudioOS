@@ -74,6 +74,8 @@ test('#5460 queue reads a bookmarked scope and pages without showing false zero 
   const calls = [];
   t.mock.method(globalThis, 'fetch', async (raw) => {
     const url = urlOf(raw);
+    // D5457 part 3: the page's release checks are their own read (deal_queue_readiness_5457_p3 covers them).
+    if (url.pathname === '/api/admin/deals/queue/readiness') return Response.json({ items: [] });
     calls.push(url.pathname + url.search);
     assert.equal(url.pathname, '/api/admin/deals');
     if (url.searchParams.has('cursor')) return bad(503, 'down');

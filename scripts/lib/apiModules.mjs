@@ -451,11 +451,16 @@ class MiniParser {
         case 'import':
           if (this.is('(', 1) || this.is('.', 1)) break;
           this.next();
-          while (this.peek() && this.peek().type !== 'string') this.next();
+          // #10237: `import { request as r }` binds the client under another name; record it so `r(…)` is read.
+          const requestAliases = [];
+          while (this.peek() && this.peek().type !== 'string') {
+            if (this.is('request') && this.is('as', 1) && this.peek(2)?.type === 'name') requestAliases.push(this.peek(2).value);
+            this.next();
+          }
           this.next();
           if (this.is('with') || this.is('assert')) { this.next(); this.next(); this.i = this.closing(this.i - 1) + 1; }
           this.endOfStatement();
-          return this.node('ImportDeclaration', t, {});
+          return this.node('ImportDeclaration', t, { requestAliases });
         case 'export': {
           this.next();
           if (this.eat('default')) {
@@ -956,6 +961,7 @@ export function analyzeClientCalls(src, file = '<source>') {
   // #10237 (adversarial review): names that hold the client, uses of it the walk cannot follow, and names whose
   // object is changed after it is built. Read by name across the module, which over-reports rather than guesses.
   const requestNames = new Set(['request']);
+  for (const stmt of ast.body) if (stmt.type === 'ImportDeclaration') for (const alias of stmt.requestAliases ?? []) requestNames.add(alias);
   for (let grew = true; grew;) {
     grew = false;
     (function find(n) {

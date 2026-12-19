@@ -57,6 +57,7 @@ import {
   resolveMcpClient, revokeMcpConnection, toolFingerprint, MCP_AUTH_TYPE, MCP_DEADLINE_MS, MCP_MAX_BODY_BYTES,
   type McpAuthServer, type McpCredentials, type McpFetch, type McpRegisteredClient, type McpSession, type McpToolDrift,
 } from './mcpClient';
+import { checkMcpArguments } from './mcpArgs';
 import { DeadlineExceeded, withDeadline } from '../util/deadline';
 
 export const CUSTOM_CALLBACK_PATH = '/api/connectors/custom/oauth/callback';
@@ -79,7 +80,10 @@ export type CustomMcpErrorCode =
   | 'url_refused' | 'host_private' | 'host_unresolved' | 'discovery_failed' | 'not_found' | 'tool_not_listed'
   | 'tool_writes' | 'tool_not_approved' | 'too_many_tools' | 'unreachable' | 'unauthorized'
   // D1343: a mail send tool the server calls destructive, or whose input is not `{ to, subject, body }`.
-  | 'tool_destructive' | 'tool_shape';
+  | 'tool_destructive' | 'tool_shape'
+  // D10416: a read's arguments do not fit the approved input schema (`detail` names the McpArgsCode), or the schema
+  // uses a keyword the check does not understand. Both refuse before `tools/call` is sent.
+  | 'tool_arguments_invalid' | 'tool_schema_unsupported';
 
 /** A refusal with a fixed code; never a URL, a body or a token. */
 export class CustomMcpError extends Error {
@@ -679,6 +683,16 @@ export async function callCustomTool(env: Env, row: IntegrationRow, name: string
   if (!cfg || !Object.hasOwn(cfg.approved, name)) throw new CustomMcpError('tool_not_approved');
   const { session } = await openCustom(env, row, deps, false);
   if (!session.offered.includes(name)) throw new CustomMcpError('tool_not_approved', 'changed');
+  // D10416: the arguments are checked against the schema this session listed, and only once that schema's
+  // fingerprint is the member's approved pin. Nothing is sent otherwise.
+  const listed = session.readToolSchema(name);
+  if (!listed || await toolFingerprint(listed) !== cfg.approved[name]) throw new CustomMcpError('tool_not_approved', 'changed');
+  const checked = checkMcpArguments(listed.inputSchema, args);
+  if (!checked.ok) {
+    throw checked.code === 'schema_unsupported'
+      ? new CustomMcpError('tool_schema_unsupported')
+      : new CustomMcpError('tool_arguments_invalid', checked.code);
+  }
   try {
     return { untrusted: true, data: await session.callTool(name, args) };
   } catch (e) {
