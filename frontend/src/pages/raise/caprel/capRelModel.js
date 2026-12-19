@@ -227,11 +227,14 @@ export function readMoneyCell(text) {
     currency = sym[1];
     t = t.slice(sym[0].length).trim();
   } else {
-    const code = /^([A-Za-z]{3})\s*(?=[\d.])/.exec(t) || /(?<=[\d.])\s*([A-Za-z]{3})$/.exec(t);
+    // No lookbehind: Safari before 16.4 cannot parse one (#3592).
+    const lead = /^([A-Za-z]{3})\s*(?=[\d.])/.exec(t);
+    const trail = lead ? null : /[\d.](\s*([A-Za-z]{3}))$/.exec(t);
+    const code = lead ? lead[1] : trail ? trail[2] : null;
     if (code) {
-      currency = currencyCode(code[1].toUpperCase());
-      if (!currency) return { error: `${code[1]} is not a currency code` };
-      t = t.replace(code[0], '').trim();
+      currency = currencyCode(code.toUpperCase());
+      if (!currency) return { error: `${code} is not a currency code` };
+      t = (lead ? t.slice(lead[0].length) : t.slice(0, t.length - trail[1].length)).trim();
     }
   }
   if (t.startsWith('-')) return { error: 'An amount cannot be negative' };
