@@ -13,6 +13,9 @@ on:
       - 'cloudflare-worker/sql/migrations/*core_systems*'
       - 'cloudflare-worker/sql/migrations/*integrations_last_error_at*'
       - 'cloudflare-worker/test/build_*_d686.test.ts'
+      # #10279: the counted runner #10266 runs these tests with, and the reporter it loads.
+      - 'scripts/ci/run-counted-tests.mjs'
+      - 'scripts/ci/test-count-reporter.mjs'
       - '.github/workflows/build-worker-contracts.yml'
 
 permissions:
@@ -43,9 +46,10 @@ jobs:
       # This supplements, and does not replace, the root build and full suite.
       - name: Build the generated modules (D5612)
         run: node scripts/build-generated.mjs
+      # #10266: no hashFiles condition. A missing or renamed contract file fails its step,
+      # and so does a file that runs no test or skips one; each step prints the files it
+      # found and the tests it ran on separate lines.
       - name: Connector contract
-        if: hashFiles('cloudflare-worker/test/build_connectors_d686.test.ts') != ''
-        run: node --experimental-strip-types --no-warnings --import ./cloudflare-worker/test/_ts-loader.mjs --test cloudflare-worker/test/build_connectors_d686.test.ts
+        run: node scripts/ci/run-counted-tests.mjs cloudflare-worker/test/build_connectors_d686.test.ts
       - name: Mapping and local D1 contract
-        if: hashFiles('cloudflare-worker/test/build_systems_d686.test.ts') != ''
-        run: node --experimental-strip-types --no-warnings --import ./cloudflare-worker/test/_ts-loader.mjs --test cloudflare-worker/test/build_systems_d686.test.ts
+        run: node scripts/ci/run-counted-tests.mjs cloudflare-worker/test/build_systems_d686.test.ts

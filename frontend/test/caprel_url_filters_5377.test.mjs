@@ -122,9 +122,9 @@ async function reloadFrom(Tab, v) {
 
 test('an address value the tab does not allow reads as its default', () => {
   assert.deepEqual(readFilters(MATCH_FILTERS, '?fit=bogus&sort=drop&offset=7&hq_country=de&focus=Not%20A%20Slug&size_band=huge&warm=yes'),
-    { q: '', hq_country: '', focus: '', size_band: '', fit: '', warm: false, sort: 'name', offset: 0 });
+    { q: '', hq_country: '', focus: '', size_band: '', fit: '', warm: false, stage: '', invests_in: '', cheque: '', cheque_currency: '', sort: 'name', offset: 0 });
   assert.deepEqual(readFilters(MATCH_FILTERS, '?fit=fits&sort=-size&offset=50&hq_country=DE&focus=robotics&size_band=500%2B&warm=1&q=%20deep%20'),
-    { q: 'deep', hq_country: 'DE', focus: 'robotics', size_band: '500+', fit: 'fits', warm: true, sort: '-size', offset: 50 });
+    { q: 'deep', hq_country: 'DE', focus: 'robotics', size_band: '500+', fit: 'fits', warm: true, stage: '', invests_in: '', cheque: '', cheque_currency: '', sort: '-size', offset: 50 });
   assert.deepEqual(readFilters(ACTIVITY_FILTERS, '?kind=drop&investor=0&page=-2'), { q: '', kind: '', investor: '', page: 1 });
   assert.deepEqual(readFilters(ACTIVITY_FILTERS, '?kind=eadwyn&investor=41&page=3'), { q: '', kind: 'eadwyn', investor: '41', page: 3 });
   assert.deepEqual(readFilters(COMMITMENT_FILTERS, '?status=everything'), { q: '', status: '' });

@@ -158,7 +158,7 @@ test('distinct people: the record, then the email (any case), then the name; an 
   const kai = w.body.people.find((p: any) => p.record?.uid === 'ca1');
   assert.deepEqual(kai.record, { uid: 'ca1', audience: 'customer', status: 'active' });
   assert.equal(kai.name, 'Kai Mori');
-  assert.deepEqual(w.body.roadmap_items, [{ id: 1, label: 'Route replay export' }]);
+  assert.deepEqual(w.body.roadmap_items.map((r: any) => ({ id: r.id, label: r.label })), [{ id: 1, label: 'Route replay export' }]); // D6865-p4 adds state, items, href
   // GR-26: everyone on the theme, with whether they can be told now and, if not, why.
   assert.deepEqual(w.body.loop.map((r: any) => [r.uid, r.state, r.reason, r.has_email]), [
     ['f1', 'due', null, true], ['f2', 'due', null, true], ['f3', 'told', null, false],

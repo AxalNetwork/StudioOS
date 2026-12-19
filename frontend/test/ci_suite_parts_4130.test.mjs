@@ -205,7 +205,7 @@ test('D7108 part 2: on the real tree the equal-weight plan is a pure function of
 });
 
 test('D5608 timing metadata is unpacked before duration planning', () => {
-  assert.deepEqual(timingsOf({ sha: 'abc', node: 'v22', tests: { 'a.test.mjs': { wallMs: 120, exitCode: 0 }, 'b.test.ts': { wallMs: 400, exitCode: 1 } }, untraced: [] }), { 'a.test.mjs': 120, 'b.test.ts': 400 });
+  assert.deepEqual(timingsOf({ sha: 'abc', node: 'v22', complete: true, tests: { 'a.test.mjs': { wallMs: 120, exitCode: 0 }, 'b.test.ts': { wallMs: 400, exitCode: 1 } }, untraced: [] }), { 'a.test.mjs': 120, 'b.test.ts': 400 });
   assert.deepEqual(timingsOf({ 'a.test.mjs': 10 }), { 'a.test.mjs': 10 });
   for (const input of [null, [], { tests: [] }]) assert.throws(() => timingsOf(input), /invalid/);
 });

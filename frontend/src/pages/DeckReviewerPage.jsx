@@ -20,6 +20,28 @@ const INPUT = 'w-full border border-gray-200 dark:border-gray-800 rounded-lg px-
 const BTN_PRIMARY = 'inline-flex items-center justify-center gap-2 rounded-full bg-orange-600 hover:bg-orange-700 text-white text-sm font-medium px-5 py-2.5 disabled:opacity-50 disabled:cursor-not-allowed transition-colors';
 const BTN_GHOST = 'inline-flex items-center gap-2 rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 text-gray-700 dark:text-gray-200 text-sm px-3 py-1.5 hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors';
 
+/**
+ * D10449 (#10449): what the page says about how much of the deck was read. A cut extraction (`partial`) says how
+ * much; a failed and an empty one say different things, because the fix differs. A review with no coverage (one
+ * written before D10449, or an extraction that cut nothing) gets no sentence: the page never claims it read it all.
+ */
+export function extractionNotice(review) {
+  if (!review) return null;
+  const st = review.extraction_status;
+  if (st === 'failed') return { tone: 'error', text: 'Automatic text extraction failed (scanned or unsupported file). Paste your deck text below to continue.' };
+  if (st === 'empty') return { tone: 'error', text: 'No text was found in this file; it may be images only. Paste your deck text below to continue.' };
+  if (st !== 'partial') return null;
+  const c = review.extraction_coverage;
+  const n = (v) => Number(v).toLocaleString('en-US');
+  const ok = (v) => Number.isInteger(v) && v >= 0;
+  const parts = [];
+  if (c && ok(c.chars_kept) && ok(c.chars_converted)) parts.push(`${n(c.chars_kept)} of ${n(c.chars_converted)} characters`);
+  if (c && ok(c.blocks_kept) && ok(c.blocks_found) && c.blocks_found > c.blocks_kept) parts.push(`${n(c.blocks_kept)} of ${n(c.blocks_found)} passages`);
+  if (c && ok(c.blocks_shortened) && c.blocks_shortened > 0) parts.push(`${n(c.blocks_shortened)} passage${c.blocks_shortened === 1 ? '' : 's'} shortened`);
+  const how = parts.length ? `: ${parts.join(', ')}` : '';
+  return { tone: 'warn', text: `Only part of this deck was read${how}. The rest is beyond the size limit, and the review covers only what was read.` };
+}
+
 const ACCEPT = '.pdf,.doc,.docx,.ppt,.pptx,.txt,.md';
 const MAX_MB = 20;
 
@@ -154,7 +176,8 @@ export default function DeckReviewerPage({ embedded = false }) {
       setReview(result);
       setDirty(false);
       if (result.extraction_status === 'failed' || result.status === 'needs_manual') {
-        setError('Automatic text extraction failed (scanned or unsupported PDF). Paste your deck text below to continue.');
+        const notice = extractionNotice(result);
+        setError(notice?.tone === 'error' ? notice.text : 'Automatic text extraction failed (scanned or unsupported file). Paste your deck text below to continue.');
         setShowPaste(true);
       } else {
         setStatus('Review generated.');
@@ -430,8 +453,15 @@ function ReviewView({ review, setReview, dirty, saving, busy, onSave, onRegenera
     setSections(sections.filter((_, si) => si !== i));
   }
 
+  const notice = extractionNotice(review);
+
   return (
     <div className="mt-4">
+      {notice?.tone === 'warn' && (
+        <div data-testid="deck-extraction-partial" role="status" className="mb-4 flex items-start gap-2 rounded-lg border border-amber-200 dark:border-amber-900 bg-amber-50 dark:bg-amber-950/40 px-3 py-2 text-sm text-amber-800 dark:text-amber-200">
+          <AlertCircle size={16} className="mt-0.5 shrink-0" aria-hidden="true" /> <span>{notice.text}</span>
+        </div>
+      )}
       {/* Toolbar */}
       <div className="flex flex-wrap items-center gap-2 mb-4">
         <input

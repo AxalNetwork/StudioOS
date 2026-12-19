@@ -137,7 +137,7 @@ function Page({ search, api }) {
   const lane = LANES.includes(q.get('lane')) ? q.get('lane') : null;
   const intent = planIntentFrom(search);
   const heading = registerHeading(lane, intent ? selection : null);
-  return h('div', null, h('h2', { 'data-testid': 'register-title' }, heading.title), h('p', { 'data-testid': 'register-desc' }, heading.desc),
+  return h('div', null, h('h1', { 'data-testid': 'register-title' }, heading.title), h('p', { 'data-testid': 'register-desc' }, heading.desc),
     h(RegistrationPlanBlock, { intent, lane, onSelection: setSelection, api }));
 }
 async function mountRegister(search, { read, signedInUser = null } = {}) {

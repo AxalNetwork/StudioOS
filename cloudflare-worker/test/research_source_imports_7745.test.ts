@@ -24,7 +24,7 @@ import {
   type CellValue,
 } from '../src/services/researchSourceRecords.ts';
 import { AUTH_ERROR_STATUSES } from '../src/util/authErrors.ts';
-import { d1Over } from './_d1_sqlite.mjs';
+import { d1Over, patchStatement } from './_d1_sqlite.mjs';
 import { grantWriteBar } from './_write_bar_session.mjs';
 import { loadSchema, SCHEMA_OPTIONS } from './_schema_once.mjs';
 
@@ -60,7 +60,7 @@ function fixture(env: Record<string, unknown> = {}) {
   const DB = d1Over(db) as any;
   const batches: string[][] = [];
   const prepare = DB.prepare.bind(DB);
-  DB.prepare = (sql: string) => { const st = prepare(sql); st.__sql = sql; return st; };
+  DB.prepare = (sql: string) => { return patchStatement(prepare(sql), (st: any) => { st.__sql = sql; }); };
   const batch = DB.batch.bind(DB);
   const faults = { batch: 0, beforeBatch: null as null | (() => void) };
   DB.batch = async (stmts: any[]) => {

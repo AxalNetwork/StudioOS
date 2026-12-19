@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>EAX-06 States</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:var(--vt,#6d28d9);text-underline-offset:2px}a:hover{color:var(--vi,#7c3aed)}
+h1,h2,h3,p,ol,ul{margin:0;padding:0}ol,ul{list-style:none}
+.mo{font-family:'Roboto Mono',monospace;font-variant-numeric:tabular-nums}
+.eye{font:700 10px 'Roboto Mono',monospace;letter-spacing:.07em;text-transform:uppercase;color:var(--mu)}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:32px;padding:0 12px;border-radius:9px;font:700 12.5px 'Space Grotesk',sans-serif;border:1px solid var(--hair2);background:var(--card);color:var(--ink);cursor:pointer;text-decoration:none;white-space:nowrap;box-sizing:border-box}
+.btn.x{background:var(--raised);border-style:dashed;color:var(--mu);cursor:not-allowed}
+.st{background:var(--card);border:1px solid var(--hair);border-radius:12px;padding:14px;display:flex;flex-direction:column;gap:9px;min-width:0;box-sizing:border-box}
+.chip{display:inline-flex;align-items:center;gap:5px;padding:1px 8px;border-radius:999px;font:700 11.5px 'Space Grotesk',sans-serif;line-height:1.6;border:1px solid var(--hair2);background:var(--raised);color:var(--ink);white-space:nowrap;align-self:flex-start}
+.chip.ok{background:var(--posBg);border-color:var(--posE);color:var(--pos)}.chip.am{background:var(--amBg);border-color:var(--amE);color:var(--amT)}
+.chip.r{background:var(--negBg);border-color:var(--negE);color:var(--neg)}.chip.ds{border-style:dashed}.chip.dt{border-style:dotted;border-width:2px}.chip.db{border-width:2px;border-style:double}
+.gl{font-size:12.5px;color:var(--mu);line-height:1.5}
+.sr{font:500 11.5px 'Roboto Mono',monospace;color:var(--mu);padding-top:8px;border-top:1px solid var(--hair);line-height:1.5}
+.sk{display:block;border-radius:6px;background:var(--skel)}
+</style>
+</helmet>
+<div style="--bg:{{t.bg}};--card:{{t.card}};--raised:{{t.raised}};--ink:{{t.ink}};--mu:{{t.mu}};--hair:{{t.hair}};--hair2:{{t.hair2}};--vi:{{t.vi}};--vt:{{t.vt}};--lav:{{t.lav}};--lavE:{{t.lavE}};--pos:{{t.pos}};--posBg:{{t.posBg}};--posE:{{t.posE}};--neg:{{t.neg}};--negBg:{{t.negBg}};--negE:{{t.negE}};--amT:{{t.amT}};--amBg:{{t.amBg}};--amE:{{t.amE}};--skel:{{t.skel}};width:1440px;height:960px;overflow:hidden;box-sizing:border-box;background:var(--bg);color:var(--ink);font-family:'Space Grotesk',system-ui,sans-serif;font-size:13px;line-height:1.45;padding:40px 44px;display:flex;flex-direction:column;gap:20px">
+  <div style="display:flex;flex-direction:column;gap:6px;max-width:1100px">
+    <span class="eye">EAX-06 · {{mode}} · Why I have access, holds and charges</span>
+    <h1 style="font-size:26px;font-weight:800;letter-spacing:-.02em">Every state says what it is, in a word and a glyph</h1>
+    <p class="gl" style="font-size:13.5px">Each card is the access panel (EAX-01) or a billing section (EAX-02, EAX-03) in one state. Zero, Not recorded, Not verified, Unavailable, Unreadable and Denied never share a chip. The last line of each card is what a screen reader announces.</p>
+  </div>
+
+  <div style="display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:14px">
+    <section class="st" aria-busy="true" aria-labelledby="s1">
+      <h2 id="s1" style="font-size:14px;font-weight:800">Loading</h2>
+      <span class="chip"><span aria-hidden="true">⋯</span>Loading</span>
+      <span class="sk" style="height:12px;width:80%"></span><span class="sk" style="height:40px"></span><span class="sk" style="height:40px"></span><span class="sk" style="height:12px;width:60%"></span>
+      <p class="gl">The panel keeps its size so nothing jumps when sources arrive.</p>
+      <p class="sr">“Loading why you have access.”</p>
+    </section>
+    <section class="st" aria-labelledby="s2">
+      <h2 id="s2" style="font-size:14px;font-weight:800">Empty · no source</h2>
+      <span class="chip ds"><span aria-hidden="true">∅</span>No source today</span>
+      <p style="font-size:13px">No subscription or licence gives you Validate + Build tools today, so the founder lens stays locked.</p>
+      <a class="btn" href="https://axal.vc/pricing">See plans</a>
+      <p class="sr">“No source gives you access today. See plans.”</p>
+    </section>
+    <section class="st" aria-labelledby="s3">
+      <h2 id="s3" style="font-size:14px;font-weight:800">Zero · nothing held</h2>
+      <span class="chip ok"><span aria-hidden="true">0</span>Zero held</span>
+      <p style="font-size:13px"><b class="mo" style="font-size:20px">0</b> tokens held right now. Every hold has been consumed or released.</p>
+      <p class="gl">A read that returned zero, not a missing one.</p>
+      <p class="sr">“Zero tokens held right now.”</p>
+    </section>
+    <section class="st" aria-labelledby="s4">
+      <h2 id="s4" style="font-size:14px;font-weight:800">Not recorded</h2>
+      <span class="chip dt"><span aria-hidden="true">—</span>Not recorded</span>
+      <p style="font-size:13px">Governing policy: <b>Not recorded</b>. This grant was made before policy versions were kept.</p>
+      <p class="gl">Access still shows; only the version is missing.</p>
+      <p class="sr">“Governing policy not recorded.”</p>
+    </section>
+    <section class="st" aria-labelledby="s5">
+      <h2 id="s5" style="font-size:14px;font-weight:800">Not verified</h2>
+      <span class="chip ds am"><span aria-hidden="true">○</span>Not verified</span>
+      <p style="font-size:13px">Licence end date <span class="mo">[31 Dec 2026]</span> comes from the licence, not yet checked against its order.</p>
+      <p class="gl">Shown, but never used to promise access.</p>
+      <p class="sr">“Licence end date, not verified.”</p>
+    </section>
+
+    <section class="st" aria-labelledby="s6" style="border-color:var(--amE)">
+      <h2 id="s6" style="font-size:14px;font-weight:800">Unavailable · failed read</h2>
+      <span class="chip am"><span aria-hidden="true">▲</span>Unavailable</span>
+      <p style="font-size:13px">Couldn't load the Spin-Out Lab licence just now. Your subscription still shows.</p>
+      <div style="display:flex;gap:6px;flex-wrap:wrap"><button type="button" class="btn">Retry</button><a class="btn" href="{{l.support}}">Ask support</a></div>
+      <p class="gl">Support gets reference <span class="mo">[SR-3HQ7-02]</span> only.</p>
+      <p class="sr">“One source unavailable. Retry, or ask support.”</p>
+    </section>
+    <section class="st" aria-labelledby="s7" style="border-color:var(--negE)">
+      <h2 id="s7" style="font-size:14px;font-weight:800">Unreadable</h2>
+      <span class="chip r"><span aria-hidden="true">⊠</span>Unreadable</span>
+      <p style="font-size:13px">The record for order <span class="mo">[ORD-2611-0142]</span> exists but can't be read. Nothing is guessed in its place.</p>
+      <a class="btn" href="{{l.support}}">Ask support</a>
+      <p class="sr">“This order's record is unreadable. Ask support.”</p>
+    </section>
+    <section class="st" aria-labelledby="s8">
+      <h2 id="s8" style="font-size:14px;font-weight:800">Denied · venture switch</h2>
+      <span class="chip db"><span aria-hidden="true">⊘</span>Denied</span>
+      <p style="font-size:13px">You switched to [Other venture]. Charges [Tidepool Labs] paid are not shown here; payer identifiers are masked.</p>
+      <button type="button" class="btn">Switch back to [Tidepool Labs]</button>
+      <p class="sr">“Denied in this venture. Payer details hidden.”</p>
+    </section>
+    <section class="st" aria-labelledby="s9">
+      <h2 id="s9" style="font-size:14px;font-weight:800">Stale</h2>
+      <span class="chip am ds"><span aria-hidden="true">◐</span>Stale · as of [17 Dec 22:10]</span>
+      <p style="font-size:13px">The last read is older than this page. Figures show, marked stale, until a refresh lands.</p>
+      <button type="button" class="btn">Refresh</button>
+      <p class="sr">“Stale, as of 17 December 22:10. Refresh.”</p>
+    </section>
+    <section class="st" aria-labelledby="s10">
+      <h2 id="s10" style="font-size:14px;font-weight:800">Retry in progress</h2>
+      <span class="chip"><span aria-hidden="true">↻</span>Retrying · [2] of [3]</span>
+      <p style="font-size:13px">Reading the licence source again.</p>
+      <div style="display:flex;flex-direction:column;gap:4px"><button type="button" class="btn x" aria-disabled="true" aria-describedby="s10-w" style="align-self:flex-start">Retry</button><span id="s10-w" class="gl">Wait for this attempt to finish.</span></div>
+      <p class="sr">“Retrying, attempt 2 of 3.”</p>
+    </section>
+  </div>
+
+  <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px">
+    <section class="st" aria-labelledby="s11">
+      <h2 id="s11" style="font-size:14px;font-weight:800">Payer changed</h2>
+      <span class="chip dt"><span aria-hidden="true">◌</span>Details hidden</span>
+      <p style="font-size:13px">The licence's payer changed on <span class="mo">[3 Dec 2026]</span>. You see “Another party” before and after; no name, email or card fragment.</p>
+    </section>
+    <section class="st" aria-labelledby="s12">
+      <h2 id="s12" style="font-size:14px;font-weight:800">Ended source</h2>
+      <span class="chip"><span aria-hidden="true">✕</span>Ended [31 Dec 2026]</span>
+      <p style="font-size:13px">After the licence ends it stays in the timeline as Ended. A late event cannot turn it back on (EAX-07, case 1).</p>
+    </section>
+    <section class="st" aria-labelledby="s13">
+      <h2 id="s13" style="font-size:14px;font-weight:800">Chip and glyph key</h2>
+      <p style="font-size:12.5px;line-height:1.9">✓ Active, Paid, Settled · ◷ Ends, Requested, Reserved · ● Consumed · ↺ Released, Refunded · ? Unconfirmed (dashed) · ◌ Hidden (dotted) · ✕ Ended · ◆ backend not on main · ⚑ owner question</p>
+    </section>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","default":"light","options":["light","dark"]},"$preview":{"width":1440,"height":960}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const dark = (this.props.theme ?? 'light') === 'dark';
+    const L = { bg: '#f4f3f7', card: '#ffffff', raised: '#f8f7fb', ink: '#18181b', mu: '#5f5a68', hair: '#e4e2ea', hair2: '#c9c5d3', vi: '#7c3aed', vt: '#6d28d9', lav: '#f4f0fe', lavE: '#ddd2fb', pos: '#047857', posBg: '#ecfdf5', posE: '#a7f3d0', neg: '#b91c1c', negBg: '#fef2f2', negE: '#fecaca', amT: '#92400e', amBg: '#fffbeb', amE: '#fcd34d', skel: '#ececf1' };
+    const D = { bg: '#0b1220', card: '#111827', raised: '#1f2937', ink: '#e5e7eb', mu: '#a3aab6', hair: '#374151', hair2: '#4b5563', vi: '#a78bfa', vt: '#c4b5fd', lav: 'rgba(167,139,250,.14)', lavE: 'rgba(167,139,250,.45)', pos: '#34d399', posBg: 'rgba(52,211,153,.1)', posE: 'rgba(52,211,153,.4)', neg: '#f87171', negBg: 'rgba(248,113,113,.1)', negE: 'rgba(248,113,113,.45)', amT: '#fcd34d', amBg: 'rgba(245,158,11,.1)', amE: 'rgba(245,158,11,.45)', skel: '#1f2937' };
+    const l = dark ? { support: 'EAX14.dc.html' } : { support: 'EAX04.dc.html' };
+    return { t: dark ? D : L, l, mode: dark ? 'Dark' : 'Light' };
+  }
+}
+</script>
+</body>
+</html>

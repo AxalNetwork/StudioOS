@@ -246,14 +246,20 @@ const productImprovement = spec('product_feedback', 'product-improvement', GROW_
     createdBy: f.created_by, createdAt: f.created_at,
   }, { f, byStatus });
 }, [
-  section('theme', 'Theme', async (_rc, _id, record) => {
+  section('theme', 'Theme', async (rc, _id, record) => {
     const { f, byStatus } = loadedOf(record);
     // D6097: Add to roadmap answers a theme, so a row with none has no Add to roadmap; the sentence says why.
     if (!f?.theme) return { rows: [], empty: 'No theme yet. Add to roadmap needs a theme.', action: 'change-theme' };
-    const n = [...(byStatus as Map<string, number>).values()].reduce((a, b) => a + b, 0);
+    const counts = byStatus as Map<string, number>;
+    const n = [...counts.values()].reduce((a, b) => a + b, 0);
     const status = themeStatus(byStatus);
+    // D6865-p4 (GR-22): the theme counted by status, and Open theme, which selects it on the Feedback tab.
+    const split = ['open', 'planned', 'shipped'].map((s) => `${counts.get(s) ?? 0} ${s}`).join(' · ');
     // No impact store, so the row never says "High impact" (decision 10). The route strips the row's action for a reader.
-    return { rows: [{ a: String(f.theme), b: plural(n, 'item', 'items'), c: label(status), tone: TONE[status], action: 'add-to-roadmap' }], action: 'change-theme' };
+    return { rows: [
+      { a: String(f.theme), b: `${plural(n, 'item', 'items')} · ${split}`, c: label(status), tone: TONE[status], action: 'add-to-roadmap' },
+      { a: 'Open theme →', b: '', c: '', href: `/grow/product-improvement?project_id=${rc.projectId}&theme=${encodeURIComponent(String(f.theme))}` },
+    ], action: 'change-theme' };
   }),
   section('closing-the-loop', 'Closing the loop', async (_rc, _id, record) => {
     const { f } = loadedOf(record);
@@ -264,7 +270,8 @@ const productImprovement = spec('product_feedback', 'product-improvement', GROW_
       c: f.told_at ? `Told · ${dMon(f.told_at)}` : due ? 'Due' : 'When it ships', tone: f.told_at ? 'ok' : due ? 'amb' : 'grey',
       ...(due ? { action: 'mark-told' } : {}),
     }] };
-  }, { ...writersOnly, when: (_id, record) => Number(loadedOf(record).f?.notify_on_ship) === 1 }),
+  // D6865-p4 (GR-22): the canvas's footnote, why the section is there at all.
+  }, { ...writersOnly, note: 'Shown because they asked to be told. Axal sends nothing; Mark told records that you told them.', when: (_id, record) => Number(loadedOf(record).f?.notify_on_ship) === 1 }),
   section('customer', 'Customer', async (rc, _id, record) => {
     const { f } = loadedOf(record);
     const rows: Row[] = [];
@@ -272,19 +279,21 @@ const productImprovement = spec('product_feedback', 'product-improvement', GROW_
     rows.push(who ? { a: who, b: 'Customers →', href: `/grow/customers?project_id=${rc.projectId}` } : notRecorded('Customer', 'No customer named on this feedback'));
     // D6865 (#6865): the linked customer or prospect record (GR-22); a typed name with none reads Not linked.
     const rec = f.contact_uid
-      ? await rc.env.DB.prepare('SELECT name, audience, status FROM contacts WHERE uid = ? AND project_id = ?').bind(f.contact_uid, rc.projectId)
-        .first<{ name: string | null; audience: string; status: string }>()
+      ? await rc.env.DB.prepare('SELECT name, organization, audience, status FROM contacts WHERE uid = ? AND project_id = ?').bind(f.contact_uid, rc.projectId)
+        .first<{ name: string | null; organization: string | null; audience: string; status: string }>()
       : null;
+    // D6865-p4: the linked record's company too. Not linked offers Link to a customer or prospect, Edit's own chooser
+    // (`link-customer`); Accounts has no page on main, so no Open in Accounts link is drawn (D6865-p4 departures).
     rows.push(rec
-      ? { a: 'Record', b: joined(rec.name, `${capital(rec.audience)} · ${capital(rec.status)}`) ?? 'Linked', tone: 'ok' }
-      : { a: 'Record', b: 'Not linked', c: 'Link to a customer or prospect with Edit', tone: 'grey' });
+      ? { a: 'Record', b: joined(rec.name, rec.organization, `${capital(rec.audience)} · ${capital(rec.status)}`) ?? 'Linked', tone: 'ok' }
+      : { a: 'Record', b: 'Not linked to a customer record', c: 'Not linked', tone: 'grey', action: 'link-customer' });
     if (!f.from_company) rows.push(notRecorded('Plan', 'No company named on this feedback'));
     else {
       const since = new Date(Date.now() - 60 * 86_400_000).toISOString().slice(0, 10);
       const paid = await rc.env.DB.prepare(
         "SELECT 1 FROM revenue_entries WHERE project_id = ? AND revenue_type = 'recurring' AND customer = ? AND received_on >= ? LIMIT 1",
       ).bind(rc.projectId, f.from_company, since).first();
-      rows.push(paid ? { a: 'Plan', b: 'Paid', tone: 'ok' } : notRecorded('Plan', 'No paid revenue on the ledger names this company'));
+      rows.push(paid ? { a: 'Plan', b: 'Recurring revenue · last 60 days · ledger', c: 'Paid', tone: 'ok' } : notRecorded('Plan', 'No paid revenue on the ledger names this company'));
     }
     return { rows };
   }, { side: true, ...writersOnly }),
@@ -319,6 +328,20 @@ const productImprovement = spec('product_feedback', 'product-improvement', GROW_
       execute: (c, _id, body) => refusing(async () => {
         const out = await markFeedbackTold(c.env, c.projectId, userOf(c), uid, { via: field(body, 'via') });
         return { ok: true, record: { uid: out.uid, told_at: out.told_at, told_via: out.told_via }, ...(out.mailto ? { open: { url: out.mailto } } : {}) };
+      }),
+    });
+  }
+  // D6865-p4 (GR-22B): Not linked's Link to a customer or prospect, Edit's chooser on its own; it writes the link only.
+  if (!f.contact_uid) {
+    actions.push({
+      key: 'link-customer', label: 'Link to a customer or prospect', kind: 'form', row_only: true,
+      form: { title: 'Link to a customer or prospect', cta: 'Link', foot: 'Linking keeps the typed name on this feedback.', fields: [
+        { key: 'contact_uid', label: 'Customer or prospect record', kind: 'CH', value: '', options: [{ value: '', label: 'Not linked' }, ...people], required: true },
+      ] },
+      execute: (c, _id, body) => refusing(async () => {
+        const to = String(field(body, 'contact_uid') ?? '').trim();
+        if (!to) throw new Refused(400, 'Choose the customer or prospect to link', 'contact_uid');
+        return { ok: true, record: await updateFeedback(c.env, c.projectId, userOf(c), uid, { contact_uid: to }) };
       }),
     });
   }

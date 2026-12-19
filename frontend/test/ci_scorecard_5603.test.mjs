@@ -57,7 +57,8 @@ test('failure classes distinguish infra, later success, inherited, PR-specific, 
 
 test('empty report has eleven unavailable metrics and excludes untrusted job names', () => {
   const output = m.report({ runs: [], prs: [], start: Date.parse(at(0)), now: Date.parse(at(13)), requests: 0 });
-  assert.equal(output.match(/n\/a/g).length, 23);
+  // D5506 added two rows, each n/a when empty: merges per runner-hour and queue minutes no merge kept.
+  assert.equal(output.match(/n\/a/g).length, 25);
   assert.deepEqual(m.runnerWait([run('pull_request', 'x', [job('unsafe | <b>', 1, 2)])]), {});
 });
 

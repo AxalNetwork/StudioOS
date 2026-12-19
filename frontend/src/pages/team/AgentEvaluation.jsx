@@ -3,7 +3,7 @@ import { agentEngineApi } from '../../lib/api/agentEngine.js';
 import { EYEBROW, HonestBlock, MONO, MUTED } from './teamUi.jsx';
 import { CouldNotRead, Reading, Sentence, useEngineRead } from './EngineParts.jsx';
 import {
-  ENGINE_OFF, EVAL_EMPTY, EVAL_LINE, EVAL_TITLE, NO_LIVE_AGENT, evalRow, holderName, skillCheck,
+  ENGINE_OFF, EVAL_EMPTY, EVAL_LINE, EVAL_TITLE, NO_LIVE_AGENT, evalCoverage, evalRow, holderName, skillCheck,
 } from './engineModel.js';
 
 /**
@@ -21,6 +21,7 @@ export default function AgentEvaluation({ scope, id, team = [] }) {
   const read = useEngineRead(() => agentEngineApi.evaluation(scope, id, { days }), [scope, id, days], 'agent-engine:evaluation');
   const rows = (Array.isArray(read.data?.roles) ? read.data.roles : []).map(evalRow);
   const skills = read.data ? read.data.skills : undefined;
+  const cover = evalCoverage(read.data?.coverage);
   return (
     <section className="flex flex-col gap-3 rounded-axal-lg border border-axal-hairline bg-white p-4 dark:border-gray-700 dark:bg-gray-900" aria-label={EVAL_TITLE} data-testid="agent-evaluation">
       <div className="flex flex-wrap items-start justify-between gap-2">
@@ -41,6 +42,8 @@ export default function AgentEvaluation({ scope, id, team = [] }) {
       {read.status === 'ready' && !rows.length ? (
         <div className="flex flex-col gap-1" data-testid="eval-empty"><b className="text-[14px] text-axal-ink dark:text-gray-100">{EVAL_EMPTY.title}</b><p className={`m-0 ${MUTED}`}>{EVAL_EMPTY.body}</p></div>
       ) : null}
+      {read.status === 'ready' && cover ? <p className={`m-0 ${MUTED}`} data-testid="eval-as-of">{cover.asOf}</p> : null}
+      {read.status === 'ready' && cover?.partial ? <HonestBlock testId="eval-partial">{cover.text}</HonestBlock> : null}
       {read.status === 'ready' && rows.length ? (
         <>
           <div className="hidden overflow-x-auto md:block">
@@ -63,6 +66,7 @@ export default function AgentEvaluation({ scope, id, team = [] }) {
               </tbody>
             </table>
           </div>
+          {cover ? <p className={`m-0 ${MUTED}`} data-testid="eval-basis">{cover.basis}</p> : null}
           <div className="flex flex-col gap-2 md:hidden" data-testid="eval-cards">
             {rows.map((r) => (
               <div key={r.role_key} className="flex flex-col gap-1 rounded-axal-md border border-axal-hairline p-3 dark:border-gray-700">

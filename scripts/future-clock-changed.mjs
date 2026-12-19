@@ -25,17 +25,18 @@
  * passes now: the step fails and names the file, the test, the offset and the
  * fix. Fails on both: exit 0, the suite itself reports it.
  */
-import { appendFileSync, existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { plannedCommand, readFailures, suiteFiles, withFailureReporter } from './test-drift-parts.mjs';
+import { SHARDS, plannedCommand, readFailures, suiteFiles, withFailureReporter } from './test-drift-parts.mjs';
 
 const here = resolve(fileURLToPath(import.meta.url), '..');
 
-/** The suites whose test files run here: the ones check-test-clock reads. */
-export const SUITES = Object.freeze(['test:frontend', 'test:worker', 'test:meeting-bot', 'test:retention']);
+/** These suites run only in rest, which the nightly excludes. Run them in the PR even after the cap or budget. */
+export const PR_ONLY_SUITES = Object.freeze(['test:meeting-bot', 'test:merge-control', 'test:retention']);
+export const SUITES = Object.freeze([...Object.keys(SHARDS), ...PR_ONLY_SUITES]);
 
 /** The two offsets: `faketime` is what libfaketime reads (it misparses "+9d 11h"), `days` what the clock check expects. */
 export const OFFSETS = Object.freeze([
@@ -43,12 +44,12 @@ export const OFFSETS = Object.freeze([
   Object.freeze({ label: '+9d 11h', faketime: '+227h', days: 227 / 24 }),
 ]);
 
-/** Above this many changed test files the nightly covers them; the step runs none. */
+/** Above this many changed test files, the step defers only the sharded suites. */
 export const MAX_FILES = 40;
 
 /**
- * The step's wall-clock budget (owner answer A on #7124, 2026-11-26). No new run starts after it is spent; a run
- * already started finishes, with its today's-clock check. Changed Worker test files took 202-987 s under libfaketime.
+ * The step's wall-clock budget (owner answer A on #7124, 2026-11-26). Once spent, only PR-only tests start.
+ * A run already started finishes, with its today's-clock check. Changed Worker test files took 202-987 s under libfaketime.
  */
 export const BUDGET_MS = 150_000;
 
@@ -157,6 +158,33 @@ function runFiles({ cmd, files, offset, root, env, sh, reporter, lib }) {
   }
 }
 
+const summaryCell = (s) => String(s).replace(/[\u0000-\u001f\u007f`<>&\\|]/g, ' ').replaceAll('@', ' at ');
+
+function reportDeferrals(runs, { root, env, log }) {
+  if (!runs.length) return;
+  const commit = /^[0-9a-f]{40}$/.test(env.GITHUB_SHA || '') ? env.GITHUB_SHA
+    : spawnSync('git', ['rev-parse', '--verify', 'HEAD'], { cwd: root, encoding: 'utf8' }).stdout?.trim();
+  const sha = /^[0-9a-f]{40}$/.test(commit || '') ? commit : null;
+  const deferred = runs.map((run) => ({ sha, ...run }));
+  const rows = deferred.map(({ sha, path, offset, reason, nightly }) =>
+    `| ${sha ?? 'unknown'} | ${summaryCell(path)} | ${offset} | ${reason} | ${nightly} |`);
+  log(`\nfuture-clock-changed: ${deferred.length} run(s) not run under a moved clock in this PR (D10235):`);
+  log(rows.join('\n'));
+  if (env.GITHUB_STEP_SUMMARY) {
+    appendFileSync(env.GITHUB_STEP_SUMMARY, `### Future-clock deferrals (D10235)\n\n`
+      + 'Nightly planned means this file and offset are eligible for the nightly plan. It does not record an execution.\n\n'
+      + `| Commit | File | Offset | Reason | Nightly |\n| --- | --- | --- | --- | --- |\n${rows.join('\n')}\n\n`);
+  }
+  if (env.FUTURE_CLOCK_DEFERRALS) {
+    writeFileSync(env.FUTURE_CLOCK_DEFERRALS, `${JSON.stringify({ version: 1, deferred })}\n`);
+  }
+}
+
+function deferral(path, offset, reason) {
+  // github-alerts.yml runs only the sharded suites, at +7d. Call only for a file in a sharded suite.
+  return { path, offset: offset.label, reason, nightly: offset.days === 7 ? 'planned' : 'not covered' };
+}
+
 /**
  * The whole step. Returns the exit status; prints as it goes. `sh(command, env)` runs one shell command in `root`
  * and returns `{ status }`; `check(env)` runs future-clock-check.mjs and returns `{ status }`.
@@ -194,30 +222,42 @@ export function main(argv, {
     return 2;
   }
   if (!tests.length) { (list ? error : log)('future-clock-changed: no changed tests'); return 0; }
-  if (tests.length > MAX_FILES) {
-    (list ? error : log)(`future-clock-changed: ${tests.length} changed test files, over the cap of ${MAX_FILES}; the nightly future-clock run covers them (D7124)`);
-    return 0;
-  }
   if (list) { log(tests.join('\n')); return 0; }
 
   const found = [];
   const notStarted = [];
+  const requestedOffsets = offsets.length ? offsets : OFFSETS;
+  const capped = tests.length > MAX_FILES;
+  const canDefer = (g) => Object.hasOwn(SHARDS, g.key);
+  const runnable = groups.filter((g) => !capped || !canDefer(g));
+  if (capped) {
+    for (const offset of requestedOffsets) {
+      for (const g of groups.filter(canDefer)) {
+        for (const file of g.files) notStarted.push(deferral(file, offset, 'file cap'));
+      }
+    }
+  }
   const started = now();
   // One file per run, every file at the first offset before any at the second, so the budget stops between files.
-  for (const offset of offsets.length ? offsets : OFFSETS) {
-    if (now() - started >= budgetMs) {
-      for (const g of groups) for (const file of g.files) notStarted.push(`${file} ${offset.label}`);
+  for (const offset of requestedOffsets) {
+    if (!runnable.length) break;
+    if (now() - started >= budgetMs && runnable.every(canDefer)) {
+      for (const g of runnable) for (const file of g.files) notStarted.push(deferral(file, offset, 'time budget'));
       continue;
     }
     const proof = check(clockEnv(env, offset, lib));
     if (proof.status !== 0) {
-      error(`::error::the clock did not move ${offset.label} for every reader; nothing was tested (D7124)`);
+      reportDeferrals(notStarted, { root, env, log });
+      error(`::error::the clock did not move ${offset.label} for every reader; stopped before starting tests at this offset (D7124)`);
       return 1;
     }
-    for (const g of groups) {
+    for (const g of runnable) {
       log(`\nfuture-clock-changed: ${g.files.length} file(s) of ${g.key}, clock ${offset.label}`);
       for (const file of g.files) {
-        if (now() - started >= budgetMs) { notStarted.push(`${file} ${offset.label}`); continue; }
+        if (canDefer(g) && now() - started >= budgetMs) {
+          notStarted.push(deferral(file, offset, 'time budget'));
+          continue;
+        }
         const ahead = runFiles({ ...g, files: [file], offset, root, env, sh, reporter, lib });
         if (ahead.status === 0) continue;
         const aheadKeys = failureKeys(ahead, [file]);
@@ -232,16 +272,17 @@ export function main(argv, {
       }
     }
   }
-  if (notStarted.length) {
-    log(`\nfuture-clock-changed: the ${Math.round(budgetMs / 1000)} s budget was spent; ${notStarted.length} run(s) not started, the nightly future-clock run covers them (D7124): ${notStarted.join(', ')}`);
+  reportDeferrals(notStarted, { root, env, log });
+  if (!found.length) {
+    log(notStarted.length ? '\nfuture-clock-changed: no date-bound failure in the runs executed; see deferrals above'
+      : '\nfuture-clock-changed: no date-bound failure in the runs executed');
+    return 0;
   }
-  if (!found.length) { log('\nfuture-clock-changed: every changed test passes with the clock moved ahead'); return 0; }
   const lines = found.map((f) => `${f.file} › ${f.test}: fails with the clock ${f.offset} ahead and passes on today's clock.`);
   for (const f of found) error(`::error file=${f.file},title=date-bound test (D7124)::${f.test} fails with the clock ${f.offset} ahead and passes today. ${FIX}`);
   log(`\n${lines.join('\n')}\n${FIX}\nReproduce: node scripts/future-clock-changed.mjs --offset '<offset>' <file>`);
   if (env.GITHUB_STEP_SUMMARY) {
-    const clean = (s) => String(s).replace(/[\u0000-\u001f\u007f`<>&\\|]/g, ' ').replaceAll('@', ' at ').slice(0, 200);
-    const rows = found.map((f) => `| \`${f.file}\` | ${clean(f.test)} | ${f.offset} | \`node scripts/future-clock-changed.mjs --offset '${f.offset}' ${f.file}\` |`);
+    const rows = found.map((f) => `| \`${f.file}\` | ${summaryCell(f.test).slice(0, 200)} | ${f.offset} | \`node scripts/future-clock-changed.mjs --offset '${f.offset}' ${f.file}\` |`);
     appendFileSync(env.GITHUB_STEP_SUMMARY, `### Date-bound tests (D7124)\n\nThese fail with the clock moved ahead and pass today, so they would break main on that date.\n\n| File | Test | Offset | Reproduce |\n| --- | --- | --- | --- |\n${rows.join('\n')}\n\n${FIX}\n\n`);
   }
   return 1;
