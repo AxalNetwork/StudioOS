@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Edit a named region</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#6d28d9}a:hover{color:#4c1d95}
+</style>
+</helmet>
+<div class="r" style="width:1440px;height:840px;{{ vars }}">
+<dc-import name="Main" dark="{{ dark }}" picker="{{ no }}" hint-size="1440px,840px"></dc-import>
+<div class="dim"></div>
+<aside class="drw" role="dialog" aria-modal="true" aria-labelledby="edh">
+<div style="padding:16px 22px 14px;border-bottom:1px solid var(--hair);display:flex;flex-direction:column;gap:6px">
+<div style="display:flex;justify-content:space-between;align-items:center"><span class="eye">Consequential action · named region</span><a class="ib" href="{{ L.main }}" aria-label="Cancel and close"><svg aria-hidden="true" width="14" height="14" viewBox="0 0 14 14"><path d="M3 3l8 8M11 3l-8 8" stroke="currentColor" stroke-width="2"></path></svg></a></div>
+<h2 id="edh" style="font-size:21px;font-weight:800;letter-spacing:-.02em">Edit <span class="mo">[US-NYC]</span> [New York City]</h2>
+</div>
+<form style="padding:16px 22px;display:flex;flex-direction:column;gap:14px;flex:1;min-height:0">
+<div class="wb"><svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2l8 4v6c0 5-3.5 8.5-8 10-4.5-1.5-8-5-8-10V6z"></path></svg><span><b>Super Admin write</b> · change a named region</span></div>
+<p class="hint" style="margin-top:-6px">Recorded with your name, the time and your reason. Asks for your authenticator code if your step-up has lapsed.</p>
+<dl class="kv"><dt>Code</dt><dd><span class="mo">[US-NYC]</span> <span class="mu" style="font-weight:500">· permanent, it cannot be changed</span></dd><dt>Recorded by</dt><dd>[Sample admin B] · <span class="mo">[21 Oct 2026]</span></dd></dl>
+<div style="display:flex;flex-direction:column;gap:5px"><label class="lb" for="ed-name">Name <span>· required</span></label><input id="ed-name" class="inp" value="[New York City metro]" onChange="{{ noop }}" maxlength="120"><span class="hint">1 to 120 characters.</span></div>
+<fieldset style="display:flex;gap:16px;align-items:center;flex-wrap:wrap"><legend class="lb" style="margin-bottom:6px">Kind <span>· required</span></legend><label style="display:flex;align-items:center;gap:7px;min-height:32px"><input type="radio" name="ed-kind" checked="{{ no }}" onChange="{{ noop }}">Subnational</label><label style="display:flex;align-items:center;gap:7px;min-height:32px"><input type="radio" name="ed-kind" checked="{{ yes }}" onChange="{{ noop }}">Metro</label><label style="display:flex;align-items:center;gap:7px;min-height:32px"><input type="radio" name="ed-kind" checked="{{ no }}" onChange="{{ noop }}">Multi-country</label></fieldset>
+<div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px">
+<div style="display:flex;flex-direction:column;gap:5px"><label class="lb" for="ed-cty">Countries <span>· required</span></label><input id="ed-cty" class="inp mo" value="US" onChange="{{ noop }}"><span class="hint">Two-letter codes. A subnational region or a metro lies in exactly one country.</span></div>
+<div style="display:flex;flex-direction:column;gap:5px"><label class="lb" for="ed-par">Parent region <span>· optional</span></label><select id="ed-par" class="inp" value="US-NY" onChange="{{ noop }}"><option value="">No parent</option><option value="US-NY">[New York State] · [US-NY]</option><option value="US-CA">[California] · [US-CA]</option></select><span class="hint">The parent must contain these countries.</span></div>
+</div>
+<div class="nt"><span class="ic" aria-hidden="true">i</span><div>When a licence’s exclusivity or another region names <span class="mo">[US-NYC]</span>, its kind, countries and parent are kept. Its name can still change. The code stays <span class="mo">[US-NYC]</span>, so licences that name it still name it.</div></div>
+<div style="display:flex;flex-direction:column;gap:5px"><label class="lb" for="ed-why">Reason <span>· required · 3 to 500 characters</span></label><textarea id="ed-why" class="inp fv" rows="2" value="[Match the name used in the Pacific metro proposal]" onChange="{{ noop }}" style="resize:none"></textarea></div>
+</form>
+<div style="padding:14px 22px 16px;border-top:1px solid var(--hair);display:flex;justify-content:space-between;align-items:center;gap:8px"><span class="hint">Sends only the name, with the version you read.</span><div style="display:flex;gap:8px"><a class="btn" href="{{ L.main }}">Cancel</a><a class="btn p" href="{{ L.out }}">Save changes</a></div></div>
+</aside>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"dark":{"editor":"boolean","default":false},"$preview":{"width":1440,"height":840}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const dk = !!this.props.dark;
+    const P = dk
+      ? { bg: '#0b1220', card: '#111827', raised: '#162033', ink: '#e5e7eb', mu: '#a3a9b8', hair: '#243049', hair2: '#33405c', line: '#6b7690', vi: '#a78bfa', vt: '#c4b5fd', lav: '#1e1b3a', lavE: '#4c3f8f', pos: '#6ee7b7', posBg: '#0f2a22', posE: '#1f5a46', neg: '#fca5a5', negBg: '#2a1215', negE: '#6b2a2f', amT: '#fcd34d', amBg: '#2a2110', amE: '#7a5b14', amD: '#f59e0b', dim: 'rgba(0,0,0,.6)', pri: '#a78bfa', onpri: '#0b1220', dng: '#b91c1c', wb: '#000000', onwb: '#e5e7eb', skel: '#243049' }
+      : { bg: '#f4f3f7', card: '#ffffff', raised: '#f8f7fb', ink: '#18181b', mu: '#5f5a6b', hair: '#e7e5ee', hair2: '#d3d0dc', line: '#8a8498', vi: '#7c3aed', vt: '#6d28d9', lav: '#f3effe', lavE: '#ddd2fb', pos: '#047857', posBg: '#ecfdf5', posE: '#a7f3d0', neg: '#b91c1c', negBg: '#fef2f2', negE: '#fecaca', amT: '#92400e', amBg: '#fffbeb', amE: '#fcd34d', amD: '#d97706', dim: 'rgba(24,24,27,.42)', pri: '#7c3aed', onpri: '#ffffff', dng: '#b91c1c', wb: '#18181b', onwb: '#f4f3f7', skel: '#e7e5ee' };
+    const vars = Object.keys(P).map((k) => '--' + k + ':' + P[k]).join(';');
+    const s = dk ? 'Dark' : '';
+    const L = { main: 'Main' + s + '.dc.html', out: 'Outcomes' + s + '.dc.html' };
+    return { vars, L, dark: dk, yes: true, no: false, noop: () => {} };
+  }
+}
+</script>
+</body>
+</html>

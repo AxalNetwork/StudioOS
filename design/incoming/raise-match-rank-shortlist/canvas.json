@@ -1,0 +1,18 @@
+{"v":3,"createdOnFiles":{"v":1,"at":"2026-12-18T23:40:00Z"},"title":"Paid ranking: disclose the candidate scope before the charge and allow ranking an explicit (#10481)","launch":{"view":"canvas"},"pages":[],"boards":{
+"Main.dc.html":{"x":0,"y":0,"w":1440,"h":1000,"title":"RKS-01 · Match page 1 · funds ticked, the free count beside Rank by fit (1440 light)"},
+"RKS-02.dc.html":{"x":1520,"y":0,"w":1440,"h":1000,"title":"RKS-02 · Page 2 · the selection survives the page change (1440 light)"},
+"RKS-03.dc.html":{"x":3040,"y":0,"w":1440,"h":1000,"title":"RKS-03 · Review the selection and choose the scope (1440 light)"},
+"RKS-04.dc.html":{"x":4560,"y":0,"w":1440,"h":1000,"title":"RKS-04 · A fund disappeared · refused, nothing charged (1440 light)"},
+"RKS-05.dc.html":{"x":6080,"y":0,"w":1440,"h":800,"title":"RKS-05 · Result · the same scope repeated (1440 light)"},
+"RKS-06.dc.html":{"x":0,"y":1120,"w":1440,"h":1000,"title":"RKS-06 · Dark · RKS-01 at 1440"},
+"RKS-07.dc.html":{"x":1520,"y":1120,"w":1440,"h":1000,"title":"RKS-07 · Dark · RKS-02 at 1440"},
+"RKS-08.dc.html":{"x":3040,"y":1120,"w":1440,"h":1000,"title":"RKS-08 · Dark · RKS-03 at 1440"},
+"RKS-09.dc.html":{"x":4560,"y":1120,"w":1440,"h":1000,"title":"RKS-09 · Dark · RKS-04 at 1440"},
+"RKS-10.dc.html":{"x":6080,"y":1120,"w":1440,"h":800,"title":"RKS-10 · Dark · RKS-05 at 1440"},
+"RKS-11.dc.html":{"x":720,"y":2240,"w":1240,"h":1100,"title":"RKS-11 · States of the count and the press (light)"},
+"RKS-12.dc.html":{"x":2040,"y":2240,"w":1240,"h":1100,"title":"RKS-12 · States of the count and the press (dark)"},
+"RKS-13.dc.html":{"x":3360,"y":2240,"w":2620,"h":1860,"title":"RKS-13 · Phone 390 flow (light)"},
+"RKS-14.dc.html":{"x":6060,"y":2240,"w":2620,"h":1860,"title":"RKS-14 · Phone 390 flow (dark)"},
+"RKS-15.dc.html":{"x":8760,"y":2240,"w":1240,"h":1130,"title":"RKS-15 · Focus order, keyboard, announcements, contracts and owner questions"}
+},"order":["Main.dc.html","RKS-02.dc.html","RKS-03.dc.html","RKS-04.dc.html","RKS-05.dc.html","RKS-06.dc.html","RKS-07.dc.html","RKS-08.dc.html","RKS-09.dc.html","RKS-10.dc.html","RKS-11.dc.html","RKS-12.dc.html","RKS-13.dc.html","RKS-14.dc.html","RKS-15.dc.html"],"notes":{
+"brief":{"x":0,"y":2240,"w":640,"text":"#10481 · extends Raise › Capital relationships › Match (CRL7 in Capital relationships · Boards, D1190/D7749) and the Rank by fit press (RA11). A founder ticks funds on any page; the ticks are kept across pages. Before any run is charged, the free preview's answer (scope, candidates, top) sits beside Rank by fit: 'Ranks N funds: <scope>'. The result repeats the same N and scope. What Eadwyn reads for each fund adds its cheque range with its currency (or 'Cheque range not recorded') and how many warm paths you have, never a person's name. ◇ marks backend work not on main (#10481: the uids list, the free preview, the candidate text). ⚑ marks an owner question drawn as option A (RKS-15). Route eligibility (#10624) is outside this canvas. Rows 1 and 2 are the linked 1440 flow in light and dark; RKS-13 and RKS-14 are the 390 flow, with the sheet’s states on their second row. Every fund and figure is a [bracketed] sample.","fill":"orange"}},"designSystems":[]}

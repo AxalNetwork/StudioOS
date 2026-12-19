@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Backend fit and handoff</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#6d28d9}a:hover{color:#4c1d95}
+.r{font-family:'Space Grotesk',system-ui,sans-serif;color:var(--ink);background:var(--bg);font-size:13px;line-height:1.45;box-sizing:border-box;position:relative;overflow:hidden;font-variant-numeric:tabular-nums;-webkit-font-smoothing:antialiased}.r *{box-sizing:border-box}.r :focus-visible,.r .fv{outline:2px solid var(--vi);outline-offset:2px}.r a{color:var(--vt);text-decoration:none}.r h1,.r h2,.r h3,.r p,.r ul,.r ol,.r dl,.r dd,.r fieldset{margin:0;padding:0;border:0}.r ul,.r ol{list-style:none}
+.mo{font-family:'Roboto Mono',monospace}.mu{color:var(--mu)}.nw{white-space:nowrap}.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}.eye{font:700 10px 'Roboto Mono',monospace;letter-spacing:.07em;text-transform:uppercase;color:var(--mu)}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:32px;padding:0 13px;border-radius:9px;border:1px solid var(--hair2);background:var(--card);color:var(--ink)!important;font:700 12.5px 'Space Grotesk',sans-serif;white-space:nowrap;cursor:pointer;text-decoration:none}.btn.p{background:var(--pri);border-color:var(--pri);color:var(--onpri)!important}.btn.d{background:var(--dng);border-color:var(--dng);color:#ffffff!important}.btn.t{background:transparent;border-color:transparent;color:var(--vt)!important;padding:0 6px}.btn[aria-disabled=true]{background:var(--raised);border-style:dashed;border-color:var(--line);color:var(--mu)!important;cursor:not-allowed}.btn.s{min-height:28px;padding:0 10px;font-size:12px;border-radius:7px}
+.tg{display:inline-flex;align-items:center;gap:5px;padding:1px 8px;border-radius:999px;font:700 11px 'Space Grotesk',sans-serif;line-height:1.6;border:1px solid var(--hair2);background:var(--raised);color:var(--mu);white-space:nowrap}.tg.ok{color:var(--pos);background:var(--posBg);border-color:var(--posE)}.tg.nr{font-style:italic;border:1.5px dotted var(--line);background:transparent}.tg.rt{color:var(--ink);border:1.5px solid var(--ink);background:var(--card)}.tg.un{color:var(--neg);background:var(--negBg);border:1.5px dashed var(--neg)}.tg.dn{color:var(--neg);background:var(--card);border:1.5px solid var(--neg)}.tg.cf{color:var(--amT);background:var(--amBg);border:1.5px solid var(--amD)}.tg.uk{color:var(--amT);background:transparent;border:1.5px dashed var(--amD)}.tg.pd{color:var(--vt);background:var(--lav);border-color:var(--lavE)}
+.fl{display:inline-flex;align-items:center;gap:4px;padding:1px 7px;border-radius:6px;border:1.5px dashed var(--amD);color:var(--amT);background:var(--amBg);font:700 10.5px 'Roboto Mono',monospace;line-height:1.5}
+.card{background:var(--card);border:1px solid var(--hair);border-radius:12px;padding:16px 18px;display:flex;flex-direction:column;gap:12px;min-width:0}
+.nt{display:flex;gap:10px;align-items:flex-start;padding:11px 13px;border-radius:10px;font-size:12.5px;line-height:1.5;border:1px solid var(--hair);background:var(--raised);color:var(--ink)}.nt.rd{background:var(--negBg);border-color:var(--negE)}.nt.am{background:var(--amBg);border-color:var(--amE)}.nt.ok{background:var(--posBg);border-color:var(--posE)}.ic{display:inline-grid;place-items:center;width:18px;height:18px;border-radius:50%;flex:none;font:800 11px 'Space Grotesk',sans-serif;background:var(--mu);color:var(--card);margin-top:1px}.nt.rd .ic{background:var(--neg)}.nt.am .ic{background:var(--amT)}.nt.ok .ic{background:var(--pos)}
+.inp{display:block;width:100%;min-height:36px;padding:7px 11px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);font:500 13px 'Space Grotesk',sans-serif}.inp.bad{border:2px solid var(--neg)}.lb{font-size:12.5px;font-weight:700}.lb span{font-weight:500;color:var(--mu)}.hint{font-size:11.5px;color:var(--mu)}.err{font-size:11.5px;color:var(--neg);font-weight:700}
+.sd{background:var(--card);border-right:1px solid var(--hair);padding:14px 0;display:flex;flex-direction:column;gap:2px}.nav{display:flex;flex-direction:column;gap:2px}.nav a{display:flex;align-items:center;min-height:34px;padding:0 12px;margin:0 8px;border-radius:9px;font-size:13px;font-weight:600;color:var(--ink)}.nav a[aria-current=page]{background:var(--lav);color:var(--vt);font-weight:800}
+.tb{height:52px;flex:none;display:flex;align-items:center;justify-content:space-between;padding:0 30px;background:var(--card);border-bottom:1px solid var(--hair)}.srch{width:280px;height:32px;border:1px solid var(--line);border-radius:8px;display:flex;align-items:center;gap:8px;padding:0 10px;color:var(--mu)}.srch input{border:0;background:transparent;font:500 12.5px 'Space Grotesk',sans-serif;color:var(--ink);flex:1;min-width:0;padding:0}.srch input::placeholder{color:var(--mu);opacity:1}.ib{display:grid;place-items:center;width:34px;height:34px;border-radius:9px;border:1px solid var(--hair2);background:var(--card);color:var(--ink);padding:0;cursor:pointer}
+.rl{background:var(--card);border-left:1px solid var(--hair);display:flex;flex-direction:column;align-items:center;gap:12px;padding-top:16px}.rl button{width:28px;height:28px;border-radius:9px;border:0;background:#7c3aed;color:#ffffff;font:800 13px 'Space Grotesk',sans-serif;cursor:pointer}.rl span{writing-mode:vertical-rl;transform:rotate(180deg);font:700 10px 'Roboto Mono',monospace;letter-spacing:.07em;text-transform:uppercase;color:var(--mu)}
+.tbl{width:100%;border-collapse:collapse;font-size:12.5px;table-layout:fixed}.tbl th{text-align:left;font:700 10px 'Roboto Mono',monospace;letter-spacing:.07em;text-transform:uppercase;color:var(--mu);padding:8px;border-bottom:1px solid var(--hair);white-space:nowrap}.tbl td{padding:9px 8px;border-bottom:1px solid var(--hair);vertical-align:middle}.tbl tr.sel td{background:var(--lav)}
+.wb{display:flex;align-items:center;gap:10px;padding:9px 13px;border-radius:9px;background:var(--wb);color:var(--onwb);font:600 12px 'Space Grotesk',sans-serif;border:1px solid var(--hair2)}.wb b{color:var(--onwb);font-weight:800}
+.drw{position:absolute;top:0;right:0;bottom:0;width:560px;z-index:5;background:var(--card);border-left:1px solid var(--hair);border-radius:16px 0 0 16px;box-shadow:-20px 0 60px rgba(0,0,0,.18);display:flex;flex-direction:column}.dim{position:absolute;inset:0;background:var(--dim);z-index:4}
+.kv{display:grid;grid-template-columns:140px minmax(0,1fr);font-size:12.5px}.kv dt,.kv dd{padding:7px 0;border-bottom:1px solid var(--hair)}.kv dt{color:var(--mu)}.kv dd{font-weight:600}
+</style>
+</helmet>
+<div class="r" style="width:1200px;height:1080px;padding:32px 40px;display:flex;flex-direction:column;gap:14px;background:var(--card);{{ vars }}">
+<div style="display:flex;flex-direction:column;gap:4px"><span class="eye">RGE14 · #10092 · extends L69 and L69B of Licences and Contracts v2 Addendum Lifecycle and Exclusivity (L62–L73)</span><h1 style="font-size:22px;font-weight:800;letter-spacing:-.01em">Backend fit, owner questions and handoff</h1><p class="mu" style="font-size:13px">Checked against main on [18 Dec 2026]. Every field, refusal and client rule drawn here is on main, and no drawn behaviour departs from it. #10091 is closed and its PR #10520 is merged; the client rules of D10092 (PR #10607) are merged. The sheets are what remains.</p></div>
+<div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px">
+<section class="card" style="gap:8px;padding:14px 16px"><h2 style="font-size:14px;font-weight:800">Route, read and writes</h2>
+<ul style="display:flex;flex-direction:column;gap:5px;font-size:12.5px;line-height:1.5">
+<li>· Licence › Terms › Territory, the exclusivity editor’s Regions field. HQ only (Super Admin).</li>
+<li>· <span class="mo">GET /api/admin/territory-regions</span> → id, kind, name, countries, parent_region_id, created_by_name, created_at, retired_at, fingerprint.</li>
+<li>· <span class="mo">PATCH /api/admin/territory-regions/:id</span> {changed fields, reason, expected_fingerprint}.</li>
+<li>· <span class="mo">POST /api/admin/territory-regions/:id/retire</span> {reason, expected_fingerprint}.</li>
+<li>· Both pass the Super Admin write bar and need a reason of 3 to 500 characters.</li>
+<li>· Rules: <span class="mo">regionChangeModel.js</span> (regionRecorder, editBody, sendRegionChange, reapply).</li></ul></section>
+<section class="card" style="gap:8px;padding:14px 16px"><h2 style="font-size:14px;font-weight:800">Answers mapped to boards</h2>
+<table class="tbl"><caption class="sr">Worker answers and the board that draws each</caption><thead><tr><th scope="col">Answer</th><th scope="col" style="width:150px">Board</th></tr></thead><tbody>
+<sc-for list="{{ codes }}" as="c" hint-placeholder-count="13"><tr><td class="mo" style="font-size:11.5px;padding:5px 8px">{{ c.a }}</td><td class="mo nw" style="font-size:11.5px;padding:5px 8px">{{ c.b }}</td></tr></sc-for></tbody></table></section>
+</div>
+<section class="card" style="gap:8px;padding:14px 16px;border:1.5px dashed var(--amD)"><h2 style="font-size:14px;font-weight:800">⚑ Owner questions · each drawn as option A</h2>
+<ol style="display:flex;flex-direction:column;gap:5px;font-size:12.5px;line-height:1.5"><sc-for list="{{ qs }}" as="q" hint-placeholder-count="6"><li><b>{{ q.n }}</b> {{ q.x }}</li></sc-for></ol></section>
+<div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px">
+<section class="card" style="gap:8px;padding:14px 16px"><h2 style="font-size:14px;font-weight:800">What the service confirms, and what is left out</h2>
+<ul style="display:flex;flex-direction:column;gap:5px;font-size:12.5px;line-height:1.5"><li>· An exclusivity save refuses a newly added retired region; regions already on it stay.</li><li>· A retired region cannot become a new parent.</li><li>· Kind, countries and parent are kept while a licence term or a child region names the region; the name can change.</li><li>· Left out: who made a later change or who retired a region (the read does not return it), and any way back from Retired (no route).</li></ul></section>
+<section class="card" style="gap:8px;padding:14px 16px"><h2 style="font-size:14px;font-weight:800">Done-when mapped to boards</h2>
+<ul style="display:flex;flex-direction:column;gap:5px;font-size:12.5px;line-height:1.5"><li>· Edit: RGE02, RGE06, RGE10. Retire: RGE03, RGE06, RGE11.</li><li>· The 409 conflict: RGE04, RGE05, RGE12.</li><li>· Recorded author and date, or Not recorded: RGE01, RGE07, RGE08, RGE09.</li><li>· Empty, loading, unavailable, denied, field error, saved and result unknown at 390: RGE15; Saving, in use, Not saved and Retry read as on RGE06 and RGE07.</li><li>· 1440 and 390, light and dark: each row has a dark twin (…D).</li><li>· Axe and keyboard: RGE13.</li></ul></section>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1200,"height":1080}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const P = { bg: '#f4f3f7', card: '#ffffff', raised: '#f8f7fb', ink: '#18181b', mu: '#5f5a6b', hair: '#e7e5ee', hair2: '#d3d0dc', line: '#8a8498', vi: '#7c3aed', vt: '#6d28d9', lav: '#f3effe', lavE: '#ddd2fb', pos: '#047857', posBg: '#ecfdf5', posE: '#a7f3d0', neg: '#b91c1c', negBg: '#fef2f2', negE: '#fecaca', amT: '#92400e', amBg: '#fffbeb', amE: '#fcd34d', amD: '#d97706', dim: 'rgba(24,24,27,.42)', pri: '#7c3aed', onpri: '#ffffff', dng: '#b91c1c', wb: '#18181b', onwb: '#f4f3f7', skel: '#e7e5ee' };
+    const vars = Object.keys(P).map((k) => '--' + k + ':' + P[k]).join(';');
+    const C = [['200 region (saved, then read back)', 'RGE06'], ['Empty reason · not sent (client)', 'RGE06'], ['400 reason_required · read as failed', 'RGE06 Failed'], ['400 invalid_region · fields', 'RGE06'], ['400 invalid_region · no fields · read as failed', 'RGE06 Failed'], ['403 · write bar or not a Super Admin', 'RGE06'], ['409 region_stale + current region', 'RGE04 · RGE05'], ['409 region_changed + current region', 'RGE04 · RGE05'], ['409 region_changed, no region', 'RGE06'], ['409 region_in_use + region · geography kept', 'RGE04 via RGE06'], ['409 region_retired (no region)', 'RGE06'], ['404 region_not_found · other 4xx, 5xx or no answer', 'RGE06 Failed'], ['200 without the region', 'RGE06 Unknown']];
+    const Q = [
+      ['Q1 · Where Edit and Retire live.', 'A: Edit… and Retire… on each picker row (RGE01). B: a region detail opened from the row.'],
+      ['Q2 · The L69 caption.', 'A: replace “A region is added once and cannot be edited here.” with “Each region shows who recorded it and when. Edit changes its name, kind, countries or parent; its code is permanent. Retire stops it being chosen.”'],
+      ['Q3 · Phone.', 'A: L71E stays read-only and gains the recorder line (RGE08). B: phone editing, RGE09 to RGE12, not approved.'],
+      ['Q4 · Retired regions in the picker.', 'A: as built, shown only where already chosen, marked Retired with its date (RGE07). B: a Show retired filter.'],
+      ['Q5 · Picker width (departure from L69).', 'A: 960 px instead of 760 px, for the Recorded column and the row actions. B: keep 760 px and put the recorder under the name.'],
+      ['Q6 · Date format.', 'A: the day only (regionRecorder gives the ISO day, “2026-10-21”; the page formats it as [21 Oct 2026]). B: day and time in UTC.']
+    ];
+    return { vars, codes: C.map((c) => ({ a: c[0], b: c[1] })), qs: Q.map((q) => ({ n: q[0], x: q[1] })) };
+  }
+}
+</script>
+</body>
+</html>
