@@ -54,7 +54,7 @@ import { readFileSync, readdirSync, existsSync } from 'node:fs';
 import { join, extname, dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { browserPlan, launchFailure } from './lib/browserCheck.mjs';
-import { failedReadVerdict, collectFragments, assembleRegions, ratchetKnown, REGION_FIXTURES } from './lib/failedReadVerdict.mjs';
+import { failedReadVerdict, collectFragments, assembleRegions, ratchetKnown, knownDefectProblems, REGION_FIXTURES } from './lib/failedReadVerdict.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const DOCS = join(ROOT, 'docs');
@@ -218,6 +218,8 @@ const KNOWN_FAILED_READ_DEFECTS = new Map([
       + 'the right people for you — then check back, or search now.' },
   ] }],
 ]);
+// An exemption with no tracking issue, or a malformed one, fails every run rather than quietly matching nothing.
+for (const problem of knownDefectProblems(KNOWN_FAILED_READ_DEFECTS)) failures.push(`KNOWN_FAILED_READ_DEFECTS: ${problem}`);
 const knownSeen = [];
 
 /**
@@ -260,6 +262,9 @@ const SHELL_READ = /\/api\/(settings|notifications|personas|company\/memberships
     const verdict = failedReadVerdict({ regions: assembleRegions(await fixturePage.evaluate(collectFragments, '[data-app-main]')) });
     if ((verdict.failures.length === 0) !== fx.pass) {
       failures.push(`region fixture "${fx.name}" — expected ${fx.pass ? 'pass' : 'fail'}, got ${verdict.failures.length ? verdict.failures.join('; ') : 'pass'}`);
+    }
+    if (fx.overview && verdict.statesOverviewFailure(fx.overview[0]) !== fx.overview[1]) {
+      failures.push(`region fixture "${fx.name}" — the ${fx.overview[0]} root ${fx.overview[1] ? 'should' : 'should not'} be excused`);
     }
   }
   console.log(`  region fixtures: ${REGION_FIXTURES.length} judged`);
