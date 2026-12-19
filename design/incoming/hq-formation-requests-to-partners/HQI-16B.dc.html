@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Step-up, confirm and after the send</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:var(--vt)}a:hover{color:var(--ink)}
+.r{font-family:'Space Grotesk',system-ui,sans-serif;color:var(--ink);background:var(--bg);font-size:13px;line-height:1.45;box-sizing:border-box}
+.mo{font-family:'Roboto Mono',monospace;font-variant-numeric:tabular-nums}
+.eye{font-family:'Roboto Mono',monospace;font-size:10.5px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--mu)}
+.btn{display:inline-flex;align-items:center;gap:6px;min-height:32px;padding:0 13px;border-radius:9px;border:1px solid var(--hair2);background:var(--card);color:var(--ink);font:700 12.5px 'Space Grotesk',sans-serif;text-decoration:none;cursor:pointer;white-space:nowrap}
+.btn.p{background:#7c3aed;border-color:#7c3aed;color:#fff}.btn[aria-disabled="true"]{opacity:.55;cursor:not-allowed}
+.tg{display:inline-flex;align-items:center;gap:5px;padding:1px 8px;border-radius:999px;font-size:11px;font-weight:700;border:1px solid;white-space:nowrap}
+.tg.aw{color:var(--amT);background:var(--amBg);border:1.5px dashed var(--amD)}.tg.ok{color:var(--pos);background:var(--posBg);border-color:var(--posE)}.tg.bad{color:var(--neg);background:var(--negBg);border-color:var(--negE)}
+.nt{display:flex;gap:10px;align-items:flex-start;padding:11px 13px;border-radius:10px;font-size:12.5px;border:1px solid var(--hair);background:var(--raised)}
+.nt .ic{width:20px;height:20px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-weight:800;font-size:11px;flex:none;border:1.5px solid currentColor}
+.nt.am{background:var(--amBg);border-color:var(--amE);color:var(--amT)}.nt.rd{background:var(--negBg);border-color:var(--negE);color:var(--neg)}.nt.gr{background:var(--posBg);border-color:var(--posE);color:var(--pos)}
+.mk{font-family:'Roboto Mono',monospace;font-size:10.5px;font-weight:700;color:var(--vt);border:1.5px dashed #7c3aed;border-radius:6px;padding:1px 6px;white-space:nowrap}
+table{border-collapse:collapse;width:100%}th{text-align:left;font-size:11px;color:var(--mu);font-weight:700;padding:8px 12px;border-bottom:1px solid var(--hair);background:var(--raised)}td{padding:10px 12px;border-bottom:1px solid var(--hair);vertical-align:middle;font-size:12.5px}
+.card{background:var(--card);border:1px solid var(--hair);border-radius:12px}.mu{color:var(--mu)}.na{color:var(--mu);font-style:italic}
+.pn{display:flex;flex-direction:column;gap:10px;min-width:0}.cap{font-family:'Roboto Mono',monospace;font-size:11px;font-weight:700;color:var(--mu)}
+.dl{background:var(--card);border:1px solid var(--hair);border-radius:14px;box-shadow:0 10px 40px rgba(24,24,27,.18);width:480px;display:flex;flex-direction:column}
+dl{margin:0;display:grid;grid-template-columns:120px 1fr;gap:8px 12px;font-size:12.5px}dt{color:var(--mu)}dd{margin:0;font-weight:600}
+</style>
+</helmet>
+<div class="r" style="--bg:#f4f3f7;--card:#ffffff;--raised:#f8f7fb;--ink:#18181b;--mu:#5f5a6b;--hair:#e7e5ee;--hair2:#d3d0dc;--vi:#7c3aed;--vt:#6d28d9;--lav:#f3effe;--lavE:#ddd2fb;--pos:#047857;--posBg:#ecfdf5;--posE:#a7f3d0;--neg:#b91c1c;--negBg:#fef2f2;--negE:#fecaca;--amT:#92400e;--amBg:#fffbeb;--amE:#fcd34d;--amD:#d97706;--skel:#ebe9f1;width:1440px;height:920px;overflow:hidden;padding:40px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:40px;align-content:start">
+
+<div class="pn">
+<span class="cap">1 · Send asks for step-up (the existing step-up dialog)</span>
+<div style="background:rgba(24,24,27,.38);border-radius:12px;padding:36px;display:flex;justify-content:center">
+<section class="dl" role="dialog" aria-modal="true" aria-labelledby="su">
+<header style="padding:18px 20px 6px;display:flex;flex-direction:column;gap:4px"><span class="eye">Step-up</span><h2 id="su" style="margin:0;font-size:16px;font-weight:800">Confirm it’s you</h2></header>
+<div style="padding:8px 20px 16px;display:flex;flex-direction:column;gap:6px">
+<span id="codel" style="font-size:12px;font-weight:700">Authenticator code <span aria-label="required">*</span></span>
+<div role="group" aria-labelledby="codel" style="display:flex;gap:8px"><span style="width:40px;height:44px;border:1px solid var(--hair2);border-radius:8px;display:inline-flex;align-items:center;justify-content:center;font-size:18px">•</span><span style="width:40px;height:44px;border:1px solid var(--hair2);border-radius:8px;display:inline-flex;align-items:center;justify-content:center;font-size:18px">•</span><span style="width:40px;height:44px;border:1px solid var(--hair2);border-radius:8px;display:inline-flex;align-items:center;justify-content:center;font-size:18px">•</span><span style="width:40px;height:44px;border:1.5px solid #7c3aed;border-radius:8px"></span><span style="width:40px;height:44px;border:1px solid var(--hair2);border-radius:8px"></span><span style="width:40px;height:44px;border:1px solid var(--hair2);border-radius:8px"></span></div>
+<span class="mo mu" style="font-size:11.5px">The code from your authenticator app, as on Licences.</span>
+</div>
+<footer style="padding:12px 20px;border-top:1px solid var(--hair);display:flex;justify-content:flex-end;gap:8px"><button type="button" class="btn">Cancel</button><button type="button" class="btn p">Continue</button></footer>
+</section>
+</div>
+</div>
+
+<div class="pn">
+<span class="cap">2 · Then it confirms once</span>
+<div style="background:rgba(24,24,27,.38);border-radius:12px;padding:36px;display:flex;justify-content:center">
+<section class="dl" role="alertdialog" aria-modal="true" aria-labelledby="cf" aria-describedby="cfd">
+<header style="padding:18px 20px 6px"><h2 id="cf" style="margin:0;font-size:16px;font-weight:800">Send this deletion request to [Partner firm B]? It cannot be unsent.</h2></header>
+<p id="cfd" class="mu" style="margin:0;padding:4px 20px 16px;font-size:12.5px">[Partner firm B] sees it in its own StudioOS workspace. No email goes out. Wording reference <span class="mo" style="color:var(--ink);font-weight:700">[a1b2c3d4]</span>.</p>
+<footer style="padding:12px 20px;border-top:1px solid var(--hair);display:flex;justify-content:flex-end;gap:8px"><button type="button" class="btn">Cancel</button><button type="button" class="btn p">Send deletion request</button></footer>
+</section>
+</div>
+<span class="mk" style="align-self:flex-start">◇ #10171 · POST …/notices/:notice/send (step-up)</span>
+</div>
+
+<div class="pn">
+<span class="cap">3 · After the send: the row shows Sent with its date</span>
+<div class="nt gr" role="status"><span class="ic" aria-hidden="true">✓</span><div><b>Sent to [Partner firm B] on [date].</b> It is in the firm’s notices list now.</div></div>
+<section class="card" aria-label="Requests to partners, after the send">
+<table>
+<thead><tr><th scope="col">Request</th><th scope="col">Partner firm</th><th scope="col">State</th><th scope="col">Sent on</th><th scope="col">Acknowledged by the firm on</th></tr></thead>
+<tbody>
+<tr><td><b>Deletion request</b></td><td>[Partner firm B]</td><td><span class="tg ok"><span aria-hidden="true">✓</span>Sent</span></td><td class="mo">[date]</td><td class="na">Not acknowledged yet</td></tr>
+</tbody>
+</table>
+</section>
+<span class="cap" style="margin-top:6px">Later, once the firm acknowledges it in the Formation Partner Workspace</span>
+<section class="card" aria-label="Requests to partners, after the firm acknowledged">
+<table>
+<tbody>
+<tr><td><b>Deletion request</b></td><td>[Partner firm B]</td><td><span class="tg ok"><span aria-hidden="true">✓</span>Sent</span></td><td>Sent <span class="mo">[date]</span></td><td>Acknowledged <span class="mo">[date]</span></td><td style="text-align:right"><a href="HQI-16.dc.html" class="btn">Preview</a></td></tr>
+</tbody>
+</table>
+</section>
+<p class="mu" style="margin:0;font-size:12px">A sent row has no Send. Only the acknowledged date travels back; nothing else does.</p>
+</div>
+
+<div class="pn">
+<span class="cap">4 · Variant: wording pending counsel approval (today)</span>
+<section role="dialog" aria-labelledby="pd" style="background:var(--card);border:1px solid var(--hair);border-radius:12px;box-shadow:0 10px 40px rgba(24,24,27,.18);display:flex;flex-direction:column">
+<header style="padding:16px 20px 12px;border-bottom:1px solid var(--hair);display:flex;flex-direction:column;gap:4px"><span class="eye">Return request · [Partner firm B]</span><h2 id="pd" style="margin:0;font-size:16px;font-weight:800">Preview the request</h2></header>
+<div style="padding:16px 20px;display:flex;flex-direction:column;gap:14px">
+<dl><dt>Request</dt><dd>Return request</dd><dt>Partner firm</dt><dd>[Partner firm B]</dd><dt>State</dt><dd><span class="tg aw"><span aria-hidden="true">◷</span>Awaiting counsel</span></dd><dt>Recorded on</dt><dd class="mo">[date]</dd></dl>
+<div style="border:1.5px dashed var(--hair2);border-radius:10px;padding:18px 16px;display:flex;flex-direction:column;gap:4px;align-items:flex-start">
+<b>Wording pending counsel approval</b>
+<span class="mu" style="font-size:12.5px">There is no text to preview until counsel approves it.</span>
+</div>
+</div>
+<footer style="padding:12px 20px;border-top:1px solid var(--hair);display:flex;justify-content:space-between;align-items:center;gap:12px"><span id="pr" class="mu" style="font-size:12px">Send is unavailable: counsel has not approved the wording.</span><div style="display:flex;gap:8px"><button type="button" class="btn">Close</button><button type="button" class="btn p" aria-disabled="true" aria-describedby="pr"><span aria-hidden="true">⊘</span>Send</button></div></footer>
+</section>
+</div>
+
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":920}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

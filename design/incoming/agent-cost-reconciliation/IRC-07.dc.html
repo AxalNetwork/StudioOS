@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Cost reconciliation · Focus and screen reader</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:var(--vt)}a:hover{color:var(--ink)}
+.r{font-family:'Space Grotesk',system-ui,sans-serif;color:var(--ink);background:var(--bg);font-size:13px;line-height:1.45;box-sizing:border-box;-webkit-font-smoothing:antialiased}.r *{box-sizing:border-box}.r :focus-visible{outline:2px solid var(--vi);outline-offset:2px}.mo{font-family:'Roboto Mono',monospace;font-variant-numeric:tabular-nums}.mu{color:var(--mu)}.nw{white-space:nowrap}.sr,.skip:not(:focus){position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.eye{font-family:'Roboto Mono',monospace;font-size:10.5px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--mu)}h1{margin:0;font-size:24px;font-weight:800;letter-spacing:-.02em;line-height:1.2}h2{margin:0;font-size:15px;font-weight:800}h3{margin:0;font-size:13px;font-weight:800}p{margin:0}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:32px;padding:0 13px;border-radius:9px;border:1px solid var(--hair2);background:var(--card);color:var(--ink);font:700 12.5px 'Space Grotesk',sans-serif;text-decoration:none;cursor:pointer;white-space:nowrap}.btn.pr{background:#7c3aed;border-color:#7c3aed;color:#ffffff}.btn[aria-disabled="true"]{color:var(--mu);border-style:dashed;background:var(--raised);cursor:not-allowed}
+.tg{display:inline-flex;align-items:center;gap:5px;padding:1px 8px;border-radius:999px;font-size:11px;font-weight:700;line-height:1.6;border:1px solid;white-space:nowrap}.tg.nr{color:var(--mu);border:1.5px dashed var(--hair2);font-style:italic}.tg.ok{color:var(--pos);background:var(--posBg);border-color:var(--posE)}.tg.aw{color:var(--amT);background:var(--amBg);border-color:var(--amE)}.tg.bad{color:var(--neg);background:var(--negBg);border-color:var(--negE)}.tg.ur{color:var(--neg);border:1.5px dotted var(--neg)}.tg.ro{color:var(--ink);background:var(--raised);border:1.5px solid var(--ink)}.tg.st{color:var(--amT);border:1.5px dashed var(--amD)}.tg.z{color:var(--ink);border-color:var(--hair2)}.tg.x{color:var(--neg);border:1.5px solid var(--neg)}
+.nt{display:flex;gap:10px;align-items:flex-start;padding:11px 13px;border-radius:10px;font-size:12.5px;border:1px solid var(--hair);background:var(--raised)}.nt .ic{width:20px;height:20px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-weight:800;font-size:11px;flex:none;border:1.5px solid currentColor}.nt.am{background:var(--amBg);border-color:var(--amE);color:var(--amT)}.nt.rd{background:var(--negBg);border-color:var(--negE);color:var(--neg)}.nt b,.nt p{color:inherit}
+.mk{font-family:'Roboto Mono',monospace;font-size:10.5px;font-weight:700;color:var(--vt);border:1.5px dashed var(--vi);border-radius:6px;padding:1px 6px;white-space:nowrap}.q{font-family:'Roboto Mono',monospace;font-size:10.5px;font-weight:700;color:var(--amT);background:var(--amBg);border:1.5px solid var(--amD);border-radius:6px;padding:1px 6px;white-space:nowrap}
+.card{background:var(--card);border:1px solid var(--hair);border-radius:12px;padding:16px 18px;display:flex;flex-direction:column;gap:12px;min-width:0}.ch{display:flex;justify-content:space-between;align-items:center;gap:8px 12px;flex-wrap:wrap}.fn{font-size:12px;color:var(--mu)}.lk{font-size:12.5px;font-weight:700}
+.sd{background:var(--card);border-right:1px solid var(--hair);padding:16px 12px;display:flex;flex-direction:column;gap:10px;position:relative}.lg{display:flex;align-items:center;gap:8px;font-weight:800;font-size:14px;padding:0 6px}.lgm{width:20px;height:20px;border-radius:6px;background:#7c3aed;flex:none}.nav{display:flex;flex-direction:column;gap:2px}.nav a{display:flex;align-items:center;height:34px;padding:0 10px;border-radius:9px;color:var(--ink);text-decoration:none;font-weight:600}.nav a[aria-current]{background:var(--lav);color:var(--vt);font-weight:800}
+.tb{height:52px;flex:none;display:flex;align-items:center;justify-content:space-between;padding:0 30px;background:var(--card);border-bottom:1px solid var(--hair)}.srch{width:280px;height:32px;border:1px solid var(--hair2);border-radius:8px;display:flex;align-items:center;gap:8px;padding:0 10px;color:var(--mu);background:var(--card)}.srch input{border:0;padding:0;background:transparent;font:500 12.5px 'Space Grotesk',sans-serif;color:var(--ink);flex:1;min-width:0}.srch input::placeholder{color:var(--mu);opacity:1}.bdg{font-size:10.5px;font-weight:700;background:var(--bdg);color:var(--bdgT);border-radius:6px;padding:3px 7px}.ib{width:32px;height:32px;border-radius:8px;border:1px solid var(--hair2);background:var(--card);color:var(--ink);display:inline-flex;align-items:center;justify-content:center;cursor:pointer;padding:0}.av{width:30px;height:30px;border-radius:50%;border:0;padding:0;background:var(--lav);color:var(--vt);font:800 11px 'Space Grotesk',sans-serif;cursor:pointer}
+.rl{background:var(--card);border-left:1px solid var(--hair);display:flex;flex-direction:column;align-items:center;gap:14px;padding-top:12px}.rl button{width:28px;height:28px;border-radius:8px;border:0;padding:0;background:#7c3aed;color:#ffffff;font:800 13px 'Space Grotesk',sans-serif;cursor:pointer}.rl span{writing-mode:vertical-rl;font:700 10.5px 'Roboto Mono',monospace;letter-spacing:.1em;text-transform:uppercase;color:var(--mu)}
+.bd{padding:20px 30px 24px;display:flex;flex-direction:column;gap:14px;min-width:0}.tabs{display:flex;gap:22px;border-bottom:1px solid var(--hair)}.tabs a{padding:9px 0;margin-bottom:-1px;font-weight:600;font-size:13.5px;text-decoration:none;color:var(--mu);border-bottom:2px solid transparent}.tabs a[aria-current]{color:var(--ink);font-weight:700;border-color:var(--vi)}.pills{display:flex;gap:6px}.pills a{display:inline-flex;align-items:center;min-height:30px;padding:0 12px;border-radius:999px;border:1px solid var(--hair2);background:var(--card);color:var(--ink);font-size:12.5px;font-weight:500;text-decoration:none}.pills a[aria-current]{border-color:var(--lavE);background:var(--lav);color:var(--vt);font-weight:700}
+.seg{display:inline-flex;gap:4px;border:1px solid var(--hair2);border-radius:10px;padding:3px;background:var(--card)}.seg button,.seg a{min-height:30px;padding:0 12px;border-radius:7px;border:0;background:transparent;color:var(--ink);font:600 12.5px 'Space Grotesk',sans-serif;cursor:pointer;display:inline-flex;align-items:center;text-decoration:none}.seg [aria-pressed="true"]{background:var(--lav);color:var(--vt);font-weight:800}
+select{height:32px;border:1px solid var(--hair2);border-radius:8px;background:var(--card);color:var(--ink);font:600 12.5px 'Space Grotesk',sans-serif;padding:0 8px}.box{border:1px solid var(--hair);border-radius:10px;padding:11px 13px;display:flex;flex-direction:column;gap:4px;background:var(--card);min-width:0}.big{font-family:'Roboto Mono',monospace;font-variant-numeric:tabular-nums;font-size:24px;font-weight:700;letter-spacing:-.02em;line-height:1.2;white-space:nowrap}.big small{font-size:13px;color:var(--mu);font-weight:600;letter-spacing:0}
+table{border-collapse:collapse;width:100%;table-layout:fixed}th{text-align:left;font-size:11px;color:var(--mu);font-weight:700;padding:7px 10px;border-bottom:1px solid var(--hair);white-space:nowrap}td{padding:8px 10px;border-bottom:1px solid var(--hair);font-size:12.5px;vertical-align:top}tbody th,tfoot th{font-size:12.5px;font-weight:600;color:var(--ink);white-space:normal;vertical-align:top}th:first-child,td:first-child{padding-left:0}th:last-child,td:last-child{padding-right:0}td.mo{font-weight:600;white-space:nowrap}.n{text-align:right}tfoot th,tfoot td{border-bottom:0;font-weight:700}.ln{display:flex;justify-content:space-between;gap:12px;padding:7px 0;border-bottom:1px solid var(--hair);font-size:12.5px}.ln:last-child{border-bottom:0}
+</style>
+</helmet>
+<div class="r" style="{{ T }}width:1240px;height:980px;overflow:hidden;padding:28px 32px;display:flex;flex-direction:column;gap:16px">
+<div style="display:flex;flex-direction:column;gap:4px"><span class="eye">Cost reconciliation · accessibility</span><h1>Focus order, keyboard and screen-reader feedback</h1><p class="mu">Covers every interactive board: IRC-01 to IRC-05 at 1440, the states on IRC-06, and IRC-P1 to IRC-P5 at 390. Light and dark share one markup, so the order is the same in both.</p></div>
+<div style="display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px;align-items:start">
+<section class="card" aria-labelledby="fo"><div class="ch"><h2 id="fo">Tab order · IRC-01</h2><a href="{{ L.p1 }}" class="lk">Open IRC-01 ›</a></div>
+<ol style="margin:0;padding-left:22px;display:flex;flex-direction:column;gap:4px;font-size:12.5px">
+<li>Skip to Cost reconciliation (first stop, shown on focus)</li>
+<li>HQ sidebar rows, AI agents marked current page</li>
+<li>Search, Notifications, Account menu</li>
+<li>Export aggregate CSV, then Inspect breakdown (the one primary)</li>
+<li>AI agents tabs, then Operations: Runs, Spend, Policies, Audit</li>
+<li>Spend view: Platform spend, Agent budgets, Cost reconciliation (buttons, aria-pressed)</li>
+<li>Scope and Cohort selects</li>
+<li>Inspect missing rate in the notice</li>
+<li>Component table: the Rate missing link in the [Authorized tools] row</li>
+<li>Trace every attempt, Cost of retries, Compare cohorts</li>
+<li>Expand Eadwyn (last)</li>
+</ol>
+<p class="fn">IRC-02, IRC-04 and IRC-05 start at ‹ Cost reconciliation, then follow the page top to bottom. The phones start at the top bar: Back or Menu, then Eadwyn, then the page.</p>
+</section>
+<section class="card" aria-labelledby="kb"><div class="ch"><h2 id="kb">Keyboard</h2></div>
+<div class="ln"><span>Spend view, Group by</span><span class="fn">Tab to the group, Enter or Space presses</span></div>
+<div class="ln"><span>Missing rate sheet · IRC-03, IRC-P3</span><span class="fn">focus moves to its heading; Tab stays inside</span></div>
+<div class="ln"><span>Escape or Close</span><span class="fn">closes; focus returns to the link that opened it</span></div>
+<div class="ln"><span>Record a rate revision</span><span class="fn">aria-disabled, still focusable; reason read by aria-describedby</span></div>
+<div class="ln"><span>Blocked cohort compare · IRC-05</span><span class="fn">same pattern, reason beside it</span></div>
+<div class="ln"><span>Tables</span><span class="fn">caption names scope, window and cutoff; th scope row and col</span></div>
+<div class="ln"><span>Focus ring</span><span class="fn">2 px violet outline, 2 px offset, both themes</span></div>
+</section>
+</div>
+<section class="card" aria-labelledby="sr"><div class="ch"><h2 id="sr">What a screen reader hears</h2><span class="fn">polite unless marked</span></div>
+<table><caption class="sr">Live region announcements by state</caption>
+<colgroup><col style="width:20%"><col style="width:18%"><col style="width:62%"></colgroup>
+<thead><tr><th scope="col">State</th><th scope="col">Region</th><th scope="col">Sentence</th></tr></thead>
+<tbody>
+<tr><th scope="row">Loading</th><td class="mo">status · polite</td><td>“Loading cost reconciliation.”</td></tr>
+<tr><th scope="row">Loaded, not definitive</th><td class="mo">status · polite</td><td>“Cost reconciliation loaded. Provider cost per accepted result is not definitive: [5] attempts have no rate.”</td></tr>
+<tr><th scope="row">Empty · zero accepted</th><td class="mo">status · polite</td><td>“No tasks in this scope and window.” · “Zero accepted results, so no ratio is shown.”</td></tr>
+<tr><th scope="row">Unavailable</th><td class="mo">alert · assertive</td><td>“The reconciliation read failed. Try again.”</td></tr>
+<tr><th scope="row">Retry</th><td class="mo">status · polite</td><td>“Trying again, attempt [2].” then the loaded sentence, or the failure again.</td></tr>
+<tr><th scope="row">Stale</th><td class="mo">status · polite</td><td>“Figures are stale: [2] receipts arrived after [16 Dec 2026 04:00] UTC. Refresh to read again.”</td></tr>
+<tr><th scope="row">Denied</th><td class="mo">page heading</td><td>“Cost reconciliation is for HQ Super Admins.” Nothing else is read out.</td></tr>
+<tr><th scope="row">Group by changed</th><td class="mo">status · polite</td><td>“Breakdown grouped by component, [7] groups.”</td></tr>
+</tbody></table>
+<p class="fn">State glyphs are aria-hidden; the word carries the meaning (“Not recorded”, “Unreadable”, “Not definitive”). Figures are read with their unit and sample count.</p>
+</section>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"dark":{"editor":"boolean","default":false},"$preview":{"width":1240,"height":980}}'>
+class Component extends DCLogic {
+renderVals() {
+const d = this.props.dark ?? false;
+const LIGHT = '--bg:#f4f3f7;--card:#ffffff;--raised:#f8f7fb;--ink:#18181b;--mu:#5f5a6b;--hair:#e7e5ee;--hair2:#c9c5d3;--vi:#7c3aed;--vt:#6d28d9;--lav:#f3effe;--lavE:#ddd2fb;--pos:#047857;--posBg:#ecfdf5;--posE:#a7f3d0;--neg:#b91c1c;--negBg:#fef2f2;--negE:#fecaca;--amT:#92400e;--amBg:#fffbeb;--amE:#fcd34d;--amD:#b45309;--skel:#ebe9f1;--bdg:#18181b;--bdgT:#ffffff;';
+const DARK = '--bg:#121117;--card:#1b1a22;--raised:#22212b;--ink:#f4f3f7;--mu:#aaa4b6;--hair:#2e2c38;--hair2:#4a4657;--vi:#a78bfa;--vt:#c4b5fd;--lav:#2a2440;--lavE:#4c3d80;--pos:#34d399;--posBg:#0f2a22;--posE:#1f5c47;--neg:#f87171;--negBg:#2e1416;--negE:#6b2a2e;--amT:#fbbf24;--amBg:#2b2210;--amE:#7a5a14;--amD:#f59e0b;--skel:#2e2c38;--bdg:#f4f3f7;--bdgT:#18181b;';
+const s = d ? '-dark' : '';
+const L = { p1: d ? 'IRC-01-dark.dc.html' : 'Main.dc.html', b2: 'IRC-02' + s + '.dc.html', b3: 'IRC-03' + s + '.dc.html', b4: 'IRC-04' + s + '.dc.html', b5: 'IRC-05' + s + '.dc.html', b6: 'IRC-06' + s + '.dc.html' };
+return { T: d ? DARK : LIGHT, L };
+}
+}
+</script>
+</body>
+</html>

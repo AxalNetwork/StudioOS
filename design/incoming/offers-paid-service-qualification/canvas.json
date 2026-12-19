@@ -1,0 +1,330 @@
+{
+  "v": 3,
+  "createdOnFiles": {
+    "v": 1,
+    "at": "2026-12-18T23:36:23Z"
+  },
+  "title": "Qualify a paid decision service against buyer effort and full delivery cost (#10654)",
+  "launch": {
+    "view": "canvas"
+  },
+  "pages": [],
+  "boards": {
+    "Main.dc.html": {
+      "x": 0,
+      "y": 0,
+      "w": 1440,
+      "h": 720,
+      "title": "QV-01 · /offers/testing · comparisons · light",
+      "is_interactive": true
+    },
+    "Compare.dc.html": {
+      "x": 1520,
+      "y": 0,
+      "w": 1440,
+      "h": 1210,
+      "title": "QV-02 · Comparison v2 · light",
+      "is_interactive": true
+    },
+    "Retained.dc.html": {
+      "x": 3040,
+      "y": 0,
+      "w": 1440,
+      "h": 880,
+      "title": "QV-03 · Retained review effort · light",
+      "is_interactive": true
+    },
+    "Preview.dc.html": {
+      "x": 4560,
+      "y": 0,
+      "w": 1440,
+      "h": 950,
+      "title": "QV-04 · Buyer preview · light",
+      "is_interactive": true
+    },
+    "Decision.dc.html": {
+      "x": 6080,
+      "y": 0,
+      "w": 1440,
+      "h": 740,
+      "title": "QV-05 · Revise, decline or seek approval · light",
+      "is_interactive": true
+    },
+    "Blocked.dc.html": {
+      "x": 7600,
+      "y": 0,
+      "w": 1440,
+      "h": 790,
+      "title": "QV-06 · No price recommendation · light",
+      "is_interactive": true
+    },
+    "Deliverables.dc.html": {
+      "x": 9120,
+      "y": 0,
+      "w": 1440,
+      "h": 950,
+      "title": "QV-07 · /delivery/deliverables · commercial record · light",
+      "is_interactive": true
+    },
+    "MainDark.dc.html": {
+      "x": 0,
+      "y": 1570,
+      "w": 1440,
+      "h": 720,
+      "title": "QV-01d · /offers/testing · dark",
+      "is_interactive": true
+    },
+    "CompareDark.dc.html": {
+      "x": 1520,
+      "y": 1570,
+      "w": 1440,
+      "h": 1210,
+      "title": "QV-02d · Comparison v2 · dark",
+      "is_interactive": true
+    },
+    "RetainedDark.dc.html": {
+      "x": 3040,
+      "y": 1570,
+      "w": 1440,
+      "h": 880,
+      "title": "QV-03d · Retained review effort · dark",
+      "is_interactive": true
+    },
+    "PreviewDark.dc.html": {
+      "x": 4560,
+      "y": 1570,
+      "w": 1440,
+      "h": 950,
+      "title": "QV-04d · Buyer preview · dark",
+      "is_interactive": true
+    },
+    "DecisionDark.dc.html": {
+      "x": 6080,
+      "y": 1570,
+      "w": 1440,
+      "h": 740,
+      "title": "QV-05d · Decision · dark",
+      "is_interactive": true
+    },
+    "BlockedDark.dc.html": {
+      "x": 7600,
+      "y": 1570,
+      "w": 1440,
+      "h": 790,
+      "title": "QV-06d · No price recommendation · dark",
+      "is_interactive": true
+    },
+    "DeliverablesDark.dc.html": {
+      "x": 9120,
+      "y": 1570,
+      "w": 1440,
+      "h": 950,
+      "title": "QV-07d · /delivery/deliverables · dark",
+      "is_interactive": true
+    },
+    "PhMain.dc.html": {
+      "x": 0,
+      "y": 3140,
+      "w": 390,
+      "h": 1680,
+      "title": "QV-10 · Phone · /offers/testing · comparisons · light",
+      "is_interactive": true
+    },
+    "PhCompare.dc.html": {
+      "x": 470,
+      "y": 3140,
+      "w": 390,
+      "h": 1800,
+      "title": "QV-11 · Phone · comparison · light",
+      "is_interactive": true
+    },
+    "PhRetained.dc.html": {
+      "x": 940,
+      "y": 3140,
+      "w": 390,
+      "h": 720,
+      "title": "QV-12 · Phone · retained effort · light",
+      "is_interactive": true
+    },
+    "PhPreview.dc.html": {
+      "x": 1410,
+      "y": 3140,
+      "w": 390,
+      "h": 1330,
+      "title": "QV-13 · Phone · buyer preview · light",
+      "is_interactive": true
+    },
+    "PhDecision.dc.html": {
+      "x": 1880,
+      "y": 3140,
+      "w": 390,
+      "h": 1440,
+      "title": "QV-14 · Phone · decision · light",
+      "is_interactive": true
+    },
+    "PhLedger.dc.html": {
+      "x": 2350,
+      "y": 3140,
+      "w": 390,
+      "h": 1440,
+      "title": "QV-15 · Phone · deliverables · light",
+      "is_interactive": true
+    },
+    "PhBlocked.dc.html": {
+      "x": 2820,
+      "y": 3140,
+      "w": 390,
+      "h": 1400,
+      "title": "QV-16 · Phone · no price recommendation · light",
+      "is_interactive": true
+    },
+    "PhMainDark.dc.html": {
+      "x": 0,
+      "y": 5380,
+      "w": 390,
+      "h": 1680,
+      "title": "QV-10d · Phone · /offers/testing · dark",
+      "is_interactive": true
+    },
+    "PhCompareDark.dc.html": {
+      "x": 470,
+      "y": 5380,
+      "w": 390,
+      "h": 1800,
+      "title": "QV-11d · Phone · comparison · dark",
+      "is_interactive": true
+    },
+    "PhRetainedDark.dc.html": {
+      "x": 940,
+      "y": 5380,
+      "w": 390,
+      "h": 720,
+      "title": "QV-12d · Phone · retained effort · dark",
+      "is_interactive": true
+    },
+    "PhPreviewDark.dc.html": {
+      "x": 1410,
+      "y": 5380,
+      "w": 390,
+      "h": 1330,
+      "title": "QV-13d · Phone · buyer preview · dark",
+      "is_interactive": true
+    },
+    "PhDecisionDark.dc.html": {
+      "x": 1880,
+      "y": 5380,
+      "w": 390,
+      "h": 1440,
+      "title": "QV-14d · Phone · decision · dark",
+      "is_interactive": true
+    },
+    "PhLedgerDark.dc.html": {
+      "x": 2350,
+      "y": 5380,
+      "w": 390,
+      "h": 1440,
+      "title": "QV-15d · Phone · deliverables · dark",
+      "is_interactive": true
+    },
+    "PhBlockedDark.dc.html": {
+      "x": 2820,
+      "y": 5380,
+      "w": 390,
+      "h": 1400,
+      "title": "QV-16d · Phone · no price recommendation · dark",
+      "is_interactive": true
+    },
+    "States.dc.html": {
+      "x": 0,
+      "y": 7620,
+      "w": 1440,
+      "h": 790,
+      "title": "QV-20 · States · light"
+    },
+    "StatesDark.dc.html": {
+      "x": 1520,
+      "y": 7620,
+      "w": 1440,
+      "h": 790,
+      "title": "QV-20d · States · dark"
+    },
+    "Handoff.dc.html": {
+      "x": 3040,
+      "y": 7620,
+      "w": 1440,
+      "h": 1060,
+      "title": "QV-30 · Focus order, keyboard, screen reader and data contracts"
+    }
+  },
+  "order": [
+    "Main.dc.html",
+    "Compare.dc.html",
+    "Retained.dc.html",
+    "Preview.dc.html",
+    "Decision.dc.html",
+    "Blocked.dc.html",
+    "Deliverables.dc.html",
+    "MainDark.dc.html",
+    "CompareDark.dc.html",
+    "RetainedDark.dc.html",
+    "PreviewDark.dc.html",
+    "DecisionDark.dc.html",
+    "BlockedDark.dc.html",
+    "DeliverablesDark.dc.html",
+    "PhMain.dc.html",
+    "PhCompare.dc.html",
+    "PhRetained.dc.html",
+    "PhPreview.dc.html",
+    "PhDecision.dc.html",
+    "PhLedger.dc.html",
+    "PhBlocked.dc.html",
+    "PhMainDark.dc.html",
+    "PhCompareDark.dc.html",
+    "PhRetainedDark.dc.html",
+    "PhPreviewDark.dc.html",
+    "PhDecisionDark.dc.html",
+    "PhLedgerDark.dc.html",
+    "PhBlockedDark.dc.html",
+    "States.dc.html",
+    "StatesDark.dc.html",
+    "Handoff.dc.html"
+  ],
+  "notes": {
+    "t1": {
+      "x": 0,
+      "y": -280,
+      "text": "1440 px flow · light · Operating partner · all figures illustrative",
+      "kind": "title1",
+      "maxW": 10560
+    },
+    "t2": {
+      "x": 0,
+      "y": 1290,
+      "text": "1440 px flow · dark",
+      "kind": "title1",
+      "maxW": 10560
+    },
+    "t3": {
+      "x": 0,
+      "y": 2860,
+      "text": "390 px flow · light",
+      "kind": "title1",
+      "maxW": 3210
+    },
+    "t4": {
+      "x": 0,
+      "y": 5100,
+      "text": "390 px flow · dark",
+      "kind": "title1",
+      "maxW": 3210
+    },
+    "t5": {
+      "x": 0,
+      "y": 7340,
+      "text": "States, focus order and data contracts",
+      "kind": "title1",
+      "maxW": 4480
+    }
+  },
+  "designSystems": []
+}

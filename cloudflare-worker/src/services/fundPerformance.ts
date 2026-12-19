@@ -85,17 +85,49 @@ export async function readFundPerformance(env: Env, fund: any, asOf: string, opt
     .bind(asOf, fund.id, pit, asOf));
   // Headers are authoritative. Legacy unnumbered LP lines are included once;
   // numbered lines and receipts never double-count the amount called.
-  const calls = await rows<Flow>(env.DB.prepare(
-    `SELECT amount_cents, substr(created_at, 1, 10) AS date FROM fund_capital_calls
-       WHERE fund_id = ? AND (? = 0 OR substr(created_at, 1, 10) <= ?)
+  // D10462 (#10462): a header withdrawn (D6238) on or before `asOf` is no
+  // longer capital called, so it leaves the called total and the IRR flows from
+  // the day of its `withdrawn` amendment. The header row keeps the amount as
+  // issued, and a read dated before the withdrawal still counts it.
+  const headers = await rows<Flow & { withdrawn: number }>(env.DB.prepare(
+    `SELECT fc.amount_cents, substr(fc.created_at, 1, 10) AS date,
+            EXISTS (SELECT 1 FROM fund_capital_call_amendments w
+                     WHERE w.fund_call_id = fc.id AND w.kind = 'withdrawn' AND substr(w.created_at, 1, 10) <= ?) AS withdrawn
+       FROM fund_capital_calls fc
+      WHERE fc.fund_id = ? AND (? = 0 OR substr(fc.created_at, 1, 10) <= ?)
      UNION ALL
      SELECT CASE WHEN c.amount_cents IS NOT NULL THEN c.amount_cents ELSE round(c.amount * 100) END AS amount_cents,
-       substr(c.created_at, 1, 10) AS date FROM capital_calls c JOIN limited_partners lp ON lp.id = c.limited_partner_id
+       substr(c.created_at, 1, 10) AS date, 0 AS withdrawn
+       FROM capital_calls c JOIN limited_partners lp ON lp.id = c.limited_partner_id
        WHERE lp.fund_id = ? AND c.fund_call_id IS NULL AND (? = 0 OR substr(c.created_at, 1, 10) <= ?)`)
-    .bind(fund.id, pit, asOf, fund.id, pit, asOf));
+    .bind(asOf, fund.id, pit, asOf, fund.id, pit, asOf));
+  const calls: Flow[] = headers.filter(h => !Number(h.withdrawn)).map(h => ({ amount_cents: h.amount_cents, date: h.date }));
+  const withdrawnCount = headers.length - calls.length;
   const distributions = await rows<Flow>(env.DB.prepare(
     `SELECT amount_cents, substr(distributed_at, 1, 10) AS date FROM fund_distributions WHERE fund_id = ? AND status = 'paid'
        AND (? = 0 OR substr(distributed_at, 1, 10) <= ?)`).bind(fund.id, pit, asOf));
+  // D10462: capital received, apart from capital called: the receipts recorded
+  // against the fund's call lines on or before `asOf`. None recorded is null
+  // with a reason, never 0.
+  const received = await rows<{ cents: number | null; n: number }>(env.DB.prepare(
+    `SELECT SUM(amount_cents) AS cents, COUNT(*) AS n FROM capital_call_receipts
+      WHERE fund_id = ? AND substr(received_on, 1, 10) <= ?`).bind(fund.id, asOf));
+  const receivedCents = Number(received[0]?.n) > 0 && Number.isSafeInteger(Number(received[0]?.cents)) ? Number(received[0].cents) : null;
+  const performance = calculatePerformance(positions, calls, distributions, asOf);
+  const unavailable = { ...performance.unavailable };
+  if (performance.paid_in_cents === null && withdrawnCount > 0 && calls.length === 0) {
+    unavailable.paid_in_cents = WITHDRAWN_ONLY;
+  }
+  // The reason for a missing `received_cents` is its own field, not a key of
+  // `unavailable`: readers of `unavailable` (the evidence preflight, the
+  // benchmark's "Ours") treat each key as a headline figure that is missing,
+  // and received is additive here, not one of D627's figures.
   return { id: fund.id, name: fund.name, vintage_year: fund.vintage_year, status: fund.status,
-    ...calculatePerformance(positions, calls, distributions, asOf) };
+    ...performance, received_cents: receivedCents, received_unavailable: receivedCents === null ? NO_RECEIPTS : null,
+    withdrawn_call_count: withdrawnCount, unavailable };
 }
+
+/** D10462: why the called figure is missing when every call was withdrawn. */
+export const WITHDRAWN_ONLY = 'Every capital call recorded for this fund by this date was withdrawn, so no capital is called.';
+/** D10462: why `received_cents` is missing (`received_unavailable`). */
+export const NO_RECEIPTS = 'No capital received is recorded against this fund\'s calls by this date.';

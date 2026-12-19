@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Phone · deliverables · commercial record</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#92400e}a:hover{color:#78350f}
+.cv{font-family:'Space Grotesk',system-ui,sans-serif;background:var(--bg);color:var(--ink);font-size:14px;line-height:1.45;font-variant-numeric:tabular-nums;position:relative;overflow:hidden}
+.cv *{box-sizing:border-box}.cv h1,.cv h2,.cv h3,.cv p,.cv ul,.cv ol,.cv dl,.cv dd{margin:0;padding:0}.cv ul,.cv ol{list-style:none}.cv a{color:var(--vt)}
+.mo{font-family:'Roboto Mono',ui-monospace,monospace}.mu{color:var(--mu)}
+.eye{font:700 10px 'Roboto Mono',monospace;letter-spacing:.07em;text-transform:uppercase;color:var(--mu)}
+.cd{background:var(--card);border:1px solid var(--hair);border-radius:12px;padding:14px 16px;display:flex;flex-direction:column;gap:10px;min-width:0}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:44px;padding:0 16px;border-radius:10px;font:700 14px 'Space Grotesk',sans-serif;white-space:nowrap;border:1px solid var(--hair2);background:var(--card);color:var(--ink);cursor:pointer;text-decoration:none}
+.cv .btn.p{background:var(--pri);border-color:var(--pri);color:var(--onp)}
+.pl{display:inline-flex;align-items:center;gap:5px;padding:0 9px;border-radius:999px;font:700 12px 'Space Grotesk',sans-serif;line-height:22px;white-space:nowrap;border:1px solid var(--hair2);background:var(--raised);color:var(--mu)}
+.pl.g{color:var(--pos);background:var(--posBg);border-color:var(--posE)}.pl.a{color:var(--amT);background:var(--amBg);border-color:var(--amE)}.pl.d{border-style:dashed}.pl.o{border-style:dotted;border-width:2px;line-height:20px}
+.tag{display:inline-flex;align-items:center;gap:4px;padding:0 7px;border-radius:5px;font:700 10px 'Roboto Mono',monospace;letter-spacing:.06em;text-transform:uppercase;line-height:18px;white-space:nowrap;border:1px dashed var(--amE);color:var(--amT)}.tag.dia{border:1px solid var(--infE);color:var(--inf);background:var(--infBg)}
+.tl{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 10px;align-items:center;padding:11px 0;border-top:1px solid var(--hair)}.tl b{font:700 18px 'Roboto Mono',monospace}.tl small{grid-column:1/3;font-size:12.5px;color:var(--mu)}
+.ib{display:grid;place-items:center;width:44px;height:44px;border-radius:10px;border:0;background:transparent;color:var(--ink);padding:0;cursor:pointer}
+.cv :focus-visible,.cv .fv{outline:2px solid var(--inf);outline-offset:2px}
+</style>
+</helmet>
+<div class="cv" style="{{ vars }};width:390px;height:1440px;display:flex;flex-direction:column">
+  <header style="height:56px;flex:none;display:flex;align-items:center;justify-content:space-between;padding:0 4px;background:var(--card);border-bottom:1px solid var(--hair)">
+    <button type="button" class="ib" aria-label="Open navigation" aria-expanded="false"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 6h16M4 12h16M4 18h16"></path></svg></button>
+    <span style="font-weight:800;font-size:15px">Delivery · Axal VC</span>
+    <div style="display:flex"><button type="button" class="ib" aria-label="Open Eadwyn"><span aria-hidden="true" style="display:grid;place-items:center;width:28px;height:28px;border-radius:8px;background:var(--pri);color:var(--onp);font-size:13px;font-weight:800">E</span></button><button type="button" class="ib" aria-label="Account menu"><span aria-hidden="true" style="display:grid;place-items:center;width:30px;height:30px;border-radius:999px;background:var(--lav);color:var(--vt);font:700 10px 'Roboto Mono',monospace">AP</span></button></div>
+  </header>
+  <main style="padding:14px 16px 24px;display:flex;flex-direction:column;gap:14px">
+    <div style="display:flex;flex-direction:column;gap:4px"><h1 style="font-size:22px;font-weight:800">Deliverables</h1><label for="pl-z" class="eye" style="margin-top:6px">Zone</label><select id="pl-z" style="min-height:44px;padding:0 12px;border:1px solid var(--hair2);border-radius:10px;background:var(--card);color:var(--ink);font:600 14px 'Space Grotesk',sans-serif"><option>Deliverables</option><option>Board</option><option>Capacity</option><option>Status reports</option><option>Health</option></select></div>
+    <section class="cd" aria-labelledby="pl-h" style="gap:0">
+      <div style="display:flex;flex-direction:column;gap:6px;padding-bottom:10px"><h2 id="pl-h" style="font-size:15px;font-weight:800">Commercial record · [Client A] · [Board-pack review] pilot</h2><div style="display:flex;gap:6px;flex-wrap:wrap"><span class="tag">Illustrative figures</span><span class="tag dia">◆ #10654</span></div><p class="mu" style="font-size:12.5px">From <a href="{{ P.compare }}">comparison v2</a>. Four separate records.</p></div>
+      <div class="tl"><span class="eye">Signed pilot</span><span class="pl g">✓ Signed</span><b>$5,760</b><span></span><small>12 cases × [$480] · [6 Nov 2026]</small></div>
+      <div class="tl"><span class="eye">Delivered work</span><span class="pl"><svg aria-hidden="true" width="11" height="11" viewBox="0 0 12 12"><circle cx="6" cy="6" r="4.5" fill="none" stroke="currentColor" stroke-width="1.5"></circle><path d="M6 1.5a4.5 4.5 0 0 1 0 9z" fill="currentColor"></path></svg>In progress</span><b>8 of 12</b><span></span><small>last delivered [16 Dec 2026]</small></div>
+      <div class="tl"><span class="eye">Collected cash</span><span class="pl a"><svg aria-hidden="true" width="11" height="11" viewBox="0 0 12 12"><circle cx="6" cy="6" r="4.5" fill="none" stroke="currentColor" stroke-width="1.5"></circle><path d="M6 3.5V6l1.8 1.2" fill="none" stroke="currentColor" stroke-width="1.5"></path></svg>$960 outstanding</span><b>$2,880</b><span></span><small>6 cases paid · 2 invoiced, not paid</small></div>
+      <div class="tl"><span class="eye">Repeat purchase</span><span class="pl d">◌ Not recorded</span><b style="font:700 15px 'Space Grotesk',sans-serif;color:var(--mu)">Not recorded</b><span></span><small>no second purchase yet</small></div>
+      <p style="font-size:13px;margin-top:6px;padding:10px 12px;border-radius:10px;background:var(--raised);border:1px solid var(--hair)"><b>A pilot is not recurring revenue.</b> Recurring starts only from a recorded repeat purchase.</p>
+      <div style="display:flex;flex-direction:column;gap:4px;margin-top:12px"><span class="eye">Second purchase justified if</span><p style="font-size:13px">[At least 4.0 h released per case across 10 delivered cases.] So far <b class="mo">[4.6 h]</b> over 8.</p><span class="pl" style="align-self:flex-start"><svg aria-hidden="true" width="11" height="11" viewBox="0 0 12 12"><circle cx="6" cy="6" r="4.5" fill="none" stroke="currentColor" stroke-width="1.5"></circle><path d="M6 3.5V6l1.8 1.2" fill="none" stroke="currentColor" stroke-width="1.5"></path></svg>Not yet met · 2 cases to go</span></div>
+    </section>
+    <button type="button" class="btn p">Log deliverable</button>
+    <section aria-labelledby="pl-s" style="display:flex;flex-direction:column;gap:8px">
+      <h2 id="pl-s" style="font-size:15px;font-weight:800">Sent deliverables</h2>
+      <article class="cd" style="gap:6px"><b>[Board pack · case 8] · v1</b><small class="mu">[Client A] · sent [16 Dec]</small><span class="pl" style="align-self:flex-start"><svg aria-hidden="true" width="11" height="11" viewBox="0 0 12 12"><circle cx="6" cy="6" r="4.5" fill="none" stroke="currentColor" stroke-width="1.5"></circle><path d="M6 3.5V6l1.8 1.2" fill="none" stroke="currentColor" stroke-width="1.5"></path></svg>Sent · no sign-off recorded</span><small class="mu">Read status: ◌ Not recorded</small></article>
+      <article class="cd" style="gap:6px"><b>[Board pack · case 7] · v2</b><small class="mu">[Client A] · sent [11 Dec]</small><span class="pl g" style="align-self:flex-start">✓ Signed off by client</span><small class="mu">Read status: ✓ Opened [12 Dec]</small></article>
+      <article class="cd" style="gap:6px"><b>[Hiring scorecard] · v2</b><small class="mu">[Client E] · sent [3 Dec]</small><span class="pl" style="align-self:flex-start"><svg aria-hidden="true" width="11" height="11" viewBox="0 0 12 12"><circle cx="6" cy="6" r="4.5" fill="none" stroke="currentColor" stroke-width="1.5"></circle><path d="M6 3.5V6l1.8 1.2" fill="none" stroke="currentColor" stroke-width="1.5"></path></svg>Sent · no sign-off recorded</span><div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><span class="pl o">⧄ Unavailable · read failed</span><button type="button" class="btn" aria-label="Retry read status for [Hiring scorecard]">Retry</button></div><small class="mu">Retried, never shown as unread.</small></article>
+    </section>
+  </main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"dark":{"editor":"boolean","default":false},"$preview":{"width":390,"height":1440}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const d = !!this.props.dark;
+    const T = d
+      ? { bg: '#0b1220', card: '#111827', raised: '#1f2937', ink: '#e5e7eb', mu: '#a8adb7', hair: '#374151', hair2: '#6b7280', vt: '#fcd34d', lav: 'rgba(245,158,11,.14)', pri: '#fbbf24', onp: '#1c1917', pos: '#34d399', posBg: 'rgba(52,211,153,.1)', posE: 'rgba(52,211,153,.5)', neg: '#fca5a5', negBg: 'rgba(248,113,113,.1)', negE: 'rgba(248,113,113,.5)', amT: '#fcd34d', amBg: 'rgba(245,158,11,.1)', amE: 'rgba(245,158,11,.55)', inf: '#93c5fd', infBg: 'rgba(147,197,253,.1)', infE: 'rgba(147,197,253,.5)', dim: 'rgba(3,7,18,.7)' }
+      : { bg: '#f6f5f2', card: '#ffffff', raised: '#faf9f6', ink: '#1c1917', mu: '#5f5a55', hair: '#e8e5df', hair2: '#a8a29e', vt: '#92400e', lav: '#fffbeb', pri: '#b45309', onp: '#ffffff', pos: '#047857', posBg: '#ecfdf5', posE: '#6ee7b7', neg: '#b91c1c', negBg: '#fef2f2', negE: '#fca5a5', amT: '#92400e', amBg: '#fffbeb', amE: '#d97706', inf: '#1d4ed8', infBg: '#eff6ff', infE: '#93c5fd', dim: 'rgba(28,25,23,.45)' };
+    const vars = Object.keys(T).map((k) => '--' + k + ':' + T[k]).join(';');
+    const s = d ? 'Dark' : '';
+    const P = { main: 'PhMain' + s + '.dc.html', compare: 'PhCompare' + s + '.dc.html', retained: 'PhRetained' + s + '.dc.html', preview: 'PhPreview' + s + '.dc.html', decision: 'PhDecision' + s + '.dc.html', ledger: 'PhLedger' + s + '.dc.html', blocked: 'PhBlocked' + s + '.dc.html' };
+    return { vars, P };
+  }
+}
+</script>
+</body>
+</html>
