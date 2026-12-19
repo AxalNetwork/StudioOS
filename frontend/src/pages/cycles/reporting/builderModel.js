@@ -60,7 +60,11 @@ export function sourceChip(f, company = 'the company') {
   if (f?.team_only && !f.shared) return `◐ ${TEAM_ONLY} · from your Mercury`;
   if (!f?.source || f.value == null) return 'Not recorded';
   const s = f.source;
-  return [s.word, PROVIDER_WORDS[s.provider] || s.provider, s.computed ? 'computed' : null, shortDay(f.as_of)].filter(Boolean).join(' · ');
+  // D10478: a runway whose cash and burn were recorded on different days names both dates on its as-of line.
+  const r = f.runway;
+  const day = r?.differs_from_latest_snapshot && r.cash_as_of && r.burn_as_of
+    ? `cash ${shortDay(r.cash_as_of)}, burn ${shortDay(r.burn_as_of)}` : shortDay(f.as_of);
+  return [s.word, PROVIDER_WORDS[s.provider] || s.provider, s.computed ? 'computed' : null, day].filter(Boolean).join(' · ');
 }
 
 /** Why a figure reads no value: the Worker's reason, never a zero. */
