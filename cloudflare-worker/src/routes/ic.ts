@@ -32,6 +32,7 @@ import { requireAuth } from '../auth';
 import { icDecisionScope } from '../services/tenancyScope';
 import { activeCompanyFor } from '../middleware/activeCompany';
 import { heldLicences } from '../services/accountLicences';
+import { refuse } from '../util/refusal';
 import { isAdmin, isInvestor, isPartner, mapError, nowIso, newUid, jload } from './_t13t14t15_helpers';
 
 const r = new Hono<{ Bindings: Env }>();
@@ -45,6 +46,9 @@ type DecisionRow = {
   created_at: string; updated_at: string;
   // Migration 219: the firm the decision belongs to; null for an author with none.
   company_id?: number | null;
+  // D10465: the meeting the decision was taken in, stored when it is recorded.
+  // Null for a decision recorded before that, which reads as not linked.
+  meeting_id?: number | null;
 };
 
 export type VoteRow = {
@@ -394,7 +398,245 @@ async function tally(env: Env, decisionId: number): Promise<{ yes: number; no: n
   return out;
 }
 
-async function dto(env: Env, d: DecisionRow, opts: { votes?: boolean } = {}): Promise<any> {
+// ---------------------------------------------------------------------------
+// D10465 — the meeting a decision was taken in, and the decision's versions.
+//
+// THE MEETING IS STORED, NOT LOOKED UP. A decision's roster and minutes used
+// to come from the deal's newest `ic_meetings` row, so scheduling a later
+// meeting for the deal replaced what a decision already taken showed. When a
+// decision is recorded, `PUT /:uid` now stores the meeting it was taken in on
+// `ic_decisions.meeting_id`: the one the author names, or the deal's meeting
+// at that moment (`dealMeetingNow`). A recorded decision reads only that
+// meeting; one recorded before the store reads as not linked, and no meeting
+// is guessed for it. An undecided decision has no stored meeting yet and
+// shows the deal's meeting at this moment, the one recording would store.
+// Every other meeting for the deal after the one shown is listed apart.
+// ---------------------------------------------------------------------------
+
+type MeetingRow = {
+  id: number; uid: string; title: string | null; start_at: string | null; status: string | null;
+  organizer_user_id: number | null; minutes: string | null;
+  minutes_recorded_at: string | null; minutes_recorded_by: number | null;
+};
+
+/**
+ * The deal's meeting at this moment: the newest one that has started and was
+ * not cancelled, else the soonest one still to come. A cancelled meeting is
+ * never where a decision was taken.
+ */
+async function dealMeetingNow(env: Env, dealId: number): Promise<MeetingRow | null> {
+  return env.DB.prepare(
+    `SELECT id, uid, title, start_at, status, organizer_user_id, minutes, minutes_recorded_at, minutes_recorded_by
+       FROM ic_meetings
+      WHERE deal_id = ? AND status <> 'cancelled'
+      ORDER BY CASE WHEN datetime(start_at) <= datetime('now') THEN 0 ELSE 1 END,
+               CASE WHEN datetime(start_at) <= datetime('now') THEN datetime(start_at) END DESC,
+               datetime(start_at) ASC, id DESC
+      LIMIT 1`
+  ).bind(dealId).first<MeetingRow>();
+}
+
+async function meetingById(env: Env, id: number): Promise<MeetingRow | null> {
+  return env.DB.prepare(
+    `SELECT id, uid, title, start_at, status, organizer_user_id, minutes, minutes_recorded_at, minutes_recorded_by
+       FROM ic_meetings WHERE id = ?`
+  ).bind(id).first<MeetingRow>();
+}
+
+/** A meeting the author may name for this decision: one of its deal's, not cancelled. */
+async function namedDealMeeting(env: Env, d: DecisionRow, meetingUid: string): Promise<MeetingRow | null> {
+  if (d.deal_id == null) return null;
+  return env.DB.prepare(
+    `SELECT id, uid, title, start_at, status, organizer_user_id, minutes, minutes_recorded_at, minutes_recorded_by
+       FROM ic_meetings WHERE uid = ? AND deal_id = ? AND status <> 'cancelled'`
+  ).bind(meetingUid, d.deal_id).first<MeetingRow>();
+}
+
+const NOT_LINKED = {
+  room: 'No IC meeting is linked to this decision, so no attendee roster can be read.',
+  minutes: 'No IC meeting is linked to this decision, so there are no minutes to read.',
+};
+const NO_DEAL_MEETING = {
+  room: 'No IC meeting is linked to this decision’s deal, so no attendee roster can be read.',
+  minutes: 'No IC meeting is linked to this decision’s deal, so there are no minutes to read.',
+};
+
+/** Who was invited to `meeting` and what it concluded, in the shapes the commit room has always served. */
+async function roomAndMinutes(env: Env, user: User, meeting: MeetingRow): Promise<{ room: any; minutes: any }> {
+  // WHO WAS IN THE ROOM, WHICH IS NOT WHO MAY VOTE. `ic_meeting_attendees`
+  // is a real invited roster with an RSVP. It is the closest thing the schema
+  // has to the artboard's "Eligible voters", and it is NOT that: an invitation
+  // is not a voting entitlement, and labelling it as one would invent a
+  // governance rule the product does not enforce.
+  const att = await env.DB.prepare(
+    'SELECT rsvp, COUNT(*) AS n FROM ic_meeting_attendees WHERE meeting_id = ? GROUP BY rsvp'
+  ).bind(meeting.id).all<{ rsvp: string; n: number }>().catch(() => null);
+  const byRsvp: Record<string, number> = {};
+  let invited = 0;
+  for (const a of ((att?.results || []) as any[])) {
+    byRsvp[String(a.rsvp)] = Number(a.n) || 0;
+    invited += Number(a.n) || 0;
+  }
+  const room = {
+    available: true,
+    invited,
+    by_rsvp: byRsvp,
+    meeting_uid: meeting.uid,
+    meeting_title: meeting.title ?? null,
+    starts_at: meeting.start_at ?? null,
+    status: meeting.status ?? null,
+  };
+  // Minutes (migration 334): what the room concluded, written after it. The
+  // organiser or an admin records them; everyone who can see the decision
+  // reads them. Unrecorded is a state, not an absence of the store.
+  let recordedByName: string | null = null;
+  if (meeting.minutes_recorded_by != null) {
+    const recorder = await env.DB.prepare('SELECT name FROM users WHERE id = ?')
+      .bind(meeting.minutes_recorded_by).first<{ name: string }>().catch(() => null);
+    recordedByName = recorder?.name ?? null;
+  }
+  const minutes = {
+    available: true,
+    meeting_uid: meeting.uid,
+    meeting_title: meeting.title ?? null,
+    recorded: meeting.minutes != null && String(meeting.minutes).trim().length > 0,
+    minutes: meeting.minutes ?? null,
+    recorded_by: recordedByName,
+    recorded_at: meeting.minutes_recorded_at ?? null,
+    may_record: meeting.organizer_user_id === user.id || isAdmin(user),
+  };
+  return { room, minutes };
+}
+
+/**
+ * The meeting block for one decision the caller may already see:
+ * `source` is `stored` (recorded, with its meeting), `deal` (not yet recorded:
+ * the deal's meeting at this moment) or `none`. `later_meetings` are the deal's
+ * other meetings that start after the one shown, cancelled ones included,
+ * never in its place. `may_link` is true for the author or an Admin on a
+ * recorded decision with no stored meeting, with the deal's meetings to pick
+ * from. A failed read is `available: false`, never 'not linked'.
+ */
+export async function meetingBlock(env: Env, user: User, d: DecisionRow): Promise<any> {
+  try {
+    const decided = d.status === 'decided';
+    // Selected with `d.*`, so a database without the column is one that cannot say.
+    if (decided && d.meeting_id === undefined) throw new Error('ic_decisions.meeting_id is not readable');
+    let meeting: MeetingRow | null = null;
+    let source: 'stored' | 'deal' | 'none' = 'none';
+    if (decided) {
+      if (d.meeting_id != null) { meeting = await meetingById(env, Number(d.meeting_id)); source = meeting ? 'stored' : 'none'; }
+    } else if (d.deal_id != null) {
+      meeting = await dealMeetingNow(env, Number(d.deal_id));
+      source = meeting ? 'deal' : 'none';
+    }
+    const mayLink = decided && d.meeting_id == null && d.deal_id != null
+      && (d.created_by === user.id || isAdmin(user));
+    const block: any = { available: true, source, meeting: null, later_meetings: [], may_link: mayLink };
+    if (meeting) {
+      const { room, minutes } = await roomAndMinutes(env, user, meeting);
+      block.meeting = { uid: meeting.uid, title: meeting.title ?? null, start_at: meeting.start_at ?? null, status: meeting.status ?? null };
+      block.room = room;
+      block.minutes = minutes;
+      if (d.deal_id != null && meeting.start_at != null) {
+        const later = await env.DB.prepare(
+          `SELECT uid, title, start_at, status, cancel_reason FROM ic_meetings
+            WHERE deal_id = ? AND id <> ? AND datetime(start_at) > datetime(?)
+            ORDER BY datetime(start_at) ASC, id ASC LIMIT 50`
+        ).bind(d.deal_id, meeting.id, meeting.start_at).all<any>();
+        block.later_meetings = later.results || [];
+      }
+    } else {
+      const words = decided ? NOT_LINKED : NO_DEAL_MEETING;
+      block.reason = decided
+        ? 'No IC meeting is linked to this decision. It was recorded without one, and none is guessed.'
+        : 'No IC meeting is linked to this decision’s deal.';
+      block.room = { available: false, reason: words.room };
+      block.minutes = { available: false, reason: words.minutes };
+    }
+    if (mayLink) {
+      const options = await env.DB.prepare(
+        `SELECT uid, title, start_at, status FROM ic_meetings
+          WHERE deal_id = ? AND status <> 'cancelled'
+          ORDER BY datetime(start_at) DESC, id DESC LIMIT 50`
+      ).bind(d.deal_id).all<any>();
+      block.deal_meetings = options.results || [];
+    }
+    return block;
+  } catch {
+    const reason = 'The meeting this decision was taken in could not be read.';
+    return {
+      available: false, reason, later_meetings: null, may_link: false,
+      room: { available: false, reason }, minutes: { available: false, reason },
+    };
+  }
+}
+
+/** A closed version's ballots as stored, oldest first; null when the snapshot cannot be read. */
+function ballotsOf(json: string | null): any[] | null {
+  const rows = jload(json, null);
+  return Array.isArray(rows) ? rows : null;
+}
+
+/** Yes/no/abstain/recused counted from a ballot snapshot, the way `tally` counts live votes. */
+function ballotTally(ballots: any[] | null): { yes: number; no: number; abstain: number; recused: number } | null {
+  if (!ballots) return null;
+  const out = { yes: 0, no: 0, abstain: 0, recused: 0 };
+  for (const b of ballots) if (b && String(b.vote) in out) (out as any)[String(b.vote)] += 1;
+  return out;
+}
+
+/**
+ * The decision's versions, oldest first. Empty `rows` is a decision never
+ * amended: it has one version, the record itself. A closed row is as it
+ * stood when it closed, with its ballots; the current row takes its decision,
+ * outcome and date from the live record. A failed read is
+ * `available: false`, never an empty history.
+ */
+async function versionsBlock(env: Env, d: DecisionRow): Promise<any> {
+  try {
+    const rows = await env.DB.prepare(
+      `SELECT v.uid, v.version, v.status, v.decision, v.outcome, v.decided_at, v.ballots_json, v.opened_at,
+              v.amended_by, au.name AS amended_by_name, v.reason, v.closed_at, v.closed_by, cu.name AS closed_by_name,
+              m.uid AS meeting_uid, m.title AS meeting_title, m.start_at AS meeting_start_at
+         FROM ic_decision_versions v
+         LEFT JOIN users au ON au.id = v.amended_by
+         LEFT JOIN users cu ON cu.id = v.closed_by
+         LEFT JOIN ic_meetings m ON m.id = v.meeting_id
+        WHERE v.ic_decision_id = ? ORDER BY v.version ASC`
+    ).bind(d.id).all<any>();
+    const list = (rows.results || []) as any[];
+    return {
+      available: true,
+      current_version: list.length ? Math.max(...list.map((v) => Number(v.version) || 0)) : 1,
+      rows: list.map((v) => {
+        const current = v.status === 'current';
+        const ballots = current ? null : ballotsOf(v.ballots_json);
+        return {
+          uid: v.uid,
+          version: Number(v.version),
+          status: current ? 'current' : 'closed',
+          decision: current ? d.decision : v.decision,
+          outcome: current ? d.outcome : v.outcome,
+          decided_at: current ? d.decided_at : v.decided_at,
+          opened_at: v.opened_at,
+          amended_by: v.amended_by != null ? { id: v.amended_by, name: v.amended_by_name ?? null } : null,
+          reason: v.reason ?? null,
+          closed_at: v.closed_at ?? null,
+          closed_by: v.closed_by != null ? { id: v.closed_by, name: v.closed_by_name ?? null } : null,
+          meeting: current || !v.meeting_uid ? null
+            : { uid: v.meeting_uid, title: v.meeting_title ?? null, start_at: v.meeting_start_at ?? null },
+          ballots,
+          tally: ballotTally(ballots),
+        };
+      }),
+    };
+  } catch {
+    return { available: false, reason: 'The revision history could not be read. Nothing is known either way.' };
+  }
+}
+
+async function dto(env: Env, d: DecisionRow, opts: { votes?: boolean; user?: User } = {}): Promise<any> {
   const proj = d.project_id
     ? await env.DB.prepare('SELECT id, uid, name, sector, stage, status FROM projects WHERE id = ? AND deleted_at IS NULL').bind(d.project_id).first<any>()
     : null;
@@ -433,7 +675,9 @@ async function dto(env: Env, d: DecisionRow, opts: { votes?: boolean } = {}): Pr
     ).bind(d.id).all<any>();
     base.conditions = conditions.results || [];
     // D6143: eligible, voted, recused, to vote and who has not voted.
-    base.roster = rosterSummary(await loadVoters(env, d.id), base.votes);
+    base.roster = rosterSummary(await loadVoters(env, d.id), base.votes);    // D10465: the versions, oldest first, and the meeting it was taken in.
+    base.versions = await versionsBlock(env, d);
+    if (opts.user) base.meeting = await meetingBlock(env, opts.user, d);
   }
   return base;
 }
@@ -552,7 +796,7 @@ r.post('/', async (c) => {
     }
     const d = await c.env.DB.prepare('SELECT * FROM ic_decisions WHERE id = ?')
       .bind(newId).first<DecisionRow>();
-    return c.json(await dto(c.env, d!, { votes: true }), 201);
+    return c.json(await dto(c.env, d!, { votes: true, user }), 201);
   } catch (e) { return mapError(c, e); }
 });
 
@@ -740,67 +984,24 @@ r.get('/commit-room', async (c) => {
     // reader picked it.
     const current = summaries[0] ?? null;
 
-    // WHO WAS IN THE ROOM, WHICH IS NOT WHO MAY VOTE. `ic_meeting_attendees`
-    // is a real invited roster with an RSVP, joined to a deal through
-    // `ic_meetings.deal_id`. It is the closest thing the schema has to the
-    // artboard's "Eligible voters", and it is NOT that: an invitation is not
-    // a voting entitlement, and labelling it as one would invent a governance
-    // rule the product does not enforce.
-    let room: any = {
-      available: false,
-      reason: 'No IC meeting is linked to this decision’s deal, so no attendee roster can be read.',
-    };
-    // The minutes answer rides the same meeting: none linked, none to read.
-    let minutes: any = {
-      available: false,
-      reason: 'No IC meeting is linked to this decision’s deal, so there are no minutes to read.',
-    };
-    if (current?.deal_id != null) {
-      const meeting = await c.env.DB.prepare(
-        `SELECT id, uid, title, start_at, status, organizer_user_id, minutes, minutes_recorded_at, minutes_recorded_by
-           FROM ic_meetings
-          WHERE deal_id = ? ORDER BY start_at DESC LIMIT 1`
-      ).bind(current.deal_id).first<any>().catch(() => null);
-      if (meeting) {
-        const att = await c.env.DB.prepare(
-          'SELECT rsvp, COUNT(*) AS n FROM ic_meeting_attendees WHERE meeting_id = ? GROUP BY rsvp'
-        ).bind(meeting.id).all<{ rsvp: string; n: number }>().catch(() => null);
-        const byRsvp: Record<string, number> = {};
-        let invited = 0;
-        for (const a of ((att?.results || []) as any[])) {
-          byRsvp[String(a.rsvp)] = Number(a.n) || 0;
-          invited += Number(a.n) || 0;
-        }
-        room = {
-          available: true,
-          invited,
-          by_rsvp: byRsvp,
-          meeting_title: meeting.title ?? null,
-          starts_at: meeting.start_at ?? null,
-          status: meeting.status ?? null,
-          note: 'An invitation to the meeting, not an entitlement to vote. Who may vote is the decision’s own roster.',
-        };
-        // Minutes (migration 334): what the room concluded, written after it.
-        // The organiser or an admin records them; everyone who can see the
-        // decision reads them. Unrecorded is a state, not an absence of the
-        // store.
-        let recordedByName: string | null = null;
-        if (meeting.minutes_recorded_by != null) {
-          const recorder = await c.env.DB.prepare('SELECT name FROM users WHERE id = ?')
-            .bind(meeting.minutes_recorded_by).first<{ name: string }>().catch(() => null);
-          recordedByName = recorder?.name ?? null;
-        }
-        minutes = {
-          available: true,
-          meeting_uid: meeting.uid,
-          meeting_title: meeting.title ?? null,
-          recorded: meeting.minutes != null && String(meeting.minutes).trim().length > 0,
-          minutes: meeting.minutes ?? null,
-          recorded_by: recordedByName,
-          recorded_at: meeting.minutes_recorded_at ?? null,
-          may_record: meeting.organizer_user_id === user.id || isAdmin(user),
-        };
-      }
+    // D10465: the room and the minutes come from the meeting the current
+    // decision was taken in (stored when it was recorded), or, while it is
+    // undecided, the deal's meeting at this moment. The deal's later
+    // meetings are listed apart and never replace it. With none: 'No IC
+    // meeting is linked', and nothing is guessed for an older record.
+    let room: any = { available: false, reason: NO_DEAL_MEETING.room };
+    let minutes: any = { available: false, reason: NO_DEAL_MEETING.minutes };
+    let laterMeetings: any = { available: true, rows: [] };
+    if (list[0]) {
+      const block = await meetingBlock(c.env, user, list[0]);
+      // An invitation is not a vote: the commit room says so beside the count.
+      room = block.room.available
+        ? { ...block.room, note: 'An invitation to the meeting, not an entitlement to vote. Who may vote is the decision’s own roster.' }
+        : block.room;
+      minutes = block.minutes;
+      laterMeetings = block.available
+        ? { available: true, rows: block.later_meetings }
+        : { available: false, reason: block.reason };
     }
 
     return c.json({
@@ -860,6 +1061,7 @@ r.get('/commit-room', async (c) => {
         }))),
       },
       minutes,
+      later_meetings: laterMeetings,
       quorum: {
         available: false,
         reason: 'No quorum is stored. The IC charter template states one in prose, but that is a document body — '
@@ -922,7 +1124,7 @@ r.get('/:uid', async (c) => {
     if (!canUseIc(user)) return c.json({ detail: 'Forbidden' }, 403);
     const d = await loadDecision(c.env, user, c.req.param('uid'));
     if (!d) return c.json({ detail: 'Not found' }, 404);
-    return c.json(await dto(c.env, d, { votes: true }));
+    return c.json(await dto(c.env, d, { votes: true, user }));
   } catch (e) { return mapError(c, e); }
 });
 
@@ -951,9 +1153,32 @@ r.put('/:uid', async (c) => {
     if (body.status && ['draft', 'voting', 'decided'].includes(body.status)) status = body.status;
     let decision = d.decision;
     let decidedAt = d.decided_at;
+    // D10465: recording stores the meeting the decision was taken in.
+    let recording = false;
     if (body.decision !== undefined) {
       decision = body.decision && ['invest', 'pass', 'defer'].includes(body.decision) ? body.decision : null;
-      if (decision) { status = 'decided'; decidedAt = decidedAt || nowIso(); }
+      // A RECORDED DECISION IS NEVER OVERWRITTEN. A different decision on a
+      // decided record is an amendment: it closes the current version with
+      // its date, outcome, ballots and meeting, and opens a new one.
+      if (d.status === 'decided' && decision !== d.decision) {
+        return amendDecision(c, user, d, body, decision, { title, memo, termsJson });
+      }
+      if (decision) { recording = d.status !== 'decided'; status = 'decided'; decidedAt = decidedAt || nowIso(); }
+    }
+    // D10465: `meeting_uid` names the meeting — when recording, in place of
+    // the deal's meeting at this moment; on a recorded decision with no stored
+    // meeting (one recorded before the store), to link one. Checked before
+    // anything is written.
+    let named: MeetingRow | null = null;
+    if (body.meeting_uid != null && body.meeting_uid !== '') {
+      if (!recording && status !== 'decided') {
+        return refuse(c, 409, { code: 'meeting_link_needs_decision', message: IC_REFUSALS.meeting_link_needs_decision });
+      }
+      named = await namedDealMeeting(c.env, d, String(body.meeting_uid));
+      if (!named) return refuse(c, 400, { code: 'meeting_not_for_deal', message: IC_REFUSALS.meeting_not_for_deal });
+      if (!recording && d.meeting_id != null && Number(d.meeting_id) !== Number(named.id)) {
+        return refuse(c, 409, { code: 'meeting_already_linked', message: IC_REFUSALS.meeting_already_linked });
+      }
     }
     let outcome = d.outcome;
     if (body.outcome !== undefined) {
@@ -970,10 +1195,111 @@ r.put('/:uid', async (c) => {
     await c.env.DB.prepare(
       `UPDATE ic_decisions SET title=?, memo=?, terms_json=?, status=?, decision=?, outcome=?, decided_at=?, dd_case_id=?, updated_at=? WHERE id=?`
     ).bind(title, memo, termsJson, status, decision, outcome, decidedAt, ddCaseId, nowIso(), d.id).run();
+    // The meeting is stored once and never replaced: a later meeting for the
+    // deal, or a second link, leaves it as it was.
+    const meetingToStore = named ?? (recording && d.deal_id != null ? await dealMeetingNow(c.env, Number(d.deal_id)) : null);
+    if (meetingToStore) {
+      await c.env.DB.prepare('UPDATE ic_decisions SET meeting_id = ? WHERE id = ? AND meeting_id IS NULL')
+        .bind(meetingToStore.id, d.id).run();
+    }
     const fresh = await c.env.DB.prepare('SELECT * FROM ic_decisions WHERE id = ?').bind(d.id).first<DecisionRow>();
-    return c.json(await dto(c.env, fresh!, { votes: true }));
+    return c.json(await dto(c.env, fresh!, { votes: true, user }));
   } catch (e) { return mapError(c, e); }
 });
+
+/**
+ * D10465 — the sentence for each refusal the amendment and meeting link
+ * send. `frontend/src/pages/icDecisionModel.js` keeps the same codes in
+ * `AMEND_REFUSALS`, and `ic_decision_amendment_10465.test.ts` holds the two
+ * lists together.
+ */
+export const IC_REFUSALS = {
+  amendment_reason_required: 'An amendment needs a reason. Nothing was changed.',
+  amendment_decision_invalid: 'An amendment names the new decision: invest, pass or defer. Nothing was changed.',
+  amendment_conflict: 'This decision changed while you were amending it. Read it again: nothing was changed.',
+  meeting_link_needs_decision: 'A meeting is stored with a decision when it is recorded. Record the decision first.',
+  meeting_not_for_deal: 'Name a meeting of this decision’s deal that was not cancelled.',
+  meeting_already_linked: 'This decision already has the meeting it was taken in. A stored meeting is not replaced.',
+} as const;
+
+/**
+ * D10465 — amend a recorded decision: `PUT /:uid` with a different
+ * `decision` on a decided record. The caller is already the author or an
+ * Admin. One batch, so D1 runs it as one transaction:
+ *
+ *   1. a decision never amended gets its version 1 row (it has always been
+ *      version 1; the row is written only now);
+ *   2. the current version closes with the record's decision, outcome,
+ *      decided date and meeting as they stand, and its ballots as a snapshot;
+ *   3. the next version opens, current, with who amended, when and why;
+ *   4. the live ballots are cleared: votes on the closed version stay with it;
+ *   5. the record takes the new decision, awaiting review (`voting`), with no
+ *      outcome, no decided date and no meeting until it is recorded again.
+ *
+ * Every statement is guarded on the record still being decided with the
+ * decision this request read, so a second amendment racing this one changes
+ * nothing and is told so. The decision-journal entries are left as written.
+ */
+async function amendDecision(
+  c: any, user: User, d: DecisionRow, body: any, next: string | null,
+  fields: { title: string; memo: string | null; termsJson: string | null },
+): Promise<Response> {
+  if (!next) return refuse(c, 400, { code: 'amendment_decision_invalid', message: IC_REFUSALS.amendment_decision_invalid });
+  const reason = typeof body.reason === 'string' ? body.reason.trim().slice(0, 2000) : '';
+  if (!reason) return refuse(c, 400, { code: 'amendment_reason_required', message: IC_REFUSALS.amendment_reason_required });
+  if (body.meeting_uid != null && body.meeting_uid !== '') {
+    return refuse(c, 409, { code: 'meeting_link_needs_decision', message: IC_REFUSALS.meeting_link_needs_decision });
+  }
+  const at = nowIso();
+  const openedUid = newUid();
+  const db = c.env.DB;
+  await db.batch([
+    db.prepare(
+      `INSERT INTO ic_decision_versions (uid, ic_decision_id, version, status, opened_at)
+       SELECT ?, ?, 1, 'current', ?
+        WHERE NOT EXISTS (SELECT 1 FROM ic_decision_versions WHERE ic_decision_id = ?)
+          AND EXISTS (SELECT 1 FROM ic_decisions WHERE id = ? AND status = 'decided' AND decision IS ?)`
+    ).bind(newUid(), d.id, d.created_at, d.id, d.id, d.decision),
+    db.prepare(
+      `UPDATE ic_decision_versions
+          SET status = 'closed',
+              decision = (SELECT decision FROM ic_decisions WHERE id = ?),
+              outcome = (SELECT outcome FROM ic_decisions WHERE id = ?),
+              decided_at = (SELECT decided_at FROM ic_decisions WHERE id = ?),
+              meeting_id = (SELECT meeting_id FROM ic_decisions WHERE id = ?),
+              ballots_json = (
+                SELECT json_group_array(json_object(
+                         'user_id', b.user_id, 'user_name', b.user_name, 'vote', b.vote,
+                         'rationale', b.rationale, 'created_at', b.created_at))
+                  FROM (SELECT v.user_id, u.name AS user_name, v.vote, v.rationale, v.created_at
+                          FROM ic_votes v LEFT JOIN users u ON u.id = v.user_id
+                         WHERE v.ic_decision_id = ? ORDER BY v.created_at ASC, v.id ASC) b),
+              closed_at = ?, closed_by = ?
+        WHERE ic_decision_id = ? AND status = 'current'
+          AND EXISTS (SELECT 1 FROM ic_decisions WHERE id = ? AND status = 'decided' AND decision IS ?)`
+    ).bind(d.id, d.id, d.id, d.id, d.id, at, user.id, d.id, d.id, d.decision),
+    db.prepare(
+      `INSERT INTO ic_decision_versions (uid, ic_decision_id, version, status, decision, opened_at, amended_by, reason)
+       SELECT ?, ?, (SELECT COALESCE(MAX(version), 0) + 1 FROM ic_decision_versions WHERE ic_decision_id = ?),
+              'current', ?, ?, ?, ?
+        WHERE EXISTS (SELECT 1 FROM ic_decisions WHERE id = ? AND status = 'decided' AND decision IS ?)`
+    ).bind(openedUid, d.id, d.id, next, at, user.id, reason, d.id, d.decision),
+    db.prepare(
+      `DELETE FROM ic_votes WHERE ic_decision_id = ?
+          AND EXISTS (SELECT 1 FROM ic_decisions WHERE id = ? AND status = 'decided' AND decision IS ?)`
+    ).bind(d.id, d.id, d.decision),
+    db.prepare(
+      `UPDATE ic_decisions
+          SET title = ?, memo = ?, terms_json = ?, status = 'voting', decision = ?, outcome = NULL,
+              decided_at = NULL, meeting_id = NULL, updated_at = ?
+        WHERE id = ? AND status = 'decided' AND decision IS ?`
+    ).bind(fields.title, fields.memo, fields.termsJson, next, at, d.id, d.decision),
+  ]);
+  const opened = await db.prepare('SELECT 1 AS x FROM ic_decision_versions WHERE uid = ?').bind(openedUid).first();
+  if (!opened) return refuse(c, 409, { code: 'amendment_conflict', message: IC_REFUSALS.amendment_conflict });
+  const fresh = await db.prepare('SELECT * FROM ic_decisions WHERE id = ?').bind(d.id).first();
+  return c.json(await dto(c.env, fresh as DecisionRow, { votes: true, user }));
+}
 
 // POST /api/ic/:uid/vote — upsert the caller's vote
 r.post('/:uid/vote', async (c) => {
@@ -1146,7 +1472,7 @@ r.post('/:uid/vote', async (c) => {
       } catch { /* same rule: never block the vote on the journal */ }
     }
     const fresh = await c.env.DB.prepare('SELECT * FROM ic_decisions WHERE id = ?').bind(d.id).first<DecisionRow>();
-    return c.json(await dto(c.env, fresh!, { votes: true }));
+    return c.json(await dto(c.env, fresh!, { votes: true, user }));
   } catch (e) { return mapError(c, e); }
 });
 
