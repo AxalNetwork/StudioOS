@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Focus order and keyboard</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#065f46}a:hover{color:#047857}
+.om{font:13px/1.5 'Space Grotesk',system-ui,sans-serif;color:#18181b;background:#f4f4f3;box-sizing:border-box}
+.om *{box-sizing:border-box}.om h1,.om h2,.om p,.om ol,.om ul{margin:0;padding:0}.om ol,.om ul{list-style:none}
+.om a{color:#065f46;font-weight:700;text-decoration:none}
+.mo{font-family:'Roboto Mono',ui-monospace,monospace}.eye{font:700 10px 'Roboto Mono',monospace;letter-spacing:.07em;text-transform:uppercase;color:#5f6368}
+.tb{width:100%;border-collapse:collapse;font-size:12.5px;background:#fff;border:1px solid #e7e7e4;border-radius:12px}.tb th{text-align:left;font:700 10px 'Roboto Mono',monospace;letter-spacing:.07em;text-transform:uppercase;color:#5f6368;padding:9px 12px;border-bottom:1px solid #e7e7e4}.tb td{padding:10px 12px;border-bottom:1px solid #e7e7e4;vertical-align:top;line-height:1.5}.tb td:first-child{white-space:nowrap}
+.k{display:inline-block;padding:0 5px;border:1px solid #bdbdb7;border-bottom-width:2px;border-radius:4px;font:600 11px 'Roboto Mono',monospace;background:#fff}
+</style>
+</helmet>
+<div class="om" style="width:1440px;height:810px;padding:36px 44px;display:flex;flex-direction:column;gap:16px">
+  <header style="display:flex;flex-direction:column;gap:4px"><span class="eye">OM-09 · accessibility annotation · not product copy</span><h1 style="font-size:24px;font-weight:800;letter-spacing:-.02em">Focus order, keyboard and screen-reader feedback, per interactive board</h1><p style="font-size:13px;color:#5f6368">Light and dark boards share one order. Phone order is the desktop order with the sidebar behind Open menu. A skip link to the main content is the first stop on every board.</p></header>
+  <table class="tb">
+    <thead><tr><th scope="col">Board</th><th scope="col">Focus order</th><th scope="col">Keyboard</th><th scope="col">Screen-reader feedback</th></tr></thead>
+    <tbody>
+      <tr><td><a href="OM01.dc.html">OM-01</a> · <a href="P01.dc.html">OM-21</a></td><td>Skip link → sidebar → search → notifications → account → Platform strip → Refresh → window 24 hours / 7 days / 30 days → Observation plan → each row’s Open → Expand a redacted sequence → Review recovery → Eadwyn</td><td>Window is a radio group: <span class="k">←</span> <span class="k">→</span> move and select; <span class="k">Tab</span> leaves it. Row Open is a link: <span class="k">Enter</span>.</td><td>Table caption “Operation outcomes, last 7 days”. Row headers name the operation; each state chip reads its word (“Above proposed target”), never its glyph. Changing the window announces “Showing 24 hours” politely.</td></tr>
+      <tr><td><a href="OM02.dc.html">OM-02</a> · <a href="P02.dc.html">OM-22</a></td><td>Dialog title → Close → outcome rows → first sequence (expanded) → Copy trace id → next sequences → Show 28 more. Background is inert.</td><td><span class="k">Esc</span> closes and returns focus to Open on the packet row. <span class="k">Enter</span> / <span class="k">Space</span> toggles a sequence.</td><td>Sequence buttons expose aria-expanded. The delay phase reads “Phase causing delay, human review, 36.1 seconds, 62 percent of elapsed”. Copy announces “Trace id copied”.</td></tr>
+      <tr><td><a href="OM03.dc.html">OM-03</a> · <a href="P03.dc.html">OM-23</a></td><td>Title → Close → publish table → withdrawal status → digest → audience → groups table → Probe again → Record as withdrawn (disabled, focusable)</td><td><span class="k">Esc</span> closes. The disabled button stays in the tab order with aria-disabled so its reason can be heard.</td><td>Record as withdrawn is described by its reason. A probe result is announced: “[Audience group 3], loss of access confirmed” or “still not verified, stale delivery”.</td></tr>
+      <tr><td><a href="OM04.dc.html">OM-04</a> · <a href="P04.dc.html">OM-24</a></td><td>As OM-01, with Retry the read after the table</td><td><span class="k">Enter</span> retries; focus stays on the button.</td><td>On load: “Telemetry unavailable. Health unknown. Figures are not zero.” Stale row reads “as of 09:10”. Retry result is announced politely.</td></tr>
+      <tr><td><a href="OM05.dc.html">OM-05</a> · <a href="P05.dc.html">OM-25</a></td><td>Title → Close → status → four conditions in order → Record recovery (disabled, focusable) → Re-run probes</td><td><span class="k">Esc</span> closes to Review recovery.</td><td>The conditions are an ordered list; each reads name, evidence, then “met”, “not met” or “running”. Record recovery is described by “2 of 4 conditions are not met…”. When the last condition is met: “Recovery can now be recorded.”</td></tr>
+      <tr><td><a href="OM06.dc.html">OM-06</a> · <a href="P06.dc.html">OM-26</a></td><td>Focus moves to the recovery record heading after Record recovery → Back to Platform → toast Dismiss. Back to Platform opens the recovered overview, <a href="OM01R.dc.html">OM-06 R</a> · <a href="P08.dc.html">OM-26 R</a>.</td><td><span class="k">Enter</span> on Dismiss closes the toast; focus returns to Back to Platform.</td><td>Toast is role status: “Recovery recorded for [INC-0412] at 10:52 UTC.” It does not take focus and stays until dismissed.</td></tr>
+      <tr><td><a href="OM07.dc.html">OM-07</a> · <a href="P07.dc.html">OM-27</a></td><td>Title → Close → targets table → exercises table → Ratify targets (disabled, focusable)</td><td><span class="k">Esc</span> closes to Observation plan.</td><td>“Proposed, not ratified” is read before the figures. Ratify reads its reason: only the owner ratifies.</td></tr>
+      <tr><td><a href="OM08.dc.html">OM-08</a></td><td>Loading region is skipped until ready; Try again, Refresh and Back to Studio are the only stops</td><td>—</td><td>Loading: aria-busy, one announcement. A measured 0 is read as the figure; Not recorded, Unavailable, Unreadable, Refused and Stale are each read as their word.</td></tr>
+    </tbody>
+  </table>
+  <p class="mo" style="font-size:11.5px;color:#5f6368">Targets are at least 44 px on phone boards. Focus ring: 2 px emerald outline, offset 2 px, in both themes. No state relies on colour: word, glyph and border shape together.</p>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":810}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

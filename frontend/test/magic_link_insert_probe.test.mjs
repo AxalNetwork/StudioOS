@@ -1067,15 +1067,18 @@ test('#10264: a run created 3 hours ago sends nothing and reports stale; one cre
   assert.equal(SEND_MAX_AGE_MS, 30 * 60_000);
   assert.equal(sendAge(created(SEND_MAX_AGE_MS), now).send, true);
   assert.equal(sendAge(created(SEND_MAX_AGE_MS + 1), now).state, 'STALE');
-  // A re-run counts from when it was asked for again, not from the first attempt.
+  // A re-run keeps the run's original creation time: re-running an old request just now does not make it fresh.
   const rerun = created(5 * 3_600_000, { run_attempt: 2, run_started_at: new Date(now - 2 * 60_000).toISOString() });
-  assert.equal(requestedAtMs(rerun), now - 2 * 60_000);
-  assert.equal(sendAge(rerun, now).send, true);
-  assert.equal(sendAge({ ...rerun, run_started_at: new Date(now - 2 * 3_600_000).toISOString() }, now).state, 'STALE');
+  assert.equal(requestedAtMs(rerun), now - 5 * 3_600_000);
+  assert.deepEqual([sendAge(rerun, now).send, sendAge(rerun, now).state], [false, 'STALE']);
+  // ... and a re-run of a request still inside the limit is fresh, on either side of the boundary.
+  const recentRerun = (ms) => created(ms, { run_attempt: 3, run_started_at: new Date(now).toISOString() });
+  assert.equal(sendAge(recentRerun(SEND_MAX_AGE_MS), now).send, true);
+  assert.equal(sendAge(recentRerun(SEND_MAX_AGE_MS + 1), now).state, 'STALE');
   // Small clock skew is fresh; anything unreadable is not sent.
   assert.equal(sendAge(created(-CLOCK_SKEW_MS), now).send, true);
   for (const run of [null, {}, { created_at: '' }, { created_at: 'yesterday' }, created(-CLOCK_SKEW_MS - 60_000),
-    { run_attempt: 2, created_at: new Date(now).toISOString() }]) {
+    { run_attempt: 2, run_started_at: new Date(now).toISOString() }]) {
     const r = sendAge(run, now);
     assert.deepEqual([r.send, r.state], [false, 'UNREADABLE'], JSON.stringify(run));
   }
@@ -1207,4 +1210,22 @@ test('#10264: stale messages: after a queue releases, the round trip sees only i
   // A message stamped exactly at the request, or unreadable, is never this run's.
   assert.equal(isFreshMessage({ internalDate: String(ownRequestedAt) }, ownRequestedAt), false);
   assert.equal(isFreshMessage({ internalDate: 'n/a' }, ownRequestedAt), false);
+});
+
+test('#10264: for every trigger the workflows declare, and any future probe option, a send cannot leave the mailbox group', () => {
+  for (const file of [INSERT_WF, MAIL_WF]) {
+    const doc = parseYaml(read(file));
+    const options = doc.on.workflow_dispatch?.inputs?.probe?.options ?? [];
+    const contexts = Object.keys(doc.on).flatMap((event) => (event === 'workflow_dispatch'
+      // Each declared option, and one the workflow does not declare yet: a new option must not send outside the group.
+      ? [...options, 'a-future-option'].map((probe) => ({ event, inputs: { probe } }))
+      : [{ event, inputs: {} }]));
+    assert.ok(contexts.length >= 2, `${file}: no triggers were read`);
+    for (const { event, inputs } of contexts) {
+      const { group, steps } = plan(file, { github: { event_name: event, run_id: 9001 }, inputs, steps: FRESH });
+      const label = `${file} on ${event}${inputs.probe ? ` (${inputs.probe})` : ''}`;
+      if (sends(steps)) assert.equal(group, MAILBOX, `${label} sends outside the mailbox group`);
+      else assert.ok(reads(steps) && group !== MAILBOX && group.endsWith('-9001'), `${label} neither sends nor reads in a group of its own run`);
+    }
+  }
 });
