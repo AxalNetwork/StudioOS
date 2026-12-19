@@ -2975,6 +2975,16 @@ None is built yet. Names, figures and dates are sample content; ◇ marks backen
 
 The single ◇, the stored starting point, is on main (#6989). Cohort values, tool counts and graduates are bracketed sample content. None is built yet.
 
+## Revised 2026-12-19 — Key-result editor, study reviewers and Network access (#8776, #7703, #10158)
+
+The improved 2026-12-19 revisions of three canvases landed on 2026-12-13, approved by the owner on 2026-12-19 in S01's session. Each keeps its folder, board ids and recorded owner answers; only the drawing changed (shells, wrapped figures, frame heights, dark boards).
+
+- **`build-roadmap-shortcut-key-results/`**: BLR09 to BLR09F (D8776-p5).
+- **`research-market-study-reviewers/`**: RST-26 to RST-27H (D7703-p5).
+- **`network-access/`**: NIE23 to NIE33 (D10158-p1).
+
+None is built yet. Names, figures and dates are sample content.
+
 ## Landed 2026-11-16 — Research v2: Companies, Markets and Funds (#7031–#7046)
 
 Fifteen board sets from the owner's Claude Design canvas "Axal VC – platform design", drawn on 2026-11-16 from the Research briefs, each as a page plus its boards. They extend Research v2 (`Research v2 Page.dc.html`) and the Platform States vocabulary (D5129).
