@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Allocation · focus order and feedback</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#6d28d9;text-decoration:none}a:hover{color:#5b21b6}
+.cd{background:#ffffff;border:1px solid #ececf1;border-radius:12px;padding:16px 18px;display:flex;flex-direction:column;gap:8px;min-width:0}
+.cd h2{margin:0;font-size:15px;font-weight:800}
+.cd ol{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:4px}
+.mo{font-family:'Roboto Mono',ui-monospace,monospace}
+.eye{font:700 10px 'Roboto Mono',monospace;letter-spacing:.07em;text-transform:uppercase;color:#625c6e}
+</style>
+</helmet>
+<div style="width:1440px;height:920px;box-sizing:border-box;overflow:hidden;background:#f4f3f7;color:#18181b;font-family:'Space Grotesk',system-ui,sans-serif;font-size:13px;line-height:1.5;padding:36px 40px;display:flex;flex-direction:column;gap:20px">
+<div><span class="eye">VXA-25 · annotation</span><h1 style="margin:4px 0 0;font-size:24px;font-weight:800;letter-spacing:-.02em">Focus order, keyboard and screen-reader feedback</h1><p style="margin:4px 0 0;color:#625c6e">Every interactive board in the flow is covered. Shell first on each page: sidebar, search, notifications, account, Eadwyn rail; the page follows.</p></div>
+<div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px">
+<section class="cd"><h2><a href="Main.dc.html">VXA-01 / 04 / 06 · Allocation</a></h2><ol><li>Breadcrumb Programs, then the seven section tabs; Allocation has aria-current="page".</li><li>Refresh.</li><li>Conflict banner: Compare staffing options (VXA-01 only).</li><li>Proposal cards, left to right: each card's actions in reading order: Resolve staffing or Pause…, Request expansion (disabled, reason read via aria-describedby), Open proposal.</li><li>People-hours table: one row header per person; the Free cell reads its word ("Over by 20 hours", "Zero").</li><li>Evidence still needed list.</li></ol></section>
+<section class="cd"><h2><a href="VXA-02-staffing.dc.html">VXA-02 · Staffing options</a></h2><ol><li>‹ Allocation.</li><li>Radio group "Choose how the sprint is staffed": arrow keys move between A and B; C is disabled and skipped, its reason is its description.</li><li>Comparison table: caption, then column headers A, B, C.</li><li>Cancel, then Send v3 for approval.</li></ol><p style="margin:0;color:#625c6e">Choosing an option announces politely: "Option B. People-hours free after approval: 60."</p></section>
+<section class="cd"><h2><a href="VXA-03-approval.dc.html">VXA-03 · Approvals item</a></h2><ol><li>Opening a row moves focus to the drawer heading; the queue stays reachable (aria-modal false).</li><li>Close, the version fields, the four checks.</li><li>Approve v3, Return to proposer…, Continue review in AI-native Venture.</li><li>Esc closes the drawer and returns focus to the row.</li></ol><p style="margin:0;color:#625c6e">Approve announces: "Approved version 3. Hours and cost ceiling reserved." Then focus lands on the Allocation banner (VXA-04).</p></section>
+<section class="cd"><h2><a href="VXA-05-pause.dc.html">VXA-05 · Pause preview</a></h2><ol><li>Focus moves to the dialog heading; Tab is trapped inside (aria-modal true).</li><li>Close, Pause until review / Stop radios, the release table, Review on (required), Why pause.</li><li>Cancel, Pause and schedule review.</li><li>Esc or Cancel returns focus to the Pause… button that opened it.</li></ol><p style="margin:0;color:#625c6e">An empty Review on field blocks confirm and says "Review date is required", linked to the field.</p></section>
+<section class="cd"><h2><a href="VXA-06-paused.dc.html">VXA-06 · Paused</a></h2><ol><li>Focus lands on the success banner (role status).</li><li>The paused card shows Evidence kept as text, not a control.</li></ol><p style="margin:0;color:#625c6e">Announces: "Paused. Released 36 hours, 750 dollars AI budget, 900 dollars cash. Evidence kept. Review on 12 February."</p></section>
+<section class="cd"><h2><a href="Phone.dc.html">VXA-13 to 22, 15a, 20a · Phone</a></h2><ol><li>Menu, Axal VC, Search, Notifications, Account; every target 44 px.</li><li>Section select replaces the tab strip; cards stack in the desktop order.</li><li>After approval (15a / 20a): the Approved banner (role status) gets focus; Pause… opens the sheet; Close returns focus to Pause….</li><li>The pause sheet traps focus like the dialog; its handle is decorative; Close is the first control, then Pause / Stop, Review on, Why pause, confirm, Cancel.</li></ol><p style="margin:0;color:#625c6e">Same announcements as desktop.</p></section>
+</div>
+<section class="cd"><h2>Loading, empty, stale, retry and failure feedback</h2><p style="margin:0">Loading sets aria-busy on the allocation region and announces "Reading allocation" once. A failed read (Unavailable) announces assertively and puts Try again in focus order right after the banner; a retry keeps focus on the button and announces the attempt. Stale is polite and never moves focus. Denied replaces the region and is announced as the page's first heading. Each state's word and glyph are in <a href="States.dc.html">VXA-23</a> and <a href="VXA-24-states-dark.dc.html">VXA-24</a>.</p></section>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":920}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

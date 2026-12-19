@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Packet assembly · redacted sequence</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#065f46}a:hover{color:#047857}
+.om{--sg:'Space Grotesk',system-ui,sans-serif;--mo:'Roboto Mono',ui-monospace,monospace;font:13px/1.45 var(--sg);color:var(--ink);background:var(--bg);font-variant-numeric:tabular-nums;position:relative;overflow:hidden;box-sizing:border-box}
+.lt{--bg:#f4f4f3;--card:#fff;--raised:#f8f8f7;--ink:#18181b;--mu:#5f6368;--hair:#e7e7e4;--hair2:#bdbdb7;--vi:#047857;--vt:#065f46;--lav:#ecfdf5;--pos:#047857;--posBg:#ecfdf5;--posE:#a7f3d0;--neg:#b91c1c;--negBg:#fef2f2;--negE:#fecaca;--amT:#92400e;--amBg:#fffbeb;--amE:#f5c451;--pt:#6d28d9;--ptBg:#f5f3ff;--ptE:#a78bfa;--fq:#92400e;--fqBg:#fffbeb;--fqE:#f59e0b;--dim:rgba(24,24,27,.45)}
+.dk{--bg:#0b1220;--card:#111827;--raised:#1a2332;--ink:#e5e7eb;--mu:#a3abb8;--hair:#273244;--hair2:#4b5870;--vi:#34d399;--vt:#6ee7b7;--lav:rgba(52,211,153,.12);--pos:#34d399;--posBg:rgba(52,211,153,.1);--posE:rgba(52,211,153,.45);--neg:#fca5a5;--negBg:rgba(248,113,113,.12);--negE:rgba(248,113,113,.5);--amT:#fcd34d;--amBg:rgba(245,158,11,.12);--amE:rgba(245,158,11,.55);--pt:#c4b5fd;--ptBg:rgba(167,139,250,.12);--ptE:#8b7bd8;--fq:#fcd34d;--fqBg:rgba(245,158,11,.12);--fqE:#d99a1e;--dim:rgba(3,7,18,.7)}
+.om *{box-sizing:border-box}.om h1,.om h2,.om h3,.om p,.om ul,.om ol,.om dl,.om dd{margin:0;padding:0}.om ul,.om ol{list-style:none}
+.om a{color:var(--vt);font-weight:700;text-decoration:none}.om a:hover{text-decoration:underline}.om :focus-visible,.om .fv{outline:2px solid var(--vi);outline-offset:2px}
+.mo{font-family:var(--mo)}.mu{color:var(--mu)}.eye{font:700 10px var(--mo);letter-spacing:.07em;text-transform:uppercase;color:var(--mu)}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:32px;padding:0 13px;border-radius:9px;font:700 12.5px var(--sg);white-space:nowrap;border:1px solid var(--hair2);background:var(--card);color:var(--ink);cursor:pointer;text-decoration:none}.om a.btn{color:var(--ink)}.om .btn.p,.om a.btn.p{background:var(--ink);border-color:var(--ink);color:var(--card)}.om .btn.off{background:var(--raised);border-style:dashed;color:var(--mu);cursor:not-allowed}
+.c{display:inline-flex;align-items:center;gap:5px;padding:1px 8px;border-radius:999px;font:700 11px/1.6 var(--sg);white-space:nowrap;border:1px solid var(--hair2);background:var(--raised);color:var(--mu)}.c.ok{color:var(--pos);background:var(--posBg);border-color:var(--posE)}.c.am{color:var(--amT);background:var(--amBg);border-color:var(--amE)}.c.bad{color:var(--neg);background:var(--negBg);border-color:var(--negE)}
+.c.nr{background:transparent;border-style:dotted;border-width:1.5px}.c.unk{background:var(--card);color:var(--ink)}.c.ua{background:transparent;border:3px double var(--hair2);color:var(--ink)}.c.ur{background:var(--card);border-style:dashed;border-width:1.5px;color:var(--ink)}.c.dn{background:var(--raised);border-color:var(--ink);color:var(--ink);border-radius:5px}.c.st{background:transparent;border-style:dashed;border-width:1.5px;border-color:var(--amE);color:var(--amT)}.c.z{background:var(--card);color:var(--ink);border-color:var(--ink)}
+.pt{display:inline-flex;align-items:center;gap:4px;font:700 10.5px var(--mo);color:var(--pt);background:var(--ptBg);border:1px dashed var(--ptE);border-radius:6px;padding:1px 6px;white-space:nowrap}.fq{display:inline-flex;align-items:center;gap:4px;font:700 10.5px var(--mo);color:var(--fq);background:var(--fqBg);border:1px dashed var(--fqE);border-radius:6px;padding:1px 6px;white-space:nowrap}
+.sh{position:absolute;top:0;right:0;bottom:0;width:640px;background:var(--card);border-left:1px solid var(--hair);box-shadow:-18px 0 48px rgba(0,0,0,.22);display:flex;flex-direction:column}
+.rw{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;align-items:center;padding:8px 0;border-top:1px solid var(--hair);font-size:12.5px}
+.om .ann{border:1px dashed var(--ptE);border-radius:10px;padding:10px 12px;font:500 11px/1.5 var(--mo);color:var(--pt);display:flex;flex-direction:column;gap:3px}
+</style>
+</helmet>
+<div class="om {{ t.cls }}" style="width:1440px;height:1100px">
+  <div aria-hidden="true" inert="" style="position:absolute;inset:0"><dc-import name="OM01" theme="{{ t.theme }}" state="mitigated" hint-size="1440px,1100px"></dc-import></div>
+  <div aria-hidden="true" style="position:absolute;inset:0;background:var(--dim)"></div>
+  <section class="sh" role="dialog" aria-modal="true" aria-labelledby="pk">
+    <header style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;padding:18px 22px 14px;border-bottom:1px solid var(--hair)">
+      <div style="display:flex;flex-direction:column;gap:3px"><span class="eye">Operation outcomes · last 7 days</span><h2 id="pk" style="font-size:20px;font-weight:800;letter-spacing:-.02em">Packet assembly</h2><span style="display:flex;gap:6px;flex-wrap:wrap"><span class="pt">◇ #10663 sheet on /admin/platform, no new route</span><span class="pt">◇ #10661 step identity</span></span></div>
+      <a href="{{ L.o1 }}" aria-label="Close packet assembly" style="display:grid;place-items:center;width:34px;height:34px;border-radius:9px;border:1px solid var(--hair2);color:var(--ink);font-size:18px;font-weight:500">×</a>
+    </header>
+    <div style="padding:14px 22px 18px;display:flex;flex-direction:column;gap:16px;overflow:hidden">
+      <section aria-labelledby="ob" style="display:flex;flex-direction:column">
+        <div style="display:flex;justify-content:space-between;align-items:baseline;padding-bottom:6px"><h3 id="ob" style="font-size:14px;font-weight:800">Outcomes</h3><span class="mo mu" style="font-size:11.5px">412 attempts · telemetry on 400 (97.1%)</span></div>
+        <div class="rw"><span><span class="c ok"><span aria-hidden="true">✓</span> Correct</span></span><b class="mo">348</b></div>
+        <div class="rw"><span><span class="c ok"><span aria-hidden="true">◌</span> Correct · absence explained</span> <span class="mu">permitted evidence was absent and the packet says why</span></span><b class="mo">23</b></div>
+        <div class="rw"><span><span class="c bad"><span aria-hidden="true">✕</span> Failed</span> <span class="mu">retrieval failed 14 · tool step omitted 6 · result not saved 9</span></span><b class="mo">29</b></div>
+        <div class="rw"><span><span class="c unk"><span aria-hidden="true">?</span> Unknown</span> <span class="mu">telemetry missing, so neither correct nor failed</span></span><b class="mo">12</b></div>
+        <p style="font-size:12px;color:var(--mu);padding-top:8px;border-top:1px solid var(--hair)">21 of the 29 failures answered HTTP 200. Correct and authorized: <b class="mo" style="color:var(--ink)">371 of 400 · 92.8%</b>.</p>
+      </section>
+      <section aria-labelledby="tr" style="display:flex;flex-direction:column;gap:8px">
+        <div style="display:flex;justify-content:space-between;align-items:baseline"><h3 id="tr" style="font-size:14px;font-weight:800">Redacted sequences over the 45 s proposed target</h3><span class="mo mu" style="font-size:11.5px">31 · slowest first</span></div>
+        <div style="border:1.5px solid var(--ink);border-radius:10px;overflow:hidden">
+          <button type="button" aria-expanded="true" aria-controls="seq1" style="width:100%;display:grid;grid-template-columns:16px 120px 70px minmax(0,1fr) auto;gap:10px;align-items:center;padding:10px 12px;border:0;background:var(--raised);color:var(--ink);font:600 12.5px var(--sg);text-align:left"><span aria-hidden="true">▾</span><span class="mo">[t-••7f3a]</span><b class="mo">58.4 s</b><span>longest phase <b>Human review</b></span><span class="c ok"><span aria-hidden="true">✓</span> Correct</span></button>
+          <ol id="seq1" aria-label="Sequence for trace [t-••7f3a]" style="display:flex;flex-direction:column;padding:10px 12px 12px;gap:8px">
+            <li style="display:grid;grid-template-columns:150px minmax(0,1fr) 64px;gap:10px;align-items:center"><span><b>1 · Queue wait</b><small class="mo mu" style="display:block;font-size:11px">0.0 → 5.2 s</small></span><span aria-hidden="true" style="height:10px;border-radius:3px;background:var(--hair);position:relative"><span style="position:absolute;left:0;width:8.9%;top:0;bottom:0;background:var(--hair2);border-radius:3px"></span></span><b class="mo" style="text-align:right">5.2 s</b></li>
+            <li style="display:grid;grid-template-columns:150px minmax(0,1fr) 64px;gap:10px;align-items:center"><span><b>2 · Computation</b><small class="mo mu" style="display:block;font-size:11px">5.2 → 18.1 s</small></span><span aria-hidden="true" style="height:10px;border-radius:3px;background:var(--hair);position:relative"><span style="position:absolute;left:8.9%;width:22.1%;top:0;bottom:0;background:var(--hair2);border-radius:3px"></span></span><b class="mo" style="text-align:right">12.9 s</b></li>
+            <li style="display:flex;gap:6px;flex-wrap:wrap;padding-left:160px;font-size:11.5px"><span class="c ok"><span aria-hidden="true">✓</span> Retrieval 2 of 2 sources read</span><span class="c ok"><span aria-hidden="true">✓</span> Tool steps 3 of 3 ran</span><span class="c ok"><span aria-hidden="true">✓</span> Result saved 18.1 s</span></li>
+            <li style="display:grid;grid-template-columns:150px minmax(0,1fr) 64px;gap:10px;align-items:center;padding:8px 0;border-top:1.5px solid var(--amE);border-bottom:1.5px solid var(--amE)"><span><b>3 · Human review</b><small class="mo" style="display:block;font-size:11px;color:var(--amT)">18.1 → 54.2 s</small></span><span aria-hidden="true" style="height:10px;border-radius:3px;background:var(--hair);position:relative"><span style="position:absolute;left:31%;width:61.8%;top:0;bottom:0;background:var(--ink);border-radius:3px"></span></span><b class="mo" style="text-align:right">36.1 s</b></li>
+            <li style="padding-left:160px;font-size:12px"><span class="c am"><span aria-hidden="true">▲</span> Phase causing delay</span> 62% of the elapsed time; the packet waited in review, not in compute.</li>
+            <li style="display:grid;grid-template-columns:150px minmax(0,1fr) 64px;gap:10px;align-items:center"><span><b>4 · Receipt confirmation</b><small class="mo mu" style="display:block;font-size:11px">54.2 → 58.4 s</small></span><span aria-hidden="true" style="height:10px;border-radius:3px;background:var(--hair);position:relative"><span style="position:absolute;left:92.8%;width:7.2%;top:0;bottom:0;background:var(--hair2);border-radius:3px"></span></span><b class="mo" style="text-align:right">4.2 s</b></li>
+            <li style="display:flex;justify-content:space-between;align-items:center;gap:10px;padding-top:8px;border-top:1px solid var(--hair);font:500 11px var(--mo);color:var(--mu)"><span>Build [b-1218.2] · 18 Dec 09:12:04 UTC · total 58.4 s</span><button type="button" class="btn" style="min-height:28px">Copy trace id</button></li>
+          </ol>
+        </div>
+        <button type="button" aria-expanded="false" style="display:grid;grid-template-columns:16px 120px 70px minmax(0,1fr) auto;gap:10px;align-items:center;padding:10px 12px;border:1px solid var(--hair);border-radius:10px;background:var(--card);color:var(--ink);font:600 12.5px var(--sg);text-align:left"><span aria-hidden="true">▸</span><span class="mo">[t-••c044]</span><b class="mo">49.8 s</b><span>longest phase <b>Receipt confirmation</b></span><span class="c bad"><span aria-hidden="true">✕</span> Failed · not saved</span></button>
+        <button type="button" aria-expanded="false" style="display:grid;grid-template-columns:16px 120px 70px minmax(0,1fr) auto;gap:10px;align-items:center;padding:10px 12px;border:1px solid var(--hair);border-radius:10px;background:var(--card);color:var(--ink);font:600 12.5px var(--sg);text-align:left"><span aria-hidden="true">▸</span><span class="mo">[t-••2b91]</span><b class="mo">47.3 s</b><span>longest phase <b>Computation</b></span><span class="c ok"><span aria-hidden="true">✓</span> Correct</span></button>
+        <p style="font-size:12px;color:var(--mu)">The 12 Unknown packets are not listed: their elapsed time was <span class="c nr"><span aria-hidden="true">–</span> Not recorded</span>. 28 more sequences load on Show more.</p>
+        <button type="button" class="btn" style="align-self:flex-start">Show 28 more</button>
+      </section>
+      <p class="ann">Redacted: no member, venture, evidence text or reviewer identity. Trace and packet ids are one-way hashes. Phase names and times only, low-cardinality outcome labels.</p>
+    </div>
+  </section>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["light","dark"],"default":"light"},"$preview":{"width":1440,"height":1100}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const dark = (this.props.theme ?? 'light') === 'dark';
+    const d = dark ? 'D' : '';
+    return { t: { cls: dark ? 'dk' : 'lt', theme: dark ? 'dark' : 'light' }, L: { o1: 'OM01' + d + '.dc.html' } };
+  }
+}
+</script>
+</body>
+</html>

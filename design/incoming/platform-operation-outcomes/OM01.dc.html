@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Platform overview · operation outcomes</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#065f46}a:hover{color:#047857}
+.om{--sg:'Space Grotesk',system-ui,sans-serif;--mo:'Roboto Mono',ui-monospace,monospace;font:13px/1.45 var(--sg);color:var(--ink);background:var(--bg);font-variant-numeric:tabular-nums;position:relative;overflow:hidden;box-sizing:border-box}
+.lt{--bg:#f4f4f3;--card:#fff;--raised:#f8f8f7;--ink:#18181b;--mu:#5f6368;--hair:#e7e7e4;--hair2:#bdbdb7;--vi:#047857;--vt:#065f46;--lav:#ecfdf5;--pos:#047857;--posBg:#ecfdf5;--posE:#a7f3d0;--neg:#b91c1c;--negBg:#fef2f2;--negE:#fecaca;--amT:#92400e;--amBg:#fffbeb;--amE:#f5c451;--pt:#6d28d9;--ptBg:#f5f3ff;--ptE:#a78bfa;--fq:#92400e;--fqBg:#fffbeb;--fqE:#f59e0b;--dim:rgba(24,24,27,.45)}
+.dk{--bg:#0b1220;--card:#111827;--raised:#1a2332;--ink:#e5e7eb;--mu:#a3abb8;--hair:#273244;--hair2:#4b5870;--vi:#34d399;--vt:#6ee7b7;--lav:rgba(52,211,153,.12);--pos:#34d399;--posBg:rgba(52,211,153,.1);--posE:rgba(52,211,153,.45);--neg:#fca5a5;--negBg:rgba(248,113,113,.12);--negE:rgba(248,113,113,.5);--amT:#fcd34d;--amBg:rgba(245,158,11,.12);--amE:rgba(245,158,11,.55);--pt:#c4b5fd;--ptBg:rgba(167,139,250,.12);--ptE:#8b7bd8;--fq:#fcd34d;--fqBg:rgba(245,158,11,.12);--fqE:#d99a1e;--dim:rgba(3,7,18,.7)}
+.om *{box-sizing:border-box}.om h1,.om h2,.om h3,.om p,.om ul,.om ol,.om dl,.om dd{margin:0;padding:0}.om ul,.om ol{list-style:none}
+.om a{color:var(--vt);font-weight:700;text-decoration:none}.om a:hover{text-decoration:underline}.om :focus-visible,.om .fv{outline:2px solid var(--vi);outline-offset:2px}
+.mo{font-family:var(--mo)}.mu{color:var(--mu)}.eye{font:700 10px var(--mo);letter-spacing:.07em;text-transform:uppercase;color:var(--mu)}
+.sd a{display:flex;align-items:center;min-height:34px;padding:0 12px;margin:0 8px;border-radius:9px;font-size:13px;font-weight:600;color:var(--ink)}.sd a[aria-current=page]{background:var(--lav);color:var(--vt);font-weight:800}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:32px;padding:0 13px;border-radius:9px;font:700 12.5px var(--sg);white-space:nowrap;border:1px solid var(--hair2);background:var(--card);color:var(--ink);cursor:pointer;text-decoration:none}.om a.btn{color:var(--ink)}.om .btn.p,.om a.btn.p{background:var(--ink);border-color:var(--ink);color:var(--card)}.om .btn.off{background:var(--raised);border-style:dashed;color:var(--mu);cursor:not-allowed}
+.c{display:inline-flex;align-items:center;gap:5px;padding:1px 8px;border-radius:999px;font:700 11px/1.6 var(--sg);white-space:nowrap;border:1px solid var(--hair2);background:var(--raised);color:var(--mu)}.c.ok{color:var(--pos);background:var(--posBg);border-color:var(--posE)}.c.am{color:var(--amT);background:var(--amBg);border-color:var(--amE)}.c.bad{color:var(--neg);background:var(--negBg);border-color:var(--negE)}
+.c.nr{background:transparent;border-style:dotted;border-width:1.5px}.c.unk{background:var(--card);color:var(--ink)}.c.ua{background:transparent;border:3px double var(--hair2);color:var(--ink)}.c.ur{background:var(--card);border-style:dashed;border-width:1.5px;color:var(--ink)}.c.dn{background:var(--raised);border-color:var(--ink);color:var(--ink);border-radius:5px}.c.st{background:transparent;border-style:dashed;border-width:1.5px;border-color:var(--amE);color:var(--amT)}.c.z{background:var(--card);color:var(--ink);border-color:var(--ink)}
+.pt{display:inline-flex;align-items:center;gap:4px;font:700 10.5px var(--mo);color:var(--pt);background:var(--ptBg);border:1px dashed var(--ptE);border-radius:6px;padding:1px 6px;white-space:nowrap}.fq{display:inline-flex;align-items:center;gap:4px;font:700 10.5px var(--mo);color:var(--fq);background:var(--fqBg);border:1px dashed var(--fqE);border-radius:6px;padding:1px 6px;white-space:nowrap}
+.cd{background:var(--card);border:1px solid var(--hair);border-radius:12px;padding:16px 18px;display:flex;flex-direction:column;gap:12px;min-width:0}
+.tb{width:100%;border-collapse:collapse;font-size:12.5px}.tb th{text-align:left;font:700 10px var(--mo);letter-spacing:.07em;text-transform:uppercase;color:var(--mu);padding:8px 10px;border-bottom:1px solid var(--hair);white-space:nowrap}.tb td{padding:10px;white-space:nowrap;border-bottom:1px solid var(--hair);vertical-align:top}.tb .n{text-align:right;font-family:var(--mo);white-space:nowrap}.tb small{display:block;color:var(--mu);font-size:11.5px}
+.om .ann{border:1px dashed var(--ptE);border-radius:10px;padding:10px 12px;font:500 11px/1.5 var(--mo);color:var(--pt);display:flex;flex-direction:column;gap:3px}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}.om a.skip{position:absolute;left:8px;top:-60px;z-index:5;padding:8px 12px;border-radius:9px;background:var(--card);border:1px solid var(--hair2)}.om a.skip:focus{top:8px}.om label:focus-within{outline:2px solid var(--vi);outline-offset:2px}
+</style>
+</helmet>
+<div class="om {{ t.cls }}" style="width:1440px;height:1100px;display:grid;grid-template-columns:196px minmax(0,1fr) 44px">
+  <a href="#main" class="skip">Skip to main content</a>
+  <aside class="sd" style="background:var(--card);border-right:1px solid var(--hair);padding:14px 0;display:flex;flex-direction:column;gap:2px">
+    <div style="padding:4px 16px 12px;display:flex;align-items:center;gap:8px;font-weight:800;font-size:14px"><span aria-hidden="true" style="width:20px;height:20px;border-radius:6px;background:#7c3aed"></span>Axal VC</div>
+    <span class="eye" style="padding:6px 20px 4px">HQ</span>
+    <nav aria-label="HQ" style="display:flex;flex-direction:column;gap:2px">
+      <a href="https://axal.vc/hq">Home</a><a href="https://axal.vc/admin/deals">Deals</a><a href="https://axal.vc/admin/licences">Licences</a><a href="https://axal.vc/admin/programs">Programs</a><a href="https://axal.vc/admin/funds">Funds oversight</a><a href="https://axal.vc/admin/fund-admin">Fund admin</a><a href="https://axal.vc/admin/contracts">Contracts</a><a href="https://axal.vc/admin/hq-team">Team</a><a href="https://axal.vc/admin/revenue">Revenue</a><a href="https://axal.vc/admin/content">Content</a><a href="{{ L.o1 }}" aria-current="page">Platform</a><a href="https://axal.vc/hq/ai-agents">AI agents</a><a href="https://axal.vc/admin/integration-keys">Integration keys</a><a href="https://axal.vc/admin/hq-support">Support</a><a href="https://axal.vc/admin/security">Security</a><a href="https://axal.vc/account">Settings</a>
+    </nav>
+  </aside>
+  <div style="min-width:0;display:flex;flex-direction:column">
+    <div style="height:52px;border-bottom:1px solid var(--hair);background:var(--card);display:flex;align-items:center;justify-content:space-between;padding:0 30px;gap:14px">
+      <label style="display:flex;align-items:center;gap:8px;height:32px;padding:0 12px;border:1px solid var(--hair2);border-radius:7px;width:280px;color:var(--mu);font-size:12.5px"><svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"></circle><path d="M20 20l-3.5-3.5"></path></svg><span class="sr">Search StudioOS</span><input type="search" placeholder="Search StudioOS" style="flex:1;min-width:0;border:0;background:transparent;color:var(--ink);font:500 12.5px var(--sg);padding:0"></label>
+      <div style="display:flex;align-items:center;gap:12px"><span style="padding:4px 9px;border-radius:999px;font:700 10px var(--mo);letter-spacing:.06em;color:#fff;background:#881337">HQ</span><button type="button" aria-label="Notifications" style="display:grid;place-items:center;width:34px;height:34px;border-radius:9px;border:1px solid var(--hair2);background:var(--card);color:var(--ink);padding:0"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"></path><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"></path></svg></button><button type="button" aria-label="Account: [Iris Chen], Super Admin" style="display:grid;place-items:center;width:32px;height:32px;border-radius:999px;border:1px solid var(--hair2);background:var(--raised);color:var(--ink);font:700 10px var(--mo);padding:0">IC</button></div>
+    </div>
+    <nav aria-label="Platform" style="display:flex;flex-wrap:wrap;gap:2px 4px;padding:8px 24px;border-bottom:1px solid var(--hair);background:var(--card);font-size:12.5px">
+      <a href="{{ L.o1 }}" aria-current="page" style="padding:5px 9px;border-radius:7px;background:var(--lav);font-weight:800">Overview</a><a href="https://axal.vc/monitoring" style="padding:5px 9px;font-weight:600;color:var(--ink)">Monitoring</a><a href="https://axal.vc/admin/platform/topology" style="padding:5px 9px;font-weight:600;color:var(--ink)">Topology</a><a href="https://axal.vc/admin/platform/storage" style="padding:5px 9px;font-weight:600;color:var(--ink)">Storage</a><a href="https://axal.vc/admin/platform/capacity" style="padding:5px 9px;font-weight:600;color:var(--ink)">Capacity</a><a href="https://axal.vc/admin/platform/incidents" style="padding:5px 9px;font-weight:600;color:var(--ink)">Incidents</a><a href="https://axal.vc/admin/platform/meeting-bots" style="padding:5px 9px;font-weight:600;color:var(--ink)">Meeting bots</a><a href="https://axal.vc/admin/workgraph/in-flight" style="padding:5px 9px;font-weight:600;color:var(--ink)">WorkGraph</a><a href="https://axal.vc/admin/platform/releases" style="padding:5px 9px;font-weight:600;color:var(--ink)">Releases</a><a href="https://axal.vc/admin/platform/payments" style="padding:5px 9px;font-weight:600;color:var(--ink)">Payments</a><a href="https://axal.vc/admin/platform/bank-accounts" style="padding:5px 9px;font-weight:600;color:var(--ink)">Bank accounts</a><a href="https://axal.vc/admin/platform/promo-codes" style="padding:5px 9px;font-weight:600;color:var(--ink)">Promo codes</a><a href="https://axal.vc/admin/platform/allowances" style="padding:5px 9px;font-weight:600;color:var(--ink)">AI allowances</a><a href="https://axal.vc/admin/platform/ai-usage" style="padding:5px 9px;font-weight:600;color:var(--ink)">AI usage</a><a href="https://axal.vc/admin/platform/scoring" style="padding:5px 9px;font-weight:600;color:var(--ink)">Scoring</a><a href="https://axal.vc/admin/telegram" style="padding:5px 9px;font-weight:600;color:var(--ink)">Telegram</a><a href="https://axal.vc/admin/platform/switches" style="padding:5px 9px;font-weight:600;color:var(--ink)">Switches</a><a href="https://axal.vc/admin/platform/product-testing" style="padding:5px 9px;font-weight:600;color:var(--ink)">Product testing</a><a href="https://axal.vc/admin/platform/decks" style="padding:5px 9px;font-weight:600;color:var(--ink)">Decks</a>
+    </nav>
+    <main id="main" style="padding:22px 30px 30px;display:flex;flex-direction:column;gap:16px;min-width:0">
+      <header style="display:flex;justify-content:space-between;align-items:flex-end;gap:16px">
+        <div><span class="eye">HQ · Platform</span><h1 style="font-size:24px;font-weight:800;letter-spacing:-.02em;line-height:1.2">Platform</h1><p style="font-size:13px;color:var(--mu);margin-top:3px">Health of the HQ deployment, and whether people received correct, authorized results.</p></div>
+        <div style="display:flex;align-items:center;gap:12px;font:500 11.5px var(--mo);color:var(--mu)"><span aria-live="polite">Observed <b style="color:var(--ink)">{{ s.obs }}</b></span><button type="button" class="btn" style="min-height:28px">Refresh</button><span style="padding:1px 8px;border-radius:6px;border:1px solid var(--hair2);font:600 10.5px var(--mo)">◎ HQ deployment</span></div>
+      </header>
+      <sc-if value="{{ s.okBand }}" hint-placeholder-val="{{ true }}">
+        <section aria-labelledby="hb" style="position:relative;display:flex;flex-direction:column;gap:6px;padding:14px 20px;background:var(--card);border:1px solid var(--hair);border-left:4px solid var(--amE);border-radius:12px">
+          <div style="display:flex;align-items:baseline;gap:12px"><h2 id="hb" style="font-size:20px;font-weight:800;letter-spacing:-.02em">Platform health ·</h2><span style="font-size:20px;font-weight:800;color:var(--amT)"><span aria-hidden="true">◐</span> Degraded</span></div>
+          <p style="font-size:12.5px;color:var(--mu)">Telemetry <b class="mo" style="color:var(--ink)">reporting</b> · Scheduled jobs <b class="mo" style="color:var(--ink)">6/6 healthy</b> · Packets waiting <b class="mo" style="color:var(--ink)">6, oldest 3 min</b> · Incident <b class="mo" style="color:var(--ink)">[INC-0412] mitigated, not recovered</b></p>
+        </section>
+      </sc-if>
+      <sc-if value="{{ s.recBand }}" hint-placeholder-val="{{ false }}">
+        <section aria-labelledby="hb2" style="display:flex;flex-direction:column;gap:6px;padding:14px 20px;background:var(--card);border:1px solid var(--hair);border-left:4px solid var(--posE);border-radius:12px">
+          <div style="display:flex;align-items:baseline;gap:12px"><h2 id="hb2" style="font-size:20px;font-weight:800;letter-spacing:-.02em">Platform health ·</h2><span style="font-size:20px;font-weight:800;color:var(--pos)"><span aria-hidden="true">✓</span> Healthy</span></div>
+          <p style="font-size:12.5px;color:var(--mu)">Telemetry <b class="mo" style="color:var(--ink)">reporting</b> · Scheduled jobs <b class="mo" style="color:var(--ink)">6/6 healthy</b> · Packets waiting <b class="mo" style="color:var(--ink)">0</b> · Incident <b class="mo" style="color:var(--ink)">[INC-0412] recovered 10:52 UTC</b></p>
+        </section>
+      </sc-if>
+      <sc-if value="{{ s.uaBand }}" hint-placeholder-val="{{ false }}">
+        <section aria-labelledby="hb3" style="display:flex;flex-direction:column;gap:6px;padding:14px 20px;background:var(--card);border:1px dashed var(--hair2);border-left:4px solid var(--hair2);border-radius:12px">
+          <div style="display:flex;align-items:baseline;gap:12px"><h2 id="hb3" style="font-size:20px;font-weight:800;letter-spacing:-.02em">Platform health ·</h2><span style="font-size:20px;font-weight:800;color:var(--mu)"><span aria-hidden="true">?</span> Unknown</span></div>
+          <p style="font-size:12.5px;color:var(--mu)">Telemetry <b class="mo" style="color:var(--ink)">could not be read at 10:40:02 UTC</b> · Scheduled jobs <b class="mo" style="color:var(--ink)">6/6 healthy</b> · Incident <b class="mo" style="color:var(--ink)">[INC-0412] mitigated, not recovered</b></p>
+          <p style="font-size:12px;color:var(--ink)">Health can’t be determined while telemetry is unavailable. Don’t treat this as healthy, and don’t read the outcome figures below as zero.</p>
+        </section>
+      </sc-if>
+      <section class="cd" aria-labelledby="oo" style="gap:10px">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:12px">
+          <div style="display:flex;align-items:center;gap:10px"><h2 id="oo" style="font-size:16px;font-weight:800">Operation outcomes</h2><span class="pt">◇ #10663 outcome records</span></div>
+          <div style="display:flex;align-items:center;gap:12px">
+            <div role="radiogroup" aria-label="Window" style="display:inline-flex;gap:2px;padding:3px;border-radius:9px;background:var(--raised);border:1px solid var(--hair2)"><button type="button" role="radio" aria-checked="false" style="min-height:28px;padding:0 12px;border-radius:7px;border:0;background:transparent;color:var(--mu);font:600 12px var(--sg)">24 hours</button><button type="button" role="radio" aria-checked="true" style="min-height:28px;padding:0 12px;border-radius:7px;border:1px solid var(--hair2);background:var(--card);color:var(--ink);font:800 12px var(--sg)">7 days</button><button type="button" role="radio" aria-checked="false" style="min-height:28px;padding:0 12px;border-radius:7px;border:0;background:transparent;color:var(--mu);font:600 12px var(--sg)">30 days</button></div><span class="fq">⚑ Q3 A</span>
+            <a href="{{ L.o7 }}" class="btn">Observation plan · day 10 of 30</a>
+          </div>
+        </div>
+        <p style="font-size:12.5px;color:var(--mu)">Correct means saved, authorized and every required tool step ran. An HTTP 200 alone is not success. An operation with missing telemetry counts as Unknown, never as correct. Window <span class="mo" style="color:var(--ink)">{{ s.win }}</span>.</p>
+        <table class="tb">
+          <caption class="sr">Operation outcomes, last 7 days</caption>
+          <thead><tr><th scope="col" style="width:210px">Operation</th><th scope="col" class="n" style="width:70px">Sample</th><th scope="col" style="width:130px">Telemetry coverage</th><th scope="col" style="width:210px">Correct and authorized</th><th scope="col" style="width:200px">p95 elapsed · proposed</th><th scope="col">State</th><th scope="col" style="width:110px"><span class="sr">Detail</span></th></tr></thead>
+          <tbody>
+            <tr>
+              <th scope="row" style="text-align:left;padding:10px;border-bottom:1px solid var(--hair);font:700 13px var(--sg);text-transform:none;letter-spacing:0;white-space:normal;vertical-align:top;color:var(--ink)">Packet assembly<small style="font-weight:500">queue → compute → review → receipt</small></th>
+              <sc-if value="{{ s.ok }}" hint-placeholder-val="{{ true }}"><td class="n"><b>412</b></td><td class="mo"><b>400</b> of 412<small>97.1% · 12 Unknown</small></td><td class="mo"><b>371</b> of 400 · 92.8%<small>29 failed · 21 at HTTP 200</small></td><td class="mo"><b>51.0 s</b> · 45 s<small>31 over target</small></td><td><span class="c am"><span aria-hidden="true">▲</span> Above proposed target</span></td></sc-if>
+              <sc-if value="{{ s.ua }}" hint-placeholder-val="{{ false }}"><td colspan="4" class="mo mu">Unavailable · read failed 10:40:02 UTC</td><td><span class="c ua"><span aria-hidden="true">⌁</span> Unavailable</span><small style="display:block;margin-top:4px;color:var(--mu);font-size:11.5px;white-space:normal">The telemetry read failed (HTTP 503). Not zero.</small></td></sc-if>
+              <td><sc-if value="{{ s.ok }}" hint-placeholder-val="{{ true }}"><a href="{{ L.o2 }}" aria-label="Open packet assembly">Open</a></sc-if><sc-if value="{{ s.ua }}" hint-placeholder-val="{{ false }}"><small style="white-space:normal">Sequences unavailable until the read succeeds</small></sc-if></td>
+            </tr>
+            <tr>
+              <th scope="row" style="text-align:left;padding:10px;border-bottom:1px solid var(--hair);font:700 13px var(--sg);text-transform:none;letter-spacing:0;white-space:normal;vertical-align:top;color:var(--ink)">Release publish<small style="font-weight:500">digest and audience verified</small></th>
+              <sc-if value="{{ s.ok }}" hint-placeholder-val="{{ true }}"><td class="n"><b>38</b></td><td class="mo"><b>38</b> of 38<small>100%</small></td><td class="mo"><b>37</b> of 38 · 97.4%<small>1 wrong revision</small></td><td class="mo"><b>8.2 s</b> · 10 s<small>0 over target</small></td><td><span class="c ok"><span aria-hidden="true">✓</span> Within proposed target</span></td></sc-if>
+              <sc-if value="{{ s.ua }}" hint-placeholder-val="{{ false }}"><td class="n" style="color:var(--mu)">38</td><td class="mo" style="color:var(--mu)">38 of 38<small>as of 09:10</small></td><td class="mo" style="color:var(--mu)">37 of 38 · 97.4%<small>as of 09:10</small></td><td class="mo" style="color:var(--mu)">8.2 s · 10 s<small>as of 09:10</small></td><td><span class="c st"><span aria-hidden="true">◷</span> Stale · 1 h 30 min</span><small style="display:block;margin-top:4px;color:var(--mu);font-size:11.5px;white-space:normal">Last good read 09:10 UTC.</small></td></sc-if>
+              <td><a href="{{ L.o3 }}" aria-label="Open release publish">Open</a></td>
+            </tr>
+            <tr>
+              <th scope="row" style="text-align:left;padding:10px;border-bottom:0;font:700 13px var(--sg);text-transform:none;letter-spacing:0;white-space:normal;vertical-align:top;color:var(--ink)">Release withdrawal<small style="font-weight:500">loss of access confirmed per audience</small></th>
+              <sc-if value="{{ s.ok }}" hint-placeholder-val="{{ true }}"><td class="n" style="border-bottom:0"><b>3</b></td><td class="mo" style="border-bottom:0"><b>3</b> of 3<small>100%</small></td><td class="mo" style="border-bottom:0"><b>2</b> of 3 verified<small>1 partial, in progress</small></td><td class="mo" style="border-bottom:0">Not reported · 60 s<small>n 3, under [20] · slowest 42 s</small><span class="fq" style="margin-top:3px">⚑ Q1 A</span></td><td style="border-bottom:0"><span class="c am"><span aria-hidden="true">◑</span> Partial · [r-0192]</span></td></sc-if>
+              <sc-if value="{{ s.ua }}" hint-placeholder-val="{{ false }}"><td colspan="4" class="mo mu" style="border-bottom:0">Unavailable · read failed 10:40:02 UTC</td><td style="border-bottom:0"><span class="c ua"><span aria-hidden="true">⌁</span> Unavailable</span><small style="display:block;margin-top:4px;color:var(--mu);font-size:11.5px;white-space:normal">Withdrawal probes still run; only this read failed.</small></td></sc-if>
+              <td style="border-bottom:0"><sc-if value="{{ s.ok }}" hint-placeholder-val="{{ true }}"><a href="{{ L.o3 }}" aria-label="Open release withdrawal">Open</a></sc-if><sc-if value="{{ s.ua }}" hint-placeholder-val="{{ false }}"><small style="white-space:normal">Probes unavailable until the read succeeds</small></sc-if></td>
+            </tr>
+          </tbody>
+        </table>
+        <sc-if value="{{ s.ua }}" hint-placeholder-val="{{ false }}">
+          <div role="status" style="display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 12px;border:3px double var(--hair2);border-radius:10px"><span style="font-size:12.5px"><b>Telemetry unavailable.</b> 2 of 3 rows could not be read at 10:40:02 UTC; the third shows its last good read. Retry reads again; it changes nothing.</span><button type="button" class="btn p"><svg aria-hidden="true" width="12" height="12" viewBox="0 0 12 12"><path d="M9.8 4.4A4.2 4.2 0 1 0 10 7" fill="none" stroke="currentColor" stroke-width="1.6"></path><path d="M10.4 1.6v3.2H7.2" fill="none" stroke="currentColor" stroke-width="1.6"></path></svg>Retry the read</button></div>
+        </sc-if>
+        <p style="display:flex;gap:14px;font:500 11px var(--mo);color:var(--mu)"><span>Read {{ s.read }}</span><span>Redacted traces, linked to build [b-1218.2]</span><span>No member, venture or evidence text is shown</span></p>
+      </section>
+      <div style="display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:16px">
+        <section class="cd" aria-labelledby="pt" style="grid-column:span 7">
+          <div style="display:flex;justify-content:space-between;align-items:center"><h2 id="pt" style="font-size:15px;font-weight:800">Where packet time goes</h2><span class="mo mu" style="font-size:11.5px">median per phase · the 31 packets over 45 s</span></div>
+          <sc-if value="{{ s.ok }}" hint-placeholder-val="{{ true }}">
+            <div style="display:flex;flex-direction:column;gap:8px">
+              <div aria-hidden="true" style="display:flex;height:16px;border-radius:5px;overflow:hidden;border:1px solid var(--hair2)"><span style="width:11.4%;background:var(--raised)"></span><span style="width:25.8%;background:var(--hair2)"></span><span style="width:55.1%;background:var(--ink)"></span><span style="width:7.7%;background:var(--hair)"></span></div>
+              <ul style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;font-size:12px">
+                <li>Queue wait<b class="mo" style="display:block;font-size:15px">6.1 s</b></li>
+                <li>Computation<b class="mo" style="display:block;font-size:15px">13.8 s</b></li>
+                <li><b>Human review</b> <span class="mu">· longest</span><b class="mo" style="display:block;font-size:15px">29.4 s</b></li>
+                <li>Receipt confirmation<b class="mo" style="display:block;font-size:15px">4.1 s</b></li>
+              </ul>
+              <p style="font-size:12px;color:var(--mu)">Median total <span class="mo" style="color:var(--ink)">53.4 s</span>. <a href="{{ L.o2 }}">Expand a redacted sequence</a> to see the phase causing a delay.</p>
+            </div>
+          </sc-if>
+          <sc-if value="{{ s.ua }}" hint-placeholder-val="{{ false }}">
+            <p style="display:flex;gap:10px;align-items:center;font-size:12.5px"><span class="c ua"><span aria-hidden="true">⌁</span> Unavailable</span>Phase times come from the same telemetry read. No bar is drawn rather than an empty one.</p>
+          </sc-if>
+        </section>
+        <section class="cd" aria-labelledby="ic" style="grid-column:span 5">
+          <div style="display:flex;justify-content:space-between;align-items:center"><h2 id="ic" style="font-size:15px;font-weight:800">Incident [INC-0412]</h2><sc-if value="{{ s.notRec }}" hint-placeholder-val="{{ true }}"><span class="c am"><span aria-hidden="true">◐</span> Mitigated</span></sc-if><sc-if value="{{ s.rec }}" hint-placeholder-val="{{ false }}"><span class="c ok"><span aria-hidden="true">✓</span> Recovered</span></sc-if></div>
+          <p style="font-size:12.5px">Packet retrieval failures. Opened 07:58, mitigated 08:47 UTC by rolling the retrieval step back to build [b-1218.2].</p>
+          <sc-if value="{{ s.notRec }}" hint-placeholder-val="{{ true }}"><p style="font-size:12px;color:var(--mu)">Recovery not recorded: 2 of 4 conditions met.</p><a href="{{ L.o5 }}" class="btn" style="align-self:flex-start">Review recovery</a></sc-if>
+          <sc-if value="{{ s.rec }}" hint-placeholder-val="{{ false }}"><p style="font-size:12px;color:var(--mu)">Recovery recorded 10:52 UTC by an HQ Super Admin after 4 of 4 conditions were met.</p><a href="{{ L.o6 }}" class="btn" style="align-self:flex-start">View the recovery record</a></sc-if>
+        </section>
+      </div>
+      <p class="ann">Below this point the page is unchanged: Needs attention, Core systems and Detailed consoles as Platform v2 draws them (PL-01).</p>
+    </main>
+  </div>
+  <aside aria-label="Eadwyn AI" style="border-left:1px solid var(--hair);background:var(--card);display:flex;flex-direction:column;align-items:center;gap:12px;padding:16px 0"><button type="button" aria-label="Open Eadwyn" aria-expanded="false" style="display:grid;place-items:center;width:28px;height:28px;border-radius:9px;background:#7c3aed;color:#fff;font-weight:800;font-size:13px;border:0;padding:0">E</button><span aria-hidden="true" style="writing-mode:vertical-rl;transform:rotate(180deg);font:700 10px var(--mo);letter-spacing:.07em;text-transform:uppercase;color:var(--mu)">Eadwyn</span></aside>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["light","dark"],"default":"light"},"state":{"editor":"enum","options":["mitigated","unavailable","recovered"],"default":"mitigated"},"$preview":{"width":1440,"height":1100}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const dark = (this.props.theme ?? 'light') === 'dark';
+    const st = this.props.state ?? 'mitigated';
+    const d = dark ? 'D' : '';
+    const L = { o1: (st === 'recovered' ? 'OM01R' : st === 'unavailable' ? 'OM04' : 'OM01') + d + '.dc.html', o2: 'OM02' + d + '.dc.html', o3: 'OM03' + d + '.dc.html', o5: 'OM05' + d + '.dc.html', o6: 'OM06' + d + '.dc.html', o7: 'OM07' + d + '.dc.html' };
+    const s = {
+      ok: st !== 'unavailable', ua: st === 'unavailable',
+      okBand: st === 'mitigated', recBand: st === 'recovered', uaBand: st === 'unavailable',
+      notRec: st !== 'recovered', rec: st === 'recovered',
+      obs: st === 'recovered' ? '10:52 UTC' : '10:40 UTC',
+      win: st === 'recovered' ? 'Fri 11 Dec 10:52 – Fri 18 Dec 10:52 UTC' : 'Fri 11 Dec 10:40 – Fri 18 Dec 10:40 UTC',
+      read: st === 'recovered' ? '10:52:04 UTC · current' : st === 'unavailable' ? '10:40:02 UTC · failed' : '10:40:02 UTC · current'
+    };
+    return { t: { cls: dark ? 'dk' : 'lt' }, s, L };
+  }
+}
+</script>
+</body>
+</html>
