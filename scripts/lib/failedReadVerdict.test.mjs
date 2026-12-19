@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { failedReadVerdict, claimOf, assembleRegions, ratchetKnown, REGION_FIXTURES } from './failedReadVerdict.mjs';
+import { failedReadVerdict, claimOf, assembleRegions, ratchetKnown, knownDefectProblems, REGION_FIXTURES } from './failedReadVerdict.mjs';
 
 const fails = (regions, extra = {}) => failedReadVerdict({ regions, ...extra }).failures;
 
@@ -148,4 +148,36 @@ test('re-review F2: no zero hides in prose or a counter-shaped phrase; only mark
 test('ratchet entries ignore case, since CSS text-transform is not in the DOM text', () => {
   const known = new Map([['a /b', { issue: 1, findings: [{ claim: 'zero', text: 'BOOKED 0 0 PAID' }] }]]);
   assert.deepEqual(ratchetKnown('a /b', [{ claim: 'zero', text: 'Booked 0 0 paid', message: 'm' }], known).failures, []);
+});
+
+test('every known-defect entry names its tracking issue and well-formed findings', () => {
+  const ok = { issue: 10342, findings: [{ claim: 'zero', text: 'Made 0 outcome recorded' }, { claim: 'empty', includes: 'No runs of this yet' }] };
+  assert.deepEqual(knownDefectProblems(new Map([['partner /x', ok]])), []);
+  const one = (key, entry, re) => {
+    const problems = knownDefectProblems(new Map([[key, entry]]));
+    assert.equal(problems.length, 1, problems.join('\n'));
+    assert.match(problems[0], re);
+  };
+  one('partner /x', { ...ok, issue: undefined }, /names no tracking issue/);
+  one('partner /x', { ...ok, issue: 0 }, /names no tracking issue/);
+  one('partner /x', { ...ok, issue: '10342' }, /names no tracking issue/);
+  one('partner /x', { issue: 10342, findings: [] }, /lists no finding/);
+  one('partner /x', { issue: 10342 }, /lists no finding/);
+  one('/x', ok, /is not "<role> <route>"/);
+  one('partner /x', { issue: 1, findings: [{ claim: 'blank', text: 'x' }] }, /is not "empty" or "zero"/);
+  one('partner /x', { issue: 1, findings: [{ claim: 'zero' }] }, /exactly one of text or includes/);
+  one('partner /x', { issue: 1, findings: [{ claim: 'empty', text: 'a', includes: 'a' }] }, /exactly one of text or includes/);
+  one('partner /x', { issue: 1, findings: [{ claim: 'zero', text: '  ' }] }, /text is empty/);
+  one('partner /x', { issue: 1, findings: [{ claim: 'zero', includes: 'Spend' }] }, /includes names an empty claim only/);
+  assert.deepEqual(knownDefectProblems([]), ['the known-defect table is not a Map']);
+});
+
+test('the boundary and bucket-root fixtures are present both ways', () => {
+  const overview = REGION_FIXTURES.filter((x) => x.overview);
+  assert.ok(overview.some((x) => x.overview[1]) && overview.some((x) => !x.overview[1]));
+  assert.ok(REGION_FIXTURES.some((x) => !/<(section|article)|rounded-axal-lg|role=/.test(x.html) && x.pass));
+  assert.ok(REGION_FIXTURES.some((x) => !/<(section|article)|rounded-axal-lg|role=/.test(x.html) && !x.pass));
+  // The rule itself, without a browser: wording about another bucket or another read never names this overview.
+  assert.equal(failedReadVerdict({ regions: ['The Raise overview could not be read.'] }).statesOverviewFailure('Build'), false);
+  assert.equal(failedReadVerdict({ regions: ['The Build overview could not be read.'] }).statesOverviewFailure('Build'), true);
 });
