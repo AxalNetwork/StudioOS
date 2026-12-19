@@ -461,3 +461,72 @@ export function verifyMarked(files, appliedSet, probes) {
   }
   return { verified, missing, unverifiable };
 }
+
+// ── The dry run's plan, as prose and as one machine-readable record (D10467) ──
+
+// The marked line the dry run prints before its prose plan, and the version of
+// the record it carries. A reader that finds no such line, two of them, or a
+// version it does not know treats the plan as unreadable (D10467).
+export const PLAN_JSON_MARK = '[migrate-d1] plan-json ';
+export const PLAN_JSON_VERSION = 1;
+
+/**
+ * The dry run's plan as one record. `actions` come from `planActions`,
+ * `predictions` from `predictAdoptions` (a Map; `null` when the live schema
+ * could not be read, so no pending file has a known outcome). `database` is
+ * the target's label, never an id.
+ */
+export function planRecord({ actions, predictions = null, candidate = null, database, generatedAt }) {
+  const rows = actions.map((a) => {
+    const row = { action: a.action, file: a.file.name, checksum: a.file.checksum };
+    if (a.action === 'skip') {
+      if (a.changed) row.changed = true;
+      return row;
+    }
+    if (a.action === 'apply') {
+      const p = predictions?.get(a.file.name);
+      row.prediction = predictions == null ? 'unknown' : p?.action ?? 'unknown';
+      if (p?.action === 'adopt') row.columns = [...p.columns];
+      if (p?.action === 'fail') row.reason = String(p.reason);
+    }
+    return row;
+  });
+  return {
+    version: PLAN_JSON_VERSION,
+    candidate: candidate ?? null,
+    database: String(database),
+    generatedAt,
+    schemaRead: predictions != null,
+    rowCount: rows.length,
+    rows,
+  };
+}
+
+/**
+ * Every line the dry run prints for its plan: the marked JSON record first,
+ * then the prose plan exactly as before (`[migrate-d1] Plan:`, one row per
+ * file, and the footer when the live schema was read). The record comes
+ * before the prose header so a reader of the prose rows never meets it.
+ */
+export function dryRunPlanLines({ actions, predictions = null, candidate = null, database, generatedAt }) {
+  const lines = [PLAN_JSON_MARK + JSON.stringify(planRecord({ actions, predictions, candidate, database, generatedAt }))];
+  lines.push('', '[migrate-d1] Plan:');
+  const known = predictions ?? new Map();
+  for (const a of actions) {
+    const p = known.get(a.file.name);
+    if (p?.action === 'adopt') {
+      lines.push(`  adopt ${a.file.name}  (will adopt present columns: ${p.columns.join(', ')}; the rest of the file runs)`);
+    } else if (p?.action === 'fail') {
+      lines.push(`  apply ${a.file.name}  ⚠ will FAIL with duplicate column name and not be adopted: ${p.reason}`);
+    } else {
+      lines.push(`  ${a.action.padEnd(5)} ${a.file.name}`);
+    }
+  }
+  if (known.size) {
+    lines.push(
+      '  (adopt/FAIL read against the live schema now, plus the columns earlier pending files add; ' +
+        'see documentation/operations/DEPLOY.md §4(e).)',
+    );
+  }
+  return lines;
+}

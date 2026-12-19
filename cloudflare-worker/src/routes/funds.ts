@@ -175,8 +175,25 @@ funds.get('/lp-portal', async (c) => {
   ).bind(user.email ?? null).first());
 
 
-  // Aggregate cash flows per-fund for TVPI / DPI
-  const distRows = await Distributions.listByUser(c.env, actor, 200);
+  // D10454 (#10454): the history shown is the newest 200 rows across the
+  // caller's funds (one more is read to know whether more exist). The totals,
+  // DPI and TVPI come from a SQL aggregate over EVERY paid row per LP row, so an
+  // LP with a longer history is never shown less than they were paid. A failed
+  // read is `distributions_recorded: false` with null totals, never $0.
+  let distRows: any[] = [];
+  let distTruncated = false;
+  let paidByLp: Map<number, number> | null = null;
+  try {
+    const window = await Distributions.listByUser(c.env, actor, DISTRIBUTION_HISTORY_LIMIT + 1);
+    distTruncated = window.length > DISTRIBUTION_HISTORY_LIMIT;
+    distRows = window.slice(0, DISTRIBUTION_HISTORY_LIMIT);
+    paidByLp = await Distributions.paidCentsByLp(c.env, actor);
+  } catch (e) {
+    console.error('[funds] lp-portal distributions unreadable', e);
+    distRows = [];
+    distTruncated = false;
+    paidByLp = null;
+  }
 
   // Self-view, so lpSelfScope and not lpMembershipScope: an admin's own
   // portal must show their own positions, not the sum of everyone's.
@@ -251,17 +268,12 @@ funds.get('/lp-portal', async (c) => {
 
   // Performance per-LP-row: TVPI = (returns + distributions) / invested ; DPI = distributions / invested
   const perfByLp = lpRows.map((lp: any) => {
-    const lpDists = distRows.filter((d: any) => d.fund_id === lp.fund_id);
     // D8534: only a paid distribution counts. A pending row is the split the
     // job computed, not money that reached the LP, so DPI and TVPI leave it out.
-    const distSumDollars = lpDists.filter((d: any) => d.status === 'paid')
-      .reduce((s: number, d: any) => s + Number(d.amount_cents || 0) / 100, 0);
-    const invested = Number(lp.invested_amount || 0);
-    const returns = Number(lp.returns || 0);
-    // Nothing paid in, no multiple: null, not 0 (D372). A TVPI of 0.00× says
-    // the money was lost; with no paid-in capital there is no ratio at all.
-    const tvpi = invested > 0 ? Number(((invested + returns + distSumDollars) / invested).toFixed(3)) : null;
-    const dpi = invested > 0 ? Number(((returns + distSumDollars) / invested).toFixed(3)) : null;
+    // D10454: the LP row's own paid cents, from the aggregate (`lpPerformance`).
+    const perf = lpPerformance(lp, paidByLp == null ? null : paidByLp.get(Number(lp.id)) ?? 0);
+    const invested = perf.invested, returns = perf.returns;
+    const { distributions_dollars: distSumDollars, tvpi, dpi } = perf;
     return {
       lp_id: lp.id,
       fund_id: lp.fund_id,
@@ -287,6 +299,10 @@ funds.get('/lp-portal', async (c) => {
     capital_calls_recorded: callsRecorded,
     bank_reversals_recorded: reversalsRecorded,
     distributions: distRows,
+    /** D10454: true when the caller has more than the 200 distribution rows shown. */
+    distributions_truncated: distTruncated,
+    /** D10454: false when the distributions could not be read; totals, DPI and TVPI are then null. */
+    distributions_recorded: paidByLp != null,
     performance: perfByLp,
     // The signer and the firms an LP-facing document names, per fund the caller
     // actually holds. Absent values stay null — the document says "not
@@ -370,6 +386,27 @@ async function issuedStatements(env: Env, lpIds: number[], kind: 'lp_capital_sta
  * already carry them (LPs.listByUser joins vc_funds). Shared by the LP self-view
  * and the GP's per-LP report endpoint so both documents state the same thing.
  */
+/** D10454: the distribution rows an LP's history shows; totals never come from this window. */
+const DISTRIBUTION_HISTORY_LIMIT = 200;
+
+/**
+ * D10454 (#10454): one LP row's distributions total, TVPI and DPI, from the
+ * aggregate of its paid cents (`paidCents`, null when unreadable). Shared by
+ * `/lp-portal` and the GP's LP detail so the two copies of a statement can never
+ * disagree. Cents are summed in SQL and converted to dollars once, here.
+ * Nothing paid in, no multiple: null, not 0 (D372). An unreadable total gives
+ * null totals and multiples, never $0 or 0.000x.
+ */
+function lpPerformance(lp: any, paidCents: number | null) {
+  const invested = Number(lp.invested_amount || 0);
+  const returns = Number(lp.returns || 0);
+  if (paidCents == null) return { invested, returns, distributions_dollars: null, tvpi: null, dpi: null };
+  const distributions = paidCents / 100;
+  const tvpi = invested > 0 ? Number(((invested + returns + distributions) / invested).toFixed(3)) : null;
+  const dpi = invested > 0 ? Number(((returns + distributions) / invested).toFixed(3)) : null;
+  return { invested, returns, distributions_dollars: distributions, tvpi, dpi };
+}
+
 function fundFacts(rows: any[]) {
   const out: Record<string, any> = {};
   for (const r of rows) {
@@ -998,28 +1035,44 @@ funds.get('/:id/lp-report/:lpId', async (c) => {
     `SELECT * FROM capital_calls WHERE limited_partner_id = ? ORDER BY created_at DESC LIMIT 50`
   ).bind(lpId).all().catch(() => ({ results: [] }));
 
-  const dists: any[] = (await c.env.DB.prepare(
-    `SELECT d.*, f.name AS fund_name
-       FROM fund_distributions d JOIN vc_funds f ON f.id = d.fund_id
-      WHERE d.lp_id = ? ORDER BY d.created_at DESC LIMIT 200`
-  ).bind(lpId).all().catch(() => ({ results: [] }))).results || [];
+  // D10454 (#10454): the newest 200 rows are the history shown; the total is a
+  // SQL aggregate over every paid row of this LP. A failed read is
+  // `distributions_recorded: false` with null totals: the old read caught the
+  // failure to an empty list, and the GP saw $0 distributed and 0.000x DPI.
+  let dists: any[] = [];
+  let distTruncated = false;
+  let paidCents: number | null = null;
+  try {
+    const window = (await c.env.DB.prepare(
+      `SELECT d.*, f.name AS fund_name
+         FROM fund_distributions d JOIN vc_funds f ON f.id = d.fund_id
+        WHERE d.lp_id = ? ORDER BY d.created_at DESC LIMIT ?`
+    ).bind(lpId, DISTRIBUTION_HISTORY_LIMIT + 1).all()).results;
+    if (!Array.isArray(window)) throw new Error('fund_distributions history unreadable');
+    distTruncated = window.length > DISTRIBUTION_HISTORY_LIMIT;
+    dists = window.slice(0, DISTRIBUTION_HISTORY_LIMIT);
+    paidCents = await Distributions.paidCentsForLp(c.env, lpId);
+  } catch (e) {
+    console.error('[funds] lp detail distributions unreadable', e);
+    dists = [];
+    distTruncated = false;
+    paidCents = null;
+  }
 
   // Same arithmetic as /lp-portal — kept identical on purpose so the GP's copy
-  // of a statement and the LP's own copy can never disagree.
-  // D8534: paid distributions only, as on the LP's portal.
-  const distSumDollars = dists.filter((d: any) => d.status === 'paid')
-    .reduce((s: number, d: any) => s + Number(d.amount_cents || 0) / 100, 0);
-  const invested = Number(lp.invested_amount || 0);
-  const returns = Number(lp.returns || 0);
-  // Null with nothing paid in, as the LP's own portal says (D372).
-  const tvpi = invested > 0 ? Number(((invested + returns + distSumDollars) / invested).toFixed(3)) : null;
-  const dpi = invested > 0 ? Number(((returns + distSumDollars) / invested).toFixed(3)) : null;
+  // of a statement and the LP's own copy can never disagree: both call
+  // `lpPerformance`. D8534: paid distributions only, as on the LP's portal.
+  const perf = lpPerformance(lp, paidCents);
+  const invested = perf.invested, returns = perf.returns;
+  const { distributions_dollars: distSumDollars, tvpi, dpi } = perf;
 
   return c.json({
     ok: true,
     lp_holdings: [lp],
     capital_calls: calls.results || [],
     distributions: dists,
+    distributions_truncated: distTruncated,
+    distributions_recorded: paidCents != null,
     performance: [{
       lp_id: lp.id,
       fund_id: lp.fund_id,

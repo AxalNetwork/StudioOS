@@ -11,7 +11,7 @@ import { FillFormBar, FillLabel, useScopedFill } from '../ui/useScopedFill.jsx';
 import { SCOPED_FORMS } from '../lib/fillScoped.js';
 import {
   canChangeDecision, AUTHOR_ONLY_LINE, recusalBody, RECUSAL_FINAL_LINE, ownRecusal,
-  tallyText, VOTE_WORDS, voteWord, CONDITION_WORDS, canOpenCommitRoom,
+  tallyText, VOTE_WORDS, voteWord, CONDITION_WORDS, canOpenCommitRoom, termLines, termsPayload,
 } from './icDecisionModel.js';
 
 const VOTES = ['yes', 'no', 'abstain'];
@@ -160,8 +160,8 @@ export default function ICDecisionPage() {
 
       <section className="lg:col-span-5 rounded-xl border border-gray-200 bg-white p-4 dark:border-gray-800 dark:bg-gray-900">
         <h2 className="font-semibold">Proposed terms</h2><p className="text-xs text-gray-600 dark:text-gray-400">Lines the author wrote. Nothing is calculated from them.</p>
-        {d.terms&&Object.keys(d.terms).length?<dl className="my-3 grid grid-cols-2 gap-2">{Object.entries(d.terms).map(([key,value])=><React.Fragment key={key}><dt>{key}</dt><dd>{String(value)}</dd></React.Fragment>)}</dl>:<p>Not recorded</p>}
-        {canChange?<button className="min-h-11 text-violet-700 dark:text-violet-300" onClick={()=>setTermRows(Object.entries(d.terms||{}).map(([label,value])=>({label,value:String(value)})))}>Edit terms</button>:<p className="text-xs text-gray-600 dark:text-gray-400">{AUTHOR_ONLY_LINE}</p>}
+        {termLines(d.terms).length?<dl className="my-3 grid grid-cols-2 gap-2">{termLines(d.terms).map((line,i)=><React.Fragment key={i}><dt>{line.label}</dt><dd>{line.value}</dd></React.Fragment>)}</dl>:<p>Not recorded</p>}
+        {canChange?<button className="min-h-11 text-violet-700 dark:text-violet-300" onClick={()=>setTermRows(termLines(d.terms))}>Edit terms</button>:<p className="text-xs text-gray-600 dark:text-gray-400">{AUTHOR_ONLY_LINE}</p>}
       </section>
 
       {/* Votes */}
@@ -300,7 +300,7 @@ export default function ICDecisionPage() {
       )}
       </div>
       {pendingDecision&&<Sheet title="Record decision" onClose={()=>!busy&&setPendingDecision(null)}><div className="space-y-3 p-4"><p>Record {pendingDecision} for {d.title}? Voting controls close on this page.</p>{err&&<DataState state={errState} reason={err}/>}<button className="min-h-11 rounded-lg bg-violet-600 px-4 text-white" disabled={busy} onClick={async()=>{if(await setField({decision:pendingDecision}))setPendingDecision(null);}}>Confirm record decision</button></div></Sheet>}
-      {termRows&&<Sheet title="Edit proposed terms" onClose={()=>!busy&&setTermRows(null)}><form className="space-y-3 p-4" onSubmit={async e=>{e.preventDefault();if(await setField({terms:Object.fromEntries(termRows.filter(t=>t.label.trim()).map(t=>[t.label.trim(),t.value]))}))setTermRows(null);}}>{err&&<DataState state={errState} reason={err}/>}{termRows.map((t,i)=><div key={i} className="space-y-1"><input aria-label={`Term ${i+1}`} className="w-full rounded border border-gray-300 bg-transparent p-2 dark:border-gray-700" value={t.label} onChange={e=>setTermRows(termRows.map((x,j)=>i===j?{...x,label:e.target.value}:x))}/><input aria-label={`Value ${i+1}`} className="w-full rounded border border-gray-300 bg-transparent p-2 dark:border-gray-700" value={t.value} onChange={e=>setTermRows(termRows.map((x,j)=>i===j?{...x,value:e.target.value}:x))}/><button type="button" className="min-h-11 underline" onClick={()=>setTermRows(termRows.filter((_,j)=>j!==i))}>Remove line {i+1}</button></div>)}<button type="button" className="min-h-11 underline" onClick={()=>setTermRows([...termRows,{label:'',value:''}])}>Add a line</button><button className="ml-3 min-h-11 rounded bg-violet-600 px-3 text-white" disabled={busy}>Save terms</button></form></Sheet>}
+      {termRows&&<Sheet title="Edit proposed terms" onClose={()=>!busy&&setTermRows(null)}><form className="space-y-3 p-4" onSubmit={async e=>{e.preventDefault();if(await setField({terms:termsPayload(termRows)}))setTermRows(null);}}>{err&&<DataState state={errState} reason={err}/>}{termRows.map((t,i)=><div key={i} className="space-y-1"><input aria-label={`Term ${i+1}`} className="w-full rounded border border-gray-300 bg-transparent p-2 dark:border-gray-700" value={t.label} onChange={e=>setTermRows(termRows.map((x,j)=>i===j?{...x,label:e.target.value}:x))}/><input aria-label={`Value ${i+1}`} className="w-full rounded border border-gray-300 bg-transparent p-2 dark:border-gray-700" value={t.value} onChange={e=>setTermRows(termRows.map((x,j)=>i===j?{...x,value:e.target.value}:x))}/><button type="button" className="min-h-11 underline" onClick={()=>setTermRows(termRows.filter((_,j)=>j!==i))}>Remove line {i+1}</button></div>)}<button type="button" className="min-h-11 underline" onClick={()=>setTermRows([...termRows,{label:'',value:''}])}>Add a line</button><button className="ml-3 min-h-11 rounded bg-violet-600 px-3 text-white" disabled={busy}>Save terms</button></form></Sheet>}
     </div>
   );
 }

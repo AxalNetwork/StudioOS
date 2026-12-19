@@ -238,6 +238,24 @@ export function toCount(v) {
   return /^\d+$/.test(s) ? Number(s) : NaN;
 }
 
+/**
+ * D10458 (#10458): the holder's recorded grants from the chosen pool, which an
+ * exercise may name. One grant is linked without asking; with more, the author
+ * picks, or leaves it unallocated. A holder typed by name only has no grant here.
+ */
+export function exerciseGrants(record, holder, poolUid) {
+  if (holder?.id == null || !poolUid) return [];
+  return (record?.issuances?.rows || [])
+    .filter((r) => r.status === 'recorded' && r.kind === 'grant' && r.holder?.holder_id === holder.id && r.class_uid === poolUid)
+    .map((r) => ({ uid: r.uid, label: `${shares(r.shares)} options${r.issued_on ? ` · granted ${day(r.issued_on)}` : ''}` }));
+}
+/** The grant an exercise form links: the chosen one, else the holder's only one, else none. */
+export function exerciseGrantUid(form, grants) {
+  if (form?.kind !== 'exercise') return '';
+  if (form.grant_uid && grants.some((g) => g.uid === form.grant_uid)) return form.grant_uid;
+  return grants.length === 1 ? grants[0].uid : '';
+}
+
 /** The fields each kind asks for, in the order the dialog draws them. */
 export const FIELDS = {
   founding: ['holder', 'class', 'shares', 'date', 'document'],
@@ -290,6 +308,8 @@ export function issuanceBody(form, { currency = 'USD', admin = false } = {}) {
     else if (kind === 'grant') body.class_uid = form.pool_uid;
     else body.from_class_uid = form.pool_uid;
   }
+  // D10458: an exercise names the grant it draws on when one is chosen (or the holder's only one).
+  if (kind === 'exercise' && form.grant_uid) body.related_uid = form.grant_uid;
   const put = (key, field, value, word) => {
     if (value == null) { if ((NEEDS[kind] || []).includes(field)) missing.push(field); return; }
     if (Number.isNaN(value)) { errors.push(`${word} is not a number.`); return; }

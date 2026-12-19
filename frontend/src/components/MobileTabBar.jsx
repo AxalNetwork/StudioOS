@@ -84,12 +84,12 @@ export default function MobileTabBar({ role, onMore, held = null, groups = null 
 
 // 56px tall and a fifth of the width: the whole column is the target, well
 // over the canvas's 44pt floor. The 9.5px/700 labels and the two colours are
-// the canvas's (CO:219).
+// the canvas's (CO:219). #10331: the inactive colour is axal-muted (5.6:1), not the canvas's #9a95a6 (2.9:1).
 const TAB = 'flex min-h-[56px] flex-1 flex-col items-center justify-center gap-[3px] px-1 text-[9.5px] font-bold '
   + 'transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 '
   + 'focus-visible:outline-axal-violet';
 const TAB_ON = 'text-[#6d28d9] dark:text-violet-300';
-const TAB_OFF = 'text-[#9a95a6] dark:text-gray-400';
+const TAB_OFF = 'text-axal-muted dark:text-gray-400';
 
 function TabLink({ row, active }) {
   const Icon = row.icon;

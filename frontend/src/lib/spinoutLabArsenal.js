@@ -57,30 +57,34 @@ export const TOOL_GROUPS = ['Company', 'Evidence', 'Build', 'Formation', 'Capita
  * first. The intro's test reads each route's guard out of App.jsx and fails if
  * that split moves without this paragraph moving with it.
  */
+/**
+ * D7009: `pub` is how the signed-out Lab page (#6979 canvas, WB-01) names each tool in plain words. A tool with
+ * `pub.art` is drawn as a card with its artwork and line; the rest are listed under "Also in StudioOS".
+ */
 export const LAB_TOOLS = [
-  { id: 'record', group: 'Company', name: 'Company record', blurb: 'One record every tool writes into.', route: '/spinout-lab/startup' },
-  { id: 'profile', group: 'Company', name: 'Founder profiling', blurb: 'Skills, values, archetype.', route: '/spinout-lab/profiling' },
-  { id: 'score', group: 'Company', name: 'Venture scoring', blurb: `${numberWordCap(DIMENSIONS.length)} dimensions, each with its confidence.`, route: '/spinout-lab/scoring' },
-  { id: 'advisors', group: 'Company', name: 'Advisor matching', blurb: 'Advisors matched against measured gaps.', route: '/spinout-lab/advisors' },
-  { id: 'cofind', group: 'Company', name: 'Co-founder matching', blurb: 'Complementarity, not similarity.', route: '/spinout-lab/cofounder-match' },
+  { id: 'record', group: 'Company', name: 'Company record', blurb: 'One record every tool writes into.', route: '/spinout-lab/startup', pub: { name: 'Company record' } },
+  { id: 'profile', group: 'Company', name: 'Founder profiling', blurb: 'Skills, values, archetype.', route: '/spinout-lab/profiling', pub: { name: 'Founder profiling', line: 'Your skills, values and working style.', art: 'tool-profiling.webp' } },
+  { id: 'score', group: 'Company', name: 'Venture scoring', blurb: `${numberWordCap(DIMENSIONS.length)} dimensions, each with its confidence.`, route: '/spinout-lab/scoring', pub: { name: 'Venture scoring', line: 'A score for each part of the company, with the evidence behind it.', art: 'tool-scoring.webp' } },
+  { id: 'advisors', group: 'Company', name: 'Advisor matching', blurb: 'Advisors matched against measured gaps.', route: '/spinout-lab/advisors', pub: { name: 'Advisor matching' } },
+  { id: 'cofind', group: 'Company', name: 'Co-founder matching', blurb: 'Complementarity, not similarity.', route: '/spinout-lab/cofounder-match', pub: { name: 'Co-founder matching' } },
 
-  { id: 'disc', group: 'Evidence', name: 'Customer discovery', blurb: 'Interviews logged with severity.', route: '/spinout-lab/discovery' },
-  { id: 'market', group: 'Evidence', name: 'Market sizing', blurb: 'TAM and SAM, with their citations.', route: '/spinout-lab/market' },
-  { id: 'revenue', group: 'Evidence', name: 'Revenue proof', blurb: 'Recorded by source, not asserted.', route: '/spinout-lab/revenue' },
+  { id: 'disc', group: 'Evidence', name: 'Customer discovery', blurb: 'Interviews logged with severity.', route: '/spinout-lab/discovery', pub: { name: 'Customer discovery', line: 'Each customer interview, logged with what it showed.', art: 'tool-discovery.webp' } },
+  { id: 'market', group: 'Evidence', name: 'Market sizing', blurb: 'TAM and SAM, with their citations.', route: '/spinout-lab/market', pub: { name: 'Market sizing', line: 'Your market size, with the sources for each number.', art: 'tool-market.webp' } },
+  { id: 'revenue', group: 'Evidence', name: 'Revenue proof', blurb: 'Recorded by source, not asserted.', route: '/spinout-lab/revenue', pub: { name: 'Revenue records' } },
 
-  { id: 'roadmap', group: 'Build', name: 'Roadmap and OKRs', blurb: 'MVP scope, value-rated.', route: '/spinout-lab/roadmap' },
-  { id: 'brand', group: 'Build', name: 'Brand and landing pages', blurb: `${numberWordCap(TEMPLATES.length)} templates, with lead routing.`, route: '/spinout-lab/brand' },
-  { id: 'deck', group: 'Build', name: 'Pitch deck', blurb: `${numberWordCap(SLIDE_META.length)} slides from your own data.`, route: '/spinout-lab/pitch-deck' },
+  { id: 'roadmap', group: 'Build', name: 'Roadmap and OKRs', blurb: 'MVP scope, value-rated.', route: '/spinout-lab/roadmap', pub: { name: 'Roadmap and goals' } },
+  { id: 'brand', group: 'Build', name: 'Brand and landing pages', blurb: `${numberWordCap(TEMPLATES.length)} templates, with lead routing.`, route: '/spinout-lab/brand', pub: { name: 'Brand and landing pages' } },
+  { id: 'deck', group: 'Build', name: 'Pitch deck', blurb: `${numberWordCap(SLIDE_META.length)} slides from your own data.`, route: '/spinout-lab/pitch-deck', pub: { name: 'Pitch deck', line: 'Slides built from what you have recorded.', art: 'tool-pitch.webp' } },
 
-  { id: 'inc', group: 'Formation', name: 'Incorporation', blurb: 'Entity choice and Delaware formation documents.', route: '/spinout-lab/incorporate' },
-  { id: 'cap', group: 'Formation', name: 'Cap table', blurb: 'Ownership, SAFEs and dilution, modeled.', route: '/spinout-lab/captable' },
-  { id: 'e83b', group: 'Formation', name: '83(b) tracking', blurb: 'The 30-day window, counted for you.', route: '/spinout-lab/83b' },
-  { id: 'coagree', group: 'Formation', name: 'Co-founder agreement', blurb: 'Clause by clause, then e-signed.', route: '/spinout-lab/cofounder-agreement' },
-  { id: 'comply', group: 'Formation', name: 'Compliance', blurb: 'Formation, equity, filings, records.', route: '/spinout-lab/compliance' },
+  { id: 'inc', group: 'Formation', name: 'Incorporation', blurb: 'Entity choice and Delaware formation documents.', route: '/spinout-lab/incorporate', pub: { name: 'Incorporation', line: 'Choosing a company type and preparing the documents.', art: 'tool-incorporate.webp' } },
+  { id: 'cap', group: 'Formation', name: 'Cap table', blurb: 'Ownership, SAFEs and dilution, modeled.', route: '/spinout-lab/captable', pub: { name: 'Cap table', line: 'Who owns what, and how a new round changes it.', art: 'tool-captable.webp' } },
+  { id: 'e83b', group: 'Formation', name: '83(b) tracking', blurb: 'The 30-day window, counted for you.', route: '/spinout-lab/83b', pub: { name: 'Tax election deadline (US)' } },
+  { id: 'coagree', group: 'Formation', name: 'Co-founder agreement', blurb: 'Clause by clause, then e-signed.', route: '/spinout-lab/cofounder-agreement', pub: { name: 'Co-founder agreement' } },
+  { id: 'comply', group: 'Formation', name: 'Compliance', blurb: 'Formation, equity, filings, records.', route: '/spinout-lab/compliance', pub: { name: 'Compliance' } },
 
-  { id: 'raise', group: 'Capital', name: 'Raise workspace', blurb: 'Target, committed, wired.', route: '/spinout-lab/capital' },
-  { id: 'uof', group: 'Capital', name: 'Use of funds', blurb: 'Allocation, runway, scenarios.', route: '/spinout-lab/use-of-funds' },
-  { id: 'office', group: 'Capital', name: 'Office hours', blurb: 'Partner organisations, booked.', route: '/spinout-lab/office-hours' },
+  { id: 'raise', group: 'Capital', name: 'Raise workspace', blurb: 'Target, committed, wired.', route: '/spinout-lab/capital', pub: { name: 'Raise workspace', line: 'Your target, who has committed and what has arrived.', art: 'tool-capital.webp' } },
+  { id: 'uof', group: 'Capital', name: 'Use of funds', blurb: 'Allocation, runway, scenarios.', route: '/spinout-lab/use-of-funds', pub: { name: 'Use of funds' } },
+  { id: 'office', group: 'Capital', name: 'Office hours', blurb: 'Partner organisations, booked.', route: '/spinout-lab/office-hours', pub: { name: 'Office hours' } },
 ];
 
 /** The claim the page is allowed to make, computed rather than typed. */

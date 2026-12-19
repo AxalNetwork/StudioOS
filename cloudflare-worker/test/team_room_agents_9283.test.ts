@@ -7,7 +7,7 @@
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { COMPANY, MODULE, PROJECT, SPONSOR, hex, world } from './_agent_engine_fixture.ts';
+import { ADMIN, COMPANY, MEMBER, MODULE, PROJECT, SPONSOR, STRANGER, hex, world } from './_agent_engine_fixture.ts';
 import { agentReadiness, READINESS_STEPS } from '../src/services/teamRoomAgents.ts';
 
 const P = { kind: 'project' as const, id: PROJECT };
@@ -90,14 +90,19 @@ test('permitted: once HQ enforces capabilities, an action whose capability the a
   } finally { w.close(); }
 });
 
-test('configured: the default Research agent stops at configured (research.library has no reader), as a run would (#9283 Q5)', async () => {
+test('configured: a default agent granted a read with no reader stops at configured, as a run would (#9283 Q5)', async () => {
+  // D10390 (owner, 2026-12-15) took `research.library` out of the Research agent's default grant, so that agent now
+  // passes this step; the CTO's `github.repos` (#10413) is the gap this case uses until its reader lands.
+  // `agent_role_readers_guard.test.ts` (#10407) compares this refusal with the task engine's for whichever key is missing.
   const w = world();
   try {
-    w.agent(67, 'research_analyst');
+    w.agent(67, 'cto');
     const r = await agentReadiness(w.env, P, uid(67));
     assert.equal(r.stopped?.step, 'configured');
     assert.equal(r.stopped?.code, 'read_unavailable');
-    assert.match(r.stopped!.message, /research\.library/);
+    assert.match(r.stopped!.message, /github\.repos/);
+    w.agent(74, 'research_analyst');
+    assert.equal((await agentReadiness(w.env, P, uid(74))).steps.configured, true, 'the Research agent still asks for an unbuilt read');
   } finally { w.close(); }
 });
 
@@ -122,5 +127,24 @@ test('read only: asking, at every step, writes no run, task or pause', async () 
     for (const id of [69, 70, 71]) await agentReadiness(w.env, P, uid(id), { module: MODULE, by: SPONSOR });
     assert.deepEqual(counts(w), before);
     assert.deepEqual([...READINESS_STEPS], ['listed', 'available', 'permitted', 'configured', 'running']);
+  } finally { w.close(); }
+});
+
+// #9283 acceptance by role (synthetic accounts): in the engine's canary mode only a platform admin's own start is
+// admitted, so readiness answers by who is asking, as admission would; the sponsor, a member and no one at all are told
+// the engine is paused, and nothing about the agent past "listed" is read for them.
+test('roles: canary admits only an admin asking; the sponsor, a member, a stranger and no one stop at available', async () => {
+  const w = world({ engine: 'canary' });
+  try {
+    w.agent(73, 'ceo');
+    const admin = await agentReadiness(w.env, P, uid(73), { module: MODULE, by: ADMIN });
+    assert.equal(admin.ready, true, JSON.stringify(admin.stopped));
+    for (const by of [SPONSOR, MEMBER, STRANGER, null]) {
+      const r = await agentReadiness(w.env, P, uid(73), { module: MODULE, by });
+      assert.equal(r.ready, false, `by ${by}`);
+      assert.equal(r.stopped?.step, 'available');
+      assert.equal(r.stopped?.code, 'engine_paused');
+      assert.deepEqual([r.steps.permitted, r.steps.configured, r.steps.running], [null, null, null]);
+    }
   } finally { w.close(); }
 });

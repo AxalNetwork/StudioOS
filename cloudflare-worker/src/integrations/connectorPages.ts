@@ -250,14 +250,15 @@ export const CONNECTOR_PAGES: Record<string, ConnectorPage | VariantPages> = {
     long_description: [
       'Sign in with X to let Axal read your follower count and your own posts’ figures. Connecting asks X for read permissions only.',
       'You press each sync from Grow: your follower count lands in Revenue and traction, beside revenue and never as revenue, and your newest 200 posts’ impressions and engagement land in Distribution, by post and by month. Reposts are left out. Only your venture’s team sees them. A figure you delete stays deleted. Each sync counts against your monthly X reads.',
-      'Publishing is off. Turning it on is a second sign-in that adds posting permissions; nothing is ever posted until you press Post, and you can retract it. Available on paid founder plans.',
+      'Publishing is off. Turning it on is a second sign-in that adds posting permissions. Then your account is a place under Publishing, switched on per company: nothing is ever posted until you press Send in Publish to…, the post is the text you previewed, at most 280 characters with no images for now, and you can delete it from Axal later. Available on paid founder plans.',
       'Disconnecting revokes Axal’s access at X and removes every figure your X fed.',
     ],
     tools: [
       tool('audience', 'followers and monthly reach', 'read', 'Reads your follower count as a dated snapshot each sync, and totals your posts’ impressions and engagement by month.', 'revenue_and_traction', ['/users/me', '/users/:id/tweets']),
       tool('posts', 'your posts and their figures', 'read', 'Reads your newest 200 posts, reposts left out, each with its date, impressions, likes, reposts, replies, quotes and bookmarks. Never the text.', 'distribution', ['/users/me', '/users/:id/tweets']),
+      tool('post', 'a post on your account', 'write', 'Posts the text you previewed to your own X account, only when you press Send in Publish to… on a connection with publishing turned on, and deletes it when you press Delete.', null, ['createTweet(', 'deleteTweet(']),
     ],
-    never_does: ['StudioOS never posts, replies, likes or follows on X by itself.', 'StudioOS never reads your followers’ identities or other people’s posts.'],
+    never_does: ['StudioOS never posts, replies, likes or follows on X by itself: a post goes out only when you press Send.', 'StudioOS never reads your followers’ identities or other people’s posts.'],
     prompts: [],
     prompts_reason: notRead('X'),
     made_by: AXAL,

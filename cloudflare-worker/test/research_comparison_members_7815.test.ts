@@ -13,7 +13,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { Hono } from 'hono';
 import { SignJWT } from 'jose';
 import comparisons from '../src/routes/research_project_comparisons.ts';
-import { d1Over } from './_d1_sqlite.mjs';
+import { d1Over, patchStatement } from './_d1_sqlite.mjs';
 import { schemaPath, SCHEMA_OPTIONS } from './_schema_once.mjs';
 const schema = schemaPath(), secret = 'synthetic-comparison-member-7815-secret';
 const app = new Hono<any>().route('/api/research/projects', comparisons);
@@ -32,17 +32,17 @@ async function fixture() {
   const base = d1Over(db), waiting: (() => void)[] = [];
   let overlap = 0;
   const DB = { ...base, prepare(sql: string) {
-    const statement = base.prepare(sql);
-    if (!sql.startsWith('SELECT COUNT(*) AS n, COALESCE(MAX(position)')) return statement;
-    const original = statement.first.bind(statement);
-    statement.first = async () => {
-      const snapshot = await original();
-      if (overlap) {
-        await new Promise<void>(resolve => { waiting.push(resolve); if (waiting.length === overlap) { overlap = 0; for (const wake of waiting.splice(0)) wake(); } });
-      }
-      return snapshot;
-    };
-    return statement;
+    return patchStatement(base.prepare(sql), (statement: any) => {
+      if (!sql.startsWith('SELECT COUNT(*) AS n, COALESCE(MAX(position)')) return;
+      const original = statement.first.bind(statement);
+      statement.first = async () => {
+        const snapshot = await original();
+        if (overlap) {
+          await new Promise<void>(resolve => { waiting.push(resolve); if (waiting.length === overlap) { overlap = 0; for (const wake of waiting.splice(0)) wake(); } });
+        }
+        return snapshot;
+      };
+    });
   } };
   const env: any = { DB, JWT_SECRET: secret, ENVIRONMENT: 'development' };
   return { db, overlap(n: number) { overlap = n; }, close() { db.close(); rmSync(dir, { recursive: true, force: true }); }, async add(id: number) {

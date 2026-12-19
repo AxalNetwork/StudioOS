@@ -119,7 +119,7 @@ export function mcpPrompt(evidence: readonly McpEvidence[]): string | null {
   const lines = evidence.map((e) => {
     const what = `- [${e.ref}] ${e.tool} on ${e.server.name}, read ${e.fetched_at}`;
     if (e.outcome === 'refused') return `${what}: the tool could not be read, so it supplies nothing.`;
-    if (!e.complete) return `${what}: cut at ${TOOL_RESULT_MAX} characters of ${e.bytes ?? 'an unknown number of'}; say the result is incomplete.`;
+    if (!e.complete) return `${what}: cut at ${TOOL_RESULT_MAX} bytes of ${e.bytes ?? 'an unknown number of'}; say the result is incomplete.`;
     return `${what}.`;
   });
   return ['The tool results below come from the member\'s own approved MCP tools, not from a record the platform read. '

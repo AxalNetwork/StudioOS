@@ -8,8 +8,8 @@
  *     in the canvas's order;
  *   - every "live" item naming a route `App.jsx` serves that is not a redirect;
  *   - plan prices and features coming from the catalogue `/pricing` reads
- *     (`data/pricing.js`), never typed, and a plan the catalogue lacks not
- *     rendering;
+ *     (D6985: Pricing's cards for the door's tab, priced by the plans read),
+ *     never typed, and a plan the catalogue lacks not rendering;
  *   - the primary CTAs being the lane links, and every other CTA a routed page;
  *   - the canvas claims the code does not back staying off the pages.
  *
@@ -33,9 +33,8 @@ const APP = read('frontend/src/App.jsx');
 const PAGE_SRC = read('frontend/src/pages/site/DoorPage.jsx');
 const DOORS_SRC = read('frontend/src/lib/siteDoors.js');
 
-const { default: DoorPage, resolvePlans, chapterList, formatPrice } = await import('../src/pages/site/DoorPage.jsx');
+const { default: DoorPage, resolvePlans, chapterList, formatPrice, CATALOGUE } = await import('../src/pages/site/DoorPage.jsx');
 const { DOORS, DOOR_ORDER, AI_TOKENS } = await import('../src/lib/siteDoors.js');
-const { FOUNDER_TIERS, INVESTOR_TIERS } = await import('../src/data/pricing.js');
 const { PRICE_UNREAD } = await import('../src/lib/planPrices.js');
 const { PRODUCT_PAGES } = await import('../src/data/productPages.js');
 const { DOOR_LINKS } = await import('../src/lib/siteLinks.js');
@@ -121,8 +120,8 @@ test('each door renders the canvas sections in order', () => {
     assert.equal((html.match(/class="ax-door-faq-row"/g) || []).length, door.faq.length, `${k}: every question`);
     assert.ok(existsSync(resolve(ROOT, 'frontend/public', door.img.slice(1))), `${door.img} ships`);
   }
-  // Which doors have which optional sections, as shipped.
-  assert.deepEqual(DOOR_ORDER.filter((k) => PAGES[k].includes('id="door-pricing"')), ['founders', 'investors']);
+  // Which doors have which optional sections, as shipped. D6985: every door shows its Pricing cards.
+  assert.deepEqual(DOOR_ORDER.filter((k) => PAGES[k].includes('id="door-pricing"')), DOOR_ORDER);
   assert.deepEqual(DOOR_ORDER.filter((k) => PAGES[k].includes('id="ax-door-aside-h"')), ['partners', 'advisors']);
 });
 
@@ -152,43 +151,41 @@ test('plan prices and features come from the catalogue, never typed', () => {
     assert.doesNotMatch(code(src), /\$\d/, `${name} types a price`);
     // #6983 (X1): one exception, the word "Custom" for a plan marked `custom` (priced by agreement, as /pricing says).
     // It is not a figure, and it is the only price field the page may write.
-    const typed = code(src).replace(/if \(p\.custom\) return \[\{ \.\.\.p, name: tier\.name \|\| p\.name, price: 'Custom',/, '');
+    const typed = code(src).replace(/return \{ \.\.\.plan, price: 'Custom',/, '');
     assert.doesNotMatch(typed, /\bprice:\s*['"`]/, `${name} carries a price field`);
     assert.doesNotMatch(typed, /'Custom'/, `${name} carries the canvas's "Custom" price outside a custom plan`);
   }
-  assert.match(PAGE_SRC, /from '\.\.\/\.\.\/data\/pricing'/, 'the page reads the catalogue /pricing reads');
+  assert.match(PAGE_SRC, /from '\.\.\/\.\.\/lib\/sitePricing'/, 'the page reads the cards /pricing draws (D6985)');
 
-  // Each door that sells plans shows the catalogue's tiers, at its prices,
-  // with its features, under the catalogue's own names.
-  const SOLD = { founders: [FOUNDER_TIERS, ['free', 'growth', 'studio']], investors: [INVESTOR_TIERS, ['free', 'professional', 'institutional']] };
-  for (const [k, [list, ids]] of Object.entries(SOLD)) {
+  // Each door shows its Pricing tab's cards, in order, at the catalogue's
+  // prices, under Pricing's names, with the paywall's features where it has them.
+  for (const k of DOOR_ORDER) {
     const html = PAGES[k];
-    assert.deepEqual(resolvePlans(DOORS[k]).map((p) => p.tier), ids, `${k}: the catalogue's tiers, in order`);
-    for (const id of ids) {
-      const t = tier(list, id);
+    const tiers = CATALOGUE[DOORS[k].pricingTab];
+    assert.ok(tiers?.length > 0, `${k}: names a Pricing tab with cards`);
+    assert.deepEqual(resolvePlans(DOORS[k]).map((p) => p.tier), tiers.map((t) => t.id), `${k}: the catalogue's tiers, in order`);
+    for (const t of tiers) {
       // D1050: the price is the plans read's; rendered before it answers, a paid tier says it is reading.
-      assert.ok(html.includes(`>${formatPrice(t, true)}</div>`), `${k}: the ${id} price is the catalogue's (${formatPrice(t, true)})`);
-      assert.ok(html.includes(`<h3 class="ax-door-plan-name">${attr(t.name)}</h3>`), `${k}: the ${id} plan is called ${t.name}, as /pricing calls it`);
-      for (const f of t.features) assert.ok(html.includes(attr(f)), `${k}: the ${id} plan lists "${f}" from the catalogue`);
+      if (!t.custom) assert.ok(html.includes(`>${formatPrice(t, true)}</div>`), `${k}: the ${t.id} price is the catalogue's (${formatPrice(t, true)})`);
+      assert.ok(html.includes(`<h3 class="ax-door-plan-name">${attr(t.name)}</h3>`), `${k}: the ${t.id} plan is called ${t.name}, as /pricing calls it`);
+      for (const f of t.features) assert.ok(html.includes(attr(f)), `${k}: the ${t.id} plan lists "${f}" from the catalogue`);
     }
-    assert.equal((html.match(/class="ax-door-plan[ "]/g) || []).length, ids.length, `${k}: ${ids.length} plans render`);
-    for (const p of DOORS[k].plans) assert.ok(p.desc, `${k}: ${p.name} says in plain words what it is for`);
+    assert.equal((html.match(/class="ax-door-plan[ "]/g) || []).length, tiers.length, `${k}: ${tiers.length} plans render`);
+    for (const p of resolvePlans(DOORS[k])) assert.ok(p.desc, `${k}: ${p.name} says in plain words what it is for`);
   }
 
   // A catalogue that moves its prices moves the page.
-  const fake = { investor: [{ id: 'free', priceMonthly: 7, features: ['a'] }, { id: 'professional', priceMonthly: 1234, features: ['b', 'c'] }] };
+  const fake = { investor: [{ id: 'free', name: 'Investor Basic', priceMonthly: 7, features: ['a'] }, { id: 'professional', name: 'Investor Pro', priceMonthly: 1234, features: ['b', 'c'] }] };
   assert.deepEqual(resolvePlans(DOORS.investors, fake).map((p) => [p.name, p.price, p.features]),
-    [['Free', '$7', ['a']], ['Professional', '$1,234', ['b', 'c']]]);
+    [['Investor Basic', '$7', ['a']], ['Investor Pro', '$1,234', ['b', 'c']]]);
   // A plan the catalogue does not have does not render.
-  assert.deepEqual(resolvePlans(DOORS.investors, { investor: [fake.investor[1]] }).map((p) => p.name), ['Professional']);
+  assert.deepEqual(resolvePlans(DOORS.investors, { investor: [fake.investor[1]] }).map((p) => p.name), ['Investor Pro']);
   assert.deepEqual(resolvePlans(DOORS.investors, {}), [], 'no catalogue, no plans');
-  for (const k of ['partners', 'advisors']) {
-    assert.deepEqual(resolvePlans(DOORS[k]), [], `${k}: no canvas plan is in the catalogue`);
-  }
+  assert.deepEqual(resolvePlans({ ...DOORS.partners, pricingTab: undefined }), [], 'no Pricing tab, no plans');
 
   // A chapter line that quotes a price reads it from the catalogue, or is left out.
   const priced = [{ t: 'Free · {price}, forever', tier: 'free' }, 'Unpriced line'];
-  assert.deepEqual(chapterList(DOORS.founders, priced), [`Free · ${formatPrice(tier(FOUNDER_TIERS, 'free'))}, forever`, 'Unpriced line']);
+  assert.deepEqual(chapterList(DOORS.founders, priced), [`Free · ${formatPrice(tier(CATALOGUE.founder, 'free'))}, forever`, 'Unpriced line']);
   assert.deepEqual(chapterList(DOORS.founders, priced, { founder: [{ id: 'free', priceMonthly: 3 }] })[0], 'Free · $3, forever');
   assert.deepEqual(chapterList(DOORS.founders, priced, {}), ['Unpriced line'], 'no tier, no priced line');
 });
@@ -218,7 +215,7 @@ test('the primary CTA is the lane link; every other CTA is a routed page', () =>
     }
     // #6983 (X1): a plan priced by agreement asks for contact instead; every other plan opens the lane.
     // #6984 (X2): a paid plan adds its plan and interval to it (register_intent_6984 pins those).
-    const custom = (door.plans || []).filter((p) => p.custom).map((p) => attr(p.custom.to));
+    const custom = resolvePlans(door).filter((p) => p.price === 'Custom').map((p) => attr(p.to));
     for (const m of html.matchAll(/class="ax-door-plan[ "][\s\S]*?href="([^"]+)"/g)) {
       if (custom.includes(m[1])) continue;
       const u = new URL(m[1].replace(/&amp;/g, '&'), 'https://x.test');
@@ -240,7 +237,7 @@ test('#6983 (X1): the investor page opens the investor lane, and only the LP sig
   assert.match(one, /href="\/contact\?topic=invest"[^>]*>Contact Axal VC</);
   assert.doesNotMatch(one, /Price not read/);
   // With the plans read failed, a custom plan still never prints "Price not read".
-  const unread = resolvePlans(DOORS.investors, { investor: INVESTOR_TIERS, reading: false });
+  const unread = resolvePlans(DOORS.investors, { investor: CATALOGUE.investor, reading: false });
   const inst = unread.find((p) => p.tier === 'institutional');
   assert.equal(inst.price, 'Custom');
   assert.notEqual(inst.price, PRICE_UNREAD);
@@ -269,8 +266,9 @@ test('claims the code does not back stay off the pages', () => {
     /drafts replies|handles scheduling|keeps your (?:notes|profile) current/, // no such AI task
     /priced per fund|shaped around them/, // the Enterprise plan does not render
     // The catalogue's plans only (D1050, services/planCatalogue.ts): a bare "Pro", "Starter" or "Enterprise" is the old
-    // canvas's, never a plan; "Investor Pro" is Pricing's name for Professional (D786), so it is the one "Pro" allowed.
-    /\bStarter\b|(?<!Investor )\bPro\b|Enterprise/,
+    // canvas's, never a plan. "Investor Pro" (D786), "Advisor Pro" and "Operating Partner Pro" are Pricing's card
+    // names (D6985), so they are the only "Pro" allowed.
+    /\bStarter\b|(?<!(?:Investor|Advisor|Operating Partner) )\bPro\b|Enterprise/,
   ];
   for (const k of DOOR_ORDER) {
     for (const re of unbacked) assert.doesNotMatch(PAGES[k], re, `${k} claims ${re}`);
@@ -338,7 +336,7 @@ test('#7003 (owner L1): the investor page promises no trial, as Pricing promises
   assert.doesNotMatch(PAGES.investors, /\btrial\b/i, 'the investor page still says trial');
   assert.doesNotMatch(JSON.stringify([PLAN_CARDS.investor, COMPARE.investor]), /\btrial\b/i, 'Pricing now offers a trial: decide the copy again (#7003)');
   assert.equal(inv.planNote, undefined);
-  assert.equal(inv.plans.find((p) => p.tier === 'professional').cta, 'Choose Professional →');
+  assert.equal(inv.plans.find((p) => p.id === 'professional').cta, 'Choose Professional →');
   assert.equal(inv.faq.find((f) => f.q === 'Can I try before paying?').a, 'The Free plan stays free. Paid plans are listed on Pricing.');
   assert.match(PAGES.investors, /Choose Professional →/);
   assert.match(PAGES.investors, /The Free plan stays free\. Paid plans are listed on Pricing\./);
