@@ -4,7 +4,7 @@ import {Link,Navigate,useNavigate} from 'react-router-dom';
 import {api,dd} from '../lib/api';
 import {useAuth} from '../hooks/useAuthSync';
 import Sheet from '../ui/Sheet';
-import {tallyText,ballotOf,voteWord} from './icDecisionModel';
+import {tallyText,ballotOf,voteWord,termsPayload} from './icDecisionModel';
 const field='w-full rounded-lg border border-gray-300 bg-white p-2 text-sm text-gray-900 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-100';
 const button='min-h-11 rounded-lg border border-gray-300 px-3 py-2 text-sm dark:border-gray-700';
 const itemsOf=r=>Array.isArray(r)?r:r?.items??r?.projects??[];
@@ -42,7 +42,7 @@ export function OpenDecisionSheet({onClose,onOpened}){
  });};
  useEffect(()=>{loadChoices();},[role]);
  const submit=async e=>{e.preventDefault();setBusy(true);setError('');try{
-   const payload={title:form.title.trim(),memo:form.memo||undefined,from_scoring:form.scoring,terms:Object.fromEntries(terms.filter(t=>t.label.trim()).map(t=>[t.label.trim(),t.value]))};
+   const payload={title:form.title.trim(),memo:form.memo||undefined,from_scoring:form.scoring,terms:termsPayload(terms)};
    if(form.project)payload.project_id=Number(form.project);if(form.deal)payload.deal_id=Number(form.deal);if(form.case)payload.dd_case_id=Number(form.case);
    const result=await api.icCreate(payload);onOpened?.(result.uid);
  }catch(e){setError(`${e.status===403||e.status===402?'Refused':'Could not open the decision'}: ${e.message}`);}finally{setBusy(false);}};

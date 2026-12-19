@@ -13,6 +13,9 @@ on:
       - 'cloudflare-worker/sql/migrations/*core_systems*'
       - 'cloudflare-worker/sql/migrations/*integrations_last_error_at*'
       - 'cloudflare-worker/test/build_*_d686.test.ts'
+      # #10279: the counted runner #10266 runs these tests with, and the reporter it loads.
+      - 'scripts/ci/run-counted-tests.mjs'
+      - 'scripts/ci/test-count-reporter.mjs'
       - '.github/workflows/build-worker-contracts.yml'
 
 permissions:

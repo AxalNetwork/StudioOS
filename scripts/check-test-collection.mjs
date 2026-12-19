@@ -144,6 +144,35 @@ function dropShellComment(line) {
   return line;
 }
 
+/**
+ * #10240 part 2: shell text split at its operators outside quotes. `list` splits commands at newlines, `;`, `&&`, `||`
+ * and a background `&` (not the `&` of `2>&1`, `&>` or `|&`); `pipe` splits one command at `|` and `|&`. A separator
+ * inside quotes is text (`echo "done; node --test t/x.test.mjs"` runs echo alone).
+ */
+export function splitShell(text, mode) {
+  const out = [];
+  let cur = '';
+  let quote = null;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (quote) { cur += c; if (c === quote) quote = null; else if (c === '\\' && quote === '"') cur += text[++i] ?? ''; continue; }
+    if (c === '\\') { cur += c + (text[++i] ?? ''); continue; }
+    if (c === "'" || c === '"') { quote = c; cur += c; continue; }
+    const two = text.slice(i, i + 2);
+    let cut = 0;
+    if (mode === 'list') {
+      if (c === '\n' || c === ';') cut = 1;
+      else if (two === '&&' || two === '||') cut = 2;
+      else if (c === '&' && !/[<>&|]/.test(text[i - 1] ?? '') && text[i + 1] !== '>') cut = 1;
+    } else if (c === '|' && text[i + 1] !== '|' && text[i - 1] !== '|') cut = text[i + 1] === '&' ? 2 : 1;
+    if (mode === 'pipe' && two === '||') { cur += two; i++; continue; }
+    if (cut) { out.push(cur); cur = ''; i += cut - 1; continue; }
+    cur += c;
+  }
+  out.push(cur);
+  return out;
+}
+
 /** Test files a path or glob token names, read relative to the command's directory and to the root. */
 function matchTokens(text, dir, tests) {
   const hit = new Set();
@@ -196,7 +225,7 @@ function collectScript(ctx, text, dir, depth = 0) {
   const hit = new Set();
   let cwd = dir;
   // One command at a time, so a `cd frontend` earlier in the step moves the paths after it.
-  for (const command of shellText(text).split(/\n|&&|\|\||;/)) {
+  for (const command of splitShell(shellText(text), 'list')) {
     const cd = /^\s*\(?\s*cd\s+['"]?([^\s'")]+)/.exec(command);
     if (cd) { cwd = repoPath(cwd, cd[1]) ?? cwd; continue; }
     for (const f of collectCommand(ctx, command, cwd, depth)) hit.add(f);
@@ -246,6 +275,44 @@ const NODE_VALUE_OPTIONS = new Set(['--import', '-r', '--require', '--loader', '
 const NODE_LOADS = new Set(['--import', '-r', '--require', '--loader', '--experimental-loader']);
 /** #10240: per runner, the options that list or syntax-check tests without running them. */
 const LISTS_ONLY = { node: ['--check', '-c'], tsx: ['--check', '-c'], playwright: ['--list'], jest: ['--listTests'], pytest: ['--collect-only', '--co'], vitest: ['list'] };
+
+/**
+ * #10240 part 2: per runner, the options whose next word is a value that runs nothing: a file it skips (`--ignore`,
+ * `--exclude`, `--deselect`), a report it writes (`--junitxml`, `--output`, `--outputFile`), a name filter or a
+ * setting. Their `--option=value` form is dropped whole, like every `--option=value` but the ones in RUNNER_KEEPS.
+ */
+const RUNNER_VALUE_OPTIONS = {
+  pytest: ['--ignore', '--ignore-glob', '--deselect', '--junitxml', '--junit-xml', '--basetemp', '--rootdir', '-c', '--config-file', '--confcutdir', '-o', '--override-ini', '-k', '-m', '-p', '--log-file', '--html', '--cov', '--cov-report', '--result-log', '--tb', '-n', '--maxfail', '--durations', '-W'],
+  playwright: ['--grep', '-g', '--grep-invert', '--output', '--reporter', '--project', '--config', '-c', '--shard', '--workers', '-j', '--retries', '--timeout', '--max-failures', '--repeat-each', '--trace', '--global-timeout', '--test-list', '--test-list-invert'],
+  vitest: ['--exclude', '--outputFile', '--reporter', '--config', '-c', '--root', '-r', '--dir', '--project', '--shard', '-t', '--testNamePattern', '--environment', '--pool'],
+  jest: ['--testPathIgnorePatterns', '--outputFile', '--config', '-c', '--rootDir', '--reporters', '-t', '--testNamePattern', '--testPathPattern', '--coverageDirectory', '--shard', '--selectProjects'],
+  mocha: ['--ignore', '--exclude', '--reporter', '-R', '--reporter-option', '--reporter-options', '-O', '--config', '--grep', '-g', '--fgrep', '-f', '--require', '-r', '--timeout', '-t', '--ui', '-u', '--package', '--extension'],
+  unittest: ['-k'],
+};
+/** #10240 part 2: `--option=value` forms whose value names test files the runner does run. */
+const RUNNER_KEEPS = { mocha: ['--spec', '--file'] };
+
+/** #10240 part 2: a non-node runner's words without the values of options that run nothing (`pytest --ignore t/x.py`). */
+function runnerText(words, runner) {
+  const values = new Set(RUNNER_VALUE_OPTIONS[runner] ?? []);
+  const keeps = new Set(RUNNER_KEEPS[runner] ?? []);
+  const kept = [];
+  for (let k = 0; k < words.length; k++) {
+    const w = words[k].replace(/^['"]|['"]$/g, '');
+    if (values.has(w)) { k++; continue; }
+    const eq = /^(--?[\w.-]+)=/.exec(w);
+    if (eq && !keeps.has(eq[1])) continue;
+    kept.push(words[k]);
+  }
+  return kept.join(' ');
+}
+
+/** #10240 part 2: the runner a `paths` command starts, for RUNNER_VALUE_OPTIONS (`python -m pytest` is pytest). */
+function runnerOf(words) {
+  const program = posix.basename((words[0] ?? '').replace(/^['"]|['"]$/g, ''));
+  if (/^python(?:3(?:\.\d+)?)?$/.test(program)) { const m = words.indexOf('-m'); return m >= 0 ? words[m + 1] : program; }
+  return program;
+}
 
 /** #10240: a `node --test` command's words without the values of options that run nothing (`--test-name-pattern x`). */
 function nodeTestText(words) {
@@ -305,12 +372,12 @@ function collectCommand(ctx, command, dir, depth) {
   const { root, tests, packages } = ctx;
   const hit = new Set();
   // A pipeline runs each part; `find … | xargs node --test` runs what the parts before it print.
-  const parts = command.split(/(?<!\|)\|(?!\|)/);
+  const parts = splitShell(command, 'pipe');
   parts.forEach((part, k) => {
     const run = testExecution(part);
     if (!run) return;
     if (run.kind === 'paths') {
-      const own = run.text ?? part;
+      const own = run.text ?? (() => { const words = programWords(part); return runnerText(words, runnerOf(words)); })();
       const text = withoutRedirects(run.xargs ? [...parts.slice(0, k), own].join(' ') : own);
       for (const f of matchTokens(text, dir, tests)) hit.add(f);
       return;
@@ -347,12 +414,16 @@ function collectCommand(ctx, command, dir, depth) {
     const at = words.findIndex((w) => ['run', 'run-script', 'test', 't', 'ci', 'install', 'i'].includes(w));
     if (at >= 0) {
       const verb = words[at];
+      // #10240 part 2: `--ignore-scripts` (before any `--`) runs no lifecycle script and no pre/post hook; `npm run`
+      // and `npm test` still run the named script itself.
+      const npmFlags = words.slice(0, words.includes('--') ? words.indexOf('--') : words.length);
+      const ignoreScripts = npmFlags.some((w) => w === '--ignore-scripts' || w === '--ignore-scripts=true');
       if (verb === 'run' || verb === 'run-script') {
         const name = words.slice(at + 1).find((w) => !w.startsWith('-'));
-        if (name) for (const f of runScript(ctx, pkgDir, name, depth + 1)) hit.add(f);
+        if (name) for (const f of runScript(ctx, pkgDir, name, depth + 1, !ignoreScripts)) hit.add(f);
       } else if (verb === 'test' || verb === 't') {
-        for (const f of runScript(ctx, pkgDir, 'test', depth + 1)) hit.add(f);
-      } else {
+        for (const f of runScript(ctx, pkgDir, 'test', depth + 1, !ignoreScripts)) hit.add(f);
+      } else if (!ignoreScripts) {
         // npm ci / install runs the install lifecycle scripts.
         for (const name of ['preinstall', 'install', 'postinstall', 'prepare']) for (const f of runScript(ctx, pkgDir, name, depth + 1, false)) hit.add(f);
       }
