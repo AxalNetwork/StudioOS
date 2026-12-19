@@ -178,7 +178,11 @@ test('M3 · after each decision the item, its event, the proposal, the response 
       const proposal = await getRail(w.env, LEAD, uid);
       const list = await w.req(LEAD, 'GET', `/api/deals/${DEAL}/closing-checklist`);
       assert.equal(list.status, 200, list.text);
-      const listed = JSON.stringify(list.body);
+      // Read it-11 itself: the whole response also carries applied_at, a real
+      // timestamp, so a text search for a date fails on that calendar day.
+      const listedItem = (list.body.checklist?.items ?? []).find((i: any) => i.uid === 'it-11');
+      assert.ok(listedItem, 'the workspace checklist read lists it-11');
+      const listed = { owner_user_id: listedItem.owner_user_id, owner_label: listedItem.owner_label, due_date: listedItem.due_date };
       const log = await w.req(ADMIN, 'GET', `/api/deals/${DEAL}/closing-checklist/events`);
       assert.equal(log.status, 200, log.text);
       const rows: any[] = (log.body.events ?? log.body.items ?? log.body.rows ?? []);
@@ -191,12 +195,13 @@ test('M3 · after each decision the item, its event, the proposal, the response 
         assert.deepEqual({ owner_user_id: decided.owner_user_id, owner_label: decided.owner_label, due_date: decided.due_date }, kept, `${tag}: decided payload`);
         const ev = w.db.prepare("SELECT e.actor_user_id, e.owner_user_id, e.owner_label, e.due_date FROM deal_closing_checklist_events e JOIN deal_closing_checklist_items i ON i.id = e.item_id WHERE i.uid = 'it-11' ORDER BY e.id DESC LIMIT 1").get() as any;
         assert.deepEqual({ ...ev }, { actor_user_id: LEAD, ...kept }, `${tag}: the latest event`);
-        assert.match(listed, new RegExp(kept.due_date), `${tag}: the workspace checklist read`);
+        assert.deepEqual(listed, kept, `${tag}: the workspace checklist read`);
         assert.equal(rows.filter((e) => e.item_uid === 'it-11' && e.due_date === kept.due_date && e.actor_user_id === LEAD).length, 1, `${tag}: the audit tab shows the keep once`);
       } else {
         assert.equal(events(w), 0, `${tag}: no event`);
         assert.equal(rows.length, 0, `${tag}: the audit tab is empty`);
-        assert.doesNotMatch(listed, /2026-12-18|2026-12-22/, `${tag}: the workspace never shows the proposed values`);
+        assert.deepEqual(listed, item, `${tag}: the workspace shows the item as stored`);
+        assert.ok(![PROPOSED.due_date, EDITED.due_date].includes(listed.due_date), `${tag}: the workspace never shows the proposed values`);
         assert.equal((proposal as any)?.decided_payload ?? null, null, `${tag}: no decided payload`);
       }
     } finally { w.db.close(); }

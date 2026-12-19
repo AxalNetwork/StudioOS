@@ -82,6 +82,37 @@ export function projectList(read) {
   return { state, cards: items.filter((p) => p && p.uid).map(projectCard), archivedCount: Number(read.value?.archived_count || 0) };
 }
 
+/**
+ * D7735 (canvas D7703-p3 RST-28 B): the needs-review count on a My Research card, from #7726's one list-level read
+ * (`GET /research/projects/study-review-counts`, up to 20 projects a request). `counts` holds only what a read returned:
+ * a project with no study has no entry, and a batch that failed adds none, so both draw no badge, never 0. A count of
+ * 0 draws none either ("Nothing needs review … The card shows no badge").
+ */
+export const REVIEW_COUNT_BATCH = 20;
+export function reviewBatches(uids, size = REVIEW_COUNT_BATCH) {
+  const unique = [...new Set((uids || []).filter(Boolean))];
+  const out = [];
+  for (let i = 0; i < unique.length; i += size) out.push(unique.slice(i, i + size));
+  return out;
+}
+/** Merge the answers of the batches that were read; only the uids a batch asked for are kept. */
+export function mergeReviewCounts(batches, settled) {
+  const out = Object.create(null);
+  settled.forEach((r, i) => {
+    const counts = r?.status === 'fulfilled' ? r.value?.counts : null;
+    if (!counts || typeof counts !== 'object') return;
+    for (const uid of batches[i] || []) {
+      if (Object.prototype.hasOwnProperty.call(counts, uid)) out[uid] = counts[uid];
+    }
+  });
+  return out;
+}
+export function reviewBadge(counts, uid) {
+  const n = counts ? counts[uid] : undefined;
+  if (!Number.isInteger(n) || n <= 0) return null;
+  return `${n} ${n === 1 ? 'needs' : 'need'} review`;
+}
+
 /** RS-01's Recent research projects: the newest three active projects. */
 export function recentProjects(read, n = 3) {
   const list = projectList(read);
