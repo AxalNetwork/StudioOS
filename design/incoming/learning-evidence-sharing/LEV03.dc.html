@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Share evidence · recipient, expiry and preview</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#6d28d9}a:hover{color:#5b21b6}
+.cv{font-family:'Space Grotesk',system-ui,sans-serif;font-size:13px;line-height:1.45;color:var(--ink);background:var(--bg);font-variant-numeric:tabular-nums;position:relative;overflow:hidden;box-sizing:border-box}
+.cv *{box-sizing:border-box}
+.cv h1,.cv h2,.cv h3,.cv p,.cv ul,.cv ol,.cv dl,.cv dd,.cv dt,.cv fieldset,.cv legend{margin:0;padding:0}
+.cv ul,.cv ol{list-style:none}
+.cv a{color:var(--vt);text-decoration:none}
+.cv :focus-visible,.cv .fv{outline:2px solid var(--vi);outline-offset:2px}
+.mo{font-family:'Roboto Mono',ui-monospace,monospace}
+.mu{color:var(--mu)}
+.eye{font:700 10px 'Roboto Mono',monospace;letter-spacing:.07em;text-transform:uppercase;color:var(--mu)}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:34px;padding:0 14px;border-radius:9px;font:700 12.5px 'Space Grotesk',sans-serif;border:1px solid var(--hair2);background:var(--card);color:var(--ink)!important;white-space:nowrap;cursor:pointer;text-decoration:none!important}
+.btn.p{background:#7c3aed;border-color:#7c3aed;color:#fff!important}
+.cd{background:var(--card);border:1px solid var(--hair);border-radius:12px;padding:16px 18px;display:flex;flex-direction:column;gap:12px;min-width:0}
+.pl{display:inline-flex;align-items:center;gap:5px;padding:1px 8px 1px 6px;border-radius:999px;font:700 11px 'Space Grotesk',sans-serif;line-height:1.6;white-space:nowrap;border:1px solid var(--hair2);background:var(--raised);color:var(--ink)}
+.nav a{display:flex;align-items:center;min-height:34px;padding:0 12px;margin:0 8px;border-radius:9px;font-size:13px;font-weight:600;color:var(--ink)}
+.chip{display:inline-flex;align-items:center;gap:6px;min-height:34px;padding:0 12px;border:1px solid var(--hair2);border-radius:999px;background:var(--card);font:600 12.5px 'Space Grotesk',sans-serif}
+.chip input{accent-color:#7c3aed;margin:0}
+.tag{display:inline-flex;align-items:center;gap:4px;padding:0 6px;border-radius:5px;font:700 10px 'Roboto Mono',monospace;white-space:nowrap;line-height:1.7}
+.row{display:grid;grid-template-columns:150px minmax(0,1fr);gap:10px;padding:7px 0;border-top:1px solid var(--hair);font-size:12.5px}
+</style>
+</helmet>
+<div class="cv" style="{{ tv }};width:1440px;height:960px">
+<div aria-hidden="true" style="display:grid;grid-template-columns:196px minmax(0,1fr) 44px;height:960px">
+  <aside style="background:var(--card);border-right:1px solid var(--hair);padding:14px 0;display:flex;flex-direction:column;gap:2px">
+    <div style="padding:4px 16px 12px;display:flex;align-items:center;gap:8px;font-weight:800;font-size:14px"><span style="width:20px;height:20px;border-radius:6px;background:#7c3aed"></span>Axal VC</div>
+    <div style="margin:0 8px 10px;min-height:34px;padding:0 10px;border:1px solid var(--hair);border-radius:9px;background:var(--raised);font:600 12.5px 'Space Grotesk',sans-serif;display:flex;justify-content:space-between;align-items:center">[Northwind Labs]<span>▾</span></div>
+    <div class="nav"><sc-for list="{{ nav }}" as="n" hint-placeholder-count="8"><a>{{ n }}</a></sc-for></div>
+  </aside>
+  <div style="min-width:0;display:flex;flex-direction:column">
+    <div style="height:52px;border-bottom:1px solid var(--hair);background:var(--card);display:flex;align-items:center;justify-content:space-between;padding:0 30px"><span style="display:flex;align-items:center;min-height:32px;padding:0 12px;border:1px solid var(--hair2);border-radius:7px;width:280px;color:var(--mu)">Search StudioOS</span><span style="display:grid;place-items:center;width:30px;height:30px;border-radius:999px;background:var(--lav);color:var(--vt);font:700 10px 'Roboto Mono',monospace;box-shadow:0 0 0 2px var(--vi)">MR</span></div>
+    <div style="padding:20px 30px;display:flex;flex-direction:column;gap:16px">
+      <span style="font-weight:700;font-size:12.5px;color:var(--vt)">‹ Learning</span>
+      <div><span class="eye">Learning · /learning/me/evidence</span><h1 style="font-size:24px;font-weight:800">My learning</h1></div>
+      <div style="display:flex;gap:24px;border-bottom:1px solid var(--hair);padding-bottom:10px;font-weight:600;color:var(--mu)"><span>History</span><span>Plan</span><span>Programs</span><span style="color:var(--ink);font-weight:800">Evidence</span></div>
+    </div>
+  </div>
+  <div style="border-left:1px solid var(--hair);background:var(--card)"></div>
+</div>
+<div aria-hidden="true" style="position:absolute;inset:0;background:var(--dim)"></div>
+
+<section role="dialog" aria-modal="true" aria-labelledby="dt" style="position:absolute;left:170px;top:36px;width:1100px;background:var(--card);border:1px solid var(--hair);border-radius:16px;box-shadow:0 30px 80px rgba(0,0,0,.28);display:flex;flex-direction:column">
+  <header style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;padding:18px 22px 14px;border-bottom:1px solid var(--hair)">
+    <div><span class="eye">Step 2 of 2 · Recipient and expiry</span><h2 id="dt" style="font-size:19px;font-weight:800;letter-spacing:-.02em;margin-top:2px">Share evidence</h2><p class="mu" style="margin-top:2px">Assessed mastery · revision 2 · outcome, status and each criterion</p></div>
+    <a class="btn" href="{{ L.LEV01 }}" aria-label="Close" style="width:34px;padding:0">✕</a>
+  </header>
+  <div style="display:grid;grid-template-columns:minmax(0,1fr) 520px;gap:22px;padding:16px 22px 18px">
+    <div style="display:flex;flex-direction:column;gap:16px">
+      <div style="display:flex;flex-direction:column;gap:6px">
+        <label for="aud" style="font-weight:800;font-size:13.5px">Who is this for?</label>
+        <input id="aud" aria-describedby="audh" value="[Programme lead · Example Accelerator]" style="min-height:38px;padding:0 12px;border:1px solid var(--hair2);border-radius:9px;background:var(--card);color:var(--ink);font:600 13px 'Space Grotesk',sans-serif">
+        <p id="audh" class="mu" style="font-size:12px">Shown to the recipient as “Shared with”. It is a label, not a check of who opens the link.</p>
+      </div>
+      <fieldset style="border:0;display:flex;flex-direction:column;gap:8px">
+        <legend style="font-weight:800;font-size:13.5px;margin-bottom:8px">How long may they open it?</legend>
+        <div style="display:flex;gap:8px;flex-wrap:wrap">
+          <label class="chip"><input type="radio" name="exp">7 days</label>
+          <label class="chip" style="border-color:var(--vi);background:var(--lav);color:var(--vt);font-weight:800"><input type="radio" name="exp" checked>30 days</label>
+          <label class="chip"><input type="radio" name="exp">90 days</label>
+          <label class="chip"><input type="radio" name="exp">On a date</label>
+        </div>
+        <p style="font-size:12.5px">The link stops working on <b class="mo" style="white-space:nowrap">[17 Jan 2027 · 23:59 UTC]</b>. You can revoke it sooner.</p>
+      </fieldset>
+      <div style="display:flex;gap:10px;align-items:flex-start;padding:11px 13px;border-radius:10px;background:var(--amBg);border:1px solid var(--amE);font-size:12.5px;line-height:1.5"><span class="tag" style="border:1px solid var(--amE);color:var(--amT);background:var(--card)">⚑ Q2 · A</span><span>Anyone who holds this link can open it until it expires, as with Raise’s shared evidence. Send it only to the person named above.</span></div>
+      <div class="cd" style="background:var(--raised);padding:12px 14px;gap:0">
+        <span class="eye" style="margin-bottom:4px">This link, in one line each</span>
+        <div class="row"><b>Record</b><span>[Evidence revision practicum · case A] · revision 2</span></div>
+        <div class="row"><b>Permission</b><span>Outcome, status and each criterion</span></div>
+        <div class="row"><b>Audience</b><span>[Programme lead · Example Accelerator]</span></div>
+        <div class="row"><b>Expiry</b><span class="mo" style="white-space:nowrap">[17 Jan 2027]</span></div>
+      </div>
+    </div>
+
+    <section aria-labelledby="pv" style="border:1px solid var(--hair2);border-radius:12px;overflow:hidden;display:flex;flex-direction:column">
+      <div style="display:flex;justify-content:space-between;align-items:center;padding:9px 14px;background:var(--raised);border-bottom:1px solid var(--hair)"><h3 id="pv" class="eye" style="color:var(--ink)">Preview · what they will see</h3><a href="{{ L.LEV08 }}" style="font-weight:700;font-size:12px">Open full size</a></div>
+      <div style="padding:14px 16px;display:flex;flex-direction:column;gap:10px;font-size:12.5px">
+        <div style="display:flex;justify-content:space-between;align-items:center"><span class="eye">Learning evidence · Axal VC</span><span class="pl" style="color:var(--pos);background:var(--posBg);border-color:var(--posE)"><svg aria-hidden="true" width="11" height="11" viewBox="0 0 12 12"><path d="M2 6.5l2.5 2.5L10 3.5" fill="none" stroke="currentColor" stroke-width="2"></path></svg>Valid · revision 2</span></div>
+        <p style="font-size:16px;font-weight:800;line-height:1.3">[Maya Ruiz] meets the standard on <span class="mo" style="white-space:nowrap">[3 of 5]</span> criteria in [Evidence revision practicum · case A]</p>
+        <ul style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 14px">
+          <li>Framing · <b>Met</b></li><li>Evidence · <b>Met</b></li><li>Test design · <b>Met</b></li><li>Quantitative judgment · <b>Not yet</b></li><li>Updating · <b>Not yet</b></li>
+        </ul>
+        <p class="mu">Assessed mastery · rubric [r3] · unaided first answer, [source pack] allowed on revision · assessed [3 Nov 2026], amended [10 Dec 2026] · issued by Axal VC Learning after two independent ratings</p>
+        <p style="padding-top:8px;border-top:1px solid var(--hair)"><b>Limits.</b> <span class="mu">Not an accredited qualification. It covers this one assessment only. The learner’s work is not shared.</span></p>
+        <p><b>Shared with</b> [Programme lead · Example Accelerator] <span class="mu">· open until</span> <span class="mo" style="white-space:nowrap">[17 Jan 2027]</span></p>
+      </div>
+    </section>
+  </div>
+  <footer style="display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px 22px;border-top:1px solid var(--hair);background:var(--raised);border-radius:0 0 16px 16px">
+    <a class="btn" href="{{ L.LEV02 }}">‹ Back</a>
+    <div style="display:flex;gap:8px"><a class="btn" href="{{ L.LEV01 }}">Cancel</a><a class="btn p" href="{{ L.LEV04 }}">Create link</a></div>
+  </footer>
+</section>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"dark":{"editor":"boolean","default":false},"$preview":{"width":1440,"height":960}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const d = !!this.props.dark, s = d ? '-dark' : '', L = {};
+    ['LEV01','LEV02','LEV03','LEV04','LEV05','LEV06','LEV07','LEV08','LEV09','LEV10','LEV11','LEV12'].forEach((k) => { L[k] = k + s + '.dc.html'; });
+    const light = '--bg:#f4f3f7;--card:#ffffff;--raised:#f8f7fb;--ink:#18181b;--mu:#5f5a6b;--hair:#e4e2ea;--hair2:#cbc7d4;--vi:#7c3aed;--vt:#6d28d9;--lav:#f4f0fe;--lavE:#cdbcf7;--pos:#047857;--posBg:#ecfdf5;--posE:#6ee7b7;--neg:#b91c1c;--negBg:#fef2f2;--negE:#f19a9a;--amT:#92400e;--amBg:#fffbeb;--amE:#f0b429;--dim:rgba(24,24,27,.42);--skel:#e9e7ee';
+    const dark = '--bg:#0b1220;--card:#111827;--raised:#1f2937;--ink:#e5e7eb;--mu:#a1a8b3;--hair:#374151;--hair2:#566174;--vi:#a78bfa;--vt:#c4b5fd;--lav:#221d3f;--lavE:#5b4a9e;--pos:#34d399;--posBg:rgba(52,211,153,.1);--posE:rgba(52,211,153,.5);--neg:#f87171;--negBg:rgba(248,113,113,.1);--negE:rgba(248,113,113,.6);--amT:#fcd34d;--amBg:rgba(245,158,11,.1);--amE:rgba(245,158,11,.6);--dim:rgba(3,7,18,.7);--skel:#1f2937';
+    return { tv: d ? dark : light, L, nav: ['Studio', 'Spin-Out Lab', 'Validate', 'Build', 'Raise', 'Grow', 'Network', 'Research'] };
+  }
+}
+</script>
+</body>
+</html>

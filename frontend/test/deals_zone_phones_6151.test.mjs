@@ -32,7 +32,7 @@ const DESK = { desk: { available: true, total_deals: 2, rows: [
   { deal_id: 2, company: 'Example Harbor', sector: 'AI', deal_status: 'active' },
 ] } };
 const BATCH = { items: [{ deal_id: 1, locked: false, scopes: [scope('team', 'High')] }, { deal_id: 2, locked: false, scopes: [scope('team', 'Low')] }] };
-const FITS = { items: [{ deal_id: 1, state: 'scored', score: 84, confidence_label: 'High' }] };
+const FITS = { items: [{ deal_id: 1, state: 'scored', score: 84, confidence_label: 'High', coverage: { recorded: 3, total: 4 } }] };
 
 function stub({ flow = async () => ({ items: [{ deal_id: 2, stage: 'diligence' }] }) } = {}) {
   const saved = { screening: api.dealScreening, passes: dealFlowApi.passes, flow: dealFlowApi.flow, add: dealFlowApi.add, pass: dealFlowApi.pass, fit: dealViewsApi.fit, batch: ventureScoresApi.batch };
@@ -105,7 +105,7 @@ test('DE26: Pass on a card opens the same reason dialog; an unread flow offers o
 const sc = (s, band, conf = 'High') => ({ scope: s, state: 'scored', band, confidence_word: conf });
 const CB = { items: [{ deal_id: 1, locked: false, scopes: [sc('team', 'Strong'), sc('market', 'Fair', 'Medium')] }, { deal_id: 2, locked: true }, { deal_id: 3, locked: false, scopes: [sc('team', 'Weak', 'Low')] }] };
 const venture = (o) => ({ id: '1', name: 'Example Robotics', sector: 'Robotics', round: 'Raising', ask: 1500000, currency: 'EUR', instrument: 'SAFE', valuation: 9000000, close: '2026-12-01',
-  inFlow: true, stage: 'diligence', daysInStage: 9, scores: scoresOf(CB, 1), fit: { state: 'recorded', score: 86, confidence_label: 'High' }, traction: { masked: true }, ...o });
+  inFlow: true, stage: 'diligence', daysInStage: 9, scores: scoresOf(CB, 1), fit: { state: 'recorded', score: 86, confidence_label: 'High', coverage: { recorded: 3, total: 4 } }, traction: { masked: true }, ...o });
 const TWO = () => [venture(), venture({ id: '2', name: 'Example Northwind', ask: null, instrument: null, scores: scoresOf(CB, 2), fit: { state: 'unavailable' } })];
 const THREE = () => [...TWO(), venture({ id: '3', name: 'Example Copperline', scores: scoresOf(CB, 3) })];
 const html = (el) => renderToStaticMarkup(h(MemoryRouter, null, el));

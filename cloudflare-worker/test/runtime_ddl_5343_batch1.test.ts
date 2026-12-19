@@ -45,10 +45,10 @@ function isolate(db: DatabaseSync, fail?: (sql: string) => string | null) {
       if (forced) { log.errors.push(forced); throw new Error(forced); }
       try { return await f(); } catch (e) { log.errors.push(String((e as Error).message)); throw e; }
     };
-    const api: any = { bind: (...a: unknown[]) => { st.bind(...a); return api; } };
+    const make = (st: any): any => { const api: any = { bind: (...a: unknown[]) => make(st.bind(...a)) };
     api.run = track(() => st.run()); api.all = track(() => st.all()); api.first = (c?: string) => track(() => st.first(c))();
     api.runSync = () => st.runSync();
-    return api;
+    return api; }; return make(st);
   };
   const DB = {
     prepare: (sql: string) => wrap(sql, base.prepare(sql)),

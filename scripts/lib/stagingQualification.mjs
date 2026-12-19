@@ -121,6 +121,8 @@ export async function withOneRetry(probe, attempt, { now = () => Date.now(), sle
     let out;
     try { out = await attempt(n); } catch (error) { out = { ok: false, detail: `threw: ${String(error?.message || error)}` }; }
     const rec = { attempt: n, duration_ms: Math.max(0, now() - t0), detail: String(out?.detail ?? '') };
+    // #10473: the storage probe says whether this run's Last Active baseline stood (`written`, `kept`, `unconfirmed`).
+    if (typeof out?.baseline === 'string') rec.baseline = out.baseline;
     if (out?.cannotRun) {
       attempts.push({ ...rec, outcome: 'cannot_run' });
       return row(probe, 'cannot_run', attempts);
@@ -357,9 +359,10 @@ const HEADSHOT_PATH_RE = /^\/api\/settings\/headshot\/[A-Za-z0-9_-]{1,64}$/;
  * runs after every authenticated, rate-limited `/api/*` request. It reads
  * `last_active:<user>` from KV; on a miss it stamps `users.last_active_at` in
  * D1 and writes the key for five minutes; on a hit it does nothing.
- *   0. Before step 1 of its first attempt the probe writes
- *      `LAST_ACTIVE_BEFORE` over the probe user's `last_active_at` (one row),
- *      so a stamp an earlier run left there cannot stand in for this run's.
+ *   0. Before step 1 of each attempt whose baseline is not yet confirmed
+ *      (#10473) the probe writes `LAST_ACTIVE_BEFORE` over the probe user's
+ *      `last_active_at` (one row), so a stamp an earlier run left there cannot
+ *      stand in for this run's.
  *   3. Step 1 was such a request, so `last_active_at` gets stamped (polled
  *      from staging D1 for up to `stampWaitMs`) and the key gets written. Only
  *      a value other than `LAST_ACTIVE_BEFORE` counts, which only this run
@@ -378,7 +381,7 @@ const HEADSHOT_PATH_RE = /^\/api\/settings\/headshot\/[A-Za-z0-9_-]{1,64}$/;
  */
 export async function storageReachability({
   base, address, session, sha, attempt = 1, fetch, d1, sha256Hex, sleep, now,
-  stampWaitMs = 15_000, settleMs = 5_000, pollMs = 1_000,
+  stampWaitMs = 15_000, settleMs = 5_000, pollMs = 1_000, baseline = { confirmed: false, attempt: null },
 }) {
   const cookie = session?.cookie;
   if (!cookie) return { cannotRun: true, detail: 'no session: sign_in_round_trip did not pass' };
@@ -392,13 +395,21 @@ export async function storageReachability({
   };
   const d1Fail = (step, r) => (r.cannotRun ? { cannotRun: true, detail: `${step}: ${r.why}` } : { ok: false, detail: `${step}: ${r.why}` });
 
-  // The run's first attempt sets the baseline. A retry keeps it: the first attempt's request already wrote the
-  // throttle key (it lives five minutes), so the retry's own request cannot stamp, and the stamp the first attempt
-  // caused, after this run's baseline, is the evidence the retry reads the key against.
-  if (attempt === 1) {
+  // #10473: the baseline is this run's, confirmed once across both attempts (`baseline` outlives an attempt).
+  // While it is unconfirmed, this attempt writes it and needs exactly one changed row before anything else, whatever
+  // its attempt number: a first attempt whose baseline write errored, threw or changed another count leaves it
+  // unconfirmed, and the retry writes it again instead of reading a stamp an earlier run left as fresh. A confirmed
+  // baseline is kept on the retry: the first attempt's request already wrote the throttle key (it lives five
+  // minutes), so the retry's own request cannot stamp, and the stamp the first attempt caused, after this run's
+  // baseline, is the evidence the retry reads the key against. A baseline confirmed on neither attempt ends the probe
+  // `fail` (the write changed another count, or threw) or `cannot_run` (staging D1 refused the credential), never
+  // `pass` or `pass_after_retry`: every pass is behind this gate.
+  if (!baseline.confirmed) {
     const before = await d1('UPDATE users SET last_active_at = ? WHERE email = ?', [LAST_ACTIVE_BEFORE, address]);
     if (!before.ok) return d1Fail('D1 write', before);
     if (before.changes !== 1) return { ok: false, detail: `the Last Active baseline write changed ${before.changes} row(s), not 1` };
+    baseline.confirmed = true;
+    baseline.attempt = attempt;
   }
 
   const png = probePng(sha, attempt);
@@ -495,9 +506,15 @@ export async function runQualification({ release, production = {}, effects, retr
     return out;
   }, opts));
 
+  // #10473: one baseline for both attempts; each attempt record says whether it stood (no address or stamp value).
+  const baseline = { confirmed: false, attempt: null };
   rows.push(await withOneRetry('storage_reachability', async (attempt) => {
     if (!d1) return { cannotRun: true, detail: 'no staging D1 credential (CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID)' };
-    return storageReachability({ base, address, session, sha: release.sha, attempt, fetch, d1, sha256Hex, sleep, now, ...storage });
+    let out;
+    try { out = await storageReachability({ base, address, session, sha: release.sha, attempt, fetch, d1, sha256Hex, sleep, now, ...storage, baseline }); }
+    catch (error) { out = { ok: false, detail: `threw: ${String(error?.message || error)}` }; }
+    const stood = !baseline.confirmed ? 'unconfirmed' : baseline.attempt === attempt ? 'written' : 'kept';
+    return { ...out, baseline: stood };
   }, opts));
 
   rows.push(await withOneRetry('schema_parity', async () => schemaParityVerdict(

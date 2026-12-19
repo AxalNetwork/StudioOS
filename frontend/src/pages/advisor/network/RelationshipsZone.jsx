@@ -139,34 +139,36 @@ function ReferralRow({ row }) {
 }
 
 export default function RelationshipsZone({ role = 'advisor', zoneFilters = null }) {
-  const [state, setState] = useState({ loading: true, error: null, rows: [], referrals: [] });
+  const [state, setState] = useState({ loading: true, error: null, rows: [] });
+  const [referrals, setReferrals] = useState({ loading: true, error: null, rows: [] });
 
   const load = useCallback(async () => {
     setState((s) => ({ ...s, loading: true, error: null }));
     try {
-      // Read them together but fail them apart: a referral outage must not make
-      // the relationship book claim to be empty, and the reverse.
-      const [rel, ref] = await Promise.allSettled([
-        api.partnerRelationships(),
-        api.referralSubmissions(),
-      ]);
-      if (rel.status === 'rejected') throw rel.reason;
-      setState({
-        loading: false,
-        error: null,
-        rows: Array.isArray(rel.value) ? rel.value : [],
-        referrals: ref.status === 'fulfilled' && Array.isArray(ref.value) ? ref.value : null,
-      });
+      const rows = await api.partnerRelationships();
+      setState({ loading: false, error: null, rows: Array.isArray(rows) ? rows : [] });
     } catch (e) {
-      setState({ loading: false, error: e?.message || 'The relationship book did not load.', rows: [], referrals: [] });
+      setState({ loading: false, error: e?.message || 'The relationship book did not load.', rows: [] });
+    }
+  }, []);
+
+  const loadReferrals = useCallback(async () => {
+    setReferrals({ loading: true, error: null, rows: [] });
+    try {
+      const rows = await api.referralSubmissions();
+      if (!Array.isArray(rows)) throw new Error('Invalid referral response');
+      setReferrals({ loading: false, error: null, rows });
+    } catch {
+      setReferrals({ loading: false, error: 'Referrals could not be read.', rows: [] });
     }
   }, []);
 
   useEffect(() => { load(); }, [load]);
+  useEffect(() => { loadReferrals(); }, [loadReferrals]);
 
   const inMotion = useMemo(
-    () => (state.referrals || []).filter((r) => IN_MOTION.has(r.status)).length,
-    [state.referrals],
+    () => referrals.rows.filter((r) => IN_MOTION.has(r.status)).length,
+    [referrals.rows],
   );
 
   return (
@@ -223,29 +225,26 @@ export default function RelationshipsZone({ role = 'advisor', zoneFilters = null
       <section>
         <ZoneHeading
           title="Referrals you have made"
-          blurb={
-            state.referrals == null
-              ? 'The referral pipeline did not load.'
-              : `${state.referrals.length} submitted · ${inMotion} still in motion`
-          }
+          blurb={!referrals.loading && !referrals.error
+            ? `${referrals.rows.length} submitted · ${inMotion} still in motion`
+            : undefined}
           action={<Link to="/referrals" className="text-[12px] text-emerald-700 underline">Make a referral →</Link>}
         />
-        {state.referrals == null ? (
-          <Card variant="dashed" padding="lg">
-            <h3 className="text-sm font-extrabold tracking-tight">The referral pipeline did not load</h3>
-            <p className="mt-2 max-w-xl text-[12.5px] leading-relaxed text-axal-muted">
-              The relationship book above read fine; this one did not. No count is shown rather than
-              a zero, because a zero here would say you have referred nobody.
-            </p>
-          </Card>
-        ) : state.referrals.length === 0 ? (
-          <NothingYet
-            title="You have not submitted a referral"
-            body="Referrals are tracked with a status and a reward label, and the status is what the counts above read."
-          />
-        ) : (
-          state.referrals.map((r) => <ReferralRow key={r.uid} row={r} />)
-        )}
+        <ZoneBody
+          what="referrals"
+          loading={referrals.loading}
+          error={referrals.error}
+          isEmpty={!referrals.rows.length}
+          onRetry={loadReferrals}
+          empty={(
+            <NothingYet
+              title="You have not submitted a referral"
+              body="Referrals are tracked with a status and a reward label, and the status is what the counts above read."
+            />
+          )}
+        >
+          {referrals.rows.map((r) => <ReferralRow key={r.uid} row={r} />)}
+        </ZoneBody>
         <StatedLimit title="Why a referral is not shown on a relationship row">
           A referral records the person’s name and organisation as text you typed — there is no link
           from it to a StudioOS account. Attaching one to a row above would mean matching on that

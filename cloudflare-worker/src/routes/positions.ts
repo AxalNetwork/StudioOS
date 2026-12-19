@@ -35,7 +35,7 @@ import {
   periodComplete, periodCounts, reportDue, REPORT_DUE_DEFAULT_DAYS,
   type CashFlow, type KpiCadence,
 } from '../services/portfolioMetrics';
-import { latestProjectMarks, carryingValue, MARK_UNAVAILABLE_REASONS } from '../services/portfolioValuation';
+import { latestProjectMarks, carryingValue, MARK_UNAVAILABLE_REASONS, MarksUnreadableError, type ProjectMark } from '../services/portfolioValuation';
 import { HELD_SCOPE, investorHeldProjectIds, investorActiveCompany } from './_investorProjectScope';
 import { managedFundIds } from '../services/fundGpAccess';
 import { readReportingRules } from '../services/portfolioReportingRules';
@@ -155,11 +155,23 @@ export async function positionScope(c: any, user: any): Promise<PositionScope | 
  * marks on one date are a conflict, as in the firm scope.
  */
 async function scopedLatestMarks(env: Env, scope: PositionScope, asOf: string | null) {
-  const out = await latestMarksByProject(env, scope.held, asOf);
-  if (scope.gpOnly.length === 0) return out;
-  const gp = new Map<number, any>();
-  for (const fundId of scope.funds) {
-    const marks = await latestProjectMarks(env, { projectIds: scope.gpOnly, asOf, scope: { kind: 'fund', fundId } });
+  return selectMarks(env, scope.held, scope.gpOnly, scope.funds, asOf);
+}
+
+/**
+ * D10456 (#10456): the one selection the list, the analytics and the detail all
+ * use. `held` companies (null: every company) read the firm scope; `gpOnly`
+ * companies read each of `funds`' scopes, merged as described above. The
+ * detail passes its one company on whichever side the caller reaches it, so it
+ * can never pick a different row from the list. Throws `MarksUnreadableError`
+ * when a marks read fails.
+ */
+async function selectMarks(env: Env, held: number[] | null, gpOnly: number[], funds: number[], asOf: string | null) {
+  const out = await latestMarksByProject(env, held, asOf);
+  if (gpOnly.length === 0) return out;
+  const gp = new Map<number, ProjectMark>();
+  for (const fundId of funds) {
+    const marks = await latestProjectMarks(env, { projectIds: gpOnly, asOf, scope: { kind: 'fund', fundId } });
     for (const [pid, mark] of marks) {
       const held = gp.get(pid);
       if (!held || mark.as_of_date > held.as_of_date) { gp.set(pid, mark); continue; }
@@ -171,6 +183,14 @@ async function scopedLatestMarks(env: Env, scope: PositionScope, asOf: string | 
   for (const [pid, mark] of gp) out.set(pid, mark);
   return out;
 }
+
+/** D10456: a marks selection that failed answers `{ ok: false }`, never an empty map. Other errors propagate. */
+async function readMarks(load: Promise<Map<number, ProjectMark>>):
+  Promise<{ ok: true; marks: Map<number, ProjectMark> } | { ok: false }> {
+  try { return { ok: true, marks: await load }; }
+  catch (e) { if (e instanceof MarksUnreadableError) return { ok: false }; throw e; }
+}
+const MARKS_UNREADABLE = MARK_UNAVAILABLE_REASONS.marks_unreadable;
 
 /** The fund-scope statement a list carries when the GP arm contributed rows. */
 function gpScopeStatement(scope: PositionScope) {
@@ -272,7 +292,8 @@ r.get('/', async (c) => {
     ).bind(scope.heldCsv, scope.heldCsv, scope.fundCsv, listAsOf, listAsOf, scope.heldCsv, scope.heldCsv, scope.fundCsv).all<any>();
     const latestBy = new Map<number, any>();
     for (const l of (latestRows.results || [])) latestBy.set(Number(l.project_id), l);
-    const marks = await scopedLatestMarks(c.env, scope, listAsOf);
+    const marksRead = await readMarks(scopedLatestMarks(c.env, scope, listAsOf));
+    const marks = marksRead.ok ? marksRead.marks : new Map<number, ProjectMark>();
     const distributed = await distributedByProject(c.env, scope, listAsOf);
 
     const items = (rows.results || []).map((row: any) => {
@@ -285,7 +306,7 @@ r.get('/', async (c) => {
       // which of the two reasons applies.
       const carried = carryingValue(mark);
       const roll = rollUpPosition(invested, carried.fmv);
-      const reason = carried.unavailable_reason ?? roll.unsupported;
+      const reason = marksRead.ok ? carried.unavailable_reason ?? roll.unsupported : 'marks_unreadable' as const;
       return {
         project_id: pid,
         project: row.proj_id
@@ -304,10 +325,12 @@ r.get('/', async (c) => {
         // #125 — carrying value. `unmarked: true` means we are showing
         // cost because no mark exists; the UI must say so rather than
         // presenting cost as a valuation.
-        fmv: roll.fmv,
-        multiple: roll.multiple,
-        marked_down: roll.marked_down,
-        unmarked: roll.unmarked,
+        // D10456: with the marks unread there is no carrying value at all. Cost
+        // is not shown as one, and the position is neither marked nor unmarked.
+        fmv: marksRead.ok ? roll.fmv : null,
+        multiple: marksRead.ok ? roll.multiple : null,
+        marked_down: marksRead.ok ? roll.marked_down : null,
+        unmarked: marksRead.ok ? roll.unmarked : null,
         // Null unless the mark the scope found cannot be used as a value.
         mark_unavailable_reason: reason,
         mark_unavailable: reason ? MARK_UNAVAILABLE_REASONS[reason] : null,
@@ -341,6 +364,9 @@ r.get('/', async (c) => {
        * reconcile to the book. When they were not, only the distributions
        * fields are unavailable; the rest of the read still answers.
        */
+      /** D10456: whether the marks were read. When not, every `fmv` and `multiple` is null and the list is incomplete. */
+      marks: marksRead.ok ? { available: true } : { available: false, reason: MARKS_UNREADABLE },
+      incomplete: !marksRead.ok,
       distributions: distributed.available
         ? {
             available: true,
@@ -471,7 +497,7 @@ r.get('/analytics', async (c) => {
           WHERE (? IS NULL OR instr(',' || ? || ',', ',' || CAST(project_id AS TEXT) || ',') > 0
                  OR instr(',' || ? || ',', ',' || CAST(fund_id AS TEXT) || ',') > 0)`,
       ).bind(scope.heldCsv, scope.heldCsv, scope.fundCsv).all<any>().catch(() => null),
-      scopedLatestMarks(c.env, scope, c.req.query('as_of') ? today : null),
+      readMarks(scopedLatestMarks(c.env, scope, c.req.query('as_of') ? today : null)),
     ]);
 
     if (!hasQueryResults(distributions)) {
@@ -508,17 +534,28 @@ r.get('/analytics', async (c) => {
     let nav = 0;
     let unmarkedCount = 0;
     let unusableMarkCount = 0;
+    const markMap = marks.ok ? marks.marks : new Map<number, ProjectMark>();
     for (const [pid, invested] of investedByProject) {
-      const carried = carryingValue(marks.get(pid));
+      const carried = carryingValue(markMap.get(pid));
       const roll = rollUpPosition(invested, carried.fmv);
       nav += roll.fmv;
       if (roll.unmarked) unmarkedCount++;
       if (carried.unavailable_reason && carried.unavailable_reason !== 'no_mark') unusableMarkCount++;
     }
 
-    const metrics = computeFundMetrics(flows, nav, today);
+    const computed = computeFundMetrics(flows, nav, today);
+    // D10456: with the marks unread, NAV is unknown, not cost. Every figure that
+    // needs it is null and says why; paid-in, distributed and DPI still stand.
+    const noNav = { value: null, state: 'unavailable', reason: 'marks_unreadable' } as const;
+    const metrics = marks.ok ? computed : {
+      ...computed, nav: null, total_value: null, rvpi: null, tvpi: null, moic: null, irr: null,
+      returns: { ...computed.returns, rvpi: noNav, tvpi: noNav, moic: noNav, irr: noNav },
+    };
     return c.json({
       ...metrics,
+      /** D10456: whether the marks were read; when not, the read is incomplete. */
+      marks: marks.ok ? { available: true } : { available: false, reason: MARKS_UNREADABLE },
+      incomplete: !marks.ok,
       // The date the figures speak for, echoed so the page states it: with an
       // explicit `as_of`, the flows and the marks are both cut at that date.
       as_of: asOf,
@@ -534,13 +571,13 @@ r.get('/analytics', async (c) => {
       // measured at it. Taken from the same clock read as `read_at` (D6207).
       today: readAt.slice(0, 10),
       position_count: investedByProject.size,
-      unmarked_position_count: unmarkedCount,
+      unmarked_position_count: marks.ok ? unmarkedCount : null,
       /** D4644: positions whose recorded mark could not be used, and why not. */
-      unusable_mark_count: unusableMarkCount,
+      unusable_mark_count: marks.ok ? unusableMarkCount : null,
       // Coverage is the honesty dial on the whole payload: with a low
       // mark coverage, NAV is mostly cost and TVPI approaches 1.0 for
       // reasons that have nothing to do with performance.
-      mark_coverage: investedByProject.size > 0
+      mark_coverage: marks.ok && investedByProject.size > 0
         ? Math.round(((investedByProject.size - unmarkedCount) / investedByProject.size) * 100) / 100
         : null,
     });
@@ -749,15 +786,19 @@ r.get('/:projectUid', async (c) => {
     const holders = await c.env.DB.prepare(
       'SELECT name, security_type, shares, ownership_pct, source FROM cap_table_holders WHERE project_id = ? ORDER BY ownership_pct DESC'
     ).bind(proj.id).all<any>().catch(() => ({ results: [] }));
-    // #125 — mark history + realisations for the position-detail view.
+    // #125 — mark history + realisations for the position-detail view. D10456:
+    // the history is in the selector's order (date, the scope's preferred row,
+    // then the correction keys), so the row in use is the first of its date.
     const [markRows, distRows] = await Promise.all([
       c.env.DB.prepare(
         `SELECT uid, as_of_date, fmv, post_money, event, basis, source, note
            FROM portfolio_marks
           WHERE project_id = ?
             AND (? IS NULL OR fund_id IS NULL OR instr(',' || ? || ',', ',' || CAST(fund_id AS TEXT) || ',') > 0)
-          ORDER BY as_of_date DESC`,
-      ).bind(proj.id, fundOnly, fundOnly).all<any>().catch(() => ({ results: null as any[] | null })),
+          ORDER BY as_of_date DESC,
+                   CASE WHEN ? IS NULL THEN (fund_id IS NULL) ELSE (fund_id IS NOT NULL) END DESC,
+                   created_at DESC, id DESC`,
+      ).bind(proj.id, fundOnly, fundOnly, fundOnly).all<any>().catch(() => ({ results: null as any[] | null })),
       c.env.DB.prepare(
         `SELECT uid, distribution_date, amount, kind, note
            FROM portfolio_distributions
@@ -776,9 +817,22 @@ r.get('/:projectUid', async (c) => {
         : "Unreadable — this company's distributions could not be read. Try again.";
       return c.json({ available: false, source: unread, detail: reason, reason }, 503);
     }
-    const marks = markRows.results || [];
+    // D10456 (#10456): the carrying value comes from the list's own selection
+    // (firm scope for a holder, the caller's funds for a GP of record), never
+    // from the first history row, so a same-day correction reads the same here
+    // as in the list. A failed selection is Unreadable, as a failed history is.
+    const selected = await readMarks(asHolder ? selectMarks(c.env, [pid], [], [], null) : selectMarks(c.env, [], [pid], scope.funds, null));
+    if (!selected.ok) {
+      const reason = "Unreadable — this company's valuation marks could not be read. Try again.";
+      return c.json({ available: false, source: 'marks', detail: reason, reason }, 503);
+    }
+    const mark = selected.marks.get(pid) ?? null;
+    const carried = carryingValue(mark);
+    const inUse = carried.fmv == null ? null : mark?.uid ?? null;
+    const marks = (markRows.results || []).map((m: any) => ({ ...m, in_use: inUse != null && m.uid === inUse }));
     const invested = (rounds.results || []).reduce((a: number, x: any) => a + (Number(x.invested_amount) || 0), 0);
-    const roll = rollUpPosition(invested, marks.length > 0 ? Number(marks[0].fmv) : null);
+    const roll = rollUpPosition(invested, carried.fmv);
+    const reason = carried.unavailable_reason ?? roll.unsupported;
     return c.json({
       project: proj,
       rounds: rounds.results || [],
@@ -788,8 +842,12 @@ r.get('/:projectUid', async (c) => {
       rollup: {
         ...roll,
         distributed: (distRows.results || []).reduce((a: number, d: any) => a + (Number(d.amount) || 0), 0),
-        latest_mark_as_of: marks.length > 0 ? marks[0].as_of_date : null,
-        latest_mark_basis: marks.length > 0 ? marks[0].basis : null,
+        latest_mark_as_of: carried.fmv == null ? null : mark?.as_of_date ?? null,
+        latest_mark_basis: carried.fmv == null ? null : mark?.basis ?? null,
+        /** D10456: the history row in use (`in_use: true` on it), or null when none is a carrying value. */
+        mark_uid: inUse,
+        mark_unavailable_reason: reason,
+        mark_unavailable: reason ? MARK_UNAVAILABLE_REASONS[reason] : null,
       },
       /** D6226: the Worker's UTC date, so the latest mark's age is measured against it. */
       today: todayIso(),

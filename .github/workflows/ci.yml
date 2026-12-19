@@ -439,11 +439,20 @@ jobs:
         if: github.event_name == 'pull_request' && !github.event.pull_request.draft && matrix.part == 'rest'
         env:
           FUTURE_CLOCK_BASE: ${{ github.event.pull_request.base.sha }}
+          FUTURE_CLOCK_DEFERRALS: ${{ runner.temp }}/future-clock-deferrals.json
         run: |
           files=$(node scripts/future-clock-changed.mjs --list)
           if [ -z "$files" ]; then exit 0; fi
           sudo apt-get update -qq && sudo apt-get install -y -qq faketime
           node scripts/future-clock-changed.mjs
+      - name: Upload changed-test clock deferrals (D10235)
+        if: always() && github.event_name == 'pull_request' && !github.event.pull_request.draft && matrix.part == 'rest'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: future-clock-deferrals-attempt-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/future-clock-deferrals.json
+          if-no-files-found: ignore
+          retention-days: 3
       - name: Collect the delegated Mac test traces
         if: always() && steps.macbook.outputs.delegated == 'true'
         continue-on-error: true
@@ -470,6 +479,15 @@ jobs:
           MACBOOK_WORKER_ENABLED: ${{ vars.MACBOOK_WORKER_ENABLED }}
           CHILD_RUN_ID: ${{ steps.macbook.outputs.child_run_id }}
         run: node scripts/ci/macbook-worker.mjs --cancel-owned
+      # D10250: diagnostic only; the required verdict still comes from the gate jobs.
+      - name: Report draft suite result (D10250)
+        if: ${{ always() && github.event_name == 'pull_request' && github.event.pull_request.draft }}
+        env:
+          SUITE_PART: ${{ matrix.part }}
+          SUITE_RESULT: ${{ job.status }}
+        run: |
+          printf '### Draft suite result\n\n`%s`: **%s**. Diagnostic only; wait for the required verdict.\n' "$SUITE_PART" "$SUITE_RESULT" >> "$GITHUB_STEP_SUMMARY"
+          printf '::notice title=Draft suite result::%s: %s. Diagnostic only; wait for the required verdict.\n' "$SUITE_PART" "$SUITE_RESULT"
 
   # D5608: one dependency and timing artifact per commit, merged from the
   # parts' traces. Advisory: neither `landing` nor `gate` needs it, so its
@@ -1124,6 +1142,18 @@ jobs:
       - name: Narrow signed-in header (fixtures, no preview)
         working-directory: frontend
         run: npx --no-install playwright test -c playwright.config.js tests/e2e/narrow_header_8682.spec.js --retries=0 --trace off
+      # #9278 (D9278): Eadwyn's "/" picker, the Actions button, a module's form from the composer, its receipt and
+      # Choose project at 1440 and 390, light and dark. Synthetic fixtures only, same docs/ pattern as the step above;
+      # no trace is recorded.
+      - name: Eadwyn command picker and Actions (fixtures, no preview)
+        working-directory: frontend
+        run: npx --no-install playwright test -c playwright.config.js tests/e2e/command_picker_9278.spec.js --retries=0 --trace off
+      # #9282 (D9282): the Eadwyn panel's Teams tab and a team room at 1440 and 390, light and dark — the room list,
+      # Send and a refused Send keeping the text, the chat's draft kept on return, a project switch, unreadable and
+      # not-on-this-team rooms. Synthetic fixtures only, same docs/ pattern as the step above; no trace is recorded.
+      - name: Eadwyn Teams tab and team room (fixtures, no preview)
+        working-directory: frontend
+        run: npx --no-install playwright test -c playwright.config.js tests/e2e/teams_9282.spec.js --retries=0 --trace off
       # #8537 (D8537): the public journey at 1440 and 390 — Pricing to sign-up and back to the plan's checkout, a Grow
       # action through sign-in and back, a session that ended back in by the email link. The local Worker in
       # tests/e2e/_helpers.js serves the docs/ built above and keeps the sign-in links in an outbox; no email, no account.
@@ -1179,6 +1209,13 @@ jobs:
           tests/e2e/monitoring_user_analytics.spec.js tests/e2e/calendar_oauth.spec.js tests/e2e/raise_workspaces.spec.js
           tests/e2e/checkout_card_fields_9042.spec.js
           --retries=0 --trace off
+      # #10241: two fixture specs that ran nowhere since #8792 and #8681 closed. Diligence Templates at 320, 390 and
+      # 768 px (the page fits, the region scrolls itself, 44px targets, keyboard, the restricted reader, a long name),
+      # and the browser tab title on cold visits, Back and Forward and public routes. Both serve the docs/ built above
+      # with synthetic API answers; every off-origin request is aborted. No preview, no account, no credentials.
+      - name: Diligence Templates phone and page titles (fixtures, no preview)
+        working-directory: frontend
+        run: npx --no-install playwright test -c playwright.config.js tests/e2e/dd_templates_phone_8792.spec.js tests/e2e/page_titles_8681.spec.js --retries=0 --trace off
       - name: Keep the report and the diffs
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

@@ -21,7 +21,10 @@
 //                  a table, a view, a non-unique index, a column that is
 //                  nullable or has a default, or anything (rows, a unique
 //                  index, a trigger) confined to a table this same release
-//                  creates. The old code never names any of them.
+//                  creates. The old code never names any of them. A table
+//                  counts as created here only when it is proven absent
+//                  before: `CREATE TABLE IF NOT EXISTS` on a table that
+//                  exists, or might, proves nothing.
 //   manual         anything else. Unknown is manual: a statement this module
 //                  does not recognise, a plan it cannot read, or a deployed
 //                  state it could not observe is never treated as safe.
@@ -31,6 +34,7 @@
 // until #7152 acts on it.
 
 import { parseToml } from './branchConfig.mjs';
+import { PLAN_JSON_MARK, PLAN_JSON_VERSION } from './migrationPlan.mjs';
 
 export const CLASSES = Object.freeze(['auto', 'auto-additive', 'manual']);
 
@@ -47,6 +51,14 @@ export const MANUAL_RULES = Object.freeze({
   'unrecognised': 'a statement this classifier does not recognise (unknown is manual)',
   'migration-unreadable': 'a pending migration file could not be read',
   'plan-unreadable': 'the D1 migration plan could not be read',
+  'plan-json-missing': 'the dry run printed no machine-readable plan record (D10467), so only its prose was read',
+  'plan-json-truncated': 'the machine-readable plan record is cut short',
+  'plan-json-malformed': 'the machine-readable plan record is not valid',
+  'plan-json-version': 'the machine-readable plan record has a version this classifier does not read',
+  'plan-mark': 'the plan marks a file applied without running it',
+  'plan-adopt': 'a live apply would adopt columns the Worker already added at runtime (D8936), so the file does not do all it says',
+  'plan-predicted-fail': 'a pending file is predicted to fail when it is applied',
+  'plan-prediction-unknown': 'the live schema was not read, so no pending file\'s outcome is known',
   'do-migration': 'a Durable Object migration: Cloudflare refuses a rollback across it',
   'do-tag-unknown': 'the live Durable Object migration tag could not be read',
   'do-tag-foreign': 'the live Durable Object migration tag is not in this release\'s list',
@@ -189,18 +201,30 @@ export function columnConstraintsSelfContained(def, alsoNew = new Set()) {
  * One statement's verdict: `{ additive: true, kind }` or `{ additive: false, rule }`.
  * `created` is the set of tables this release creates before the statement,
  * and `added` maps a table to the columns this release added to it before.
+ *
+ * `prior` is the set of tables known to exist before this release (see
+ * `tablesIn`), or null when that is not known. `CREATE TABLE IF NOT EXISTS t`
+ * creates nothing when `t` is already there, so it proves a table new only
+ * when `prior` is known and does not hold it. Otherwise the statement is
+ * still additive by itself (`create-table-conditional`), but `t` is NOT added
+ * to `created`: a unique index, a trigger or rows that follow are judged as
+ * changes to a table the previous Worker already writes (#88 of the
+ * 2026-12-13 CI research: the conditional create turned a `unique-index`
+ * release into `auto-additive`). A plain `CREATE TABLE t` fails to apply when
+ * `t` exists, so it is its own proof.
  */
-export function classifyStatement(text, created = new Set(), added = new Map()) {
+export function classifyStatement(text, created = new Set(), added = new Map(), prior = null) {
   const s = String(text).trim();
   let m;
-  if ((m = new RegExp(String.raw`^CREATE\s+(?:TEMP(?:ORARY)?\s+)?TABLE\s+${IFNE}${NAME}`, 'i').exec(s))) {
-    created.add(tableName(m[1]));
+  const create = (raw) => {
+    const conditional = new RegExp(String.raw`\bTABLE\s+IF\s+NOT\s+EXISTS\b`, 'i').test(raw.slice(0, raw.indexOf(m[1])));
+    const table = tableName(m[1]);
+    if (conditional && !created.has(table) && (prior == null || prior.has(table))) return { additive: true, kind: 'create-table-conditional' };
+    created.add(table);
     return { additive: true, kind: 'create-table' };
-  }
-  if ((m = new RegExp(String.raw`^CREATE\s+VIRTUAL\s+TABLE\s+${IFNE}${NAME}`, 'i').exec(s))) {
-    created.add(tableName(m[1]));
-    return { additive: true, kind: 'create-table' };
-  }
+  };
+  if ((m = new RegExp(String.raw`^CREATE\s+(?:TEMP(?:ORARY)?\s+)?TABLE\s+${IFNE}${NAME}`, 'i').exec(s))) return create(s);
+  if ((m = new RegExp(String.raw`^CREATE\s+VIRTUAL\s+TABLE\s+${IFNE}${NAME}`, 'i').exec(s))) return create(s);
   if ((m = new RegExp(String.raw`^CREATE\s+UNIQUE\s+INDEX\s+${IFNE}${NAME}\s+ON\s+${NAME}`, 'i').exec(s))) {
     return created.has(tableName(m[2])) ? { additive: true, kind: 'create-index' } : { additive: false, rule: 'unique-index' };
   }
@@ -237,11 +261,32 @@ export function classifyStatement(text, created = new Set(), added = new Map()) 
 }
 
 /**
+ * The tables a body of SQL creates or renames into being: what "existed
+ * before" means for `classifyMigrations`' `priorTables` when it is fed the
+ * schema baseline and every migration that is not pending. A table dropped
+ * since stays in the set, which errs toward `manual`.
+ */
+export function tablesIn(sql) {
+  const out = new Set();
+  for (const st of sqlStatements(sql)) {
+    let m;
+    if ((m = new RegExp(String.raw`^CREATE\s+(?:(?:TEMP(?:ORARY)?|VIRTUAL)\s+)?TABLE\s+${IFNE}${NAME}`, 'i').exec(st.text))) out.add(tableName(m[1]));
+    else if ((m = new RegExp(String.raw`^ALTER\s+TABLE\s+${NAME}\s+RENAME\s+TO\s+${NAME}`, 'i').exec(st.text))) out.add(tableName(m[2]));
+  }
+  return out;
+}
+
+/**
  * Every pending migration, in apply order. `files` are `{ name, sql }`, and
  * `sql: null` means the file could not be read. Returns the blocking reasons
  * (with file and line) and the additive statements seen.
+ *
+ * `priorTables` names the tables that existed before these files (an
+ * iterable), or is null when nobody could say: then no `CREATE TABLE IF NOT
+ * EXISTS` proves its table new.
  */
-export function classifyMigrations(files) {
+export function classifyMigrations(files, { priorTables = null } = {}) {
+  const prior = priorTables == null ? null : new Set([...priorTables].map(tableName));
   const created = new Set();
   const added = new Map();
   const reasons = [];
@@ -252,7 +297,7 @@ export function classifyMigrations(files) {
       continue;
     }
     for (const st of sqlStatements(f.sql)) {
-      const v = classifyStatement(st.text, created, added);
+      const v = classifyStatement(st.text, created, added, prior);
       const where = { file: f.name, line: st.line, statement: st.text.slice(0, 160) };
       if (v.additive) additive.push({ kind: v.kind, ...where });
       else reasons.push({ rule: v.rule, ...where, text: MANUAL_RULES[v.rule] });
@@ -279,6 +324,84 @@ export function pendingFromPlan(log) {
     if (m[1] === 'apply') pending.push(m[2]);
   }
   return pending;
+}
+
+const PLAN_ACTIONS = new Set(['apply', 'skip', 'mark']);
+const PLAN_PREDICTIONS = new Set(['apply', 'adopt', 'fail', 'unknown']);
+const PLAN_FILE = /^[\w.-]+\.sql$/;
+
+/** The reason a plan record is not one this classifier reads, or null. */
+function planRecordProblem(rec) {
+  if (!rec || typeof rec !== 'object' || Array.isArray(rec)) return 'plan-json-malformed';
+  if (!('version' in rec)) return 'plan-json-malformed';
+  if (rec.version !== PLAN_JSON_VERSION) return 'plan-json-version';
+  if (typeof rec.database !== 'string' || !rec.database || typeof rec.generatedAt !== 'string' || !rec.generatedAt) return 'plan-json-malformed';
+  if (!Array.isArray(rec.rows) || !Number.isInteger(rec.rowCount) || rec.rowCount < 0) return 'plan-json-malformed';
+  if (rec.rows.length !== rec.rowCount) return 'plan-json-truncated';
+  const seen = new Set();
+  for (const r of rec.rows) {
+    if (!r || typeof r !== 'object' || !PLAN_ACTIONS.has(r.action)) return 'plan-json-malformed';
+    if (typeof r.file !== 'string' || !PLAN_FILE.test(r.file) || seen.has(r.file)) return 'plan-json-malformed';
+    if (typeof r.checksum !== 'string' || !r.checksum) return 'plan-json-malformed';
+    if (r.action === 'apply' && !PLAN_PREDICTIONS.has(r.prediction)) return 'plan-json-malformed';
+    seen.add(r.file);
+  }
+  return null;
+}
+
+/**
+ * The pending files of `migrate-d1.mjs --remote --dry-run`, from the plan
+ * record it prints (D10467), with the reasons that plan alone makes the
+ * release manual. Returns `{ source, pending, reasons, record }`:
+ *
+ *   source   'json' (the record was read), 'text' (no record: the prose rows
+ *            were read by `pendingFromPlan`, as before) or 'none' (no log)
+ *   pending  the files in apply order that are not skipped, or null when the
+ *            plan cannot be read
+ *   reasons  `[{ rule, file }]`, each rule in MANUAL_RULES
+ *
+ * A readable plan with `mark` or adopt rows, a predicted failure or an
+ * unknown prediction still lists its pending files (so their statements are
+ * classified), and names each such row as a reason.
+ */
+export function planFromLog(log) {
+  if (log == null || !String(log).trim()) return { source: 'none', pending: null, reasons: [], record: null };
+  const text = String(log);
+  const marked = text.split('\n').filter((l) => l.startsWith(PLAN_JSON_MARK));
+  if (marked.length === 0) {
+    return { source: 'text', pending: pendingFromPlan(text), reasons: [{ rule: 'plan-json-missing', file: null }], record: null };
+  }
+  const bad = (rule) => ({ source: 'json', pending: null, reasons: [{ rule, file: null }], record: null });
+  if (marked.length > 1) return bad('plan-json-malformed');
+  const body = marked[0].slice(PLAN_JSON_MARK.length).trimEnd();
+  if (!body.endsWith('}')) return bad('plan-json-truncated');
+  let rec;
+  try { rec = JSON.parse(body); } catch { return bad('plan-json-malformed'); }
+  const problem = planRecordProblem(rec);
+  if (problem) return bad(problem);
+  if (/would REFUSE|No plan can be made/.test(text)) return { source: 'json', pending: null, reasons: [], record: rec };
+  const pending = [];
+  const reasons = [];
+  for (const r of rec.rows) {
+    if (r.action === 'skip') continue;
+    pending.push(r.file);
+    if (r.action === 'mark') reasons.push({ rule: 'plan-mark', file: r.file });
+    else if (r.prediction === 'adopt') reasons.push({ rule: 'plan-adopt', file: r.file });
+    else if (r.prediction === 'fail') reasons.push({ rule: 'plan-predicted-fail', file: r.file });
+    else if (r.prediction === 'unknown') reasons.push({ rule: 'plan-prediction-unknown', file: r.file });
+  }
+  return { source: 'json', pending, reasons, record: rec };
+}
+
+/**
+ * `classifyRelease`'s result with the plan's own reasons added (from
+ * `planFromLog`). Any one makes the release manual; the pending files and the
+ * statement reasons already in the result are kept.
+ */
+export function withPlanReasons(result, reasons = []) {
+  if (!reasons.length) return result;
+  const extra = reasons.map((x) => ({ rule: x.rule, file: x.file ?? null, line: null, text: MANUAL_RULES[x.rule] }));
+  return { ...result, class: 'manual', reasons: [...extra, ...result.reasons] };
 }
 
 // ── wrangler.toml ─────────────────────────────────────────────────────────
@@ -374,15 +497,17 @@ export function pendingDoTags(candidateTags, deployedTag) {
  *   deployed      `reduceVersion(...)` of the live version, or null
  *   deployedTag   the live Durable Object migration tag, or null if unknown
  *   previous      `previousVersion(...)`
+ *   priorTables   the tables that existed before the pending files, or null
+ *                 if unknown (then a conditional create proves nothing)
  */
-export function classifyRelease({ plan, migrations = [], candidate, deployed, deployedTag, previous }) {
+export function classifyRelease({ plan, migrations = [], candidate, deployed, deployedTag, previous, priorTables = null }) {
   const reasons = [];
   const add = (rule, extra = {}) => reasons.push({ rule, file: null, line: null, ...extra, text: extra.text ?? MANUAL_RULES[rule] });
 
   let additive = [];
   if (plan == null) add('plan-unreadable');
   else {
-    const m = classifyMigrations(migrations);
+    const m = classifyMigrations(migrations, { priorTables });
     reasons.push(...m.reasons);
     additive = m.additive;
   }

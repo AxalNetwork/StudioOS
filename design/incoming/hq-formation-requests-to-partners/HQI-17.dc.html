@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Requests to partners · empty and states</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:var(--vt)}a:hover{color:var(--ink)}
+.r{font-family:'Space Grotesk',system-ui,sans-serif;color:var(--ink);background:var(--bg);font-size:13px;line-height:1.45;box-sizing:border-box}
+.mo{font-family:'Roboto Mono',monospace;font-variant-numeric:tabular-nums}
+.eye{font-family:'Roboto Mono',monospace;font-size:10.5px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--mu)}
+.btn{display:inline-flex;align-items:center;gap:6px;min-height:32px;padding:0 13px;border-radius:9px;border:1px solid var(--hair2);background:var(--card);color:var(--ink);font:700 12.5px 'Space Grotesk',sans-serif;text-decoration:none;cursor:pointer;white-space:nowrap}
+.btn.p{background:#7c3aed;border-color:#7c3aed;color:#fff}.btn[aria-disabled="true"]{opacity:.55;cursor:not-allowed}
+.tg{display:inline-flex;align-items:center;gap:5px;padding:1px 8px;border-radius:999px;font-size:11px;font-weight:700;border:1px solid;white-space:nowrap}
+.tg.aw{color:var(--amT);background:var(--amBg);border:1.5px dashed var(--amD)}.tg.ok{color:var(--pos);background:var(--posBg);border-color:var(--posE)}.tg.bad{color:var(--neg);background:var(--negBg);border-color:var(--negE)}.tg.ro{color:var(--ink);background:var(--raised);border:1.5px solid var(--ink)}
+.nt{display:flex;gap:10px;align-items:flex-start;padding:11px 13px;border-radius:10px;font-size:12.5px;border:1px solid var(--hair);background:var(--raised)}
+.nt .ic{width:20px;height:20px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-weight:800;font-size:11px;flex:none;border:1.5px solid currentColor}
+.nt.am{background:var(--amBg);border-color:var(--amE);color:var(--amT)}.nt.rd{background:var(--negBg);border-color:var(--negE);color:var(--neg)}.nt.gr{background:var(--posBg);border-color:var(--posE);color:var(--pos)}
+.mk{font-family:'Roboto Mono',monospace;font-size:10.5px;font-weight:700;color:var(--vt);border:1.5px dashed #7c3aed;border-radius:6px;padding:1px 6px;white-space:nowrap}
+table{border-collapse:collapse;width:100%}td{padding:10px 12px;border-top:1px solid var(--hair);vertical-align:middle;font-size:12.5px}
+.card{background:var(--card);border:1px solid var(--hair);border-radius:12px;display:flex;flex-direction:column}.mu{color:var(--mu)}.na{color:var(--mu);font-style:italic}
+.pn{display:flex;flex-direction:column;gap:10px;min-width:0}.cap{font-family:'Roboto Mono',monospace;font-size:11px;font-weight:700;color:var(--mu)}
+.hd{padding:14px 16px 10px;display:flex;justify-content:space-between;align-items:center;gap:10px}.hd h2{margin:0;font-size:15px;font-weight:800}.bx{padding:0 16px 14px;display:flex;flex-direction:column;gap:10px}
+.sk{background:var(--skel);border-radius:6px;height:12px}
+</style>
+</helmet>
+<div class="r" style="--bg:#f4f3f7;--card:#ffffff;--raised:#f8f7fb;--ink:#18181b;--mu:#5f5a6b;--hair:#e7e5ee;--hair2:#d3d0dc;--vi:#7c3aed;--vt:#6d28d9;--lav:#f3effe;--lavE:#ddd2fb;--pos:#047857;--posBg:#ecfdf5;--posE:#a7f3d0;--neg:#b91c1c;--negBg:#fef2f2;--negE:#fecaca;--amT:#92400e;--amBg:#fffbeb;--amE:#fcd34d;--amD:#d97706;--skel:#ebe9f1;width:1240px;height:1300px;overflow:hidden;padding:40px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:32px 40px;align-content:start">
+
+<div class="pn"><span class="cap">Empty</span>
+<section class="card" aria-labelledby="e1"><div class="hd"><h2 id="e1">Requests to partners</h2></div>
+<div class="bx"><div style="border:1.5px dashed var(--hair2);border-radius:10px;padding:18px 16px;display:flex;flex-direction:column;gap:4px"><b><span aria-hidden="true">∅ </span>No requests to partners on this case.</b><span class="mu" style="font-size:12.5px">A request is recorded when a firm is replaced, a founder withdraws consent, or the case is closed.</span></div></div>
+</section></div>
+
+<div class="pn"><span class="cap">Loading</span>
+<section class="card" aria-labelledby="e2" aria-busy="true"><div class="hd"><h2 id="e2">Requests to partners</h2><span class="mu" style="font-size:12px">Loading requests…</span></div>
+<div class="bx" aria-hidden="true">
+<div style="display:grid;grid-template-columns:1.2fr 1fr .9fr .7fr .9fr;gap:14px;align-items:center"><div class="sk"></div><div class="sk"></div><div class="sk" style="height:18px;border-radius:999px"></div><div class="sk"></div><div class="sk" style="height:28px;border-radius:9px"></div></div>
+<div style="display:grid;grid-template-columns:1.2fr 1fr .9fr .7fr .9fr;gap:14px;align-items:center"><div class="sk"></div><div class="sk"></div><div class="sk" style="height:18px;border-radius:999px"></div><div class="sk"></div><div class="sk" style="height:28px;border-radius:9px"></div></div>
+<div style="display:grid;grid-template-columns:1.2fr 1fr .9fr .7fr .9fr;gap:14px;align-items:center"><div class="sk"></div><div class="sk"></div><div class="sk" style="height:18px;border-radius:999px"></div><div class="sk"></div><div class="sk" style="height:28px;border-radius:9px"></div></div>
+</div></section></div>
+
+<div class="pn"><span class="cap">Unreadable</span>
+<section class="card" aria-labelledby="e3"><div class="hd"><h2 id="e3">Requests to partners</h2><span class="tg bad"><span aria-hidden="true">!</span>Unreadable</span></div>
+<div class="bx"><div class="nt rd" role="alert"><span class="ic" aria-hidden="true">!</span><div style="flex:1"><b>The requests to partners could not be read.</b> That is not a sign that there are none.</div><button type="button" class="btn">↻ Try again</button></div>
+<span class="mu" style="font-size:12px">The rest of the case page still works.</span></div>
+</section></div>
+
+<div class="pn"><span class="cap">Refused · Not your case (HFC02B, signed in as Admin B)</span>
+<section class="card" aria-labelledby="e4"><div class="hd"><h2 id="e4">Requests to partners</h2><span class="tg ro"><span aria-hidden="true">⊘</span>Not your case</span></div>
+<div class="bx"><div class="nt"><span class="ic" aria-hidden="true">⊘</span><div style="flex:1"><b>Only the HQ owner, Admin A, or a Super Admin sees these requests.</b> No request is listed or sent from your account.</div><button type="button" class="btn p">Ask Admin A</button></div></div>
+</section></div>
+
+<div class="pn"><span class="cap">Send result · already sent by another admin</span>
+<section class="card" aria-labelledby="e5"><div class="hd"><h2 id="e5">Requests to partners</h2></div>
+<div class="bx" style="padding-bottom:6px"><div class="nt" role="status"><span class="ic" aria-hidden="true">i</span><div><b>Another admin already sent this request on [date].</b> The row now shows it as Sent; nothing was sent twice.</div></div></div>
+<table><tbody><tr><td style="padding-left:16px"><b>Deletion request</b></td><td>[Partner firm B]</td><td><span class="tg ok"><span aria-hidden="true">✓</span>Sent</span></td><td>Sent <span class="mo">[date]</span></td><td class="na">Not acknowledged yet</td></tr></tbody></table>
+</section></div>
+
+<div class="pn"><span class="cap">Send result · delivery failed</span>
+<section class="card" aria-labelledby="e6"><div class="hd"><h2 id="e6">Requests to partners</h2></div>
+<div class="bx" style="padding-bottom:6px"><div class="nt rd" role="alert"><span class="ic" aria-hidden="true">!</span><div style="flex:1"><b>Not sent. Try again.</b> The firm received nothing.</div><button type="button" class="btn">↻ Try again</button></div></div>
+<table><tbody><tr><td style="padding-left:16px"><b>Deletion request</b></td><td>[Partner firm B]</td><td><span class="tg aw"><span aria-hidden="true">◷</span>Awaiting counsel</span></td><td class="na">Not sent</td><td class="na">Not acknowledged yet</td></tr></tbody></table>
+</section></div>
+
+<div class="pn"><span class="cap">Send result · step-up cancelled</span>
+<section class="card" aria-labelledby="e7"><div class="hd"><h2 id="e7">Requests to partners</h2></div>
+<div class="bx" style="padding-bottom:6px"><div class="nt" role="status"><span class="ic" aria-hidden="true">i</span><div><b>Nothing was sent.</b> You cancelled the authenticator check.</div></div></div>
+<table><tbody><tr><td style="padding-left:16px"><b>Deletion request</b></td><td>[Partner firm B]</td><td><span class="tg aw"><span aria-hidden="true">◷</span>Awaiting counsel</span></td><td class="na">Not sent</td><td style="text-align:right;padding-right:16px"><a href="HQI-16.dc.html" class="btn">Preview</a></td></tr></tbody></table>
+</section></div>
+
+<div class="pn" style="grid-column:1 / -1"><span class="cap">A closed case still lists and sends its requests</span>
+<section class="card" aria-labelledby="e8"><div class="hd"><div style="display:flex;flex-direction:column;gap:2px"><span class="eye">[Case FC-0000] · <span style="color:var(--ink)">Closed on [date]</span></span><h2 id="e8">Requests to partners</h2></div></div>
+<table><tbody>
+<tr><td style="padding-left:16px"><b>Return request</b></td><td>[Partner firm A]</td><td><span class="tg aw"><span aria-hidden="true">◷</span>Awaiting counsel</span></td><td>Recorded <span class="mo">[date]</span></td><td style="text-align:right;padding-right:16px"><div style="display:flex;gap:6px;justify-content:flex-end"><a href="HQI-16.dc.html" class="btn">Preview</a><button type="button" class="btn p">Send</button></div></td></tr>
+<tr><td style="padding-left:16px"><b>Deletion request</b></td><td>[Partner firm A]</td><td><span class="tg ok"><span aria-hidden="true">✓</span>Sent</span></td><td>Sent <span class="mo">[date]</span></td><td style="text-align:right;padding-right:16px">Acknowledged <span class="mo">[date]</span></td></tr>
+</tbody></table>
+<p class="mu" style="margin:0;padding:10px 16px 14px;font-size:12px">Drawn with the wording approved. Until then, Send is unavailable here as on an open case.</p>
+</section></div>
+
+<p class="mu" style="grid-column:1 / -1;margin:0;font-size:12px;display:flex;gap:8px;align-items:center;flex-wrap:wrap">Awaiting counsel (amber, dashed, ◷), Sent (green, solid, ✓) and Unreadable (red, !) each carry a word and a glyph. <span class="mk">◇ #10171 · send refuses a second send; the row refreshes</span></p>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1240,"height":1300}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

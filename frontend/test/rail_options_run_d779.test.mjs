@@ -95,7 +95,9 @@ test('each draft option is a zone draft band whose Accept writes no other record
     assert.doesNotMatch(entry, /\n\s+accept:/, `${o.key}: ${o.surface}'s Accept writes a record`);
   }
   // The run itself writes the draft and nothing else.
-  assert.deepEqual([...new Set(writes(handler('post', '/drafts')))], ['research_zone_drafts']);
+  // D9805: a Client prep run also records, beside its draft, the brief notes it read (research_zone_draft_notes,
+  // in the same batch); that snapshot is part of the draft, not a record of its own. Accept still writes only the draft.
+  assert.deepEqual([...new Set(writes(handler('post', '/drafts')))], ['research_zone_drafts', 'research_zone_draft_notes']);
 });
 
 // D6888: the statement's cover note is a card that keeps nothing (no Accept, no stored row); its run is

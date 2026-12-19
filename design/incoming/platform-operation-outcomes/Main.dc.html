@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Operation outcomes · read me</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#065f46}a:hover{color:#047857}
+.om{--sg:'Space Grotesk',system-ui,sans-serif;--mo:'Roboto Mono',ui-monospace,monospace;font:13px/1.45 var(--sg);color:var(--ink);background:var(--bg);font-variant-numeric:tabular-nums;position:relative;overflow:hidden;box-sizing:border-box}
+.lt{--bg:#f4f4f3;--card:#fff;--raised:#f8f8f7;--ink:#18181b;--mu:#5f6368;--hair:#e7e7e4;--hair2:#bdbdb7;--vi:#047857;--vt:#065f46;--lav:#ecfdf5;--pos:#047857;--posBg:#ecfdf5;--posE:#a7f3d0;--neg:#b91c1c;--negBg:#fef2f2;--negE:#fecaca;--amT:#92400e;--amBg:#fffbeb;--amE:#f5c451;--pt:#6d28d9;--ptBg:#f5f3ff;--ptE:#a78bfa;--fq:#92400e;--fqBg:#fffbeb;--fqE:#f59e0b;--dim:rgba(24,24,27,.45)}
+.dk{--bg:#0b1220;--card:#111827;--raised:#1a2332;--ink:#e5e7eb;--mu:#a3abb8;--hair:#273244;--hair2:#4b5870;--vi:#34d399;--vt:#6ee7b7;--lav:rgba(52,211,153,.12);--pos:#34d399;--posBg:rgba(52,211,153,.1);--posE:rgba(52,211,153,.45);--neg:#fca5a5;--negBg:rgba(248,113,113,.12);--negE:rgba(248,113,113,.5);--amT:#fcd34d;--amBg:rgba(245,158,11,.12);--amE:rgba(245,158,11,.55);--pt:#c4b5fd;--ptBg:rgba(167,139,250,.12);--ptE:#8b7bd8;--fq:#fcd34d;--fqBg:rgba(245,158,11,.12);--fqE:#d99a1e;--dim:rgba(3,7,18,.7)}
+.om *{box-sizing:border-box}.om h1,.om h2,.om h3,.om p,.om ul,.om ol,.om dl,.om dd{margin:0;padding:0}.om ul,.om ol{list-style:none}
+.om a{color:var(--vt);font-weight:700;text-decoration:none}.om a:hover{text-decoration:underline}.om :focus-visible,.om .fv{outline:2px solid var(--vi);outline-offset:2px}
+.mo{font-family:var(--mo)}.mu{color:var(--mu)}.eye{font:700 10px var(--mo);letter-spacing:.07em;text-transform:uppercase;color:var(--mu)}
+.sd a{display:flex;align-items:center;min-height:34px;padding:0 12px;margin:0 8px;border-radius:9px;font-size:13px;font-weight:600;color:var(--ink)}.sd a[aria-current=page]{background:var(--lav);color:var(--vt);font-weight:800}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:32px;padding:0 13px;border-radius:9px;font:700 12.5px var(--sg);white-space:nowrap;border:1px solid var(--hair2);background:var(--card);color:var(--ink);cursor:pointer;text-decoration:none}.om a.btn{color:var(--ink)}.om .btn.p,.om a.btn.p{background:var(--ink);border-color:var(--ink);color:var(--card)}.om .btn.off{background:var(--raised);border-style:dashed;color:var(--mu);cursor:not-allowed}
+.c{display:inline-flex;align-items:center;gap:5px;padding:1px 8px;border-radius:999px;font:700 11px/1.6 var(--sg);white-space:nowrap;border:1px solid var(--hair2);background:var(--raised);color:var(--mu)}.c.ok{color:var(--pos);background:var(--posBg);border-color:var(--posE)}.c.am{color:var(--amT);background:var(--amBg);border-color:var(--amE)}.c.bad{color:var(--neg);background:var(--negBg);border-color:var(--negE)}
+.c.nr{background:transparent;border-style:dotted;border-width:1.5px}.c.unk{background:var(--card);color:var(--ink)}.c.ua{background:transparent;border:3px double var(--hair2);color:var(--ink)}.c.ur{background:var(--card);border-style:dashed;border-width:1.5px;color:var(--ink)}.c.dn{background:var(--raised);border-color:var(--ink);color:var(--ink);border-radius:5px}.c.st{background:transparent;border-style:dashed;border-width:1.5px;border-color:var(--amE);color:var(--amT)}.c.z{background:var(--card);color:var(--ink);border-color:var(--ink)}
+.pt{display:inline-flex;align-items:center;gap:4px;font:700 10.5px var(--mo);color:var(--pt);background:var(--ptBg);border:1px dashed var(--ptE);border-radius:6px;padding:1px 6px;white-space:nowrap}.fq{display:inline-flex;align-items:center;gap:4px;font:700 10.5px var(--mo);color:var(--fq);background:var(--fqBg);border:1px dashed var(--fqE);border-radius:6px;padding:1px 6px;white-space:nowrap}
+.cd{background:var(--card);border:1px solid var(--hair);border-radius:12px;padding:16px 18px;display:flex;flex-direction:column;gap:12px;min-width:0}
+.tb{width:100%;border-collapse:collapse;font-size:12.5px}.tb th{text-align:left;font:700 10px var(--mo);letter-spacing:.07em;text-transform:uppercase;color:var(--mu);padding:8px 10px;border-bottom:1px solid var(--hair);white-space:nowrap}.tb td{padding:10px;border-bottom:1px solid var(--hair);vertical-align:top}.tb .n{text-align:right;font-family:var(--mo);white-space:nowrap}.tb small{display:block;color:var(--mu);font-size:11.5px}
+.om .ann{border:1px dashed var(--ptE);border-radius:10px;padding:10px 12px;font:500 11px/1.5 var(--mo);color:var(--pt);display:flex;flex-direction:column;gap:3px}
+</style>
+</helmet>
+<div class="om lt" style="width:1440px;height:1040px;padding:44px 52px;display:flex;flex-direction:column;gap:22px">
+  <header style="display:flex;flex-direction:column;gap:8px">
+    <span class="eye">HQ · Platform › Overview · #10663 · part of #10610 · extends Platform v2 and Capacity and Incidents (D4860)</span>
+    <h1 style="font-size:30px;font-weight:800;letter-spacing:-.02em">Operation outcomes: did the user get a correct, authorized result, and did a withdrawal really remove access?</h1>
+    <p style="font-size:14px;color:var(--mu);max-width:1180px;line-height:1.55">HQ platform health gains packet and release rows with a time window, sample size, correctness and latency. A redacted sequence expands to show the phase causing delay. Unavailable telemetry, partial withdrawal, mitigated and recovered views expose no user data. Same shell, tokens, Space Grotesk and Roboto Mono, chips and freshness lines as the landed Platform v2 canvases. Names, records, ids and builds are in [brackets]; every figure and time on these boards is fictional sample data that agrees across the boards.</p>
+    <p class="mo" style="font-size:12px;color:var(--mu)">Sample now: Fri 18 Dec 2026, 10:40 UTC · window last 7 days · build [b-1218.2] · Super Admin [Iris Chen]</p>
+  </header>
+  <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px">
+    <section class="cd" aria-labelledby="mk">
+      <h2 id="mk" style="font-size:15px;font-weight:800">Markers (not product copy)</h2>
+      <p style="display:flex;gap:8px;align-items:flex-start"><span class="pt">◇ #10663</span><span>Backend work not on main, citing the issue that owns it.</span></p>
+      <p style="display:flex;gap:8px;align-items:flex-start"><span class="fq">⚑ Q1 A</span><span>An owner question, drawn as option A. Answers go on #10663.</span></p>
+      <p style="display:flex;gap:8px;align-items:flex-start"><span class="ann" style="padding:2px 8px">Accessibility</span><span>Focus, keyboard and screen-reader notes.</span></p>
+      <h3 class="eye" style="margin-top:4px">Owner questions</h3>
+      <ul style="display:flex;flex-direction:column;gap:6px;font-size:12.5px">
+        <li><span class="fq">⚑ Q1 A</span> Smallest sample that reports a p95: A [20] operations; fewer shows the slowest instead.</li>
+        <li><span class="fq">⚑ Q2 A</span> Observation period before recovery may be recorded: A [2 h] after mitigation.</li>
+        <li><span class="fq">⚑ Q3 A</span> Default window: A 7 days (24 hours and 30 days one click away).</li>
+        <li><span class="fq">⚑ Q4 A</span> Unreadable is shown for a record that exists but cannot be parsed, distinct from D5129’s Unavailable for a failed read.</li>
+      </ul>
+    </section>
+    <section class="cd" aria-labelledby="sv">
+      <h2 id="sv" style="font-size:15px;font-weight:800">States on these boards: D5129 states plus outcome labels</h2>
+      <ul style="display:grid;grid-template-columns:auto minmax(0,1fr);gap:5px 10px;align-items:center;font-size:12px">
+        <li style="display:contents"><span class="c ok"><span aria-hidden="true">✓</span> Correct</span><span>Saved, authorized, every tool step ran.</span></li>
+        <li style="display:contents"><span class="c ok"><span aria-hidden="true">◌</span> Correct · absence explained</span><span>Permitted evidence was absent and said so.</span></li>
+        <li style="display:contents"><span class="c bad"><span aria-hidden="true">✕</span> Failed</span><span>Even when HTTP said 200.</span></li>
+        <li style="display:contents"><span class="c unk"><span aria-hidden="true">?</span> Unknown</span><span>Telemetry missing for that operation.</span></li>
+        <li style="display:contents"><b class="mo" style="font-size:13px;padding-left:8px">0</b><span>A measured 0 is a Value: the figure, no chip.</span></li>
+        <li style="display:contents"><span class="c nr"><span aria-hidden="true">–</span> Not recorded</span><span>Nothing written for the window.</span></li>
+        <li style="display:contents"><span class="c ua"><span aria-hidden="true">⌁</span> Unavailable</span><span>The read failed; retry.</span></li>
+        <li style="display:contents"><span class="c ur"><span aria-hidden="true">!</span> Unreadable</span><span>A record exists but cannot be parsed. <span class="fq">⚑ Q4 A</span></span></li>
+        <li style="display:contents"><span class="c dn"><span aria-hidden="true">⊘</span> Refused</span><span>Your role may not read it (the prompt’s denied).</span></li>
+        <li style="display:contents"><span class="c st"><span aria-hidden="true">◷</span> Stale</span><span>Last good read is older than its cadence.</span></li>
+        <li style="display:contents"><span class="c am"><span aria-hidden="true">◑</span> Partial</span><span>Some audiences confirmed, not all.</span></li>
+        <li style="display:contents"><span class="c" style="background:var(--card);color:var(--neg);border:1.5px solid var(--neg);border-radius:5px"><span aria-hidden="true">✕</span> Not verified</span><span>A probe could not confirm loss of access.</span></li>
+      </ul>
+    </section>
+    <nav class="cd" aria-labelledby="bi">
+      <h2 id="bi" style="font-size:15px;font-weight:800">Boards</h2>
+      <ol style="display:flex;flex-direction:column;gap:5px;font-size:12.5px">
+        <li><a href="OM01.dc.html">OM-01 Overview with operation outcomes</a></li>
+        <li><a href="OM02.dc.html">OM-02 Packet assembly, sequence expanded</a></li>
+        <li><a href="OM03.dc.html">OM-03 Release withdrawal, partial</a></li>
+        <li><a href="OM04.dc.html">OM-04 Telemetry unavailable</a></li>
+        <li><a href="OM05.dc.html">OM-05 Incident mitigated</a></li>
+        <li><a href="OM06.dc.html">OM-06 Incident recovered</a> · <a href="OM01R.dc.html">OM-06 R overview after recovery</a></li>
+        <li><a href="OM07.dc.html">OM-07 30-day observation plan</a></li>
+        <li><a href="OM01D.dc.html">OM-01 D to OM-07 D · the same flow in dark</a></li>
+        <li><a href="P01.dc.html">OM-21 to OM-27 and OM-26 R · the 390 flow</a> · <a href="P01D.dc.html">dark</a></li>
+        <li><a href="OM08.dc.html">OM-08 States</a> · <a href="OM08D.dc.html">dark</a></li>
+        <li><a href="OM09.dc.html">OM-09 Focus order and keyboard</a></li>
+        <li><a href="OM10.dc.html">OM-10 Missing data contracts and handoff</a></li>
+      </ol>
+    </nav>
+  </div>
+  <section class="cd" aria-labelledby="st" style="flex-direction:row;gap:28px">
+    <div style="display:flex;flex-direction:column;gap:6px;flex:1">
+      <h2 id="st" style="font-size:15px;font-weight:800">One sample story, every board</h2>
+      <p style="font-size:12.5px;line-height:1.55">Packet assembly, 7 days: <b class="mo">412</b> attempts, telemetry on <b class="mo">400</b> (97.1%), <b class="mo">12</b> Unknown. Of the 400: <b class="mo">348</b> correct + <b class="mo">23</b> correct with absence explained = <b class="mo">371</b> (92.8%); <b class="mo">29</b> failed = 14 retrieval failed + 6 tool step omitted + 9 result not saved; 21 of the 29 answered HTTP 200. p95 <b class="mo">51.0 s</b> against a proposed 45 s.</p>
+      <p style="font-size:12.5px;line-height:1.55">Release publish: <b class="mo">38</b>, all with telemetry; 37 correct, 1 wrong revision; p95 <b class="mo">8.2 s</b> against 10 s. Release withdrawal: <b class="mo">3</b>; 2 verified loss of access, 1 partial ([r-0192], 2 of 3 audience groups confirmed). Incident [INC-0412], retrieval failures, mitigated 08:47 UTC, recovered 10:52 UTC.</p>
+    </div>
+    <p class="ann" style="width:380px;flex:none">Nothing here is implemented. Owner review, then design/incoming, before any UI work (#10663 handoff). This canvas authorizes no live change, message or deployment.</p>
+  </section>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1040}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

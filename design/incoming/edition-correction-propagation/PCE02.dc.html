@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Passage comparison</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:var(--vdeep)}a:hover{color:var(--ink)}
+.r{font-family:'Space Grotesk',system-ui,sans-serif;color:var(--ink);background:var(--bg);font-size:13px;line-height:1.45;box-sizing:border-box;overflow:hidden}.r *{box-sizing:border-box}.r :focus-visible{outline:2px solid var(--vio);outline-offset:2px}
+.mo{font-family:'Roboto Mono',monospace;font-variant-numeric:tabular-nums}.mu{color:var(--mut)}.card{background:var(--card);border:1px solid var(--line);border-radius:12px}.eye{font-family:'Roboto Mono',monospace;font-size:10.5px;font-weight:600;letter-spacing:.07em;text-transform:uppercase;color:var(--mut)}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:32px;padding:0 13px;border-radius:9px;border:1px solid var(--line2);background:var(--card);color:var(--ink);font:700 12.5px 'Space Grotesk',sans-serif;text-decoration:none;cursor:pointer;white-space:nowrap}.btn:hover{color:var(--ink)}.btn.p{background:#7c3aed;border-color:#7c3aed;color:#fff}.btn.off{background:var(--raised);border:1.5px dashed var(--line2);color:var(--mut);cursor:not-allowed}
+.ib{display:inline-flex;align-items:center;justify-content:center;width:36px;height:36px;flex:none;border-radius:9px;border:1px solid var(--line);background:var(--card);color:var(--ink);padding:0;font:700 13px 'Space Grotesk',sans-serif}
+.tg{display:inline-flex;align-items:center;gap:5px;padding:1px 8px 1px 6px;border-radius:999px;font-size:11px;font-weight:700;line-height:1.6;border:1px solid;white-space:nowrap;font-style:normal}
+.tg.am{color:var(--ambT);background:var(--ambF);border-color:var(--ambE)}.tg.ok{color:var(--pos);background:var(--posT);border-color:var(--pos)}.tg.no{color:var(--body);background:var(--chip);border-color:var(--line2)}.tg.nr{color:var(--mut);background:transparent;border-style:dashed;border-color:var(--mut);font-style:italic}.tg.ng{color:var(--neg);background:var(--negT);border-color:var(--negE)}.tg.ur{color:var(--neg);background:transparent;border:1.5px dotted var(--neg)}.tg.dn{color:var(--ink);background:var(--raised);border:1.5px solid var(--ink)}.tg.lv{color:var(--vdeep);background:var(--lav);border-color:var(--lavE)}.tg.sl{color:var(--ambT);background:transparent;border:1.5px dashed var(--ambE)}.tg.rq{color:var(--ambT);background:var(--ambF);border:1.5px solid var(--ambT)}
+.nt{display:flex;gap:10px;align-items:flex-start;padding:11px 13px;border-radius:10px;font-size:12.5px;border:1px solid var(--line);background:var(--raised)}.nt .ic{width:20px;height:20px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-weight:800;font-size:11px;flex:none;border:1.5px solid currentColor}.nt.am{background:var(--ambF);border-color:var(--ambE);color:var(--ambT)}.nt.ng{background:var(--negT);border-color:var(--negE);color:var(--neg)}
+.mk{font-family:'Roboto Mono',monospace;font-size:10.5px;font-weight:700;color:var(--vdeep);border:1.5px dashed var(--vio);border-radius:6px;padding:1px 6px;white-space:nowrap}.fl{font-family:'Roboto Mono',monospace;font-size:10.5px;font-weight:700;color:var(--ambT);background:var(--ambF);border:1.5px solid var(--ambT);border-radius:6px;padding:1px 6px;white-space:nowrap}
+.nav a{display:flex;align-items:center;min-height:34px;padding:0 10px;border-radius:9px;color:var(--body);text-decoration:none;font-weight:600;font-size:13px}.nav a[aria-current]{background:var(--lav);color:var(--vdeep);font-weight:800}
+.strip a{display:inline-flex;align-items:center;color:var(--mut);text-decoration:none;font-weight:600;font-size:13px;border-bottom:2px solid transparent}.strip a[aria-current]{color:var(--ink);font-weight:800;border-color:var(--vio)}
+.tb{width:100%;border-collapse:collapse;font-size:12.5px;table-layout:fixed}.tb th{text-align:left;font:600 10.5px 'Roboto Mono',monospace;letter-spacing:.06em;text-transform:uppercase;color:var(--mut);padding:8px 10px;border-bottom:1px solid var(--line);white-space:nowrap}.tb td{padding:9px 10px;border-bottom:1px solid var(--line);vertical-align:top}.tb tr:last-child td{border-bottom:0}
+.cl{display:flex;flex-direction:column;align-items:flex-start;gap:3px;text-decoration:none;color:var(--ink);border-radius:6px}.cl .mo{font-size:10.5px;color:var(--body);white-space:nowrap}
+dl{margin:0;display:grid;grid-template-columns:104px minmax(0,1fr);gap:7px 12px;font-size:12.5px}dt{color:var(--mut)}dd{margin:0;font-weight:600}.sr{position:absolute;width:1px;height:1px;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}input::placeholder{color:var(--mut);opacity:1}
+</style>
+</helmet>
+<div class="r" style="{{rootSt}}">
+<aside aria-label="Main navigation" style="background:var(--card);border-right:1px solid var(--line);padding:16px 12px;display:flex;flex-direction:column;gap:12px">
+<div style="display:flex;align-items:center;gap:9px;padding:0 6px;height:32px"><span aria-hidden="true" style="width:26px;height:26px;border-radius:7px;background:#7c3aed;color:#fff;display:inline-flex;align-items:center;justify-content:center;font-weight:800;font-size:12px">A</span><span style="font-size:15px;font-weight:800;letter-spacing:-.02em">Axal VC</span></div>
+<nav class="nav" aria-label="HQ" style="display:flex;flex-direction:column;gap:2px"><span class="eye" style="padding:4px 10px">HQ</span><a href="#">Home</a><a href="#">Deals</a><a href="#">Licences</a><a href="#">Programs</a><a href="#">Funds oversight</a><a href="#">Fund admin</a><a href="#">Contracts</a><a href="#">Team</a><a href="#">Revenue</a><a href="{{p1}}" aria-current="page">Content</a><a href="#">Platform</a><a href="#">AI agents</a><a href="#">Integration keys</a><a href="#">Support</a><a href="#">Security</a><a href="#">Settings</a></nav>
+</aside>
+<div style="display:flex;flex-direction:column;min-width:0">
+<header style="height:52px;flex:none;display:flex;align-items:center;gap:12px;padding:0 24px;background:var(--card);border-bottom:1px solid var(--line)">
+<div style="width:300px;height:34px;border:1px solid var(--line2);border-radius:9px;background:var(--raised);display:flex;align-items:center;gap:8px;padding:0 10px;color:var(--mut)"><svg aria-hidden="true" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M7 12a5 5 0 1 0 0-10 5 5 0 0 0 0 10zM10.5 10.5L14 14"></path></svg><label class="sr" for="q1">Search StudioOS</label><input id="q1" type="search" placeholder="Search StudioOS" style="flex:1;min-width:0;border:0;padding:0;background:transparent;color:var(--ink);font:13px 'Space Grotesk',sans-serif"></div>
+<div style="flex:1"></div>
+<span class="mo" style="display:inline-flex;align-items:center;height:24px;padding:0 9px;border-radius:999px;background:#18181b;color:#fff;border:1px solid var(--line2);font-size:11px;font-weight:700;letter-spacing:.07em">HQ</span>
+<button type="button" class="ib" aria-label="Notifications"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4 11V7a4 4 0 0 1 8 0v4l1 1.5H3zM6.5 14h3"></path></svg></button>
+<button type="button" aria-label="Account menu, [Admin A]" style="display:flex;align-items:center;gap:8px;height:36px;padding:0 10px 0 4px;border-radius:9px;border:1px solid var(--line);background:var(--card);color:var(--ink);font:600 12.5px 'Space Grotesk',sans-serif"><span aria-hidden="true" style="width:28px;height:28px;border-radius:999px;background:var(--lav);border:1px solid var(--lavE);display:grid;place-items:center;font-size:10.5px;font-weight:800;color:var(--vdeep)">AA</span>[Admin A]<span aria-hidden="true" class="mu">▾</span></button>
+</header>
+<nav class="strip" aria-label="Content" style="height:44px;flex:none;display:flex;align-items:stretch;gap:22px;padding:0 30px;background:var(--card);border-bottom:1px solid var(--line)"><a href="#">Overview</a><a href="#">Content queue</a><a href="{{p1}}" aria-current="page">Publications</a><a href="#">Persona segments</a><a href="#">Advisors &amp; Partners</a><a href="#">Public team page</a></nav>
+<main style="padding:20px 30px 24px;display:flex;flex-direction:column;gap:14px;min-width:0">
+<nav aria-label="Breadcrumb" style="font-size:12px" class="mu"><a href="#">Content</a> / <a href="#">Publications</a> / <a href="{{p1}}">[Venture creation handbook] · correction [C-1]</a> / <b style="color:var(--ink)">Passages</b></nav>
+<div style="display:flex;justify-content:space-between;align-items:flex-end;gap:16px">
+<div style="display:flex;flex-direction:column;gap:4px"><h1 style="margin:0;font-size:24px;font-weight:800;letter-spacing:-.02em;line-height:1.2">Passage comparison</h1><p class="mu" style="margin:0;font-size:13px">Issued text beside the corrected draft, with every exercise, solution and transcript linked to it.</p></div>
+<div style="display:flex;gap:8px;align-items:center"><a href="{{p1}}" class="btn">Back to the impact matrix</a><a href="{{p3}}" class="btn">Release checks</a></div>
+</div>
+<div style="display:grid;grid-template-columns:226px minmax(0,1fr) 262px;gap:16px;align-items:start">
+<section class="card" aria-labelledby="plh" style="padding:14px 14px;display:flex;flex-direction:column;gap:10px">
+<h2 id="plh" style="margin:0;font-size:14px;font-weight:800">6 affected passages</h2>
+<fieldset style="border:0;margin:0;padding:0;display:flex;gap:4px;flex-wrap:wrap"><legend class="sr">Edition</legend>
+<label style="display:inline-flex;align-items:center;gap:4px;min-height:28px;padding:0 8px;border:1px solid var(--line2);border-radius:999px;font-size:11.5px;font-weight:700"><input type="radio" name="ed" checked="" style="margin:0;accent-color:#7c3aed">All</label>
+<label style="display:inline-flex;align-items:center;gap:4px;min-height:28px;padding:0 8px;border:1px solid var(--line2);border-radius:999px;font-size:11.5px;font-weight:700"><input type="radio" name="ed" style="margin:0;accent-color:#7c3aed">Kids</label>
+<label style="display:inline-flex;align-items:center;gap:4px;min-height:28px;padding:0 8px;border:1px solid var(--line2);border-radius:999px;font-size:11.5px;font-weight:700"><input type="radio" name="ed" style="margin:0;accent-color:#7c3aed">Beginner</label>
+<label style="display:inline-flex;align-items:center;gap:4px;min-height:28px;padding:0 8px;border:1px solid var(--line2);border-radius:999px;font-size:11.5px;font-weight:700"><input type="radio" name="ed" style="margin:0;accent-color:#7c3aed">Expert</label>
+</fieldset>
+<ol style="margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:4px;font-size:12.5px">
+<li class="eye" style="padding:4px 2px 0">Kids</li>
+<li><a href="#" style="display:flex;justify-content:space-between;gap:6px;align-items:center;min-height:36px;padding:0 8px;border-radius:8px;text-decoration:none;color:var(--ink)"><span class="mo" style="font-size:12px">§[2.4]</span><span class="tg ok"><span aria-hidden="true">✓</span>Reviewed</span></a></li>
+<li class="eye" style="padding:4px 2px 0">Beginner</li>
+<li><a href="#" aria-current="true" style="display:flex;justify-content:space-between;gap:6px;align-items:center;min-height:36px;padding:0 8px;border-radius:8px;text-decoration:none;color:var(--vdeep);background:var(--lav);border:1px solid var(--lavE);font-weight:800"><span class="mo" style="font-size:12px">§[3.2]</span><span class="tg rq"><span aria-hidden="true">✎</span>To review</span></a></li>
+<li><a href="#" style="display:flex;justify-content:space-between;gap:6px;align-items:center;min-height:36px;padding:0 8px;border-radius:8px;text-decoration:none;color:var(--ink)"><span class="mo" style="font-size:12px">§[3.5]</span><span class="tg ok"><span aria-hidden="true">✓</span>Reviewed</span></a></li>
+<li class="eye" style="padding:4px 2px 0">Expert</li>
+<li><a href="#" style="display:flex;justify-content:space-between;gap:6px;align-items:center;min-height:36px;padding:0 8px;border-radius:8px;text-decoration:none;color:var(--ink)"><span class="mo" style="font-size:12px">§[4.1]</span><span class="tg ok"><span aria-hidden="true">✓</span>Reviewed</span></a></li>
+<li><a href="#" style="display:flex;justify-content:space-between;gap:6px;align-items:center;min-height:36px;padding:0 8px;border-radius:8px;text-decoration:none;color:var(--ink)"><span class="mo" style="font-size:12px">§[4.3]</span><span class="tg ok"><span aria-hidden="true">✓</span>Reviewed</span></a></li>
+<li><a href="#" style="display:flex;justify-content:space-between;gap:6px;align-items:center;min-height:36px;padding:0 8px;border-radius:8px;text-decoration:none;color:var(--ink)"><span class="mo" style="font-size:12px">§[6.2]</span><span class="tg ok"><span aria-hidden="true">✓</span>Reviewed</span></a></li>
+</ol>
+<p class="mu" style="margin:0;font-size:11.5px;padding-top:8px;border-top:1px solid var(--line)">5 of 6 reviewed. Unlinked passages are not listed and cannot be edited from here.</p>
+</section>
+<section class="card" aria-labelledby="pch" style="padding:16px 18px;display:flex;flex-direction:column;gap:12px">
+<div style="display:flex;flex-direction:column;gap:3px"><span class="eye">Beginner · [Ch 3 · Splitting the venture] · reading order 3 of 9</span><h2 id="pch" style="margin:0;font-size:17px;font-weight:800;letter-spacing:-.01em">§[3.2] [Who owns the venture]</h2></div>
+<div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px">
+<div style="border:1px solid var(--line2);border-radius:10px;padding:12px 14px;display:flex;flex-direction:column;gap:6px"><span class="eye">Issued · [Release 3] · [date]</span><span class="mu" style="font-size:11.5px">Cites [Source S-3] <span class="mo">v2</span></span><p style="margin:0;font-size:13px;line-height:1.65">[After the first round, the founders together keep <del style="text-decoration:line-through;text-decoration-thickness:2px;color:var(--neg);background:var(--negT)">about 80 percent</del> of the venture. The rest belongs to the new investors.]</p></div>
+<div style="border:1.5px solid var(--ambT);border-radius:10px;padding:12px 14px;display:flex;flex-direction:column;gap:6px;background:var(--ambF)"><span class="eye" style="color:var(--ambT)">Corrected · draft v4 · [date]</span><span style="font-size:11.5px;color:var(--ambT)">Cites [Source S-3] <span class="mo">v3</span></span><p style="margin:0;font-size:13px;line-height:1.65">[After the first round, the founders together keep <ins style="text-decoration:underline;text-decoration-thickness:2px;color:var(--pos);background:var(--posT)">about 70 percent</ins> of the venture. The rest belongs to the new investors.]</p></div>
+</div>
+<p class="mu" style="margin:0;font-size:11.5px">Removed words are struck through, added words underlined. Only the changed sentence is open for edit; the rest of §[3.2] is unchanged.</p>
+<h3 style="margin:4px 0 0;font-size:13.5px;font-weight:800">Linked to this passage</h3>
+<table class="tb">
+<caption class="sr">Exercises, solutions, objectives, transcripts and renditions linked to §[3.2]</caption>
+<thead><tr><th scope="col" style="width:120px">Item</th><th scope="col">What changed</th><th scope="col" style="width:200px">Review</th></tr></thead>
+<tbody>
+<tr><td><b>[Ex 3.2-a]</b><div class="mu" style="font-size:11.5px">Exercise</div></td><td>[The question quotes the corrected share.]</td><td><span class="tg rq"><span aria-hidden="true">✎</span>Review required</span><button type="button" class="btn" style="min-height:28px;padding:0 9px;font-size:11.5px;margin-left:6px">Mark reviewed</button></td></tr>
+<tr><td><b>[Sol 3.2-a]</b><div style="margin-top:3px"><span class="tg dn"><span aria-hidden="true">▣</span>Staff only</span></div></td><td>[The worked answer uses the corrected share.]</td><td><span class="tg ok"><span aria-hidden="true">✓</span>Reviewed</span></td></tr>
+<tr><td><b>[Objective B2]</b><div class="mu" style="font-size:11.5px">Learning objective</div></td><td>[Its example names the share.]</td><td><span class="tg ok"><span aria-hidden="true">✓</span>Reviewed</span></td></tr>
+<tr><td><b>[Audio 3.2]</b><div class="mu" style="font-size:11.5px">Transcript</div></td><td>[One sentence of the transcript.]</td><td><span class="tg ok"><span aria-hidden="true">✓</span>Reviewed</span></td></tr>
+<tr><td><b>web · print</b><div class="mu" style="font-size:11.5px">Renditions</div></td><td><span class="mo">v4</span> drafts rebuilt; <span class="mo">v3</span> stays public</td><td><span class="tg no"><span aria-hidden="true">◌</span>Draft v4 · not public</span></td></tr>
+</tbody>
+</table>
+<div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;padding-top:12px;border-top:1px solid var(--line)"><button type="button" class="btn p">Mark §[3.2] reviewed and open the next</button><span class="mu" style="font-size:12px" id="nx">Next: [Sol 4.1-b] in the Expert answer-key lane.</span></div>
+</section>
+<div style="display:flex;flex-direction:column;gap:12px">
+<section class="card" aria-labelledby="rgh" style="padding:16px 18px;display:flex;flex-direction:column;gap:10px">
+<h2 id="rgh" style="margin:0;font-size:14px;font-weight:800">Source and rights</h2>
+<dl><dt>Source</dt><dd>[Source S-3] <span class="mo">v3</span></dd><dt>Learner use</dt><dd><span class="tg ok"><span aria-hidden="true">✓</span>Allowed</span></dd><dt>Staff use</dt><dd><span class="tg ok"><span aria-hidden="true">✓</span>Allowed</span></dd><dt>Checked</dt><dd class="mo">[date] [time]</dd></dl>
+<span class="mk" style="align-self:flex-start">◇ #10614 · rights decision per purpose</span>
+</section>
+<div class="nt am"><span class="ic" aria-hidden="true">✎</span><div><b>Changed exercises and solutions need review before release.</b> [Ex 3.2-a] and [Sol 4.1-b] are still open.</div></div>
+<section class="card" aria-labelledby="hih" style="padding:16px 18px;display:flex;flex-direction:column;gap:8px">
+<h2 id="hih" style="margin:0;font-size:14px;font-weight:800">Correction history · §[3.2]</h2>
+<ol style="margin:0;padding:0 0 0 16px;font-size:12.5px;display:flex;flex-direction:column;gap:5px"><li><b>[Release 4]</b> draft · <span class="mo">[date]</span> · [C-1]</li><li><b>[Release 3]</b> public · <span class="mo">[date]</span> · kept</li></ol>
+</section>
+</div>
+</div>
+</main>
+</div>
+<aside aria-label="Eadwyn" style="background:var(--card);border-left:1px solid var(--line);display:flex;flex-direction:column;align-items:center;gap:12px;padding-top:16px"><button type="button" aria-label="Open Eadwyn" aria-expanded="false" style="width:28px;height:28px;border-radius:9px;border:0;padding:0;background:#7c3aed;color:#fff;font:800 13px 'Space Grotesk',sans-serif">E</button><span aria-hidden="true" style="writing-mode:vertical-rl;transform:rotate(180deg);font:600 10px 'Roboto Mono',monospace;letter-spacing:.07em;text-transform:uppercase;color:var(--mut)">Eadwyn</span></aside>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"dark":{"editor":"boolean","default":false},"$preview":{"width":1440,"height":1000}}'>
+class Component extends DCLogic {
+renderVals() {
+const d = !!this.props.dark;
+const L = '--bg:#f4f3f7;--card:#fff;--raised:#faf9fc;--ink:#18181b;--body:#3f3a47;--mut:#6b6577;--line:#ececf1;--line2:#d6d3df;--vio:#7c3aed;--vdeep:#6d28d9;--lav:#f4f0fe;--lavE:#ddd0fb;--chip:#f4f3f7;--pos:#047857;--posT:rgba(4,120,87,.09);--neg:#b91c1c;--negT:#fef2f2;--negE:#fecaca;--ambF:#fdf3cf;--ambT:#92400e;--ambE:#e0b43a;';
+const D = '--bg:#0b1220;--card:#111827;--raised:#1f2937;--ink:#e5e7eb;--body:#d1d5db;--mut:#9ca3af;--line:#374151;--line2:#4b5563;--vio:#a78bfa;--vdeep:#c4b5fd;--lav:rgba(167,139,250,.14);--lavE:rgba(167,139,250,.45);--chip:#1f2937;--pos:#34d399;--posT:rgba(52,211,153,.12);--neg:#f87171;--negT:rgba(248,113,113,.1);--negE:rgba(248,113,113,.4);--ambF:rgba(252,211,77,.12);--ambT:#fcd34d;--ambE:rgba(252,211,77,.45);color-scheme:dark;';
+const s = d ? 'D' : '';
+return {
+rootSt: (d ? D : L) + 'width:1440px;height:1000px;display:grid;grid-template-columns:216px minmax(0,1fr) 44px',
+p1: d ? 'PCE01D.dc.html' : 'Main.dc.html', p2: 'PCE02' + s + '.dc.html', p3: 'PCE03' + s + '.dc.html', p4: 'PCE04' + s + '.dc.html', p5: 'PCE05' + s + '.dc.html'
+};
+}
+}
+</script>
+</body>
+</html>

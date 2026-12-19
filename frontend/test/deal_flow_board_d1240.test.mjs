@@ -62,9 +62,9 @@ const BATCH = () => ({
   not_readable: 1,
 });
 const FIT = () => ({ items: [
-  { deal_id: 1, state: 'recorded', score: 86, confidence_label: 'High' },
+  { deal_id: 1, state: 'recorded', score: 86, confidence_label: 'High', coverage: { recorded: 3, total: 4 } },
   { deal_id: 2, state: 'not_set', score: null },
-  { deal_id: 3, state: 'recorded', score: 0, confidence_label: 'Medium' },
+  { deal_id: 3, state: 'recorded', score: 0, confidence_label: 'Medium', coverage: { recorded: 3, total: 4 } },
   { deal_id: 9, state: 'unavailable', score: null },
 ] });
 const VIEWS = () => ({ items: [
@@ -96,8 +96,8 @@ test('a score is a band with its confidence, never a number; every missing score
 });
 
 test('fit is the investor’s own number: a measured 0 stays 0, and none is a word', () => {
-  assert.equal(fitCell({ state: 'recorded', score: 86, confidence_label: 'High' }).word, '86');
-  assert.equal(fitCell({ state: 'recorded', score: 0, confidence_label: 'Low' }).word, '0', 'every criterion outside is a real 0');
+  assert.equal(fitCell({ state: 'recorded', score: 86, confidence_label: 'High', coverage: { recorded: 3, total: 4 } }).word, '86');
+  assert.equal(fitCell({ state: 'recorded', score: 0, confidence_label: 'Low', coverage: { recorded: 3, total: 4 } }).word, '0', 'every criterion outside is a real 0');
   assert.equal(fitCell({ state: 'not_set' }).word, 'Set your thesis');
   assert.equal(fitCell({ state: 'not_enough_recorded', score: null }).word, 'Not enough recorded');
   assert.equal(fitCell({ state: 'unavailable' }).word, '—');
