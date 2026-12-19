@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Start review v2</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:var(--vt)}a:hover{color:var(--ink)}
+.cv{font-family:'Space Grotesk',system-ui,sans-serif;background:var(--bg);color:var(--ink);font-size:13px;line-height:1.45;font-variant-numeric:tabular-nums;box-sizing:border-box;overflow:hidden}.cv *{box-sizing:border-box}.cv h1,.cv h2,.cv h3,.cv p,.cv ul,.cv ol,.cv dl,.cv dd,.cv dt{margin:0;padding:0}.cv ul,.cv ol{list-style:none}
+.mo{font-family:'Roboto Mono',monospace}.mu{color:var(--mu)}.nw{white-space:nowrap}.eye{font:700 10px 'Roboto Mono',monospace;letter-spacing:.07em;text-transform:uppercase;color:var(--mu)}
+.sd{background:var(--card);border-right:1px solid var(--hair);padding:14px 0;display:flex;flex-direction:column;gap:2px}.sd nav{display:flex;flex-direction:column;gap:2px}.sd nav a{display:flex;align-items:center;min-height:34px;padding:0 12px;margin:0 8px;border-radius:9px;font-size:13px;font-weight:600;color:var(--ink);text-decoration:none}.sd nav a[aria-current=page]{background:var(--lav);color:var(--vt);font-weight:800}
+.tb{height:52px;flex:none;border-bottom:1px solid var(--hair);background:var(--card);display:flex;align-items:center;justify-content:space-between;padding:0 30px}.srch{display:flex;align-items:center;gap:8px;height:32px;padding:0 12px;border:1px solid var(--hair2);border-radius:7px;color:var(--mu);font-size:12.5px;width:280px}
+.ib{display:grid;place-items:center;width:34px;height:34px;border-radius:9px;border:1px solid var(--hair);background:var(--card);color:var(--ink);padding:0;cursor:pointer}.av{display:grid;place-items:center;width:30px;height:30px;border-radius:999px;border:0;background:var(--lav);color:var(--vt);font:700 10px 'Roboto Mono',monospace;cursor:pointer}
+.rl{border-left:1px solid var(--hair);background:var(--card);display:flex;flex-direction:column;align-items:center;gap:12px;padding:16px 0}.rl button{display:grid;place-items:center;width:28px;height:28px;border-radius:9px;background:#7c3aed;color:#fff;font:800 13px 'Space Grotesk',sans-serif;border:0;cursor:pointer}.rl span{writing-mode:vertical-rl;transform:rotate(180deg);font:700 10px 'Roboto Mono',monospace;letter-spacing:.07em;text-transform:uppercase;color:var(--mu)}
+.zn,.tabs{display:flex;gap:20px;border-bottom:1px solid var(--hair)}.zn a,.tabs a{padding:8px 0 9px;font-weight:600;font-size:13px;color:var(--mu);text-decoration:none;border-bottom:2px solid transparent;margin-bottom:-1px;white-space:nowrap}.zn a[aria-current=page],.tabs a[aria-current=page]{color:var(--ink);font-weight:800;border-color:#7c3aed}
+.cd{background:var(--card);border:1px solid var(--hair);border-radius:12px;padding:16px 18px;display:flex;flex-direction:column;gap:12px;min-width:0}.cd h2{font-size:15px;font-weight:800;letter-spacing:-.01em}.cd h3{font-size:13px;font-weight:800}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:32px;padding:0 13px;border-radius:9px;font:700 12.5px 'Space Grotesk',sans-serif;white-space:nowrap;border:1px solid var(--hair2);background:var(--card);color:var(--ink);text-decoration:none;cursor:pointer}.btn.p{background:#7c3aed;border-color:#7c3aed;color:#fff}.btn.off{background:var(--raised);border:1px dashed var(--hair2);color:var(--mu);cursor:not-allowed}
+.tg{display:inline-flex;align-items:center;gap:5px;padding:1px 8px;border-radius:999px;font-size:11px;font-weight:700;line-height:1.6;white-space:nowrap;border:1px solid var(--hair2);background:var(--raised);color:var(--ink)}.tg.g{color:var(--pos);background:var(--posBg);border-color:var(--posE)}.tg.a{color:var(--amT);background:var(--amBg);border-color:var(--amD)}.tg.r{color:var(--neg);background:var(--negBg);border-color:var(--negE)}.tg.v{color:var(--vt);background:var(--lav);border-color:var(--lavE)}
+.tg.nr{background:transparent;border:1px dotted var(--mu);color:var(--mu);font-style:italic}.tg.un{border:1px dashed var(--neg);color:var(--neg);background:var(--negBg)}.tg.rf{border:1.5px solid var(--ink)}.tg.st{border:1px dashed var(--amD);color:var(--amT);background:var(--amBg)}.tg.ur{border:3px double var(--mu)}
+.nt{display:flex;gap:10px;align-items:flex-start;padding:11px 13px;border-radius:10px;background:var(--raised);border:1px solid var(--hair);font-size:12.5px;line-height:1.5}.nt.r{background:var(--negBg);border-color:var(--negE)}.nt.a{background:var(--amBg);border-color:var(--amE)}.nt.g{background:var(--posBg);border-color:var(--posE)}.ic{display:grid;place-items:center;width:18px;height:18px;border-radius:999px;flex:none;font:800 11px 'Space Grotesk',sans-serif;background:var(--mu);color:var(--card);margin-top:1px}.nt.r .ic{background:var(--neg)}.nt.a .ic{background:var(--amT)}.nt.g .ic{background:var(--pos)}
+.mk{display:inline-flex;font:700 10.5px 'Roboto Mono',monospace;color:var(--vt);border:1.5px dashed #7c3aed;border-radius:6px;padding:1px 6px;white-space:nowrap}.fq{display:inline-flex;font:700 10.5px 'Roboto Mono',monospace;color:var(--amT);background:var(--amBg);border:1.5px solid var(--amD);border-radius:6px;padding:1px 6px;white-space:nowrap}
+.tbl{width:100%;border-collapse:collapse;font-size:12.5px}.tbl th{text-align:left;font:700 10px 'Roboto Mono',monospace;letter-spacing:.07em;text-transform:uppercase;color:var(--mu);padding:8px 10px;border-bottom:1px solid var(--hair);white-space:nowrap}.tbl td{padding:9px 10px;border-bottom:1px solid var(--hair);vertical-align:top}.tbl td small{display:block;color:var(--mu);font-size:11.5px}.tbl tr:last-child td{border-bottom:0}
+.ev{display:inline-flex;align-items:center;gap:5px;padding:1px 7px;border-radius:6px;border:1px solid var(--lavE);background:var(--lav);color:var(--vt);font:600 11px 'Roboto Mono',monospace;white-space:nowrap;text-decoration:none}
+</style>
+</helmet>
+
+<div class="cv" style="--bg:#f4f3f7;--card:#ffffff;--raised:#f8f7fb;--ink:#18181b;--mu:#625d6b;--hair:#ececf1;--hair2:#d6d3df;--vi:#7c3aed;--vt:#6d28d9;--lav:#f4f0fe;--lavE:#ddd2fb;--pos:#047857;--posBg:#ecfdf5;--posE:#a7f3d0;--neg:#b91c1c;--negBg:#fef2f2;--negE:#fecaca;--amT:#92400e;--amBg:#fffbeb;--amE:#fcd34d;--amD:#d97706;--skel:#ececf1;--dim:rgba(24,24,27,.42);width:1440px;height:960px;display:grid;grid-template-columns:196px minmax(0,1fr) 44px;position:relative">
+<aside class="sd" aria-label="Sidebar"><div style="padding:4px 16px 12px;display:flex;align-items:center;gap:8px;font-weight:800;font-size:14px"><span aria-hidden="true" style="width:20px;height:20px;border-radius:6px;background:#7c3aed"></span>Axal VC</div><nav aria-label="Main"><a href="#">Studio</a><a href="#">Spin-Out Lab</a><a href="#">Deals</a><a href="#">Pipeline</a><a href="#">Delivery</a><a href="#">Offers</a><a href="#">Network</a><a href="#">Research</a></nav></aside>
+<div style="display:flex;flex-direction:column;min-width:0">
+<header class="tb"><div class="srch"><span aria-hidden="true">⌕</span>Search StudioOS</div><div style="display:flex;align-items:center;gap:12px"><button type="button" class="ib" aria-label="Notifications"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"></path><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"></path></svg></button><button type="button" class="av" aria-label="Account menu: [Name P], operating partner" aria-haspopup="menu">NP</button></div></header>
+<main style="padding:20px 30px 28px;display:flex;flex-direction:column;gap:14px;min-width:0">
+<nav aria-label="Breadcrumb" style="font-size:12px;display:flex;gap:6px"><a href="#">Due diligence</a><span aria-hidden="true" class="mu">/</span><a href="#">[Acme Robotics] · seed round</a><span aria-hidden="true" class="mu">/</span><b>Sign-off</b></nav>
+<h1 style="font-size:24px;font-weight:800;letter-spacing:-.02em">[Acme Robotics] · seed round</h1>
+<nav class="tabs" aria-label="Case"><a href="#">Overview</a><a href="#">Checklist</a><a href="#">Flags</a><a href="#">Requests</a><a href="#">Documents</a><a href="#">Cross-checks</a><a href="#">Team</a><a href="#" aria-current="page">Sign-off</a><a href="#">Activity</a></nav>
+<div style="display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:16px" aria-hidden="true">
+<div class="cd" style="grid-column:span 8;height:620px"><span style="display:block;width:180px;height:16px;border-radius:6px;background:var(--skel)"></span><span style="display:block;width:100%;height:120px;border-radius:6px;background:var(--skel)"></span><span style="display:block;width:100%;height:160px;border-radius:6px;background:var(--skel)"></span></div>
+<div class="cd" style="grid-column:span 4;height:420px"><span style="display:block;width:120px;height:16px;border-radius:6px;background:var(--skel)"></span><span style="display:block;width:100%;height:200px;border-radius:6px;background:var(--skel)"></span></div>
+</div>
+</main>
+</div>
+<aside class="rl" aria-label="Eadwyn"><button type="button" aria-label="Open Eadwyn: ask about this case" aria-expanded="false">E</button><span aria-hidden="true">Ask</span></aside>
+<div style="position:absolute;inset:0;background:var(--dim)" aria-hidden="true"></div>
+<section role="dialog" aria-modal="true" aria-labelledby="shT" aria-describedby="shS" style="position:absolute;top:0;right:0;bottom:0;width:560px;background:var(--card);border-left:1px solid var(--hair);box-shadow:0 10px 40px rgba(24,24,27,.18);display:flex;flex-direction:column">
+<div style="padding:18px 22px 14px;border-bottom:1px solid var(--hair);display:flex;justify-content:space-between;gap:12px">
+<div><span class="eye">Case [DD-0142] · review v2</span><h2 id="shT" style="font-size:18px;font-weight:800;margin-top:2px">Start review v2</h2><p id="shS" class="mu" style="font-size:12.5px;margin-top:2px">Decision v1 stays as recorded. Review v2 is a new version with its own meeting, ballots and minutes.</p></div>
+<a class="ib" href="Main.dc.html" aria-label="Close and go back to the memo" style="text-decoration:none">✕</a>
+</div>
+<div style="padding:16px 22px;display:flex;flex-direction:column;gap:14px;flex:1">
+<div style="display:flex;flex-direction:column;gap:6px"><span class="eye">What changed</span>
+<div style="border:1px solid var(--hair);border-radius:10px;padding:10px 12px;display:flex;flex-direction:column;gap:6px;font-size:12.5px">
+<div style="display:flex;gap:8px;align-items:center"><span class="tg v"><span aria-hidden="true">◆</span>Material</span><b>[A2 · Pilot 3 converts to a paid contract]</b></div>
+<div style="display:grid;grid-template-columns:52px minmax(0,1fr);gap:4px 8px"><span class="eye" style="padding-top:2px">v1</span><span><del>[Pilot 3 converts before the round]</del></span><span class="eye" style="padding-top:2px">Now</span><span>[Pilot 3 cancelled] · <a class="ev" href="Main.dc.html">[EV-0047 · Founder update · 15 Nov]</a></span></div>
+</div></div>
+<div style="display:flex;flex-direction:column;gap:6px"><span class="eye">Kept exactly as recorded</span>
+<ul style="display:flex;flex-direction:column;gap:6px;font-size:12.5px">
+<li style="display:flex;gap:8px"><span aria-hidden="true" class="mu">✓</span><span>Decision v1 · <b>● Invest</b> · <span class="mo">[12 Nov 11:20]</span>, its 5 ballots and their reasons</span></li>
+<li style="display:flex;gap:8px"><span aria-hidden="true" class="mu">✓</span><span>Minutes of <a href="CDV-05.dc.html">[IC meeting · 12 Nov 10:00]</a>, read-only</span></li>
+<li style="display:flex;gap:8px"><span aria-hidden="true" class="mu">✓</span><span>Memo v1, read-only; memo v2 starts as a copy of it</span></li>
+</ul>
+<span class="mk" style="align-self:flex-start">◇ #10465 · a version per decision, each linked to its meeting</span></div>
+<div style="display:flex;flex-direction:column;gap:5px"><label for="rsn" style="font-size:12px;font-weight:700">Why a new review <span class="mu" style="font-weight:500">(required)</span></label>
+<textarea id="rsn" rows="3" aria-describedby="rsnH" style="font:13px 'Space Grotesk',sans-serif;border:1px solid var(--hair2);border-radius:8px;padding:8px 10px;background:var(--card);color:var(--ink);resize:none">[Pilot 3 cancelled on 15 Nov; A2 was material to decision v1.]</textarea>
+<span id="rsnH" class="mo mu" style="font-size:11.5px">[64] / 500 · kept on review v2 and shown on both versions</span></div>
+<div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px">
+<div style="display:flex;flex-direction:column;gap:5px"><label for="mtg" style="font-size:12px;font-weight:700">New meeting</label><input id="mtg" type="text" value="[20 Nov · 10:00]" style="height:36px;border:1px solid var(--hair2);border-radius:8px;padding:0 10px;font:13px 'Roboto Mono',monospace;background:var(--card);color:var(--ink)"></div>
+<div style="display:flex;flex-direction:column;gap:5px"><span style="font-size:12px;font-weight:700">Roster</span><span style="min-height:36px;display:flex;align-items:center;font-size:12.5px">Copied from v1 · <b style="margin-left:4px">5 members</b></span></div>
+</div>
+<div class="nt"><span class="ic" aria-hidden="true">i</span><div><b>Quorum rule is copied when voting opens.</b> More than half of the roster present; abstentions count as present, declared conflicts do not. Invest needs a majority of Yes over No; a tie fails. <span class="mk">◇ #10400 · rule saved on each decision</span></div></div>
+<div class="nt a"><span class="ic" aria-hidden="true">!</span><div><b>Closing is held at Approval.</b> The [Acme Robotics] checklist reads decision v1, which now needs a new review. Nothing already signed or received is undone.</div></div>
+</div>
+<div style="padding:12px 22px;border-top:1px solid var(--hair);background:var(--raised);display:flex;justify-content:space-between;align-items:center;gap:12px">
+<span class="mu" style="font-size:11.5px">Only you open the review. Nothing is sent to the founder.</span>
+<span style="display:flex;gap:8px"><a class="btn" href="Main.dc.html">Cancel</a><a class="btn p" href="CDV-03.dc.html">Open review v2</a></span>
+</div>
+</section>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":960}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

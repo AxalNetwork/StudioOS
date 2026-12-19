@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>BPK14 Phone KPI source sheet</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Roboto+Mono:wght@400;500;600;700&amp;family=Space+Grotesk:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:var(--vt);text-decoration:none}a:hover{color:var(--vt);text-decoration:underline}
+button:focus-visible,a:focus-visible,input:focus-visible{outline:2px solid #7c3aed;outline-offset:2px}
+.eye{font:700 10px 'Roboto Mono',ui-monospace,monospace;letter-spacing:.07em;text-transform:uppercase;color:var(--mu)}
+.mono{font-family:'Roboto Mono',ui-monospace,monospace;font-weight:600;white-space:nowrap}
+.mu{color:var(--mu)}
+.chip{display:inline-flex;align-items:center;gap:4px;padding:2px 9px;border-radius:999px;font:700 11px 'Space Grotesk',system-ui,sans-serif;line-height:1.5;white-space:nowrap;border:1px solid var(--hair);background:var(--raised);color:var(--mu)}
+.ok{color:var(--pos);background:var(--posBg);border-color:var(--posE)}.wn{color:var(--amT);background:var(--amBg);border-color:var(--amE)}.bad{color:var(--neg);background:var(--negBg);border-color:var(--negE)}
+.dash{border-style:dashed}.dot{border-style:dotted}.dbl{border-width:3px;border-style:double}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:44px;padding:0 14px;border-radius:10px;font:700 14px 'Space Grotesk',system-ui,sans-serif;white-space:nowrap;box-sizing:border-box;border:1px solid var(--line);background:var(--card);color:var(--ink);text-decoration:none}
+a.btn:hover{text-decoration:none;color:var(--ink)}.btnp,a.btnp,a.btnp:hover{border-color:#7c3aed;background:#7c3aed;color:#fff}
+.row{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:38px;border-top:1px solid var(--hair)}
+.mk{font:700 11px 'Roboto Mono',ui-monospace,monospace;color:var(--vt);white-space:nowrap}
+</style>
+</helmet>
+<div style="width:390px;height:844px;position:relative;overflow:hidden;background:var(--bg);color:var(--ink);font-family:'Space Grotesk',system-ui,sans-serif;font-size:13px;{{ t }}">
+<div aria-hidden="true" style="height:56px;border-bottom:1px solid var(--hair);background:var(--card);display:flex;align-items:center;padding:0 14px;gap:7px"><span style="width:20px;height:20px;border-radius:6px;background:#7c3aed"></span><b>Axal VC</b></div>
+<div aria-hidden="true" style="padding:12px 14px;font-size:20px;font-weight:800">Board pack · [Q3 2026]</div>
+<div aria-hidden="true" style="position:absolute;inset:0;background:rgba(24,24,27,.45)"></div>
+<section role="dialog" aria-modal="true" aria-labelledby="p14-h" style="position:absolute;left:0;right:0;bottom:0;height:772px;box-sizing:border-box;background:var(--card);border-radius:18px 18px 0 0;padding:6px 16px 16px;display:flex;flex-direction:column;gap:8px">
+<a href="{{ h.b13 }}" aria-label="Close KPI sources" style="align-self:center;display:grid;place-items:center;width:64px;height:44px;flex:none"><span aria-hidden="true" style="width:40px;height:5px;border-radius:9px;background:var(--line)"></span></a>
+<div style="display:flex;flex-direction:column;gap:3px"><span class="eye">KPI sources · <span class="mk">◆ #10652</span></span><h2 id="p14-h" style="margin:0;font-size:18px;font-weight:800">[Q3 2026] · as of [30 Sep 2026]</h2></div>
+<div style="flex:1;min-height:0;overflow:auto;scrollbar-width:thin;scrollbar-color:var(--line) transparent;display:flex;flex-direction:column;gap:8px">
+<fieldset style="margin:0;flex:none;border:1px solid var(--negE);border-radius:10px;padding:10px 12px;display:flex;flex-direction:column;gap:8px">
+<legend style="padding:0 6px;display:flex;gap:8px;align-items:center"><b style="font-size:14px">MRR</b><span class="chip bad">≠ Two definitions</span></legend>
+<label style="display:grid;grid-template-columns:24px minmax(0,1fr) auto;gap:8px;align-items:center;min-height:50px;padding:4px 10px;border:2px solid #7c3aed;border-radius:8px;box-sizing:border-box"><input type="radio" name="m" checked="" style="width:20px;height:20px;margin:0"><span><b>Stripe</b><br><span class="mu" style="font-size:12px">Subscriptions only · [1 Jul 2026]</span></span><b class="mono">[$48,200]</b></label>
+<label style="display:grid;grid-template-columns:24px minmax(0,1fr) auto;gap:8px;align-items:center;min-height:50px;padding:4px 10px;border:1px solid var(--line);border-radius:8px;box-sizing:border-box"><input type="radio" name="m" style="width:20px;height:20px;margin:0"><span><b>Finance model</b><br><span class="mu" style="font-size:12px">Adds retainers · [12 Mar 2026]</span></span><b class="mono">[$51,000]</b></label>
+</fieldset>
+<div style="flex:none;border:1px dashed var(--amE);border-radius:10px;padding:8px 12px;display:flex;flex-direction:column;gap:6px">
+<div style="display:flex;justify-content:space-between;align-items:center"><span style="display:flex;gap:6px;align-items:center"><b style="font-size:14px">Runway</b><span class="chip wn dash">◷ Stale · [31 Jul]</span></span><b class="mono">[15] months</b></div>
+<button type="button" class="btn">Ask [Name] for the [30 Sep] model</button>
+<button type="button" class="btn">Keep it, labelled Stale</button>
+</div>
+<div style="flex:none;display:flex;flex-direction:column">
+<div class="row"><span>Net burn · Mercury</span><span><b class="mono">[$63,000]</b> <span class="chip ok">✓ Current</span></span></div>
+<div class="row"><span>Customers · Stripe</span><span><b class="mono">[212]</b> <span class="chip ok">✓ Current</span></span></div>
+<div class="row" style="flex-wrap:wrap;row-gap:2px;padding:5px 0"><span>Gross margin</span><span class="chip bad dash">! Unreadable</span><span class="mu" style="flex-basis:100%;font-size:12px;line-height:1.4">Its table could not be read. Attach it again.</span></div>
+<div class="row" style="flex-wrap:wrap;row-gap:2px;padding:5px 0"><span>Cash at bank</span><span style="display:flex;gap:6px;align-items:center"><span class="chip bad dbl">↻ Unavailable</span><button type="button" class="btn" style="min-height:44px;padding:0 12px;font-size:13px">Retry</button></span><span class="mu" style="flex-basis:100%;font-size:12px;line-height:1.4">Mercury did not answer at [9 Oct] [10:41].</span></div>
+<div class="row"><span>Pilot sites live · Typed by [Name]</span><span><b class="mono">[5]</b> <span class="chip dash">? Not verified</span></span></div>
+<div class="row"><span>Net revenue retention</span><span class="chip dot">— Not recorded</span></div>
+</div>
+</div>
+<a class="btn btnp" href="{{ h.b13 }}" style="flex:none">Save choices</a>
+</section>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"dark":{"editor":"boolean","default":false},"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const d = !!this.props.dark;
+    const L = '--bg:#f4f3f7;--card:#ffffff;--raised:#f8f7fb;--ink:#18181b;--mu:#6b6577;--hair:#e4e2ea;--line:#8f8a9b;--vt:#6d28d9;--lav:#f4f0fe;--lavE:#c9b6f7;--pos:#047857;--posBg:#ecfdf5;--posE:#6ee7b7;--neg:#b91c1c;--negBg:#fef2f2;--negE:#f87171;--amT:#92400e;--amBg:#fffbeb;--amE:#f59e0b';
+    const D = '--bg:#0b1220;--card:#111827;--raised:#1f2937;--ink:#e5e7eb;--mu:#a3aab6;--hair:#374151;--line:#6b7280;--vt:#c4b5fd;--lav:#211f3d;--lavE:#6d5bb8;--pos:#34d399;--posBg:#0f2a24;--posE:#2f8f6f;--neg:#fca5a5;--negBg:#2a1416;--negE:#b45454;--amT:#fcd34d;--amBg:#2a2210;--amE:#b8902a';
+    const h = {};
+    for (let i = 1; i <= 19; i++) h['b' + i] = 'BPK' + i + (d ? 'd' : '') + '.dc.html';
+    return { t: d ? D : L, h };
+  }
+}
+</script>
+</body>
+</html>
