@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Spin-Out Lab pilot · states</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:var(--vt)}a:hover{color:var(--ink)}
+.r{font-family:'Space Grotesk',system-ui,sans-serif;color:var(--ink);background:var(--bg);font-size:13px;line-height:1.45;box-sizing:border-box;overflow:hidden;font-variant-numeric:tabular-nums}.r *{box-sizing:border-box}.r h1,.r h2,.r h3,.r p,.r ul,.r ol{margin:0;padding:0}.r ul,.r ol{list-style:none}
+.mo{font-family:'Roboto Mono',monospace}.mu{color:var(--mu)}
+.eye{font:700 10.5px 'Roboto Mono',monospace;letter-spacing:.08em;text-transform:uppercase;color:var(--mu)}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:34px;padding:0 13px;border-radius:9px;border:1px solid var(--hair2);background:var(--card);color:var(--ink);font:700 12.5px 'Space Grotesk',sans-serif;text-decoration:none;cursor:pointer;white-space:nowrap}
+.btn.p{background:var(--pb);border-color:var(--pb);color:#fff}.btn.dis{background:var(--raised);border-style:dashed;color:var(--mu);cursor:not-allowed}
+.tg{display:inline-flex;align-items:center;gap:5px;padding:1px 8px;border-radius:999px;font-size:11px;font-weight:700;border:1px solid var(--hair2);white-space:nowrap;color:var(--ink);background:var(--card)}
+.tg.am{color:var(--amT);background:var(--amBg);border-color:var(--amE)}.tg.v{color:var(--vt);background:var(--lav);border-color:var(--lavE)}.tg.ze{color:var(--ink);border-color:var(--ink)}
+.tg.nr{color:var(--mu);border-style:dashed}.tg.nv{color:var(--mu);border-style:dotted;border-width:2px}.tg.un{color:var(--neg);border-style:double;border-width:3px;border-color:var(--neg)}.tg.ur{color:var(--amT);border-width:2px;border-color:var(--amE);border-radius:3px}.tg.dn{color:var(--mu);border-radius:4px;background:var(--raised)}
+.sc{background:var(--card);border:1px solid var(--hair);border-radius:12px;padding:14px 16px;display:flex;flex-direction:column;gap:8px}.sc h2{font-size:14px;font-weight:800}.sc p{font-size:12px}
+.sk{display:block;height:10px;border-radius:4px;background:var(--hair)}
+</style>
+</helmet>
+<div class="r" style="{{ root }}">
+<div style="padding:28px 32px;display:flex;flex-direction:column;gap:16px">
+<div style="display:flex;justify-content:space-between;align-items:flex-end;gap:20px"><div style="display:flex;flex-direction:column;gap:4px"><span class="eye">SLP-08 · states for every pilot board</span><h1 style="font-size:24px;font-weight:800;letter-spacing:-.02em">Loading, empty, Not recorded, Unreadable, denied, stale and retry</h1><p class="mu">Each state is a word plus a glyph and its own border shape, so none relies on colour. The six D5129 platform states never share a chip.</p></div></div>
+<div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px">
+<section class="sc" aria-labelledby="s1" aria-busy="true"><h2 id="s1">Loading</h2><span class="sk" style="width:70%"></span><span class="sk" style="width:90%"></span><span class="sk" style="width:55%"></span><p class="mu">Screen reader: “Loading the pilot calendar.” The layout holds its size, so nothing jumps.</p></section>
+<section class="sc" aria-labelledby="s2"><h2 id="s2">Empty · no pilot yet</h2><p>[Venture A] has no 30-day pilot. HQ starts one once the four start gates are met.</p><p class="mu">No action for the founder; the empty state says who acts.</p></section>
+<section class="sc" aria-labelledby="s3"><h2 id="s3">Zero</h2><span class="tg ze" style="align-self:flex-start"><span aria-hidden="true">0</span>Zero</span><p>A real count of none: <b class="mo">0 of 8</b> items for a pilot that has not started.</p></section>
+<section class="sc" aria-labelledby="s4"><h2 id="s4">Not recorded</h2><span class="tg nr" style="align-self:flex-start"><span aria-hidden="true">○</span>Not recorded</span><p>Nobody has recorded it: a mentor’s stage input, a sponsor decision, a late Lab decision. Never read as zero or agreement.</p></section>
+<section class="sc" aria-labelledby="s5"><h2 id="s5">Not verified</h2><span class="tg nv" style="align-self:flex-start"><span aria-hidden="true">◌</span>Not verified</span><p>Evidence is uploaded but no reviewer has checked it against the stage’s requirement yet.</p></section>
+<section class="sc" aria-labelledby="s6"><h2 id="s6">Unavailable · failed read</h2><span class="tg un" style="align-self:flex-start"><span aria-hidden="true">!</span>Unavailable</span><p>The sponsor scope could not be read. Nothing is guessed in its place.</p><div style="display:flex;gap:8px;align-items:center"><button type="button" class="btn">Retry</button><span class="mu" style="font-size:11.5px">Tried <span class="mo">[10:42]</span></span></div></section>
+<section class="sc" aria-labelledby="s7"><h2 id="s7">Unreadable</h2><span class="tg ur" style="align-self:flex-start"><span aria-hidden="true">⊗</span>Unreadable</span><p>The read worked but [pricing-test.xlsx] cannot be opened. The founder is asked for a new copy; the review waits for it.</p></section>
+<section class="sc" aria-labelledby="s8"><h2 id="s8">Denied</h2><span class="tg dn" style="align-self:flex-start"><span aria-hidden="true">⊘</span>Denied</span><p>[Sponsor S] opens [Venture B]: “You are not a sponsor of this venture.” No names, counts or dates from it show.</p></section>
+<section class="sc" aria-labelledby="s9"><h2 id="s9">Stale</h2><span class="tg am" style="align-self:flex-start"><span aria-hidden="true">◷</span>Stale · read [09:40]</span><p>The packet changed since this page loaded. Decisions are held until you reload, so none applies to the old version.</p><div><button type="button" class="btn">Reload packet v2</button></div></section>
+<section class="sc" aria-labelledby="s10"><h2 id="s10">Retry in progress</h2><span class="tg v" style="align-self:flex-start"><span aria-hidden="true">↻</span>Retrying 2 of 3</span><p class="mu">Screen reader, politely: “Trying again.” After the third try the state becomes Unavailable with a Retry button.</p></section>
+<section class="sc" aria-labelledby="s11"><h2 id="s11">Start blocked</h2><ul style="display:flex;flex-direction:column;gap:4px;font-size:12px"><li>✓ Capacity · ✓ Rights · ✓ Sponsor scope</li><li><span class="tg nr"><span aria-hidden="true">○</span>Decision owner not named</span></li></ul><div style="display:flex;flex-direction:column;gap:5px"><button type="button" class="btn dis" aria-disabled="true" aria-describedby="why11" style="align-self:flex-start">Start pilot</button><span id="why11" class="mu" style="font-size:11.5px">Name a decision owner to start. [Venture C] has none yet.</span></div></section>
+<section class="sc" aria-labelledby="s12"><h2 id="s12">Record blocked</h2><p>[Reviewer B] is not the named decision owner for [Venture A].</p><div style="display:flex;flex-direction:column;gap:5px"><button type="button" class="btn dis" aria-disabled="true" aria-describedby="why12" style="align-self:flex-start">Record Lab decision</button><span id="why12" class="mu" style="font-size:11.5px">Only [Reviewer A] can record it. Ask them, or change the owner.</span></div></section>
+</div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["light","dark"],"default":"light"},"$preview":{"width":1440,"height":710}}'>
+class Component extends DCLogic {
+renderVals() {
+const d = this.props.theme === 'dark';
+const T = d
+? { bg: '#0b1220', card: '#111827', raised: '#1f2937', ink: '#e5e7eb', mu: '#a1a8b3', hair: '#374151', hair2: '#4b5563', vi: '#a78bfa', vt: '#c4b5fd', lav: 'rgba(167,139,250,.14)', lavE: 'rgba(167,139,250,.45)', pos: '#34d399', posBg: 'rgba(52,211,153,.1)', posE: 'rgba(52,211,153,.45)', neg: '#f87171', negBg: 'rgba(248,113,113,.1)', negE: 'rgba(248,113,113,.5)', amT: '#fcd34d', amBg: 'rgba(245,158,11,.12)', amE: 'rgba(245,158,11,.55)', pb: '#6d28d9' }
+: { bg: '#f4f3f7', card: '#ffffff', raised: '#f8f7fb', ink: '#18181b', mu: '#5f5a6b', hair: '#e7e5ee', hair2: '#cfcbd9', vi: '#7c3aed', vt: '#6d28d9', lav: '#f3effe', lavE: '#ddd2fb', pos: '#047857', posBg: '#ecfdf5', posE: '#a7f3d0', neg: '#b91c1c', negBg: '#fef2f2', negE: '#fecaca', amT: '#92400e', amBg: '#fffbeb', amE: '#e0a82e', pb: '#6d28d9' };
+const v = Object.keys(T).map(k => '--' + k + ':' + T[k]).join(';');
+return { root: v + ';width:1440px;height:710px' };
+}
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Accessibility and data contracts</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#6d28d9}a:hover{color:#5b21b6}
+.r{--bg:#f4f3f7;--card:#fff;--raised:#f8f7fb;--ink:#18181b;--mu:#5f5a6b;--hair:#e7e5ee;--hair2:#c9c5d4;--vi:#7c3aed;--vt:#6d28d9;--lav:#f3effe;--lavE:#ddd2fb;--pos:#047857;--posBg:#ecfdf5;--posE:#a7f3d0;--amT:#92400e;--amBg:#fffbeb;--amE:#fcd34d;--amD:#b45309;--dim:rgba(24,24,27,.42);--skel:#e9e7ef;font-family:'Space Grotesk',system-ui,sans-serif;color:var(--ink);background:var(--bg);font-size:13px;line-height:1.45;box-sizing:border-box;position:relative;overflow:hidden}
+.r.dk{--bg:#0b1220;--card:#111827;--raised:#1f2937;--ink:#e5e7eb;--mu:#a3abb8;--hair:#2d3748;--hair2:#56606f;--vi:#a78bfa;--vt:#c4b5fd;--lav:rgba(167,139,250,.16);--lavE:rgba(167,139,250,.45);--pos:#34d399;--posBg:rgba(52,211,153,.1);--posE:rgba(52,211,153,.45);--amT:#fcd34d;--amBg:rgba(245,158,11,.12);--amE:rgba(245,158,11,.5);--amD:#f59e0b;--dim:rgba(3,7,18,.7);--skel:#1f2937}
+.r *{box-sizing:border-box}.r a{color:var(--vt)}.r h1,.r h2,.r h3,.r p,.r ul,.r ol,.r dl,.r dd{margin:0;padding:0}.r ul,.r ol{list-style:none}
+.mo{font-family:'Roboto Mono',ui-monospace,monospace;font-variant-numeric:tabular-nums}.mu{color:var(--mu)}.eye{font:700 10px 'Roboto Mono',monospace;letter-spacing:.07em;text-transform:uppercase;color:var(--mu)}
+.sd nav a{display:flex;align-items:center;min-height:34px;padding:0 12px;margin:0 8px;border-radius:9px;font-size:13px;font-weight:600;color:var(--ink);text-decoration:none}.sd nav a[aria-current=page]{background:var(--lav);color:var(--vt);font-weight:800}
+.cd{background:var(--card);border:1px solid var(--hair);border-radius:12px}.ib{display:grid;place-items:center;width:34px;height:34px;border-radius:9px;border:1px solid var(--hair);background:var(--card);color:var(--ink);padding:0;cursor:pointer}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:34px;padding:0 13px;border-radius:9px;font:700 12.5px 'Space Grotesk',sans-serif;white-space:nowrap;border:1px solid var(--hair2);background:var(--card);text-decoration:none;cursor:pointer}
+.r .btn{color:var(--ink)}.r .btn.p{background:#6d28d9;border-color:#6d28d9;color:#fff}.r .btn.off{background:var(--raised);border:1.5px dashed var(--hair2);color:var(--mu);cursor:not-allowed}
+.tab{display:inline-flex;align-items:center;min-height:38px;padding:0 2px;border-bottom:2px solid transparent;font-weight:600;text-decoration:none}.r .tab{color:var(--mu)}.r .tab[aria-current=page]{border-color:var(--vi);color:var(--ink);font-weight:800}
+.chip{display:inline-flex;align-items:center;gap:5px;padding:1px 8px;border-radius:999px;font:700 11px 'Space Grotesk',sans-serif;line-height:1.6;white-space:nowrap;border:1px solid var(--hair2);color:var(--mu)}
+.c-rec{color:var(--pos);border-color:var(--posE);background:var(--posBg)}.c-nr{border:1.5px dotted var(--hair2)}.c-un{border:1.5px dashed var(--hair2);color:var(--ink)}.c-rf{border:1.5px solid var(--ink);color:var(--ink)}.c-st{border:1.5px dashed var(--amD);color:var(--amT)}.c-md{border:1.5px dashed var(--hair2);font-style:italic}.c-ux{border:1.5px solid var(--amD);color:var(--amT);background:var(--amBg)}.c-ex{background:var(--raised)}
+.mk{font:700 10.5px 'Roboto Mono',monospace;color:var(--vt);border:1.5px dashed var(--vi);border-radius:6px;padding:1px 6px;white-space:nowrap}.q{font:700 10.5px 'Roboto Mono',monospace;color:var(--amT);background:var(--amBg);border:1.5px solid var(--amD);border-radius:6px;padding:1px 6px;white-space:nowrap}
+.r table{border-collapse:collapse;width:100%}.r th{text-align:left;font:700 10px 'Roboto Mono',monospace;letter-spacing:.06em;text-transform:uppercase;color:var(--mu);padding:8px 10px;border-bottom:1px solid var(--hair);background:var(--raised);white-space:nowrap}.r td{padding:9px 10px;border-bottom:1px solid var(--hair);vertical-align:middle;font-size:12.5px}.r .n{text-align:right;white-space:nowrap;font-family:'Roboto Mono',monospace;font-variant-numeric:tabular-nums}
+.nt{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border-radius:10px;font-size:12.5px;border:1px solid var(--hair);background:var(--raised)}.nt.am{background:var(--amBg);border-color:var(--amE)}.ic{width:20px;height:20px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-weight:800;font-size:11px;flex:none;border:1.5px solid currentColor}
+.fig{background:none;border:0;padding:2px 4px;margin:-2px -4px;border-radius:6px;font:inherit;color:inherit;cursor:pointer;text-decoration:underline dotted;text-underline-offset:3px}.r :focus-visible{outline:2px solid var(--vi);outline-offset:2px}
+</style>
+</helmet>
+<div class="r {{ th }}" style="width:1440px;height:880px;padding:36px 40px;display:flex;flex-direction:column;gap:18px">
+<header style="display:flex;flex-direction:column;gap:4px"><span class="eye">Annotations · not product copy</span><h1 style="font-size:24px;font-weight:800;letter-spacing:-.02em">Focus order, keyboard, screen reader and missing data contracts</h1><p class="mu" style="font-size:13px">Covers every interactive board: RWR-01 to RWR-06 at 1440, RWR-P1 to RWR-P6 at 390, and their dark copies, which keep the same order.</p></header>
+<div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;align-items:start">
+<section class="cd" aria-labelledby="a1" style="padding:14px 16px;display:flex;flex-direction:column;gap:8px"><h2 id="a1" style="font-size:15px;font-weight:800">Focus order</h2>
+<ol style="display:flex;flex-direction:column;gap:6px;font-size:12.5px;list-style:decimal;padding-left:18px">
+<li><b>Shell:</b> venture picker, sidebar rows, search, notifications, account, then the page; Ask Eadwyn last.</li>
+<li><b>RWR-01 Forecast:</b> breadcrumb, Revision, Compare scenarios, Choose for board pack, Use of funds tabs, entity buttons, each bridge figure that has sources, Open sources, Monthly commitments.</li>
+<li><b>RWR-02 Sources:</b> focus moves to the drawer's heading; Close, the source lines, Monthly commitments, Back to forecast. Closing returns focus to the [976,000] figure.</li>
+<li><b>RWR-03 Commitments:</b> header actions, tabs, the table, the late-payment link, Import the Oct statement.</li>
+<li><b>RWR-04 Compared:</b> Back to forecast, Choose for board pack, tabs, then the difference table read row by row.</li>
+<li><b>RWR-05 Choose:</b> focus on the dialog heading; Close, revision radios, Cancel, Use r4. Focus is held in the dialog.</li>
+<li><b>RWR-06 Chosen:</b> focus on the status line; then Change revision and the revision table's Open links.</li>
+<li><b>390:</b> menu, Ask Eadwyn, notifications, the screen's content top to bottom, then the action bar.</li>
+</ol></section>
+<section class="cd" aria-labelledby="a2" style="padding:14px 16px;display:flex;flex-direction:column;gap:8px"><h2 id="a2" style="font-size:15px;font-weight:800">Keyboard</h2>
+<ul style="display:flex;flex-direction:column;gap:6px;font-size:12.5px">
+<li><b class="mo">Tab</b> / <b class="mo">Shift+Tab</b> move through the order on the left.</li>
+<li><b class="mo">Enter</b> on a bridge figure opens its sources; <b class="mo">Esc</b> closes the drawer or dialog and returns focus to what opened it.</li>
+<li><b class="mo">Arrow keys</b> move between revisions in RWR-05; <b class="mo">Space</b> selects.</li>
+<li>Entity buttons are a group with <span class="mo">aria-pressed</span>; tabs are links with <span class="mo">aria-current</span>.</li>
+<li>An off button keeps focus and reads its reason through <span class="mo">aria-describedby</span>.</li>
+<li>Every phone target is at least 44 px.</li>
+</ul>
+<h2 style="font-size:15px;font-weight:800;margin-top:6px">Screen reader feedback</h2>
+<ul style="display:flex;flex-direction:column;gap:6px;font-size:12.5px">
+<li>Tables have row and column headers; each difference reads “[704,000], minus [68,000] from base”.</li>
+<li>Changing revision or entity announces “Showing r3, [Northwind Labs Inc.], USD”.</li>
+<li>Loading: “Loading the cash bridge”. Retry: “Cash bridge loaded” or “Still unavailable”.</li>
+<li>After Use r4: “r4 is the revision for the [Dec 2026 board meeting] pack. Nothing in your books changed.”</li>
+<li>Glyphs are hidden; the word carries each state.</li>
+</ul></section>
+<section class="cd" aria-labelledby="a3" style="padding:14px 16px;display:flex;flex-direction:column;gap:8px"><h2 id="a3" style="font-size:15px;font-weight:800">Missing data contracts</h2>
+<ul style="display:flex;flex-direction:column;gap:9px;font-size:12.5px">
+<li><span class="mk">◇ #10639</span><br>Cash bridge read per entity, currency and closed period: opening, collections, outflows, closing, restricted, unrestricted, each with its source and date.</li>
+<li><span class="mk">◇ #10639</span><br>Versioned assumptions by entity and currency: recurring burn, one-off commitments, reserves, collection dates; revision number, saved time and assumption fingerprint.</li>
+<li><span class="mk">◇ #10639</span><br>Scenario comparison that returns the same figures whatever order the inputs are applied in.</li>
+<li><span class="mk">◇ #10639</span><br>Board-pack choice: one revision per pack, written apart from the books; the export reads the same revision and fingerprint.</li>
+<li><span class="mk">◇ #10639</span><br>Unresolved as a returned state for a missing balance or a mixed-currency total.</li>
+<li><span class="mk">◇ #10478</span><br>One default runway rule returning months, cash date, burn date and rule name; burn of zero or less returns “not applicable”.</li>
+</ul></section>
+</div>
+<section class="cd" aria-labelledby="a4" style="padding:14px 16px;display:flex;flex-direction:column;gap:8px"><h2 id="a4" style="font-size:15px;font-weight:800">Owner questions · Q1 to Q5 drawn as option A; Q6 settled</h2>
+<div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px 14px;font-size:12.5px">
+<p><span class="q">⚑ Q1</span><br><b>Board export.</b> A: one revision per board pack; the export prints its number, date and fingerprint. B: the export always uses the latest revision.</p>
+<p><span class="q">⚑ Q2</span><br><b>Who chooses.</b> A: the venture owner only. B: any accepted team member, with the chooser's name on the export.</p>
+<p><span class="q">⚑ Q3</span><br><b>Restricted funds.</b> A: the founder marks an amount restricted with a dated reason. B: read from an account flag in the import.</p>
+<p><span class="q">⚑ Q4</span><br><b>Currencies.</b> A: no conversion; a mixed total stays Unresolved. B: convert at a named, dated rate source.</p>
+<p><span class="q">⚑ Q5</span><br><b>Stale balance.</b> A: a stale balance blocks choosing a board pack revision until it is refreshed. B: the pack may use it, with its age printed.</p>
+<p><span class="chip c-rec" style="font-size:10.5px"><span aria-hidden="true">✓</span>Settled</span><br><b>Unreadable.</b> Settled by D5129 Q2 A: the screen says Unavailable with the reason; unreadable is the contract name.</p>
+</div></section>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"dark":{"editor":"boolean","default":false},"$preview":{"width":1440,"height":880}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const d = !!this.props.dark;
+    const s = d ? 'D' : '';
+    return {
+      th: d ? 'dk' : '',
+      L: { b01: d ? 'RWR-01D.dc.html' : 'Main.dc.html', b02: 'RWR-02' + s + '.dc.html', b03: 'RWR-03' + s + '.dc.html', b04: 'RWR-04' + s + '.dc.html', b05: 'RWR-05' + s + '.dc.html', b06: 'RWR-06' + s + '.dc.html', b07: 'RWR-07' + s + '.dc.html' }
+    };
+  }
+}
+</script>
+</body>
+</html>

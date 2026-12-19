@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Handoff · data contracts</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+.r{font-family:'Space Grotesk',system-ui,sans-serif;color:var(--ink);background:var(--bg);font-size:13px;line-height:1.45;box-sizing:border-box}
+.mo{font-family:'Roboto Mono',monospace;font-variant-numeric:tabular-nums}
+.mk{font-family:'Roboto Mono',monospace;font-size:10.5px;font-weight:700;color:var(--vt);border:1.5px dashed var(--vi);border-radius:6px;padding:1px 6px;white-space:nowrap}
+.q{font-family:'Roboto Mono',monospace;font-size:10.5px;font-weight:700;color:var(--amT);background:var(--amBg);border:1.5px solid var(--amD);border-radius:6px;padding:1px 6px;white-space:nowrap}
+.mu{color:var(--mu)}
+table{border-collapse:collapse;width:100%;background:var(--card);border:1px solid var(--hair);border-radius:12px}th{text-align:left;font-size:11px;color:var(--mu);font-weight:700;padding:8px 12px;border-bottom:1px solid var(--hair);background:var(--raised)}td{padding:8px 12px;border-bottom:1px solid var(--hair);font-size:12.5px;vertical-align:top}
+</style>
+</helmet>
+<div class="r" style="--bg:#f4f3f7;--card:#ffffff;--raised:#f8f7fb;--ink:#18181b;--mu:#5f5a6b;--hair:#ececf1;--hair2:#d6d3df;--vi:#7c3aed;--vt:#6d28d9;--amT:#92400e;--amBg:#fffbeb;--amD:#d97706;width:1200px;height:720px;overflow:hidden;padding:40px;display:flex;flex-direction:column;gap:14px">
+<h1 style="margin:0;font-size:22px;font-weight:800;letter-spacing:-.02em">Handoff · one agent or supervised specialists · DDL30 to DDL38</h1>
+<p class="mu" style="margin:0">Extends the landed "Eadwyn on a Diligence Case" canvas (DDL20 to DDL29) on <span class="mo">/due-diligence/:uid</span>. Uses the existing agent engine and WorkGraph. Every record is fictional. These boards go through owner review and design/incoming before any build.</p>
+<table>
+<thead><tr><th scope="col">Board</th><th scope="col">Reads</th><th scope="col">Missing contract (◇)</th></tr></thead>
+<tbody>
+<tr><td>DDL30 Plan preview</td><td>Case, brief, documents, requests</td><td><span class="mk">◇</span> plan: lead, specialists with slice ids, checker, reviewer, reason to split, combined ceiling, one-agent ceiling, per-branch share (⚑ Q2), attempts per branch</td></tr>
+<tr><td>DDL31 Disagreement</td><td>Run, branches, spend</td><td><span class="mk">◇</span> checker verdict per claim (agrees, disagrees, abstains) with cited spans; branch state and note counts</td></tr>
+<tr><td>DDL32 Incomplete, abstain</td><td>Run, branches</td><td><span class="mk">◇</span> stop reason (cycle, repeated tool, missing price, ceiling, branch share, revoked), sources read and not read, abstention reason</td></tr>
+<tr><td>DDL33 Review</td><td>Draft, claims</td><td><span class="mk">◇</span> review outcome (accepted unchanged, with edits, reopened), per-claim choice, edit effort</td></tr>
+<tr><td>DDL34 Compare arms</td><td>Trial, both arms</td><td><span class="mk">◇</span> frozen trial inputs; per-arm measures with n; exclusions with reasons; suppression thresholds; the default decision with name and reason</td></tr>
+<tr><td>DDL35 States</td><td>All of the above</td><td>A failed read answers an error, never an empty plan; a denied user sees the plan read-only</td></tr>
+</tbody></table>
+<div style="display:flex;flex-direction:column;gap:6px;font-size:12.5px">
+<b>Rules the boards assume</b>
+<span>· One writer by default. Specialists are read-only over disjoint slices; no branch starts another agent.</span>
+<span>· The combined cost is reserved once, before any branch starts. A stop keeps the partial branch in the denominator.</span>
+<span>· Eadwyn never records the case decision, and the trial never changes the default by itself.</span>
+<span>· Each specialist may stop at its share of the combined ceiling (owner question Q2, drawn as option A).</span>
+</div>
+<p style="margin:0;font-size:12.5px;display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span class="q">⚑ Q1 · A</span> The arm comparison lives under HQ › AI agents › Trials, not on each case. (B: a Trial tab on each case.)</p>
+<p style="margin:0;font-size:12.5px;display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span class="q">⚑ Q2 · A</span> Each specialist gets a fixed share of the combined ceiling. (B: specialists draw from the one ceiling until it runs out.)</p>
+<p class="mu" style="margin:0;font-size:12px">Depends on #10616, #10617, #10621, #10613. Coordinate with #7072, #5586, #10410, #10411, #10412, #6885.</p>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1200,"height":720}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>States</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:var(--vt)}a:hover{color:var(--ink)}
+.r{font-family:'Space Grotesk',system-ui,sans-serif;color:var(--ink);background:var(--bg);font-size:13px;line-height:1.45;box-sizing:border-box;overflow:hidden;position:relative}.r *{box-sizing:border-box}.r h1,.r h2,.r h3,.r p,.r ul,.r ol{margin:0;padding:0}.r ul,.r ol{list-style:none}
+.mo{font-family:'Roboto Mono',monospace;font-variant-numeric:tabular-nums}.mu{color:var(--mu)}.eye{font:700 10.5px 'Roboto Mono',monospace;letter-spacing:.07em;text-transform:uppercase;color:var(--mu)}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:32px;padding:0 13px;border-radius:9px;border:1px solid var(--hair2);background:var(--card);color:var(--ink);font:700 12.5px 'Space Grotesk',sans-serif;text-decoration:none;white-space:nowrap;cursor:pointer}
+.btn.off{background:var(--raised);border:1px dashed var(--hair2);color:var(--mu);cursor:not-allowed}
+.tg{display:inline-flex;align-items:center;gap:5px;padding:1px 8px;border-radius:999px;font-size:11px;font-weight:700;border:1px solid var(--hair2);white-space:nowrap;background:var(--raised);color:var(--ink)}.tg.ok{color:var(--pos);background:var(--posBg);border-color:var(--posE)}.tg.am{color:var(--amT);background:var(--amBg);border-color:var(--amE)}.tg.bad{color:var(--neg);background:var(--negBg);border-color:var(--negE)}
+.tg.nr{background:transparent;border-style:dashed;font-style:italic;color:var(--mu)}.tg.dn{border:1.5px solid var(--ink)}.tg.ur{border:1.5px dotted var(--ink)}.tg.dy{border:3px double var(--ink);padding:0 8px}.tg.nv{border:1.5px dashed var(--amD);color:var(--amT);background:var(--amBg)}
+.nt{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border-radius:10px;font-size:12.5px;border:1px solid var(--hair);background:var(--raised)}.nt.am{background:var(--amBg);border-color:var(--amE)}.nt.bad{background:var(--negBg);border-color:var(--negE)}
+.mk{font:700 10.5px 'Roboto Mono',monospace;color:var(--vt);border:1.5px dashed var(--vi);border-radius:6px;padding:1px 6px;white-space:nowrap}.fl{font:700 10.5px 'Roboto Mono',monospace;color:var(--amT);background:var(--amBg);border:1.5px solid var(--amD);border-radius:6px;padding:1px 6px;white-space:nowrap}
+.pn{background:var(--card);border:1px solid var(--hair);border-radius:12px;padding:14px 16px;display:flex;flex-direction:column;gap:10px}
+.sk{background:var(--skel);border-radius:6px;height:12px}
+</style>
+</helmet>
+<div class="r" style="--bg:#f4f3f7;--card:#ffffff;--raised:#f8f7fb;--ink:#18181b;--mu:#5f5a6b;--hair:#ececf1;--hair2:#d6d3df;--vi:#7c3aed;--vt:#6d28d9;--lav:#f4f0fe;--lavE:#ddd2fb;--pos:#047857;--posBg:#ecfdf5;--posE:#a7f3d0;--neg:#b91c1c;--negBg:#fef2f2;--negE:#fecaca;--amT:#92400e;--amBg:#fffbeb;--amE:#fcd34d;--amD:#d97706;--skel:#ececf1;width:1440px;height:1040px;padding:32px 36px;display:flex;flex-direction:column;gap:18px">
+<header style="display:flex;flex-direction:column;gap:4px"><span class="eye">HVD-08 · states of the source drawer, H3 and the decision</span><h1 style="font-size:22px;font-weight:800">Every state says what it is, in a word and a glyph</h1><p class="mu">Each panel is a crop of the drawer or the decision. Zero, Not recorded, Not verified, Unavailable, Unreadable and Denied never share a chip. Nothing missing is shown as 0.</p></header>
+<div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px">
+
+<section class="pn" aria-label="Loading"><span class="eye">A · Loading</span><div role="status" class="vh" style="position:absolute;width:1px;height:1px;overflow:hidden">Loading sources</div><div class="sk" style="width:60%;height:16px"></div><div style="display:flex;gap:6px"><div class="sk" style="width:80px;height:20px;border-radius:999px"></div><div class="sk" style="width:80px;height:20px;border-radius:999px"></div><div class="sk" style="width:80px;height:20px;border-radius:999px"></div></div><div class="sk" style="height:54px;border-radius:10px"></div><div class="sk" style="height:54px;border-radius:10px"></div><p class="mu" style="font-size:12px">The decision form stays usable while sources load.</p></section>
+
+<section class="pn" aria-label="Empty"><span class="eye">B · Empty</span><b>No excerpts linked to H3 yet</b><p class="mu" style="font-size:12.5px">Link an interview excerpt or a survey version from Customer research. You can still record a decision; it will say it rests on no evidence.</p><a href="Main.dc.html" class="btn" style="align-self:flex-start">Go to Customer research</a></section>
+
+<section class="pn" aria-label="Zero"><span class="eye">C · Zero, counted</span><div style="display:flex;justify-content:space-between;align-items:center"><span class="tg dn">⊘ Refused use</span><b class="mo" style="font-size:18px">0</b></div><span class="tg" style="align-self:flex-start">∅ Zero · counted</span><p class="mu" style="font-size:12.5px">Every excerpt was checked; none was refused. A real 0, read from the record.</p></section>
+
+<section class="pn" aria-label="Not recorded"><span class="eye">D · Not recorded</span><div style="display:flex;justify-content:space-between;align-items:center"><span>Threshold</span><span class="tg nr">○ Not recorded</span></div><p class="mu" style="font-size:12.5px">No threshold was saved before results. One added now is marked Saved after results. <span class="fl">⚑ 4</span></p><a href="Main.dc.html" class="btn" style="align-self:flex-start">Add a threshold</a></section>
+
+<section class="pn" aria-label="Not verified"><span class="eye">E · Not verified</span><span class="tg nv" style="align-self:flex-start">◌ Not verified</span><p style="font-size:12.5px">[Setup survey] v2 respondents: <b class="mo">[21]</b></p><p class="mu" style="font-size:12.5px">Not yet checked against the survey since <span class="mo">[18 Dec, 09:02]</span>. Shown, but not counted until checked.</p><span class="mk" style="align-self:flex-start">◇ #5825 · reconcile counts</span></section>
+
+<section class="pn" aria-label="Unavailable" style="border-color:var(--negE)"><span class="eye">F · Unavailable</span><div class="nt bad" role="alert"><b aria-hidden="true">!</b><div><b>Sources could not be read.</b><div>Nothing is shown as 0. The decision form keeps your choice and reason.</div></div></div><button type="button" class="btn" style="align-self:flex-start">Try again</button></section>
+
+<section class="pn" aria-label="Unreadable"><span class="eye">G · Unreadable</span><span class="tg ur" style="align-self:flex-start">≋ Unreadable</span><p style="font-size:12.5px"><b class="mo">[1]</b> survey response file could not be parsed.</p><p class="mu" style="font-size:12.5px">It is not counted and not shown. The other [21] responses read normally.</p></section>
+
+<section class="pn" aria-label="Denied"><span class="eye">H · Denied</span><span class="tg dy" style="align-self:flex-start">✕ Denied</span><p style="font-size:12.5px"><b>You can’t open this venture’s sources.</b></p><p class="mu" style="font-size:12.5px">Sources are the venture’s own. An Operating Partner or investor reads a decision only when the founder shares it. No count or title is shown.</p></section>
+
+<section class="pn" aria-label="Stale"><span class="eye">I · Stale</span><div class="nt am" role="status"><b aria-hidden="true">↻</b><div><b>Evidence changed since you opened this.</b><div>[1] survey response added <span class="mo">[17 Dec, 09:30]</span>.</div></div></div><div style="display:flex;gap:8px;align-items:center"><button type="button" class="btn">Reload sources</button><span class="mu" style="font-size:12px">Your draft stays.</span></div></section>
+
+<section class="pn" aria-label="Retry failed"><span class="eye">J · Retry, still failing</span><div class="nt bad" role="alert" style="border:3px double var(--neg)"><b aria-hidden="true">↺</b><div><b>Retry failed · still unavailable after [2] tries.</b><div>Last try <span class="mo">[17 Dec, 09:41]</span>.</div></div></div><div style="display:flex;gap:8px;align-items:center"><button type="button" class="btn">Try again</button><span id="why-rec" class="mu" style="font-size:12px">Record waits for sources.</span></div><button type="button" class="btn off" aria-disabled="true" aria-describedby="why-rec" style="align-self:flex-start">Record decision</button></section>
+
+<section class="pn" aria-label="Save failed"><span class="eye">K · Decision not saved</span><div class="nt bad" role="alert" style="border:1.5px dashed var(--neg)"><b aria-hidden="true">⊗</b><div><b>Not saved · the decision was not recorded.</b><div>Your choice and reason are kept. Trying again never opens a second roadmap item.</div></div></div><button type="button" class="btn" style="align-self:flex-start">Try again</button></section>
+
+<section class="pn" aria-label="Superseded and needs review"><span class="eye">L · Recorded, needs review</span><div style="display:flex;justify-content:space-between;align-items:center"><b>Pivot · H3 · <span class="mo">[17 Dec]</span></b><span class="tg am">◐ Needs review</span></div><p class="mu" style="font-size:12.5px">An excerpt it cited was withdrawn later. The record stays as it was; a new decision replaces it. <span class="fl">⚑ 5</span></p><a href="HVD-02.dc.html" class="btn" style="align-self:flex-start">Record a new decision</a></section>
+
+</div>
+<section class="pn" aria-label="Chip key" style="flex-direction:row;flex-wrap:wrap;gap:8px;align-items:center"><span class="eye" style="margin-right:6px">One chip per meaning</span><span class="tg ok">✓ Independent</span><span class="tg">⧉ Duplicate</span><span class="tg dn">⊘ Refused use</span><span class="tg nr">□ Unanswered</span><span class="tg">∅ Zero</span><span class="tg nr">○ Not recorded</span><span class="tg nv">◌ Not verified</span><span class="tg bad">! Unavailable</span><span class="tg ur">≋ Unreadable</span><span class="tg dy">✕ Denied</span><span class="tg am">↻ Stale</span><span class="tg bad" style="border:3px double var(--neg);padding:0 8px">↺ Retry failed</span><span class="tg bad" style="border:1.5px dashed var(--neg)">⊗ Not saved</span><span class="tg bad">⊖ Withdrawn</span><span class="tg am">◐ Needs review</span><span class="tg am">⇄ Contested</span><span class="tg" style="border-style:dashed;color:var(--vt);background:var(--lav);border-color:var(--lavE)">✎ Draft · AI suggested</span><span class="tg bad">▼ Below threshold</span></section>
+<section class="pn" aria-label="Chip key, dark" style="--bg:#121117;--card:#1b1a22;--raised:#22212b;--ink:#f4f3f7;--mu:#aaa4b6;--hair:#2e2c38;--hair2:#3d3a49;--vi:#a78bfa;--vt:#c4b5fd;--lav:#2a2440;--lavE:#4c3d80;--pos:#34d399;--posBg:#0f2a22;--posE:#1f5c47;--neg:#f87171;--negBg:#2e1416;--negE:#6b2a2e;--amT:#fbbf24;--amBg:#2b2210;--amE:#7a5a14;--amD:#f59e0b;--skel:#2e2c38;color:var(--ink);flex-direction:row;flex-wrap:wrap;gap:8px;align-items:center"><span class="eye" style="margin-right:6px">Same chips, dark</span><span class="tg ok">✓ Independent</span><span class="tg">⧉ Duplicate</span><span class="tg dn">⊘ Refused use</span><span class="tg nr">□ Unanswered</span><span class="tg">∅ Zero</span><span class="tg nr">○ Not recorded</span><span class="tg nv">◌ Not verified</span><span class="tg bad">! Unavailable</span><span class="tg ur">≋ Unreadable</span><span class="tg dy">✕ Denied</span><span class="tg am">↻ Stale</span><span class="tg bad" style="border:3px double var(--neg);padding:0 8px">↺ Retry failed</span><span class="tg bad" style="border:1.5px dashed var(--neg)">⊗ Not saved</span><span class="tg bad">⊖ Withdrawn</span><span class="tg am">◐ Needs review</span><span class="tg am">⇄ Contested</span><span class="tg" style="border-style:dashed;color:var(--vt);background:var(--lav);border-color:var(--lavE)">✎ Draft · AI suggested</span><span class="tg bad">▼ Below threshold</span></section>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1040}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

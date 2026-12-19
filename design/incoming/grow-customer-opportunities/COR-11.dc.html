@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Dark · Grow Customers · opportunity list</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:var(--vt)}a:hover{color:var(--ink)}
+.r{font-family:'Space Grotesk',system-ui,sans-serif;color:var(--ink);background:var(--bg);font-size:13px;line-height:1.45;box-sizing:border-box}
+.mo{font-family:'Roboto Mono',monospace;font-variant-numeric:tabular-nums}.mu{color:var(--mu)}
+.eye{font-family:'Roboto Mono',monospace;font-size:10.5px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--mu)}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:32px;padding:0 13px;border-radius:9px;border:1px solid var(--hair2);background:var(--card);color:var(--ink);font:700 12.5px 'Space Grotesk',sans-serif;text-decoration:none;cursor:pointer;white-space:nowrap;box-sizing:border-box}
+.btn.p{background:#7c3aed;border-color:#7c3aed;color:#fff}.btn[aria-disabled="true"]{color:var(--mu);background:var(--raised);border-style:dashed;cursor:not-allowed}
+.tg{display:inline-flex;align-items:center;gap:5px;padding:1px 8px;border-radius:999px;font-size:11px;font-weight:700;border:1px solid;white-space:nowrap;font-style:normal}
+.ok{color:var(--pos);background:var(--posBg);border-color:var(--posE)}.no{color:var(--neg);background:var(--negBg);border-color:var(--negE)}.am{color:var(--amT);background:var(--amBg);border-color:var(--amE)}.ro{color:var(--ink);background:var(--raised);border:1.5px solid var(--ink)}.nr{color:var(--mu);background:transparent;border:1px dashed var(--hair2);font-style:italic}.pl{color:var(--mu);background:var(--card);border-color:var(--hair2)}.vi{color:var(--vt);background:var(--lav);border-color:var(--lavE)}
+.mk{font-family:'Roboto Mono',monospace;font-size:10.5px;font-weight:700;color:var(--vt);border:1.5px dashed #7c3aed;border-radius:6px;padding:1px 6px;white-space:nowrap}.fq{font-family:'Roboto Mono',monospace;font-size:10.5px;font-weight:700;color:var(--amT);background:var(--amBg);border:1.5px solid var(--amD);border-radius:6px;padding:1px 6px;white-space:nowrap}
+.card{background:var(--card);border:1px solid var(--hair);border-radius:12px;padding:16px 18px;display:flex;flex-direction:column;gap:12px;min-width:0}
+.nav a{display:flex;align-items:center;height:34px;padding:0 10px;border-radius:9px;color:var(--ink);text-decoration:none;font-weight:600}.nav a[aria-current]{background:var(--lav);color:var(--vt);font-weight:800}
+.tabs a,.tabs span{padding:8px 2px;color:var(--mu);text-decoration:none;font-weight:600;border-bottom:2px solid transparent;white-space:nowrap}.tabs a[aria-current]{color:var(--ink);border-color:#7c3aed;font-weight:800}
+table{border-collapse:collapse;width:100%;table-layout:fixed}th{text-align:left;font-size:11px;color:var(--mu);font-weight:700;padding:8px 10px;border-bottom:1px solid var(--hair);background:var(--raised)}td{padding:10px;border-bottom:1px solid var(--hair);font-size:12.5px;vertical-align:top}
+.mo.sm{white-space:nowrap}.st{display:flex;flex-direction:column;gap:4px;align-items:flex-start}.sm{font-size:11.5px}
+</style>
+</helmet>
+<div class="r" style="--bg:#121117;--card:#1b1a22;--raised:#22212b;--ink:#f4f3f7;--mu:#aaa4b6;--hair:#2e2c38;--hair2:#4a4757;--vt:#c4b5fd;--lav:#2a2440;--lavE:#4c3d80;--pos:#34d399;--posBg:#0f2a22;--posE:#1f5c47;--neg:#f87171;--negBg:#2e1416;--negE:#6b2a2e;--amT:#fbbf24;--amBg:#2b2210;--amE:#7a5a14;--amD:#f59e0b;width:1440px;height:960px;overflow:hidden;display:grid;grid-template-columns:196px minmax(0,1fr) 44px">
+<aside style="background:var(--card);border-right:1px solid var(--hair);padding:16px 12px;display:flex;flex-direction:column;gap:10px">
+<div style="display:flex;align-items:center;gap:8px;font-weight:800;font-size:14px;padding:0 6px"><span aria-hidden="true" style="width:20px;height:20px;border-radius:6px;background:#7c3aed"></span>Axal VC</div>
+<span class="eye" style="padding:6px 8px 0">[Northwind Labs]</span>
+<nav class="nav" aria-label="Workspace" style="display:flex;flex-direction:column;gap:2px"><a href="#">Studio</a><a href="#">Spin-Out Lab</a><a href="#">Validate</a><a href="#">Build</a><a href="#">Raise</a><a href="COR-11.dc.html" aria-current="page">Grow</a><a href="#">Network</a><a href="#">Research</a></nav>
+</aside>
+<div style="display:flex;flex-direction:column;min-width:0">
+<div style="height:52px;flex:none;display:flex;align-items:center;justify-content:space-between;gap:16px;padding:0 30px;background:var(--card);border-bottom:1px solid var(--hair)">
+<nav aria-label="Breadcrumb" style="font-size:12px;display:flex;gap:6px"><a href="#">Grow</a><span aria-hidden="true">›</span><span>Customers</span><span aria-hidden="true">›</span><b>Pipeline</b></nav>
+<div style="display:flex;align-items:center;gap:10px"><label for="q" style="position:absolute;left:-9999px">Search</label><input id="q" type="search" placeholder="Search Axal VC" style="width:280px;height:32px;border:1px solid var(--hair2);border-radius:8px;padding:0 10px;font:12.5px 'Space Grotesk',sans-serif;background:var(--raised);color:var(--ink);box-sizing:border-box"><button type="button" aria-label="Notifications, 2 unread" style="width:32px;height:32px;border-radius:8px;border:1px solid var(--hair2);background:var(--card);color:var(--ink);font-weight:800">2</button><span role="img" aria-label="Account: [Ada Founder]" style="width:30px;height:30px;border-radius:50%;background:var(--lav);color:var(--vt);display:inline-flex;align-items:center;justify-content:center;font-weight:800;font-size:11px">AF</span></div>
+</div>
+<main style="padding:18px 30px;display:flex;flex-direction:column;gap:14px;min-width:0">
+<nav class="tabs" aria-label="Grow" style="display:flex;gap:20px;border-bottom:1px solid var(--hair);font-size:13px"><a href="#">Overview</a><a href="#">Focus</a><a href="COR-11.dc.html" aria-current="page">Customers</a><a href="#">Distribution</a><a href="#">Talent</a><a href="#">Partnerships</a><a href="#">Markets</a><a href="#">Company</a></nav>
+<div style="display:flex;justify-content:space-between;align-items:flex-end;gap:20px">
+<div style="display:flex;flex-direction:column;gap:6px"><h1 style="margin:0;font-size:24px;font-weight:800;letter-spacing:-.02em">Customers</h1><span class="mu">Each opportunity keeps its owner, next action, buyer criterion and date. Scope, delivery, collection and renewal are dated separately.</span>
+<nav class="tabs" aria-label="Customers" style="display:flex;gap:18px;font-size:12.5px"><a href="COR-11.dc.html" aria-current="page">Pipeline</a><span aria-disabled="true" title="Accounts has no page yet.">Accounts · not built</span><a href="#">Feedback</a></nav></div>
+<div style="display:flex;gap:8px;align-items:center"><a href="COR-19.dc.html" class="btn">Import opportunities</a><button type="button" class="btn p">Add opportunity</button></div>
+</div>
+<div role="status" style="display:flex;gap:10px;align-items:center;padding:10px 13px;border-radius:10px;background:var(--raised);border:1px solid var(--hair2);font-size:12.5px"><span aria-hidden="true" class="tg pl">↻</span><span><b>Import of [crm-export-dec.csv] · [18 Dec 2026 09:40]</b> · [9] rows read · [6] new · [3] matched an existing opportunity and were merged, not duplicated · <b>0 messages sent</b></span><span class="mk" style="margin-left:auto">◇ #10640 · import dedupe key</span></div>
+<div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px">
+<div class="card" style="gap:4px;padding:12px 16px"><span class="eye">Signed scope</span><b class="mo" style="font-size:20px">[$23,000]</b><span class="mu sm">2 signed proposals · not cash</span></div>
+<div class="card" style="gap:4px;padding:12px 16px"><span class="eye">Collected, net of refunds</span><b class="mo" style="font-size:20px">[$10,000]</b><span class="mu sm">Paid invoice events only</span></div>
+<div class="card" style="gap:4px;padding:12px 16px"><span class="eye">Late</span><b class="mo" style="font-size:20px">[$5,000]</b><span class="mu sm">[1] invoice past due · [Halden Freight]</span></div>
+<div class="card" style="gap:4px;padding:12px 16px"><span class="eye">Renewal decisions due</span><b class="mo" style="font-size:20px">[1]</b><span class="mu sm">Recorded decisions only, never inferred</span></div>
+</div>
+<section class="card" style="padding:0;gap:0" aria-labelledby="tl">
+<div style="display:flex;justify-content:space-between;align-items:center;padding:12px 16px"><h2 id="tl" style="margin:0;font-size:15px;font-weight:800">Opportunities · 5</h2><span class="mu sm">Sorted by next action date · a signed proposal never counts as collected or recurring</span></div>
+<table>
+<caption style="position:absolute;left:-9999px">Opportunities for [Northwind Labs], one row each, with five dated states</caption>
+<colgroup><col style="width:180px"><col style="width:212px"><col style="width:190px"><col style="width:118px"><col style="width:128px"><col style="width:136px"><col></colgroup>
+<thead><tr><th scope="col" style="padding-left:16px">Opportunity · owner</th><th scope="col">Next action · date</th><th scope="col">Buyer criterion</th><th scope="col">Scope</th><th scope="col">Deliverables</th><th scope="col">Collection</th><th scope="col">Renewal</th></tr></thead>
+<tbody>
+<tr style="background:var(--lav)"><td style="padding-left:16px"><a href="COR-12.dc.html"><b>[Halden Freight]</b></a><br><span class="mu sm">Paid pilot · [Ada Founder]</span></td><td>[Agree the depot fix with the buyer]<br><span class="mo sm">[22 Dec 2026]</span></td><td>[Cut dispatch planning time by 20%]</td><td><div class="st"><span class="tg ok"><span aria-hidden="true">✓</span>Signed v2</span><span class="mo mu sm">[2 Dec 2026]</span></div></td><td><div class="st"><span class="tg am"><span aria-hidden="true">◐</span>2 of 3 sent</span><span class="tg no"><span aria-hidden="true">?</span>1 disputed</span></div></td><td><div class="st"><span class="tg no"><span aria-hidden="true">!</span>Late <span class="mo">[$5,000]</span></span><span class="mo mu sm">due [15 Dec 2026]</span></div></td><td><div class="st"><span class="tg nr"><span aria-hidden="true">○</span>Not recorded</span><span class="mo mu sm">due [15 Jan 2027]</span></div></td></tr>
+<tr><td style="padding-left:16px"><b>[Orrin Cold Chain]</b><br><span class="mu sm">Qualified lead · [Sam Ortega]</span></td><td>[Book the scoping call]<br><span class="mo sm">[19 Dec 2026]</span></td><td>[Temperature logs exported for audits]</td><td><span class="tg pl"><span aria-hidden="true">–</span>No proposal</span></td><td><span class="tg pl"><span aria-hidden="true">–</span>Not started</span></td><td><span class="tg pl"><span aria-hidden="true">–</span>Not invoiced</span></td><td><span class="tg pl"><span aria-hidden="true">–</span>Not due</span></td></tr>
+<tr><td style="padding-left:16px"><b>[Marrow Logistics]</b><br><span class="mu sm">Lead · [Ada Founder]</span></td><td>[Follow up on proposal v1]<br><span class="mo sm">[20 Dec 2026]</span></td><td><div class="st"><span class="tg nr"><span aria-hidden="true">○</span>Not recorded</span><span class="mu sm">Not qualified until a criterion is recorded</span></div></td><td><div class="st"><span class="tg vi"><span aria-hidden="true">↦</span>Sent v1</span><span class="mo mu sm">[14 Dec 2026]</span></div></td><td><span class="tg pl"><span aria-hidden="true">–</span>Not started</span></td><td><span class="tg pl"><span aria-hidden="true">–</span>Not invoiced</span></td><td><span class="tg pl"><span aria-hidden="true">–</span>Not due</span></td></tr>
+<tr><td style="padding-left:16px"><b>[Pell and Rowe]</b><br><span class="mu sm">Customer · [Ada Founder]</span></td><td>[Quarterly check-in]<br><span class="mo sm">[8 Jan 2027]</span></td><td>[Fewer missed delivery slots]</td><td><div class="st"><span class="tg ok"><span aria-hidden="true">✓</span>Signed v1</span><span class="mo mu sm">[2 Sep 2026]</span></div></td><td><span class="tg ok"><span aria-hidden="true">✓</span>3 of 3 accepted</span></td><td><span class="tg ok"><span aria-hidden="true">✓</span>Paid <span class="mo">[$8,000]</span></span></td><td><div class="st"><span class="tg ok"><span aria-hidden="true">✓</span>Renewed</span><span class="mo mu sm">[1 Dec 2026]</span></div></td></tr>
+<tr><td style="padding-left:16px"><b>[Tamsin Ports]</b><br><span class="mu sm">Lost · [Sam Ortega]</span></td><td><span class="mu">No next action: lost</span><br><span class="mo sm">[28 Nov 2026]</span></td><td>[Berth planning in one view]</td><td><div class="st"><span class="tg pl"><span aria-hidden="true">⊘</span>Withdrawn</span><span class="mo mu sm">[20 Nov 2026]</span></div></td><td><span class="tg pl"><span aria-hidden="true">–</span>Not started</span></td><td><span class="tg pl"><span aria-hidden="true">–</span>Not invoiced</span></td><td><div class="st"><span class="tg ro"><span aria-hidden="true">✕</span>Not renewed</span><span class="mu sm">[Moved planning in-house]</span></div></td></tr>
+</tbody>
+</table>
+</section>
+<div style="display:flex;justify-content:space-between;align-items:center;gap:16px;padding:12px 16px;background:var(--card);border:1px solid var(--hair);border-radius:12px">
+<span class="mu">Outreach stays draft-only here: Eadwyn can draft a follow-up, and nothing is sent from this list. <span class="fq">⚑ 1 · detail opens over this list, no new address</span></span>
+<a href="COR-12.dc.html" class="btn">Open [Halden Freight]</a>
+</div>
+</main>
+</div>
+<aside aria-label="Eadwyn" style="background:var(--card);border-left:1px solid var(--hair);display:flex;flex-direction:column;align-items:center;gap:14px;padding-top:12px"><button type="button" aria-label="Open Eadwyn: customer opportunities" aria-expanded="false" style="width:28px;height:28px;border-radius:8px;border:0;background:#7c3aed;color:#fff;font:800 13px 'Space Grotesk',sans-serif">E</button><span class="mo mu" aria-hidden="true" style="writing-mode:vertical-rl;font-size:10.5px;letter-spacing:.1em;text-transform:uppercase">Ask about these opportunities</span></aside>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":960}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

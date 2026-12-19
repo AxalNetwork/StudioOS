@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Launch · dark</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:var(--vt)}a:hover{color:var(--ink)}
+.r{font-family:'Space Grotesk',system-ui,sans-serif;color:var(--ink);background:var(--bg);font-size:13px;line-height:1.45;box-sizing:border-box}
+.mo{font-family:'Roboto Mono',monospace;font-variant-numeric:tabular-nums}
+.eye{font-family:'Roboto Mono',monospace;font-size:10.5px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--mu)}
+.btn{display:inline-flex;align-items:center;gap:6px;min-height:32px;padding:0 13px;border-radius:9px;border:1px solid var(--hair2);background:var(--card);color:var(--ink);font:700 12.5px 'Space Grotesk',sans-serif;text-decoration:none;cursor:pointer;white-space:nowrap;box-sizing:border-box}
+.btn.p{background:#7c3aed;border-color:#7c3aed;color:#fff}.btn.p[aria-disabled="true"]{background:var(--raised);border:1.5px dashed var(--hair2);color:var(--mu);cursor:not-allowed}
+.tg{display:inline-flex;align-items:center;gap:5px;padding:1px 8px;border-radius:999px;font-size:11px;font-weight:700;border:1px solid;white-space:nowrap}
+.tg.ok{color:var(--pos);background:var(--posBg);border-color:var(--posE)}.tg.ch{color:var(--amT);background:var(--amBg);border-color:var(--amE)}.tg.sy{color:var(--vt);background:var(--lav);border:1.5px dashed var(--vi)}.tg.dr{color:var(--ink);background:var(--raised);border:1.5px dashed var(--hair2)}.tg.ex{color:var(--neg);background:var(--negBg);border-color:var(--negE)}
+.card{background:var(--card);border:1px solid var(--hair);border-radius:12px}.mu{color:var(--mu)}
+.pane{border:1px solid var(--hair);border-radius:10px;padding:12px;display:flex;flex-direction:column;gap:8px;min-width:0;background:var(--raised)}
+.pv{border:1px solid var(--hair2);border-radius:12px;background:var(--card);overflow:hidden;display:flex;flex-direction:column;min-width:0}
+.pvh{display:flex;justify-content:space-between;align-items:center;padding:8px 12px;border-bottom:1px solid var(--hair);background:var(--raised);font-size:12px}
+.btn.dg{background:#b91c1c;border-color:#b91c1c;color:#fff}.tg.su{color:var(--neg);background:var(--negBg);border-color:var(--negE)}.cap{font-family:'Roboto Mono',monospace;font-size:11px;font-weight:700;color:var(--mu)}
+.ph{width:390px;height:844px;border-radius:28px;border:1px solid var(--hair2);background:var(--bg);overflow:hidden;display:flex;flex-direction:column}.ph .btn{min-height:44px;justify-content:center;font-size:13px}
+.top{height:52px;flex:none;display:flex;align-items:center;justify-content:space-between;padding:0 4px;background:var(--card);border-bottom:1px solid var(--hair)}.ib{width:44px;height:44px;border:0;background:transparent;color:var(--ink);font:800 16px 'Space Grotesk',sans-serif;border-radius:10px}
+.rc{background:var(--card);border:1px solid var(--hair);border-radius:12px;padding:12px 14px;display:flex;flex-direction:column;gap:8px}
+dl{margin:0;display:grid;grid-template-columns:auto 1fr;gap:4px 10px;font-size:12px}dt{color:var(--mu)}dd{margin:0}
+.nav a{display:flex;align-items:center;height:34px;padding:0 10px;border-radius:9px;color:var(--ink);text-decoration:none;font-weight:600}.nav a[aria-current]{background:var(--lav);color:var(--vt);font-weight:800}
+</style>
+</helmet>
+<div class="r" style="--bg:#0b1220;--card:#111827;--raised:#1f2937;--ink:#e5e7eb;--mu:#9ca3af;--hair:#374151;--hair2:#4b5563;--vi:#a78bfa;--vt:#c4b5fd;--lav:rgba(167,139,250,.12);--pos:#34d399;--posBg:rgba(52,211,153,.1);--posE:rgba(52,211,153,.4);--amT:#fcd34d;--amBg:rgba(245,158,11,.1);--amE:rgba(245,158,11,.45);--neg:#fca5a5;--negBg:rgba(248,113,113,.12);--negE:rgba(248,113,113,.45);width:1440px;height:1830px;overflow:hidden;display:flex;flex-direction:column">
+<div style="height:900px;flex:none;display:grid;grid-template-columns:196px minmax(0,1fr) 44px;border-bottom:1px solid var(--hair)">
+<aside style="background:var(--card);border-right:1px solid var(--hair);padding:16px 12px;display:flex;flex-direction:column;gap:10px">
+<div style="display:flex;align-items:center;gap:8px;font-weight:800;font-size:14px;padding:0 6px"><span aria-hidden="true" style="width:20px;height:20px;border-radius:6px;background:#7c3aed"></span>StudioOS</div>
+<button type="button" aria-label="Switch venture, current: [Venture A]" style="display:flex;align-items:center;justify-content:space-between;min-height:32px;padding:0 10px;border:1px solid var(--hair);border-radius:9px;background:var(--raised);color:var(--ink);font:600 12px 'Space Grotesk',sans-serif;cursor:pointer">[Venture A]<span aria-hidden="true">▾</span></button>
+<nav class="nav" aria-label="Main" style="display:flex;flex-direction:column;gap:2px"><a href="#">Studio</a><a href="#">Spin-Out Lab</a><a href="#">Validate</a><a href="#">Build</a><a href="#">Raise</a><a href="#" aria-current="page">Grow</a><a href="#">Network</a><a href="#">Research</a></nav>
+</aside>
+<div style="display:flex;flex-direction:column;min-width:0">
+<div style="height:52px;flex:none;display:flex;align-items:center;justify-content:space-between;padding:0 30px;background:var(--card);border-bottom:1px solid var(--hair)">
+<div style="width:280px;height:32px;border:1px solid var(--hair2);border-radius:8px;display:flex;align-items:center;gap:8px;padding:0 10px;color:var(--mu);box-sizing:border-box"><span aria-hidden="true">⌕</span>Search StudioOS</div>
+<button type="button" aria-label="Account menu, [Founder A]" aria-haspopup="menu" style="width:30px;height:30px;padding:0;border:0;border-radius:50%;background:var(--lav);color:var(--vt);display:inline-flex;align-items:center;justify-content:center;font:800 11px 'Space Grotesk',sans-serif;cursor:pointer">FA</button>
+</div>
+<main style="padding:20px 30px;display:flex;flex-direction:column;gap:14px;min-width:0">
+<nav aria-label="Breadcrumb" style="font-size:12px;display:flex;gap:6px"><a href="#">Grow</a><span aria-hidden="true">›</span><a href="#">Distribution</a><span aria-hidden="true">›</span><b>Launch</b></nav>
+<div style="display:flex;justify-content:space-between;align-items:flex-end;gap:20px"><div style="display:flex;flex-direction:column;gap:4px"><span class="eye">Campaign · [Waitlist launch]</span><h1 style="margin:0;font-size:24px;font-weight:800;letter-spacing:-.02em">Claims in this campaign</h1></div><div style="display:flex;gap:8px"><a href="#g7prev" class="btn">Compare placements</a><a href="GLC-09.dc.html" class="btn">Corrections</a><button type="button" class="btn p">Add a claim</button></div></div>
+
+<section class="card" aria-labelledby="d1" style="padding:14px 16px;display:flex;flex-direction:column;gap:12px">
+<header style="display:flex;justify-content:space-between;align-items:center"><div style="display:flex;align-items:center;gap:10px"><span class="mo mu" style="font-size:11px">[C-1]</span><h2 id="d1" style="margin:0;font-size:15px;font-weight:800">Pilot time saving</h2><span class="tg ok"><span aria-hidden="true">✓</span>Approved · revision 3</span></div><span class="mu" style="font-size:12px">Used in 3 placements</span></header>
+<div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px">
+<div class="pane"><span class="eye">Wording</span><p style="margin:0">“In a [6-week] pilot, [3] teams cut weekly reporting time by [about a third].”</p></div>
+<div class="pane"><span class="eye">Source</span><dl><dt>Evidence</dt><dd><b>[Measured]</b> · pilot log</dd><dt>Valid until</dt><dd class="mo">[date]</dd></dl></div>
+<div class="pane"><span class="eye">Limits</span><dl><dt>Channels</dt><dd>Homepage, email, LinkedIn</dd><dt>Audience</dt><dd>[Ops leads, UK]</dd><dt>Caveat</dt><dd>Small pilot; results vary.</dd></dl></div>
+<div class="pane"><span class="eye">Call to action</span><p style="margin:0"><b>Join the waitlist</b></p></div>
+</div></section>
+
+<div id="g7prev" style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px">
+<article class="pv" aria-label="Homepage preview"><div class="pvh"><b>Homepage · hero</b><span class="tg ok"><span aria-hidden="true">✓</span>Approved</span></div><div style="padding:16px;display:flex;flex-direction:column;gap:10px;min-height:180px"><p style="margin:0;font-size:19px;font-weight:800;line-height:1.25">In a [6-week] pilot, [3] teams cut weekly reporting time by [about a third].</p><p class="mu" style="margin:0;font-size:12px">Small pilot; results vary.</p><span class="btn p" style="align-self:flex-start">Join the waitlist</span></div></article>
+<article class="pv" aria-label="Email preview"><div class="pvh"><b>Email · [Launch note]</b><span class="tg ok"><span aria-hidden="true">✓</span>Approved</span></div><div style="padding:16px;display:flex;flex-direction:column;gap:8px;min-height:180px"><span class="mu" style="font-size:12px">Subject: [We tested it with three teams]</span><p style="margin:0">In a [6-week] pilot, [3] teams cut weekly reporting time by [about a third]. Small pilot; results vary.</p><a href="#">Join the waitlist</a></div></article>
+<article class="pv" aria-label="Social preview"><div class="pvh"><b>LinkedIn · post</b><span class="tg ch"><span aria-hidden="true">✎</span>Changes requested</span></div><div style="padding:16px;display:flex;flex-direction:column;gap:8px;min-height:180px"><p style="margin:0">Three teams. Six weeks. A third less time on weekly reporting.</p><p style="margin:0;color:var(--amT);font-size:12px"><b>✎ [Reviewer A]:</b> “Shortened wording drops the caveat. Add ‘Small pilot; results vary.’”</p><span class="mu" style="font-size:12px">This wording differs from revision 3, so it needs its own approval.</span></div></article>
+</div>
+<section class="card" aria-labelledby="d3" style="padding:10px 16px;display:flex;align-items:center;justify-content:space-between;gap:12px"><div style="display:flex;align-items:center;gap:10px"><span class="mo mu" style="font-size:11px">[C-3]</span><h2 id="d3" style="margin:0;font-size:14px;font-weight:800">Example dashboard</h2><span class="tg sy"><span aria-hidden="true">◇</span>Synthetic demonstration</span></div><span class="mu" style="font-size:12px">Labelled “Synthetic demonstration · not a customer” on every placement.</span></section>
+<section class="card" aria-labelledby="d2" style="padding:10px 16px;display:flex;align-items:center;justify-content:space-between;gap:12px"><div style="display:flex;align-items:center;gap:10px;flex:none"><span class="mo mu" style="font-size:11px">[C-2]</span><h2 id="d2" style="margin:0;font-size:14px;font-weight:800">Customer count</h2><span class="tg dr"><span aria-hidden="true">○</span>Draft</span></div><div style="display:flex;align-items:center;gap:12px;min-width:0"><span id="d2b" class="mu" style="font-size:12px">Request review is unavailable: attach evidence and choose the permitted channels and audience first.</span><button type="button" class="btn p" aria-disabled="true" aria-describedby="d2b"><span aria-hidden="true">⊘</span>Request review</button></div></section>
+<section class="card" aria-labelledby="d4" style="padding:10px 16px;display:flex;align-items:center;justify-content:space-between;gap:12px;border-color:var(--negE)"><div style="display:flex;align-items:center;gap:10px"><span class="mo mu" style="font-size:11px">[C-4]</span><h2 id="d4" style="margin:0;font-size:14px;font-weight:800">Response time</h2><span class="tg ex"><span aria-hidden="true">!</span>Evidence expired</span><span class="mu" style="font-size:12px">[Support log Q3] was valid until <span class="mo">[date]</span> · Used in 3 placements</span></div><div style="display:flex;gap:8px"><button type="button" class="btn">Attach newer evidence</button><a href="GLC-09.dc.html" class="btn">Withdraw [C-4]</a></div></section>
+<p class="mu" style="margin:0;font-size:12px">States keep their words and glyphs on dark: ✓ Approved, ✎ Changes requested, ◇ Synthetic, ○ Draft, ! Evidence expired, ⏸ Suspended.</p>
+</main>
+</div>
+<aside aria-label="Eadwyn" style="background:var(--card);border-left:1px solid var(--hair);display:flex;flex-direction:column;align-items:center;gap:14px;padding-top:12px"><button type="button" aria-label="Expand Eadwyn" aria-expanded="false" style="width:28px;height:28px;border-radius:8px;border:0;background:#7c3aed;color:#fff;font:800 13px 'Space Grotesk',sans-serif">E</button></aside>
+</div>
+<div style="display:flex;gap:0;padding:24px 40px 32px;justify-content:center">
+<div style="display:flex;flex-direction:column;gap:10px"><span class="cap">Step 1 of 3 · Editor · one claim, panes stacked</span>
+<div class="ph" id="g7s1">
+<div class="top"><button type="button" class="ib" aria-label="Back to Launch">‹</button><b style="font-size:14px">[C-1] Pilot time saving</b><button type="button" class="ib" aria-label="Ask Eadwyn" style="color:var(--vt)">E</button></div>
+<div style="padding:16px;display:flex;flex-direction:column;gap:10px;overflow:hidden;flex:1">
+<span class="tg ok" style="align-self:flex-start"><span aria-hidden="true">✓</span>Approved · revision 3</span>
+<section class="rc" aria-label="Wording"><span class="eye">Wording</span><p style="margin:0;font-size:13px">“In a [6-week] pilot, [3] teams cut weekly reporting time by [about a third].”</p></section>
+<section class="rc" aria-label="Source"><span class="eye">Source</span><dl><dt>Evidence</dt><dd><b>[Measured]</b> · [Pilot results v2]</dd><dt>Valid until</dt><dd class="mo">[date]</dd></dl></section>
+<section class="rc" aria-label="Limits"><span class="eye">Limits</span><dl><dt>Channels</dt><dd>Homepage, email, LinkedIn</dd><dt>Audience</dt><dd>[Ops leads, UK]</dd><dt>Caveat</dt><dd>Small pilot; results vary.</dd></dl></section>
+<section class="rc" aria-label="Call to action"><span class="eye">Call to action</span><p style="margin:0"><b>Join the waitlist</b></p></section>
+<p class="mu" style="margin:0;font-size:12px">Approved by [Reviewer A] on <span class="mo">[date]</span> · <span style="white-space:nowrap">asset <span class="mo">[hero-chart v4]</span></span></p>
+<a href="#g7s2" class="btn" style="width:100%" aria-describedby="g7cp">Compare placements</a>
+<span id="g7cp" class="mu" style="font-size:11.5px;margin-top:-4px">Opens step 2, the Previews screen in the middle.</span>
+<section class="rc" aria-labelledby="g7c4" style="border-color:var(--negE);gap:2px"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><b id="g7c4" style="font-size:13px">[C-4] Response time</b><span class="tg su"><span aria-hidden="true">!</span>Evidence expired</span></div><span class="mu" style="font-size:12px">Used in 3 placements</span><div style="display:flex;align-items:center;gap:10px"><a href="#g7s3" aria-describedby="g7wd" style="font-weight:700;font-size:13px;min-height:44px;display:inline-flex;align-items:center;white-space:nowrap">Withdraw [C-4]</a><span id="g7wd" class="mu" style="font-size:11.5px">Opens step 3, the sheet on the right.</span></div></section>
+</div>
+<footer style="height:76px;flex:none;box-sizing:border-box;padding:16px;border-top:1px solid var(--hair);background:var(--card);display:grid;grid-template-columns:1fr 1fr;gap:8px;align-items:center"><button type="button" class="btn">Edit wording</button><button type="button" class="btn">Withdraw [C-1]</button></footer>
+</div></div>
+<div aria-hidden="true" style="width:40px;flex:none;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;padding-top:30px;color:var(--mu);font:800 12px 'Roboto Mono',monospace"><span style="font-size:20px;color:var(--vt)">→</span>2</div>
+<div style="display:flex;flex-direction:column;gap:10px"><span class="cap">Step 2 of 3 · Previews · one placement at a time</span>
+<div class="ph" id="g7s2">
+<div class="top"><a href="#g7s1" class="ib" aria-label="Back to the claim, step 1" style="display:inline-flex;align-items:center;justify-content:center;text-decoration:none">‹</a><b style="font-size:14px">Compare placements</b><span style="width:44px"></span></div>
+<div role="tablist" aria-label="Placement" style="display:flex;gap:6px;padding:10px 16px;background:var(--card);border-bottom:1px solid var(--hair)"><button type="button" role="tab" aria-selected="true" class="btn" style="flex:1;background:var(--lav);color:var(--vt);border-color:var(--vi)">Homepage</button><button type="button" role="tab" aria-selected="false" class="btn" style="flex:1">Email</button><button type="button" role="tab" aria-selected="false" class="btn" style="flex:1">LinkedIn</button></div>
+<div style="padding:16px;display:flex;flex-direction:column;gap:12px">
+<article class="rc" aria-label="Homepage preview"><div style="display:flex;justify-content:space-between"><b style="font-size:12px">Homepage · hero</b><span class="tg ok"><span aria-hidden="true">✓</span>Approved</span></div><p style="margin:0;font-size:18px;font-weight:800;line-height:1.25">In a [6-week] pilot, [3] teams cut weekly reporting time by [about a third].</p><p class="mu" style="margin:0;font-size:12px">Small pilot; results vary.</p><span class="btn p" style="align-self:flex-start">Join the waitlist</span></article>
+<article class="rc" aria-label="Synthetic demonstration preview"><div style="display:flex;justify-content:space-between"><b style="font-size:12px">[C-3] Example dashboard</b><span class="tg sy"><span aria-hidden="true">◇</span>Synthetic</span></div><span class="mu" style="font-size:12px">Labelled “Synthetic demonstration · not a customer” on every placement.</span></article>
+<section class="rc" aria-label="Placements of this claim"><span class="eye">Placements of [C-1]</span><ul style="margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:8px;font-size:12.5px"><li style="display:flex;justify-content:space-between;gap:8px"><span>Homepage · hero</span><span class="tg ok"><span aria-hidden="true">✓</span>Approved</span></li><li style="display:flex;justify-content:space-between;gap:8px"><span>Email · [Launch note]</span><span class="tg ok"><span aria-hidden="true">✓</span>Approved</span></li><li style="display:flex;justify-content:space-between;gap:8px"><span>LinkedIn · post</span><span class="tg ch"><span aria-hidden="true">✎</span>Changes requested</span></li></ul></section>
+<section class="rc" aria-label="LinkedIn changes requested" style="border-color:var(--amE);background:var(--amBg)"><p style="margin:0;font-size:12px;color:var(--amT)"><b><span aria-hidden="true">✎ </span>[Reviewer A] on LinkedIn · post:</b> “Shortened wording drops the caveat. Add ‘Small pilot; results vary.’”</p><span class="mu" style="font-size:12px">That wording differs from revision 3, so it needs its own approval before it can be copied.</span></section>
+</div>
+<footer style="margin-top:auto;flex:none;padding:12px 16px 16px;border-top:1px solid var(--hair);background:var(--card);display:flex;flex-direction:column;gap:6px"><button type="button" class="btn p" style="width:100%">Copy approved wording</button><span class="mu" style="font-size:12px;text-align:center">Copy it into its channel by hand. Nothing is published from StudioOS.</span></footer>
+</div></div>
+<div aria-hidden="true" style="width:40px;flex:none;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;padding-top:30px;color:var(--mu);font:800 12px 'Roboto Mono',monospace"><span style="font-size:20px;color:var(--vt)">→</span>3</div>
+<div style="display:flex;flex-direction:column;gap:10px"><span class="cap">Step 3 of 3 · Withdraw sheet · from [C-4] Response time</span>
+<div class="ph" id="g7s3" style="position:relative">
+<div aria-hidden="true" style="display:flex;flex-direction:column;flex:1">
+<div class="top" style="justify-content:flex-start;gap:8px;padding:0 16px"><b style="font-size:14px">[C-1] Pilot time saving</b></div>
+<div style="padding:16px;display:flex;flex-direction:column;gap:10px"><div class="rc" style="height:60px"></div><div class="rc" style="height:70px"></div><div class="rc" style="height:90px"></div><div class="rc" style="height:50px"></div></div>
+</div>
+<div aria-hidden="true" style="position:absolute;inset:0;background:rgba(0,0,0,.6)"></div>
+<section role="alertdialog" aria-modal="true" aria-labelledby="g7pw" style="position:absolute;left:0;right:0;bottom:0;height:530px;box-sizing:border-box;background:var(--card);border-radius:16px 16px 0 0;border-top:1px solid var(--hair2);display:flex;flex-direction:column">
+<div aria-hidden="true" style="width:40px;height:4px;border-radius:2px;background:var(--hair2);margin:8px auto 0;flex:none"></div>
+<header style="height:48px;flex:none;display:flex;align-items:center;gap:4px;padding:0 4px;border-bottom:1px solid var(--hair)"><a href="#g7s1" class="ib" aria-label="Close, back to step 1" style="display:inline-flex;align-items:center;justify-content:center;text-decoration:none">✕</a><h2 id="g7pw" style="margin:0;font-size:15px;font-weight:800">Withdraw [C-4]?</h2></header>
+<div style="padding:14px 16px;display:flex;flex-direction:column;gap:10px;flex:1;justify-content:flex-end">
+<p style="margin:0;font-size:13px">These 3 placements are suspended. Nothing else changes.</p>
+<ul style="margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:8px;font-size:12.5px"><li style="display:flex;justify-content:space-between"><span>Homepage · support</span><span class="tg su"><span aria-hidden="true">⏸</span>Will suspend</span></li><li style="display:flex;justify-content:space-between"><span>Email · [Onboarding 2]</span><span class="tg su"><span aria-hidden="true">⏸</span>Will suspend</span></li><li style="display:flex;justify-content:space-between"><span>LinkedIn · [post]</span><span class="tg su"><span aria-hidden="true">⏸</span>Will suspend</span></li></ul>
+<label for="g7pwr" style="font-size:12px;font-weight:700">Reason <span aria-label="required">*</span></label>
+<textarea id="g7pwr" style="font:13px/1.5 'Space Grotesk',sans-serif;border:1px solid var(--hair2);border-radius:8px;padding:10px;min-height:72px;resize:none;color:var(--ink);background:var(--card)">[Support log Q3] has expired.</textarea>
+<span class="mu" style="font-size:12px">The LinkedIn post is already public: it is added to Outstanding external corrections.</span>
+</div>
+<footer style="padding:12px 16px 16px;border-top:1px solid var(--hair);display:flex;flex-direction:column;gap:8px"><button type="button" class="btn dg" style="width:100%">Withdraw and suspend 3</button><a href="#g7s1" class="btn" style="width:100%">Cancel</a></footer>
+</section></div></div>
+
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1830}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

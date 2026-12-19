@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Build weekly review · states</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:var(--vt)}a:hover{color:var(--ink)}
+.r{font-family:'Space Grotesk',system-ui,sans-serif;color:var(--ink);background:var(--bg);font-size:13px;line-height:1.45;box-sizing:border-box}
+.mo{font-family:'Roboto Mono',monospace;font-variant-numeric:tabular-nums}
+.btn{display:inline-flex;align-items:center;gap:6px;min-height:32px;padding:0 12px;border-radius:9px;border:1px solid var(--hair2);background:var(--card);color:var(--ink);font:700 12px 'Space Grotesk',sans-serif;text-decoration:none;cursor:pointer;white-space:nowrap}
+.btn.p{background:#7c3aed;border-color:#7c3aed;color:#fff}.btn[aria-disabled="true"]{background:var(--raised);border:1px dashed var(--hair2);color:var(--mu);cursor:not-allowed}
+.tg{display:inline-flex;align-items:center;gap:5px;padding:1px 8px;border-radius:999px;font-size:11px;font-weight:700;border:1px solid;white-space:nowrap}
+.tg.bad{color:var(--neg);background:var(--negBg);border-color:var(--negE)}.tg.nr{color:var(--mu);border:1px dashed var(--hair2);font-style:italic;font-weight:600}.tg.ro{color:var(--ink);background:var(--raised);border:1.5px dashed var(--ink)}.tg.am{color:var(--amT);background:var(--amBg);border-color:var(--amE)}
+.nt{display:flex;gap:10px;align-items:flex-start;padding:11px 13px;border-radius:10px;font-size:12.5px;border:1px solid var(--hair);background:var(--raised)}
+.nt .ic{width:20px;height:20px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-weight:800;font-size:11px;flex:none;border:1.5px solid currentColor}
+.nt.rd{background:var(--negBg);border-color:var(--negE);color:var(--neg)}.nt.am{background:var(--amBg);border-color:var(--amE);color:var(--amT)}
+.pn{display:flex;flex-direction:column;gap:8px;min-width:0}.cap{font-family:'Roboto Mono',monospace;font-size:11px;font-weight:700;color:var(--mu)}
+.card{background:var(--card);border:1px solid var(--hair);border-radius:12px;padding:14px 16px;display:flex;flex-direction:column;gap:10px}.card h2{margin:0;font-size:14px;font-weight:800}
+.mk{font-family:'Roboto Mono',monospace;font-size:10.5px;font-weight:700;color:var(--vt);border:1.5px dashed #7c3aed;border-radius:6px;padding:1px 6px;white-space:nowrap}
+.pn>.card{flex:none}.sk{background:var(--skel);border-radius:6px;height:12px}.mu{color:var(--mu)}
+</style>
+</helmet>
+<div class="r" style="--bg:#f4f3f7;--card:#ffffff;--raised:#f8f7fb;--ink:#18181b;--mu:#6b6577;--hair:#ececf1;--hair2:#8f8a9b;--vt:#6d28d9;--neg:#b91c1c;--negBg:#fef2f2;--negE:#fecaca;--amT:#92400e;--amBg:#fffbeb;--amE:#fcd34d;--skel:#ebe9f1;width:1240px;height:940px;overflow:hidden;padding:40px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:28px 40px;align-content:start;align-items:start">
+
+<div class="pn"><span class="cap">Loading</span><section class="card" aria-busy="true" aria-labelledby="s1"><h2 id="s1">The plan</h2><span class="mu" style="font-size:12px">Loading this week…</span>
+<div aria-hidden="true" style="display:flex;flex-direction:column;gap:10px"><div style="display:grid;grid-template-columns:2fr 1fr 1fr 1fr;gap:12px"><div class="sk"></div><div class="sk"></div><div class="sk"></div><div class="sk" style="height:18px;border-radius:999px"></div></div><div style="display:grid;grid-template-columns:2fr 1fr 1fr 1fr;gap:12px"><div class="sk"></div><div class="sk"></div><div class="sk"></div><div class="sk" style="height:18px;border-radius:999px"></div></div><div style="display:grid;grid-template-columns:2fr 1fr 1fr 1fr;gap:12px"><div class="sk"></div><div class="sk"></div><div class="sk"></div><div class="sk" style="height:18px;border-radius:999px"></div></div></div></section></div>
+
+<div class="pn"><span class="cap">Empty · no plan this week</span><section class="card" aria-labelledby="s2"><h2 id="s2">The plan</h2><div style="border:1.5px dashed var(--hair2);border-radius:10px;padding:16px;display:flex;flex-direction:column;gap:6px;align-items:flex-start"><b><span aria-hidden="true">∅ </span>Nothing is planned for this week.</b><span class="mu" style="font-size:12.5px">Pick the milestone this week serves, then add work to it.</span><button type="button" class="btn p">Plan this week</button></div></section></div>
+
+<div class="pn"><span class="cap">Not recorded · capacity</span><section class="card" aria-labelledby="s3"><h2 id="s3">Capacity this week</h2><div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px"><div style="border:1px solid var(--hair);border-radius:10px;padding:8px 10px"><span class="mu" style="font-size:11px">Human</span><div><span class="tg nr"><span aria-hidden="true">○</span>Not recorded</span></div></div><div style="border:1px solid var(--hair);border-radius:10px;padding:8px 10px"><span class="mu" style="font-size:11px">AI budget</span><div class="mo"><b>[$0]</b> of <b>[$40]</b></div></div><div style="border:1px solid var(--hair);border-radius:10px;padding:8px 10px"><span class="mu" style="font-size:11px">Technical</span><div><span class="tg nr"><span aria-hidden="true">○</span>Not recorded</span></div></div></div><span class="mu" style="font-size:12px">No one has entered availability. Over-allocation can't be forecast until they do. Not recorded is not zero. <span class="mk">◇ capacity source</span></span></section></div>
+
+<div class="pn"><span class="cap">Unreadable</span><section class="card" aria-labelledby="s4"><h2 id="s4">The plan <span class="tg bad"><span aria-hidden="true">!</span>Unreadable</span></h2><div class="nt rd" role="alert"><span class="ic" aria-hidden="true">!</span><div style="flex:1"><b>This week's plan could not be read.</b> That is not a sign that nothing is planned.</div><button type="button" class="btn">↻ Try again</button></div><span class="mu" style="font-size:12px">Board and KPI still open.</span></section></div>
+
+<div class="pn"><span class="cap">Denied</span><section class="card" aria-labelledby="s5"><h2 id="s5">This week <span class="tg ro"><span aria-hidden="true">⊗</span>No access</span></h2><div class="nt"><span class="ic" aria-hidden="true">⊗</span><div style="flex:1"><b>Only [Venture A]'s team sees its weekly plan.</b> You are not on this venture's team.</div><button type="button" class="btn">Ask [Founder A]</button></div></section></div>
+
+<div class="pn"><span class="cap">Stale</span><section class="card" aria-labelledby="s6"><h2 id="s6">The plan</h2><div class="nt am" role="status"><span class="ic" aria-hidden="true">◷</span><div style="flex:1"><b>Shown as of [00:00].</b> Newer changes may exist. Edits are held until you refresh.</div><button type="button" class="btn">Refresh</button></div></section></div>
+
+<div class="pn"><span class="cap">Retry · a save that failed</span><section class="card" aria-labelledby="s7"><h2 id="s7">Move to next week</h2><div class="nt rd" role="alert"><span class="ic" aria-hidden="true">!</span><div style="flex:1"><b>Not moved. Try again.</b> “[Five customer calls]” is still in this week.</div><button type="button" class="btn">↻ Try again</button></div></section></div>
+
+<div class="pn"><span class="cap">Blocked actions, each with its reason</span><section class="card" aria-labelledby="s8"><h2 id="s8">Why a button is unavailable</h2>
+<div style="display:flex;justify-content:space-between;align-items:center;gap:10px"><span id="b1" class="mu" style="font-size:12px">Moved once already. Split it or stop it. <span class="mk">◇ move count and stop reason</span></span><button type="button" class="btn" aria-disabled="true" aria-describedby="b1">Move to next week</button></div>
+<div style="display:flex;justify-content:space-between;align-items:center;gap:10px"><span id="b2" class="mu" style="font-size:12px">Pick a milestone first. The review checks work against it.</span><button type="button" class="btn p" aria-disabled="true" aria-describedby="b2">Start the weekly review</button></div>
+<div style="display:flex;justify-content:space-between;align-items:center;gap:10px"><span id="b3" class="mu" style="font-size:12px">A finished task can't verify a milestone. Attach a reviewed artifact or a build.</span><button type="button" class="btn" aria-disabled="true" aria-describedby="b3">Mark verified</button></div>
+<div style="display:flex;justify-content:space-between;align-items:center;gap:10px"><span id="b4" class="mu" style="font-size:12px">AI budget for the week is spent. [Founder A] can raise it.</span><button type="button" class="btn" aria-disabled="true" aria-describedby="b4">Assign an AI contributor</button></div>
+</section></div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1240,"height":940}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

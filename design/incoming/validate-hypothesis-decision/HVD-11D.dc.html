@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Phone flow · dark</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:var(--vt)}a:hover{color:var(--ink)}
+.r{font-family:'Space Grotesk',system-ui,sans-serif;color:var(--ink);background:var(--cv);font-size:13px;line-height:1.45;box-sizing:border-box;overflow:hidden;position:relative}.r *{box-sizing:border-box}.r h1,.r h2,.r h3,.r p,.r ul,.r ol,.r dl,.r dd,.r fieldset{margin:0;padding:0}.r ul,.r ol{list-style:none}.r fieldset{border:0}
+.mo{font-family:'Roboto Mono',monospace;font-variant-numeric:tabular-nums}.mu{color:var(--mu)}.eye{font:700 10.5px 'Roboto Mono',monospace;letter-spacing:.07em;text-transform:uppercase;color:var(--mu)}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:44px;padding:0 14px;border-radius:10px;border:1px solid var(--hair2);background:var(--card);color:var(--ink);font:700 13.5px 'Space Grotesk',sans-serif;text-decoration:none;white-space:nowrap;cursor:pointer}
+.btn.p{background:var(--btnp);border-color:var(--btnp);color:var(--btnpt)}.btn.off{background:var(--raised);border:1px dashed var(--hair2);color:var(--mu);cursor:not-allowed}.btn.i{width:44px;padding:0}
+.tg{display:inline-flex;align-items:center;gap:5px;padding:1px 8px;border-radius:999px;font-size:11px;font-weight:700;border:1px solid var(--hair2);white-space:nowrap;background:var(--raised);color:var(--ink)}.tg.v{color:var(--vt);background:var(--lav);border-color:var(--lavE)}.tg.ok{color:var(--pos);background:var(--posBg);border-color:var(--posE)}.tg.am{color:var(--amT);background:var(--amBg);border-color:var(--amE)}.tg.bad{color:var(--neg);background:var(--negBg);border-color:var(--negE)}
+.tg.nr{background:transparent;border-style:dashed;font-style:italic;color:var(--mu)}.tg.dn{border:1.5px solid var(--ink)}.tg.dr{border-style:dashed}
+.nt{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border-radius:10px;font-size:12.5px;border:1px solid var(--hair);background:var(--raised)}.nt.am{background:var(--amBg);border-color:var(--amE)}.nt.ok{background:var(--posBg);border-color:var(--posE)}
+.mk{font:700 10.5px 'Roboto Mono',monospace;color:var(--vt);border:1.5px dashed var(--vi);border-radius:6px;padding:1px 6px;white-space:nowrap}.fl{font:700 10.5px 'Roboto Mono',monospace;color:var(--amT);background:var(--amBg);border:1.5px solid var(--amD);border-radius:6px;padding:1px 6px;white-space:nowrap}
+.card{background:var(--card);border:1px solid var(--hair);border-radius:12px}
+.ph{width:390px;height:844px;border-radius:28px;border:1px solid var(--hair2);background:var(--bg);overflow:hidden;display:flex;flex-direction:column;position:relative}
+.tb{height:52px;flex:none;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:0 4px;background:var(--card);border-bottom:1px solid var(--hair)}
+.cap{font:700 11px 'Roboto Mono',monospace;color:var(--mu);letter-spacing:.04em}
+.ab{margin-top:auto;padding:12px 16px;background:var(--card);border-top:1px solid var(--hair);display:flex;flex-direction:column;gap:6px}
+.ln{display:flex;justify-content:space-between;align-items:center;gap:8px;min-height:30px;font-size:12.5px}
+</style>
+</helmet>
+<div class="r" style="--bg:#121117;--card:#1b1a22;--raised:#22212b;--ink:#f4f3f7;--mu:#aaa4b6;--hair:#2e2c38;--hair2:#3d3a49;--vi:#a78bfa;--vt:#c4b5fd;--lav:#2a2440;--lavE:#4c3d80;--pos:#34d399;--posBg:#0f2a22;--posE:#1f5c47;--neg:#f87171;--negBg:#2e1416;--negE:#6b2a2e;--amT:#fbbf24;--amBg:#2b2210;--amE:#7a5a14;--amD:#f59e0b;--skel:#2e2c38;--btnp:#7c3aed;--btnpt:#ffffff;--scrim:rgba(0,0,0,.6);--cv:#0c0b10;width:2620px;height:960px;padding:40px;display:flex;gap:40px;align-items:flex-start">
+
+<div style="display:flex;flex-direction:column;gap:10px"><span class="cap">1 · H3, saved before results</span>
+<div class="ph" id="ph1">
+<div class="tb"><button type="button" class="btn i" aria-label="Open menu" style="border:0;background:transparent">☰</button><b style="font-size:15px">Experiments and evidence</b><button type="button" class="btn i" aria-label="Open Eadwyn" style="border:0;background:transparent"><span aria-hidden="true" style="width:28px;height:28px;border-radius:9px;background:#7c3aed;color:#fff;display:inline-flex;align-items:center;justify-content:center;font-weight:800">E</span></button></div>
+<div style="padding:16px;display:flex;flex-direction:column;gap:12px">
+<div style="display:flex;gap:6px;flex-wrap:wrap"><span class="tg v">■ Saved before results</span><span class="tg bad">▼ Below threshold</span></div>
+<h1 style="font-size:20px;font-weight:800;line-height:1.25">H3 · [Dispatch leads set up load matching alone within one day]</h1>
+<section class="card" style="padding:12px 14px;display:flex;flex-direction:column;gap:6px">
+<span class="eye">Saved [1 Dec 2026, 10:14] · version 1</span>
+<div class="ln"><span class="mu">Segment</span><span style="text-align:right">[Carriers, 10 to 50 trucks]</span></div>
+<div class="ln"><span class="mu">Threshold</span><span class="mo">[5 of 12]</span></div>
+<div class="ln"><span class="mu">Test owner</span><span>[Daniel Okafor]</span></div>
+<div class="ln"><span class="mu">Window</span><span class="mo">[2 Dec] to [16 Dec]</span></div>
+<p style="font-size:12.5px"><span class="mu">Disconfirming:</span> [Fewer than 5 of 12 finish setup alone within one day.]</p>
+</section>
+<section class="card" style="padding:12px 14px;display:flex;justify-content:space-between;align-items:center;border-color:var(--negE);background:var(--negBg)"><div><span class="eye">Result</span><div><b class="mo" style="font-size:22px;color:var(--neg)">[3 of 12]</b></div></div><span style="font-size:12.5px;text-align:right">Below threshold<br>by [2] carriers</span></section>
+<section class="card" style="padding:12px 14px;display:flex;flex-direction:column;gap:4px">
+<span class="eye">Evidence · [17] excerpts</span>
+<div class="ln"><span class="tg ok">✓ Independent</span><b class="mo">[11]</b></div>
+<div class="ln"><span class="tg">⧉ Duplicate</span><b class="mo">[4]</b></div>
+<div class="ln"><span class="tg dn">⊘ Refused use</span><b class="mo">[2]</b></div>
+<div class="ln"><span class="tg nr">□ Unanswered</span><b class="mo">[3]</b></div>
+</section>
+</div>
+<div class="ab"><a href="#ph2" class="btn p">Record a decision</a></div>
+</div></div>
+
+<div style="display:flex;flex-direction:column;gap:10px"><span class="cap">2 · Record a decision</span>
+<div class="ph" id="ph2">
+<div class="tb"><a href="#ph1" class="btn i" aria-label="Back to H3" style="border:0;background:transparent">←</a><b style="font-size:15px">Record a decision</b><button type="button" class="btn i" aria-label="Open Eadwyn" style="border:0;background:transparent"><span aria-hidden="true" style="width:28px;height:28px;border-radius:9px;background:#7c3aed;color:#fff;display:inline-flex;align-items:center;justify-content:center;font-weight:800">E</span></button></div>
+<div style="padding:16px;display:flex;flex-direction:column;gap:12px">
+<p class="mu" style="font-size:12.5px">For H3. Result <b class="mo" style="color:var(--neg)">[3 of 12]</b> against <span class="mo">[5 of 12]</span>. <b class="mo" style="color:var(--ink)">[8]</b> of <b class="mo" style="color:var(--ink)">[11]</b> independent observations contradict it.</p>
+<a href="#ph3" class="btn" style="justify-content:space-between">Sources · [17] excerpts, [2] survey versions <span aria-hidden="true">›</span></a>
+<fieldset style="display:flex;flex-direction:column;gap:8px"><legend style="font-size:14px;font-weight:800;margin-bottom:8px">Your decision <span class="fl">⚑ 1</span></legend>
+<label style="min-height:52px;border:1px solid var(--hair2);border-radius:10px;padding:0 12px;display:flex;gap:10px;align-items:center;background:var(--card)"><input type="radio" name="pd"><span><b>Proceed · build</b> <span class="mu" style="font-size:12px">· one roadmap item</span></span></label>
+<label style="min-height:52px;border:2px solid var(--vi);border-radius:10px;padding:0 11px;display:flex;gap:10px;align-items:center;background:var(--lav)"><input type="radio" name="pd" checked><span><b>Pivot · revise</b> <span class="mu" style="font-size:12px">· one roadmap item</span></span></label>
+<label style="min-height:52px;border:1px solid var(--hair2);border-radius:10px;padding:0 12px;display:flex;gap:10px;align-items:center;background:var(--card)"><input type="radio" name="pd"><span><b>Stop</b> <span class="mu" style="font-size:12px">· reason kept, no work</span></span></label>
+</fieldset>
+<label for="pr" style="font-size:12px;font-weight:700">Reason · required</label>
+<textarea id="pr" style="min-height:84px;border:1px solid var(--hair2);border-radius:8px;padding:10px;font:14px 'Space Grotesk',sans-serif;color:var(--ink);background:var(--card);resize:none">[Only 3 of 12 carriers finished setup alone. Test a guided setup call instead.]</textarea>
+</div>
+<div class="ab"><a href="#ph4" class="btn p">Record decision</a></div>
+</div></div>
+
+<div style="display:flex;flex-direction:column;gap:10px"><span class="cap">3 · Sources, as a sheet</span>
+<div class="ph" id="ph3">
+<div style="position:absolute;inset:0;background:var(--scrim)" aria-hidden="true"></div>
+<section role="dialog" aria-modal="true" aria-labelledby="sh-t" style="position:absolute;left:0;right:0;bottom:0;background:var(--card);border-radius:20px 20px 0 0;display:flex;flex-direction:column">
+<div style="padding:10px 16px 8px;display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid var(--hair)"><h2 id="sh-t" style="font-size:16px;font-weight:800">Sources · H3</h2><a href="#ph2" class="btn i" aria-label="Close sources">✕</a></div>
+<div style="padding:12px 16px;display:flex;flex-direction:column;gap:10px">
+<div style="display:flex;gap:6px;flex-wrap:wrap"><span class="tg ok">✓ Independent [11]</span><span class="tg">⧉ Duplicate [4]</span><span class="tg dn">⊘ Refused [2]</span><span class="tg nr">□ Unanswered [3]</span></div>
+<div style="border:1px solid var(--hair);border-radius:10px;padding:10px 12px"><b class="mo" style="font-size:12px">E1 · [Participant P-02] · − Contradicts</b><p>“[I would want someone on a call the first time I set it up.]”</p><span class="mu" style="font-size:11.5px">Interview [3 Dec] · permitted for decisions</span></div>
+<div style="border:1px solid var(--hair);border-radius:10px;padding:10px 12px;background:var(--raised)"><b class="mo" style="font-size:12px">S-Q7 · [Setup survey] v2 · + Supports</b><p>Agree from <b class="mo">[6] of [21]</b>: “[I could finish setup without help]”</p><span class="mu" style="font-size:11.5px">Conflicts with [Setup needs a call with us] · ⇄ Contested</span></div>
+<div style="border:1px dashed var(--hair2);border-radius:10px;padding:10px 12px"><b class="mo" style="font-size:12px">E9 · ⊘ Refused use</b><p class="mu">Text hidden; not permitted for decisions; not counted.</p></div>
+<div style="border:1.5px dashed var(--lavE);border-radius:10px;padding:10px 12px"><span class="eye">AI themes · kept apart</span><p><b>[Carriers want a guided import]</b> <span class="tg v dr">✎ Draft</span></p><span class="mu" style="font-size:11.5px">Waiting for [Daniel Okafor]; not evidence.</span></div>
+</div>
+<div style="padding:12px 16px;border-top:1px solid var(--hair)"><a href="#ph2" class="btn" style="width:100%">Back to the decision</a></div>
+</section>
+</div></div>
+
+<div style="display:flex;flex-direction:column;gap:10px"><span class="cap">4 · An interview was removed</span>
+<div class="ph" id="ph4">
+<div class="tb"><a href="#ph2" class="btn i" aria-label="Back" style="border:0;background:transparent">←</a><b style="font-size:15px">Record a decision</b><button type="button" class="btn i" aria-label="Open Eadwyn" style="border:0;background:transparent"><span aria-hidden="true" style="width:28px;height:28px;border-radius:9px;background:#7c3aed;color:#fff;display:inline-flex;align-items:center;justify-content:center;font-weight:800">E</span></button></div>
+<div style="padding:16px;display:flex;flex-direction:column;gap:12px">
+<div class="nt am" role="status"><span aria-hidden="true" style="font-weight:800">⊖</span><div><b>An interview was removed.</b> [Participant P-06] withdrew [Session 6] on <span class="mo">[17 Dec, 09:12]</span>. E7 and E8 no longer read anywhere. Independent observations: <b class="mo">[11]</b> → <b class="mo">[9]</b>.</div></div>
+<span class="eye">Need review · [2]</span>
+<div class="card" style="padding:12px 14px;display:flex;flex-direction:column;gap:6px"><b>Theme · [Setup needs a call with us]</b><span class="tg am" style="align-self:flex-start">◐ Needs review</span><span class="mu" style="font-size:12px">Cited E7 and E8 · [3] participants remain.</span><a href="#ph3" class="btn" style="align-self:flex-start">See the theme’s sources</a></div>
+<div class="card" style="padding:12px 14px;display:flex;flex-direction:column;gap:6px"><b>Your reason</b><span class="tg am" style="align-self:flex-start">◐ Needs review</span><span class="mu" style="font-size:12px">The E7 citation was removed; your words stay.</span><a href="#ph2" class="btn" style="align-self:flex-start">Edit reason</a></div>
+<section class="card" style="padding:12px 14px;display:flex;flex-direction:column;gap:6px;border-style:dashed"><span class="eye">Withdrawn · no longer read</span><div class="ln"><span><b aria-hidden="true">⊖</b> E7 · [Session 6]</span><span class="tg bad">⊖ Withdrawn</span></div><div class="ln"><span><b aria-hidden="true">⊖</b> E8 · [Session 6]</span><span class="tg bad">⊖ Withdrawn</span></div><span class="mu" style="font-size:12px">Gone from Grow Feedback, search and Eadwyn too.</span></section>
+</div>
+<div class="ab"><p id="why-p" class="mu" style="font-size:12px">The evidence changed after you started. Recording confirms you reviewed both changed conclusions; the decision cites only E1, E3 and the trial result.</p><a href="#ph5" class="btn p" aria-describedby="why-p">Confirm review · record decision</a></div>
+</div></div>
+
+<div style="display:flex;flex-direction:column;gap:10px"><span class="cap">5 · Recorded, one roadmap item</span>
+<div class="ph" id="ph5">
+<div class="tb"><a href="#ph1" class="btn i" aria-label="Back to H3" style="border:0;background:transparent">←</a><b style="font-size:15px">Verdict</b><button type="button" class="btn i" aria-label="Open Eadwyn" style="border:0;background:transparent"><span aria-hidden="true" style="width:28px;height:28px;border-radius:9px;background:#7c3aed;color:#fff;display:inline-flex;align-items:center;justify-content:center;font-weight:800">E</span></button></div>
+<div style="padding:16px;display:flex;flex-direction:column;gap:12px">
+<div class="nt ok" role="status"><span aria-hidden="true" style="font-weight:800">✓</span><div><b>Decision recorded: Pivot for H3.</b> One roadmap item linked.</div></div>
+<section class="card" style="padding:12px 14px;display:flex;flex-direction:column;gap:6px"><div style="display:flex;justify-content:space-between"><b style="font-size:15px">Pivot · revise · H3</b><span class="tg ok">✓ Given</span></div><span class="mu" style="font-size:12px"><span class="mo">[17 Dec 2026, 09:24]</span> · [Mia Lund]</span><p style="font-size:12.5px">[Only 3 of 12 carriers finished setup alone. Test a guided setup call instead.]</p>
+</section>
+<section class="card" style="padding:10px 14px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:2px 14px"><span class="eye">Counted</span><span class="eye">Not counted</span><div><div class="ln"><span><b aria-hidden="true">−</b> Contradicts</span><b class="mo">[6]</b></div><div class="ln"><span><b aria-hidden="true">+</b> Supports</span><b class="mo">[3]</b></div><div class="ln"><span>⇄ Contested</span><b class="mo">[1]</b></div></div><div><div class="ln"><span>⧉ Duplicates</span><b class="mo">[4]</b></div><div class="ln"><span>⊘ Refused</span><b class="mo">[2]</b></div><div class="ln"><span>□ Unanswered</span><b class="mo">[3]</b></div><div class="ln"><span>⊖ Withdrawn</span><b class="mo">[2]</b></div><div class="ln"><span>✎ AI draft</span><b class="mo">[1]</b></div></div></section>
+<section class="card" style="padding:12px 14px;display:flex;flex-direction:column;gap:6px;border-color:var(--lavE)"><span class="eye">Roadmap item · 1 linked</span><b>[Guided setup call for new carriers]</b><span class="mu" style="font-size:12px">Build › Product roadmap · <span class="tg v">↦ Next</span></span><p class="mu" style="font-size:12px">Recording again finds this item; it never adds a second.</p></section>
+<div class="card" style="padding:10px 14px;border-style:dashed;font-size:12px"><b>Had you chosen Stop:</b> the reason is kept and <span class="tg">∅ None opened</span></div>
+</div>
+<div class="ab"><a href="#ph6" class="btn p">Share a redacted summary</a></div>
+</div></div>
+
+<div style="display:flex;flex-direction:column;gap:10px"><span class="cap">6 · Redacted summary for teammates</span>
+<div class="ph" id="ph6">
+<div class="tb"><a href="#ph5" class="btn i" aria-label="Back to the decision" style="border:0;background:transparent">←</a><b style="font-size:15px">Redacted summary</b><button type="button" class="btn i" aria-label="Open Eadwyn" style="border:0;background:transparent"><span aria-hidden="true" style="width:28px;height:28px;border-radius:9px;background:#7c3aed;color:#fff;display:inline-flex;align-items:center;justify-content:center;font-weight:800">E</span></button></div>
+<div style="padding:16px;display:flex;flex-direction:column;gap:12px">
+<section class="card" style="padding:12px 14px;display:flex;flex-direction:column;gap:6px"><span class="eye">Preview · read only</span><b>Pivot · revise · H3 · <span class="mo">[17 Dec]</span></b><p style="font-size:12.5px">Threshold <span class="mo">[5 of 12]</span>, result <b class="mo">[3 of 12]</b>. <b class="mo">[6]</b> contradict, <b class="mo">[3]</b> support.</p><p style="font-size:12.5px">[Setup needs a call with us] <span class="tg am">⇄ Contested</span></p><p style="font-size:12px"><span style="background:var(--raised);border:1px dashed var(--hair2);border-radius:5px;padding:0 6px;color:var(--mu)">excerpt held back · interview</span></p></section>
+<fieldset class="card" style="padding:12px 14px;display:flex;flex-direction:column;gap:2px"><legend class="eye" style="padding:0 4px">Who can read it ⚑ 3</legend>
+<label style="min-height:44px;display:flex;gap:10px;align-items:center"><input type="checkbox" checked> [Daniel Okafor] · co-founder</label>
+<label style="min-height:44px;display:flex;gap:10px;align-items:center"><input type="checkbox" checked> [Jonah Park] · co-founder</label>
+<label style="min-height:44px;display:flex;gap:10px;align-items:center;border-top:1px solid var(--hair)"><input type="checkbox" checked> Include your reason</label></fieldset>
+<section class="card" style="padding:12px 14px;display:flex;flex-direction:column;gap:6px"><span class="eye">Always left out</span><ul style="display:flex;flex-direction:column;gap:4px;font-size:12.5px"><li>✕ Participant names, labels and companies</li><li>✕ Session dates and recordings</li><li>✕ Excerpt text; each shows as a count</li><li>✕ Refused-use and withdrawn items, beyond their count</li><li>✕ The AI draft theme, until it is accepted</li></ul><p class="mu" style="font-size:12px">If an excerpt is withdrawn later, the summary drops it and shows ◐ Needs review.</p></section>
+</div>
+<div class="ab"><a href="#ph5" class="btn p">Share with teammates</a></div>
+</div></div>
+
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":2620,"height":960}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>
