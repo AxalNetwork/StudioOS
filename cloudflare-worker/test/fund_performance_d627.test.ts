@@ -25,6 +25,9 @@ INSERT INTO portfolio_positions(id, fund_id, created_by, updated_at) VALUES (201
 CREATE TABLE fund_capital_calls(id INTEGER PRIMARY KEY, fund_id INTEGER, amount_cents INTEGER, created_at TEXT);
 INSERT INTO fund_capital_calls VALUES (1,10,10000,'2021-01-01 12:00:00'),(2,20,999999,'2021-01-01');
 CREATE TABLE capital_calls(id INTEGER PRIMARY KEY, limited_partner_id INTEGER, fund_call_id INTEGER, amount_cents INTEGER, amount REAL, created_at TEXT);
+-- D10462: the two stores readFundPerformance also reads (312's receipts, 6238's amendments), empty here.
+CREATE TABLE capital_call_receipts(id INTEGER PRIMARY KEY, capital_call_id INTEGER, fund_id INTEGER, amount_cents INTEGER, received_on TEXT);
+CREATE TABLE fund_capital_call_amendments(id INTEGER PRIMARY KEY, fund_call_id INTEGER, fund_id INTEGER, kind TEXT, created_at TEXT);
 INSERT INTO capital_calls VALUES (1,101,1,10000,100,'2021-01-01'),(2,102,2,999999,9999.99,'2021-01-01');
 CREATE TABLE fund_distributions(id INTEGER PRIMARY KEY, fund_id INTEGER, amount_cents INTEGER, status TEXT, distributed_at TEXT);
 INSERT INTO fund_distributions VALUES (1,10,1000,'paid','2022-01-01'),(2,10,90000,'pending','2022-01-01'),(3,20,888888,'paid','2022-01-01');
