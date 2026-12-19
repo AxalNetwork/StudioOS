@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>390 · assessor · rate, sealed</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#6d28d9}a:hover{color:#5b21b6}
+.lt{--bg:#f4f3f7;--card:#ffffff;--raised:#f8f7fb;--ink:#18181b;--mu:#5f5a6b;--hair:#e4e2ea;--hair2:#bdb8c8;--vi:#7c3aed;--vt:#6d28d9;--lav:#f4f0fe;--lavE:#b9a3f3;--pos:#047857;--posBg:#ecfdf5;--neg:#b91c1c;--negBg:#fef2f2;--amT:#92400e;--amBg:#fffbeb;--amE:#d97706}
+.dk{--bg:#0b1220;--card:#111827;--raised:#1f2937;--ink:#e5e7eb;--mu:#a3abb8;--hair:#374151;--hair2:#6b7280;--vi:#a78bfa;--vt:#c4b5fd;--lav:#221d3f;--lavE:#7c6bc4;--pos:#34d399;--posBg:#0f2a24;--neg:#f87171;--negBg:#2a1416;--amT:#fcd34d;--amBg:#2a2210;--amE:#f59e0b}
+.cv{font-family:'Space Grotesk',system-ui,sans-serif;background:var(--bg);color:var(--ink);font-size:14px;line-height:1.45;font-variant-numeric:tabular-nums;overflow:hidden;box-sizing:border-box;position:relative}
+.cv *{box-sizing:border-box}.cv h1,.cv h2,.cv h3,.cv p,.cv ul,.cv ol,.cv dl,.cv dd,.cv figure,.cv fieldset,.cv legend{margin:0;padding:0}.cv ul,.cv ol{list-style:none}.cv fieldset{border:0;min-width:0}
+.cv a{color:var(--vt);text-decoration:none;font-weight:700}.cv :focus-visible,.cv .fv{outline:2px solid var(--vi);outline-offset:2px}
+.mo{font-family:'Roboto Mono',ui-monospace,monospace}.mu{color:var(--mu)}.eye{font:700 10px 'Roboto Mono',monospace;letter-spacing:.07em;text-transform:uppercase;color:var(--mu)}
+.cd{background:var(--card);border:1px solid var(--hair);border-radius:12px;padding:14px;display:flex;flex-direction:column;gap:10px;min-width:0}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:48px;padding:0 14px;border-radius:10px;font:700 14px 'Space Grotesk',sans-serif;white-space:nowrap;border:1px solid var(--hair2);background:var(--card);color:var(--ink)}
+.cv a.btn{color:var(--ink)}.cv a.btn.p,.btn.p{background:#7c3aed;border-color:#7c3aed;color:#fff}.btn.off{background:var(--raised);border:1px dashed var(--hair2);color:var(--mu);cursor:not-allowed}
+.ch{display:inline-flex;align-items:center;gap:5px;min-height:22px;padding:0 8px;border-radius:6px;font:700 11px 'Roboto Mono',monospace;border:1px solid var(--hair2);color:var(--ink);background:var(--card);white-space:nowrap}
+.ch.ok{border-color:var(--pos);color:var(--pos);background:var(--posBg)}.ch.am{border-color:var(--amE);color:var(--amT);background:var(--amBg)}.ch.ng{border-color:var(--neg);color:var(--neg);background:var(--negBg)}.ch.vi{border-color:var(--lavE);color:var(--vt);background:var(--lav)}
+.ch.ds{border-style:dashed}.ch.dt{border-style:dotted;border-width:2px}.ch.db{border-style:double;border-width:3px}.ch.dn{border-width:2px;border-color:var(--ink)}
+.dia{display:inline-flex;align-items:center;gap:4px;padding:1px 7px;border:1px dashed var(--vi);border-radius:5px;font:700 10.5px 'Roboto Mono',monospace;color:var(--vt);background:var(--lav);white-space:nowrap}.flag{display:inline-flex;align-items:center;gap:4px;padding:1px 7px;border:1px solid var(--amE);border-radius:5px;font:700 10.5px 'Roboto Mono',monospace;color:var(--amT);background:var(--amBg);white-space:nowrap}
+.pt{height:56px;display:flex;align-items:center;justify-content:space-between;padding:0 4px;border-bottom:1px solid var(--hair);background:var(--card)}.pi{display:grid;place-items:center;min-width:44px;height:44px;border:0;background:transparent;color:var(--ink);font:700 18px 'Space Grotesk',sans-serif;padding:0}.eb{display:grid;place-items:center;width:26px;height:26px;border-radius:7px;background:#7c3aed;color:#fff;font:800 12px 'Space Grotesk',sans-serif}
+.sc{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}.sc label{display:grid;place-items:center;height:44px;border:1px solid var(--hair2);border-radius:8px;font:700 14px 'Roboto Mono',monospace;background:var(--card);position:relative}.sc label:has(input:checked){border:2px solid var(--vi);background:var(--lav);color:var(--vt)}.sc label:has(input:focus-visible){outline:2px solid var(--vi);outline-offset:2px}.sc input{position:absolute;opacity:0;inset:0;margin:0}
+.bar{position:absolute;left:0;right:0;bottom:0;background:var(--card);border-top:1px solid var(--hair);padding:12px 16px 16px;display:flex;flex-direction:column;gap:8px}
+</style>
+</helmet>
+<div class="cv {{ th }}" style="width:390px;height:1170px;display:flex;flex-direction:column">
+  <div class="pt"><button type="button" class="pi" aria-label="Back to Learners">‹</button><b style="font-size:15px">Learning · Learners</b><div style="display:flex"><button type="button" class="pi" aria-label="Ask Eadwyn"><span class="eb" aria-hidden="true">E</span></button><button type="button" class="pi" aria-label="Notifications"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 8a6 6 0 1 1 12 0c0 7 3 8 3 8H3s3-1 3-8"></path><path d="M10 20a2 2 0 0 0 4 0"></path></svg></button></div></div>
+  <main style="padding:16px 16px 150px;display:flex;flex-direction:column;gap:14px">
+    <div style="display:flex;flex-direction:column;gap:4px"><span class="eye">Rate · you are [Rater A]</span><h1 style="font-size:20px;font-weight:800;line-height:1.25">[Maya Ruiz] · [Kestrel Freight pricing decision]</h1><p class="mu" style="font-size:13px">Attempt 1 · r1 unaided, r2 revision · untimed</p></div>
+    <div role="note" style="display:flex;gap:8px;align-items:flex-start;border:1px dashed var(--lavE);background:var(--lav);border-radius:10px;padding:10px 12px"><span class="ch vi ds">◐ Sealed</span><span style="font-size:13px">[Rater B]’s rating stays hidden until you submit yours.</span></div>
+    <section class="cd" aria-labelledby="pw4">
+      <h2 id="pw4" style="font-size:16px;font-weight:800">The work</h2>
+      <p style="font-size:13px">E1 [62%] → [41%] <span class="ch am">▲ Changed</span></p>
+      <div id="r1p" aria-live="polite" style="display:flex;flex-direction:column;gap:8px">
+        <sc-if value="{{ r2open }}" hint-placeholder-val="{{ true }}"><div style="display:flex;flex-direction:column;gap:8px"><span class="eye">r2 · revision · [v2]</span><div style="border:1px solid var(--amE);border-radius:9px;padding:10px 12px"><span class="eye">C1 · r2</span><p>[Do not launch at tier B yet. Test tier A and B with [20] paying buyers first.]</p></div><div style="border:1px solid var(--hair);border-radius:9px;padding:10px 12px"><span class="eye">C2 · r2</span><p>Kept as written <span class="ch">= Unchanged</span></p></div></div></sc-if>
+        <sc-if value="{{ r1open }}" hint-placeholder-val="{{ false }}"><div style="display:flex;flex-direction:column;gap:8px"><span class="eye">r1 · unaided · [v1]</span><div style="border:1px solid var(--hair);border-radius:9px;padding:10px 12px;background:var(--raised)"><span class="eye">C1 · r1</span><p>[Launch at tier B. Most pilot buyers would pay it…] <span class="mu">E1, E2</span></p></div><div style="border:1px solid var(--hair);border-radius:9px;padding:10px 12px;background:var(--raised)"><span class="eye">C2 · r1</span><p>[Delay the second warehouse…] <span class="mu">E3</span></p></div></div></sc-if>
+      </div>
+      <button type="button" class="btn" aria-controls="r1p" onClick="{{ toggleR1 }}" style="min-height:44px">{{ r1label }}</button>
+    </section>
+    <form class="cd" aria-labelledby="pr4" style="gap:12px">
+      <h2 id="pr4" style="font-size:16px;font-weight:800">Your rating · 0 to 3</h2>
+      <fieldset style="display:flex;flex-direction:column;gap:6px"><legend style="font-weight:700;margin-bottom:6px">Framing</legend><div class="sc"><label>0<input type="radio" name="f"></label><label>1<input type="radio" name="f"></label><label>2<input type="radio" name="f" checked></label><label>3<input type="radio" name="f"></label></div></fieldset>
+      <fieldset style="display:flex;flex-direction:column;gap:6px"><legend style="font-weight:700;margin-bottom:6px">Evidence</legend><div class="sc"><label>0<input type="radio" name="e"></label><label>1<input type="radio" name="e"></label><label>2<input type="radio" name="e"></label><label>3<input type="radio" name="e" checked></label></div></fieldset>
+      <fieldset style="display:flex;flex-direction:column;gap:6px"><legend style="font-weight:700;margin-bottom:6px">Test design</legend><div class="sc"><label>0<input type="radio" name="d"></label><label>1<input type="radio" name="d" checked></label><label>2<input type="radio" name="d"></label><label>3<input type="radio" name="d"></label></div></fieldset>
+      <fieldset style="display:flex;flex-direction:column;gap:6px"><legend style="font-weight:700;margin-bottom:6px">Quantitative judgment</legend><div class="sc"><label>0<input type="radio" name="q"></label><label>1<input type="radio" name="q"></label><label>2<input type="radio" name="q" checked></label><label>3<input type="radio" name="q"></label></div></fieldset>
+      <fieldset style="display:flex;flex-direction:column;gap:6px"><legend style="font-weight:700;margin-bottom:6px">Updating</legend><div class="sc"><label>0<input type="radio" name="u"></label><label>1<input type="radio" name="u"></label><label>2<input type="radio" name="u"></label><label>3<input type="radio" name="u" checked></label></div></fieldset>
+      <p class="mo mu" style="font-size:12px">5 of 5 rated · total 11 of 15</p>
+    </form>
+  </main>
+  <div class="bar"><a class="btn p" href="RvdP5{{ sfx }}.dc.html">Submit my rating</a></div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"dark":{"editor":"boolean","default":false},"$preview":{"width":390,"height":1170}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const dark = this.props.dark ?? false;
+    const open = !!(this.state && this.state.r1);
+    return { th: dark ? 'dk' : 'lt', sfx: dark ? 'Dk' : '', r1open: open, r2open: !open, r1label: open ? 'Show r2' : 'Show r1 (unaided answer)', toggleR1: () => this.setState({ r1: !open }) };
+  }
+}
+</script>
+</body>
+</html>

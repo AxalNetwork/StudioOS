@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Correction impact across three editions</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:var(--vdeep)}a:hover{color:var(--ink)}
+.r{font-family:'Space Grotesk',system-ui,sans-serif;color:var(--ink);background:var(--bg);font-size:13px;line-height:1.45;box-sizing:border-box;overflow:hidden}.r *{box-sizing:border-box}.r :focus-visible{outline:2px solid var(--vio);outline-offset:2px}
+.mo{font-family:'Roboto Mono',monospace;font-variant-numeric:tabular-nums}.mu{color:var(--mut)}.card{background:var(--card);border:1px solid var(--line);border-radius:12px}.eye{font-family:'Roboto Mono',monospace;font-size:10.5px;font-weight:600;letter-spacing:.07em;text-transform:uppercase;color:var(--mut)}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:32px;padding:0 13px;border-radius:9px;border:1px solid var(--line2);background:var(--card);color:var(--ink);font:700 12.5px 'Space Grotesk',sans-serif;text-decoration:none;cursor:pointer;white-space:nowrap}.btn:hover{color:var(--ink)}.btn.p{background:#7c3aed;border-color:#7c3aed;color:#fff}.btn.off{background:var(--raised);border:1.5px dashed var(--line2);color:var(--mut);cursor:not-allowed}
+.ib{display:inline-flex;align-items:center;justify-content:center;width:36px;height:36px;flex:none;border-radius:9px;border:1px solid var(--line);background:var(--card);color:var(--ink);padding:0;font:700 13px 'Space Grotesk',sans-serif}
+.tg{display:inline-flex;align-items:center;gap:5px;padding:1px 8px 1px 6px;border-radius:999px;font-size:11px;font-weight:700;line-height:1.6;border:1px solid;white-space:nowrap;font-style:normal}
+.tg.am{color:var(--ambT);background:var(--ambF);border-color:var(--ambE)}.tg.ok{color:var(--pos);background:var(--posT);border-color:var(--pos)}.tg.no{color:var(--body);background:var(--chip);border-color:var(--line2)}.tg.nr{color:var(--mut);background:transparent;border-style:dashed;border-color:var(--mut);font-style:italic}.tg.ng{color:var(--neg);background:var(--negT);border-color:var(--negE)}.tg.ur{color:var(--neg);background:transparent;border:1.5px dotted var(--neg)}.tg.dn{color:var(--ink);background:var(--raised);border:1.5px solid var(--ink)}.tg.lv{color:var(--vdeep);background:var(--lav);border-color:var(--lavE)}.tg.sl{color:var(--ambT);background:transparent;border:1.5px dashed var(--ambE)}.tg.rq{color:var(--ambT);background:var(--ambF);border:1.5px solid var(--ambT)}.tg.hd{color:var(--card);background:var(--ambT);border:1.5px solid var(--ambT)}
+.nt{display:flex;gap:10px;align-items:flex-start;padding:11px 13px;border-radius:10px;font-size:12.5px;border:1px solid var(--line);background:var(--raised)}.nt .ic{width:20px;height:20px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-weight:800;font-size:11px;flex:none;border:1.5px solid currentColor}.nt.am{background:var(--ambF);border-color:var(--ambE);color:var(--ambT)}.nt.ng{background:var(--negT);border-color:var(--negE);color:var(--neg)}
+.mk{font-family:'Roboto Mono',monospace;font-size:10.5px;font-weight:700;color:var(--vdeep);border:1.5px dashed var(--vio);border-radius:6px;padding:1px 6px;white-space:nowrap}.fl{font-family:'Roboto Mono',monospace;font-size:10.5px;font-weight:700;color:var(--ambT);background:var(--ambF);border:1.5px solid var(--ambT);border-radius:6px;padding:1px 6px;white-space:nowrap}
+.nav a{display:flex;align-items:center;min-height:34px;padding:0 10px;border-radius:9px;color:var(--body);text-decoration:none;font-weight:600;font-size:13px}.nav a[aria-current]{background:var(--lav);color:var(--vdeep);font-weight:800}
+.strip a{display:inline-flex;align-items:center;color:var(--mut);text-decoration:none;font-weight:600;font-size:13px;border-bottom:2px solid transparent}.strip a[aria-current]{color:var(--ink);font-weight:800;border-color:var(--vio)}
+.tb{width:100%;border-collapse:collapse;font-size:12.5px;table-layout:fixed}.tb th{text-align:left;font:600 10.5px 'Roboto Mono',monospace;letter-spacing:.06em;text-transform:uppercase;color:var(--mut);padding:8px 10px;border-bottom:1px solid var(--line);white-space:nowrap}.tb td{padding:9px 10px;border-bottom:1px solid var(--line);vertical-align:top}.tb tr:last-child td{border-bottom:0}
+.cl{display:flex;flex-direction:column;align-items:flex-start;gap:3px;text-decoration:none;color:var(--ink);border-radius:6px}.cl .mo{font-size:10.5px;color:var(--body);white-space:nowrap}
+dl{margin:0;display:grid;grid-template-columns:104px minmax(0,1fr);gap:7px 12px;font-size:12.5px}dt{color:var(--mut)}dd{margin:0;font-weight:600}.sr{position:absolute;width:1px;height:1px;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}input::placeholder{color:var(--mut);opacity:1}
+</style>
+</helmet>
+<div class="r" style="{{rootSt}}">
+<aside aria-label="Main navigation" style="background:var(--card);border-right:1px solid var(--line);padding:16px 12px;display:flex;flex-direction:column;gap:12px">
+<div style="display:flex;align-items:center;gap:9px;padding:0 6px;height:32px"><span aria-hidden="true" style="width:26px;height:26px;border-radius:7px;background:#7c3aed;color:#fff;display:inline-flex;align-items:center;justify-content:center;font-weight:800;font-size:12px">A</span><span style="font-size:15px;font-weight:800;letter-spacing:-.02em">Axal VC</span></div>
+<nav class="nav" aria-label="HQ" style="display:flex;flex-direction:column;gap:2px"><span class="eye" style="padding:4px 10px">HQ</span><a href="#">Home</a><a href="#">Deals</a><a href="#">Licences</a><a href="#">Programs</a><a href="#">Funds oversight</a><a href="#">Fund admin</a><a href="#">Contracts</a><a href="#">Team</a><a href="#">Revenue</a><a href="{{p1}}" aria-current="page">Content</a><a href="#">Platform</a><a href="#">AI agents</a><a href="#">Integration keys</a><a href="#">Support</a><a href="#">Security</a><a href="#">Settings</a></nav>
+</aside>
+<div style="display:flex;flex-direction:column;min-width:0">
+<header style="height:52px;flex:none;display:flex;align-items:center;gap:12px;padding:0 24px;background:var(--card);border-bottom:1px solid var(--line)">
+<div style="width:300px;height:34px;border:1px solid var(--line2);border-radius:9px;background:var(--raised);display:flex;align-items:center;gap:8px;padding:0 10px;color:var(--mut)"><svg aria-hidden="true" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M7 12a5 5 0 1 0 0-10 5 5 0 0 0 0 10zM10.5 10.5L14 14"></path></svg><label class="sr" for="q1">Search StudioOS</label><input id="q1" type="search" placeholder="Search StudioOS" style="flex:1;min-width:0;border:0;padding:0;background:transparent;color:var(--ink);font:13px 'Space Grotesk',sans-serif"></div>
+<div style="flex:1"></div>
+<span class="mo" style="display:inline-flex;align-items:center;height:24px;padding:0 9px;border-radius:999px;background:#18181b;color:#fff;border:1px solid var(--line2);font-size:11px;font-weight:700;letter-spacing:.07em">HQ</span>
+<button type="button" class="ib" aria-label="Notifications"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4 11V7a4 4 0 0 1 8 0v4l1 1.5H3zM6.5 14h3"></path></svg></button>
+<button type="button" aria-label="Account menu, [Admin A]" style="display:flex;align-items:center;gap:8px;height:36px;padding:0 10px 0 4px;border-radius:9px;border:1px solid var(--line);background:var(--card);color:var(--ink);font:600 12.5px 'Space Grotesk',sans-serif"><span aria-hidden="true" style="width:28px;height:28px;border-radius:999px;background:var(--lav);border:1px solid var(--lavE);display:grid;place-items:center;font-size:10.5px;font-weight:800;color:var(--vdeep)">AA</span>[Admin A]<span aria-hidden="true" class="mu">▾</span></button>
+</header>
+<nav class="strip" aria-label="Content" style="height:44px;flex:none;display:flex;align-items:stretch;gap:22px;padding:0 30px;background:var(--card);border-bottom:1px solid var(--line)"><a href="#">Overview</a><a href="#">Content queue</a><a href="{{p1}}" aria-current="page">Publications</a><a href="#">Persona segments</a><a href="#">Advisors &amp; Partners</a><a href="#">Public team page</a></nav>
+<main style="padding:20px 30px 24px;display:flex;flex-direction:column;gap:14px;min-width:0">
+<nav aria-label="Breadcrumb" style="font-size:12px" class="mu"><a href="#">Content</a> / <a href="#">Publications</a> / <b style="color:var(--ink)">[Venture creation handbook]</b></nav>
+<div style="display:flex;justify-content:space-between;align-items:flex-end;gap:16px">
+<div style="display:flex;flex-direction:column;gap:4px"><h1 style="margin:0;font-size:24px;font-weight:800;letter-spacing:-.02em;line-height:1.2">[Venture creation handbook] · correction [C-1]</h1><p class="mu" style="margin:0;font-size:13px">Three editions: Kids, Beginner and Expert. Opened [date] by [Editor A]. Reviewer [Reviewer A].</p></div>
+<div style="display:flex;gap:8px;align-items:center"><span class="tg hd"><span aria-hidden="true">‖</span>Editorial hold on</span><a href="{{p3}}" class="btn">Release checks</a><a href="{{p2}}" class="btn p">Review passages · 1 of 6 open</a></div>
+</div>
+<div class="nt am" role="status"><span class="ic" aria-hidden="true">!</span><div><b>[Source S-3] was corrected from v2 to v3 on [date]. [Claim 14] relied on it.</b> Only what is linked to [Claim 14] is listed below. The [212] other passages in the three editions are not linked and stay as they are.</div></div>
+<div style="display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:16px;align-items:start">
+<section class="card" aria-labelledby="mxh" style="padding:16px 18px;display:flex;flex-direction:column;gap:10px">
+<div style="display:flex;justify-content:space-between;align-items:baseline;gap:12px"><h2 id="mxh" style="margin:0;font-size:15px;font-weight:800">Impact across three editions</h2><span class="mu" style="font-size:12px">Each cell opens its passages, filtered to that edition.</span></div>
+<table class="tb">
+<caption class="sr">Items linked to [Claim 14] in each edition</caption>
+<thead><tr><th scope="col" style="width:176px;vertical-align:bottom">Linked to [Claim 14]</th><th scope="col" style="vertical-align:bottom">Kids<br><span class="tg lv" style="margin-top:4px;text-transform:none;letter-spacing:0;font-family:'Space Grotesk',sans-serif">Supervised · paper-first</span></th><th scope="col" style="vertical-align:bottom">Beginner</th><th scope="col" style="vertical-align:bottom">Expert</th><th scope="col" style="width:56px;text-align:right;vertical-align:bottom">Total</th></tr></thead>
+<tbody>
+<tr><th scope="row" style="font:700 12.5px 'Space Grotesk',sans-serif;text-transform:none;letter-spacing:0;color:var(--ink);border-bottom:1px solid var(--line)">Chapters · reading order</th><td><a class="cl" href="{{p2}}"><span class="tg am"><span aria-hidden="true">▲</span>1 affected</span><span class="mo">[Ch 2] · 2 of 6</span></a></td><td><a class="cl" href="{{p2}}"><span class="tg am"><span aria-hidden="true">▲</span>1 affected</span><span class="mo">[Ch 3] · 3 of 9</span></a></td><td><a class="cl" href="{{p2}}"><span class="tg am"><span aria-hidden="true">▲</span>2 affected</span><span class="mo">[Ch 4] · [Ch 6]</span></a></td><td class="mo" style="text-align:right;font-weight:700">4</td></tr>
+<tr><th scope="row" style="font:700 12.5px 'Space Grotesk',sans-serif;text-transform:none;letter-spacing:0;color:var(--ink);border-bottom:1px solid var(--line)">Passages</th><td><a class="cl" href="{{p2}}"><span class="tg am"><span aria-hidden="true">▲</span>1 affected</span><span class="mo">§[2.4]</span></a></td><td><a class="cl" href="{{p2}}"><span class="tg am"><span aria-hidden="true">▲</span>2 affected</span><span class="mo">§[3.2] · §[3.5]</span></a></td><td><a class="cl" href="{{p2}}"><span class="tg am"><span aria-hidden="true">▲</span>3 affected</span><span class="mo">§[4.1] §[4.3] §[6.2]</span></a></td><td class="mo" style="text-align:right;font-weight:700">6</td></tr>
+<tr><th scope="row" style="font:700 12.5px 'Space Grotesk',sans-serif;text-transform:none;letter-spacing:0;color:var(--ink);border-bottom:1px solid var(--line)">Exercises</th><td><a class="cl" href="{{p2}}"><span class="tg am"><span aria-hidden="true">▲</span>1 affected</span><span class="mo">[Ex 2.4-a]</span></a></td><td><a class="cl" href="{{p2}}"><span class="tg am"><span aria-hidden="true">▲</span>1 affected</span><span class="mo">[Ex 3.2-a]</span></a></td><td><a class="cl" href="{{p2}}"><span class="tg am"><span aria-hidden="true">▲</span>2 affected</span><span class="mo">[Ex 4.1-a] [Ex 4.1-b]</span></a></td><td class="mo" style="text-align:right;font-weight:700">4</td></tr>
+<tr><th scope="row" style="font:700 12.5px 'Space Grotesk',sans-serif;text-transform:none;letter-spacing:0;color:var(--ink);border-bottom:1px solid var(--line)">Answer keys and solutions <br><span class="tg dn" style="margin-top:4px"><span aria-hidden="true">▣</span>Staff only</span></th><td><a class="cl" href="{{p3}}"><span class="tg am"><span aria-hidden="true">▲</span>1 affected</span><span class="mo">[Key 2.4-a]</span></a></td><td><a class="cl" href="{{p3}}"><span class="tg am"><span aria-hidden="true">▲</span>1 affected</span><span class="mo">[Sol 3.2-a]</span></a></td><td><a class="cl" href="{{p3}}"><span class="tg am"><span aria-hidden="true">▲</span>2 affected</span><span class="mo">[Sol 4.1-a] [Sol 4.1-b]</span></a></td><td class="mo" style="text-align:right;font-weight:700">4</td></tr>
+<tr><th scope="row" style="font:700 12.5px 'Space Grotesk',sans-serif;text-transform:none;letter-spacing:0;color:var(--ink);border-bottom:1px solid var(--line)">Learning objectives</th><td><span class="tg no"><span aria-hidden="true">∅</span>0 · none affected</span></td><td><a class="cl" href="{{p2}}"><span class="tg am"><span aria-hidden="true">▲</span>1 affected</span><span class="mo">[Objective B2]</span></a></td><td><span class="tg no"><span aria-hidden="true">∅</span>0 · none affected</span></td><td class="mo" style="text-align:right;font-weight:700">1</td></tr>
+<tr><th scope="row" style="font:700 12.5px 'Space Grotesk',sans-serif;text-transform:none;letter-spacing:0;color:var(--ink);border-bottom:1px solid var(--line)">Transcripts</th><td><div class="cl"><span class="tg nr"><span aria-hidden="true">○</span>Not recorded</span><span class="mo" style="font-style:italic;white-space:normal">Not in manifest, check by hand</span></div></td><td><a class="cl" href="{{p2}}"><span class="tg am"><span aria-hidden="true">▲</span>1 affected</span><span class="mo">[Audio 3.2]</span></a></td><td><span class="tg no"><span aria-hidden="true">∅</span>0 · none affected</span></td><td class="mo" style="text-align:right;font-weight:700;white-space:nowrap">1 <span class="mu" style="font-weight:600" aria-hidden="true">+1○</span><span class="sr"> plus 1 not recorded</span></td></tr>
+<tr><th scope="row" style="font:700 12.5px 'Space Grotesk',sans-serif;text-transform:none;letter-spacing:0;color:var(--ink)">Published renditions</th><td><a class="cl" href="{{p4}}"><span class="tg am"><span aria-hidden="true">▲</span>1 affected</span><span class="mo">print v3</span></a></td><td><a class="cl" href="{{p5}}"><span class="tg am"><span aria-hidden="true">▲</span>2 affected</span><span class="mo">web v3 · print v3</span></a></td><td><a class="cl" href="{{p5}}"><span class="tg am"><span aria-hidden="true">▲</span>2 affected</span><span class="mo">web v3 · print v3</span></a></td><td class="mo" style="text-align:right;font-weight:700">5</td></tr>
+</tbody>
+</table>
+<p class="mu" style="margin:0;font-size:11.5px;display:flex;gap:10px;flex-wrap:wrap;align-items:center;padding-top:8px;border-top:1px solid var(--line)"><span class="tg am"><span aria-hidden="true">▲</span>Affected</span>linked to the claim <span class="tg no"><span aria-hidden="true">∅</span>0</span>linked items, none changed <span class="tg nr"><span aria-hidden="true">○</span>Not recorded</span>the manifest has no link to read <span style="white-space:nowrap"><span class="mo">+1○</span> in Total: 1 more item is Not recorded</span> <span class="mk">◇ #10660 · claim-to-edition manifest</span></p>
+</section>
+<div style="display:flex;flex-direction:column;gap:12px">
+<section class="card" aria-labelledby="cch" style="padding:16px 18px;display:flex;flex-direction:column;gap:10px">
+<h2 id="cch" style="margin:0;font-size:14px;font-weight:800">Correction [C-1]</h2>
+<dl><dt>Claim</dt><dd>[Claim 14 · founder share after the first round]</dd><dt>Source</dt><dd>[Source S-3] <span class="mo">v2 → v3</span></dd><dt>Change</dt><dd>[Figure restated]</dd><dt>Corrected</dt><dd class="mo">[date]</dd><dt>Reviewer</dt><dd>[Reviewer A]</dd></dl>
+<span class="mk" style="align-self:flex-start">◇ #10614 · claim → exact source version</span>
+</section>
+<section class="card" aria-labelledby="rlh" style="padding:16px 18px;display:flex;flex-direction:column;gap:10px">
+<h2 id="rlh" style="margin:0;font-size:14px;font-weight:800">Release</h2>
+<p style="margin:0;font-size:12.5px">The public release <b>[Release 3]</b> of <span class="mo">[date]</span> stays live and readable until [Release 4] is published.</p>
+<ul style="margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:7px;font-size:12.5px">
+<li style="display:flex;justify-content:space-between;gap:8px"><b>Kids</b><span class="tg ok"><span aria-hidden="true">✓</span>Reviewed</span></li>
+<li style="display:flex;justify-content:space-between;gap:8px"><b>Beginner</b><span class="tg rq"><span aria-hidden="true">✎</span>1 exercise to review</span></li>
+<li style="display:flex;justify-content:space-between;gap:8px"><b>Expert</b><span class="tg rq"><span aria-hidden="true">✎</span>1 solution to review</span></li>
+</ul>
+<a href="{{p3}}" style="font-size:12.5px;font-weight:700">Open release checks →</a>
+<span class="mk" style="align-self:flex-start">◇ #10660 · draft v4 per edition in R2</span>
+</section>
+<div class="nt" style="font-size:12px"><span class="tg dn" style="flex:none">⊘ Not here</span><span>The adult assessment pilot is a separate publication. It is kept apart from youth material and this correction does not touch it.</span></div>
+</div>
+</div>
+</main>
+</div>
+<aside aria-label="Eadwyn" style="background:var(--card);border-left:1px solid var(--line);display:flex;flex-direction:column;align-items:center;gap:12px;padding-top:16px"><button type="button" aria-label="Open Eadwyn" aria-expanded="false" style="width:28px;height:28px;border-radius:9px;border:0;padding:0;background:#7c3aed;color:#fff;font:800 13px 'Space Grotesk',sans-serif">E</button><span aria-hidden="true" style="writing-mode:vertical-rl;transform:rotate(180deg);font:600 10px 'Roboto Mono',monospace;letter-spacing:.07em;text-transform:uppercase;color:var(--mut)">Eadwyn</span></aside>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"dark":{"editor":"boolean","default":false},"$preview":{"width":1440,"height":940}}'>
+class Component extends DCLogic {
+renderVals() {
+const d = !!this.props.dark;
+const L = '--bg:#f4f3f7;--card:#fff;--raised:#faf9fc;--ink:#18181b;--body:#3f3a47;--mut:#6b6577;--line:#ececf1;--line2:#d6d3df;--vio:#7c3aed;--vdeep:#6d28d9;--lav:#f4f0fe;--lavE:#ddd0fb;--chip:#f4f3f7;--pos:#047857;--posT:rgba(4,120,87,.09);--neg:#b91c1c;--negT:#fef2f2;--negE:#fecaca;--ambF:#fdf3cf;--ambT:#92400e;--ambE:#e0b43a;';
+const D = '--bg:#0b1220;--card:#111827;--raised:#1f2937;--ink:#e5e7eb;--body:#d1d5db;--mut:#9ca3af;--line:#374151;--line2:#4b5563;--vio:#a78bfa;--vdeep:#c4b5fd;--lav:rgba(167,139,250,.14);--lavE:rgba(167,139,250,.45);--chip:#1f2937;--pos:#34d399;--posT:rgba(52,211,153,.12);--neg:#f87171;--negT:rgba(248,113,113,.1);--negE:rgba(248,113,113,.4);--ambF:rgba(252,211,77,.12);--ambT:#fcd34d;--ambE:rgba(252,211,77,.45);color-scheme:dark;';
+const s = d ? 'D' : '';
+return {
+rootSt: (d ? D : L) + 'width:1440px;height:940px;display:grid;grid-template-columns:216px minmax(0,1fr) 44px',
+p1: d ? 'PCE01D.dc.html' : 'Main.dc.html', p2: 'PCE02' + s + '.dc.html', p3: 'PCE03' + s + '.dc.html', p4: 'PCE04' + s + '.dc.html', p5: 'PCE05' + s + '.dc.html'
+};
+}
+}
+</script>
+</body>
+</html>
