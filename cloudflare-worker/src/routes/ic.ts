@@ -136,27 +136,57 @@ async function loadVoters(env: Env, decisionId: number): Promise<VoterRow[]> {
  * firm (`user_company_links`, the membership `icDecisionScope` reads, so
  * every voter can already see the decision) who holds the Investor licence.
  * A decision with no firm has no such list.
+ *
+ * D10464: ELIGIBILITY BEFORE THE CUT. This read used to take the first 200
+ * active members by name and only then ask `heldLicences` about each, so an
+ * eligible member who sorted 201st was never offered (and, through
+ * `checkRoster`, never accepted). The Investor licence is now decided in the
+ * WHERE clause across every active member of the firm, and only the eligible
+ * list is cut. The clause is `heldLicences`' own statement asked of the one
+ * licence, against the joined user, not a second rule: a grant in
+ * `account_licences` not revoked, or an Investor primary (`users.role`) with
+ * no `licences` row out of force. `ic_roster_eligibility_beyond_200.test.ts`
+ * holds the two to the same answer for a live grant, a revoked grant, a
+ * primary in force and a suspended primary. `heldLicences`' fallbacks for a
+ * database without those tables are not copied: production has both.
+ * `total` is how many are eligible, so the payload says when the offer was cut.
  */
-async function rosterCandidates(env: Env, companyId: number): Promise<Array<{ user_id: number; name: string | null }>> {
+const ROSTER_OFFER_LIMIT = 200;
+async function rosterCandidates(env: Env, companyId: number): Promise<{ rows: Array<{ user_id: number; name: string | null }>; total: number }> {
   const rows = await env.DB.prepare(
-    `SELECT u.id, u.role, u.name FROM user_company_links ucl JOIN users u ON u.id = ucl.user_id
-      WHERE ucl.company_id = ? AND COALESCE(u.is_active, 1) = 1 ORDER BY u.name ASC, u.id ASC LIMIT 200`
-  ).bind(companyId).all<{ id: number; role: string; name: string | null }>();
-  const out: Array<{ user_id: number; name: string | null }> = [];
-  const seen = new Set<number>();
-  for (const u of (rows.results || []) as Array<{ id: number; role: string; name: string | null }>) {
-    if (seen.has(Number(u.id))) continue;
-    seen.add(Number(u.id));
-    if ((await heldLicences(env.DB, { id: Number(u.id), role: u.role })).includes('investor')) {
-      out.push({ user_id: Number(u.id), name: u.name ?? null });
-    }
-  }
-  return out;
+    `SELECT u.id, u.name, COUNT(*) OVER () AS eligible_total FROM users u
+      WHERE COALESCE(u.is_active, 1) = 1
+        AND EXISTS (SELECT 1 FROM user_company_links ucl WHERE ucl.user_id = u.id AND ucl.company_id = ?)
+        AND (EXISTS (SELECT 1 FROM account_licences g
+                      WHERE g.user_id = u.id AND g.licence = 'investor' AND g.revoked_at IS NULL)
+             OR (lower(COALESCE(u.role, '')) = 'investor' AND NOT EXISTS (
+                   SELECT 1 FROM licences l
+                    WHERE l.licence_family = 'user' AND l.holder_type = 'user' AND l.holder_id = CAST(u.id AS TEXT)
+                      AND l.licence_type = 'investor' AND l.status NOT IN ('active', 'renewal_pending'))))
+      ORDER BY u.name ASC, u.id ASC LIMIT ?`
+  ).bind(companyId, ROSTER_OFFER_LIMIT).all<{ id: number; name: string | null; eligible_total: number }>();
+  const list = (rows.results || []) as Array<{ id: number; name: string | null; eligible_total: number }>;
+  return {
+    rows: list.map((u) => ({ user_id: Number(u.id), name: u.name ?? null })),
+    total: list.length ? Number(list[0].eligible_total) : 0,
+  };
+}
+
+/** D10464: the roster payload's candidate fields — the offered list, how many are eligible, and whether it was cut. */
+function candidateFields(found: { rows: Array<{ user_id: number; name: string | null }>; total: number } | null): Record<string, unknown> {
+  if (!found) return { candidates: null, candidates_total: null, candidates_cut: null };
+  return { candidates: found.rows, candidates_total: found.total, candidates_cut: found.total > found.rows.length };
 }
 
 type RosterCheck = { ok: true; ids: number[] } | { ok: false; status: 400 | 409; body: Record<string, unknown> };
 
-/** D6143 — the user ids a roster write sent, checked against the firm's Investor licence holders. */
+/**
+ * D6143 — the user ids a roster write sent, checked against the firm's
+ * Investor licence holders. D10464: checked BY ID, not against the offered
+ * page: one read finds which of the (at most fifty) ids are active members of
+ * the decision's firm, and `heldLicences` answers the Investor licence for
+ * each of them, so a member the offer cut is still accepted.
+ */
 async function checkRoster(env: Env, companyId: number | null, raw: unknown): Promise<RosterCheck> {
   const list = Array.isArray(raw) ? raw : null;
   const ids = list ? [...new Set(list.map((x) => Number(x)))] : [];
@@ -172,7 +202,15 @@ async function checkRoster(env: Env, companyId: number | null, raw: unknown): Pr
       message: 'This decision belongs to no firm, so there are no Investor licence holders to pick voters from.',
     } };
   }
-  const allowed = new Set((await rosterCandidates(env, companyId)).map((m) => m.user_id));
+  const members = await env.DB.prepare(
+    `SELECT u.id, u.role FROM users u
+      WHERE u.id IN (SELECT value FROM json_each(?)) AND COALESCE(u.is_active, 1) = 1
+        AND EXISTS (SELECT 1 FROM user_company_links ucl WHERE ucl.user_id = u.id AND ucl.company_id = ?)`
+  ).bind(JSON.stringify(ids), companyId).all<{ id: number; role: string }>();
+  const allowed = new Set<number>();
+  for (const u of (members.results || []) as Array<{ id: number; role: string }>) {
+    if ((await heldLicences(env.DB, { id: Number(u.id), role: u.role })).includes('investor')) allowed.add(Number(u.id));
+  }
   const refused = ids.filter((n) => !allowed.has(n));
   if (refused.length) {
     return { ok: false, status: 400, body: {
@@ -230,9 +268,11 @@ async function loadDecision(env: Env, user: User, uid: string): Promise<Decision
  * the design rather than the reason for it, but the gate and the rule agree
  * here, which is the point of the gate.
  */
+type DetailedDecision = DecisionRow & { votes: VoteRow[]; conditions: ConditionRow[]; voters: VoterRow[] };
+
 export async function scopedDecisions(
   env: Env, user: User, limit = 100,
-): Promise<Array<DecisionRow & { votes: VoteRow[]; conditions: ConditionRow[]; voters: VoterRow[] }>> {
+): Promise<DetailedDecision[]> {
   const scope = icDecisionScope(user);
   const where = scope.sql;
   // `limit` is a clamped integer from this module's own callers, never from a
@@ -240,8 +280,52 @@ export async function scopedDecisions(
   const rows = await env.DB.prepare(
     `SELECT d.* FROM ic_decisions d WHERE ${where} ORDER BY d.updated_at DESC LIMIT ?`
   ).bind(...scope.binds, Math.max(1, Math.min(500, Math.trunc(limit)))).all<DecisionRow>();
-  const out: Array<DecisionRow & { votes: VoteRow[]; conditions: ConditionRow[]; voters: VoterRow[] }> = [];
-  for (const d of ((rows.results || []) as DecisionRow[])) {
+  return withDetail(env, (rows.results || []) as DecisionRow[]);
+}
+
+/**
+ * D10464 — how many decisions this caller may see in all, under the same
+ * predicate, so the commit room can say what its recent-history list was cut
+ * from rather than let the page imply the history is the whole set.
+ */
+async function scopedDecisionCount(env: Env, user: User): Promise<number> {
+  const scope = icDecisionScope(user);
+  const where = scope.sql;
+  const row = await env.DB.prepare(`SELECT COUNT(*) AS n FROM ic_decisions d WHERE ${where}`)
+    .bind(...scope.binds).first<{ n: number }>();
+  return Number(row?.n) || 0;
+}
+
+/**
+ * D10464 — the decisions the caller still has to vote on, decided in SQL
+ * before any limit. Not decided, the caller on the roster
+ * (`ic_decision_voters`), and no row of theirs in `ic_votes` (a recusal is a
+ * row, so a recused member is not asked again), all under `icDecisionScope`.
+ * The commit room used to work this out on the page from the 100 most
+ * recently updated decisions, so an older open decision past that page
+ * dropped off the member's list. `total` counts every match; `rows` is the
+ * newest `limit` of them, undetailed: the commit room reuses the history
+ * list's summary for a decision on both, and reads the detail of the rest.
+ */
+async function decisionsToVote(env: Env, user: User, limit = 100): Promise<{ total: number; rows: DecisionRow[] }> {
+  const scope = icDecisionScope(user);
+  const where = `${scope.sql} AND d.status IS NOT 'decided'
+    AND EXISTS (SELECT 1 FROM ic_decision_voters dv WHERE dv.ic_decision_id = d.id AND dv.user_id = ?)
+    AND NOT EXISTS (SELECT 1 FROM ic_votes mv WHERE mv.ic_decision_id = d.id AND mv.user_id = ?)`;
+  const rows = await env.DB.prepare(
+    `SELECT d.*, COUNT(*) OVER () AS to_vote_total FROM ic_decisions d WHERE ${where}
+      ORDER BY d.updated_at DESC, d.id DESC LIMIT ?`
+  ).bind(...scope.binds, user.id, user.id, Math.max(1, Math.min(500, Math.trunc(limit))))
+    .all<DecisionRow & { to_vote_total: number }>();
+  const found = (rows.results || []) as Array<DecisionRow & { to_vote_total: number }>;
+  const total = found.length ? Number(found[0].to_vote_total) : 0;
+  return { total, rows: found.map(({ to_vote_total: _n, ...d }) => d as DecisionRow) };
+}
+
+/** Each decision's votes, conditions and roster, read through the decision already loaded under the scope. */
+async function withDetail(env: Env, rows: DecisionRow[]): Promise<DetailedDecision[]> {
+  const out: DetailedDecision[] = [];
+  for (const d of rows) {
     const votes = await env.DB.prepare(
       `SELECT v.vote, v.rationale, v.user_id, v.created_at, u.name AS user_name
          FROM ic_votes v LEFT JOIN users u ON u.id = v.user_id
@@ -580,27 +664,20 @@ r.get('/commit-room', async (c) => {
     // THE SAME LIST READ `research.ts` USES, not a second copy of it. That is
     // the whole reason `scopedDecisions` is exported rather than inlined here.
     const list = await scopedDecisions(c.env, user, 100);
+    // D10464: what the history list was cut from, and the decisions the caller
+    // still has to vote on, filtered in SQL before any limit.
+    const inScope = await scopedDecisionCount(c.env, user);
+    const toVote = await decisionsToVote(c.env, user, 100);
 
-    const byStatus: Record<string, number> = { draft: 0, voting: 0, decided: 0 };
-    const summaries: any[] = [];
-    let rationalesRecorded = 0;
-    let votesTotal = 0;
-
-    for (const d of list) {
-      if (d.status in byStatus) byStatus[d.status] += 1;
+    // One decision as the commit room lists it: the history rows and the
+    // 'mine to vote' rows share this shape.
+    const summarize = async (d: DetailedDecision): Promise<any> => {
       const cast = d.votes;
-      votesTotal += cast.length;
-      // A rationale is NOT NULL-able in the column and not required by the
-      // vote endpoint, so "how many carry one" is a real, countable fact —
-      // and it is the fact the artboard's `Rationale required` claim needs
-      // checking against. Blank-but-present counts as absent: a rationale of
-      // spaces is not a reason.
-      rationalesRecorded += cast.filter((v) => String(v.rationale || '').trim().length > 0).length;
       const proj = d.project_id
         ? await c.env.DB.prepare('SELECT name FROM projects WHERE id = ? AND deleted_at IS NULL')
           .bind(d.project_id).first<{ name: string }>().catch(() => null)
         : null;
-      summaries.push({
+      return {
         uid: d.uid,
         title: d.title,
         project_name: proj?.name ?? null,
@@ -632,8 +709,30 @@ r.get('/commit-room', async (c) => {
         },
         // D6143: who may vote, from the decision's roster; null with a reason when it has none.
         roster: rosterSummary(d.voters, cast),
-      });
+      };
+    };
+
+    const byStatus: Record<string, number> = { draft: 0, voting: 0, decided: 0 };
+    const summaries: any[] = [];
+    let rationalesRecorded = 0;
+    let votesTotal = 0;
+
+    for (const d of list) {
+      if (d.status in byStatus) byStatus[d.status] += 1;
+      const cast = d.votes;
+      votesTotal += cast.length;
+      // A rationale is NOT NULL-able in the column and not required by the
+      // vote endpoint, so "how many carry one" is a real, countable fact —
+      // and it is the fact the artboard's `Rationale required` claim needs
+      // checking against. Blank-but-present counts as absent: a rationale of
+      // spaces is not a reason.
+      rationalesRecorded += cast.filter((v) => String(v.rationale || '').trim().length > 0).length;
+      summaries.push(await summarize(d));
     }
+    // A decision already summarised for the history list is not read twice.
+    const byUid = new Map(summaries.map((row) => [row.uid, row]));
+    const toVoteRows: any[] = [];
+    for (const d of toVote.rows) toVoteRows.push(byUid.get(d.uid) ?? await summarize((await withDetail(c.env, [d]))[0]));
 
     // The newest decision in scope is what the artboard's first chip shows.
     // "This deal" on a page that is not scoped to one deal means the decision
@@ -708,8 +807,21 @@ r.get('/commit-room', async (c) => {
       decisions: {
         available: true,
         total: list.length,
+        // D10464: the history list is the newest `limit` of `in_scope`
+        // decisions, so the page never implies it is the whole set.
+        in_scope: inScope,
+        limit: 100,
         by_status: byStatus,
         rows: summaries,
+      },
+      // D10464: its own list with its own count, separate from the history.
+      // `total` counts every open decision whose roster names the caller with
+      // no vote of theirs; `rows` is the newest `limit` of them.
+      mine_to_vote: {
+        available: true,
+        total: toVote.total,
+        limit: 100,
+        rows: toVoteRows,
       },
       current,
       // The artboard says "Rationale required". Since D494 the vote endpoint
@@ -1083,7 +1195,7 @@ r.get('/:uid/roster', async (c) => {
     return c.json({
       roster: rosterSummary(await loadVoters(c.env, d.id), (votes.results || []) as any[]),
       may_edit: mayEdit,
-      candidates: mayEdit && companyId != null ? await rosterCandidates(c.env, Number(companyId)) : null,
+      ...candidateFields(mayEdit && companyId != null ? await rosterCandidates(c.env, Number(companyId)) : null),
     });
   } catch (e) { return mapError(c, e); }
 });
@@ -1130,7 +1242,7 @@ r.put('/:uid/roster', async (c) => {
     return c.json({
       roster: rosterSummary(await loadVoters(c.env, d.id), voteRows),
       may_edit: true,
-      candidates: await rosterCandidates(c.env, Number(d.company_id)),
+      ...candidateFields(await rosterCandidates(c.env, Number(d.company_id))),
     });
   } catch (e) { return mapError(c, e); }
 });

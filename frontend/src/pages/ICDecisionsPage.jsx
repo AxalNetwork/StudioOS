@@ -9,20 +9,24 @@ const field='w-full rounded-lg border border-gray-300 bg-white p-2 text-sm text-
 const button='min-h-11 rounded-lg border border-gray-300 px-3 py-2 text-sm dark:border-gray-700';
 const itemsOf=r=>Array.isArray(r)?r:r?.items??r?.projects??[];
 export default function ICDecisionsPage(){return <Navigate to="/deals/commit?view=decisions" replace/>;}
-export function ICDecisionsList({items=[],onReload,dealLinks}){
+/** D10464: 'Mine to vote' is the Worker's own list (`mine_to_vote`), decided in SQL over every decision in scope, not a filter of the recent page. */
+export function ICDecisionsList({items=[],mineToVote,inScope,onReload,dealLinks}){
  const {user}=useAuth();const navigate=useNavigate();
  const [view,setView]=useState('All'),[venture,setVenture]=useState(''),[open,setOpen]=useState(false);
- const mine=d=>d.status!=='decided'&&d.roster?.available&&d.roster.not_voted?.some(v=>Number(v.user_id)===Number(user?.id));
+ const mineRows=mineToVote?.available?mineToVote.rows||[]:[];
  const tabs=['All','Mine to vote','Voting','Draft','Decided'];
- const inTab=(d,t)=>t==='All'||(t==='Mine to vote'?mine(d):d.status===t.toLowerCase());
- const shown=items.filter(d=>inTab(d,view)&&(!venture||d.project_name===venture));
- const ventures=useMemo(()=>[...new Set(items.map(d=>d.project_name).filter(Boolean))],[items]);
+ const rowsOf=t=>t==='Mine to vote'?mineRows:t==='All'?items:items.filter(d=>d.status===t.toLowerCase());
+ const countOf=t=>t==='Mine to vote'?(mineToVote?.available?mineToVote.total:'Unavailable'):rowsOf(t).length;
+ const shown=rowsOf(view).filter(d=>!venture||d.project_name===venture);
+ const ventures=useMemo(()=>[...new Set([...items,...mineRows].map(d=>d.project_name).filter(Boolean))],[items,mineToVote]);
+ const mineCut=mineToVote?.available&&mineToVote.total>mineRows.length;
+ const historyCut=Number.isFinite(inScope)&&inScope>items.length;
  return <section className="space-y-4" data-testid="ic-decision-list">
   <header className="flex flex-wrap items-center justify-between gap-3"><div><h2 className="text-xl font-bold text-gray-900 dark:text-gray-100">All decisions</h2><p className="text-sm text-gray-600 dark:text-gray-400">Decisions, votes, reasons and conditions.</p></div><button className={button} onClick={()=>setOpen(true)}>Open a decision</button></header>
-  <div className="flex flex-wrap gap-2" role="tablist" aria-label="Decision view">{tabs.map(t=><button key={t} role="tab" aria-selected={view===t} onClick={()=>setView(t)} className={`${button} ${view===t?'bg-violet-100 text-violet-900 dark:bg-violet-950 dark:text-violet-200':''}`}>{t} <span>{items.filter(d=>inTab(d,t)).length}</span></button>)}</div>
+  <div className="flex flex-wrap gap-2" role="tablist" aria-label="Decision view">{tabs.map(t=><button key={t} role="tab" aria-selected={view===t} onClick={()=>setView(t)} className={`${button} ${view===t?'bg-violet-100 text-violet-900 dark:bg-violet-950 dark:text-violet-200':''}`}>{t} <span>{countOf(t)}</span></button>)}</div>
   <label className="block text-sm">Venture <select className={field} value={venture} onChange={e=>setVenture(e.target.value)}><option value="">Any venture</option>{ventures.map(v=><option key={v}>{v}</option>)}</select></label>
-  <p className="text-xs text-gray-600 dark:text-gray-400">Mine to vote: roster members without a vote, of the 100 most recent decisions. No roster means eligibility is not recorded.</p>
-  {!shown.length?<p className="rounded-xl border border-gray-200 p-6 dark:border-gray-800">{items.length?'No decisions match this view.':'No investment decision is open. Open a decision when a deal is ready for the committee.'}</p>:<div className="divide-y divide-gray-200 rounded-xl border border-gray-200 bg-white dark:divide-gray-800 dark:border-gray-800 dark:bg-gray-900">{shown.map(d=><article key={d.uid} className="grid gap-2 p-4 md:grid-cols-[2fr_1fr_2fr]">
+  <p className="text-xs text-gray-600 dark:text-gray-400">Mine to vote: every open decision whose roster names you and has no vote of yours, however old.{mineCut?` Showing the ${mineRows.length} most recently updated of ${mineToVote.total}.`:''} No roster means eligibility is not recorded.{historyCut?` The other views show the ${items.length} most recently updated of ${inScope} decisions.`:''}</p>
+  {view==='Mine to vote'&&!mineToVote?.available?<p role="alert" className="rounded-xl border border-gray-200 p-6 dark:border-gray-800">Unavailable: the decisions waiting for your vote could not be read.</p>:!shown.length?<p className="rounded-xl border border-gray-200 p-6 dark:border-gray-800">{items.length||mineRows.length?'No decisions match this view.':'No investment decision is open. Open a decision when a deal is ready for the committee.'}</p>:<div className="divide-y divide-gray-200 rounded-xl border border-gray-200 bg-white dark:divide-gray-800 dark:border-gray-800 dark:bg-gray-900">{shown.map(d=><article key={d.uid} className="grid gap-2 p-4 md:grid-cols-[2fr_1fr_2fr]">
    <div><Link className="font-bold text-violet-700 underline dark:text-violet-300" to={`/deals/commit/${encodeURIComponent(d.uid)}`}>{d.title||'Untitled decision'}</Link><p className="text-sm text-gray-600 dark:text-gray-400">{d.project_name||'Venture not recorded'}</p>{dealLinks?.(d)}</div>
    <div className="text-sm"><p>{d.status}</p><p>{d.decision||'Not decided'}</p><p>To vote: {d.roster?.available?d.roster.to_vote:'Not recorded'}</p></div>
    <div className="text-sm"><p>{tallyText(d.tally)}</p><p>Rationales: {ballotOf(d).rationales} of {ballotOf(d).voted} votes cast</p><p>My vote: {(()=>{const mine=d.votes?.find(v=>Number(v.user_id)===Number(user?.id));return mine?voteWord(mine.vote):'Not voted yet';})()}</p></div>
