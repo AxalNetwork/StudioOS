@@ -2982,6 +2982,12 @@ None is built yet. Names, figures and dates are sample content; ◇ marks backen
 
 The single ◇, the stored starting point, is on main (#6989). Cohort values, tool counts and graduates are bracketed sample content. None is built yet.
 
+## Revised 2026-12-19 — HQ Formation Console: requests to partners (#10171)
+
+The improved 2026-12-19 revision of `hq-formation-requests-to-partners/` (HQI-15 to HQI-19), landed by #10553 and approved by the owner on 2026-12-19 in S01's session. It keeps the folder, board ids and the owner's answers in D6721-p1; only the drawing changed (D6721-p2).
+
+Not built. Names, figures and dates are sample content.
+
 ## Landed 2026-11-16 — Research v2: Companies, Markets and Funds (#7031–#7046)
 
 Fifteen board sets from the owner's Claude Design canvas "Axal VC – platform design", drawn on 2026-11-16 from the Research briefs, each as a page plus its boards. They extend Research v2 (`Research v2 Page.dc.html`) and the Platform States vocabulary (D5129).
