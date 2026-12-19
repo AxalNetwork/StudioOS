@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Roster change · data contracts</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+.r{font-family:'Space Grotesk',system-ui,sans-serif;color:var(--ink);background:var(--bg);font-size:13px;line-height:1.45;box-sizing:border-box}
+.r *{box-sizing:border-box}
+.mo{font-family:'Roboto Mono',monospace}.mu{color:var(--mu)}
+.eye{font:700 10.5px 'Roboto Mono',monospace;letter-spacing:.08em;text-transform:uppercase;color:var(--mu)}
+.mk{font:700 10.5px 'Roboto Mono',monospace;color:#6d28d9;border:1.5px dashed #7c3aed;border-radius:6px;padding:1px 6px;white-space:nowrap}
+table{border-collapse:collapse;width:100%;background:var(--card);border:1px solid var(--hair);border-radius:12px}th{text-align:left;font-size:11px;color:var(--mu);font-weight:700;padding:9px 14px;border-bottom:1px solid var(--hair);background:var(--raised)}td{padding:10px 14px;border-bottom:1px solid var(--hair);vertical-align:top;font-size:12.5px}
+</style>
+</helmet>
+<div class="r" style="--bg:#f4f3f7;--card:#ffffff;--raised:#f8f7fb;--ink:#18181b;--mu:#5f5a6b;--hair:#ececf1;--hair2:#d6d3df;width:1440px;height:700px;overflow:hidden;padding:40px;display:flex;flex-direction:column;gap:16px">
+<div><span class="eye">Handoff · #10630</span><h1 style="margin:4px 0 0;font-size:22px;font-weight:800;letter-spacing:-.02em">What the Worker must serve before these boards are built</h1><p class="mu" style="margin:4px 0 0">Each row is marked ◇ on the boards. Extend the existing roster and task services; reuse the existing handoffs.</p></div>
+<table>
+<thead><tr><th scope="col" style="width:110px;white-space:nowrap">Board</th><th scope="col">Field or action</th><th scope="col">Rule</th><th scope="col">On failure</th></tr></thead>
+<tbody>
+<tr><td class="mo">TM31</td><td><b>Impact preview</b> for a proposed roster revision: affected tasks with the state each moves to, current and proposed scope, responsible human, reviewer, grant expiry, payer</td><td>Read only. Computed from revision r[n]; changes nothing</td><td>Unreadable, never an empty list</td></tr>
+<tr><td class="mo">TM31</td><td><b>Held cost</b> per payer</td><td>Earlier reservations stay with the original payer</td><td>Not recorded when absent</td></tr>
+<tr><td class="mo">TM31</td><td><b>Pause</b> and <b>request reassignment</b>, carrying the revision they apply to</td><td>A second transfer of the same revision is refused</td><td>Stale, naming who changed it and to which revision</td></tr>
+<tr><td class="mo">TM32</td><td><b>Accept</b> with the revised scope and the new spend cap, by the new eligible sponsor</td><td>Explicit acceptance. Private history is not copied</td><td>Not sent; try again; tasks stay paused</td></tr>
+<tr><td class="mo" style="white-space:nowrap">TM32, TM34</td><td><b>Decline</b> with a reason</td><td>Tasks stay paused and visible to an eligible owner</td><td>Not sent; try again</td></tr>
+<tr><td class="mo">TM33</td><td>Per-task <b>pause reason</b> and <b>resume path</b>; stale approval flag</td><td>Unaffected work keeps running</td><td>Unreadable per task</td></tr>
+<tr><td class="mo" style="white-space:nowrap">TM33, TM34</td><td><b>Hosted-run availability</b></td><td>Local drafting stays open when hosted runs are down</td><td>Shown as unavailable, not hidden</td></tr>
+<tr><td class="mo">TM34</td><td>Unassigned idea, regrant after expiry, sibling project, cancellation</td><td>An idea with no responsible human runs nothing</td><td>Each state in its own words</td></tr>
+</tbody>
+</table>
+<p class="mu" style="margin:0;font-size:12px">Depends on #10612, #10501 and #10503. Coordinate with #8767, #9602, #9282, #9283 and #5577. Names, projects, dates and amounts are fictional.</p>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":700}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

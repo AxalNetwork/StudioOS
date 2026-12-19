@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Inbox on a phone</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:var(--vt)}a:hover{color:var(--ink)}
+.r{font-family:'Space Grotesk',system-ui,sans-serif;color:var(--ink);background:var(--bg);font-size:13px;line-height:1.45;box-sizing:border-box}
+.mo{font-family:'Roboto Mono',monospace;font-variant-numeric:tabular-nums}
+.eye{font-family:'Roboto Mono',monospace;font-size:10.5px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--mu)}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:44px;padding:0 14px;border-radius:9px;border:1px solid var(--hair2);background:var(--card);color:var(--ink);font:700 13px 'Space Grotesk',sans-serif;text-decoration:none;cursor:pointer;white-space:nowrap;box-sizing:border-box}
+.btn.p{background:var(--btnp);border-color:var(--btnp);color:var(--btnpt)}
+.tg{display:inline-flex;align-items:center;gap:4px;padding:1px 7px;border-radius:999px;font-size:11px;font-weight:700;border:1px solid;white-space:nowrap}
+.tg.ok{color:var(--pos);background:var(--posBg);border-color:var(--posE)}.tg.no{color:var(--mu);background:transparent;border:1px dashed var(--hair2);font-style:italic}.tg.am{color:var(--amT);background:var(--amBg);border-color:var(--amE)}.tg.bad{color:var(--neg);background:var(--negBg);border-color:var(--negE)}.tg.vi{color:var(--vt);background:var(--lav);border-color:var(--lavE)}
+.mu{color:var(--mu)}.cap{font-family:'Roboto Mono',monospace;font-size:11px;font-weight:700;color:var(--mu)}
+.ph{width:390px;height:844px;border-radius:28px;border:1px solid var(--hair2);background:var(--bg);overflow:hidden;display:flex;flex-direction:column}
+.top{height:52px;flex:none;display:flex;align-items:center;justify-content:space-between;padding:0 4px;background:var(--card);border-bottom:1px solid var(--hair)}
+.ib{width:44px;height:44px;border:0;background:transparent;color:var(--ink);font:800 16px 'Space Grotesk',sans-serif;border-radius:10px}
+.rc{background:var(--card);border:1px solid var(--hair);border-radius:12px;padding:12px 14px;display:flex;flex-direction:column;gap:6px;text-decoration:none;color:var(--ink)}
+</style>
+</helmet>
+<div class="r" style="--bg:#f4f3f7;--card:#ffffff;--raised:#f8f7fb;--ink:#18181b;--mu:#6b6577;--hair:#ececf1;--hair2:#d6d3df;--vi:#7c3aed;--vt:#6d28d9;--lav:#f4f0fe;--lavE:#ddd2fb;--pos:#047857;--posBg:#ecfdf5;--posE:#a7f3d0;--neg:#b91c1c;--negBg:#fef2f2;--negE:#fecaca;--amT:#92400e;--amBg:#fffbeb;--amE:#fcd34d;--btnp:#7c3aed;--btnpt:#ffffff;width:1330px;height:964px;overflow:hidden;padding:40px;display:flex;gap:40px;background:var(--raised)">
+
+<div style="display:flex;flex-direction:column;gap:10px"><span class="cap">1 · Inbox · back where you were · <a href="#p2">Open →</a></span>
+<div class="ph" id="p1">
+<div class="top"><button type="button" class="ib" aria-label="Open menu">☰</button><b style="font-size:14px">Inbox</b><button type="button" class="ib" aria-label="Ask Eadwyn" style="color:#7c3aed">E</button></div>
+<div style="padding:14px 16px;display:flex;flex-direction:column;gap:10px;overflow:hidden">
+<nav aria-label="Inbox views" style="display:flex;gap:6px;overflow-x:auto;flex:none;scrollbar-width:none"><a href="#p1" class="btn" aria-current="page" style="background:var(--lav);border-color:var(--lavE);color:var(--vt)">Waiting on me · 4</a><a href="#" class="btn">Assigned to others</a><a href="#" class="btn">All notifications</a></nav>
+<div style="display:flex;gap:6px;overflow-x:auto;flex:none"><button type="button" class="btn" aria-pressed="true" style="background:var(--lav);border-color:var(--lavE);color:var(--vt)">All ventures</button><button type="button" class="btn" aria-pressed="false">Overdue only</button><button type="button" class="btn" aria-pressed="false">Shortlists</button></div>
+<div class="tg vi" role="status" style="align-self:flex-start"><span aria-hidden="true">↺</span>Back at [Investor shortlist, round A]</div>
+<span class="eye">[Venture A] · overdue and today</span>
+<a href="#p2" class="rc" style="outline:2px solid #7c3aed;outline-offset:2px"><div style="display:flex;justify-content:space-between;gap:8px"><b>Shortlist review</b><span class="tg bad">! Overdue 1 d</span></div><span class="mu" style="font-size:12px">[Investor shortlist, round A] · waiting on you, then [Founder A]</span><div style="display:flex;gap:4px;flex-wrap:wrap"><span class="tg vi">Δ r4, sent at r3</span><span class="tg ok">✓ Read</span><span class="tg no">○ Not decided</span></div></a>
+<a href="#" class="rc"><div style="display:flex;justify-content:space-between;gap:8px"><b>Diligence request</b><span class="tg am">◷ Today [18:00]</span></div><span class="mu" style="font-size:12px">[Customer contracts] · then [Investor A]</span><div style="display:flex;gap:4px;flex-wrap:wrap"><span class="tg no">○ Not read</span><span class="tg no">○ Not decided</span></div></a>
+<span class="eye">[Venture B] · this week</span>
+<a href="#" class="rc"><div style="display:flex;justify-content:space-between;gap:8px"><b>Shortlist review</b><span class="mo mu" style="font-size:11.5px">[Fri] [12:00]</span></div><span class="mu" style="font-size:12px">[Advisor shortlist] · you returned it, now [Founder B]</span><div style="display:flex;gap:4px;flex-wrap:wrap"><span class="tg ok">✓ Decided · Return</span><span class="tg am">◐ Effect pending</span></div></a>
+<a href="#" class="rc"><div style="display:flex;justify-content:space-between;gap:8px"><b>Diligence request</b><span class="mo mu" style="font-size:11.5px">[Sat] [09:00]</span></div><span class="mu" style="font-size:12px">[Cap table export] · then [Investor B]</span><div style="display:flex;gap:4px;flex-wrap:wrap"><span class="tg bad">! Delivery failed</span><span class="tg no">○ Not read</span></div></a>
+<div style="display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border-radius:10px;border:1px solid var(--hair);background:var(--raised);font-size:12px"><span aria-hidden="true" style="width:18px;height:18px;border-radius:50%;border:1.5px solid currentColor;display:inline-flex;align-items:center;justify-content:center;font-weight:800;font-size:10px;flex:none">i</span><span>One reminder per case per window, outside quiet hours ([22:00 to 08:00]). Next: [tomorrow 08:00].</span></div>
+<span class="mu" style="font-size:12px;text-align:center">End of your inbox · 4 cases · diligence requests open their own case</span>
+</div></div></div>
+
+<div style="display:flex;flex-direction:column;gap:10px"><span class="cap">2 · The diff · full-height sheet · <a href="#p3">Decide →</a></span>
+<div class="ph" id="p2"><section role="dialog" aria-modal="true" aria-labelledby="s1" style="display:flex;flex-direction:column;height:100%;background:var(--card)">
+<header style="height:52px;flex:none;display:flex;align-items:center;gap:4px;padding:0 4px;border-bottom:1px solid var(--hair)"><button type="button" class="ib" aria-label="Back to the inbox">‹</button><h2 id="s1" style="margin:0;font-size:15px;font-weight:800">What changed · r3 to r4</h2></header>
+<div style="padding:14px 16px;display:flex;flex-direction:column;gap:10px;flex:1;overflow:hidden">
+<p class="mu" style="margin:0;font-size:12.5px">The notification pointed at r3. You are reviewing the current r4.</p>
+<div class="rc"><span class="tg ok" style="align-self:flex-start">+ Added</span><span><b>[Fund C]</b> · seed, [region]. First cheque fits, dated [date].</span></div>
+<div class="rc"><span class="tg bad" style="align-self:flex-start">− Removed</span><span><b>[Fund D]</b> · closed to new investments ([date]).</span></div>
+<div class="rc"><span class="tg vi" style="align-self:flex-start">~ Changed</span><span><b>[Fund A]</b> · evidence [E-12] v1 to v2, stage corrected.</span></div>
+<span class="mu" style="font-size:12px">= [3] entries unchanged.</span>
+<button type="button" class="btn" aria-pressed="false" style="align-self:flex-start">Show the whole shortlist</button>
+<div class="rc" style="background:var(--raised)"><div style="display:flex;justify-content:space-between;gap:8px"><span class="mu">Due</span><span class="tg bad">! Overdue 1 d · [date] [17:00]</span></div><div style="display:flex;justify-content:space-between;gap:8px"><span class="mu">Assigned to</span><span>You, [Reviewer A]</span></div><div style="display:flex;justify-content:space-between;gap:8px"><span class="mu">Waiting next</span><span>[Founder A]</span></div><div style="display:flex;justify-content:space-between;gap:8px"><span class="mu">Reminders</span><span>One per day, not in quiet hours</span></div><div style="display:flex;justify-content:space-between;gap:8px"><span class="mu">Correlation ID</span><span class="mo">[corr-0000-0000]</span></div><span class="mu" style="font-size:12px">Your decision is bound to r4. If it changes again first, nothing is applied and you see the new diff.</span></div>
+</div>
+<footer style="padding:12px 16px 16px;border-top:1px solid var(--hair);display:flex;flex-direction:column;gap:8px"><button type="button" class="btn p" style="width:100%">Decide · accept r4</button><div style="display:flex;gap:8px"><button type="button" class="btn" style="flex:1">Return</button><button type="button" class="btn" style="flex:1">Reassign</button></div></footer>
+</section></div></div>
+
+<div style="display:flex;flex-direction:column;gap:10px"><span class="cap">3 · Read, decision and result, shown apart · <a href="#p1">Back →</a></span>
+<div class="ph" id="p3">
+<div class="top"><button type="button" class="ib" aria-label="Back to the inbox">‹</button><b style="font-size:14px">Shortlist review</b><span style="width:44px"></span></div>
+<div style="padding:14px 16px;display:flex;flex-direction:column;gap:12px;flex:1;overflow:hidden">
+<div role="status" style="display:flex;gap:10px;align-items:flex-start;border:1px solid var(--posE);background:var(--posBg);color:var(--pos);border-radius:10px;padding:11px 13px;font-size:12.5px"><span aria-hidden="true" style="width:20px;height:20px;border-radius:50%;border:1.5px solid currentColor;display:inline-flex;align-items:center;justify-content:center;font-weight:800;font-size:11px;flex:none">✓</span><div><b>Decision recorded: accepted r4.</b> Sending it back to [Founder A]…</div></div>
+<section aria-labelledby="t1" style="display:flex;flex-direction:column;gap:8px"><h3 id="t1" style="margin:0;font-size:13px;font-weight:800">Did you see it?</h3><div style="display:flex;justify-content:space-between"><span>Delivered</span><span class="tg ok">✓ [date] [09:02]</span></div><div style="display:flex;justify-content:space-between"><span>Read</span><span class="tg ok">✓ [date] [09:40]</span></div><div style="display:flex;justify-content:space-between"><span>Assigned</span><span class="tg ok">✓ You</span></div></section>
+<section aria-labelledby="t2" style="display:flex;flex-direction:column;gap:8px;border-top:1px solid var(--hair);padding-top:12px"><h3 id="t2" style="margin:0;font-size:13px;font-weight:800">What did you decide?</h3><div style="display:flex;justify-content:space-between"><span>Decision</span><span class="tg ok">✓ Accepted r4 · [10:14]</span></div></section>
+<section aria-labelledby="t3" style="display:flex;flex-direction:column;gap:8px;border-top:1px solid var(--hair);padding-top:12px"><h3 id="t3" style="margin:0;font-size:13px;font-weight:800">Did it take effect?</h3><div style="display:flex;justify-content:space-between"><span>Result</span><span class="tg am">◐ Pending</span></div><span class="mu" style="font-size:12px;font-style:italic">When it confirms, Result reads ✓ Confirmed [10:15].</span><span class="mu" style="font-size:12px">Confirmed when [Founder A]'s shortlist shows r4 as accepted. If it fails, Result shows <span class="tg bad">! Not applied</span> with Retry; your decision stays recorded.</span></section>
+<section aria-labelledby="t4" style="display:flex;flex-direction:column;gap:8px;border:1px solid var(--hair);background:var(--card);border-radius:12px;padding:12px 14px"><h3 id="t4" style="margin:0;font-size:13px;font-weight:800">What happens next</h3><div style="display:flex;justify-content:space-between"><span class="mu">Waiting next</span><span>[Founder A]</span></div><div style="display:flex;justify-content:space-between"><span class="mu">Reminders to you</span><span>Stopped: decided</span></div><span class="mu" style="font-size:12px">If the result is not confirmed, the case shows it here and in your inbox, with Retry.</span></section>
+<p class="mu" style="margin:0;font-size:12px">Each line is its own record. Read does not mean decided, and decided does not mean it took effect.</p>
+</div>
+<footer style="padding:12px 16px 16px;border-top:1px solid var(--hair);background:var(--card)"><a href="#p1" class="btn" style="width:100%">Back to the inbox, same place</a></footer>
+</div></div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1330,"height":964}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

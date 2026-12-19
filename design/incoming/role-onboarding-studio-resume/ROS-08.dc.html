@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Accessibility and data contracts</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:var(--vt)}a:hover{color:var(--ink)}
+.r{font-family:'Space Grotesk',system-ui,sans-serif;color:var(--ink);background:var(--bg);font-size:13px;line-height:1.45;box-sizing:border-box}
+.r *{box-sizing:border-box}.mo{font-family:'Roboto Mono',monospace;font-variant-numeric:tabular-nums}.mu{color:var(--mu)}
+.eye{font-family:'Roboto Mono',monospace;font-size:10.5px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--mu)}
+.card{background:var(--card);border:1px solid var(--hair);border-radius:12px;padding:16px;display:flex;flex-direction:column;gap:10px}.card h2{margin:0;font-size:15px;font-weight:800}
+.mk{font-family:'Roboto Mono',monospace;font-size:10.5px;font-weight:700;color:var(--vt);border:1.5px dashed var(--vi);border-radius:6px;padding:1px 6px;white-space:nowrap}
+ol{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:4px}
+.lv{border:1.5px dashed var(--hair2);border-radius:8px;padding:8px 10px;display:flex;flex-direction:column;gap:2px}
+table{border-collapse:collapse;width:100%;table-layout:fixed}th{text-align:left;font-size:11px;color:var(--mu);font-weight:700;padding:7px 8px;border-bottom:1px solid var(--hair);background:var(--raised)}td{padding:8px;border-bottom:1px solid var(--hair);vertical-align:top;font-size:12.5px}td.nw{white-space:nowrap}
+.mi{display:flex;justify-content:space-between;align-items:center;gap:10px;width:100%;min-height:36px;padding:0 12px;border:0;border-radius:8px;background:transparent;color:var(--ink);font:600 13px 'Space Grotesk',sans-serif;text-align:left;cursor:pointer;text-decoration:none}
+</style>
+</helmet>
+<div class="r" style="--bg:#f4f3f7;--card:#ffffff;--raised:#f8f7fb;--ink:#18181b;--mu:#5f5a6b;--hair:#e7e5ee;--hair2:#d3d0dc;--vi:#7c3aed;--vt:#6d28d9;--lav:#f3effe;width:1440px;height:1290px;overflow:hidden;padding:40px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);gap:32px;align-content:start;align-items:start">
+<div style="display:flex;flex-direction:column;gap:16px;min-width:0">
+<section class="card"><h2>Focus order · /studio (ROS-01)</h2>
+<ol><li>Sidebar: Studio, Spin-Out Lab, Validate, Build, Raise, Grow, Network, Research</li><li>Top bar: Search StudioOS, Role switcher (a menu button), Account menu</li><li>Main: Resume your brief, then each check's action top to bottom: Answer now, Ask [Owner A]</li><li>Eadwyn: Collapse, Resume your brief, the Ask Eadwyn field, Send</li></ol>
+<p class="mu" style="margin:0;font-size:12px">After sign-in, focus is placed on the page heading in Main, so the next Tab reaches Resume your brief and Shift+Tab goes back to the top bar.</p></section>
+<section class="card"><h2>Focus order · /onboarding/founder (ROS-02)</h2>
+<ol><li>Sidebar rows, then Role and Save and go to Studio</li><li>The brief's step list: step 1, step 2, step 3 (current)</li><li>The error summary (focused on Continue), then each of its three links</li><li>Company name, Jurisdiction, Stage, Edit the step 1 answer, What should open first?, Primary need, Problem, Full name</li><li>Back to step 2, Skip for now, Continue to Studio; then Ask about step 3</li></ol>
+<p class="mu" style="margin:0;font-size:12px">On a phone (ROS-06, phone 2) the order is the same without the sidebar: Back, Switch role, the error summary, the fields, Continue to Studio.</p></section>
+<section class="card"><h2>Keyboard</h2>
+<ol><li>Enter on Resume your brief (a link) opens the saved step; focus lands on the step heading.</li><li>Continue with something missing moves focus to the error summary; each of its links moves focus to its field.</li><li>Role menu: Enter, Space or Down Arrow opens it; the arrow keys move; Enter switches; Escape closes it and returns focus to the Role button.</li><li>Back, the browser's or Back to step 2, returns to the previous step with answers kept. On a phone, Back from a step returns to Studio and keeps your place.</li></ol></section>
+<section class="card"><h2>Screen reader feedback (aria-live="polite")</h2>
+<div class="lv"><span class="eye">On resume</span><span>“Restored your saved brief from [date]. Step 3 of 3, Set up the company. 3 things to fix.”</span></div>
+<div class="lv"><span class="eye">On role switch</span><span>“Switched to Investor. Your founder brief stays saved at step 3.”</span></div>
+<div class="lv"><span class="eye">On save</span><span>“Saved.” On failure, role="alert": “Not saved. Your last 2 answers are still on this screen.”</span></div>
+<div class="lv"><span class="eye">On a failed check</span><span>role="alert": “We couldn't read your permissions. Setup stays open.”</span></div>
+<div class="lv"><span class="eye">Chips</span><span>Each glyph is hidden from screen readers; the row is read as its name, then its word: “Required answers, Needs you”.</span></div></section>
+</div>
+<div style="display:flex;flex-direction:column;gap:16px;min-width:0">
+<section class="card" aria-labelledby="dc"><h2 id="dc">Data contracts these boards need</h2>
+<p class="mu" style="margin:0;font-size:12px">One Worker checklist feeds the form, Studio and Eadwyn. Each value is read once per page; a value that fails to read is shown as Unreadable and keeps setup open. Where main already has a read, it is named; <span class="mk">◇</span> marks backend work that is not on main.</p>
+<table><thead><tr><th scope="col" style="width:30%">Value</th><th scope="col" style="width:17%">Per</th><th scope="col" style="width:21%">States drawn</th><th scope="col" style="width:32%">On main today</th></tr></thead><tbody>
+<tr><td>Saved draft: step and answers</td><td class="nw">member, role</td><td>restored, empty, stale</td><td>GET /api/onboarding/progress keeps one flow per member. <span class="mk">◇ a draft per role</span></td></tr>
+<tr><td>Selected venture and last-saved time</td><td class="nw">member, role</td><td>restored, stale</td><td><span class="mk">◇ #10629</span></td></tr>
+<tr><td>First permitted task and its route</td><td class="nw">member, role</td><td>task, none, blocked with a reason</td><td><span class="mk">◇ #10629</span></td></tr>
+<tr><td>Required answers missing</td><td class="nw">draft</td><td>needs you, done</td><td>The wizard checks each step in the browser. <span class="mk">◇ in the checklist</span></td></tr>
+<tr><td>Contradictions between steps</td><td class="nw">draft</td><td>needs you</td><td><span class="mk">◇ #10629</span></td></tr>
+<tr><td>Membership review, LP application status</td><td class="nw">member</td><td>in review, approved, Not recorded</td><td>Existing membership review and LP application reads</td></tr>
+<tr><td>Access per workspace, with end date and who renews</td><td class="nw">member, venture</td><td>granted, expired, Unreadable</td><td><span class="mk">◇ #10629</span></td></tr>
+<tr><td>Investor seats free on the Institutional account</td><td class="nw">firm</td><td>available, none, Not recorded</td><td>GET /api/investor-seats</td></tr>
+<tr><td>AI budget left</td><td class="nw">member, month</td><td>available, zero, Not recorded, Unreadable</td><td>GET /api/ai-budget/me</td></tr>
+<tr><td>First reviewed outcome</td><td class="nw">member, role</td><td>not yet, recorded with a date</td><td><span class="mk">◇ #10629</span></td></tr>
+<tr><td>A checklist reader per role: founder, investor, LP relationship, operating partner, advisor</td><td class="nw">role</td><td>Unavailable when missing</td><td>Onboarding flows exist for founder, investor and partner only. <span class="mk">◇ #10629</span></td></tr>
+</tbody></table>
+<p class="mu" style="margin:0;font-size:12px">Trial, licence and eligibility decisions are unchanged; the boards only show them. HQ is a separate, explicitly scoped role.</p>
+</section>
+<section class="card" aria-labelledby="rmh"><h2 id="rmh">Role menu, open · from the Role button on ROS-03 and ROS-09</h2>
+<p class="mu" style="margin:0;font-size:12px">Drawn here so it covers nothing on the boards. On the dark board, partner and advisor open ROS-10.</p>
+<div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px">
+<div style="display:flex;flex-direction:column;gap:6px;min-width:0"><span class="eye">Light · ROS-03</span><div role="menu" aria-label="Switch role, light" style="background:var(--card);border:1px solid var(--hair);border-radius:12px;padding:6px;display:flex;flex-direction:column;gap:2px;box-shadow:0 10px 30px rgba(0,0,0,.18)">
+<a href="ROS-02.dc.html" class="mi" role="menuitemradio" aria-checked="false"><span>Founder · [Venture A]</span><span class="mo mu" style="font-size:11px">brief at step 3</span></a>
+<button type="button" class="mi" role="menuitemradio" aria-checked="true" style="background:var(--lav);color:var(--vt);font-weight:800"><span><span aria-hidden="true">✓ </span>Investor</span><span class="mo" style="font-size:11px">setting up now</span></button>
+<a href="ROS-04.dc.html" class="mi" role="menuitemradio" aria-checked="false"><span>Operating partner · [Firm C]</span><span class="mo mu" style="font-size:11px">Studio</span></a>
+<a href="ROS-04.dc.html" class="mi" role="menuitemradio" aria-checked="false"><span>Advisor · [Program D]</span><span class="mo mu" style="font-size:11px">Studio</span></a>
+<p class="mu" style="margin:4px 12px 6px;font-size:12px">Switching keeps every role's progress. Nothing you entered is lost.</p>
+</div></div>
+<div style="display:flex;flex-direction:column;gap:6px;min-width:0;padding:10px;border-radius:10px;background:var(--bg);color:var(--ink);--bg:#0b1220;--card:#111827;--raised:#1f2937;--ink:#e5e7eb;--mu:#9ca3af;--hair:#374151;--hair2:#6b7280;--vi:#a78bfa;--vt:#c4b5fd;--lav:rgba(167,139,250,.12);color-scheme:dark"><span class="eye">Dark · ROS-09</span><div role="menu" aria-label="Switch role, dark" style="background:var(--card);border:1px solid var(--hair);border-radius:12px;padding:6px;display:flex;flex-direction:column;gap:2px;box-shadow:0 10px 30px rgba(0,0,0,.18)">
+<a href="ROS-02.dc.html" class="mi" role="menuitemradio" aria-checked="false"><span>Founder · [Venture A]</span><span class="mo mu" style="font-size:11px">brief at step 3</span></a>
+<button type="button" class="mi" role="menuitemradio" aria-checked="true" style="background:var(--lav);color:var(--vt);font-weight:800"><span><span aria-hidden="true">✓ </span>Investor</span><span class="mo" style="font-size:11px">setting up now</span></button>
+<a href="ROS-10.dc.html" class="mi" role="menuitemradio" aria-checked="false"><span>Operating partner · [Firm C]</span><span class="mo mu" style="font-size:11px">Studio</span></a>
+<a href="ROS-10.dc.html" class="mi" role="menuitemradio" aria-checked="false"><span>Advisor · [Program D]</span><span class="mo mu" style="font-size:11px">Studio</span></a>
+<p class="mu" style="margin:4px 12px 6px;font-size:12px">Switching keeps every role's progress. Nothing you entered is lost.</p>
+</div></div>
+</div></section>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1290}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

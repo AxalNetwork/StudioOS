@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>After the decision · conflicts and stale links</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:var(--vt)}a:hover{color:var(--ink)}
+.r{font-family:'Space Grotesk',system-ui,sans-serif;color:var(--ink);background:var(--bg);font-size:13px;line-height:1.45;box-sizing:border-box}
+.mo{font-family:'Roboto Mono',monospace;font-variant-numeric:tabular-nums}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:32px;padding:0 13px;border-radius:9px;border:1px solid var(--hair2);background:var(--card);color:var(--ink);font:700 12.5px 'Space Grotesk',sans-serif;text-decoration:none;cursor:pointer;white-space:nowrap;box-sizing:border-box}
+.btn.p{background:var(--btnp);border-color:var(--btnp);color:var(--btnpt)}.btn[aria-disabled="true"],.btn.p[aria-disabled="true"]{background:var(--raised);border:1px dashed var(--hair2);color:var(--mu);cursor:not-allowed}
+.tg{display:inline-flex;align-items:center;gap:4px;padding:1px 7px;border-radius:999px;font-size:11px;font-weight:700;border:1px solid;white-space:nowrap}
+.tg.ok{color:var(--pos);background:var(--posBg);border-color:var(--posE)}.tg.no{color:var(--mu);background:transparent;border:1px dashed var(--hair2);font-style:italic}.tg.am{color:var(--amT);background:var(--amBg);border-color:var(--amE)}.tg.bad{color:var(--neg);background:var(--negBg);border-color:var(--negE)}.tg.ro{color:var(--ink);background:var(--raised);border:1.5px solid var(--ink)}
+.nt{display:flex;gap:10px;align-items:flex-start;padding:11px 13px;border-radius:10px;font-size:12.5px;border:1px solid var(--hair);background:var(--raised)}
+.nt .ic{width:20px;height:20px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-weight:800;font-size:11px;flex:none;border:1.5px solid currentColor}
+.nt.am{background:var(--amBg);border-color:var(--amE);color:var(--amT)}.nt.gr{background:var(--posBg);border-color:var(--posE);color:var(--pos)}
+.mk{font-family:'Roboto Mono',monospace;font-size:10.5px;font-weight:700;color:var(--vt);border:1.5px dashed var(--vi);border-radius:6px;padding:1px 6px;white-space:nowrap}
+.card{background:var(--card);border:1px solid var(--hair);border-radius:12px;padding:16px 18px;display:flex;flex-direction:column;gap:12px}.mu{color:var(--mu)}
+.cap{font-family:'Roboto Mono',monospace;font-size:11px;font-weight:700;color:var(--mu)}
+.st{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px}.st div{border:1px solid var(--hair);border-radius:8px;padding:8px;display:flex;flex-direction:column;gap:4px;font-size:11.5px}
+</style>
+</helmet>
+<div class="r" style="--bg:#f4f3f7;--card:#ffffff;--raised:#f8f7fb;--ink:#18181b;--mu:#6b6577;--hair:#ececf1;--hair2:#d6d3df;--vi:#7c3aed;--vt:#6d28d9;--lav:#f4f0fe;--lavE:#ddd2fb;--pos:#047857;--posBg:#ecfdf5;--posE:#a7f3d0;--neg:#b91c1c;--negBg:#fef2f2;--negE:#fecaca;--amT:#92400e;--amBg:#fffbeb;--amE:#fcd34d;--amD:#d97706;--btnp:#7c3aed;--btnpt:#ffffff;width:1440px;height:740px;overflow:hidden;padding:40px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:28px 40px;align-content:start">
+
+<div style="display:flex;flex-direction:column;gap:8px"><span class="cap">1 · Decided, then the effect is confirmed separately</span>
+<section class="card" aria-labelledby="a1">
+<h2 id="a1" style="margin:0;font-size:15px;font-weight:800">Shortlist review · [Investor shortlist, round A]</h2>
+<div class="nt gr" role="status"><span class="ic" aria-hidden="true">✓</span><div><b>Decision recorded: accepted revision 4.</b> [date] [10:14]. Sending the accepted shortlist back to [Founder A]…</div></div>
+<div class="st"><div><span class="mu">Delivered</span><span class="tg ok">✓ [09:02]</span></div><div><span class="mu">Read</span><span class="tg ok">✓ [09:40]</span></div><div><span class="mu">Assigned</span><span class="tg ok">✓ You</span></div><div><span class="mu">Decided</span><span class="tg ok">✓ [10:14]</span></div><div><span class="mu">Effect</span><span class="tg am">◐ Pending</span></div></div>
+<p class="mu" style="margin:0;font-size:12px">Later: Effect <span class="tg ok">✓ Confirmed [10:15]</span> once [Founder A]'s shortlist shows revision 4 as accepted. If it fails, Effect shows <span class="tg bad">! Not applied</span> with Retry, and the decision stays recorded.</p>
+<div id="advisor" style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;border-top:1px solid var(--hair);padding-top:10px;font-size:12px"><b>Shortlist review · [Advisor shortlist]</b><span class="mu">[Venture B] · you returned it</span><span class="tg ok">✓ Decided · Return [date]</span><span class="tg am">◐ Effect pending</span><span class="mu">until the return reaches [Founder B].</span></div>
+</section></div>
+
+<div style="display:flex;flex-direction:column;gap:8px"><span class="cap">2 · Two reviewers decide at the same time</span>
+<section class="card" aria-labelledby="a2">
+<h2 id="a2" style="margin:0;font-size:15px;font-weight:800">Diligence request · [Data room item: customer contracts]</h2>
+<div class="nt am" role="alert"><span class="ic" aria-hidden="true">!</span><div><b>[Reviewer C] decided first, at [10:12].</b> Their decision, Return, was accepted. Yours was not applied, so nothing changed twice.</div></div>
+<div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="btn">See their decision</button><button type="button" class="btn">Add a note to the case</button></div>
+<span class="mk" style="align-self:flex-start">◇ one accepted transition per case revision</span>
+</section></div>
+
+<div style="display:flex;flex-direction:column;gap:8px"><span class="cap">3 · A stale link opens the current case</span>
+<section class="card" aria-labelledby="a3">
+<h2 id="a3" style="margin:0;font-size:15px;font-weight:800">Opened from a notification of [date]</h2>
+<div class="nt am" role="status"><span class="ic" aria-hidden="true">Δ</span><div><b>The case has moved on since this link was made.</b> It was waiting for your review at revision 3. It is now at revision 5, waiting on [Founder A]. You are seeing the current case, as far as you may see it.</div></div>
+<div style="display:flex;gap:8px;flex-wrap:wrap"><a href="NRD-02.dc.html" class="btn p">Open the current case</a><button type="button" class="btn">What changed since r3</button></div>
+</section></div>
+
+<div style="display:flex;flex-direction:column;gap:8px"><span class="cap">4 · Reassigned, or access revoked: the old notification no longer acts</span>
+<section class="card" aria-labelledby="a4">
+<h2 id="a4" style="margin:0;font-size:15px;font-weight:800">Shortlist review · [Partner shortlist]</h2>
+<div style="display:flex;gap:6px;flex-wrap:wrap"><span class="tg ro">⊘ Reassigned to [Reviewer B]</span><span class="tg ok">✓ Read</span><span class="tg no">○ Not decided by you</span></div>
+<p style="margin:0;font-size:12.5px">[Founder B] reassigned this case on [date]. Your old notification no longer acts on it: Decide and Return stay visible, turned off, with the reason.</p>
+<div style="display:flex;gap:8px"><button type="button" class="btn p" aria-disabled="true" aria-describedby="w4"><span aria-hidden="true">⊘</span>Decide</button><button type="button" class="btn" aria-disabled="true" aria-describedby="w4"><span aria-hidden="true">⊘</span>Return</button></div>
+<p id="w4" class="mu" style="margin:0;font-size:12px">Unavailable: you are no longer the reviewer. If your access to [Venture B] is revoked, the notification shows only "You no longer have access to this case" and no case details.</p>
+</section></div>
+
+<p class="mu" style="grid-column:1 / -1;margin:0;font-size:12px">Each record is a word plus a glyph and a border: ✓ done (solid), ◐ pending (amber), ○ not yet (dashed, italic), ! failed (red), ⊘ no longer yours (outlined), – not recorded (dotted, never a zero).</p>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":740}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

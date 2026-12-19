@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Shortlist flow · states</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:var(--vt)}a:hover{color:var(--ink)}
+.r{font-family:'Space Grotesk',system-ui,sans-serif;color:var(--ink);background:var(--bg);font-size:13px;line-height:1.45;box-sizing:border-box}
+.mo{font-family:'Roboto Mono',monospace;font-variant-numeric:tabular-nums}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:32px;padding:0 13px;border-radius:9px;border:1px solid var(--hair2);background:var(--card);color:var(--ink);font:700 12.5px 'Space Grotesk',sans-serif;text-decoration:none;cursor:pointer;white-space:nowrap;box-sizing:border-box}
+.btn.p{background:#7c3aed;border-color:#7c3aed;color:#fff}.btn[aria-disabled="true"]{opacity:.55;cursor:not-allowed}
+.tg{display:inline-flex;align-items:center;gap:5px;padding:1px 8px;border-radius:999px;font-size:11px;font-weight:700;border:1px solid;white-space:nowrap;align-self:flex-start}
+.ok{color:var(--pos);background:var(--posBg);border-color:var(--posE)}.no{color:var(--neg);background:var(--negBg);border-color:var(--negE)}.am{color:var(--amT);background:var(--amBg);border:1px solid var(--amE)}.ro{color:var(--ink);background:var(--raised);border:1.5px solid var(--ink)}.nr{color:var(--mu);background:transparent;border:1px dashed var(--hair2);font-style:italic}
+.nt{display:flex;gap:10px;align-items:flex-start;padding:11px 13px;border-radius:10px;font-size:12.5px;border:1px solid var(--hair);background:var(--raised)}.nt.rd{background:var(--negBg);border-color:var(--negE);color:var(--neg)}.nt.amb{background:var(--amBg);border-color:#fcd34d;color:var(--amT)}
+.ic{width:20px;height:20px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-weight:800;font-size:11px;flex:none;border:1.5px solid currentColor}
+.card{background:var(--card);border:1px solid var(--hair);border-radius:12px;padding:16px 18px;display:flex;flex-direction:column;gap:10px;min-width:0}.mu{color:var(--mu)}
+.cap{font-family:'Roboto Mono',monospace;font-size:11px;font-weight:700;color:var(--mu)}.pn{display:flex;flex-direction:column;gap:8px;min-width:0}.pn>.card{flex:1}.card>.btn{align-self:flex-start}
+.sk{background:var(--skel);border-radius:6px;height:12px}h3{margin:0;font-size:14px;font-weight:800}
+</style>
+</helmet>
+<div class="r" style="--bg:#f4f3f7;--card:#ffffff;--raised:#f8f7fb;--ink:#18181b;--mu:#5f5a6b;--hair:#e7e5ee;--hair2:#d3d0dc;--vt:#6d28d9;--lav:#f3effe;--pos:#047857;--posBg:#ecfdf5;--posE:#a7f3d0;--neg:#b91c1c;--negBg:#fef2f2;--negE:#fecaca;--amT:#92400e;--amBg:#fffbeb;--amE:#d97706;--skel:#ebe9f1;width:1440px;height:860px;overflow:hidden;padding:40px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:28px 32px;align-content:start;align-items:stretch">
+
+<div class="pn"><span class="cap">Loading · candidates</span>
+<section class="card" aria-busy="true" aria-labelledby="s1"><h3 id="s1">Six candidates for mandate v1</h3><span class="mu" style="font-size:12px">Reading Research Funds…</span>
+<div aria-hidden="true" style="display:flex;flex-direction:column;gap:12px"><div class="sk" style="width:80%"></div><div class="sk" style="width:65%"></div><div class="sk" style="width:72%"></div><div class="sk" style="width:58%"></div><div class="sk" style="width:76%"></div></div></section></div>
+
+<div class="pn"><span class="cap">Empty · no fund meets the mandate</span>
+<section class="card" aria-labelledby="s2"><h3 id="s2">No candidates for mandate v1</h3>
+<div class="nt" role="status"><span class="ic" aria-hidden="true">i</span><div><b>No fund in Research meets all four criteria.</b> Nothing was charged beyond the read. Widen the cheque range or geography and run again.</div></div>
+<button type="button" class="btn">Edit mandate</button></section></div>
+
+<div class="pn"><span class="cap">Not recorded · a criterion no source states</span>
+<section class="card" aria-labelledby="s3"><h3 id="s3">[Liffey Capital]</h3>
+<span style="display:flex;justify-content:space-between;font-size:12.5px"><span>Geography</span><span class="tg nr">○ Not recorded</span></span>
+<span class="mu" style="font-size:12.5px">No source the agent may read states where this fund invests. It counts as not met; nothing is guessed.</span>
+<button type="button" class="btn">Add a source you trust</button></section></div>
+
+<div class="pn"><span class="cap">Unreadable · Research did not answer</span>
+<section class="card" aria-labelledby="s4"><h3 id="s4">Candidates</h3><span class="tg no"><span aria-hidden="true">!</span>Unreadable</span>
+<div class="nt rd" role="alert"><span class="ic" aria-hidden="true">!</span><div><b>The candidates could not be read.</b> That is not a sign there are none. Your mandate and draft are saved.</div></div>
+<button type="button" class="btn">↻ Try again</button></section></div>
+
+<div class="pn"><span class="cap">Denied · a reader is blocked</span>
+<section class="card" aria-labelledby="s5"><h3 id="s5">Preflight</h3><span class="tg ro"><span aria-hidden="true">⊘</span>Blocked</span>
+<span style="font-size:12.5px">Raise › Match is not granted to Eadwyn's research agent on this venture.</span>
+<span class="mu" style="font-size:12.5px">Your draft is kept. Next: ask an owner of [Northwind Labs] to grant it, or do this task yourself.</span>
+<div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="btn">Ask an owner to grant it</button><button type="button" class="btn">Do it myself</button></div></section></div>
+
+<div class="pn"><span class="cap">Stale grant · reauthorised on resume</span>
+<section class="card" aria-labelledby="s6"><h3 id="s6">Resume task [T-0412]</h3><span class="tg no"><span aria-hidden="true">⟲</span>Grant expired · renew</span>
+<span style="font-size:12.5px">The Research grant this run used expired on [14 Dec 2026 09:00].</span>
+<span class="mu" style="font-size:12.5px">Nothing ran after it expired. Renew it to continue from step 2; v1 is kept.</span>
+<button type="button" class="btn p">Renew and resume</button></section></div>
+
+<div class="pn"><span class="cap">Missing budget</span>
+<section class="card" aria-labelledby="s7"><h3 id="s7">Preflight</h3><span class="tg am"><span aria-hidden="true">¤</span>Not enough tokens</span>
+<span style="font-size:12.5px">This run needs about <span class="mo">[1,200]</span> AI tokens; <span class="mo">[300]</span> are left this month.</span>
+<span class="mu" style="font-size:12.5px">Your draft is saved. Next: ask an owner to raise the limit, wait for [1 Jan], or do it yourself.</span>
+<div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="btn">Ask to raise the limit</button><button type="button" class="btn">Do it myself</button></div></section></div>
+
+<div class="pn"><span class="cap">Duplicate submission</span>
+<section class="card" aria-labelledby="s8"><h3 id="s8">Start the shortlist</h3>
+<div class="nt" role="status"><span class="ic" aria-hidden="true">i</span><div><b>This is already running.</b> Started [12 Dec 14:02] from your Eadwyn conversation. No second task, charge or shortlist was made.</div></div>
+<a href="TRR-02.dc.html" class="btn">Open the running task</a></section></div>
+
+<div class="pn"><span class="cap">Retry · the run failed part-way</span>
+<section class="card" aria-labelledby="s9"><h3 id="s9">Shortlist v1</h3><span class="tg no"><span aria-hidden="true">!</span>Not finished</span>
+<div class="nt amb"><span class="ic" aria-hidden="true">!</span><div><b>The run stopped after 4 of 6 funds.</b> You were charged <span class="mo">[780]</span> tokens for the reads that finished.</div></div>
+<button type="button" class="btn">↻ Retry the last 2 funds</button></section></div>
+
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":860}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

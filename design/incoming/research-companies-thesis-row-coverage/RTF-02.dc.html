@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Research Companies · thesis row, variant B</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:var(--vt)}a:hover{color:var(--ink)}
+.r{font-family:'Space Grotesk',system-ui,sans-serif;color:var(--ink);background:var(--bg);font-size:13px;line-height:1.45;box-sizing:border-box}
+.mo{font-family:'Roboto Mono',monospace;font-variant-numeric:tabular-nums}
+.eye{font-family:'Roboto Mono',monospace;font-size:10.5px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--mu)}
+.btn{display:inline-flex;align-items:center;gap:6px;min-height:32px;padding:0 13px;border-radius:9px;border:1px solid var(--hair2);background:var(--card);color:var(--ink);font:700 12.5px 'Space Grotesk',sans-serif;text-decoration:none;cursor:pointer;white-space:nowrap}
+.btn.p{background:#7c3aed;border-color:#7c3aed;color:#fff}.btn.t{border-color:transparent;background:transparent;color:var(--vt);padding:0 6px}
+.tg{display:inline-flex;align-items:center;gap:5px;padding:1px 8px;border-radius:999px;font-size:11px;font-weight:700;border:1px solid var(--hair2);white-space:nowrap;background:var(--raised)}
+.ok{color:var(--pos);background:var(--posBg);border:1.5px solid var(--pos)}.no{color:var(--neg);background:var(--negBg);border:1.5px solid var(--neg)}.un{color:var(--ink);background:transparent;border:1.5px dashed var(--mu);font-style:italic}.ns{color:var(--mu);background:var(--raised);border:1px solid var(--hair2)}
+.mk{font-family:'Roboto Mono',monospace;font-size:10.5px;font-weight:700;color:var(--vt);border:1.5px dashed #7c3aed;border-radius:6px;padding:1px 6px;white-space:nowrap}
+.q{font-family:'Roboto Mono',monospace;font-size:10.5px;font-weight:700;color:var(--amT);background:var(--amBg);border:1.5px solid var(--amD);border-radius:6px;padding:1px 6px;white-space:nowrap}
+table{border-collapse:collapse;width:100%}th{text-align:left;font-size:11px;color:var(--mu);font-weight:700;padding:8px 12px;border-bottom:1px solid var(--hair);background:var(--raised)}td{padding:11px 12px;border-bottom:1px solid var(--hair);vertical-align:top;font-size:12.5px}
+.nav a{display:flex;align-items:center;height:34px;padding:0 10px;border-radius:9px;color:var(--ink);text-decoration:none;font-weight:600}.nav a[aria-current]{background:var(--lav);color:var(--vt);font-weight:800}
+.tabs{display:flex;gap:4px;border-bottom:1px solid var(--hair)}.tabs a{padding:8px 12px;text-decoration:none;color:var(--mu);font-weight:700;font-size:12.5px;border-bottom:2px solid transparent}.tabs a[aria-current]{color:var(--ink);border-bottom-color:#7c3aed}
+.co{font-weight:800;color:var(--ink);text-decoration:none}.co:hover{text-decoration:underline}
+.card{background:var(--card);border:1px solid var(--hair);border-radius:12px}.mu{color:var(--mu)}
+.f{display:grid;grid-template-columns:150px 180px 1fr 120px;gap:12px;align-items:center;padding:8px 0;border-top:1px solid var(--hair)}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}input::placeholder{color:var(--mu);opacity:1}
+</style>
+</helmet>
+<div class="r" style="--bg:#f4f3f7;--card:#ffffff;--raised:#f8f7fb;--ink:#18181b;--mu:#625d6b;--hair:#ececf1;--hair2:#d6d3df;--vt:#6d28d9;--lav:#f4f0fe;--pos:#047857;--posBg:#ecfdf5;--neg:#b91c1c;--negBg:#fef2f2;--amT:#92400e;--amBg:#fffbeb;--amD:#d97706;width:1440px;height:1000px;overflow:hidden;display:grid;grid-template-columns:196px minmax(0,1fr) 44px">
+<aside style="background:var(--card);border-right:1px solid var(--hair);padding:16px 12px;display:flex;flex-direction:column;gap:10px">
+<div style="display:flex;align-items:center;gap:8px;font-weight:800;font-size:14px;padding:0 6px"><span aria-hidden="true" style="width:20px;height:20px;border-radius:6px;background:#7c3aed"></span>StudioOS</div>
+<nav class="nav" aria-label="Main" style="display:flex;flex-direction:column;gap:2px"><a href="#">Studio</a><a href="#">Spin-Out Lab</a><a href="#">Deals</a><a href="#">Portfolio</a><a href="#">Axal VC Fund</a><a href="#">Network</a><a href="#" aria-current="page">Research</a><a href="#">Trust</a></nav>
+</aside>
+<div style="display:flex;flex-direction:column;min-width:0">
+<div style="height:52px;flex:none;display:flex;align-items:center;justify-content:space-between;padding:0 30px;background:var(--card);border-bottom:1px solid var(--hair)">
+<div style="position:relative;width:280px;height:32px"><label for="q" class="sr">Search StudioOS</label><input id="q" type="search" placeholder="Search StudioOS" style="width:280px;height:32px;box-sizing:border-box;border:1px solid var(--hair2);border-radius:8px;padding:0 10px 0 28px;background:var(--card);color:var(--ink);font:500 13px 'Space Grotesk',sans-serif"><span aria-hidden="true" style="position:absolute;left:10px;top:6px;color:var(--mu)">⌕</span></div>
+<span style="display:flex;align-items:center;gap:8px"><span class="mu" style="font-size:12px;font-weight:600">[Firm A]</span><span role="img" aria-label="Account: [Investor A], [Firm A]" style="width:30px;height:30px;border-radius:50%;background:var(--lav);color:var(--vt);display:inline-flex;align-items:center;justify-content:center;font-weight:800;font-size:11px">IA</span></span>
+</div>
+<main style="padding:22px 30px;display:flex;flex-direction:column;gap:12px;min-width:0">
+<div style="display:flex;justify-content:space-between;align-items:flex-end;gap:20px"><div style="display:flex;flex-direction:column;gap:4px"><span class="eye">Research</span><h1 style="margin:0;font-size:24px;font-weight:800;letter-spacing:-.02em">Companies</h1><p class="mu" style="margin:0">Companies in the directory, with how each one sits against your thesis.</p></div><a href="#" class="btn">Your thesis ↗</a></div>
+<nav class="tabs" aria-label="Research"><a href="#">Overview</a><a href="#">My Research</a><a href="#">Markets</a><a href="#" aria-current="page">Companies</a><a href="#">Funds</a><a href="#">Library</a><a href="#">Ask</a></nav>
+<div style="display:flex;gap:8px;align-items:center"><span class="tg">Sector: any</span><span class="tg">Stage: any</span><span class="tg">Region: any</span><span class="mu" style="margin-left:auto;font-size:12px">Showing <b class="mo" style="color:var(--ink)">4</b> of <b class="mo" style="color:var(--ink)">[212]</b></span></div>
+<section class="card" aria-labelledby="lt">
+<h2 id="lt" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)">Companies</h2>
+<table>
+<thead><tr><th scope="col" style="padding-left:16px;width:230px">Company</th><th scope="col">Sector</th><th scope="col">Stage</th><th scope="col">Market region</th><th scope="col" style="width:420px;padding-right:16px">Fit to my thesis</th></tr></thead>
+<tbody>
+<tr style="background:var(--lav)"><td style="padding-left:16px"><a href="#" class="co">[Company A]</a><div class="mu" style="font-size:12px">[Inspection robotics]</div></td><td>[Industrial automation]</td><td class="mu" style="font-style:italic">Not recorded</td><td class="mu" style="font-style:italic">Not recorded</td><td><div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><b class="mo" style="font-size:15px">100</b><span class="mu">(Low)</span><span class="tg un"><span aria-hidden="true">?</span>1 of 4 criteria recorded</span><button type="button" class="btn t" aria-expanded="true" aria-controls="fa">Hide fields ▴</button></div></td></tr>
+<tr><td colspan="5" id="fa" style="padding:4px 16px 14px;background:var(--lav)">
+<div class="card" style="padding:6px 14px 10px">
+<div class="f" style="border-top:0"><span class="eye">Criterion</span><span class="eye">State</span><span class="eye">What it rests on</span><span></span></div>
+<div class="f"><b>Sector</b><span><span class="tg ok"><span aria-hidden="true">✓</span>Matches</span></span><span>[Industrial automation] is in your sectors · <span class="mu">company record updated <span class="mo">[12 Mar 2026]</span></span></span><a href="RTF-03.dc.html" class="btn t">Evidence ›</a></div>
+<div class="f"><b>Stage</b><span><span class="tg un"><span aria-hidden="true">?</span>Not recorded</span></span><span class="mu">Company record updated <span class="mo" style="white-space:nowrap">[12 Mar 2026]</span>; its stage field is empty. Not counted as a match or a mismatch.</span><a href="#" class="btn t">Evidence ›</a></div>
+<div class="f"><b>Market region</b><span><span class="tg un"><span aria-hidden="true">?</span>Not recorded</span></span><span class="mu">No market record, so there is no date. Not counted either way.</span><a href="#" class="btn t">Evidence ›</a></div>
+<div class="f"><b>Ticket</b><span><span class="tg un"><span aria-hidden="true">?</span>Not recorded</span></span><span class="mu">A comparable USD minimum check and thesis maximum ticket are not recorded. No comparable deal record, so there is no date.</span><a href="#" class="btn t">Evidence ›</a></div>
+<div style="display:flex;gap:10px;align-items:center;padding-top:10px;border-top:1px solid var(--hair)"><span class="eye">Next question</span><span style="flex:1">What stage is [Company A] raising at? Stage is its first missing company fact, in field order.</span><a href="#" class="btn">Open [Company A]'s record</a></div>
+</div>
+</td></tr>
+<tr><td style="padding-left:16px"><a href="#" class="co">[Company B]</a><div class="mu" style="font-size:12px">[Grid storage software]</div></td><td>[Climate]</td><td>[Series A]</td><td>[Europe]</td><td><div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><b class="mo" style="font-size:15px">75</b><span class="mu">(High)</span><span class="tg">4 of 4 criteria recorded</span><span class="tg no"><span aria-hidden="true">✕</span>1 outside</span><button type="button" class="btn t" aria-expanded="false">Fields ▾</button></div></td></tr>
+<tr><td style="padding-left:16px"><a href="#" class="co">[Company C]</a><div class="mu" style="font-size:12px">[Clinical scheduling]</div></td><td>[Health]</td><td>[Seed]</td><td>[Europe]</td><td><div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><b class="mo" style="font-size:15px">100</b><span class="mu">(High)</span><span class="tg">4 of 4 criteria recorded</span><button type="button" class="btn t" aria-expanded="false">Fields ▾</button></div></td></tr>
+<tr><td style="padding-left:16px"><a href="#" class="co">[Company D]</a><div class="mu" style="font-size:12px">[Freight pricing]</div></td><td class="mu" style="font-style:italic">Not recorded</td><td class="mu" style="font-style:italic">Not recorded</td><td class="mu" style="font-style:italic">Not recorded</td><td><div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><span class="mu">Not enough recorded</span><span class="tg un"><span aria-hidden="true">?</span>0 of 4 criteria recorded</span><button type="button" class="btn t" aria-expanded="false">Fields ▾</button></div></td></tr>
+</tbody>
+</table>
+</section>
+<p class="mu" style="margin:0;font-size:12px">Same figure, word, method and thresholds as A. Dashed ? unknown · solid ✕ recorded mismatch · plain – not set by your thesis.</p>
+<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><span class="mk">◇ #10483 · coverage and source_updated_at in the companies read</span><span class="mk">◇ next_question.key · not filed</span><span class="q">⚑ Q1 · the next question asks for the missing company fact; an unset thesis field links to Your thesis (A)</span></div>
+<a href="RTF-03.dc.html" class="btn p" style="align-self:flex-start">Next in the flow · Sector evidence ›</a>
+</main>
+</div>
+<aside aria-label="Eadwyn" style="background:var(--card);border-left:1px solid var(--hair);display:flex;flex-direction:column;align-items:center;padding-top:12px"><button type="button" aria-label="Expand Eadwyn" aria-expanded="false" style="width:28px;height:28px;border-radius:8px;border:0;background:#7c3aed;color:#fff;font:800 13px 'Space Grotesk',sans-serif">E</button></aside>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1000}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

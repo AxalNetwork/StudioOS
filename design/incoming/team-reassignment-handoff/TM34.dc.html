@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Roster change · states</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:var(--vt)}a:hover{color:var(--ink)}
+.r{font-family:'Space Grotesk',system-ui,sans-serif;color:var(--ink);background:var(--bg);font-size:13px;line-height:1.45;box-sizing:border-box}
+.r *{box-sizing:border-box}
+.mo{font-family:'Roboto Mono',monospace;font-variant-numeric:tabular-nums}.mu{color:var(--mu)}.na{color:var(--mu);font-style:italic}
+.cap{font:700 11px 'Roboto Mono',monospace;color:var(--mu)}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:32px;padding:0 13px;border-radius:9px;border:1px solid var(--hair2);background:var(--card);color:var(--ink);font:700 12.5px 'Space Grotesk',sans-serif;text-decoration:none;cursor:pointer;white-space:nowrap}
+.btn.p{background:#7c3aed;border-color:#7c3aed;color:#fff}
+.tg{display:inline-flex;align-items:center;gap:5px;padding:1px 8px;border-radius:999px;font-size:11px;font-weight:700;border:1px solid;white-space:nowrap}
+.tg.pa{color:var(--amT);background:var(--amBg);border:1.5px dashed var(--amD)}.tg.bad{color:var(--neg);background:var(--negBg);border-color:var(--negE)}.tg.nr{color:var(--mu);border:1.5px dashed var(--hair2);font-style:italic}.tg.ro{color:var(--ink);background:var(--raised);border:1.5px solid var(--ink)}
+.nt{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border-radius:10px;font-size:12.5px;border:1px solid var(--hair);background:var(--raised)}
+.nt .ic{width:20px;height:20px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-weight:800;font-size:11px;flex:none;border:1.5px solid currentColor}
+.nt.am{background:var(--amBg);border-color:var(--amE);color:var(--amT)}.nt.rd{background:var(--negBg);border-color:var(--negE);color:var(--neg)}
+.pn{display:flex;flex-direction:column;gap:8px;min-width:0}.pn>.card{flex:1}
+.card{background:var(--card);border:1px solid var(--hair);border-radius:12px;padding:14px 16px;display:flex;flex-direction:column;gap:10px}
+.card h2{margin:0;font-size:14px;font-weight:800}
+.sk{background:var(--hair);border-radius:6px;height:12px}
+.tg.un{color:var(--mu);background:var(--card);border:1.5px dotted var(--mu)}.btn[aria-disabled="true"]{color:var(--mu);background:var(--card);border:1px dashed var(--hair2);cursor:not-allowed}
+.mk{font:700 10.5px 'Roboto Mono',monospace;color:var(--vt);border:1.5px dashed #7c3aed;border-radius:6px;padding:1px 6px;white-space:nowrap;align-self:flex-start}
+</style>
+</helmet>
+<div class="r" style="--bg:#f4f3f7;--card:#ffffff;--raised:#f8f7fb;--ink:#18181b;--mu:#5f5a6b;--hair:#ececf1;--hair2:#d6d3df;--vt:#6d28d9;--pos:#047857;--posBg:#ecfdf5;--posE:#a7f3d0;--neg:#b91c1c;--negBg:#fef2f2;--negE:#fecaca;--amT:#92400e;--amBg:#fffbeb;--amE:#fcd34d;--amD:#d97706;width:1440px;height:1780px;overflow:hidden;padding:40px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:28px 40px;align-content:start">
+
+<div class="pn"><span class="cap">Loading · the impact preview</span>
+<section class="card" aria-busy="true" aria-labelledby="s1"><h2 id="s1">[Member A] leaves the [Project Beacon] team</h2><span class="mu" style="font-size:12px">Working out what this changes…</span>
+<div aria-hidden="true" style="display:flex;flex-direction:column;gap:8px"><div class="sk" style="width:70%"></div><div class="sk" style="width:55%"></div><div class="sk" style="width:62%"></div><div class="sk" style="height:28px;width:180px;border-radius:9px"></div></div></section></div>
+
+<div class="pn"><span class="cap">Empty · nothing is affected</span>
+<section class="card" aria-labelledby="s2"><h2 id="s2">[Member C] changes role to Reviewer</h2>
+<div style="border:1.5px dashed var(--hair2);border-radius:10px;padding:14px"><b><span aria-hidden="true">∅ </span>Zero tasks affected.</b><div class="mu" style="font-size:12.5px">No open work depends on this change: no task pauses and no approval goes stale. Save the change to continue.</div></div>
+<div style="display:flex;justify-content:flex-end"><button type="button" class="btn p">Save the change</button></div></section></div>
+
+<div class="pn"><span class="cap">Not recorded · a reviewer the roster never stored</span>
+<section class="card" aria-labelledby="s3"><h2 id="s3">[Migrate the test data]</h2>
+<div style="display:flex;gap:8px;align-items:center;font-size:12.5px"><span class="mu">Reviewer</span><span class="tg nr"><span aria-hidden="true">○</span>Not recorded</span></div>
+<span class="mu" style="font-size:12.5px">This task was created before reviewers were stored. Name one before it can resume.</span>
+<div><button type="button" class="btn">Name a reviewer</button></div></section></div>
+
+<div class="pn"><span class="cap">Unreadable · the preview failed</span>
+<section class="card" aria-labelledby="s4"><h2 id="s4">[Member A] leaves the [Project Beacon] team</h2>
+<div class="nt rd" role="alert"><span class="ic" aria-hidden="true">!</span><div style="flex:1"><b>The affected work could not be read.</b> That is not a sign that nothing is affected. Nothing has changed.</div><button type="button" class="btn"><span aria-hidden="true">↻</span>Try again</button></div>
+<span class="mu" style="font-size:12px">Pause and Request reassignment stay unavailable until the preview loads.</span></section></div>
+
+<div class="pn"><span class="cap">Denied · not a lead (signed in as [Member C])</span>
+<section class="card" aria-labelledby="s5"><div style="display:flex;justify-content:space-between;align-items:center"><h2 id="s5">Roster · [Project Beacon]</h2><span class="tg ro"><span aria-hidden="true">⊘</span>Read only</span></div>
+<div class="nt"><span class="ic" aria-hidden="true">⊘</span><div><b>Only a team lead can change who does this work.</b> You can see the roster and ask [Lead A].</div></div>
+<div><button type="button" class="btn">Ask [Lead A]</button></div></section></div>
+
+<div class="pn"><span class="cap">Stale · another change reached r[7] first</span>
+<section class="card" aria-labelledby="s6"><h2 id="s6">Reassignment not sent</h2>
+<div class="nt am" role="alert"><span class="ic" aria-hidden="true">!</span><div style="flex:1"><b>[Lead B] already changed this roster to r[8] on [date].</b> Two transfers of the same revision are not allowed. Review the new roster, then start again if it still applies.</div></div>
+<div><button type="button" class="btn p">Review r[8]</button></div></section></div>
+
+<div class="pn"><span class="cap">Retry · the request did not go through</span>
+<section class="card" aria-labelledby="s7"><h2 id="s7">Request reassignment to [Member B]</h2>
+<div class="nt rd" role="alert"><span class="ic" aria-hidden="true">!</span><div style="flex:1"><b>Not sent. Try again.</b> [Member B] has not been asked. The [4] tasks are still paused.</div><button type="button" class="btn"><span aria-hidden="true">↻</span>Try again</button></div></section></div>
+
+<div class="pn"><span class="cap">Paused · the lead paused without reassigning (from TM31)</span>
+<section class="card" aria-labelledby="s0"><div style="display:flex;justify-content:space-between;align-items:center"><h2 id="s0">[Project Beacon] work is paused</h2><span class="tg pa"><span aria-hidden="true">⏸</span>Paused</span></div>
+<div class="nt" role="status"><span class="ic" aria-hidden="true">i</span><div><b>[4] tasks paused by [Lead A] on [date].</b> Local drafting stays open. Request reassignment when ready.</div></div>
+<div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><a href="Main.dc.html" class="btn p">Request reassignment</a><span class="mk">◇ #10630 · pause without reassignment</span></div></section></div>
+
+<div class="pn"><span class="cap">Decline · the recipient gives a reason (from TM32)</span>
+<section class="card" aria-labelledby="s7b"><h2 id="s7b">Decline the [Project Beacon] handoff?</h2>
+<label for="dr" style="font-size:12.5px;font-weight:700">Reason (optional)</label><textarea id="dr" rows="2" style="font:13px 'Space Grotesk',sans-serif;color:var(--ink);background:var(--card);border:1px solid var(--hair2);border-radius:9px;padding:8px 10px;resize:none">[reason]</textarea>
+<span class="mu" style="font-size:12.5px">The [4] tasks stay paused until a new owner accepts. [Lead A] sees your reason.</span>
+<div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><a href="TM32.dc.html" class="btn">Back</a><div style="display:flex;gap:8px;align-items:center"><span class="mk">◇ #10630 · decline with reason</span><button type="button" class="btn p">Send decline</button></div></div></section></div>
+
+<div class="pn"><span class="cap">Declined · the recipient said no (lead’s view)</span>
+<section class="card" aria-labelledby="s8"><h2 id="s8">[Member B] declined the handoff</h2>
+<div style="font-size:12.5px"><span class="mu">Their reason:</span> “[I am at capacity until next month.]”</div>
+<span class="mu" style="font-size:12.5px">The [4] tasks stay paused, with local drafting open. Ask someone else, or leave them unassigned.</span>
+<div style="display:flex;gap:8px;align-items:center"><button type="button" class="btn p">Ask someone else</button><button type="button" class="btn">Leave unassigned</button></div><span class="mk">◇ #10630 · decline with reason</span></section></div>
+
+<div class="pn"><span class="cap">Unassigned idea · no responsible human</span>
+<section class="card" aria-labelledby="s9"><div style="display:flex;justify-content:space-between;align-items:center"><h2 id="s9">[Idea: partner referral flow]</h2><span class="tg pa"><span aria-hidden="true">◷</span>Needs an owner</span></div>
+<span class="mu" style="font-size:12.5px">Nobody answers for this idea, so no agent may work on it. It stays visible to every lead until someone takes it.</span>
+<div style="display:flex;justify-content:space-between;align-items:center"><button type="button" class="btn">Take it</button><span class="mk">◇ unassigned idea</span></div></section></div>
+
+<div class="pn"><span class="cap">Regrant · the grant expired</span>
+<section class="card" aria-labelledby="s10"><div style="display:flex;justify-content:space-between;align-items:center"><h2 id="s10">[Agent Builder] on [Project Beacon]</h2><span class="tg bad"><span aria-hidden="true">!</span>Grant expired [date]</span></div>
+<span class="mu" style="font-size:12.5px">Its tasks paused when the grant ran out. [Member B] can regrant it for a new period and spend cap.</span>
+<div style="display:flex;justify-content:space-between;align-items:center"><button type="button" class="btn p">Regrant</button><span class="mk">◇ regrant after expiry</span></div></section></div>
+
+<div class="pn"><span class="cap">Sibling project · not affected</span>
+<section class="card" aria-labelledby="s11"><h2 id="s11">[Member A] also works on [Project Comet]</h2>
+<span class="mu" style="font-size:12.5px">Leaving [Project Beacon] changes nothing on [Project Comet]. Its [2] tasks keep running under [Member A].</span><span class="mk">◇ sibling project scope</span></section></div>
+
+<div class="pn"><span class="cap">Cancelled · the lead stopped the change</span>
+<section class="card" aria-labelledby="s12"><h2 id="s12">Reassignment cancelled</h2>
+<div class="nt" role="status"><span class="ic" aria-hidden="true">i</span><div><b>[Lead A] cancelled the request on [date].</b> [Member B]’s invitation is withdrawn. The roster stays at r[8] and the [4] tasks stay paused until a new owner accepts.</div></div><span class="mk">◇ cancellation</span></section></div>
+
+<div class="pn"><span class="cap">Unavailable · hosted runs are down</span>
+<section class="card" aria-labelledby="s13"><div style="display:flex;justify-content:space-between;align-items:center"><h2 id="s13">[Ship the onboarding API]</h2><span class="tg un"><span aria-hidden="true">◌</span>Unavailable</span></div>
+<span style="font-size:12.5px">Hosted runs are unavailable. Your draft is saved. Local drafting stays open.</span>
+<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><button type="button" class="btn p">Open local draft</button><button type="button" class="btn" aria-disabled="true" aria-describedby="un1"><span aria-hidden="true">⊘</span>Resume</button><span id="un1" class="mu" style="font-size:12px">Waits until hosted runs return</span></div><span class="mk">◇ hosted-run availability</span></section></div>
+
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1780}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

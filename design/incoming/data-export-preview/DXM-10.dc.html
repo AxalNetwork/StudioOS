@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Export states · dark</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:var(--vt)}a:hover{color:var(--ink)}
+.r{font-family:'Space Grotesk',system-ui,sans-serif;color:var(--ink);background:var(--bg);font-size:13px;line-height:1.45;box-sizing:border-box}.r *{box-sizing:border-box}
+.mo{font-family:'Roboto Mono',monospace;font-variant-numeric:tabular-nums}.mu{color:var(--mu)}.nw{white-space:nowrap}
+.eye,.cap{font-family:'Roboto Mono',monospace;font-size:10.5px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--mu)}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:34px;padding:0 14px;border-radius:9px;border:1px solid var(--hair2);background:var(--card);color:var(--ink);font:700 12.5px 'Space Grotesk',sans-serif;text-decoration:none;cursor:pointer;white-space:nowrap}
+.btn.p{background:#7c3aed;border-color:#7c3aed;color:#fff}.btn[aria-disabled="true"]{background:var(--raised);border:1.5px dashed var(--hair2);color:var(--mu);cursor:not-allowed}.btn.f{outline:2px solid #7c3aed;outline-offset:2px}
+.tg{display:inline-flex;align-items:center;gap:5px;padding:2px 9px;border-radius:999px;font-size:11.5px;font-weight:700;border:1px solid;white-space:nowrap}
+.tg.ok{color:var(--pos);background:var(--posBg);border-color:var(--posE)}.tg.am{color:var(--amT);background:var(--amBg);border:1.5px dashed var(--amD)}.tg.bad{color:var(--neg);background:var(--negBg);border-color:var(--negE)}.tg.nr{color:var(--mu);border:1.5px dashed var(--hair2);font-style:italic}.tg.ro{color:var(--ink);background:var(--raised);border:1.5px solid var(--ink)}
+.nt{display:flex;gap:10px;align-items:flex-start;padding:9px 12px;border-radius:10px;font-size:12.5px;border:1px solid var(--hair);background:var(--raised)}
+.nt .ic{width:20px;height:20px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-weight:800;font-size:11px;flex:none;border:1.5px solid currentColor}
+.nt.am{background:var(--amBg);border-color:var(--amE);color:var(--amT)}.nt.rd{background:var(--negBg);border-color:var(--negE);color:var(--neg)}.nt.gr{background:var(--posBg);border-color:var(--posE);color:var(--pos)}
+.mk,.q{display:inline-block;font-family:'Roboto Mono',monospace;font-size:10.5px;font-weight:700;border-radius:6px;padding:1px 6px}.mk{color:var(--vt);border:1.5px dashed #8b5cf6}.q{color:var(--amT);background:var(--amBg);border:1.5px solid var(--amD)}
+table{border-collapse:collapse;width:100%}th{text-align:left;font-size:11px;color:var(--mu);font-weight:700;padding:6px 8px;border-bottom:1px solid var(--hair);background:var(--raised)}td{padding:6px 8px;border-bottom:1px solid var(--hair);vertical-align:top;font-size:12px}
+.nav a{display:flex;align-items:center;height:34px;padding:0 10px;border-radius:9px;color:var(--ink);text-decoration:none;font-weight:600}.nav a[aria-current]{background:var(--lav);color:var(--vt);font-weight:800}
+.card{background:var(--card);border:1px solid var(--hair);border-radius:12px}.na{color:var(--mu);font-style:italic}
+.sec{display:flex;flex-direction:column;gap:6px}.sec h3{margin:0;font-size:13px;font-weight:800}
+.dl{display:grid;grid-template-columns:110px minmax(0,1fr);gap:3px 12px;margin:0;font-size:12.5px}.dl dt{color:var(--mu)}.dl dd{margin:0}
+.sh{background:var(--card);border:1px solid var(--hair);border-radius:12px;padding:16px 18px;display:flex;flex-direction:column;gap:12px}.sh h2{margin:0;font-size:15px;font-weight:800}
+.ph{width:390px;height:844px;border-radius:28px;border:1px solid var(--hair2);background:var(--card);overflow:hidden;display:flex;flex-direction:column}.ph .btn{min-height:44px;font-size:13px;width:100%}
+.top{height:56px;flex:none;display:flex;align-items:center;gap:4px;padding:0 6px;border-bottom:1px solid var(--hair)}.ib{width:44px;height:44px;border:0;background:transparent;color:var(--ink);font:800 16px 'Space Grotesk',sans-serif;border-radius:10px;cursor:pointer}
+.live{font-family:'Roboto Mono',monospace;font-size:11px;color:var(--mu);border:1px dashed var(--hair2);border-radius:8px;padding:6px 8px}.sk{background:var(--skel);border-radius:6px;height:12px}
+</style>
+</helmet>
+<div class="r" style="--bg:#0b1220;--card:#111827;--raised:#1a2333;--ink:#e5e7eb;--mu:#a3aab6;--hair:#2f3a4b;--hair2:#526075;--vt:#c4b5fd;--lav:rgba(167,139,250,.16);--pos:#34d399;--posBg:rgba(52,211,153,.10);--posE:rgba(52,211,153,.45);--neg:#fca5a5;--negBg:rgba(248,113,113,.10);--negE:rgba(248,113,113,.50);--amT:#fcd34d;--amBg:rgba(245,158,11,.10);--amE:rgba(245,158,11,.50);--amD:#f59e0b;--skel:#243045;--scrim:rgba(3,7,18,.66);--shadow:rgba(0,0,0,.5);width:1440px;height:1520px;overflow:hidden;position:relative;display:grid;grid-template-columns:208px minmax(0,1fr)">
+<aside style="background:var(--card);border-right:1px solid var(--hair);padding:16px 12px;display:flex;flex-direction:column;gap:14px">
+<div style="display:flex;align-items:center;gap:8px;font-weight:800;font-size:14px;padding:0 6px"><span aria-hidden="true" style="width:20px;height:20px;border-radius:6px;background:#7c3aed"></span>StudioOS</div>
+<nav class="nav" aria-label="Main" style="display:flex;flex-direction:column;gap:2px"><a href="#">Studio</a><a href="#">Spin-Out Lab</a><a href="#">Validate</a><a href="#">Build</a><a href="#" aria-current="page">Raise</a><a href="#">Grow</a><a href="#">Network</a><a href="#">Research</a></nav>
+</aside>
+<div style="display:flex;flex-direction:column;min-width:0">
+<div style="height:52px;flex:none;display:flex;align-items:center;padding:0 30px;background:var(--card);border-bottom:1px solid var(--hair)"><div style="width:280px;height:32px;border:1px solid var(--hair2);border-radius:8px;display:flex;align-items:center;gap:8px;padding:0 10px;color:var(--mu)"><span aria-hidden="true">⌕</span>Search StudioOS</div></div>
+<main style="padding:24px 30px;display:flex;flex-direction:column;gap:14px">
+<nav aria-label="Breadcrumb" style="font-size:12px;display:flex;gap:6px"><a href="#">Raise</a><span aria-hidden="true">›</span><a href="DXM-07.dc.html">Cap table</a></nav>
+<div style="display:flex;flex-direction:column;gap:4px"><h1 style="margin:0;font-size:24px;font-weight:800;letter-spacing:-.02em">Export sheet states (dark)</h1><span class="mu" style="font-size:12.5px">Not a page: each panel is the export sheet over the cap table, in one state, laid out side by side. Light versions: DXM-04 and DXM-05.</span></div>
+<div style="display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:22px 24px;align-content:start">
+<div class="sec" style="gap:8px;grid-column:span 3"><span class="cap">1 · Preparing the file</span>
+<section class="sh" aria-labelledby="g1" aria-busy="true" style="flex:1">
+<h2 id="g1">Preparing cap-table-[project]-[date].csv</h2>
+<div role="progressbar" aria-label="Preparing the file" aria-valuemin="0" aria-valuemax="100" aria-valuenow="60" style="height:8px;border-radius:999px;background:var(--hair);overflow:hidden"><div style="width:60%;height:100%;background:#8b5cf6"></div></div>
+<div style="display:flex;justify-content:space-between;align-items:center;gap:12px"><span class="mu" style="font-size:12.5px">[7] of [12] rows written. Your access is checked again before the file is handed to you.</span><button type="button" class="btn">Cancel</button></div>
+<div class="live">aria-live polite · "Preparing the file. 7 of 12 rows."</div>
+</section></div>
+<div class="sec" style="gap:8px;grid-column:span 3"><span class="cap">2 · Your access changed while it was being prepared</span>
+<section class="sh" aria-labelledby="g2" style="flex:1">
+<h2 id="g2">Export stopped</h2>
+<div class="nt rd" role="alert"><span class="ic" aria-hidden="true">⊘</span><div><b>Your access to [Venture A]'s cap table changed. Nothing was downloaded.</b> [Founder A] changed your access at <span class="mo">[10:04]</span>. The partly written file was discarded.</div></div>
+<div style="display:flex;justify-content:flex-end;gap:8px;margin-top:auto"><a href="DXM-07.dc.html" class="btn">Close</a><button type="button" class="btn p f">Ask [Founder A] for access</button></div>
+<div class="live">Focus moves to Ask [Founder A] for access · alert · "Export stopped. Nothing was downloaded."</div>
+</section></div>
+<div class="sec" style="gap:8px;grid-column:span 3"><span class="cap">3 · Stale preview refused at download</span>
+<section class="sh" aria-labelledby="g3" style="flex:1">
+<h2 id="g3">This preview is out of date</h2>
+<div class="nt am" role="alert"><span class="ic" aria-hidden="true">!</span><div><b>The cap table changed after <span class="mo">[10:02]</span>, when this preview was made.</b> The download was refused so the file can't differ from what you checked.</div></div>
+<div style="display:flex;justify-content:flex-end;gap:8px;margin-top:auto"><a href="DXM-07.dc.html" class="btn">Cancel</a><a href="DXM-07.dc.html" class="btn p f">Refresh the preview</a></div>
+<div class="live">Focus moves to Refresh the preview · alert · "This preview is out of date."</div>
+</section></div>
+<div class="sec" style="gap:8px;grid-column:span 3"><span class="cap">4 · Not prepared, then an accessible retry</span>
+<section class="sh" aria-labelledby="g4" style="flex:1">
+<h2 id="g4">Not prepared</h2>
+<div class="nt rd" role="alert"><span class="ic" aria-hidden="true">!</span><div><b>The file could not be prepared. Nothing was downloaded.</b> Your preview is kept, so you can try again without checking it twice.</div></div>
+<div style="display:flex;justify-content:flex-end;gap:8px;margin-top:auto"><a href="DXM-07.dc.html" class="btn">Cancel</a><button type="button" class="btn p f"><span aria-hidden="true">↻</span>Try again</button></div>
+<div class="live">Focus moves to Try again · alert · "Not prepared. Try again."</div>
+</section></div>
+<div class="sec" style="gap:8px;grid-column:span 6"><span class="cap">5 · Done: the data file and its manifest</span>
+<section class="sh" aria-labelledby="g5">
+<h2 id="g5" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)">Downloaded</h2>
+<div class="nt gr" role="status"><span class="ic" aria-hidden="true">✓</span><div><b>Downloaded cap-table-[project]-[date].csv and cap-table-[project]-[date].manifest.txt</b></div></div>
+<div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;font-size:12px">
+<div><div class="cap">Manifest version</div><span class="mo">[v1]</span></div>
+<div><div class="cap">Selection</div>Holders and securities you can see · as of <span class="mo">[date]</span></div>
+<div><div class="cap">Counts</div><span class="mo">[12]</span> holders · <span class="mo">[2]</span> withheld · total <span class="mo">[10,000,000]</span> shares</div>
+<div><div class="cap">Known losses</div>Email column withheld · scenarios, documents, history · no re-import</div>
+</div>
+<div style="display:flex;justify-content:space-between;align-items:center;gap:12px"><span class="mu" style="font-size:12px">aria-live polite · "Downloaded the CSV and its manifest." Focus returns to Export….</span><span class="q">⚑ #10628 Q1 · option A</span></div>
+</section></div>
+<div class="sec" style="gap:8px;grid-column:span 2"><span class="cap">Loading the preview</span>
+<section class="sh" style="flex:1" aria-busy="true" aria-labelledby="s1"><h2 id="s1">What leaves the workspace</h2>
+<div aria-hidden="true" style="display:flex;flex-direction:column;gap:8px"><div class="sk" style="width:70%"></div><div class="sk"></div><div class="sk" style="width:55%"></div></div>
+<span id="w1" class="mu" style="font-size:12px;margin-top:auto">Download waits until the preview has loaded.</span><button type="button" class="btn" aria-disabled="true" aria-describedby="w1" style="align-self:flex-end"><span aria-hidden="true">⊘</span>Download</button>
+<div class="live">aria-busy on the sheet · Download stays focusable, aria-disabled, reads its reason</div>
+</section></div>
+<div class="sec" style="gap:8px;grid-column:span 2"><span class="cap">Empty</span>
+<section class="sh" style="flex:1" aria-labelledby="s2"><h2 id="s2">Nothing to export</h2>
+<div style="border:1.5px dashed var(--hair2);border-radius:10px;padding:10px 12px;display:flex;flex-direction:column;gap:4px"><b><span aria-hidden="true">∅ </span>No holders are recorded in this view.</b><span class="mu" style="font-size:12.5px">Clear the filter, or record a holder on the cap table first.</span></div>
+<span id="w2" class="mu" style="font-size:12px;margin-top:auto">An empty file is not offered.</span><button type="button" class="btn" aria-disabled="true" aria-describedby="w2" style="align-self:flex-end"><span aria-hidden="true">⊘</span>Download</button>
+<div class="live">status · "Nothing to export." Focus stays on the title</div>
+</section></div>
+<div class="sec" style="gap:8px;grid-column:span 2"><span class="cap">Not recorded, and zero</span>
+<section class="sh" style="flex:1" aria-labelledby="s3"><h2 id="s3">Some cells are empty on purpose</h2>
+<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:12.5px"><span class="mo">Shares</span><span style="display:inline-flex;gap:6px;flex-wrap:nowrap"><span class="tg nr"><span aria-hidden="true">?</span>Not recorded in [3] rows</span><span class="tg ro"><span aria-hidden="true">0</span>Zero in [1]</span></span></div>
+<span class="mu" style="font-size:12.5px">Not recorded is an empty cell, listed in the manifest. Zero is written as 0. Neither is ever filled in by StudioOS.</span>
+<div class="live">Each chip reads its word and count, e.g. "Not recorded in 3 rows"</div>
+</section></div>
+<div class="sec" style="gap:8px;grid-column:span 3"><span class="cap">Unreadable</span>
+<section class="sh" style="flex:1" aria-labelledby="s4"><div style="display:flex;justify-content:space-between;align-items:center"><h2 id="s4">What leaves the workspace</h2><span class="tg bad"><span aria-hidden="true">!</span>Unreadable</span></div>
+<div class="nt rd" role="alert"><span class="ic" aria-hidden="true">!</span><div style="flex:1"><b>The selection could not be read.</b> That is not a sign there is nothing to export.</div><button type="button" class="btn f"><span aria-hidden="true">↻</span>Try again</button></div>
+<div class="live">alert · focus moves to Try again</div>
+</section></div>
+<div class="sec" style="gap:8px;grid-column:span 3"><span class="cap">Denied</span>
+<section class="sh" style="flex:1" aria-labelledby="s5"><div style="display:flex;justify-content:space-between;align-items:center"><h2 id="s5">Export the cap table</h2><span class="tg ro"><span aria-hidden="true">⊘</span>View only</span></div>
+<div class="nt"><span class="ic" aria-hidden="true">⊘</span><div><b>You can view this cap table but not export it.</b> [Founder A] can change your access.</div></div>
+<div style="display:flex;justify-content:space-between;align-items:center;gap:12px;margin-top:auto"><span id="w5" class="mu" style="font-size:12px">Export is unavailable with your access.</span><button type="button" class="btn" aria-disabled="true" aria-describedby="w5"><span aria-hidden="true">⊘</span>Export…</button></div>
+<div class="live">Export… stays focusable, aria-disabled, reads "Export is unavailable with your access."</div>
+</section></div>
+</div>
+</main>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1520}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>
