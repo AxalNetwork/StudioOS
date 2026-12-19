@@ -2941,6 +2941,16 @@ Introductions (#7062):
 - **`Network Introductions Teammate Decision Page.dc.html`**, **`Network Introductions Teammate Decision · Boards.dc.html`**: 29 frames, keys NIT01 to NITH (D7066).
 
 None is built yet. People, companies, credits and dates are sample content. Owner questions on each issue are drawn as option A and marked ⚑; each decision lists what is frontend-only, what needs backend work and what waits on the owner.
+## Revised 2026-12-19 — Key-result editor, study reviewers and Network access (#8776, #7703, #10158)
+
+The improved 2026-12-19 revisions of three canvases landed on 2026-12-13, approved by the owner on 2026-12-19 in S01's session. Each keeps its folder, board ids and recorded owner answers; only the drawing changed (shells, wrapped figures, frame heights, dark boards).
+
+- **`build-roadmap-shortcut-key-results/`**: BLR09 to BLR09F (D8776-p5).
+- **`research-market-study-reviewers/`**: RST-26 to RST-27H (D7703-p5).
+- **`network-access/`**: NIE23 to NIE33 (D10158-p1).
+
+None is built yet. Names, figures and dates are sample content.
+
 ## Landed 2026-11-29 — Agent capacity: the Team engine card, requests for an agent, and HQ's team capacity ceilings (#7078)
 
 **Approved by the owner on 2026-11-29** (recorded on #7078, with the renumbering and option A for the ◇ values, #9454). Drawn on 2026-11-29 by slot S07 from the design prompt on #7078 (comment of 2026-11-27), continuing the landed `Agent Engine` (D1531, TM10 to TM19) and `HQ AI Agents` (D4137, SA0 to SA24) canvases with their shells, tokens and components copied verbatim. Two pairs, each a page plus its boards:
@@ -2982,15 +2992,6 @@ None is built yet. Names, figures and dates are sample content; ◇ marks backen
 
 The single ◇, the stored starting point, is on main (#6989). Cohort values, tool counts and graduates are bracketed sample content. None is built yet.
 
-## Revised 2026-12-19 — Key-result editor, study reviewers and Network access (#8776, #7703, #10158)
-
-The improved 2026-12-19 revisions of three canvases landed on 2026-12-13, approved by the owner on 2026-12-19 in S01's session. Each keeps its folder, board ids and recorded owner answers; only the drawing changed (shells, wrapped figures, frame heights, dark boards).
-
-- **`build-roadmap-shortcut-key-results/`**: BLR09 to BLR09F (D8776-p5).
-- **`research-market-study-reviewers/`**: RST-26 to RST-27H (D7703-p5).
-- **`network-access/`**: NIE23 to NIE33 (D10158-p1).
-
-None is built yet. Names, figures and dates are sample content.
 ## Landed 2026-12-19 — Roadmap canvases, batch 5 of 5 (#10654, #10655, #10656, #10657, #10658, #10659, #10660, #10662, #10663, #10664)
 
 Ten canvases drawn from the roadmap issues' Claude Design prompts between 2026-12-14 and 2026-12-19, improved and independently reviewed, and approved by the owner on 2026-12-19 in S01's session ("Approve all canvases"). Each is a small project in its own folder: `Main.dc.html` is its first board, the other boards sit beside it, and `canvas.json` holds the board titles and notes. Each decision file lists the canvas's open owner questions, drawn as option A.
