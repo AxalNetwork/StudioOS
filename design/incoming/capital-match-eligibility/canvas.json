@@ -1,0 +1,13 @@
+{"v":3,"createdOnFiles":{"v":1,"at":"2026-12-15T19:40:00Z"},"title":"Capital relationships · Match eligibility by route (#10624)","launch":{"view":"canvas"},"pages":[],"boards":{
+"Main.dc.html":{"x":0,"y":0,"w":1440,"h":1050,"title":"MEL-01 · Match · eligibility by route (desktop 1440)"},
+"MEL-02.dc.html":{"x":1520,"y":0,"w":1440,"h":850,"title":"MEL-02 · Why this route fits · rule against your input"},
+"MEL-03.dc.html":{"x":3040,"y":0,"w":1440,"h":730,"title":"MEL-03 · The most useful missing fact"},
+"MEL-04.dc.html":{"x":4560,"y":0,"w":1440,"h":620,"title":"MEL-04 · No fit and conflicting sources"},
+"MEL-05.dc.html":{"x":6080,"y":0,"w":1440,"h":730,"title":"MEL-05 · What would enter paid ranking (before any charge)"},
+"MEL-06.dc.html":{"x":1520,"y":1170,"w":1240,"h":1480,"title":"MEL-06 · States · light, with a dark band"},
+"MEL-07.dc.html":{"x":2840,"y":1170,"w":1330,"h":1900,"title":"MEL-07 · Phone 390 flow · light and dark"},
+"MEL-08.dc.html":{"x":4250,"y":1170,"w":1440,"h":1050,"title":"MEL-08 · Dark · MEL-01 at 1440"},
+"MEL-09.dc.html":{"x":5770,"y":1170,"w":1240,"h":870,"title":"MEL-09 · Focus order, keyboard, screen reader and data contracts"},
+"MEL-10.dc.html":{"x":7090,"y":1170,"w":1440,"h":1320,"title":"MEL-10 · Dark · MEL-04 and MEL-05 at 1440"}
+},"order":["Main.dc.html","MEL-02.dc.html","MEL-03.dc.html","MEL-04.dc.html","MEL-05.dc.html","MEL-06.dc.html","MEL-07.dc.html","MEL-08.dc.html","MEL-09.dc.html","MEL-10.dc.html"],"notes":{
+"brief":{"x":0,"y":1170,"w":720,"text":"#10624 · extends Capital relationships › Match (CRL7, D1190/D7749). Each route is compared with a dated rule and sorted into one of five classes: Reviewable match, Requirement mismatch, Outside preference, Needs information, Conflicting sources. Headquarters never stands in for investment geography. First cheque is shown apart from lifetime support. Evaluation is free; nothing ranks, spends or contacts anyone without a separate authorization (#10481). ◇ marks data not on main: versioned route rules (intake, region, dates and timezone, first cheque, lifecycle capacity, instruments, exceptions), the classification and the next question. ⚑ marks an owner question, drawn as option A. MEL-07 is the 390 flow in light and dark. Dark boards: MEL-08 is MEL-01, MEL-10 is MEL-04 and MEL-05 (no fit, conflict, shortlist, authorization, blocked), and MEL-06 ends with a dark band for Not recorded, Unreadable, Denied and Stale. Boards are MEL so they cannot collide with CRL numbers other work may add. Every fund, programme and figure is fictional.","fill":"orange"}},"designSystems":[]}
