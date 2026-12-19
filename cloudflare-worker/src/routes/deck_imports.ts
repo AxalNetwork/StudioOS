@@ -43,7 +43,7 @@ import { refuse } from '../util/refusal';
 import type { RouteMount } from '../util/routeRegistry';
 import { AI_SURFACE } from '../services/aiSurfaces';
 import { flagsFor, notSwitchedOn } from '../services/featureFlags';
-import { extractDeck } from '../services/deckExtract';
+import { extractDeck, type ExtractionCoverage } from '../services/deckExtract';
 import { outlineFromDocument } from '../services/decks/documentOutline';
 import { FAST_PATH_AUDIENCE, LENGTH_IDS, type Audience } from '../services/decks/newDeck';
 import { AUDIENCES } from '../services/decks/slideModel';
@@ -124,6 +124,7 @@ deckImports.post('/imports', async (c) => {
   let source: 'paste' | 'docx' | 'pdf' | 'pptx';
   let audience: Audience | null | 'bad';
   let markdown = '';
+  let coverage: ExtractionCoverage | null = null;
   let bytes: Uint8Array | null = null;
   if (String(c.req.header('content-type') || '').startsWith('multipart/form-data')) {
     const form = await c.req.formData().catch(() => null);
@@ -174,6 +175,7 @@ deckImports.post('/imports', async (c) => {
     if (got.status === 'failed') return refuse(c, 422, { code: 'unreadable', message: IMPORT_REFUSALS.unreadable });
     if (got.status === 'empty') return refuse(c, 422, { code: 'empty', message: IMPORT_REFUSALS.empty });
     markdown = got.markdown;
+    coverage = got.coverage ?? null;
   }
   const doc = outlineFromDocument(markdown);
   if (!doc.counts.sections) return refuse(c, 422, { code: 'empty', message: IMPORT_REFUSALS.empty });
@@ -187,7 +189,9 @@ deckImports.post('/imports', async (c) => {
   const written = await proposalRow(c.env, id);
   return c.json({
     kind: 'outline', source, proposal: rowToProposal(written), proposal_hash: await proposalHash(written),
-    outline: { rows: doc.rows, proposed_by: 'Your document' }, counts: doc.counts,
+    // D10449: the extraction's coverage beside the outline's counts, so the outline step can say a document was cut;
+    // null for a pasted outline or when it was not measured.
+    outline: { rows: doc.rows, proposed_by: 'Your document' }, counts: { ...doc.counts, coverage },
   }, 201);
 });
 

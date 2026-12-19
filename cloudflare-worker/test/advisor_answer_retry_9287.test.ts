@@ -68,15 +68,15 @@ function binding(db: any, faults: Faults = {}) {
           if (routed) stats.writes += 1;
           return out;
         };
-        const api: any = {
+        const make = (st: any): any => { const api: any = {
           sql,
-          bind(...a: any[]) { st.bind(...a); return api; },
+          bind(...a: any[]) { return make(st.bind(...a)); },
           all: wrap(() => st.all()),
           first: wrap((col?: string) => st.first(col)),
           run: wrap(() => st.run()),
           runSync: () => st.runSync(),
         };
-        return api;
+        return api; }; return make(st);
       },
       async batch(stmts: any[]) {
         if (f.batch && /INSERT INTO advisor_answers/.test(stmts[0]?.sql || '')) { f.batch = false; throw new Error('synthetic batch failure'); }

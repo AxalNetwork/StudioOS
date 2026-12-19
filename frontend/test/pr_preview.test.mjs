@@ -240,7 +240,9 @@ test('resolve: D4130 and the other refusals deploy nothing', async () => {
   assert.equal(await none({ pr: { user: { login: 'dependabot[bot]' } } }), 'none');
   assert.equal(await none({ pr: { head: { sha: SHA, ref: 'other', repo: { full_name: 'AxalNetwork/StudioOS' } } } }), 'none', 'the PR must be this run\'s branch');
   assert.equal(await none({ artifacts: [] }), 'none', 'no artifact, nothing to deploy');
-  await assert.rejects(resolveWith({ artifacts: [{ id: 5, name: 'pr-preview-docs', expired: false, size_in_bytes: 3e8, workflow_run: { id: 99 } }] }), /cap/);
+  await assert.rejects(resolveWith({ artifacts: [{ id: 5, name: 'pr-preview-docs', expired: false, size_in_bytes: 3e8, workflow_run: { id: 99, head_sha: SHA } }] }), /cap/);
+  // D10262: an artifact that does not name its run's commit is not taken on trust.
+  await assert.rejects(resolveWith({ artifacts: [{ id: 5, name: 'pr-preview-docs', expired: false, size_in_bytes: 10, workflow_run: { id: 99 } }] }), /another commit/);
   await assert.rejects(resolveWith({ artifacts: [{ id: 5, name: 'pr-preview-docs', expired: false, size_in_bytes: 10, workflow_run: { id: 99, head_sha: 'c'.repeat(40) } }] }), /another commit/);
 });
 

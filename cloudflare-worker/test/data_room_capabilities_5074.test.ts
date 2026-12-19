@@ -76,6 +76,7 @@ function freshDb() {
   addColumnsFrom(db, stripForeignKeys(MIG('202611152333_6073_data_room_trash.sql')), 'data_room_files');
   db.exec(stripForeignKeys(splitStatements(MIG('463_raise_record_stores.sql')).find((s: string) => s.includes('CREATE TABLE IF NOT EXISTS data_room_file_versions'))));
   db.exec(stripForeignKeys(MIG595.slice(0, MIG595.indexOf('INSERT OR IGNORE'))));
+  db.exec(stripForeignKeys(MIG('202612151032_9790_deck_share_access_requests.sql'))); // D9790: the deck_share source and its link column
   withGrantFolders(db);
 
   const u = db.prepare('INSERT INTO users (id, role, founder_id, name, email) VALUES (?,?,?,?,?)');

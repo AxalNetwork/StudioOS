@@ -252,6 +252,10 @@ export async function learningEvents(env: Env, userId: number, fromIso: string, 
   return out;
 }
 
+/** One sweep reads live candidates in keyset pages; a fuller backlog is logged, never silently skipped. */
+const REMINDER_SWEEP_PAGE_SIZE = 500;
+const REMINDER_SWEEP_MAX_PAGES = 20;
+
 /**
  * The reminder sweep (cron): for each planned item with a reminder, each
  * occurrence whose reminder time falls in (now - window, now] is sent once
@@ -259,25 +263,46 @@ export async function learningEvents(env: Env, userId: number, fromIso: string, 
  */
 export async function sendPlanReminders(env: Env, nowMs = Date.now(), windowMs = 5 * 60_000): Promise<number> {
   const horizon = new Date(nowMs + 7 * DAY_MS).toISOString();
-  const rows = await env.DB.prepare(
-    `SELECT * FROM learning_plan_items WHERE remind_min_before IS NOT NULL AND status = 'planned' AND starts_at < ?
-       AND (repeat != 'none' OR starts_at >= ?) LIMIT 1000`,
-  ).bind(horizon, new Date(nowMs - windowMs).toISOString()).all<PlanRow>();
+  const windowStart = new Date(nowMs - windowMs).toISOString();
+  const windowStartDay = windowStart.slice(0, 10);
   let sent = 0;
-  for (const row of (rows.results || []) as PlanRow[]) {
-    const lead = Number(row.remind_min_before) * 60_000;
-    for (const at of occurrences(row, new Date(nowMs - windowMs + lead).toISOString(), new Date(nowMs + lead + 1).toISOString())) {
-      const fireAt = Date.parse(at) - lead;
-      if (fireAt > nowMs || fireAt <= nowMs - windowMs) continue;
-      const claim = await env.DB.prepare('INSERT OR IGNORE INTO learning_plan_reminders (item_id, occurrence_at) VALUES (?, ?)').bind(row.id, at).run();
-      if (!Number((claim as any)?.meta?.changes ?? 0)) continue;
-      await notify(env, {
-        userId: row.user_id, type: 'learning_plan_reminder', category: 'calendar',
-        title: `Coming up: ${row.title_override || (row.item_kind === 'study_block' ? 'Study block' : 'your planned learning')}`,
-        body: `Planned for ${at.slice(11, 16)} UTC.`, link: '/learning/plan',
-      });
-      sent += 1;
+  let lastId = 0;
+  let visited = 0;
+  let pages = 0;
+  let truncated = false;
+  while (pages < REMINDER_SWEEP_MAX_PAGES) {
+    const rows = await env.DB.prepare(
+      `SELECT * FROM learning_plan_items WHERE remind_min_before IS NOT NULL AND status = 'planned' AND starts_at < ?
+         AND (repeat = 'none' AND starts_at >= ? OR repeat != 'none' AND (repeat_until IS NULL OR repeat_until >= ?))
+         AND id > ? ORDER BY id LIMIT ?`,
+    ).bind(horizon, windowStart, windowStartDay, lastId, REMINDER_SWEEP_PAGE_SIZE + 1).all<PlanRow>();
+    const batch = (rows.results || []) as PlanRow[];
+    const more = batch.length > REMINDER_SWEEP_PAGE_SIZE;
+    const page = more ? batch.slice(0, REMINDER_SWEEP_PAGE_SIZE) : batch;
+    pages += 1;
+    visited += page.length;
+    if (page.length) lastId = Number(page[page.length - 1].id);
+    for (const row of page) {
+      const lead = Number(row.remind_min_before) * 60_000;
+      for (const at of occurrences(row, new Date(nowMs - windowMs + lead).toISOString(), new Date(nowMs + lead + 1).toISOString())) {
+        const fireAt = Date.parse(at) - lead;
+        if (fireAt > nowMs || fireAt <= nowMs - windowMs) continue;
+        const claim = await env.DB.prepare('INSERT OR IGNORE INTO learning_plan_reminders (item_id, occurrence_at) VALUES (?, ?)').bind(row.id, at).run();
+        if (!Number((claim as any)?.meta?.changes ?? 0)) continue;
+        await notify(env, {
+          userId: row.user_id, type: 'learning_plan_reminder', category: 'calendar',
+          title: `Coming up: ${row.title_override || (row.item_kind === 'study_block' ? 'Study block' : 'your planned learning')}`,
+          body: `Planned for ${at.slice(11, 16)} UTC.`, link: '/learning/plan',
+        });
+        sent += 1;
+      }
     }
+    if (!more) {
+      truncated = false;
+      break;
+    }
+    truncated = true;
   }
+  if (truncated) console.warn(`[learningPlan] reminder sweep stopped after ${pages} pages (${visited} live candidates); more rows remain`);
   return sent;
 }

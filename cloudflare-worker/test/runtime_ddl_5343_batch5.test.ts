@@ -1,7 +1,7 @@
 /**
  * #5343 batch 5 (#4568 R2-04 follow-up): ten service bootstraps off blind runtime ALTERs.
  *
- *   services/deckReviewSchema.ts        the pitch deck reviewer (`deck_id`, `deck_version`)
+ *   services/deckReviewSchema.ts        the pitch deck reviewer (`deck_id`, `deck_version`, D10449's `extraction_coverage_json`)
  *   services/telegramSchema.ts          Telegram channels and posts (`signature`, `scheduled_by`)
  *   services/subscriptionPlans.ts       the plan catalog (`currency`, `native_amount`, `native_interval`)
  *   services/authorWebsites.ts          author profile fields
@@ -52,11 +52,11 @@ function isolate(db: DatabaseSync, fail?: (sql: string) => string | null) {
       seen(sql);
       try { return await f(); } catch (e) { log.errors.push(String((e as Error).message)); throw e; }
     };
-    const api: any = { bind: (...a: unknown[]) => { st.bind(...a); return api; } };
+    const make = (st: any): any => { const api: any = { bind: (...a: unknown[]) => make(st.bind(...a)) };
     api.run = track(() => st.run()); api.all = track(() => st.all()); api.first = (c?: string) => track(() => st.first(c))();
     // `batch` runs each statement synchronously (the network-profiles CREATE goes this way).
     api.runSync = () => { seen(sql); return st.runSync(); };
-    return api;
+    return api; }; return make(st);
   };
   const DB = {
     prepare: (sql: string) => wrap(sql, base.prepare(sql)),
@@ -107,7 +107,7 @@ const PRE_COLUMN_TABLES = `
 
 /** How many columns each bootstrap adds to a table that predates them. */
 const ADDED: Record<string, number> = {
-  deck_reviews: 2, telegram_channels: 1, telegram_posts: 1, subscription_plans: 3, author_websites: 4, partners: 4,
+  deck_reviews: 3, telegram_channels: 1, telegram_posts: 1, subscription_plans: 3, author_websites: 4, partners: 4,
   promo_codes: 13, network_profiles: 4, waitlist_signups: 5, articles: 5, section_83b_trackers: 5,
 };
 
@@ -137,7 +137,7 @@ test('#5343 batch 5: a database missing each column gets it once; the next isola
     const added = (t: string) => first.log.alters.filter((a) => a.includes(`ALTER TABLE ${t} `)).length;
     assert.deepEqual(Object.fromEntries(Object.keys(ADDED).map((t) => [t, added(t)])), ADDED);
     for (const [t, c] of [
-      ['deck_reviews', 'deck_version'], ['telegram_channels', 'signature'], ['telegram_posts', 'scheduled_by'],
+      ['deck_reviews', 'deck_version'], ['deck_reviews', 'extraction_coverage_json'], ['telegram_channels', 'signature'], ['telegram_posts', 'scheduled_by'],
       ['subscription_plans', 'native_interval'], ['author_websites', 'photo_url'], ['partners', 'directory_decided_by'],
       ['promo_codes', 'replaced_by'], ['promo_codes', 'first_purchase_only'], ['network_profiles', 'archived_at'],
       ['waitlist_signups', 'promoted_interview_id'], ['articles', 'approved_by'], ['section_83b_trackers', 'tax_return_copy_at'],

@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>EAX-08 Focus order, keyboard and screen reader</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#6d28d9;text-underline-offset:2px}a:hover{color:#7c3aed}
+h1,h2,h3,p,ol,ul{margin:0;padding:0}ol,ul{list-style:none}
+.mo{font-family:'Roboto Mono',monospace}
+.eye{font:700 10px 'Roboto Mono',monospace;letter-spacing:.07em;text-transform:uppercase;color:#5f5a68}
+.cs{background:#ffffff;border:1px solid #e4e2ea;border-radius:12px;padding:16px 18px;display:flex;flex-direction:column;gap:10px;box-sizing:border-box;min-width:0}
+.fo{display:grid;grid-template-columns:24px minmax(0,1fr);gap:8px;align-items:start;font-size:12.5px;line-height:1.45}
+.n{display:grid;place-items:center;width:22px;height:22px;border-radius:999px;background:#7c3aed;color:#fff;font:700 11px 'Roboto Mono',monospace}
+.k{display:inline-block;padding:0 5px;border:1px solid #c9c5d3;border-bottom-width:2px;border-radius:4px;font:700 11px 'Roboto Mono',monospace;background:#f8f7fb}
+.sr{font:500 12px 'Roboto Mono',monospace;color:#18181b;background:#f4f0fe;border:1px solid #ddd2fb;border-radius:8px;padding:7px 9px;line-height:1.5}
+</style>
+</helmet>
+<div style="width:1440px;height:800px;overflow:hidden;box-sizing:border-box;background:#f4f3f7;color:#18181b;font-family:'Space Grotesk',system-ui,sans-serif;font-size:13px;line-height:1.45;padding:40px 44px;display:flex;flex-direction:column;gap:20px">
+  <div style="display:flex;flex-direction:column;gap:6px;max-width:1100px">
+    <span class="eye">EAX-08 · applies to every flow board, light and dark, 1440 and 390</span>
+    <h1 style="font-size:26px;font-weight:800;letter-spacing:-.02em">Focus order, keyboard and screen-reader feedback</h1>
+    <p style="font-size:13.5px;color:#5f5a68">The dark boards mount the light ones, so one order serves both. Phones keep the same order with the menu button first and Back in place of Close.</p>
+  </div>
+
+  <div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px">
+    <section class="cs" aria-labelledby="a1">
+      <h2 id="a1" style="font-size:15px;font-weight:800"><a href="Main.dc.html">EAX-01</a> · <a href="EAX11.dc.html">11</a> · <a href="EAX21.dc.html">21</a> · <a href="EAX31.dc.html">31</a></h2>
+      <p class="eye">Market Intel</p>
+      <ol style="display:flex;flex-direction:column;gap:6px">
+        <li class="fo"><span class="n">1</span><span>Venture, sidebar rows, search, notifications, account</span></li>
+        <li class="fo"><span class="n">2</span><span>Breadcrumb, then <b>Why I have access</b> (<span class="mo">aria-expanded</span>)</span></li>
+        <li class="fo"><span class="n">3</span><span>Founder lens table, Export research, Citations list</span></li>
+        <li class="fo"><span class="n">4</span><span>Panel: sources list, timeline list, Refresh</span></li>
+        <li class="fo"><span class="n">5</span><span>See billing and orders, Ask support</span></li>
+        <li class="fo"><span class="n">6</span><span>Eadwyn</span></li>
+      </ol>
+      <p style="font-size:12.5px"><span class="k">Enter</span> <span class="k">Space</span> open or close the panel; focus stays on the button.</p>
+      <p class="sr">“Why I have access, expanded. Available today. Two sources. Spin-Out Lab licence ends 31 December 2026.”</p>
+    </section>
+    <section class="cs" aria-labelledby="a2">
+      <h2 id="a2" style="font-size:15px;font-weight:800"><a href="EAX02.dc.html">EAX-02</a> · <a href="EAX12.dc.html">12</a> · <a href="EAX22.dc.html">22</a> · <a href="EAX32.dc.html">32</a></h2>
+      <p class="eye">Billing and orders</p>
+      <ol style="display:flex;flex-direction:column;gap:6px">
+        <li class="fo"><span class="n">1</span><span>Shell, breadcrumb, Change plan</span></li>
+        <li class="fo"><span class="n">2</span><span>Account sections, current one marked</span></li>
+        <li class="fo"><span class="n">3</span><span>Why I have access: the chart is one image with a text summary; the sources table follows</span></li>
+        <li class="fo"><span class="n">4</span><span>Refresh, See usage</span></li>
+        <li class="fo"><span class="n">5</span><span>Each order row's action; Invoice PDF is reachable and says why it is blocked</span></li>
+      </ol>
+      <p class="sr">“Invoice PDF, dimmed. Another party paid; their invoice isn't shown to you.”</p>
+    </section>
+    <section class="cs" aria-labelledby="a3">
+      <h2 id="a3" style="font-size:15px;font-weight:800"><a href="EAX03.dc.html">EAX-03</a> · <a href="EAX13.dc.html">13</a> · <a href="EAX23.dc.html">23</a> · <a href="EAX33.dc.html">33</a></h2>
+      <p class="eye">Where this charge came from</p>
+      <ol style="display:flex;flex-direction:column;gap:6px">
+        <li class="fo"><span class="n">1</span><span>Focus moves to the drawer heading on open</span></li>
+        <li class="fo"><span class="n">2</span><span>Close, then the reconciliation figures</span></li>
+        <li class="fo"><span class="n">3</span><span>Timeline as an ordered list, date read first</span></li>
+        <li class="fo"><span class="n">4</span><span>Ask support, Download invoice</span></li>
+      </ol>
+      <p style="font-size:12.5px"><span class="k">Tab</span> stays inside the drawer. <span class="k">Esc</span> closes it and returns focus to that row's “Where this charge came from”.</p>
+      <p class="sr">“Credit settled, 9 December 2026, minus 4 euros. Refund requested 2 December.”</p>
+    </section>
+    <section class="cs" aria-labelledby="a4">
+      <h2 id="a4" style="font-size:15px;font-weight:800"><a href="EAX04.dc.html">EAX-04</a> · <a href="EAX05.dc.html">05</a> · <a href="EAX14.dc.html">14</a> · <a href="EAX24.dc.html">24</a> · <a href="EAX34.dc.html">34</a></h2>
+      <p class="eye">Ask support and Request sent</p>
+      <ol style="display:flex;flex-direction:column;gap:6px">
+        <li class="fo"><span class="n">1</span><span>Dialog heading, reference</span></li>
+        <li class="fo"><span class="n">2</span><span>About, then What looks wrong: radio groups, arrow keys move within</span></li>
+        <li class="fo"><span class="n">3</span><span>Details field with its hint</span></li>
+        <li class="fo"><span class="n">4</span><span>Cancel, Send request</span></li>
+        <li class="fo"><span class="n">5</span><span>On send, focus moves to “Request sent” (<a href="EAX15.dc.html">15</a>, <a href="EAX25.dc.html">25</a>, <a href="EAX35.dc.html">35</a>)</span></li>
+      </ol>
+      <p class="sr">“Request sent. Reference S R 8 K 2 Q 41.”</p>
+    </section>
+  </div>
+
+  <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px">
+    <section class="cs" aria-labelledby="b1">
+      <h2 id="b1" style="font-size:15px;font-weight:800">Live regions</h2>
+      <ul style="display:flex;flex-direction:column;gap:6px;font-size:12.5px">
+        <li><b>Polite:</b> loading, loaded, refreshed, stale, retrying, request sent</li>
+        <li><b>Assertive:</b> none; an unavailable or unreadable source is announced politely with its next step</li>
+        <li>Each announcement says the state word the chip shows (<a href="EAX06.dc.html">EAX-06</a>)</li>
+      </ul>
+    </section>
+    <section class="cs" aria-labelledby="b2">
+      <h2 id="b2" style="font-size:15px;font-weight:800">Masking for assistive tech</h2>
+      <p style="font-size:12.5px">Another payer is read as “Paid by another party, details hidden”. No hidden text carries a name, email or card fragment for screen readers either.</p>
+    </section>
+    <section class="cs" aria-labelledby="b3">
+      <h2 id="b3" style="font-size:15px;font-weight:800">Targets and contrast</h2>
+      <p style="font-size:12.5px">Phone targets are at least 44 px. Text is 4.5:1 or more in both themes; states never rely on colour, each has a word, a glyph and a border shape.</p>
+    </section>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":800}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

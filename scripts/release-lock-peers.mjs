@@ -15,9 +15,9 @@
 import { appendFileSync } from 'node:fs';
 import { setTimeout as delay } from 'node:timers/promises';
 import {
-  WORKFLOW_FILE,
   deployRunning,
   peers,
+  readPeerRuns,
   rollbackModeAfterPeers,
   waitForRollbacks,
 } from './lib/releaseLockPeers.mjs';
@@ -32,17 +32,9 @@ async function readRuns({ token, repo }) {
     if (!response.ok) throw new Error(`GitHub read failed (${response.status}).`);
     return response.json();
   };
-  // The newest runs of this workflow; a run with a job still to finish is not `completed`.
-  const listed = await get(`/actions/workflows/${WORKFLOW_FILE}/runs?per_page=50`);
-  if (!Array.isArray(listed?.workflow_runs)) throw new Error('Runs unreadable.');
-  const open = listed.workflow_runs.filter((r) => r?.status !== 'completed');
-  const runs = [];
-  for (const run of open) {
-    const jobs = await get(`/actions/runs/${run.id}/jobs?filter=latest&per_page=100`);
-    if (!Array.isArray(jobs?.jobs)) throw new Error('Jobs unreadable.');
-    runs.push({ id: run.id, jobs: jobs.jobs });
-  }
-  return runs;
+  // Every unfinished run, by status and to the last page (D10496); a short
+  // or malformed listing throws, which the callers treat as unreadable.
+  return readPeerRuns(get);
 }
 
 async function main(mode) {

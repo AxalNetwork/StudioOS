@@ -227,21 +227,40 @@ export function shareSlides(slides: unknown, include: ShareInclude, gates: Share
  * proof route is asked for must be in this set.
  */
 export function sharedProofRefs(slides: unknown, include: ShareInclude, gates: ShareGates = NO_GATES): Set<string> {
-  const refs = new Set<string>();
-  if (!include.evidence || !Array.isArray(slides)) return refs;
-  const add = (b: any) => { const r = proofRefOf(b); if (r) refs.add(r); };
-  const addAll = (x: any) => {
-    add(x?.binding);
-    for (const sr of Array.isArray(x?.series) ? x.series : []) add(sr?.binding);
-    for (const row of Array.isArray(x?.rows) ? x.rows : []) for (const cell of Array.isArray(row) ? row : []) add(cell?.binding);
-  };
-  for (const s of slides as any[]) {
-    if (!s || typeof s !== 'object' || (!include.sources && s.appendix)) continue;
-    add(s.binding);
-    for (const f of Array.isArray(s.fields) ? s.fields : []) if (fieldKept(f, include, gates, isTemplateSlide(s))) add(f.binding);
-    for (const b of Array.isArray(s.blocks) ? s.blocks : []) { const kept = blockKept(b, include, gates); if (kept) addAll(kept); }
-  }
-  return refs;
+  return new Set(sharedProofFigures(slides, include, gates).map((f) => f.ref));
+}
+
+/**
+ * D9790 (#9790) — each figure a link sends that carries a data-room citation,
+ * found by the same walk as `sharedProofRefs` (which is this list's refs):
+ * a card's own binding, a field, a block, a chart series or a table cell.
+ * `card_index` is the card's place in the version (the master's order),
+ * `key` the field's key or the block's id (null for a card's own binding, or a
+ * block with no id). Two figures citing one page are two entries. Empty with
+ * `evidence` off.
+ */
+export type ProofFigure = { ref: string; card_index: number; card_uid: string | null; part: 'card' | 'field' | 'block' | 'series' | 'cell'; key: string | null };
+export function sharedProofFigures(slides: unknown, include: ShareInclude, gates: ShareGates = NO_GATES): ProofFigure[] {
+  const out: ProofFigure[] = [];
+  if (!include.evidence || !Array.isArray(slides)) return out;
+  (slides as any[]).forEach((s, card_index) => {
+    if (!s || typeof s !== 'object' || (!include.sources && s.appendix)) return;
+    const card_uid = typeof s.uid === 'string' ? s.uid : null;
+    const add = (binding: any, part: ProofFigure['part'], key: unknown) => {
+      const ref = proofRefOf(binding);
+      if (ref) out.push({ ref, card_index, card_uid, part, key: typeof key === 'string' && key ? key : null });
+    };
+    add(s.binding, 'card', null);
+    for (const f of Array.isArray(s.fields) ? s.fields : []) if (fieldKept(f, include, gates, isTemplateSlide(s))) add(f.binding, 'field', f.key);
+    for (const b of Array.isArray(s.blocks) ? s.blocks : []) {
+      const kept = blockKept(b, include, gates);
+      if (!kept) continue;
+      add(kept?.binding, 'block', kept?.id);
+      for (const sr of Array.isArray(kept?.series) ? kept.series : []) add(sr?.binding, 'series', kept?.id);
+      for (const row of Array.isArray(kept?.rows) ? kept.rows : []) for (const cell of Array.isArray(row) ? row : []) add(cell?.binding, 'cell', kept?.id);
+    }
+  });
+  return out;
 }
 
 // ---------------------------------------------------------------------------

@@ -39,7 +39,9 @@ import { revokeAllGrants } from '../mcp/grants';
 import { likeNeedle } from '../util/likeSearch';
 import { activeAccountsInWeek, weekAxis } from '../services/activeAccounts';
 import { rollUpFundRow, ratioOrNull } from '../services/fundRollup';
-import { DECISION_WINDOW_DAYS, referralAges, type ReferralAges } from '../services/approvalAge';
+import {
+  applicationAges, DECISION_WINDOW_DAYS, referralAges, type ApplicationAges, type ReferralAges,
+} from '../services/approvalAge';
 import { readBranchAdminTickets, type BranchTicketsRead } from '../services/supportQueues';
 import {
   readSlaPolicyVersion, parseSlaPolicyCopy, applySlaPolicyCopy, type SlaPolicyVersionRead,
@@ -1559,11 +1561,12 @@ export async function branchFundsRegistry(env: Env): Promise<BranchAnswer<FundsR
  * (`services/approvalAge.ts`), so the median HQ prints for this branch is the
  * one this branch prints. Only durations travel: no submission id, account or
  * name. No secret, on `rpc/index.ts`'s rule for reads: "callable by any Worker
- * in the account" costs at most a list of anonymous hours.
+ * in the account" costs at most a list of anonymous hours. D10429 adds the LP
+ * and cohort application lanes' first-decision hours on the same terms.
  */
 export async function branchApprovalAges(
   env: Env,
-): Promise<BranchAnswer<{ window_days: number; referrals: ReferralAges }>> {
+): Promise<BranchAnswer<{ window_days: number; referrals: ReferralAges; applications: ApplicationAges[] }>> {
   const branch = requireBranch(env);
   const nowMs = Date.now();
   return {
@@ -1571,6 +1574,8 @@ export async function branchApprovalAges(
     as_of: new Date(nowMs).toISOString(),
     window_days: DECISION_WINDOW_DAYS,
     referrals: await referralAges(env, nowMs),
+    // D10429: LP and cohort first-decision hours, durations only.
+    applications: await applicationAges(env, nowMs),
   };
 }
 

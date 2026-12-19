@@ -54,6 +54,7 @@ function freshDb() {
   u.run(ADMIN, 'admin', 'Admin One', 'admin@example.test');
   u.run(FOUNDER, 'founder', 'Ada Graduate', 'ada@example.test');
   labEnrollmentSchema(db); // D4657: the activation writes the founder's enrollment
+  db.exec(readFileSync(new URL('../sql/migrations/202612151158_10429_approval_decision_events.sql', import.meta.url), 'utf8')); // D10429: and its decision event
   return db;
 }
 

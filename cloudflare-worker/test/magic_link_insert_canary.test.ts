@@ -43,10 +43,10 @@ test('concurrent and repeated ticks produce one canary request and its two exact
   const tick = <T>(v: T) => { t.mock.timers.tick(1); return v; };
   env.DB = { ...d1, batch: async (s: any) => tick(await d1.batch(s)), prepare: (sql: string) => {
     const st = d1.prepare(sql);
-    const wrap: any = { bind: (...a: unknown[]) => { st.bind(...a); return wrap; },
+    const make = (st: any): any => { const wrap: any = { bind: (...a: unknown[]) => make(st.bind(...a)),
       run: async () => tick(await st.run()), all: async () => tick(await st.all()), first: async (c?: string) => tick(await st.first(c)),
       runSync: () => st.runSync() };
-    return wrap;
+    return wrap; }; return make(st);
   } };
   const waits: Promise<unknown>[] = [];
   const ctx = { waitUntil: (work: Promise<unknown>) => waits.push(work), passThroughOnException() {} } as any;

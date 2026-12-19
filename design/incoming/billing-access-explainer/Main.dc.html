@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>EAX-01 Market Intel, why I have access</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:var(--vt,#6d28d9);text-underline-offset:2px}a:hover{color:var(--vi,#7c3aed)}
+h1,h2,h3,p,ol,ul,dl,dd,fieldset{margin:0;padding:0}ol,ul{list-style:none}fieldset{border:0}
+.mo{font-family:'Roboto Mono',monospace;font-variant-numeric:tabular-nums}
+.eye{font:700 10px 'Roboto Mono',monospace;letter-spacing:.07em;text-transform:uppercase;color:var(--mu)}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:32px;padding:0 13px;border-radius:9px;font:700 12.5px 'Space Grotesk',sans-serif;border:1px solid var(--hair2);background:var(--card);color:var(--ink);cursor:pointer;text-decoration:none;white-space:nowrap;box-sizing:border-box}
+.btn.p{background:#7c3aed;border-color:#7c3aed;color:#fff}.btn.t{background:transparent;border-color:transparent;color:var(--vt);padding:0 4px}
+.btn.x{background:var(--raised);border-style:dashed;color:var(--mu);cursor:not-allowed}
+.card{background:var(--card);border:1px solid var(--hair);border-radius:12px;padding:16px 18px;display:flex;flex-direction:column;gap:12px;min-width:0;box-sizing:border-box}
+.chip{display:inline-flex;align-items:center;gap:5px;padding:1px 8px;border-radius:999px;font:700 11.5px 'Space Grotesk',sans-serif;line-height:1.6;border:1px solid var(--hair2);background:var(--raised);color:var(--ink);white-space:nowrap}
+.chip.ok{background:var(--posBg);border-color:var(--posE);color:var(--pos)}.chip.am{background:var(--amBg);border-color:var(--amE);color:var(--amT)}
+.chip.r{background:var(--negBg);border-color:var(--negE);color:var(--neg)}.chip.ds{border-style:dashed}.chip.dt{border-style:dotted;border-width:2px}
+.mk{display:inline-flex;align-items:center;gap:4px;padding:0 6px;border-radius:5px;font:700 10.5px 'Roboto Mono',monospace;line-height:1.7;color:var(--vt);background:var(--lav);border:1px solid var(--lavE);white-space:nowrap}
+.nt{display:flex;gap:10px;align-items:flex-start;padding:11px 13px;border-radius:10px;font-size:12.5px;line-height:1.5;border:1px solid var(--hair);background:var(--raised)}
+.gl{font-size:12.5px;color:var(--mu);line-height:1.5}
+.sb{display:flex;align-items:center;min-height:34px;padding:0 12px;margin:0 8px;border-radius:9px;font-size:13px;font-weight:600;color:var(--ink);text-decoration:none}.sb[aria-current]{background:var(--lav);color:var(--vt);font-weight:800}
+.tbl{width:100%;border-collapse:collapse;font-size:12.5px;table-layout:fixed}.tbl th{text-align:left;font:700 10px 'Roboto Mono',monospace;letter-spacing:.07em;text-transform:uppercase;color:var(--mu);padding:8px 10px;border-bottom:1px solid var(--hair);white-space:nowrap}
+.tbl td{padding:10px;border-bottom:1px solid var(--hair);vertical-align:middle}.sk{display:block;border-radius:6px;background:var(--skel)}
+:focus-visible,.fv{outline:2px solid var(--vi);outline-offset:2px}input::placeholder,textarea::placeholder{color:var(--mu)}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+</style>
+</helmet>
+<div style="--bg:{{t.bg}};--card:{{t.card}};--raised:{{t.raised}};--ink:{{t.ink}};--mu:{{t.mu}};--hair:{{t.hair}};--hair2:{{t.hair2}};--vi:{{t.vi}};--vt:{{t.vt}};--lav:{{t.lav}};--lavE:{{t.lavE}};--pos:{{t.pos}};--posBg:{{t.posBg}};--posE:{{t.posE}};--neg:{{t.neg}};--negBg:{{t.negBg}};--negE:{{t.negE}};--amT:{{t.amT}};--amBg:{{t.amBg}};--amE:{{t.amE}};--skel:{{t.skel}};width:1440px;height:980px;overflow:hidden;position:relative;box-sizing:border-box;background:var(--bg);color:var(--ink);font-family:'Space Grotesk',system-ui,sans-serif;font-size:13px;line-height:1.45;display:grid;grid-template-columns:196px minmax(0,1fr) 44px">
+
+  <aside aria-label="Sidebar" style="background:var(--card);border-right:1px solid var(--hair);padding:14px 0;display:flex;flex-direction:column;gap:2px">
+    <div style="padding:4px 16px 12px;display:flex;align-items:center;gap:8px;font-weight:800;font-size:14px"><span aria-hidden="true" style="width:20px;height:20px;border-radius:6px;background:#7c3aed"></span>Axal VC</div>
+    <div style="padding:0 12px 10px"><button type="button" aria-haspopup="listbox" aria-label="Venture [Tidepool Labs], switch venture" style="width:100%;display:flex;justify-content:space-between;align-items:center;min-height:32px;padding:0 10px;border:1px solid var(--hair2);border-radius:8px;background:var(--card);color:var(--ink);font:600 12px 'Space Grotesk',sans-serif"><span>[Tidepool Labs]</span><span aria-hidden="true">▾</span></button></div>
+    <nav aria-label="Workspace" style="display:flex;flex-direction:column;gap:2px">
+      <a class="sb" href="https://axal.vc/studio">Studio</a>
+      <a class="sb" href="https://axal.vc/spinout-lab" aria-current="page">Spin-Out Lab</a>
+      <a class="sb" href="https://axal.vc/validate">Validate</a>
+      <a class="sb" href="https://axal.vc/build">Build</a>
+      <a class="sb" href="https://axal.vc/raise">Raise</a>
+      <a class="sb" href="https://axal.vc/grow">Grow</a>
+      <a class="sb" href="https://axal.vc/network">Network</a>
+      <a class="sb" href="https://axal.vc/research">Research</a>
+    </nav>
+  </aside>
+
+  <div style="display:flex;flex-direction:column;min-width:0">
+    <header style="height:52px;flex:none;box-sizing:border-box;border-bottom:1px solid var(--hair);background:var(--card);display:flex;align-items:center;justify-content:space-between;padding:0 30px;gap:14px">
+      <form role="search" style="display:flex;align-items:center;gap:8px;min-height:32px;padding:0 12px;border:1px solid var(--hair2);border-radius:7px;width:280px;box-sizing:border-box;color:var(--mu)"><svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"></circle><path d="M20 20l-3.5-3.5"></path></svg><label class="sr" for="q1">Search StudioOS</label><input id="q1" type="search" placeholder="Search StudioOS" style="border:0;background:transparent;font:500 12.5px 'Space Grotesk',sans-serif;color:var(--ink);flex:1;min-width:0"></form>
+      <div style="display:flex;align-items:center;gap:12px">
+        <button type="button" aria-label="Notifications" style="display:grid;place-items:center;width:34px;height:34px;border-radius:9px;border:1px solid var(--hair2);background:var(--card);color:var(--ink);padding:0"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"></path><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"></path></svg></button>
+        <button type="button" aria-label="Account menu, [Maya L.]" style="display:grid;place-items:center;width:32px;height:32px;border-radius:999px;border:0;background:var(--lav);color:var(--vt);font:700 10px 'Roboto Mono',monospace;padding:0">[ML]</button>
+      </div>
+    </header>
+
+    <main style="padding:20px 30px 28px;display:flex;flex-direction:column;gap:16px;min-width:0">
+      <nav aria-label="Breadcrumb" style="font-size:12px;color:var(--mu)"><a href="https://axal.vc/spinout-lab">Spin-Out Lab</a> <span aria-hidden="true">›</span> <span aria-current="page" style="color:var(--ink);font-weight:700">Market Intel</span></nav>
+      <div style="display:flex;justify-content:space-between;align-items:flex-end;gap:16px">
+        <div style="display:flex;flex-direction:column;gap:4px">
+          <h1 style="font-size:24px;font-weight:800;letter-spacing:-.02em">Market Intel</h1>
+          <p class="gl" style="font-size:13px">Founder lens · gap opportunities and sector picks for [Tidepool Labs].</p>
+        </div>
+        <div style="display:flex;align-items:center;gap:10px">
+          <span class="chip ok"><span aria-hidden="true">✓</span>Access: Validate + Build tools</span>
+          <button type="button" class="btn" aria-expanded="true" aria-controls="why" style="border-color:var(--lavE);background:var(--lav);color:var(--vt)">Why I have access <span aria-hidden="true">▾</span></button>
+        </div>
+      </div>
+
+      <div style="display:grid;grid-template-columns:minmax(0,1fr) 460px;gap:16px;align-items:start">
+        <div style="display:flex;flex-direction:column;gap:16px;min-width:0">
+        <section class="card" aria-labelledby="fl-h">
+          <div style="display:flex;justify-content:space-between;align-items:baseline;gap:10px"><h2 id="fl-h" style="font-size:15px;font-weight:800">Founder lens</h2><span class="mo gl">Period [2026-12] · computed [18 Dec 2026 06:00]</span></div>
+          <table class="tbl">
+            <thead><tr><th style="width:42%">Sector</th><th style="text-align:right">Demand</th><th style="text-align:right">Supply</th><th style="text-align:right">Gap</th></tr></thead>
+            <tbody>
+              <tr><td><b>[Sector A]</b></td><td class="mo" style="text-align:right">[71.0]</td><td class="mo" style="text-align:right">[52.5]</td><td class="mo" style="text-align:right;font-weight:700">[18.5]</td></tr>
+              <tr><td><b>[Sector B]</b></td><td class="mo" style="text-align:right">[64.2]</td><td class="mo" style="text-align:right">[55.0]</td><td class="mo" style="text-align:right;font-weight:700">[9.2]</td></tr>
+              <tr><td><b>[Sector C]</b></td><td class="mo" style="text-align:right">[58.8]</td><td class="mo" style="text-align:right">[57.1]</td><td class="mo" style="text-align:right;font-weight:700">[1.7]</td></tr>
+              <tr><td><b>[Sector D]</b></td><td class="mo" style="text-align:right;color:var(--mu)">—</td><td class="mo" style="text-align:right;color:var(--mu)">—</td><td style="text-align:right"><span class="chip dt"><span aria-hidden="true">—</span>Not recorded</span></td></tr>
+            </tbody>
+          </table>
+          <p class="gl">Sector D has no live source this period, so its gap is Not recorded, not zero.</p>
+          <div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="btn">Export research</button></div>
+        </section>
+        <section class="card" aria-labelledby="ci-h">
+          <div style="display:flex;justify-content:space-between;align-items:baseline;gap:10px"><h2 id="ci-h" style="font-size:15px;font-weight:800">Citations</h2><span class="mo gl">Latest recompute · [18 Dec 2026 06:00]</span></div>
+          <ul style="display:flex;flex-direction:column">
+            <li style="display:grid;grid-template-columns:110px minmax(0,1fr) auto;gap:12px;padding:9px 0;border-top:1px solid var(--hair)"><span class="mo gl">[Sector A]</span><span>[Source title one]</span><span class="mo gl">[12 Dec 2026]</span></li>
+            <li style="display:grid;grid-template-columns:110px minmax(0,1fr) auto;gap:12px;padding:9px 0;border-top:1px solid var(--hair)"><span class="mo gl">[Sector B]</span><span>[Source title two]</span><span class="mo gl">[10 Dec 2026]</span></li>
+            <li style="display:grid;grid-template-columns:110px minmax(0,1fr) auto;gap:12px;padding:9px 0;border-top:1px solid var(--hair)"><span class="mo gl">[Sector C]</span><span>[Source title three]</span><span class="mo gl">[4 Dec 2026]</span></li>
+          </ul>
+          <p class="gl">Your access to this tool is explained in the panel beside it; nothing here changes when a source ends.</p>
+        </section>
+        </div>
+
+        <section id="why" class="card" aria-labelledby="why-h" style="gap:14px;border-color:var(--lavE)">
+          <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px">
+            <div style="display:flex;flex-direction:column;gap:4px"><h2 id="why-h" style="font-size:16px;font-weight:800">Why I have access</h2><p class="gl">The founder lens needs the Validate + Build plan or higher.</p></div>
+            <span class="mk"><span aria-hidden="true">◆</span>#10656</span>
+          </div>
+          <div class="nt" role="status" style="background:var(--posBg);border-color:var(--posE)"><span aria-hidden="true" style="color:var(--pos);font-weight:800">✓</span><div><b>Available today, <span class="mo">[18 Dec 2026]</span></b><br><span>Two sources give you access. One ends on <span class="mo">[31 Dec 2026]</span>; your subscription keeps access after that.</span></div></div>
+          <ul aria-label="Sources" style="display:flex;flex-direction:column;gap:8px">
+            <li style="border:1px solid var(--hair);border-radius:10px;padding:10px 12px;display:flex;flex-direction:column;gap:3px">
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><b>Subscription · Validate + Build</b><span class="chip ok"><span aria-hidden="true">✓</span>Active</span></div>
+              <span class="mo gl">[1 Sep 2026] → renews [1 Jan 2027]</span>
+              <span class="gl">Paid by you · monthly</span>
+            </li>
+            <li style="border:1px solid var(--hair);border-radius:10px;padding:10px 12px;display:flex;flex-direction:column;gap:3px">
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><b>Spin-Out Lab licence · [Cohort 4]</b><span class="chip am"><span aria-hidden="true">◷</span>Ends [31 Dec 2026]</span></div>
+              <span class="mo gl">[15 Oct 2026] → [31 Dec 2026]</span>
+              <span class="gl" style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">Paid by another party <span class="chip dt"><span aria-hidden="true">◌</span>Details hidden</span></span>
+              <span class="gl" style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">Validate + Build tools only, never Raise + Grow tools <span class="mk"><span aria-hidden="true">◆</span>#5059</span></span>
+            </li>
+          </ul>
+          <div style="display:flex;flex-direction:column;gap:8px">
+            <h3 class="eye">Dated timeline</h3>
+            <ol aria-label="Access timeline" style="display:flex;flex-direction:column;gap:0">
+              <li style="display:grid;grid-template-columns:104px 14px minmax(0,1fr);gap:8px;padding:5px 0"><span class="mo gl">[1 Sep 2026]</span><span aria-hidden="true" style="width:9px;height:9px;margin-top:5px;border-radius:999px;background:var(--pos)"></span><span>Subscription started</span></li>
+              <li style="display:grid;grid-template-columns:104px 14px minmax(0,1fr);gap:8px;padding:5px 0"><span class="mo gl">[15 Oct 2026]</span><span aria-hidden="true" style="width:9px;height:9px;margin-top:5px;border-radius:999px;background:var(--amT)"></span><span>Spin-Out Lab licence started · two sources overlap</span></li>
+              <li aria-current="date" style="display:grid;grid-template-columns:104px 14px minmax(0,1fr);gap:8px;padding:5px 6px;margin:0 -6px;border-radius:8px;background:var(--lav)"><span class="mo" style="font-size:12.5px;font-weight:700;color:var(--vt)">[18 Dec 2026]</span><span aria-hidden="true" style="width:9px;height:9px;margin-top:5px;border-radius:2px;background:var(--vt)"></span><span><b>Today</b> · both sources active</span></li>
+              <li style="display:grid;grid-template-columns:104px 14px minmax(0,1fr);gap:8px;padding:5px 0"><span class="mo gl">[31 Dec 2026]</span><span aria-hidden="true" style="width:9px;height:9px;margin-top:5px;border-radius:999px;border:2px solid var(--amT);box-sizing:border-box"></span><span>Licence ends · subscription keeps access</span></li>
+              <li style="display:grid;grid-template-columns:104px 14px minmax(0,1fr);gap:8px;padding:5px 0"><span class="mo gl">[1 Jan 2027]</span><span aria-hidden="true" style="width:9px;height:9px;margin-top:5px;border-radius:999px;border:2px solid var(--pos);box-sizing:border-box"></span><span>Subscription renews</span></li>
+            </ol>
+          </div>
+          <dl style="display:grid;grid-template-columns:120px minmax(0,1fr);gap:6px 10px;padding-top:10px;border-top:1px solid var(--hair);font-size:12.5px">
+            <dt class="gl">Governing policy</dt><dd style="display:flex;align-items:center;gap:6px;flex-wrap:wrap"><span>[Access policy v3] · effective <span class="mo">[1 Oct 2026]</span></span><span class="mk"><span aria-hidden="true">◆</span>#4653</span></dd>
+            <dt class="gl">Read</dt><dd style="display:flex;align-items:center;gap:6px"><span class="mo">As of [18 Dec 2026 09:40]</span><button type="button" class="btn t" style="min-height:24px">Refresh</button></dd>
+          </dl>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+            <a class="btn p" href="{{l.billing}}">See billing and orders</a>
+            <a class="btn t" href="{{l.support}}">Something looks wrong? Ask support</a>
+          </div>
+        </section>
+      </div>
+    </main>
+  </div>
+
+  <aside aria-label="Eadwyn" style="border-left:1px solid var(--hair);background:var(--card);display:flex;flex-direction:column;align-items:center;gap:12px;padding:16px 0">
+    <button type="button" aria-label="Open Eadwyn" style="display:grid;place-items:center;width:28px;height:28px;border-radius:9px;background:#7c3aed;color:#fff;border:0;font:800 13px 'Space Grotesk',sans-serif;padding:0">E</button>
+    <span aria-hidden="true" style="writing-mode:vertical-rl;transform:rotate(180deg);font:700 10px 'Roboto Mono',monospace;letter-spacing:.07em;text-transform:uppercase;color:var(--mu)">Eadwyn</span>
+  </aside>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","default":"light","options":["light","dark"]},"$preview":{"width":1440,"height":980}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const dark = (this.props.theme ?? 'light') === 'dark';
+    const L = { bg: '#f4f3f7', card: '#ffffff', raised: '#f8f7fb', ink: '#18181b', mu: '#5f5a68', hair: '#e4e2ea', hair2: '#c9c5d3', vi: '#7c3aed', vt: '#6d28d9', lav: '#f4f0fe', lavE: '#ddd2fb', pos: '#047857', posBg: '#ecfdf5', posE: '#a7f3d0', neg: '#b91c1c', negBg: '#fef2f2', negE: '#fecaca', amT: '#92400e', amBg: '#fffbeb', amE: '#fcd34d', skel: '#ececf1' };
+    const D = { bg: '#0b1220', card: '#111827', raised: '#1f2937', ink: '#e5e7eb', mu: '#a3aab6', hair: '#374151', hair2: '#4b5563', vi: '#a78bfa', vt: '#c4b5fd', lav: 'rgba(167,139,250,.14)', lavE: 'rgba(167,139,250,.45)', pos: '#34d399', posBg: 'rgba(52,211,153,.1)', posE: 'rgba(52,211,153,.4)', neg: '#f87171', negBg: 'rgba(248,113,113,.1)', negE: 'rgba(248,113,113,.45)', amT: '#fcd34d', amBg: 'rgba(245,158,11,.1)', amE: 'rgba(245,158,11,.45)', skel: '#1f2937' };
+    const l = dark
+      ? { main: 'EAX11.dc.html', billing: 'EAX12.dc.html', charge: 'EAX13.dc.html', support: 'EAX14.dc.html', sent: 'EAX15.dc.html' }
+      : { main: 'Main.dc.html', billing: 'EAX02.dc.html', charge: 'EAX03.dc.html', support: 'EAX04.dc.html', sent: 'EAX05.dc.html' };
+    return { t: dark ? D : L, l };
+  }
+}
+</script>
+</body>
+</html>
