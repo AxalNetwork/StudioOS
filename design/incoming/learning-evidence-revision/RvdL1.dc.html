@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Case v1 · unaided answer</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#6d28d9}a:hover{color:#5b21b6}
+.lt{--bg:#f4f3f7;--card:#ffffff;--raised:#f8f7fb;--ink:#18181b;--mu:#5f5a6b;--hair:#e4e2ea;--hair2:#bdb8c8;--vi:#7c3aed;--vt:#6d28d9;--lav:#f4f0fe;--lavE:#b9a3f3;--pos:#047857;--posBg:#ecfdf5;--neg:#b91c1c;--negBg:#fef2f2;--amT:#92400e;--amBg:#fffbeb;--amE:#d97706}
+.dk{--bg:#0b1220;--card:#111827;--raised:#1f2937;--ink:#e5e7eb;--mu:#a3abb8;--hair:#374151;--hair2:#6b7280;--vi:#a78bfa;--vt:#c4b5fd;--lav:#221d3f;--lavE:#7c6bc4;--pos:#34d399;--posBg:#0f2a24;--neg:#f87171;--negBg:#2a1416;--amT:#fcd34d;--amBg:#2a2210;--amE:#f59e0b}
+.cv{font-family:'Space Grotesk',system-ui,sans-serif;background:var(--bg);color:var(--ink);font-size:13px;line-height:1.45;font-variant-numeric:tabular-nums;overflow:hidden;box-sizing:border-box;position:relative}
+.cv *{box-sizing:border-box}.cv h1,.cv h2,.cv h3,.cv p,.cv ul,.cv ol,.cv dl,.cv dd,.cv figure,.cv fieldset{margin:0;padding:0}.cv ul,.cv ol{list-style:none}.cv fieldset{border:0}
+.cv a{color:var(--vt);text-decoration:none;font-weight:700}.cv :focus-visible,.cv .fv{outline:2px solid var(--vi);outline-offset:2px}
+.mo{font-family:'Roboto Mono',ui-monospace,monospace}.mu{color:var(--mu)}.eye{font:700 10px 'Roboto Mono',monospace;letter-spacing:.07em;text-transform:uppercase;color:var(--mu)}
+.cd{background:var(--card);border:1px solid var(--hair);border-radius:12px;padding:16px 18px;display:flex;flex-direction:column;gap:12px;min-width:0}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:36px;padding:0 14px;border-radius:9px;font:700 13px 'Space Grotesk',sans-serif;white-space:nowrap;border:1px solid var(--hair2);background:var(--card);color:var(--ink)}
+.cv a.btn{color:var(--ink)}.cv a.btn.p,.btn.p{background:#7c3aed;border-color:#7c3aed;color:#fff}.btn.off{background:var(--raised);border:1px dashed var(--hair2);color:var(--mu);cursor:not-allowed}
+.ch{display:inline-flex;align-items:center;gap:5px;min-height:22px;padding:0 8px;border-radius:6px;font:700 11px 'Roboto Mono',monospace;border:1px solid var(--hair2);color:var(--ink);background:var(--card);white-space:nowrap}
+.ch.ok{border-color:var(--pos);color:var(--pos);background:var(--posBg)}.ch.am{border-color:var(--amE);color:var(--amT);background:var(--amBg)}.ch.ng{border-color:var(--neg);color:var(--neg);background:var(--negBg)}.ch.vi{border-color:var(--lavE);color:var(--vt);background:var(--lav)}
+.ch.ds{border-style:dashed}.ch.dt{border-style:dotted;border-width:2px}.ch.db{border-style:double;border-width:3px}.ch.dn{border-width:2px;border-color:var(--ink)}
+.dia{display:inline-flex;align-items:center;gap:4px;padding:1px 7px;border:1px dashed var(--vi);border-radius:5px;font:700 10.5px 'Roboto Mono',monospace;color:var(--vt);background:var(--lav);white-space:nowrap}.flag{display:inline-flex;align-items:center;gap:4px;padding:1px 7px;border:1px solid var(--amE);border-radius:5px;font:700 10.5px 'Roboto Mono',monospace;color:var(--amT);background:var(--amBg);white-space:nowrap}
+.sd{background:var(--card);border-right:1px solid var(--hair);padding:14px 0;display:flex;flex-direction:column;gap:2px}.sd nav{display:flex;flex-direction:column;gap:2px}.cv .sd nav a{display:flex;align-items:center;min-height:34px;padding:0 12px;margin:0 8px;border-radius:9px;font-size:13px;font-weight:600;color:var(--ink)}.cv .sd nav a[aria-current=page]{background:var(--lav);color:var(--vt);font-weight:800}
+.tb{height:52px;border-bottom:1px solid var(--hair);background:var(--card);display:flex;align-items:center;justify-content:space-between;padding:0 30px;gap:14px}.ib{display:grid;place-items:center;width:34px;height:34px;border-radius:9px;border:1px solid var(--hair);background:var(--card);color:var(--ink);padding:0}.av{display:grid;place-items:center;width:32px;height:32px;border-radius:999px;background:var(--lav);color:var(--vt);font:700 11px 'Roboto Mono',monospace;border:0}
+.rail{border-left:1px solid var(--hair);background:var(--card);display:flex;flex-direction:column;align-items:center;gap:12px;padding:16px 0}.rail button{display:grid;place-items:center;width:30px;height:30px;border-radius:9px;background:#7c3aed;color:#fff;font-weight:800;border:0}
+.fld{width:100%;border:1px solid var(--hair2);border-radius:9px;background:var(--card);color:var(--ink);font:500 13px 'Space Grotesk',sans-serif;padding:10px 12px;line-height:1.5;resize:none}
+</style>
+</helmet>
+<div class="cv {{ th }}" style="width:1440px;height:900px;display:grid;grid-template-columns:216px minmax(0,1fr) 44px">
+  <aside class="sd">
+    <div style="padding:4px 16px 10px;display:flex;align-items:center;gap:8px;font-weight:800;font-size:14px"><span aria-hidden="true" style="width:20px;height:20px;border-radius:6px;background:#7c3aed"></span>Axal VC</div>
+    <button type="button" aria-haspopup="listbox" aria-label="Switch company: [Northwind Labs]" style="margin:0 12px 10px;min-height:34px;border:1px solid var(--hair);border-radius:9px;background:var(--raised);color:var(--ink);font:600 12.5px 'Space Grotesk',sans-serif;text-align:left;padding:0 10px">[Northwind Labs] <span aria-hidden="true">▾</span></button>
+    <nav aria-label="Founder"><a href="Main.dc.html">Studio</a><a href="Main.dc.html">Spin-Out Lab</a><a href="Main.dc.html">Validate</a><a href="Main.dc.html">Build</a><a href="Main.dc.html">Raise</a><a href="Main.dc.html">Grow</a><a href="Main.dc.html">Network</a><a href="Main.dc.html">Research</a></nav>
+  </aside>
+  <div style="min-width:0;display:flex;flex-direction:column">
+    <div class="tb">
+      <label style="display:flex;align-items:center;gap:8px;min-height:34px;padding:0 12px;border:1px solid var(--hair);border-radius:8px;width:300px;color:var(--mu)"><svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"></circle><path d="M20 20l-4-4"></path></svg><span style="position:absolute;left:-9999px">Search</span><input type="search" placeholder="Search StudioOS" style="border:0;background:transparent;color:var(--ink);font:500 12.5px 'Space Grotesk',sans-serif;width:100%;outline:none"></label>
+      <div style="display:flex;align-items:center;gap:12px"><button type="button" class="ib" aria-label="Notifications"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 8a6 6 0 1 1 12 0c0 7 3 8 3 8H3s3-1 3-8"></path><path d="M10 20a2 2 0 0 0 4 0"></path></svg></button><button type="button" class="av" aria-label="Account menu: Portfolio, Companies, Licences, Learning">MR</button></div>
+    </div>
+    <main style="padding:22px 30px 30px;display:flex;flex-direction:column;gap:16px;min-width:0">
+      <nav aria-label="Breadcrumb" class="mo" style="font-size:12px;display:flex;gap:6px;color:var(--mu)"><a href="Main.dc.html">Learning</a><span aria-hidden="true">›</span><a href="Main.dc.html">[Evidence correction practicum]</a><span aria-hidden="true">›</span><span aria-current="page">[Kestrel Freight pricing decision]</span></nav>
+      <div style="display:flex;justify-content:space-between;align-items:flex-end;gap:16px">
+        <div style="display:flex;flex-direction:column;gap:4px"><h1 style="font-size:24px;font-weight:800;letter-spacing:-.02em">[Kestrel Freight pricing decision]</h1><p class="mu">Exercise · lesson [4] of [9] · attempt 1 · untimed, no deadline</p></div>
+        <div role="status" style="display:flex;align-items:center;gap:8px"><span class="ch ok">✓ Saved</span><span class="mo mu" style="font-size:12px">revision r1 · 14:02 · on the server</span></div>
+      </div>
+      <ol aria-label="Steps" style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px">
+        <li aria-current="step" style="border:2px solid var(--vi);border-radius:10px;padding:10px 12px;background:var(--lav)"><span class="mo" style="font-size:11px;font-weight:700;color:var(--vt)">1 · NOW</span><br><b>Your unaided answer</b></li>
+        <li style="border:1px solid var(--hair);border-radius:10px;padding:10px 12px;background:var(--card)"><span class="mo mu" style="font-size:11px;font-weight:700">2 · LOCKED</span><br><b>Corrected evidence</b></li>
+        <li style="border:1px solid var(--hair);border-radius:10px;padding:10px 12px;background:var(--card)"><span class="mo mu" style="font-size:11px;font-weight:700">3 · LOCKED</span><br><b>Your revision</b></li>
+        <li style="border:1px dashed var(--hair2);border-radius:10px;padding:10px 12px;background:var(--card)"><span class="mo mu" style="font-size:11px;font-weight:700">LATER · [21 days]</span><br><b>A fresh case</b></li>
+      </ol>
+      <div style="display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:16px;align-items:start">
+        <section class="cd" aria-labelledby="case">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><h2 id="case" style="font-size:15px;font-weight:800">The case</h2><span class="ch">Case [v1] · [Thu 3 Dec 2026]</span></div>
+          <p style="font-size:13.5px;line-height:1.55">[Kestrel Freight] must choose a price tier for a new [cold-chain] service and decide whether to open a second warehouse this year. The evidence below is all you have. It is fictional.</p>
+          <ul style="display:flex;flex-direction:column;gap:8px">
+            <li style="border:1px solid var(--hair);border-radius:9px;padding:10px 12px;display:flex;flex-direction:column;gap:3px"><span class="mo" style="font-size:11px;font-weight:700;color:var(--vt)">E1 · [Buyer survey]</span><span>[62%] of [180] pilot buyers say they would pay tier B.</span></li>
+            <li style="border:1px solid var(--hair);border-radius:9px;padding:10px 12px;display:flex;flex-direction:column;gap:3px"><span class="mo" style="font-size:11px;font-weight:700;color:var(--vt)">E2 · [Unit cost sheet]</span><span>Tier B covers unit cost at [55%] utilisation.</span></li>
+            <li style="border:1px solid var(--hair);border-radius:9px;padding:10px 12px;display:flex;flex-direction:column;gap:3px"><span class="mo" style="font-size:11px;font-weight:700;color:var(--vt)">E3 · [Warehouse log]</span><span>The first warehouse ran at [48%] capacity for [6] months.</span></li>
+          </ul>
+          <p class="mu" style="font-size:12px">Permitted assistance for this step: none. The glossary opens after you submit. <span class="dia">◇ #10658</span></p>
+        </section>
+        <section class="cd" aria-labelledby="ans">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><h2 id="ans" style="font-size:15px;font-weight:800">Your unaided answer</h2><span class="mo mu" style="font-size:12px">2 conclusions · each names its evidence</span></div>
+          <div style="display:flex;flex-direction:column;gap:8px">
+            <label for="c1" style="font-weight:700">Conclusion 1 · the price tier</label>
+            <textarea id="c1" class="fld" rows="3">[Launch at tier B. Most pilot buyers would pay it, and it covers unit cost at the utilisation we expect.]</textarea>
+            <fieldset style="display:flex;gap:14px;align-items:center;flex-wrap:wrap"><legend style="position:absolute;left:-9999px">Conclusion 1 relies on</legend><span class="mu" style="font-size:12px" aria-hidden="true">Relies on</span><label style="display:flex;gap:6px;align-items:center;min-height:28px"><input type="checkbox" checked> E1</label><label style="display:flex;gap:6px;align-items:center;min-height:28px"><input type="checkbox" checked> E2</label><label style="display:flex;gap:6px;align-items:center;min-height:28px"><input type="checkbox"> E3</label></fieldset>
+          </div>
+          <div style="display:flex;flex-direction:column;gap:8px;padding-top:12px;border-top:1px solid var(--hair)">
+            <label for="c2" style="font-weight:700">Conclusion 2 · the second warehouse</label>
+            <textarea id="c2" class="fld" rows="3">[Delay the second warehouse. The first one has run below half capacity for six months.]</textarea>
+            <fieldset style="display:flex;gap:14px;align-items:center;flex-wrap:wrap"><legend style="position:absolute;left:-9999px">Conclusion 2 relies on</legend><span class="mu" style="font-size:12px" aria-hidden="true">Relies on</span><label style="display:flex;gap:6px;align-items:center;min-height:28px"><input type="checkbox"> E1</label><label style="display:flex;gap:6px;align-items:center;min-height:28px"><input type="checkbox"> E2</label><label style="display:flex;gap:6px;align-items:center;min-height:28px"><input type="checkbox" checked> E3</label></fieldset>
+          </div>
+          <div style="display:flex;flex-direction:column;gap:8px;padding-top:12px;border-top:1px solid var(--hair)">
+            <label for="c3" style="font-weight:700">What would change your mind? <span class="mu" style="font-weight:500">(test design)</span></label>
+            <textarea id="c3" class="fld" rows="2">[If the survey sample were smaller or skewed, I would test tier B with [20] paying buyers first.]</textarea>
+          </div>
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;padding-top:12px;border-top:1px solid var(--hair)">
+            <p class="mu" style="font-size:12px;max-width:380px">After you submit, this answer is kept as written. You revise in a new revision; the first stays readable to your assessors.</p>
+            <div style="display:flex;gap:10px"><a class="btn" href="Main.dc.html">Save and leave</a><a class="btn p" href="RvdL2{{ sfx }}.dc.html">Submit unaided answer</a></div>
+          </div>
+        </section>
+      </div>
+      <p class="mu" style="font-size:12px">Untimed: no deadline is shown or set. Leaving keeps revision r1; you come back to it, not to a blank page. <span class="dia">◇ #8288 resume</span></p>
+    </main>
+  </div>
+  <aside class="rail" aria-label="Eadwyn"><button type="button" aria-label="Ask Eadwyn">E</button><span class="mo mu" style="writing-mode:vertical-rl;transform:rotate(180deg);font-size:10px;font-weight:700;letter-spacing:.07em">EADWYN</span></aside>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"dark":{"editor":"boolean","default":false},"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const dark = this.props.dark ?? false;
+    return { th: dark ? 'dk' : 'lt', sfx: dark ? 'Dk' : '' };
+  }
+}
+</script>
+</body>
+</html>
