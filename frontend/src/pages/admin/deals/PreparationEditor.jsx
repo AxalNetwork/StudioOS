@@ -47,7 +47,7 @@ function Editor({ uid, initial, actor }) {
   const writable = detail.capabilities.includes('edit') && detail.issuer.drift === 'same'
     && ['draft', 'changes_requested'].includes(detail.preparation.preparation_state) && !frozen && !denied;
   useDraftLeaveGuard(!denied && (dirty || busy || !!pending.current), pathname, () => setLeaving(true));
-  const editingSection = ['brief', 'terms', 'evidence', 'parties'].includes(section);
+  const editingSection = ['brief', 'terms', 'evidence', 'parties', 'audience'].includes(section);
 
   const save = useCallback(() => {
     if (!writable || conflict) return;
@@ -164,7 +164,10 @@ function Editor({ uid, initial, actor }) {
         : section === 'parties' ? <PartiesSection issuer={detail.issuer} lead={detail.lead} leadId={form.lead_partner_id} setValue={setValue}
           error={errors.lead_partner_id} disabled={!writable || (busy && conflict)} />
           : section === 'history' ? <HistorySection uid={uid} />
-            : section === 'audience' ? <AudienceSection content={form} />
+            : section === 'audience' ? <div className="space-y-4">
+              <AudienceSection content={form} baseline={baseline} setValue={setValue} error={errors.audience_manifest} disabled={!writable || (busy && conflict)} />
+              <ReadinessPanel uid={uid} revision={detail.revision} />
+            </div>
               : section === 'review' ? <ReviewSection uid={uid} detail={detail} actor={actor} dirty={dirty || !!pending.current} onChanged={refresh} />
                 : <PreviewSection uid={uid} revision={detail.revision} />;
   const showSave = section !== 'preview' && writable && !conflict;

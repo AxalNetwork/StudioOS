@@ -1,0 +1,532 @@
+{
+"v": 3,
+"createdOnFiles": {
+"v": 1,
+"at": "2026-12-18T23:37:20Z"
+},
+"title": "Issue learner-controlled evidence of assessed work with correction and revocation (#10659)",
+"launch": {
+"view": "canvas"
+},
+"pages": [],
+"boards": {
+"Main.dc.html": {
+"x": 0,
+"y": 0,
+"w": 1440,
+"h": 880,
+"title": "LEV-00 · Journey, routes and key"
+},
+"LEV40.dc.html": {
+"x": 1520,
+"y": 0,
+"w": 1440,
+"h": 960,
+"title": "LEV-40 · States: loading, empty, Not recorded, Unreadable, denied, stale, retry"
+},
+"LEV41.dc.html": {
+"x": 3040,
+"y": 0,
+"w": 1440,
+"h": 920,
+"title": "LEV-41 · Focus order, keyboard and screen reader"
+},
+"LEV42.dc.html": {
+"x": 4560,
+"y": 0,
+"w": 1440,
+"h": 760,
+"title": "LEV-42 · Missing data contracts and owner questions"
+},
+"LEV01.dc.html": {
+"x": 0,
+"y": 1360,
+"w": 1440,
+"h": 960,
+"title": "LEV-01 · My learning › Evidence",
+"is_interactive": true
+},
+"LEV02.dc.html": {
+"x": 1520,
+"y": 1360,
+"w": 1440,
+"h": 960,
+"title": "LEV-02 · Share · choose evidence",
+"is_interactive": true
+},
+"LEV03.dc.html": {
+"x": 3040,
+"y": 1360,
+"w": 1440,
+"h": 960,
+"title": "LEV-03 · Share · recipient, expiry and preview",
+"is_interactive": true
+},
+"LEV04.dc.html": {
+"x": 4560,
+"y": 1360,
+"w": 1440,
+"h": 820,
+"title": "LEV-04 · Link created",
+"is_interactive": true
+},
+"LEV05.dc.html": {
+"x": 6080,
+"y": 1360,
+"w": 1440,
+"h": 720,
+"title": "LEV-05 · Revoke a link",
+"is_interactive": true
+},
+"LEV06.dc.html": {
+"x": 7600,
+"y": 1360,
+"w": 1440,
+"h": 800,
+"title": "LEV-06 · Revoked, expired and the link history",
+"is_interactive": true
+},
+"LEV07.dc.html": {
+"x": 9120,
+"y": 1360,
+"w": 1440,
+"h": 820,
+"title": "LEV-07 · Correction and reissue",
+"is_interactive": true
+},
+"LEV08.dc.html": {
+"x": 0,
+"y": 2680,
+"w": 1440,
+"h": 760,
+"title": "LEV-08 · Recipient view · valid",
+"is_interactive": true
+},
+"LEV09.dc.html": {
+"x": 1520,
+"y": 2680,
+"w": 1440,
+"h": 760,
+"title": "LEV-09 · Recipient view · amended",
+"is_interactive": true
+},
+"LEV10.dc.html": {
+"x": 3040,
+"y": 2680,
+"w": 1440,
+"h": 760,
+"title": "LEV-10 · Recipient view · withdrawn, no longer valid",
+"is_interactive": true
+},
+"LEV11.dc.html": {
+"x": 4560,
+"y": 2680,
+"w": 1440,
+"h": 440,
+"title": "LEV-11 · Recipient view · link expired",
+"is_interactive": true
+},
+"LEV12.dc.html": {
+"x": 6080,
+"y": 2680,
+"w": 1440,
+"h": 440,
+"title": "LEV-12 · Recipient view · refused",
+"is_interactive": true
+},
+"LEV01-dark.dc.html": {
+"x": 0,
+"y": 3860,
+"w": 1440,
+"h": 960,
+"title": "LEV-01 · dark",
+"is_interactive": true
+},
+"LEV02-dark.dc.html": {
+"x": 1520,
+"y": 3860,
+"w": 1440,
+"h": 960,
+"title": "LEV-02 · dark",
+"is_interactive": true
+},
+"LEV03-dark.dc.html": {
+"x": 3040,
+"y": 3860,
+"w": 1440,
+"h": 960,
+"title": "LEV-03 · dark",
+"is_interactive": true
+},
+"LEV04-dark.dc.html": {
+"x": 4560,
+"y": 3860,
+"w": 1440,
+"h": 820,
+"title": "LEV-04 · dark",
+"is_interactive": true
+},
+"LEV05-dark.dc.html": {
+"x": 6080,
+"y": 3860,
+"w": 1440,
+"h": 720,
+"title": "LEV-05 · dark",
+"is_interactive": true
+},
+"LEV06-dark.dc.html": {
+"x": 7600,
+"y": 3860,
+"w": 1440,
+"h": 800,
+"title": "LEV-06 · dark",
+"is_interactive": true
+},
+"LEV07-dark.dc.html": {
+"x": 9120,
+"y": 3860,
+"w": 1440,
+"h": 820,
+"title": "LEV-07 · dark",
+"is_interactive": true
+},
+"LEV08-dark.dc.html": {
+"x": 0,
+"y": 5180,
+"w": 1440,
+"h": 760,
+"title": "LEV-08 · dark",
+"is_interactive": true
+},
+"LEV09-dark.dc.html": {
+"x": 1520,
+"y": 5180,
+"w": 1440,
+"h": 760,
+"title": "LEV-09 · dark",
+"is_interactive": true
+},
+"LEV10-dark.dc.html": {
+"x": 3040,
+"y": 5180,
+"w": 1440,
+"h": 760,
+"title": "LEV-10 · dark",
+"is_interactive": true
+},
+"LEV11-dark.dc.html": {
+"x": 4560,
+"y": 5180,
+"w": 1440,
+"h": 440,
+"title": "LEV-11 · dark",
+"is_interactive": true
+},
+"LEV12-dark.dc.html": {
+"x": 6080,
+"y": 5180,
+"w": 1440,
+"h": 440,
+"title": "LEV-12 · dark",
+"is_interactive": true
+},
+"LEV21.dc.html": {
+"x": 0,
+"y": 6360,
+"w": 390,
+"h": 844,
+"title": "LEV-21 · Evidence",
+"is_interactive": true
+},
+"LEV22.dc.html": {
+"x": 470,
+"y": 6360,
+"w": 390,
+"h": 844,
+"title": "LEV-22 · Choose evidence",
+"is_interactive": true
+},
+"LEV23.dc.html": {
+"x": 940,
+"y": 6360,
+"w": 390,
+"h": 844,
+"title": "LEV-23 · Recipient and expiry",
+"is_interactive": true
+},
+"LEV24.dc.html": {
+"x": 1410,
+"y": 6360,
+"w": 390,
+"h": 844,
+"title": "LEV-24 · Preview as recipient",
+"is_interactive": true
+},
+"LEV25.dc.html": {
+"x": 1880,
+"y": 6360,
+"w": 390,
+"h": 844,
+"title": "LEV-25 · Link created",
+"is_interactive": true
+},
+"LEV26.dc.html": {
+"x": 2350,
+"y": 6360,
+"w": 390,
+"h": 844,
+"title": "LEV-26 · Revoke",
+"is_interactive": true
+},
+"LEV27.dc.html": {
+"x": 2820,
+"y": 6360,
+"w": 390,
+"h": 844,
+"title": "LEV-27 · Revoked",
+"is_interactive": true
+},
+"LEV28.dc.html": {
+"x": 3290,
+"y": 6360,
+"w": 390,
+"h": 844,
+"title": "LEV-28 · Recipient · valid",
+"is_interactive": true
+},
+"LEV29.dc.html": {
+"x": 3760,
+"y": 6360,
+"w": 390,
+"h": 844,
+"title": "LEV-29 · Recipient · amended",
+"is_interactive": true
+},
+"LEV30.dc.html": {
+"x": 4230,
+"y": 6360,
+"w": 390,
+"h": 844,
+"title": "LEV-30 · Recipient · withdrawn",
+"is_interactive": true
+},
+"LEV31.dc.html": {
+"x": 4700,
+"y": 6360,
+"w": 390,
+"h": 844,
+"title": "LEV-31 · Recipient · expired",
+"is_interactive": true
+},
+"LEV32.dc.html": {
+"x": 5170,
+"y": 6360,
+"w": 390,
+"h": 844,
+"title": "LEV-32 · Recipient · refused",
+"is_interactive": true
+},
+"LEV21-dark.dc.html": {
+"x": 0,
+"y": 7564,
+"w": 390,
+"h": 844,
+"title": "LEV-21 · dark",
+"is_interactive": true
+},
+"LEV22-dark.dc.html": {
+"x": 470,
+"y": 7564,
+"w": 390,
+"h": 844,
+"title": "LEV-22 · dark",
+"is_interactive": true
+},
+"LEV23-dark.dc.html": {
+"x": 940,
+"y": 7564,
+"w": 390,
+"h": 844,
+"title": "LEV-23 · dark",
+"is_interactive": true
+},
+"LEV24-dark.dc.html": {
+"x": 1410,
+"y": 7564,
+"w": 390,
+"h": 844,
+"title": "LEV-24 · dark",
+"is_interactive": true
+},
+"LEV25-dark.dc.html": {
+"x": 1880,
+"y": 7564,
+"w": 390,
+"h": 844,
+"title": "LEV-25 · dark",
+"is_interactive": true
+},
+"LEV26-dark.dc.html": {
+"x": 2350,
+"y": 7564,
+"w": 390,
+"h": 844,
+"title": "LEV-26 · dark",
+"is_interactive": true
+},
+"LEV27-dark.dc.html": {
+"x": 2820,
+"y": 7564,
+"w": 390,
+"h": 844,
+"title": "LEV-27 · dark",
+"is_interactive": true
+},
+"LEV28-dark.dc.html": {
+"x": 3290,
+"y": 7564,
+"w": 390,
+"h": 844,
+"title": "LEV-28 · dark",
+"is_interactive": true
+},
+"LEV29-dark.dc.html": {
+"x": 3760,
+"y": 7564,
+"w": 390,
+"h": 844,
+"title": "LEV-29 · dark",
+"is_interactive": true
+},
+"LEV30-dark.dc.html": {
+"x": 4230,
+"y": 7564,
+"w": 390,
+"h": 844,
+"title": "LEV-30 · dark",
+"is_interactive": true
+},
+"LEV31-dark.dc.html": {
+"x": 4700,
+"y": 7564,
+"w": 390,
+"h": 844,
+"title": "LEV-31 · dark",
+"is_interactive": true
+},
+"LEV32-dark.dc.html": {
+"x": 5170,
+"y": 7564,
+"w": 390,
+"h": 844,
+"title": "LEV-32 · dark",
+"is_interactive": true
+}
+},
+"order": [
+"Main.dc.html",
+"LEV40.dc.html",
+"LEV41.dc.html",
+"LEV42.dc.html",
+"LEV01.dc.html",
+"LEV02.dc.html",
+"LEV03.dc.html",
+"LEV04.dc.html",
+"LEV05.dc.html",
+"LEV06.dc.html",
+"LEV07.dc.html",
+"LEV08.dc.html",
+"LEV09.dc.html",
+"LEV10.dc.html",
+"LEV11.dc.html",
+"LEV12.dc.html",
+"LEV01-dark.dc.html",
+"LEV02-dark.dc.html",
+"LEV03-dark.dc.html",
+"LEV04-dark.dc.html",
+"LEV05-dark.dc.html",
+"LEV06-dark.dc.html",
+"LEV07-dark.dc.html",
+"LEV08-dark.dc.html",
+"LEV09-dark.dc.html",
+"LEV10-dark.dc.html",
+"LEV11-dark.dc.html",
+"LEV12-dark.dc.html",
+"LEV21.dc.html",
+"LEV22.dc.html",
+"LEV23.dc.html",
+"LEV24.dc.html",
+"LEV25.dc.html",
+"LEV26.dc.html",
+"LEV27.dc.html",
+"LEV28.dc.html",
+"LEV29.dc.html",
+"LEV30.dc.html",
+"LEV31.dc.html",
+"LEV32.dc.html",
+"LEV21-dark.dc.html",
+"LEV22-dark.dc.html",
+"LEV23-dark.dc.html",
+"LEV24-dark.dc.html",
+"LEV25-dark.dc.html",
+"LEV26-dark.dc.html",
+"LEV27-dark.dc.html",
+"LEV28-dark.dc.html",
+"LEV29-dark.dc.html",
+"LEV30-dark.dc.html",
+"LEV31-dark.dc.html",
+"LEV32-dark.dc.html"
+],
+"notes": {
+"t1": {
+"x": 0,
+"y": -260,
+"text": "Overview, states, accessibility and data contracts",
+"kind": "title1",
+"maxW": 5880
+},
+"t2": {
+"x": 0,
+"y": 1100,
+"text": "Learner flow · 1440 · light",
+"kind": "title1",
+"maxW": 10560
+},
+"t3": {
+"x": 0,
+"y": 2420,
+"text": "Recipient view · 1440 · light",
+"kind": "title1",
+"maxW": 7520
+},
+"t4": {
+"x": 0,
+"y": 3600,
+"text": "Learner flow · 1440 · dark",
+"kind": "title1",
+"maxW": 10560
+},
+"t5": {
+"x": 0,
+"y": 4920,
+"text": "Recipient view · 1440 · dark",
+"kind": "title1",
+"maxW": 7520
+},
+"t6": {
+"x": 0,
+"y": 6100,
+"text": "390 flow · light",
+"kind": "title1",
+"maxW": 5560
+},
+"t7": {
+"x": 0,
+"y": 7304,
+"text": "390 flow · dark",
+"kind": "title1",
+"maxW": 5560
+}
+},
+"designSystems": []
+}

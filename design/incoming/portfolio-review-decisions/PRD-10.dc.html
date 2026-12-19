@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Accessibility and data contracts</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:var(--vt)}a:hover{color:var(--ink)}
+.r{font-family:'Space Grotesk',system-ui,sans-serif;color:var(--ink);background:var(--bg);font-size:13px;line-height:1.45;box-sizing:border-box}.r *{box-sizing:border-box}
+.mo{font-family:'Roboto Mono',monospace;font-variant-numeric:tabular-nums}.mu{color:var(--mu)}
+.eye{font-family:'Roboto Mono',monospace;font-size:10.5px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--mu)}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:32px;padding:0 13px;border-radius:9px;border:1px solid var(--hair2);background:var(--card);color:var(--ink);font:700 12.5px 'Space Grotesk',sans-serif;text-decoration:none;cursor:pointer;white-space:nowrap}
+.btn.p{background:#7c3aed;border-color:#7c3aed;color:#fff}.btn.t{border-color:transparent;background:transparent;color:var(--vt);padding:0 4px}.btn.x{background:var(--raised);border:1.5px dashed var(--hair2);color:var(--mu);cursor:not-allowed}
+.tg{display:inline-flex;align-items:center;gap:5px;padding:1px 8px;border-radius:999px;font-size:11px;font-weight:700;border:1px solid;white-space:nowrap}
+.ok{color:var(--pos);background:var(--posBg);border-color:var(--posE)}.am{color:var(--amT);background:var(--amBg);border-color:var(--amE)}.ng{color:var(--neg);background:var(--negBg);border-color:var(--negE)}.vo{color:var(--ink);background:var(--raised);border-color:var(--hair2)}.vi{color:var(--vt);background:var(--lav);border-color:var(--lavE)}.nr{color:var(--mu);background:transparent;border:1px dashed var(--mu);font-style:italic}.dn{color:var(--ink);background:var(--raised);border:1.5px solid var(--ink)}
+.mk{font-family:'Roboto Mono',monospace;font-size:10.5px;font-weight:700;color:var(--vt);border:1.5px dashed #7c3aed;border-radius:6px;padding:1px 6px;white-space:nowrap}.fl{font-family:'Roboto Mono',monospace;font-size:10.5px;font-weight:700;color:var(--amT);background:var(--amBg);border:1.5px solid var(--amD);border-radius:6px;padding:1px 6px;white-space:nowrap}
+table{border-collapse:collapse;width:100%;table-layout:fixed}th{text-align:left;font-size:11px;color:var(--mu);font-weight:700;padding:8px 12px;border-bottom:1px solid var(--hair);background:var(--raised)}td{padding:10px 12px;border-bottom:1px solid var(--hair);vertical-align:top;font-size:12.5px}
+td.mo{white-space:nowrap}
+.card{background:var(--card);border:1px solid var(--hair);border-radius:12px}
+.sd a{display:flex;align-items:center;min-height:34px;padding:0 12px;border-radius:9px;color:var(--ink);text-decoration:none;font-weight:600;font-size:13px}.sd a[aria-current]{background:var(--lav);color:var(--vt);font-weight:800}
+.zn{display:flex;gap:4px;border-bottom:1px solid var(--hair)}.zn a{padding:8px 12px;color:var(--mu);text-decoration:none;font-weight:600;border-bottom:2px solid transparent;margin-bottom:-1px}.zn a[aria-current]{color:var(--ink);font-weight:800;border-color:var(--vi)}
+.nt{display:flex;gap:10px;align-items:flex-start;padding:11px 13px;border-radius:10px;font-size:12.5px;border:1px solid var(--hair2);background:var(--raised)}
+</style>
+</helmet>
+<div class="r" style="--bg:#f4f3f7;--card:#ffffff;--raised:#f8f7fb;--ink:#18181b;--mu:#625d6b;--hair:#ececf1;--hair2:#d6d3df;--vi:#7c3aed;--vt:#6d28d9;--lav:#f4f0fe;--lavE:#ddd2fb;--pos:#047857;--posBg:#ecfdf5;--posE:#a7f3d0;--neg:#b91c1c;--negBg:#fef2f2;--negE:#fecaca;--amT:#92400e;--amBg:#fffbeb;--amE:#fcd34d;--amD:#d97706;--skel:#ececf1;width:1440px;height:1100px;overflow:hidden">
+<div style="padding:40px;display:flex;flex-direction:column;gap:18px">
+<div style="display:flex;flex-direction:column;gap:4px"><h1 style="margin:0;font-size:22px;font-weight:800;letter-spacing:-.02em">Focus order, keyboard, screen reader, data contracts and owner questions</h1><p class="mu" style="margin:0;font-size:13px">For every interactive board, light and dark, 1440 and 390. Owner review and design/incoming come before any UI is built.</p></div>
+<div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px">
+<section class="card" aria-labelledby="fo" style="padding:16px 18px;display:flex;flex-direction:column;gap:8px">
+<h2 id="fo" style="margin:0;font-size:15px;font-weight:800">Focus order</h2>
+<ol style="margin:0;padding-left:18px;display:flex;flex-direction:column;gap:5px;font-size:12.5px">
+<li><a href="Main.dc.html">Review queue</a>: sidebar, search, notifications, account, Portfolio tabs, queue filter, each row's action in date order, Eadwyn last.</li>
+<li><a href="PRD-02.dc.html">Support need and handoff</a>: company tabs, support type, what is needed, responsible person, review date, advisor, each brief field, Cancel, Share the brief.</li>
+<li><a href="PRD-03.dc.html">Scoped brief</a>: Practice tabs, the brief (read only), outcome radios, advice, conflicts, Save draft, Record outcome.</li>
+<li><a href="PRD-04.dc.html">Compare outcomes</a>: the four outcomes as one radio group, End access now, conflicts, missing evidence, Back to Support, Send for human review.</li>
+<li><a href="PRD-05.dc.html">Decision memo</a>: memo sections, review note, Approve for the committee, Return with questions, Record settlement (disabled, its reason read).</li>
+<li><a href="PRD-06.dc.html">Partial exit</a>: the records table by row, the duplicate notice, View the decision memo, Back to the review queue.</li>
+<li><a href="PRD-07.dc.html">Closure</a>: obligations by row with Resolve and Transfer, retention, lesson, research link, Close (disabled, reason read).</li>
+<li><a href="PRD-08.dc.html">Phone flow</a>: back or menu, title, Eadwyn, content, then the sticky action bar.</li>
+</ol>
+</section>
+<section class="card" aria-labelledby="kb" style="padding:16px 18px;display:flex;flex-direction:column;gap:8px">
+<h2 id="kb" style="margin:0;font-size:15px;font-weight:800">Keyboard and screen reader</h2>
+<ul style="margin:0;padding-left:18px;display:flex;flex-direction:column;gap:5px;font-size:12.5px">
+<li>Tab between controls; arrow keys inside the queue filter, the outcome group and the advisor's outcome group.</li>
+<li>Disabled actions stay focusable with <span class="mo">aria-disabled</span> and read their reason through <span class="mo">aria-describedby</span>.</li>
+<li>Share the brief announces: “Brief shared with [Advisor] until [8 Jan 2027].” Focus moves to the support entry.</li>
+<li>Send for human review announces: “Decision memo version 1 created. Waiting for a person's review.”</li>
+<li>The duplicate confirmation is announced once as a status: “Duplicate confirmation matched; no extra proceeds.”</li>
+<li>Unavailable reads are <span class="mo">role=alert</span>; loading and retry are <span class="mo">role=status</span> with <span class="mo">aria-busy</span>.</li>
+</ul>
+<div style="border:1px dashed var(--hair2);border-radius:8px;padding:8px 10px;font-size:12px"><span class="eye">aria-live=polite</span><div>Outcome recorded for [Sample Co]: Helped. [Investor] can now see it.</div></div>
+</section>
+<section class="card" aria-labelledby="dc" style="padding:16px 18px;display:flex;flex-direction:column;gap:8px;grid-column:1 / -1">
+<h2 id="dc" style="margin:0;font-size:15px;font-weight:800">Missing data contracts</h2>
+<table><thead><tr><th scope="col" style="width:300px">Contract</th><th scope="col">What it must carry</th><th scope="col" style="width:150px">Owner</th></tr></thead>
+<tbody>
+<tr><td>Review record</td><td>Company, the update it came from, kind (support, follow-on, hold, exit, closure), responsible person, review date, state</td><td><span class="mk">◇ #10657</span></td></tr>
+<tr><td>Support entry fields</td><td>Responsible person and review date on today's Promised, Delivered, Withdrawn ledger</td><td><span class="mk">◇ #10657</span></td></tr>
+<tr><td>Brief grant</td><td>Advisor, the fields allowed, the company's consent, expiry, end now, and a read that refuses after the grant ends</td><td><span class="mk">◇ #10657</span></td></tr>
+<tr><td>Advisor outcome</td><td>Outcome, advice text and declared conflicts on the engagement, kept after the grant ends</td><td><span class="mk">◇ #10657</span></td></tr>
+<tr><td>Decision memo</td><td>Dated version, evidence with each source's state, conflicts, reviewer, approval and next check</td><td><span class="mk">◇ #10657</span> <span class="mk">◇ #10465</span></td></tr>
+<tr><td>Offer and response</td><td>Offer in its round currency, the recorded response kept apart</td><td><span class="mk">◇ #10460</span></td></tr>
+<tr><td>Proceeds and escrow</td><td>Integer minor units with currency; one proceeds event per settlement, duplicates matched</td><td><span class="mk">◇ #10457</span></td></tr>
+<tr><td>Closure</td><td>Each obligation resolved or transferred, retention end date, lesson linked to permitted research</td><td><span class="mk">◇ #10657</span></td></tr>
+</tbody></table>
+</section>
+<section class="card" aria-labelledby="oq" style="padding:16px 18px;display:flex;flex-direction:column;gap:8px;grid-column:1 / -1">
+<h2 id="oq" style="margin:0;font-size:15px;font-weight:800">Owner questions, each drawn as option A</h2>
+<div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;font-size:12.5px">
+<div style="display:flex;flex-direction:column;gap:4px"><span class="fl" style="align-self:flex-start">⚑ 1 · Consent</span><span><b>Who consents to an advisor handoff?</b> A: the company's founder, per brief, before anything is shared. B: the investor's existing information rights.</span></div>
+<div style="display:flex;flex-direction:column;gap:4px"><span class="fl" style="align-self:flex-start">⚑ 2 · Human review</span><span><b>Who may review a follow-on or exit memo?</b> A: a second investor on the same fund, not the proposer and with no declared conflict. B: any committee member.</span></div>
+<div style="display:flex;flex-direction:column;gap:4px"><span class="fl" style="align-self:flex-start">⚑ 3 · Retention</span><span><b>Which retention rule applies on closure?</b> A: the fund's existing rule, shown with its end date; briefs are not kept after the grant. B: a closure-specific period.</span></div>
+</div>
+</section>
+</div>
+</div>
+
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1100}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

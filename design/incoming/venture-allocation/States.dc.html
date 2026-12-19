@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Allocation · states</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#6d28d9;text-decoration:none}a:hover{color:#5b21b6}
+.cv{font-family:'Space Grotesk',system-ui,sans-serif;background:var(--bg);color:var(--ink);font-size:13px;line-height:1.45;font-variant-numeric:tabular-nums;box-sizing:border-box;overflow:hidden}
+.cv *{box-sizing:border-box}
+.cv h1,.cv h2,.cv p{margin:0}
+.mo{font-family:'Roboto Mono',ui-monospace,monospace}
+.mu{color:var(--mu)}
+.eye{font:700 10px 'Roboto Mono',monospace;letter-spacing:.07em;text-transform:uppercase;color:var(--mu)}
+.cd{background:var(--card);border:1px solid var(--hair);border-radius:12px;padding:16px 18px;display:flex;flex-direction:column;gap:10px;min-width:0}
+.cv .btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:36px;padding:0 14px;border-radius:9px;font:700 13px 'Space Grotesk',sans-serif;white-space:nowrap;border:1px solid var(--hair2);background:var(--card);color:var(--ink);align-self:flex-start}
+.cv .btn.off{background:var(--raised);border:1px dashed var(--mu);color:var(--mu)}
+.pl{display:inline-flex;align-items:center;gap:5px;padding:1px 9px;border-radius:999px;font:700 11.5px 'Space Grotesk',sans-serif;line-height:1.7;white-space:nowrap;border:1px solid var(--hair2);background:var(--raised);color:var(--mu);align-self:flex-start}
+.sr{font:500 12px 'Roboto Mono',monospace;color:var(--mu);border-top:1px solid var(--hair);padding-top:8px}
+</style>
+</helmet>
+<div class="cv" style="{{ root }}">
+<div style="padding:36px 40px;display:flex;flex-direction:column;gap:20px">
+<div><span class="eye">VXA-{{ id }} · Allocation states · {{ themeName }}</span><h1 style="font-size:24px;font-weight:800;letter-spacing:-.02em;margin-top:4px">Every state has its own word and glyph or border</h1><p class="mu" style="margin-top:4px">Used on the 1440 and 390 flows. The line under each tile is what a screen reader announces.</p></div>
+<div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px">
+
+<section class="cd" aria-busy="true" aria-label="Loading"><span class="eye">Loading</span><span class="pl">◌ Reading allocation…</span><span aria-hidden="true" style="display:block;height:14px;width:70%;border-radius:4px;background:var(--skel)"></span><span aria-hidden="true" style="display:block;height:14px;width:90%;border-radius:4px;background:var(--skel)"></span><span aria-hidden="true" style="display:block;height:14px;width:50%;border-radius:4px;background:var(--skel)"></span><p class="sr">polite: "Reading allocation."</p></section>
+
+<section class="cd" aria-label="Empty"><span class="eye">Empty</span><span class="pl" style="border-style:dotted">○ No approved experiments</span><p>No venture experiment is approved for [Jan&#160;2027], so nothing competes for capacity yet.</p><a class="btn" href="{{ lAlloc }}">Open AI-native Venture</a><p class="sr">"No approved experiments for January."</p></section>
+
+<section class="cd" aria-label="Zero"><span class="eye">Zero</span><span class="pl" style="color:var(--ink);border-color:var(--ink)">0 · Zero, measured</span><p><b class="mo" style="font-size:22px">[$0]</b> <span class="mu">cash free of [$10,000]</span></p><p class="mu">Read and found empty. Never shown for a read that failed.</p><p class="sr">"Cash free: zero dollars, measured."</p></section>
+
+<section class="cd" aria-label="Not recorded"><span class="eye">Not recorded</span><span class="pl" style="border-style:dashed">— Not recorded</span><p>Rights for [Internal workflow] were never entered. A missing gate limits expansion.</p><button type="button" class="btn">Add rights evidence</button><p class="sr">"Rights: not recorded."</p></section>
+
+<section class="cd" aria-label="Unreadable"><span class="eye">Unreadable</span><span class="pl" style="border:3px double var(--amE);color:var(--amT);background:var(--amBg)">? Unreadable</span><p>One reservation for [Analyst D] is stored but cannot be read. Free hours show as <b class="mo">[10&#160;h]+</b>, not a total.</p><p class="sr">"One reservation unreadable. Totals may be higher."</p></section>
+
+<section class="cd" aria-label="Unavailable and retry"><span class="eye">Unavailable · retry</span><span class="pl" style="border:2px solid var(--neg);color:var(--neg);background:var(--negBg)">! Unavailable</span><p>The capacity read failed at [10:21]. Figures are hidden, not zero.</p><div style="display:flex;gap:8px;align-items:center"><button type="button" class="btn">Try again</button><span class="mo mu" style="font-size:12px">↻ attempt [2]</span></div><p class="sr">assertive: "Capacity unavailable. Try again."</p></section>
+
+<section class="cd" aria-label="Denied"><span class="eye">Denied</span><span class="pl" style="border:2px solid var(--ink);color:var(--ink)"><svg aria-hidden="true" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><rect x="5" y="11" width="14" height="10" rx="2"></rect><path d="M8 11V7a4 4 0 018 0v4"></path></svg>Denied</span><p>Allocation is for HQ-held Admins and Super Admins ⚑. A studio shell shows this tile and no figures.</p><p class="sr">"Denied. Allocation is for HQ administrators."</p></section>
+
+<section class="cd" aria-label="Stale"><span class="eye">Stale</span><span class="pl" style="border:1px solid var(--amE);color:var(--amT);background:var(--amBg)">◷ Stale · read [25&#160;min] ago</span><p>Another reservation may have landed since. Refresh before deciding.</p><button type="button" class="btn">Refresh</button><p class="sr">"Figures read 25 minutes ago."</p></section>
+
+<section class="cd" aria-label="Blocked action" style="grid-column:span 2"><span class="eye">Blocked action, explained</span><div style="display:flex;gap:14px;align-items:flex-start"><button type="button" class="btn off" aria-disabled="true" aria-describedby="blk-why">Request expansion</button><p id="blk-why">Rights and exit date are Not recorded. A missing gate limits expansion; the experiment keeps running at today's capacity.</p></div><p class="mu">Raised surface, dashed border, muted text, never reduced opacity. The reason sits beside it and is linked by aria-describedby.</p><p class="sr">"Request expansion, unavailable. Rights and exit date are not recorded…"</p></section>
+
+<section class="cd" aria-label="Changed while deciding" style="grid-column:span 2"><span class="eye">Changed while deciding</span><span class="pl" style="border:2px solid var(--neg);color:var(--neg);background:var(--negBg)">✕ No longer fits</span><p>Between your read at [10:04] and Approve, another reservation took <b class="mo">[60&#160;h]</b> of [Analyst D]. Version 3 needs <b class="mo">[70&#160;h]</b> and <b class="mo">[20&#160;h]</b> are free. Nothing was reserved.</p><div style="display:flex;gap:8px"><a class="btn" href="{{ lSprint }}">Re-plan staffing</a><button type="button" class="btn">Return to proposer…</button></div><p class="sr">assertive: "Not approved. Analyst D no longer has 70 hours free. Nothing was reserved."</p></section>
+
+</div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","default":"light","options":["light","dark"]},"$preview":{"width":1440,"height":870}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const dark = (this.props.theme || 'light') === 'dark';
+    const P = dark
+      ? { bg: '#0b1220', card: '#111827', raised: '#1f2937', ink: '#e5e7eb', mu: '#9ca3af', hair: '#283244', hair2: '#4b5563', amT: '#fcd34d', amBg: 'rgba(245,158,11,.1)', amE: 'rgba(245,158,11,.6)', neg: '#fca5a5', negBg: 'rgba(248,113,113,.1)', skel: '#1f2937' }
+      : { bg: '#f4f3f7', card: '#ffffff', raised: '#f8f7fb', ink: '#18181b', mu: '#625c6e', hair: '#ececf1', hair2: '#d9d6e0', amT: '#92400e', amBg: '#fffbeb', amE: '#d97706', neg: '#b91c1c', negBg: '#fef2f2', skel: '#ececf1' };
+    const root = 'width:1440px;height:870px;' + Object.keys(P).map(k => '--' + k + ':' + P[k]).join(';');
+    return { root, id: dark ? '24' : '23', themeName: dark ? 'dark' : 'light', lAlloc: dark ? 'VXA-07-allocation-dark.dc.html' : 'Main.dc.html', lSprint: dark ? 'VXA-08-staffing-dark.dc.html' : 'VXA-02-staffing.dc.html' };
+  }
+}
+</script>
+</body>
+</html>
