@@ -2,6 +2,8 @@
 // issuer project on /admin/deals/new and the proposed lead in Parties & authority. Every page past the first is
 // reachable with "Show more"; the search runs on the server. Loading, no matches, refused and unavailable are four
 // different answers, and a failed read is never shown as an empty list: it says so and offers Try again.
+// D10167 (#10167): with `selectedIds` it picks several (checkboxes). The choice lives with the caller, so it stays as
+// it is across pages, searches and a failed read; `canAdd` says when no more may be added.
 import React, { useEffect, useRef, useState } from 'react';
 import { DataState, Unreadable } from '../../../ui/Honesty.jsx';
 import { button, control, quiet } from './preparationUi.jsx';
@@ -17,7 +19,9 @@ export function pickerView({ status, items, error, query, noun }) {
   return { kind: 'ready', text: null };
 }
 
-export default function PagedPicker({ label, noun, name, load, selectedId, onSelect, describe, disabled, reloadKey = 0, onRefused }) {
+export default function PagedPicker({ label, noun, name, load, selectedId, onSelect, describe, disabled, reloadKey = 0, onRefused,
+  selectedIds, onToggle, canAdd = true }) {
+  const many = Array.isArray(selectedIds);
   const [query, setQuery] = useState('');
   const [applied, setApplied] = useState('');
   const [items, setItems] = useState([]);
@@ -82,12 +86,17 @@ export default function PagedPicker({ label, noun, name, load, selectedId, onSel
       {view.kind === 'refused' && <DataState state="refused" reason={view.text} />}
       {view.kind === 'unavailable' && <Unreadable what={`the ${noun}`} onRetry={() => setAttempt((n) => n + 1)} />}
       {view.kind === 'empty' && <p className={quiet} data-testid={`picker-${name}-empty`}>{view.text}</p>}
-      {items.map((item) => (
-        <label className="flex min-h-11 items-center gap-3 text-sm" key={item.id}>
-          <input name={`picker-${name}`} type="radio" checked={selectedId === item.id} onChange={() => onSelect(item)} />
-          <span>{describe(item)}</span>
-        </label>
-      ))}
+      {items.map((item) => {
+        const chosen = many ? selectedIds.includes(item.id) : selectedId === item.id;
+        return (
+          <label className="flex min-h-11 items-center gap-3 text-sm" key={item.id}>
+            {many
+              ? <input name={`picker-${name}`} type="checkbox" checked={chosen} disabled={!chosen && !canAdd} onChange={(event) => onToggle(item, event.target.checked)} />
+              : <input name={`picker-${name}`} type="radio" checked={chosen} onChange={() => onSelect(item)} />}
+            <span>{describe(item)}</span>
+          </label>
+        );
+      })}
       {error && items.length > 0 && <Unreadable what={`more ${noun}`} onRetry={more} />}
       {cursor && !error && <button type="button" className={button} disabled={status === 'loading'} onClick={more} data-testid={`picker-${name}-more`}>
         {status === 'loading' ? 'Loading…' : `Show more ${noun}`}

@@ -190,6 +190,11 @@ export function placesFromRecord(record) {
  */
 export function cohortRecordFromBrief(r) {
   const c = r?.cohort;
+  // D7009: a brief that answered with applications closed and no cohort is a
+  // closed programme, not a failed read: it gets a record with `open: false`.
+  if ((!c || typeof c !== 'object') && r && typeof r === 'object' && r.applications_open === false) {
+    return { open: false, name: null, startLabel: null, endLabel: null, deadlineLabel: null, places: null, placesUnreadable: false, zone: r.zone || null };
+  }
   if (!c || typeof c !== 'object') return null;
   const ms = (iso) => { const t = Date.parse(iso || ''); return Number.isFinite(t) ? t : null; };
   const places = Number(c.places);
@@ -200,6 +205,10 @@ export function cohortRecordFromBrief(r) {
     endLabel: cohortDateLabel(ms(c.end_date)),
     deadlineLabel: cohortDateLabel(ms(c.close_at)),
     places: c.places != null && Number.isFinite(places) ? places : null,
+    // D7009: the Worker says when it could not read the places (D511), which is
+    // not the same as a cohort with none set.
+    placesUnreadable: r.places_unreadable === true || c.places_unreadable === true,
+    zone: r.zone || null,
   };
 }
 
@@ -263,6 +272,8 @@ export function placesLabel(places) {
 export const PIPELINE_PHASES = [
   {
     name: 'Test demand', days: 'Days 1–7',
+    // D7009: the two lines the public Lab page prints for this week (#6979 canvas, WB-01).
+    plain: ['Talk to potential customers and record what they say.', 'Write down who your ideal customer is and the problem you solve for them.'],
     desc: 'Problem, customer interviews and market sizing, to a go or no-go decision.',
     backendWeek: 1, color: 'violet',
     gate: 'discovery evidence the record can show',
@@ -275,6 +286,8 @@ export const PIPELINE_PHASES = [
   },
   {
     name: 'Build', days: 'Days 8–14',
+    // D7009: the two lines the public Lab page prints for this week (#6979 canvas, WB-01).
+    plain: ['Decide what the first version must do, and set goals for it.', 'Build your brand and a landing page that collects interest.'],
     desc: 'MVP scope, a 90-day roadmap, a prototype or landing page, and first drafts of the brand and deck.',
     backendWeek: 2, color: 'teal',
     gate: 'a scope and a surface, both written down',
@@ -287,6 +300,8 @@ export const PIPELINE_PHASES = [
   },
   {
     name: 'Pitch', days: 'Days 15–21',
+    // D7009: the two lines the public Lab page prints for this week (#6979 canvas, WB-01).
+    plain: ['Build your pitch deck from what customers told you.', 'Estimate your market size and show where each number comes from.'],
     desc: 'A first venture-readiness score, advisor office hours and a co-founder match.',
     backendWeek: 3, color: 'amber',
     gate: 'a score, and someone who has read it',
@@ -299,6 +314,8 @@ export const PIPELINE_PHASES = [
   },
   {
     name: 'Prepare to raise', days: 'Days 22–28',
+    // D7009: the two lines the public Lab page prints for this week (#6979 canvas, WB-01).
+    plain: ['Record who owns what in the company and plan how you would use the money.', 'Prepare the documents investors ask for and practise the conversation.'],
     desc: 'Cap table, founder vesting and IP assignment, then partner pitch sessions and term-sheet review.',
     backendWeek: 4, color: 'pink',
     gate: 'a raise the record supports',

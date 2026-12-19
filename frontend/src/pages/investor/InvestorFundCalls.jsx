@@ -221,6 +221,7 @@ export default function InvestorFundCalls() {
     <ZoneHeader family="i6" bucketPath="/funds" activeSlug="calls" crumb="Calls" title="Capital calls" intro={CALLS_INTRO}
       refresh={<button className="i6-refresh" type="button" onClick={refresh} disabled={busy} aria-label="Refresh the call ledger"><RefreshCw size={14} className={busy ? 'i6-spin' : ''} /></button>} />
     <FundPicker funds={managed.funds} fund={fund} onSelect={managed.select} />
+    {fund && <p className="if2-note" data-testid="text-distributions-link">Distributions to LPs are previewed, queued and marked paid on <Link to={`/funds/distributions?fund=${encodeURIComponent(fund.id)}`} data-testid="link-fund-distributions">Fund · Distributions</Link>.</p>}
     <ZoneToolbar role="investor" className="mb-3"
       filters={investorZoneFilters('funds/calls', { value: filter, onChange: setFilter })}
       actions={investorZoneActions('funds/calls', {

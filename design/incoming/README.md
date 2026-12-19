@@ -2958,6 +2958,13 @@ Violet dashed ◇ tags mark values the platform does not record yet (runs now, w
 
 ◇ marks what the platform does not serve yet (a public sample issue of the Brief); the build hides it. People, entries and references are bracketed sample content. None is built yet.
 
+## Landed 2026-12-15 — HQ Formation Console: requests to partners (#10171)
+
+**Approved by the owner on 2026-12-15** in S01's session. Drawn the same day from S14's Claude Design prompt on #10171, with both owner questions drawn as option A. It continues `HQ Formation Console` (D6721, HQI-01 to HQI-14) with its HQ admin shell, case header and step-up. One small project in its own folder:
+
+- **`hq-formation-requests-to-partners/`**: HQI-15 (`Main.dc.html`) with `HQI-16`, `HQI-16B`, `HQI-17`, `HQI-18` and `HQI-19`. The Requests to partners section on the HQ case page: preview the exact text and send each deletion or return request once, behind step-up (D6721-p1). `canvas.json` holds the board titles and a note.
+
+None is built yet. Firms, cases and dates are sample content; ◇ marks backend work, and no legal wording is drawn.
 ## Landed 2026-12-13 — Key-result editor, study reviewers and Network access (#8776, #7703, #10158)
 
 Three canvases drawn on 2026-12-13 from S01's Claude Design prompts and approved by the owner the same day. Each is a small project in its own folder: `Main.dc.html` is its first board, the other boards sit beside it, and `canvas.json` holds the board titles and a note.
@@ -2974,6 +2981,23 @@ None is built yet. Names, figures and dates are sample content; ◇ marks backen
 - **`Public Site Spin-Out Lab Page.dc.html`**, **`Public Site Spin-Out Lab · Boards.dc.html`**: WB-01 to WB-09. They cover the signed-out `/spinout-lab` at 1440, 768 and 390; the cohort card and graduates in every state; the application handoff strip on `/register` and `/spinout-lab/apply`; the programme card on `/events` and `/resources`; contrast and focus; and the handoff (D6979).
 
 The single ◇, the stored starting point, is on main (#6989). Cohort values, tool counts and graduates are bracketed sample content. None is built yet.
+
+## Landed 2026-12-19 — Roadmap canvases, batch 5 of 5 (#10654, #10655, #10656, #10657, #10658, #10659, #10660, #10662, #10663, #10664)
+
+Ten canvases drawn from the roadmap issues' Claude Design prompts between 2026-12-14 and 2026-12-19, improved and independently reviewed, and approved by the owner on 2026-12-19 in S01's session ("Approve all canvases"). Each is a small project in its own folder: `Main.dc.html` is its first board, the other boards sit beside it, and `canvas.json` holds the board titles and notes. Each decision file lists the canvas's open owner questions, drawn as option A.
+
+- **`offers-paid-service-qualification/`**: QV-01 (`Main.dc.html`) with `QV-02` to `QV-07`, their dark twins `QV-01d` to `QV-07d`, the phone boards `QV-10` to `QV-16` and `QV-10d` to `QV-16d`, the states `QV-20` and `QV-20d`, and the handoff `QV-30`. A versioned buyer-value against full-cost comparison on `/offers/testing`, with a buyer preview, a decision, the no-recommendation state, and a commercial record on `/delivery/deliverables` (#10654, D10654).
+- **`venture-allocation/`**: VXA-01 (`Main.dc.html`) with `VXA-02` to `VXA-26`, `VXA-15a` and `VXA-20a`. An Allocation tab on AI-native Venture and a Venture allocations lane in Approvals that weigh three proposals against people-hours, AI budget and cash, compare sponsor-sprint staffing, and preview a pause that keeps evidence (#10655, D10655).
+- **`billing-access-explainer/`**: EAX-01 (`Main.dc.html`) with `EAX02` to `EAX09`, `EAX11` to `EAX16`, `EAX21` to `EAX25` and `EAX31` to `EAX35`. It draws "Why I have access" beside Market Intel's founder lens and "Where this charge came from" in Account › Billing and orders as dated timelines, with two overlapping sources, an ending licence, a usage hold, a partial refund, a masked payer and a support request that carries a safe reference only, at 1440 and 390 in light and dark (#10656, D10656).
+- **`portfolio-review-decisions/`**: PRD-01 (`Main.dc.html`) with `PRD-02` to `PRD-10` and the dark twins `PRD-01D` to `PRD-09D`. It draws an investor's review queue on Portfolio Overview, a consented advisor handoff with the advisor's scoped brief, an outcome comparison, a dated decision memo with a human review step, a partial exit and a closure with unresolved obligations (#10657, D10657).
+- **`learning-evidence-revision/`**: RVD-00 (`Main.dc.html`) with `RvdL1` to `RvdL3`, `RvdA1`, `RvdA2`, their dark and 390 variants, `RvdStates`, `RvdA11y` and `RvdHandoff` (RVD-01 to RVD-23). It draws a learner revising a fictional case after one piece of evidence is corrected, two sealed assessor ratings and one adjudicated score, with completion, mastery and delayed transfer kept apart. It extends `Learning Exercise Workspace` and the Learners tab of `/admin/programs/learning` (#10658, D10658).
+- **`learning-evidence-sharing/`**: LEV-00 (`Main.dc.html`) with `LEV01` to `LEV12` (learner flow and recipient view at 1440), their `-dark` twins, `LEV21` to `LEV32` (390, light and dark) and `LEV40` to `LEV42` (states, focus order, data contracts). An Evidence tab in My learning where a learner shares one narrow statement about one assessment by an expiring, revocable link, and the minimal recipient view (valid, amended, withdrawn, expired, refused), which extends `Learning Personal Learning` (#10659, D10659).
+- **`edition-correction-propagation/`**: PCE-01 (`Main.dc.html`) with `PCE02` to `PCE05`, the dark copies `PCE01D` to `PCE05D`, the phone flow `PCE06` and `PCE06D`, and `PCE07` to `PCE09`. One correction in HQ › Content › Publications traced across the Kids, Beginner and Expert editions, with passage comparison, release checks, the answer-key lane, an editorial hold, a printable learner preview and the reader's corrected-edition notice (#10660, D10660).
+- **`unresolved-operations/`**: URC-01 (`Main.dc.html`) with `URC-02` to `URC-09` and `URC-11` to `URC-23` (no URC-10). The Super Admin console in HQ › Platform for operations whose outcome is unknown: an age and reason queue, a redacted case sequence with a receipt comparison, request evidence, record verified outcome, escalate, stale-revision conflict recovery and the member's own safe status, at 1440 and 390 in light and dark, with no resend anywhere (#10662, D10662).
+- **`platform-operation-outcomes/`**: OM-00 (`Main.dc.html`) with `OM01` to `OM10`, `OM01R`, their dark twins, and the 390 flow `P01` to `P08` (light and dark). An Operation outcomes card on the HQ Platform overview, `/admin/platform`, with packet assembly, release publish and withdrawal sheets, telemetry unavailable, incident recovery and the 30-day observation plan. It extends Platform v2 and Capacity and Incidents (#10663, D10663).
+- **`agent-cost-reconciliation/`**: IRC-01 (`Main.dc.html`) with `IRC-02` to `IRC-08`, the 390 boards `IRC-P1` to `IRC-P5` and a `-dark` board for each. A third Spend view on `/hq/ai-agents/operations/spend` that keeps provider spend, customer charges, review time and the reconciliation difference apart, with the breakdown, missing rate, cost of retries and cohort compare (#10664, D10664).
+
+None is built yet. Names, figures and dates are sample content; ◇ marks backend work not on main.
 
 ## Landed 2026-11-16 — Research v2: Companies, Markets and Funds (#7031–#7046)
 

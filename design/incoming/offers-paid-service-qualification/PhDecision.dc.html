@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Phone · decide on v2</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#92400e}a:hover{color:#78350f}
+.tag{display:inline-flex;align-items:center;gap:4px;padding:0 7px;border-radius:5px;font:700 10px 'Roboto Mono',monospace;letter-spacing:.06em;text-transform:uppercase;line-height:18px;white-space:nowrap;border:1px dashed var(--amE);color:var(--amT)}
+.cv{font-family:'Space Grotesk',system-ui,sans-serif;background:var(--bg);color:var(--ink);font-size:14px;line-height:1.45;font-variant-numeric:tabular-nums;position:relative;overflow:hidden}
+.cv *{box-sizing:border-box}.cv h1,.cv h2,.cv h3,.cv p,.cv ul,.cv ol,.cv dl,.cv dd{margin:0;padding:0}.cv ul,.cv ol{list-style:none}.cv a{color:var(--vt)}
+.mo{font-family:'Roboto Mono',ui-monospace,monospace}.mu{color:var(--mu)}.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.eye{font:700 10px 'Roboto Mono',monospace;letter-spacing:.07em;text-transform:uppercase;color:var(--mu)}
+.cd{background:var(--card);border:1px solid var(--hair);border-radius:12px;padding:14px 16px;display:flex;flex-direction:column;gap:10px;min-width:0}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:44px;padding:0 16px;border-radius:10px;font:700 14px 'Space Grotesk',sans-serif;white-space:nowrap;border:1px solid var(--hair2);background:var(--card);color:var(--ink);cursor:pointer;text-decoration:none}
+.cv .btn.p{background:var(--pri);border-color:var(--pri);color:var(--onp)}.cv .btn.x{background:var(--raised);border:1px dashed var(--hair2);color:var(--mu);cursor:not-allowed}
+.pl{display:inline-flex;align-items:center;gap:5px;padding:0 9px;border-radius:999px;font:700 12px 'Space Grotesk',sans-serif;line-height:22px;white-space:nowrap;border:1px solid var(--hair2);background:var(--raised);color:var(--mu)}.pl.b{border-width:2px;line-height:20px}
+.opt{display:grid;grid-template-columns:22px minmax(0,1fr);gap:2px 10px;min-height:56px;padding:11px 13px;border:1px solid var(--hair2);border-radius:10px;cursor:pointer}.opt input{margin:2px 0 0;width:18px;height:18px;accent-color:var(--pri)}.opt span{grid-column:2;font-size:12.5px;color:var(--mu)}.opt.on{border:2px solid var(--pri);background:var(--lav);padding:10px 12px}.opt.lk{background:var(--raised);border:1px dashed var(--hair2);color:var(--mu);cursor:not-allowed}.opt.lk b{color:var(--mu)}
+.fld{min-height:44px;padding:0 12px;border:1px solid var(--hair2);border-radius:10px;background:var(--card);color:var(--ink);font:600 15px 'Roboto Mono',monospace;width:100%}
+.ib{display:grid;place-items:center;width:44px;height:44px;border-radius:10px;border:0;background:transparent;color:var(--ink);padding:0;cursor:pointer}
+.cv :focus-visible,.cv .fv{outline:2px solid var(--inf);outline-offset:2px}
+</style>
+</helmet>
+<div class="cv" style="{{ vars }};width:390px;height:1440px;display:flex;flex-direction:column">
+  <header style="height:56px;flex:none;display:flex;align-items:center;justify-content:space-between;padding:0 4px;background:var(--card);border-bottom:1px solid var(--hair)">
+    <a class="ib" href="{{ P.compare }}" aria-label="Back to comparison" style="text-decoration:none;font-size:20px;font-weight:700">‹</a>
+    <span style="font-weight:800;font-size:15px">Decide on v2</span>
+    <div style="display:flex"><button type="button" class="ib" aria-label="Open Eadwyn"><span aria-hidden="true" style="display:grid;place-items:center;width:28px;height:28px;border-radius:8px;background:var(--pri);color:var(--onp);font-size:13px;font-weight:800">E</span></button><button type="button" class="ib" aria-label="Account menu"><span aria-hidden="true" style="display:grid;place-items:center;width:30px;height:30px;border-radius:999px;background:var(--lav);color:var(--vt);font:700 10px 'Roboto Mono',monospace">AP</span></button></div>
+  </header>
+  <main style="padding:14px 16px 24px;display:flex;flex-direction:column;gap:14px">
+    <p class="mo mu" style="font-size:12px">[Board-pack review] · [Client A] · N = 12 · <span style="color:var(--pos)">✓ Overlap $380–$500</span></p><span class="tag" style="align-self:flex-start;margin-top:-8px">Illustrative figures</span>
+    <div role="status" style="display:flex;gap:10px;padding:11px 13px;border-radius:10px;background:var(--posBg);border:1px solid var(--posE);font-size:13.5px"><span aria-hidden="true" style="color:var(--pos);font-weight:800">✓</span><p><b>Approval requested from [Approver].</b> v2 is locked while it waits.</p></div>
+    <fieldset aria-describedby="pd-lk" style="border:0;margin:0;padding:0;display:flex;flex-direction:column;gap:8px">
+      <legend style="font-size:15px;font-weight:800;padding-bottom:8px">What do you want to do with v2?</legend>
+      <label class="opt on"><input type="radio" name="pd" checked="" disabled=""><b>Seek approval</b><span>[Approver] approves the price before the buyer sees it.</span></label>
+      <label class="opt lk"><input type="radio" name="pd" disabled=""><b>Revise scope · locked</b><span>Saves v3. v2’s acceptance doesn’t carry over.</span></label>
+      <label class="opt lk"><input type="radio" name="pd" disabled=""><b>Decline · locked</b><span>Record why you won’t quote this service.</span></label>
+    </fieldset>
+    <div style="display:flex;flex-direction:column;gap:4px"><label for="pd-pr" style="font-weight:700;font-size:13px">Proposed price per case (USD)</label><input id="pd-pr" class="fld" value="[480]" readonly="" aria-describedby="pd-prh"><span id="pd-prh" class="mu" style="font-size:12.5px">Inside the room to price, $380 to $500.</span></div>
+    <div style="display:flex;flex-direction:column;gap:4px"><label for="pd-ap" style="font-weight:700;font-size:13px">Approver</label><input id="pd-ap" class="fld" value="[Approver]" readonly="" style="font-family:'Space Grotesk',sans-serif"><span style="font-size:12.5px;color:var(--amT)">⚑ Owner question · option A drawn</span></div>
+    <div style="display:flex;flex-direction:column;gap:6px"><a class="btn" href="{{ P.compare }}">Withdraw request</a><button type="button" class="btn x" aria-disabled="true" aria-describedby="pd-lk">Request approval · sent</button><p id="pd-lk" class="mu" style="font-size:12.5px;text-align:center">Sent [2 Nov 2026 · 14:32]. Withdraw to change it.</p></div>
+    <section class="cd" aria-labelledby="pd-r" style="gap:0">
+      <h2 id="pd-r" style="font-size:15px;font-weight:800;padding-bottom:6px">Record of this version</h2>
+      <div style="display:grid;grid-template-columns:22px minmax(0,1fr) auto;gap:8px;min-height:44px;align-items:center;border-top:1px solid var(--hair)"><span aria-hidden="true" style="color:var(--pos);font-weight:800">✓</span><span>Approval requested</span><span class="mo mu" style="font-size:12px">[2 Nov]</span></div>
+      <div style="display:grid;grid-template-columns:22px minmax(0,1fr) auto;gap:8px;min-height:44px;align-items:center;border-top:1px solid var(--hair)"><span aria-hidden="true" class="mu">◌</span><span>Approved</span><span class="mo mu" style="font-size:12px">Waiting</span></div>
+      <div style="display:grid;grid-template-columns:22px minmax(0,1fr) auto;gap:8px;min-height:44px;align-items:center;border-top:1px solid var(--hair)"><span aria-hidden="true" class="mu">◌</span><span>Buyer acceptance</span><span class="mo mu" style="font-size:12px">Not recorded</span></div>
+      <div style="display:grid;grid-template-columns:22px minmax(0,1fr) auto;gap:8px;min-height:44px;align-items:center;border-top:1px solid var(--hair)"><span aria-hidden="true" class="mu">◌</span><span>Signed pilot</span><span class="mo mu" style="font-size:12px">Not recorded</span></div>
+      <a class="btn" href="{{ P.ledger }}" style="margin-top:8px">See the pilot in Delivery</a>
+    </section>
+    <section class="cd" aria-labelledby="pd-b" style="border:2px solid var(--ink)">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><h2 id="pd-b" style="font-size:14px;font-weight:800">[Pitch rehearsal day] · v1</h2><span class="pl b">⊘ No recommendation</span></div>
+      <p style="font-size:13px">Cases is 0, one-time cash cost is not recorded, and two currencies are mixed.</p>
+      <button type="button" class="btn x" aria-disabled="true" aria-describedby="pd-bw">Seek approval</button>
+      <p id="pd-bw" class="mu" style="font-size:12.5px">Needs a verdict first. Fix the three inputs on the comparison.</p>
+      <a class="btn" href="{{ P.blocked }}">Fix inputs</a>
+    </section>
+  </main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"dark":{"editor":"boolean","default":false},"$preview":{"width":390,"height":1440}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const d = !!this.props.dark;
+    const T = d
+      ? { bg: '#0b1220', card: '#111827', raised: '#1f2937', ink: '#e5e7eb', mu: '#a8adb7', hair: '#374151', hair2: '#6b7280', vt: '#fcd34d', lav: 'rgba(245,158,11,.14)', pri: '#fbbf24', onp: '#1c1917', pos: '#34d399', posBg: 'rgba(52,211,153,.1)', posE: 'rgba(52,211,153,.5)', neg: '#fca5a5', negBg: 'rgba(248,113,113,.1)', negE: 'rgba(248,113,113,.5)', amT: '#fcd34d', amBg: 'rgba(245,158,11,.1)', amE: 'rgba(245,158,11,.55)', inf: '#93c5fd', infBg: 'rgba(147,197,253,.1)', infE: 'rgba(147,197,253,.5)', dim: 'rgba(3,7,18,.7)' }
+      : { bg: '#f6f5f2', card: '#ffffff', raised: '#faf9f6', ink: '#1c1917', mu: '#5f5a55', hair: '#e8e5df', hair2: '#a8a29e', vt: '#92400e', lav: '#fffbeb', pri: '#b45309', onp: '#ffffff', pos: '#047857', posBg: '#ecfdf5', posE: '#6ee7b7', neg: '#b91c1c', negBg: '#fef2f2', negE: '#fca5a5', amT: '#92400e', amBg: '#fffbeb', amE: '#d97706', inf: '#1d4ed8', infBg: '#eff6ff', infE: '#93c5fd', dim: 'rgba(28,25,23,.45)' };
+    const vars = Object.keys(T).map((k) => '--' + k + ':' + T[k]).join(';');
+    const s = d ? 'Dark' : '';
+    const P = { main: 'PhMain' + s + '.dc.html', compare: 'PhCompare' + s + '.dc.html', retained: 'PhRetained' + s + '.dc.html', preview: 'PhPreview' + s + '.dc.html', decision: 'PhDecision' + s + '.dc.html', ledger: 'PhLedger' + s + '.dc.html', blocked: 'PhBlocked' + s + '.dc.html' };
+    return { vars, P };
+  }
+}
+</script>
+</body>
+</html>
