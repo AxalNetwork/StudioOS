@@ -193,11 +193,11 @@ test('#10457 the writers store integer cents, the currency and the REAL value de
   const q = db.prepare(`SELECT invested_amount_minor, invested_amount FROM portfolio_positions WHERE uid = ?`).get(pos.body.uid) as any;
   assert.deepEqual([q.invested_amount_minor, q.invested_amount], [30, 0.3]);
 
-  const mark = await call(db, 'POST', '/positions/pa/marks', { fmv: 2.675, post_money: 8.345, as_of_date: '2026-06-30' });
+  const mark = await call(db, 'POST', '/positions/pa/marks', { fmv: 1.005, post_money: 8.345, as_of_date: '2026-06-30' });
   assert.equal(mark.status, 201);
-  assert.deepEqual([mark.body.fmv, mark.body.post_money], [2.68, 8.35]);
+  assert.deepEqual([mark.body.fmv, mark.body.post_money], [1.01, 8.35]);
   const m = db.prepare(`SELECT fmv_minor, post_money_minor, fmv, post_money, currency FROM portfolio_marks WHERE uid = ?`).get(mark.body.uid) as any;
-  assert.deepEqual([m.fmv_minor, m.post_money_minor, m.fmv, m.post_money, m.currency], [268, 835, 2.68, 8.35, 'USD']);
+  assert.deepEqual([m.fmv_minor, m.post_money_minor, m.fmv, m.post_money, m.currency], [101, 835, 1.01, 8.35, 'USD']);
 
   const noPost = await call(db, 'POST', '/positions/pa/marks', { fmv: 5, as_of_date: '2026-07-31' });
   const np = db.prepare(`SELECT post_money_minor FROM portfolio_marks WHERE uid = ?`).get(noPost.body.uid) as any;
