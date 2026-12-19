@@ -36,9 +36,25 @@ async function caseOf(request, scenario, width) {
   return c;
 }
 
+// #10424 (as #7247): a handler here awaits `route.fetch()` on a page this file opens itself. Closing its context
+// while that request is in flight fails the handler, so every context is closed through releaseContext(): it unroutes
+// each page and the context first with `ignoreErrors`, which stops waiting on running handlers and silently drops what
+// they throw afterwards. The afterEach releases a context a failed test left open.
+const opened = new Set();
+async function releaseContext(context) {
+  opened.delete(context);
+  for (const p of context.pages()) if (!p.isClosed()) await p.unrouteAll({ behavior: 'ignoreErrors' });
+  await context.unrouteAll({ behavior: 'ignoreErrors' });
+  await context.close();
+}
+test.afterEach(async () => {
+  for (const context of [...opened]) await releaseContext(context);
+});
+
 /** A browser context signed in as `account`, with the cookie banner decided and every outside request aborted. */
 async function signedIn(browser, account, width, { company = null } = {}) {
   const context = await browser.newContext({ viewport: { width, height: 900 }, baseURL: test.info().project.use.baseURL, serviceWorkers: 'block', reducedMotion: 'reduce', locale: 'en-US', timezoneId: 'UTC' });
+  opened.add(context);
   await context.addInitScript(({ token, user, consentVersion, company }) => {
     try {
       if (!localStorage.getItem('d8527-signed-out')) {
@@ -127,7 +143,7 @@ for (const width of [1440, 390]) {
         expect(await fromPage(B.page, 'POST', `/api/data-room/${c.projectUid}/files/${c.fileUid}/download`), 'the download B had open').toBe(404);
         await nextRead(B.page);
         await shownNoAccess(B.page, c);
-      } finally { await A.context.close(); await B.context.close(); }
+      } finally { await releaseContext(A.context); await releaseContext(B.context); }
     });
 
     test('late: a read that left before the revoke never repaints the old view', async ({ browser, request }) => {
@@ -148,7 +164,7 @@ for (const width of [1440, 390]) {
         await B.page.waitForTimeout(500);
         await B.page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
         await shownNoAccess(B.page, c);
-      } finally { await A.context.close(); await B.context.close(); }
+      } finally { await releaseContext(A.context); await releaseContext(B.context); }
     });
 
     for (const [scenario, act] of [
@@ -170,7 +186,7 @@ for (const width of [1440, 390]) {
           await revoke(A.context, c);
           await nextRead(B.page);
           await shownNoAccess(B.page, c);
-        } finally { await A.context.close(); await B.context.close(); }
+        } finally { await releaseContext(A.context); await releaseContext(B.context); }
       });
     }
 
@@ -196,7 +212,7 @@ for (const width of [1440, 390]) {
         await shownNoAccess(B.page, c);
         expect(await B.page.evaluate(() => localStorage.getItem('active_company_id'))).toBeNull();
         expect(await B.page.evaluate(() => JSON.parse(localStorage.getItem('user') || 'null')?.id)).toBe(c.c.user.id);
-      } finally { await B.context.close(); }
+      } finally { await releaseContext(B.context); }
     });
 
     test('back: Browser Back after the revocation does not show the cached settings', async ({ browser, request }) => {
@@ -215,7 +231,7 @@ for (const width of [1440, 390]) {
         await B.page.goBack();
         await expect(B.page).toHaveURL(new RegExp(`/projects/${c.projectId}/settings`));
         await shownNoAccess(B.page, c);
-      } finally { await A.context.close(); await B.context.close(); }
+      } finally { await releaseContext(A.context); await releaseContext(B.context); }
     });
   });
 }
