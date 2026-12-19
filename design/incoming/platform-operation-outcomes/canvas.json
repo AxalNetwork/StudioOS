@@ -1,0 +1,382 @@
+{
+  "v": 3,
+  "createdOnFiles": {
+    "v": 1,
+    "at": "2026-12-18T23:38:01Z"
+  },
+  "title": "Measure successful packet assembly and verified withdrawal across Cloudflare (#10663)",
+  "launch": {
+    "view": "canvas"
+  },
+  "pages": [],
+  "boards": {
+    "Main.dc.html": {
+      "x": 0,
+      "y": 0,
+      "w": 1440,
+      "h": 1040,
+      "title": "OM-00 · Read me: markers, states, board index"
+    },
+    "OM01.dc.html": {
+      "x": 0,
+      "y": 1400,
+      "w": 1440,
+      "h": 1100,
+      "title": "OM-01 · Platform overview with operation outcomes · 1440 light",
+      "is_interactive": true
+    },
+    "OM02.dc.html": {
+      "x": 1520,
+      "y": 1400,
+      "w": 1440,
+      "h": 1100,
+      "title": "OM-02 · Packet assembly, redacted sequence expanded · 1440 light",
+      "is_interactive": true
+    },
+    "OM03.dc.html": {
+      "x": 3040,
+      "y": 1400,
+      "w": 1440,
+      "h": 1100,
+      "title": "OM-03 · Release withdrawal, partial · 1440 light",
+      "is_interactive": true
+    },
+    "OM04.dc.html": {
+      "x": 4560,
+      "y": 1400,
+      "w": 1440,
+      "h": 1100,
+      "title": "OM-04 · Telemetry unavailable · 1440 light",
+      "is_interactive": true
+    },
+    "OM05.dc.html": {
+      "x": 6080,
+      "y": 1400,
+      "w": 1440,
+      "h": 1100,
+      "title": "OM-05 · Incident mitigated, recovery blocked · 1440 light",
+      "is_interactive": true
+    },
+    "OM06.dc.html": {
+      "x": 7600,
+      "y": 1400,
+      "w": 1440,
+      "h": 1100,
+      "title": "OM-06 · Incident recovered · 1440 light",
+      "is_interactive": true
+    },
+    "OM07.dc.html": {
+      "x": 9120,
+      "y": 1400,
+      "w": 1440,
+      "h": 1100,
+      "title": "OM-07 · 30-day observation plan · 1440 light",
+      "is_interactive": true
+    },
+    "OM01R.dc.html": {
+      "x": 10640,
+      "y": 1400,
+      "w": 1440,
+      "h": 1100,
+      "title": "OM-06 R · Overview after recovery, Back to Platform · 1440 light",
+      "is_interactive": true
+    },
+    "OM01D.dc.html": {
+      "x": 0,
+      "y": 2920,
+      "w": 1440,
+      "h": 1100,
+      "title": "OM-01 D · Overview · 1440 dark",
+      "is_interactive": true
+    },
+    "OM02D.dc.html": {
+      "x": 1520,
+      "y": 2920,
+      "w": 1440,
+      "h": 1100,
+      "title": "OM-02 D · Packet sequence · 1440 dark",
+      "is_interactive": true
+    },
+    "OM03D.dc.html": {
+      "x": 3040,
+      "y": 2920,
+      "w": 1440,
+      "h": 1100,
+      "title": "OM-03 D · Partial withdrawal · 1440 dark",
+      "is_interactive": true
+    },
+    "OM04D.dc.html": {
+      "x": 4560,
+      "y": 2920,
+      "w": 1440,
+      "h": 1100,
+      "title": "OM-04 D · Telemetry unavailable · 1440 dark",
+      "is_interactive": true
+    },
+    "OM05D.dc.html": {
+      "x": 6080,
+      "y": 2920,
+      "w": 1440,
+      "h": 1100,
+      "title": "OM-05 D · Mitigated · 1440 dark",
+      "is_interactive": true
+    },
+    "OM06D.dc.html": {
+      "x": 7600,
+      "y": 2920,
+      "w": 1440,
+      "h": 1100,
+      "title": "OM-06 D · Recovered · 1440 dark",
+      "is_interactive": true
+    },
+    "OM07D.dc.html": {
+      "x": 9120,
+      "y": 2920,
+      "w": 1440,
+      "h": 1100,
+      "title": "OM-07 D · Observation plan · 1440 dark",
+      "is_interactive": true
+    },
+    "OM01RD.dc.html": {
+      "x": 10640,
+      "y": 2920,
+      "w": 1440,
+      "h": 1100,
+      "title": "OM-06 R D · Overview after recovery · 1440 dark",
+      "is_interactive": true
+    },
+    "P01.dc.html": {
+      "x": 0,
+      "y": 4440,
+      "w": 390,
+      "h": 1200,
+      "title": "OM-21 · Overview · 390 light",
+      "is_interactive": true
+    },
+    "P02.dc.html": {
+      "x": 470,
+      "y": 4440,
+      "w": 390,
+      "h": 1000,
+      "title": "OM-22 · Packet sequence · 390 light",
+      "is_interactive": true
+    },
+    "P03.dc.html": {
+      "x": 940,
+      "y": 4440,
+      "w": 390,
+      "h": 800,
+      "title": "OM-23 · Partial withdrawal · 390 light",
+      "is_interactive": true
+    },
+    "P04.dc.html": {
+      "x": 1410,
+      "y": 4440,
+      "w": 390,
+      "h": 1140,
+      "title": "OM-24 · Telemetry unavailable · 390 light",
+      "is_interactive": true
+    },
+    "P05.dc.html": {
+      "x": 1880,
+      "y": 4440,
+      "w": 390,
+      "h": 760,
+      "title": "OM-25 · Mitigated · 390 light",
+      "is_interactive": true
+    },
+    "P06.dc.html": {
+      "x": 2350,
+      "y": 4440,
+      "w": 390,
+      "h": 790,
+      "title": "OM-26 · Recovered · 390 light",
+      "is_interactive": true
+    },
+    "P07.dc.html": {
+      "x": 2820,
+      "y": 4440,
+      "w": 390,
+      "h": 1090,
+      "title": "OM-27 · Observation plan · 390 light",
+      "is_interactive": true
+    },
+    "P08.dc.html": {
+      "x": 3290,
+      "y": 4440,
+      "w": 390,
+      "h": 1200,
+      "title": "OM-26 R · Overview after recovery · 390 light",
+      "is_interactive": true
+    },
+    "P01D.dc.html": {
+      "x": 0,
+      "y": 6060,
+      "w": 390,
+      "h": 1200,
+      "title": "OM-21 D · Overview · 390 dark",
+      "is_interactive": true
+    },
+    "P02D.dc.html": {
+      "x": 470,
+      "y": 6060,
+      "w": 390,
+      "h": 1000,
+      "title": "OM-22 D · Packet sequence · 390 dark",
+      "is_interactive": true
+    },
+    "P03D.dc.html": {
+      "x": 940,
+      "y": 6060,
+      "w": 390,
+      "h": 800,
+      "title": "OM-23 D · Partial withdrawal · 390 dark",
+      "is_interactive": true
+    },
+    "P04D.dc.html": {
+      "x": 1410,
+      "y": 6060,
+      "w": 390,
+      "h": 1140,
+      "title": "OM-24 D · Telemetry unavailable · 390 dark",
+      "is_interactive": true
+    },
+    "P05D.dc.html": {
+      "x": 1880,
+      "y": 6060,
+      "w": 390,
+      "h": 760,
+      "title": "OM-25 D · Mitigated · 390 dark",
+      "is_interactive": true
+    },
+    "P06D.dc.html": {
+      "x": 2350,
+      "y": 6060,
+      "w": 390,
+      "h": 790,
+      "title": "OM-26 D · Recovered · 390 dark",
+      "is_interactive": true
+    },
+    "P07D.dc.html": {
+      "x": 2820,
+      "y": 6060,
+      "w": 390,
+      "h": 1090,
+      "title": "OM-27 D · Observation plan · 390 dark",
+      "is_interactive": true
+    },
+    "P08D.dc.html": {
+      "x": 3290,
+      "y": 6060,
+      "w": 390,
+      "h": 1200,
+      "title": "OM-26 R D · Overview after recovery · 390 dark",
+      "is_interactive": true
+    },
+    "OM08.dc.html": {
+      "x": 0,
+      "y": 7680,
+      "w": 1440,
+      "h": 840,
+      "title": "OM-08 · States: loading, empty, Not recorded, Unreadable, Denied, Stale, retry · light"
+    },
+    "OM08D.dc.html": {
+      "x": 1520,
+      "y": 7680,
+      "w": 1440,
+      "h": 840,
+      "title": "OM-08 D · States · dark"
+    },
+    "OM09.dc.html": {
+      "x": 3040,
+      "y": 7680,
+      "w": 1440,
+      "h": 810,
+      "title": "OM-09 · Focus order, keyboard and screen-reader feedback"
+    },
+    "OM10.dc.html": {
+      "x": 4560,
+      "y": 7680,
+      "w": 1440,
+      "h": 940,
+      "title": "OM-10 · Missing data contracts and handoff"
+    }
+  },
+  "order": [
+    "Main.dc.html",
+    "OM01.dc.html",
+    "OM02.dc.html",
+    "OM03.dc.html",
+    "OM04.dc.html",
+    "OM05.dc.html",
+    "OM06.dc.html",
+    "OM07.dc.html",
+    "OM01R.dc.html",
+    "OM01D.dc.html",
+    "OM02D.dc.html",
+    "OM03D.dc.html",
+    "OM04D.dc.html",
+    "OM05D.dc.html",
+    "OM06D.dc.html",
+    "OM07D.dc.html",
+    "OM01RD.dc.html",
+    "P01.dc.html",
+    "P02.dc.html",
+    "P03.dc.html",
+    "P04.dc.html",
+    "P05.dc.html",
+    "P06.dc.html",
+    "P07.dc.html",
+    "P08.dc.html",
+    "P01D.dc.html",
+    "P02D.dc.html",
+    "P03D.dc.html",
+    "P04D.dc.html",
+    "P05D.dc.html",
+    "P06D.dc.html",
+    "P07D.dc.html",
+    "P08D.dc.html",
+    "OM08.dc.html",
+    "OM08D.dc.html",
+    "OM09.dc.html",
+    "OM10.dc.html"
+  ],
+  "notes": {
+    "t1": {
+      "x": 0,
+      "y": 1140,
+      "text": "1440 flow · light · HQ Platform",
+      "kind": "title1",
+      "maxW": 12080
+    },
+    "t2": {
+      "x": 0,
+      "y": 2620,
+      "text": "1440 flow · dark",
+      "kind": "title1",
+      "maxW": 12080
+    },
+    "t3": {
+      "x": 0,
+      "y": 4140,
+      "text": "390 flow · light",
+      "kind": "title1",
+      "maxW": 3680
+    },
+    "t4": {
+      "x": 0,
+      "y": 5760,
+      "text": "390 flow · dark",
+      "kind": "title1",
+      "maxW": 3680
+    },
+    "t5": {
+      "x": 0,
+      "y": 7380,
+      "text": "States, focus order, data contracts",
+      "kind": "title1",
+      "maxW": 6000
+    }
+  },
+  "designSystems": []
+}

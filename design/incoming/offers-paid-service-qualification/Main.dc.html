@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Product testing · service comparisons</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#92400e}a:hover{color:#78350f}
+.cv{font-family:'Space Grotesk',system-ui,sans-serif;background:var(--bg);color:var(--ink);font-size:13px;line-height:1.45;font-variant-numeric:tabular-nums;position:relative;overflow:hidden}
+.cv *{box-sizing:border-box}.cv h1,.cv h2,.cv h3,.cv p,.cv ul,.cv ol,.cv dl,.cv dd{margin:0;padding:0}.cv ul,.cv ol{list-style:none}.cv a{color:var(--vt)}
+.mo{font-family:'Roboto Mono',ui-monospace,monospace}.mu{color:var(--mu)}.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.eye{font:700 10px 'Roboto Mono',monospace;letter-spacing:.07em;text-transform:uppercase;color:var(--mu)}
+.nav a{display:flex;align-items:center;min-height:34px;padding:0 12px;margin:0 8px;border-radius:9px;font-weight:600;color:var(--ink);text-decoration:none}.nav a[aria-current=page]{background:var(--lav);color:var(--vt);font-weight:800;box-shadow:inset 3px 0 0 var(--pri)}
+.zb a{color:var(--mu);font-weight:600;text-decoration:none;padding:8px 0 9px;border-bottom:2px solid transparent}.zb a[aria-current=page]{color:var(--ink);font-weight:800;border-color:var(--pri)}
+.cd{background:var(--card);border:1px solid var(--hair);border-radius:12px;padding:16px 18px;display:flex;flex-direction:column;gap:12px;min-width:0}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:34px;padding:0 14px;border-radius:9px;font:700 12.5px 'Space Grotesk',sans-serif;white-space:nowrap;border:1px solid var(--hair2);background:var(--card);color:var(--ink);cursor:pointer;text-decoration:none}
+.cv .btn.p{background:var(--pri);border-color:var(--pri);color:var(--onp)}.cv .btn.x{background:var(--raised);border:1px dashed var(--hair2);color:var(--mu);cursor:not-allowed}
+.pl{display:inline-flex;align-items:center;gap:5px;padding:0 9px;border-radius:999px;font:700 11px 'Space Grotesk',sans-serif;line-height:20px;white-space:nowrap;border:1px solid var(--hair2);background:var(--raised);color:var(--mu)}
+.pl.g{color:var(--pos);background:var(--posBg);border-color:var(--posE)}.pl.a{color:var(--amT);background:var(--amBg);border-color:var(--amE)}.pl.r{color:var(--neg);background:var(--negBg);border-color:var(--negE)}.pl.d{border-style:dashed}.pl.b{border-width:2px;line-height:18px}.pl.o{border-style:dotted;border-width:2px;line-height:18px}
+.tag{display:inline-flex;align-items:center;gap:4px;padding:0 7px;border-radius:5px;font:700 10px 'Roboto Mono',monospace;letter-spacing:.06em;text-transform:uppercase;line-height:18px;white-space:nowrap;border:1px dashed var(--amE);color:var(--amT)}.tag.dia{border:1px solid var(--infE);color:var(--inf);background:var(--infBg)}
+.tbl{width:100%;border-collapse:collapse}.tbl th{text-align:left;font:700 10px 'Roboto Mono',monospace;letter-spacing:.07em;text-transform:uppercase;color:var(--mu);padding:8px 10px;border-bottom:1px solid var(--hair);white-space:nowrap}.tbl td{padding:10px;border-bottom:1px solid var(--hair);vertical-align:middle}.tbl .n{text-align:right;font-family:'Roboto Mono',monospace;white-space:nowrap}
+.fld{display:flex;align-items:center;min-height:34px;padding:0 10px;border:1px solid var(--hair2);border-radius:8px;background:var(--card);color:var(--ink);font:500 13px 'Roboto Mono',monospace}
+.cv :focus-visible,.cv .fv{outline:2px solid var(--inf);outline-offset:2px}
+</style>
+</helmet>
+<div class="cv" style="{{ vars }};width:1440px;height:720px;display:grid;grid-template-columns:200px minmax(0,1fr) 44px">
+  <aside style="background:var(--card);border-right:1px solid var(--hair);padding:14px 0;display:flex;flex-direction:column;gap:2px">
+    <div style="padding:4px 20px 6px;display:flex;align-items:center;gap:8px;font-weight:800;font-size:14px"><span aria-hidden="true" style="width:20px;height:20px;border-radius:6px;background:var(--pri)"></span>Axal VC</div>
+    <p class="eye" style="padding:0 20px 12px">[Firm A] · Operating partner</p>
+    <nav class="nav" aria-label="Workspace" style="display:flex;flex-direction:column;gap:2px">
+      <a href="#">Studio</a><a href="#">Spin-Out Lab</a><a href="#">Deals</a><a href="#">Pipeline</a><a href="{{ L.deliv }}">Delivery</a><a href="{{ L.main }}" aria-current="page">Offers</a><a href="#">Network</a><a href="#">Research</a>
+    </nav>
+  </aside>
+  <div style="min-width:0;display:flex;flex-direction:column">
+    <div style="height:52px;flex:none;border-bottom:1px solid var(--hair);background:var(--card);display:flex;align-items:center;justify-content:space-between;padding:0 28px">
+      <div style="display:flex;align-items:center;gap:8px"><label class="sr" for="q-main">Search StudioOS</label><input id="q-main" type="search" placeholder="Search StudioOS" style="width:300px;min-height:32px;padding:0 12px;border:1px solid var(--hair2);border-radius:8px;background:var(--card);color:var(--ink);font:500 12.5px 'Space Grotesk',sans-serif"></div>
+      <div style="display:flex;align-items:center;gap:10px">
+        <button type="button" class="btn" aria-label="Notifications" style="width:34px;padding:0"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"></path><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"></path></svg></button>
+        <button type="button" class="btn" aria-label="Account menu" style="width:34px;padding:0;border-radius:999px;background:var(--lav);color:var(--vt);font:700 10px 'Roboto Mono',monospace">AP</button>
+      </div>
+    </div>
+    <main style="padding:22px 28px 28px;display:flex;flex-direction:column;gap:16px;min-width:0">
+      <header style="display:flex;justify-content:space-between;align-items:flex-end;gap:16px">
+        <div style="display:flex;flex-direction:column;gap:4px"><span class="eye">Offers · Test</span><h1 style="font-size:24px;font-weight:800;letter-spacing:-.02em">Product testing</h1><p class="mu" style="font-size:13.5px">Test a service before you sell it widely, and qualify it before you quote.</p></div>
+        <div style="display:flex;gap:8px"><button type="button" class="btn">+ New programme</button><button type="button" class="btn p">+ New comparison</button></div>
+      </header>
+      <nav class="zb" aria-label="Offers zones" style="display:flex;gap:22px;align-items:center;border-bottom:1px solid var(--hair)">
+        <a href="#">Overview</a><span class="eye" aria-hidden="true">Sell</span><a href="#">Catalog</a><a href="#">Perk deals</a><span class="eye" aria-hidden="true">Prove</span><a href="#">Proof</a><a href="#">Visibility</a><span class="eye" aria-hidden="true">Target</span><a href="#">Audience fit</a><span class="eye" aria-hidden="true">Test</span><a href="{{ L.main }}" aria-current="page">Product testing</a>
+      </nav>
+      <section class="cd" aria-labelledby="qv-h" style="padding:0;gap:0">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;padding:16px 18px 12px">
+          <div style="display:flex;flex-direction:column;gap:4px"><div style="display:flex;align-items:center;gap:8px"><h2 id="qv-h" style="font-size:16px;font-weight:800">Qualify before you quote</h2><span class="tag dia">◆ Backend not on main · #10654</span><span class="tag">Illustrative figures</span></div><p class="mu" style="font-size:12.5px">Each comparison is versioned and dated. It sets what the buyer could recover against what the service costs you in full.</p></div>
+          <span class="mo mu" style="font-size:12px">4 comparisons · as of [18 Dec 2026]</span>
+        </div>
+        <table class="tbl" style="table-layout:fixed">
+          <colgroup><col style="width:210px"><col style="width:74px"><col style="width:80px"><col style="width:140px"><col style="width:120px"><col style="width:226px"><col style="width:130px"><col></colgroup>
+          <thead><tr><th scope="col" style="padding-left:18px">Service and buyer</th><th scope="col">Version</th><th scope="col" class="n">Cases (N)</th><th scope="col" class="n">Buyer ceiling / case</th><th scope="col" class="n">Full cost / case</th><th scope="col">Verdict</th><th scope="col">Dated</th><th scope="col"><span class="sr">Open</span></th></tr></thead>
+          <tbody>
+            <tr><td style="padding-left:18px"><a href="{{ L.compare }}" style="font-weight:700;color:var(--ink)">[Board-pack review] · pilot</a><span class="mu" style="display:block;font-size:12px">[Client A] · USD</span></td><td class="mo">v2</td><td class="n">12</td><td class="n">$500</td><td class="n">$380</td><td><span class="pl g">✓ Overlap · $380–$500</span></td><td class="mo" style="white-space:nowrap">[2 Nov 2026]</td><td style="text-align:right;padding-right:18px"><a class="btn" href="{{ L.compare }}">Open</a></td></tr>
+            <tr><td style="padding-left:18px"><a href="{{ L.compare }}" style="font-weight:700;color:var(--ink)">[Data-room preparation]</a><span class="mu" style="display:block;font-size:12px">[Client B] · USD</span></td><td class="mo">v3</td><td class="n">10</td><td class="n">$290</td><td class="n">$350</td><td><span class="pl a"><svg aria-hidden="true" width="11" height="11" viewBox="0 0 12 12"><circle cx="6" cy="6" r="4.5" fill="none" stroke="currentColor" stroke-width="1.5"></circle><path d="M6 1.5a4.5 4.5 0 0 1 0 9z" fill="currentColor"></path></svg>Narrow scope · [3 of 5 steps]</span></td><td class="mo" style="white-space:nowrap">[24 Oct 2026]</td><td style="text-align:right;padding-right:18px"><a class="btn" href="{{ L.compare }}">Open</a></td></tr>
+            <tr><td style="padding-left:18px"><a href="{{ L.compare }}" style="font-weight:700;color:var(--ink)">[Investor-update drafting]</a><span class="mu" style="display:block;font-size:12px">[Client C] · USD</span></td><td class="mo">v1</td><td class="n">6</td><td class="n">$220</td><td class="n">$310</td><td><span class="pl r">✕ No viable overlap</span></td><td class="mo" style="white-space:nowrap">[19 Oct 2026]</td><td style="text-align:right;padding-right:18px"><a class="btn" href="{{ L.compare }}">Open</a></td></tr>
+            <tr><td style="padding-left:18px;border-bottom:0"><a href="{{ L.blocked }}" style="font-weight:700;color:var(--ink)">[Pitch rehearsal day]</a><span class="mu" style="display:block;font-size:12px">[Client D] · USD and EUR</span></td><td class="mo" style="border-bottom:0">v1</td><td class="n" style="border-bottom:0">0</td><td class="n mu" style="border-bottom:0">—</td><td class="n mu" style="border-bottom:0">—</td><td style="border-bottom:0"><span class="pl b">⊘ No recommendation · 3 inputs</span></td><td class="mo" style="border-bottom:0;white-space:nowrap">[16 Dec 2026]</td><td style="text-align:right;padding-right:18px;border-bottom:0"><a class="btn" href="{{ L.blocked }}">Fix inputs</a></td></tr>
+          </tbody>
+        </table>
+        <p class="mu" style="font-size:12px;padding:12px 18px;border-top:1px solid var(--hair);background:var(--raised);border-radius:0 0 12px 12px">Full cost and the verdict are your firm’s only. A buyer sees the buyer preview, which carries no cost, margin or verdict.</p>
+      </section>
+      <section class="cd" aria-labelledby="pg-h" style="flex-direction:row;align-items:center;justify-content:space-between">
+        <div style="display:flex;flex-direction:column;gap:4px"><h2 id="pg-h" style="font-size:15px;font-weight:800">Testing programmes</h2><p class="mu" style="font-size:12.5px">[Founder onboarding pilot] · 3 applicants to review</p></div>
+        <div style="display:flex;align-items:center;gap:10px"><span class="pl"><svg aria-hidden="true" width="11" height="11" viewBox="0 0 12 12"><circle cx="6" cy="6" r="4.5" fill="none" stroke="currentColor" stroke-width="1.5"></circle><path d="M6 3.5V6l1.8 1.2" fill="none" stroke="currentColor" stroke-width="1.5"></path></svg>Recruiting</span><button type="button" class="btn">Review applicants</button></div>
+      </section>
+    </main>
+  </div>
+  <aside aria-label="Eadwyn" style="border-left:1px solid var(--hair);background:var(--card);display:flex;flex-direction:column;align-items:center;gap:12px;padding:14px 0">
+    <button type="button" aria-label="Open Eadwyn: ask about Product testing" aria-expanded="false" style="width:30px;height:30px;border-radius:9px;border:0;background:var(--pri);color:var(--onp);font:800 13px 'Space Grotesk',sans-serif;cursor:pointer">E</button>
+    <span class="eye" aria-hidden="true" style="writing-mode:vertical-rl;transform:rotate(180deg)">Ask</span>
+  </aside>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"dark":{"editor":"boolean","default":false},"$preview":{"width":1440,"height":720}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const d = !!this.props.dark;
+    const T = d
+      ? { bg: '#0b1220', card: '#111827', raised: '#1f2937', ink: '#e5e7eb', mu: '#a8adb7', hair: '#374151', hair2: '#6b7280', vt: '#fcd34d', lav: 'rgba(245,158,11,.14)', pri: '#fbbf24', onp: '#1c1917', pos: '#34d399', posBg: 'rgba(52,211,153,.1)', posE: 'rgba(52,211,153,.5)', neg: '#fca5a5', negBg: 'rgba(248,113,113,.1)', negE: 'rgba(248,113,113,.5)', amT: '#fcd34d', amBg: 'rgba(245,158,11,.1)', amE: 'rgba(245,158,11,.55)', inf: '#93c5fd', infBg: 'rgba(147,197,253,.1)', infE: 'rgba(147,197,253,.5)', dim: 'rgba(3,7,18,.7)' }
+      : { bg: '#f6f5f2', card: '#ffffff', raised: '#faf9f6', ink: '#1c1917', mu: '#5f5a55', hair: '#e8e5df', hair2: '#a8a29e', vt: '#92400e', lav: '#fffbeb', pri: '#b45309', onp: '#ffffff', pos: '#047857', posBg: '#ecfdf5', posE: '#6ee7b7', neg: '#b91c1c', negBg: '#fef2f2', negE: '#fca5a5', amT: '#92400e', amBg: '#fffbeb', amE: '#d97706', inf: '#1d4ed8', infBg: '#eff6ff', infE: '#93c5fd', dim: 'rgba(28,25,23,.45)' };
+    const vars = Object.keys(T).map((k) => '--' + k + ':' + T[k]).join(';');
+    const s = d ? 'Dark' : '';
+    const L = { main: 'Main' + s + '.dc.html', compare: 'Compare' + s + '.dc.html', retained: 'Retained' + s + '.dc.html', preview: 'Preview' + s + '.dc.html', decision: 'Decision' + s + '.dc.html', blocked: 'Blocked' + s + '.dc.html', deliv: 'Deliverables' + s + '.dc.html' };
+    return { vars, L };
+  }
+}
+</script>
+</body>
+</html>

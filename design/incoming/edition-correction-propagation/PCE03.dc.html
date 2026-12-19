@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Release checks and editorial hold</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:var(--vdeep)}a:hover{color:var(--ink)}
+.r{font-family:'Space Grotesk',system-ui,sans-serif;color:var(--ink);background:var(--bg);font-size:13px;line-height:1.45;box-sizing:border-box;overflow:hidden}.r *{box-sizing:border-box}.r :focus-visible{outline:2px solid var(--vio);outline-offset:2px}
+.mo{font-family:'Roboto Mono',monospace;font-variant-numeric:tabular-nums}.mu{color:var(--mut)}.card{background:var(--card);border:1px solid var(--line);border-radius:12px}.eye{font-family:'Roboto Mono',monospace;font-size:10.5px;font-weight:600;letter-spacing:.07em;text-transform:uppercase;color:var(--mut)}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:32px;padding:0 13px;border-radius:9px;border:1px solid var(--line2);background:var(--card);color:var(--ink);font:700 12.5px 'Space Grotesk',sans-serif;text-decoration:none;cursor:pointer;white-space:nowrap}.btn:hover{color:var(--ink)}.btn.p{background:#7c3aed;border-color:#7c3aed;color:#fff}.btn.off{background:var(--raised);border:1.5px dashed var(--line2);color:var(--mut);cursor:not-allowed}
+.ib{display:inline-flex;align-items:center;justify-content:center;width:36px;height:36px;flex:none;border-radius:9px;border:1px solid var(--line);background:var(--card);color:var(--ink);padding:0;font:700 13px 'Space Grotesk',sans-serif}
+.tg{display:inline-flex;align-items:center;gap:5px;padding:1px 8px 1px 6px;border-radius:999px;font-size:11px;font-weight:700;line-height:1.6;border:1px solid;white-space:nowrap;font-style:normal}
+.tg.am{color:var(--ambT);background:var(--ambF);border-color:var(--ambE)}.tg.ok{color:var(--pos);background:var(--posT);border-color:var(--pos)}.tg.no{color:var(--body);background:var(--chip);border-color:var(--line2)}.tg.nr{color:var(--mut);background:transparent;border-style:dashed;border-color:var(--mut);font-style:italic}.tg.ng{color:var(--neg);background:var(--negT);border-color:var(--negE)}.tg.ur{color:var(--neg);background:transparent;border:1.5px dotted var(--neg)}.tg.dn{color:var(--ink);background:var(--raised);border:1.5px solid var(--ink)}.tg.lv{color:var(--vdeep);background:var(--lav);border-color:var(--lavE)}.tg.sl{color:var(--ambT);background:transparent;border:1.5px dashed var(--ambE)}.tg.rq{color:var(--ambT);background:var(--ambF);border:1.5px solid var(--ambT)}
+.nt{display:flex;gap:10px;align-items:flex-start;padding:11px 13px;border-radius:10px;font-size:12.5px;border:1px solid var(--line);background:var(--raised)}.nt .ic{width:20px;height:20px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-weight:800;font-size:11px;flex:none;border:1.5px solid currentColor}.nt.am{background:var(--ambF);border-color:var(--ambE);color:var(--ambT)}.nt.ng{background:var(--negT);border-color:var(--negE);color:var(--neg)}
+.mk{font-family:'Roboto Mono',monospace;font-size:10.5px;font-weight:700;color:var(--vdeep);border:1.5px dashed var(--vio);border-radius:6px;padding:1px 6px;white-space:nowrap}.fl{font-family:'Roboto Mono',monospace;font-size:10.5px;font-weight:700;color:var(--ambT);background:var(--ambF);border:1.5px solid var(--ambT);border-radius:6px;padding:1px 6px;white-space:nowrap}
+.nav a{display:flex;align-items:center;min-height:34px;padding:0 10px;border-radius:9px;color:var(--body);text-decoration:none;font-weight:600;font-size:13px}.nav a[aria-current]{background:var(--lav);color:var(--vdeep);font-weight:800}
+.strip a{display:inline-flex;align-items:center;color:var(--mut);text-decoration:none;font-weight:600;font-size:13px;border-bottom:2px solid transparent}.strip a[aria-current]{color:var(--ink);font-weight:800;border-color:var(--vio)}
+.tb{width:100%;border-collapse:collapse;font-size:12.5px;table-layout:fixed}.tb th{text-align:left;font:600 10.5px 'Roboto Mono',monospace;letter-spacing:.06em;text-transform:uppercase;color:var(--mut);padding:8px 10px;border-bottom:1px solid var(--line);white-space:nowrap}.tb td{padding:9px 10px;border-bottom:1px solid var(--line);vertical-align:top}.tb tr:last-child td{border-bottom:0}
+.cl{display:flex;flex-direction:column;align-items:flex-start;gap:3px;text-decoration:none;color:var(--ink);border-radius:6px}.cl .mo{font-size:10.5px;color:var(--body);white-space:nowrap}
+dl{margin:0;display:grid;grid-template-columns:104px minmax(0,1fr);gap:7px 12px;font-size:12.5px}dt{color:var(--mut)}dd{margin:0;font-weight:600}.sr{position:absolute;width:1px;height:1px;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}input::placeholder{color:var(--mut);opacity:1}
+</style>
+</helmet>
+<div class="r" style="{{rootSt}}">
+<aside aria-label="Main navigation" style="background:var(--card);border-right:1px solid var(--line);padding:16px 12px;display:flex;flex-direction:column;gap:12px">
+<div style="display:flex;align-items:center;gap:9px;padding:0 6px;height:32px"><span aria-hidden="true" style="width:26px;height:26px;border-radius:7px;background:#7c3aed;color:#fff;display:inline-flex;align-items:center;justify-content:center;font-weight:800;font-size:12px">A</span><span style="font-size:15px;font-weight:800;letter-spacing:-.02em">Axal VC</span></div>
+<nav class="nav" aria-label="HQ" style="display:flex;flex-direction:column;gap:2px"><span class="eye" style="padding:4px 10px">HQ</span><a href="#">Home</a><a href="#">Deals</a><a href="#">Licences</a><a href="#">Programs</a><a href="#">Funds oversight</a><a href="#">Fund admin</a><a href="#">Contracts</a><a href="#">Team</a><a href="#">Revenue</a><a href="{{p1}}" aria-current="page">Content</a><a href="#">Platform</a><a href="#">AI agents</a><a href="#">Integration keys</a><a href="#">Support</a><a href="#">Security</a><a href="#">Settings</a></nav>
+</aside>
+<div style="display:flex;flex-direction:column;min-width:0">
+<header style="height:52px;flex:none;display:flex;align-items:center;gap:12px;padding:0 24px;background:var(--card);border-bottom:1px solid var(--line)">
+<div style="width:300px;height:34px;border:1px solid var(--line2);border-radius:9px;background:var(--raised);display:flex;align-items:center;gap:8px;padding:0 10px;color:var(--mut)"><svg aria-hidden="true" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M7 12a5 5 0 1 0 0-10 5 5 0 0 0 0 10zM10.5 10.5L14 14"></path></svg><label class="sr" for="q1">Search StudioOS</label><input id="q1" type="search" placeholder="Search StudioOS" style="flex:1;min-width:0;border:0;padding:0;background:transparent;color:var(--ink);font:13px 'Space Grotesk',sans-serif"></div>
+<div style="flex:1"></div>
+<span class="mo" style="display:inline-flex;align-items:center;height:24px;padding:0 9px;border-radius:999px;background:#18181b;color:#fff;border:1px solid var(--line2);font-size:11px;font-weight:700;letter-spacing:.07em">HQ</span>
+<button type="button" class="ib" aria-label="Notifications"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4 11V7a4 4 0 0 1 8 0v4l1 1.5H3zM6.5 14h3"></path></svg></button>
+<button type="button" aria-label="Account menu, [Admin A]" style="display:flex;align-items:center;gap:8px;height:36px;padding:0 10px 0 4px;border-radius:9px;border:1px solid var(--line);background:var(--card);color:var(--ink);font:600 12.5px 'Space Grotesk',sans-serif"><span aria-hidden="true" style="width:28px;height:28px;border-radius:999px;background:var(--lav);border:1px solid var(--lavE);display:grid;place-items:center;font-size:10.5px;font-weight:800;color:var(--vdeep)">AA</span>[Admin A]<span aria-hidden="true" class="mu">▾</span></button>
+</header>
+<nav class="strip" aria-label="Content" style="height:44px;flex:none;display:flex;align-items:stretch;gap:22px;padding:0 30px;background:var(--card);border-bottom:1px solid var(--line)"><a href="#">Overview</a><a href="#">Content queue</a><a href="{{p1}}" aria-current="page">Publications</a><a href="#">Persona segments</a><a href="#">Advisors &amp; Partners</a><a href="#">Public team page</a></nav>
+<main style="padding:20px 30px 24px;display:flex;flex-direction:column;gap:14px;min-width:0">
+<nav aria-label="Breadcrumb" style="font-size:12px" class="mu"><a href="#">Content</a> / <a href="#">Publications</a> / <a href="{{p1}}">[Venture creation handbook] · correction [C-1]</a> / <b style="color:var(--ink)">Release checks</b></nav>
+<div style="display:flex;justify-content:space-between;align-items:flex-end;gap:16px">
+<div style="display:flex;flex-direction:column;gap:4px"><h1 style="margin:0;font-size:24px;font-weight:800;letter-spacing:-.02em;line-height:1.2">Release checks · [Release 4]</h1><p class="mu" style="margin:0;font-size:13px">Rights, accessibility and review for each edition before the corrected editions can be published.</p></div>
+<div style="display:flex;gap:8px;align-items:center"><a href="{{p4}}" class="btn">Printable learner preview</a><a href="{{p5}}" class="btn">Preview the reader view</a></div>
+</div>
+<div class="nt am" role="status"><span class="ic" aria-hidden="true">‖</span><div style="flex:1"><b>Editorial hold on · placed by [Editor A] on [date].</b> Reason: [Sol 4.1-b waits for review]. While the hold is on, no edition of [Release 4] can be published. <span class="fl">⚑1 · A</span></div><div style="display:flex;flex-direction:column;align-items:flex-end;gap:3px"><button type="button" class="btn off" aria-disabled="true" aria-describedby="lh">Lift hold</button><span id="lh" style="font-size:11px">Opens once every check passes</span></div></div>
+<div style="display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:16px;align-items:start">
+<section class="card" aria-labelledby="ckh" style="padding:16px 18px;display:flex;flex-direction:column;gap:10px">
+<div style="display:flex;justify-content:space-between;align-items:center;gap:12px"><h2 id="ckh" style="margin:0;font-size:15px;font-weight:800">Checks by edition</h2><div style="display:flex;gap:10px;align-items:center"><span class="mu" style="font-size:12px">Last run <span class="mo">[date] [time]</span></span><button type="button" class="btn" style="min-height:30px">Run checks again</button></div></div>
+<table class="tb">
+<caption class="sr">Rights, accessibility and review checks for the Kids, Beginner and Expert editions</caption>
+<thead><tr><th scope="col" style="width:230px">Check</th><th scope="col">Kids</th><th scope="col">Beginner</th><th scope="col">Expert</th></tr></thead>
+<tbody>
+<tr><td colspan="4" class="eye" style="padding-top:12px">Rights</td></tr>
+<tr><th scope="row" style="font:600 12.5px 'Space Grotesk',sans-serif;text-transform:none;letter-spacing:0;color:var(--ink)">Sources allowed for learners</th><td><span class="tg ok"><span aria-hidden="true">✓</span>Pass</span></td><td><span class="tg ok"><span aria-hidden="true">✓</span>Pass</span></td><td><span class="tg ok"><span aria-hidden="true">✓</span>Pass</span></td></tr>
+<tr><th scope="row" style="font:600 12.5px 'Space Grotesk',sans-serif;text-transform:none;letter-spacing:0;color:var(--ink)">Restricted source material left out</th><td><span class="tg ok"><span aria-hidden="true">✓</span>Left out · [S-5]</span></td><td><span class="tg no"><span aria-hidden="true">∅</span>0 · none used</span></td><td><span class="tg ok"><span aria-hidden="true">✓</span>Left out · [S-5]</span></td></tr>
+<tr><th scope="row" style="font:600 12.5px 'Space Grotesk',sans-serif;text-transform:none;letter-spacing:0;color:var(--ink)">Answer keys left out of learner copies</th><td><span class="tg ok"><span aria-hidden="true">✓</span>Pass</span></td><td><span class="tg ok"><span aria-hidden="true">✓</span>Pass</span></td><td><span class="tg ok"><span aria-hidden="true">✓</span>Pass</span></td></tr>
+<tr><td colspan="4" class="eye" style="padding-top:12px">Accessibility</td></tr>
+<tr><th scope="row" style="font:600 12.5px 'Space Grotesk',sans-serif;text-transform:none;letter-spacing:0;color:var(--ink)">Heading order</th><td><span class="tg ok"><span aria-hidden="true">✓</span>Pass</span></td><td><span class="tg ok"><span aria-hidden="true">✓</span>Pass</span></td><td><span class="tg ok"><span aria-hidden="true">✓</span>Pass</span></td></tr>
+<tr><th scope="row" style="font:600 12.5px 'Space Grotesk',sans-serif;text-transform:none;letter-spacing:0;color:var(--ink)">Alternative text</th><td><span class="tg ok"><span aria-hidden="true">✓</span>Pass</span></td><td><span class="tg ng" style="border-width:1.5px"><span aria-hidden="true">✕</span>Fail · [Fig 3.2] has none</span></td><td><span class="tg ok"><span aria-hidden="true">✓</span>Pass</span></td></tr>
+<tr><th scope="row" style="font:600 12.5px 'Space Grotesk',sans-serif;text-transform:none;letter-spacing:0;color:var(--ink)">Transcripts</th><td><span class="tg nr"><span aria-hidden="true">○</span>Not recorded</span></td><td><span class="tg ok"><span aria-hidden="true">✓</span>Pass</span></td><td><span class="tg ok"><span aria-hidden="true">✓</span>Pass</span></td></tr>
+<tr><th scope="row" style="font:600 12.5px 'Space Grotesk',sans-serif;text-transform:none;letter-spacing:0;color:var(--ink)">Keyboard reading</th><td><span class="tg no"><span aria-hidden="true">—</span>Not applicable · print only</span></td><td><span class="tg ok"><span aria-hidden="true">✓</span>Pass</span></td><td><span class="tg ok"><span aria-hidden="true">✓</span>Pass</span></td></tr>
+<tr><th scope="row" style="font:600 12.5px 'Space Grotesk',sans-serif;text-transform:none;letter-spacing:0;color:var(--ink)">Printable layout</th><td><a href="{{p4}}" style="text-decoration:none"><span class="tg ok"><span aria-hidden="true">✓</span>Pass · preview</span></a></td><td><span class="tg ok"><span aria-hidden="true">✓</span>Pass</span></td><td><span class="tg ok"><span aria-hidden="true">✓</span>Pass</span></td></tr>
+<tr><td colspan="4" class="eye" style="padding-top:12px">Review</td></tr>
+<tr><th scope="row" style="font:600 12.5px 'Space Grotesk',sans-serif;text-transform:none;letter-spacing:0;color:var(--ink)">Changed exercises reviewed</th><td><span class="tg ok"><span aria-hidden="true">✓</span>1 of 1</span></td><td><span class="tg rq"><span aria-hidden="true">✎</span>0 of 1 · [Ex 3.2-a]</span></td><td><span class="tg ok"><span aria-hidden="true">✓</span>2 of 2</span></td></tr>
+<tr><th scope="row" style="font:600 12.5px 'Space Grotesk',sans-serif;text-transform:none;letter-spacing:0;color:var(--ink)">Changed keys and solutions reviewed</th><td><span class="tg ok"><span aria-hidden="true">✓</span>1 of 1</span></td><td><span class="tg ok"><span aria-hidden="true">✓</span>1 of 1</span></td><td><span class="tg rq"><span aria-hidden="true">✎</span>1 of 2 · [Sol 4.1-b]</span></td></tr>
+</tbody>
+</table>
+<p class="mu" style="margin:0;font-size:11.5px;display:flex;gap:8px;flex-wrap:wrap;align-items:center;padding-top:8px;border-top:1px solid var(--line)">Kids is supervised and paper-first: print rendition only. Its transcript link is not recorded; check it by hand. <span class="mk">◇ #10660 · check results per rendition</span></p>
+</section>
+<div style="display:flex;flex-direction:column;gap:12px">
+<section aria-labelledby="akh" style="background:var(--card);border:1.5px solid var(--ink);border-radius:12px;padding:16px 18px;display:flex;flex-direction:column;gap:10px">
+<div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><h2 id="akh" style="margin:0;font-size:14px;font-weight:800">Protected answer-key lane</h2><span class="tg dn"><span aria-hidden="true">▣</span>Staff only</span></div>
+<p class="mu" style="margin:0;font-size:12px">Never part of a learner rendition. Editors and the reviewer can open it; it goes only into the staff copy.</p>
+<ul style="margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:6px;font-size:12.5px">
+<li style="display:flex;justify-content:space-between;gap:8px;align-items:center"><span><b>[Key 2.4-a]</b> <span class="mu">Kids</span></span><span class="tg ok"><span aria-hidden="true">✓</span>Reviewed</span></li>
+<li style="display:flex;justify-content:space-between;gap:8px;align-items:center"><span><b>[Sol 3.2-a]</b> <span class="mu">Beginner</span></span><span class="tg ok"><span aria-hidden="true">✓</span>Reviewed</span></li>
+<li style="display:flex;justify-content:space-between;gap:8px;align-items:center"><span><b>[Sol 4.1-a]</b> <span class="mu">Expert</span></span><span class="tg ok"><span aria-hidden="true">✓</span>Reviewed</span></li>
+<li style="display:flex;justify-content:space-between;gap:8px;align-items:center"><span><b>[Sol 4.1-b]</b> <span class="mu">Expert</span></span><span class="tg rq"><span aria-hidden="true">✎</span>Review required</span></li>
+</ul>
+<button type="button" class="btn p" style="align-self:flex-start">Review [Sol 4.1-b]</button>
+<span class="mk" style="align-self:flex-start">◇ #10660 · staff and learner renditions in R2</span>
+</section>
+<section class="card" aria-labelledby="pbh" style="padding:16px 18px;display:flex;flex-direction:column;gap:10px">
+<h2 id="pbh" style="margin:0;font-size:14px;font-weight:800">Publish</h2>
+<p style="margin:0;font-size:12.5px">Goes through this publication's existing publish step. [Release 3] stays readable, with the correction history beside it.</p>
+<button type="button" class="btn off" aria-disabled="true" aria-describedby="why" style="align-self:flex-start">Publish [Release 4]</button>
+<div id="why" style="font-size:12px;display:flex;flex-direction:column;gap:4px"><b>Blocked, because:</b><span>1 · The editorial hold is on.</span><span>2 · Expert: [Sol 4.1-b] is not reviewed.</span><span>3 · Beginner: [Ex 3.2-a] is not reviewed.</span><span>4 · Beginner: [Fig 3.2] has no alternative text.</span></div>
+</section>
+</div>
+</div>
+</main>
+</div>
+<aside aria-label="Eadwyn" style="background:var(--card);border-left:1px solid var(--line);display:flex;flex-direction:column;align-items:center;gap:12px;padding-top:16px"><button type="button" aria-label="Open Eadwyn" aria-expanded="false" style="width:28px;height:28px;border-radius:9px;border:0;padding:0;background:#7c3aed;color:#fff;font:800 13px 'Space Grotesk',sans-serif">E</button><span aria-hidden="true" style="writing-mode:vertical-rl;transform:rotate(180deg);font:600 10px 'Roboto Mono',monospace;letter-spacing:.07em;text-transform:uppercase;color:var(--mut)">Eadwyn</span></aside>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"dark":{"editor":"boolean","default":false},"$preview":{"width":1440,"height":1000}}'>
+class Component extends DCLogic {
+renderVals() {
+const d = !!this.props.dark;
+const L = '--bg:#f4f3f7;--card:#fff;--raised:#faf9fc;--ink:#18181b;--body:#3f3a47;--mut:#6b6577;--line:#ececf1;--line2:#d6d3df;--vio:#7c3aed;--vdeep:#6d28d9;--lav:#f4f0fe;--lavE:#ddd0fb;--chip:#f4f3f7;--pos:#047857;--posT:rgba(4,120,87,.09);--neg:#b91c1c;--negT:#fef2f2;--negE:#fecaca;--ambF:#fdf3cf;--ambT:#92400e;--ambE:#e0b43a;';
+const D = '--bg:#0b1220;--card:#111827;--raised:#1f2937;--ink:#e5e7eb;--body:#d1d5db;--mut:#9ca3af;--line:#374151;--line2:#4b5563;--vio:#a78bfa;--vdeep:#c4b5fd;--lav:rgba(167,139,250,.14);--lavE:rgba(167,139,250,.45);--chip:#1f2937;--pos:#34d399;--posT:rgba(52,211,153,.12);--neg:#f87171;--negT:rgba(248,113,113,.1);--negE:rgba(248,113,113,.4);--ambF:rgba(252,211,77,.12);--ambT:#fcd34d;--ambE:rgba(252,211,77,.45);color-scheme:dark;';
+const s = d ? 'D' : '';
+return {
+rootSt: (d ? D : L) + 'width:1440px;height:1000px;display:grid;grid-template-columns:216px minmax(0,1fr) 44px',
+p1: d ? 'PCE01D.dc.html' : 'Main.dc.html', p2: 'PCE02' + s + '.dc.html', p3: 'PCE03' + s + '.dc.html', p4: 'PCE04' + s + '.dc.html', p5: 'PCE05' + s + '.dc.html'
+};
+}
+}
+</script>
+</body>
+</html>

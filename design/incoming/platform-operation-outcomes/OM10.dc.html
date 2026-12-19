@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Missing data contracts and handoff</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#065f46}a:hover{color:#047857}
+.om{font:13px/1.5 'Space Grotesk',system-ui,sans-serif;color:#18181b;background:#f4f4f3;box-sizing:border-box}
+.om *{box-sizing:border-box}.om h1,.om h2,.om p,.om ol,.om ul{margin:0;padding:0}.om ol,.om ul{list-style:none}
+.om a{color:#065f46;font-weight:700;text-decoration:none}
+.mo{font-family:'Roboto Mono',ui-monospace,monospace}.eye{font:700 10px 'Roboto Mono',monospace;letter-spacing:.07em;text-transform:uppercase;color:#5f6368}
+.pt{display:inline-flex;align-items:center;gap:4px;font:700 10.5px 'Roboto Mono',monospace;color:#6d28d9;background:#f5f3ff;border:1px dashed #a78bfa;border-radius:6px;padding:1px 6px;white-space:nowrap}.fq{display:inline-flex;align-items:center;gap:4px;font:700 10.5px 'Roboto Mono',monospace;color:#92400e;background:#fffbeb;border:1px dashed #f59e0b;border-radius:6px;padding:1px 6px;white-space:nowrap}
+.tb{width:100%;border-collapse:collapse;font-size:12.5px;background:#fff;border:1px solid #e7e7e4}.tb th{text-align:left;font:700 10px 'Roboto Mono',monospace;letter-spacing:.07em;text-transform:uppercase;color:#5f6368;padding:9px 12px;border-bottom:1px solid #e7e7e4}.tb td{padding:9px 12px;border-bottom:1px solid #e7e7e4;vertical-align:top;line-height:1.5}
+.cd{background:#fff;border:1px solid #e7e7e4;border-radius:12px;padding:14px 16px;display:flex;flex-direction:column;gap:8px}
+</style>
+</helmet>
+<div class="om" style="width:1440px;height:940px;padding:36px 44px;display:flex;flex-direction:column;gap:16px">
+  <header style="display:flex;flex-direction:column;gap:4px"><span class="eye">OM-10 · handoff · checked against origin/main on 18 Dec 2026</span><h1 style="font-size:24px;font-weight:800;letter-spacing:-.02em">Missing data contracts, what already exists, and what the owner decides</h1><p style="font-size:13px;color:#5f6368">Extends platformHealth.ts, platformCapacitySignals.ts and the HQ capacity read (/admin/platform/capacity); the backlog condition reuses the unresolved operations read on main (admin_unresolved_operations.ts, #10448). Field names below are proposals in [brackets], not code on main.</p></header>
+  <table class="tb">
+    <thead><tr><th scope="col" style="width:290px">Missing contract</th><th scope="col">What it must carry</th><th scope="col" style="width:190px">Owner issue</th><th scope="col" style="width:150px">Boards</th></tr></thead>
+    <tbody>
+      <tr><td><b>Operation outcome record</b></td><td>Hashed operation id, kind (packet assembly, release publish, release withdrawal), one low-cardinality outcome label (correct, absence explained, retrieval failed, tool step omitted, not saved, wrong revision, unknown), HTTP status kept apart from the outcome, build id, window. [operation_outcomes]</td><td><span class="pt">◇ #10663</span></td><td>OM-01, OM-04, OM-08</td></tr>
+      <tr><td><b>Phase elapsed time</b></td><td>Queue wait, computation, human review and receipt confirmation as separate durations per operation, so a delay is attributed to one phase. Missing phase = Unknown, not 0.</td><td><span class="pt">◇ #10663</span> <span class="pt">◇ #10661</span></td><td>OM-01, OM-02</td></tr>
+      <tr><td><b>Redacted trace read</b></td><td>Sequence of phase names, offsets and step results for one hashed trace, linked to a named build. No member, venture, evidence text or reviewer identity.</td><td><span class="pt">◇ #10663</span></td><td>OM-02</td></tr>
+      <tr><td><b>Release verification and loss-of-access probe</b></td><td>Release digest and audience compared with the published record; per audience group: probe time, confirmed or not verified, stale delivery seen. Groups as labels and counts only.</td><td><span class="pt">◇ #10614</span> <span class="pt">◇ #10663</span></td><td>OM-03</td></tr>
+      <tr><td><b>Recovery record</b></td><td>The four conditions with their evidence (probes, backlog, release identity, observation period), who recorded it and when; immutable once written.</td><td><span class="pt">◇ #10443</span> <span class="pt">◇ #10663</span></td><td>OM-05, OM-06</td></tr>
+      <tr><td><b>Telemetry outage signal</b></td><td>Distinguishes a failed read (Unavailable) from missing records (Unknown) and from archive gaps in studioos-tail.</td><td><span class="pt">◇ #5676</span></td><td>OM-04, OM-08</td></tr>
+      <tr><td><b>Observation plan record</b></td><td>Start and end, proposed targets, denominators, coverage, synthetic exercise results per build; ratified flag written only by the owner’s decision.</td><td><span class="pt">◇ #10663</span> <span class="pt">◇ #10405</span></td><td>OM-07</td></tr>
+    </tbody>
+  </table>
+  <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px">
+    <section class="cd"><h2 style="font-size:15px;font-weight:800">Owner questions, drawn as A</h2><p><span class="fq">⚑ Q1 A</span> A p95 needs at least [20] operations; fewer shows the slowest.</p><p><span class="fq">⚑ Q2 A</span> Observation period before recovery: [2 h].</p><p><span class="fq">⚑ Q3 A</span> Default window: 7 days.</p><p><span class="fq">⚑ Q4 A</span> Unreadable is shown for a record that exists but cannot be parsed, distinct from D5129’s Unavailable.</p><p style="font-size:12px;color:#5f6368">Targets 45 s, 10 s and 60 s stay proposed until the owner ratifies them (#10405).</p></section>
+    <section class="cd"><h2 style="font-size:15px;font-weight:800">Acceptance criteria → boards</h2><ul style="display:flex;flex-direction:column;gap:5px;font-size:12.5px"><li>Explained absence succeeds; failed retrieval, omitted steps, unsaved result fail despite HTTP 200; missing telemetry is Unknown → OM-01, OM-02</li><li>Six exercises, digest and audience, loss of access → OM-03, OM-07</li><li>30-day plan with denominators and coverage, owner ratifies → OM-07</li><li>Recovery needs probes, drained backlog, release identity, observation period → OM-05, OM-06</li></ul></section>
+    <section class="cd"><h2 style="font-size:15px;font-weight:800">Coordinate with</h2><ul style="display:flex;flex-direction:column;gap:5px;font-size:12.5px"><li>#10453 per-claim support check: where “correct” for an answer is decided</li><li>#5577 WorkGraph controlled publishing: the release record OM-03 verifies against</li><li>#10448 unresolved operations read (closed, on main): the backlog figure</li><li>Landed canvases: Platform v2 (D4860), Capacity and Incidents, Platform States (D5129)</li></ul><p style="font-size:12px;color:#5f6368">Route through owner review and design/incoming before UI work. No live change, message or deployment is authorized.</p></section>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":940}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

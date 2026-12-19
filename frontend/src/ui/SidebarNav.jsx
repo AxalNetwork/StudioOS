@@ -184,7 +184,7 @@ export default function SidebarNav({ groups, role, onNavigate, user, collapsed, 
           <div key={group.key} className="mb-0.5">
             {isHeaderless ? null : collapsed ? (
               <div
-                className="px-2 pt-3 pb-1 text-[9px] font-semibold uppercase tracking-wider text-gray-400 text-center"
+                className="px-2 pt-3 pb-1 text-[9px] font-semibold uppercase tracking-wider text-gray-500 dark:text-gray-400 text-center"
                 title={group.label}
               >
                 {group.label}
@@ -194,7 +194,7 @@ export default function SidebarNav({ groups, role, onNavigate, user, collapsed, 
                 type="button"
                 onClick={() => toggleGroup(group.key)}
                 aria-expanded={isOpen}
-                className="w-full flex items-center gap-1 px-5 pt-3 pb-1 text-[10px] font-semibold uppercase tracking-wider text-gray-400 hover:text-gray-600 dark:hover:text-gray-300"
+                className="w-full flex items-center gap-1 px-5 pt-3 pb-1 text-[10px] font-semibold uppercase tracking-wider text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-300"
               >
                 {isOpen ? <ChevronDown size={11} /> : <ChevronRight size={11} />}
                 <span>{group.label}</span>
@@ -366,7 +366,7 @@ export function SubpageList({ items, pathname, hash = '', search = '', onNavigat
   return (
     <ul className="m-0 list-none border-l border-gray-200 py-1 pl-0 ml-8 dark:border-gray-700" aria-label={`${parent} pages`} data-testid="sidebar-subpages">
       {items.map((c) => (c.heading
-        ? <li key={`h-${c.heading}`} className="px-3 pb-0.5 pt-2 text-[10px] font-semibold uppercase tracking-wider text-gray-400 dark:text-gray-500">{c.heading}</li>
+        ? <li key={`h-${c.heading}`} className="px-3 pb-0.5 pt-2 text-[10px] font-semibold uppercase tracking-wider text-gray-500 dark:text-gray-400">{c.heading}</li>
         : (
           <li key={`${c.to}${c.hash || ''}`}>
             <Link to={subpageHref(c, search)} onClick={onNavigate} aria-current={c === lit ? 'page' : undefined}
