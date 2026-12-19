@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>View as investor · states</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:var(--vt)}a:hover{color:var(--ink)}
+.r{font-family:'Space Grotesk',system-ui,sans-serif;color:var(--ink);background:var(--bg);font-size:13px;line-height:1.45;box-sizing:border-box}
+.mo{font-family:'Roboto Mono',monospace;font-variant-numeric:tabular-nums}
+.btn{display:inline-flex;align-items:center;gap:6px;min-height:32px;padding:0 13px;border-radius:9px;border:1px solid var(--hair2);background:var(--card);color:var(--ink);font:700 12.5px 'Space Grotesk',sans-serif;text-decoration:none;cursor:pointer;white-space:nowrap}
+.btn.p{background:#7c3aed;border-color:#7c3aed;color:#fff}
+.tg{display:inline-flex;align-items:center;gap:5px;padding:1px 8px;border-radius:999px;font-size:11px;font-weight:700;border:1px solid;white-space:nowrap}
+.tg.wh{color:var(--ink);background:var(--raised);border:1.5px solid var(--ink)}.tg.am{color:var(--amT);background:var(--amBg);border:1.5px dashed var(--amD)}.tg.bad{color:var(--neg);background:var(--negBg);border-color:var(--negE)}.tg.nr{color:var(--mu);border:1.5px dashed var(--hair2);font-style:italic}
+.nt{display:flex;gap:10px;align-items:flex-start;padding:11px 13px;border-radius:10px;font-size:12.5px;border:1px solid var(--hair);background:var(--raised)}
+.nt .ic{width:20px;height:20px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-weight:800;font-size:11px;flex:none;border:1.5px solid currentColor}
+.nt.am{background:var(--amBg);border-color:var(--amE);color:var(--amT)}.nt.rd{background:var(--negBg);border-color:var(--negE);color:var(--neg)}
+.card{background:var(--card);border:1px solid var(--hair);border-radius:12px;padding:14px 16px;display:flex;flex-direction:column;gap:10px}.mu{color:var(--mu)}
+.cap{font-family:'Roboto Mono',monospace;font-size:11px;font-weight:700;color:var(--mu)}.pn{display:flex;flex-direction:column;gap:8px;min-width:0}.pn>.card{flex:1}
+.fl{font-family:'Roboto Mono',monospace;font-size:10.5px;font-weight:700;color:var(--amT);border:1.5px solid var(--amD);border-radius:6px;padding:1px 6px}
+.sk{background:var(--skel);border-radius:6px;height:12px}h2{margin:0;font-size:14px;font-weight:800}
+</style>
+</helmet>
+<div class="r" style="--bg:#f4f3f7;--card:#ffffff;--raised:#f8f7fb;--ink:#18181b;--mu:#625d6b;--hair:#ececf1;--hair2:#d6d3df;--vi:#7c3aed;--vt:#6d28d9;--lav:#f4f0fe;--lavE:#ddd2fb;--pos:#047857;--posBg:#ecfdf5;--posE:#a7f3d0;--neg:#b91c1c;--negBg:#fef2f2;--negE:#fecaca;--amT:#92400e;--amBg:#fffbeb;--amE:#fcd34d;--amD:#d97706;--skel:#ececf1;width:1240px;height:900px;overflow:hidden;padding:40px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:28px 36px;align-content:start">
+<div class="pn"><span class="cap">Loading</span><section class="card" aria-busy="true" aria-labelledby="s1"><h2 id="s1">View as investor</h2><span class="mu" style="font-size:12px">Building [Investor B]’s view…</span><div aria-hidden="true" style="display:flex;flex-direction:column;gap:10px"><div style="display:grid;grid-template-columns:2fr 1fr 1fr 1fr;gap:12px"><div class="sk"></div><div class="sk"></div><div class="sk" style="height:18px;border-radius:999px"></div><div class="sk" style="height:18px;border-radius:999px"></div></div><div style="display:grid;grid-template-columns:2fr 1fr 1fr 1fr;gap:12px"><div class="sk"></div><div class="sk"></div><div class="sk" style="height:18px;border-radius:999px"></div><div class="sk" style="height:18px;border-radius:999px"></div></div></div></section></div>
+<div class="pn"><span class="cap">Empty · no audience yet</span><section class="card" aria-labelledby="s2"><h2 id="s2">View as investor</h2><div style="border:1.5px dashed var(--hair2);border-radius:10px;padding:16px;display:flex;flex-direction:column;gap:6px"><b><span aria-hidden="true">∅ </span>No investor has a grant on this deck yet.</b><span class="mu" style="font-size:12.5px">Add an audience to see exactly what they would read. Adding one sends nothing.</span><a href="#" class="btn" style="align-self:flex-start">Add an audience</a></div></section></div>
+<div class="pn"><span class="cap">Not recorded</span><section class="card" aria-labelledby="s3"><h2 id="s3">[Slide 7 · Market size chart]</h2><p style="margin:0">Source <span class="tg nr">Not recorded</span></p><p class="mu" style="margin:0;font-size:12.5px">The chart has no recorded source, so the view can’t say which evidence it rests on. It is shown to both audiences marked Incomplete.</p><a href="#" class="btn" style="align-self:flex-start">Add the source</a></section></div>
+<div class="pn"><span class="cap">Unreadable · the view came back and could not be read</span><section class="card" aria-labelledby="s4"><h2 id="s4">View as investor</h2><div class="nt rd" role="alert"><span class="ic" aria-hidden="true">!</span><div style="flex:1"><b>[Investor B]’s view could not be read.</b> This does not mean they can read nothing. Their access has not changed.</div><button type="button" class="btn"><span aria-hidden="true">↻</span>Try again</button></div><p class="mu" style="margin:0;font-size:12.5px">Last good view: <span class="mo">[date 09:40]</span></p></section></div>
+<div class="pn"><span class="cap">Denied · someone outside [who may preview audiences]</span><section class="card" aria-labelledby="s5"><h2 id="s5">View as investor</h2><div class="nt"><span class="ic" aria-hidden="true">⊘</span><div style="flex:1"><b>You can’t preview audiences for this deck.</b> Allowed: [who may preview audiences]. Ask [Founder A] for access.</div><button type="button" class="btn p">Ask [Founder A]</button></div><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span class="tg wh"><span aria-hidden="true">⊘</span>Refused</span><span class="fl"><span aria-hidden="true">⚑</span> Owner question · option A: the rule on /raise/pitch decides; not yet given</span></div></section></div>
+<div class="pn"><span class="cap">Stale · the deck changed after the view was built</span><section class="card" aria-labelledby="s6"><h2 id="s6">View as investor</h2><div class="nt am"><span class="ic" aria-hidden="true">!</span><div style="flex:1"><b>Version [v8] was saved after this view.</b> What you see is [v7]. Investors now read [v8].</div><button type="button" class="btn">Rebuild for [v8]</button></div></section></div>
+<div class="pn"><span class="cap">Retry · a proof request failed to send</span><section class="card" aria-labelledby="s7"><h2 id="s7">Request proof</h2><div class="nt rd" role="alert" style="border:1.5px dashed var(--neg)"><span class="ic" aria-hidden="true" style="border-style:dashed">↻</span><div style="flex:1"><b>Not sent. Try again.</b> Your text is kept.</div><button type="button" class="btn"><span aria-hidden="true">↻</span>Try again</button></div></section></div>
+<div class="pn"><span class="cap">Blocked actions keep their reason</span><section class="card" aria-labelledby="s8"><h2 id="s8">Export PDF for [Investor B]</h2><button type="button" class="btn p" aria-disabled="true" aria-describedby="s8r" style="opacity:.55;align-self:flex-start"><span aria-hidden="true">⊘</span>Export</button><span id="s8r" class="mu" style="font-size:12.5px">Unavailable while the view is stale. Rebuild for [v8] first.</span></section></div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1240,"height":900}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

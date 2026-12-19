@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Close states</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:var(--vt)}a:hover{color:var(--ink)}
+.r{font-family:'Space Grotesk',system-ui,sans-serif;color:var(--ink);background:var(--bg);font-size:13px;line-height:1.45;box-sizing:border-box;font-variant-numeric:tabular-nums}.r *{box-sizing:border-box}
+.mo{font-family:'Roboto Mono',monospace}.mu{color:var(--mu)}.nw{white-space:nowrap}
+.cap{font:700 11px 'Roboto Mono',monospace;color:var(--mu);letter-spacing:.04em}
+.card{background:var(--card);border:1px solid var(--hair);border-radius:12px;padding:16px 18px;display:flex;flex-direction:column;gap:10px;min-width:0}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:32px;padding:0 13px;border-radius:9px;border:1px solid var(--hair2);background:var(--card);color:var(--ink);font:700 12.5px 'Space Grotesk',sans-serif;text-decoration:none;white-space:nowrap;cursor:pointer;align-self:flex-start}.btn.p{background:#7c3aed;border-color:#7c3aed;color:#fff}
+.tg{display:inline-flex;align-items:center;gap:5px;padding:1px 8px;border-radius:999px;font:700 11px 'Space Grotesk',sans-serif;line-height:1.6;border:1px solid var(--hair2);white-space:nowrap;background:var(--raised);color:var(--ink);align-self:flex-start}
+.tg.ok{color:var(--pos);background:var(--posBg);border-color:var(--posE)}.tg.hd{color:var(--amT);background:var(--amBg);border:1.5px dashed var(--amD)}.tg.nr{color:var(--mu);background:transparent;border:1px dashed var(--mu);font-style:italic}.tg.un{color:var(--neg);background:var(--negBg);border:1.5px solid var(--neg);border-radius:4px}.tg.dn{color:var(--ink);background:var(--raised);border:1.5px solid var(--ink)}.tg.st{color:var(--amT);background:var(--amBg);border:1.5px dotted var(--amD)}.tg.ua{color:var(--neg);background:transparent;border:1px solid var(--negE);border-bottom:2px dotted var(--neg)}.tg.ze{color:var(--ink);background:var(--card);border:1px solid var(--hair2)}
+.sk{display:block;border-radius:6px;background:var(--skel);height:12px}
+.lv{font:600 11.5px 'Roboto Mono',monospace;color:var(--vt);border:1px dashed var(--lavE);border-radius:8px;padding:6px 8px}
+</style>
+</helmet>
+<div class="r" style="{{ tok }};width:1240px;height:1000px;overflow:hidden;padding:32px 36px;display:flex;flex-direction:column;gap:16px">
+<div style="display:flex;flex-direction:column;gap:4px"><h1 style="margin:0;font-size:22px;font-weight:800;letter-spacing:-.02em">States · close checklist, reconciliation and the LP preview</h1><p class="mu" style="margin:0">Platform States (D5129): each state has its own word and its own shape. A held figure, a real zero and a failed read never look alike.</p></div>
+<div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px">
+<div style="display:flex;flex-direction:column;gap:6px"><span class="cap">LOADING · CHECKLIST</span><section class="card" aria-busy="true" aria-label="Close checklist loading"><b>Close checklist</b><span class="sk" style="width:60%"></span><span class="sk"></span><span class="sk" style="width:85%"></span><span class="sk"></span><span class="sk" style="width:70%"></span><p class="mu" style="margin:0;font-size:12px">Reading the checklist. No figure or zero is drawn until the read returns.</p><span class="lv">aria-live: “Loading the close checklist.”</span></section></div>
+<div style="display:flex;flex-direction:column;gap:6px"><span class="cap">EMPTY · NOTHING TO RECONCILE</span><section class="card"><b>No records for Q3 2026 yet</b><p style="margin:0">No calls, receipts, positions or distributions are recorded for this period, so there is nothing to reconcile.</p><span class="tg ze"><span aria-hidden="true">=</span>0 records · a real zero</span><a class="btn" href="#">Back to the fund page</a></section></div>
+<div style="display:flex;flex-direction:column;gap:6px"><span class="cap">NOT RECORDED · RESERVE</span><section class="card"><b>Follow-on reserve · [Fjord Data]</b><span class="tg nr"><span aria-hidden="true">○</span>Not recorded</span><p style="margin:0">No reserve amount was recorded. Available capital is held until it is, and is not shown as [$0.00].</p><span class="mo mu" style="font-size:11.5px">Owner: [Dana Whitlock]</span></section></div>
+<div style="display:flex;flex-direction:column;gap:6px"><span class="cap">UNREADABLE · RECONCILIATION READ FAILED</span><section class="card" role="alert" style="border-color:var(--negE)"><b>The reconciliation could not be read</b><span class="tg un"><span aria-hidden="true">⊠</span>Unreadable</span><p style="margin:0">The read failed. Nothing is shown in its place and no line counts as matched.</p><button type="button" class="btn p">Retry</button></section></div>
+<div style="display:flex;flex-direction:column;gap:6px"><span class="cap">DENIED · LP OPENS THE GP CHECKLIST</span><section class="card"><b>This checklist is not shared with you</b><span class="tg dn"><span aria-hidden="true">⊘</span>Denied</span><p style="margin:0">The close checklist is for the fund’s GP of record and the reviewer. Your own statements are in Reports.</p><a class="btn" href="{{ L.lp }}">Open your statements</a></section></div>
+<div style="display:flex;flex-direction:column;gap:6px"><span class="cap">STALE · RECORDS CHANGED SINCE THE READ</span><section class="card"><b>Figures may be out of date</b><span class="tg st"><span aria-hidden="true">◷</span>Stale</span><p style="margin:0">Read at <span class="nw">[09:12 UTC]</span>; a receipt was recorded at <span class="nw">[09:40 UTC]</span>. Refresh before you assign or approve.</p><button type="button" class="btn">Refresh</button></section></div>
+<div style="display:flex;flex-direction:column;gap:6px"><span class="cap">RETRY · SAVE OWNER FAILED</span><section class="card" role="alert"><b>The owner was not saved</b><span class="tg un"><span aria-hidden="true">⊠</span>Save failed</span><p style="margin:0">Your choice, [Dana Whitlock], is kept on screen. Nothing changed on the record.</p><div style="display:flex;gap:8px"><button type="button" class="btn p">Retry</button><a class="btn" href="{{ L.ck }}">Cancel</a></div><span class="lv">aria-live: “Owner not saved. Retry or cancel.”</span></section></div>
+<div style="display:flex;flex-direction:column;gap:6px"><span class="cap">HELD · MISSING PRICE</span><section class="card" style="border:1.5px dashed var(--amD)"><b>NAV · USD</b><span class="tg hd"><span aria-hidden="true">‖</span>Held · missing price</span><p style="margin:0">[$13,420,000.00] priced so far; [$500,000.00] held at cost. The total waits for one price.</p><a class="btn" href="{{ L.ex }}">Open held item</a></section></div>
+<div style="display:flex;flex-direction:column;gap:6px"><span class="cap">UNAVAILABLE · NO UNIQUE RATE</span><section class="card"><b>Gross XIRR</b><span class="tg ua"><span aria-hidden="true">!</span>Unavailable</span><p style="margin:0">The cash flows have no unique rate, so no figure is guessed. This differs from Held, which waits for an input.</p></section></div>
+</div>
+<section class="card" aria-labelledby="sx"><h2 id="sx" style="margin:0;font-size:15px;font-weight:800">Side by side</h2>
+<div style="display:flex;gap:10px;flex-wrap:wrap"><span class="tg ze"><span aria-hidden="true">=</span>[$0.00] · Zero, recorded</span><span class="tg nr"><span aria-hidden="true">○</span>Not recorded</span><span class="tg hd"><span aria-hidden="true">‖</span>Held</span><span class="tg ua"><span aria-hidden="true">!</span>Unavailable</span><span class="tg un"><span aria-hidden="true">⊠</span>Unreadable</span><span class="tg dn"><span aria-hidden="true">⊘</span>Denied</span><span class="tg st"><span aria-hidden="true">◷</span>Stale</span><span class="tg ok"><span aria-hidden="true">✓</span>Matched</span></div></section>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","default":"light","options":["light","dark"]},"$preview":{"width":1240,"height":1000}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const dark = (this.props.theme ?? 'light') === 'dark';
+    const T = dark
+      ? '--bg:#121117;--card:#1b1a22;--raised:#22212b;--ink:#f4f3f7;--mu:#aaa4b6;--hair:#2e2c38;--hair2:#4a4757;--vi:#a78bfa;--vt:#c4b5fd;--lav:#2a2440;--lavE:#4c3d80;--pos:#34d399;--posBg:#0f2a22;--posE:#1f5c47;--neg:#f87171;--negBg:#2e1416;--negE:#6b2a2e;--amT:#fbbf24;--amBg:#2b2210;--amE:#7a5a14;--amD:#f59e0b;--skel:#2e2c38'
+      : '--bg:#f4f3f7;--card:#ffffff;--raised:#f8f7fb;--ink:#18181b;--mu:#625d6b;--hair:#ececf1;--hair2:#b9b5c4;--vi:#7c3aed;--vt:#6d28d9;--lav:#f4f0fe;--lavE:#ddd2fb;--pos:#047857;--posBg:#ecfdf5;--posE:#a7f3d0;--neg:#b91c1c;--negBg:#fef2f2;--negE:#fecaca;--amT:#92400e;--amBg:#fffbeb;--amE:#fcd34d;--amD:#b45309;--skel:#ececf1';
+    const L = dark
+      ? { ck: 'FPC-08a.dc.html', ex: 'FPC-08c.dc.html', lp: 'FPC-08e.dc.html' }
+      : { ck: 'Main.dc.html', ex: 'FPC-03.dc.html', lp: 'FPC-05.dc.html' };
+    return { tok: T, L };
+  }
+}
+</script>
+</body>
+</html>
