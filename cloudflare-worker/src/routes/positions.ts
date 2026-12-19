@@ -31,23 +31,66 @@ import { assertAdminAct } from '../services/fundAdminAccess';
 import { logAdminAction } from '../services/adminAudit';
 import { mapError, nowIso, newUid, todayIso } from './_t13t14t15_helpers';
 import {
-  computeFundMetrics, rollUpPosition, completedPeriod, currentPeriod, daysSince, periodBounds,
+  computeFundMetricsMinor, rollUpPositionMinor, toMinorUnits, fromMinorUnits, singleCurrency, PORTFOLIO_CURRENCY, completedPeriod, currentPeriod, daysSince, periodBounds,
   periodComplete, periodCounts, reportDue, REPORT_DUE_DEFAULT_DAYS,
-  type CashFlow, type KpiCadence,
+  type MinorCashFlow, type KpiCadence,
 } from '../services/portfolioMetrics';
-import { latestProjectMarks, carryingValue, MARK_UNAVAILABLE_REASONS, MarksUnreadableError, type ProjectMark } from '../services/portfolioValuation';
+import {
+  latestProjectMarks, carryingValue, carryingValueMinor, MARK_UNAVAILABLE_REASONS, MarksUnreadableError,
+  type ProjectMark,
+} from '../services/portfolioValuation';
+import { refuse } from '../util/refusal';
 import { HELD_SCOPE, investorHeldProjectIds, investorActiveCompany } from './_investorProjectScope';
 import { managedFundIds } from '../services/fundGpAccess';
 import { readReportingRules } from '../services/portfolioReportingRules';
 
 const r = new Hono<{ Bindings: Env }>();
 
+/**
+ * D10457 (#10457): a position row as stored. Money is `invested_amount_minor`
+ * (integer cents) with its `currency`; the REAL `invested_amount` is still
+ * written, derived from the integer, but never read here.
+ */
 type PositionRow = {
   id: number; uid: string; fund_id: number | null; project_id: number;
-  round_name: string; invested_amount: number; shares: number | null;
+  round_name: string; invested_amount_minor: number | null; currency: string | null; shares: number | null;
   price_per_share: number | null; ownership_pct: number | null; position_date: string | null;
-  created_by: number | null; created_at: string; updated_at: string;
+  created_by: number | null; created_at: string; updated_at: string; closing_line_uid?: string | null;
 };
+
+/**
+ * D10457: a stored row with its money in dollars under the field names the API
+ * has always returned (`invested_amount`, `fmv`, `post_money`, `amount`), from
+ * the integer columns. The `_minor` fields are dropped so no response changes shape.
+ */
+function positionOut<T extends Record<string, any>>(row: T | null): any {
+  if (!row) return row;
+  const { invested_amount_minor, ...rest } = row as any;
+  return { ...rest, invested_amount: fromMinorUnits(invested_amount_minor) };
+}
+function markOut<T extends Record<string, any>>(row: T | null): any {
+  if (!row) return row;
+  const { fmv_minor, post_money_minor, ...rest } = row as any;
+  return { ...rest, fmv: fromMinorUnits(fmv_minor), post_money: fromMinorUnits(post_money_minor) };
+}
+function distributionOut<T extends Record<string, any>>(row: T | null): any {
+  if (!row) return row;
+  const { amount_minor, ...rest } = row as any;
+  return { ...rest, amount: fromMinorUnits(amount_minor) };
+}
+
+/**
+ * D10457: a total across two currencies is refused, never summed. No writer
+ * records a currency other than USD today, so this answers only a row written
+ * some other way; it says which currencies it found.
+ */
+function mixedCurrency(c: any, currencies: string[]) {
+  return refuse(c, 409, {
+    code: 'currency_mixed',
+    message: 'These portfolio amounts are recorded in more than one currency, so no total is given. Nothing is converted.',
+    extra: { currencies },
+  });
+}
 
 function num(v: any): number | null {
   if (v === undefined || v === null || v === '') return null;
@@ -214,25 +257,29 @@ function gpScopeStatement(scope: PositionScope) {
  * not answer are different facts.
  */
 async function distributedByProject(env: Env, scope: PositionScope, asOf: string | null):
-  Promise<{ available: true; by: Map<number, number>; total: number } | { available: false; reason: string }> {
+  Promise<{ available: true; by: Map<number, number>; total: number; currencies: Set<string> } | { available: false; reason: string }> {
+  // D10457: integer cents, and a distribution another row corrects is not counted.
   const reply = await env.DB.prepare(
-    `SELECT project_id, amount, distribution_date
-       FROM portfolio_distributions
-      WHERE (? IS NULL OR instr(',' || ? || ',', ',' || CAST(project_id AS TEXT) || ',') > 0
-             OR instr(',' || ? || ',', ',' || CAST(fund_id AS TEXT) || ',') > 0)`,
+    `SELECT d.project_id, d.amount_minor, d.currency, d.distribution_date
+       FROM portfolio_distributions d
+      WHERE (? IS NULL OR instr(',' || ? || ',', ',' || CAST(d.project_id AS TEXT) || ',') > 0
+             OR instr(',' || ? || ',', ',' || CAST(d.fund_id AS TEXT) || ',') > 0)
+        AND NOT EXISTS (SELECT 1 FROM portfolio_distributions sup WHERE sup.supersedes_distribution_id = d.id)`,
   ).bind(scope.heldCsv, scope.heldCsv, scope.fundCsv).all<any>().catch(() => null);
   if (!hasQueryResults(reply)) return { available: false, reason: 'Portfolio distributions could not be read.' };
   const by = new Map<number, number>();
+  const currencies = new Set<string>();
   let total = 0;
   for (const d of reply.results) {
-    const amount = Number(d.amount) || 0;
+    const minor = Number(d.amount_minor);
     const date = isoDate(d.distribution_date);
-    if (!(amount > 0) || !date || (asOf && date > asOf)) continue;
+    if (d.amount_minor == null || !Number.isInteger(minor) || !(minor > 0) || !date || (asOf && date > asOf)) continue;
     const pid = Number(d.project_id);
-    by.set(pid, (by.get(pid) || 0) + amount);
-    total += amount;
+    by.set(pid, (by.get(pid) || 0) + minor);
+    total += minor;
+    if (d.currency != null) currencies.add(String(d.currency));
   }
-  return { available: true, by, total };
+  return { available: true, by, total, currencies };
 }
 
 // GET /api/positions — portfolio ownership summary (one row per project)
@@ -259,7 +306,8 @@ r.get('/', async (c) => {
     // handful of holdings.
     const rows = await c.env.DB.prepare(
       `SELECT p.project_id,
-              SUM(p.invested_amount) AS total_invested,
+              SUM(p.invested_amount_minor) AS total_invested_minor,
+              GROUP_CONCAT(DISTINCT p.currency) AS currencies,
               COUNT(*) AS rounds,
               MAX(p.position_date) AS latest_date,
               MIN(COALESCE(p.position_date, p.created_at)) AS first_date,
@@ -295,24 +343,31 @@ r.get('/', async (c) => {
     const marksRead = await readMarks(scopedLatestMarks(c.env, scope, listAsOf));
     const marks = marksRead.ok ? marksRead.marks : new Map<number, ProjectMark>();
     const distributed = await distributedByProject(c.env, scope, listAsOf);
+    // D10457: every amount this read totals must be in one currency.
+    const listCurrencies = singleCurrency([
+      ...(rows.results || []).flatMap((row: any) => String(row.currencies ?? '').split(',')),
+      ...(distributed.available ? distributed.currencies : []),
+      ...[...marks.values()].map((m) => m.currency),
+    ]);
+    if (!listCurrencies.ok) return mixedCurrency(c, listCurrencies.currencies);
 
     const items = (rows.results || []).map((row: any) => {
       const pid = Number(row.project_id);
       const latest = latestBy.get(pid);
       const mark = marks.get(pid) || null;
-      const invested = Number(row.total_invested) || 0;
+      const investedMinor = Number(row.total_invested_minor) || 0;
       // D4644: a mark the scope cannot choose between (two funds, one effective
       // date) is not a carrying value, so the position carries at cost and says
       // which of the two reasons applies.
       const carried = carryingValue(mark);
-      const roll = rollUpPosition(invested, carried.fmv);
+      const roll = rollUpPositionMinor(investedMinor, carryingValueMinor(mark));
       const reason = marksRead.ok ? carried.unavailable_reason ?? roll.unsupported : 'marks_unreadable' as const;
       return {
         project_id: pid,
         project: row.proj_id
           ? { id: row.proj_id, uid: row.proj_uid, name: row.proj_name, sector: row.proj_sector, stage: row.proj_stage, status: row.proj_status }
           : null,
-        total_invested: invested,
+        total_invested: fromMinorUnits(investedMinor),
         rounds: Number(row.rounds) || 0,
         latest_ownership_pct: latest?.ownership_pct ?? null,
         latest_round: latest?.round_name ?? null,
@@ -343,7 +398,7 @@ r.get('/', async (c) => {
          * A measured 0 when none is recorded; null only when the distributions
          * read failed (`distributions.available` is then false).
          */
-        distributed: distributed.available ? Math.round((distributed.by.get(pid) || 0) * 100) / 100 : null,
+        distributed: distributed.available ? fromMinorUnits(distributed.by.get(pid) || 0) : null,
       };
     });
     const listedIds = new Set(items.map((i: any) => i.project_id));
@@ -370,8 +425,8 @@ r.get('/', async (c) => {
       distributions: distributed.available
         ? {
             available: true,
-            total: Math.round(distributed.total * 100) / 100,
-            unlisted: Math.round([...distributed.by].reduce((s, [pid, v]) => (listedIds.has(pid) ? s : s + v), 0) * 100) / 100,
+            total: fromMinorUnits(distributed.total),
+            unlisted: fromMinorUnits([...distributed.by].reduce((s, [pid, v]) => (listedIds.has(pid) ? s : s + v), 0)),
           }
         : { available: false, reason: distributed.reason },
     });
@@ -428,7 +483,7 @@ r.get('/marks', async (c) => {
       return c.json({ items: [], projects: 0, basis_counts: {} });
     }
     const rows = await c.env.DB.prepare(
-      `SELECT m.uid, m.project_id, m.as_of_date, m.fmv, m.post_money,
+      `SELECT m.uid, m.project_id, m.as_of_date, m.fmv_minor, m.post_money_minor,
               m.event, m.basis, m.source, m.note, m.created_at,
               p.name AS project_name, p.uid AS project_uid
          FROM portfolio_marks m
@@ -445,8 +500,8 @@ r.get('/marks', async (c) => {
       project_uid: m.project_uid ?? null,
       project_name: m.project_name ?? null,
       as_of_date: m.as_of_date ?? null,
-      fmv: m.fmv === null || m.fmv === undefined ? null : Number(m.fmv),
-      post_money: m.post_money === null || m.post_money === undefined ? null : Number(m.post_money),
+      fmv: fromMinorUnits(m.fmv_minor),
+      post_money: fromMinorUnits(m.post_money_minor),
       event: m.event ?? null,
       // Never defaulted. The column has a DEFAULT of 'gp_estimate', so a NULL
       // here means a row written before that default existed — reporting it as
@@ -486,16 +541,17 @@ r.get('/analytics', async (c) => {
 
     const [positions, distributions, marks] = await Promise.all([
       c.env.DB.prepare(
-        `SELECT project_id, invested_amount, position_date, created_at
+        `SELECT project_id, invested_amount_minor, currency, position_date, created_at
            FROM portfolio_positions
           WHERE (? IS NULL OR instr(',' || ? || ',', ',' || CAST(project_id AS TEXT) || ',') > 0
                  OR instr(',' || ? || ',', ',' || CAST(fund_id AS TEXT) || ',') > 0)`,
       ).bind(scope.heldCsv, scope.heldCsv, scope.fundCsv).all<any>(),
       c.env.DB.prepare(
-        `SELECT project_id, amount, distribution_date
-           FROM portfolio_distributions
-          WHERE (? IS NULL OR instr(',' || ? || ',', ',' || CAST(project_id AS TEXT) || ',') > 0
-                 OR instr(',' || ? || ',', ',' || CAST(fund_id AS TEXT) || ',') > 0)`,
+        `SELECT d.project_id, d.amount_minor, d.currency, d.distribution_date
+           FROM portfolio_distributions d
+          WHERE (? IS NULL OR instr(',' || ? || ',', ',' || CAST(d.project_id AS TEXT) || ',') > 0
+                 OR instr(',' || ? || ',', ',' || CAST(d.fund_id AS TEXT) || ',') > 0)
+            AND NOT EXISTS (SELECT 1 FROM portfolio_distributions sup WHERE sup.supersedes_distribution_id = d.id)`,
       ).bind(scope.heldCsv, scope.heldCsv, scope.fundCsv).all<any>().catch(() => null),
       readMarks(scopedLatestMarks(c.env, scope, c.req.query('as_of') ? today : null)),
     ]);
@@ -509,41 +565,52 @@ r.get('/analytics', async (c) => {
     // BEFORE the date count — a quarter-end export must not include a wire
     // that landed after it. Without one, every flow counts, as before.
     const asOf = c.req.query('as_of') ? today : null;
-    const flows: CashFlow[] = [];
+    // D10457 (#10457): every amount is integer cents from the `_minor` columns,
+    // and stays an integer until the ratios; a read over two currencies is refused.
+    const flows: MinorCashFlow[] = [];
     const investedByProject = new Map<number, number>();
+    const currencies: unknown[] = [];
     for (const p of (positions.results || [])) {
-      const amount = Number(p.invested_amount) || 0;
-      if (amount <= 0) continue;
+      const amount = Number(p.invested_amount_minor);
+      if (p.invested_amount_minor == null || !Number.isInteger(amount) || amount <= 0) continue;
       const pid = Number(p.project_id);
       const date = isoDate(p.position_date) || isoDate(p.created_at);
       if (asOf && date && date > asOf) continue;
+      currencies.push(p.currency);
       investedByProject.set(pid, (investedByProject.get(pid) || 0) + amount);
-      if (date) flows.push({ date, amount, kind: 'contribution' });
+      if (date) flows.push({ date, amount_minor: amount, kind: 'contribution' });
     }
     for (const d of (distributions.results || [])) {
-      const amount = Number(d.amount) || 0;
+      const amount = Number(d.amount_minor);
       const date = isoDate(d.distribution_date);
       if (asOf && date && date > asOf) continue;
-      if (amount > 0 && date) flows.push({ date, amount, kind: 'distribution' });
+      if (d.amount_minor != null && Number.isInteger(amount) && amount > 0 && date) {
+        currencies.push(d.currency);
+        flows.push({ date, amount_minor: amount, kind: 'distribution' });
+      }
     }
 
     // NAV = Σ carrying value. Unmarked positions carry at cost.
     // D4644: a mark the scope cannot choose between, or one that is not a value
     // at all, carries at cost like an unmarked position and is counted apart, so
     // mark coverage never reports a disputed position as marked.
-    let nav = 0;
+    let navMinor = 0;
     let unmarkedCount = 0;
     let unusableMarkCount = 0;
     const markMap = marks.ok ? marks.marks : new Map<number, ProjectMark>();
+    for (const pid of investedByProject.keys()) currencies.push(markMap.get(pid)?.currency);
+    const one = singleCurrency(currencies);
+    if (!one.ok) return mixedCurrency(c, one.currencies);
     for (const [pid, invested] of investedByProject) {
-      const carried = carryingValue(markMap.get(pid));
-      const roll = rollUpPosition(invested, carried.fmv);
-      nav += roll.fmv;
+      const mark = markMap.get(pid);
+      const carried = carryingValue(mark);
+      const roll = rollUpPositionMinor(invested, carryingValueMinor(mark));
+      navMinor += roll.fmv_minor;
       if (roll.unmarked) unmarkedCount++;
       if (carried.unavailable_reason && carried.unavailable_reason !== 'no_mark') unusableMarkCount++;
     }
 
-    const computed = computeFundMetrics(flows, nav, today);
+    const computed = computeFundMetricsMinor(flows, navMinor, today);
     // D10456: with the marks unread, NAV is unknown, not cost. Every figure that
     // needs it is null and says why; paid-in, distributed and DPI still stand.
     const noNav = { value: null, state: 'unavailable', reason: 'marks_unreadable' } as const;
@@ -773,10 +840,10 @@ r.get('/:projectUid', async (c) => {
     // closing line it was reconciled against.
     const rounds = user.role === 'admin'
       ? await c.env.DB.prepare(
-        'SELECT * FROM portfolio_positions WHERE project_id = ? ORDER BY COALESCE(position_date, created_at) ASC'
+        `SELECT id, uid, fund_id, project_id, round_name, invested_amount_minor, currency, shares, price_per_share, ownership_pct, position_date, created_by, created_at, updated_at, closing_line_uid FROM portfolio_positions WHERE project_id = ? ORDER BY COALESCE(position_date, created_at) ASC`
       ).bind(proj.id).all<PositionRow>()
       : await c.env.DB.prepare(
-        `SELECT uid, fund_id, project_id, round_name, invested_amount, shares, price_per_share, ownership_pct,
+        `SELECT uid, fund_id, project_id, round_name, invested_amount_minor, currency, shares, price_per_share, ownership_pct,
                 position_date, created_at, updated_at
            FROM portfolio_positions
           WHERE project_id = ?
@@ -791,7 +858,7 @@ r.get('/:projectUid', async (c) => {
     // then the correction keys), so the row in use is the first of its date.
     const [markRows, distRows] = await Promise.all([
       c.env.DB.prepare(
-        `SELECT uid, as_of_date, fmv, post_money, event, basis, source, note
+        `SELECT uid, as_of_date, fmv_minor, post_money_minor, currency, event, basis, source, note
            FROM portfolio_marks
           WHERE project_id = ?
             AND (? IS NULL OR fund_id IS NULL OR instr(',' || ? || ',', ',' || CAST(fund_id AS TEXT) || ',') > 0)
@@ -800,10 +867,11 @@ r.get('/:projectUid', async (c) => {
                    created_at DESC, id DESC`,
       ).bind(proj.id, fundOnly, fundOnly, fundOnly).all<any>().catch(() => ({ results: null as any[] | null })),
       c.env.DB.prepare(
-        `SELECT uid, distribution_date, amount, kind, note
+        `SELECT uid, distribution_date, amount_minor, currency, kind, note
            FROM portfolio_distributions
           WHERE project_id = ?
             AND (? IS NULL OR instr(',' || ? || ',', ',' || CAST(fund_id AS TEXT) || ',') > 0)
+            AND NOT EXISTS (SELECT 1 FROM portfolio_distributions sup WHERE sup.supersedes_distribution_id = portfolio_distributions.id)
           ORDER BY distribution_date DESC`,
       ).bind(proj.id, fundOnly, fundOnly).all<any>().catch(() => ({ results: null as any[] | null })),
     ]);
@@ -829,19 +897,30 @@ r.get('/:projectUid', async (c) => {
     const mark = selected.marks.get(pid) ?? null;
     const carried = carryingValue(mark);
     const inUse = carried.fmv == null ? null : mark?.uid ?? null;
-    const marks = (markRows.results || []).map((m: any) => ({ ...m, in_use: inUse != null && m.uid === inUse }));
-    const invested = (rounds.results || []).reduce((a: number, x: any) => a + (Number(x.invested_amount) || 0), 0);
-    const roll = rollUpPosition(invested, carried.fmv);
+    // D10457: the rounds, the distributions and the mark in use must share one currency to be totalled.
+    const detailCurrency = singleCurrency([
+      ...(rounds.results || []).map((x: any) => x.currency),
+      ...(distRows.results || []).map((d: any) => d.currency),
+      carried.fmv == null ? null : mark?.currency,
+    ]);
+    if (!detailCurrency.ok) return mixedCurrency(c, detailCurrency.currencies);
+    const marks = (markRows.results || []).map((m: any) => {
+      const { currency: _c, ...row } = markOut(m);
+      return { ...row, in_use: inUse != null && m.uid === inUse };
+    });
+    const investedMinor = (rounds.results || []).reduce((a: number, x: any) => a + (Number.isInteger(Number(x.invested_amount_minor)) && x.invested_amount_minor != null ? Number(x.invested_amount_minor) : 0), 0);
+    const { invested_minor: _i, fmv_minor: _f, ...roll } = rollUpPositionMinor(investedMinor, carryingValueMinor(mark));
     const reason = carried.unavailable_reason ?? roll.unsupported;
+    const distributedMinor = (distRows.results || []).reduce((a: number, d: any) => a + (Number.isInteger(Number(d.amount_minor)) && d.amount_minor != null ? Number(d.amount_minor) : 0), 0);
     return c.json({
       project: proj,
-      rounds: rounds.results || [],
+      rounds: (rounds.results || []).map((x: any) => { const { currency: _c, ...row } = positionOut(x); return row; }),
       cap_table_snapshot: holders.results || [],
       marks,
-      distributions: distRows.results || [],
+      distributions: (distRows.results || []).map((d: any) => { const { currency: _c, ...row } = distributionOut(d); return row; }),
       rollup: {
         ...roll,
-        distributed: (distRows.results || []).reduce((a: number, d: any) => a + (Number(d.amount) || 0), 0),
+        distributed: fromMinorUnits(distributedMinor),
         latest_mark_as_of: carried.fmv == null ? null : mark?.as_of_date ?? null,
         latest_mark_basis: carried.fmv == null ? null : mark?.basis ?? null,
         /** D10456: the history row in use (`in_use: true` on it), or null when none is a carrying value. */
@@ -872,25 +951,53 @@ r.post('/:projectUid/marks', async (c) => {
     if (!asOf) return c.json({ detail: 'as_of_date is required (YYYY-MM-DD)' }, 400);
     const basis = String(body.basis || 'gp_estimate');
     if (!MARK_BASES.has(basis)) return c.json({ detail: `basis must be one of: ${[...MARK_BASES].join(', ')}` }, 400);
+    // D10457 (#10457): money is stored as integer cents with its currency; the
+    // REAL columns are written from the integer until they are dropped.
+    const fmvMinor = toMinorUnits(fmv)!;
+    const postMoneyMinor = toMinorUnits(num(body.post_money));
+
+    // D10457: a correction names the mark it replaces. It must be this company's
+    // and not already superseded; the old row is left exactly as it was.
+    const supersedesUid = body.supersedes_uid == null || body.supersedes_uid === '' ? null : String(body.supersedes_uid);
+    let supersedesId: number | null = null;
+    if (supersedesUid !== null) {
+      const prior = await c.env.DB.prepare('SELECT id FROM portfolio_marks WHERE uid = ? AND project_id = ?')
+        .bind(supersedesUid, proj.id).first<{ id: number }>();
+      if (!prior) return refuse(c, 404, { code: 'supersedes_not_found', message: 'No mark of this company has that id, so nothing was corrected.' });
+      supersedesId = Number(prior.id);
+    }
 
     const uid = newUid();
-    await c.env.DB.prepare(
-      `INSERT INTO portfolio_marks (uid, fund_id, project_id, as_of_date, fmv, post_money, event, basis, source, note, created_by, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    ).bind(
-      uid, body.fund_id != null ? Number(body.fund_id) : null, proj.id, asOf, fmv,
-      num(body.post_money), body.event ? String(body.event).slice(0, 120) : null,
-      basis, body.source ? String(body.source).slice(0, 200) : null,
-      body.note ? String(body.note).slice(0, 2000) : null,
-      user.id, nowIso(), nowIso(),
-    ).run();
-    const fresh = await c.env.DB.prepare('SELECT * FROM portfolio_marks WHERE uid = ?').bind(uid).first<any>();
+    let ins: any;
+    try {
+      ins = await c.env.DB.prepare(
+        `INSERT INTO portfolio_marks (uid, fund_id, project_id, as_of_date, fmv_minor, post_money_minor, currency, supersedes_mark_id,
+                                      fmv, post_money, event, basis, source, note, created_by, created_at, updated_at)
+         SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
+          WHERE ? IS NULL OR NOT EXISTS (SELECT 1 FROM portfolio_marks WHERE supersedes_mark_id = ?)`,
+      ).bind(
+        uid, body.fund_id != null ? Number(body.fund_id) : null, proj.id, asOf, fmvMinor, postMoneyMinor,
+        PORTFOLIO_CURRENCY, supersedesId, fromMinorUnits(fmvMinor), fromMinorUnits(postMoneyMinor),
+        body.event ? String(body.event).slice(0, 120) : null,
+        basis, body.source ? String(body.source).slice(0, 200) : null,
+        body.note ? String(body.note).slice(0, 2000) : null,
+        user.id, nowIso(), nowIso(), supersedesId, supersedesId,
+      ).run();
+    } catch (e) {
+      // The partial unique index on `supersedes_mark_id`: a correction that landed first.
+      if (supersedesId !== null && /UNIQUE/i.test(String((e as any)?.message ?? ''))) ins = { meta: { changes: 0 } };
+      else throw e;
+    }
+    if (!Number(ins?.meta?.changes ?? 0)) {
+      return refuse(c, 409, { code: 'supersedes_already_superseded', message: 'That mark has already been corrected. Correct the newer mark instead; nothing was recorded.' });
+    }
+    const fresh = markOut(await c.env.DB.prepare(`SELECT id, uid, fund_id, project_id, as_of_date, fmv_minor, post_money_minor, currency, supersedes_mark_id, event, basis, source, note, created_by, created_at, updated_at FROM portfolio_marks WHERE uid = ?`).bind(uid).first<any>());
     // D4817 part 7 (#5311): an admin moves the figures every holder of this
     // company reads, so the act is audited in both stores (`logAdminAction`
     // never throws, so it cannot undo the mark).
     await logAdminAction(c.env, Number(user.id), String(user.email ?? ''), 'portfolio.mark_recorded', {
-      project_uid: c.req.param('projectUid'), mark_uid: uid, as_of_date: asOf, fmv, basis,
-      fund_id: body.fund_id != null ? Number(body.fund_id) : null,
+      project_uid: c.req.param('projectUid'), mark_uid: uid, as_of_date: asOf, fmv: fromMinorUnits(fmvMinor), basis,
+      fund_id: body.fund_id != null ? Number(body.fund_id) : null, ...(supersedesUid ? { supersedes_uid: supersedesUid } : {}),
     });
     return c.json(fresh, 201);
   } catch (e) { return mapError(c, e); }
@@ -910,20 +1017,45 @@ r.post('/:projectUid/distributions', async (c) => {
     if (!date) return c.json({ detail: 'distribution_date is required (YYYY-MM-DD)' }, 400);
     const kind = String(body.kind || 'exit');
     if (!DIST_KINDS.has(kind)) return c.json({ detail: `kind must be one of: ${[...DIST_KINDS].join(', ')}` }, 400);
+    // D10457 (#10457): integer cents with its currency; the REAL column follows the integer.
+    const amountMinor = toMinorUnits(amount)!;
+    if (!(amountMinor > 0)) return c.json({ detail: 'amount is required and must be > 0' }, 400);
+
+    // D10457: a correction names the distribution it replaces (this company's, not already superseded).
+    const supersedesUid = body.supersedes_uid == null || body.supersedes_uid === '' ? null : String(body.supersedes_uid);
+    let supersedesId: number | null = null;
+    if (supersedesUid !== null) {
+      const prior = await c.env.DB.prepare('SELECT id FROM portfolio_distributions WHERE uid = ? AND project_id = ?')
+        .bind(supersedesUid, proj.id).first<{ id: number }>();
+      if (!prior) return refuse(c, 404, { code: 'supersedes_not_found', message: 'No distribution of this company has that id, so nothing was corrected.' });
+      supersedesId = Number(prior.id);
+    }
 
     const uid = newUid();
-    await c.env.DB.prepare(
-      `INSERT INTO portfolio_distributions (uid, fund_id, project_id, distribution_date, amount, kind, note, created_by, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    ).bind(
-      uid, body.fund_id != null ? Number(body.fund_id) : null, proj.id, date, amount, kind,
-      body.note ? String(body.note).slice(0, 2000) : null, user.id, nowIso(), nowIso(),
-    ).run();
-    const fresh = await c.env.DB.prepare('SELECT * FROM portfolio_distributions WHERE uid = ?').bind(uid).first<any>();
+    let ins: any;
+    try {
+      ins = await c.env.DB.prepare(
+        `INSERT INTO portfolio_distributions (uid, fund_id, project_id, distribution_date, amount_minor, currency, supersedes_distribution_id,
+                                              amount, kind, note, created_by, created_at, updated_at)
+         SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
+          WHERE ? IS NULL OR NOT EXISTS (SELECT 1 FROM portfolio_distributions WHERE supersedes_distribution_id = ?)`,
+      ).bind(
+        uid, body.fund_id != null ? Number(body.fund_id) : null, proj.id, date, amountMinor, PORTFOLIO_CURRENCY, supersedesId,
+        fromMinorUnits(amountMinor), kind,
+        body.note ? String(body.note).slice(0, 2000) : null, user.id, nowIso(), nowIso(), supersedesId, supersedesId,
+      ).run();
+    } catch (e) {
+      if (supersedesId !== null && /UNIQUE/i.test(String((e as any)?.message ?? ''))) ins = { meta: { changes: 0 } };
+      else throw e;
+    }
+    if (!Number(ins?.meta?.changes ?? 0)) {
+      return refuse(c, 409, { code: 'supersedes_already_superseded', message: 'That distribution has already been corrected. Correct the newer one instead; nothing was recorded.' });
+    }
+    const fresh = distributionOut(await c.env.DB.prepare(`SELECT id, uid, fund_id, project_id, distribution_date, amount_minor, currency, supersedes_distribution_id, kind, note, created_by, created_at, updated_at FROM portfolio_distributions WHERE uid = ?`).bind(uid).first<any>());
     // D4817 part 7 (#5311): audited as the mark is, for the same reason.
     await logAdminAction(c.env, Number(user.id), String(user.email ?? ''), 'portfolio.distribution_recorded', {
-      project_uid: c.req.param('projectUid'), distribution_uid: uid, distribution_date: date, amount, kind,
-      fund_id: body.fund_id != null ? Number(body.fund_id) : null,
+      project_uid: c.req.param('projectUid'), distribution_uid: uid, distribution_date: date, amount: fromMinorUnits(amountMinor), kind,
+      fund_id: body.fund_id != null ? Number(body.fund_id) : null, ...(supersedesUid ? { supersedes_uid: supersedesUid } : {}),
     });
     return c.json(fresh, 201);
   } catch (e) { return mapError(c, e); }
@@ -954,21 +1086,24 @@ r.post('/', async (c) => {
       }
     }
     const uid = newUid();
+    // D10457 (#10457): integer cents with its currency; the REAL column follows the integer.
+    const investedMinor = toMinorUnits(num(body.invested_amount)) ?? 0;
     const values = [
       uid, body.fund_id != null ? Number(body.fund_id) : null, projectId, roundName,
-      num(body.invested_amount) ?? 0, num(body.shares), num(body.price_per_share), num(body.ownership_pct),
+      investedMinor, PORTFOLIO_CURRENCY, fromMinorUnits(investedMinor),
+      num(body.shares), num(body.price_per_share), num(body.ownership_pct),
       body.position_date ? String(body.position_date).slice(0, 32) : null,
       user.id, nowIso(), nowIso(),
     ];
     const ins = lineUid === null
       ? await c.env.DB.prepare(
-        `INSERT INTO portfolio_positions (uid, fund_id, project_id, round_name, invested_amount, shares, price_per_share, ownership_pct, position_date, created_by, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+        `INSERT INTO portfolio_positions (uid, fund_id, project_id, round_name, invested_amount_minor, currency, invested_amount, shares, price_per_share, ownership_pct, position_date, created_by, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
       ).bind(...values).run()
       // One position per line, decided in the insert itself, so two saves at once cannot both land.
       : await c.env.DB.prepare(
-        `INSERT INTO portfolio_positions (uid, fund_id, project_id, round_name, invested_amount, shares, price_per_share, ownership_pct, position_date, created_by, created_at, updated_at, closing_line_uid)
-         SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
+        `INSERT INTO portfolio_positions (uid, fund_id, project_id, round_name, invested_amount_minor, currency, invested_amount, shares, price_per_share, ownership_pct, position_date, created_by, created_at, updated_at, closing_line_uid)
+         SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
           WHERE NOT EXISTS (SELECT 1 FROM portfolio_positions WHERE closing_line_uid = ?)`
       ).bind(...values, lineUid, lineUid).run();
     if (lineUid !== null && !Number((ins as any).meta?.changes ?? 0)) {
@@ -977,8 +1112,8 @@ r.post('/', async (c) => {
       return c.json({ detail: 'This closing line already has a position in Portfolio. Nothing was recorded.', code: 'closing_line_already_recorded',
         position_uid: held?.uid ?? null }, 409);
     }
-    const x = await c.env.DB.prepare('SELECT * FROM portfolio_positions WHERE id = ?').bind((ins as any).meta?.last_row_id).first<PositionRow>();
-    return c.json(x, 201);
+    const x = await c.env.DB.prepare(`SELECT id, uid, fund_id, project_id, round_name, invested_amount_minor, currency, shares, price_per_share, ownership_pct, position_date, created_by, created_at, updated_at, closing_line_uid FROM portfolio_positions WHERE id = ?`).bind((ins as any).meta?.last_row_id).first<PositionRow>();
+    return c.json(positionOut(x), 201);
   } catch (e) { return mapError(c, e); }
 });
 
@@ -986,23 +1121,27 @@ r.post('/', async (c) => {
 r.put('/:uid', async (c) => {
   try {
     await requireAdmin(c);
-    const x = await c.env.DB.prepare('SELECT * FROM portfolio_positions WHERE uid = ?').bind(c.req.param('uid')).first<PositionRow>();
+    const x = await c.env.DB.prepare(`SELECT id, uid, fund_id, project_id, round_name, invested_amount_minor, currency, shares, price_per_share, ownership_pct, position_date, created_by, created_at, updated_at, closing_line_uid FROM portfolio_positions WHERE uid = ?`).bind(c.req.param('uid')).first<PositionRow>();
     if (!x) return c.json({ detail: 'Not found' }, 404);
     const body = await c.req.json().catch(() => ({} as any));
+    // D10457 (#10457): the integer is written and the REAL column follows it. A
+    // position row's money may be edited; only marks and distributions are
+    // corrected by supersession.
+    const investedMinor = body.invested_amount !== undefined ? (toMinorUnits(num(body.invested_amount)) ?? 0) : x.invested_amount_minor;
     await c.env.DB.prepare(
-      `UPDATE portfolio_positions SET fund_id=?, round_name=?, invested_amount=?, shares=?, price_per_share=?, ownership_pct=?, position_date=?, updated_at=? WHERE id=?`
+      `UPDATE portfolio_positions SET fund_id=?, round_name=?, invested_amount_minor=?, currency=?, invested_amount=COALESCE(?, invested_amount), shares=?, price_per_share=?, ownership_pct=?, position_date=?, updated_at=? WHERE id=?`
     ).bind(
       body.fund_id !== undefined ? (body.fund_id != null ? Number(body.fund_id) : null) : x.fund_id,
       body.round_name !== undefined ? (body.round_name ? String(body.round_name).slice(0, 64) : x.round_name) : x.round_name,
-      body.invested_amount !== undefined ? (num(body.invested_amount) ?? 0) : x.invested_amount,
+      investedMinor, x.currency ?? PORTFOLIO_CURRENCY, fromMinorUnits(investedMinor),
       body.shares !== undefined ? num(body.shares) : x.shares,
       body.price_per_share !== undefined ? num(body.price_per_share) : x.price_per_share,
       body.ownership_pct !== undefined ? num(body.ownership_pct) : x.ownership_pct,
       body.position_date !== undefined ? (body.position_date ? String(body.position_date).slice(0, 32) : null) : x.position_date,
       nowIso(), x.id,
     ).run();
-    const fresh = await c.env.DB.prepare('SELECT * FROM portfolio_positions WHERE id = ?').bind(x.id).first<PositionRow>();
-    return c.json(fresh);
+    const fresh = await c.env.DB.prepare(`SELECT id, uid, fund_id, project_id, round_name, invested_amount_minor, currency, shares, price_per_share, ownership_pct, position_date, created_by, created_at, updated_at, closing_line_uid FROM portfolio_positions WHERE id = ?`).bind(x.id).first<PositionRow>();
+    return c.json(positionOut(fresh));
   } catch (e) { return mapError(c, e); }
 });
 
