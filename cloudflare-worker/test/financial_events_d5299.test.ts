@@ -313,8 +313,8 @@ test('a failed write leaves no row and the webhook is not acknowledged as stored
     prepare(sql: string) {
       const st = base.prepare(sql);
       if (!/INSERT INTO financial_events/.test(sql)) return st;
-      const wrap: any = { bind: (...a: unknown[]) => { st.bind(...a); return wrap; }, run: async () => { if (fail) throw new Error('D1_ERROR: database is locked'); return st.run(); } };
-      return wrap;
+      const make = (st: any): any => { const wrap: any = { bind: (...a: unknown[]) => make(st.bind(...a)), run: async () => { if (fail) throw new Error('D1_ERROR: database is locked'); return st.run(); } };
+      return wrap; }; return make(st);
     },
   };
   const e = env(db, { DB: flaky });

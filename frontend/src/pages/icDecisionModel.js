@@ -69,3 +69,33 @@ export function ballotOf(decision) {
     rationales: cast.filter((v) => String(v.rationale || '').trim().length > 0).length,
   };
 }
+
+// D10463 (#10463): proposed terms are lines the author wrote, in the order
+// written, and a label may repeat (two tranches). They were sent as an object
+// keyed by label, so a second line with the same label replaced the first.
+// They are now sent as an ordered list of { label, value }. The Worker stores
+// `terms` as JSON without reading it (routes/ic.ts), and its one other reader,
+// routes/deal_context.ts, counts terms as present unless the stored text is
+// empty, `{}` or `null`, so a sheet with no line left sends null, never [].
+
+/** The sheet's rows as the payload: blank labels dropped, repeats kept, in order; null when none remain. */
+export function termsPayload(rows) {
+  const lines = (Array.isArray(rows) ? rows : [])
+    .filter((row) => String(row?.label ?? '').trim())
+    .map((row) => ({ label: String(row.label).trim(), value: String(row?.value ?? '') }));
+  return lines.length ? lines : null;
+}
+
+/**
+ * A stored `terms` as lines, in stored order: a list (from D10463 on) or an
+ * object (every record before it). A line with no label is not shown.
+ */
+export function termLines(terms) {
+  const text = (value) => (value == null ? '' : String(value));
+  if (Array.isArray(terms)) {
+    return terms.filter((line) => line && typeof line === 'object' && text(line.label).trim())
+      .map((line) => ({ label: text(line.label), value: text(line.value) }));
+  }
+  if (terms && typeof terms === 'object') return Object.entries(terms).map(([label, value]) => ({ label, value: text(value) }));
+  return [];
+}

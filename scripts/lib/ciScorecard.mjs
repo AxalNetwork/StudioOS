@@ -48,6 +48,34 @@ export function runnerWait(runs) {
   return Object.fromEntries([...groups].sort(([a], [b]) => a.localeCompare(b)).map(([name, xs]) => [name, timings(xs)]));
 }
 
+/** D10250: last landing prerequisite completed to verdict runner start, grouped by event and observed tier. */
+export function verdictLag(runs) {
+  const groups = new Map();
+  for (const run of runs) {
+    if (run.priorAttempt || run.path !== '.github/workflows/ci.yml' || !Array.isArray(run.jobs)) continue;
+    const jobs = run.jobs;
+    const lookup = jobs.find(j => j.name === 'merge-queue run lookup');
+    const fast = jobs.find(j => j.name === 'ci / fast');
+    const parts = jobs.filter(j => /^suite \(.+\)$/.test(j.name));
+    const landing = jobs.find(j => j.name === 'landing gate');
+    if (!lookup || !fast || !parts.length || !landing?.started_at) continue;
+    const needed = [lookup, fast, ...parts];
+    if (needed.some(j => !Number.isFinite(stamp(j.completed_at)) && j.conclusion !== 'skipped')) continue;
+    const finished = needed.map(j => stamp(j.completed_at)).filter(Number.isFinite);
+    if (!finished.length) continue;
+    const lag = minutes(new Date(Math.max(...finished)).toISOString(), landing.started_at);
+    if (lag === null) continue;
+    const tier = jobs.some(j => j.name === 'test:drift (draft fast tier)') ? 'draft'
+      : jobs.some(j => j.name === 'test:drift (full suite)') ? 'full' : 'unknown';
+    const event = ['pull_request', 'push', 'merge_group', 'workflow_dispatch'].includes(run.event) ? run.event : 'other';
+    const key = `${event} / ${tier}`;
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(lag);
+  }
+  return Object.fromEntries([...groups].sort(([a], [b]) => a.localeCompare(b))
+    .map(([key, values]) => [key, { p50: percentile(values, 50), p95: percentile(values, 95) }]));
+}
+
 /** Last entry to merged: the time a PR spent in the queue on the entry that landed it. */
 export function queueToMerge(prs) {
   return timings(prs.filter(p => p.mergedAt && p.entries?.length)
@@ -198,6 +226,52 @@ export function runnerMinPerMergedPr(runs, prs) {
   for (const j of jobs) by.set(j.key, (by.get(j.key) || 0) + j.duration);
   return { n, jobs: jobs.length, value: n && jobs.length ? total / n : null,
     breakdown: Object.fromEntries([...by].sort().map(([name, value]) => [name, n ? value / n : null])) };
+}
+
+/*
+ * D5506 (#5506): throughput per unit of runner time, the inverse of runner minutes per merged PR, so a trial
+ * reads "more merges for the same minutes" directly. Null when no merged PR or no sampled job minute.
+ */
+export function mergesPerRunnerHour(runs, prs) {
+  const cost = runnerMinPerMergedPr(runs, prs);
+  return { n: cost.n, jobs: cost.jobs, value: cost.value ? 60 / cost.value : null };
+}
+
+/*
+ * D5506 (#5506): repeated work in the queue. Every sampled merge-group job minute (all queue workflows) goes
+ * to one bucket:
+ *   kept         - its head SHA is the PR's merge commit;
+ *   notMerged    - the PR's candidate at another SHA, or one removed without merging (afterRemoval: the part
+ *                  of it whose job started at or after the entry's removal);
+ *   rerun        - a re-run attempt's jobs (`priorAttempt`);
+ *   pending      - the entry it ran for is still open;
+ *   unattributed - no PR in the window's timelines, or merged with no merge commit read.
+ * `share` is (notMerged + rerun) over every attributed bucket; `perMergedPr` the same minutes per merged PR.
+ * Sampled jobs only: like the runner-minute row, it may understate.
+ */
+export function repeatedQueueWork({ runs, prs }) {
+  const byNumber = new Map(prs.map(p => [p.number, p]));
+  const out = { kept: 0, notMerged: 0, afterRemoval: 0, rerun: 0, pending: 0, unattributed: 0, jobs: 0 };
+  for (const run of runs.filter(queueRun)) {
+    for (const job of (run.jobs || []).filter(j => j.conclusion !== 'skipped')) {
+      const d = minutes(job.started_at, job.completed_at);
+      if (d === null) continue;
+      out.jobs++;
+      if (run.priorAttempt) { out.rerun += d; continue; }
+      const pr = byNumber.get(queuePr(run));
+      if (!pr || (pr.mergedAt && !pr.mergeCommit)) { out.unattributed += d; continue; }
+      if (pr.mergeCommit && pr.mergeCommit === run.head_sha) { out.kept += d; continue; }
+      const entry = everyEntry(pr).find(e => stamp(e.start) <= stamp(run.created_at) && (!e.end || stamp(run.created_at) <= stamp(e.end)));
+      if (entry && !entry.end && !pr.mergedAt) { out.pending += d; continue; }
+      out.notMerged += d;
+      if (entry?.end && stamp(job.started_at) >= stamp(entry.end)) out.afterRemoval += d;
+    }
+  }
+  const repeated = out.notMerged + out.rerun;
+  const attributed = out.kept + repeated + out.pending;
+  const merged = prs.filter(p => p.mergedAt).length;
+  return { ...out, repeated, merged, n: out.jobs, value: attributed ? repeated / attributed : null,
+    perMergedPr: merged && out.jobs ? repeated / merged : null };
 }
 
 const span = (a, b, start, end) => {
@@ -519,6 +593,7 @@ export function report({ runs, queueRuns = [], prs, start, now, requests, queueL
   rows = candidateRows({ runs: unionRuns(runs, queueRuns), prs, deadline: null }), deadline = null }) {
   const outcomes = outcomeCounts(rows);
   const waits = runnerWait(runs);
+  const lag = verdictLag(runs);
   const entries = entriesPerMergedPr(prs);
   const ready = readyGreenToMerged(prs);
   const candidate = candidateStartWait(queueRuns);
@@ -526,6 +601,9 @@ export function report({ runs, queueRuns = [], prs, start, now, requests, queueL
   const failures = failureClasses(runs);
   const cost = runnerMinPerMergedPr(runs, prs);
   const stalls = queueStalledMinutes(runs, prs, start, now);
+  // unionRuns drops re-run attempts; repeated work counts them, once per run and attempt.
+  const priors = [...new Map([...runs, ...queueRuns].filter(r => r?.priorAttempt).map(r => [`${r.id ?? ''}:${r.run_attempt ?? ''}`, r])).values()];
+  const repeat = repeatedQueueWork({ runs: [...unionRuns(runs, queueRuns), ...priors], prs });
   return [
     '## Daily CI scorecard', '',
     `Window: ${new Date(start).toISOString()} to ${new Date(now).toISOString()}`,
@@ -533,6 +611,7 @@ export function report({ runs, queueRuns = [], prs, start, now, requests, queueL
     '| Metric | Sample |', '| --- | --- |',
     `| PR feedback (min) | ${pair(prFeedback(runs))} |`,
     `| Runner wait (min) | ${Object.keys(waits).length ? Object.entries(waits).map(([name, v]) => `${name}: ${pair(v)}`).join('<br>') : 'n/a (n=0)'} |`,
+    `| Landing verdict lag (min; p50 / p95; watch p95 < 2) | ${Object.entries(lag).map(([key, v]) => `${key}: ${show(v.p50)} / ${show(v.p95)}`).join('<br>') || 'No samples (n=0)'} |`,
     `| Queue to merge, from the first entry (min) | ${pair(queueToMergeFirst(prs))} |`,
     `| Queue to merge, from the last entry (min) | ${pair(queueToMerge(prs))} |`,
     `| Entries per merged PR | ${pair(entries)}; merged on the first entry (%) ${show(entries.firstEntry, 100)} |`,
@@ -542,6 +621,8 @@ export function report({ runs, queueRuns = [], prs, start, now, requests, queueL
     `| Failed jobs by class | ${failures.n ? Object.entries(failures.counts).map(([k, v]) => `${k} ${v}`).join(', ') : 'n/a'} (n=${failures.n}) |`,
     `| Queue CI runs per PR (entries inside the window) | ${show(runsPerQueuedPr(queueRuns, prs, start))}${queueListingComplete ? '' : ', queue listing incomplete'} |`,
     `| Runner minutes per merged PR | ${show(cost)} (${cost.jobs} jobs)${Object.entries(cost.breakdown).map(([name, value]) => `<br>${name}: ${value === null ? 'n/a' : value.toFixed(1)}`).join('')} |`,
+    `| Merges per runner-hour | ${show(mergesPerRunnerHour(runs, prs))} |`,
+    `| Queue runner minutes no merge kept (%) | ${show(repeat, 100)}${repeat.value === null ? '' : `; ${repeat.repeated.toFixed(1)} of ${(repeat.kept + repeat.repeated + repeat.pending).toFixed(1)} min, after removal ${repeat.afterRemoval.toFixed(1)}, re-runs ${repeat.rerun.toFixed(1)}, per merged PR ${repeat.perMergedPr === null ? 'n/a' : repeat.perMergedPr.toFixed(1)}, still queued ${repeat.pending.toFixed(1)}, unattributed ${repeat.unattributed.toFixed(1)}`} |`,
     `| Queue stalled (min) | ${show(stalls)} (${stalls.jobs} queue job spans) |`,
     `| Peak observed concurrent jobs | ${show(peakConcurrentJobs(runs, start, now))} |`,
     `| Main push SHAs without a green queue run | ${show(pushesWithoutQueueRun(runs))} |`,

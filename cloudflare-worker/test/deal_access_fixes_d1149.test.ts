@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { SignJWT } from 'jose';
 import { Hono } from 'hono';
-import { makeD1 } from './_d1_sqlite.mjs';
+import { makeD1, patchStatement } from './_d1_sqlite.mjs';
 import { tableFromBaseline, stripForeignKeys } from './_baseline.mjs';
 import deals, { serializeDeal } from '../src/routes/deals.ts';
 import dd from '../src/routes/dd.ts';
@@ -141,9 +141,9 @@ test('join is an invitation request, never an entitlement to the deal or diligen
 test('an unreadable own commitment leaves the authorized Free header available', async () => {
   const f = fixture(); const prepare = f.DB.prepare;
   f.DB.prepare = (sql) => {
-    const statement = prepare(sql);
-    if (sql.includes('SELECT amount, status, created_at FROM commitments')) statement.first = async () => { throw new Error('synthetic read failure'); };
-    return statement;
+    return patchStatement(prepare(sql), (statement: any) => {
+      if (sql.includes('SELECT amount, status, created_at FROM commitments')) statement.first = async () => { throw new Error('synthetic read failure'); };
+    });
   };
   const read = await call(f, 4, 'GET', '/deals/100');
   assert.equal(read.status, 200); assert.equal(read.body.project_name, 'Synthetic venture');

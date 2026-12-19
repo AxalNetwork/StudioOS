@@ -13,7 +13,7 @@ import wellbeing from '../src/routes/wellbeing.ts';
 import { AUTH_ERROR_STATUSES } from '../src/util/authErrors.ts';
 import { expertDecision } from '../src/services/wellbeing/expertReview.ts';
 import { APPROVAL_SOURCES } from '../src/services/approvalSources.ts';
-import { d1Over } from './_d1_sqlite.mjs';
+import { d1Over, patchStatement } from './_d1_sqlite.mjs';
 import { BASELINE_CUTOFF, migrationNumber, compareMigrations } from '../../scripts/lib/migrationPlan.mjs';
 
 // A broken refusal under mutation must still never contact a real provider.
@@ -227,12 +227,12 @@ test('concurrent co-marketing decisions change one row and notify only the winni
   let release!: () => void; let observed = 0;
   const bothObserved = new Promise<void>((resolve) => { release = resolve; });
   f.env.DB.prepare = (sql: string) => {
-    const statement = prepare(sql);
-    if (sql === 'SELECT * FROM comarketing_pitches WHERE uid = ?') {
-      const first = statement.first.bind(statement);
-      statement.first = async () => { const row = await first(); if (++observed === 2) release(); await bothObserved; return row; };
-    }
-    return statement;
+    return patchStatement(prepare(sql), (statement: any) => {
+      if (sql === 'SELECT * FROM comarketing_pitches WHERE uid = ?') {
+        const first = statement.first.bind(statement);
+        statement.first = async () => { const row = await first(); if (++observed === 2) release(); await bothObserved; return row; };
+      }
+    });
   };
   const results = await Promise.all([
     call(f, 1, 'POST', `${cm}/admin/pitches/pitch-1/approve`, {}),
@@ -298,11 +298,11 @@ test('notification failure reports delivery pending without failing either commi
   const f = fixture(); pitch(f, 42);
   const prepare = f.env.DB.prepare.bind(f.env.DB);
   f.env.DB.prepare = (sql: string) => {
-    const statement = prepare(sql);
-    if (/INSERT INTO notifications_inbox/.test(sql)) {
-      statement.run = async () => { throw new Error('Synthetic notification failure'); };
-    }
-    return statement;
+    return patchStatement(prepare(sql), (statement: any) => {
+      if (/INSERT INTO notifications_inbox/.test(sql)) {
+        statement.run = async () => { throw new Error('Synthetic notification failure'); };
+      }
+    });
   };
 
   const pitchResult = await call(f, 1, 'POST', `${cm}/admin/pitches/pitch-42/approve`, {});
@@ -363,16 +363,16 @@ test('malformed decisions are coded refusals and a failed D1 result cannot look 
   assert.equal((await call(f, 1, 'POST', `${wb}/admin/experts/expert-a/hide`, {})).status, 400);
   const original = f.env.DB.prepare.bind(f.env.DB);
   f.env.DB.prepare = (sql: string) => {
-    const statement = original(sql);
-    if (sql.includes('ORDER BY datetime(p.created_at) ASC')) statement.all = async () => ({ success: false, results: [] });
-    return statement;
+    return patchStatement(original(sql), (statement: any) => {
+      if (sql.includes('ORDER BY datetime(p.created_at) ASC')) statement.all = async () => ({ success: false, results: [] });
+    });
   };
   const failed = await call(f, 1, 'GET', `${cm}/admin/queue`);
   assert.equal(failed.status, 503); assert.equal(failed.body.error, 'queue_unreadable'); assert.ok(!('items' in failed.body));
   f.env.DB.prepare = (sql: string) => {
-    const statement = original(sql);
-    if (sql.includes('FROM expert_credential_files')) statement.all = async () => ({ success: false, results: [] });
-    return statement;
+    return patchStatement(original(sql), (statement: any) => {
+      if (sql.includes('FROM expert_credential_files')) statement.all = async () => ({ success: false, results: [] });
+    });
   };
   assert.equal((await call(f, 1, 'GET', `${wb}/admin/experts`)).status, 503);
 });
@@ -436,14 +436,14 @@ test('an ordinary admin can read but cannot verify, decline or restore their own
 function limitedBusinessReads(f: F) {
   const prepare = f.env.DB.prepare.bind(f.env.DB); let reads = 0;
   f.env.DB.prepare = (sql: string) => {
-    const statement = prepare(sql);
-    if (/comarketing_|FROM partners|FROM experts|expert_credential_files/.test(sql)) {
-      for (const method of ['all', 'first']) {
-        const execute = statement[method].bind(statement);
-        statement[method] = async (...args: any[]) => { if (++reads > 8) throw new Error('Page exceeded bounded business-read budget'); return execute(...args); };
+    return patchStatement(prepare(sql), (statement: any) => {
+      if (/comarketing_|FROM partners|FROM experts|expert_credential_files/.test(sql)) {
+        for (const method of ['all', 'first']) {
+          const execute = statement[method].bind(statement);
+          statement[method] = async (...args: any[]) => { if (++reads > 8) throw new Error('Page exceeded bounded business-read budget'); return execute(...args); };
+        }
       }
-    }
-    return statement;
+    });
   };
   return () => reads;
 }
@@ -610,18 +610,18 @@ test('co-marketing response reads cannot report a committed decision as failed',
   f.db.exec("INSERT INTO comarketing_attributions(uid,pitch_id,partner_id,event_kind) VALUES('synthetic-visit',1,7,'visit')");
   const prepare = f.env.DB.prepare.bind(f.env.DB); let committed = false; let lateReads = 0;
   f.env.DB.prepare = (sql: string) => {
-    const statement = prepare(sql);
-    if (sql.includes('UPDATE comarketing_pitches SET status=')) {
-      const run = statement.run.bind(statement);
-      statement.run = async (...args: any[]) => { const out = await run(...args); committed = true; return out; };
-    }
-    if (/SELECT[\s\S]*FROM comarketing_(pitches|attributions)/.test(sql)) {
-      for (const method of ['all', 'first']) {
-        const execute = statement[method].bind(statement);
-        statement[method] = async (...args: any[]) => { if (committed) { lateReads++; throw new Error('Synthetic response-read outage'); } return execute(...args); };
+    return patchStatement(prepare(sql), (statement: any) => {
+      if (sql.includes('UPDATE comarketing_pitches SET status=')) {
+        const run = statement.run.bind(statement);
+        statement.run = async (...args: any[]) => { const out = await run(...args); committed = true; return out; };
       }
-    }
-    return statement;
+      if (/SELECT[\s\S]*FROM comarketing_(pitches|attributions)/.test(sql)) {
+        for (const method of ['all', 'first']) {
+          const execute = statement[method].bind(statement);
+          statement[method] = async (...args: any[]) => { if (committed) { lateReads++; throw new Error('Synthetic response-read outage'); } return execute(...args); };
+        }
+      }
+    });
   };
   const response = await call(f, 1, 'POST', `${cm}/admin/pitches/pitch-1/approve`, {});
   assert.equal(response.status, 200); assert.equal(response.body.status, 'approved'); assert.equal(lateReads, 0);
@@ -631,9 +631,9 @@ test('co-marketing response reads cannot report a committed decision as failed',
   assert.equal(response.body.attribution.visit, 1); assert.equal(sent.length, 1);
   const other = fixture(); pitch(other, 1); const before = other.env.DB.prepare.bind(other.env.DB);
   other.env.DB.prepare = (sql: string) => {
-    const statement = before(sql);
-    if (sql.includes('FROM comarketing_attributions')) statement.all = async () => { throw new Error('Synthetic preflight-read outage'); };
-    return statement;
+    return patchStatement(before(sql), (statement: any) => {
+      if (sql.includes('FROM comarketing_attributions')) statement.all = async () => { throw new Error('Synthetic preflight-read outage'); };
+    });
   };
   const refused = await call(other, 1, 'POST', `${cm}/admin/pitches/pitch-1/approve`, {});
   assert.equal(refused.status, 503); assert.equal(one(other, 'SELECT status FROM comarketing_pitches').status, 'proposed');
@@ -695,12 +695,12 @@ test('strategic decisions notify only the winning conditional write and never de
   const prepare = f.env.DB.prepare.bind(f.env.DB); let arrivals = 0; let release!: () => void;
   const gate = new Promise<void>((resolve) => { release = resolve; });
   f.env.DB.prepare = (sql: string) => {
-    const statement = prepare(sql);
-    if (sql.includes('UPDATE referral_strategic_access SET status')) {
-      const run = statement.run.bind(statement);
-      statement.run = async (...args: any[]) => { if (++arrivals === 2) release(); await gate; return run(...args); };
-    }
-    return statement;
+    return patchStatement(prepare(sql), (statement: any) => {
+      if (sql.includes('UPDATE referral_strategic_access SET status')) {
+        const run = statement.run.bind(statement);
+        statement.run = async (...args: any[]) => { if (++arrivals === 2) release(); await gate; return run(...args); };
+      }
+    });
   };
   const path = '/api/refer-earn/admin/strategic-access/4/decision';
   const raced = await Promise.all([
@@ -717,16 +717,16 @@ test('strategic decisions notify only the winning conditional write and never de
   const other = fixture(); other.db.exec("INSERT INTO referral_strategic_access(user_id,status) VALUES(4,'requested')");
   const before = other.env.DB.prepare.bind(other.env.DB); let committed = false; let lateReads = 0;
   other.env.DB.prepare = (sql: string) => {
-    const statement = before(sql);
-    if (sql.includes('UPDATE referral_strategic_access SET status')) {
-      const run = statement.run.bind(statement);
-      statement.run = async (...args: any[]) => { const out = await run(...args); committed = true; return out; };
-    }
-    if (/SELECT[\s\S]*FROM referral_strategic_access/.test(sql)) {
-      const first = statement.first.bind(statement);
-      statement.first = async (...args: any[]) => { if (committed) { lateReads++; throw new Error('Synthetic response-read outage'); } return first(...args); };
-    }
-    return statement;
+    return patchStatement(before(sql), (statement: any) => {
+      if (sql.includes('UPDATE referral_strategic_access SET status')) {
+        const run = statement.run.bind(statement);
+        statement.run = async (...args: any[]) => { const out = await run(...args); committed = true; return out; };
+      }
+      if (/SELECT[\s\S]*FROM referral_strategic_access/.test(sql)) {
+        const first = statement.first.bind(statement);
+        statement.first = async (...args: any[]) => { if (committed) { lateReads++; throw new Error('Synthetic response-read outage'); } return first(...args); };
+      }
+    });
   };
   assert.equal((await call(other, 1, 'POST', path, { decision: 'granted' })).status, 200);
   assert.equal(lateReads, 0); assert.equal(sent.length, 2);
@@ -734,9 +734,9 @@ test('strategic decisions notify only the winning conditional write and never de
   const failed = fixture(); failed.db.exec("INSERT INTO referral_strategic_access(user_id,status) VALUES(4,'requested')");
   const original = failed.env.DB.prepare.bind(failed.env.DB);
   failed.env.DB.prepare = (sql: string) => {
-    const statement = original(sql);
-    if (/SELECT status[\s\S]*FROM referral_strategic_access/.test(sql)) statement.first = async () => { throw new Error('Synthetic request-read outage'); };
-    return statement;
+    return patchStatement(original(sql), (statement: any) => {
+      if (/SELECT status[\s\S]*FROM referral_strategic_access/.test(sql)) statement.first = async () => { throw new Error('Synthetic request-read outage'); };
+    });
   };
   const refused = await call(failed, 1, 'POST', path, { decision: 'granted' });
   assert.equal(refused.status, 503); assert.equal(refused.body.error, 'strategic_access_unreadable');
@@ -748,12 +748,12 @@ test('strategic post-save failures retain the confirmed response and record the 
   const f = fixture(); f.db.exec("INSERT INTO referral_strategic_access(user_id,status) VALUES(4,'requested')");
   const prepare = f.env.DB.prepare.bind(f.env.DB); let auditBeforeNotice = false;
   f.env.DB.prepare = (sql: string) => {
-    const statement = prepare(sql);
-    if (sql.includes('INSERT INTO notifications_inbox')) statement.run = async () => {
-      auditBeforeNotice = one(f, "SELECT COUNT(*) AS n FROM admin_audit_log WHERE action='referral_strategic_access.granted'").n === 1;
-      throw new Error('Synthetic inbox outage');
-    };
-    return statement;
+    return patchStatement(prepare(sql), (statement: any) => {
+      if (sql.includes('INSERT INTO notifications_inbox')) statement.run = async () => {
+        auditBeforeNotice = one(f, "SELECT COUNT(*) AS n FROM admin_audit_log WHERE action='referral_strategic_access.granted'").n === 1;
+        throw new Error('Synthetic inbox outage');
+      };
+    });
   };
   const path = '/api/refer-earn/admin/strategic-access/4/decision';
   const granted = await call(f, 1, 'POST', path, { decision: 'granted' });
@@ -764,9 +764,9 @@ test('strategic post-save failures retain the confirmed response and record the 
   const other = fixture(); other.db.exec("INSERT INTO referral_strategic_access(user_id,status) VALUES(4,'requested')");
   const original = other.env.DB.prepare.bind(other.env.DB); let auditAttempts = 0;
   other.env.DB.prepare = (sql: string) => {
-    const statement = original(sql);
-    if (sql.includes('INSERT INTO admin_audit_log')) statement.run = async () => { auditAttempts++; throw new Error('Synthetic audit outage'); };
-    return statement;
+    return patchStatement(original(sql), (statement: any) => {
+      if (sql.includes('INSERT INTO admin_audit_log')) statement.run = async () => { auditAttempts++; throw new Error('Synthetic audit outage'); };
+    });
   };
   const reason = 'Synthetic post-audit decline reason.';
   const declined = await call(other, 1, 'POST', path, { decision: 'declined', note: reason });

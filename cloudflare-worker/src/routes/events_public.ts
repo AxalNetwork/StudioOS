@@ -45,6 +45,63 @@ function clampInt(v: string | null, def: number, max: number): number {
   return Math.min(Math.floor(n), max);
 }
 
+/**
+ * D10480 (#10480): the UTC instant at which calendar day `date` (YYYY-MM-DD)
+ * starts in IANA zone `tz`, as `YYYY-MM-DD HH:MM:SS` for `datetime()`. Null
+ * when the date is not a real calendar day.
+ */
+export function dayStartUtc(date: string, tz: string): string | null {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date);
+  if (!m) return null;
+  const [y, mo, d] = [Number(m[1]), Number(m[2]), Number(m[3])];
+  const guess = Date.UTC(y, mo - 1, d);
+  const check = new Date(guess);
+  if (check.getUTCFullYear() !== y || check.getUTCMonth() !== mo - 1 || check.getUTCDate() !== d) return null;
+  // The zone's offset at an instant: its wall clock read as if it were UTC, minus the instant.
+  const fmt = new Intl.DateTimeFormat('en-US', {
+    timeZone: tz, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit',
+  });
+  const offsetAt = (ms: number) => {
+    const p = Object.fromEntries(fmt.formatToParts(new Date(ms)).map((x) => [x.type, x.value]));
+    return Date.UTC(+p.year, +p.month - 1, +p.day, +p.hour, +p.minute, +p.second) - ms;
+  };
+  // Two passes settle a midnight next to an offset change.
+  let ms = guess - offsetAt(guess);
+  ms = guess - offsetAt(ms);
+  return new Date(ms).toISOString().slice(0, 19).replace('T', ' ');
+}
+
+/** True when `tz` is a zone this runtime knows. */
+export function knownTimeZone(tz: string): boolean {
+  try { new Intl.DateTimeFormat('en-US', { timeZone: tz }); return true; } catch { return false; }
+}
+
+/** The calendar day after `date` (YYYY-MM-DD). */
+function nextDay(date: string): string {
+  const [y, m, d] = date.split('-').map(Number);
+  return new Date(Date.UTC(y, m - 1, d + 1)).toISOString().slice(0, 10);
+}
+
+/**
+ * One end of the list's range, as `{ op, at }` for `datetime(starts_at) op datetime(at)`.
+ * A calendar day (`YYYY-MM-DD`, the public page's date inputs) covers the whole
+ * day in `tz`: `from` from its start, `to` up to the start of the next day.
+ * A full ISO instant (Discover's month windows) is compared as that instant,
+ * as before. Anything else is null, which the caller refuses.
+ */
+export function rangeBound(value: string, side: 'from' | 'to', tz: string): { op: string; at: string } | null {
+  if (/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+    if (side === 'from') { const at = dayStartUtc(value, tz); return at ? { op: '>=', at } : null; }
+    if (!dayStartUtc(value, tz)) return null;
+    const at = dayStartUtc(nextDay(value), tz);
+    return at ? { op: '<', at } : null;
+  }
+  if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})$/.test(value)) return null;
+  const ms = Date.parse(value);
+  if (!Number.isFinite(ms)) return null;
+  return { op: side === 'from' ? '>=' : '<=', at: new Date(ms).toISOString().slice(0, 19).replace('T', ' ') };
+}
+
 async function resolveUserIdByEmail(env: Env, email: string): Promise<number | null> {
   const r: any = await env.DB.prepare(`SELECT id FROM users WHERE lower(email) = ? ORDER BY id LIMIT 1`).bind(normalizeEmail(email)).first();
   return r ? Number(r.id) : null;
@@ -57,25 +114,33 @@ eventsPublic.get('/events', async (c) => {
   const type = c.req.query('type');
   const from = c.req.query('from');
   const to = c.req.query('to');
+  const tz = c.req.query('tz') || 'UTC';
   const q = c.req.query('q');
   const includePast = c.req.query('past') === '1';
 
   const where: string[] = [FEED_PREDICATE];
   const binds: unknown[] = [];
   if (type) { where.push('type = ?'); binds.push(type); }
-  if (from) { where.push('starts_at >= ?'); binds.push(from); }
-  if (to) { where.push('starts_at <= ?'); binds.push(to); }
-  // Default view is upcoming; `past=1` is the archive. Dropping the date
-  // predicate (what this used to do) made the "Past" tab return *upcoming and
-  // past together, oldest first* — so a visitor clicking Past saw the same
-  // future events again. The archive is now its own half-open range, and an
+  // D10480 (#10480): a date-only `from`/`to` is a calendar day in zone `tz`
+  // (default UTC): `from` counts from that day's start and `to` runs to the
+  // start of the next day, so an event late on the end day is in range. A full
+  // ISO instant is compared as that instant. A bad zone, or a value that is
+  // neither, is refused, naming the field.
+  if (!knownTimeZone(tz)) return refuse(c, 400, { code: 'invalid_tz', message: 'Choose a known time zone, such as Europe/Paris.', extra: { field: 'tz' } });
+  for (const [field, value] of [['from', from], ['to', to]] as const) {
+    if (!value) continue;
+    const bound = rangeBound(value, field, tz);
+    if (!bound) return refuse(c, 400, { code: 'invalid_date', message: `Give ${field} as a calendar day (YYYY-MM-DD) or a full date and time.`, extra: { field } });
+    where.push(`datetime(starts_at) ${bound.op} datetime(?)`); binds.push(bound.at);
+  }
+  // Default view is upcoming; `past=1` is the archive, a half-open range. An
   // event is upcoming until it has FINISHED, so a session running right now
   // stays on the upcoming tab instead of vanishing at its start time.
-  if (!from && !to) {
-    where.push(includePast
-      ? `datetime(COALESCE(ends_at, starts_at)) < datetime('now')`
-      : `datetime(COALESCE(ends_at, starts_at)) >= datetime('now')`);
-  }
+  // D10480: the boundary applies with a date range too, so the two tabs never
+  // return the same events.
+  where.push(includePast
+    ? `datetime(COALESCE(ends_at, starts_at)) < datetime('now')`
+    : `datetime(COALESCE(ends_at, starts_at)) >= datetime('now')`);
   // D9167: escaped and capped to D1's 50-byte LIKE limit, so a long term still answers.
   const like = likeNeedle(q, 1);
   if (like) { where.push("(title LIKE ? ESCAPE '\\' OR summary LIKE ? ESCAPE '\\')"); binds.push(like, like); }
@@ -84,7 +149,10 @@ eventsPublic.get('/events', async (c) => {
   const format = c.req.query('format');
   if (format) {
     if (!FORMATS.has(format)) return refuse(c, 400, { code: 'invalid_format', message: 'Choose virtual, in person or hybrid.' });
-    where.push('location_kind = ?'); binds.push(format);
+    // D10480 (#10480): in person includes the legacy stored value `physical`
+    // (LOCATION_KINDS, D916), as the page's own grouping always did.
+    if (format === 'in_person') where.push("location_kind IN ('in_person', 'physical')");
+    else { where.push('location_kind = ?'); binds.push(format); }
   }
   const topic = c.req.query('topic');
   if (topic) {

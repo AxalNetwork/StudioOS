@@ -26,6 +26,7 @@ import { ensureCohortAppSchema, monthLabel, notifyOnce } from '../services/cohor
 import {
   APPLICANT_BY_ID_SQL, activityValues, cohortPlaces, decideApplicant, tellDecision, type Refused,
 } from '../services/labDecisions';
+import { cohortEventAfterUpdate, cohortAdmitEvent } from '../services/applicationDecisionEvents';
 
 const r = new Hono<{ Bindings: Env }>();
 
@@ -121,6 +122,9 @@ r.post('/applications/:applicant_id/move', async (c) => {
       `UPDATE cohort_applicants SET status = 'rolled_forward', decided_at = datetime('now'), decided_by = ?, decision_reason = ?
         WHERE id = ? AND status = ? AND changes() = 1`,
     ).bind(actor, `Moved to ${to}: ${reason}`, applicantId, status),
+    // D10429: the move's event; writes only when the row moved, and keeps the
+    // `changes() = 1` chain below intact.
+    cohortEventAfterUpdate(c.env.DB, { rowId: applicantId, from: status, actor }),
     c.env.DB.prepare(
       `INSERT INTO cohort_cycle_events (cohort_cycle_id, event_type, details, actor)
        SELECT ?, 'applicant_moved', ?, ? WHERE changes() = 1`,
@@ -242,6 +246,8 @@ export async function admitWithoutApplication(env: Env, adminUser: User, input: 
       `INSERT INTO cohort_applicants (application_id, user_id, cohort_cycle_id, status, decided_at, decided_by, decision_reason)
        SELECT last_insert_rowid(), ?, ?, 'approved', datetime('now'), ?, ? WHERE changes() = 1`,
     ).bind(userId, cycleId, actor, reason),
+    // D10429: the admission's event (from no status; kept, not timed).
+    cohortAdmitEvent(env.DB, { actor }),
     env.DB.prepare(
       `INSERT INTO cohort_cycle_events (cohort_cycle_id, event_type, details, actor)
        SELECT ?, 'applicant_admitted_without_application', ?, ? WHERE changes() = 1`,
