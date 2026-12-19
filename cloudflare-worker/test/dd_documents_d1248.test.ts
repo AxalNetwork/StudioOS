@@ -45,6 +45,8 @@ function world() {
   // The data room's requests read joins its own access requests and round calls.
   for (const f of ['436_round_calls.sql']) { try { w.db.exec(read(`sql/migrations/${f}`)); } catch { /* already in the baseline */ } }
   try { w.db.exec(read('sql/migrations/595_data_room_access_requests.sql').split('INSERT OR IGNORE')[0]); } catch { /* already in the baseline */ }
+  // D9790: the rebuild that adds the deck_share source and its link column.
+  w.db.exec(stripForeignKeys(read('sql/migrations/202612151032_9790_deck_share_access_requests.sql')));
   addColumnsFrom(w.db, stripForeignKeys(read('sql/migrations/620_dd_case_lifecycle.sql')), 'dd_cases');
   w.db.exec(MIG622);
   const u = w.db.prepare('INSERT INTO users (id, name, email, role, is_active, founder_id) VALUES (?, ?, ?, ?, 1, ?)');

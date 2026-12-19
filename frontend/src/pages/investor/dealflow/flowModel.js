@@ -124,6 +124,18 @@ export function stripScopes(scores) {
 
 // ---------------------------------------------------------------- fit
 
+/**
+ * D10483 (#10483): how many of the four thesis criteria a fit figure rests on,
+ * as the Worker counts them ("1 of 4 criteria recorded"), or null when the read
+ * carries no coverage: then no figure is shown.
+ */
+export function fitCoverage(fit) {
+  const c = fit?.coverage;
+  const n = Number(c?.recorded), total = Number(c?.total);
+  return Number.isInteger(n) && Number.isInteger(total) && total > 0 && n >= 0 && n <= total ? `${n} of ${total} criteria recorded` : null;
+}
+
+
 /** The fit cell (D1239): a personal comparison, its own number, never one of SCORING's scopes. */
 export function fitCell(fit) {
   if (fit === 'failed') return { kind: 'unreadable', word: 'Unreadable', title: 'Fit to your thesis could not be read. Try again.' };
@@ -131,8 +143,11 @@ export function fitCell(fit) {
   if (fit.state === 'not_set') return { kind: 'not_set', word: 'Set your thesis', title: 'Every Fit cell reads Set your thesis until a thesis is saved.' };
   if (fit.state === 'unavailable') return { kind: 'unavailable', word: '—', title: 'Fit shows on deals you are invited to or have committed on.' };
   if (fit.state === 'unreadable') return { kind: 'unreadable', word: 'Unreadable', title: fit.reason || 'The fit inputs could not be read. Try again.' };
-  if (fit.score == null) return { kind: 'not_enough', word: SCORE_WORDS.not_enough, title: 'Not enough of the venture is recorded to compare with your thesis.' };
-  return { kind: 'scored', word: String(fit.score), confidence: fit.confidence_label || null, title: `Fit to my thesis ${fit.score}${fit.confidence_label ? `, ${fit.confidence_label.toLowerCase()} confidence` : ''}` };
+  // D10483: no number without the count of criteria it rests on.
+  const covered = fitCoverage(fit);
+  if (fit.score == null || !covered) return { kind: 'not_enough', word: SCORE_WORDS.not_enough, title: 'Not enough of the venture is recorded to compare with your thesis.' };
+  return { kind: 'scored', word: String(fit.score), confidence: fit.confidence_label || null, coverage: covered,
+    title: `Fit to my thesis ${fit.score}${fit.confidence_label ? `, ${fit.confidence_label.toLowerCase()} confidence` : ''} · ${covered}` };
 }
 export const fitOf = (fits, dealId) => (fits === 'failed' ? 'failed' : fits ? fits.get(String(dealId)) || null : null);
 
@@ -574,7 +589,7 @@ function scorecardWord(scores) {
 }
 function fitWord(fit) {
   const c = fitCell(fit);
-  if (c.kind === 'scored') return c.confidence ? `${c.word}, ${c.confidence.toLowerCase()} confidence` : c.word;
+  if (c.kind === 'scored') return `${c.confidence ? `${c.word}, ${c.confidence.toLowerCase()} confidence` : c.word}, ${c.coverage}`;
   if (c.kind === 'not_set') return 'Thesis not set';
   if (c.kind === 'unavailable') return SCORE_WORDS.not_shared;
   return c.word;

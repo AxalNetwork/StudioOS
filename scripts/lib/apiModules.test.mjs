@@ -351,6 +351,11 @@ test('#10237 acceptance: against GET /api/funds/:id, no POST or computed method 
 test('#10237 adversarial (false negatives): the client under another name, or not called directly, is never dropped', () => {
   assert.deepEqual(said("const r = request;\nexport const f = () => r('/x', { method: 'POST' });"), ['POST /x'], 'an alias is followed');
   assert.deepEqual(said("const r = request;\nconst s = r;\nexport const f = () => s('/x', { method: 'DELETE' });"), ['DELETE /x'], 'an alias of an alias');
+  // #10237 part 2: the client imported under another name is the client; before, its calls vanished unreported.
+  const imported = analyzeClientCalls("import { reportError, request as send } from '../api.js';\nexport const f = () => send('/x', { method: 'PATCH' });", 'fixture.js');
+  assert.deepEqual(imported.calls.map((c) => `${c.method} ${c.path}`), ['PATCH /x'], 'an import alias is followed');
+  assert.deepEqual(imported.unresolved, []);
+  assert.deepEqual(analyzeClientCalls("import { request as send } from '../api.js';\nconst o = { method: 'PUT' };\nexport const f = (u) => send(u, o);", 'fixture.js').unresolved.map((u) => u.reason), ['url-not-literal'], 'an import alias with an unreadable URL is reported');
   for (const body of ["export const f = () => api.request('/x', { method: 'POST' });", "export const f = () => request.call(null, '/x', { method: 'POST' });", "export const f = () => request.apply(null, ['/x']);", 'export const g = () => request;', 'export const h = { client: request };', 'export const k = [request];']) {
     assert.deepEqual(reasons(body), ['2:request-not-direct'], body);
     assert.deepEqual(said(body), [], body);

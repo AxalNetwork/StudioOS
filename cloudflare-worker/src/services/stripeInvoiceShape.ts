@@ -26,3 +26,41 @@ export function invoiceNamesSubscriptionField(invoice: unknown): boolean {
   const inv = invoice as { subscription?: unknown; parent?: unknown };
   return inv.subscription !== undefined || inv.parent !== undefined;
 }
+
+/**
+ * D8510 part 2: the invoice's payment, read from both shapes. Basil (`2025-03-31.basil`) removed
+ * `Invoice.payment_intent` and `Invoice.paid`, and added `Invoice.payments` (a list of InvoicePayment, each with
+ * `is_default` and `payment.payment_intent`) and `Invoice.confirmation_secret` (the default PaymentIntent's
+ * `client_secret`). The account runs on `2026-04-22.dahlia` (#8510), so a request asks for `payments` or
+ * `confirmation_secret`; the pre-Basil fields are still read so an older payload is understood.
+ */
+
+/** The invoice's default PaymentIntent id: pre-Basil `payment_intent`, else the default InvoicePayment's. */
+export function invoicePaymentIntentId(invoice: unknown): string | null {
+  if (!invoice || typeof invoice !== 'object') return null;
+  const inv = invoice as { payment_intent?: unknown; payments?: { data?: unknown } | null };
+  const old = idOf(inv.payment_intent);
+  if (old) return old;
+  const rows = Array.isArray(inv.payments?.data) ? (inv.payments!.data as Array<{ is_default?: unknown; payment?: { type?: unknown; payment_intent?: unknown } | null }>) : [];
+  const withPi = rows.filter((r) => r && idOf(r.payment?.payment_intent));
+  const chosen = withPi.find((r) => r.is_default === true) ?? (withPi.length === 1 ? withPi[0] : undefined);
+  return chosen ? idOf(chosen.payment!.payment_intent) : null;
+}
+
+/** The invoice's client secret: Basil's `confirmation_secret`, else an expanded pre-Basil `payment_intent`'s. */
+export function invoiceClientSecret(invoice: unknown): string | null {
+  if (!invoice || typeof invoice !== 'object') return null;
+  const inv = invoice as { confirmation_secret?: { client_secret?: unknown } | null; payment_intent?: unknown };
+  const secret = inv.confirmation_secret?.client_secret;
+  if (typeof secret === 'string' && secret) return secret;
+  const pi = inv.payment_intent;
+  const old = pi && typeof pi === 'object' ? (pi as { client_secret?: unknown }).client_secret : null;
+  return typeof old === 'string' && old ? old : null;
+}
+
+/** True when the invoice is paid: `status` 'paid' in either shape, or the pre-Basil `paid` flag. */
+export function invoiceIsPaid(invoice: unknown): boolean {
+  if (!invoice || typeof invoice !== 'object') return false;
+  const inv = invoice as { status?: unknown; paid?: unknown };
+  return inv.status === 'paid' || inv.paid === true;
+}

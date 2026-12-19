@@ -12,7 +12,7 @@ import { SignJWT } from 'jose';
 import router from '../src/routes/deal_context.ts';
 import { receivedCommitment } from '../src/services/raiseCycle.ts';
 import { tableFromBaseline } from './_baseline.mjs';
-import { d1Over } from './_d1_sqlite.mjs';
+import { d1Over, patchStatement } from './_d1_sqlite.mjs';
 const baseline = readFileSync('cloudflare-worker/sql/schema_baseline.sql','utf8');
 const migration = readFileSync('cloudflare-worker/sql/migrations/600_deal_seen_and_notes.sql','utf8');
 const secret = 'unit-test-secret-deal-context-0123456789';
@@ -33,13 +33,8 @@ function world() {
     INSERT INTO user_company_links(uid,user_id,company_id) VALUES('l1',1,11),('l2',2,11),('l3',3,22),('l4',4,11);
     INSERT INTO deal_invitations(uid,deal_id,investor_user_id,company_id) VALUES('inv-a',9,1,11),('inv-b',9,2,11),('inv-c',9,3,22);`);
   const raw = d1Over(db);
-  // D1 batch returns SELECT results too; the shared shim's runSync handles writes only.
-  const DB = {...raw, prepare(sql: string) {
-    const p=raw.prepare(sql); let values: any[]=[]; const bind=p.bind;
-    p.bind=(...v: any[])=>{values=v;return bind(...v);};
-    if (/^SELECT\b/i.test(sql.trim())) p.runSync=()=>({success:true,results:db.prepare(sql).all(...values),meta:{changes:0,last_row_id:0}});
-    return p;
-  }};
+  // D1 batch returns SELECT results too, and so does the shared helper (#10417).
+  const DB = {...raw};
   const app = new Hono(); app.route('/api/deals',router as any);
   const existing = new Hono(); existing.get('/:id/existing', c=>c.json({existing:true}));
   app.route('/api/deals',existing);
@@ -170,7 +165,7 @@ test('a slow older visit cannot replace the newer visit snapshot',async()=>{
     let release!:()=>void, captured!:()=>void;
     const waiting=new Promise<void>(r=>{release=r;}), started=new Promise<void>(r=>{captured=r;});
     const prepare=DB.prepare;let first=true;
-    DB.prepare=(sql:string)=>{const stmt=prepare(sql);if(sql.startsWith('SELECT id, created_at AS at FROM documents')){const all=stmt.all;stmt.all=async()=>{const rows=await all();if(first){first=false;captured();await waiting;}return rows;};}return stmt;};
+    DB.prepare=(sql:string)=>patchStatement(prepare(sql),(stmt:any)=>{if(sql.startsWith('SELECT id, created_at AS at FROM documents')){const all=stmt.all;stmt.all=async()=>{const rows=await all();if(first){first=false;captured();await waiting;}return rows;};}});
     const slow=call(1,'whats-new');await started;
     db.exec("INSERT INTO documents(project_id,title) VALUES(7,'PRIVATE')");
     const fresh=await call(1,'whats-new');assert.ok(fresh.body.changes.some((c:any)=>c.type==='document'));

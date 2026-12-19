@@ -30,17 +30,22 @@ on:
           - scheduled-canary
   schedule:
     # The Worker requests the link 15 minutes earlier. This job only reads its D1 evidence.
-    # Manual public-edge runs still send; the shared concurrency group below covers them.
+    # Manual public-edge runs still send; the mailbox concurrency group below covers them.
     - cron: '0 */4 * * *'
 
-# Both probes send a single-use link to the same test mailbox.
+# Both probes send a single-use link to the same test mailbox, so a run that sends waits its turn in
+# production-magic-link-mailbox. #10264: a run that only reads D1 evidence (the schedule, or a manual
+# scheduled-canary) sends nothing, so it takes a group of its own run and never queues behind a send,
+# nor holds one up. Concurrency is workflow-level, hence the expression.
 concurrency:
-  group: production-magic-link-mailbox
+  group: ${{ (github.event_name == 'schedule' || inputs.probe == 'scheduled-canary') && format('magic-link-evidence-read-{0}', github.run_id) || 'production-magic-link-mailbox' }}
   cancel-in-progress: false
   queue: max
 
 permissions:
   contents: read
+  # #10264: the send-age check reads this run's own record.
+  actions: read
 
 jobs:
   probe:
@@ -64,11 +69,19 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: node scripts/check-magic-link-canary.mjs
 
+      # #10264: a send that waited longer than 30 minutes in the mailbox queue is not sent.
+      - name: Check how long this request waited
+        id: age
+        if: github.event_name == 'workflow_dispatch' && inputs.probe != 'scheduled-canary'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/check-magic-link-send-age.mjs
+
       # `continue-on-error` lets the report step below run and re-decide, and
       # nothing more; the exit CODE is captured because 1 and 2 differ.
       - name: Ask for a link, then look for its row and its send
         id: probe
-        if: github.event_name == 'workflow_dispatch' && inputs.probe != 'scheduled-canary'
+        if: github.event_name == 'workflow_dispatch' && inputs.probe != 'scheduled-canary' && steps.age.outputs.send == 'true'
         continue-on-error: true
         env:
           MAGIC_PROBE_EMAIL: ${{ secrets.MAGIC_PROBE_EMAIL }}
@@ -88,6 +101,8 @@ jobs:
       - name: Report the outcome
         if: github.event_name == 'workflow_dispatch' && inputs.probe != 'scheduled-canary'
         env:
+          SEND_STATE: ${{ steps.age.outputs.state }}
+          SEND_AGE_MINUTES: ${{ steps.age.outputs.age_minutes }}
           PROBE_CODE: ${{ steps.probe.outputs.code }}
           PROBE_OUTCOME: ${{ steps.probe.outputs.outcome }}
           PROBE_START_STATUS: ${{ steps.probe.outputs.start_status }}
@@ -95,6 +110,19 @@ jobs:
         run: |
           annotation=error
           exit_status=1
+          # #10264: a request that waited too long, or whose age is unknown, sent nothing. Not green.
+          case "$SEND_STATE" in
+            STALE)
+              printf '::warning title=Magic-link insert probe STALE REQUEST, NOT SENT::%s\n' "This run waited ${SEND_AGE_MINUTES} min in the mailbox queue (limit 30 min). No link was sent."
+              printf '### Magic-link insert probe\n\n**STALE REQUEST, NOT SENT**\n\nThis run waited %s min in the mailbox queue (limit 30 min). No link was sent.\n' "$SEND_AGE_MINUTES" >> "$GITHUB_STEP_SUMMARY"
+              exit 1
+              ;;
+            UNREADABLE)
+              printf '::error title=Magic-link insert probe SEND AGE UNREADABLE, NOT SENT::%s\n' 'The run record gave no request time. No link was sent.'
+              printf '### Magic-link insert probe\n\n**SEND AGE UNREADABLE, NOT SENT**\n\nThe run record gave no request time. No link was sent.\n' >> "$GITHUB_STEP_SUMMARY"
+              exit 1
+              ;;
+          esac
           case "$PROBE_CODE:$PROBE_OUTCOME" in
             0:ACCEPTED_NOT_VERIFIED)
               annotation=notice

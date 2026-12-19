@@ -98,7 +98,9 @@
  *   GET /capital-relationships/commitments?project=   one read across the stores:
  *     → { currency, round, totals, investors: [{ key, prospect_id, name, chosen, lines }], sources, words, basis }
  *     Mercury's matched credits only for the venture's founder (`mercuryFounderOnly`).
- *   GET /capital-relationships/match?project=&q=&hq_country=&focus=&size_band=&fit=&warm=1&sort=&limit=&offset=
+ *   GET /capital-relationships/match?project=&q=&hq_country=&focus=&size_band=&fit=&warm=1&stage=&invests_in=&cheque=&cheque_currency=&sort=&limit=&offset=
+ *     D10475 (#10475): a mandate filter (stage, invests_in, cheque) over fund statements that cannot be read is a 503
+ *     `mandate_unavailable` with the service's sentence, never the generic 500; the same read without them still answers.
  *     → the fund directory's answer, each fund with `fit`, `warm_paths`, `in_pipeline`;
  *       `verified_investors: { count }`, never names. `stage` is refused (400), as the directory refuses it.
  *
@@ -195,6 +197,7 @@ import { resolveActiveCompany, ACTIVE_COMPANY_HEADER } from '../middleware/activ
 import { projectInActiveCompany } from '../services/tenancyScope';
 import { HolderError } from '../services/capTableWrites';
 import { MatchQueryError, commitmentsRead, matchRead } from '../services/capRelReads';
+import { MANDATE_UNAVAILABLE, MandateUnavailableError } from '../services/researchFundMandate';
 import { MATCH_DEPS, MatchRefused, matchRows } from '../services/ai/matchRows';
 import { CapRelTabError, DRAFT_OPTION, NOTE_OPTION, PATTERN_OPTION, PROPOSAL_PAGE, acceptProposal, feedbackPattern, acceptProposals, activityRead, draftMessage, overviewRead, materialsRead, proposalsRead, proposeFromNote, prospectRecord } from '../services/capRelTabs';
 import { recomputePmf, pmfHistory, pmfModelRead } from '../services/scoring/pmfStore';
@@ -538,6 +541,8 @@ cycleRaise.get('/capital-relationships/match', async (c) => {
     return c.json(await matchRead(c.env, { projectId: s.projectId, callerUserId: Number(s.user.id), get: (k) => c.req.query(k) }));
   } catch (e) {
     if (e instanceof MatchQueryError) return c.json({ detail: e.sentence, field: e.field }, 400);
+    // D10475: the stage, country and cheque filters need the fund statements; the page offers the list without them.
+    if (e instanceof MandateUnavailableError) return refuse(c, 503, { code: 'mandate_unavailable', message: MANDATE_UNAVAILABLE });
     console.error('[cycle_raise] match unreadable:', (e as Error)?.name || 'error');
     return c.json({ state: 'unreadable', detail: 'The fund directory could not be read. Try again.' }, 500);
   }

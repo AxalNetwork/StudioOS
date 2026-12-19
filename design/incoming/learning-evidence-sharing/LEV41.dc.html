@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Evidence · focus order and announcements</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#6d28d9}a:hover{color:#5b21b6}
+.cv{font-family:'Space Grotesk',system-ui,sans-serif;font-size:13px;line-height:1.45;color:var(--ink);background:var(--bg);position:relative;overflow:hidden;box-sizing:border-box}
+.cv *{box-sizing:border-box}
+.cv h1,.cv h2,.cv p,.cv ol,.cv ul{margin:0;padding:0}
+.cv ul{list-style:none}
+.mu{color:var(--mu)}
+.eye{font:700 10px 'Roboto Mono',monospace;letter-spacing:.07em;text-transform:uppercase;color:var(--mu)}
+.cd{background:var(--card);border:1px solid var(--hair);border-radius:12px;padding:14px 16px;display:flex;flex-direction:column;gap:8px;min-width:0}
+.cd ol{padding-left:20px;display:flex;flex-direction:column;gap:3px;font-size:12.5px}
+.cd h2 a{font:700 11px 'Roboto Mono',monospace;margin-right:6px}
+.sr{font-size:12px;color:var(--mu);border-top:1px solid var(--hair);padding-top:7px}
+.sr b{color:var(--ink)}
+</style>
+</helmet>
+<div class="cv" style="{{ tv }};width:1440px;height:920px;padding:36px 44px;display:flex;flex-direction:column;gap:18px">
+  <header style="display:flex;flex-direction:column;gap:6px">
+    <span class="eye">LEV-41 · Focus order, keyboard and screen-reader feedback</span>
+    <h1 style="font-size:24px;font-weight:800;letter-spacing:-.02em">Every interactive board, in Tab order</h1>
+    <p class="mu" style="max-width:1150px">Tab moves between controls; arrow keys move inside a radio group; Enter or Space acts; Escape closes a dialog or sheet and returns focus to the control that opened it. Disabled options stay reachable by their reason text. Phone boards use the same order, with 44 px targets and the primary action last.</p>
+  </header>
+  <div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;align-items:start">
+    <section class="cd"><h2 style="font-size:14px;font-weight:800"><a href="LEV01.dc.html">LEV-01</a>Evidence tab</h2>
+      <ol><li>Company switcher, then sidebar rows</li><li>Search, Notifications, Account menu</li><li>‹ Learning</li><li>Share evidence</li><li>History, Plan, Programs, Evidence</li><li>Revision history (mastery row)</li><li>Each link row: Revoke, then Their view, or History. LEV-05 and LEV-26 draw the [Hiring panel] case; the dialog title names the row’s own recipient</li><li>Expand Eadwyn</li></ol>
+      <p class="sr"><b>Read as:</b> tables with header cells; each status chip is its word, the glyph is hidden.</p></section>
+    <section class="cd"><h2 style="font-size:14px;font-weight:800"><a href="LEV02.dc.html">LEV-02</a>Choose evidence</h2>
+      <ol><li>Focus lands on the checked record</li><li>Arrows move through Which record?; disabled ones are skipped and their reason is read by aria-describedby</li><li>What may they see?</li><li>Close, Cancel, Next</li></ol>
+      <p class="sr"><b>Announced:</b> “Share evidence, dialog, step 1 of 2.”</p></section>
+    <section class="cd"><h2 style="font-size:14px;font-weight:800"><a href="LEV03.dc.html">LEV-03</a>Recipient and expiry</h2>
+      <ol><li>Who is this for?</li><li>Expiry radios; the end date follows the choice</li><li>Open full size</li><li>Back, Cancel, Create link</li></ol>
+      <p class="sr"><b>Announced:</b> the end date once, politely, when expiry changes. The preview is a labelled region, not live.</p></section>
+    <section class="cd"><h2 style="font-size:14px;font-weight:800"><a href="LEV04.dc.html">LEV-04</a>Link created</h2>
+      <ol><li>Focus moves to Copy link</li><li>Open as the recipient</li><li>The new row’s Revoke</li><li>Other rows, Show records</li></ol>
+      <p class="sr"><b>Announced:</b> “Link created for [Programme lead]. It works until [17 Jan 2027].” Then “Link copied.”</p></section>
+
+    <section class="cd"><h2 style="font-size:14px;font-weight:800"><a href="LEV05.dc.html">LEV-05</a>Revoke</h2>
+      <ol><li>Focus starts on Cancel</li><li>Note for your history</li><li>Revoke link</li></ol>
+      <p class="sr"><b>Announced:</b> alert dialog with its title and description. Escape returns to that row’s Revoke.</p></section>
+    <section class="cd"><h2 style="font-size:14px;font-weight:800"><a href="LEV06.dc.html">LEV-06</a>Revoked and history</h2>
+      <ol><li>Focus moves to the revoked row</li><li>See what they see now</li><li>Link history links: Correction, Their view</li></ol>
+      <p class="sr"><b>Announced:</b> “Link for [Hiring panel] revoked at [10:46].” History is an ordered list with times.</p></section>
+    <section class="cd"><h2 style="font-size:14px;font-weight:800"><a href="LEV07.dc.html">LEV-07</a>Correction and reissue</h2>
+      <ol><li>‹ Evidence</li><li>What recipients see, Share revision 2</li><li>Comparison table, then links in What your links show now</li></ol>
+      <p class="sr"><b>Read as:</b> a table with a caption; the changed row says “Corrected” in words.</p></section>
+    <section class="cd"><h2 style="font-size:14px;font-weight:800"><a href="LEV08.dc.html">LEV-08 to 12</a>Recipient view</h2>
+      <ol><li>The status chip and its check time</li><li>Check again</li><li>Heading: the statement itself</li><li>Notes, criteria, limits, who may view</li></ol>
+      <p class="sr"><b>Announced:</b> after Check again, “Status checked at [10:52]: Valid.” Expired and Refused pages have one heading and no controls.</p></section>
+
+    <section class="cd" style="grid-column:span 2"><h2 style="font-size:14px;font-weight:800"><a href="LEV21.dc.html">LEV-21 to 27</a>Phone learner</h2>
+      <ol><li>Open menu, Ask Eadwyn, Notifications</li><li>History, Plan, Programs, Evidence</li><li>Records, then the Shared links row (opens the full list, where each link has Revoke)</li><li>Sticky Share evidence</li><li>Sheets trap focus: Close first, the primary action last; Escape or the Close button returns focus to the opener</li></ol>
+      <p class="sr"><b>Targets:</b> every control is at least 44 px high. Status notices are role=status; Revoke is an alert dialog.</p></section>
+    <section class="cd" style="grid-column:span 2"><h2 style="font-size:14px;font-weight:800"><a href="LEV28.dc.html">LEV-24, 28 to 32</a>Phone recipient and preview</h2>
+      <ol><li>Status chip and check time</li><li>The statement heading, criteria and details</li><li>Limits and who may view</li><li>Check again, or in preview Back and Create link</li></ol>
+      <p class="sr"><b>Announced:</b> the preview banner first: “Preview. Nothing is shared yet.”</p></section>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":920}}'>
+class Component extends DCLogic {
+  renderVals() {
+    return { tv: '--bg:#f4f3f7;--card:#ffffff;--raised:#f8f7fb;--ink:#18181b;--mu:#5f5a6b;--hair:#e4e2ea;--hair2:#cbc7d4;--vi:#7c3aed;--vt:#6d28d9' };
+  }
+}
+</script>
+</body>
+</html>

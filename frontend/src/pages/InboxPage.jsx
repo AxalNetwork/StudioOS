@@ -6,6 +6,7 @@ import NotificationList from '../components/NotificationList';
 import { useInboxTesting } from './testing/member/InboxTesting';
 import { noticeTarget } from './testing/member/testerModel.js';
 import { CleanupProposal, RemoveReviewSheet, useInboxRemove } from './inbox/InboxRemove.jsx';
+import { inboxSubtitle, markAllEnabled, markReadFailure, markRowsRead } from './inbox/inboxReadModel.js';
 
 /**
  * `/inbox` — the notifications the bell shows, at an address (D144).
@@ -37,6 +38,9 @@ export default function InboxPage() {
   const [loading, setLoading] = useState(true);
   const [unreadable, setUnreadable] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [accountUnread, setAccountUnread] = useState(null);
+  const [countUnreadable, setCountUnreadable] = useState(false);
+  const [markStatus, setMarkStatus] = useState('');
   const navigate = useNavigate();
   // D1337 (#3542, PT-M4): a Product testing notice opens its Sheet here.
   const testing = useInboxTesting(items);
@@ -56,12 +60,35 @@ export default function InboxPage() {
     }
   }, []);
 
-  useEffect(() => { load(); }, [load]);
+  const loadCount = useCallback(async () => {
+    try {
+      const r = await api.notificationsUnreadCount();
+      setAccountUnread(Number(r?.count) || 0);
+      setCountUnreadable(false);
+    } catch {
+      setAccountUnread(null);
+      setCountUnreadable(true);
+    }
+  }, []);
+
+  useEffect(() => { load(); loadCount(); }, [load, loadCount]);
 
   const markRead = async (n) => {
-    if (n.read_at) return;
-    try { await api.markNotificationsRead({ ids: [n.id] }); } catch {}
-    setItems((prev) => prev.map((x) => (x.id === n.id ? { ...x, read_at: new Date().toISOString() } : x)));
+    if (n.read_at || busy) return;
+    setBusy(true);
+    try {
+      await api.markNotificationsRead({ ids: [n.id] });
+      const at = new Date().toISOString();
+      setItems((prev) => markRowsRead(prev, [n.id], at));
+      setAccountUnread((c) => (c == null ? c : Math.max(0, c - 1)));
+      setMarkStatus('');
+    } catch (err) {
+      const failure = markReadFailure(err);
+      setMarkStatus(failure.message);
+      if (failure.kind === 'uncertain') await Promise.all([load(), loadCount()]);
+    } finally {
+      setBusy(false);
+    }
   };
 
   const onItemClick = async (n) => {
@@ -82,13 +109,22 @@ export default function InboxPage() {
   const opens = (n) => !!(n.link || noticeTarget(n));
 
   const markAll = async () => {
+    if (!markAllEnabled({ count: accountUnread, countUnreadable, busy })) return;
     setBusy(true);
-    try { await api.markNotificationsRead({ all: true }); } catch {}
-    setItems((prev) => prev.map((x) => (x.read_at ? x : { ...x, read_at: new Date().toISOString() })));
-    setBusy(false);
+    try {
+      await api.markNotificationsRead({ all: true });
+      const at = new Date().toISOString();
+      setItems((prev) => prev.map((x) => (x.read_at ? x : { ...x, read_at: at })));
+      setAccountUnread(0);
+      setMarkStatus('');
+    } catch (err) {
+      const failure = markReadFailure(err);
+      setMarkStatus(failure.message);
+      if (failure.kind === 'uncertain') await Promise.all([load(), loadCount()]);
+    } finally {
+      setBusy(false);
+    }
   };
-
-  const unread = items.filter((n) => !n.read_at).length;
 
   return (
     <div className="mx-auto w-full max-w-3xl px-4 py-8">
@@ -96,16 +132,15 @@ export default function InboxPage() {
         <div>
           <h1 className="text-xl font-semibold text-gray-900 dark:text-gray-100">Notifications</h1>
           <p className="mt-1 text-[12.5px] text-gray-500 dark:text-gray-400">
-            {unreadable
-              ? 'This list could not be loaded.'
-              : `Everything the platform has sent you${unread ? ` · ${unread} unread` : ''}.`}
+            {inboxSubtitle({ listUnreadable: unreadable, count: accountUnread, countUnreadable })}
           </p>
         </div>
         <div className="flex items-center gap-2">
           {!unreadable && (
           <button
             onClick={markAll}
-            disabled={busy || !unread}
+            disabled={!markAllEnabled({ count: accountUnread, countUnreadable, busy })}
+            title={countUnreadable ? 'Unread count is unavailable.' : undefined}
             className="inline-flex items-center gap-1.5 rounded-md border border-gray-200 px-2.5 py-1.5 text-xs font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-40 dark:border-gray-700 dark:text-gray-200 dark:hover:bg-gray-800"
           >
             <CheckCheck size={14} /> Mark all read
@@ -120,8 +155,13 @@ export default function InboxPage() {
         </div>
       </div>
 
-      <p role="status" aria-live="polite" className="mb-2 min-h-[1.25rem] text-xs text-emerald-700 dark:text-emerald-400" data-testid="inbox-status">
-        {remover.status}
+      <p
+        role="status"
+        aria-live="polite"
+        className={`mb-2 min-h-[1.25rem] text-xs ${remover.status ? 'text-emerald-700 dark:text-emerald-400' : 'text-amber-700 dark:text-amber-400'}`}
+        data-testid="inbox-status"
+      >
+        {remover.status || markStatus}
       </p>
 
       {!loading && !unreadable && <CleanupProposal items={items} onAccept={setReview} />}
