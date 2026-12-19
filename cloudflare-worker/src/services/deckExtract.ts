@@ -36,16 +36,50 @@ export interface DeckSection {
   content: string;
 }
 
+/**
+ * D10449 (#10449): where a chunk sits in the markdown this extraction returned. `offset` and `length` index that
+ * markdown (`markdown.slice(offset, offset + length) === text`), `quote` is an exact-quote selector (its first
+ * characters, the same slice), and `page` is the converter's own page mark or `'none'`, never a guessed number.
+ * `source_sha256` binds the locator to the source bytes it was read from (the pasted text, for a paste).
+ */
+export interface ChunkLocator {
+  offset: number;
+  length: number;
+  quote: string;
+  page: number | 'none';
+  source_sha256: string | null;
+}
+
 export interface DeckChunk {
   idx: number;
+  /** Kept for existing readers: the locator's page, or null when it is `'none'`. */
   page: number | null;
   text: string;
+  /** Absent on chunks stored before D10449. */
+  locator?: ChunkLocator;
+}
+
+/**
+ * D10449: how much of the converted text the extraction kept. `cut` is true when any limit applied: the text past
+ * `MAX_MD_CHARS`, blocks past `MAX_BLOCKS`, or a block shortened to `MAX_BLOCK_CHARS`. The limits themselves are
+ * unchanged.
+ */
+export interface ExtractionCoverage {
+  chars_converted: number;
+  chars_kept: number;
+  blocks_found: number;
+  blocks_kept: number;
+  blocks_shortened: number;
+  cut: boolean;
 }
 
 export interface ExtractionResult {
-  status: 'ok' | 'failed' | 'empty';
+  /** `partial` (D10449): text came back, but a limit cut some of it. */
+  status: 'ok' | 'partial' | 'failed' | 'empty';
   markdown: string;
   chunks: DeckChunk[];
+  coverage?: ExtractionCoverage;
+  source_sha256?: string | null;
   error?: string;
 }
 
@@ -62,7 +96,10 @@ export interface DeckReview {
   fix_first: string;
 }
 
-const MAX_MD_CHARS = 40_000;
+export const MAX_MD_CHARS = 40_000;
+export const MAX_BLOCKS = 200;
+export const MAX_BLOCK_CHARS = 4000;
+const QUOTE_CHARS = 80;
 
 function parseJsonLoose<T>(raw: string | undefined): T | null {
   if (!raw) return null;
@@ -100,6 +137,45 @@ function parseJsonLoose<T>(raw: string | undefined): T | null {
   return null;
 }
 
+/** Hex SHA-256 of the source bytes the locators point into. */
+export async function sourceDigest(bytes: Uint8Array): Promise<string> {
+  const digest = await crypto.subtle.digest('SHA-256', bytes);
+  return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+const isPdf = (mime: string, filename: string) => /application\/pdf/i.test(mime || '') || /\.pdf$/i.test(filename || '');
+
+/**
+ * D10449: the converter's page marks, when they can be trusted. Workers AI `toMarkdown` heads each PDF page
+ * "### Page N", in order from 1 (Cloudflare's documented PDF output, and `capTableDocumentRead.ts`). Only a PDF whose
+ * "### Page N" headings run 1, 2, 3 … in order is read as paged; anything else (another format, a document whose own
+ * text has such a heading out of order) has no page marks, and its chunks say `'none'`.
+ */
+export function pageMarks(md: string, pdf: boolean): Array<{ offset: number; page: number }> | null {
+  if (!pdf) return null;
+  const marks: Array<{ offset: number; page: number }> = [];
+  for (const m of md.matchAll(/^### Page (\d+)[ \t]*$/gm)) marks.push({ offset: m.index ?? 0, page: Number(m[1]) });
+  if (!marks.length || marks.some((m, i) => m.page !== i + 1)) return null;
+  return marks;
+}
+
+/** The returned text, its chunks with locators, and the coverage, from the converter's whole output. */
+export function extractionFrom(converted: string, opts: { pdf?: boolean; sourceSha256?: string | null } = {}): ExtractionResult {
+  const full = String(converted || '').trim();
+  const markdown = full.slice(0, MAX_MD_CHARS).trimEnd();
+  if (!markdown) return { status: 'empty', markdown: '', chunks: [], source_sha256: opts.sourceSha256 ?? null };
+  const { chunks, blocksFound, blocksShortened } = chunkWithLocators(markdown, { pdf: !!opts.pdf, sourceSha256: opts.sourceSha256 ?? null });
+  const coverage: ExtractionCoverage = {
+    chars_converted: full.length,
+    chars_kept: markdown.length,
+    blocks_found: blocksFound,
+    blocks_kept: chunks.length,
+    blocks_shortened: blocksShortened,
+    cut: full.length > MAX_MD_CHARS || blocksFound > chunks.length || blocksShortened > 0,
+  };
+  return { status: coverage.cut ? 'partial' : 'ok', markdown, chunks, coverage, source_sha256: opts.sourceSha256 ?? null };
+}
+
 /**
  * Extract text from raw deck bytes using Workers AI document conversion.
  * Returns status:'failed' (never throws) so callers can offer manual paste.
@@ -107,12 +183,10 @@ function parseJsonLoose<T>(raw: string | undefined): T | null {
 export async function extractDeck(env: Env, bytes: Uint8Array, mime: string, filename: string,
   who: { userId: number; surface?: string | null } = { userId: 0 }): Promise<ExtractionResult> {
   const ai = (env as unknown as { AI?: { toMarkdown?: (docs: unknown) => Promise<unknown> } }).AI;
+  const sourceSha256 = await sourceDigest(bytes);
   if (!ai || typeof ai.toMarkdown !== 'function') {
     // Plain-text / markdown uploads can be decoded directly without the AI binding.
-    if (/text\/(plain|markdown)/i.test(mime)) {
-      const md = new TextDecoder('utf-8').decode(bytes).slice(0, MAX_MD_CHARS);
-      return md.trim() ? { status: 'ok', markdown: md, chunks: chunkMarkdown(md) } : { status: 'empty', markdown: '', chunks: [] };
-    }
+    if (/text\/(plain|markdown)/i.test(mime)) return extractionFrom(new TextDecoder('utf-8').decode(bytes), { sourceSha256 });
     return { status: 'failed', markdown: '', chunks: [], error: 'document_conversion_unavailable' };
   }
   // #3937 (D1478 task 3, part 2): through the router's metered conversion — a paused
@@ -120,16 +194,53 @@ export async function extractDeck(env: Env, bytes: Uint8Array, mime: string, fil
   const blob = new Blob([bytes], { type: mime || 'application/octet-stream' });
   const r = await convertToMarkdown(env, who, [{ name: filename || 'deck', blob }]);
   if (!r.ok) return { status: 'failed', markdown: '', chunks: [], error: r.error || 'extraction_failed' };
-  const md = String(r.documents[0]?.data || '').slice(0, MAX_MD_CHARS).trim();
-  if (!md) return { status: 'empty', markdown: '', chunks: [] };
-  return { status: 'ok', markdown: md, chunks: chunkMarkdown(md) };
+  return extractionFrom(String(r.documents[0]?.data || ''), { pdf: isPdf(mime, filename), sourceSha256 });
+}
+
+/** The pieces of `md` between separator matches, each trimmed, with the offset of its first kept character. */
+function piecesOf(md: string, sep: RegExp): Array<{ offset: number; text: string }> {
+  const out: Array<{ offset: number; text: string }> = [];
+  let start = 0;
+  const push = (end: number) => {
+    const raw = md.slice(start, end);
+    const lead = raw.length - raw.trimStart().length;
+    const text = raw.trim();
+    if (text) out.push({ offset: start + lead, text });
+  };
+  for (const m of md.matchAll(sep)) { push(m.index ?? 0); start = (m.index ?? 0) + m[0].length; }
+  push(md.length);
+  return out;
+}
+
+/**
+ * D10449: split markdown into chunks in text order, each with its locator, and count what the block limits cut. The
+ * split is unchanged from `chunkMarkdown`: headings and runs of blank lines, else single blank lines.
+ */
+export function chunkWithLocators(md: string, opts: { pdf?: boolean; sourceSha256?: string | null } = {}) {
+  const raw = piecesOf(md, /\n(?=#{1,3}\s)|\n\s*\n\s*\n/g);
+  const blocks = raw.length ? raw : piecesOf(md, /\n\s*\n/g);
+  const marks = pageMarks(md, !!opts.pdf);
+  const kept = blocks.slice(0, MAX_BLOCKS);
+  let blocksShortened = 0;
+  const chunks: DeckChunk[] = kept.map((b, idx) => {
+    if (b.text.length > MAX_BLOCK_CHARS) blocksShortened += 1;
+    const text = b.text.slice(0, MAX_BLOCK_CHARS);
+    let page: number | 'none' = 'none';
+    if (marks) {
+      const before = marks.filter((m) => m.offset <= b.offset);
+      if (before.length) page = before[before.length - 1].page;
+    }
+    return {
+      idx, page: page === 'none' ? null : page, text,
+      locator: { offset: b.offset, length: text.length, quote: text.slice(0, QUOTE_CHARS), page, source_sha256: opts.sourceSha256 ?? null },
+    };
+  });
+  return { chunks, blocksFound: blocks.length, blocksShortened };
 }
 
 /** Split markdown into traceable chunks (preserve original text order). */
 export function chunkMarkdown(md: string): DeckChunk[] {
-  const raw = md.split(/\n(?=#{1,3}\s)|\n\s*\n\s*\n/).map((s) => s.trim()).filter(Boolean);
-  const blocks = raw.length ? raw : md.split(/\n\s*\n/).map((s) => s.trim()).filter(Boolean);
-  return blocks.slice(0, 200).map((text, idx) => ({ idx, page: null, text: text.slice(0, 4000) }));
+  return chunkWithLocators(md).chunks;
 }
 
 function scoreBlockForSection(block: string, keywords: string[]): number {

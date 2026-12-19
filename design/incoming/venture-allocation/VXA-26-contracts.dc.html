@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Allocation · data contracts and owner questions</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#6d28d9;text-decoration:none}a:hover{color:#5b21b6}
+.cd{background:#ffffff;border:1px solid #ececf1;border-radius:12px;padding:16px 18px;display:flex;flex-direction:column;gap:10px;min-width:0}
+.cd h2{margin:0;font-size:16px;font-weight:800}
+.row{display:grid;grid-template-columns:28px minmax(0,1fr) 92px;gap:10px;padding:9px 0;border-top:1px solid #ececf1;align-items:start}
+.mo{font-family:'Roboto Mono',ui-monospace,monospace}
+.eye{font:700 10px 'Roboto Mono',monospace;letter-spacing:.07em;text-transform:uppercase;color:#625c6e}
+</style>
+</helmet>
+<div style="width:1440px;height:830px;box-sizing:border-box;overflow:hidden;background:#f4f3f7;color:#18181b;font-family:'Space Grotesk',system-ui,sans-serif;font-size:13px;line-height:1.5;padding:36px 40px;display:flex;flex-direction:column;gap:20px">
+<div><span class="eye">VXA-26 · handoff</span><h1 style="margin:4px 0 0;font-size:24px;font-weight:800;letter-spacing:-.02em">Missing data contracts and owner questions</h1><p style="margin:4px 0 0;color:#625c6e">◆ marks backend work not on main, with the issue that owns it. ⚑ marks an owner question; every board draws option A. These boards go through owner review and design/incoming before any UI is built.</p></div>
+<div style="display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:16px;align-items:start">
+<section class="cd"><h2>Data contracts</h2>
+<div class="row"><b>◆</b><span><b>Versioned allocation decision.</b> Decision, buyer, acceptance owner, defined result, capacity, cost ceiling, rights, repeat evidence, alternative use and exit date, one row per version, read by Allocation and the Approvals item.</span><span class="mo">#10655</span></div>
+<div class="row"><b>◆</b><span><b>People-hours capacity and reservations</b> per person per period, with a check that simultaneous allocations for one person cannot exceed approved capacity, re-run at approval.</span><span class="mo">#10655</span></div>
+<div class="row"><b>◆</b><span><b>Operating cash ceiling and reservations</b>, kept apart from fund commitments; no write path to fund allocations or spending.</span><span class="mo">#10655</span></div>
+<div class="row"><b>◆</b><span><b>Pause or stop</b>: release only unused hours and budget, keep evidence read-only, store the dated review.</span><span class="mo">#10655</span></div>
+<div class="row"><b>◆</b><span><b>Venture allocations lane</b> in Approvals, reading the decision version and its checks.</span><span class="mo">#10655</span></div>
+<div class="row"><b>◆</b><span><b>Acceptance and repeat-use evidence</b> for the continuation gate, measured apart from account activity.</span><span class="mo">#10615</span></div>
+<div class="row"><b>◆</b><span><b>Economics evidence</b>: buyer effort and full delivery cost behind the economics gate.</span><span class="mo">#10654</span></div>
+<div class="row"><b>✓</b><span><b>AI budget reservations</b> exist on main (migration <span class="mo">419_ai_caps_topups.sql</span>, table <span class="mo">ai_budget_reservations</span>). The AI budget ceiling reuses them.</span><span class="mo">on main</span></div>
+<p style="margin:0;color:#625c6e">Coordinate with #10411 (cost per accepted outcome) and #5586 (capacity budgets). Every figure on these boards is bracketed sample content.</p>
+</section>
+<section class="cd"><h2>Owner questions · option A drawn</h2>
+<div class="row" style="grid-template-columns:28px minmax(0,1fr)"><b>⚑</b><span><b>Where Allocation lives.</b> A: a new section tab on AI-native Venture between Participation and History. B: a panel on its Overview.</span></div>
+<div class="row" style="grid-template-columns:28px minmax(0,1fr)"><b>⚑</b><span><b>Pause versus Stop.</b> A: both release only unused capacity, keep evidence and set a dated review; Stop also closes the proposal, so a restart is a new version. B: Pause keeps the reservation until the review.</span></div>
+<div class="row" style="grid-template-columns:28px minmax(0,1fr)"><b>⚑</b><span><b>Who approves.</b> A: another HQ administrator in Approvals; the person who proposed a version cannot approve it. B: the portfolio lead approves their own version.</span></div>
+<div class="row" style="grid-template-columns:28px minmax(0,1fr)"><b>⚑</b><span><b>Who may see Allocation.</b> A: HQ-held Admins and Super Admins; a studio shell sees Denied. B: studio admins see their own studio's share.</span></div>
+</section>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":830}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

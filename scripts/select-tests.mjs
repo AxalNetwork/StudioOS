@@ -7,11 +7,15 @@ import { readFileSync, writeFileSync, readdirSync, existsSync, mkdirSync } from 
 import { resolve, dirname, posix } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { runEvidence } from './lib/shardPlan.mjs';
 import { select, score, report, ALWAYS, traceAtOrBefore, replayInputs } from './lib/selectTests.mjs';
 import { suiteFiles } from './lib/testSuites.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const json = (path) => { try { return JSON.parse(readFileSync(path, 'utf8')); } catch { return null; } };
+// D10230: the stderr wording for a trace pick's run evidence (`runEvidence` in lib/shardPlan.mjs).
+const evidenceNote = (e) => e === 'verified-success' ? 'concluded success' : 'conclusion unavailable from the artifact listing; only the file\'s own complete flag makes it usable';
 const runGit = (args) => {
   const r = spawnSync('git', args, { cwd: root, encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 });
   if (r.status !== 0) throw new Error('git evidence unavailable');
@@ -54,7 +58,10 @@ export function main(argv) {
     // D5610-p3: <commits file, base first> <directory of exact-name `actions/artifacts?name=` responses>.
     const commits = readFileSync(argv[1], 'utf8').split('\n').map((l) => l.trim()).filter(Boolean);
     const artifacts = recordsIn(argv[2]).flatMap((r) => Array.isArray(r.artifacts) ? r.artifacts : []);
-    console.log(JSON.stringify(traceAtOrBefore(commits, artifacts) || {}));
+    const pick = traceAtOrBefore(commits, artifacts);
+    console.log(JSON.stringify(pick || {}));
+    // D10230: say on stderr (logged, never parsed) whether the pick's run is known to have succeeded or only unrefuted.
+    if (pick) console.error(`trace artifact ${pick.id}: run ${evidenceNote(runEvidence(artifacts.find((a) => a?.id === pick.id)))}`);
     return;
   }
   const value = (key, fallback) => { const i = argv.indexOf(key); return i < 0 ? fallback : argv[i + 1]; };
@@ -114,6 +121,7 @@ export function main(argv) {
   }
   const tests = testFiles();
   let selection = { mode: 'full', reason: 'shadow-evidence-unavailable', files: tests, fraction: 1 };
+  let groupSelection = selection;
   const deps = json(resolve(root, value('--deps', 'test-deps.json')));
   let changed = [];
   try {
@@ -128,15 +136,21 @@ export function main(argv) {
       ageCommits = Number(runGit(['rev-list', '--count', `${deps.sha}..${base}`]));
     }
     const trace = deps && { ...deps, generatedAt: deps.generatedAt || process.env.TRACE_CREATED_AT };
-    selection = select({ changed, deps: trace, tests, meta: { now: Date.now(), ageCommits } });
+    const inputs = { changed, deps: trace, tests, meta: { now: Date.now(), ageCommits } };
+    selection = select(inputs);
+    // D5610-p6 (#10234): the advisory group-based column, from the very same inputs (commit, trace, inventory, diff).
+    groupSelection = select({ ...inputs, fanIn: 'groups' });
   } catch { /* a missing base, stale commit or failed read never narrows execution */ }
   const failureFiles = recordsIn(resolve(root, value('--failures', 'ci-failures')));
   // Only the agreed machine-readable contract can score. Missing/unknown schema remains unscored.
   const evidence = failureFiles.filter((f) => f.verdict === 'pr_failure' && Array.isArray(f.failures));
   const failure = evidence.length ? { verdict: 'pr_failure', failures: evidence.flatMap((f) => f.failures) } : null;
-  const record = { kind: 'selection-shadow', version: 1, run: process.env.GITHUB_RUN_ID || null, attempt: process.env.GITHUB_RUN_ATTEMPT || null, sha: process.env.GITHUB_SHA || null, always: ALWAYS, ...selection, ...score(selection, failure) };
+  // D5610-p6 (#10234): both columns name the trace commit and the test inventory they were computed against.
+  const inventory = { tests: tests.length, sha256: createHash('sha256').update(tests.join('\n')).digest('hex') };
+  const trial = { mode: groupSelection.mode, reason: groupSelection.reason, fraction: groupSelection.fraction, selected: groupSelection.files.length, ...score(groupSelection, failure) };
+  const record = { kind: 'selection-shadow', version: 1, run: process.env.GITHUB_RUN_ID || null, attempt: process.env.GITHUB_RUN_ATTEMPT || null, sha: process.env.GITHUB_SHA || null, trace: deps?.sha || null, inventory, always: ALWAYS, ...selection, ...score(selection, failure), groupSelection: trial };
   writeFileSync(resolve(root, value('--output', 'selection-shadow.json')), `${JSON.stringify(record, null, 2)}\n`);
-  console.log(JSON.stringify({ mode: record.mode, reason: record.reason, scoring: record.scoring, misses: record.misses, selected: record.files.length, total: tests.length }));
+  console.log(JSON.stringify({ mode: record.mode, reason: record.reason, scoring: record.scoring, misses: record.misses, selected: record.files.length, total: tests.length, groupSelection: { mode: trial.mode, reason: trial.reason, selected: trial.selected, misses: trial.misses } }));
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

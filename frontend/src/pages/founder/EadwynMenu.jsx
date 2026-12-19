@@ -2,8 +2,11 @@
  * D701 (#1663) — the Eadwyn menu, board S5m of `Studio Mobile Page.dc.html`
  * (SMP:68-72, :169-183): the drawer the bar's "Open the Eadwyn menu" opens.
  *
- * TWO GROUPS. Eadwyn's four rows (Open a ticket, Conversations, Tasks, My
- * tickets) and Your profile's five. Only links that work are drawn (decision
+ * TWO GROUPS. Eadwyn's five rows (Open a ticket, Chat, Teams, Tasks, My
+ * tickets) and Your profile's five. D9282 (#9282, D9274 TEAM3A): Chat is the
+ * labelled way back to the chat, whose unsent text stays as it was, and Teams
+ * lists the chat, the interview and the team rooms; each row says what it
+ * opens under its title. Only links that work are drawn (decision
  * 9): You, Your venture, What others see and Visibility wait behind
  * `PROFILE_ROWS_LIVE` until #1664 adds their routes. Today `/profile`
  * redirects to `/account` and the other three reach NotFound.
@@ -26,7 +29,7 @@
  */
 import React, { useEffect, useRef } from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import { Briefcase, Eye, ListChecks, Lock, MessageCircle, ScrollText, Sparkles, Ticket, User } from 'lucide-react';
+import { Briefcase, Eye, ListChecks, Lock, MessageCircle, ScrollText, Sparkles, Ticket, User, Users } from 'lucide-react';
 import { useEscapeClose } from '../../components/useEscapeClose.js';
 import { inertOutside, lockScroll, tabbable, tabTarget } from '../../ui/lightboxFocus.js';
 import { withProjectId } from './studioPhoneModel';
@@ -43,9 +46,10 @@ export const EADWYN_MENU = [
     label: 'Eadwyn',
     rows: [
       { title: 'Open a ticket', route: '/studio/tickets/new', icon: Ticket, venture: true },
-      { title: 'Conversations', route: '/studio', icon: MessageCircle, venture: true },
-      { title: 'Tasks', route: '/studio?tab=tasks', icon: ListChecks, venture: true },
-      { title: 'My tickets', route: '/studio?tab=tickets', icon: ScrollText, venture: true },
+      { title: 'Chat', note: 'Back to your chat · your unsent text is kept', route: '/studio', icon: MessageCircle, venture: true },
+      { title: 'Teams', note: 'Your chat, the interview and the team rooms', route: '/studio?tab=teams', icon: Users, venture: true },
+      { title: 'Tasks', note: 'Community tasks and suggestions', route: '/studio?tab=tasks', icon: ListChecks, venture: true },
+      { title: 'My tickets', note: 'Credits and your tickets', route: '/studio?tab=tickets', icon: ScrollText, venture: true },
     ],
   },
   {
@@ -125,7 +129,12 @@ export function EadwynMenu({ open, onClose, active = null, opener = null, profil
                     : 'font-semibold text-gray-900 dark:text-gray-100'}`}
                 >
                   <Icon size={18} className="shrink-0" aria-hidden="true" />
-                  <span className="flex-1">{r.title}</span>
+                  {r.note ? (
+                    <span className="flex flex-1 flex-col py-1.5">
+                      <span>{r.title}</span>
+                      <span className="text-[12px] font-normal text-gray-600 dark:text-gray-400">{r.note}</span>
+                    </span>
+                  ) : <span className="flex-1">{r.title}</span>}
                 </Link>
               );
             })}

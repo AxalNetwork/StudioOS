@@ -24,7 +24,7 @@
 import type { Env } from '../types';
 import { formatMoney } from './fundNotices';
 import { subscriptionOwner } from './planSubscription';
-import { invoiceNamesSubscriptionField, invoiceSubscriptionId } from './stripeInvoiceShape';
+import { invoiceNamesSubscriptionField, invoicePaymentIntentId, invoiceSubscriptionId } from './stripeInvoiceShape';
 
 export const ALERT_KINDS = ['payment_failed', 'needs_confirmation', 'refund', 'dispute'] as const;
 export type AlertKind = typeof ALERT_KINDS[number];
@@ -34,7 +34,7 @@ export const RENEWAL_REASONS = ['subscription_cycle', 'subscription_update', 'su
 
 // Stripe ids by prefix, as literal patterns, so nothing else reaches a URL or a row.
 const ID = {
-  in: /^in_[A-Za-z0-9]+$/, sub: /^sub_[A-Za-z0-9]+$/, ch: /^(ch|py)_[A-Za-z0-9]+$/, dp: /^(dp|du)_[A-Za-z0-9]+$/,
+  in: /^in_[A-Za-z0-9]+$/, pi: /^pi_[A-Za-z0-9]+$/, sub: /^sub_[A-Za-z0-9]+$/, ch: /^(ch|py)_[A-Za-z0-9]+$/, dp: /^(dp|du)_[A-Za-z0-9]+$/,
 } as const;
 const idOf = (v: unknown, kind: keyof typeof ID): string | null => {
   const s = typeof v === 'string' ? v : (v && typeof v === 'object' ? (v as { id?: unknown }).id : null);
@@ -318,11 +318,15 @@ export async function confirmationFor(env: Env, userId: number, alertId: number)
   ).bind(alertId, userId).first<{ invoice_id: string | null }>();
   const invoiceId = idOf(row?.invoice_id, 'in');
   if (!invoiceId) return { ok: false, status: 404, error: 'alert_not_found' };
-  const inv = await stripeGet<{ payment_intent?: { id?: string; status?: string; client_secret?: string } | string | null }>(
-    env, `/invoices/${invoiceId}`, { 'expand[]': 'payment_intent' },
+  // D8510 part 2: Basil removed `Invoice.payment_intent`; the default PaymentIntent is found through the invoice's
+  // expanded `payments` and read on its own, for its status and client secret.
+  const inv = await stripeGet<{ payment_intent?: unknown; payments?: unknown }>(
+    env, `/invoices/${invoiceId}`, { 'expand[]': 'payments' },
   );
-  const pi = inv.payment_intent && typeof inv.payment_intent === 'object' ? inv.payment_intent : null;
-  if (!pi?.client_secret || !pi.id || !['requires_action', 'requires_confirmation', 'requires_payment_method'].includes(String(pi.status))) {
+  const piId = idOf(invoicePaymentIntentId(inv), 'pi');
+  if (!piId) return { ok: false, status: 409, error: 'confirmation_not_needed' };
+  const pi = await stripeGet<{ id?: string; status?: string; client_secret?: string }>(env, `/payment_intents/${piId}`, {});
+  if (!pi?.client_secret || pi.id !== piId || !['requires_action', 'requires_confirmation', 'requires_payment_method'].includes(String(pi.status))) {
     return { ok: false, status: 409, error: 'confirmation_not_needed' };
   }
   return { ok: true, client_secret: pi.client_secret, payment_intent: pi.id };

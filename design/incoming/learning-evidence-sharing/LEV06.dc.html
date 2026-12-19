@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Shared links · revoked, expired and history</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#6d28d9}a:hover{color:#5b21b6}
+.cv{font-family:'Space Grotesk',system-ui,sans-serif;font-size:13px;line-height:1.45;color:var(--ink);background:var(--bg);font-variant-numeric:tabular-nums;position:relative;overflow:hidden;box-sizing:border-box}
+.cv *{box-sizing:border-box}
+.cv h1,.cv h2,.cv h3,.cv p,.cv ul,.cv ol,.cv dl,.cv dd,.cv dt{margin:0;padding:0}
+.cv ul,.cv ol{list-style:none}
+.cv a{color:var(--vt);text-decoration:none}
+.cv :focus-visible,.cv .fv{outline:2px solid var(--vi);outline-offset:2px}
+.mo{font-family:'Roboto Mono',ui-monospace,monospace}
+.mu{color:var(--mu)}
+.eye{font:700 10px 'Roboto Mono',monospace;letter-spacing:.07em;text-transform:uppercase;color:var(--mu)}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:34px;padding:0 14px;border-radius:9px;font:700 12.5px 'Space Grotesk',sans-serif;border:1px solid var(--hair2);background:var(--card);color:var(--ink)!important;white-space:nowrap;cursor:pointer;text-decoration:none!important}
+.btn.p{background:#7c3aed;border-color:#7c3aed;color:#fff!important}
+.cd{background:var(--card);border:1px solid var(--hair);border-radius:12px;padding:16px 18px;display:flex;flex-direction:column;gap:12px;min-width:0}
+.pl{display:inline-flex;align-items:center;gap:5px;padding:1px 8px 1px 6px;border-radius:999px;font:700 11px 'Space Grotesk',sans-serif;line-height:1.6;white-space:nowrap;border:1px solid var(--hair2);background:var(--raised);color:var(--ink)}
+.nav a{display:flex;align-items:center;min-height:34px;padding:0 12px;margin:0 8px;border-radius:9px;font-size:13px;font-weight:600;color:var(--ink)}
+.tbl{width:100%;border-collapse:collapse}
+.tbl th{text-align:left;font:700 10px 'Roboto Mono',monospace;letter-spacing:.07em;text-transform:uppercase;color:var(--mu);padding:8px 10px;border-bottom:1px solid var(--hair);white-space:nowrap}
+.tbl td{padding:10px;border-bottom:1px solid var(--hair);vertical-align:top}
+.ev{display:grid;grid-template-columns:132px minmax(0,1fr);gap:12px;padding:9px 0;border-top:1px solid var(--hair);font-size:12.5px}
+.tag{display:inline-flex;align-items:center;gap:4px;padding:0 6px;border-radius:5px;font:700 10px 'Roboto Mono',monospace;white-space:nowrap;line-height:1.7}
+</style>
+</helmet>
+<div class="cv" style="{{ tv }};width:1440px;height:800px">
+<div style="display:grid;grid-template-columns:196px minmax(0,1fr) 44px;height:800px">
+  <aside aria-label="Sidebar" style="background:var(--card);border-right:1px solid var(--hair);padding:14px 0;display:flex;flex-direction:column;gap:2px">
+    <div style="padding:4px 16px 12px;display:flex;align-items:center;gap:8px;font-weight:800;font-size:14px"><span aria-hidden="true" style="width:20px;height:20px;border-radius:6px;background:#7c3aed"></span>Axal VC</div>
+    <button type="button" aria-haspopup="listbox" aria-label="Switch company or project: [Northwind Labs]" style="margin:0 8px 10px;min-height:34px;padding:0 10px;border:1px solid var(--hair);border-radius:9px;background:var(--raised);color:var(--ink);font:600 12.5px 'Space Grotesk',sans-serif;display:flex;justify-content:space-between;align-items:center">[Northwind Labs]<span aria-hidden="true">▾</span></button>
+    <nav class="nav" aria-label="Main"><sc-for list="{{ nav }}" as="n" hint-placeholder-count="8"><a href="#">{{ n }}</a></sc-for></nav>
+  </aside>
+  <div style="min-width:0;display:flex;flex-direction:column">
+    <div style="height:52px;border-bottom:1px solid var(--hair);background:var(--card);display:flex;align-items:center;justify-content:space-between;padding:0 30px">
+      <label style="display:flex;align-items:center;gap:8px;min-height:32px;padding:0 12px;border:1px solid var(--hair2);border-radius:7px;width:280px;color:var(--mu)"><svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"></circle><path d="M20 20l-3.5-3.5"></path></svg><input aria-label="Search StudioOS" placeholder="Search StudioOS" style="border:0;background:transparent;color:var(--ink);font:500 12.5px 'Space Grotesk',sans-serif;width:220px"></label>
+      <div style="display:flex;align-items:center;gap:12px">
+        <button type="button" aria-label="Notifications" style="display:grid;place-items:center;width:34px;height:34px;border-radius:9px;border:1px solid var(--hair2);background:var(--card);color:var(--ink);padding:0"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"></path><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"></path></svg></button>
+        <button type="button" aria-label="Account menu: Learning (current)" style="display:grid;place-items:center;width:30px;height:30px;border-radius:999px;border:0;background:var(--lav);color:var(--vt);font:700 10px 'Roboto Mono',monospace;box-shadow:0 0 0 2px var(--vi);padding:0">MR</button>
+      </div>
+    </div>
+    <main style="padding:20px 30px 30px;display:flex;flex-direction:column;gap:16px;min-width:0">
+      <a href="#" style="font-weight:700;font-size:12.5px">‹ Learning</a>
+      <header style="display:flex;justify-content:space-between;align-items:flex-end;gap:16px">
+        <div style="display:flex;flex-direction:column;gap:4px"><span class="eye">Learning · /learning/me/evidence</span><h1 style="font-size:24px;font-weight:800;letter-spacing:-.02em">My learning</h1><p class="mu">Share a narrow statement about one assessment. Your work, your sources and the assessor’s comments stay private.</p></div>
+        <a class="btn p" href="{{ L.LEV02 }}">Share evidence</a>
+      </header>
+      <nav aria-label="My learning" style="display:flex;gap:24px;border-bottom:1px solid var(--hair)">
+        <a href="#" style="padding:9px 0 10px;font-weight:600;font-size:13.5px;color:var(--mu)">History</a>
+        <a href="#" style="padding:9px 0 10px;font-weight:600;font-size:13.5px;color:var(--mu)">Plan</a>
+        <a href="#" style="padding:9px 0 10px;font-weight:600;font-size:13.5px;color:var(--mu)">Programs</a>
+        <a href="{{ L.LEV01 }}" aria-current="page" style="padding:9px 0 10px;font-weight:800;font-size:13.5px;color:var(--ink);border-bottom:2px solid var(--vi);margin-bottom:-1px">Evidence</a>
+      </nav>
+      <div role="status" style="display:flex;gap:10px;align-items:center;padding:11px 14px;border-radius:10px;background:var(--raised);border:1.5px solid var(--ink);font-size:12.5px"><svg aria-hidden="true" width="14" height="14" viewBox="0 0 12 12" style="flex:none"><circle cx="6" cy="6" r="4.6" fill="none" stroke="currentColor" stroke-width="1.5"></circle><path d="M3.6 6h4.8" stroke="currentColor" stroke-width="1.6"></path></svg><span><b>The link for [Hiring panel · Example Co] was revoked at <span class="mo" style="white-space:nowrap">[18 Dec 2026 · 10:46]</span>.</b> It no longer opens.</span><a href="{{ L.LEV12 }}" style="margin-left:auto;font-weight:700">See what they see now</a></div>
+
+      <div style="display:grid;grid-template-columns:minmax(0,1fr) 380px;gap:16px;align-items:start">
+        <section class="cd" aria-labelledby="lnk" style="padding:14px 18px 12px;gap:6px">
+          <h2 id="lnk" style="font-size:15px;font-weight:800">Shared links</h2>
+          <table class="tbl" style="font-size:12.5px">
+            <thead><tr><th>Shared with</th><th style="width:124px">Evidence</th><th style="width:116px">Until</th><th style="width:104px">Link</th><th style="width:116px"><span style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)">Action</span></th></tr></thead>
+            <tbody>
+              <tr><td style="font-weight:700">[Programme lead · Example Accelerator]</td><td>Mastery · rev 2</td><td class="mo" style="white-space:nowrap">[17 Jan 2027]</td><td><span class="pl" style="background:var(--card)"><svg aria-hidden="true" width="11" height="11" viewBox="0 0 12 12"><circle cx="6" cy="6" r="3.6" fill="currentColor"></circle></svg>Active</span></td><td><a class="btn" href="{{ L.LEV05 }}" style="min-height:30px;min-width:96px" aria-label="Revoke the link for [Programme lead · Example Accelerator]">Revoke</a></td></tr>
+              <tr><td style="font-weight:700">[Mentor · Example Studio]</td><td>Task completion</td><td class="mo" style="white-space:nowrap">[29 Jan 2027]</td><td><span class="pl" style="background:var(--card)"><svg aria-hidden="true" width="11" height="11" viewBox="0 0 12 12"><circle cx="6" cy="6" r="3.6" fill="currentColor"></circle></svg>Active</span></td><td><div style="display:flex;flex-direction:column;gap:4px;align-items:flex-start"><a class="btn" href="{{ L.LEV05 }}" aria-label="Revoke the link for [Mentor · Example Studio]" style="min-height:30px;min-width:96px">Revoke</a><a class="btn" href="{{ L.LEV10 }}" style="min-height:30px;min-width:96px" aria-label="See what [Mentor · Example Studio] sees">Their view</a></div></td></tr>
+              <tr style="background:var(--raised)"><td style="font-weight:700">[Hiring panel · Example Co]</td><td>Mastery · rev 1</td><td class="mo" style="white-space:nowrap">[18 Dec 2026]</td><td><span class="pl" style="border:1.5px solid var(--ink);background:var(--card)"><svg aria-hidden="true" width="11" height="11" viewBox="0 0 12 12"><circle cx="6" cy="6" r="4.6" fill="none" stroke="currentColor" stroke-width="1.5"></circle><path d="M3.6 6h4.8" stroke="currentColor" stroke-width="1.6"></path></svg>Revoked</span></td><td><span class="mu" style="font-size:12px;font-weight:700">History shown</span></td></tr>
+              <tr><td style="font-weight:700;border-bottom:0">[Recruiter · Example Talent]</td><td style="border-bottom:0">Participation</td><td class="mo" style="white-space:nowrap;border-bottom:0">[1 Dec 2026]</td><td style="border-bottom:0"><span class="pl" style="color:var(--amT);background:var(--amBg);border-color:var(--amE)"><svg aria-hidden="true" width="11" height="11" viewBox="0 0 12 12"><path d="M3 1.5h6L6 6l3 4.5H3L6 6z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"></path></svg>Expired</span></td><td style="border-bottom:0"><a class="btn" href="{{ L.LEV11 }}" style="min-height:30px;min-width:96px" aria-label="See what [Recruiter · Example Talent] sees">Their view</a></td></tr>
+            </tbody>
+          </table>
+          <p class="mu" style="font-size:12px;border-top:1px solid var(--hair);padding-top:8px">A revoked or expired link is never reopened. To share again, create a new link: it gets a new address, and the old one stays closed.</p>
+        </section>
+
+        <section class="cd" aria-labelledby="hs" style="padding:14px 18px 12px;gap:4px">
+          <div style="display:flex;justify-content:space-between;align-items:baseline"><h2 id="hs" style="font-size:15px;font-weight:800">Link history</h2><span class="mu" style="font-size:12px">[Hiring panel · Example Co]</span></div>
+          <ol>
+            <li class="ev"><span class="mo" style="white-space:nowrap">[24 Nov · 09:15]</span><span><b>Created by you.</b> <span class="mu">Mastery revision 1, outcome, status and each criterion, until [24 Dec 2026].</span></span></li>
+            <li class="ev"><span class="mo" style="white-space:nowrap">[2 Dec · 11:20]</span><span><b>Opened.</b> <span class="mu">Recipient view shown, revision 1.</span></span></li>
+            <li class="ev"><span class="mo" style="white-space:nowrap">[10 Dec · 16:05]</span><span><b>Statement amended by Axal VC Learning.</b> <span class="mu">The link now shows revision 2 and says what changed.</span> <a href="{{ L.LEV07 }}" style="font-weight:700">Correction</a></span></li>
+            <li class="ev"><span class="mo" style="white-space:nowrap">[16 Dec · 14:02]</span><span><b>Opened.</b> <span class="mu">Shown as Amended, revision 2.</span> <a href="{{ L.LEV09 }}" style="font-weight:700">Their view</a></span></li>
+            <li class="ev"><span class="mo" style="white-space:nowrap">[18 Dec · 10:46]</span><span><b>Revoked by you.</b> <span class="mu">Note: “[Panel finished its review]”.</span></span></li>
+          </ol>
+          <p class="mu" style="font-size:11.5px;border-top:1px solid var(--hair);padding-top:8px">The history is kept after a link is revoked or expires and cannot be edited. Times are UTC. <span class="tag" style="border:1px dashed var(--vi);color:var(--vt);background:var(--lav)">◇ share audit events · #10659</span></p>
+        </section>
+      </div>
+    </main>
+  </div>
+  <aside aria-label="Eadwyn" style="border-left:1px solid var(--hair);background:var(--card);display:flex;flex-direction:column;align-items:center;gap:12px;padding:16px 0">
+    <button type="button" aria-label="Expand Eadwyn" aria-expanded="false" style="display:grid;place-items:center;width:28px;height:28px;border-radius:9px;background:#7c3aed;color:#fff;font-weight:800;font-size:13px;border:0;padding:0">E</button>
+    <span aria-hidden="true" class="eye" style="writing-mode:vertical-rl;transform:rotate(180deg)">Ask about your learning</span>
+  </aside>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"dark":{"editor":"boolean","default":false},"$preview":{"width":1440,"height":800}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const d = !!this.props.dark, s = d ? '-dark' : '', L = {};
+    ['LEV01','LEV02','LEV03','LEV04','LEV05','LEV06','LEV07','LEV08','LEV09','LEV10','LEV11','LEV12'].forEach((k) => { L[k] = k + s + '.dc.html'; });
+    const light = '--bg:#f4f3f7;--card:#ffffff;--raised:#f8f7fb;--ink:#18181b;--mu:#5f5a6b;--hair:#e4e2ea;--hair2:#cbc7d4;--vi:#7c3aed;--vt:#6d28d9;--lav:#f4f0fe;--lavE:#cdbcf7;--pos:#047857;--posBg:#ecfdf5;--posE:#6ee7b7;--neg:#b91c1c;--negBg:#fef2f2;--negE:#f19a9a;--amT:#92400e;--amBg:#fffbeb;--amE:#f0b429;--dim:rgba(24,24,27,.42);--skel:#e9e7ee';
+    const dark = '--bg:#0b1220;--card:#111827;--raised:#1f2937;--ink:#e5e7eb;--mu:#a1a8b3;--hair:#374151;--hair2:#566174;--vi:#a78bfa;--vt:#c4b5fd;--lav:#221d3f;--lavE:#5b4a9e;--pos:#34d399;--posBg:rgba(52,211,153,.1);--posE:rgba(52,211,153,.5);--neg:#f87171;--negBg:rgba(248,113,113,.1);--negE:rgba(248,113,113,.6);--amT:#fcd34d;--amBg:rgba(245,158,11,.1);--amE:rgba(245,158,11,.6);--dim:rgba(3,7,18,.7);--skel:#1f2937';
+    return { tv: d ? dark : light, L, nav: ['Studio', 'Spin-Out Lab', 'Validate', 'Build', 'Raise', 'Grow', 'Network', 'Research'] };
+  }
+}
+</script>
+</body>
+</html>

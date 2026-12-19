@@ -27,7 +27,7 @@ const TABLES = ['users', 'super_admins', 'user_sessions', 'activity_logs', 'vc_f
   'capital_calls', 'fund_distributions', 'portfolio_positions', 'projects', 'user_company_links', 'admin_audit_log', 'notifications_inbox'];
 const SCHEMA = TABLES.map((t) => stripForeignKeys(tableFromBaseline(baseline, t))).join('\n')
   + '\nCREATE UNIQUE INDEX idx_fund_report_periods_fund_period ON fund_report_periods(fund_id, period);\n'
-  + ['312_fund_call_ledger.sql', '417_fund_position_valuations.sql', '418_fund_ledger.sql', '473_fund_management_fees.sql', '474_mercury_entity_connections.sql', '476_fund_report_drafts.sql', '483_mercury_not_ours.sql', '202611151259_6255_fund_report_notice_delivery.sql', '202611270442_6240_fund_report_lp_delivery.sql'].map(mig).join('\n');
+  + ['312_fund_call_ledger.sql', '417_fund_position_valuations.sql', '418_fund_ledger.sql', '473_fund_management_fees.sql', '474_mercury_entity_connections.sql', '476_fund_report_drafts.sql', '483_mercury_not_ours.sql', '202611152336_6238_capital_call_amendments.sql', '202611151259_6255_fund_report_notice_delivery.sql', '202611270442_6240_fund_report_lp_delivery.sql'].map(mig).join('\n');
 const SECRET = ['d712', 'fixture', 'signing', 'secret', 'only'].join('-');
 
 const ADMIN = 1, SUPER = 2, SUPER2 = 3, OUTSIDE_GP = 4, LP = 5, FOUNDER = 6, PARTNER = 7, PLAIN_TOTP = 8;
@@ -60,7 +60,7 @@ function fixture() {
     INSERT INTO capital_call_receipts (uid, capital_call_id, limited_partner_id, fund_id, amount_cents, received_on, recorded_by)
       VALUES ('rcpt-1', 1, 101, 10, 30000, '2026-08-10', ${ADMIN});
     INSERT INTO fund_distributions (fund_id, lp_id, amount_cents, distribution_type, status, distributed_at) VALUES (10, 101, 5000, 'profit_share', 'paid', '2026-09-15 10:00:00');
-    INSERT INTO portfolio_positions (id, uid, project_id, round_name, fund_id, invested_amount) VALUES (1, 'pos-1', 1, 'Seed', 10, 100);
+    INSERT INTO portfolio_positions (id, uid, project_id, round_name, fund_id, invested_amount, position_date) VALUES (1, 'pos-1', 1, 'Seed', 10, 100, '2026-07-15');
     INSERT INTO fund_position_valuations (position_id, valuation_date, value_cents, source, recorded_by) VALUES (1, '2026-09-01', 100001, 'Board mark', ${ADMIN});
   `);
   const env = { DB, JWT_SECRET: SECRET, ENVIRONMENT: 'development' } as any;
@@ -348,7 +348,7 @@ test('the LPs\' shares sum to the fund figure to the cent; open books make fees 
   const untied = st(101);
   assert.deepEqual([untied.paid_in.cents, untied.unfunded.cents], [null, null]);
   assert.match(untied.paid_in.reason, /do not tie/);
-  assert.deepEqual(untied.ties, { ties: false, receipts_cents: 30000, recorded_invested_cents: 25000 });
+  assert.deepEqual(untied.ties, { ties: false, as_of: '2026-09-30', receipts_cents: 30000, recorded_invested_cents: 25000, later_receipts_cents: 0 });
 });
 
 test('with the quarter\'s books closed, fees, expenses and liabilities are recorded and split exactly', async () => {

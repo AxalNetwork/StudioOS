@@ -123,6 +123,7 @@ function FundDetail({ fund }) {
             {detail.calls.slice(0, 5).map((call) => <li key={call.id}><strong>{fmtCents(Math.round(callDollars(call) * 100))}</strong><span>{date(call.due_date || call.created_at)}</span><em className={`i6-${call.status === 'paid' ? 'ok' : 'alert'}`}>{titleCase(call.status || 'pending')}</em></li>)}
           </ul>}
           <p className="i6-footnote" data-testid="text-distributions-today">{DISTRIBUTIONS_TODAY}</p>
+          <Link to={zone('/funds/distributions')} data-testid="link-fund-distributions">Open distributions</Link>
         </section>
 
         <section className="i6-card i6-accounting" id="accounting">

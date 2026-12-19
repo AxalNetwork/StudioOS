@@ -24,13 +24,13 @@ function flaky(DB: any, matches: (sql: string) => boolean, timesToFail = 1) {
     prepare(sql: string) {
       const real = DB.prepare(sql);
       if (!matches(sql)) return real;
-      const api: any = {
-        bind(...args: any[]) { real.bind(...args); return api; },
+      const make = (real: any): any => { const api: any = {
+        bind(...args: any[]) { return make(real.bind(...args)); },
         all: async () => { if (left-- > 0) throw new Error('injected failure'); return real.all(); },
         first: async (column?: string) => { if (left-- > 0) throw new Error('injected failure'); return real.first(column); },
         run: async () => { if (left-- > 0) throw new Error('injected failure'); return real.run(); },
       };
-      return api;
+      return api; }; return make(real);
     },
     batch: (statements: any[]) => DB.batch(statements),
     exec: (sql: string) => DB.exec(sql),

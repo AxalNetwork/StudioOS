@@ -41,7 +41,7 @@ globalThis.fetch = (async (input: any, init: any = {}) => {
   const path = url.replace('https://api.stripe.com/v1', '').split('?')[0];
   if (path === '/subscriptions' && method === 'GET') return json({ data: [] });
   if (path === '/subscriptions' && method === 'POST') {
-    return json({ id: 'sub_new1', status: 'incomplete', latest_invoice: { id: 'in_1', payment_intent: { id: 'pi_1', client_secret: 'pi_1' + '_secret_' + 'fixture' } } });
+    return json({ id: 'sub_new1', status: 'incomplete', latest_invoice: { id: 'in_1', status: 'open', confirmation_secret: { type: 'payment_intent', client_secret: 'pi_1' + '_secret_' + 'fixture' } } });
   }
   return new Response('unexpected call in test: ' + method + ' ' + url, { status: 599 });
 }) as typeof fetch;

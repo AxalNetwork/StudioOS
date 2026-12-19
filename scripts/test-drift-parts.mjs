@@ -32,7 +32,7 @@ import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { resolve } from 'node:path';
-import { planParts, assertExactOnce, newestMainArtifact } from './lib/shardPlan.mjs';
+import { planParts, assertExactOnce, newestMainArtifact, runEvidence } from './lib/shardPlan.mjs';
 import { buildGenerated } from './build-generated.mjs';
 import { failureReport, guardReports } from './lib/ciFailures.mjs';
 import { completionProblem, retryDecision } from './lib/flakyTests.mjs';
@@ -233,7 +233,11 @@ function main(argv) {
       throw new Error('invalid timing artifact or main commit inventory');
     }
     const artifact = newestMainArtifact(artifacts, commits);
-    if (artifact) console.log(artifact.id);
+    if (artifact) {
+      console.log(artifact.id);
+      // D10230: stdout stays the bare id the shell reads; stderr says how much the pick's run is known to prove.
+      console.error(`timing artifact ${artifact.id}: run ${runEvidence(artifact) === 'verified-success' ? 'concluded success' : "conclusion unavailable from the artifact listing; only the file's own complete flag makes its weights usable"}`);
+    }
     return 0;
   }
   const root = resolve(fileURLToPath(new URL('..', import.meta.url)));
@@ -331,15 +335,17 @@ export function runPart({ commands, env = process.env, root = process.cwd(), sh,
   let firstStatus = 0;
   const record = (path, status, { execution, signal, knownFailures = [], incomplete = false } = {}) => {
     if (!env.CI_FAILURE_DIR) return;
-    let failures = knownFailures, files = [], complete = false;
+    let failures = knownFailures, files = [], uncertainFiles = [], complete = false;
     try {
       const rows = readFileSync(path, 'utf8').split('\n').filter(Boolean).map(line => JSON.parse(line));
       const end = rows.at(-1);
       failures = status === 0 ? [] : rows.filter(r => r.file);
       files = end?.files || [];
-      complete = end?.end === true && end.complete === true && [0, 1].includes(status) && !signal && !incomplete;
+      uncertainFiles = Array.isArray(end?.uncertainFiles) ? end.uncertainFiles : [];
+      complete = end?.end === true && end.complete === true && Array.isArray(end.uncertainFiles) && [0, 1].includes(status)
+        && !signal && !incomplete;
     } catch { /* Keep the process result and any named failures from the retry reporter. */ }
-    reports.push({ ...failureReport({ failures, files, complete, status, testedSha: env.GITHUB_SHA,
+    reports.push({ ...failureReport({ failures, files, uncertainFiles, complete, status, testedSha: env.GITHUB_SHA,
       headSha, baseSha: env.CI_FAILURE_BASE, runId: env.GITHUB_RUN_ID, attempt: env.GITHUB_RUN_ATTEMPT, part: env.CI_FAILURE_PART }),
       ...(execution ? { execution, signal: signal ?? null } : {}) });
     publish();
