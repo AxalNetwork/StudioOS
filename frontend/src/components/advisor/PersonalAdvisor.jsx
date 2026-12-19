@@ -45,21 +45,23 @@
  */
 import React, { useCallback, useEffect, useId, useMemo, useReducer, useRef, useState } from 'react';
 import { safeExternalUrl } from '../../lib/url';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import {
   Send, X, Maximize2, Minimize2, LayoutDashboard, HelpCircle,
   Loader2, CheckCircle2, ArrowRight, MessageSquare, SkipForward, BookOpen,
-  Mic, MicOff, Ticket,
+  Mic, MicOff, Ticket, Zap,
 } from 'lucide-react';
 import { api, getActiveCompanyId, spinoutLab as spinoutLabApi } from '../../lib/api';
 import { railPressHeaders } from '../../lib/railPage.js';
 import { orientationMessage, shouldOrient } from '../../lib/eadwynOrientation';
 import { historyUnreadableNotice, isHistoryUnreadable, openingState, readToolMessage, toolEnvelopeText } from '../../lib/advisor/transcript.js';
 import { ToolPreview, UnreadableNotice } from './transcriptPieces';
-import { COMMAND_NOT_READY, routeComposerSend } from '../../lib/advisor/composerIntent.js';
+import { COMMAND_NOT_READY, intentOf, routeComposerSend } from '../../lib/advisor/composerIntent.js';
 import { answerOutcome, dropUnsent, keepUnsent, keyFor, newClientKey, retryPlan, sendAnswerLine, sendLabel, unsentReason } from '../../lib/advisor/composerSend.js';
 import { SendState } from './sendState.jsx';
-import { getActiveProject } from '../../lib/activeProject.js';
+import { getActiveProject, useActiveProject } from '../../lib/activeProject.js';
+import { useActiveCompany } from '../../contexts/ActiveCompanyContext.js';
+import { spaceOf } from '../../lib/commands/pickerModel.js';
 import { safeReadJSON, safeWriteJSON } from '../../lib/storage';
 import { reportError } from '../../lib/log';
 import { useAuth } from '../../hooks/useAuthSync';
@@ -70,7 +72,9 @@ import { predictTarget } from '../../lib/advisor/router';
 import { useWebSocket } from '../../hooks/useWebSocket';
 import AdvisorProgressWidget from './AdvisorProgressWidget';
 import MyBugReports from '../tickets/MyBugReports';
-import { PanelTabs, TasksPanel, TicketsPanel, tabPanelProps } from './EadwynPanels';
+import { PHONE_PANEL_TABS, PanelTabs, TasksPanel, TeamsPanel, TicketsPanel, deskTab, tabPanelProps } from './EadwynPanels';
+import TeamRoom from './TeamRoom';
+import { openRoomOf, teamSpaces } from './teamsModel.js';
 import { useAssistantAnnouncement, useAutoGrow, useFocusOnReturn, useTranscriptFollow } from '../../lib/eadwynChatA11y';
 import { useLightboxFocus } from '../../ui/Lightbox';
 import { PhoneFocus, PhoneTicketCard, threadLabel, useFootFill, useIsDesktop } from './eadwynPhone';
@@ -85,6 +89,13 @@ const STUDIO_FILE = 'components/advisor/PersonalAdvisor.jsx';
 // D9287: the composer's label, the unsent line's Retry and the question's pause, read by
 // <Composer>, <Bubble> and <CurrentQuestion> in every frame (card, fullscreen, phone).
 const ComposerCtx = React.createContext(null);
+
+// D9278 (#9278): the command picker, the module form it opens and its receipts load on first use, so the chat
+// does not carry the cycles' forms until a command is asked for.
+const loadCommandPicker = () => import('./CommandPicker.jsx');
+const LazyCommandPicker = React.lazy(() => loadCommandPicker().then((m) => ({ default: m.CommandPicker })));
+const LazyCommandForm = React.lazy(() => loadCommandPicker().then((m) => ({ default: m.CommandForm })));
+const LazyCommandReceipt = React.lazy(() => loadCommandPicker().then((m) => ({ default: m.CommandReceipt })));
 const STORAGE_KEY = 'advisor:state';
 
 /** Resolve auth + CSRF headers for raw fetch calls (SSE bypasses api.js). */
@@ -214,6 +225,20 @@ export default function PersonalAdvisor({ disablePersistedFullscreen = false, on
   const setPanelTab = onTab ?? setOwnPanelTab;
   const routedTicket = Boolean(ticket);
   const ticketShown = routedTicket || ticketOpen;
+
+  // D9282 (#9282): the Teams tab's rooms are those of the open project and its company. A room opened is kept
+  // under the space the chat is in, and each room keeps its own unsent text, so switching project and back finds
+  // both as they were; the Eadwyn chat's own `input` is never touched by a room.
+  const activeProjectNow = useActiveProject();
+  const { company: activeCompanyNow } = useActiveCompany();
+  const roomSpaces = useMemo(() => teamSpaces(activeProjectNow, activeCompanyNow), [activeProjectNow, activeCompanyNow]);
+  const chatSpaceKey = roomSpaces[0]?.key ?? null;
+  const [openRooms, setOpenRooms] = useState({});
+  const [roomDrafts, setRoomDrafts] = useState({});
+  const openRoomKey = openRoomOf(openRooms, chatSpaceKey, roomSpaces);
+  const openRoomSpace = roomSpaces.find((sp) => sp.key === openRoomKey) || null;
+  const openRoom = useCallback((key) => setOpenRooms((m) => ({ ...m, [chatSpaceKey]: key })), [chatSpaceKey]);
+  const closeRoom = useCallback(() => setOpenRooms((m) => ({ ...m, [chatSpaceKey]: null })), [chatSpaceKey]);
   const ticketPreset = routedTicket ? ticket.type : ownTicketPreset;
 
   // Task #2 (AR) — server-driven per-page / per-section progress
@@ -860,6 +885,73 @@ export default function PersonalAdvisor({ disablePersistedFullscreen = false, on
     setPausedQuestion(null);
   }, [pausedQuestion]);
   useEffect(() => { if (question) setPausedQuestion(null); }, [question]);
+  // D9278 (#9278): the picker's space and viewer, and the one form a command has open. Each command leaves one
+  // receipt in the thread: Prepared while its form is open, then Saved (only after the module's writer answered),
+  // Failed (the draft kept, Reopen the draft) or Cancelled. Receipts are not kept after a reload: no route
+  // stores one (D9274 ◇).
+  const navigate = useNavigate();
+  const openProject = useActiveProject();
+  const { company: openCompany } = useActiveCompany() || {};
+  const commandSpace = useMemo(() => spaceOf({ project: openProject, company: openCompany }), [openProject, openCompany]);
+  const commandSpaceRef = useRef(commandSpace);
+  commandSpaceRef.current = commandSpace;
+  const commandViewer = useMemo(() => ({ role: user?.role || null, spinoutLabActive: !!labState?.active }), [user?.role, labState]);
+  const [command, setCommand] = useState(null);
+  const commandRef = useRef(null);
+  commandRef.current = command;
+  const composerField = useRef(null);
+  const setReceipt = useCallback((id, patch) => {
+    setMessages((m) => m.map((x) => (x.receiptId === id ? { ...x, receipt: { ...x.receipt, ...patch } } : x)));
+  }, []);
+  const openCommandForm = useCallback((row, dest, draft = null, again = null) => {
+    const receiptId = again || `command-${row.id}-${Date.now()}`;
+    const receipt = { state: 'prepared', row, dest, who: user?.name || null, at: new Date(), error: null, onReopen: null };
+    if (again) setReceipt(receiptId, receipt);
+    else setMessages((m) => [...m, { role: 'system', receiptId, receipt }]);
+    setCommand({ row, dest, openedIn: commandSpaceRef.current, draft, receiptId });
+  }, [user?.name, setReceipt]);
+  const pickCommand = useCallback(async (row, chosen) => {
+    const entry = row.entry;
+    const space = commandSpaceRef.current;
+    const dest = chosen || (space?.scope === 'project' ? { id: space.id, name: space.name } : null);
+    if (entry.handler === 'explain') {
+      openTutor((typeof document !== 'undefined' && document.title) || 'this page');
+      return;
+    }
+    let sheet = false;
+    if (entry.handler === 'form' && dest) {
+      try { sheet = !!(await loadCommandPicker()).sheetFormFor(entry); } catch { sheet = false; }
+    }
+    if (sheet) { openCommandForm(row, dest); return; }
+    const href = entry.href({ projectId: dest?.id ?? null });
+    if (href) navigate(href);
+  }, [openTutor, openCommandForm, navigate]);
+  const finishCommand = useCallback((state, detail = {}) => {
+    const c = commandRef.current;
+    if (!c) return;
+    setCommand(null);
+    const at = new Date();
+    if (state === 'saved') setReceipt(c.receiptId, { state, result: detail.result ?? null, at });
+    else if (state === 'failed') {
+      setReceipt(c.receiptId, { state, error: detail.error || null, at, onReopen: () => openCommandForm(c.row, c.dest, detail.draft || null, c.receiptId) });
+    } else setReceipt(c.receiptId, { state: 'cancelled', at });
+    // Back to the thread: focus returns to the composer, its unsent text and the question as they were.
+    setTimeout(() => composerField.current?.focus?.(), 0);
+  }, [setReceipt, openCommandForm]);
+  const commandSheet = command ? (
+    <React.Suspense fallback={null}>
+      <LazyCommandForm
+        key={`${command.receiptId}-${command.draft ? 'draft' : 'new'}`}
+        row={command.row}
+        dest={command.dest}
+        openedIn={command.openedIn}
+        getSpace={() => commandSpaceRef.current}
+        draft={command.draft}
+        onDone={finishCommand}
+      />
+    </React.Suspense>
+  ) : null;
+  const commands = useMemo(() => ({ viewer: commandViewer, space: commandSpace, onPick: pickCommand, fieldRef: composerField }), [commandViewer, commandSpace, pickCommand]);
   const composerCtx = useMemo(() => ({
     label: composerLabel,
     onRetry: retryUnsent,
@@ -867,11 +959,12 @@ export default function PersonalAdvisor({ disablePersistedFullscreen = false, on
     pausedQuestion,
     onPause: pauseQuestion,
     onResume: resumeQuestion,
+    commands,
     avail,
     onRetryAvailability: retryAvailability,
     onCopy: messages.length > 0 ? copyConversation : null,
     copyNote,
-  }), [composerLabel, retryUnsent, busy, pausedQuestion, pauseQuestion, resumeQuestion, avail, retryAvailability, messages.length, copyConversation, copyNote]);
+  }), [composerLabel, retryUnsent, busy, pausedQuestion, pauseQuestion, resumeQuestion, commands, avail, retryAvailability, messages.length, copyConversation, copyNote]);
 
   const closeTutor = useCallback(() => {
     if (tutorAbortRef.current) tutorAbortRef.current.abort();
@@ -1026,6 +1119,34 @@ export default function PersonalAdvisor({ disablePersistedFullscreen = false, on
     if (!isDesktop) setPanelTab('conversation');
   }, [isDesktop, setPanelTab]);
 
+  // D9282: the room in the chat's place, and the Teams list. `backTo` is where the room's back button goes.
+  const roomNode = (backTo, inPhone = false) => openRoomSpace && (
+    <TeamRoom
+      key={openRoomSpace.key}
+      space={openRoomSpace}
+      draft={roomDrafts[openRoomSpace.key] || ''}
+      onDraft={(next) => setRoomDrafts((d) => ({ ...d, [openRoomSpace.key]: typeof next === 'function' ? next(d[openRoomSpace.key] || '') : next }))}
+      onBack={closeRoom}
+      backLabel={backTo}
+      phone={inPhone}
+    />
+  );
+  const interviewLine = progress?.total ? `Only you · ${progress.answered} of ${progress.total} answered` : null;
+  const teamsNode = ({ variant, chatShown = true, onOpenChat = closeRoom, interview = null } = {}) => (
+    <TeamsPanel
+      spaces={roomSpaces}
+      openRoom={openRoomKey}
+      onOpenRoom={openRoom}
+      chatShown={chatShown}
+      onOpenChat={onOpenChat}
+      interview={interview}
+      interviewLine={interviewLine}
+      variant={variant}
+    />
+  );
+  // Below the desktop width the chat is a tab of its own: Chat returns to it with its unsent text as it was.
+  const backToChat = () => { closeRoom(); setPanelTab('conversation'); };
+
   // ---------- Render ------------------------------------------------------
   if (!user) return null; // anonymous: nothing to advise on yet
   // Endpoint missing in this environment — render nothing so the
@@ -1045,6 +1166,7 @@ export default function PersonalAdvisor({ disablePersistedFullscreen = false, on
   if (viewMode === 'fullscreen') {
     return (
       <ComposerCtx.Provider value={composerCtx}>
+      {commandSheet}
       <FullscreenView
         persona={persona}
         progress={progress}
@@ -1081,6 +1203,17 @@ export default function PersonalAdvisor({ disablePersistedFullscreen = false, on
         panelIds={panelIds}
         onSuggestTask={suggest}
         onStartTask={startTask}
+        room={roomNode('Back to your chat')}
+        teams={teamsNode({ interview: (
+          <AdvisorProgressWidget
+            focusSection={focusSection}
+            pendingEvidence={pendingEvidence}
+            currentQuestion={question}
+            labState={labState}
+            progressBumpToken={progressBumpToken}
+            onPickQuestion={handlePickQuestion}
+          />
+        ) })}
       />
       </ComposerCtx.Provider>
     );
@@ -1092,6 +1225,7 @@ export default function PersonalAdvisor({ disablePersistedFullscreen = false, on
     const last = messages[messages.length - 1];
     return (
       <ComposerCtx.Provider value={composerCtx}>
+      {commandSheet}
       <div ref={phoneFrame} data-card data-testid="eadwyn-phone" className="flex flex-col" style={phoneFill ? { minHeight: phoneFill } : undefined}>
         {weekBanner && <WeekBanner week={weekBanner.week} />}
         {ticketPanel}
@@ -1136,6 +1270,25 @@ export default function PersonalAdvisor({ disablePersistedFullscreen = false, on
               />
             </div>
           </>
+        ) : panelTab === 'teams' ? (
+          openRoomSpace ? roomNode('Back to Teams', true) : (
+            <div className="px-[22px]" data-testid="eadwyn-panel">
+              {teamsNode({ variant: 'phone', chatShown: false, onOpenChat: backToChat, interview: (
+                <>
+                  <PhoneFocus sectionStats={sectionStats} focusSection={focusSection} pickFocus={pickFocus} />
+                  <AdvisorProgressWidget
+                    variant="phone"
+                    focusSection={focusSection}
+                    pendingEvidence={pendingEvidence}
+                    currentQuestion={question}
+                    labState={labState}
+                    progressBumpToken={progressBumpToken}
+                    onPickQuestion={handlePickQuestion}
+                  />
+                </>
+              ) })}
+            </div>
+          )
         ) : panelTab === 'tasks' ? (
           <div className="px-[22px]" data-testid="eadwyn-panel">
             <PhoneFocus sectionStats={sectionStats} focusSection={focusSection} pickFocus={pickFocus} />
@@ -1164,11 +1317,14 @@ export default function PersonalAdvisor({ disablePersistedFullscreen = false, on
   // inline, height-capped card so the rest of the dashboard (Quick Stats,
   // Performance Analytics, etc.) stays scrollable around it. The header's
   // maximize button switches to the fullscreen view (added in a later task).
+  // D9282: beside the chat the panel's first tab is Teams; the URL's `conversation` (the chat) reads as Teams there.
+  const railTab = deskTab(panelTab);
   const containerClass =
     'bg-white dark:bg-gray-900 border border-violet-200 dark:border-violet-900/50 rounded-xl shadow-sm overflow-hidden flex flex-col';
 
   return (
     <ComposerCtx.Provider value={composerCtx}>
+      {commandSheet}
     <div data-card className={containerClass}>
       <Header
         persona={persona}
@@ -1183,7 +1339,7 @@ export default function PersonalAdvisor({ disablePersistedFullscreen = false, on
       {/* D606 — on a phone the panel's tabs sit above the card's body, and
           Conversation is the chat itself (the canvas hides the chat column
           below 760px and shows the panel). */}
-      {!isDesktop && <PanelTabs tab={panelTab} onTab={setPanelTab} idBase={panelIds} />}
+      {!isDesktop && <PanelTabs tab={panelTab} onTab={setPanelTab} idBase={panelIds} tabs={PHONE_PANEL_TABS} />}
 
       <div className={isDesktop ? 'grid grid-cols-1 lg:grid-cols-3' : 'flex flex-col'}>
         {/* Chat column. On mobile we cap the height to ~60vh so the chat
@@ -1196,6 +1352,7 @@ export default function PersonalAdvisor({ disablePersistedFullscreen = false, on
             and no blank gap opens beneath the task panel as the chat grows. */}
         <div className={isDesktop ? 'lg:col-span-2 flex flex-col border-r border-gray-100 dark:border-gray-800 min-h-[420px] max-h-[640px]' : `flex flex-col min-h-0 max-h-[60vh] ${panelTab === 'conversation' ? '' : 'hidden'}`}
           {...(!isDesktop && panelTab === 'conversation' ? tabPanelProps(panelIds, 'conversation') : {})}>
+          {isDesktop && openRoomSpace ? roomNode('Back to your chat') : (<>
           <Transcript
             ref={scrollerRef}
             messages={messages}
@@ -1225,6 +1382,7 @@ export default function PersonalAdvisor({ disablePersistedFullscreen = false, on
             options={question?.options}
             onPickOption={(opt) => submit(opt)}
           />
+          </>)}
         </div>
 
         {/* Right rail — Task #2 (CC) progress widget. Sticky-on-scroll
@@ -1234,10 +1392,10 @@ export default function PersonalAdvisor({ disablePersistedFullscreen = false, on
             My tickets. */}
         {isDesktop ? (
           <aside className="bg-gray-50 dark:bg-gray-950/40 max-h-[640px] overflow-y-auto sticky top-4" data-testid="eadwyn-panel">
-            <PanelTabs tab={panelTab} onTab={setPanelTab} idBase={panelIds} />
-            <div {...tabPanelProps(panelIds, panelTab)}>
-              {panelTab === 'conversation' ? (
-                <div className="p-4">
+            <PanelTabs tab={railTab} onTab={setPanelTab} idBase={panelIds} />
+            <div {...tabPanelProps(panelIds, railTab)}>
+              {railTab === 'teams' ? teamsNode({ interview: (
+                <>
                   <FocusChips sectionStats={sectionStats} focusSection={focusSection} pickFocus={pickFocus} />
                   <AdvisorProgressWidget
                     focusSection={focusSection}
@@ -1247,15 +1405,17 @@ export default function PersonalAdvisor({ disablePersistedFullscreen = false, on
                     progressBumpToken={progressBumpToken}
                     onPickQuestion={handlePickQuestion}
                   />
-                </div>
-              ) : panelTab === 'tasks'
+                </>
+              ) }) : railTab === 'tasks'
                 ? <TasksPanel onSuggest={suggest} onStart={startTask} />
                 : <TicketsPanel />}
             </div>
           </aside>
         ) : panelTab !== 'conversation' && (
           <div className="max-h-[60vh] overflow-y-auto" data-testid="eadwyn-panel" {...tabPanelProps(panelIds, panelTab)}>
-            {panelTab === 'tasks' ? <TasksPanel onSuggest={suggest} onStart={startTask} /> : <TicketsPanel />}
+            {panelTab === 'teams'
+              ? (openRoomSpace ? roomNode('Back to Teams', true) : teamsNode({ variant: 'phone', chatShown: false, onOpenChat: backToChat }))
+              : panelTab === 'tasks' ? <TasksPanel onSuggest={suggest} onStart={startTask} /> : <TicketsPanel />}
           </div>
         )}
       </div>
@@ -1322,8 +1482,11 @@ function FullscreenView({
   sectionStats, focusSection, pickFocus,
   pendingEvidence, labState, progressBumpToken, onPickQuestion,
   ticketOpen, ticketPreset, onToggleTicket, onTicketFiled, onCloseTicket,
-  panelTab = 'conversation', onPanelTab, onSuggestTask, onStartTask, panelIds = 'eadwyn-fullscreen',
+  panelTab: urlTab = 'conversation', onPanelTab, onSuggestTask, onStartTask, panelIds = 'eadwyn-fullscreen',
+  room = null, teams = null,
 }) {
+  // D9282: the chat stays in view here at every width, so the panel's first tab is Teams.
+  const panelTab = deskTab(urlTab);
   // D9289: the shell `ui/Lightbox.jsx` uses — focus moves in, Tab stays
   // inside, the page behind is inert and still, Escape closes the top dialog
   // only. Focus goes back to the card's fullscreen button (`useFocusOnReturn`).
@@ -1352,6 +1515,7 @@ function FullscreenView({
         {/* Chat column — fills the height; the transcript scrolls inside
             while the current-question + composer stay pinned at the bottom. */}
         <div className="flex-1 min-h-0 flex flex-col border-gray-100 dark:border-gray-800 lg:border-r">
+          {room || (<>
           <Transcript
             ref={scrollerRef}
             messages={messages}
@@ -1375,6 +1539,7 @@ function FullscreenView({
             options={question?.options}
             onPickOption={onPickOption}
           />
+          </>)}
         </div>
 
         {/* Right rail — same buckets as the card. Always mounted in
@@ -1386,7 +1551,7 @@ function FullscreenView({
               view here at every width, so Conversation is its rail. */}
           {onPanelTab && <PanelTabs tab={panelTab} onTab={onPanelTab} idBase={panelIds} />}
           <div {...(onPanelTab ? tabPanelProps(panelIds, panelTab) : {})}>
-            {panelTab === 'conversation' || !onPanelTab ? (
+            {panelTab === 'teams' && teams ? teams : !onPanelTab || panelTab === 'teams' ? (
               <div className="p-4">
                 <FocusChips sectionStats={sectionStats} focusSection={focusSection} pickFocus={pickFocus} />
                 <AdvisorProgressWidget
@@ -1526,6 +1691,14 @@ const Transcript = React.forwardRef(function Transcript({ messages, tutor, onClo
 });
 
 function Bubble({ m, onCtaClick }) {
+  // D9278: a command's receipt, drawn by the picker's module (loaded by then: the command opened from it).
+  if (m.receipt) {
+    return (
+      <React.Suspense fallback={<div role="status" className="text-xs text-gray-600 dark:text-gray-400">{m.receipt.row?.name}</div>}>
+        <LazyCommandReceipt receipt={m.receipt} onReopen={m.receipt.onReopen} />
+      </React.Suspense>
+    );
+  }
   if (isHistoryUnreadable(m)) return <UnreadableNotice message={m.content} onRetry={m.onRetry} testId="advisor-history-unreadable" />;
   const isUser = m.role === 'user';
   // D9288 — a tool turn is read from its stored envelope, live or reloaded
@@ -1982,9 +2155,42 @@ function MicButton({ state, onToggle, busy, disabled }) {
 }
 
 function Composer({ input, setInput, onSend, onSkip, busy, disabled, skipAllowed, inputKind, options, onPickOption }) {
+  // D9278 (#9278): a line starting with "/" (`intentOf` answers `command`) opens the picker under this field, an
+  // ARIA combobox; Enter selects and never sends, Escape closes it and keeps the text. Actions opens the same
+  // list with its own search. Picking a form keeps whatever else is typed here; picking from "/" clears the
+  // command it consumed.
+  const cmdCtx = React.useContext(ComposerCtx);
+  const cmd = cmdCtx?.commands || null;
+  const isDesktop = useIsDesktop();
+  const listId = useId();
+  const picker = useRef(null);
+  const actionsButton = useRef(null);
+  const [dismissed, setDismissed] = useState(null);
+  const [browse, setBrowse] = useState(false);
+  const [activeId, setActiveId] = useState(null);
+  const slash = !!cmd && !disabled && intentOf(input) === 'command' && !/\n/.test(input);
+  const slashOpen = slash && !browse && dismissed !== input;
+  const pickerOpen = !!cmd && (slashOpen || browse);
+  const closePicker = useCallback(() => {
+    if (browse) { setBrowse(false); actionsButton.current?.focus(); return; }
+    setDismissed(input);
+  }, [browse, input]);
+  const pickRow = useCallback((row, dest) => {
+    if (!browse) setInput('');
+    setBrowse(false);
+    setDismissed(null);
+    cmd?.onPick(row, dest);
+  }, [browse, setInput, cmd]);
+  const askInstead = useCallback(() => {
+    setInput((cur) => String(cur || '').replace(/^\s*\//, ''));
+    setDismissed(null);
+  }, [setInput]);
   const onKey = (e) => {
+    if (slashOpen && picker.current?.key(e)) return;
     if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
       e.preventDefault();
+      // A command line never sends: Enter on one the picker was closed on opens it again.
+      if (slash) { setDismissed(null); return; }
       onSend();
     }
   };
@@ -1997,6 +2203,7 @@ function Composer({ input, setInput, onSend, onSkip, busy, disabled, skipAllowed
   const fieldId = useId();
   const field = useRef(null);
   useAutoGrow(field, input);
+  useEffect(() => { if (cmd?.fieldRef) cmd.fieldRef.current = field.current; });
   // D771 (#2097): recording or transcribing a voice answer is the rail's option.
   useRailOption(mic.state === MIC.RECORDING || mic.state === MIC.TRANSCRIBING ? 'transcribe:voice-answer' : null, 'Record a voice answer');
   // D9287: what Send will do, one line; a paused question offers no chips and no Skip.
@@ -2010,8 +2217,26 @@ function Composer({ input, setInput, onSend, onSkip, busy, disabled, skipAllowed
   const draftKept = state === AVAIL.DOWN && Boolean(input && input.trim());
   // Render the option chips for select/multiselect kinds.
   const showOptions = !paused && Array.isArray(options) && options.length > 0 && (inputKind === 'select' || inputKind === 'choice');
+  const pickerEl = pickerOpen ? (
+    <React.Suspense fallback={null}>
+      <LazyCommandPicker
+        ref={picker}
+        text={input}
+        browse={browse}
+        viewer={cmd.viewer}
+        space={cmd.space}
+        phone={!isDesktop}
+        listId={listId}
+        onPick={pickRow}
+        onClose={closePicker}
+        onActive={setActiveId}
+        onAskInstead={browse ? null : askInstead}
+      />
+    </React.Suspense>
+  ) : null;
   return (
-    <div className="border-t border-gray-100 dark:border-gray-800 px-3 py-2 bg-white dark:bg-gray-900">
+    <div className="relative border-t border-gray-100 dark:border-gray-800 px-3 py-2 bg-white dark:bg-gray-900">
+      {pickerEl}
       <AvailabilityBanner state={state} hasDraft={Boolean(input && input.trim())} onRetry={ctx?.onRetryAvailability || null} />
       {paused && (
         <div className="mb-1.5 flex items-center gap-2 text-[11px] text-gray-600 dark:text-gray-400" data-testid="eadwyn-question-paused">
@@ -2056,12 +2281,33 @@ function Composer({ input, setInput, onSend, onSkip, busy, disabled, skipAllowed
           value={input}
           onChange={(e) => setInput(e.target.value)}
           onKeyDown={onKey}
+          role={slashOpen ? 'combobox' : undefined}
+          aria-expanded={slash ? slashOpen : undefined}
+          aria-controls={slashOpen ? listId : undefined}
+          aria-activedescendant={slashOpen && activeId ? activeId : undefined}
+          aria-autocomplete={slash ? 'list' : undefined}
           rows={inputKind === 'long' ? 3 : 1}
           placeholder={disabled ? 'All caught up — nothing more to ask.' : 'Type your answer, or "explain …"'}
           disabled={busy || disabled}
           data-density-target
           className="min-w-0 flex-1 resize-none overflow-y-auto rounded-lg border border-gray-200 dark:border-gray-700 bg-[var(--app-input-bg,#fff)] dark:bg-gray-800 text-sm leading-5 px-3 py-2 max-h-40 max-sm:min-h-[58px] text-gray-900 dark:text-gray-100 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-violet-500"
         />
+        {cmd && !disabled ? (
+          <button
+            ref={actionsButton}
+            type="button"
+            onClick={() => { setBrowse((b) => !b); setDismissed(null); }}
+            aria-haspopup="listbox"
+            aria-expanded={browse}
+            data-testid="eadwyn-actions"
+            aria-label="Actions"
+            className="flex min-h-9 items-center justify-center gap-1 rounded-lg border border-gray-200 px-2 text-xs font-semibold text-gray-700 hover:bg-gray-50 dark:border-gray-700 dark:text-gray-200 dark:hover:bg-gray-800 max-lg:min-h-11 max-sm:min-w-11 max-sm:px-0"
+          >
+            <Zap size={14} aria-hidden="true" />
+            {/* The phone keeps the field wide: the word goes, the name stays (CMD2 on 390). */}
+            <span className="max-sm:hidden">Actions</span>
+          </button>
+        ) : null}
         <MicButton state={mic.state} onToggle={mic.toggle} busy={busy} disabled={disabled} />
         {skipAllowed && !disabled && !paused && (
           <button
@@ -2076,7 +2322,7 @@ function Composer({ input, setInput, onSend, onSkip, busy, disabled, skipAllowed
         <button
           type="button"
           onClick={ready ? onSend : undefined}
-          disabled={busy || disabled || !input.trim()}
+          disabled={busy || disabled || !input.trim() || slash}
           aria-disabled={ready ? undefined : 'true'}
           aria-label={sendName}
           className={`p-2 rounded-lg text-white disabled:opacity-50 ${ready ? 'bg-violet-600 hover:bg-violet-700 dark:hover:bg-violet-700' : 'bg-gray-400 dark:bg-gray-600 cursor-not-allowed'}`}

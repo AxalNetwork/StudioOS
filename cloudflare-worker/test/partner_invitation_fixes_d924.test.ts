@@ -14,6 +14,7 @@ import { sendPartnerInvitationEmail, sendPartnerInvitationEmailResult, sendAgree
 import { AUTH_ERROR_STATUSES } from '../src/util/authErrors.ts';
 import { migrationNumber, compareMigrations } from '../../scripts/lib/migrationPlan.mjs';
 import { loadSchema } from './_schema_once.mjs';
+import { patchStatement } from './_d1_sqlite.mjs';
 
 const read = (p: string) => readFileSync(p, 'utf8');
 const migration = read('cloudflare-worker/sql/migrations/547_partner_invitation_sends.sql');
@@ -267,9 +268,8 @@ test('D924 historical counts include initial send and resend audits with unknown
 
 for(const phase of ['expiry','token'])test(`D924 concurrent revoke at ${phase} refuses resend without mail`,async()=>{
  const f=fixture();const {id,envId}=await agreement(f);credentials(f);const tx=transport('ok');const prepare=f.env.DB.prepare.bind(f.env.DB);
- f.env.DB.prepare=(sql:string)=>{const statement=prepare(sql);const run=statement.run.bind(statement);
- if((phase==='expiry'&&sql.includes('UPDATE partner_invitations SET expires_at'))||(phase==='token'&&sql.includes('UPDATE esign_recipients SET signing_token'))){statement.run=async()=>{f.db.prepare("UPDATE partner_invitations SET status='revoked' WHERE id=?").run(id);f.db.prepare("UPDATE esign_envelopes SET status='voided' WHERE id=?").run(envId);return run();};}
- return statement;};
+ f.env.DB.prepare=(sql:string)=>patchStatement(prepare(sql),(statement:any)=>{const run=statement.run.bind(statement);
+ if((phase==='expiry'&&sql.includes('UPDATE partner_invitations SET expires_at'))||(phase==='token'&&sql.includes('UPDATE esign_recipients SET signing_token'))){statement.run=async()=>{f.db.prepare("UPDATE partner_invitations SET status='revoked' WHERE id=?").run(id);f.db.prepare("UPDATE esign_envelopes SET status='voided' WHERE id=?").run(envId);return run();};}});
  try{const r=await call(f,'POST',`/invitations/${id}/resend`);assert.equal(r.status,409);assert.equal(r.body.error,'Invitation has been revoked');assert.equal(tx.mails.length,0);assert.equal(row(f,id).send_count,1);assert.equal((f.db.prepare('SELECT signing_token FROM esign_recipients WHERE envelope_id=?').get(envId) as any).signing_token,'a'.repeat(64));if(phase==='expiry')assert.equal(row(f,id).expires_at,'2000-01-01T00:00:00Z');
  }finally{tx.restore();f.db.close();}
 });

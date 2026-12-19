@@ -223,18 +223,47 @@ export function hours(h) {
   const n = Number(h);
   return `${n >= 10 ? Math.round(n) : Math.round(n * 10) / 10} h`;
 }
+/** D10406: a figure the Worker could not compute exactly, in words; never a dash that reads as zero. */
+export const MEDIAN_UNAVAILABLE = 'Not available: too many decisions to read';
+export const COST_WITHHELD = 'Withheld: window read in part';
+const unavailable = (v) => v != null && typeof v === 'object' && v.available === false;
 export function evalRow(r) {
   const rated = r?.acceptance != null;
+  const cost = r?.cost_per_accepted;
   return {
     role_key: r?.role_key,
     rated,
     note: rated ? null : (r?.note || `Too few decisions to rate (${Number(r?.decided) || 0})`),
     accepted: pct(r?.acceptance), edited: pct(r?.edit), discarded: pct(r?.discard),
-    median: hours(r?.median_decision_h),
+    median: unavailable(r?.median_decision_h) ? MEDIAN_UNAVAILABLE : hours(r?.median_decision_h),
+    partial: unavailable(r?.median_decision_h) || cost?.reason === 'incomplete',
     open: Number(r?.open_past_3d) || 0,
     expired: Number(r?.expired) || 0,
-    cost: spend(r?.cost_per_accepted) || NOT_RECORDED,
+    cost: spend(cost) || (cost?.reason === 'incomplete' ? COST_WITHHELD : NOT_RECORDED),
     refused: Array.isArray(r?.refused) ? r.refused.map((x) => ({ text: REFUSALS[x?.reason] || String(x?.reason || '').replace(/_/g, ' '), n: Number(x?.n) || 0 })) : [],
+  };
+}
+/**
+ * D10406: what the board read. Null when the Worker sent no coverage. `partial` when a population was cut, with
+ * the sentence that says which figures are partial and why.
+ */
+export function evalCoverage(c) {
+  if (!c || typeof c !== 'object') return null;
+  const t = String(c.as_of || '').match(/^(\d{4}-\d{2}-\d{2})[ T](\d{2}:\d{2})/);
+  const asOf = t ? `As of ${dayWord(t[1])}, ${t[2]} UTC` : 'As of: Not recorded';
+  const p = c.proposals || {}; const r = c.runs || {};
+  const partial = p.complete === false || r.complete === false;
+  const n = (v) => Number(v || 0).toLocaleString('en-US');
+  const parts = [];
+  if (p.complete === false) parts.push(`${n(p.observed)} of ${n(p.total)} proposals`);
+  if (r.complete === false) parts.push(`${n(r.observed)} of ${n(r.total)} runs`);
+  return {
+    asOf,
+    partial,
+    basis: 'Cost per accepted is the window’s run charges over its accepted and edited proposals: two counts, not one proposal’s cost.',
+    text: partial
+      ? `Read in part: ${parts.join(' and ')} are in every figure. More than ${n(c.median_rows_max || 5000)} decisions were made in the window, so a median time to decide may say Not available and cost per accepted is withheld. Accepted, edited, discarded, open, expired and refusals count the whole window.`
+      : null,
   };
 }
 export const EVAL_TITLE = 'How agents are doing';

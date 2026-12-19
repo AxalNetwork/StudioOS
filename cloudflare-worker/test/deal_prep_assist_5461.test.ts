@@ -183,7 +183,8 @@ test('A1 · an allowed manifest yields a proposal bound to the revision and sour
     const req = seen.reqs[0];
     assert.match(req.prompt, /BEGIN_DATA_ROOM_DOCUMENT_UNTRUSTED_\w+\nHarbor overview\.pdf\nEND_DATA_ROOM_DOCUMENT_UNTRUSTED/);
     assert.match(req.prompt, /Harbor monthly revenue/);
-    assert.doesNotMatch(req.prompt, /gossip|750000|750,000|Rival/);
+    // Figures as whole numbers: the random 32-hex untrusted-data marker in the prompt may contain the digits (as C1, #9970).
+    assert.doesNotMatch(req.prompt, /gossip|\b750000\b|\b750,000\b|Rival/);
     assert.deepEqual([req.handles, req.figures], [['S1', 'S2', 'S3'], ['target_raise']]);
   } finally { db.close(); }
 });

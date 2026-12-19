@@ -255,6 +255,24 @@
 .signin-b.pri .signin-spin { border-color: rgba(255, 255, 255, .35); border-top-color: #fff; }
 @keyframes signin-spin { to { transform: rotate(360deg); } }
 
+/* D8687 (EML-02 to EML-09): the readiness line under the address. A glyph and a word carry each state, never colour alone. */
+.signin-rd { display: flex; gap: 8px; align-items: flex-start; margin: 10px 0 0; font-size: 13px; line-height: 1.45; color: var(--si-mu); }
+.signin-rd b { color: var(--si-ink); font-weight: 600; }
+.signin-rd .signin-spin { width: 14px; height: 14px; margin-top: 2px; }
+.signin-rd-g { flex: none; display: inline-grid; place-items: center; width: 16px; height: 16px; margin-top: 1px; border-radius: 50%; font-size: 11px; font-weight: 700; line-height: 1; }
+/* The glyph is generated, so it is never part of the line's text or Send's description. */
+.signin-rd-g::before { content: attr(data-g); }
+.signin-rd.ok .signin-rd-g { background: #ecfdf5; color: #065f46; border: 1px solid #a7f3d0; }
+.signin-rd.ask .signin-rd-g { background: var(--si-lav); color: #4c1d95; border: 1px solid var(--si-lave); }
+.signin-rd.un { display: block; margin-top: 12px; border: 1px dashed #9ca3af; border-radius: 10px; padding: 10px 12px; color: #374151; }
+.signin-rd.un .signin-rd-g { background: #f3f4f6; color: #374151; border: 1px solid #9ca3af; }
+.signin-rd-t { display: flex; gap: 8px; margin: 0; }
+.signin-rd-s { margin: 4px 0 0 24px; }
+.signin-rd-act { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; margin: 10px 0 0 24px; }
+.signin-check.ask { margin-top: 10px; border-radius: 10px; outline-offset: 3px; }
+.signin-check.ask .signin-rd { margin: 0 0 8px; }
+.signin-b.pri.is-off { opacity: .55; cursor: not-allowed; }
+.signin-lockg { display: inline-flex; margin-right: 6px; vertical-align: -1px; }
 .signin-sr { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
 
 /* 320px with the keyboard open: a smaller heading, and the subtitle steps aside

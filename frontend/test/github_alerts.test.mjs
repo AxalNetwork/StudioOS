@@ -130,3 +130,63 @@ test('a trusted reporter fails visibly without changing the watched run', () => 
   assert.equal(r.status, 1);
   assert.match(r.stderr, /::error::github-alerts observation or persistence unavailable/);
 });
+
+// #10263: an open queue alert's first line keeps the opening numbers; a "Now:" line under it carries each later read.
+test('#10263: a later queue run writes the current count and oldest wait under the opening line of the open alert', async () => {
+  const { queueNowLine, withQueueNowLine } = await import('../../scripts/lib/githubAlerts.mjs');
+  const t0 = Date.parse('2026-12-07T12:00:00Z');
+  const runs = (n, oldestMin, at) => Array.from({ length: n }, (_, i) => ({ id: i + 1, status: 'queued',
+    created_at: new Date(at - (i === n - 1 ? oldestMin : 1) * 60_000).toISOString() }));
+  const code = `
+    const fx = JSON.parse(process.env.Q10263_FIXTURE);
+    Date.now = () => fx.at;
+    globalThis.fetch = async (url, init = {}) => {
+      const u = new URL(String(url));
+      if (init.method === 'POST' && u.pathname.endsWith('/issues')) {
+        const b = JSON.parse(init.body);
+        fx.issue = { number: 10006, title: b.title, state: 'open', body: b.body, labels: (b.labels || []).map(name => ({ name })), user: { login: 'github-actions[bot]' } };
+        console.log('ISSUE_BODY ' + JSON.stringify(fx.issue.body));
+        return Response.json(fx.issue, { status: 201 });
+      }
+      if (init.method === 'PATCH') {
+        const b = JSON.parse(init.body);
+        if (typeof b.body === 'string') { fx.issue.body = b.body; console.log('ISSUE_BODY ' + JSON.stringify(b.body)); }
+        if (b.state) fx.issue.state = b.state;
+        return Response.json(fx.issue);
+      }
+      if (u.pathname.endsWith('/actions/runs')) return Response.json({ total_count: fx.runs.length, workflow_runs: fx.runs });
+      if (u.pathname.endsWith('/issues')) {
+        const all = fx.issue ? [fx.issue] : [];
+        return Response.json(Number(u.searchParams.get('page') || 1) > 1 ? [] : all.filter(i => u.searchParams.get('state') === 'all' || i.state === u.searchParams.get('state')));
+      }
+      return Response.json({});
+    };
+    process.on('exit', () => console.log('FINAL ' + JSON.stringify(fx.issue)));`;
+  const run = (fixture) => spawnSync(process.execPath, ['--import', 'data:text/javascript,' + encodeURIComponent(code), 'scripts/github-alerts.mjs', 'queue'], {
+    encoding: 'utf8', cwd: root,
+    env: { ...process.env, GITHUB_REPOSITORY: 'AxalNetwork/StudioOS', GITHUB_TOKEN: 'fixture', SLACK_GITHUB_WEBHOOK_URL: '', QUEUE_ALERT_IGNORE_BEFORE: '', Q10263_FIXTURE: JSON.stringify(fixture) },
+  });
+  const final = (r) => JSON.parse(r.stdout.split('\n').find(l => l.startsWith('FINAL ')).slice(6));
+
+  const opened = run({ at: t0, runs: runs(80, 242, t0), issue: null });
+  const issue = final(opened);
+  assert.ok(issue, opened.stderr);
+  assert.match(issue.body.split('\n')[0], /80 runs queued, the oldest waiting 242 min/);
+
+  const t1 = t0 + 6 * 24 * 60 * 60_000;
+  const later = final(run({ at: t1, runs: runs(1, 400, t1), issue }));
+  assert.equal(later.state, 'open', '400 min still holds the alert open');
+  const lines = later.body.split('\n');
+  assert.match(lines[0], /80 runs queued, the oldest waiting 242 min/, 'the opening line is kept');
+  assert.equal(lines[1], 'Now: 1 queued run(s), the oldest waiting 400 min (read 2026-12-13T12:00Z).');
+  assert.match(later.body, /<!-- studioos-health:v1/, 'the health marker is kept');
+  assert.match(later.body, /no branch updates, no bulk re-runs, no ports of a main fix/, 'the restrictions text is unchanged');
+
+  const again = final(run({ at: t1 + 60 * 60_000, runs: runs(3, 460, t1 + 60 * 60_000), issue: later }));
+  assert.equal((again.body.match(/^Now: /gm) || []).length, 1, 'the line is replaced, not repeated');
+  assert.match(again.body, /^Now: 3 queued run\(s\), the oldest waiting 460 min \(read 2026-12-13T13:00Z\)\.$/m);
+
+  assert.equal(queueNowLine({ queued: 0, waitedMin: 0, readAt: t1 }), 'Now: 0 queued run(s) (read 2026-12-13T12:00Z).');
+  assert.equal(queueNowLine({ queued: null, waitedMin: 5, readAt: t1 }), '', 'an unread count writes no line');
+  assert.equal(withQueueNowLine('Opened.\nNow: 9 queued run(s) (read x).\nrest', { queued: 2, waitedMin: 7, readAt: NaN }), 'Opened.\nrest', 'an unreadable time drops a stale line, never keeps it');
+});

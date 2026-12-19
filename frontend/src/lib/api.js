@@ -1703,16 +1703,19 @@ export const api = {
   // A plain `<a href>` cannot do this: the API authenticates on the
   // Authorization header and a link click sets no headers, which is the same
   // reason `downloadDataRoom` fetches the blob rather than linking to it.
-  _downloadCsv: async (path, fallbackName) => {
+  // `signal` (optional) aborts the fetch; a caller that has moved on gets no file saved behind its back.
+  _downloadCsv: async (path, fallbackName, { signal } = {}) => {
     const token = localStorage.getItem('token');
     const res = await fetch(`/api${path}`, {
       credentials: 'include',
       headers: token ? { Authorization: `Bearer ${token}` } : {},
+      ...(signal ? { signal } : {}),
     });
     // The worker answers a refusal as JSON, so a 403 reads as its sentence
     // rather than as a downloaded file containing the word.
     if (!res.ok) throw await refusalError(res, 'Export failed');
     const blob = await res.blob();
+    if (signal?.aborted) throw new DOMException('The download was cancelled.', 'AbortError');
     const filename = (res.headers.get('Content-Disposition') || '')
       .match(/filename="?([^"]+)"?/)?.[1] || fallbackName;
     const url = URL.createObjectURL(blob);
@@ -5193,6 +5196,7 @@ export const api = {
     const qs = new URLSearchParams();
     if (opts.limit) qs.set('limit', opts.limit);
     if (opts.onlyUnread) qs.set('only_unread', '1');
+    if (opts.before) qs.set('before', opts.before);
     const q = qs.toString();
     return request(`/notifications${q ? `?${q}` : ''}`);
   },
@@ -6069,7 +6073,8 @@ export const events = {
 export const eventsPublic = {
   // D1032: `format` (virtual, in_person, hybrid) and `price` (free, paid); the reply carries an exact `total`.
   // #5868 (D3724 gap 5): `topic`, one of the Worker's `EVENT_TOPICS` (D1487).
-  list: ({ limit = 20, offset = 0, type, from, to, q, past, format, price, topic } = {}) => {
+  // D10480 (#10480): `tz`, the IANA zone a date-only `from`/`to` is read in (the Worker defaults to UTC).
+  list: ({ limit = 20, offset = 0, type, from, to, tz, q, past, format, price, topic } = {}) => {
     const qs = new URLSearchParams();
     qs.set('limit', String(limit));
     qs.set('offset', String(offset));
@@ -6079,6 +6084,7 @@ export const eventsPublic = {
     if (topic) qs.set('topic', topic);
     if (from) qs.set('from', from);
     if (to) qs.set('to', to);
+    if (tz) qs.set('tz', tz);
     if (q) qs.set('q', q);
     if (past) qs.set('past', '1');
     return request(`/public/events?${qs.toString()}`);

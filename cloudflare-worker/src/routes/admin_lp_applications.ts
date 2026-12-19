@@ -39,6 +39,7 @@ import { isSupportSession } from '../services/fundAdminAccess';
 import { branchOf } from '../util/branch';
 import { proofState, todayUtc } from '../services/capitalAttestationTerms';
 import type { Context } from 'hono';
+import { lpReviewEvent } from '../services/applicationDecisionEvents';
 
 const adminLpApplications = new Hono<{ Bindings: Env }>();
 
@@ -207,15 +208,21 @@ adminLpApplications.patch('/:id', async (c) => {
       ? body.review_note.trim()
       : null;
 
-    const upd = await c.env.DB.prepare(
-      `UPDATE lp_applications
-          SET status = ?,
-              reviewed_by = ?,
-              reviewed_at = datetime('now'),
-              review_note = COALESCE(?, review_note),
-              updated_at = datetime('now')
-        WHERE id = ? AND status = ?`,
-    ).bind(check.status, admin.id, note, id, existing.status).run();
+    // D10429: the status write and its decision event are one batch, so a
+    // move cannot land without its event. A note with no change of status
+    // writes no event (`lpReviewEvent` checks from <> to).
+    const [upd] = await c.env.DB.batch([
+      c.env.DB.prepare(
+        `UPDATE lp_applications
+            SET status = ?,
+                reviewed_by = ?,
+                reviewed_at = datetime('now'),
+                review_note = COALESCE(?, review_note),
+                updated_at = datetime('now')
+          WHERE id = ? AND status = ?`,
+      ).bind(check.status, admin.id, note, id, existing.status),
+      lpReviewEvent(c.env.DB, { id, from: existing.status, to: check.status, actor: `admin:${admin.id}` }),
+    ]);
 
     // changes === 0 means the row moved between the read and the write.
     if (!upd || (upd.meta && upd.meta.changes === 0)) {

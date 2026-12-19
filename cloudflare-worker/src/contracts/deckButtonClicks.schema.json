@@ -1,10 +1,10 @@
 {
   "$id": "deckButtonClicks",
-  "title": "GET /api/decks/:id/button-clicks (D1545, #3788)",
-  "description": "The reply the deck v2 adapter's `buttonClicks` method passes through: each pressed button by card uid and block id, its clicks and the views it was pressed in (`routes/deck_media.ts`). D1511 (#3762).",
+  "title": "GET /api/decks/:id/button-clicks (D1545, #3788; D9790, #9790)",
+  "description": "The reply the deck v2 adapter's `buttonClicks` method passes through: each pressed button by card uid and block id, its clicks and the views it was pressed in (`routes/deck_media.ts`). D1511 (#3762). D9790 (#9790): the total, the clicks by investor link (each with its buttons) and by day or ISO week (`earlier` holds every click older than the periods listed), each adding up to `total_clicks`.",
   "type": "object",
   "additionalProperties": false,
-  "required": ["buttons"],
+  "required": ["buttons", "total_clicks", "by_investor", "by_period"],
   "properties": {
     "buttons": {
       "type": "array",
@@ -16,6 +16,47 @@
           "clicks": { "type": "integer", "minimum": 0 },
           "viewers": { "type": "integer", "minimum": 0 }
         }
+      }
+    },
+    "total_clicks": { "type": "integer", "minimum": 0 },
+    "by_investor": {
+      "type": "array",
+      "items": {
+        "type": "object", "additionalProperties": false, "required": ["link_id", "prospect_id", "investor", "clicks", "buttons"],
+        "properties": {
+          "link_id": { "type": ["integer", "null"] },
+          "prospect_id": { "type": ["integer", "null"] },
+          "investor": {
+            "type": ["object", "null"], "additionalProperties": false, "required": ["label", "fund"],
+            "properties": { "label": { "type": ["string", "null"] }, "fund": { "type": ["string", "null"] } }
+          },
+          "clicks": { "type": "integer", "minimum": 0 },
+          "buttons": {
+            "type": "array",
+            "items": {
+              "type": "object", "additionalProperties": false, "required": ["card_uid", "block_id", "clicks"],
+              "properties": {
+                "card_uid": { "type": ["string", "null"] },
+                "block_id": { "type": ["string", "null"] },
+                "clicks": { "type": "integer", "minimum": 0 }
+              }
+            }
+          }
+        }
+      }
+    },
+    "by_period": {
+      "type": "object", "additionalProperties": false, "required": ["unit", "periods", "earlier"],
+      "properties": {
+        "unit": { "type": "string", "enum": ["day", "week"] },
+        "periods": {
+          "type": "array", "maxItems": 90,
+          "items": {
+            "type": "object", "additionalProperties": false, "required": ["period", "clicks"],
+            "properties": { "period": { "type": ["string", "null"] }, "clicks": { "type": "integer", "minimum": 0 } }
+          }
+        },
+        "earlier": { "type": "integer", "minimum": 0 }
       }
     }
   }

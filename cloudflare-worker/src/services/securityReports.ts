@@ -153,17 +153,6 @@ export async function allReports(env: Env, status: SecurityReportStatus | null) 
   };
 }
 
-/** Moves a report to a status, stamping when it was first acknowledged or resolved. */
-export async function setStatus(env: Env, uid: string, status: SecurityReportStatus, by: number): Promise<boolean> {
-  const done = await env.DB.prepare(
-    `UPDATE security_reports SET status = ?, updated_at = datetime('now'), answered_by = ?,
-            acknowledged_at = CASE WHEN ? != 'open' AND acknowledged_at IS NULL THEN datetime('now') ELSE acknowledged_at END,
-            resolved_at = CASE WHEN ? IN ('resolved', 'closed') AND resolved_at IS NULL THEN datetime('now') ELSE resolved_at END
-      WHERE uid = ?`,
-  ).bind(status, by, status, status, uid).run();
-  return Number((done as any)?.meta?.changes ?? 0) === 1;
-}
-
 type ReportAdmin = { id: number; email: string };
 
 /** The report and its governance audit land together. Only the actor receives an activity row. */
@@ -176,6 +165,20 @@ async function recordReportChange(env: Env, update: D1PreparedStatement, admin: 
   if (changed.meta.changes !== 1) return false;
   await logAdminAction(env, admin.id, admin.email, action, details, { adminAuditAlreadyRecorded: true });
   return true;
+}
+
+/**
+ * Moves a report to a status, stamping when it was first acknowledged or resolved. The move and its governance
+ * audit land in one batch (#9820): an audit that cannot be written leaves the report as it was.
+ */
+export function setStatus(env: Env, uid: string, status: SecurityReportStatus, admin: ReportAdmin) {
+  const update = env.DB.prepare(
+    `UPDATE security_reports SET status = ?, updated_at = datetime('now'), answered_by = ?,
+            acknowledged_at = CASE WHEN ? != 'open' AND acknowledged_at IS NULL THEN datetime('now') ELSE acknowledged_at END,
+            resolved_at = CASE WHEN ? IN ('resolved', 'closed') AND resolved_at IS NULL THEN datetime('now') ELSE resolved_at END
+      WHERE uid = ?`,
+  ).bind(status, admin.id, status, status, uid);
+  return recordReportChange(env, update, admin, SECURITY_REPORT_EVENTS.status, { report: uid, status });
 }
 
 export function setSeverity(env: Env, uid: string, severity: SecurityReportSeverity, admin: ReportAdmin) {
