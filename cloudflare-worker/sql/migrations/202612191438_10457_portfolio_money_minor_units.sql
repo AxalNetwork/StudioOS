@@ -28,6 +28,8 @@
 -- only. The `*_minor_bridge` triggers fill the integer and the currency from it
 -- with the same rule, so such a row is never read as unpriced. They never
 -- overwrite an integer the writer supplied.
+--
+-- forward-fix: cloudflare-worker/sql/forward-fixes/202612191438_10457_portfolio_money_minor_units.fix.sql
 
 ALTER TABLE portfolio_marks ADD COLUMN fmv_minor INTEGER;
 ALTER TABLE portfolio_marks ADD COLUMN post_money_minor INTEGER;
