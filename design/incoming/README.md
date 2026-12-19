@@ -2950,14 +2950,6 @@ None is built yet. People, companies, credits and dates are sample content. Owne
 
 Violet dashed ◇ tags mark values the platform does not record yet (runs now, why the next task is not starting, what live runs have reserved, the per-run ceiling as a team sees it, a request's plan title, teams at the HQ ceiling); the build hides them until the Worker reads them. Every person, agent, team and figure is bracketed sample content. None is built yet.
 
-## Landed 2026-12-03 — Public Site: Firm, Team and Contact (#6982)
-
-**Approved by the owner on 2026-12-03** as drawn (option A), recorded on #6982. Drawn on 2026-11-16 from the #6982 brief; it supersedes the FIRM and CONTACT views of "Axal VC Website" (D677, D680) and reuses the homepage canvas's site kit (#6977). One pair:
-
-- **`Public Site Firm Team and Contact Page.dc.html`**, **`Public Site Firm Team and Contact · Boards.dc.html`**: WEB-01 to WEB-09, Firm, Team, Contact per topic, the newsletter cadence line and the no-link confirm and preferences pages with "Email me a fresh link" (D6982).
-
-◇ marks what the platform does not serve yet (a public sample issue of the Brief); the build hides it. People, entries and references are bracketed sample content. None is built yet.
-
 ## Landed 2026-12-15 — Public site, Grow From X and Distribution canvases (#6977, #6978, #6980, #6981, #8816, #6105)
 
 Redrawn on 2026-12-15 from the updated Claude Design prompts S26 posted on each brief on 2026-12-13, and approved by the owner the same day in S01's session. Each is a small project in its own folder: `Main.dc.html` is its first board, the other boards sit beside it, and `canvas.json` holds the board titles and a note.
@@ -2970,6 +2962,15 @@ Redrawn on 2026-12-15 from the updated Claude Design prompts S26 posted on each 
 - **`grow-v2-distribution/`**: DS1 (`Main.dc.html`) with `DS2` to `DS13` on the DS page and the MK gap boards (`MK1` to `MK16`) on the MK page. A reconstruction of Grow's Distribution canvas (#6105, D6105).
 
 The images are artifact uploads (`/_blob/…`) copied from `frontend/public/`; no repo file resolves those links, and the build uses the files in `frontend/public/`. None is built yet. Names, figures and dates are sample content.
+
+## Landed 2026-12-03 — Public Site: Firm, Team and Contact (#6982)
+
+**Approved by the owner on 2026-12-03** as drawn (option A), recorded on #6982. Drawn on 2026-11-16 from the #6982 brief; it supersedes the FIRM and CONTACT views of "Axal VC Website" (D677, D680) and reuses the homepage canvas's site kit (#6977). One pair:
+
+- **`Public Site Firm Team and Contact Page.dc.html`**, **`Public Site Firm Team and Contact · Boards.dc.html`**: WEB-01 to WEB-09, Firm, Team, Contact per topic, the newsletter cadence line and the no-link confirm and preferences pages with "Email me a fresh link" (D6982).
+
+◇ marks what the platform does not serve yet (a public sample issue of the Brief); the build hides it. People, entries and references are bracketed sample content. None is built yet.
+
 ## Landed 2026-12-15 — HQ Formation Console: requests to partners (#10171)
 
 **Approved by the owner on 2026-12-15** in S01's session. Drawn the same day from S14's Claude Design prompt on #10171, with both owner questions drawn as option A. It continues `HQ Formation Console` (D6721, HQI-01 to HQI-14) with its HQ admin shell, case header and step-up. One small project in its own folder:
