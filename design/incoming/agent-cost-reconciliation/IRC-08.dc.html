@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Cost reconciliation · Data contracts</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:var(--vt)}a:hover{color:var(--ink)}
+.r{font-family:'Space Grotesk',system-ui,sans-serif;color:var(--ink);background:var(--bg);font-size:13px;line-height:1.45;box-sizing:border-box;-webkit-font-smoothing:antialiased}.r *{box-sizing:border-box}.r :focus-visible{outline:2px solid var(--vi);outline-offset:2px}.mo{font-family:'Roboto Mono',monospace;font-variant-numeric:tabular-nums}.mu{color:var(--mu)}.nw{white-space:nowrap}.sr,.skip:not(:focus){position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.eye{font-family:'Roboto Mono',monospace;font-size:10.5px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--mu)}h1{margin:0;font-size:24px;font-weight:800;letter-spacing:-.02em;line-height:1.2}h2{margin:0;font-size:15px;font-weight:800}h3{margin:0;font-size:13px;font-weight:800}p{margin:0}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:32px;padding:0 13px;border-radius:9px;border:1px solid var(--hair2);background:var(--card);color:var(--ink);font:700 12.5px 'Space Grotesk',sans-serif;text-decoration:none;cursor:pointer;white-space:nowrap}.btn.pr{background:#7c3aed;border-color:#7c3aed;color:#ffffff}.btn[aria-disabled="true"]{color:var(--mu);border-style:dashed;background:var(--raised);cursor:not-allowed}
+.tg{display:inline-flex;align-items:center;gap:5px;padding:1px 8px;border-radius:999px;font-size:11px;font-weight:700;line-height:1.6;border:1px solid;white-space:nowrap}.tg.nr{color:var(--mu);border:1.5px dashed var(--hair2);font-style:italic}.tg.ok{color:var(--pos);background:var(--posBg);border-color:var(--posE)}.tg.aw{color:var(--amT);background:var(--amBg);border-color:var(--amE)}.tg.bad{color:var(--neg);background:var(--negBg);border-color:var(--negE)}.tg.ur{color:var(--neg);border:1.5px dotted var(--neg)}.tg.ro{color:var(--ink);background:var(--raised);border:1.5px solid var(--ink)}.tg.st{color:var(--amT);border:1.5px dashed var(--amD)}.tg.z{color:var(--ink);border-color:var(--hair2)}.tg.x{color:var(--neg);border:1.5px solid var(--neg)}
+.nt{display:flex;gap:10px;align-items:flex-start;padding:11px 13px;border-radius:10px;font-size:12.5px;border:1px solid var(--hair);background:var(--raised)}.nt .ic{width:20px;height:20px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-weight:800;font-size:11px;flex:none;border:1.5px solid currentColor}.nt.am{background:var(--amBg);border-color:var(--amE);color:var(--amT)}.nt.rd{background:var(--negBg);border-color:var(--negE);color:var(--neg)}.nt b,.nt p{color:inherit}
+.mk{font-family:'Roboto Mono',monospace;font-size:10.5px;font-weight:700;color:var(--vt);border:1.5px dashed var(--vi);border-radius:6px;padding:1px 6px;white-space:nowrap}.q{font-family:'Roboto Mono',monospace;font-size:10.5px;font-weight:700;color:var(--amT);background:var(--amBg);border:1.5px solid var(--amD);border-radius:6px;padding:1px 6px;white-space:nowrap}
+.card{background:var(--card);border:1px solid var(--hair);border-radius:12px;padding:16px 18px;display:flex;flex-direction:column;gap:12px;min-width:0}.ch{display:flex;justify-content:space-between;align-items:center;gap:8px 12px;flex-wrap:wrap}.fn{font-size:12px;color:var(--mu)}.lk{font-size:12.5px;font-weight:700}
+.sd{background:var(--card);border-right:1px solid var(--hair);padding:16px 12px;display:flex;flex-direction:column;gap:10px;position:relative}.lg{display:flex;align-items:center;gap:8px;font-weight:800;font-size:14px;padding:0 6px}.lgm{width:20px;height:20px;border-radius:6px;background:#7c3aed;flex:none}.nav{display:flex;flex-direction:column;gap:2px}.nav a{display:flex;align-items:center;height:34px;padding:0 10px;border-radius:9px;color:var(--ink);text-decoration:none;font-weight:600}.nav a[aria-current]{background:var(--lav);color:var(--vt);font-weight:800}
+.tb{height:52px;flex:none;display:flex;align-items:center;justify-content:space-between;padding:0 30px;background:var(--card);border-bottom:1px solid var(--hair)}.srch{width:280px;height:32px;border:1px solid var(--hair2);border-radius:8px;display:flex;align-items:center;gap:8px;padding:0 10px;color:var(--mu);background:var(--card)}.srch input{border:0;padding:0;background:transparent;font:500 12.5px 'Space Grotesk',sans-serif;color:var(--ink);flex:1;min-width:0}.srch input::placeholder{color:var(--mu);opacity:1}.bdg{font-size:10.5px;font-weight:700;background:var(--bdg);color:var(--bdgT);border-radius:6px;padding:3px 7px}.ib{width:32px;height:32px;border-radius:8px;border:1px solid var(--hair2);background:var(--card);color:var(--ink);display:inline-flex;align-items:center;justify-content:center;cursor:pointer;padding:0}.av{width:30px;height:30px;border-radius:50%;border:0;padding:0;background:var(--lav);color:var(--vt);font:800 11px 'Space Grotesk',sans-serif;cursor:pointer}
+.rl{background:var(--card);border-left:1px solid var(--hair);display:flex;flex-direction:column;align-items:center;gap:14px;padding-top:12px}.rl button{width:28px;height:28px;border-radius:8px;border:0;padding:0;background:#7c3aed;color:#ffffff;font:800 13px 'Space Grotesk',sans-serif;cursor:pointer}.rl span{writing-mode:vertical-rl;font:700 10.5px 'Roboto Mono',monospace;letter-spacing:.1em;text-transform:uppercase;color:var(--mu)}
+.bd{padding:20px 30px 24px;display:flex;flex-direction:column;gap:14px;min-width:0}.tabs{display:flex;gap:22px;border-bottom:1px solid var(--hair)}.tabs a{padding:9px 0;margin-bottom:-1px;font-weight:600;font-size:13.5px;text-decoration:none;color:var(--mu);border-bottom:2px solid transparent}.tabs a[aria-current]{color:var(--ink);font-weight:700;border-color:var(--vi)}.pills{display:flex;gap:6px}.pills a{display:inline-flex;align-items:center;min-height:30px;padding:0 12px;border-radius:999px;border:1px solid var(--hair2);background:var(--card);color:var(--ink);font-size:12.5px;font-weight:500;text-decoration:none}.pills a[aria-current]{border-color:var(--lavE);background:var(--lav);color:var(--vt);font-weight:700}
+.seg{display:inline-flex;gap:4px;border:1px solid var(--hair2);border-radius:10px;padding:3px;background:var(--card)}.seg button,.seg a{min-height:30px;padding:0 12px;border-radius:7px;border:0;background:transparent;color:var(--ink);font:600 12.5px 'Space Grotesk',sans-serif;cursor:pointer;display:inline-flex;align-items:center;text-decoration:none}.seg [aria-pressed="true"]{background:var(--lav);color:var(--vt);font-weight:800}
+select{height:32px;border:1px solid var(--hair2);border-radius:8px;background:var(--card);color:var(--ink);font:600 12.5px 'Space Grotesk',sans-serif;padding:0 8px}.box{border:1px solid var(--hair);border-radius:10px;padding:11px 13px;display:flex;flex-direction:column;gap:4px;background:var(--card);min-width:0}.big{font-family:'Roboto Mono',monospace;font-variant-numeric:tabular-nums;font-size:24px;font-weight:700;letter-spacing:-.02em;line-height:1.2;white-space:nowrap}.big small{font-size:13px;color:var(--mu);font-weight:600;letter-spacing:0}
+table{border-collapse:collapse;width:100%;table-layout:fixed}th{text-align:left;font-size:11px;color:var(--mu);font-weight:700;padding:7px 10px;border-bottom:1px solid var(--hair);white-space:nowrap}td{padding:8px 10px;border-bottom:1px solid var(--hair);font-size:12.5px;vertical-align:top}tbody th,tfoot th{font-size:12.5px;font-weight:600;color:var(--ink);white-space:normal;vertical-align:top}th:first-child,td:first-child{padding-left:0}th:last-child,td:last-child{padding-right:0}td.mo{font-weight:600;white-space:nowrap}.n{text-align:right}tfoot th,tfoot td{border-bottom:0;font-weight:700}.ln{display:flex;justify-content:space-between;gap:12px;padding:7px 0;border-bottom:1px solid var(--hair);font-size:12.5px}.ln:last-child{border-bottom:0}
+</style>
+</helmet>
+<div class="r" style="{{ T }}width:1240px;height:920px;overflow:hidden;padding:28px 32px;display:flex;flex-direction:column;gap:16px">
+<div style="display:flex;flex-direction:column;gap:4px"><span class="eye">Cost reconciliation · handoff · #10664 · part of #10610</span><h1>What main has, what is missing, and the owner questions</h1><p class="mu">Checked against main on [18 Dec 2026]. A new decision for this work is D10664. These boards go through owner review and design/incoming before any UI is built. Nothing here authorizes a live change, purchase, message or deployment.</p></div>
+<div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;align-items:start">
+<section class="card" aria-labelledby="om" style="gap:6px"><div class="ch"><h2 id="om">On main</h2><span class="tg ok">✓ Checked</span></div>
+<div class="ln"><span class="mo nw">GET /api/admin/ai-agents/spend</span><span class="fn">by agent, skill, company or model; spent, budget, projected</span></div>
+<div class="ln"><span class="mo">taskCosts</span><span class="fn">services/agents/tasks.ts; per task, or not available</span></div>
+<div class="ln"><span class="mo">ai_usage_logs.est_cost_usd</span><span class="fn">REAL NOT NULL DEFAULT 0: a stored 0 is not yet “not recorded”</span></div>
+<div class="ln"><span class="mo">agent_task_runs</span><span class="fn">task_id and usage_log_id link a run to its task</span></div>
+<div class="ln"><span class="mo">ai_budget_reservations</span><span class="fn">reservations per licence</span></div>
+<div class="ln"><span class="mo">SPEND_VIEWS</span><span class="fn">Budgets.jsx: Platform spend, Agent budgets</span></div>
+</section>
+<section class="card" aria-labelledby="ms" style="gap:6px"><div class="ch"><h2 id="ms">Missing data contracts</h2><span class="mk">◇ not on main</span></div>
+<div class="ln"><span class="mk">◇ #10411</span><span class="fn">task evidence join with attributed and unattributed counts; cohort cost per accepted outcome with a coverage vector</span></div>
+<div class="ln"><span class="mk">◇ #10664</span><span class="fn">dated rate revisions for the seven components; the revision on each priced attempt; a receipt replay key; billed use per vendor and month; the reconciliation read</span></div>
+<div class="ln"><span class="mk">◇ #10615</span><span class="fn">human review minutes, apart from machine time</span></div>
+<div class="ln"><span class="mk">◇ #10617</span><span class="fn">one reservation across concurrent deliveries and retries</span></div>
+<div class="ln"><span class="mk">◇ #10410</span><span class="fn">reopened tasks and editing effort</span></div>
+<div class="ln"><span class="mk">◇ #8522</span><span class="fn">one usage metadata contract on every model call</span></div>
+</section>
+<section class="card" aria-labelledby="oq" style="gap:6px"><div class="ch"><h2 id="oq">Owner questions · drawn as A</h2></div>
+<div class="ln"><span class="q">⚑ Q1</span><span class="fn"><b style="color:var(--ink)">A) a third Spend view, Cost reconciliation</b> · B) its own Operations tab</span></div>
+<div class="ln"><span class="q">⚑ Q2</span><span class="fn"><b style="color:var(--ink)">A) p95 from [20] samples, p99 from [100]</b> · B) every percentile with its count</span></div>
+<div class="ln"><span class="q">⚑ Q3</span><span class="fn"><b style="color:var(--ink)">A) groups under [5] tasks read Suppressed</b> · B) no minimum for Super Admins</span></div>
+<div class="ln" style="align-items:center"><span class="q">⚑ Q4</span><span class="fn"><b style="color:var(--ink)">A) rate revisions in a reviewed rate table, read only here</b> · B) edited on Policies with a reason</span></div>
+</section>
+<section class="card" aria-labelledby="tc" style="gap:6px"><div class="ch"><h2 id="tc">Cases the synthetic fixture must hold</h2></div>
+<div class="ln"><span>Replayed receipt, counted once</span><span class="fn">IRC-02</span></div>
+<div class="ln"><span>Month-end tariff change, priced once</span><span class="fn">IRC-01, IRC-02</span></div>
+<div class="ln"><span>Late acceptance after the cutoff</span><span class="fn">IRC-02, IRC-05</span></div>
+<div class="ln"><span>Reopened work, one outcome</span><span class="fn">IRC-01, IRC-02</span></div>
+<div class="ln"><span>Partial coverage withholds the ratio</span><span class="fn">IRC-01, IRC-03, IRC-05</span></div>
+<div class="ln"><span>Zero accepted results, no ratio</span><span class="fn">IRC-06</span></div>
+<div class="ln"><span>Known total: [$473.00] + [$9.80] + [$3.50] = [$486.30]</span><span class="fn">IRC-01</span></div>
+</section>
+</div>
+<p class="fn">Kept apart everywhere: provider cost, customer debit and people’s time. Customer charge less provider cost is never labelled margin; no second billing ledger is added.</p>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"dark":{"editor":"boolean","default":false},"$preview":{"width":1240,"height":920}}'>
+class Component extends DCLogic {
+renderVals() {
+const d = this.props.dark ?? false;
+const LIGHT = '--bg:#f4f3f7;--card:#ffffff;--raised:#f8f7fb;--ink:#18181b;--mu:#5f5a6b;--hair:#e7e5ee;--hair2:#c9c5d3;--vi:#7c3aed;--vt:#6d28d9;--lav:#f3effe;--lavE:#ddd2fb;--pos:#047857;--posBg:#ecfdf5;--posE:#a7f3d0;--neg:#b91c1c;--negBg:#fef2f2;--negE:#fecaca;--amT:#92400e;--amBg:#fffbeb;--amE:#fcd34d;--amD:#b45309;--skel:#ebe9f1;--bdg:#18181b;--bdgT:#ffffff;';
+const DARK = '--bg:#121117;--card:#1b1a22;--raised:#22212b;--ink:#f4f3f7;--mu:#aaa4b6;--hair:#2e2c38;--hair2:#4a4657;--vi:#a78bfa;--vt:#c4b5fd;--lav:#2a2440;--lavE:#4c3d80;--pos:#34d399;--posBg:#0f2a22;--posE:#1f5c47;--neg:#f87171;--negBg:#2e1416;--negE:#6b2a2e;--amT:#fbbf24;--amBg:#2b2210;--amE:#7a5a14;--amD:#f59e0b;--skel:#2e2c38;--bdg:#f4f3f7;--bdgT:#18181b;';
+const s = d ? '-dark' : '';
+const L = { p1: d ? 'IRC-01-dark.dc.html' : 'Main.dc.html', b2: 'IRC-02' + s + '.dc.html', b3: 'IRC-03' + s + '.dc.html', b4: 'IRC-04' + s + '.dc.html', b5: 'IRC-05' + s + '.dc.html', b6: 'IRC-06' + s + '.dc.html' };
+return { T: d ? DARK : LIGHT, L };
+}
+}
+</script>
+</body>
+</html>

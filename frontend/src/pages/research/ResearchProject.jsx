@@ -50,6 +50,7 @@ import { usePhoneWidth } from '../../ui/phone/usePhoneWidth.js';
 import { researchProjectBriefsApi } from '../../lib/api/researchProjectBriefs.js';
 import { researchProjectComparisonsApi } from '../../lib/api/researchProjectComparisons.js';
 import { comparisonsBadge } from './researchComparisons.js';
+import ProjectShortlist from './ProjectShortlist.jsx';
 import {
   LIMITS, NOT_STORED, PROJECT_TABS, ROOM_NOTE, archiveScope, draftBody, draftErrors, evidenceRows, progressFractions, statusOf,
 } from './researchProjects.js';
@@ -134,7 +135,7 @@ function EditProject({ item, onSaved, onCancel }) {
 /** A stored text, or Not recorded — never an empty line. */
 const Text = ({ value, testid }) => (value ? <span data-testid={testid}>{value}</span> : <span data-testid={testid}><Unrecorded /></span>);
 
-function Overview({ data, archived, onSaved, findings, retryFindings, questions, retryQuestions }) {
+function Overview({ data, archived, onSaved, findings, retryFindings, questions, retryQuestions, compared, retryCompared }) {
   const item = data.item;
   const [editing, setEditing] = useState(false);
   const progress = progressFractions(data, questions);
@@ -157,6 +158,7 @@ function Overview({ data, archived, onSaved, findings, retryFindings, questions,
           </>
         )}
       </section>
+      <ProjectShortlist projectUid={item.uid} compared={compared} retryCompared={retryCompared} archived={archived} className="lg:col-span-7 lg:row-start-2" />
       <section className={`${CARD} lg:col-span-5`} data-testid="project-progress">
         <h2 className={H2}>Progress</h2>
         <div>
@@ -472,7 +474,7 @@ export default function ResearchProject({ role = 'founder', tab = 'overview' }) 
                 <StudyFrame project={item} archived={archived} />
               </StudyQuestionsContext.Provider>
             ) : null}
-            {tab === 'overview' ? <Overview data={data} archived={archived} onSaved={reload} findings={findings} retryFindings={retryFindings} questions={questions} retryQuestions={retryQuestions} /> : null}
+            {tab === 'overview' ? <Overview data={data} archived={archived} onSaved={reload} findings={findings} retryFindings={retryFindings} questions={questions} retryQuestions={retryQuestions} compared={compared} retryCompared={retryCompared} /> : null}
             {archiving ? <ArchiveDialog data={data} onClose={() => setArchiving(false)} onArchived={() => navigate('/research/projects')} /> : null}
           </>
         ) : null}

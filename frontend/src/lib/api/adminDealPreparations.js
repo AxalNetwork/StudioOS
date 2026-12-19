@@ -6,10 +6,15 @@
 // `picker_unavailable`, never an empty page).
 // D5457 part 2: one draft's package preflight (`readiness`) and its issuer project's selectable sources (`sources`),
 // from routes/admin_deal_package.ts. Both are read only; a failed read answers 503, never a pass or an empty page.
+// D5457 part 3: `queueReadiness` reads the queue's release checks for up to 25 listed preparations in one request,
+// each the same evaluator's answer as `readiness`; one row's failed read is that row's `unreadable`, never a pass.
 // D5460-p2 (#5460, ADP-05): the reviewed release, from D5458-p3 (#5458). Submit, review, reopen, publish, withdraw or
 // archive, and retry notices each send an operation key; resend the SAME key after a lost or ambiguous answer to learn
 // what happened, never a new one. `reviews` is the review, release and delivery record; `preview` is the server's
 // side-effect-free, simulated audience view of the live release or the candidate under review.
+// #10167 (part of #5460): `pickInvestors`, active investors an invited audience can name, id and name only, paged
+// like the other pickers; it decides no eligibility (readiness and publication re-read every recipient). With `ids`
+// (#10167 part 2, at most 25) it answers which of those saved recipients the picker would list.
 import { request } from '../api.js';
 
 const qs = (params) => {
@@ -23,6 +28,8 @@ export const adminDealPreparationsApi = {
   queue: ({ state, limit, cursor } = {}) => request(`/admin/deals${qs({ state, limit, cursor })}`),
   pickProjects: ({ q, cursor, limit } = {}) => request(`/admin/deals/pickers/projects${qs({ q, cursor, limit })}`),
   pickLeads: ({ q, cursor, limit } = {}) => request(`/admin/deals/pickers/leads${qs({ q, cursor, limit })}`),
+  pickInvestors: ({ q, cursor, limit, ids } = {}) => request(`/admin/deals/pickers/investors${qs({ q, cursor, limit, ids: Array.isArray(ids) ? ids.join(',') : undefined })}`),
+  queueReadiness: (uids = []) => request(`/admin/deals/queue/readiness${qs({ uids: uids.join(',') })}`),
   readiness: (uid, { pointer } = {}) => request(`/admin/deals/${encodeURIComponent(uid)}/readiness${qs({ pointer })}`),
   sources: (uid, kind, { q, cursor, limit } = {}) => request(`/admin/deals/${encodeURIComponent(uid)}/sources/${encodeURIComponent(kind)}${qs({ q, cursor, limit })}`),
   get: (uid) => request(`/admin/deals/${encodeURIComponent(uid)}`),

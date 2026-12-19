@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Evidence revision · flow and key</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#6d28d9}a:hover{color:#5b21b6}
+.lt{--bg:#f4f3f7;--card:#ffffff;--raised:#f8f7fb;--ink:#18181b;--mu:#5f5a6b;--hair:#e4e2ea;--hair2:#bdb8c8;--vi:#7c3aed;--vt:#6d28d9;--lav:#f4f0fe;--lavE:#b9a3f3;--pos:#047857;--posBg:#ecfdf5;--neg:#b91c1c;--negBg:#fef2f2;--amT:#92400e;--amBg:#fffbeb;--amE:#d97706}
+.dk{--bg:#0b1220;--card:#111827;--raised:#1f2937;--ink:#e5e7eb;--mu:#a3abb8;--hair:#374151;--hair2:#6b7280;--vi:#a78bfa;--vt:#c4b5fd;--lav:#221d3f;--lavE:#7c6bc4;--pos:#34d399;--posBg:#0f2a24;--neg:#f87171;--negBg:#2a1416;--amT:#fcd34d;--amBg:#2a2210;--amE:#f59e0b}
+.cv{font-family:'Space Grotesk',system-ui,sans-serif;background:var(--bg);color:var(--ink);font-size:13px;line-height:1.45;font-variant-numeric:tabular-nums;overflow:hidden;box-sizing:border-box;position:relative}
+.cv *{box-sizing:border-box}.cv h1,.cv h2,.cv h3,.cv p,.cv ul,.cv ol,.cv dl,.cv dd,.cv figure{margin:0;padding:0}.cv ul,.cv ol{list-style:none}
+.cv a{color:var(--vt);text-decoration:none;font-weight:700}.cv :focus-visible,.cv .fv{outline:2px solid var(--vi);outline-offset:2px}
+.mo{font-family:'Roboto Mono',ui-monospace,monospace}.mu{color:var(--mu)}.eye{font:700 10px 'Roboto Mono',monospace;letter-spacing:.07em;text-transform:uppercase;color:var(--mu)}
+.cd{background:var(--card);border:1px solid var(--hair);border-radius:12px;padding:16px 18px;display:flex;flex-direction:column;gap:12px;min-width:0}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:36px;padding:0 14px;border-radius:9px;font:700 13px 'Space Grotesk',sans-serif;white-space:nowrap;border:1px solid var(--hair2);background:var(--card);color:var(--ink)}
+.cv a.btn.p,.btn.p{background:#7c3aed;border-color:#7c3aed;color:#fff}.btn.off{background:var(--raised);border:1px dashed var(--hair2);color:var(--mu);cursor:not-allowed}
+.ch{display:inline-flex;align-items:center;gap:5px;min-height:22px;padding:0 8px;border-radius:6px;font:700 11px 'Roboto Mono',monospace;border:1px solid var(--hair2);color:var(--ink);background:var(--card);white-space:nowrap}
+.ch.ok{border-color:var(--pos);color:var(--pos);background:var(--posBg)}.ch.am{border-color:var(--amE);color:var(--amT);background:var(--amBg)}.ch.ng{border-color:var(--neg);color:var(--neg);background:var(--negBg)}.ch.vi{border-color:var(--lavE);color:var(--vt);background:var(--lav)}
+.ch.ds{border-style:dashed}.ch.dt{border-style:dotted;border-width:2px}.ch.db{border-style:double;border-width:3px}.ch.dn{border-width:2px;border-color:var(--ink)}
+.dia{display:inline-flex;align-items:center;gap:4px;padding:1px 7px;border:1px dashed var(--vi);border-radius:5px;font:700 10.5px 'Roboto Mono',monospace;color:var(--vt);background:var(--lav);white-space:nowrap}.flag{display:inline-flex;align-items:center;gap:4px;padding:1px 7px;border:1px solid var(--amE);border-radius:5px;font:700 10.5px 'Roboto Mono',monospace;color:var(--amT);background:var(--amBg);white-space:nowrap}
+.t{width:100%;border-collapse:separate;border-spacing:0;overflow:clip;border:1px solid var(--hair);border-radius:10px;background:var(--card)}.t th,.t td{text-align:left;padding:9px 12px;border-bottom:1px solid var(--hair);vertical-align:top;font-size:12.5px}.t thead th{background:var(--raised);font:700 10.5px 'Roboto Mono',monospace;letter-spacing:.05em;text-transform:uppercase;color:var(--mu)}.t tbody tr:last-child th,.t tbody tr:last-child td{border-bottom:0}
+</style>
+</helmet>
+<div class="cv lt" style="width:1440px;height:1050px;padding:40px 44px;display:flex;flex-direction:column;gap:22px">
+  <header style="display:flex;flex-direction:column;gap:8px">
+    <span class="eye">Learning · Evidence revision · RVD · #10658 · part of #10610</span>
+    <h1 style="font-size:28px;font-weight:800;letter-spacing:-.02em;line-height:1.2">Axal VC · Learning — can a learner revise a decision when the evidence changes, and carry that skill to a fresh case?</h1>
+    <p style="font-size:14px;line-height:1.55;color:var(--mu);max-width:1120px">This canvas extends the existing Learning lesson and assessment views (the exercise page at /learning/exercises/:slug, drawn on the Learning Exercise Workspace canvas) and the Learners tab of /admin/programs/learning. A learner reads a fictional case, answers unaided, receives one corrected piece of evidence, revises, and later meets a fresh case. Two assessors rate independently against one rubric before either sees the other’s score. Course completion, mastery and delayed transfer stay three separate records.</p>
+    <p class="mo" style="font-size:12px;font-weight:600;color:var(--mu)">Sample now: [Fri 18 Dec 2026], and clock times on that day are unbracketed samples · checked against main · [Maya Ruiz], [Northwind Labs], [Kestrel Freight], the case, its evidence and every figure are fictional</p>
+  </header>
+
+  <section class="cd" aria-labelledby="m-flow" style="gap:14px">
+    <div style="display:flex;justify-content:space-between;align-items:baseline;gap:12px"><h2 id="m-flow" style="font-size:16px;font-weight:800">The linked flow</h2><span class="mu mo" style="font-size:12px">Every step opens its board at 1440 and at 390, light and dark</span></div>
+    <ol style="display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px">
+      <li style="border:1px solid var(--hair);border-radius:10px;padding:12px 14px;display:flex;flex-direction:column;gap:6px;background:var(--raised)"><span class="mo" style="font-weight:700;color:var(--vt)">1 · Learner</span><b>Case [v1], unaided</b><span class="mu" style="font-size:12px">Initial reasoning: two conclusions, each tied to the evidence it relies on.</span><span style="display:flex;gap:10px;flex-wrap:wrap"><a href="RvdL1.dc.html">RVD-01</a><a href="RvdL1Dk.dc.html">Dark</a><a href="RvdP1.dc.html">RVD-11</a><a href="RvdP1Dk.dc.html">Dark</a></span></li>
+      <li style="border:1px solid var(--hair);border-radius:10px;padding:12px 14px;display:flex;flex-direction:column;gap:6px;background:var(--raised)"><span class="mo" style="font-weight:700;color:var(--vt)">2 · Learner</span><b>Corrected evidence, revision</b><span class="mu" style="font-size:12px">Evidence [E1] is corrected in [v2]. One conclusion changes; one stays, supported by [E3].</span><span style="display:flex;gap:10px;flex-wrap:wrap"><a href="RvdL2.dc.html">RVD-02</a><a href="RvdL2Dk.dc.html">Dark</a><a href="RvdP2.dc.html">RVD-12</a><a href="RvdP2Dk.dc.html">Dark</a></span></li>
+      <li style="border:1px solid var(--hair);border-radius:10px;padding:12px 14px;display:flex;flex-direction:column;gap:6px;background:var(--raised)"><span class="mo" style="font-weight:700;color:var(--vt)">3 · Learner</span><b>Submitted, record, later case</b><span class="mu" style="font-size:12px">Completion, mastery and delayed transfer side by side; the fresh case reveals nothing in advance.</span><span style="display:flex;gap:10px;flex-wrap:wrap"><a href="RvdL3.dc.html">RVD-03</a><a href="RvdL3Dk.dc.html">Dark</a><a href="RvdP3.dc.html">RVD-13</a><a href="RvdP3Dk.dc.html">Dark</a></span></li>
+      <li style="border:1px solid var(--hair);border-radius:10px;padding:12px 14px;display:flex;flex-direction:column;gap:6px;background:var(--raised)"><span class="mo" style="font-weight:700;color:var(--vt)">4 · Assessor</span><b>Independent rubric</b><span class="mu" style="font-size:12px">Five criteria rated alone; the other rating is sealed until this one is submitted.</span><span style="display:flex;gap:10px;flex-wrap:wrap"><a href="RvdA1.dc.html">RVD-04</a><a href="RvdA1Dk.dc.html">Dark</a><a href="RvdP4.dc.html">RVD-14</a><a href="RvdP4Dk.dc.html">Dark</a></span></li>
+      <li style="border:1px solid var(--hair);border-radius:10px;padding:12px 14px;display:flex;flex-direction:column;gap:6px;background:var(--raised)"><span class="mo" style="font-weight:700;color:var(--vt)">5 · Assessor</span><b>Reveal and adjudicate</b><span class="mu" style="font-size:12px">Both ratings, the two disagreements, effort, retries and assistance, then one adjudicated score.</span><span style="display:flex;gap:10px;flex-wrap:wrap"><a href="RvdA2.dc.html">RVD-05</a><a href="RvdA2Dk.dc.html">Dark</a><a href="RvdP5.dc.html">RVD-15</a><a href="RvdP5Dk.dc.html">Dark</a></span></li>
+    </ol>
+    <p class="mu" style="font-size:12px">Reference boards: <a href="RvdStates.dc.html">RVD-21 States</a> · <a href="RvdA11y.dc.html">RVD-22 Focus order and screen reader</a> · <a href="RvdHandoff.dc.html">RVD-23 Data contracts and owner questions</a></p>
+  </section>
+
+  <div style="display:grid;grid-template-columns:minmax(0,7fr) minmax(0,5fr);gap:16px;align-items:start">
+    <section class="cd" aria-labelledby="m-vis">
+      <h2 id="m-vis" style="font-size:16px;font-weight:800">Who sees what <span class="dia">◇ #10658</span></h2>
+      <table class="t" style="width:100%">
+        <thead><tr><th scope="col" style="width:31%">Record</th><th scope="col" style="width:23%">Author · Super Admin</th><th scope="col" style="width:23%">Assessor · program admin</th><th scope="col" style="width:23%">Learner</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">Case [v1] and corrected evidence [v2]</th><td>Writes, versions</td><td>Reads the version shown</td><td>Reads [v1]; [v2] after the unaided answer</td></tr>
+          <tr><th scope="row">Unaided answer and each revision</th><td>Hidden</td><td>Reads after submission</td><td>Writes own</td></tr>
+          <tr><th scope="row">Assistance used</th><td>Sets what is permitted</td><td>Reads</td><td>Declares</td></tr>
+          <tr><th scope="row">Own rating</th><td>Hidden</td><td>Writes</td><td>Hidden</td></tr>
+          <tr><th scope="row">The other assessor’s rating</th><td>Hidden</td><td>Sealed until own is submitted</td><td>Hidden</td></tr>
+          <tr><th scope="row">Adjudicated score and reasons</th><td>Reads totals</td><td>Writes (adjudicator)</td><td>Reads after adjudication</td></tr>
+          <tr><th scope="row">Later case content</th><td>Writes</td><td>Reads after it is answered</td><td>Nothing until it opens</td></tr>
+        </tbody>
+      </table>
+    </section>
+    <div style="display:flex;flex-direction:column;gap:16px">
+      <section class="cd" aria-labelledby="m-three">
+        <h2 id="m-three" style="font-size:16px;font-weight:800">Three measures, never merged</h2>
+        <dl style="display:grid;grid-template-columns:120px minmax(0,1fr);gap:8px 12px;font-size:12.5px">
+          <dt style="font-weight:800">Completion</dt><dd class="mu">Lessons finished in the course. Says nothing about skill.</dd>
+          <dt style="font-weight:800">Mastery</dt><dd class="mu">The adjudicated rubric on this case. Incomplete work cannot round up to it.</dd>
+          <dt style="font-weight:800">Delayed transfer</dt><dd class="mu">The same rubric on a fresh case answered later. Missed stays Not observed, never Zero.</dd>
+        </dl>
+      </section>
+      <section class="cd" aria-labelledby="m-key">
+        <h2 id="m-key" style="font-size:16px;font-weight:800">Chip and marker key</h2>
+        <ul style="display:flex;flex-direction:column;gap:8px"><li style="display:grid;grid-template-columns:86px minmax(0,1fr);gap:8px;align-items:start"><span class="eye" style="padding-top:5px">Status</span><span style="display:flex;flex-wrap:wrap;gap:6px"><span class="ch ok">✓ Submitted</span><span class="ch ok">✓ Both ratings in</span><span class="ch vi">⧗ Awaiting two ratings</span><span class="ch vi ds">◐ Sealed</span><span class="ch vi">↺ Resumed</span><span class="ch ok">✓ Met</span><span class="ch am">◔ Incomplete</span><span class="ch dt">○ Not observed</span><span class="ch ds">— Not recorded</span><span class="ch">∅ None</span><span class="ch">∞ No deadline</span></span></li><li style="display:grid;grid-template-columns:86px minmax(0,1fr);gap:8px;align-items:start"><span class="eye" style="padding-top:5px">Comparison</span><span style="display:flex;flex-wrap:wrap;gap:6px"><span class="ch am">▲ Changed</span><span class="ch">= Unchanged</span><span class="ch">= Agree</span><span class="ch am">≠ Differ by 1</span></span></li><li style="display:grid;grid-template-columns:86px minmax(0,1fr);gap:8px;align-items:start"><span class="eye" style="padding-top:5px">Saving</span><span style="display:flex;flex-wrap:wrap;gap:6px"><span class="ch ok">✓ Saved</span><span class="ch ds">… Loading</span><span class="ch ng ds">✕ Not saved</span><span class="ch ng">! Unavailable</span><span class="ch ng db">≋ Unreadable</span><span class="ch dn">⊘ Refused</span><span class="ch am ds">◷ Stale · [age]</span></span></li></ul>
+        <p class="mu" style="font-size:12px"><span class="dia">◇ #n</span> backend work not on main, owned by that issue. <span class="flag">⚑ Q1</span> owner question, option A drawn. Markers are annotations, not product copy.</p>
+      </section>
+    </div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1050}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

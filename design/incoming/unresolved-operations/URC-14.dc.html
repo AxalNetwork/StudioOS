@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Dark · Record verified outcome</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:var(--vt)}a:hover{color:var(--ink)}
+.r{font-family:'Space Grotesk',system-ui,sans-serif;color:var(--ink);background:var(--bg);font-size:13px;line-height:1.45;box-sizing:border-box;-webkit-font-smoothing:antialiased;position:relative;overflow:hidden}.r *{box-sizing:border-box}.r :focus-visible,.r .fv{outline:2px solid var(--vi);outline-offset:2px}.r h1,.r h2,.r h3,.r p,.r ol,.r ul,.r dl,.r dd{margin:0;padding:0}.r ol,.r ul{list-style:none}.r h1{font-size:24px;font-weight:800;letter-spacing:-.02em;line-height:1.2}.r h2{font-size:15px;font-weight:800}.r h3{font-size:13px;font-weight:800}
+.mo{font-family:'Roboto Mono',monospace;font-variant-numeric:tabular-nums}.mu{color:var(--mu)}.nw{white-space:nowrap}.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}.eye{font:700 10px 'Roboto Mono',monospace;letter-spacing:.07em;text-transform:uppercase;color:var(--mu)}.fn{font-size:12px;color:var(--mu);line-height:1.5}
+.sh{display:grid;grid-template-columns:196px minmax(0,1fr) 44px;height:100%}.sd{background:var(--card);border-right:1px solid var(--hair);padding:14px 0;display:flex;flex-direction:column;gap:2px}.lg{padding:4px 16px 12px;display:flex;align-items:center;gap:8px;font-weight:800;font-size:14px}.lgm{width:20px;height:20px;border-radius:6px;background:#7c3aed;flex:none}.nav{display:flex;flex-direction:column;gap:2px}.nav a{display:flex;align-items:center;min-height:34px;padding:0 12px;margin:0 8px;border-radius:9px;font-size:13px;font-weight:600;color:var(--ink);text-decoration:none}.nav a[aria-current]{background:var(--lav);color:var(--vt);font-weight:800}
+.tb{height:52px;flex:none;border-bottom:1px solid var(--hair);background:var(--card);display:flex;align-items:center;justify-content:space-between;padding:0 30px;gap:14px}.srch{display:flex;align-items:center;gap:8px;height:32px;padding:0 12px;border:1px solid var(--hair2);border-radius:7px;width:280px;color:var(--mu)}.srch input{border:0;background:transparent;font:500 12.5px 'Space Grotesk',sans-serif;color:var(--ink);flex:1;min-width:0;padding:0}.srch input::placeholder{color:var(--mu);opacity:1}.bdg{padding:4px 9px;border-radius:999px;font:700 10px 'Roboto Mono',monospace;letter-spacing:.06em;color:#ffffff;background:#881337}.ib{display:grid;place-items:center;width:34px;height:34px;border-radius:9px;border:1px solid var(--hair);background:var(--card);color:var(--ink);padding:0;cursor:pointer}.av{display:grid;place-items:center;width:30px;height:30px;border-radius:999px;border:0;background:var(--raised);color:var(--ink);font:700 10px 'Roboto Mono',monospace;cursor:pointer}
+.sp{border-left:1px solid var(--hair);background:var(--card);display:flex;flex-direction:column;align-items:center;gap:12px;padding:16px 0}.sp button{width:28px;height:28px;border-radius:9px;border:0;padding:0;background:#7c3aed;color:#ffffff;font:800 13px 'Space Grotesk',sans-serif;cursor:pointer}.sp span{writing-mode:vertical-rl;transform:rotate(180deg);font:700 10px 'Roboto Mono',monospace;letter-spacing:.07em;text-transform:uppercase;color:var(--mu)}.mn{min-width:0;display:flex;flex-direction:column}.bd{padding:22px 30px 28px;display:flex;flex-direction:column;gap:16px;min-width:0}
+.card{background:var(--card);border:1px solid var(--hair);border-radius:12px;padding:16px 18px;display:flex;flex-direction:column;gap:12px;min-width:0}.ch{display:flex;justify-content:space-between;align-items:center;gap:8px 12px;flex-wrap:wrap}.box{border:1px solid var(--hair);border-radius:10px;padding:10px 12px;display:flex;flex-direction:column;gap:4px;min-width:0}.big{font:700 24px 'Roboto Mono',monospace;letter-spacing:-.02em;line-height:1.2}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:32px;padding:0 13px;border-radius:9px;font:700 12.5px 'Space Grotesk',sans-serif;white-space:nowrap;border:1px solid var(--hair2);background:var(--card);color:var(--ink);text-decoration:none;cursor:pointer}.btn.p{background:var(--pb);border-color:var(--pb);color:var(--pt)}.btn.t{border-color:transparent;background:transparent;color:var(--vt);padding:0 4px}.btn[aria-disabled="true"]{background:var(--raised);border-style:dashed;color:var(--mu);cursor:not-allowed}.btn.p:hover{color:var(--pt)}
+.c{display:inline-flex;align-items:center;gap:5px;padding:1px 8px;border-radius:999px;font-size:11px;font-weight:700;line-height:1.6;border:1px solid var(--hair2);white-space:nowrap;background:var(--raised);color:var(--ink)}.c.ok{color:var(--pos);background:var(--posBg);border-color:var(--posE)}.c.uk{color:var(--amT);background:transparent;border:1.5px dashed var(--amD)}.c.nr{color:var(--mu);background:transparent;border:1.5px dashed var(--hair2);font-style:italic}.c.un{color:var(--neg);background:var(--negBg);border-color:var(--negE);border-radius:4px}.c.dn{color:var(--ink);background:var(--raised);border:1.5px solid var(--ink)}.c.st{color:var(--amT);background:transparent;border:1.5px dotted var(--amD)}.c.z{color:var(--mu)}.c.es{color:var(--amT);background:var(--amBg);border-color:var(--amE)}.c.rq{color:var(--vt);background:var(--lav);border-color:var(--lavE)}
+.nt{display:flex;gap:10px;align-items:flex-start;padding:11px 13px;border-radius:10px;font-size:12.5px;border:1px solid var(--hair);background:var(--raised)}.nt .ic{width:20px;height:20px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-weight:800;font-size:11px;flex:none;border:1.5px solid currentColor}.nt.am{background:var(--amBg);border-color:var(--amE);color:var(--amT)}.nt.rd{background:var(--negBg);border-color:var(--negE);color:var(--neg)}.nt.gr{background:var(--posBg);border-color:var(--posE);color:var(--pos)}
+.mk{display:inline-flex;font:700 10.5px 'Roboto Mono',monospace;color:var(--mkT);background:var(--mkB);border:1px dashed var(--mkE);border-radius:6px;padding:1px 6px;white-space:nowrap}.q{display:inline-flex;font:700 10.5px 'Roboto Mono',monospace;color:var(--amT);background:var(--amBg);border:1px dashed var(--amD);border-radius:6px;padding:1px 6px;white-space:nowrap}
+.r table{border-collapse:collapse;width:100%;table-layout:fixed}.r th{text-align:left;font:700 10px 'Roboto Mono',monospace;letter-spacing:.07em;text-transform:uppercase;color:var(--mu);padding:8px 10px;border-bottom:1px solid var(--hair);white-space:nowrap}.r td{padding:9px 10px;border-bottom:1px solid var(--hair);vertical-align:top;font-size:12.5px}.r td small{display:block;color:var(--mu);font-size:11.5px}
+label.f{display:flex;flex-direction:column;gap:5px;font-size:12px;font-weight:700}.f input,.f select,.f textarea{min-height:36px;border:1px solid var(--hair2);border-radius:8px;background:var(--card);color:var(--ink);font:500 13px 'Space Grotesk',sans-serif;padding:0 10px}.rdo{display:flex;gap:9px;align-items:flex-start;padding:9px 11px;border:1px solid var(--hair);border-radius:9px;font-size:12.5px}.rdo input{accent-color:var(--vi);margin:2px 0 0}
+</style>
+</helmet>
+<div class="r" style="--bg:#0b1220;--card:#111827;--raised:#1a2332;--ink:#e5e7eb;--mu:#9ca3af;--hair:#273244;--hair2:#3b475c;--vi:#34d399;--vt:#6ee7b7;--lav:rgba(52,211,153,.1);--lavE:rgba(52,211,153,.35);--pos:#34d399;--posBg:rgba(52,211,153,.1);--posE:rgba(52,211,153,.4);--neg:#f87171;--negBg:rgba(248,113,113,.1);--negE:rgba(248,113,113,.45);--amT:#fcd34d;--amBg:rgba(245,158,11,.1);--amE:rgba(245,158,11,.45);--amD:#f59e0b;--dim:rgba(3,7,18,.66);--skel:#1f2937;--pb:#7c3aed;--pt:#ffffff;--mkT:#c4b5fd;--mkB:rgba(167,139,250,.12);--mkE:#a78bfa;width:1440px;height:1000px">
+<div class="sh">
+<aside class="sd"><div class="lg"><span class="lgm" aria-hidden="true"></span>Axal VC</div><span class="eye" style="padding:6px 20px 4px">HQ</span>
+<nav class="nav" aria-label="HQ"><a href="#">Home</a><a href="#">Deals</a><a href="#">Licences</a><a href="#">Programs</a><a href="#">Funds oversight</a><a href="#">Fund admin</a><a href="#">Contracts</a><a href="#">Team</a><a href="#">Revenue</a><a href="#">Content</a><a href="URC-11.dc.html" aria-current="page">Platform</a><a href="#">AI agents</a><a href="#">Integration keys</a><a href="#">Support</a><a href="#">Security</a><a href="#">Settings</a></nav></aside>
+<div class="mn">
+<div class="tb"><label class="srch"><span aria-hidden="true">⌕</span><span class="sr">Search StudioOS</span><input type="search" placeholder="Search StudioOS" /></label><div style="display:flex;align-items:center;gap:12px"><span class="bdg">HQ</span><button type="button" class="ib" aria-label="Notifications"><svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"></path><path d="M13.7 21a2 2 0 0 1-3.4 0"></path></svg></button><button type="button" class="av" aria-label="Account menu, [Iris Chen], Super Admin">IC</button></div></div>
+<main class="bd">
+<p class="eye">Platform › Infrastructure › <a href="URC-11.dc.html">Unresolved operations</a> › <span style="color:var(--ink)">[PR-0192]</span></p>
+<header style="display:flex;justify-content:space-between;align-items:flex-end;gap:16px">
+<div style="display:flex;flex-direction:column;gap:6px"><span class="eye">Case · Packet release</span><h1 class="mo">[PR-0192]</h1><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span class="c uk">? Outcome unknown</span><span class="c rq" style="border:1.5px solid var(--vi)">⇣ Evidence received</span><span class="c">Case revision 4</span><span class="fn mo">age 2 d 4 h</span></div></div>
+<div style="display:flex;gap:8px"><a href="URC-15.dc.html" class="btn">Escalate</a><a href="URC-13.dc.html" class="btn">Request evidence</a><a href="URC-14.dc.html" class="btn p fv">Record verified outcome</a></div>
+</header>
+<div style="display:grid;grid-template-columns:660px minmax(0,1fr);gap:14px;align-items:start">
+<section class="card" aria-labelledby="cmp">
+<div class="ch"><h2 id="cmp">Receipt comparison</h2><span class="c ok">✓ Key and digest match</span></div>
+<table><caption class="sr">Receipts for [PR-0192] compared with the local record, case revision 4</caption>
+<colgroup><col style="width:108px"><col><col><col></colgroup>
+<thead><tr><th scope="col">Field</th><th scope="col">Local record · D1</th><th scope="col">Provider · 2 receipts</th><th scope="col">Independent receipt</th></tr></thead>
+<tbody>
+<tr><th scope="row" style="font:600 12.5px 'Space Grotesk',sans-serif;text-transform:none;letter-spacing:0;color:var(--ink)">Status</th><td><span class="c ok">✓ Dispatched</span></td><td><span class="c ok">✓ Delivered</span></td><td><span class="c ok">✓ Acknowledged</span></td></tr>
+<tr><th scope="row" style="font:600 12.5px 'Space Grotesk',sans-serif;text-transform:none;letter-spacing:0;color:var(--ink)">Operation key</th><td class="mo">[··a91f]</td><td class="mo">[··a91f] ✓ <small>both receipts</small></td><td class="mo">[··a91f] ✓</td></tr>
+<tr><th scope="row" style="font:600 12.5px 'Space Grotesk',sans-serif;text-transform:none;letter-spacing:0;color:var(--ink)">Packet digest</th><td class="mo">[sha256 ··9c2e]</td><td class="mo">[··9c2e] ✓</td><td class="mo">[··9c2e] ✓</td></tr>
+<tr><th scope="row" style="font:600 12.5px 'Space Grotesk',sans-serif;text-transform:none;letter-spacing:0;color:var(--ink)">Recipient</th><td class="mo">[investor ··07]</td><td class="mo">[investor ··07] ✓</td><td class="mo">[investor ··07] ✓</td></tr>
+<tr><th scope="row" style="font:600 12.5px 'Space Grotesk',sans-serif;text-transform:none;letter-spacing:0;color:var(--ink)">Receipt</th><td class="mo nw">10:02:14 UTC</td><td class="mo">[rcpt ··11] 10:02:15<small class="mo">[rcpt ··12] 10:03:15 · duplicate</small></td><td class="mo">[ack ··e4] 10:09:02</td></tr>
+</tbody></table>
+<p class="fn">All times [16 Dec 2026] UTC. All three receipts carry key <span class="mo">[··a91f]</span>, so they settle once.</p>
+</section>
+<section class="card" aria-labelledby="seq">
+<div class="ch"><h2 id="seq">Event sequence</h2><span class="c">Redacted</span></div>
+<ol style="display:flex;flex-direction:column">
+<li style="display:grid;grid-template-columns:24px minmax(0,1fr);gap:10px;padding:8px 0;border-bottom:1px solid var(--hair)"><span class="mo" style="width:22px;height:22px;border-radius:50%;border:1.5px solid var(--pos);color:var(--pos);display:grid;place-items:center;font-size:11px;font-weight:700">1</span><div class="ch"><h3>Approved</h3><span class="c ok">✓ Recorded</span></div></li>
+<li style="display:grid;grid-template-columns:24px minmax(0,1fr);gap:10px;padding:8px 0;border-bottom:1px solid var(--hair)"><span class="mo" style="width:22px;height:22px;border-radius:50%;border:1.5px solid var(--pos);color:var(--pos);display:grid;place-items:center;font-size:11px;font-weight:700">2</span><div class="ch"><h3>Locally committed</h3><span class="c ok">✓ Recorded</span></div></li>
+<li style="display:grid;grid-template-columns:24px minmax(0,1fr);gap:10px;padding:8px 0;border-bottom:1px solid var(--hair)"><span class="mo" style="width:22px;height:22px;border-radius:50%;border:1.5px solid var(--pos);color:var(--pos);display:grid;place-items:center;font-size:11px;font-weight:700">3</span><div class="ch"><h3>Dispatched</h3><span class="c ok">✓ Recorded</span></div></li>
+<li style="display:grid;grid-template-columns:24px minmax(0,1fr);gap:10px;padding:8px 0;border-bottom:1px solid var(--hair)"><span class="mo" style="width:22px;height:22px;border-radius:50%;border:1.5px solid var(--pos);color:var(--pos);display:grid;place-items:center;font-size:11px;font-weight:700">4</span><div style="display:flex;flex-direction:column;gap:3px"><div class="ch"><h3>Provider-confirmed</h3><span class="c ok">✓ Recorded</span></div><span class="fn mo">2 receipts, same key · counted once</span></div></li>
+<li style="display:grid;grid-template-columns:24px minmax(0,1fr);gap:10px;padding:8px 0"><span class="mo" style="width:22px;height:22px;border-radius:50%;border:1.5px dashed var(--vi);color:var(--vt);display:grid;place-items:center;font-size:11px;font-weight:700">5</span><div style="display:flex;flex-direction:column;gap:3px"><div class="ch"><h3>Independently verified</h3><span class="c rq" style="border:1.5px solid var(--vi)">⇣ Received</span></div><span class="fn">Becomes Recorded only when an operator records the outcome.</span></div></li>
+</ol>
+</section>
+</div>
+<section class="card" aria-labelledby="hist">
+<div class="ch"><h2 id="hist">Reconciliation history</h2><span class="fn">Super Admins only · every entry names who and when</span></div>
+<ol class="fn" style="display:flex;flex-direction:column;gap:6px;color:var(--ink)">
+<li style="display:grid;grid-template-columns:60px 190px 140px minmax(0,1fr);gap:10px"><span class="mo">rev 4</span><span class="mo nw">[18 Dec 2026] 14:26 UTC</span><b>System</b><span>Evidence received: <span class="mo">[rcpt ··11]</span>, <span class="mo">[rcpt ··12]</span>, <span class="mo">[ack ··e4]</span>.</span></li>
+<li style="display:grid;grid-template-columns:60px 190px 140px minmax(0,1fr);gap:10px"><span class="mo">rev 3</span><span class="mo nw">[18 Dec 2026] 14:24 UTC</span><b>[Iris Chen]</b><span>Evidence requested · <span class="mo">[evidence_for_unknown_outcome]</span> · [EVR-2291], dated [18 Dec 2026].</span></li>
+<li style="display:grid;grid-template-columns:60px 190px 140px minmax(0,1fr);gap:10px"><span class="mo">rev 2</span><span class="mo nw">[17 Dec 2026] 03:10 UTC</span><b>[Noor Haddad]</b><span>Restore check: the local row still reads Dispatched.</span></li>
+</ol>
+</section>
+</main>
+</div>
+<aside class="sp" aria-label="Eadwyn"><button type="button" aria-label="Open Eadwyn" aria-expanded="false">E</button><span aria-hidden="true">Eadwyn</span></aside>
+</div>
+<div aria-hidden="true" style="position:absolute;inset:0;background:var(--dim)"></div>
+<section role="dialog" aria-modal="true" aria-labelledby="roh" style="position:absolute;top:0;right:0;bottom:0;width:520px;background:var(--card);border-left:1px solid var(--hair);box-shadow:0 10px 40px rgba(24,24,27,.18);display:flex;flex-direction:column">
+<header style="padding:18px 22px;border-bottom:1px solid var(--hair);display:flex;justify-content:space-between;align-items:flex-start;gap:12px"><div style="display:flex;flex-direction:column;gap:4px"><h2 id="roh" style="font-size:16px">Record verified outcome · <span class="mo">[PR-0192]</span></h2><p class="fn">Records what the receipts show. The release itself is not touched.</p><span class="c" style="align-self:flex-start">Based on case revision 4</span></div><a href="URC-12.dc.html" class="ib" aria-label="Close" style="text-decoration:none">×</a></header>
+<div style="padding:18px 22px;display:flex;flex-direction:column;gap:14px;flex:1">
+<fieldset style="border:0;margin:0;padding:0;display:flex;flex-direction:column;gap:8px"><legend style="font-size:12px;font-weight:700;padding:0;margin-bottom:8px">Verified outcome</legend>
+<label class="rdo fv" style="border-color:var(--vi)"><input type="radio" name="o" checked /><span><b>Delivered once</b><span class="fn" style="display:block">Provider and independent receipts match the local key and digest.</span></span></label>
+<label class="rdo"><input type="radio" name="o" /><span><b>Not delivered</b><span class="fn" style="display:block">A receipt shows the release never reached the recipient.</span></span></label>
+</fieldset>
+<label class="f">Reason code<select><option>[provider_and_independent_match]</option></select><span class="fn mo" style="font-weight:500">Permitted codes only. <span class="q">⚑ Q3 · the code list</span></span></label>
+<div style="display:grid;grid-template-columns:minmax(0,1fr) 170px;gap:12px"><label class="f">Reference<input type="text" value="[EVR-2291]" /></label><label class="f">Dated<input type="text" value="[18 Dec 2026]" /></label></div>
+<div class="box" style="gap:6px"><span class="eye">This records</span><p style="font-size:12.5px"><b>One settlement</b> for key <span class="mo">[··a91f]</span>: 2 provider receipts and 1 independent receipt. Stage 5 becomes Independently verified.</p><p class="fn">Members see only their own safe status, never this history.</p></div>
+<div class="nt am"><span class="ic" aria-hidden="true">!</span><p><b>Revision check.</b> If someone records revision 5 first, yours is not applied and you see both side by side.</p></div>
+<span class="mk" style="align-self:flex-start">◇ #10662 · record outcome, D1 revision check</span>
+</div>
+<footer style="padding:14px 22px;border-top:1px solid var(--hair);display:flex;justify-content:flex-end;gap:8px"><a href="URC-12.dc.html" class="btn">Cancel</a><a href="URC-16.dc.html" class="btn p">Record outcome</a></footer>
+</section>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1000}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

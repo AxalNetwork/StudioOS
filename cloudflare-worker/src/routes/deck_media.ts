@@ -6,6 +6,7 @@
  *   GET  /api/decks/videos/:uid/file         the bytes, with Range for the player
  *   POST /api/decks/:id/paste                { from_deck_id, card_uids }: the cards, as a save keeps them
  *   GET  /api/decks/:id/button-clicks        the founder's read: clicks and viewers per button
+ *                                            (D9790: and by investor and by period, below)
  *
  * The viewer's click is `POST /api/decks/share/:token/click` in
  * `deck_share_actions.ts`, beside the link's other actions.
@@ -23,6 +24,16 @@
  * notes. From another venture, an image keeps its address and loses its
  * `image_id`, which names the other venture's store. Nothing is saved: the
  * editor places the cards, and the founder saves the version.
+ *
+ * D9790 (#9790) — CLICKS BY INVESTOR AND BY PERIOD. The same rows the per-button
+ * read counts (`deck_share_conversions`, type `button_click`, a ref), grouped
+ * two more ways, so each adds up to `total_clicks`:
+ *   by_investor  one row per link (one link per investor, D1565), with its
+ *                prospect and the label the founder gave; a click with no link
+ *                is the `link_id: null` row. Each row lists its buttons.
+ *   by_period    `?period=day` (default) or `week` (ISO weeks, starting
+ *                Monday, keyed by that Monday). At most the latest 90 days or
+ *                26 weeks are listed; every older click is in `earlier`.
  */
 import { Hono } from 'hono';
 import type { Env, User } from '../types';
@@ -169,21 +180,79 @@ deckMedia.post('/:id{[0-9]+}/paste', async (c) => {
   return c.json({ cards, missing });
 });
 
+/** D9790: how many periods `by_period` lists before the rest go into `earlier`. */
+export const CLICK_PERIODS = { day: 90, week: 26 } as const;
+const buttonOf = (ref: string) => { const [card_uid, block_id] = String(ref).split(':'); return { card_uid: card_uid || null, block_id: block_id || null }; };
+
 deckMedia.get('/:id{[0-9]+}/button-clicks', async (c) => {
   const user = await requireAuth(c);
   const got = await deckFor(c, user, Number(c.req.param('id')), false);
   if ('refused' in got) return got.refused;
-  const rows = await c.env.DB.prepare(
-    `SELECT ref_id, COUNT(*) AS clicks, COUNT(DISTINCT view_id) AS viewers
-       FROM deck_share_conversions
-      WHERE deck_id = ? AND type = 'button_click' AND ref_id IS NOT NULL
-      GROUP BY ref_id ORDER BY clicks DESC LIMIT 200`,
-  ).bind(got.deck.id).all<{ ref_id: string; clicks: number; viewers: number }>().catch(() => null);
-  if (!rows || !Array.isArray(rows.results)) return refuse(c, 503, { code: 'clicks_unreadable', message: 'Button clicks could not be read. Try again.' });
-  return c.json({ buttons: rows.results.map((r) => {
-    const [card_uid, block_id] = String(r.ref_id).split(':');
-    return { card_uid: card_uid || null, block_id: block_id || null, clicks: Number(r.clicks), viewers: Number(r.viewers) };
-  }) });
+  const unit: 'day' | 'week' = c.req.query('period') === 'week' ? 'week' : 'day';
+  const limit = CLICK_PERIODS[unit];
+  const db = c.env.DB;
+  let read: [any, any, any, any] | null = null;
+  try {
+    read = await Promise.all([
+      db.prepare(
+        `SELECT ref_id, COUNT(*) AS clicks, COUNT(DISTINCT view_id) AS viewers
+           FROM deck_share_conversions
+          WHERE deck_id = ? AND type = 'button_click' AND ref_id IS NOT NULL
+          GROUP BY ref_id ORDER BY clicks DESC LIMIT 200`,
+      ).bind(got.deck.id).all<{ ref_id: string; clicks: number; viewers: number }>(),
+      db.prepare(
+        `SELECT COUNT(*) AS n FROM deck_share_conversions WHERE deck_id = ? AND type = 'button_click' AND ref_id IS NOT NULL`,
+      ).bind(got.deck.id).first<{ n: number }>(),
+      db.prepare(
+        `SELECT x.share_token_id AS link_id, x.ref_id, COUNT(*) AS clicks,
+                t.prospect_id, p.name AS prospect_name, p.firm AS prospect_firm, t.investor_label
+           FROM deck_share_conversions x
+           LEFT JOIN pitch_deck_share_tokens t ON t.id = x.share_token_id
+           LEFT JOIN raise_prospects p ON p.id = t.prospect_id
+          WHERE x.deck_id = ? AND x.type = 'button_click' AND x.ref_id IS NOT NULL
+          GROUP BY x.share_token_id, x.ref_id ORDER BY x.share_token_id, clicks DESC`,
+      ).bind(got.deck.id).all<any>(),
+      // A week is keyed by its Monday: `weekday 0` moves to that week's Sunday (or stays on one), less six days.
+      (unit === 'week'
+        ? db.prepare(
+          `SELECT date(created_at, 'weekday 0', '-6 days') AS period, COUNT(*) AS clicks FROM deck_share_conversions
+            WHERE deck_id = ? AND type = 'button_click' AND ref_id IS NOT NULL
+            GROUP BY period ORDER BY period DESC LIMIT ?`,
+        )
+        : db.prepare(
+          `SELECT date(created_at) AS period, COUNT(*) AS clicks FROM deck_share_conversions
+            WHERE deck_id = ? AND type = 'button_click' AND ref_id IS NOT NULL
+            GROUP BY period ORDER BY period DESC LIMIT ?`,
+        )).bind(got.deck.id, limit).all<{ period: string | null; clicks: number }>(),
+    ]);
+  } catch { read = null; }
+  if (!read || !Array.isArray(read[0]?.results) || !Array.isArray(read[2]?.results) || !Array.isArray(read[3]?.results)) {
+    return refuse(c, 503, { code: 'clicks_unreadable', message: 'Button clicks could not be read. Try again.' });
+  }
+  const [buttons, total, byLink, byPeriod] = read;
+  const totalClicks = Number(total?.n ?? 0);
+  const investors = new Map<string, any>();
+  for (const r of byLink.results) {
+    const key = r.link_id == null ? 'none' : String(r.link_id);
+    const row = investors.get(key) ?? {
+      link_id: r.link_id == null ? null : Number(r.link_id),
+      prospect_id: r.prospect_id == null ? null : Number(r.prospect_id),
+      investor: r.link_id == null ? null : { label: r.prospect_name || r.investor_label || null, fund: r.prospect_firm || null },
+      clicks: 0, buttons: [] as any[],
+    };
+    row.clicks += Number(r.clicks);
+    row.buttons.push({ ...buttonOf(r.ref_id), clicks: Number(r.clicks) });
+    investors.set(key, row);
+  }
+  const periods = byPeriod.results.map((r: any) => ({ period: r.period ?? null, clicks: Number(r.clicks) }));
+  const listed = periods.reduce((a: number, p: any) => a + p.clicks, 0);
+  return c.json({
+    buttons: buttons.results.map((r: any) => ({ ...buttonOf(r.ref_id), clicks: Number(r.clicks), viewers: Number(r.viewers) })),
+    total_clicks: totalClicks,
+    // Most clicks first; ties by link, a click with no link last.
+    by_investor: [...investors.values()].sort((a, b) => b.clicks - a.clicks || (a.link_id ?? Infinity) - (b.link_id ?? Infinity)),
+    by_period: { unit, periods, earlier: Math.max(0, totalClicks - listed) },
+  });
 });
 
 export const mount: RouteMount = { path: '/api/decks', router: deckMedia, before: [decks] };

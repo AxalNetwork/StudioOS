@@ -111,13 +111,13 @@ function flaky(DB: any, matches: (sql: string) => boolean, timesToFail = 1) {
     prepare(sql: string) {
       const real = DB.prepare(sql);
       if (!matches(sql)) return real;
-      const api: any = {
-        bind(...a: any[]) { real.bind(...a); return api; },
+      const make = (real: any): any => { const api: any = {
+        bind(...a: any[]) { return make(real.bind(...a)); },
         all: async () => { if (left > 0) { left -= 1; throw new Error('injected failure'); } return real.all(); },
         first: async (c?: string) => { if (left > 0) { left -= 1; throw new Error('injected failure'); } return real.first(c); },
         run: async () => { if (left > 0) { left -= 1; throw new Error('injected failure'); } return real.run(); },
       };
-      return api;
+      return api; }; return make(real);
     },
     batch: (stmts: any[]) => DB.batch(stmts),
     exec: (sql: string) => DB.exec(sql),

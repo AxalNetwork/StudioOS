@@ -8,7 +8,7 @@
  * the pills here are the posting's own `employment_type`, and the search,
  * level and remote filters this page already had stay beside them.
  */
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Briefcase, Search } from 'lucide-react';
 import SitePage from '../../components/site/SitePage';
@@ -21,6 +21,24 @@ import {
   JOBS_COPY, JOB_TYPE_FILTERS, EMPLOYMENT_LABELS, SENIORITY_LABELS, avatarTone, companyInitials, jobGeo,
 } from '../../lib/siteNetwork2';
 import '../site/network2.css';
+
+/**
+ * #10389 (D10389): one page of the public feed. The Worker's default and the
+ * size of each "Show more" step; the Worker caps a page at 100.
+ */
+export const JOBS_PAGE_SIZE = 20;
+
+/** "1 open role" / "21 open roles", from the feed's `total`, never from the rows loaded. */
+export function rolesCountLine(total) {
+  if (!Number.isFinite(total)) return '';
+  return `${total} open ${total === 1 ? 'role' : 'roles'}`;
+}
+
+/** Appends a page to the rows shown, keeping the first copy of a posting that moved between pages. */
+export function appendPage(shown, page) {
+  const seen = new Set(shown.map((j) => j.id));
+  return [...shown, ...page.filter((j) => !seen.has(j.id))];
+}
 
 /** Where "Post a role" goes: the job editor, behind sign-in (the founder workspace's own "Post a role"). */
 export const POST_ROLE_HREF = '/jobs/new';
@@ -62,39 +80,79 @@ export default function PublicJobsPage() {
   const { user } = useAuth() || {};
   const postRole = postRoleAction(user);
   const [jobs, setJobs] = useState([]);
+  const [total, setTotal] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState('');
+  const [moreError, setMoreError] = useState('');
   const [q, setQ] = useState('');
   const [employmentType, setEmploymentType] = useState('');
   const [seniority, setSeniority] = useState('');
   const [remoteOnly, setRemoteOnly] = useState(false);
+  // #10389: every request takes a number; only the newest one may change the
+  // list, the count or the loading and error lines. A slow answer for an
+  // earlier search or filter, or a "Show more" sent before the filter changed,
+  // is dropped.
+  const latest = useRef(0);
+
+  const filters = useCallback(() => ({
+    q: q.trim() || undefined,
+    employment_type: employmentType || undefined,
+    seniority: seniority || undefined,
+    remote: remoteOnly || undefined,
+  }), [q, employmentType, seniority, remoteOnly]);
 
   useEffect(() => {
-    let cancelled = false;
+    const seq = ++latest.current;
     const load = async () => {
       setLoading(true);
+      setLoadingMore(false);
       setError('');
+      setMoreError('');
       try {
-        const res = await jobsPublic.list({
-          q: q.trim() || undefined,
-          employment_type: employmentType || undefined,
-          seniority: seniority || undefined,
-          remote: remoteOnly || undefined,
-        });
-        if (!cancelled) setJobs(Array.isArray(res?.jobs) ? res.jobs : []);
+        const res = await jobsPublic.list({ ...filters(), limit: JOBS_PAGE_SIZE, offset: 0 });
+        if (seq !== latest.current) return;
+        const page = Array.isArray(res?.jobs) ? res.jobs : [];
+        setJobs(page);
+        setTotal(Number.isFinite(res?.total) ? res.total : null);
       } catch (e) {
-        if (!cancelled) {
-          setError('Could not load open roles. Please try again.');
-          reportError('PublicJobsPage:load', e);
-        }
+        if (seq !== latest.current) return;
+        setJobs([]);
+        setTotal(null);
+        setError('Could not load open roles. Please try again.');
+        reportError('PublicJobsPage:load', e);
       } finally {
-        if (!cancelled) setLoading(false);
+        if (seq === latest.current) setLoading(false);
       }
     };
-    // Debounce the free-text search; filters apply immediately.
+    // Debounce the free-text search; filters apply immediately. A change
+    // always starts again from the first page.
     const t = setTimeout(load, q ? 300 : 0);
-    return () => { cancelled = true; clearTimeout(t); };
-  }, [q, employmentType, seniority, remoteOnly]);
+    return () => { clearTimeout(t); };
+  }, [filters, q]);
+
+  const showMore = async () => {
+    const seq = ++latest.current;
+    setLoadingMore(true);
+    setMoreError('');
+    try {
+      const res = await jobsPublic.list({ ...filters(), limit: JOBS_PAGE_SIZE, offset: jobs.length });
+      if (seq !== latest.current) return;
+      const page = Array.isArray(res?.jobs) ? res.jobs : [];
+      setJobs((shown) => appendPage(shown, page));
+      if (Number.isFinite(res?.total)) setTotal(res.total);
+      // An empty page before `total` was reached means the feed shrank: stop offering more.
+      if (page.length === 0) setTotal((t) => (Number.isFinite(t) ? Math.min(t, jobs.length) : t));
+    } catch (e) {
+      if (seq !== latest.current) return;
+      setMoreError('Could not load more roles. Try again.');
+      reportError('PublicJobsPage:more', e);
+    } finally {
+      if (seq === latest.current) setLoadingMore(false);
+    }
+  };
+
+  const hasMore = Number.isFinite(total) && jobs.length < total;
 
   const hasFilters = q || employmentType || seniority || remoteOnly;
 
@@ -152,9 +210,26 @@ export default function PublicJobsPage() {
         ) : jobs.length === 0 ? (
           <EmptyNote>{hasFilters ? 'No open roles match these filters.' : 'No open roles right now.'}</EmptyNote>
         ) : (
-          <ul className="ax-n2-list">
-            {jobs.map((job) => <li key={job.id}><JobRow job={job} /></li>)}
-          </ul>
+          <>
+            {Number.isFinite(total) && <p className="ax-n2-count" data-testid="jobs-count">{rolesCountLine(total)}</p>}
+            <ul className="ax-n2-list">
+              {jobs.map((job) => <li key={job.id}><JobRow job={job} /></li>)}
+            </ul>
+            {moreError && <p role="alert" className="ax-n2-alert">{moreError}</p>}
+            {hasMore && (
+              <div className="ax-n2-more">
+                <button
+                  type="button"
+                  disabled={loadingMore}
+                  onClick={showMore}
+                  className="ax-btn ax-btn-md ax-btn-quiet"
+                  data-testid="jobs-show-more"
+                >
+                  {loadingMore ? 'Loading…' : 'Show more roles'}
+                </button>
+              </div>
+            )}
+          </>
         )}
 
         <section className="ax-n2-band" aria-labelledby="ax-n2-post">
