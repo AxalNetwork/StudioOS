@@ -2,115 +2,147 @@
 <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
 <style>
 body{margin:0;background:#121117}
-a{color:var(--vt)} a:hover{color:var(--vi)}
-.card{background:var(--card);border:1px solid var(--hair);border-radius:12px;padding:16px 18px;display:flex;flex-direction:column;gap:12px}
-.btn{min-height:32px;border-radius:9px;padding:0 13px;font:700 12.5px 'Space Grotesk',sans-serif;border:1px solid var(--hair2);background:var(--card);color:var(--ink);display:inline-flex;align-items:center;justify-content:center;gap:6px;cursor:pointer;white-space:nowrap;box-sizing:border-box}
-.btn.p{background:#7c3aed;border-color:#7c3aed;color:#fff}
+a{color:var(--vt);text-decoration:none}
+a:hover{text-decoration:underline}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:32px;padding:0 13px;border-radius:9px;font:700 12.5px 'Space Grotesk',system-ui,sans-serif;border:1px solid var(--hair2);background:var(--card);color:var(--ink);cursor:pointer}
+.btn.p{background:#7c3aed;border-color:#7c3aed;color:#fff}.btn.t{background:transparent;border-color:transparent;color:var(--vt);padding:0 6px}
 .btn.d{background:#b91c1c;border-color:#b91c1c;color:#fff}
-.tag{display:inline-flex;align-items:center;gap:5px;padding:1px 8px;border-radius:999px;font-size:11px;font-weight:700;border:1px solid var(--hair2);white-space:nowrap;line-height:16px}
-.tag.ok{background:var(--posBg);border-color:var(--posE);color:var(--pos)}
-.tag.ch{background:var(--amBg);border-color:var(--amE);color:var(--amT)}
-.tag.ro{background:var(--raised);color:var(--ink)}
-.eye{font:600 10.5px 'Roboto Mono',monospace;letter-spacing:.06em;text-transform:uppercase;color:var(--mu)}
-.mono{font-family:'Roboto Mono',monospace;font-variant-numeric:tabular-nums}
-.row{display:flex;align-items:center;gap:10px;padding:10px 0;border-top:1px solid var(--hair)}
-.hd{display:flex;align-items:center;justify-content:space-between;gap:10px}
-.hd h2{margin:0;font-size:15px;font-weight:800}
-.nv{min-height:34px;border-radius:9px;display:flex;align-items:center;padding:0 10px;font-size:13px;font-weight:600;color:var(--mu);text-decoration:none}
-.pt h3{margin:0;font-size:13.5px;font-weight:800;display:flex;gap:8px;align-items:baseline}
-.pt h3 i{font:700 11px 'Roboto Mono',monospace;color:var(--vt);font-style:normal;width:16px}
-.pt p{margin:4px 0 0 24px;font-size:12.5px;line-height:1.5;color:var(--mu)}
-.pk{display:flex;align-items:center;gap:10px;min-height:36px;padding:0 10px;font-size:13px;border-radius:6px}
+.hd{display:flex;align-items:center;justify-content:space-between;gap:10px}.hd h2{margin:0;font-size:15px;font-weight:800}
+.card{background:var(--card);border:1px solid var(--hair);border-radius:12px;padding:16px 18px;display:flex;flex-direction:column;gap:12px}
+.tag{display:inline-flex;align-items:center;gap:5px;padding:1px 8px;border-radius:999px;font-size:11px;font-weight:700;border:1px solid var(--hair2);white-space:nowrap}
+.tag.ok{background:var(--posBg);border-color:var(--posE);color:var(--pos)}.tag.ch{background:var(--amBg);border-color:var(--amE);color:var(--amT)}
+.tag.ro{background:var(--raised);border-color:var(--hair2);color:var(--ink)}
+.eye{font:700 10.5px 'Roboto Mono',monospace;letter-spacing:.08em;text-transform:uppercase;color:var(--mu)}
+.mono{font-family:'Roboto Mono',monospace;font-variant-numeric:tabular-nums}.mu{color:var(--mu)}
+.nav a{display:flex;align-items:center;min-height:34px;padding:0 10px;border-radius:9px;font-size:13px;font-weight:600;color:var(--ink)}
+.secs a{display:grid;grid-template-columns:22px 1fr;gap:8px;align-items:center;padding:8px 12px;border-bottom:1px solid var(--hair);font-size:12.5px;font-weight:600;color:var(--ink);min-height:40px;box-sizing:border-box}
+.secs i{display:grid;place-items:center;width:20px;height:20px;border-radius:999px;border:1px solid var(--hair2);font:700 10px 'Roboto Mono',monospace;font-style:normal;color:var(--mu)}
+.part h3{margin:0;font-size:13px;font-weight:800;display:flex;gap:8px;align-items:center}
+.part p{margin:4px 0 0 28px;font-size:12.5px;line-height:1.5}
+.row{border:1px solid var(--hair);border-radius:10px;padding:10px 12px;display:flex;flex-direction:column;gap:4px;font-size:12.5px}
 </style>
 </helmet>
-<div style="--bg:#121117;--card:#1b1a22;--raised:#22212b;--ink:#f4f3f7;--mu:#aaa4b6;--hair:#2e2c38;--hair2:#3d3a49;--vi:#a78bfa;--vt:#c4b5fd;--lav:#2a2440;--lavE:#4c3d80;--pos:#34d399;--posBg:#0f2a22;--posE:#1f5c47;--neg:#f87171;--negBg:#2e1416;--negE:#6b2a2e;--amT:#fbbf24;--amBg:#2b2210;--amE:#7a5a14;--amD:#f59e0b;--skel:#2e2c38;width:1440px;height:1840px;overflow:hidden;background:var(--bg);color:var(--ink);font-family:'Space Grotesk',system-ui,sans-serif;font-variant-numeric:tabular-nums;display:flex;flex-direction:column">
+<div style="--bg:#121117;--card:#1b1a22;--raised:#22212b;--ink:#f4f3f7;--mu:#aaa4b6;--hair:#2e2c38;--hair2:#3d3a49;--vi:#a78bfa;--vt:#c4b5fd;--lav:#2a2440;--lavE:#4c3d80;--pos:#34d399;--posBg:#0f2a22;--posE:#1f5c47;--neg:#f87171;--negBg:#2e1416;--negE:#6b2a2e;--amT:#fbbf24;--amBg:#2b2210;--amE:#7a5a14;--amD:#f59e0b;--skel:#2e2c38;width:1440px;height:2000px;overflow:hidden;background:var(--bg);color:var(--ink);font-family:'Space Grotesk',system-ui,sans-serif;font-size:13px;font-variant-numeric:tabular-nums;display:flex;flex-direction:column;box-sizing:border-box">
 
 <!-- RST-26 on dark -->
-<div style="display:grid;grid-template-columns:196px 1fr 44px;height:1480px;border-bottom:1px solid var(--hair2)">
-<aside style="background:var(--card);border-right:1px solid var(--hair);padding:16px 12px;display:flex;flex-direction:column;gap:4px">
-<div style="display:flex;align-items:center;gap:8px;font-weight:800;font-size:15px;padding:0 6px 14px"><span aria-hidden="true" style="width:20px;height:20px;border-radius:6px;background:#7c3aed"></span>StudioOS</div>
-<span class="eye" style="padding:4px 10px">Workspace</span>
-<nav aria-label="Workspace" style="display:flex;flex-direction:column;gap:2px">
-<a class="nv" href="#">Home</a><a class="nv" href="#">Spin-Out Lab</a><a class="nv" href="#">Validate</a><a class="nv" href="#">Build</a><a class="nv" href="#">Raise</a><a class="nv" href="#">Grow</a><a class="nv" href="#">Network</a><a class="nv" href="#" style="color:var(--ink);font-weight:800">Research</a>
-<div style="margin-left:12px;border-left:1px solid var(--hair);padding-left:6px;display:flex;flex-direction:column;gap:2px">
-<a class="nv" href="#">Overview</a><a class="nv" href="#" aria-current="page" style="background:var(--lav);color:var(--vt);font-weight:800">My Research</a><a class="nv" href="#">Markets</a><a class="nv" href="#">Companies</a><a class="nv" href="#">Funds</a><a class="nv" href="#">Library</a><a class="nv" href="#">Ask</a>
-</div>
-</nav>
-</aside>
-<div style="display:flex;flex-direction:column;min-width:0">
-<div style="height:52px;flex:none;display:flex;align-items:center;justify-content:space-between;padding:0 30px;border-bottom:1px solid var(--hair);background:var(--card)">
-<label for="srchE" style="width:280px;height:34px;box-sizing:border-box;border:1px solid var(--hair2);border-radius:8px;display:flex;align-items:center;gap:8px;padding:0 10px;color:var(--mu);font-size:12.5px"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="7" cy="7" r="5"/><path d="M11 11l3 3"/></svg><input id="srchE" placeholder="Search StudioOS" aria-label="Search StudioOS" style="border:0;background:transparent;color:var(--ink);font:inherit;outline:none;flex:1"></label>
-<div style="display:flex;align-items:center;gap:12px"><span class="mono" style="font-size:10.5px;font-weight:700;border:1px solid var(--hair2);border-radius:6px;padding:2px 7px;color:var(--mu)">[Polar Freight]</span><span role="img" aria-label="Account, [Founder A]" style="width:30px;height:30px;border-radius:50%;background:var(--lav);color:var(--vt);display:inline-flex;align-items:center;justify-content:center;font-size:11.5px;font-weight:800">FA</span></div>
-</div>
-<main style="padding:24px 30px;display:flex;flex-direction:column;gap:16px">
-<div style="font-size:12px;color:var(--mu)"><a href="#">Research</a> / <a href="#">My Research</a> / <b style="color:var(--ink)">[Market study: Cold-chain sensors, EU]</b></div>
-<div style="display:flex;justify-content:space-between;align-items:flex-start"><div><h1 style="margin:0;font-size:24px;font-weight:800;letter-spacing:-.02em">[Market study: Cold-chain sensors, EU]</h1><div style="font-size:13px;color:var(--mu);margin-top:4px">Market study · Linked venture [Polar Freight] · Report and monitoring</div></div><button type="button" class="btn">Add evidence</button></div>
-<nav aria-label="Project" style="display:flex;gap:4px;border-bottom:1px solid var(--hair)"><a href="#" class="nv" style="border-radius:0">Overview</a><a href="#" class="nv" style="border-radius:0">Evidence</a><a href="#" class="nv" style="border-radius:0">Findings</a><a href="#" class="nv" style="border-radius:0">Brief</a><a href="#" class="nv" aria-current="page" style="border-radius:0;color:var(--vt);font-weight:800;border-bottom:2px solid var(--vi)">Report</a></nav>
-<div style="display:grid;grid-template-columns:minmax(0,1fr) 400px;gap:16px;align-items:start">
+<div style="height:1660px;flex:none;overflow:hidden;display:grid;grid-template-columns:196px 1fr 240px;border-bottom:1px solid var(--hair2)">
 
-<article class="card" aria-label="Report version [2]" style="gap:14px">
-<div class="hd"><span class="eye">Version [2] · frozen</span><span class="mono" style="font-size:11.5px;color:var(--mu)">Taken by [Founder A] on [10 Nov 2026]</span></div>
-<h2 style="margin:0;font-size:19px;font-weight:800;letter-spacing:-.01em">[Market study: Cold-chain sensors, EU]</h2>
-<div class="pt"><h3><i>1</i>Scope, segments and origin</h3><p>Product: [Temperature sensors for refrigerated freight]. Linked venture [Polar Freight].</p></div>
-<div class="pt"><h3><i>2</i>The decision</h3><p>[The decision, its rationale and what could reverse it, as the study records them.]</p></div>
-<div class="pt"><h3><i>3</i>Questions with evidence for and against</h3><p>[Each question with its status and the evidence counted for and against.]</p></div>
-<div class="pt"><h3><i>4</i>Findings by kind, with citations</h3><p>[Source facts and your conclusions, each with its kind and citation.]</p></div>
-<div class="pt"><h3><i>5</i>Referenced observations</h3><p>[Each observation with what it counts, period, published and retrieved dates.]</p></div>
-<div class="pt"><h3><i>6</i>Sizing versions</h3><p>[The attached sizing version, its inputs and their sources.]</p></div>
-<div class="pt"><h3><i>7</i>Alternatives and prices, on their stated terms</h3><p>[Alternatives and prices; not comparable lines kept apart.]</p></div>
-<div class="pt"><h3><i>8</i>Customer evidence</h3><p>Counts and consented quotes only. <span class="tag ro" style="margin-left:4px">⊘ Withheld: consent to quote is no longer given</span></p></div>
-<div class="pt"><h3><i>9</i>The entry plan</h3><p>[Channels, assumed then and measured now.]</p></div>
-<div class="pt"><h3><i>10</i>The brief’s eight sections</h3><p>[Which sections are marked Reviewed by you.]</p></div>
-<div class="pt"><h3><i>11</i>Completeness</h3><p>[Each area in words. No score.]</p></div>
-<div class="pt"><h3><i>12</i>What needs review</h3><p><span class="tag" style="border-style:dashed;font-style:italic;background:transparent;color:var(--mu)">○ Not recorded</span></p></div>
-</article>
+  <aside style="background:var(--card);border-right:1px solid var(--hair);padding:16px 10px;display:flex;flex-direction:column;gap:12px">
+    <div style="display:flex;align-items:center;gap:8px;font-weight:800;font-size:15px;padding:0 6px"><span aria-hidden="true" style="width:20px;height:20px;border-radius:6px;background:#7c3aed"></span>StudioOS</div>
+    <div style="border:1px solid var(--hair2);border-radius:9px;padding:7px 10px;font-size:12px;font-weight:700;display:flex;justify-content:space-between">[Polar Freight]<span aria-hidden="true">▾</span></div>
+    <nav class="nav" aria-label="Workspace" style="display:flex;flex-direction:column;gap:2px">
+      <a href="#">Studio</a><a href="#">Spin-Out Lab</a><a href="#">Validate</a><a href="#">Build</a><a href="#">Raise</a><a href="#">Grow</a><a href="#">Network</a>
+      <a href="#" style="font-weight:800">Research</a>
+      <div style="margin-left:14px;border-left:1px solid var(--hair);padding-left:6px;display:flex;flex-direction:column;gap:2px">
+        <a href="#" style="font-size:12.5px;color:var(--mu)">Overview</a>
+        <a href="#" aria-current="page" style="font-size:12.5px;background:var(--lav);color:var(--vt);font-weight:800">My Research</a>
+        <a href="#" style="font-size:12.5px;color:var(--mu)">Markets</a>
+        <a href="#" style="font-size:12.5px;color:var(--mu)">Companies</a>
+        <a href="#" style="font-size:12.5px;color:var(--mu)">Funds</a>
+        <a href="#" style="font-size:12.5px;color:var(--mu)">Library</a>
+        <a href="#" style="font-size:12.5px;color:var(--mu)">Ask</a>
+      </div>
+    </nav>
+  </aside>
 
-<div style="display:flex;flex-direction:column;gap:12px">
-<section class="card" aria-label="Report versions">
-<div class="hd"><h2>Report versions</h2></div>
-<ol style="list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px">
-<li style="display:flex;align-items:center;gap:10px;padding:6px 8px"><b class="mono">[3]</b><span style="flex:1;font-size:12.5px"><b>[24 Nov 2026]</b> · [Founder A]</span><a href="#" class="btn">Open</a></li><li style="display:flex;align-items:center;gap:10px;padding:6px 8px;border-radius:9px;background:var(--lav);border:1px solid var(--lavE)"><b class="mono" style="color:var(--vt)">[2]</b><span style="flex:1;font-size:12.5px"><b>[10 Nov 2026]</b> · [Founder A]</span><span class="tag ro">Selected</span></li>
+  <div style="display:flex;flex-direction:column;min-width:0">
+    <div style="height:52px;box-sizing:border-box;border-bottom:1px solid var(--hair);background:var(--card);display:flex;align-items:center;justify-content:space-between;padding:0 24px">
+      <label for="qE" style="display:flex;align-items:center;gap:8px;width:280px;height:34px;border:1px solid var(--hair2);border-radius:9px;padding:0 10px;box-sizing:border-box;color:var(--mu);font-size:12.5px"><span aria-hidden="true">⌕</span><input id="qE" placeholder="Search StudioOS" style="border:0;outline:0;font:inherit;background:transparent;width:100%;color:var(--ink)"></label>
+      <div style="display:flex;align-items:center;gap:10px"><span class="mono" style="font-size:10.5px;font-weight:700;border:1px solid var(--hair2);border-radius:6px;padding:2px 7px">Owner</span><span role="img" aria-label="Account: [Founder A]" style="width:30px;height:30px;border-radius:999px;background:var(--lav);color:var(--vt);display:grid;place-items:center;font-size:11px;font-weight:800">FA</span></div>
+    </div>
 
-</ol>
-<span style="font-size:12px;color:var(--mu)">A version is frozen: never changed, never deleted.</span>
-</section>
-<section class="card" aria-label="Export version [2]" style="gap:10px">
-<div class="hd"><h2>Export version [2]</h2></div>
-<div style="display:flex;flex-wrap:wrap;gap:8px"><button type="button" class="btn">Download report (Markdown)</button><button type="button" class="btn">Download evidence (CSV)</button></div>
-</section>
-<section class="card" aria-label="Reviewers">
-<div class="hd"><h2>Reviewers</h2><span class="mono" style="font-size:11px;color:var(--mu)">Version [2]</span></div>
-<p style="margin:0;font-size:12.5px;line-height:1.5;color:var(--mu)">Ask a co-founder to read version [2] and record a verdict. They see this version only, read-only, with no download.</p>
-<div style="display:flex;flex-direction:column;gap:6px">
-<span id="pkE-l" style="font-size:12px;font-weight:700">Name a reviewer</span>
-<div role="radiogroup" aria-labelledby="pkE-l" style="border:1px solid var(--hair2);border-radius:8px;padding:4px">
-<label class="pk" for="pkE-b" style="color:var(--mu)"><input type="radio" id="pkE-b" name="pkE" disabled="disabled"><span style="flex:1">[Co-founder B]</span><span class="tag ro">Named</span></label>
-<label class="pk" for="pkE-c" style="background:var(--lav)"><input type="radio" id="pkE-c" name="pkE" checked="checked"><span style="flex:1;font-weight:700">[Co-founder C]</span></label>
-</div>
-</div>
-<div><button type="button" class="btn p">Name</button></div>
-<span class="eye">On this version · 2 of 20</span>
-<div>
-<div class="row"><div style="flex:1"><b style="font-size:13px">[Co-founder B]</b><div style="font-size:12px;color:var(--mu);margin:2px 0 4px">Named by [Founder A] on [12 Nov 2026]</div><span class="tag ok">✓ Can open it</span></div><button type="button" class="btn">Remove</button></div>
-<div class="row" style="flex-direction:column;align-items:stretch" role="group" aria-labelledby="rmE-q"><div style="display:flex;align-items:center;gap:10px"><div style="flex:1"><b style="font-size:13px">[Co-founder C]</b><div style="font-size:12px;color:var(--mu);margin:2px 0 4px">Named by [Founder A] on [18 Nov 2026]</div><span class="tag ok">✓ Can open it</span></div></div>
-<div id="rmE-q" style="background:var(--negBg);border:1px solid var(--negE);border-radius:10px;padding:10px 12px;font-size:12.5px;line-height:1.5"><b>Remove [Co-founder C]?</b> They can no longer open version [2]. Their verdicts stay here.</div>
-<div style="display:flex;gap:8px"><button type="button" class="btn d">Remove</button><button type="button" class="btn">Keep</button></div></div>
-</div>
-<span class="eye">Verdicts · newest first</span>
-<div>
-<div class="row" style="align-items:flex-start"><div style="flex:1"><div style="display:flex;gap:8px;align-items:center"><b style="font-size:13px">[Co-founder B]</b><span class="tag ok">✓ Approved</span></div><div style="font-size:12.5px;margin-top:4px;line-height:1.45">“[The sizing holds; I would cite the 2023 count.]”</div></div><span class="mono" style="font-size:11px;color:var(--mu)">[20 Nov 2026]</span></div>
-<div class="row" style="align-items:flex-start"><div style="flex:1"><div style="display:flex;gap:8px;align-items:center"><b style="font-size:13px">[Co-founder B]</b><span class="tag ch">✎ Changes requested</span></div><div style="font-size:12.5px;margin-top:4px;font-style:italic;color:var(--mu)">No note · earlier, kept as history</div></div><span class="mono" style="font-size:11px;color:var(--mu)">[14 Nov 2026]</span></div>
-</div>
-<div style="display:flex;gap:10px;align-items:center;padding:10px 12px;border-radius:10px;background:var(--raised);border:1px solid var(--hair);font-size:12.5px"><span aria-hidden="true" style="width:20px;height:20px;border-radius:50%;flex:none;display:inline-flex;align-items:center;justify-content:center;font-size:11px;font-weight:800;background:#7c3aed;color:#fff">E</span>Eadwyn does not name reviewers or write verdicts.</div>
-</section>
-</div>
-</div>
-</main>
-</div>
-<aside aria-label="Eadwyn" style="background:var(--card);border-left:1px solid var(--hair);display:flex;flex-direction:column;align-items:center;gap:14px;padding-top:12px">
-<button type="button" aria-label="Open Eadwyn" style="width:28px;height:28px;border-radius:8px;border:0;background:#7c3aed;color:#fff;font:800 13px 'Space Grotesk',sans-serif;cursor:pointer">E</button>
-<span aria-hidden="true" class="mono" style="writing-mode:vertical-rl;font-size:10.5px;font-weight:700;letter-spacing:.12em;color:var(--mu)">ASK</span>
-</aside>
+    <main style="padding:20px 24px;display:flex;flex-direction:column;gap:14px">
+      <div style="font-size:12px"><a href="#">Research</a> / <a href="#">My Research</a> / <b>[Market study: Cold-chain sensors, EU]</b></div>
+      <div style="display:flex;justify-content:space-between;align-items:flex-start">
+        <div><h1 style="margin:0;font-size:24px;font-weight:800;letter-spacing:-.02em">[Market study: Cold-chain sensors, EU]</h1>
+          <div class="mu" style="font-size:13px;margin-top:4px">Market study · In progress · Linked venture [Polar Freight] · Owner [Founder A]</div></div>
+        <button type="button" class="btn">Add evidence</button>
+      </div>
+      <nav aria-label="Project" style="display:flex;gap:4px;border-bottom:1px solid var(--hair)">
+        <a href="#" style="padding:8px 12px;font-weight:600;color:var(--mu)">Overview</a><a href="#" style="padding:8px 12px;font-weight:600;color:var(--mu)">Evidence</a><a href="#" style="padding:8px 12px;font-weight:600;color:var(--mu)">Findings</a><a href="#" style="padding:8px 12px;font-weight:600;color:var(--mu)">Comparisons</a><a href="#" style="padding:8px 12px;font-weight:600;color:var(--mu)">Brief</a><a href="#" aria-current="page" style="padding:8px 12px;font-weight:800;color:var(--vt);border-bottom:2px solid #7c3aed">Study</a>
+      </nav>
+
+      <div style="display:grid;grid-template-columns:170px minmax(0,1fr);gap:14px;align-items:start">
+        <nav class="secs" aria-label="Study sections" style="background:var(--card);border:1px solid var(--hair);border-radius:12px;overflow:hidden;display:flex;flex-direction:column">
+          <a href="#"><i>1</i>Scope and questions</a><a href="#"><i>2</i>Customers and demand</a><a href="#"><i>3</i>Size and scenarios</a><a href="#"><i>4</i>Competition and pricing</a><a href="#"><i>5</i>Entry strategy and risks</a><a href="#"><i>6</i>Evidence and findings</a><a href="#" aria-current="page" style="background:var(--lav);font-weight:800;border-bottom:0"><i>7</i>Report and monitoring</a>
+        </nav>
+
+        <div style="display:flex;flex-direction:column;gap:14px;min-width:0">
+          <div><span class="eye">Report and monitoring</span><h2 style="margin:2px 0 0;font-size:18px;font-weight:800">The report · Version [2]</h2><p class="mu" style="margin:4px 0 0;font-size:12.5px">A version is frozen: never changed, never deleted. Only a numbered version can be shared with a reviewer.</p></div>
+
+          <div style="display:grid;grid-template-columns:minmax(0,1fr) 362px;gap:14px;align-items:start">
+            <article aria-label="Report, version [2]" class="card" style="gap:10px">
+              <div style="display:flex;justify-content:space-between"><span class="eye">Version [2] · frozen</span><span class="mono mu" style="font-size:11px">[10 Dec 2026] · [Founder A]</span></div>
+              <h2 style="margin:0;font-size:16px;font-weight:800">[Market study: Cold-chain sensors, EU]</h2>
+              <sc-for list="{{ parts }}" as="p" hint-placeholder-count="12">
+                <div class="part"><h3><span class="mono" style="width:20px;height:20px;border-radius:999px;border:1px solid var(--hair2);display:grid;place-items:center;font-size:10px;color:var(--mu)">{{ p.n }}</span>{{ p.t }}</h3><p>{{ p.c }}</p></div>
+              </sc-for>
+              <div class="part"><h3><span class="mono" style="width:20px;height:20px;border-radius:999px;border:1px solid var(--hair2);display:grid;place-items:center;font-size:10px;color:var(--mu)">12</span>What needs review</h3><p><span class="tag" style="border-style:dashed;font-style:italic;background:transparent">○ Not recorded</span></p></div>
+            </article>
+
+            <div style="display:flex;flex-direction:column;gap:14px">
+              <section class="card" aria-labelledby="vh" style="gap:8px">
+                <h2 id="vh" style="margin:0;font-size:14px;font-weight:800">Report versions</h2>
+                <div style="display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:9px;border:1px solid var(--hair)"><b class="mono">[3]</b><span style="flex:1;font-size:12.5px"><b>[12 Dec 2026]</b><br><span class="mu">[Founder A]</span></span><a class="btn" href="#">Open</a></div>
+                <div aria-current="true" style="display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:9px;border:1px solid var(--lavE);background:var(--lav)"><b class="mono" style="color:var(--vt)">[2]</b><span style="flex:1;font-size:12.5px"><b>[10 Dec 2026]</b><br><span class="mu">[Founder A]</span></span><span class="tag ro">Selected</span></div>
+              </section>
+
+              <section class="card" aria-labelledby="ex" style="gap:8px">
+                <h2 id="ex" style="margin:0;font-size:14px;font-weight:800">Export version [2]</h2>
+                <div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="btn">Download report (Markdown)</button><button type="button" class="btn">Download evidence (CSV)</button></div>
+                <span class="mu" style="font-size:11.5px">The owner's downloads, as RST-25 draws them. A reviewer gets neither.</span>
+              </section>
+
+              <section class="card" aria-labelledby="rv">
+                <div style="display:flex;justify-content:space-between;align-items:center"><h2 id="rv" style="margin:0;font-size:14px;font-weight:800">Reviewers</h2><span class="mono mu" style="font-size:11px">Only you see this</span></div>
+                <p style="margin:0;font-size:12.5px;line-height:1.5">Ask a co-founder to read version [2] and record a verdict. They see this version only, read-only, with no download.</p>
+                <fieldset style="border:0;margin:0;padding:0;display:flex;flex-direction:column;gap:6px">
+                  <legend style="font-size:12px;font-weight:700;padding:0;margin-bottom:6px">Name a reviewer</legend>
+                  <div style="border:1px solid var(--hair2);border-radius:8px;overflow:hidden">
+                    <div style="display:flex;align-items:center;gap:8px;min-height:38px;padding:0 10px;border-bottom:1px solid var(--hair);background:var(--raised)"><input type="radio" id="pb" name="pick" disabled><label for="pb" class="mu" style="flex:1;font-size:12.5px">[Co-founder B]</label><span class="tag ro">Named</span></div>
+                    <div style="display:flex;align-items:center;gap:8px;min-height:38px;padding:0 10px;background:var(--lav)"><input type="radio" id="pc" name="pick" checked><label for="pc" style="flex:1;font-size:12.5px;font-weight:700">[Co-founder C]</label><span class="mono mu" style="font-size:11px">co-founder</span></div>
+                  </div>
+                  <span class="mono mu" style="font-size:11.5px">The venture's founder and accepted co-founders, by name.</span>
+                </fieldset>
+                <button type="button" class="btn p" style="align-self:flex-start">Name</button>
+
+                <div style="display:flex;justify-content:space-between;align-items:baseline;border-top:1px solid var(--hair);padding-top:10px"><h3 style="margin:0;font-size:13px;font-weight:800">On version [2]</h3><span class="mono mu" style="font-size:11px">1 of 20</span></div>
+                <div class="row" style="border-color:var(--negE)">
+                  <b>[Co-founder B]</b>
+                  <span class="mu">Named by [Founder A] on [10 Dec 2026]</span>
+                  <span style="color:var(--pos);font-weight:600">✓ Can open it</span>
+                  <div role="alertdialog" aria-labelledby="rmq" style="background:var(--negBg);border:1px solid var(--negE);border-radius:8px;padding:9px 10px;display:flex;flex-direction:column;gap:8px">
+                    <span id="rmq" style="font-size:12.5px;line-height:1.45"><b>Remove [Co-founder B]?</b> They can no longer open version [2]. Their verdicts stay here.</span>
+                    <div style="display:flex;gap:8px"><button type="button" class="btn d">Remove</button><button type="button" class="btn">Keep</button></div>
+                  </div>
+                </div>
+              </section>
+
+              <section class="card" aria-labelledby="vd" style="gap:10px">
+                <div style="display:flex;justify-content:space-between;align-items:baseline"><h2 id="vd" style="margin:0;font-size:14px;font-weight:800">Verdicts</h2><span class="mono mu" style="font-size:11px">newest first</span></div>
+                <div class="row">
+                  <div style="display:flex;justify-content:space-between;align-items:center"><b>[Co-founder B]</b><span class="tag ok">✓ Approved</span></div>
+                  <span>“[The sizing holds; I would cite the 2023 count.]”</span>
+                  <span class="mono mu" style="font-size:11px">[12 Dec 2026]</span>
+                </div>
+                <div class="row" style="background:var(--raised)">
+                  <div style="display:flex;justify-content:space-between;align-items:center"><b>[Co-founder B]</b><span class="tag ch">✎ Changes requested</span></div>
+                  <span>“[The sizing has no source for the sensor count.]”</span>
+                  <span class="mono mu" style="font-size:11px">[11 Dec 2026] · earlier, kept as history</span>
+                </div>
+                <span class="mu" style="font-size:11.5px">A verdict is a teammate's word on this frozen version. It is not Reviewed by you, and not Needs review.</span>
+              </section>
+            </div>
+          </div>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <aside aria-label="Eadwyn" style="background:var(--card);border-left:1px solid var(--hair);padding:14px 14px;display:flex;flex-direction:column;gap:12px">
+    <div style="display:flex;align-items:center;gap:8px"><span aria-hidden="true" style="width:28px;height:28px;border-radius:8px;background:#7c3aed;color:#fff;display:grid;place-items:center;font-weight:800">E</span><b style="flex:1;font-size:13.5px">Eadwyn</b><button type="button" class="btn t" aria-label="Close Eadwyn" aria-expanded="true">›</button></div>
+    <div style="background:var(--raised);border:1px solid var(--hair);border-radius:10px;padding:11px 12px;font-size:12.5px;line-height:1.5"><b>Eadwyn does not name reviewers or write verdicts.</b><br><span class="mu">It proposes nothing in Reviewers or Verdicts.</span></div>
+  </aside>
 </div>
 
 <!-- RST-26B A on dark -->
@@ -125,4 +157,18 @@ a{color:var(--vt)} a:hover{color:var(--vi)}
 </div>
 
 </div>
-</x-dc><script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1840}}'>class Component extends DCLogic { renderVals() { return {}; } }</script></body></html>
+</x-dc><script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":2000}}'>class Component extends DCLogic { renderVals() { return {
+  parts: [
+    { n: "1", t: "Scope, segments and origin", c: "[Product, boundary, model, decision and horizon as recorded in version 2.]" },
+    { n: "2", t: "The decision", c: "[The decision, its date and rationale as recorded.]" },
+    { n: "3", t: "Questions with evidence for and against", c: "[Each key question with its count of evidence for and against.]" },
+    { n: "4", t: "Findings by kind, with citations", c: "[Source facts and your conclusions, each with its citation.]" },
+    { n: "5", t: "Referenced observations", c: "[Each observation with period measured, published and retrieved.]" },
+    { n: "6", t: "Sizing versions", c: "[The attached sizing version, its inputs and their sources.]" },
+    { n: "7", t: "Alternatives and prices, on their stated terms", c: "[Alternatives and prices; not comparable lines kept apart.]" },
+    { n: "8", t: "Customer evidence", c: "[Counts of interviews and commitments, and consented quotes only.]" },
+    { n: "9", t: "The entry plan", c: "[Channels with assumed and measured cost.]" },
+    { n: "10", t: "The brief's eight sections", c: "[Which sections are marked Reviewed by you.]" },
+    { n: "11", t: "Completeness", c: "[Each topic's state. No score.]" }
+  ]
+}; } }</script></body></html>
