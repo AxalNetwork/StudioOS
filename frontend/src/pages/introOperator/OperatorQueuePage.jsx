@@ -15,6 +15,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { DataState } from '../../ui/Honesty';
 import { useAuth } from '../../hooks/useAuthSync';
+import NetworkAccessLink from './NetworkAccessLink.jsx';
 import { introOperatorApi } from '../../lib/api/introRequestsOperator.js';
 import { reportError } from '../../lib/log';
 import { fourFields, shortUid, stamp, stateWord, targetLine } from '../introRequests/introRequestModel.js';
@@ -37,6 +38,7 @@ function Refused({ code }) {
     <Frame>
       <PageHeader crumb={CRUMB} eye={EYEBROW} title="Introduction requests" />
       <DataState state="refused" size="block" claim={operatorRefusal({ code: code || 'network_staff_required', status: 403 })} />
+      <div><NetworkAccessLink refused /></div>
     </Frame>
   );
 }
@@ -120,7 +122,7 @@ export default function OperatorQueuePage() {
         eye={EYEBROW}
         title="Introduction requests"
         sub={SUB}
-        actions={<Link to="/hq/network/requester-reviews" className={BTN}>Requester reviews</Link>}
+        actions={<><Link to="/hq/network/requester-reviews" className={BTN}>Requester reviews</Link><NetworkAccessLink /></>}
       />
       <div role="tablist" aria-label="View" className="grid grid-cols-3 gap-2">
         {QUEUE_VIEWS.map((v) => (

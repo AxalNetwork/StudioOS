@@ -749,6 +749,7 @@ export async function request(path, options = {}, rateLimitRetried = false) {
       const msg = refusal.message || res.statusText || 'Request failed';
       const e = new Error(msg);
       e.status = res.status;
+      if (err?.code === 'step_up_required' && options.__steppedUp) e.stepUpRetried = true;
       if (refusal.code) e.code = refusal.code;
       announceInvestorPreviewRefusal(res.status, refusal.code);
       e.data = detailObj || errorObj || err || null;
