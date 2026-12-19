@@ -401,18 +401,40 @@ if [[ "${SOURCE}" == "primary" ]]; then
       log "FATAL: the independent copy is enabled and has no heartbeat: $(head -c 300 "${TMP}/indep.err" 2>/dev/null)"
       exit 1
     fi
-    if ! INDEP_EPOCH=$(utc_epoch "${INDEP_AT}" 2>/dev/null); then
+    if ! utc_epoch "${INDEP_AT}" > /dev/null 2>&1; then
       FAIL_REASON="independent_copy_missing"
       log "FATAL: the independent copy heartbeat has no valid UTC recovery point"
       exit 1
     fi
-    INDEP_AGE_H=$(( ( $(date -u +%s) - INDEP_EPOCH ) / 3600 ))
-    if [[ "${INDEP_AGE_H}" -gt "${MAX_AGE_HOURS}" ]]; then
-      FAIL_REASON="independent_copy_stale"
-      log "FATAL: the independent copy's newest recovery point is ${INDEP_AGE_H} h old (limit ${MAX_AGE_HOURS} h)"
+    # D10259: the heartbeat must be the independent copy's, naming a daily point of this database.
+    INDEP_KIND=$(printf '%s' "${INDEP}" | jq -r '.kind // empty' 2>/dev/null || true)
+    INDEP_KEY=$(printf '%s' "${INDEP}" | jq -r '.key // empty' 2>/dev/null || true)
+    if [[ "${INDEP_KIND}" != "d1_independent" ]] || ! [[ "${INDEP_KEY}" =~ ^d1/studioos-db/daily/[0-9A-Za-z-]+$ ]]; then
+      FAIL_REASON="independent_copy_missing"
+      log "FATAL: the independent copy heartbeat is not a d1_independent daily point of studioos-db (kind '${INDEP_KIND:0:40}')"
       exit 1
     fi
-    log "independent copy: newest recovery point ${INDEP_AT} (${INDEP_AGE_H} h old)"
+    # D10259: the same freshness rule as the primary's manifest check, in whole
+    # seconds (d1-backup-manifest.mjs recoveryPointAge), never whole hours.
+    INDEP_AGE=$(dr_point_age "${INDEP_AT}" "${MAX_AGE_HOURS}")
+    INDEP_STATE=$(printf '%s' "${INDEP_AGE}" | sed -n 's/.*state=\([a-z]*\).*/\1/p')
+    INDEP_AGE_S=$(printf '%s' "${INDEP_AGE}" | sed -n 's/^age_s=\([-0-9]*\) .*/\1/p')
+    case "${INDEP_STATE}" in
+      fresh) ;;
+      stale)
+        FAIL_REASON="independent_copy_stale"
+        log "FATAL: the independent copy's newest recovery point is ${INDEP_AGE_S} s old (limit $(( MAX_AGE_HOURS * 3600 )) s)"
+        exit 1 ;;
+      future)
+        FAIL_REASON="independent_copy_future"
+        log "FATAL: the independent copy's newest recovery point ${INDEP_AT} is stamped $(( -INDEP_AGE_S )) s in the future"
+        exit 1 ;;
+      *)
+        FAIL_REASON="independent_copy_missing"
+        log "FATAL: the independent copy heartbeat has no valid UTC recovery point"
+        exit 1 ;;
+    esac
+    log "independent copy: newest recovery point ${INDEP_AT} (${INDEP_AGE_S} s old)"
   fi
 else
   # The owner-run drill of the independent copy (dr-restore-lib.sh).
@@ -427,7 +449,8 @@ STEP="verify"
 if [[ "${SOURCE}" == "primary" ]]; then
   dr_fetch_primary "${BUCKET}" "${LATEST_KEY}" "${TMP}"
 fi
-dr_verify "${TMP}/backup.sql" "${TMP}/manifest.json" "${LATEST_KEY}" "${MAX_AGE_HOURS}"
+# D10259: the drill only ever restores studioos-db; a manifest of another database is refused.
+dr_verify "${TMP}/backup.sql" "${TMP}/manifest.json" "${LATEST_KEY}" "${MAX_AGE_HOURS}" studioos-db
 
 # ---------- 2. Provision throwaway DB -------------------------------
 STEP="create_db"

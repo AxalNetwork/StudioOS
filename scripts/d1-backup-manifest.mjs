@@ -16,15 +16,23 @@
  *           The export is read once, as a stream, for the hash and the
  *           counts (D7142): it is never one string, so it may outgrow
  *           Node's 512 MiB string limit.
- *   verify  <sql> <manifest.json> --key K --migrations DIR [--max-age-hours H] [--now T]
+ *   verify  <sql> <manifest.json> --key K --migrations DIR [--db D] [--max-age-hours H] [--now T]
  *           fails closed, exit 1 with one `reason=<code>` line, on:
  *             manifest_invalid   not a v1 manifest of this shape
  *             key_mismatch       the manifest names another backup
+ *             database_mismatch  --db is given and the manifest is another database's
  *             size_mismatch      a truncated or extended download
  *             sha256_mismatch    a tampered or corrupted one
- *             stale              exported more than H hours (default 36) before now
+ *             stale              exported more than H × 3600 s (default 36 h) before now
+ *             exported_in_future exported more than 300 s after now (D10259): a wrong
+ *                                or forged stamp never keeps a backup fresh
  *             migration_unknown  the backup's last migration is not in this
  *                                checkout, so the restore tooling may not know its schema
+ *   age     --exported-at T --max-age-hours H [--now T]
+ *           D10259: the one freshness rule, for a recovery point that has no
+ *           export beside it (the independent copy's heartbeat in
+ *           `dr-drill.sh`). Prints `age_s=<n> state=<fresh|stale|future|invalid>`;
+ *           exit 0 only when fresh.
  *   compare <manifest.json> <counts.json>
  *           the restored tables' row counts (`[{ t, n }]`, from the drill's
  *           COUNT(*) queries) against the manifest. Exit 1 with the names of
@@ -54,6 +62,8 @@ import { StatementSplitter, splitStatements } from './dr-drill-split.mjs';
 
 export const MANIFEST_VERSION = 1;
 export const DEFAULT_MAX_AGE_HOURS = 36;
+/** D10259: how far ahead of now a recovery point may be stamped (clock skew), as `services/backup.ts` allows. */
+export const FUTURE_SKEW_S = 300;
 const LEDGER = 'schema_migrations';
 
 const IDENT = String.raw`(?:"(?:[^"]|"")+"|\x60(?:[^\x60]|\x60\x60)+\x60|\[[^\]]+\]|[A-Za-z_][A-Za-z0-9_$]*)`;
@@ -302,13 +312,32 @@ export function manifestShapeOk(m) {
     && m.migrations && (m.migrations.last === null || typeof m.migrations.last === 'string');
 }
 
+/**
+ * D10259: the one freshness rule for a recovery point, primary or independent.
+ * The signed age in whole seconds (now minus the stamp, rounded down) is
+ * `stale` above `maxAgeHours × 3600` and `future` below `-FUTURE_SKEW_S`;
+ * `invalid` when the stamp or the limit is not a usable value.
+ */
+export function recoveryPointAge(exportedAt, now, maxAgeHours) {
+  const at = Date.parse(exportedAt ?? '');
+  const nowMs = now instanceof Date ? now.getTime() : Date.parse(now ?? '');
+  const limit = Number(maxAgeHours);
+  if (Number.isNaN(at) || Number.isNaN(nowMs) || !Number.isFinite(limit) || limit < 0) return { state: 'invalid', age_s: null };
+  const age_s = Math.floor((nowMs - at) / 1000);
+  if (age_s < -FUTURE_SKEW_S) return { state: 'future', age_s };
+  return { state: age_s > limit * 3600 ? 'stale' : 'fresh', age_s };
+}
+
 /** The first reason the backup at `sqlPath` is not the one `manifest` vouches for; null when it is. */
-export async function verifyBackup(sqlPath, manifest, { key, migrationsDir, maxAgeHours = DEFAULT_MAX_AGE_HOURS, now = new Date() }) {
+export async function verifyBackup(sqlPath, manifest, { key, db = null, migrationsDir, maxAgeHours = DEFAULT_MAX_AGE_HOURS, now = new Date() }) {
   if (!manifestShapeOk(manifest)) return 'manifest_invalid';
   if (manifest.key !== key) return 'key_mismatch';
+  if (db != null && manifest.database !== db) return 'database_mismatch';
   if (statSync(sqlPath).size !== manifest.size_bytes) return 'size_mismatch';
   if (await sha256File(sqlPath) !== manifest.sha256) return 'sha256_mismatch';
-  if (now.getTime() - Date.parse(manifest.exported_at) > maxAgeHours * 3_600_000) return 'stale';
+  const age = recoveryPointAge(manifest.exported_at, now, maxAgeHours);
+  if (age.state === 'future') return 'exported_in_future';
+  if (age.state !== 'fresh') return 'stale';
   const last = manifest.migrations.last;
   if (last !== null && !(MIGRATION_FILE.test(last) && existsSync(join(migrationsDir, last)))) return 'migration_unknown';
   return null;
@@ -347,14 +376,21 @@ async function main(argv) {
     if (cmd === 'verify') {
       let manifest = null;
       try { manifest = JSON.parse(readFileSync(b, 'utf8')); } catch { manifest = null; }
+      const now = new Date(flag(argv, '--now') ?? Date.now());
       const reason = await verifyBackup(a, manifest, {
-        key: flag(argv, '--key'), migrationsDir: flag(argv, '--migrations'),
-        maxAgeHours: Number(flag(argv, '--max-age-hours', DEFAULT_MAX_AGE_HOURS)), now: new Date(flag(argv, '--now') ?? Date.now()),
+        key: flag(argv, '--key'), db: flag(argv, '--db'), migrationsDir: flag(argv, '--migrations'),
+        maxAgeHours: Number(flag(argv, '--max-age-hours', DEFAULT_MAX_AGE_HOURS)), now,
       });
       if (reason) { console.log(`reason=${reason}`); return 1; }
-      const ageH = ((Date.now() - Date.parse(manifest.exported_at)) / 3_600_000).toFixed(1);
+      const ageH = ((now.getTime() - Date.parse(manifest.exported_at)) / 3_600_000).toFixed(1);
       console.log(`verified: sha256 and size match; exported ${manifest.exported_at} (${ageH} h ago); last migration ${manifest.migrations.last ?? 'none recorded'}`);
       return 0;
+    }
+    if (cmd === 'age') {
+      const nowArg = flag(argv, '--now');
+      const r = recoveryPointAge(flag(argv, '--exported-at'), nowArg ? new Date(nowArg) : new Date(), flag(argv, '--max-age-hours'));
+      console.log(`age_s=${r.age_s ?? 'none'} state=${r.state}`);
+      return r.state === 'fresh' ? 0 : 1;
     }
     if (cmd === 'compare') {
       const manifest = JSON.parse(readFileSync(a, 'utf8'));
@@ -408,7 +444,7 @@ async function main(argv) {
     console.error(`d1-backup-manifest: ${e?.message ?? e}`);
     return 1;
   }
-  console.error('usage: d1-backup-manifest.mjs build|verify|compare|chunk-tables|describe|tables …');
+  console.error('usage: d1-backup-manifest.mjs build|verify|age|compare|chunk-tables|describe|tables …');
   return 64;
 }
 

@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Missing data contracts</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:var(--vdeep)}a:hover{color:var(--ink)}
+.r{font-family:'Space Grotesk',system-ui,sans-serif;color:var(--ink);background:var(--bg);font-size:13px;line-height:1.45;box-sizing:border-box;overflow:hidden}.r *{box-sizing:border-box}.r :focus-visible{outline:2px solid var(--vio);outline-offset:2px}
+.mo{font-family:'Roboto Mono',monospace;font-variant-numeric:tabular-nums}.mu{color:var(--mut)}.card{background:var(--card);border:1px solid var(--line);border-radius:12px}.eye{font-family:'Roboto Mono',monospace;font-size:10.5px;font-weight:600;letter-spacing:.07em;text-transform:uppercase;color:var(--mut)}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:32px;padding:0 13px;border-radius:9px;border:1px solid var(--line2);background:var(--card);color:var(--ink);font:700 12.5px 'Space Grotesk',sans-serif;text-decoration:none;cursor:pointer;white-space:nowrap}.btn:hover{color:var(--ink)}.btn.p{background:#7c3aed;border-color:#7c3aed;color:#fff}.btn.off{background:var(--raised);border:1.5px dashed var(--line2);color:var(--mut);cursor:not-allowed}
+.ib{display:inline-flex;align-items:center;justify-content:center;width:36px;height:36px;flex:none;border-radius:9px;border:1px solid var(--line);background:var(--card);color:var(--ink);padding:0;font:700 13px 'Space Grotesk',sans-serif}
+.tg{display:inline-flex;align-items:center;gap:5px;padding:1px 8px 1px 6px;border-radius:999px;font-size:11px;font-weight:700;line-height:1.6;border:1px solid;white-space:nowrap;font-style:normal}
+.tg.am{color:var(--ambT);background:var(--ambF);border-color:var(--ambE)}.tg.ok{color:var(--pos);background:var(--posT);border-color:var(--pos)}.tg.no{color:var(--body);background:var(--chip);border-color:var(--line2)}.tg.nr{color:var(--mut);background:transparent;border-style:dashed;border-color:var(--mut);font-style:italic}.tg.ng{color:var(--neg);background:var(--negT);border-color:var(--negE)}.tg.ur{color:var(--neg);background:transparent;border:1.5px dotted var(--neg)}.tg.dn{color:var(--ink);background:var(--raised);border:1.5px solid var(--ink)}.tg.lv{color:var(--vdeep);background:var(--lav);border-color:var(--lavE)}.tg.sl{color:var(--ambT);background:transparent;border:1.5px dashed var(--ambE)}.tg.rq{color:var(--ambT);background:var(--ambF);border:1.5px solid var(--ambT)}
+.nt{display:flex;gap:10px;align-items:flex-start;padding:11px 13px;border-radius:10px;font-size:12.5px;border:1px solid var(--line);background:var(--raised)}.nt .ic{width:20px;height:20px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-weight:800;font-size:11px;flex:none;border:1.5px solid currentColor}.nt.am{background:var(--ambF);border-color:var(--ambE);color:var(--ambT)}.nt.ng{background:var(--negT);border-color:var(--negE);color:var(--neg)}
+.mk{font-family:'Roboto Mono',monospace;font-size:10.5px;font-weight:700;color:var(--vdeep);border:1.5px dashed var(--vio);border-radius:6px;padding:1px 6px;white-space:nowrap}.fl{font-family:'Roboto Mono',monospace;font-size:10.5px;font-weight:700;color:var(--ambT);background:var(--ambF);border:1.5px solid var(--ambT);border-radius:6px;padding:1px 6px;white-space:nowrap}
+.nav a{display:flex;align-items:center;min-height:34px;padding:0 10px;border-radius:9px;color:var(--body);text-decoration:none;font-weight:600;font-size:13px}.nav a[aria-current]{background:var(--lav);color:var(--vdeep);font-weight:800}
+.strip a{display:inline-flex;align-items:center;color:var(--mut);text-decoration:none;font-weight:600;font-size:13px;border-bottom:2px solid transparent}.strip a[aria-current]{color:var(--ink);font-weight:800;border-color:var(--vio)}
+.tb{width:100%;border-collapse:collapse;font-size:12.5px;table-layout:fixed}.tb th{text-align:left;font:600 10.5px 'Roboto Mono',monospace;letter-spacing:.06em;text-transform:uppercase;color:var(--mut);padding:8px 10px;border-bottom:1px solid var(--line);white-space:nowrap}.tb td{padding:9px 10px;border-bottom:1px solid var(--line);vertical-align:top}.tb tr:last-child td{border-bottom:0}
+.cl{display:flex;flex-direction:column;align-items:flex-start;gap:3px;text-decoration:none;color:var(--ink);border-radius:6px}.cl .mo{font-size:10.5px;color:var(--body);white-space:nowrap}
+dl{margin:0;display:grid;grid-template-columns:104px minmax(0,1fr);gap:7px 12px;font-size:12.5px}dt{color:var(--mut)}dd{margin:0;font-weight:600}.sr{position:absolute;width:1px;height:1px;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}input::placeholder{color:var(--mut);opacity:1}
+</style>
+</helmet>
+<div class="r" style="{{rootSt}}">
+<header style="display:flex;flex-direction:column;gap:4px"><span class="eye">PCE-09 · backend not on main</span><h1 style="margin:0;font-size:24px;font-weight:800;letter-spacing:-.02em">Missing data contracts</h1><p class="mu" style="margin:0;font-size:13px">On main, a publication is one row in admin_publications with a draft or published status and one publish step (POST /api/admin/publications/:id/publish). Everything below is new work for #10660 unless another issue is named.</p></header>
+<section class="card" aria-labelledby="c1" style="padding:16px 18px;display:flex;flex-direction:column;gap:10px"><h2 id="c1" class="sr">Contracts</h2>
+<table class="tb">
+<thead><tr><th scope="col" style="width:280px">Contract</th><th scope="col">What it must hold</th><th scope="col" style="width:200px">Read states it must report</th><th scope="col" style="width:170px">Owner</th></tr></thead>
+<tbody>
+<tr><td><b>Claim-to-edition manifest</b> <span class="mo mu" style="font-size:11px">D1</span></td><td>One row per link: claim, edition (Kids, Beginner, Expert), item kind (chapter, passage, exercise, answer key or solution, learning objective, transcript, rendition), item id, the exact source version cited. A missing link is stored as not recorded, never as zero.</td><td>Zero · Not recorded · Unavailable · Stale</td><td><span class="mk">◇ #10660</span></td></tr>
+<tr><td><b>Claim → exact source version</b></td><td>The edge from [Claim 14] to [Source S-3] v2 and v3, and the rights decision for each purpose.</td><td>Not recorded · Denied</td><td><span class="mk">◇ #10614</span></td></tr>
+<tr><td><b>Editions and reading order</b></td><td>Publication → three editions, each with chapters, reading order, learning objectives, sources, rights, reviewer and release status. The Kids edition marked supervised and paper-first.</td><td>Not recorded · Unavailable</td><td><span class="mk">◇ #10660</span></td></tr>
+<tr><td><b>Versioned drafts and renditions</b> <span class="mo mu" style="font-size:11px">R2</span></td><td>Private drafts and each rendition (web, print; learner and staff) by version, with a digest. Learner renditions never hold answer keys or restricted source material.</td><td>Unreadable · Unavailable</td><td><span class="mk">◇ #10660</span></td></tr>
+<tr><td><b>Review records</b></td><td>Per changed exercise, solution and transcript: reviewer, time, the draft version reviewed. Publish refuses while one is open.</td><td>Not recorded · Denied</td><td><span class="mk">◇ #10660</span></td></tr>
+<tr><td><b>Release check results</b></td><td>Heading order, alternative text, transcripts, keyboard reading and printable layout per rendition, with the time of the run.</td><td>Not recorded · Stale · Unreadable</td><td><span class="mk">◇ #10660</span></td></tr>
+<tr><td><b>Editorial hold</b></td><td>Who placed it, when, the reason; lifted only when every check passes. ⚑1 decides whether it holds one edition or all three.</td><td>Denied</td><td><span class="mk">◇ #10660</span></td></tr>
+<tr><td><b>Release and correction history</b></td><td>Earlier releases kept readable; each correction listed with its date and the passages it changed; the public notice text per edition.</td><td>Unavailable</td><td><span class="mk">◇ #10660</span></td></tr>
+<tr><td><b>Public edition read</b></td><td>The reader's article view gets the current edition, the notice and the history, with no answer keys and no staff renditions.</td><td>Unavailable · Denied</td><td><span class="mk">◇ #10660</span></td></tr>
+</tbody>
+</table>
+<p class="mu" style="margin:0;font-size:12px;padding-top:8px;border-top:1px solid var(--line)">Coordinate with #8288 (learning release gates), #4870 (publications render gateway) and #7012 (the article reader). The adult assessment pilot stays a separate publication.</p>
+</section>
+<section class="card" aria-labelledby="q1h" style="padding:16px 18px;display:flex;flex-direction:column;gap:8px;border:1.5px solid var(--ambT)"><h2 id="q1h" style="margin:0;font-size:15px;font-weight:800"><span class="fl">⚑1</span> Does a hold on one edition hold all three?</h2>
+<p style="margin:0;font-size:12.5px"><b>A (drawn):</b> yes. [Release 4] ships the three corrected editions together, so a correction never leaves one edition behind. <b>B:</b> an edition with nothing open may be published first, and the held edition keeps showing [Release 3] until its own correction is published.</p></section>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"dark":{"editor":"boolean","default":false},"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+renderVals() {
+const d = !!this.props.dark;
+const L = '--bg:#f4f3f7;--card:#fff;--raised:#faf9fc;--ink:#18181b;--body:#3f3a47;--mut:#6b6577;--line:#ececf1;--line2:#d6d3df;--vio:#7c3aed;--vdeep:#6d28d9;--lav:#f4f0fe;--lavE:#ddd0fb;--chip:#f4f3f7;--pos:#047857;--posT:rgba(4,120,87,.09);--neg:#b91c1c;--negT:#fef2f2;--negE:#fecaca;--ambF:#fdf3cf;--ambT:#92400e;--ambE:#e0b43a;';
+const D = '--bg:#0b1220;--card:#111827;--raised:#1f2937;--ink:#e5e7eb;--body:#d1d5db;--mut:#9ca3af;--line:#374151;--line2:#4b5563;--vio:#a78bfa;--vdeep:#c4b5fd;--lav:rgba(167,139,250,.14);--lavE:rgba(167,139,250,.45);--chip:#1f2937;--pos:#34d399;--posT:rgba(52,211,153,.12);--neg:#f87171;--negT:rgba(248,113,113,.1);--negE:rgba(248,113,113,.4);--ambF:rgba(252,211,77,.12);--ambT:#fcd34d;--ambE:rgba(252,211,77,.45);color-scheme:dark;';
+const s = d ? 'D' : '';
+return {
+rootSt: (d ? D : L) + 'width:1440px;height:900px;display:flex;flex-direction:column;gap:18px;padding:32px 40px',
+p1: d ? 'PCE01D.dc.html' : 'Main.dc.html', p2: 'PCE02' + s + '.dc.html', p3: 'PCE03' + s + '.dc.html', p4: 'PCE04' + s + '.dc.html', p5: 'PCE05' + s + '.dc.html'
+};
+}
+}
+</script>
+</body>
+</html>

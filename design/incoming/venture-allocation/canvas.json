@@ -1,0 +1,298 @@
+{
+ "v": 3,
+ "createdOnFiles": {
+  "v": 1,
+  "at": "2026-12-18T10:00:00Z"
+ },
+ "title": "Allocate limited people, AI budget and cash across approved venture experiments (#10655)",
+ "launch": {
+  "view": "canvas"
+ },
+ "pages": [],
+ "boards": {
+  "Main.dc.html": {
+   "x": 0,
+   "y": 0,
+   "w": 1440,
+   "h": 1600,
+   "title": "VXA-01 · Allocation · 1440 light",
+   "is_interactive": true
+  },
+  "VXA-02-staffing.dc.html": {
+   "x": 1520,
+   "y": 0,
+   "w": 1440,
+   "h": 1020,
+   "title": "VXA-02 · Sponsor sprint vs conflicting reservation · 1440 light",
+   "is_interactive": true
+  },
+  "VXA-03-approval.dc.html": {
+   "x": 3040,
+   "y": 0,
+   "w": 1440,
+   "h": 840,
+   "title": "VXA-03 · Approvals item · 1440 light",
+   "is_interactive": true
+  },
+  "VXA-04-approved.dc.html": {
+   "x": 4560,
+   "y": 0,
+   "w": 1440,
+   "h": 1660,
+   "title": "VXA-04 · Allocation after approval · 1440 light",
+   "is_interactive": true
+  },
+  "VXA-05-pause.dc.html": {
+   "x": 6080,
+   "y": 0,
+   "w": 1440,
+   "h": 1660,
+   "title": "VXA-05 · Pause preview · 1440 light",
+   "is_interactive": true
+  },
+  "VXA-06-paused.dc.html": {
+   "x": 7600,
+   "y": 0,
+   "w": 1440,
+   "h": 1520,
+   "title": "VXA-06 · Paused, evidence kept · 1440 light",
+   "is_interactive": true
+  },
+  "VXA-07-allocation-dark.dc.html": {
+   "x": 0,
+   "y": 1780,
+   "w": 1440,
+   "h": 1600,
+   "title": "VXA-07 · Allocation · 1440 dark",
+   "is_interactive": true
+  },
+  "VXA-08-staffing-dark.dc.html": {
+   "x": 1520,
+   "y": 1780,
+   "w": 1440,
+   "h": 1020,
+   "title": "VXA-08 · Sponsor sprint vs conflicting reservation · 1440 dark",
+   "is_interactive": true
+  },
+  "VXA-09-approval-dark.dc.html": {
+   "x": 3040,
+   "y": 1780,
+   "w": 1440,
+   "h": 840,
+   "title": "VXA-09 · Approvals item · 1440 dark",
+   "is_interactive": true
+  },
+  "VXA-10-approved-dark.dc.html": {
+   "x": 4560,
+   "y": 1780,
+   "w": 1440,
+   "h": 1660,
+   "title": "VXA-10 · Allocation after approval · 1440 dark",
+   "is_interactive": true
+  },
+  "VXA-11-pause-dark.dc.html": {
+   "x": 6080,
+   "y": 1780,
+   "w": 1440,
+   "h": 1660,
+   "title": "VXA-11 · Pause preview · 1440 dark",
+   "is_interactive": true
+  },
+  "VXA-12-paused-dark.dc.html": {
+   "x": 7600,
+   "y": 1780,
+   "w": 1440,
+   "h": 1520,
+   "title": "VXA-12 · Paused, evidence kept · 1440 dark",
+   "is_interactive": true
+  },
+  "Phone.dc.html": {
+   "x": 0,
+   "y": 3560,
+   "w": 390,
+   "h": 2060,
+   "title": "VXA-13 · Phone · Allocation · light",
+   "is_interactive": true
+  },
+  "VXA-14-phone-staffing.dc.html": {
+   "x": 470,
+   "y": 3560,
+   "w": 390,
+   "h": 930,
+   "title": "VXA-14 · Phone · Staffing options · light",
+   "is_interactive": true
+  },
+  "VXA-15-phone-approval.dc.html": {
+   "x": 940,
+   "y": 3560,
+   "w": 390,
+   "h": 1020,
+   "title": "VXA-15 · Phone · Approvals item · light",
+   "is_interactive": true
+  },
+  "VXA-16-phone-pause.dc.html": {
+   "x": 1880,
+   "y": 3560,
+   "w": 390,
+   "h": 844,
+   "title": "VXA-16 · Phone · Pause sheet · light",
+   "is_interactive": true
+  },
+  "VXA-17-phone-paused.dc.html": {
+   "x": 2350,
+   "y": 3560,
+   "w": 390,
+   "h": 1860,
+   "title": "VXA-17 · Phone · Paused · light",
+   "is_interactive": true
+  },
+  "VXA-18-phone-allocation-dark.dc.html": {
+   "x": 2820,
+   "y": 3560,
+   "w": 390,
+   "h": 2060,
+   "title": "VXA-18 · Phone · Allocation · dark",
+   "is_interactive": true
+  },
+  "VXA-19-phone-staffing-dark.dc.html": {
+   "x": 3290,
+   "y": 3560,
+   "w": 390,
+   "h": 930,
+   "title": "VXA-19 · Phone · Staffing options · dark",
+   "is_interactive": true
+  },
+  "VXA-20-phone-approval-dark.dc.html": {
+   "x": 3760,
+   "y": 3560,
+   "w": 390,
+   "h": 1020,
+   "title": "VXA-20 · Phone · Approvals item · dark",
+   "is_interactive": true
+  },
+  "VXA-21-phone-pause-dark.dc.html": {
+   "x": 4700,
+   "y": 3560,
+   "w": 390,
+   "h": 844,
+   "title": "VXA-21 · Phone · Pause sheet · dark",
+   "is_interactive": true
+  },
+  "VXA-22-phone-paused-dark.dc.html": {
+   "x": 5170,
+   "y": 3560,
+   "w": 390,
+   "h": 1860,
+   "title": "VXA-22 · Phone · Paused · dark",
+   "is_interactive": true
+  },
+  "States.dc.html": {
+   "x": 5640,
+   "y": 3560,
+   "w": 1440,
+   "h": 870,
+   "title": "VXA-23 · States · light"
+  },
+  "VXA-24-states-dark.dc.html": {
+   "x": 7160,
+   "y": 3560,
+   "w": 1440,
+   "h": 870,
+   "title": "VXA-24 · States · dark"
+  },
+  "VXA-25-focus.dc.html": {
+   "x": 0,
+   "y": 5740,
+   "w": 1440,
+   "h": 920,
+   "title": "VXA-25 · Focus order, keyboard and screen reader"
+  },
+  "VXA-26-contracts.dc.html": {
+   "x": 1520,
+   "y": 5740,
+   "w": 1440,
+   "h": 830,
+   "title": "VXA-26 · Missing data contracts and owner questions"
+  },
+  "VXA-27-phone-approved.dc.html": {
+   "title": "VXA-15a · Phone · Allocation after approval · light",
+   "is_interactive": true,
+   "x": 1410,
+   "y": 3560,
+   "w": 390,
+   "h": 2000
+  },
+  "VXA-28-phone-approved-dark.dc.html": {
+   "title": "VXA-20a · Phone · Allocation after approval · dark",
+   "is_interactive": true,
+   "x": 4230,
+   "y": 3560,
+   "w": 390,
+   "h": 2000
+  }
+ },
+ "order": [
+  "Main.dc.html",
+  "VXA-02-staffing.dc.html",
+  "VXA-03-approval.dc.html",
+  "VXA-04-approved.dc.html",
+  "VXA-05-pause.dc.html",
+  "VXA-06-paused.dc.html",
+  "VXA-07-allocation-dark.dc.html",
+  "VXA-08-staffing-dark.dc.html",
+  "VXA-09-approval-dark.dc.html",
+  "VXA-10-approved-dark.dc.html",
+  "VXA-11-pause-dark.dc.html",
+  "VXA-12-paused-dark.dc.html",
+  "Phone.dc.html",
+  "VXA-14-phone-staffing.dc.html",
+  "VXA-15-phone-approval.dc.html",
+  "VXA-16-phone-pause.dc.html",
+  "VXA-17-phone-paused.dc.html",
+  "VXA-18-phone-allocation-dark.dc.html",
+  "VXA-19-phone-staffing-dark.dc.html",
+  "VXA-20-phone-approval-dark.dc.html",
+  "VXA-21-phone-pause-dark.dc.html",
+  "VXA-22-phone-paused-dark.dc.html",
+  "VXA-27-phone-approved.dc.html",
+  "VXA-28-phone-approved-dark.dc.html",
+  "States.dc.html",
+  "VXA-24-states-dark.dc.html",
+  "VXA-25-focus.dc.html",
+  "VXA-26-contracts.dc.html"
+ ],
+ "notes": {
+  "t1": {
+   "x": 0,
+   "y": -320,
+   "text": "#10655 · Allocate people, AI budget and cash across approved venture experiments",
+   "kind": "title1",
+   "maxW": 9040
+  },
+  "s1": {
+   "x": -560,
+   "y": 0,
+   "w": 480,
+   "text": "Row 1 · 1440 light flow. Play from VXA-01: Compare staffing options → VXA-02 → Send v3 for approval → VXA-03 (Approvals) → Approve v3 → VXA-04 → Pause… on [Internal workflow] → VXA-05 → Pause and schedule review → VXA-06."
+  },
+  "s2": {
+   "x": -560,
+   "y": 1780,
+   "w": 480,
+   "text": "Row 2 · the same six screens in dark, linked to each other."
+  },
+  "s3": {
+   "x": -560,
+   "y": 3560,
+   "w": 480,
+   "text": "Row 3 · 390 phone flow in light (VXA-13, 14, 15, 15a, 16, 17) then dark (VXA-18, 19, 20, 20a, 21, 22), then the states sheet in both themes. ◆ = backend work not on main (VXA-26). ⚑ = owner question, option A drawn."
+  },
+  "s4": {
+   "x": -560,
+   "y": 5740,
+   "w": 480,
+   "text": "Row 4 · annotations: focus order, keyboard and screen-reader feedback; missing data contracts and owner questions."
+  }
+ },
+ "designSystems": []
+}

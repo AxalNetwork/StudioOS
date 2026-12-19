@@ -16,6 +16,9 @@ import {
   REPORT_PARTS, exportTarget, historyView, needsReviewView, partRow, reasonWords, reportView, reviewRef, takeLabel, takenDate,
   versionsView, withheldReason, exportScope, EXPORT_FILES, readFor } from '../src/pages/research/study/studyReportRead.js';
 import { mountContracts } from './_contracts_dom.mjs';
+import MyResearch from '../src/pages/research/MyResearch.jsx';
+import { researchProjectsApi } from '../src/lib/api/researchProjects.js';
+import { mergeReviewCounts, reviewBadge, reviewBatches } from '../src/pages/research/researchProjects.js';
 
 const textOf = (n) => (!n ? '' : n.childNodes?.length ? n.childNodes.map(textOf).join('') : n.textContent || '');
 const ok = (value) => ({ status: 'ok', value });
@@ -787,4 +790,70 @@ test('after an acknowledgement, revisiting Needs review shows that one decision 
     assert.equal(entries(again), 1);
     assert.equal(again.byTid('review-ref-ref-obs'), null);
   });
+});
+
+// ── RST-28 B: the needs-review count on a My Research card ───────────────────────────────────────────────────────
+// Shapes as #7726's list-level read returns them: `counts` keyed by project uid, a project with no study absent.
+test('card count: a badge only for a read count above 0; no study, a failed batch or 0 draws none, never 0', () => {
+  const batches = reviewBatches(Array.from({ length: 45 }, (_, i) => `p${i}`).concat(['p0', '', null]));
+  assert.deepEqual(batches.map((b) => b.length), [20, 20, 5], 'at most 20 projects a request, each uid once');
+  const settled = [
+    { status: 'fulfilled', value: { counts: { p0: 2, p1: 0, p25: 9, other: 4 }, cap: 20 } },
+    { status: 'rejected', reason: new Error('down') },
+    { status: 'fulfilled', value: { counts: { p44: 1 }, cap: 20 } },
+  ];
+  const counts = mergeReviewCounts(batches, settled);
+  // Mutation checked: keep every key a batch returned → p25 (asked in the failed batch) would draw a badge.
+  assert.deepEqual({ ...counts }, { p0: 2, p1: 0, p44: 1 });
+  assert.equal(reviewBadge(counts, 'p0'), '2 need review');
+  assert.equal(reviewBadge(counts, 'p44'), '1 needs review');
+  // Mutation checked: `n < 0` in place of `n <= 0` → "0 need review".
+  assert.equal(reviewBadge(counts, 'p1'), null, 'nothing needs review: no badge');
+  assert.equal(reviewBadge(counts, 'p2'), null, 'no study: no badge');
+  assert.equal(reviewBadge(counts, 'p25'), null, 'the batch failed: no badge, never 0');
+  assert.equal(reviewBadge(null, 'p0'), null, 'not read yet: no badge');
+  assert.equal(reviewBadge({ p0: '3' }, 'p0'), null, 'a count that is not a whole number is not drawn');
+  assert.equal(reviewBadge({ p0: 1.5 }, 'p0'), null);
+  assert.equal(mergeReviewCounts([['p0']], [{ status: 'fulfilled', value: { counts: null } }])['p0'], undefined);
+});
+
+test('My Research: each card carries its own count; a failed count read leaves the cards and draws no badge', async () => {
+  const h = React.createElement;
+  const byTid = (ui, id) => ui.nodes().find((n) => ui.props(n)?.['data-testid'] === id) || null;
+  const items = [
+    { uid: 'p1', title: 'One', status: 'in_progress', counts: { evidence: 1, answerable: 1, sessions: 0, answers: 0 } },
+    { uid: 'p2', title: 'Two', status: 'in_progress', counts: { evidence: 0, answerable: 0, sessions: 0, answers: 0 } },
+    { uid: 'p3', title: 'Three', status: 'in_progress', counts: { evidence: 0, answerable: 0, sessions: 0, answers: 0 } },
+  ];
+  const realList = researchProjectsApi.list;
+  const realCounts = researchStudyStatusApi.reviewCounts;
+  const asked = [];
+  let fail = false;
+  researchProjectsApi.list = async () => ({ items, archived_count: 0 });
+  researchStudyStatusApi.reviewCounts = async (uids) => {
+    asked.push(uids);
+    if (fail) throw new Error('down');
+    return { counts: { p1: 3, p2: 0 }, cap: 20 };
+  };
+  try {
+    let m = await mountContracts(h(MyResearch), '/research/projects', { id: 1, role: 'founder' });
+    try {
+      for (let i = 0; i < 6; i += 1) await m.flush();
+      assert.deepEqual(asked, [['p1', 'p2', 'p3']], 'one read for the listed projects');
+      // Mutation checked: drop `review` from ProjectCard → no badge on p1.
+      assert.equal(textOf(byTid(m, 'project-review-p1')), '▲3 need review');
+      assert.equal(byTid(m, 'project-review-p2'), null, 'a count of 0: no badge');
+      assert.equal(byTid(m, 'project-review-p3'), null, 'no study: no badge');
+    } finally { await m.unmount(); }
+    fail = true;
+    m = await mountContracts(h(MyResearch), '/research/projects', { id: 1, role: 'founder' });
+    try {
+      for (let i = 0; i < 6; i += 1) await m.flush();
+      assert.ok(byTid(m, 'project-card-p1'), 'the cards stay when the count cannot be read');
+      assert.equal(byTid(m, 'project-review-p1'), null, 'a failed count: no badge, never 0');
+    } finally { await m.unmount(); }
+  } finally {
+    researchProjectsApi.list = realList;
+    researchStudyStatusApi.reviewCounts = realCounts;
+  }
 });

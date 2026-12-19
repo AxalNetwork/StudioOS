@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>My learning · Evidence</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#6d28d9}a:hover{color:#5b21b6}
+.cv{font-family:'Space Grotesk',system-ui,sans-serif;font-size:13px;line-height:1.45;color:var(--ink);background:var(--bg);font-variant-numeric:tabular-nums;position:relative;overflow:hidden;box-sizing:border-box}
+.cv *{box-sizing:border-box}
+.cv h1,.cv h2,.cv h3,.cv p,.cv ul,.cv ol,.cv dl,.cv dd,.cv dt{margin:0;padding:0}
+.cv ul,.cv ol{list-style:none}
+.cv a{color:var(--vt);text-decoration:none}
+.cv :focus-visible,.cv .fv{outline:2px solid var(--vi);outline-offset:2px}
+.mo{font-family:'Roboto Mono',ui-monospace,monospace}
+.mu{color:var(--mu)}
+.eye{font:700 10px 'Roboto Mono',monospace;letter-spacing:.07em;text-transform:uppercase;color:var(--mu)}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:34px;padding:0 14px;border-radius:9px;font:700 12.5px 'Space Grotesk',sans-serif;border:1px solid var(--hair2);background:var(--card);color:var(--ink)!important;white-space:nowrap;cursor:pointer;text-decoration:none!important}
+.btn.p{background:#7c3aed;border-color:#7c3aed;color:#fff!important}
+.btn.off{background:var(--raised);border-style:dashed;color:var(--mu)!important;cursor:not-allowed}
+.cd{background:var(--card);border:1px solid var(--hair);border-radius:12px;padding:16px 18px;display:flex;flex-direction:column;gap:12px;min-width:0}
+.pl{display:inline-flex;align-items:center;gap:5px;padding:1px 8px 1px 6px;border-radius:999px;font:700 11px 'Space Grotesk',sans-serif;line-height:1.6;white-space:nowrap;border:1px solid var(--hair2);background:var(--raised);color:var(--ink)}
+.nav a{display:flex;align-items:center;min-height:34px;padding:0 12px;margin:0 8px;border-radius:9px;font-size:13px;font-weight:600;color:var(--ink)}
+.tbl{width:100%;border-collapse:collapse}
+.tbl th{text-align:left;font:700 10px 'Roboto Mono',monospace;letter-spacing:.07em;text-transform:uppercase;color:var(--mu);padding:8px 10px;border-bottom:1px solid var(--hair);white-space:nowrap}
+.tbl td{padding:8px 10px;border-bottom:1px solid var(--hair);vertical-align:top}
+.tag{display:inline-flex;align-items:center;gap:4px;padding:0 6px;border-radius:5px;font:700 10px 'Roboto Mono',monospace;white-space:nowrap;line-height:1.7}
+</style>
+</helmet>
+<div class="cv" style="{{ tv }};width:1440px;height:960px">
+<div style="display:grid;grid-template-columns:196px minmax(0,1fr) 44px;height:960px">
+  <aside aria-label="Sidebar" style="background:var(--card);border-right:1px solid var(--hair);padding:14px 0;display:flex;flex-direction:column;gap:2px">
+    <div style="padding:4px 16px 12px;display:flex;align-items:center;gap:8px;font-weight:800;font-size:14px"><span aria-hidden="true" style="width:20px;height:20px;border-radius:6px;background:#7c3aed"></span>Axal VC</div>
+    <button type="button" aria-haspopup="listbox" aria-label="Switch company or project: [Northwind Labs]" style="margin:0 8px 10px;min-height:34px;padding:0 10px;border:1px solid var(--hair);border-radius:9px;background:var(--raised);color:var(--ink);font:600 12.5px 'Space Grotesk',sans-serif;display:flex;justify-content:space-between;align-items:center">[Northwind Labs]<span aria-hidden="true">▾</span></button>
+    <nav class="nav" aria-label="Main"><sc-for list="{{ nav }}" as="n" hint-placeholder-count="8"><a href="#">{{ n }}</a></sc-for></nav>
+  </aside>
+  <div style="min-width:0;display:flex;flex-direction:column">
+    <div style="height:52px;border-bottom:1px solid var(--hair);background:var(--card);display:flex;align-items:center;justify-content:space-between;padding:0 30px">
+      <label style="display:flex;align-items:center;gap:8px;min-height:32px;padding:0 12px;border:1px solid var(--hair2);border-radius:7px;width:280px;color:var(--mu)"><svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"></circle><path d="M20 20l-3.5-3.5"></path></svg><input aria-label="Search StudioOS" placeholder="Search StudioOS" style="border:0;background:transparent;color:var(--ink);font:500 12.5px 'Space Grotesk',sans-serif;width:220px;outline-offset:4px"></label>
+      <div style="display:flex;align-items:center;gap:12px">
+        <button type="button" aria-label="Notifications" style="display:grid;place-items:center;width:34px;height:34px;border-radius:9px;border:1px solid var(--hair2);background:var(--card);color:var(--ink);padding:0"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"></path><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"></path></svg></button>
+        <button type="button" aria-label="Account menu: Learning (current)" style="display:grid;place-items:center;width:30px;height:30px;border-radius:999px;border:0;background:var(--lav);color:var(--vt);font:700 10px 'Roboto Mono',monospace;box-shadow:0 0 0 2px var(--vi);padding:0">MR</button>
+      </div>
+    </div>
+    <main style="padding:16px 30px 24px;display:flex;flex-direction:column;gap:12px;min-width:0">
+      <a href="#" style="font-weight:700;font-size:12.5px">‹ Learning</a>
+      <header style="display:flex;justify-content:space-between;align-items:flex-end;gap:16px">
+        <div style="display:flex;flex-direction:column;gap:4px">
+          <span class="eye">Learning · /learning/me/evidence <span class="tag" style="border:1px dashed var(--vi);color:var(--vt);background:var(--lav);text-transform:none;letter-spacing:0">◇ #10659</span></span>
+          <h1 style="font-size:24px;font-weight:800;letter-spacing:-.02em">My learning</h1>
+          <p class="mu">Share a narrow statement about one assessment. Your work, your sources and the assessor’s comments stay private.</p>
+        </div>
+        <a class="btn p" href="{{ L.LEV02 }}">Share evidence</a>
+      </header>
+      <nav aria-label="My learning" style="display:flex;gap:24px;border-bottom:1px solid var(--hair)">
+        <a href="#" style="padding:9px 0 10px;font-weight:600;font-size:13.5px;color:var(--mu)">History</a>
+        <a href="#" style="padding:9px 0 10px;font-weight:600;font-size:13.5px;color:var(--mu)">Plan</a>
+        <a href="#" style="padding:9px 0 10px;font-weight:600;font-size:13.5px;color:var(--mu)">Programs</a>
+        <a href="{{ L.LEV01 }}" aria-current="page" style="padding:9px 0 10px;font-weight:800;font-size:13.5px;color:var(--ink);border-bottom:2px solid var(--vi);margin-bottom:-1px;display:inline-flex;gap:6px;align-items:center">Evidence <span class="tag" style="border:1px solid var(--amE);color:var(--amT);background:var(--amBg)">⚑ Q1 · A</span></a>
+      </nav>
+
+      <section class="cd" aria-labelledby="rec" style="padding:14px 18px 10px;gap:6px">
+        <div style="display:flex;justify-content:space-between;align-items:baseline"><h2 id="rec" style="font-size:15px;font-weight:800">Your evidence records</h2><span class="mu" style="font-size:12px">Five kinds, kept apart. Only a Valid or Amended record can be shared.</span></div>
+        <table class="tbl" style="font-size:12.5px">
+          <thead><tr><th style="width:150px">Kind</th><th>What was assessed</th><th style="width:220px">Outcome</th><th style="width:200px">Rubric · assistance</th><th style="width:160px">Date · issuer</th><th style="width:150px">Status</th></tr></thead>
+          <tbody>
+            <tr><td style="font-weight:700">Participation</td><td>Evidence-based pitch narratives</td><td>Took part in <b class="mo" style="white-space:nowrap">[9 of 10]</b> lessons</td><td class="mu">Not applicable</td><td><span class="mo" style="white-space:nowrap">[20 Oct 2026]</span><br><span class="mu">Axal VC Learning</span></td><td><span class="pl" style="color:var(--pos);background:var(--posBg);border-color:var(--posE)"><svg aria-hidden="true" width="11" height="11" viewBox="0 0 12 12"><path d="M2 6.5l2.5 2.5L10 3.5" fill="none" stroke="currentColor" stroke-width="2"></path></svg>Valid</span></td></tr>
+            <tr><td style="font-weight:700">Task completion</td><td>[Source a claim · exercise 4]</td><td>Submitted and complete</td><td class="mu">Rubric [r1] · unaided</td><td><span class="mo" style="white-space:nowrap">[27 Oct 2026]</span><br><span class="mu">Axal VC Learning</span></td><td><span class="pl" style="color:var(--neg);background:var(--negBg);border:3px double var(--negE);padding:0 7px 0 5px"><svg aria-hidden="true" width="11" height="11" viewBox="0 0 12 12"><path d="M2.5 2.5l7 7M9.5 2.5l-7 7" stroke="currentColor" stroke-width="2.2"></path></svg>Withdrawn</span><br><span class="mu" style="font-size:11.5px">[9 Dec] · exercise retired</span></td></tr>
+            <tr><td style="font-weight:700">Assessed mastery</td><td>[Evidence revision practicum · case A]<br><a href="{{ L.LEV07 }}" style="font-weight:700;font-size:12px">Revision history</a></td><td>Meets the standard on <b class="mo" style="white-space:nowrap">[3 of 5]</b> criteria</td><td class="mu">Rubric [r3] · unaided first answer; [source pack] allowed on revision</td><td><span class="mo" style="white-space:nowrap">[3 Nov 2026]</span><br><span class="mu">Axal VC Learning · [Assessor A]</span></td><td><span class="pl" style="color:var(--vt);background:var(--lav);border-color:var(--lavE)"><svg aria-hidden="true" width="11" height="11" viewBox="0 0 12 12"><path d="M9.8 4.4A4.2 4.2 0 1 0 10 7" fill="none" stroke="currentColor" stroke-width="1.6"></path><path d="M10.4 1.6v3.2H7.2" fill="none" stroke="currentColor" stroke-width="1.6"></path></svg>Amended · rev 2</span><br><span class="mu" style="font-size:11.5px">[10 Dec] · still valid</span></td></tr>
+            <tr><td style="font-weight:700">Delayed transfer</td><td>[Case B · 30 days later]</td><td colspan="3"><span class="pl" style="color:var(--mu);background:transparent;border:1.5px dotted var(--hair2)"><svg aria-hidden="true" width="11" height="11" viewBox="0 0 12 12"><path d="M2 6h8" stroke="currentColor" stroke-width="1.8"></path></svg>Not recorded</span> <span class="mu">The case was not attempted by [3 Dec 2026]. It stays unobserved; nothing is inferred.</span></td><td class="mu">Cannot be shared</td></tr>
+            <tr><td style="font-weight:700;border-bottom:0">Practitioner evidence</td><td colspan="4" style="border-bottom:0"><span style="font-weight:700">None yet.</span> <span class="mu">No practitioner has reviewed applied work. This read succeeded and holds nothing.</span></td><td class="mu" style="border-bottom:0">Nothing to share</td></tr>
+          </tbody>
+        </table>
+      </section>
+
+      <section class="cd" aria-labelledby="lnk" style="padding:14px 18px 12px;gap:6px">
+        <div style="display:flex;justify-content:space-between;align-items:baseline"><h2 id="lnk" style="font-size:15px;font-weight:800">Shared links</h2><span class="mu" style="font-size:12px">Each link shows one revision, one permission, to one audience, until it expires.</span></div>
+        <table class="tbl" style="font-size:12.5px">
+          <thead><tr><th>Shared with</th><th style="width:180px">Evidence · revision</th><th style="width:230px">Shows</th><th style="width:110px">Expires</th><th style="width:96px">Opened</th><th style="width:174px">Link · statement</th><th style="width:116px"><span style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)">Action</span></th></tr></thead>
+          <tbody>
+            <tr><td style="font-weight:700">[Hiring panel · Example Co]</td><td>Assessed mastery · rev 1</td><td>Outcome, status and each criterion</td><td class="mo" style="white-space:nowrap">[24 Dec 2026]</td><td class="mo" style="white-space:nowrap">[2] times</td><td><span class="pl" style="background:var(--card)"><svg aria-hidden="true" width="11" height="11" viewBox="0 0 12 12"><circle cx="6" cy="6" r="3.6" fill="currentColor"></circle></svg>Active</span> <span class="pl" style="color:var(--vt);background:var(--lav);border-color:var(--lavE)"><svg aria-hidden="true" width="11" height="11" viewBox="0 0 12 12"><path d="M9.8 4.4A4.2 4.2 0 1 0 10 7" fill="none" stroke="currentColor" stroke-width="1.6"></path><path d="M10.4 1.6v3.2H7.2" fill="none" stroke="currentColor" stroke-width="1.6"></path></svg>Amended</span></td><td><a class="btn" href="{{ L.LEV05 }}" aria-label="Revoke the link for [Hiring panel · Example Co]" style="min-height:30px;min-width:96px">Revoke</a></td></tr>
+            <tr><td style="font-weight:700">[Mentor · Example Studio]</td><td>Task completion</td><td>Outcome and status</td><td class="mo" style="white-space:nowrap">[29 Jan 2027]</td><td class="mo" style="white-space:nowrap">[1] time</td><td><span class="pl" style="background:var(--card)"><svg aria-hidden="true" width="11" height="11" viewBox="0 0 12 12"><circle cx="6" cy="6" r="3.6" fill="currentColor"></circle></svg>Active</span> <span class="pl" style="color:var(--neg);background:var(--negBg);border:3px double var(--negE);padding:0 7px 0 5px"><svg aria-hidden="true" width="11" height="11" viewBox="0 0 12 12"><path d="M2.5 2.5l7 7M9.5 2.5l-7 7" stroke="currentColor" stroke-width="2.2"></path></svg>Withdrawn</span></td><td><div style="display:flex;flex-direction:column;gap:4px;align-items:flex-start"><a class="btn" href="{{ L.LEV05 }}" aria-label="Revoke the link for [Mentor · Example Studio]" style="min-height:30px;min-width:96px">Revoke</a><a class="btn" href="{{ L.LEV10 }}" aria-label="See what [Mentor · Example Studio] sees" style="min-height:30px;min-width:96px">Their view</a></div></td></tr>
+            <tr><td style="font-weight:700;border-bottom:0">[Recruiter · Example Talent]</td><td style="border-bottom:0">Participation</td><td style="border-bottom:0">Outcome and status</td><td class="mo" style="white-space:nowrap;border-bottom:0">[1 Dec 2026]</td><td class="mo" style="white-space:nowrap;border-bottom:0">0 times</td><td style="border-bottom:0"><span class="pl" style="color:var(--amT);background:var(--amBg);border-color:var(--amE)"><svg aria-hidden="true" width="11" height="11" viewBox="0 0 12 12"><path d="M3 1.5h6L6 6l3 4.5H3L6 6z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"></path></svg>Expired</span></td><td style="border-bottom:0"><a class="btn" href="{{ L.LEV06 }}" aria-label="History of the link for [Recruiter · Example Talent]" style="min-height:30px;min-width:96px">History</a></td></tr>
+          </tbody>
+        </table>
+        <p class="mu" style="font-size:11.5px;border-top:1px solid var(--hair);padding-top:8px">Read [18 Dec 2026 · 10:40] from your Learning record · no record here is an accredited qualification <span class="tag" style="border:1px dashed var(--vi);color:var(--vt);background:var(--lav)">◇ evidence and share records · #10659</span></p>
+      </section>
+    </main>
+  </div>
+  <aside aria-label="Eadwyn" style="border-left:1px solid var(--hair);background:var(--card);display:flex;flex-direction:column;align-items:center;gap:12px;padding:16px 0">
+    <button type="button" aria-label="Expand Eadwyn" aria-expanded="false" style="display:grid;place-items:center;width:28px;height:28px;border-radius:9px;background:#7c3aed;color:#fff;font-weight:800;font-size:13px;border:0;padding:0">E</button>
+    <span aria-hidden="true" class="eye" style="writing-mode:vertical-rl;transform:rotate(180deg)">Ask about your learning</span>
+  </aside>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"dark":{"editor":"boolean","default":false},"$preview":{"width":1440,"height":960}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const d = !!this.props.dark, s = d ? '-dark' : '', L = {};
+    ['LEV01','LEV02','LEV03','LEV04','LEV05','LEV06','LEV07','LEV08','LEV09','LEV10','LEV11','LEV12'].forEach((k) => { L[k] = k + s + '.dc.html'; });
+    const light = '--bg:#f4f3f7;--card:#ffffff;--raised:#f8f7fb;--ink:#18181b;--mu:#5f5a6b;--hair:#e4e2ea;--hair2:#cbc7d4;--vi:#7c3aed;--vt:#6d28d9;--lav:#f4f0fe;--lavE:#cdbcf7;--pos:#047857;--posBg:#ecfdf5;--posE:#6ee7b7;--neg:#b91c1c;--negBg:#fef2f2;--negE:#f19a9a;--amT:#92400e;--amBg:#fffbeb;--amE:#f0b429;--dim:rgba(24,24,27,.42);--skel:#e9e7ee';
+    const dark = '--bg:#0b1220;--card:#111827;--raised:#1f2937;--ink:#e5e7eb;--mu:#a1a8b3;--hair:#374151;--hair2:#566174;--vi:#a78bfa;--vt:#c4b5fd;--lav:#221d3f;--lavE:#5b4a9e;--pos:#34d399;--posBg:rgba(52,211,153,.1);--posE:rgba(52,211,153,.5);--neg:#f87171;--negBg:rgba(248,113,113,.1);--negE:rgba(248,113,113,.6);--amT:#fcd34d;--amBg:rgba(245,158,11,.1);--amE:rgba(245,158,11,.6);--dim:rgba(3,7,18,.7);--skel:#1f2937';
+    return { tv: d ? dark : light, L, nav: ['Studio', 'Spin-Out Lab', 'Validate', 'Build', 'Raise', 'Grow', 'Network', 'Research'] };
+  }
+}
+</script>
+</body>
+</html>
