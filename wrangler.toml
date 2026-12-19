@@ -732,6 +732,11 @@ head_sampling_rate = 1
 [[tail_consumers]]
 service = "studioos-tail"
 
+# D10485 (#10485): the Worker's own version id and tag, read by
+# GET /api/public/version as `version_id` (versionBody in routes/public.ts).
+[version_metadata]
+binding = "CF_VERSION_METADATA"
+
 # ===========================================================================
 # Environment: production
 # ---------------------------------------------------------------------------
@@ -1113,6 +1118,11 @@ crons = [
   "0 9 * * 2",
   "17 3 * * *",
 ]
+
+# D10485: bindings are not inherited by an environment, so the production
+# Worker needs its own copy of the top-level [version_metadata] binding.
+[env.production.version_metadata]
+binding = "CF_VERSION_METADATA"
 
 # ===========================================================================
 # Environment: preview / staging
