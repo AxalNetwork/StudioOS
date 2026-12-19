@@ -2974,14 +2974,6 @@ Three canvases drawn on 2026-12-13 from S01's Claude Design prompts and approved
 - **`network-access/`**: NIE23 (`Main.dc.html`) with `NIE24` to `NIE33`. `/hq/network/access`, which extends `Network External Introduction Requests` (#10158, D10158).
 
 None is built yet. Names, figures and dates are sample content; ◇ marks backend work, and owner questions are drawn as their answered option A.
-## Landed 2026-12-13 — Public Site: Spin-Out Lab (#6979)
-
-**Approved by the owner on 2026-12-08** as drawn (option A on both open questions), recorded on #6979. Drawn on 2026-11-16 from the #6979 brief. It revises the signed-out Spin-Out Lab views (D38, D305, D385) and reuses the homepage canvas's site kit (#6977). One pair:
-
-- **`Public Site Spin-Out Lab Page.dc.html`**, **`Public Site Spin-Out Lab · Boards.dc.html`**: WB-01 to WB-09. They cover the signed-out `/spinout-lab` at 1440, 768 and 390; the cohort card and graduates in every state; the application handoff strip on `/register` and `/spinout-lab/apply`; the programme card on `/events` and `/resources`; contrast and focus; and the handoff (D6979).
-
-The single ◇, the stored starting point, is on main (#6989). Cohort values, tool counts and graduates are bracketed sample content. None is built yet.
-
 ## Landed 2026-12-19 — Roadmap canvases, batch 2 of 5 (#10624, #10625, #10626, #10627, #10628, #10629, #10630, #10631, #10632, #10633)
 
 Ten canvases drawn from the roadmap issues' Claude Design prompts between 2026-12-14 and 2026-12-19, improved and independently reviewed, and approved by the owner on 2026-12-19 in S01's session ("Approve all canvases"). Each is a small project in its own folder: `Main.dc.html` is its first board, the other boards sit beside it, and `canvas.json` holds the board titles and notes. Each decision file lists the canvas's open owner questions, drawn as option A.
@@ -2996,6 +2988,15 @@ Ten canvases drawn from the roadmap issues' Claude Design prompts between 2026-1
 - **`eadwyn-who-can-act/`**: EID-01 (`Main.dc.html`) with `EID-02` to `EID-10`. The AI disclosure and Who can act panel in the `/studio` Eadwyn chat and its Teams room, with review, confirmation and correction cards and their result states, which extends `Eadwyn Rail Shell` and `Studio Home Founder Eadwyn Workspace` (#10631, D10631).
 - **`founder-investor-shortlist/`**: TRR-01 (`Main.dc.html`) with `TRR-02` to `TRR-19`. The founder path from a saved mandate on the Team task through Research Funds candidates and Raise Match correction to an accepted shortlist version, with the reviewer view, states, the Eadwyn entry, phone 390 and dark copies (#10632, D10632).
 - **`notifications-review-decisions/`**: NRD-01 (`Main.dc.html`) with `NRD-02` to `NRD-07` and `NRD-06-D1` to `NRD-06-D3`. A reviewer's inbox grouped by venture and urgency, the case diff with Decide, Return and Reassign, and delivered, read, decided and effect shown as separate records, at 1440 and on a 390 phone, in light and dark. It extends the landed Notifications canvas (#10633, D10633).
+
+## Landed 2026-12-13 — Public Site: Spin-Out Lab (#6979)
+
+**Approved by the owner on 2026-12-08** as drawn (option A on both open questions), recorded on #6979. Drawn on 2026-11-16 from the #6979 brief. It revises the signed-out Spin-Out Lab views (D38, D305, D385) and reuses the homepage canvas's site kit (#6977). One pair:
+
+- **`Public Site Spin-Out Lab Page.dc.html`**, **`Public Site Spin-Out Lab · Boards.dc.html`**: WB-01 to WB-09. They cover the signed-out `/spinout-lab` at 1440, 768 and 390; the cohort card and graduates in every state; the application handoff strip on `/register` and `/spinout-lab/apply`; the programme card on `/events` and `/resources`; contrast and focus; and the handoff (D6979).
+
+The single ◇, the stored starting point, is on main (#6989). Cohort values, tool counts and graduates are bracketed sample content. None is built yet.
+
 ## Landed 2026-12-19 — Roadmap canvases, batch 5 of 5 (#10654, #10655, #10656, #10657, #10658, #10659, #10660, #10662, #10663, #10664)
 
 Ten canvases drawn from the roadmap issues' Claude Design prompts between 2026-12-14 and 2026-12-19, improved and independently reviewed, and approved by the owner on 2026-12-19 in S01's session ("Approve all canvases"). Each is a small project in its own folder: `Main.dc.html` is its first board, the other boards sit beside it, and `canvas.json` holds the board titles and notes. Each decision file lists the canvas's open owner questions, drawn as option A.
