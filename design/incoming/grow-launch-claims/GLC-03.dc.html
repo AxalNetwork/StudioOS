@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Launch · claim lifecycle</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:var(--vt)}a:hover{color:var(--ink)}
+.r{font-family:'Space Grotesk',system-ui,sans-serif;color:var(--ink);background:var(--bg);font-size:13px;line-height:1.45;box-sizing:border-box}
+.mo{font-family:'Roboto Mono',monospace;font-variant-numeric:tabular-nums}
+.btn{display:inline-flex;align-items:center;gap:6px;min-height:32px;padding:0 13px;border-radius:9px;border:1px solid var(--hair2);background:var(--card);color:var(--ink);font:700 12.5px 'Space Grotesk',sans-serif;text-decoration:none;cursor:pointer;white-space:nowrap;box-sizing:border-box}
+.btn.p{background:#7c3aed;border-color:#7c3aed;color:#fff}.btn[aria-disabled="true"]{opacity:.55;cursor:not-allowed}
+.tg{display:inline-flex;align-items:center;gap:5px;padding:1px 8px;border-radius:999px;font-size:11px;font-weight:700;border:1px solid;white-space:nowrap}
+.tg.ok{color:var(--pos);background:var(--posBg);border-color:var(--posE)}.tg.dr{color:var(--ink);background:var(--raised);border:1.5px dashed var(--hair2)}.tg.ch{color:var(--amT);background:var(--amBg);border-color:var(--amE)}.tg.ex{color:var(--neg);background:var(--negBg);border-color:var(--negE)}.tg.st{color:var(--ink);background:var(--raised);border:1.5px solid var(--ink)}.tg.ir{color:var(--vt);background:var(--card);border:1.5px solid #7c3aed}.tg.nr{color:var(--mu);background:transparent;border:1.5px dotted var(--mu)}
+.nt{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border-radius:10px;font-size:12.5px;border:1px solid var(--hair);background:var(--raised)}
+.nt .ic{width:20px;height:20px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-weight:800;font-size:11px;flex:none;border:1.5px solid currentColor}
+.nt.am{background:var(--amBg);border-color:var(--amE);color:var(--amT)}.nt.rd{background:var(--negBg);border-color:var(--negE);color:var(--neg)}
+.mk{font-family:'Roboto Mono',monospace;font-size:10.5px;font-weight:700;color:var(--vt);border:1.5px dashed #7c3aed;border-radius:6px;padding:1px 6px;white-space:nowrap}
+.card{background:var(--card);border:1px solid var(--hair);border-radius:12px;padding:14px 16px;display:flex;flex-direction:column;gap:10px}.mu{color:var(--mu)}div>.card{flex:1}.card>:last-child{margin-top:auto}
+.cap{font-family:'Roboto Mono',monospace;font-size:11px;font-weight:700;color:var(--mu)}
+.q{margin:0;font-size:13px;line-height:1.5;padding:10px 12px;border-radius:8px;background:var(--raised);border:1px solid var(--hair)}
+del{color:var(--neg)}ins{color:var(--pos);text-decoration:underline}
+.ck{margin:0;padding:0;list-style:none;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 16px;font-size:12.5px}.ck li{display:flex;gap:8px;align-items:baseline;border-bottom:1px solid var(--hair);padding-bottom:6px}.ck .g{color:var(--pos);font-weight:800}
+</style>
+</helmet>
+<div class="r" style="--bg:#f4f3f7;--card:#ffffff;--raised:#f8f7fb;--ink:#18181b;--mu:#5f5a6b;--hair:#ececf1;--hair2:#d6d3df;--vt:#6d28d9;--lav:#f4f0fe;--pos:#047857;--posBg:#ecfdf5;--posE:#a7f3d0;--neg:#b91c1c;--negBg:#fef2f2;--negE:#fecaca;--amT:#92400e;--amBg:#fffbeb;--amE:#fcd34d;width:1440px;height:1100px;overflow:hidden;padding:36px 40px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:28px 32px;align-content:start">
+
+<div style="display:flex;flex-direction:column;gap:8px"><span class="cap">1 · Draft (founder)</span>
+<section class="card" aria-label="Draft claim"><div style="display:flex;justify-content:space-between;align-items:center"><b>[C-1] Pilot time saving</b><span class="tg dr"><span aria-hidden="true">○</span>Draft</span></div>
+<p class="q">“[3] teams cut reporting time by [about a third].”</p>
+<span class="mu" style="font-size:12px">Evidence: [Measured] · [Pilot results v2] · Channels: homepage, email, LinkedIn · Audience: [Ops leads, UK]</span>
+<div style="display:flex;justify-content:flex-end"><button type="button" class="btn p">Request review from [Reviewer A]</button></div></section></div>
+
+<div style="display:flex;flex-direction:column;gap:8px"><span class="cap">2 · Changes requested (reviewer)</span>
+<section class="card" aria-label="Changes requested"><div style="display:flex;justify-content:space-between;align-items:center"><b>[C-1] Pilot time saving</b><span class="tg ch"><span aria-hidden="true">✎</span>Changes requested</span></div>
+<p class="q">“[3] teams cut reporting time by [about a third].”</p>
+<div class="nt am"><span class="ic" aria-hidden="true">✎</span><div><b>[Reviewer A], [date]:</b> “Say it was a [6-week] pilot and add the caveat. ‘Teams’ needs the count.”</div></div>
+<div style="display:flex;justify-content:flex-end"><button type="button" class="btn">Edit wording</button></div></section></div>
+
+<div style="display:flex;flex-direction:column;gap:8px"><span class="cap">3 · Approved revision</span>
+<section class="card" aria-label="Approved revision"><div style="display:flex;justify-content:space-between;align-items:center"><b>[C-1] Pilot time saving</b><span class="tg ok"><span aria-hidden="true">✓</span>Approved · revision 3</span></div>
+<p class="q">“In a [6-week] pilot, [3] teams cut weekly reporting time by [about a third].” <span class="mu">Small pilot; results vary.</span></p>
+<span class="mu" style="font-size:12px">Approved by [Reviewer A], <span class="mo">[date]</span> · asset <span class="mo">[hero-chart v4]</span> · evidence valid until <span class="mo">[date]</span></span></section></div>
+
+<div style="display:flex;flex-direction:column;gap:8px"><span class="cap">4 · Edited after approval: the approval stops counting</span>
+<section class="card" aria-label="Edited after approval"><div style="display:flex;justify-content:space-between;align-items:center"><b>[C-1] Pilot time saving</b><span class="tg st"><span aria-hidden="true">↺</span>Needs review again</span></div>
+<p class="q">“In a [6-week] pilot, [3] teams cut weekly reporting time by <del>[about a third]</del> <ins>[up to 40%]</ins>.”</p>
+<span class="mu" style="font-size:12px">Revision 3 stays on record. Revision 4 changes the wording, so its 3 placements show the old approved text until revision 4 is approved.</span>
+<span style="font-size:12px"><b>Also voids the approval:</b> a new audience or asset version (e.g. <span class="mo">[hero-chart v5]</span>).</span>
+<div style="display:flex;justify-content:flex-end;gap:8px"><button type="button" class="btn">Discard changes</button><button type="button" class="btn p">Request review</button></div></section></div>
+
+<div style="display:flex;flex-direction:column;gap:8px;grid-column:span 2"><span class="cap">5 · In review (reviewer) · revision 4 as [Reviewer A] sees it</span>
+<section class="card" aria-labelledby="rv"><div style="display:flex;justify-content:space-between;align-items:center"><b id="rv">[C-1] Pilot time saving · revision 4</b><span class="tg ir"><span aria-hidden="true">◔</span>In review</span></div>
+<p class="q">“In a [6-week] pilot, [3] teams cut weekly reporting time by [up to 40%].” <span class="mu">Small pilot; results vary.</span></p>
+<ul class="ck" aria-label="Evidence check">
+<li><span class="g" aria-hidden="true">✓</span><span><span class="mu">Evidence class</span> · [Measured]</span></li>
+<li><span class="g" aria-hidden="true">✓</span><span><span class="mu">Record</span> · <a href="#">[Pilot results v2]</a></span></li>
+<li><span class="g" aria-hidden="true">✓</span><span><span class="mu">Valid until</span> · <span class="mo">[date]</span></span></li>
+<li><span class="g" aria-hidden="true">✓</span><span><span class="mu">Permitted channels</span> · Homepage, email, LinkedIn</span></li>
+<li><span class="g" aria-hidden="true">✓</span><span><span class="mu">Audience</span> · [Ops leads, UK]</span></li>
+<li><span class="g" aria-hidden="true">✓</span><span><span class="mu">Caveat</span> · “Small pilot; results vary.”</span></li>
+</ul>
+<span class="mu" style="font-size:12px">Each line reads “checked” or “needs attention” to a screen reader. A <b style="color:var(--neg)">! needs attention</b> on any line disables Approve and names that line.</span>
+<div style="display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px 16px;align-items:end">
+<div style="display:flex;flex-direction:column;gap:4px"><label for="rc" style="font-size:12px;font-weight:700">Comment for [Founder A] <span class="mu" style="font-weight:600">(required to request changes)</span></label><textarea id="rc" aria-describedby="rch" style="font:13px/1.5 'Space Grotesk',sans-serif;border:1px solid var(--hair2);border-radius:8px;padding:8px;min-height:44px;resize:none;color:var(--ink);background:var(--card)"></textarea></div>
+<div style="display:flex;gap:8px"><button type="button" class="btn">Request changes</button><button type="button" class="btn p" aria-describedby="rch"><span aria-hidden="true">✓</span>Approve revision 4</button></div>
+</div>
+<span id="rch" style="font-size:12px">Approving binds this wording, asset <span class="mo">[hero-chart v4]</span> and audience <span class="mo">[Ops leads, UK]</span>.</span></section></div>
+
+<div style="display:flex;flex-direction:column;gap:8px"><span class="cap">6 · Expired evidence</span>
+<section class="card" aria-label="Expired evidence"><div style="display:flex;justify-content:space-between;align-items:center"><b>[C-4] Response time</b><span class="tg ex"><span aria-hidden="true">!</span>Evidence expired</span></div>
+<p class="q">“Support replies within [4 hours].”</p>
+<div class="nt rd" role="alert"><span class="ic" aria-hidden="true">!</span><div><b>[Support log Q3] was valid until <span class="mo">[date]</span>.</b> This claim's approval has lapsed. Its placements are listed alongside so you can update or withdraw them.</div></div>
+<div style="display:flex;justify-content:flex-end;gap:8px"><button type="button" class="btn">Attach newer evidence</button><a href="GLC-04.dc.html" class="btn">Withdraw [C-4]</a></div></section></div>
+
+<div style="display:flex;flex-direction:column;gap:8px;grid-column:span 2"><span class="cap">7 · Affected placements of [C-4]</span>
+<section class="card" aria-label="Affected placements"><ul style="margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:8px;font-size:12.5px">
+<li style="display:flex;justify-content:space-between;gap:8px;border-bottom:1px solid var(--hair);padding-bottom:8px"><span><b>Homepage</b> · support section</span><span class="tg ex"><span aria-hidden="true">!</span>Lapsed</span></li>
+<li style="display:flex;justify-content:space-between;gap:8px;border-bottom:1px solid var(--hair);padding-bottom:8px"><span><b>Email</b> · [Onboarding note 2]</span><span class="tg ex"><span aria-hidden="true">!</span>Lapsed</span></li>
+<li style="display:flex;justify-content:space-between;gap:8px"><span><b>LinkedIn</b> · [post, date]</span><span class="tg ex"><span aria-hidden="true">!</span>Lapsed · already public</span></li>
+</ul><span class="mu" style="font-size:12px">A lapsed placement already published outside StudioOS needs an external correction; it is tracked on its own (GLC-04).</span></section></div>
+
+<div style="grid-column:1 / -1;display:flex;gap:10px;align-items:center;flex-wrap:wrap;border-top:1px solid var(--hair);padding-top:14px">
+<span class="mu" style="font-size:12px">Each state carries a word and a glyph: <span class="tg dr"><span aria-hidden="true">○</span>Draft</span> dashed · <span class="tg ir"><span aria-hidden="true">◔</span>In review</span> solid violet · <span class="tg ch"><span aria-hidden="true">✎</span>Changes requested</span> amber · <span class="tg ok"><span aria-hidden="true">✓</span>Approved</span> green · <span class="tg st"><span aria-hidden="true">↺</span>Needs review again</span> outlined · <span class="tg ex"><span aria-hidden="true">!</span>Evidence expired</span> red · <span class="tg nr"><span aria-hidden="true">–</span>Not recorded</span> dotted, no fill (GLC-05).</span>
+<span class="mk">◇ #10642 · approval invalidated by a change to wording, audience or asset version</span><span class="mk">◇ #10614 · evidence validity date</span>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1100}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

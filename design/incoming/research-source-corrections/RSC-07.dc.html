@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Source corrections · accessibility</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:var(--vt)}a:hover{color:var(--ink)}
+.r{font-family:'Space Grotesk',system-ui,sans-serif;color:var(--ink);background:var(--bg);font-size:12.5px;line-height:1.5;box-sizing:border-box}.r *{box-sizing:border-box}.mo{font-family:'Roboto Mono',monospace}.mu{color:var(--mu)}
+.card{background:var(--card);border:1px solid var(--hair);border-radius:12px;padding:16px 18px;display:flex;flex-direction:column;gap:9px;min-width:0}
+h2{margin:0;font-size:15px;font-weight:800}h3{margin:4px 0 0;font-family:'Roboto Mono',monospace;font-size:10.5px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--mu)}ol,ul{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:5px}p{margin:0}
+.live{border:1.5px dashed var(--vt);border-radius:10px;padding:9px 12px;background:var(--lav);display:flex;flex-direction:column;gap:3px}.lbl{font-family:'Roboto Mono',monospace;font-size:10.5px;font-weight:700;color:var(--vt)}
+.live.al{border-color:var(--neg);background:var(--negBg)}.live.al .lbl{color:var(--neg)}
+kbd{font-family:'Roboto Mono',monospace;font-size:11px;border:1px solid var(--hair2);border-bottom-width:2px;border-radius:5px;padding:0 5px;background:var(--raised)}
+.tg{display:inline-flex;align-items:center;gap:5px;padding:1px 8px 1px 6px;border-radius:999px;font-size:11px;font-weight:700;line-height:1.6;border:1px solid;white-space:nowrap;justify-self:start}
+.tg.af{color:var(--amT);background:var(--amBg);border-color:var(--amE)}.tg.ok{color:var(--pos);background:var(--posBg);border-color:var(--posE)}.tg.rf{color:var(--ink);background:var(--raised);border-color:var(--ink)}.tg.nr{color:var(--mu);background:transparent;border:1.5px dotted var(--mu)}.tg.pe{color:var(--vt);background:var(--lav);border-color:var(--lavE)}
+.tg.uc{color:var(--mu);background:transparent;border:1.5px dashed var(--mu);font-style:italic}.tg.st{color:var(--amT);background:transparent;border:1.5px dashed var(--amD)}.tg.un{color:var(--ink);background:var(--card);border:1.5px dashed var(--mu)}.tg.bad{color:var(--neg);background:var(--negBg);border-color:var(--negE)}
+.lg{display:grid;grid-template-columns:150px minmax(0,1fr);gap:8px 12px;align-items:center}
+</style>
+</helmet>
+<div class="r" style="--bg:#f4f3f7;--card:#ffffff;--raised:#f8f7fb;--ink:#18181b;--mu:#5f5a6b;--hair:#e7e5ee;--hair2:#d3d0dc;--vi:#7c3aed;--vt:#6d28d9;--lav:#f3effe;--lavE:#ddd2fb;--pos:#047857;--posBg:#ecfdf5;--posE:#a7f3d0;--neg:#b91c1c;--negBg:#fef2f2;--negE:#fecaca;--amT:#92400e;--amBg:#fffbeb;--amE:#fcd34d;--amD:#d97706;width:1440px;height:870px;overflow:hidden;padding:40px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:28px;align-content:start">
+
+<section class="card" aria-labelledby="f1"><h2 id="f1">Focus order · Ask answer</h2>
+<h3>RSC-01 · 1440</h3>
+<ol><li>Sidebar, then the Research tabs; Ask is current.</li><li>Citation chips in reading order; the open one is read “Citation 1, corrected, open”. Chips 2 and 3 open their own drawer (not drawn).</li><li>Ask again with the corrected source, then Open the saved report.</li><li>In the drawer: Close, then Request review of this correction.</li></ol>
+<p class="mu">Opening a citation moves focus to the drawer heading; closing it returns focus to the chip. The notice and the conclusions are read in order but are not tab stops.</p>
+<h3>RSC-05 · 390</h3>
+<p class="mu">A sheet keeps focus until it closes: Close comes first, the primary action last. Each source opens from its 44 px row; this flow draws only source 1. Inline citation numbers are labels on the phone: in the report, chips 1, 4 and 5 have a card beside them, and citation 2 opens from the answer’s Sources list.</p>
+</section>
+
+<section class="card" aria-labelledby="f2"><h2 id="f2">Focus order · report and reviewer list</h2>
+<h3>RSC-02 · saved report</h3>
+<ol><li>Download issued version: focusable while blocked, and its reason is read.</li><li>Citation chips 1, 4 and 5 each move to the note beside it; chip 2 opens its citation.</li><li>Request review of this withdrawal moves focus to the form.</li><li>What should be reviewed?, Note for the reviewer, Send request.</li></ol>
+<p class="mu">The withheld receipt is text, never a control.</p>
+<h3>RSC-03 · reviewer list</h3>
+<ol><li>The table, read with its column headers for each cell.</li><li>Retry cleanup, Attach removal evidence, then Mark cleanup complete (blocked; its reason is read).</li></ol>
+</section>
+
+<section class="card" aria-labelledby="f3"><h2 id="f3">Keyboard</h2>
+<ul><li><kbd>Enter</kbd> on a citation chip opens its drawer or sheet.</li><li><kbd>Esc</kbd> closes the drawer or the sheet and returns focus to the chip.</li><li><kbd>Tab</kbd> never enters a withheld passage: it is a note, not a control.</li><li>Blocked actions stay focusable and announce their reason (<span class="mo">aria-describedby</span>).</li><li>Ask again fills the question; nothing runs until you press Ask.</li><li>Retry cleanup is safe to press again: a confirmed removal is not repeated.</li></ul>
+</section>
+
+<section class="card" aria-labelledby="f4" style="grid-column:span 2"><h2 id="f4">Screen-reader feedback</h2>
+<div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px">
+<div class="live"><span class="lbl">aria-live=polite · on load</span><span>A source this answer cites was corrected on [date]. One conclusion relied on it.</span></div>
+<div class="live"><span class="lbl">aria-live=polite · citation opened</span><span>Citation 1. Issued version 2, [$4.1m]. Corrected version 3, [$0.9m].</span></div>
+<div class="live"><span class="lbl">aria-live=polite · request sent</span><span>Review requested. Nothing hidden was sent to you.</span></div>
+<div class="live al"><span class="lbl">role=alert · send failed, after Send</span><span>Not sent. Try again. Your note is kept.</span></div>
+<div class="live"><span class="lbl">aria-live=polite · cleanup retried</span><span>[2 of 3] removals confirmed. Cleanup is still incomplete.</span></div>
+<div class="live"><span class="lbl">role=status · versions Unavailable on load</span><span>The versions of this source didn’t load. An alert is used only after Try again fails.</span></div>
+<div class="live"><span class="lbl">aria-live=polite · stale while open</span><span>This source changed again. Version 4 is the latest reviewed version.</span></div>
+<div class="live"><span class="lbl">aria-busy · loading</span><span>The drawer is marked busy; it is read once the versions arrive.</span></div>
+</div>
+</section>
+
+<section class="card" aria-labelledby="f5"><h2 id="f5">Words, not colour alone</h2>
+<div class="lg">
+<span class="tg af"><span aria-hidden="true">▲</span>Affected</span><span class="mu">Also Held for review and Corrected</span>
+<span class="tg ok"><span aria-hidden="true">✓</span>Intact</span><span class="mu">Also Unchanged, Confirmed, Allowed</span>
+<span class="tg rf"><span aria-hidden="true">⊘</span>Passage withheld</span><span class="mu">Also Withdrawn and Refused</span>
+<span class="tg nr"><span aria-hidden="true">—</span>No version recorded</span><span class="mu">Dotted: Not recorded</span>
+<span class="tg pe"><span aria-hidden="true">◷</span>Pending</span><span class="mu">A removal not yet confirmed</span>
+<span class="tg uc"><span aria-hidden="true">?</span>Unconfirmed</span><span class="mu">No evidence yet, outside copies</span>
+<span class="tg st"><span aria-hidden="true">◌</span>Stale · v4</span><span class="mu">A newer reviewed version exists</span>
+<span class="tg un"><span aria-hidden="true">!</span>Unavailable</span><span class="mu">The read failed; Try again</span>
+<span class="tg bad"><svg aria-hidden="true" width="11" height="11" viewBox="0 0 12 12"><rect x="1.5" y="1.5" width="9" height="9" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.6"></rect><path d="M1.5 10.5l9-9" stroke="currentColor" stroke-width="1.6"></path></svg>Unreadable</span><span class="mu">The evidence file is damaged (◇)</span>
+</div>
+</section>
+
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":870}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

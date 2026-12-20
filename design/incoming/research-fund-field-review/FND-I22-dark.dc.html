@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Field review · states · dark</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:var(--vt)}a:hover{color:var(--ink)}
+a:focus-visible,button:focus-visible,input:focus-visible{outline:2px solid var(--vt);outline-offset:2px}
+.r{font-family:'Space Grotesk',system-ui,sans-serif;color:var(--ink);background:var(--bg);font-size:13px;line-height:1.45;box-sizing:border-box}
+.mo{font-family:'Roboto Mono',monospace;font-variant-numeric:tabular-nums}
+.btn{display:inline-flex;align-items:center;gap:6px;min-height:32px;padding:0 12px;border-radius:9px;border:1px solid var(--hair2);background:var(--card);color:var(--ink);font:700 12.5px 'Space Grotesk',sans-serif;cursor:pointer;white-space:nowrap}
+.btn.p{background:#7c3aed;border-color:#7c3aed;color:#fff}.btn[aria-disabled="true"],.btn.p[aria-disabled="true"]{background:var(--card);color:var(--mu);border:1px dashed var(--hair2);cursor:not-allowed}
+.tg{display:inline-flex;align-items:center;gap:4px;padding:1px 7px;border-radius:999px;font-size:11px;font-weight:700;border:1px solid;white-space:nowrap}
+.bad{color:var(--neg);background:var(--negBg);border-color:var(--negE)}.nr{color:var(--mu);background:transparent;border:1px dashed var(--hair2);font-style:italic}.rf{color:var(--ink);background:var(--raised);border:1.5px solid var(--ink)}.st{color:var(--amT);background:var(--amBg);border-color:var(--amE)}
+.nt{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border-radius:10px;font-size:12.5px;border:1px solid var(--hair);background:var(--raised)}.nt.rd{background:var(--negBg);border-color:var(--negE);color:var(--neg)}.nt.am{background:var(--amBg);border-color:var(--amE);color:var(--amT)}
+.card{background:var(--card);border:1px solid var(--hair);border-radius:12px;padding:14px 16px;display:flex;flex-direction:column;gap:10px}.card h2{margin:0;font-size:14px;font-weight:800}.mu{color:var(--mu)}
+.pn{display:flex;flex-direction:column;gap:8px;min-width:0}.pn>.card{flex:1}.cap{font-family:'Roboto Mono',monospace;font-size:11px;font-weight:700;color:var(--mu)}.sk{background:var(--skel);border-radius:6px;height:12px}
+</style>
+</helmet>
+<div class="r" style="--bg:#0b1220;--card:#111827;--raised:#1f2937;--ink:#e5e7eb;--mu:#9ca3af;--hair:#374151;--hair2:#4b5563;--vt:#c4b5fd;--pos:#34d399;--neg:#f87171;--negBg:rgba(248,113,113,.1);--negE:rgba(248,113,113,.45);--amT:#fcd34d;--amBg:rgba(245,158,11,.1);--amE:rgba(245,158,11,.45);--skel:#273244;width:1240px;height:960px;overflow:hidden;padding:40px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:28px 36px;align-content:start">
+<div class="pn"><span class="cap">Loading</span><section class="card" aria-busy="true" aria-labelledby="s1"><h2 id="s1">Fields · Source A · [Batch 3]</h2><span class="mu" style="font-size:12px">Loading fields…</span><div aria-hidden="true" style="display:grid;grid-template-columns:1.2fr 1fr 1fr .8fr .8fr;gap:12px"><div class="sk"></div><div class="sk"></div><div class="sk"></div><div class="sk" style="height:18px;border-radius:999px"></div><div class="sk" style="height:18px;border-radius:999px"></div><div class="sk"></div><div class="sk"></div><div class="sk"></div><div class="sk" style="height:18px;border-radius:999px"></div><div class="sk" style="height:18px;border-radius:999px"></div></div></section></div>
+<div class="pn"><span class="cap">Empty</span><section class="card" aria-labelledby="s2"><h2 id="s2">Held fields</h2><div style="border:1.5px dashed var(--hair2);border-radius:10px;padding:16px;display:flex;flex-direction:column;gap:4px"><b><span aria-hidden="true">∅ </span>No field is held in this batch.</b><span class="mu" style="font-size:12.5px">All 1,155 stored fields are accepted. 45 were excluded by the source's terms.</span></div></section></div>
+<div class="pn"><span class="cap">Not recorded</span><section class="card" aria-labelledby="s3"><h2 id="s3">[Fund 0431] · Fund size</h2><div>Parsed value <span class="tg nr">Not recorded</span></div><div>Observed on <span class="tg nr">Not recorded</span></div><div>Fields held for a unit question <b class="mo">0</b> <span class="mu">· a counted zero, not unknown</span></div><span class="mu" style="font-size:12px">The source gave no value and no date, so both read Not recorded. Neither is shown as zero or as today. A real zero is a counted number.</span></section></div>
+<div class="pn"><span class="cap">Unreadable</span><section class="card" aria-labelledby="s4"><div style="display:flex;justify-content:space-between;align-items:center"><h2 id="s4">Fields</h2><span class="tg bad"><span aria-hidden="true">!</span>Unreadable</span></div><div class="nt rd" role="alert"><span aria-hidden="true" style="font-weight:800">!</span><div style="flex:1"><b>The fields could not be read.</b> That is not a sign that none are held.</div><button type="button" class="btn"><span aria-hidden="true">↻</span>Try again</button></div><span class="mu" style="font-size:12px">The batch counts above still show their last read-back.</span></section></div>
+<div class="pn"><span class="cap">Denied · an administrator who is not a Super Admin</span><section class="card" aria-labelledby="s5"><div style="display:flex;justify-content:space-between;align-items:center"><h2 id="s5">Source imports</h2><span class="tg rf"><span aria-hidden="true">⊘</span>Super Admin only</span></div><div class="nt"><span aria-hidden="true" style="font-weight:800">⊘</span><div>This page needs the Super Admin elevation. A Super Admin can grant it.</div></div></section></div>
+<div class="pn"><span class="cap">Stale · changed since you opened it</span><section class="card" aria-labelledby="s6"><div style="display:flex;justify-content:space-between;align-items:center"><h2 id="s6">Fields</h2><span class="tg st"><span aria-hidden="true">◔</span>Out of date</span></div><div class="nt am"><span aria-hidden="true" style="font-weight:800">!</span><div style="flex:1"><b>Another Super Admin applied [Ticket] rule version 2 at <span class="mo">[14:02]</span>.</b> Your view shows version 1.</div><button type="button" class="btn">Reload</button></div><span class="mu" style="font-size:12px">Accept and Exclude are unavailable until you reload.</span></section></div>
+<div class="pn"><span class="cap">Retry failed</span><section class="card" aria-labelledby="s7"><h2 id="s7">Retry held fields</h2><div class="nt rd" role="alert"><span aria-hidden="true" style="font-weight:800">!</span><div style="flex:1"><b>Retry stopped after 12 of 84.</b> The 12 were re-checked; nothing else changed.</div><button type="button" class="btn"><span aria-hidden="true">↻</span>Try again</button></div><span class="mu" style="font-size:12px">Trying again re-checks only the 72 not yet done.</span></section></div>
+<div class="pn"><span class="cap">Blocked actions, each with its reason</span><section class="card" aria-labelledby="s8"><h2 id="s8">Why an action is unavailable</h2>
+<div style="display:flex;gap:10px;align-items:center"><button type="button" class="btn p" aria-disabled="true" aria-describedby="b1"><span aria-hidden="true">⊘</span>Accept field</button><span id="b1" class="mu" style="font-size:12px">A held field is fixed by a column correction.</span></div>
+<div style="display:flex;gap:10px;align-items:center"><button type="button" class="btn" aria-disabled="true" aria-describedby="b2"><span aria-hidden="true">⊘</span>Allow export</button><span id="b2" class="mu" style="font-size:12px">Source A's terms do not grant export.</span></div>
+<div style="display:flex;gap:10px;align-items:center"><button type="button" class="btn" aria-disabled="true" aria-describedby="b3"><span aria-hidden="true">⊘</span>Show raw value</button><span id="b3" class="mu" style="font-size:12px">You have no rights to Source C raw values.</span></div>
+<div style="display:flex;gap:10px;align-items:center"><button type="button" class="btn p" aria-disabled="true" aria-describedby="b4"><span aria-hidden="true">⊘</span>Retry held fields</button><span id="b4" class="mu" style="font-size:12px">A retry is already running for this batch.</span></div>
+</section></div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1240,"height":960}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

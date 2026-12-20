@@ -405,7 +405,7 @@ export function renderBranchConfig(tomlSrc, entry) {
         kv.set('crons', arr(BRANCH_CRONS));
         break;
       default:
-        break; // analytics_engine_datasets, ai, browser, images, stream, assets, DOs, migrations, tail_consumers
+        break; // analytics_engine_datasets, ai, browser, images, stream, assets, DOs, migrations, tail_consumers, version_metadata
     }
     push(table, s.double, kv);
   }
@@ -487,6 +487,8 @@ export function checkRendered(tomlSrc, entry, rendered) {
     migrations: 'tag',
     tail_consumers: 'service',
     workflows: 'binding',
+    // D10485 (#10485): the Worker's own version metadata; the same binding name on every branch.
+    version_metadata: 'binding',
   };
   const prodTables = new Map();
   for (const s of parseToml(tomlSrc).sections) {

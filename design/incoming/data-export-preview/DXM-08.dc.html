@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Export preview · phone dark</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:var(--vt)}a:hover{color:var(--ink)}
+.r{font-family:'Space Grotesk',system-ui,sans-serif;color:var(--ink);background:var(--bg);font-size:13px;line-height:1.45;box-sizing:border-box}.r *{box-sizing:border-box}
+.mo{font-family:'Roboto Mono',monospace;font-variant-numeric:tabular-nums}.mu{color:var(--mu)}.nw{white-space:nowrap}
+.eye,.cap{font-family:'Roboto Mono',monospace;font-size:10.5px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--mu)}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:34px;padding:0 14px;border-radius:9px;border:1px solid var(--hair2);background:var(--card);color:var(--ink);font:700 12.5px 'Space Grotesk',sans-serif;text-decoration:none;cursor:pointer;white-space:nowrap}
+.btn.p{background:#7c3aed;border-color:#7c3aed;color:#fff}.btn[aria-disabled="true"]{background:var(--raised);border:1.5px dashed var(--hair2);color:var(--mu);cursor:not-allowed}.btn.f{outline:2px solid #7c3aed;outline-offset:2px}
+.tg{display:inline-flex;align-items:center;gap:5px;padding:2px 9px;border-radius:999px;font-size:11.5px;font-weight:700;border:1px solid;white-space:nowrap}
+.tg.ok{color:var(--pos);background:var(--posBg);border-color:var(--posE)}.tg.am{color:var(--amT);background:var(--amBg);border:1.5px dashed var(--amD)}.tg.bad{color:var(--neg);background:var(--negBg);border-color:var(--negE)}.tg.nr{color:var(--mu);border:1.5px dashed var(--hair2);font-style:italic}.tg.ro{color:var(--ink);background:var(--raised);border:1.5px solid var(--ink)}
+.nt{display:flex;gap:10px;align-items:flex-start;padding:9px 12px;border-radius:10px;font-size:12.5px;border:1px solid var(--hair);background:var(--raised)}
+.nt .ic{width:20px;height:20px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-weight:800;font-size:11px;flex:none;border:1.5px solid currentColor}
+.nt.am{background:var(--amBg);border-color:var(--amE);color:var(--amT)}.nt.rd{background:var(--negBg);border-color:var(--negE);color:var(--neg)}.nt.gr{background:var(--posBg);border-color:var(--posE);color:var(--pos)}
+.mk,.q{display:inline-block;font-family:'Roboto Mono',monospace;font-size:10.5px;font-weight:700;border-radius:6px;padding:1px 6px}.mk{color:var(--vt);border:1.5px dashed #8b5cf6}.q{color:var(--amT);background:var(--amBg);border:1.5px solid var(--amD)}
+table{border-collapse:collapse;width:100%}th{text-align:left;font-size:11px;color:var(--mu);font-weight:700;padding:6px 8px;border-bottom:1px solid var(--hair);background:var(--raised)}td{padding:6px 8px;border-bottom:1px solid var(--hair);vertical-align:top;font-size:12px}
+.nav a{display:flex;align-items:center;height:34px;padding:0 10px;border-radius:9px;color:var(--ink);text-decoration:none;font-weight:600}.nav a[aria-current]{background:var(--lav);color:var(--vt);font-weight:800}
+.card{background:var(--card);border:1px solid var(--hair);border-radius:12px}.na{color:var(--mu);font-style:italic}
+.sec{display:flex;flex-direction:column;gap:6px}.sec h3{margin:0;font-size:13px;font-weight:800}
+.dl{display:grid;grid-template-columns:110px minmax(0,1fr);gap:3px 12px;margin:0;font-size:12.5px}.dl dt{color:var(--mu)}.dl dd{margin:0}
+.sh{background:var(--card);border:1px solid var(--hair);border-radius:12px;padding:16px 18px;display:flex;flex-direction:column;gap:12px}.sh h2{margin:0;font-size:15px;font-weight:800}
+.ph{width:390px;height:844px;border-radius:28px;border:1px solid var(--hair2);background:var(--card);overflow:hidden;display:flex;flex-direction:column}.ph .btn{min-height:44px;font-size:13px;width:100%}
+.top{height:56px;flex:none;display:flex;align-items:center;gap:4px;padding:0 6px;border-bottom:1px solid var(--hair)}.ib{width:44px;height:44px;border:0;background:transparent;color:var(--ink);font:800 16px 'Space Grotesk',sans-serif;border-radius:10px;cursor:pointer}
+.live{font-family:'Roboto Mono',monospace;font-size:11px;color:var(--mu);border:1px dashed var(--hair2);border-radius:8px;padding:6px 8px}.sk{background:var(--skel);border-radius:6px;height:12px}
+</style>
+</helmet>
+<div class="r" style="--bg:#0b1220;--card:#111827;--raised:#1a2333;--ink:#e5e7eb;--mu:#a3aab6;--hair:#2f3a4b;--hair2:#526075;--vt:#c4b5fd;--lav:rgba(167,139,250,.16);--pos:#34d399;--posBg:rgba(52,211,153,.10);--posE:rgba(52,211,153,.45);--neg:#fca5a5;--negBg:rgba(248,113,113,.10);--negE:rgba(248,113,113,.50);--amT:#fcd34d;--amBg:rgba(245,158,11,.10);--amE:rgba(245,158,11,.50);--amD:#f59e0b;--skel:#243045;--scrim:rgba(3,7,18,.66);--shadow:rgba(0,0,0,.5);width:2190px;height:1030px;overflow:hidden;padding:40px;display:flex;gap:40px;align-items:flex-start">
+<div class="sec" style="gap:10px"><div style="height:96px;display:flex;flex-direction:column;gap:6px"><span class="cap">1 · Export preview, full-height sheet</span><div class="live">Focus starts on the title · Tab: Close, What each column means, Download · Esc closes</div><span class="mu" style="font-size:11.5px">After Download, the footer reads "Preparing… [7] of [12] rows" (aria-live polite). Outcomes: <a href="#d3">access changed</a>, <a href="#d4">stale</a>, <a href="#d5">not prepared</a>.</span></div>
+<section class="ph" role="dialog" aria-modal="true" aria-labelledby="d1">
+<header class="top"><button type="button" class="ib" aria-label="Close the export preview">✕</button><h2 id="d1" style="margin:0;font-size:15px;font-weight:800">What leaves the workspace</h2></header>
+<div style="padding:12px 16px;display:flex;flex-direction:column;gap:10px;flex:1;min-height:0">
+<span class="eye">Export · Cap table · CSV</span>
+<dl class="dl" style="grid-template-columns:72px minmax(0,1fr)"><dt>Selection</dt><dd>Holders and securities of [Venture A] you can see</dd><dt>Rows</dt><dd><b>[12] holders</b> (not counting [2] withheld), <b>[3] securities</b></dd><dt>Total</dt><dd><span class="mo">[10,000,000]</span> shares</dd><dt>As of</dt><dd><span class="mo">[date]</span></dd><dt>Format</dt><dd><span class="mo">CSV · UTF-8 · text/csv</span></dd></dl>
+<div class="sec"><h3>Columns in the file</h3><div style="display:flex;flex-wrap:wrap;gap:6px"><span class="tg" style="border-color:var(--hair2);color:var(--ink);font-family:'Roboto Mono',monospace;font-weight:600">Holder</span><span class="tg" style="border-color:var(--hair2);color:var(--ink);font-family:'Roboto Mono',monospace;font-weight:600">Security type</span><span class="tg" style="border-color:var(--hair2);color:var(--ink);font-family:'Roboto Mono',monospace;font-weight:600">Shares</span><span class="tg" style="border-color:var(--hair2);color:var(--ink);font-family:'Roboto Mono',monospace;font-weight:600">Options</span><span class="tg" style="border-color:var(--hair2);color:var(--ink);font-family:'Roboto Mono',monospace;font-weight:600">Ownership % (fully diluted)</span><span class="tg" style="border-color:var(--hair2);color:var(--ink);font-family:'Roboto Mono',monospace;font-weight:600">Source</span></div><a href="#d2" class="btn">What each column means <span aria-hidden="true">›</span></a></div>
+<div class="sec" style="gap:4px"><h3>Left out</h3><div class="nt"><span class="ic" aria-hidden="true">◌</span><div><b>Email column withheld:</b> you can view but not edit, so holders' emails are left out.</div></div><div class="nt"><span class="ic" aria-hidden="true">◌</span><div><b>[2] holders withheld:</b> counted, never named. <span class="mk">◇</span></div></div><div class="nt"><span class="ic" aria-hidden="true">−</span><div><b>Not in this file:</b> scenarios, documents, history.</div></div><div class="nt"><span class="ic" aria-hidden="true">Δ</span><div><b>Changed on the way out:</b> text starting with = + - @ (not a plain number) gets a leading apostrophe.</div></div></div>
+<div class="sec"><h3>Where it can go</h3><div style="display:flex;flex-wrap:wrap;gap:6px"><span class="tg ok"><span aria-hidden="true">✓</span>Spreadsheet apps</span><span class="tg am"><span aria-hidden="true">◐</span>Cap table tool: map columns</span></div></div>
+<div class="nt" role="note" style="border:1.5px solid var(--hair2)"><span class="ic" aria-hidden="true">i</span><div><b>StudioOS can't import this file back.</b> It's a copy for reading.</div></div>
+</div>
+<footer style="padding:12px 16px 16px;border-top:1px solid var(--hair);display:flex;flex-direction:column;gap:8px"><span class="mu" style="font-size:12px">Your access is checked again when you download.</span><a href="#d3" class="btn p">Download CSV and manifest</a></footer>
+</section></div>
+<div class="sec" style="gap:10px"><div style="height:96px;display:flex;flex-direction:column;gap:6px"><span class="cap">2 · Columns, as cards</span><div class="live">Focus moves to the heading · Back returns focus to What each column means</div></div>
+<section class="ph" aria-labelledby="d2">
+<header class="top"><a href="#d1" class="ib" aria-label="Back to the export preview" style="display:inline-flex;align-items:center;justify-content:center;text-decoration:none">‹</a><h2 id="d2" tabindex="-1" style="margin:0;font-size:15px;font-weight:800">What each column means</h2></header>
+<div style="padding:14px 16px;display:flex;flex-direction:column;gap:10px;flex:1;min-height:0">
+<div style="border:1px solid var(--hair);border-radius:10px;padding:9px 12px;display:flex;flex-direction:column;gap:2px"><span class="mo" style="font-weight:700">Holder</span><span>Name as recorded. Same names keep two rows · text</span></div>
+<div style="border:1px solid var(--hair);border-radius:10px;padding:9px 12px;display:flex;flex-direction:column;gap:2px"><span class="mo" style="font-weight:700">Security type</span><span>The security each holder holds · text</span></div>
+<div style="border:1px solid var(--hair);border-radius:10px;padding:9px 12px;display:flex;flex-direction:column;gap:2px"><span class="mo" style="font-weight:700">Shares</span><span>Empty is Not recorded; 0 is zero · whole shares</span></div>
+<div style="border:1px solid var(--hair);border-radius:10px;padding:9px 12px;display:flex;flex-direction:column;gap:2px"><span class="mo" style="font-weight:700">Options</span><span>Options held, only when fully diluted shares are recorded; otherwise the file has Ownership % and no Options · whole options</span></div>
+<div style="border:1px solid var(--hair);border-radius:10px;padding:9px 12px;display:flex;flex-direction:column;gap:2px"><span class="mo" style="font-weight:700">Ownership % (fully diluted)</span><span>Share of fully diluted shares · percent, 4 dp</span></div>
+<div style="border:1px solid var(--hair);border-radius:10px;padding:9px 12px;display:flex;flex-direction:column;gap:2px"><span class="mo" style="font-weight:700">Source</span><span>Where the figure came from · text</span></div>
+<span class="mu" style="font-size:12px">The file opens with an As of line, ends the holders with a Total shares row and a Fully diluted shares row with its reason, then lists each security: Security, Class, Authorized, Issued, Source.</span>
+</div>
+<footer style="padding:12px 16px 16px;border-top:1px solid var(--hair);display:flex;flex-direction:column;gap:8px"><a href="#d1" class="btn">Back to the preview</a></footer>
+</section></div>
+<div class="sec" style="gap:10px"><div style="height:96px;display:flex;flex-direction:column;gap:6px"><span class="cap">3 · Access changed while preparing</span><div class="live">Focus moves to Ask [Founder A] for access · alert · "Export stopped. Nothing was downloaded."</div></div>
+<div class="ph" style="position:relative">
+<div aria-hidden="true" style="position:absolute;inset:0;display:flex;flex-direction:column">
+<div class="top"><span class="ib" style="display:inline-flex;align-items:center;justify-content:center">‹</span><b style="font-size:15px">Cap table</b></div>
+<div style="padding:16px;display:flex;flex-direction:column;gap:10px"><div style="display:flex;justify-content:space-between;align-items:center"><b style="font-size:20px">Cap table</b><span class="btn" style="width:auto">Export…</span></div>
+<div class="card" style="padding:10px 12px;display:flex;justify-content:space-between"><span>[Founder A]</span><span class="mo">[4,000,000]</span></div>
+<div class="card" style="padding:10px 12px;display:flex;justify-content:space-between"><span>[Founder B]</span><span class="mo">[3,000,000]</span></div>
+<div class="card" style="padding:10px 12px;display:flex;justify-content:space-between"><span>[Investor C]</span><span class="mo">[1,500,000]</span></div></div>
+</div>
+<div aria-hidden="true" style="position:absolute;inset:0;background:var(--scrim)"></div>
+<section role="alertdialog" aria-modal="true" aria-labelledby="d3" style="position:absolute;left:0;right:0;bottom:0;height:440px;background:var(--card);border-top:1px solid var(--hair2);border-radius:20px 20px 0 0;box-shadow:0 -10px 40px var(--shadow);display:flex;flex-direction:column">
+<div aria-hidden="true" style="width:40px;height:5px;border-radius:999px;background:var(--hair2);margin:8px auto 0"></div>
+<header style="display:flex;align-items:center;gap:4px;padding:2px 6px 0"><button type="button" class="ib" aria-label="Close">✕</button><h2 id="d3" style="margin:0;font-size:16px;font-weight:800">Export stopped</h2></header>
+<div style="padding:6px 16px 0;display:flex;flex-direction:column;gap:12px;flex:1;min-height:0">
+<div class="nt rd" role="alert"><span class="ic" aria-hidden="true">⊘</span><div><b>Your access changed. Nothing was downloaded.</b> [Founder A] changed your access at <span class="mo">[10:04]</span>. The partly written file was discarded.</div></div>
+<span class="mu" style="font-size:12.5px">Ask for access again, then start a new export from the cap table.</span><dl class="dl" style="grid-template-columns:72px minmax(0,1fr)"><dt>Selection</dt><dd>Cap table of [Venture A]</dd><dt>Rows</dt><dd>[12] holders, [3] securities</dd><dt>As of</dt><dd><span class="mo">[date]</span></dd></dl>
+</div>
+<footer style="padding:12px 16px 16px;display:flex;flex-direction:column;gap:8px"><a href="#d1" class="btn">Close</a><button type="button" class="btn p f">Ask [Founder A] for access</button></footer>
+</section></div></div>
+<div class="sec" style="gap:10px"><div style="height:96px;display:flex;flex-direction:column;gap:6px"><span class="cap">4 · Stale preview refused at download</span><div class="live">Focus moves to Refresh the preview · alert · "This preview is out of date."</div></div>
+<div class="ph" style="position:relative">
+<div aria-hidden="true" style="position:absolute;inset:0;display:flex;flex-direction:column">
+<div class="top"><span class="ib" style="display:inline-flex;align-items:center;justify-content:center">‹</span><b style="font-size:15px">Cap table</b></div>
+<div style="padding:16px;display:flex;flex-direction:column;gap:10px"><div style="display:flex;justify-content:space-between;align-items:center"><b style="font-size:20px">Cap table</b><span class="btn" style="width:auto">Export…</span></div>
+<div class="card" style="padding:10px 12px;display:flex;justify-content:space-between"><span>[Founder A]</span><span class="mo">[4,000,000]</span></div>
+<div class="card" style="padding:10px 12px;display:flex;justify-content:space-between"><span>[Founder B]</span><span class="mo">[3,000,000]</span></div>
+<div class="card" style="padding:10px 12px;display:flex;justify-content:space-between"><span>[Investor C]</span><span class="mo">[1,500,000]</span></div></div>
+</div>
+<div aria-hidden="true" style="position:absolute;inset:0;background:var(--scrim)"></div>
+<section role="alertdialog" aria-modal="true" aria-labelledby="d4" style="position:absolute;left:0;right:0;bottom:0;height:440px;background:var(--card);border-top:1px solid var(--hair2);border-radius:20px 20px 0 0;box-shadow:0 -10px 40px var(--shadow);display:flex;flex-direction:column">
+<div aria-hidden="true" style="width:40px;height:5px;border-radius:999px;background:var(--hair2);margin:8px auto 0"></div>
+<header style="display:flex;align-items:center;gap:4px;padding:2px 6px 0"><button type="button" class="ib" aria-label="Close">✕</button><h2 id="d4" style="margin:0;font-size:16px;font-weight:800">This preview is out of date</h2></header>
+<div style="padding:6px 16px 0;display:flex;flex-direction:column;gap:12px;flex:1;min-height:0">
+<div class="nt am" role="alert"><span class="ic" aria-hidden="true">!</span><div><b>The cap table changed after <span class="mo">[10:02]</span>, when this preview was made.</b> The download was refused so the file can't differ from what you checked.</div></div>
+<span class="mu" style="font-size:12.5px">Refresh the preview to see the current rows, then download.</span><dl class="dl" style="grid-template-columns:72px minmax(0,1fr)"><dt>Selection</dt><dd>Cap table of [Venture A]</dd><dt>Rows</dt><dd>[12] holders, [3] securities</dd><dt>As of</dt><dd><span class="mo">[date]</span></dd></dl>
+</div>
+<footer style="padding:12px 16px 16px;display:flex;flex-direction:column;gap:8px"><a href="#d1" class="btn">Cancel</a><a href="#d1" class="btn p f">Refresh the preview</a></footer>
+</section></div></div>
+<div class="sec" style="gap:10px"><div style="height:96px;display:flex;flex-direction:column;gap:6px"><span class="cap">5 · Not prepared, then an accessible retry</span><div class="live">Focus moves to Try again · alert · "Not prepared. Try again." · Enter retries</div></div>
+<div class="ph" style="position:relative">
+<div aria-hidden="true" style="position:absolute;inset:0;display:flex;flex-direction:column">
+<div class="top"><span class="ib" style="display:inline-flex;align-items:center;justify-content:center">‹</span><b style="font-size:15px">Cap table</b></div>
+<div style="padding:16px;display:flex;flex-direction:column;gap:10px"><div style="display:flex;justify-content:space-between;align-items:center"><b style="font-size:20px">Cap table</b><span class="btn" style="width:auto">Export…</span></div>
+<div class="card" style="padding:10px 12px;display:flex;justify-content:space-between"><span>[Founder A]</span><span class="mo">[4,000,000]</span></div>
+<div class="card" style="padding:10px 12px;display:flex;justify-content:space-between"><span>[Founder B]</span><span class="mo">[3,000,000]</span></div>
+<div class="card" style="padding:10px 12px;display:flex;justify-content:space-between"><span>[Investor C]</span><span class="mo">[1,500,000]</span></div></div>
+</div>
+<div aria-hidden="true" style="position:absolute;inset:0;background:var(--scrim)"></div>
+<section role="alertdialog" aria-modal="true" aria-labelledby="d5" style="position:absolute;left:0;right:0;bottom:0;height:440px;background:var(--card);border-top:1px solid var(--hair2);border-radius:20px 20px 0 0;box-shadow:0 -10px 40px var(--shadow);display:flex;flex-direction:column">
+<div aria-hidden="true" style="width:40px;height:5px;border-radius:999px;background:var(--hair2);margin:8px auto 0"></div>
+<header style="display:flex;align-items:center;gap:4px;padding:2px 6px 0"><button type="button" class="ib" aria-label="Close">✕</button><h2 id="d5" style="margin:0;font-size:16px;font-weight:800">Not prepared</h2></header>
+<div style="padding:6px 16px 0;display:flex;flex-direction:column;gap:12px;flex:1;min-height:0">
+<div class="nt rd" role="alert"><span class="ic" aria-hidden="true">!</span><div><b>The file could not be prepared. Nothing was downloaded.</b></div></div>
+<span class="mu" style="font-size:12.5px">Your preview is kept, so you can try again without checking it twice. Your access is checked again on the retry.</span><dl class="dl" style="grid-template-columns:72px minmax(0,1fr)"><dt>Selection</dt><dd>Cap table of [Venture A]</dd><dt>Rows</dt><dd>[12] holders, [3] securities</dd><dt>As of</dt><dd><span class="mo">[date]</span></dd></dl>
+</div>
+<footer style="padding:12px 16px 16px;display:flex;flex-direction:column;gap:8px"><a href="#d1" class="btn">Cancel</a><button type="button" class="btn p f"><span aria-hidden="true">↻</span>Try again</button></footer>
+</section></div></div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":2190,"height":1030}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

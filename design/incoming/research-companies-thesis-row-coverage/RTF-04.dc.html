@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Thesis row study cases, A beside B</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+.r{font-family:'Space Grotesk',system-ui,sans-serif;color:var(--ink);background:var(--bg);font-size:13px;line-height:1.45;box-sizing:border-box}
+.mo{font-family:'Roboto Mono',monospace;font-variant-numeric:tabular-nums}
+.eye{font-family:'Roboto Mono',monospace;font-size:10.5px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--mu)}
+.tg{display:inline-flex;align-items:center;gap:5px;padding:1px 8px;border-radius:999px;font-size:11px;font-weight:700;border:1px solid var(--hair2);white-space:nowrap;background:var(--raised)}
+.ok{color:var(--pos);background:var(--posBg);border:1.5px solid var(--pos)}.no{color:var(--neg);background:var(--negBg);border:1.5px solid var(--neg)}.un{color:var(--ink);background:transparent;border:1.5px dashed var(--mu);font-style:italic}.ns{color:var(--mu)}.dp{color:var(--amT);background:var(--amBg);border:1.5px double var(--amD)}.st{color:var(--ink);background:var(--raised);border:1.5px dotted var(--ink)}
+.mk{font-family:'Roboto Mono',monospace;font-size:10.5px;font-weight:700;color:#6d28d9;border:1.5px dashed #7c3aed;border-radius:6px;padding:1px 6px;white-space:nowrap}
+table{border-collapse:collapse;width:100%;background:var(--card);border:1px solid var(--hair);border-radius:12px}th{text-align:left;font-size:11px;color:var(--mu);font-weight:700;padding:9px 12px;border-bottom:1px solid var(--hair);background:var(--raised)}td{padding:12px;border-bottom:1px solid var(--hair);vertical-align:top;font-size:12.5px}
+.mu{color:var(--mu)}
+</style>
+</helmet>
+<div class="r" style="--bg:#f4f3f7;--card:#ffffff;--raised:#f8f7fb;--ink:#18181b;--mu:#625d6b;--hair:#ececf1;--hair2:#d6d3df;--pos:#047857;--posBg:#ecfdf5;--neg:#b91c1c;--negBg:#fef2f2;--amT:#92400e;--amBg:#fffbeb;--amD:#d97706;width:1240px;height:840px;overflow:hidden;padding:40px;display:flex;flex-direction:column;gap:18px">
+<div style="display:flex;flex-direction:column;gap:4px"><span class="eye">RTF-04 · study cases</span><h1 style="margin:0;font-size:22px;font-weight:800">The six kinds of case, each drawn in both variants</h1><p class="mu" style="margin:0;max-width:900px">The study set holds 24 fictional cases, four of each kind below. Every case is drawn in both variants. Across the nine slots each case gets three judgments, split between A and B by the allocation, and no participant sees the same case twice.</p></div>
+<table>
+<thead><tr><th scope="col" style="width:140px">Case</th><th scope="col" style="width:150px">Variant A reads</th><th scope="col" style="width:460px">Variant B reads</th><th scope="col">What A lets a reader assume wrongly</th></tr></thead>
+<tbody>
+<tr><td><b>Missing</b><div class="mu">[Company A]</div></td><td><b class="mo">100</b> <span class="mu">(Low)</span></td><td><b class="mo">100</b> <span class="mu">(Low)</span> <span class="tg un">? 1 of 4 criteria recorded</span><div style="margin-top:6px;display:flex;gap:4px;flex-wrap:wrap"><span class="tg ok">✓ Sector</span><span class="tg un">? Stage</span><span class="tg un">? Market region</span><span class="tg un">? Ticket</span></div></td><td>That four criteria were checked and all matched. One recorded match is never four observed matches.</td></tr>
+<tr><td><b>Unset</b><div class="mu">[Company E]</div></td><td><b class="mo">100</b> <span class="mu">(High)</span></td><td><b class="mo">100</b> <span class="mu">(High)</span> <span class="tg">3 of 4 criteria recorded</span><div style="margin-top:6px"><span class="tg ns">– Ticket · no preference set</span></div></td><td>That the ticket fits. Your thesis has no ticket range, so it was never tested.</td></tr>
+<tr><td><b>Outside range</b><div class="mu">[Company B]</div></td><td><b class="mo">75</b> <span class="mu">(High)</span></td><td><b class="mo">75</b> <span class="mu">(High)</span> <span class="tg">4 of 4 criteria recorded</span><div style="margin-top:6px"><span class="tg no">✕ Ticket · minimum cheque [$3M] above your maximum [$2M]</span></div></td><td>That 75 is a near miss on something soft. It is a recorded mismatch on a hard limit.</td></tr>
+<tr><td><b>Disputed</b><div class="mu">[Company F]</div></td><td><b class="mo">100</b> <span class="mu">(High)</span></td><td><b class="mo">100</b> <span class="mu">(High)</span> <span class="tg">4 of 4 criteria recorded</span><div style="margin-top:6px"><span class="tg dp">⇄ Stage · two sources disagree ([Seed], [Series A])</span></div></td><td>That the stage is settled. The fit uses one source; another says otherwise.</td></tr>
+<tr><td><b>Stale</b><div class="mu">[Company G]</div></td><td><b class="mo">100</b> <span class="mu">(High)</span></td><td><b class="mo">100</b> <span class="mu">(High)</span> <span class="tg">4 of 4 criteria recorded</span><div style="margin-top:6px"><span class="tg st">◷ Market region · source row updated <span class="mo">[Oct 2024]</span></span></div></td><td>That the market region is current. It rests on a record last changed <span class="mo">[26]</span> months ago.</td></tr>
+<tr><td><b>Complete</b><div class="mu">[Company C]</div></td><td><b class="mo">100</b> <span class="mu">(High)</span></td><td><b class="mo">100</b> <span class="mu">(High)</span> <span class="tg">4 of 4 criteria recorded</span><div style="margin-top:6px;display:flex;gap:4px;flex-wrap:wrap"><span class="tg ok">✓ Sector</span><span class="tg ok">✓ Stage</span><span class="tg ok">✓ Market region</span><span class="tg ok">✓ Ticket</span></div></td><td>Nothing: the two variants say the same thing.</td></tr>
+</tbody>
+</table>
+<div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px">
+<div style="background:var(--card);border:1px solid var(--hair);border-radius:12px;padding:14px 16px;display:flex;flex-direction:column;gap:6px"><span class="eye">Telling states apart</span><span>Each state has its own word, glyph and border: ✓ match solid, ✕ outside solid, ? not recorded dashed, – not set plain, ⇄ disputed double, ◷ stale dotted. None relies on colour.</span></div>
+<div style="background:var(--card);border:1px solid var(--hair);border-radius:12px;padding:14px 16px;display:flex;flex-direction:column;gap:6px"><span class="eye">Counterbalancing</span><span>Nine participant slots, eight cases each, so every case is judged three times. Order and variant are balanced per slot. Allocation is checked locally; recruitment is separate.</span></div>
+<div style="background:var(--card);border:1px solid var(--hair);border-radius:12px;padding:14px 16px;display:flex;flex-direction:column;gap:6px"><span class="eye">Not on this canvas</span><span>Participant names, answers and timings. Results are redacted before they reach the issue. Unrun sessions stay unrun.</span></div>
+</div>
+<div style="display:flex;gap:8px;flex-wrap:wrap"><span class="mk">◇ disputed state: thesisFit has no "sources disagree" state today</span><span class="mk">◇ stale display: study variant only, no threshold on main</span></div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1240,"height":840}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

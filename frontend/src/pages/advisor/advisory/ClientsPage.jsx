@@ -3,6 +3,7 @@ import { Mail } from 'lucide-react';
 import { api } from '../../../lib/api';
 import { useAuth } from '../../../hooks/useAuthSync';
 import PrivateClientNote from './PrivateClientNote';
+import BookingPreparation from './BookingPreparation';
 import {
   Avatar, Chip, Section, SlideOver, EmptyState, StatCard, SearchInput,
   StatusBadge, RowCard, formatDateTime, formatRelativeDay, clientsFromBookings,
@@ -133,7 +134,8 @@ export default function ClientsPage() {
                       <StatusBadge status={b.status} />
                     </div>
                     <div className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">{formatDateTime(b.scheduled_start || b.slot_starts_at)}</div>
-                    {(b.client_message || b.questions || b.notes) && <p className="text-xs text-gray-600 dark:text-gray-400 mt-1.5">{b.client_message || b.questions || b.notes}</p>}
+                    {b.notes && <p className="text-xs text-gray-600 dark:text-gray-400 mt-1.5">{b.notes}</p>}
+                    <BookingPreparation bookingId={b.id} />
                   </div>
                 ))}
               </div>

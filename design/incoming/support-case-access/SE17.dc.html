@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Support review history</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:var(--vt)}a:hover{color:var(--ink)}:focus-visible{outline:2px solid #7c3aed;outline-offset:2px}
+.r{font-family:'Space Grotesk',system-ui,sans-serif;color:var(--ink);background:var(--bg);font-size:13px;line-height:1.45;box-sizing:border-box}
+.mo{font-family:'Roboto Mono',monospace;font-variant-numeric:tabular-nums}
+.eye{font-family:'Roboto Mono',monospace;font-size:10.5px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--mu)}
+.btn{display:inline-flex;align-items:center;gap:6px;min-height:32px;padding:0 13px;border-radius:9px;border:1px solid var(--hair2);background:var(--card);color:var(--ink);font:700 12.5px 'Space Grotesk',sans-serif;text-decoration:none;cursor:pointer;white-space:nowrap}
+.tg{display:inline-flex;align-items:center;gap:5px;padding:1px 8px;border-radius:999px;font-size:11px;font-weight:700;border:1px solid;white-space:nowrap}
+.tg.am{color:var(--amT);background:var(--amBg);border-color:var(--amE)}.tg.ok{color:var(--pos);background:var(--posBg);border-color:var(--posE)}.tg.bad{color:var(--neg);background:var(--negBg);border-color:var(--negE)}.tg.ro{color:var(--ink);background:var(--raised);border:1.5px solid var(--ink)}
+.mk{font-family:'Roboto Mono',monospace;font-size:10.5px;font-weight:700;color:var(--vt);border:1.5px dashed #7c3aed;border-radius:6px;padding:1px 6px;white-space:nowrap}
+.card{background:var(--card);border:1px solid var(--hair);border-radius:12px;padding:16px 18px;display:flex;flex-direction:column;gap:12px}.mu{color:var(--mu)}
+table{border-collapse:collapse;width:100%}th{text-align:left;font-size:11px;color:var(--mu);font-weight:700;padding:8px 10px;border-bottom:1px solid var(--hair);background:var(--raised)}td{padding:9px 10px;border-bottom:1px solid var(--hair);font-size:12px;vertical-align:top}
+.tabs{display:flex;gap:4px;border-bottom:1px solid var(--hair)}.tabs a{padding:8px 12px;text-decoration:none;color:var(--mu);font-weight:700;font-size:12.5px;border-bottom:2px solid transparent}.tabs a[aria-current]{color:var(--vt);border-color:#7c3aed}
+ol.tl{margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:8px;font-size:12.5px}ol.tl li{display:grid;grid-template-columns:86px 1fr;gap:10px}
+.nav a{display:flex;align-items:center;height:32px;padding:0 10px;border-radius:9px;color:var(--ink);text-decoration:none;font-weight:600}.nav a[aria-current]{background:var(--lav);color:var(--vt);font-weight:800}
+.inp{min-height:36px;border:1px solid var(--hair2);border-radius:8px;padding:8px 10px;box-sizing:border-box;font-size:12.5px;background:var(--card)}.sub{display:flex;gap:6px;align-items:center}.sub a{padding:4px 12px;border-radius:999px;border:1px solid var(--hair2);text-decoration:none;color:var(--ink);font-weight:700;font-size:12px}.sub a[aria-current]{background:var(--lav);border-color:var(--lavE);color:var(--vt)}
+</style>
+</helmet>
+<div class="r" style="--bg:#f4f3f7;--card:#ffffff;--raised:#f8f7fb;--ink:#18181b;--mu:#5f5a6b;--hair:#e7e5ee;--hair2:#8f8a9c;--vt:#6d28d9;--lav:#f3effe;--lavE:#ddd2fb;--pos:#047857;--posBg:#ecfdf5;--posE:#a7f3d0;--neg:#b91c1c;--negBg:#fef2f2;--negE:#fecaca;--amT:#92400e;--amBg:#fffbeb;--amE:#fcd34d;width:1440px;height:880px;overflow:hidden;display:grid;grid-template-columns:196px minmax(0,1fr) 44px">
+<aside style="background:var(--card);border-right:1px solid var(--hair);padding:16px 12px;display:flex;flex-direction:column;gap:8px">
+<div style="display:flex;align-items:center;gap:8px;font-weight:800;font-size:14px;padding:0 6px"><span aria-hidden="true" style="width:20px;height:20px;border-radius:6px;background:#7c3aed"></span>Axal VC</div>
+<span class="eye" style="padding:6px 8px 0">HQ</span>
+<nav class="nav" aria-label="HQ" style="display:flex;flex-direction:column;gap:1px"><a href="#">Home</a><a href="#">Deals</a><a href="#">Licences</a><a href="#">Programs</a><a href="#">Funds oversight</a><a href="#">Fund admin</a><a href="#">Contracts</a><a href="#">Team</a><a href="#">Revenue</a><a href="#">Content</a><a href="#">Platform</a><a href="#">AI agents</a><a href="#">Integration keys</a><a href="Main.dc.html">Support</a><a href="SE14.dc.html" aria-current="page">Security</a><a href="#">Settings</a></nav>
+</aside>
+<div style="display:flex;flex-direction:column;min-width:0">
+<div style="height:52px;flex:none;display:flex;align-items:center;justify-content:space-between;padding:0 30px;background:var(--card);border-bottom:1px solid var(--hair)">
+<div class="inp" style="width:280px;color:var(--mu)"><span aria-hidden="true">⌕</span> Search StudioOS</div>
+<div style="display:flex;align-items:center;gap:12px"><span class="mo" style="font-size:10.5px;font-weight:700;background:#881337;color:#fff;border-radius:6px;padding:3px 7px">HQ</span><span role="img" aria-label="Account: [Reviewer B]" style="width:30px;height:30px;border-radius:50%;background:var(--lav);color:var(--vt);display:inline-flex;align-items:center;justify-content:center;font-weight:800;font-size:11px">RB</span></div>
+</div>
+<main style="padding:22px 30px;display:flex;flex-direction:column;gap:14px;min-width:0">
+<div style="display:flex;justify-content:space-between;align-items:flex-end;gap:20px"><div style="display:flex;flex-direction:column;gap:5px"><span class="eye">HQ · Security · Access · restricted audience</span><h1 style="margin:0;font-size:24px;font-weight:800;letter-spacing:-.02em">Support review history</h1><p class="mu" style="margin:0;font-size:13px">Reconstruct each request, the policy it met, the decision and its end. No member content is kept here.</p></div><button type="button" class="btn">Export counts only</button></div>
+<div style="display:flex;justify-content:space-between;align-items:center;gap:16px;border-bottom:1px solid var(--hair)"><nav class="tabs" aria-label="Security workspaces" style="border-bottom:0"><a href="#">Overview</a><a href="#">Events</a><a href="SE14.dc.html" aria-current="page">Access</a><a href="#">Privacy</a><a href="#">Trust</a><a href="#">AI Safety</a><a href="#">Resilience</a></nav><nav class="sub" aria-label="Support access view"><span class="eye">Support access</span><a href="SE14.dc.html">Requests</a><a href="#" aria-current="page">Review history</a></nav></div>
+<nav class="sub" aria-label="Review history filter"><a href="#" aria-current="page">All requests <span class="mo">[12]</span></a><a href="#">Emergency access <span class="mo">[1]</span></a></nav>
+<section class="card" aria-labelledby="hs" style="padding:0;gap:0;overflow:hidden">
+<div style="display:flex;justify-content:space-between;align-items:center;padding:12px 14px"><h2 id="hs" style="margin:0;font-size:15px;font-weight:800">Requests, newest first</h2><span class="mk">◇ #10618 · restricted audit read</span></div>
+<table><thead><tr><th scope="col">Case</th><th scope="col">Requested by</th><th scope="col">Approver</th><th scope="col">Policy</th><th scope="col">Fields</th><th scope="col">Decision</th><th scope="col">How it ended</th></tr></thead><tbody>
+<tr style="background:var(--lav)"><td><b>[Case SC-0000]</b></td><td>[Operator A]</td><td>[Reviewer B]</td><td class="mo">[v3]</td><td>Email address · Session history</td><td><span class="tg ok"><span aria-hidden="true">✓</span>Approved</span></td><td><span class="tg ro"><span aria-hidden="true">⊘</span>Ended · by requester</span> <span class="mo mu">[time]</span></td></tr>
+<tr><td><b>[Case SC-0001]</b></td><td>[Operator C]</td><td>[Reviewer B]</td><td class="mo">[v3]</td><td>Session history</td><td><span class="tg ok"><span aria-hidden="true">✓</span>Approved</span></td><td><span class="tg ok"><span aria-hidden="true">✓</span>In use · ends <span class="mo">[time]</span></span></td></tr>
+<tr><td><b>[Case SC-0002]</b></td><td>[Operator A]</td><td>[Reviewer D]</td><td class="mo">[v3]</td><td>Billing details</td><td><span class="tg bad"><span aria-hidden="true">✕</span>Declined</span></td><td class="mu">No access started</td></tr>
+<tr><td><b>[Case SC-0003]</b></td><td>[Operator C]</td><td>[Reviewer B]</td><td class="mo">[v2]</td><td>Email address</td><td><span class="tg ok"><span aria-hidden="true">✓</span>Approved</span></td><td><span class="tg ro"><span aria-hidden="true">⊘</span>Ended · case closed</span> <span class="mo mu">[time]</span></td></tr>
+</tbody></table>
+</section>
+<div style="display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:16px;align-items:stretch">
+<section class="card" aria-labelledby="rc">
+<div style="display:flex;flex-direction:column;gap:3px"><span class="eye">Reconstruction · [Case SC-0000]</span><h2 id="rc" style="margin:0;font-size:15px;font-weight:800">From request to end</h2></div>
+<ol class="tl">
+<li><span class="mo mu">[time]</span><span><b>Requested</b> by [Operator A] · Email address, Session history · [1 hour] · policy [v3]</span></li>
+<li><span class="mo mu">[time]</span><span><b>Approved</b> by [Reviewer B] with an authenticator code · expires <span class="mo">[time]</span> · “[Needed for sign-in fix.]”</span></li>
+<li><span class="mo mu">[time]</span><span><b>Read</b> email address · [Operator A] for [Member A]</span></li>
+<li><span class="mo mu">[time]</span><span><b>Read</b> session history · [Operator A] for [Member A]</span></li>
+<li><span class="mo mu">[time]</span><span><b>Service action</b> ended [1] session · [Operator A]’s own identity</span></li>
+<li><span class="mo mu">[time]</span><span><b>Ended</b> by [Operator A], <span class="mo">[29] min</span> early</span></li>
+</ol>
+<p class="mu" style="margin:0;font-size:12px">Shows which fields were read, never their values.</p>
+</section>
+<div style="display:flex;flex-direction:column;gap:16px">
+<section class="card" aria-labelledby="em" style="border-color:var(--amE)">
+<div style="display:flex;justify-content:space-between;align-items:center;gap:10px"><h2 id="em" style="margin:0;font-size:15px;font-weight:800">Emergency access · reviewed on its own</h2><span class="tg am"><span aria-hidden="true">◐</span>Awaiting review</span></div>
+<p style="margin:0;font-size:12.5px">[Case SC-0004] · granted by [Super Admin E] without a second approver on <span class="mo">[date, time]</span>, for <span class="mo">[30] min</span>, reason “[Account takeover in progress.]”</p>
+<p class="mu" style="margin:0;font-size:12px">A reviewer other than [Super Admin E] confirms or flags it afterwards. It never counts as an ordinary approval.</p>
+<div style="display:flex;gap:8px"><button type="button" class="btn">Confirm it was needed</button><button type="button" class="btn">Flag for follow-up</button></div>
+</section>
+<section class="card" aria-labelledby="ct">
+<div style="display:flex;justify-content:space-between;align-items:center;gap:10px"><h2 id="ct" style="margin:0;font-size:15px;font-weight:800">What leaves this audience</h2><span class="mk">◇ #10618 · counts report</span></div>
+<p style="margin:0;font-size:12.5px">Reports for anyone outside the restricted audience carry counts only: <span class="mo">[12]</span> requests, <span class="mo">[10]</span> approved, <span class="mo">[2]</span> declined, <span class="mo">[1]</span> emergency, in <span class="mo">[30]</span> days. No case, member or field names.</p>
+</section>
+</div>
+</div>
+</main>
+</div>
+<aside aria-label="Eadwyn" style="background:var(--card);border-left:1px solid var(--hair);display:flex;flex-direction:column;align-items:center;gap:14px;padding-top:12px"><button type="button" aria-label="Open Eadwyn: Ask about Security" aria-expanded="false" style="width:28px;height:28px;border-radius:8px;border:0;background:#7c3aed;color:#fff;font:800 13px 'Space Grotesk',sans-serif">E</button><span class="mo mu" aria-hidden="true" style="writing-mode:vertical-rl;font-size:10.5px;letter-spacing:.1em;text-transform:uppercase">Ask</span></aside>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":880}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

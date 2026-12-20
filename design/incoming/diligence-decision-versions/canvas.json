@@ -1,0 +1,256 @@
+{
+  "v": 3,
+  "createdOnFiles": {
+    "v": 1,
+    "at": "2026-12-18T23:40:00Z"
+  },
+  "title": "Carry unresolved diligence into a version-bound committee decision and closing checklist (#10650)",
+  "launch": {
+    "view": "canvas"
+  },
+  "pages": [],
+  "boards": {
+    "Main.dc.html": {
+      "x": 0,
+      "y": 0,
+      "w": 1440,
+      "h": 1200,
+      "title": "CDV-01 · Analyst · /due-diligence/:uid Sign-off · memo v1, contrary evidence, missing answers, changed assumption",
+      "is_interactive": true
+    },
+    "CDV-02.dc.html": {
+      "x": 1520,
+      "y": 0,
+      "w": 1440,
+      "h": 960,
+      "title": "CDV-02 · Analyst · start review v2 · prior decision and minutes kept",
+      "is_interactive": true
+    },
+    "CDV-03.dc.html": {
+      "x": 3040,
+      "y": 0,
+      "w": 1440,
+      "h": 1080,
+      "title": "CDV-03 · Voting member · /ic/:uid review v2, voting open · quorum not met, no vote from attendance, repeated tranche labels",
+      "is_interactive": true
+    },
+    "CDV-04.dc.html": {
+      "x": 4560,
+      "y": 0,
+      "w": 1440,
+      "h": 1360,
+      "title": "CDV-04 · Voting member · /ic/:uid decision v2 recorded · quorum, conflicts and recusals, dissent, conditions",
+      "is_interactive": true
+    },
+    "CDV-05.dc.html": {
+      "x": 6080,
+      "y": 0,
+      "w": 1440,
+      "h": 1020,
+      "title": "CDV-05 · Revision comparison · decision v1 and v2, each with its meeting and minutes",
+      "is_interactive": true
+    },
+    "CDV-06.dc.html": {
+      "x": 7600,
+      "y": 0,
+      "w": 1440,
+      "h": 940,
+      "title": "CDV-06 · Non-voter · /ic/:uid · what is masked",
+      "is_interactive": true
+    },
+    "CDV-07.dc.html": {
+      "x": 9120,
+      "y": 0,
+      "w": 1440,
+      "h": 1120,
+      "title": "CDV-07 · Closer · /deals/closing · checklist reconciled against approved terms v2",
+      "is_interactive": true
+    },
+    "CDV-07b.dc.html": {
+      "x": 10640,
+      "y": 0,
+      "w": 1440,
+      "h": 860,
+      "title": "CDV-07b · Closer · /deals/closing Paper tab · envelopes, and which condition each can complete",
+      "is_interactive": true
+    },
+    "CDV-07c.dc.html": {
+      "x": 12160,
+      "y": 0,
+      "w": 1440,
+      "h": 860,
+      "title": "CDV-07c · Closer · /deals/closing Conditions tab · carried from decision v2, held transfers",
+      "is_interactive": true
+    },
+    "CDV-01d.dc.html": {
+      "x": 0,
+      "y": 2040,
+      "w": 1440,
+      "h": 1200,
+      "title": "CDV-01d · Dark · analyst memo v1",
+      "is_interactive": true
+    },
+    "CDV-02d.dc.html": {
+      "x": 1520,
+      "y": 2040,
+      "w": 1440,
+      "h": 960,
+      "title": "CDV-02d · Dark · start review v2",
+      "is_interactive": true
+    },
+    "CDV-03d.dc.html": {
+      "x": 3040,
+      "y": 2040,
+      "w": 1440,
+      "h": 1080,
+      "title": "CDV-03d · Dark · voting open, quorum not met",
+      "is_interactive": true
+    },
+    "CDV-04d.dc.html": {
+      "x": 4560,
+      "y": 2040,
+      "w": 1440,
+      "h": 1360,
+      "title": "CDV-04d · Dark · decision v2 recorded",
+      "is_interactive": true
+    },
+    "CDV-05d.dc.html": {
+      "x": 6080,
+      "y": 2040,
+      "w": 1440,
+      "h": 1020,
+      "title": "CDV-05d · Dark · revision comparison",
+      "is_interactive": true
+    },
+    "CDV-06d.dc.html": {
+      "x": 7600,
+      "y": 2040,
+      "w": 1440,
+      "h": 940,
+      "title": "CDV-06d · Dark · non-voter",
+      "is_interactive": true
+    },
+    "CDV-07d.dc.html": {
+      "x": 9120,
+      "y": 2040,
+      "w": 1440,
+      "h": 1120,
+      "title": "CDV-07d · Dark · closing checklist",
+      "is_interactive": true
+    },
+    "CDV-07bd.dc.html": {
+      "x": 10640,
+      "y": 2040,
+      "w": 1440,
+      "h": 860,
+      "title": "CDV-07bd · Dark · closing paper",
+      "is_interactive": true
+    },
+    "CDV-07cd.dc.html": {
+      "x": 12160,
+      "y": 2040,
+      "w": 1440,
+      "h": 860,
+      "title": "CDV-07cd · Dark · closing conditions",
+      "is_interactive": true
+    },
+    "CDV-08.dc.html": {
+      "x": 0,
+      "y": 4120,
+      "w": 2620,
+      "h": 964,
+      "title": "CDV-08 · Phone 390 · light · memo, voting open, decision v2, versions, non-voter, closing"
+    },
+    "CDV-08d.dc.html": {
+      "x": 2700,
+      "y": 4120,
+      "w": 2620,
+      "h": 964,
+      "title": "CDV-08d · Phone 390 · dark"
+    },
+    "CDV-09.dc.html": {
+      "x": 5400,
+      "y": 4120,
+      "w": 1440,
+      "h": 900,
+      "title": "CDV-09 · States · loading, empty, Not recorded, Unreadable, Unavailable and retry, denied, stale, zero"
+    },
+    "CDV-09d.dc.html": {
+      "x": 6920,
+      "y": 4120,
+      "w": 1440,
+      "h": 900,
+      "title": "CDV-09d · Dark · states"
+    },
+    "CDV-10.dc.html": {
+      "x": 8440,
+      "y": 4120,
+      "w": 1440,
+      "h": 980,
+      "title": "CDV-10 · Focus order, keyboard, screen reader, data contracts, owner questions"
+    }
+  },
+  "order": [
+    "Main.dc.html",
+    "CDV-02.dc.html",
+    "CDV-03.dc.html",
+    "CDV-04.dc.html",
+    "CDV-05.dc.html",
+    "CDV-06.dc.html",
+    "CDV-07.dc.html",
+    "CDV-07b.dc.html",
+    "CDV-07c.dc.html",
+    "CDV-01d.dc.html",
+    "CDV-02d.dc.html",
+    "CDV-03d.dc.html",
+    "CDV-04d.dc.html",
+    "CDV-05d.dc.html",
+    "CDV-06d.dc.html",
+    "CDV-07d.dc.html",
+    "CDV-07bd.dc.html",
+    "CDV-07cd.dc.html",
+    "CDV-08.dc.html",
+    "CDV-08d.dc.html",
+    "CDV-09.dc.html",
+    "CDV-09d.dc.html",
+    "CDV-10.dc.html"
+  ],
+  "notes": {
+    "brief": {
+      "x": 0,
+      "y": -1560,
+      "w": 680,
+      "fill": "orange",
+      "text": "#10650 · Carry unresolved diligence into a version-bound committee decision and closing checklist. One story across every board: case [DD-0142] on [Acme Robotics] seed round. Decision v1 (Invest, [12 Nov]) was taken before a material assumption changed; review v2 ([20 Nov]) keeps v1, its ballots and its minutes. Roster of 5: quorum is more than half present (owner answer on #10400), so 3; v2 had 4 present, Yes 2 · No 1 · Abstain 1, 1 recused. A human records every decision. Nothing here pays, signs or sends. ◇ = backend work not on main, citing the issue that owns it; ⚑ = owner question, drawn as option A. Every board here goes to owner review and lands in design/incoming before any UI is built."
+    },
+    "routing": {
+      "x": 760,
+      "y": -1560,
+      "w": 560,
+      "fill": "blue",
+      "text": "Roles and shells. Analyst = operating partner on /due-diligence/:uid (the Diligence row is conditional and is not one of the role's fixed rows, so no row is lit). Voting member = institutional investor (Fund row shown) on /ic/:uid, Deals lit. Closer = Admin on /deals/closing (Admin group, Deals lit): the round's lead or an Admin edits the checklist and only an Admin closes; an investor reads the workspace and acts nowhere there. Deals zones Deal flow, Screening, Commit, Closing. Non-voter = angel investor (no Fund row). Closing tabs for the Admin: Checklist, Paper, Conditions, Transfer, Audit (an investor has no Audit tab)."
+    },
+    "t1": {
+      "x": 0,
+      "y": -560,
+      "kind": "title1",
+      "text": "Light · 1440 flow · analyst → voting member → closer",
+      "maxW": 13600
+    },
+    "t2": {
+      "x": 0,
+      "y": 1480,
+      "kind": "title1",
+      "text": "Dark · 1440 flow · every screen with the shell",
+      "maxW": 13600
+    },
+    "t3": {
+      "x": 0,
+      "y": 3600,
+      "kind": "title1",
+      "text": "Phone 390 in light and dark · states · accessibility and data contracts",
+      "maxW": 9880
+    }
+  },
+  "designSystems": []
+}

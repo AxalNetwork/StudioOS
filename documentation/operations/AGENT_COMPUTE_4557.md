@@ -29,6 +29,25 @@ manifest digest. An optional `--ca-file` is a build-only trust mount; it is not
 copied into runtime. The PR workflow runs the same local checks with read-only
 repository permission, without registry or Cloudflare credentials.
 
+### The evidence directory (D10419)
+
+The script captures first and decides last, so a failing run still leaves what
+it found in the `--output` directory:
+
+| File | What it holds |
+| --- | --- |
+| `phase-status.json` | Written on every exit path. One entry per phase (`build`, `isolation_tests`, `scan`, `sbom`, `profile`): `passed`, `failed` with the reason, `absent` (the phase ran but wrote no file), or `not_run` with the phase that stopped it. `verdict` and `failing_phases` sum it up. It also records the local image ID and the scanner's identity. |
+| `scan.json` | Trivy's HIGH and CRITICAL findings, recorded with exit code 0. The scan phase fails on any of them, as before, and `phase-status.json` lists each one. |
+| `sbom.json` | The CycloneDX SBOM, generated whatever the scan found. |
+| `evidence.json` | Written once the image is built: the local image ID and size, the scanner version and vulnerability database it reported (`Version`, `UpdatedAt`, `NextUpdate`, `DownloadedAt`), the source lock, and the profile samples. |
+
+The script exits non-zero when any phase did not pass, after the files are
+written. A failed build stops every later phase, and they read
+`not_run`, stopped by `build`. Every other phase still runs, so one failure
+does not hide the others. The workflow keeps the directory on a failing run
+once its upload step is `if: always()`. That edit is owner-landed: its diff is
+in the #10419 pull request.
+
 Run `python3 scripts/check-agent-compute-mutations.py --image studioos-agent-compute:local`
 to check guard mutations in an isolated source copy and mounted image fixtures.
 The script requires assertion failures, then verifies restored controls.

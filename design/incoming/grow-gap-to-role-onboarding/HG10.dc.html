@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Hiring data contracts</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:var(--vt)}a:hover{color:var(--ink)}
+.r{font-family:'Space Grotesk',system-ui,sans-serif;color:var(--ink);background:var(--bg);font-size:13px;line-height:1.45;box-sizing:border-box}.r *{box-sizing:border-box}
+.mo{font-family:'Roboto Mono',monospace}.mu{color:var(--mu)}
+.pn{background:var(--card);border:1px solid var(--hair);border-radius:12px;padding:14px 16px;display:flex;flex-direction:column;gap:10px}.pn h2{margin:0;font-size:15px;font-weight:800}
+table{border-collapse:collapse;width:100%}th{text-align:left;font-size:11px;color:var(--mu);font-weight:700;padding:8px 10px;border-bottom:1px solid var(--hair);background:var(--raised);white-space:nowrap}td{padding:8px 10px;border-bottom:1px solid var(--hair);font-size:12.5px;vertical-align:top}
+.mk{font:700 10.5px 'Roboto Mono',monospace;color:var(--vt);border:1.5px dashed var(--vi);border-radius:6px;padding:1px 6px;white-space:nowrap}.ex{font:700 10.5px 'Roboto Mono',monospace;color:var(--pos);border:1px solid var(--posE);background:var(--posBg);border-radius:6px;padding:1px 6px;white-space:nowrap}
+.q{font:700 10.5px 'Roboto Mono',monospace;color:var(--amT);background:var(--amBg);border:1.5px solid var(--amD);border-radius:6px;padding:1px 6px;white-space:nowrap}
+</style>
+</helmet>
+<div class="r" style="--bg:#f4f3f7;--card:#ffffff;--raised:#f8f7fb;--ink:#18181b;--mu:#5f5a6b;--hair:#ececf1;--hair2:#d6d3df;--vi:#7c3aed;--vt:#6d28d9;--pos:#047857;--posBg:#ecfdf5;--posE:#a7f3d0;--amT:#92400e;--amBg:#fffbeb;--amD:#d97706;width:1440px;height:940px;overflow:hidden;padding:36px 40px;display:flex;flex-direction:column;gap:16px">
+<div><h1 style="margin:0;font-size:22px;font-weight:800">Handoff · data the Worker must serve, and owner questions</h1><p class="mu" style="margin:4px 0 0">Route these boards through owner review and design/incoming before UI work. This canvas authorizes no live change, message or deployment.</p></div>
+<section class="pn"><h2>Data contracts</h2>
+<table>
+<thead><tr><th scope="col" style="width:240px">Board</th><th scope="col">Needs</th><th scope="col" style="width:200px">Exists on main</th><th scope="col" style="width:280px">Missing · owner</th></tr></thead>
+<tbody>
+<tr><td>HG01 Unmet delivery needs</td><td>Coverage per responsibility (covered, thin, gap), who covers it, since when, read time</td><td><span class="ex">✓ Team › Coverage states</span></td><td><span class="mk">◇ #10637 · gap read on Talent</span></td></tr>
+<tr><td>HG01 Reassign · Defer</td><td>Reassign to a roster member who accepts; a defer date that keeps the gap listed</td><td>—</td><td><span class="mk">◇ #10630 · reassign</span> <span class="mk">◇ #10637 · defer</span></td></tr>
+<tr><td>HG02 Role request</td><td>Gap id, outcome, required skills, budget envelope from–to, rubric, start and end dates, kind (staff, contractor, advisor, AI), supervisor, approvers, status</td><td><span class="ex">✓ job postings</span></td><td><span class="mk">◇ #10637 · scoped role request</span></td></tr>
+<tr><td>HG02 AI assistance</td><td>Approved agents only; a named accountable supervisor on the roster</td><td>—</td><td><span class="mk">◇ #8767 · agent with a supervisor</span></td></tr>
+<tr><td>HG03 Comparison</td><td>Per candidate: consent (given, date, withdrawn), fit per rubric criterion, Eadwyn rank marked as a suggestion</td><td><span class="ex">✓ job applications</span></td><td><span class="mk">◇ #10637 · consent and fit record</span></td></tr>
+<tr><td>HG03 Decision</td><td>Decision (invite, not selected, hold), reason, decided by a person, time; never written by an agent</td><td>—</td><td><span class="mk">◇ #10637 · decision record</span></td></tr>
+<tr><td>HG04 Invitation</td><td>One invitation per role and candidate however many approvals arrive; role and project scope; expiry; accept, decline, expired</td><td><span class="ex">✓ venture invitations</span></td><td><span class="mk">◇ #10637 · one invitation from concurrent approvals</span></td></tr>
+<tr><td>HG05 Private applicants</td><td>Who may open each application; restricted after Not selected; deletion date; delete now</td><td><span class="ex">✓ résumé read</span></td><td><span class="mk">◇ #5510 · retention</span> <span class="mk">◇ #10637 · restricted access</span></td></tr>
+<tr><td style="border-bottom:0">HG06 Onboarding</td><td style="border-bottom:0">Onboarding tasks, access review due date and result, end-of-engagement handoff; on departure history kept, permissions removed, status Offboarded</td><td style="border-bottom:0"><span class="ex">✓ roster, access level</span></td><td style="border-bottom:0"><span class="mk">◇ #10637 · onboarding, review, handoff</span></td></tr>
+</tbody>
+</table></section>
+<section class="pn"><h2>Owner questions · option A is drawn</h2>
+<table><thead><tr><th scope="col" style="width:60px">#</th><th scope="col">Question</th><th scope="col">A · drawn</th><th scope="col">B</th></tr></thead><tbody>
+<tr><td><span class="q">⚑ 1</span></td><td>Must a staff role have an end date?</td><td>Optional for staff; required for advisor, contractor and AI assistance</td><td>Required for every kind</td></tr>
+<tr><td><span class="q">⚑ 2</span></td><td>How long does an invitation stay open?</td><td>The existing venture invitation’s expiry, shown as [Expiry date]</td><td>The lead sets it when asking for approval</td></tr>
+<tr><td><span class="q">⚑ 3</span></td><td>Who keeps an unsuccessful application, and for how long?</td><td>Only the lead, until the retention period #5510 sets; the decision line stays</td><td>Deleted as soon as the role is filled</td></tr>
+<tr><td style="border-bottom:0"><span class="q">⚑ 4</span></td><td style="border-bottom:0">After a decline or expiry, does the next candidate get invited?</td><td style="border-bottom:0">No. The work is unassigned and a person decides again</td><td style="border-bottom:0">The next ranked candidate is offered for approval</td></tr>
+</tbody></table></section>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":940}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

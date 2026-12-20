@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Inbox empty and refused</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+.r{font-family:'Space Grotesk',system-ui,sans-serif;color:var(--ink);background:var(--bg);font-size:13px;line-height:1.45;box-sizing:border-box}.r *{box-sizing:border-box}
+.cap{font:700 11px 'Roboto Mono',monospace;color:var(--mu)}.mu{color:var(--mu)}
+.tg{display:inline-flex;align-items:center;gap:5px;padding:1px 8px;border-radius:999px;font-size:11px;font-weight:700;white-space:nowrap;background:var(--raised);color:var(--ink);border:1.5px solid var(--ink)}
+.box{display:grid;grid-template-columns:320px minmax(0,1fr);border:1px solid var(--hair);border-radius:12px;background:var(--card);overflow:hidden;height:440px}
+.pn{display:flex;flex-direction:column;gap:8px;min-width:0}
+</style>
+</helmet>
+<div class="r" style="--bg:#f4f3f7;--card:#ffffff;--raised:#f8f7fb;--ink:#18181b;--mu:#6b6577;--hair:#ececf1;--hair2:#d6d3df;width:1440px;height:640px;overflow:hidden;padding:40px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:40px;align-content:start">
+<div class="pn"><span class="cap">MK8b · Inbox empty</span><div class="box"><div style="border-right:1px solid var(--hair);padding:12px"><div style="height:36px;border:1px solid var(--hair2);border-radius:8px;padding:0 10px;display:flex;align-items:center" class="mu">Search replies</div></div><div style="display:flex;align-items:center;justify-content:center;padding:24px"><div style="border:1.5px dashed var(--hair2);border-radius:10px;padding:18px;max-width:340px"><b>No replies yet.</b><p class="mu" style="margin:4px 0 0">Replies to your emails appear here when your mailbox allows reading.</p></div></div></div></div>
+<div class="pn"><span class="cap">MK8b · Inbox in a support session</span><div class="box" style="grid-template-columns:1fr"><div style="display:flex;align-items:center;justify-content:center;padding:24px"><div style="display:flex;flex-direction:column;gap:8px;align-items:flex-start;border:1px solid var(--hair);background:var(--raised);border-radius:10px;padding:18px;max-width:380px"><span class="tg">⊘ Refused</span><b>Use your own account to read replies.</b><span class="mu" style="font-size:12.5px">Replies are private to the venture’s members. A support session never opens them.</span></div></div></div></div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":640}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

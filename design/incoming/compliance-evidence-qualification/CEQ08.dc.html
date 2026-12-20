@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Focus, keyboard, screen reader and data contracts</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#6d28d9}a:hover{color:#18181b}
+.r{font-family:'Space Grotesk',system-ui,sans-serif;color:#18181b;background:#f4f3f7;font-size:13px;line-height:1.45;box-sizing:border-box;overflow:hidden}.r *{box-sizing:border-box}.r h1,.r h2,.r p,.r ol,.r ul{margin:0;padding:0}.r ul{list-style:none}
+.mo{font-family:'Roboto Mono',monospace}.mu{color:#625d6b}.eye{font:700 10.5px 'Roboto Mono',monospace;letter-spacing:.08em;text-transform:uppercase;color:#625d6b}
+.card{background:#fff;border:1px solid #ececf1;border-radius:12px;padding:14px 16px;display:flex;flex-direction:column;gap:8px}.card h2{font-size:14px;font-weight:800}
+.fo{padding-left:20px !important;display:flex;flex-direction:column;gap:3px;font-size:12.5px}.live{border:1.5px dashed #7c3aed;border-radius:8px;padding:7px 10px;font-size:12px}.live b{font:700 10.5px 'Roboto Mono',monospace;color:#6d28d9;margin-right:6px}
+.mk{font:700 10.5px 'Roboto Mono',monospace;color:#6d28d9;border:1.5px dashed #7c3aed;border-radius:6px;padding:1px 6px;white-space:nowrap;display:inline-block}.fl{font:700 10.5px 'Roboto Mono',monospace;color:#92400e;background:#fffbeb;border:1.5px solid #d97706;border-radius:6px;padding:1px 6px;white-space:nowrap;display:inline-block}
+kbd{font:700 11px 'Roboto Mono',monospace;border:1px solid #d6d3df;border-bottom-width:2px;border-radius:5px;padding:0 5px;background:#f8f7fb}
+</style>
+</helmet>
+<div class="r" style="width:1240px;height:1100px;padding:36px 40px;display:flex;flex-direction:column;gap:14px">
+<div><h1 style="font-size:24px;font-weight:800;letter-spacing:-.02em">Focus order, keyboard, screen reader and data contracts</h1><p class="mu" style="margin-top:4px">Covers every interactive board: <a href="Main.dc.html">CEQ-01</a>, <a href="CEQ02.dc.html">CEQ-02</a>, <a href="CEQ03.dc.html">CEQ-03</a>, <a href="CEQ04.dc.html">CEQ-04</a>, <a href="CEQ05.dc.html">CEQ-05</a>, <a href="CEQ07.dc.html">CEQ-07</a>, their dark twins and <a href="CEQ06.dc.html">CEQ-06</a>.</p></div>
+<div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px">
+<section class="card"><span class="eye">CEQ-01 · Compliance &amp; Filings</span><ol class="fo"><li>Sidebar, search, notifications, account</li><li>Raise tabs, breadcrumb</li><li>Open formation case</li><li>Legal Engine cards (Compliance current)</li><li>Add evidence of completion (primary)</li><li>Change owner</li><li>See what your documents establish</li><li>Obligations table, row by row</li><li>Ask Eadwyn</li></ol></section>
+<section class="card"><span class="eye">CEQ-02 · Mark ready sheet</span><ol class="fo"><li>Focus moves to the sheet title</li><li>Close</li><li>Evidence radios (arrow keys)</li><li>Owner, Review date, Note</li><li>Cancel, Mark ready for review</li></ol><p class="mu" style="font-size:12px">Focus is trapped in the sheet. <kbd>Esc</kbd> or Cancel returns focus to Add evidence of completion.</p></section>
+<section class="card"><span class="eye">CEQ-03 · Case tracker evidence</span><ol class="fo"><li>Breadcrumb, Open Compliance &amp; Filings (primary)</li><li>Documents table: each row’s action link</li><li>Next obligation link</li><li>Delete v1 (disabled, described by its reason)</li><li>Filings table</li></ol></section>
+<section class="card"><span class="eye">CEQ-04 · Reviewer timeline</span><ol class="fo"><li>HQ sidebar, top bar, breadcrumb</li><li>Founder’s view, Compare versions and record (primary)</li><li>Formation tabs</li><li>Timeline: a table, read row by row</li><li>Seven parts table</li><li>Dispose, Release (disabled, reason)</li><li>Compare link</li></ol></section>
+<section class="card"><span class="eye">CEQ-05 · Versions and decisions</span><ol class="fo"><li>Back to the timeline</li><li>Version cards (read only)</li><li>Record a finding: document, part, finding radios, note, Record finding</li><li>Decision history list</li><li>See it as the founder does</li><li>Start filing (disabled, reason)</li></ol></section>
+<section class="card"><span class="eye">CEQ-07 · Phone</span><ol class="fo"><li>Menu, title, Ask Eadwyn (44 px)</li><li>Next obligation actions, full width</li><li>Obligation cards, Open formation case</li><li>Sheet: Close, radios, fields, sticky Cancel and Mark ready</li></ol><p class="mu" style="font-size:12px">Back closes the sheet first.</p></section>
+</div>
+<div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px">
+<section class="card"><h2>Keyboard</h2><ul style="display:flex;flex-direction:column;gap:5px;font-size:12.5px"><li><kbd>Tab</kbd> / <kbd>Shift</kbd>+<kbd>Tab</kbd> moves in the order above; the focus ring is 2 px violet, offset 2 px.</li><li><kbd>Enter</kbd> opens a link or the sheet; <kbd>Space</kbd> picks a radio; arrows move within a radio group.</li><li>Disabled actions stay focusable and read their reason through aria-describedby.</li><li>No global shortcuts.</li></ul></section>
+<section class="card"><h2>Screen-reader feedback</h2>
+<p class="live"><b>aria-live=polite</b>[Director change notice] marked ready for review. Waiting for review.</p>
+<p class="live"><b>aria-live=polite</b>Finding recorded: integrity not established for [Proof of registered office] v2.</p>
+<p class="live"><b>role=alert</b>Obligations could not be read. Nothing is shown as 0. Try again.</p>
+<p class="live"><b>aria-busy</b>Loading obligations. Then: 6 obligations, 1 done.</p></section>
+</div>
+<div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px">
+<section class="card"><h2>Missing data contracts (◇ = not on main)</h2><ul style="display:flex;flex-direction:column;gap:6px;font-size:12.5px">
+<li><span class="mk">◇ #10649</span> Qualification record per document version: issuer, integrity, signer, authority at signing, jurisdiction, permitted purpose, substantive conclusion; D1 decision history.</li>
+<li><span class="mk">◇ #10649</span> Private R2 versions with digest compare; legal hold that blocks disposition; founder-safe result without review notes.</li>
+<li><span class="mk">◇ #10649</span> Obligation fields: evidence of completion, review date, trigger reference.</li>
+<li><span class="mk">◇ #6713</span> Pack items written to compliance_events once per confirmed trigger.</li>
+<li><span class="mk">◇ #10619</span> Audience gate on restricted files and their metadata. <span class="mk">◇ #10614</span> decision keeps its source version. <span class="mk">◇ #6711</span> partner filings and evidence.</li>
+</ul><p class="mu" style="font-size:12px">On main: case documents with SHA-256 (#6706), company compliance tasks with assignee, ready and done, the compliance calendar at /raise/legal-engine/compliance.</p></section>
+<section class="card"><h2>Owner questions (⚑, drawn as option A)</h2><ul style="display:flex;flex-direction:column;gap:7px;font-size:12.5px">
+<li><span class="fl">⚑ 1</span> Who records a substantive conclusion? <b>A:</b> a qualified reviewer named on the case (for example [Partner A]’s counsel); HQ records the other six parts. B: any HQ Super Admin.</li>
+<li><span class="fl">⚑ 2</span> Who owns a generated obligation? <b>A:</b> the case’s founder lead, dated, and reassignable by the founder. B: left unassigned until someone takes it.</li>
+<li><span class="fl">⚑ 3</span> Who places and releases a legal hold? <b>A:</b> a Super Admin places it; release needs a recorded review by an approved reviewer. B: any assigned HQ owner.</li>
+</ul></section>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1240,"height":1100}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

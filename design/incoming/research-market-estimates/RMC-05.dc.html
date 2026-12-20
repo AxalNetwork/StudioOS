@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Calculation sheet states</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:var(--vt)}a:hover{color:var(--ink)}
+.r{font-family:'Space Grotesk',system-ui,sans-serif;color:var(--ink);background:var(--bg);font-size:13px;line-height:1.45;box-sizing:border-box}.r *{box-sizing:border-box}
+.mo{font-family:'Roboto Mono',monospace}.mu{color:var(--mu)}
+.cap{font-family:'Roboto Mono',monospace;font-size:11px;font-weight:700;color:var(--mu)}
+.btn{display:inline-flex;align-items:center;gap:6px;min-height:32px;padding:0 13px;border-radius:9px;border:1px solid var(--hair2);background:var(--card);color:var(--ink);font:700 12.5px 'Space Grotesk',sans-serif;cursor:pointer;white-space:nowrap;flex:none}
+.btn.p{background:#7c3aed;border-color:#7c3aed;color:#fff}.btn[aria-disabled="true"]{background:var(--raised);color:var(--mu);border:1.5px dashed var(--hair2);cursor:not-allowed}
+.card{background:var(--card);border:1px solid var(--hair);border-radius:12px;padding:14px 16px;display:flex;flex-direction:column;gap:8px;flex:1}
+.nt{display:flex;gap:10px;align-items:flex-start;padding:12px 14px;border-radius:12px;font-size:12.5px;border:1px solid var(--hair);background:var(--card);flex:1}
+.nt .ic{width:20px;height:20px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-weight:800;font-size:11px;flex:none;border:1.5px solid currentColor}
+.nt.rd{background:var(--negBg);border-color:var(--negE);color:var(--neg)}.nt.am{background:var(--amBg);border-color:var(--amE);color:var(--amT)}
+.sk{background:var(--skel);border-radius:6px;height:12px}
+.pn{display:flex;flex-direction:column;gap:8px;min-width:0}
+.mk{font-family:'Roboto Mono',monospace;font-size:10.5px;font-weight:700;color:var(--vt);border:1.5px dashed #7c3aed;border-radius:6px;padding:1px 6px;white-space:nowrap}
+.tg{display:inline-flex;align-items:center;gap:5px;padding:1px 8px;border-radius:999px;font-size:11px;font-weight:700;border:1.5px dotted var(--hair2);color:var(--mu);font-style:italic;white-space:nowrap}
+.nt.un{background:var(--card);border:1.5px dashed var(--hair2);color:var(--ink)}.nt.un .ic{color:var(--neg)}
+</style>
+</helmet>
+<div class="r" style="--bg:#f4f3f7;--card:#ffffff;--raised:#f8f7fb;--ink:#18181b;--mu:#6b6577;--hair:#ececf1;--hair2:#d6d3df;--vt:#6d28d9;--neg:#b91c1c;--negBg:#fef2f2;--negE:#fecaca;--amT:#92400e;--amBg:#fffbeb;--amE:#fcd34d;--skel:#ececf1;width:1240px;height:700px;overflow:hidden;padding:40px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:22px 32px;align-content:start">
+<div class="pn"><span class="cap">Loading</span><section class="card" aria-busy="true" aria-label="Assumptions, loading"><b>Assumptions</b><div aria-hidden="true" style="display:flex;flex-direction:column;gap:8px"><div class="sk" style="width:90%"></div><div class="sk" style="width:75%"></div><div class="sk" style="width:82%"></div></div><span class="mu" style="font-size:12px">Reading input version [IV-7]. No value is shown until it is read.</span></section></div>
+<div class="pn"><span class="cap">Empty</span><section class="card" aria-label="Assumptions, empty"><b>No assumptions yet</b><span class="mu" style="font-size:12.5px">Add the first term of the equation. Each needs a value, a unit, a grain, a geography, a window and a dated source.</span><button type="button" class="btn p" style="align-self:flex-start">Add an assumption</button></section></div>
+<div class="pn"><span class="cap">Not recorded</span><section class="card" aria-label="Top-down total, not recorded"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px"><b>Top-down total for [FY2026]</b><span class="tg"><span aria-hidden="true">○</span>Not recorded</span></div><span style="font-size:12.5px">No source edition covers this period. The cross-check runs on the two periods that have one, and the gap is not filled with an estimate.</span></section></div>
+<div class="pn"><span class="cap">Unreadable · a failed read; the screen says Unavailable (D5129)</span><div class="nt un" role="alert"><span class="ic" aria-hidden="true">!</span><div style="flex:1"><b>Unavailable.</b> The calculation could not be read this time. That is not a claim that it is empty, and nothing was changed.</div><button type="button" class="btn"><span aria-hidden="true">↻</span>Try again</button></div></div>
+<div class="pn"><span class="cap">Denied</span><div class="nt"><span class="ic" aria-hidden="true">⊗</span><div style="display:flex;flex-direction:column;gap:6px"><span class="tg" style="align-self:flex-start;font-style:normal;color:var(--ink);border:1.5px solid var(--ink);border-radius:6px"><span aria-hidden="true">⊗</span>Refused</span><span><b>You can read this estimate but not change it.</b> Editing assumptions and creating scenarios is open to its owner, [Analyst A].</span><span class="mk" style="align-self:flex-start">◇ #10626 · edit permission for an estimate</span></div></div></div>
+<div class="pn"><span class="cap">Stale</span><div class="nt am" role="status"><span class="ic" aria-hidden="true">◷</span><div style="flex:1"><b>Stale · a newer edition of [Survey S2] exists</b> ([S-1] read its edition on [date]). [S-1] keeps the edition it cites. Create a scenario to use the newer one.</div><button type="button" class="btn">New scenario</button></div></div>
+<div class="pn" style="align-self:start"><span class="cap">Retry after a failed save</span><div class="nt un" role="alert" style="flex:none"><span class="ic" aria-hidden="true">!</span><div style="flex:1"><b>Scenario [S-2] was not saved.</b> Your values are still in the form. [S-1] is unchanged.</div><button type="button" class="btn"><span aria-hidden="true">↻</span>Save again</button></div></div>
+<div class="pn"><span class="cap">Blocked actions, each with its reason</span><section class="card" aria-label="Blocked actions">
+<div style="display:flex;gap:10px;align-items:center"><button type="button" class="btn p" aria-disabled="true" aria-describedby="b1"><span aria-hidden="true">⊘</span>Create scenario</button><span id="b1" class="mu" style="font-size:12px">A changed value needs a source and a rationale.</span></div>
+<div style="display:flex;gap:10px;align-items:center"><button type="button" class="btn" aria-disabled="true" aria-describedby="b2"><span aria-hidden="true">⊘</span>Add to report</button><span id="b2" class="mu" style="font-size:12px">One assumption is Disputed. Resolve it first.</span></div>
+<div style="display:flex;gap:10px;align-items:center"><button type="button" class="btn" aria-disabled="true" aria-describedby="b3"><span aria-hidden="true">⊘</span>Edit [S-1]</button><span id="b3" class="mu" style="font-size:12px">Locked: report rendition [R2] cites it.</span></div>
+</section></div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1240,"height":700}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

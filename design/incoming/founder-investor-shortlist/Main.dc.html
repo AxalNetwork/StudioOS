@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Team task · investor shortlist mandate and preflight</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:var(--vt)}a:hover{color:var(--ink)}
+.r{font-family:'Space Grotesk',system-ui,sans-serif;color:var(--ink);background:var(--bg);font-size:13px;line-height:1.45;box-sizing:border-box}
+.mo{font-family:'Roboto Mono',monospace;font-variant-numeric:tabular-nums}
+.eye{font-family:'Roboto Mono',monospace;font-size:10.5px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--mu)}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:32px;padding:0 13px;border-radius:9px;border:1px solid var(--hair2);background:var(--card);color:var(--ink);font:700 12.5px 'Space Grotesk',sans-serif;text-decoration:none;cursor:pointer;white-space:nowrap;box-sizing:border-box}
+.btn.p{background:#7c3aed;border-color:#7c3aed;color:#fff}.btn[aria-disabled="true"]{color:var(--mu);background:var(--raised);border-style:dashed;cursor:not-allowed}
+.tg{display:inline-flex;align-items:center;gap:5px;padding:1px 8px;border-radius:999px;font-size:11px;font-weight:700;border:1px solid;white-space:nowrap}
+.ok{color:var(--pos);background:var(--posBg);border-color:var(--posE)}.no{color:var(--neg);background:var(--negBg);border-color:var(--negE)}.am{color:var(--amT);background:var(--amBg);border:1px solid var(--amE)}.ro{color:var(--ink);background:var(--raised);border:1.5px solid var(--ink)}.nr{color:var(--mu);background:transparent;border:1px dashed var(--hair2);font-style:italic}.pl{color:var(--mu);background:var(--card);border:1px solid var(--hair2)}
+.nt{display:flex;gap:10px;align-items:flex-start;padding:11px 13px;border-radius:10px;font-size:12.5px;border:1px solid var(--hair);background:var(--raised)}
+.ic{width:20px;height:20px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-weight:800;font-size:11px;flex:none;border:1.5px solid currentColor}
+.mk{font-family:'Roboto Mono',monospace;font-size:10.5px;font-weight:700;color:var(--vt);border:1.5px dashed #7c3aed;border-radius:6px;padding:1px 6px;white-space:nowrap}
+.card{background:var(--card);border:1px solid var(--hair);border-radius:12px;padding:16px 18px;display:flex;flex-direction:column;gap:12px;min-width:0}.mu{color:var(--mu)}
+.nav a{display:flex;align-items:center;height:34px;padding:0 10px;border-radius:9px;color:var(--ink);text-decoration:none;font-weight:600}.nav a[aria-current]{background:var(--lav);color:var(--vt);font-weight:800}
+.tabs a{padding:8px 2px;color:var(--mu);text-decoration:none;font-weight:600;border-bottom:2px solid transparent}.tabs a[aria-current]{color:var(--ink);border-color:#7c3aed;font-weight:800}
+dl{margin:0;display:grid;grid-template-columns:120px 1fr;gap:7px 12px;font-size:12.5px}dt{color:var(--mu)}dd{margin:0;font-weight:600}
+.opt{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border:1px solid var(--hair2);border-radius:10px}.opt.on{border:1.5px solid #7c3aed;background:var(--lav)}
+</style>
+</helmet>
+<div class="r" style="--bg:#f4f3f7;--card:#ffffff;--raised:#f8f7fb;--ink:#18181b;--mu:#5f5a6b;--hair:#e7e5ee;--hair2:#d3d0dc;--vt:#6d28d9;--lav:#f3effe;--pos:#047857;--posBg:#ecfdf5;--posE:#a7f3d0;--neg:#b91c1c;--negBg:#fef2f2;--negE:#fecaca;--amT:#92400e;--amBg:#fffbeb;--amE:#d97706;width:1440px;height:660px;overflow:hidden;display:grid;grid-template-columns:196px minmax(0,1fr) 44px">
+<aside style="background:var(--card);border-right:1px solid var(--hair);padding:16px 12px;display:flex;flex-direction:column;gap:10px">
+<div style="display:flex;align-items:center;gap:8px;font-weight:800;font-size:14px;padding:0 6px"><span aria-hidden="true" style="width:20px;height:20px;border-radius:6px;background:#7c3aed"></span>StudioOS</div>
+<span class="eye" style="padding:6px 8px 0">[Northwind Labs]</span>
+<nav class="nav" aria-label="Workspace" style="display:flex;flex-direction:column;gap:2px"><a href="#">Studio</a><a href="#">Spin-Out Lab</a><a href="#">Validate</a><a href="#">Build</a><a href="#">Raise</a><a href="#" aria-current="page">Grow</a><a href="#">Network</a><a href="#">Research</a></nav>
+</aside>
+<div style="display:flex;flex-direction:column;min-width:0">
+<div style="height:52px;flex:none;display:flex;align-items:center;justify-content:space-between;padding:0 30px;background:var(--card);border-bottom:1px solid var(--hair)">
+<nav aria-label="Breadcrumb" style="font-size:12px;display:flex;gap:6px"><span>Grow</span><span aria-hidden="true">›</span><span>Talent</span><span aria-hidden="true">›</span><b>Task [T-0412]</b></nav>
+<span role="img" aria-label="Account: [Ada Founder]" style="width:30px;height:30px;border-radius:50%;background:var(--lav);color:var(--vt);display:inline-flex;align-items:center;justify-content:center;font-weight:800;font-size:11px">AF</span>
+</div>
+<main style="padding:20px 30px;display:flex;flex-direction:column;gap:14px;min-width:0">
+<nav class="tabs" aria-label="Grow" style="display:flex;gap:22px;border-bottom:1px solid var(--hair);font-size:13px"><a href="#">Focus</a><a href="#" aria-current="page">Talent</a><a href="#">Customers</a><a href="#">Partnerships</a><a href="#">Brand</a><a href="#">Launch</a></nav>
+<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:20px">
+<div style="display:flex;flex-direction:column;gap:5px"><span class="eye">Team task · [T-0412] · step 1 of 4</span><h1 style="margin:0;font-size:24px;font-weight:800;letter-spacing:-.02em">Find seed investors for [Northwind Labs]</h1><span class="mu">Also open in your Eadwyn conversation of [11 Dec]: both entries are this same task. <span class="mk">◇ one task id across Team and Eadwyn</span></span></div>
+<div style="display:flex;gap:8px"><a href="TRR-17.dc.html" class="btn">Open in Eadwyn</a><button type="button" class="btn">More ▾</button></div>
+</div>
+<ol aria-label="Steps" style="margin:0;padding:0;list-style:none;display:flex;gap:8px;font-size:12px"><li class="tg ro" aria-current="step">1 · Mandate and preflight</li><li class="tg pl">2 · Candidates</li><li class="tg pl">3 · Review and correct</li><li class="tg pl">4 · Accept a version</li></ol>
+<div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;align-items:start">
+<section class="card" aria-labelledby="m1">
+<div style="display:flex;justify-content:space-between;align-items:center"><h2 id="m1" style="margin:0;font-size:15px;font-weight:800">Mandate</h2><span class="tg ok"><span aria-hidden="true">✓</span>Saved v1 · [12 Dec 2026]</span></div>
+<dl><dt>Initial cheque</dt><dd class="mo">[$250k – $750k]</dd><dt>Stage</dt><dd>Seed</dd><dt>Geography</dt><dd>[United Kingdom, Ireland]</dd><dt>Sector</dt><dd>[Climate and industrial software]</dd><dt>Lead or follow</dt><dd>Either</dd><dt>Exclude</dt><dd class="mu" style="font-weight:500">[Funds already in the cap table]</dd></dl>
+<p class="mu" style="margin:0;font-size:12px">Saved once and passed on as written. Research and Raise read this version; nobody retypes it.</p>
+<button type="button" class="btn" style="align-self:flex-start">Edit mandate</button>
+</section>
+<section class="card" aria-labelledby="m2">
+<h2 id="m2" style="margin:0;font-size:15px;font-weight:800">Who does the research</h2>
+<fieldset style="border:0;margin:0;padding:0;display:flex;flex-direction:column;gap:8px"><legend style="position:absolute;width:1px;height:1px;overflow:hidden">Assign this task</legend>
+<label class="opt on"><input type="radio" name="who" checked style="margin-top:2px"><span><b>Eadwyn's research agent</b><br><span class="mu" style="font-size:12px">Drafts a shortlist for you to review. It reads only what preflight allows.</span></span></label>
+<label class="opt"><input type="radio" name="who" style="margin-top:2px"><span><b>A teammate</b> · <span class="mu">[Sam Ortega]</span><br><span class="mu" style="font-size:12px">Assigned like any Team task.</span></span></label>
+<label class="opt"><input type="radio" name="who" style="margin-top:2px"><span><b>Myself, no AI</b><br><span class="mu" style="font-size:12px">The human-only route. The same four steps, done by hand.</span></span></label>
+</fieldset>
+</section>
+<section class="card" aria-labelledby="m3">
+<div style="display:flex;justify-content:space-between;align-items:center"><h2 id="m3" style="margin:0;font-size:15px;font-weight:800">Preflight</h2><span class="tg ok"><span aria-hidden="true">✓</span>Passed</span></div>
+<div style="display:flex;flex-direction:column;gap:6px;font-size:12.5px">
+<span class="eye">Readers it may use</span>
+<span style="display:flex;justify-content:space-between"><span>Research · Funds directory</span><span class="tg ok"><span aria-hidden="true">✓</span>Granted</span></span>
+<span style="display:flex;justify-content:space-between"><span>Raise · Match</span><span class="tg ok"><span aria-hidden="true">✓</span>Granted</span></span>
+<span style="display:flex;justify-content:space-between"><span>Data room</span><span class="tg ro"><span aria-hidden="true">⊘</span>Not granted</span></span>
+<span class="mu" style="font-size:12px">The agent will not open the data room.</span>
+</div>
+<dl style="grid-template-columns:110px 1fr"><dt>Cost</dt><dd><span class="mo">[1,200]</span> AI tokens · <span class="mo">[38,400]</span> left this month</dd><dt>Outreach</dt><dd>None. This run cannot contact, share with or introduce anyone.</dd></dl>
+<span class="mk" style="align-self:flex-start">◇ preflight: readers, cost, grant expiry</span>
+</section>
+</div>
+<div style="display:flex;justify-content:space-between;align-items:center;gap:16px;padding:12px 16px;background:var(--card);border:1px solid var(--hair);border-radius:12px">
+<span class="mu">Starting runs mandate v1 once. Pressing it again does nothing new: no second task, charge or shortlist.</span>
+<div style="display:flex;gap:8px"><button type="button" class="btn">Save as draft</button><a href="TRR-02.dc.html" class="btn p">Start the shortlist</a></div>
+</div>
+</main>
+</div>
+<aside aria-label="Eadwyn" style="background:var(--card);border-left:1px solid var(--hair);display:flex;flex-direction:column;align-items:center;gap:14px;padding-top:12px"><button type="button" aria-label="Open Eadwyn: this task" aria-expanded="false" style="width:28px;height:28px;border-radius:8px;border:0;background:#7c3aed;color:#fff;font:800 13px 'Space Grotesk',sans-serif">E</button><span class="mo mu" aria-hidden="true" style="writing-mode:vertical-rl;font-size:10.5px;letter-spacing:.1em;text-transform:uppercase">Ask about this task</span></aside>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":660}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

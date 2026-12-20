@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>RST-44 · Dark, compare and return</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#c4b5fd;text-decoration:none}a:hover{text-decoration:underline}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:32px;padding:0 13px;border-radius:9px;font:700 12.5px 'Space Grotesk',system-ui,sans-serif;border:1px solid var(--hair2);background:var(--card);color:var(--ink);cursor:pointer;white-space:nowrap;text-decoration:none;box-sizing:border-box}
+.btn.p{background:#7c3aed;border-color:#7c3aed;color:#fff}
+.sel{border:1px solid var(--hair2);border-radius:8px;font:inherit;background:var(--card);color:var(--ink)}
+.card{background:var(--card);border:1px solid var(--hair);border-radius:12px;padding:16px 18px;display:flex;flex-direction:column;gap:10px}
+.tag{display:inline-flex;align-items:center;gap:5px;padding:1px 8px;border-radius:999px;font-size:11px;font-weight:700;border:1px solid var(--hair2);white-space:nowrap}
+.tag.add{background:var(--posBg);border-color:var(--posE);color:var(--pos)}.tag.chg{background:var(--amBg);border-color:var(--amE);color:var(--amT)}.tag.rm{background:var(--raised);border:1.5px solid var(--ink);color:var(--ink)}.tag.ro{background:var(--raised);color:var(--ink)}
+.eye{font:700 10.5px 'Roboto Mono',monospace;letter-spacing:.08em;text-transform:uppercase;color:var(--mu)}
+.mono{font-family:'Roboto Mono',monospace;font-variant-numeric:tabular-nums}.mu{color:var(--mu)}
+.row{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:4px 10px;padding:9px 0;border-bottom:1px solid var(--hair);font-size:12.5px}
+.mk{font:700 10.5px 'Roboto Mono',monospace;color:var(--vt);border:1.5px dashed #7c3aed;border-radius:6px;padding:1px 6px;white-space:nowrap}
+.nav a{display:flex;align-items:center;min-height:34px;padding:0 10px;border-radius:9px;font-size:13px;font-weight:600;color:var(--ink)}.nav a[aria-current]{background:var(--lav);color:var(--vt);font-weight:800}
+.opt{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border:1px solid var(--hair2);border-radius:10px;font-size:12.5px}
+</style>
+</helmet>
+<div style="color-scheme:dark;--bg:#121117;--card:#1b1a22;--raised:#22212b;--ink:#f4f3f7;--mu:#aaa4b6;--hair:#2e2c38;--hair2:#3d3a49;--vi:#a78bfa;--vt:#c4b5fd;--lav:#2a2440;--lavE:#4c3d80;--pos:#34d399;--posBg:#0f2a22;--posE:#1f5c47;--neg:#f87171;--negBg:#2e1416;--negE:#6b2a2e;--amT:#fbbf24;--amBg:#2b2210;--amE:#7a5a14;--amD:#f59e0b;width:1440px;height:780px;overflow:hidden;position:relative;display:grid;grid-template-columns:196px minmax(0,1fr) 44px;background:var(--bg);color:var(--ink);font-family:'Space Grotesk',system-ui,sans-serif;font-size:13px;line-height:1.45">
+<aside style="background:var(--card);border-right:1px solid var(--hair);padding:16px 10px;display:flex;flex-direction:column;gap:12px">
+<div style="display:flex;align-items:center;gap:8px;font-weight:800;font-size:15px;padding:0 6px"><span aria-hidden="true" style="width:20px;height:20px;border-radius:6px;background:#7c3aed"></span>StudioOS</div>
+<div style="border:1px solid var(--hair2);border-radius:9px;padding:7px 10px;font-size:12px;font-weight:700;display:flex;justify-content:space-between">[Polar Freight]<span aria-hidden="true">▾</span></div>
+<nav class="nav" aria-label="Main" style="display:flex;flex-direction:column;gap:2px"><a href="#">Studio</a><a href="#">Spin-Out Lab</a><a href="#">Validate</a><a href="#">Build</a><a href="#">Raise</a><a href="#">Grow</a><a href="#">Network</a><a href="#">Research</a></nav>
+</aside>
+<div style="display:flex;flex-direction:column;min-width:0">
+<div style="height:52px;flex:none;box-sizing:border-box;border-bottom:1px solid var(--hair);background:var(--card);display:flex;align-items:center;justify-content:space-between;padding:0 24px">
+<label for="q" style="display:flex;align-items:center;gap:8px;width:280px;height:34px;border:1px solid var(--hair2);border-radius:9px;padding:0 10px;box-sizing:border-box;color:var(--mu);font-size:12.5px"><span aria-hidden="true">⌕</span><span style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)">Search StudioOS</span><input id="q" placeholder="Search StudioOS" style="border:0;outline:0;font:inherit;background:transparent;color:var(--ink);width:100%"></label>
+<button type="button" aria-label="Account menu: [Reviewer R]" style="width:30px;height:30px;border-radius:999px;border:0;background:var(--lav);color:var(--vt);display:inline-flex;align-items:center;justify-content:center;font:800 11px 'Space Grotesk',sans-serif">RR</button>
+</div>
+<main id="main" style="padding:22px 420px 22px 30px;display:flex;flex-direction:column;gap:14px;min-width:0">
+<nav aria-label="Breadcrumb" style="font-size:12px"><a href="#">Account</a> / <a href="#">Asked to review</a> / <a href="RST-42.dc.html">[Investor shortlist: Seed, EU cold chain]</a> / <b>Compare versions</b></nav>
+<div style="display:flex;flex-direction:column;gap:10px">
+<div><span class="eye">Compare two versions</span><h1 style="margin:4px 0 0;font-size:24px;font-weight:800;letter-spacing:-.02em">Version [3] and version [4]</h1><p class="mu" style="margin:4px 0 0;font-size:13px">Both are frozen. Your decision can only apply to version [4], the one shown on the right.</p></div>
+<label style="display:flex;align-items:center;gap:8px;font-size:12px;font-weight:700">Compare with<select class="sel" style="height:36px;padding:0 10px;font-weight:500"><option>Version [3] · frozen [10 Dec 2026]</option><option>Version [2] · frozen [8 Dec 2026]</option></select></label>
+</div>
+<div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px">
+<section class="card" aria-labelledby="c3">
+<div style="display:flex;justify-content:space-between;align-items:center"><h2 id="c3" style="margin:0;font-size:14px;font-weight:800">Version [3]</h2><span class="tag ro mono">[10 Dec 2026]</span></div>
+<div class="row"><span><b>[Fund A]</b> · [Leads seed in EU logistics]</span><span class="mu"><span aria-hidden="true">= </span>Unchanged</span></div>
+<div class="row"><span><b>[Fund B]</b> · [Stated thesis: cold-chain sensors]</span><span class="mu mono" style="font-size:11.5px">Source read [28 Nov 2026]</span></div>
+<div class="row"><span><b>[Fund F]</b> · [Generalist seed fund]</span><span class="tag rm"><span aria-hidden="true">−</span>Removed in [4]</span></div>
+<div class="row"><span><b>[Angel network D]</b> · [Freight operators]</span><span class="mu"><span aria-hidden="true">= </span>Unchanged</span></div>
+<div class="row" style="border-bottom:0"><span><b>[Fund E]</b> · [Hardware seed programme]</span><span class="mu"><span aria-hidden="true">= </span>Unchanged</span></div>
+</section>
+<section class="card" aria-labelledby="c4" style="border-color:var(--lavE)">
+<div style="display:flex;justify-content:space-between;align-items:center"><h2 id="c4" style="margin:0;font-size:14px;font-weight:800">Version [4] · the one you decide on</h2><span class="tag ro mono">[12 Dec 2026]</span></div>
+<div class="row"><span><b>[Fund A]</b> · [Leads seed in EU logistics]</span><span class="mu"><span aria-hidden="true">= </span>Unchanged</span></div>
+<div class="row" style="background:var(--lav);margin:0 -8px;padding:9px 8px;border-radius:8px"><span><b>[Fund B]</b> · [Stated thesis: cold-chain sensors]</span><span class="tag chg"><span aria-hidden="true">~</span>Source re-read [2 Dec 2026]</span></div>
+<div class="row"><span><b>[Fund C]</b> · [Co-invested with [Fund A] twice]</span><span class="tag add"><span aria-hidden="true">+</span>Added</span></div>
+<div class="row"><span><b>[Angel network D]</b> · [Freight operators]</span><span class="mu"><span aria-hidden="true">= </span>Unchanged</span></div>
+<div class="row" style="border-bottom:0"><span><b>[Fund E]</b> · [Hardware seed programme]</span><span class="mu"><span aria-hidden="true">= </span>Unchanged</span></div>
+</section>
+</div>
+<p class="mu" style="margin:0;font-size:12px">Removed, changed and added each carry a word and a mark, not colour alone. Producer notes are not part of either version.</p>
+</main>
+</div>
+<aside aria-label="Eadwyn" style="background:var(--card);border-left:1px solid var(--hair);display:flex;flex-direction:column;align-items:center;gap:14px;padding-top:12px"><a href="RST-46.dc.html" aria-label="Open Eadwyn" style="width:28px;height:28px;border-radius:8px;background:#7c3aed;color:#fff;display:inline-flex;align-items:center;justify-content:center;font:800 13px 'Space Grotesk',sans-serif;text-decoration:none">E</a><span class="mono mu" aria-hidden="true" style="writing-mode:vertical-rl;font-size:10.5px;letter-spacing:.1em;text-transform:uppercase">Eadwyn</span></aside>
+<section role="dialog" aria-modal="false" aria-labelledby="rt" style="position:absolute;top:52px;right:0;bottom:0;width:440px;box-sizing:border-box;background:var(--card);border-left:1px solid var(--hair);box-shadow:0 10px 40px rgba(24,24,27,.18);display:flex;flex-direction:column">
+<header style="padding:18px 22px 14px;border-bottom:1px solid var(--hair)"><span class="eye">Version [4] · [Investor shortlist: Seed, EU cold chain]</span><h2 id="rt" style="margin:4px 0 0;font-size:16px;font-weight:800">Return one item</h2><p class="mu" style="margin:4px 0 0;font-size:12.5px">The comparison stays in view on the left. The rest of the packet keeps its place. The producer corrects this item and freezes a new version for you.</p></header>
+<div style="padding:16px 22px;display:flex;flex-direction:column;gap:14px;flex:1">
+<fieldset style="border:0;margin:0;padding:0;display:flex;flex-direction:column;gap:8px"><legend style="font-size:12px;font-weight:700;margin-bottom:6px">Which item</legend>
+<label class="opt" style="border-color:#7c3aed;background:var(--lav)"><input type="radio" name="it" checked><span><b>[Fund B]</b><br><span class="mu">Evidence · fund size not recorded</span></span></label>
+<label class="opt"><input type="radio" name="it"><span><b>[Angel network D]</b><br><span class="mu">Evidence · ticket size unverified</span></span></label>
+<label class="opt"><input type="radio" name="it"><span><b>Assumption 2</b><br><span class="mu">[A lead ticket of at least [€500k]]</span></span></label>
+</fieldset>
+<div style="display:flex;flex-direction:column;gap:4px"><label for="rs" style="font-size:12px;font-weight:700">Reason <span aria-hidden="true">*</span></label><textarea id="rs" rows="3" required aria-required="true" class="sel" style="padding:8px 10px;resize:none">[Confirm [Fund B] is still deploying before it stays on the list.]</textarea><span class="mono mu" style="font-size:11px">Kept with this return. The recipient does not see it.</span></div>
+<div style="display:flex;flex-direction:column;gap:4px"><label for="no" style="font-size:12px;font-weight:700">Next owner <span aria-hidden="true">*</span></label><select id="no" required aria-required="true" class="sel" style="height:36px;padding:0 10px"><option>[Analyst P] · producer</option><option>[Founder A]</option></select></div>
+<span class="mu" style="font-size:11px">Fields marked * are required.</span>
+<span class="mk" style="align-self:flex-start">◇ #10613 · return: item, reason, next owner, version</span>
+</div>
+<footer style="padding:14px 22px;border-top:1px solid var(--hair);display:flex;justify-content:flex-end;gap:8px"><a class="btn" href="RST-42.dc.html">Cancel</a><a class="btn p" href="RST-45.dc.html">Return [Fund B] to [Analyst P]</a></footer>
+</section>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":780}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

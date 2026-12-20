@@ -1,0 +1,231 @@
+{
+ "v": 3,
+ "createdOnFiles": {
+  "v": 1,
+  "at": "2026-12-18T23:38:59Z"
+ },
+ "title": "Pipeline CSV import: separate indicative check, commitment and currency (#10474)",
+ "launch": {
+  "view": "canvas"
+ },
+ "pages": [],
+ "boards": {
+  "Main.dc.html": {
+   "x": 0,
+   "y": 0,
+   "w": 1440,
+   "h": 1200,
+   "title": "Index · flow, states and owner questions"
+  },
+  "CIX1.dc.html": {
+   "x": 0,
+   "y": 1690,
+   "w": 1440,
+   "h": 1100,
+   "title": "CIX1 · Map columns, choices open"
+  },
+  "CIX2.dc.html": {
+   "x": 1520,
+   "y": 1690,
+   "w": 1440,
+   "h": 1720,
+   "title": "CIX2 · Review, ready to import"
+  },
+  "CIX3.dc.html": {
+   "x": 3040,
+   "y": 1690,
+   "w": 1440,
+   "h": 680,
+   "title": "CIX3 · Import finished, skipped rows"
+  },
+  "CIX4.dc.html": {
+   "x": 4560,
+   "y": 1690,
+   "w": 1440,
+   "h": 1250,
+   "title": "CIX4 · Keyboard order and announcements"
+  },
+  "CIX5.dc.html": {
+   "x": 6080,
+   "y": 1690,
+   "w": 1440,
+   "h": 680,
+   "title": "CIX5 · Two files, opposite column order"
+  },
+  "CIX6.dc.html": {
+   "x": 7600,
+   "y": 1690,
+   "w": 1440,
+   "h": 900,
+   "title": "CIX6 · Empty, unreadable, loading, unavailable, retry, denied"
+  },
+  "CIX1-dark.dc.html": {
+   "x": 0,
+   "y": 3900,
+   "w": 1440,
+   "h": 1100,
+   "title": "CIX1d · Map columns, choices open · dark"
+  },
+  "CIX2-dark.dc.html": {
+   "x": 1520,
+   "y": 3900,
+   "w": 1440,
+   "h": 1720,
+   "title": "CIX2d · Review, ready to import · dark"
+  },
+  "CIX3-dark.dc.html": {
+   "x": 3040,
+   "y": 3900,
+   "w": 1440,
+   "h": 680,
+   "title": "CIX3d · Import finished, skipped rows · dark"
+  },
+  "CIX4-dark.dc.html": {
+   "x": 4560,
+   "y": 3900,
+   "w": 1440,
+   "h": 1250,
+   "title": "CIX4d · Keyboard order and announcements · dark"
+  },
+  "CIX5-dark.dc.html": {
+   "x": 6080,
+   "y": 3900,
+   "w": 1440,
+   "h": 680,
+   "title": "CIX5d · Two files, opposite column order · dark"
+  },
+  "CIX6-dark.dc.html": {
+   "x": 7600,
+   "y": 3900,
+   "w": 1440,
+   "h": 900,
+   "title": "CIX6d · Empty, unreadable, loading, unavailable, retry, denied · dark"
+  },
+  "CIX7.dc.html": {
+   "x": 0,
+   "y": 6110,
+   "w": 390,
+   "h": 844,
+   "title": "CIX7 · Phone, map columns"
+  },
+  "CIX8.dc.html": {
+   "x": 470,
+   "y": 6110,
+   "w": 390,
+   "h": 844,
+   "title": "CIX8 · Phone, the two choices"
+  },
+  "CIX9.dc.html": {
+   "x": 940,
+   "y": 6110,
+   "w": 390,
+   "h": 844,
+   "title": "CIX9 · Phone, review rows"
+  },
+  "CIX10.dc.html": {
+   "x": 1410,
+   "y": 6110,
+   "w": 390,
+   "h": 844,
+   "title": "CIX10 · Phone, import finished"
+  },
+  "CIX11.dc.html": {
+   "x": 1880,
+   "y": 6110,
+   "w": 1306,
+   "h": 1170,
+   "title": "CIX11 · Phone, empty, unreadable, loading, unavailable, retry, denied"
+  },
+  "CIX7-dark.dc.html": {
+   "x": 0,
+   "y": 7770,
+   "w": 390,
+   "h": 844,
+   "title": "CIX7d · Phone, map columns · dark"
+  },
+  "CIX8-dark.dc.html": {
+   "x": 470,
+   "y": 7770,
+   "w": 390,
+   "h": 844,
+   "title": "CIX8d · Phone, the two choices · dark"
+  },
+  "CIX9-dark.dc.html": {
+   "x": 940,
+   "y": 7770,
+   "w": 390,
+   "h": 844,
+   "title": "CIX9d · Phone, review rows · dark"
+  },
+  "CIX10-dark.dc.html": {
+   "x": 1410,
+   "y": 7770,
+   "w": 390,
+   "h": 844,
+   "title": "CIX10d · Phone, import finished · dark"
+  },
+  "CIX11-dark.dc.html": {
+   "x": 1880,
+   "y": 7770,
+   "w": 1306,
+   "h": 1170,
+   "title": "CIX11d · Phone, empty, unreadable, loading, unavailable, retry, denied · dark"
+  }
+ },
+ "order": [
+  "Main.dc.html",
+  "CIX1.dc.html",
+  "CIX2.dc.html",
+  "CIX3.dc.html",
+  "CIX4.dc.html",
+  "CIX5.dc.html",
+  "CIX6.dc.html",
+  "CIX1-dark.dc.html",
+  "CIX2-dark.dc.html",
+  "CIX3-dark.dc.html",
+  "CIX4-dark.dc.html",
+  "CIX5-dark.dc.html",
+  "CIX6-dark.dc.html",
+  "CIX7.dc.html",
+  "CIX8.dc.html",
+  "CIX9.dc.html",
+  "CIX10.dc.html",
+  "CIX11.dc.html",
+  "CIX7-dark.dc.html",
+  "CIX8-dark.dc.html",
+  "CIX9-dark.dc.html",
+  "CIX10-dark.dc.html",
+  "CIX11-dark.dc.html"
+ ],
+ "notes": {
+  "desk-l": {
+   "x": 0,
+   "y": 1290,
+   "text": "Desktop 1440 · light",
+   "kind": "title1",
+   "maxW": 9040
+  },
+  "desk-d": {
+   "x": 0,
+   "y": 3500,
+   "text": "Desktop 1440 · dark",
+   "kind": "title1",
+   "maxW": 9040
+  },
+  "ph-l": {
+   "x": 0,
+   "y": 5710,
+   "text": "Phone 390 · light",
+   "kind": "title1",
+   "maxW": 3186
+  },
+  "ph-d": {
+   "x": 0,
+   "y": 7370,
+   "text": "Phone 390 · dark",
+   "kind": "title1",
+   "maxW": 3186
+  }
+ },
+ "designSystems": []
+}

@@ -83,6 +83,12 @@ regexes = [
   # now builds its seed from joined words. Pinned as D1135 does, rather than
   # rewriting the PR branch's published history.
   '''\bfixture-secret-9824-fixture-secret-9824\b''',
+  # D10506 (#10506): this exact literal was the synthetic integration credential of
+  # column_cipher_rotation_10506.test.ts in the PR's first commit (d248d5a86e); it is only
+  # ever encrypted and decrypted under in-test keys over an in-memory database. The test now
+  # builds it from joined words. Pinned to the exact value, as #9824 does, rather than
+  # rewriting the PR branch's published history.
+  '''^fixture-api-key-1$''',
   # #10223: this exact literal was only the distribution confirmation key of
   # investment_lifecycle_faults_10223.test.ts in the PR's first commit (an
   # idempotency key on an in-memory D1, no secret). The test now builds its key

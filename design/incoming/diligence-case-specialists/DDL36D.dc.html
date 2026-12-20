@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Phone flow · plan, disagreement, review, default · dark</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:var(--vt)}a:hover{color:var(--ink)}
+.r{font-family:'Space Grotesk',system-ui,sans-serif;color:var(--ink);background:var(--bg);font-size:13px;line-height:1.45;box-sizing:border-box}
+.mo{font-family:'Roboto Mono',monospace;font-variant-numeric:tabular-nums}
+.eye{font-family:'Roboto Mono',monospace;font-size:10.5px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--mu)}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:44px;padding:0 14px;border-radius:9px;border:1px solid var(--hair2);background:var(--card);color:var(--ink);font:700 13px 'Space Grotesk',sans-serif;text-decoration:none;cursor:pointer;white-space:nowrap;box-sizing:border-box}
+.btn.p{background:var(--btnp);border-color:var(--btnp);color:var(--btnpt)}.btn.d{color:var(--neg);border-color:var(--negE)}.btn.x{border-style:dashed;color:var(--mu);background:transparent;cursor:not-allowed}
+.tg{display:inline-flex;align-items:center;gap:5px;padding:1px 8px;border-radius:999px;font-size:11px;font-weight:700;border:1px solid var(--hair2);white-space:nowrap;background:var(--raised)}
+.tg.ok{color:var(--pos);background:var(--posBg);border-color:var(--posE)}.tg.bad{color:var(--neg);background:var(--negBg);border-color:var(--negE)}.tg.ab{border-style:dashed;font-style:italic;background:transparent}.tg.am{color:var(--amT);background:var(--amBg);border-color:var(--amE)}
+.cl{display:flex;justify-content:space-between;align-items:center;gap:8px;min-height:30px;font-size:12.5px}
+dl{margin:0;display:grid;grid-template-columns:120px 1fr;gap:4px 10px;font-size:12.5px}dt{color:var(--mu)}dd{margin:0;font-weight:600}
+.mu{color:var(--mu)}.cap{font-family:'Roboto Mono',monospace;font-size:11px;font-weight:700;color:var(--mu)}
+.ph{width:390px;height:844px;border-radius:28px;border:1px solid var(--hair2);background:var(--bg);overflow:hidden;display:flex;flex-direction:column}
+.top{height:52px;flex:none;display:flex;align-items:center;gap:4px;padding:0 4px;background:var(--card);border-bottom:1px solid var(--hair)}
+.ib{width:44px;height:44px;border:0;background:transparent;color:var(--ink);font:800 16px 'Space Grotesk',sans-serif;border-radius:10px}
+.rc{background:var(--card);border:1px solid var(--hair);border-radius:12px;padding:10px 12px;display:flex;flex-direction:column;gap:3px}
+.foot{margin-top:auto;padding:12px 16px 16px;background:var(--card);border-top:1px solid var(--hair);display:flex;flex-direction:column;gap:8px}
+.fq{font-family:'Roboto Mono',monospace;font-size:10.5px;font-weight:700;color:var(--amT);background:var(--amBg);border:1.5px solid var(--amD);border-radius:6px;padding:1px 6px;white-space:nowrap}
+.rad{display:flex;gap:8px;align-items:center;min-height:44px;font-size:13px}.rad input{margin:0;width:18px;height:18px;accent-color:#a78bfa}
+</style>
+</helmet>
+<div class="r" style="--bg:#0b1220;--card:#111827;--raised:#1f2937;--ink:#e5e7eb;--mu:#9ca3af;--hair:#374151;--hair2:#4b5563;--vi:#a78bfa;--vt:#c4b5fd;--lav:rgba(167,139,250,.14);--lavE:rgba(167,139,250,.4);--pos:#34d399;--posBg:rgba(52,211,153,.1);--posE:rgba(52,211,153,.4);--neg:#f87171;--negBg:rgba(248,113,113,.1);--negE:rgba(248,113,113,.45);--amT:#fcd34d;--amBg:rgba(245,158,11,.1);--amE:rgba(245,158,11,.45);--amD:#f59e0b;--skel:#1f2937;--btnp:#a78bfa;--btnpt:#0b1220;color-scheme:dark;width:2190px;height:964px;overflow:hidden;padding:40px;display:flex;gap:40px;background:var(--raised)">
+
+<div style="display:flex;flex-direction:column;gap:10px"><span class="cap">1 · Plan preview</span>
+<div class="ph" id="p1"><div class="top"><button type="button" class="ib" aria-label="Back to the case">‹</button><b style="font-size:14px;flex:1">Plan preview</b><button type="button" class="ib" aria-label="Close Eadwyn">✕</button></div>
+<div style="padding:14px 16px;display:flex;flex-direction:column;gap:10px">
+<span class="eye">[Company Alpha] · Commercial traction</span>
+<h1 style="margin:0;font-size:17px;font-weight:800">Split this brief into a lead and three specialists?</h1>
+<p style="margin:0;font-size:12.5px"><b>Reason to split.</b> The three evidence slices do not overlap, and a checker reads the draft with fresh context.</p>
+<div class="rc"><b>Lead · Eadwyn</b><span class="mu" style="font-size:12px">Writes the draft. Starts no other agent.</span></div>
+<div class="rc"><b>Specialist 1 · Contracts · read only</b><span class="mu" style="font-size:12px">Documents › Customer contracts · [4] files</span></div>
+<div class="rc"><b>Specialist 2 · Bank statements · read only</b><span class="mu" style="font-size:12px">Documents › Bank statements · [9] files</span></div>
+<div class="rc"><b>Specialist 3 · References · read only</b><span class="mu" style="font-size:12px">Requests › Reference call notes · [3]</span></div>
+<div class="rc"><b>Checker · fresh context</b><span class="mu" style="font-size:12px">Can disagree or abstain; cannot edit.</span></div>
+<div class="rc"><b>Reviewer · [Ada Example]</b><span class="mu" style="font-size:12px">Accepts, edits or reopens.</span></div>
+<div style="display:flex;justify-content:space-between;font-size:12.5px"><span class="mu">Ceiling, reserved once</span><b class="mo">[$6.00]</b></div>
+</div>
+<div class="foot"><a href="#p2" class="btn p">Run with specialists</a><div style="display:flex;gap:8px"><button type="button" class="btn" style="flex:1">Use one agent</button><button type="button" class="btn d" style="flex:1">Stop</button></div></div>
+</div></div>
+
+<div style="display:flex;flex-direction:column;gap:10px"><span class="cap">2 · The checker disagrees</span>
+<div class="ph" id="p2"><div class="top"><button type="button" class="ib" aria-label="Back to the run">‹</button><b style="font-size:14px;flex:1">Claim 3 of 5</b><span class="tg" role="status" style="margin-right:8px">◷ Waiting for the reviewer</span></div>
+<div style="padding:14px 16px;display:flex;flex-direction:column;gap:10px">
+<div style="display:flex;justify-content:space-between;align-items:center"><h1 style="margin:0;font-size:17px;font-weight:800">Recurring revenue</h1><span class="tg bad">✕ Checker disagrees</span></div>
+<span class="eye">The lead's draft says</span><div class="rc"><span>Monthly recurring revenue is <b>[$42,000]</b> as of <span class="mo">[date]</span>.</span><span class="mu" style="font-size:12px">Cites [Contract C-03], [Contract C-07], [Bank statement Sep]</span></div>
+<span class="eye">The checker found</span><div class="rc"><span>Two contracts are pilots ending <span class="mo">[date]</span>. Signed renewals only: <b>[$29,500]</b>.</span><span class="mu" style="font-size:12px">Cites [Contract C-03 §4], [Contract C-07 §2]</span></div>
+<p class="mu" style="margin:0;font-size:12px">Neither is applied. It goes to [Ada Example] as it stands.</p>
+<span class="eye">All five claims</span>
+<ol style="margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:2px">
+<li class="cl"><span>1 · Customer count</span><span class="tg ok">✓ Agrees</span></li>
+<li class="cl"><span>2 · Top-customer share</span><span class="tg ok">✓ Agrees</span></li>
+<li class="cl" style="font-weight:700"><span>3 · Recurring revenue</span><span class="tg bad">✕ Disagrees</span></li>
+<li class="cl"><span>4 · Churn</span><span class="tg ab">∅ Abstains</span></li>
+<li class="cl"><span>5 · Reference sentiment</span><span class="tg ok">✓ Agrees</span></li>
+</ol>
+<a href="#p3" class="rc" style="text-decoration:none;color:var(--ink);border-color:var(--amE)"><span style="display:flex;justify-content:space-between;gap:8px"><b>Specialist 2 · Bank statements</b><span aria-hidden="true">›</span></span><span style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span class="tg am">◐ Stopped · incomplete</span><span class="mu" style="font-size:12px"><span class="mo">[6]</span> of <span class="mo">[9]</span> read</span></span></a>
+</div>
+<div class="foot"><a href="#" class="btn">Open [Contract C-03 §4]</a><a href="#p4" class="btn p">Send to the reviewer</a></div>
+</div></div>
+
+<div style="display:flex;flex-direction:column;gap:10px"><span class="cap">3 · Incomplete branch and abstention</span>
+<div class="ph" id="p3"><div class="top"><a href="#p2" class="ib" aria-label="Back to the run" style="display:inline-flex;align-items:center;justify-content:center;text-decoration:none">‹</a><b style="font-size:14px;flex:1">Specialist 2 · Bank statements</b></div>
+<div style="padding:14px 16px;display:flex;flex-direction:column;gap:10px">
+<div style="display:flex;justify-content:space-between;align-items:center"><h1 style="margin:0;font-size:17px;font-weight:800">Stopped early</h1><span class="tg am">◐ Stopped · incomplete</span></div>
+<div class="rc" role="status" style="background:var(--amBg);border-color:var(--amE);color:var(--amT)"><span><b>Stopped: its share of the ceiling was reached.</b> It read <span class="mo">[6]</span> of <span class="mo">[9]</span> statements. Its notes are kept and marked incomplete.</span></div>
+<dl><dt>Slice</dt><dd>Documents › Bank statements</dd><dt>Read</dt><dd class="mo">[Jan] to [Jun]</dd><dt>Not read</dt><dd class="mo">[Jul], [Aug], [Sep]</dd><dt>Spent</dt><dd><span class="mo">[$1.40]</span> of its <span class="mo">[$1.40]</span> share</dd><dt>Whole run</dt><dd><span class="mo">[$4.35]</span> of <span class="mo">[$6.00]</span>, reserved once</dd><dt>Attempts</dt><dd class="mo">[2] of [2]</dd></dl>
+<p class="mu" style="margin:0;font-size:12px">The partial branch stays in the trial's denominator: it is never dropped, and arm B's cost per accepted result counts it.</p>
+<span class="eye">Claim 4 · Churn</span>
+<div class="rc"><span class="tg ab" style="align-self:flex-start">∅ Checker abstains</span><span>"The claim rests on [Jul] to [Sep] statements, which the bank-statement branch did not read. I can't check it from the cited sources."</span><span class="mu" style="font-size:12px">Shown to the reviewer as unchecked.</span></div>
+</div>
+<div class="foot"><span id="pnr" class="mu" style="font-size:12px">Run again is unavailable: the attempt budget is frozen at [2] per branch for both arms.</span><button type="button" class="btn x" aria-disabled="true" aria-describedby="pnr"><span aria-hidden="true">⊘</span> Run again</button><div style="display:flex;gap:8px"><button type="button" class="btn" style="flex:1">Read the partial notes</button><a href="#p4" class="btn p" style="flex:1">Go to the review</a></div></div>
+</div></div>
+
+<div style="display:flex;flex-direction:column;gap:10px"><span class="cap">4 · Final review by [Ada Example]</span>
+<div class="ph" id="p4"><div class="top"><a href="#p2" class="ib" aria-label="Back to the run" style="display:inline-flex;align-items:center;justify-content:center;text-decoration:none">‹</a><b style="font-size:14px;flex:1">Review the draft</b></div>
+<div style="padding:14px 16px;display:flex;flex-direction:column;gap:8px">
+<p class="mu" style="margin:0;font-size:12.5px">You decide what the draft says. The case decision stays on Sign-off.</p>
+<fieldset style="border:1px solid var(--hair);border-radius:12px;margin:0;padding:8px 12px;background:var(--card)"><legend style="font-weight:800;font-size:13px;padding:0 4px">3 · Recurring revenue</legend><div style="display:flex;flex-direction:column;gap:2px;font-size:12.5px;padding:2px 0 4px"><span>The lead says <b class="mo">[$42,000]</b></span><span>The checker says <b class="mo">[$29,500]</b>, renewals only</span></div><label class="rad"><input type="radio" name="p3"> Keep the lead's</label><label class="rad"><input type="radio" name="p3"> Use the checker's</label><label class="rad"><input type="radio" name="p3"> Leave unresolved</label></fieldset>
+<fieldset style="border:1px solid var(--hair);border-radius:12px;margin:0;padding:8px 12px;background:var(--card)"><legend style="font-weight:800;font-size:13px;padding:0 4px">4 · Churn, unchecked</legend><label class="rad"><input type="radio" name="p4"> Keep, marked unchecked</label><label class="rad"><input type="radio" name="p4"> Remove</label></fieldset>
+<span class="eye" style="margin-top:2px">Claims the checker agrees with</span>
+<ol style="margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:2px"><li class="cl"><span>1 · Customer count</span><span class="tg ok">✓ Agrees</span></li><li class="cl"><span>2 · Top-customer share</span><span class="tg ok">✓ Agrees</span></li><li class="cl"><span>5 · Reference sentiment</span><span class="tg ok">✓ Agrees</span></li></ol>
+<a href="#p3" style="font-size:12.5px">Why claim 4 is unchecked</a>
+</div>
+<div class="foot"><span id="pneed" class="mu" style="font-size:12px">Choose for claims 3 and 4 first. Nothing is chosen for you.</span><button type="button" class="btn x" aria-disabled="true" aria-describedby="pneed"><span aria-hidden="true">⊘</span> Accept with these choices</button><div style="display:flex;gap:8px"><button type="button" class="btn" style="flex:1">Edit</button><button type="button" class="btn" style="flex:1">Reopen</button></div><a href="#p5" style="font-size:12.5px;text-align:center">How the two arms compare · shown to Super Admins</a></div>
+</div></div>
+
+
+<div style="display:flex;flex-direction:column;gap:10px"><span class="cap">5 · Keep the single-agent default?</span>
+<div class="ph" id="p5"><div class="top"><a href="#p4" class="ib" aria-label="Back to the review" style="display:inline-flex;align-items:center;justify-content:center;text-decoration:none">‹</a><b style="font-size:14px;flex:1">[Trial 0007]</b></div>
+<div style="padding:14px 16px;display:flex;flex-direction:column;gap:10px">
+<span class="eye">HQ › AI agents › Trials</span>
+<h1 style="margin:0;font-size:17px;font-weight:800">A person decides the default</h1>
+<p class="mu" style="margin:0;font-size:12px"><span class="fq">⚑ Q1 · A</span> Shown to Super Admins; trials live under HQ › AI agents.</p>
+<dl style="grid-template-columns:1fr auto auto"><dt>Results over [10] pairs</dt><dd class="mu" style="font-weight:700;font-size:11px">A · one</dd><dd class="mu" style="font-weight:700;font-size:11px">B · lead</dd><dt>Accepted unchanged</dt><dd class="mo">[4] of [10]</dd><dd class="mo">[6] of [10]</dd><dt>All-attempt cost per accepted result</dt><dd class="mo">[$3.90]</dd><dd class="mo">[$7.25]</dd></dl>
+<div class="rc"><b>Decision quality at IC</b><span><span aria-hidden="true">⊘</span> Suppressed in both arms</span><span class="mu" style="font-size:12px">Too few decided cases: needs [8], has [3].</span></div>
+<p class="mu" style="margin:0;font-size:12px">Nothing changes until someone records this. The single-agent default stays in force meanwhile.</p>
+<fieldset style="border:1px solid var(--hair);border-radius:12px;margin:0;padding:8px 12px;background:var(--card)"><legend style="font-weight:800;font-size:13px;padding:0 4px">For commercial traction briefs</legend><label class="rad"><input type="radio" name="p5"> Keep one agent as the default</label><label class="rad"><input type="radio" name="p5"> Offer specialists when the plan preview shows disjoint slices</label><label class="rad"><input type="radio" name="p5"> Run another trial first</label></fieldset>
+<div style="display:flex;flex-direction:column;gap:4px"><label for="p5why" style="font-size:12px;font-weight:700">Reason, kept with your name</label><input id="p5why" type="text" placeholder="[Why this default]" style="height:44px;border:1px solid var(--hair2);border-radius:8px;padding:0 10px;font:13px 'Space Grotesk',sans-serif;background:var(--card);color:var(--ink);box-sizing:border-box"></div>
+</div>
+<div class="foot"><span id="p5need" class="mu" style="font-size:12px">Choose an option and write a reason first. Nothing is chosen for you.</span><button type="button" class="btn x" aria-disabled="true" aria-describedby="p5need"><span aria-hidden="true">⊘</span> Record the decision</button></div>
+</div></div>
+
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":2190,"height":964}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

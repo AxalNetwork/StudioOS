@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Plan preview · one agent or specialists</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:var(--vt)}a:hover{color:var(--ink)}
+.r{font-family:'Space Grotesk',system-ui,sans-serif;color:var(--ink);background:var(--bg);font-size:13px;line-height:1.45;box-sizing:border-box}
+.mo{font-family:'Roboto Mono',monospace;font-variant-numeric:tabular-nums}
+.eye{font-family:'Roboto Mono',monospace;font-size:10.5px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--mu)}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:32px;padding:0 13px;border-radius:9px;border:1px solid var(--hair2);background:var(--card);color:var(--ink);font:700 12.5px 'Space Grotesk',sans-serif;text-decoration:none;cursor:pointer;white-space:nowrap;box-sizing:border-box}
+.btn.p{background:var(--btnp);border-color:var(--btnp);color:var(--btnpt)}.btn.d{color:var(--neg);border-color:var(--negE)}
+.tg{display:inline-flex;align-items:center;gap:5px;padding:1px 8px;border-radius:999px;font-size:11px;font-weight:700;border:1px solid var(--hair2);white-space:nowrap;background:var(--raised)}
+.tg.v{color:var(--vt);background:var(--lav);border-color:var(--lavE)}.tg.ok{color:var(--pos);background:var(--posBg);border-color:var(--posE)}.tg.am{color:var(--amT);background:var(--amBg);border-color:var(--amE)}.tg.bad{color:var(--neg);background:var(--negBg);border-color:var(--negE)}
+.nt{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border-radius:10px;font-size:12.5px;border:1px solid var(--hair);background:var(--raised)}
+.mk{font-family:'Roboto Mono',monospace;font-size:10.5px;font-weight:700;color:var(--vt);border:1.5px dashed var(--vi);border-radius:6px;padding:1px 6px;white-space:nowrap}
+.card{background:var(--card);border:1px solid var(--hair);border-radius:12px}.mu{color:var(--mu)}
+.nav a{display:flex;align-items:center;height:34px;padding:0 10px;border-radius:9px;color:var(--ink);text-decoration:none;font-weight:600}.nav a[aria-current]{background:var(--lav);color:var(--vt);font-weight:800}
+.tabs{display:flex;gap:4px;border-bottom:1px solid var(--hair)}.tabs a{padding:8px 10px;color:var(--mu);text-decoration:none;font-weight:600;font-size:12.5px;border-bottom:2px solid transparent}.tabs a[aria-current]{color:var(--ink);border-color:var(--vi);font-weight:800}
+.vh{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.role{border:1px solid var(--hair);border-radius:10px;padding:9px 11px;display:flex;flex-direction:column;gap:3px;background:var(--card)}
+.fq{font-family:'Roboto Mono',monospace;font-size:10.5px;font-weight:700;color:var(--amT);background:var(--amBg);border:1.5px solid var(--amD);border-radius:6px;padding:1px 6px;white-space:nowrap}
+</style>
+</helmet>
+<div class="r" style="--bg:#f4f3f7;--card:#ffffff;--raised:#f8f7fb;--ink:#18181b;--mu:#5f5a6b;--hair:#ececf1;--hair2:#d6d3df;--vi:#7c3aed;--vt:#6d28d9;--lav:#f4f0fe;--lavE:#ddd2fb;--pos:#047857;--posBg:#ecfdf5;--posE:#a7f3d0;--neg:#b91c1c;--negBg:#fef2f2;--negE:#fecaca;--amT:#92400e;--amBg:#fffbeb;--amE:#fcd34d;--amD:#d97706;--skel:#ececf1;--btnp:#7c3aed;--btnpt:#ffffff;width:1440px;height:900px;overflow:hidden;display:grid;grid-template-columns:196px minmax(0,1fr) 400px">
+<aside style="background:var(--card);border-right:1px solid var(--hair);padding:16px 12px;display:flex;flex-direction:column;gap:10px">
+<div style="display:flex;align-items:center;gap:8px;font-weight:800;font-size:14px;padding:0 6px"><span aria-hidden="true" style="width:20px;height:20px;border-radius:6px;background:#7c3aed"></span>Axal VC</div>
+<button type="button" class="btn" aria-label="Company or project: [Harbor Seed Fund]" style="justify-content:space-between">[Harbor Seed Fund] <span aria-hidden="true">▾</span></button>
+<nav class="nav" aria-label="Workspace" style="display:flex;flex-direction:column;gap:2px"><a href="#">Studio</a><a href="#">Spin-Out Lab</a><a href="#" aria-current="page">Deals</a><a href="#">Portfolio</a><a href="#">Axal VC Fund</a><a href="#">Fund</a><a href="#">Network</a><a href="#">Research</a><a href="#">Trust</a></nav>
+</aside>
+<div style="display:flex;flex-direction:column;min-width:0">
+<div style="height:52px;flex:none;display:flex;align-items:center;justify-content:space-between;padding:0 24px;background:var(--card);border-bottom:1px solid var(--hair)"><label for="q" style="width:260px;height:32px;border:1px solid var(--hair2);border-radius:8px;display:flex;align-items:center;gap:8px;padding:0 10px;color:var(--mu);box-sizing:border-box"><span aria-hidden="true">⌕</span><span class="vh">Search StudioOS</span><input id="q" type="search" placeholder="Search StudioOS" style="border:0;outline:0;background:transparent;flex:1;min-width:0;font:13px 'Space Grotesk',sans-serif;color:var(--ink)"></label><button type="button" class="btn" aria-label="Account menu" style="border-radius:50%;width:32px;padding:0">AE</button></div>
+<main style="padding:20px 24px;display:flex;flex-direction:column;gap:14px;min-width:0">
+<div style="font-size:12px" class="mu">Due diligence <span aria-hidden="true">›</span> <b style="color:var(--ink)">[Company Alpha]</b> <span class="mo" style="margin-left:6px">/due-diligence/:uid</span></div>
+<header style="display:flex;justify-content:space-between;gap:16px;align-items:flex-start"><div style="display:flex;flex-direction:column;gap:5px"><div style="display:flex;gap:8px;align-items:center"><h1 style="margin:0;font-size:22px;font-weight:800;letter-spacing:-.02em">[Company Alpha]</h1><span class="tg">Startup</span><span class="tg v">◷ In review</span></div><div class="mu" style="font-size:12px;display:flex;gap:14px"><span>Lead <b style="color:var(--ink)">[Ada Example]</b></span><span>Target IC date <span class="mo">[date]</span></span></div></div></header>
+<nav class="tabs" aria-label="Case"><a href="#" aria-current="page">Overview</a><a href="#">Checklist</a><a href="#">Flags</a><a href="#">Requests</a><a href="#">Documents</a><a href="#">Cross-checks</a><a href="#">Team</a><a href="#">Sign-off</a><a href="#">Activity</a></nav>
+<section class="card" aria-labelledby="br" style="padding:14px 16px;display:flex;flex-direction:column;gap:10px">
+<div style="display:flex;justify-content:space-between;align-items:center"><h2 id="br" style="margin:0;font-size:15px;font-weight:800">Diligence brief · Commercial traction</h2><span class="tg">○ Not started</span></div>
+<p class="mu" style="margin:0;font-size:12.5px">Read the customer contracts, bank statements and reference notes, and say whether revenue claimed in the deck is supported. Rubric: [Commercial v3]. The draft goes to the case lead for review; Eadwyn never records the decision.</p>
+<div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px">
+<div class="role"><span class="eye">Evidence</span><b>[16] sources</b><span class="mu" style="font-size:12px">in 3 slices that do not overlap</span></div>
+<div class="role"><span class="eye">Default</span><b>One agent</b><span class="mu" style="font-size:12px">Eadwyn reads all, writes the draft</span></div>
+<div class="role"><span class="eye">Trial</span><b>Arm B of [Trial 0007]</b><span class="mu" style="font-size:12px">same tasks, rubric, rates and budget as arm A</span></div>
+</div>
+</section>
+<section class="card" style="padding:12px 16px;display:flex;gap:10px;align-items:center"><span aria-hidden="true" style="font-weight:800;color:var(--vt)">✎</span><div style="flex:1"><b>Decision: not recorded.</b> <span class="mu">Only the lead or an Admin records the decision. Eadwyn never does.</span></div><a href="#" class="btn">Go to sign-off</a></section>
+<p class="mu" style="margin:0;font-size:12px;display:flex;gap:8px;flex-wrap:wrap;align-items:center">The plan preview opens in Eadwyn when a brief is ready to run. <span class="mk">◇ #10634 · plan preview: roles, slices, ceiling</span><span class="mk">◇ #10634 · trial arm and frozen inputs</span></p>
+</main>
+</div>
+<aside aria-label="Eadwyn" style="background:var(--card);border-left:1px solid var(--hair);display:flex;flex-direction:column;min-height:0">
+<div style="padding:12px 14px;border-bottom:1px solid var(--hair);display:flex;align-items:center;gap:10px"><span aria-hidden="true" style="width:28px;height:28px;border-radius:8px;background:#7c3aed;color:#fff;display:inline-flex;align-items:center;justify-content:center;font-weight:800">E</span><div style="flex:1"><b>Eadwyn</b><div class="mu" style="font-size:11.5px">[Company Alpha] · this case only</div></div><button type="button" class="btn" aria-label="Collapse Eadwyn" aria-expanded="true" style="padding:0;width:32px">›</button></div>
+<div style="padding:14px;display:flex;flex-direction:column;gap:10px;overflow:hidden">
+<span class="eye">Plan preview · not started</span>
+<h2 style="margin:0;font-size:15px;font-weight:800">Split this brief into a lead and three specialists?</h2>
+<div class="nt"><div><b>Reason to split.</b> The three evidence slices do not overlap, so specialists can read them side by side, and a checker reads the draft with fresh context.</div></div>
+<div class="role"><div style="display:flex;justify-content:space-between"><b>Lead · Eadwyn</b><span class="tg v">Writes</span></div><span class="mu" style="font-size:12px">Writes the one draft from the specialists' notes. Starts no other agent.</span></div>
+<div class="role"><div style="display:flex;justify-content:space-between"><b>Specialist 1 · Contracts</b><span class="tg">Read only</span></div><span class="mu" style="font-size:12px">Slice: Documents › Customer contracts · <span class="mo">[4]</span> files</span></div>
+<div class="role"><div style="display:flex;justify-content:space-between"><b>Specialist 2 · Bank statements</b><span class="tg">Read only</span></div><span class="mu" style="font-size:12px">Slice: Documents › Bank statements · <span class="mo">[9]</span> files</span></div>
+<div class="role"><div style="display:flex;justify-content:space-between"><b>Specialist 3 · References</b><span class="tg">Read only</span></div><span class="mu" style="font-size:12px">Slice: Requests › Reference call notes · <span class="mo">[3]</span></span></div>
+<div class="role"><div style="display:flex;justify-content:space-between"><b>Checker · fresh context</b><span class="tg">Read only</span></div><span class="mu" style="font-size:12px">Reads the draft and its cited sources. Can disagree or abstain; cannot edit.</span></div>
+<div class="role"><div style="display:flex;justify-content:space-between"><b>Accountable reviewer · [Ada Example]</b><span class="tg">Person</span></div><span class="mu" style="font-size:12px">Accepts, edits or reopens the draft.</span></div>
+<div style="display:grid;grid-template-columns:1fr auto;gap:4px 10px;font-size:12px;border-top:1px solid var(--hair);padding-top:8px"><span class="mu">Total ceiling, reserved once</span><b class="mo">[$6.00]</b><span class="mu">One agent would reserve</span><span class="mo">[$2.10]</span><span class="mu">Share per specialist, within the ceiling <span class="fq">⚑ Q2 · A</span></span><span class="mo">[$1.40]</span><span class="mu">Attempts per branch</span><span class="mo">[2]</span></div>
+<p class="mu" style="margin:0;font-size:11.5px">Stops on a cycle, a repeated tool call, a missing price, the ceiling, a branch's share or a revoked approval. A stopped branch still counts.</p>
+</div>
+<div style="margin-top:auto;padding:12px 14px;border-top:1px solid var(--hair);display:flex;gap:8px;flex-wrap:wrap"><a href="DDL31.dc.html" class="btn p" style="flex:1">Run with specialists</a><button type="button" class="btn">Use one agent</button><button type="button" class="btn d">Stop</button></div>
+</aside>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

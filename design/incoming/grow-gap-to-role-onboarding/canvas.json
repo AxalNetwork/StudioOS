@@ -1,0 +1,182 @@
+{
+"v": 3,
+"createdOnFiles": {
+"v": 1,
+"at": "2026-12-18T23:40:00Z"
+},
+"title": "Plan hiring and contributor onboarding from an unmet delivery need (#10637)",
+"launch": {
+"view": "canvas"
+},
+"pages": [],
+"boards": {
+"Main.dc.html": {
+"x": 0,
+"y": 0,
+"w": 1440,
+"h": 860,
+"title": "HG01 · Grow › Talent · unmet delivery need (light)",
+"is_interactive": true
+},
+"HG02.dc.html": {
+"x": 1520,
+"y": 0,
+"w": 1440,
+"h": 960,
+"title": "HG02 · Gap-to-role request · who fills it (light)",
+"is_interactive": true
+},
+"HG03.dc.html": {
+"x": 3040,
+"y": 0,
+"w": 1440,
+"h": 860,
+"title": "HG03 · Skills comparison and human decision (light)",
+"is_interactive": true
+},
+"HG04.dc.html": {
+"x": 4560,
+"y": 0,
+"w": 1440,
+"h": 980,
+"title": "HG04 · Two approvals, one invitation, expiry (light)",
+"is_interactive": true
+},
+"HG05.dc.html": {
+"x": 6080,
+"y": 0,
+"w": 1440,
+"h": 880,
+"title": "HG05 · Private applicant view (light)",
+"is_interactive": true
+},
+"HG06.dc.html": {
+"x": 7600,
+"y": 0,
+"w": 1440,
+"h": 1000,
+"title": "HG06 · /build/team (Grow › Team) · onboarding and permission review (light)",
+"is_interactive": true
+},
+"HG01D.dc.html": {
+"x": 0,
+"y": 1120,
+"w": 1440,
+"h": 860,
+"title": "HG01D · Grow › Talent · unmet delivery need (dark)",
+"is_interactive": true
+},
+"HG02D.dc.html": {
+"x": 1520,
+"y": 1120,
+"w": 1440,
+"h": 960,
+"title": "HG02D · Gap-to-role request (dark)",
+"is_interactive": true
+},
+"HG03D.dc.html": {
+"x": 3040,
+"y": 1120,
+"w": 1440,
+"h": 860,
+"title": "HG03D · Skills comparison and human decision (dark)",
+"is_interactive": true
+},
+"HG04D.dc.html": {
+"x": 4560,
+"y": 1120,
+"w": 1440,
+"h": 980,
+"title": "HG04D · Two approvals, one invitation (dark)",
+"is_interactive": true
+},
+"HG05D.dc.html": {
+"x": 6080,
+"y": 1120,
+"w": 1440,
+"h": 880,
+"title": "HG05D · Private applicant view (dark)",
+"is_interactive": true
+},
+"HG06D.dc.html": {
+"x": 7600,
+"y": 1120,
+"w": 1440,
+"h": 1000,
+"title": "HG06D · /build/team (Grow › Team) · onboarding and permission review (dark)",
+"is_interactive": true
+},
+"HG07.dc.html": {
+"x": 0,
+"y": 2240,
+"w": 1440,
+"h": 1160,
+"title": "HG07 · States · loading, empty, Not recorded, Unreadable, denied, stale, retry, blocked"
+},
+"HG08.dc.html": {
+"x": 1520,
+"y": 2240,
+"w": 2620,
+"h": 960,
+"title": "HG08 · Phone 390 flow (light)",
+"is_interactive": true
+},
+"HG08D.dc.html": {
+"x": 4220,
+"y": 2240,
+"w": 2620,
+"h": 960,
+"title": "HG08D · Phone 390 flow (dark)",
+"is_interactive": true
+},
+"HG09.dc.html": {
+"x": 0,
+"y": 3520,
+"w": 1440,
+"h": 860,
+"title": "HG09 · Accessibility · focus order, keyboard, screen-reader feedback"
+},
+"HG10.dc.html": {
+"x": 1520,
+"y": 3520,
+"w": 1440,
+"h": 940,
+"title": "HG10 · Handoff · missing data contracts and owner questions"
+}
+},
+"order": [
+"Main.dc.html",
+"HG02.dc.html",
+"HG03.dc.html",
+"HG04.dc.html",
+"HG05.dc.html",
+"HG06.dc.html",
+"HG01D.dc.html",
+"HG02D.dc.html",
+"HG03D.dc.html",
+"HG04D.dc.html",
+"HG05D.dc.html",
+"HG06D.dc.html",
+"HG07.dc.html",
+"HG08.dc.html",
+"HG08D.dc.html",
+"HG09.dc.html",
+"HG10.dc.html"
+],
+"notes": {
+"title": {
+"x": 0,
+"y": -480,
+"text": "#10637 · Gap to role, decision, invitation and onboarding",
+"kind": "title1",
+"maxW": 9040
+},
+"brief": {
+"x": -700,
+"y": 0,
+"w": 560,
+"text": "#10637 · Plan hiring and contributor onboarding from an unmet delivery need.\n\nRow 1: the linked 1440 flow in light (HG01 to HG06), founder shell, Grow lit. Row 2: the same six screens in dark. Row 3: states, then the 390 flow in light and dark. Row 4: accessibility and the data contracts.\n\n◇ marks backend work not on main, citing the issue that owns it. ⚑ marks an owner question, drawn as option A. Sample content is in [brackets]."
+}
+},
+"designSystems": []
+}

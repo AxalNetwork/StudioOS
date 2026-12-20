@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Opportunity states</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:var(--vt)}a:hover{color:var(--ink)}
+.r{font-family:'Space Grotesk',system-ui,sans-serif;color:var(--ink);background:var(--bg);font-size:13px;line-height:1.45;box-sizing:border-box}
+.mo{font-family:'Roboto Mono',monospace;font-variant-numeric:tabular-nums}.mu{color:var(--mu)}.sm{font-size:11.5px}
+.cap{font-family:'Roboto Mono',monospace;font-size:11px;font-weight:700;color:var(--mu)}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:32px;padding:0 13px;border-radius:9px;border:1px solid var(--hair2);background:var(--card);color:var(--ink);font:700 12.5px 'Space Grotesk',sans-serif;text-decoration:none;cursor:pointer;white-space:nowrap;box-sizing:border-box}
+.btn.p{background:#7c3aed;border-color:#7c3aed;color:#fff}.btn[aria-disabled="true"]{color:var(--mu);background:var(--raised);border-style:dashed;cursor:not-allowed}
+.tg{display:inline-flex;align-items:center;gap:5px;padding:1px 8px;border-radius:999px;font-size:11px;font-weight:700;border:1px solid;white-space:nowrap;font-style:normal}
+.ok{color:var(--pos);background:var(--posBg);border-color:var(--posE)}.no{color:var(--neg);background:var(--negBg);border-color:var(--negE)}.am{color:var(--amT);background:var(--amBg);border-color:var(--amE)}.ro{color:var(--ink);background:var(--raised);border:1.5px solid var(--ink)}.nr{color:var(--mu);background:transparent;border:1px dashed var(--hair2);font-style:italic}.pl{color:var(--mu);background:var(--card);border-color:var(--hair2)}.ur{color:var(--ink);background:var(--raised);border:1.5px dotted var(--ink);border-radius:4px}.ze{color:var(--ink);background:var(--card);border:1.5px solid var(--hair2);border-radius:4px}
+.mk{font-family:'Roboto Mono',monospace;font-size:10.5px;font-weight:700;color:var(--vt);border:1.5px dashed #7c3aed;border-radius:6px;padding:1px 6px;white-space:nowrap}
+.pn{display:flex;flex-direction:column;gap:8px;min-width:0}.card{background:var(--card);border:1px solid var(--hair);border-radius:12px;padding:14px 16px;display:flex;flex-direction:column;gap:10px;min-width:0;flex:1}
+.sk{background:var(--skel);border-radius:6px;height:12px}.row{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.nt{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border-radius:10px;font-size:12.5px}
+</style>
+</helmet>
+<div class="r" style="--bg:#f4f3f7;--card:#ffffff;--raised:#f8f7fb;--ink:#18181b;--mu:#5f5a6b;--hair:#e7e5ee;--hair2:#d3d0dc;--vt:#6d28d9;--lav:#f3effe;--pos:#047857;--posBg:#ecfdf5;--posE:#a7f3d0;--neg:#b91c1c;--negBg:#fef2f2;--negE:#fecaca;--amT:#92400e;--amBg:#fffbeb;--amE:#fcd34d;--skel:#ececf1;width:1440px;height:900px;overflow:hidden;padding:32px 40px;display:flex;flex-direction:column;gap:18px">
+<div style="display:flex;flex-direction:column;gap:4px"><h1 style="margin:0;font-size:24px;font-weight:800;letter-spacing:-.02em">States of the opportunity list and detail</h1><span class="mu">Each state has its own word, glyph and border shape. Crops of COR-01 and COR-02; the same rules hold on /pipeline/leads and on the phone.</span></div>
+<div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px;flex:1;min-height:0">
+<div class="pn"><span class="cap">1 · Loading · ◌</span><div class="card" aria-busy="true"><div class="row"><span class="tg pl"><span aria-hidden="true">◌</span>Loading opportunities</span></div><div class="sk" style="width:70%"></div><div class="sk" style="width:90%"></div><div class="sk" style="width:55%"></div><div class="sk" style="width:80%"></div><span class="mu sm">Skeleton rows in the table's shape; totals stay blank, never 0.</span></div></div>
+<div class="pn"><span class="cap">2 · Empty · ∅</span><div class="card"><div class="row"><b>No opportunities yet</b><span class="tg pl"><span aria-hidden="true">∅</span>None</span></div><span class="mu">Add one, or import a CSV. An import merges rows that match an opportunity you already have and sends no messages.</span><div style="display:flex;gap:8px"><button type="button" class="btn p">Add opportunity</button><button type="button" class="btn">Import opportunities</button></div></div></div>
+<div class="pn"><span class="cap">3 · Import with repeats · ↻</span><div class="card"><div class="row"><b>[crm-export-dec.csv] · [9] rows</b><span class="tg pl"><span aria-hidden="true">↻</span>Merged</span></div><span>[6] new · [3] matched and merged into [Halden Freight], [Orrin Cold Chain], [Marrow Logistics]</span><span class="tg ok" style="align-self:flex-start"><span aria-hidden="true">✓</span>0 messages sent</span><span class="mk" style="align-self:flex-start">◇ #10640 · import dedupe key</span></div></div>
+<div class="pn"><span class="cap">4 · Not recorded · ○ dashed</span><div class="card"><div class="row"><span>Buyer criterion</span><span class="tg nr"><span aria-hidden="true">○</span>Not recorded</span></div><span class="mu">[Marrow Logistics] stays a lead, not qualified, until a buyer criterion is recorded. Nothing is guessed.</span><button type="button" class="btn" style="align-self:flex-start">Record buyer criterion</button></div></div>
+<div class="pn"><span class="cap">5 · Zero · 0 square</span><div class="card"><div class="row"><span>Recurring revenue</span><span class="tg ze"><span aria-hidden="true">0</span>Zero</span></div><b class="mo" style="font-size:20px">$0</b><span class="mu">A real zero: no renewal is recorded yet. A signed proposal never moves this figure.</span></div></div>
+<div class="pn"><span class="cap">6 · Unreadable · ⌧ dotted</span><div class="card"><div class="row"><span>Invoice event [INV-0031]</span><span class="tg ur"><span aria-hidden="true">⌧</span>Unreadable</span></div><span class="mu">The stored event could not be read, so it is left out of Collected and Late rather than guessed. The other events still count.</span><span class="mu sm">Ask finance to check the billing record.</span></div></div>
+<div class="pn"><span class="cap">7 · Denied · ⊘ solid</span><div class="card"><div class="row"><b>Collection</b><span class="tg ro"><span aria-hidden="true">⊘</span>Denied</span></div><span class="mu">Your function on this opportunity is Delivery. Collection is kept for finance and sales totals.</span><button type="button" class="btn" aria-disabled="true" aria-describedby="dn" style="align-self:flex-start">Open invoices</button><span id="dn" class="mu sm">Ask the opportunity owner, [Ada Founder], for the finance function.</span></div></div>
+<div class="pn"><span class="cap">8 · Stale · ◷ amber</span><div class="card"><div class="nt" style="background:var(--amBg);border:1px solid var(--amE)"><span class="tg am" aria-hidden="true">◷</span><span><b>Read [3 hours] ago, at [06:40]</b><br>Collection and deliverables may have changed since. Figures are kept as they were read.</span></div><button type="button" class="btn" style="align-self:flex-start">Read again</button></div></div>
+<div class="pn"><span class="cap">9 · Unavailable, then retry · !</span><div class="card"><div class="nt" role="alert" style="background:var(--negBg);border:1px solid var(--negE)"><span class="tg no" aria-hidden="true">!</span><span><b>Collection did not load</b><br>The other four states loaded. No figure is shown as 0.</span></div><div class="row"><button type="button" class="btn">Retry</button><span class="mu sm" role="status">Retrying · attempt [2]</span></div></div></div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

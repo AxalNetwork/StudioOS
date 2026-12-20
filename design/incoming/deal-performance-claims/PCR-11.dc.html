@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Accessibility and data contracts</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:var(--vt)}a:hover{color:var(--ink)}
+.r{font-family:'Space Grotesk',system-ui,sans-serif;color:var(--ink);background:var(--bg);font-size:13px;line-height:1.45;box-sizing:border-box;overflow:hidden}.r *{box-sizing:border-box}.r h1,.r h2,.r h3,.r p,.r dl,.r dd,.r ul,.r ol,.r blockquote{margin:0}.r ul,.r ol{padding:0;list-style:none}
+.mo{font-family:'Roboto Mono',monospace;font-variant-numeric:tabular-nums}.mu{color:var(--mu)}.eye{font:700 10px 'Roboto Mono',monospace;letter-spacing:.07em;text-transform:uppercase;color:var(--mu)}.nw{white-space:nowrap}.l1{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.sm{font-size:11.5px}
+.card{background:var(--card);border:1px solid var(--hair);border-radius:12px}.cp{padding:14px 16px;display:flex;flex-direction:column;gap:10px}
+.eng,.own{display:inline-flex;align-items:center;gap:4px;font:700 10.5px 'Roboto Mono',monospace;border-radius:6px;padding:1px 6px;white-space:nowrap}.eng{color:var(--vt);border:1.5px dashed var(--vi)}.own{color:var(--amT);background:var(--amBg);border:1.5px solid var(--amD)}
+.fo{display:flex;flex-direction:column;gap:4px;font-size:12px}.fo li{display:grid;grid-template-columns:22px minmax(0,1fr);gap:8px}.fo .n{display:grid;place-items:center;width:20px;height:20px;border-radius:999px;background:#7c3aed;color:#fff;font:700 10px 'Roboto Mono',monospace}
+.lr{padding:8px 10px;border:1.5px dashed var(--hair2);border-radius:8px;font-size:12px}.lr b{font:700 10px 'Roboto Mono',monospace;color:var(--mu);display:block;letter-spacing:.05em}
+.tbl{border-collapse:collapse;width:100%;table-layout:fixed}.tbl th{text-align:left;font:700 10px 'Roboto Mono',monospace;letter-spacing:.07em;text-transform:uppercase;color:var(--mu);padding:8px 10px;border-bottom:1px solid var(--hair)}.tbl td{padding:9px 10px;border-bottom:1px solid var(--hair);font-size:12px;vertical-align:top}.tbl tr:last-child td{border-bottom:0}.tbl td>*+*{margin-top:4px}
+</style>
+</helmet>
+<div class="r" style="{{tk}};width:1440px;height:980px;padding:30px;display:flex;flex-direction:column;gap:18px">
+<header style="display:flex;justify-content:space-between;align-items:flex-end;gap:16px"><div style="display:flex;flex-direction:column;gap:4px"><span class="eye">PCR-01 to PCR-08 · Admin · /admin/deals/[deal]</span><h1 style="font-size:24px;font-weight:800;letter-spacing:-.02em">Focus order, keyboard, screen reader and missing data contracts</h1></div><span class="mu sm">Tab and Shift+Tab move focus · Enter follows a link · Space presses a button · arrows move within the Preview as radios</span></header>
+<div style="display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:18px;align-items:start">
+
+<section style="display:flex;flex-direction:column;gap:14px" aria-labelledby="a-fo"><h2 id="a-fo" style="font-size:16px;font-weight:800">Focus order on every interactive board</h2>
+<div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px">
+<div class="card cp"><b>PCR-01 · Performance claims</b><ol class="fo"><li><span class="n" aria-hidden="true">1</span><span>Sidebar rows, search, Notifications, Account</span></li><li><span class="n" aria-hidden="true">2</span><span>Breadcrumb, header actions, section tabs</span></li><li><span class="n" aria-hidden="true">3</span><span>Review the fund-return correction (primary)</span></li><li><span class="n" aria-hidden="true">4</span><span>Each row’s Open, top to bottom; the withdrawn-wording link</span></li><li><span class="n" aria-hidden="true">5</span><span>Preview as [Investor B], then Eadwyn</span></li></ol></div>
+<div class="card cp"><b>PCR-02 · Claim versus source</b><ol class="fo"><li><span class="n" aria-hidden="true">1</span><span>Breadcrumb and tabs</span></li><li><span class="n" aria-hidden="true">2</span><span>Preview as recipient, See affected placements</span></li><li><span class="n" aria-hidden="true">3</span><span>Open in Fund admin, Open History</span></li><li><span class="n" aria-hidden="true">4</span><span>Record sign-off: focusable though unavailable; its reason is read by aria-describedby</span></li></ol></div>
+<div class="card cp"><b>PCR-03 · Affected placements</b><ol class="fo"><li><span class="n" aria-hidden="true">1</span><span>Claim versus source, Preview the corrected wording</span></li><li><span class="n" aria-hidden="true">2</span><span>The placements table is read by row, with its column headers</span></li></ol></div>
+<div class="card cp"><b>PCR-04 · Held and blocked</b><ol class="fo"><li><span class="n" aria-hidden="true">1</span><span>Reuse in package (unavailable, reason read), Ask for independent resolution</span></li><li><span class="n" aria-hidden="true">2</span><span>Per blocker card: Reuse (unavailable, reason read), then its fix</span></li></ol></div>
+<div class="card cp"><b>PCR-05 · Audience preview</b><ol class="fo"><li><span class="n" aria-hidden="true">1</span><span>Back, See the release history</span></li><li><span class="n" aria-hidden="true">2</span><span>Preview as radios; [Marketplace teaser] is disabled and its reason is read</span></li><li><span class="n" aria-hidden="true">3</span><span>The recipient view, then the admin-only column</span></li></ol></div>
+<div class="card cp"><b>PCR-06 · History · PCR-08 phone</b><ol class="fo"><li><span class="n" aria-hidden="true">1</span><span>Reconstruct as of, Back, each event’s Reconstruct (aria-pressed)</span></li><li><span class="n" aria-hidden="true">2</span><span>Phone: Menu, title, Eadwyn, cards, then the sticky action bar; Escape closes a sheet and returns focus to its opener</span></li><li><span class="n" aria-hidden="true">3</span><span>Phone 5: Back, Reuse in package (unavailable, reason read via aria-describedby), each blocker row’s fix, then Ask for independent resolution</span></li></ol></div>
+</div>
+<div class="card cp"><b>Screen-reader feedback · polite live regions unless marked</b>
+<div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px">
+<p class="lr"><b>Calculation changed</b>“2 placements back for review, 1 unaffected.”</p>
+<p class="lr"><b>Claim held</b>“Valuation held: the source records disagree.”</p>
+<p class="lr"><b>Read failed · role=alert</b>“The claims could not be read. Nothing is shown as zero or as permitted.”</p>
+<p class="lr"><b>Reconstruct</b>“Showing published v2 as of [4 Nov 2026, 16:05].”</p>
+<p class="lr"><b>Loading</b>“Loading claims…” then “5 claims loaded.”</p>
+<p class="lr"><b>Retry</b>“Trying again…” then the result.</p>
+</div></div>
+</section>
+
+<section class="card" aria-labelledby="a-dc"><div style="padding:14px 16px;border-bottom:1px solid var(--hair);display:flex;flex-direction:column;gap:4px"><h2 id="a-dc" style="font-size:16px;font-weight:800">Missing data contracts · ◇ not on main</h2><p class="mu sm">The Worker serves preparation drafts, package readiness and reviewed releases today. None of the records below exists yet. Route these boards through owner review and design/incoming before UI work.</p></div>
+<table class="tbl"><colgroup><col style="width:170px"><col><col style="width:116px"><col style="width:70px"></colgroup>
+<thead><tr><th scope="col">Contract</th><th scope="col">Fields the boards need</th><th scope="col">Owner</th><th scope="col">Boards</th></tr></thead>
+<tbody>
+<tr><td><b>Claim record</b></td><td>Subject and its kind (person, company, fund), role, attribution period, full population and denominator, calculation basis, gross or net, comparison source, rights, caveat, exact wording, audience, preparer</td><td><span class="eng">◇ #10651</span></td><td class="mo">01 02</td></tr>
+<tr><td><b>Placement per revision</b></td><td>Where the claim is used, what it quotes (figure or link), its state, and the calculation it depends on</td><td><span class="eng">◇ #10651</span><span class="eng">◇ #5457</span></td><td class="mo">01 03</td></tr>
+<tr><td><b>Validation and sign-off</b></td><td>Two records: the validator’s checks and time; the qualified reviewer, their recorded qualification and time. A system check never fills the second <span class="own">⚑ Q2</span></td><td><span class="eng">◇ #10651</span></td><td class="mo">02</td></tr>
+<tr><td><b>Conflict resolution</b></td><td>The conflicting source records, the independent reviewer named on the claim, the record chosen and why</td><td><span class="eng">◇ #10651</span></td><td class="mo">04</td></tr>
+<tr><td><b>Recalculation event</b></td><td>A Fund admin restatement that changes a figure a claim quotes, with before and after values and as-of date</td><td><span class="eng">◇ #10651</span></td><td class="mo">02 03</td></tr>
+<tr><td><b>Source history and withdrawal</b></td><td>Each released wording with its sources, audience and reviews; withdrawal time, reason, by and reviewed by</td><td><span class="eng">◇ #10614</span></td><td class="mo">06</td></tr>
+<tr><td><b>Recipient projection</b></td><td>The audience’s view with private notes, review records and source files left out, and no count of hidden claims</td><td><span class="eng">◇ #10651</span><span class="eng">◇ #5457</span></td><td class="mo">05</td></tr>
+<tr><td><b>Claim reuse in campaigns</b></td><td>The same approved wording and audience when a claim moves into Grow material</td><td><span class="eng">◇ #10642</span></td><td class="mo">01</td></tr>
+</tbody></table>
+<div style="padding:12px 16px;border-top:1px solid var(--hair);display:flex;flex-direction:column;gap:6px" class="sm"><b>Owner questions, drawn as option A</b>
+<p><span class="own">⚑ Q1</span> Claims sit as a panel in Evidence &amp; documents (A). B: a separate Performance claims section tab.</p>
+<p><span class="own">⚑ Q2</span> Qualified sign-off is given by a named reviewer whose qualification is recorded on the claim, never its preparer or validator (A). B: whoever approves the revision in Approvals.</p></div>
+</section>
+</div></div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"dark":{"editor":"boolean","default":false},"$preview":{"width":1440,"height":980}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const L = '--bg:#f4f3f7;--card:#ffffff;--raised:#f8f7fb;--ink:#18181b;--mu:#5f5a6b;--hair:#e7e5ee;--hair2:#d3d0dc;--vi:#7c3aed;--vt:#6d28d9;--lav:#f3effe;--lavE:#ddd2fb;--pos:#047857;--posBg:#ecfdf5;--posE:#a7f3d0;--neg:#b91c1c;--negBg:#fef2f2;--negE:#fecaca;--amT:#92400e;--amBg:#fffbeb;--amE:#fcd34d;--amD:#d97706;--skel:#ebe9f1;--dim:rgba(24,24,27,.38)';
+    const D = '--bg:#0b1220;--card:#111827;--raised:#1f2937;--ink:#e5e7eb;--mu:#9ca3af;--hair:#374151;--hair2:#4b5563;--vi:#a78bfa;--vt:#c4b5fd;--lav:rgba(167,139,250,.12);--lavE:rgba(167,139,250,.4);--pos:#34d399;--posBg:rgba(52,211,153,.1);--posE:rgba(52,211,153,.4);--neg:#f87171;--negBg:rgba(248,113,113,.1);--negE:rgba(248,113,113,.45);--amT:#fcd34d;--amBg:rgba(245,158,11,.1);--amE:rgba(245,158,11,.45);--amD:#f59e0b;--skel:#1f2937;--dim:rgba(3,7,18,.66)';
+    return { tk: this.props.dark ? D : L };
+  }
+}
+</script>
+</body>
+</html>
