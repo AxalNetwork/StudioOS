@@ -23,6 +23,9 @@ export type CredentialBlob = Record<string, unknown> & {
 
 const TABLE = 'integrations';
 
+/** D10506: the `integrations` columns this file encrypts, row-bound to `uid`; the re-wrap job walks exactly these. */
+export const INTEGRATION_CIPHER_COLUMNS = ['credentials_enc', 'webhook_secret_enc'] as const;
+
 export async function encryptCredentials(
   env: Env,
   uid: string,
