@@ -1361,6 +1361,7 @@ function ProtectedLayout({ children, user, onLogout, viewMode, onViewModeChange,
           <StripLink to="/admin/platform/topology">Topology</StripLink>
           <StripLink to="/admin/platform/storage">Storage</StripLink>
           <StripLink to="/admin/platform/capacity">Capacity</StripLink>
+          <StripLink to="/admin/platform/incidents">Incidents</StripLink>
           <StripLink to="/admin/platform/meeting-bots">Meeting bots</StripLink>
           <StripLink to="/admin/workgraph/in-flight">WorkGraph</StripLink>
           <StripLink to="/admin/platform/releases">Releases</StripLink>
@@ -1743,7 +1744,7 @@ function ProtectedLayout({ children, user, onLogout, viewMode, onViewModeChange,
             </SidebarSubpagesProvider>
             {!onboardingCanvas && !pitchFocused && (
             <footer className="mt-auto shrink-0 border-t border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900 px-4 md:px-6 py-4">
-              <div className="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-2 text-[11px] text-gray-400 dark:text-gray-500">
+              <div className="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-2 text-[11px] text-gray-500 dark:text-gray-400">
                 <span>
                   © Copyright {new Date().getFullYear()}, Axal VC Management LLC. Axal VC Holdings LLC. All rights reserved.
                 </span>

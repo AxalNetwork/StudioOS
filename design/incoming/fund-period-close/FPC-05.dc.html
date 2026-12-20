@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>LP statement preview</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:var(--vt)}a:hover{color:var(--ink)}
+.r{font-family:'Space Grotesk',system-ui,sans-serif;color:var(--ink);background:var(--bg);font-size:13px;line-height:1.45;box-sizing:border-box;font-variant-numeric:tabular-nums}.r *{box-sizing:border-box}
+.mo{font-family:'Roboto Mono',monospace}.mu{color:var(--mu)}.nw{white-space:nowrap}
+.eye{font:700 10.5px 'Roboto Mono',monospace;letter-spacing:.08em;text-transform:uppercase;color:var(--mu)}
+.card{background:var(--card);border:1px solid var(--hair);border-radius:12px;padding:16px 18px;display:flex;flex-direction:column;gap:12px;min-width:0}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:32px;padding:0 13px;border-radius:9px;border:1px solid var(--hair2);background:var(--card);color:var(--ink);font:700 12.5px 'Space Grotesk',sans-serif;text-decoration:none;white-space:nowrap;cursor:pointer}
+.btn.p{background:#7c3aed;border-color:#7c3aed;color:#fff}.btn.off{background:var(--raised);border:1.5px dashed var(--hair2);color:var(--mu);cursor:not-allowed}
+.tg{display:inline-flex;align-items:center;gap:5px;padding:1px 8px;border-radius:999px;font:700 11px 'Space Grotesk',sans-serif;line-height:1.6;border:1px solid var(--hair2);white-space:nowrap;background:var(--raised);color:var(--ink)}
+.tg.ok{color:var(--pos);background:var(--posBg);border-color:var(--posE)}.tg.hd{color:var(--amT);background:var(--amBg);border:1.5px dashed var(--amD)}.tg.sp{color:var(--ink);background:var(--raised);border:3px double var(--mu)}.tg.dn{color:var(--ink);background:var(--raised);border:1.5px solid var(--ink)}.tg.v{color:var(--vt);background:var(--lav);border-color:var(--lavE)}
+.mk{font:700 10.5px 'Roboto Mono',monospace;color:var(--vt);border:1.5px dashed var(--vi);border-radius:6px;padding:1px 6px;white-space:nowrap}.fq{font:700 10.5px 'Roboto Mono',monospace;color:var(--amT);background:var(--amBg);border:1.5px solid var(--amD);border-radius:6px;padding:1px 6px;white-space:nowrap}
+.nt{display:flex;gap:10px;align-items:flex-start;padding:11px 13px;border-radius:10px;font-size:12.5px;border:1px solid var(--hair);background:var(--raised)}.nt .ic{width:20px;height:20px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-weight:800;font-size:11px;flex:none;border:1.5px solid currentColor}.nt.am{background:var(--amBg);border-color:var(--amE)}.nt.am .ic{color:var(--amT)}
+.nav a{display:flex;align-items:center;min-height:34px;padding:0 12px;border-radius:9px;color:var(--ink);text-decoration:none;font-weight:600;font-size:13px}.nav a[aria-current]{background:var(--lav);color:var(--vt);font-weight:800}
+.pills a{display:inline-flex;align-items:center;min-height:34px;padding:0 13px;border-radius:999px;border:1px solid var(--hair2);color:var(--ink);text-decoration:none;font-weight:600;font-size:12.5px}.pills a[aria-current]{border-color:var(--vi);color:var(--vt);font-weight:800}
+.sl{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;padding:12px 14px;border:1px solid var(--hair);border-radius:10px;text-decoration:none;color:var(--ink)}.sl[aria-current]{border:2px solid var(--vi);background:var(--lav)}
+.ln{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 14px;padding:10px 0;border-top:1px solid var(--hair)}.ln dd{margin:0;font-family:'Roboto Mono',monospace;white-space:nowrap;text-align:right;font-weight:700}
+</style>
+</helmet>
+<div class="r" style="{{ tok }};width:1440px;height:1100px;overflow:hidden;display:grid;grid-template-columns:196px minmax(0,1fr)">
+<aside style="background:var(--card);border-right:1px solid var(--hair);padding:14px 8px;display:flex;flex-direction:column;gap:8px">
+<div style="display:flex;align-items:center;gap:8px;font-weight:800;font-size:14px;padding:4px 8px"><span aria-hidden="true" style="width:20px;height:20px;border-radius:6px;background:#7c3aed"></span>Axal VC</div>
+<button type="button" aria-label="Company or project: [Halden Family Office]" style="margin:0 4px 6px;min-height:34px;border:1px solid var(--hair2);border-radius:8px;padding:0 9px;font:600 12px 'Space Grotesk',sans-serif;display:flex;justify-content:space-between;align-items:center;background:var(--card);color:var(--ink)"><span>[Halden Family Office]</span><span aria-hidden="true">▾</span></button>
+<nav class="nav" aria-label="Workspace" style="display:flex;flex-direction:column;gap:2px"><a href="#">Studio</a><a href="#">Spin-Out Lab</a><a href="#">Deals</a><a href="#">Portfolio</a><a href="#" aria-current="page">Axal VC Fund</a><a href="#">Network</a><a href="#">Research</a><a href="#">Trust</a></nav>
+<p class="mu" style="margin:auto 8px 0;font-size:11.5px">No Fund row: [Halden Family Office] is not an institutional investor.</p>
+</aside>
+<div style="display:flex;flex-direction:column;min-width:0">
+<div style="height:52px;flex:none;display:flex;align-items:center;justify-content:space-between;padding:0 30px;background:var(--card);border-bottom:1px solid var(--hair)">
+<label style="width:280px;height:32px;border:1px solid var(--hair2);border-radius:8px;display:flex;align-items:center;gap:8px;padding:0 10px;color:var(--mu)"><span aria-hidden="true">⌕</span><span style="position:absolute;width:1px;height:1px;overflow:hidden">Search</span><input type="search" placeholder="Search StudioOS" style="border:0;background:transparent;color:var(--ink);font:500 12.5px 'Space Grotesk',sans-serif;width:100%;outline:none"></label>
+<div style="display:flex;gap:12px;align-items:center"><button type="button" aria-label="Notifications" style="width:34px;height:34px;border-radius:9px;border:1px solid var(--hair);background:var(--card);color:var(--ink);display:grid;place-items:center"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"></path><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"></path></svg></button><button type="button" aria-label="Account menu: [Halden Family Office]" aria-haspopup="menu" style="width:30px;height:30px;border-radius:50%;border:0;background:var(--lav);color:var(--vt);font:700 10px 'Roboto Mono',monospace">HF</button></div>
+</div>
+<main style="padding:20px 30px 28px;display:flex;flex-direction:column;gap:14px;min-width:0">
+<div style="display:flex;justify-content:space-between;align-items:center;gap:12px"><nav aria-label="Breadcrumb" style="font-size:12px;display:flex;gap:6px"><a href="#">Axal VC Fund</a><span aria-hidden="true">›</span><b>Reports</b></nav><span style="display:flex;gap:8px;align-items:center"><span class="mo mu" style="font-size:11.5px">/lp-portal → /spinout-lab/investor-workspace#reports</span><span class="fq">⚑ 1 · where the LP reads it</span></span></div>
+<div style="display:flex;justify-content:space-between;align-items:flex-end;gap:20px">
+<div style="display:flex;flex-direction:column;gap:6px"><div style="display:flex;gap:10px;align-items:center"><h1 style="margin:0;font-size:24px;font-weight:800;letter-spacing:-.02em">Your statements · [Northwind Seed Fund I]</h1><span class="tg dn"><span aria-hidden="true">⊘</span>Your allocation only</span></div><p class="mu" style="margin:0;font-size:13px">Reading as [Halden Family Office]. Other LPs, bank receipts and exception owners are not part of this view.</p></div>
+<a class="btn" href="#q2">Compare Q2 2026 versions</a>
+</div>
+<nav class="pills" aria-label="Fund workspace sections" style="display:flex;gap:8px;flex-wrap:wrap;padding-bottom:12px;border-bottom:1px solid var(--hair)"><a href="#">Overview</a><a href="#">My commitment</a><a href="#">Documents</a><a href="#">History</a><a href="#" aria-current="location">Reports</a><a href="#">Fund and terms</a><a href="#">Apply and onboarding</a></nav>
+<div style="display:grid;grid-template-columns:360px minmax(0,1fr);gap:16px;align-items:stretch">
+<section class="card" aria-labelledby="ls"><h2 id="ls" style="margin:0;font-size:15px;font-weight:800">Capital statements</h2>
+<a class="sl" href="#" aria-current="true"><b>Q3 2026 · preview</b><span class="tg hd"><span aria-hidden="true">‖</span>Provisional</span><span class="mo mu" style="font-size:11.5px;grid-column:1/3">not issued · 1 figure held</span></a>
+<a class="sl" href="#q2"><b>Q2 2026 correction</b><span class="tg ok"><span aria-hidden="true">✓</span>Current</span><span class="mo mu" style="font-size:11.5px;grid-column:1/3">issued 6 Aug 2026 · revision 2</span></a>
+<a class="sl" href="#q2"><b>Q2 2026 · as issued</b><span class="tg sp"><span aria-hidden="true">↷</span>Superseded</span><span class="mo mu" style="font-size:11.5px;grid-column:1/3">issued 24 Jul 2026 · still readable</span></a>
+<a class="sl" href="#"><b>Q1 2026</b><span class="tg ok"><span aria-hidden="true">✓</span>Issued</span><span class="mo mu" style="font-size:11.5px;grid-column:1/3">issued 22 Apr 2026</span></a>
+<div style="margin-top:auto;display:flex;flex-direction:column;gap:8px;padding-top:12px;border-top:1px solid var(--hair)"><p class="mu" style="margin:0;font-size:12px">‖ Provisional: not issued, a figure is held. ✓ Current or Issued: the version in force. ↷ Superseded: replaced by a correction, still readable.</p><span class="mk" style="align-self:flex-start">◇ #10653 · statement versions for this fund</span></div>
+</section>
+<section class="card" aria-labelledby="pv">
+<div style="display:flex;justify-content:space-between;align-items:center;gap:10px"><h2 id="pv" style="margin:0;font-size:15px;font-weight:800">Q3 2026 · capital statement preview</h2><span class="mo mu" style="font-size:11.5px">1 Jul – 30 Sep 2026 · USD</span></div>
+<div class="nt am" role="note"><span class="ic" aria-hidden="true">‖</span><div><b>Provisional: this may change before Q3 2026 is issued.</b> One position in the fund has no price at 30 Sep 2026, so your NAV share and multiples are held. A held figure is not zero.</div></div>
+<dl style="margin:0">
+<div class="ln"><dt>Commitment</dt><dd>[$500,000.00]</dd></div>
+<div class="ln"><dt>Called to 30 Sep 2026</dt><dd>[$250,000.00]</dd></div>
+<div class="ln"><dt>Uncalled · Commitment − Called</dt><dd>[$250,000.00]</dd></div>
+<div class="ln"><dt>Distributed to 30 Sep 2026</dt><dd>[$11,214.95]</dd></div>
+<div class="ln"><dt>Q3 2026 management fee · your share</dt><dd>[$2,920.56]</dd></div>
+<div class="ln"><dt>NAV share · priced positions</dt><dd>[$313,551.40]</dd><span class="mu" style="font-size:12px;grid-column:1/3">9 of 10 positions priced; provisional</span></div>
+<div class="ln" style="background:var(--amBg);border:1.5px dashed var(--amD);border-radius:8px;padding:10px 12px;margin-top:4px"><dt><b>Held amount · your share</b></dt><dd>[$11,682.24]</dd><span style="font-size:12px;grid-column:1/3"><span class="tg hd"><span aria-hidden="true">‖</span>Held · missing price</span> At cost, outside your NAV share until the price is recorded.</span></div>
+<div class="ln"><dt>TVPI</dt><dd><span class="tg hd" style="font-family:'Space Grotesk',sans-serif"><span aria-hidden="true">‖</span>Held · needs NAV</span></dd></div>
+<div class="ln"><dt>DPI</dt><dd>[0.04×]</dd></div>
+</dl>
+<div style="display:flex;gap:12px;align-items:center;padding-top:12px;border-top:1px solid var(--hair)"><button type="button" class="btn off" aria-disabled="true" aria-describedby="pdfw">Download PDF</button><p id="pdfw" class="mu" style="margin:0;font-size:12px">A PDF is made only for an issued statement. Q3 2026 is not issued.</p></div>
+</section>
+</div>
+<section id="q2" class="card" aria-labelledby="q2h"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px"><h2 id="q2h" style="margin:0;font-size:15px;font-weight:800">Q2 2026 · your statement as issued beside the revised one</h2><span class="mo mu" style="font-size:11.5px">both kept · your allocation only</span></div>
+<div style="display:grid;grid-template-columns:minmax(0,1.4fr) repeat(3,minmax(0,1fr));gap:0 16px;font-size:12.5px">
+<span class="eye" style="padding:6px 0">Line</span><span class="eye" style="padding:6px 0;text-align:right">As issued · 24 Jul 2026</span><span class="eye" style="padding:6px 0;text-align:right">Revised · 6 Aug 2026</span><span class="eye" style="padding:6px 0;text-align:right">Change</span>
+<span style="padding:9px 0;border-top:1px solid var(--hair)">NAV share at 30 Jun 2026</span><span class="mo nw" style="padding:9px 0;border-top:1px solid var(--hair);text-align:right">[$238,084.11]</span><span class="mo nw" style="padding:9px 0;border-top:1px solid var(--hair);text-align:right">[$236,915.89]</span><span class="mo nw" style="padding:9px 0;border-top:1px solid var(--hair);text-align:right;font-weight:700">−[$1,168.22]</span>
+<span style="padding:9px 0;border-top:1px solid var(--hair)">Called to 30 Jun 2026</span><span class="mo nw" style="padding:9px 0;border-top:1px solid var(--hair);text-align:right">[$200,000.00]</span><span class="mo nw" style="padding:9px 0;border-top:1px solid var(--hair);text-align:right">[$200,000.00]</span><span class="mu" style="padding:9px 0;border-top:1px solid var(--hair);text-align:right">No change</span>
+</div>
+<p class="mu" style="margin:0;font-size:12px">Why it changed: a later valuation of one position at 30 Jun 2026. The reconciliation and approval history stay with the fund team and the reviewer.</p></section>
+</main>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","default":"light","options":["light","dark"]},"$preview":{"width":1440,"height":1100}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const dark = (this.props.theme ?? 'light') === 'dark';
+    const T = dark
+      ? '--bg:#121117;--card:#1b1a22;--raised:#22212b;--ink:#f4f3f7;--mu:#aaa4b6;--hair:#2e2c38;--hair2:#4a4757;--vi:#a78bfa;--vt:#c4b5fd;--lav:#2a2440;--lavE:#4c3d80;--pos:#34d399;--posBg:#0f2a22;--posE:#1f5c47;--neg:#f87171;--negBg:#2e1416;--negE:#6b2a2e;--amT:#fbbf24;--amBg:#2b2210;--amE:#7a5a14;--amD:#f59e0b;--skel:#2e2c38'
+      : '--bg:#f4f3f7;--card:#ffffff;--raised:#f8f7fb;--ink:#18181b;--mu:#625d6b;--hair:#ececf1;--hair2:#b9b5c4;--vi:#7c3aed;--vt:#6d28d9;--lav:#f4f0fe;--lavE:#ddd2fb;--pos:#047857;--posBg:#ecfdf5;--posE:#a7f3d0;--neg:#b91c1c;--negBg:#fef2f2;--negE:#fecaca;--amT:#92400e;--amBg:#fffbeb;--amE:#fcd34d;--amD:#b45309;--skel:#ececf1';
+    const L = dark
+      ? { ck: 'FPC-08a.dc.html', rec: 'FPC-08b.dc.html', ex: 'FPC-08c.dc.html', cmp: 'FPC-08d.dc.html', lp: 'FPC-08e.dc.html' }
+      : { ck: 'Main.dc.html', rec: 'FPC-02.dc.html', ex: 'FPC-03.dc.html', cmp: 'FPC-04.dc.html', lp: 'FPC-05.dc.html' };
+    return { tok: T, L };
+  }
+}
+</script>
+</body>
+</html>

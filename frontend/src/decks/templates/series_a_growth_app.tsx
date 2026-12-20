@@ -9,9 +9,9 @@
 //
 // Requires: framer-motion + recharts (verify both in package.json).
 
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState, useContext } from 'react';
 import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
-import { BrandProvider } from '../DeckBase';
+import { BrandProvider, DeckHeadingsContext } from '../DeckBase';
 import {
   ResponsiveContainer,
   AreaChart, Area,
@@ -188,7 +188,9 @@ const Editable: React.FC<{
   style?: React.CSSProperties;
   as?: keyof React.JSX.IntrinsicElements;
 }> = ({ value, path, editable, onEdit, placeholder, className, style, as = 'div' }) => {
-  const Tag: any = as;
+  // D9863 (#9863): in a thumbnail (`DeckHeadingsContext` false) a heading is drawn as a `div`.
+  const headings = useContext(DeckHeadingsContext);
+  const Tag: any = !headings && /^h[1-6]$/.test(String(as)) ? 'div' : as;
   return (
     <Tag
       contentEditable={!!editable}

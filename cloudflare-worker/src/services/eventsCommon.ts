@@ -160,6 +160,52 @@ function toIcsStamp(value: string | null | undefined): string {
   return d.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}Z$/, 'Z');
 }
 
+/**
+ * D10480 (#10480): an event with no recorded end is written one hour long.
+ * Writing `DTEND` equal to `DTSTART` drew a zero-length event; leaving it out
+ * means the same thing under RFC 5545 §3.6.1 (a DATE-TIME start with no end
+ * ends at its start), so a stated default is the only honest choice.
+ */
+export const ICS_DEFAULT_LENGTH_MS = 60 * 60 * 1000;
+
+/** The end stamp: the recorded end, else the start plus {@link ICS_DEFAULT_LENGTH_MS}. */
+function icsEndStamp(event: any): string {
+  const recorded = toIcsStamp(event.ends_at);
+  if (recorded) return recorded;
+  const start = toIcsStamp(event.starts_at);
+  if (!start) return '';
+  const startMs = Date.UTC(+start.slice(0, 4), +start.slice(4, 6) - 1, +start.slice(6, 8), +start.slice(9, 11), +start.slice(11, 13), +start.slice(13, 15));
+  return toIcsStamp(new Date(startMs + ICS_DEFAULT_LENGTH_MS).toISOString());
+}
+
+/**
+ * D10480 (#10480): RFC 5545 §3.1 — a content line longer than 75 octets is
+ * folded with CRLF and one space. The break never falls inside a multi-byte
+ * UTF-8 character, so unfolding (removing each CRLF + space) gives back the
+ * original line.
+ */
+export function foldIcsLine(line: string): string {
+  const enc = new TextEncoder();
+  if (enc.encode(line).length <= 75) return line;
+  const out: string[] = [];
+  let current = '';
+  let octets = 0;
+  let limit = 75; // the first line; each continuation spends one octet on its leading space
+  for (const ch of line) {
+    const n = enc.encode(ch).length;
+    if (octets + n > limit) {
+      out.push(current);
+      current = '';
+      octets = 0;
+      limit = 74;
+    }
+    current += ch;
+    octets += n;
+  }
+  out.push(current);
+  return out.join('\r\n ');
+}
+
 /** Options for {@link buildEventIcs}. */
 export interface EventIcsOptions {
   /**
@@ -196,7 +242,7 @@ function icsMailto(value: string): string {
 function vevent(event: any, baseUrl: string, opts: EventIcsOptions = {}): string[] {
   const uid = opts.uid || `event-${event.id}@axal.vc`;
   const dtStart = toIcsStamp(event.starts_at);
-  const dtEnd = toIcsStamp(event.ends_at) || dtStart;
+  const dtEnd = icsEndStamp(event);
   const url = opts.url || `${baseUrl.replace(/\/$/, '')}/events/${event.slug}`;
   const locationParts = [event.location_text, event.location_url].filter(Boolean);
   const lines = [
@@ -245,7 +291,7 @@ export function buildEventIcs(event: any, baseUrl = 'https://axal.vc', opts: Eve
     ...vevent(event, baseUrl, opts),
     'END:VCALENDAR',
   ];
-  return lines.join('\r\n') + '\r\n';
+  return lines.map(foldIcsLine).join('\r\n') + '\r\n';
 }
 
 export function buildEventsIcs(events: any[], baseUrl = 'https://axal.vc'): string {
@@ -259,5 +305,5 @@ export function buildEventsIcs(events: any[], baseUrl = 'https://axal.vc'): stri
   ];
   for (const e of events) lines.push(...vevent(e, baseUrl));
   lines.push('END:VCALENDAR');
-  return lines.join('\r\n') + '\r\n';
+  return lines.map(foldIcsLine).join('\r\n') + '\r\n';
 }

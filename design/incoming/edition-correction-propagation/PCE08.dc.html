@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Focus order and screen-reader feedback</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:var(--vdeep)}a:hover{color:var(--ink)}
+.r{font-family:'Space Grotesk',system-ui,sans-serif;color:var(--ink);background:var(--bg);font-size:13px;line-height:1.45;box-sizing:border-box;overflow:hidden}.r *{box-sizing:border-box}.r :focus-visible{outline:2px solid var(--vio);outline-offset:2px}
+.mo{font-family:'Roboto Mono',monospace;font-variant-numeric:tabular-nums}.mu{color:var(--mut)}.card{background:var(--card);border:1px solid var(--line);border-radius:12px}.eye{font-family:'Roboto Mono',monospace;font-size:10.5px;font-weight:600;letter-spacing:.07em;text-transform:uppercase;color:var(--mut)}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:32px;padding:0 13px;border-radius:9px;border:1px solid var(--line2);background:var(--card);color:var(--ink);font:700 12.5px 'Space Grotesk',sans-serif;text-decoration:none;cursor:pointer;white-space:nowrap}.btn:hover{color:var(--ink)}.btn.p{background:#7c3aed;border-color:#7c3aed;color:#fff}.btn.off{background:var(--raised);border:1.5px dashed var(--line2);color:var(--mut);cursor:not-allowed}
+.ib{display:inline-flex;align-items:center;justify-content:center;width:36px;height:36px;flex:none;border-radius:9px;border:1px solid var(--line);background:var(--card);color:var(--ink);padding:0;font:700 13px 'Space Grotesk',sans-serif}
+.tg{display:inline-flex;align-items:center;gap:5px;padding:1px 8px 1px 6px;border-radius:999px;font-size:11px;font-weight:700;line-height:1.6;border:1px solid;white-space:nowrap;font-style:normal}
+.tg.am{color:var(--ambT);background:var(--ambF);border-color:var(--ambE)}.tg.ok{color:var(--pos);background:var(--posT);border-color:var(--pos)}.tg.no{color:var(--body);background:var(--chip);border-color:var(--line2)}.tg.nr{color:var(--mut);background:transparent;border-style:dashed;border-color:var(--mut);font-style:italic}.tg.ng{color:var(--neg);background:var(--negT);border-color:var(--negE)}.tg.ur{color:var(--neg);background:transparent;border:1.5px dotted var(--neg)}.tg.dn{color:var(--ink);background:var(--raised);border:1.5px solid var(--ink)}.tg.lv{color:var(--vdeep);background:var(--lav);border-color:var(--lavE)}.tg.sl{color:var(--ambT);background:transparent;border:1.5px dashed var(--ambE)}.tg.rq{color:var(--ambT);background:var(--ambF);border:1.5px solid var(--ambT)}
+.nt{display:flex;gap:10px;align-items:flex-start;padding:11px 13px;border-radius:10px;font-size:12.5px;border:1px solid var(--line);background:var(--raised)}.nt .ic{width:20px;height:20px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-weight:800;font-size:11px;flex:none;border:1.5px solid currentColor}.nt.am{background:var(--ambF);border-color:var(--ambE);color:var(--ambT)}.nt.ng{background:var(--negT);border-color:var(--negE);color:var(--neg)}
+.mk{font-family:'Roboto Mono',monospace;font-size:10.5px;font-weight:700;color:var(--vdeep);border:1.5px dashed var(--vio);border-radius:6px;padding:1px 6px;white-space:nowrap}.fl{font-family:'Roboto Mono',monospace;font-size:10.5px;font-weight:700;color:var(--ambT);background:var(--ambF);border:1.5px solid var(--ambT);border-radius:6px;padding:1px 6px;white-space:nowrap}
+.nav a{display:flex;align-items:center;min-height:34px;padding:0 10px;border-radius:9px;color:var(--body);text-decoration:none;font-weight:600;font-size:13px}.nav a[aria-current]{background:var(--lav);color:var(--vdeep);font-weight:800}
+.strip a{display:inline-flex;align-items:center;color:var(--mut);text-decoration:none;font-weight:600;font-size:13px;border-bottom:2px solid transparent}.strip a[aria-current]{color:var(--ink);font-weight:800;border-color:var(--vio)}
+.tb{width:100%;border-collapse:collapse;font-size:12.5px;table-layout:fixed}.tb th{text-align:left;font:600 10.5px 'Roboto Mono',monospace;letter-spacing:.06em;text-transform:uppercase;color:var(--mut);padding:8px 10px;border-bottom:1px solid var(--line);white-space:nowrap}.tb td{padding:9px 10px;border-bottom:1px solid var(--line);vertical-align:top}.tb tr:last-child td{border-bottom:0}
+.cl{display:flex;flex-direction:column;align-items:flex-start;gap:3px;text-decoration:none;color:var(--ink);border-radius:6px}.cl .mo{font-size:10.5px;color:var(--body);white-space:nowrap}
+dl{margin:0;display:grid;grid-template-columns:104px minmax(0,1fr);gap:7px 12px;font-size:12.5px}dt{color:var(--mut)}dd{margin:0;font-weight:600}.sr{position:absolute;width:1px;height:1px;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}input::placeholder{color:var(--mut);opacity:1}
+</style>
+</helmet>
+<div class="r" style="{{rootSt}}">
+<header style="display:flex;flex-direction:column;gap:4px"><span class="eye">PCE-08 · annotations for PCE-01 to PCE-06</span><h1 style="margin:0;font-size:24px;font-weight:800;letter-spacing:-.02em">Focus order, keyboard and screen-reader feedback</h1><p class="mu" style="margin:0;font-size:13px">A skip link opens every page and lands on the h1. Focus rings are 2 px violet with 2 px offset in both themes.</p></header>
+<div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:20px">
+<section class="card" aria-labelledby="f1" style="padding:16px 18px;display:flex;flex-direction:column;gap:8px"><h2 id="f1" style="margin:0;font-size:15px;font-weight:800"><a href="{{p1}}">PCE-01</a> · impact matrix</h2>
+<ol style="margin:0;padding-left:20px;font-size:12.5px;display:flex;flex-direction:column;gap:4px"><li>Skip link → h1 [Venture creation handbook] · correction [C-1]</li><li>HQ sidebar rows, then the Content strip</li><li>Release checks, then Review passages · 1 of 6 open</li><li>Matrix: one tab stop; arrow keys move between cells, Home and End go to the row ends, Enter opens the cell's passages</li><li>Correction card, Release card, Open release checks</li><li>Eadwyn rail button</li></ol></section>
+<section class="card" aria-labelledby="f2" style="padding:16px 18px;display:flex;flex-direction:column;gap:8px"><h2 id="f2" style="margin:0;font-size:15px;font-weight:800"><a href="{{p2}}">PCE-02</a> · passage comparison</h2>
+<ol style="margin:0;padding-left:20px;font-size:12.5px;display:flex;flex-direction:column;gap:4px"><li>Edition radios: one tab stop, arrow keys choose</li><li>Passage list: arrow keys move, Enter opens; the open one has aria-current</li><li>Issued text, then corrected text; del and ins are read as "removed" and "added"</li><li>Linked items table, Mark reviewed per row</li><li>Mark §[3.2] reviewed and open the next: focus moves to the next open item's h2 ([Sol 4.1-b] in the answer-key lane; on the phone it opens in the answer-key lane of phone 3)</li></ol></section>
+<section class="card" aria-labelledby="f3" style="padding:16px 18px;display:flex;flex-direction:column;gap:8px"><h2 id="f3" style="margin:0;font-size:15px;font-weight:800"><a href="{{p3}}">PCE-03</a> · release checks</h2>
+<ol style="margin:0;padding-left:20px;font-size:12.5px;display:flex;flex-direction:column;gap:4px"><li>Hold notice (role status), then Lift hold, which stays focusable and reads its reason</li><li>Run checks again, then the checks table by row</li><li>Answer-key lane, then Review [Sol 4.1-b]</li><li>Publish [Release 4]: aria-disabled, focusable, described by the four reasons</li></ol></section>
+<section class="card" aria-labelledby="f4" style="padding:16px 18px;display:flex;flex-direction:column;gap:8px"><h2 id="f4" style="margin:0;font-size:15px;font-weight:800"><a href="{{p4}}">PCE-04</a> and <a href="{{p5}}">PCE-05</a></h2>
+<ol style="margin:0;padding-left:20px;font-size:12.5px;display:flex;flex-direction:column;gap:4px"><li>Preview: Back, Print this preview, edition radios, print checks. The page itself is one labelled region read top to bottom</li><li>Reader: preview bar, site nav, On this page, edition links, then the corrected edition notice (an aside with its own h2) before the h1</li><li>Corrected chip in the text links to the correction history</li></ol></section>
+<section class="card" aria-labelledby="f5" style="padding:16px 18px;display:flex;flex-direction:column;gap:8px"><h2 id="f5" style="margin:0;font-size:15px;font-weight:800"><a href="PCE06.dc.html">PCE-06</a> · phone 390</h2>
+<ol style="margin:0;padding-left:20px;font-size:12.5px;display:flex;flex-direction:column;gap:4px"><li>Menu or Back, title, Eadwyn: all 44 px</li><li>Content top to bottom, then the sticky action bar last</li><li>Every row and link is at least 44 px tall</li></ol></section>
+<section class="card" aria-labelledby="f6" style="padding:16px 18px;display:flex;flex-direction:column;gap:8px"><h2 id="f6" style="margin:0;font-size:15px;font-weight:800">Keys</h2>
+<dl style="grid-template-columns:120px minmax(0,1fr)"><dt class="mo">Tab · Shift+Tab</dt><dd>Next and previous stop</dd><dt class="mo">Arrow keys</dt><dd>Inside the matrix, passage list and radios</dd><dt class="mo">Enter · Space</dt><dd>Open a cell, press a button</dd><dt class="mo">Escape</dt><dd>Closes the Eadwyn rail, focus returns to its button</dd></dl></section>
+</div>
+<section class="card" aria-labelledby="f7" style="padding:16px 18px;display:flex;flex-direction:column;gap:10px"><h2 id="f7" style="margin:0;font-size:15px;font-weight:800">What a screen reader hears</h2>
+<div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px">
+<div style="border:1.5px dashed var(--line2);border-radius:10px;padding:10px 12px;display:flex;flex-direction:column;gap:4px"><span class="eye">aria-live=polite · matrix loaded</span><span style="font-size:12.5px">"[C-1] reaches 4 chapters, 6 passages, 4 exercises, 4 answer keys and solutions, 1 learning objective, 1 transcript and 5 renditions. 1 Kids transcript link not recorded."</span></div>
+<div style="border:1.5px dashed var(--line2);border-radius:10px;padding:10px 12px;display:flex;flex-direction:column;gap:4px"><span class="eye">aria-live=polite · cell focused</span><span style="font-size:12.5px">"Expert, passages: 3 affected, §[4.1], §[4.3], §[6.2]. Press Enter to open."</span></div>
+<div style="border:1.5px dashed var(--line2);border-radius:10px;padding:10px 12px;display:flex;flex-direction:column;gap:4px"><span class="eye">aria-live=polite · marked reviewed</span><span style="font-size:12.5px">"§[3.2] reviewed. 6 of 6 passages reviewed. Opening [Sol 4.1-b]."</span></div>
+<div style="border:1.5px dashed var(--line2);border-radius:10px;padding:10px 12px;display:flex;flex-direction:column;gap:4px"><span class="eye">Publish focused · blocked</span><span style="font-size:12.5px">"Publish Release 4, dimmed. Blocked, because: the editorial hold is on; [Sol 4.1-b] is not reviewed; [Ex 3.2-a] is not reviewed; [Fig 3.2] has no alternative text."</span></div>
+<div style="border:1.5px dashed var(--neg);border-radius:10px;padding:10px 12px;display:flex;flex-direction:column;gap:4px"><span class="eye">role=alert · read failed</span><span style="font-size:12.5px">"Couldn't load the impact matrix. Nothing was changed. Try again."</span></div>
+<div style="border:1.5px dashed var(--line2);border-radius:10px;padding:10px 12px;display:flex;flex-direction:column;gap:4px"><span class="eye">aria-live=polite · checks run</span><span style="font-size:12.5px">"Checks finished. 1 fail, 1 review, 1 not recorded. Kids, Beginner and Expert."</span></div>
+</div></section>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"dark":{"editor":"boolean","default":false},"$preview":{"width":1440,"height":860}}'>
+class Component extends DCLogic {
+renderVals() {
+const d = !!this.props.dark;
+const L = '--bg:#f4f3f7;--card:#fff;--raised:#faf9fc;--ink:#18181b;--body:#3f3a47;--mut:#6b6577;--line:#ececf1;--line2:#d6d3df;--vio:#7c3aed;--vdeep:#6d28d9;--lav:#f4f0fe;--lavE:#ddd0fb;--chip:#f4f3f7;--pos:#047857;--posT:rgba(4,120,87,.09);--neg:#b91c1c;--negT:#fef2f2;--negE:#fecaca;--ambF:#fdf3cf;--ambT:#92400e;--ambE:#e0b43a;';
+const D = '--bg:#0b1220;--card:#111827;--raised:#1f2937;--ink:#e5e7eb;--body:#d1d5db;--mut:#9ca3af;--line:#374151;--line2:#4b5563;--vio:#a78bfa;--vdeep:#c4b5fd;--lav:rgba(167,139,250,.14);--lavE:rgba(167,139,250,.45);--chip:#1f2937;--pos:#34d399;--posT:rgba(52,211,153,.12);--neg:#f87171;--negT:rgba(248,113,113,.1);--negE:rgba(248,113,113,.4);--ambF:rgba(252,211,77,.12);--ambT:#fcd34d;--ambE:rgba(252,211,77,.45);color-scheme:dark;';
+const s = d ? 'D' : '';
+return {
+rootSt: (d ? D : L) + 'width:1440px;height:860px;display:flex;flex-direction:column;gap:18px;padding:32px 40px',
+p1: d ? 'PCE01D.dc.html' : 'Main.dc.html', p2: 'PCE02' + s + '.dc.html', p3: 'PCE03' + s + '.dc.html', p4: 'PCE04' + s + '.dc.html', p5: 'PCE05' + s + '.dc.html'
+};
+}
+}
+</script>
+</body>
+</html>

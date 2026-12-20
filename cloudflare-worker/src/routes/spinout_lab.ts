@@ -59,6 +59,7 @@ import {
 } from '../services/spinoutLabCatalog';
 import { beginLab, getLabState, leaveLab } from '../services/labLifecycle';
 import { bindingKey } from '../util/schemaBootstrap';
+import { cohortWithdrawEvents } from '../services/applicationDecisionEvents';
 // Re-export so existing external imports of these names from this
 // module keep working unchanged.
 export { MILESTONES, VALID_MILESTONE_KEYS, weekMet, unlockedFeaturesThrough };
@@ -611,6 +612,8 @@ spinoutLab.post('/apply/withdraw', async (c) => {
                              WHERE ca.application_id = spinout_applications.id
                                AND ca.status IN ('approved', 'activated', 'rejected'))`,
       ).bind(app.id, user.id),
+      // D10429: one event per pool row the withdrawal below moves, same guard.
+      cohortWithdrawEvents(c.env.DB, { applicationId: app.id, actor: `user:${user.id}` }),
       c.env.DB.prepare(
         `UPDATE cohort_applicants SET status = 'withdrawn', decided_at = datetime('now'), decided_by = ?
           WHERE application_id = ? AND status IN ('pending', 'waitlisted')
@@ -1067,10 +1070,10 @@ spinoutLab.get('/fund-metrics', async (c) => {
       let portfolio = unavailablePortfolio('read_failed');
       try {
         const positions = await c.env.DB.prepare(
-          `SELECT id, project_id, invested_amount, position_date FROM portfolio_positions WHERE fund_id = ?`,
+          `SELECT id, project_id, invested_amount_minor, currency, position_date FROM portfolio_positions WHERE fund_id = ?`,
         ).bind(row.id).all<import('../services/spinoutFundMetrics').PositionRow>();
         const marks = await c.env.DB.prepare(
-          `SELECT id, project_id, as_of_date, fmv FROM portfolio_marks WHERE fund_id = ?`,
+          `SELECT id, project_id, as_of_date, fmv_minor, currency, supersedes_mark_id FROM portfolio_marks WHERE fund_id = ?`,
         ).bind(row.id).all<import('../services/spinoutFundMetrics').MarkRow>();
         portfolio = summarizePortfolio(positions.results ?? [], marks.results ?? []);
       } catch { /* portfolio tables absent: stays read_failed */ }

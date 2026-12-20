@@ -22,7 +22,7 @@ import {
 } from './newDeckModel';
 import {
   ACCEPT_ALL_PRESENT, ACCEPT_LINE, ACCEPT_THEME_LINE, ALREADY_KEPT, FAST_LINE, FAST_UNREAD, KIT_UNREAD, LEFT_OUT, NOTHING_TICKED, PROPOSED, REVIEW_TITLE, SAVED_LINE,
-  SAVED_THEMED_LINE, THEME_FAILED,
+  SAVED_THEMED_LINE, THEME_FAILED, LOCKS_KEPT_TITLE,
   acceptBody, buildingLine, defaultTicks, flipTick, freshnessRows, imageAsk, imagesHold, imagesOffer, keptAlready, leftOut, readableOverlay, readyLine, reviewCards,
   themeChoices, themePick, themeToWrite,
 } from './oneClickModel';
@@ -411,7 +411,8 @@ export function ProposalReview({ projectId, q = '', proposal: given, items = [],
       }
       onSaved?.(deck);
       if (present && !themeFailed) { navigate(presentHref(projectId, deck.id)); return; }
-      setSaved({ deck, themeFailed, cardsVersion });
+      // D8770-p4 (#8770): a template's theme was applied on save; each locked brand-kit part it kept is listed.
+      setSaved({ deck, themeFailed, cardsVersion, locksKept: Array.isArray(r?.brand_locks_kept) ? r.brand_locks_kept : [] });
     } catch (e) { if (refused(e)) reportError('pitch-review:accept', e); } finally { setBusy(null); }
   };
 
@@ -427,6 +428,14 @@ export function ProposalReview({ projectId, q = '', proposal: given, items = [],
           {saved.cardsVersion != null ? SAVED_THEMED_LINE(saved.cardsVersion, saved.deck.version ?? '?') : SAVED_LINE(saved.deck.version ?? '?')}
         </span>
         {saved.themeFailed ? <span role="alert" className={MUTED} data-testid="pitch-review-theme-failed">{THEME_FAILED}</span> : null}
+        {saved.locksKept?.length ? (
+          <div data-testid="pitch-review-locks-kept">
+            <span className={`text-[13px] font-bold ${INK}`}>{LOCKS_KEPT_TITLE}</span>
+            <ul className={`mt-1 list-disc pl-5 ${MUTED}`}>
+              {saved.locksKept.map((k) => <li key={k.part} data-part={k.part}>{k.line}</li>)}
+            </ul>
+          </div>
+        ) : null}
         <span className="flex flex-wrap gap-2">
           <Link to={presentHref(projectId, saved.deck.id)} className={PRIMARY} data-testid="pitch-review-present">Present</Link>
           <Link to={`${EDIT_PATH}${q}`} className={GHOST} data-testid="pitch-review-edit">Open in the editor ›</Link>

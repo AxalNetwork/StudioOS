@@ -13,7 +13,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { MemoryRouter } from 'react-router-dom';
 import FundPage, { fundHandoffs, periodIssue } from '../src/pages/FundPage.jsx';
 import { fundFactsEditHref } from '../src/pages/admin/fundAdmin/fundAdminModel.js';
-import { page } from './fund_reports_d631.test.mjs';
+import { page } from './_fund_reports_d631_fixture.mjs';
 import { tagHolding } from './_tagHolding.mjs';
 
 const ready = (data) => ({ loading: false, error: null, data, reload() {} });

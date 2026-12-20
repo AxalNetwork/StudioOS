@@ -21,6 +21,7 @@
 import { formatMinor, majorToMinor, currencyCode } from '../../../lib/money.js';
 import { dealStage } from '../../../lib/dealFlow.js';
 import { AGREEMENT_STATES } from '../../../lib/contractLifecycle.js';
+import { closingStateOf, outstandingOn } from './closingWorkspaceModel.js';
 
 /** A read that has not answered yet. */
 export const LOADING = Object.freeze({ state: 'loading' });
@@ -52,16 +53,23 @@ export const WAITS_ON_OVERVIEW = Object.freeze([
 ]);
 
 /**
- * An envelope's status in the agreement lifecycle's words. `completed` is the
- * only status that is Executed. `declined` has no lifecycle state, so it
- * keeps its own word, as Closings does (D4811 part 22).
+ * An envelope's status in the agreement lifecycle's words, through the one status mapping (D10459,
+ * `closingWorkspaceModel.js`). `completed` is the only status that is Executed. A rejection keeps its own word,
+ * Declined, as Closings does (D4811 part 22), in both stored spellings; `void` and `voided` are Voided;
+ * `partially_signed` is Partly signed. A status the mapping does not know keeps this list's word, Not recorded
+ * (#5796), and is never read as Sent.
  */
-const PAPER_KEY = Object.freeze({ completed: 'executed', sent: 'sent', draft: 'prepared', voided: 'voided' });
+const PAPER_WORD = Object.freeze({
+  executed: AGREEMENT_STATES.executed.label,
+  sent: AGREEMENT_STATES.sent.label,
+  partly_signed: 'Partly signed',
+  draft: AGREEMENT_STATES.prepared.label,
+  void: AGREEMENT_STATES.voided.label,
+  rejected: 'Declined',
+  unrecognised: 'Not recorded',
+});
 export function paperWord(status) {
-  const key = PAPER_KEY[status];
-  if (key) return AGREEMENT_STATES[key].label;
-  if (status === 'declined') return 'Declined';
-  return 'Not recorded';
+  return PAPER_WORD[closingStateOf({ status })];
 }
 
 const figure = (state, extra = {}) => ({ state, value: null, text: null, reason: null, ...extra });
@@ -87,18 +95,16 @@ export function closingDeals(dealsRead) {
 }
 
 /**
- * Signatures still to come on one set of envelopes: only paper out for
- * signature (`sent`) has signatures outstanding. An envelope that records no
+ * Signatures still to come on one set of envelopes: the unsigned recipients on paper out for signature, sent or
+ * partly signed (D10459). Executed, rejected and void paper adds none. An awaiting envelope that records no
  * recipient cannot be counted and is reported apart, never folded in.
  */
 export function outstandingOf(envelopes) {
   let outstanding = 0; let unrecorded = 0;
   for (const e of envelopes) {
-    if (e.status !== 'sent') continue;
-    const need = Number(e.recipient_count);
-    const got = Number(e.signed_count);
-    if (!Number.isFinite(need) || need <= 0) { unrecorded += 1; continue; }
-    outstanding += Math.max(0, need - (Number.isFinite(got) ? got : 0));
+    const o = outstandingOn(e);
+    if (!o.counted) { unrecorded += 1; continue; }
+    outstanding += o.outstanding;
   }
   return { outstanding, unrecorded };
 }

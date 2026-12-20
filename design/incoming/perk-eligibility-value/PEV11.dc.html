@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Perks · Accessibility and data contracts</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:var(--vt)}a:hover{color:var(--ink)}
+.r{--bg:#f4f3f7;--card:#fff;--raised:#f8f7fb;--ink:#18181b;--mu:#625d6b;--hair:#ececf1;--hair2:#d6d3df;--vt:#6d28d9;--lav:#f4f0fe;--lavE:#ddd2fb;--amT:#92400e;--amBg:#fffbeb;--amD:#d97706;font:13px/1.45 'Space Grotesk',system-ui,sans-serif;color:var(--ink);background:var(--bg);box-sizing:border-box;overflow:hidden;position:relative}
+.r *{box-sizing:border-box}.mo{font-family:'Roboto Mono',monospace;font-variant-numeric:tabular-nums}.mu{color:var(--mu)}.nw{white-space:nowrap}
+.eye{font:700 10.5px 'Roboto Mono',monospace;letter-spacing:.08em;text-transform:uppercase;color:var(--mu)}.card{background:var(--card);border:1px solid var(--hair);border-radius:12px}
+.mk{font:700 10.5px 'Roboto Mono',monospace;color:var(--vt);border:1.5px dashed var(--vt);border-radius:6px;padding:1px 6px;white-space:nowrap}.fq{font:700 10.5px 'Roboto Mono',monospace;color:var(--amT);background:var(--amBg);border:1.5px solid var(--amD);border-radius:6px;padding:1px 6px;white-space:nowrap}
+ol,ul{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:4px;font-size:12.5px}h2{margin:0;font-size:14px;font-weight:800}.lv{border:1px dashed var(--hair2);border-radius:8px;padding:6px 10px;font-size:12px}
+</style>
+</helmet>
+<div class="r" style="width:1440px;height:880px;padding:30px;display:flex;flex-direction:column;gap:16px">
+<div><span class="eye">Perks · #10646</span><h1 style="margin:2px 0 0;font-size:24px;font-weight:800;letter-spacing:-.02em">Focus order, keyboard, screen reader and data contracts</h1><p class="mu" style="margin:2px 0 0">Applies to every board, light and dark, 1440 and 390. Boards: <a href="Main.dc.html">PEV-01</a> · <a href="PEV02.dc.html">02</a> · <a href="PEV03.dc.html">03</a> · <a href="PEV04.dc.html">04</a> · <a href="PEV05.dc.html">05</a> · <a href="PEV06.dc.html">06</a> · <a href="PEV07.dc.html">07</a> · <a href="PEV08.dc.html">08</a> · <a href="PEV09.dc.html">09</a> · <a href="PEV10.dc.html">10</a></p></div>
+<div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px">
+<section class="card" style="padding:14px 16px;display:flex;flex-direction:column;gap:8px"><h2>Focus order · founder</h2>
+<ol>
+<li><b>PEV-01</b> search → notifications → account → sidebar → Grow / Perks crumb → Open My perks → Marketplace, My perks tabs → See the four figures → Everything, What I can claim, No credits needed → each card’s link, then its action, left to right, row by row.</li>
+<li><b>PEV-02</b> crumb → Back to Marketplace → checklist rows (the exclusion checkbox) → terms source link → Activate offer → See the states.</li>
+<li><b>PEV-03</b> status message (read on arrival) → Copy code → Copy [Provider H] link → Confirm usage in My perks.</li>
+<li><b>PEV-04</b> tabs → each claim row’s action → form: used, from, to, the two Unknown checkboxes, statement → Send for verification → Request a correction.</li>
+<li><b>PEV-05</b> focus moves into the sheet heading; Close → radios → correct value → why → evidence → Cancel → Send to review. Tab stays in the sheet.</li>
+</ol></section>
+<section class="card" style="padding:14px 16px;display:flex;flex-direction:column;gap:8px"><h2>Focus order · reviewer and phone</h2>
+<ol>
+<li><b>PEV-06</b> sidebar (Admin) → Programs / Perks → program tabs → expiry notice link → terms table actions top to bottom → use claims actions.</li>
+<li><b>PEV-07</b> sheet heading → Close → table is read, not tabbed → Pause promotion now → Cancel → Verify v4 terms.</li>
+<li><b>PEV-08</b> tabs → in Perk queue link; the bars are hidden from screen readers, the table carries the data.</li>
+<li><b>PEV-10</b> menu → title → Eadwyn → content top to bottom → sticky Activate offer last. Every target is 44 px or more.</li>
+</ol>
+<h2 style="margin-top:6px">Keyboard</h2>
+<ul><li>Tab and Shift+Tab move; Enter or Space acts.</li><li>Escape closes a sheet and returns focus to the button that opened it (Request a correction, Open source).</li><li>Arrow keys move within a radio group and the tab strips.</li><li>A blocked button is skipped by Tab; its reason is in the card text and read through aria-describedby when the card is read.</li></ul></section>
+<section class="card" style="padding:14px 16px;display:flex;flex-direction:column;gap:8px"><h2>Screen-reader feedback · aria-live</h2>
+<div class="lv"><span class="eye">polite · activate</span><div>“Activated under terms v2. Code issued. Nothing counts as savings until your use is verified.”</div></div>
+<div class="lv"><span class="eye">polite · usage sent</span><div>“Usage sent for verification. Avoided expense recorded as Unknown.”</div></div>
+<div class="lv"><span class="eye">polite · correction</span><div>“Correction sent to review. Verified use stays [$1,200], marked Disputed.”</div></div>
+<div class="lv"><span class="eye">polite · loading, stale</span><div>“Loading offers and your eligibility.” · “Stale: read 40 minutes ago.”</div></div>
+<div class="lv"><span class="eye">assertive · unavailable</span><div>“My perks could not be read. Nothing shown is a zero. Retry.”</div></div>
+<div class="lv"><span class="eye">polite · reviewer</span><div>“Terms v4 verified. 2 offers promoted under v4. 7 claims keep v3.”</div></div></section>
+<section class="card" style="padding:14px 16px;display:flex;flex-direction:column;gap:8px;grid-column:span 2"><h2>Missing data contracts · not on main</h2>
+<p class="mu" style="margin:0;font-size:12.5px">Main has <span class="mo">perks</span> (offer, value, end date, claim cap, review state), <span class="mo">perk_claims</span> (issued, redeemed, expired, revoked; one per founder and perk) and the credit ledger, under <span class="mo">/api/perks</span>. Owned by #10646, after #10612’s data boundaries:</p>
+<ul>
+<li><span class="mk">◇ terms version</span> per offer: region, plan, eligibility, usage window, source, cap, exclusions, reviewer, verified at, valid until, superseded by.</li>
+<li><span class="mk">◇ eligibility check</span> per venture and terms version: each requirement Met, Not met or Not recorded, with where the fact came from.</li>
+<li><span class="mk">◇ claim keeps its terms version</span> and usage window.</li>
+<li><span class="mk">◇ usage confirmation</span>: used, period, avoided expense or Unknown, expiry or Unknown, evidence; reviewer verification kept apart from redemption.</li>
+<li><span class="mk">◇ correction request</span>: field, asked value, reason, Disputed until decided; routed to the Perk queue.</li>
+<li><span class="mk">◇ source expiry</span> read: sources expiring with their affected offers and claims; Unreadable kept distinct from Unavailable.</li>
+<li><span class="mk">◇ weekly outcome snapshot</span> for the synthetic pilot: invited, eligible, activated, verified, Unknown cost and expiry, disputed.</li>
+</ul></section>
+<section class="card" style="padding:14px 16px;display:flex;flex-direction:column;gap:8px"><h2>Owner questions · option A drawn</h2>
+<ul>
+<li><span class="fq">⚑ 1</span> When a provider revises its terms, does an activated claim keep the version it was activated under? <b>A (drawn):</b> yes; new activations use the new version. B: move every claim to the new version.</li>
+<li><span class="fq">⚑ 2</span> Who records actual avoided expense? <b>A (drawn):</b> the founder states it or says Unknown; a reviewer verifies it. B: only a reviewer enters it.</li>
+<li><span class="fq">⚑ 3</span> A duplicate redemption: once per venture or once per founder? <b>A (drawn):</b> once per venture. Main today allows one claim per founder and perk.</li>
+</ul></section>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":880}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

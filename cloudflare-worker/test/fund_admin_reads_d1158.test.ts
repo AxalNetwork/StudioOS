@@ -56,6 +56,10 @@ function seeded() {
   const db = freshDb();
   for (const t of ['fund_distributions', 'lp_applications']) db.exec(tableFromBaseline(BASELINE, t).replace(/\s+REFERENCES\s+\w+\s*\([^)]*\)/gi, ''));
   db.exec('ALTER TABLE limited_partners ADD COLUMN lp_type TEXT;');
+  // D10462: 6238's amendments store, which the fund's performance read joins for withdrawn calls.
+  for (const stmt of splitStatements(read('cloudflare-worker/sql/migrations/202611152336_6238_capital_call_amendments.sql'))) {
+    if (/CREATE TABLE IF NOT EXISTS fund_capital_call_amendments /.test(stmt)) db.exec(stmt.replace(/\s+REFERENCES\s+\w+\s*\([^)]*\)/gi, ''));
+  }
   // 478's two stores this read joins; its catalog stub and triggers are not needed here.
   for (const stmt of splitStatements(read('cloudflare-worker/sql/migrations/478_fund_notices_booklets.sql'))) {
     if (/^\s*(--[^\n]*\n\s*)*CREATE TABLE IF NOT EXISTS (legal_notices|fund_subscription_booklets) /.test(stmt)) db.exec(stmt.replace(/\s+REFERENCES\s+\w+\s*\([^)]*\)/gi, ''));

@@ -41,13 +41,15 @@ export default function FounderWorkspacePage({ page = 'validate', children, hide
   const [refreshKey, setRefreshKey] = useState(0);
 
   return (
-    <main className="founder-workspace" data-testid={`founder-workspace-${key}`}>
+    // D9863 (#9863): the frame is a `div` and its title a `p`. The app shell already holds the one `<main>`,
+    // and every page this frame wraps heads its own content with the page's one `<h1>` (D593).
+    <div className="founder-workspace" data-testid={`founder-workspace-${key}`}>
       <div className="founder-frame">
         {!hideHeader && (
           <header className="founder-head">
             <div>
               <div className="founder-kicker">Founder / {key}</div>
-              <h1 className="founder-title" data-testid={`heading-founder-${key}`}>{meta.title}</h1>
+              <p className="founder-title" data-testid={`heading-founder-${key}`}>{meta.title}</p>
               <p className="founder-subtitle">{meta.description}</p>
             </div>
             <div className="founder-badges">
@@ -72,6 +74,6 @@ export default function FounderWorkspacePage({ page = 'validate', children, hide
           <Sprout size={12} /> Founder workspace. Existing access, permissions, and source records govern every value shown.
         </footer>
       </div>
-    </main>
+    </div>
   );
 }

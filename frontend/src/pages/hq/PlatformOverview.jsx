@@ -387,7 +387,8 @@ export function CoreSystems({ data, sigs, rows, now, observedAt, UNAVAILABLE }) 
           <KV k="Cloudflare Queue">{row('cf_queue') ? <Status s={row('cf_queue').state} /> : <Unrecorded />}</KV>
           <KV k="Detected incidents">{det?.available ? <a href="#hq-incidents" className={`underline ${FOCUS}`} data-testid="hq-detected-count">{det.items.length}</a> : <Unrecorded reason={det?.reason} />}</KV>
           <CapacityOverviewRow KV={KV} linkClass={FOCUS} />
-          <KV k="Published status incidents">{incidents?.available ? `${incidents.count} · last ${incidents.window_days} d` : <Unrecorded reason={incidents?.reason}>Unreadable</Unrecorded>}</KV>
+          {/* D9785 (#9785), PL-21 A: the row links the Incidents console; the count is the summary's, labelled as entered by hand. */}
+          <KV k={<Link to="/admin/platform/incidents" className={`font-bold underline ${FOCUS}`} data-testid="hq-incidents-row">Published incidents ›</Link>}>{incidents?.available ? `${incidents.count} in ${incidents.window_days} days, entered by hand` : <Unrecorded reason={incidents?.reason}>Unreadable</Unrecorded>}</KV>
         </>
       ),
       footer: (

@@ -29,7 +29,9 @@ export const SOCIALS = [
  *   compact  — compact inline byline variant for article reader (default false)
  *   userId   — numeric user ID for profile link (compact variant)
  */
-export default function AuthorCard({ author, compact = false, userId = null }) {
+export default function AuthorCard({ author, compact = false, userId = null, nameAs = 'h1' }) {
+  // D9863 (#9863): a preview inside another page passes `nameAs="p"`, so the page keeps its one `<h1>`.
+  const Name = nameAs;
   if (!author) return null;
 
   const activeSocials = SOCIALS.filter(({ key }) => author.socials?.[key]);
@@ -100,9 +102,9 @@ export default function AuthorCard({ author, compact = false, userId = null }) {
       <div className="flex-1 min-w-0">
         <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
           {author.name && (
-            <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-50 tracking-tight">
+            <Name className="text-2xl font-bold text-slate-900 dark:text-slate-50 tracking-tight" data-testid="author-card-name">
               {author.name}
-            </h1>
+            </Name>
           )}
           {author.headline && (
             <span className="text-base text-slate-500 dark:text-slate-400">{author.headline}</span>

@@ -276,3 +276,16 @@ test('D9670: reads write nothing, refresh nothing and call no provider', async (
   assert.equal(calls, 0, 'no provider or token call');
   assert.deepEqual([count(), integrations(), (w.db.prepare('SELECT total_changes() AS n').get() as any).n], before, 'no row written or changed');
 });
+
+test('D5836 part 2: each item names the revision it corrected, so a reader can step back and forward', async () => {
+  const w = await figuresWorld();
+  const latest = (await get(w.env, `/api/financial-statements/${FIG}?report=profit_and_loss`, FOUNDER)).body.items.find((s: any) => s.requested.start === '2026-04-01');
+  assert.deepEqual([latest.uid, latest.supersedes, latest.superseded_by], [w.q2b.uid, w.q2.uid, null]);
+  const back = (await get(w.env, `/api/financial-statements/${FIG}/revisions/${latest.supersedes}`, COFOUNDER)).body.item;
+  assert.deepEqual([back.uid, back.revision, back.supersedes, back.superseded_by], [w.q2.uid, 1, null, w.q2b.uid]);
+  const single = (await get(w.env, `/api/financial-statements/${FIG}/revisions/${w.zero.uid}`, FOUNDER)).body.item;
+  assert.equal(single.supersedes, null, 'a first revision corrected nothing');
+  // Another venture's chain never leaks in: the main fixture's correction points only at its own first revision.
+  const main = (await get(w.env, `/api/financial-statements/${PROJECT}?report=balance_sheet`, FOUNDER)).body.items[0];
+  assert.equal(main.supersedes, w.first.uid);
+});

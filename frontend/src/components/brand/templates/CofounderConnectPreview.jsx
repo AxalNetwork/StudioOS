@@ -52,11 +52,11 @@ export default function CofounderConnectPreview({ data = {} }) {
             <span style={{ width: 7, height: 7, borderRadius: '50%', background: paletteAccent, boxShadow: `0 0 0 3px ${paletteAccent}33` }} />
             A letter from the founder
           </div>
-          <h1 style={{ fontFamily: SERIF, fontWeight: 400, fontSize: 38, lineHeight: 1.04, letterSpacing: '-.02em', margin: '14px 0 14px', maxWidth: '22ch' }}>
+          <p style={{ fontFamily: SERIF, fontWeight: 400, fontSize: 38, lineHeight: 1.04, letterSpacing: '-.02em', margin: '14px 0 14px', maxWidth: '22ch' }}>
             {headline.includes(brandName)
               ? <>{headline.split(brandName)[0]}<em style={{ fontStyle: 'italic', color: paletteAccent }}>{brandName}</em>{headline.split(brandName)[1]}</>
               : headline}
-          </h1>
+          </p>
           <p style={{ fontSize: 12.5, maxWidth: '58ch', margin: '0 0 8px' }}>{subheadline}</p>
           <p style={{ fontSize: 11, opacity: 0.72, maxWidth: '58ch', margin: '0 0 16px' }}>
             Not a hire. Not a contractor. A co-founder. Someone who wants their name on the thing.

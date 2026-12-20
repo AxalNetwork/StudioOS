@@ -77,7 +77,7 @@ export default function CustomerAudiencePreview({ data = {} }) {
 
         <div style={{ display: 'grid', gridTemplateColumns: '1.25fr 1fr', gap: 32, alignItems: 'start' }}>
           <div>
-            <h1 style={{ fontFamily: SERIF, fontWeight: 400, fontSize: 30, lineHeight: 1.08, letterSpacing: '-.015em', margin: 0 }}>{active.headline || headline}</h1>
+            <p style={{ fontFamily: SERIF, fontWeight: 400, fontSize: 30, lineHeight: 1.08, letterSpacing: '-.015em', margin: 0 }}>{active.headline || headline}</p>
             <p style={{ fontSize: 10.5, color: muted, lineHeight: 1.7, margin: '12px 0 0', maxWidth: 340 }}>{active.subhead || subheadline}</p>
             <div style={{ display: 'flex', gap: 8, marginTop: 18 }}>
               <span style={{ padding: '9px 17px', borderRadius: 8, background: paletteAccent, color: '#fff', fontSize: 10, fontWeight: 800 }}>{ctaText}</span>
