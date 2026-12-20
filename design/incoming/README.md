@@ -2960,6 +2960,19 @@ None is built yet. Names, figures and dates are sample content.
 
 Violet dashed ◇ tags mark values the platform does not record yet (runs now, why the next task is not starting, what live runs have reserved, the per-run ceiling as a team sees it, a request's plan title, teams at the HQ ceiling); the build hides them until the Worker reads them. Every person, agent, team and figure is bracketed sample content. None is built yet.
 
+## Landed 2026-12-15 — Public site, Grow From X and Distribution canvases (#6977, #6978, #6980, #6981, #8816, #6105)
+
+Redrawn on 2026-12-15 from the updated Claude Design prompts S26 posted on each brief on 2026-12-13, and approved by the owner the same day in S01's session. Each is a small project in its own folder: `Main.dc.html` is its first board, the other boards sit beside it, and `canvas.json` holds the board titles and a note.
+
+- **`public-site-home/`**: HP-01 (`Main.dc.html`) with `HP-02` to `HP-09`. The homepage, header, mobile menu and footer (#6977, D6977). The other public-site canvases take their header and footer from here.
+- **`public-site-audiences/`**: AXW-01 (`Main.dc.html`) with `AXW-02` to `AXW-11`. The five audience pages and the investor versus LP entry (#6978, D6978).
+- **`public-site-platform/`**: SITE-01 (`Main.dc.html`) with `SITE-02` to `SITE-08` and `SITE-03B`. The Platform page, Eadwyn's first screens and Request a walkthrough (#6980, D6980).
+- **`public-site-network-lists/`**: WS-01 (`Main.dc.html`) with `WS-02` to `WS-09`. The Network hub, directory, circles, jobs and articles, with their empty states (#6981, D6981).
+- **`grow-v2-from-x/`**: X1·A (`Main.dc.html`) with `X1-B` to `X5`. A reconstruction of the lost X1–X5 export for Grow's From X (#8816, D8816).
+- **`grow-v2-distribution/`**: DS1 (`Main.dc.html`) with `DS2` to `DS13` on the DS page and the MK gap boards (`MK1` to `MK16`) on the MK page. A reconstruction of Grow's Distribution canvas (#6105, D6105).
+
+The images are artifact uploads (`/_blob/…`) copied from `frontend/public/`; no repo file resolves those links, and the build uses the files in `frontend/public/`. None is built yet. Names, figures and dates are sample content.
+
 ## Landed 2026-12-03 — Public Site: Firm, Team and Contact (#6982)
 
 **Approved by the owner on 2026-12-03** as drawn (option A), recorded on #6982. Drawn on 2026-11-16 from the #6982 brief; it supersedes the FIRM and CONTACT views of "Axal VC Website" (D677, D680) and reuses the homepage canvas's site kit (#6977). One pair:
