@@ -8,12 +8,16 @@ decides the readiness requirements members submit (D7677's NRD-08), on the Worke
 `frontend/src/routes/networkIntroOperator.jsx`, under `/hq/network/`. The member side is `../introRequests/`, whose
 kit and words these pages reuse.
 
+The HQ-only `/hq/network/access` route (D10717) lets a Super Admin grant and revoke the two
+kinds independently. The console uses the existing step-up prompt, the HQ Team roster and
+the Worker's grant records. The grant and eligibility fields come from #10743.
+
 <!-- files:begin -->
 <!-- files:end -->
 
 ## The rules for adding here
 
-- **Who may do what is the Worker's.** A Super Admin's named grant (D9067) opens these routes; a page reads none and
+- **Who may do what is the Worker's.** A Super Admin's named grant (D9067) opens the desks; a page reads none and
   guesses none. It shows the Worker's refusal, and after a write the Worker refused for a grant it offers no more writes.
 - **The operator projection only.** The requester's private notes are never in what these pages read, and no page
   has a place to show one.

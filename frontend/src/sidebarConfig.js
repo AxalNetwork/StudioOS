@@ -157,7 +157,9 @@ export const SIDEBAR_GROUPS = {
       // D941 (#2746, #2375 question 1, answer A): Team is /admin/hq-team, and
       // lights on a member's credits and All accounts, which keep their
       // addresses under /admin/accounts.
-      { to: '/admin/hq-team', icon: Users, label: 'Team', match: ['/admin/hq-team', '/admin/accounts/credits', '/admin/accounts/all'] },
+      { to: '/admin/hq-team', icon: Users, label: 'Team',
+        match: ['/admin/hq-team', '/admin/accounts/credits', '/admin/accounts/all', '/hq/network/access'],
+        children: [{ to: '/admin/accounts/all', label: 'All accounts' }, { to: '/hq/network/access', label: 'Network access' }] },
       // Canvas H5. The artboard's own nav puts Revenue straight after
       // Accounts (= Team), which is where it goes here.
       // D938: Billing left the Admin Console for /admin/revenue/billing.

@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Distribution · Channels</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:var(--vt)}a:hover{color:var(--ink)}
+.r{font-family:'Space Grotesk',system-ui,sans-serif;color:var(--ink);background:var(--bg);font-size:13px;line-height:1.45;box-sizing:border-box}.r *{box-sizing:border-box}
+.mo{font-family:'Roboto Mono',monospace;font-variant-numeric:tabular-nums}.eye{font:700 10.5px 'Roboto Mono',monospace;letter-spacing:.08em;text-transform:uppercase;color:var(--mu)}.cap{font:700 11px 'Roboto Mono',monospace;color:var(--mu)}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:32px;padding:0 13px;border-radius:9px;border:1px solid var(--hair2);background:var(--card);color:var(--ink);font:700 12.5px 'Space Grotesk',sans-serif;text-decoration:none;cursor:pointer;white-space:nowrap}
+.btn.p{background:#7c3aed;border-color:#7c3aed;color:#fff}.btn.t{border-color:transparent;background:transparent;color:var(--vt);padding:0 6px}.btn[aria-disabled="true"]{opacity:.55;cursor:not-allowed}
+.tg{display:inline-flex;align-items:center;gap:5px;padding:1px 8px;border-radius:999px;font-size:11px;font-weight:700;border:1px solid var(--hair2);white-space:nowrap;background:var(--raised);color:var(--ink)}
+.tg.ok{color:var(--pos);background:var(--posBg);border-color:var(--posE)}.tg.am{color:var(--amT);background:var(--amBg);border-color:var(--amE)}.tg.bad{color:var(--neg);background:var(--negBg);border-color:var(--negE)}.tg.vi{color:var(--vt);background:var(--lav);border-color:var(--lavE)}.tg.nc{border-style:dashed;background:transparent;color:var(--mu)}
+.nr{color:var(--mu);font-style:italic}.mu{color:var(--mu)}
+.dia{font:700 10.5px 'Roboto Mono',monospace;color:var(--vt);border:1.5px dashed #7c3aed;border-radius:6px;padding:1px 6px;white-space:nowrap}.q{font:700 10.5px 'Roboto Mono',monospace;color:var(--amT);background:var(--amBg);border:1.5px solid var(--amD);border-radius:6px;padding:1px 6px;white-space:nowrap}
+.card{background:var(--card);border:1px solid var(--hair);border-radius:12px;padding:14px 16px;display:flex;flex-direction:column;gap:10px;min-width:0}.card h2,.card h3{margin:0;font-size:14px;font-weight:800}
+.nt{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border-radius:10px;font-size:12.5px;border:1px solid var(--hair);background:var(--raised)}.nt.am{background:var(--amBg);border-color:var(--amE);color:var(--amT)}.nt.rd{background:var(--negBg);border-color:var(--negE);color:var(--neg)}
+.ic{width:20px;height:20px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-weight:800;font-size:11px;flex:none;border:1.5px solid currentColor}
+table{border-collapse:collapse;width:100%}th{text-align:left;font-size:11px;color:var(--mu);font-weight:700;padding:7px 10px;border-bottom:1px solid var(--hair)}td{padding:9px 10px;border-bottom:1px solid var(--hair);font-size:12.5px;vertical-align:middle}
+.sd a{display:flex;align-items:center;min-height:32px;padding:0 12px;margin:0 8px;border-radius:9px;font-weight:600;color:var(--ink);text-decoration:none}.sd .g a{min-height:28px;font-size:12.5px;color:var(--mu);margin:0}.sd a[aria-current]{background:var(--lav);color:var(--vt);font-weight:800}
+.tabs{display:flex;gap:20px;border-bottom:1px solid var(--hair)}.tabs a{padding:8px 0 9px;font-weight:600;color:var(--mu);text-decoration:none;border-bottom:2px solid transparent;margin-bottom:-1px}.tabs a[aria-current]{color:var(--ink);font-weight:800;border-color:#7c3aed}
+.ref{border:1.5px dashed var(--hair2);border-radius:12px;background:var(--raised);color:var(--mu);padding:14px 16px}.sk{background:var(--skel);border-radius:6px}
+.cn{border:1px solid var(--hair);border-radius:10px;padding:10px 12px;display:flex;flex-direction:column;gap:6px;background:var(--card)}
+</style>
+</helmet>
+<div class="r" style="--bg:#f4f3f7;--card:#ffffff;--raised:#f8f7fb;--ink:#18181b;--mu:#6b6577;--hair:#ececf1;--hair2:#d6d3df;--vi:#7c3aed;--vt:#6d28d9;--lav:#f4f0fe;--lavE:#ddd2fb;--pos:#047857;--posBg:#ecfdf5;--posE:#a7f3d0;--neg:#b91c1c;--negBg:#fef2f2;--negE:#fecaca;--amT:#92400e;--amBg:#fffbeb;--amE:#fcd34d;--amD:#d97706;--skel:#ececf1;width:1440px;height:1080px;overflow:hidden;display:grid;grid-template-columns:200px minmax(0,1fr) 44px">
+<aside class="sd" style="background:var(--card);border-right:1px solid var(--hair);padding:14px 0;display:flex;flex-direction:column;gap:2px">
+<div style="padding:4px 16px 12px;display:flex;align-items:center;gap:8px;font-weight:800;font-size:14px"><span aria-hidden="true" style="width:20px;height:20px;border-radius:6px;background:#7c3aed"></span>Axal VC</div>
+<div style="padding:0 16px 8px;font-size:12px;font-weight:700">[Venture A]</div>
+<nav aria-label="Workspace" style="display:flex;flex-direction:column;gap:2px"><a href="#">Studio</a><a href="#">Spin-Out Lab</a><a href="#">Validate</a><a href="#">Build</a><a href="#">Raise</a><a href="#" style="font-weight:800">Grow</a>
+<div class="g" style="display:flex;flex-direction:column;gap:1px;margin:2px 8px 0 26px;border-left:1px solid var(--hair);padding-left:6px"><a href="#">Overview</a><a href="#">Focus</a><a href="#">Customers</a><a href="#" aria-current="page">Distribution</a><a href="#">Talent</a><a href="#">Partnerships</a><a href="#">Markets</a><a href="#">Company</a></div>
+<a href="#">Network</a><a href="#">Research</a></nav>
+</aside>
+<div style="display:flex;flex-direction:column;min-width:0">
+<div style="height:52px;flex:none;display:flex;align-items:center;justify-content:space-between;padding:0 30px;background:var(--card);border-bottom:1px solid var(--hair)"><div style="width:280px;height:32px;border:1px solid var(--hair2);border-radius:8px;display:flex;align-items:center;gap:8px;padding:0 10px;color:var(--mu)"><span aria-hidden="true">⌕</span>Search StudioOS</div><span role="img" aria-label="Account" style="width:30px;height:30px;border-radius:50%;background:var(--lav);color:var(--vt);display:inline-flex;align-items:center;justify-content:center;font-weight:800;font-size:11px">FA</span></div>
+<main style="padding:22px 30px;display:flex;flex-direction:column;gap:16px;min-width:0">
+<header style="display:flex;justify-content:space-between;align-items:flex-end;gap:16px">
+<div style="display:flex;flex-direction:column;gap:4px"><span class="eye">Grow · Distribution</span><h1 style="margin:0;font-size:26px;font-weight:800;letter-spacing:-.02em">Distribution</h1><p class="mu" style="margin:0;font-size:13.5px">Reach the customers your validation found, and see what turns into revenue</p></div>
+<div style="display:flex;gap:8px;align-items:center"><button type="button" class="btn t">Publish to…</button><button type="button" class="btn" aria-label="Ask Eadwyn"><span aria-hidden="true" style="width:16px;height:16px;border-radius:5px;background:#7c3aed;color:#fff;font-size:9px;display:inline-flex;align-items:center;justify-content:center">E</span>Ask<span class="tg am">[4] waiting</span></button><a href="DS3.dc.html" class="btn p">New campaign</a></div>
+</header>
+<nav class="tabs" aria-label="Distribution"><a href="Main.dc.html">Overview</a><a href="#" aria-current="page">Channels</a><a href="#">Campaigns</a><a href="DS4.dc.html">Calendar</a><a href="DS5.dc.html">Ads</a><a href="DS6.dc.html">Newsletter</a><a href="DS7.dc.html">Prospects</a><a href="DS8.dc.html">Inbox <span class="tg am" style="margin-left:4px">[4]</span></a><a href="DS9.dc.html">Results</a></nav>
+<section class="card" aria-labelledby="ch" style="padding:0"><div style="display:flex;justify-content:space-between;align-items:center;padding:14px 16px 6px"><h2 id="ch">Channels</h2><button type="button" class="btn">+ Add channel</button></div>
+<table><thead><tr><th scope="col" style="padding-left:16px">Channel</th><th scope="col">State</th><th scope="col">Owner</th><th scope="col">What it’s for</th><th scope="col">Last activity</th><th scope="col">Results this month</th></tr></thead><tbody>
+<tr><td style="padding-left:16px"><b>LinkedIn</b></td><td><span class="tg ok">✓ Active</span></td><td><span aria-hidden="true" style="width:20px;height:20px;border-radius:50%;background:var(--lav);color:var(--vt);display:inline-flex;align-items:center;justify-content:center;font-size:9px;font-weight:800;margin-right:6px;vertical-align:middle">FA</span>[Founder A]</td><td>Founder posts for ops leads</td><td class="mo">[9 Dec]</td><td class="mo">[11] leads</td></tr>
+<tr><td style="padding-left:16px"><b>Newsletter</b></td><td><span class="tg vi">◐ Testing</span></td><td><span aria-hidden="true" style="width:20px;height:20px;border-radius:50%;background:var(--lav);color:var(--vt);display:inline-flex;align-items:center;justify-content:center;font-size:9px;font-weight:800;margin-right:6px;vertical-align:middle">CB</span>[Co-founder B]</td><td>Monthly product notes</td><td class="mo">[1 Dec]</td><td class="mo">[4] leads</td></tr>
+<tr><td style="padding-left:16px"><b>Google Search</b></td><td><span class="tg">‖ Paused</span></td><td><span aria-hidden="true" style="width:20px;height:20px;border-radius:50%;background:var(--lav);color:var(--vt);display:inline-flex;align-items:center;justify-content:center;font-size:9px;font-weight:800;margin-right:6px;vertical-align:middle">FA</span>[Founder A]</td><td>Demo intent keywords</td><td class="mo">[28 Nov]</td><td class="nr">Not recorded: no UTM tag</td></tr>
+</tbody></table></section>
+<section aria-labelledby="cx" style="display:flex;flex-direction:column;gap:10px">
+<div><span id="cx" class="eye">Connections</span><p class="mu" style="margin:4px 0 0;font-size:12.5px">Each card says what Axal VC may do with that account. Connecting and disconnecting ask first, in a dialog.</p></div>
+<div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px">
+<div class="cn"><div style="display:flex;justify-content:space-between"><b>Email</b><span class="tg ok">✓ Connected</span></div><span class="mu" style="font-size:12px">Your mailbox. Send mail you approve from your own mailbox; read replies where it allows.</span><span style="font-size:11.5px">[Founder A’s mailbox]</span><button type="button" class="btn" style="align-self:flex-start">Disconnect</button></div>
+<div class="cn"><div style="display:flex;justify-content:space-between"><b>Mercury</b><span class="tg ok">✓ Connected</span></div><span class="mu" style="font-size:12px">Read spend and results.</span><span class="mo" style="font-size:11px">[Venture A operating]</span><button type="button" class="btn" style="align-self:flex-start">Disconnect</button></div>
+<div class="cn"><div style="display:flex;justify-content:space-between"><b>Lovable sign-ups</b><span class="tg ok">✓ Connected</span></div><span class="mu" style="font-size:12px">Read sign-ups with their UTM tags.</span><button type="button" class="btn" style="align-self:flex-start">Disconnect</button></div>
+<div class="cn"><div style="display:flex;justify-content:space-between"><b>Publish</b><span class="tg nc">○ Not connected</span></div><span class="mu" style="font-size:12px">A draft in your own Beehiiv publication. You press every post.</span><button type="button" class="btn" style="align-self:flex-start">Connect</button></div>
+<div class="cn"><div style="display:flex;justify-content:space-between"><b>WhatsApp</b><span class="tg nc">Interview capture only today</span></div><span class="mu" style="font-size:12px">Records interview notes. It sends nothing.</span></div>
+<div class="cn"><div style="display:flex;justify-content:space-between"><b>Telegram</b><span class="tg nc">Interview capture only today</span></div><span class="mu" style="font-size:12px">Records interview notes. It sends nothing.</span></div>
+<div class="cn"><div style="display:flex;justify-content:space-between"><b>LinkedIn</b><span class="tg am">! Needs approval</span></div><span id="li" class="mu" style="font-size:12px">Needs LinkedIn’s approval before Axal VC can post or message.</span><button type="button" class="btn" aria-disabled="true" aria-describedby="li" style="align-self:flex-start">Connect</button></div>
+<div class="cn"><div style="display:flex;justify-content:space-between;gap:6px"><b>Meta</b><span class="tg nc">Not offered yet</span></div><span class="mu" style="font-size:12px">No connection exists yet. Spend is typed by hand or read from Mercury.</span></div>
+<div class="cn"><div style="display:flex;justify-content:space-between;gap:6px"><b>X</b><span class="tg nc">Not offered yet</span></div><span class="mu" style="font-size:12px">No connection exists yet. Spend is typed by hand or read from Mercury.</span></div>
+<div class="cn"><div style="display:flex;justify-content:space-between;gap:6px"><b>Google Ads · YouTube</b><span class="tg nc">Not offered yet</span></div><span class="mu" style="font-size:12px">No connection exists yet. Spend is typed by hand or read from Mercury.</span></div>
+<div class="cn"><div style="display:flex;justify-content:space-between;gap:6px"><b>TikTok</b><span class="tg nc">Not offered yet</span></div><span class="mu" style="font-size:12px">No connection exists yet. Spend is typed by hand or read from Mercury.</span></div>
+</div>
+<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><span class="cap">Doors</span><a href="#" class="btn">Launch calendar ↗</a><a href="#" class="btn">Landing-page builder ↗</a><a href="#" class="btn">Co-marketing ↗</a></div>
+</section>
+<section aria-label="Channel facts moved from the Overview" style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px">
+<div id="from-mercury" class="ref" role="img" aria-label="Reference frame: From Mercury, not redrawn"><b style="color:var(--ink)">From Mercury</b><div style="font-size:12px">Anchor #from-mercury. The landed part, not redrawn.</div></div>
+<div class="ref" role="img" aria-label="Reference frame: From Facebook, not redrawn"><b style="color:var(--ink)">From Facebook</b><div style="font-size:12px">“Grow v2 From Facebook”, not redrawn.</div></div>
+<div class="ref" role="img" aria-label="Reference frame: From TikTok, not redrawn"><b style="color:var(--ink)">From TikTok</b><div style="font-size:12px">“Grow v2 From TikTok”, not redrawn.</div></div>
+</section>
+<p class="mu" style="margin:0;font-size:12px;display:flex;gap:8px;align-items:center"><span class="q">⚑ Q1 · A: From Mercury, Facebook and TikTok sit on Channels</span>No Mailchimp, Resend or SMS cards.</p>
+</main>
+</div>
+<aside aria-label="Eadwyn" style="background:var(--card);border-left:1px solid var(--hair);display:flex;flex-direction:column;align-items:center;gap:14px;padding-top:12px"><button type="button" aria-label="Open Eadwyn" aria-expanded="false" style="width:28px;height:28px;border-radius:8px;border:0;background:#7c3aed;color:#fff;font:800 13px 'Space Grotesk',sans-serif">E</button><span class="mo mu" aria-hidden="true" style="writing-mode:vertical-rl;font-size:10.5px;letter-spacing:.1em;text-transform:uppercase">Eadwyn</span></aside>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1080}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

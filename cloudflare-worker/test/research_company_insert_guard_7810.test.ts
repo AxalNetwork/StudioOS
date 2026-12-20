@@ -113,7 +113,7 @@ export function checkInserts(files: Record<string, string>) {
     }
     for (const sql of sqls)
       for (const match of sql.matchAll(
-        /\bINSERT\s+(?:OR\s+\w+\s+)?INTO\s+["`\[]?research_company_directory["`\]]?\s*(\([^)]*\))?/gi,
+        /\bINSERT\s+(?:OR\s+\w+\s+)?INTO\s+["`\[]?research_company_directory\b["`\]]?\s*(\([^)]*\))?/gi,
       )) {
         const cols =
           (match[1] || '')
@@ -180,6 +180,14 @@ test('rejects literal, template and constant-built inserts without both source c
     checkInserts({
       'migration.sql':
         "-- INSERT INTO research_company_directory(uid)\nINSERT INTO research_company_directory(uid,source_name,source_license) VALUES('a','b','c');",
+    }),
+    [],
+  );
+  // D7829: a table whose name only starts with research_company_directory is not the directory.
+  assert.deepEqual(
+    checkInserts({
+      'migration.sql':
+        'INSERT INTO research_company_directory_summary (id, computing_since) VALUES (1, ?);',
     }),
     [],
   );

@@ -332,9 +332,13 @@ test('the guard reports how much of the SQL it actually read', () => {
   // headroom rather than just past the new total, since this is a loose
   // growth alarm, not an exact ratchet. D7707 (#7707) reached 600 with the
   // market-intelligence health reads, whose live-row filter must be spliced
-  // in as `${liveRowSql()}` (D538), so it is raised again to 700. D10464
-  // (#10464) reached 700 with the committee's "mine to vote" count and list,
-  // which splice the reviewed `icDecisionScope` predicate (`${scope.sql}`,
+  // in as `${liveRowSql()}` (D538), so it is raised again to 700. D7829 (#7829)
+  // reached 702: the stored directory summary splices the same module-constant
+  // row sets and coverage sums the directory list already used (COUNTED_COMPANIES,
+  // REACHABLE_COMPANIES, sums(), HEADLINE_METRIC; ledgered in
+  // scripts/baselines/sql-prepare/), and main stood at 698, so it is raised to 750.
+  // D10464 (#10464) adds two more with the committee's "mine to vote" count and
+  // list, which splice the reviewed `icDecisionScope` predicate (`${scope.sql}`,
   // ledgered in `routes%2Fic.ts.json`) so the filter runs before LIMIT; 800.
   assert.ok(coverage.read > 3500, `expected most strings read, got ${coverage.read}`);
   assert.ok(coverage.skipped > 0 && coverage.skipped < 800, `unexpected skip count ${coverage.skipped}`);

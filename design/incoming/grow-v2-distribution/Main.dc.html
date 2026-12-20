@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Distribution · Overview</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:var(--vt)}a:hover{color:var(--ink)}
+.r{font-family:'Space Grotesk',system-ui,sans-serif;color:var(--ink);background:var(--bg);font-size:13px;line-height:1.45;box-sizing:border-box}.r *{box-sizing:border-box}
+.mo{font-family:'Roboto Mono',monospace;font-variant-numeric:tabular-nums}.eye{font:700 10.5px 'Roboto Mono',monospace;letter-spacing:.08em;text-transform:uppercase;color:var(--mu)}.cap{font:700 11px 'Roboto Mono',monospace;color:var(--mu)}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:32px;padding:0 13px;border-radius:9px;border:1px solid var(--hair2);background:var(--card);color:var(--ink);font:700 12.5px 'Space Grotesk',sans-serif;text-decoration:none;cursor:pointer;white-space:nowrap}
+.btn.p{background:#7c3aed;border-color:#7c3aed;color:#fff}.btn.t{border-color:transparent;background:transparent;color:var(--vt);padding:0 6px}.btn[aria-disabled="true"]{opacity:.55;cursor:not-allowed}
+.tg{display:inline-flex;align-items:center;gap:5px;padding:1px 8px;border-radius:999px;font-size:11px;font-weight:700;border:1px solid var(--hair2);white-space:nowrap;background:var(--raised);color:var(--ink)}
+.tg.ok{color:var(--pos);background:var(--posBg);border-color:var(--posE)}.tg.am{color:var(--amT);background:var(--amBg);border-color:var(--amE)}.tg.bad{color:var(--neg);background:var(--negBg);border-color:var(--negE)}.tg.vi{color:var(--vt);background:var(--lav);border-color:var(--lavE)}.tg.nc{border-style:dashed;background:transparent;color:var(--mu)}
+.nr{color:var(--mu);font-style:italic}.mu{color:var(--mu)}
+.dia{font:700 10.5px 'Roboto Mono',monospace;color:var(--vt);border:1.5px dashed #7c3aed;border-radius:6px;padding:1px 6px;white-space:nowrap}.q{font:700 10.5px 'Roboto Mono',monospace;color:var(--amT);background:var(--amBg);border:1.5px solid var(--amD);border-radius:6px;padding:1px 6px;white-space:nowrap}
+.card{background:var(--card);border:1px solid var(--hair);border-radius:12px;padding:14px 16px;display:flex;flex-direction:column;gap:10px;min-width:0}.card h2,.card h3{margin:0;font-size:14px;font-weight:800}
+.nt{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border-radius:10px;font-size:12.5px;border:1px solid var(--hair);background:var(--raised)}.nt.am{background:var(--amBg);border-color:var(--amE);color:var(--amT)}.nt.rd{background:var(--negBg);border-color:var(--negE);color:var(--neg)}
+.ic{width:20px;height:20px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-weight:800;font-size:11px;flex:none;border:1.5px solid currentColor}
+table{border-collapse:collapse;width:100%}th{text-align:left;font-size:11px;color:var(--mu);font-weight:700;padding:7px 10px;border-bottom:1px solid var(--hair)}td{padding:9px 10px;border-bottom:1px solid var(--hair);font-size:12.5px;vertical-align:middle}
+.sd a{display:flex;align-items:center;min-height:32px;padding:0 12px;margin:0 8px;border-radius:9px;font-weight:600;color:var(--ink);text-decoration:none}.sd .g a{min-height:28px;font-size:12.5px;color:var(--mu);margin:0}.sd a[aria-current]{background:var(--lav);color:var(--vt);font-weight:800}
+.tabs{display:flex;gap:20px;border-bottom:1px solid var(--hair)}.tabs a{padding:8px 0 9px;font-weight:600;color:var(--mu);text-decoration:none;border-bottom:2px solid transparent;margin-bottom:-1px}.tabs a[aria-current]{color:var(--ink);font-weight:800;border-color:#7c3aed}
+.ref{border:1.5px dashed var(--hair2);border-radius:12px;background:var(--raised);color:var(--mu);padding:14px 16px}.sk{background:var(--skel);border-radius:6px}
+.bar{height:6px;border-radius:999px;background:var(--hair);overflow:hidden}.bar span{display:block;height:100%;background:#7c3aed}
+</style>
+</helmet>
+<div class="r" style="--bg:#f4f3f7;--card:#ffffff;--raised:#f8f7fb;--ink:#18181b;--mu:#6b6577;--hair:#ececf1;--hair2:#d6d3df;--vi:#7c3aed;--vt:#6d28d9;--lav:#f4f0fe;--lavE:#ddd2fb;--pos:#047857;--posBg:#ecfdf5;--posE:#a7f3d0;--neg:#b91c1c;--negBg:#fef2f2;--negE:#fecaca;--amT:#92400e;--amBg:#fffbeb;--amE:#fcd34d;--amD:#d97706;--skel:#ececf1;width:1440px;height:1080px;overflow:hidden;display:grid;grid-template-columns:200px minmax(0,1fr) 44px">
+<aside class="sd" style="background:var(--card);border-right:1px solid var(--hair);padding:14px 0;display:flex;flex-direction:column;gap:2px">
+<div style="padding:4px 16px 12px;display:flex;align-items:center;gap:8px;font-weight:800;font-size:14px"><span aria-hidden="true" style="width:20px;height:20px;border-radius:6px;background:#7c3aed"></span>Axal VC</div>
+<div style="padding:0 16px 8px;font-size:12px;font-weight:700">[Venture A]</div>
+<nav aria-label="Workspace" style="display:flex;flex-direction:column;gap:2px"><a href="#">Studio</a><a href="#">Spin-Out Lab</a><a href="#">Validate</a><a href="#">Build</a><a href="#">Raise</a><a href="#" style="font-weight:800">Grow</a>
+<div class="g" style="display:flex;flex-direction:column;gap:1px;margin:2px 8px 0 26px;border-left:1px solid var(--hair);padding-left:6px"><a href="#">Overview</a><a href="#">Focus</a><a href="#">Customers</a><a href="#" aria-current="page">Distribution</a><a href="#">Talent</a><a href="#">Partnerships</a><a href="#">Markets</a><a href="#">Company</a></div>
+<a href="#">Network</a><a href="#">Research</a></nav>
+</aside>
+<div style="display:flex;flex-direction:column;min-width:0">
+<div style="height:52px;flex:none;display:flex;align-items:center;justify-content:space-between;padding:0 30px;background:var(--card);border-bottom:1px solid var(--hair)"><div style="width:280px;height:32px;border:1px solid var(--hair2);border-radius:8px;display:flex;align-items:center;gap:8px;padding:0 10px;color:var(--mu)"><span aria-hidden="true">⌕</span>Search StudioOS</div><span role="img" aria-label="Account" style="width:30px;height:30px;border-radius:50%;background:var(--lav);color:var(--vt);display:inline-flex;align-items:center;justify-content:center;font-weight:800;font-size:11px">FA</span></div>
+<main style="padding:22px 30px;display:flex;flex-direction:column;gap:16px;min-width:0">
+<header style="display:flex;justify-content:space-between;align-items:flex-end;gap:16px">
+<div style="display:flex;flex-direction:column;gap:4px"><span class="eye">Grow · Distribution</span><h1 style="margin:0;font-size:26px;font-weight:800;letter-spacing:-.02em">Distribution</h1><p class="mu" style="margin:0;font-size:13.5px">Reach the customers your validation found, and see what turns into revenue</p></div>
+<div style="display:flex;gap:8px;align-items:center"><button type="button" class="btn t">Publish to…</button><button type="button" class="btn" aria-label="Ask Eadwyn"><span aria-hidden="true" style="width:16px;height:16px;border-radius:5px;background:#7c3aed;color:#fff;font-size:9px;display:inline-flex;align-items:center;justify-content:center">E</span>Ask<span class="tg am">[4] waiting</span></button><a href="DS3.dc.html" class="btn p">New campaign</a></div>
+</header>
+<nav class="tabs" aria-label="Distribution"><a href="#" aria-current="page">Overview</a><a href="DS2.dc.html">Channels</a><a href="#">Campaigns</a><a href="DS4.dc.html">Calendar</a><a href="DS5.dc.html">Ads</a><a href="DS6.dc.html">Newsletter</a><a href="DS7.dc.html">Prospects</a><a href="DS8.dc.html">Inbox <span class="tg am" style="margin-left:4px">[4]</span></a><a href="DS9.dc.html">Results</a></nav>
+<div style="display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:10px">
+<div class="card" style="gap:6px;border-style:dashed"><span style="font-weight:700;font-size:12px">Reach</span><span class="nr" style="font-size:12.5px">Not recorded: no connected ad or social account reports it</span><span class="dia" style="align-self:flex-start">◇ Backend required</span><span class="mo mu" style="font-size:10.5px">This month · [Dec 2026]</span></div>
+<div class="card" style="gap:6px;border-style:dashed"><span style="font-weight:700;font-size:12px">Clicks</span><span class="nr" style="font-size:12.5px">Not recorded: no connected ad or social account reports it</span><span class="dia" style="align-self:flex-start">◇ Backend required</span><span class="mo mu" style="font-size:10.5px">This month · [Dec 2026]</span></div>
+<div class="card" style="gap:6px"><span style="font-weight:700;font-size:12px">Leads</span><b class="mo" style="font-size:24px">[42]</b><span class="mu" style="font-size:11.5px">UTM-tagged sign-ups</span><span class="tg" style="align-self:flex-start">Contacts · UTM</span><span class="mo mu" style="font-size:10.5px">This month · [Dec 2026]</span></div>
+<div class="card" style="gap:6px"><span style="font-weight:700;font-size:12px">Replies</span><b class="mo" style="font-size:24px">[17]</b><span class="mu" style="font-size:11.5px">Inbound replies on your contacts</span><span class="mo mu" style="font-size:10.5px">This month · [Dec 2026]</span></div>
+<div class="card" style="gap:6px"><span style="font-weight:700;font-size:12px">Cost per lead</span><b class="mo" style="font-size:24px">[$43.80]</b><span style="display:flex;gap:4px;flex-wrap:wrap"><span class="tg">Mercury</span><span class="tg">Contacts · UTM</span></span><span class="mo mu" style="font-size:10.5px">This month · [Dec 2026]</span></div>
+<div class="card" style="gap:6px"><span style="font-weight:700;font-size:12px">Spend vs budget</span><b class="mo" style="font-size:20px;white-space:nowrap">[$1,840]</b><span class="mo mu" style="display:block;font-size:11.5px;font-weight:600;white-space:nowrap;margin-top:-4px">of [$3,000] budget</span><div class="bar" role="img" aria-label="61 percent of budget used"><span style="width:61%"></span></div><span class="mu" style="font-size:11.5px">Active campaigns, their own dates</span><span class="mo mu" style="font-size:10.5px">This month · [Dec 2026]</span></div>
+</div>
+<div style="display:grid;grid-template-columns:minmax(0,1fr) 360px;gap:16px">
+<div style="display:flex;flex-direction:column;gap:16px;min-width:0">
+<section class="card" aria-labelledby="ac"><div style="display:flex;justify-content:space-between;align-items:center"><h2 id="ac">Active campaigns</h2><a href="#" style="font-size:12px">All campaigns ›</a></div>
+<div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px">
+<article style="border:1px solid var(--hair);border-radius:10px;padding:12px;display:flex;flex-direction:column;gap:8px"><b>[Spring demo push]</b><div style="display:flex;gap:4px;flex-wrap:wrap"><span class="tg ok">✓ Active</span><span class="tg vi">Demos</span></div><div style="display:flex;gap:4px;flex-wrap:wrap"><span class="tg">LinkedIn</span><span class="tg">Google Search</span></div><span class="mu" style="font-size:11.5px">Budget used [62]%</span><div class="bar" role="img" aria-label="62 percent of budget used"><span style="width:62%"></span></div><span class="mo" style="font-size:12px">[18] leads · [5] demos</span></article>
+<article style="border:1px solid var(--hair);border-radius:10px;padding:12px;display:flex;flex-direction:column;gap:8px"><b>[Ops leads outreach]</b><div style="display:flex;gap:4px;flex-wrap:wrap"><span class="tg ok">✓ Active</span><span class="tg vi">Sales</span></div><div style="display:flex;gap:4px;flex-wrap:wrap"><span class="tg">Email</span><span class="tg">Voice note</span></div><span class="mu" style="font-size:11.5px">No paid budget · outreach only</span><span class="mo" style="font-size:12px">[9] leads · [3] demos</span></article>
+<article style="border:1px solid var(--hair);border-radius:10px;padding:12px;display:flex;flex-direction:column;gap:8px"><b>[Partner webinar]</b><div style="display:flex;gap:4px;flex-wrap:wrap"><span class="tg ok">✓ Active</span><span class="tg vi">Awareness</span></div><div style="display:flex;gap:4px;flex-wrap:wrap"><span class="tg">LinkedIn</span></div><span class="mu" style="font-size:11.5px">Budget used [30]%</span><div class="bar" role="img" aria-label="30 percent of budget used"><span style="width:30%"></span></div><span class="mo" style="font-size:12px">[4] leads · [0] demos</span></article>
+</div></section>
+<section class="card" aria-labelledby="tw"><div style="display:flex;justify-content:space-between;align-items:center"><h2 id="tw">This week</h2><a href="DS4.dc.html" style="font-size:12px">Open Calendar ›</a></div>
+<div style="display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px">
+<div style="display:flex;flex-direction:column;gap:5px"><span class="cap">Mon [7]</span><div style="border:1px solid var(--lavE);border-radius:8px;padding:6px;font-size:11.5px"><span class="mo" style="font-size:9.5px;font-weight:700;color:var(--vt)">POST</span><div>[Pricing guide]</div><span class="tg" style="font-size:10px">LinkedIn</span></div></div>
+<div style="display:flex;flex-direction:column;gap:5px"><span class="cap">Tue [8]</span><div style="border:1px solid var(--amE);border-radius:8px;padding:6px;font-size:11.5px"><span class="mo" style="font-size:9.5px;font-weight:700;color:var(--amT)">STEP</span><div>Email step 1</div><span class="tg" style="font-size:10px">Email</span></div></div>
+<div style="display:flex;flex-direction:column;gap:5px"><span class="cap">Wed [9]</span><span class="nr" style="font-size:11.5px">Nothing scheduled</span></div>
+<div style="display:flex;flex-direction:column;gap:5px;background:var(--lav);border-radius:8px;padding:4px"><span class="cap" style="color:var(--vt)">Thu [10] · today</span><div style="border:1px solid var(--lavE);background:var(--card);border-radius:8px;padding:6px;font-size:11.5px"><span class="mo" style="font-size:9.5px;font-weight:700;color:var(--vt)">POST</span><div>[Demo recap]</div><span class="tg" style="font-size:10px">Newsletter</span></div></div>
+<div style="display:flex;flex-direction:column;gap:5px"><span class="cap">Fri [11]</span><span class="nr" style="font-size:11.5px">Nothing scheduled</span></div>
+<div style="display:flex;flex-direction:column;gap:5px"><span class="cap">Sat [12]</span><span class="nr" style="font-size:11.5px">Nothing scheduled</span></div>
+<div style="display:flex;flex-direction:column;gap:5px"><span class="cap">Sun [13]</span><span class="nr" style="font-size:11.5px">Nothing scheduled</span></div>
+</div></section>
+</div>
+<div style="display:flex;flex-direction:column;gap:16px;min-width:0">
+<section class="card" aria-labelledby="cc"><div style="display:flex;justify-content:space-between;align-items:center"><h2 id="cc">Connected channels</h2><a href="DS2.dc.html" style="font-size:12px">Open Channels ›</a></div>
+<ul style="margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:7px;font-size:12.5px">
+<li style="display:flex;justify-content:space-between"><span>Email (your mailbox)</span><span class="tg ok">✓ Connected</span></li>
+<li style="display:flex;justify-content:space-between"><span>Mercury</span><span class="tg ok">✓ Connected</span></li>
+<li style="display:flex;justify-content:space-between"><span>Lovable sign-ups</span><span class="tg ok">✓ Connected</span></li>
+<li style="display:flex;justify-content:space-between"><span>WhatsApp</span><span class="tg nc">Interview capture only today</span></li>
+<li style="display:flex;justify-content:space-between"><span>Telegram</span><span class="tg nc">Interview capture only today</span></li>
+<li style="display:flex;justify-content:space-between"><span>Publish</span><span class="tg nc">○ Not connected</span></li>
+<li style="display:flex;justify-content:space-between"><span>LinkedIn</span><span class="tg am">! Needs approval</span></li>
+<li style="display:flex;justify-content:space-between"><span>Meta, X, Google Ads, TikTok</span><span class="tg nc">Not offered yet</span></li>
+</ul></section>
+<section class="card" aria-labelledby="ra"><h2 id="ra">Replies from your update asks</h2>
+<ul style="margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:9px;font-size:12.5px">
+<li style="display:flex;flex-direction:column;gap:4px"><div style="display:flex;justify-content:space-between"><b>[Person A]</b><span class="tg vi">Lead</span></div><span class="mu">Asked: “Who runs ops at a 50-person logistics firm?”</span><button type="button" class="btn" style="align-self:flex-start;min-height:28px">Add to Prospects</button></li>
+<li style="display:flex;flex-direction:column;gap:4px"><div style="display:flex;justify-content:space-between"><b>[Person B]</b><span class="tg vi">Lead</span></div><span class="mu">Asked: “Intro to a warehouse lead?”</span><button type="button" class="btn" style="align-self:flex-start;min-height:28px">Add to Prospects</button></li>
+</ul><span class="mu" style="font-size:11.5px">Add to Prospects is the founder’s only. Readers see no names.</span></section>
+</div>
+</div>
+<div class="ref" role="img" aria-label="Reference frame: GR-07 channel summary, not redrawn" style="display:flex;justify-content:space-between;align-items:center;min-height:110px"><div><b style="color:var(--ink)">GR-07 · Channel summary</b><div style="font-size:12px">The landed “Grow v2” board sits here as it is. GR-07, not redrawn.</div></div><span class="q">⚑ Q2 · A: GR-07 stays on the Overview</span></div>
+</main>
+</div>
+<aside aria-label="Eadwyn" style="background:var(--card);border-left:1px solid var(--hair);display:flex;flex-direction:column;align-items:center;gap:14px;padding-top:12px"><button type="button" aria-label="Open Eadwyn" aria-expanded="false" style="width:28px;height:28px;border-radius:8px;border:0;background:#7c3aed;color:#fff;font:800 13px 'Space Grotesk',sans-serif">E</button><span class="mo mu" aria-hidden="true" style="writing-mode:vertical-rl;font-size:10.5px;letter-spacing:.1em;text-transform:uppercase">Eadwyn</span></aside>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1080}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

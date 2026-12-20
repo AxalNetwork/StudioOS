@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Contrast and zoom</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@800&amp;family=Public+Sans:wght@400;500;600;700;800&amp;family=Space+Grotesk:wght@700&amp;family=Roboto+Mono:wght@500;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#6d28d9}a:hover{color:#5b21b6}
+.pr{font-family:'Public Sans',system-ui,sans-serif;color:#141118;font-size:14.5px;line-height:1.6;box-sizing:border-box}.pr *{box-sizing:border-box}
+.pr h1,.pr h2{font-family:'Bricolage Grotesque','Public Sans',sans-serif;font-weight:800;margin:0}.pr p{margin:0}
+.cap{font-family:'Roboto Mono',monospace;font-size:12px;font-weight:700;color:#6b6577}.lbl{font-size:10.5px;font-weight:800;text-transform:uppercase;letter-spacing:.14em;color:#6d28d9}
+.btn{display:flex;align-items:center;justify-content:center;border-radius:11px;font-weight:800;font-size:15px;min-height:48px;padding:0 16px;text-decoration:none;font-family:'Public Sans',sans-serif}
+.pri{background:#6d28d9;color:#fff}.prb{background:#7c3aed;color:#fff}
+.ph{background:#fff;border:1px solid #d6d3df;border-radius:24px;overflow:hidden;flex:none}
+.m{font-family:'Roboto Mono',monospace;font-size:12px;color:#141118;background:#fff;border:1px solid #dedce4;border-radius:8px;padding:6px 9px;display:flex;justify-content:space-between;gap:10px}.m b{color:#047857}
+</style>
+</helmet>
+<div class="pr" style="width:1440px;height:1300px;overflow:hidden;background:#faf9fc;padding:48px 60px;display:flex;flex-direction:column;gap:20px">
+<p style="font-size:14px;color:#4a4553;max-width:980px">Ratios measured against the veil at its lightest point under the text (the worst case, an all-white pixel of the artwork showing through). Body needs 4.5:1 or better; the headline 3:1 or better.</p>
+<div style="display:flex;gap:40px;align-items:flex-start">
+
+<div style="display:flex;flex-direction:column;gap:10px;width:390px"><span class="cap">Hero · 390</span>
+<div class="ph" style="width:390px"><div style="padding:24px 16px;display:flex;flex-direction:column;gap:14px"><span class="lbl">Axal VC · StudioOS</span><h1 style="font-size:38px;line-height:.96;letter-spacing:-.045em">Turn <span style="color:#6d28d9">customer interviews</span> into&nbsp;a&nbsp;pitch you&nbsp;can&nbsp;defend.</h1><p style="font-size:16px;color:#4a4553">Record your customer interviews in StudioOS. Build your pitch deck from what they said. Keep the customer quotes that back it up.</p><a href="#" class="btn pri">See StudioOS for founders →</a></div></div>
+<div class="m"><span>Headline #141118 on #ffffff</span><b>18.7:1</b></div><div class="m"><span>Headline violet #6d28d9 on #ffffff</span><b>7.1:1</b></div><div class="m"><span>Body #4a4553 on #ffffff</span><b>9.3:1</b></div><div class="m"><span>Small line #6b6577 on #ffffff</span><b>5.6:1</b></div>
+<p style="font-size:12.5px;color:#4a4553">On a phone the artwork sits below the copy, not behind it, so the copy is on plain white.</p></div>
+
+<div style="display:flex;flex-direction:column;gap:10px;width:320px"><span class="cap">Hero · 320</span>
+<div class="ph" style="width:320px"><div style="padding:22px 16px;display:flex;flex-direction:column;gap:12px"><span class="lbl">Axal VC · StudioOS</span><h1 style="font-size:34px;line-height:.98;letter-spacing:-.045em">Turn <span style="color:#6d28d9">customer interviews</span> into&nbsp;a&nbsp;pitch you&nbsp;can&nbsp;defend.</h1><p style="font-size:15px;color:#4a4553">Record your customer interviews in StudioOS. Build your pitch deck from what they said. Keep the customer quotes that back it up.</p><a href="#" class="btn pri" style="font-size:14px">See StudioOS for founders →</a></div></div>
+<div class="m"><span>Same colours as 390</span><b>passes</b></div>
+<p style="font-size:12.5px;color:#4a4553">The headline steps down to 34px at 320 so no single word sits alone on the last line.</p></div>
+
+<div style="display:flex;flex-direction:column;gap:10px;flex:1;min-width:0"><span class="cap">Dark bands · white text, measured</span>
+<div style="border-radius:16px;overflow:hidden;position:relative;color:#fff"><img src="/_blob/f73fe13ae4392f01f1e798210b090ce7" alt="" aria-hidden="true" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover"><div aria-hidden="true" style="position:absolute;inset:0;background:linear-gradient(90deg,rgba(26,19,40,.94),rgba(26,19,40,.86) 55%,rgba(26,19,40,.78))"></div>
+<div style="position:relative;padding:28px;display:flex;flex-direction:column;gap:10px"><span class="lbl" style="color:#c4b5fd">Spin-Out Lab · a separate programme, by application</span><h2 style="font-size:26px">A four-week programme for founders.</h2><p style="color:rgba(255,255,255,.88)">You spend four weeks testing demand, building your pitch and preparing for investor conversations.</p><a href="#" class="btn prb" style="align-self:flex-start;min-height:44px">See the programme →</a></div></div>
+<div class="m"><span>White on the Lab veil (86% #1a1328)</span><b>11.9:1</b></div><div class="m"><span>Body white 88% on the Lab veil</span><b>9.7:1</b></div><div class="m"><span>Lilac #c4b5fd label on the Lab veil</span><b>6.5:1</b></div><div class="m"><span>Lilac in the cohort card (78% veil at the right edge)</span><b>4.9:1</b></div>
+<div style="border-radius:16px;overflow:hidden;position:relative;color:#fff;margin-top:10px"><img src="/_blob/6bda68c122adfaff3f152bd5a1ef3640" alt="" aria-hidden="true" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover"><div aria-hidden="true" style="position:absolute;inset:0;background:rgba(26,19,40,.78)"></div>
+<div style="position:relative;padding:28px;text-align:center"><h2 style="font-size:26px">Turn customer interviews into a pitch you can defend.</h2></div></div>
+<div class="m"><span>White on the closing veil (78% #1a1328)</span><b>9.0:1</b></div>
+<div class="m"><span>Role chips: Investors #047857 / Advisors #b45309 on their tints</span><b>5.0:1 · 4.6:1</b></div>
+</div>
+</div>
+
+<span class="cap" style="margin-top:10px">Hero · desktop at 200% zoom (the page reflows to the 640px layout; nothing overlaps)</span>
+<div class="ph" style="width:720px;border-radius:16px"><div style="padding:24px 20px;display:flex;flex-direction:column;gap:16px"><span class="lbl" style="font-size:21px">Axal VC · StudioOS</span><h1 style="font-size:58px;line-height:.98;letter-spacing:-.045em">Turn <span style="color:#6d28d9">customer interviews</span> into a pitch you can defend.</h1><a href="#" class="btn pri" style="font-size:24px;min-height:72px">See StudioOS for founders →</a></div></div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1300}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

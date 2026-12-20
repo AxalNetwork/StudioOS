@@ -308,7 +308,9 @@ export function bookingView(booking) {
     counterpartyId: b.client_user_id ?? b.founder_user_id ?? b.requester_user_id ?? null,
     counterpartyName: b.client_name || b.founder_name || b.client_email || b.founder_email || null,
     counterpartyEmail: b.client_email || b.founder_email || null,
-    note: b.client_message || b.questions || b.notes || null,
+    // The note given at booking time. The founder's later questions and shared links are the booking's
+    // preparation (#10083, \`BookingPreparation\`); no route sends \`client_message\` or \`questions\` on a booking.
+    note: b.notes || null,
   };
 }
 
