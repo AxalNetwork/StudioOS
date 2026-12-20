@@ -58,6 +58,7 @@ on:
       - 'cloudflare-worker/src/services/promoUsage.ts'
       - 'cloudflare-worker/src/services/promos.ts'
       - 'cloudflare-worker/src/services/referrals/handleAttribution.ts'
+      - 'cloudflare-worker/src/services/subscriptionEnds.ts'
       - 'cloudflare-worker/src/services/subscriptionPlans.ts'
       - 'cloudflare-worker/src/services/wellbeing/bookings.ts'
       - 'cloudflare-worker/src/types.ts'
