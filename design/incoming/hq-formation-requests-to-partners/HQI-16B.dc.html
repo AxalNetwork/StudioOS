@@ -16,21 +16,21 @@ a{color:var(--vt)}a:hover{color:var(--ink)}
 .mo{font-family:'Roboto Mono',monospace;font-variant-numeric:tabular-nums}
 .eye{font-family:'Roboto Mono',monospace;font-size:10.5px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--mu)}
 .btn{display:inline-flex;align-items:center;gap:6px;min-height:32px;padding:0 13px;border-radius:9px;border:1px solid var(--hair2);background:var(--card);color:var(--ink);font:700 12.5px 'Space Grotesk',sans-serif;text-decoration:none;cursor:pointer;white-space:nowrap}
-.btn.p{background:#7c3aed;border-color:#7c3aed;color:#fff}.btn[aria-disabled="true"]{opacity:.55;cursor:not-allowed}
+.btn.p{background:#7c3aed;border-color:#7c3aed;color:#fff}.btn[aria-disabled="true"]{background:var(--raised);border:1.5px dashed var(--hair2);color:var(--mu);cursor:not-allowed}
 .tg{display:inline-flex;align-items:center;gap:5px;padding:1px 8px;border-radius:999px;font-size:11px;font-weight:700;border:1px solid;white-space:nowrap}
-.tg.aw{color:var(--amT);background:var(--amBg);border:1.5px dashed var(--amD)}.tg.ok{color:var(--pos);background:var(--posBg);border-color:var(--posE)}.tg.bad{color:var(--neg);background:var(--negBg);border-color:var(--negE)}
+.tg.rs{color:var(--vt);background:var(--lav);border:1.5px solid var(--vi)}.tg.aw{color:var(--amT);background:var(--amBg);border:1.5px dashed var(--amD)}.tg.ok{color:var(--pos);background:var(--posBg);border-color:var(--posE)}.tg.bad{color:var(--neg);background:var(--negBg);border-color:var(--negE)}
 .nt{display:flex;gap:10px;align-items:flex-start;padding:11px 13px;border-radius:10px;font-size:12.5px;border:1px solid var(--hair);background:var(--raised)}
 .nt .ic{width:20px;height:20px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-weight:800;font-size:11px;flex:none;border:1.5px solid currentColor}
 .nt.am{background:var(--amBg);border-color:var(--amE);color:var(--amT)}.nt.rd{background:var(--negBg);border-color:var(--negE);color:var(--neg)}.nt.gr{background:var(--posBg);border-color:var(--posE);color:var(--pos)}
 .mk{font-family:'Roboto Mono',monospace;font-size:10.5px;font-weight:700;color:var(--vt);border:1.5px dashed #7c3aed;border-radius:6px;padding:1px 6px;white-space:nowrap}
-table{border-collapse:collapse;width:100%}th{text-align:left;font-size:11px;color:var(--mu);font-weight:700;padding:8px 12px;border-bottom:1px solid var(--hair);background:var(--raised)}td{padding:10px 12px;border-bottom:1px solid var(--hair);vertical-align:middle;font-size:12.5px}
+table{border-collapse:collapse;width:100%}th{text-align:left;font-size:11px;color:var(--mu);font-weight:700;padding:8px 12px;border-bottom:1px solid var(--hair);background:var(--raised)}td{white-space:nowrap;padding:10px 12px;border-bottom:1px solid var(--hair);vertical-align:middle;font-size:12.5px}
 .card{background:var(--card);border:1px solid var(--hair);border-radius:12px}.mu{color:var(--mu)}.na{color:var(--mu);font-style:italic}
-.pn{display:flex;flex-direction:column;gap:10px;min-width:0}.cap{font-family:'Roboto Mono',monospace;font-size:11px;font-weight:700;color:var(--mu)}
-.dl{background:var(--card);border:1px solid var(--hair);border-radius:14px;box-shadow:0 10px 40px rgba(24,24,27,.18);width:480px;display:flex;flex-direction:column}
+.tc td{padding:10px 8px}.pn{display:flex;flex-direction:column;gap:10px;min-width:0}.cap{font-family:'Roboto Mono',monospace;font-size:11px;font-weight:700;color:var(--mu)}
+.otp{width:40px;height:44px;box-sizing:border-box;border:1px solid var(--hair2);border-radius:8px;background:var(--card);color:var(--ink);text-align:center;font:400 18px 'Space Grotesk',sans-serif;padding:0}.dl{background:var(--card);border:1px solid var(--hair);border-radius:14px;box-shadow:0 10px 40px rgba(24,24,27,.18);width:480px;display:flex;flex-direction:column}
 dl{margin:0;display:grid;grid-template-columns:120px 1fr;gap:8px 12px;font-size:12.5px}dt{color:var(--mu)}dd{margin:0;font-weight:600}
 </style>
 </helmet>
-<div class="r" style="--bg:#f4f3f7;--card:#ffffff;--raised:#f8f7fb;--ink:#18181b;--mu:#5f5a6b;--hair:#e7e5ee;--hair2:#d3d0dc;--vi:#7c3aed;--vt:#6d28d9;--lav:#f3effe;--lavE:#ddd2fb;--pos:#047857;--posBg:#ecfdf5;--posE:#a7f3d0;--neg:#b91c1c;--negBg:#fef2f2;--negE:#fecaca;--amT:#92400e;--amBg:#fffbeb;--amE:#fcd34d;--amD:#d97706;--skel:#ebe9f1;width:1440px;height:920px;overflow:hidden;padding:40px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:40px;align-content:start">
+<div class="r" style="--bg:#f4f3f7;--card:#ffffff;--raised:#f8f7fb;--ink:#18181b;--mu:#5f5a6b;--hair:#e7e5ee;--hair2:#d3d0dc;--vi:#7c3aed;--vt:#6d28d9;--lav:#f3effe;--lavE:#ddd2fb;--pos:#047857;--posBg:#ecfdf5;--posE:#a7f3d0;--neg:#b91c1c;--negBg:#fef2f2;--negE:#fecaca;--amT:#92400e;--amBg:#fffbeb;--amE:#fcd34d;--amD:#d97706;--skel:#ebe9f1;width:1440px;height:840px;overflow:hidden;padding:40px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:40px;align-content:start">
 
 <div class="pn">
 <span class="cap">1 · Send asks for step-up (the existing step-up dialog)</span>
@@ -38,8 +38,8 @@ dl{margin:0;display:grid;grid-template-columns:120px 1fr;gap:8px 12px;font-size:
 <section class="dl" role="dialog" aria-modal="true" aria-labelledby="su">
 <header style="padding:18px 20px 6px;display:flex;flex-direction:column;gap:4px"><span class="eye">Step-up</span><h2 id="su" style="margin:0;font-size:16px;font-weight:800">Confirm it’s you</h2></header>
 <div style="padding:8px 20px 16px;display:flex;flex-direction:column;gap:6px">
-<span id="codel" style="font-size:12px;font-weight:700">Authenticator code <span aria-label="required">*</span></span>
-<div role="group" aria-labelledby="codel" style="display:flex;gap:8px"><span style="width:40px;height:44px;border:1px solid var(--hair2);border-radius:8px;display:inline-flex;align-items:center;justify-content:center;font-size:18px">•</span><span style="width:40px;height:44px;border:1px solid var(--hair2);border-radius:8px;display:inline-flex;align-items:center;justify-content:center;font-size:18px">•</span><span style="width:40px;height:44px;border:1px solid var(--hair2);border-radius:8px;display:inline-flex;align-items:center;justify-content:center;font-size:18px">•</span><span style="width:40px;height:44px;border:1.5px solid #7c3aed;border-radius:8px"></span><span style="width:40px;height:44px;border:1px solid var(--hair2);border-radius:8px"></span><span style="width:40px;height:44px;border:1px solid var(--hair2);border-radius:8px"></span></div>
+<label id="codel" for="otp1" style="font-size:12px;font-weight:700">Authenticator code <span aria-hidden="true">*</span><span style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)">(required)</span></label>
+<div role="group" aria-labelledby="codel" style="display:flex;gap:8px"><input id="otp1" class="otp" type="password" inputmode="numeric" maxlength="1" aria-label="Authenticator code, digit 1 of 6" value="0"><input class="otp" type="password" inputmode="numeric" maxlength="1" aria-label="Digit 2 of 6" value="0"><input class="otp" type="password" inputmode="numeric" maxlength="1" aria-label="Digit 3 of 6" value="0"><input class="otp" type="text" inputmode="numeric" maxlength="1" aria-label="Digit 4 of 6" style="border:1.5px solid var(--vi)"><input class="otp" type="text" inputmode="numeric" maxlength="1" aria-label="Digit 5 of 6"><input class="otp" type="text" inputmode="numeric" maxlength="1" aria-label="Digit 6 of 6"></div>
 <span class="mo mu" style="font-size:11.5px">The code from your authenticator app, as on Licences.</span>
 </div>
 <footer style="padding:12px 20px;border-top:1px solid var(--hair);display:flex;justify-content:flex-end;gap:8px"><button type="button" class="btn">Cancel</button><button type="button" class="btn p">Continue</button></footer>
@@ -72,7 +72,7 @@ dl{margin:0;display:grid;grid-template-columns:120px 1fr;gap:8px 12px;font-size:
 </section>
 <span class="cap" style="margin-top:6px">Later, once the firm acknowledges it in the Formation Partner Workspace</span>
 <section class="card" aria-label="Requests to partners, after the firm acknowledged">
-<table>
+<table class="tc">
 <tbody>
 <tr><td><b>Deletion request</b></td><td>[Partner firm B]</td><td><span class="tg ok"><span aria-hidden="true">✓</span>Sent</span></td><td>Sent <span class="mo">[date]</span></td><td>Acknowledged <span class="mo">[date]</span></td><td style="text-align:right"><a href="HQI-16.dc.html" class="btn">Preview</a></td></tr>
 </tbody>
@@ -98,7 +98,7 @@ dl{margin:0;display:grid;grid-template-columns:120px 1fr;gap:8px 12px;font-size:
 
 </div>
 </x-dc>
-<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":920}}'>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":840}}'>
 class Component extends DCLogic {
 renderVals() { return {}; }
 }

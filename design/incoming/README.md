@@ -2916,6 +2916,12 @@ Two board sets from the owner's Claude Design canvas "Axal VC – platform desig
 **One edit, named.** Both pages drew the owner's dawn image as `./site/wellness-dawn.webp`; it now points at `/axal-vc-future.png`, the same image already served from `frontend/public/`. The presentation's other `./site/` references now point at `/site/` (`frontend/public/site/`). No other value was edited.
 
 None is built yet. Daily and monthly journals, recommendations and group sessions are drawn as planned (#7118, #7119, #7120). Every provider, session, date and price is sample content; the live provider roster is unverified. Open owner questions are marked ⚑ in each decision.
+## Revised 2026-12-19 — HQ Formation Console: requests to partners (#10171)
+
+The improved 2026-12-19 revision of `hq-formation-requests-to-partners/` (HQI-15 to HQI-19), landed by #10553 and approved by the owner on 2026-12-19 in S01's session. It keeps the folder, board ids and the owner's answers in D6721-p1; only the drawing changed (D6721-p2).
+
+Not built. Names, figures and dates are sample content.
+
 ## Landed 2026-11-16 — Network: Organizations, Relationships and Introductions (#7051–#7066)
 
 Fourteen board sets from the owner's Claude Design canvas "Axal VC – platform design", drawn on 2026-11-16 from the Network briefs, each as a page plus its boards. They extend the approved Network workspace (`network-workspace/`, #4799) and the investor addendum (`Network v2 Investor Page.dc.html`, #6256), and keep their shell, four links, Person Sheet and state words. Section labels carry the NW board ids the briefs ask for; frame keys carry each canvas's prefix.
