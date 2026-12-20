@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>BPK15 Phone preview and issue</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Roboto+Mono:wght@400;500;600;700&amp;family=Space+Grotesk:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:var(--vt);text-decoration:none}a:hover{color:var(--vt);text-decoration:underline}
+button:focus-visible,a:focus-visible,input:focus-visible{outline:2px solid #7c3aed;outline-offset:2px}
+.eye{font:700 10px 'Roboto Mono',ui-monospace,monospace;letter-spacing:.07em;text-transform:uppercase;color:var(--mu)}
+.mono{font-family:'Roboto Mono',ui-monospace,monospace;font-weight:600;white-space:nowrap}
+.mu{color:var(--mu)}
+.chip{display:inline-flex;align-items:center;gap:4px;padding:2px 9px;border-radius:999px;font:700 11px 'Space Grotesk',system-ui,sans-serif;line-height:1.5;white-space:nowrap;border:1px solid var(--hair);background:var(--raised);color:var(--mu)}
+.ok{color:var(--pos);background:var(--posBg);border-color:var(--posE)}.wn{color:var(--amT);background:var(--amBg);border-color:var(--amE)}
+.dash{border-style:dashed}.dot{border-style:dotted}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:44px;padding:0 14px;border-radius:10px;font:700 14px 'Space Grotesk',system-ui,sans-serif;white-space:nowrap;box-sizing:border-box;border:1px solid var(--line);background:var(--card);color:var(--ink);text-decoration:none}
+a.btn:hover{text-decoration:none;color:var(--ink)}.btnp,a.btnp,a.btnp:hover{border-color:#7c3aed;background:#7c3aed;color:#fff}
+.seg{flex:1;min-height:44px;border:0;border-radius:8px;background:transparent;color:var(--mu);font:600 13px 'Space Grotesk',sans-serif}
+.tb{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-height:52px;font:600 11px 'Space Grotesk',sans-serif;color:var(--mu)}
+.gl{display:inline-grid;place-items:center;flex:none;width:22px;height:22px;box-sizing:border-box;border-radius:50%;border:1px solid var(--hair);background:var(--raised);color:var(--mu);font:700 11px 'Space Grotesk',sans-serif}.li{display:flex;align-items:center;gap:8px}
+.row{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:9px 0;border-top:1px solid var(--hair)}
+</style>
+</helmet>
+<div style="width:390px;height:844px;display:flex;flex-direction:column;overflow:hidden;background:var(--bg);color:var(--ink);font-family:'Space Grotesk',system-ui,sans-serif;font-size:13px;{{ t }}">
+<div style="height:56px;flex:none;display:flex;align-items:center;justify-content:space-between;padding:0 4px 0 14px;border-bottom:1px solid var(--hair);background:var(--card)"><span style="display:flex;align-items:center;gap:7px"><span aria-hidden="true" style="width:20px;height:20px;border-radius:6px;background:#7c3aed"></span><b style="font-size:13px">Axal VC</b></span><b style="font-size:13px">[Acme Robotics]</b><span style="display:flex"><a href="/studio" aria-label="Studio" style="display:grid;place-items:center;width:44px;height:44px;color:var(--ink)"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 21h18M5 21V5l7-2 7 2v16"></path></svg></a><button type="button" aria-label="Notifications" style="width:44px;height:44px;border:0;background:transparent;color:var(--ink)"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 8a6 6 0 1 1 12 0c0 7 3 8 3 8H3s3-1 3-8"></path><path d="M10 21h4"></path></svg></button></span></div>
+<div style="flex:1;min-height:0;padding:8px 14px;display:flex;flex-direction:column;gap:6px">
+<a href="{{ h.b13 }}" style="font-weight:700;font-size:12px;min-height:44px;display:inline-flex;align-items:center;align-self:flex-start">‹ Agenda</a>
+<h1 style="margin:0;font-size:20px;font-weight:800;letter-spacing:-.02em">Preview · what each recipient reads</h1>
+<div role="group" aria-label="Preview as" style="display:flex;gap:4px;padding:3px;border-radius:10px;background:var(--raised);border:1px solid var(--hair)"><button type="button" class="seg" aria-pressed="false">Board</button><button type="button" class="seg" aria-pressed="true" style="background:var(--card);color:var(--ink);font-weight:700;border:1px solid var(--line)">[Northwind]</button><button type="button" class="seg" aria-pressed="false">Team</button></div>
+<article aria-label="Rendition for Northwind Capital" style="background:var(--card);border:1px solid var(--hair);border-radius:12px;padding:12px 14px;display:flex;flex-direction:column;gap:8px">
+<span class="eye">Investor rendition · version 1</span><b style="font-size:15px">[Q3 2026] · as of [30 Sep 2026] · USD</b>
+<div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px"><div style="border:1px solid var(--hair);border-radius:9px;padding:8px 10px"><span class="eye">MRR · Stripe</span><br><b class="mono" style="font-size:15px">[$48,200]</b></div><div style="border:1px solid var(--hair);border-radius:9px;padding:8px 10px"><span class="eye">Customers</span><br><b class="mono" style="font-size:15px">[212]</b></div></div>
+<div style="border:1px dashed var(--line);border-radius:9px;padding:8px 10px;line-height:1.45"><span class="eye">Commentary · the founders' words</span><br>[Enterprise pilots converted faster than we planned…]</div>
+<div class="row"><b>Runway [15] months</b><span class="chip wn dash">◷ Stale · [31 Jul]</span></div>
+<div class="row"><b>Hiring plan</b><span class="chip dash">⊘ Withheld</span></div>
+<a class="row" href="{{ h.b13 }}" style="min-height:44px;color:var(--ink)"><b>Questions for the board</b><span class="mono">[3] ›</span></a>
+</article>
+<div style="background:var(--card);border:1px solid var(--hair);border-radius:12px;padding:10px 14px;display:flex;flex-direction:column;gap:3px;line-height:1.45">
+<span class="li"><span class="gl ok" aria-hidden="true">✓</span>[6] of [6] shared sections approved</span>
+<span class="li"><span class="gl dash" aria-hidden="true">⊘</span>Hiring plan named, no content</span>
+<span class="li"><span class="gl wn dash" aria-hidden="true">◷</span>Runway shown as Stale</span>
+<span class="mu" style="font-size:12px">To the board [4], [Northwind Capital] [2] and your team [3].</span>
+</div>
+<a class="btn btnp" href="{{ h.b18 }}">Issue version 1</a>
+</div>
+<nav aria-label="Cycles" style="display:flex;border-top:1px solid var(--hair);background:var(--card);flex:none"><a class="tb" href="/validate">Validate</a><a class="tb" href="/build">Build</a><a class="tb" href="/raise">Raise</a><span class="tb" aria-current="page" style="color:var(--vt);font-weight:700">Grow</span><button type="button" class="tb" style="border:0;background:transparent">More</button></nav>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"dark":{"editor":"boolean","default":false},"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const d = !!this.props.dark;
+    const L = '--bg:#f4f3f7;--card:#ffffff;--raised:#f8f7fb;--ink:#18181b;--mu:#6b6577;--hair:#e4e2ea;--line:#8f8a9b;--vt:#6d28d9;--lav:#f4f0fe;--lavE:#c9b6f7;--pos:#047857;--posBg:#ecfdf5;--posE:#6ee7b7;--neg:#b91c1c;--negBg:#fef2f2;--negE:#f87171;--amT:#92400e;--amBg:#fffbeb;--amE:#f59e0b';
+    const D = '--bg:#0b1220;--card:#111827;--raised:#1f2937;--ink:#e5e7eb;--mu:#a3aab6;--hair:#374151;--line:#6b7280;--vt:#c4b5fd;--lav:#211f3d;--lavE:#6d5bb8;--pos:#34d399;--posBg:#0f2a24;--posE:#2f8f6f;--neg:#fca5a5;--negBg:#2a1416;--negE:#b45454;--amT:#fcd34d;--amBg:#2a2210;--amE:#b8902a';
+    const h = {};
+    for (let i = 1; i <= 19; i++) h['b' + i] = 'BPK' + i + (d ? 'd' : '') + '.dc.html';
+    return { t: d ? D : L, h };
+  }
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,386 @@
+{
+ "v": 3,
+ "createdOnFiles": {
+  "v": 1,
+  "at": "2026-12-18T23:37:17Z"
+ },
+ "title": "Assemble a board pack with one reporting period and a restricted portfolio view (#10652)",
+ "launch": {
+  "view": "canvas"
+ },
+ "pages": [],
+ "boards": {
+  "Main.dc.html": {
+   "x": 0,
+   "y": 0,
+   "w": 1440,
+   "h": 1060,
+   "title": "BPK0 · Read first · flow, chips, owner questions, data contracts",
+   "is_interactive": true
+  },
+  "BPK11.dc.html": {
+   "x": 1520,
+   "y": 0,
+   "w": 1440,
+   "h": 880,
+   "title": "BPK11 · States · loading, empty, Not recorded, Unreadable, denied, stale, retry"
+  },
+  "BPK12.dc.html": {
+   "x": 3040,
+   "y": 0,
+   "w": 1440,
+   "h": 880,
+   "title": "BPK12 · Focus order, keyboard and screen-reader feedback",
+   "is_interactive": true
+  },
+  "BPK1.dc.html": {
+   "x": 0,
+   "y": 1620,
+   "w": 1440,
+   "h": 800,
+   "title": "BPK1 · Reporting desk · board pack due · Founder · light",
+   "is_interactive": true
+  },
+  "BPK2.dc.html": {
+   "x": 1520,
+   "y": 1620,
+   "w": 1440,
+   "h": 880,
+   "title": "BPK2 · Board pack · Agenda (editable) · light",
+   "is_interactive": true
+  },
+  "BPK3.dc.html": {
+   "x": 3040,
+   "y": 1620,
+   "w": 1440,
+   "h": 920,
+   "title": "BPK3 · KPI source drawer · stale input and two MRR definitions · light",
+   "is_interactive": true
+  },
+  "BPK4.dc.html": {
+   "x": 4560,
+   "y": 1620,
+   "w": 1440,
+   "h": 740,
+   "title": "BPK4 · Section · measured results, commentary, questions, decisions · light",
+   "is_interactive": true
+  },
+  "BPK5.dc.html": {
+   "x": 6080,
+   "y": 1620,
+   "w": 1440,
+   "h": 800,
+   "title": "BPK5 · Recipient preview · withheld section · light",
+   "is_interactive": true
+  },
+  "BPK6.dc.html": {
+   "x": 7600,
+   "y": 1620,
+   "w": 1440,
+   "h": 700,
+   "title": "BPK6 · Issued version 1 · one section returned · light",
+   "is_interactive": true
+  },
+  "BPK7.dc.html": {
+   "x": 9120,
+   "y": 1620,
+   "w": 1440,
+   "h": 680,
+   "title": "BPK7 · Corrected pack · version 2 · decision history · light",
+   "is_interactive": true
+  },
+  "BPK1d.dc.html": {
+   "x": 0,
+   "y": 3100,
+   "w": 1440,
+   "h": 800,
+   "title": "BPK1d · Reporting desk · dark",
+   "is_interactive": true
+  },
+  "BPK2d.dc.html": {
+   "x": 1520,
+   "y": 3100,
+   "w": 1440,
+   "h": 880,
+   "title": "BPK2d · Agenda · dark",
+   "is_interactive": true
+  },
+  "BPK3d.dc.html": {
+   "x": 3040,
+   "y": 3100,
+   "w": 1440,
+   "h": 920,
+   "title": "BPK3d · KPI source drawer · dark",
+   "is_interactive": true
+  },
+  "BPK4d.dc.html": {
+   "x": 4560,
+   "y": 3100,
+   "w": 1440,
+   "h": 740,
+   "title": "BPK4d · Section · dark",
+   "is_interactive": true
+  },
+  "BPK5d.dc.html": {
+   "x": 6080,
+   "y": 3100,
+   "w": 1440,
+   "h": 800,
+   "title": "BPK5d · Recipient preview · dark",
+   "is_interactive": true
+  },
+  "BPK6d.dc.html": {
+   "x": 7600,
+   "y": 3100,
+   "w": 1440,
+   "h": 700,
+   "title": "BPK6d · Issued version 1 · dark",
+   "is_interactive": true
+  },
+  "BPK7d.dc.html": {
+   "x": 9120,
+   "y": 3100,
+   "w": 1440,
+   "h": 680,
+   "title": "BPK7d · Corrected pack · dark",
+   "is_interactive": true
+  },
+  "BPK8.dc.html": {
+   "x": 0,
+   "y": 4580,
+   "w": 1440,
+   "h": 720,
+   "title": "BPK8 · Portfolio › Reports · restricted reviewer · coverage · light",
+   "is_interactive": true
+  },
+  "BPK9.dc.html": {
+   "x": 1520,
+   "y": 4580,
+   "w": 1440,
+   "h": 720,
+   "title": "BPK9 · Company › Reports · approved sections only · light",
+   "is_interactive": true
+  },
+  "BPK10.dc.html": {
+   "x": 3040,
+   "y": 4580,
+   "w": 1440,
+   "h": 870,
+   "title": "BPK10 · After one grant is revoked · totals, drill-down, export, downloads · light",
+   "is_interactive": true
+  },
+  "BPK8d.dc.html": {
+   "x": 4560,
+   "y": 4580,
+   "w": 1440,
+   "h": 720,
+   "title": "BPK8d · Coverage · dark",
+   "is_interactive": true
+  },
+  "BPK9d.dc.html": {
+   "x": 6080,
+   "y": 4580,
+   "w": 1440,
+   "h": 720,
+   "title": "BPK9d · Company › Reports · dark",
+   "is_interactive": true
+  },
+  "BPK10d.dc.html": {
+   "x": 7600,
+   "y": 4580,
+   "w": 1440,
+   "h": 870,
+   "title": "BPK10d · After revoke · dark",
+   "is_interactive": true
+  },
+  "BPK13.dc.html": {
+   "x": 0,
+   "y": 6080,
+   "w": 390,
+   "h": 990,
+   "title": "BPK13 · Phone · Agenda · light",
+   "is_interactive": true
+  },
+  "BPK14.dc.html": {
+   "x": 470,
+   "y": 6080,
+   "w": 390,
+   "h": 844,
+   "title": "BPK14 · Phone · KPI source sheet · light",
+   "is_interactive": true
+  },
+  "BPK15.dc.html": {
+   "x": 940,
+   "y": 6080,
+   "w": 390,
+   "h": 844,
+   "title": "BPK15 · Phone · Preview and issue · light",
+   "is_interactive": true
+  },
+  "BPK16.dc.html": {
+   "x": 1410,
+   "y": 6080,
+   "w": 390,
+   "h": 844,
+   "title": "BPK16 · Phone · Reviewer coverage · light",
+   "is_interactive": true
+  },
+  "BPK17.dc.html": {
+   "x": 1880,
+   "y": 6080,
+   "w": 390,
+   "h": 844,
+   "title": "BPK17 · Phone · What changed in your access · light",
+   "is_interactive": true
+  },
+  "BPK13d.dc.html": {
+   "x": 3290,
+   "y": 6080,
+   "w": 390,
+   "h": 990,
+   "title": "BPK13d · Phone · Agenda · dark",
+   "is_interactive": true
+  },
+  "BPK14d.dc.html": {
+   "x": 3760,
+   "y": 6080,
+   "w": 390,
+   "h": 844,
+   "title": "BPK14d · Phone · KPI source sheet · dark",
+   "is_interactive": true
+  },
+  "BPK15d.dc.html": {
+   "x": 4230,
+   "y": 6080,
+   "w": 390,
+   "h": 844,
+   "title": "BPK15d · Phone · Preview and issue · dark",
+   "is_interactive": true
+  },
+  "BPK16d.dc.html": {
+   "x": 4700,
+   "y": 6080,
+   "w": 390,
+   "h": 844,
+   "title": "BPK16d · Phone · Reviewer coverage · dark",
+   "is_interactive": true
+  },
+  "BPK17d.dc.html": {
+   "x": 5170,
+   "y": 6080,
+   "w": 390,
+   "h": 844,
+   "title": "BPK17d · Phone · What changed in your access · dark",
+   "is_interactive": true
+  },
+  "BPK18.dc.html": {
+   "x": 2350,
+   "y": 6080,
+   "w": 390,
+   "h": 1080,
+   "title": "BPK18 · Phone · Version 1 · one section returned → reissue → version 2 · light",
+   "is_interactive": true
+  },
+  "BPK19.dc.html": {
+   "x": 2820,
+   "y": 6080,
+   "w": 390,
+   "h": 970,
+   "title": "BPK19 · Phone · Company › Reports · approved sections only · light",
+   "is_interactive": true
+  },
+  "BPK18d.dc.html": {
+   "x": 5640,
+   "y": 6080,
+   "w": 390,
+   "h": 1080,
+   "title": "BPK18d · Phone · Version 1 returned · dark",
+   "is_interactive": true
+  },
+  "BPK19d.dc.html": {
+   "x": 6110,
+   "y": 6080,
+   "w": 390,
+   "h": 970,
+   "title": "BPK19d · Phone · Company › Reports · dark",
+   "is_interactive": true
+  }
+ },
+ "order": [
+  "Main.dc.html",
+  "BPK11.dc.html",
+  "BPK12.dc.html",
+  "BPK1.dc.html",
+  "BPK2.dc.html",
+  "BPK3.dc.html",
+  "BPK4.dc.html",
+  "BPK5.dc.html",
+  "BPK6.dc.html",
+  "BPK7.dc.html",
+  "BPK1d.dc.html",
+  "BPK2d.dc.html",
+  "BPK3d.dc.html",
+  "BPK4d.dc.html",
+  "BPK5d.dc.html",
+  "BPK6d.dc.html",
+  "BPK7d.dc.html",
+  "BPK8.dc.html",
+  "BPK9.dc.html",
+  "BPK10.dc.html",
+  "BPK8d.dc.html",
+  "BPK9d.dc.html",
+  "BPK10d.dc.html",
+  "BPK13.dc.html",
+  "BPK14.dc.html",
+  "BPK15.dc.html",
+  "BPK16.dc.html",
+  "BPK17.dc.html",
+  "BPK18.dc.html",
+  "BPK19.dc.html",
+  "BPK13d.dc.html",
+  "BPK14d.dc.html",
+  "BPK15d.dc.html",
+  "BPK16d.dc.html",
+  "BPK17d.dc.html",
+  "BPK18d.dc.html",
+  "BPK19d.dc.html"
+ ],
+ "notes": {
+  "tA": {
+   "x": 0,
+   "y": -360,
+   "text": "Read first · states · focus order",
+   "kind": "title1",
+   "maxW": 4480
+  },
+  "tB": {
+   "x": 0,
+   "y": 1260,
+   "text": "Founder · board pack · 1440 · light",
+   "kind": "title1",
+   "maxW": 10560
+  },
+  "tC": {
+   "x": 0,
+   "y": 2740,
+   "text": "Founder · board pack · 1440 · dark",
+   "kind": "title1",
+   "maxW": 10560
+  },
+  "tD": {
+   "x": 0,
+   "y": 4220,
+   "text": "Restricted reviewer · 1440 · light, then dark",
+   "kind": "title1",
+   "maxW": 9040
+  },
+  "tE": {
+   "x": 0,
+   "y": 5720,
+   "text": "Phone · 390 · light, then dark",
+   "kind": "title1",
+   "maxW": 6500
+  }
+ },
+ "designSystems": []
+}

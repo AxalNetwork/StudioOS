@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>View as investor · dark 1440</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:var(--vt)}a:hover{color:var(--ink)}
+.r{font-family:'Space Grotesk',system-ui,sans-serif;color:var(--ink);background:var(--bg);font-size:13px;line-height:1.45;box-sizing:border-box}
+.mo{font-family:'Roboto Mono',monospace;font-variant-numeric:tabular-nums}.mu{color:var(--mu)}.na{color:var(--mu);font-style:italic}
+.eye,.cap{font-family:'Roboto Mono',monospace;font-size:10.5px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--mu)}.cap{letter-spacing:0;text-transform:none;font-size:11px}
+.btn{display:inline-flex;align-items:center;gap:6px;min-height:32px;padding:0 13px;border-radius:9px;border:1px solid var(--hair2);background:var(--card);color:var(--ink);font:700 12.5px 'Space Grotesk',sans-serif;text-decoration:none;cursor:pointer;white-space:nowrap}
+.btn.p{background:#7c3aed;border-color:#7c3aed;color:#fff}
+.tg{display:inline-flex;align-items:center;gap:5px;padding:1px 8px;border-radius:999px;font-size:11px;font-weight:700;border:1px solid;white-space:nowrap}
+.tg.ok{color:var(--pos);background:var(--posBg);border-color:var(--posE)}.tg.wh{color:var(--ink);background:var(--raised);border:1.5px solid var(--ink)}.tg.am{color:var(--amT);background:var(--amBg);border:1.5px dashed var(--amD)}.tg.bad{color:var(--neg);background:var(--negBg);border-color:var(--negE)}
+.nt{display:flex;gap:10px;align-items:flex-start;padding:9px 12px;border-radius:10px;font-size:12.5px;border:1px solid var(--hair);background:var(--raised)}.nt.am{background:var(--amBg);border-color:var(--amE);color:var(--amT)}
+.nt .ic{width:20px;height:20px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-weight:800;font-size:11px;flex:none;border:1.5px solid currentColor}
+table{border-collapse:collapse;width:100%}th{text-align:left;font-size:11px;color:var(--mu);font-weight:700;padding:7px 12px;border-bottom:1px solid var(--hair);background:var(--raised)}td{padding:7px 12px;border-bottom:1px solid var(--hair);vertical-align:middle;font-size:12.5px}
+.card{background:var(--card);border:1px solid var(--hair);border-radius:12px}
+.f{display:flex;flex-direction:column;gap:4px}.f .l{font-size:12px;font-weight:700}.in{min-height:34px;border:1px solid var(--hair2);border-radius:8px;padding:7px 10px;font:500 13px 'Space Grotesk',sans-serif;color:var(--ink);background:var(--card);box-sizing:border-box;width:100%}
+.nav a{display:flex;align-items:center;min-height:30px;padding:0 10px;border-radius:8px;color:var(--mu);text-decoration:none;font-weight:600;font-size:12.5px}.nav a[aria-current]{background:var(--lav);color:var(--vt);font-weight:800}
+.tabs a{display:inline-flex;align-items:center;min-height:36px;padding:0 12px;margin-bottom:-1px;color:var(--mu);text-decoration:none;font-weight:700;font-size:12.5px;border-bottom:2px solid transparent}.tabs a[aria-current]{color:var(--vt);border-bottom-color:#a78bfa}
+.scr{border:1.5px solid var(--ink);border-radius:12px;background:var(--card);overflow:hidden;display:flex;flex-direction:column}.scrbar{display:flex;justify-content:space-between;gap:8px;padding:6px 12px;font-size:11.5px;background:var(--raised);border-bottom:1px solid var(--hair)}
+.inav{display:flex;gap:2px;padding:4px 8px;border-bottom:1px solid var(--hair);font-size:11px;font-weight:600;color:var(--mu)}.inav span{padding:2px 6px;border-radius:6px}.inav .cur{background:var(--lav);color:var(--vt);font-weight:800}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}.q::placeholder{color:var(--mu);opacity:1}
+</style>
+</helmet>
+<div class="r" style="--bg:#0b1220;--card:#111827;--raised:#1f2937;--ink:#e5e7eb;--mu:#9ca3af;--hair:#374151;--hair2:#4b5563;--vi:#a78bfa;--vt:#c4b5fd;--lav:rgba(167,139,250,.12);--lavE:rgba(167,139,250,.4);--pos:#34d399;--posBg:rgba(52,211,153,.1);--posE:rgba(52,211,153,.4);--neg:#f87171;--negBg:rgba(248,113,113,.1);--negE:rgba(248,113,113,.45);--amT:#fcd34d;--amBg:rgba(245,158,11,.1);--amE:rgba(245,158,11,.45);--amD:#f59e0b;--skel:#1f2937;width:1440px;height:1040px;overflow:hidden;display:grid;grid-template-columns:220px minmax(0,1fr)">
+<aside style="background:var(--card);border-right:1px solid var(--hair);padding:16px 12px;display:flex;flex-direction:column;gap:8px">
+<div style="display:flex;align-items:center;gap:8px;font-weight:800;font-size:14px;padding:0 6px"><span aria-hidden="true" style="width:20px;height:20px;border-radius:6px;background:#7c3aed"></span>Axal VC</div>
+<button type="button" aria-label="Venture: [Venture A]" style="margin:4px 6px;border:1px solid var(--hair2);border-radius:8px;padding:6px 9px;min-height:32px;font:600 12px 'Space Grotesk',sans-serif;display:flex;justify-content:space-between;align-items:center;background:var(--card);color:var(--ink);cursor:pointer"><span>[Venture A]</span><span aria-hidden="true">▾</span></button>
+<nav class="nav" aria-label="Workspace" style="display:flex;flex-direction:column;gap:1px"><a href="#">Studio</a><a href="#">Spin-Out Lab</a><a href="#">Validate</a><a href="#">Build</a><a href="#" aria-current="page">Raise</a><a href="#">Grow</a><a href="#">Network</a><a href="#">Research</a></nav>
+</aside>
+<div style="display:flex;flex-direction:column;min-width:0">
+<div style="height:52px;flex:none;display:flex;align-items:center;justify-content:space-between;padding:0 30px;background:var(--card);border-bottom:1px solid var(--hair)"><div style="position:relative;width:280px"><label class="sr" for="q">Search StudioOS</label><span aria-hidden="true" style="position:absolute;left:10px;top:6px;color:var(--mu)">⌕</span><input id="q" class="q" type="search" placeholder="Search StudioOS" style="width:100%;height:32px;border:1px solid var(--hair2);border-radius:8px;padding:0 10px 0 28px;box-sizing:border-box;background:var(--card);color:var(--ink);font:500 13px 'Space Grotesk',sans-serif"></div><span role="img" aria-label="Account: [Founder A]" style="width:30px;height:30px;border-radius:50%;background:var(--lav);color:var(--vt);display:inline-flex;align-items:center;justify-content:center;font-weight:800;font-size:11px">FA</span></div>
+<main style="padding:14px 30px 20px;display:flex;flex-direction:column;gap:11px;min-width:0">
+<nav aria-label="Pitch deck studio" class="tabs" style="display:flex;gap:4px;border-bottom:1px solid var(--hair)"><a href="#">Overview</a><a href="#">Decks</a><a href="#">Script &amp; rehearsal</a><a href="#" aria-current="page">Review</a><a href="#">Share &amp; analytics</a><a href="#">Notes</a></nav>
+<div style="display:flex;justify-content:space-between;align-items:flex-end;gap:20px"><div style="display:flex;flex-direction:column;gap:3px"><nav aria-label="Breadcrumb" style="font-size:12px;display:flex;gap:6px"><a href="#">Raise</a><span aria-hidden="true">›</span><a href="#">Pitch deck</a><span aria-hidden="true">›</span><b>Review · View as investor</b></nav><h1 style="margin:0;font-size:24px;font-weight:800;letter-spacing:-.02em">View as investor</h1></div>
+<div style="display:flex;gap:8px"><a href="IVP-05.dc.html" class="btn">Export limits</a><a href="IVP-08c.dc.html" class="btn p">Open data room as [Investor B]</a></div></div>
+<div class="nt" role="status"><span class="ic" aria-hidden="true">i</span><div><b>Preview only.</b> Nothing here sends an invitation, opens the room or changes a grant. Version <span class="mo">[v7 · Pitch deck]</span> · manifest checked <span class="mo">[date 09:40]</span>. Withheld items are listed for you, the owner, only.</div></div>
+<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span class="eye">Compare</span><label class="btn" style="background:var(--lav);border-color:var(--lavE);color:var(--vt)"><input type="checkbox" checked="checked" style="accent-color:#a78bfa"> [Investor A] · [lead · full room]</label><label class="btn" style="background:var(--lav);border-color:var(--lavE);color:var(--vt)"><input type="checkbox" checked="checked" style="accent-color:#a78bfa"> [Investor B] · [angel · deck and metrics]</label><button type="button" class="btn">+ Add an audience</button></div>
+<section class="card" aria-label="What each audience reads" style="overflow:hidden">
+<table><thead><tr><th scope="col" style="padding-left:16px;width:40%">Reference in the packet</th><th scope="col">Kind</th><th scope="col">[Investor A]</th><th scope="col">[Investor B]</th><th scope="col">Why</th></tr></thead>
+<tbody><tr><td style="padding-left:16px"><b>[Slide 4 · Revenue chart]</b> <span class="mu" style="font-size:11.5px">· source <span class="mo">[Metrics export · Q3]</span></span></td><td>Chart</td><td><span class="tg ok"><span aria-hidden="true">✓</span>Reads</span></td><td><span class="tg ok"><span aria-hidden="true">✓</span>Reads</span></td><td class="mu">Both grants include [Metrics]</td></tr><tr><td style="padding-left:16px"><b>[Slide 6 · Pipeline claim]</b> <span class="mu" style="font-size:11.5px">· evidence <span class="mo">[EV-0012]</span></span></td><td>Claim</td><td><span class="tg ok"><span aria-hidden="true">✓</span>Reads with evidence</span></td><td><span class="tg am"><span aria-hidden="true">◐</span>Claim only</span></td><td class="mu">Evidence is in the room; B can ask for proof</td></tr><tr><td style="padding-left:16px"><b>[Customer contract · redacted].pdf</b> <span class="mu" style="font-size:11.5px">· Data room · [Commercial]</span></td><td>File</td><td><span class="tg ok"><span aria-hidden="true">✓</span>Reads</span></td><td><span class="tg wh"><span aria-hidden="true">⊘</span>Withheld</span></td><td class="mu">B’s grant has no [Commercial] folder</td></tr><tr><td style="padding-left:16px"><b>[Slide 9 · Cap table summary]</b></td><td>Slide</td><td><span class="tg ok"><span aria-hidden="true">✓</span>Reads</span></td><td><span class="tg wh"><span aria-hidden="true">⊘</span>Withheld</span></td><td class="mu">Shown to B as a “Not shared with you” card</td></tr><tr><td style="padding-left:16px"><b>[Speaker note · slide 6]</b></td><td>Note</td><td><span class="tg wh"><span aria-hidden="true">⊘</span>Withheld</span></td><td><span class="tg wh"><span aria-hidden="true">⊘</span>Withheld</span></td><td class="mu">Notes never leave the owner</td></tr><tr><td style="padding-left:16px"><b>[Slide 7 · Market size chart]</b> <span class="mu" style="font-size:11.5px">· source <span class="na">Not recorded</span></span></td><td>Chart</td><td><span class="tg bad"><span aria-hidden="true">!</span>Incomplete</span></td><td><span class="tg bad"><span aria-hidden="true">!</span>Incomplete</span></td><td class="mu">No source on the chart: <a href="#">add one</a></td></tr></tbody></table>
+</section>
+<div style="display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:16px;min-height:0">
+<div style="display:flex;flex-direction:column;gap:6px"><span class="cap">Request proof from [slide 4], on [Investor B]’s screen</span>
+<div class="scr"><div class="scrbar"><span><b>[Investor B]’s screen</b> · Research › Diligence · <span class="mo">/research/diligence</span></span><span class="mu">Not your view</span></div><div class="inav" aria-hidden="true"><span>Studio</span><span>Spin-Out Lab</span><span>Deals</span><span>Portfolio</span><span>Axal VC Fund</span><span>Network</span><span class="cur">Research</span><span>Trust</span></div>
+<section role="dialog" aria-modal="true" aria-labelledby="dp" style="display:flex;flex-direction:column">
+<header style="padding:10px 16px 8px;border-bottom:1px solid var(--hair);display:flex;flex-direction:column;gap:2px"><span class="eye">[Slide 4 · Revenue chart]</span><h2 id="dp" style="margin:0;font-size:15px;font-weight:800">Request proof for this claim</h2><p class="mu" style="margin:0;font-size:12px">You ask for one item. Your access to the rest of the room does not change.</p></header>
+<div style="padding:10px 16px;display:grid;grid-template-columns:1fr 1fr;gap:8px 12px">
+<div class="f" style="grid-column:1 / -1"><span class="l" id="dcl">The claim you can see</span><div class="in" aria-labelledby="dcl" style="background:var(--raised)">“MRR grew from [$0k] to [$0k] between [Q4 last year] and [Q3].”</div></div>
+<div class="f" style="grid-column:1 / -1"><label class="l" for="dw">What would prove it</label><textarea id="dw" class="in" rows="2">[Monthly revenue by customer for the four quarters shown.]</textarea></div>
+<div class="f"><span class="l" id="dow">Who answers</span><div class="in" aria-labelledby="dow" style="background:var(--raised)">[Founder A] · owner of this chart</div></div>
+<div class="f"><label class="l" for="dd">Needed by</label><input id="dd" class="in" type="text" value="[date]"></div>
+</div>
+<footer style="padding:8px 16px;border-top:1px solid var(--hair);display:flex;justify-content:space-between;align-items:center;gap:8px"><span class="mu" style="font-size:12px">No email or invitation goes out.</span><div style="display:flex;gap:8px"><button type="button" class="btn">Cancel</button><button type="button" class="btn p">Send request</button></div></footer>
+</section></div></div>
+<div style="display:flex;flex-direction:column;gap:6px;min-width:0"><span class="cap">Owner · returned claim and changed access</span>
+<section class="card" aria-labelledby="ca" style="padding:12px 14px;display:flex;flex-direction:column;gap:8px">
+<div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><div style="display:flex;flex-direction:column;gap:2px"><h2 id="ca" style="margin:0;font-size:14px;font-weight:800">[Revenue by customer · Q3].xlsx</h2><span class="mu" style="font-size:12px">Returned to [Investor B] for [slide 4] · until <span class="mo">[expiry date]</span></span></div><span class="tg ok"><span aria-hidden="true">✓</span>Proof returned</span></div>
+<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><button type="button" class="btn" aria-describedby="cw">Withdraw proof</button><span id="cw" class="mu" style="font-size:12px">“[Investor B]’s link is blocked at once.”</span></div>
+<div class="nt am"><span class="ic" aria-hidden="true">!</span><div><b>Remove [Metrics] from [Investor B]?</b> 1 returned proof stops working; its link is blocked when you save.</div></div>
+<div style="display:flex;justify-content:flex-end;gap:8px"><button type="button" class="btn">Keep [Metrics]</button><button type="button" class="btn p">Remove and block 1 link</button></div>
+</section>
+<span class="cap" style="margin-top:4px">Export limitations · PDF for [Investor B]</span>
+<section class="card" aria-label="Export limitations" style="overflow:hidden">
+<table><thead><tr><th scope="col" style="padding-left:14px">Item</th><th scope="col">In the file</th><th scope="col">What changes</th></tr></thead><tbody>
+<tr><td style="padding-left:14px">[Slide 4 · Revenue chart]</td><td><span class="tg am"><span aria-hidden="true">◐</span>Image</span></td><td class="mu">Values flattened; source printed</td></tr>
+<tr><td style="padding-left:14px">[Slide 7 · Market size chart]</td><td><span class="tg bad"><span aria-hidden="true">!</span>Incomplete</span></td><td class="mu">“Source not recorded” on the slide</td></tr>
+<tr><td style="padding-left:14px">[Slide 9 · Cap table summary]</td><td><span class="tg wh"><span aria-hidden="true">⊘</span>Left out</span></td><td class="mu">No page, title or placeholder</td></tr>
+</tbody></table>
+<p class="mu" style="margin:0;padding:8px 14px;font-size:12px">An exported file can’t be withdrawn. <a href="IVP-05.dc.html">All export limits</a></p>
+</section>
+</div>
+</div>
+</main>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1040}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

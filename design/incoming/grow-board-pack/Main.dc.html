@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>BPK0 Read first</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Roboto+Mono:wght@400;500;600;700&amp;family=Space+Grotesk:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:var(--vt);text-decoration:none}a:hover{color:var(--vt);text-decoration:underline}
+button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px solid #7c3aed;outline-offset:2px}
+.card{background:var(--card);border:1px solid var(--hair);border-radius:12px;padding:16px 18px;display:flex;flex-direction:column;gap:10px;min-width:0;box-sizing:border-box}
+.eye{font:700 10px 'Roboto Mono',ui-monospace,monospace;letter-spacing:.07em;text-transform:uppercase;color:var(--mu)}
+.mono{font-family:'Roboto Mono',ui-monospace,monospace;font-weight:600;white-space:nowrap}
+.mu{color:var(--mu)}.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.chip{display:inline-flex;align-items:center;gap:4px;padding:2px 9px;border-radius:999px;font:700 11px 'Space Grotesk',system-ui,sans-serif;line-height:1.5;white-space:nowrap;border:1px solid var(--hair);background:var(--raised);color:var(--mu)}
+.ok{color:var(--pos);background:var(--posBg);border-color:var(--posE)}.rv{color:var(--vt);background:var(--lav);border-color:var(--lavE)}
+.wn{color:var(--amT);background:var(--amBg);border-color:var(--amE)}.bad{color:var(--neg);background:var(--negBg);border-color:var(--negE)}
+.dash{border-style:dashed}.dot{border-style:dotted}.dbl{border-width:3px;border-style:double}.sq{border-radius:4px}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:34px;padding:0 14px;border-radius:9px;font:700 13px 'Space Grotesk',system-ui,sans-serif;white-space:nowrap;box-sizing:border-box;cursor:pointer;border:1px solid var(--line);background:var(--card);color:var(--ink);text-decoration:none}
+a.btn:hover{text-decoration:none;color:var(--ink)}.btnp,a.btnp,a.btnp:hover{border-color:#7c3aed;background:#7c3aed;color:#fff}
+.btnx{border:1px dashed var(--mu);background:var(--raised);color:var(--mu);cursor:not-allowed}
+.nav{display:block;padding:7px 12px;margin:0 8px;border-radius:8px;font:600 13px 'Space Grotesk',system-ui,sans-serif;color:var(--ink)}
+.on{background:var(--lav);color:var(--vt);font-weight:700}
+.tab{padding:10px 0;font:600 13px 'Space Grotesk',system-ui,sans-serif;color:var(--mu);border-bottom:2px solid transparent}
+.tabon{color:var(--ink);font-weight:700;border-bottom-color:#7c3aed}
+.mk{font:700 11px 'Roboto Mono',ui-monospace,monospace;color:var(--vt);white-space:nowrap}
+</style>
+</helmet>
+<div style="width:1440px;height:1060px;box-sizing:border-box;padding:40px 48px;background:var(--bg);color:var(--ink);font-family:'Space Grotesk',system-ui,sans-serif;font-size:13px;display:flex;flex-direction:column;gap:18px;{{ t }}">
+<header style="display:flex;flex-direction:column;gap:8px">
+<span class="eye">BPK · Grow › Reporting and Portfolio › Reports · #10652</span>
+<h1 style="margin:0;font-size:30px;font-weight:800;letter-spacing:-.02em">Assemble a board pack with one reporting period and a restricted portfolio view</h1>
+<p style="margin:0;font-size:14px;line-height:1.55;max-width:1040px" class="mu">A founder issues a reviewed board pack; a portfolio reviewer sees only permitted holdings and the approved sections for each. Extends the landed Reporting canvas (RPT1–RPT21, <span class="mono">/grow/reporting</span>) and the company page at <span class="mono">/portfolio/companies/:uid/reports</span>. One story on every board: the [Acme Robotics] pack for <b>[Q3 2026] · as of [30 Sep 2026] · USD</b>, version 1 issued [14 Oct], one section returned [16 Oct], version 2 issued [18 Oct]; a reviewer at [Northwind Capital] with grants on three holdings, one of them revoked on [20 Oct].</p>
+</header>
+<div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;align-items:start">
+<section class="card" aria-labelledby="m-flow">
+<h2 id="m-flow" style="margin:0;font-size:15px;font-weight:800">The linked flows</h2>
+<span class="eye">Founder · 1440</span>
+<ol style="margin:0;padding-left:18px;display:flex;flex-direction:column;gap:5px;line-height:1.45">
+<li><a href="BPK1.dc.html">BPK1 Reporting desk</a> · board pack due</li>
+<li><a href="BPK2.dc.html">BPK2 Agenda</a> · editable, period and currency basis</li>
+<li><a href="BPK3.dc.html">BPK3 KPI source drawer</a> · stale input, two MRR definitions</li>
+<li><a href="BPK4.dc.html">BPK4 Section</a> · measured results apart from commentary</li>
+<li><a href="BPK5.dc.html">BPK5 Recipient preview</a> · withheld section, Issue</li>
+<li><a href="BPK6.dc.html">BPK6 Version 1 issued</a> · one section returned</li>
+<li><a href="BPK7.dc.html">BPK7 Corrected pack</a> · version 2, decision history</li>
+</ol>
+<span class="eye">Restricted reviewer · 1440</span>
+<ol start="8" style="margin:0;padding-left:22px;display:flex;flex-direction:column;gap:5px;line-height:1.45">
+<li><a href="BPK8.dc.html">BPK8 Coverage</a> · allowed holdings compared</li>
+<li><a href="BPK9.dc.html">BPK9 Company › Reports</a> · approved sections only</li>
+<li><a href="BPK10.dc.html">BPK10 After a revoke</a> · totals, drill-down, export</li>
+</ol>
+<span class="eye">Dark · phone · states</span>
+<p style="margin:0;line-height:1.55">Dark: <a href="BPK1d.dc.html">BPK1d</a> to <a href="BPK10d.dc.html">BPK10d</a>, the same boards. Phone 390: <a href="BPK13.dc.html">BPK13</a> to <a href="BPK17.dc.html">BPK17</a>, dark <a href="BPK13d.dc.html">BPK13d</a> to <a href="BPK17d.dc.html">BPK17d</a>. <a href="BPK11.dc.html">BPK11 States</a> · <a href="BPK12.dc.html">BPK12 Focus order</a>.</p>
+</section>
+<section class="card" aria-labelledby="m-chips">
+<h2 id="m-chips" style="margin:0;font-size:15px;font-weight:800">One chip per state: word, glyph and border</h2>
+<div style="display:grid;grid-template-columns:150px minmax(0,1fr);gap:8px 10px;align-items:center;line-height:1.4">
+<span class="chip">○ Draft</span><span>A section the founder is still writing</span>
+<span class="chip rv">◔ In review</span><span>Waiting for its reviewer</span>
+<span class="chip ok">✓ Approved</span><span>Enters the rendition</span>
+<span class="chip wn">↩ Returned</span><span>Sent back with a reason; needs a new version</span>
+<span class="chip dash">⊘ Withheld</span><span>Named in the rendition, its content left out</span>
+<span class="chip wn dash">◷ Stale</span><span>An input dated before the period ends</span>
+<span class="chip bad">≠ Two definitions</span><span>Sources disagree on a KPI's definition</span>
+<span class="chip">0 Zero</span><span>A real recorded zero</span>
+<span class="chip dot">— Not recorded</span><span>No figure was ever recorded</span>
+<span class="chip wn dot">? Not verified</span><span>Typed by the founder, no source checks it</span>
+<span class="chip bad dbl">↻ Unavailable</span><span>The read failed; Retry is offered</span>
+<span class="chip bad dash">! Unreadable</span><span>The source answered, the content cannot be read</span>
+<span class="chip bad sq">× Denied</span><span>Outside the viewer's current access</span>
+</div>
+</section>
+<div style="display:flex;flex-direction:column;gap:14px;min-width:0">
+<section class="card" aria-labelledby="m-q">
+<h2 id="m-q" style="margin:0;font-size:15px;font-weight:800">Owner questions · option A drawn</h2>
+<ol style="margin:0;padding-left:18px;display:flex;flex-direction:column;gap:7px;line-height:1.45">
+<li><span class="mk">⚑ Q1</span> Who is the restricted reviewer? <b>A:</b> a member of an investor account whose owner grants holdings one by one; they use the investor shell.</li>
+<li><span class="mk">⚑ Q2</span> Where is the pack built? <b>A:</b> a Board pack kind in the report builder at <span class="mono">/grow/reporting/:id/edit</span>, with an Agenda step before Figures.</li>
+<li><span class="mk">⚑ Q3</span> A withheld section: <b>A:</b> named in the rendition as Withheld, never silently dropped.</li>
+<li><span class="mk">⚑ Q4</span> A file downloaded before a revoke: <b>A:</b> it cannot be recalled; StudioOS refuses its link and marks the download Restricted.</li>
+</ol>
+</section>
+<section class="card" aria-labelledby="m-mk">
+<h2 id="m-mk" style="margin:0;font-size:15px;font-weight:800">Markers</h2>
+<p style="margin:0;line-height:1.5"><span class="mk">◆ #n</span> backend work not on main, owned by issue #n. <span class="mk">⚑ Qn</span> an owner question, drawn as option A. Sample content stays in [brackets].</p>
+</section>
+</div>
+</div>
+<section class="card" aria-labelledby="m-dc">
+<h2 id="m-dc" style="margin:0;font-size:15px;font-weight:800">Data contracts</h2>
+<div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px">
+<div style="display:flex;flex-direction:column;gap:6px;line-height:1.45">
+<span class="eye">On main · /api/reporting (D1059)</span>
+<span><span class="mono">POST /periods/:uid/draft</span> · opens the period's report with figures from every Grow module</span>
+<span><span class="mono">PUT /reports/:uid</span> · the founders' choices on a draft</span>
+<span><span class="mono">GET /reports/:uid/preview?as=</span> · exactly what one group reads</span>
+<span><span class="mono">POST /reports/:uid/send</span> · re-reads every sourced figure, refuses on drift, freezes</span>
+<span><span class="mono">POST /reports/:uid/correct</span> · a new revision of a sent report</span>
+<span><span class="mono">GET /documents/:uid</span> · a statement, private and no-store</span>
+</div>
+<div style="display:flex;flex-direction:column;gap:6px;line-height:1.45">
+<span class="eye">Missing · not on main</span>
+<span><span class="mk">◆ #10652</span> Board pack record: kind, as-of period, currency basis, agenda sections with owner and state, snapshot of inputs and audience, versions</span>
+<span><span class="mk">◆ #10652</span> Dated KPI definitions; questions for the board; resolutions, each with one follow-up and its owner</span>
+<span><span class="mk">◆ #10652</span> Per-holding grants for a reviewer, revalidated on every read, export and download</span>
+<span><span class="mk">◆ #10613</span> A reviewer's verdict on an exact section and recipient: approve or return with a reason</span>
+<span><span class="mk">◆ #10614</span> Source and decision history kept across a correction or withdrawal</span>
+<span><span class="mk">◆ #10478</span> One runway calculation with the date of each input · <span class="mk">◆ #10639</span> reconciled operating cash</span>
+</div>
+</div>
+</section>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1060}}'>
+class Component extends DCLogic {
+  renderVals() {
+    return { t: '--bg:#f4f3f7;--card:#ffffff;--raised:#f8f7fb;--ink:#18181b;--mu:#6b6577;--hair:#e4e2ea;--line:#8f8a9b;--vt:#6d28d9;--lav:#f4f0fe;--lavE:#c9b6f7;--pos:#047857;--posBg:#ecfdf5;--posE:#6ee7b7;--neg:#b91c1c;--negBg:#fef2f2;--negE:#f87171;--amT:#92400e;--amBg:#fffbeb;--amE:#f59e0b' };
+  }
+}
+</script>
+</body>
+</html>
