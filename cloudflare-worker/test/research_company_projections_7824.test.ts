@@ -159,3 +159,11 @@ test('the register states the Markets, Listed companies, #7724 and Network entri
   const keys = COMPANY_PROJECTIONS.map((p) => p.key);
   assert.equal(new Set(keys).size, keys.length, 'each projection is named once');
 });
+
+test('D7829: the breakdown read and its admin recompute are registered, each with its decision', () => {
+  const summary = COMPANY_PROJECTIONS.find((p) => p.key === 'directory_summary');
+  assert.equal(summary?.rule, 'companies', 'the breakdown is the coverage part of the directory list: the list’s rule');
+  assert.equal(summary?.file, 'routes/research_company_summary.ts');
+  assert.match(summary?.routes.join(' ') ?? '', /GET \/api\/research\/company-summary .*D7829/);
+  assert.match(NOT_PROJECTIONS['routes/research_company_summary.ts#recompute'], /^POST \/api\/research\/company-summary\/recompute: admin only \(requireAdmin\).*D7829/);
+});
