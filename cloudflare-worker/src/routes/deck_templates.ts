@@ -156,7 +156,9 @@ deckTemplates.post('/templates/:uid/apply', async (c) => {
   const slides = sanitizeSlides(toSlides(JSON.parse(row.structure_json)));
   const current = await c.env.DB.prepare('SELECT id FROM pitch_decks WHERE project_id = ? AND is_current = 1 ORDER BY id DESC LIMIT 1').bind(pid).first<{ id: number }>();
   // A proposal, as every fill is: nothing is a version until the founder keeps it.
-  const proposal = await proposeFill(c.env, { id: Number(current?.id) || 0, project_id: pid, title: `${proj?.name ?? 'Deck'} — ${row.name}` }, slides, `${TEMPLATE_METHOD}${row.uid}`, Number(user.id));
+  const proposal = await proposeFill(c.env, { id: Number(current?.id) || 0, project_id: pid, title: `${proj?.name ?? 'Deck'} — ${row.name}` }, slides, `${TEMPLATE_METHOD}${row.uid}`, Number(user.id),
+    // D8770-p4 (#8770): the template's own theme rides on the proposal, so Keep can apply it.
+    { theme: (() => { try { return row.theme_json ? JSON.parse(row.theme_json) : null; } catch { return null; } })() });
   return c.json({ proposal, template_id: row.uid });
 });
 

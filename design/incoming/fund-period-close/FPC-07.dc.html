@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Phone 390 flow</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:var(--vt)}a:hover{color:var(--ink)}
+.r{font-family:'Space Grotesk',system-ui,sans-serif;color:var(--ink);font-size:13px;line-height:1.45;box-sizing:border-box;font-variant-numeric:tabular-nums}.r *{box-sizing:border-box}
+.mo{font-family:'Roboto Mono',monospace}.mu{color:var(--mu)}.nw{white-space:nowrap}
+.eye{font:700 10.5px 'Roboto Mono',monospace;letter-spacing:.08em;text-transform:uppercase;color:var(--mu)}
+.ph{width:390px;height:844px;border-radius:28px;border:1px solid var(--hair2);background:var(--bg);overflow:hidden;display:flex;flex-direction:column;position:relative}
+.pt{height:52px;flex:none;display:flex;align-items:center;justify-content:space-between;padding:0 4px;background:var(--card);border-bottom:1px solid var(--hair)}.pt b{font-size:14px}
+.ib{width:44px;height:44px;border:0;background:transparent;color:var(--ink);font-size:18px;display:grid;place-items:center;border-radius:10px}.ib.e{color:#fff}.ib.e span{width:28px;height:28px;border-radius:9px;background:#7c3aed;display:grid;place-items:center;font:800 13px 'Space Grotesk',sans-serif}
+.pb{padding:14px 16px;display:flex;flex-direction:column;gap:10px;flex:1;min-height:0}
+.card{background:var(--card);border:1px solid var(--hair);border-radius:12px;padding:12px 14px;display:flex;flex-direction:column;gap:8px}
+.btn{display:flex;align-items:center;justify-content:center;min-height:44px;padding:0 14px;border-radius:10px;border:1px solid var(--hair2);background:var(--card);color:var(--ink);font:700 13.5px 'Space Grotesk',sans-serif;text-decoration:none}.btn.p{background:#7c3aed;border-color:#7c3aed;color:#fff}.btn.off{background:var(--raised);border:1.5px dashed var(--hair2);color:var(--mu)}
+.tg{display:inline-flex;align-items:center;gap:5px;padding:1px 8px;border-radius:999px;font:700 11px 'Space Grotesk',sans-serif;line-height:1.6;border:1px solid var(--hair2);white-space:nowrap;background:var(--raised);color:var(--ink)}.tg.ok{color:var(--pos);background:var(--posBg);border-color:var(--posE)}.tg.hd{color:var(--amT);background:var(--amBg);border:1.5px dashed var(--amD)}.tg.sp{border:3px double var(--mu)}.tg.dn{border:1.5px solid var(--ink)}
+.row{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:8px;min-height:44px;padding:4px 0;border-top:1px solid var(--hair);text-decoration:none;color:var(--ink)}
+.bar{flex:none;padding:12px 16px;background:var(--card);border-top:1px solid var(--hair);display:flex;flex-direction:column;gap:6px}
+.kv{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 10px;padding:8px 0;border-top:1px solid var(--hair);font-size:12.5px}.kv dd{margin:0;font-family:'Roboto Mono',monospace;white-space:nowrap;text-align:right;font-weight:700}
+.cap{font:700 11px 'Roboto Mono',monospace;color:var(--mu);height:20px}
+</style>
+</helmet>
+<div class="r" style="{{ tok }};width:1760px;height:964px;overflow:hidden;background:var(--bg);padding:40px;display:flex;gap:40px">
+<div style="display:flex;flex-direction:column;gap:0"><div class="cap">a · GP close checklist</div>
+<div class="ph" id="p1">
+<div class="pt"><button type="button" class="ib" aria-label="Open menu">☰</button><b>Q3 2026 · close</b><button type="button" class="ib e" aria-label="Open Eadwyn"><span>E</span></button></div>
+<div class="pb">
+<div style="display:flex;flex-direction:column;gap:4px"><span class="mu" style="font-size:12px">[Northwind Seed Fund I] · 1 Jul – 30 Sep 2026</span><span class="tg hd" style="align-self:flex-start"><span aria-hidden="true">‖</span>Provisional · 5 held</span></div>
+<p class="mu" style="margin:0;font-size:12px">Rehearsal on synthetic records. Nothing here moves money or issues a live report.</p>
+<div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px"><div class="card" style="gap:2px"><span class="eye">Matched</span><b class="mo" style="font-size:18px">5 of 10</b></div><div class="card" style="gap:2px;border:1.5px dashed var(--amD)"><span class="eye">Held amount</span><b class="mo" style="font-size:16px">[$500,000.00]</b></div></div>
+<div class="card" style="gap:0;padding:4px 14px"><sc-for list="{{ rows }}" as="w" hint-placeholder-count="10"><a class="row" href="{{ w.href }}"><span><b>{{ w.item }}</b><span class="mu" style="display:block;font-size:11.5px">{{ w.own }}</span></span><span class="tg {{ w.cls }}"><span aria-hidden="true">{{ w.gl }}</span>{{ w.st }}</span></a></sc-for></div>
+</div>
+<div class="bar"><a class="btn p" href="#p2">Resolve held items (5)</a></div>
+</div></div>
+<div style="display:flex;flex-direction:column"><div class="cap">b · Missing price sheet</div>
+<div class="ph" id="p2">
+<div class="pt"><button type="button" class="ib" aria-label="Open menu">☰</button><b>Q3 2026 · close</b><button type="button" class="ib e" aria-label="Open Eadwyn"><span>E</span></button></div>
+<div class="pb" style="opacity:1"><span class="tg hd" style="align-self:flex-start"><span aria-hidden="true">‖</span>Provisional · 5 held</span><div class="card"><b>Prices</b><span class="mu" style="font-size:12px">9 of 10 priced at 30 Sep 2026</span></div></div>
+<div aria-hidden="true" style="position:absolute;inset:0;background:rgba(18,17,23,.5)"></div>
+<section role="dialog" aria-modal="true" aria-labelledby="s2" style="position:absolute;left:0;right:0;bottom:0;background:var(--card);border-radius:20px 20px 0 0;padding:10px 16px 16px;display:flex;flex-direction:column;gap:12px">
+<span aria-hidden="true" style="align-self:center;width:40px;height:4px;border-radius:4px;background:var(--hair2)"></span>
+<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px"><div style="display:flex;flex-direction:column;gap:6px"><span class="tg hd" style="align-self:flex-start"><span aria-hidden="true">‖</span>Held · missing price</span><h2 id="s2" style="margin:0;font-size:16px;font-weight:800">[Bluefern Health] has no price at 30 Sep 2026</h2></div><a class="ib" href="#p1" aria-label="Close sheet" style="text-decoration:none">✕</a></div>
+<div class="card" style="background:var(--amBg);border:1.5px dashed var(--amD);gap:2px"><span class="eye" style="color:var(--amT)">Held amount · USD</span><b class="mo" style="font-size:20px">[$500,000.00]</b><span style="font-size:12px">At cost, outside NAV until a price is recorded. Never counted as $0.00.</span></div>
+<dl style="margin:0"><div class="kv"><dt>NAV, RVPI, TVPI, XIRR</dt><dd>Held</dd></div><div class="kv"><dt>Each LP’s NAV share</dt><dd>Held</dd></div><div class="kv"><dt>DPI</dt><dd>[0.04×]</dd></div></dl>
+<div><label for="o2" style="display:block;font-size:12px;font-weight:700;margin-bottom:5px">Exception owner</label><select id="o2" style="width:100%;min-height:44px;border:1px solid var(--hair2);border-radius:8px;padding:0 10px;background:var(--card);color:var(--ink);font:500 14px 'Space Grotesk',sans-serif"><option>[Dana Whitlock] · GP of record</option></select></div>
+<div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px"><button type="button" class="btn">Cancel</button><button type="button" class="btn p">Save owner</button></div>
+</section>
+</div></div>
+<div style="display:flex;flex-direction:column"><div class="cap">c · Corrected-period comparison</div>
+<div class="ph" id="p3">
+<div class="pt"><a class="ib" href="#p1" aria-label="Back to the checklist" style="text-decoration:none">‹</a><b>Q2 2026 correction</b><button type="button" class="ib e" aria-label="Open Eadwyn"><span>E</span></button></div>
+<div class="pb">
+<div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px"><div class="card" style="gap:4px;border:3px double var(--hair2)"><span class="tg sp" style="align-self:flex-start"><span aria-hidden="true">↷</span>Superseded</span><b style="font-size:12.5px">As issued</b><span class="mo mu" style="font-size:11px">24 Jul 2026</span></div><div class="card" style="gap:4px;border-color:var(--posE)"><span class="tg ok" style="align-self:flex-start"><span aria-hidden="true">✓</span>Current</span><b style="font-size:12.5px">Revised</b><span class="mo mu" style="font-size:11px">6 Aug 2026</span></div></div>
+<div class="card" style="gap:0;padding:4px 14px"><sc-for list="{{ cmp }}" as="c" hint-placeholder-count="4"><div style="padding:8px 0;border-top:1px solid var(--hair)"><b>{{ c.k }}</b><div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;font-size:12px;margin-top:3px"><span><span class="mu" style="display:block;font-size:10.5px">As issued</span><span class="mo nw">{{ c.a }}</span></span><span><span class="mu" style="display:block;font-size:10.5px">Revised</span><span class="mo nw">{{ c.b }}</span></span><span style="text-align:right"><span class="mu" style="display:block;font-size:10.5px">Change</span><b class="mo nw">{{ c.d }}</b></span></div></div></sc-for></div>
+<div class="card" style="gap:0;padding:8px 14px"><b style="padding-bottom:4px">Approval history</b><sc-for list="{{ hist }}" as="h" hint-placeholder-count="5"><div style="display:grid;grid-template-columns:78px minmax(0,1fr);gap:8px;padding:6px 0;border-top:1px solid var(--hair);font-size:12px"><span class="mo mu nw" style="font-size:11px">{{ h.d }}</span><span>{{ h.t }}</span></div></sc-for></div>
+</div>
+<div class="bar"><a class="btn p" href="#p4">Preview as [Halden Family Office]</a></div>
+</div></div>
+<div style="display:flex;flex-direction:column"><div class="cap">d · /lp-portal · LP statement preview</div>
+<div class="ph" id="p4">
+<div class="pt"><button type="button" class="ib" aria-label="Open menu">☰</button><b>Reports</b><span style="width:44px"></span></div>
+<div class="pb">
+<div style="display:flex;flex-direction:column;gap:4px"><b style="font-size:16px">Your statements · [Northwind Seed Fund I]</b><span class="tg dn" style="align-self:flex-start"><span aria-hidden="true">⊘</span>Your allocation only</span></div>
+<div class="card" style="gap:6px"><div style="display:flex;justify-content:space-between;align-items:center"><b>Q3 2026 · preview</b><span class="tg hd"><span aria-hidden="true">‖</span>Provisional</span></div>
+<dl style="margin:0"><div class="kv"><dt>Called to 30 Sep 2026</dt><dd>[$250,000.00]</dd></div><div class="kv"><dt>Distributed</dt><dd>[$11,214.95]</dd></div><div class="kv"><dt>NAV share · priced</dt><dd>[$313,551.40]</dd></div><div class="kv" style="background:var(--amBg);border:1.5px dashed var(--amD);border-radius:8px;padding:8px 10px"><dt><b>Held amount · your share</b><span style="display:block;font-size:11.5px">Held · missing price; not zero</span></dt><dd>[$11,682.24]</dd></div><div class="kv"><dt>TVPI</dt><dd>Held</dd></div></dl></div>
+<div class="card" style="gap:0;padding:4px 14px"><a class="row" href="#p4"><span><b>Q2 2026 correction</b><span class="mu" style="display:block;font-size:11.5px">issued 6 Aug 2026 · NAV share [$236,915.89]</span></span><span class="tg ok"><span aria-hidden="true">✓</span>Current</span></a><a class="row" href="#p4"><span><b>Q2 2026 · as issued</b><span class="mu" style="display:block;font-size:11.5px">issued 24 Jul 2026 · NAV share [$238,084.11]</span></span><span class="tg sp"><span aria-hidden="true">↷</span>Superseded</span></a><a class="row" href="#p4"><span><b>Q1 2026</b><span class="mu" style="display:block;font-size:11.5px">issued 22 Apr 2026</span></span><span class="tg ok"><span aria-hidden="true">✓</span>Issued</span></a></div>
+<div class="card" style="gap:4px"><b>What this view shows</b><span style="font-size:12px">Your own allocation only. Other LPs, bank receipts, exception owners and the approval history are not part of it.</span><span class="mu" style="font-size:11.5px">Both versions of a corrected statement stay readable.</span></div>
+<div class="card" style="padding:8px 14px;border:1.5px dashed var(--amD);background:var(--amBg);font-size:12px"><span><b><span aria-hidden="true">‖ </span>Held</b> figures wait for a price; never counted as [$0.00].</span></div>
+</div>
+<div class="bar"><button type="button" class="btn off" aria-disabled="true" aria-describedby="pw4">Download PDF</button><span id="pw4" class="mu" style="font-size:11.5px;text-align:center">Only an issued statement has a PDF.</span></div>
+</div></div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","default":"light","options":["light","dark"]},"$preview":{"width":1760,"height":964}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const dark = (this.props.theme ?? 'light') === 'dark';
+    const T = dark
+      ? '--bg:#121117;--card:#1b1a22;--raised:#22212b;--ink:#f4f3f7;--mu:#aaa4b6;--hair:#2e2c38;--hair2:#4a4757;--vi:#a78bfa;--vt:#c4b5fd;--lav:#2a2440;--lavE:#4c3d80;--pos:#34d399;--posBg:#0f2a22;--posE:#1f5c47;--neg:#f87171;--negBg:#2e1416;--negE:#6b2a2e;--amT:#fbbf24;--amBg:#2b2210;--amE:#7a5a14;--amD:#f59e0b;--skel:#2e2c38'
+      : '--bg:#f4f3f7;--card:#ffffff;--raised:#f8f7fb;--ink:#18181b;--mu:#625d6b;--hair:#ececf1;--hair2:#b9b5c4;--vi:#7c3aed;--vt:#6d28d9;--lav:#f4f0fe;--lavE:#ddd2fb;--pos:#047857;--posBg:#ecfdf5;--posE:#a7f3d0;--neg:#b91c1c;--negBg:#fef2f2;--negE:#fecaca;--amT:#92400e;--amBg:#fffbeb;--amE:#fcd34d;--amD:#b45309;--skel:#ececf1';
+    const ok = (item) => ({ item, own: 'No exception', cls: 'ok', gl: '✓', st: 'Matched', href: '#p1' });
+    const hd = (item, st, own) => ({ item, own, cls: 'hd', gl: '‖', st, href: '#p2' });
+    const rows = [ok('Capital calls'), hd('Receipts', 'Held · unmatched receipt', '[Fund administrator A]'), ok('Holdings'), hd('Custody', 'Held · custody difference', '[Fund administrator A]'), hd('Prices', 'Held · missing price', '[Dana Whitlock]'), ok('Fees'), hd('Reserves', 'Held · unknown reserve', '[Dana Whitlock]'), ok('Distributions'), hd('Waterfall rule', 'Held · rule not approved', '[Dana Whitlock]'), ok('Ledger totals')];
+    const cmp = [
+      { k: 'NAV at 30 Jun 2026', a: '[$10.19m]', b: '[$10.14m]', d: '−[$50,000]' },
+      { k: '[Aster Bio] value', a: '[$530,000]', b: '[$480,000]', d: '−[$50,000]' },
+      { k: 'TVPI', a: '[1.25×]', b: '[1.24×]', d: '−[0.01×]' },
+      { k: 'Called', a: '[$8.56m]', b: '[$8.56m]', d: 'No change' }
+    ];
+    const hist = [
+      { d: '24 Jul 2026', t: 'Q2 2026 issued · [Dana Whitlock]' },
+      { d: '2 Aug 2026', t: 'Late correction · [Fund administrator A]' },
+      { d: '3 Aug 2026', t: 'Reconciliation re-run · 10 of 10' },
+      { d: '5 Aug 2026', t: 'Approved · [Reviewer A]' },
+      { d: '6 Aug 2026', t: 'Correction issued · [Dana Whitlock]' }
+    ];
+    return { tok: T, rows, cmp, hist };
+  }
+}
+</script>
+</body>
+</html>

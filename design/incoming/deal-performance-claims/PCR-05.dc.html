@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Audience preview</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:var(--vt)}a:hover{color:var(--ink)}
+.r{font-family:'Space Grotesk',system-ui,sans-serif;color:var(--ink);background:var(--bg);font-size:13px;line-height:1.45;box-sizing:border-box;overflow:hidden}.r *{box-sizing:border-box}.r h1,.r h2,.r h3,.r p,.r dl,.r dd,.r ul,.r ol,.r blockquote{margin:0}.r ul,.r ol{padding:0;list-style:none}.r :focus-visible,.r .fv{outline:2px solid var(--vi);outline-offset:2px}
+.mo{font-family:'Roboto Mono',monospace;font-variant-numeric:tabular-nums}.mu{color:var(--mu)}.eye{font:700 10px 'Roboto Mono',monospace;letter-spacing:.07em;text-transform:uppercase;color:var(--mu)}.nw{white-space:nowrap}.l1{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.sm{font-size:11.5px}
+.sh{display:grid;grid-template-columns:196px minmax(0,1fr) 44px;height:100%}.sd{background:var(--card);border-right:1px solid var(--hair);padding:14px 0;display:flex;flex-direction:column;gap:2px}.lg{padding:4px 16px 12px;display:flex;align-items:center;gap:8px;font-weight:800;font-size:14px}.logo{width:20px;height:20px;border-radius:6px;background:#7c3aed}.sd nav{display:flex;flex-direction:column;gap:2px}.sd nav a{display:flex;align-items:center;min-height:34px;padding:0 12px;margin:0 8px;border-radius:9px;font-size:13px;font-weight:600;color:var(--ink);text-decoration:none}.sd nav a[aria-current="page"]{background:var(--lav);color:var(--vt);font-weight:800}
+.tb{height:52px;flex:none;display:flex;align-items:center;justify-content:space-between;padding:0 30px;background:var(--card);border-bottom:1px solid var(--hair)}.srch{display:flex;align-items:center;gap:8px;height:32px;width:280px;padding:0 12px;border:1px solid var(--hair2);border-radius:8px;color:var(--mu)}.srch input{border:0;background:transparent;font:inherit;color:var(--ink);width:100%;padding:0}.srch input::placeholder{color:var(--mu)}.ib{display:grid;place-items:center;width:34px;height:34px;border-radius:9px;border:1px solid var(--hair);background:var(--card);color:var(--ink);padding:0}.av{display:grid;place-items:center;width:30px;height:30px;border-radius:999px;background:var(--lav);color:var(--vt);font:700 10px 'Roboto Mono',monospace}
+.sp{border-left:1px solid var(--hair);background:var(--card);display:flex;flex-direction:column;align-items:center;gap:12px;padding:16px 0}.sp .e{width:28px;height:28px;border-radius:9px;background:#7c3aed;color:#fff;font:800 13px 'Space Grotesk',sans-serif;border:0;padding:0}.sp .vt{writing-mode:vertical-rl;transform:rotate(180deg);font:700 10px 'Roboto Mono',monospace;letter-spacing:.07em;text-transform:uppercase;color:var(--mu)}
+.bd{display:flex;flex-direction:column;gap:14px;padding:18px 30px;min-width:0}.crumb{display:flex;gap:6px;font-size:12px;color:var(--mu)}.ptabs{display:flex;gap:2px;border-bottom:1px solid var(--hair)}.ptabs a{padding:8px 12px;font-weight:700;font-size:13px;color:var(--mu);text-decoration:none;border-bottom:2px solid transparent;margin-bottom:-1px}.ptabs a[aria-current="page"]{color:var(--vt);border-bottom-color:#7c3aed}.idn{display:flex;gap:28px;padding:10px 14px;border:1px solid var(--hair);border-radius:10px;background:var(--card);font-size:12.5px}.idn b{display:block}
+.card{background:var(--card);border:1px solid var(--hair);border-radius:12px}.cp{padding:14px 16px;display:flex;flex-direction:column;gap:10px}.ch{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;padding:14px 16px;border-bottom:1px solid var(--hair)}.ch h2{font-size:16px;font-weight:800}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:32px;padding:0 13px;border-radius:9px;border:1px solid var(--hair2);background:var(--card);color:var(--ink);font:700 12.5px 'Space Grotesk',sans-serif;text-decoration:none;white-space:nowrap;cursor:pointer}.btn.p{background:#7c3aed;border-color:#7c3aed;color:#fff}.btn.t{border-color:transparent;background:transparent;color:var(--vt);padding:0 6px}.btn[aria-disabled="true"]{color:var(--mu);background:var(--raised);border-style:dashed;cursor:not-allowed}
+.c{display:inline-flex;align-items:center;gap:5px;padding:1px 8px;border-radius:999px;font:700 11px 'Space Grotesk',sans-serif;line-height:1.6;border:1px solid var(--hair2);background:var(--raised);color:var(--ink);white-space:nowrap}.c.ok{color:var(--pos);background:var(--posBg);border-color:var(--posE)}.c.hd{color:var(--amT);background:var(--amBg);border:1.5px solid var(--amD)}.c.bk{color:var(--neg);background:var(--negBg);border-color:var(--negE)}.c.rv{color:var(--vt);background:var(--lav);border:1.5px dashed var(--vi)}.c.cr{color:var(--vt);background:var(--lav);border-color:var(--lavE)}.c.wd{background:var(--raised);border:3px double var(--mu);padding:0 7px}.c.aw{background:var(--card);border:1.5px solid var(--hair2)}
+.c.nr{color:var(--mu);background:transparent;border:1.5px dotted var(--mu);font-style:italic}.c.un{background:var(--card);border:1.5px dashed var(--hair2)}.c.un b{color:var(--neg)}.c.ur{border-radius:4px;border:1.5px dashed var(--mu);background:var(--raised)}.c.dn{border:1.5px solid var(--ink);background:var(--card)}.c.st{color:var(--amT);background:transparent;border:1.5px dashed var(--amD)}.c.z{background:var(--card);border:1px solid var(--ink);border-radius:4px}.c.pv{color:var(--vt);background:var(--lav);border:1.5px dotted var(--vi);border-radius:4px}
+.eng,.own{display:inline-flex;align-items:center;gap:4px;font:700 10.5px 'Roboto Mono',monospace;border-radius:6px;padding:1px 6px;white-space:nowrap}.eng{color:var(--vt);border:1.5px dashed var(--vi)}.own{color:var(--amT);background:var(--amBg);border:1.5px solid var(--amD)}
+.nt{display:flex;gap:10px;align-items:flex-start;padding:11px 13px;border-radius:10px;font-size:12.5px;border:1px solid var(--hair);background:var(--raised)}.nt .ic{display:grid;place-items:center;width:20px;height:20px;border-radius:999px;flex:none;font:800 11px 'Space Grotesk',sans-serif;background:var(--mu);color:var(--card)}.nt.a{background:var(--amBg);border-color:var(--amE)}.nt.a .ic{background:var(--amT)}.nt.rd{background:var(--negBg);border-color:var(--negE)}.nt.rd .ic{background:var(--neg)}.nt.g{background:var(--posBg);border-color:var(--posE)}.nt.g .ic{background:var(--pos)}
+.tbl{border-collapse:collapse;width:100%;table-layout:fixed}.tbl th{text-align:left;font:700 10px 'Roboto Mono',monospace;letter-spacing:.07em;text-transform:uppercase;color:var(--mu);padding:8px 10px;border-bottom:1px solid var(--hair)}.tbl td{padding:11px 10px;border-bottom:1px solid var(--hair);font-size:12.5px;vertical-align:top}.tbl tr:last-child td{border-bottom:0}.tbl td>*+*{margin-top:4px}.tbl small{display:block;font-size:11.5px;color:var(--mu)}
+.kv{display:grid;grid-template-columns:170px minmax(0,1fr);gap:8px 14px;font-size:12.5px}.kv dt{color:var(--mu);font-weight:600}.q{font-size:14px;line-height:1.5;padding:10px 12px;border:1px solid var(--hair);border-radius:10px;background:var(--raised)}.del{text-decoration:line-through;color:var(--mu)}.ins{background:var(--posBg);color:var(--pos);font-weight:700;padding:0 2px;border-radius:3px}.skl{background:var(--skel);border-radius:6px}
+</style>
+</helmet>
+<div class="r" style="{{tk}};width:1440px;height:830px">
+<div class="sh">
+<aside class="sd"><div class="lg"><span class="logo" aria-hidden="true"></span>Axal VC</div><span class="eye" style="padding:2px 20px 6px">Admin</span>
+<nav aria-label="Admin"><a href="#">Studio</a><a href="Main.dc.html" aria-current="page">Deals</a><a href="#">Accounts</a><a href="#">Approvals</a><a href="#">Programs</a><a href="#">Community</a><a href="#">Contracts</a><a href="#">Fund admin</a><a href="#">Insights</a><a href="#">Licences</a></nav></aside>
+<div style="display:flex;flex-direction:column;min-width:0">
+<header class="tb"><label class="srch"><span aria-hidden="true">⌕</span><input type="search" aria-label="Search StudioOS" placeholder="Search StudioOS"></label><div style="display:flex;align-items:center;gap:12px"><span class="eye" style="padding:4px 9px;border:1px solid var(--hair2);border-radius:999px;color:var(--ink)">HQ-held · axal.vc</span><button type="button" class="ib" aria-label="Notifications"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"></path><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"></path></svg></button><span class="av" role="img" aria-label="Account: [Admin A]">AA</span></div></header>
+<main class="bd">
+<nav class="crumb" aria-label="Breadcrumb"><a href="Main.dc.html">Deals</a><span aria-hidden="true">›</span><a href="Main.dc.html">[Northwind Labs] · [Seed round]</a><span aria-hidden="true">›</span><span>Investor preview</span></nav>
+<nav class="ptabs" aria-label="Deal sections"><a href="#">Brief</a><a href="#">Terms</a><a href="Main.dc.html">Evidence &amp; documents</a><a href="#">Parties &amp; authority</a><a href="#">Audience</a><a href="#">Review &amp; publish</a><a href="PCR-06.dc.html">History</a><a href="PCR-05.dc.html" aria-current="page">Investor preview</a></nav>
+
+<div class="l1" style="justify-content:space-between;align-items:flex-end">
+<div style="display:flex;flex-direction:column;gap:4px"><h2 style="font-size:20px;font-weight:800">Audience preview · private v3</h2><p class="mu" style="font-size:12.5px">Read-only, through the recipient’s own permissions. Nothing here is sent or published.</p></div>
+<div class="l1"><a class="btn" href="Main.dc.html">Back to performance claims</a><a class="btn p" href="PCR-06.dc.html">See the release history</a></div></div>
+
+<fieldset class="card l1" style="margin:0;padding:10px 14px;gap:16px;border:1px solid var(--hair)"><legend class="eye" style="padding:0 4px">Preview as</legend>
+<label class="l1" style="min-height:32px"><input type="radio" name="aud" checked> <b>[Investor B]</b> <span class="mu">· invited investor</span></label>
+<label class="l1 mu" style="min-height:32px"><input type="radio" name="aud" disabled aria-describedby="c5-aud"> [Marketplace teaser]</label>
+<span id="c5-aud" class="mu sm">Unavailable: no claim in v3 is approved for the marketplace teaser audience.</span>
+<span class="eng" style="margin-left:auto">◇ #10651 · recipient projection without private fields</span></fieldset>
+
+<div style="display:grid;grid-template-columns:minmax(0,1fr) 360px;gap:14px;align-items:start">
+<div style="display:flex;flex-direction:column;gap:14px">
+<figure style="margin:0;display:flex;flex-direction:column;gap:6px"><figcaption class="eye">What [Investor B] would see now</figcaption>
+<div class="card cp" style="border:1.5px dashed var(--hair2)">
+<div class="l1" style="justify-content:space-between"><b style="font-size:16px">[Northwind Labs] · [Seed round]</b><span class="mu sm">Prepared by Axal VC</span></div>
+<span class="eye">Team</span>
+<p style="font-size:14px">[Founder A] led grid-software sales at [Company X] from [2019] to [2022].</p>
+<p class="mu sm">Role: [Head of sales] · period <span class="mo">[2019–2022]</span> · source: [employment record]</p>
+</div></figure>
+<p class="mu sm">Admin note, not part of the recipient view: held, blocked and unsigned claims are left out with no placeholder, so the recipient sees no gap.</p>
+<figure style="margin:0;display:flex;flex-direction:column;gap:6px"><figcaption class="l1"><span class="eye">How the corrected wording will read after sign-off</span><span class="c aw"><span aria-hidden="true">○</span>Preview only · awaiting sign-off</span></figcaption>
+<div class="card cp" style="border:1.5px dashed var(--hair2)">
+<span class="eye">Fund context</span>
+<p style="font-size:14px">[Axal Fund II] returned [1.4x] net TVPI from [Q1 2024] to [Q3 2026], across all [12] investments.</p>
+<dl class="kv"><dt>Period</dt><dd class="mo">[1 Jan 2024] – [30 Sep 2026]</dd><dt>Population</dt><dd>All <span class="mo">[12]</span> investments</dd><dt>Basis</dt><dd>Net of fees, expenses and carry · TVPI as of [30 Sep 2026]</dd><dt>Comparison</dt><dd>[Benchmark B] · [vintage 2024 quartiles, Q3 2026]</dd><dt>Caveat</dt><dd>[Past performance does not predict future results. Unrealised values are estimates.]</dd></dl>
+</div></figure>
+</div>
+<aside class="card cp" aria-labelledby="c5-out"><h3 id="c5-out" style="font-size:14px;font-weight:800">Kept out of the recipient view</h3>
+<p class="mu sm">Only administrators on this deal see this column.</p>
+<ul style="display:flex;flex-direction:column;gap:8px">
+<li class="l1"><span class="c pv"><span aria-hidden="true">◌</span>Not in recipient view</span>2 diligence notes</li>
+<li class="l1"><span class="c pv"><span aria-hidden="true">◌</span>Not in recipient view</span>Review records and reviewer names</li>
+<li class="l1"><span class="c pv"><span aria-hidden="true">◌</span>Not in recipient view</span>Source files behind each figure</li>
+</ul>
+<span class="eye" style="margin-top:4px">Not shown to this audience</span>
+<ul style="display:flex;flex-direction:column;gap:8px" class="sm">
+<li class="l1"><span class="c aw"><span aria-hidden="true">○</span>Awaiting sign-off</span>[Axal Fund II] fund return · 2 placements</li>
+<li class="l1"><span class="c hd"><span aria-hidden="true">‖</span>Held</span>Valuation</li>
+<li class="l1"><span class="c bk"><span aria-hidden="true">✕</span>Blocked</span>Financing announcement</li>
+<li class="l1"><span class="c bk"><span aria-hidden="true">✕</span>Blocked</span>[Partner A] portfolio relationship</li>
+</ul>
+<p class="sm" style="border-top:1px solid var(--hair);padding-top:8px">[Investor B] sees <b class="mo">1 of 5</b> claims now. No count of hidden claims reaches the recipient.</p>
+</aside>
+</div>
+</main></div>
+<aside class="sp" aria-label="Eadwyn"><button type="button" class="e" aria-label="Open Eadwyn" aria-expanded="false">E</button><span class="vt" aria-hidden="true">Ask about this deal</span></aside>
+</div></div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"dark":{"editor":"boolean","default":false},"$preview":{"width":1440,"height":830}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const L = '--bg:#f4f3f7;--card:#ffffff;--raised:#f8f7fb;--ink:#18181b;--mu:#5f5a6b;--hair:#e7e5ee;--hair2:#d3d0dc;--vi:#7c3aed;--vt:#6d28d9;--lav:#f3effe;--lavE:#ddd2fb;--pos:#047857;--posBg:#ecfdf5;--posE:#a7f3d0;--neg:#b91c1c;--negBg:#fef2f2;--negE:#fecaca;--amT:#92400e;--amBg:#fffbeb;--amE:#fcd34d;--amD:#d97706;--skel:#ebe9f1;--dim:rgba(24,24,27,.38)';
+    const D = '--bg:#0b1220;--card:#111827;--raised:#1f2937;--ink:#e5e7eb;--mu:#9ca3af;--hair:#374151;--hair2:#4b5563;--vi:#a78bfa;--vt:#c4b5fd;--lav:rgba(167,139,250,.12);--lavE:rgba(167,139,250,.4);--pos:#34d399;--posBg:rgba(52,211,153,.1);--posE:rgba(52,211,153,.4);--neg:#f87171;--negBg:rgba(248,113,113,.1);--negE:rgba(248,113,113,.45);--amT:#fcd34d;--amBg:rgba(245,158,11,.1);--amE:rgba(245,158,11,.45);--amD:#f59e0b;--skel:#1f2937;--dim:rgba(3,7,18,.66)';
+    return { tk: this.props.dark ? D : L };
+  }
+}
+</script>
+</body>
+</html>

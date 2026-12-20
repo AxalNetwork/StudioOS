@@ -147,10 +147,10 @@ test('#6137 no fund row: the headline says so and nobody gets LP fields', async 
 
 test('#6137 follow-ons are the rows after a company\'s first, by date then id', () => {
   const s = summarizePortfolio([
-    // The later-dated row has the LOWER id: the date decides, not the id.
-    { id: 1, project_id: 1, invested_amount: 50, position_date: '2026-05-01' },
-    { id: 2, project_id: 1, invested_amount: 100, position_date: '2026-01-01' },
-    { id: 3, project_id: 2, invested_amount: 70, position_date: null },
+    // The later-dated row has the LOWER id: the date decides, not the id. Amounts in cents (D10457).
+    { id: 1, project_id: 1, invested_amount_minor: 5000, position_date: '2026-05-01' },
+    { id: 2, project_id: 1, invested_amount_minor: 10000, position_date: '2026-01-01' },
+    { id: 3, project_id: 2, invested_amount_minor: 7000, position_date: null },
   ], []);
   assert.deepEqual(s.follow_ons, { available: true, count: 1, amount: 50 });
   assert.deepEqual(s.held, { available: false, value: null, reason: 'no_mark_records' });

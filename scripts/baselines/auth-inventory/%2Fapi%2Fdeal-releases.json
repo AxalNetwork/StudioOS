@@ -1,0 +1,9 @@
+{
+  "GET /api/deal-releases/:dealId": {
+    "review": "record_without_ownership_check",
+    "kind": "unclassified",
+    "state": "verified",
+    "test": "cloudflare-worker/test/deal_release_retrieval_5458.test.ts",
+    "note": "The release decides who reads (readReleaseForReader, D5458-p5): only a reader its audience names or a committed investor, with the full package only while their NDA is in force and each item only while their grant, its scope and the source still admit it. Another investor, a partner, the founder, and anyone reading a withdrawn or missing deal get the same 404 body; a deactivated account gets 401; a failed read gets 503 unreadable. Read only."
+  }
+}
