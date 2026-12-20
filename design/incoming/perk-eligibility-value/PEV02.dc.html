@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Perks · Offer eligibility and terms</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:var(--vt)}a:hover{color:var(--ink)}
+.r{--bg:#f4f3f7;--card:#fff;--raised:#f8f7fb;--ink:#18181b;--mu:#625d6b;--hair:#ececf1;--hair2:#d6d3df;--vt:#6d28d9;--lav:#f4f0fe;--lavE:#ddd2fb;--pos:#047857;--posBg:#ecfdf5;--posE:#a7f3d0;--neg:#b91c1c;--negBg:#fef2f2;--negE:#fecaca;--amT:#92400e;--amBg:#fffbeb;--amE:#fcd34d;--amD:#d97706;--skel:#ececf1;--scrim:rgba(24,24,27,.42);font:13px/1.45 'Space Grotesk',system-ui,sans-serif;color:var(--ink);background:var(--bg);box-sizing:border-box;overflow:hidden;position:relative}
+.r.dk{--bg:#121117;--card:#1b1a22;--raised:#22212b;--ink:#f4f3f7;--mu:#aaa4b6;--hair:#2e2c38;--hair2:#3d3a49;--vt:#c4b5fd;--lav:#2a2440;--lavE:#4c3d80;--pos:#34d399;--posBg:#0f2a22;--posE:#1f5c47;--neg:#f87171;--negBg:#2e1416;--negE:#6b2a2e;--amT:#fbbf24;--amBg:#2b2210;--amE:#7a5a14;--amD:#f59e0b;--skel:#2e2c38;--scrim:rgba(0,0,0,.62)}
+.r *{box-sizing:border-box}.mo{font-family:'Roboto Mono',monospace;font-variant-numeric:tabular-nums}.mu{color:var(--mu)}.nw{white-space:nowrap}.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}input::placeholder,textarea::placeholder{color:var(--mu)}
+.eye{font:700 10.5px 'Roboto Mono',monospace;letter-spacing:.08em;text-transform:uppercase;color:var(--mu)}.card{background:var(--card);border:1px solid var(--hair);border-radius:12px}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:32px;padding:0 13px;border-radius:9px;border:1px solid var(--hair2);background:var(--card);color:var(--ink);font:700 12.5px 'Space Grotesk',sans-serif;text-decoration:none;cursor:pointer;white-space:nowrap}
+.btn.p{background:#7c3aed;border-color:#7c3aed;color:#fff}.btn.off{background:var(--raised);border:1.5px dashed var(--hair2);color:var(--mu);cursor:not-allowed}.btn.ph{min-height:44px}
+.tg{display:inline-flex;align-items:center;gap:5px;padding:1px 8px;border-radius:999px;font-size:11px;font-weight:700;border:1px solid var(--hair2);white-space:nowrap;color:var(--ink);background:var(--raised)}
+.tg.ok{color:var(--pos);background:var(--posBg);border-color:var(--posE)}.tg.ac{color:var(--vt);background:var(--lav);border-color:var(--lavE)}.tg.el{color:var(--vt);background:transparent;border:1.5px solid var(--vt)}.tg.nr{background:transparent;color:var(--mu);border:1px dashed var(--mu);font-style:italic}.tg.uk{background:transparent;border:1.5px dotted var(--ink)}
+.tg.bad{color:var(--neg);background:var(--negBg);border:1.5px solid var(--neg)}.tg.ua{color:var(--neg);background:var(--negBg);border-color:var(--negE)}.tg.ur{color:var(--neg);background:transparent;border:3px double var(--neg)}.tg.dn{border:1.5px solid var(--ink)}.tg.am{color:var(--amT);background:var(--amBg);border:1.5px dashed var(--amD)}.tg.zr{border:1px solid var(--ink);background:var(--card)}
+.nt{display:flex;gap:10px;align-items:flex-start;padding:11px 13px;border-radius:10px;font-size:12.5px;border:1px solid var(--hair);background:var(--raised)}.nt .ic{width:20px;height:20px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-weight:800;font-size:11px;flex:none;border:1.5px solid currentColor}
+.nt.am{background:var(--amBg);border-color:var(--amE);color:var(--amT)}.nt.rd{background:var(--negBg);border-color:var(--negE);color:var(--neg)}.nt.gr{background:var(--posBg);border-color:var(--posE);color:var(--pos)}
+.mk{font:700 10.5px 'Roboto Mono',monospace;color:var(--vt);border:1.5px dashed var(--vt);border-radius:6px;padding:1px 6px;white-space:nowrap}.fq{font:700 10.5px 'Roboto Mono',monospace;color:var(--amT);background:var(--amBg);border:1.5px solid var(--amD);border-radius:6px;padding:1px 6px;white-space:nowrap}
+table{border-collapse:collapse;width:100%}th{text-align:left;font-size:11px;color:var(--mu);font-weight:700;padding:8px 12px;border-bottom:1px solid var(--hair);background:var(--raised);white-space:nowrap}td{padding:9px 12px;border-bottom:1px solid var(--hair);vertical-align:middle;font-size:12.5px}
+.nav a{display:flex;align-items:center;min-height:32px;padding:0 10px;border-radius:9px;color:var(--mu);text-decoration:none;font-weight:600;font-size:12.5px}.nav a[aria-current]{background:var(--lav);color:var(--vt);font-weight:800}
+.tabs a{display:inline-flex;align-items:center;gap:6px;min-height:36px;padding:0 12px;margin-bottom:-1px;color:var(--mu);text-decoration:none;font-weight:700;font-size:12.5px;border-bottom:2px solid transparent}.tabs a[aria-current]{color:var(--vt);border-bottom-color:var(--vt)}
+</style>
+</helmet>
+<div class="{{th}}" style="width:1440px;height:880px;display:grid;grid-template-columns:220px minmax(0,1fr) 44px">
+<aside aria-label="Sidebar" style="background:var(--card);border-right:1px solid var(--hair);padding:16px 12px;display:flex;flex-direction:column;gap:10px">
+<div style="display:flex;align-items:center;gap:8px;font-weight:800;font-size:14px;padding:0 6px"><span aria-hidden="true" style="width:20px;height:20px;border-radius:6px;background:#7c3aed"></span>Axal VC</div>
+<button type="button" class="btn" aria-label="Switch venture, current [Venture A]" style="justify-content:space-between">[Venture A]<span aria-hidden="true">▾</span></button>
+<nav class="nav" aria-label="Main" style="display:flex;flex-direction:column;gap:2px"><a href="#">Studio</a><a href="#">Spin-Out Lab</a><a href="#">Validate</a><a href="#">Build</a><a href="#">Raise</a><a href="{{l.m}}" aria-current="page">Grow</a><a href="#">Network</a><a href="#">Research</a></nav>
+</aside>
+<div style="display:flex;flex-direction:column;min-width:0">
+<header style="height:52px;flex:none;display:flex;align-items:center;gap:10px;padding:0 30px;background:var(--card);border-bottom:1px solid var(--hair)"><label class="sr" for="q2">Search</label><input id="q2" type="search" placeholder="Search StudioOS" style="width:280px;height:32px;border:1px solid var(--hair2);border-radius:8px;padding:0 10px;background:var(--card);color:var(--ink);font:inherit"><span style="flex:1"></span><button type="button" class="btn" aria-label="Notifications, 2 unread" style="width:32px;padding:0"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 8a6 6 0 1 1 12 0c0 7 3 9 3 9H3s3-2 3-9"></path><path d="M10 21h4"></path></svg></button><button type="button" aria-label="Account, [Founder A]" style="width:32px;height:32px;border-radius:50%;border:1px solid var(--lavE);background:var(--lav);color:var(--vt);font:800 11px 'Space Grotesk',sans-serif;cursor:pointer">FA</button></header>
+<main style="padding:18px 30px 22px;display:flex;flex-direction:column;gap:14px;min-width:0">
+<nav aria-label="Breadcrumb" style="font-size:12px;display:flex;gap:6px"><a href="#">Grow</a><span aria-hidden="true" class="mu">/</span><a href="{{l.m}}">Perks</a><span aria-hidden="true" class="mu">/</span><b>[Design tool credits]</b></nav>
+<div style="display:flex;justify-content:space-between;align-items:flex-end;gap:20px">
+<div style="display:flex;flex-direction:column;gap:4px"><span class="eye">[Provider H] · offer</span><h1 style="margin:0;font-size:24px;font-weight:800;letter-spacing:-.02em">[Design tool credits]</h1><p class="mu" style="margin:0;font-size:13px;max-width:780px">Whether this offer applies to [Venture A] is checked against the terms version below, item by item. Each fact says where it comes from.</p></div>
+<div style="display:flex;gap:8px;align-items:center"><span class="tg el"><span aria-hidden="true">◎</span>Eligible · 6 of 6</span><a href="{{l.m}}" class="btn">Back to Marketplace</a></div>
+</div>
+<div style="display:grid;grid-template-columns:minmax(0,1.65fr) minmax(0,1fr);gap:14px;align-items:start">
+<div style="display:flex;flex-direction:column;gap:14px;min-width:0">
+<section class="card" aria-labelledby="ck" style="overflow:hidden">
+<div style="display:flex;justify-content:space-between;align-items:center;padding:12px 16px"><h2 id="ck" style="margin:0;font-size:14px;font-weight:800">Eligibility checklist for [Venture A]</h2><span class="mo mu" style="font-size:11px">checked <span class="nw">[2026-12-18 10:38]</span> · terms v2</span></div>
+<table>
+<thead><tr><th scope="col" style="padding-left:16px;width:20%">Requirement</th><th scope="col" style="width:28%">Terms v2 say</th><th scope="col">[Venture A]</th><th scope="col" style="width:15%">Result</th></tr></thead>
+<tbody>
+<tr><td style="padding-left:16px"><b>Region</b></td><td>[Region Y] or [Region Z]</td><td>[Region Y] <span class="mu">· venture profile</span></td><td><span class="tg ok"><span aria-hidden="true">✓</span>Met</span></td></tr>
+<tr><td style="padding-left:16px"><b>Plan</b></td><td>[Growth] or [Studio]</td><td>[Growth] <span class="mu">· your subscription</span></td><td><span class="tg ok"><span aria-hidden="true">✓</span>Met</span></td></tr>
+<tr><td style="padding-left:16px"><b>Stage</b></td><td>[Pre-seed] or [Seed]</td><td>[Seed] <span class="mu">· venture profile</span></td><td><span class="tg ok"><span aria-hidden="true">✓</span>Met</span></td></tr>
+<tr><td style="padding-left:16px"><b>Redeemed before</b></td><td>Once per venture</td><td>No earlier claim <span class="mu">· perk claims</span></td><td><span class="tg ok"><span aria-hidden="true">✓</span>Met</span></td></tr>
+<tr><td style="padding-left:16px"><b>Usage window</b></td><td>[12 months] from activation</td><td>Starts when you activate</td><td><span class="tg ok"><span aria-hidden="true">✓</span>Met</span></td></tr>
+<tr><td style="padding-left:16px"><b>Exclusion</b></td><td>[No paid [Provider H] account]</td><td><label style="display:inline-flex;gap:7px;align-items:center"><input type="checkbox" checked="checked" style="accent-color:#7c3aed;width:16px;height:16px"> [Venture A] holds no paid [Provider H] account</label></td><td><span class="tg ok"><span aria-hidden="true">✓</span>Met</span></td></tr>
+</tbody>
+</table>
+</section>
+<section class="card" aria-labelledby="tm" style="padding:14px 16px;display:flex;flex-direction:column;gap:10px">
+<div style="display:flex;justify-content:space-between;align-items:center"><h2 id="tm" style="margin:0;font-size:14px;font-weight:800">Dated terms</h2><span class="tg ok"><span aria-hidden="true">✓</span>v2 · verified</span></div>
+<dl style="margin:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px 18px;font-size:12.5px">
+<div><dt class="eye">Verified</dt><dd style="margin:2px 0 0" class="mo nw">[2026-12-05] · [Reviewer A]</dd></div>
+<div><dt class="eye">Source</dt><dd style="margin:2px 0 0"><a href="#src">[Provider H terms page]</a> <span class="mo mu nw">checked [2026-12-05]</span></dd></div>
+<div><dt class="eye">Valid until</dt><dd style="margin:2px 0 0" class="mo nw">[2027-03-31]</dd></div>
+<div><dt class="eye">Cap</dt><dd style="margin:2px 0 0" class="mo nw">[$2,000] per venture</dd></div>
+<div><dt class="eye">Regions</dt><dd style="margin:2px 0 0">[Region Y], [Region Z]</dd></div>
+<div><dt class="eye">Exclusions</dt><dd style="margin:2px 0 0">[Existing paid account]</dd></div>
+</dl>
+<p id="src" class="mu" style="margin:0;font-size:12px;border-top:1px solid var(--hair);padding-top:8px">Earlier: v1, verified <span class="mo nw">[2026-09-02]</span>, superseded <span class="mo nw">[2026-12-05]</span> (cap was <span class="mo">[$1,500]</span>). A claim keeps the version it was activated under. <span class="fq">⚑ 1 · A</span></p>
+</section>
+</div>
+<div style="display:flex;flex-direction:column;gap:14px;min-width:0">
+<section class="card" aria-labelledby="wv" style="padding:14px 16px;display:flex;flex-direction:column;gap:8px">
+<h2 id="wv" style="margin:0;font-size:14px;font-weight:800">What it is worth to [Venture A]</h2>
+<div style="display:flex;justify-content:space-between;gap:10px;border-bottom:1px solid var(--hair);padding-bottom:7px"><div><b>Nominal credits</b><div class="mu" style="font-size:11.5px">The provider’s headline</div></div><b class="mo">[$2,000]</b></div>
+<div style="display:flex;justify-content:space-between;gap:10px;border-bottom:1px solid var(--hair);padding-bottom:7px"><div><b>Eligible amount</b><div class="mu" style="font-size:11.5px">What terms v2 let [Venture A] use</div></div><b class="mo">[$2,000]</b></div>
+<div style="display:flex;justify-content:space-between;gap:10px;border-bottom:1px solid var(--hair);padding-bottom:7px"><div><b>Verified use</b><div class="mu" style="font-size:11.5px">Starts after you activate</div></div><span class="tg nr"><span aria-hidden="true">○</span>Not recorded</span></div>
+<div style="display:flex;justify-content:space-between;gap:10px"><div><b>Actual avoided expense</b><div class="mu" style="font-size:11.5px">What you would otherwise have paid</div></div><span class="tg nr"><span aria-hidden="true">○</span>Not recorded</span></div>
+<p class="mu" style="margin:4px 0 0;font-size:12px">None of these is cash. They are never added to cash, revenue or runway.</p>
+</section>
+<section class="card" aria-labelledby="ac" style="padding:14px 16px;display:flex;flex-direction:column;gap:10px">
+<h2 id="ac" style="margin:0;font-size:14px;font-weight:800">Activate</h2>
+<p class="mu" style="margin:0;font-size:12.5px">Activating issues your code under terms v2. It verifies nothing: savings count only after you confirm use and a reviewer verifies it.</p>
+<a href="{{l.b3}}" class="btn p" style="align-self:flex-start">Activate offer</a>
+<p class="mu" style="margin:0;font-size:12px">Activate is off, with the reason beside it, when:</p>
+<ul style="margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:6px;font-size:12px"><li style="display:flex;gap:8px;align-items:center"><span class="tg bad"><span aria-hidden="true">✕</span>Not met</span><span class="mu">an item fails, such as region</span></li><li style="display:flex;gap:8px;align-items:center"><span class="tg nr"><span aria-hidden="true">○</span>Not recorded</span><span class="mu">a fact is missing, such as the plan</span></li><li style="display:flex;gap:8px;align-items:center"><span class="tg am"><span aria-hidden="true">◷</span>Expired</span><span class="mu">the terms have expired</span></li></ul>
+<a href="{{l.b9}}" style="font-size:12px">See the states</a>
+</section>
+</div>
+</div>
+<p class="mu" style="margin:0;font-size:12px;display:flex;gap:8px;flex-wrap:wrap;align-items:center"><span class="mk">◇ #10646 · terms version: region, plan, eligibility, usage window, source, cap, reviewer, exclusions</span><span class="mk">◇ #10646 · checklist per venture</span><span>Main records only a listing’s end date and claim cap (migration 186).</span></p>
+</main>
+</div>
+<aside aria-label="Eadwyn" style="background:var(--card);border-left:1px solid var(--hair);display:flex;flex-direction:column;align-items:center;gap:10px;padding-top:12px"><button type="button" aria-label="Ask Eadwyn" style="width:28px;height:28px;border-radius:8px;border:0;background:#7c3aed;color:#fff;font:800 12px 'Space Grotesk',sans-serif;cursor:pointer">E</button><span class="eye" style="writing-mode:vertical-rl">Ask</span></aside>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["light","dark"],"default":"light"},"$preview":{"width":1440,"height":880}}'>
+class Component extends DCLogic {
+renderVals() {
+const d = (this.props.theme ?? 'light') === 'dark';
+const f = (n) => n + (d ? 'D' : '') + '.dc.html';
+return { th: d ? 'r dk' : 'r', l: { m: d ? 'PEV01D.dc.html' : 'Main.dc.html', b2: f('PEV02'), b3: f('PEV03'), b4: f('PEV04'), b5: f('PEV05'), b9: f('PEV09') } };
+}
+}
+</script>
+</body>
+</html>

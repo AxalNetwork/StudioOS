@@ -34,8 +34,13 @@ export const MATCH_SORTS = [{ value: 'name', label: 'Name' }, { value: '-size', 
 export function matchQuery(f = {}) {
   const q = {};
   if (String(f.q || '').trim()) q.q = String(f.q).trim();
-  for (const k of ['hq_country', 'focus', 'size_band', 'fit', 'sort']) if (f[k]) q[k] = f[k];
+  for (const k of ['hq_country', 'focus', 'size_band', 'fit', 'stage', 'invests_in', 'sort']) if (f[k]) q[k] = f[k];
   if (f.warm) q.warm = 1;
+  // D10475: a cheque amount goes only with its currency (amounts are never compared across currencies);
+  // worded / none go alone, and a currency is never sent without an amount.
+  const cheque = String(f.cheque || '');
+  if (cheque === 'worded' || cheque === 'none') q.cheque = cheque;
+  else if (/^\d+$/.test(cheque) && f.cheque_currency) { q.cheque = cheque; q.cheque_currency = f.cheque_currency; }
   q.limit = MATCH_PAGE;
   q.offset = Math.max(0, Number(f.offset) || 0);
   return q;
@@ -44,6 +49,66 @@ export function matchQuery(f = {}) {
 /** A fund's size: the directory's figure in its currency, or "Not recorded" with why. */
 export const fundSize = (fund) => (fund?.fund_size_cents != null && fund?.size_currency
   ? centsText(fund.fund_size_cents, fund.size_currency) : 'Not recorded');
+
+/* D10475 (#10475): a fund's mandate as the directory states it -------------- */
+
+/** researchFundMandate.ts STAGE_LABEL, the words the stage facet is served with. */
+export const MANDATE_STAGE_WORDS = Object.freeze({
+  pre_seed: 'Pre-seed', seed: 'Seed', series_a: 'Series A', series_b: 'Series B', series_c_plus: 'Series C and later',
+  growth: 'Growth', early_stage: 'Early stage', late_stage: 'Late stage', multi_stage: 'Multi-stage',
+});
+
+const mandatePart = (part, mapped) => {
+  if (!part || part.status === 'not_recorded') return 'Not recorded';
+  if (part.status === 'unmapped') return (part.statements || []).map((s) => s.wording).filter(Boolean).join('; ') || 'Not recorded';
+  return mapped || 'Not recorded';
+};
+
+/** One cheque statement in words: a stated range or bound in its currency, else the source's own wording. */
+function chequeText(s) {
+  if (!s) return null;
+  const lo = s.min_cents != null && s.currency ? centsText(s.min_cents, s.currency) : null;
+  const hi = s.max_cents != null && s.currency ? centsText(s.max_cents, s.currency) : null;
+  if (s.comparable && lo && hi) return `${lo}–${hi}`;
+  if (s.comparable && lo) return `from ${lo}`;
+  if (s.comparable && hi) return `up to ${hi}`;
+  return s.wording || null;
+}
+
+/**
+ * The three lines a Match row shows: what the fund states about the stage it
+ * invests at, where it invests (never its headquarters) and its first
+ * cheque. Each reads "Not recorded" when no served source states it, and all
+ * three read "Unavailable" when the statements could not be read.
+ */
+export function mandateLines(m) {
+  if (!m || m.status !== 'ok') return { stage: 'Unavailable', where: 'Unavailable', cheque: 'Unavailable', unavailable: true };
+  const stage = mandatePart(m.stage, (m.stage?.terms || []).map((t) => MANDATE_STAGE_WORDS[t] || t).join(', '));
+  const g = m.geography?.terms || {};
+  const where = mandatePart(m.geography, [...(g.regions || []).map((r) => (r === 'global' ? 'Global' : r)), ...(g.countries || [])].join(', '));
+  const ch = m.cheque;
+  let cheque = 'Not recorded';
+  if (ch && ch.status !== 'not_recorded') {
+    const list = ch.statements || [];
+    cheque = chequeText(list.find((s) => s.comparable)) || chequeText(list[0]) || 'Not recorded';
+  }
+  return { stage, where, cheque, unavailable: false };
+}
+
+/**
+ * With a cheque amount asked, the funds left out because their cheque cannot
+ * be compared, as counts of their own (never folded into the matches, never
+ * read as none): stated in words, not stated, and stated only in another currency.
+ */
+export function chequeApart(d, f) {
+  if (!d?.facets?.cheque || !/^\d+$/.test(String(f?.cheque || '')) || !f?.cheque_currency) return null;
+  const { worded = 0, none = 0 } = d.facets.cheque;
+  // `cheque_not_comparable` is every fund with a cheque statement but no amount in the asked currency,
+  // the worded ones included; the rest of it states an amount in another currency only.
+  const notComparable = d.facets.cheque_not_comparable;
+  const other = notComparable == null ? null : Math.max(0, Number(notComparable) - Number(worded));
+  return { worded: Number(worded), none: Number(none), otherCurrency: other, currency: f.cheque_currency };
+}
 
 /** The verified investors on Axal: a count, never names (#2457 owner question 10). */
 export function verifiedLine(v, venture = 'your venture') {

@@ -6,10 +6,12 @@ export const CAPACITY_API_BUDGET = 'capacity_api_budget';
 /** Calls one alarm's client allows (`ciCapacityGithub.ts`: 100 calls and 60 s). */
 export const CAPACITY_ALARM_CALLS = 100;
 /**
- * Calls kept for publication. One turn publishes at most four records, and one record costs at most eight calls:
- * the parent run (3), its jobs (up to 3 pages), the check-run lookup (1) and the create or update (1).
+ * Calls kept for publication. One turn publishes at most four records, and one record costs at most nine calls:
+ * the parent run (3) and its jobs (up to 3 pages) for a full-suite success, then, for a record whose earlier create
+ * is unconfirmed, the check-run lookup (1), the create (1) and the update (1). D10267-p2: eight undercounted that
+ * last case, so a fourth such record ran out of calls inside `publish()`.
  */
-export const CAPACITY_PUBLICATION_RESERVE = 4 * 8;
+export const CAPACITY_PUBLICATION_RESERVE = 4 * 9;
 
 /** A budget stop is raised before the call is sent, so it never leaves a remote effect in doubt. */
 export const budgetSpent = (error: unknown): boolean => error instanceof Error && error.message === CAPACITY_API_BUDGET;

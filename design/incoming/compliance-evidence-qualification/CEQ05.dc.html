@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Evidence review · versions and decisions</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:var(--vt)}a:hover{color:var(--ink)}
+.lt{--bg:#f4f3f7;--card:#ffffff;--raised:#f8f7fb;--ink:#18181b;--mu:#625d6b;--hair:#ececf1;--hair2:#d6d3df;--vi:#7c3aed;--vt:#6d28d9;--lav:#f4f0fe;--lavE:#ddd2fb;--pos:#047857;--posBg:#ecfdf5;--posE:#a7f3d0;--neg:#b91c1c;--negBg:#fef2f2;--negE:#fecaca;--amT:#92400e;--amBg:#fffbeb;--amE:#fcd34d;--amD:#d97706;--skel:#ececf1;--scrim:rgba(24,24,27,.42)}
+.dk{--bg:#121117;--card:#1b1a22;--raised:#22212b;--ink:#f4f3f7;--mu:#aaa4b6;--hair:#2e2c38;--hair2:#3d3a49;--vi:#a78bfa;--vt:#c4b5fd;--lav:#2a2440;--lavE:#4c3d80;--pos:#34d399;--posBg:#0f2a22;--posE:#1f5c47;--neg:#f87171;--negBg:#2e1416;--negE:#6b2a2e;--amT:#fbbf24;--amBg:#2b2210;--amE:#7a5a14;--amD:#f59e0b;--skel:#2e2c38;--scrim:rgba(0,0,0,.62)}
+.r{font-family:'Space Grotesk',system-ui,sans-serif;color:var(--ink);background:var(--bg);font-size:13px;line-height:1.45;box-sizing:border-box;overflow:hidden;position:relative}.r *{box-sizing:border-box}.r h1,.r h2,.r h3,.r p,.r dl,.r dd,.r ol,.r ul{margin:0;padding:0}.r ol,.r ul{list-style:none}
+.mo{font-family:'Roboto Mono',monospace;font-variant-numeric:tabular-nums}.mu{color:var(--mu)}.nw{white-space:nowrap}.eye{font:700 10.5px 'Roboto Mono',monospace;letter-spacing:.08em;text-transform:uppercase;color:var(--mu)}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:32px;padding:0 13px;border-radius:9px;border:1px solid var(--hair2);background:var(--card);color:var(--ink);font:700 12.5px 'Space Grotesk',sans-serif;text-decoration:none;cursor:pointer;white-space:nowrap}.btn.p{background:#7c3aed;border-color:#7c3aed;color:#fff}.btn.off{background:var(--raised);border:1px dashed var(--hair2);color:var(--mu);cursor:not-allowed}.btn.t{border-color:transparent;background:transparent;color:var(--vt);padding:0 4px}
+.tg{display:inline-flex;align-items:center;gap:5px;padding:1px 8px;border-radius:999px;font-size:11px;font-weight:700;border:1px solid;white-space:nowrap;line-height:18px}.tg.ok{color:var(--pos);background:var(--posBg);border-color:var(--posE)}.tg.pe{color:var(--amT);background:var(--amBg);border:1.5px dashed var(--amD)}.tg.st{color:var(--amT);background:var(--amBg);border:1.5px solid var(--amD)}.tg.no{color:var(--neg);background:var(--card);border:1.5px solid var(--neg)}.tg.ua{color:var(--neg);background:var(--negBg);border-color:var(--negE)}.tg.ur{color:var(--neg);background:var(--card);border:1.5px dotted var(--neg)}.tg.nr{color:var(--mu);background:transparent;border:1px dashed var(--hair2);font-style:italic}.tg.dn{color:var(--ink);background:var(--raised);border:1.5px solid var(--ink)}.tg.qr{color:var(--vt);background:var(--lav);border:1.5px solid var(--vi)}.tg.lh{color:var(--ink);background:var(--raised);border:3px double var(--ink)}.tg.sp{color:var(--mu);background:var(--raised);border:1px solid var(--hair2);text-decoration:line-through}.tg.zz{color:var(--ink);background:var(--card);border-color:var(--hair2)}
+.nt{display:flex;gap:10px;align-items:flex-start;padding:11px 13px;border-radius:10px;font-size:12.5px;border:1px solid var(--hair);background:var(--raised)}.nt .ic{width:20px;height:20px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-weight:800;font-size:11px;flex:none;border:1.5px solid currentColor}.nt.am{background:var(--amBg);border-color:var(--amE);color:var(--amT)}.nt.rd{background:var(--negBg);border-color:var(--negE);color:var(--neg)}.nt.gr{background:var(--posBg);border-color:var(--posE);color:var(--pos)}.nt b,.nt div{color:inherit}
+.mk{font:700 10.5px 'Roboto Mono',monospace;color:var(--vt);border:1.5px dashed var(--vi);border-radius:6px;padding:1px 6px;white-space:nowrap;display:inline-block}.fl{font:700 10.5px 'Roboto Mono',monospace;color:var(--amT);background:var(--amBg);border:1.5px solid var(--amD);border-radius:6px;padding:1px 6px;white-space:nowrap;display:inline-block}
+.card{background:var(--card);border:1px solid var(--hair);border-radius:12px}.ch{display:flex;justify-content:space-between;align-items:center;gap:12px}.ch h2{font-size:14px;font-weight:800}
+.sh{display:grid;grid-template-columns:196px minmax(0,1fr) 44px;height:100%}.sd{background:var(--card);border-right:1px solid var(--hair);padding:14px 0;display:flex;flex-direction:column;gap:1px}.sd .lg{padding:4px 16px 10px;display:flex;align-items:center;gap:8px;font-weight:800;font-size:14px}.sd nav{display:flex;flex-direction:column;gap:1px}.sd nav a{display:flex;align-items:center;min-height:32px;padding:0 12px;margin:0 8px;border-radius:9px;font-size:13px;font-weight:600;color:var(--ink);text-decoration:none}.sd nav a[aria-current=page]{background:var(--lav);color:var(--vt);font-weight:800}
+.tb{height:52px;flex:none;border-bottom:1px solid var(--hair);background:var(--card);display:flex;align-items:center;justify-content:space-between;padding:0 30px;gap:14px}.srch{display:flex;align-items:center;gap:8px;height:32px;padding:0 12px;border:1px solid var(--hair2);border-radius:8px;color:var(--mu);font-size:12.5px;width:280px;background:var(--card)}.ib{display:inline-grid;place-items:center;width:34px;height:34px;border-radius:9px;border:1px solid var(--hair);background:var(--card);color:var(--ink);padding:0;font-size:14px;cursor:pointer}.av{display:grid;place-items:center;width:30px;height:30px;border-radius:999px;background:var(--lav);color:var(--vt);font:700 10px 'Roboto Mono',monospace}.bdg{padding:4px 9px;border-radius:999px;font:700 10px 'Roboto Mono',monospace;letter-spacing:.06em;color:#fff;background:#334155}
+.ea{border-left:1px solid var(--hair);background:var(--card);display:flex;flex-direction:column;align-items:center;gap:12px;padding:16px 0}.ea button{display:grid;place-items:center;width:28px;height:28px;border-radius:9px;background:#7c3aed;color:#fff;font-weight:800;font-size:13px;border:0;padding:0;cursor:pointer}.ea span{writing-mode:vertical-rl;transform:rotate(180deg);font:700 10px 'Roboto Mono',monospace;letter-spacing:.07em;text-transform:uppercase;color:var(--mu)}
+.tabs{display:flex;gap:4px;border-bottom:1px solid var(--hair)}.tabs a{display:inline-flex;align-items:center;min-height:36px;padding:0 12px;margin-bottom:-1px;color:var(--mu);text-decoration:none;font-weight:700;font-size:12.5px;border-bottom:2px solid transparent}.tabs a[aria-current=page]{color:var(--vt);border-bottom-color:var(--vi)}
+.kv{display:grid;grid-template-columns:128px minmax(0,1fr);gap:7px 12px;font-size:12.5px}.kv dt{color:var(--mu);font-weight:600}.kv dd{margin:0}
+.fld{display:flex;flex-direction:column;gap:5px}.fld label,.fld .lb{font-size:12px;font-weight:700}.fld input,.fld select,.fld textarea{height:36px;border:1px solid var(--hair2);border-radius:8px;padding:0 10px;background:var(--card);color:var(--ink);font:500 13px 'Space Grotesk',sans-serif}.hp{font:500 11.5px 'Roboto Mono',monospace;color:var(--mu)}.rad{display:flex;gap:8px;align-items:center;min-height:32px;padding:0 10px;border:1px solid var(--hair2);border-radius:8px;font-size:12.5px;font-weight:600}
+.r :focus-visible,.r .fv{outline:2px solid var(--vi);outline-offset:2px}.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+</style>
+</helmet>
+<div class="{{th}}" style="width:1440px;height:1240px">
+<div class="sh">
+<aside class="sd" aria-label="Main navigation">
+<div class="lg"><span aria-hidden="true" style="width:20px;height:20px;border-radius:6px;background:#7c3aed;flex:none"></span>Axal VC</div>
+<span class="eye" style="padding:4px 20px 4px">HQ</span>
+<nav aria-label="HQ"><a href="#ceq05-home">Home</a><a href="#ceq05-deals">Deals</a><a href="#ceq05-licences">Licences</a><a href="{{l4}}" aria-current="page">Programs</a><a href="#ceq05-funds">Funds oversight</a><a href="#ceq05-fundadmin">Fund admin</a><a href="#ceq05-contracts">Contracts</a><a href="#ceq05-team">Team</a><a href="#ceq05-revenue">Revenue</a><a href="#ceq05-content">Content</a><a href="#ceq05-platform">Platform</a><a href="#ceq05-agents">AI agents</a><a href="#ceq05-keys">Integration keys</a><a href="#ceq05-support">Support</a><a href="#ceq05-security">Security</a><a href="#ceq05-settings">Settings</a></nav>
+</aside>
+<div style="display:flex;flex-direction:column;min-width:0">
+<header class="tb"><div class="srch" role="search"><span aria-hidden="true">⌕</span>Search StudioOS</div><div style="display:flex;align-items:center;gap:10px"><span class="bdg">HQ</span><button type="button" class="ib" aria-label="Notifications, [4] unread"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"></path><path d="M10.3 21a1.9 1.9 0 0 0 3.4 0"></path></svg></button><button type="button" class="av" aria-label="Account: [Reviewer A], Super Admin" style="border:0;cursor:pointer">RA</button></div></header>
+<main style="padding:18px 30px 24px;display:flex;flex-direction:column;gap:14px;min-width:0">
+<nav aria-label="Breadcrumb" style="font-size:12px;display:flex;gap:6px;align-items:center"><a href="#ceq05-programs">Programs</a><span aria-hidden="true" class="mu">/</span><a href="#ceq05-lab">Spin-Out Lab</a><span aria-hidden="true" class="mu">/</span><a href="#ceq05-formation">Formation</a><span aria-hidden="true" class="mu">/</span><a href="{{l4}}">[Company B] Ltd</a><span aria-hidden="true" class="mu">/</span><b>Versions and decisions</b></nav>
+<div style="display:flex;justify-content:space-between;align-items:flex-end;gap:20px">
+<div><h1 style="font-size:24px;font-weight:800;letter-spacing:-.02em">Versions and decisions</h1><p class="mu" style="font-size:13px;margin-top:4px">Compare what was signed with what was received, record one finding per part, and confirm triggers. Every decision is dated and kept.</p></div>
+<div style="display:flex;gap:8px;align-items:center"><a class="btn" href="{{l4}}">Back to the timeline</a></div>
+</div>
+<nav aria-label="Formation" class="tabs"><a href="{{l4}}" aria-current="page">Cases</a><a href="#ceq05-filings">Filings</a><a href="#ceq05-partners">Partners</a><a href="#ceq05-catalogue">Catalogue</a><a href="#ceq05-rules">Rules</a></nav>
+<div style="display:grid;grid-template-columns:minmax(0,1.55fr) minmax(0,1fr);gap:14px;align-items:stretch">
+<section class="card" aria-labelledby="cmp" style="padding:14px 16px;display:flex;flex-direction:column;gap:12px">
+<div class="ch"><h2 id="cmp">[Proof of registered office] · v1 and v2</h2><span class="tg no"><span aria-hidden="true">✕</span>Bytes changed</span></div>
+<div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px">
+<div style="border:1px solid var(--hair);border-radius:10px;padding:12px;display:flex;flex-direction:column;gap:8px"><div class="ch"><b>v1 · signed copy</b><span class="tg ok"><span aria-hidden="true">✓</span>Matches signature</span></div>
+<dl class="kv"><dt>Store version</dt><dd class="mo">[ver-01]</dd><dt>SHA-256</dt><dd class="mo nw">[7d0a…3f12]</dd><dt>Received</dt><dd class="mo nw">[27 Nov 2026 14:02]</dd><dt>From</dt><dd>[Founder A]</dd><dt>Signature covers</dt><dd class="mo nw">[7d0a…3f12]</dd><dt>Address line 1</dt><dd>[Unit 4, Example Street]</dd></dl></div>
+<div style="border:1.5px solid var(--neg);border-radius:10px;padding:12px;display:flex;flex-direction:column;gap:8px"><div class="ch"><b>v2 · received later</b><span class="tg no"><span aria-hidden="true">✕</span>Not the signed copy</span></div>
+<dl class="kv"><dt>Store version</dt><dd class="mo">[ver-02]</dd><dt>SHA-256</dt><dd class="mo nw">[c91e…77b0]</dd><dt>Received</dt><dd class="mo nw">[5 Dec 2026 09:18]</dd><dt>From</dt><dd>[Founder A]</dd><dt>Signature covers</dt><dd><span class="tg no"><span aria-hidden="true">✕</span>Not covered</span></dd><dt>Address line 1</dt><dd><b>[Unit 14, Example Street]</b> <span class="mu">· changed</span></dd></dl></div>
+</div>
+<p style="font-size:12.5px;display:flex;gap:8px;align-items:center;padding:8px 12px;border:1px dashed var(--hair2);border-radius:10px;background:var(--raised)"><b>Changed fields</b><span>Address line 1</span><span class="mu">· every other field is the same in both versions</span></p>
+<div class="nt am" style="margin-top:auto"><span class="ic" aria-hidden="true">!</span><div><b>v2 cannot stand in for the signed v1.</b><div>The signature covers v1’s digest only. A changed address needs a new signed version; v1 is kept, never overwritten.</div></div></div>
+</section>
+<section class="card" aria-labelledby="rd" style="padding:14px 16px;display:flex;flex-direction:column;gap:11px">
+<h2 id="rd" style="font-size:14px;font-weight:800">Record a finding</h2>
+<div class="fld"><label for="rd-doc">Document and version</label><select id="rd-doc"><option>[Proof of registered office] · v2</option></select></div>
+<div class="fld"><label for="rd-part">Part</label><select id="rd-part"><option>Integrity</option><option>Issuer</option><option>Signer</option><option>Authority at signing</option><option>Jurisdiction</option><option>Permitted purpose</option></select><span class="hp">Substantive conclusion is recorded by a qualified reviewer only</span></div>
+<fieldset style="border:0;margin:0;padding:0;display:flex;flex-direction:column;gap:6px"><legend class="lb" style="font-size:12px;font-weight:700;padding:0;margin-bottom:5px">Finding</legend>
+<div style="display:grid;grid-template-columns:repeat(3,auto);justify-content:start;gap:6px;white-space:nowrap"><label class="rad"><input type="radio" name="fd" style="accent-color:#7c3aed">✓ Confirmed</label><label class="rad" style="border:1.5px solid var(--vi);background:var(--lav)"><input type="radio" name="fd" checked="checked" style="accent-color:#7c3aed">✕ Not established</label><label class="rad"><input type="radio" name="fd" style="accent-color:#7c3aed">◐ Pending</label></div></fieldset>
+<div class="fld"><label for="rd-nt">Review note · reviewers only</label><textarea id="rd-nt" style="height:58px;padding:8px 10px">[Digest differs from the signed copy]</textarea><span class="hp">Never shown to the founder or in exports</span></div>
+<div style="display:flex;justify-content:flex-end"><a class="btn p" href="{{l4}}">Record finding</a></div>
+</section>
+</div>
+<div style="display:grid;grid-template-columns:minmax(0,1.55fr) minmax(0,1fr);gap:14px;align-items:start">
+<section class="card" aria-labelledby="hi" style="overflow:hidden">
+<div class="ch" style="padding:12px 16px"><h2 id="hi">Decision history</h2><span class="mu mo" style="font-size:11.5px">newest first · kept, never edited</span></div>
+<ol style="display:flex;flex-direction:column">
+<li style="display:grid;grid-template-columns:150px minmax(0,1fr) 150px;gap:12px;padding:9px 16px;border-top:1px solid var(--hair);font-size:12.5px"><span class="mo mu nw">[5 Dec 2026 09:18]</span><span><b>[Proof of registered office] v2 received</b> · integrity <span class="tg pe"><span aria-hidden="true">◐</span>Pending</span></span><span class="mu">[Founder A]</span></li>
+<li style="display:grid;grid-template-columns:150px minmax(0,1fr) 150px;gap:12px;padding:9px 16px;border-top:1px solid var(--hair);font-size:12.5px"><span class="mo mu nw">[4 Dec 2026 16:40]</span><span><b>Legal hold placed</b> on [Bank mandate resolution] v1 <span class="tg lh"><span aria-hidden="true">▣</span>Hold</span></span><span class="mu">[HQ admin A]</span></li>
+<li style="display:grid;grid-template-columns:150px minmax(0,1fr) 150px;gap:12px;padding:9px 16px;border-top:1px solid var(--hair);font-size:12.5px"><span class="mo mu nw">[3 Dec 2026 11:05]</span><span><b>Authority at signing</b> · [Bank mandate resolution] v1 <span class="tg no"><span aria-hidden="true">✕</span>Not established</span></span><span class="mu">[Reviewer A]</span></li>
+<li style="display:grid;grid-template-columns:150px minmax(0,1fr) 150px;gap:12px;padding:9px 16px;border-top:1px solid var(--hair);font-size:12.5px"><span class="mo mu nw">[2 Dec 2026 10:14]</span><span><b>Trigger confirmed</b> · [Founder B] left as a director · obligation generated once</span><span class="mu">[Reviewer A]</span></li>
+<li style="display:grid;grid-template-columns:150px minmax(0,1fr) 150px;gap:12px;padding:9px 16px;border-top:1px solid var(--hair);font-size:12.5px"><span class="mo mu nw">[28 Nov 2026 12:30]</span><span><b>Issuer</b> · [Register extract] v1 <span class="tg no"><span aria-hidden="true">✕</span>Not established</span> · names another entity</span><span class="mu">[Reviewer A]</span></li>
+<li style="display:grid;grid-template-columns:150px minmax(0,1fr) 150px;gap:12px;padding:9px 16px;border-top:1px solid var(--hair);font-size:12.5px"><span class="mo mu nw">[28 Nov 2026 09:05]</span><span><b>Filing superseded</b> · [Registered office change] v1 by v2 <span class="tg sp"><span aria-hidden="true">↷</span>Superseded</span></span><span class="mu">[Partner A]</span></li>
+</ol>
+</section>
+<div style="display:flex;flex-direction:column;gap:14px">
+<section class="card" aria-labelledby="tr" style="padding:14px 16px;display:flex;flex-direction:column;gap:9px">
+<div class="ch"><h2 id="tr">Confirmed trigger</h2><span class="tg ok"><span aria-hidden="true">✓</span>Generated once</span></div>
+<p style="font-size:12.5px">[Founder B] left as a director on <span class="mo nw">[1 Dec 2026]</span> · confirmed <span class="mo nw">[2 Dec 2026 10:14]</span> by [Reviewer A].</p>
+<dl class="kv" style="padding:10px 12px;border:1px solid var(--hair);border-radius:10px;background:var(--raised)"><dt>Obligation</dt><dd><b>[Director change notice]</b></dd><dt>Due</dt><dd class="mo nw">[15 Dec 2026]</dd><dt>Owner</dt><dd>[Founder A] <span class="fl">⚑ 2</span></dd><dt>Evidence</dt><dd>[Registry acknowledgement]</dd><dt>Review date</dt><dd class="mo nw">[18 Dec 2026]</dd></dl>
+<p class="mu" style="font-size:11.5px">Confirming the same trigger again adds nothing. <a href="{{l1}}">See it as the founder does</a></p>
+</section>
+<section class="card" aria-labelledby="ju" style="padding:14px 16px;display:flex;flex-direction:column;gap:8px">
+<div class="ch"><h2 id="ju">[Subsidiary · Country X]</h2><span class="tg qr"><span aria-hidden="true">§</span>Goes to review</span></div>
+<p style="font-size:12.5px">[Country X] is not in the catalogue. No obligation is dated and no filing is started.</p>
+<div style="display:flex;gap:8px;align-items:center"><span class="btn off" aria-disabled="true" aria-describedby="ju-why">Start filing</span><span id="ju-why" class="mu" style="font-size:11.5px">Unsupported jurisdiction: review only.</span></div>
+</section>
+</div>
+</div>
+<p class="mu" style="font-size:12px;display:flex;gap:8px;flex-wrap:wrap;align-items:center"><span class="mk">◇ #10649 · private R2 versions with digest compare</span><span class="mk">◇ #10649 · D1 decision history, one row per finding</span><span class="mk">◇ #6713 · trigger generates pack items once</span><span class="mk">◇ #10614 · decision keeps its source version</span></p>
+</main>
+</div>
+<aside class="ea" aria-label="Eadwyn"><button type="button" aria-label="Ask Eadwyn">E</button><span>Ask</span></aside>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"dark":{"editor":"boolean","default":false},"$preview":{"width":1440,"height":1240}}'>
+class Component extends DCLogic {
+renderVals() {
+const d = !!this.props.dark; const s = d ? 'D' : '';
+return { th: d ? 'r dk' : 'r lt', l1: d ? 'CEQ01D.dc.html' : 'Main.dc.html', l4: 'CEQ04' + s + '.dc.html' };
+}
+}
+</script>
+</body>
+</html>

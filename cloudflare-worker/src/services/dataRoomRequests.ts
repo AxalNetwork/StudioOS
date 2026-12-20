@@ -15,11 +15,17 @@
  *
  * The founder answers on the room (`routes/data_room.ts`): accepting writes
  * the grant, declining keeps the reason the investor was told.
+ *
+ * D9790 (#9790) adds a third writer, the shared deck's "Ask for the data
+ * room" (`routes/deck_proof.ts`, `deckShareRequestStatement`): source
+ * `deck_share`, with the link it came from (`share_token_id`). The same two
+ * rules hold, so asking from the deck twice, or from the deck and a round
+ * call, is one open row.
  */
 import type { Env } from '../types';
 import { investorHasProjectDeal } from './dealAccess';
 
-export const REQUEST_SOURCES = ['round_call', 'deal_page'] as const;
+export const REQUEST_SOURCES = ['round_call', 'deal_page', 'deck_share'] as const;
 export type RequestSource = (typeof REQUEST_SOURCES)[number];
 export const REQUEST_MESSAGE_MAX = 2000;
 export const DECLINE_REASON_MAX = 500;
@@ -65,11 +71,28 @@ export function dealPageRequestStatement(env: Env, input: { projectId: number; i
   ).bind(newUid(), input.projectId, input.investorUserId, message, input.at, input.projectId, input.investorUserId);
 }
 
+/**
+ * D9790 (#9790) — the shared deck's request: the investor the link was sent to,
+ * signed in as that link's prospect, asks from the deck. `shareTokenId` names
+ * the link. Writes no grant.
+ */
+export function deckShareRequestStatement(env: Env, input: { projectId: number; investorUserId: number; shareTokenId: number; at: string }) {
+  return env.DB.prepare(
+    `INSERT OR IGNORE INTO data_room_access_requests (uid, project_id, investor_user_id, source, share_token_id, state, created_at)
+     SELECT ?, ?, ?, 'deck_share', ?, 'open', ?
+      WHERE NOT EXISTS (SELECT 1 FROM data_room_grants g
+                         WHERE g.project_id = ? AND g.investor_user_id = ? AND g.status = 'active'
+                           AND (g.expires_at IS NULL OR datetime(g.expires_at) > datetime('now')))`,
+  ).bind(newUid(), input.projectId, input.investorUserId, input.shareTokenId, input.at, input.projectId, input.investorUserId);
+}
+
 export type AccessRequest = {
   uid: string;
   investor: { id: number; name: string | null; email: string | null };
   source: RequestSource;
   round_call: { uid: string; name: string } | null;
+  /** D9790: the deck link a `deck_share` request came from; null for the other sources. */
+  deck_link_id: number | null;
   message: string | null;
   state: 'open' | 'accepted' | 'declined';
   created_at: string;
@@ -90,7 +113,7 @@ export async function readRequests(env: Env, projectId: number): Promise<AccessR
   const rows = (await env.DB.prepare(
     `SELECT q.uid, q.investor_user_id, iu.name AS investor_name, iu.email AS investor_email,
             q.source, q.message, q.state, q.created_at, q.decided_at, q.decided_by, du.name AS decided_by_name,
-            q.decline_reason, c.uid AS call_uid, c.name AS call_name,
+            q.decline_reason, c.uid AS call_uid, c.name AS call_name, q.share_token_id,
             (SELECT n.status FROM pairwise_ndas n
                JOIN users owner ON owner.id = n.party_a_user_id
                JOIN projects p ON p.founder_id = owner.founder_id
@@ -112,6 +135,7 @@ export async function readRequests(env: Env, projectId: number): Promise<AccessR
     investor: { id: Number(r.investor_user_id), name: r.investor_name ?? null, email: r.investor_email ?? null },
     source: r.source,
     round_call: r.call_uid ? { uid: String(r.call_uid), name: String(r.call_name) } : null,
+    deck_link_id: r.share_token_id != null ? Number(r.share_token_id) : null,
     message: r.message ?? null,
     state: r.state,
     created_at: String(r.created_at),

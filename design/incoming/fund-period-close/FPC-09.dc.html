@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Focus, keyboard, screen reader and data contracts</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#6d28d9}a:hover{color:#18181b}
+.r{font-family:'Space Grotesk',system-ui,sans-serif;color:#18181b;background:#f4f3f7;font-size:12.5px;line-height:1.5;box-sizing:border-box}.r *{box-sizing:border-box}
+.card{background:#ffffff;border:1px solid #ececf1;border-radius:12px;padding:16px 18px;display:flex;flex-direction:column;gap:8px;min-width:0}
+.card h2{margin:0;font-size:15px;font-weight:800}.card ol,.card ul{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:4px}
+.mo{font-family:'Roboto Mono',monospace}.mu{color:#625d6b}
+.mk{font:700 10.5px 'Roboto Mono',monospace;color:#6d28d9;border:1.5px dashed #7c3aed;border-radius:6px;padding:1px 6px;white-space:nowrap}.fq{font:700 10.5px 'Roboto Mono',monospace;color:#92400e;background:#fffbeb;border:1.5px solid #b45309;border-radius:6px;padding:1px 6px;white-space:nowrap}
+.lv{font:600 11.5px 'Roboto Mono',monospace;color:#6d28d9;border:1px dashed #ddd2fb;border-radius:8px;padding:6px 8px}
+</style>
+</helmet>
+<div class="r" style="width:1240px;height:900px;overflow:hidden;padding:32px 36px;display:flex;flex-direction:column;gap:16px">
+<div style="display:flex;flex-direction:column;gap:4px"><h1 style="margin:0;font-size:22px;font-weight:800;letter-spacing:-.02em">Focus order, keyboard, screen reader, data contracts and owner questions</h1><p class="mu" style="margin:0">Covers every interactive board: <a href="Main.dc.html">FPC-01</a>, <a href="FPC-02.dc.html">FPC-02</a>, <a href="FPC-03.dc.html">FPC-03</a>, <a href="FPC-04.dc.html">FPC-04</a>, <a href="FPC-05.dc.html">FPC-05</a>, <a href="FPC-06.dc.html">FPC-06</a>, <a href="FPC-07.dc.html">FPC-07</a> and their dark copies. Route these boards through owner review and design/incoming before any UI is built.</p></div>
+<div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;align-items:start">
+<section class="card"><h2>Focus order</h2>
+<b>FPC-01 checklist</b><ol><li>Sidebar, then search, notifications, account</li><li>Breadcrumb</li><li>Preview as [Halden Family Office], Reconciliation, Resolve held items</li><li>Tabs: Letter, Close checklist, Reconciliation, Corrections</li><li>Each row’s View or Open link, rows 1 to 10</li><li>Close Q3 2026 and Issue LP statements: focusable, aria-disabled, reason read from aria-describedby</li><li>Eadwyn</li></ol>
+<b>FPC-02 reconciliation</b><ol><li>Back to checklist, Resolve held items, tabs</li><li>Entity radio group (one stop; arrows switch USD and EUR)</li><li>Tables read in row order; no control inside them</li></ol>
+<b>FPC-03 sheet</b><ol><li>Focus moves to the sheet heading; focus stays in the sheet</li><li>Close, Exception owner, Note, Cancel, Save owner</li><li>Escape or Close returns focus to the row’s Open link</li></ol>
+<b>FPC-04 and FPC-05</b><ol><li>Header actions, tabs or section links, then the comparison table, the approval history (GP and reviewer only) or the statement list</li><li>Download PDF: aria-disabled with its reason</li></ol>
+<b>FPC-07 phone</b><ol><li>Menu, title, Eadwyn; content; the bottom bar action last. Every target 44 px.</li></ol>
+</section>
+<section class="card"><h2>Keyboard and screen reader</h2>
+<ul><li>Tab and Shift+Tab move; Enter follows a link or presses a button; Escape closes the sheet.</li><li>Every chip is read as its word: “Held, missing price”, “Matched”, “Not recorded”. Glyphs are aria-hidden.</li><li>Figures are read with their currency and date; USD and EUR are never read as one total.</li><li>Loading sets aria-busy on the checklist; no zero is spoken while it loads.</li><li>Unreadable and save failures use role=alert; their Retry is the next stop.</li></ul>
+<span class="lv">aria-live polite: “Owner saved. [Dana Whitlock] owns the missing price for [Bluefern Health].”</span>
+<span class="lv">aria-live polite: “Reconciliation refreshed. 5 of 10 matched, 5 held.”</span>
+<span class="lv">aria-live polite: “Showing [Northwind Seed Fund I Parallel], EUR.”</span>
+<h2 style="margin-top:6px">Owner questions · option A drawn</h2>
+<p style="margin:0"><span class="fq">⚑ 1</span> Where the LP reads the preview. <b>A:</b> /lp-portal, which lands in the LP workspace, Reports. B: the LP reading view of /funds/:fundId/reporting/:periodId.</p>
+<p style="margin:0"><span class="fq">⚑ 2</span> Who approves a correction. <b>A:</b> an Axal admin as reviewer. B: a fund-team member other than the preparer.</p>
+<p style="margin:0"><span class="fq">⚑ 3</span> Whether an LP sees a provisional statement. <b>A:</b> yes, its own allocation, held lines marked, no PDF. B: issued statements only.</p>
+</section>
+<section class="card"><h2>Data contracts</h2>
+<b>On main, checked</b><ul><li>GET /api/funds/:id/report-periods/:periodId: the period, with corrects and corrected-by links</li><li>Fund ledger (fund_ledger.ts): period close and reopen, line reconciliation to a statement line</li><li>Per-LP fee statement for a period (fund_fees.ts)</li><li>Golden fund-metrics fixture (#10455); holdings and receipts rebuilt as of the reporting date (#10466)</li></ul>
+<b>Missing · backend not on main</b>
+<p style="margin:0"><span class="mk">◇ #10653</span> Close checklist read by fund, period, entity and currency: items, state, held amount, owner.</p>
+<p style="margin:0"><span class="mk">◇ #10653</span> Exception owner write, with an audit row.</p>
+<p style="margin:0"><span class="mk">◇ #10653</span> Approval history for a correction; as-issued and revised statement versions per LP.</p>
+<p style="margin:0"><span class="mk">◇ #10457</span> Marks, distributions and positions in integer minor units with currency and supersession.</p>
+<p style="margin:0"><span class="mk">◇ #10462</span> A withdrawn call applied from its effective date.</p>
+<p style="margin:0"><span class="mk">◇ #9854</span> <span class="mk">◇ #10223</span> One payment per distribution request; the replay record, out of order and twice.</p>
+<p style="margin:0"><span class="mk">◇ #10399</span> Carry policy, an owner decision: the waterfall hold clears only once it is decided.</p>
+<p class="mu" style="margin:0">Payment actions stay outside this flow (#6239). This canvas authorizes no live change.</p>
+</section>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1240,"height":900}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>
