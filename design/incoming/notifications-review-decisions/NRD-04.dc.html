@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Inbox states and reminders</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:var(--vt)}a:hover{color:var(--ink)}
+.r{font-family:'Space Grotesk',system-ui,sans-serif;color:var(--ink);background:var(--bg);font-size:13px;line-height:1.45;box-sizing:border-box}
+.mo{font-family:'Roboto Mono',monospace;font-variant-numeric:tabular-nums}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:32px;padding:0 13px;border-radius:9px;border:1px solid var(--hair2);background:var(--card);color:var(--ink);font:700 12.5px 'Space Grotesk',sans-serif;text-decoration:none;cursor:pointer;white-space:nowrap;box-sizing:border-box}
+.btn.p{background:var(--btnp);border-color:var(--btnp);color:var(--btnpt)}.btn[aria-disabled="true"],.btn.p[aria-disabled="true"]{background:var(--raised);border:1px dashed var(--hair2);color:var(--mu);cursor:not-allowed}
+.tg{display:inline-flex;align-items:center;gap:4px;padding:1px 7px;border-radius:999px;font-size:11px;font-weight:700;border:1px solid;white-space:nowrap}
+.tg.no{color:var(--mu);background:transparent;border:1px dashed var(--hair2);font-style:italic}.tg.bad{color:var(--neg);background:var(--negBg);border-color:var(--negE)}.tg.ro{color:var(--ink);background:var(--raised);border:1.5px solid var(--ink)}.tg.am{color:var(--amT);background:var(--amBg);border-color:var(--amE)}
+.nt{display:flex;gap:10px;align-items:flex-start;padding:11px 13px;border-radius:10px;font-size:12.5px;border:1px solid var(--hair);background:var(--raised)}
+.nt .ic{width:20px;height:20px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-weight:800;font-size:11px;flex:none;border:1.5px solid currentColor}
+.nt.am{background:var(--amBg);border-color:var(--amE);color:var(--amT)}.nt.rd{background:var(--negBg);border-color:var(--negE);color:var(--neg)}
+.mk{font-family:'Roboto Mono',monospace;font-size:10.5px;font-weight:700;color:var(--vt);border:1.5px dashed var(--vi);border-radius:6px;padding:1px 6px;white-space:nowrap}
+.card{background:var(--card);border:1px solid var(--hair);border-radius:12px;padding:14px 16px;display:flex;flex-direction:column;gap:10px}.mu{color:var(--mu)}
+.cap{font-family:'Roboto Mono',monospace;font-size:11px;font-weight:700;color:var(--mu)}
+.sk{background:var(--skel);border-radius:6px;height:12px}
+.pn{display:flex;flex-direction:column;gap:8px;min-width:0}.pn>.card{flex:1}
+.tg.nr{color:var(--mu);background:transparent;border:1px dotted var(--mu)}
+</style>
+</helmet>
+<div class="r" style="--bg:#f4f3f7;--card:#ffffff;--raised:#f8f7fb;--ink:#18181b;--mu:#6b6577;--hair:#ececf1;--hair2:#d6d3df;--vi:#7c3aed;--vt:#6d28d9;--lav:#f4f0fe;--pos:#047857;--posBg:#ecfdf5;--posE:#a7f3d0;--neg:#b91c1c;--negBg:#fef2f2;--negE:#fecaca;--amT:#92400e;--amBg:#fffbeb;--amE:#fcd34d;--amD:#d97706;--skel:#ececf1;--btnp:#7c3aed;--btnpt:#ffffff;width:1440px;height:760px;overflow:hidden;padding:40px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:24px 32px;align-content:start">
+
+<div class="pn"><span class="cap">Loading</span><section class="card" aria-busy="true" aria-label="Inbox, loading"><span class="mu" style="font-size:12px">Loading your cases…</span><div aria-hidden="true" style="display:flex;flex-direction:column;gap:10px"><div class="sk" style="width:60%"></div><div class="sk"></div><div class="sk" style="width:80%"></div><div class="sk" style="width:40%;height:18px;border-radius:999px"></div></div></section></div>
+
+<div class="pn"><span class="cap">Empty</span><section class="card"><b><span aria-hidden="true">∅ </span>Nothing is waiting on you.</b><span class="mu" style="font-size:12.5px">When someone sends you a shortlist or a diligence request to review, it appears here with its due time.</span><a href="#" class="btn" style="align-self:flex-start">See cases assigned to others</a></section></div>
+
+<div class="pn"><span class="cap">Not recorded</span><section class="card"><b>Diligence request · [Pitch deck v2]</b><div style="display:flex;gap:6px;flex-wrap:wrap"><span class="tg nr">– Due time not recorded</span><span class="tg nr">– Evidence revision not recorded</span></div><span class="mu" style="font-size:12.5px">The request was sent without a due time. It sorts last in its venture, and no reminder is scheduled for it.</span></section></div>
+
+<div class="pn"><span class="cap">Unreadable</span><section class="card"><div class="nt rd" role="alert"><span class="ic" aria-hidden="true">!</span><div style="flex:1"><b>Your inbox could not be read.</b> That is not a sign that nothing is waiting.</div></div><button type="button" class="btn" style="align-self:flex-start">↻ Try again</button></section></div>
+
+<div class="pn"><span class="cap">Denied</span><section class="card"><span class="tg ro" style="align-self:flex-start">⊘ No access</span><b>You no longer have access to [Venture B].</b><span class="mu" style="font-size:12.5px">Its 2 cases are hidden and their notifications offer no actions. Ask [Founder B] if you should still review them.</span></section></div>
+
+<div class="pn"><span class="cap">Stale</span><section class="card"><div class="nt am" role="status"><span class="ic" aria-hidden="true">Δ</span><div style="flex:1"><b>This list is from [10:02].</b> [2] cases changed since then.</div></div><button type="button" class="btn" style="align-self:flex-start">Refresh the list</button><span class="mu" style="font-size:12px">After refresh, your place in the list is kept.</span></section></div>
+
+<div class="pn"><span class="cap">Retry · the decision did not reach the server</span><section class="card"><div class="nt rd" role="alert"><span class="ic" aria-hidden="true">!</span><div><b>Not sent. Your decision was not recorded.</b> The case is still waiting on you.</div></div><div style="display:flex;gap:8px"><button type="button" class="btn p">Send again</button><button type="button" class="btn">Discard</button></div><span class="mu" style="font-size:12px">Sending again uses the same reference, so it can never count twice.</span></section></div>
+
+<div class="pn"><span class="cap">Blocked actions, each explained</span><section class="card">
+<div style="display:flex;gap:8px;align-items:center"><button type="button" class="btn p" aria-disabled="true" aria-describedby="b1"><span aria-hidden="true">⊘</span>Decide</button><span id="b1" class="mu" style="font-size:12px">The evidence changed while you were reading. Review the new diff first.</span></div>
+<div style="display:flex;gap:8px;align-items:center"><button type="button" class="btn" aria-disabled="true" aria-describedby="b2"><span aria-hidden="true">⊘</span>Reassign</button><span id="b2" class="mu" style="font-size:12px">No other reviewer on [Venture A] may see this case.</span></div>
+<div style="display:flex;gap:8px;align-items:center"><button type="button" class="btn" aria-disabled="true" aria-describedby="b3"><span aria-hidden="true">⊘</span>Return</button><span id="b3" class="mu" style="font-size:12px">Already decided by [Reviewer C].</span></div>
+</section></div>
+
+<div class="pn"><span class="cap">Reminders · one actionable reminder per window</span><section class="card">
+<ul style="margin:0;padding-left:18px;display:flex;flex-direction:column;gap:6px;font-size:12.5px">
+<li><b>Duplicate deliveries</b> of the same notification show once, with "Delivered 2 times".</li>
+<li><b>Quiet hours</b> ([22:00 to 08:00]): the reminder waits until [08:00].</li>
+<li><b>Timezone change:</b> due times redraw in your new zone; the due instant does not move.</li>
+<li><b>Overdue:</b> one reminder a day, never more.</li>
+<li><b>Evidence changed:</b> the reminder says so and links to the diff.</li>
+<li><b>From a meeting follow-up:</b> opens the case, not the meeting notes.</li></ul>
+<span class="mk" style="align-self:flex-start">◇ reminder policy and window per case</span>
+</section></div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":760}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

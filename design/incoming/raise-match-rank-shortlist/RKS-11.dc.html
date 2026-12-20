@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>States of the count and the press</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:var(--vt)}a:hover{color:var(--ink)}
+.r{font-family:'Space Grotesk',system-ui,sans-serif;color:var(--ink);background:var(--bg);font-size:13px;line-height:1.45;box-sizing:border-box;position:relative;overflow:hidden}.r *{box-sizing:border-box}
+.r a:focus-visible,.r button:focus-visible{outline:2px solid var(--vi);outline-offset:2px}
+.mo{font-family:'Roboto Mono',ui-monospace,monospace;font-variant-numeric:tabular-nums}.nw{white-space:nowrap}.mu{color:var(--mu)}.sm{font-size:12px}.eye{font:700 10px 'Roboto Mono',ui-monospace,monospace;letter-spacing:.07em;text-transform:uppercase;color:var(--mu)}.cap{font:700 11px 'Roboto Mono',ui-monospace,monospace;color:var(--mu);margin:0}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:34px;padding:0 14px;border-radius:9px;border:1px solid var(--hair2);background:var(--card);color:var(--ink);font:700 12.5px 'Space Grotesk',system-ui,sans-serif;text-decoration:none;cursor:pointer;white-space:nowrap}.btn.rk{background:var(--lav);border-color:var(--lavE);color:var(--vt)}.btn[aria-disabled="true"]{background:var(--raised);border:1.5px dashed var(--hair2);color:var(--mu);cursor:not-allowed}
+.tg{display:inline-flex;align-items:center;gap:4px;padding:1px 8px;border-radius:999px;font:700 11px 'Space Grotesk',system-ui,sans-serif;line-height:1.6;white-space:nowrap;border:1px solid}.ok{color:var(--pos);background:var(--posBg);border-color:var(--posE)}.ld{color:var(--ink);background:var(--raised);border:1.5px dotted var(--vi)}
+.nr{color:var(--mu);background:transparent;border:1.5px dotted var(--mu);font-style:italic}.zero{color:var(--ink);background:transparent;border-color:var(--hair2)}.un{color:var(--neg);background:var(--negBg);border:1.5px solid var(--neg)}.den{color:var(--ink);background:var(--raised);border:1.5px solid var(--ink)}.gone{color:var(--neg);background:var(--negBg);border:1.5px dashed var(--neg)}.chg{color:var(--amT);background:var(--amBg);border:1.5px dashed var(--amD)}
+.mk{font:700 10.5px 'Roboto Mono',ui-monospace,monospace;color:var(--vt);border:1.5px dashed var(--vi);border-radius:6px;padding:1px 6px;white-space:nowrap}
+.pn{display:flex;flex-direction:column;gap:8px}.card{background:var(--card);border:1px solid var(--hair);border-radius:12px;padding:14px 16px;display:flex;flex-direction:column;gap:9px}.strip{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:9px 12px;border-radius:10px;background:var(--raised);border:1px solid var(--hair2)}.strip>div{display:flex;align-items:center;gap:8px;flex-wrap:wrap;min-width:0}.bk{display:inline-block;height:12px;border-radius:6px;background:var(--skel)}
+.kv{display:grid;grid-template-columns:150px minmax(0,1fr);gap:8px 12px;align-items:center;margin:0}.kv dt{font-size:12px;font-weight:700}.kv dd{margin:0}
+</style>
+</helmet>
+<div class="r" style="--bg:#f4f3f7;--card:#ffffff;--raised:#f8f7fb;--ink:#18181b;--mu:#625d6b;--hair:#ececf1;--hair2:#d6d3df;--vi:#7c3aed;--vt:#6d28d9;--lav:#f4f0fe;--lavE:#ddd0fb;--pos:#047857;--posBg:#ecfdf5;--posE:#a7f3d0;--neg:#b91c1c;--negBg:#fef2f2;--negE:#fecaca;--amT:#92400e;--amBg:#fffbeb;--amE:#fcd34d;--amD:#d97706;--skel:#ececf1;width:1240px;height:1100px;padding:32px;display:flex;flex-direction:column;gap:20px">
+<header><h1 style="margin:0;font-size:22px;font-weight:800;letter-spacing:-.02em">States of the count and the press</h1><p class="mu" style="margin:4px 0 0">Each panel is the Rank by fit block on Match (RKS-01), cut from the page. The free count sits beside the paid press in every state. Each state has its own word, glyph and border.</p></header>
+<div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px 24px">
+
+<div class="pn"><p class="cap">A · Counting (loading)</p><div class="card"><div class="strip"><div role="status"><span class="tg ld"><span aria-hidden="true">◌</span>Counting</span><span class="bk" style="width:180px"></span></div><button type="button" class="btn" aria-disabled="true" aria-describedby="wa">Rank by fit</button></div><p id="wa" class="mu sm" style="margin:0">Reading the count from the fund directory. Rank by fit waits for it. Nothing is charged.</p></div></div>
+
+<div class="pn"><p class="cap">B · Selection changed: the count is read again</p><div class="card"><div class="strip"><div role="status"><span class="tg chg"><span aria-hidden="true">↻</span>Changed · was 3</span><b>Ranks 4 funds: your shortlist</b><span class="mu sm">Shows the top <span class="mo">4</span></span></div><button type="button" class="btn rk">Rank by fit</button></div><p class="mu sm" style="margin:0">You ticked [Lumen Capital] on page 2. While the new count is read the press waits, so it never charges for a count you have not seen.</p></div></div>
+
+<div class="pn"><p class="cap">C · After a refused fund is removed (from RKS-04)</p><div class="card"><div class="strip"><div role="status"><span class="tg ok"><span aria-hidden="true">✓</span>Counted</span><b>Ranks 2 funds: your shortlist</b><span class="mu sm">Shows the top <span class="mo">2</span></span></div><button type="button" class="btn rk">Rank by fit</button></div><p class="mu sm" style="margin:0">[Kestrel Fund] was removed. [Harbor Seed Fund] and [Riverbend Capital] remain. Nothing was charged for the refused count.</p></div></div>
+
+<div class="pn"><p class="cap">D · Zero candidates: the shortlist is empty</p><div class="card"><div class="strip"><div role="status"><span class="tg zero"><span aria-hidden="true">∅</span>0 funds</span><b>Ranks 0 funds: your shortlist is empty</b></div><button type="button" class="btn" aria-disabled="true" aria-describedby="wd">Rank by fit</button></div><p id="wd" class="mu sm" style="margin:0">Tick funds on any page, or choose This page. A run with nothing to rank is never started or charged.</p></div></div>
+
+<div class="pn"><p class="cap">E · Empty: no fund matches the filters</p><div class="card"><p style="margin:0;font-weight:700">No fund in the directory matches these filters.</p><p class="mu sm" style="margin:0">Rank by fit is not shown: there is nothing on this page to rank. Your shortlist keeps its <span class="mo">3</span> ticked funds and can still be reviewed.</p><a href="RKS-03.dc.html" class="btn" style="align-self:flex-start">Review selection</a></div></div>
+
+<div class="pn"><p class="cap">F · Count unavailable: try again before you press</p><div class="card"><div class="strip" style="background:var(--negBg);border-color:var(--negE)"><div role="alert"><span class="tg un"><span aria-hidden="true">!</span>Unavailable</span><b>The count could not be read. Nothing was charged.</b></div><button type="button" class="btn">Try again</button></div><div style="display:flex;align-items:center;gap:10px"><button type="button" class="btn" aria-disabled="true" aria-describedby="wf">Rank by fit</button><span id="wf" class="mu sm">Waits for a count you can see. This is not a claim that no fund fits.</span></div></div></div>
+
+<div class="pn"><p class="cap">G · Denied: the press is not offered</p><div class="card"><div class="strip"><div><span class="tg den"><span aria-hidden="true">⊘</span>Denied</span><b>Give a reason for a read-only support view.</b></div></div><div class="strip"><div><span class="tg den"><span aria-hidden="true">⊘</span>Denied</span><b>Eadwyn is switched off for this page.</b></div></div><p class="mu sm" style="margin:0">No count is read and no run can start. The funds and your ticks stay as they were.</p></div></div>
+
+<div class="pn"><p class="cap">H · The press refused: not enough AI tokens</p><div class="card"><div class="strip"><div role="status"><span class="tg ok"><span aria-hidden="true">✓</span>Counted</span><b>Ranks 3 funds: your shortlist</b></div><button type="button" class="btn rk">Rank by fit</button></div><p role="alert" style="margin:0;font-size:12.5px;color:var(--neg);font-weight:600"><span aria-hidden="true">! </span>Not enough AI tokens for this press. Add tokens, then try again.</p></div></div>
+
+<div class="pn"><p class="cap">I · The run failed: try again</p><div class="card"><div class="strip"><div role="status"><span class="tg ok"><span aria-hidden="true">✓</span>Counted</span><b>Ranks 3 funds: your shortlist</b></div><button type="button" class="btn rk">Rank by fit</button></div><p role="alert" style="margin:0;font-size:12.5px;color:var(--neg);font-weight:600"><span aria-hidden="true">! </span>The ranking could not be run just now. Nothing changed. Try again.</p></div></div>
+
+<div class="pn"><p class="cap">J · What Eadwyn reads: cheque range and warm paths</p><div class="card"><dl class="kv"><dt>Stated range</dt><dd class="mo nw">[$250,000–$750,000]</dd><dt>No range stated</dt><dd><span class="tg nr"><span aria-hidden="true">○</span>Cheque range not recorded</span></dd><dt>Statements unreadable</dt><dd><span class="tg un"><span aria-hidden="true">!</span>Unavailable: the fund statements could not be read</span></dd><dt>Warm paths</dt><dd class="mo">2</dd><dt>No warm path</dt><dd><span class="tg zero"><span aria-hidden="true">∅</span>0 warm paths</span></dd></dl><p class="mu sm" style="margin:0">Only the count from your own network is sent, never a person’s name. <span class="mk">◇ #10481 · candidate text</span></p></div></div>
+</div></div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1240,"height":1100}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

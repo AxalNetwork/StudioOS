@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Amend decision sheet, phone</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:var(--vt,#6d28d9);text-decoration:none}a:hover{color:var(--vt,#5b21b6);text-decoration:underline}
+*{box-sizing:border-box}
+h1,h2,h3,p,ol,ul,dl,dd,blockquote,fieldset,legend{margin:0;padding:0}
+ol,ul{list-style:none}fieldset{border:0}
+button{font-family:inherit;cursor:pointer}
+:focus-visible{outline:2px solid var(--ring,#7c3aed);outline-offset:2px}
+</style>
+</helmet>
+<div style="{{ root }}">
+<div aria-hidden="true">
+<div style="height:56px;display:flex;align-items:center;justify-content:space-between;padding:0 16px;border-bottom:1px solid var(--hair);background:var(--card)"><span style="font:700 22px var(--sg)">‹</span><b style="font-size:15px">Decision</b><span style="width:28px;height:28px;border-radius:9px;background:#7c3aed"></span></div>
+<div style="padding:16px;display:flex;flex-direction:column;gap:8px"><span style="font-size:22px;font-weight:800">[Acme Robotics] · Seed</span><span style="font:700 12px var(--sg)">Decided · ● Invest 14 Nov</span></div>
+</div>
+<div style="position:absolute;inset:0;background:var(--dim)"></div>
+<div role="dialog" aria-modal="true" aria-labelledby="pah" aria-describedby="pad" style="position:absolute;left:0;right:0;bottom:0;top:222px;background:var(--card);border-radius:18px 18px 0 0;display:flex;flex-direction:column">
+<div style="display:flex;justify-content:center;padding:8px 0 0"><span aria-hidden="true" style="width:40px;height:4px;border-radius:999px;background:var(--hair2)"></span></div>
+<div style="display:flex;justify-content:space-between;align-items:center;padding:6px 8px 8px 16px;border-bottom:1px solid var(--hair)"><div><h2 id="pah" style="font-size:18px;font-weight:800">Amend decision</h2><p style="font-size:12px;color:var(--mu)">Version 1 · decided Invest on 14 Nov</p></div><a href="{{ L.back }}" aria-label="Cancel and close" style="display:grid;place-items:center;width:44px;height:44px;color:var(--ink);font-size:18px">✕</a></div>
+<form aria-labelledby="pah" onSubmit="{{ submit }}" style="display:contents">
+<div style="padding:14px 16px;display:flex;flex-direction:column;gap:12px">
+<p style="display:flex;gap:8px;align-items:flex-start;padding:10px 12px;border-radius:10px;background:var(--raised);border:1.5px solid var(--ink);font-size:12.5px;line-height:1.5"><svg aria-hidden="true" width="14" height="14" viewBox="0 0 12 12" style="flex:none;margin-top:2px"><rect x="2.5" y="5.5" width="7" height="5" rx="1" fill="currentColor"></rect><path d="M4 5.5V4a2 2 0 0 1 4 0v1.5" fill="none" stroke="currentColor" stroke-width="1.4"></path></svg><span id="pad">Version 1 closes and keeps its date, outcome, [5] ballots and meeting.</span></p>
+<fieldset><legend style="font-size:12.5px;font-weight:700;margin-bottom:6px">New decision <span style="font-weight:500;color:var(--mu)">· must differ</span></legend>
+<div role="radiogroup" aria-label="New decision" style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px">
+<label style="display:flex;flex-direction:column;justify-content:center;min-height:52px;padding:0 10px;border:1px dashed var(--hair2);border-radius:10px;background:var(--raised);color:var(--mu);font-size:12.5px"><span style="display:flex;gap:6px;align-items:center"><input type="radio" name="pd" disabled aria-describedby="pd-w" style="margin:0"><b>Invest</b></span><span id="pd-w" style="font-size:10.5px;line-height:1.2">Version 1’s decision</span></label>
+<label style="display:flex;gap:6px;align-items:center;min-height:52px;padding:0 10px;border:1px solid var(--hair2);border-radius:10px;font-size:12.5px"><input type="radio" name="pd" style="margin:0;accent-color:#7c3aed"><b>Pass</b></label>
+<label style="display:flex;gap:6px;align-items:center;min-height:52px;padding:0 10px;border:1.5px solid #7c3aed;border-radius:10px;background:var(--lav);font-size:12.5px"><input type="radio" name="pd" checked style="margin:0;accent-color:#7c3aed"><b>Defer</b></label>
+</div></fieldset>
+<div style="display:flex;flex-direction:column;gap:6px"><label for="pa-r" style="font-size:12.5px;font-weight:700">Reason for amending <span style="font-weight:500;color:var(--mu)">· required</span></label><textarea id="pa-r" name="reason" rows="4" required aria-required="true" aria-describedby="pa-h" style="width:100%;padding:10px 12px;border:1px solid var(--hair2);border-radius:9px;background:var(--card);color:var(--ink);font:500 14px var(--sg);line-height:1.5;resize:none;outline:2px solid var(--ring,#7c3aed);outline-offset:2px">[The founder disclosed a pending patent dispute on 1 Dec. We defer until counsel reports.]</textarea><small id="pa-h" style="font-size:11.5px;color:var(--mu)">Shown with your name and the time in the revision history.</small></div>
+<p style="padding:10px 12px;border-radius:10px;border:1px solid var(--lavE);background:var(--lav);font-size:12.5px;line-height:1.5"><b style="color:var(--vt)"><span aria-hidden="true">⧗</span> Version 2 opens awaiting review</b> · dated today, Defer, no outcome and no votes.</p>
+<p style="font-size:11.5px;color:var(--mu)">The decision-journal entry of 14 Nov is left as written.</p>
+<span style="align-self:flex-start;display:inline-flex;gap:4px;padding:0 7px;border-radius:999px;border:1px solid var(--amE);background:var(--amBg);color:var(--amT);font:700 10px var(--mo);letter-spacing:.05em">⚑ Q1 A · amending replaces DE23’s reopen voting</span>
+</div>
+<div style="margin-top:auto;padding:12px 16px 16px;border-top:1px solid var(--hair);display:grid;grid-template-columns:1fr 2fr;gap:8px"><a href="{{ L.back }}" style="display:flex;align-items:center;justify-content:center;min-height:48px;border-radius:10px;border:1px solid var(--hair2);color:var(--ink);font:700 13px var(--sg)">Cancel</a><button type="submit" style="display:flex;align-items:center;justify-content:center;min-height:48px;border-radius:10px;border:1px solid #7c3aed;background:#7c3aed;color:#fff;font:700 13px var(--sg)">Amend decision</button></div>
+</form>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["light","dark"],"default":"light"},"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const dk = this.props.theme === 'dark';
+    const base = "position:relative;overflow:hidden;font-family:var(--sg);background:var(--bg);color:var(--ink);font-size:13px;line-height:1.45;font-variant-numeric:tabular-nums;-webkit-font-smoothing:antialiased;--sg:'Space Grotesk',system-ui,sans-serif;--mo:'Roboto Mono',ui-monospace,monospace;";
+    const lt = '--bg:#f4f3f7;--card:#ffffff;--raised:#f8f7fb;--ink:#18181b;--mu:#6b6577;--hair:#ececf1;--hair2:#d6d3df;--vt:#6d28d9;--lav:#f4f0fe;--lavE:#ddd2fb;--pos:#047857;--posBg:#ecfdf5;--posE:#a7f3d0;--neg:#b91c1c;--negBg:#fef2f2;--negE:#fecaca;--amT:#92400e;--amBg:#fffbeb;--amE:#fcd34d;--dim:rgba(24,24,27,.42);--skel:#e4e2ea;';
+    const dt = '--bg:#0b1220;--card:#111827;--raised:#1f2937;--ink:#e5e7eb;--mu:#9ca3af;--hair:#374151;--hair2:#4b5563;--vt:#c4b5fd;--lav:rgba(167,139,250,.14);--lavE:rgba(167,139,250,.45);--pos:#34d399;--posBg:rgba(52,211,153,.1);--posE:rgba(52,211,153,.4);--neg:#f87171;--negBg:rgba(248,113,113,.1);--negE:rgba(248,113,113,.45);--amT:#fcd34d;--amBg:rgba(245,158,11,.1);--amE:rgba(245,158,11,.5);--dim:rgba(3,7,18,.66);--skel:#273244;--ring:#a78bfa;color-scheme:dark;';
+    const s = dk ? '-dark' : '';
+    return {
+      root: 'width:390px;height:844px;' + base + (dk ? dt : lt),
+      submit: (e) => { if (e && e.preventDefault) e.preventDefault(); },
+      L: { main: 'ICP01' + s + '.dc.html', back: 'ICP04' + s + '.dc.html' }
+    };
+  }
+}
+</script>
+</body>
+</html>

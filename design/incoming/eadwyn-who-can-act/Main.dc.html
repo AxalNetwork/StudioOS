@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Studio · Eadwyn chat with Who can act</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:var(--vt)}a:hover{color:var(--ink)}
+.r{font-family:'Space Grotesk',system-ui,sans-serif;color:var(--ink);background:var(--bg);font-size:13px;line-height:1.45;box-sizing:border-box;overflow:hidden;-webkit-font-smoothing:antialiased}.r *{box-sizing:border-box}.r h1,.r h2,.r h3,.r p,.r dl,.r dd{margin:0}.vh{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.mo{font-family:'Roboto Mono',monospace;font-variant-numeric:tabular-nums}.mu{color:var(--mu)}.eye{font:700 10px 'Roboto Mono',monospace;letter-spacing:.07em;text-transform:uppercase;color:var(--mu)}
+.sd{background:var(--card);border-right:1px solid var(--hair);padding:12px 0;display:flex;flex-direction:column;gap:2px}.lg{display:flex;align-items:center;gap:8px;padding:4px 20px 12px;font-weight:800;font-size:14px;letter-spacing:-.01em}.lgm{width:20px;height:20px;border-radius:6px;background:#7c3aed}.co{display:flex;align-items:center;gap:8px;margin:0 12px 10px;min-height:36px;padding:0 10px;border:1px solid var(--hair);border-radius:9px;background:var(--card);font:700 12.5px 'Space Grotesk',sans-serif;color:var(--ink);text-align:left}.co i{width:16px;height:16px;border-radius:5px;background:#7c3aed}.co span{margin-left:auto;color:var(--mu)}
+.nav{display:flex;flex-direction:column;gap:1px;padding:0 8px}.nav a{display:flex;align-items:center;min-height:32px;padding:0 12px;border-radius:8px;font:600 12.5px 'Space Grotesk',sans-serif;color:var(--mu);text-decoration:none}.nav a[aria-current]{background:var(--lav);color:var(--vt);font-weight:800}
+.tb{height:52px;flex:none;display:flex;align-items:center;justify-content:space-between;gap:14px;padding:0 28px;background:var(--card);border-bottom:1px solid var(--hair)}.srch{width:280px;height:32px;padding:0 12px;border:1px solid var(--hair);border-radius:7px;background:var(--card);color:var(--ink);font:12.5px 'Space Grotesk',sans-serif}.ib{display:grid;place-items:center;width:34px;height:34px;border-radius:9px;border:1px solid var(--hair);background:var(--card);color:var(--ink);padding:0}.av{display:grid;place-items:center;width:30px;height:30px;border-radius:999px;border:0;padding:0;background:var(--lav);color:var(--vt);font:700 10px 'Roboto Mono',monospace}
+.sp{border-left:1px solid var(--hair);background:var(--card);display:flex;flex-direction:column;align-items:center;gap:10px;padding:12px 0}.em{display:grid;place-items:center;flex:none;width:30px;height:30px;border-radius:7px;border:0;padding:0;background:#7c3aed;color:#fff;font:800 13px 'Space Grotesk',sans-serif}.bdg{min-width:18px;padding:0 5px;border-radius:999px;background:var(--btnp);color:var(--btnpt);font:700 10px/18px 'Roboto Mono',monospace;text-align:center}.vt{writing-mode:vertical-rl;transform:rotate(180deg);font:700 10px 'Roboto Mono',monospace;letter-spacing:.07em;text-transform:uppercase;color:var(--mu)}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:32px;padding:0 12px;border-radius:8px;border:1px solid var(--hair2);background:var(--card);color:var(--ink);font:700 12px 'Space Grotesk',sans-serif;white-space:nowrap;text-decoration:none;cursor:pointer}.btn.p{background:var(--btnp);border-color:var(--btnp);color:var(--btnpt)}.btn.t{border-color:transparent;background:transparent;color:var(--vt);padding:0 6px}.btn.stop{border-color:var(--neg);color:var(--neg)}.btn.sm{min-height:28px;padding:0 10px;font-size:11.5px;border-radius:7px}
+.tg{display:inline-flex;align-items:center;gap:5px;padding:1px 8px 1px 6px;border-radius:999px;font:700 11px/1.6 'Space Grotesk',sans-serif;white-space:nowrap;border:1px solid var(--hair2)}.tg.dr{color:var(--mu);border:1.5px dashed var(--hair2)}
+.ai{display:inline-flex;align-items:center;min-height:18px;padding:0 6px;border-radius:4px;border:1px solid var(--vi);color:var(--vt);font:700 10px 'Roboto Mono',monospace;letter-spacing:.04em;text-transform:uppercase;white-space:nowrap}.mk{display:inline-flex;align-items:center;gap:4px;padding:0 7px;border-radius:999px;border:1px dashed var(--vi);background:var(--lav);color:var(--vt);font:700 10px/18px 'Roboto Mono',monospace;letter-spacing:.03em;white-space:nowrap}
+.ws{background:var(--card);border:1px solid var(--lavE);border-radius:14px;overflow:hidden;display:flex;flex-direction:column}.wh{display:flex;align-items:center;gap:12px;padding:12px 18px 12px 20px;background:var(--lav);border-bottom:1px solid var(--hair);flex:none}.wg{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) 316px}.wl{display:flex;flex-direction:column;min-width:0;min-height:0}
+.thr{flex:1;min-height:0;overflow:hidden;padding:14px 22px;display:flex;flex-direction:column;gap:12px;justify-content:flex-end}.msg{display:flex;gap:10px;align-items:flex-start;max-width:88%}.mb{display:flex;flex-direction:column;gap:6px;min-width:0}.mn{display:flex;align-items:center;gap:7px;flex-wrap:wrap;font-size:12px;color:var(--mu)}.mn b{color:var(--ink);font-size:12.5px}.bub{align-self:flex-end;max-width:62%;padding:9px 13px;border-radius:12px 12px 4px 12px;background:#7c3aed;color:#fff;font-size:13px}
+.prop{border:1.5px dashed var(--vi);border-radius:12px;background:var(--card);padding:12px 14px;display:flex;flex-direction:column;gap:9px;max-width:560px}
+.cmp{flex:none;border-top:1px solid var(--hair);padding:10px 20px 14px;display:flex;flex-direction:column;gap:8px}.fld{width:100%;height:46px;padding:0 14px;border:1px solid var(--hair2);border-radius:10px;background:var(--card);color:var(--ink);font:13.5px 'Space Grotesk',sans-serif}.cbar{display:flex;align-items:center;gap:8px}.aud{display:inline-flex;align-items:center;gap:6px;min-height:28px;padding:0 10px;border-radius:999px;border:1px solid var(--hair2);background:var(--raised);font-size:12px;font-weight:700;white-space:nowrap}.send{display:grid;place-items:center;width:40px;height:40px;border-radius:10px;border:0;padding:0;background:var(--btnp);color:var(--btnpt)}
+.rp{background:var(--raised);border-left:1px solid var(--hair);display:flex;flex-direction:column;min-width:0}.tabs{display:flex;gap:4px;padding:0 12px;border-bottom:1px solid var(--hair)}.tab{display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:0 8px;border:0;border-bottom:2px solid transparent;background:transparent;font:600 13px 'Space Grotesk',sans-serif;color:var(--mu)}.tab[aria-selected=true]{color:var(--vt);font-weight:700;border-bottom-color:var(--vi)}.new{display:inline-flex;align-items:center;min-height:18px;padding:0 6px;border-radius:999px;background:var(--btnp);color:var(--btnpt);font:700 10.5px 'Roboto Mono',monospace}
+.pnl{padding:14px;display:flex;flex-direction:column;gap:6px}.room{display:flex;align-items:center;gap:10px;min-height:54px;padding:8px 10px;border:1px solid var(--hair);border-radius:10px;background:var(--card);color:var(--ink);text-decoration:none}.room[aria-current]{border-color:var(--vi);background:var(--lav);box-shadow:inset 3px 0 0 var(--vi)}.ric{display:grid;place-items:center;flex:none;width:30px;height:30px;border-radius:8px;border:1px solid var(--hair2);background:var(--card);color:var(--ink)}.rt{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px}.rt b{font-size:12.5px}.rt span{font-size:11.5px;color:var(--mu)}
+.wca{border:1px solid var(--lavE);background:var(--lav);border-radius:12px;padding:12px 14px;display:flex;flex-direction:column;gap:10px}dl.kv{display:grid;grid-template-columns:92px minmax(0,1fr);gap:6px 10px;font-size:12px}dl.kv dt{color:var(--mu)}
+</style>
+</helmet>
+<div class="r" style="--bg:#f4f3f7;--card:#ffffff;--raised:#f8f7fb;--ink:#18181b;--mu:#6b6577;--hair:#ececf1;--hair2:#d6d3df;--vi:#7c3aed;--vt:#6d28d9;--lav:#f4f0fe;--lavE:#ddd2fb;--pos:#047857;--posBg:#ecfdf5;--posE:#a7f3d0;--neg:#b91c1c;--negBg:#fef2f2;--negE:#fecaca;--amT:#92400e;--amBg:#fffbeb;--amE:#fcd34d;--amD:#d97706;--skel:#ececf1;--btnp:#7c3aed;--btnpt:#ffffff;width:1440px;height:1000px;display:grid;grid-template-columns:212px minmax(0,1fr) 44px">
+<aside class="sd">
+<div class="lg"><span class="lgm" aria-hidden="true"></span>Axal VC</div>
+<button type="button" class="co" aria-label="Venture: [Venture A]. Switch venture"><i aria-hidden="true"></i>[Venture A]<span aria-hidden="true">▾</span></button>
+<nav class="nav" aria-label="Main"><a href="#" aria-current="page">Studio</a><a href="#">Spin-Out Lab</a><a href="#">Validate</a><a href="#">Build</a><a href="#">Raise</a><a href="#">Grow</a><a href="#">Network</a><a href="#">Research</a></nav>
+</aside>
+<div style="display:flex;flex-direction:column;min-width:0">
+<div class="tb">
+<div style="display:flex;align-items:center;gap:8px"><label class="vh" for="q1">Search StudioOS</label><input id="q1" class="srch" placeholder="Search StudioOS"></div>
+<div style="display:flex;align-items:center;gap:10px"><button type="button" class="ib" aria-label="Notifications"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"></path><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"></path></svg></button><button type="button" class="av" aria-label="Account menu: [Founder A]" aria-haspopup="menu">FA</button></div>
+</div>
+<main style="flex:1;min-height:0;padding:14px 24px 16px;display:flex;flex-direction:column;gap:10px">
+<a href="#" style="font-weight:700;font-size:12.5px;text-decoration:none;align-self:flex-start">‹ Studio</a>
+<section class="ws" aria-labelledby="h1" style="flex:1;min-height:0">
+<div class="wh">
+<span class="em" aria-hidden="true" style="width:36px;height:36px;border-radius:10px;font-size:15px">E</span>
+<div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:3px"><h1 id="h1" style="font-size:18px;font-weight:800;letter-spacing:-.01em;line-height:1.2">Eadwyn AI</h1><span style="display:flex;align-items:center;gap:8px;font-size:12px"><span style="display:inline-flex;align-items:center;min-height:22px;padding:0 9px;border-radius:999px;background:var(--card);border:1px solid var(--lavE);font-weight:700">In [Venture A] · project</span><span class="mu">Your private chat with Eadwyn</span></span></div>
+<a href="#" style="font-weight:700;font-size:12.5px;text-decoration:none">Open a ticket</a>
+</div>
+<div class="wg">
+<div class="wl">
+<div style="flex:none;padding:12px 22px 0;display:flex;flex-direction:column;gap:10px">
+<div style="display:flex;align-items:center;gap:10px;padding:8px 10px 8px 12px;border:1px solid var(--hair);border-radius:10px;background:var(--raised)">
+<span class="ai">AI assistant</span>
+<p style="flex:1;min-width:0;font-size:12.5px">Software, not a person. Works for <b>[Founder A]</b> on <b>[Venture A]</b>. It drafts and proposes; a person decides.</p>
+<button type="button" class="btn sm" aria-expanded="true" aria-controls="wca">Who can act <span aria-hidden="true">▴</span></button>
+</div>
+<section id="wca" class="wca" aria-labelledby="wcah">
+<div style="display:flex;align-items:center;justify-content:space-between;gap:10px"><h2 id="wcah" style="font-size:13px;font-weight:800">Who can act on [Venture A]</h2><span class="mk">◇ #10616 · identity card from Worker grants</span></div>
+<div style="display:flex;flex-direction:column;gap:6px"><span class="eye">Who it is</span><dl class="kv" style="grid-template-columns:52px minmax(0,1fr) 62px minmax(0,1fr) 62px minmax(0,1.3fr)"><dt>Role</dt><dd><b>AI assistant</b> · Eadwyn</dd><dt>Venture</dt><dd>[Venture A]</dd><dt>Acts for</dt><dd>[Founder A], founder · drafts only</dd></dl></div>
+<div style="display:flex;flex-direction:column;gap:6px;border-top:1px solid var(--lavE);padding-top:10px"><span class="eye">What it may do · from current grants</span><dl class="kv"><dt>As of</dt><dd class="mo">[date], [time]</dd><dt>Data used</dt><dd>[Customer interviews] · [Raise pipeline] · [Pitch deck v4]</dd><dt>Cannot</dt><dd>Send, sign, pay or file. It can be wrong: check before you approve.</dd><dt>Can step in</dt><dd>[Founder A] · [Teammate B], approver · HQ support, by ticket</dd></dl></div>
+<div style="display:flex;align-items:center;gap:8px;border-top:1px solid var(--lavE);padding-top:10px">
+<p class="mu" style="flex:1;min-width:0;font-size:12px">Its name and voice are a persona. What it may do comes only from these grants.</p>
+<button type="button" class="btn">Ask a person</button><button type="button" class="btn stop">Stop Eadwyn on [Venture A]</button>
+</div>
+</section>
+</div>
+<div class="thr" role="log" aria-label="Chat with Eadwyn">
+<span class="eye" style="align-self:center">Today · [Venture A]</span>
+<div class="bub">[Draft a shortlist of seed investors from our pipeline.]</div>
+<div class="msg">
+<span class="em" aria-hidden="true" style="width:26px;height:26px;font-size:11px;margin-top:1px">E</span>
+<div class="mb">
+<div class="mn"><b>Eadwyn</b><span class="ai">AI assistant</span><span>for [Founder A]</span><span class="mo">[time]</span></div>
+<p style="font-size:13px">Here is a draft for your review. Nothing has been sent and no firm has been contacted.</p>
+<article class="prop" aria-labelledby="p1">
+<div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><h2 id="p1" style="font-size:14px;font-weight:800">Investor shortlist · [8] firms</h2><span class="tg dr"><span aria-hidden="true">○</span>Draft</span></div>
+<p class="mu" style="font-size:12px">Drafted from [Raise pipeline] and [Pitch deck v4] for [Founder A]. Approving lets [Founder A] use it; it contacts no one.</p>
+<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><button type="button" class="btn p">Review</button><button type="button" class="btn">Discard</button><button type="button" class="btn t">Ask a person</button></div>
+</article>
+</div>
+</div>
+</div>
+<div class="cmp">
+<label class="vh" for="m1">Message Eadwyn</label>
+<input id="m1" class="fld" placeholder="Type your answer, “/” for actions, or “explain …”">
+<div class="cbar"><button type="button" class="btn sm" aria-haspopup="listbox">Actions</button><button type="button" class="btn sm" aria-haspopup="dialog">Record</button><span style="flex:1"></span><span class="aud"><svg aria-hidden="true" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="10.5" width="14" height="10" rx="2"></rect><path d="M8.5 10.5V7.5a3.5 3.5 0 0 1 7 0v3"></path></svg>Only you</span><button type="button" class="send" aria-label="Send"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M22 2 11 13"></path><path d="M22 2 15 22l-4-9-9-4z"></path></svg></button></div>
+</div>
+</div>
+<aside class="rp" aria-label="Eadwyn panel">
+<div class="tabs" role="tablist" aria-label="Eadwyn panel"><button type="button" role="tab" class="tab" aria-selected="true">Teams <span class="new">[2]</span><span class="vh"> new</span></button><button type="button" role="tab" class="tab" aria-selected="false" tabindex="-1">Tasks</button><button type="button" role="tab" class="tab" aria-selected="false" tabindex="-1">My tickets</button></div>
+<div class="pnl" role="tabpanel" aria-label="Teams">
+<span class="eye">Only you</span>
+<a href="#" class="room" aria-current="true"><span class="em" aria-hidden="true">E</span><span class="rt"><b>Eadwyn chat</b><span>[Venture A] · last [time]</span></span></a>
+<a href="#" class="room"><span class="ric" aria-hidden="true"><svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"></circle><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6v.3M12 17v.1"></path></svg></span><span class="rt"><b>Studio interview</b><span>[6] questions waiting</span></span></a>
+<span class="eye" style="margin-top:8px">Team rooms</span>
+<a href="EID-02.dc.html" class="room"><span class="ric" aria-hidden="true"><svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.2"></circle><path d="M3.5 19a5.5 5.5 0 0 1 11 0"></path><circle cx="17" cy="9" r="2.6"></circle><path d="M15.5 14.2A4.6 4.6 0 0 1 21 18.5"></path></svg></span><span class="rt"><b>Everyone in [Venture A]</b><span>[3] people, [1] agent · project</span></span><span class="new">[2] new</span></a>
+<a href="#" class="room"><span class="ric" aria-hidden="true"><svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.2"></circle><path d="M3.5 19a5.5 5.5 0 0 1 11 0"></path><circle cx="17" cy="9" r="2.6"></circle><path d="M15.5 14.2A4.6 4.6 0 0 1 21 18.5"></path></svg></span><span class="rt"><b>Everyone in [Company A]</b><span>[5] people, [1] agent · company</span></span></a>
+<p class="mu" style="font-size:11.5px;margin-top:4px">A room is open to the people and agents already on that team. Your Eadwyn chat is never shown in a room.</p>
+</div>
+</aside>
+</div>
+</section>
+<p class="mu" style="font-size:12px;display:flex;gap:8px;flex-wrap:wrap;align-items:center">On /studio the rail stays a spine and the chat is the page (D5130, D9274), so the disclosure and the compact composer sit here. <span class="mk">◇ #10616 · GET identity card</span><a href="EID-02.dc.html" style="font-weight:700">Next: the Teams thread ›</a></p>
+</main>
+</div>
+<aside class="sp" aria-label="Eadwyn AI"><button type="button" class="em" aria-label="Open Eadwyn AI: 1 proposal waiting" aria-expanded="false">E</button><span class="bdg" aria-hidden="true">1</span><span class="vt" aria-hidden="true">Eadwyn</span></aside>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1000}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

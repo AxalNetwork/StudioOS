@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Cohorts · this week · mentor input</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:var(--vt)}a:hover{color:var(--ink)}
+.r{font-family:'Space Grotesk',system-ui,sans-serif;color:var(--ink);background:var(--bg);font-size:13px;line-height:1.45;box-sizing:border-box;overflow:hidden;font-variant-numeric:tabular-nums}.r *{box-sizing:border-box}.r h1,.r h2,.r h3,.r p,.r ul,.r ol{margin:0;padding:0}.r ul,.r ol{list-style:none}
+.mo{font-family:'Roboto Mono',monospace}.mu{color:var(--mu)}.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.eye{font:700 10.5px 'Roboto Mono',monospace;letter-spacing:.08em;text-transform:uppercase;color:var(--mu)}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:34px;padding:0 13px;border-radius:9px;border:1px solid var(--hair2);background:var(--card);color:var(--ink);font:700 12.5px 'Space Grotesk',sans-serif;text-decoration:none;cursor:pointer;white-space:nowrap}
+.btn.p{background:var(--pb);border-color:var(--pb);color:#fff}.btn.dis{background:var(--raised);border-style:dashed;color:var(--mu);cursor:not-allowed}
+.tg{display:inline-flex;align-items:center;gap:5px;padding:1px 8px;border-radius:999px;font-size:11px;font-weight:700;border:1px solid var(--hair2);white-space:nowrap;color:var(--ink);background:var(--card)}
+.tg.ok{color:var(--pos);background:var(--posBg);border-color:var(--posE)}.tg.am{color:var(--amT);background:var(--amBg);border-color:var(--amE)}.tg.bad{color:var(--neg);background:var(--negBg);border-color:var(--negE)}.tg.v{color:var(--vt);background:var(--lav);border-color:var(--lavE)}
+.tg.nr{color:var(--mu);border-style:dashed}.tg.dn{color:var(--mu);border-radius:4px;background:var(--raised)}.tg.st{color:var(--ink);border:2px solid var(--ink);border-radius:4px}
+.card{background:var(--card);border:1px solid var(--hair);border-radius:12px}
+.nav a{display:flex;align-items:center;min-height:34px;padding:0 10px;border-radius:9px;color:var(--ink);text-decoration:none;font-weight:600}.nav a[aria-current]{background:var(--lav);color:var(--vt);font-weight:800}
+.tabs a{padding:9px 2px;text-decoration:none;color:var(--mu);font-weight:700;border-bottom:2px solid transparent}.tabs a[aria-current]{color:var(--ink);border-color:var(--vi)}
+.fld{display:flex;flex-direction:column;gap:5px;font-size:12px;font-weight:700}.fld input,.fld textarea,.fld select{min-height:36px;border:1px solid var(--hair2);border-radius:8px;background:var(--card);color:var(--ink);font:500 12.5px 'Space Grotesk',sans-serif;padding:7px 10px}
+.mk{font:700 10.5px 'Roboto Mono',monospace;color:var(--vt);border:1.5px dashed var(--vi);border-radius:6px;padding:1px 6px;white-space:nowrap}
+.nt{display:flex;gap:10px;align-items:flex-start;padding:11px 13px;border-radius:10px;font-size:12.5px;border:1px solid var(--hair);background:var(--raised)}.nt.am{background:var(--amBg);border-color:var(--amE)}
+</style>
+</helmet>
+<div class="r" style="{{ root }}">
+<div style="display:grid;grid-template-columns:196px minmax(0,1fr) 44px;height:100%">
+<aside style="background:var(--card);border-right:1px solid var(--hair);padding:16px 12px;display:flex;flex-direction:column;gap:10px">
+<div style="display:flex;align-items:center;gap:8px;font-weight:800;font-size:14px;padding:0 6px"><span aria-hidden="true" style="width:20px;height:20px;border-radius:6px;background:var(--vi)"></span>Axal VC</div>
+<span class="eye" style="padding:6px 8px 0">[Practice M]</span>
+<nav class="nav" aria-label="Main" style="display:flex;flex-direction:column;gap:2px"><a href="/studio">Studio</a><a href="/spinout-lab">Spin-Out Lab</a><a href="/practice">Practice</a><a href="{{ L.week }}" aria-current="page">Cohorts</a><a href="/expertise">Expertise</a><a href="/network">Network</a><a href="/research">Research</a></nav>
+</aside>
+<div style="display:flex;flex-direction:column;min-width:0">
+<header style="height:52px;flex:none;display:flex;align-items:center;justify-content:space-between;padding:0 30px;background:var(--card);border-bottom:1px solid var(--hair)">
+<label style="width:300px;height:34px;border:1px solid var(--hair2);border-radius:8px;display:flex;align-items:center;gap:8px;padding:0 10px;color:var(--mu)"><svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"></circle><path d="M20 20l-4-4"></path></svg><span class="sr">Search</span><input type="search" placeholder="Search Axal VC" style="border:0;background:transparent;color:var(--ink);font:500 12.5px 'Space Grotesk',sans-serif;width:100%"></label>
+<div style="display:flex;align-items:center;gap:10px"><button type="button" aria-label="Notifications, 1 unread" style="width:34px;height:34px;border-radius:9px;border:1px solid var(--hair2);background:var(--card);color:var(--ink);display:grid;place-items:center"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"></path><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"></path></svg></button><button type="button" aria-label="Account: [Mentor M]" style="width:34px;height:34px;border-radius:50%;border:0;background:var(--lav);color:var(--vt);font:800 11px 'Roboto Mono',monospace">MM</button></div>
+</header>
+<main style="padding:20px 30px 28px;display:flex;flex-direction:column;gap:16px;min-width:0">
+<div style="display:flex;justify-content:space-between;align-items:flex-end;gap:20px">
+<div style="display:flex;flex-direction:column;gap:4px"><h1 style="font-size:24px;font-weight:800;letter-spacing:-.02em">Cohorts</h1><p class="mu">Your mentor input for each team, stage by stage. Each team’s evidence stays its own.</p></div>
+<label class="fld" style="flex-direction:row;align-items:center;gap:8px">Cohort<select style="min-width:280px"><option>[Cohort Spring 2027] · pilot day 33 · 3 days past day 30</option></select></label>
+</div>
+<nav class="tabs" aria-label="Cohort views" style="display:flex;gap:22px;border-bottom:1px solid var(--hair)"><a href="/cohorts">Overview</a><a href="/cohorts/founders">Founders</a><a href="/cohorts/guidance">Guidance</a><a href="{{ L.week }}" aria-current="page">This week</a><a href="/cohorts/calendar">Calendar</a><a href="{{ L.out }}">Outcomes</a></nav>
+<div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px">
+<div class="card" style="padding:12px 14px;display:flex;flex-direction:column;gap:3px"><span class="eye">This week</span><b class="mo" style="font-size:17px">[29 Mar] – [04 Apr]</b><span class="mu" style="font-size:12px">After day 30 · times in [Europe/Lisbon]</span></div>
+<div class="card" style="padding:12px 14px;display:flex;flex-direction:column;gap:3px"><span class="eye">Your input due</span><b class="mo" style="font-size:17px">1</b><span class="mu" style="font-size:12px">[Venture A] · review 2 packet · by [05 Apr]</span></div>
+<div class="card" style="padding:12px 14px;display:flex;flex-direction:column;gap:3px"><span class="eye">Sessions</span><b class="mo" style="font-size:17px">1</b><span class="mu" style="font-size:12px">[Office hours · 03 Apr 10:00]</span></div>
+</div>
+<div style="display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:16px;align-items:start">
+<section class="card" aria-labelledby="ta" style="padding:16px 18px;display:flex;flex-direction:column;gap:12px">
+<div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><h2 id="ta" style="font-size:15px;font-weight:800">[Venture A] · [Founder A]</h2><span class="tg am"><span aria-hidden="true">▲</span>Decision late · review 2</span></div>
+<table style="border-collapse:collapse;width:100%;font-size:12px">
+<thead><tr><th scope="col" style="text-align:left;padding:7px 8px;background:var(--raised);color:var(--mu);font-size:11px;border-bottom:1px solid var(--hair)">Stage</th><th scope="col" style="text-align:left;padding:7px 8px;background:var(--raised);color:var(--mu);font-size:11px;border-bottom:1px solid var(--hair);white-space:nowrap">Shared with mentors</th><th scope="col" style="text-align:left;padding:7px 8px;background:var(--raised);color:var(--mu);font-size:11px;border-bottom:1px solid var(--hair)">Your input</th></tr></thead>
+<tbody>
+<tr><td style="padding:8px;border-bottom:1px solid var(--hair);white-space:nowrap"><b>1 · Hypothesis</b><div class="mu mo">Days 1–5</div></td><td style="padding:8px;border-bottom:1px solid var(--hair)">2 of 2</td><td style="padding:8px;border-bottom:1px solid var(--hair)"><span class="tg ok"><span aria-hidden="true">✓</span>Given · [04 Mar]</span></td></tr>
+<tr><td style="padding:8px;border-bottom:1px solid var(--hair);white-space:nowrap"><b>2 · Discovery</b><div class="mu mo">Days 6–15</div></td><td style="padding:8px;border-bottom:1px solid var(--hair)">1 of 2 · <span class="tg dn"><span aria-hidden="true">⊘</span>1 not shared</span></td><td style="padding:8px;border-bottom:1px solid var(--hair)"><span class="tg ok"><span aria-hidden="true">✓</span>Given · [12 Mar]</span></td></tr>
+<tr><td style="padding:8px;border-bottom:1px solid var(--hair);white-space:nowrap"><b>3 · Testing</b><div class="mu mo">Days 16–23</div></td><td style="padding:8px;border-bottom:1px solid var(--hair)">2 of 2 · 1 late</td><td style="padding:8px;border-bottom:1px solid var(--hair)"><span class="tg nr"><span aria-hidden="true">○</span>Not recorded</span></td></tr>
+<tr><td style="padding:8px;white-space:nowrap"><b>4 · Review</b><div class="mu mo">Days 24–30</div></td><td style="padding:8px">Packet <span class="mo">v2</span></td><td style="padding:8px"><span class="tg v"><span aria-hidden="true">◐</span>Due [05 Apr]</span></td></tr>
+</tbody>
+</table>
+<label class="fld">Your input on review packet v2<textarea rows="3">[The pricing test is the strongest evidence so far; ask for a second tier test before more budget.]</textarea></label>
+<p class="mu" style="font-size:11.5px">Founders, the sponsor and the Lab reviewer see your input as advice. It never records a decision.</p>
+<div style="display:flex;gap:8px;justify-content:space-between;align-items:center"><span class="mk">◇ stage input · #10638</span><div style="display:flex;gap:8px"><button type="button" class="btn">Save draft</button><button type="button" class="btn p">Share input with [Founder A]</button></div></div>
+</section>
+<div style="display:flex;flex-direction:column;gap:16px">
+<section class="card" aria-labelledby="tb" style="padding:16px 18px;display:flex;flex-direction:column;gap:10px">
+<div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><h2 id="tb" style="font-size:15px;font-weight:800">[Venture B] · [Founder B]</h2><span class="tg st"><span aria-hidden="true">■</span>Stopped · day 15</span></div>
+<p style="font-size:12.5px">The team stopped after discovery on <span class="mo">[15 Mar]</span>. Stopping is a valid outcome; no input is due.</p>
+<p class="mu" style="font-size:12px">Your Hypothesis and Discovery input stays on its record, read only. Testing and Review were not run.</p>
+<a href="{{ L.out }}" style="font-weight:700;font-size:12.5px">See it in Outcomes</a>
+</section>
+<section class="card" aria-labelledby="sp" style="padding:16px 18px;display:flex;flex-direction:column;gap:8px">
+<h2 id="sp" style="font-size:15px;font-weight:800">Kept apart</h2>
+<p class="mu" style="font-size:12px">[Venture A] and [Venture B] are in one cohort, but you open each team’s evidence on its own. Nothing from one team shows on the other’s card, and each exports alone.</p>
+</section>
+</div>
+</div>
+</main>
+</div>
+<aside aria-label="Eadwyn" style="background:var(--card);border-left:1px solid var(--hair);display:flex;flex-direction:column;align-items:center;gap:14px;padding-top:12px"><button type="button" aria-label="Open Eadwyn" aria-expanded="false" style="width:30px;height:30px;border-radius:8px;border:0;background:var(--pb);color:#fff;font:800 13px 'Space Grotesk',sans-serif">E</button><span class="mo mu" aria-hidden="true" style="writing-mode:vertical-rl;transform:rotate(180deg);font-size:10.5px;font-weight:700;letter-spacing:.1em;text-transform:uppercase">Ask Eadwyn</span></aside>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["light","dark"],"default":"light"},"$preview":{"width":1440,"height":850}}'>
+class Component extends DCLogic {
+renderVals() {
+const d = this.props.theme === 'dark';
+const T = d
+? { bg: '#0b1220', card: '#111827', raised: '#1f2937', ink: '#e5e7eb', mu: '#a1a8b3', hair: '#374151', hair2: '#4b5563', vi: '#a78bfa', vt: '#c4b5fd', lav: 'rgba(167,139,250,.14)', lavE: 'rgba(167,139,250,.45)', pos: '#34d399', posBg: 'rgba(52,211,153,.1)', posE: 'rgba(52,211,153,.45)', neg: '#f87171', negBg: 'rgba(248,113,113,.1)', negE: 'rgba(248,113,113,.5)', amT: '#fcd34d', amBg: 'rgba(245,158,11,.12)', amE: 'rgba(245,158,11,.55)', pb: '#6d28d9' }
+: { bg: '#f4f3f7', card: '#ffffff', raised: '#f8f7fb', ink: '#18181b', mu: '#5f5a6b', hair: '#e7e5ee', hair2: '#cfcbd9', vi: '#7c3aed', vt: '#6d28d9', lav: '#f3effe', lavE: '#ddd2fb', pos: '#047857', posBg: '#ecfdf5', posE: '#a7f3d0', neg: '#b91c1c', negBg: '#fef2f2', negE: '#fecaca', amT: '#92400e', amBg: '#fffbeb', amE: '#e0a82e', pb: '#6d28d9' };
+const v = Object.keys(T).map(k => '--' + k + ':' + T[k]).join(';');
+const p = d ? 'D' : 'SLP';
+return { root: v + ';width:1440px;height:850px', L: { week: p + '03.dc.html', out: p + '07.dc.html' } };
+}
+}
+</script>
+</body>
+</html>

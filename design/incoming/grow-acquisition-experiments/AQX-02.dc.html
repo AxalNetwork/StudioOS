@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Channel comparison</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:var(--vt)}a:hover{color:var(--ink)}
+.r{font-family:'Space Grotesk',system-ui,sans-serif;color:var(--ink);background:var(--bg);font-size:13px;line-height:1.45;box-sizing:border-box;font-variant-numeric:tabular-nums}.r *{box-sizing:border-box}
+.r h1,.r h2,.r h3,.r p,.r ul,.r ol,.r dl,.r dd{margin:0;padding:0}.r ul,.r ol{list-style:none}.r :focus-visible{outline:2px solid var(--vi);outline-offset:2px}
+.mo{font-family:'Roboto Mono',monospace}.mu{color:var(--mu)}.n{font-family:'Roboto Mono',monospace;font-weight:600;white-space:nowrap}
+.eye{font:700 10.5px 'Roboto Mono',monospace;letter-spacing:.08em;text-transform:uppercase;color:var(--mu)}
+.card{background:var(--card);border:1px solid var(--hair);border-radius:12px;padding:16px 18px;display:flex;flex-direction:column;gap:12px;min-width:0}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:32px;padding:0 13px;border-radius:9px;border:1px solid var(--hair2);background:var(--card);color:var(--ink);font:700 12.5px 'Space Grotesk',sans-serif;text-decoration:none;cursor:pointer;white-space:nowrap}
+.btn.p{background:#7c3aed;border-color:#7c3aed;color:#fff}.btn.t{background:transparent;border-color:transparent;color:var(--vt);padding:0 4px}.btn.x{background:var(--raised);border:1.5px dashed var(--hair2);color:var(--mu);cursor:not-allowed}
+.tg{display:inline-flex;align-items:center;gap:5px;padding:1px 8px;border-radius:999px;font:700 11px 'Space Grotesk',sans-serif;border:1px solid var(--hair2);background:var(--raised);color:var(--ink);white-space:nowrap}
+.tg.ok{color:var(--pos);background:var(--posBg);border-color:var(--posE)}.tg.am{color:var(--amT);background:var(--amBg);border-color:var(--amE)}.tg.ng{color:var(--neg);background:var(--negBg);border-color:var(--negE)}
+.tg.nr{background:transparent;border:1.5px dashed var(--mu);color:var(--mu);font-style:italic}.tg.ur{color:var(--neg);background:var(--negBg);border:1.5px dotted var(--neg)}.tg.dn{border:1.5px solid var(--ink)}.tg.im{color:var(--vt);background:var(--lav);border:1.5px dashed var(--vt)}
+.mk{font:700 10.5px 'Roboto Mono',monospace;color:var(--vt);border:1.5px dashed #7c3aed;border-radius:6px;padding:1px 6px;white-space:nowrap}.fq{font:700 10.5px 'Roboto Mono',monospace;color:var(--amT);background:var(--amBg);border:1.5px solid var(--amD);border-radius:6px;padding:1px 6px;white-space:nowrap}
+.nav a{display:flex;align-items:center;min-height:34px;padding:0 12px;border-radius:9px;color:var(--ink);text-decoration:none;font-weight:600}.nav a[aria-current]{background:var(--lav);color:var(--vt);font-weight:800}
+.tb{display:grid;gap:12px;align-items:center;padding:10px 0;border-top:1px solid var(--hair);font-size:12.5px}.tb>.tg{justify-self:start}
+.ib{display:grid;place-items:center;width:34px;height:34px;border-radius:9px;border:1px solid var(--hair2);background:var(--card);color:var(--ink);padding:0;cursor:pointer}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+</style>
+</helmet>
+<div class="r" style="--bg:#f4f3f7;--card:#ffffff;--raised:#f8f7fb;--ink:#18181b;--mu:#625d6b;--hair:#ececf1;--hair2:#d6d3df;--vi:#7c3aed;--vt:#6d28d9;--lav:#f4f0fe;--lavE:#ddd2fb;--pos:#047857;--posBg:#ecfdf5;--posE:#a7f3d0;--neg:#b91c1c;--negBg:#fef2f2;--negE:#fecaca;--amT:#92400e;--amBg:#fffbeb;--amE:#fcd34d;--amD:#d97706;--skel:#ececf1;--dim:rgba(24,24,27,.42);color-scheme:light;width:1440px;height:980px;overflow:hidden;position:relative;display:grid;grid-template-columns:196px minmax(0,1fr) 44px">
+<aside style="background:var(--card);border-right:1px solid var(--hair);padding:14px 8px;display:flex;flex-direction:column;gap:10px">
+<div style="display:flex;align-items:center;gap:8px;padding:4px 8px 8px;font-weight:800;font-size:14px"><span aria-hidden="true" style="width:20px;height:20px;border-radius:6px;background:#7c3aed"></span>Axal VC</div>
+<nav class="nav" aria-label="Main" style="display:flex;flex-direction:column;gap:2px"><a href="https://app.axal.vc/studio">Studio</a><a href="https://app.axal.vc/spinout-lab">Spin-Out Lab</a><a href="https://app.axal.vc/validate">Validate</a><a href="https://app.axal.vc/build">Build</a><a href="https://app.axal.vc/raise">Raise</a><a href="Main.dc.html" aria-current="page">Grow</a><a href="https://app.axal.vc/network">Network</a><a href="https://app.axal.vc/research">Research</a></nav>
+</aside>
+<div style="display:flex;flex-direction:column;min-width:0">
+<header style="height:52px;flex:none;display:flex;align-items:center;justify-content:space-between;padding:0 30px;background:var(--card);border-bottom:1px solid var(--hair)">
+<label style="position:relative;width:280px;height:32px;border:1px solid var(--hair2);border-radius:8px;display:flex;align-items:center;gap:8px;padding:0 10px;color:var(--mu)"><span aria-hidden="true">⌕</span><span class="sr">Search</span><input type="search" placeholder="Search StudioOS" style="border:0;background:transparent;color:var(--ink);font:13px 'Space Grotesk',sans-serif;width:100%;outline-offset:4px"></label>
+<div style="display:flex;align-items:center;gap:10px"><button type="button" class="ib" aria-label="Notifications"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"></path><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"></path></svg></button><button type="button" aria-label="Account, [Founder A]" aria-haspopup="menu" style="width:30px;height:30px;border-radius:50%;border:0;background:var(--lav);color:var(--vt);font:700 10px 'Roboto Mono',monospace;cursor:pointer">FA</button></div>
+</header>
+<main style="padding:22px 30px 30px;display:flex;flex-direction:column;gap:16px;min-width:0">
+<nav aria-label="Breadcrumb" style="font-size:12px;display:flex;gap:6px;align-items:center"><a href="https://app.axal.vc/grow">Grow</a><span aria-hidden="true" class="mu">›</span><a href="https://app.axal.vc/grow/reporting">Reporting</a><span aria-hidden="true" class="mu">›</span><a href="Main.dc.html">[EXP-3]</a><span aria-hidden="true" class="mu">›</span><b>Channel comparison</b></nav>
+<div style="display:flex;justify-content:space-between;align-items:flex-end;gap:16px">
+<div style="display:flex;flex-direction:column;gap:4px"><h1 style="font-size:24px;font-weight:800;letter-spacing:-.02em;line-height:1.2">Channel comparison · [EXP-3]</h1><p class="mu">Each figure keeps its own denominator. Exposure units differ by channel, so no rate is compared across them.</p></div>
+<div style="display:flex;gap:8px;align-items:center"><a class="btn" href="AQX-03.dc.html">Check sensitivity</a><a class="btn p" href="AQX-04.dc.html">Record decision</a></div>
+</div>
+<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;font-size:12px"><span class="tg"><span aria-hidden="true">▤</span>Dated aggregates · snapshot [SNAP-1201]</span><span class="mu">Read <span class="n">[2026-12-01 09:00 UTC]</span> · window <span class="n">[2026-10-01] → [2026-11-30]</span> · cutoff <span class="n">[23:59 UTC]</span></span><span class="mk">◇ #10643 · dated aggregate snapshot</span></div>
+
+<section class="card" aria-labelledby="ag">
+<div style="display:flex;justify-content:space-between;align-items:center;gap:10px"><div style="display:flex;flex-direction:column;gap:2px"><h2 id="ag" style="font-size:15px;font-weight:800">Acquisition aggregates</h2><span class="mu" style="font-size:12px">Counts only. No account, person or pricing event is joined here.</span></div><span class="eye">Panel 1 of 2</span></div>
+<div role="table" aria-label="Acquisition aggregates by channel">
+<div role="row" class="tb eye" style="grid-template-columns:170px 180px 190px 175px 150px minmax(0,1fr);border-top:0;padding-top:0"><span role="columnheader">Channel</span><span role="columnheader">Exposure</span><span role="columnheader">Qualified opportunities</span><span role="columnheader">Channel cost</span><span role="columnheader">Cost per qualified</span><span role="columnheader">Notes</span></div>
+<div role="row" class="tb" style="grid-template-columns:170px 180px 190px 175px 150px minmax(0,1fr)"><b role="cell">[Partner referrals]</b><span role="cell"><span class="n">[1,240]</span> <span class="mu">referral visits</span></span><span role="cell"><span class="n">[31]</span> <span class="mu">of</span> <span class="n">[1,240]</span> <span class="mu">visits</span></span><span role="cell" class="n">[€1,800]</span><span role="cell" class="n">[€58]</span><span role="cell" class="mu">[4] duplicate referrals counted once</span></div>
+<div role="row" class="tb" style="grid-template-columns:170px 180px 190px 175px 150px minmax(0,1fr)"><b role="cell">[Paid search]</b><span role="cell"><span class="n">[2,480]</span> <span class="mu">ad clicks</span></span><span role="cell"><span class="n">[22]</span> <span class="mu">of</span> <span class="n">[2,480]</span> <span class="mu">clicks</span></span><span role="cell"><span class="n">[€3,900]</span> <span class="tg am" style="font-size:10.5px"><span aria-hidden="true">✎</span>assumed</span></span><span role="cell" class="n">[€177]</span><span role="cell"><a href="AQX-03.dc.html">November cost is an assumption</a></span></div>
+<div role="row" class="tb" style="grid-template-columns:170px 180px 190px 175px 150px minmax(0,1fr)"><span role="cell"><span class="tg"><span aria-hidden="true">▫</span>Unallocated</span></span><span role="cell"><span class="tg nr"><span aria-hidden="true">○</span>No exposure denominator</span></span><span role="cell"><span class="n">[5]</span> <span class="mu">with no source</span></span><span role="cell" class="mu">Not allocated</span><span role="cell" class="mu">Not computed</span><span role="cell"><a href="AQX-03.dc.html">[3] after the attribution read failed</a></span></div>
+<div role="row" class="tb" style="grid-template-columns:170px 180px 190px 175px 150px minmax(0,1fr)"><b role="cell">All sources</b><span role="cell" class="mu">Not summed (unlike units)</span><span role="cell" class="n">[58]</span><span role="cell" class="n">[€5,700]</span><span role="cell" class="mu">Not computed</span><span role="cell" class="mu">Budget <span class="n">[€6,000]</span></span></div>
+</div>
+</section>
+
+<section class="card" aria-labelledby="io">
+<div style="display:flex;justify-content:space-between;align-items:center;gap:10px"><div style="display:flex;flex-direction:column;gap:2px"><h2 id="io" style="font-size:15px;font-weight:800">Identified customer outcomes</h2><span class="mu" style="font-size:12px">Commercial cases, counted per case. Denominators come from this panel’s own population.</span></div><span class="eye">Panel 2 of 2</span></div>
+<div role="table" aria-label="Identified customer outcomes by channel">
+<div role="row" class="tb eye" style="grid-template-columns:170px 170px 350px 180px minmax(0,1fr);border-top:0;padding-top:0"><span role="columnheader">Channel</span><span role="columnheader">Accepted cases</span><span role="columnheader">Repeat decisions</span><span role="columnheader">Refunds</span><span role="columnheader">Cost per accepted case</span></div>
+<div role="row" class="tb" style="grid-template-columns:170px 170px 350px 180px minmax(0,1fr)"><b role="cell">[Partner referrals]</b><span role="cell"><span class="n">[9]</span> <span class="mu">of</span> <span class="n">[31]</span> <span class="mu">qualified</span></span><span role="cell"><span class="n">[3]</span> <span class="mu">of</span> <span class="n">[6]</span> <span class="mu">mature</span> <span class="tg im" style="font-size:10.5px"><span aria-hidden="true">◔</span>[3] immature</span></span><span role="cell"><span class="n">[1]</span> <span class="mu">of</span> <span class="n">[9]</span> <span class="mu">accepted</span></span><span role="cell" class="n">[€200]</span></div>
+<div role="row" class="tb" style="grid-template-columns:170px 170px 350px 180px minmax(0,1fr)"><b role="cell">[Paid search]</b><span role="cell"><span class="n">[4]</span> <span class="mu">of</span> <span class="n">[22]</span> <span class="mu">qualified</span></span><span role="cell"><span class="n">[0]</span> <span class="mu">of</span> <span class="n">[3]</span> <span class="mu">mature</span> <span class="tg" style="font-size:10.5px"><span aria-hidden="true">=</span>Zero, recorded</span> <span class="tg im" style="font-size:10.5px"><span aria-hidden="true">◔</span>[1] immature</span></span><span role="cell"><span class="n">[1]</span> <span class="mu">of</span> <span class="n">[4]</span> <span class="mu">accepted</span></span><span role="cell"><span class="n">[€975]</span> <span class="tg am" style="font-size:10.5px"><span aria-hidden="true">✎</span>assumed</span></span></div>
+<div role="row" class="tb" style="grid-template-columns:170px 170px 350px 180px minmax(0,1fr)"><span role="cell"><span class="tg"><span aria-hidden="true">▫</span>Unallocated</span></span><span role="cell"><span class="n">[2]</span> <span class="mu">of</span> <span class="n">[5]</span> <span class="mu">qualified</span></span><span role="cell"><span class="n">[1]</span> <span class="mu">of</span> <span class="n">[2]</span> <span class="mu">mature</span></span><span role="cell"><span class="n">[0]</span> <span class="mu">of</span> <span class="n">[2]</span> <span class="tg" style="font-size:10.5px"><span aria-hidden="true">=</span>Zero, recorded</span></span><span role="cell" class="mu">Not allocated</span></div>
+<div role="row" class="tb" style="grid-template-columns:170px 170px 350px 180px minmax(0,1fr)"><b role="cell">All sources</b><span role="cell"><span class="n">[15]</span> <span class="mu">of</span> <span class="n">[58]</span></span><span role="cell"><span class="n">[4]</span> <span class="mu">of</span> <span class="n">[11]</span> <span class="mu">mature</span></span><span role="cell"><span class="n">[2]</span> <span class="mu">of</span> <span class="n">[15]</span></span><span role="cell" class="mu">Not computed</span></div>
+</div>
+<div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px">
+<p style="background:var(--raised);border:1px solid var(--hair);border-radius:10px;padding:10px 12px;font-size:12px"><b>Returning buyers · [2] cases.</b> Shown apart and not counted as new accepted cases.</p>
+<p style="background:var(--raised);border:1px solid var(--hair);border-radius:10px;padding:10px 12px;font-size:12px"><b>Consent withdrawn · [1] case.</b> Removed from both panels from <span class="n">[2026-11-12]</span>.</p>
+<p style="background:var(--raised);border:1px solid var(--hair);border-radius:10px;padding:10px 12px;font-size:12px"><b>Immature · [4] cases.</b> Accepted after <span class="n">[2026-10-31]</span>; repeat is not judged until 30 days pass.</p>
+</div>
+</section>
+</main>
+</div>
+<aside aria-label="Eadwyn" style="background:var(--card);border-left:1px solid var(--hair);display:flex;flex-direction:column;align-items:center;gap:12px;padding:16px 0"><button type="button" aria-label="Open Eadwyn" style="width:28px;height:28px;border-radius:9px;border:0;background:#7c3aed;color:#fff;font-weight:800;font-size:13px;cursor:pointer">E</button><span class="eye" style="writing-mode:vertical-rl;transform:rotate(180deg)">Eadwyn</span></aside>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":980}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

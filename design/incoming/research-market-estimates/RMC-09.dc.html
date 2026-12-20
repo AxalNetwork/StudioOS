@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Chart views, light</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:var(--vt)}a:hover{color:var(--ink)}
+.r{font-family:'Space Grotesk',system-ui,sans-serif;color:var(--ink);background:var(--bg);font-size:13px;line-height:1.45;box-sizing:border-box}.r *{box-sizing:border-box}.mo{font-family:'Roboto Mono',monospace;font-variant-numeric:tabular-nums}.mu{color:var(--mu)}.cap{font-family:'Roboto Mono',monospace;font-size:11px;font-weight:700;color:var(--mu)}
+.eye{font-family:'Roboto Mono',monospace;font-size:10.5px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--mu)}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:32px;padding:0 13px;border-radius:9px;border:1px solid var(--hair2);background:var(--card);color:var(--ink);font:700 12.5px 'Space Grotesk',sans-serif;cursor:pointer;white-space:nowrap;text-decoration:none}.btn.on{border-color:#7c3aed;background:var(--lav);color:var(--vt)}
+.tg{display:inline-flex;align-items:center;gap:5px;padding:1px 8px;border-radius:999px;font-size:11px;font-weight:700;border:1px solid;white-space:nowrap}.tg.ok{color:var(--pos);background:var(--posBg);border-color:var(--posE)}.tg.tr{color:var(--ink);background:var(--raised);border:1px solid var(--ink);border-left:4px solid var(--ink);border-radius:4px}
+.mk{font-family:'Roboto Mono',monospace;font-size:10.5px;font-weight:700;color:var(--vt);border:1.5px dashed #7c3aed;border-radius:6px;padding:1px 6px;white-space:nowrap}
+.card{background:var(--card);border:1px solid var(--hair);border-radius:12px}.st{border:1px solid var(--hair);border-radius:10px;padding:8px 10px;display:flex;flex-direction:column;gap:2px}
+.ln{display:grid;grid-template-columns:170px minmax(0,1fr);gap:12px;align-items:center}.ll{display:flex;flex-direction:column;font-size:11px;line-height:1.3}.ll i{font-style:normal;color:var(--mu);font-size:10.5px}.tk{position:relative;height:28px;border-bottom:1px solid var(--hair2)}.dt{position:absolute;top:9px;width:10px;height:10px;margin-left:-5px;border-radius:50%;background:var(--vi)}.dp{position:absolute;top:6px;width:16px;height:16px;margin-left:-8px;border-radius:4px;border:1.5px solid var(--neg);color:var(--neg);font:800 10px/13px 'Roboto Mono',monospace;text-align:center;background:var(--card)}.dq{position:absolute;top:8px;width:12px;height:12px;margin-left:-6px;border-radius:50%;border:1.5px dotted var(--ink)}
+.cg{flex:1;display:flex;flex-direction:column;align-items:center;gap:5px}.cb{height:150px;width:100%;display:flex;align-items:flex-end;justify-content:center;gap:10px;border-bottom:1px solid var(--hair2)}.bw{display:flex;flex-direction:column;align-items:center;gap:3px;font:600 10px 'Roboto Mono',monospace}.bu{width:54px;background:var(--vi);border-radius:4px 4px 0 0}.bt{width:54px;border:2px solid var(--ink);border-bottom:0;background:var(--raised);border-radius:4px 4px 0 0}.bn{width:54px;padding-bottom:6px;color:var(--mu);font-style:italic;font-size:10px;text-align:center;line-height:1.2}
+.ex{border:1px solid var(--ink);border-left:4px solid var(--ink);border-radius:10px;padding:10px 12px;font-size:12.5px;display:flex;flex-direction:column;gap:3px}.kv{display:flex;align-items:center;gap:8px;font-size:12px}
+</style>
+</helmet>
+<div class="r" style="--bg:#f4f3f7;--card:#ffffff;--raised:#f8f7fb;--ink:#18181b;--mu:#6b6577;--hair:#ececf1;--hair2:#d6d3df;--vi:#7c3aed;--vt:#6d28d9;--lav:#f4f0fe;--pos:#047857;--posBg:#ecfdf5;--posE:#a7f3d0;--neg:#b91c1c;--negBg:#fef2f2;--negE:#fecaca;width:1440px;height:840px;overflow:hidden;padding:40px;display:grid;grid-template-columns:minmax(0,1fr) 820px;gap:40px;align-content:start">
+<div style="display:flex;flex-direction:column;gap:10px;min-width:0"><span class="cap">RMC-01 · the cross-check card with Chart pressed</span>
+<section class="card" aria-labelledby="lx" style="padding:14px 16px;display:flex;flex-direction:column;gap:12px">
+<div style="display:flex;justify-content:space-between;align-items:center;gap:10px"><h2 id="lx" style="margin:0;font-size:15px;font-weight:800">Top-down cross-check over three periods</h2>
+<div role="group" aria-label="View as" style="display:flex;gap:6px"><button type="button" class="btn on" aria-pressed="true">Chart</button><a href="Main.dc.html" class="btn" role="button" aria-pressed="false">Table</a></div></div>
+<div role="img" aria-label="Bar chart, bottom-up beside top-down for three periods. [FY2024]: bottom-up [$0.0M], top-down [$0.0M], within range. [FY2025]: bottom-up [$0.0M], top-down [$0.0M], within range. [FY2026]: bottom-up [$0.0M], top-down Not recorded. The Table view lists the same values." style="display:flex;gap:16px;padding-top:6px">
+<div class="cg"><div class="cb"><div class="bw">[$0.0M]<span class="bu" style="height:98px"></span></div><div class="bw">[$0.0M]<span class="bt" style="height:106px"></span></div></div><b class="mo" style="font-size:11.5px">[FY2024]</b><span class="tg ok"><span aria-hidden="true">✓</span>Within range</span></div>
+<div class="cg"><div class="cb"><div class="bw">[$0.0M]<span class="bu" style="height:112px"></span></div><div class="bw">[$0.0M]<span class="bt" style="height:104px"></span></div></div><b class="mo" style="font-size:11.5px">[FY2025]</b><span class="tg ok"><span aria-hidden="true">✓</span>Within range</span></div>
+<div class="cg"><div class="cb"><div class="bw">[$0.0M]<span class="bu" style="height:122px"></span></div><div class="bw"><span class="bn">— Not<br>recorded</span></div></div><b class="mo" style="font-size:11.5px">[FY2026]</b><span class="tg" style="color:var(--mu);border:1.5px dotted var(--hair2);font-style:italic"><span aria-hidden="true">○</span>Not recorded</span></div>
+</div>
+<div style="display:flex;flex-direction:column;gap:6px;border-top:1px solid var(--hair);padding-top:10px">
+<span class="kv"><span aria-hidden="true" style="width:14px;height:14px;background:var(--vi);border-radius:3px"></span>Bottom-up, solid · [S-1], input version [IV-7]</span>
+<span class="kv"><span aria-hidden="true" style="width:14px;height:14px;border:2px solid var(--ink);background:var(--raised);border-radius:3px"></span>Top-down, outlined · industry total × share, [Report T1]</span>
+<span class="kv"><span aria-hidden="true" class="mo mu" style="width:14px;text-align:center;font-weight:700">—</span><span><i>Not recorded</i>: a gap that breaks the series, never a zero bar</span></span>
+</div>
+<p class="mu" style="margin:0;font-size:12px">The chart is one image with the text summary above. Table, the default view on the sheet, holds the same values with row and column headers.</p>
+</section>
+<span class="cap">Annotation · every chart has its table</span><section aria-labelledby="lt" style="padding:14px 16px;display:flex;flex-direction:column;gap:8px;border:1.5px dashed var(--hair2);border-radius:12px"><h2 id="lt" style="margin:0;font-size:15px;font-weight:800">Every chart has its table</h2><p class="mu" style="margin:0;font-size:12px">Chart and Table are one toggle with aria-pressed. Switching keeps focus on the toggle and announces the view. Each chart’s table holds the same values.</p><div style="display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px"><a href="Main.dc.html" class="btn" style="justify-content:flex-start;min-height:44px">Open the cross-check table</a><a href="RMC-03.dc.html" class="btn" style="justify-content:flex-start;min-height:44px">Open the peer table</a></div><p class="mu" style="margin:0;font-size:12px">Charts never stand alone: a Not recorded period is a gap that breaks the series, and a disputed or excluded peer keeps its shape and its word in the table.</p></section>
+</div>
+<div style="display:flex;flex-direction:column;gap:10px;min-width:0"><span class="cap">RMC-03 · the comparison drawer with Chart pressed</span>
+<section class="card" role="dialog" aria-labelledby="lp" style="height:740px;display:flex;flex-direction:column;box-shadow:0 10px 40px rgba(24,24,27,.12)">
+<header style="padding:16px 22px 12px;border-bottom:1px solid var(--hair);display:flex;justify-content:space-between;gap:12px">
+<div style="display:flex;flex-direction:column;gap:3px"><span class="eye">Benchmark · [Market A] · [Benchmark B-0000]</span><h2 id="lp" style="margin:0;font-size:17px;font-weight:800">Gross margin against comparable peers</h2><p class="mu" style="margin:0;font-size:12px">Compared on vintage <b class="mo" style="color:var(--ink)">[2026]</b> · region <b style="color:var(--ink)">[Region A]</b> · basis <b style="color:var(--ink)">[Basis A]</b> · currency <b style="color:var(--ink)">USD</b> · dates <b class="mo" style="color:var(--ink)">[FY2025]</b> · scope <b style="color:var(--ink)">net</b></p></div>
+<button type="button" class="btn" aria-label="Close the drawer" style="min-width:32px;padding:0"><span aria-hidden="true">✕</span></button>
+</header>
+<div style="padding:14px 22px;display:flex;flex-direction:column;gap:12px;flex:1;min-height:0">
+<div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px">
+<div class="st"><span class="eye">Population</span><b class="mo" style="font-size:18px">20</b><span class="mu" style="font-size:11px">peers tracked</span></div>
+<div class="st"><span class="eye">Compared</span><b class="mo" style="font-size:18px">[12]</b><span class="mu" style="font-size:11px">match on every fact</span></div>
+<div class="st"><span class="eye">Excluded</span><b class="mo" style="font-size:18px">[6]</b><span class="mu" style="font-size:11px">tracked, not compared</span></div>
+<div class="st"><span class="eye">Disputed</span><b class="mo" style="font-size:18px">[2]</b><span class="mu" style="font-size:11px">shown, not counted</span></div>
+</div>
+<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;font-size:11.5px"><span class="mu">Excluded by:</span><span class="tg tr">vintage [1]</span><span class="tg tr">region [1]</span><span class="tg tr">basis [1]</span><span class="tg tr">currency [1]</span><span class="tg tr">dates [1]</span><span class="tg tr">gross or net scope [1]</span></div>
+<div style="border:1px solid var(--hair);border-radius:10px;padding:10px 12px;display:flex;justify-content:space-between;align-items:center;gap:12px"><div><span class="eye">Median of the [12] compared peers</span><div class="mo" style="font-size:20px;font-weight:700">[00.0] %</div></div><p class="mu" style="margin:0;font-size:12px;max-width:430px">Computed from the [12] compared peers only. No median is inferred from pooled or published group results. <span class="mk">◇ #10626 · compatibility rules</span></p></div>
+<div style="display:flex;justify-content:space-between;align-items:center"><h3 style="margin:0;font-size:13px;font-weight:800">Peers</h3><div role="group" aria-label="View as" style="display:flex;gap:6px"><button type="button" class="btn on" aria-pressed="true">Chart</button><a href="RMC-03.dc.html" class="btn" role="button" aria-pressed="false">Table</a></div></div>
+<div role="img" aria-label="Strip chart of the 20 peers’ [FY2025] gross margin: [12] compared, with a median of [00.0] %; [2] disputed, shown and not counted; [6] tracked, not compared, one each for vintage, region, basis, currency, dates and scope. The Table view lists every value." style="border:1px solid var(--hair);border-radius:10px;padding:12px 14px;display:flex;flex-direction:column;gap:8px">
+<div class="ln"><span></span><div style="position:relative;height:14px"><span class="mo" style="position:absolute;left:44%;transform:translateX(-50%);font-size:10px;font-weight:700;white-space:nowrap">median [00.0] %</span></div></div>
+<div class="ln"><span class="ll"><b>Compared</b><i>[12] · in the median</i></span><div class="tk"><span style="position:absolute;left:44%;top:0;bottom:-1px;border-left:2px solid var(--ink)"></span><span class="dt" style="left:8%"></span><span class="dt" style="left:15%"></span><span class="dt" style="left:21%"></span><span class="dt" style="left:27%"></span><span class="dt" style="left:33%"></span><span class="dt" style="left:40%"></span><span class="dt" style="left:48%"></span><span class="dt" style="left:54%"></span><span class="dt" style="left:61%"></span><span class="dt" style="left:69%"></span><span class="dt" style="left:77%"></span><span class="dt" style="left:86%"></span></div></div>
+<div class="ln"><span class="ll"><b>Disputed</b><i>[2] · shown, not counted</i></span><div class="tk"><span class="dp" style="left:12%">!</span><span class="dp" style="left:92%">!</span></div></div>
+<div class="ln"><span class="ll"><b>Tracked, not compared</b><i>[6] · not in the median</i></span><div class="tk"><span class="dq" style="left:5%"></span><span class="dq" style="left:24%"></span><span class="dq" style="left:39%"></span><span class="dq" style="left:58%"></span><span class="dq" style="left:74%"></span><span class="dq" style="left:95%"></span></div></div>
+<div class="ln"><span></span><div class="mo mu" style="display:flex;justify-content:space-between;font-size:10.5px"><span>[10] %</span><span>[30] %</span><span>[50] %</span><span>[70] %</span><span>[90] %</span></div></div>
+</div>
+<p class="mu" style="margin:0;font-size:11.5px">Shapes, not colour, tell the lanes apart: a filled dot is compared, a boxed ! is disputed, a dotted ring is tracked, not compared. The Table view holds the same 20 values with every fact.</p>
+<div class="ex"><b><span aria-hidden="true">⋯ </span>Tracked, not compared</b><span>A tracked peer stays on the list with its source and date, but is left out of the median because one of its facts does not match. Nothing is converted to make it fit.</span></div>
+</div>
+<footer style="padding:12px 22px;border-top:1px solid var(--hair);display:flex;justify-content:space-between;align-items:center;gap:10px"><span class="mu" style="font-size:12px">Sources read between [date] and [date]. Input version [IV-7].</span><div style="display:flex;gap:8px"><a href="Main.dc.html" class="btn">Back to the estimate</a><a href="RMC-04.dc.html" class="btn">Export</a></div></footer>
+</section>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":840}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

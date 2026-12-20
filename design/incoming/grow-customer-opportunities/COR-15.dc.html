@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Dark · Renewal decision</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:var(--vt)}a:hover{color:var(--ink)}
+.r{font-family:'Space Grotesk',system-ui,sans-serif;color:var(--ink);background:var(--bg);font-size:13px;line-height:1.45;box-sizing:border-box}
+.mo{font-family:'Roboto Mono',monospace;font-variant-numeric:tabular-nums}.mu{color:var(--mu)}.sm{font-size:11.5px}
+.eye{font-family:'Roboto Mono',monospace;font-size:10.5px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--mu)}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:32px;padding:0 13px;border-radius:9px;border:1px solid var(--hair2);background:var(--card);color:var(--ink);font:700 12.5px 'Space Grotesk',sans-serif;text-decoration:none;cursor:pointer;white-space:nowrap;box-sizing:border-box}
+.btn.p{background:#7c3aed;border-color:#7c3aed;color:#fff}.btn[aria-disabled="true"]{color:var(--mu);background:var(--raised);border-style:dashed;cursor:not-allowed}
+.tg{display:inline-flex;align-items:center;gap:5px;padding:1px 8px;border-radius:999px;font-size:11px;font-weight:700;border:1px solid;white-space:nowrap;font-style:normal}
+.ok{color:var(--pos);background:var(--posBg);border-color:var(--posE)}.no{color:var(--neg);background:var(--negBg);border-color:var(--negE)}.am{color:var(--amT);background:var(--amBg);border-color:var(--amE)}.ro{color:var(--ink);background:var(--raised);border:1.5px solid var(--ink)}.nr{color:var(--mu);background:transparent;border:1px dashed var(--hair2);font-style:italic}.pl{color:var(--mu);background:var(--card);border-color:var(--hair2)}.vi{color:var(--vt);background:var(--lav);border-color:var(--lavE)}
+.mk{font-family:'Roboto Mono',monospace;font-size:10.5px;font-weight:700;color:var(--vt);border:1.5px dashed #7c3aed;border-radius:6px;padding:1px 6px;white-space:nowrap}
+.card{background:var(--card);border:1px solid var(--hair);border-radius:12px;padding:16px 18px;display:flex;flex-direction:column;gap:12px;min-width:0}
+.nav a{display:flex;align-items:center;height:34px;padding:0 10px;border-radius:9px;color:var(--ink);text-decoration:none;font-weight:600}.nav a[aria-current]{background:var(--lav);color:var(--vt);font-weight:800}
+.fld{display:flex;flex-direction:column;gap:5px}.fld label,.lg{font-size:12px;font-weight:700}.in{height:36px;border:1px solid var(--hair2);border-radius:8px;padding:0 10px;font:13px 'Space Grotesk',sans-serif;background:var(--card);color:var(--ink);box-sizing:border-box;width:100%}textarea.in{height:auto;padding:8px 10px}
+.opt{display:flex;gap:8px;align-items:flex-start;padding:10px 12px;border:1px solid var(--hair2);border-radius:10px;font-size:12.5px;box-sizing:border-box}.opt.on{border:1.5px solid #7c3aed;background:var(--lav)}.opt input{margin:3px 0 0}
+.ev{margin:0;padding:0;list-style:none}.ev li{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:9px 0;border-top:1px solid var(--hair)}
+</style>
+</helmet>
+<div class="r" style="--bg:#121117;--card:#1b1a22;--raised:#22212b;--ink:#f4f3f7;--mu:#aaa4b6;--hair:#2e2c38;--hair2:#4a4757;--vt:#c4b5fd;--lav:#2a2440;--lavE:#4c3d80;--pos:#34d399;--posBg:#0f2a22;--posE:#1f5c47;--neg:#f87171;--negBg:#2e1416;--negE:#6b2a2e;--amT:#fbbf24;--amBg:#2b2210;--amE:#7a5a14;--amD:#f59e0b;width:1440px;height:680px;overflow:hidden;display:grid;grid-template-columns:196px minmax(0,1fr) 44px">
+<aside style="background:var(--card);border-right:1px solid var(--hair);padding:16px 12px;display:flex;flex-direction:column;gap:10px">
+<div style="display:flex;align-items:center;gap:8px;font-weight:800;font-size:14px;padding:0 6px"><span aria-hidden="true" style="width:20px;height:20px;border-radius:6px;background:#7c3aed"></span>Axal VC</div>
+<span class="eye" style="padding:6px 8px 0">[Northwind Labs]</span>
+<nav class="nav" aria-label="Workspace" style="display:flex;flex-direction:column;gap:2px"><a href="#">Studio</a><a href="#">Spin-Out Lab</a><a href="#">Validate</a><a href="#">Build</a><a href="#">Raise</a><a href="COR-11.dc.html" aria-current="page">Grow</a><a href="#">Network</a><a href="#">Research</a></nav>
+</aside>
+<div style="display:flex;flex-direction:column;min-width:0">
+<div style="height:52px;flex:none;display:flex;align-items:center;justify-content:space-between;gap:16px;padding:0 30px;background:var(--card);border-bottom:1px solid var(--hair)">
+<nav aria-label="Breadcrumb" style="font-size:12px;display:flex;gap:6px"><a href="#">Grow</a><span aria-hidden="true">›</span><a href="COR-11.dc.html">Customers</a><span aria-hidden="true">›</span><a href="COR-12.dc.html">[Halden Freight]</a><span aria-hidden="true">›</span><b>Renewal</b></nav>
+<div style="display:flex;align-items:center;gap:10px"><label for="q" style="position:absolute;left:-9999px">Search</label><input id="q" type="search" placeholder="Search Axal VC" style="width:280px;height:32px;border:1px solid var(--hair2);border-radius:8px;padding:0 10px;font:12.5px 'Space Grotesk',sans-serif;background:var(--raised);color:var(--ink);box-sizing:border-box"><button type="button" aria-label="Notifications, 2 unread" style="width:32px;height:32px;border-radius:8px;border:1px solid var(--hair2);background:var(--card);color:var(--ink);font-weight:800">2</button><span role="img" aria-label="Account: [Ada Founder]" style="width:30px;height:30px;border-radius:50%;background:var(--lav);color:var(--vt);display:inline-flex;align-items:center;justify-content:center;font-weight:800;font-size:11px">AF</span></div>
+</div>
+<main style="padding:18px 30px;display:flex;flex-direction:column;gap:14px;min-width:0">
+<div style="display:flex;justify-content:space-between;align-items:flex-end;gap:20px">
+<div style="display:flex;flex-direction:column;gap:5px"><span class="eye">[OPP-0142] · state 5 of 5 · decision due [15 Jan 2027]</span><h1 style="margin:0;font-size:24px;font-weight:800;letter-spacing:-.02em">Renewal decision</h1><span class="mu">Renewal is its own recorded decision. Delivery, payment or a signed proposal never renews a customer.</span></div>
+<div style="display:flex;gap:8px;align-items:center"><span class="tg nr"><span aria-hidden="true">○</span>Not recorded</span><span class="mk">◇ #10640 · dated renewal decision</span></div>
+</div>
+<div style="display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);gap:14px;align-items:start">
+<div style="display:flex;flex-direction:column;gap:14px;min-width:0">
+<section class="card" aria-labelledby="ws" style="gap:4px">
+<h2 id="ws" style="margin:0 0 6px;font-size:15px;font-weight:800">What the decision can rest on</h2>
+<ul class="ev">
+<li><span>Buyer criterion met: [Cut dispatch planning time by 20%]</span><span class="tg nr"><span aria-hidden="true">○</span>Not recorded</span></li>
+<li><span>Deliverables</span><span class="tg am"><span aria-hidden="true">◐</span>2 of 3 sent · 1 disputed</span></li>
+<li><span>Collected, net of refunds</span><span class="mo">[$2,000] of [$15,000]</span></li>
+<li><span>Support problem, reason kept</span><a href="COR-13.dc.html" class="tg am" style="text-decoration:none"><span aria-hidden="true">✎</span>[Setup missed part of the scope]</a></li>
+<li><span>Recurring revenue</span><span class="mo">$0 · Zero until renewed</span></li>
+</ul>
+</section>
+<section class="card" aria-labelledby="hi" style="gap:4px">
+<h2 id="hi" style="margin:0 0 6px;font-size:15px;font-weight:800">Decisions recorded</h2>
+<p class="mu" style="margin:0">None yet. Each decision is kept with who recorded it and its date; a later one never overwrites it.</p>
+</section>
+</div>
+<section class="card" aria-labelledby="rd">
+<div style="display:flex;justify-content:space-between;align-items:center"><h2 id="rd" style="margin:0;font-size:15px;font-weight:800">Record the decision</h2><span class="mu sm">Drawn with Not renewing chosen, to show the reason it keeps</span></div>
+<fieldset style="margin:0;padding:0;border:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px"><legend class="lg" style="margin-bottom:6px">Decision</legend>
+<label class="opt"><input type="radio" name="d"><span><b>Renew</b><br><span class="mu sm">Term, amount and start date are required.</span></span></label>
+<label class="opt on"><input type="radio" name="d" checked><span><b>Not renewing</b><br><span class="mu sm">The customer is lost; a reason is required.</span></span></label>
+<label class="opt"><input type="radio" name="d"><span><b>Decide later</b><br><span class="mu sm">Sets a new decision date.</span></span></label>
+</fieldset>
+<div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px"><div class="fld"><label for="lr">Why the customer is lost</label><select id="lr" class="in"><option>[Pilot did not cover every depot]</option></select></div><div class="fld"><label for="dd">Decision date</label><input id="dd" class="in mo" value="[15 Jan 2027]"></div></div>
+<div class="fld"><label for="nt">Note (kept with the decision)</label><textarea id="nt" class="in" rows="2">[Buyer may return after a full-network pilot.]</textarea></div>
+<label class="opt" style="align-items:flex-start"><input type="checkbox" checked><span><b>Open a linked product review in Grow › Feedback</b><br><span class="mu sm">Shares only: the lost reason, the support problem reason and the buyer criterion. Never: amounts, invoices, buyer contact details or private notes.</span></span></label>
+<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding-top:10px;border-top:1px solid var(--hair)"><button type="button" class="btn">Draft a closing note · not sent</button><div style="display:flex;gap:8px"><a href="COR-12.dc.html" class="btn">Cancel</a><a href="COR-11.dc.html" class="btn p">Record decision</a></div></div>
+</section>
+</div>
+</main>
+</div>
+<aside aria-label="Eadwyn" style="background:var(--card);border-left:1px solid var(--hair);display:flex;flex-direction:column;align-items:center;gap:14px;padding-top:12px"><button type="button" aria-label="Open Eadwyn: renewal" aria-expanded="false" style="width:28px;height:28px;border-radius:8px;border:0;background:#7c3aed;color:#fff;font:800 13px 'Space Grotesk',sans-serif">E</button><span class="mo mu" aria-hidden="true" style="writing-mode:vertical-rl;font-size:10.5px;letter-spacing:.1em;text-transform:uppercase">Ask about renewal</span></aside>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":680}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,13 @@
+{"v":3,"createdOnFiles":{"v":1,"at":"2026-12-15T19:40:00Z"},"title":"Network introductions from a shortlist · NWI-01 to NWI-09 (#10641)","launch":{"view":"canvas"},"pages":[],"boards":{
+"Main.dc.html":{"x":0,"y":0,"w":1440,"h":1110,"title":"NWI-01 · Requester · request an introduction from an accepted shortlist entry"},
+"NWI-02.dc.html":{"x":1520,"y":0,"w":1440,"h":900,"title":"NWI-02 · Preview · exactly what each party would see"},
+"NWI-03.dc.html":{"x":3040,"y":0,"w":1440,"h":780,"title":"NWI-03 · Requester · status, events and next step"},
+"NWI-04.dc.html":{"x":0,"y":1230,"w":1440,"h":850,"title":"NWI-04 · Introducer · decide on a request"},
+"NWI-05.dc.html":{"x":1520,"y":1230,"w":1440,"h":670,"title":"NWI-05 · Recipient · agree to be introduced"},
+"NWI-06.dc.html":{"x":3040,"y":1230,"w":1440,"h":1800,"title":"NWI-06 · Outcomes and states"},
+"NWI-07.dc.html":{"x":0,"y":3150,"w":2190,"h":990,"title":"NWI-07 · Phone 390 · requester, introducer, recipient"},
+"NWI-08.dc.html":{"x":2270,"y":3150,"w":1440,"h":7800,"title":"NWI-08 · Dark · every screen at 1440 and 390, then outcomes"},
+"NWI-09.dc.html":{"x":3790,"y":3150,"w":1440,"h":940,"title":"NWI-09 · Accessibility and missing data contracts"}
+},"order":["Main.dc.html","NWI-02.dc.html","NWI-03.dc.html","NWI-04.dc.html","NWI-05.dc.html","NWI-06.dc.html","NWI-07.dc.html","NWI-08.dc.html","NWI-09.dc.html"],"notes":{
+"brief":{"x":-640,"y":0,"w":560,"fill":"orange","text":"#10641 · Part of #10610, depends on #10632. A founder turns one accepted shortlist entry into a consent-based introduction. Three views, requester, introducer and recipient, on Network › Introductions and Network › Relationships. Only eligible warm paths are previewed; a private note, stale affiliation or an unseen contact never shows, and hidden paths are never counted. Preview, request and confirmed introduction are separate events. A changed audience or message needs fresh approval. Zero external delivery: the transport is fake until the outreach transport decision says otherwise. 1440 and 390, light and dark. Owner questions drawn as option A (⚑ Q1 to Q3). Fictional records only."}
+},"designSystems":[]}

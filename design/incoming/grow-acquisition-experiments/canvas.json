@@ -1,0 +1,214 @@
+{
+"v": 3,
+"createdOnFiles": {
+"v": 1,
+"at": "2026-12-18T23:40:00Z"
+},
+"title": "Measure acquisition experiments through qualified demand and repeat outcomes (#10643)",
+"launch": {
+"view": "canvas"
+},
+"pages": [],
+"boards": {
+"Main.dc.html": {
+"x": 0,
+"y": 0,
+"w": 1440,
+"h": 1000,
+"title": "AQX-01 · Experiment brief · primary decision, samples, window"
+},
+"AQX-02.dc.html": {
+"x": 1520,
+"y": 0,
+"w": 1440,
+"h": 980,
+"title": "AQX-02 · Channel comparison · acquisition aggregates apart from identified outcomes"
+},
+"AQX-03.dc.html": {
+"x": 3040,
+"y": 0,
+"w": 1440,
+"h": 820,
+"title": "AQX-03 · Attribution unavailable · changed spend assumption · sensitivity"
+},
+"AQX-04.dc.html": {
+"x": 4560,
+"y": 0,
+"w": 1440,
+"h": 860,
+"title": "AQX-04 · Record the decision · continue, revise or stop"
+},
+"AQX-05.dc.html": {
+"x": 6080,
+"y": 0,
+"w": 1440,
+"h": 1040,
+"title": "AQX-05 · Stop decision recorded · reproduce from dated aggregates"
+},
+"AQX-06.dc.html": {
+"x": 0,
+"y": 1160,
+"w": 1440,
+"h": 1000,
+"title": "AQX-06 · Dark · experiment brief"
+},
+"AQX-07.dc.html": {
+"x": 1520,
+"y": 1160,
+"w": 1440,
+"h": 980,
+"title": "AQX-07 · Dark · channel comparison"
+},
+"AQX-08.dc.html": {
+"x": 3040,
+"y": 1160,
+"w": 1440,
+"h": 820,
+"title": "AQX-08 · Dark · attribution unavailable and spend assumption"
+},
+"AQX-09.dc.html": {
+"x": 4560,
+"y": 1160,
+"w": 1440,
+"h": 860,
+"title": "AQX-09 · Dark · record the decision"
+},
+"AQX-10.dc.html": {
+"x": 6080,
+"y": 1160,
+"w": 1440,
+"h": 1040,
+"title": "AQX-10 · Dark · stop decision recorded"
+},
+"AQX-11.dc.html": {
+"x": 0,
+"y": 2320,
+"w": 390,
+"h": 1780,
+"title": "AQX-11 · Phone 390 · brief"
+},
+"AQX-12.dc.html": {
+"x": 470,
+"y": 2320,
+"w": 390,
+"h": 1700,
+"title": "AQX-12 · Phone 390 · comparison"
+},
+"AQX-13.dc.html": {
+"x": 940,
+"y": 2320,
+"w": 390,
+"h": 844,
+"title": "AQX-13 · Phone 390 · decision sheet"
+},
+"AQX-14.dc.html": {
+"x": 1410,
+"y": 2320,
+"w": 390,
+"h": 1560,
+"title": "AQX-14 · Phone 390 · stop recorded"
+},
+"AQX-15.dc.html": {
+"x": 1880,
+"y": 2320,
+"w": 390,
+"h": 1780,
+"title": "AQX-15 · Phone 390 dark · brief"
+},
+"AQX-16.dc.html": {
+"x": 2350,
+"y": 2320,
+"w": 390,
+"h": 1700,
+"title": "AQX-16 · Phone 390 dark · comparison"
+},
+"AQX-17.dc.html": {
+"x": 2820,
+"y": 2320,
+"w": 390,
+"h": 844,
+"title": "AQX-17 · Phone 390 dark · decision sheet"
+},
+"AQX-18.dc.html": {
+"x": 3290,
+"y": 2320,
+"w": 390,
+"h": 1560,
+"title": "AQX-18 · Phone 390 dark · stop recorded"
+},
+"AQX-19.dc.html": {
+"x": 0,
+"y": 4220,
+"w": 1440,
+"h": 1020,
+"title": "AQX-19 · States · loading, empty, Not recorded, Unreadable, denied, stale, retry"
+},
+"AQX-20.dc.html": {
+"x": 1520,
+"y": 4220,
+"w": 1440,
+"h": 880,
+"title": "AQX-20 · Focus order, keyboard, screen reader, data contracts, owner questions"
+}
+},
+"order": [
+"Main.dc.html",
+"AQX-02.dc.html",
+"AQX-03.dc.html",
+"AQX-04.dc.html",
+"AQX-05.dc.html",
+"AQX-06.dc.html",
+"AQX-07.dc.html",
+"AQX-08.dc.html",
+"AQX-09.dc.html",
+"AQX-10.dc.html",
+"AQX-11.dc.html",
+"AQX-12.dc.html",
+"AQX-13.dc.html",
+"AQX-14.dc.html",
+"AQX-15.dc.html",
+"AQX-16.dc.html",
+"AQX-17.dc.html",
+"AQX-18.dc.html",
+"AQX-19.dc.html",
+"AQX-20.dc.html"
+],
+"notes": {
+"t1": {
+"x": 0,
+"y": -620,
+"text": "Grow · Reporting · acquisition experiments (#10643)",
+"kind": "title1",
+"maxW": 7520
+},
+"brief": {
+"x": -600,
+"y": 0,
+"w": 480,
+"text": "Brief #10643 (Part of #10610, Wave 2). Extend /grow/reporting with an experiment brief and channel comparison for the venture lead: change the offer, change the channel or stop. Acquisition aggregates and identified customer outcomes stay in separate panels, each figure with its denominator. Unknown sources stay unallocated; anonymous pricing events are never linked to accounts. Depends on #10615, #10642. Fictional records in [brackets]; ◇ = Worker data not on main; ⚑ = owner question drawn as option A.",
+"fill": "orange"
+},
+"rowdark": {
+"x": -600,
+"y": 1160,
+"w": 480,
+"text": "Row 2: the same linked 1440 flow in dark, every screen with the shell.",
+"fill": "gray"
+},
+"rowphone": {
+"x": -600,
+"y": 2320,
+"w": 480,
+"text": "Row 3: the linked 390 flow, light (AQX-11 to 14) then dark (AQX-15 to 18).",
+"fill": "gray"
+},
+"rowstates": {
+"x": -600,
+"y": 4220,
+"w": 480,
+"text": "Row 4: states sheet and the accessibility, data-contract and owner-question board.",
+"fill": "gray"
+}
+},
+"designSystems": []
+}

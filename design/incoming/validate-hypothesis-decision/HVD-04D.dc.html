@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Contested theme and AI draft · dark</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:var(--vt)}a:hover{color:var(--ink)}
+.r{font-family:'Space Grotesk',system-ui,sans-serif;color:var(--ink);background:var(--bg);font-size:13px;line-height:1.45;box-sizing:border-box;overflow:hidden;position:relative}.r *{box-sizing:border-box}.r h1,.r h2,.r h3,.r p,.r ul,.r ol,.r dl,.r dd,.r fieldset{margin:0;padding:0}.r ul,.r ol{list-style:none}.r fieldset{border:0}
+.mo{font-family:'Roboto Mono',monospace;font-variant-numeric:tabular-nums}.mu{color:var(--mu)}.eye{font:700 10.5px 'Roboto Mono',monospace;letter-spacing:.07em;text-transform:uppercase;color:var(--mu)}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:32px;padding:0 13px;border-radius:9px;border:1px solid var(--hair2);background:var(--card);color:var(--ink);font:700 12.5px 'Space Grotesk',sans-serif;text-decoration:none;white-space:nowrap;cursor:pointer}
+.btn.p{background:var(--btnp);border-color:var(--btnp);color:var(--btnpt)}.btn.d{color:var(--neg);border-color:var(--negE)}.btn.off{background:var(--raised);border:1px dashed var(--hair2);color:var(--mu);cursor:not-allowed}.btn.t{border-color:transparent;background:transparent;color:var(--vt);padding:0 4px}
+.tg{display:inline-flex;align-items:center;gap:5px;padding:1px 8px;border-radius:999px;font-size:11px;font-weight:700;border:1px solid var(--hair2);white-space:nowrap;background:var(--raised);color:var(--ink)}.tg.v{color:var(--vt);background:var(--lav);border-color:var(--lavE)}.tg.ok{color:var(--pos);background:var(--posBg);border-color:var(--posE)}.tg.am{color:var(--amT);background:var(--amBg);border-color:var(--amE)}.tg.bad{color:var(--neg);background:var(--negBg);border-color:var(--negE)}
+.tg.nr{background:transparent;border-style:dashed;font-style:italic;color:var(--mu)}.tg.dn{border:1.5px solid var(--ink)}.tg.ur{border:1.5px dotted var(--ink)}.tg.dr{border-style:dashed}
+.nt{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border-radius:10px;font-size:12.5px;border:1px solid var(--hair);background:var(--raised)}.nt.am{background:var(--amBg);border-color:var(--amE)}.nt.bad{background:var(--negBg);border-color:var(--negE)}.nt.ok{background:var(--posBg);border-color:var(--posE)}
+.gl{flex:none;width:20px;height:20px;border-radius:999px;display:inline-flex;align-items:center;justify-content:center;font-weight:800;font-size:11px;border:1px solid currentColor}
+.mk{font:700 10.5px 'Roboto Mono',monospace;color:var(--vt);border:1.5px dashed var(--vi);border-radius:6px;padding:1px 6px;white-space:nowrap}.fl{font:700 10.5px 'Roboto Mono',monospace;color:var(--amT);background:var(--amBg);border:1.5px solid var(--amD);border-radius:6px;padding:1px 6px;white-space:nowrap}
+.card{background:var(--card);border:1px solid var(--hair);border-radius:12px}
+.nav a{display:flex;align-items:center;min-height:34px;padding:0 12px;margin:0 8px;border-radius:9px;color:var(--ink);text-decoration:none;font-weight:600}.nav a[aria-current]{background:var(--lav);color:var(--vt);font-weight:800}
+.vh{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.ex{border:1px solid var(--hair);border-radius:10px;padding:10px 12px;display:flex;flex-direction:column;gap:5px;background:var(--card)}
+.bar{display:grid;grid-template-columns:96px minmax(0,1fr) 54px;gap:10px;align-items:center;font-size:12px}
+</style>
+</helmet>
+<div class="r" style="--bg:#121117;--card:#1b1a22;--raised:#22212b;--ink:#f4f3f7;--mu:#aaa4b6;--hair:#2e2c38;--hair2:#3d3a49;--vi:#a78bfa;--vt:#c4b5fd;--lav:#2a2440;--lavE:#4c3d80;--pos:#34d399;--posBg:#0f2a22;--posE:#1f5c47;--neg:#f87171;--negBg:#2e1416;--negE:#6b2a2e;--amT:#fbbf24;--amBg:#2b2210;--amE:#7a5a14;--amD:#f59e0b;--skel:#2e2c38;--btnp:#7c3aed;--btnpt:#ffffff;--scrim:rgba(0,0,0,.6);width:1440px;height:700px;display:grid;grid-template-columns:196px minmax(0,1fr) 44px">
+<aside style="background:var(--card);border-right:1px solid var(--hair);padding:14px 0;display:flex;flex-direction:column;gap:10px">
+<div style="display:flex;align-items:center;gap:8px;font-weight:800;font-size:14px;padding:4px 16px 2px"><span aria-hidden="true" style="width:20px;height:20px;border-radius:6px;background:#7c3aed"></span>Axal VC</div>
+<div style="padding:0 12px"><button type="button" class="btn" aria-haspopup="listbox" aria-label="Venture: [Tidepool]. Change venture" style="width:100%;justify-content:space-between">[Tidepool] <span aria-hidden="true">▾</span></button></div>
+<nav class="nav" aria-label="Workspace" style="display:flex;flex-direction:column;gap:2px"><a href="#main">Studio</a><a href="#main">Spin-Out Lab</a><a href="HVD-01D.dc.html" aria-current="page">Validate</a><a href="#main">Build</a><a href="#main">Raise</a><a href="HVD-06D.dc.html">Grow</a><a href="#main">Network</a><a href="#main">Research</a></nav>
+</aside>
+<div style="display:flex;flex-direction:column;min-width:0">
+<div style="height:52px;flex:none;display:flex;align-items:center;justify-content:space-between;padding:0 30px;background:var(--card);border-bottom:1px solid var(--hair)"><label style="width:280px;height:32px;border:1px solid var(--hair2);border-radius:8px;display:flex;align-items:center;gap:8px;padding:0 10px;color:var(--mu)"><span aria-hidden="true">⌕</span><span class="vh">Search StudioOS</span><input type="search" placeholder="Search StudioOS" style="border:0;outline:0;background:transparent;flex:1;min-width:0;font:13px 'Space Grotesk',sans-serif;color:var(--ink)"></label><div style="display:flex;align-items:center;gap:12px"><button type="button" class="btn" aria-label="Notifications" style="width:34px;padding:0"><svg aria-hidden="true" width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M4 11V7a4 4 0 0 1 8 0v4l1.5 1.5h-11z"/><path d="M6.5 14h3"/></svg></button><button type="button" class="btn" aria-label="Account: [Mia Lund]" style="width:32px;height:32px;min-height:32px;padding:0;border-radius:999px;background:var(--lav);color:var(--vt);border-color:var(--lavE);font:700 10.5px 'Roboto Mono',monospace">ML</button></div></div>
+<main id="main" style="padding:22px 30px;display:flex;flex-direction:column;gap:14px;min-width:0">
+<div style="font-size:12px" class="mu"><a href="HVD-01D.dc.html">Validate</a> / <a href="HVD-05D.dc.html">Verdict</a> / <a href="HVD-03D.dc.html">Record a decision</a> / <b style="color:var(--ink)">Review changes</b></div>
+<header style="display:flex;justify-content:space-between;align-items:flex-end;gap:16px"><div style="display:flex;flex-direction:column;gap:4px"><h1 style="font-size:24px;font-weight:800;letter-spacing:-.02em">Review the changed evidence for H3</h1><p class="mu">Two conclusions cited the removed interview. A contested theme keeps both sides; an AI theme stays a draft until its named reviewer accepts it.</p></div><span class="tg ok">✓ [2 of 2] reviewed</span></header>
+<div style="display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px;align-items:start">
+<section class="card" aria-labelledby="h-ct" style="padding:16px 18px;display:flex;flex-direction:column;gap:12px">
+<div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><h2 id="h-ct" style="font-size:15px;font-weight:800">[Setup needs a call with us]</h2><span class="tg am">⇄ Contested</span></div>
+<p class="mu" style="font-size:12.5px">Theme written by [Mia Lund] from interviews. Survey question 7 disagrees in part, so the decision shows both sides and counts neither as settled.</p>
+<div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px">
+<div style="border:1px solid var(--hair);border-radius:10px;padding:10px 12px;display:flex;flex-direction:column;gap:6px"><span class="eye">Interviews · agree</span><b class="mo" style="font-size:20px">[3]</b><span style="font-size:12px">independent observations from <span class="mo">[3]</span> participants, after the removal</span><span class="mu" style="font-size:11.5px">E1, E3, E5</span></div>
+<div style="border:1.5px dashed var(--amD);border-radius:10px;padding:10px 12px;display:flex;flex-direction:column;gap:6px"><span class="eye">Survey v2 · question 7</span><b class="mo" style="font-size:20px">[6] of [21]</b><span style="font-size:12px">say they finished setup without help</span><span class="mu" style="font-size:11.5px">S-Q7 · “[I could finish setup without help]”</span></div>
+</div>
+<div style="display:flex;flex-direction:column;gap:6px" role="img" aria-label="Question 7: 6 agree, 12 disagree, 3 unanswered, of 21 respondents">
+<div class="bar"><span>Agree</span><span style="height:10px;border-radius:5px;background:var(--pos);width:28.6%"></span><b class="mo" style="text-align:right">[6]</b></div>
+<div class="bar"><span>Disagree</span><span style="height:10px;border-radius:5px;background:var(--neg);width:57.1%"></span><b class="mo" style="text-align:right">[12]</b></div>
+<div class="bar"><span>Unanswered</span><span style="height:10px;border-radius:5px;border:1.5px dashed var(--mu);width:14.3%"></span><b class="mo" style="text-align:right">[3]</b></div>
+</div>
+<p class="mu" style="font-size:11.5px">Version 1 of the survey asked question 7 differently; its <span class="mo">[6]</span> answers are kept apart and not added.</p>
+<div class="nt ok"><span class="gl" aria-hidden="true" style="color:var(--pos)">✓</span><div><b>Reviewed by [Mia Lund] · <span class="mo">[17 Dec 2026, 09:20]</span></b><div>Kept as contested. E7 and E8 no longer count.</div></div></div>
+</section>
+<section class="card" aria-labelledby="h-ai" style="padding:16px 18px;display:flex;flex-direction:column;gap:12px;border-style:dashed;border-color:var(--lavE)">
+<div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><h2 id="h-ai" style="font-size:15px;font-weight:800">[Carriers want a guided import]</h2><span class="tg v dr">✎ Draft · AI suggested</span></div>
+<p class="mu" style="font-size:12.5px">Written by Eadwyn on <span class="mo">[16 Dec 2026]</span> from E1, E3 and S-Q7. It is not an excerpt and is not counted in any decision while it is a draft.</p>
+<dl style="display:grid;grid-template-columns:130px minmax(0,1fr);gap:7px 12px;font-size:12.5px"><dt class="mu" style="font-weight:600">Named reviewer</dt><dd>[Daniel Okafor] <span class="fl">⚑ 2</span></dd><dt class="mu" style="font-weight:600">Named by</dt><dd>[Mia Lund] · <span class="mo">[16 Dec 2026]</span></dd><dt class="mu" style="font-weight:600">Status</dt><dd><span class="tg">◷ Waiting for the reviewer</span></dd></dl>
+<div style="display:flex;justify-content:flex-end;align-items:center;gap:10px"><span id="why-acc" class="mu" style="font-size:12px;text-align:right">Only the named reviewer, [Daniel Okafor], can accept it.</span><button type="button" class="btn off" aria-disabled="true" aria-describedby="why-acc">Accept theme</button></div>
+<div style="border:1px solid var(--hair);border-radius:10px;background:var(--raised);padding:12px 14px;display:flex;flex-direction:column;gap:8px"><span class="eye">What [Daniel Okafor] sees</span><p style="font-size:12.5px">Accept makes it a theme with his name and the time. Return sends it back with a note and keeps it a draft.</p><div style="display:flex;gap:8px"><button type="button" class="btn">Accept theme</button><button type="button" class="btn">Return with a note</button></div></div>
+<div style="display:flex;gap:6px;flex-wrap:wrap"><span class="mk">◇ #10635 · draft theme with a named reviewer</span><span class="mk">◇ #10613 · review bound to one version</span></div>
+</section>
+</div>
+<div class="card" style="padding:12px 16px;display:flex;justify-content:space-between;align-items:center;gap:12px"><div style="display:flex;gap:10px;align-items:center"><span class="tg v">● Pivot · revise</span><span class="mu" style="font-size:12.5px">Reason cites E1, E3 and the trial result. [9] independent observations count.</span></div><div style="display:flex;gap:8px"><a href="HVD-03D.dc.html" class="btn">Back</a><a href="HVD-05D.dc.html" class="btn p">Record decision</a></div></div>
+</main>
+</div>
+<aside aria-label="Eadwyn" style="background:var(--card);border-left:1px solid var(--hair);display:flex;flex-direction:column;align-items:center;gap:12px;padding:16px 0"><button type="button" aria-label="Open Eadwyn: 1 draft theme to review" aria-expanded="false" style="width:28px;height:28px;border-radius:9px;background:#7c3aed;color:#fff;border:0;font-weight:800;cursor:pointer">E</button><span aria-hidden="true" class="eye" style="writing-mode:vertical-rl;transform:rotate(180deg)">Eadwyn</span></aside>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":700}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

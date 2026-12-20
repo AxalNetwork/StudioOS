@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Build · technology review drawer · dark</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:var(--vt)}a:hover{color:var(--ink)}
+.r{font-family:'Space Grotesk',system-ui,sans-serif;color:var(--ink);background:var(--bg);font-size:13px;line-height:1.45;box-sizing:border-box}
+.mo{font-family:'Roboto Mono',monospace;font-variant-numeric:tabular-nums}
+.eye{font-family:'Roboto Mono',monospace;font-size:10.5px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--mu)}
+.btn{display:inline-flex;align-items:center;gap:6px;min-height:32px;padding:0 12px;border-radius:9px;border:1px solid var(--hair2);background:var(--card);color:var(--ink);font:700 12px 'Space Grotesk',sans-serif;text-decoration:none;cursor:pointer;white-space:nowrap}
+.btn.p{background:#7c3aed;border-color:#7c3aed;color:#fff}
+.tg{display:inline-flex;align-items:center;gap:5px;padding:1px 8px;border-radius:999px;font-size:11px;font-weight:700;border:1px solid;white-space:nowrap}
+.tg.ok{color:var(--pos);background:var(--posBg);border-color:var(--posE)}.tg.bad{color:var(--neg);background:var(--negBg);border-color:var(--negE)}.tg.nr{color:var(--mu);border:1px dashed var(--hair2);font-style:italic;font-weight:600}
+.nt{display:flex;gap:10px;align-items:flex-start;padding:11px 13px;border-radius:10px;font-size:12.5px;border:1px solid var(--hair);background:var(--raised)}
+.nt .ic{width:20px;height:20px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-weight:800;font-size:11px;flex:none;border:1.5px solid currentColor}
+.nt.am{background:var(--amBg);border-color:var(--amE);color:var(--amT)}
+.mk{font-family:'Roboto Mono',monospace;font-size:10.5px;font-weight:700;color:var(--vt);border:1.5px dashed #a78bfa;border-radius:6px;padding:1px 6px;white-space:nowrap}
+.row{border:1px solid var(--hair);border-radius:10px;padding:10px 12px;display:flex;flex-direction:column;gap:4px}
+.mu{color:var(--mu)}
+.nav a{display:flex;align-items:center;height:34px;padding:0 10px;border-radius:9px;color:var(--ink);text-decoration:none;font-weight:600}.nav a[aria-current]{background:var(--lav);color:var(--vt);font-weight:800}.nav a.on{background:var(--lav);color:var(--vt);font-weight:800}
+.nav .sub{display:flex;flex-direction:column;padding:2px 0 4px 12px}.nav .sub a{height:26px;font-size:12px;font-weight:500;color:var(--mu)}.nav .sub a[aria-current]{background:transparent;color:var(--vt);font-weight:800;box-shadow:inset 2px 0 0 #a78bfa;border-radius:0 9px 9px 0}.nav .sh{font-family:'Roboto Mono',monospace;font-size:10px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--mu);padding:8px 10px 2px}
+</style>
+</helmet>
+<div class="r" style="--bg:#0b1220;--card:#111827;--raised:#1f2937;--ink:#e5e7eb;--mu:#9ca3af;--hair:#374151;--hair2:#6b7280;--vt:#c4b5fd;--lav:rgba(167,139,250,.14);--pos:#34d399;--posBg:rgba(52,211,153,.1);--posE:rgba(52,211,153,.4);--neg:#f87171;--negBg:rgba(248,113,113,.1);--negE:rgba(248,113,113,.45);--amT:#fcd34d;--amBg:rgba(245,158,11,.1);--amE:rgba(245,158,11,.45);width:1440px;height:720px;overflow:hidden;position:relative">
+<div aria-hidden="true" style="position:absolute;inset:0;display:grid;grid-template-columns:196px minmax(0,1fr) 44px">
+<aside style="background:var(--card);border-right:1px solid var(--hair);padding:16px 12px;display:flex;flex-direction:column;gap:10px">
+<div style="display:flex;align-items:center;gap:8px;font-weight:800;font-size:14px;padding:0 6px"><span aria-hidden="true" style="width:20px;height:20px;border-radius:6px;background:#7c3aed"></span>StudioOS</div>
+<span class="eye" style="padding:6px 8px 0">[Venture A]</span>
+<nav class="nav" aria-label="Venture" style="display:flex;flex-direction:column;gap:2px"><a tabindex="-1" href="#">Studio</a><a tabindex="-1" href="#">Spin-Out Lab</a><a tabindex="-1" href="#">Validate</a><a tabindex="-1" href="#" class="on">Build</a><div class="sub" role="group" aria-label="Build pages"><a tabindex="-1" href="#">Overview</a><a tabindex="-1" href="#">Plan</a><a tabindex="-1" href="#">Progress</a><a tabindex="-1" href="#">Tools</a><span class="sh" aria-hidden="true">Modules</span><a tabindex="-1" href="#">Solution design</a><a tabindex="-1" href="#">Prototype / MVP</a><a tabindex="-1" href="#">Product roadmap</a><a tabindex="-1" href="#">Founding team</a><a tabindex="-1" href="#">Company creation</a><a tabindex="-1" href="#" aria-current="page">Operating systems</a></div><a tabindex="-1" href="#">Raise</a><a tabindex="-1" href="#">Grow</a><a tabindex="-1" href="#">Network</a><a tabindex="-1" href="#">Research</a></nav>
+</aside>
+<div style="display:flex;flex-direction:column;min-width:0">
+<div style="height:52px;flex:none;display:flex;align-items:center;justify-content:space-between;padding:0 30px;background:var(--card);border-bottom:1px solid var(--hair)">
+<div style="width:280px;height:32px;border:1px solid var(--hair2);border-radius:8px;display:flex;align-items:center;gap:8px;padding:0 10px;color:var(--mu);box-sizing:border-box"><span aria-hidden="true">⌕</span>Search StudioOS</div>
+<span role="img" aria-label="Account: [Founder A]" style="width:30px;height:30px;border-radius:50%;background:var(--lav);color:var(--vt);display:inline-flex;align-items:center;justify-content:center;font-weight:800;font-size:11px">FA</span>
+</div>
+<div style="padding:20px 30px;display:flex;flex-direction:column;gap:14px">
+<span style="font-size:12px"><span style="color:var(--vt)">Build</span> / <b>This week</b></span>
+<span style="font-size:24px;font-weight:800">This week · [Week of 00 Month]</span>
+<div style="height:120px;background:var(--card);border:1px solid var(--hair);border-radius:12px"></div>
+<div style="height:96px;background:var(--card);border:1px solid var(--hair);border-radius:12px"></div>
+<div style="height:260px;background:var(--card);border:1px solid var(--hair);border-radius:12px"></div>
+</div>
+</div>
+<div style="background:var(--card);border-left:1px solid var(--hair)"></div>
+</div>
+<div aria-hidden="true" style="position:absolute;inset:0;background:rgba(0,0,0,.6)"></div>
+<section role="dialog" aria-modal="true" aria-labelledby="tr" style="position:absolute;top:0;right:0;bottom:0;width:560px;background:var(--card);border-left:1px solid var(--hair);box-shadow:0 10px 40px rgba(0,0,0,.5);display:flex;flex-direction:column">
+<header style="padding:18px 22px 14px;border-bottom:1px solid var(--hair);display:flex;justify-content:space-between;gap:12px">
+<div style="display:flex;flex-direction:column;gap:4px"><span class="eye">Technology review · [Venture A]</span><h2 id="tr" style="margin:0;font-size:16px;font-weight:800">Project and release evidence</h2><p class="mu" style="margin:0;font-size:12.5px">Only this venture's own project. Read [00:00], [00 Month].</p></div>
+<button type="button" class="btn" aria-label="Close the technology review" style="width:32px;height:32px;padding:0;justify-content:center;align-self:flex-start"><span aria-hidden="true">✕</span></button>
+</header>
+<div style="padding:16px 22px;display:flex;flex-direction:column;gap:12px;flex:1">
+<div class="row"><div style="display:flex;justify-content:space-between"><b>Project</b><span class="tg ok"><span aria-hidden="true">✓</span>Connected</span></div><span class="mo">[venture-a/app]</span><span class="mu" style="font-size:12px">Default branch [main] · last change [00 Month]</span></div>
+<div class="row"><div style="display:flex;justify-content:space-between"><b>Builds this week</b><span class="mo">[3]</span></div>
+<span><span class="tg ok"><span aria-hidden="true">✓</span>Passed</span> <a href="#">[Build 0412]</a> · [Team plan checkout] · [00 Month]</span>
+<span><span class="tg bad"><span aria-hidden="true">✕</span>Failed</span> <a href="#">[Build 0409]</a> · [Billing webhook] · [00 Month]</span>
+<span><span class="tg ok"><span aria-hidden="true">✓</span>Passed</span> <a href="#">[Build 0405]</a> · [Self-serve onboarding] · [00 Month]</span></div>
+<div class="row"><div style="display:flex;justify-content:space-between"><b>Releases</b><span class="mo">[0]</span></div><span class="mu" style="font-size:12px"><span class="mo">[0]</span> releases this week, read from [venture-a/app]. The KPI milestone “[Mobile release]” stays not verified.</span></div>
+<div class="nt am" role="status"><span class="ic" aria-hidden="true">▲</span><div><b>Mobile project · Unavailable.</b> Repository access for [venture-a/mobile] is missing, so its builds can't be read. Nothing from another project is shown in its place.<div style="margin-top:6px"><button type="button" class="btn">Connect repository access</button></div></div></div>
+<span class="mk" style="align-self:flex-start">◇ project-scoped build and release read · #10636</span>
+</div>
+<footer style="padding:14px 22px;border-top:1px solid var(--hair);display:flex;justify-content:space-between;align-items:center"><span class="mu" style="font-size:12px">Attach a build to a milestone from the KPI view.</span><a href="BWR-11.dc.html" class="btn p">Open KPI</a></footer>
+</section>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":720}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

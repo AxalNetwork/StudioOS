@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Focus, announcements, contracts and owner questions</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:var(--vt)}a:hover{color:var(--ink)}
+.r{font-family:'Space Grotesk',system-ui,sans-serif;color:var(--ink);background:var(--bg);font-size:13px;line-height:1.45;box-sizing:border-box;position:relative;overflow:hidden}.r *{box-sizing:border-box}
+.r a:focus-visible,.r button:focus-visible{outline:2px solid var(--vi);outline-offset:2px}.fo{outline:2px solid var(--vi);outline-offset:2px}
+.mo{font-family:'Roboto Mono',ui-monospace,monospace;font-variant-numeric:tabular-nums}.mu{color:var(--mu)}.sm{font-size:12px}.cap{font:700 11px 'Roboto Mono',ui-monospace,monospace;color:var(--mu);margin:0}
+.card{background:var(--card);border:1px solid var(--hair);border-radius:12px;padding:14px 16px;display:flex;flex-direction:column;gap:8px}.card h2{margin:0;font-size:15px;font-weight:800}.card ol,.card ul{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:3px;font-size:12.5px}
+.btn{display:inline-flex;align-items:center;justify-content:center;min-height:34px;padding:0 14px;border-radius:9px;border:1px solid var(--lavE);background:var(--lav);color:var(--vt);font:700 12.5px 'Space Grotesk',system-ui,sans-serif;cursor:pointer}
+.lv{padding:7px 10px;border-radius:8px;border:1px dashed var(--hair2);background:var(--raised);font-size:12.5px}.lv b{font:700 10px 'Roboto Mono',ui-monospace,monospace;color:var(--mu);display:block;letter-spacing:.05em}
+.mk{font:700 10.5px 'Roboto Mono',ui-monospace,monospace;color:var(--vt);border:1.5px dashed var(--vi);border-radius:6px;padding:1px 6px;white-space:nowrap}.q{font:700 10.5px 'Roboto Mono',ui-monospace,monospace;color:var(--amT);background:var(--amBg);border:1.5px solid var(--amD);border-radius:6px;padding:1px 6px;white-space:nowrap}code{font:500 11.5px 'Roboto Mono',ui-monospace,monospace;background:var(--raised);border:1px solid var(--hair);border-radius:5px;padding:0 4px}
+</style>
+</helmet>
+<div class="r" style="--bg:#f4f3f7;--card:#ffffff;--raised:#f8f7fb;--ink:#18181b;--mu:#625d6b;--hair:#ececf1;--hair2:#d6d3df;--vi:#7c3aed;--vt:#6d28d9;--lav:#f4f0fe;--lavE:#ddd0fb;--amT:#92400e;--amBg:#fffbeb;--amD:#d97706;width:1240px;height:1130px;padding:32px;display:flex;flex-direction:column;gap:18px">
+<header><h1 style="margin:0;font-size:22px;font-weight:800;letter-spacing:-.02em">Focus order, keyboard, announcements, contracts and owner questions</h1><p class="mu" style="margin:4px 0 0">Covers every interactive board: <a href="Main.dc.html">RKS-01</a>, <a href="RKS-02.dc.html">RKS-02</a>, <a href="RKS-03.dc.html">RKS-03</a>, <a href="RKS-04.dc.html">RKS-04</a>, <a href="RKS-05.dc.html">RKS-05</a>, their dark copies RKS-06 to RKS-10, and the phone flow RKS-13 and RKS-14 (P1 to P5, and the sheet’s states S1 to S6).</p></header>
+<div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px;align-items:start">
+<div style="display:flex;flex-direction:column;gap:14px">
+<section class="card"><h2>Focus order · Match (RKS-01, RKS-02, RKS-05)</h2><ol><li>Sidebar, then the top bar: Search StudioOS, Notifications, Account.</li><li>Raise modules, then the Capital relationships tabs.</li><li>Filters, top to bottom.</li><li>Search funds, Sort.</li><li>What kind of investor? (optional).</li><li>Rank which funds: one tab stop; arrow keys move between Your shortlist and This page.</li><li>Review selection, then Rank by fit, described by the count line and the cost line.</li><li>Selection bar: Review selection, Clear ticks.</li><li>Each fund row: its tick, then Add to pipeline.</li><li>Previous, Next. On RKS-05: Usual order, each row, Back to page 1.</li></ol></section>
+<section class="card"><h2>Focus order · the review sheet (RKS-03, RKS-04, P3, P4)</h2><ol><li>Opening moves focus to the sheet’s heading; focus stays in the sheet.</li><li>Close, the alert’s Remove it and count again (RKS-04), each Remove.</li><li>On P3: What kind of investor? (optional). Then Rank which funds, Back to Match, Rank by fit.</li><li>Escape or Close returns focus to the Review selection that opened it.</li></ol></section>
+
+<section class="card"><h2>Screen-reader announcements</h2><div class="lv"><b>aria-live=polite · a tick</b>[Harbor Seed Fund] ticked. 3 in your shortlist across 2 pages.</div><div class="lv"><b>aria-live=polite · a page change</b>Page 2. The 2 funds you ticked on page 1 are kept.</div><div class="lv"><b>aria-live=polite · the count</b>Ranks 3 funds: your shortlist. Shows the top 3.</div><div class="lv"><b>aria-live=polite · a changed selection</b>Count changed: ranks 4 funds: your shortlist. It was 3.</div><div class="lv"><b>role=alert · a refused fund</b>One fund can no longer be counted. [Kestrel Fund] is not in the fund directory you can see now. Nothing was charged.</div><div class="lv"><b>aria-live=polite · the result</b>Ranked 3 funds: your shortlist. Ranked by fit: 3 of 3 first.</div></section>
+</div>
+<div style="display:flex;flex-direction:column;gap:14px">
+<section class="card"><h2>Data contracts <span class="mk">◇ #10481</span></h2><ul><li>The rank route takes an optional <code>uids</code> list, bounded and de-duplicated. Each uid is read again through the same directory read Match uses.</li><li>An unknown or unserved uid is refused with a 400 that names the field <code>uids</code>; no run is recorded and nothing is charged.</li><li>The free preview answers <code>{ scope: 'page' | 'shortlist', candidates: n, top: n }</code> and starts no run. Whether it is a dry-run flag or a small GET beside the route is recorded in the decision file.</li><li>The text each fund is ranked on adds its cheque range with its currency, or ‘Cheque range not recorded’, and its warm-path count from <code>warm_paths</code>. Never a contact’s name.</li><li>Rank by fit shows ‘Ranks N funds: &lt;scope&gt;’ before the press, and the result says the same N.</li><li>Unchanged: the ranking models, the price of a run and the rail. The whole directory is never ranked in one run.</li></ul></section>
+<section class="card"><h2>Outside this canvas</h2><ul><li>Route eligibility before ranking (#10624).</li><li>Research › Funds selection and shortlist save (#7856); its selection store is not shared.</li><li>The Match tab’s mandate filters (#10475), drawn here only as they will stand.</li></ul></section>
+<section class="card"><h2>Owner questions · option A is drawn</h2>
+<div style="display:flex;flex-direction:column;gap:9px;font-size:12.5px">
+<div><span class="q">⚑ 1</span> <b>Departure from the landed Match board (CRL7):</b> a tick column on Match and a scope choice inside Rank by fit. <b>A</b>, drawn: both on the Match tab. <b>B</b>: a separate shortlist view.</div>
+<div><span class="q">⚑ 2</span> <b>Which scope is chosen first?</b> <b>A</b>, drawn: Your shortlist once anything is ticked, This page when nothing is. <b>B</b>: always This page until the member picks.</div>
+<div><span class="q">⚑ 3</span> <b>How long can the shortlist be?</b> <b>A</b>, drawn: up to <span class="mo">[25]</span> funds, one page’s worth; a tick past it is refused with that sentence. <b>B</b>: another cap, recorded in the decision file.</div>
+<div><span class="q">⚑ 4</span> <b>Do ticks survive a filter change?</b> <b>A</b>, drawn: yes, and each is read again when counted. <b>B</b>: a filter change clears the ticks.</div></div></section>
+<section class="card"><h2>Keyboard and visible focus</h2><ul><li>Space ticks or unticks a fund and picks a scope. Enter follows a link or presses a button.</li><li>A disabled Rank by fit stays in the tab order, dashed, with its reason read out by aria-describedby.</li><li>Phone: every target is at least 44 px; the bottom bar’s Review and rank is the last stop on P1 and P2.</li></ul><div style="display:flex;align-items:center;gap:14px;padding-top:4px"><span class="btn fo">Rank by fit</span><span class="mu sm">Focus ring: 2 px violet outline, 2 px offset, in light and dark.</span></div></section></div></div></div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1240,"height":1130}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

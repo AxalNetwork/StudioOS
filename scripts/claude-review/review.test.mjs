@@ -553,8 +553,8 @@ test('D4443: the OpenAI fallback uses a lazy separate official client', async ()
 });
 
 
-test('review #4448 R1: real SDK user-abort errors have no distinctive name but must classify as timeout', () => {
-  assert.equal(new Anthropic.APIUserAbortError().name, 'Error');
+test('review #4448 R1: real SDK user-abort errors must classify as timeout', () => {
+  assert.equal(new Anthropic.APIUserAbortError().name, 'APIUserAbortError');
   assert.equal(classifyError(new Anthropic.APIUserAbortError()).kind, 'timeout');
   assert.equal(classifyError(new OpenAI.APIUserAbortError(), OpenAI).kind, 'timeout');
 });

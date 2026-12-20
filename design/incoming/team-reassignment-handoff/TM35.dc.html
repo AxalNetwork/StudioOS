@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Roster change · phone</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:var(--vt)}a:hover{color:var(--ink)}
+.r{font-family:'Space Grotesk',system-ui,sans-serif;color:var(--ink);background:var(--bg);font-size:13px;line-height:1.45;box-sizing:border-box}
+.r *{box-sizing:border-box}
+.mo{font-family:'Roboto Mono',monospace;font-variant-numeric:tabular-nums}.mu{color:var(--mu)}.na{color:var(--mu);font-style:italic}
+.eye{font:700 10.5px 'Roboto Mono',monospace;letter-spacing:.08em;text-transform:uppercase;color:var(--mu)}.cap{font:700 11px 'Roboto Mono',monospace;color:var(--mu)}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:44px;padding:0 14px;border-radius:9px;border:1px solid var(--hair2);background:var(--card);color:var(--ink);font:700 13px 'Space Grotesk',sans-serif;text-decoration:none;cursor:pointer;white-space:nowrap}
+.btn.p{background:#7c3aed;border-color:#7c3aed;color:#fff}
+.tg{display:inline-flex;align-items:center;gap:5px;padding:1px 8px;border-radius:999px;font-size:11px;font-weight:700;border:1px solid;white-space:nowrap}
+.tg.pa{color:var(--amT);background:var(--amBg);border:1.5px dashed var(--amD)}.tg.ok{color:var(--pos);background:var(--posBg);border-color:var(--posE)}.tg.st{color:var(--neg);background:var(--negBg);border-color:var(--negE)}
+.ph{width:390px;height:844px;border-radius:28px;border:1px solid var(--hair2);background:var(--card);overflow:hidden;display:flex;flex-direction:column}
+.top{height:52px;flex:none;display:flex;align-items:center;gap:4px;padding:0 4px;border-bottom:1px solid var(--hair)}
+.ib{width:44px;height:44px;border:0;background:transparent;color:var(--ink);font:800 16px 'Space Grotesk',sans-serif;border-radius:10px}
+.row{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:10px 0;border-bottom:1px solid var(--hair);font-size:12.5px}
+</style>
+</helmet>
+<div class="r" style="--bg:#f4f3f7;--card:#ffffff;--raised:#f8f7fb;--ink:#18181b;--mu:#5f5a6b;--hair:#ececf1;--hair2:#d6d3df;--vt:#6d28d9;--lav:#f4f0fe;--pos:#047857;--posBg:#ecfdf5;--posE:#a7f3d0;--neg:#b91c1c;--negBg:#fef2f2;--negE:#fecaca;--amT:#92400e;--amBg:#fffbeb;--amE:#fcd34d;--amD:#d97706;width:1330px;height:990px;overflow:hidden;padding:40px;display:flex;gap:40px">
+
+<div style="display:flex;flex-direction:column;gap:10px"><span class="cap">1 · Lead · impact sheet, full height</span>
+<section class="ph" role="dialog" aria-modal="true" aria-labelledby="p1">
+<header class="top"><button type="button" class="ib" aria-label="Close the impact sheet"><span aria-hidden="true">✕</span></button><h2 id="p1" style="margin:0;font-size:15px;font-weight:800">Roster change</h2></header>
+<div style="padding:14px 16px;display:flex;flex-direction:column;gap:10px;flex:1;min-height:0">
+<div><span class="eye">[Project Beacon] · r[7] → r[8]</span><b style="display:block;font-size:15px">[Member A] leaves the team</b><span class="mu" style="font-size:12px">Nothing changes until you choose below.</span></div>
+<dl style="margin:0;display:grid;grid-template-columns:auto 1fr;gap:4px 10px;font-size:12.5px"><dt class="mu">Scope</dt><dd style="margin:0">build and review → build only</dd><dt class="mu">Responsible</dt><dd style="margin:0">[Member A] → <b>[Member B]</b> · must accept</dd><dt class="mu">Reviewer</dt><dd class="na" style="margin:0">None yet · approvals pause</dd><dt class="mu">Grant expiry</dt><dd style="margin:0"><span class="mo">[date]</span> · regrant needed</dd><dt class="mu">Payer</dt><dd style="margin:0">[Member B] · new spend only</dd></dl>
+<div style="display:flex;justify-content:space-between;align-items:baseline;margin-top:4px"><b style="font-size:12.5px">Affected work</b><span class="mo mu" style="font-size:11px">[4] pause · [1] continues</span></div>
+<div style="margin-top:-6px"><div class="row"><span>[Ship the onboarding API]<span class="mu" style="display:block;font-size:11.5px">[Agent Builder] · sponsored by [Member A]</span></span><span class="tg pa"><span aria-hidden="true">⏸</span>Pauses</span></div><div class="row"><span>[Review the pricing page]<span class="mu" style="display:block;font-size:11.5px">Approved by [Member A] on [date]</span></span><span class="tg st"><span aria-hidden="true">!</span>Approval goes stale</span></div><div class="row"><span>[Migrate the test data]<span class="mu" style="display:block;font-size:11.5px">[Agent Builder] · reviewer [Member A]</span></span><span class="tg pa"><span aria-hidden="true">⏸</span>Pauses</span></div><div class="row"><span>[Draft the API guide]<span class="mu" style="display:block;font-size:11.5px">[Member A] · human task</span></span><span class="tg pa"><span aria-hidden="true">⏸</span>Pauses</span></div><div class="row"><span>[Market scan, region B]<span class="mu" style="display:block;font-size:11.5px">[Agent Analyst] · sponsored by [Member B]</span></span><span class="tg ok"><span aria-hidden="true">✓</span>Continues</span></div></div>
+<span class="mu" style="font-size:11.5px">Paused tasks keep local drafting open. Nothing is deleted.</span>
+<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px"><div style="border:1px solid var(--hair);border-radius:10px;padding:8px 10px;display:flex;flex-direction:column;gap:2px"><span class="eye">Held cost</span><b class="mo">[$0.00] reserved</b><span class="mu" style="font-size:11.5px">Stays attributed to [Member A], the original payer.</span></div><div style="border:1px solid var(--hair);border-radius:10px;padding:8px 10px;display:flex;flex-direction:column;gap:2px"><span class="eye">Stays private</span><b>Drafts and chat history</b><span class="mu" style="font-size:11.5px">Not copied to [Member B].</span></div></div>
+</div>
+<footer style="padding:12px 16px 16px;border-top:1px solid var(--hair);display:flex;flex-direction:column;gap:8px"><a href="#p2" class="btn p" style="width:100%">Request reassignment to [Member B]</a><a href="TM34.dc.html" class="btn" style="width:100%">Pause affected work</a></footer>
+</section></div>
+
+<div style="display:flex;flex-direction:column;gap:10px"><span class="cap">2 · Recipient · handoff in Eadwyn Teams</span>
+<section class="ph" aria-labelledby="p2">
+<header class="top"><button type="button" class="ib" aria-label="Back"><span aria-hidden="true">‹</span></button><h2 id="p2" style="margin:0;font-size:15px;font-weight:800">Eadwyn Teams</h2></header>
+<div style="padding:14px 16px;display:flex;flex-direction:column;gap:10px;flex:1;min-height:0">
+<div><span class="eye">Handoff · r[8] · from [Lead A]</span><b style="display:block;font-size:15px">Take over [Project Beacon] build work?</b><span class="mu" style="font-size:12px">Nothing is yours until you accept.</span></div>
+<dl style="margin:0;display:grid;grid-template-columns:auto 1fr;gap:4px 10px;font-size:12.5px"><dt class="mu">Your scope</dt><dd style="margin:0">[Project Beacon] · build only</dd><dt class="mu">You answer for</dt><dd style="margin:0">[Agent Builder] · [4] tasks</dd><dt class="mu">Reviewer</dt><dd class="na" style="margin:0">None yet · approvals stay paused</dd><dt class="mu">Grant expiry</dt><dd class="mo" style="margin:0">[date]</dd></dl>
+<div style="border:1px solid var(--hair);border-radius:10px;padding:10px 12px;display:flex;flex-direction:column;gap:6px"><b style="font-size:12.5px">New spend: up to <span class="mo">[$0.00]</span> for the rest of [month]</b><label style="display:flex;gap:10px;align-items:flex-start;font-size:12.5px;min-height:44px"><input type="checkbox" style="width:20px;height:20px;margin:2px 0 0;flex:none"> I accept the revised scope and this spend as the paying sponsor.</label><span class="mu" style="font-size:11.5px">Reserved cost so far, <span class="mo">[$0.00]</span>, stays with [Member A].</span></div>
+<div style="border:1px solid var(--hair);border-radius:10px;padding:10px 12px;background:var(--raised);font-size:12.5px"><span aria-hidden="true">⊘ </span><b>Not shared with you:</b> [Member A]’s drafts and chat history. You get each task’s brief and its open files list.</div>
+<div style="font-size:12.5px"><b>After you accept</b><div class="row" style="padding:8px 0"><span>[Ship the onboarding API]</span><span class="mu">You restart it</span></div><div class="row" style="padding:8px 0"><span>[Review the pricing page]</span><span class="mu">Needs a new approval</span></div><div class="row" style="padding:8px 0"><span>[Migrate the test data]</span><span class="mu">Waits for a reviewer</span></div><div class="row" style="padding:8px 0"><span>[Draft the API guide]</span><span class="mu">You restart it</span></div></div>
+<div style="font-size:12.5px"><div style="display:flex;justify-content:space-between;align-items:baseline"><b>Paused until you answer</b><span class="mo mu" style="font-size:11px">[4] tasks</span></div><div class="row" style="padding:7px 0"><span>[Ship the onboarding API]</span><span class="tg pa"><span aria-hidden="true">⏸</span>Paused</span></div><div class="row" style="padding:7px 0"><span>[Review the pricing page]</span><span class="tg st"><span aria-hidden="true">!</span>Approval stale</span></div><div class="row" style="padding:7px 0"><span>[Migrate the test data]</span><span class="tg pa"><span aria-hidden="true">⏸</span>Paused</span></div><div class="row" style="padding:7px 0;border-bottom:0"><span>[Draft the API guide]</span><span class="tg pa"><span aria-hidden="true">⏸</span>Paused</span></div></div>
+</div>
+<footer style="padding:12px 16px 16px;border-top:1px solid var(--hair);display:flex;gap:8px"><a href="TM34.dc.html" class="btn" style="flex:1">Decline</a><a href="#p3" class="btn p" style="flex:2">Accept scope and spend</a></footer>
+</section><p class="mu" style="margin:0;font-size:12px;max-width:390px">Decline opens the reason step drawn on TM34: one optional field, Send decline, Back.</p></div>
+
+<div style="display:flex;flex-direction:column;gap:10px"><span class="cap">3 · After · resume each task</span>
+<section class="ph" aria-labelledby="p3">
+<header class="top"><button type="button" class="ib" aria-label="Open menu"><span aria-hidden="true">☰</span></button><h2 id="p3" style="margin:0;font-size:15px;font-weight:800">Tasks · [Project Beacon]</h2></header>
+<div style="padding:12px 16px;display:flex;flex-direction:column;gap:8px">
+<div style="border:1px solid var(--hair);background:var(--raised);border-radius:10px;padding:8px 12px;font-size:12px"><span aria-hidden="true">i </span><b>If hosted runs are unavailable,</b> Resume waits for them. Local drafting stays open.</div>
+<article style="border:1px solid var(--hair);border-radius:12px;padding:10px 12px;display:flex;flex-direction:column;gap:6px"><div style="display:flex;justify-content:space-between;gap:8px"><b>[Ship the onboarding API]</b><span class="tg pa"><span aria-hidden="true">⏸</span>Paused</span></div><span class="mu" style="font-size:12px">Sponsor changed</span><button type="button" class="btn p">Resume with [Member B]</button></article>
+<article style="border:1px solid var(--hair);border-radius:12px;padding:10px 12px;display:flex;flex-direction:column;gap:6px"><div style="display:flex;justify-content:space-between;gap:8px"><b>[Review the pricing page]</b><span class="tg st"><span aria-hidden="true">!</span>Approval stale</span></div><span class="mu" style="font-size:12px">The approver left the team</span><button type="button" class="btn">Ask for a new approval</button></article>
+<article style="border:1px solid var(--hair);border-radius:12px;padding:10px 12px;display:flex;flex-direction:column;gap:6px"><div style="display:flex;justify-content:space-between;gap:8px"><b>[Migrate the test data]</b><span class="tg pa"><span aria-hidden="true">⏸</span>Paused</span></div><span class="mu" style="font-size:12px">Needs a reviewer</span><div style="display:flex;gap:8px"><button type="button" class="btn" aria-disabled="true" aria-describedby="rv3" style="flex:1;color:var(--mu);border-style:dashed;cursor:not-allowed"><span aria-hidden="true">⊘</span>Resume</button><button type="button" class="btn" style="flex:1">Name a reviewer</button></div><span id="rv3" class="mu" style="font-size:11.5px">Resume waits until a reviewer is named</span></article>
+<article style="border:1px solid var(--hair);border-radius:12px;padding:10px 12px;display:flex;flex-direction:column;gap:6px"><div style="display:flex;justify-content:space-between;gap:8px"><b>[Draft the API guide]</b><span class="tg pa"><span aria-hidden="true">⏸</span>Paused</span></div><span class="mu" style="font-size:12px">Owner changed · now [Member B]</span><button type="button" class="btn">Pick it up</button></article>
+<div class="row" style="border:0;padding:4px 2px"><span>[Market scan, region B]</span><span class="tg ok"><span aria-hidden="true">✓</span>Running</span></div>
+<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px"><div style="border:1px solid var(--hair);border-radius:10px;padding:8px 10px;display:flex;flex-direction:column;gap:2px"><span class="eye">Reserved cost</span><b class="mo">[$0.00]</b><span class="mu" style="font-size:11.5px">Stays with [Member A], the original payer.</span></div><div style="border:1px solid var(--hair);border-radius:10px;padding:8px 10px;display:flex;flex-direction:column;gap:2px"><span class="eye">Stays private</span><span style="font-size:12px">[Member A]’s drafts and chat history were not copied.</span></div></div>
+</div>
+</section></div>
+
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1330,"height":990}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

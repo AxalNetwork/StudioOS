@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Launch · campaign editor</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:var(--vt)}a:hover{color:var(--ink)}
+.r{font-family:'Space Grotesk',system-ui,sans-serif;color:var(--ink);background:var(--bg);font-size:13px;line-height:1.45;box-sizing:border-box}
+.mo{font-family:'Roboto Mono',monospace;font-variant-numeric:tabular-nums}
+.eye{font-family:'Roboto Mono',monospace;font-size:10.5px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--mu)}
+.btn{display:inline-flex;align-items:center;gap:6px;min-height:32px;padding:0 13px;border-radius:9px;border:1px solid var(--hair2);background:var(--card);color:var(--ink);font:700 12.5px 'Space Grotesk',sans-serif;text-decoration:none;cursor:pointer;white-space:nowrap;box-sizing:border-box}
+.btn.p{background:#7c3aed;border-color:#7c3aed;color:#fff}.btn.dg{background:var(--neg);border-color:var(--neg);color:#fff}.btn[aria-disabled="true"],.btn.p[aria-disabled="true"]{background:var(--raised);border:1.5px dashed var(--hair2);color:var(--mu);cursor:not-allowed}
+.tg{display:inline-flex;align-items:center;gap:5px;padding:1px 8px;border-radius:999px;font-size:11px;font-weight:700;border:1px solid;white-space:nowrap}
+.tg.ok{color:var(--pos);background:var(--posBg);border-color:var(--posE)}.tg.dr{color:var(--ink);background:var(--raised);border:1.5px dashed var(--hair2)}.tg.ch{color:var(--amT);background:var(--amBg);border-color:var(--amE)}.tg.ex{color:var(--neg);background:var(--negBg);border-color:var(--negE)}.tg.sy{color:var(--vt);background:var(--lav);border:1.5px dashed #7c3aed}
+.nt{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border-radius:10px;font-size:12.5px;border:1px solid var(--hair);background:var(--raised)}
+.nt .ic{width:20px;height:20px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-weight:800;font-size:11px;flex:none;border:1.5px solid currentColor}
+.nt.am{background:var(--amBg);border-color:var(--amE);color:var(--amT)}.nt.rd{background:var(--negBg);border-color:var(--negE);color:var(--neg)}
+.mk{font-family:'Roboto Mono',monospace;font-size:10.5px;font-weight:700;color:var(--vt);border:1.5px dashed #7c3aed;border-radius:6px;padding:1px 6px;white-space:nowrap}
+.card{background:var(--card);border:1px solid var(--hair);border-radius:12px}.mu{color:var(--mu)}.na{color:var(--mu);font-style:italic}
+.pane{border:1px solid var(--hair);border-radius:10px;padding:12px;display:flex;flex-direction:column;gap:8px;min-width:0;background:var(--card)}
+.nav a{display:flex;align-items:center;height:34px;padding:0 10px;border-radius:9px;color:var(--ink);text-decoration:none;font-weight:600}.nav a[aria-current]{background:var(--lav);color:var(--vt);font-weight:800}
+dl{margin:0;display:grid;grid-template-columns:auto 1fr;gap:4px 10px;font-size:12px}dt{color:var(--mu)}dd{margin:0}
+</style>
+</helmet>
+<div class="r" style="--bg:#f4f3f7;--card:#ffffff;--raised:#f8f7fb;--ink:#18181b;--mu:#5f5a6b;--hair:#ececf1;--hair2:#d6d3df;--vt:#6d28d9;--lav:#f4f0fe;--pos:#047857;--posBg:#ecfdf5;--posE:#a7f3d0;--neg:#b91c1c;--negBg:#fef2f2;--negE:#fecaca;--amT:#92400e;--amBg:#fffbeb;--amE:#fcd34d;--amD:#d97706;width:1440px;height:1000px;overflow:hidden;display:grid;grid-template-columns:196px minmax(0,1fr) 44px">
+<aside style="background:var(--card);border-right:1px solid var(--hair);padding:16px 12px;display:flex;flex-direction:column;gap:10px">
+<div style="display:flex;align-items:center;gap:8px;font-weight:800;font-size:14px;padding:0 6px"><span aria-hidden="true" style="width:20px;height:20px;border-radius:6px;background:#7c3aed"></span>StudioOS</div>
+<button type="button" aria-label="Switch venture, current: [Venture A]" style="display:flex;align-items:center;justify-content:space-between;min-height:32px;padding:0 10px;border:1px solid var(--hair);border-radius:9px;background:var(--raised);color:var(--ink);font:600 12px 'Space Grotesk',sans-serif;cursor:pointer">[Venture A]<span aria-hidden="true">▾</span></button>
+<nav class="nav" aria-label="Main" style="display:flex;flex-direction:column;gap:2px"><a href="#">Studio</a><a href="#">Spin-Out Lab</a><a href="#">Validate</a><a href="#">Build</a><a href="#">Raise</a><a href="#" aria-current="page">Grow</a><a href="#">Network</a><a href="#">Research</a></nav>
+</aside>
+<div style="display:flex;flex-direction:column;min-width:0">
+<div style="height:52px;flex:none;display:flex;align-items:center;justify-content:space-between;padding:0 30px;background:var(--card);border-bottom:1px solid var(--hair)">
+<div style="width:280px;height:32px;border:1px solid var(--hair2);border-radius:8px;display:flex;align-items:center;gap:8px;padding:0 10px;color:var(--mu);box-sizing:border-box"><span aria-hidden="true">⌕</span>Search StudioOS</div>
+<button type="button" aria-label="Account menu, [Founder A]" aria-haspopup="menu" style="width:30px;height:30px;padding:0;border:0;border-radius:50%;background:var(--lav);color:var(--vt);display:inline-flex;align-items:center;justify-content:center;font:800 11px 'Space Grotesk',sans-serif;cursor:pointer">FA</button>
+</div>
+<main style="padding:22px 30px;display:flex;flex-direction:column;gap:14px;min-width:0">
+<nav aria-label="Breadcrumb" style="font-size:12px;display:flex;gap:6px"><a href="#">Grow</a><span aria-hidden="true">›</span><a href="#">Distribution</a><span aria-hidden="true">›</span><b>Launch</b></nav>
+<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:20px">
+<div style="display:flex;flex-direction:column;gap:4px"><span class="eye">Campaign · [Waitlist launch]</span><h1 style="margin:0;font-size:24px;font-weight:800;letter-spacing:-.02em">Claims in this campaign</h1><p class="mu" style="margin:0;font-size:13px">Each claim is approved as exact wording, one asset version and one audience. Change any of the three and its approval stops counting.</p></div>
+<div style="display:flex;gap:8px"><a href="GLC-02.dc.html" class="btn">Compare placements</a><a href="GLC-04.dc.html" class="btn">Corrections</a><button type="button" class="btn p">Add a claim</button></div>
+</div>
+<div class="nt"><span class="ic" aria-hidden="true">i</span><div><b>Nothing publishes or sends from here.</b> Approved wording is copied into each placement by a person; newsletter and social sending are unchanged.</div></div>
+
+<section class="card" aria-labelledby="c1" style="padding:14px 16px;display:flex;flex-direction:column;gap:12px">
+<header style="display:flex;justify-content:space-between;align-items:center;gap:12px"><div style="display:flex;align-items:center;gap:10px"><span class="mo mu" style="font-size:11px">[C-1]</span><h2 id="c1" style="margin:0;font-size:15px;font-weight:800">Pilot time saving</h2><span class="tg ok"><span aria-hidden="true">✓</span>Approved · revision 3</span></div><span class="mu" style="font-size:12px">Used in 3 placements</span></header>
+<div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px">
+<div class="pane"><span class="eye">Wording</span><p style="margin:0;font-size:13px;line-height:1.5">“In a [6-week] pilot, [3] teams cut weekly reporting time by [about a third].”</p><span class="mo mu" style="font-size:11px">[74] / [120] characters</span></div>
+<div class="pane"><span class="eye">Source</span><dl><dt>Evidence</dt><dd><b>[Measured]</b> · pilot log</dd><dt>Record</dt><dd><a href="#">[Pilot results v2]</a></dd><dt>Reviewed</dt><dd class="mo">[date]</dd><dt>Valid until</dt><dd class="mo">[date]</dd></dl></div>
+<div class="pane"><span class="eye">Limits</span><dl><dt>Channels</dt><dd>Homepage, email, LinkedIn</dd><dt>Audience</dt><dd>[Ops leads, UK]</dd><dt>Caveat</dt><dd>“Small pilot; results vary.”</dd></dl></div>
+<div class="pane"><span class="eye">Call to action</span><p style="margin:0;font-size:13px"><b>Join the waitlist</b></p><span class="mu" style="font-size:12px">Next action: [Waitlist form]. No meeting booked automatically.</span></div>
+</div>
+<footer style="display:flex;justify-content:space-between;align-items:center;gap:12px;font-size:12px"><span class="mu">Approved by <b style="color:var(--ink)">[Reviewer A]</b> on <span class="mo">[date]</span> · asset <span class="mo">[hero-chart v4]</span> · next review <span class="mo">[date]</span></span><div style="display:flex;gap:8px"><button type="button" class="btn">Edit wording</button><button type="button" class="btn">Withdraw [C-1]</button></div></footer>
+</section>
+
+<section class="card" aria-labelledby="c2" style="padding:14px 16px;display:flex;flex-direction:column;gap:12px">
+<header style="display:flex;justify-content:space-between;align-items:center;gap:12px"><div style="display:flex;align-items:center;gap:10px"><span class="mo mu" style="font-size:11px">[C-2]</span><h2 id="c2" style="margin:0;font-size:15px;font-weight:800">Customer count</h2><span class="tg dr"><span aria-hidden="true">○</span>Draft</span></div><span class="mu" style="font-size:12px">Used in 0 placements</span></header>
+<div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px">
+<div class="pane"><label for="w2" class="eye">Wording</label><textarea id="w2" style="font:13px/1.5 'Space Grotesk',sans-serif;border:1px solid var(--hair2);border-radius:8px;padding:8px;min-height:70px;resize:none;color:var(--ink);background:var(--card)">“Trusted by [40+] operations teams.”</textarea><span class="mo mu" style="font-size:11px">[35] / [120] characters</span></div>
+<div class="pane" style="border-color:var(--negE)"><span class="eye">Source</span><p style="margin:0;font-size:12.5px;color:var(--neg)"><b>! No evidence attached.</b> A count of customers needs a record a reviewer can check.</p><button type="button" class="btn" style="align-self:flex-start">Attach evidence</button></div>
+<div class="pane"><span class="eye">Limits</span><dl><dt>Channels</dt><dd class="na">Not chosen</dd><dt>Audience</dt><dd class="na">Not chosen</dd><dt>Caveat</dt><dd class="na">None yet</dd></dl></div>
+<div class="pane"><span class="eye">Call to action</span><p style="margin:0;font-size:13px"><b>Book a demo</b></p><span class="mu" style="font-size:12px">Next action: [Demo request form]</span></div>
+</div>
+<footer style="display:flex;justify-content:space-between;align-items:center;gap:12px;font-size:12px"><span id="b2" class="mu">Request review is unavailable: attach evidence and choose the permitted channels and audience first.</span><button type="button" class="btn p" aria-disabled="true" aria-describedby="b2"><span aria-hidden="true">⊘</span>Request review</button></footer>
+</section>
+
+<section class="card" aria-labelledby="c4" style="padding:12px 16px;display:flex;justify-content:space-between;align-items:center;gap:12px;border-color:var(--negE)">
+<div style="display:flex;align-items:center;gap:10px"><span class="mo mu" style="font-size:11px">[C-4]</span><h2 id="c4" style="margin:0;font-size:15px;font-weight:800">Response time</h2><span class="tg ex"><span aria-hidden="true">!</span>Evidence expired</span><span class="mu" style="font-size:12px">[Support log Q3] was valid until <span class="mo">[date]</span> · Used in 3 placements</span></div>
+<div style="display:flex;gap:8px"><button type="button" class="btn">Attach newer evidence</button><a href="GLC-04.dc.html" class="btn">Withdraw [C-4]</a></div>
+</section>
+
+<p class="mu" style="margin:0;font-size:12px;display:flex;gap:8px;flex-wrap:wrap;align-items:center">Evidence classes (sample list): [Measured], [Customer quote, consented], [Third-party report], Synthetic demonstration. <span class="mk">◇ #10642 · claim record: wording + asset version + evidence class, channels, audience, caveat, reviewer, review date, next action</span><span class="mk">◇ #10614 · evidence record, its class list and its corrections</span></p>
+</main>
+</div>
+<aside aria-label="Eadwyn" style="background:var(--card);border-left:1px solid var(--hair);display:flex;flex-direction:column;align-items:center;gap:14px;padding-top:12px"><button type="button" aria-label="Expand Eadwyn" aria-expanded="false" style="width:28px;height:28px;border-radius:8px;border:0;background:#7c3aed;color:#fff;font:800 13px 'Space Grotesk',sans-serif">E</button></aside>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1000}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

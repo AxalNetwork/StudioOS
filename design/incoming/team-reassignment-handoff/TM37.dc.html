@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Roster change · accessibility</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+.r{font-family:'Space Grotesk',system-ui,sans-serif;color:var(--ink);background:var(--bg);font-size:13px;line-height:1.5;box-sizing:border-box}
+.r *{box-sizing:border-box}
+.mo{font-family:'Roboto Mono',monospace}.mu{color:var(--mu)}
+.eye{font:700 10.5px 'Roboto Mono',monospace;letter-spacing:.08em;text-transform:uppercase;color:var(--mu)}
+.card{background:var(--card);border:1px solid var(--hair);border-radius:12px;padding:16px 18px;display:flex;flex-direction:column;gap:10px}
+.card h2{margin:0;font-size:15px;font-weight:800}
+ol{margin:0;padding-left:0;list-style:none;display:flex;flex-direction:column;gap:6px}
+ol li{display:flex;gap:10px;align-items:flex-start;font-size:12.5px}
+.n{flex:none;width:22px;height:22px;border-radius:50%;background:#7c3aed;color:#fff;font:700 11px 'Roboto Mono',monospace;display:inline-flex;align-items:center;justify-content:center}
+.lv{border:1.5px dashed #7c3aed;border-radius:10px;padding:10px 12px;font-size:12.5px}
+kbd{font:700 11px 'Roboto Mono',monospace;border:1px solid var(--hair2);border-bottom-width:2px;border-radius:5px;padding:0 5px;background:var(--raised)}
+</style>
+</helmet>
+<div class="r" style="--bg:#f4f3f7;--card:#ffffff;--raised:#f8f7fb;--ink:#18181b;--mu:#5f5a6b;--hair:#ececf1;--hair2:#d6d3df;width:1440px;height:920px;overflow:hidden;padding:40px;display:flex;flex-direction:column;gap:20px">
+<div><span class="eye">TM31 to TM36 · dark TM39 to TM42 read the same</span><h1 style="margin:4px 0 0;font-size:22px;font-weight:800;letter-spacing:-.02em">Focus, keyboard and screen-reader feedback</h1></div>
+<div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px;align-items:start">
+<section class="card" aria-labelledby="a1"><h2 id="a1">Impact sheet (lead)</h2>
+<ol>
+<li><span class="n">1</span><span>Focus moves to the sheet’s heading when it opens. The page behind is inert.</span></li>
+<li><span class="n">2</span><span>Close (✕), then the current and proposed rows, read as a table with row and column headers.</span></li>
+<li><span class="n">3</span><span>Affected work: each row reads its task, then its state word (“Pauses”, “Approval goes stale”, “Continues”).</span></li>
+<li><span class="n">4</span><span>Cancel, Pause affected work, Request reassignment.</span></li>
+<li><span class="n">5</span><span><kbd>Esc</kbd> closes the sheet and returns focus to the roster row’s “Change” button.</span></li>
+</ol></section>
+<section class="card" aria-labelledby="a2"><h2 id="a2">Handoff (recipient)</h2>
+<ol>
+<li><span class="n">1</span><span>Opening the handoff in Eadwyn Teams moves focus to its heading.</span></li>
+<li><span class="n">2</span><span>Scope list, then the spend checkbox, labelled by its sentence.</span></li>
+<li><span class="n">3</span><span>In the build, Accept is a real button. Pressed without the box ticked, it says why and moves focus to the checkbox. The canvas links it only to show the flow.</span></li>
+<li><span class="n">4</span><span>Decline opens the reason step (TM34): focus lands on the labelled field; Send decline sends it, Back or <kbd>Esc</kbd> returns with nothing sent.</span></li>
+</ol></section>
+<section class="card" aria-labelledby="a3"><h2 id="a3">Phone (TM35, dark TM36)</h2>
+<ol>
+<li><span class="n">1</span><span>The sheet opens full height; focus moves to its title. Close (✕) is the first stop.</span></li>
+<li><span class="n">2</span><span>Rows read in the order drawn: scope, responsible human, reviewer, grant expiry, payer, affected work, held cost, stays private.</span></li>
+<li><span class="n">3</span><span>Footer actions stay in thumb reach, 44px tall; on the handoff Decline comes before Accept, as on desktop.</span></li>
+<li><span class="n">4</span><span>Back (‹) returns to the list with nothing sent and focus on the row that opened it.</span></li>
+</ol></section>
+<section class="card" aria-labelledby="a5"><h2 id="a5">After the change (TM33, dark TM41)</h2>
+<ol>
+<li><span class="n">1</span><span>Focus lands on the “Work after [Member B] accepted” heading; the success note is read politely.</span></li>
+<li><span class="n">2</span><span>The table is read row by row: task, then the state word, then why, then the action.</span></li>
+<li><span class="n">3</span><span>A disabled Resume stays focusable and is described by “Resume waits until a reviewer is named”; Name a reviewer comes next.</span></li>
+</ol></section>
+</div>
+<section class="card" aria-labelledby="a4"><h2 id="a4">What is announced</h2>
+<div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px">
+<div class="lv"><span class="eye">aria-busy · loading</span><div>“Working out what this changes.”</div></div><div class="lv"><span class="eye">aria-live=polite · empty</span><div>“Zero tasks affected. Save the change to continue.”</div></div><div class="lv"><span class="eye">aria-live=polite · requested</span><div>“Reassignment requested. [Member B] has been asked. [4] tasks are paused.”</div></div><div class="lv"><span class="eye">aria-live=polite · accepted</span><div>“[Member B] accepted. [4] tasks can resume. Each one says how.”</div></div><div class="lv"><span class="eye">read with the field · Not recorded</span><div>“Reviewer: Not recorded. Name one before it can resume.”</div></div><div class="lv"><span class="eye">role=alert · Unreadable</span><div>“The affected work could not be read. That is not a sign that nothing is affected.”</div></div><div class="lv"><span class="eye">read on open · denied</span><div>“Read only. Only a team lead can change who does this work.”</div></div><div class="lv"><span class="eye">role=alert · stale</span><div>“Reassignment not sent. [Lead B] already changed this roster to r[8].”</div></div><div class="lv"><span class="eye">role=alert · retry</span><div>“Not sent. Try again. [Member B] has not been asked.”</div></div><div class="lv"><span class="eye">aria-live=polite · unavailable</span><div>“Hosted runs are unavailable. Your draft is saved.”</div></div><div class="lv"><span class="eye">role=status · declined</span><div>“[Member B] declined. [4] tasks stay paused.”</div></div><div class="lv"><span class="eye">role=status · cancelled</span><div>“Reassignment cancelled. [Member B]’s invitation is withdrawn.”</div></div>
+</div>
+</section>
+<p class="mu" style="margin:0;font-size:12px">Targets are 44px on the phone (TM35) and at least 32px on desktop. State chips carry a word and a glyph, never colour alone. Disabled actions stay focusable and say why next to them.</p>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":920}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

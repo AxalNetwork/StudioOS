@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Data contracts still missing</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+.r{font-family:'Space Grotesk',system-ui,sans-serif;color:var(--ink);background:var(--bg);font-size:13px;line-height:1.45;box-sizing:border-box}
+.mo{font-family:'Roboto Mono',monospace}
+.mk{font-family:'Roboto Mono',monospace;font-size:10.5px;font-weight:700;color:var(--vt);border:1.5px dashed #7c3aed;border-radius:6px;padding:1px 6px;white-space:nowrap}
+.card{background:var(--card);border:1px solid var(--hair);border-radius:12px;display:flex;flex-direction:column;min-width:0}.mu{color:var(--mu)}
+table{border-collapse:collapse;width:100%}th{text-align:left;font-size:11px;color:var(--mu);font-weight:700;padding:9px 12px;border-bottom:1px solid var(--hair);background:var(--raised)}td{padding:10px 12px;border-bottom:1px solid var(--hair);font-size:12.5px;vertical-align:top}
+</style>
+</helmet>
+<div class="r" style="--bg:#f4f3f7;--card:#ffffff;--raised:#f8f7fb;--ink:#18181b;--mu:#5f5a6b;--hair:#e7e5ee;--hair2:#d3d0dc;--vt:#6d28d9;width:1440px;height:660px;overflow:hidden;padding:40px;display:flex;flex-direction:column;gap:14px">
+<div style="display:flex;flex-direction:column;gap:4px"><h1 style="margin:0;font-size:22px;font-weight:800">Data contracts the boards need (◇)</h1><p class="mu" style="margin:0">Each is something the Worker does not serve yet. The build hides the part a contract feeds until it exists. The brief depends on #10613, #10614, #10616, #10617, #10619, #10624 and #10408. New or changed boards go through owner review and land in design/incoming before any UI is built.</p></div>
+<section class="card" aria-label="Missing contracts">
+<table>
+<thead><tr><th scope="col" style="padding-left:16px">Contract</th><th scope="col">Used on</th><th scope="col">What the screen needs from it</th></tr></thead>
+<tbody>
+<tr><td style="padding-left:16px"><span class="mk">◇ one task id</span></td><td>TRR-01, TRR-06, TRR-17</td><td>The Team entry and the Eadwyn conversation resolve to the same task, so a second start finds the running one.</td></tr>
+<tr><td style="padding-left:16px"><span class="mk">◇ mandate id and version</span></td><td>TRR-01 to TRR-04</td><td>Research and Raise read the saved mandate by id and version; nothing is retyped or copied.</td></tr>
+<tr><td style="padding-left:16px"><span class="mk">◇ preflight</span></td><td>TRR-01, TRR-06</td><td>Permitted readers for this assignee, the cost estimate, tokens left, and each grant's expiry, before anything runs.</td></tr>
+<tr><td style="padding-left:16px"><span class="mk">◇ idempotent start</span></td><td>TRR-06</td><td>A repeated start returns the existing run: no second task, charge or shortlist.</td></tr>
+<tr><td style="padding-left:16px"><span class="mk">◇ shortlist versions</span></td><td>TRR-02 to TRR-04, TRR-12</td><td>Versions of a shortlist, each tied to its mandate version, with who drafted it, when, and tokens used.</td></tr>
+<tr><td style="padding-left:16px"><span class="mk">◇ returned criterion</span></td><td>TRR-03, TRR-12</td><td>A disputed criterion with the reviewer's reason, name and date, and which version redrafts it.</td></tr>
+<tr><td style="padding-left:16px"><span class="mk">◇ dated reasons</span></td><td>TRR-02, TRR-04</td><td>Each reason with its source and read date; "Not recorded" when no permitted source states the value.</td></tr>
+<tr><td style="padding-left:16px"><span class="mk">◇ per-reader evidence filter</span></td><td>TRR-05</td><td>The shortlist read filtered to the reader's grants, with a count of hidden reasons and no paraphrase of them.</td></tr>
+<tr><td style="padding-left:16px"><span class="mk">◇ withdrawal blocks reuse</span></td><td>TRR-05</td><td>A withdrawn source marks every row that used it, in every version, as unusable.</td></tr>
+<tr><td style="padding-left:16px"><span class="mk">◇ reauthorise on resume</span></td><td>TRR-06</td><td>On resume, grants are checked again; an expired one stops the run and keeps the draft.</td></tr>
+<tr><td style="padding-left:16px"><span class="mk">◇ accept is inward only</span></td><td>TRR-12, TRR-04</td><td>Accepting records the version and nothing outbound: no introduction, share or message, and the audit says so.</td></tr>
+</tbody>
+</table>
+</section>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":660}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

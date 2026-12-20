@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Accessibility and data contracts</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+.r{font-family:'Space Grotesk',system-ui,sans-serif;color:var(--ink);background:var(--bg);font-size:13px;line-height:1.45;box-sizing:border-box}
+.mo{font-family:'Roboto Mono',monospace;font-variant-numeric:tabular-nums}
+.card{background:var(--card);border:1px solid var(--hair);border-radius:12px;padding:16px 18px;display:flex;flex-direction:column;gap:10px}.mu{color:var(--mu)}
+.mk{font-family:'Roboto Mono',monospace;font-size:10.5px;font-weight:700;color:var(--vt);border:1.5px dashed var(--vi);border-radius:6px;padding:1px 6px;white-space:nowrap}
+table{border-collapse:collapse;width:100%;font-size:12px}th{text-align:left;color:var(--mu);font-weight:700;padding:6px 8px;border-bottom:1px solid var(--hair);background:var(--raised)}td{padding:7px 8px;border-bottom:1px solid var(--hair);vertical-align:top}
+h2{margin:0;font-size:15px;font-weight:800}ol,ul{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:5px;font-size:12.5px}
+</style>
+</helmet>
+<div class="r" style="--bg:#f4f3f7;--card:#ffffff;--raised:#f8f7fb;--ink:#18181b;--mu:#6b6577;--hair:#ececf1;--vi:#7c3aed;--vt:#6d28d9;width:1440px;height:700px;overflow:hidden;padding:40px;display:grid;grid-template-columns:minmax(0,.8fr) minmax(0,1.7fr);gap:28px;align-content:start">
+<div style="display:flex;flex-direction:column;gap:20px">
+<section class="card" aria-labelledby="f"><h2 id="f">Focus order and keyboard</h2>
+<ol><li>Skip to main content (shell default), then the view switch (Waiting on me, Assigned to others, All notifications). On a phone the three views sit in one row that scrolls sideways.</li><li>Filters, each a toggle button with its pressed state announced.</li><li>Each venture group is a heading; each case row is one link, Open. Up and Down arrows move between rows; Enter opens.</li><li>In the case: change notice, diff table, then Decide, Return, Reassign. Escape goes back to the inbox at the same row.</li><li>Disabled actions stay focusable and read their reason (aria-describedby).</li></ol></section>
+<section class="card" aria-labelledby="s"><h2 id="s">Screen-reader feedback</h2>
+<ul><li>Opening a stale link: "This case changed since the notification. You are seeing revision 4." (polite).</li><li>Decision recorded: "Decision recorded. Waiting for it to take effect." (polite). Effect confirmed: "Accepted shortlist delivered to [Founder A]." (polite).</li><li>Someone else decided first, or a send failed: announced as an alert.</li><li>Records read as words, never colour: "Read. Not decided. No effect yet."</li><li>Returning to the list on a phone: "Back at [case name], 1 of 4."</li></ul></section>
+</div>
+<section class="card" aria-labelledby="c"><h2 id="c">Missing data contracts</h2>
+<table><thead><tr><th scope="col">Contract</th><th scope="col">Carries</th><th scope="col">On main</th><th scope="col" style="white-space:nowrap">Used on</th></tr></thead><tbody>
+<tr><td><b>Inbox item</b></td><td>Scoped target (case id, venture), evidence revision at send and now, responsibility, due instant, waiting party, correlation ID</td><td><span class="mk">◇ new</span></td><td>NRD-01, 05, 06</td></tr>
+<tr><td><b>Five records</b></td><td>Delivered, read, assigned, decided and effect confirmed as separate D1 events, each with time and actor</td><td>Read: <span class="mo">notifications_inbox.read_at</span> (per notification, not per case). Delivered: <span class="mo">email_send_log</span>, email only. Assigned, decided, effect: <span class="mk">◇ new</span></td><td>NRD-01 to 06</td></tr>
+<tr><td><b>Unreadable</b></td><td>The inbox could not be read; never shown as empty</td><td>Reused: <span class="mo">notifications_unreadable</span> refusal</td><td>NRD-04, 06</td></tr>
+<tr><td><b>Case diff</b></td><td>Added, removed, changed and unchanged entries between two revisions, only what the viewer may see</td><td><span class="mk">◇ new</span></td><td>NRD-02, 05</td></tr>
+<tr><td><b>Decision</b></td><td>Revision, decision (decide, return, reassign), idempotent correlation ID; one accepted transition; the winner when two collide</td><td><span class="mk">◇ new</span></td><td>NRD-02, 03</td></tr>
+<tr><td><b>Effect</b></td><td>Pending, confirmed or not applied, with retry</td><td><span class="mk">◇ new</span></td><td>NRD-03, 05</td></tr>
+<tr><td><b>Deep link</b></td><td>Current permitted case for an old link, its revision and state, or no access</td><td><span class="mk">◇ new</span></td><td>NRD-03</td></tr>
+<tr><td><b>Suppression</b></td><td>Reassigned or access revoked: actions removed from the old notification</td><td><span class="mk">◇ new</span></td><td>NRD-03, 04</td></tr>
+<tr><td><b>Reminder</b></td><td>Policy, window, quiet hours, timezone, idempotent queued job; duplicates merged</td><td><span class="mk">◇ new</span></td><td>NRD-01, 04</td></tr>
+</tbody></table>
+<p class="mu" style="margin:0;font-size:12px">Depends on #10613 (decision packet). Coordinate with #10476 (notification inbox), #10429, #10104, #3723 and #7512. Records are fictional.</p>
+</section>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":700}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

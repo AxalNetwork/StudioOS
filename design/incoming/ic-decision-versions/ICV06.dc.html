@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Decision versions states</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:var(--vt,#6d28d9);text-decoration:none}a:hover{color:var(--vt,#5b21b6);text-decoration:underline}
+*{box-sizing:border-box}
+h1,h2,h3,p,ol,ul,dl,dd,blockquote{margin:0;padding:0}
+ol,ul{list-style:none}
+button{font-family:inherit;cursor:pointer}
+:focus-visible{outline:2px solid var(--ring,#7c3aed);outline-offset:2px}
+</style>
+</helmet>
+<div style="{{ root }}">
+<div style="display:grid;grid-template-columns:212px minmax(0,1fr) 44px;height:100%">
+<aside aria-label="Workspace" style="background:var(--card);border-right:1px solid var(--hair);padding:12px 0;display:flex;flex-direction:column;gap:2px">
+<div style="padding:4px 16px 10px;display:flex;align-items:center;gap:8px;font-weight:800;font-size:14px"><span aria-hidden="true" style="width:20px;height:20px;border-radius:6px;background:#7c3aed"></span>Axal VC</div>
+<button type="button" aria-label="Company: [Northwind Ventures]" style="margin:2px 12px 12px;display:flex;align-items:center;gap:8px;min-height:40px;padding:0 10px;border:1px solid var(--hair2);border-radius:9px;background:var(--card);color:var(--ink);font:700 12px var(--sg);text-align:left;white-space:nowrap"><span aria-hidden="true" style="width:20px;height:20px;border-radius:6px;background:#0f766e;flex:none"></span>[Northwind Ventures]<span aria-hidden="true" style="margin-left:auto;color:var(--mu)">▾</span></button>
+<nav aria-label="Investor" style="display:flex;flex-direction:column;gap:2px">
+<a href="https://axal.vc/studio" style="display:flex;align-items:center;min-height:34px;padding:0 12px;margin:0 8px;border-radius:9px;font-size:13px;font-weight:600;color:var(--ink)">Studio</a>
+<a href="https://axal.vc/spinout-lab" style="display:flex;align-items:center;min-height:34px;padding:0 12px;margin:0 8px;border-radius:9px;font-size:13px;font-weight:600;color:var(--ink)">Spin-Out Lab</a>
+<a href="{{ L.main }}" aria-current="page" style="display:flex;align-items:center;min-height:34px;padding:0 12px;margin:0 8px;border-radius:9px;font-size:13px;font-weight:800;color:var(--vt);background:var(--lav)">Deals</a>
+<a href="https://axal.vc/portfolio" style="display:flex;align-items:center;min-height:34px;padding:0 12px;margin:0 8px;border-radius:9px;font-size:13px;font-weight:600;color:var(--ink)">Portfolio</a>
+<a href="https://axal.vc/spinout-lab/investor-workspace" style="display:flex;align-items:center;min-height:34px;padding:0 12px;margin:0 8px;border-radius:9px;font-size:13px;font-weight:600;color:var(--ink)">Axal VC Fund</a>
+<a href="https://axal.vc/funds" style="display:flex;align-items:center;min-height:34px;padding:0 12px;margin:0 8px;border-radius:9px;font-size:13px;font-weight:600;color:var(--ink)">Fund</a>
+<a href="https://axal.vc/network" style="display:flex;align-items:center;min-height:34px;padding:0 12px;margin:0 8px;border-radius:9px;font-size:13px;font-weight:600;color:var(--ink)">Network</a>
+<a href="https://axal.vc/research" style="display:flex;align-items:center;min-height:34px;padding:0 12px;margin:0 8px;border-radius:9px;font-size:13px;font-weight:600;color:var(--ink)">Research</a>
+<a href="https://axal.vc/trust/me" style="display:flex;align-items:center;min-height:34px;padding:0 12px;margin:0 8px;border-radius:9px;font-size:13px;font-weight:600;color:var(--ink)">Trust</a>
+</nav>
+</aside>
+<div style="min-width:0;display:flex;flex-direction:column">
+<header style="height:52px;flex:none;border-bottom:1px solid var(--hair);background:var(--card);display:flex;align-items:center;justify-content:space-between;padding:0 30px">
+<label style="display:flex;align-items:center;gap:8px;min-height:32px;padding:0 12px;border:1px solid var(--hair2);border-radius:7px;width:300px;color:var(--mu);font-size:12.5px"><span aria-hidden="true">⌕</span><span style="position:absolute;left:-9999px">Search StudioOS</span><input type="search" placeholder="Search StudioOS" style="border:0;background:transparent;color:var(--ink);font:500 12.5px var(--sg);width:100%"></label>
+<div style="display:flex;align-items:center;gap:12px"><button type="button" aria-label="Notifications" style="display:grid;place-items:center;width:34px;height:34px;border-radius:9px;border:1px solid var(--hair2);background:var(--card);color:var(--ink);padding:0"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"></path><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"></path></svg></button><button type="button" aria-label="Account menu, [Name A]" aria-haspopup="menu" style="display:grid;place-items:center;width:32px;height:32px;border-radius:999px;border:0;background:var(--lav);color:var(--vt);font:700 10px var(--mo)">NA</button></div>
+</header>
+<main style="padding:20px 30px 32px;display:flex;flex-direction:column;gap:16px;min-width:0">
+<nav aria-label="Breadcrumb" style="display:flex;gap:6px;align-items:center;font:600 12px var(--sg);color:var(--mu)"><a href="https://axal.vc/deals" style="color:var(--mu)">Deals</a><span aria-hidden="true">›</span><a href="https://axal.vc/deals/commit" style="color:var(--mu)">Commit</a><span aria-hidden="true">›</span><span aria-current="page" style="color:var(--ink);font-weight:700">[Acme Robotics] · Seed</span></nav>
+<header style="display:flex;flex-direction:column;gap:4px"><h1 style="font-size:24px;font-weight:800;letter-spacing:-.02em">States of the revision history and meetings</h1><p style="font-size:13px;color:var(--mu)">Each state has its own word and its own glyph or border. The record’s header and breadcrumb stay in every one.</p></header>
+<div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;align-items:stretch">
+<section aria-labelledby="s1" style="background:var(--card);border:1px solid var(--hair);border-radius:12px;padding:16px 18px;display:flex;flex-direction:column;gap:10px">
+<span style="font:700 10px var(--mo);letter-spacing:.07em;text-transform:uppercase;color:var(--mu)">Loading</span>
+<h2 id="s1" style="font-size:15px;font-weight:800">Revision history</h2>
+<p role="status" aria-live="polite" style="font-size:12.5px;color:var(--mu)">Reading the revision history…</p>
+<span aria-hidden="true" style="display:block;height:12px;width:70%;border-radius:6px;background:var(--skel)"></span><span aria-hidden="true" style="display:block;height:12px;width:90%;border-radius:6px;background:var(--skel)"></span><span aria-hidden="true" style="display:block;height:12px;width:55%;border-radius:6px;background:var(--skel)"></span>
+</section>
+<section aria-labelledby="s2" style="background:var(--card);border:1px solid var(--hair);border-radius:12px;padding:16px 18px;display:flex;flex-direction:column;gap:10px">
+<span style="font:700 10px var(--mo);letter-spacing:.07em;text-transform:uppercase;color:var(--mu)">Empty · never amended · author view</span>
+<h2 id="s2" style="font-size:15px;font-weight:800">Revision history</h2>
+<p style="font-size:12.5px"><b style="font-family:var(--mo)">1</b> version. This decision was decided Invest on 14 Nov and has not been amended.</p>
+<a href="{{ L.amend }}" style="align-self:flex-start;display:inline-flex;align-items:center;min-height:36px;padding:0 14px;border-radius:9px;border:1px solid var(--hair2);background:var(--card);color:var(--ink);font:700 12.5px var(--sg)">Amend decision…</a>
+</section>
+<section aria-labelledby="s3" style="background:var(--card);border:1px solid var(--hair);border-radius:12px;padding:16px 18px;display:flex;flex-direction:column;gap:10px">
+<span style="font:700 10px var(--mo);letter-spacing:.07em;text-transform:uppercase;color:var(--mu)">Unavailable · the read failed</span>
+<h2 id="s3" style="font-size:15px;font-weight:800">Revision history</h2>
+<span style="align-self:flex-start;display:inline-flex;gap:5px;align-items:center;padding:1px 9px;border-radius:6px;border:1.5px dashed var(--neg);color:var(--neg);font:700 11.5px var(--sg)"><span aria-hidden="true">!</span>Unavailable</span>
+<p role="alert" style="font-size:12.5px;line-height:1.5">The revision history could not be read. Nothing is known either way: this does not say the decision was never amended.</p>
+<button type="button" style="align-self:flex-start;min-height:36px;padding:0 14px;border-radius:9px;border:1px solid var(--hair2);background:var(--card);color:var(--ink);font:700 12.5px var(--sg)"><span aria-hidden="true">↻</span> Try again</button>
+</section>
+<section aria-labelledby="s4" style="background:var(--card);border:1px solid var(--hair);border-radius:12px;padding:16px 18px;display:flex;flex-direction:column;gap:10px">
+<span style="font:700 10px var(--mo);letter-spacing:.07em;text-transform:uppercase;color:var(--mu)">Denied · [Name B], a member who did not open it</span>
+<h2 id="s4" style="font-size:15px;font-weight:800">Amend decision</h2>
+<span style="align-self:flex-start;display:inline-flex;gap:5px;align-items:center;padding:1px 9px;border-radius:6px;border:1.5px solid var(--ink);font:700 11.5px var(--sg)"><span aria-hidden="true">⊘</span>Refused</span>
+<p style="font-size:12.5px;line-height:1.5">Only the person who opened this record, or an Admin, can amend it. You can read every version and its ballots.</p>
+<a href="{{ L.main }}" style="font:700 12.5px var(--sg)">Read the revision history →</a>
+</section>
+<section aria-labelledby="s5" style="background:var(--card);border:1px solid var(--hair);border-radius:12px;padding:16px 18px;display:flex;flex-direction:column;gap:10px">
+<span style="font:700 10px var(--mo);letter-spacing:.07em;text-transform:uppercase;color:var(--mu)">Amend sheet · reason empty</span>
+<label for="s5r" id="s5" style="font-size:12.5px;font-weight:700">Reason for amending <span style="font-weight:500;color:var(--mu)">· required</span></label>
+<textarea id="s5r" rows="2" aria-required="true" aria-invalid="true" aria-describedby="s5e" style="width:100%;padding:8px 10px;border:1.5px solid var(--neg);border-radius:8px;background:var(--card);color:var(--ink);font:500 13px var(--sg);resize:none"></textarea>
+<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><button type="button" aria-disabled="true" aria-describedby="s5e" style="min-height:36px;padding:0 14px;border-radius:9px;border:1.5px dashed var(--hair2);background:var(--raised);color:var(--mu);font:700 12.5px var(--sg);cursor:default">Amend decision</button><span id="s5e" style="display:inline-flex;gap:6px;align-items:center;font:600 12.5px var(--sg);color:var(--neg)"><span aria-hidden="true" style="display:inline-grid;place-items:center;width:16px;height:16px;border-radius:999px;background:var(--neg);color:var(--card);font-size:10px">!</span>Write the reason to amend.</span></div>
+</section>
+<section aria-labelledby="s6" style="background:var(--card);border:1px solid var(--hair);border-radius:12px;padding:16px 18px;display:flex;flex-direction:column;gap:10px">
+<span style="font:700 10px var(--mo);letter-spacing:.07em;text-transform:uppercase;color:var(--mu)">Refused by the platform · no reason sent</span>
+<h2 id="s6" style="font-size:15px;font-weight:800">Amend decision</h2>
+<div role="alert" style="display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border-radius:10px;background:var(--negBg);border:1px solid var(--negE);font-size:12.5px;line-height:1.5"><span aria-hidden="true" style="display:grid;place-items:center;width:18px;height:18px;border-radius:999px;background:var(--neg);color:var(--card);font:800 11px var(--sg);flex:none">✕</span><span>An amendment needs a reason. Nothing was changed: version 1 stays as it was.</span></div>
+<span style="align-self:flex-start;display:inline-flex;gap:4px;padding:0 7px;border-radius:999px;border:1px dashed #a78bfa;font:700 10px var(--mo);letter-spacing:.05em;color:var(--vt);background:var(--lav)">◇ REFUSAL CODE · #10465</span>
+</section>
+<section aria-labelledby="s7" style="background:var(--card);border:1px solid var(--hair);border-radius:12px;padding:16px 18px;display:flex;flex-direction:column;gap:10px">
+<span style="font:700 10px var(--mo);letter-spacing:.07em;text-transform:uppercase;color:var(--mu)">Saving and save failed</span>
+<h2 id="s7" style="font-size:15px;font-weight:800">Amend decision</h2>
+<p role="status" style="font-size:12.5px;color:var(--mu)">Saving the amendment… the sheet stays open.</p>
+<div role="alert" style="display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border-radius:10px;background:var(--raised);border:1.5px dashed var(--neg);font-size:12.5px;line-height:1.5"><span aria-hidden="true" style="font-weight:800;color:var(--neg)">!</span><span>The amendment was not saved. Your reason is kept. Version 1 is unchanged.</span></div>
+<button type="button" style="align-self:flex-start;min-height:36px;padding:0 14px;border-radius:9px;border:1px solid var(--hair2);background:var(--card);color:var(--ink);font:700 12.5px var(--sg)"><span aria-hidden="true">↻</span> Try again</button>
+</section>
+<section aria-labelledby="s8" style="background:var(--card);border:1px solid var(--hair);border-radius:12px;padding:16px 18px;display:flex;flex-direction:column;gap:10px">
+<span style="font:700 10px var(--mo);letter-spacing:.07em;text-transform:uppercase;color:var(--mu)">Later meetings · zero, and unavailable</span>
+<h2 id="s8" style="font-size:15px;font-weight:800">Later meetings for this deal</h2>
+<p style="font-size:12.5px"><b style="font-family:var(--mo)">0</b> later meetings for this deal.</p>
+<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding-top:10px;border-top:1px solid var(--hair)"><span style="display:inline-flex;gap:5px;align-items:center;padding:1px 9px;border-radius:6px;border:1.5px dashed var(--neg);color:var(--neg);font:700 11.5px var(--sg)"><span aria-hidden="true">!</span>Unavailable</span><span style="font-size:12.5px">The deal’s meetings could not be read.</span><button type="button" style="min-height:32px;padding:0 12px;border-radius:9px;border:1px solid var(--hair2);background:var(--card);color:var(--ink);font:700 12px var(--sg)"><span aria-hidden="true">↻</span> Try again</button></div>
+</section>
+<section aria-labelledby="s9" style="background:var(--card);border:1px solid var(--hair);border-radius:12px;padding:16px 18px;display:flex;flex-direction:column;gap:10px">
+<span style="font:700 10px var(--mo);letter-spacing:.07em;text-transform:uppercase;color:var(--mu)">Meeting · not linked</span>
+<h2 id="s9" style="font-size:15px;font-weight:800">Meeting this decision was taken in</h2>
+<span style="align-self:flex-start;display:inline-flex;align-items:center;gap:5px;padding:1px 9px;border-radius:6px;border:1.5px solid var(--hair2);border-right-style:dashed;font:700 11.5px var(--sg)"><svg aria-hidden="true" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M9 17H7A5 5 0 0 1 7 7h2"></path><path d="M15 7h2a5 5 0 0 1 4 8"></path><path d="M3 3l18 18"></path></svg>Not linked</span>
+<p style="font-size:12.5px">No IC meeting is linked. A decision recorded before meetings were stored reads like this until someone links one.</p>
+<a href="{{ L.older }}" style="font:700 12.5px var(--sg)">See the older record →</a>
+</section>
+<section aria-labelledby="s10" style="background:var(--card);border:1px solid var(--hair);border-radius:12px;padding:16px 18px;display:flex;flex-direction:column;gap:10px">
+<span style="font:700 10px var(--mo);letter-spacing:.07em;text-transform:uppercase;color:var(--mu)">Ballots on version 1 · unreadable</span>
+<h2 id="s10" style="font-size:15px;font-weight:800">Ballots on version 1</h2>
+<span style="align-self:flex-start;display:inline-flex;gap:5px;align-items:center;padding:1px 9px;border-radius:6px;border:3px double var(--neg);color:var(--neg);font:700 11.5px var(--sg)"><span aria-hidden="true">≠</span>Unreadable</span>
+<p role="alert" style="font-size:12.5px;line-height:1.5">The stored ballots for version 1 could not be read. The version’s date and outcome are still shown.</p>
+<button type="button" style="align-self:flex-start;min-height:36px;padding:0 14px;border-radius:9px;border:1px solid var(--hair2);background:var(--card);color:var(--ink);font:700 12.5px var(--sg)"><span aria-hidden="true">↻</span> Try again</button>
+</section>
+<section aria-labelledby="lg" style="grid-column:span 2;background:var(--card);border:1px solid var(--hair);border-radius:12px;padding:14px 18px;display:flex;flex-direction:column;gap:10px">
+<h2 id="lg" style="font-size:14px;font-weight:800">One vocabulary on every board</h2>
+<ul style="display:flex;gap:10px 22px;flex-wrap:wrap;font-size:12px;align-items:center">
+<li style="display:flex;gap:7px;align-items:center"><b style="font:700 14px var(--mo)">0</b>Zero · counted, none</li>
+<li style="display:flex;gap:7px;align-items:center"><span style="display:inline-flex;gap:5px;padding:1px 9px;border-radius:6px;border:1.5px dotted var(--hair2);color:var(--mu);font:600 11.5px var(--sg);font-style:italic"><span aria-hidden="true">—</span>Not recorded</span>no value stored</li>
+<li style="display:flex;gap:7px;align-items:center"><span style="display:inline-flex;gap:5px;padding:1px 9px;border-radius:6px;border:1.5px solid var(--hair2);border-right-style:dashed;align-items:center;font:700 11.5px var(--sg)"><svg aria-hidden="true" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M9 17H7A5 5 0 0 1 7 7h2"></path><path d="M15 7h2a5 5 0 0 1 4 8"></path><path d="M3 3l18 18"></path></svg>Not linked</span>no meeting stored</li>
+<li style="display:flex;gap:7px;align-items:center"><span style="display:inline-flex;gap:5px;padding:1px 9px;border-radius:6px;border:1.5px dashed var(--neg);color:var(--neg);font:700 11.5px var(--sg)"><span aria-hidden="true">!</span>Unavailable</span>read failed</li>
+<li style="display:flex;gap:7px;align-items:center"><span style="display:inline-flex;gap:5px;padding:1px 9px;border-radius:6px;border:3px double var(--neg);color:var(--neg);font:700 11.5px var(--sg)"><span aria-hidden="true">≠</span>Unreadable</span>stored ballots could not be parsed</li>
+<li style="display:flex;gap:7px;align-items:center"><span style="display:inline-flex;gap:5px;padding:1px 9px;border-radius:6px;border:1.5px solid var(--ink);font:700 11.5px var(--sg)"><span aria-hidden="true">⊘</span>Refused</span>denied</li>
+<li style="display:flex;gap:7px;align-items:center"><span style="display:inline-flex;gap:5px;padding:1px 9px;border-radius:999px;border:1px solid var(--lavE);background:var(--lav);color:var(--vt);font:700 11.5px var(--sg)"><span aria-hidden="true">⧗</span>Awaiting review</span></li>
+<li style="display:flex;gap:7px;align-items:center"><span style="display:inline-flex;gap:5px;padding:1px 9px;border-radius:999px;border:1.5px solid var(--ink);font:700 11.5px var(--sg)"><svg aria-hidden="true" width="11" height="11" viewBox="0 0 12 12"><rect x="2.5" y="5.5" width="7" height="5" rx="1" fill="currentColor"></rect><path d="M4 5.5V4a2 2 0 0 1 4 0v1.5" fill="none" stroke="currentColor" stroke-width="1.4"></path></svg>Closed</span></li>
+</ul>
+</section>
+</div>
+</main>
+</div>
+<aside aria-label="Eadwyn" style="border-left:1px solid var(--hair);background:var(--card);display:flex;flex-direction:column;align-items:center;gap:12px;padding:16px 0"><button type="button" aria-label="Open Eadwyn: ask about this decision" aria-expanded="false" style="display:grid;place-items:center;width:28px;height:28px;border-radius:9px;background:#7c3aed;color:#fff;font-weight:800;font-size:13px;border:0;padding:0">E</button><span aria-hidden="true" style="writing-mode:vertical-rl;transform:rotate(180deg);font:700 10px var(--mo);letter-spacing:.07em;text-transform:uppercase;color:var(--mu)">Ask</span></aside>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["light","dark"],"default":"light"},"$preview":{"width":1440,"height":1100}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const dk = this.props.theme === 'dark';
+    const base = "position:relative;overflow:hidden;font-family:var(--sg);background:var(--bg);color:var(--ink);font-size:13px;line-height:1.45;font-variant-numeric:tabular-nums;-webkit-font-smoothing:antialiased;--sg:'Space Grotesk',system-ui,sans-serif;--mo:'Roboto Mono',ui-monospace,monospace;";
+    const lt = '--bg:#f4f3f7;--card:#ffffff;--raised:#f8f7fb;--ink:#18181b;--mu:#6b6577;--hair:#ececf1;--hair2:#d6d3df;--vt:#6d28d9;--lav:#f4f0fe;--lavE:#ddd2fb;--pos:#047857;--posBg:#ecfdf5;--posE:#a7f3d0;--neg:#b91c1c;--negBg:#fef2f2;--negE:#fecaca;--amT:#92400e;--amBg:#fffbeb;--amE:#fcd34d;--dim:rgba(24,24,27,.42);--skel:#e4e2ea;';
+    const dt = '--bg:#0b1220;--card:#111827;--raised:#1f2937;--ink:#e5e7eb;--mu:#9ca3af;--hair:#374151;--hair2:#4b5563;--vt:#c4b5fd;--lav:rgba(167,139,250,.14);--lavE:rgba(167,139,250,.45);--pos:#34d399;--posBg:rgba(52,211,153,.1);--posE:rgba(52,211,153,.4);--neg:#f87171;--negBg:rgba(248,113,113,.1);--negE:rgba(248,113,113,.45);--amT:#fcd34d;--amBg:rgba(245,158,11,.1);--amE:rgba(245,158,11,.5);--dim:rgba(3,7,18,.66);--skel:#273244;--ring:#a78bfa;color-scheme:dark;';
+    const s = dk ? '-dark' : '';
+    return {
+      root: 'width:1440px;height:1100px;' + base + (dk ? dt : lt),
+      L: { main: dk ? 'ICV01-dark.dc.html' : 'Main.dc.html', amend: 'ICV03' + s + '.dc.html', older: 'ICV05' + s + '.dc.html' }
+    };
+  }
+}
+</script>
+</body>
+</html>

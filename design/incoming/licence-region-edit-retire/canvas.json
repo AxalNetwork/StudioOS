@@ -1,0 +1,290 @@
+{
+  "v": 3,
+  "createdOnFiles": {
+    "v": 1,
+    "at": "2026-12-18T23:38:08Z"
+  },
+  "title": "HQ › Licences: region edit and retire in the picker, showing the recorded author and date (#10092)",
+  "launch": {
+    "view": "canvas"
+  },
+  "pages": [],
+  "boards": {
+    "Main.dc.html": {
+      "x": 0,
+      "y": 0,
+      "w": 1440,
+      "h": 840,
+      "title": "RGE01 · Named regions picker · recorder and row actions · 1440 light",
+      "is_interactive": true
+    },
+    "Edit.dc.html": {
+      "x": 1520,
+      "y": 0,
+      "w": 1440,
+      "h": 840,
+      "title": "RGE02 · Edit region sheet · 1440 light",
+      "is_interactive": true
+    },
+    "Retire.dc.html": {
+      "x": 3040,
+      "y": 0,
+      "w": 1440,
+      "h": 840,
+      "title": "RGE03 · Retire region confirmation · 1440 light",
+      "is_interactive": true
+    },
+    "Conflict.dc.html": {
+      "x": 4560,
+      "y": 0,
+      "w": 1440,
+      "h": 840,
+      "title": "RGE04 · Version conflict · Reapply or Discard · 1440 light",
+      "is_interactive": true
+    },
+    "Retired.dc.html": {
+      "x": 6080,
+      "y": 0,
+      "w": 1440,
+      "h": 840,
+      "title": "RGE05 · Retired meanwhile · no Reapply · 1440 light",
+      "is_interactive": true
+    },
+    "MainDark.dc.html": {
+      "x": 0,
+      "y": 960,
+      "w": 1440,
+      "h": 840,
+      "title": "RGE01D · Named regions picker · 1440 dark",
+      "is_interactive": true
+    },
+    "EditDark.dc.html": {
+      "x": 1520,
+      "y": 960,
+      "w": 1440,
+      "h": 840,
+      "title": "RGE02D · Edit region sheet · 1440 dark",
+      "is_interactive": true
+    },
+    "RetireDark.dc.html": {
+      "x": 3040,
+      "y": 960,
+      "w": 1440,
+      "h": 840,
+      "title": "RGE03D · Retire region confirmation · 1440 dark",
+      "is_interactive": true
+    },
+    "ConflictDark.dc.html": {
+      "x": 4560,
+      "y": 960,
+      "w": 1440,
+      "h": 840,
+      "title": "RGE04D · Version conflict · 1440 dark",
+      "is_interactive": true
+    },
+    "RetiredDark.dc.html": {
+      "x": 6080,
+      "y": 960,
+      "w": 1440,
+      "h": 840,
+      "title": "RGE05D · Retired meanwhile · 1440 dark",
+      "is_interactive": true
+    },
+    "Outcomes.dc.html": {
+      "x": 0,
+      "y": 1920,
+      "w": 1400,
+      "h": 820,
+      "title": "RGE06 · Edit and retire outcomes · light",
+      "is_interactive": true
+    },
+    "OutcomesDark.dc.html": {
+      "x": 1480,
+      "y": 1920,
+      "w": 1400,
+      "h": 820,
+      "title": "RGE06D · Edit and retire outcomes · dark",
+      "is_interactive": true
+    },
+    "States.dc.html": {
+      "x": 2960,
+      "y": 1920,
+      "w": 1400,
+      "h": 660,
+      "title": "RGE07 · Picker states and state words · light",
+      "is_interactive": true
+    },
+    "StatesDark.dc.html": {
+      "x": 4440,
+      "y": 1920,
+      "w": 1400,
+      "h": 660,
+      "title": "RGE07D · Picker states and state words · dark",
+      "is_interactive": true
+    },
+    "PhoneReadOnly.dc.html": {
+      "x": 0,
+      "y": 3100,
+      "w": 390,
+      "h": 844,
+      "title": "RGE08 · 390 · Terms read-only (L71E kept) · light",
+      "is_interactive": true
+    },
+    "PhoneList.dc.html": {
+      "x": 470,
+      "y": 3100,
+      "w": 390,
+      "h": 844,
+      "title": "RGE09 · 390 · Variation B · regions with row actions · light",
+      "is_interactive": true
+    },
+    "PhoneEdit.dc.html": {
+      "x": 940,
+      "y": 3100,
+      "w": 390,
+      "h": 844,
+      "title": "RGE10 · 390 · Variation B · edit sheet · light",
+      "is_interactive": true
+    },
+    "PhoneRetire.dc.html": {
+      "x": 1410,
+      "y": 3100,
+      "w": 390,
+      "h": 844,
+      "title": "RGE11 · 390 · Variation B · retire sheet · light",
+      "is_interactive": true
+    },
+    "PhoneConflict.dc.html": {
+      "x": 1880,
+      "y": 3100,
+      "w": 390,
+      "h": 844,
+      "title": "RGE12 · 390 · Variation B · conflict · light",
+      "is_interactive": true
+    },
+    "PhoneStates.dc.html": {
+      "x": 2350,
+      "y": 3100,
+      "w": 390,
+      "h": 844,
+      "title": "RGE15 · 390 · Read-only card and variation B states · light",
+      "is_interactive": true
+    },
+    "PhoneReadOnlyDark.dc.html": {
+      "x": 0,
+      "y": 4064,
+      "w": 390,
+      "h": 844,
+      "title": "RGE08D · 390 · Terms read-only · dark",
+      "is_interactive": true
+    },
+    "PhoneListDark.dc.html": {
+      "x": 470,
+      "y": 4064,
+      "w": 390,
+      "h": 844,
+      "title": "RGE09D · 390 · Variation B · regions · dark",
+      "is_interactive": true
+    },
+    "PhoneEditDark.dc.html": {
+      "x": 940,
+      "y": 4064,
+      "w": 390,
+      "h": 844,
+      "title": "RGE10D · 390 · Variation B · edit sheet · dark",
+      "is_interactive": true
+    },
+    "PhoneRetireDark.dc.html": {
+      "x": 1410,
+      "y": 4064,
+      "w": 390,
+      "h": 844,
+      "title": "RGE11D · 390 · Variation B · retire sheet · dark",
+      "is_interactive": true
+    },
+    "PhoneConflictDark.dc.html": {
+      "x": 1880,
+      "y": 4064,
+      "w": 390,
+      "h": 844,
+      "title": "RGE12D · 390 · Variation B · conflict · dark",
+      "is_interactive": true
+    },
+    "PhoneStatesDark.dc.html": {
+      "x": 2350,
+      "y": 4064,
+      "w": 390,
+      "h": 844,
+      "title": "RGE15D · 390 · states · dark",
+      "is_interactive": true
+    },
+    "Access.dc.html": {
+      "x": 0,
+      "y": 5260,
+      "w": 1200,
+      "h": 1180,
+      "title": "RGE13 · Keyboard order, focus and announcements"
+    },
+    "Handoff.dc.html": {
+      "x": 1280,
+      "y": 5260,
+      "w": 1200,
+      "h": 1080,
+      "title": "RGE14 · Backend fit, owner questions and handoff"
+    }
+  },
+  "order": [
+    "Main.dc.html",
+    "Edit.dc.html",
+    "Retire.dc.html",
+    "Conflict.dc.html",
+    "Retired.dc.html",
+    "MainDark.dc.html",
+    "EditDark.dc.html",
+    "RetireDark.dc.html",
+    "ConflictDark.dc.html",
+    "RetiredDark.dc.html",
+    "Outcomes.dc.html",
+    "OutcomesDark.dc.html",
+    "States.dc.html",
+    "StatesDark.dc.html",
+    "PhoneReadOnly.dc.html",
+    "PhoneList.dc.html",
+    "PhoneEdit.dc.html",
+    "PhoneRetire.dc.html",
+    "PhoneConflict.dc.html",
+    "PhoneStates.dc.html",
+    "PhoneReadOnlyDark.dc.html",
+    "PhoneListDark.dc.html",
+    "PhoneEditDark.dc.html",
+    "PhoneRetireDark.dc.html",
+    "PhoneConflictDark.dc.html",
+    "PhoneStatesDark.dc.html",
+    "Access.dc.html",
+    "Handoff.dc.html"
+  ],
+  "notes": {
+    "t1": {
+      "x": 0,
+      "y": -320,
+      "text": "1440 · edit and retire a named region · light, then dark",
+      "kind": "title1",
+      "maxW": 7520
+    },
+    "t2": {
+      "x": 0,
+      "y": 2800,
+      "text": "390 · L71E stays read-only (A) · phone editing is unapproved variation B",
+      "kind": "title1",
+      "maxW": 2740
+    },
+    "t3": {
+      "x": 0,
+      "y": 4960,
+      "text": "Keyboard, announcements and handoff",
+      "kind": "title1",
+      "maxW": 2480
+    }
+  },
+  "designSystems": []
+}

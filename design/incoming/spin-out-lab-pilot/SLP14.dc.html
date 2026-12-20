@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Phone · audience preview and your decision</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:var(--vt)}a:hover{color:var(--ink)}
+.r{font-family:'Space Grotesk',system-ui,sans-serif;color:var(--ink);background:var(--bg);font-size:13px;line-height:1.45;box-sizing:border-box;overflow:hidden;font-variant-numeric:tabular-nums}.r *{box-sizing:border-box}.r h1,.r h2,.r h3,.r p,.r ul,.r ol{margin:0;padding:0}.r ul,.r ol{list-style:none}
+.mo{font-family:'Roboto Mono',monospace}.mu{color:var(--mu)}
+.eye{font:700 10.5px 'Roboto Mono',monospace;letter-spacing:.08em;text-transform:uppercase;color:var(--mu)}
+.btn{display:flex;align-items:center;justify-content:center;gap:6px;min-height:44px;padding:0 14px;border-radius:10px;border:1px solid var(--hair2);background:var(--card);color:var(--ink);font:700 13.5px 'Space Grotesk',sans-serif;text-decoration:none;cursor:pointer}
+.btn.p{background:var(--pb);border-color:var(--pb);color:#fff}
+.ib{width:44px;height:44px;border-radius:10px;border:1px solid var(--hair2);background:var(--card);color:var(--ink);display:grid;place-items:center;padding:0}
+.tg{display:inline-flex;align-items:center;gap:5px;padding:1px 8px;border-radius:999px;font-size:11px;font-weight:700;border:1px solid var(--hair2);white-space:nowrap;color:var(--ink);background:var(--card)}
+.tg.ok{color:var(--pos);background:var(--posBg);border-color:var(--posE)}.tg.am{color:var(--amT);background:var(--amBg);border-color:var(--amE)}.tg.v{color:var(--vt);background:var(--lav);border-color:var(--lavE)}.tg.dn{color:var(--mu);border-radius:4px;background:var(--raised)}
+.card{background:var(--card);border:1px solid var(--hair);border-radius:12px}
+.nt{display:flex;gap:10px;align-items:flex-start;padding:11px 13px;border-radius:10px;font-size:12.5px;border:1px solid var(--hair);background:var(--raised)}
+.opt{display:flex;gap:10px;align-items:center;min-height:48px;border:1px solid var(--hair2);border-radius:10px;padding:0 12px;cursor:pointer;font-weight:700}.opt input{margin:0;width:18px;height:18px;accent-color:var(--vi)}
+.fld{display:flex;flex-direction:column;gap:5px;font-size:12px;font-weight:700}.fld input,.fld select,.fld textarea{min-height:44px;border:1px solid var(--hair2);border-radius:10px;background:var(--card);color:var(--ink);font:500 13px 'Space Grotesk',sans-serif;padding:0 12px}.fld textarea{padding:10px 12px}
+.fq{font:700 10.5px 'Roboto Mono',monospace;color:var(--amT);background:var(--amBg);border:1.5px solid var(--amE);border-radius:6px;padding:1px 6px;white-space:nowrap}
+</style>
+</helmet>
+<div class="r" style="{{ root }}">
+<header style="height:60px;display:flex;align-items:center;justify-content:space-between;padding:0 12px;background:var(--card);border-bottom:1px solid var(--hair)">
+<div style="display:flex;align-items:center;gap:8px"><button type="button" class="ib" aria-label="Open menu" aria-expanded="false"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 7h16M4 12h16M4 17h16"></path></svg></button><b style="font-size:14px">Axal VC</b></div>
+<div style="display:flex;gap:6px"><button type="button" class="ib" aria-label="Notifications, 2 unread"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"></path><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"></path></svg></button><button type="button" class="ib" aria-label="Account: [Founder A]" style="border-radius:50%;border:0;background:var(--lav);color:var(--vt);font:800 11px 'Roboto Mono',monospace">FA</button></div>
+</header>
+<main style="padding:16px;display:flex;flex-direction:column;gap:14px">
+<nav aria-label="Breadcrumb" style="font-size:12.5px;display:flex;gap:6px"><a href="{{ L.cal }}">Your 30-day pilot</a><span aria-hidden="true" class="mu">/</span><b>Review</b></nav>
+<div style="display:flex;flex-direction:column;gap:4px"><span class="eye">Spin-Out Lab · [Venture A]</span><h1 style="font-size:21px;font-weight:800;letter-spacing:-.02em">Review 2 · your decision</h1><p class="mu" style="font-size:12.5px">Check what each audience sees, then decide. Nobody else’s decision changes yours.</p></div>
+<section class="card" aria-labelledby="ap" style="padding:12px 14px;display:flex;flex-direction:column;gap:10px">
+<h2 id="ap" style="font-size:14px;font-weight:800">Audience preview</h2>
+<div role="group" aria-label="Preview as" style="display:flex;gap:2px;padding:3px;border-radius:10px;background:var(--raised);border:1px solid var(--hair)"><button type="button" aria-pressed="true" style="min-height:44px;flex:1;border-radius:8px;border:1px solid var(--hair2);background:var(--card);color:var(--ink);font:700 13px 'Space Grotesk',sans-serif">Sponsor</button><button type="button" aria-pressed="false" style="min-height:44px;flex:1;border-radius:8px;border:0;background:transparent;color:var(--mu);font:600 13px 'Space Grotesk',sans-serif">Mentor</button><button type="button" aria-pressed="false" style="min-height:44px;flex:1;border-radius:8px;border:0;background:transparent;color:var(--mu);font:600 13px 'Space Grotesk',sans-serif">Reviewer</button></div>
+<p style="font-size:12.5px">As <b>[Sponsor S]</b> sees it: the 4 milestones you agreed on <span class="mo">[26 Feb]</span>, and nothing else.</p>
+<ol style="border:1px solid var(--hair);border-radius:10px">
+<li style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:11px 14px;border-bottom:1px solid var(--hair)"><span><b class="mo">M1</b> [Hypothesis and stop criteria]</span><span class="tg ok"><span aria-hidden="true">✓</span>Met</span></li>
+<li style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:11px 14px;border-bottom:1px solid var(--hair)"><span><b class="mo">M2</b> [Interview summary]</span><span class="tg dn"><span aria-hidden="true">⊘</span>Limited</span></li>
+<li style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:11px 14px;border-bottom:1px solid var(--hair)"><span><b class="mo">M3</b> [Landing and pricing tests]</span><span class="tg am"><span aria-hidden="true">◷</span>Late item</span></li>
+<li style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:11px 14px;border-bottom:1px solid var(--hair);border-bottom:0"><span><b class="mo">M4</b> Review packet <span class="mo">v2</span></span><span class="tg v"><span aria-hidden="true">◐</span>Open</span></li>
+</ol>
+<div class="nt"><span aria-hidden="true" style="font-weight:800">⊘</span><div><b>Evidence limitation.</b> You did not share [raw interview notes]. The sponsor sees this sentence, not the notes.</div></div>
+<p class="mu" style="font-size:12px"><b style="color:var(--ink)">Hidden from this audience:</b> mentor input, your budget notes, your decision until both are in, everything about [Venture B].</p>
+</section>
+<section class="card" aria-labelledby="yd" style="padding:12px 14px;display:flex;flex-direction:column;gap:10px">
+<h2 id="yd" style="font-size:14px;font-weight:800">Your decision · review 2</h2>
+<p class="mu" style="font-size:12px">Review 1: <b style="color:var(--ink)">Advance</b>, recorded <span class="mo">[29 Mar 16:20]</span>. It stays on the record.</p>
+<fieldset style="border:0;margin:0;padding:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px"><legend class="eye" style="margin-bottom:6px">Outcome</legend>
+<label class="opt"><input type="radio" name="f" checked><span aria-hidden="true">→</span>Advance</label>
+<label class="opt"><input type="radio" name="f"><span aria-hidden="true">⇄</span>Change</label>
+<label class="opt"><input type="radio" name="f"><span aria-hidden="true">‖</span>Pause</label>
+<label class="opt"><input type="radio" name="f"><span aria-hidden="true">■</span>Stop</label>
+</fieldset>
+<p class="mu" style="font-size:12px">Stop is a valid outcome.</p>
+<div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px"><label class="fld">Budget you ask for<input value="[$5,000]"></label><label class="fld">Next owner<select><option>[Founder A]</option></select></label></div>
+<label class="fld">By date<input value="[30 Apr]"></label>
+<label class="fld">Why<textarea rows="3">[Pricing test shows teams pay at the second tier.]</textarea></label>
+<div class="nt"><span aria-hidden="true" style="font-weight:800">i</span><div>Recording never incorporates, invests, graduates or spends. <span class="fq">⚑ Q2 · A</span> [Sponsor S] sees it once both of you have recorded review 2.</div></div>
+</section>
+<a class="btn p" href="{{ L.spon }}">Record decision for review 2</a>
+<a class="btn" href="{{ L.cal }}">Cancel</a>
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["light","dark"],"default":"light"},"$preview":{"width":390,"height":1480}}'>
+class Component extends DCLogic {
+renderVals() {
+const d = this.props.theme === 'dark';
+const T = d
+? { bg: '#0b1220', card: '#111827', raised: '#1f2937', ink: '#e5e7eb', mu: '#a1a8b3', hair: '#374151', hair2: '#4b5563', vi: '#a78bfa', vt: '#c4b5fd', lav: 'rgba(167,139,250,.14)', lavE: 'rgba(167,139,250,.45)', pos: '#34d399', posBg: 'rgba(52,211,153,.1)', posE: 'rgba(52,211,153,.45)', neg: '#f87171', negBg: 'rgba(248,113,113,.1)', negE: 'rgba(248,113,113,.5)', amT: '#fcd34d', amBg: 'rgba(245,158,11,.12)', amE: 'rgba(245,158,11,.55)', pb: '#6d28d9' }
+: { bg: '#f4f3f7', card: '#ffffff', raised: '#f8f7fb', ink: '#18181b', mu: '#5f5a6b', hair: '#e7e5ee', hair2: '#cfcbd9', vi: '#7c3aed', vt: '#6d28d9', lav: '#f3effe', lavE: '#ddd2fb', pos: '#047857', posBg: '#ecfdf5', posE: '#a7f3d0', neg: '#b91c1c', negBg: '#fef2f2', negE: '#fecaca', amT: '#92400e', amBg: '#fffbeb', amE: '#e0a82e', pb: '#6d28d9' };
+const v = Object.keys(T).map(k => '--' + k + ':' + T[k]).join(';');
+const p = d ? 'D' : 'SLP';
+return { root: v + ';width:390px;height:1480px', L: { cal: p + '10.dc.html', spon: p + '11.dc.html' } };
+}
+}
+</script>
+</body>
+</html>

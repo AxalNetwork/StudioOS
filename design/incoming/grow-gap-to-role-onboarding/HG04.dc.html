@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Two approvals, one invitation</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:var(--vt)}a:hover{color:var(--ink)}
+.r{font-family:'Space Grotesk',system-ui,sans-serif;color:var(--ink);background:var(--bg);font-size:13px;line-height:1.45;box-sizing:border-box;width:100%;height:100%;position:relative;overflow:hidden}.r *{box-sizing:border-box}
+.mo{font-family:'Roboto Mono',monospace;font-variant-numeric:tabular-nums}.mu{color:var(--mu)}.eye{font:700 10.5px 'Roboto Mono',monospace;letter-spacing:.08em;text-transform:uppercase;color:var(--mu)}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:32px;padding:0 13px;border-radius:9px;border:1px solid var(--hair2);background:var(--card);color:var(--ink);font:700 12.5px 'Space Grotesk',sans-serif;text-decoration:none;cursor:pointer;white-space:nowrap}.btn:hover{color:var(--ink)}
+.btn.p{background:#7c3aed;border-color:#7c3aed;color:#fff}.btn.t{background:transparent;border-color:transparent;color:var(--vt)}.btn.dis{background:var(--raised);border:1.5px dashed var(--mu);color:var(--mu);cursor:not-allowed}
+.tg{display:inline-flex;align-items:center;gap:5px;padding:1px 8px;border-radius:999px;font-size:11px;font-weight:700;border:1px solid var(--hair2);white-space:nowrap;background:var(--raised);color:var(--ink)}
+.tg.ok{color:var(--pos);background:var(--posBg);border-color:var(--posE)}.tg.gp{color:var(--neg);background:var(--negBg);border:1.5px solid var(--neg)}.tg.am{color:var(--amT);background:var(--amBg);border-color:var(--amE)}.tg.nr{background:transparent;color:var(--mu);border:1.5px dashed var(--mu);font-style:italic}
+.tg.ua{color:var(--neg);background:var(--negBg);border-color:var(--negE)}.tg.ur{border:3px double var(--ink);background:var(--card)}.tg.dn{border:1.5px solid var(--ink);background:var(--raised)}.tg.st{color:var(--amT);background:var(--amBg);border:1.5px dashed var(--amD)}.tg.pv{color:var(--vt);background:var(--lav);border-color:var(--lavE)}
+.nt{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border-radius:10px;font-size:12.5px;border:1px solid var(--hair);background:var(--raised)}.nt .ic{width:20px;height:20px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-weight:800;font-size:11px;flex:none;border:1.5px solid currentColor}.nt.am{background:var(--amBg);border-color:var(--amE);color:var(--amT)}.nt.rd{background:var(--negBg);border-color:var(--negE);color:var(--neg)}.nt.gr{background:var(--posBg);border-color:var(--posE);color:var(--pos)}
+.mk{font:700 10.5px 'Roboto Mono',monospace;color:var(--vt);border:1.5px dashed var(--vi);border-radius:6px;padding:1px 6px;white-space:nowrap}.q{font:700 10.5px 'Roboto Mono',monospace;color:var(--amT);background:var(--amBg);border:1.5px solid var(--amD);border-radius:6px;padding:1px 6px;white-space:nowrap}
+table{border-collapse:collapse;width:100%}th{text-align:left;font-size:11px;color:var(--mu);font-weight:700;padding:8px 12px;border-bottom:1px solid var(--hair);background:var(--raised);white-space:nowrap}td{padding:9px 12px;border-bottom:1px solid var(--hair);vertical-align:middle;font-size:12.5px}
+.card{background:var(--card);border:1px solid var(--hair);border-radius:12px}.nav a{display:flex;align-items:center;min-height:34px;padding:0 12px;border-radius:9px;color:var(--ink);text-decoration:none;font-weight:600}.nav a[aria-current]{background:var(--lav);color:var(--vt);font-weight:800}
+.tabs a{min-height:38px;display:inline-flex;align-items:center;font-weight:700;color:var(--mu);text-decoration:none;border-bottom:2px solid transparent}.tabs a[aria-current]{color:var(--ink);font-weight:800;border-bottom-color:#7c3aed}
+.fld{display:flex;flex-direction:column;gap:5px}.fld label,.lb{font-size:12px;font-weight:700}.in{height:36px;border:1px solid var(--hair2);border-radius:8px;padding:0 10px;background:var(--card);color:var(--ink);font:500 13px 'Space Grotesk',sans-serif;width:100%}.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+</style>
+</helmet>
+<div style="width:1440px;height:980px;overflow:hidden;position:relative">
+<div class="r" style="{{ tk }}">
+<div style="display:grid;grid-template-columns:196px minmax(0,1fr) 44px;height:100%">
+<aside style="background:var(--card);border-right:1px solid var(--hair);padding:14px 8px;display:flex;flex-direction:column;gap:10px">
+<div style="display:flex;align-items:center;gap:8px;font-weight:800;font-size:14px;padding:4px 8px 2px"><span aria-hidden="true" style="width:20px;height:20px;border-radius:6px;background:#7c3aed"></span>Axal VC</div>
+<button type="button" class="btn" aria-label="Venture: [Venture A]. Change venture" style="justify-content:space-between;margin:0 4px">[Venture A]<span aria-hidden="true">▾</span></button>
+<nav class="nav" aria-label="Main" style="display:flex;flex-direction:column;gap:2px"><a href="#main">Studio</a><a href="#main">Spin-Out Lab</a><a href="#main">Validate</a><a href="#main">Build</a><a href="#main">Raise</a><a href="{{ m }}.dc.html" aria-current="page">Grow</a><a href="#main">Network</a><a href="#main">Research</a></nav>
+</aside>
+<div style="display:flex;flex-direction:column;min-width:0">
+<header style="height:52px;flex:none;display:flex;align-items:center;justify-content:space-between;padding:0 30px;background:var(--card);border-bottom:1px solid var(--hair)">
+<div style="position:relative;width:280px"><label for="s4" class="sr">Search StudioOS</label><input id="s4" class="in" type="search" placeholder="Search StudioOS" style="height:32px"></div>
+<div style="display:flex;align-items:center;gap:12px"><button type="button" class="btn" aria-label="Notifications" style="width:32px;padding:0"><svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 8a6 6 0 1 1 12 0c0 7 3 9 3 9H3s3-2 3-9"></path><path d="M10 21h4"></path></svg></button><button type="button" aria-label="Account: [Lead A]" style="width:30px;height:30px;border-radius:50%;border:0;background:var(--lav);color:var(--vt);font:700 10px 'Roboto Mono',monospace">LA</button></div>
+</header>
+<main id="main" style="padding:22px 30px;display:flex;flex-direction:column;gap:14px;min-width:0">
+<div style="font-size:12px"><a href="{{ m }}.dc.html">Grow</a> <span class="mu" aria-hidden="true">/</span> <b>Team</b></div>
+<div style="display:flex;justify-content:space-between;align-items:flex-end;gap:16px"><div style="display:flex;flex-direction:column;gap:4px"><h1 style="margin:0;font-size:24px;font-weight:800;letter-spacing:-.02em">Team</h1><p class="mu" style="margin:0">People on [Venture A], their access and the roles being filled.</p></div><button type="button" class="btn">+ Invite teammate</button></div>
+<nav class="tabs" aria-label="Team sections" style="display:flex;gap:22px;border-bottom:1px solid var(--hair)"><a href="{{ p6 }}.dc.html">Roster</a><a href="#main">Advisors</a><a href="HG04{{ sfx }}.dc.html" aria-current="page">Hiring</a><a href="#main">Coverage</a><a href="#main">Co-founders</a></nav>
+<div role="status" class="nt gr"><span class="ic" aria-hidden="true">✓</span><div><b>Both approvals arrived together. One invitation was created.</b><div>[Approver B]’s approval joined the invitation [Approver A]’s approval had just created. Nothing was sent twice.</div></div></div>
+<div style="display:grid;grid-template-columns:minmax(0,1fr) 420px;gap:16px;align-items:start">
+<section class="card" aria-labelledby="iv" style="padding:16px 18px;display:flex;flex-direction:column;gap:14px">
+<div style="display:flex;justify-content:space-between;align-items:center;gap:10px"><h2 id="iv" style="margin:0;font-size:15px;font-weight:800">Invitation · [Security review advisor]</h2><span class="tg am"><span aria-hidden="true">◐</span>Pending · waiting for [Candidate B]</span></div>
+<ol aria-label="Approvals" style="margin:0;padding:0;list-style:none;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px">
+<li style="border:1px solid var(--hair);border-radius:10px;padding:10px 12px;display:flex;flex-direction:column;gap:3px"><span class="tg ok" style="align-self:flex-start"><span aria-hidden="true">✓</span>Approved</span><b>[Approver A]</b><span class="mo mu" style="font-size:11.5px">[Approval time A]</span></li>
+<li style="border:1px solid var(--hair);border-radius:10px;padding:10px 12px;display:flex;flex-direction:column;gap:3px"><span class="tg ok" style="align-self:flex-start"><span aria-hidden="true">✓</span>Approved</span><b>[Approver B]</b><span class="mo mu" style="font-size:11.5px">[Approval time B] · same invitation</span></li>
+</ol>
+<dl style="margin:0;display:grid;grid-template-columns:170px minmax(0,1fr);gap:8px 12px;font-size:12.5px">
+<dt class="mu">To</dt><dd style="margin:0"><b>[Candidate B]</b></dd>
+<dt class="mu">Role</dt><dd style="margin:0">[Security review advisor] · Time-limited advisor</dd>
+<dt class="mu">Project</dt><dd style="margin:0">[Project Beacon] only</dd>
+<dt class="mu">Access on acceptance</dt><dd style="margin:0">Limited · this role and project. No other project or area opens.</dd>
+<dt class="mu">Sent</dt><dd style="margin:0" class="mo">[Sent time]</dd>
+<dt class="mu">Expires</dt><dd style="margin:0;display:flex;gap:8px;align-items:center"><span class="mo">[Expiry date]</span><span class="tg"><span aria-hidden="true">◷</span>[Days left] days left</span><span class="q">⚑ 2</span></dd>
+</dl>
+<table aria-label="What each answer does" style="border:1px solid var(--hair);border-radius:10px">
+<thead><tr><th scope="col">If [Candidate B]…</th><th scope="col">Then</th></tr></thead>
+<tbody>
+<tr><td><b>Accepts</b></td><td>Joins the roster as an advisor on [Project Beacon]. Onboarding starts. <a href="{{ p6 }}.dc.html">See onboarding</a></td></tr>
+<tr><td><b>Declines</b></td><td>[Security review] goes back to Unassigned on Talent. <a href="HG07.dc.html">See the declined state</a></td></tr>
+<tr><td style="border-bottom:0"><b>Does not answer by [Expiry date]</b></td><td style="border-bottom:0">The invitation expires. The work stays unassigned. <a href="HG07.dc.html">See the expired state</a></td></tr>
+</tbody>
+</table>
+<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><button type="button" class="btn">Withdraw invitation</button><span class="mu" style="font-size:12px">Withdrawing leaves the gap unassigned and keeps this record.</span></div>
+<p style="margin:0;display:flex;gap:6px;flex-wrap:wrap"><span class="mk">◇ #10637 · one invitation per role from concurrent approvals</span><span class="mk">◇ #10637 · invitation scoped to one role and project</span></p>
+</section>
+<section class="card" aria-labelledby="cs" style="padding:16px 18px;display:flex;flex-direction:column;gap:12px">
+<div><span class="eye">Preview · what [Candidate B] sees</span><h2 id="cs" style="margin:4px 0 0;font-size:15px;font-weight:800">[Venture A] invites you to advise on [Project Beacon]</h2></div>
+<dl style="margin:0;display:grid;grid-template-columns:110px minmax(0,1fr);gap:6px 10px;font-size:12.5px"><dt class="mu">Role</dt><dd style="margin:0">[Security review advisor]</dd><dt class="mu">Dates</dt><dd style="margin:0" class="mo">[Start date] – [End date]</dd><dt class="mu">You get</dt><dd style="margin:0">Access to [Project Beacon] for this role only</dd><dt class="mu">Answer by</dt><dd style="margin:0" class="mo">[Expiry date]</dd></dl>
+<div class="nt"><span class="ic" aria-hidden="true">i</span><div class="mu">Your application stays private to the people deciding. It is not shown on the team roster.</div></div>
+<div style="display:flex;gap:8px"><a class="btn p" href="{{ p6 }}.dc.html">Accept</a><a class="btn" href="HG07.dc.html">Decline</a></div>
+<span class="mu" style="font-size:11.5px">Uses the existing venture invitation: accept, decline or expired.</span>
+</section>
+</div>
+</main>
+</div>
+<aside aria-label="Eadwyn" style="background:var(--card);border-left:1px solid var(--hair);display:flex;flex-direction:column;align-items:center;gap:12px;padding-top:14px"><button type="button" aria-label="Open Eadwyn" aria-expanded="false" style="width:28px;height:28px;border-radius:9px;border:0;background:#7c3aed;color:#fff;font:800 13px 'Space Grotesk',sans-serif">E</button><span class="mo mu" aria-hidden="true" style="writing-mode:vertical-rl;font-size:10.5px;font-weight:700;letter-spacing:.12em">ASK</span></aside>
+</div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"dark":{"editor":"boolean","default":false},"$preview":{"width":1440,"height":980}}'>
+class Component extends DCLogic {
+renderVals() {
+const L = '--bg:#f4f3f7;--card:#ffffff;--raised:#f8f7fb;--ink:#18181b;--mu:#5f5a6b;--hair:#ececf1;--hair2:#d6d3df;--vi:#7c3aed;--vt:#6d28d9;--lav:#f4f0fe;--lavE:#ddd2fb;--pos:#047857;--posBg:#ecfdf5;--posE:#a7f3d0;--neg:#b91c1c;--negBg:#fef2f2;--negE:#fecaca;--amT:#92400e;--amBg:#fffbeb;--amE:#fcd34d;--amD:#d97706;--skel:#ececf1';
+const D = '--bg:#121117;--card:#1b1a22;--raised:#22212b;--ink:#f4f3f7;--mu:#aaa4b6;--hair:#2e2c38;--hair2:#3d3a49;--vi:#a78bfa;--vt:#c4b5fd;--lav:#2a2440;--lavE:#4c3d80;--pos:#34d399;--posBg:#0f2a22;--posE:#1f5c47;--neg:#f87171;--negBg:#2e1416;--negE:#6b2a2e;--amT:#fbbf24;--amBg:#2b2210;--amE:#7a5a14;--amD:#f59e0b;--skel:#2e2c38';
+const d = this.props.dark === true;
+return { tk: d ? D : L, sfx: d ? 'D' : '', m: d ? 'HG01D' : 'Main', p6: d ? 'HG06D' : 'HG06' };
+}
+}
+</script>
+</body>
+</html>

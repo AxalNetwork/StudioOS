@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Decision version 1 closed</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:var(--vt,#6d28d9);text-decoration:none}a:hover{color:var(--vt,#5b21b6);text-decoration:underline}
+*{box-sizing:border-box}
+h1,h2,h3,p,ol,ul,dl,dd,blockquote{margin:0;padding:0}
+ol,ul{list-style:none}
+button{font-family:inherit;cursor:pointer}
+:focus-visible{outline:2px solid var(--ring,#7c3aed);outline-offset:2px}
+</style>
+</helmet>
+<div style="{{ root }}">
+<div style="display:grid;grid-template-columns:212px minmax(0,1fr) 44px;height:100%">
+<aside aria-label="Workspace" style="background:var(--card);border-right:1px solid var(--hair);padding:12px 0;display:flex;flex-direction:column;gap:2px">
+<div style="padding:4px 16px 10px;display:flex;align-items:center;gap:8px;font-weight:800;font-size:14px"><span aria-hidden="true" style="width:20px;height:20px;border-radius:6px;background:#7c3aed"></span>Axal VC</div>
+<button type="button" aria-label="Company: [Northwind Ventures]" style="margin:2px 12px 12px;display:flex;align-items:center;gap:8px;min-height:40px;padding:0 10px;border:1px solid var(--hair2);border-radius:9px;background:var(--card);color:var(--ink);font:700 12px var(--sg);text-align:left;white-space:nowrap"><span aria-hidden="true" style="width:20px;height:20px;border-radius:6px;background:#0f766e;flex:none"></span>[Northwind Ventures]<span aria-hidden="true" style="margin-left:auto;color:var(--mu)">▾</span></button>
+<nav aria-label="Investor" style="display:flex;flex-direction:column;gap:2px">
+<a href="https://axal.vc/studio" style="display:flex;align-items:center;min-height:34px;padding:0 12px;margin:0 8px;border-radius:9px;font-size:13px;font-weight:600;color:var(--ink)">Studio</a>
+<a href="https://axal.vc/spinout-lab" style="display:flex;align-items:center;min-height:34px;padding:0 12px;margin:0 8px;border-radius:9px;font-size:13px;font-weight:600;color:var(--ink)">Spin-Out Lab</a>
+<a href="{{ L.main }}" aria-current="page" style="display:flex;align-items:center;min-height:34px;padding:0 12px;margin:0 8px;border-radius:9px;font-size:13px;font-weight:800;color:var(--vt);background:var(--lav)">Deals</a>
+<a href="https://axal.vc/portfolio" style="display:flex;align-items:center;min-height:34px;padding:0 12px;margin:0 8px;border-radius:9px;font-size:13px;font-weight:600;color:var(--ink)">Portfolio</a>
+<a href="https://axal.vc/spinout-lab/investor-workspace" style="display:flex;align-items:center;min-height:34px;padding:0 12px;margin:0 8px;border-radius:9px;font-size:13px;font-weight:600;color:var(--ink)">Axal VC Fund</a>
+<a href="https://axal.vc/funds" style="display:flex;align-items:center;min-height:34px;padding:0 12px;margin:0 8px;border-radius:9px;font-size:13px;font-weight:600;color:var(--ink)">Fund</a>
+<a href="https://axal.vc/network" style="display:flex;align-items:center;min-height:34px;padding:0 12px;margin:0 8px;border-radius:9px;font-size:13px;font-weight:600;color:var(--ink)">Network</a>
+<a href="https://axal.vc/research" style="display:flex;align-items:center;min-height:34px;padding:0 12px;margin:0 8px;border-radius:9px;font-size:13px;font-weight:600;color:var(--ink)">Research</a>
+<a href="https://axal.vc/trust/me" style="display:flex;align-items:center;min-height:34px;padding:0 12px;margin:0 8px;border-radius:9px;font-size:13px;font-weight:600;color:var(--ink)">Trust</a>
+</nav>
+</aside>
+<div style="min-width:0;display:flex;flex-direction:column">
+<header style="height:52px;flex:none;border-bottom:1px solid var(--hair);background:var(--card);display:flex;align-items:center;justify-content:space-between;padding:0 30px">
+<label style="display:flex;align-items:center;gap:8px;min-height:32px;padding:0 12px;border:1px solid var(--hair2);border-radius:7px;width:300px;color:var(--mu);font-size:12.5px"><span aria-hidden="true">⌕</span><span style="position:absolute;left:-9999px">Search StudioOS</span><input type="search" placeholder="Search StudioOS" style="border:0;background:transparent;color:var(--ink);font:500 12.5px var(--sg);width:100%"></label>
+<div style="display:flex;align-items:center;gap:12px"><button type="button" aria-label="Notifications" style="display:grid;place-items:center;width:34px;height:34px;border-radius:9px;border:1px solid var(--hair2);background:var(--card);color:var(--ink);padding:0"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"></path><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"></path></svg></button><button type="button" aria-label="Account menu, [Name A]" aria-haspopup="menu" style="display:grid;place-items:center;width:32px;height:32px;border-radius:999px;border:0;background:var(--lav);color:var(--vt);font:700 10px var(--mo)">NA</button></div>
+</header>
+<main style="padding:20px 30px 32px;display:flex;flex-direction:column;gap:16px;min-width:0">
+<nav aria-label="Breadcrumb" style="display:flex;gap:6px;align-items:center;font:600 12px var(--sg);color:var(--mu)"><a href="https://axal.vc/deals" style="color:var(--mu)">Deals</a><span aria-hidden="true">›</span><a href="https://axal.vc/deals/commit" style="color:var(--mu)">Commit</a><span aria-hidden="true">›</span><a href="{{ L.main }}" style="color:var(--mu)">[Acme Robotics] · Seed</a><span aria-hidden="true">›</span><span aria-current="page" style="color:var(--ink);font-weight:700">Version 1</span></nav>
+<div style="display:flex;gap:10px;align-items:center;padding:10px 13px;border-radius:10px;background:var(--raised);border:1.5px solid var(--ink);font-size:12.5px"><svg aria-hidden="true" width="14" height="14" viewBox="0 0 12 12"><rect x="2.5" y="5.5" width="7" height="5" rx="1" fill="currentColor"></rect><path d="M4 5.5V4a2 2 0 0 1 4 0v1.5" fill="none" stroke="currentColor" stroke-width="1.4"></path></svg><span><b>Version 1 is closed.</b> Version 2 replaced it on 2 Dec 09:30. A past version is kept as it stood and cannot be edited or deleted.</span><a href="{{ L.main }}" style="margin-left:auto;font:700 12.5px var(--sg);white-space:nowrap">Go to the current version, v2 →</a></div>
+<header style="display:flex;justify-content:space-between;align-items:flex-end;gap:16px">
+<div style="display:flex;flex-direction:column;gap:8px">
+<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><h1 style="font-size:26px;font-weight:800;letter-spacing:-.02em;line-height:1.2">[Acme Robotics] · Seed</h1><span style="display:inline-flex;align-items:center;padding:1px 8px;border-radius:6px;border:1px solid var(--hair2);font:700 11px var(--mo)">Version 1 of 2</span><span style="display:inline-flex;align-items:center;gap:5px;padding:1px 9px;border-radius:999px;border:1.5px solid var(--ink);background:var(--card);font:700 11.5px var(--sg)"><svg aria-hidden="true" width="11" height="11" viewBox="0 0 12 12"><rect x="2.5" y="5.5" width="7" height="5" rx="1" fill="currentColor"></rect><path d="M4 5.5V4a2 2 0 0 1 4 0v1.5" fill="none" stroke="currentColor" stroke-width="1.4"></path></svg>Closed</span><span style="display:inline-flex;align-items:center;gap:5px;padding:1px 9px;border-radius:6px;border:1px solid var(--ink);font:800 11.5px var(--sg);background:var(--card)"><span aria-hidden="true">●</span>Invest<span style="font:500 11px var(--mo);color:var(--mu);margin-left:3px">14 Nov</span></span></div>
+<p style="font:500 12px var(--mo);color:var(--mu)">Decided Sat 14 Nov 2026 by [Name A] · closed Wed 2 Dec 09:30 by the amendment that opened version 2</p>
+</div>
+<nav aria-label="Versions" style="display:inline-flex;gap:2px;padding:3px;border-radius:9px;background:var(--raised);border:1px solid var(--hair2)"><a href="{{ L.v1 }}" aria-current="page" style="display:inline-flex;align-items:center;gap:6px;min-height:30px;padding:0 12px;border-radius:7px;background:var(--card);box-shadow:0 0 0 1px var(--hair2);color:var(--ink);font:700 12px var(--sg)">v1 · Closed</a><a href="{{ L.main }}" style="display:inline-flex;align-items:center;gap:6px;min-height:30px;padding:0 12px;border-radius:7px;color:var(--mu);font:600 12px var(--sg)">v2 · Awaiting review</a></nav>
+</header>
+<dl style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));border:1px solid var(--hair);border-radius:12px;overflow:hidden;background:var(--card)">
+<div style="padding:11px 14px;border-right:1px solid var(--hair)"><dt style="font-size:11.5px;color:var(--mu)">Votes cast on version 1</dt><dd style="font:700 18px var(--mo)">[4]</dd></div>
+<div style="padding:11px 14px;border-right:1px solid var(--hair)"><dt style="font-size:11.5px;color:var(--mu)">Reasons written</dt><dd style="font:700 18px var(--mo)">[4] of [4]</dd></div>
+<div style="padding:11px 14px;border-right:1px solid var(--hair)"><dt style="font-size:11.5px;color:var(--mu)">Recused · not counted</dt><dd style="font:700 18px var(--mo)">[1]</dd></div>
+<div style="padding:11px 14px"><dt style="font-size:11.5px;color:var(--mu)">Outcome when closed</dt><dd style="font:700 14px var(--sg);line-height:1.9">Open</dd></div>
+</dl>
+<div style="display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:16px;align-items:start">
+<section aria-labelledby="bal" style="grid-column:span 8;background:var(--card);border:1px solid var(--hair);border-radius:12px;padding:16px 18px;display:flex;flex-direction:column;gap:10px">
+<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap"><div style="display:flex;gap:8px;align-items:center"><h2 id="bal" style="font-size:15px;font-weight:800">Ballots on version 1</h2><span style="display:inline-flex;gap:4px;padding:0 7px;border-radius:999px;border:1px dashed #a78bfa;font:700 10px var(--mo);letter-spacing:.05em;color:var(--vt);background:var(--lav)">◇ SNAPSHOT · #10465</span></div><span style="display:inline-flex;align-items:center;gap:8px"><span style="font:700 12px var(--mo)">Invest [3] · Pass [0] · Abstain [1]</span><span style="display:inline-flex;gap:4px;padding:0 7px;border-radius:999px;border:1px dashed var(--hair2);font:600 11px var(--sg);color:var(--mu)"><span aria-hidden="true" style="color:var(--ink)">⊘</span>1 recused · not counted</span></span></div>
+<p style="font-size:12.5px;color:var(--mu)">As cast before version 1 closed. These ballots stay with version 1; none moves to version 2.</p>
+<table style="width:100%;border-collapse:collapse;font-size:12.5px;table-layout:fixed">
+<colgroup><col style="width:130px"><col style="width:120px"><col><col style="width:118px"></colgroup>
+<thead><tr><th scope="col" style="text-align:left;font:700 10px var(--mo);letter-spacing:.07em;text-transform:uppercase;color:var(--mu);padding:8px 10px;border-bottom:1px solid var(--hair)">Member</th><th scope="col" style="text-align:left;font:700 10px var(--mo);letter-spacing:.07em;text-transform:uppercase;color:var(--mu);padding:8px 10px;border-bottom:1px solid var(--hair)">Vote</th><th scope="col" style="text-align:left;font:700 10px var(--mo);letter-spacing:.07em;text-transform:uppercase;color:var(--mu);padding:8px 10px;border-bottom:1px solid var(--hair)">Reason</th><th scope="col" style="text-align:left;font:700 10px var(--mo);letter-spacing:.07em;text-transform:uppercase;color:var(--mu);padding:8px 10px;border-bottom:1px solid var(--hair)">Cast</th></tr></thead>
+<tbody>
+<tr><td style="padding:9px 10px;border-bottom:1px solid var(--hair);font-weight:700">[Name A] · you</td><td style="padding:9px 10px;border-bottom:1px solid var(--hair)"><span style="display:inline-flex;gap:6px;align-items:center;font-weight:700;white-space:nowrap"><span aria-hidden="true" style="display:inline-grid;place-items:center;width:18px;height:18px;border-radius:5px;border:1px solid var(--posE);background:var(--posBg);color:var(--pos);font-size:11px">✓</span>Invest</span></td><td style="padding:9px 10px;border-bottom:1px solid var(--hair)">Team has shipped two pilots that converted.</td><td style="padding:9px 10px;border-bottom:1px solid var(--hair);font-family:var(--mo);white-space:nowrap">7 Nov 10:12</td></tr>
+<tr><td style="padding:9px 10px;border-bottom:1px solid var(--hair);font-weight:700">[Name B]</td><td style="padding:9px 10px;border-bottom:1px solid var(--hair)"><span style="display:inline-flex;gap:6px;align-items:center;font-weight:700;white-space:nowrap"><span aria-hidden="true" style="display:inline-grid;place-items:center;width:18px;height:18px;border-radius:5px;border:1px solid var(--posE);background:var(--posBg);color:var(--pos);font-size:11px">✓</span>Invest</span></td><td style="padding:9px 10px;border-bottom:1px solid var(--hair)">Within thesis; fair at a €[8]M cap.</td><td style="padding:9px 10px;border-bottom:1px solid var(--hair);font-family:var(--mo);white-space:nowrap">7 Nov 10:40</td></tr>
+<tr><td style="padding:9px 10px;border-bottom:1px solid var(--hair);font-weight:700">[Name C]</td><td style="padding:9px 10px;border-bottom:1px solid var(--hair)"><span style="display:inline-flex;gap:6px;align-items:center;font-weight:700;white-space:nowrap"><span aria-hidden="true" style="display:inline-grid;place-items:center;width:18px;height:18px;border-radius:5px;border:1px solid var(--posE);background:var(--posBg);color:var(--pos);font-size:11px">✓</span>Invest</span></td><td style="padding:9px 10px;border-bottom:1px solid var(--hair)">Pilots convert; the cap table must be updated first.</td><td style="padding:9px 10px;border-bottom:1px solid var(--hair);font-family:var(--mo);white-space:nowrap">7 Nov 11:02</td></tr>
+<tr><td style="padding:9px 10px;border-bottom:1px solid var(--hair);font-weight:700">[Name D]</td><td style="padding:9px 10px;border-bottom:1px solid var(--hair)"><span style="display:inline-flex;gap:6px;align-items:center;font-weight:700;white-space:nowrap"><span aria-hidden="true" style="display:inline-grid;place-items:center;width:18px;height:18px;border-radius:5px;border:1px solid var(--hair2);background:var(--card);color:var(--mu);font-size:11px">–</span>Abstain</span></td><td style="padding:9px 10px;border-bottom:1px solid var(--hair)">Not enough time in the data room to judge.</td><td style="padding:9px 10px;border-bottom:1px solid var(--hair);font-family:var(--mo);white-space:nowrap">7 Nov 11:30</td></tr>
+<tr style="background:var(--raised)"><td style="padding:9px 10px;font-weight:700">[Name E]</td><td style="padding:9px 10px"><span style="display:inline-flex;gap:6px;align-items:center;font-weight:700;color:var(--mu);white-space:nowrap"><span aria-hidden="true" style="display:inline-grid;place-items:center;width:18px;height:18px;border-radius:999px;border:1px dashed var(--hair2);color:var(--ink);font-size:11px">⊘</span>Recused</span></td><td style="padding:9px 10px">I advise [Quayside Pay], a competitor.</td><td style="padding:9px 10px;font-family:var(--mo);white-space:nowrap">6 Nov 18:00</td></tr>
+</tbody>
+</table>
+</section>
+<div style="grid-column:span 4;display:flex;flex-direction:column;gap:16px;min-width:0">
+<section aria-labelledby="rec" style="background:var(--card);border:1px solid var(--hair);border-radius:12px;padding:16px 18px;display:flex;flex-direction:column;gap:10px">
+<h2 id="rec" style="font-size:15px;font-weight:800">How version 1 ended</h2>
+<dl style="display:grid;grid-template-columns:86px minmax(0,1fr);gap:6px 10px;font-size:12.5px">
+<dt style="color:var(--mu)">Decided</dt><dd style="font-family:var(--mo)">14 Nov 2026</dd>
+<dt style="color:var(--mu)">Outcome</dt><dd>Open</dd>
+<dt style="color:var(--mu)">Closed</dt><dd><span style="font-family:var(--mo)">2 Dec 09:30</span> · [Name A], the author</dd>
+<dt style="color:var(--mu)">Why</dt><dd>[The founder disclosed a pending patent dispute on 1 Dec. We defer until counsel reports.]</dd>
+</dl>
+</section>
+<section aria-labelledby="mt" style="background:var(--card);border:1px solid var(--hair);border-radius:12px;padding:16px 18px;display:flex;flex-direction:column;gap:9px">
+<h2 id="mt" style="font-size:15px;font-weight:800">Meeting it was taken in</h2>
+<p style="font-size:12.5px"><b>IC · [Acme Robotics]</b> · <span style="font-family:var(--mo)">Tue 10 Nov 14:00</span></p>
+<p style="font-size:12.5px;line-height:1.55">[The committee discussed the two pilot conversions and the cap table. Members asked for customer reference calls before Closing.]</p>
+<p style="font:500 11px var(--mo);color:var(--mu)">Minutes recorded by [Name A] · 10 Nov 16:20</p>
+<a href="{{ L.main }}" style="font:700 12.5px var(--sg)">Later meetings are listed on the current version →</a>
+</section>
+</div>
+</div>
+</main>
+</div>
+<aside aria-label="Eadwyn" style="border-left:1px solid var(--hair);background:var(--card);display:flex;flex-direction:column;align-items:center;gap:12px;padding:16px 0"><button type="button" aria-label="Open Eadwyn: ask about this decision" aria-expanded="false" style="display:grid;place-items:center;width:28px;height:28px;border-radius:9px;background:#7c3aed;color:#fff;font-weight:800;font-size:13px;border:0;padding:0">E</button><span aria-hidden="true" style="writing-mode:vertical-rl;transform:rotate(180deg);font:700 10px var(--mo);letter-spacing:.07em;text-transform:uppercase;color:var(--mu)">Ask</span></aside>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["light","dark"],"default":"light"},"$preview":{"width":1440,"height":750}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const dk = this.props.theme === 'dark';
+    const base = "position:relative;overflow:hidden;font-family:var(--sg);background:var(--bg);color:var(--ink);font-size:13px;line-height:1.45;font-variant-numeric:tabular-nums;-webkit-font-smoothing:antialiased;--sg:'Space Grotesk',system-ui,sans-serif;--mo:'Roboto Mono',ui-monospace,monospace;";
+    const lt = '--bg:#f4f3f7;--card:#ffffff;--raised:#f8f7fb;--ink:#18181b;--mu:#6b6577;--hair:#ececf1;--hair2:#d6d3df;--vt:#6d28d9;--lav:#f4f0fe;--lavE:#ddd2fb;--pos:#047857;--posBg:#ecfdf5;--posE:#a7f3d0;--neg:#b91c1c;--negBg:#fef2f2;--negE:#fecaca;--amT:#92400e;--amBg:#fffbeb;--amE:#fcd34d;--dim:rgba(24,24,27,.42);--skel:#e4e2ea;';
+    const dt = '--bg:#0b1220;--card:#111827;--raised:#1f2937;--ink:#e5e7eb;--mu:#9ca3af;--hair:#374151;--hair2:#4b5563;--vt:#c4b5fd;--lav:rgba(167,139,250,.14);--lavE:rgba(167,139,250,.45);--pos:#34d399;--posBg:rgba(52,211,153,.1);--posE:rgba(52,211,153,.4);--neg:#f87171;--negBg:rgba(248,113,113,.1);--negE:rgba(248,113,113,.45);--amT:#fcd34d;--amBg:rgba(245,158,11,.1);--amE:rgba(245,158,11,.5);--dim:rgba(3,7,18,.66);--skel:#273244;--ring:#a78bfa;color-scheme:dark;';
+    const s = dk ? '-dark' : '';
+    return {
+      root: 'width:1440px;height:750px;' + base + (dk ? dt : lt),
+      L: { main: dk ? 'ICV01-dark.dc.html' : 'Main.dc.html', v1: 'ICV02' + s + '.dc.html' }
+    };
+  }
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Eadwyn identity · focus, keyboard and screen reader</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:var(--vt)}a:hover{color:var(--ink)}
+.r{font-family:'Space Grotesk',system-ui,sans-serif;color:var(--ink);background:var(--bg);font-size:13px;line-height:1.45;box-sizing:border-box;overflow:hidden;-webkit-font-smoothing:antialiased}.r *{box-sizing:border-box}.r h1,.r h2,.r h3,.r p,.r ol,.r ul{margin:0}
+.mo{font-family:'Roboto Mono',monospace}.mu{color:var(--mu)}.cap{font:700 11px 'Roboto Mono',monospace;color:var(--mu)}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:32px;padding:0 12px;border-radius:8px;border:1px solid var(--hair2);background:var(--card);color:var(--ink);font:700 12px 'Space Grotesk',sans-serif;white-space:nowrap;cursor:pointer}.btn.p{background:var(--btnp);border-color:var(--btnp);color:var(--btnpt)}.btn.t{border-color:transparent;background:transparent;color:var(--vt)}.btn.stop{border-color:var(--neg);color:var(--neg)}.btn.f{outline:3px solid var(--vi);outline-offset:3px}
+.n{display:inline-grid;place-items:center;width:20px;height:20px;border-radius:999px;background:var(--ink);color:var(--card);font:700 10.5px 'Roboto Mono',monospace;flex:none}.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.cell{display:flex;flex-direction:column;gap:8px;min-width:0}.card{flex:1;background:var(--card);border:1px solid var(--hair);border-radius:12px;padding:16px;display:flex;flex-direction:column;gap:10px}
+.live{border:1.5px dashed var(--hair2);border-radius:10px;padding:9px 12px;font-size:12.5px;display:flex;flex-direction:column;gap:3px}
+.r ul{padding-left:18px;display:flex;flex-direction:column;gap:6px;font-size:12.5px}
+</style>
+</helmet>
+<div class="r" style="--bg:#f4f3f7;--card:#ffffff;--raised:#f8f7fb;--ink:#18181b;--mu:#6b6577;--hair:#ececf1;--hair2:#d6d3df;--vi:#7c3aed;--vt:#6d28d9;--lav:#f4f0fe;--lavE:#ddd2fb;--pos:#047857;--posBg:#ecfdf5;--posE:#a7f3d0;--neg:#b91c1c;--negBg:#fef2f2;--negE:#fecaca;--amT:#92400e;--amBg:#fffbeb;--amE:#fcd34d;--amD:#d97706;--skel:#ececf1;--btnp:#7c3aed;--btnpt:#ffffff;width:1240px;height:780px;padding:40px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px 32px;align-content:start">
+
+<div class="cell"><span class="cap">Focus order in the Eadwyn chat (EID-01)</span>
+<div class="card">
+<p class="mu" style="font-size:12px">Before 1: ‹ Studio, then Open a ticket in the header.</p>
+<div class="row"><span class="n">1</span><button type="button" class="btn f" aria-expanded="true">Who can act <span aria-hidden="true">▴</span></button><span class="mu" style="font-size:12px">focused</span></div>
+<div class="row"><span class="n">2</span><button type="button" class="btn">Ask a person</button><span class="n">3</span><button type="button" class="btn stop">Stop Eadwyn on [Venture A]</button></div>
+<div class="row"><span class="n">4</span><button type="button" class="btn p">Review</button><span class="n">5</span><button type="button" class="btn">Discard</button><span class="n">6</span><button type="button" class="btn t">Ask a person</button></div>
+<div class="row"><span class="n">7</span><span>Message Eadwyn</span><span class="n">8</span><span>Actions, Record, Send</span><span class="n">9</span><span>Teams · Tasks · My tickets</span></div>
+<p class="mu" style="font-size:12px">The panel opens below its button and is next in order. Stop always comes before the proposal's own actions.</p>
+</div></div>
+
+<div class="cell"><span class="cap">Keyboard</span>
+<div class="card"><ul>
+<li><b>Enter</b> or <b>Space</b> on Who can act opens and closes the panel; focus stays on the button.</li>
+<li><b>Escape</b> closes the panel and returns focus to Who can act.</li>
+<li><b>Confirm and send</b> needs a second Enter: the first announces “Cannot be unsent. Press Enter again to send.” and keeps focus on the button.</li>
+<li><b>Stop</b> needs no confirmation and acts at once; it is never the default button.</li>
+<li>The arrow keys move between Teams, Tasks and My tickets.</li>
+<li>No global shortcut sends, approves or stops.</li>
+</ul></div></div>
+
+<div class="cell"><span class="cap">Screen reader · what is announced</span>
+<div class="card">
+<div class="live"><span class="mo mu" style="font-size:11px">section aria-label="Eadwyn AI" · first contact</span><span>“Eadwyn, AI assistant. Software, not a person. Works for [Founder A] on [Venture A].”</span></div>
+<div class="live"><span class="mo mu" style="font-size:11px">each Eadwyn message in a room</span><span>“Eadwyn, AI assistant, drafting for [Founder A].” before its text.</span></div>
+<div class="live"><span class="mo mu" style="font-size:11px">aria-live="polite" · after Approve</span><span>“Approved by you. Not sent yet.”</span></div>
+<div class="live"><span class="mo mu" style="font-size:11px">role="alert" · approval no longer applies</span><span>“Approval no longer applies: a new recipient, [Investor D], was added.”</span></div>
+<div class="live"><span class="mo mu" style="font-size:11px">role="status" · after Stop</span><span>“Eadwyn stopped on [Venture A]. Nothing was sent.”</span></div>
+</div></div>
+
+<div class="cell"><span class="cap">Every state names itself in words</span>
+<div class="card"><ul>
+<li>Chips carry a word and a glyph: Draft ○, Approved ✓, Submitted ↗, Confirmed ✓✓, Unknown ?. Colour never stands alone.</li>
+<li>“[2] sources you can't see” is read as text; the hidden names are not in the page or in any accessible name.</li>
+<li>Loading sets aria-busy on the panel; Approve stays disabled with its reason as aria-describedby.</li>
+<li>Unreadable and Needs a correction are role="alert"; Stale and Not recorded are plain text.</li>
+<li>Phone targets are 44 px; Confirm and send and Stop sit at the sheet's foot.</li>
+</ul></div></div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1240,"height":780}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>
