@@ -16,7 +16,9 @@ they share lives here, so a tool page and its admin preview draw the same thing.
 | `EquityPlanCard.jsx` | The Cap Table page's option pools and vesting grants (D364) from `/api/captable/equity-plan` — the account's Carta sync, shown as Carta reported it; nothing recorded is Unrecorded with where the terms live instead. |
 | `LabBackLink.jsx` | "← Back to Workspace", the Lab's return control. |
 | `labStyles.js` | The shared status chip and quick-action button classes. |
-| `LabIntro.jsx` | The programme introduction, on both `/spinout-lab` surfaces. |
+| `LabIntro.jsx` | The programme introduction on the signed-in `/spinout-lab` overview. |
+| `LabPublic.jsx` | The signed-out `/spinout-lab` page, built to the Public Site Spin-Out Lab canvas (D7009, #6979): hero and cohort card in every state, starting points, weeks, tools, the promise box, graduates and the apply band. |
+| `labPublic.css` | That page's styles, on the site kit's tokens (`../site/site.css`), with its 1060px and 640px breakpoints. |
 | `labIntroStyles.js` | The token pairs the introduction's two surfaces share, light and dark. |
 | `ApplicationStatus.jsx` | The application status screen on `/spinout-lab/apply` and its short card on `/spinout-lab` (D384), both read from `/state`'s `applicant` block. |
 

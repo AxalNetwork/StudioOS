@@ -211,7 +211,7 @@ It exits non-zero and prints one `reason=<code>` line:
 | Exit | Reasons |
 | --- | --- |
 | 1, before anything is imported | `target_unnamed`, `target_invalid`, `target_is_production`, `target_missing`, `target_not_eu`, `target_not_empty`, `target_unreadable`, `confirmation_mismatch`, `key_missing`, `point_invalid`, `copy_unconfigured`, `age_missing`, `tool_missing`, `source_invalid`, `source_missing` |
-| 2, before anything is imported | `manifest_missing`, `manifest_invalid`, `key_mismatch`, `size_mismatch`, `sha256_mismatch`, `migration_unknown`, `stale` (older than `DR_MAX_BACKUP_AGE_HOURS`), `ciphertext_missing`, `ciphertext_mismatch`, `decrypt_failed` |
+| 2, before anything is imported | `manifest_missing`, `manifest_invalid`, `key_mismatch`, `database_mismatch` (the manifest is another database's), `size_mismatch`, `sha256_mismatch`, `migration_unknown`, `stale` (more than `DR_MAX_BACKUP_AGE_HOURS` × 3600 s old), `exported_in_future` (stamped more than 300 s after now, D10259), `ciphertext_missing`, `ciphertext_mismatch`, `decrypt_failed` |
 | 2, during the import | `split_failed`; `chunk_<n>_of_<total>` (the log names the tables that chunk writes, and their parents); `chunks_incomplete` |
 | 3, after the import | `table_set_differs` (the log names each missing or extra table and its kind); `table_set_unreadable` (the restored table list could not be read); `row_counts_unreadable` (a count failed: the log names the table and wrangler's error codes); `row_counts_differ` (the log names the tables) |
 
@@ -376,6 +376,17 @@ copy:
   the export runs twice a day, and the hourly `ops-schedules` alert measures
   the gap between export starts against the 24 h RPO itself (§3); the
   drill's 30 h bound is unchanged.
+- **Two limits, kept apart (D10259).** The 30 h limit decides whether the
+  drill restores a point at all; the 24 h RPO is only reported (`rpo_met`)
+  and pages when missed. Both the primary manifest and the independent
+  copy's heartbeat are aged by one rule, `recoveryPointAge` in
+  `scripts/d1-backup-manifest.mjs`: the signed age in whole seconds, stale
+  above `limit × 3600` s, and refused as `exported_in_future` (primary) or
+  `independent_copy_future` (independent heartbeat) when stamped more than
+  300 s ahead of now. The heartbeat must also be `kind: d1_independent` with
+  a `d1/studioos-db/daily/<point>` key, or the drill fails with
+  `independent_copy_missing`. The owner-run modes keep their own limit (9,600 h
+  for `DR_SOURCE=independent` and `restore-d1.sh`).
 - **The copy:** an S3-compatible bucket with object lock in compliance mode,
   in an account **outside the production Cloudflare account**.
   `backup-d1.yml` writes to it with a write-only key.
@@ -390,7 +401,11 @@ copy:
   (`PROCESSING_AND_RETENTION_5510.md` §4.1, #5510).
 
 Until the owner finishes step 1 below, `DR_SECOND_COPY_ENABLED` is unset and
-nothing is copied.
+nothing is copied. An open `ops-schedules` alert carries "no independent
+copy" while the newest successful run made none; that line alone never opens
+the alert (D10442). Once the owner lands D10442's summary step, each backup
+run's job summary also says "Independent copy: written and read back" or
+"No independent copy: …".
 
 ### 7.1 Owner: provisioning, once
 
@@ -419,9 +434,17 @@ nothing is copied.
 
    From the next run, `backup-d1.yml` puts each export under
    `d1/<db>/daily/<recovery point>/` (`backup.sql.age` and `manifest.json`),
-   and the month's first export also under `d1/<db>/monthly/<YYYY-MM>/`. It
-   writes `heartbeat-d1-independent.json` to the primary bucket. The monthly
-   drill then fails if that heartbeat is missing or older than 30 h.
+   and, until the month has a complete point, also under
+   `d1/<db>/monthly/<YYYY-MM>/<recovery point>/`. Once that pair has passed its
+   check, `d1/<db>/monthly/<YYYY-MM>/kept.json` names it, and later days copy
+   only their daily point (D10261). A month a run left half written keeps the
+   broken pair under object lock, and the next day writes a complete one beside
+   it. The script prints `monthly: kept`, `monthly: stored <prefix>` or
+   `monthly: incomplete …` before the daily point. It exits 4 when the daily
+   point is complete and the monthly copy is not, so the workflow can write the
+   daily heartbeat and still alert. The workflow writes
+   `heartbeat-d1-independent.json` to the primary bucket. The monthly drill then
+   fails if that heartbeat is missing or older than 30 h.
 
 ### 7.2 Owner: rotating or recovering the key
 

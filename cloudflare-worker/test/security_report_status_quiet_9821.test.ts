@@ -16,6 +16,7 @@ import type { Env } from '../src/types.ts';
 import { d1Over } from './_d1_sqlite.mjs';
 import { memKV } from './_mem_kv.mjs';
 import { migratedDatabase, removeMigratedDatabases } from './_storage_schema.ts';
+import { setRequestMetricDrawForTests } from '../src/middleware/observability.ts';
 
 const secret = 'security-report-quiet-fixture-'.repeat(3);
 const MEMBER = 51, SUPER = 61;
@@ -23,6 +24,10 @@ const sign = (claims: Record<string, unknown>) => new SignJWT(claims).setProtect
   .setIssuedAt().setExpirationTime('1h').sign(new TextEncoder().encode(secret));
 
 after(removeMigratedDatabases);
+// The request metric is sampled one in ten (D9202). Keep every row here, so the
+// table this test expects to grow grows on every run instead of 57% of them.
+setRequestMetricDrawForTests(() => 0);
+after(() => setRequestMetricDrawForTests());
 
 /** Rows per table, for every table of the database. */
 function counts(db: any): Record<string, number> {
@@ -76,8 +81,13 @@ test('HQ moving a report through every status sends the member no notification, 
   assert.deepEqual(notices(), [{ user_id: SUPER, kind: 'security_report' }], 'no notification for the member, or anyone, on a status change');
   assert.equal(outbound.mock.callCount(), fetchesBefore, 'no outbound request');
   assert.deepEqual(queued, [], 'nothing queued');
-  // Besides the report's own row, only logs grew: HQ's audit trail, the request log and metrics.
-  assert.deepEqual(changed(before, counts(db)), ['activity_logs', 'admin_audit_log', 'system_metrics']);
+  // Besides the report's own row, only logs grew: HQ's audit trail and the request log. Request metrics are sampled
+  // (D9202, one request in REQUEST_METRIC_SAMPLE_EVERY), so system_metrics may or may not grow (#10195: the merge-queue
+  // run of 2026-12-12 sampled none of these eight requests); when it does, it holds only request rows.
+  const grew = changed(before, counts(db));
+  assert.deepEqual(grew.filter((n) => n !== 'system_metrics'), ['activity_logs', 'admin_audit_log']);
+  const metricNames = (db.prepare('SELECT DISTINCT metric_name AS n FROM system_metrics').all() as any[]).map((r) => r.n);
+  assert.ok(metricNames.every((n) => n === 'request'), `only request metrics were written: ${metricNames.join(', ')}`);
   const memberLines = (db.prepare('SELECT action FROM activity_logs WHERE id > ? AND user_id = ?').all(lastActivity, MEMBER) as any[]).map((r) => r.action);
   assert.deepEqual([...new Set(memberLines)], ['http_get'], 'the member\'s only lines are their own reads');
 });

@@ -517,7 +517,11 @@ export function message(kind, action, facts = {}) {
   }
   if (kind === 'file-backup') return `:warning: *File recovery backup unhealthy* (${facts.backupReason || 'unavailable'}).${run}${issue} Check the private heartbeat and both copies; no live object content is included in this alert.`;
   if (kind === 'ops-schedules') {
-    const reasons = Array.isArray(facts.opsReasons) && facts.opsReasons.length ? facts.opsReasons.join(', ') : 'unavailable';
+    // D10442: a standing reason is its own sentence, not a cause in the heading.
+    const opened = Array.isArray(facts.opsReasons) ? facts.opsReasons.filter(r => r !== 'independent_copy_off') : [];
+    const reasons = opened.length ? opened.join(', ') : 'unavailable';
+    const noCopy = Array.isArray(facts.opsReasons) && facts.opsReasons.includes('independent_copy_off')
+      ? ' The newest successful D1 backup made no independent copy: the second copy (D4558) is switched off, so each recovery point is in the primary store only.' : '';
     const age = Number.isSafeInteger(facts.ageHours) ? ` The newest successful D1 backup is ${facts.ageHours} h old (objective: 24 h).` : '';
     // D10258: the recovery points, from the export's start: the two newest apart, and the newest's age.
     const span = (s) => `${Math.floor(s / 3600)} h ${Math.floor((s % 3600) / 60)} min`;
@@ -530,7 +534,7 @@ export function message(kind, action, facts = {}) {
     // D9052: the waiting run that newer runs queue behind; deciding or cancelling it releases them.
     const ids = Array.isArray(facts.opsBlockedBy) ? facts.opsBlockedBy.filter(id => Number.isSafeInteger(id) && id > 0) : [];
     const blocked = ids.length ? ` Runs are queued behind waiting run${ids.length > 1 ? 's' : ''} ${ids.join(', ')}; approve, reject or cancel ${ids.length > 1 ? 'them' : 'it'} to release the queue.` : '';
-    return `:rotating_light: *Scheduled production operations are not running* (${reasons}).${age}${points}${release}${blocked}${run}${issue}\nA run waiting on approval holds the backup, the probe or the deploy until someone approves it in the environment. See D8754, D9050, D9052 and documentation/operations/D1_RECOVERY.md.`;
+    return `:rotating_light: *Scheduled production operations are not running* (${reasons}).${age}${points}${noCopy}${release}${blocked}${run}${issue}\nA run waiting on approval holds the backup, the probe or the deploy until someone approves it in the environment. See D8754, D9050, D9052 and documentation/operations/D1_RECOVERY.md.`;
   }
   if (kind === 'scan') return `New unsuppressed scan fingerprints on main.${run}`;
   if (kind === 'future-clock') {

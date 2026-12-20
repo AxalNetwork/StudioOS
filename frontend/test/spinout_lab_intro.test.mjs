@@ -45,14 +45,16 @@ const STYLES_CODE = codeOnly(STYLES);
 // One design, two surfaces.
 // ---------------------------------------------------------------------------
 
-test('both surfaces render the same component, not two copies of it', () => {
-  // The whole reason this component exists. Before it, the header, hero,
-  // pipeline and deliverables were hand-maintained twice and had drifted —
-  // different hover states, different connector colours.
-  assert.match(MARKETING, /from '\.\.\/components\/spinout\/LabIntro'/);
+test('the signed-in overview renders LabIntro; the signed-out page renders the canvas\'s own body (D7009)', () => {
+  // LabIntro was the one body for both surfaces, so the header, hero, pipeline and deliverables were not maintained
+  // twice. D7009 (#7009) builds the signed-out page to its own canvas (#6979, D6979), which revises D38's Intro and
+  // D305/D385's Landing for that page only. The signed-out page now renders LabPublic and never LabIntro, and the
+  // two share their data instead: the cohort record, LAB_WEEKS over PIPELINE_PHASES, LAB_TOOLS and LAB_TRACKS.
   assert.match(PAGE, /from "\.\.\/components\/spinout\/LabIntro"/);
-  assert.match(codeOnly(MARKETING), /<LabIntro\s/);
   assert.match(codeOnly(PAGE), /<LabIntro\s/);
+  assert.match(MARKETING, /from '\.\.\/components\/spinout\/LabPublic'/);
+  assert.match(codeOnly(MARKETING), /<LabPublic\s/);
+  assert.doesNotMatch(codeOnly(MARKETING), /LabIntro/);
 });
 
 test('the public page no longer draws a completed gate for a cohort it has no place in', () => {
