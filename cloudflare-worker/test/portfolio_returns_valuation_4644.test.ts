@@ -173,7 +173,8 @@ CREATE TABLE portfolio_marks(
   id INTEGER PRIMARY KEY AUTOINCREMENT, uid TEXT, fund_id INTEGER, project_id INTEGER NOT NULL,
   as_of_date TEXT NOT NULL, fmv REAL NOT NULL, post_money REAL, event TEXT,
   basis TEXT NOT NULL DEFAULT 'gp_estimate', source TEXT, note TEXT, created_by INTEGER,
-  created_at TEXT NOT NULL DEFAULT (datetime('now')), updated_at TEXT);
+  created_at TEXT NOT NULL DEFAULT (datetime('now')), updated_at TEXT,
+  fmv_minor INTEGER, post_money_minor INTEGER, currency TEXT, supersedes_mark_id INTEGER); -- D10457
 CREATE TABLE portfolio_positions(
   id INTEGER PRIMARY KEY AUTOINCREMENT, fund_id INTEGER, project_id INTEGER,
   position_date TEXT, created_at TEXT);
@@ -193,9 +194,9 @@ function fixture() {
   }) => {
     seq += 1;
     db.prepare(
-      `INSERT INTO portfolio_marks(uid, fund_id, project_id, as_of_date, fmv, basis, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?)`,
-    ).run(`mk-${seq}`, o.fund ?? null, o.project, o.date, o.fmv, o.basis ?? 'gp_estimate',
+      `INSERT INTO portfolio_marks(uid, fund_id, project_id, as_of_date, fmv, fmv_minor, currency, basis, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, 'USD', ?, ?)`,
+    ).run(`mk-${seq}`, o.fund ?? null, o.project, o.date, o.fmv, Math.round(o.fmv * 100), o.basis ?? 'gp_estimate',
       o.recorded ?? `2026-01-0${Math.min(9, seq)} 00:00:00`);
     return seq;
   };
