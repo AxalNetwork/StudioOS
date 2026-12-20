@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Compliance and Filings · next obligation</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:var(--vt)}a:hover{color:var(--ink)}
+.lt{--bg:#f4f3f7;--card:#ffffff;--raised:#f8f7fb;--ink:#18181b;--mu:#625d6b;--hair:#ececf1;--hair2:#d6d3df;--vi:#7c3aed;--vt:#6d28d9;--lav:#f4f0fe;--lavE:#ddd2fb;--pos:#047857;--posBg:#ecfdf5;--posE:#a7f3d0;--neg:#b91c1c;--negBg:#fef2f2;--negE:#fecaca;--amT:#92400e;--amBg:#fffbeb;--amE:#fcd34d;--amD:#d97706;--skel:#ececf1;--scrim:rgba(24,24,27,.42)}
+.dk{--bg:#121117;--card:#1b1a22;--raised:#22212b;--ink:#f4f3f7;--mu:#aaa4b6;--hair:#2e2c38;--hair2:#3d3a49;--vi:#a78bfa;--vt:#c4b5fd;--lav:#2a2440;--lavE:#4c3d80;--pos:#34d399;--posBg:#0f2a22;--posE:#1f5c47;--neg:#f87171;--negBg:#2e1416;--negE:#6b2a2e;--amT:#fbbf24;--amBg:#2b2210;--amE:#7a5a14;--amD:#f59e0b;--skel:#2e2c38;--scrim:rgba(0,0,0,.62)}
+.r{font-family:'Space Grotesk',system-ui,sans-serif;color:var(--ink);background:var(--bg);font-size:13px;line-height:1.45;box-sizing:border-box;overflow:hidden;position:relative}.r *{box-sizing:border-box}.r h1,.r h2,.r h3,.r p,.r dl,.r dd,.r ol,.r ul{margin:0;padding:0}.r ol,.r ul{list-style:none}
+.mo{font-family:'Roboto Mono',monospace;font-variant-numeric:tabular-nums}.mu{color:var(--mu)}.nw{white-space:nowrap}.eye{font:700 10.5px 'Roboto Mono',monospace;letter-spacing:.08em;text-transform:uppercase;color:var(--mu)}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:32px;padding:0 13px;border-radius:9px;border:1px solid var(--hair2);background:var(--card);color:var(--ink);font:700 12.5px 'Space Grotesk',sans-serif;text-decoration:none;cursor:pointer;white-space:nowrap}.btn.p{background:#7c3aed;border-color:#7c3aed;color:#fff}.btn.off{background:var(--raised);border:1px dashed var(--hair2);color:var(--mu);cursor:not-allowed}.btn.t{border-color:transparent;background:transparent;color:var(--vt);padding:0 4px}
+.tg{display:inline-flex;align-items:center;gap:5px;padding:1px 8px;border-radius:999px;font-size:11px;font-weight:700;border:1px solid;white-space:nowrap;line-height:18px}.tg.ok{color:var(--pos);background:var(--posBg);border-color:var(--posE)}.tg.pe{color:var(--amT);background:var(--amBg);border:1.5px dashed var(--amD)}.tg.st{color:var(--amT);background:var(--amBg);border:1.5px solid var(--amD)}.tg.no{color:var(--neg);background:var(--card);border:1.5px solid var(--neg)}.tg.ua{color:var(--neg);background:var(--negBg);border-color:var(--negE)}.tg.ur{color:var(--neg);background:var(--card);border:1.5px dotted var(--neg)}.tg.nr{color:var(--mu);background:transparent;border:1px dashed var(--hair2);font-style:italic}.tg.nf{color:var(--ink);background:var(--raised);border:1px solid var(--hair2);font-style:normal}.tg.dn{color:var(--ink);background:var(--raised);border:1.5px solid var(--ink)}.tg.qr{color:var(--vt);background:var(--lav);border:1.5px solid var(--vi)}.tg.lh{color:var(--ink);background:var(--raised);border:3px double var(--ink)}.tg.sp{color:var(--mu);background:var(--raised);border:1px solid var(--hair2);text-decoration:line-through}.tg.zz{color:var(--ink);background:var(--card);border-color:var(--hair2)}
+.nt{display:flex;gap:10px;align-items:flex-start;padding:11px 13px;border-radius:10px;font-size:12.5px;border:1px solid var(--hair);background:var(--raised)}.nt .ic{width:20px;height:20px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-weight:800;font-size:11px;flex:none;border:1.5px solid currentColor}.nt.am{background:var(--amBg);border-color:var(--amE);color:var(--amT)}.nt.rd{background:var(--negBg);border-color:var(--negE);color:var(--neg)}.nt.gr{background:var(--posBg);border-color:var(--posE);color:var(--pos)}.nt b,.nt div{color:inherit}
+.mk{font:700 10.5px 'Roboto Mono',monospace;color:var(--vt);border:1.5px dashed var(--vi);border-radius:6px;padding:1px 6px;white-space:nowrap;display:inline-block}.fl{font:700 10.5px 'Roboto Mono',monospace;color:var(--amT);background:var(--amBg);border:1.5px solid var(--amD);border-radius:6px;padding:1px 6px;white-space:nowrap;display:inline-block}
+.card{background:var(--card);border:1px solid var(--hair);border-radius:12px}.ch{display:flex;justify-content:space-between;align-items:center;gap:12px}.ch h2{font-size:14px;font-weight:800}
+.tbl{border-collapse:collapse;width:100%;table-layout:fixed}.tbl th{text-align:left;font-size:11px;color:var(--mu);font-weight:700;padding:8px 12px;border-bottom:1px solid var(--hair);background:var(--raised)}.tbl td{padding:10px 12px;border-bottom:1px solid var(--hair);vertical-align:top;font-size:12.5px}.tbl tr:last-child td{border-bottom:0}
+.sh{display:grid;grid-template-columns:196px minmax(0,1fr) 44px;height:100%}.sd{background:var(--card);border-right:1px solid var(--hair);padding:14px 0;display:flex;flex-direction:column;gap:2px}.sd .lg{padding:4px 16px 12px;display:flex;align-items:center;gap:8px;font-weight:800;font-size:14px}.sd nav{display:flex;flex-direction:column;gap:2px}.sd nav a{display:flex;align-items:center;min-height:34px;padding:0 12px;margin:0 8px;border-radius:9px;font-size:13px;font-weight:600;color:var(--ink);text-decoration:none}.sd nav a[aria-current=page]{background:var(--lav);color:var(--vt);font-weight:800}
+.tb{height:52px;flex:none;border-bottom:1px solid var(--hair);background:var(--card);display:flex;align-items:center;justify-content:space-between;padding:0 30px;gap:14px}.srch{display:flex;align-items:center;gap:8px;height:32px;padding:0 12px;border:1px solid var(--hair2);border-radius:8px;color:var(--mu);font-size:12.5px;width:280px;background:var(--card)}.ib{display:inline-grid;place-items:center;width:34px;height:34px;border-radius:9px;border:1px solid var(--hair);background:var(--card);color:var(--ink);padding:0;font-size:14px;cursor:pointer}.av{display:grid;place-items:center;width:30px;height:30px;border-radius:999px;background:var(--lav);color:var(--vt);font:700 10px 'Roboto Mono',monospace}
+.ea{border-left:1px solid var(--hair);background:var(--card);display:flex;flex-direction:column;align-items:center;gap:12px;padding:16px 0}.ea button{display:grid;place-items:center;width:28px;height:28px;border-radius:9px;background:#7c3aed;color:#fff;font-weight:800;font-size:13px;border:0;padding:0;cursor:pointer}.ea span{writing-mode:vertical-rl;transform:rotate(180deg);font:700 10px 'Roboto Mono',monospace;letter-spacing:.07em;text-transform:uppercase;color:var(--mu)}
+.tabs{display:flex;gap:4px;border-bottom:1px solid var(--hair)}.tabs a{display:inline-flex;align-items:center;min-height:36px;padding:0 12px;margin-bottom:-1px;color:var(--mu);text-decoration:none;font-weight:700;font-size:12.5px;border-bottom:2px solid transparent}.tabs a[aria-current=page]{color:var(--vt);border-bottom-color:var(--vi)}
+.kv{display:grid;grid-template-columns:150px minmax(0,1fr);gap:8px 14px;font-size:12.5px}.kv dt{color:var(--mu);font-weight:600}.kv dd{margin:0}
+.fld{display:flex;flex-direction:column;gap:5px}.fld label,.fld .lb{font-size:12px;font-weight:700}.fld input,.fld select,.fld textarea{height:36px;border:1px solid var(--hair2);border-radius:8px;padding:0 10px;background:var(--card);color:var(--ink);font:500 13px 'Space Grotesk',sans-serif}.hp{font:500 11.5px 'Roboto Mono',monospace;color:var(--mu)}
+.r :focus-visible,.r .fv{outline:2px solid var(--vi);outline-offset:2px}.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+</style>
+</helmet>
+<div class="{{th}}" style="width:1440px;height:1150px">
+<div class="sh">
+<aside class="sd" aria-label="Main navigation">
+<div class="lg"><span aria-hidden="true" style="width:20px;height:20px;border-radius:6px;background:#7c3aed;flex:none"></span>Axal VC</div>
+<nav aria-label="Workspace"><a href="#ceq01-studio">Studio</a><a href="#ceq01-lab">Spin-Out Lab</a><a href="#ceq01-validate">Validate</a><a href="#ceq01-build">Build</a><a href="{{l1}}" aria-current="page">Raise</a><a href="#ceq01-grow">Grow</a><a href="#ceq01-network">Network</a><a href="#ceq01-research">Research</a></nav>
+</aside>
+<div style="display:flex;flex-direction:column;min-width:0">
+<header class="tb"><div class="srch" role="search"><span aria-hidden="true">⌕</span>Search StudioOS</div><div style="display:flex;align-items:center;gap:10px"><button type="button" class="ib" aria-label="Notifications, [2] unread"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"></path><path d="M10.3 21a1.9 1.9 0 0 0 3.4 0"></path></svg></button><button type="button" class="av" aria-label="Account: [Founder A]" style="border:0;cursor:pointer">FA</button></div></header>
+<main style="padding:20px 30px 24px;display:flex;flex-direction:column;gap:16px;min-width:0">
+<nav aria-label="Raise" class="tabs"><a href="#ceq01-status">Status</a><a href="#ceq01-pitch">Pitch</a><a href="#ceq01-capital">Capital</a><a href="#ceq01-match">Investor match</a><a href="{{l1}}" aria-current="page">Legal</a><a href="#ceq01-dataroom">Data room</a></nav>
+<nav aria-label="Breadcrumb" style="font-size:12px;display:flex;gap:6px;align-items:center"><a href="#ceq01-raise">Raise</a><span aria-hidden="true" class="mu">/</span><a href="#ceq01-legal">Legal Engine</a><span aria-hidden="true" class="mu">/</span><b>Compliance &amp; Filings</b></nav>
+<div style="display:flex;justify-content:space-between;align-items:flex-end;gap:20px">
+<div><h1 style="font-size:24px;font-weight:800;letter-spacing:-.02em">Compliance &amp; Filings</h1><p class="mu" style="font-size:13px;margin-top:4px">[Company B] Ltd · [United Kingdom] · [Private limited company (Ltd)]. Obligations carried from your formation case, each with a dated owner.</p></div>
+<div style="display:flex;gap:8px"><a class="btn" href="{{l3}}">Open formation case</a></div>
+</div>
+<div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px" aria-label="Legal Engine">
+<a href="#ceq01-inc" class="card" style="padding:10px 14px;text-decoration:none;color:var(--ink);display:flex;flex-direction:column;gap:2px"><b style="font-size:13px">Incorporation</b><span class="mu" style="font-size:11.5px">Pick a jurisdiction and file your entity.</span></a>
+<a href="#ceq01-founders" class="card" style="padding:10px 14px;text-decoration:none;color:var(--ink);display:flex;flex-direction:column;gap:2px"><b style="font-size:13px">Founders &amp; Agreements</b><span class="mu" style="font-size:11.5px">Vesting, IP assignment, decision rights.</span></a>
+<a href="{{l1}}" aria-current="page" class="card" style="padding:10px 14px;text-decoration:none;color:var(--vt);display:flex;flex-direction:column;gap:2px;background:var(--lav);border:1.5px solid var(--vi)"><b style="font-size:13px">Compliance &amp; Filings · open</b><span style="font-size:11.5px">Recurring obligations to keep your entity in good standing.</span></a>
+<a href="#ceq01-equity" class="card" style="padding:10px 14px;text-decoration:none;color:var(--ink);display:flex;flex-direction:column;gap:2px"><b style="font-size:13px">Equity Elections</b><span class="mu" style="font-size:11.5px">83(b) and equivalents.</span></a>
+</div>
+<div style="display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:16px">
+<section class="card" aria-labelledby="nx" style="padding:16px 18px;display:flex;flex-direction:column;gap:12px;border:1.5px solid var(--vi)">
+<div class="ch"><span class="eye" id="nx">Next obligation</span><span class="tg zz"><span aria-hidden="true">◷</span>Open · [8 days left]</span></div>
+<div><h2 style="font-size:19px;font-weight:800;letter-spacing:-.01em">[Director change notice]</h2><p class="mu" style="font-size:12.5px;margin-top:2px">Generated once on [2 Dec 2026] when a reviewer confirmed the trigger: [Founder B] left as a director on [1 Dec 2026].</p></div>
+<dl class="kv">
+<dt>Due</dt><dd class="mo nw"><b>[Tue 15 Dec 2026]</b></dd>
+<dt>Owner</dt><dd><b>[Founder A]</b> <span class="mu">· since [2 Dec 2026] · set by the obligation pack</span> <span class="fl">⚑ 2</span></dd>
+<dt>Evidence of completion</dt><dd>[Registry acknowledgement] · <span class="tg nr"><span aria-hidden="true">○</span>Not recorded</span></dd>
+<dt>Filing status</dt><dd><span class="tg nf"><span aria-hidden="true">□</span>Not filed</span> <span class="mu">· [Partner A] files it after you mark it ready</span></dd>
+<dt>Review date</dt><dd class="mo nw">[Fri 18 Dec 2026]</dd>
+</dl>
+<div style="display:flex;gap:8px;align-items:center"><a class="btn p" href="{{l2}}">Add evidence of completion</a><a class="btn" href="{{l2}}">Change owner</a><span class="mu" style="font-size:11.5px">Review notes are kept by the reviewer and never shown here.</span></div>
+</section>
+<section class="card" aria-labelledby="fc" style="padding:16px 18px;display:flex;flex-direction:column;gap:10px">
+<div class="ch"><h2 id="fc">Formation case</h2><span class="tg ok"><span aria-hidden="true">✓</span>Registered</span></div>
+<p class="mu" style="font-size:12.5px">With [Companies House] · registered <span class="mo nw">[24 Nov 2026]</span>. Filed by [Partner A]; Axal VC does not file.</p>
+<ul style="display:flex;flex-direction:column;gap:7px;font-size:12.5px">
+<li style="display:flex;justify-content:space-between;gap:8px"><span>Documents accepted for their purpose</span><b class="mo">2</b></li>
+<li style="display:flex;justify-content:space-between;gap:8px"><span>Not accepted · your action</span><b class="mo">2</b></li>
+<li style="display:flex;justify-content:space-between;gap:8px"><span>Pending review</span><b class="mo">1</b></li>
+</ul>
+<p style="font-size:12px;display:flex;gap:6px;align-items:center"><span class="tg lh"><span aria-hidden="true">▣</span>Legal hold</span><span class="mu">1 document is kept until a reviewer releases it.</span></p>
+<a href="{{l3}}" style="font-weight:700;font-size:12.5px">See what your documents establish</a>
+</section>
+</div>
+<section class="card" aria-labelledby="ob" style="overflow:hidden">
+<div class="ch" style="padding:12px 16px"><h2 id="ob">Obligations</h2><span class="mu mo" style="font-size:11.5px">6 obligations · 1 done · 1 waiting for review · 1 goes to review · as of [Mon 7 Dec 2026 09:40]</span></div>
+<table class="tbl">
+<thead><tr><th scope="col" style="width:25%;padding-left:16px">Obligation</th><th scope="col" style="width:12%">Due</th><th scope="col" style="width:12%">Owner</th><th scope="col" style="width:19%">Evidence of completion</th><th scope="col" style="width:20%">Filing status</th><th scope="col" style="width:12%">Review date</th></tr></thead>
+<tbody>
+<tr><td style="padding-left:16px"><b>[Registered office confirmed]</b><div class="mu" style="font-size:11.5px">Trigger: registered [24 Nov 2026]</div></td><td class="mo nw">[24 Nov 2026]</td><td>[Founder A]</td><td>[Registry record]</td><td><span class="tg ok"><span aria-hidden="true">✓</span>Done · accepted [30 Nov]</span></td><td class="mu">Not needed · done</td></tr>
+<tr><td style="padding-left:16px"><b>[Statutory registers set up]</b><div class="mu" style="font-size:11.5px">Trigger: registered [24 Nov 2026]</div></td><td class="mo nw">[4 Dec 2026]</td><td>[Founder A]</td><td>[Register extract · v2]</td><td><span class="tg pe"><span aria-hidden="true">◐</span>Waiting for review</span><div class="mu" style="font-size:11.5px">Ready since [3 Dec 2026]</div></td><td class="mo nw">[11 Dec 2026]</td></tr>
+<tr style="background:var(--lav)"><td style="padding-left:16px"><b>[Director change notice]</b><div class="mu" style="font-size:11.5px">Trigger: director left [1 Dec 2026]</div></td><td class="mo nw">[15 Dec 2026]</td><td>[Founder A]</td><td><span class="tg nr"><span aria-hidden="true">○</span>Not recorded</span></td><td><span class="tg nf"><span aria-hidden="true">□</span>Not filed</span></td><td class="mo nw">[18 Dec 2026]</td></tr>
+<tr><td style="padding-left:16px"><b>[Confirmation statement]</b><div class="mu" style="font-size:11.5px">Trigger: registered [24 Nov 2026]</div></td><td class="mo nw">[23 Nov 2027]</td><td>[Founder A]</td><td><span class="tg nr"><span aria-hidden="true">○</span>Not recorded</span></td><td><span class="tg nf"><span aria-hidden="true">□</span>Not filed</span></td><td class="mo nw">[9 Nov 2027]</td></tr>
+<tr><td style="padding-left:16px"><b>[Annual accounts]</b><div class="mu" style="font-size:11.5px">Trigger: registered [24 Nov 2026]</div></td><td class="mo nw">[24 Aug 2028]</td><td>[Founder A]</td><td><span class="tg nr"><span aria-hidden="true">○</span>Not recorded</span></td><td><span class="tg nf"><span aria-hidden="true">□</span>Not filed</span></td><td class="mo nw">[10 Aug 2028]</td></tr>
+<tr><td style="padding-left:16px"><b>[Subsidiary · Country X]</b><div class="mu" style="font-size:11.5px">Jurisdiction not supported</div></td><td><span class="tg nr"><span aria-hidden="true">○</span>Not recorded</span></td><td>HQ review</td><td class="mu">None · goes to review</td><td><span class="tg qr"><span aria-hidden="true">§</span>Goes to review</span><div class="mu" style="font-size:11.5px">No filing is started</div></td><td><span class="tg nr"><span aria-hidden="true">○</span>Not recorded</span></td></tr>
+</tbody>
+</table>
+</section>
+<p class="mu" style="font-size:12px;display:flex;gap:8px;flex-wrap:wrap;align-items:center">Items, triggers and dates come from the catalogue pack, never typed here. <span class="mk">◇ #6713 · pack items into compliance_events, once per trigger</span><span class="mk">◇ #10649 · evidence of completion, review date, trigger record</span><span>Records are fictional.</span></p>
+</main>
+</div>
+<aside class="ea" aria-label="Eadwyn"><button type="button" aria-label="Ask Eadwyn">E</button><span>Ask</span></aside>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"dark":{"editor":"boolean","default":false},"$preview":{"width":1440,"height":1150}}'>
+class Component extends DCLogic {
+renderVals() {
+const d = !!this.props.dark; const s = d ? 'D' : '';
+return { th: d ? 'r dk' : 'r lt', l1: d ? 'CEQ01D.dc.html' : 'Main.dc.html', l2: 'CEQ02' + s + '.dc.html', l3: 'CEQ03' + s + '.dc.html' };
+}
+}
+</script>
+</body>
+</html>

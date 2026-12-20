@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Focus, keyboard and data contracts</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:var(--vt)}a:hover{color:var(--ink)}
+.cv{font-family:'Space Grotesk',system-ui,sans-serif;background:var(--bg);color:var(--ink);font-size:13px;line-height:1.45;font-variant-numeric:tabular-nums;box-sizing:border-box;overflow:hidden}.cv *{box-sizing:border-box}.cv h1,.cv h2,.cv h3,.cv p,.cv ul,.cv ol,.cv dl,.cv dd,.cv dt{margin:0;padding:0}.cv ul,.cv ol{list-style:none}
+.mo{font-family:'Roboto Mono',monospace}.mu{color:var(--mu)}.nw{white-space:nowrap}.eye{font:700 10px 'Roboto Mono',monospace;letter-spacing:.07em;text-transform:uppercase;color:var(--mu)}
+.sd{background:var(--card);border-right:1px solid var(--hair);padding:14px 0;display:flex;flex-direction:column;gap:2px}.sd nav{display:flex;flex-direction:column;gap:2px}.sd nav a{display:flex;align-items:center;min-height:34px;padding:0 12px;margin:0 8px;border-radius:9px;font-size:13px;font-weight:600;color:var(--ink);text-decoration:none}.sd nav a[aria-current=page]{background:var(--lav);color:var(--vt);font-weight:800}
+.tb{height:52px;flex:none;border-bottom:1px solid var(--hair);background:var(--card);display:flex;align-items:center;justify-content:space-between;padding:0 30px}.srch{display:flex;align-items:center;gap:8px;height:32px;padding:0 12px;border:1px solid var(--hair2);border-radius:7px;color:var(--mu);font-size:12.5px;width:280px}
+.ib{display:grid;place-items:center;width:34px;height:34px;border-radius:9px;border:1px solid var(--hair);background:var(--card);color:var(--ink);padding:0;cursor:pointer}.av{display:grid;place-items:center;width:30px;height:30px;border-radius:999px;border:0;background:var(--lav);color:var(--vt);font:700 10px 'Roboto Mono',monospace;cursor:pointer}
+.rl{border-left:1px solid var(--hair);background:var(--card);display:flex;flex-direction:column;align-items:center;gap:12px;padding:16px 0}.rl button{display:grid;place-items:center;width:28px;height:28px;border-radius:9px;background:#7c3aed;color:#fff;font:800 13px 'Space Grotesk',sans-serif;border:0;cursor:pointer}.rl span{writing-mode:vertical-rl;transform:rotate(180deg);font:700 10px 'Roboto Mono',monospace;letter-spacing:.07em;text-transform:uppercase;color:var(--mu)}
+.zn,.tabs{display:flex;gap:20px;border-bottom:1px solid var(--hair)}.zn a,.tabs a{padding:8px 0 9px;font-weight:600;font-size:13px;color:var(--mu);text-decoration:none;border-bottom:2px solid transparent;margin-bottom:-1px;white-space:nowrap}.zn a[aria-current=page],.tabs a[aria-current=page]{color:var(--ink);font-weight:800;border-color:#7c3aed}
+.cd{background:var(--card);border:1px solid var(--hair);border-radius:12px;padding:16px 18px;display:flex;flex-direction:column;gap:12px;min-width:0}.cd h2{font-size:15px;font-weight:800;letter-spacing:-.01em}.cd h3{font-size:13px;font-weight:800}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:32px;padding:0 13px;border-radius:9px;font:700 12.5px 'Space Grotesk',sans-serif;white-space:nowrap;border:1px solid var(--hair2);background:var(--card);color:var(--ink);text-decoration:none;cursor:pointer}.btn.p{background:#7c3aed;border-color:#7c3aed;color:#fff}.btn.off{background:var(--raised);border:1px dashed var(--hair2);color:var(--mu);cursor:not-allowed}
+.tg{display:inline-flex;align-items:center;gap:5px;padding:1px 8px;border-radius:999px;font-size:11px;font-weight:700;line-height:1.6;white-space:nowrap;border:1px solid var(--hair2);background:var(--raised);color:var(--ink)}.tg.g{color:var(--pos);background:var(--posBg);border-color:var(--posE)}.tg.a{color:var(--amT);background:var(--amBg);border-color:var(--amD)}.tg.r{color:var(--neg);background:var(--negBg);border-color:var(--negE)}.tg.v{color:var(--vt);background:var(--lav);border-color:var(--lavE)}
+.tg.nr{background:transparent;border:1px dotted var(--mu);color:var(--mu);font-style:italic}.tg.un{border:1px dashed var(--neg);color:var(--neg);background:var(--negBg)}.tg.rf{border:1.5px solid var(--ink)}.tg.st{border:1px dashed var(--amD);color:var(--amT);background:var(--amBg)}.tg.ur{border:3px double var(--mu)}
+.nt{display:flex;gap:10px;align-items:flex-start;padding:11px 13px;border-radius:10px;background:var(--raised);border:1px solid var(--hair);font-size:12.5px;line-height:1.5}.nt.r{background:var(--negBg);border-color:var(--negE)}.nt.a{background:var(--amBg);border-color:var(--amE)}.nt.g{background:var(--posBg);border-color:var(--posE)}.ic{display:grid;place-items:center;width:18px;height:18px;border-radius:999px;flex:none;font:800 11px 'Space Grotesk',sans-serif;background:var(--mu);color:var(--card);margin-top:1px}.nt.r .ic{background:var(--neg)}.nt.a .ic{background:var(--amT)}.nt.g .ic{background:var(--pos)}
+.mk{display:inline-flex;font:700 10.5px 'Roboto Mono',monospace;color:var(--vt);border:1.5px dashed #7c3aed;border-radius:6px;padding:1px 6px;white-space:nowrap}.fq{display:inline-flex;font:700 10.5px 'Roboto Mono',monospace;color:var(--amT);background:var(--amBg);border:1.5px solid var(--amD);border-radius:6px;padding:1px 6px;white-space:nowrap}
+.tbl{width:100%;border-collapse:collapse;font-size:12.5px}.tbl th{text-align:left;font:700 10px 'Roboto Mono',monospace;letter-spacing:.07em;text-transform:uppercase;color:var(--mu);padding:8px 10px;border-bottom:1px solid var(--hair);white-space:nowrap}.tbl td{padding:9px 10px;border-bottom:1px solid var(--hair);vertical-align:top}.tbl td small{display:block;color:var(--mu);font-size:11.5px}.tbl tr:last-child td{border-bottom:0}
+.ev{display:inline-flex;align-items:center;gap:5px;padding:1px 7px;border-radius:6px;border:1px solid var(--lavE);background:var(--lav);color:var(--vt);font:600 11px 'Roboto Mono',monospace;white-space:nowrap;text-decoration:none}
+</style>
+</helmet>
+
+<div class="cv" style="--bg:#f4f3f7;--card:#ffffff;--raised:#f8f7fb;--ink:#18181b;--mu:#625d6b;--hair:#ececf1;--hair2:#d6d3df;--vi:#7c3aed;--vt:#6d28d9;--lav:#f4f0fe;--lavE:#ddd2fb;--pos:#047857;--posBg:#ecfdf5;--posE:#a7f3d0;--neg:#b91c1c;--negBg:#fef2f2;--negE:#fecaca;--amT:#92400e;--amBg:#fffbeb;--amE:#fcd34d;--amD:#d97706;--skel:#ececf1;--dim:rgba(24,24,27,.42);width:1440px;height:980px;padding:36px 40px;display:flex;flex-direction:column;gap:20px">
+<div><h1 style="font-size:24px;font-weight:800;letter-spacing:-.02em">Focus order, keyboard, screen reader and data contracts</h1><p class="mu" style="margin-top:4px">For every interactive board in the 1440 and 390 flows, light and dark alike. Focus rings are 2 px violet, offset 2 px.</p></div>
+<div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:20px;align-items:start">
+<div style="display:flex;flex-direction:column;gap:16px">
+<section class="cd" aria-labelledby="fo"><h2 id="fo">Focus order</h2>
+<ol style="display:flex;flex-direction:column;gap:8px;font-size:12.5px">
+<li><b><a href="Main.dc.html">CDV-01</a></b> · breadcrumb → Compare v1 and v2 → <b>Start review v2</b> → case tabs → alert’s What review v2 changes link → each evidence chip in reading order → Sign-off links → Eadwyn.</li>
+<li><b><a href="CDV-02.dc.html">CDV-02</a></b> · focus moves into the sheet’s title; Close → evidence chip → minutes link → Why a new review → New meeting → Cancel → <b>Open review v2</b>. Focus stays in the sheet.</li>
+<li><b><a href="CDV-03.dc.html">CDV-03</a></b> · alert is read first → Compare → What a non-voter sees → ballots table → Change ballot → Recuse… → Record decision (disabled, still focusable, reads its reason).</li>
+<li><b><a href="CDV-04.dc.html">CDV-04</a></b> · Compare → non-voter → <b>Open closing checklist</b> → ballots → memo citations → conditions → versions.</li>
+<li><b><a href="CDV-05.dc.html">CDV-05</a></b> · Rows shown radio group → Back to decision v2 → table row headers → minutes v1 → minutes v2.</li>
+<li><b><a href="CDV-06.dc.html">CDV-06</a></b> · note → outcome strip → hidden sections (each heading names the state) → conditions.</li>
+<li><b><a href="CDV-07.dc.html">CDV-07</a></b> · Open decision v2 → Close the closing (disabled, reason) → tabs → checklist → Review line → paper → conditions hold → Open in Investment committee → Close the closing rules.</li>
+<li><b><a href="CDV-08.dc.html">P1 to P6</a></b> · menu → title → Eadwyn → content top to bottom → bottom bar. Targets are at least 44 px.</li>
+</ol></section>
+</div>
+<div style="display:flex;flex-direction:column;gap:16px">
+<section class="cd" aria-labelledby="kb"><h2 id="kb">Keyboard</h2>
+<dl style="display:grid;grid-template-columns:120px minmax(0,1fr);gap:8px 10px;font-size:12.5px">
+<dt class="mo">Tab / Shift+Tab</dt><dd>Moves through the order at left. Disabled actions stay in it so their reason is read.</dd>
+<dt class="mo">Enter / Space</dt><dd>Activates links and buttons; opens and closes each memo part on phone.</dd>
+<dt class="mo">Esc</dt><dd>Closes the review sheet and returns focus to Start review v2. Nothing is saved.</dd>
+<dt class="mo">Arrow keys</dt><dd>Move between All fields and Changes only.</dd>
+</dl></section>
+<section class="cd" aria-labelledby="sr"><h2 id="sr">Screen-reader feedback</h2>
+<ul style="display:flex;flex-direction:column;gap:8px;font-size:12.5px">
+<li><span class="eye">polite</span><br>“Ballot saved. Quorum 1 of 3 needed.”</li>
+<li><span class="eye">polite</span><br>“Review v2 opened. Decision v1 and its minutes are kept.”</li>
+<li><span class="eye">polite</span><br>“Decision v2 recorded: Invest. Quorum met, 4 of 5 present.”</li>
+<li><span class="eye">alert</span><br>“Quorum not met. 1 of 5 present, 3 needed.”</li>
+<li><span class="eye">alert</span><br>“A material assumption changed after decision v1.”</li>
+<li><span class="eye">described by · CDV-04</span><br>“Mark met is unavailable: its paper is partly signed.”</li>
+<li><span class="eye">polite</span><br>“Still unavailable at [10:44]. Your ballot is unchanged.”</li>
+</ul>
+<p class="mu" style="font-size:12px">Glyphs are aria-hidden; the word on each chip carries the state. Hidden sections on the non-voter view are headings with the word Hidden, not empty regions.</p></section>
+</div>
+<div style="display:flex;flex-direction:column;gap:16px">
+<section class="cd" aria-labelledby="dc"><h2 id="dc">Missing data contracts · ◇</h2>
+<ul style="display:flex;flex-direction:column;gap:8px;font-size:12.5px">
+<li><span class="mk">◇ #10650</span> Memo parts beyond the four on main: facts with cited evidence ids and versions, assumptions tagged material, contrary evidence, missing answers with owners. A changed material assumption flags the decision for review. Checklist reconciled to the decision’s terms. Condition completion refuses partly signed, rejected or voided paper. The non-voter read.</li>
+<li><span class="mk">◇ #10465</span> A version per decision, each linked to its own meeting and minutes; v1 never overwritten.</li>
+<li><span class="mk">◇ #10400</span> The quorum rule copied onto each decision when voting opens, and the check at record time. The build issue is still to be filed from #10400.</li>
+<li><span class="mk">◇ #10463</span> Terms lines that share a label both survive saving.</li>
+<li><span class="mk">◇ #10613</span> The sign-off verdict bound to the exact memo version.</li>
+<li><span class="mk">◇ #10649</span> What a signed document establishes: signer authority at signing.</li>
+</ul></section>
+<section class="cd" aria-labelledby="oq"><h2 id="oq">Owner questions · ⚑ drawn as option A</h2>
+<ol style="display:flex;flex-direction:column;gap:8px;font-size:12.5px">
+<li><span class="fq">⚑ 1</span> What does a non-voter read? <b>A:</b> outcome, version, dates, quorum result and counts, condition titles and states. B: outcome only.</li>
+<li><span class="fq">⚑ 2</span> Does a changed material assumption reopen voting by itself? <b>A:</b> no; the decision is flagged and a person opens review v2. B: voting reopens on v1.</li>
+<li><span class="fq">⚑ 3</span> Who tags an assumption as material? <b>A:</b> the memo’s author, when writing it. B: the committee chair.</li>
+</ol></section>
+<section class="cd" aria-labelledby="om"><h2 id="om">Checked on main</h2>
+<p style="font-size:12.5px">Case tabs and the memo’s four parts (ddModel, ddCaseModel); roster and condition owners (D6143); a recusal is final (D468); paper states Partly signed, Rejected, Voided (#10459); closing tabs Checklist, Paper, Conditions, Transfer, Audit not shown to investors; quorum answer on #10400.</p></section>
+</div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":980}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

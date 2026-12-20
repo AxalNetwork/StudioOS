@@ -2941,6 +2941,16 @@ Introductions (#7062):
 - **`Network Introductions Teammate Decision Page.dc.html`**, **`Network Introductions Teammate Decision · Boards.dc.html`**: 29 frames, keys NIT01 to NITH (D7066).
 
 None is built yet. People, companies, credits and dates are sample content. Owner questions on each issue are drawn as option A and marked ⚑; each decision lists what is frontend-only, what needs backend work and what waits on the owner.
+## Revised 2026-12-19 — Key-result editor, study reviewers and Network access (#8776, #7703, #10158)
+
+The improved 2026-12-19 revisions of three canvases landed on 2026-12-13, approved by the owner on 2026-12-19 in S01's session. Each keeps its folder, board ids and recorded owner answers; only the drawing changed (shells, wrapped figures, frame heights, dark boards).
+
+- **`build-roadmap-shortcut-key-results/`**: BLR09 to BLR09F (D8776-p5).
+- **`research-market-study-reviewers/`**: RST-26 to RST-27H (D7703-p5).
+- **`network-access/`**: NIE23 to NIE33 (D10158-p1).
+
+None is built yet. Names, figures and dates are sample content.
+
 ## Landed 2026-11-29 — Agent capacity: the Team engine card, requests for an agent, and HQ's team capacity ceilings (#7078)
 
 **Approved by the owner on 2026-11-29** (recorded on #7078, with the renumbering and option A for the ◇ values, #9454). Drawn on 2026-11-29 by slot S07 from the design prompt on #7078 (comment of 2026-11-27), continuing the landed `Agent Engine` (D1531, TM10 to TM19) and `HQ AI Agents` (D4137, SA0 to SA24) canvases with their shells, tokens and components copied verbatim. Two pairs, each a page plus its boards:
@@ -2970,6 +2980,21 @@ The images are artifact uploads (`/_blob/…`) copied from `frontend/public/`; n
 - **`Public Site Firm Team and Contact Page.dc.html`**, **`Public Site Firm Team and Contact · Boards.dc.html`**: WEB-01 to WEB-09, Firm, Team, Contact per topic, the newsletter cadence line and the no-link confirm and preferences pages with "Email me a fresh link" (D6982).
 
 ◇ marks what the platform does not serve yet (a public sample issue of the Brief); the build hides it. People, entries and references are bracketed sample content. None is built yet.
+
+## Landed 2026-12-19 — Roadmap canvases, batch 4 of 5 (#10644, #10645, #10646, #10647, #10648, #10649, #10650, #10651, #10652, #10653)
+
+Ten canvases drawn from the roadmap issues' Claude Design prompts between 2026-12-14 and 2026-12-19, improved and independently reviewed, and approved by the owner on 2026-12-19 in S01's session ("Approve all canvases"). Each is a small project in its own folder: `Main.dc.html` is its first board, the other boards sit beside it, and `canvas.json` holds the board titles and notes. Each decision file lists the canvas's open owner questions, drawn as option A.
+
+- **`grow-partner-pilot/`**: PPD-01 (`Main.dc.html`) with `PPD-02` to `PPD-08` and dark `PPD-D1` to `PPD-D7`. A partner prospect in Grow › Partnerships becomes a scoped pilot, the partner gets a limited Delivery view, and the founder compares accepted work against direct delivery before a day-30 continue, change or stop decision (#10644, D10644).
+- **`event-decision-follow-up/`**: EVD-01 (`Main.dc.html`) with `EVD-02` to `EVD-24`. A private Attend, Host or Decline brief at `/my/events`, field notes that are private by default, a follow-up queue that needs a purpose and a permitted use, and a 30-day review, at desktop and phone in light and dark. It extends `My Events` (#10645, D10645).
+- **`perk-eligibility-value/`**: PEV-01 (`Main.dc.html`) with `PEV02` to `PEV09`, `PEV11`, the phone flow `PEV10` and `PEV10D`, and the dark boards `PEV01D` to `PEV09D`. It extends `/perks` and the Perk queue with an eligibility checklist, dated terms, activation steps, usage confirmation, a correction request, the expiring source sheet and a four-week synthetic pilot, and it keeps nominal credits, eligible amount, verified use and avoided expense as four separate figures (#10646, D10646).
+- **`raise-round-revision/`**: RRV-01 (`Main.dc.html`) with `RRV02` to `RRV09`, `RRVP1` to `RRVP6` and their dark twins (`RRV01D` to `RRV07D`, `RRVP1D` to `RRVP6D`). It adds a versioned round review to the Raise war-room and cap-table scenarios: funding goal, cash bridge, ownership before and after, readiness gaps with owners, money by dated state, a partly specified instrument, returning to an earlier revision, and the issued investor view that stays until a reviewer accepts a new one (#10647, D10647).
+- **`raise-view-as-investor/`**: IVP-01 (`Main.dc.html`) with `IVP-02` to `IVP-07`, `IVP-08` (IVP-08a), `IVP-08b`, `IVP-08c` and `IVP-09`. View as investor on the Pitch deck's Review tab: two audiences compared, the room as one investor sees it, a proof request for one chart with its scoped approval and stale link, and the export limits panel, at 1440 and 390 in light and dark (#10648, D10648).
+- **`compliance-evidence-qualification/`**: CEQ-01 (`Main.dc.html`) with `CEQ02` to `CEQ08` and the dark twins `CEQ01D` to `CEQ07D`. Founder Compliance & Filings at `/raise/legal-engine/compliance` with a dated next obligation, the mark-ready sheet and what each document establishes, plus the HQ reviewer's entity and authority timeline, seven-part qualification, version compare and decision history (#10649, D10649).
+- **`diligence-decision-versions/`**: CDV-01 (`Main.dc.html`) with `CDV-02` to `CDV-07c`, their dark twins `CDV-01d` to `CDV-07cd`, the phone boards `CDV-08`/`CDV-08d`, the states `CDV-09`/`CDV-09d` and `CDV-10`. It draws one diligence case carried into a versioned committee decision (review v2 keeps v1, its ballots and minutes), a non-voter's masked view, and a closing checklist reconciled against the approved terms (#10650, D10650).
+- **`deal-performance-claims/`**: PCR-01 (`Main.dc.html`) with `PCR-02` to `PCR-11`. A Performance claims panel in the deal page's Evidence & documents tab, extending the Administrator Deal Preparation boards ADPW-27 to ADPW-29: claim versus source, affected placements, held and blocked claims, the audience preview and release history (#10651, D10651).
+- **`grow-board-pack/`**: BPK0 (`Main.dc.html`) with `BPK1` to `BPK19` and the dark boards `BPK1d` to `BPK10d` and `BPK13d` to `BPK19d`. It draws a founder's board pack in the report builder: one period and one currency, a KPI source drawer, a recipient preview with a withheld section, and a corrected version 2. It also draws a restricted reviewer's coverage view of granted holdings before and after a revoke. It extends `Reporting` (#10652, D10652).
+- **`fund-period-close/`**: the GP close checklist FPC-01 (`Main.dc.html`) with the cash and holdings reconciliation FPC-02, the missing-price sheet with its exception owner FPC-03, the corrected-period comparison FPC-04, the LP statement preview FPC-05, states FPC-06, the 390 flow FPC-07 and FPC-08f, dark FPC-08a to FPC-08e, and accessibility and data contracts FPC-09. It draws a provisional Q3 2026 close where each missing price, unknown reserve, unmatched receipt, custody difference or unapproved waterfall rule holds its figure with a named owner, a late correction kept beside the as-issued period, and an LP who sees only its own allocation (#10653, D10653).
 
 ## Landed 2026-12-15 — HQ Formation Console: requests to partners (#10171)
 

@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>BPK12 Focus order and keyboard</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Roboto+Mono:wght@400;500;600;700&amp;family=Space+Grotesk:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:var(--vt);text-decoration:none;font-weight:700}a:hover{color:var(--vt);text-decoration:underline}
+a:focus-visible{outline:2px solid #7c3aed;outline-offset:2px}
+.card{background:var(--card);border:1px solid var(--hair);border-radius:12px;padding:14px 16px;display:flex;flex-direction:column;gap:6px;min-width:0;box-sizing:border-box}
+.eye{font:700 10px 'Roboto Mono',ui-monospace,monospace;letter-spacing:.07em;text-transform:uppercase;color:var(--mu)}
+.mu{color:var(--mu)}
+.kbd{font:600 11px 'Roboto Mono',monospace;padding:1px 6px;border:1px solid var(--line);border-radius:5px;background:var(--raised);white-space:nowrap}
+.ol{margin:0;padding-left:18px;line-height:1.5}
+</style>
+</helmet>
+<div style="width:1440px;height:880px;box-sizing:border-box;padding:36px 44px;background:var(--bg);color:var(--ink);font-family:'Space Grotesk',system-ui,sans-serif;font-size:13px;display:flex;flex-direction:column;gap:16px;{{ t }}">
+<header style="display:flex;flex-direction:column;gap:6px"><span class="eye">BPK12 · every interactive board</span><h1 style="margin:0;font-size:26px;font-weight:800;letter-spacing:-.02em">Focus order, keyboard and screen-reader feedback</h1><p style="margin:0" class="mu">Shell first on every board: skip link “Skip to content”, sidebar rows, search, Notifications, Account, then the page, then Eadwyn. Below: the page's own order after the skip link.</p></header>
+<div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px">
+<section class="card"><a href="{{ h.b1 }}">BPK1 Desk</a><ol class="ol"><li>Desk, Duties tabs</li><li>Prepare the board pack</li><li>Check the KPI sources</li><li>Needs you links</li><li>History Open links</li></ol></section>
+<section class="card"><a href="{{ h.b2 }}">BPK2 Agenda</a><ol class="ol"><li>‹ Reporting · Preview · Issue (unavailable, reason read)</li><li>Steps 1–5</li><li>Open the KPI sources</li><li>Each row: Move up, Move down, inputs chip, Edit</li><li>Add a section · Questions 1–3 · Add a question</li></ol><span class="mu"><span class="kbd">Enter</span> on Move up: “Revenue and traction moved to position 1 of 7.”</span></section>
+<section class="card"><a href="{{ h.b3 }}">BPK3 KPI source drawer</a><ol class="ol"><li>Close (×) · focus starts on the heading</li><li>MRR radio group</li><li>Runway: Ask, Keep it labelled</li><li>Retry · Cancel · Save</li></ol><span class="mu"><span class="kbd">Esc</span> closes; focus returns to “Open the KPI sources”. <span class="kbd">↑</span><span class="kbd">↓</span> move between definitions. Focus stays inside.</span></section>
+<section class="card"><a href="{{ h.b4 }}">BPK4 Section</a><ol class="ol"><li>‹ Agenda · Withdraw · Preview</li><li>Open the KPI sources</li><li>Commentary text area</li><li>Edit questions</li></ol><span class="mu">Table headers are read with each figure: “MRR, Q3 2026, 48,200 dollars.”</span></section>
+<section class="card"><a href="{{ h.b5 }}">BPK5 Preview</a><ol class="ol"><li>Steps · Preview as (3 toggle buttons)</li><li>Rendition article</li><li>Issue version 1</li></ol><span class="mu">Toggling: “Showing what Northwind Capital reads.” Issue: “Issuing…” then “Version 1 issued to 9 people.”</span></section>
+<section class="card"><a href="{{ h.b6 }}">BPK6 Version 1</a><ol class="ol"><li>‹ Reporting · Download</li><li>Returned banner: Reissue a corrected version</li><li>Sections table</li></ol><span class="mu">On load, the returned banner is a status: “One section returned by the board.”</span></section>
+<section class="card"><a href="{{ h.b7 }}">BPK7 Version 2</a><ol class="ol"><li>See what a reviewer reads · Download</li><li>Decision history list · Open version 1</li></ol><span class="mu">“Version 2 issued. Each recipient was told what changed.”</span></section>
+<section class="card"><a href="{{ h.b8 }}">BPK8 Coverage</a><ol class="ol"><li>Export · Portfolio tabs</li><li>Restricted view note (read once)</li><li>Coverage rows: Open</li></ol><span class="mu">Totals are read with their parts: “Invested in view, 1.5 million, three holdings.”</span></section>
+<section class="card"><a href="{{ h.b9 }}">BPK9 Company › Reports</a><ol class="ol"><li>‹ Portfolio · company tabs</li><li>Download · sections</li><li>Your access changed: See what changed</li></ol><span class="mu">A grant change arrives as a polite status, never a focus jump.</span></section>
+<section class="card"><a href="{{ h.b10 }}">BPK10 After revoke</a><ol class="ol"><li>Revoked status (read on load)</li><li>Coverage rows · Ask for access</li><li>Downloads table</li></ol><span class="mu">“One grant revoked. Holdings in view, 2, was 3.”</span></section>
+<section class="card"><span style="font-weight:700">Phone · <a href="{{ h.b13 }}">BPK13</a> <a href="{{ h.b14 }}">BPK14</a> <a href="{{ h.b15 }}">BPK15</a> <a href="{{ h.b16 }}">BPK16</a> <a href="{{ h.b17 }}">BPK17</a></span><ol class="ol"><li>Band: Studio, Notifications, Account</li><li>Page, top to bottom</li><li>Sheet: grabber is a Close button; focus stays in the sheet</li><li>Tab bar (founder): Validate, Build, Raise, Grow, More</li></ol></section>
+<section class="card"><span style="font-weight:700">Every board</span><ol class="ol"><li>Visible focus ring: 2 px violet, 2 px offset, in both themes</li><li>Unavailable buttons stay focusable; their reason is read</li><li>Chips are text, so the state's word is always read</li></ol></section>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":880}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const h = {};
+    for (let i = 1; i <= 17; i++) h['b' + i] = 'BPK' + i + '.dc.html';
+    return { t: '--bg:#f4f3f7;--card:#ffffff;--raised:#f8f7fb;--ink:#18181b;--mu:#6b6577;--hair:#e4e2ea;--line:#8f8a9b;--vt:#6d28d9', h };
+  }
+}
+</script>
+</body>
+</html>

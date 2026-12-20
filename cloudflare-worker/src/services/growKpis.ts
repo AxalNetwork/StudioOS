@@ -12,7 +12,7 @@
  *   churn             project_metrics.monthly_churn_pct the ledger's churned MRR once it has two billings,
  *                                                       else the latest churn rate, Stripe first
  *   net_burn          project_metrics.net_burn          the latest row
- *   runway            refused (cash and burn)           runwayMonths(latest cash_balance, latest net_burn)
+ *   runway            refused (cash and burn)           runwayOf(latest cash_balance, latest net_burn) (D10478)
  *   arr               refused (12 × MRR)                12 × the MRR row above (D6104)
  *   burn_multiple     refused (burn ÷ net new ARR)      the latest month's net burn ÷ 12 × that month's net new
  *                                                       MRR from the ledger (new + expansion + unsplit − churned)
@@ -29,7 +29,7 @@
  */
 import type { Env } from '../types';
 import { billingPeriods, computeMovements, movementGap, readRecurring } from './revenueMovements';
-import { runwayMonths } from './saasMetrics';
+import { runwayOf, type RunwayRule } from './saasMetrics';
 import { notify } from './notify';
 import { HAND_ENTRY_REFUSED, KPI_PREFIX as POSTHOG_PREFIX, ROLE_WORDS, metricReadings, trackedByUid, trackedOf } from './posthog/metrics';
 
@@ -87,6 +87,8 @@ export type KpiRow = {
   as_of: string | null;
   period: string | null;
   reason: string | null;
+  /** D10478: on Runway only, the rule and the date of each input. */
+  runway?: { rule: RunwayRule; cash_as_of: string | null; burn_as_of: string | null; differs_from_latest_snapshot: boolean; dates: string };
 };
 
 type Metric = {
@@ -243,15 +245,16 @@ export async function kpiRows(env: Env, projectId: number, now: number): Promise
 
   const cash = latest('runway', KPI_LABEL.runway, metrics, 'cash_balance', 'usd');
   const burn = latest('net_burn', KPI_LABEL.net_burn, metrics, 'net_burn', 'usd');
+  // D10478: the shared runway read, with the date of each input and the rule.
+  const r = runwayOf({ value: cash.value, as_of: cash.as_of }, { value: burn.value, as_of: burn.as_of });
   let runway: KpiRow;
-  if (cash.value == null || burn.value == null) runway = notRecorded('runway', KPI_LABEL.runway, 'Not recorded: needs cash and burn');
+  if (r.reason === 'needs_cash' || r.reason === 'needs_burn') runway = notRecorded('runway', KPI_LABEL.runway, 'Not recorded: needs cash and burn');
+  else if (r.months == null) runway = notRecorded('runway', KPI_LABEL.runway, 'Not recorded: burn is zero or negative');
   else {
-    const months = runwayMonths(cash.value, burn.value);
-    const asOf = [cash.as_of!, burn.as_of!].sort()[0];
-    runway = months == null
-      ? notRecorded('runway', KPI_LABEL.runway, 'Not recorded: burn is zero or negative')
-      : { id: 'runway', kpi: KPI_LABEL.runway, value: months, unit: 'months', change_30d: null,
-          source: 'Derived from cash and burn', as_of: asOf, period: asOf.slice(0, 7), reason: null };
+    runway = { id: 'runway', kpi: KPI_LABEL.runway, value: r.months, unit: 'months', change_30d: null,
+      source: r.differs_from_latest_snapshot ? `Derived from cash (${r.cash_as_of}) and burn (${r.burn_as_of})` : 'Derived from cash and burn',
+      as_of: r.as_of, period: r.as_of!.slice(0, 7), reason: null,
+      runway: { rule: r.rule, cash_as_of: r.cash_as_of, burn_as_of: r.burn_as_of, differs_from_latest_snapshot: r.differs_from_latest_snapshot, dates: r.dates } };
   }
 
   const mrr = latest('mrr', KPI_LABEL.mrr, connectedFirst(metrics, 'mrr', now), 'mrr', 'usd', metrics);
@@ -328,7 +331,7 @@ export async function kpiMonths(env: Env, projectId: number, row: KpiRow): Promi
     for (const r of res.results || []) {
       if (r.cash != null) cash = Number(r.cash);
       if (r.burn != null) burn = Number(r.burn);
-      if (cash != null && burn != null) put(r.day, runwayMonths(cash, burn));
+      if (cash != null && burn != null) put(r.day, runwayOf({ value: cash, as_of: r.day }, { value: burn, as_of: r.day }).months);
     }
   } else if (row.id.startsWith(CUSTOM_PREFIX)) {
     const res = await env.DB.prepare(
