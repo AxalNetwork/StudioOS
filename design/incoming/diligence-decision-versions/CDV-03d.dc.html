@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Dark · CDV-03</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:var(--vt)}a:hover{color:var(--ink)}
+.cv{font-family:'Space Grotesk',system-ui,sans-serif;background:var(--bg);color:var(--ink);font-size:13px;line-height:1.45;font-variant-numeric:tabular-nums;box-sizing:border-box;overflow:hidden}.cv *{box-sizing:border-box}.cv h1,.cv h2,.cv h3,.cv p,.cv ul,.cv ol,.cv dl,.cv dd,.cv dt{margin:0;padding:0}.cv ul,.cv ol{list-style:none}
+.mo{font-family:'Roboto Mono',monospace}.mu{color:var(--mu)}.nw{white-space:nowrap}.eye{font:700 10px 'Roboto Mono',monospace;letter-spacing:.07em;text-transform:uppercase;color:var(--mu)}
+.sd{background:var(--card);border-right:1px solid var(--hair);padding:14px 0;display:flex;flex-direction:column;gap:2px}.sd nav{display:flex;flex-direction:column;gap:2px}.sd nav a{display:flex;align-items:center;min-height:34px;padding:0 12px;margin:0 8px;border-radius:9px;font-size:13px;font-weight:600;color:var(--ink);text-decoration:none}.sd nav a[aria-current=page]{background:var(--lav);color:var(--vt);font-weight:800}
+.tb{height:52px;flex:none;border-bottom:1px solid var(--hair);background:var(--card);display:flex;align-items:center;justify-content:space-between;padding:0 30px}.srch{display:flex;align-items:center;gap:8px;height:32px;padding:0 12px;border:1px solid var(--hair2);border-radius:7px;color:var(--mu);font-size:12.5px;width:280px}
+.ib{display:grid;place-items:center;width:34px;height:34px;border-radius:9px;border:1px solid var(--hair);background:var(--card);color:var(--ink);padding:0;cursor:pointer}.av{display:grid;place-items:center;width:30px;height:30px;border-radius:999px;border:0;background:var(--lav);color:var(--vt);font:700 10px 'Roboto Mono',monospace;cursor:pointer}
+.rl{border-left:1px solid var(--hair);background:var(--card);display:flex;flex-direction:column;align-items:center;gap:12px;padding:16px 0}.rl button{display:grid;place-items:center;width:28px;height:28px;border-radius:9px;background:#7c3aed;color:#fff;font:800 13px 'Space Grotesk',sans-serif;border:0;cursor:pointer}.rl span{writing-mode:vertical-rl;transform:rotate(180deg);font:700 10px 'Roboto Mono',monospace;letter-spacing:.07em;text-transform:uppercase;color:var(--mu)}
+.zn,.tabs{display:flex;gap:20px;border-bottom:1px solid var(--hair)}.zn a,.tabs a{padding:8px 0 9px;font-weight:600;font-size:13px;color:var(--mu);text-decoration:none;border-bottom:2px solid transparent;margin-bottom:-1px;white-space:nowrap}.zn a[aria-current=page],.tabs a[aria-current=page]{color:var(--ink);font-weight:800;border-color:#7c3aed}
+.cd{background:var(--card);border:1px solid var(--hair);border-radius:12px;padding:16px 18px;display:flex;flex-direction:column;gap:12px;min-width:0}.cd h2{font-size:15px;font-weight:800;letter-spacing:-.01em}.cd h3{font-size:13px;font-weight:800}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:32px;padding:0 13px;border-radius:9px;font:700 12.5px 'Space Grotesk',sans-serif;white-space:nowrap;border:1px solid var(--hair2);background:var(--card);color:var(--ink);text-decoration:none;cursor:pointer}.btn.p{background:#7c3aed;border-color:#7c3aed;color:#fff}.btn.off{background:var(--raised);border:1px dashed var(--hair2);color:var(--mu);cursor:not-allowed}
+.tg{display:inline-flex;align-items:center;gap:5px;padding:1px 8px;border-radius:999px;font-size:11px;font-weight:700;line-height:1.6;white-space:nowrap;border:1px solid var(--hair2);background:var(--raised);color:var(--ink)}.tg.g{color:var(--pos);background:var(--posBg);border-color:var(--posE)}.tg.a{color:var(--amT);background:var(--amBg);border-color:var(--amD)}.tg.r{color:var(--neg);background:var(--negBg);border-color:var(--negE)}.tg.v{color:var(--vt);background:var(--lav);border-color:var(--lavE)}
+.tg.nr{background:transparent;border:1px dotted var(--mu);color:var(--mu);font-style:italic}.tg.un{border:1px dashed var(--neg);color:var(--neg);background:var(--negBg)}.tg.rf{border:1.5px solid var(--ink)}.tg.st{border:1px dashed var(--amD);color:var(--amT);background:var(--amBg)}.tg.ur{border:3px double var(--mu)}.tg.rc{border:1.5px solid var(--ink);border-left-width:4px}
+.nt{display:flex;gap:10px;align-items:flex-start;padding:11px 13px;border-radius:10px;background:var(--raised);border:1px solid var(--hair);font-size:12.5px;line-height:1.5}.nt.r{background:var(--negBg);border-color:var(--negE)}.nt.a{background:var(--amBg);border-color:var(--amE)}.nt.g{background:var(--posBg);border-color:var(--posE)}.ic{display:grid;place-items:center;width:18px;height:18px;border-radius:999px;flex:none;font:800 11px 'Space Grotesk',sans-serif;background:var(--mu);color:var(--card);margin-top:1px}.nt.r .ic{background:var(--neg)}.nt.a .ic{background:var(--amT)}.nt.g .ic{background:var(--pos)}
+.mk{display:inline-flex;font:700 10.5px 'Roboto Mono',monospace;color:var(--vt);border:1.5px dashed #7c3aed;border-radius:6px;padding:1px 6px;white-space:nowrap}.fq{display:inline-flex;font:700 10.5px 'Roboto Mono',monospace;color:var(--amT);background:var(--amBg);border:1.5px solid var(--amD);border-radius:6px;padding:1px 6px;white-space:nowrap}
+.tbl{width:100%;border-collapse:collapse;font-size:12.5px}.tbl th{text-align:left;font:700 10px 'Roboto Mono',monospace;letter-spacing:.07em;text-transform:uppercase;color:var(--mu);padding:8px 10px;border-bottom:1px solid var(--hair);white-space:nowrap}.tbl td{padding:9px 10px;border-bottom:1px solid var(--hair);vertical-align:top}.tbl td small{display:block;color:var(--mu);font-size:11.5px}.tbl tr:last-child td{border-bottom:0}
+.ev{display:inline-flex;align-items:center;gap:5px;padding:1px 7px;border-radius:6px;border:1px solid var(--lavE);background:var(--lav);color:var(--vt);font:600 11px 'Roboto Mono',monospace;white-space:nowrap;text-decoration:none}
+</style>
+</helmet>
+
+<div class="cv" style="--bg:#121117;--card:#1b1a22;--raised:#22212b;--ink:#f4f3f7;--mu:#aaa4b6;--hair:#2e2c38;--hair2:#3d3a49;--vi:#a78bfa;--vt:#c4b5fd;--lav:#2a2440;--lavE:#4c3d80;--pos:#34d399;--posBg:#0f2a22;--posE:#1f5c47;--neg:#f87171;--negBg:#2e1416;--negE:#6b2a2e;--amT:#fbbf24;--amBg:#2b2210;--amE:#7a5a14;--amD:#f59e0b;--skel:#2e2c38;--dim:rgba(0,0,0,.6);width:1440px;height:1080px;display:grid;grid-template-columns:196px minmax(0,1fr) 44px">
+<aside class="sd" aria-label="Sidebar"><div style="padding:4px 16px 12px;display:flex;align-items:center;gap:8px;font-weight:800;font-size:14px"><span aria-hidden="true" style="width:20px;height:20px;border-radius:6px;background:#7c3aed"></span>Axal VC</div><nav aria-label="Main"><a href="#">Studio</a><a href="#">Spin-Out Lab</a><a href="CDV-03d.dc.html" aria-current="page">Deals</a><a href="#">Portfolio</a><a href="#">Axal VC Fund</a><a href="#">Fund</a><a href="#">Network</a><a href="#">Research</a><a href="#">Trust</a></nav></aside>
+<div style="display:flex;flex-direction:column;min-width:0">
+<header class="tb"><div class="srch"><span aria-hidden="true">⌕</span>Search StudioOS</div><div style="display:flex;align-items:center;gap:12px"><button type="button" class="ib" aria-label="Notifications"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"></path><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"></path></svg></button><button type="button" class="av" aria-label="Account menu: [Name A], investor" aria-haspopup="menu">NA</button></div></header>
+<main style="padding:20px 30px 28px;display:flex;flex-direction:column;gap:14px;min-width:0">
+<nav class="zn" aria-label="Deals"><a href="#">Deal flow</a><a href="#">Screening</a><a href="#" aria-current="page">Commit</a><a href="CDV-07d.dc.html">Closing</a></nav>
+<nav aria-label="Breadcrumb" style="font-size:12px;display:flex;gap:6px"><a href="#">Deals</a><span aria-hidden="true" class="mu">/</span><a href="#">Commit</a><span aria-hidden="true" class="mu">/</span><b>Invest in [Acme Robotics] seed round</b></nav>
+<div style="display:flex;justify-content:space-between;align-items:flex-end;gap:16px">
+<div><h1 style="font-size:24px;font-weight:800;letter-spacing:-.02em">Invest in [Acme Robotics] seed round</h1><p class="mu" style="margin-top:4px;display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span class="tg a"><span aria-hidden="true">▸</span>Voting open · review v2</span><span>since <span class="mo">[20 Nov 10:02]</span> at <a href="CDV-05d.dc.html">[IC meeting · 20 Nov 10:00]</a> · you chair · decision v1 stays until v2 is recorded</span></p></div>
+<div style="display:flex;gap:8px"><a class="btn" href="CDV-05d.dc.html">Compare v1 and v2</a><a class="btn" href="CDV-06d.dc.html">What a non-voter sees</a></div>
+</div>
+<div class="nt r" role="alert"><span class="ic" aria-hidden="true">✕</span><div><b>Quorum not met · 1 of 5 present, 3 needed.</b> Present means a roster member cast Yes, No or Abstain. Four members attended the meeting; attendance never becomes a vote.</div></div>
+<div style="display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:16px;align-items:start">
+<div style="grid-column:span 8;display:flex;flex-direction:column;gap:16px;min-width:0">
+<section class="cd" aria-labelledby="ba">
+<div style="display:flex;justify-content:space-between;align-items:center"><h2 id="ba">Ballots and attendance</h2><span class="mo mu" style="font-size:11.5px">read [20 Nov 10:40]</span></div>
+<table class="tbl"><thead><tr><th scope="col">Member</th><th scope="col">Meeting</th><th scope="col">Ballot</th><th scope="col">Quorum</th></tr></thead><tbody>
+<tr><td><b>[Name A]</b> <span class="mu">(you, chair)</span></td><td class="nw">Attended <span class="mo">[10:00]</span></td><td><span class="tg g"><span aria-hidden="true">✓</span>Yes</span> <span class="mo mu nw">[10:21]</span><small>“[Two pilots still pay; the cap is lower in v2.]”</small></td><td><span class="tg g"><span aria-hidden="true">●</span>Present</span></td></tr>
+<tr><td><b>[Name B]</b></td><td class="nw">Attended <span class="mo">[10:00]</span></td><td><span class="tg nr"><span aria-hidden="true">—</span>No ballot yet</span></td><td><span class="tg"><span aria-hidden="true">·</span>Not present</span></td></tr>
+<tr><td><b>[Name C]</b></td><td class="nw">Attended <span class="mo">[10:00]</span></td><td><span class="tg nr"><span aria-hidden="true">—</span>No ballot yet</span></td><td><span class="tg"><span aria-hidden="true">·</span>Not present</span></td></tr>
+<tr><td><b>[Name D]</b></td><td class="nw">Attended <span class="mo">[10:05]</span></td><td><span class="tg nr"><span aria-hidden="true">—</span>No ballot yet</span></td><td><span class="tg"><span aria-hidden="true">·</span>Not present</span></td></tr>
+<tr><td><b>[Name E]</b></td><td class="nw">Did not attend</td><td><span class="tg rc"><span aria-hidden="true">⇥</span>Recused</span> <span class="mo mu nw">[09:58]</span><small>Conflict declared · see the record</small></td><td><span class="tg"><span aria-hidden="true">·</span>Not present</span></td></tr>
+<tr><td><b>[Name F]</b><small>Not on the roster</small></td><td class="nw">Attended <span class="mo">[10:00]</span></td><td><span class="mu">Cannot vote</span></td><td><span class="tg"><span aria-hidden="true">⊖</span>Not counted</span></td></tr>
+</tbody></table>
+<p class="mu" style="font-size:12px">A ballot is the member’s own act with a reason. The page never fills one in from attendance, a meeting invite or an earlier version.</p>
+</section>
+<section class="cd" aria-labelledby="pt">
+<div style="display:flex;justify-content:space-between;align-items:center"><h2 id="pt">Proposed terms · v2</h2><span class="mk">◇ #10463 · repeated labels kept</span></div>
+<table class="tbl"><thead><tr><th scope="col" style="width:60px">Line</th><th scope="col">Label</th><th scope="col" style="text-align:right">Amount</th><th scope="col">When</th></tr></thead><tbody>
+<tr><td class="mo">1</td><td><b>Tranche</b></td><td class="mo nw" style="text-align:right">[€0.75M]</td><td>At signing</td></tr>
+<tr><td class="mo">2</td><td><b>Tranche</b></td><td class="mo nw" style="text-align:right">[€0.75M]</td><td>At [second paid pilot]</td></tr>
+<tr><td></td><td class="mu">Total</td><td class="mo nw" style="text-align:right;font-weight:700">[€1.5M]</td><td></td></tr>
+</tbody></table>
+<div class="nt"><span class="ic" aria-hidden="true">i</span><div>Two lines share the label <b>Tranche</b>. Both are kept, in the order written, and the closing checklist reads them as line 1 and line 2.</div></div>
+</section>
+</div>
+<div style="grid-column:span 4;display:flex;flex-direction:column;gap:16px;min-width:0">
+<section class="cd" aria-labelledby="qu" style="border-color:var(--negE)">
+<div style="display:flex;justify-content:space-between;align-items:center"><h2 id="qu">Quorum</h2><span class="tg r"><span aria-hidden="true">✕</span>Not met</span></div>
+<div style="display:flex;align-items:baseline;gap:8px"><b class="mo" style="font-size:28px;letter-spacing:-.03em">1</b><span class="mu">present of <b class="mo" style="color:var(--ink)">3</b> needed</span></div>
+<dl style="display:grid;grid-template-columns:92px minmax(0,1fr);gap:6px 10px;font-size:12.5px"><dt class="mu">Roster</dt><dd class="mo">5</dd><dt class="mu">Needed</dt><dd>More than half · <span class="mo">3</span></dd><dt class="mu">Ballots</dt><dd class="mo">Yes 1 · No 0 · Abstain 0</dd><dt class="mu">Recused</dt><dd class="mo">1 · not present</dd><dt class="mu">Rule</dt><dd>[Firm default] · copied at <span class="mo">[10:02]</span></dd></dl>
+<span class="mk" style="align-self:flex-start">◇ #10400 · stored rule and check</span>
+</section>
+<section class="cd" aria-labelledby="yb">
+<h2 id="yb">Your ballot</h2>
+<p style="font-size:12.5px"><span class="tg g"><span aria-hidden="true">✓</span>Yes</span> <span class="mo mu">[20 Nov 10:21]</span></p>
+<p class="mu" style="font-size:12.5px">You can change it while voting is open. A recusal is final.</p>
+<div style="display:flex;gap:8px"><button type="button" class="btn">Change ballot</button><button type="button" class="btn">Recuse…</button></div>
+</section>
+<section class="cd" aria-labelledby="rd">
+<h2 id="rd">Record decision v2</h2>
+<button type="button" class="btn off" aria-disabled="true" aria-describedby="rdW" style="align-self:flex-start">Record decision</button>
+<p id="rdW" class="mu" style="font-size:12.5px"><b style="color:var(--ink)">Blocked: quorum not met.</b> 2 more ballots are needed. The chair records the outcome by hand once quorum is met; nothing is recorded for the committee.</p>
+<a href="CDV-04d.dc.html" style="font-weight:700;font-size:12.5px">Later: decision v2 as recorded →</a>
+</section>
+<div role="status" aria-live="polite" style="border:1px dashed var(--hair2);border-radius:10px;padding:9px 12px;font-size:12px"><span class="eye">aria-live=polite</span><p style="margin-top:3px">Ballot saved. Quorum 1 of 3 needed.</p></div>
+</div>
+</div>
+</main>
+</div>
+<aside class="rl" aria-label="Eadwyn"><button type="button" aria-label="Open Eadwyn: ask about this decision" aria-expanded="false">E</button><span aria-hidden="true">Ask</span></aside>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1080}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

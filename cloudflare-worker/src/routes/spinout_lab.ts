@@ -1070,10 +1070,10 @@ spinoutLab.get('/fund-metrics', async (c) => {
       let portfolio = unavailablePortfolio('read_failed');
       try {
         const positions = await c.env.DB.prepare(
-          `SELECT id, project_id, invested_amount, position_date FROM portfolio_positions WHERE fund_id = ?`,
+          `SELECT id, project_id, invested_amount_minor, currency, position_date FROM portfolio_positions WHERE fund_id = ?`,
         ).bind(row.id).all<import('../services/spinoutFundMetrics').PositionRow>();
         const marks = await c.env.DB.prepare(
-          `SELECT id, project_id, as_of_date, fmv FROM portfolio_marks WHERE fund_id = ?`,
+          `SELECT id, project_id, as_of_date, fmv_minor, currency, supersedes_mark_id FROM portfolio_marks WHERE fund_id = ?`,
         ).bind(row.id).all<import('../services/spinoutFundMetrics').MarkRow>();
         portfolio = summarizePortfolio(positions.results ?? [], marks.results ?? []);
       } catch { /* portfolio tables absent: stays read_failed */ }

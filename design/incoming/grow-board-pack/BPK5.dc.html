@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>BPK5 Recipient preview</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Roboto+Mono:wght@400;500;600;700&amp;family=Space+Grotesk:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:var(--vt);text-decoration:none}a:hover{color:var(--vt);text-decoration:underline}
+button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px solid #7c3aed;outline-offset:2px}
+.card{background:var(--card);border:1px solid var(--hair);border-radius:12px;padding:16px 18px;display:flex;flex-direction:column;gap:10px;min-width:0;box-sizing:border-box}
+.eye{font:700 10px 'Roboto Mono',ui-monospace,monospace;letter-spacing:.07em;text-transform:uppercase;color:var(--mu)}
+.mono{font-family:'Roboto Mono',ui-monospace,monospace;font-weight:600;white-space:nowrap}
+.mu{color:var(--mu)}.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.chip{display:inline-flex;align-items:center;gap:4px;padding:2px 9px;border-radius:999px;font:700 11px 'Space Grotesk',system-ui,sans-serif;line-height:1.5;white-space:nowrap;border:1px solid var(--hair);background:var(--raised);color:var(--mu)}
+.ok{color:var(--pos);background:var(--posBg);border-color:var(--posE)}.rv{color:var(--vt);background:var(--lav);border-color:var(--lavE)}
+.wn{color:var(--amT);background:var(--amBg);border-color:var(--amE)}.bad{color:var(--neg);background:var(--negBg);border-color:var(--negE)}
+.dash{border-style:dashed}.dot{border-style:dotted}.dbl{border-width:3px;border-style:double}.sq{border-radius:4px}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:34px;padding:0 14px;border-radius:9px;font:700 13px 'Space Grotesk',system-ui,sans-serif;white-space:nowrap;box-sizing:border-box;cursor:pointer;border:1px solid var(--line);background:var(--card);color:var(--ink);text-decoration:none}
+a.btn:hover{text-decoration:none;color:var(--ink)}.btnp,a.btnp,a.btnp:hover{border-color:#7c3aed;background:#7c3aed;color:#fff}
+.btnx{border:1px dashed var(--mu);background:var(--raised);color:var(--mu);cursor:not-allowed}
+.nav{display:block;padding:7px 12px;margin:0 8px;border-radius:8px;font:600 13px 'Space Grotesk',system-ui,sans-serif;color:var(--ink)}
+.on{background:var(--lav);color:var(--vt);font-weight:700}
+.tab{padding:10px 0;font:600 13px 'Space Grotesk',system-ui,sans-serif;color:var(--mu);border-bottom:2px solid transparent}
+.tabon{color:var(--ink);font-weight:700;border-bottom-color:#7c3aed}
+.mk{font:700 11px 'Roboto Mono',ui-monospace,monospace;color:var(--vt);white-space:nowrap}
+</style>
+</helmet>
+<div style="width:1440px;height:800px;display:grid;grid-template-columns:196px minmax(0,1fr) 44px;background:var(--bg);color:var(--ink);font-family:'Space Grotesk',system-ui,sans-serif;font-size:13px;overflow:hidden;{{ t }}">
+<aside style="background:var(--card);border-right:1px solid var(--hair);padding:14px 0;display:flex;flex-direction:column;gap:2px">
+<div style="padding:4px 16px 12px;display:flex;align-items:center;gap:8px"><span aria-hidden="true" style="width:20px;height:20px;border-radius:6px;background:#7c3aed"></span><b style="font-size:14px">Axal VC</b></div>
+<div style="margin:0 8px 10px;padding:8px 12px;border-radius:9px;border:1px solid var(--hair);background:var(--raised);font-weight:700;font-size:12.5px">[Acme Robotics]</div>
+<nav aria-label="Main" style="display:flex;flex-direction:column;gap:2px"><a class="nav" href="/studio">Studio</a><a class="nav" href="/spinout-lab">Spin-Out Lab</a><a class="nav" href="/validate">Validate</a><a class="nav" href="/build">Build</a><a class="nav" href="/raise">Raise</a><a class="nav on" aria-current="page" href="{{ h.b1 }}">Grow</a><a class="nav" href="/network">Network</a><a class="nav" href="/research">Research</a></nav>
+</aside>
+<main style="min-width:0;display:flex;flex-direction:column">
+<div style="height:52px;border-bottom:1px solid var(--hair);background:var(--card);display:flex;align-items:center;justify-content:space-between;padding:0 30px;gap:14px;box-sizing:border-box">
+<label style="display:flex;align-items:center;gap:8px;min-height:32px;padding:0 12px;border:1px solid var(--line);border-radius:7px;width:280px;box-sizing:border-box;color:var(--mu)"><span aria-hidden="true">⌕</span><span class="sr">Search StudioOS</span><input type="search" placeholder="Search StudioOS" style="border:0;outline:0;background:transparent;font:500 12.5px 'Space Grotesk',sans-serif;color:var(--ink);width:100%"></label>
+<div style="display:flex;align-items:center;gap:12px"><button type="button" class="btn" aria-label="Notifications" style="width:34px;padding:0"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 8a6 6 0 1 1 12 0c0 7 3 8 3 8H3s3-1 3-8"></path><path d="M10 21h4"></path></svg></button><button type="button" aria-label="Account" style="width:30px;height:30px;border-radius:999px;border:0;background:var(--lav);color:var(--vt);font:700 10px 'Roboto Mono',monospace">[N]</button></div>
+</div>
+<div style="padding:22px 30px 30px;display:flex;flex-direction:column;gap:14px;min-width:0">
+<header style="display:flex;flex-direction:column;gap:8px">
+<a href="{{ h.b2 }}" style="font-weight:700;font-size:12px">‹ Board pack · [Q3 2026] · Agenda</a>
+<div style="display:flex;align-items:center;justify-content:space-between;gap:14px"><h1 style="margin:0;font-size:24px;font-weight:800;letter-spacing:-.02em">Preview · what each recipient reads</h1><span class="mono mu" style="font-size:12px">Saved [12 Oct] [16:05]</span></div>
+</header>
+<nav aria-label="Board pack steps" style="display:flex;gap:22px;border-bottom:1px solid var(--hair)"><a class="tab" href="{{ h.b2 }}">1 · Agenda</a><a class="tab" href="/grow/reporting/[pack]/edit#figures">2 · Figures</a><a class="tab" href="/grow/reporting/[pack]/edit#narrative">3 · Narrative and documents</a><a class="tab" href="/grow/reporting/[pack]/edit#recipients">4 · Recipients</a><a class="tab tabon" aria-current="step" href="{{ h.b5 }}">5 · Preview</a></nav>
+<div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;align-items:start">
+<div style="grid-column:span 2;display:flex;flex-direction:column;gap:12px;min-width:0">
+<div role="group" aria-label="Preview as" style="display:flex;gap:4px;padding:3px;border-radius:9px;background:var(--raised);border:1px solid var(--hair);align-self:flex-start"><button type="button" aria-pressed="false" style="min-height:30px;padding:0 12px;border:0;border-radius:7px;background:transparent;color:var(--mu);font:600 12px 'Space Grotesk',sans-serif">The board · [4]</button><button type="button" aria-pressed="true" style="min-height:30px;padding:0 12px;border:1px solid var(--line);border-radius:7px;background:var(--card);color:var(--ink);font:700 12px 'Space Grotesk',sans-serif">[Northwind Capital]</button><button type="button" aria-pressed="false" style="min-height:30px;padding:0 12px;border:0;border-radius:7px;background:transparent;color:var(--mu);font:600 12px 'Space Grotesk',sans-serif">Your team</button></div>
+<article class="card" aria-label="Rendition for Northwind Capital" style="padding:22px 26px;gap:14px">
+<div style="display:flex;justify-content:space-between;gap:12px;align-items:flex-start"><div style="display:flex;flex-direction:column;gap:4px"><span class="eye">[Acme Robotics] · board pack · version 1</span><b style="font-size:18px">[Q3 2026] · as of [30 Sep 2026] · USD</b></div><span class="chip">Investor rendition</span></div>
+<ol style="margin:0;padding-left:18px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 20px;line-height:1.5"><li>CEO summary</li><li>Revenue and traction</li><li>Runway and cash</li><li>Goals</li><li>Risks</li><li>Hiring plan · <span class="chip dash">⊘ Withheld</span></li><li>Decisions requested</li></ol>
+<div style="border-top:1px solid var(--hair);padding-top:12px;display:flex;flex-direction:column;gap:8px">
+<b style="font-size:14px">2 · Revenue and traction</b>
+<div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px">
+<div style="border:1px solid var(--hair);border-radius:9px;padding:9px 11px"><span class="eye">MRR · Stripe</span><br><b class="mono" style="font-size:16px">[$48,200]</b> <span class="mono mu" style="font-size:11px">+[21]%</span></div>
+<div style="border:1px solid var(--hair);border-radius:9px;padding:9px 11px"><span class="eye">Customers · Stripe</span><br><b class="mono" style="font-size:16px">[212]</b> <span class="mono mu" style="font-size:11px">+[20]</span></div>
+<div style="border:1px solid var(--hair);border-radius:9px;padding:9px 11px"><span class="eye">Pilot sites · typed</span><br><b class="mono" style="font-size:16px">[5]</b> <span class="chip wn dot">? Not verified</span></div>
+</div>
+<div style="border:1px dashed var(--line);border-radius:9px;padding:9px 12px;line-height:1.5"><span class="eye">Commentary · the founders' words</span><br>[Enterprise pilots converted faster than we planned. Two renewals moved from September to October…]</div>
+</div>
+<div style="border-top:1px solid var(--hair);padding-top:12px;display:flex;justify-content:space-between;gap:10px;align-items:center"><span><b>3 · Runway and cash</b> · <span class="mono">[15] months</span></span><span class="chip wn dash">◷ Stale · model as of [31 Jul]</span></div>
+<div style="border-top:1px solid var(--hair);padding-top:12px;display:flex;justify-content:space-between;gap:10px;align-items:center"><span><b>6 · Hiring plan</b> · <span class="mu">Withheld from this rendition: [personnel detail stays in the meeting].</span></span><span class="chip dash">⊘ Withheld</span></div>
+</article>
+</div>
+<div style="display:flex;flex-direction:column;gap:14px;min-width:0">
+<section class="card" aria-labelledby="b5-i">
+<h2 id="b5-i" style="margin:0;font-size:15px;font-weight:800">Issue version 1</h2>
+<span><span class="chip ok">✓</span> [6] of [6] shared sections approved</span>
+<span><span class="chip dash">⊘</span> Hiring plan withheld, named with no content</span>
+<span><span class="chip wn dash">◷</span> Runway shown with its Stale label</span>
+<span><span class="chip ok">✓</span> One period, one currency in every section</span>
+<div style="border-top:1px solid var(--hair);padding-top:10px;display:flex;flex-direction:column;gap:4px"><span class="eye">Recipients</span><span>The board · [4] members</span><span>[Northwind Capital] · [2] people</span><span>Your team · [3]</span></div>
+<a class="btn btnp" href="{{ h.b6 }}">Issue version 1</a>
+<span class="mu" style="font-size:12px;line-height:1.5">Figures freeze when you issue. Every sourced figure is read again first; a change since this preview stops the issue and says which.</span>
+</section>
+<section class="card" aria-labelledby="b5-q">
+<h2 id="b5-q" style="margin:0;font-size:15px;font-weight:800">Questions for the board · [3]</h2>
+<span class="mu" style="line-height:1.5">Printed after the agenda in every rendition. Resolutions get one follow-up each when the board decides. <span class="mk">◆ #10652</span></span>
+</section>
+</div>
+</div>
+</div>
+</main>
+<aside aria-label="Eadwyn" style="border-left:1px solid var(--hair);background:var(--card);display:flex;flex-direction:column;align-items:center;gap:12px;padding:16px 0"><button type="button" aria-label="Open Eadwyn" style="width:28px;height:28px;border-radius:9px;border:0;background:#7c3aed;color:#fff;font:800 13px 'Space Grotesk',sans-serif">E</button><span style="writing-mode:vertical-rl;transform:rotate(180deg);font:700 10px 'Roboto Mono',monospace;letter-spacing:.07em;text-transform:uppercase;color:var(--mu)">Eadwyn</span></aside>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"dark":{"editor":"boolean","default":false},"$preview":{"width":1440,"height":800}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const d = !!this.props.dark;
+    const L = '--bg:#f4f3f7;--card:#ffffff;--raised:#f8f7fb;--ink:#18181b;--mu:#6b6577;--hair:#e4e2ea;--line:#8f8a9b;--vt:#6d28d9;--lav:#f4f0fe;--lavE:#c9b6f7;--pos:#047857;--posBg:#ecfdf5;--posE:#6ee7b7;--neg:#b91c1c;--negBg:#fef2f2;--negE:#f87171;--amT:#92400e;--amBg:#fffbeb;--amE:#f59e0b';
+    const D = '--bg:#0b1220;--card:#111827;--raised:#1f2937;--ink:#e5e7eb;--mu:#a3aab6;--hair:#374151;--line:#6b7280;--vt:#c4b5fd;--lav:#211f3d;--lavE:#6d5bb8;--pos:#34d399;--posBg:#0f2a24;--posE:#2f8f6f;--neg:#fca5a5;--negBg:#2a1416;--negE:#b45454;--amT:#fcd34d;--amBg:#2a2210;--amE:#b8902a';
+    const s = d ? 'd' : '';
+    const h = {};
+    for (let i = 1; i <= 17; i++) h['b' + i] = 'BPK' + i + s + '.dc.html';
+    return { t: d ? D : L, h };
+  }
+}
+</script>
+</body>
+</html>
