@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Corrected-period comparison</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:var(--vt)}a:hover{color:var(--ink)}
+.r{font-family:'Space Grotesk',system-ui,sans-serif;color:var(--ink);background:var(--bg);font-size:13px;line-height:1.45;box-sizing:border-box;font-variant-numeric:tabular-nums}.r *{box-sizing:border-box}
+.mo{font-family:'Roboto Mono',monospace}.mu{color:var(--mu)}.nw{white-space:nowrap}
+.eye{font:700 10.5px 'Roboto Mono',monospace;letter-spacing:.08em;text-transform:uppercase;color:var(--mu)}
+.card{background:var(--card);border:1px solid var(--hair);border-radius:12px;padding:16px 18px;display:flex;flex-direction:column;gap:12px;min-width:0}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:32px;padding:0 13px;border-radius:9px;border:1px solid var(--hair2);background:var(--card);color:var(--ink);font:700 12.5px 'Space Grotesk',sans-serif;text-decoration:none;white-space:nowrap;cursor:pointer}
+.btn.p{background:#7c3aed;border-color:#7c3aed;color:#fff}
+.tg{display:inline-flex;align-items:center;gap:5px;padding:1px 8px;border-radius:999px;font:700 11px 'Space Grotesk',sans-serif;line-height:1.6;border:1px solid var(--hair2);white-space:nowrap;background:var(--raised);color:var(--ink)}
+.tg.ok{color:var(--pos);background:var(--posBg);border-color:var(--posE)}.tg.hd{color:var(--amT);background:var(--amBg);border:1.5px dashed var(--amD)}.tg.sp{color:var(--ink);background:var(--raised);border:3px double var(--mu)}.tg.v{color:var(--vt);background:var(--lav);border-color:var(--lavE)}
+.mk{font:700 10.5px 'Roboto Mono',monospace;color:var(--vt);border:1.5px dashed var(--vi);border-radius:6px;padding:1px 6px;white-space:nowrap}.fq{font:700 10.5px 'Roboto Mono',monospace;color:var(--amT);background:var(--amBg);border:1.5px solid var(--amD);border-radius:6px;padding:1px 6px;white-space:nowrap}
+.nt{display:flex;gap:10px;align-items:flex-start;padding:11px 13px;border-radius:10px;font-size:12.5px;border:1px solid var(--hair);background:var(--raised)}.nt .ic{width:20px;height:20px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-weight:800;font-size:11px;flex:none;border:1.5px solid currentColor}
+table{border-collapse:collapse;width:100%}th{text-align:left;font:700 10.5px 'Roboto Mono',monospace;letter-spacing:.06em;text-transform:uppercase;color:var(--mu);padding:8px 10px;border-bottom:1px solid var(--hair);background:var(--raised)}td{padding:10px;border-bottom:1px solid var(--hair);vertical-align:top;font-size:12.5px}
+.nav a{display:flex;align-items:center;min-height:34px;padding:0 12px;border-radius:9px;color:var(--ink);text-decoration:none;font-weight:600;font-size:13px}.nav a[aria-current]{background:var(--lav);color:var(--vt);font-weight:800}
+.tabs a{display:inline-flex;align-items:center;min-height:36px;padding:0 12px;margin-bottom:-1px;color:var(--mu);text-decoration:none;font-weight:700;font-size:12.5px;border-bottom:2px solid transparent}.tabs a[aria-current]{color:var(--vt);border-bottom-color:var(--vi)}
+.n{font-family:'Roboto Mono',monospace;white-space:nowrap;text-align:right}
+</style>
+</helmet>
+<div class="r" style="{{ tok }};width:1440px;height:1110px;overflow:hidden;display:grid;grid-template-columns:196px minmax(0,1fr) 44px">
+<aside style="background:var(--card);border-right:1px solid var(--hair);padding:14px 8px;display:flex;flex-direction:column;gap:8px">
+<div style="display:flex;align-items:center;gap:8px;font-weight:800;font-size:14px;padding:4px 8px"><span aria-hidden="true" style="width:20px;height:20px;border-radius:6px;background:#7c3aed"></span>Axal VC</div>
+<button type="button" aria-label="Company or project: [Northwind Capital]" style="margin:0 4px 6px;min-height:34px;border:1px solid var(--hair2);border-radius:8px;padding:0 9px;font:600 12px 'Space Grotesk',sans-serif;display:flex;justify-content:space-between;align-items:center;background:var(--card);color:var(--ink)"><span>[Northwind Capital]</span><span aria-hidden="true">▾</span></button>
+<nav class="nav" aria-label="Workspace" style="display:flex;flex-direction:column;gap:2px"><a href="#">Studio</a><a href="#">Spin-Out Lab</a><a href="#">Deals</a><a href="#">Portfolio</a><a href="#">Axal VC Fund</a><a href="#" aria-current="page">Fund</a><a href="#">Network</a><a href="#">Research</a><a href="#">Trust</a></nav>
+</aside>
+<div style="display:flex;flex-direction:column;min-width:0">
+<div style="height:52px;flex:none;display:flex;align-items:center;justify-content:space-between;padding:0 30px;background:var(--card);border-bottom:1px solid var(--hair)">
+<label style="width:280px;height:32px;border:1px solid var(--hair2);border-radius:8px;display:flex;align-items:center;gap:8px;padding:0 10px;color:var(--mu)"><span aria-hidden="true">⌕</span><span style="position:absolute;width:1px;height:1px;overflow:hidden">Search</span><input type="search" placeholder="Search StudioOS" style="border:0;background:transparent;color:var(--ink);font:500 12.5px 'Space Grotesk',sans-serif;width:100%;outline:none"></label>
+<div style="display:flex;gap:12px;align-items:center"><button type="button" aria-label="Notifications" style="width:34px;height:34px;border-radius:9px;border:1px solid var(--hair);background:var(--card);color:var(--ink);display:grid;place-items:center"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"></path><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"></path></svg></button><button type="button" aria-label="Account menu: [Dana Whitlock]" aria-haspopup="menu" style="width:30px;height:30px;border-radius:50%;border:0;background:var(--lav);color:var(--vt);font:700 10px 'Roboto Mono',monospace">DW</button></div>
+</div>
+<main style="padding:20px 30px 28px;display:flex;flex-direction:column;gap:14px;min-width:0">
+<div style="display:flex;justify-content:space-between;align-items:center;gap:12px"><nav aria-label="Breadcrumb" style="font-size:12px;display:flex;gap:6px"><a href="#">Fund</a><span aria-hidden="true">›</span><a href="#">[Northwind Seed Fund I]</a><span aria-hidden="true">›</span><b>Quarterly report · Q2 2026 correction</b></nav><span class="mo mu" style="font-size:11.5px">/funds/:fundId/reporting/:periodId</span></div>
+<div style="display:flex;justify-content:space-between;align-items:flex-end;gap:20px">
+<div style="display:flex;flex-direction:column;gap:6px"><div style="display:flex;gap:10px;align-items:center"><h1 style="margin:0;font-size:24px;font-weight:800;letter-spacing:-.02em">Q2 2026 correction beside Q2 2026 as issued</h1><span class="tg ok"><span aria-hidden="true">✓</span>Issued · revised</span></div><p class="mu" style="margin:0;font-size:13px">A late correction is its own period. The original stays issued and readable; no earlier balance is rewritten.</p></div>
+<div style="display:flex;gap:8px;align-items:center"><a class="btn" href="{{ L.ck }}">Q3 2026 checklist</a><a class="btn p" href="{{ L.lp }}">Preview as [Halden Family Office]</a></div>
+</div>
+<nav class="tabs" aria-label="Reporting period" style="display:flex;gap:4px;border-bottom:1px solid var(--hair)"><a href="#">Letter</a><a href="{{ L.ck }}">Close checklist</a><a href="{{ L.rec }}">Reconciliation</a><a href="#" aria-current="page">Corrections</a></nav>
+<div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px">
+<div class="card" style="gap:6px;border:3px double var(--hair2)"><span class="tg sp" style="align-self:flex-start"><span aria-hidden="true">↷</span>Superseded · still readable</span><b style="font-size:15px">Q2 2026 · as issued</b><span class="mo mu" style="font-size:12px">issued 24 Jul 2026 by [Dana Whitlock] · corrected by Q2 2026 correction</span></div>
+<div class="card" style="gap:6px;border-color:var(--posE)"><span class="tg ok" style="align-self:flex-start"><span aria-hidden="true">✓</span>Current · revised</span><b style="font-size:15px">Q2 2026 correction</b><span class="mo mu" style="font-size:12px">issued 6 Aug 2026 by [Dana Whitlock] · corrects Q2 2026</span></div>
+</div>
+<div style="display:grid;grid-template-columns:minmax(0,1fr) 380px;gap:16px;align-items:start">
+<div style="display:flex;flex-direction:column;gap:14px">
+<section class="card" aria-labelledby="cm" style="padding:0;gap:0;overflow:hidden">
+<div style="display:flex;justify-content:space-between;align-items:center;padding:14px 18px"><h2 id="cm" style="margin:0;font-size:15px;font-weight:800">Figures at 30 Jun 2026 · USD</h2><span class="mk">◇ #10653 · side-by-side read</span></div>
+<table><thead><tr><th>Figure</th><th style="text-align:right;width:170px">As issued</th><th style="text-align:right;width:170px">Revised</th><th style="text-align:right;width:150px">Change</th></tr></thead>
+<tbody><sc-for list="{{ cmp }}" as="c" hint-placeholder-count="7"><tr><td><b>{{ c.k }}</b><div class="mu" style="font-size:11.5px">{{ c.s }}</div></td><td class="n">{{ c.a }}</td><td class="n">{{ c.b }}</td><td class="n" style="font-weight:700">{{ c.d }}</td></tr></sc-for></tbody></table>
+</section>
+</div>
+<div style="display:flex;flex-direction:column;gap:14px">
+<section class="card" aria-labelledby="ah"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><h2 id="ah" style="margin:0;font-size:15px;font-weight:800">Approval history</h2><span class="fq">⚑ 2 · reviewer</span></div><p class="mu" style="margin:0;font-size:12px">Shown to the GP of record and the reviewer. LPs do not see it.</p>
+<ol style="margin:0;padding:0;list-style:none;display:flex;flex-direction:column">
+<sc-for list="{{ hist }}" as="h" hint-placeholder-count="5"><li style="display:grid;grid-template-columns:92px minmax(0,1fr);gap:10px;padding:10px 0;border-top:1px solid var(--hair)"><span class="mo mu nw" style="font-size:11.5px">{{ h.d }}</span><span><b>{{ h.t }}</b><span class="mu" style="display:block;font-size:12px">{{ h.w }}</span></span></li></sc-for>
+</ol><span class="mk" style="align-self:flex-start">◇ #10653 · approval record</span></section>
+</div>
+</div>
+<section class="card" aria-labelledby="st"><h2 id="st" style="margin:0;font-size:15px;font-weight:800">LP statements kept</h2><p style="margin:0">Both versions of every LP statement stay on record: the as-issued statement of 24 Jul 2026 and the revised one of 6 Aug 2026. Each LP reads only its own two.</p>
+<table><thead><tr><th>[Halden Family Office] · own allocation</th><th style="text-align:right;width:170px">As issued</th><th style="text-align:right;width:170px">Revised</th><th style="text-align:right;width:150px">Change</th></tr></thead><tbody>
+<tr><td>NAV share at 30 Jun 2026</td><td class="n">[$238,084.11]</td><td class="n">[$236,915.89]</td><td class="n" style="font-weight:700">−[$1,168.22]</td></tr>
+<tr><td>Called to 30 Jun 2026</td><td class="n">[$200,000.00]</td><td class="n">[$200,000.00]</td><td class="n mu">No change</td></tr>
+</tbody></table></section>
+</main>
+</div>
+<aside aria-label="Eadwyn" style="border-left:1px solid var(--hair);background:var(--card);display:flex;flex-direction:column;align-items:center;gap:12px;padding:16px 0"><button type="button" aria-label="Open Eadwyn: ask about this correction" aria-expanded="false" style="width:28px;height:28px;border-radius:9px;background:#7c3aed;color:#fff;border:0;font-weight:800">E</button><span aria-hidden="true" style="writing-mode:vertical-rl;transform:rotate(180deg);font:700 10px 'Roboto Mono',monospace;letter-spacing:.07em;text-transform:uppercase;color:var(--mu)">Ask</span></aside>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","default":"light","options":["light","dark"]},"$preview":{"width":1440,"height":1110}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const dark = (this.props.theme ?? 'light') === 'dark';
+    const T = dark
+      ? '--bg:#121117;--card:#1b1a22;--raised:#22212b;--ink:#f4f3f7;--mu:#aaa4b6;--hair:#2e2c38;--hair2:#4a4757;--vi:#a78bfa;--vt:#c4b5fd;--lav:#2a2440;--lavE:#4c3d80;--pos:#34d399;--posBg:#0f2a22;--posE:#1f5c47;--neg:#f87171;--negBg:#2e1416;--negE:#6b2a2e;--amT:#fbbf24;--amBg:#2b2210;--amE:#7a5a14;--amD:#f59e0b;--skel:#2e2c38'
+      : '--bg:#f4f3f7;--card:#ffffff;--raised:#f8f7fb;--ink:#18181b;--mu:#625d6b;--hair:#ececf1;--hair2:#b9b5c4;--vi:#7c3aed;--vt:#6d28d9;--lav:#f4f0fe;--lavE:#ddd2fb;--pos:#047857;--posBg:#ecfdf5;--posE:#a7f3d0;--neg:#b91c1c;--negBg:#fef2f2;--negE:#fecaca;--amT:#92400e;--amBg:#fffbeb;--amE:#fcd34d;--amD:#b45309;--skel:#ececf1';
+    const L = dark
+      ? { ck: 'FPC-08a.dc.html', rec: 'FPC-08b.dc.html', ex: 'FPC-08c.dc.html', cmp: 'FPC-08d.dc.html', lp: 'FPC-08e.dc.html' }
+      : { ck: 'Main.dc.html', rec: 'FPC-02.dc.html', ex: 'FPC-03.dc.html', cmp: 'FPC-04.dc.html', lp: 'FPC-05.dc.html' };
+    const cmp = [
+      { k: 'NAV', s: 'investments only', a: '[$10,190,000.00]', b: '[$10,140,000.00]', d: '−[$50,000.00]' },
+      { k: '[Aster Bio] value', s: 'late valuation, recorded 2\u00a0Aug\u00a02026', a: '[$530,000.00]', b: '[$480,000.00]', d: '−[$50,000.00]' },
+      { k: 'Called', s: 'paid-in to 30 Jun 2026', a: '[$8,560,000.00]', b: '[$8,560,000.00]', d: 'No change' },
+      { k: 'Distributed', s: 'paid to 30 Jun 2026', a: '[$480,000.00]', b: '[$480,000.00]', d: 'No change' },
+      { k: 'RVPI', s: 'NAV ÷ called', a: '[1.19×]', b: '[1.18×]', d: '−[0.01×]' },
+      { k: 'TVPI', s: '(NAV + distributed) ÷ called', a: '[1.25×]', b: '[1.24×]', d: '−[0.01×]' },
+      { k: 'DPI', s: 'distributed ÷ called', a: '[0.06×]', b: '[0.06×]', d: 'No change' }
+    ];
+    const hist = [
+      { d: '24 Jul 2026', t: 'Q2 2026 issued', w: '[Dana Whitlock] · GP of record' },
+      { d: '2 Aug 2026', t: 'Late correction recorded', w: '[Aster Bio] price at 30 Jun 2026 · [Fund\u00a0administrator\u00a0A]' },
+      { d: '3 Aug 2026', t: 'Reconciliation re-run · 10\u00a0of\u00a010\u00a0matched', w: '[Fund\u00a0administrator\u00a0A] · minor-unit totals and golden metrics' },
+      { d: '5 Aug 2026', t: 'Approved by the reviewer', w: '[Reviewer A] · Axal admin (option A)' },
+      { d: '6 Aug 2026', t: 'Q2 2026 correction issued', w: '[Dana Whitlock] · the original links to its correction' }
+    ];
+    return { tok: T, L, cmp, hist };
+  }
+}
+</script>
+</body>
+</html>

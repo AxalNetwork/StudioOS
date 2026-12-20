@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>BPK3 KPI source drawer</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Roboto+Mono:wght@400;500;600;700&amp;family=Space+Grotesk:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:var(--vt);text-decoration:none}a:hover{color:var(--vt);text-decoration:underline}
+button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px solid #7c3aed;outline-offset:2px}
+.card{background:var(--card);border:1px solid var(--hair);border-radius:12px;padding:16px 18px;display:flex;flex-direction:column;gap:10px;min-width:0;box-sizing:border-box}
+.eye{font:700 10px 'Roboto Mono',ui-monospace,monospace;letter-spacing:.07em;text-transform:uppercase;color:var(--mu)}
+.mono{font-family:'Roboto Mono',ui-monospace,monospace;font-weight:600;white-space:nowrap}
+.mu{color:var(--mu)}.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.chip{display:inline-flex;align-items:center;gap:4px;padding:2px 9px;border-radius:999px;font:700 11px 'Space Grotesk',system-ui,sans-serif;line-height:1.5;white-space:nowrap;border:1px solid var(--hair);background:var(--raised);color:var(--mu)}
+.ok{color:var(--pos);background:var(--posBg);border-color:var(--posE)}.rv{color:var(--vt);background:var(--lav);border-color:var(--lavE)}
+.wn{color:var(--amT);background:var(--amBg);border-color:var(--amE)}.bad{color:var(--neg);background:var(--negBg);border-color:var(--negE)}
+.dash{border-style:dashed}.dot{border-style:dotted}.dbl{border-width:3px;border-style:double}.sq{border-radius:4px}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:34px;padding:0 14px;border-radius:9px;font:700 13px 'Space Grotesk',system-ui,sans-serif;white-space:nowrap;box-sizing:border-box;cursor:pointer;border:1px solid var(--line);background:var(--card);color:var(--ink);text-decoration:none}
+a.btn:hover{text-decoration:none;color:var(--ink)}.btnp,a.btnp,a.btnp:hover{border-color:#7c3aed;background:#7c3aed;color:#fff}
+.btnx{border:1px dashed var(--mu);background:var(--raised);color:var(--mu);cursor:not-allowed}
+.nav{display:block;padding:7px 12px;margin:0 8px;border-radius:8px;font:600 13px 'Space Grotesk',system-ui,sans-serif;color:var(--ink)}
+.on{background:var(--lav);color:var(--vt);font-weight:700}
+.tab{padding:10px 0;font:600 13px 'Space Grotesk',system-ui,sans-serif;color:var(--mu);border-bottom:2px solid transparent}
+.tabon{color:var(--ink);font-weight:700;border-bottom-color:#7c3aed}
+.mk{font:700 11px 'Roboto Mono',ui-monospace,monospace;color:var(--vt);white-space:nowrap}
+</style>
+</helmet>
+<div style="width:1440px;height:920px;display:grid;grid-template-columns:196px minmax(0,1fr) 44px;background:var(--bg);color:var(--ink);font-family:'Space Grotesk',system-ui,sans-serif;font-size:13px;overflow:hidden;position:relative;{{ t }}">
+<aside style="background:var(--card);border-right:1px solid var(--hair);padding:14px 0;display:flex;flex-direction:column;gap:2px">
+<div style="padding:4px 16px 12px;display:flex;align-items:center;gap:8px"><span aria-hidden="true" style="width:20px;height:20px;border-radius:6px;background:#7c3aed"></span><b style="font-size:14px">Axal VC</b></div>
+<div style="margin:0 8px 10px;padding:8px 12px;border-radius:9px;border:1px solid var(--hair);background:var(--raised);font-weight:700;font-size:12.5px">[Acme Robotics]</div>
+<nav aria-label="Main" style="display:flex;flex-direction:column;gap:2px"><a class="nav" href="/studio">Studio</a><a class="nav" href="/spinout-lab">Spin-Out Lab</a><a class="nav" href="/validate">Validate</a><a class="nav" href="/build">Build</a><a class="nav" href="/raise">Raise</a><a class="nav on" aria-current="page" href="{{ h.b1 }}">Grow</a><a class="nav" href="/network">Network</a><a class="nav" href="/research">Research</a></nav>
+</aside>
+<main inert="" style="min-width:0;display:flex;flex-direction:column">
+<div style="height:52px;border-bottom:1px solid var(--hair);background:var(--card)"></div>
+<div style="padding:22px 30px;display:flex;flex-direction:column;gap:14px">
+<span style="font-weight:700;font-size:12px;color:var(--vt)">‹ Reporting</span>
+<h1 style="margin:0;font-size:24px;font-weight:800;letter-spacing:-.02em">Board pack · [Q3 2026]</h1>
+<div style="height:40px;border-bottom:1px solid var(--hair)"></div>
+<div style="padding:11px 14px;border-radius:10px;background:var(--lav);border:1px solid var(--lavE);font-weight:700">[Q3 2026] · as of [30 Sep 2026] · USD</div>
+<div class="card" style="height:520px"><b>Agenda</b><span class="mu">7 sections</span></div>
+</div>
+</main>
+<aside aria-label="Eadwyn" style="border-left:1px solid var(--hair);background:var(--card)"></aside>
+<div aria-hidden="true" style="position:absolute;inset:0;background:rgba(24,24,27,.4)"></div>
+<section role="dialog" aria-modal="true" aria-labelledby="b3-h" style="position:absolute;top:0;right:0;width:600px;height:920px;box-sizing:border-box;background:var(--card);border-left:1px solid var(--hair);box-shadow:-20px 0 60px rgba(0,0,0,.25);display:flex;flex-direction:column">
+<div style="padding:18px 22px;border-bottom:1px solid var(--hair);display:flex;justify-content:space-between;align-items:flex-start;gap:12px">
+<div style="display:flex;flex-direction:column;gap:5px"><span class="eye">KPI sources · <span class="mk">◆ #10652</span></span><h2 id="b3-h" style="margin:0;font-size:18px;font-weight:800">Every figure for [Q3 2026] · as of [30 Sep 2026]</h2><span class="mu">One currency: USD. A source dated before the period ends is marked Stale.</span></div>
+<a class="btn" href="{{ h.b2 }}" aria-label="Close KPI sources" style="width:34px;padding:0">×</a>
+</div>
+<div style="flex:1;padding:16px 22px;display:flex;flex-direction:column;gap:12px">
+<fieldset style="margin:0;border:1px solid var(--negE);border-radius:10px;padding:12px 14px;display:flex;flex-direction:column;gap:8px">
+<legend style="padding:0 6px;display:flex;gap:8px;align-items:center"><b style="font-size:14px">MRR</b><span class="chip bad">≠ Two definitions</span></legend>
+<span class="mu" style="line-height:1.45">Pick the definition this period uses. The other stays in the source history, dated.</span>
+<label style="display:grid;grid-template-columns:20px minmax(0,1fr) 92px;gap:8px;align-items:start;padding:8px 10px;border:2px solid #7c3aed;border-radius:8px"><input type="radio" name="mrr" checked="" style="margin:2px 0 0"><span><b>Stripe connector</b> · recurring subscriptions, no one-off fees<br><span class="mu" style="font-size:12px">Definition dated [1 Jul 2026] · read [30 Sep]</span></span><b class="mono" style="text-align:right">[$48,200]</b></label>
+<label style="display:grid;grid-template-columns:20px minmax(0,1fr) 92px;gap:8px;align-items:start;padding:8px 10px;border:1px solid var(--line);border-radius:8px"><input type="radio" name="mrr" style="margin:2px 0 0"><span><b>Finance model</b> · adds [services retainers]<br><span class="mu" style="font-size:12px">Definition dated [12 Mar 2026] · uploaded [28 Sep]</span></span><b class="mono" style="text-align:right">[$51,000]</b></label>
+<span class="mu" style="font-size:12px">Growth compares like sources only: [Q2] MRR [$39,900] is Stripe too.</span>
+</fieldset>
+<div style="border:1px dashed var(--amE);border-radius:10px;padding:12px 14px;display:flex;flex-direction:column;gap:8px">
+<div style="display:flex;justify-content:space-between;gap:8px;align-items:center"><span style="display:flex;gap:8px;align-items:center"><b style="font-size:14px">Runway</b><span class="chip wn dash">◷ Stale · as of [31 Jul]</span></span><b class="mono">[15] months</b></div>
+<span class="mu" style="line-height:1.45">The runway model is dated [31 Jul], two months before the period ends. <span class="mk">◆ #10478</span> <span class="mk">◆ #10639</span></span>
+<div style="display:flex;gap:8px"><button type="button" class="btn">Ask [Name] for the [30 Sep] model</button><button type="button" class="btn">Keep it, labelled Stale</button></div>
+</div>
+<div role="table" aria-label="Other figures" style="display:flex;flex-direction:column">
+<div role="row" class="eye" style="display:grid;grid-template-columns:130px minmax(0,1fr) 110px 150px;gap:8px;padding:6px 0;border-bottom:1px solid var(--hair)"><span role="columnheader">Figure</span><span role="columnheader">Source</span><span role="columnheader">Value</span><span role="columnheader">State</span></div>
+<div role="row" style="display:grid;grid-template-columns:130px minmax(0,1fr) 110px 150px;gap:8px;padding:9px 0;border-bottom:1px solid var(--hair);align-items:center"><b role="cell">Customers</b><span role="cell">Stripe · [30 Sep]</span><span role="cell" class="mono">[212]</span><span role="cell"><span class="chip ok">✓ Current</span></span></div>
+<div role="row" style="display:grid;grid-template-columns:130px minmax(0,1fr) 110px 150px;gap:8px;padding:9px 0;border-bottom:1px solid var(--hair);align-items:center"><b role="cell">Net burn</b><span role="cell">Mercury · team only</span><span role="cell" class="mono">[$63,000]</span><span role="cell"><span class="chip ok">✓ Current</span></span></div>
+<div role="row" style="display:grid;grid-template-columns:130px minmax(0,1fr) 110px 150px;gap:8px;padding:9px 0;border-bottom:1px solid var(--hair);align-items:center"><b role="cell">Gross margin</b><span role="cell">[Q3 statements.pdf]</span><span role="cell" class="mono mu">—</span><span role="cell" style="display:flex;gap:6px;align-items:center"><span class="chip bad dash">! Unreadable</span></span></div>
+<div role="row" style="display:grid;grid-template-columns:130px minmax(0,1fr) 110px 150px;gap:8px;padding:9px 0;border-bottom:1px solid var(--hair);align-items:center"><b role="cell">Cash at bank</b><span role="cell">Mercury did not answer · <button type="button" class="btn" style="min-height:26px;padding:0 9px;font-size:12px">Retry</button></span><span role="cell" class="mono mu">—</span><span role="cell"><span class="chip bad dbl">↻ Unavailable</span></span></div>
+<div role="row" style="display:grid;grid-template-columns:130px minmax(0,1fr) 110px 150px;gap:8px;padding:9px 0;border-bottom:1px solid var(--hair);align-items:center"><b role="cell">Pilot sites live</b><span role="cell">Typed by [Name]</span><span role="cell" class="mono">[5]</span><span role="cell"><span class="chip wn dot">? Not verified</span></span></div>
+<div role="row" style="display:grid;grid-template-columns:130px minmax(0,1fr) 110px 150px;gap:8px;padding:9px 0;align-items:center"><b role="cell">Net revenue retention</b><span role="cell">No source holds it</span><span role="cell" class="mono mu">—</span><span role="cell"><span class="chip dot">— Not recorded</span></span></div>
+</div>
+<p role="status" style="margin:0;font-size:12px;line-height:1.5" class="mu">Gross margin: the file opened but its table could not be read. Attach it again in Narrative and documents.</p>
+</div>
+<div style="padding:14px 22px;border-top:1px solid var(--hair);display:flex;justify-content:flex-end;gap:8px"><a class="btn" href="{{ h.b2 }}">Cancel</a><a class="btn btnp" href="{{ h.b4 }}">Save and open the section</a></div>
+</section>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"dark":{"editor":"boolean","default":false},"$preview":{"width":1440,"height":920}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const d = !!this.props.dark;
+    const L = '--bg:#f4f3f7;--card:#ffffff;--raised:#f8f7fb;--ink:#18181b;--mu:#6b6577;--hair:#e4e2ea;--line:#8f8a9b;--vt:#6d28d9;--lav:#f4f0fe;--lavE:#c9b6f7;--pos:#047857;--posBg:#ecfdf5;--posE:#6ee7b7;--neg:#b91c1c;--negBg:#fef2f2;--negE:#f87171;--amT:#92400e;--amBg:#fffbeb;--amE:#f59e0b';
+    const D = '--bg:#0b1220;--card:#111827;--raised:#1f2937;--ink:#e5e7eb;--mu:#a3aab6;--hair:#374151;--line:#6b7280;--vt:#c4b5fd;--lav:#211f3d;--lavE:#6d5bb8;--pos:#34d399;--posBg:#0f2a24;--posE:#2f8f6f;--neg:#fca5a5;--negBg:#2a1416;--negE:#b45454;--amT:#fcd34d;--amBg:#2a2210;--amE:#b8902a';
+    const s = d ? 'd' : '';
+    const h = {};
+    for (let i = 1; i <= 17; i++) h['b' + i] = 'BPK' + i + s + '.dc.html';
+    return { t: d ? D : L, h };
+  }
+}
+</script>
+</body>
+</html>

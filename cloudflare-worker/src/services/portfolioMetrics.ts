@@ -50,6 +50,49 @@
 
 export type CashFlowKind = 'contribution' | 'distribution';
 
+// ---------- money in minor units (D10457) ----------
+
+/**
+ * D10457 (#10457): the currency every portfolio row carries until a writer
+ * accepts another. Migration 168's header states the stored amounts are dollars.
+ */
+export const PORTFOLIO_CURRENCY = 'USD';
+
+/**
+ * Major units (dollars) to integer minor units (cents), the migration's own
+ * rule: times 100, binary float noise washed at the sixth decimal place of a
+ * cent, then rounded half away from zero. So 0.30000000000000004 is 30 and
+ * 1.005 (stored as 1.00499999…) is 101. A null, a blank or a value that is
+ * not a number is null, never 0.
+ */
+export function toMinorUnits(major: unknown): number | null {
+  if (major === null || major === undefined || major === '') return null;
+  const n = Number(major);
+  if (!Number.isFinite(n)) return null;
+  const washed = Number((Math.abs(n) * 100).toFixed(6));
+  const minor = Math.floor(washed + 0.5);
+  return n < 0 ? -minor : minor;
+}
+
+/** Integer minor units back to major units, for a response that keeps its dollar fields. Null stays null. */
+export function fromMinorUnits(minor: unknown): number | null {
+  if (minor === null || minor === undefined || minor === '') return null;
+  const n = Number(minor);
+  return Number.isInteger(n) ? n / 100 : null;
+}
+
+/**
+ * D10457: the one currency a total is in, or why it cannot be totalled. A
+ * total across two currencies is refused, never summed; a row with no
+ * currency recorded is not guessed at here (the migration set every row).
+ */
+export function singleCurrency(currencies: Iterable<unknown>): { ok: true; currency: string } | { ok: false; currencies: string[] } {
+  const seen = new Set<string>();
+  for (const c of currencies) if (c !== null && c !== undefined && c !== '') seen.add(String(c));
+  if (seen.size > 1) return { ok: false, currencies: [...seen].sort() };
+  return { ok: true, currency: seen.size ? [...seen][0] : PORTFOLIO_CURRENCY };
+}
+
 export interface CashFlow {
   /** ISO date (YYYY-MM-DD) or anything Date can parse. */
   date: string;
@@ -231,15 +274,45 @@ export function computeFundMetrics(
   nav: number,
   asOf?: string,
 ): FundMetrics {
+  const minorFlows: MinorCashFlow[] = [];
+  for (const f of flows) {
+    const minor = toMinorUnits(f.amount);
+    if (minor != null) minorFlows.push({ date: f.date, amount_minor: minor, kind: f.kind });
+  }
+  return computeFundMetricsMinor(minorFlows, toMinorUnits(nav) ?? 0, asOf);
+}
+
+/** A dated flow in integer minor units (D10457). Positive magnitude; direction comes from `kind`. */
+export interface MinorCashFlow {
+  date: string;
+  amount_minor: number;
+  kind: CashFlowKind;
+}
+
+/**
+ * D10457 (#10457): `computeFundMetrics` over integer minor units. Paid-in,
+ * distributed, NAV and total value are summed as integers, and the ratios are
+ * taken from those integers; only the reported amounts are turned back into
+ * dollars, so the response keeps its fields and units. The IRR solver still
+ * sees dollars, as it always has.
+ */
+export function computeFundMetricsMinor(
+  flows: MinorCashFlow[],
+  navMinor: number,
+  asOf?: string,
+): FundMetrics {
   const clean = flows
-    .filter(f => Number.isFinite(Number(f.amount)) && Number(f.amount) > 0 && Number.isFinite(toTime(f.date)))
-    .map(f => ({ ...f, amount: Number(f.amount) }))
+    .filter(f => Number.isInteger(Number(f.amount_minor)) && Number(f.amount_minor) > 0 && Number.isFinite(toTime(f.date)))
+    .map(f => ({ date: f.date, kind: f.kind, minor: Number(f.amount_minor), amount: fromMinorUnits(f.amount_minor)! }))
     .sort((a, b) => toTime(a.date) - toTime(b.date));
 
-  const paidIn = clean.filter(f => f.kind === 'contribution').reduce((a, f) => a + f.amount, 0);
-  const distributed = clean.filter(f => f.kind === 'distribution').reduce((a, f) => a + f.amount, 0);
-  const navValue = Number.isFinite(Number(nav)) && Number(nav) > 0 ? Number(nav) : 0;
-  const totalValue = distributed + navValue;
+  const paidInMinor = clean.filter(f => f.kind === 'contribution').reduce((a, f) => a + f.minor, 0);
+  const distributedMinor = clean.filter(f => f.kind === 'distribution').reduce((a, f) => a + f.minor, 0);
+  const navValueMinor = Number.isInteger(Number(navMinor)) && Number(navMinor) > 0 ? Number(navMinor) : 0;
+  const totalValueMinor = distributedMinor + navValueMinor;
+  const paidIn = fromMinorUnits(paidInMinor)!;
+  const distributed = fromMinorUnits(distributedMinor)!;
+  const navValue = fromMinorUnits(navValueMinor)!;
 
   const firstFlowDate = clean.length > 0 ? clean[0].date : null;
   const lastFlowDate = clean.length > 0 ? clean[clean.length - 1].date : null;
@@ -265,20 +338,20 @@ export function computeFundMetrics(
     //   · Capital deployed and nothing to show for it: a total loss, -100%.
     //     The solver cannot reach it — with no inflow the NPV never crosses
     //     zero inside [-99.99%, +1000%] — so it is decided here, with the NAV.
-    if (paidIn <= 0) irrFigure = unavailable('no_paid_in');
-    else if (distributed === 0 && navValue === 0) irrFigure = totalLoss();
+    if (paidInMinor <= 0) irrFigure = unavailable('no_paid_in');
+    else if (distributedMinor === 0 && navValueMinor === 0) irrFigure = totalLoss();
     else irrFigure = xirrDetail(series);
   }
 
-  const dpi = ratioFigure(distributed, paidIn);
-  const rvpi = ratioFigure(navValue, paidIn);
-  const tvpi = ratioFigure(totalValue, paidIn);
+  const dpi = ratioFigure(distributedMinor, paidInMinor);
+  const rvpi = ratioFigure(navValueMinor, paidInMinor);
+  const tvpi = ratioFigure(totalValueMinor, paidInMinor);
 
   return {
-    paid_in: Math.round(paidIn * 100) / 100,
-    distributed: Math.round(distributed * 100) / 100,
-    nav: Math.round(navValue * 100) / 100,
-    total_value: Math.round(totalValue * 100) / 100,
+    paid_in: paidIn,
+    distributed,
+    nav: navValue,
+    total_value: fromMinorUnits(totalValueMinor)!,
     dpi: dpi.value,
     rvpi: rvpi.value,
     tvpi: tvpi.value,
@@ -319,16 +392,35 @@ export interface PositionRollup {
  * `unmarked` so the UI can say so rather than implying a valuation.
  */
 export function rollUpPosition(invested: number, latestFmv: number | null | undefined): PositionRollup {
-  const cost = Number.isFinite(Number(invested)) && Number(invested) > 0 ? Number(invested) : 0;
-  const supplied = latestFmv != null && Number.isFinite(Number(latestFmv));
+  const { invested_minor: _i, fmv_minor: _f, ...roll } = rollUpPositionMinor(toMinorUnits(invested) ?? 0, latestFmv == null ? null : toMinorUnits(latestFmv));
+  return roll;
+}
+
+/** A position rollup with its amounts in integer minor units as well (D10457). */
+export interface PositionRollupMinor extends PositionRollup {
+  invested_minor: number;
+  fmv_minor: number;
+}
+
+/**
+ * D10457 (#10457): `rollUpPosition` over integer minor units. The multiple is
+ * taken from the two integers; `invested` and `fmv` are reported in dollars as
+ * before, and `invested_minor`/`fmv_minor` let a caller keep totalling in
+ * integers.
+ */
+export function rollUpPositionMinor(investedMinor: number, latestFmvMinor: number | null | undefined): PositionRollupMinor {
+  const cost = Number.isInteger(Number(investedMinor)) && Number(investedMinor) > 0 ? Number(investedMinor) : 0;
+  const supplied = latestFmvMinor != null && Number.isInteger(Number(latestFmvMinor));
   // D4644: a recorded but negative value is not a carrying value. It is kept
   // apart from "no mark" so the page says which of the two it is.
-  const unsupported = supplied && Number(latestFmv) < 0 ? 'negative_fmv' as const : null;
+  const unsupported = supplied && Number(latestFmvMinor) < 0 ? 'negative_fmv' as const : null;
   const marked = supplied && !unsupported;
-  const fmv = marked ? Number(latestFmv) : cost;
+  const fmv = marked ? Number(latestFmvMinor) : cost;
   return {
-    invested: Math.round(cost * 100) / 100,
-    fmv: Math.round(fmv * 100) / 100,
+    invested_minor: cost,
+    fmv_minor: fmv,
+    invested: fromMinorUnits(cost)!,
+    fmv: fromMinorUnits(fmv)!,
     multiple: ratio(fmv, cost),
     marked_down: marked && fmv < cost,
     unmarked: !marked,

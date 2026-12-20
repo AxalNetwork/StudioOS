@@ -355,6 +355,44 @@ test('#3590: a cache miss reports unavailable coverage instead of a previous-bui
   { status: 0, warning: true, claimed: false, oldRequested: false });
 });
 
+// D10488 (#10488): the scheduled smoke on the default hosts sets SMOKE_REQUIRE_PREVIOUS=1. An unchecked previous
+// build is then NOT RUN and the run INCOMPLETE (exit 3), never green; the deploy's jobs do not set it.
+test('#10488: with SMOKE_REQUIRE_PREVIOUS a cache miss or a failed capture ends incomplete, not green', () => {
+  // Mutations checked: the flag ignored (cache miss exits 0, green with the old bundle unchecked); the incomplete exit
+  // folded into 1 (a host failure the rollback would read); the failed capture kept as a host-failure row.
+  const required = { SMOKE_REQUIRE_PREVIOUS: '1' };
+  const miss = smoke('', false, false, true, false, false, required);
+  assert.deepEqual({ status: miss.status, notRun: /NOT RUN {2}Previous build check: cache-miss/.test(miss.stderr),
+    incomplete: /INCOMPLETE: every live check that ran passed/.test(miss.stderr), summary: miss.summary.includes('Previous build check: NOT RUN'),
+    green: miss.stdout.includes('All live route checks passed'), oldRequested: miss.requests.some(([,p]) => p === '/assets/index-previous.js') },
+  { status: 3, notRun: true, incomplete: true, summary: true, green: false, oldRequested: false });
+  const failed = smoke('capture-failed', false, false, false, false, false, required);
+  assert.deepEqual({ status: failed.status, notRun: /NOT RUN {2}Previous build check: capture-failed/.test(failed.stderr),
+    hostRow: failed.stderr.includes('Previous lazy-build input is unreadable') },
+  { status: 3, notRun: true, hostRow: false });
+  const unreadable = smoke('', false, true, false, false, false, required);
+  assert.deepEqual([unreadable.status, /NOT RUN {2}Previous build check: unreadable-input/.test(unreadable.stderr)], [3, true]);
+  // A host failure still wins: exit 1, which the rollback decision reads, with the NOT RUN line beside it.
+  const broken = smoke('missing', false, false, true, false, false, required);
+  assert.deepEqual([broken.status, /NOT RUN/.test(broken.stderr)], [1, true]);
+  // A checked previous build is unaffected by the flag.
+  assert.equal(smoke('', false, false, false, false, false, required).status, 0);
+});
+
+test('#10488: without the flag the same manifests exit as before', () => {
+  // Mutation checked: the flag read as always on (the deploy smoke turns incomplete on a release cache miss).
+  const miss = smoke('', false, false, true);
+  assert.deepEqual([miss.status, /NOT RUN/.test(miss.stderr), miss.summary.includes('Previous build not verified')], [0, false, true]);
+  const failed = smoke('capture-failed');
+  assert.deepEqual([failed.status, failed.stderr.includes('Previous lazy-build input is unreadable')], [1, true]);
+});
+
+test('#10488: the deploy workflow never sets SMOKE_REQUIRE_PREVIOUS', () => {
+  // Its spa-smoke and rollback jobs feed the rollback decision; a release cache miss stays a warning (DEPLOY.md §2.1).
+  const deploy = readFileSync(join(ROOT, '.github/workflows/cloudflare-worker-deploy.yml'), 'utf8');
+  assert.doesNotMatch(deploy, /SMOKE_REQUIRE_PREVIOUS/);
+});
+
 test('#3590: deploy verification cannot gate publishing or skip sibling jobs; the schedule stays', () => {
   const source = readFileSync(join(ROOT,'.github/workflows/cloudflare-worker-deploy.yml'),'utf8');
   const deploy = source.split('\n  spa-smoke:')[0];
