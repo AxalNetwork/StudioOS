@@ -421,3 +421,27 @@ test('D10442: the reporter reads the copy from the newest successful run\'s jobs
   // No new API path: the copy comes from the jobs listing D10258 already reads.
   assert.equal([...mode.matchAll(/\/actions\/runs\/\$\{point\.id\}\/jobs/g)].length, 1);
 });
+
+// D10488 (#10488): the scheduled SPA smoke is watched. A silent smoke opens the alert like any other scheduled job.
+test('D10488: the scheduled smoke is watched: no run in 36 h is schedule_missed, no success in 48 h no_recent_success', () => {
+  // Mutations checked: post-deploy-smoke.yml removed from WATCHED (the lookup fails); its window or successWindow
+  // widened or narrowed past the delivered cadence (the 35 h and 47 h cases flip).
+  const smoke = WATCHED.find((w) => w.workflow === 'post-deploy-smoke.yml');
+  assert.ok(smoke, 'post-deploy-smoke.yml is in WATCHED');
+  assert.deepEqual([smoke.window, smoke.successWindow, smoke.group, smoke.credentialStep, smoke.backup], [36 * H, 48 * H, null, null, false]);
+  assert.doesNotMatch(readFileSync(new URL('../../.github/workflows/post-deploy-smoke.yml', import.meta.url), 'utf8'), /\n {2}group:/,
+    'the smoke declares no concurrency group, so none is named');
+  // Healthy: a run 35 h ago that succeeded.
+  assert.deepEqual(workflowHealth(smoke, [run(1, NOW - 35 * H, 'completed', 'success')], null, NOW).reasons, []);
+  // Silent: its newest run 37 h ago (a success), so no run inside the window.
+  assert.deepEqual(workflowHealth(smoke, [run(2, NOW - 37 * H, 'completed', 'success')], null, NOW).reasons, ['schedule_missed']);
+  // Running but red: runs keep coming, the newest success is 49 h old.
+  const red = [run(5, NOW - 2 * H, 'completed', 'failure'), run(4, NOW - 20 * H, 'completed', 'failure'), run(3, NOW - 49 * H, 'completed', 'success')];
+  assert.deepEqual(workflowHealth(smoke, red, ['Live SPA smoke check'], NOW).reasons, ['no_recent_success']);
+  // At 47 h the success still counts.
+  assert.deepEqual(workflowHealth(smoke, [run(7, NOW - 2 * H, 'completed', 'failure'), run(6, NOW - 47 * H, 'completed', 'success')], ['Live SPA smoke check'], NOW).reasons, []);
+  // The alert opens on it and names it.
+  const state = opsScheduleHealth([...WATCHED.filter((w) => w !== smoke).map((spec) => ({ workflow: spec.workflow, readable: true, reasons: [] })),
+    workflowHealth(smoke, red, ['Live SPA smoke check'], NOW)]);
+  assert.deepEqual([state.active, state.reasons, state.workflows], [true, ['no_recent_success'], ['post-deploy-smoke.yml']]);
+});

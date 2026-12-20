@@ -26,6 +26,7 @@ import {
   ATTACHMENTS_PER_PROJECT, ATTACHMENT_KINDS, COPY_BYTES_LIMIT, COPY_FORMAT,
   isAttachmentKind, readAnalysisVersion, readCopy,
 } from '../services/researchProjectAttachments';
+import { admitsCompanies } from '../services/researchCompanyReadAccess';
 import { refuse } from '../util/refusal';
 import type { RouteMount } from '../util/routeRegistry';
 import { checkProjectOwner } from './research_projects';
@@ -89,7 +90,7 @@ attachments.post('/:uid/attachments', async (c) => {
 
   let copy;
   try {
-    copy = await readAnalysisVersion(c.env, user.id, objectId, version);
+    copy = await readAnalysisVersion(c.env, user.id, objectId, version, { directory: admitsCompanies(user) });
   } catch (raw) {
     return refuse(c, 503, { code: 'analysis_unreadable', message: 'The saved analysis could not be read. Nothing was attached.', raw });
   }

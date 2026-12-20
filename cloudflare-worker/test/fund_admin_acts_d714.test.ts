@@ -164,7 +164,8 @@ const SUPER_ACTS: Array<[string, string, string, unknown]> = [
   ['issue a call', 'POST', '/api/funds/1/capital-call', { amount_cents: 100_000 }],
   ['add an LP with a first call', 'POST', '/api/funds/1/lps', { name: 'New LP', email: 'new@lp.example', commitment_amount: 100, first_call_cents: 5_000 }],
   ['legacy create call', 'POST', '/api/capital/calls', { limited_partner_id: 100, amount: 5 }],
-  ['execute a distribution', 'POST', '/api/funds/distributions/execute', { fund_id: 1, proceeds_cents: 100_000 }],
+  // D9854: no event named, so the Super Admin sends a key too.
+  ['execute a distribution', 'POST', '/api/funds/distributions/execute', { fund_id: 1, proceeds_cents: 100_000, idempotency_key: 'd714-super-act-execute-0001' }],
   ['change the GP of record', 'PATCH', '/api/funds/1', { gp_user_id: OTHER_GP }],
   ['change the carry', 'PATCH', '/api/funds/1', { carried_interest: 0.3 }],
   ['move the Fund I slug onto a fund', 'PATCH', '/api/funds/1', { slug: FUND_I }],

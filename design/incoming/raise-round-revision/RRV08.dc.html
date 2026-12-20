@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Focus, keyboard and screen reader</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#6d28d9;text-decoration:none}a:hover{color:#5b21b6;text-decoration:underline}
+.cd{background:#ffffff;border:1px solid #e4e2ea;border-radius:12px;padding:16px 18px;display:flex;flex-direction:column;gap:10px;min-width:0}
+.cd h2{margin:0;font-size:15px;font-weight:800}
+.cd ol,.cd ul{margin:0;padding:0 0 0 20px;display:flex;flex-direction:column;gap:5px;font-size:12.5px;line-height:1.5}
+.eye{font:700 10.5px 'Roboto Mono',monospace;letter-spacing:.07em;text-transform:uppercase;color:#5f5a6b}
+.k{font:700 11px 'Roboto Mono',monospace;padding:0 5px;border:1px solid #a8a2b5;border-radius:4px;background:#f8f7fb;white-space:nowrap}
+</style>
+</helmet>
+<div style="width:1440px;height:1000px;box-sizing:border-box;padding:40px 44px;display:flex;flex-direction:column;gap:20px;background:#f4f3f7;color:#18181b;font-family:'Space Grotesk',system-ui,sans-serif">
+<div style="display:flex;flex-direction:column;gap:6px">
+<span class="eye">RRV-08 · annotations for RRV-01 to RRV-06 and RRV-P1 to RRV-P6</span>
+<h1 style="margin:0;font-size:26px;font-weight:800;letter-spacing:-.02em">Focus order, keyboard and screen-reader feedback</h1>
+<p style="margin:0;color:#5f5a6b;max-width:980px">The same order holds in light and dark and at 390 px, where the sidebar becomes the Menu button. Every figure is read with its state word; a glyph is never the only thing heard.</p>
+</div>
+<div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px">
+<section class="cd"><h2>RRV-01 · War-room · focus order</h2><ol>
+<li>Sidebar rows, venture picker, search, Notifications, Account</li>
+<li>Breadcrumb, Compare scenarios, Send r3 for review</li>
+<li>Page tabs: Status, Pitch, Capital, Legal, Data room (<span class="k">←</span> <span class="k">→</span> move, <span class="k">Enter</span> opens)</li>
+<li>Revision bar: History and r2</li>
+<li>Funding goal: Edit in Use of funds, Open the checklist</li>
+<li>Cash bridge: Open the forecast · Ownership: Open [SAFE 2]</li>
+<li>Money in, by state: the table is read row by row; tranches are read as “Tranche 1 of 2, of [Investor A]”</li>
+<li>Readiness: Assign owners · then Ask Eadwyn</li>
+</ol></section>
+<section class="cd"><h2>RRV-02 · Assign an owner</h2><ol>
+<li><span class="k">Enter</span> on “Assign owner” opens the popover; focus goes to the first radio</li>
+<li><span class="k">↑</span> <span class="k">↓</span> pick a person, <span class="k">Tab</span> to Due date, Cancel, Assign</li>
+<li><span class="k">Esc</span> closes and returns focus to the button</li>
+<li>After Assign, a polite status says who owns it, the due date and the new counts; focus returns to the row’s owner cell</li>
+<li>The blocked “Mark done” keeps focus and reads its reason through aria-describedby</li>
+</ol></section>
+<section class="cd"><h2>RRV-03 · Compare scenarios</h2><ol>
+<li>First and Second pickers, then the table</li>
+<li>Column headers hold the radio group “Select one scenario for review”; <span class="k">←</span> <span class="k">→</span> move the choice</li>
+<li>Each ≈ cell is read as “57.45 percent, not definitive”</li>
+<li>Return to r2 instead, then the primary send</li>
+<li>Sending announces “r3 sent to [Reviewer]. Investors still see r2.”</li>
+</ol></section>
+<section class="cd"><h2>RRV-04 · Partly specified instrument</h2><ol>
+<li>Terms list: each row reads term, value, then state (“Valuation cap, not recorded”)</li>
+<li>Upload a clearer copy, then the form: cap, basis radios, “no cap” box, Cancel, Save as r4</li>
+<li>Typing a cap clears the ≈ only after save; until then the effect card says “not definitive”</li>
+<li>A save error is announced assertively and focus moves to the field it names</li>
+</ol></section>
+<section class="cd"><h2>RRV-05 · Return to r2</h2><ol>
+<li>“Return to r2” opens a modal dialog; focus moves to its heading</li>
+<li>Focus is trapped: Close, the comparison, Keep r3, Make r4 from r2</li>
+<li><span class="k">Esc</span> or Keep r3 closes and returns focus to “Return to r2”</li>
+<li>Making r4 announces “r4 made from r2. r3 kept in History.” and returns to the war-room</li>
+</ol></section>
+<section class="cd"><h2>RRV-06 · In review</h2><ol>
+<li>The revision bar is a status region; a reviewer’s verdict is announced when it lands</li>
+<li>Investor view and the r3 card are read as two regions, r2 first</li>
+<li>“Replace the investor view” stays focusable, aria-disabled, and reads its reason</li>
+<li>A stale verdict (made on r3 after r4 exists) is refused and said so: “That verdict was for r3; r4 is the current draft.”</li>
+</ol></section>
+</div>
+<div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px">
+<section class="cd"><h2>Phone · 390 px</h2><ul>
+<li>Header order: Menu, Axal VC, Search, Notifications, Ask Eadwyn; every target is at least 44 px</li>
+<li>Sheets (RRV-P2, RRV-P5) are modal: focus to the heading, trapped, <span class="k">Esc</span> or swipe down closes, focus returns to the row that opened it</li>
+<li>The bottom action bar comes last in the order and never covers focused content</li>
+<li>RRV-P6: the revision card is a status region; the investor view and r3 card are read as two regions, r2 first; the blocked Replace keeps focus and reads its reason; Change r3’s terms comes last</li>
+</ul></section>
+<section class="cd"><h2>Loading, empty, Not recorded, Unreadable, denied, stale and retry</h2><ul>
+<li>Loading sets aria-busy on the card and says “Loading the [Seed] round”; no figure is spoken until it arrives</li>
+<li>Unavailable and Retry: “The cap table could not be read. Retry.” Retrying says “Reading again” once, then the result</li>
+<li>Denied reads the role and who to ask; Stale reads the import date with the figure</li>
+<li>Each state is drawn on <a href="RRV07.dc.html">RRV-07</a>, light and dark</li>
+</ul></section>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1000}}'>
+class Component extends DCLogic {
+  renderVals() {
+    return {};
+  }
+}
+</script>
+</body>
+</html>

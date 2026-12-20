@@ -410,6 +410,16 @@ export interface Env {
   //   `npx wrangler secret put KEK_R2  --env=production`
   // Dev/preview workers fall back to JWT_SECRET (with one-shot warning).
   KEK_PII?: string;
+  /**
+   * D10506 (#10506): the column cipher's keyring. All three are optional; with none set the cipher behaves exactly
+   * as before. `KEK_PII_ID` names the current key (`KEK_PII`), so new values carry `v1.<id>.`.
+   * `KEK_PII_PREVIOUS` (a secret) is a JSON object of earlier keys by id, read-only, where `legacy` names the key that
+   * wrote values with no id. `KEK_PII_INDEX_ID` pins the HMAC index key and is required while earlier keys are held.
+   * Runbook: documentation/operations/COLUMN_KEY_ROTATION.md.
+   */
+  KEK_PII_ID?: string;
+  KEK_PII_PREVIOUS?: string;
+  KEK_PII_INDEX_ID?: string;
   /** D852 (#2475): `true` turns on remote MCP servers a member adds; anything else leaves them off. */
   CUSTOM_MCP_ENABLED?: string;
   /**

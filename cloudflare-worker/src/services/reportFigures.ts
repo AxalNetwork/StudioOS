@@ -32,6 +32,7 @@ import type { Env } from '../types';
 import { sha256Hex } from './fundReportDrafts';
 import { shippedItems } from '../routes/portfolio_updates';
 import { computeMovements, readRecurring } from './revenueMovements';
+import { bankBurnAsOf, runwayOf, type RunwayRead, type RunwayRule } from './saasMetrics';
 
 export type FigureUnit = 'usd' | 'pct' | 'count' | 'months' | 'multiple';
 export type GrowSlug = 'product-improvement' | 'distribution' | 'revenue-and-traction' | 'team-expansion'
@@ -105,7 +106,16 @@ export interface Figure {
   team_only: boolean;
   /** D10477: on growth only, the two MRR figures compared, and whether they come from different sources. */
   basis?: GrowthBasis;
+  /** D10478: on runway only, the rule it was worked out by and the date of each input. */
+  runway?: RunwayBasis;
 }
+
+/** D10478 (#10478): what a runway figure was worked out from. `dates` is the line a reader or an export prints. */
+export interface RunwayBasis {
+  rule: RunwayRule; cash_as_of: string | null; burn_as_of: string | null; differs_from_latest_snapshot: boolean; dates: string;
+}
+const runwayBasis = (r: RunwayRead): RunwayBasis =>
+  ({ rule: r.rule, cash_as_of: r.cash_as_of, burn_as_of: r.burn_as_of, differs_from_latest_snapshot: r.differs_from_latest_snapshot, dates: r.dates });
 
 /** D10477 (#10477): what a growth figure compares. `sentence` is the line a reader or an export prints. */
 export interface GrowthBasis {
@@ -258,17 +268,30 @@ export async function assembleReport(env: Env, projectId: number, period: { star
   }
 
   // Durable company-building: runway from cash and burn, else from Mercury; the checklist.
+  // D10478: both through the shared read (`runwayOf`), so the report, Grow and
+  // Raise agree; the figure carries the rule and the date of each input.
   {
     const cash = out.get('cash_balance'); const burn = out.get('net_burn');
-    if (cash?.value != null && burn?.value != null && burn.value > 0) {
-      const teamOnly = cash.team_only || burn.team_only;
-      out.set('runway', read(def('runway'), Math.round((cash.value / burn.value) * 10) / 10,
-        { ...(teamOnly ? src('mercury') : cash.source!), computed: true }, [cash.as_of, burn.as_of].sort().at(-1) ?? null));
-    } else if (mercury.ok && mercury.value.find((m) => m.kind === 'runway' && m.value != null)) {
-      const m = mercury.value.find((x) => x.kind === 'runway' && x.value != null)!;
-      out.set('runway', read(def('runway'), Number(m.value), src('mercury'), m.as_of));
+    const typed = cash?.value != null && burn?.value != null
+      ? runwayOf({ value: cash.value, as_of: cash.as_of }, { value: burn.value, as_of: burn.as_of }) : null;
+    // Mercury's stored runway is the bank variant: its cash on the sync day over the last 3 full months' average burn.
+    const fact = mercury.ok ? mercury.value.find((m) => m.kind === 'runway' && m.value != null && m.amount_cents != null) : undefined;
+    const factCash = fact && mercury.ok ? mercury.value.find((m) => m.kind === 'cash' && m.amount_cents != null && m.as_of === fact.as_of) : undefined;
+    const bank = fact && factCash ? runwayOf({ value: Number(factCash.amount_cents), as_of: factCash.as_of },
+      { value: Number(fact.amount_cents), as_of: bankBurnAsOf(fact.as_of) }, 'bank_three_month_average') : null;
+    if (typed && typed.months != null) {
+      const teamOnly = cash!.team_only || burn!.team_only;
+      const f = read(def('runway'), typed.months, { ...(teamOnly ? src('mercury') : cash!.source!), computed: true }, typed.as_of);
+      f.runway = runwayBasis(typed);
+      out.set('runway', f);
+    } else if (bank && bank.months != null) {
+      const f = read(def('runway'), bank.months, src('mercury'), bank.as_of);
+      f.runway = runwayBasis(bank);
+      out.set('runway', f);
     } else {
       out.set('runway', unread(def('runway'), !snaps.ok ? 'Unreadable: Revenue and traction could not be read'
+        : typed?.reason === 'not_burning' ? `${NOT_RECORDED}: burn is zero or negative in this period, so runway does not apply`
+        : !mercury.ok ? 'Unreadable: the Mercury runway could not be read'
         : `${NOT_RECORDED}: runway needs cash and burn recorded in this period`));
     }
     const list = await attempt(async () => env.DB.prepare(
