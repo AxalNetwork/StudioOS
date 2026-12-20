@@ -6,7 +6,7 @@ import { networkAccessApi } from '../../lib/api/networkAccess.js';
 import { BTN, BTN_GHOST, BTN_PRIMARY, Chip, EYE, Frame, Note, PageHeader } from '../introRequests/introKit.jsx';
 import NetworkAccessForm from './NetworkAccessForm.jsx';
 import {
-  accessRefusal, actorName, AUDIT_LOG, grantFor, GRANT_KINDS, holderName, kindLabel,
+  accessRefusal, actorName, AUDIT_LOG, grantFor, grantReadRefusal, GRANT_KINDS, holderName, kindLabel,
   NETWORK_ACCESS, readGrantList, utcGrantDate, validGrant, writeRefusal,
 } from './networkAccessModel.js';
 
@@ -132,8 +132,7 @@ function NetworkAccessConsole() {
       if (alive.current && sequence === readSequence.current) setRead({ state: 'ok', rows });
       return rows;
     } catch (error) {
-      const reason = error?.status === 401 || error?.message === 'Session expired' ? 'Signed out'
-        : [403, 423].includes(error?.status) ? error.message || 'Super admin required' : null;
+      const reason = grantReadRefusal(error);
       if (alive.current && sequence === readSequence.current) setRead(reason ? { state: 'refused', reason } : { state: 'unavailable' });
       return null;
     }

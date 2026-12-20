@@ -47,11 +47,27 @@ export function utcGrantDate(date) {
     : new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }).format(parsed);
 }
 
+const WRITE_REFUSAL = {
+  step_up_required: 'Confirm it’s you again to change access.',
+  totp_required: 'Sign in with your authenticator to change access.',
+  factor_required: 'Sign in with your authenticator to change access.',
+  grant_kind_invalid: 'Name the grant: operator or reviewer.',
+  grant_reason_required: 'Say why, in up to 500 characters. The reason is kept with the grant.',
+  grantee_not_hq_admin: 'Only an active HQ admin can be named an operator or a reviewer.',
+};
+
+/** The console's own sentence for a refused read. The Worker's words stay off the page. */
+export function grantReadRefusal(error) {
+  if (error?.status === 401) return 'Signed out';
+  if (error?.status !== 403 && error?.status !== 423) return null;
+  if (error?.data?.detail === 'HQ only') return 'HQ only';
+  if (error?.data?.detail === 'Admin required') return 'Admin required';
+  return 'Super admin required';
+}
+
 export function writeRefusal(error) {
-  if (error?.code === 'step_up_required') return 'Confirm it’s you again to change access.';
-  if (error?.code === 'totp_required' || error?.code === 'factor_required' || /totp|authenticator/i.test(error?.message ?? '')) {
-    return 'Sign in with your authenticator to change access.';
-  }
-  if (error?.status >= 400 && error.status < 500) return error.message || 'Access could not be changed.';
+  if (error?.code && WRITE_REFUSAL[error.code]) return WRITE_REFUSAL[error.code];
+  if (error?.data?.detail === 'TOTP required') return WRITE_REFUSAL.totp_required;
+  if (error?.status >= 400 && error.status < 500) return 'Access could not be changed.';
   return null;
 }
