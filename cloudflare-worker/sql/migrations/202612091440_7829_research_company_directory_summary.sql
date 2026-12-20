@@ -7,6 +7,7 @@
 --                     inserts, changes or deletes (a recompute writes rows and leaves the revision as it was);
 --   migration_marker  MAX(rowid) of schema_migrations (each applied migration adds a ledger row).
 -- `computing_since` is the recompute lease: a stale summary is recomputed by the one read that takes it.
+-- forward-fix: cloudflare-worker/sql/forward-fixes/202612091440_7829_research_company_directory_summary.fix.sql
 CREATE TABLE IF NOT EXISTS research_company_directory_summary (
  id INTEGER PRIMARY KEY CHECK(id = 1),
  body TEXT CHECK(body IS NULL OR json_valid(body)),
