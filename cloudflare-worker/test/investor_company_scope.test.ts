@@ -113,6 +113,7 @@ function freshDb() {
     CREATE TABLE portfolio_positions (
       id INTEGER PRIMARY KEY AUTOINCREMENT, project_id INTEGER NOT NULL, fund_id INTEGER,
       invested_amount REAL, position_date TEXT, ownership_pct REAL,
+      invested_amount_minor INTEGER, currency TEXT, -- D10457: the integer the reads use
       round_name TEXT, created_at TEXT NOT NULL DEFAULT (datetime('now'))
     );
     CREATE TABLE mi_pro_subscriptions (
@@ -142,7 +143,7 @@ function freshDb() {
   const i = db.prepare('INSERT INTO investor_introductions (investor_user_id, project_id, company_id) VALUES (?, ?, ?)');
   i.run(INVESTOR, PROJ_B, FUND_B);
   i.run(INVESTOR, PROJ_NONE, null);   // backfilled nothing — no primary company
-  const pos = db.prepare('INSERT INTO portfolio_positions (project_id, invested_amount) VALUES (?, ?)');
+  const pos = db.prepare("INSERT INTO portfolio_positions (project_id, invested_amount, invested_amount_minor, currency) VALUES (?1, ?2, ?2 * 100, 'USD')");
   pos.run(PROJ_A, 100); pos.run(PROJ_B, 200); pos.run(PROJ_NONE, 300);
   // D1057: the investor holds a confirmed commitment in each of the three, so the company tests below
   // read the relationship scope; the held rule's own tests narrow these.

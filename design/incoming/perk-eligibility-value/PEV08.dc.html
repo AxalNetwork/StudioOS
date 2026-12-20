@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Programs · Perks · Participation pilot</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:var(--vt)}a:hover{color:var(--ink)}
+.r{--bg:#f4f3f7;--card:#fff;--raised:#f8f7fb;--ink:#18181b;--mu:#625d6b;--hair:#ececf1;--hair2:#d6d3df;--vt:#6d28d9;--lav:#f4f0fe;--lavE:#ddd2fb;--pos:#047857;--posBg:#ecfdf5;--posE:#a7f3d0;--neg:#b91c1c;--negBg:#fef2f2;--negE:#fecaca;--amT:#92400e;--amBg:#fffbeb;--amE:#fcd34d;--amD:#d97706;--skel:#ececf1;--scrim:rgba(24,24,27,.42);font:13px/1.45 'Space Grotesk',system-ui,sans-serif;color:var(--ink);background:var(--bg);box-sizing:border-box;overflow:hidden;position:relative}
+.r.dk{--bg:#121117;--card:#1b1a22;--raised:#22212b;--ink:#f4f3f7;--mu:#aaa4b6;--hair:#2e2c38;--hair2:#3d3a49;--vt:#c4b5fd;--lav:#2a2440;--lavE:#4c3d80;--pos:#34d399;--posBg:#0f2a22;--posE:#1f5c47;--neg:#f87171;--negBg:#2e1416;--negE:#6b2a2e;--amT:#fbbf24;--amBg:#2b2210;--amE:#7a5a14;--amD:#f59e0b;--skel:#2e2c38;--scrim:rgba(0,0,0,.62)}
+.r *{box-sizing:border-box}.mo{font-family:'Roboto Mono',monospace;font-variant-numeric:tabular-nums}.mu{color:var(--mu)}.nw{white-space:nowrap}.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}input::placeholder,textarea::placeholder{color:var(--mu)}
+.eye{font:700 10.5px 'Roboto Mono',monospace;letter-spacing:.08em;text-transform:uppercase;color:var(--mu)}.card{background:var(--card);border:1px solid var(--hair);border-radius:12px}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:32px;padding:0 13px;border-radius:9px;border:1px solid var(--hair2);background:var(--card);color:var(--ink);font:700 12.5px 'Space Grotesk',sans-serif;text-decoration:none;cursor:pointer;white-space:nowrap}
+.btn.p{background:#7c3aed;border-color:#7c3aed;color:#fff}.btn.off{background:var(--raised);border:1.5px dashed var(--hair2);color:var(--mu);cursor:not-allowed}.btn.ph{min-height:44px}
+.tg{display:inline-flex;align-items:center;gap:5px;padding:1px 8px;border-radius:999px;font-size:11px;font-weight:700;border:1px solid var(--hair2);white-space:nowrap;color:var(--ink);background:var(--raised)}
+.tg.ok{color:var(--pos);background:var(--posBg);border-color:var(--posE)}.tg.ac{color:var(--vt);background:var(--lav);border-color:var(--lavE)}.tg.el{color:var(--vt);background:transparent;border:1.5px solid var(--vt)}.tg.nr{background:transparent;color:var(--mu);border:1px dashed var(--mu);font-style:italic}.tg.uk{background:transparent;border:1.5px dotted var(--ink)}
+.tg.bad{color:var(--neg);background:var(--negBg);border:1.5px solid var(--neg)}.tg.ua{color:var(--neg);background:var(--negBg);border-color:var(--negE)}.tg.ur{color:var(--neg);background:transparent;border:3px double var(--neg)}.tg.dn{border:1.5px solid var(--ink)}.tg.am{color:var(--amT);background:var(--amBg);border:1.5px dashed var(--amD)}.tg.zr{border:1px solid var(--ink);background:var(--card)}
+.nt{display:flex;gap:10px;align-items:flex-start;padding:11px 13px;border-radius:10px;font-size:12.5px;border:1px solid var(--hair);background:var(--raised)}.nt .ic{width:20px;height:20px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-weight:800;font-size:11px;flex:none;border:1.5px solid currentColor}
+.nt.am{background:var(--amBg);border-color:var(--amE);color:var(--amT)}.nt.rd{background:var(--negBg);border-color:var(--negE);color:var(--neg)}.nt.gr{background:var(--posBg);border-color:var(--posE);color:var(--pos)}
+.mk{font:700 10.5px 'Roboto Mono',monospace;color:var(--vt);border:1.5px dashed var(--vt);border-radius:6px;padding:1px 6px;white-space:nowrap}.fq{font:700 10.5px 'Roboto Mono',monospace;color:var(--amT);background:var(--amBg);border:1.5px solid var(--amD);border-radius:6px;padding:1px 6px;white-space:nowrap}
+table{border-collapse:collapse;width:100%}th{text-align:left;font-size:11px;color:var(--mu);font-weight:700;padding:8px 12px;border-bottom:1px solid var(--hair);background:var(--raised);white-space:nowrap}td{padding:9px 12px;border-bottom:1px solid var(--hair);vertical-align:middle;font-size:12.5px}
+.nav a{display:flex;align-items:center;min-height:32px;padding:0 10px;border-radius:9px;color:var(--mu);text-decoration:none;font-weight:600;font-size:12.5px}.nav a[aria-current]{background:var(--lav);color:var(--vt);font-weight:800}
+.tabs a{display:inline-flex;align-items:center;gap:6px;min-height:36px;padding:0 12px;margin-bottom:-1px;color:var(--mu);text-decoration:none;font-weight:700;font-size:12.5px;border-bottom:2px solid transparent}.tabs a[aria-current]{color:var(--vt);border-bottom-color:var(--vt)}
+</style>
+</helmet>
+<div class="{{th}}" style="width:1440px;height:810px;display:grid;grid-template-columns:220px minmax(0,1fr) 44px">
+<aside aria-label="Sidebar" style="background:var(--card);border-right:1px solid var(--hair);padding:16px 12px;display:flex;flex-direction:column;gap:10px">
+<div style="display:flex;align-items:center;gap:8px;font-weight:800;font-size:14px;padding:0 6px"><span aria-hidden="true" style="width:20px;height:20px;border-radius:6px;background:#7c3aed"></span>Axal VC</div>
+<span class="eye" style="padding:6px 10px 0">Admin</span>
+<nav class="nav" aria-label="Admin" style="display:flex;flex-direction:column;gap:2px"><a href="#">Studio</a><a href="#">Deals</a><a href="#">Accounts</a><a href="#">Approvals</a><a href="{{l.b6}}" aria-current="page">Programs</a><a href="#">Community</a><a href="#">Contracts</a><a href="#">Fund admin</a><a href="#">Insights</a><a href="#">Licences</a></nav>
+</aside>
+<div style="display:flex;flex-direction:column;min-width:0">
+<header style="height:52px;flex:none;display:flex;align-items:center;gap:10px;padding:0 30px;background:var(--card);border-bottom:1px solid var(--hair)"><label class="sr" for="q8">Search</label><input id="q8" type="search" placeholder="Search StudioOS" style="width:280px;height:32px;border:1px solid var(--hair2);border-radius:8px;padding:0 10px;background:var(--card);color:var(--ink);font:inherit"><span style="flex:1"></span><button type="button" class="btn" aria-label="Notifications, 4 unread" style="width:32px;padding:0"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 8a6 6 0 1 1 12 0c0 7 3 9 3 9H3s3-2 3-9"></path><path d="M10 21h4"></path></svg></button><button type="button" aria-label="Account, [Reviewer A]" style="width:32px;height:32px;border-radius:50%;border:1px solid var(--lavE);background:var(--lav);color:var(--vt);font:800 11px 'Space Grotesk',sans-serif;cursor:pointer">RA</button></header>
+<main style="padding:18px 30px 22px;display:flex;flex-direction:column;gap:14px;min-width:0">
+<nav aria-label="Breadcrumb" style="font-size:12px;display:flex;gap:6px"><a href="#">Programs</a><span aria-hidden="true" class="mu">/</span><a href="{{l.b6}}">Perks</a><span aria-hidden="true" class="mu">/</span><b>Participation</b></nav>
+<h1 style="margin:0;font-size:24px;font-weight:800;letter-spacing:-.02em">Perks</h1>
+<nav aria-label="Perks" class="tabs" style="display:flex;gap:4px;border-bottom:1px solid var(--hair)"><a href="#">Overview</a><a href="#">Playbook</a><a href="#">Availability &amp; grants</a><a href="{{l.b8}}" aria-current="page">Participation</a><a href="{{l.b6}}">Perk queue <span class="tg am" style="font-style:normal">7</span></a><a href="#">History</a><a href="#">Settings</a></nav>
+<div class="nt" role="note"><span class="ic" aria-hidden="true">i</span><div><b>Synthetic pilot · four weeks · <span class="mo nw">[2026-11-23 – 2026-12-20]</span>.</b> Fictional ventures only. Each column counts the ventures that reached at least that outcome that week; a venture is counted once per column. No figure here is real money.</div></div>
+<section class="card" aria-labelledby="pf" style="overflow:hidden">
+<div style="display:flex;justify-content:space-between;align-items:center;padding:12px 16px"><h2 id="pf" style="margin:0;font-size:14px;font-weight:800">Outcomes by week</h2><div style="display:flex;gap:6px"><span class="tg"><span aria-hidden="true">↦</span>Invited</span><span class="tg el"><span aria-hidden="true">◎</span>Eligible</span><span class="tg ac"><span aria-hidden="true">◐</span>Activated</span><span class="tg ok"><span aria-hidden="true">✓</span>Verified</span></div></div>
+<table>
+<thead><tr><th scope="col" style="padding-left:16px">Week</th><th scope="col">Invited</th><th scope="col">Eligible</th><th scope="col">Activated</th><th scope="col">Verified</th><th scope="col">Cost Unknown</th><th scope="col">Expiry Unknown</th><th scope="col">Disputed · in review</th></tr></thead>
+<tbody>
+<tr><td style="padding-left:16px" class="mo nw">W1 · [2026-11-23]</td><td class="mo">[12]</td><td class="mo">[9]</td><td class="mo">[5]</td><td class="mo">[2]</td><td class="mo">[1]</td><td><span class="tg zr"><span aria-hidden="true">0</span>Zero</span></td><td><span class="tg zr"><span aria-hidden="true">0</span>Zero</span></td></tr>
+<tr><td style="padding-left:16px" class="mo nw">W2 · [2026-11-30]</td><td class="mo">[10]</td><td class="mo">[8]</td><td class="mo">[6]</td><td class="mo">[3]</td><td class="mo">[1]</td><td class="mo">[1]</td><td><span class="tg zr"><span aria-hidden="true">0</span>Zero</span></td></tr>
+<tr><td style="padding-left:16px" class="mo nw">W3 · [2026-12-07]</td><td class="mo">[8]</td><td class="mo">[6]</td><td class="mo">[4]</td><td class="mo">[2]</td><td class="mo">[1]</td><td><span class="tg zr"><span aria-hidden="true">0</span>Zero</span></td><td class="mo">[1] <a href="{{l.b6}}" style="font-family:'Space Grotesk',sans-serif">in Perk queue</a></td></tr>
+<tr><td style="padding-left:16px" class="mo nw">W4 · [2026-12-14]</td><td class="mo">[10]</td><td class="mo">[7]</td><td class="mo">[3]</td><td class="mo">[1]</td><td><span class="tg zr"><span aria-hidden="true">0</span>Zero</span></td><td><span class="tg zr"><span aria-hidden="true">0</span>Zero</span></td><td><span class="tg nr"><span aria-hidden="true">○</span>Not recorded · week open</span></td></tr>
+<tr style="background:var(--raised)"><td style="padding-left:16px"><b>Four weeks</b></td><td><b class="mo">[40]</b></td><td><b class="mo">[30]</b></td><td><b class="mo">[18]</b></td><td><b class="mo">[8]</b></td><td><b class="mo">[3]</b></td><td><b class="mo">[1]</b></td><td><b class="mo">[1]</b></td></tr>
+</tbody>
+</table>
+</section>
+<div style="display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:14px">
+<section class="card" aria-labelledby="fn" style="padding:14px 16px;display:flex;flex-direction:column;gap:9px">
+<h2 id="fn" style="margin:0;font-size:14px;font-weight:800">How far ventures got · four weeks</h2>
+<div style="display:grid;grid-template-columns:110px minmax(0,1fr) 70px;gap:10px;align-items:center"><span>↦ Invited</span><span aria-hidden="true" style="height:14px;border-radius:4px;background:var(--hair2);width:100%"></span><b class="mo">[40]</b></div>
+<div style="display:grid;grid-template-columns:110px minmax(0,1fr) 70px;gap:10px;align-items:center"><span>◎ Eligible</span><span aria-hidden="true" style="height:14px;border-radius:4px;border:1.5px solid var(--vt);width:75%"></span><b class="mo">[30]</b></div>
+<div style="display:grid;grid-template-columns:110px minmax(0,1fr) 70px;gap:10px;align-items:center"><span>◐ Activated</span><span aria-hidden="true" style="height:14px;border-radius:4px;background:var(--lavE);width:45%"></span><b class="mo">[18]</b></div>
+<div style="display:grid;grid-template-columns:110px minmax(0,1fr) 70px;gap:10px;align-items:center"><span>✓ Verified</span><span aria-hidden="true" style="height:14px;border-radius:4px;background:var(--pos);width:20%"></span><b class="mo">[8]</b></div>
+<p class="mu" style="margin:0;font-size:12px">Bars share one scale, [40] invited. The table above is the same data for screen readers.</p>
+</section>
+<section class="card" aria-labelledby="dfn" style="padding:14px 16px;display:flex;flex-direction:column;gap:6px">
+<h2 id="dfn" style="margin:0;font-size:14px;font-weight:800">What each outcome means</h2>
+<dl style="margin:0;display:flex;flex-direction:column;gap:5px;font-size:12.5px">
+<div><dt style="display:inline;font-weight:700">Invited</dt> <dd style="display:inline;margin:0" class="mu">the offer was shown to the venture.</dd></div>
+<div><dt style="display:inline;font-weight:700">Eligible</dt> <dd style="display:inline;margin:0" class="mu">every checklist item met, under a verified terms version.</dd></div>
+<div><dt style="display:inline;font-weight:700">Activated</dt> <dd style="display:inline;margin:0" class="mu">a code or link was issued.</dd></div>
+<div><dt style="display:inline;font-weight:700">Verified</dt> <dd style="display:inline;margin:0" class="mu">a reviewer confirmed use against those terms.</dd></div>
+<div><dt style="display:inline;font-weight:700">Unknown</dt> <dd style="display:inline;margin:0" class="mu">the venture said it does not know the cost or expiry; never counted as zero.</dd></div>
+</dl>
+</section>
+</div>
+<p class="mu" style="margin:0;font-size:12px;display:flex;gap:8px;flex-wrap:wrap;align-items:center">Main’s Participation reads Perks’ own claims. <span class="mk">◇ #10646 · weekly outcome snapshot</span><span class="mk">◇ #10646 · synthetic pilot fixtures</span></p>
+</main>
+</div>
+<aside aria-label="Eadwyn" style="background:var(--card);border-left:1px solid var(--hair);display:flex;flex-direction:column;align-items:center;gap:10px;padding-top:12px"><button type="button" aria-label="Ask Eadwyn" style="width:28px;height:28px;border-radius:8px;border:0;background:#7c3aed;color:#fff;font:800 12px 'Space Grotesk',sans-serif;cursor:pointer">E</button><span class="eye" style="writing-mode:vertical-rl">Ask</span></aside>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["light","dark"],"default":"light"},"$preview":{"width":1440,"height":810}}'>
+class Component extends DCLogic {
+renderVals() {
+const d = (this.props.theme ?? 'light') === 'dark';
+const f = (n) => n + (d ? 'D' : '') + '.dc.html';
+return { th: d ? 'r dk' : 'r', l: { b6: f('PEV06'), b8: f('PEV08') } };
+}
+}
+</script>
+</body>
+</html>

@@ -93,7 +93,7 @@ test('the interchange rows are the three the issue names, and nothing claims a s
   const md = readFileSync(MATRIX, 'utf8');
   const interchange = rows(md.split('## Supported interchange')[1].split('\n## ')[0]);
   assert.deepEqual(interchange.map((r) => r.route).sort(), [
-    '/api/captable/record/:projectId/export.csv', '/api/captable/register/:projectId/export.csv', '/api/financials/:projectId/export.xlsx',
+    '/api/captable/record/:projectId/export.csv', '/api/captable/register/:projectId/export.csv', '/api/financials/:projectId/export.csv',
   ]);
   for (const line of md.split('\n').filter((l) => l.startsWith('| `'))) {
     const cells = line.split(' | ');

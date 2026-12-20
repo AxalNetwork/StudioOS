@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Claim versus source</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:var(--vt)}a:hover{color:var(--ink)}
+.r{font-family:'Space Grotesk',system-ui,sans-serif;color:var(--ink);background:var(--bg);font-size:13px;line-height:1.45;box-sizing:border-box;overflow:hidden}.r *{box-sizing:border-box}.r h1,.r h2,.r h3,.r p,.r dl,.r dd,.r ul,.r ol,.r blockquote{margin:0}.r ul,.r ol{padding:0;list-style:none}.r :focus-visible,.r .fv{outline:2px solid var(--vi);outline-offset:2px}
+.mo{font-family:'Roboto Mono',monospace;font-variant-numeric:tabular-nums}.mu{color:var(--mu)}.eye{font:700 10px 'Roboto Mono',monospace;letter-spacing:.07em;text-transform:uppercase;color:var(--mu)}.nw{white-space:nowrap}.l1{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.sm{font-size:11.5px}
+.sh{display:grid;grid-template-columns:196px minmax(0,1fr) 44px;height:100%}.sd{background:var(--card);border-right:1px solid var(--hair);padding:14px 0;display:flex;flex-direction:column;gap:2px}.lg{padding:4px 16px 12px;display:flex;align-items:center;gap:8px;font-weight:800;font-size:14px}.logo{width:20px;height:20px;border-radius:6px;background:#7c3aed}.sd nav{display:flex;flex-direction:column;gap:2px}.sd nav a{display:flex;align-items:center;min-height:34px;padding:0 12px;margin:0 8px;border-radius:9px;font-size:13px;font-weight:600;color:var(--ink);text-decoration:none}.sd nav a[aria-current="page"]{background:var(--lav);color:var(--vt);font-weight:800}
+.tb{height:52px;flex:none;display:flex;align-items:center;justify-content:space-between;padding:0 30px;background:var(--card);border-bottom:1px solid var(--hair)}.srch{display:flex;align-items:center;gap:8px;height:32px;width:280px;padding:0 12px;border:1px solid var(--hair2);border-radius:8px;color:var(--mu)}.srch input{border:0;background:transparent;font:inherit;color:var(--ink);width:100%;padding:0}.srch input::placeholder{color:var(--mu)}.ib{display:grid;place-items:center;width:34px;height:34px;border-radius:9px;border:1px solid var(--hair);background:var(--card);color:var(--ink);padding:0}.av{display:grid;place-items:center;width:30px;height:30px;border-radius:999px;background:var(--lav);color:var(--vt);font:700 10px 'Roboto Mono',monospace}
+.sp{border-left:1px solid var(--hair);background:var(--card);display:flex;flex-direction:column;align-items:center;gap:12px;padding:16px 0}.sp .e{width:28px;height:28px;border-radius:9px;background:#7c3aed;color:#fff;font:800 13px 'Space Grotesk',sans-serif;border:0;padding:0}.sp .vt{writing-mode:vertical-rl;transform:rotate(180deg);font:700 10px 'Roboto Mono',monospace;letter-spacing:.07em;text-transform:uppercase;color:var(--mu)}
+.bd{display:flex;flex-direction:column;gap:14px;padding:18px 30px;min-width:0}.crumb{display:flex;gap:6px;font-size:12px;color:var(--mu)}.ptabs{display:flex;gap:2px;border-bottom:1px solid var(--hair)}.ptabs a{padding:8px 12px;font-weight:700;font-size:13px;color:var(--mu);text-decoration:none;border-bottom:2px solid transparent;margin-bottom:-1px}.ptabs a[aria-current="page"]{color:var(--vt);border-bottom-color:#7c3aed}.idn{display:flex;gap:28px;padding:10px 14px;border:1px solid var(--hair);border-radius:10px;background:var(--card);font-size:12.5px}.idn b{display:block}
+.card{background:var(--card);border:1px solid var(--hair);border-radius:12px}.cp{padding:14px 16px;display:flex;flex-direction:column;gap:10px}.ch{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;padding:14px 16px;border-bottom:1px solid var(--hair)}.ch h2{font-size:16px;font-weight:800}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:32px;padding:0 13px;border-radius:9px;border:1px solid var(--hair2);background:var(--card);color:var(--ink);font:700 12.5px 'Space Grotesk',sans-serif;text-decoration:none;white-space:nowrap;cursor:pointer}.btn.p{background:#7c3aed;border-color:#7c3aed;color:#fff}.btn.t{border-color:transparent;background:transparent;color:var(--vt);padding:0 6px}.btn[aria-disabled="true"]{color:var(--mu);background:var(--raised);border-style:dashed;cursor:not-allowed}
+.c{display:inline-flex;align-items:center;gap:5px;padding:1px 8px;border-radius:999px;font:700 11px 'Space Grotesk',sans-serif;line-height:1.6;border:1px solid var(--hair2);background:var(--raised);color:var(--ink);white-space:nowrap}.c.ok{color:var(--pos);background:var(--posBg);border-color:var(--posE)}.c.hd{color:var(--amT);background:var(--amBg);border:1.5px solid var(--amD)}.c.bk{color:var(--neg);background:var(--negBg);border-color:var(--negE)}.c.rv{color:var(--vt);background:var(--lav);border:1.5px dashed var(--vi)}.c.cr{color:var(--vt);background:var(--lav);border-color:var(--lavE)}.c.wd{background:var(--raised);border:3px double var(--mu);padding:0 7px}.c.aw{background:var(--card);border:1.5px solid var(--hair2)}
+.c.nr{color:var(--mu);background:transparent;border:1.5px dotted var(--mu);font-style:italic}.c.un{background:var(--card);border:1.5px dashed var(--hair2)}.c.un b{color:var(--neg)}.c.ur{border-radius:4px;border:1.5px dashed var(--mu);background:var(--raised)}.c.dn{border:1.5px solid var(--ink);background:var(--card)}.c.st{color:var(--amT);background:transparent;border:1.5px dashed var(--amD)}.c.z{background:var(--card);border:1px solid var(--ink);border-radius:4px}.c.pv{color:var(--vt);background:var(--lav);border:1.5px dotted var(--vi);border-radius:4px}
+.eng,.own{display:inline-flex;align-items:center;gap:4px;font:700 10.5px 'Roboto Mono',monospace;border-radius:6px;padding:1px 6px;white-space:nowrap}.eng{color:var(--vt);border:1.5px dashed var(--vi)}.own{color:var(--amT);background:var(--amBg);border:1.5px solid var(--amD)}
+.nt{display:flex;gap:10px;align-items:flex-start;padding:11px 13px;border-radius:10px;font-size:12.5px;border:1px solid var(--hair);background:var(--raised)}.nt .ic{display:grid;place-items:center;width:20px;height:20px;border-radius:999px;flex:none;font:800 11px 'Space Grotesk',sans-serif;background:var(--mu);color:var(--card)}.nt.a{background:var(--amBg);border-color:var(--amE)}.nt.a .ic{background:var(--amT)}.nt.rd{background:var(--negBg);border-color:var(--negE)}.nt.rd .ic{background:var(--neg)}.nt.g{background:var(--posBg);border-color:var(--posE)}.nt.g .ic{background:var(--pos)}
+.tbl{border-collapse:collapse;width:100%;table-layout:fixed}.tbl th{text-align:left;font:700 10px 'Roboto Mono',monospace;letter-spacing:.07em;text-transform:uppercase;color:var(--mu);padding:8px 10px;border-bottom:1px solid var(--hair)}.tbl td{padding:11px 10px;border-bottom:1px solid var(--hair);font-size:12.5px;vertical-align:top}.tbl tr:last-child td{border-bottom:0}.tbl td>*+*{margin-top:4px}.tbl small{display:block;font-size:11.5px;color:var(--mu)}
+.kv{display:grid;grid-template-columns:170px minmax(0,1fr);gap:8px 14px;font-size:12.5px}.kv dt{color:var(--mu);font-weight:600}.q{font-size:14px;line-height:1.5;padding:10px 12px;border:1px solid var(--hair);border-radius:10px;background:var(--raised)}.del{text-decoration:line-through;color:var(--mu)}.ins{background:var(--posBg);color:var(--pos);font-weight:700;padding:0 2px;border-radius:3px}.skl{background:var(--skel);border-radius:6px}
+</style>
+</helmet>
+<div class="r" style="{{tk}};width:1440px;height:1020px">
+<div class="sh">
+<aside class="sd"><div class="lg"><span class="logo" aria-hidden="true"></span>Axal VC</div><span class="eye" style="padding:2px 20px 6px">Admin</span>
+<nav aria-label="Admin"><a href="#">Studio</a><a href="Main.dc.html" aria-current="page">Deals</a><a href="#">Accounts</a><a href="#">Approvals</a><a href="#">Programs</a><a href="#">Community</a><a href="#">Contracts</a><a href="#">Fund admin</a><a href="#">Insights</a><a href="#">Licences</a></nav></aside>
+<div style="display:flex;flex-direction:column;min-width:0">
+<header class="tb"><label class="srch"><span aria-hidden="true">⌕</span><input type="search" aria-label="Search StudioOS" placeholder="Search StudioOS"></label><div style="display:flex;align-items:center;gap:12px"><span class="eye" style="padding:4px 9px;border:1px solid var(--hair2);border-radius:999px;color:var(--ink)">HQ-held · axal.vc</span><button type="button" class="ib" aria-label="Notifications"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"></path><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"></path></svg></button><span class="av" role="img" aria-label="Account: [Admin A]">AA</span></div></header>
+<main class="bd">
+<nav class="crumb" aria-label="Breadcrumb"><a href="Main.dc.html">Deals</a><span aria-hidden="true">›</span><a href="Main.dc.html">[Northwind Labs] · [Seed round]</a><span aria-hidden="true">›</span><a href="Main.dc.html">Performance claims</a><span aria-hidden="true">›</span><span>[Axal Fund II] fund return</span></nav>
+<nav class="ptabs" aria-label="Deal sections"><a href="#">Brief</a><a href="#">Terms</a><a href="Main.dc.html" aria-current="page">Evidence &amp; documents</a><a href="#">Parties &amp; authority</a><a href="#">Audience</a><a href="#">Review &amp; publish</a><a href="PCR-06.dc.html">History</a><a href="PCR-05.dc.html">Investor preview</a></nav>
+
+<section class="card"><div class="ch">
+<div style="display:flex;flex-direction:column;gap:5px"><span class="eye">Fund return · attributable fund performance · private v3</span><div class="l1"><h2 style="font-size:20px">[Axal Fund II] fund return</h2><span class="c aw"><span aria-hidden="true">○</span>Awaiting sign-off</span><span class="c cr"><span aria-hidden="true">✎</span>Corrected [14 Nov 2026]</span><span class="eng">◇ #10651 · claim record</span></div>
+<p class="mu" style="font-size:12.5px">The calculation changed on [12 Nov 2026], when Fund admin restated one [Q3 2026] mark. The corrected wording below passed data validation and waits for the qualified sign-off.</p></div>
+<div class="l1"><a class="btn" href="PCR-05.dc.html">Preview as recipient</a><a class="btn p" href="PCR-03.dc.html">See affected placements</a></div>
+</div></section>
+
+<div style="display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px;align-items:start">
+<section class="card cp" aria-labelledby="c2-claim"><div class="l1" style="justify-content:space-between"><h3 id="c2-claim" style="font-size:14px;font-weight:800">Claim · exact wording</h3><span class="mo mu sm">v3 · edited [14 Nov 2026, 09:40]</span></div>
+<blockquote class="q">“[Axal Fund II] returned [1.4x] net TVPI from [Q1 2024] to [Q3 2026], across all [12] investments.”</blockquote>
+<dl class="kv">
+<dt>Subject</dt><dd>[Axal Fund II, L.P.] · the fund, not a person</dd>
+<dt>Role</dt><dd>[Axal Fund II GP] · manager of record for the whole period</dd>
+<dt>Attribution period</dt><dd class="mo nw">[1 Jan 2024] – [30 Sep 2026]</dd>
+<dt>Full population · denominator</dt><dd><b class="mo">[12 of 12]</b> investments · none excluded</dd>
+<dt>Calculation basis</dt><dd>TVPI from Fund admin metrics, as of [30 Sep 2026]</dd>
+<dt>Gross or net</dt><dd>Net of fees, expenses and carry</dd>
+<dt>Comparison source</dt><dd>[Benchmark B] · [vintage 2024 quartiles, Q3 2026]</dd>
+<dt>Rights</dt><dd>[Licensed for investor material until 31 Mar 2027]</dd>
+<dt>Caveat</dt><dd>“[Past performance does not predict future results. Unrealised values are estimates.]”</dd>
+<dt>Audience</dt><dd>Invited investors · <b class="mo">[4]</b> · approved for this claim</dd>
+<dt>Prepared by</dt><dd>[Admin A]</dd>
+</dl></section>
+
+<section class="card cp" aria-labelledby="c2-src"><div class="l1" style="justify-content:space-between"><h3 id="c2-src" style="font-size:14px;font-weight:800">Source record · Fund admin</h3><a class="btn t" href="#">Open in Fund admin ↗</a></div>
+<p class="sm mu">[Axal Fund II] · [Q3 2026] fund metrics · restated <span class="mo">[12 Nov 2026, 16:05]</span> · the record ADPW-29 links to</p>
+<table class="tbl"><colgroup><col style="width:112px"><col><col><col style="width:110px"></colgroup>
+<thead><tr><th scope="col">Field</th><th scope="col">Claim</th><th scope="col">Source</th><th scope="col">Check</th></tr></thead>
+<tbody>
+<tr><td>Figure</td><td class="mo nw">[1.4x] net TVPI</td><td class="mo nw">[1.4x] net TVPI</td><td><span class="c ok"><span aria-hidden="true">✓</span>Matches</span></td></tr>
+<tr><td>Period</td><td class="mo nw">[Q1 2024–Q3 2026]</td><td class="mo nw">[Q1 2024–Q3 2026]</td><td><span class="c ok"><span aria-hidden="true">✓</span>Matches</span></td></tr>
+<tr><td>Population</td><td class="mo nw">[12 of 12]</td><td>[12] investments held</td><td><span class="c ok"><span aria-hidden="true">✓</span>Matches</span></td></tr>
+<tr><td>Basis</td><td>Net</td><td>Net · gross <span class="mo">[1.7x]</span> not used</td><td><span class="c ok"><span aria-hidden="true">✓</span>Matches</span></td></tr>
+<tr><td>Comparison</td><td>[Benchmark B]<small>[vintage 2024 quartiles, Q3 2026]</small></td><td>[Benchmark B]<small>[vintage 2024 quartiles, Q3 2026] · rights recorded</small></td><td><span class="c ok"><span aria-hidden="true">✓</span>Matches</span></td></tr>
+</tbody></table>
+<div class="nt"><span class="ic" aria-hidden="true">i</span><div>Before the restatement the same record read <span class="mo">[1.6x]</span>. That figure stays in History with the reviews that approved it. <a href="PCR-06.dc.html">Open History</a></div></div>
+</section>
+</div>
+
+<div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;align-items:stretch">
+<section class="card cp" aria-labelledby="c2-val"><div class="l1" style="justify-content:space-between"><h3 id="c2-val" style="font-size:14px;font-weight:800">Data validation</h3><span class="c ok"><span aria-hidden="true">✓</span>Passed</span></div>
+<p>[Admin B] · <span class="mo">[14 Nov 2026, 10:20]</span></p><p class="mu sm">Figure, period, population and basis match the source record. This record is not a sign-off.</p></section>
+<section class="card cp" aria-labelledby="c2-so"><div class="l1" style="justify-content:space-between"><h3 id="c2-so" style="font-size:14px;font-weight:800">Qualified sign-off</h3><span class="c aw"><span aria-hidden="true">○</span>Awaiting</span></div>
+<p>[Reviewer Q] · requested <span class="mo">[14 Nov 2026, 10:24]</span> <span class="own">⚑ Q2</span></p>
+<div class="l1"><button type="button" class="btn" aria-disabled="true" aria-describedby="c2-why">Record sign-off</button></div>
+<p id="c2-why" class="mu sm">Only [Reviewer Q] can record it. You prepared this claim, and no system check stands in for this review.</p></section>
+<section class="card cp" aria-labelledby="c2-pv"><div class="l1" style="justify-content:space-between"><h3 id="c2-pv" style="font-size:14px;font-weight:800">Private diligence notes · 2</h3><span class="c pv"><span aria-hidden="true">◌</span>Not in recipient view</span></div>
+<ul style="display:flex;flex-direction:column;gap:6px" class="sm"><li>[Reviewer note: the [Q3 2026] mark for [Company K] rests on a single bid.]</li><li>[Preparer note: confirm the benchmark licence before the next LP update.]</li></ul></section>
+</div>
+</main></div>
+<aside class="sp" aria-label="Eadwyn"><button type="button" class="e" aria-label="Open Eadwyn" aria-expanded="false">E</button><span class="vt" aria-hidden="true">Ask about this claim</span></aside>
+</div></div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"dark":{"editor":"boolean","default":false},"$preview":{"width":1440,"height":1020}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const L = '--bg:#f4f3f7;--card:#ffffff;--raised:#f8f7fb;--ink:#18181b;--mu:#5f5a6b;--hair:#e7e5ee;--hair2:#d3d0dc;--vi:#7c3aed;--vt:#6d28d9;--lav:#f3effe;--lavE:#ddd2fb;--pos:#047857;--posBg:#ecfdf5;--posE:#a7f3d0;--neg:#b91c1c;--negBg:#fef2f2;--negE:#fecaca;--amT:#92400e;--amBg:#fffbeb;--amE:#fcd34d;--amD:#d97706;--skel:#ebe9f1;--dim:rgba(24,24,27,.38)';
+    const D = '--bg:#0b1220;--card:#111827;--raised:#1f2937;--ink:#e5e7eb;--mu:#9ca3af;--hair:#374151;--hair2:#4b5563;--vi:#a78bfa;--vt:#c4b5fd;--lav:rgba(167,139,250,.12);--lavE:rgba(167,139,250,.4);--pos:#34d399;--posBg:rgba(52,211,153,.1);--posE:rgba(52,211,153,.4);--neg:#f87171;--negBg:rgba(248,113,113,.1);--negE:rgba(248,113,113,.45);--amT:#fcd34d;--amBg:rgba(245,158,11,.1);--amE:rgba(245,158,11,.45);--amD:#f59e0b;--skel:#1f2937;--dim:rgba(3,7,18,.66)';
+    return { tk: this.props.dark ? D : L };
+  }
+}
+</script>
+</body>
+</html>

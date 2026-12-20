@@ -110,12 +110,16 @@ test('read: an empty store is a true empty list; the list carries grants in forc
     assert.deepEqual(r.body.grants.map((g: any) => g.uid), ['g-lapsed', 'g-op', 'g-rev'], 'operator before reviewer, oldest first; the ended grant is not listed');
     const uidOf = (f.db.prepare('SELECT uid FROM users WHERE id = ?').get(OPERATOR) as any).uid;
     assert.deepEqual(r.body.grants[1], {
-      uid: 'g-op', kind: 'operator', user: { id: OPERATOR, uid: uidOf, name: 'Synthetic operator' },
-      granted_by: SUPER, granted_at: '2026-12-02 09:00:00', reason: 'Synthetic operator grant', revoked_by: null, revoked_at: null,
+      uid: 'g-op', kind: 'operator', user: { id: OPERATOR, uid: uidOf, name: 'Synthetic operator', hq_admin: true },
+      granted_by: SUPER, granted_by_name: 'Synthetic super', granted_at: '2026-12-02 09:00:00', reason: 'Synthetic operator grant',
+      revoked_by: null, revoked_by_name: null, revoked_at: null,
     });
     assert.ok(!/@example\.test/.test(r.text), 'no email address in the list');
-    // The list names who granted by id only: a screen that shows a granter's name has no field for it.
+    // N3 A: the granter comes with a name beside the id, read from the granter's own row, never an email.
     assert.equal(typeof r.body.grants[0].granted_by, 'number');
+    f.db.exec(`UPDATE users SET name = 'Synthetic renamed super' WHERE id = ${SUPER}`);
+    const renamed = await call(f, 'GET', '/operator/grants', SUPER);
+    assert.deepEqual(renamed.body.grants.map((g: any) => g.granted_by_name), ['Synthetic renamed super', 'Synthetic renamed super', 'Synthetic renamed super']);
   } finally { f.db.close(); }
 });
 
@@ -183,22 +187,35 @@ test('a grant whose holder is no longer an active HQ admin stays listed in force
     const lapsed = list.body.grants.find((g: any) => g.uid === 'g-lapsed');
     assert.ok(lapsed, 'still listed');
     assert.equal(lapsed.revoked_at, null);
-    assert.deepEqual(Object.keys(lapsed.user).sort(), ['id', 'name', 'uid'], 'the list carries nothing that says the holder lapsed');
+    // N2 A: the list marks the holder as no longer an HQ admin; the others stay marked as HQ admins.
+    assert.equal(lapsed.user.hq_admin, false, 'marked: not an HQ admin');
+    assert.deepEqual(list.body.grants.filter((g: any) => g.uid !== 'g-lapsed').map((g: any) => g.user.hq_admin), [true, true]);
+    f.db.exec(`UPDATE users SET role = 'admin', is_active = 0 WHERE id = ${LAPSED}`);
+    const inactive = await call(f, 'GET', '/operator/grants', SUPER);
+    assert.equal(inactive.body.grants.find((g: any) => g.uid === 'g-lapsed').user.hq_admin, false, 'an inactive admin is not an HQ admin either');
+    f.db.exec(`UPDATE users SET role = 'investor', is_active = 1 WHERE id = ${LAPSED}`);
     const q = await call(f, 'GET', '/operator/queue', LAPSED);
     assert.equal(q.status, 403, 'the holder cannot use it');
     // The Super Admin can still revoke it, with a reason and a receipt.
     const rv = await call(f, 'DELETE', `/operator/grants/${LAPSED}/operator`, SUPER, 'totp', { reason: 'Synthetic tidy-up' });
     assert.deepEqual([rv.status, rv.body.already], [200, false]);
+    // N3 A: the revoke's answer names the revoker as well as the granter.
+    assert.deepEqual([rv.body.grant.revoked_by, rv.body.grant.revoked_by_name, rv.body.grant.granted_by_name], [SUPER, 'Synthetic super', 'Synthetic super']);
+    assert.equal(rv.body.grant.user.hq_admin, false);
   } finally { f.db.close(); }
 });
 
-test('failed: an unreadable grants store answers a 500, never an empty list', async () => {
+test('failed: an unreadable grants store refuses the read as grants_unavailable (503), never an empty list', async () => {
   const f = fixture();
   try {
     f.db.exec('DROP TABLE network_intro_staff_grants');
     const r = await call(f, 'GET', '/operator/grants', SUPER);
-    assert.equal(r.status, 500);
+    assert.equal(r.status, 503);
+    assert.equal(r.body.error, 'grants_unavailable');
+    assert.match(r.body.message, /could not be read/);
+    assert.ok(!/no such table|SQLITE/i.test(r.text), 'the store\'s own error text never reaches the body');
     assert.equal(r.body.grants, undefined);
+    // N4 names the read only: a write that cannot reach the store stays the app's 500.
     const w = await call(f, 'POST', `/operator/grants/${ADMIN}`, SUPER, 'totp', ok);
     assert.equal(w.status, 500);
     assert.equal(w.body.grant, undefined);

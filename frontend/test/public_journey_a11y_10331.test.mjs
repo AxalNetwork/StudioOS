@@ -13,6 +13,7 @@ import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import ActionSheet from '../src/ui/ActionSheet.jsx';
 import { accountName, initialsOf } from '../src/ui/phone/AccountSheet.jsx';
+import { publicJourneyExceptions } from '../tests/e2e/_axe-exceptions.js';
 
 const read = (p) => readFileSync(resolve(process.cwd(), p), 'utf8');
 const SRC = 'frontend/src/';
@@ -85,6 +86,7 @@ test('a sheet’s steps list, which scrolls sideways on a phone, is reachable by
 });
 
 test('the public journey runs with no known axe exception', () => {
-  const spec = read('frontend/tests/e2e/public_journey.spec.js');
-  assert.match(spec, /const KNOWN = \[\];/);
+  for (const width of [1440, 390]) {
+    for (const list of Object.values(publicJourneyExceptions[width])) assert.deepEqual(list, []);
+  }
 });

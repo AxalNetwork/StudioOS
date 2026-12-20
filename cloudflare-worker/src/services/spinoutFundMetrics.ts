@@ -10,6 +10,7 @@
  * `limited_partners.commitment_amount` and `projects.total_funding`). The SPA
  * converts to $K / $M for display.
  */
+import { fromMinorUnits } from './portfolioMetrics';
 
 export type GraduateTimingRow = {
   user_id: number;
@@ -281,19 +282,31 @@ export function closeStatus(today: string): CloseStatus {
   };
 }
 
+/** D10457 (#10457): money as stored, integer cents (`invested_amount_minor`) with its currency. */
 export type PositionRow = {
   id: number;
   project_id: number;
-  invested_amount: number | null;
+  invested_amount_minor: number | null;
+  currency?: string | null;
   position_date: string | null;
 };
 
+/** D10457: a mark's integer cents and currency, and the row it supersedes, if any. */
 export type MarkRow = {
   id: number;
   project_id: number;
   as_of_date: string | null;
-  fmv: number | null;
+  fmv_minor: number | null;
+  currency?: string | null;
+  supersedes_mark_id?: number | null;
 };
+
+/** A stored integer-cents amount, or null when none is recorded (never 0 for a missing one). */
+function minorOf(v: unknown): number | null {
+  if (v === null || v === undefined || v === '') return null;
+  const n = Number(v);
+  return Number.isInteger(n) ? n : null;
+}
 
 export type PortfolioSummary = {
   /** True when at least one position record exists for the fund. */
@@ -338,39 +351,47 @@ export function unavailablePortfolio(reason: string): PortfolioSummary {
 export function summarizePortfolio(positions: PositionRow[], marks: MarkRow[]): PortfolioSummary {
   if (!positions.length) return unavailablePortfolio('no_position_records');
 
+  // D10457 (#10457): a mark another row supersedes is never the latest, and a
+  // total over two currencies is refused, never summed.
+  const superseded = new Set(marks.map((m) => m.supersedes_mark_id).filter((id) => id != null).map(Number));
+  const live = marks.filter((m) => !superseded.has(Number(m.id)));
+  const currencies = new Set([...positions, ...live].map((r) => r.currency).filter((c) => c != null && c !== '').map(String));
+  if (currencies.size > 1) return unavailablePortfolio('mixed_currency');
+
+  // Summed in integer cents; reported in dollars, as the block always was.
   const byProject = new Map<number, PositionRow[]>();
-  let invested = 0;
+  let investedMinor = 0;
   for (const p of positions) {
-    const amount = Number(p.invested_amount ?? 0);
-    if (Number.isFinite(amount) && amount > 0) invested += amount;
+    const amount = minorOf(p.invested_amount_minor);
+    if (amount != null && amount > 0) investedMinor += amount;
     const list = byProject.get(Number(p.project_id)) ?? [];
     list.push(p);
     byProject.set(Number(p.project_id), list);
   }
 
   let followOnCount = 0;
-  let followOnAmount = 0;
+  let followOnMinor = 0;
   for (const list of byProject.values()) {
     list.sort((a, b) => String(a.position_date ?? '9999').localeCompare(String(b.position_date ?? '9999')) || a.id - b.id);
     for (const p of list.slice(1)) {
       followOnCount += 1;
-      const amount = Number(p.invested_amount ?? 0);
-      if (Number.isFinite(amount) && amount > 0) followOnAmount += amount;
+      const amount = minorOf(p.invested_amount_minor);
+      if (amount != null && amount > 0) followOnMinor += amount;
     }
   }
 
   const latest = new Map<number, MarkRow>();
-  for (const m of marks) {
+  for (const m of live) {
     const pid = Number(m.project_id);
-    if (!byProject.has(pid) || !m.as_of_date || m.fmv == null || !Number.isFinite(Number(m.fmv))) continue;
+    if (!byProject.has(pid) || !m.as_of_date || minorOf(m.fmv_minor) == null) continue;
     const cur = latest.get(pid);
     if (!cur || String(m.as_of_date) > String(cur.as_of_date) || (m.as_of_date === cur.as_of_date && m.id > cur.id)) {
       latest.set(pid, m);
     }
   }
   const allMarked = [...byProject.keys()].every((pid) => latest.has(pid));
-  const heldValue = [...latest.values()].reduce((sum, m) => sum + Number(m.fmv), 0);
-  const held = allMarked ? recorded(heldValue) : notRecorded(latest.size ? 'unmarked_positions' : 'no_mark_records');
+  const heldMinor = [...latest.values()].reduce((sum, m) => sum + (minorOf(m.fmv_minor) ?? 0), 0);
+  const held = allMarked ? recorded(fromMinorUnits(heldMinor)!) : notRecorded(latest.size ? 'unmarked_positions' : 'no_mark_records');
 
   const dates = [
     ...positions.map((p) => p.position_date),
@@ -381,12 +402,12 @@ export function summarizePortfolio(positions: PositionRow[], marks: MarkRow[]): 
   return {
     available: true,
     positions: recorded(byProject.size),
-    invested: recorded(invested),
+    invested: recorded(fromMinorUnits(investedMinor)!),
     held,
-    follow_ons: { available: true, count: followOnCount, amount: followOnAmount },
+    follow_ons: { available: true, count: followOnCount, amount: fromMinorUnits(followOnMinor) },
     reserve: notRecorded('no_reserve_record'),
-    gross_moic: held.available && invested > 0
-      ? recorded(Number(held.value) / invested)
+    gross_moic: held.available && investedMinor > 0
+      ? recorded(heldMinor / investedMinor)
       : notRecorded(held.reason ?? 'no_invested_amount'),
     as_of: asOf ? { available: true, value: asOf } : { available: false, value: null, reason: 'no_dated_records' },
   };

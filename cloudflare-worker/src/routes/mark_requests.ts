@@ -46,6 +46,7 @@ import { investorHeldProjectIds, investorActiveCompany } from './_investorProjec
 import { notify } from '../services/notify';
 import { putRecordOrThrow } from '../services/recordStore';
 import { eraseRecordObjects } from '../services/recordErasure';
+import { fromMinorUnits } from '../services/portfolioMetrics';
 
 const r = new Hono<{ Bindings: Env }>();
 
@@ -252,13 +253,14 @@ r.get('/', async (c) => {
 // GET /api/mark-requests/queue — D6909: HQ's queue, every open request across companies, oldest first.
 // Each row carries the company's latest mark (or null), so Record a mark can be prefilled from the request.
 const QUEUE = `WITH latest AS (
-         SELECT project_id, uid, as_of_date, fmv, basis,
-                ROW_NUMBER() OVER (PARTITION BY project_id ORDER BY as_of_date DESC, id DESC) AS rn
-           FROM portfolio_marks)
+         SELECT m.project_id, m.uid, m.as_of_date, m.fmv_minor, m.basis,
+                ROW_NUMBER() OVER (PARTITION BY m.project_id ORDER BY m.as_of_date DESC, m.id DESC) AS rn
+           FROM portfolio_marks m
+          WHERE NOT EXISTS (SELECT 1 FROM portfolio_marks sup WHERE sup.supersedes_mark_id = m.id))
        SELECT q.uid, q.kind, q.reason, q.state, q.created_at, q.resolved_at, q.resolved_mark_uid,
               q.resolution_note, q.requester_user_id, q.evidence_url, q.evidence_file_name, q.evidence_file_size,
               q.evidence_file_mime, p.uid AS project_uid, p.name AS project_name, u.name AS requester_name,
-              m.uid AS mark_uid, m.as_of_date AS mark_as_of, m.fmv AS mark_fmv, m.basis AS mark_basis
+              m.uid AS mark_uid, m.as_of_date AS mark_as_of, m.fmv_minor AS mark_fmv_minor, m.basis AS mark_basis
          FROM portfolio_mark_requests q
          JOIN projects p ON p.id = q.project_id
          LEFT JOIN users u ON u.id = q.requester_user_id
@@ -272,7 +274,7 @@ r.get('/queue', async (c) => {
     return c.json({
       items: (rows.results || []).map((x) => ({
         ...project(x, true),
-        latest_mark: x.mark_uid ? { uid: x.mark_uid, as_of_date: x.mark_as_of, fmv: x.mark_fmv == null ? null : Number(x.mark_fmv), basis: x.mark_basis } : null,
+        latest_mark: x.mark_uid ? { uid: x.mark_uid, as_of_date: x.mark_as_of, fmv: fromMinorUnits(x.mark_fmv_minor), basis: x.mark_basis } : null,
       })),
       order: 'oldest_first',
     });

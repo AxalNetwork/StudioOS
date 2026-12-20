@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>BPK4 Board pack section</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Roboto+Mono:wght@400;500;600;700&amp;family=Space+Grotesk:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:var(--vt);text-decoration:none}a:hover{color:var(--vt);text-decoration:underline}
+button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px solid #7c3aed;outline-offset:2px}
+.card{background:var(--card);border:1px solid var(--hair);border-radius:12px;padding:16px 18px;display:flex;flex-direction:column;gap:10px;min-width:0;box-sizing:border-box}
+.eye{font:700 10px 'Roboto Mono',ui-monospace,monospace;letter-spacing:.07em;text-transform:uppercase;color:var(--mu)}
+.mono{font-family:'Roboto Mono',ui-monospace,monospace;font-weight:600;white-space:nowrap}
+.mu{color:var(--mu)}.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.chip{display:inline-flex;align-items:center;gap:4px;padding:2px 9px;border-radius:999px;font:700 11px 'Space Grotesk',system-ui,sans-serif;line-height:1.5;white-space:nowrap;border:1px solid var(--hair);background:var(--raised);color:var(--mu)}
+.ok{color:var(--pos);background:var(--posBg);border-color:var(--posE)}.rv{color:var(--vt);background:var(--lav);border-color:var(--lavE)}
+.wn{color:var(--amT);background:var(--amBg);border-color:var(--amE)}.bad{color:var(--neg);background:var(--negBg);border-color:var(--negE)}
+.dash{border-style:dashed}.dot{border-style:dotted}.dbl{border-width:3px;border-style:double}.sq{border-radius:4px}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:34px;padding:0 14px;border-radius:9px;font:700 13px 'Space Grotesk',system-ui,sans-serif;white-space:nowrap;box-sizing:border-box;cursor:pointer;border:1px solid var(--line);background:var(--card);color:var(--ink);text-decoration:none}
+a.btn:hover{text-decoration:none;color:var(--ink)}.btnp,a.btnp,a.btnp:hover{border-color:#7c3aed;background:#7c3aed;color:#fff}
+.btnx{border:1px dashed var(--mu);background:var(--raised);color:var(--mu);cursor:not-allowed}
+.nav{display:block;padding:7px 12px;margin:0 8px;border-radius:8px;font:600 13px 'Space Grotesk',system-ui,sans-serif;color:var(--ink)}
+.on{background:var(--lav);color:var(--vt);font-weight:700}
+.tab{padding:10px 0;font:600 13px 'Space Grotesk',system-ui,sans-serif;color:var(--mu);border-bottom:2px solid transparent}
+.tabon{color:var(--ink);font-weight:700;border-bottom-color:#7c3aed}
+.mk{font:700 11px 'Roboto Mono',ui-monospace,monospace;color:var(--vt);white-space:nowrap}
+</style>
+</helmet>
+<div style="width:1440px;height:740px;display:grid;grid-template-columns:196px minmax(0,1fr) 44px;background:var(--bg);color:var(--ink);font-family:'Space Grotesk',system-ui,sans-serif;font-size:13px;overflow:hidden;{{ t }}">
+<aside style="background:var(--card);border-right:1px solid var(--hair);padding:14px 0;display:flex;flex-direction:column;gap:2px">
+<div style="padding:4px 16px 12px;display:flex;align-items:center;gap:8px"><span aria-hidden="true" style="width:20px;height:20px;border-radius:6px;background:#7c3aed"></span><b style="font-size:14px">Axal VC</b></div>
+<div style="margin:0 8px 10px;padding:8px 12px;border-radius:9px;border:1px solid var(--hair);background:var(--raised);font-weight:700;font-size:12.5px">[Acme Robotics]</div>
+<nav aria-label="Main" style="display:flex;flex-direction:column;gap:2px"><a class="nav" href="/studio">Studio</a><a class="nav" href="/spinout-lab">Spin-Out Lab</a><a class="nav" href="/validate">Validate</a><a class="nav" href="/build">Build</a><a class="nav" href="/raise">Raise</a><a class="nav on" aria-current="page" href="{{ h.b1 }}">Grow</a><a class="nav" href="/network">Network</a><a class="nav" href="/research">Research</a></nav>
+</aside>
+<main style="min-width:0;display:flex;flex-direction:column">
+<div style="height:52px;border-bottom:1px solid var(--hair);background:var(--card);display:flex;align-items:center;justify-content:space-between;padding:0 30px;gap:14px;box-sizing:border-box">
+<label style="display:flex;align-items:center;gap:8px;min-height:32px;padding:0 12px;border:1px solid var(--line);border-radius:7px;width:280px;box-sizing:border-box;color:var(--mu)"><span aria-hidden="true">⌕</span><span class="sr">Search StudioOS</span><input type="search" placeholder="Search StudioOS" style="border:0;outline:0;background:transparent;font:500 12.5px 'Space Grotesk',sans-serif;color:var(--ink);width:100%"></label>
+<div style="display:flex;align-items:center;gap:12px"><button type="button" class="btn" aria-label="Notifications" style="width:34px;padding:0"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 8a6 6 0 1 1 12 0c0 7 3 8 3 8H3s3-1 3-8"></path><path d="M10 21h4"></path></svg></button><button type="button" aria-label="Account" style="width:30px;height:30px;border-radius:999px;border:0;background:var(--lav);color:var(--vt);font:700 10px 'Roboto Mono',monospace">[N]</button></div>
+</div>
+<div style="padding:22px 30px 30px;display:flex;flex-direction:column;gap:14px;min-width:0">
+<header style="display:flex;flex-direction:column;gap:8px">
+<a href="{{ h.b2 }}" style="font-weight:700;font-size:12px">‹ Board pack · [Q3 2026] · Agenda</a>
+<div style="display:flex;align-items:flex-start;justify-content:space-between;gap:14px">
+<div style="display:flex;flex-direction:column;gap:7px"><h1 style="margin:0;font-size:24px;font-weight:800;letter-spacing:-.02em">2 · Revenue and traction</h1><div style="display:flex;gap:7px;flex-wrap:wrap;align-items:center"><span class="chip rv">◔ In review · [Name] since [9 Oct]</span><span class="chip">[Q3 2026] · as of [30 Sep 2026] · USD</span><span class="mk">◆ #10613</span></div></div>
+<div style="display:flex;gap:8px"><button type="button" class="btn">Withdraw from review</button><a class="btn btnp" href="{{ h.b5 }}">Preview as recipients</a></div>
+</div>
+</header>
+<div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;align-items:start">
+<div style="grid-column:span 2;display:flex;flex-direction:column;gap:14px;min-width:0">
+<section class="card" aria-labelledby="b4-m">
+<div style="display:flex;justify-content:space-between;align-items:center"><div style="display:flex;flex-direction:column;gap:3px"><span class="eye">Measured results · from your sources · frozen at issue</span><h2 id="b4-m" style="margin:0;font-size:15px;font-weight:800">Figures</h2></div><a href="{{ h.b3 }}" style="font-weight:700">Open the KPI sources</a></div>
+<div role="table" aria-label="Measured results" style="display:flex;flex-direction:column">
+<div role="row" class="eye" style="display:grid;grid-template-columns:150px 100px 140px minmax(0,1fr) 130px;gap:10px;padding:8px 0;border-bottom:1px solid var(--hair)"><span role="columnheader">Figure</span><span role="columnheader">[Q3 2026]</span><span role="columnheader">vs [Q2 2026]</span><span role="columnheader">Source and definition</span><span role="columnheader">State</span></div>
+<div role="row" style="display:grid;grid-template-columns:150px 100px 140px minmax(0,1fr) 130px;gap:10px;padding:10px 0;border-bottom:1px solid var(--hair);align-items:center"><b role="cell">MRR</b><span role="cell" class="mono">[$48,200]</span><span role="cell" class="mono">[$39,900] · +[21]%</span><span role="cell" style="font-size:12px">Stripe · definition of <span style="white-space:nowrap">[1 Jul 2026]</span> · chosen <span style="white-space:nowrap">[9 Oct]</span></span><span role="cell"><span class="chip ok">✓ One definition</span></span></div>
+<div role="row" style="display:grid;grid-template-columns:150px 100px 140px minmax(0,1fr) 130px;gap:10px;padding:10px 0;border-bottom:1px solid var(--hair);align-items:center"><b role="cell">Customers</b><span role="cell" class="mono">[212]</span><span role="cell" class="mono">[192] · +[20]</span><span role="cell" style="font-size:12px">Stripe · [30 Sep]</span><span role="cell"><span class="chip ok">✓ Current</span></span></div>
+<div role="row" style="display:grid;grid-template-columns:150px 100px 140px minmax(0,1fr) 130px;gap:10px;padding:10px 0;border-bottom:1px solid var(--hair);align-items:center"><b role="cell">Pilot sites live</b><span role="cell" class="mono">[5]</span><span role="cell" class="mono">[3] · +[2]</span><span role="cell" style="font-size:12px">Typed by [Name] · no source checks it</span><span role="cell"><span class="chip wn dot">? Not verified</span></span></div>
+<div role="row" style="display:grid;grid-template-columns:150px 100px 140px minmax(0,1fr) 130px;gap:10px;padding:10px 0;align-items:center"><b role="cell">Net revenue retention</b><span role="cell" class="mono mu">—</span><span role="cell" class="mono mu">—</span><span role="cell" style="font-size:12px">No source holds it</span><span role="cell"><span class="chip dot">— Not recorded</span></span></div>
+</div>
+</section>
+<section class="card" aria-labelledby="b4-c" style="border-style:dashed;border-color:var(--line)">
+<div style="display:flex;flex-direction:column;gap:3px"><span class="eye">Management commentary · your words, not a measured result</span><h2 id="b4-c" style="margin:0;font-size:15px;font-weight:800">Commentary</h2></div>
+<label style="display:flex;flex-direction:column;gap:5px"><span class="sr">Commentary for Revenue and traction</span><textarea rows="4" style="font:500 13px/1.55 'Space Grotesk',sans-serif;padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);resize:none">[Enterprise pilots converted faster than we planned. Two renewals moved from September to October, so the quarter's MRR understates the run rate we expect in November.]</textarea></label>
+<span class="mu" style="font-size:12px">The rendition prints this under “Commentary” in its own box, never beside a figure as if measured.</span>
+</section>
+</div>
+<div style="display:flex;flex-direction:column;gap:14px;min-width:0">
+<section class="card" aria-labelledby="b4-r">
+<h2 id="b4-r" style="margin:0;font-size:15px;font-weight:800">Review</h2>
+<div style="display:grid;grid-template-columns:90px minmax(0,1fr);gap:6px 10px;line-height:1.45"><span class="mu">Reviewer</span><span>[Name] · co-founder</span><span class="mu">Asked</span><span class="mono">[9 Oct] [10:40]</span><span class="mu">Verdict</span><span><span class="chip rv">◔ Waiting</span></span></div>
+<span class="mu" style="font-size:12px;line-height:1.5">The reviewer approves or returns this exact version for this audience. A change after approval asks again.</span>
+</section>
+<section class="card" aria-labelledby="b4-a">
+<h2 id="b4-a" style="margin:0;font-size:15px;font-weight:800">Audience · snapshot at issue</h2>
+<span>✓ The board · [4] members</span><span>✓ [Northwind Capital] · investor rendition</span><span>✓ Your team</span>
+<span class="mu" style="font-size:12px;line-height:1.5">Rights are checked again on every read and download. <span class="mk">◆ #10652</span></span>
+</section>
+<section class="card" aria-labelledby="b4-q">
+<h2 id="b4-q" style="margin:0;font-size:15px;font-weight:800">Linked question</h2>
+<span style="line-height:1.5">Q1 · [Should we open the [EU] pilot before the Series A?]</span>
+<a href="{{ h.b2 }}" style="font-weight:700">Edit questions on the agenda</a>
+</section>
+</div>
+</div>
+</div>
+</main>
+<aside aria-label="Eadwyn" style="border-left:1px solid var(--hair);background:var(--card);display:flex;flex-direction:column;align-items:center;gap:12px;padding:16px 0"><button type="button" aria-label="Open Eadwyn" style="width:28px;height:28px;border-radius:9px;border:0;background:#7c3aed;color:#fff;font:800 13px 'Space Grotesk',sans-serif">E</button><span style="writing-mode:vertical-rl;transform:rotate(180deg);font:700 10px 'Roboto Mono',monospace;letter-spacing:.07em;text-transform:uppercase;color:var(--mu)">Eadwyn</span></aside>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"dark":{"editor":"boolean","default":false},"$preview":{"width":1440,"height":740}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const d = !!this.props.dark;
+    const L = '--bg:#f4f3f7;--card:#ffffff;--raised:#f8f7fb;--ink:#18181b;--mu:#6b6577;--hair:#e4e2ea;--line:#8f8a9b;--vt:#6d28d9;--lav:#f4f0fe;--lavE:#c9b6f7;--pos:#047857;--posBg:#ecfdf5;--posE:#6ee7b7;--neg:#b91c1c;--negBg:#fef2f2;--negE:#f87171;--amT:#92400e;--amBg:#fffbeb;--amE:#f59e0b';
+    const D = '--bg:#0b1220;--card:#111827;--raised:#1f2937;--ink:#e5e7eb;--mu:#a3aab6;--hair:#374151;--line:#6b7280;--vt:#c4b5fd;--lav:#211f3d;--lavE:#6d5bb8;--pos:#34d399;--posBg:#0f2a24;--posE:#2f8f6f;--neg:#fca5a5;--negBg:#2a1416;--negE:#b45454;--amT:#fcd34d;--amBg:#2a2210;--amE:#b8902a';
+    const s = d ? 'd' : '';
+    const h = {};
+    for (let i = 1; i <= 17; i++) h['b' + i] = 'BPK' + i + s + '.dc.html';
+    return { t: d ? D : L, h };
+  }
+}
+</script>
+</body>
+</html>

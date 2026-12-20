@@ -209,7 +209,7 @@ test('D1174: Capital score is not returned, written or exported; legacy storage 
   assert.equal(recomputed.status, 200);
   assert.equal(Object.hasOwn(await recomputed.json(), 'capital_recompute'), false);
   assert.equal(db.prepare('SELECT capital_recompute_json FROM financial_models WHERE project_id = ?').get(PROJECT_A)?.capital_recompute_json, legacy);
-  const exported = await get(financials, `/${PROJECT_A}/export.xlsx`, founder, undefined, db);
+  const exported = await get(financials, `/${PROJECT_A}/export.csv`, founder, undefined, db);
   assert.equal(exported.status, 200);
   assert.doesNotMatch(await exported.text(), /Capital score|capital_recompute/i);
   const logs = db.prepare("SELECT details FROM activity_logs WHERE action = 'financial_model_saved'").all() as Array<{ details: string }>;
@@ -221,7 +221,7 @@ test('D1174: Capital score is not returned, written or exported; legacy storage 
 test('D1174: recompute and export do not invent a forecast from an unsaved model', async () => {
  const db = freshDb();
  db.prepare('INSERT INTO financial_models (project_id, assumptions_json) VALUES (?, ?)').run(PROJECT_A, '{"mrr":123}');
- const exported = await get(financials, `/${PROJECT_A}/export.xlsx`, founder, undefined, db);
+ const exported = await get(financials, `/${PROJECT_A}/export.csv`, founder, undefined, db);
  assert.equal(exported.status, 404);
  const recomputed = await financials.request(`/${PROJECT_A}/recompute`, { method: 'POST', headers: { Authorization: `Bearer ${await token(FOUNDER.user, 'founder')}` } }, env(db));
  assert.equal(recomputed.status, 404);

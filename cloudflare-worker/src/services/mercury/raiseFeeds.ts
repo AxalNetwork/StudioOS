@@ -35,6 +35,7 @@ import type { Env, User } from '../../types';
 import { assertStorageRoom, noteStorageLanded, type StorageTicket } from '../storageRoom';
 import type { ModuleSlug } from '../raiseCycle';
 import { FUND_SECTIONS } from '../../util/useOfFunds';
+import { bankBurnAsOf, runwayOf } from '../saasMetrics';
 import { normalizeEntityName, namesAxalEntity } from '../../integrations/providers/mercury';
 import { addHolder } from '../capTableWrites';
 import { readCapTable } from '../capTableToday';
@@ -136,10 +137,16 @@ const counted = (l: RaiseLine) => l.posted && !l.internal && !l.voided && !!l.po
 export function runwayFact(cash: number | null, months: CashflowMonth[], today: string) {
   const span = fullMonths(today, RUNWAY_MONTHS);
   const got = span.list.map((m) => months.find((x) => x.month === m));
-  if (got.some((m) => !m)) return { cash_cents: cash, burn_cents: null, months: null, label: RUNWAY_NOT_RECORDED.months };
+  // D10478: the bank's runway is the shared read's named variant, with the date of each input.
+  const dated = (burn: number | null) => runwayOf({ value: cash, as_of: cash == null ? null : today }, { value: burn, as_of: burn == null ? null : span.to }, 'bank_three_month_average');
+  if (got.some((m) => !m)) {
+    const r = dated(null);
+    return { cash_cents: cash, burn_cents: null, months: null, label: RUNWAY_NOT_RECORDED.months, rule: r.rule, cash_as_of: r.cash_as_of, burn_as_of: null, differs_from_latest_snapshot: false };
+  }
   const burn = Math.round(-got.reduce((a, m) => a + m!.cashflow_cents, 0) / RUNWAY_MONTHS);
-  const runway = cash != null && burn > 0 ? Math.round((cash / burn) * 10) / 10 : null;
-  return { cash_cents: cash, burn_cents: burn, months: runway, label: runwayLabel(runway, burn) };
+  const r = dated(burn);
+  return { cash_cents: cash, burn_cents: burn, months: r.months, label: runwayLabel(r.months, burn),
+    rule: r.rule, cash_as_of: r.cash_as_of, burn_as_of: r.burn_as_of, differs_from_latest_snapshot: r.differs_from_latest_snapshot };
 }
 
 export const RUNWAY_NOT_RECORDED = {
@@ -444,6 +451,8 @@ async function readinessPart(env: Env, i: number, p: number) {
   return {
     runway: {
       fact_id: r.id, label: r.label, months: r.value, cash_cents: r.amount_cents, burn_cents: r.burn_cents, evidence: 'measured', source: FROM(r.as_of), as_of: r.as_of,
+      // D10478: the bank variant's rule and the date of each input (cash on the sync day, burn to the last full month).
+      rule: 'bank_three_month_average' as const, cash_as_of: r.as_of, burn_as_of: bankBurnAsOf(r.as_of),
       replaces: self ? `Replaces the runway you recorded in the metrics snapshot of ${self.snapshot_date}` : null,
     },
   };
