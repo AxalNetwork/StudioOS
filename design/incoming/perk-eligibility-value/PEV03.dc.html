@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Perks · Activation steps</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:var(--vt)}a:hover{color:var(--ink)}
+.r{--bg:#f4f3f7;--card:#fff;--raised:#f8f7fb;--ink:#18181b;--mu:#625d6b;--hair:#ececf1;--hair2:#d6d3df;--vt:#6d28d9;--lav:#f4f0fe;--lavE:#ddd2fb;--pos:#047857;--posBg:#ecfdf5;--posE:#a7f3d0;--neg:#b91c1c;--negBg:#fef2f2;--negE:#fecaca;--amT:#92400e;--amBg:#fffbeb;--amE:#fcd34d;--amD:#d97706;--skel:#ececf1;--scrim:rgba(24,24,27,.42);font:13px/1.45 'Space Grotesk',system-ui,sans-serif;color:var(--ink);background:var(--bg);box-sizing:border-box;overflow:hidden;position:relative}
+.r.dk{--bg:#121117;--card:#1b1a22;--raised:#22212b;--ink:#f4f3f7;--mu:#aaa4b6;--hair:#2e2c38;--hair2:#3d3a49;--vt:#c4b5fd;--lav:#2a2440;--lavE:#4c3d80;--pos:#34d399;--posBg:#0f2a22;--posE:#1f5c47;--neg:#f87171;--negBg:#2e1416;--negE:#6b2a2e;--amT:#fbbf24;--amBg:#2b2210;--amE:#7a5a14;--amD:#f59e0b;--skel:#2e2c38;--scrim:rgba(0,0,0,.62)}
+.r *{box-sizing:border-box}.mo{font-family:'Roboto Mono',monospace;font-variant-numeric:tabular-nums}.mu{color:var(--mu)}.nw{white-space:nowrap}.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}input::placeholder,textarea::placeholder{color:var(--mu)}
+.eye{font:700 10.5px 'Roboto Mono',monospace;letter-spacing:.08em;text-transform:uppercase;color:var(--mu)}.card{background:var(--card);border:1px solid var(--hair);border-radius:12px}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:32px;padding:0 13px;border-radius:9px;border:1px solid var(--hair2);background:var(--card);color:var(--ink);font:700 12.5px 'Space Grotesk',sans-serif;text-decoration:none;cursor:pointer;white-space:nowrap}
+.btn.p{background:#7c3aed;border-color:#7c3aed;color:#fff}.btn.off{background:var(--raised);border:1.5px dashed var(--hair2);color:var(--mu);cursor:not-allowed}.btn.ph{min-height:44px}
+.tg{display:inline-flex;align-items:center;gap:5px;padding:1px 8px;border-radius:999px;font-size:11px;font-weight:700;border:1px solid var(--hair2);white-space:nowrap;color:var(--ink);background:var(--raised)}
+.tg.ok{color:var(--pos);background:var(--posBg);border-color:var(--posE)}.tg.ac{color:var(--vt);background:var(--lav);border-color:var(--lavE)}.tg.el{color:var(--vt);background:transparent;border:1.5px solid var(--vt)}.tg.nr{background:transparent;color:var(--mu);border:1px dashed var(--mu);font-style:italic}.tg.uk{background:transparent;border:1.5px dotted var(--ink)}
+.tg.bad{color:var(--neg);background:var(--negBg);border:1.5px solid var(--neg)}.tg.ua{color:var(--neg);background:var(--negBg);border-color:var(--negE)}.tg.ur{color:var(--neg);background:transparent;border:3px double var(--neg)}.tg.dn{border:1.5px solid var(--ink)}.tg.am{color:var(--amT);background:var(--amBg);border:1.5px dashed var(--amD)}.tg.zr{border:1px solid var(--ink);background:var(--card)}
+.nt{display:flex;gap:10px;align-items:flex-start;padding:11px 13px;border-radius:10px;font-size:12.5px;border:1px solid var(--hair);background:var(--raised)}.nt .ic{width:20px;height:20px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-weight:800;font-size:11px;flex:none;border:1.5px solid currentColor}
+.nt.am{background:var(--amBg);border-color:var(--amE);color:var(--amT)}.nt.rd{background:var(--negBg);border-color:var(--negE);color:var(--neg)}.nt.gr{background:var(--posBg);border-color:var(--posE);color:var(--pos)}
+.mk{font:700 10.5px 'Roboto Mono',monospace;color:var(--vt);border:1.5px dashed var(--vt);border-radius:6px;padding:1px 6px;white-space:nowrap}.fq{font:700 10.5px 'Roboto Mono',monospace;color:var(--amT);background:var(--amBg);border:1.5px solid var(--amD);border-radius:6px;padding:1px 6px;white-space:nowrap}
+table{border-collapse:collapse;width:100%}th{text-align:left;font-size:11px;color:var(--mu);font-weight:700;padding:8px 12px;border-bottom:1px solid var(--hair);background:var(--raised);white-space:nowrap}td{padding:9px 12px;border-bottom:1px solid var(--hair);vertical-align:middle;font-size:12.5px}
+.nav a{display:flex;align-items:center;min-height:32px;padding:0 10px;border-radius:9px;color:var(--mu);text-decoration:none;font-weight:600;font-size:12.5px}.nav a[aria-current]{background:var(--lav);color:var(--vt);font-weight:800}
+.tabs a{display:inline-flex;align-items:center;gap:6px;min-height:36px;padding:0 12px;margin-bottom:-1px;color:var(--mu);text-decoration:none;font-weight:700;font-size:12.5px;border-bottom:2px solid transparent}.tabs a[aria-current]{color:var(--vt);border-bottom-color:var(--vt)}
+</style>
+</helmet>
+<div class="{{th}}" style="width:1440px;height:700px;display:grid;grid-template-columns:220px minmax(0,1fr) 44px">
+<aside aria-label="Sidebar" style="background:var(--card);border-right:1px solid var(--hair);padding:16px 12px;display:flex;flex-direction:column;gap:10px">
+<div style="display:flex;align-items:center;gap:8px;font-weight:800;font-size:14px;padding:0 6px"><span aria-hidden="true" style="width:20px;height:20px;border-radius:6px;background:#7c3aed"></span>Axal VC</div>
+<button type="button" class="btn" aria-label="Switch venture, current [Venture A]" style="justify-content:space-between">[Venture A]<span aria-hidden="true">▾</span></button>
+<nav class="nav" aria-label="Main" style="display:flex;flex-direction:column;gap:2px"><a href="#">Studio</a><a href="#">Spin-Out Lab</a><a href="#">Validate</a><a href="#">Build</a><a href="#">Raise</a><a href="{{l.m}}" aria-current="page">Grow</a><a href="#">Network</a><a href="#">Research</a></nav>
+</aside>
+<div style="display:flex;flex-direction:column;min-width:0">
+<header style="height:52px;flex:none;display:flex;align-items:center;gap:10px;padding:0 30px;background:var(--card);border-bottom:1px solid var(--hair)"><label class="sr" for="q3">Search</label><input id="q3" type="search" placeholder="Search StudioOS" style="width:280px;height:32px;border:1px solid var(--hair2);border-radius:8px;padding:0 10px;background:var(--card);color:var(--ink);font:inherit"><span style="flex:1"></span><button type="button" class="btn" aria-label="Notifications, 2 unread" style="width:32px;padding:0"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 8a6 6 0 1 1 12 0c0 7 3 9 3 9H3s3-2 3-9"></path><path d="M10 21h4"></path></svg></button><button type="button" aria-label="Account, [Founder A]" style="width:32px;height:32px;border-radius:50%;border:1px solid var(--lavE);background:var(--lav);color:var(--vt);font:800 11px 'Space Grotesk',sans-serif;cursor:pointer">FA</button></header>
+<main style="padding:18px 30px 22px;display:flex;flex-direction:column;gap:14px;min-width:0">
+<nav aria-label="Breadcrumb" style="font-size:12px;display:flex;gap:6px"><a href="#">Grow</a><span aria-hidden="true" class="mu">/</span><a href="{{l.m}}">Perks</a><span aria-hidden="true" class="mu">/</span><a href="{{l.b2}}">[Design tool credits]</a><span aria-hidden="true" class="mu">/</span><b>Activation</b></nav>
+<div style="display:flex;justify-content:space-between;align-items:flex-end;gap:20px">
+<div style="display:flex;flex-direction:column;gap:4px"><span class="eye">[Provider H] · [Design tool credits]</span><h1 style="margin:0;font-size:24px;font-weight:800;letter-spacing:-.02em">Activated · follow these steps</h1></div>
+<a href="{{l.b4}}" class="btn">Open My perks</a>
+</div>
+<div class="nt gr" role="status"><span class="ic" aria-hidden="true">✓</span><div><b>Activated <span class="mo nw">[2026-12-18 10:42]</span> under terms v2.</b> Your code is kept in My perks with claim reference <span class="mo nw">[CLM-H-0001]</span>. Activated is not verified: nothing counts as savings yet.</div></div>
+<section aria-label="Where this claim stands" class="card" style="padding:14px 16px;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px">
+<div style="display:flex;flex-direction:column;gap:4px"><span class="tg el" style="align-self:flex-start"><span aria-hidden="true">◎</span>Eligible</span><span class="mu" style="font-size:12px">6 of 6 met · <span class="mo nw">[2026-12-18 10:38]</span></span></div>
+<div style="display:flex;flex-direction:column;gap:4px"><span class="tg ac" style="align-self:flex-start"><span aria-hidden="true">◐</span>Activated · now</span><span class="mu" style="font-size:12px">Code issued, window open</span></div>
+<div style="display:flex;flex-direction:column;gap:4px"><span class="tg nr" style="align-self:flex-start"><span aria-hidden="true">○</span>Use not confirmed</span><span class="mu" style="font-size:12px">You confirm what you used</span></div>
+<div style="display:flex;flex-direction:column;gap:4px"><span class="tg nr" style="align-self:flex-start"><span aria-hidden="true">○</span>Not verified</span><span class="mu" style="font-size:12px">A reviewer checks it against terms v2</span></div>
+</section>
+<section class="card" aria-labelledby="st" style="padding:14px 18px;display:flex;flex-direction:column;gap:0">
+<h2 id="st" style="margin:0 0 6px;font-size:14px;font-weight:800">Activation steps</h2>
+<ol style="margin:0;padding:0;list-style:none;display:flex;flex-direction:column">
+<li style="display:grid;grid-template-columns:32px minmax(0,1fr) auto;gap:12px;align-items:center;padding:10px 0;border-bottom:1px solid var(--hair)"><span class="mo" aria-hidden="true" style="width:26px;height:26px;border-radius:50%;border:1.5px solid var(--pos);color:var(--pos);display:inline-flex;align-items:center;justify-content:center;font-weight:700">✓</span><div><b>Copy your code</b><div class="mu" style="font-size:12px">Code <span class="mo">[H-CODE-0001]</span>, issued once to [Venture A].</div></div><button type="button" class="btn">Copy code</button></li>
+<li style="display:grid;grid-template-columns:32px minmax(0,1fr) auto;gap:12px;align-items:center;padding:10px 0;border-bottom:1px solid var(--hair)"><span class="mo" aria-hidden="true" style="width:26px;height:26px;border-radius:50%;border:1.5px solid var(--vt);color:var(--vt);display:inline-flex;align-items:center;justify-content:center;font-weight:700">2</span><div><b>Apply it with [Provider H] before <span class="mo nw">[2027-03-31]</span></b><div class="mu" style="font-size:12px">Use the account [Venture A] signs up with. Terms v2 exclude an existing paid account.</div></div><button type="button" class="btn">Copy [Provider H] link</button></li>
+<li style="display:grid;grid-template-columns:32px minmax(0,1fr) auto;gap:12px;align-items:center;padding:10px 0;border-bottom:1px solid var(--hair)"><span class="mo" aria-hidden="true" style="width:26px;height:26px;border-radius:50%;border:1.5px solid var(--hair2);color:var(--mu);display:inline-flex;align-items:center;justify-content:center;font-weight:700">3</span><div><b>Use the credits within [12 months]</b><div class="mu" style="font-size:12px">Usage window <span class="mo nw">[2026-12-18 – 2027-12-17]</span>, up to the eligible amount <span class="mo">[$2,000]</span>.</div></div><span></span></li>
+<li style="display:grid;grid-template-columns:32px minmax(0,1fr) auto;gap:12px;align-items:center;padding:10px 0"><span class="mo" aria-hidden="true" style="width:26px;height:26px;border-radius:50%;border:1.5px solid var(--hair2);color:var(--mu);display:inline-flex;align-items:center;justify-content:center;font-weight:700">4</span><div><b>Confirm usage here</b><div class="mu" style="font-size:12px">Say what you used and what you would otherwise have paid, or that you do not know. A reviewer verifies it.</div></div><a href="{{l.b4}}" class="btn p">Confirm usage in My perks</a></li>
+</ol>
+</section>
+<p class="mu" style="margin:0;font-size:12px;display:flex;gap:8px;flex-wrap:wrap;align-items:center">Screen reader: “Activated under terms v2. Code issued. Nothing counts as savings until your use is verified.” <span class="mk">◇ #10646 · terms version kept on the claim</span><span class="mk">◇ #10646 · usage window per claim</span></p>
+</main>
+</div>
+<aside aria-label="Eadwyn" style="background:var(--card);border-left:1px solid var(--hair);display:flex;flex-direction:column;align-items:center;gap:10px;padding-top:12px"><button type="button" aria-label="Ask Eadwyn" style="width:28px;height:28px;border-radius:8px;border:0;background:#7c3aed;color:#fff;font:800 12px 'Space Grotesk',sans-serif;cursor:pointer">E</button><span class="eye" style="writing-mode:vertical-rl">Ask</span></aside>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["light","dark"],"default":"light"},"$preview":{"width":1440,"height":700}}'>
+class Component extends DCLogic {
+renderVals() {
+const d = (this.props.theme ?? 'light') === 'dark';
+const f = (n) => n + (d ? 'D' : '') + '.dc.html';
+return { th: d ? 'r dk' : 'r', l: { m: d ? 'PEV01D.dc.html' : 'Main.dc.html', b2: f('PEV02'), b4: f('PEV04') } };
+}
+}
+</script>
+</body>
+</html>

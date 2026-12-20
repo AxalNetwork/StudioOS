@@ -58,7 +58,6 @@ const ALLOW = [
     "cloudflare-worker/src/services/market-data.ts": 1,
     "cloudflare-worker/src/services/planCheckout.ts": 1,
     "cloudflare-worker/src/services/portfolioHealthSources.ts": 1,
-    "cloudflare-worker/src/services/portfolioMetrics.ts": 1,
     "cloudflare-worker/src/services/revenueMovements.ts": 1,
     "cloudflare-worker/src/services/roundMath.ts": 1,
     "cloudflare-worker/src/services/ventureScoring/collectors.ts": 2,

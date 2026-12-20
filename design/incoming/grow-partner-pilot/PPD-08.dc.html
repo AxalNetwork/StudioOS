@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Partner pilot · accessibility and contracts</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#6d28d9}a:hover{color:#18181b}
+.r{font-family:'Space Grotesk',system-ui,sans-serif;color:#18181b;background:#f4f3f7;font-size:12.5px;line-height:1.45;box-sizing:border-box}
+.mo{font-family:'Roboto Mono',monospace}.mu{color:#5f5a6b}
+.eye{font-family:'Roboto Mono',monospace;font-size:10.5px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#5f5a6b}
+.pn{background:#fff;border:1px solid #ececf1;border-radius:12px;padding:14px 16px;display:flex;flex-direction:column;gap:8px;min-width:0}
+.pn h2{margin:0;font-size:15px;font-weight:800}.pn ol,.pn ul{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:3px}
+.lv{font-family:'Roboto Mono',monospace;font-size:11.5px;border:1px dashed #d6d3df;border-radius:6px;padding:5px 8px;background:#f8f7fb}
+.mk{font-family:'Roboto Mono',monospace;font-size:10.5px;font-weight:700;color:#6d28d9;border:1.5px dashed #7c3aed;border-radius:6px;padding:1px 6px;white-space:nowrap}.q{font-family:'Roboto Mono',monospace;font-size:10.5px;font-weight:700;color:#92400e;background:#fffbeb;border:1.5px solid #d97706;border-radius:6px;padding:1px 6px;white-space:nowrap}
+kbd{font-family:'Roboto Mono',monospace;font-size:11px;border:1px solid #d6d3df;border-bottom-width:2px;border-radius:4px;padding:0 4px;background:#f8f7fb}
+</style>
+</helmet>
+<div class="r" style="width:1440px;height:820px;overflow:hidden;padding:32px 40px;display:flex;flex-direction:column;gap:16px">
+<header style="display:flex;flex-direction:column;gap:4px"><span class="eye">PPD-01 to PPD-07 · annotations</span><h1 style="margin:0;font-size:24px;font-weight:800;letter-spacing:-.02em">Focus order, keyboard, screen reader, data contracts and owner questions</h1></header>
+<div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;align-items:start">
+
+<section class="pn" aria-labelledby="fo"><h2 id="fo">Focus order</h2>
+<p class="mu" style="margin:0">Every board starts at the sidebar, then the top bar and page tabs; these lists start at the page body.</p>
+<b>PPD-01 Partnerships</b><ol><li>Add partner</li><li>[Partner A] · Turn into a scoped pilot</li><li>Each row’s Open, top to bottom</li></ol>
+<b>PPD-02 Scope</b><ol><li>Exchange type (one radio group, arrows move)</li><li>Scope, Cohort, Accepted work</li><li>Activate pilot (blocked: reason read first)</li><li>What [Partner A] sees · Save draft</li><li>Effort comparison · Day-30 decision</li></ol>
+<b>PPD-03 Partner view</b><ol><li>Status report: Shipped, Next, Blocked</li><li>Save draft · Mark as sent…</li><li>How [Venture A] compares it</li></ol>
+<b>PPD-04 Comparison</b><ol><li>What [Partner A] sees · Go to day-30 decision</li><li>Reconciliation table (row headers read first)</li></ol>
+<b>PPD-05 Day 30</b><ol><li>Decision radios · Reason · What changes · Next decision</li><li>Back to comparison · Record decision</li><li>Side links: reconciliation, partner view</li></ol>
+<b>PPD-07 Phone</b><ol><li>Menu or Back · Eadwyn</li><li>Body in reading order</li><li>Sticky bar action last</li></ol>
+</section>
+
+<div style="display:flex;flex-direction:column;gap:16px">
+<section class="pn" aria-labelledby="kb"><h2 id="kb">Keyboard</h2>
+<ul><li><kbd>Tab</kbd> moves through links, fields and buttons in the order shown.</li><li><kbd>←</kbd> <kbd>→</kbd> change exchange type and decision; <kbd>Space</kbd> picks.</li><li>A blocked button stays focusable (<span class="mo">aria-disabled</span>); <kbd>Enter</kbd> on it moves focus to the reason.</li><li>Tables: one tab stop per row action, none on static cells.</li><li>No global shortcuts.</li></ul>
+</section>
+<section class="pn" aria-labelledby="sr"><h2 id="sr">Screen-reader feedback</h2>
+<div class="lv">polite · “Pilot draft saved. 5 of 6 parts confirmed.”</div>
+<div class="lv">polite · “Activate pilot is blocked. [Partner lead A] has not confirmed capacity.”</div>
+<div class="lv">polite · “Comparison read [time]. Synthetic test scenario.”</div>
+<div class="lv">assertive · “Delivery records could not be read. Retry.”</div>
+<div class="lv">polite · “Decision recorded: Change. [Partner A] can see it.”</div>
+<div class="lv">polite · “Loading partners.” then “4 partners.”</div>
+<p class="mu" style="margin:0">Every state chip reads its word; glyphs are hidden. Tables have captions through their headings.</p>
+</section>
+</div>
+
+<div style="display:flex;flex-direction:column;gap:16px">
+<section class="pn" aria-labelledby="dc"><h2 id="dc">Data contracts</h2>
+<span class="eye">On main today</span>
+<ul><li>Partners: name, type, stage (Talking, Terms, Signed, Ended), terms, partner revenue by month</li><li>Partner status reports: drafts, periods, “Mark as sent”</li></ul>
+<span class="eye">Missing · backend work</span>
+<div style="display:flex;flex-direction:column;gap:6px;align-items:flex-start">
+<span class="mk">◇ #10644 · pilot record on one partner</span>
+<span class="mk">◇ #10644 · exchange brief and accepted-work rule</span>
+<span class="mk">◇ #10644 · responsibility rows, confirmed per side</span>
+<span class="mk">◇ #10644 · scoped partner grant: one pilot</span>
+<span class="mk">◇ #10644 · partner linked to a Delivery engagement</span>
+<span class="mk">◇ #10644 · referral dedupe with reasons</span>
+<span class="mk">◇ #10644 · reconciliation reader</span>
+<span class="mk">◇ #10644 · follow-up rows and day-30 decision</span>
+<span class="mk">◇ #10640 · invoice events for actual collections</span>
+</div>
+<p class="mu" style="margin:0">Each reader returns Zero, Not recorded, Unreadable or Unavailable per figure, never a blank.</p>
+</section>
+<section class="pn" aria-labelledby="oq"><h2 id="oq">Owner questions · option A drawn</h2>
+<p style="margin:0"><span class="q">⚑ 1</span> Who confirms for the partner? <b>A:</b> its named responsible person, in their own Delivery view. The venture cannot confirm for them.</p>
+<p style="margin:0"><span class="q">⚑ 2</span> Does the partner see the comparison? <b>A:</b> no. It sees scope, its part, shared deliverables and the decision with its reason.</p>
+<p style="margin:0"><span class="q">⚑ 3</span> What is an accepted follow-up? <b>A:</b> a next step done and accepted inside the window; a booked meeting does not count.</p>
+</section>
+</div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":820}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

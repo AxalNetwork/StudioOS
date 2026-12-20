@@ -8,24 +8,20 @@ a:hover{color:#7c3aed;text-decoration:underline}
 .btn.p{background:#7c3aed;border-color:#7c3aed;color:#fff}
 .card{background:var(--card);border:1px solid var(--hair);border-radius:12px;padding:16px 18px;display:flex;flex-direction:column;gap:12px}
 .tag{display:inline-flex;align-items:center;gap:5px;padding:1px 8px;border-radius:999px;font-size:11px;font-weight:700;border:1px solid var(--hair2);white-space:nowrap;line-height:16px}
-.tag.ok{background:var(--posBg);border-color:var(--posE);color:var(--pos)}
-.tag.ch{background:var(--amBg);border-color:var(--amE);color:var(--amT)}
-.tag.ro{background:var(--raised);color:var(--ink)}
+.tag.ok{background:var(--posBg);border-color:var(--posE);color:var(--pos)}.tag.ch{background:var(--amBg);border-color:var(--amE);color:var(--amT)}.tag.ro{background:var(--raised);color:var(--ink)}
 .nt{display:flex;gap:10px;align-items:flex-start;padding:11px 13px;border-radius:10px;font-size:12.5px;line-height:1.45;border:1px solid var(--hair);background:var(--raised)}
 .nt.r{background:var(--negBg);border-color:var(--negE)}
 .gl{width:20px;height:20px;border-radius:50%;flex:none;display:grid;place-items:center;font-size:11px;font-weight:800;background:var(--card);border:1px solid var(--hair2)}
 .eye{font:700 10.5px 'Roboto Mono',monospace;letter-spacing:.08em;text-transform:uppercase;color:var(--mu)}
 .cap{font:700 11px 'Roboto Mono',monospace;letter-spacing:.04em;color:var(--mu);height:16px}
-.mono{font-family:'Roboto Mono',monospace;font-variant-numeric:tabular-nums}
-.mu{color:var(--mu)}
-.sk{background:var(--skel);border-radius:6px;display:block}
+.mono{font-family:'Roboto Mono',monospace;font-variant-numeric:tabular-nums}.mu{color:var(--mu)}.sk{background:var(--skel);border-radius:6px;display:block}
 .opt{display:flex;align-items:center;gap:10px;min-height:44px;padding:0 12px;border:1px solid var(--hair2);border-radius:9px;font-size:13px;font-weight:700;box-sizing:border-box}
 .ta{width:100%;height:72px;border:1px solid var(--hair2);border-radius:8px;padding:8px 10px;font:13px/1.5 'Space Grotesk',sans-serif;resize:none;box-sizing:border-box;background:var(--card);color:var(--ink)}
 .row{border:1px solid var(--hair);border-radius:10px;padding:10px 12px;display:flex;flex-direction:column;gap:4px;font-size:12.5px}
 .err{color:var(--neg);font-size:12.5px;font-weight:600;display:flex;gap:6px;align-items:flex-start}
 </style>
 </helmet>
-<div style="--bg:#f4f3f7;--card:#ffffff;--raised:#f8f7fb;--ink:#18181b;--mu:#625d6b;--hair:#ececf1;--hair2:#d6d3df;--vi:#7c3aed;--vt:#6d28d9;--lav:#f4f0fe;--lavE:#ddd2fb;--pos:#047857;--posBg:#ecfdf5;--posE:#a7f3d0;--neg:#b91c1c;--negBg:#fef2f2;--negE:#fecaca;--amT:#92400e;--amBg:#fffbeb;--amE:#fcd34d;--amD:#d97706;--skel:#ececf1;width:1440px;height:2520px;overflow:hidden;box-sizing:border-box;padding:40px;background:var(--bg);color:var(--ink);font-family:'Space Grotesk',system-ui,sans-serif;font-size:13px;font-variant-numeric:tabular-nums;display:flex;flex-direction:column;gap:32px">
+<div style="--bg:#f4f3f7;--card:#ffffff;--raised:#f8f7fb;--ink:#18181b;--mu:#625d6b;--hair:#ececf1;--hair2:#d6d3df;--vi:#7c3aed;--vt:#6d28d9;--lav:#f4f0fe;--lavE:#ddd2fb;--pos:#047857;--posBg:#ecfdf5;--posE:#a7f3d0;--neg:#b91c1c;--negBg:#fef2f2;--negE:#fecaca;--amT:#92400e;--amBg:#fffbeb;--amE:#fcd34d;--amD:#d97706;--skel:#ececf1;width:1440px;height:2360px;overflow:hidden;box-sizing:border-box;padding:40px;background:var(--bg);color:var(--ink);font-family:'Space Grotesk',system-ui,sans-serif;font-size:13px;font-variant-numeric:tabular-nums;display:flex;flex-direction:column;gap:32px">
 
 <!-- Row 1 · the list -->
 <div style="display:grid;grid-template-columns:664px 664px;gap:32px;align-items:start">
@@ -147,7 +143,7 @@ a:hover{color:#7c3aed;text-decoration:underline}
       </fieldset>
       <div style="display:flex;flex-direction:column;gap:6px"><label for="n8" style="font-size:12px;font-weight:700">Note</label><textarea id="n8" class="ta" aria-invalid="true" aria-describedby="e8" style="border-color:var(--neg)">[Part 6 cites the count, but the segment split in part 3 …]</textarea>
         <div style="display:flex;justify-content:space-between"><span class="mono mu" style="font-size:11.5px">Optional, up to 2,000 characters</span><span class="mono" style="font-size:11.5px;color:var(--neg);font-weight:700">[2,014] / 2,000</span></div>
-        <span id="e8" class="err"><span aria-hidden="true">!</span>Keep the note to 2,000 characters. It is [2,014] now.</span></div>
+        <span id="e8" class="err"><span aria-hidden="true">!</span>Keep the note under 2,000 characters.</span></div>
       <button type="button" class="btn p" style="align-self:flex-start">Record verdict</button>
     </section>
   </div>
@@ -169,7 +165,7 @@ a:hover{color:#7c3aed;text-decoration:underline}
 
   <div style="display:flex;flex-direction:column;gap:8px">
     <span class="cap">CAN NO LONGER RECORD · SUPPORT SESSION</span>
-    <div class="nt" role="status"><span class="gl" aria-hidden="true" style="border:1.5px solid var(--ink)">⊘</span><div><b>This is a support session, so no verdict can be recorded on it.</b><br>The report and your verdicts stay readable.</div></div>
+    <div class="nt" role="status"><span class="gl" aria-hidden="true" style="border:1.5px solid var(--ink)">⊘</span><div><b>Support sessions cannot record a verdict.</b><br>The report and your verdicts stay readable.</div></div>
     <section class="card" aria-labelledby="y10" style="gap:10px">
       <div style="display:flex;justify-content:space-between;align-items:baseline"><h2 id="y10" style="margin:0;font-size:14px;font-weight:800">Your verdicts</h2><span class="mono mu" style="font-size:11px">newest first</span></div>
       <div class="row">
@@ -216,4 +212,4 @@ a:hover{color:#7c3aed;text-decoration:underline}
 </div>
 
 </div>
-</x-dc><script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":2520}}'>class Component extends DCLogic { renderVals() { return {}; } }</script></body></html>
+</x-dc><script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":2360}}'>class Component extends DCLogic { renderVals() { return {}; } }</script></body></html>

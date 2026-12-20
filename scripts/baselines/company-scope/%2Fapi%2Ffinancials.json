@@ -2,6 +2,9 @@
   "GET /api/financials/:projectId": {
     "kind": "target"
   },
+  "GET /api/financials/:projectId/export.csv": {
+    "kind": "target"
+  },
   "GET /api/financials/:projectId/export.xlsx": {
     "kind": "target"
   },

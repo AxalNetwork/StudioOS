@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Export limitations</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:var(--vt)}a:hover{color:var(--ink)}
+.r{font-family:'Space Grotesk',system-ui,sans-serif;color:var(--ink);background:var(--bg);font-size:13px;line-height:1.45;box-sizing:border-box}
+.mo{font-family:'Roboto Mono',monospace;font-variant-numeric:tabular-nums}
+.eye{font-family:'Roboto Mono',monospace;font-size:10.5px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--mu)}
+.btn{display:inline-flex;align-items:center;gap:6px;min-height:32px;padding:0 13px;border-radius:9px;border:1px solid var(--hair2);background:var(--card);color:var(--ink);font:700 12.5px 'Space Grotesk',sans-serif;text-decoration:none;cursor:pointer;white-space:nowrap}
+.btn.p{background:#7c3aed;border-color:#7c3aed;color:#fff}
+.tg{display:inline-flex;align-items:center;gap:5px;padding:1px 8px;border-radius:999px;font-size:11px;font-weight:700;border:1px solid;white-space:nowrap}
+.tg.ok{color:var(--pos);background:var(--posBg);border-color:var(--posE)}.tg.wh{color:var(--ink);background:var(--raised);border:1.5px solid var(--ink)}.tg.am{color:var(--amT);background:var(--amBg);border:1.5px dashed var(--amD)}.tg.bad{color:var(--neg);background:var(--negBg);border-color:var(--negE)}
+.nt{display:flex;gap:10px;align-items:flex-start;padding:11px 13px;border-radius:10px;font-size:12.5px;border:1px solid var(--hair);background:var(--raised)}
+.nt .ic{width:20px;height:20px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-weight:800;font-size:11px;flex:none;border:1.5px solid currentColor}
+.mk{font-family:'Roboto Mono',monospace;font-size:10.5px;font-weight:700;color:var(--vt);border:1.5px dashed #7c3aed;border-radius:6px;padding:1px 6px;white-space:nowrap}
+table{border-collapse:collapse;width:100%}td:first-child{white-space:nowrap}th{text-align:left;font-size:11px;color:var(--mu);font-weight:700;padding:8px 12px;border-bottom:1px solid var(--hair);background:var(--raised)}td{padding:10px 12px;border-bottom:1px solid var(--hair);vertical-align:middle;font-size:12.5px}
+.card{background:var(--card);border:1px solid var(--hair);border-radius:12px}.mu{color:var(--mu)}.sk{display:block;height:12px;border-radius:6px;background:var(--skel)}
+.bnav{display:flex;flex-direction:column;gap:1px}.bnav span{display:flex;align-items:center;min-height:30px;padding:0 10px;border-radius:8px;color:var(--mu);font-weight:600;font-size:12.5px}.bnav .cur{background:var(--lav);color:var(--vt);font-weight:800}
+</style>
+</helmet>
+<div class="r" style="--bg:#f4f3f7;--card:#ffffff;--raised:#f8f7fb;--ink:#18181b;--mu:#625d6b;--hair:#ececf1;--hair2:#d6d3df;--vi:#7c3aed;--vt:#6d28d9;--lav:#f4f0fe;--lavE:#ddd2fb;--pos:#047857;--posBg:#ecfdf5;--posE:#a7f3d0;--neg:#b91c1c;--negBg:#fef2f2;--negE:#fecaca;--amT:#92400e;--amBg:#fffbeb;--amE:#fcd34d;--amD:#d97706;--skel:#ececf1;width:1440px;height:700px;overflow:hidden;position:relative">
+<div aria-hidden="true" style="position:absolute;inset:0;display:grid;grid-template-columns:220px minmax(0,1fr);background:var(--bg)">
+<div style="background:var(--card);border-right:1px solid var(--hair);padding:16px 12px;display:flex;flex-direction:column;gap:8px">
+<div style="display:flex;align-items:center;gap:8px;font-weight:800;font-size:14px;padding:0 6px"><span style="width:20px;height:20px;border-radius:6px;background:#7c3aed"></span>Axal VC</div>
+<div style="margin:4px 6px;border:1px solid var(--hair2);border-radius:8px;padding:6px 9px;font-size:12px;display:flex;justify-content:space-between"><span>[Venture A]</span><span>▾</span></div>
+<div class="bnav"><span>Studio</span><span>Spin-Out Lab</span><span>Validate</span><span>Build</span><span class="cur">Raise</span><span>Grow</span><span>Network</span><span>Research</span></div>
+</div>
+<div style="display:flex;flex-direction:column;min-width:0">
+<div style="height:52px;flex:none;display:flex;align-items:center;justify-content:space-between;padding:0 30px;background:var(--card);border-bottom:1px solid var(--hair)"><span style="width:280px;height:32px;border:1px solid var(--hair2);border-radius:8px;display:flex;align-items:center;padding:0 10px;color:var(--mu);box-sizing:border-box">⌕ Search StudioOS</span><span style="width:30px;height:30px;border-radius:50%;background:var(--lav);color:var(--vt);display:inline-flex;align-items:center;justify-content:center;font-weight:800;font-size:11px">FA</span></div>
+<div style="padding:18px 30px;display:flex;flex-direction:column;gap:14px">
+<div style="display:flex;gap:4px;border-bottom:1px solid var(--hair);font-weight:700;font-size:12.5px;color:var(--mu)"><span style="padding:9px 12px">Overview</span><span style="padding:9px 12px">Decks</span><span style="padding:9px 12px">Script &amp; rehearsal</span><span style="padding:9px 12px;color:var(--vt);border-bottom:2px solid #7c3aed">Review</span><span style="padding:9px 12px">Share &amp; analytics</span><span style="padding:9px 12px">Notes</span></div>
+<span style="font-size:24px;font-weight:800;letter-spacing:-.02em">View as investor</span>
+<div class="card" style="overflow:hidden"><div style="display:grid;grid-template-columns:2fr 1fr 1fr 1fr 2fr;gap:16px;padding:12px 16px;border-bottom:1px solid var(--hair)"><span class="sk"></span><span class="sk"></span><span class="sk" style="border-radius:999px"></span><span class="sk" style="border-radius:999px"></span><span class="sk"></span></div><div style="display:grid;grid-template-columns:2fr 1fr 1fr 1fr 2fr;gap:16px;padding:12px 16px;border-bottom:1px solid var(--hair)"><span class="sk"></span><span class="sk"></span><span class="sk" style="border-radius:999px"></span><span class="sk" style="border-radius:999px"></span><span class="sk"></span></div><div style="display:grid;grid-template-columns:2fr 1fr 1fr 1fr 2fr;gap:16px;padding:12px 16px;border-bottom:1px solid var(--hair)"><span class="sk"></span><span class="sk"></span><span class="sk" style="border-radius:999px"></span><span class="sk" style="border-radius:999px"></span><span class="sk"></span></div><div style="display:grid;grid-template-columns:2fr 1fr 1fr 1fr 2fr;gap:16px;padding:12px 16px;border-bottom:1px solid var(--hair)"><span class="sk"></span><span class="sk"></span><span class="sk" style="border-radius:999px"></span><span class="sk" style="border-radius:999px"></span><span class="sk"></span></div><div style="display:grid;grid-template-columns:2fr 1fr 1fr 1fr 2fr;gap:16px;padding:12px 16px;border-bottom:1px solid var(--hair)"><span class="sk"></span><span class="sk"></span><span class="sk" style="border-radius:999px"></span><span class="sk" style="border-radius:999px"></span><span class="sk"></span></div><div style="display:grid;grid-template-columns:2fr 1fr 1fr 1fr 2fr;gap:16px;padding:12px 16px;border-bottom:1px solid var(--hair)"><span class="sk"></span><span class="sk"></span><span class="sk" style="border-radius:999px"></span><span class="sk" style="border-radius:999px"></span><span class="sk"></span></div><div style="display:grid;grid-template-columns:2fr 1fr 1fr 1fr 2fr;gap:16px;padding:12px 16px;border-bottom:1px solid var(--hair)"><span class="sk"></span><span class="sk"></span><span class="sk" style="border-radius:999px"></span><span class="sk" style="border-radius:999px"></span><span class="sk"></span></div></div>
+</div>
+</div>
+</div>
+<div aria-hidden="true" style="position:absolute;inset:0;background:rgba(24,24,27,.42)"></div>
+<section role="dialog" aria-modal="true" aria-labelledby="ex" style="position:absolute;top:60px;left:50%;transform:translateX(-50%);width:940px;background:var(--card);border-radius:14px;box-shadow:0 10px 40px rgba(24,24,27,.18);display:flex;flex-direction:column">
+<header style="padding:18px 22px 12px;display:flex;justify-content:space-between;gap:12px;border-bottom:1px solid var(--hair)"><div style="display:flex;flex-direction:column;gap:4px"><span class="eye">Export · Investor copy for [Investor B] · PDF</span><h2 id="ex" style="margin:0;font-size:17px;font-weight:800">What the exported file can and can’t carry</h2><p class="mu" style="margin:0;font-size:12.5px">Checked against [Investor B]’s manifest at <span class="mo">[date 09:40]</span>. The file holds only what they may read.</p></div><button type="button" class="btn" aria-label="Close" style="min-width:32px;padding:0;justify-content:center"><span aria-hidden="true">✕</span></button></header>
+<div style="padding:16px 22px;display:flex;flex-direction:column;gap:12px">
+<table>
+<thead><tr><th scope="col" style="width:210px">Item</th><th scope="col">On screen</th><th scope="col">In the file</th><th scope="col">What changes</th></tr></thead>
+<tbody>
+<tr><td>[Slide 4 · Revenue chart]</td><td><span class="tg ok"><span aria-hidden="true">✓</span>Live chart</span></td><td><span class="tg am"><span aria-hidden="true">◐</span>Image</span></td><td class="mu">Values are flattened; the source line is printed under it</td></tr>
+<tr><td>[Slide 7 · Market size chart]</td><td><span class="tg bad"><span aria-hidden="true">!</span>Incomplete</span></td><td><span class="tg bad"><span aria-hidden="true">!</span>Incomplete</span></td><td class="mu">Exported with “Source not recorded” on the slide</td></tr>
+<tr><td>[Slide 6 · Pipeline claim]</td><td><span class="tg am"><span aria-hidden="true">◐</span>Claim only</span></td><td><span class="tg am"><span aria-hidden="true">◐</span>Claim only</span></td><td class="mu">Proof links are not in the file; they live in the room</td></tr>
+<tr><td>[Slide 9 · Cap table summary]</td><td><span class="tg wh"><span aria-hidden="true">⊘</span>Not shared</span></td><td><span class="tg wh"><span aria-hidden="true">⊘</span>Left out</span></td><td class="mu">No page, title or placeholder in the file</td></tr>
+<tr><td>[Embedded video · slide 2]</td><td><span class="tg ok"><span aria-hidden="true">✓</span>Plays</span></td><td><span class="tg am"><span aria-hidden="true">◐</span>Can’t be edited</span></td><td class="mu">A still frame with its link; the link checks access when opened</td></tr>
+<tr><td>Speaker notes</td><td><span class="tg wh"><span aria-hidden="true">⊘</span>Owner only</span></td><td><span class="tg wh"><span aria-hidden="true">⊘</span>Left out</span></td><td class="mu">Never exported</td></tr>
+</tbody>
+</table>
+<div class="nt"><span class="ic" aria-hidden="true">i</span><div><b>An exported file can’t be withdrawn.</b> Once downloaded it keeps what it holds, even if you later change [Investor B]’s grant. Each page carries a watermark with the audience and <span class="mo">[date]</span>. Exporting sends no invitation.</div></div>
+<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span class="mk">◇ export manifest diff (on screen vs file) · restricted R2 rendition per audience</span><span class="mu" style="font-size:12px">Extends the Export dialog’s disclosure (D8771): this table is its per-audience part. Coordinate with #8771.</span></div>
+</div>
+<footer style="padding:14px 22px;border-top:1px solid var(--hair);display:flex;justify-content:space-between;align-items:center;gap:8px"><span class="mu" style="font-size:12px">6 items checked · 1 incomplete chart</span><div style="display:flex;gap:8px"><a href="Main.dc.html" class="btn">Fix [slide 7] first</a><button type="button" class="btn p">Export PDF for [Investor B]</button></div></footer>
+</section>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":700}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

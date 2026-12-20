@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>BPK7 Corrected board pack</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Roboto+Mono:wght@400;500;600;700&amp;family=Space+Grotesk:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:var(--vt);text-decoration:none}a:hover{color:var(--vt);text-decoration:underline}
+button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px solid #7c3aed;outline-offset:2px}
+.card{background:var(--card);border:1px solid var(--hair);border-radius:12px;padding:16px 18px;display:flex;flex-direction:column;gap:10px;min-width:0;box-sizing:border-box}
+.eye{font:700 10px 'Roboto Mono',ui-monospace,monospace;letter-spacing:.07em;text-transform:uppercase;color:var(--mu)}
+.mono{font-family:'Roboto Mono',ui-monospace,monospace;font-weight:600;white-space:nowrap}
+.mu{color:var(--mu)}.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.chip{display:inline-flex;align-items:center;gap:4px;padding:2px 9px;border-radius:999px;font:700 11px 'Space Grotesk',system-ui,sans-serif;line-height:1.5;white-space:nowrap;border:1px solid var(--hair);background:var(--raised);color:var(--mu)}
+.ok{color:var(--pos);background:var(--posBg);border-color:var(--posE)}.rv{color:var(--vt);background:var(--lav);border-color:var(--lavE)}
+.wn{color:var(--amT);background:var(--amBg);border-color:var(--amE)}.bad{color:var(--neg);background:var(--negBg);border-color:var(--negE)}
+.dash{border-style:dashed}.dot{border-style:dotted}.dbl{border-width:3px;border-style:double}.sq{border-radius:4px}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:34px;padding:0 14px;border-radius:9px;font:700 13px 'Space Grotesk',system-ui,sans-serif;white-space:nowrap;box-sizing:border-box;cursor:pointer;border:1px solid var(--line);background:var(--card);color:var(--ink);text-decoration:none}
+a.btn:hover{text-decoration:none;color:var(--ink)}.btnp,a.btnp,a.btnp:hover{border-color:#7c3aed;background:#7c3aed;color:#fff}
+.btnx{border:1px dashed var(--mu);background:var(--raised);color:var(--mu);cursor:not-allowed}
+.nav{display:block;padding:7px 12px;margin:0 8px;border-radius:8px;font:600 13px 'Space Grotesk',system-ui,sans-serif;color:var(--ink)}
+.on{background:var(--lav);color:var(--vt);font-weight:700}
+.tab{padding:10px 0;font:600 13px 'Space Grotesk',system-ui,sans-serif;color:var(--mu);border-bottom:2px solid transparent}
+.tabon{color:var(--ink);font-weight:700;border-bottom-color:#7c3aed}
+.mk{font:700 11px 'Roboto Mono',ui-monospace,monospace;color:var(--vt);white-space:nowrap}
+</style>
+</helmet>
+<div style="width:1440px;height:680px;display:grid;grid-template-columns:196px minmax(0,1fr) 44px;background:var(--bg);color:var(--ink);font-family:'Space Grotesk',system-ui,sans-serif;font-size:13px;overflow:hidden;{{ t }}">
+<aside style="background:var(--card);border-right:1px solid var(--hair);padding:14px 0;display:flex;flex-direction:column;gap:2px">
+<div style="padding:4px 16px 12px;display:flex;align-items:center;gap:8px"><span aria-hidden="true" style="width:20px;height:20px;border-radius:6px;background:#7c3aed"></span><b style="font-size:14px">Axal VC</b></div>
+<div style="margin:0 8px 10px;padding:8px 12px;border-radius:9px;border:1px solid var(--hair);background:var(--raised);font-weight:700;font-size:12.5px">[Acme Robotics]</div>
+<nav aria-label="Main" style="display:flex;flex-direction:column;gap:2px"><a class="nav" href="/studio">Studio</a><a class="nav" href="/spinout-lab">Spin-Out Lab</a><a class="nav" href="/validate">Validate</a><a class="nav" href="/build">Build</a><a class="nav" href="/raise">Raise</a><a class="nav on" aria-current="page" href="{{ h.b1 }}">Grow</a><a class="nav" href="/network">Network</a><a class="nav" href="/research">Research</a></nav>
+</aside>
+<main style="min-width:0;display:flex;flex-direction:column">
+<div style="height:52px;border-bottom:1px solid var(--hair);background:var(--card);display:flex;align-items:center;justify-content:space-between;padding:0 30px;gap:14px;box-sizing:border-box">
+<label style="display:flex;align-items:center;gap:8px;min-height:32px;padding:0 12px;border:1px solid var(--line);border-radius:7px;width:280px;box-sizing:border-box;color:var(--mu)"><span aria-hidden="true">⌕</span><span class="sr">Search StudioOS</span><input type="search" placeholder="Search StudioOS" style="border:0;outline:0;background:transparent;font:500 12.5px 'Space Grotesk',sans-serif;color:var(--ink);width:100%"></label>
+<div style="display:flex;align-items:center;gap:12px"><button type="button" class="btn" aria-label="Notifications" style="width:34px;padding:0"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 8a6 6 0 1 1 12 0c0 7 3 8 3 8H3s3-1 3-8"></path><path d="M10 21h4"></path></svg></button><button type="button" aria-label="Account" style="width:30px;height:30px;border-radius:999px;border:0;background:var(--lav);color:var(--vt);font:700 10px 'Roboto Mono',monospace">[N]</button></div>
+</div>
+<div style="padding:22px 30px 30px;display:flex;flex-direction:column;gap:14px;min-width:0">
+<header style="display:flex;flex-direction:column;gap:8px">
+<a href="{{ h.b1 }}" style="font-weight:700;font-size:12px">‹ Reporting</a>
+<div style="display:flex;align-items:flex-start;justify-content:space-between;gap:14px">
+<div style="display:flex;flex-direction:column;gap:7px"><h1 style="margin:0;font-size:24px;font-weight:800;letter-spacing:-.02em">Board pack · [Q3 2026] · version 2</h1><div style="display:flex;gap:7px;flex-wrap:wrap"><span class="chip ok">✓ Issued [18 Oct] [14:20]</span><span class="chip">Replaces version 1</span><span class="chip">As of [30 Sep 2026] · USD</span></div></div>
+<div style="display:flex;gap:8px"><a class="btn" href="{{ h.b9 }}">See what a reviewer reads</a><button type="button" class="btn btnp">Download version 2 (PDF)</button></div>
+</div>
+</header>
+<div role="status" style="display:flex;gap:12px;align-items:center;padding:12px 16px;border-radius:10px;background:var(--posBg);border:1px solid var(--posE)"><span class="chip ok">✓ Corrected</span><span style="line-height:1.5">Version 2 went to the board, [Northwind Capital] and your team. Each was told what changed. Version 1 is marked Replaced and stays readable.</span></div>
+<div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;align-items:start">
+<div style="display:flex;flex-direction:column;gap:14px;min-width:0">
+<section class="card" aria-labelledby="b7-c">
+<h2 id="b7-c" style="margin:0;font-size:15px;font-weight:800">What changed in version 2</h2>
+<div style="display:grid;grid-template-columns:130px minmax(0,1fr) minmax(0,1fr);gap:8px 12px;align-items:center">
+<span class="eye">Section</span><span class="eye">Version 1</span><span class="eye">Version 2</span>
+<b>3 · Runway and cash</b><span><span class="mono">[15] months</span> <span class="chip wn dash">◷ Stale · [31 Jul]</span></span><span><span class="mono">[14] months</span> <span class="chip ok">✓ Current · [30 Sep]</span></span>
+</div>
+<span class="mu" style="font-size:12px;line-height:1.5">Reason: [the board asked for the September close]. Re-approved by [Name] on [18 Oct]. The other six sections are the version 1 text.</span>
+</section>
+<section class="card" aria-labelledby="b7-r">
+<div style="display:flex;justify-content:space-between;align-items:center"><h2 id="b7-r" style="margin:0;font-size:15px;font-weight:800">Resolutions and follow-ups</h2><span class="mk">◆ #10652</span></div>
+<span style="line-height:1.5"><b>R1 · [FY2027 budget]</b> <span class="chip ok">✓ Approved · [4]–[0]</span><br><span class="mu" style="font-size:12px">Decided on version 1 · still stands · follow-up owner [Name] · due <span class="mono">[30 Oct]</span></span></span>
+<span style="line-height:1.5"><b>R2 · [Option pool refresh]</b> <span class="chip dash">◑ Deferred</span><br><span class="mu" style="font-size:12px">Decided on version 1 · still stands · follow-up owner [Name] · due <span class="mono">[Q4 meeting]</span></span></span>
+<span class="mu" style="font-size:12px">A correction never adds a second follow-up for the same resolution.</span>
+</section>
+</div>
+<section class="card" aria-labelledby="b7-h">
+<div style="display:flex;justify-content:space-between;align-items:center"><h2 id="b7-h" style="margin:0;font-size:15px;font-weight:800">Decision history</h2><span class="mk">◆ #10614</span></div>
+<ol style="margin:0;padding:0;list-style:none;display:flex;flex-direction:column">
+<li style="display:grid;grid-template-columns:96px minmax(0,1fr);gap:10px;padding:9px 0;border-bottom:1px solid var(--hair)"><span class="mono mu">[9 Oct]</span><span>Agenda drafted · MRR set to Stripe's definition of [1 Jul 2026]</span></li>
+<li style="display:grid;grid-template-columns:96px minmax(0,1fr);gap:10px;padding:9px 0;border-bottom:1px solid var(--hair)"><span class="mono mu">[10 Oct]</span><span>Six sections approved · Hiring plan withheld by [Name]</span></li>
+<li style="display:grid;grid-template-columns:96px minmax(0,1fr);gap:10px;padding:9px 0;border-bottom:1px solid var(--hair)"><span class="mono mu">[14 Oct]</span><span>Version 1 issued to [9] people · inputs and audience snapshotted</span></li>
+<li style="display:grid;grid-template-columns:96px minmax(0,1fr);gap:10px;padding:9px 0;border-bottom:1px solid var(--hair)"><span class="mono mu">[15 Oct]</span><span>Board meeting · R1 approved · R2 deferred · two follow-ups created</span></li>
+<li style="display:grid;grid-template-columns:96px minmax(0,1fr);gap:10px;padding:9px 0;border-bottom:1px solid var(--hair)"><span class="mono mu">[16 Oct]</span><span><span class="chip wn">↩ Returned</span> Runway and cash, by [Name]</span></li>
+<li style="display:grid;grid-template-columns:96px minmax(0,1fr);gap:10px;padding:9px 0;border-bottom:1px solid var(--hair)"><span class="mono mu">[18 Oct]</span><span>Runway re-read from the [30 Sep] model · re-approved</span></li>
+<li style="display:grid;grid-template-columns:96px minmax(0,1fr);gap:10px;padding:9px 0"><span class="mono mu">[18 Oct]</span><span><span class="chip ok">✓ Issued</span> Version 2 · version 1 marked Replaced</span></li>
+</ol>
+<a href="{{ h.b6 }}" style="font-weight:700">Open version 1</a>
+</section>
+</div>
+</div>
+</main>
+<aside aria-label="Eadwyn" style="border-left:1px solid var(--hair);background:var(--card);display:flex;flex-direction:column;align-items:center;gap:12px;padding:16px 0"><button type="button" aria-label="Open Eadwyn" style="width:28px;height:28px;border-radius:9px;border:0;background:#7c3aed;color:#fff;font:800 13px 'Space Grotesk',sans-serif">E</button><span style="writing-mode:vertical-rl;transform:rotate(180deg);font:700 10px 'Roboto Mono',monospace;letter-spacing:.07em;text-transform:uppercase;color:var(--mu)">Eadwyn</span></aside>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"dark":{"editor":"boolean","default":false},"$preview":{"width":1440,"height":680}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const d = !!this.props.dark;
+    const L = '--bg:#f4f3f7;--card:#ffffff;--raised:#f8f7fb;--ink:#18181b;--mu:#6b6577;--hair:#e4e2ea;--line:#8f8a9b;--vt:#6d28d9;--lav:#f4f0fe;--lavE:#c9b6f7;--pos:#047857;--posBg:#ecfdf5;--posE:#6ee7b7;--neg:#b91c1c;--negBg:#fef2f2;--negE:#f87171;--amT:#92400e;--amBg:#fffbeb;--amE:#f59e0b';
+    const D = '--bg:#0b1220;--card:#111827;--raised:#1f2937;--ink:#e5e7eb;--mu:#a3aab6;--hair:#374151;--line:#6b7280;--vt:#c4b5fd;--lav:#211f3d;--lavE:#6d5bb8;--pos:#34d399;--posBg:#0f2a24;--posE:#2f8f6f;--neg:#fca5a5;--negBg:#2a1416;--negE:#b45454;--amT:#fcd34d;--amBg:#2a2210;--amE:#b8902a';
+    const s = d ? 'd' : '';
+    const h = {};
+    for (let i = 1; i <= 17; i++) h['b' + i] = 'BPK' + i + s + '.dc.html';
+    return { t: d ? D : L, h };
+  }
+}
+</script>
+</body>
+</html>
