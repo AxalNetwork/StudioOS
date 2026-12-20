@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Delivery · status reports · partner pilot</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:var(--vt)}a:hover{color:var(--ink)}
+.lt{--bg:#f4f3f7;--card:#fff;--raised:#f8f7fb;--ink:#18181b;--mu:#5f5a6b;--hair:#ececf1;--hair2:#d6d3df;--vt:#6d28d9;--lav:#f4f0fe;--lavE:#ddd2fb;--pos:#047857;--posBg:#ecfdf5;--posE:#a7f3d0;--neg:#b91c1c;--negBg:#fef2f2;--negE:#fecaca;--amT:#92400e;--amBg:#fffbeb;--amE:#fcd34d;--amD:#d97706;--skel:#ececf1}
+.dk{--bg:#121117;--card:#1b1a22;--raised:#22212b;--ink:#f4f3f7;--mu:#aaa4b6;--hair:#2e2c38;--hair2:#4a4658;--vt:#c4b5fd;--lav:#2a2440;--lavE:#4c3d80;--pos:#34d399;--posBg:#0f2a22;--posE:#1f5c47;--neg:#f87171;--negBg:#2e1416;--negE:#6b2a2e;--amT:#fbbf24;--amBg:#2b2210;--amE:#7a5a14;--amD:#f59e0b;--skel:#2e2c38}
+.r{font-family:'Space Grotesk',system-ui,sans-serif;color:var(--ink);background:var(--bg);font-size:13px;line-height:1.45;box-sizing:border-box}
+.mo{font-family:'Roboto Mono',monospace;font-variant-numeric:tabular-nums}.mu{color:var(--mu)}.na{color:var(--mu);font-style:italic}
+.eye{font-family:'Roboto Mono',monospace;font-size:10.5px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--mu)}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:32px;padding:0 13px;border-radius:9px;border:1px solid var(--hair2);background:var(--card);color:var(--ink);font:700 12.5px 'Space Grotesk',sans-serif;text-decoration:none;cursor:pointer;white-space:nowrap;box-sizing:border-box}
+.btn.p{background:#7c3aed;border-color:#7c3aed;color:#fff}.btn[aria-disabled="true"]{background:var(--raised);border:1.5px dashed var(--hair2);color:var(--mu);cursor:not-allowed}
+.tg{display:inline-flex;align-items:center;gap:5px;padding:1px 8px;border-radius:999px;font-size:11px;font-weight:700;border:1px solid var(--hair2);white-space:nowrap;color:var(--ink);background:var(--raised)}
+.tg.ok{color:var(--pos);background:var(--posBg);border-color:var(--posE)}.tg.nr{color:var(--mu);background:transparent;border:1.5px dashed var(--hair2);font-style:italic}.tg.am{color:var(--amT);background:var(--amBg);border-color:var(--amE)}.tg.ng{color:var(--neg);background:var(--negBg);border-color:var(--negE)}.tg.sy{color:var(--vt);background:var(--lav);border:1.5px dashed #7c3aed}.tg.dn{border:1.5px solid var(--ink)}.tg.ur{border:1.5px dotted var(--ink)}
+.nt{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border-radius:10px;font-size:12.5px;border:1px solid var(--hair);background:var(--raised)}.nt.am{background:var(--amBg);border-color:var(--amE);color:var(--amT)}.nt.rd{background:var(--negBg);border-color:var(--negE);color:var(--neg)}
+.ic{width:20px;height:20px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-weight:800;font-size:11px;flex:none;border:1.5px solid currentColor}
+.mk{font-family:'Roboto Mono',monospace;font-size:10.5px;font-weight:700;color:var(--vt);border:1.5px dashed #7c3aed;border-radius:6px;padding:1px 6px;white-space:nowrap}.q{font-family:'Roboto Mono',monospace;font-size:10.5px;font-weight:700;color:var(--amT);background:var(--amBg);border:1.5px solid var(--amD);border-radius:6px;padding:1px 6px;white-space:nowrap}
+.card{background:var(--card);border:1px solid var(--hair);border-radius:12px}.ta{font:12.5px/1.5 'Space Grotesk',sans-serif;color:var(--ink);background:var(--card);border:1px solid var(--hair2);border-radius:8px;padding:7px 9px;box-sizing:border-box;width:100%;resize:none}
+.nav a{display:flex;align-items:center;height:34px;padding:0 10px;border-radius:9px;color:var(--ink);text-decoration:none;font-weight:600}.nav a[aria-current]{background:var(--lav);color:var(--vt);font-weight:800}
+.zt{display:flex;gap:4px;border-bottom:1px solid var(--hair)}.zt a{padding:8px 10px;color:var(--mu);text-decoration:none;font-weight:600;border-bottom:2px solid transparent;margin-bottom:-1px}.zt a[aria-current]{color:var(--vt);border-bottom-color:#7c3aed;font-weight:800}
+.tb{width:100%;border-collapse:collapse;font-size:12.5px}.tb th{text-align:left;font:700 10.5px 'Roboto Mono',monospace;letter-spacing:.06em;text-transform:uppercase;color:var(--mu);padding:8px 12px;border-bottom:1px solid var(--hair);white-space:nowrap}.tb td{padding:8px 12px;border-bottom:1px solid var(--hair);vertical-align:middle;white-space:nowrap}
+</style>
+</helmet>
+<div class="r {{th}}" style="width:1440px;height:940px;overflow:hidden;display:grid;grid-template-columns:196px minmax(0,1fr) 44px">
+<aside style="background:var(--card);border-right:1px solid var(--hair);padding:16px 12px;display:flex;flex-direction:column;gap:10px">
+<div style="display:flex;align-items:center;gap:8px;font-weight:800;font-size:14px;padding:0 6px"><span aria-hidden="true" style="width:20px;height:20px;border-radius:6px;background:#7c3aed"></span>Axal VC</div>
+<div class="mu" style="font-size:12px;padding:0 6px">Operating partner · [Partner A]</div>
+<nav class="nav" aria-label="Workspace" style="display:flex;flex-direction:column;gap:2px"><a href="#">Studio</a><a href="#">Spin-Out Lab</a><a href="#">Deals</a><a href="#">Pipeline</a><a href="#" aria-current="page">Delivery</a><a href="#">Offers</a><a href="#">Network</a><a href="#">Research</a></nav>
+</aside>
+<div style="display:flex;flex-direction:column;min-width:0">
+<div style="height:52px;flex:none;display:flex;align-items:center;justify-content:space-between;padding:0 30px;background:var(--card);border-bottom:1px solid var(--hair);box-sizing:border-box">
+<div style="width:280px;height:32px;border:1px solid var(--hair2);border-radius:8px;display:flex;align-items:center;gap:8px;padding:0 10px;color:var(--mu);box-sizing:border-box"><span aria-hidden="true">⌕</span><input type="search" aria-label="Search StudioOS" placeholder="Search StudioOS" style="border:0;background:transparent;color:var(--ink);font:13px 'Space Grotesk',sans-serif;width:100%;outline:none"></div>
+<div style="display:flex;align-items:center;gap:12px"><button type="button" aria-label="Notifications, 1 unread" style="width:32px;height:32px;border:1px solid var(--hair);border-radius:8px;background:var(--card);color:var(--ink);display:inline-flex;align-items:center;justify-content:center;cursor:pointer"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 8 3 8H3s3-1 3-8"></path><path d="M10 20a2 2 0 0 0 4 0"></path></svg></button><button type="button" aria-label="Account, [Partner lead A]" aria-haspopup="menu" style="width:30px;height:30px;border:0;border-radius:50%;background:var(--lav);color:var(--vt);font:800 11px 'Space Grotesk',sans-serif;cursor:pointer">PL</button></div>
+</div>
+<main style="padding:20px 30px;display:flex;flex-direction:column;gap:14px;min-width:0">
+<nav class="zt" aria-label="Delivery"><a href="#">Board</a><a href="#">Deliverables</a><a href="#">Capacity</a><a href="#" aria-current="page">Status reports</a><a href="#">Health</a></nav>
+<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:20px">
+<div style="display:flex;flex-direction:column;gap:4px"><nav aria-label="Breadcrumb" style="font-size:12px;display:flex;gap:6px"><a href="#">Delivery</a><span aria-hidden="true" class="mu">/</span><a href="#">Status reports</a><span aria-hidden="true" class="mu">/</span><b>[Venture A] pilot</b></nav><h1 style="margin:0;font-size:24px;font-weight:800;letter-spacing:-.02em">[Venture A] · partner pilot</h1><p class="mu" style="margin:0;font-size:13px">Service distribution · [Growth diagnostic brief] · day 30 of 30 · decision due <span class="mo">[date]</span></p></div>
+<div style="display:flex;gap:8px;margin-top:22px"><span class="tg sy"><span aria-hidden="true">S</span>Synthetic test scenario</span><span class="tg"><span aria-hidden="true">◐</span>Active · window ends today</span></div>
+</div>
+<div class="nt" role="note"><span class="ic" aria-hidden="true">⊘</span><div><b>You see one pilot, not [Venture A]’s workspace.</b> Its scope, your responsibilities and the shared deliverables are here. [Venture A]’s direct-delivery figures, internal hours, costs and collections are not shared with you. <span class="q">⚑ 2</span></div></div>
+
+<div style="display:grid;grid-template-columns:minmax(0,1fr) 420px;gap:16px;align-items:start">
+<div style="display:flex;flex-direction:column;gap:14px;min-width:0">
+<section class="card" aria-labelledby="yr" style="padding:12px 16px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px">
+<h2 id="yr" style="grid-column:1/-1;margin:0;font-size:15px;font-weight:800">Your part</h2>
+<div style="display:flex;flex-direction:column;gap:4px"><span class="eye">Capacity</span><span>8 teams in the window</span><span class="tg ok" style="align-self:flex-start"><span aria-hidden="true">✓</span>You confirmed <span class="mo">[date]</span></span></div>
+<div style="display:flex;flex-direction:column;gap:4px"><span class="eye">You do</span><span style="font-size:12.5px">Refer, run sessions, write briefs, agree next steps</span></div>
+<div style="display:flex;flex-direction:column;gap:4px"><span class="eye">Referrals</span><span style="font-size:12.5px"><b class="mo">[11]</b> referred · <b class="mo">8</b> qualified</span><span class="mu" style="font-size:12px">[2] not qualified · [1] already known</span></div>
+</section>
+
+<section class="card" aria-labelledby="sd" style="overflow:hidden">
+<header style="display:flex;justify-content:space-between;align-items:center;padding:12px 16px;border-bottom:1px solid var(--hair)"><h2 id="sd" style="margin:0;font-size:15px;font-weight:800">Shared deliverables</h2><span class="mu" style="font-size:12px"><b style="color:var(--ink)">6</b> briefs accepted · <b style="color:var(--ink)">3</b> next steps agreed</span></header>
+<table class="tb">
+<thead><tr><th scope="col">Team</th><th scope="col">Session</th><th scope="col">Brief</th><th scope="col">Next step</th></tr></thead>
+<tbody>
+<tr><td><b>[Team 1]</b></td><td>Held</td><td><span class="tg ok"><span aria-hidden="true">✓</span>Accepted</span></td><td class="na">None agreed</td></tr>
+<tr><td><b>[Team 2]</b></td><td>Held</td><td><span class="tg ok"><span aria-hidden="true">✓</span>Accepted</span></td><td><span class="tg ok"><span aria-hidden="true">✓</span>Agreed</span></td></tr>
+<tr><td><b>[Team 3]</b></td><td>Held</td><td><span class="tg ok"><span aria-hidden="true">✓</span>Accepted</span></td><td class="na">None agreed</td></tr>
+<tr><td><b>[Team 4]</b></td><td>Held</td><td><span class="tg am"><span aria-hidden="true">↺</span>Returned · not resubmitted</span></td><td class="mu">No brief</td></tr>
+<tr><td><b>[Team 5]</b></td><td>Held</td><td><span class="tg ok"><span aria-hidden="true">✓</span>Accepted</span></td><td><span class="tg ok"><span aria-hidden="true">✓</span>Agreed</span></td></tr>
+<tr><td><b>[Team 6]</b></td><td>Held</td><td><span class="tg ok"><span aria-hidden="true">✓</span>Accepted</span></td><td class="na">None agreed</td></tr>
+<tr><td><b>[Team 7]</b></td><td>Held</td><td><span class="tg ok"><span aria-hidden="true">✓</span>Accepted</span></td><td><span class="tg ok"><span aria-hidden="true">✓</span>Agreed</span></td></tr>
+<tr><td style="border-bottom:0"><b>[Team 8]</b></td><td style="border-bottom:0" class="na">Not held</td><td style="border-bottom:0"><span class="tg"><span aria-hidden="true">∅</span>Team withdrew</span></td><td style="border-bottom:0" class="mu">No brief</td></tr>
+</tbody>
+</table>
+</section>
+<p class="mu" style="margin:0;font-size:12px">Day 30: you will see [Venture A]’s decision (continue, change or stop) and its reason here.</p>
+</div>
+
+<section class="card" aria-labelledby="rp" style="display:flex;flex-direction:column">
+<header style="padding:12px 16px;border-bottom:1px solid var(--hair);display:flex;flex-direction:column;gap:4px"><span class="eye">Status report</span><h2 id="rp" style="margin:0;font-size:15px;font-weight:800">[Venture A] pilot · days [22] to 30</h2><span class="tg nr" style="align-self:flex-start"><span aria-hidden="true">○</span>Draft</span></header>
+<div style="padding:12px 16px;display:flex;flex-direction:column;gap:10px">
+<div style="display:flex;flex-direction:column;gap:4px"><label for="r1" style="font-size:12px;font-weight:700">Shipped</label><textarea id="r1" class="ta" rows="3">[Briefs for Team 6 and Team 7 accepted at review. Next steps agreed with Team 7.]</textarea><span class="mo mu" style="font-size:11px">Evidence: [2] briefs accepted <span>[date]</span></span></div>
+<div style="display:flex;flex-direction:column;gap:4px"><label for="r2" style="font-size:12px;font-weight:700">Next</label><textarea id="r2" class="ta" rows="2">[Hand the three agreed next steps to Venture A’s follow-up owner.]</textarea></div>
+<div style="display:flex;flex-direction:column;gap:4px"><label for="r3" style="font-size:12px;font-weight:700">Blocked</label><textarea id="r3" class="ta" rows="2">[Team 4 has not resubmitted its brief.]</textarea></div>
+<p class="mu" style="margin:0;font-size:12px">“Sent” records that a person sent the report; the product does not deliver it.</p>
+</div>
+<footer style="margin-top:auto;padding:12px 16px;border-top:1px solid var(--hair);display:flex;justify-content:flex-end;gap:8px"><button type="button" class="btn">Save draft</button><button type="button" class="btn p">Mark as sent…</button></footer>
+</section>
+</div>
+<p class="mu" style="margin:0;font-size:12px;display:flex;gap:8px;flex-wrap:wrap;align-items:center">Status reports, drafts and “Mark as sent” are on main for engagements. <span class="mk">◇ #10644 · scoped partner grant: one pilot, read and report only</span><span class="mk">◇ #10644 · link a Grow partner to a Delivery engagement</span><a href="{{l.s6}}">Comparison · not shared with you</a></p>
+</main>
+</div>
+<aside aria-label="Eadwyn" style="background:var(--card);border-left:1px solid var(--hair);display:flex;flex-direction:column;align-items:center;gap:14px;padding-top:12px"><button type="button" aria-label="Open Eadwyn" aria-expanded="false" style="width:28px;height:28px;border-radius:8px;border:0;background:#7c3aed;color:#fff;font:800 13px 'Space Grotesk',sans-serif;cursor:pointer">E</button><span aria-hidden="true" class="mo mu" style="writing-mode:vertical-rl;font-size:10.5px;font-weight:700;letter-spacing:.12em">ASK</span></aside>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"dark":{"editor":"boolean","default":false},"$preview":{"width":1440,"height":940}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const d = !!this.props.dark;
+    const p = d ? 'PPD-D' : 'PPD-0';
+    return { th: d ? 'dk' : 'lt', l: { s1: d ? 'PPD-D1.dc.html' : 'Main.dc.html', s2: p + '2.dc.html', s3: p + '3.dc.html', s4: p + '4.dc.html', s5: p + '5.dc.html', s6: d ? 'PPD-D6.dc.html' : 'PPD-06.dc.html' } };
+  }
+}
+</script>
+</body>
+</html>

@@ -12,6 +12,9 @@
  *   credentials_missing  the newest finished run failed at the workflow's own credential guard step;
  *   release_stale        D9050: production has not published for longer than RELEASE_MAX_AGE_MS while `main` moved on
  *                        (`releaseHealth.mjs`, merged in by the `ops-schedules` reporter);
+ *   release_followup_pending
+ *                        D10488: the newest release's follow-up job (smoke, rollback decision, schema check, branch
+ *                        redeploys) has sat unstarted past FOLLOW_UP_GRACE_MS (`releaseHealth.mjs`);
  *   no_recent_success    D9052: the newest successful run of a watched job started longer ago than its `successWindow`
  *                        (none listed counts as older than every listed run). A job whose runs are created and then
  *                        cancelled is not healthy just because runs keep being created. For the backup the same check
@@ -34,7 +37,7 @@ export const APPROVAL_GRACE_MS = 60 * 60_000;
 export const BACKUP_MAX_AGE_MS = 26 * 60 * 60_000;
 export const QUEUED_GRACE_MS = 60 * 60_000;
 export const OPS_REASONS = Object.freeze(['approval_pending', 'backup_stale', 'schedule_missed', 'credentials_missing', 'release_stale',
-  'no_recent_success', 'queued_behind', 'backup_interval_exceeded', 'backup_rpo_warning', 'independent_copy_off']);
+  'release_followup_pending', 'no_recent_success', 'queued_behind', 'backup_interval_exceeded', 'backup_rpo_warning', 'independent_copy_off']);
 /** D10442: reasons shown on the alert but never opening it alone. */
 export const STANDING_REASONS = Object.freeze(['independent_copy_off']);
 /** D10442: the two backup-d1.yml steps that make and record the independent copy (D4558), by their names. */
@@ -81,6 +84,11 @@ export const WATCHED = Object.freeze([
   // D9052: four-hourly cron, sharing the mailbox concurrency group with the insert probe.
   Object.freeze({ workflow: 'magic-link-probe.yml', label: 'magic-link round trip', window: 9 * HOUR, successWindow: 24 * HOUR,
     backup: false, credentialStep: null, group: 'production-magic-link-mailbox' }),
+  // D10488: six-hourly cron, delivered 8 runs in 84 h in D9051's table, and from 2026-11-21 to 12-19 a median gap of
+  // 9.2 h, a 90th percentile of 20.2 h and a largest of 29.0 h (60 scheduled runs). Its successes were 21.3 h apart at
+  // the 90th percentile. No secret guard step (its one secret only adds a WARN line) and no concurrency group.
+  Object.freeze({ workflow: 'post-deploy-smoke.yml', label: 'scheduled SPA smoke', window: 36 * HOUR, successWindow: 48 * HOUR,
+    backup: false, credentialStep: null, group: null }),
 ]);
 
 import { backupRecoveryPoints } from './backupRecoveryPoints.mjs';

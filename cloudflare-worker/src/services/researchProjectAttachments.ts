@@ -58,7 +58,7 @@ export interface AnalysisCopy {
   version: number;
   title: string;
   saved_at: string | null;
-  subject: { uid: string; name: string | null; read: 'ok' | 'not_found' | 'unreadable' } | null;
+  subject: { uid: string; name: string | null; read: 'ok' | 'not_found' | 'unreadable' | 'withheld' } | null;
   sections: Record<string, unknown>;
   findings: CopyFinding[];
   competitors: Array<{ key: string; name: string; domain: string | null; url: string | null; category: string | null; summary: string | null }>;
@@ -147,7 +147,9 @@ async function subjectOf(env: Env, uid: unknown): Promise<AnalysisCopy['subject'
  * Null when the caller may not read the analysis, it is not complete, or the
  * version is not on record: each reads as not found. A failed read throws.
  */
-export async function readAnalysisVersion(env: Env, userId: number, analysisId: string, version: number): Promise<AnalysisCopy | null> {
+export async function readAnalysisVersion(
+  env: Env, userId: number, analysisId: string, version: number, opts: { directory: boolean } = { directory: true },
+): Promise<AnalysisCopy | null> {
   const analysis = await env.DB.prepare(
     'SELECT id, user_id, title, status, subject_uid, updated_at FROM competitor_analyses WHERE id = ?',
   ).bind(analysisId).first<{ id: string; user_id: number; title: string | null; status: string; subject_uid: string | null; updated_at: string }>();
@@ -155,7 +157,11 @@ export async function readAnalysisVersion(env: Env, userId: number, analysisId: 
   const out = await env.DB.prepare('SELECT output_json, version, updated_at FROM competitor_analysis_outputs WHERE analysis_id = ?')
     .bind(analysisId).first<{ output_json: string | null; version: number | null; updated_at: string | null }>();
   const current = Number(out?.version ?? 1) || 1;
-  const subject = await subjectOf(env, analysis.subject_uid);
+  // D7824 (analysis_copy): the subject's directory name is read only for an account the Companies rule admits; for
+  // anyone else the copy says the subject is withheld, with no uid and no name.
+  const subject: AnalysisCopy['subject'] = opts.directory
+    ? await subjectOf(env, analysis.subject_uid)
+    : (analysis.subject_uid ? { uid: '', name: null, read: 'withheld' } : null);
   if (version === current) {
     const candidates = await env.DB.prepare(
       'SELECT id, name, domain, url, category, summary FROM competitor_candidates WHERE analysis_id = ? ORDER BY position ASC',

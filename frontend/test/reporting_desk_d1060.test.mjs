@@ -199,6 +199,11 @@ test('the builder\'s rules: values never 0 for missing, source chips, groups, re
   assert.equal(sourceChip({ ...d.figures[2], shared: true }), 'Connector · Mercury · 31 Oct');
   assert.equal(sourceChip({ value: 14, source: { word: 'Connector', provider: 'mercury', computed: true }, as_of: '2026-10-31' }), 'Connector · Mercury · computed · 31 Oct');
   assert.equal(sourceChip({ typed: true, value: 5, as_of: '2026-10-31' }, 'Acme Robotics'), 'Typed · entered by Acme Robotics · 31 Oct');
+  // D10478: a runway from cash and burn of different days names both on its as-of line; one snapshot keeps one date.
+  const runway = { value: 6.3, source: { word: 'Typed', provider: 'manual', computed: true }, as_of: '2026-08-31',
+    runway: { rule: 'latest_cash_over_latest_burn', cash_as_of: '2026-09-30', burn_as_of: '2026-08-31', differs_from_latest_snapshot: true } };
+  assert.equal(sourceChip(runway), 'Typed · typed in Grow · computed · cash 30 Sep, burn 31 Aug');
+  assert.equal(sourceChip({ ...runway, runway: { ...runway.runway, differs_from_latest_snapshot: false } }), 'Typed · typed in Grow · computed · 31 Aug');
   assert.deepEqual(figureGroups([...d.figures, fig({ key: 'typed-1', label: 'Pilot sites', typed: true, value: 5 })]).map((g) => g.title), ['Revenue and traction', 'Team expansion', 'Typed by your team']);
   const r = readiness(d.figures);
   assert.deepEqual(r, { required: 2, included: 1, withReason: [], withoutReason: ['Gross margin'] });

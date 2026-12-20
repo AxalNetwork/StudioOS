@@ -6,7 +6,8 @@ import { holdsLicence } from '../services/accountLicences';
  *   GET    /:projectId               — fetch model (or default scaffold), with the caller's `capabilities` (D5074 part 6)
  *   PUT    /:projectId               — upsert assumptions + recompute
  *   POST   /:projectId/recompute     — recompute from stored assumptions
- *   GET    /:projectId/export.xlsx   — CSV fallback (worker has no XLSX lib)
+ *   GET    /:projectId/export.csv    — the model as CSV (D10554)
+ *   GET    /:projectId/export.xlsx   — 308 to export.csv, kept one release (D10554)
  *
  * Production authorization (#2460):
  *   admin / founder (own project) — read, save and recompute (a support session reads only, D5074 part 6)
@@ -19,6 +20,7 @@ import { holdsLicence } from '../services/accountLicences';
  * the export handler below).
  */
 import { Hono } from 'hono';
+import { csvEsc, csvSafe } from '../services/csv';
 import type { Context } from 'hono';
 import { projectInActiveCompany } from '../services/tenancyScope';
 import { resolveActiveCompany, ACTIVE_COMPANY_HEADER } from '../middleware/activeCompany';
@@ -586,17 +588,25 @@ financials.post('/:projectId/recompute', async (c) => {
   return c.json({ computed, sensitivity: sens });
 });
 
-// CSV export — the worker has no openpyxl/SheetJS, so per the T11 spec we
-// return CSV with the same column shape and adjust the frontend's
-// download helper to detect content-type. The .xlsx path remains for
-// back-compat URL stability; the response is `text/csv`.
-function csvEscape(v: unknown): string {
-  if (v == null) return '';
-  const s = String(v);
-  return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
-}
-
+// CSV export (D10554). The worker has no XLSX library, so the model is CSV
+// and says so: the path, the Content-Type and the file name all read .csv.
+// Every cell a person typed (the project name, assumption keys and values,
+// labels) goes through `csvSafe`, so a spreadsheet never runs it as a formula.
+// `export.xlsx` answered CSV under an .xlsx name until D10554; it now
+// redirects here for one release so a bookmarked or cached URL still works.
+// The redirect carries no data, and still answers only a caller the CSV
+// route would: requireAuth and the same project check run first.
 financials.get('/:projectId/export.xlsx', async (c) => {
+  const user = await requireAuth(c);
+  const projectId = Number(c.req.param('projectId'));
+  if (!Number.isFinite(projectId)) return c.json({ detail: 'Invalid project_id' }, 400);
+  const project = await loadProject(c, projectId, user);
+  if (!project) return c.json({ detail: 'Project not found' }, 404);
+  ensureCanView(project, user);
+  return c.redirect(c.req.path.replace(/\.xlsx$/, '.csv'), 308);
+});
+
+financials.get('/:projectId/export.csv', async (c) => {
   const user = await requireAuth(c);
   const projectId = Number(c.req.param('projectId'));
   if (!Number.isFinite(projectId)) return c.json({ detail: 'Invalid project_id' }, 400);
@@ -618,16 +628,16 @@ financials.get('/:projectId/export.xlsx', async (c) => {
   const sens = sensitivity(a);
 
   const lines: string[] = [];
-  lines.push(`# ${project.name} — Financial Model`);
+  lines.push(csvSafe(`# ${project.name} — Financial Model`));
   lines.push('');
   lines.push('## Assumptions');
   lines.push('Driver,Value');
-  for (const [k, v] of Object.entries(a)) lines.push(`${csvEscape(k)},${csvEscape(v)}`);
+  for (const [k, v] of Object.entries(a)) lines.push(`${csvSafe(k)},${csvSafe(v)}`);
   lines.push('');
   lines.push('## Projection');
   lines.push('Month,Units,Revenue,Gross Profit,Marketing,Fixed Cost,Net,Cash');
   for (const m of computed.months) {
-    lines.push([m.month, m.units, m.revenue, m.gross_profit, m.marketing, m.fixed_cost, m.net, m.cash].map(csvEscape).join(','));
+    lines.push([m.month, m.units, m.revenue, m.gross_profit, m.marketing, m.fixed_cost, m.net, m.cash].map(csvSafe).join(','));
   }
   lines.push('');
   lines.push('## Summary');
@@ -641,12 +651,12 @@ financials.get('/:projectId/export.xlsx', async (c) => {
     ['LTV', computed.ltv],
     ['LTV / CAC', computed.ltv_cac_ratio],
   ];
-  for (const [k, v] of summary) lines.push(`${csvEscape(k)},${csvEscape(v)}`);
+  for (const [k, v] of summary) lines.push(`${csvSafe(k)},${csvSafe(v)}`);
   lines.push('');
   lines.push('## Sensitivity');
-  lines.push(['Driver', ...sens.deltas_pct.map((d) => `${d >= 0 ? '+' : ''}${d}% (runway mo)`)].map(csvEscape).join(','));
+  lines.push(['Driver', ...sens.deltas_pct.map((d) => `${d >= 0 ? '+' : ''}${d}% (runway mo)`)].map(csvEsc).join(','));
   for (const row of sens.rows) {
-    lines.push([row.label, ...row.cells.map((c) => c.runway_months)].map(csvEscape).join(','));
+    lines.push([row.label, ...row.cells.map((c) => c.runway_months)].map(csvSafe).join(','));
   }
 
   const safeName = project.name.replace(/[^A-Za-z0-9._-]/g, '_');

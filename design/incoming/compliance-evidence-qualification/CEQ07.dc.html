@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Phone 390 flow · obligations and evidence</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:var(--vt)}a:hover{color:var(--ink)}
+.lt{--bg:#f4f3f7;--card:#ffffff;--raised:#f8f7fb;--ink:#18181b;--mu:#625d6b;--hair:#ececf1;--hair2:#d6d3df;--vi:#7c3aed;--vt:#6d28d9;--lav:#f4f0fe;--lavE:#ddd2fb;--pos:#047857;--posBg:#ecfdf5;--posE:#a7f3d0;--neg:#b91c1c;--negBg:#fef2f2;--negE:#fecaca;--amT:#92400e;--amBg:#fffbeb;--amE:#fcd34d;--amD:#d97706;--skel:#ececf1;--scrim:rgba(24,24,27,.42);--cv:#e7e5ee}
+.dk{--bg:#121117;--card:#1b1a22;--raised:#22212b;--ink:#f4f3f7;--mu:#aaa4b6;--hair:#2e2c38;--hair2:#3d3a49;--vi:#a78bfa;--vt:#c4b5fd;--lav:#2a2440;--lavE:#4c3d80;--pos:#34d399;--posBg:#0f2a22;--posE:#1f5c47;--neg:#f87171;--negBg:#2e1416;--negE:#6b2a2e;--amT:#fbbf24;--amBg:#2b2210;--amE:#7a5a14;--amD:#f59e0b;--skel:#2e2c38;--scrim:rgba(0,0,0,.62);--cv:#0b0a0f}
+.r{font-family:'Space Grotesk',system-ui,sans-serif;color:var(--ink);font-size:13px;line-height:1.45;box-sizing:border-box;overflow:hidden;position:relative}.r *{box-sizing:border-box}.r h1,.r h2,.r h3,.r p,.r dl,.r dd,.r ol,.r ul{margin:0;padding:0}.r ol,.r ul{list-style:none}
+.mo{font-family:'Roboto Mono',monospace;font-variant-numeric:tabular-nums}.mu{color:var(--mu)}.nw{white-space:nowrap}.eye{font:700 10.5px 'Roboto Mono',monospace;letter-spacing:.08em;text-transform:uppercase;color:var(--mu)}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:44px;padding:0 14px;border-radius:10px;border:1px solid var(--hair2);background:var(--card);color:var(--ink);font:700 14px 'Space Grotesk',sans-serif;text-decoration:none;cursor:pointer;white-space:nowrap}.btn.p{background:#7c3aed;border-color:#7c3aed;color:#fff}.btn.off{background:var(--raised);border:1px dashed var(--hair2);color:var(--mu);cursor:not-allowed}
+.tg{display:inline-flex;align-items:center;gap:5px;padding:1px 8px;border-radius:999px;font-size:11px;font-weight:700;border:1px solid;white-space:nowrap;line-height:18px}.tg.ok{color:var(--pos);background:var(--posBg);border-color:var(--posE)}.tg.pe{color:var(--amT);background:var(--amBg);border:1.5px dashed var(--amD)}.tg.no{color:var(--neg);background:var(--card);border:1.5px solid var(--neg)}.tg.nr{color:var(--mu);background:transparent;border:1px dashed var(--hair2);font-style:italic}.tg.nf{color:var(--ink);background:var(--raised);border:1px solid var(--hair2);font-style:normal}.tg.qr{color:var(--vt);background:var(--lav);border:1.5px solid var(--vi)}.tg.lh{color:var(--ink);background:var(--raised);border:3px double var(--ink)}.tg.sp{color:var(--mu);background:var(--raised);border:1px solid var(--hair2);text-decoration:line-through}.tg.zz{color:var(--ink);background:var(--card);border-color:var(--hair2)}
+.nt{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border-radius:10px;font-size:12.5px;border:1px solid var(--hair);background:var(--raised)}.nt .ic{width:20px;height:20px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-weight:800;font-size:11px;flex:none;border:1.5px solid currentColor}
+.mk{font:700 10.5px 'Roboto Mono',monospace;color:var(--vt);border:1.5px dashed var(--vi);border-radius:6px;padding:1px 6px;white-space:nowrap;display:inline-block}.fl{font:700 10.5px 'Roboto Mono',monospace;color:var(--amT);background:var(--amBg);border:1.5px solid var(--amD);border-radius:6px;padding:1px 6px;white-space:nowrap;display:inline-block}
+.card{background:var(--card);border:1px solid var(--hair);border-radius:12px}.ch{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.ph{width:390px;height:844px;border-radius:28px;border:1px solid var(--hair2);background:var(--bg);overflow:hidden;position:relative;display:flex;flex-direction:column}.pt{height:52px;flex:none;display:flex;align-items:center;justify-content:space-between;padding:0 4px;background:var(--card);border-bottom:1px solid var(--hair)}.pt b{font-size:15px}.i44{display:grid;place-items:center;width:44px;height:44px;border-radius:10px;border:0;background:transparent;color:var(--ink);font-size:18px;cursor:pointer;padding:0;text-decoration:none}.e44{display:grid;place-items:center;width:44px;height:44px;padding:0;border:0;background:transparent;cursor:pointer}.e44 span{display:grid;place-items:center;width:30px;height:30px;border-radius:9px;background:#7c3aed;color:#fff;font-weight:800}
+.kv{display:grid;grid-template-columns:112px minmax(0,1fr);gap:7px 10px;font-size:12.5px}.kv dt{color:var(--mu);font-weight:600}.kv dd{margin:0}.row{display:flex;flex-direction:column;gap:4px;padding:10px 12px;border-bottom:1px solid var(--hair)}.row:last-child{border-bottom:0}
+.fld{display:flex;flex-direction:column;gap:5px}.fld label{font-size:12.5px;font-weight:700}.fld textarea{min-height:68px;padding:8px 10px;resize:none}.fld input,.fld select,.fld textarea{height:44px;border:1px solid var(--hair2);border-radius:9px;padding:0 10px;background:var(--card);color:var(--ink);font:500 14px 'Space Grotesk',sans-serif}.hp{font:500 11.5px 'Roboto Mono',monospace;color:var(--mu)}
+.r :focus-visible{outline:2px solid var(--vi);outline-offset:2px}
+</style>
+</helmet>
+<div class="{{th}}" style="width:1760px;height:964px;background:var(--cv);padding:40px;display:flex;gap:40px;align-items:flex-start">
+<div style="display:flex;flex-direction:column;gap:8px"><span class="eye">1 · Founder · Compliance &amp; Filings</span>
+<div class="ph" id="ceq07-p1">
+<div class="pt"><button type="button" class="i44" aria-label="Open menu">☰</button><b>Compliance &amp; Filings</b><button type="button" class="e44" aria-label="Ask Eadwyn"><span>E</span></button></div>
+<div style="padding:14px 16px;display:flex;flex-direction:column;gap:12px">
+<nav aria-label="Breadcrumb" style="font-size:12px;display:flex;gap:6px;align-items:center;margin:-10px 0"><a href="#ceq07-p1" style="display:inline-flex;align-items:center;min-height:44px">Raise</a><span class="mu" aria-hidden="true">/</span><a href="#ceq07-p1" style="display:inline-flex;align-items:center;min-height:44px">Legal Engine</a></nav>
+<p class="mu" style="font-size:12.5px">[Company B] Ltd · [United Kingdom] · [Ltd]</p>
+<section class="card" aria-labelledby="p1n" style="padding:14px;display:flex;flex-direction:column;gap:10px;border:1.5px solid var(--vi)">
+<div class="ch"><span class="eye" id="p1n">Next obligation</span><span class="tg zz"><span aria-hidden="true">◷</span>Open · [8 days left]</span></div>
+<b style="font-size:17px">[Director change notice]</b>
+<dl class="kv"><dt>Due</dt><dd class="mo nw"><b>[Tue 15 Dec 2026]</b></dd><dt>Owner</dt><dd>[Founder A] · since [2 Dec 2026]</dd><dt>Evidence</dt><dd>[Registry acknowledgement] <span class="tg nr"><span aria-hidden="true">○</span>Not recorded</span></dd><dt>Filing</dt><dd><span class="tg nf"><span aria-hidden="true">□</span>Not filed</span></dd><dt>Review date</dt><dd class="mo nw">[Fri 18 Dec 2026]</dd></dl>
+<a class="btn p" href="#ceq07-p2">Add evidence of completion</a>
+<a class="btn" href="#ceq07-p2">Change owner</a>
+</section>
+<div class="ch"><b style="font-size:14px">Obligations</b><span class="mo mu" style="font-size:11px">6 · 1 done</span></div>
+<ul class="card">
+<li class="row"><div class="ch"><b>[Statutory registers set up]</b><span class="mo mu nw" style="font-size:11.5px">[4 Dec 2026]</span></div><span><span class="tg pe"><span aria-hidden="true">◐</span>Waiting for review</span></span></li>
+<li class="row"><div class="ch"><b>[Confirmation statement]</b><span class="mo mu nw" style="font-size:11.5px">[23 Nov 2027]</span></div><span><span class="tg nf"><span aria-hidden="true">□</span>Not filed</span></span></li>
+<li class="row"><div class="ch"><b>[Subsidiary · Country X]</b><span class="tg qr"><span aria-hidden="true">§</span>Goes to review</span></div><span class="mu" style="font-size:12px">No filing is started</span></li>
+</ul>
+<a class="btn" href="#ceq07-p3">Open formation case</a>
+</div>
+</div></div>
+<div style="display:flex;flex-direction:column;gap:8px"><span class="eye">2 · Founder · Mark ready (full-height sheet)</span>
+<div class="ph" id="ceq07-p2" role="dialog" aria-modal="true" aria-labelledby="p2t">
+<div class="pt" style="padding:0 4px 0 16px"><div style="display:flex;flex-direction:column"><span class="eye">Mark ready for review</span><b id="p2t">[Director change notice]</b></div><a class="i44" href="#ceq07-p1" aria-label="Close and return to Compliance &amp; Filings">✕</a></div>
+<div style="padding:12px 16px;display:flex;flex-direction:column;gap:10px;flex:1;min-height:0">
+<p class="mu mo" style="font-size:11.5px">Due [15 Dec 2026] · owner [Founder A]</p>
+<div class="nt"><span class="ic" aria-hidden="true">i</span><div><b>A file alone does not complete this.</b><div>A reviewer checks who signed it and whether they could sign for [Company B] Ltd that day.</div></div></div>
+<fieldset style="border:0;padding:0;margin:0;display:flex;flex-direction:column;gap:8px"><legend style="font-size:12.5px;font-weight:700;padding:0;margin-bottom:6px">Evidence of completion</legend>
+<label style="display:flex;gap:10px;align-items:flex-start;min-height:44px;padding:10px 12px;border:1.5px solid var(--vi);border-radius:10px;background:var(--lav)"><input type="radio" name="pv" checked="checked" style="accent-color:#7c3aed;width:20px;height:20px;margin:0"><span style="display:flex;flex-direction:column;gap:2px"><b>[Director change form · signed] v1</b><span class="hp">SHA-256 [9f2c…e1a4] · [2 Dec 2026]</span></span></label>
+<label style="display:flex;gap:10px;align-items:center;min-height:44px;padding:10px 12px;border:1px solid var(--hair2);border-radius:10px"><input type="radio" name="pv" style="accent-color:#7c3aed;width:20px;height:20px;margin:0"><b>Upload a new file</b></label>
+</fieldset>
+<div class="fld"><label for="p2o">Owner</label><select id="p2o"><option>[Founder A] · director</option></select></div>
+<div class="fld"><label for="p2r">Review date</label><input id="p2r" type="text" value="[18 Dec 2026]"><span class="hp">Set when the obligation was generated</span></div>
+<div class="fld"><label for="p2n">Note for [Partner A] · optional</label><textarea id="p2n" rows="3">[Filed with the new director’s start date]</textarea><span class="hp">[44] / 500 · seen by the reviewer and [Partner A]</span></div>
+<dl class="kv card" style="padding:10px 12px;background:var(--raised)"><dt>After ready</dt><dd><span class="tg pe"><span aria-hidden="true">◐</span>Waiting for review</span></dd><dt>Filing</dt><dd>[Partner A] files with [Companies House] once the reviewer accepts the evidence.</dd><dt>Registry</dt><dd>Nothing is filed before the review.</dd></dl>
+</div>
+<div style="padding:12px 16px;border-top:1px solid var(--hair);background:var(--card);display:grid;grid-template-columns:1fr 2fr;gap:8px"><a class="btn" href="#ceq07-p1">Cancel</a><a class="btn p" href="{{l6}}">Mark ready for review</a></div>
+</div></div>
+<div style="display:flex;flex-direction:column;gap:8px"><span class="eye">3 · Founder · Case · what documents establish</span>
+<div class="ph" id="ceq07-p3">
+<div class="pt"><a class="i44" href="#ceq07-p1" aria-label="Back to Compliance &amp; Filings">‹</a><b>[Company B] Ltd</b><button type="button" class="e44" aria-label="Ask Eadwyn"><span>E</span></button></div>
+<div style="padding:14px 16px;display:flex;flex-direction:column;gap:12px;flex:1;min-height:0;overflow:hidden">
+<div style="display:flex;gap:8px;align-items:center"><span class="tg ok"><span aria-hidden="true">✓</span>Registered</span><span class="mo mu" style="font-size:12px">[24 Nov 2026] · [Companies House]</span></div>
+<b style="font-size:15px">What your documents establish</b>
+<ul class="card">
+<li class="row"><div class="ch"><b>[Certificate of incorporation] v1</b><span class="tg ok"><span aria-hidden="true">✓</span>Accepted</span></div><span class="mu" style="font-size:12px">For showing the company exists</span></li>
+<li class="row"><div class="ch"><b>[Articles of association] v3</b><span class="tg ok"><span aria-hidden="true">✓</span>Accepted</span></div><span class="mu" style="font-size:12px">For share and board rules · v2 superseded</span></li>
+<li class="row"><div class="ch"><b>[Board resolution · bank mandate] v1</b><span class="tg no"><span aria-hidden="true">✕</span>Not accepted</span></div><span style="font-size:12px">The signer’s authority on the signing day is not established.</span><span><span class="tg lh"><span aria-hidden="true">▣</span>Legal hold</span></span></li>
+<li class="row"><div class="ch"><b>[Register of directors extract] v1</b><span class="tg no"><span aria-hidden="true">✕</span>Not accepted</span></div><span style="font-size:12px">It names another company: [Company B] Holdings Ltd.</span></li>
+<li class="row"><div class="ch"><b>[Proof of registered office] v2</b><span class="tg pe"><span aria-hidden="true">◐</span>Pending</span></div><span style="font-size:12px">v2 differs from the signed copy; it is being checked.</span></li>
+</ul>
+<p class="mu" style="font-size:12px">Review notes stay with the reviewer. A document on hold cannot be deleted until it is reviewed.</p>
+<b style="font-size:14px">Filings</b>
+<ul class="card">
+<li class="row"><div class="ch"><b>[Incorporation]</b><span class="tg ok"><span aria-hidden="true">✓</span>Accepted</span></div><span class="mo mu" style="font-size:11.5px">Registered [24 Nov 2026] · [Companies House]</span></li>
+<li class="row"><div class="ch"><b>[Director change notice]</b><span class="tg nf"><span aria-hidden="true">□</span>Not filed</span></div><span class="mu" style="font-size:12px">Next obligation · due <span class="mo nw">[15 Dec 2026]</span> · [Partner A] files after the review</span></li>
+</ul>
+</div>
+<div style="padding:12px 16px;border-top:1px solid var(--hair);background:var(--card);display:grid"><a class="btn p" href="#ceq07-p1">Open Compliance &amp; Filings</a></div>
+</div></div>
+<div style="display:flex;flex-direction:column;gap:8px"><span class="eye">4 · HQ reviewer · authority on the signing day</span>
+<div class="ph" id="ceq07-p4">
+<div class="pt"><button type="button" class="i44" aria-label="Open menu">☰</button><b>Evidence review</b><button type="button" class="e44" aria-label="Ask Eadwyn"><span>E</span></button></div>
+<div style="padding:14px 16px;display:flex;flex-direction:column;gap:11px;flex:1;min-height:0;overflow:hidden">
+<p class="mu" style="font-size:12px">Programs / Formation / [Company B] Ltd · <span class="tg zz"><span aria-hidden="true">◉</span>Full access · logged</span></p>
+<b style="font-size:15px">Entity and authority timeline</b>
+<ol class="card">
+<li class="row"><div class="ch"><b>[Company B] Ltd registered</b><span class="mo mu nw" style="font-size:11.5px">[24 Nov 2026]</span></div></li>
+<li class="row"><div class="ch"><b>[Founder B] left as a director</b><span class="mo mu nw" style="font-size:11.5px">[1 Dec 2026]</span></div></li>
+<li class="row" style="background:var(--negBg)"><div class="ch"><b>[Bank mandate resolution] signed by [Founder B]</b><span class="mo mu nw" style="font-size:11.5px">[3 Dec 2026]</span></div></li>
+</ol>
+<b style="font-size:14px">[Bank mandate resolution] v1</b>
+<dl class="card kv" style="padding:12px;grid-template-columns:150px minmax(0,1fr);row-gap:8px">
+<dt>Issuer</dt><dd><span class="tg ok"><span aria-hidden="true">✓</span>Confirmed</span></dd>
+<dt>Integrity</dt><dd><span class="tg ok"><span aria-hidden="true">✓</span>Confirmed</span></dd>
+<dt>Signer</dt><dd><span class="tg ok"><span aria-hidden="true">✓</span>Confirmed</span></dd>
+<dt>Authority at signing</dt><dd><span class="tg no"><span aria-hidden="true">✕</span>Not established</span></dd>
+<dt>Jurisdiction</dt><dd><span class="tg ok"><span aria-hidden="true">✓</span>Supported</span></dd>
+<dt>Permitted purpose</dt><dd><span class="tg pe"><span aria-hidden="true">◐</span>Pending</span></dd>
+<dt>Conclusion</dt><dd><span class="tg qr"><span aria-hidden="true">§</span>Qualified review</span></dd>
+</dl>
+<div class="nt"><span class="ic" aria-hidden="true">i</span><div><b>Evidence limits</b><div>A valid signature does not show the signer could sign that day. Ready needs every part confirmed.</div></div></div>
+<section class="card" aria-labelledby="p4v" style="padding:10px 12px;display:flex;flex-direction:column;gap:6px"><div class="ch"><b id="p4v">Versions · private store</b><a href="{{l5}}" style="font-weight:700;font-size:12.5px;display:inline-flex;align-items:center;min-height:44px">Compare</a></div><div class="ch"><span>v1 · <span class="mo mu" style="font-size:11.5px">[3 Dec 2026]</span></span><span class="tg lh"><span aria-hidden="true">▣</span>Legal hold</span></div></section>
+</div>
+<div style="padding:12px 16px;border-top:1px solid var(--hair);background:var(--card);display:grid"><a class="btn p" href="{{l5}}">Record a finding</a></div>
+</div></div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"dark":{"editor":"boolean","default":false},"$preview":{"width":1760,"height":964}}'>
+class Component extends DCLogic {
+renderVals() {
+const d = !!this.props.dark;
+return { th: d ? 'r dk' : 'r lt', l5: d ? 'CEQ05D.dc.html' : 'CEQ05.dc.html', l6: d ? 'CEQ06D.dc.html' : 'CEQ06.dc.html' };
+}
+}
+</script>
+</body>
+</html>

@@ -76,7 +76,8 @@ export type BasisFacts = {
 
 async function latestMark(env: Env, projectId: number): Promise<Mark | null> {
   const m = await env.DB.prepare(
-    `SELECT as_of_date, basis, event, source FROM portfolio_marks WHERE project_id = ? ORDER BY as_of_date DESC, id DESC LIMIT 1`,
+    `SELECT m.as_of_date, m.basis, m.event, m.source FROM portfolio_marks m
+      WHERE m.project_id = ? AND NOT EXISTS (SELECT 1 FROM portfolio_marks sup WHERE sup.supersedes_mark_id = m.id) ORDER BY m.as_of_date DESC, m.id DESC LIMIT 1`,
   ).bind(projectId).first<Mark>();
   return m ? { as_of_date: String(m.as_of_date).slice(0, 10), basis: m.basis ?? null, event: m.event ?? null, source: m.source ?? null } : null;
 }

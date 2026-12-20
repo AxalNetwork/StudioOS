@@ -52,6 +52,7 @@
  * resolve corrections within that preference, and the order stays total.
  */
 import type { Env } from '../types';
+import { fromMinorUnits } from './portfolioMetrics';
 
 /**
  * Rule 3: the correction keys that decide which record answers, newest first.
@@ -75,12 +76,27 @@ export function positionMarkIdSql(positionColumn: string): string {
             ORDER BY ${POSITION_MARK_PRECEDENCE} LIMIT 1)`;
 }
 
+/**
+ * D10457 (#10457): a mark another row supersedes is never selected. A correction
+ * is a new row whose `supersedes_mark_id` names the row it replaces; the old row
+ * stays as it was. Every reader that selects a mark or totals distributions
+ * skips a superseded row with the same predicate, written out in its own SQL
+ * (no fragment is interpolated into a prepared statement):
+ *
+ *   NOT EXISTS (SELECT 1 FROM portfolio_marks sup WHERE sup.supersedes_mark_id = m.id)
+ *   NOT EXISTS (SELECT 1 FROM portfolio_distributions sup WHERE sup.supersedes_distribution_id = d.id)
+ */
 export type MarkScope = { kind: 'fund'; fundId: number } | { kind: 'firm' };
 
 export interface ProjectMark {
   /** The `portfolio_marks.uid` of the row that answered, so a history can say which row is in use (D10456). */
   uid: string | null;
+  /** Dollars, from `fmv_minor` (D10457); kept so existing callers read the same unit. */
   fmv: number;
+  /** D10457: the carrying value in integer minor units, as `portfolio_marks.fmv_minor` stores it. */
+  fmv_minor: number | null;
+  /** D10457: the mark's currency code. */
+  currency: string | null;
   as_of_date: string;
   basis: string;
   /** Which store row answered: the fund that recorded it, or null for firm level. */
@@ -98,7 +114,8 @@ const NEGATIVE_FMV = 'negative_fmv';
 interface MarkRow {
   project_id: number;
   uid: string | null;
-  fmv: number;
+  fmv_minor: number | null;
+  currency: string | null;
   as_of_date: string;
   basis: string;
   fund_id: number | null;
@@ -154,9 +171,10 @@ export async function latestProjectMarks(
   let result: { success?: boolean; results?: MarkRow[] };
   try {
     result = await env.DB.prepare(
-      `SELECT m.project_id, m.uid, m.fmv, m.as_of_date, m.basis, m.fund_id
+      `SELECT m.project_id, m.uid, m.fmv_minor, m.currency, m.as_of_date, m.basis, m.fund_id
          FROM portfolio_marks m
         WHERE (? IS NULL OR m.as_of_date <= ?)
+          AND NOT EXISTS (SELECT 1 FROM portfolio_marks sup WHERE sup.supersedes_mark_id = m.id)
           ${fundPredicate}
           AND (? IS NULL OR instr(',' || ? || ',', ',' || CAST(m.project_id AS TEXT) || ',') > 0)
         ORDER BY m.project_id, m.as_of_date DESC, ${scopePreference}, m.created_at DESC, m.id DESC`,
@@ -176,7 +194,9 @@ export async function latestProjectMarks(
     if (!held) {
       out.set(pid, {
         uid: row.uid == null ? null : String(row.uid),
-        fmv: Number(row.fmv),
+        fmv: fromMinorUnits(row.fmv_minor) ?? NaN,
+        fmv_minor: row.fmv_minor == null ? null : Number(row.fmv_minor),
+        currency: row.currency == null ? null : String(row.currency),
         as_of_date: String(row.as_of_date),
         basis: String(row.basis || 'gp_estimate'),
         fund_id: fundId,
@@ -212,6 +232,15 @@ export function carryingValue(mark: ProjectMark | null | undefined): {
   if (mark.conflict) return { fmv: null, unavailable_reason: mark.conflict };
   if (!Number.isFinite(mark.fmv) || mark.fmv < 0) return { fmv: null, unavailable_reason: NEGATIVE_FMV };
   return { fmv: mark.fmv, unavailable_reason: null };
+}
+
+/**
+ * D10457 (#10457): the carrying value in integer minor units, under the same
+ * rule as `carryingValue`: null whenever that is null.
+ */
+export function carryingValueMinor(mark: ProjectMark | null | undefined): number | null {
+  if (carryingValue(mark).fmv == null || !mark) return null;
+  return mark.fmv_minor != null && Number.isInteger(mark.fmv_minor) ? mark.fmv_minor : null;
 }
 
 /** The sentences the API puts beside an unavailable carrying value. */
