@@ -11,14 +11,9 @@ a:hover{color:#7c3aed}
 .tb{height:52px;flex:none;display:flex;align-items:center;justify-content:space-between;padding:0 4px;background:var(--card);border-bottom:1px solid var(--hair)}
 .ib{width:44px;height:44px;border:0;background:transparent;display:grid;place-items:center;cursor:pointer;font-size:17px;color:var(--ink)}
 .bd{padding:16px;display:flex;flex-direction:column;gap:12px}
-.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:44px;padding:0 13px;border-radius:9px;font:700 12.5px 'Space Grotesk',sans-serif;border:1px solid var(--hair2);background:var(--card);color:var(--ink);cursor:pointer;text-decoration:none;white-space:nowrap;box-sizing:border-box}
-.btn.p{background:#7c3aed;border-color:#7c3aed;color:#fff}
-.btn.d{background:var(--neg);border-color:var(--neg);color:#fff}
-.btn.t{background:transparent;border-color:transparent;color:var(--vt);padding:0 6px}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:44px;padding:0 13px;border-radius:9px;font:700 12.5px 'Space Grotesk',sans-serif;border:1px solid var(--hair2);background:var(--card);color:var(--ink);cursor:pointer;text-decoration:none;white-space:nowrap;box-sizing:border-box}.btn.p{background:#7c3aed;border-color:#7c3aed;color:#fff}.btn.d{background:var(--neg);border-color:var(--neg);color:#fff}.btn.t{background:transparent;border-color:transparent;color:var(--vt);padding:0 6px}
 .card{background:var(--card);border:1px solid var(--hair);border-radius:12px;padding:12px 14px;display:flex;flex-direction:column;gap:4px}
-.tag{display:inline-flex;align-items:center;gap:5px;padding:1px 8px;border-radius:999px;font-size:11px;font-weight:700;border:1px solid var(--hair2);white-space:nowrap}
-.tag.k{background:var(--lav);border-color:var(--lavE);color:var(--vt)}
-.tag.am{background:var(--amBg);border-color:var(--amE);color:var(--amT)}
+.tag{display:inline-flex;align-items:center;gap:5px;padding:1px 8px;border-radius:999px;font-size:11px;font-weight:700;border:1px solid var(--hair2);white-space:nowrap}.tag.k{background:var(--lav);border-color:var(--lavE);color:var(--vt)}.tag.am{background:var(--amBg);border-color:var(--amE);color:var(--amT)}
 .nt{display:flex;gap:10px;align-items:flex-start;padding:11px 13px;border-radius:10px;font-size:12.5px;line-height:18px;border:1px solid var(--hair);background:var(--card)}
 .ic{flex:none;width:20px;height:20px;border-radius:50%;display:grid;place-items:center;font-size:11px;font-weight:800;background:var(--raised);border:1px solid var(--hair2)}
 .rs{flex:1;font-size:13px;line-height:18px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;margin:0}
@@ -43,17 +38,17 @@ a:hover{color:#7c3aed}
         <section aria-labelledby="p-op" style="display:flex;flex-direction:column;gap:8px;margin-top:2px">
           <div style="display:flex;justify-content:space-between;align-items:baseline"><h2 id="p-op" style="font-size:15px;font-weight:800;margin:0">Operators <span class="mo" style="color:var(--mu);font-weight:600">[2]</span></h2><span class="mo" style="font-size:11px;color:var(--mu)">grants in force now</span></div>
           <div class="card">
-            <div style="display:flex;flex-wrap:wrap;align-items:center;gap:6px"><b style="font-size:15px">[Sam Okafor]</b><span class="tag k">Operator</span><span class="tag am">⊘ Not an HQ admin</span></div>
+            <div style="display:flex;flex-wrap:wrap;align-items:center;gap:6px"><b style="font-size:15px">[Sam Okafor]</b><span class="tag k">Operator</span><span class="tag am">⊘ Not an HQ admin</span><span style="display:inline-flex;padding:1px 6px;border:1.5px dashed #7c3aed;border-radius:6px;color:var(--vt);font:700 10.5px 'Roboto Mono',monospace;white-space:nowrap">◇ #10158</span></div>
             <p class="gl">Granted <span class="mo">[3 Oct 2026]</span> by [Iris Chen]</p>
             <p style="font-size:12px;line-height:17px;color:var(--amT);margin:0">The desks refuse [Sam Okafor] until they are an active HQ admin again.</p>
             <div style="display:flex;align-items:flex-end;gap:6px"><p class="rs">[Runs the Thursday introductions queue with Tom. Knows the investor side of the network well and has handled most of the fund-to-founder requests since the summer; covers the queue when Tom is travelling.]</p><button type="button" class="btn t" aria-label="Show all of the reason for [Sam Okafor]'s operator access">Show all</button></div>
-            <button type="button" class="btn" style="width:100%;margin-top:4px">Revoke [Sam Okafor]'s operator access</button>
+            <button type="button" class="btn" style="width:100%;margin-top:4px" aria-label="Revoke [Sam Okafor]'s operator access">Revoke</button>
           </div>
           <div class="card">
             <div style="display:flex;flex-wrap:wrap;align-items:center;gap:6px"><b style="font-size:15px">[Tom Becker]</b><span class="tag k">Operator</span></div>
             <p class="gl">Granted <span class="mo">[12 Nov 2026]</span> by [Iris Chen]</p>
             <div style="display:flex;align-items:flex-end;gap:6px"><p class="rs">[Leads introductions for the founder cohort this quarter. Will triage new requests each morning, assign them, review targets and requesters, and decide what is sent; hands the queue back at the end of the cohort in February.]</p><button type="button" class="btn t" aria-label="Show all of the reason for [Tom Becker]'s operator access">Show all</button></div>
-            <button type="button" class="btn" style="width:100%;margin-top:4px">Revoke [Tom Becker]'s operator access</button>
+            <button type="button" class="btn" style="width:100%;margin-top:4px" aria-label="Revoke [Tom Becker]'s operator access">Revoke</button>
           </div>
         </section>
 
@@ -63,7 +58,7 @@ a:hover{color:#7c3aed}
             <div style="display:flex;flex-wrap:wrap;align-items:center;gap:6px"><b style="font-size:15px">[Tom Becker]</b><span class="tag k">Reviewer</span></div>
             <p class="gl">Granted <span class="mo">[20 Nov 2026]</span> by [Iris Chen]</p>
             <div style="display:flex;align-items:flex-end;gap:6px"><p class="rs">[Second pair of eyes on requester readiness while the reviewer desk is new. Checks each requester's standing and history before an introduction goes ahead, and writes the readiness note the operator reads.]</p><button type="button" class="btn t" aria-label="Show all of the reason for [Tom Becker]'s reviewer access">Show all</button></div>
-            <button type="button" class="btn" style="width:100%;margin-top:4px">Revoke [Tom Becker]'s reviewer access</button>
+            <button type="button" class="btn" style="width:100%;margin-top:4px" aria-label="Revoke [Tom Becker]'s reviewer access">Revoke</button>
           </div>
         </section>
       </main>
@@ -83,20 +78,20 @@ a:hover{color:#7c3aed}
           <div role="radiogroup" aria-label="Active HQ admins" style="margin-top:8px;background:var(--card);border:1px solid var(--hair);border-radius:10px;overflow:hidden">
             <label class="opt" style="border-top:0;background:var(--lav)"><input type="radio" name="g-who" checked style="width:18px;height:18px;margin:0"><b>[Priya Nair]</b></label>
             <label class="opt"><input type="radio" name="g-who" style="width:18px;height:18px;margin:0">[Iris Chen]<span class="tag" style="margin-left:auto">Super Admin</span></label>
-            <label class="opt" style="color:var(--mu)"><input type="radio" name="g-who" disabled style="width:18px;height:18px;margin:0">[Tom Becker]<span class="tag" style="margin-left:auto;color:var(--mu)">Already an operator</span></label>
+            <label class="opt" style="color:var(--mu)"><input type="radio" name="g-who" disabled style="width:18px;height:18px;margin:0">[Tom Becker]<span class="tag" style="margin-left:auto;color:var(--mu)">⊘ Already a reviewer</span></label>
           </div>
           <p class="gl" style="font-size:12px;margin-top:6px">Active HQ admins only. An inactive admin cannot be granted.</p>
         </div>
         <fieldset style="border:0;margin:0;padding:0">
           <legend class="lb">Kind</legend>
           <div style="background:var(--card);border:1px solid var(--hair);border-radius:10px;overflow:hidden">
-            <label class="opt" style="border-top:0;min-height:56px;background:var(--lav)"><input type="radio" name="g-kind" checked style="width:18px;height:18px;margin:0"><span><b>Operator</b><br><span class="gl">works introduction requests</span></span></label>
-            <label class="opt" style="min-height:56px"><input type="radio" name="g-kind" style="width:18px;height:18px;margin:0"><span><b>Reviewer</b><br><span class="gl">decides requester readiness</span></span></label>
+            <label class="opt" style="border-top:0;min-height:56px"><input type="radio" name="g-kind" style="width:18px;height:18px;margin:0"><span><b>Operator</b><br><span class="gl">works introduction requests</span></span></label>
+            <label class="opt" style="min-height:56px;background:var(--lav)"><input type="radio" name="g-kind" checked style="width:18px;height:18px;margin:0"><span><b>Reviewer</b><br><span class="gl">decides requester readiness</span></span></label>
           </div>
         </fieldset>
         <div>
           <label class="lb" for="g-rs">Reason <span style="font-weight:500;color:var(--mu)">· required</span></label>
-          <textarea id="g-rs" class="in" style="height:88px;padding:10px;resize:none;line-height:19px">[Joins the London introductions rota from January; covers Friday.]</textarea>
+          <textarea id="g-rs" class="in" style="height:88px;padding:10px;resize:none;line-height:19px">[Covers requester readiness while Tom Becker is away in December.]</textarea>
           <p class="mo" style="font-size:11.5px;color:var(--mu);margin:4px 0 0;text-align:right">[64] / 500</p>
         </div>
       </div>
@@ -114,8 +109,8 @@ a:hover{color:#7c3aed}
         <div class="card" style="padding:14px"><p style="font-size:15px;line-height:22px;margin:0"><b>[Tom Becker]</b> loses operator access now. Cases assigned to them stay assigned.</p></div>
         <div>
           <label class="lb" for="r-rs">Reason <span style="font-weight:500;color:var(--mu)">· required</span></label>
-          <textarea id="r-rs" class="in" style="height:88px;padding:10px;resize:none;line-height:19px">[Moves to the Lisbon licence team in January.]</textarea>
-          <p class="mo" style="font-size:11.5px;color:var(--mu);margin:4px 0 0;text-align:right">[44] / 500</p>
+          <textarea id="r-rs" class="in" style="height:88px;padding:10px;resize:none;line-height:19px">[Cohort ended. Tom hands the introductions queue back to Lena.]</textarea>
+          <p class="mo" style="font-size:11.5px;color:var(--mu);margin:4px 0 0;text-align:right">[61] / 500</p>
         </div>
         <div class="nt" style="background:var(--raised)"><span class="ic" aria-hidden="true">i</span><div>Next: <b>Confirm it's you</b>, when asked. Nobody is notified of a revoke.</div></div>
         <p class="gl">A lapsed holder's row is revoked the same way.</p>
@@ -166,7 +161,7 @@ a:hover{color:#7c3aed}
       <div class="tb"><button type="button" class="ib" aria-label="Open menu"><span aria-hidden="true">☰</span></button><b style="font-size:15px">Network access</b><button type="button" class="ib" aria-label="Ask Eadwyn"><span aria-hidden="true" style="display:grid;place-items:center;width:26px;height:26px;border-radius:7px;background:#7c3aed;color:#fff;font:800 12px 'Space Grotesk',sans-serif">E</span></button></div>
       <main class="bd">
         <h1 style="font-size:22px;font-weight:800;letter-spacing:-.02em;margin:0;line-height:28px">Network access</h1>
-        <button type="button" class="btn" disabled style="width:100%;background:var(--raised);color:var(--mu);cursor:not-allowed">+ Grant access</button>
+        <button type="button" class="btn" disabled style="width:100%;background:var(--raised);color:var(--mu);cursor:not-allowed">⊘ Grant access is off</button>
         <p class="gl" style="font-size:12px;margin-top:-6px">Off: who already holds a kind is unknown until the grants are read.</p>
         <div class="nt" role="alert" style="background:var(--negBg);border-color:var(--negE);flex-direction:column;gap:10px">
           <div style="display:flex;gap:10px"><span class="ic" aria-hidden="true" style="background:var(--neg);border-color:var(--neg);color:#fff">!</span><div><span class="tag" style="background:var(--negBg);border-color:var(--negE);color:var(--neg);margin-bottom:4px">! Unavailable</span><br><b>The grants could not be read just now.</b> Nothing was changed.</div></div>

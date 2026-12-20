@@ -2941,6 +2941,16 @@ Introductions (#7062):
 - **`Network Introductions Teammate Decision Page.dc.html`**, **`Network Introductions Teammate Decision · Boards.dc.html`**: 29 frames, keys NIT01 to NITH (D7066).
 
 None is built yet. People, companies, credits and dates are sample content. Owner questions on each issue are drawn as option A and marked ⚑; each decision lists what is frontend-only, what needs backend work and what waits on the owner.
+## Revised 2026-12-19 — Key-result editor, study reviewers and Network access (#8776, #7703, #10158)
+
+The improved 2026-12-19 revisions of three canvases landed on 2026-12-13, approved by the owner on 2026-12-19 in S01's session. Each keeps its folder, board ids and recorded owner answers; only the drawing changed (shells, wrapped figures, frame heights, dark boards).
+
+- **`build-roadmap-shortcut-key-results/`**: BLR09 to BLR09F (D8776-p5).
+- **`research-market-study-reviewers/`**: RST-26 to RST-27H (D7703-p5).
+- **`network-access/`**: NIE23 to NIE33 (D10158-p1).
+
+None is built yet. Names, figures and dates are sample content.
+
 ## Landed 2026-11-29 — Agent capacity: the Team engine card, requests for an agent, and HQ's team capacity ceilings (#7078)
 
 **Approved by the owner on 2026-11-29** (recorded on #7078, with the renumbering and option A for the ◇ values, #9454). Drawn on 2026-11-29 by slot S07 from the design prompt on #7078 (comment of 2026-11-27), continuing the landed `Agent Engine` (D1531, TM10 to TM19) and `HQ AI Agents` (D4137, SA0 to SA24) canvases with their shells, tokens and components copied verbatim. Two pairs, each a page plus its boards:
