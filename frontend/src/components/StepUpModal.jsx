@@ -1,4 +1,6 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
+import { createPortal } from 'react-dom';
+import { inertOutside, tabbable, tabTarget } from '../ui/lightboxFocus.js';
 import { ShieldCheck, X } from 'lucide-react';
 import { api } from '../lib/api';
 import { useEscapeClose } from './useEscapeClose';
@@ -9,7 +11,7 @@ import { useEscapeClose } from './useEscapeClose';
 // /auth/step-up, then resolves the original request via the event's done(true)
 // callback so the in-flight call is retried. Escape / cancel calls done(false)
 // which surfaces the original 403 to the caller.
-export default function StepUpModal({ phoneSheet = false }) {
+export default function StepUpModal({ phoneSheet = false, phoneFull = false }) {
   const [open, setOpen] = useState(false);
   const [ttl, setTtl] = useState(15);
   const [code, setCode] = useState('');
@@ -17,6 +19,7 @@ export default function StepUpModal({ phoneSheet = false }) {
   const [error, setError] = useState('');
   const doneRef = useRef(null);
   const inputRef = useRef(null);
+  const dialogRef = useRef(null);
 
   useEffect(() => {
     const onEvent = (e) => {
@@ -39,11 +42,25 @@ export default function StepUpModal({ phoneSheet = false }) {
   }, []);
 
   useEffect(() => {
-    if (open && inputRef.current) {
-      const t = setTimeout(() => { try { inputRef.current.focus(); } catch {} }, 50);
-      return () => clearTimeout(t);
-    }
+    if (!open || !dialogRef.current) return;
+    const opener = document.activeElement;
+    inputRef.current?.focus();
+    const restore = inertOutside(dialogRef.current, document.body);
+    return () => {
+      restore();
+      if (opener?.isConnected) opener.focus();
+    };
   }, [open]);
+
+  const trapTab = (event) => {
+    if (event.key !== 'Tab') return;
+    const dialog = dialogRef.current;
+    const controls = tabbable(dialog, document.activeElement);
+    const index = tabTarget(controls, document.activeElement, event.shiftKey);
+    if (index === null) return;
+    event.preventDefault();
+    (controls[index] ?? dialog).focus();
+  };
 
   const settle = useCallback((ok) => {
     const done = doneRef.current;
@@ -75,10 +92,10 @@ export default function StepUpModal({ phoneSheet = false }) {
 
   if (!open) return null;
 
-  return (
-    <div className={`fixed inset-0 z-[100] flex items-center justify-center bg-black/50 px-4${phoneSheet ? ' max-sm:items-end max-sm:px-0' : ''}`} data-phone={phoneSheet ? 'sheet' : undefined}
+  return createPortal(
+    <div ref={dialogRef} tabIndex={-1} onKeyDown={trapTab} className={`fixed inset-0 z-[100] flex items-center justify-center bg-black/50 px-4${phoneSheet ? ' max-sm:items-end max-sm:px-0' : phoneFull ? ' max-sm:px-0' : ''}`} data-phone={phoneSheet ? 'sheet' : phoneFull ? 'full' : undefined}
       role="dialog" aria-modal="true" aria-label="Confirm it's you">
-      <div className={`w-full max-w-sm rounded-2xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 shadow-xl p-6${phoneSheet ? ' max-sm:max-w-none max-sm:rounded-b-none max-sm:max-h-[92dvh] max-sm:overflow-y-auto' : ''}`}>
+      <div className={`w-full max-w-sm rounded-2xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 shadow-xl p-6${phoneSheet ? ' max-sm:max-w-none max-sm:rounded-b-none max-sm:max-h-[92dvh] max-sm:overflow-y-auto' : phoneFull ? ' max-sm:h-dvh max-sm:max-w-none max-sm:overflow-y-auto max-sm:rounded-none' : ''}`}>
         <div className="flex items-start justify-between mb-4">
           <div className="flex items-center gap-2">
             <div className="h-9 w-9 rounded-lg bg-violet-100 dark:bg-violet-900/40 flex items-center justify-center">
@@ -90,7 +107,7 @@ export default function StepUpModal({ phoneSheet = false }) {
             </div>
           </div>
           <button onClick={cancel} disabled={busy}
-            className="text-gray-400 hover:text-gray-600 dark:hover:text-gray-200 disabled:opacity-40" aria-label="Cancel">
+            className="max-sm:min-h-11 max-sm:min-w-11 max-sm:grid max-sm:place-items-center text-gray-400 hover:text-gray-600 dark:hover:text-gray-200 disabled:opacity-40" aria-label="Cancel">
             <X size={18} />
           </button>
         </div>
@@ -112,6 +129,7 @@ export default function StepUpModal({ phoneSheet = false }) {
           autoComplete="one-time-code"
           onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
           onKeyDown={(e) => e.key === 'Enter' && submit()}
+          aria-label="Authenticator code"
           placeholder="000000"
           maxLength={6}
           className="w-full bg-gray-50 dark:bg-gray-800 border border-gray-300 dark:border-gray-600 rounded-lg px-4 py-2.5 text-2xl text-center tracking-[0.5em] font-mono text-gray-900 dark:text-gray-100"
@@ -119,11 +137,11 @@ export default function StepUpModal({ phoneSheet = false }) {
 
         <div className="flex gap-2 mt-4">
           <button onClick={cancel} disabled={busy}
-            className="flex-1 rounded-lg border border-gray-300 dark:border-gray-600 py-2 text-sm font-medium text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-800 disabled:opacity-50">
+            className="flex-1 max-sm:min-h-11 rounded-lg border border-gray-300 dark:border-gray-600 py-2 text-sm font-medium text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-800 disabled:opacity-50">
             Cancel
           </button>
           <button onClick={submit} disabled={busy || code.length !== 6}
-            className="flex-1 rounded-lg bg-violet-600 hover:bg-violet-700 disabled:opacity-50 py-2 text-sm font-medium text-white">
+            className="flex-1 max-sm:min-h-11 rounded-lg bg-violet-600 hover:bg-violet-700 disabled:opacity-50 py-2 text-sm font-medium text-white">
             {busy ? 'Verifying…' : 'Confirm'}
           </button>
         </div>
@@ -132,6 +150,6 @@ export default function StepUpModal({ phoneSheet = false }) {
           Keeps you signed in — only confirms this one action. Lasts ~{ttl} minutes.
         </p>
       </div>
-    </div>
+    </div>, document.body
   );
 }
