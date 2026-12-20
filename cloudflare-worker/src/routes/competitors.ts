@@ -36,6 +36,7 @@ import { fetchPage } from '../services/webFetch';
 import { linkCandidatesToDirectory, hostOf } from '../services/competitorDirectoryLink';
 import { refuse } from '../util/refusal';
 import { COMPANY_REVIEW_REASONS, NO_COMPANY_REVIEW, REACHABLE_COMPANIES } from '../services/researchCompanyRead';
+import { admitsCompanies, companyFieldsFor, refuseCompanies } from '../services/researchCompanyReadAccess';
 import type { Context } from 'hono';
 
 const competitors = new Hono<{ Bindings: Env }>();
@@ -111,6 +112,16 @@ function subjectRead(uid: string, x: Record<string, any> | undefined): SubjectRe
     return { uid, state: 'withdrawn', row: null, reason: (code && COMPANY_REVIEW_REASONS[code]) || NO_COMPANY_REVIEW };
   }
   return { uid, state: 'removed', row: null, reason: null };
+}
+
+/**
+ * D7824 (analysis, Q2 A and Q3 A): the directory fields of an analysis answer. An account the Companies rule does not
+ * admit keeps opening its own analyses with what it saved, and gets none of these: no directory link on a candidate,
+ * no subject uid, and no fresh subject name or state. Each is left out and named in `withheld`.
+ */
+export const ANALYSIS_DIRECTORY_KEYS = ['directory_uid', 'directory_match', 'subject_uid', 'subject_name', 'subject_state', 'subject_names'] as const;
+function forViewer<T extends Record<string, unknown> | null>(user: Parameters<typeof admitsCompanies>[0], body: T): T {
+  return body === null ? body : (companyFieldsFor(user, body as Record<string, unknown>, ANALYSIS_DIRECTORY_KEYS) as T);
 }
 
 /** Reads these uids' subjects in one statement. Errors propagate: each caller says `unreadable`. */
@@ -642,6 +653,8 @@ competitors.post('/analyze', async (c) => {
 
   // D7175: the subject company, read from the directory, rides in the inputs
   // (so a re-run keeps it out of the candidates) and on its own column.
+  // D7824 (Q2 A): a directory subject is for an account the Companies rule admits; anyone else runs on typed names.
+  if (body.subject_uid != null && body.subject_uid !== '' && !admitsCompanies(user)) return refuseCompanies(c);
   const found = await subjectFor(c.env, body.subject_uid);
   if ('refusal' in found) {
     return c.json({ error: found.refusal.error, message: found.refusal.message }, found.refusal.status);
@@ -663,7 +676,7 @@ competitors.post('/analyze', async (c) => {
     await persistResult(c.env, id, result);
     await sql`UPDATE competitor_analyses SET status = 'complete', updated_at = ${nowIso()} WHERE id = ${id}`;
     const full = await loadAnalysis(c.env, user.id, id);
-    return c.json(full);
+    return c.json(forViewer(user, full));
   } catch (e) {
     await sql`UPDATE competitor_analyses SET status = 'error', updated_at = ${nowIso()} WHERE id = ${id}`;
     console.error('[competitors] analyze failed:', (e as Error).message);
@@ -680,8 +693,10 @@ competitors.get('/', async (c) => {
     FROM competitor_analyses WHERE user_id = ${user.id} ORDER BY updated_at DESC LIMIT 100`;
   // D7175: each row's subject and evidence status. A failed directory read
   // leaves the subject's name null and says so; it never hides the list.
-  const [evidence, names] = await Promise.all([listEvidence(c.env, rows), subjectNames(c.env, rows)]);
-  return c.json({
+  // D7824: the subjects' fresh names are read only for an account the Companies rule admits.
+  const admitted = admitsCompanies(user);
+  const [evidence, names] = await Promise.all([listEvidence(c.env, rows), admitted ? subjectNames(c.env, rows) : Promise.resolve(null)]);
+  return c.json(forViewer(user, {
     analyses: rows.map((r) => ({
       ...r,
       subject_name: r.subject_uid ? (names?.get(String(r.subject_uid))?.row?.name ?? null) : null,
@@ -689,7 +704,7 @@ competitors.get('/', async (c) => {
       evidence: evidence.get(String(r.id)) ?? null,
     })),
     subject_names: names ? 'ok' : 'unreadable',
-  });
+  }));
 });
 
 // GET /api/competitors/:id — full analysis.
@@ -698,7 +713,7 @@ competitors.get('/:id', async (c) => {
   await ensureCompetitorSchema(c.env);
   const full = await loadAnalysis(c.env, user.id, c.req.param('id'));
   if (!full) return c.json({ error: 'not_found' }, 404);
-  return c.json(full);
+  return c.json(forViewer(user, full));
 });
 
 // PATCH /api/competitors/:id — save edits (title, output, candidate set).
@@ -748,7 +763,7 @@ competitors.patch('/:id', async (c) => {
   }
 
   const full = await loadAnalysis(c.env, user.id, id);
-  return c.json(full);
+  return c.json(forViewer(user, full));
 });
 
 // POST /api/competitors/:id/candidates — add a manual competitor.
@@ -782,7 +797,7 @@ competitors.post('/:id/candidates', async (c) => {
     crawl: !!body.crawl,
   }, railFor(c, { page: COMPANIES_PAGE, option: COMPANIES_OPTIONS.candidate }, analysisRecord(id)));
   const full = await loadAnalysis(c.env, user.id, id);
-  return c.json(full);
+  return c.json(forViewer(user, full));
 });
 
 // DELETE /api/competitors/:id/candidates/:cid — remove a competitor.
@@ -799,7 +814,7 @@ competitors.delete('/:id/candidates/:cid', async (c) => {
   await sql`DELETE FROM competitor_signals WHERE analysis_id = ${id} AND candidate_id = ${cid}`;
   await sql`UPDATE competitor_analyses SET edited = 1, updated_at = ${nowIso()} WHERE id = ${id}`;
   const full = await loadAnalysis(c.env, user.id, id);
-  return c.json(full);
+  return c.json(forViewer(user, full));
 });
 
 // PATCH /api/competitors/:id/candidates/:cid — the company page's own edits.
@@ -833,7 +848,7 @@ competitors.patch('/:id/candidates/:cid', async (c) => {
   ]);
 
   const full = await loadAnalysis(c.env, user.id, id);
-  return c.json(full);
+  return c.json(forViewer(user, full));
 });
 
 // POST /api/competitors/:id/candidates/:cid/sources — one public GET, recorded
@@ -865,7 +880,7 @@ competitors.post('/:id/candidates/:cid/sources', async (c) => {
     await sql`UPDATE competitor_analyses SET edited = 1, updated_at = ${nowIso()} WHERE id = ${id}`;
   }
   const full = await loadAnalysis(c.env, user.id, id);
-  return c.json(full);
+  return c.json(forViewer(user, full));
 });
 
 // POST /api/competitors/:id/candidates/:cid/crawl — the site already on the
@@ -910,7 +925,7 @@ competitors.post('/:id/candidates/:cid/crawl', async (c) => {
   }
   await sql`UPDATE competitor_analyses SET edited = 1, updated_at = ${nowIso()} WHERE id = ${id}`;
   const full = await loadAnalysis(c.env, user.id, id);
-  return c.json(full);
+  return c.json(forViewer(user, full));
 });
 
 // POST /api/competitors/:id/rerun — run discovery again and return a PROPOSAL.
@@ -1061,7 +1076,7 @@ competitors.post('/:id/rerun/apply', async (c) => {
     stmts.push(db.prepare('DELETE FROM competitor_rerun_proposals WHERE analysis_id = ?').bind(id));
     await db.batch(stmts);
     const full = await loadAnalysis(c.env, user.id, id);
-    return c.json({ ...full, applied: { added: added.length, removed: removed.length, rewritten: fields.length, version: claim.version } });
+    return c.json(forViewer(user, { ...full, applied: { added: added.length, removed: removed.length, rewritten: fields.length, version: claim.version } }));
   } catch (e) {
     await releaseVersion(c.env, id, claim.version);
     return refuse(c, 503, {
@@ -1110,7 +1125,7 @@ competitors.post('/:id/refresh', async (c) => {
     if (stmts.length) await db.batch(stmts);
     const full = await loadAnalysis(c.env, user.id, id);
     const fetched = results.filter((r) => r.ok).length;
-    return c.json({ ...full, refresh: { at, checked: results.length, fetched, not_fetched: results.length - fetched, results } });
+    return c.json(forViewer(user, { ...full, refresh: { at, checked: results.length, fetched, not_fetched: results.length - fetched, results } }));
   } catch (e) {
     return refuse(c, 503, {
       code: 'refresh_failed',
@@ -1159,10 +1174,16 @@ competitors.get('/:id/export', async (c) => {
   const versionHeader = { 'X-Analysis-Version': String(full.version ?? loaded.version) };
   const format = (c.req.query('format') || 'json').toLowerCase();
   // D7175: the export names the subject as the directory records it now.
-  const subject = await exportSubject(c.env, full);
+  // D7824: for an account the Companies rule does not admit the subject is not read; it is withheld.
+  const admitted = admitsCompanies(user);
+  const subject: ExportSubject = admitted ? await exportSubject(c.env, full) : (full.subject_uid ? WITHHELD_SUBJECT : null);
   if (format === 'md' || format === 'markdown') {
-    const md = renderMarkdown(full, subject);
+    const md = renderMarkdown(admitted ? full : (forViewer(user, full) as Record<string, unknown>), subject);
     return new Response(md, { headers: { 'content-type': 'text/markdown; charset=utf-8', ...versionHeader } });
+  }
+  if (!admitted) {
+    const body = forViewer(user, full) as Record<string, unknown>;
+    return c.json({ ...body, withheld: [...(body.withheld as string[]), ...(full.subject_uid ? ['subject'] : [])] }, 200, versionHeader);
   }
   return c.json({ ...full, subject }, 200, versionHeader);
 });
@@ -1203,8 +1224,11 @@ async function recordAtVersion(
 type ExportSubject = {
   uid: string; name: string | null; website: string | null; website_verified_at: string | null;
   // D7823: 'held' and 'withdrawn' join main's three; `reason` is the review ledger's sentence for those two.
-  read: 'ok' | 'held' | 'withdrawn' | 'not_found' | 'unreadable'; reason?: string | null;
+  read: 'ok' | 'held' | 'withdrawn' | 'not_found' | 'unreadable' | 'withheld'; reason?: string | null;
 } | null;
+
+/** D7824: the Markdown export's subject for an account the Companies rule does not admit: not read, and said so. */
+const WITHHELD_SUBJECT: ExportSubject = { uid: '', name: null, website: null, website_verified_at: null, read: 'withheld' };
 
 async function exportSubject(env: Env, full: Record<string, unknown>): Promise<ExportSubject> {
   const uid = typeof full.subject_uid === 'string' && full.subject_uid ? full.subject_uid : null;
@@ -1229,6 +1253,7 @@ const EVIDENCE_WORDS: Record<string, string> = {
 export function subjectAndEvidenceLines(subject: ExportSubject, evidence: Evidence | null, status: unknown): string[] {
   const lines: string[] = [];
   if (!subject) lines.push('Subject: None · custom market');
+  else if (subject.read === 'withheld') lines.push('Subject: withheld · Companies is open to Founder and Advisor licences');
   else if (subject.read === 'withdrawn') lines.push(`Subject: ${subject.uid} · the company record has been withdrawn from the directory · ${subject.reason}`);
   else if (subject.read === 'not_found' || subject.read === 'unreadable') lines.push(`Subject: ${subject.uid} · the company record ${subject.read === 'not_found' ? 'is not in the directory' : 'could not be read'}`);
   else {

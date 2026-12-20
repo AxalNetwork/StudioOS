@@ -1,0 +1,189 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Perks · phone flow</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:var(--vt)}a:hover{color:var(--ink)}
+.r{--bg:#f4f3f7;--card:#fff;--raised:#f8f7fb;--ink:#18181b;--mu:#625d6b;--hair:#ececf1;--hair2:#d6d3df;--vt:#6d28d9;--lav:#f4f0fe;--lavE:#ddd2fb;--pos:#047857;--posBg:#ecfdf5;--posE:#a7f3d0;--neg:#b91c1c;--negBg:#fef2f2;--negE:#fecaca;--amT:#92400e;--amBg:#fffbeb;--amE:#fcd34d;--amD:#d97706;--skel:#ececf1;--scrim:rgba(24,24,27,.42);font:13px/1.45 'Space Grotesk',system-ui,sans-serif;color:var(--ink);background:var(--bg);box-sizing:border-box;overflow:hidden;position:relative}
+.r.dk{--bg:#121117;--card:#1b1a22;--raised:#22212b;--ink:#f4f3f7;--mu:#aaa4b6;--hair:#2e2c38;--hair2:#3d3a49;--vt:#c4b5fd;--lav:#2a2440;--lavE:#4c3d80;--pos:#34d399;--posBg:#0f2a22;--posE:#1f5c47;--neg:#f87171;--negBg:#2e1416;--negE:#6b2a2e;--amT:#fbbf24;--amBg:#2b2210;--amE:#7a5a14;--amD:#f59e0b;--skel:#2e2c38;--scrim:rgba(0,0,0,.62)}
+.r *{box-sizing:border-box}.mo{font-family:'Roboto Mono',monospace;font-variant-numeric:tabular-nums}.mu{color:var(--mu)}.nw{white-space:nowrap}.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}input::placeholder,textarea::placeholder{color:var(--mu)}
+.eye{font:700 10.5px 'Roboto Mono',monospace;letter-spacing:.08em;text-transform:uppercase;color:var(--mu)}.card{background:var(--card);border:1px solid var(--hair);border-radius:12px}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:32px;padding:0 13px;border-radius:9px;border:1px solid var(--hair2);background:var(--card);color:var(--ink);font:700 12.5px 'Space Grotesk',sans-serif;text-decoration:none;cursor:pointer;white-space:nowrap}
+.btn.p{background:#7c3aed;border-color:#7c3aed;color:#fff}.btn.off{background:var(--raised);border:1.5px dashed var(--hair2);color:var(--mu);cursor:not-allowed}.btn.ph{min-height:44px}
+.tg{display:inline-flex;align-items:center;gap:5px;padding:1px 8px;border-radius:999px;font-size:11px;font-weight:700;border:1px solid var(--hair2);white-space:nowrap;color:var(--ink);background:var(--raised)}
+.tg.ok{color:var(--pos);background:var(--posBg);border-color:var(--posE)}.tg.ac{color:var(--vt);background:var(--lav);border-color:var(--lavE)}.tg.el{color:var(--vt);background:transparent;border:1.5px solid var(--vt)}.tg.nr{background:transparent;color:var(--mu);border:1px dashed var(--mu);font-style:italic}.tg.uk{background:transparent;border:1.5px dotted var(--ink)}
+.tg.bad{color:var(--neg);background:var(--negBg);border:1.5px solid var(--neg)}.tg.ua{color:var(--neg);background:var(--negBg);border-color:var(--negE)}.tg.ur{color:var(--neg);background:transparent;border:3px double var(--neg)}.tg.dn{border:1.5px solid var(--ink)}.tg.am{color:var(--amT);background:var(--amBg);border:1.5px dashed var(--amD)}.tg.zr{border:1px solid var(--ink);background:var(--card)}
+.nt{display:flex;gap:10px;align-items:flex-start;padding:11px 13px;border-radius:10px;font-size:12.5px;border:1px solid var(--hair);background:var(--raised)}.nt .ic{width:20px;height:20px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-weight:800;font-size:11px;flex:none;border:1.5px solid currentColor}
+.nt.am{background:var(--amBg);border-color:var(--amE);color:var(--amT)}.nt.rd{background:var(--negBg);border-color:var(--negE);color:var(--neg)}.nt.gr{background:var(--posBg);border-color:var(--posE);color:var(--pos)}
+.mk{font:700 10.5px 'Roboto Mono',monospace;color:var(--vt);border:1.5px dashed var(--vt);border-radius:6px;padding:1px 6px;white-space:nowrap}.fq{font:700 10.5px 'Roboto Mono',monospace;color:var(--amT);background:var(--amBg);border:1.5px solid var(--amD);border-radius:6px;padding:1px 6px;white-space:nowrap}
+.fr{width:390px;height:844px;border-radius:28px;border:1px solid var(--hair2);background:var(--bg);overflow:hidden;position:relative;display:flex;flex-direction:column}.tb{height:52px;flex:none;display:flex;align-items:center;justify-content:space-between;padding:0 4px;background:var(--card);border-bottom:1px solid var(--hair)}.ib{width:44px;height:44px;border:0;background:transparent;color:var(--ink);font:800 15px 'Space Grotesk',sans-serif;cursor:pointer;border-radius:10px}
+.tabs a{display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:0 12px;margin-bottom:-1px;color:var(--mu);text-decoration:none;font-weight:700;font-size:13px;border-bottom:2px solid transparent}.tabs a[aria-current]{color:var(--vt);border-bottom-color:var(--vt)}
+</style>
+</helmet>
+<div class="{{th}}" style="width:3480px;height:960px;padding:40px;display:flex;gap:40px">
+
+<div style="display:flex;flex-direction:column;gap:8px"><span class="eye">P1 · Marketplace</span>
+<div class="fr" id="p1">
+<div class="tb"><button type="button" class="ib" aria-label="Open menu">☰</button><b style="font-size:15px">Perks</b><button type="button" class="ib" aria-label="Ask Eadwyn" style="color:var(--vt)">E</button></div>
+<div style="padding:12px 16px 16px;display:flex;flex-direction:column;gap:10px">
+<nav aria-label="Perks" class="tabs" style="display:flex;border-bottom:1px solid var(--hair)"><a href="#p1" aria-current="page">Marketplace</a><a href="#p4">My perks</a></nav>
+<div role="group" aria-label="Show" style="display:flex;gap:6px;overflow-x:auto"><button type="button" class="btn ph" aria-pressed="true" style="background:var(--lav);border-color:var(--lavE);color:var(--vt)">Everything</button><button type="button" class="btn ph" aria-pressed="false">What I can claim</button><button type="button" class="btn ph" aria-pressed="false">No credits needed</button></div>
+<span class="mu" style="font-size:12px"><span class="mo">[1,200]</span> perk credits, separate from provider credits · 1 offer hidden: terms expired <span class="mo nw">[2026-12-10]</span></span>
+<div class="card" style="padding:12px 14px"><span class="eye">Available credit · eligible, not used</span><div><b class="mo" style="font-size:22px">[$3,300]</b> <span class="mu">2 activated offers</span></div><div class="mu" style="font-size:12px">Nominal headline <span class="mo">[$6,500]</span>. Not cash; never added to cash, revenue or runway.</div></div>
+<div class="card" style="padding:12px 14px"><span class="eye">Realized savings · verified</span><div style="display:flex;gap:8px;align-items:center"><b class="mo" style="font-size:22px">[$900]</b><span class="tg uk"><span aria-hidden="true">?</span>1 Unknown</span></div><div class="mu" style="font-size:12px">Actual avoided expense, verified.</div></div>
+<article class="card" style="padding:12px 14px;display:flex;flex-direction:column;gap:6px"><div style="display:flex;justify-content:space-between"><span class="eye">[Provider H]</span><span class="tg el"><span aria-hidden="true">◎</span>Eligible · 6 of 6</span></div><b style="font-size:15px">[Design tool credits]</b><span class="mo" style="font-size:12.5px">[$2,000] <span class="mu">nominal · eligible</span> [$2,000]</span><span class="mu" style="font-size:12px">Terms v2 · verified <span class="mo">[2026-12-05]</span></span><a href="#p2" class="btn p ph">Check eligibility and activate</a></article>
+<article class="card" style="padding:12px 14px;display:flex;flex-direction:column;gap:6px"><div style="display:flex;justify-content:space-between"><span class="eye">[Provider B]</span><span class="tg bad"><span aria-hidden="true">✕</span>Not eligible · region</span></div><b style="font-size:15px">[Analytics plan]</b><span id="p1b" class="mu" style="font-size:12px">Terms v2 exclude [Region X], where [Venture A] is registered.</span><button type="button" class="btn off ph" disabled="disabled" aria-describedby="p1b">Activate</button></article>
+<button type="button" class="btn ph">4 more offers</button>
+</div>
+</div></div>
+
+<div style="display:flex;flex-direction:column;gap:8px"><span class="eye">P2 · Eligibility and dated terms</span>
+<div class="fr" id="p2">
+<div class="tb"><a href="#p1" class="ib" aria-label="Back to Marketplace" style="display:inline-flex;align-items:center;justify-content:center;text-decoration:none">‹</a><b style="font-size:15px">[Design tool credits]</b><button type="button" class="ib" aria-label="Ask Eadwyn" style="color:var(--vt)">E</button></div>
+<div style="padding:12px 16px;display:flex;flex-direction:column;gap:10px;flex:1">
+<div style="display:flex;justify-content:space-between;align-items:center"><span class="eye">[Provider H]</span><span class="tg el"><span aria-hidden="true">◎</span>Eligible · 6 of 6</span></div>
+<section class="card" aria-label="Eligibility checklist" style="padding:4px 14px">
+<div style="display:flex;justify-content:space-between;align-items:center;min-height:42px;border-bottom:1px solid var(--hair)"><span><b>Region</b> <span class="mu">[Region Y]</span></span><span class="tg ok"><span aria-hidden="true">✓</span>Met</span></div>
+<div style="display:flex;justify-content:space-between;align-items:center;min-height:42px;border-bottom:1px solid var(--hair)"><span><b>Plan</b> <span class="mu">[Growth]</span></span><span class="tg ok"><span aria-hidden="true">✓</span>Met</span></div>
+<div style="display:flex;justify-content:space-between;align-items:center;min-height:42px;border-bottom:1px solid var(--hair)"><span><b>Stage</b> <span class="mu">[Seed]</span></span><span class="tg ok"><span aria-hidden="true">✓</span>Met</span></div>
+<div style="display:flex;justify-content:space-between;align-items:center;min-height:42px;border-bottom:1px solid var(--hair)"><span><b>Redeemed before</b> <span class="mu">no</span></span><span class="tg ok"><span aria-hidden="true">✓</span>Met</span></div>
+<div style="display:flex;justify-content:space-between;align-items:center;min-height:42px;border-bottom:1px solid var(--hair)"><span><b>Usage window</b> <span class="mu">[12 months]</span></span><span class="tg ok"><span aria-hidden="true">✓</span>Met</span></div>
+<label style="display:flex;gap:10px;align-items:center;min-height:48px;font-size:12.5px"><input type="checkbox" checked="checked" style="accent-color:#7c3aed;width:20px;height:20px"> No paid [Provider H] account</label>
+</section>
+<section class="card" aria-label="Dated terms" style="padding:12px 14px;display:flex;flex-direction:column;gap:4px"><div style="display:flex;justify-content:space-between"><b>Terms v2</b><span class="tg ok"><span aria-hidden="true">✓</span>Verified</span></div><span class="mu" style="font-size:12px"><span class="mo">[2026-12-05]</span> by [Reviewer A] · source [Provider H terms page]</span><span class="mu" style="font-size:12px">Cap <span class="mo">[$2,000]</span> · until <span class="mo">[2027-03-31]</span></span></section>
+<section class="card" aria-label="Value" style="padding:12px 14px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px"><div><span class="eye">Nominal</span><div class="mo"><b>[$2,000]</b></div></div><div><span class="eye">Eligible</span><div class="mo"><b>[$2,000]</b></div></div><div><span class="eye">Verified use</span><div><span class="tg nr"><span aria-hidden="true">○</span>Not recorded</span></div></div><div><span class="eye">Avoided</span><div><span class="tg nr"><span aria-hidden="true">○</span>Not recorded</span></div></div></section>
+</div>
+<div style="padding:12px 16px;border-top:1px solid var(--hair);background:var(--card)"><a href="#p3" class="btn p ph" style="width:100%">Activate offer</a></div>
+</div></div>
+
+<div style="display:flex;flex-direction:column;gap:8px"><span class="eye">P3 · Activation steps</span>
+<div class="fr" id="p3">
+<div class="tb"><a href="#p2" class="ib" aria-label="Back to offer" style="display:inline-flex;align-items:center;justify-content:center;text-decoration:none">‹</a><b style="font-size:15px">Activation</b><button type="button" class="ib" aria-label="Ask Eadwyn" style="color:var(--vt)">E</button></div>
+<div style="padding:12px 16px 16px;display:flex;flex-direction:column;gap:10px">
+<div class="nt gr" role="status" style="padding:9px 11px"><span class="ic" aria-hidden="true">✓</span><div><b>Activated <span class="mo nw">[2026-12-18 10:42]</span> under terms v2.</b> Claim <span class="mo">[CLM-H-0001]</span>. Activated is not verified: nothing counts as savings yet.</div></div>
+<section class="card" aria-label="Where this claim stands" style="padding:10px 14px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px"><span class="tg el" style="justify-self:start"><span aria-hidden="true">◎</span>Eligible · 6 of 6</span><span class="tg ac" style="justify-self:start"><span aria-hidden="true">◐</span>Activated · now</span><span class="tg nr" style="justify-self:start"><span aria-hidden="true">○</span>Use not confirmed</span><span class="tg nr" style="justify-self:start"><span aria-hidden="true">○</span>Not verified</span></section>
+<section class="card" aria-labelledby="p3h" style="padding:10px 14px 4px">
+<h2 id="p3h" style="margin:0;font-size:14px;font-weight:800">Activation steps</h2>
+<ol style="margin:0;padding:0;list-style:none">
+<li style="display:flex;flex-direction:column;gap:8px;padding:10px 0;border-bottom:1px solid var(--hair)"><div style="display:flex;gap:10px;align-items:flex-start"><span class="mo" aria-hidden="true" style="width:26px;height:26px;flex:none;border-radius:50%;border:1.5px solid var(--pos);color:var(--pos);display:inline-flex;align-items:center;justify-content:center;font-weight:700">✓</span><div><b>Copy your code</b> <span class="mu" style="font-size:12px">· done</span><div class="mu" style="font-size:12px">Code <span class="mo">[H-CODE-0001]</span>, issued once to [Venture A].</div></div></div><button type="button" class="btn ph">Copy code</button></li>
+<li style="display:flex;flex-direction:column;gap:8px;padding:10px 0;border-bottom:1px solid var(--hair)"><div style="display:flex;gap:10px;align-items:flex-start"><span class="mo" aria-hidden="true" style="width:26px;height:26px;flex:none;border-radius:50%;border:1.5px solid var(--vt);color:var(--vt);display:inline-flex;align-items:center;justify-content:center;font-weight:700">2</span><div><b>Apply it with [Provider H] before <span class="mo nw">[2027-03-31]</span></b><div class="mu" style="font-size:12px">Use the account [Venture A] signs up with. Terms v2 exclude an existing paid account.</div></div></div><button type="button" class="btn ph">Copy [Provider H] link</button></li>
+<li style="display:flex;flex-direction:column;gap:8px;padding:10px 0;border-bottom:1px solid var(--hair)"><div style="display:flex;gap:10px;align-items:flex-start"><span class="mo" aria-hidden="true" style="width:26px;height:26px;flex:none;border-radius:50%;border:1.5px solid var(--mu);color:var(--mu);display:inline-flex;align-items:center;justify-content:center;font-weight:700">3</span><div><b>Use the credits within [12 months]</b><div class="mu" style="font-size:12px">Window <span class="mo nw">[2026-12-18 – 2027-12-17]</span>, up to the eligible <span class="mo">[$2,000]</span>.</div></div></div></li>
+<li style="display:flex;flex-direction:column;gap:8px;padding:10px 0"><div style="display:flex;gap:10px;align-items:flex-start"><span class="mo" aria-hidden="true" style="width:26px;height:26px;flex:none;border-radius:50%;border:1.5px solid var(--mu);color:var(--mu);display:inline-flex;align-items:center;justify-content:center;font-weight:700">4</span><div><b>Confirm usage here</b><div class="mu" style="font-size:12px">Say what you used and what you would otherwise have paid, or that you do not know. A reviewer verifies it.</div></div></div><a href="#p5" class="btn p ph">Confirm usage</a></li>
+</ol>
+</section>
+</div>
+</div></div>
+
+<div style="display:flex;flex-direction:column;gap:8px"><span class="eye">P4 · My perks · four figures</span>
+<div class="fr" id="p4">
+<div class="tb"><button type="button" class="ib" aria-label="Open menu">☰</button><b style="font-size:15px">Perks</b><button type="button" class="ib" aria-label="Ask Eadwyn" style="color:var(--vt)">E</button></div>
+<div style="padding:12px 16px 16px;display:flex;flex-direction:column;gap:10px">
+<nav aria-label="Perks" class="tabs" style="display:flex;border-bottom:1px solid var(--hair)"><a href="#p1">Marketplace</a><a href="#p4" aria-current="page">My perks</a></nav>
+<article class="card" style="padding:12px 14px;display:flex;flex-direction:column;gap:8px"><div style="display:flex;justify-content:space-between"><b>[Cloud credits] · [Provider A]</b><span class="tg ok"><span aria-hidden="true">✓</span>Verified · partial</span></div><span class="mu" style="font-size:12px">Terms v3 · from <span class="mo">[2026-11-04]</span></span>
+<dl style="margin:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px"><div><dt class="eye">Nominal</dt><dd class="mo" style="margin:0">[$5,000]</dd></div><div><dt class="eye">Eligible</dt><dd class="mo" style="margin:0">[$3,000]</dd></div><div><dt class="eye">Verified use</dt><dd class="mo" style="margin:0"><b>[$1,200]</b></dd></div><div><dt class="eye">Avoided</dt><dd class="mo" style="margin:0"><b>[$900]</b></dd></div></dl>
+<a href="#p6" class="btn ph">Request a correction</a></article>
+<article class="card" style="padding:12px 14px;display:flex;flex-direction:column;gap:8px"><div style="display:flex;justify-content:space-between"><b>[CRM seats] · [Provider E]</b><span class="tg ac"><span aria-hidden="true">◐</span>Activated</span></div><span class="mu" style="font-size:12px">Terms v1 · from <span class="mo">[2026-12-02]</span></span>
+<dl style="margin:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px"><div><dt class="eye">Nominal</dt><dd class="mo" style="margin:0">[$1,500]</dd></div><div><dt class="eye">Eligible</dt><dd class="mo" style="margin:0">[$1,500]</dd></div><div><dt class="eye">Verified use</dt><dd style="margin:0"><span class="tg nr"><span aria-hidden="true">○</span>Not verified</span><div class="mu mo" style="font-size:11px">reported [$0]</div></dd></div><div><dt class="eye">Avoided</dt><dd style="margin:0"><span class="tg uk"><span aria-hidden="true">?</span>Unknown</span></dd></div></dl>
+<a href="#p5" class="btn p ph">Confirm usage</a></article>
+<article class="card" style="padding:12px 14px;display:flex;flex-direction:column;gap:8px"><div style="display:flex;justify-content:space-between"><b>[Design tool credits] · [Provider H]</b><span class="tg ac"><span aria-hidden="true">◐</span>Activated</span></div>
+<dl style="margin:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px"><div><dt class="eye">Nominal</dt><dd class="mo" style="margin:0">[$2,000]</dd></div><div><dt class="eye">Eligible</dt><dd class="mo" style="margin:0">[$2,000]</dd></div><div><dt class="eye">Verified use</dt><dd style="margin:0"><span class="tg nr"><span aria-hidden="true">○</span>Not recorded</span></dd></div><div><dt class="eye">Avoided</dt><dd style="margin:0"><span class="tg nr"><span aria-hidden="true">○</span>Not recorded</span></dd></div></dl>
+<a href="#p3" class="btn ph">Activation steps</a></article>
+<p class="mu" style="margin:0;font-size:12px">Each figure stands alone. Not cash; never added to cash, revenue or runway.</p>
+</div>
+</div></div>
+
+<div style="display:flex;flex-direction:column;gap:8px"><span class="eye">P5 · Confirm usage</span>
+<div class="fr" id="p5">
+<div class="tb"><a href="#p4" class="ib" aria-label="Back to My perks" style="display:inline-flex;align-items:center;justify-content:center;text-decoration:none">‹</a><b style="font-size:15px">Confirm usage</b><button type="button" class="ib" aria-label="Ask Eadwyn" style="color:var(--vt)">E</button></div>
+<form aria-labelledby="p5h" aria-describedby="p5d" style="display:flex;flex-direction:column;flex:1;min-height:0">
+<div style="padding:12px 16px;display:flex;flex-direction:column;gap:9px;flex:1">
+<div><h2 id="p5h" style="margin:0;font-size:15px;font-weight:800">[CRM seats] · [Provider E]</h2><p id="p5d" class="mu" style="margin:2px 0 0;font-size:12px">Partial use is fine: confirm what you used so far. Leave a figure unknown rather than guess it.</p></div>
+<div style="display:flex;flex-direction:column;gap:4px"><label for="p5a" style="font-size:12px;font-weight:700">Credits used to date</label><input id="p5a" value="[$600]" aria-describedby="p5ah" class="mo" style="height:44px;border:1px solid var(--hair2);border-radius:8px;padding:0 10px;background:var(--card);color:var(--ink);font-size:14px;width:100%"><span id="p5ah" class="mo mu" style="font-size:11.5px">of [$1,500] eligible</span></div>
+<div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px"><div style="display:flex;flex-direction:column;gap:4px"><label for="p5b" style="font-size:12px;font-weight:700">Used from</label><input id="p5b" value="[2026-12-02]" class="mo" style="height:44px;border:1px solid var(--hair2);border-radius:8px;padding:0 10px;background:var(--card);color:var(--ink);font-size:14px;width:100%"></div><div style="display:flex;flex-direction:column;gap:4px"><label for="p5c" style="font-size:12px;font-weight:700">Used to</label><input id="p5c" value="[2026-12-17]" class="mo" style="height:44px;border:1px solid var(--hair2);border-radius:8px;padding:0 10px;background:var(--card);color:var(--ink);font-size:14px;width:100%"></div></div>
+<div style="display:flex;flex-direction:column;gap:2px"><label for="p5e" style="font-size:12px;font-weight:700">What [Venture A] would otherwise have paid</label><input id="p5e" disabled="disabled" placeholder="Unknown" aria-describedby="p5eh" style="height:44px;border:1.5px dashed var(--hair2);border-radius:8px;padding:0 10px;background:var(--raised);color:var(--mu);font-size:14px;width:100%"><label style="display:flex;gap:10px;align-items:center;min-height:44px;font-size:12.5px"><input type="checkbox" checked="checked" style="accent-color:#7c3aed;width:20px;height:20px"> I do not know the cost</label><span id="p5eh" class="mu" style="font-size:11.5px">Recorded as Unknown, never as zero. <span class="fq">⚑ 2 · A</span></span></div>
+<div style="display:flex;flex-direction:column;gap:2px"><label for="p5f" style="font-size:12px;font-weight:700">When the remaining credits expire</label><input id="p5f" disabled="disabled" placeholder="Unknown" aria-describedby="p5fh" style="height:44px;border:1.5px dashed var(--hair2);border-radius:8px;padding:0 10px;background:var(--raised);color:var(--mu);font-size:14px;width:100%"><label style="display:flex;gap:10px;align-items:center;min-height:44px;font-size:12.5px"><input type="checkbox" checked="checked" style="accent-color:#7c3aed;width:20px;height:20px"> I do not know when they expire</label><span id="p5fh" class="mu" style="font-size:11.5px">Recorded as Unknown expiry.</span></div>
+<div style="display:flex;flex-direction:column;gap:4px"><label for="p5g" style="font-size:12px;font-weight:700">Provider statement <span class="mu" style="font-weight:600">(optional)</span></label><input id="p5g" type="file" style="font-size:12.5px;color:var(--ink);min-height:44px"></div>
+</div>
+<div style="padding:12px 16px;border-top:1px solid var(--hair);background:var(--card);display:flex;flex-direction:column;gap:6px"><a href="#p4" class="btn p ph" style="width:100%">Send for verification</a><span class="mu" style="font-size:11.5px;text-align:center">Back in My perks it reads Sent to review · nothing counts until verified.</span></div>
+</form>
+</div></div>
+
+<div style="display:flex;flex-direction:column;gap:8px"><span class="eye">P6 · Correction request · sheet</span>
+<div class="fr" id="p6">
+<div aria-hidden="true" style="position:absolute;inset:0;background:var(--bg)"><div class="tb"></div><div style="padding:16px;display:flex;flex-direction:column;gap:10px"><div class="card" style="height:180px"></div><div class="card" style="height:120px"></div></div></div>
+<div aria-hidden="true" style="position:absolute;inset:0;background:var(--scrim)"></div>
+<section role="dialog" aria-modal="true" aria-labelledby="p6h" style="position:absolute;left:0;right:0;bottom:0;background:var(--card);border-radius:18px 18px 0 0;border-top:1px solid var(--hair);display:flex;flex-direction:column">
+<div style="display:flex;justify-content:space-between;align-items:center;padding:8px 8px 4px 16px"><div><h2 id="p6h" style="margin:0;font-size:16px;font-weight:800">Request a correction</h2><span class="mu" style="font-size:12px">[Cloud credits] · terms v3</span></div><a href="#p4" class="ib" aria-label="Close" style="display:inline-flex;align-items:center;justify-content:center;text-decoration:none">✕</a></div>
+<div style="padding:8px 16px;display:flex;flex-direction:column;gap:10px">
+<div class="card" style="padding:10px 12px;background:var(--raised)"><span class="eye">Verified use · recorded</span><div class="mo"><b>[$1,200]</b> <span class="mu" style="font-size:12px">[2026-12-09] · [Reviewer A]</span></div></div>
+<fieldset style="border:0;margin:0;padding:0"><legend style="font-size:12px;font-weight:700;margin-bottom:4px">What is wrong</legend><label style="display:flex;gap:10px;align-items:center;min-height:44px"><input type="radio" name="pw" checked="checked" style="accent-color:#7c3aed;width:20px;height:20px"> Verified use</label><label style="display:flex;gap:10px;align-items:center;min-height:44px"><input type="radio" name="pw" style="accent-color:#7c3aed;width:20px;height:20px"> Actual avoided expense</label><label style="display:flex;gap:10px;align-items:center;min-height:44px"><input type="radio" name="pw" style="accent-color:#7c3aed;width:20px;height:20px"> The terms version applied</label></fieldset>
+<div style="display:flex;flex-direction:column;gap:4px"><label for="p6a" style="font-size:12px;font-weight:700">Correct verified use</label><input id="p6a" value="[$1,450]" class="mo" style="height:44px;border:1px solid var(--hair2);border-radius:8px;padding:0 10px;background:var(--card);color:var(--ink);font-size:14px"></div>
+<div style="display:flex;flex-direction:column;gap:4px"><label for="p6b" style="font-size:12px;font-weight:700">Why</label><textarea id="p6b" rows="2" style="border:1px solid var(--hair2);border-radius:8px;padding:8px 10px;background:var(--card);color:var(--ink);font:14px 'Space Grotesk',sans-serif;resize:none">[The December statement shows more use.]</textarea></div>
+<div style="display:flex;flex-direction:column;gap:4px"><label for="p6c" style="font-size:12px;font-weight:700">Evidence <span class="mu" style="font-weight:600">(optional)</span></label><input id="p6c" type="file" style="font-size:12.5px;color:var(--ink);min-height:44px"></div>
+<div class="nt am" role="note" style="padding:8px 11px"><span class="ic" aria-hidden="true">✎</span><div>The figure stays <span class="mo">[$1,200]</span>, marked Disputed, until a reviewer decides.</div></div>
+</div>
+<div style="padding:12px 16px;border-top:1px solid var(--hair);display:grid;grid-template-columns:1fr 1.4fr;gap:8px"><a href="#p4" class="btn ph">Cancel</a><a href="#p4" class="btn p ph">Send to review</a></div>
+</section>
+</div></div>
+
+<div style="display:flex;flex-direction:column;gap:8px"><span class="eye">P7 · Admin · Perk queue</span>
+<div class="fr" id="p7">
+<div class="tb"><button type="button" class="ib" aria-label="Open menu">☰</button><b style="font-size:15px">Perk queue · 7</b><button type="button" class="ib" aria-label="Ask Eadwyn" style="color:var(--vt)">E</button></div>
+<div style="padding:12px 16px 16px;display:flex;flex-direction:column;gap:10px">
+<div class="nt am" role="status" style="padding:8px 11px"><span class="ic" aria-hidden="true">◷</span><div><b>[Provider A terms page] v3 expires <span class="mo nw">[2026-12-24]</span>.</b> 2 offers depend on it.</div></div>
+<span class="eye">Terms to verify · 3</span>
+<article class="card" style="padding:12px 14px;display:flex;flex-direction:column;gap:6px"><div style="display:flex;justify-content:space-between"><b>[Provider A terms page]</b><span class="tg el"><span aria-hidden="true">⇄</span>Revised</span></div><span class="mu" style="font-size:12px">v3 → v4 · 2 offers · <span class="mo">[7]</span> claims</span><a href="#p8" class="btn p ph">Open source</a></article>
+<article class="card" style="padding:12px 14px;display:flex;flex-direction:column;gap:6px"><div style="display:flex;justify-content:space-between"><b>[Provider G] · new listing</b><span class="tg bad"><span aria-hidden="true">✕</span>Incomplete</span></div><span id="p7g" class="mu" style="font-size:12px">Cap and expiry are Not recorded.</span><button type="button" class="btn off ph" disabled="disabled" aria-describedby="p7g">Approve</button></article>
+<article class="card" style="padding:12px 14px;display:flex;flex-direction:column;gap:6px"><div style="display:flex;justify-content:space-between"><b>[Provider C terms page]</b><span class="tg bad"><span aria-hidden="true">◷</span>Expired</span></div><span class="mu" style="font-size:12px">v1 expired <span class="mo">[2026-12-10]</span> · [Payroll] not promoted · <span class="mo">[3]</span> claims keep v1</span><button type="button" class="btn ph">Open source</button></article>
+<span class="eye">Use claims and corrections · 4</span>
+<article class="card" style="padding:12px 14px;display:flex;flex-direction:column;gap:6px"><div style="display:flex;justify-content:space-between"><b>[Venture A] · [Cloud credits]</b><span class="tg am"><span aria-hidden="true">✎</span>Disputed</span></div><span class="mu" style="font-size:12px">Verified use <span class="mo">[$1,200]</span>, asked <span class="mo">[$1,450]</span></span><button type="button" class="btn ph">Review claim</button></article>
+<article class="card" style="padding:12px 14px;display:flex;justify-content:space-between;align-items:center"><div><b>[Venture B] · [Hosting credits]</b><div><span class="tg dn"><span aria-hidden="true">⊘</span>Duplicate · held</span></div></div><button type="button" class="btn ph">Review claim</button></article>
+<button type="button" class="btn ph">2 more claims</button>
+</div>
+</div></div>
+
+<div style="display:flex;flex-direction:column;gap:8px"><span class="eye">P8 · Admin · Expiring source · sheet</span>
+<div class="fr" id="p8">
+<div aria-hidden="true" style="position:absolute;inset:0;background:var(--bg)"><div class="tb"></div><div style="padding:16px;display:flex;flex-direction:column;gap:10px"><div class="card" style="height:90px"></div><div class="card" style="height:120px"></div></div></div>
+<div aria-hidden="true" style="position:absolute;inset:0;background:var(--scrim)"></div>
+<section role="dialog" aria-modal="true" aria-labelledby="p8h" aria-describedby="p8d" style="position:absolute;left:0;right:0;top:40px;bottom:0;background:var(--card);border-radius:18px 18px 0 0;border-top:1px solid var(--hair);display:flex;flex-direction:column">
+<div style="display:flex;justify-content:space-between;align-items:flex-start;padding:10px 8px 6px 16px;border-bottom:1px solid var(--hair)"><div style="display:flex;flex-direction:column;gap:4px"><h2 id="p8h" style="margin:0;font-size:15px;font-weight:800">Source · [Provider A terms page]</h2><span id="p8d" class="mu" style="font-size:12px">Checked <span class="mo nw">[2026-12-16 09:20]</span> by [Reviewer A]</span><div style="display:flex;gap:6px;flex-wrap:wrap"><span class="tg am"><span aria-hidden="true">◷</span>v3 expires <span class="mo">[2026-12-24]</span></span><span class="tg el"><span aria-hidden="true">⇄</span>v4 · not verified</span></div></div><a href="#p7" class="ib" aria-label="Close" style="display:inline-flex;align-items:center;justify-content:center;text-decoration:none;flex:none">✕</a></div>
+<div style="padding:8px 16px;display:flex;flex-direction:column;gap:8px;flex:1;min-height:0;font-size:12.5px">
+<section aria-labelledby="p8c"><h3 id="p8c" style="margin:0;font-size:13px;font-weight:800">What v4 changes</h3>
+<dl style="margin:0">
+<div style="display:flex;flex-direction:column;gap:2px;padding:7px 0;border-bottom:1px solid var(--hair)"><dt style="display:flex;justify-content:space-between;align-items:center"><b>Region</b><span class="tg el"><span aria-hidden="true">⇄</span>Changed</span></dt><dd style="margin:0">v3 [Region Y], [Region Z] → v4 <b>[Region Y] only</b></dd></div>
+<div style="display:flex;flex-direction:column;gap:2px;padding:7px 0;border-bottom:1px solid var(--hair)"><dt style="display:flex;justify-content:space-between;align-items:center"><b>Cap</b><span class="tg el"><span aria-hidden="true">⇄</span>Changed</span></dt><dd class="mo" style="margin:0">v3 [$3,000] → v4 <b>[$2,000]</b> per venture</dd></div>
+<div style="display:flex;flex-direction:column;gap:2px;padding:7px 0;border-bottom:1px solid var(--hair)"><dt style="display:flex;justify-content:space-between;align-items:center"><b>Usage window</b><span class="tg el"><span aria-hidden="true">⇄</span>Changed</span></dt><dd style="margin:0">v3 [12 months] → v4 <b>[6 months]</b></dd></div>
+<div style="display:flex;flex-direction:column;gap:2px;padding:7px 0;border-bottom:1px solid var(--hair)"><dt style="display:flex;justify-content:space-between;align-items:center"><b>Exclusions</b><span class="tg el"><span aria-hidden="true">⇄</span>Changed</span></dt><dd style="margin:0">Same, plus <b>[an earlier trial]</b></dd></div>
+<div style="display:flex;flex-direction:column;gap:2px;padding:7px 0"><dt><b>Plan, eligibility, valid until</b></dt><dd class="mu" style="margin:0">Same plan and eligibility; valid until <span class="mo">[2027-06-30]</span></dd></div>
+</dl></section>
+<section aria-labelledby="p8a" style="display:flex;flex-direction:column;gap:6px"><h3 id="p8a" style="margin:0;font-size:13px;font-weight:800">Affected offers · 2</h3>
+<div class="card" style="padding:8px 12px"><div style="display:flex;justify-content:space-between;align-items:center"><b>[Cloud credits]</b><span class="tg ok"><span aria-hidden="true">✓</span>Live</span></div><div class="mu" style="font-size:12px"><span class="mo">[7]</span> claims keep v3 <span class="fq">⚑ 1 · A</span> · 1 from [Region Z] would not qualify under v4</div></div>
+<div class="card" style="padding:8px 12px"><div style="display:flex;justify-content:space-between;align-items:center"><b>[Startup tier]</b><span class="tg nr"><span aria-hidden="true">○</span>Draft</span></div><div class="mu" style="font-size:12px">Cannot go live on v3; waits for v4 · 0 claims</div></div>
+</section>
+<div class="nt" role="note" style="padding:8px 11px;font-size:12px"><span class="ic" aria-hidden="true">i</span><div>If nobody verifies v4 by <span class="mo nw">[2026-12-24]</span>, both offers stop being promoted. Founders keep their code and v3 terms.</div></div>
+</div>
+<div style="padding:12px 16px;border-top:1px solid var(--hair);display:grid;grid-template-columns:1fr 1.2fr;gap:8px"><button type="button" class="btn ph">Pause promotion now</button><a href="#p7" class="btn p ph">Verify v4 terms</a></div>
+</section>
+</div></div>
+
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["light","dark"],"default":"light"},"$preview":{"width":3480,"height":960}}'>
+class Component extends DCLogic {
+renderVals() {
+const d = (this.props.theme ?? 'light') === 'dark';
+return { th: d ? 'r dk' : 'r' };
+}
+}
+</script>
+</body>
+</html>
