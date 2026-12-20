@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Thesis row evidence drawer and states, dark</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:var(--vt)}a:hover{color:var(--ink)}
+.r{font-family:'Space Grotesk',system-ui,sans-serif;color:var(--ink);background:var(--bg);font-size:13px;line-height:1.45;box-sizing:border-box}
+.mo{font-family:'Roboto Mono',monospace;font-variant-numeric:tabular-nums}
+.eye{font-family:'Roboto Mono',monospace;font-size:10.5px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--mu)}
+.btn{display:inline-flex;align-items:center;gap:6px;min-height:32px;padding:0 13px;border-radius:9px;border:1px solid var(--hair2);background:var(--card);color:var(--ink);font:700 12.5px 'Space Grotesk',sans-serif;text-decoration:none;cursor:pointer;white-space:nowrap}
+.btn.p{background:#7c3aed;border-color:#7c3aed;color:#fff}.btn.t{border-color:transparent;background:transparent;color:var(--vt);padding:0 6px}
+.tg{display:inline-flex;align-items:center;gap:5px;padding:1px 8px;border-radius:999px;font-size:11px;font-weight:700;border:1px solid var(--hair2);white-space:nowrap;background:var(--raised)}
+.ok{color:var(--pos);background:var(--posBg);border:1.5px solid var(--pos)}.no{color:var(--neg);background:var(--negBg);border:1.5px solid var(--neg)}.un{color:var(--ink);background:transparent;border:1.5px dashed var(--mu);font-style:italic}
+.mk{font-family:'Roboto Mono',monospace;font-size:10.5px;font-weight:700;color:var(--vt);border:1.5px dashed #a78bfa;border-radius:6px;padding:1px 6px;white-space:nowrap}
+.card{background:var(--card);border:1px solid var(--hair);border-radius:12px}.mu{color:var(--mu)}
+dl{margin:0;display:grid;grid-template-columns:170px 1fr;gap:8px 12px;font-size:12.5px}dt{color:var(--mu)}dd{margin:0;font-weight:600}
+.nav a{display:flex;align-items:center;height:34px;padding:0 10px;border-radius:9px;color:var(--ink);text-decoration:none;font-weight:600}.nav a[aria-current]{background:var(--lav);color:var(--vt);font-weight:800}
+.tabs{display:flex;gap:4px;border-bottom:1px solid var(--hair)}.tabs a{padding:8px 12px;text-decoration:none;color:var(--mu);font-weight:700;font-size:12.5px;border-bottom:2px solid transparent}.tabs a[aria-current]{color:var(--ink);border-bottom-color:#a78bfa}
+.cr{display:grid;grid-template-columns:104px 124px 1fr;gap:10px;align-items:center;padding:9px 0;border-top:1px solid var(--hair);text-decoration:none;color:var(--ink)}
+.row{display:grid;grid-template-columns:150px 1fr 268px;gap:12px;padding:12px 16px;border-bottom:1px solid var(--hair);align-items:center}
+.btn[aria-disabled="true"]{color:var(--mu);background:var(--raised);border-style:dashed;cursor:not-allowed}.bad{color:var(--neg);background:var(--negBg);border:1.5px solid var(--neg)}.ro{color:var(--ink);background:var(--raised);border:1.5px solid var(--ink)}.st{color:var(--ink);background:var(--raised);border:1.5px dotted var(--ink)}
+.pn{display:flex;flex-direction:column;gap:8px;min-width:0}.sk{background:var(--skel);border-radius:6px;height:12px}.cd{flex:1;background:var(--card);border:1px solid var(--hair);border-radius:12px;padding:14px 16px;display:flex;flex-direction:column;gap:10px}.cap{font-family:'Roboto Mono',monospace;font-size:11px;font-weight:700;color:var(--mu)}.ln{display:flex;justify-content:space-between;align-items:center;gap:10px}
+</style>
+</helmet>
+<div class="r" style="--bg:#0b1220;--card:#111827;--raised:#1f2937;--ink:#e5e7eb;--mu:#9ca3af;--hair:#374151;--hair2:#4b5563;--vt:#c4b5fd;--lav:#221d3a;--pos:#34d399;--posBg:rgba(52,211,153,.1);--neg:#f87171;--negBg:rgba(248,113,113,.1);--skel:#374151;width:1440px;height:1570px;overflow:hidden;display:flex;flex-direction:column">
+<div style="position:relative;height:780px;flex:none;box-sizing:border-box;padding:30px 30px 30px 226px">
+<aside style="position:absolute;left:0;top:0;bottom:0;width:196px;box-sizing:border-box;background:var(--card);border-right:1px solid var(--hair);padding:16px 12px;display:flex;flex-direction:column;gap:10px">
+<div style="display:flex;align-items:center;gap:8px;font-weight:800;font-size:14px;padding:0 6px"><span aria-hidden="true" style="width:20px;height:20px;border-radius:6px;background:#7c3aed"></span>StudioOS</div>
+<nav class="nav" aria-label="Main" style="display:flex;flex-direction:column;gap:2px"><a href="#">Studio</a><a href="#">Spin-Out Lab</a><a href="#">Deals</a><a href="#">Portfolio</a><a href="#">Axal VC Fund</a><a href="#">Network</a><a href="#" aria-current="page">Research</a><a href="#">Trust</a></nav>
+</aside>
+<div style="display:flex;flex-direction:column;gap:12px;width:680px">
+<span class="eye">Research · Companies</span>
+<h1 style="margin:0;font-size:24px;font-weight:800">Companies</h1>
+<nav class="tabs" aria-label="Research"><a href="#">Overview</a><a href="#">My Research</a><a href="#">Markets</a><a href="#" aria-current="page">Companies</a><a href="#">Funds</a><a href="#">Library</a><a href="#">Ask</a></nav>
+<section class="card" aria-label="Companies">
+<div class="row" style="background:var(--lav)"><b>[Company A]</b><span>[Industrial automation] · Stage not recorded</span><span style="outline:2px solid #a78bfa;outline-offset:4px;border-radius:4px"><b class="mo">100</b> <span class="mu">(Low)</span> <span class="tg un"><span aria-hidden="true">?</span>1 of 4 criteria recorded</span></span></div>
+<div class="row"><b>[Company B]</b><span>[Climate] · [Series A]</span><span><b class="mo">75</b> <span class="mu">(High)</span> <span class="tg">4 of 4 criteria recorded</span> <span class="tg no"><span aria-hidden="true">✕</span>1 outside</span></span></div>
+<div class="row"><b>[Company C]</b><span>[Health] · [Seed]</span><span><b class="mo">100</b> <span class="mu">(High)</span> <span class="tg">4 of 4 criteria recorded</span></span></div>
+<div class="row"><b>[Company D]</b><span>Sector, stage and market region not recorded</span><span><span class="mu">Not enough recorded</span> <span class="tg un"><span aria-hidden="true">?</span>0 of 4 criteria recorded</span></span></div>
+</section>
+<span class="mu" style="font-size:12px">The outlined fit cell is where focus lands on Back or Escape.</span>
+</div>
+<div aria-hidden="true" style="position:absolute;inset:0;background:rgba(0,0,0,.55)"></div>
+<section role="dialog" aria-modal="true" aria-labelledby="ev" style="position:absolute;top:0;right:0;bottom:0;width:520px;background:var(--card);border-left:1px solid var(--hair);box-shadow:0 10px 40px rgba(0,0,0,.5);display:flex;flex-direction:column">
+<header style="padding:18px 22px 14px;border-bottom:1px solid var(--hair);display:flex;justify-content:space-between;gap:12px">
+<div style="display:flex;flex-direction:column;gap:4px"><span class="eye">[Company A] · criterion 1 of 4</span><h2 id="ev" style="margin:0;font-size:16px;font-weight:800">Sector evidence</h2></div>
+<a href="RTF-07.dc.html" class="btn" aria-label="Back to [Company A] in the list">‹ Back to the row</a>
+</header>
+<div style="padding:18px 22px;display:flex;flex-direction:column;gap:16px;flex:1">
+<dl><dt>State</dt><dd><span class="tg ok"><span aria-hidden="true">✓</span>Matches</span></dd><dt>Company value</dt><dd>[Industrial automation]</dd><dt>Your thesis sectors</dt><dd>[Industrial automation], [Climate], [Health]</dd><dt>Source</dt><dd>Company record · [Company A] · <span class="mo" style="font-weight:500">projects.sector</span></dd><dt>Source row updated</dt><dd class="mo">[12 Mar 2026]</dd><dt>Why it counts</dt><dd style="font-weight:400">The recorded value matches your thesis.</dd></dl>
+<p class="mu" style="margin:0;font-size:12px">"Source row updated" is when any field of that company record last changed, not when this one value was set.</p>
+<span class="mk" style="align-self:flex-start">◇ #10483 · source_updated_at</span>
+<div class="card" style="padding:10px 14px 4px;display:flex;flex-direction:column;background:var(--raised)"><span class="eye" style="padding-bottom:6px">Other criteria for [Company A] · field dates</span>
+<a href="#" class="cr"><b>Stage</b><span><span class="tg un"><span aria-hidden="true">?</span>Not recorded</span></span><span class="mu">Company record updated <span class="mo" style="white-space:nowrap">[12 Mar 2026]</span>; its stage field is empty.</span></a>
+<a href="#" class="cr"><b>Market region</b><span><span class="tg un"><span aria-hidden="true">?</span>Not recorded</span></span><span class="mu">Market geography is not recorded, so there is no date.</span></a>
+<a href="#" class="cr"><b>Ticket</b><span><span class="tg un"><span aria-hidden="true">?</span>Not recorded</span></span><span class="mu">No comparable minimum cheque on the deal record, so there is no date.</span></a>
+</div>
+<a href="#" class="btn" style="align-self:flex-start">Open [Company A]'s record ↗</a>
+</div>
+<footer style="padding:14px 22px;border-top:1px solid var(--hair);display:flex;justify-content:space-between;align-items:center;gap:12px">
+<span class="mu" style="font-size:12px">Back, or Escape, returns focus to [Company A]'s fit cell. The row stays open.</span>
+<a href="#" class="btn p">Next criterion · Stage ›</a>
+</footer>
+</section>
+</div>
+<section aria-labelledby="sth" style="padding:34px 40px 40px;display:flex;flex-direction:column;gap:16px;border-top:1px solid var(--hair)">
+<div style="display:flex;flex-direction:column;gap:4px"><span class="eye">RTF-09 · dark</span><h2 id="sth" style="margin:0;font-size:18px;font-weight:800">States in dark, as in RTF-05</h2></div>
+<div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px 28px">
+<div class="pn"><span class="cap">Loading</span><div class="cd" aria-busy="true"><span class="mu">Reading fit for 4 companies…</span><div aria-hidden="true" style="display:grid;grid-template-columns:2fr 1fr 1.4fr;gap:12px"><div class="sk"></div><div class="sk"></div><div class="sk" style="height:18px;border-radius:999px"></div><div class="sk"></div><div class="sk"></div><div class="sk" style="height:18px;border-radius:999px"></div></div></div></div>
+<div class="pn"><span class="cap">Empty · no thesis set</span><div class="cd"><b>Set your thesis to see fit.</b><span class="mu">Fit compares each company with your sectors, stages, market regions and ticket range. You have set none yet.</span><a href="#" class="btn" style="align-self:flex-start">Set your thesis</a></div></div>
+<div class="pn"><span class="cap">Not recorded · nothing to compare</span><div class="cd"><div class="ln"><b>[Company D]</b><span><span class="mu">Not enough recorded</span> <span class="tg un">? 0 of 4 criteria recorded</span></span></div><span class="mu">No figure is shown. None of the four fields is recorded for this company.</span></div></div>
+<div class="pn"><span class="cap">Unreadable</span><div class="cd"><div class="ln"><span><span class="tg bad"><span aria-hidden="true">!</span>Unreadable</span> <b>Fit could not be read.</b></span><button type="button" class="btn">↻ Try again</button></div><span class="mu">That is not a sign of a low fit. The company list still works.</span></div></div>
+<div class="pn"><span class="cap">Denied</span><div class="cd"><div class="ln"><span><span class="tg ro"><span aria-hidden="true">⊘</span>No access</span> <b>Your account cannot read fit here.</b></span></div><span class="mu">[The reason the refusal gives.] The company list still works; the fit column says No access, never a figure.</span><span class="mk" style="align-self:flex-start">◇ refusal code for fit on /research/companies · not filed</span></div></div>
+<div class="pn"><span class="cap">Stale · thesis changed since this list was read</span><div class="cd"><div class="ln"><span><span class="tg st"><span aria-hidden="true">◷</span>Stale</span> <b>Your thesis changed at <span class="mo">[14:05]</span>.</b></span><button type="button" class="btn">Refresh fit</button></div><span class="mu">The figures below were read before that change. Open rows stay open after the refresh.</span></div></div>
+<div class="pn"><span class="cap">Retry failed</span><div class="cd" role="alert"><div class="ln"><span><span class="tg bad"><span aria-hidden="true">!</span>Unreadable</span> <b>Still could not be read.</b></span><button type="button" class="btn">↻ Try again</button></div><span class="mu">Tried twice. If it keeps failing, the rest of Research still works.</span></div></div>
+<div class="pn"><span class="cap">Blocked action, explained</span><div class="cd"><div class="ln"><span>Next question · <b>What sector is [Company D] in?</b></span><button type="button" class="btn" aria-disabled="true" aria-describedby="bx9"><span aria-hidden="true">⊘</span>Open its record</button></div><span id="bx9" class="mu">[Company D] is listed in the directory only, so there is no record to open. The question stays here until a record exists.</span><span class="mk" style="align-self:flex-start">◇ record access (open or directory only) · not filed</span></div></div>
+</div>
+</section>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1570}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

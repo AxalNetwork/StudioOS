@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Handoff · accept or decline · dark</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:var(--vt)}a:hover{color:var(--ink)}
+.r{font-family:'Space Grotesk',system-ui,sans-serif;color:var(--ink);background:var(--bg);font-size:13px;line-height:1.45;box-sizing:border-box}
+.r *{box-sizing:border-box}
+.mo{font-family:'Roboto Mono',monospace;font-variant-numeric:tabular-nums}.mu{color:var(--mu)}.na{color:var(--mu);font-style:italic}
+.eye{font:700 10.5px 'Roboto Mono',monospace;letter-spacing:.08em;text-transform:uppercase;color:var(--mu)}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:32px;padding:0 13px;border-radius:9px;border:1px solid var(--hair2);background:var(--card);color:var(--ink);font:700 12.5px 'Space Grotesk',sans-serif;text-decoration:none;cursor:pointer;white-space:nowrap}
+.btn.p{background:#7c3aed;border-color:#7c3aed;color:#fff}.btn[aria-disabled="true"]{color:var(--mu);background:var(--card);border:1px dashed var(--hair2);cursor:not-allowed}
+.tg{display:inline-flex;align-items:center;gap:5px;padding:1px 8px;border-radius:999px;font-size:11px;font-weight:700;border:1px solid;white-space:nowrap}
+.tg.pa{color:var(--amT);background:var(--amBg);border:1.5px dashed var(--amD)}.tg.ok{color:var(--pos);background:var(--posBg);border-color:var(--posE)}.tg.st{color:var(--neg);background:var(--negBg);border-color:var(--negE)}
+.nt{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border-radius:10px;font-size:12.5px;border:1px solid var(--hair);background:var(--raised)}
+.nt .ic{width:20px;height:20px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-weight:800;font-size:11px;flex:none;border:1.5px solid currentColor}
+.mk{font:700 10.5px 'Roboto Mono',monospace;color:var(--vt);border:1.5px dashed var(--vi);border-radius:6px;padding:1px 6px;white-space:nowrap}
+.nav a{display:flex;align-items:center;min-height:34px;padding:0 12px;border-radius:9px;color:var(--ink);text-decoration:none;font-weight:600}.nav a[aria-current]{background:var(--lav);color:var(--vt);font-weight:800}
+.card{background:var(--card);border:1px solid var(--hair);border-radius:12px}
+</style>
+</helmet>
+<div class="r" style="color-scheme:dark;--bg:#0b1220;--card:#111827;--raised:#1f2937;--ink:#e5e7eb;--mu:#9ca3af;--hair:#374151;--hair2:#6b7280;--vi:#a78bfa;--vt:#c4b5fd;--lav:rgba(167,139,250,.14);--lavE:rgba(167,139,250,.45);--pos:#34d399;--posBg:rgba(52,211,153,.1);--posE:rgba(52,211,153,.75);--neg:#f87171;--negBg:rgba(248,113,113,.1);--negE:rgba(248,113,113,.75);--amT:#fcd34d;--amBg:rgba(245,158,11,.1);--amE:rgba(245,158,11,.6);--amD:#f59e0b;width:1440px;height:740px;overflow:hidden;display:grid;grid-template-columns:196px minmax(0,1fr) 460px">
+<aside style="background:var(--card);border-right:1px solid var(--hair);padding:14px 8px;display:flex;flex-direction:column;gap:8px">
+<div style="display:flex;align-items:center;gap:8px;font-weight:800;font-size:14px;padding:4px 8px 8px"><span aria-hidden="true" style="width:20px;height:20px;border-radius:6px;background:#7c3aed"></span>StudioOS</div>
+<nav class="nav" aria-label="Main" style="display:flex;flex-direction:column;gap:2px;flex:1;min-height:0"><button type="button" aria-label="Switch company or project, now [Venture A]" style="display:flex;align-items:center;gap:8px;min-height:40px;padding:0 10px;margin-bottom:6px;border-radius:10px;border:1px solid var(--hair2);background:var(--raised);color:var(--ink);font:700 12.5px 'Space Grotesk',sans-serif;cursor:pointer;text-align:left"><span aria-hidden="true" style="width:22px;height:22px;border-radius:6px;background:var(--lav);color:var(--vt);display:inline-flex;align-items:center;justify-content:center;font:700 9.5px 'Roboto Mono',monospace;flex:none">VA</span><span style="flex:1">[Venture A]</span><span aria-hidden="true" class="mu">▾</span></button><a href="#">Studio</a><a href="#">Spin-Out Lab</a><a href="#">Validate</a><a href="#">Build</a><a href="#">Raise</a><a href="#">Grow</a><a href="#">Network</a><a href="#">Research</a><div style="margin-top:auto;border-top:1px solid var(--hair);padding-top:10px;display:flex;flex-direction:column;gap:2px"><span class="eye" style="padding:2px 12px 4px">Company settings</span><a href="#" aria-current="page">Team</a><a href="#">General</a><a href="#">Legal</a><a href="#">Projects</a></div></nav>
+</aside>
+<div style="display:flex;flex-direction:column;min-width:0">
+<div style="height:52px;flex:none;display:flex;align-items:center;justify-content:space-between;padding:0 30px;background:var(--card);border-bottom:1px solid var(--hair)">
+<div style="width:280px;height:32px;border:1px solid var(--hair);border-radius:7px;display:flex;align-items:center;gap:8px;padding:0 12px;color:var(--mu)"><span aria-hidden="true">⌕</span>Search StudioOS</div>
+<span role="img" aria-label="Account: [Member B]" style="width:30px;height:30px;border-radius:50%;background:var(--lav);color:var(--vt);display:inline-flex;align-items:center;justify-content:center;font:700 10px 'Roboto Mono',monospace">MB</span>
+</div>
+<main style="padding:24px 30px;display:flex;flex-direction:column;gap:16px;min-width:0">
+<div style="display:flex;flex-direction:column;gap:4px"><span class="eye">Company settings</span><h1 style="margin:0;font-size:24px;font-weight:800;letter-spacing:-.02em">Team</h1></div>
+<nav aria-label="Team" style="display:flex;gap:18px;border-bottom:1px solid var(--hair)"><a href="#" style="min-height:40px;display:inline-flex;align-items:center;font-weight:700;color:var(--mu);text-decoration:none">People and agents</a><a href="#" style="min-height:40px;display:inline-flex;align-items:center;font-weight:700;color:var(--mu);text-decoration:none">Tasks</a><a href="#" style="min-height:40px;display:inline-flex;align-items:center;font-weight:700;color:var(--mu);text-decoration:none">Skills</a><a href="#" style="min-height:40px;display:inline-flex;align-items:center;font-weight:700;color:var(--mu);text-decoration:none">Roles and rule books</a><a href="#" aria-current="page" style="min-height:40px;display:inline-flex;align-items:center;font-weight:800;color:var(--ink);text-decoration:none;border-bottom:2px solid #7c3aed">Approvals <span class="mo" style="margin-left:6px;font-size:11px;background:var(--lav);color:var(--vt);border-radius:999px;padding:0 7px">1</span></a><a href="#" style="min-height:40px;display:inline-flex;align-items:center;font-weight:700;color:var(--mu);text-decoration:none">Settings</a></nav>
+<section class="card" aria-label="Waiting for you" style="padding:14px 16px;display:flex;justify-content:space-between;align-items:center;gap:12px;border-color:var(--lavE);background:var(--lav)">
+<div><b>Handoff from [Lead A] · [Project Beacon]</b><div class="mu" style="font-size:12px">Sent [date] · open in Eadwyn Teams to read the scope and answer</div></div>
+<span class="tg pa"><span aria-hidden="true">◷</span>Waiting for you</span>
+</section>
+<p class="mu" style="margin:0;font-size:12px">Until you answer, the [4] affected tasks stay paused. Local drafting still works on each of them.</p>
+<section class="card" aria-labelledby="pw"><header style="padding:12px 16px;display:flex;justify-content:space-between;align-items:baseline"><h2 id="pw" style="margin:0;font-size:14px;font-weight:800">Paused until you answer · [Project Beacon]</h2><span class="mo mu" style="font-size:11px">[4] tasks</span></header><ul style="list-style:none;margin:0;padding:0"><li style="display:flex;justify-content:space-between;align-items:center;gap:10px;padding:9px 16px;border-top:1px solid var(--hair)"><span><b>[Ship the onboarding API]</b><span class="mu" style="font-size:11.5px"> · [Agent Builder]</span></span><span class="tg pa"><span aria-hidden="true">⏸</span>Paused</span></li><li style="display:flex;justify-content:space-between;align-items:center;gap:10px;padding:9px 16px;border-top:1px solid var(--hair)"><span><b>[Review the pricing page]</b><span class="mu" style="font-size:11.5px"> · approved by [Member A]</span></span><span class="tg st"><span aria-hidden="true">!</span>Approval stale</span></li><li style="display:flex;justify-content:space-between;align-items:center;gap:10px;padding:9px 16px;border-top:1px solid var(--hair)"><span><b>[Migrate the test data]</b><span class="mu" style="font-size:11.5px"> · [Agent Builder]</span></span><span class="tg pa"><span aria-hidden="true">⏸</span>Paused</span></li><li style="display:flex;justify-content:space-between;align-items:center;gap:10px;padding:9px 16px;border-top:1px solid var(--hair)"><span><b>[Draft the API guide]</b><span class="mu" style="font-size:11.5px"> · human task</span></span><span class="tg pa"><span aria-hidden="true">⏸</span>Paused</span></li></ul></section>
+</main>
+</div>
+<aside aria-label="Eadwyn Teams" style="background:var(--card);border-left:1px solid var(--hair);display:flex;flex-direction:column;min-height:0">
+<header style="height:52px;flex:none;display:flex;align-items:center;justify-content:space-between;padding:0 16px;border-bottom:1px solid var(--hair)"><div style="display:flex;align-items:center;gap:8px"><span aria-hidden="true" style="width:24px;height:24px;border-radius:8px;background:#7c3aed;color:#fff;display:inline-flex;align-items:center;justify-content:center;font-weight:800;font-size:12px">E</span><b>Eadwyn Teams</b></div><button type="button" class="btn" aria-label="Collapse Eadwyn" style="width:32px;height:32px;padding:0"><span aria-hidden="true">›</span></button></header>
+<section aria-labelledby="ho" style="padding:16px;display:flex;flex-direction:column;gap:12px;overflow:hidden">
+<div style="display:flex;flex-direction:column;gap:3px"><span class="eye">Handoff · r[8] · from [Lead A]</span><h2 id="ho" style="margin:0;font-size:15px;font-weight:800">Take over [Project Beacon] build work?</h2><p class="mu" style="margin:0;font-size:12.5px">[Member A] left the team on [date]. Read the scope below. Nothing is yours until you accept.</p></div>
+<dl style="margin:0;display:grid;grid-template-columns:110px 1fr;gap:6px 10px;font-size:12.5px">
+<dt class="mu">Your scope</dt><dd style="margin:0">[Project Beacon] · build only</dd>
+<dt class="mu">You answer for</dt><dd style="margin:0">[Agent Builder] and [4] tasks</dd>
+<dt class="mu">Reviewer</dt><dd class="na" style="margin:0">None yet. Approvals stay paused.</dd>
+<dt class="mu">Grant expiry</dt><dd class="mo" style="margin:0">[date]</dd>
+</dl>
+<div style="border:1px solid var(--hair);border-radius:10px;padding:10px 12px;display:flex;flex-direction:column;gap:6px">
+<b style="font-size:12.5px">New spend you would approve</b>
+<span class="mo" style="font-size:12.5px">Up to [$0.00] for the rest of [month]</span>
+<label style="display:flex;gap:8px;align-items:center;font-size:12.5px;min-height:32px"><input type="checkbox" style="width:18px;height:18px;margin:0;flex:none"> I accept the revised scope and this spend as the paying sponsor.</label>
+<span class="mu" style="font-size:11.5px">Reserved cost so far, [$0.00], stays with [Member A].</span>
+</div>
+<div class="nt"><span class="ic" aria-hidden="true">⊘</span><div><b>Not shared with you:</b> [Member A]’s drafts and chat history. You get each task’s brief and its open files list.</div></div>
+<div style="display:flex;flex-direction:column;gap:6px">
+<b style="font-size:12.5px">After you accept, each task resumes like this</b>
+<div style="display:flex;justify-content:space-between;font-size:12px"><span>[Ship the onboarding API]</span><span class="mu">You restart it</span></div>
+<div style="display:flex;justify-content:space-between;font-size:12px"><span>[Review the pricing page]</span><span class="mu">Needs a new approval</span></div>
+<div style="display:flex;justify-content:space-between;font-size:12px"><span>[Migrate the test data]</span><span class="mu">Waits for a reviewer</span></div>
+<div style="display:flex;justify-content:space-between;font-size:12px"><span>[Draft the API guide]</span><span class="mu">You restart it</span></div>
+</div>
+<p style="margin:0;display:flex;gap:6px;flex-wrap:wrap"><span class="mk">◇ #10630 · handoff accept with revision</span><span class="mk">◇ spend cap per sponsor</span></p>
+</section>
+<footer style="margin-top:auto;padding:12px 16px;border-top:1px solid var(--hair);display:flex;justify-content:space-between;gap:8px">
+<a href="TM42.dc.html" class="btn">Decline</a>
+<a href="TM41.dc.html" class="btn p">Accept scope and spend</a>
+</footer>
+</aside>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":740}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

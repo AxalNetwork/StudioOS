@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Accessibility and missing data contracts</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:var(--vt)}a:hover{color:var(--ink)}
+.r{font-family:'Space Grotesk',system-ui,sans-serif;color:var(--ink);background:var(--bg);font-size:13px;line-height:1.45;box-sizing:border-box}.r *{box-sizing:border-box}
+.mo{font-family:'Roboto Mono',monospace}.mu{color:var(--mu)}
+.eye{font-family:'Roboto Mono',monospace;font-size:10.5px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--mu)}
+.card{background:var(--card);border:1px solid var(--hair);border-radius:12px;padding:14px 16px;display:flex;flex-direction:column;gap:8px}
+ol,ul{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:4px;font-size:12.5px}
+table{border-collapse:collapse;width:100%}th{text-align:left;font-size:11px;color:var(--mu);font-weight:700;padding:7px 10px;border-bottom:1px solid var(--hair);background:var(--raised)}td{padding:8px 10px;border-bottom:1px solid var(--hair);font-size:12px;vertical-align:top}
+.mk{font-family:'Roboto Mono',monospace;font-size:10.5px;font-weight:700;color:var(--vt);border:1.5px dashed #7c3aed;border-radius:6px;padding:1px 6px;white-space:nowrap}
+.lv{border:1.5px dashed var(--hair2);border-radius:8px;padding:7px 10px;font-size:12px;display:flex;gap:8px;align-items:baseline}.lv .k{font:700 10px 'Roboto Mono',monospace;color:var(--mu);flex:none;width:58px}
+.tg{display:inline-flex;align-items:center;gap:5px;padding:1px 8px;border-radius:999px;font-size:11px;font-weight:700;border:1px solid;white-space:nowrap}
+.tg.ok{color:var(--pos);background:var(--posBg);border-color:var(--posE)}.tg.am{color:var(--amT);background:var(--amBg);border:1.5px dashed var(--amD)}.tg.bad{color:var(--neg);background:var(--negBg);border-color:var(--negE)}.tg.nr{color:var(--mu);border:1.5px dotted var(--hair2);font-style:italic}.tg.tr{color:var(--ink);background:var(--raised);border:1px solid var(--ink);border-left:4px solid var(--ink);border-radius:4px}.tg.nc{color:var(--ink);background:var(--raised);border:1.5px dotted var(--ink);border-radius:6px}.tg.zr{color:var(--ink);border:1.5px solid var(--ink)}.tg.wd{color:var(--neg);border:3px double var(--neg);background:var(--negBg)}
+.lg{display:grid;grid-template-columns:150px minmax(0,1fr);gap:8px;align-items:center;font-size:12px}
+</style>
+</helmet>
+<div class="r" style="--bg:#f4f3f7;--card:#ffffff;--raised:#f8f7fb;--ink:#18181b;--mu:#6b6577;--hair:#ececf1;--hair2:#d6d3df;--vt:#6d28d9;--pos:#047857;--posBg:#ecfdf5;--posE:#a7f3d0;--neg:#b91c1c;--negBg:#fef2f2;--negE:#fecaca;--amT:#92400e;--amBg:#fffbeb;--amD:#d97706;width:1240px;height:1220px;overflow:hidden;padding:40px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px 28px;align-content:start">
+<section class="card" aria-labelledby="fo"><h2 id="fo" style="margin:0;font-size:15px;font-weight:800">Focus order · calculation sheet</h2>
+<ol><li>The sidebar, then the Research zones</li><li>Breadcrumb</li><li>Open benchmarks, then Add to report (blocked: it keeps focus and reads its reason)</li><li>Scenarios, [S-1] then [S-2]</li><li>Equation and Sensitivity range, read as text</li><li>Assumptions: each value input, in row order</li><li>View as Chart or Table, then the cross-check table</li><li>Eadwyn</li></ol></section>
+<section class="card" aria-labelledby="fd"><h2 id="fd" style="margin:0;font-size:15px;font-weight:800">Focus order · drawer and new-scenario dialog</h2>
+<p style="margin:0;font-size:12.5px"><b>Drawer:</b> Close, View as Chart or Table, the peer table, Show all 20 peers, Back to the estimate, Export. Open benchmarks goes to /research/benchmarking/:uid with the drawer open and focus on Close. Focus stays inside; Escape closes the drawer to that Benchmarking page, with focus on its heading. Back to the estimate returns to the calculation sheet, with focus on Open benchmarks.</p>
+<p style="margin:0;font-size:12.5px"><b>Dialog:</b> New value, Source, Rationale, Cancel, Create scenario [S-2]. Escape cancels, restores the old value and returns focus to the input that was edited.</p>
+<p class="mu" style="margin:0;font-size:12px">On a phone both open full height, with Close first and the 44 px actions last.</p></section>
+<section class="card" aria-labelledby="kb"><h2 id="kb" style="margin:0;font-size:15px;font-weight:800">Keyboard</h2>
+<ul><li>Enter on an edited value opens the new-scenario dialog; Escape restores the value</li><li>Table is the default view: a real table with row and column headers, read cell by cell with screen-reader table keys</li><li>Chart and Table are a pressed-button pair; Space or Enter switches. On this canvas the unpressed half links to the board that draws that view. Each chart is one image with a text summary (RMC-07, RMC-09)</li><li>Blocked buttons stay focusable and announce their reason through aria-describedby</li></ul></section>
+<section class="card" aria-labelledby="sr"><h2 id="sr" style="margin:0;font-size:15px;font-weight:800">Screen-reader feedback</h2>
+<div class="lv"><span class="k">polite</span><span>Scenario [S-2] created from one change, Adoption. [S-1] is unchanged.</span></div>
+<div class="lv"><span class="k">polite</span><span>[12] of 20 peers compared. [6] tracked, not compared, one each for vintage, region, basis, currency, dates and scope. [2] disputed.</span></div>
+<div class="lv"><span class="k">busy</span><span>Reading input version [IV-7]. The assumptions section is marked busy until it is read.</span></div>
+<div class="lv"><span class="k">alert <span style="color:var(--neg)">!</span></span><span>Unavailable. The calculation could not be read. Nothing was changed.</span></div>
+<div class="lv"><span class="k">alert <span style="color:var(--neg)">!</span></span><span>Scenario not saved. Your values are still in the form.</span></div></section>
+<section class="card" aria-labelledby="cc" style="grid-column:1 / -1"><h2 id="cc" style="margin:0;font-size:15px;font-weight:800">Colour is never the only signal: each state has a word, a glyph and a border shape</h2><p class="mu" style="margin:0;font-size:12px">The D5129 vocabulary: Not recorded dotted and italic, and a gap that breaks a chart series; Unavailable a dashed card with a red ! and ink text; Tracked, not compared a solid tag with a heavy left rule.</p>
+<div class="lg"><span class="mu">Assumptions</span><div style="display:flex;gap:8px;flex-wrap:wrap"><span class="tg ok"><span aria-hidden="true">✓</span>Current</span><span class="tg am"><span aria-hidden="true">◷</span>Stale · newer edition · read [date]</span><span class="tg bad"><span aria-hidden="true">!</span>Disputed</span></div></div>
+<div class="lg"><span class="mu">Peers</span><div style="display:flex;gap:8px;flex-wrap:wrap"><span class="tg ok"><span aria-hidden="true">✓</span>Compared</span><span class="tg bad"><span aria-hidden="true">!</span>Disputed</span><span class="tg tr"><span aria-hidden="true">⋯</span>Not compared · dates</span></div></div>
+<div class="lg"><span class="mu">Report and export</span><div style="display:flex;gap:8px;flex-wrap:wrap"><span class="tg zr"><span aria-hidden="true">0</span>Zero</span><span class="tg nr"><span aria-hidden="true">○</span>Not recorded</span><span class="tg wd"><span aria-hidden="true">⊖</span>Withdrawn</span><span class="tg nc"><span aria-hidden="true">∅</span>No comparable peers</span></div></div>
+<div class="lg"><span class="mu">Failed reads</span><div style="display:flex;gap:8px;flex-wrap:wrap"><span class="tg" style="border:1.5px dashed var(--hair2);color:var(--ink);background:var(--card)"><span aria-hidden="true" style="color:var(--neg)">!</span>Unavailable</span></div></div>
+<div class="lg"><span class="mu">Actions and access</span><div style="display:flex;gap:8px;flex-wrap:wrap"><span class="tg" style="border:1.5px dashed var(--hair2);color:var(--mu);background:var(--raised)"><span aria-hidden="true">⊘</span>Blocked, with its reason</span><span class="tg" style="border:1.5px solid var(--ink);color:var(--ink);background:var(--raised)"><span aria-hidden="true">▣</span>Locked scenario</span><span class="tg" style="border:1.5px solid var(--ink);color:var(--ink);border-radius:6px"><span aria-hidden="true">⊗</span>Refused</span></div></div></section>
+<section class="card" aria-labelledby="dc" style="grid-column:1 / -1"><div style="display:flex;justify-content:space-between;align-items:center"><h2 id="dc" style="margin:0;font-size:15px;font-weight:800">Missing data contracts</h2><span class="eye">none on main · each ◇ on the boards</span></div>
+<table><thead><tr><th scope="col">Contract</th><th scope="col">Fields the boards read</th><th scope="col">Board</th></tr></thead><tbody>
+<tr><td><span class="mk">◇ input version</span></td><td>id, frozen at, every assumption’s value, unit, grain, geography, window, source id, source read date, rationale</td><td>RMC-01</td></tr>
+<tr><td><span class="mk">◇ scenario</span></td><td>id, parent, changed term, old and new value, author, date, locked-by rendition, reproduced at</td><td>RMC-01, 02</td></tr>
+<tr><td><span class="mk">◇ formula</span></td><td>formula id and version, terms with units, top-down periods and sources</td><td>RMC-01</td></tr>
+<tr><td><span class="mk">◇ peer compatibility</span></td><td>per peer: vintage, region, basis, currency, dates, gross or net scope, compared or excluded reason, disputed flag</td><td>RMC-03</td></tr>
+<tr><td><span class="mk">◇ result kind</span></td><td>zero, not_recorded, withdrawn, no_comparable_peers, in report and CSV</td><td>RMC-04</td></tr>
+<tr><td><span class="mk">◇ source state</span></td><td>stale and withdrawn from the corrections record (#10614)</td><td>RMC-01, 04, 05</td></tr>
+<tr><td><span class="mk">◇ rendition binding</span></td><td>report rendition [R2] cites scenario, input version and formula version</td><td>RMC-01, 02</td></tr>
+<tr><td><span class="mk">◇ edit permission</span></td><td>who may change an estimate’s assumptions and create its scenarios</td><td>RMC-05</td></tr>
+</tbody></table></section>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1240,"height":1220}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

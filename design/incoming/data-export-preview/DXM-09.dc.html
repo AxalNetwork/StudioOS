@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Export preview · accessibility and data contracts</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:var(--vt)}a:hover{color:var(--ink)}
+.r{font-family:'Space Grotesk',system-ui,sans-serif;color:var(--ink);background:var(--bg);font-size:13px;line-height:1.45;box-sizing:border-box}.r *{box-sizing:border-box}
+.mo{font-family:'Roboto Mono',monospace;font-variant-numeric:tabular-nums}.mu{color:var(--mu)}.nw{white-space:nowrap}
+.eye,.cap{font-family:'Roboto Mono',monospace;font-size:10.5px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--mu)}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:34px;padding:0 14px;border-radius:9px;border:1px solid var(--hair2);background:var(--card);color:var(--ink);font:700 12.5px 'Space Grotesk',sans-serif;text-decoration:none;cursor:pointer;white-space:nowrap}
+.btn.p{background:#7c3aed;border-color:#7c3aed;color:#fff}.btn[aria-disabled="true"]{background:var(--raised);border:1.5px dashed var(--hair2);color:var(--mu);cursor:not-allowed}.btn.f{outline:2px solid #7c3aed;outline-offset:2px}
+.tg{display:inline-flex;align-items:center;gap:5px;padding:2px 9px;border-radius:999px;font-size:11.5px;font-weight:700;border:1px solid;white-space:nowrap}
+.tg.ok{color:var(--pos);background:var(--posBg);border-color:var(--posE)}.tg.am{color:var(--amT);background:var(--amBg);border:1.5px dashed var(--amD)}.tg.bad{color:var(--neg);background:var(--negBg);border-color:var(--negE)}.tg.nr{color:var(--mu);border:1.5px dashed var(--hair2);font-style:italic}.tg.ro{color:var(--ink);background:var(--raised);border:1.5px solid var(--ink)}
+.nt{display:flex;gap:10px;align-items:flex-start;padding:9px 12px;border-radius:10px;font-size:12.5px;border:1px solid var(--hair);background:var(--raised)}
+.nt .ic{width:20px;height:20px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-weight:800;font-size:11px;flex:none;border:1.5px solid currentColor}
+.nt.am{background:var(--amBg);border-color:var(--amE);color:var(--amT)}.nt.rd{background:var(--negBg);border-color:var(--negE);color:var(--neg)}.nt.gr{background:var(--posBg);border-color:var(--posE);color:var(--pos)}
+.mk,.q{display:inline-block;font-family:'Roboto Mono',monospace;font-size:10.5px;font-weight:700;border-radius:6px;padding:1px 6px}.mk{color:var(--vt);border:1.5px dashed #8b5cf6}.q{color:var(--amT);background:var(--amBg);border:1.5px solid var(--amD)}
+table{border-collapse:collapse;width:100%}th{text-align:left;font-size:11px;color:var(--mu);font-weight:700;padding:6px 8px;border-bottom:1px solid var(--hair);background:var(--raised)}td{padding:6px 8px;border-bottom:1px solid var(--hair);vertical-align:top;font-size:12px}
+.nav a{display:flex;align-items:center;height:34px;padding:0 10px;border-radius:9px;color:var(--ink);text-decoration:none;font-weight:600}.nav a[aria-current]{background:var(--lav);color:var(--vt);font-weight:800}
+.card{background:var(--card);border:1px solid var(--hair);border-radius:12px}.na{color:var(--mu);font-style:italic}
+.sec{display:flex;flex-direction:column;gap:6px}.sec h3{margin:0;font-size:13px;font-weight:800}
+.dl{display:grid;grid-template-columns:110px minmax(0,1fr);gap:3px 12px;margin:0;font-size:12.5px}.dl dt{color:var(--mu)}.dl dd{margin:0}
+.sh{background:var(--card);border:1px solid var(--hair);border-radius:12px;padding:16px 18px;display:flex;flex-direction:column;gap:12px}.sh h2{margin:0;font-size:15px;font-weight:800}
+.ph{width:390px;height:844px;border-radius:28px;border:1px solid var(--hair2);background:var(--card);overflow:hidden;display:flex;flex-direction:column}.ph .btn{min-height:44px;font-size:13px;width:100%}
+.top{height:56px;flex:none;display:flex;align-items:center;gap:4px;padding:0 6px;border-bottom:1px solid var(--hair)}.ib{width:44px;height:44px;border:0;background:transparent;color:var(--ink);font:800 16px 'Space Grotesk',sans-serif;border-radius:10px;cursor:pointer}
+.live{font-family:'Roboto Mono',monospace;font-size:11px;color:var(--mu);border:1px dashed var(--hair2);border-radius:8px;padding:6px 8px}.sk{background:var(--skel);border-radius:6px;height:12px}
+</style>
+</helmet>
+<div class="r" style="--bg:#f4f3f7;--card:#ffffff;--raised:#f8f7fb;--ink:#18181b;--mu:#5f5a6b;--hair:#e7e5ee;--hair2:#cfccd8;--vt:#6d28d9;--lav:#f3effe;--pos:#047857;--posBg:#ecfdf5;--posE:#a7f3d0;--neg:#b91c1c;--negBg:#fef2f2;--negE:#fecaca;--amT:#92400e;--amBg:#fffbeb;--amE:#fcd34d;--amD:#b45309;--skel:#ebe9f1;--scrim:rgba(24,24,27,.38);--shadow:rgba(24,24,27,.18);width:1240px;height:840px;overflow:hidden;padding:40px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px 32px;align-content:start">
+<section class="sh" aria-labelledby="a1"><h2 id="a1">Focus order and keyboard</h2>
+<ol style="margin:0;padding-left:18px;display:flex;flex-direction:column;gap:5px;font-size:12.5px"><li>Opening the sheet moves focus to its title; Tab stays inside the sheet.</li><li>Close (✕), then any link or control in the sections, in reading order.</li><li>Format: a disabled XLSX stays focusable and reads its reason.</li><li>Cancel, then Download. Escape closes and returns focus to Export….</li></ol></section>
+<section class="sh" aria-labelledby="a2"><h2 id="a2">Screen-reader feedback</h2>
+<ul style="margin:0;padding-left:18px;display:flex;flex-direction:column;gap:5px;font-size:12.5px"><li>Sections are headings: Scope, What each column means, Left out, Where it can go.</li><li>Preparing: polite, "Preparing the file. 7 of 12 rows."</li><li>Done: polite, "Downloaded the CSV and its manifest."</li><li>Access changed, stale, not prepared: alert, and focus moves to the action that fixes it.</li><li>Withheld rows are announced as a count only.</li></ul></section>
+<section class="sh" aria-labelledby="a3"><h2 id="a3">Words and shapes, not colour alone</h2>
+<div style="display:flex;flex-wrap:wrap;gap:8px"><span class="tg ok"><span aria-hidden="true">✓</span>Fits</span><span class="tg am"><span aria-hidden="true">◐</span>Map the columns</span><span class="tg nr"><span aria-hidden="true">?</span>Not recorded</span><span class="tg ro"><span aria-hidden="true">0</span>Zero</span><span class="tg bad"><span aria-hidden="true">!</span>Unreadable</span><span class="tg ro"><span aria-hidden="true">⊘</span>View only</span></div>
+<span class="mu" style="font-size:12.5px">Solid border: a fact. Dashed border: needs your action or is missing. Each chip carries a glyph and a word. One glyph per meaning: ◌ withheld, ? not recorded (empty cell), 0 zero, − not in the file, ¤ missing metadata (no currency code), Δ changed on the way out, ⊘ blocked or denied, ∅ empty, i information (the re-import note), ! needs action (stale, failed, unreadable).</span></section>
+<section class="sh" aria-labelledby="a4"><h2 id="a4">Phone</h2>
+<ul style="margin:0;padding-left:18px;display:flex;flex-direction:column;gap:5px;font-size:12.5px"><li>The preview is a full-height sheet; the column table becomes cards on its own screen.</li><li>Access changed, out of date and not prepared open as bottom sheets over the page; focus moves to their primary action.</li><li>Every action is at least 44 px tall, at the foot of the sheet; one primary action per screen.</li></ul></section>
+<section class="sh" style="grid-column:1 / -1" aria-labelledby="a5"><h2 id="a5">Missing data contracts (◇, not on main)</h2>
+<table><colgroup><col style="width:190px"><col><col style="width:230px"></colgroup><thead><tr><th scope="col">Contract</th><th scope="col">What the preview needs</th><th scope="col">Where</th></tr></thead><tbody>
+<tr><td class="mo">export preview</td><td>Row count, totals, withheld count and columns with meaning and unit, from the same authorized selection the file uses</td><td>cap table, financials, network</td></tr>
+<tr><td class="mo">manifest</td><td>Versioned file beside the data: selection, counts, currency, units, effective dates, known losses</td><td>all three</td></tr>
+<tr><td class="mo">download re-check</td><td>Audience checked at download; a preview older than the data is refused; a partial file is never served</td><td>all three</td></tr>
+<tr><td class="mo">format honesty</td><td>Extension, media type and encoding agree. Today <span class="mo">/export.xlsx</span> answers <span class="mo">text/csv</span></td><td class="mo">routes/financials.ts</td></tr>
+<tr><td class="mo">withheld holders</td><td>Holders hidden from the reader, counted without names. Today only the Email column is withheld</td><td class="mo">routes/captable.ts</td></tr>
+<tr><td class="mo" style="border-bottom:0">network exporter</td><td style="border-bottom:0">No Network export on main: the columns, withheld count and file are all new</td><td style="border-bottom:0">Network</td></tr>
+</tbody></table>
+<div style="display:flex;gap:8px;flex-wrap:wrap"><span class="mk">◇ #10628 · depends on #10402, #10403</span><span class="mk">◇ coordinate with #10554, #10555, #4675, #10474</span></div>
+</section>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1240,"height":840}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Thesis row accessibility and data contracts</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+.r{font-family:'Space Grotesk',system-ui,sans-serif;color:var(--ink);background:var(--bg);font-size:13px;line-height:1.45;box-sizing:border-box}
+.mo{font-family:'Roboto Mono',monospace}
+.eye{font-family:'Roboto Mono',monospace;font-size:10.5px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--mu)}
+.mk{font-family:'Roboto Mono',monospace;font-size:10.5px;font-weight:700;color:#6d28d9;border:1.5px dashed #7c3aed;border-radius:6px;padding:1px 6px;white-space:nowrap}
+.cd{background:var(--card);border:1px solid var(--hair);border-radius:12px;padding:16px 18px;display:flex;flex-direction:column;gap:10px}
+ol,ul{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:5px}
+table{border-collapse:collapse;width:100%}th{text-align:left;font-size:11px;color:var(--mu);font-weight:700;padding:7px 10px;border-bottom:1px solid var(--hair)}td{padding:8px 10px;border-bottom:1px solid var(--hair);vertical-align:top;font-size:12.5px}
+.lv{border:1.5px dashed var(--hair2);border-radius:8px;padding:8px 10px;font-size:12.5px}.mu{color:var(--mu)}
+</style>
+</helmet>
+<div class="r" style="--bg:#f4f3f7;--card:#ffffff;--ink:#18181b;--mu:#625d6b;--hair:#ececf1;--hair2:#d6d3df;width:1240px;height:940px;overflow:hidden;padding:40px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px 28px;align-content:start">
+<div class="cd"><span class="eye">Focus order on a row</span>
+<ol><li>Company name link</li><li>Fit cell: the figure, its confidence word and "1 of 4 criteria recorded" read as one phrase</li><li>"Fields" toggle (aria-expanded)</li><li>Inside: each criterion's Evidence link, in field order</li><li>Next question action</li></ol>
+<span class="mu">Escape on an open row closes it and returns focus to its toggle.</span></div>
+<div class="cd"><span class="eye">Keyboard</span>
+<ul><li>Enter or Space on "Fields" opens and closes the row.</li><li>Evidence opens the drawer; focus moves to its heading.</li><li>"Back to the row", or Escape, closes the drawer and returns focus to the fit cell it came from.</li><li>"Next criterion" moves through the four criteria without leaving the drawer.</li></ul></div>
+<div class="cd"><span class="eye">Screen reader</span>
+<div class="lv">Fit to my thesis, 100, low confidence, based on 1 of 4 criteria recorded. Sector matches. Stage not recorded. Market region not recorded. Ticket not recorded.</div>
+<div class="lv">aria-live polite: "Fit refreshed for 4 companies."</div>
+<div class="lv">role alert: "Fit could not be read. Try again."</div></div>
+<div class="cd"><span class="eye">Not by colour alone</span>
+<span>Match ✓ solid, outside ✕ solid, not recorded ? dashed and italic, not set – plain, disputed ⇄ double, stale ◷ dotted, unreadable ! solid, no access ⊘ solid. Each also carries its word.</span></div>
+<div class="cd" style="grid-column:1 / -1"><span class="eye">Missing data contracts</span>
+<table>
+<thead><tr><th scope="col" style="width:290px">Field</th><th scope="col">Where it comes from</th><th scope="col" style="width:200px">State</th></tr></thead>
+<tbody>
+<tr><td class="mo">coverage { recorded, total: 4 }</td><td><span class="mo">computeThesisFit</span> returns it; the companies read in Research does not pass it to the row</td><td><span class="mk">◇ #10483</span></td></tr>
+<tr><td class="mo">criteria[].state, key, source</td><td>Returned by thesisFit; not served to /research/companies</td><td><span class="mk">◇ #10483</span></td></tr>
+<tr><td class="mo">criteria[].source_updated_at</td><td>The source row's updated_at, or null; never the request time</td><td><span class="mk">◇ #10483</span></td></tr>
+<tr><td class="mo">criteria[].disputed</td><td>No such state today; the study draws it as a variant only</td><td><span class="mk">◇ not filed</span></td></tr>
+<tr><td class="mo">next_question.key</td><td>The first missing company fact, in field order (Q1, option A)</td><td><span class="mk">◇ not filed</span></td></tr>
+<tr><td class="mo">/research/companies route guard</td><td>Admits an investor only with Spin-Out Lab active (labRoles in App.jsx)</td><td><span class="mk">◇ admits investors only with Spin-Out Lab active · not filed</span></td></tr>
+<tr><td class="mo">record access (open or directory only)</td><td>Decides whether "Open [Company]'s record" is offered or explained</td><td><span class="mk">◇ not filed</span></td></tr>
+</tbody>
+</table>
+<span class="mu">The score, the method and the confidence thresholds do not change. Study fixtures are synthetic; no participant data goes on GitHub.</span></div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1240,"height":940}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

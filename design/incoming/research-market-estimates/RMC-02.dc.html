@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>New scenario from one changed assumption</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:var(--vt)}a:hover{color:var(--ink)}
+.r{font-family:'Space Grotesk',system-ui,sans-serif;color:var(--ink);background:var(--bg);font-size:13px;line-height:1.45;box-sizing:border-box}.r *{box-sizing:border-box}
+.mo{font-family:'Roboto Mono',monospace;font-variant-numeric:tabular-nums}.mu{color:var(--mu)}
+.eye{font-family:'Roboto Mono',monospace;font-size:10.5px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--mu)}
+.btn{display:inline-flex;align-items:center;gap:6px;min-height:32px;padding:0 13px;border-radius:9px;border:1px solid var(--hair2);background:var(--card);color:var(--ink);font:700 12.5px 'Space Grotesk',sans-serif;text-decoration:none;cursor:pointer;white-space:nowrap}
+.btn.p{background:#7c3aed;border-color:#7c3aed;color:#fff}
+.tg{display:inline-flex;align-items:center;gap:5px;padding:1px 8px;border-radius:999px;font-size:11px;font-weight:700;border:1px solid;white-space:nowrap}
+.tg.ok{color:var(--pos);background:var(--posBg);border-color:var(--posE)}.tg.lk{color:var(--ink);background:var(--raised);border:1.5px solid var(--ink)}.tg.nw{color:var(--vt);background:var(--lav);border:1.5px solid #7c3aed}
+.mk{font-family:'Roboto Mono',monospace;font-size:10.5px;font-weight:700;color:var(--vt);border:1.5px dashed #7c3aed;border-radius:6px;padding:1px 6px;white-space:nowrap}
+.q{font-family:'Roboto Mono',monospace;font-size:10.5px;font-weight:700;color:var(--amT);background:var(--amBg);border:1.5px solid var(--amD);border-radius:6px;padding:1px 6px}
+table{border-collapse:collapse;width:100%}th{text-align:left;font-size:11px;color:var(--mu);font-weight:700;padding:7px 10px;border-bottom:1px solid var(--hair);background:var(--raised)}td{padding:9px 10px;border-bottom:1px solid var(--hair);font-size:12.5px;vertical-align:top}
+.card{background:var(--card);border:1px solid var(--hair);border-radius:12px}.sub{display:block;font:500 11px 'Roboto Mono',monospace;color:var(--mu);margin-top:2px}
+.fl{display:flex;flex-direction:column;gap:4px}.fl label{font-size:12px;font-weight:700}.fl input,.fl textarea{border:1px solid #8b8597;border-radius:8px;padding:8px 10px;font:13px 'Space Grotesk',sans-serif;background:var(--card);color:var(--ink);resize:none}
+</style>
+</helmet>
+<div class="r" style="--bg:#f4f3f7;--card:#ffffff;--raised:#f8f7fb;--ink:#18181b;--mu:#6b6577;--hair:#ececf1;--hair2:#d6d3df;--vt:#6d28d9;--lav:#f4f0fe;--pos:#047857;--posBg:#ecfdf5;--posE:#a7f3d0;--amT:#92400e;--amBg:#fffbeb;--amD:#d97706;width:1440px;height:680px;overflow:hidden;padding:40px;display:grid;grid-template-columns:520px minmax(0,1fr);gap:40px;align-content:start">
+<div style="display:flex;flex-direction:column;gap:10px">
+<span class="eye">1 · Edit one value on the calculation sheet</span>
+<section class="card" role="dialog" aria-modal="true" aria-labelledby="dl" aria-describedby="dd" style="box-shadow:0 10px 40px rgba(24,24,27,.18);display:flex;flex-direction:column">
+<header style="padding:18px 20px 8px;display:flex;flex-direction:column;gap:4px"><h2 id="dl" style="margin:0;font-size:16px;font-weight:800">Change Adoption from [18] % to [22] %?</h2><p id="dd" class="mu" style="margin:0;font-size:12.5px">This creates scenario <b class="mo" style="color:var(--ink)">[S-2]</b>. <b class="mo" style="color:var(--ink)">[S-1]</b> stays exactly as it is, with input version <span class="mo" style="white-space:nowrap">[IV-7]</span>.</p></header>
+<div style="padding:10px 20px 16px;display:flex;flex-direction:column;gap:12px">
+<div class="fl"><label for="nv">New value</label><input id="nv" value="[22]" class="mo"><span class="mu mo" style="font-size:11.5px">% · grain account · [Region A] · [FY2026]</span></div>
+<div class="fl"><label for="src">Source <span class="mu" style="font-weight:600">(required)</span></label><input id="src" value="[Survey S2], edition [2026], table [4]"><span class="mu mo" style="font-size:11.5px">Read on [date]. Every changed value needs a source.</span></div>
+<div class="fl"><label for="why">Rationale <span class="mu" style="font-weight:600">(required)</span></label><textarea id="why" rows="3">[Newer edition of the same survey; upper half of its stated range.]</textarea></div>
+</div>
+<footer style="padding:12px 20px;border-top:1px solid var(--hair);display:flex;justify-content:flex-end;gap:8px"><a href="Main.dc.html" class="btn">Cancel</a><button type="button" class="btn p">Create scenario [S-2]</button></footer>
+</section>
+<span class="mk" style="align-self:flex-start">◇ #10626 · scenario record: parent, changed term, source, rationale</span>
+<div style="border:1px solid var(--hair);border-radius:10px;padding:12px 14px;display:flex;flex-direction:column;gap:6px;background:var(--card)"><span class="q" style="align-self:flex-start">⚑ #10626 Q1 · drawn as option A</span><p style="margin:0;font-size:12.5px"><b>Which scenarios reach the approved report?</b> A: only the scenario the reviewer approved; the others are listed by id and date. B: every scenario, side by side.</p></div>
+</div>
+<div style="display:flex;flex-direction:column;gap:10px;min-width:0">
+<span class="eye">2 · After: both scenarios, side by side</span>
+<section class="card" aria-labelledby="cmp">
+<div style="padding:14px 16px;display:flex;justify-content:space-between;align-items:center"><h2 id="cmp" style="margin:0;font-size:15px;font-weight:800">[S-1] and [S-2] compared</h2><a href="Main.dc.html" class="btn">Back to the sheet</a></div>
+<table>
+<thead><tr><th scope="col" style="padding-left:16px;width:200px">Term</th><th scope="col"><span class="tg lk"><span aria-hidden="true">▣</span>[S-1] Original · locked</span></th><th scope="col"><span class="tg nw"><span aria-hidden="true">+</span>[S-2] New</span></th><th scope="col" style="padding-right:16px;width:170px">Changed</th></tr></thead>
+<tbody>
+<tr><th scope="row" style="padding-left:16px;background:none;color:var(--ink);font-size:12.5px">Accounts</th><td class="mo">[12,400]</td><td class="mo">[12,400]</td><td class="mu" style="padding-right:16px">No</td></tr>
+<tr style="background:var(--lav)"><th scope="row" style="padding-left:16px;background:none;color:var(--ink);font-size:12.5px">Adoption</th><td><span class="mo">[18] %</span><span class="sub">[Survey S2] edition [2025]</span></td><td><b class="mo">[22] %</b><span class="sub">[Survey S2] edition [2026]</span></td><td style="padding-right:16px"><b><span aria-hidden="true">✎ </span>Yes, changed</b><span class="sub">[Analyst A] · [date]</span></td></tr>
+<tr><th scope="row" style="padding-left:16px;background:none;color:var(--ink);font-size:12.5px">Annual revenue per account</th><td class="mo">[$0,000]</td><td class="mo">[$0,000]</td><td class="mu" style="padding-right:16px">No</td></tr>
+<tr><th scope="row" style="padding-left:16px;background:none;color:var(--ink);font-size:12.5px">Market size</th><td class="mo"><b>[$0.0M] /yr</b></td><td class="mo"><b>[$0.0M] /yr</b></td><td style="padding-right:16px">Follows from Adoption</td></tr>
+<tr><th scope="row" style="padding-left:16px;background:none;color:var(--ink);font-size:12.5px">Sensitivity range</th><td class="mo">[$0.0M] to [$0.0M]</td><td class="mo">[$0.0M] to [$0.0M]</td><td style="padding-right:16px">Follows from Adoption</td></tr>
+</tbody>
+</table>
+</section>
+<section class="card" aria-labelledby="rp" style="padding:14px 16px;display:flex;flex-direction:column;gap:8px">
+<h2 id="rp" style="margin:0;font-size:15px;font-weight:800">Reproduce [S-2]</h2>
+<p class="mo" style="margin:0;font-size:12px;background:var(--raised);border:1px solid var(--hair);border-radius:8px;padding:10px 12px;line-height:1.7">parent [S-1] · input version [IV-7]<br>change Adoption [18] % → [22] % · source [Survey S2] edition [2026], read [date]<br>formula bottom-up v[2] · result [$0.0M] /yr</p>
+<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><span class="mu" style="font-size:12px">Recalculating [S-2] from these inputs gives the same result every time.</span><span class="tg ok"><span aria-hidden="true">✓</span>Reproduced on [date]</span></div>
+</section>
+<div style="border:1.5px dashed var(--hair2);border-radius:10px;padding:12px 14px;font-size:12.5px;display:flex;gap:8px;align-items:flex-start;background:var(--card)"><span aria-hidden="true" style="font-weight:800">⊘</span><span><b>Not allowed: editing [S-1] in place.</b> Its values are locked because report rendition [R2] cites it. To change a value, create a new scenario.</span></div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":680}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>
