@@ -144,6 +144,12 @@
  *   SMOKE_PREVIOUS_BUILD captured previous-entry JSON outside docs/; the
  *                    deploy/schedule both set it. An absent cache is explicit,
  *                    never reported as a verified previous build.
+ *   SMOKE_REQUIRE_PREVIOUS `1` (D10488, the scheduled smoke on the default
+ *                    hosts only): a previous build that was not checked
+ *                    (cache miss, failed capture, unreadable input) is the old-
+ *                    bundle check NOT RUN, and a run with no host failure then
+ *                    ends INCOMPLETE, exit 3, not green. Unset (the deploy's
+ *                    `spa-smoke` and `rollback` jobs), it stays one WARN line.
  */
 
 import { probeUnsignedWebhook } from './lib/webhookGuard.mjs';
@@ -763,12 +769,24 @@ async function checkConnectorReadiness(base) {
   return { url, ...verdict };
 }
 
+// A row that says a file on this runner could not be read, not that the live
+// site failed. The smoke still fails on it, but the automatic-rollback decision
+// (`lib/releaseRollback.mjs`, `LOCAL_INPUT_ROW`) never treats it as an outage.
+const LOCAL_INPUT_PREFIX = '[local input] ';
+// D10488: the scheduled smoke's own verdict when the previous build went
+// unchecked: not a host failure (exit 1, which the rollback reads), its own
+// exit code and line.
+const REQUIRE_PREVIOUS = process.env.SMOKE_REQUIRE_PREVIOUS === '1';
+const INCOMPLETE_EXIT = 3;
+
 function lazyBuildInputs() {
   const problems = [];
   let current = [];
   function manifestAt(file) {
     const manifest = JSON.parse(readFileSync(file, 'utf8'));
-    if (!Array.isArray(manifest?.entries) || manifest.reason === 'capture-failed') throw new Error('Unreadable captured build');
+    if (!Array.isArray(manifest?.entries) || manifest.reason === 'capture-failed') {
+      throw Object.assign(new Error('Unreadable captured build'), { reason: manifest?.reason === 'capture-failed' ? 'capture-failed' : 'unreadable-input' });
+    }
     manifest.entries = [...new Set(manifest.entries.map(assetPath))];
     if (manifest.entries.length === 0 && !['cache-miss', 'no-previous-build'].includes(manifest.reason)) throw new Error('Missing captured entry');
     return manifest;
@@ -791,13 +809,14 @@ function lazyBuildInputs() {
         current = [...new Set([...current, ...shellEntries])];
       }
     }
-  } catch { problems.push('Current lazy-build input is unreadable; live shell checks continue.'); }
+  } catch { problems.push(`${LOCAL_INPUT_PREFIX}Current lazy-build input is unreadable; live shell checks continue.`); }
   let previous = { entries: [], reason: 'no-retained-build-input' };
   try {
     if (process.env.SMOKE_PREVIOUS_BUILD) previous = manifestAt(process.env.SMOKE_PREVIOUS_BUILD);
-  } catch {
-    problems.push('Previous lazy-build input is unreadable; live shell checks continue.');
-    previous = { entries: [], reason: 'unreadable-input' };
+  } catch (error) {
+    // D10488: required, an unread previous build is the incomplete verdict below, not a host failure row.
+    if (!REQUIRE_PREVIOUS) problems.push(`${LOCAL_INPUT_PREFIX}Previous lazy-build input is unreadable; live shell checks continue.`);
+    previous = { entries: [], reason: error?.reason || 'unreadable-input' };
   }
   return { current, previous, problems };
 }
@@ -881,10 +900,17 @@ async function main() {
     // it is not a failure (an unreadable manifest already failed above).
     console.warn('[spa-live] WARN  Entry identity not checked: no current build manifest (SMOKE_CURRENT_BUILD or SMOKE_BUILD_DIR), so the HTML\'s entry is not compared with the build just shipped.');
   }
-  if (builds.previous.entries.length === 0) {
-    console.warn(`[spa-live] WARN  Previous build not verified: ${builds.previous.reason}.`);
+  // D10488: with SMOKE_REQUIRE_PREVIOUS, the old-bundle check that did not run makes the run incomplete.
+  const previousNotRun = builds.previous.entries.length === 0 ? builds.previous.reason : null;
+  if (previousNotRun && REQUIRE_PREVIOUS) {
+    console.error(`[spa-live] NOT RUN  Previous build check: ${previousNotRun}. The old-bundle check did not run, so this run is INCOMPLETE.`);
     if (process.env.GITHUB_STEP_SUMMARY) {
-      try { appendFileSync(process.env.GITHUB_STEP_SUMMARY, `### Previous build not verified\n\n${builds.previous.reason}. No retention claim is made.\n\n`); } catch { /* convenience */ }
+      try { appendFileSync(process.env.GITHUB_STEP_SUMMARY, `### Previous build check: NOT RUN\n\n${previousNotRun}. The old-bundle check did not run; the run is incomplete, not green (D10488).\n\n`); } catch { /* convenience */ }
+    }
+  } else if (previousNotRun) {
+    console.warn(`[spa-live] WARN  Previous build not verified: ${previousNotRun}.`);
+    if (process.env.GITHUB_STEP_SUMMARY) {
+      try { appendFileSync(process.env.GITHUB_STEP_SUMMARY, `### Previous build not verified\n\n${previousNotRun}. No retention claim is made.\n\n`); } catch { /* convenience */ }
     }
   }
   let apexApiRoutingFailed = false;
@@ -1109,6 +1135,10 @@ async function main() {
     process.exit(1);
   }
 
+  if (previousNotRun && REQUIRE_PREVIOUS) {
+    console.error(`\n[spa-live] INCOMPLETE: every live check that ran passed, but the previous build was not checked (${previousNotRun}).`);
+    process.exit(INCOMPLETE_EXIT);
+  }
   console.log(`\n[spa-live] ✓ All live route checks passed.`);
 }
 

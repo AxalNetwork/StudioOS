@@ -123,7 +123,8 @@ test('the history was already served to this reader before the button existed', 
   assertScopeGate();
   assert.match(handler, /FROM portfolio_marks\s+WHERE project_id = \?/,
     'the per-project read no longer returns the mark history');
-  assert.match(handler, /as_of_date, fmv, post_money, event, basis, source, note/,
+  // D10457: the money is read from the integer columns and returned as `fmv` and `post_money`.
+  assert.match(handler, /as_of_date, fmv_minor, post_money_minor, currency, event, basis, source, note/,
     'the per-project read stopped returning the columns this panel shows');
 });
 

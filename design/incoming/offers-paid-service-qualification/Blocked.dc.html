@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>No price recommendation</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#92400e}a:hover{color:#78350f}
+.cv{font-family:'Space Grotesk',system-ui,sans-serif;background:var(--bg);color:var(--ink);font-size:13px;line-height:1.45;font-variant-numeric:tabular-nums;position:relative;overflow:hidden}
+.cv *{box-sizing:border-box}.cv h1,.cv h2,.cv h3,.cv p,.cv ul,.cv ol,.cv dl,.cv dd{margin:0;padding:0}.cv ul,.cv ol{list-style:none}.cv a{color:var(--vt)}
+.mo{font-family:'Roboto Mono',ui-monospace,monospace}.mu{color:var(--mu)}.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.eye{font:700 10px 'Roboto Mono',monospace;letter-spacing:.07em;text-transform:uppercase;color:var(--mu)}
+.nav a{display:flex;align-items:center;min-height:34px;padding:0 12px;margin:0 8px;border-radius:9px;font-weight:600;color:var(--ink);text-decoration:none}.nav a[aria-current=page]{background:var(--lav);color:var(--vt);font-weight:800;box-shadow:inset 3px 0 0 var(--pri)}
+.cd{background:var(--card);border:1px solid var(--hair);border-radius:12px;padding:16px 18px;display:flex;flex-direction:column;gap:12px;min-width:0}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:34px;padding:0 14px;border-radius:9px;font:700 12.5px 'Space Grotesk',sans-serif;white-space:nowrap;border:1px solid var(--hair2);background:var(--card);color:var(--ink);cursor:pointer;text-decoration:none}
+.cv .btn.p{background:var(--pri);border-color:var(--pri);color:var(--onp)}.cv .btn.x{background:var(--raised);border:1px dashed var(--hair2);color:var(--mu);cursor:not-allowed}
+.pl{display:inline-flex;align-items:center;gap:5px;padding:0 9px;border-radius:999px;font:700 11px 'Space Grotesk',sans-serif;line-height:20px;white-space:nowrap;border:1px solid var(--hair2);background:var(--raised);color:var(--mu)}
+.pl.g{color:var(--pos);background:var(--posBg);border-color:var(--posE)}.pl.a{color:var(--amT);background:var(--amBg);border-color:var(--amE)}.pl.r{color:var(--neg);background:var(--negBg);border-color:var(--negE)}.pl.d{border-style:dashed}.pl.b{border-width:2px;line-height:18px}.pl.o{border-style:dotted;border-width:2px;line-height:18px}
+.tag{display:inline-flex;align-items:center;gap:4px;padding:0 7px;border-radius:5px;font:700 10px 'Roboto Mono',monospace;letter-spacing:.06em;text-transform:uppercase;line-height:18px;white-space:nowrap;border:1px dashed var(--amE);color:var(--amT)}.tag.dia{border:1px solid var(--infE);color:var(--inf);background:var(--infBg)}
+.tbl{width:100%;border-collapse:collapse}.tbl th{text-align:left;font:700 10px 'Roboto Mono',monospace;letter-spacing:.07em;text-transform:uppercase;color:var(--mu);padding:8px 10px;border-bottom:1px solid var(--hair);white-space:nowrap}.tbl td{padding:10px;border-bottom:1px solid var(--hair);vertical-align:middle}.tbl .n{text-align:right;font-family:'Roboto Mono',monospace;white-space:nowrap}
+.fld{display:flex;align-items:center;min-height:34px;padding:0 10px;border:1px solid var(--hair2);border-radius:8px;background:var(--card);color:var(--ink);font:500 13px 'Roboto Mono',monospace}
+.cv :focus-visible,.cv .fv{outline:2px solid var(--inf);outline-offset:2px}
+</style>
+</helmet>
+<div class="cv" style="{{ vars }};width:1440px;height:790px;display:grid;grid-template-columns:200px minmax(0,1fr) 44px">
+  <aside style="background:var(--card);border-right:1px solid var(--hair);padding:14px 0;display:flex;flex-direction:column;gap:2px">
+    <div style="padding:4px 20px 6px;display:flex;align-items:center;gap:8px;font-weight:800;font-size:14px"><span aria-hidden="true" style="width:20px;height:20px;border-radius:6px;background:var(--pri)"></span>Axal VC</div>
+    <p class="eye" style="padding:0 20px 12px">[Firm A] · Operating partner</p>
+    <nav class="nav" aria-label="Workspace" style="display:flex;flex-direction:column;gap:2px">
+      <a href="#">Studio</a><a href="#">Spin-Out Lab</a><a href="#">Deals</a><a href="#">Pipeline</a><a href="{{ L.deliv }}">Delivery</a><a href="{{ L.main }}" aria-current="page">Offers</a><a href="#">Network</a><a href="#">Research</a>
+    </nav>
+  </aside>
+  <div style="min-width:0;display:flex;flex-direction:column">
+    <div style="height:52px;flex:none;border-bottom:1px solid var(--hair);background:var(--card);display:flex;align-items:center;justify-content:space-between;padding:0 28px">
+      <div style="display:flex;align-items:center;gap:8px"><label class="sr" for="q-blk">Search StudioOS</label><input id="q-blk" type="search" placeholder="Search StudioOS" style="width:300px;min-height:32px;padding:0 12px;border:1px solid var(--hair2);border-radius:8px;background:var(--card);color:var(--ink);font:500 12.5px 'Space Grotesk',sans-serif"></div>
+      <div style="display:flex;align-items:center;gap:10px">
+        <button type="button" class="btn" aria-label="Notifications" style="width:34px;padding:0"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"></path><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"></path></svg></button>
+        <button type="button" class="btn" aria-label="Account menu" style="width:34px;padding:0;border-radius:999px;background:var(--lav);color:var(--vt);font:700 10px 'Roboto Mono',monospace">AP</button>
+      </div>
+    </div>
+    <main style="padding:20px 28px 28px;display:flex;flex-direction:column;gap:14px;min-width:0">
+      <nav aria-label="Breadcrumb" class="mo" style="font-size:12px;display:flex;gap:6px;align-items:center"><a href="{{ L.main }}">Offers · Product testing</a><span class="mu" aria-hidden="true">›</span><span class="mu" aria-current="page">[Pitch rehearsal day]</span></nav>
+      <header style="display:flex;justify-content:space-between;align-items:flex-end;gap:16px">
+        <div style="display:flex;flex-direction:column;gap:6px"><h1 style="font-size:24px;font-weight:800;letter-spacing:-.02em">[Pitch rehearsal day] for [Client D]</h1><div style="display:flex;gap:10px;align-items:center"><span class="mo mu" style="font-size:12px">Comparison v1 · saved [16 Dec 2026 · 10:05] by [You]</span><span class="tag">Illustrative figures</span></div></div>
+        <div style="display:flex;gap:8px;align-items:center"><button type="button" class="btn x" aria-disabled="true" aria-describedby="bk-why">Buyer preview</button><button type="button" class="btn p">Save and recalculate</button></div>
+      </header>
+      <div role="alert" id="bk-why" style="display:flex;gap:10px;align-items:flex-start;padding:12px 14px;border-radius:10px;background:var(--card);border:2px solid var(--ink);font-size:13px">
+        <span aria-hidden="true" style="display:grid;place-items:center;width:20px;height:20px;border-radius:999px;border:2px solid var(--ink);font:800 12px 'Space Grotesk',sans-serif;flex:none">⊘</span>
+        <div style="display:flex;flex-direction:column;gap:2px"><p><b>No price recommendation.</b> Three inputs stop the calculation. Fix them and save to get a verdict.</p><p class="mu" style="font-size:12.5px">Until then there is no buyer ceiling, no verdict, no buyer preview and no approval request.</p></div>
+      </div>
+      <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px">
+        <section class="cd" aria-labelledby="b1-h" style="border:2px solid var(--neg);padding:15px 17px">
+          <div style="display:flex;justify-content:space-between;align-items:center"><h2 id="b1-h" style="font-size:14px;font-weight:800">Comparable cases (N)</h2><span class="pl"><b class="mo" aria-hidden="true">0</b>Zero</span></div>
+          <div style="display:flex;flex-direction:column;gap:4px"><label for="b1-in" style="font-weight:700;font-size:12.5px">Cases (N)</label><input id="b1-in" class="fld" value="0" aria-invalid="true" aria-describedby="b1-e" style="border:2px solid var(--neg);width:120px"><span id="b1-e" style="color:var(--neg);font-size:12.5px;font-weight:600">✕ Enter at least 1. Setup and one-time cash can’t be spread over zero cases.</span></div>
+        </section>
+        <section class="cd" aria-labelledby="b2-h" style="border:2px dashed var(--hair2);padding:15px 17px">
+          <div style="display:flex;justify-content:space-between;align-items:center"><h2 id="b2-h" style="font-size:14px;font-weight:800">One-time cash cost</h2><span class="pl d">◌ Not recorded</span></div>
+          <div style="display:flex;flex-direction:column;gap:4px"><label for="b2-in" style="font-weight:700;font-size:12.5px">Amount (USD) and date</label><div style="display:flex;gap:8px"><input id="b2-in" class="fld" placeholder="Amount" aria-describedby="b2-e" style="width:120px"><label for="b2-dt" class="sr">Date of the one-time cash cost</label><input id="b2-dt" class="fld" placeholder="Date" style="width:120px"></div><span id="b2-e" class="mu" style="font-size:12.5px">Nothing is recorded yet. Enter 0 if there truly is none; a blank is not zero.</span></div>
+        </section>
+        <section class="cd" aria-labelledby="b3-h" style="border:2px solid var(--amE);padding:15px 17px">
+          <div style="display:flex;justify-content:space-between;align-items:center"><h2 id="b3-h" style="font-size:14px;font-weight:800">Currency</h2><span class="pl a">≠ Two currencies</span></div>
+          <p style="font-size:12.5px">External cash per case is in <b class="mo">EUR</b>; every other input is in <b class="mo">USD</b>.</p>
+          <p class="mu" style="font-size:12.5px">StudioOS doesn’t convert currencies. Re-enter that figure in USD, or move every input to EUR.</p>
+        </section>
+      </div>
+      <div style="display:grid;grid-template-columns:minmax(0,1fr) 380px;gap:16px;align-items:start">
+        <section class="cd" aria-labelledby="bi-h" style="padding:0;gap:0">
+          <div style="padding:16px 18px 10px"><h2 id="bi-h" style="font-size:15px;font-weight:800">Current alternative and assisted case</h2></div>
+          <table class="tbl" style="table-layout:fixed">
+            <colgroup><col style="width:196px"><col style="width:140px"><col style="width:180px"><col></colgroup>
+            <thead><tr><th scope="col" style="padding-left:18px">Input</th><th scope="col" class="n">Current alternative</th><th scope="col" class="n">Assisted case</th><th scope="col" style="padding-left:20px">Source · date</th></tr></thead>
+            <tbody>
+              <tr><td style="padding-left:18px;font-weight:600">Labour per case</td><td class="n">8.0 h</td><td class="n">2.5 h retained</td><td class="mo mu" style="font-size:11px;padding-left:16px;white-space:nowrap">[Interview · 14 Dec 2026]</td></tr>
+              <tr><td style="padding-left:18px;font-weight:600">Setup</td><td class="n mu">—</td><td class="n">16 h ÷ N</td><td class="mo mu" style="font-size:11px;padding-left:16px;white-space:nowrap">[Plan · 15 Dec 2026]</td></tr>
+              <tr><td style="padding-left:18px;font-weight:600">External cash per case</td><td class="n" style="color:var(--amT);font-weight:700">≠ €280 EUR</td><td class="n">$0 · €280 avoided</td><td class="mo mu" style="font-size:11px;padding-left:16px;white-space:nowrap">[Invoice · 14 Dec 2026]</td></tr>
+              <tr><td style="padding-left:18px;font-weight:600">One-time cash cost</td><td class="n mu">—</td><td class="n"><span class="pl d">◌ Not recorded</span></td><td class="mo mu" style="font-size:11px;padding-left:16px">—</td></tr>
+              <tr><td style="padding-left:18px;border-bottom:0;font-weight:600">Hourly value of buyer time</td><td class="n" style="border-bottom:0">$110</td><td class="n" style="border-bottom:0">$110</td><td class="mo mu" style="font-size:11px;padding-left:16px;white-space:nowrap;border-bottom:0">[Finance lead · 14 Dec 2026]</td></tr>
+            </tbody>
+          </table>
+        </section>
+        <div style="display:flex;flex-direction:column;gap:16px">
+          <section class="cd" aria-labelledby="bv-h">
+            <div style="display:flex;justify-content:space-between;align-items:center"><h2 id="bv-h" style="font-size:15px;font-weight:800">Buyer ceiling and verdict</h2><span class="pl b">⊘ Not calculated</span></div>
+            <p class="mu" style="font-size:12.5px">Shown as a dash, never as $0. A dash means “cannot be worked out yet”, not “worth nothing”.</p>
+          </section>
+          <section class="cd" aria-labelledby="bd-h">
+            <h2 id="bd-h" style="font-size:15px;font-weight:800">Decide on this version</h2>
+            <div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="btn x" aria-disabled="true" aria-describedby="bd-why">Seek approval</button><button type="button" class="btn x" aria-disabled="true" aria-describedby="bd-why">Revise scope</button><button type="button" class="btn">Decline</button></div>
+            <p id="bd-why" class="mu" style="font-size:12px">Seek approval and Revise scope need a verdict first. You can decline at any time.</p>
+          </section>
+        </div>
+      </div>
+    </main>
+  </div>
+  <aside aria-label="Eadwyn" style="border-left:1px solid var(--hair);background:var(--card);display:flex;flex-direction:column;align-items:center;gap:12px;padding:14px 0">
+    <button type="button" aria-label="Open Eadwyn: ask about these inputs" aria-expanded="false" style="width:30px;height:30px;border-radius:9px;border:0;background:var(--pri);color:var(--onp);font:800 13px 'Space Grotesk',sans-serif;cursor:pointer">E</button>
+    <span class="eye" aria-hidden="true" style="writing-mode:vertical-rl;transform:rotate(180deg)">Ask</span>
+  </aside>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"dark":{"editor":"boolean","default":false},"$preview":{"width":1440,"height":790}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const d = !!this.props.dark;
+    const T = d
+      ? { bg: '#0b1220', card: '#111827', raised: '#1f2937', ink: '#e5e7eb', mu: '#a8adb7', hair: '#374151', hair2: '#6b7280', vt: '#fcd34d', lav: 'rgba(245,158,11,.14)', pri: '#fbbf24', onp: '#1c1917', pos: '#34d399', posBg: 'rgba(52,211,153,.1)', posE: 'rgba(52,211,153,.5)', neg: '#fca5a5', negBg: 'rgba(248,113,113,.1)', negE: 'rgba(248,113,113,.5)', amT: '#fcd34d', amBg: 'rgba(245,158,11,.1)', amE: 'rgba(245,158,11,.55)', inf: '#93c5fd', infBg: 'rgba(147,197,253,.1)', infE: 'rgba(147,197,253,.5)', dim: 'rgba(3,7,18,.7)' }
+      : { bg: '#f6f5f2', card: '#ffffff', raised: '#faf9f6', ink: '#1c1917', mu: '#5f5a55', hair: '#e8e5df', hair2: '#a8a29e', vt: '#92400e', lav: '#fffbeb', pri: '#b45309', onp: '#ffffff', pos: '#047857', posBg: '#ecfdf5', posE: '#6ee7b7', neg: '#b91c1c', negBg: '#fef2f2', negE: '#fca5a5', amT: '#92400e', amBg: '#fffbeb', amE: '#d97706', inf: '#1d4ed8', infBg: '#eff6ff', infE: '#93c5fd', dim: 'rgba(28,25,23,.45)' };
+    const vars = Object.keys(T).map((k) => '--' + k + ':' + T[k]).join(';');
+    const s = d ? 'Dark' : '';
+    const L = { main: 'Main' + s + '.dc.html', compare: 'Compare' + s + '.dc.html', retained: 'Retained' + s + '.dc.html', preview: 'Preview' + s + '.dc.html', decision: 'Decision' + s + '.dc.html', blocked: 'Blocked' + s + '.dc.html', deliv: 'Deliverables' + s + '.dc.html' };
+    return { vars, L };
+  }
+}
+</script>
+</body>
+</html>

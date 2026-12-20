@@ -188,8 +188,12 @@ export async function fundFigures(env: Env, fund: { id: number; name: string; vi
   // An issued #1774 fee period is the quarter's fee, books closed or not.
   const feePeriod = await issuedFeePeriod(env, fund.id, p);
   if (feePeriod) fee = known(feePeriod.net_cents);
-  // Investment value only, as of the quarter end: its calls and distributions are not cut there.
-  const perf = await readFundPerformance(env, fund, p.end);
+  // Investment value only, as of the quarter end. D10466 (#10466): point in
+  // time, as `readFundHistory` reads it, so a position bought after the quarter
+  // ended is not in the quarter (it had no valuation then and blanked the whole
+  // value). A position held on the quarter end with no valuation by it still
+  // makes the value Not recorded with its reason.
+  const perf = await readFundPerformance(env, fund, p.end, { pointInTime: true });
   const investment: Line = perf.nav_cents == null
     ? missing(`Not recorded: ${perf.unavailable.nav_cents ?? 'no investment value is recorded'}`)
     : known(perf.nav_cents);
@@ -247,8 +251,14 @@ export async function statementFigures(
         AND substr(distributed_at, 1, 10) BETWEEN ? AND ?`, lp.id, fund.id, p.start, p.end);
 
   // D372: when receipts and the recorded invested amount disagree, say so and pick neither.
+  // D10466 (#10466): reconciled as of the reporting date. `invested_amount` is
+  // today's running balance, so the receipts dated after the quarter end come
+  // off it first; a later receipt belongs to the next quarter, while a real
+  // mismatch on the reporting date still withholds the figures.
   const recorded = toCents(lp.invested_amount);
-  const ties = recorded === paidIn;
+  const paidAfter = await sumCents(env, 'SELECT SUM(amount_cents) AS n FROM capital_call_receipts WHERE limited_partner_id = ? AND fund_id = ? AND received_on > ?', lp.id, fund.id, p.end);
+  const recordedAsOf = recorded == null ? null : recorded - paidAfter;
+  const ties = recordedAsOf === paidIn;
   const tieReason = 'Not recorded: receipts and the recorded invested amount do not tie';
   const paidInLine: Line = ties ? known(paidIn) : missing(tieReason);
   const unfunded: Line = ties ? known(Math.max(0, commitment - paidIn)) : missing(tieReason);
@@ -288,7 +298,7 @@ export async function statementFigures(
     contributed_in_quarter: known(contributed),
     paid_in: paidInLine,
     unfunded,
-    ties: { ties, receipts_cents: paidIn, recorded_invested_cents: recorded },
+    ties: { ties, as_of: p.end, receipts_cents: paidIn, recorded_invested_cents: recorded, later_receipts_cents: paidAfter },
     distributions_in_quarter: known(distInQuarter),
     distributions_to_date: known(distToDate),
     distributions_basis: DISTRIBUTION_BASIS,

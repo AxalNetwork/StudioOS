@@ -1181,7 +1181,7 @@ test('#10267 missed ticks: after a long gap no candidate goes more than two tick
 
 test('#10267 delayed responses: a walk cut by the alarm deadline resumes where it stopped, and the stop is not an API error', async t => {
   const f = await eightDispatched(t);
-  // Every call takes 2 s, so the 60-second alarm deadline ends the walk after 30 calls, well before its 68.
+  // Every call takes 2 s, so the 60-second alarm deadline ends the walk after 30 calls, well before its 64.
   const slow = await alarm(f, { latencyMs: 2000, deadlineMs: 60_000 });
   assert.equal(slow.report.budgetStop, true);
   assert.equal(slow.report.apiErrors, 0);
@@ -1222,6 +1222,11 @@ test('#10267 a dispatch stopped by the budget was never sent: it stays reserved 
   await alarm(f);
   assert.equal(f.dispatched.length, 6);
   assert.equal(new Set(f.dispatched.map(x => x.logicalShard)).size, 6, 'each shard is sent once');
+  // Hosted fallback is unchanged: the shards go where an unbudgeted coordinator sends the same candidate.
+  const control = fixture(t), plain = control.create();
+  await plain.submit(a); await plain.tick();
+  const route = (x: { logicalShard: string; profile: string; generation: number }) => `${x.logicalShard}:${x.profile}:${x.generation}`;
+  assert.deepEqual(f.dispatched.map(route).sort(), control.dispatched.map(route).sort(), 'same profiles and generations as without a budget stop');
 });
 
 test('#10267 concurrent candidates: submissions during a tick are serialized, the active bound of 8 holds, and a newcomer is observed within two ticks', async t => {
@@ -1313,7 +1318,7 @@ test('#10267 one to eight candidates: each count is fully observed within two ti
     assert.ok(watch.worst <= 1, `n=${n}: an attempt went ${watch.worst} ticks unobserved`);
     assert.equal(f.dispatched.length, 6 * n, `n=${n}: nothing dispatched twice`);
   }
-  // 16 calls a candidate against a 68-call tick: four fit in one tick, more take a second.
+  // 16 calls a candidate against a 64-call tick (100 less the reserve of 36): four fit in one tick, more take a second.
   assert.deepEqual(ticksNeeded, [1, 1, 1, 1, 2, 2, 2, 2]);
 });
 
@@ -1445,8 +1450,69 @@ test('#10267 retries: a publication failure retries next alarm without touching 
     f.state.now += 1000;
   }
   assert.ok(sentCount() >= 4, `publication retried and sent ${sentCount()} once PATCH recovered`);
-  assert.deepEqual(tickShares.filter((_, i) => i !== 1), [68, 68, 68, 68], 'publication failures never cost the tick');
+  assert.deepEqual(tickShares.filter((_, i) => i !== 1), Array(4).fill(CAPACITY_ALARM_CALLS - CAPACITY_PUBLICATION_RESERVE), 'publication failures never cost the tick');
   assert.ok(watch.worst <= 2, `counting the outage tick, no attempt went more than two ticks unseen (worst ${watch.worst})`);
   assert.deepEqual(watch.unseen(), []);
   assert.equal(f.dispatched.length, 48);
+});
+
+// D10267-p2: the publication reserve covers the costliest turn the outbox can make. A full-suite success reads the
+// parent (3) and up to three job pages (3); a record whose earlier create was never confirmed then looks the check up
+// (1), creates it (1) and updates it (1): nine calls, so four records need 36. With 32 the fourth record ran out inside
+// the job-page read, which is outside the outbox's own try, and the budget error escaped publish().
+test('#10267 the publication reserve covers four worst-case records: nine calls each, all published, nothing escapes', async t => {
+  const f = await dispatchedCandidates(t, 4);
+  for (const request of f.store.list()) for (const a of request.shards.map(activeAttempt)) f.outcomes.set(a.childRunId!, f.observation(a));
+  f.state.prerequisites = input().prerequisites.map(name => ({ name, conclusion: 'success' as const }));
+  const c = f.create(); await c.tick(); await c.tick();
+  const ids = f.store.list().map(r => r.submission.requestId);
+  assert.deepEqual(ids.map(id => c.status(id)?.status), ids.map(() => 'success'));
+  const required = ['suite (frontend-1-of-2)', 'suite (frontend-2-of-2)', 'suite (rest)', 'fast'];
+  const config = { repository, repositoryId: 7, appId: 23, executorSha: 'b'.repeat(40), approvedGroupId: 5,
+    prerequisiteJobs: ['fast'], fullSuiteJobs: required, selfHostedProfiles: ['linux-x64' as const] };
+  const byRun = new Map(f.store.list().map(r => [r.submission.parentRunId, r.submission]));
+  const calls: string[] = []; let nextCheck = 9000;
+  const github: CapacityApi = async (method, path) => {
+    calls.push(`${method} ${path}`);
+    let m = /\/actions\/runs\/(\d+)\/attempts\/\d+\/jobs\?per_page=100&page=(\d)/.exec(path);
+    if (m) { // 250 jobs: three pages, the required four on the first.
+      const s = byRun.get(Number(m[1]))!, page = Number(m[2]);
+      const jobs = Array.from({ length: page < 3 ? 100 : 50 }, (_, i) => ({ id: page * 1000 + i, name: page === 1 && i < 4 ? required[i] : `other ${page}-${i}`,
+        run_id: s.parentRunId, run_attempt: s.parentAttempt, head_sha: s.sourceSha, status: 'completed', conclusion: 'success' }));
+      return { jobs, total_count: 250 };
+    }
+    m = /\/actions\/runs\/(\d+)(\/attempts\/\d+)?$/.exec(path);
+    if (m) { const s = byRun.get(Number(m[1]))!; return { id: s.parentRunId, run_attempt: s.parentAttempt, workflow_id: s.parentWorkflowId,
+      path: '.github/workflows/ci.yml', head_sha: s.sourceSha, event: s.event, repository: { full_name: repository, id: 7 },
+      head_repository: { full_name: repository, id: 7 }, head_branch: `gh-readonly-queue/main/pr-1-${s.sourceSha}`, status: 'completed', conclusion: 'success' }; }
+    m = /\/git\/ref\/heads\/gh-readonly-queue\/main\/pr-1-([a-f0-9]{40})$/.exec(path);
+    if (m) return { ref: `refs/heads/gh-readonly-queue/main/pr-1-${m[1]}`, object: { sha: m[1] } };
+    if (method === 'GET' && path.includes('/check-runs?')) return { check_runs: [], total_count: 0 };
+    if (method === 'POST') return { id: nextCheck++ };
+    if (method === 'PATCH') return {};
+    throw new Error(`fixture unserved ${method} ${path}`);
+  };
+  // Each record's create was sent by an alarm that then died: its outcome is unknown and the check long absent.
+  const seed = () => {
+    f.storage.sql.exec('CREATE TABLE IF NOT EXISTS capacity_publications (id TEXT PRIMARY KEY, state TEXT NOT NULL)');
+    f.storage.sql.exec('DELETE FROM capacity_publications');
+    for (const id of ids) f.storage.sql.exec('INSERT INTO capacity_publications (id, state) VALUES (?, ?)', `${id}:full-suite`,
+      JSON.stringify({ requestId: id, mode: 'full-suite', checkId: null, phase: 'creating', sent: null, failed: false,
+        createAttempts: 1, lastCreateAt: Date.now() - 120_000, absentSince: Date.now() - 60_000 }));
+  };
+  const published = () => f.storage.sql.exec<{ state: string }>('SELECT state FROM capacity_publications').toArray().filter(r => JSON.parse(r.state).sent).length;
+  // Unbudgeted, the turn's cost: nine calls a record.
+  seed();
+  await new CapacityOutbox(f.storage as unknown as DurableObjectStorage, github, config).publish(new SqlCapacityStore(f.storage), id => c.status(id), 'full-suite');
+  assert.equal(published(), 4);
+  assert.equal(calls.length, 4 * 9, 'four worst-case records cost 36 calls');
+  assert.ok(calls.length <= CAPACITY_PUBLICATION_RESERVE, `the reserve (${CAPACITY_PUBLICATION_RESERVE}) covers the turn (${calls.length})`);
+  // Budgeted, with the tick's whole share spent first: publication has exactly the reserve, and it is enough.
+  seed(); calls.length = 0;
+  const budget = new CapacityCallBudget();
+  for (let i = 0; i < CAPACITY_ALARM_CALLS - CAPACITY_PUBLICATION_RESERVE; i++) budget.take('tick');
+  await new CapacityOutbox(f.storage as unknown as DurableObjectStorage, budget.lane(github, 'publish'), config)
+    .publish(new SqlCapacityStore(f.storage), id => c.status(id), 'full-suite');
+  assert.equal(published(), 4, 'all four records publish on a saturated alarm');
+  assert.ok(budget.used <= CAPACITY_ALARM_CALLS);
 });

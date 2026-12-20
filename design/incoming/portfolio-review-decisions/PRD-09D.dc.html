@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Review states (dark)</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:var(--vt)}a:hover{color:var(--ink)}
+.r{font-family:'Space Grotesk',system-ui,sans-serif;color:var(--ink);background:var(--bg);font-size:13px;line-height:1.45;box-sizing:border-box}.r *{box-sizing:border-box}
+.mo{font-family:'Roboto Mono',monospace;font-variant-numeric:tabular-nums}.mu{color:var(--mu)}
+.eye{font-family:'Roboto Mono',monospace;font-size:10.5px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--mu)}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:32px;padding:0 13px;border-radius:9px;border:1px solid var(--hair2);background:var(--card);color:var(--ink);font:700 12.5px 'Space Grotesk',sans-serif;text-decoration:none;cursor:pointer;white-space:nowrap}
+.btn.p{background:#7c3aed;border-color:#7c3aed;color:#fff}.btn.t{border-color:transparent;background:transparent;color:var(--vt);padding:0 4px}.btn.x{background:var(--raised);border:1.5px dashed var(--hair2);color:var(--mu);cursor:not-allowed}
+.tg{display:inline-flex;align-items:center;gap:5px;padding:1px 8px;border-radius:999px;font-size:11px;font-weight:700;border:1px solid;white-space:nowrap}
+.ok{color:var(--pos);background:var(--posBg);border-color:var(--posE)}.am{color:var(--amT);background:var(--amBg);border-color:var(--amE)}.ng{color:var(--neg);background:var(--negBg);border-color:var(--negE)}.vo{color:var(--ink);background:var(--raised);border-color:var(--hair2)}.vi{color:var(--vt);background:var(--lav);border-color:var(--lavE)}.nr{color:var(--mu);background:transparent;border:1px dashed var(--mu);font-style:italic}.dn{color:var(--ink);background:var(--raised);border:1.5px solid var(--ink)}
+.mk{font-family:'Roboto Mono',monospace;font-size:10.5px;font-weight:700;color:var(--vt);border:1.5px dashed #7c3aed;border-radius:6px;padding:1px 6px;white-space:nowrap}.fl{font-family:'Roboto Mono',monospace;font-size:10.5px;font-weight:700;color:var(--amT);background:var(--amBg);border:1.5px solid var(--amD);border-radius:6px;padding:1px 6px;white-space:nowrap}
+table{border-collapse:collapse;width:100%;table-layout:fixed}th{text-align:left;font-size:11px;color:var(--mu);font-weight:700;padding:8px 12px;border-bottom:1px solid var(--hair);background:var(--raised)}td{padding:10px 12px;border-bottom:1px solid var(--hair);vertical-align:top;font-size:12.5px}
+td.mo{white-space:nowrap}
+.card{background:var(--card);border:1px solid var(--hair);border-radius:12px}
+.sd a{display:flex;align-items:center;min-height:34px;padding:0 12px;border-radius:9px;color:var(--ink);text-decoration:none;font-weight:600;font-size:13px}.sd a[aria-current]{background:var(--lav);color:var(--vt);font-weight:800}
+.zn{display:flex;gap:4px;border-bottom:1px solid var(--hair)}.zn a{padding:8px 12px;color:var(--mu);text-decoration:none;font-weight:600;border-bottom:2px solid transparent;margin-bottom:-1px}.zn a[aria-current]{color:var(--ink);font-weight:800;border-color:var(--vi)}
+.nt{display:flex;gap:10px;align-items:flex-start;padding:11px 13px;border-radius:10px;font-size:12.5px;border:1px solid var(--hair2);background:var(--raised)}
+</style>
+</helmet>
+<div class="r" style="--bg:#121117;--card:#1b1a22;--raised:#22212b;--ink:#f4f3f7;--mu:#aaa4b6;--hair:#2e2c38;--hair2:#3d3a49;--vi:#a78bfa;--vt:#c4b5fd;--lav:#2a2440;--lavE:#4c3d80;--pos:#34d399;--posBg:#0f2a22;--posE:#1f5c47;--neg:#f87171;--negBg:#2e1416;--negE:#6b2a2e;--amT:#fbbf24;--amBg:#2b2210;--amE:#7a5a14;--amD:#f59e0b;--skel:#2e2c38;color-scheme:dark;width:1440px;height:800px;overflow:hidden">
+<div style="padding:40px;display:flex;flex-direction:column;gap:20px">
+<div style="display:flex;flex-direction:column;gap:4px"><h1 style="margin:0;font-size:22px;font-weight:800;letter-spacing:-.02em">States of the review queue, the brief and the decision records · dark</h1><p class="mu" style="margin:0;font-size:13px">Each state is a word plus a glyph or a border shape (Platform States, D5129). Panels are crops of the boards above.</p></div>
+<div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px">
+<section style="display:flex;flex-direction:column;gap:8px"><span class="eye">1 · Loading</span><div class="card" style="padding:14px 16px;display:flex;flex-direction:column;gap:10px" aria-busy="true"><b>Review queue</b><span class="mu" style="font-size:12px" role="status">Loading the review queue…</span><div style="height:14px;border-radius:6px;background:var(--skel);width:70%"></div><div style="height:14px;border-radius:6px;background:var(--skel)"></div><div style="height:14px;border-radius:6px;background:var(--skel);width:85%"></div><div style="height:14px;border-radius:6px;background:var(--skel);width:60%"></div></div></section>
+<section style="display:flex;flex-direction:column;gap:8px"><span class="eye">2 · Empty</span><div class="card" style="padding:14px 16px;display:flex;flex-direction:column;gap:8px"><b>Review queue</b><span class="tg vo" style="align-self:flex-start"><span aria-hidden="true">∅</span>No reviews waiting</span><p class="mu" style="margin:0;font-size:12.5px">No update needs a decision. A review appears here when you mark an update for support, follow-on, hold or exit.</p><button type="button" class="btn" style="align-self:flex-start">Open Reports</button></div></section>
+<section style="display:flex;flex-direction:column;gap:8px"><span class="eye">3 · Not recorded</span><div class="card" style="padding:14px 16px;display:flex;flex-direction:column;gap:8px"><b>[Company B] · Follow-on review</b><div style="display:flex;justify-content:space-between;font-size:12.5px"><span>Response to the offer</span><span class="tg nr"><span aria-hidden="true">○</span>Not recorded</span></div><div style="display:flex;justify-content:space-between;font-size:12.5px"><span>Proceeds</span><span class="mo">[$0]</span><span class="tg vo"><span aria-hidden="true">0</span>Zero, recorded</span></div><p class="mu" style="margin:0;font-size:12px">Not recorded means nobody entered it. Zero is a recorded amount. They never share a chip.</p></div></section>
+<section style="display:flex;flex-direction:column;gap:8px"><span class="eye">4 · Unreadable</span><div class="card" style="padding:14px 16px;display:flex;flex-direction:column;gap:8px"><b>Health for [Sample Co]</b><span class="tg ng" style="align-self:flex-start;border-style:dotted;border-width:2px"><span aria-hidden="true">?</span>Unreadable</span><p style="margin:0;font-size:12.5px">The health snapshots were returned but could not be read. It is not a claim that the company is healthy.</p><span class="mu" style="font-size:12px">Compare outcomes still opens; health shows Unreadable in the memo.</span></div></section>
+<section style="display:flex;flex-direction:column;gap:8px"><span class="eye">5 · Unavailable, with retry</span><div class="nt" role="alert" style="background:var(--negBg);border-color:var(--negE);flex-direction:column"><span class="tg ng"><span aria-hidden="true">!</span>Unavailable</span><div><b>The support ledger is unavailable right now.</b> It is not a claim that no support was given.</div><button type="button" class="btn" style="align-self:flex-start">Try again</button></div></section>
+<section style="display:flex;flex-direction:column;gap:8px"><span class="eye">6 · Retrying</span><div class="card" style="padding:14px 16px;display:flex;flex-direction:column;gap:8px"><b>Support for [Sample Co]</b><span class="tg vo" style="align-self:flex-start"><span aria-hidden="true">◌</span>Trying again</span><span class="mu" style="font-size:12px" role="status">Reading the support ledger again. Your entries in the form are kept.</span><button type="button" class="btn x" aria-disabled="true" aria-describedby="rtw" style="align-self:flex-start">Try again</button><span id="rtw" class="mu" style="font-size:11.5px">Already trying; available again if this read fails.</span></div></section>
+<section style="display:flex;flex-direction:column;gap:8px"><span class="eye">7 · Denied: grant ended or never given</span><div class="card" style="padding:14px 16px;display:flex;flex-direction:column;gap:8px;border:1.5px solid var(--ink)"><b>Brief: [A head of sales]</b><span class="tg dn" style="align-self:flex-start"><span aria-hidden="true">⊘</span>Grant ended · access stopped</span><p style="margin:0;font-size:12.5px">[Investor] ended this grant on <span class="mo">[8 Jan 2027]</span>. The brief no longer opens. Your recorded outcome stays with them.</p><p style="margin:0;font-size:12.5px;padding-top:8px;border-top:1px solid var(--hair)"><span class="tg dn"><span aria-hidden="true">⊘</span>Not shared with you</span> [Investor] has not shared a brief for this company.</p><a href="PRD-03D.dc.html" class="btn" style="align-self:flex-start">Back to Engagements</a></div></section>
+<section style="display:flex;flex-direction:column;gap:8px"><span class="eye">8 · Stale</span><div class="card" style="padding:14px 16px;display:flex;flex-direction:column;gap:8px"><b>Evidence in the memo</b><div style="display:flex;justify-content:space-between;font-size:12.5px"><span>Health snapshot</span><span class="tg am"><span aria-hidden="true">◷</span>Stale · [94] days</span></div><p class="mu" style="margin:0;font-size:12px">Shown with its date: <span class="mo">[16 Sep 2026]</span>. The reviewer sees it is old before approving.</p><button type="button" class="btn" style="align-self:flex-start">Ask the founder for a new snapshot</button></div></section>
+<section style="display:flex;flex-direction:column;gap:8px"><span class="eye">9 · Blocked actions, explained</span><div class="card" style="padding:14px 16px;display:flex;flex-direction:column;gap:10px">
+<div style="display:flex;flex-direction:column;gap:4px"><button type="button" class="btn x" aria-disabled="true" aria-describedby="b1" style="align-self:flex-start">Share the brief</button><span id="b1" class="mu" style="font-size:11.5px">Consent from [Sample Co] is not recorded yet.</span></div>
+<div style="display:flex;flex-direction:column;gap:4px"><button type="button" class="btn x" aria-disabled="true" aria-describedby="b2" style="align-self:flex-start">Review this memo</button><span id="b2" class="mu" style="font-size:11.5px">You declared a conflict with [Buyer fund].</span></div>
+<div style="display:flex;flex-direction:column;gap:4px"><button type="button" class="btn x" aria-disabled="true" aria-describedby="b3" style="align-self:flex-start">Approve the exit</button><span id="b3" class="mu" style="font-size:11.5px">Advisors give advice; they cannot approve decisions.</span></div>
+</div></section>
+</div>
+</div>
+
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":800}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

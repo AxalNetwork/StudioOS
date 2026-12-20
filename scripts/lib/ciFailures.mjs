@@ -7,7 +7,11 @@ export const identity = f => createHash('sha256').update(JSON.stringify(f.kind =
 const guardId = value => typeof value === 'string' && /^[a-z][a-z0-9-]{0,99}$/.test(value);
 const guardCommand = value => Array.isArray(value) && value.length > 1 && value.length <= 20 && value.every(s => typeof s === 'string' && s.length <= 240 && /^[\w./*{},:@=-]+$/.test(s) && text(s) === s);
 const quote = s => `'${s.replaceAll("'", "'\\''")}'`;
-export function failureReport({ failures = [], files = [], ...meta } = {}) {
+export const REPORT_VERSIONS = Object.freeze([1, 2]);
+// D10229: version 2 adds `uncertainFiles`, the files whose results cannot be attributed (a nested result or an
+// over-long title). `complete` then means the part itself is whole. A version 1 report has no such list, and its
+// `complete: false` still makes every failure in it unknown.
+export function failureReport({ failures = [], files = [], uncertainFiles = [], ...meta } = {}) {
   const rows = failures.slice(0, 200).filter(f => safeFile(f.file)).map(f => {
     const row = { kind: f.kind === 'guard' ? 'guard' : 'test', file: safeFile(f.file), test: text(f.test), part: text(meta.part || f.part) };
     if (row.kind === 'guard') {
@@ -28,14 +32,15 @@ export function failureReport({ failures = [], files = [], ...meta } = {}) {
     }
     return row;
   });
-  return { version: 1, scope: meta.scope === 'guards' || failures.some(f => f.kind === 'guard') || meta.coverageIds?.length ? 'guards' : 'tests', testedSha: /^[a-f0-9]{40}$/.test(meta.testedSha || '') ? meta.testedSha : null,
+  const uncertain = Array.isArray(uncertainFiles) ? [...new Set(uncertainFiles.filter(safeFile))].slice(0, 20000) : [];
+  return { version: 2, scope: meta.scope === 'guards' || failures.some(f => f.kind === 'guard') || meta.coverageIds?.length ? 'guards' : 'tests', testedSha: /^[a-f0-9]{40}$/.test(meta.testedSha || '') ? meta.testedSha : null,
     headSha: /^[a-f0-9]{40}$/.test(meta.headSha || '') ? meta.headSha : null,
     baseSha: /^[a-f0-9]{40}$/.test(meta.baseSha || '') ? meta.baseSha : null,
     runId: /^\d+$/.test(String(meta.runId)) ? String(meta.runId) : null,
     attempt: /^\d+$/.test(String(meta.attempt)) ? String(meta.attempt) : null,
-    part: text(meta.part), complete: meta.complete === true && failures.length <= 200 && files.length <= 20000 && failures.every(f => typeof f.test === 'string' && f.test === text(f.test) && safeFile(f.file) && (f.kind !== 'guard' || guardId(f.test) && guardCommand(f.command) && f.guardStatus === 'failed' && Number.isInteger(f.exitCode) && f.exitCode > 0 && f.exitCode <= 255)),
+    part: text(meta.part), complete: meta.complete === true && Array.isArray(uncertainFiles) && uncertain.length === uncertainFiles.length && failures.length <= 200 && files.length <= 20000 && failures.every(f => typeof f.test === 'string' && f.test === text(f.test) && safeFile(f.file) && (f.kind !== 'guard' || guardId(f.test) && guardCommand(f.command) && f.guardStatus === 'failed' && Number.isInteger(f.exitCode) && f.exitCode > 0 && f.exitCode <= 255)),
     status: Number.isInteger(meta.status) ? meta.status : null,
-    files: [...new Set(files.filter(safeFile))].slice(0, 20000), coverageIds: Array.isArray(meta.coverageIds) ? meta.coverageIds.filter(id => /^[a-f0-9]{24}$/.test(id)).slice(0, 300) : [], failures: rows };
+    files: [...new Set(files.filter(safeFile))].slice(0, 20000), uncertainFiles: uncertain, coverageIds: Array.isArray(meta.coverageIds) ? meta.coverageIds.filter(id => /^[a-f0-9]{24}$/.test(id)).slice(0, 300) : [], failures: rows };
 }
 /** D5505: convert a complete full-run producer record into per-guard exact-command coverage. */
 export function guardReports(result, meta, status, expected = null) {
@@ -53,14 +58,17 @@ export function guardReports(result, meta, status, expected = null) {
   });
 }
 export function compareEvidence({ current = [], base = [], baseSha, incident = null }) {
-  const available = /^[a-f0-9]{40}$/.test(baseSha || '') ? base.filter(r => r.version === 1 && r.testedSha === baseSha && r.complete === true && [0, 1, undefined].includes(r.status)) : [];
+  const available = /^[a-f0-9]{40}$/.test(baseSha || '') ? base.filter(r => REPORT_VERSIONS.includes(r.version) && (r.version === 1 || Array.isArray(r.uncertainFiles)) && r.testedSha === baseSha && r.complete === true && [0, 1, undefined].includes(r.status)) : [];
+  // D10229: a file is evidence only where its own report could attribute it. A version 2 report without the list
+  // proves nothing about any file.
+  const uncertainIn = (r, file) => r.version !== 1 && (!Array.isArray(r.uncertainFiles) || r.uncertainFiles.includes(file));
   const shared = [], own = [], unknown = [];
   const seen = new Set();
   for (const report of current) for (const f of report.failures || []) {
     const id = identity(f); if (seen.has(id)) continue; seen.add(id);
     const row = { ...f, id };
-    const covers = available.filter(r => f.kind === 'guard' ? r.coverageIds?.includes(id) : r.scope !== 'guards' && r.files?.includes(f.file));
-    if (!report.complete || !covers.length) unknown.push(row);
+    const covers = available.filter(r => f.kind === 'guard' ? r.coverageIds?.includes(id) : r.scope !== 'guards' && r.files?.includes(f.file) && !uncertainIn(r, f.file));
+    if (!report.complete || !REPORT_VERSIONS.includes(report.version) || f.kind !== 'guard' && uncertainIn(report, f.file) || !covers.length) unknown.push(row);
     else if (covers.some(r => r.failures?.some(b => identity(b) === id))) shared.push(row);
     else own.push(row);
   }

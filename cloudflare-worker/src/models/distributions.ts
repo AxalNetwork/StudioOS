@@ -21,12 +21,21 @@ export interface FundDistribution {
 export const Distributions = {
   async insertMany(env: Env, items: Array<Partial<FundDistribution>>) {
     if (!items.length) return;
-    // OR IGNORE relies on the unique (event, fund, lp) index; safe under retries.
+    // One line per (event, fund, LP), safe under a redelivered job and a second
+    // job for the same event. D9854 (#9854): this said "OR IGNORE relies on the
+    // unique (event, fund, lp) index", but no such index exists (the baseline
+    // has only idx_dist_event), so a second job wrote every line again. The
+    // guard is the NOT EXISTS below, and the batch is one transaction. A UNIQUE
+    // index would need production checked for duplicates first, because a
+    // failed migration stops the deploy.
     const stmts = items.map(d =>
       env.DB.prepare(
-        `INSERT OR IGNORE INTO fund_distributions
+        `INSERT INTO fund_distributions
           (fund_id, lp_id, amount_cents, distribution_type, source_liquidity_event_id, status, notes)
-         VALUES (?,?,?,?,?,?,?)`
+         SELECT ?,?,?,?,?,?,?
+          WHERE ?5 IS NULL OR NOT EXISTS (
+            SELECT 1 FROM fund_distributions
+             WHERE source_liquidity_event_id = ?5 AND fund_id = ?1 AND lp_id = ?2)`
       ).bind(d.fund_id, d.lp_id, d.amount_cents, d.distribution_type,
              d.source_liquidity_event_id ?? null, d.status ?? 'pending', d.notes ?? null)
     );
@@ -60,6 +69,33 @@ export const Distributions = {
         WHERE ${scope.sql} ORDER BY d.created_at DESC LIMIT ?`
     ).bind(...scope.binds, limit).all();
     return r.results || [];
+  },
+  /**
+   * D10454 (#10454): Σ paid cents per LP row over EVERY paid distribution of the
+   * caller's own LP rows, through the same `lpSelfScope` as `listByUser`. The
+   * portal's totals, DPI and TVPI read this, never the 200-row history window.
+   * Pending rows are left out (D8534). A failed read throws; the caller says the
+   * total is not recorded rather than reading an empty map as nothing paid.
+   */
+  async paidCentsByLp(env: Env, actor: Actor): Promise<Map<number, number>> {
+    const scope = lpSelfScope(actor);
+    const r = await env.DB.prepare(
+      `SELECT d.lp_id AS lp_id, SUM(d.amount_cents) AS cents
+         FROM fund_distributions d
+         JOIN limited_partners lp ON lp.id = d.lp_id
+        WHERE ${scope.sql} AND d.status = 'paid'
+        GROUP BY d.lp_id`
+    ).bind(...scope.binds).all<{ lp_id: number; cents: number }>();
+    if (!r || (r as { success?: boolean }).success === false || !Array.isArray(r.results)) throw new Error('fund_distributions aggregate unreadable');
+    return new Map(r.results.map(x => [Number(x.lp_id), Number(x.cents) || 0]));
+  },
+  /** D10454: Σ paid cents for one LP row, for the GP's LP detail. Throws on a failed read. */
+  async paidCentsForLp(env: Env, lpId: number): Promise<number> {
+    const r = await env.DB.prepare(
+      `SELECT COALESCE(SUM(amount_cents), 0) AS cents FROM fund_distributions WHERE lp_id = ? AND status = 'paid'`
+    ).bind(lpId).all<{ cents: number }>();
+    if (!r || (r as { success?: boolean }).success === false || !Array.isArray(r.results)) throw new Error('fund_distributions aggregate unreadable');
+    return Number(r.results[0]?.cents) || 0;
   },
   async markPaid(env: Env, id: number) {
     return env.DB.prepare(

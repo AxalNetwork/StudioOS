@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Cap table scenarios · compare two</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:var(--vt);text-decoration:none}a:hover{color:var(--vh);text-decoration:underline}
+.lt{--bg:#f4f3f7;--card:#ffffff;--raised:#f8f7fb;--ink:#18181b;--mu:#5f5a6b;--hair:#e4e2ea;--hair2:#a8a2b5;--vi:#7c3aed;--vt:#6d28d9;--vh:#5b21b6;--lav:#f4f0fe;--lavE:#ddd2fb;--pos:#047857;--posBg:#ecfdf5;--posE:#6ee7b7;--neg:#b91c1c;--negBg:#fef2f2;--negE:#fca5a5;--amT:#92400e;--amBg:#fffbeb;--amE:#d97706;--skel:#e4e2ea;--onP:#ffffff;--dim:rgba(24,24,27,.45)}
+.dk{--bg:#0b1220;--card:#111827;--raised:#1f2937;--ink:#e5e7eb;--mu:#a3abb8;--hair:#374151;--hair2:#6b7280;--vi:#a78bfa;--vt:#c4b5fd;--vh:#ddd6fe;--lav:rgba(167,139,250,.14);--lavE:rgba(167,139,250,.45);--pos:#34d399;--posBg:rgba(52,211,153,.1);--posE:rgba(52,211,153,.5);--neg:#f87171;--negBg:rgba(248,113,113,.1);--negE:rgba(248,113,113,.5);--amT:#fcd34d;--amBg:rgba(245,158,11,.1);--amE:#f59e0b;--skel:#1f2937;--onP:#0b1220;--dim:rgba(3,7,18,.7)}
+.r{font-family:'Space Grotesk',system-ui,sans-serif;background:var(--bg);color:var(--ink);font-size:13px;line-height:1.45;font-variant-numeric:tabular-nums;overflow:hidden;position:relative;-webkit-font-smoothing:antialiased}
+.r *{box-sizing:border-box}.r h1,.r h2,.r h3,.r p,.r ul,.r ol,.r dl,.r dd{margin:0;padding:0}.r ul,.r ol{list-style:none}.r button,.r input,.r select{font-family:inherit;color:inherit}
+.r :focus-visible,.r .fv{outline:2px solid var(--vi);outline-offset:2px}
+.mo{font-family:'Roboto Mono',ui-monospace,monospace}.mu{color:var(--mu)}
+.eye{font:700 10.5px 'Roboto Mono',monospace;letter-spacing:.07em;text-transform:uppercase;color:var(--mu)}
+.cd{background:var(--card);border:1px solid var(--hair);border-radius:12px;padding:16px 18px;display:flex;flex-direction:column;gap:12px;min-width:0}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:34px;padding:0 14px;border-radius:9px;font:700 13px 'Space Grotesk',sans-serif;white-space:nowrap;border:1px solid var(--hair2);background:var(--card);color:var(--ink);cursor:pointer;text-decoration:none}
+.btn:hover{text-decoration:none;color:var(--ink)}.btn.p{background:var(--vi);border-color:var(--vi);color:var(--onP)}.btn.p:hover{color:var(--onP)}
+.btn.x{background:var(--raised);border:1px dashed var(--hair2);color:var(--mu);cursor:not-allowed}
+.pl{display:inline-flex;align-items:center;gap:5px;padding:1px 8px;border-radius:999px;font:700 11.5px 'Space Grotesk',sans-serif;line-height:1.6;white-space:nowrap;border:1px solid var(--hair2);background:var(--raised);color:var(--ink)}
+.dm{display:inline-flex;align-items:center;gap:4px;padding:1px 7px;border-radius:5px;border:1px dashed var(--vi);color:var(--vt);background:var(--lav);font:700 11px 'Roboto Mono',monospace;white-space:nowrap}
+.fq{display:inline-flex;align-items:center;gap:4px;padding:1px 7px;border-radius:5px;border:1px solid var(--amE);color:var(--amT);background:var(--amBg);font:700 11px 'Roboto Mono',monospace;white-space:nowrap}
+.tb{width:100%;border-collapse:collapse;font-size:12.5px}.tb th{text-align:left;font:700 10.5px 'Roboto Mono',monospace;letter-spacing:.06em;text-transform:uppercase;color:var(--mu);padding:8px 10px;border-bottom:1px solid var(--hair);white-space:nowrap}.tb td{padding:8px 10px;border-bottom:1px solid var(--hair);vertical-align:middle}.tb .n{text-align:right;font-family:'Roboto Mono',monospace;white-space:nowrap}
+.sd a{display:flex;align-items:center;min-height:34px;padding:0 12px;border-radius:8px;font-size:13px;font-weight:600;color:var(--ink);text-decoration:none}.sd a[aria-current=page]{background:var(--lav);color:var(--vt);font-weight:800}
+.tabs a{display:inline-flex;align-items:center;min-height:36px;padding:0 4px;font-weight:600;color:var(--mu);border-bottom:2px solid transparent;text-decoration:none}.tabs a[aria-current=page]{color:var(--ink);font-weight:800;border-bottom-color:var(--vi)}
+</style>
+</helmet>
+<div class="r {{ th }}" style="width:1440px;height:1080px;display:flex">
+<aside class="sd" aria-label="Sidebar" style="width:220px;flex:none;background:var(--card);border-right:1px solid var(--hair);padding:14px 10px;display:flex;flex-direction:column;gap:2px">
+<div style="display:flex;align-items:center;gap:8px;padding:4px 8px 12px;font-weight:800;font-size:14px"><span aria-hidden="true" style="width:20px;height:20px;border-radius:6px;background:var(--vi)"></span>Axal VC</div>
+<button type="button" aria-label="Venture: [Northwind Labs]. Change venture" style="display:flex;justify-content:space-between;align-items:center;min-height:34px;margin:0 2px 10px;padding:0 10px;border:1px solid var(--hair2);border-radius:8px;background:var(--card);font-size:12.5px;font-weight:600">[Northwind Labs]<span aria-hidden="true">▾</span></button>
+<nav aria-label="Workspace" style="display:flex;flex-direction:column;gap:2px">
+<a href="https://axal.vc/studio">Studio</a><a href="https://axal.vc/spinout-lab">Spin-Out Lab</a><a href="https://axal.vc/validate">Validate</a><a href="https://axal.vc/build">Build</a><a href="Main.dc.html" aria-current="page">Raise</a><a href="https://axal.vc/grow">Grow</a><a href="https://axal.vc/network">Network</a><a href="https://axal.vc/research">Research</a>
+</nav>
+</aside>
+<div style="flex:1;min-width:0;display:flex;flex-direction:column">
+<header style="height:52px;flex:none;border-bottom:1px solid var(--hair);background:var(--card);display:flex;align-items:center;justify-content:space-between;padding:0 28px">
+<label style="display:flex;align-items:center;gap:8px;width:300px;min-height:34px;padding:0 12px;border:1px solid var(--hair2);border-radius:8px;color:var(--mu)"><svg aria-hidden="true" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="7" cy="7" r="5"></circle><path d="M11 11l3.5 3.5"></path></svg><span style="position:absolute;width:1px;height:1px;overflow:hidden">Search</span><input type="search" placeholder="Search StudioOS" style="border:0;background:transparent;outline:none;font-size:12.5px;width:100%"></label>
+<div style="display:flex;align-items:center;gap:12px"><button type="button" aria-label="Notifications, 2 unread" style="display:grid;place-items:center;width:34px;height:34px;border-radius:9px;border:1px solid var(--hair2);background:var(--card)"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M4 7a4 4 0 018 0v3l1.5 2h-11L4 10z"></path><path d="M6.5 14h3"></path></svg></button><button type="button" aria-label="Account: [Founder A]" style="display:grid;place-items:center;width:32px;height:32px;border-radius:999px;border:0;background:var(--lav);color:var(--vt);font:700 11px 'Roboto Mono',monospace">FA</button></div>
+</header>
+<main style="flex:1;min-height:0;padding:22px 28px 32px;display:flex;flex-direction:column;gap:16px">
+<div style="display:flex;justify-content:space-between;align-items:flex-end;gap:16px">
+<div style="display:flex;flex-direction:column;gap:4px">
+<div class="mo mu" style="font-size:12px"><a href="https://axal.vc/raise">Raise</a> / <span style="color:var(--ink);font-weight:600">Cap table</span></div>
+<h1 style="font-size:24px;font-weight:800;letter-spacing:-.02em">Cap table</h1>
+<p class="mu">Scenarios start from today’s cap table. Nothing is recorded until you record it.</p>
+</div>
+<a class="btn" href="Main.dc.html">Back to the war-room</a>
+</div>
+<nav class="tabs" aria-label="Cap table" style="display:flex;gap:22px;border-bottom:1px solid var(--hair)"><a href="https://axal.vc/raise/cap-table">Overview</a><a href="RRV04.dc.html">Instruments [3]</a><a href="https://axal.vc/raise/cap-table">Option pool</a><a href="RRV03.dc.html" aria-current="page">Scenarios [4]</a><a href="RRV05.dc.html">History</a><a href="https://axal.vc/raise/cap-table">Access</a><a href="https://axal.vc/raise/cap-table">Import and export</a></nav>
+<section aria-label="Round revision" style="display:flex;align-items:center;gap:14px;padding:12px 16px;border:1px solid var(--lavE);background:var(--lav);border-radius:12px">
+<span class="pl" style="border-style:dashed;border-color:var(--vi);color:var(--vt);background:var(--card)"><span aria-hidden="true">◔</span>Draft</span>
+<div style="flex:1;min-width:0"><b>[Seed] · revision r3</b> <span class="mu">· from [Seed · base case] · a new price or pool size makes r4</span></div>
+<span class="pl"><span aria-hidden="true">●</span>Investors see r2 · issued [2 Dec 2026]</span>
+<span class="dm">◇ #10647 round revision</span>
+</section>
+<section class="cd" aria-labelledby="cmp-h">
+<div style="display:flex;justify-content:space-between;align-items:center;gap:12px">
+<h2 id="cmp-h" style="font-size:15px;font-weight:800">Compare two scenarios</h2>
+<div style="display:flex;gap:10px;align-items:center">
+<label class="mu" style="font-size:12px;display:flex;gap:6px;align-items:center">First<select style="min-height:34px;padding:0 8px;border:1px solid var(--hair2);border-radius:8px;background:var(--card);font-size:12.5px"><option>[Seed · base case]</option></select></label>
+<label class="mu" style="font-size:12px;display:flex;gap:6px;align-items:center">Second<select style="min-height:34px;padding:0 8px;border:1px solid var(--hair2);border-radius:8px;background:var(--card);font-size:12.5px"><option>[Seed · lower valuation]</option></select></label>
+</div>
+</div>
+<fieldset style="border:0;margin:0;padding:0">
+<legend style="position:absolute;width:1px;height:1px;overflow:hidden">Select one scenario for review</legend>
+<table class="tb">
+<thead><tr><th scope="col" style="width:300px">Term or result</th><th scope="col" class="n">Today · on record</th>
+<th scope="col" class="n" style="background:var(--lav);border-top:2px solid var(--vi)"><label style="display:inline-flex;gap:8px;align-items:center;justify-content:flex-end;text-transform:none;letter-spacing:0;font:700 12.5px 'Space Grotesk',sans-serif;color:var(--ink)"><input type="radio" name="pick" checked> [Seed · base case] · selected</label></th>
+<th scope="col" class="n"><label style="display:inline-flex;gap:8px;align-items:center;justify-content:flex-end;text-transform:none;letter-spacing:0;font:700 12.5px 'Space Grotesk',sans-serif;color:var(--ink)"><input type="radio" name="pick"> [Seed · lower valuation]</label></th>
+<th scope="col" class="n" style="width:130px">Difference</th></tr></thead>
+<tbody>
+<tr><td>Pre-money valuation</td><td class="n mu">–</td><td class="n" style="background:var(--lav)">[$12,000,000]</td><td class="n">[$10,000,000]</td><td class="n">[−$2,000,000]</td></tr>
+<tr><td>Price a share</td><td class="n mu">–</td><td class="n" style="background:var(--lav)">[$1.20]</td><td class="n">[$1.00]</td><td class="n">[−$0.20]</td></tr>
+<tr><td>New money</td><td class="n mu">–</td><td class="n" style="background:var(--lav)">[$3,000,000]</td><td class="n">[$3,000,000]</td><td class="n mu">same</td></tr>
+<tr><td>New shares</td><td class="n mu">–</td><td class="n" style="background:var(--lav)">[2,500,000]</td><td class="n">[3,000,000]</td><td class="n">[+500,000]</td></tr>
+<tr><td>Option pool top-up</td><td class="n mu">–</td><td class="n" style="background:var(--lav)">[800,000]</td><td class="n">[800,000]</td><td class="n mu">same</td></tr>
+<tr><td>[SAFE 1] converts at its [$8,000,000] cap</td><td class="n mu">outstanding</td><td class="n" style="background:var(--lav)">[625,000]</td><td class="n">[625,000]</td><td class="n mu">same</td></tr>
+<tr><td>[SAFE 2] · cap not recorded</td><td class="n mu">outstanding</td><td class="n" style="background:var(--lav)"><span class="pl" style="border-style:dashed"><span aria-hidden="true">—</span>Not recorded</span></td><td class="n"><span class="pl" style="border-style:dashed"><span aria-hidden="true">—</span>Not recorded</span></td><td class="n mu">–</td></tr>
+<tr><td>Fully diluted shares, without [SAFE 2]</td><td class="n">[10,000,000]</td><td class="n" style="background:var(--lav)">[13,925,000]</td><td class="n">[14,425,000]</td><td class="n">[+500,000]</td></tr>
+<tr><td><b>Founders after</b></td><td class="n">[80.00%]</td><td class="n" style="background:var(--lav);font-weight:800">[57.45%] ≈</td><td class="n" style="font-weight:800">[55.46%] ≈</td><td class="n">[−1.99 pts]</td></tr>
+<tr><td style="padding-left:24px">[Founder A]</td><td class="n">[44.00%]</td><td class="n" style="background:var(--lav)">[31.60%]</td><td class="n">[30.50%]</td><td class="n">[−1.10 pts]</td></tr>
+<tr><td style="padding-left:24px">[Founder B]</td><td class="n">[36.00%]</td><td class="n" style="background:var(--lav)">[25.85%]</td><td class="n">[24.96%]</td><td class="n">[−0.89 pts]</td></tr>
+<tr><td>[Seed] investors</td><td class="n mu">–</td><td class="n" style="background:var(--lav)">[17.95%]</td><td class="n">[20.80%]</td><td class="n">[+2.85 pts]</td></tr>
+<tr><td>Option pool after</td><td class="n">[10.00%]</td><td class="n" style="background:var(--lav)">[12.93%]</td><td class="n">[12.48%]</td><td class="n">[−0.45 pts]</td></tr>
+<tr><td style="border-bottom:0">Cash horizon</td><td class="n mu" style="border-bottom:0">–</td><td class="n" style="background:var(--lav);border-bottom:0">[18 months]</td><td class="n" style="border-bottom:0">[18 months]</td><td class="n mu" style="border-bottom:0">same</td></tr>
+</tbody></table>
+</fieldset>
+<div style="display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border-radius:10px;border:3px double var(--amE);background:var(--amBg)"><p style="font-size:12.5px"><b class="mo" style="color:var(--amT)">≈</b> marks a figure that is not definitive. Both columns leave [SAFE 2] out until its cap is recorded or marked “no cap”. <a href="RRV04.dc.html">Open [SAFE 2]</a></p></div>
+<div style="display:flex;justify-content:space-between;align-items:center;gap:12px;border-top:1px solid var(--hair);padding-top:12px">
+<p class="mu" style="font-size:12.5px;max-width:640px">Selecting a scenario sets r3’s price and pool for the reviewer. Investors keep seeing r2 until a reviewer accepts r3.</p>
+<div style="display:flex;gap:8px"><a class="btn" href="RRV05.dc.html">Return to r2 instead</a><a class="btn p" href="RRV06.dc.html">Send [Seed · base case] for review as r3</a></div>
+</div>
+</section>
+</main>
+</div>
+<aside aria-label="Eadwyn" style="width:44px;flex:none;border-left:1px solid var(--hair);background:var(--card);display:flex;flex-direction:column;align-items:center;gap:12px;padding:16px 0"><button type="button" aria-label="Open Ask Eadwyn" aria-expanded="false" style="display:grid;place-items:center;width:28px;height:28px;border-radius:9px;border:0;background:var(--vi);color:var(--onP);font-weight:800">E</button><span aria-hidden="true" class="eye" style="writing-mode:vertical-rl;transform:rotate(180deg)">Ask</span></aside>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["light","dark"],"default":"light"},"$preview":{"width":1440,"height":1080}}'>
+class Component extends DCLogic {
+  renderVals() {
+    return { th: (this.props.theme ?? 'light') === 'dark' ? 'dk' : 'lt' };
+  }
+}
+</script>
+</body>
+</html>

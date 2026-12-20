@@ -74,11 +74,11 @@ async function call(db: any, query = '') {
     ...base,
     prepare(sql: string) {
       const p = base.prepare(sql);
-      const w: any = {
-        bind(...a: unknown[]) { if (FEED_ARM.test(sql)) limits.push(Number(a.at(-1))); p.bind(...a); return w; },
+      const make = (p: any): any => { const w: any = {
+        bind(...a: unknown[]) { if (FEED_ARM.test(sql)) limits.push(Number(a.at(-1))); return make(p.bind(...a)); },
         all: () => p.all(), first: (c?: string) => p.first(c), run: () => p.run(),
       };
-      return w;
+      return w; }; return make(p);
     },
   };
   const res = await security.fetch(

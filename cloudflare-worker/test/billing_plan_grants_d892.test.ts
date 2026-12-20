@@ -84,7 +84,7 @@ globalThis.fetch = (async (input: any, init: any = {}) => {
     return json({ currency: 'usd', amount_due: 7000, total: 7000, lines: { data: [{ proration: true, amount: 7000 }] } });
   }
   if (url.startsWith('https://api.stripe.com/v1/subscriptions')) {
-    return json({ id: 'sub_new_1', status: 'incomplete', latest_invoice: { id: 'in_1', payment_intent: { id: 'pi_1', client_secret: 'pi_1' + '_secret_' + 'fixture' } } });
+    return json({ id: 'sub_new_1', status: 'incomplete', latest_invoice: { id: 'in_1', status: 'open', confirmation_secret: { type: 'payment_intent', client_secret: 'pi_1' + '_secret_' + 'fixture' } } });
   }
   if (url.startsWith('https://api.stripe.com/v1/customers')) return json({ id: 'cus_new_1' });
   if (url.startsWith('https://api.stripe.com/v1/')) return json({ id: 'obj_1', data: [] });

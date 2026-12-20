@@ -18,6 +18,10 @@
  * origin, including the form inside Add to research, it calls
  * `researchProjectsApi.create` exactly as before.
  *
+ * NEEDS REVIEW (D7735, canvas D7703-p3 RST-28 B). Each card whose study has something to look at again carries
+ * "n need review", read for the listed projects in batches of 20 (#7726's list-level read). A failed read, a project
+ * with no study and a count of 0 draw no badge, never 0.
+ *
  * ARCHIVED projects sit under their own tab. Restore is not destructive and
  * runs on press; archiving happens in the project, through Scope → Review →
  * Result.
@@ -29,8 +33,11 @@ import WorkspaceShell from '../../workspaces/WorkspaceShell';
 import { researchProjectsApi } from '../../lib/api/researchProjects.js';
 import { researchStudiesApi } from '../../lib/api/researchStudies.js';
 import { researchMarketsApi } from '../../lib/api/researchMarkets.js';
+import { researchStudyStatusApi } from '../../lib/api/researchStudyStatus.js';
 import { shortDate } from './researchHome.js';
-import { LIMITS, draftBody, draftErrors, newFromSearch, originBody, projectList } from './researchProjects.js';
+import {
+  LIMITS, draftBody, draftErrors, mergeReviewCounts, newFromSearch, originBody, projectList, reviewBadge, reviewBatches,
+} from './researchProjects.js';
 import { newRequestId, writeOutcome } from './study/studyModel.js';
 import { OriginLines } from './study/StudyParts.jsx';
 
@@ -56,6 +63,23 @@ export function useProjectRead(fetcher, key) {
   }, [key, attempt]);
   const retry = useCallback(() => setAttempt((n) => n + 1), []);
   return [read, retry];
+}
+
+/** D7735: the needs-review counts for the listed projects; what was not read stays absent. */
+function useReviewCounts(uids) {
+  const key = uids.join(',');
+  const [counts, setCounts] = useState(null);
+  useEffect(() => {
+    let live = true;
+    setCounts(null);
+    const batches = reviewBatches(key ? key.split(',') : []);
+    if (!batches.length) return () => { live = false; };
+    Promise.allSettled(batches.map((b) => researchStudyStatusApi.reviewCounts(b))).then((settled) => {
+      if (live) setCounts(mergeReviewCounts(batches, settled));
+    });
+    return () => { live = false; };
+  }, [key]);
+  return counts;
 }
 
 function Field({ id, label, hint, error, children }) {
@@ -175,7 +199,7 @@ export function NewResearchForm({ initialQuestion = '', origin = null, onCreated
   );
 }
 
-function ProjectCard({ card, onRestore, restoring }) {
+function ProjectCard({ card, onRestore, restoring, review }) {
   return (
     <article className={CARD} data-testid={`project-card-${card.uid}`}>
       <div className="flex items-start justify-between gap-2">
@@ -187,6 +211,13 @@ function ProjectCard({ card, onRestore, restoring }) {
         <span data-testid={`project-evidence-${card.uid}`}>{card.evidence}</span>
         <span>{card.ask}</span>
       </div>
+      {review ? (
+        <div>
+          <span className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border border-amber-300 bg-amber-50 px-2 py-px text-[11px] font-bold text-amber-800 dark:border-amber-700 dark:bg-amber-950/40 dark:text-amber-300" data-testid={`project-review-${card.uid}`}>
+            <span aria-hidden="true">▲</span>{review}
+          </span>
+        </div>
+      ) : null}
       <div className="mt-auto flex items-center justify-between gap-2">
         <span className="text-[11.5px] text-axal-faint dark:text-gray-500">{card.archived ? `Archived ${shortDate(card.archivedAt)}` : `Updated ${shortDate(card.updated)}`}</span>
         {card.archived
@@ -207,6 +238,7 @@ export default function MyResearch({ role = 'founder' }) {
   const [notice, setNotice] = useState(null);
   const [read, retry] = useProjectRead(() => researchProjectsApi.list(tab), tab);
   const list = projectList(read);
+  const counts = useReviewCounts(list.state === 'ok' ? list.cards.map((c) => c.uid) : []);
 
   const created = (item, { study = false } = {}) => {
     if (item?.uid) navigate(`/research/projects/${encodeURIComponent(item.uid)}${study ? '/study/scope' : ''}`);
@@ -258,7 +290,7 @@ export default function MyResearch({ role = 'founder' }) {
         ) : null}
         {list.state === 'ok' && list.cards.length ? (
           <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-            {list.cards.map((card) => <ProjectCard key={card.uid} card={card} onRestore={restore} restoring={restoring === card.uid} />)}
+            {list.cards.map((card) => <ProjectCard key={card.uid} card={card} onRestore={restore} restoring={restoring === card.uid} review={reviewBadge(counts, card.uid)} />)}
           </div>
         ) : null}
       </div>

@@ -62,7 +62,7 @@ for (const who of [3, 4, 5, 6, 7, 8]) {
       await seed(env);
       const before = db.prepare('SELECT * FROM financial_models').all();
       for (const [method, path] of [
-        ['GET', '/financials/1'], ['GET', '/financials/1/export.xlsx'],
+        ['GET', '/financials/1'], ['GET', '/financials/1/export.csv'],
         ['POST', '/financials/1/recompute'], ['PUT', '/financials/1'],
         ['GET', '/revenue/projects/1/entries'],
       ]) {
@@ -91,7 +91,7 @@ for (const who of [1, 2]) {
       const row = db.prepare('SELECT computed_json, updated_at FROM financial_models').get() as any;
       assert.notEqual(row.computed_json, '{}');
       assert.notEqual(row.updated_at, 'unchanged-sentinel');
-      assert.equal((await call(env, who, 'GET', '/financials/1/export.xlsx')).status, 200);
+      assert.equal((await call(env, who, 'GET', '/financials/1/export.csv')).status, 200);
       assert.equal((await call(env, who, 'GET', '/revenue/projects/1/entries')).status, 200);
       assert.equal((await call(env, who, 'GET', '/legal/documents/1')).status, 200);
     } finally { db.close(); }
@@ -102,7 +102,7 @@ test('partner has no company exemption; admin keeps its exemption, founder stays
   try {
     await seed(env); // Export requires a person-saved model; this test isolates company access.
     db.exec('INSERT INTO user_company_links (company_id, user_id) VALUES (99, 3), (10, 2), (99, 2), (99, 1)');
-    for (const path of ['/financials/1', '/financials/1/export.xlsx', '/revenue/projects/1/entries']) {
+    for (const path of ['/financials/1', '/financials/1/export.csv', '/revenue/projects/1/entries']) {
       assert.equal((await call(env, 3, 'GET', path, undefined, 99)).status, 404);
       assert.equal((await call(env, 2, 'GET', path, undefined, 99)).status, 404);
       assert.equal((await call(env, 2, 'GET', path, undefined, 10)).status, 200);

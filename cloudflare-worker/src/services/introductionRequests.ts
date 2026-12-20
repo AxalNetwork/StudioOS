@@ -824,15 +824,36 @@ export async function staffKindsOf(db: DB, userId: number): Promise<Set<StaffKin
   return new Set(rows.map((r) => r.kind));
 }
 
+/**
+ * One grant as every grant answer reads it (#10158, owner's N2 and N3). `user.hq_admin` says whether the holder is still
+ * an active HQ admin, by the test `grantStaff` applies: a grant outlives a role change and the desks refuse such a
+ * holder, so the list marks it rather than hiding it. The granter's and revoker's names come with their ids; a name a
+ * person never set reads null. No contact field is read.
+ */
+const GRANT_SELECT = `SELECT g.*, u.uid AS user_uid, u.name AS user_name,
+    (LOWER(u.role) = 'admin' AND u.is_active = 1) AS user_hq_admin,
+    gb.name AS granted_by_name, rb.name AS revoked_by_name
+  FROM network_intro_staff_grants g JOIN users u ON u.id = g.user_id
+  LEFT JOIN users gb ON gb.id = g.granted_by LEFT JOIN users rb ON rb.id = g.revoked_by`;
+
 const grantView = (g: any) => ({
-  uid: g.uid, kind: g.kind, user: { id: g.user_id, uid: g.user_uid ?? null, name: g.user_name ?? null },
-  granted_by: g.granted_by, granted_at: g.granted_at, reason: g.reason,
-  revoked_by: g.revoked_by ?? null, revoked_at: g.revoked_at ?? null,
+  uid: g.uid, kind: g.kind,
+  user: { id: g.user_id, uid: g.user_uid ?? null, name: g.user_name ?? null, hq_admin: Number(g.user_hq_admin) === 1 },
+  granted_by: g.granted_by, granted_by_name: g.granted_by_name ?? null, granted_at: g.granted_at, reason: g.reason,
+  revoked_by: g.revoked_by ?? null, revoked_by_name: g.revoked_by_name ?? null, revoked_at: g.revoked_at ?? null,
 });
 
-/** The grants in force, for the Super Admin's list. */
+/**
+ * The grants in force, for the Super Admin's list. A store that cannot be read is refused as `grants_unavailable`
+ * (503, #10158 N4), like the other operator reads, and is never answered as an empty list.
+ */
 export async function listStaffGrants(db: DB) {
-  const rows = (await db.prepare(`SELECT g.*, u.uid AS user_uid, u.name AS user_name FROM network_intro_staff_grants g JOIN users u ON u.id = g.user_id WHERE g.revoked_at IS NULL ORDER BY g.kind, g.granted_at, g.id`).all()).results ?? [];
+  let rows: any[];
+  try {
+    rows = (await db.prepare(`${GRANT_SELECT} WHERE g.revoked_at IS NULL ORDER BY g.kind, g.granted_at, g.id`).all()).results ?? [];
+  } catch {
+    throw refusal(503, 'grants_unavailable', 'The grants could not be read just now. Nothing was changed; try again.');
+  }
   return { grants: rows.map(grantView) };
 }
 
@@ -859,7 +880,7 @@ export async function grantStaff(env: AuditEnv, superAdminId: number, userId: nu
       .bind(id, userId, kind, superAdminId, reason, userId, kind),
     adminAuditStatement(env as Env, superAdminId, 'network_intro_grant', { target_user_id: userId, kind, grant_uid: id, reason }, { onlyIfChanged: true }),
   ]);
-  const row = await env.DB.prepare(`SELECT g.*, u.uid AS user_uid, u.name AS user_name FROM network_intro_staff_grants g JOIN users u ON u.id = g.user_id WHERE g.user_id = ? AND g.kind = ? AND g.revoked_at IS NULL`).bind(userId, kind).first();
+  const row = await env.DB.prepare(`${GRANT_SELECT} WHERE g.user_id = ? AND g.kind = ? AND g.revoked_at IS NULL`).bind(userId, kind).first();
   return { grant: grantView(row), already: !insert.meta?.changes };
 }
 
@@ -873,6 +894,6 @@ export async function revokeStaff(env: AuditEnv, superAdminId: number, userId: n
       WHERE uid = ? AND revoked_at IS NULL`).bind(superAdminId, reason, held.uid),
     adminAuditStatement(env as Env, superAdminId, 'network_intro_revoke', { target_user_id: userId, kind, grant_uid: held.uid, reason }, { onlyIfChanged: true }),
   ]);
-  const row = await env.DB.prepare(`SELECT g.*, u.uid AS user_uid, u.name AS user_name FROM network_intro_staff_grants g JOIN users u ON u.id = g.user_id WHERE g.uid = ?`).bind(held.uid).first();
+  const row = await env.DB.prepare(`${GRANT_SELECT} WHERE g.uid = ?`).bind(held.uid).first();
   return { grant: grantView(row), already: !update.meta?.changes };
 }

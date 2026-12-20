@@ -15,7 +15,7 @@
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -81,6 +81,10 @@ function unselected(root = ROOT, workflow = WORKFLOW, routes = ROUTES) {
     ...routes, ...imports,
     'cloudflare-worker/sql/schema_baseline.sql', 'cloudflare-worker/sql/migrations/209912312359_9999_any_new_migration.sql',
     TEST_FILE, 'cloudflare-worker/test/_schema_once.mjs', 'scripts/lib/migrationPlan.mjs', 'cloudflare-worker/test/_ts-loader.mjs',
+    // What the test, the D1 builder and the loader read directly: the loader's resolver hook and migration budget run
+    // inside the test process too.
+    ...[TEST_FILE, 'cloudflare-worker/test/_schema_once.mjs', 'cloudflare-worker/test/_ts-loader.mjs']
+      .flatMap((f) => (existsSync(join(root, f)) ? directImports(root, f) : [])),
   ];
   return [...new Set(needed)].filter((f) => !SHARED[f] && !matchedBy(paths, f)).sort();
 }
@@ -131,6 +135,12 @@ test('#10265: a changed route dependency or a dropped schema path is named (fixt
   writeWorkflow([...base, 'cloudflare-worker/src/services/tax.ts']);
   assert.deepEqual(unselected(root, workflow, [route]), []);
 
+  // A new `await import(...)` the filter did not follow: named (the #10265 acceptance case).
+  put('cloudflare-worker/src/services/late.ts', 'export const late = 1;\n');
+  put(route, routeText("import { tax } from '../services/tax';\nexport const late = async () => (await import('../services/late')).late;"));
+  assert.deepEqual(unselected(root, workflow, [route]), ['cloudflare-worker/src/services/late.ts']);
+  put(route, routeText("import { tax } from '../services/tax';"));
+
   // A dynamic import dropped from the list: named.
   writeWorkflow([...base.filter((p) => !p.endsWith('alerts.ts')), 'cloudflare-worker/src/services/tax.ts']);
   assert.deepEqual(unselected(root, workflow, [route]), ['cloudflare-worker/src/services/alerts.ts']);
@@ -142,7 +152,15 @@ test('#10265: a changed route dependency or a dropped schema path is named (fixt
     'cloudflare-worker/sql/migrations/209912312359_9999_any_new_migration.sql', 'cloudflare-worker/sql/schema_baseline.sql',
   ]);
 
+  // The loader starts reading a hook file: the hook is named until it is listed.
+  writeWorkflow([...base, 'cloudflare-worker/src/services/tax.ts']);
+  put('cloudflare-worker/test/_ts-loader.mjs', "register(new URL('./_ts-loader-hook.mjs', import.meta.url));\n");
+  put('cloudflare-worker/test/_ts-loader-hook.mjs', 'export async function resolve() {}\n');
+  assert.deepEqual(unselected(root, workflow, [route]), ['cloudflare-worker/test/_ts-loader-hook.mjs']);
+  writeWorkflow([...base, 'cloudflare-worker/src/services/tax.ts', 'cloudflare-worker/test/_ts-loader-hook.mjs']);
+  assert.deepEqual(unselected(root, workflow, [route]), []);
+
   // A later `!` pattern that unselects the D1 builder: named.
-  writeWorkflow([...base, 'cloudflare-worker/src/services/tax.ts', '!scripts/lib/migrationPlan.mjs']);
+  writeWorkflow([...base, 'cloudflare-worker/src/services/tax.ts', 'cloudflare-worker/test/_ts-loader-hook.mjs', '!scripts/lib/migrationPlan.mjs']);
   assert.deepEqual(unselected(root, workflow, [route]), ['scripts/lib/migrationPlan.mjs']);
 });

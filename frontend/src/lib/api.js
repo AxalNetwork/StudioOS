@@ -1627,7 +1627,8 @@ export const api = {
   // `{ matches, note?, k_min }`; cells with n<5 are suppressed server-side.
   miFitFounder: (projectId) => request(`/market-intel/fit/founder/${projectId}`),
 
-  // Task #26 — the financial model's export. D1180 (#3107): the builder page
+  // Task #26 — the financial model's export, as CSV at export.csv (D10554;
+  // the method keeps its Xlsx name for its callers). D1180 (#3107): the builder page
   // is retired; Use of funds › Runway › Forecast reads and saves the same
   // store through `api/useOfFunds.js` and keeps this export.
   // Returns a promise so callers can await it and surface real errors in
@@ -1636,7 +1637,7 @@ export const api = {
   // financial model saved yet", etc.) behind a generic "Export failed".
   downloadFinancialModelXlsx: async (projectId) => {
     const token = localStorage.getItem('token');
-    const res = await fetch(`/api/financials/${projectId}/export.xlsx`, {
+    const res = await fetch(`/api/financials/${projectId}/export.csv`, {
       // T6 — credentials:'include' so the cookie auth path also works for
       // users who no longer have a Bearer token in localStorage.
       credentials: 'include',
@@ -1646,7 +1647,7 @@ export const api = {
     // fallback — `refusalError` reads the rest through D258's one definition.
     if (!res.ok) throw await refusalError(res, 'Export failed');
     const blob = await res.blob();
-    const filename = (res.headers.get('Content-Disposition') || '').match(/filename="?([^"]+)"?/)?.[1] || 'financials.xlsx';
+    const filename = (res.headers.get('Content-Disposition') || '').match(/filename="?([^"]+)"?/)?.[1] || 'financials.csv';
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
@@ -5196,6 +5197,7 @@ export const api = {
     const qs = new URLSearchParams();
     if (opts.limit) qs.set('limit', opts.limit);
     if (opts.onlyUnread) qs.set('only_unread', '1');
+    if (opts.before) qs.set('before', opts.before);
     const q = qs.toString();
     return request(`/notifications${q ? `?${q}` : ''}`);
   },
@@ -6072,7 +6074,8 @@ export const events = {
 export const eventsPublic = {
   // D1032: `format` (virtual, in_person, hybrid) and `price` (free, paid); the reply carries an exact `total`.
   // #5868 (D3724 gap 5): `topic`, one of the Worker's `EVENT_TOPICS` (D1487).
-  list: ({ limit = 20, offset = 0, type, from, to, q, past, format, price, topic } = {}) => {
+  // D10480 (#10480): `tz`, the IANA zone a date-only `from`/`to` is read in (the Worker defaults to UTC).
+  list: ({ limit = 20, offset = 0, type, from, to, tz, q, past, format, price, topic } = {}) => {
     const qs = new URLSearchParams();
     qs.set('limit', String(limit));
     qs.set('offset', String(offset));
@@ -6082,6 +6085,7 @@ export const eventsPublic = {
     if (topic) qs.set('topic', topic);
     if (from) qs.set('from', from);
     if (to) qs.set('to', to);
+    if (tz) qs.set('tz', tz);
     if (q) qs.set('q', q);
     if (past) qs.set('past', '1');
     return request(`/public/events?${qs.toString()}`);
