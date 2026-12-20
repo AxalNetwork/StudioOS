@@ -9,19 +9,14 @@ a:hover{color:var(--vi);text-decoration:underline}
 .card{background:var(--card);border:1px solid var(--hair);border-radius:12px;padding:16px 18px;display:flex;flex-direction:column;gap:12px}
 .tag{display:inline-flex;align-items:center;gap:5px;padding:1px 8px;border-radius:999px;font-size:11px;font-weight:700;border:1px solid var(--hair2);white-space:nowrap;line-height:16px;align-self:flex-start}
 .tag.ok{background:var(--posBg);border-color:var(--posE);color:var(--pos)}
-.tag.ch{background:var(--amBg);border-color:var(--amE);color:var(--amT)}
-.tag.ro{background:var(--raised);color:var(--ink)}
-.tag.nr{border-style:dashed;font-style:italic;background:transparent;color:var(--mu)}
-.eye{font:700 10.5px 'Roboto Mono',monospace;letter-spacing:.08em;text-transform:uppercase;color:var(--mu)}
+.tag.ch{background:var(--amBg);border-color:var(--amE);color:var(--amT)}.tag.ro{background:var(--raised);color:var(--ink)}
+.tag.nr{border-style:dashed;font-style:italic;background:transparent;color:var(--mu)}.eye{font:700 10.5px 'Roboto Mono',monospace;letter-spacing:.08em;text-transform:uppercase;color:var(--mu)}
 .strip{height:32px;display:flex;align-items:center;padding:0 24px;font:700 11px 'Roboto Mono',monospace;letter-spacing:.04em;color:var(--mu);border-top:1px solid var(--hair2);flex:none}
-.mono{font-family:'Roboto Mono',monospace;font-variant-numeric:tabular-nums}
-.mu{color:var(--mu)}
+.mono{font-family:'Roboto Mono',monospace;font-variant-numeric:tabular-nums}.mu{color:var(--mu)}
 .nav a{display:flex;align-items:center;min-height:34px;padding:0 10px;border-radius:9px;font-size:13px;font-weight:600;color:var(--ink)}
 .tb{width:100%;border-collapse:collapse;font-size:12.5px}
 .tb th{text-align:left;font:700 10.5px 'Roboto Mono',monospace;letter-spacing:.06em;text-transform:uppercase;color:var(--mu);padding:10px 12px;border-bottom:1px solid var(--hair)}
-.tb td{padding:12px;border-bottom:1px solid var(--hair);vertical-align:middle}
-.pt h3{margin:0;font-size:13px;font-weight:800}
-.pt p{margin:3px 0 0;font-size:12.5px;line-height:1.5}
+.tb td{padding:12px;border-bottom:1px solid var(--hair);vertical-align:middle}.pt h3{margin:0;font-size:13px;font-weight:800}.pt p{margin:3px 0 0;font-size:12.5px;line-height:1.5}
 .opt{display:flex;align-items:center;gap:10px;min-height:44px;padding:0 12px;border:1px solid var(--hair2);border-radius:9px;font-size:13px;font-weight:700;box-sizing:border-box}
 .row{border:1px solid var(--hair);border-radius:10px;padding:10px 12px;display:flex;flex-direction:column;gap:4px;font-size:12.5px}
 </style>
@@ -33,8 +28,8 @@ a:hover{color:var(--vi);text-decoration:underline}
 <div style="height:440px;flex:none;display:grid;grid-template-columns:196px 1fr 44px;overflow:hidden">
   <aside style="background:var(--card);border-right:1px solid var(--hair);padding:16px 10px;display:flex;flex-direction:column;gap:12px">
     <div style="display:flex;align-items:center;gap:8px;font-weight:800;font-size:15px;padding:0 6px"><span aria-hidden="true" style="width:20px;height:20px;border-radius:6px;background:#7c3aed"></span>StudioOS</div>
-    <span class="eye" style="padding:0 6px">Workspace</span>
-    <nav class="nav" aria-label="Workspace" style="display:flex;flex-direction:column;gap:2px"><a href="#">Home</a><a href="#">Build</a><a href="#">Network</a><a href="#">Research</a></nav>
+    <div style="border:1px solid var(--hair2);border-radius:9px;padding:7px 10px;font-size:12px;font-weight:700;display:flex;justify-content:space-between">[Polar Freight]<span aria-hidden="true">▾</span></div>
+    <nav class="nav" aria-label="Workspace" style="display:flex;flex-direction:column;gap:2px"><a href="#">Studio</a><a href="#">Spin-Out Lab</a><a href="#">Validate</a><a href="#">Build</a><a href="#">Raise</a><a href="#">Grow</a><a href="#">Network</a><a href="#">Research</a></nav>
   </aside>
   <div style="display:flex;flex-direction:column;min-width:0">
     <div style="height:52px;flex:none;box-sizing:border-box;border-bottom:1px solid var(--hair);background:var(--card);display:flex;align-items:center;justify-content:space-between;padding:0 24px">
@@ -49,8 +44,8 @@ a:hover{color:var(--vi);text-decoration:underline}
         <table class="tb">
           <thead><tr><th scope="col">Study</th><th scope="col">Version</th><th scope="col">Named by</th><th scope="col">Your verdict</th><th scope="col"><span style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)">Action</span></th></tr></thead>
           <tbody>
-            <tr><td><b style="font-size:13.5px">[Market study: Cold-chain sensors, EU]</b><div class="mu" style="font-size:11.5px;margin-top:3px">Venture [Polar Freight]</div></td><td><span class="mono" style="font-weight:700">Version [3]</span><div class="mono mu" style="font-size:11px;margin-top:3px">taken on [12 Dec 2026]</div></td><td>Named by [Founder A]<div class="mono mu" style="font-size:11px;margin-top:3px">on [12 Dec 2026]</div></td><td><span class="tag ro">No verdict yet</span></td><td style="text-align:right"><a class="btn p" href="/research/reviews/rv3" aria-label="Open [Market study: Cold-chain sensors, EU], version [3]">Open</a></td></tr>
-            <tr><td><b style="font-size:13.5px">[Market study: Cold-chain sensors, EU]</b><div class="mu" style="font-size:11.5px;margin-top:3px">Venture [Polar Freight]</div></td><td><span class="mono" style="font-weight:700">Version [2]</span><div class="mono mu" style="font-size:11px;margin-top:3px">taken on [10 Dec 2026]</div></td><td>Named by [Founder A]<div class="mono mu" style="font-size:11px;margin-top:3px">on [8 Dec 2026]</div></td><td><span class="tag ok"><span aria-hidden="true">✓</span>Your verdict: Approved on [11 Dec 2026]</span></td><td style="text-align:right"><a class="btn" href="/research/reviews/rv2" aria-label="Open [Market study: Cold-chain sensors, EU], version [2]">Open</a></td></tr>
+            <tr><td><b style="font-size:13.5px">[Market study: Cold-chain sensors, EU]</b><div class="mu" style="font-size:11.5px;margin-top:3px">Venture [Polar Freight]</div></td><td><span class="mono" style="font-weight:700">Version [3]</span><div class="mono mu" style="font-size:11px;margin-top:3px">taken on [12 Dec 2026]</div></td><td>Named by [Founder A]<div class="mono mu" style="font-size:11px;margin-top:3px">on [12 Dec 2026]</div></td><td><span class="tag ch"><span aria-hidden="true">✎</span>Your verdict: Changes requested on [13 Dec 2026]</span></td><td style="text-align:right"><a class="btn p" href="/research/reviews/rv3" aria-label="Open [Market study: Cold-chain sensors, EU], version [3]">Open</a></td></tr>
+            <tr><td><b style="font-size:13.5px">[Market study: Cold-chain sensors, EU]</b><div class="mu" style="font-size:11.5px;margin-top:3px">Venture [Polar Freight]</div></td><td><span class="mono" style="font-weight:700">Version [2]</span><div class="mono mu" style="font-size:11px;margin-top:3px">taken on [10 Dec 2026]</div></td><td>Named by [Founder A]<div class="mono mu" style="font-size:11px;margin-top:3px">on [10 Dec 2026]</div></td><td><span class="tag ok"><span aria-hidden="true">✓</span>Your verdict: Approved on [12 Dec 2026]</span></td><td style="text-align:right"><a class="btn" href="/research/reviews/rv2" aria-label="Open [Market study: Cold-chain sensors, EU], version [2]">Open</a></td></tr>
           </tbody>
         </table>
       </section>
@@ -67,8 +62,8 @@ a:hover{color:var(--vi);text-decoration:underline}
 <div style="height:1170px;flex:none;display:grid;grid-template-columns:196px 1fr 240px;overflow:hidden">
   <aside style="background:var(--card);border-right:1px solid var(--hair);padding:16px 10px;display:flex;flex-direction:column;gap:12px">
     <div style="display:flex;align-items:center;gap:8px;font-weight:800;font-size:15px;padding:0 6px"><span aria-hidden="true" style="width:20px;height:20px;border-radius:6px;background:#7c3aed"></span>StudioOS</div>
-    <span class="eye" style="padding:0 6px">Workspace</span>
-    <nav class="nav" aria-label="Workspace, page" style="display:flex;flex-direction:column;gap:2px"><a href="#">Home</a><a href="#">Build</a><a href="#">Network</a><a href="#">Research</a></nav>
+    <div style="border:1px solid var(--hair2);border-radius:9px;padding:7px 10px;font-size:12px;font-weight:700;display:flex;justify-content:space-between">[Polar Freight]<span aria-hidden="true">▾</span></div>
+    <nav class="nav" aria-label="Workspace, page" style="display:flex;flex-direction:column;gap:2px"><a href="#">Studio</a><a href="#">Spin-Out Lab</a><a href="#">Validate</a><a href="#">Build</a><a href="#">Raise</a><a href="#">Grow</a><a href="#">Network</a><a href="#">Research</a></nav>
   </aside>
   <div style="display:flex;flex-direction:column;min-width:0">
     <div style="height:52px;flex:none;box-sizing:border-box;border-bottom:1px solid var(--hair);background:var(--card);display:flex;align-items:center;justify-content:space-between;padding:0 24px">
@@ -96,7 +91,7 @@ a:hover{color:var(--vi);text-decoration:underline}
           <div><h3>4 · Findings by kind, with citations</h3><p>Source fact: [Reefer fleet sensor count, 2023.] <span class="mono" style="font-size:11px;border-bottom:1px dotted var(--mu)">[Source A]</span><br>Your conclusion: [Mid-size carriers are the entry segment.] <span class="mono" style="font-size:11px;border-bottom:1px dotted var(--mu)">[Source B]</span></p></div>
           <div><h3>5 · Referenced observations</h3><p>[Each observation with period measured, published and retrieved.]</p></div>
           <div><h3>6 · Sizing versions</h3><p>[Sizing version 2, its inputs and their sources.]</p></div>
-          <div><h3>7 · Alternatives and prices, on their stated terms</h3><p>[Alternatives and prices; not comparable lines kept apart.] <span class="mono mu">[2] prices withheld</span></p></div>
+          <div><h3>7 · Alternatives and prices, on their stated terms</h3><p>[Alternatives and prices; not comparable lines kept apart.]</p></div>
           <div><h3>8 · Customer evidence</h3><p><span class="mono">[9] interviews · [3] commitments</span><br>“[We lose a pallet a month to temperature drift.]” <span class="mu">— consented quote</span></p><span class="tag ro" style="margin-top:4px"><span aria-hidden="true">⊘</span>Withheld: consent to quote is no longer given</span></div>
           <div><h3>9 · The entry plan</h3><p><span class="tag nr"><span aria-hidden="true">○</span>Not recorded</span></p></div>
           <div><h3>10 · The brief's eight sections</h3><p>[6 of 8] sections marked “Reviewed by you” by [Founder A].</p></div>

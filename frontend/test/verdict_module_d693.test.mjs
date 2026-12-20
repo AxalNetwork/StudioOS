@@ -55,9 +55,12 @@ const formProps = (extra = {}) => ({
   form: verdictForm, cycle: 'validate', slug: 'verdict', moduleName: 'Verdict',
   loadOptions: async () => OPTIONS, onSubmit: async () => {}, onClose() {}, ...extra,
 });
-/** Waits for the lightbox's choices to be drawn: loadOptions answers on a later turn, so a fixed number of turns can look too early. */
-const optionsDrawn = (mount) => waitForAct(() => mount.text().includes('Pilot invoice · H2 · Measured'),
-  { label: 'Record a decision drawing its choices', describe: () => mount.text() });
+/** Waits for the lightbox's choices and its lazy evidence panel. loadOptions and the
+ *  panel's chunk each answer on a later turn; leaving the chunk to resolve after the
+ *  choices are drawn lands that update outside act. */
+const optionsDrawn = (mount) => waitForAct(
+  () => mount.text().includes('Pilot invoice · H2 · Measured') && !!mount.by('verdict-evidence'),
+  { label: 'Record a decision drawing its choices and evidence panel', describe: () => mount.text() });
 const allStrings = (v) => (typeof v === 'string' ? [v] : Array.isArray(v) ? v.flatMap(allStrings)
   : v && typeof v === 'object' ? Object.values(v).flatMap(allStrings) : []);
 

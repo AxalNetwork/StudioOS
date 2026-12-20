@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>BPK11 States</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Roboto+Mono:wght@400;500;600;700&amp;family=Space+Grotesk:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:var(--vt);text-decoration:none}a:hover{color:var(--vt);text-decoration:underline}
+button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px solid #7c3aed;outline-offset:2px}
+.card{background:var(--card);border:1px solid var(--hair);border-radius:12px;padding:16px 18px;display:flex;flex-direction:column;gap:10px;min-width:0;box-sizing:border-box}
+.eye{font:700 10px 'Roboto Mono',ui-monospace,monospace;letter-spacing:.07em;text-transform:uppercase;color:var(--mu)}
+.mono{font-family:'Roboto Mono',ui-monospace,monospace;font-weight:600;white-space:nowrap}
+.mu{color:var(--mu)}.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.chip{display:inline-flex;align-items:center;gap:4px;padding:2px 9px;border-radius:999px;font:700 11px 'Space Grotesk',system-ui,sans-serif;line-height:1.5;white-space:nowrap;border:1px solid var(--hair);background:var(--raised);color:var(--mu)}
+.ok{color:var(--pos);background:var(--posBg);border-color:var(--posE)}.rv{color:var(--vt);background:var(--lav);border-color:var(--lavE)}
+.wn{color:var(--amT);background:var(--amBg);border-color:var(--amE)}.bad{color:var(--neg);background:var(--negBg);border-color:var(--negE)}
+.dash{border-style:dashed}.dot{border-style:dotted}.dbl{border-width:3px;border-style:double}.sq{border-radius:4px}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:34px;padding:0 14px;border-radius:9px;font:700 13px 'Space Grotesk',system-ui,sans-serif;white-space:nowrap;box-sizing:border-box;cursor:pointer;border:1px solid var(--line);background:var(--card);color:var(--ink);text-decoration:none}
+a.btn:hover{text-decoration:none;color:var(--ink)}.btnp,a.btnp,a.btnp:hover{border-color:#7c3aed;background:#7c3aed;color:#fff}
+.btnx{border:1px dashed var(--mu);background:var(--raised);color:var(--mu);cursor:not-allowed}
+.sk{display:block;height:12px;border-radius:4px;background:var(--hair)}
+.sr-say{margin:0;font-size:12px;line-height:1.5;color:var(--mu);border-top:1px solid var(--hair);padding-top:8px}
+.mk{font:700 11px 'Roboto Mono',ui-monospace,monospace;color:var(--vt);white-space:nowrap}
+</style>
+</helmet>
+<div style="width:1440px;height:880px;box-sizing:border-box;padding:36px 44px;background:var(--bg);color:var(--ink);font-family:'Space Grotesk',system-ui,sans-serif;font-size:13px;display:flex;flex-direction:column;gap:16px;{{ t }}">
+<header style="display:flex;flex-direction:column;gap:6px"><span class="eye">BPK11 · states on every board · light</span><h1 style="margin:0;font-size:26px;font-weight:800;letter-spacing:-.02em">Loading, empty, Not recorded, Unreadable, denied, stale and retry</h1><p style="margin:0" class="mu">Each state has its own word, glyph and border. Below each: what a screen reader hears, through a polite live region unless marked assertive.</p></header>
+<div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;align-items:stretch">
+<section class="card" aria-labelledby="s-load" aria-busy="true"><h2 id="s-load" style="margin:0;font-size:14px;font-weight:800">Loading · the agenda</h2><span class="eye">Reading…</span><span class="sk" style="width:92%"></span><span class="sk" style="width:74%"></span><span class="sk" style="width:86%"></span><span class="sk" style="width:60%"></span><p class="sr-say">“Loading the board pack.” Header and period show first; rows fill in.</p></section>
+<section class="card" aria-labelledby="s-empty"><h2 id="s-empty" style="margin:0;font-size:14px;font-weight:800">Empty · no pack yet</h2><span class="chip" style="align-self:flex-start">○ Nothing drafted</span><span style="line-height:1.5">No board pack for [Q3 2026] yet. It reads [30 Sep 2026] and USD once you start.</span><a class="btn btnp" href="{{ h.b2 }}" style="align-self:flex-start">Prepare the board pack</a><p class="sr-say">“No board pack for Q3 2026 yet.”</p></section>
+<section class="card" aria-labelledby="s-empty2"><h2 id="s-empty2" style="margin:0;font-size:14px;font-weight:800">Empty · reviewer with no grants</h2><span class="chip" style="align-self:flex-start">○ No holdings granted</span><span style="line-height:1.5">[Name] has not granted you any holding of [Northwind Capital] yet.</span><button type="button" class="btn" style="align-self:flex-start">Ask [Name] for access</button><p class="sr-say">“No holdings granted to you.”</p></section>
+<section class="card" aria-labelledby="s-zero"><h2 id="s-zero" style="margin:0;font-size:14px;font-weight:800">Zero · a recorded zero</h2><div style="display:flex;justify-content:space-between;align-items:center"><span>Debt drawn</span><span><b class="mono">[$0]</b> <span class="chip">0 Zero</span></span></div><span class="mu" style="line-height:1.5">Recorded as zero by the source, not missing.</span><p class="sr-say">“Debt drawn, zero dollars, recorded.”</p></section>
+<section class="card" aria-labelledby="s-nr"><h2 id="s-nr" style="margin:0;font-size:14px;font-weight:800">Not recorded</h2><div style="display:flex;justify-content:space-between;align-items:center"><span>Net revenue retention</span><span class="chip dot">— Not recorded</span></div><span class="mu" style="line-height:1.5">No source has ever held this figure. The rendition prints “Not recorded”, never a blank or 0.</span><p class="sr-say">“Net revenue retention, not recorded.”</p></section>
+<section class="card" aria-labelledby="s-nv"><h2 id="s-nv" style="margin:0;font-size:14px;font-weight:800">Not verified</h2><div style="display:flex;justify-content:space-between;align-items:center"><span>Pilot sites live <b class="mono">[5]</b></span><span class="chip wn dot">? Not verified</span></div><span class="mu" style="line-height:1.5">Typed by [Name]. No connected source checks it.</span><p class="sr-say">“Pilot sites live, 5, typed, not verified.”</p></section>
+<section class="card" aria-labelledby="s-un"><h2 id="s-un" style="margin:0;font-size:14px;font-weight:800">Unreadable</h2><div style="display:flex;justify-content:space-between;align-items:center"><span>Gross margin</span><span class="chip bad dash">! Unreadable</span></div><span class="mu" style="line-height:1.5">[Q3 statements.pdf] opened, but its table could not be read.</span><button type="button" class="btn" style="align-self:flex-start">Attach it again</button><p class="sr-say">“Gross margin unreadable. The file's table could not be read.”</p></section>
+<section class="card" aria-labelledby="s-ua"><h2 id="s-ua" style="margin:0;font-size:14px;font-weight:800">Unavailable · retry</h2><div style="display:flex;justify-content:space-between;align-items:center"><span>Cash at bank</span><span class="chip bad dbl">↻ Unavailable</span></div><span class="mu" style="line-height:1.5">Mercury did not answer at [9 Oct] [10:41].</span><div style="display:flex;gap:8px;align-items:center"><button type="button" class="btn">Retry</button><span class="mu" style="font-size:12px">Retrying… [2] of [3]</span></div><p class="sr-say">“Cash at bank unavailable. Retry.” Then “Cash at bank read.”</p></section>
+<section class="card" aria-labelledby="s-st"><h2 id="s-st" style="margin:0;font-size:14px;font-weight:800">Stale</h2><div style="display:flex;justify-content:space-between;align-items:center"><span>Runway <b class="mono">[15] months</b></span><span class="chip wn dash">◷ Stale · [31 Jul]</span></div><span class="mu" style="line-height:1.5">Dated before the period ends on [30 Sep]. Issued only with this label.</span><p class="sr-say">“Runway, 15 months, stale, as of 31 July.”</p></section>
+<section class="card" aria-labelledby="s-dn"><h2 id="s-dn" style="margin:0;font-size:14px;font-weight:800">Denied</h2><span class="chip bad sq" style="align-self:flex-start">× Denied</span><span style="line-height:1.5">You no longer have access to this holding. Ask [Name], who manages [Northwind Capital]'s grants.</span><p class="sr-say">Assertive: “Access denied to this holding.” Focus moves to the heading.</p></section>
+<section class="card" aria-labelledby="s-bl"><h2 id="s-bl" style="margin:0;font-size:14px;font-weight:800">Blocked · Issue</h2><button type="button" class="btn btnx" aria-disabled="true" aria-describedby="s-bl-why" style="align-self:flex-start">Issue the pack</button><span id="s-bl-why" class="mu" style="line-height:1.5">Issue waits for 2 sections: Revenue and traction, Runway and cash.</span><p class="sr-say">“Issue the pack, unavailable. Issue waits for 2 sections…”</p></section>
+<section class="card" aria-labelledby="s-bl2"><h2 id="s-bl2" style="margin:0;font-size:14px;font-weight:800">Blocked · Reissue</h2><button type="button" class="btn btnx" aria-disabled="true" aria-describedby="s-bl2-why" style="align-self:flex-start">Reissue version 2</button><span id="s-bl2-why" class="mu" style="line-height:1.5">Runway and cash was returned and is not approved again yet.</span><p class="sr-say">“Reissue version 2, unavailable. Runway and cash is not approved again yet.”</p></section>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"dark":{"editor":"boolean","default":false},"$preview":{"width":1440,"height":880}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const d = !!this.props.dark;
+    const L = '--bg:#f4f3f7;--card:#ffffff;--raised:#f8f7fb;--ink:#18181b;--mu:#6b6577;--hair:#e4e2ea;--line:#8f8a9b;--vt:#6d28d9;--lav:#f4f0fe;--lavE:#c9b6f7;--pos:#047857;--posBg:#ecfdf5;--posE:#6ee7b7;--neg:#b91c1c;--negBg:#fef2f2;--negE:#f87171;--amT:#92400e;--amBg:#fffbeb;--amE:#f59e0b';
+    const D = '--bg:#0b1220;--card:#111827;--raised:#1f2937;--ink:#e5e7eb;--mu:#a3aab6;--hair:#374151;--line:#6b7280;--vt:#c4b5fd;--lav:#211f3d;--lavE:#6d5bb8;--pos:#34d399;--posBg:#0f2a24;--posE:#2f8f6f;--neg:#fca5a5;--negBg:#2a1416;--negE:#b45454;--amT:#fcd34d;--amBg:#2a2210;--amE:#b8902a';
+    const h = {};
+    for (let i = 1; i <= 17; i++) h['b' + i] = 'BPK' + i + (d ? 'd' : '') + '.dc.html';
+    return { t: d ? D : L, h };
+  }
+}
+</script>
+</body>
+</html>

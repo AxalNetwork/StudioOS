@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>In review · phone</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:var(--vt);text-decoration:none}a:hover{color:var(--vh);text-decoration:underline}
+.lt{--bg:#f4f3f7;--card:#ffffff;--raised:#f8f7fb;--ink:#18181b;--mu:#5f5a6b;--hair:#e4e2ea;--hair2:#a8a2b5;--vi:#7c3aed;--vt:#6d28d9;--vh:#5b21b6;--lav:#f4f0fe;--lavE:#ddd2fb;--pos:#047857;--posBg:#ecfdf5;--neg:#b91c1c;--negBg:#fef2f2;--amT:#92400e;--amBg:#fffbeb;--amE:#d97706;--onP:#ffffff;--dim:rgba(24,24,27,.45)}
+.dk{--bg:#0b1220;--card:#111827;--raised:#1f2937;--ink:#e5e7eb;--mu:#a3abb8;--hair:#374151;--hair2:#6b7280;--vi:#a78bfa;--vt:#c4b5fd;--vh:#ddd6fe;--lav:rgba(167,139,250,.14);--lavE:rgba(167,139,250,.45);--pos:#34d399;--posBg:rgba(52,211,153,.1);--neg:#f87171;--negBg:rgba(248,113,113,.1);--amT:#fcd34d;--amBg:rgba(245,158,11,.1);--amE:#f59e0b;--onP:#0b1220;--dim:rgba(3,7,18,.7)}
+.r{font-family:'Space Grotesk',system-ui,sans-serif;background:var(--bg);color:var(--ink);font-size:14px;line-height:1.45;font-variant-numeric:tabular-nums;overflow:hidden;position:relative;-webkit-font-smoothing:antialiased}
+.r *{box-sizing:border-box}.r h1,.r h2,.r h3,.r p,.r ul,.r ol,.r dl,.r dd{margin:0;padding:0}.r ul,.r ol{list-style:none}.r button,.r input{font-family:inherit;color:inherit}
+.r :focus-visible,.r .fv{outline:2px solid var(--vi);outline-offset:2px}
+.mo{font-family:'Roboto Mono',ui-monospace,monospace}.mu{color:var(--mu)}
+.eye{font:700 10.5px 'Roboto Mono',monospace;letter-spacing:.07em;text-transform:uppercase;color:var(--mu)}
+.cd{background:var(--card);border:1px solid var(--hair);border-radius:12px;padding:14px;display:flex;flex-direction:column;gap:10px;min-width:0}
+.ib{display:grid;place-items:center;width:44px;height:44px;border-radius:10px;border:1px solid var(--hair2);background:var(--card);padding:0;color:var(--ink)}
+.btn{display:flex;align-items:center;justify-content:center;gap:6px;min-height:48px;padding:0 16px;border-radius:10px;font:700 14px 'Space Grotesk',sans-serif;border:1px solid var(--hair2);background:var(--card);color:var(--ink);text-decoration:none}
+.btn:hover{text-decoration:none;color:var(--ink)}.btn.p{background:var(--vi);border-color:var(--vi);color:var(--onP)}.btn.p:hover{color:var(--onP)}.btn.x{background:var(--raised);border:1px dashed var(--hair2);color:var(--mu)}
+.pl{display:inline-flex;align-items:center;gap:5px;padding:1px 8px;border-radius:999px;font:700 12px 'Space Grotesk',sans-serif;line-height:1.6;white-space:nowrap;border:1px solid var(--hair2);background:var(--raised);color:var(--ink)}
+.dm{display:inline-flex;gap:4px;padding:1px 7px;border-radius:5px;border:1px dashed var(--vi);color:var(--vt);background:var(--lav);font:700 11px 'Roboto Mono',monospace;white-space:nowrap}
+.fq{display:inline-flex;gap:4px;padding:1px 7px;border-radius:5px;border:1px solid var(--amE);color:var(--amT);background:var(--amBg);font:700 11px 'Roboto Mono',monospace;white-space:nowrap}
+.row{display:flex;justify-content:space-between;align-items:center;gap:10px;min-height:44px;padding:0 2px;border-top:1px solid var(--hair);color:var(--ink);text-decoration:none}
+.tabs a{display:inline-flex;align-items:center;min-height:44px;padding:0 4px;font-weight:600;color:var(--mu);border-bottom:2px solid transparent;white-space:nowrap;text-decoration:none}.tabs a[aria-current=page]{color:var(--ink);font-weight:800;border-bottom-color:var(--vi)}
+.kv{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:center;min-height:36px;padding:6px 0;border-top:1px solid var(--hair);font-size:13px}.kv b{font-family:'Roboto Mono',monospace;white-space:nowrap}
+</style>
+</helmet>
+<div class="r {{ th }}" style="width:390px;height:976px;display:flex;flex-direction:column">
+<header style="height:60px;flex:none;display:flex;align-items:center;gap:8px;padding:0 12px;background:var(--card);border-bottom:1px solid var(--hair)">
+<button type="button" class="ib" aria-label="Open menu" aria-expanded="false"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 5h12M3 9h12M3 13h12"></path></svg></button>
+<span style="display:flex;align-items:center;gap:6px;font-weight:800;flex:1"><span aria-hidden="true" style="width:18px;height:18px;border-radius:5px;background:var(--vi)"></span>Axal VC</span>
+<button type="button" class="ib" aria-label="Search StudioOS"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="7" cy="7" r="5"></circle><path d="M11 11l3.5 3.5"></path></svg></button>
+<button type="button" class="ib" aria-label="Notifications, 2 unread"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M4 7a4 4 0 018 0v3l1.5 2h-11L4 10z"></path><path d="M6.5 14h3"></path></svg></button>
+<button type="button" class="ib" aria-label="Open Ask Eadwyn" style="background:var(--vi);border-color:var(--vi);color:var(--onP);font-weight:800">E</button>
+</header>
+<main style="flex:1;min-height:0;padding:14px 16px 0;display:flex;flex-direction:column;gap:12px">
+<div style="display:flex;flex-direction:column;gap:2px"><div class="mo mu" style="font-size:12px"><a href="https://axal.vc/raise">Raise</a> / Status · [Northwind Labs]</div><h1 style="font-size:22px;font-weight:800;letter-spacing:-.02em">Raise war-room</h1></div>
+<nav class="tabs" aria-label="Raise sections" style="display:flex;gap:18px;border-bottom:1px solid var(--hair)"><a href="RRVP1.dc.html" aria-current="page">Status</a><a href="https://axal.vc/raise/pitch">Pitch</a><a href="https://axal.vc/raise/capital">Capital</a><a href="https://axal.vc/raise/legal">Legal</a><a href="https://axal.vc/raise/data-room">Data room</a></nav>
+<section role="status" aria-label="Round revision" style="display:flex;flex-direction:column;gap:6px;padding:12px;border:2px solid var(--vi);background:var(--lav);border-radius:12px">
+<div style="display:flex;gap:8px;align-items:center"><span class="pl" style="border:2px solid var(--vi);color:var(--vt);background:var(--card)"><span aria-hidden="true">◑</span>In review</span><b>[Seed] · r3</b></div>
+<p class="mu" style="font-size:12.5px">Sent to [Reviewer] on [18 Dec 2026, 09:12] · from [Seed · base case].</p>
+<span class="dm" style="align-self:flex-start">◇ #10613 verdict on an exact version</span>
+</section>
+<section class="cd" aria-labelledby="iv-h" style="border:2px solid var(--ink)">
+<div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><h2 id="iv-h" style="font-size:15px;font-weight:800">Investors see r2</h2><span class="pl" style="border:2px solid var(--ink)"><span aria-hidden="true">●</span>Issued [2 Dec 2026]</span></div>
+<div>
+<div class="kv"><span>Option pool top-up</span><b>[500,000]</b></div>
+<div class="kv"><span>Founders after, without [SAFE 2]</span><b>[58.72%] ≈</b></div>
+</div>
+<p class="mu" style="font-size:12px">It stays exactly as issued until a reviewer accepts a later revision.</p>
+</section>
+<section class="cd" aria-labelledby="rq-h" style="border:2px dashed var(--vi)">
+<div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><h2 id="rq-h" style="font-size:15px;font-weight:800">Waiting for review · r3</h2><span class="pl" style="border:2px solid var(--vi);color:var(--vt);background:var(--lav)"><span aria-hidden="true">◑</span>In review</span></div>
+<div>
+<div class="kv" style="background:var(--lav);margin:0 -14px;padding:8px 14px"><span><b style="font-family:inherit">Changed:</b> pool top-up</span><b>[500,000] → [800,000]</b></div>
+<div class="kv"><span>Founders after, without [SAFE 2]</span><b>[57.45%] ≈</b></div>
+</div>
+</section>
+<section class="cd" aria-labelledby="bk-h">
+<h2 id="bk-h" style="font-size:14px;font-weight:800">Blocked while r3 is in review</h2>
+<button type="button" class="btn x" aria-disabled="true" aria-describedby="why3">Replace the investor view with r3</button>
+<p id="why3" class="mu" style="font-size:12px">r3 is not accepted. An unapproved revision cannot replace r2, which investors already have.</p>
+<span class="fq" style="align-self:flex-start">⚑ Q2 · option A</span>
+</section>
+</main>
+<div style="flex:none;padding:12px 16px 16px;background:var(--card);border-top:1px solid var(--hair);display:flex;flex-direction:column;gap:4px"><a class="btn" href="RRVP3.dc.html" aria-describedby="why4">Change r3’s terms</a><p id="why4" class="mu" style="font-size:12px">Makes r4 and withdraws this request.</p></div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["light","dark"],"default":"light"},"$preview":{"width":390,"height":976}}'>
+class Component extends DCLogic {
+  renderVals() {
+    return { th: (this.props.theme ?? 'light') === 'dark' ? 'dk' : 'lt' };
+  }
+}
+</script>
+</body>
+</html>
