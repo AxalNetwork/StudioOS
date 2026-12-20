@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Partner pilot · phone flow</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:var(--vt)}a:hover{color:var(--ink)}
+.lt{--bg:#f4f3f7;--card:#fff;--raised:#f8f7fb;--ink:#18181b;--mu:#5f5a6b;--hair:#ececf1;--hair2:#d6d3df;--vt:#6d28d9;--lav:#f4f0fe;--lavE:#ddd2fb;--pos:#047857;--posBg:#ecfdf5;--posE:#a7f3d0;--neg:#b91c1c;--negBg:#fef2f2;--negE:#fecaca;--amT:#92400e;--amBg:#fffbeb;--amE:#fcd34d;--amD:#d97706;--frame:#e9e7ef}
+.dk{--bg:#121117;--card:#1b1a22;--raised:#22212b;--ink:#f4f3f7;--mu:#aaa4b6;--hair:#2e2c38;--hair2:#4a4658;--vt:#c4b5fd;--lav:#2a2440;--lavE:#4c3d80;--pos:#34d399;--posBg:#0f2a22;--posE:#1f5c47;--neg:#f87171;--negBg:#2e1416;--negE:#6b2a2e;--amT:#fbbf24;--amBg:#2b2210;--amE:#7a5a14;--amD:#f59e0b;--frame:#0b0a0f}
+.r{font-family:'Space Grotesk',system-ui,sans-serif;color:var(--ink);background:var(--frame);font-size:14px;line-height:1.45;box-sizing:border-box}
+.mo{font-family:'Roboto Mono',monospace;font-variant-numeric:tabular-nums}.mu{color:var(--mu)}.na{color:var(--mu);font-style:italic}
+.eye{font-family:'Roboto Mono',monospace;font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--mu)}
+.btn{display:flex;align-items:center;justify-content:center;gap:6px;min-height:44px;padding:0 14px;border-radius:10px;border:1px solid var(--hair2);background:var(--card);color:var(--ink);font:700 14px 'Space Grotesk',sans-serif;text-decoration:none;cursor:pointer;box-sizing:border-box}
+.btn.p{background:#7c3aed;border-color:#7c3aed;color:#fff}.btn[aria-disabled="true"]{background:var(--raised);border:1.5px dashed var(--hair2);color:var(--mu);cursor:not-allowed}
+.tg{display:inline-flex;align-items:center;gap:5px;padding:1px 8px;border-radius:999px;font-size:12px;font-weight:700;border:1px solid var(--hair2);white-space:nowrap;color:var(--ink);background:var(--raised)}
+.tg.ok{color:var(--pos);background:var(--posBg);border-color:var(--posE)}.tg.nr{color:var(--mu);background:transparent;border:1.5px dashed var(--hair2);font-style:italic}.tg.am{color:var(--amT);background:var(--amBg);border-color:var(--amE)}.tg.ng{color:var(--neg);background:var(--negBg);border-color:var(--negE)}.tg.sy{color:var(--vt);background:var(--lav);border:1.5px dashed #7c3aed}.tg.dn{border:1.5px solid var(--ink)}
+.ph{width:390px;height:844px;border-radius:28px;border:1px solid var(--hair2);background:var(--bg);overflow:hidden;display:flex;flex-direction:column;box-sizing:border-box}
+.top{height:52px;flex:none;display:flex;align-items:center;justify-content:space-between;padding:0 4px;background:var(--card);border-bottom:1px solid var(--hair)}
+.ib{width:44px;height:44px;border:0;background:transparent;color:var(--ink);font:800 16px 'Space Grotesk',sans-serif;cursor:pointer;display:inline-flex;align-items:center;justify-content:center}
+.bd{padding:16px;display:flex;flex-direction:column;gap:12px;flex:1;min-height:0}
+.cd{background:var(--card);border:1px solid var(--hair);border-radius:12px;padding:12px 14px;display:flex;flex-direction:column;gap:6px}
+.bar{flex:none;padding:12px 16px;background:var(--card);border-top:1px solid var(--hair);display:flex;flex-direction:column;gap:6px}
+.rw{display:flex;justify-content:space-between;gap:10px;font-size:13px;padding:6px 0;border-bottom:1px solid var(--hair)}
+.cap{font-family:'Roboto Mono',monospace;font-size:12px;font-weight:700;color:var(--ink)}
+</style>
+</helmet>
+<div class="r {{th}}" style="width:2190px;height:960px;overflow:hidden;padding:30px 40px;display:flex;gap:40px">
+
+<div style="display:flex;flex-direction:column;gap:10px"><span class="cap">1 · Grow › Partnerships · founder</span>
+<div class="ph" id="p1">
+<div class="top"><button type="button" class="ib" aria-label="Open menu">≡</button><b style="font-size:16px">Partnerships</b><button type="button" class="ib" aria-label="Open Eadwyn" style="color:var(--vt)">E</button></div>
+<div class="bd">
+<p class="mu" style="margin:0;font-size:13px">Signed is a stage, not a result. Only accepted work counts.</p>
+<article class="cd" style="border:2px solid #7c3aed"><div style="display:flex;justify-content:space-between;align-items:center"><b>[Partner A]</b><span class="tg"><span aria-hidden="true">◐</span>Talking</span></div><span class="mu" style="font-size:13px">Agency · owner [Founder A] · no pilot yet</span><a href="#p2" class="btn p">Turn into a scoped pilot</a></article>
+<article class="cd"><div style="display:flex;justify-content:space-between;align-items:center"><b>[Partner B]</b><span class="tg ok"><span aria-hidden="true">✓</span>Signed</span></div><span class="mu" style="font-size:13px">Reseller · owner [Founder B]</span></article>
+<article class="cd"><div style="display:flex;justify-content:space-between;align-items:center"><b>[Partner C]</b><span class="tg am"><span aria-hidden="true">✎</span>Terms</span></div><span class="mu" style="font-size:13px">Referral · owner [Founder A]</span></article>
+<article class="cd"><div style="display:flex;justify-content:space-between;align-items:center"><b>[Partner D]</b><span class="tg"><span aria-hidden="true">∅</span>Ended</span></div><span class="mu" style="font-size:13px">Integration · reason kept</span></article>
+<article class="cd"><b>Before a pilot can start</b><span style="font-size:13px">Exchange brief, responsible people, rights, capacity, direct baseline and a follow-up window. Activation stays blocked until scope, permissions and capacity are confirmed.</span></article>
+<article class="cd"><b>Kept apart</b><span style="font-size:13px">Service distribution · Sponsorship · Benefit access. Only service distribution is compared with delivery.</span></article>
+</div>
+<div class="bar"><button type="button" class="btn">Add partner</button></div>
+</div></div>
+
+<div style="display:flex;flex-direction:column;gap:10px"><span class="cap">2 · Scope the pilot · steps</span>
+<div class="ph" id="p2">
+<div class="top"><a href="#p1" class="ib" aria-label="Back to Partnerships" style="text-decoration:none">‹</a><b style="font-size:16px">Pilot scope</b><button type="button" class="ib" aria-label="Open Eadwyn" style="color:var(--vt)">E</button></div>
+<div class="bd">
+<div style="display:flex;flex-direction:column;gap:2px"><span class="eye">[Partner A] · service distribution</span><b style="font-size:18px">5 of 6 parts confirmed</b></div>
+<ol style="margin:0;padding:0;list-style:none;display:flex;flex-direction:column">
+<li class="rw"><span>1 · Exchange brief<br><span class="mu" style="font-size:12px">[Growth diagnostic brief] · 8 teams · one brief per team, accepted at review</span></span><span class="tg ok"><span aria-hidden="true">✓</span>Both</span></li>
+<li class="rw"><span>2 · Responsibilities</span><span class="tg ok"><span aria-hidden="true">✓</span>Both</span></li>
+<li class="rw"><span>3 · Rights and permissions</span><span class="tg ok"><span aria-hidden="true">✓</span>Both</span></li>
+<li class="rw" style="font-weight:800"><span>4 · Capacity</span><span class="tg am"><span aria-hidden="true">◷</span>Waiting</span></li>
+<li class="rw"><span>5 · Direct baseline</span><span class="tg ok"><span aria-hidden="true">✓</span>Recorded</span></li>
+<li class="rw" style="border-bottom:0"><span>6 · Follow-up window</span><span class="tg ok"><span aria-hidden="true">✓</span>30 days</span></li>
+</ol>
+<article class="cd" style="border:1.5px dashed var(--amD)"><b>4 · Capacity</b><span style="font-size:13px">Partner: 8 teams in the window. Venture: [6 h] review a week.</span><span class="mu" style="font-size:13px">[Partner lead A] confirms in their Delivery view.</span></article>
+<a href="#p3" class="btn">What [Partner A] sees</a>
+</div>
+<div class="bar"><span id="pa" style="font-size:13px"><b>Activate is blocked:</b> capacity not confirmed by [Partner lead A].</span><button type="button" class="btn p" aria-disabled="true" aria-describedby="pa"><span aria-hidden="true">✕</span>Activate pilot</button></div>
+</div></div>
+
+<div style="display:flex;flex-direction:column;gap:10px"><span class="cap">3 · Delivery › Status reports · partner</span>
+<div class="ph" id="p3">
+<div class="top"><button type="button" class="ib" aria-label="Open menu">≡</button><b style="font-size:16px">[Venture A] pilot</b><button type="button" class="ib" aria-label="Open Eadwyn" style="color:var(--vt)">E</button></div>
+<div class="bd">
+<div style="display:flex;gap:8px;align-items:flex-start;font-size:13px;padding:10px 12px;border:1px solid var(--hair);border-radius:10px;background:var(--raised)"><span aria-hidden="true" style="font-weight:800">⊘</span><span><b>One pilot only.</b> [Venture A]’s direct figures, hours, costs and collections are not shared.</span></div>
+<article class="cd"><span class="eye">Your part</span><span style="font-size:13px">8 teams · capacity confirmed <span class="mo">[date]</span></span><span style="font-size:13px"><b class="mo">[11]</b> referred · <b class="mo">8</b> qualified</span></article>
+<article class="cd" style="gap:0"><div style="display:flex;justify-content:space-between;padding-bottom:6px"><span class="eye">Shared deliverables</span><span class="mo" style="font-size:12px">6 accepted · 3 next steps</span></div>
+<div class="rw"><span>[Team 1] to [Team 3]</span><span class="tg ok"><span aria-hidden="true">✓</span>3 accepted</span></div>
+<div class="rw"><span>[Team 4]</span><span class="tg am"><span aria-hidden="true">↺</span>Returned</span></div>
+<div class="rw"><span>[Team 5] to [Team 7]</span><span class="tg ok"><span aria-hidden="true">✓</span>3 accepted</span></div>
+<div class="rw" style="border-bottom:0"><span>[Team 8]</span><span class="tg"><span aria-hidden="true">∅</span>Withdrew</span></div></article>
+<article class="cd"><span class="eye">You do</span><span style="font-size:13px">Refer, run sessions, write briefs, agree next steps.</span></article>
+<article class="cd"><div style="display:flex;justify-content:space-between;align-items:center"><b>Report · days [22] to 30</b><span class="tg nr"><span aria-hidden="true">○</span>Draft</span></div><span class="mu" style="font-size:13px">Shipped, Next and Blocked. “Sent” records that a person sent it.</span></article>
+<p class="mu" style="margin:0;font-size:13px">Day 30: you will see [Venture A]’s decision (continue, change or stop) and its reason here.</p>
+</div>
+<div class="bar"><button type="button" class="btn p">Continue the report</button></div>
+</div></div>
+
+<div style="display:flex;flex-direction:column;gap:10px"><span class="cap">4 · Effort comparison · founder</span>
+<div class="ph" id="p4">
+<div class="top"><a href="#p2" class="ib" aria-label="Back to the pilot" style="text-decoration:none">‹</a><b style="font-size:16px">Comparison</b><button type="button" class="ib" aria-label="Open Eadwyn" style="color:var(--vt)">E</button></div>
+<div class="bd">
+<span class="tg sy" style="align-self:flex-start"><span aria-hidden="true">S</span>Synthetic test scenario</span>
+<p class="mu" style="margin:0;font-size:13px">Like for like: accepted briefs of the same scope only.</p>
+<article class="cd" style="gap:0"><div class="rw" style="font-family:'Roboto Mono',monospace;font-size:11px;font-weight:700;color:var(--mu)"><span>MEASURE</span><span>PILOT · DIRECT</span></div>
+<div class="rw"><span>Usable briefs</span><span class="mo">6 · [7]</span></div>
+<div class="rw"><span>Hours per usable brief</span><span class="mo">[6.3 h] · [7.4 h]</span></div>
+<div class="rw"><span>Setup hours</span><span class="mo">[10 h] · [4 h]</span></div>
+<div class="rw"><span>Acquisition losses</span><span class="mo">[3]/[11] · [5]/[13]</span></div>
+<div class="rw"><span>Delivery costs</span><span class="mo">[$1,900] · [$1,400]</span></div>
+<div class="rw"><span>Collections</span><span class="mo">[$3,000] · [$4,200]</span></div>
+<div class="rw"><span>Accepted follow-ups</span><span class="mo">[1]/3 · [3]/[4]</span></div>
+<div class="rw" style="border-bottom:0"><span>Support after delivery</span><span class="tg nr"><span aria-hidden="true">○</span>Not recorded</span></div></article>
+<article class="cd"><b>Referred, counted once</b><span style="font-size:13px"><b class="mo">[11]</b> referred · <b class="mo">8</b> qualified · [2] rejected · [1] duplicate. Reasons kept.</span></article>
+<article class="cd"><b>Recorded, not counted as delivery</b><ul style="margin:0;padding-left:18px;font-size:13px;display:flex;flex-direction:column;gap:2px"><li>The signed agreement</li><li>[2] introductions</li><li>A logo</li></ul><span class="mu" style="font-size:12px">Only accepted briefs and accepted follow-ups count.</span></article>
+</div>
+<div class="bar"><a href="#p5" class="btn p">Go to day-30 decision</a></div>
+</div></div>
+
+<div style="display:flex;flex-direction:column;gap:10px"><span class="cap">5 · Day-30 decision · founder</span>
+<div class="ph" id="p5">
+<div class="top"><a href="#p4" class="ib" aria-label="Back to the comparison" style="text-decoration:none">‹</a><b style="font-size:16px">Day 30</b><button type="button" class="ib" aria-label="Open Eadwyn" style="color:var(--vt)">E</button></div>
+<div class="bd">
+<article class="cd" style="gap:0;border:1.5px dashed var(--amD)"><div style="display:flex;justify-content:space-between;padding-bottom:6px"><b>Follow-up</b><span class="tg am"><span aria-hidden="true">◷</span>[1] of 3 accepted</span></div>
+<div class="rw"><span>[Team 2]</span><span class="tg ok"><span aria-hidden="true">✓</span>Accepted</span></div>
+<div class="rw"><span>[Team 5]</span><span class="tg ng"><span aria-hidden="true">!</span>Overdue</span></div>
+<div class="rw" style="border-bottom:0"><span>[Team 7]</span><span class="tg nr"><span aria-hidden="true">○</span>Not recorded</span></div></article>
+<fieldset style="border:0;margin:0;padding:0;display:flex;flex-direction:column;gap:6px"><legend style="font-size:13px;font-weight:700;margin-bottom:6px">Decision · required</legend>
+<label style="display:flex;gap:10px;align-items:center;min-height:44px;padding:0 12px;border:1px solid var(--hair2);border-radius:10px;background:var(--card)"><input type="radio" name="m5">Continue</label>
+<label style="display:flex;gap:10px;align-items:center;min-height:44px;padding:0 12px;border:2px solid #7c3aed;border-radius:10px;background:var(--lav)"><input type="radio" name="m5" checked><b>Change</b></label>
+<label style="display:flex;gap:10px;align-items:center;min-height:44px;padding:0 12px;border:1px solid var(--hair2);border-radius:10px;background:var(--card)"><input type="radio" name="m5">Stop</label></fieldset>
+<label for="m5r" style="font-size:13px;font-weight:700">Reason · required</label>
+<textarea id="m5r" rows="3" style="font:14px/1.45 'Space Grotesk',sans-serif;color:var(--ink);background:var(--card);border:1px solid var(--hair2);border-radius:10px;padding:8px 10px;resize:none">[Lower hours per brief, but only 1 of 3 follow-ups accepted. Repeat with a named follow-up owner.]</textarea>
+<label for="m5w" style="font-size:13px;font-weight:700">What changes</label><input id="m5w" value="[Cohort of 6 · follow-up owner at Partner A]" style="height:44px;font:14px 'Space Grotesk',sans-serif;color:var(--ink);background:var(--card);border:1px solid var(--hair2);border-radius:10px;padding:0 10px;box-sizing:border-box">
+</div>
+<div class="bar"><span class="mu" style="font-size:12px">[Partner A] sees the decision and its reason.</span><a href="#p2" class="btn p">Record decision</a></div>
+</div></div>
+
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"dark":{"editor":"boolean","default":false},"$preview":{"width":2190,"height":960}}'>
+class Component extends DCLogic {
+  renderVals() {
+    return { th: this.props.dark ? 'dk' : 'lt' };
+  }
+}
+</script>
+</body>
+</html>

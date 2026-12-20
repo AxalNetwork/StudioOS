@@ -1,0 +1,159 @@
+{
+ "v": 3,
+ "createdOnFiles": {
+  "v": 1,
+  "at": "2026-12-18T23:40:00Z"
+ },
+ "title": "Qualify corporate evidence and carry formation obligations into operations (#10649)",
+ "launch": {
+  "view": "canvas"
+ },
+ "pages": [],
+ "boards": {
+  "Main.dc.html": {
+   "x": 0,
+   "y": 0,
+   "w": 1440,
+   "h": 1150,
+   "title": "CEQ-01 · Founder · Compliance & Filings · next obligation (light 1440)",
+   "is_interactive": true
+  },
+  "CEQ02.dc.html": {
+   "x": 1520,
+   "y": 0,
+   "w": 1440,
+   "h": 1150,
+   "title": "CEQ-02 · Founder · Mark an obligation ready with evidence of completion (light 1440)",
+   "is_interactive": true
+  },
+  "CEQ03.dc.html": {
+   "x": 3040,
+   "y": 0,
+   "w": 1440,
+   "h": 1150,
+   "title": "CEQ-03 · Founder · Formation case tracker · what your documents establish (light 1440)",
+   "is_interactive": true
+  },
+  "CEQ04.dc.html": {
+   "x": 4560,
+   "y": 0,
+   "w": 1440,
+   "h": 1120,
+   "title": "CEQ-04 · HQ reviewer · Entity and authority timeline, seven-part qualification (light 1440)",
+   "is_interactive": true
+  },
+  "CEQ05.dc.html": {
+   "x": 6080,
+   "y": 0,
+   "w": 1440,
+   "h": 1240,
+   "title": "CEQ-05 · HQ reviewer · Version comparison, decision history, trigger and obligation (light 1440)",
+   "is_interactive": true
+  },
+  "CEQ01D.dc.html": {
+   "x": 0,
+   "y": 1360,
+   "w": 1440,
+   "h": 1150,
+   "title": "CEQ-01D · Dark · Compliance & Filings",
+   "is_interactive": true
+  },
+  "CEQ02D.dc.html": {
+   "x": 1520,
+   "y": 1360,
+   "w": 1440,
+   "h": 1150,
+   "title": "CEQ-02D · Dark · Mark ready with evidence",
+   "is_interactive": true
+  },
+  "CEQ03D.dc.html": {
+   "x": 3040,
+   "y": 1360,
+   "w": 1440,
+   "h": 1150,
+   "title": "CEQ-03D · Dark · Case tracker evidence",
+   "is_interactive": true
+  },
+  "CEQ04D.dc.html": {
+   "x": 4560,
+   "y": 1360,
+   "w": 1440,
+   "h": 1120,
+   "title": "CEQ-04D · Dark · Reviewer timeline and qualification",
+   "is_interactive": true
+  },
+  "CEQ05D.dc.html": {
+   "x": 6080,
+   "y": 1360,
+   "w": 1440,
+   "h": 1240,
+   "title": "CEQ-05D · Dark · Reviewer versions and decision",
+   "is_interactive": true
+  },
+  "CEQ07.dc.html": {
+   "x": 0,
+   "y": 2720,
+   "w": 1760,
+   "h": 964,
+   "title": "CEQ-07 · Phone 390 flow (light) · compliance, mark ready, case evidence, reviewer",
+   "is_interactive": true
+  },
+  "CEQ07D.dc.html": {
+   "x": 1840,
+   "y": 2720,
+   "w": 1760,
+   "h": 964,
+   "title": "CEQ-07D · Phone 390 flow (dark)",
+   "is_interactive": true
+  },
+  "CEQ06.dc.html": {
+   "x": 3680,
+   "y": 2720,
+   "w": 1440,
+   "h": 1580,
+   "title": "CEQ-06 · States and acceptance cases (light)"
+  },
+  "CEQ06D.dc.html": {
+   "x": 5200,
+   "y": 2720,
+   "w": 1440,
+   "h": 1580,
+   "title": "CEQ-06D · States and acceptance cases (dark)"
+  },
+  "CEQ08.dc.html": {
+   "x": 6720,
+   "y": 2720,
+   "w": 1240,
+   "h": 1100,
+   "title": "CEQ-08 · Focus order, keyboard, screen reader, data contracts, owner questions",
+   "is_interactive": true
+  }
+ },
+ "order": [
+  "Main.dc.html",
+  "CEQ02.dc.html",
+  "CEQ03.dc.html",
+  "CEQ04.dc.html",
+  "CEQ05.dc.html",
+  "CEQ01D.dc.html",
+  "CEQ02D.dc.html",
+  "CEQ03D.dc.html",
+  "CEQ04D.dc.html",
+  "CEQ05D.dc.html",
+  "CEQ07.dc.html",
+  "CEQ07D.dc.html",
+  "CEQ06.dc.html",
+  "CEQ06D.dc.html",
+  "CEQ08.dc.html"
+ ],
+ "notes": {
+  "t1": {
+   "x": 0,
+   "y": -420,
+   "text": "#10649 · Qualify corporate evidence and carry formation obligations into operations",
+   "kind": "title1",
+   "maxW": 7520
+  }
+ },
+ "designSystems": []
+}

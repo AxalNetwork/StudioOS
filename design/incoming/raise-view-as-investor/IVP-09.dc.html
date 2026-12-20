@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Focus, keyboard, screen reader and data contracts</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+.r{font-family:'Space Grotesk',system-ui,sans-serif;color:var(--ink);background:var(--bg);font-size:13px;line-height:1.45;box-sizing:border-box}
+.mo{font-family:'Roboto Mono',monospace;font-variant-numeric:tabular-nums}
+.mk{font-family:'Roboto Mono',monospace;font-size:10.5px;font-weight:700;color:var(--vt);border:1.5px dashed #7c3aed;border-radius:6px;padding:1px 6px;white-space:nowrap}
+table{border-collapse:collapse;width:100%}th{text-align:left;font-size:11px;color:var(--mu);font-weight:700;padding:8px 12px;border-bottom:1px solid var(--hair);background:var(--raised)}td:nth-child(3),td:nth-child(4){white-space:nowrap}td{padding:8px 12px;border-bottom:1px solid var(--hair);vertical-align:top;font-size:12.5px}
+.card{background:var(--card);border:1px solid var(--hair);border-radius:12px;overflow:hidden}.mu{color:var(--mu)}
+h2{margin:0;padding:12px 14px;font-size:14px;font-weight:800}
+ol{margin:0;padding:4px 14px 14px 32px;display:flex;flex-direction:column;gap:4px}
+.lv{margin:0 14px 14px;border:1.5px dashed var(--hair2);border-radius:10px;padding:10px 12px;font-size:12.5px}
+</style>
+</helmet>
+<div class="r" style="--bg:#f4f3f7;--card:#ffffff;--raised:#f8f7fb;--ink:#18181b;--mu:#625d6b;--hair:#ececf1;--hair2:#d6d3df;--vi:#7c3aed;--vt:#6d28d9;width:1240px;height:920px;overflow:hidden;padding:40px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px;align-content:start">
+<section class="card" aria-labelledby="a1"><h2 id="a1">Focus order · IVP-01</h2>
+<ol><li>Skip link, then the sidebar (Raise is current), then the Pitch deck studio tabs (Review is current)</li><li>Export limits, Open data room as [Investor B]</li><li>Audience checkboxes, Add an audience</li><li>Table: one row at a time; each “Why” link (“add one”)</li><li>Change [Investor B]’s grant, Proof requests</li></ol></section>
+<section class="card" aria-labelledby="a2"><h2 id="a2">Keyboard</h2>
+<ol><li>Space toggles an audience; the table updates in place, focus stays on the checkbox</li><li>Request proof opens the sheet; focus goes to “What would prove it”</li><li>Escape closes a sheet or dialog and returns focus to the button that opened it</li><li>Enter in the sheet sends only from the Send button, never from the textarea</li></ol></section>
+<section class="card" aria-labelledby="a3"><h2 id="a3">Screen reader feedback (aria-live=polite)</h2>
+<div class="lv">“Showing [Investor B]: 1 reference read, 1 claim only, 3 withheld, 1 incomplete.”</div>
+<div class="lv">“Request sent to [Founder A], due [date]. No email was sent.”</div>
+<div class="lv">“Proof returned for [slide 4]. View only until [expiry date].”</div>
+<p class="mu" style="margin:0 14px 14px;font-size:12px">Errors use role=alert: “Not sent. Try again.” · “[Investor B]’s view could not be read.” Each state chip carries its word and glyph; colour alone never carries it.</p></section>
+<section class="card" aria-labelledby="a4"><h2 id="a4">What a recipient never hears or sees</h2>
+<ol><li>A withheld item’s filename, title, note, summary or metadata</li><li>Which file a closed proof was</li><li>The other audience’s name or grant</li><li>Whether the owner previewed or exported for them</li></ol></section>
+<section class="card" aria-labelledby="a5" style="grid-column:1 / -1"><h2 id="a5">Missing data contracts (◇) <span class="mu" style="font-weight:600;font-size:12px">· no contract is credited to one issue; the owner confirms which issue serves each</span></h2>
+<table>
+<thead><tr><th scope="col" style="padding-left:14px">Contract</th><th scope="col">Serves</th><th scope="col">Needed by</th><th scope="col">Depends on (the prompt’s list)</th></tr></thead>
+<tbody>
+<tr><td style="padding-left:14px"><span class="mk">◇ audience projection</span></td><td>For one audience and one version: each slide, chart, file and evidence reference with read / claim-only / withheld and the reason. The same projection the recipient’s room uses.</td><td>IVP-01, 02, 07, 08a, 08b</td><td>#10613, #10614, #10619</td></tr>
+<tr><td style="padding-left:14px"><span class="mk">◇ manifest check</span></td><td>Reconciles the projection with the stored version; marks incomplete charts (no source) and items that can’t be exported as edited.</td><td>IVP-01, 05</td><td>#10613, #10614, #10619</td></tr>
+<tr><td style="padding-left:14px"><span class="mk">◇ proof request</span></td><td>Claim id and visible text, requester audience, owner, due date, state (waiting, returned, declined, closed).</td><td>IVP-03, 04, 07, 08a, 08b</td><td>#10613, #10614, #10619</td></tr>
+<tr><td style="padding-left:14px"><span class="mk">◇ scoped approval</span></td><td>One item × one audience × expiry, with a versioned access receipt; revoked on grant edit, expiry or withdrawal.</td><td>IVP-04</td><td>#10613, #10614, #10619</td></tr>
+<tr><td style="padding-left:14px"><span class="mk">◇ audience rendition</span></td><td>Restricted R2 rendition per audience for the PDF export, watermarked with audience and date.</td><td>IVP-05</td><td>#10613, #10614, #10619;<br>coordinate with #5457, #5458</td></tr>
+</tbody>
+</table></section>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1240,"height":920}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>
