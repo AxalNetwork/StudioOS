@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Preview what each party sees</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+.cv{--bg:#f4f3f7;--card:#fff;--raised:#f8f7fb;--ink:#18181b;--mu:#5f5a6b;--hair:#e7e5ee;--hair2:#d3d0dc;--vi:#7c3aed;--vt:#6d28d9;--lav:#f3effe;--lavE:#ddd2fb;--pos:#047857;--posBg:#ecfdf5;--posE:#a7f3d0;--neg:#b91c1c;--negBg:#fef2f2;--negE:#fecaca;--amT:#92400e;--amBg:#fffbeb;--amE:#fcd34d;--amD:#d97706;--skel:#ebe9f1;--dim:rgba(24,24,27,.42);font-family:'Space Grotesk',system-ui,sans-serif;background:var(--bg);color:var(--ink);font-size:13px;line-height:1.45;overflow:hidden;position:relative;box-sizing:border-box}
+.cv.dk{--bg:#0b1220;--card:#111827;--raised:#1f2937;--ink:#e5e7eb;--mu:#9ca3af;--hair:#374151;--hair2:#4b5563;--vi:#a78bfa;--vt:#c4b5fd;--lav:#221d3f;--lavE:#4c3a8a;--pos:#34d399;--posBg:#0f2a22;--posE:#1f5c47;--neg:#f87171;--negBg:#2e1416;--negE:#6b2a2e;--amT:#fcd34d;--amBg:#2b2210;--amE:#7a5a14;--amD:#f59e0b;--skel:#1f2937;--dim:rgba(3,7,18,.66)}
+.cv *{box-sizing:border-box}.cv a{color:var(--vt)}.cv a:hover{color:var(--vi)}.cv h1,.cv h2,.cv h3,.cv p,.cv ul,.cv ol,.cv dl,.cv dt,.cv dd,.cv fieldset,.cv legend{margin:0;padding:0}.cv ul,.cv ol{list-style:none}.cv fieldset{border:0;min-width:0}.cv button{font-family:inherit;cursor:pointer}.cv :focus-visible{outline:2px solid var(--vi);outline-offset:2px}.cv ::placeholder{color:var(--mu);opacity:1}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}.mo{font-family:'Roboto Mono',monospace;font-variant-numeric:tabular-nums}.mu{color:var(--mu)}.nm{white-space:nowrap}.eye{font:700 10.5px 'Roboto Mono',monospace;letter-spacing:.07em;text-transform:uppercase;color:var(--mu)}.hint{font:11.5px 'Roboto Mono',monospace;color:var(--mu)}.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.spb{justify-content:space-between}
+.sh{display:grid;grid-template-columns:196px minmax(0,1fr) 44px;height:100%}.sd{background:var(--card);border-right:1px solid var(--hair);padding:14px 0;display:flex;flex-direction:column;gap:2px}.lg{display:flex;align-items:center;gap:8px;padding:4px 16px 12px;font-weight:800;font-size:14px;letter-spacing:-.01em}.logo{width:20px;height:20px;border-radius:6px;background:#7c3aed;flex:none}.sw{margin:0 8px 10px;display:flex;align-items:center;justify-content:space-between;gap:6px;min-height:36px;padding:0 10px;border:1px solid var(--hair);border-radius:9px;background:var(--raised);color:var(--ink);font-weight:700;font-size:12.5px}
+.sd nav{display:flex;flex-direction:column;gap:2px}.sd nav a{display:flex;align-items:center;min-height:34px;padding:0 12px;margin:0 8px;border-radius:9px;font-weight:600;color:var(--ink);text-decoration:none}.sd nav a[aria-current]{background:var(--lav);color:var(--vt);font-weight:800}.mn{display:flex;flex-direction:column;min-width:0}
+.tb{height:52px;flex:none;display:flex;align-items:center;justify-content:space-between;gap:14px;padding:0 30px;background:var(--card);border-bottom:1px solid var(--hair)}.srch{display:flex;align-items:center;gap:8px;width:280px;min-height:32px;padding:0 12px;border:1px solid var(--hair2);border-radius:8px;color:var(--mu)}.srch input{border:0;outline:0;background:transparent;width:100%;font:12.5px 'Space Grotesk',sans-serif;color:var(--ink)}.ib{display:grid;place-items:center;width:34px;height:34px;border-radius:9px;border:1px solid var(--hair);background:var(--card);color:var(--ink);padding:0}.av{display:grid;place-items:center;width:30px;height:30px;border-radius:999px;border:0;padding:0;background:var(--lav);color:var(--vt);font:700 10px 'Roboto Mono',monospace}
+.rail{background:var(--card);border-left:1px solid var(--hair);display:flex;flex-direction:column;align-items:center;gap:12px;padding-top:16px}.rail .e{width:28px;height:28px;border-radius:9px;border:0;padding:0;background:#7c3aed;color:#fff;font-weight:800;font-size:13px}.rail .rv{writing-mode:vertical-rl;transform:rotate(180deg);font:700 10px 'Roboto Mono',monospace;letter-spacing:.07em;text-transform:uppercase;color:var(--mu)}
+.bd{padding:22px 30px 30px;display:flex;flex-direction:column;gap:14px;min-width:0}.crumb{display:flex;gap:6px;font-size:12px}.tabs{display:flex;gap:24px;border-bottom:1px solid var(--hair)}.tabs a{padding:8px 0 9px;font-weight:600;color:var(--mu);text-decoration:none;border-bottom:2px solid transparent;margin-bottom:-1px}.tabs a[aria-current]{color:var(--ink);font-weight:800;border-color:var(--vi)}.h1{font-size:24px;font-weight:800;letter-spacing:-.02em;line-height:1.2}
+.cd{background:var(--card);border:1px solid var(--hair);border-radius:12px;padding:16px 18px;display:flex;flex-direction:column;gap:12px;min-width:0}.cd h2,.cd h3{font-size:15px;font-weight:800;letter-spacing:-.01em}.cv .btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:32px;padding:0 13px;border-radius:9px;border:1px solid var(--hair2);background:var(--card);color:var(--ink);font:700 12.5px 'Space Grotesk',sans-serif;text-decoration:none;white-space:nowrap}.cv .btn.p{background:#7c3aed;border-color:#7c3aed;color:#fff}
+.tg{display:inline-flex;align-items:center;gap:5px;padding:1px 8px;border-radius:999px;font-size:11px;font-weight:700;line-height:1.6;border:1px solid var(--hair2);background:var(--raised);color:var(--ink);white-space:nowrap}.tg.g{color:var(--pos);background:var(--posBg);border-color:var(--posE)}.tg.v{color:var(--vt);background:var(--lav);border-color:var(--lavE)}.mk{font:700 10.5px 'Roboto Mono',monospace;color:var(--vt);border:1.5px dashed var(--vi);border-radius:6px;padding:1px 6px;white-space:nowrap}.quote{border:1px solid var(--hair2);border-radius:10px;background:var(--raised);padding:12px 14px;display:flex;flex-direction:column;gap:4px;font-size:12.5px}
+.dim{position:absolute;inset:0;background:var(--dim);z-index:3}.dlg{position:absolute;left:50%;top:36px;transform:translateX(-50%);width:1240px;z-index:4;background:var(--card);border:1px solid var(--hair);border-radius:16px;box-shadow:0 30px 80px rgba(0,0,0,.28);display:flex;flex-direction:column}.dh{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;padding:18px 22px 14px;border-bottom:1px solid var(--hair)}.dc{padding:16px 22px;display:flex;flex-direction:column;gap:14px}.df{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px 22px;border-top:1px solid var(--hair);background:var(--raised);border-radius:0 0 16px 16px}
+.seg{display:inline-flex;gap:2px;padding:3px;border-radius:9px;background:var(--raised);border:1px solid var(--hair);align-self:flex-start}.seg button{min-height:30px;padding:0 12px;border:0;border-radius:7px;background:transparent;color:var(--mu);font-weight:700;font-size:12.5px}.seg button[aria-selected="true"]{background:var(--card);color:var(--vt);box-shadow:0 0 0 1px var(--lavE)}
+.sees li,.hides li{display:flex;gap:8px;align-items:flex-start;font-size:12.5px;padding:7px 0;border-top:1px solid var(--hair)}.sees li:first-child{border-top:0}.ok{color:var(--pos);font-weight:800;flex:none}.no{color:var(--neg);font-weight:800;flex:none}.sk{background:var(--skel);border-radius:8px}
+</style>
+</helmet>
+<div class="cv" style="width:1440px;height:900px">
+<div class="sh" aria-hidden="true">
+<aside class="sd" aria-label="Founder navigation">
+<div class="lg"><span class="logo"></span>Axal VC</div>
+<button type="button" class="sw" tabindex="-1"><span>[Venture A]</span><span>▾</span></button>
+<nav aria-label="Founder"><a href="#" tabindex="-1">Studio</a><a href="#" tabindex="-1">Spin-Out Lab</a><a href="#" tabindex="-1">Validate</a><a href="#" tabindex="-1">Build</a><a href="#" tabindex="-1">Raise</a><a href="#" tabindex="-1">Grow</a><a href="#" tabindex="-1" aria-current="page">Network</a><a href="#" tabindex="-1">Research</a></nav>
+</aside>
+<div class="mn">
+<div class="tb"><div class="srch"><span>⌕</span><span>Search StudioOS</span></div><span class="av">FA</span></div>
+<div class="bd">
+<div class="crumb"><span class="mu">Network › Introductions ›</span><b>New request</b></div>
+<div style="display:flex;flex-direction:column;gap:4px"><div class="h1">Request an introduction</div><p class="mu">From an entry your team accepted on the investor shortlist.</p></div>
+<div class="tabs"><a href="#" tabindex="-1">Overview</a><a href="#" tabindex="-1">Relationships</a><a href="#" tabindex="-1" aria-current="page">Introductions</a><a href="#" tabindex="-1">Organizations</a></div>
+<div style="display:grid;grid-template-columns:minmax(0,1fr) 420px;gap:16px;align-items:start">
+<div style="display:flex;flex-direction:column;gap:14px"><div class="cd"><b>1 · The shortlist entry</b><div class="sk" style="height:96px"></div></div><div class="cd"><b>2 · Who can introduce you</b><div class="sk" style="height:150px"></div></div><div class="cd"><b>3 · Purpose and message</b><div class="sk" style="height:180px"></div></div></div>
+<div class="cd"><b>Before you send</b><div class="sk" style="height:220px"></div></div>
+</div>
+</div>
+</div>
+<div class="rail"><span class="e" style="display:grid;place-items:center">E</span></div>
+</div>
+<div class="dim" aria-hidden="true"></div>
+<section class="dlg" role="dialog" aria-modal="true" aria-labelledby="pvh" aria-describedby="pvd">
+<div class="dh">
+<div style="display:flex;flex-direction:column;gap:4px"><span class="eye">Preview · nothing is sent</span><h2 id="pvh" style="font-size:20px;font-weight:800;letter-spacing:-.02em">Exactly what each person would see</h2><p id="pvd" class="mu">Opening the preview is recorded as a preview that only you can see. Nothing is sent, and the request exists only when you press Send.</p></div>
+<button type="button" class="ib" aria-label="Close the preview">✕</button>
+</div>
+<div class="dc">
+<div class="seg" role="tablist" aria-label="Preview as"><button type="button" role="tab" id="t1" aria-selected="true" aria-controls="p1">All three side by side</button><button type="button" role="tab" aria-selected="false" tabindex="-1">As [Introducer A]</button><button type="button" role="tab" aria-selected="false" tabindex="-1">As [Investor B]</button></div>
+<div id="p1" role="tabpanel" aria-labelledby="t1" style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px">
+<section class="cd" aria-labelledby="c1">
+<div class="row spb"><h3 id="c1">You, the requester</h3><span class="tg">You send</span></div>
+<ul class="sees">
+<li><span class="ok" aria-hidden="true">✓</span><span>The entry: [Investor B], [Fund B], and why it fits</span></li>
+<li><span class="ok" aria-hidden="true">✓</span><span>The introducer you chose: [Introducer A]</span></li>
+<li><span class="ok" aria-hidden="true">✓</span><span>Each person's answer and its date, once given</span></li>
+<li><span class="ok" aria-hidden="true">✓</span><span>The next step and who owns it, once recorded</span></li>
+<li><span class="ok" aria-hidden="true">✓</span><span>[Introducer A]'s words to [Investor B], only after [Investor B] agrees</span></li>
+</ul>
+<div class="quote" style="margin-top:auto"><span class="eye">Your status line</span><span><b>Waiting on [Introducer A]</b> · expires <span class="mo">[date]</span></span></div>
+</section>
+<section class="cd" aria-labelledby="c2">
+<div class="row spb"><h3 id="c2">[Introducer A]</h3><span class="tg v">Step 1 · decides first</span></div>
+<ul class="sees">
+<li><span class="ok" aria-hidden="true">✓</span><span>Who is asking: [Founder A], [Venture A]</span></li>
+<li><span class="ok" aria-hidden="true">✓</span><span>Who they want to meet: [Investor B]</span></li>
+<li><span class="ok" aria-hidden="true">✓</span><span>The business purpose and your message, revision 1</span></li>
+<li><span class="ok" aria-hidden="true">✓</span><span>Why it fits: the reviewed match reason from the shortlist entry</span></li>
+<li><span class="ok" aria-hidden="true">✓</span><span>When it arrived, and when it expires</span></li>
+</ul>
+<div class="quote" style="margin-top:auto"><span class="eye">What arrives in their Introductions inbox</span><b>[Founder A] asks you to introduce them to [Investor B]</b><span>[Seed round: a first conversation about the lead position]</span><span class="mu">[A short note asking for the introduction, in the founder's own words.]</span></div>
+</section>
+<section class="cd" aria-labelledby="c3">
+<div class="row spb"><h3 id="c3">[Investor B]</h3><span class="tg v">Step 2 · only if step 1 agrees</span></div>
+<ul class="sees">
+<li><span class="ok" aria-hidden="true">✓</span><span>Who introduces: [Introducer A]</span></li>
+<li><span class="ok" aria-hidden="true">✓</span><span>Who is asking: [Founder A], [Venture A]</span></li>
+<li><span class="ok" aria-hidden="true">✓</span><span>The business purpose</span></li>
+<li><span class="ok" aria-hidden="true">✓</span><span>The introducer's own words, if they add any</span></li>
+<li><span class="ok" aria-hidden="true">✓</span><span>When to answer by</span></li>
+</ul>
+<div class="quote" style="margin-top:auto"><span class="eye">What arrives for them</span><b>[Introducer A] would like to introduce [Founder A]</b><span>[Seed round: a first conversation about the lead position]</span><span class="mu">Your message to the introducer is not shown to [Investor B].</span></div>
+</section>
+</div>
+<section class="cd" aria-labelledby="nv" style="background:var(--raised)">
+<div class="row spb"><h3 id="nv">Never shown to anyone in this request</h3><span class="mk">◇ #10641 · per-party field allowlist</span></div>
+<ul class="hides" style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));column-gap:24px">
+<li style="border-top:0"><span class="no" aria-hidden="true">✕</span><span>Any private note about [Investor B]</span></li>
+<li style="border-top:0"><span class="no" aria-hidden="true">✕</span><span>How or when [Introducer A] met [Investor B]</span></li>
+<li style="border-top:0"><span class="no" aria-hidden="true">✕</span><span>An affiliation that is stale or not confirmed</span></li>
+<li><span class="no" aria-hidden="true">✕</span><span>Other warm paths, or how many there are</span></li>
+<li><span class="no" aria-hidden="true">✕</span><span>The rest of the shortlist and its scores</span></li>
+<li><span class="no" aria-hidden="true">✕</span><span>Contact details of any party</span></li>
+</ul>
+</section>
+</div>
+<div class="df">
+<p class="hint">Nothing has been sent. Escape closes the preview.</p>
+<div class="row"><a href="Main.dc.html" class="btn">Back to edit</a><a href="NWI-03.dc.html" class="btn p">Send request to [Introducer A]</a></div>
+</div>
+</section>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Dark · Disputed acceptance and service recovery</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:var(--vt)}a:hover{color:var(--ink)}
+.r{font-family:'Space Grotesk',system-ui,sans-serif;color:var(--ink);background:var(--bg);font-size:13px;line-height:1.45;box-sizing:border-box}
+.mo{font-family:'Roboto Mono',monospace;font-variant-numeric:tabular-nums}.mu{color:var(--mu)}.sm{font-size:11.5px}
+.eye{font-family:'Roboto Mono',monospace;font-size:10.5px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--mu)}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:32px;padding:0 13px;border-radius:9px;border:1px solid var(--hair2);background:var(--card);color:var(--ink);font:700 12.5px 'Space Grotesk',sans-serif;text-decoration:none;cursor:pointer;white-space:nowrap;box-sizing:border-box}
+.btn.p{background:#7c3aed;border-color:#7c3aed;color:#fff}.btn[aria-disabled="true"]{color:var(--mu);background:var(--raised);border-style:dashed;cursor:not-allowed}
+.tg{display:inline-flex;align-items:center;gap:5px;padding:1px 8px;border-radius:999px;font-size:11px;font-weight:700;border:1px solid;white-space:nowrap;font-style:normal}
+.ok{color:var(--pos);background:var(--posBg);border-color:var(--posE)}.no{color:var(--neg);background:var(--negBg);border-color:var(--negE)}.am{color:var(--amT);background:var(--amBg);border-color:var(--amE)}.ro{color:var(--ink);background:var(--raised);border:1.5px solid var(--ink)}.nr{color:var(--mu);background:transparent;border:1px dashed var(--hair2);font-style:italic}.pl{color:var(--mu);background:var(--card);border-color:var(--hair2)}.vi{color:var(--vt);background:var(--lav);border-color:var(--lavE)}
+.mk{font-family:'Roboto Mono',monospace;font-size:10.5px;font-weight:700;color:var(--vt);border:1.5px dashed #7c3aed;border-radius:6px;padding:1px 6px;white-space:nowrap}.fq{font-family:'Roboto Mono',monospace;font-size:10.5px;font-weight:700;color:var(--amT);background:var(--amBg);border:1.5px solid var(--amD);border-radius:6px;padding:1px 6px;white-space:nowrap}
+.card{background:var(--card);border:1px solid var(--hair);border-radius:12px;padding:16px 18px;display:flex;flex-direction:column;gap:12px;min-width:0}
+.nav a{display:flex;align-items:center;height:34px;padding:0 10px;border-radius:9px;color:var(--ink);text-decoration:none;font-weight:600}.nav a[aria-current]{background:var(--lav);color:var(--vt);font-weight:800}
+.fld{display:flex;flex-direction:column;gap:5px}.fld label,.lg{font-size:12px;font-weight:700}.in{height:36px;border:1px solid var(--hair2);border-radius:8px;padding:0 10px;font:13px 'Space Grotesk',sans-serif;background:var(--card);color:var(--ink);box-sizing:border-box;width:100%}textarea.in{height:auto;padding:8px 10px}
+.opt{display:flex;gap:8px;align-items:center;min-height:36px;padding:4px 10px;border:1px solid var(--hair2);border-radius:9px;font-size:12.5px;box-sizing:border-box}.opt.on{border:1.5px solid #7c3aed;background:var(--lav)}.opt input{margin:0}
+.tl{margin:0;padding:0;list-style:none;display:flex;flex-direction:column}.tl li{display:grid;grid-template-columns:118px minmax(0,1fr);gap:10px;padding:8px 0;border-top:1px solid var(--hair)}
+</style>
+</helmet>
+<div class="r" style="--bg:#121117;--card:#1b1a22;--raised:#22212b;--ink:#f4f3f7;--mu:#aaa4b6;--hair:#2e2c38;--hair2:#4a4757;--vt:#c4b5fd;--lav:#2a2440;--lavE:#4c3d80;--pos:#34d399;--posBg:#0f2a22;--posE:#1f5c47;--neg:#f87171;--negBg:#2e1416;--negE:#6b2a2e;--amT:#fbbf24;--amBg:#2b2210;--amE:#7a5a14;--amD:#f59e0b;width:1440px;height:740px;overflow:hidden;display:grid;grid-template-columns:196px minmax(0,1fr) 44px">
+<aside style="background:var(--card);border-right:1px solid var(--hair);padding:16px 12px;display:flex;flex-direction:column;gap:10px">
+<div style="display:flex;align-items:center;gap:8px;font-weight:800;font-size:14px;padding:0 6px"><span aria-hidden="true" style="width:20px;height:20px;border-radius:6px;background:#7c3aed"></span>Axal VC</div>
+<span class="eye" style="padding:6px 8px 0">[Northwind Labs]</span>
+<nav class="nav" aria-label="Workspace" style="display:flex;flex-direction:column;gap:2px"><a href="#">Studio</a><a href="#">Spin-Out Lab</a><a href="#">Validate</a><a href="#">Build</a><a href="#">Raise</a><a href="COR-11.dc.html" aria-current="page">Grow</a><a href="#">Network</a><a href="#">Research</a></nav>
+</aside>
+<div style="display:flex;flex-direction:column;min-width:0">
+<div style="height:52px;flex:none;display:flex;align-items:center;justify-content:space-between;gap:16px;padding:0 30px;background:var(--card);border-bottom:1px solid var(--hair)">
+<nav aria-label="Breadcrumb" style="font-size:12px;display:flex;gap:6px"><a href="#">Grow</a><span aria-hidden="true">›</span><a href="COR-11.dc.html">Customers</a><span aria-hidden="true">›</span><a href="COR-12.dc.html">[Halden Freight]</a><span aria-hidden="true">›</span><b>Disputed acceptance</b></nav>
+<div style="display:flex;align-items:center;gap:10px"><label for="q" style="position:absolute;left:-9999px">Search</label><input id="q" type="search" placeholder="Search Axal VC" style="width:280px;height:32px;border:1px solid var(--hair2);border-radius:8px;padding:0 10px;font:12.5px 'Space Grotesk',sans-serif;background:var(--raised);color:var(--ink);box-sizing:border-box"><button type="button" aria-label="Notifications, 2 unread" style="width:32px;height:32px;border-radius:8px;border:1px solid var(--hair2);background:var(--card);color:var(--ink);font-weight:800">2</button><span role="img" aria-label="Account: [Ada Founder]" style="width:30px;height:30px;border-radius:50%;background:var(--lav);color:var(--vt);display:inline-flex;align-items:center;justify-content:center;font-weight:800;font-size:11px">AF</span></div>
+</div>
+<main style="padding:18px 30px;display:flex;flex-direction:column;gap:14px;min-width:0">
+<div style="display:flex;justify-content:space-between;align-items:flex-end;gap:20px">
+<div style="display:flex;flex-direction:column;gap:5px"><span class="eye">[OPP-0142] · deliverable 2 of 3 · [Planner pilot setup]</span><h1 style="margin:0;font-size:24px;font-weight:800;letter-spacing:-.02em">Disputed acceptance</h1><span class="mu">Sent [12 Dec 2026] · disputed by the buyer [16 Dec 2026] · recorded by [Ada Founder]</span></div>
+<div style="display:flex;gap:8px;align-items:center"><span class="tg no"><span aria-hidden="true">?</span>Disputed</span><span class="mk">◇ #10640 · disputed is a new acceptance state</span></div>
+</div>
+<div style="display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:14px;align-items:start">
+<div style="display:flex;flex-direction:column;gap:14px;min-width:0">
+<section class="card" aria-labelledby="bd">
+<h2 id="bd" style="margin:0;font-size:15px;font-weight:800">What the buyer disputes</h2>
+<blockquote style="margin:0;padding:10px 12px;border-radius:10px;background:var(--negBg);border:1px solid var(--negE);color:var(--ink)">[Two of our five depots are missing from the pilot, so planners still work in spreadsheets for them.]</blockquote>
+<span class="mu sm">Against buyer criterion <b style="color:var(--ink)">[Cut dispatch planning time by 20%]</b> · from [buyer call, 16 Dec 2026]</span>
+</section>
+<section class="card" aria-labelledby="ah" style="gap:6px">
+<h2 id="ah" style="margin:0 0 4px;font-size:15px;font-weight:800">Acceptance history</h2>
+<ol class="tl">
+<li><span class="mo mu sm">[12 Dec 2026]</span><span><span class="tg vi"><span aria-hidden="true">↦</span>Sent</span> to the buyer by [Sam Ortega]</span></li>
+<li><span class="mo mu sm">[16 Dec 2026]</span><span><span class="tg no"><span aria-hidden="true">?</span>Disputed</span> reason kept: [two depots missing]</span></li>
+<li><span class="mo mu sm">[17 Dec 2026]</span><span><span class="tg am"><span aria-hidden="true">✎</span>Recovery drafted</span> by [Ada Founder]</span></li>
+<li><span class="mo mu sm">[22 Dec 2026]</span><span><span class="tg pl"><span aria-hidden="true">–</span>Re-sent, not yet</span> buyer acceptance asked again</span></li>
+</ol>
+</section>
+<div style="display:flex;gap:10px;align-items:flex-start;padding:10px 13px;border-radius:10px;background:var(--amBg);border:1px solid var(--amE);font-size:12.5px"><span class="tg am" aria-hidden="true">!</span><span><b>Invoice [INV-0032] is on hold</b> while this acceptance is disputed. It stays issued and is not counted as late.</span></div>
+<div style="display:flex;flex-direction:column;gap:5px"><button type="button" class="btn" aria-disabled="true" aria-describedby="why" style="align-self:flex-start">Mark accepted</button><span id="why" class="mu sm">Only the buyer's recorded acceptance can mark it accepted; your recovery plan cannot.</span></div>
+</div>
+<section class="card" aria-labelledby="sr">
+<div style="display:flex;justify-content:space-between;align-items:center"><h2 id="sr" style="margin:0;font-size:15px;font-weight:800">Service recovery</h2><span class="mu sm">Nothing here is sent to the buyer</span></div>
+<div class="fld"><label for="ra">Recovery action</label><textarea id="ra" class="in" rows="2">[Add the two missing depots and re-run the pilot setup.]</textarea></div>
+<div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px"><div class="fld"><label for="ro">Who delivers it</label><select id="ro" class="in"><option>[Sam Ortega]</option></select></div><div class="fld"><label for="rd">Re-send by</label><input id="rd" class="in mo" value="[22 Dec 2026]"></div></div>
+<div class="fld"><label for="rs">Support problem reason (kept with the opportunity)</label><select id="rs" class="in"><option>[Setup missed part of the agreed scope]</option></select></div>
+<fieldset style="margin:0;padding:0;border:0;display:flex;flex-direction:column;gap:6px"><legend class="lg" style="margin-bottom:6px">Credit or refund</legend>
+<div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px"><label class="opt"><input type="radio" name="cr">None</label><label class="opt"><input type="radio" name="cr">Credit on next invoice</label><label class="opt on"><input type="radio" name="cr" checked>Refund <span class="mo">[$1,000]</span></label></div>
+<span class="mu sm">A refund is its own invoice event and lowers collected cash on the day it is recorded. <span class="mk">◇ #10440 · refund event ordering</span></span></fieldset>
+<label class="opt" style="align-items:flex-start;padding:8px 10px"><input type="checkbox" checked style="margin-top:3px"><span><b>Open a linked product review in Grow › Feedback</b><br><span class="mu sm">Shares only: deliverable title, dispute reason, buyer criterion. Never: invoice amounts, buyer contact details, private notes.</span></span></label>
+<div style="display:flex;justify-content:flex-end;gap:8px;padding-top:4px;border-top:1px solid var(--hair)"><a href="COR-12.dc.html" class="btn">Cancel</a><a href="COR-14.dc.html" class="btn p">Save recovery and record the refund</a></div>
+</section>
+</div>
+</main>
+</div>
+<aside aria-label="Eadwyn" style="background:var(--card);border-left:1px solid var(--hair);display:flex;flex-direction:column;align-items:center;gap:14px;padding-top:12px"><button type="button" aria-label="Open Eadwyn: this dispute" aria-expanded="false" style="width:28px;height:28px;border-radius:8px;border:0;background:#7c3aed;color:#fff;font:800 13px 'Space Grotesk',sans-serif">E</button><span class="mo mu" aria-hidden="true" style="writing-mode:vertical-rl;font-size:10.5px;letter-spacing:.1em;text-transform:uppercase">Ask about this dispute</span></aside>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":740}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

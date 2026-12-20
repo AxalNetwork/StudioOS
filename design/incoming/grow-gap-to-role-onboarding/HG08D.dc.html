@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Phone 390 flow · dark</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#121117}
+a{color:#c4b5fd}a:hover{color:#f4f3f7}
+</style>
+</helmet>
+<div style="width:2620px;height:960px;overflow:hidden;position:relative;background:#121117;color:#f4f3f7;font-family:'Space Grotesk',system-ui,sans-serif">
+<dc-import name="HG08" dark="{{ yes }}" hint-size="2620px,960px"></dc-import>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":2620,"height":960}}'>
+class Component extends DCLogic {
+renderVals() { return { yes: true }; }
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Hiring accessibility</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:var(--vt)}a:hover{color:var(--ink)}
+.r{font-family:'Space Grotesk',system-ui,sans-serif;color:var(--ink);background:var(--bg);font-size:13px;line-height:1.45;box-sizing:border-box}.r *{box-sizing:border-box}
+.mo{font-family:'Roboto Mono',monospace}.mu{color:var(--mu)}.cap{font:700 10.5px 'Roboto Mono',monospace;letter-spacing:.06em;text-transform:uppercase;color:var(--vt)}
+.pn{background:var(--card);border:1px solid var(--hair);border-radius:12px;padding:14px 16px;display:flex;flex-direction:column;gap:8px}.pn h2{margin:0;font-size:14px;font-weight:800}
+ol{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:3px;font-size:12.5px}
+table{border-collapse:collapse;width:100%}th{text-align:left;font-size:11px;color:var(--mu);font-weight:700;padding:7px 10px;border-bottom:1px solid var(--hair);background:var(--raised)}td{padding:7px 10px;border-bottom:1px solid var(--hair);font-size:12.5px;vertical-align:top}
+kbd{font:700 11px 'Roboto Mono',monospace;border:1px solid var(--hair2);border-bottom-width:2px;border-radius:5px;padding:0 5px;background:var(--raised);white-space:nowrap}
+.lv{border:1.5px dashed var(--hair2);border-radius:8px;padding:6px 9px;font-size:12.5px}.lv b{font:700 10.5px 'Roboto Mono',monospace;color:var(--mu)}
+</style>
+</helmet>
+<div class="r" style="--bg:#f4f3f7;--card:#ffffff;--raised:#f8f7fb;--ink:#18181b;--mu:#5f5a6b;--hair:#ececf1;--hair2:#d6d3df;--vt:#6d28d9;width:1440px;height:860px;overflow:hidden;padding:36px 40px;display:flex;flex-direction:column;gap:16px">
+<div><h1 style="margin:0;font-size:22px;font-weight:800">Accessibility · focus order, keyboard and screen-reader feedback</h1><p class="mu" style="margin:4px 0 0">On every desktop board focus goes sidebar (venture, rows), top bar (search, notifications, account), the main column, then the Eadwyn rail. Below is the order inside each main column; the 390 flow follows the same order top to bottom, then its bottom bar.</p></div>
+<div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px">
+<section class="pn"><span class="cap">HG01 · Talent</span><ol><li>Grow crumb, Open a role</li><li>Grow tabs (arrow keys move, Enter opens)</li><li>[Security review] Resolve (aria-expanded)</li><li>Reassign…, Defer…, Staff this gap</li><li>[Customer onboarding] Resolve</li><li>Open Coverage in Team</li></ol></section>
+<section class="pn"><span class="cap">HG02 · Role request</span><ol><li>Outcome</li><li>Each skill’s Remove, then Add a skill</li><li>Budget from, Budget to, Start date, End date</li><li>Rubric table (read only)</li><li>Who fills it: one radio group, arrow keys</li><li>Supervisor field, shown when AI assistance is picked</li><li>Cancel, Save draft, Submit for approval</li></ol></section>
+<section class="pn"><span class="cap">HG03 · Comparison and decision</span><ol><li>Applicants (private)</li><li>Comparison table: row headers are candidates</li><li>Decision radios: Invite, Not selected, Hold</li><li>Reason</li><li>Record decision and ask for approval</li></ol></section>
+<section class="pn"><span class="cap">HG04 · Invitation</span><ol><li>Team tabs: Roster, Advisors, Hiring, Coverage, Co-founders</li><li>Status notice is read once (role=status)</li><li>See onboarding, the declined and expired links</li><li>Withdraw invitation</li><li>Preview: Accept, Decline</li></ol></section>
+<section class="pn"><span class="cap">HG05 · Private applicants</span><ol><li>Back to the comparison</li><li>Applications list: current one has aria-current</li><li>Open the attached résumé</li><li>Delete the application now, which opens an alert dialog: focus on Cancel first</li></ol></section>
+<section class="pn"><span class="cap">HG06 · Team onboarding</span><ol><li>Roster tabs, then the roster rows</li><li>Each onboarding checkbox with its label</li><li>Complete the access review</li><li>Plan the handoff</li></ol></section>
+</div>
+<div style="display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px">
+<section class="pn"><h2>Keyboard</h2><table><thead><tr><th scope="col">Keys</th><th scope="col">Does</th></tr></thead><tbody>
+<tr><td><kbd>Tab</kbd> <kbd>Shift</kbd>+<kbd>Tab</kbd></td><td>Moves through the order above. Focus ring: 2px #7c3aed with 2px offset, in both themes.</td></tr>
+<tr><td><kbd>←</kbd> <kbd>→</kbd> <kbd>↑</kbd> <kbd>↓</kbd></td><td>Moves within a radio group or tab row.</td></tr>
+<tr><td><kbd>Enter</kbd> <kbd>Space</kbd></td><td>Opens Resolve, picks a radio, ticks a checkbox.</td></tr>
+<tr><td><kbd>Esc</kbd></td><td>Closes the delete dialog and returns focus to Delete the application now.</td></tr>
+<tr><td style="border-bottom:0">Disabled actions</td><td style="border-bottom:0">Stay focusable with aria-disabled and aria-describedby naming the reason (HG07 panels 8 and 9).</td></tr>
+</tbody></table></section>
+<section class="pn"><h2>Screen-reader feedback</h2>
+<div class="lv"><b>aria-live=polite · HG02</b> · “Role request sent to [Approver A] and [Approver B] for approval.”</div>
+<div class="lv"><b>aria-live=polite · HG03</b> · “Decision recorded for [Candidate B]: Invite. Asking for approval.”</div>
+<div class="lv"><b>role=status · HG04</b> · “Both approvals arrived together. One invitation was created.”</div>
+<div class="lv"><b>role=status · HG06</b> · “[Candidate B] accepted. [Security review] is now covered.”</div>
+<div class="lv"><b>role=alert · HG07</b> · “Coverage could not be read.” Read once; Try again moves focus back to the list.</div>
+<span class="mu" style="font-size:12px">Glyphs (✓ ◐ ○ □ ⊘ ! ? ◷ ◴) are aria-hidden; each state’s word is read. □ in a square outline is Not selected; ⊘ is Denied or No access.</span></section>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":860}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

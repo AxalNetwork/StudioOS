@@ -1,0 +1,165 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Build weekly review · phone</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:var(--vt)}a:hover{color:var(--ink)}
+.r{font-family:'Space Grotesk',system-ui,sans-serif;color:var(--ink);background:var(--bg);font-size:13px;line-height:1.45;box-sizing:border-box}
+.mo{font-family:'Roboto Mono',monospace;font-variant-numeric:tabular-nums}
+.eye{font-family:'Roboto Mono',monospace;font-size:10.5px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--mu)}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:44px;padding:0 14px;border-radius:9px;border:1px solid var(--hair2);background:var(--card);color:var(--ink);font:700 13px 'Space Grotesk',sans-serif;text-decoration:none;cursor:pointer;box-sizing:border-box}
+.btn.p{background:#7c3aed;border-color:#7c3aed;color:#fff}.btn[aria-disabled="true"]{background:var(--raised);border:1px dashed var(--hair2);color:var(--mu);cursor:not-allowed}
+.tg{display:inline-flex;align-items:center;gap:5px;padding:1px 8px;border-radius:999px;font-size:11px;font-weight:700;border:1px solid;white-space:nowrap}
+.tg.ok{color:var(--pos);background:var(--posBg);border-color:var(--posE)}.tg.am{color:var(--amT);background:var(--amBg);border-color:var(--amE)}.tg.bad{color:var(--neg);background:var(--negBg);border-color:var(--negE)}.tg.nr{color:var(--mu);border:1px dashed var(--hair2);font-style:italic;font-weight:600}.tg.nv{color:var(--mu);background:var(--card);border:1px solid var(--hair2)}.tg.io{color:var(--vt);background:var(--lav);border-color:var(--lavE)}.tg.pa{color:var(--ink);background:var(--raised);border:1px solid var(--hair2)}.tg.st{color:var(--ink);background:var(--raised);border:1.5px solid var(--ink)}.tg.bk{color:var(--amT);background:var(--amBg);border:1.5px solid var(--amE);border-radius:4px}
+.ph{width:390px;height:844px;border-radius:28px;border:1px solid var(--hair2);background:var(--bg);overflow:hidden;display:flex;flex-direction:column;position:relative}
+.top{height:52px;flex:none;display:flex;align-items:center;justify-content:space-between;padding:0 4px;background:var(--card);border-bottom:1px solid var(--hair)}
+.ib{width:44px;height:44px;border:0;background:transparent;color:var(--ink);font:800 16px 'Space Grotesk',sans-serif;border-radius:10px}
+.rc{background:var(--card);border:1px solid var(--hair);border-radius:12px;padding:12px 14px;display:flex;flex-direction:column;gap:6px}
+.cap{font-family:'Roboto Mono',monospace;font-size:11px;font-weight:700;color:var(--mu)}.mu{color:var(--mu)}
+.tabs{display:flex;background:var(--card);border-bottom:1px solid var(--hair)}.tabs a{flex:1;min-height:44px;display:flex;align-items:center;justify-content:center;text-decoration:none;color:var(--mu);font-weight:700;border-bottom:2px solid transparent}.tabs a[aria-current]{color:var(--ink);border-color:#7c3aed}
+</style>
+</helmet>
+<div class="r" style="--bg:#f4f3f7;--card:#ffffff;--raised:#f8f7fb;--ink:#18181b;--mu:#6b6577;--hair:#ececf1;--hair2:#8f8a9b;--vt:#6d28d9;--lav:#f4f0fe;--lavE:#ddd2fb;--pos:#047857;--posBg:#ecfdf5;--posE:#a7f3d0;--neg:#b91c1c;--negBg:#fef2f2;--negE:#fecaca;--amT:#92400e;--amBg:#fffbeb;--amE:#fcd34d;width:3480px;height:1480px;overflow:hidden;padding:40px;display:flex;gap:40px;background:var(--raised)">
+
+<div style="display:flex;flex-direction:column;gap:10px"><span class="cap">1 · This week, scrolled · tabs → 2 and 3</span>
+<div class="ph" style="height:auto;min-height:844px;flex:none">
+<div class="top"><button type="button" class="ib" aria-label="Open menu">☰</button><b>Build</b><button type="button" class="ib" aria-label="Ask Eadwyn" style="color:#7c3aed">E</button></div>
+<nav class="tabs" aria-label="Build views"><a href="#" aria-current="page">This week</a><a href="#">Board</a><a href="#">KPI</a></nav>
+<div style="padding:14px 16px 90px;display:flex;flex-direction:column;gap:10px">
+<div class="rc"><span class="eye">Milestone · revision [3]</span><b>[First ten paying team accounts]</b><span class="mu" style="font-size:12px">[Founder A] · due [00 Month]</span><span class="mo"><b>[4]</b> of <b>[10]</b> paid</span><span class="tg nv" style="align-self:flex-start"><span aria-hidden="true">◌</span>Not verified</span></div>
+<div class="rc"><b>Capacity this week</b><span class="mu" style="font-size:12px">Three kinds, never added together</span><div style="display:flex;justify-content:space-between;gap:8px"><span>Human</span><span class="mo"><b>[26]</b> h planned of <b>[22]</b> h free</span></div><div style="display:flex;justify-content:space-between;gap:8px"><span>AI budget</span><span class="mo"><b>[$18]</b> of <b>[$40]</b></span></div><div style="display:flex;justify-content:space-between;gap:8px"><span>Technical</span><span class="mo"><b>[2]</b> of <b>[3]</b> slots</span></div></div>
+<div class="rc" style="background:var(--amBg);border-color:var(--amE);color:var(--amT)" role="status"><b><span aria-hidden="true">↑ </span>Over-allocated: [Contributor B]</b><span style="font-size:12px">[14] h planned, [10] h free. 1 dependency unresolved: [Billing webhook] waits on [Test billing keys].</span></div>
+<div class="rc"><div style="display:flex;justify-content:space-between;gap:8px"><b>[Team plan checkout]</b><span class="tg ok"><span aria-hidden="true">✓</span>Done</span></div><span class="mu" style="font-size:12px">[Founder A] · [Builder agent] · [6] h · [$7]</span><span>Delivery: <a href="#">[Build 0412] passed</a></span></div>
+<div class="rc"><div style="display:flex;justify-content:space-between;gap:8px"><b>[Billing webhook]</b><span class="tg bk"><span aria-hidden="true">⊣</span>Blocked</span></div><span class="mu" style="font-size:12px">[Contributor B] · [Builder agent] · [8] h · [$6]</span><span class="tg bad" style="align-self:flex-start"><span aria-hidden="true">✕</span>Waits on [Test billing keys]</span></div>
+<div class="rc"><div style="display:flex;justify-content:space-between;gap:8px"><b>[Onboarding email for teams]</b><span class="tg io"><span aria-hidden="true">◑</span>In review</span></div><span class="mu" style="font-size:12px">[Contributor B] · [Writer agent] · [4] h · [$5]</span><span>Delivery: <a href="#">Reviewed draft [v2]</a></span></div>
+<div class="rc"><div style="display:flex;justify-content:space-between;gap:8px"><b>[Five customer calls]</b><span class="tg am"><span aria-hidden="true">↦</span>Unfinished · 3 of 5</span></div><span class="mu" style="font-size:12px">[Founder A] · [6] h</span><button type="button" class="btn">Move to next week</button></div>
+<div class="rc"><b>Plan against actuals</b><span class="mu" style="font-size:12px">Planned [7] · done [1] · in review [1] · blocked [1] · unfinished [2] · paused [1] · stopped [1]</span><div style="display:flex;flex-direction:column;gap:4px;border-top:1px solid var(--hair);padding-top:8px"><b>[Pricing page copy]</b><span class="mu" style="font-size:12px" id="pm1">Moved once already. Split it or stop it.</span><button type="button" class="btn" aria-disabled="true" aria-describedby="pm1">Move to next week</button></div><div style="display:flex;gap:8px;align-items:flex-start;border-top:1px solid var(--hair);padding-top:8px"><span class="tg pa"><span aria-hidden="true">‖</span>Paused</span><span style="font-size:12px"><b>[Referral programme]</b> · “[Wait until ten paying teams]”</span></div><div style="display:flex;gap:8px;align-items:flex-start;border-top:1px solid var(--hair);padding-top:8px"><span class="tg st"><span aria-hidden="true">⊘</span>Stopped</span><span style="font-size:12px"><b>[Partner webinar]</b> · “[Customers asked for a demo instead]”</span></div></div>
+</div>
+<div style="position:absolute;left:0;right:0;bottom:0;padding:12px 16px;background:var(--card);border-top:1px solid var(--hair)"><button type="button" class="btn p" style="width:100%">Start the weekly review</button></div>
+</div></div>
+
+<div style="display:flex;flex-direction:column;gap:10px"><span class="cap">2 · Board · Move to… (no dragging needed) · from 1</span>
+<div class="ph">
+<div class="top"><button type="button" class="ib" aria-label="Open menu">☰</button><b>Build</b><button type="button" class="ib" aria-label="Ask Eadwyn" style="color:#7c3aed">E</button></div>
+<nav class="tabs" aria-label="Build views"><a href="#">This week</a><a href="#" aria-current="page">Board</a><a href="#">KPI</a></nav>
+<div style="padding:14px 16px;display:flex;flex-direction:column;gap:8px;opacity:.5" aria-hidden="true"><b>In progress · 2</b><div class="rc"><b>[Five customer calls]</b></div><div class="rc"><b>[Billing webhook]</b></div></div>
+<div aria-hidden="true" style="position:absolute;inset:0;background:rgba(24,24,27,.38)"></div>
+<section role="dialog" aria-modal="true" aria-labelledby="mv" style="position:absolute;left:0;right:0;bottom:0;background:var(--card);border-radius:18px 18px 0 0;padding:16px;display:flex;flex-direction:column;gap:8px">
+<h2 id="mv" style="margin:0;font-size:15px;font-weight:800">Move “[Five customer calls]”</h2>
+<span class="mu" style="font-size:12px">Now in In progress, position 1 of 2. Tapping a choice moves it at once and announces the new place.</span>
+<button type="button" class="btn" style="justify-content:flex-start">Not started</button>
+<button type="button" class="btn" style="justify-content:flex-start">In review</button>
+<button type="button" class="btn" style="justify-content:flex-start">Done</button>
+<button type="button" class="btn" aria-disabled="true" style="justify-content:space-between">Up one place<span style="font-weight:500;font-size:12px">Already first</span></button><button type="button" class="btn" style="justify-content:flex-start">Down one place</button>
+<button type="button" class="btn">Cancel</button>
+</section>
+</div></div>
+
+<div style="display:flex;flex-direction:column;gap:10px"><span class="cap">3 · KPI, scrolled · Technology review → 7</span>
+<div class="ph" style="height:auto;min-height:844px;flex:none">
+<div class="top"><button type="button" class="ib" aria-label="Open menu">☰</button><b>Build</b><button type="button" class="ib" aria-label="Ask Eadwyn" style="color:#7c3aed">E</button></div>
+<nav class="tabs" aria-label="Build views"><a href="#">This week</a><a href="#">Board</a><a href="#" aria-current="page">KPI</a></nav>
+<div style="padding:14px 16px;display:flex;flex-direction:column;gap:10px">
+<div class="rc"><b>[Self-serve onboarding]</b><span class="mu" style="font-size:12px">[Contributor B] · due [00 Month]</span><span class="mo"><b>[62]%</b> finish setup · target <b>[70]%</b></span><span>Evidence: <a href="#">Reviewed artifact [Onboarding v2]</a></span><span><a href="#">[Build 0405]</a> passed</span><span class="tg ok" style="align-self:flex-start"><span aria-hidden="true">✓</span>Verified · [00 Month]</span></div>
+<div class="rc"><b>[First ten paying team accounts]</b><span class="mu" style="font-size:12px">[Founder A] · due [00 Month]</span><span class="mo"><b>[4]</b> of <b>[10]</b> paid team accounts</span><span>Evidence: <a href="#">[Build 0412]</a> checkout passed</span><span class="mu" style="font-size:12px">Billing read [00:00]: <span class="mo">[4]</span> paid, none for a full month yet</span><span class="tg nv" style="align-self:flex-start"><span aria-hidden="true">◌</span>Not verified</span></div>
+<div class="rc"><b>[Mobile release]</b><span class="mu" style="font-size:12px">[Founder A] · due [00 Month]</span><span class="tg am" style="align-self:flex-start"><span aria-hidden="true">▲</span>Unavailable</span><span class="mu" style="font-size:12px">This project's repository isn't connected. No other project's build is shown.</span><span class="tg nv" style="align-self:flex-start"><span aria-hidden="true">◌</span>Not verified</span></div>
+<a href="#" class="btn">Technology review</a>
+<div class="rc"><b>Revisions of “[First ten paying team accounts]”</b><ol style="margin:0;padding-left:18px;display:flex;flex-direction:column;gap:4px;font-size:12px"><li><b>Revision [3]</b> · deadline moved to [00 Month]. Reason: “[Billing keys arrive late]”.</li><li><b>Revision [2]</b> · acceptance changed to “[ten paid for one full month]”.</li><li><b>Revision [1]</b> · created by [Founder A].</li></ol><span class="mu" style="font-size:12px">Evidence stays bound to its revision.</span></div>
+</div>
+</div></div>
+<div style="display:flex;flex-direction:column;gap:10px"><span class="cap">4 · This week · dark, scrolled · tabs → 5 and 6</span>
+<div class="ph" style="height:auto;min-height:844px;flex:none;--bg:#0b1220;--card:#111827;--raised:#1f2937;--ink:#e5e7eb;--mu:#9ca3af;--hair:#374151;--hair2:#6b7280;--vt:#c4b5fd;--lav:rgba(167,139,250,.14);--lavE:rgba(167,139,250,.45);--pos:#34d399;--posBg:rgba(52,211,153,.1);--posE:rgba(52,211,153,.4);--neg:#f87171;--negBg:rgba(248,113,113,.1);--negE:rgba(248,113,113,.45);--amT:#fcd34d;--amBg:rgba(245,158,11,.1);--amE:rgba(245,158,11,.45);color:var(--ink)">
+<div class="top"><button type="button" class="ib" aria-label="Open menu">☰</button><b>Build</b><button type="button" class="ib" aria-label="Ask Eadwyn" style="color:#c4b5fd">E</button></div>
+<nav class="tabs" aria-label="Build views"><a href="#" aria-current="page">This week</a><a href="#">Board</a><a href="#">KPI</a></nav>
+<div style="padding:14px 16px 90px;display:flex;flex-direction:column;gap:10px">
+<div class="rc"><span class="eye">Milestone · revision [3]</span><b>[First ten paying team accounts]</b><span class="mu" style="font-size:12px">[Founder A] · due [00 Month]</span><span class="mo"><b>[4]</b> of <b>[10]</b> paid</span><span class="tg nv" style="align-self:flex-start"><span aria-hidden="true">◌</span>Not verified</span></div>
+<div class="rc"><b>Capacity this week</b><span class="mu" style="font-size:12px">Three kinds, never added together</span><div style="display:flex;justify-content:space-between;gap:8px"><span>Human</span><span class="mo"><b>[26]</b> h planned of <b>[22]</b> h free</span></div><div style="display:flex;justify-content:space-between;gap:8px"><span>AI budget</span><span class="mo"><b>[$18]</b> of <b>[$40]</b></span></div><div style="display:flex;justify-content:space-between;gap:8px"><span>Technical</span><span class="mo"><b>[2]</b> of <b>[3]</b> slots</span></div></div>
+<div class="rc" style="background:var(--amBg);border-color:var(--amE);color:var(--amT)" role="status"><b><span aria-hidden="true">↑ </span>Over-allocated: [Contributor B]</b><span style="font-size:12px">[14] h planned, [10] h free. 1 dependency unresolved: [Billing webhook] waits on [Test billing keys].</span></div>
+<div class="rc"><div style="display:flex;justify-content:space-between;gap:8px"><b>[Team plan checkout]</b><span class="tg ok"><span aria-hidden="true">✓</span>Done</span></div><span class="mu" style="font-size:12px">[Founder A] · [Builder agent] · [6] h · [$7]</span><span>Delivery: <a href="#">[Build 0412] passed</a></span></div>
+<div class="rc"><div style="display:flex;justify-content:space-between;gap:8px"><b>[Billing webhook]</b><span class="tg bk"><span aria-hidden="true">⊣</span>Blocked</span></div><span class="mu" style="font-size:12px">[Contributor B] · [Builder agent] · [8] h · [$6]</span><span class="tg bad" style="align-self:flex-start"><span aria-hidden="true">✕</span>Waits on [Test billing keys]</span></div>
+<div class="rc"><div style="display:flex;justify-content:space-between;gap:8px"><b>[Onboarding email for teams]</b><span class="tg io"><span aria-hidden="true">◑</span>In review</span></div><span class="mu" style="font-size:12px">[Contributor B] · [Writer agent] · [4] h · [$5]</span><span>Delivery: <a href="#">Reviewed draft [v2]</a></span></div>
+<div class="rc"><div style="display:flex;justify-content:space-between;gap:8px"><b>[Five customer calls]</b><span class="tg am"><span aria-hidden="true">↦</span>Unfinished · 3 of 5</span></div><span class="mu" style="font-size:12px">[Founder A] · [6] h</span><button type="button" class="btn">Move to next week</button></div>
+<div class="rc"><b>Plan against actuals</b><span class="mu" style="font-size:12px">Planned [7] · done [1] · in review [1] · blocked [1] · unfinished [2] · paused [1] · stopped [1]</span><div style="display:flex;flex-direction:column;gap:4px;border-top:1px solid var(--hair);padding-top:8px"><b>[Pricing page copy]</b><span class="mu" style="font-size:12px" id="pm4">Moved once already. Split it or stop it.</span><button type="button" class="btn" aria-disabled="true" aria-describedby="pm4">Move to next week</button></div><div style="display:flex;gap:8px;align-items:flex-start;border-top:1px solid var(--hair);padding-top:8px"><span class="tg pa"><span aria-hidden="true">‖</span>Paused</span><span style="font-size:12px"><b>[Referral programme]</b> · “[Wait until ten paying teams]”</span></div><div style="display:flex;gap:8px;align-items:flex-start;border-top:1px solid var(--hair);padding-top:8px"><span class="tg st"><span aria-hidden="true">⊘</span>Stopped</span><span style="font-size:12px"><b>[Partner webinar]</b> · “[Customers asked for a demo instead]”</span></div></div>
+</div>
+<div style="position:absolute;left:0;right:0;bottom:0;padding:12px 16px;background:var(--card);border-top:1px solid var(--hair)"><button type="button" class="btn p" style="width:100%">Start the weekly review</button></div>
+</div></div>
+
+<div style="display:flex;flex-direction:column;gap:10px"><span class="cap">5 · Board · Move to… · dark · from 4</span>
+<div class="ph" style="--bg:#0b1220;--card:#111827;--raised:#1f2937;--ink:#e5e7eb;--mu:#9ca3af;--hair:#374151;--hair2:#6b7280;--vt:#c4b5fd;--lav:rgba(167,139,250,.14);--lavE:rgba(167,139,250,.45);--pos:#34d399;--posBg:rgba(52,211,153,.1);--posE:rgba(52,211,153,.4);--neg:#f87171;--negBg:rgba(248,113,113,.1);--negE:rgba(248,113,113,.45);--amT:#fcd34d;--amBg:rgba(245,158,11,.1);--amE:rgba(245,158,11,.45);color:var(--ink)">
+<div class="top"><button type="button" class="ib" aria-label="Open menu">☰</button><b>Build</b><button type="button" class="ib" aria-label="Ask Eadwyn" style="color:#c4b5fd">E</button></div>
+<nav class="tabs" aria-label="Build views"><a href="#">This week</a><a href="#" aria-current="page">Board</a><a href="#">KPI</a></nav>
+<div style="padding:14px 16px;display:flex;flex-direction:column;gap:8px;opacity:.5" aria-hidden="true"><b>In progress · 2</b><div class="rc"><b>[Five customer calls]</b></div><div class="rc"><b>[Billing webhook]</b></div></div>
+<div aria-hidden="true" style="position:absolute;inset:0;background:rgba(0,0,0,.6)"></div>
+<section role="dialog" aria-modal="true" aria-labelledby="mvd" style="position:absolute;left:0;right:0;bottom:0;background:var(--card);border-radius:18px 18px 0 0;padding:16px;display:flex;flex-direction:column;gap:8px">
+<h2 id="mvd" style="margin:0;font-size:15px;font-weight:800">Move “[Five customer calls]”</h2>
+<span class="mu" style="font-size:12px">Now in In progress, position 1 of 2. Tapping a choice moves it at once and announces the new place.</span>
+<button type="button" class="btn" style="justify-content:flex-start">Not started</button>
+<button type="button" class="btn" style="justify-content:flex-start">In review</button>
+<button type="button" class="btn" style="justify-content:flex-start">Done</button>
+<button type="button" class="btn" aria-disabled="true" style="justify-content:space-between">Up one place<span style="font-weight:500;font-size:12px">Already first</span></button><button type="button" class="btn" style="justify-content:flex-start">Down one place</button>
+<button type="button" class="btn">Cancel</button>
+</section>
+</div></div>
+<div style="display:flex;flex-direction:column;gap:10px"><span class="cap">6 · KPI · dark, scrolled · Technology review → 8</span>
+<div class="ph" style="height:auto;min-height:844px;flex:none;--bg:#0b1220;--card:#111827;--raised:#1f2937;--ink:#e5e7eb;--mu:#9ca3af;--hair:#374151;--hair2:#6b7280;--vt:#c4b5fd;--lav:rgba(167,139,250,.14);--lavE:rgba(167,139,250,.45);--pos:#34d399;--posBg:rgba(52,211,153,.1);--posE:rgba(52,211,153,.4);--neg:#f87171;--negBg:rgba(248,113,113,.1);--negE:rgba(248,113,113,.45);--amT:#fcd34d;--amBg:rgba(245,158,11,.1);--amE:rgba(245,158,11,.45);color:var(--ink)">
+<div class="top"><button type="button" class="ib" aria-label="Open menu">☰</button><b>Build</b><button type="button" class="ib" aria-label="Ask Eadwyn" style="color:#c4b5fd">E</button></div>
+<nav class="tabs" aria-label="Build views"><a href="#">This week</a><a href="#">Board</a><a href="#" aria-current="page">KPI</a></nav>
+<div style="padding:14px 16px;display:flex;flex-direction:column;gap:10px">
+<div class="rc"><b>[Self-serve onboarding]</b><span class="mu" style="font-size:12px">[Contributor B] · due [00 Month]</span><span class="mo"><b>[62]%</b> finish setup · target <b>[70]%</b></span><span>Evidence: <a href="#">Reviewed artifact [Onboarding v2]</a></span><span><a href="#">[Build 0405]</a> passed</span><span class="tg ok" style="align-self:flex-start"><span aria-hidden="true">✓</span>Verified · [00 Month]</span></div>
+<div class="rc"><b>[First ten paying team accounts]</b><span class="mu" style="font-size:12px">[Founder A] · due [00 Month]</span><span class="mo"><b>[4]</b> of <b>[10]</b> paid team accounts</span><span>Evidence: <a href="#">[Build 0412]</a> checkout passed</span><span class="mu" style="font-size:12px">Billing read [00:00]: <span class="mo">[4]</span> paid, none for a full month yet</span><span class="tg nv" style="align-self:flex-start"><span aria-hidden="true">◌</span>Not verified</span></div>
+<div class="rc"><b>[Mobile release]</b><span class="mu" style="font-size:12px">[Founder A] · due [00 Month]</span><span class="tg am" style="align-self:flex-start"><span aria-hidden="true">▲</span>Unavailable</span><span class="mu" style="font-size:12px">This project's repository isn't connected. No other project's build is shown.</span><span class="tg nv" style="align-self:flex-start"><span aria-hidden="true">◌</span>Not verified</span></div>
+<a href="#" class="btn">Technology review</a>
+<div class="rc"><b>Revisions of “[First ten paying team accounts]”</b><ol style="margin:0;padding-left:18px;display:flex;flex-direction:column;gap:4px;font-size:12px"><li><b>Revision [3]</b> · deadline moved to [00 Month]. Reason: “[Billing keys arrive late]”.</li><li><b>Revision [2]</b> · acceptance changed to “[ten paid for one full month]”.</li><li><b>Revision [1]</b> · created by [Founder A].</li></ol><span class="mu" style="font-size:12px">Evidence stays bound to its revision.</span></div>
+</div>
+</div></div>
+<div style="display:flex;flex-direction:column;gap:10px"><span class="cap">7 · Technology review · sheet · over 3</span>
+<div class="ph">
+<div class="top"><button type="button" class="ib" aria-label="Open menu">☰</button><b>Build</b><button type="button" class="ib" aria-label="Ask Eadwyn" style="color:#7c3aed">E</button></div>
+<nav class="tabs" aria-label="Build views"><a href="#">This week</a><a href="#">Board</a><a href="#" aria-current="page">KPI</a></nav>
+<div aria-hidden="true" style="padding:14px 16px;display:flex;flex-direction:column;gap:10px;opacity:.5"><div class="rc"><b>[Self-serve onboarding]</b></div></div>
+<div aria-hidden="true" style="position:absolute;inset:0;background:rgba(24,24,27,.38)"></div>
+<section role="dialog" aria-modal="true" aria-labelledby="trs" style="position:absolute;left:0;right:0;bottom:0;max-height:calc(100% - 40px);background:var(--card);border-radius:18px 18px 0 0;display:flex;flex-direction:column">
+<header style="padding:16px 16px 12px;border-bottom:1px solid var(--hair);display:flex;justify-content:space-between;gap:10px;align-items:flex-start"><div style="display:flex;flex-direction:column;gap:2px"><span class="eye">Technology review · [Venture A]</span><h2 id="trs" style="margin:0;font-size:16px;font-weight:800">Project and release evidence</h2><span class="mu" style="font-size:12px">Only this venture's own project. Read [00:00].</span></div><button type="button" class="btn" aria-label="Close the technology review" style="width:44px;padding:0;flex:none"><span aria-hidden="true">✕</span></button></header>
+<div style="padding:14px 16px;display:flex;flex-direction:column;gap:10px">
+<div class="rc"><div style="display:flex;justify-content:space-between;gap:8px"><b>Project</b><span class="tg ok"><span aria-hidden="true">✓</span>Connected</span></div><span class="mo">[venture-a/app]</span><span class="mu" style="font-size:12px">Default branch [main] · last change [00 Month]</span></div>
+<div class="rc"><div style="display:flex;justify-content:space-between;gap:8px"><b>Builds this week</b><span class="mo">[3]</span></div><span><span class="tg ok"><span aria-hidden="true">✓</span>Passed</span> <a href="#">[Build 0412]</a> · [Team plan checkout]</span><span><span class="tg bad"><span aria-hidden="true">✕</span>Failed</span> <a href="#">[Build 0409]</a> · [Billing webhook]</span><span><span class="tg ok"><span aria-hidden="true">✓</span>Passed</span> <a href="#">[Build 0405]</a> · [Self-serve onboarding]</span></div>
+<div class="rc"><div style="display:flex;justify-content:space-between;gap:8px"><b>Releases</b><span class="mo">[0]</span></div><span class="mu" style="font-size:12px"><span class="mo">[0]</span> releases this week. “[Mobile release]” stays not verified.</span></div>
+<div class="rc" role="status" style="background:var(--amBg);border-color:var(--amE);color:var(--amT)"><b><span aria-hidden="true">▲ </span>Mobile project · Unavailable</b><span style="font-size:12px">Repository access for [venture-a/mobile] is missing. Nothing from another project is shown in its place.</span><button type="button" class="btn">Connect repository access</button></div>
+</div>
+<div style="padding:12px 16px;border-top:1px solid var(--hair);display:flex;flex-direction:column;gap:6px"><span class="mu" style="font-size:12px">Attach a build to a milestone on its KPI card.</span><button type="button" class="btn" style="width:100%">Close</button></div>
+</section>
+</div></div>
+<div style="display:flex;flex-direction:column;gap:10px"><span class="cap">8 · Technology review · sheet · dark · over 6</span>
+<div class="ph" style="--bg:#0b1220;--card:#111827;--raised:#1f2937;--ink:#e5e7eb;--mu:#9ca3af;--hair:#374151;--hair2:#6b7280;--vt:#c4b5fd;--lav:rgba(167,139,250,.14);--lavE:rgba(167,139,250,.45);--pos:#34d399;--posBg:rgba(52,211,153,.1);--posE:rgba(52,211,153,.4);--neg:#f87171;--negBg:rgba(248,113,113,.1);--negE:rgba(248,113,113,.45);--amT:#fcd34d;--amBg:rgba(245,158,11,.1);--amE:rgba(245,158,11,.45);color:var(--ink)">
+<div class="top"><button type="button" class="ib" aria-label="Open menu">☰</button><b>Build</b><button type="button" class="ib" aria-label="Ask Eadwyn" style="color:#c4b5fd">E</button></div>
+<nav class="tabs" aria-label="Build views"><a href="#">This week</a><a href="#">Board</a><a href="#" aria-current="page">KPI</a></nav>
+<div aria-hidden="true" style="padding:14px 16px;display:flex;flex-direction:column;gap:10px;opacity:.5"><div class="rc"><b>[Self-serve onboarding]</b></div></div>
+<div aria-hidden="true" style="position:absolute;inset:0;background:rgba(0,0,0,.6)"></div>
+<section role="dialog" aria-modal="true" aria-labelledby="trsd" style="position:absolute;left:0;right:0;bottom:0;max-height:calc(100% - 40px);background:var(--card);border-radius:18px 18px 0 0;display:flex;flex-direction:column">
+<header style="padding:16px 16px 12px;border-bottom:1px solid var(--hair);display:flex;justify-content:space-between;gap:10px;align-items:flex-start"><div style="display:flex;flex-direction:column;gap:2px"><span class="eye">Technology review · [Venture A]</span><h2 id="trsd" style="margin:0;font-size:16px;font-weight:800">Project and release evidence</h2><span class="mu" style="font-size:12px">Only this venture's own project. Read [00:00].</span></div><button type="button" class="btn" aria-label="Close the technology review" style="width:44px;padding:0;flex:none"><span aria-hidden="true">✕</span></button></header>
+<div style="padding:14px 16px;display:flex;flex-direction:column;gap:10px">
+<div class="rc"><div style="display:flex;justify-content:space-between;gap:8px"><b>Project</b><span class="tg ok"><span aria-hidden="true">✓</span>Connected</span></div><span class="mo">[venture-a/app]</span><span class="mu" style="font-size:12px">Default branch [main] · last change [00 Month]</span></div>
+<div class="rc"><div style="display:flex;justify-content:space-between;gap:8px"><b>Builds this week</b><span class="mo">[3]</span></div><span><span class="tg ok"><span aria-hidden="true">✓</span>Passed</span> <a href="#">[Build 0412]</a> · [Team plan checkout]</span><span><span class="tg bad"><span aria-hidden="true">✕</span>Failed</span> <a href="#">[Build 0409]</a> · [Billing webhook]</span><span><span class="tg ok"><span aria-hidden="true">✓</span>Passed</span> <a href="#">[Build 0405]</a> · [Self-serve onboarding]</span></div>
+<div class="rc"><div style="display:flex;justify-content:space-between;gap:8px"><b>Releases</b><span class="mo">[0]</span></div><span class="mu" style="font-size:12px"><span class="mo">[0]</span> releases this week. “[Mobile release]” stays not verified.</span></div>
+<div class="rc" role="status" style="background:var(--amBg);border-color:var(--amE);color:var(--amT)"><b><span aria-hidden="true">▲ </span>Mobile project · Unavailable</b><span style="font-size:12px">Repository access for [venture-a/mobile] is missing. Nothing from another project is shown in its place.</span><button type="button" class="btn">Connect repository access</button></div>
+</div>
+<div style="padding:12px 16px;border-top:1px solid var(--hair);display:flex;flex-direction:column;gap:6px"><span class="mu" style="font-size:12px">Attach a build to a milestone on its KPI card.</span><button type="button" class="btn" style="width:100%">Close</button></div>
+</section>
+</div></div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":3480,"height":1480}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

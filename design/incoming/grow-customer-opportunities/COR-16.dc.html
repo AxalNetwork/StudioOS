@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Dark · Pipeline Leads · list view</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:var(--vt)}a:hover{color:var(--ink)}
+.r{font-family:'Space Grotesk',system-ui,sans-serif;color:var(--ink);background:var(--bg);font-size:13px;line-height:1.45;box-sizing:border-box}
+.mo{font-family:'Roboto Mono',monospace;font-variant-numeric:tabular-nums}.mu{color:var(--mu)}
+.eye{font-family:'Roboto Mono',monospace;font-size:10.5px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--mu)}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:32px;padding:0 13px;border-radius:9px;border:1px solid var(--hair2);background:var(--card);color:var(--ink);font:700 12.5px 'Space Grotesk',sans-serif;text-decoration:none;cursor:pointer;white-space:nowrap;box-sizing:border-box}
+.btn.p{background:#7c3aed;border-color:#7c3aed;color:#fff}.btn[aria-disabled="true"]{color:var(--mu);background:var(--raised);border-style:dashed;cursor:not-allowed}
+.tg{display:inline-flex;align-items:center;gap:5px;padding:1px 8px;border-radius:999px;font-size:11px;font-weight:700;border:1px solid;white-space:nowrap;font-style:normal}
+.ok{color:var(--pos);background:var(--posBg);border-color:var(--posE)}.no{color:var(--neg);background:var(--negBg);border-color:var(--negE)}.am{color:var(--amT);background:var(--amBg);border-color:var(--amE)}.ro{color:var(--ink);background:var(--raised);border:1.5px solid var(--ink)}.nr{color:var(--mu);background:transparent;border:1px dashed var(--hair2);font-style:italic}.pl{color:var(--mu);background:var(--card);border-color:var(--hair2)}.vi{color:var(--vt);background:var(--lav);border-color:var(--lavE)}
+.mk{font-family:'Roboto Mono',monospace;font-size:10.5px;font-weight:700;color:var(--vt);border:1.5px dashed #7c3aed;border-radius:6px;padding:1px 6px;white-space:nowrap}.fq{font-family:'Roboto Mono',monospace;font-size:10.5px;font-weight:700;color:var(--amT);background:var(--amBg);border:1.5px solid var(--amD);border-radius:6px;padding:1px 6px;white-space:nowrap}
+.card{background:var(--card);border:1px solid var(--hair);border-radius:12px;padding:16px 18px;display:flex;flex-direction:column;gap:12px;min-width:0}
+.nav a{display:flex;align-items:center;height:34px;padding:0 10px;border-radius:9px;color:var(--ink);text-decoration:none;font-weight:600}.nav a[aria-current]{background:var(--lav);color:var(--vt);font-weight:800}
+.tabs a,.tabs span{padding:8px 2px;color:var(--mu);text-decoration:none;font-weight:600;border-bottom:2px solid transparent;white-space:nowrap}.tabs a[aria-current]{color:var(--ink);border-color:#7c3aed;font-weight:800}
+table{border-collapse:collapse;width:100%;table-layout:fixed}th{text-align:left;font-size:11px;color:var(--mu);font-weight:700;padding:8px 10px;border-bottom:1px solid var(--hair);background:var(--raised)}td{padding:10px;border-bottom:1px solid var(--hair);font-size:12.5px;vertical-align:top}
+.mo.sm{white-space:nowrap}.st{display:flex;flex-direction:column;gap:4px;align-items:flex-start}.sm{font-size:11.5px}
+</style>
+</helmet>
+<div class="r" style="--bg:#121117;--card:#1b1a22;--raised:#22212b;--ink:#f4f3f7;--mu:#aaa4b6;--hair:#2e2c38;--hair2:#4a4757;--vt:#c4b5fd;--lav:#2a2440;--lavE:#4c3d80;--pos:#34d399;--posBg:#0f2a22;--posE:#1f5c47;--neg:#f87171;--negBg:#2e1416;--negE:#6b2a2e;--amT:#fbbf24;--amBg:#2b2210;--amE:#7a5a14;--amD:#f59e0b;width:1440px;height:760px;overflow:hidden;display:grid;grid-template-columns:196px minmax(0,1fr) 44px">
+<aside style="background:var(--card);border-right:1px solid var(--hair);padding:16px 12px;display:flex;flex-direction:column;gap:10px">
+<div style="display:flex;align-items:center;gap:8px;font-weight:800;font-size:14px;padding:0 6px"><span aria-hidden="true" style="width:20px;height:20px;border-radius:6px;background:#7c3aed"></span>Axal VC</div>
+<span class="eye" style="padding:6px 8px 0">[Kestrel Operating Partners]</span>
+<nav class="nav" aria-label="Workspace" style="display:flex;flex-direction:column;gap:2px"><a href="#">Studio</a><a href="#">Spin-Out Lab</a><a href="#">Deals</a><a href="COR-16.dc.html" aria-current="page">Pipeline</a><a href="COR-18.dc.html">Delivery</a><a href="#">Offers</a><a href="#">Network</a><a href="#">Research</a></nav>
+</aside>
+<div style="display:flex;flex-direction:column;min-width:0">
+<div style="height:52px;flex:none;display:flex;align-items:center;justify-content:space-between;gap:16px;padding:0 30px;background:var(--card);border-bottom:1px solid var(--hair)">
+<nav aria-label="Breadcrumb" style="font-size:12px;display:flex;gap:6px"><a href="COR-16.dc.html">Pipeline</a><span aria-hidden="true">›</span><b>Leads</b></nav>
+<div style="display:flex;align-items:center;gap:10px"><label for="q" style="position:absolute;left:-9999px">Search</label><input id="q" type="search" placeholder="Search Axal VC" style="width:280px;height:32px;border:1px solid var(--hair2);border-radius:8px;padding:0 10px;font:12.5px 'Space Grotesk',sans-serif;background:var(--raised);color:var(--ink);box-sizing:border-box"><button type="button" aria-label="Notifications, 2 unread" style="width:32px;height:32px;border-radius:8px;border:1px solid var(--hair2);background:var(--card);color:var(--ink);font-weight:800">2</button><span role="img" aria-label="Account: [Priya Nand]" style="width:30px;height:30px;border-radius:50%;background:var(--lav);color:var(--vt);display:inline-flex;align-items:center;justify-content:center;font-weight:800;font-size:11px">PN</span></div>
+</div>
+<main style="padding:18px 30px;display:flex;flex-direction:column;gap:14px;min-width:0">
+<nav class="tabs" aria-label="Pipeline" style="display:flex;gap:20px;border-bottom:1px solid var(--hair);font-size:13px"><a href="COR-16.dc.html" aria-current="page">Leads</a><a href="#">Proposals</a><a href="#">Negotiations</a><a href="#">Retainers</a><a href="#">Analytics</a></nav>
+<div style="display:flex;justify-content:space-between;align-items:flex-end;gap:20px">
+<div style="display:flex;flex-direction:column;gap:6px"><span class="eye">Pipeline · win the work</span><h1 style="margin:0;font-size:24px;font-weight:800;letter-spacing:-.02em">Leads</h1><span class="mu">Each opportunity keeps its owner, next action, buyer criterion and date. Scope, delivery, collection and renewal are dated separately.</span></div>
+<div style="display:flex;gap:8px;align-items:center"><button type="button" class="btn">Set fit rules</button><a href="COR-17.dc.html" class="btn p">Open [Larchmont Bio]</a></div>
+</div>
+<div role="status" style="display:flex;gap:10px;align-items:center;padding:10px 13px;border-radius:10px;background:var(--raised);border:1px solid var(--hair2);font-size:12.5px"><span aria-hidden="true" class="tg pl">↻</span><span><b>Leads refreshed [18 Dec 2026 09:40]</b> · [2] needs matched your services again and stayed one lead each · <b>0 messages sent</b></span><span class="mk" style="margin-left:auto">◇ #10640 · one opportunity per founder need</span></div>
+<section class="card" style="padding:0;gap:0" aria-labelledby="tl">
+<div style="display:flex;justify-content:space-between;align-items:center;padding:12px 16px"><h2 id="tl" style="margin:0;font-size:15px;font-weight:800">Opportunities · 4</h2><span class="mu sm">Sorted by next action date · a signed proposal never counts as collected or recurring</span></div>
+<table>
+<caption style="position:absolute;left:-9999px">Leads for [Kestrel Operating Partners], one row each, with five dated states</caption>
+<colgroup><col style="width:180px"><col style="width:212px"><col style="width:190px"><col style="width:118px"><col style="width:128px"><col style="width:136px"><col></colgroup>
+<thead><tr><th scope="col" style="padding-left:16px">Opportunity · owner</th><th scope="col">Next action · date</th><th scope="col">Buyer criterion</th><th scope="col">Scope</th><th scope="col">Deliverables</th><th scope="col">Collection</th><th scope="col">Renewal</th></tr></thead>
+<tbody>
+<tr style="background:var(--lav)"><td style="padding-left:16px"><a href="COR-17.dc.html"><b>[Larchmont Bio]</b></a><br><span class="mu sm">[Go-to-market sprint] · [Priya Nand]</span></td><td>[Hand off the signed scope to Delivery]<br><span class="mo sm">[18 Dec 2026]</span></td><td>[First 10 paying pilots by March]</td><td><div class="st"><span class="tg ok"><span aria-hidden="true">✓</span>Signed v2</span><span class="mo mu sm">[15 Dec 2026]</span></div></td><td><span class="tg pl"><span aria-hidden="true">–</span>Not handed off</span></td><td><span class="tg pl"><span aria-hidden="true">–</span>Not invoiced</span></td><td><span class="tg pl"><span aria-hidden="true">–</span>Not due</span></td></tr>
+<tr><td style="padding-left:16px"><b>[Ostrander Health]</b><br><span class="mu sm">[Sales ops reset] · [Priya Nand]</span></td><td>[Answer the acceptance dispute]<br><span class="mo sm">[19 Dec 2026]</span></td><td>[Forecast within 10% each month]</td><td><div class="st"><span class="tg ok"><span aria-hidden="true">✓</span>Signed v1</span><span class="mo mu sm">[3 Nov 2026]</span></div></td><td><div class="st"><span class="tg am"><span aria-hidden="true">◐</span>2 of 4 sent</span><a href="COR-18.dc.html" class="tg no" style="text-decoration:none"><span aria-hidden="true">?</span>1 disputed</a></div></td><td><div class="st"><span class="tg am"><span aria-hidden="true">◐</span>Part paid</span><span class="mo mu sm">[$6,000] of [$9,000]</span></div></td><td><span class="tg pl"><span aria-hidden="true">–</span>Not due</span></td></tr>
+<tr><td style="padding-left:16px"><b>[Quillon Robotics]</b><br><span class="mu sm">[Hiring plan] · [Tomás Reyes]</span></td><td>[Book the scoping call]<br><span class="mo sm">[21 Dec 2026]</span></td><td>[A first sales lead hired by April]</td><td><span class="tg pl"><span aria-hidden="true">–</span>No proposal</span></td><td><span class="tg pl"><span aria-hidden="true">–</span>Not started</span></td><td><span class="tg pl"><span aria-hidden="true">–</span>Not invoiced</span></td><td><span class="tg pl"><span aria-hidden="true">–</span>Not due</span></td></tr>
+<tr><td style="padding-left:16px"><b>[Ferro Grid]</b><br><span class="mu sm">[Pricing review] · [Tomás Reyes]</span></td><td>[Follow up on proposal v1]<br><span class="mo sm">[23 Dec 2026]</span></td><td><div class="st"><span class="tg nr"><span aria-hidden="true">○</span>Not recorded</span><span class="mu sm">Not qualified until a criterion is recorded</span></div></td><td><div class="st"><span class="tg vi"><span aria-hidden="true">↦</span>Sent v1</span><span class="mo mu sm">[16 Dec 2026]</span></div></td><td><span class="tg pl"><span aria-hidden="true">–</span>Not started</span></td><td><span class="tg pl"><span aria-hidden="true">–</span>Not invoiced</span></td><td><span class="tg pl"><span aria-hidden="true">–</span>Not due</span></td></tr>
+</tbody>
+</table>
+</section>
+<div style="display:flex;justify-content:space-between;align-items:center;gap:16px;padding:12px 16px;background:var(--card);border:1px solid var(--hair);border-radius:12px">
+<span class="mu">Draft proposal and follow-ups stay drafts marked “not sent”. Passing a lead keeps its reason. Delivery sees a lead only after the hand-off.</span>
+<a href="COR-18.dc.html" class="btn">Open Delivery › Deliverables</a>
+</div>
+</main>
+</div>
+<aside aria-label="Eadwyn" style="background:var(--card);border-left:1px solid var(--hair);display:flex;flex-direction:column;align-items:center;gap:14px;padding-top:12px"><button type="button" aria-label="Open Eadwyn: leads" aria-expanded="false" style="width:28px;height:28px;border-radius:8px;border:0;background:#7c3aed;color:#fff;font:800 13px 'Space Grotesk',sans-serif">E</button><span class="mo mu" aria-hidden="true" style="writing-mode:vertical-rl;font-size:10.5px;letter-spacing:.1em;text-transform:uppercase">Ask about these leads</span></aside>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":760}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Launch · accessibility and data contracts</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:var(--vt)}a:hover{color:var(--ink)}
+.r{font-family:'Space Grotesk',system-ui,sans-serif;color:var(--ink);background:var(--bg);font-size:13px;line-height:1.45;box-sizing:border-box}
+.mo{font-family:'Roboto Mono',monospace;font-variant-numeric:tabular-nums}
+.mk{font-family:'Roboto Mono',monospace;font-size:10.5px;font-weight:700;color:var(--vt);border:1.5px dashed #7c3aed;border-radius:6px;padding:1px 6px;white-space:nowrap}
+.card{background:var(--card);border:1px solid var(--hair);border-radius:12px;padding:16px 18px;display:flex;flex-direction:column;gap:10px}.mu{color:var(--mu)}
+h2{margin:0;font-size:15px;font-weight:800}
+ol,ul{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px;font-size:12.5px}
+table{border-collapse:collapse;width:100%}th{text-align:left;font-size:11px;color:var(--mu);font-weight:700;padding:7px 10px;border-bottom:1px solid var(--hair);background:var(--raised)}td{padding:8px 10px;border-bottom:1px solid var(--hair);font-size:12px;vertical-align:top}
+.live{border:1.5px dashed var(--hair2);border-radius:8px;padding:8px 10px;font-size:12px}
+</style>
+</helmet>
+<div class="r" style="--bg:#f4f3f7;--card:#ffffff;--raised:#f8f7fb;--ink:#18181b;--mu:#5f5a6b;--hair:#ececf1;--hair2:#d6d3df;--vt:#6d28d9;width:1440px;height:1000px;overflow:hidden;padding:36px 40px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px 32px;align-content:start">
+
+<section class="card" aria-labelledby="a1"><h2 id="a1">Focus order on GLC-01</h2>
+<ol><li>Breadcrumb, then Compare placements, Corrections, Add a claim.</li><li>Each claim card in order: its heading, then Wording, Source, Limits, Call to action, then its footer actions.</li><li>A disabled Request review or Approve is still focusable and reads its reason through <span class="mo">aria-describedby</span>.</li><li>Withdraw [C-n] opens the withdraw screen (GLC-04); focus starts on Reason; Cancel returns focus to the Withdraw [C-n] control that opened it.</li></ol></section>
+
+<section class="card" aria-labelledby="a2"><h2 id="a2">Keyboard</h2>
+<ul><li>Placement tabs (GLC-02, phone): arrow keys move between Homepage, Email and LinkedIn; Enter or Space selects.</li><li>Claim picker is a native select.</li><li>No action happens on hover or on focus alone. Nothing auto-saves into an approved revision.</li></ul></section>
+
+<section class="card" aria-labelledby="a3"><h2 id="a3">Screen-reader feedback (aria-live)</h2>
+<div class="live"><span class="mo mu">polite</span> · “Saved as revision 4. Revision 3 stays approved until revision 4 is reviewed.”</div>
+<div class="live"><span class="mo mu">polite</span> · “[C-4] withdrawn. 3 placements suspended. 2 external corrections outstanding.”</div>
+<div class="live"><span class="mo mu">assertive</span> · “The claims could not be read. Nothing has been changed.”</div>
+<p class="mu" style="margin:0;font-size:12px">Every state chip carries a word and a glyph; colour never carries meaning alone. A synthetic demonstration is announced as “Synthetic demonstration, not a customer”.</p></section>
+
+<section class="card" aria-labelledby="a4"><h2 id="a4">Missing data contracts</h2>
+<table>
+<thead><tr><th scope="col">Contract</th><th scope="col">Fields</th><th scope="col">Owner</th></tr></thead>
+<tbody>
+<tr><td><span class="mk">◇ claim</span></td><td>wording hash, asset version, evidence class, permitted channels, audience, caveat, CTA, next action</td><td>#10642</td></tr>
+<tr><td><span class="mk">◇ approval</span></td><td>claim revision, placement, reviewer, reviewed at, state; void on any change of wording, audience or asset</td><td>#10642 · WorkGraph</td></tr>
+<tr><td><span class="mk">◇ evidence</span></td><td>record, class, valid until, correction history</td><td>#10614</td></tr>
+<tr><td><span class="mk">◇ withdrawal</span></td><td>claim, reason, by, at; suspended placements; external corrections with state</td><td>#10642</td></tr>
+<tr><td><span class="mk">◇ revisions</span></td><td>wording and asset bytes per revision (R2), redaction by reader scope</td><td>#10642</td></tr>
+</tbody></table>
+<p class="mu" style="margin:0;font-size:12px">Newsletter and social transports are unchanged; nothing here publishes, sends or attributes a person without consent.</p></section>
+
+<section class="card" aria-labelledby="a5"><h2 id="a5">Focus order on the 390 flow (GLC-06, GLC-07) and dark 1440 (GLC-07, GLC-09)</h2>
+<ol><li>Step 1, editor: Back, title, state chip, then the Wording, Source, Limits and Call to action panes, Compare placements (opens step 2), [C-4] Withdraw [C-4] (opens step 3), then the footer: Edit wording, Withdraw [C-1].</li><li>Step 2, previews: Back, the Homepage, Email and LinkedIn tabs, the preview, then Copy approved wording.</li><li>Step 3, withdraw sheet: focus starts on Reason; Close and Cancel return focus to the [C-4] Withdraw [C-4] link.</li></ol></section>
+
+<section class="card" aria-labelledby="a6"><h2 id="a6">Comprehension check (rubric)</h2>
+<table>
+<thead><tr><th scope="col">The reader, after one look at a preview</th><th scope="col">Score</th></tr></thead>
+<tbody>
+<tr><td>[reader restates the claim]</td><td class="mo">[pass / partial / miss]</td></tr>
+<tr><td>[reader names the limitation]</td><td class="mo">[pass / partial / miss]</td></tr>
+<tr><td>[reader names the next action]</td><td class="mo">[pass / partial / miss]</td></tr>
+</tbody></table>
+<p class="mu" style="margin:0;font-size:12px">Run on every placement variant, synthetic ones included; the rubric and its redacted results are attached to the build. Attribution check: a named person or customer appears only with recorded consent (GLC-05, blocked approval); with none, Approve stays unavailable. <span class="mk">◇ #10642 · consent on attribution</span></p></section>
+
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1000}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

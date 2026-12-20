@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Spin-Out Lab · audience preview and your decision</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:var(--vt)}a:hover{color:var(--ink)}
+.r{font-family:'Space Grotesk',system-ui,sans-serif;color:var(--ink);background:var(--bg);font-size:13px;line-height:1.45;box-sizing:border-box;overflow:hidden;font-variant-numeric:tabular-nums}.r *{box-sizing:border-box}.r h1,.r h2,.r h3,.r p,.r ul,.r ol{margin:0;padding:0}.r ul,.r ol{list-style:none}
+.mo{font-family:'Roboto Mono',monospace}.mu{color:var(--mu)}.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.eye{font:700 10.5px 'Roboto Mono',monospace;letter-spacing:.08em;text-transform:uppercase;color:var(--mu)}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:34px;padding:0 13px;border-radius:9px;border:1px solid var(--hair2);background:var(--card);color:var(--ink);font:700 12.5px 'Space Grotesk',sans-serif;text-decoration:none;cursor:pointer;white-space:nowrap}
+.btn.p{background:var(--pb);border-color:var(--pb);color:#fff}.btn.dis{background:var(--raised);border-style:dashed;color:var(--mu);cursor:not-allowed}
+.tg{display:inline-flex;align-items:center;gap:5px;padding:1px 8px;border-radius:999px;font-size:11px;font-weight:700;border:1px solid var(--hair2);white-space:nowrap;color:var(--ink);background:var(--card)}
+.tg.ok{color:var(--pos);background:var(--posBg);border-color:var(--posE)}.tg.am{color:var(--amT);background:var(--amBg);border-color:var(--amE)}.tg.bad{color:var(--neg);background:var(--negBg);border-color:var(--negE)}.tg.v{color:var(--vt);background:var(--lav);border-color:var(--lavE)}
+.tg.nr{color:var(--mu);border-style:dashed}.tg.nv{color:var(--mu);border-style:dotted;border-width:2px}.tg.un{color:var(--neg);border-style:double;border-width:3px}.tg.ur{color:var(--amT);border-width:2px;border-color:var(--amE)}.tg.dn{color:var(--mu);border-radius:4px;background:var(--raised)}
+.card{background:var(--card);border:1px solid var(--hair);border-radius:12px}
+.nav a{display:flex;align-items:center;min-height:34px;padding:0 10px;border-radius:9px;color:var(--ink);text-decoration:none;font-weight:600}.nav a[aria-current]{background:var(--lav);color:var(--vt);font-weight:800}
+.fld{display:flex;flex-direction:column;gap:5px;font-size:12px;font-weight:700}.fld input,.fld textarea,.fld select{min-height:36px;border:1px solid var(--hair2);border-radius:8px;background:var(--card);color:var(--ink);font:500 12.5px 'Space Grotesk',sans-serif;padding:7px 10px}
+.opt{display:flex;gap:9px;align-items:flex-start;border:1px solid var(--hair2);border-radius:10px;padding:10px 12px;cursor:pointer}.opt input{margin:2px 0 0;accent-color:var(--vi)}
+.mk{font:700 10.5px 'Roboto Mono',monospace;color:var(--vt);border:1.5px dashed var(--vi);border-radius:6px;padding:1px 6px;white-space:nowrap}.fq{font:700 10.5px 'Roboto Mono',monospace;color:var(--amT);background:var(--amBg);border:1.5px solid var(--amE);border-radius:6px;padding:1px 6px;white-space:nowrap}
+.nt{display:flex;gap:10px;align-items:flex-start;padding:11px 13px;border-radius:10px;font-size:12.5px;border:1px solid var(--hair);background:var(--raised)}.nt.am{background:var(--amBg);border-color:var(--amE)}
+</style>
+</helmet>
+<div class="r" style="{{ root }}">
+<div style="display:grid;grid-template-columns:196px minmax(0,1fr);height:100%">
+<aside style="background:var(--card);border-right:1px solid var(--hair);padding:16px 12px;display:flex;flex-direction:column;gap:10px">
+<div style="display:flex;align-items:center;gap:8px;font-weight:800;font-size:14px;padding:0 6px"><span aria-hidden="true" style="width:20px;height:20px;border-radius:6px;background:var(--vi)"></span>Axal VC</div>
+<span class="eye" style="padding:6px 8px 0">[Venture A]</span>
+<nav class="nav" aria-label="Main" style="display:flex;flex-direction:column;gap:2px"><a href="/studio">Studio</a><a href="{{ L.cal }}" aria-current="page">Spin-Out Lab</a><a href="/validate">Validate</a><a href="/build">Build</a><a href="/raise">Raise</a><a href="/grow">Grow</a><a href="/network">Network</a><a href="/research">Research</a></nav>
+</aside>
+<div style="display:flex;flex-direction:column;min-width:0">
+<header style="height:52px;flex:none;display:flex;align-items:center;justify-content:space-between;padding:0 30px;background:var(--card);border-bottom:1px solid var(--hair)">
+<label style="width:300px;height:34px;border:1px solid var(--hair2);border-radius:8px;display:flex;align-items:center;gap:8px;padding:0 10px;color:var(--mu)"><svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"></circle><path d="M20 20l-4-4"></path></svg><span class="sr">Search</span><input type="search" placeholder="Search Axal VC" style="border:0;background:transparent;color:var(--ink);font:500 12.5px 'Space Grotesk',sans-serif;width:100%"></label>
+<div style="display:flex;align-items:center;gap:10px"><button type="button" aria-label="Notifications, 2 unread" style="width:34px;height:34px;border-radius:9px;border:1px solid var(--hair2);background:var(--card);color:var(--ink);display:grid;place-items:center"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"></path><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"></path></svg></button><button type="button" aria-label="Account: [Founder A]" style="width:34px;height:34px;border-radius:50%;border:0;background:var(--lav);color:var(--vt);font:800 11px 'Roboto Mono',monospace">FA</button></div>
+</header>
+<main style="padding:20px 30px 28px;display:flex;flex-direction:column;gap:16px;min-width:0">
+<nav aria-label="Breadcrumb" style="font-size:12px;display:flex;gap:6px"><a href="{{ L.cal }}">Your 30-day pilot</a><span aria-hidden="true" class="mu">/</span><b>Review</b></nav>
+<div style="display:flex;flex-direction:column;gap:4px"><h1 style="font-size:24px;font-weight:800;letter-spacing:-.02em">Review · [Venture A]</h1><p class="mu">Check what each audience will see, then record your own decision. Nobody else’s decision changes yours.</p></div>
+<div style="display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:16px;align-items:start">
+
+<section class="card" aria-labelledby="ap" style="padding:16px 18px;display:flex;flex-direction:column;gap:12px">
+<div style="display:flex;justify-content:space-between;align-items:center;gap:10px"><h2 id="ap" style="font-size:15px;font-weight:800">Audience preview</h2><span class="mk">◇ sponsor scope · #10638</span></div>
+<div role="group" aria-label="Preview as" style="display:inline-flex;gap:2px;padding:3px;border-radius:9px;background:var(--raised);border:1px solid var(--hair);align-self:flex-start"><button type="button" aria-pressed="true" style="min-height:32px;padding:0 14px;border-radius:7px;border:1px solid var(--hair2);background:var(--card);color:var(--ink);font:700 12px 'Space Grotesk',sans-serif">Sponsor</button><button type="button" aria-pressed="false" style="min-height:32px;padding:0 14px;border-radius:7px;border:0;background:transparent;color:var(--mu);font:600 12px 'Space Grotesk',sans-serif">Mentor</button><button type="button" aria-pressed="false" style="min-height:32px;padding:0 14px;border-radius:7px;border:0;background:transparent;color:var(--mu);font:600 12px 'Space Grotesk',sans-serif">Reviewer</button></div>
+<p style="font-size:12.5px">As <b>[Sponsor S]</b> sees it: the 4 milestones you agreed on <span class="mo">[26 Feb]</span>, and nothing else.</p>
+<ol style="display:flex;flex-direction:column;border:1px solid var(--hair);border-radius:10px">
+<li style="display:grid;grid-template-columns:28px minmax(0,1fr) auto;gap:10px;align-items:center;padding:10px 12px;border-bottom:1px solid var(--hair)"><b class="mo">M1</b><span>[Hypothesis and stop criteria]</span><span class="tg ok"><span aria-hidden="true">✓</span>Met</span></li>
+<li style="display:grid;grid-template-columns:28px minmax(0,1fr) auto;gap:10px;align-items:center;padding:10px 12px;border-bottom:1px solid var(--hair)"><b class="mo">M2</b><span>[Interview summary · 12 calls]</span><span class="tg dn"><span aria-hidden="true">⊘</span>Limited</span></li>
+<li style="display:grid;grid-template-columns:28px minmax(0,1fr) auto;gap:10px;align-items:center;padding:10px 12px;border-bottom:1px solid var(--hair)"><b class="mo">M3</b><span>[Landing and pricing tests]</span><span class="tg am"><span aria-hidden="true">◷</span>Late item</span></li>
+<li style="display:grid;grid-template-columns:28px minmax(0,1fr) auto;gap:10px;align-items:center;padding:10px 12px"><b class="mo">M4</b><span>Review packet <span class="mo">v2</span></span><span class="tg v"><span aria-hidden="true">◐</span>Open</span></li>
+</ol>
+<div class="nt"><span aria-hidden="true" style="font-weight:800">⊘</span><div><b>Evidence limitation.</b> You did not share [raw interview notes]. The sponsor sees this sentence, not the notes, and reviews M2 from the summary only.</div></div>
+<div style="display:flex;flex-direction:column;gap:4px;font-size:12px"><span class="eye">Hidden from this audience</span><span class="mu">Mentor input · your budget notes · your decision until both are in · everything about [Venture B]</span></div>
+<a href="{{ L.spon }}" style="font-weight:700;font-size:12.5px">Open the sponsor’s full view</a>
+</section>
+
+<section id="dec" class="card" aria-labelledby="yd" style="padding:16px 18px;display:flex;flex-direction:column;gap:12px">
+<div style="display:flex;justify-content:space-between;align-items:center;gap:10px"><h2 id="yd" style="font-size:15px;font-weight:800">Your decision · review 2</h2><span class="mk">◇ verdict on a packet version · #10613</span></div>
+<p class="mu" style="font-size:12px">Review 1: <b style="color:var(--ink)">Advance</b>, recorded <span class="mo">[29 Mar 16:20]</span>. It stays on the record. Late evidence opened review 2, so you decide again on packet <span class="mo">v2</span>.</p>
+<fieldset style="border:0;margin:0;padding:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px"><legend class="eye" style="margin-bottom:6px">Outcome</legend>
+<label class="opt"><input type="radio" name="o" checked><span><b><span aria-hidden="true">→ </span>Advance</b><br><span class="mu" style="font-size:11.5px">Carry on with the same plan.</span></span></label>
+<label class="opt"><input type="radio" name="o"><span><b><span aria-hidden="true">⇄ </span>Change</b><br><span class="mu" style="font-size:11.5px">Carry on with a changed plan.</span></span></label>
+<label class="opt"><input type="radio" name="o"><span><b><span aria-hidden="true">‖ </span>Pause</b><br><span class="mu" style="font-size:11.5px">Stop work until a set date.</span></span></label>
+<label class="opt"><input type="radio" name="o"><span><b><span aria-hidden="true">■ </span>Stop</b><br><span class="mu" style="font-size:11.5px">End the venture. A valid outcome.</span></span></label>
+</fieldset>
+<div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px">
+<label class="fld">Budget you ask for<input value="[$5,000]"></label>
+<label class="fld">Next owner<select><option>[Founder A]</option></select></label>
+<label class="fld">By date<input value="[30 Apr]"></label>
+</div>
+<label class="fld">Why<textarea rows="2">[Pricing test shows teams pay at the second tier.]</textarea></label>
+<div class="nt"><span aria-hidden="true" style="font-weight:800">i</span><div>Recording this never incorporates, invests, graduates or spends. <span class="fq">⚑ Q2 · A</span> [Sponsor S] cannot see it until both of you have recorded review 2.</div></div>
+<div style="display:flex;gap:8px;justify-content:flex-end"><a class="btn" href="{{ L.cal }}">Cancel</a><a class="btn p" href="{{ L.spon }}">Record decision for review 2</a></div>
+</section>
+</div>
+</main>
+</div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["light","dark"],"default":"light"},"$preview":{"width":1440,"height":790}}'>
+class Component extends DCLogic {
+renderVals() {
+const d = this.props.theme === 'dark';
+const T = d
+? { bg: '#0b1220', card: '#111827', raised: '#1f2937', ink: '#e5e7eb', mu: '#a1a8b3', hair: '#374151', hair2: '#4b5563', vi: '#a78bfa', vt: '#c4b5fd', lav: 'rgba(167,139,250,.14)', lavE: 'rgba(167,139,250,.45)', pos: '#34d399', posBg: 'rgba(52,211,153,.1)', posE: 'rgba(52,211,153,.45)', neg: '#f87171', negBg: 'rgba(248,113,113,.1)', negE: 'rgba(248,113,113,.5)', amT: '#fcd34d', amBg: 'rgba(245,158,11,.12)', amE: 'rgba(245,158,11,.55)', pb: '#6d28d9' }
+: { bg: '#f4f3f7', card: '#ffffff', raised: '#f8f7fb', ink: '#18181b', mu: '#5f5a6b', hair: '#e7e5ee', hair2: '#cfcbd9', vi: '#7c3aed', vt: '#6d28d9', lav: '#f3effe', lavE: '#ddd2fb', pos: '#047857', posBg: '#ecfdf5', posE: '#a7f3d0', neg: '#b91c1c', negBg: '#fef2f2', negE: '#fecaca', amT: '#92400e', amBg: '#fffbeb', amE: '#e0a82e', pb: '#6d28d9' };
+const v = Object.keys(T).map(k => '--' + k + ':' + T[k]).join(';');
+const p = d ? 'D' : 'SLP';
+return { root: v + ';width:1440px;height:790px', L: { cal: d ? 'D01.dc.html' : 'Main.dc.html', spon: p + '04.dc.html' } };
+}
+}
+</script>
+</body>
+</html>

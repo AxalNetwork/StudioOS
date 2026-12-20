@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Phone 390 flow</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:var(--vt)}a:hover{color:var(--ink)}
+.r{font-family:'Space Grotesk',system-ui,sans-serif;color:var(--ink);background:var(--bg);font-size:14px;line-height:1.45;box-sizing:border-box;width:100%;height:100%;position:relative;overflow:hidden}.r *{box-sizing:border-box}
+.mo{font-family:'Roboto Mono',monospace;font-variant-numeric:tabular-nums}.mu{color:var(--mu)}.cap{font:700 11px 'Roboto Mono',monospace;letter-spacing:.06em;text-transform:uppercase;color:var(--mu)}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:44px;padding:0 14px;border-radius:10px;border:1px solid var(--hair2);background:var(--card);color:var(--ink);font:700 14px 'Space Grotesk',sans-serif;text-decoration:none;cursor:pointer;white-space:nowrap}.btn:hover{color:var(--ink)}.btn.p{background:#7c3aed;border-color:#7c3aed;color:#fff}.ib{width:44px;padding:0}
+.tg{display:inline-flex;align-items:center;gap:5px;padding:1px 8px;border-radius:999px;font-size:11.5px;font-weight:700;border:1px solid var(--hair2);white-space:nowrap;background:var(--raised);color:var(--ink)}
+.tg.ok{color:var(--pos);background:var(--posBg);border-color:var(--posE)}.tg.gp{color:var(--neg);background:var(--negBg);border:1.5px solid var(--neg)}.tg.am{color:var(--amT);background:var(--amBg);border-color:var(--amE)}.tg.nr{background:transparent;color:var(--mu);border:1.5px dashed var(--mu);font-style:italic}.tg.dn{border:1.5px solid var(--ink);background:var(--raised)}.tg.ns{border:1.5px solid var(--ink);border-radius:3px;background:var(--card)}.tg.pv{color:var(--vt);background:var(--lav);border-color:var(--lavE)}.btn.dg{background:var(--negBg);border-color:var(--negE);color:var(--neg)}
+.nt{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border-radius:10px;font-size:13px;border:1px solid var(--hair);background:var(--raised)}.nt .ic{width:20px;height:20px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-weight:800;font-size:11px;flex:none;border:1.5px solid currentColor}.nt.gr{background:var(--posBg);border-color:var(--posE);color:var(--pos)}
+.mk{font:700 10.5px 'Roboto Mono',monospace;color:var(--vt);border:1.5px dashed var(--vi);border-radius:6px;padding:1px 6px;white-space:nowrap}.q{font:700 10.5px 'Roboto Mono',monospace;color:var(--amT);background:var(--amBg);border:1.5px solid var(--amD);border-radius:6px;padding:1px 6px;white-space:nowrap}
+.ph{width:390px;height:844px;border:1px solid var(--hair2);border-radius:28px;overflow:hidden;background:var(--bg);position:relative;display:flex;flex-direction:column}
+.tb{height:52px;flex:none;display:flex;align-items:center;justify-content:space-between;padding:0 4px;background:var(--card);border-bottom:1px solid var(--hair)}.tb b{font-size:15px}
+.bd{padding:14px 16px 92px;display:flex;flex-direction:column;gap:12px}.cd{background:var(--card);border:1px solid var(--hair);border-radius:12px;padding:12px 14px;display:flex;flex-direction:column;gap:8px}
+.bar{position:absolute;left:0;right:0;bottom:0;padding:12px 16px 16px;background:var(--card);border-top:1px solid var(--hair);display:flex;gap:8px}.bar .btn{flex:1}
+.fl{display:flex;flex-direction:column;gap:4px}.fl label{font-size:12.5px;font-weight:700}.in{height:44px;border:1px solid var(--hair2);border-radius:9px;padding:0 12px;background:var(--card);color:var(--ink);font:500 14px 'Space Grotesk',sans-serif;width:100%}
+.opt{display:flex;gap:10px;align-items:center;min-height:44px;border:1px solid var(--hair2);border-radius:10px;padding:0 12px;background:var(--card)}.opt.on{border:2px solid #7c3aed;background:var(--lav)}
+.li{display:flex;justify-content:space-between;align-items:center;gap:8px;min-height:44px;border-bottom:1px solid var(--hair)}
+</style>
+</helmet>
+<div style="width:2620px;height:960px;overflow:hidden;position:relative">
+<div class="r" style="{{ tk }}">
+<div style="display:flex;gap:40px;padding:36px 40px">
+
+<div style="display:flex;flex-direction:column;gap:10px"><span class="cap">1 · Grow › Talent · the gap</span>
+<div id="p1" class="ph">
+<div class="tb"><button type="button" class="btn ib" style="border:0;background:none" aria-label="Open menu"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 6h16M4 12h16M4 18h16"></path></svg></button><b>Talent</b><button type="button" class="btn ib" style="border:0;background:none" aria-label="Open Eadwyn"><span style="width:28px;height:28px;border-radius:9px;background:#7c3aed;color:#fff;display:inline-flex;align-items:center;justify-content:center;font-weight:800;font-size:13px">E</span></button></div>
+<div class="bd">
+<nav aria-label="Grow sections" style="display:flex;gap:6px;overflow:hidden"><a class="tg" href="#p1" style="flex:none;min-height:44px;padding:0 10px;text-decoration:none">Distribution</a><a class="tg" href="#p1" aria-current="page" style="flex:none;min-height:44px;padding:0 10px;text-decoration:none;background:var(--lav);color:var(--vt);border:2px solid var(--vt);font-weight:800;box-shadow:inset 0 -3px 0 var(--vt)">Talent</a><a class="tg" href="#p1" style="flex:none;min-height:44px;padding:0 10px;text-decoration:none">Partnerships</a><button type="button" class="tg" aria-haspopup="menu" aria-expanded="false" aria-label="More Grow sections: Overview, Focus, Customers, Markets, Company" style="flex:none;min-height:44px;padding:0 10px;font:inherit;font-size:11.5px;font-weight:700;cursor:pointer">More<span aria-hidden="true">▾</span></button></nav>
+<div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px"><div class="cd" style="gap:2px"><span class="cap">Open roles</span><span style="display:flex;gap:6px;align-items:center"><b class="mo" style="font-size:20px">0</b><span class="tg"><span aria-hidden="true">0</span>Zero</span></span></div><div class="cd" style="gap:2px"><span class="cap">Offers out</span><span class="tg nr" style="align-self:flex-start;margin-top:4px"><span aria-hidden="true">○</span>Not recorded</span></div></div>
+<h1 style="margin:4px 0 0;font-size:17px;font-weight:800">Unmet delivery needs · [2]</h1>
+<div class="cd" style="border:1.5px solid #7c3aed"><div style="display:flex;justify-content:space-between;align-items:center"><b>[Security review]</b><span class="tg gp"><span aria-hidden="true">✕</span>Gap</span></div><span class="mu" style="font-size:13px">[Project Beacon] · <span class="tg nr"><span aria-hidden="true">○</span>Unassigned</span> · since <span class="mo" style="white-space:nowrap">[Gap date]</span></span>
+<a class="btn p" href="#p2">Staff this gap</a><div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px"><a class="btn" href="HG07.dc.html">Reassign…</a><a class="btn" href="HG07.dc.html">Defer…</a></div></div>
+<div class="cd"><div style="display:flex;justify-content:space-between;align-items:center"><b>[Customer onboarding]</b><span class="tg am"><span aria-hidden="true">◐</span>Thin</span></div><span class="mu" style="font-size:13px">[Project Beacon] · [Member B] covers part · since <span class="mo" style="white-space:nowrap">[Thin date]</span></span><button type="button" class="btn">Resolve</button></div>
+<div class="nt"><span class="ic" aria-hidden="true" style="color:var(--vt)">E</span><div><b>Eadwyn can suggest. A person decides.</b><div class="mu">No rejection, offer, public listing or grant comes from an AI suggestion.</div></div></div>
+<div class="nt"><span class="ic" aria-hidden="true">i</span><div class="mu">A declined or expired invitation puts the work back to Unassigned.</div></div>
+</div></div></div>
+
+<div style="display:flex;flex-direction:column;gap:10px"><span class="cap">2 · Role request · who fills it</span>
+<div id="p2" class="ph">
+<div class="tb"><a class="btn ib" href="#p1" style="border:0;background:none" aria-label="Back to Talent"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 18l-6-6 6-6"></path></svg></a><b>New role</b><button type="button" class="btn ib" style="border:0;background:none" aria-label="Open Eadwyn"><span style="width:28px;height:28px;border-radius:9px;background:#7c3aed;color:#fff;display:inline-flex;align-items:center;justify-content:center;font-weight:800;font-size:13px">E</span></button></div>
+<div class="bd" style="gap:11px">
+<h1 style="margin:0;font-size:17px;font-weight:800">Request a role for [Security review]</h1>
+<div class="fl"><label for="m1">Outcome</label><input id="m1" class="in" value="[Every release has a security review]"></div>
+<div class="fl"><span style="font-size:12.5px;font-weight:700">Required skills</span><span style="display:flex;gap:6px;flex-wrap:wrap"><span class="tg">[Threat modelling]</span><span class="tg">[Code review]</span><span class="tg">[Cloud access policy]</span></span></div>
+<div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px"><div class="fl"><label for="m2">Budget from</label><input id="m2" class="in mo" value="[Budget low]"></div><div class="fl"><label for="m3">Budget to</label><input id="m3" class="in mo" value="[Budget high]"></div><div class="fl"><label for="m4">Start</label><input id="m4" class="in mo" value="[Start date]"></div><div class="fl"><label for="m5">End</label><input id="m5" class="in mo" value="[End date]"></div></div>
+<fieldset style="border:0;margin:0;padding:0;display:flex;flex-direction:column;gap:6px"><legend style="font-size:12.5px;font-weight:700;margin-bottom:6px">Who fills it</legend>
+<label class="opt"><input type="radio" name="pk">Staff · an employee</label><label class="opt"><input type="radio" name="pk">Contractor</label><label class="opt on"><input type="radio" name="pk" checked=""><b>Time-limited advisor</b> <span aria-hidden="true">✓</span></label><label class="opt"><input type="radio" name="pk">AI assistance · needs a supervisor</label></fieldset>
+<span class="mu" style="font-size:12.5px">Rubric and approvers: [Approver A], [Approver B]. <span class="mk">◇ #10637</span></span>
+</div>
+<div class="bar"><a class="btn" href="#p1">Cancel</a><a class="btn p" href="#p3">Submit for approval</a></div>
+</div></div>
+
+<div style="display:flex;flex-direction:column;gap:10px"><span class="cap">3 · Skills comparison · decision</span>
+<div id="p3" class="ph">
+<div class="tb"><a class="btn ib" href="#p2" style="border:0;background:none" aria-label="Back to New role"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 18l-6-6 6-6"></path></svg></a><b>[Security review advisor]</b><button type="button" class="btn ib" style="border:0;background:none" aria-label="Open Eadwyn"><span style="width:28px;height:28px;border-radius:9px;background:#7c3aed;color:#fff;display:inline-flex;align-items:center;justify-content:center;font-weight:800;font-size:13px">E</span></button></div>
+<div class="bd" style="gap:10px">
+<span class="tg ok" style="align-self:flex-start"><span aria-hidden="true">✓</span>Request approved · [Approver A]</span>
+<div class="cd" style="border:1.5px solid #7c3aed"><div style="display:flex;justify-content:space-between"><b>[Candidate B]</b><span class="tg ok"><span aria-hidden="true">✓</span>Consent given</span></div>
+<div class="li" style="min-height:30px"><span>[Threat modelling] · must</span><span class="tg ok"><span aria-hidden="true">✓</span>Meets</span></div><div class="li" style="min-height:30px"><span>[Code review] · must</span><span class="tg ok"><span aria-hidden="true">✓</span>Meets</span></div><div class="li" style="min-height:30px;border:0"><span>[Cloud access policy]</span><span class="tg am"><span aria-hidden="true">◐</span>Partly</span></div></div>
+<div class="cd"><div style="display:flex;justify-content:space-between"><b>[Candidate A]</b><span class="tg ns"><span aria-hidden="true">□</span>Not selected</span></div><span class="mu" style="font-size:12.5px">By [Lead A] · restricted · <a href="#p6">private record</a></span></div>
+<div class="cd"><div style="display:flex;justify-content:space-between"><b>[Candidate C]</b><span class="tg nr"><span aria-hidden="true">○</span>Consent not recorded</span></div><span class="mu" style="font-size:12.5px">Not compared until consent.</span></div>
+<fieldset style="border:0;margin:0;padding:0;display:flex;flex-direction:column;gap:6px"><legend style="font-size:12.5px;font-weight:700;margin-bottom:6px">Your decision on [Candidate B]</legend><label class="opt on"><input type="radio" name="pd" checked=""><b>Invite to the role</b></label><label class="opt"><input type="radio" name="pd">Not selected</label><label class="opt"><input type="radio" name="pd">Hold for now</label></fieldset>
+<span class="mu" style="font-size:12.5px">Eadwyn ranked [Candidate B] first. A suggestion only.</span>
+</div>
+<div class="bar"><a class="btn p" href="#p4">Record and ask for approval</a></div>
+</div></div>
+
+<div style="display:flex;flex-direction:column;gap:10px"><span class="cap">4 · One invitation · expiry</span>
+<div id="p4" class="ph">
+<div class="tb"><a class="btn ib" href="#p3" style="border:0;background:none" aria-label="Back to [Security review advisor]"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 18l-6-6 6-6"></path></svg></a><b>Team · Hiring</b><button type="button" class="btn ib" style="border:0;background:none" aria-label="Open Eadwyn"><span style="width:28px;height:28px;border-radius:9px;background:#7c3aed;color:#fff;display:inline-flex;align-items:center;justify-content:center;font-weight:800;font-size:13px">E</span></button></div>
+<div class="bd">
+<div role="status" class="nt gr"><span class="ic" aria-hidden="true">✓</span><div><b>Two approvals, one invitation.</b><div>Nothing was sent twice.</div></div></div>
+<div class="cd"><b>Approvals</b><div class="li"><span>[Approver A]</span><span class="tg ok"><span aria-hidden="true">✓</span>Approved</span></div><div class="li" style="border:0"><span>[Approver B]</span><span class="tg ok"><span aria-hidden="true">✓</span>Approved</span></div></div>
+<div class="cd"><div style="display:flex;justify-content:space-between;align-items:center"><b>To [Candidate B]</b><span class="tg am"><span aria-hidden="true">◐</span>Pending</span></div><span style="font-size:13px">[Security review advisor] on [Project Beacon] only · limited access</span><span style="font-size:13px;display:flex;gap:6px;align-items:center;flex-wrap:wrap">Expires <b class="mo">[Expiry date]</b><span class="tg"><span aria-hidden="true">◷</span>[Days left] days left</span><span class="q">⚑ 2</span></span></div>
+<div class="cd"><b>If [Candidate B]…</b><span style="font-size:13px"><b>Accepts:</b> joins as an advisor, onboarding starts. <a href="#p5" style="font-weight:700">When [Candidate B] accepts: see onboarding</a></span><span style="font-size:13px"><b>Declines:</b> [Security review] is unassigned again.</span><span style="font-size:13px"><b>Does not answer:</b> it expires, work stays unassigned.</span><a href="HG07.dc.html" style="font-size:13px;font-weight:700">See declined and expired</a></div>
+<div class="cd" style="gap:2px"><b>Private application</b><span class="mu" style="font-size:13px">Kept apart from the roster. <a href="#p6" style="font-weight:700">Open the private applicant view</a></span></div>
+<span class="mk" style="align-self:flex-start">◇ #10637 · one invitation per role</span>
+</div>
+<div class="bar"><button type="button" class="btn">Withdraw invitation</button></div>
+</div></div>
+
+<div style="display:flex;flex-direction:column;gap:10px"><span class="cap">5 · Build › Team · onboarding</span>
+<div id="p5" class="ph">
+<div class="tb"><a class="btn ib" href="#p4" style="border:0;background:none" aria-label="Back to Team · Hiring"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 18l-6-6 6-6"></path></svg></a><b>[Candidate B]</b><button type="button" class="btn ib" style="border:0;background:none" aria-label="Open Eadwyn"><span style="width:28px;height:28px;border-radius:9px;background:#7c3aed;color:#fff;display:inline-flex;align-items:center;justify-content:center;font-weight:800;font-size:13px">E</span></button></div>
+<div class="bd" style="gap:10px">
+<div role="status" class="nt gr"><span class="ic" aria-hidden="true">✓</span><div><b>[Candidate B] accepted on [Accepted date].</b><div>[Security review] is covered. Only this role and project opened.</div></div></div>
+<div class="cd" style="gap:2px"><div style="display:flex;justify-content:space-between;align-items:center"><b>Roster</b><span class="tg">limited access</span></div><span style="font-size:13px">Advisor · [Security review advisor] · [Project Beacon]</span><span class="mo mu" style="font-size:12px">[Start date] – [End date]</span></div>
+<div class="cd" style="gap:0"><div style="display:flex;justify-content:space-between;padding-bottom:4px"><b>Onboarding</b><span class="mo mu" style="font-size:12px">[1] of [3]</span></div>
+<div class="li"><label style="display:flex;gap:10px;align-items:center;min-height:44px;flex:1"><input type="checkbox" checked="" style="width:20px;height:20px">[Sign the advisor agreement]</label></div><div class="li"><label style="display:flex;gap:10px;align-items:center;min-height:44px;flex:1"><input type="checkbox" style="width:20px;height:20px">[Read the security brief]</label></div><div class="li" style="border:0"><label style="display:flex;gap:10px;align-items:center;min-height:44px;flex:1"><input type="checkbox" style="width:20px;height:20px">[First release review]</label></div></div>
+<div class="cd" style="gap:0"><div style="display:flex;justify-content:space-between;padding-bottom:4px"><b>Permission review</b><span class="mo mu" style="font-size:12px">Due [Review date]</span></div><div class="li"><span>[Project Beacon] · this role</span><span class="tg ok"><span aria-hidden="true">✓</span>Granted</span></div><div class="li"><span>Other projects</span><span class="tg dn"><span aria-hidden="true">⊘</span>No access</span></div><div class="li" style="border:0"><span>Team settings</span><span class="tg dn"><span aria-hidden="true">⊘</span>No access</span></div></div>
+<div class="cd"><b>Ends <span class="mo">[End date]</span></b><span style="font-size:13px">Handoff to [Member B]. History stays; every permission is removed; status becomes Offboarded.</span></div>
+</div>
+<div class="bar"><button type="button" class="btn p">Complete the access review</button></div>
+</div></div>
+
+<div style="display:flex;flex-direction:column;gap:10px"><span class="cap">6 · Applicants · private</span>
+<div id="p6" class="ph">
+<div class="tb"><a class="btn ib" href="#p3" style="border:0;background:none" aria-label="Back to [Security review advisor]"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 18l-6-6 6-6"></path></svg></a><b>Applicants</b><button type="button" class="btn ib" style="border:0;background:none" aria-label="Open Eadwyn"><span style="width:28px;height:28px;border-radius:9px;background:#7c3aed;color:#fff;display:inline-flex;align-items:center;justify-content:center;font-weight:800;font-size:13px">E</span></button></div>
+<div class="bd" style="gap:10px">
+<h1 style="margin:0;font-size:17px;font-weight:800">Applicants · [Security review advisor]</h1>
+<span style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span class="tg pv"><svg aria-hidden="true" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><rect x="5" y="11" width="14" height="10" rx="2"></rect><path d="M8 11V7a4 4 0 0 1 8 0v4"></path></svg>Private</span><span class="mu" style="font-size:12.5px">Kept apart from the roster.</span></span>
+<div class="cd" style="gap:0"><b style="padding-bottom:4px">Applications · [3]</b>
+<a href="#p6" aria-current="true" class="li" style="display:flex;justify-content:space-between;align-items:center;gap:8px;min-height:44px;text-decoration:none;color:var(--ink);background:var(--lav);margin:0 -8px;padding:0 8px;border-radius:8px"><b>[Candidate A]</b><span class="tg ns"><span aria-hidden="true">□</span>Not selected · restricted</span></a>
+<a href="#p4" class="li" style="display:flex;justify-content:space-between;align-items:center;gap:8px;min-height:44px;text-decoration:none;color:var(--ink)"><b>[Candidate B]</b><span class="tg am"><span aria-hidden="true">◐</span>Invited</span></a>
+<a href="#p3" class="li" style="display:flex;justify-content:space-between;align-items:center;gap:8px;min-height:44px;text-decoration:none;color:var(--ink);border:0"><b>[Candidate C]</b><span class="tg nr"><span aria-hidden="true">○</span>Consent not recorded</span></a></div>
+<div class="cd"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><b>[Candidate A]</b><span class="mo mu" style="font-size:12px">Applied [Applied date A]</span></div>
+<div class="nt"><span class="ic" aria-hidden="true">⊘</span><div><b>Restricted since <span class="mo" style="white-space:nowrap">[Decision A time]</span></b><div class="mu">After a Not selected decision only [Lead A] can open this record.</div></div></div>
+<span class="mu" style="font-size:12.5px">Decided by [Lead A], a person. Nothing was sent automatically.</span></div>
+<div class="cd"><b>Deletion</b><span style="font-size:13px">This application is deleted on <b class="mo" style="white-space:nowrap">[Deletion date]</b> <span class="q">⚑ 3</span></span><span class="mu" style="font-size:12.5px">The decision line stays, without the application’s content.</span><span class="mk" style="align-self:flex-start">◇ #5510 · retention period</span></div>
+</div>
+<div class="bar"><button type="button" class="btn dg">Delete the application now</button></div>
+</div></div>
+
+</div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"dark":{"editor":"boolean","default":false},"$preview":{"width":2620,"height":960}}'>
+class Component extends DCLogic {
+renderVals() {
+const L = '--bg:#f4f3f7;--card:#ffffff;--raised:#f8f7fb;--ink:#18181b;--mu:#5f5a6b;--hair:#ececf1;--hair2:#d6d3df;--vi:#7c3aed;--vt:#6d28d9;--lav:#f4f0fe;--lavE:#ddd2fb;--pos:#047857;--posBg:#ecfdf5;--posE:#a7f3d0;--neg:#b91c1c;--negBg:#fef2f2;--negE:#fecaca;--amT:#92400e;--amBg:#fffbeb;--amE:#fcd34d;--amD:#d97706;--skel:#ececf1';
+const D = '--bg:#121117;--card:#1b1a22;--raised:#22212b;--ink:#f4f3f7;--mu:#aaa4b6;--hair:#2e2c38;--hair2:#3d3a49;--vi:#a78bfa;--vt:#c4b5fd;--lav:#2a2440;--lavE:#4c3d80;--pos:#34d399;--posBg:#0f2a22;--posE:#1f5c47;--neg:#f87171;--negBg:#2e1416;--negE:#6b2a2e;--amT:#fbbf24;--amBg:#2b2210;--amE:#7a5a14;--amD:#f59e0b;--skel:#2e2c38';
+return { tk: this.props.dark === true ? D : L };
+}
+}
+</script>
+</body>
+</html>
