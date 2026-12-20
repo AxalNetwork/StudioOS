@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>RST-43 · Keyboard and data contracts</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#6d28d9;text-decoration:none}a:hover{text-decoration:underline}
+.card{background:var(--card);border:1px solid var(--hair);border-radius:12px;padding:16px 18px;display:flex;flex-direction:column;gap:10px}
+.eye{font:700 10.5px 'Roboto Mono',monospace;letter-spacing:.08em;text-transform:uppercase;color:var(--mu)}
+.mono{font-family:'Roboto Mono',monospace}.mu{color:var(--mu)}
+ol{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:5px;font-size:12.5px}
+.tb{width:100%;border-collapse:collapse;font-size:12px}.tb th{text-align:left;font:700 10.5px 'Roboto Mono',monospace;letter-spacing:.08em;text-transform:uppercase;color:var(--mu);padding:0 8px 8px;border-bottom:1px solid var(--hair)}.tb td{padding:8px;border-bottom:1px solid var(--hair);vertical-align:top}
+.lr{border:1.5px dashed #7c3aed;border-radius:8px;padding:8px 10px;font-size:12px}
+.mk{font:700 10.5px 'Roboto Mono',monospace;color:var(--vt);border:1.5px dashed #7c3aed;border-radius:6px;padding:1px 6px;white-space:nowrap}
+</style>
+</helmet>
+<div style="--bg:#f4f3f7;--card:#ffffff;--ink:#18181b;--mu:#625d6b;--hair:#ececf1;--hair2:#d6d3df;--vi:#7c3aed;--vt:#6d28d9;width:1440px;height:1000px;overflow:hidden;background:var(--bg);color:var(--ink);font-family:'Space Grotesk',system-ui,sans-serif;line-height:1.45;padding:30px;box-sizing:border-box;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr);gap:24px;align-content:start">
+<div style="display:flex;flex-direction:column;gap:16px">
+<h1 style="margin:0;font-size:22px;font-weight:800">Keyboard and screen reader</h1>
+<section class="card" aria-labelledby="fo"><h2 id="fo" style="margin:0;font-size:14px;font-weight:800">Focus order on RST-36</h2>
+<ol><li>Skip to the packet (shown on focus) jumps past the sidebar, search and account menu to the breadcrumb</li><li>Compare with version [3], then What [Founder A] will see</li><li>The question, the evidence table (row by row), assumptions, open questions</li><li>Rubric checkboxes, in order</li><li>Accept, Return one item, Decline</li><li>Where this stands (read only, one list)</li><li>Open Eadwyn, last</li></ol></section>
+<section class="card" aria-labelledby="f7"><h2 id="f7" style="margin:0;font-size:14px;font-weight:800">Focus order on RST-37 and RST-38</h2>
+<ol><li>RST-37: Compare with, then the two versions row by row, then the Return one item panel: item radios, Reason, Next owner, Cancel, Return [Fund B]</li><li>RST-38: the returned item, Your notes, The loop so far, Save draft, Freeze version [5] and send, then the recipient preview top to bottom</li></ol></section>
+<section class="card" aria-labelledby="kb"><h2 id="kb" style="margin:0;font-size:14px;font-weight:800">Keyboard</h2>
+<ol><li>Return one item opens a dialog; focus goes to the first item. Escape closes it and returns focus to Return one item.</li><li>Arrow keys move between items in the radio group.</li><li>Enter on Accept records the decision; focus moves to the receipt.</li><li>A disabled action stays focusable and reads its reason.</li><li>On phone (RST-41) each step is one screen: focus starts on its heading; Back returns to the step before with its choices kept.</li></ol></section>
+<section class="card" aria-labelledby="sr"><h2 id="sr" style="margin:0;font-size:14px;font-weight:800">What the live region says</h2>
+<div class="lr"><span class="eye">aria-live=polite</span><br>"Accepted version [5]. Receipt [RCPT-0000]."</div>
+<div class="lr"><span class="eye">aria-live=polite</span><br>"[Fund B] returned to [Analyst P]. The rest of the packet keeps its place."</div>
+<div class="lr"><span class="eye">role=alert</span><br>"Version [5] is newer. Your decision on [4] was not applied."</div></section>
+</div>
+<div style="display:flex;flex-direction:column;gap:16px">
+<h1 style="margin:0;font-size:22px;font-weight:800">Missing data contracts</h1>
+<p class="mu" style="margin:0;font-size:12.5px">What the boards read that the Worker does not serve yet. Each is marked ◇ on the boards. Depends on #10611.</p>
+<section class="card" aria-label="Missing data contracts" style="padding:16px 8px 6px">
+<table class="tb"><thead><tr><th scope="col">Field</th><th scope="col" style="white-space:nowrap">Where it shows</th><th scope="col">Needs</th></tr></thead><tbody>
+<tr><td class="mono"><span class="mk">◇</span> packet.version, frozen_at</td><td style="white-space:nowrap">RST-36/42, RST-37/44</td><td>D1 relation for packet version</td></tr>
+<tr><td class="mono"><span class="mk">◇</span> packet.recipient, purpose</td><td style="white-space:nowrap">RST-36/42, RST-38/45</td><td>Audience and purpose on the packet</td></tr>
+<tr><td class="mono"><span class="mk">◇</span> packet.reviewer, rubric</td><td style="white-space:nowrap">RST-36/42, RST-41</td><td>Named reviewer and rubric</td></tr>
+<tr><td class="mono"><span class="mk">◇</span> sources[].read_at</td><td style="white-space:nowrap">RST-36/42, RST-38/45, RST-41</td><td>Dated source references</td></tr>
+<tr><td class="mono"><span class="mk">◇</span> decision {kind, version, by, at}</td><td style="white-space:nowrap">RST-36/42, RST-39/46</td><td>Bound to version; refused if stale or reassigned</td></tr>
+<tr><td class="mono"><span class="mk">◇</span> decision.receipt_id</td><td style="white-space:nowrap">RST-39/46, RST-40, RST-41</td><td>Idempotent: a replay returns the same receipt</td></tr>
+<tr><td class="mono"><span class="mk">◇</span> return {item, reason, next_owner}</td><td style="white-space:nowrap">RST-37/44, RST-38/45, RST-41</td><td>One item per return</td></tr>
+<tr><td class="mono"><span class="mk">◇</span> stages: work, verdict, buyer, payment, investment</td><td style="white-space:nowrap">RST-36/42, RST-39/46, RST-41</td><td>Five separate records</td></tr>
+<tr><td class="mono"><span class="mk">◇</span> rendition.recipient (R2)</td><td style="white-space:nowrap">RST-38/45, RST-41</td><td>Audience-scoped copy without producer notes</td></tr>
+<tr><td class="mono"><span class="mk">◇</span> elapsed_work, reopened_from</td><td style="white-space:nowrap">RST-38/45, RST-40, RST-41</td><td>Kept across reopen</td></tr>
+<tr><td class="mono"><span class="mk">◇</span> access re-check on read</td><td style="white-space:nowrap">RST-40</td><td>Permission change blocks the next read or download</td></tr>
+<tr><td class="mono"><span class="mk">◇</span> eadwyn task detail view</td><td style="white-space:nowrap">RST-39/46, RST-41</td><td>A task-detail panel in Eadwyn's Tasks tab; it shows the receipt and cannot decide</td></tr>
+</tbody></table></section>
+<p class="mu" style="margin:0;font-size:12px">Reuses today's report versions and verdicts (RST-26, RST-27). Every name and figure here is fictional.</p>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1000}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Decision versions states, phone</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:var(--vt,#6d28d9);text-decoration:none}a:hover{color:var(--vt,#5b21b6);text-decoration:underline}
+*{box-sizing:border-box}
+h1,h2,h3,p,ol,ul,dl,dd,blockquote{margin:0;padding:0}
+ol,ul{list-style:none}
+button{font-family:inherit;cursor:pointer}
+:focus-visible{outline:2px solid var(--ring,#7c3aed);outline-offset:2px}
+</style>
+</helmet>
+<div style="{{ root }}">
+<header style="height:56px;display:flex;align-items:center;justify-content:space-between;padding:0 4px;border-bottom:1px solid var(--hair);background:var(--card)"><a href="https://axal.vc/deals/commit" aria-label="Back to Commit" style="display:grid;place-items:center;width:44px;height:44px;color:var(--ink);font:700 22px var(--sg)">‹</a><b style="font-size:15px">Decision · states</b><button type="button" aria-label="Open Eadwyn: ask about this decision" style="display:grid;place-items:center;width:44px;height:44px;border:0;background:transparent;padding:0"><span style="display:grid;place-items:center;width:28px;height:28px;border-radius:9px;background:#7c3aed;color:#fff;font-weight:800;font-size:13px">E</span></button></header>
+<main style="padding:16px;display:flex;flex-direction:column;gap:12px">
+<h1 style="font-size:20px;font-weight:800;letter-spacing:-.02em">[Acme Robotics] · Seed</h1>
+<section aria-labelledby="q1" style="background:var(--card);border:1px solid var(--hair);border-radius:12px;padding:14px;display:flex;flex-direction:column;gap:8px"><span style="font:700 10px var(--mo);letter-spacing:.07em;text-transform:uppercase;color:var(--mu)">Loading</span><h2 id="q1" style="font-size:15px;font-weight:800">Revision history</h2><p role="status" style="font-size:12.5px;color:var(--mu)">Reading the revision history…</p><span aria-hidden="true" style="display:block;height:12px;width:80%;border-radius:6px;background:var(--skel)"></span><span aria-hidden="true" style="display:block;height:12px;width:60%;border-radius:6px;background:var(--skel)"></span></section>
+<section aria-labelledby="q2" style="background:var(--card);border:1px solid var(--hair);border-radius:12px;padding:14px;display:flex;flex-direction:column;gap:8px"><span style="font:700 10px var(--mo);letter-spacing:.07em;text-transform:uppercase;color:var(--mu)">Empty · never amended · author</span><h2 id="q2" style="font-size:15px;font-weight:800">Revision history</h2><p style="font-size:12.5px"><b style="font-family:var(--mo)">1</b> version. Decided Invest on 14 Nov; not amended.</p><a href="{{ L.amend }}" style="display:flex;align-items:center;justify-content:center;min-height:44px;border-radius:9px;border:1px solid var(--hair2);color:var(--ink);font:700 13px var(--sg)">Amend decision…</a></section>
+<section aria-labelledby="q3" style="background:var(--card);border:1px solid var(--hair);border-radius:12px;padding:14px;display:flex;flex-direction:column;gap:8px"><span style="font:700 10px var(--mo);letter-spacing:.07em;text-transform:uppercase;color:var(--mu)">Unavailable</span><span style="align-self:flex-start;display:inline-flex;gap:5px;padding:1px 9px;border-radius:6px;border:1.5px dashed var(--neg);color:var(--neg);font:700 11.5px var(--sg)"><span aria-hidden="true">!</span>Unavailable</span><p id="q3" role="alert" style="font-size:12.5px;line-height:1.5">The revision history could not be read. Nothing is known either way.</p><button type="button" style="min-height:44px;border-radius:9px;border:1px solid var(--hair2);background:var(--card);color:var(--ink);font:700 13px var(--sg)"><span aria-hidden="true">↻</span> Try again</button></section>
+<section aria-labelledby="q4" style="background:var(--card);border:1px solid var(--hair);border-radius:12px;padding:14px;display:flex;flex-direction:column;gap:8px"><span style="font:700 10px var(--mo);letter-spacing:.07em;text-transform:uppercase;color:var(--mu)">Denied · [Name B]</span><span style="align-self:flex-start;display:inline-flex;gap:5px;padding:1px 9px;border-radius:6px;border:1.5px solid var(--ink);font:700 11.5px var(--sg)"><span aria-hidden="true">⊘</span>Refused</span><p id="q4" style="font-size:12.5px;line-height:1.5">Only the person who opened this record, or an Admin, can amend it. You can read every version and its ballots.</p></section>
+<section aria-labelledby="q5" style="background:var(--card);border:1px solid var(--hair);border-radius:12px;padding:14px;display:flex;flex-direction:column;gap:8px"><span style="font:700 10px var(--mo);letter-spacing:.07em;text-transform:uppercase;color:var(--mu)">Amend sheet · reason empty</span><label id="q5" for="q5r" style="font-size:12.5px;font-weight:700">Reason for amending <span style="font-weight:500;color:var(--mu)">· required</span></label><textarea id="q5r" rows="2" aria-required="true" aria-invalid="true" aria-describedby="q5e" style="width:100%;padding:9px 11px;border:1.5px solid var(--neg);border-radius:9px;background:var(--card);color:var(--ink);font:500 14px var(--sg);resize:none"></textarea><button type="button" aria-disabled="true" aria-describedby="q5e" style="min-height:48px;border-radius:10px;border:1.5px dashed var(--hair2);background:var(--raised);color:var(--mu);font:700 13px var(--sg);cursor:default">Amend decision</button><span id="q5e" style="display:inline-flex;gap:6px;align-items:center;font:600 12.5px var(--sg);color:var(--neg)"><span aria-hidden="true" style="display:inline-grid;place-items:center;width:16px;height:16px;border-radius:999px;background:var(--neg);color:var(--card);font-size:10px">!</span>Write the reason to amend.</span></section>
+<section aria-labelledby="q6" style="background:var(--card);border:1px solid var(--hair);border-radius:12px;padding:14px;display:flex;flex-direction:column;gap:8px"><span style="font:700 10px var(--mo);letter-spacing:.07em;text-transform:uppercase;color:var(--mu)">Refused by the platform · save failed</span><div id="q6" role="alert" style="display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border-radius:10px;background:var(--negBg);border:1px solid var(--negE);font-size:12.5px;line-height:1.5"><span aria-hidden="true" style="font-weight:800;color:var(--neg)">✕</span><span>An amendment needs a reason. Nothing was changed. <span style="font:700 10px var(--mo);color:var(--vt)">◇ CODE · #10465</span></span></div><div role="alert" style="display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border-radius:10px;background:var(--raised);border:1.5px dashed var(--neg);font-size:12.5px;line-height:1.5"><span aria-hidden="true" style="font-weight:800;color:var(--neg)">!</span><span>The amendment was not saved. Your reason is kept.</span></div><button type="button" style="min-height:44px;border-radius:9px;border:1px solid var(--hair2);background:var(--card);color:var(--ink);font:700 13px var(--sg)"><span aria-hidden="true">↻</span> Try again</button></section>
+<section aria-labelledby="q7" style="background:var(--card);border:1px solid var(--hair);border-radius:12px;padding:14px;display:flex;flex-direction:column;gap:8px"><span style="font:700 10px var(--mo);letter-spacing:.07em;text-transform:uppercase;color:var(--mu)">Later meetings · zero and unavailable</span><h2 id="q7" style="font-size:15px;font-weight:800">Later meetings for this deal</h2><p style="font-size:12.5px"><b style="font-family:var(--mo)">0</b> later meetings for this deal.</p><p style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:12.5px;padding-top:8px;border-top:1px solid var(--hair)"><span style="display:inline-flex;gap:5px;padding:1px 9px;border-radius:6px;border:1.5px dashed var(--neg);color:var(--neg);font:700 11.5px var(--sg)"><span aria-hidden="true">!</span>Unavailable</span>The deal’s meetings could not be read.</p><button type="button" style="min-height:44px;border-radius:9px;border:1px solid var(--hair2);background:var(--card);color:var(--ink);font:700 13px var(--sg)"><span aria-hidden="true">↻</span> Try again</button></section>
+<div style="display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:52px;padding:0 14px;border-radius:12px;border:1px solid var(--hair);background:var(--card);color:var(--ink);font-size:13px"><b>Meeting</b><span style="display:inline-flex;align-items:center;gap:5px;padding:1px 9px;border-radius:6px;border:1.5px solid var(--hair2);border-right-style:dashed;font:700 11.5px var(--sg)"><svg aria-hidden="true" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M9 17H7A5 5 0 0 1 7 7h2"></path><path d="M15 7h2a5 5 0 0 1 4 8"></path><path d="M3 3l18 18"></path></svg>Not linked</span></div>
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["light","dark"],"default":"light"},"$preview":{"width":390,"height":1500}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const dk = this.props.theme === 'dark';
+    const base = "position:relative;overflow:hidden;font-family:var(--sg);background:var(--bg);color:var(--ink);font-size:13px;line-height:1.45;font-variant-numeric:tabular-nums;-webkit-font-smoothing:antialiased;--sg:'Space Grotesk',system-ui,sans-serif;--mo:'Roboto Mono',ui-monospace,monospace;";
+    const lt = '--bg:#f4f3f7;--card:#ffffff;--raised:#f8f7fb;--ink:#18181b;--mu:#6b6577;--hair:#ececf1;--hair2:#d6d3df;--vt:#6d28d9;--lav:#f4f0fe;--lavE:#ddd2fb;--pos:#047857;--posBg:#ecfdf5;--posE:#a7f3d0;--neg:#b91c1c;--negBg:#fef2f2;--negE:#fecaca;--amT:#92400e;--amBg:#fffbeb;--amE:#fcd34d;--dim:rgba(24,24,27,.42);--skel:#e4e2ea;';
+    const dt = '--bg:#0b1220;--card:#111827;--raised:#1f2937;--ink:#e5e7eb;--mu:#9ca3af;--hair:#374151;--hair2:#4b5563;--vt:#c4b5fd;--lav:rgba(167,139,250,.14);--lavE:rgba(167,139,250,.45);--pos:#34d399;--posBg:rgba(52,211,153,.1);--posE:rgba(52,211,153,.4);--neg:#f87171;--negBg:rgba(248,113,113,.1);--negE:rgba(248,113,113,.45);--amT:#fcd34d;--amBg:rgba(245,158,11,.1);--amE:rgba(245,158,11,.5);--dim:rgba(3,7,18,.66);--skel:#273244;--ring:#a78bfa;color-scheme:dark;';
+    const s = dk ? '-dark' : '';
+    return {
+      root: 'width:390px;height:1500px;' + base + (dk ? dt : lt),
+      L: { amend: 'ICP02' + s + '.dc.html', older: 'ICP05' + s + '.dc.html' }
+    };
+  }
+}
+</script>
+</body>
+</html>

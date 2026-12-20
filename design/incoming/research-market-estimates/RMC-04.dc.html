@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Four distinct results in report and export</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:var(--vt)}a:hover{color:var(--ink)}
+.r{font-family:'Space Grotesk',system-ui,sans-serif;color:var(--ink);background:var(--bg);font-size:13px;line-height:1.45;box-sizing:border-box}.r *{box-sizing:border-box}
+.mo{font-family:'Roboto Mono',monospace;font-variant-numeric:tabular-nums}.mu{color:var(--mu)}
+.eye{font-family:'Roboto Mono',monospace;font-size:10.5px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--mu)}
+.tg{display:inline-flex;align-items:center;gap:5px;padding:1px 8px;border-radius:999px;font-size:11px;font-weight:700;border:1px solid;white-space:nowrap}
+.tg.zr{color:var(--ink);border:1.5px solid var(--ink);background:var(--card)}.tg.nr{color:var(--mu);border:1.5px dotted var(--hair2);font-style:italic}.tg.wd{color:var(--neg);border:3px double var(--neg);background:var(--negBg)}.tg.nc{color:var(--ink);background:var(--raised);border:1.5px dotted var(--ink);border-radius:6px}
+.card{background:var(--card);border:1px solid var(--hair);border-radius:12px;padding:14px 16px;display:flex;flex-direction:column;gap:10px}
+.rep{border:1px solid var(--hair);border-radius:8px;padding:10px 12px;background:var(--raised);flex:1}
+.csv{font-family:'Roboto Mono',monospace;font-size:11px;background:#18181b;color:#f4f3f7;border-radius:8px;padding:8px 10px;white-space:pre-wrap}
+.mk{font-family:'Roboto Mono',monospace;font-size:10.5px;font-weight:700;color:var(--vt);border:1.5px dashed #7c3aed;border-radius:6px;padding:1px 6px}
+</style>
+</helmet>
+<div class="r" style="--bg:#f4f3f7;--card:#ffffff;--raised:#f8f7fb;--ink:#18181b;--mu:#6b6577;--hair:#ececf1;--hair2:#d6d3df;--vt:#6d28d9;--neg:#b91c1c;--negBg:#fef2f2;width:1240px;height:580px;overflow:hidden;padding:40px;display:flex;flex-direction:column;gap:16px">
+<div style="display:flex;justify-content:space-between;align-items:flex-end;gap:16px"><div><span class="eye">Report rendition [R2] and CSV export</span><h1 style="margin:4px 0 0;font-size:22px;font-weight:800">Four results that never look alike</h1></div><span class="mk">◇ #10626 · result kind in report and export</span></div>
+<div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px">
+<section class="card" aria-labelledby="z"><div style="display:flex;gap:8px;align-items:center"><span class="tg zr"><span aria-hidden="true">0</span>Zero</span><h2 id="z" style="margin:0;font-size:14px;font-weight:800">A measured zero</h2></div>
+<div class="rep">Accounts in [Region C]: <b class="mo">0</b> accounts · [Registry R1], read [date]. The source counted and found none.</div>
+<div class="csv">metric,value,result,source,read_on
+accounts,0,zero,[Registry R1],[date]</div></section>
+<section class="card" aria-labelledby="n"><div style="display:flex;gap:8px;align-items:center"><span class="tg nr"><span aria-hidden="true">○</span>Not recorded</span><h2 id="n" style="margin:0;font-size:14px;font-weight:800">Missing: nothing was recorded</h2></div>
+<div class="rep">Top-down total for [FY2026]: <i>Not recorded</i>. No edition covers this period; nothing is shown in its place.</div>
+<div class="csv">metric,value,result,source,read_on
+topdown_total,,not_recorded,,</div></section>
+<section class="card" aria-labelledby="w"><div style="display:flex;gap:8px;align-items:center"><span class="tg wd"><span aria-hidden="true">⊖</span>Withdrawn</span><h2 id="w" style="margin:0;font-size:14px;font-weight:800">Withdrawn by its source</h2></div>
+<div class="rep">Adoption from [Survey S9]: <b>Withdrawn</b> on [date] by its publisher. The value is not used, and the scenario that cited it is marked for review (#10614).</div>
+<div class="csv">metric,value,result,source,read_on
+adoption,,withdrawn,[Survey S9],[date]</div></section>
+<section class="card" aria-labelledby="p"><div style="display:flex;gap:8px;align-items:center"><span class="tg nc"><span aria-hidden="true">∅</span>No comparable peers</span><h2 id="p" style="margin:0;font-size:14px;font-weight:800">Peers tracked, none comparable</h2></div>
+<div class="rep">Gross margin benchmark: <b>No comparable peers.</b> [6] tracked, 0 compared (vintage [3], basis [2], currency [1]). No median is shown.</div>
+<div class="csv">metric,value,result,tracked,compared
+gross_margin,,no_comparable_peers,[6],0</div></section>
+</div>
+<p class="mu" style="margin:0;font-size:12px">Each result has its own word, glyph and border: Zero solid, Not recorded a dotted pill in italic (as on every StudioOS surface, D5129), Withdrawn double, No comparable peers ∅ in a dotted ink square. A single peer left out of a comparison keeps its own ⋯ Not compared tag with a heavy left rule. Each has its own value in the export’s result column, and an empty cell never stands for zero.</p>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1240,"height":580}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

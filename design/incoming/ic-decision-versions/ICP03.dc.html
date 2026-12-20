@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Decision version 1 closed, phone</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:var(--vt,#6d28d9);text-decoration:none}a:hover{color:var(--vt,#5b21b6);text-decoration:underline}
+*{box-sizing:border-box}
+h1,h2,h3,p,ol,ul,dl,dd,blockquote{margin:0;padding:0}
+ol,ul{list-style:none}
+button{font-family:inherit;cursor:pointer}
+:focus-visible{outline:2px solid var(--ring,#7c3aed);outline-offset:2px}
+</style>
+</helmet>
+<div style="{{ root }}">
+<header style="height:56px;display:flex;align-items:center;justify-content:space-between;padding:0 4px;border-bottom:1px solid var(--hair);background:var(--card)"><a href="{{ L.main }}" aria-label="Back to the current version" style="display:grid;place-items:center;width:44px;height:44px;color:var(--ink);font:700 22px var(--sg)">‹</a><b style="font-size:15px">Version 1</b><button type="button" aria-label="Open Eadwyn: ask about this decision" style="display:grid;place-items:center;width:44px;height:44px;border:0;background:transparent;padding:0"><span style="display:grid;place-items:center;width:28px;height:28px;border-radius:9px;background:#7c3aed;color:#fff;font-weight:800;font-size:13px">E</span></button></header>
+<main style="padding:16px;display:flex;flex-direction:column;gap:14px">
+<div style="display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border-radius:10px;background:var(--raised);border:1.5px solid var(--ink);font-size:12.5px;line-height:1.5"><svg aria-hidden="true" width="14" height="14" viewBox="0 0 12 12" style="flex:none;margin-top:2px"><rect x="2.5" y="5.5" width="7" height="5" rx="1" fill="currentColor"></rect><path d="M4 5.5V4a2 2 0 0 1 4 0v1.5" fill="none" stroke="currentColor" stroke-width="1.4"></path></svg><span><b>Closed on 2 Dec 09:30.</b> Kept as it stood; it cannot be edited or deleted.</span></div>
+<div style="display:flex;flex-direction:column;gap:8px">
+<h1 style="font-size:22px;font-weight:800;letter-spacing:-.02em;line-height:1.2">[Acme Robotics] · Seed</h1>
+<div style="display:flex;gap:6px;flex-wrap:wrap"><span style="display:inline-flex;align-items:center;padding:1px 8px;border-radius:6px;border:1px solid var(--hair2);font:700 11px var(--mo)">Version 1 of 2</span><span style="display:inline-flex;align-items:center;gap:5px;padding:1px 9px;border-radius:999px;border:1.5px solid var(--ink);font:700 11.5px var(--sg)"><svg aria-hidden="true" width="11" height="11" viewBox="0 0 12 12"><rect x="2.5" y="5.5" width="7" height="5" rx="1" fill="currentColor"></rect><path d="M4 5.5V4a2 2 0 0 1 4 0v1.5" fill="none" stroke="currentColor" stroke-width="1.4"></path></svg>Closed</span><span style="display:inline-flex;align-items:center;gap:5px;padding:1px 9px;border-radius:6px;border:1px solid var(--ink);font:800 11.5px var(--sg)"><span aria-hidden="true">●</span>Invest</span></div>
+<p style="font:500 12px var(--mo);color:var(--mu)">Decided 14 Nov 2026 · outcome Open</p>
+</div>
+<nav aria-label="Versions" style="display:grid;grid-template-columns:1fr 1fr;gap:2px;padding:3px;border-radius:10px;background:var(--raised);border:1px solid var(--hair2)"><a href="{{ L.v1 }}" aria-current="page" style="display:flex;align-items:center;justify-content:center;min-height:44px;border-radius:8px;background:var(--card);box-shadow:0 0 0 1px var(--hair2);color:var(--ink);font:700 13px var(--sg)">v1 · Closed</a><a href="{{ L.main }}" style="display:flex;align-items:center;justify-content:center;min-height:44px;border-radius:8px;color:var(--mu);font:600 13px var(--sg)">v2 · Awaiting review</a></nav>
+<section aria-labelledby="pb" style="display:flex;flex-direction:column;gap:10px">
+<div style="display:flex;justify-content:space-between;align-items:center"><h2 id="pb" style="font-size:16px;font-weight:800">Ballots on version 1</h2><span style="display:inline-flex;gap:4px;padding:0 7px;border-radius:999px;border:1px dashed #a78bfa;font:700 10px var(--mo);letter-spacing:.05em;color:var(--vt);background:var(--lav)">◇ SNAPSHOT</span></div>
+<p style="font-size:12.5px"><b style="font-family:var(--mo)">Invest [3] · Pass [0] · Abstain [1]</b> · ⊘ 1 recused, not counted</p>
+<ul style="display:flex;flex-direction:column;gap:8px">
+<li style="padding:11px 13px;border-radius:12px;border:1px solid var(--hair);background:var(--card);display:flex;flex-direction:column;gap:4px"><span style="display:flex;justify-content:space-between;align-items:center"><b>[Name A] · you</b><span style="display:inline-flex;gap:6px;align-items:center;font-weight:700"><span aria-hidden="true" style="display:inline-grid;place-items:center;width:18px;height:18px;border-radius:5px;border:1px solid var(--posE);background:var(--posBg);color:var(--pos);font-size:11px">✓</span>Invest</span></span><span style="font-size:12.5px">Team has shipped two pilots that converted.</span><span style="font:500 11.5px var(--mo);color:var(--mu)">7 Nov 10:12</span></li>
+<li style="padding:11px 13px;border-radius:12px;border:1px solid var(--hair);background:var(--card);display:flex;flex-direction:column;gap:4px"><span style="display:flex;justify-content:space-between;align-items:center"><b>[Name B]</b><span style="display:inline-flex;gap:6px;align-items:center;font-weight:700"><span aria-hidden="true" style="display:inline-grid;place-items:center;width:18px;height:18px;border-radius:5px;border:1px solid var(--posE);background:var(--posBg);color:var(--pos);font-size:11px">✓</span>Invest</span></span><span style="font-size:12.5px">Within thesis; fair at a €[8]M cap.</span><span style="font:500 11.5px var(--mo);color:var(--mu)">7 Nov 10:40</span></li>
+<li style="padding:11px 13px;border-radius:12px;border:1px solid var(--hair);background:var(--card);display:flex;flex-direction:column;gap:4px"><span style="display:flex;justify-content:space-between;align-items:center"><b>[Name C]</b><span style="display:inline-flex;gap:6px;align-items:center;font-weight:700"><span aria-hidden="true" style="display:inline-grid;place-items:center;width:18px;height:18px;border-radius:5px;border:1px solid var(--posE);background:var(--posBg);color:var(--pos);font-size:11px">✓</span>Invest</span></span><span style="font-size:12.5px">Pilots convert; the cap table must be updated first.</span><span style="font:500 11.5px var(--mo);color:var(--mu)">7 Nov 11:02</span></li>
+<li style="padding:11px 13px;border-radius:12px;border:1px solid var(--hair);background:var(--card);display:flex;flex-direction:column;gap:4px"><span style="display:flex;justify-content:space-between;align-items:center"><b>[Name D]</b><span style="display:inline-flex;gap:6px;align-items:center;font-weight:700"><span aria-hidden="true" style="display:inline-grid;place-items:center;width:18px;height:18px;border-radius:5px;border:1px solid var(--hair2);color:var(--mu);font-size:11px">–</span>Abstain</span></span><span style="font-size:12.5px">Not enough time in the data room to judge.</span><span style="font:500 11.5px var(--mo);color:var(--mu)">7 Nov 11:30</span></li>
+<li style="padding:11px 13px;border-radius:12px;border:1.5px dashed var(--hair2);background:var(--raised);display:flex;flex-direction:column;gap:4px"><span style="display:flex;justify-content:space-between;align-items:center"><b>[Name E]</b><span style="display:inline-flex;gap:6px;align-items:center;font-weight:700;color:var(--mu)"><span aria-hidden="true" style="display:inline-grid;place-items:center;width:18px;height:18px;border-radius:999px;border:1px dashed var(--hair2);color:var(--ink);font-size:11px">⊘</span>Recused</span></span><span style="font-size:12.5px">I advise [Quayside Pay], a competitor.</span><span style="font:500 11.5px var(--mo);color:var(--mu)">6 Nov 18:00</span></li>
+</ul>
+</section>
+<section aria-labelledby="pe" style="background:var(--card);border:1px solid var(--hair);border-radius:12px;padding:14px;display:flex;flex-direction:column;gap:8px">
+<h2 id="pe" style="font-size:16px;font-weight:800">How version 1 ended</h2>
+<p style="font-size:12.5px">Closed 2 Dec 09:30 by [Name A], the author:</p>
+<blockquote style="padding:8px 11px;border-radius:8px;background:var(--raised);border:1px solid var(--hair);font-size:12.5px;line-height:1.5">[The founder disclosed a pending patent dispute on 1 Dec. We defer until counsel reports.]</blockquote>
+<p style="font-size:12.5px;color:var(--mu)">Taken in IC · [Acme Robotics], Tue 10 Nov 14:00. Minutes recorded by [Name A].</p>
+</section>
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["light","dark"],"default":"light"},"$preview":{"width":390,"height":1060}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const dk = this.props.theme === 'dark';
+    const base = "position:relative;overflow:hidden;font-family:var(--sg);background:var(--bg);color:var(--ink);font-size:13px;line-height:1.45;font-variant-numeric:tabular-nums;-webkit-font-smoothing:antialiased;--sg:'Space Grotesk',system-ui,sans-serif;--mo:'Roboto Mono',ui-monospace,monospace;";
+    const lt = '--bg:#f4f3f7;--card:#ffffff;--raised:#f8f7fb;--ink:#18181b;--mu:#6b6577;--hair:#ececf1;--hair2:#d6d3df;--vt:#6d28d9;--lav:#f4f0fe;--lavE:#ddd2fb;--pos:#047857;--posBg:#ecfdf5;--posE:#a7f3d0;--neg:#b91c1c;--negBg:#fef2f2;--negE:#fecaca;--amT:#92400e;--amBg:#fffbeb;--amE:#fcd34d;--dim:rgba(24,24,27,.42);--skel:#e4e2ea;';
+    const dt = '--bg:#0b1220;--card:#111827;--raised:#1f2937;--ink:#e5e7eb;--mu:#9ca3af;--hair:#374151;--hair2:#4b5563;--vt:#c4b5fd;--lav:rgba(167,139,250,.14);--lavE:rgba(167,139,250,.45);--pos:#34d399;--posBg:rgba(52,211,153,.1);--posE:rgba(52,211,153,.4);--neg:#f87171;--negBg:rgba(248,113,113,.1);--negE:rgba(248,113,113,.45);--amT:#fcd34d;--amBg:rgba(245,158,11,.1);--amE:rgba(245,158,11,.5);--dim:rgba(3,7,18,.66);--skel:#273244;--ring:#a78bfa;color-scheme:dark;';
+    const s = dk ? '-dark' : '';
+    return {
+      root: 'width:390px;height:1060px;' + base + (dk ? dt : lt),
+      L: { main: 'ICP01' + s + '.dc.html', v1: 'ICP03' + s + '.dc.html' }
+    };
+  }
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Support access ended</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:var(--vt)}a:hover{color:var(--ink)}:focus-visible{outline:2px solid #7c3aed;outline-offset:2px}
+.r{font-family:'Space Grotesk',system-ui,sans-serif;color:var(--ink);background:var(--bg);font-size:13px;line-height:1.45;box-sizing:border-box}
+.mo{font-family:'Roboto Mono',monospace;font-variant-numeric:tabular-nums}
+.btn{display:inline-flex;align-items:center;gap:6px;min-height:32px;padding:0 13px;border-radius:9px;border:1px solid var(--hair2);background:var(--card);color:var(--ink);font:700 12.5px 'Space Grotesk',sans-serif;text-decoration:none;cursor:pointer;white-space:nowrap}
+.btn.p{background:#7c3aed;border-color:#7c3aed;color:#fff}
+.tg{display:inline-flex;align-items:center;gap:5px;padding:1px 8px;border-radius:999px;font-size:11px;font-weight:700;border:1px solid;white-space:nowrap}
+.tg.ro{color:var(--ink);background:var(--raised);border:1.5px solid var(--ink)}
+.mk{font-family:'Roboto Mono',monospace;font-size:10.5px;font-weight:700;color:var(--vt);border:1.5px dashed #7c3aed;border-radius:6px;padding:1px 6px;white-space:nowrap}
+.card{background:var(--card);border:1px solid var(--hair);border-radius:12px;padding:16px 18px;display:flex;flex-direction:column;gap:10px}.mu{color:var(--mu)}
+.cap{font-family:'Roboto Mono',monospace;font-size:11px;font-weight:700;color:var(--mu)}
+dl{margin:0;display:grid;grid-template-columns:130px 1fr;gap:6px 12px;font-size:12.5px}dt{color:var(--mu)}dd{margin:0;font-weight:600}
+</style>
+</helmet>
+<div class="r" style="--bg:#f4f3f7;--card:#ffffff;--raised:#f8f7fb;--ink:#18181b;--mu:#5f5a6b;--hair:#e7e5ee;--hair2:#8f8a9c;--vt:#6d28d9;--lav:#f3effe;--lavE:#ddd2fb;width:1440px;height:700px;overflow:hidden;padding:40px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:28px 40px;align-content:start">
+
+<div style="display:flex;flex-direction:column;gap:10px"><span class="cap">An open tab after access ends · the next read is refused</span>
+<section class="card" role="alert" aria-labelledby="e0" style="border:1.5px solid var(--ink);flex:1">
+<div style="display:flex;justify-content:space-between;align-items:center;gap:10px"><h2 id="e0" style="margin:0;font-size:16px;font-weight:800">This access has ended</h2><span class="tg ro"><span aria-hidden="true">⊘</span>Ended</span></div>
+<p style="margin:0;font-size:13px">The granted fields on [Case SC-0000] are hidden again and won’t load in this tab. Nothing was lost from the case.</p>
+<dl><dt>Ended on</dt><dd class="mo">[date, time]</dd><dt>Reason</dt><dd>[1 hour] ran out</dd><dt>Granted fields</dt><dd>Email address · Session history</dd></dl>
+<div style="display:flex;gap:8px"><a href="Main.dc.html" class="btn p">Return to redacted diagnostics</a><a href="Main.dc.html" class="btn">Request access again</a></div>
+<span class="mk" style="align-self:flex-start">◇ #10618 · every read checks the grant</span>
+</section></div>
+
+<div style="display:flex;flex-direction:column;gap:10px"><span class="cap">Ended because the case closed</span>
+<section class="card" aria-labelledby="e1" style="flex:1">
+<div style="display:flex;justify-content:space-between;align-items:center;gap:10px"><h2 id="e1" style="margin:0;font-size:15px;font-weight:800">Access ended when [Case SC-0000] closed</h2><span class="tg ro"><span aria-hidden="true">⊘</span>Ended · case closed</span></div>
+<p class="mu" style="margin:0;font-size:12.5px">A closed case keeps no access, even with time left on the grant.</p><dl><dt>Ended on</dt><dd class="mo">[date, time]</dd><dt>Reason</dt><dd>Case closed, <span class="mo">[18] min</span> before expiry</dd><dt>Ended by</dt><dd>[Operator A]</dd></dl>
+<a href="Main.dc.html" class="btn" style="align-self:flex-start;margin-top:auto">Return to redacted diagnostics</a>
+</section></div>
+
+<div style="display:flex;flex-direction:column;gap:10px"><span class="cap">Ended by a reviewer</span>
+<section class="card" aria-labelledby="e2" style="flex:1">
+<div style="display:flex;justify-content:space-between;align-items:center;gap:10px"><h2 id="e2" style="margin:0;font-size:15px;font-weight:800">[Reviewer B] ended this access</h2><span class="tg ro"><span aria-hidden="true">⊘</span>Ended · revoked</span></div>
+<p class="mu" style="margin:0;font-size:12.5px">You can ask again on the same case; a new approver decides.</p><dl><dt>Ended on</dt><dd class="mo">[date, time]</dd><dt>Reason</dt><dd>Revoked · “[Fields no longer needed.]”</dd><dt>Ended by</dt><dd>[Reviewer B]</dd></dl>
+<a href="Main.dc.html" class="btn" style="align-self:flex-start;margin-top:auto">Return to redacted diagnostics</a>
+</section></div>
+
+<div style="display:flex;flex-direction:column;gap:10px"><span class="cap">Ended by you · End access now</span>
+<section class="card" aria-labelledby="e3" style="flex:1">
+<div style="display:flex;justify-content:space-between;align-items:center;gap:10px"><h2 id="e3" style="margin:0;font-size:15px;font-weight:800">You ended this access</h2><span class="tg ro"><span aria-hidden="true">⊘</span>Ended · by you</span></div>
+<p class="mu" style="margin:0;font-size:12.5px">Focus returns to the case heading, and screen readers hear “Limited access ended. Diagnostics are redacted again.”</p><dl><dt>Ended on</dt><dd class="mo">[date, time]</dd><dt>Reason</dt><dd>End access now, <span class="mo">[29] min</span> early</dd><dt>Ended by</dt><dd>[Operator A] (you)</dd></dl>
+<a href="Main.dc.html" class="btn" style="align-self:flex-start;margin-top:auto">Return to redacted diagnostics</a>
+</section></div>
+
+<p class="mu" style="grid-column:1 / -1;margin:0;font-size:12px">Each ending reads Ended with a reason in words, and the same ⊘ glyph inside a solid outline, never colour alone. Every ending lands in the review history (SE17) with its time and who ended it.</p>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":700}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

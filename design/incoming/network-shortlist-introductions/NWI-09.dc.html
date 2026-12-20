@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Accessibility and data contracts</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+.cv{--bg:#f4f3f7;--card:#fff;--raised:#f8f7fb;--ink:#18181b;--mu:#5f5a6b;--hair:#e7e5ee;--hair2:#d3d0dc;--vi:#7c3aed;--vt:#6d28d9;--lav:#f3effe;--lavE:#ddd2fb;--pos:#047857;--posBg:#ecfdf5;--posE:#a7f3d0;--neg:#b91c1c;--negBg:#fef2f2;--negE:#fecaca;--amT:#92400e;--amBg:#fffbeb;--amE:#fcd34d;--amD:#d97706;--skel:#ebe9f1;--dim:rgba(24,24,27,.42);font-family:'Space Grotesk',system-ui,sans-serif;background:var(--bg);color:var(--ink);font-size:13px;line-height:1.45;overflow:hidden;position:relative;box-sizing:border-box}
+.cv.dk{--bg:#0b1220;--card:#111827;--raised:#1f2937;--ink:#e5e7eb;--mu:#9ca3af;--hair:#374151;--hair2:#4b5563;--vi:#a78bfa;--vt:#c4b5fd;--lav:#221d3f;--lavE:#4c3a8a;--pos:#34d399;--posBg:#0f2a22;--posE:#1f5c47;--neg:#f87171;--negBg:#2e1416;--negE:#6b2a2e;--amT:#fcd34d;--amBg:#2b2210;--amE:#7a5a14;--amD:#f59e0b;--skel:#1f2937;--dim:rgba(3,7,18,.66)}
+.cv *{box-sizing:border-box}.cv a{color:var(--vt)}.cv a:hover{color:var(--vi)}.cv h1,.cv h2,.cv h3,.cv p,.cv ul,.cv ol,.cv dl,.cv dt,.cv dd{margin:0;padding:0}.cv ul,.cv ol{list-style:none}
+.mo{font-family:'Roboto Mono',monospace;font-variant-numeric:tabular-nums}.mu{color:var(--mu)}.eye{font:700 10.5px 'Roboto Mono',monospace;letter-spacing:.07em;text-transform:uppercase;color:var(--mu)}
+.cd{background:var(--card);border:1px solid var(--hair);border-radius:12px;padding:16px 18px;display:flex;flex-direction:column;gap:10px;min-width:0}.cd h2{font-size:15px;font-weight:800;letter-spacing:-.01em}.col{display:flex;flex-direction:column;gap:20px;min-width:0}
+.ls li{display:flex;gap:10px;align-items:flex-start;font-size:12.5px;padding:7px 0;border-top:1px solid var(--hair)}.ls li:first-child{border-top:0}.sv li{display:flex;flex-direction:column;gap:2px;font-size:12.5px;padding:7px 0;border-top:1px solid var(--hair)}.sv li:first-child{border-top:0}
+.n{display:inline-flex;align-items:center;justify-content:center;min-width:22px;height:22px;border-radius:999px;background:var(--lav);color:var(--vt);font:700 11px 'Roboto Mono',monospace;flex:none}
+.mk{font:700 10.5px 'Roboto Mono',monospace;color:var(--vt);border:1.5px dashed var(--vi);border-radius:6px;padding:1px 6px;white-space:nowrap;flex:none}.q{font:700 10.5px 'Roboto Mono',monospace;color:var(--amT);background:var(--amBg);border:1.5px solid var(--amD);border-radius:6px;padding:1px 6px;white-space:nowrap;flex:none}
+</style>
+</helmet>
+<div class="cv" style="width:1440px;height:940px;padding:36px 40px;display:flex;flex-direction:column;gap:18px">
+<div style="display:flex;flex-direction:column;gap:4px"><span class="eye">NWI-09 · for the build</span><h1 style="font-size:24px;font-weight:800;letter-spacing:-.02em">Accessibility, missing data contracts and owner questions</h1></div>
+<div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:20px;align-items:start">
+<div class="col">
+<section class="cd" aria-labelledby="a1">
+<h2 id="a1">Focus order and keyboard</h2>
+<ol class="ls">
+<li><span class="n">1</span><span>Breadcrumb, then the page heading.</span></li>
+<li><span class="n">2</span><span>Shortlist entry: read-only, reachable by heading navigation.</span></li>
+<li><span class="n">3</span><span>Introducer choice: one radio group; arrow keys move, Tab leaves it.</span></li>
+<li><span class="n">4</span><span>Purpose, message, then expiry.</span></li>
+<li><span class="n">5</span><span>Preview, then Send. Send is last.</span></li>
+<li><span class="n">6</span><span>Preview is a dialog: focus moves to its heading, its tabs switch with arrow keys, and Escape or Back to edit returns focus to the Preview button.</span></li>
+<li><span class="n">7</span><span>Withdraw opens a confirmation; focus returns to Withdraw when it closes.</span></li>
+<li><span class="n">8</span><span>Introducer: the request list, the request, then Ask for a change, Decline and Agree. Recipient: the request, then Decline and Agree. Agree is last.</span></li>
+</ol>
+<p class="mu" style="font-size:12px">A disabled action stays reachable and names its reason through aria-describedby, never a tooltip alone. On a phone the action bar comes last and every target is at least 44 px.</p>
+</section>
+<section class="cd" aria-labelledby="a5">
+<h2 id="a5">Before any UI is built</h2>
+<p style="font-size:12.5px">These boards go to owner review first. Once approved, the canvas lands in design/incoming, and only then is the UI built. Records here are fictional, and the transport stays fake, with zero external delivery.</p>
+</section>
+</div>
+<section class="cd" aria-labelledby="a2">
+<h2 id="a2">Screen-reader feedback</h2>
+<ul class="sv">
+<li><span class="eye">aria-live=polite · after Send</span><span>"Request sent to [Introducer A]. Waiting on [Introducer A]."</span></li>
+<li><span class="eye">aria-live=polite · duplicate</span><span>"You already asked [Introducer A]. No second request was made."</span></li>
+<li><span class="eye">aria-live=polite · revision</span><span>"Message changed. [Introducer A] will be asked again."</span></li>
+<li><span class="eye">aria-live=polite · introducer agrees</span><span>"You agreed. [Investor B] has been asked."</span></li>
+<li><span class="eye">aria-live=polite · decline</span><span>"Declined. [Founder A] sees only Declined and the date."</span></li>
+<li><span class="eye">aria-live=polite · withdraw</span><span>"Request withdrawn. Nobody can answer it now."</span></li>
+<li><span class="eye">aria-busy · loading</span><span>"Loading warm paths" is announced once; the list is busy until it reads.</span></li>
+<li><span class="eye">role=status · stale entry</span><span>"The shortlist entry changed. Review it before you send."</span></li>
+<li><span class="eye">heading · denied</span><span>"Not allowed. Only members of [Venture A]'s team can ask from its shortlist."</span></li>
+<li><span class="eye">role=alert · send failed</span><span>"Not sent. Nobody was asked. Try again."</span></li>
+<li><span class="eye">role=alert · unreadable</span><span>"Warm paths could not be read. That is not a sign that there are none."</span></li>
+<li><span class="eye">retry</span><span>Try again keeps focus on the button and announces only the new result.</span></li>
+</ul>
+<p class="mu" style="font-size:12px">Each step on the progress list is a list item; the current one carries aria-current="step".</p>
+</section>
+<div class="col">
+<section class="cd" aria-labelledby="a3">
+<h2 id="a3">Missing data contracts</h2>
+<ul class="ls">
+<li><span class="mk">◇ 1</span><span>A scoped reference to one accepted shortlist entry (#10632), not the shortlist.</span></li>
+<li><span class="mk">◇ 2</span><span>Warm paths filtered server-side to those shared with the requester; no count of the rest.</span></li>
+<li><span class="mk">◇ 3</span><span>Per-party field allowlist for requester, introducer and recipient.</span></li>
+<li><span class="mk">◇ 4</span><span>Request with purpose, message revision, consent per party and expiry; one per entry and introducer.</span></li>
+<li><span class="mk">◇ 5</span><span>Separate events: preview, sent, each answer, confirmed, withdrawn, expired.</span></li>
+<li><span class="mk">◇ 6</span><span>Next step with follow-up owner and due date.</span></li>
+<li><span class="mk">◇ 7</span><span>A fake transport with zero external delivery, until the outreach transport decision.</span></li>
+<li><span class="mk">◇ 8</span><span>The open request's status on the requester's and the introducer's Relationships rows; none on the recipient's.</span></li>
+</ul>
+</section>
+<section class="cd" aria-labelledby="a4">
+<h2 id="a4">Owner questions, drawn as option A</h2>
+<ul class="ls">
+<li><span class="q">⚑ Q1</span><span>Does the requester see the introducer's decline note? <b>A) No</b>, only "Declined" and the date. B) Yes, if the introducer chooses.</span></li>
+<li><span class="q">⚑ Q2</span><span>A recipient with no StudioOS account? <b>A) The introducer passes it on and records it</b>; StudioOS sends nothing. B) Not offered.</span></li>
+<li><span class="q">⚑ Q3</span><span>Expiry? <b>A) 14 days</b>, 7 or 30 on request. B) Fixed 14 days.</span></li>
+</ul>
+</section>
+</div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":940}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

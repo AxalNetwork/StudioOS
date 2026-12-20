@@ -24,6 +24,7 @@
  * row comes back with a mailto draft when an email is recorded.
  */
 import type { Env, User } from '../types';
+import { JSON_LIST_IN, jsonList } from '../util/boundParams';
 import { Refused, TOLD_VIA, logGrowWrite, oneOf } from './growWriters';
 
 type Row = Record<string, unknown>;
@@ -138,8 +139,8 @@ export async function themeWeight(env: Env, pid: number, rawTheme: unknown, now 
   const refs = [...carried.keys()];
   const roadmap = ((await env.DB.prepare(
     `SELECT id, objective, kanban_status FROM roadmap_okrs WHERE project_id = ?
-        AND (feedback_theme = ?${refs.length ? ` OR CAST(id AS TEXT) IN (${refs.map(() => '?').join(', ')})` : ''}) ORDER BY id`,
-  ).bind(pid, theme, ...refs).all<Row>()).results || []).map((o) => ({
+        AND (feedback_theme = ?${refs.length ? ` OR CAST(id AS TEXT) ${JSON_LIST_IN}` : ''}) ORDER BY id`,
+  ).bind(pid, theme, ...(refs.length ? [jsonList(refs)] : [])).all<Row>()).results || []).map((o) => ({
     id: Number(o.id), label: String(o.objective),
     state: COLUMN_LABEL[String(o.kanban_status)] ?? null,
     items: carried.get(String(o.id)) ?? 0,

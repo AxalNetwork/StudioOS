@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Named regions on a phone, variation B</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#6d28d9}a:hover{color:#4c1d95}
+.r{font-family:'Space Grotesk',system-ui,sans-serif;color:var(--ink);background:var(--bg);font-size:13px;line-height:1.45;box-sizing:border-box;position:relative;overflow:hidden;font-variant-numeric:tabular-nums;-webkit-font-smoothing:antialiased}.r *{box-sizing:border-box}.r :focus-visible,.r .fv{outline:2px solid var(--vi);outline-offset:2px}.r a{color:var(--vt);text-decoration:none}.r h1,.r h2,.r h3,.r p,.r ul,.r ol,.r dl,.r dd,.r fieldset{margin:0;padding:0;border:0}.r ul,.r ol{list-style:none}
+.mo{font-family:'Roboto Mono',monospace}.mu{color:var(--mu)}.nw{white-space:nowrap}.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}.eye{font:700 10px 'Roboto Mono',monospace;letter-spacing:.07em;text-transform:uppercase;color:var(--mu)}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:32px;padding:0 13px;border-radius:9px;border:1px solid var(--hair2);background:var(--card);color:var(--ink)!important;font:700 12.5px 'Space Grotesk',sans-serif;white-space:nowrap;cursor:pointer;text-decoration:none}.btn.p{background:var(--pri);border-color:var(--pri);color:var(--onpri)!important}.btn.d{background:var(--dng);border-color:var(--dng);color:#ffffff!important}.btn.t{background:transparent;border-color:transparent;color:var(--vt)!important;padding:0 6px}.btn[aria-disabled=true]{background:var(--raised);border-style:dashed;border-color:var(--line);color:var(--mu)!important;cursor:not-allowed}.btn.s{min-height:28px;padding:0 10px;font-size:12px;border-radius:7px}
+.tg{display:inline-flex;align-items:center;gap:5px;padding:1px 8px;border-radius:999px;font:700 11px 'Space Grotesk',sans-serif;line-height:1.6;border:1px solid var(--hair2);background:var(--raised);color:var(--mu);white-space:nowrap}.tg.ok{color:var(--pos);background:var(--posBg);border-color:var(--posE)}.tg.nr{font-style:italic;border:1.5px dotted var(--line);background:transparent}.tg.rt{color:var(--ink);border:1.5px solid var(--ink);background:var(--card)}.tg.un{color:var(--neg);background:var(--negBg);border:1.5px dashed var(--neg)}.tg.dn{color:var(--neg);background:var(--card);border:1.5px solid var(--neg)}.tg.cf{color:var(--amT);background:var(--amBg);border:1.5px solid var(--amD)}.tg.uk{color:var(--amT);background:transparent;border:1.5px dashed var(--amD)}.tg.pd{color:var(--vt);background:var(--lav);border-color:var(--lavE)}
+.fl{display:inline-flex;align-items:center;gap:4px;padding:1px 7px;border-radius:6px;border:1.5px dashed var(--amD);color:var(--amT);background:var(--amBg);font:700 10.5px 'Roboto Mono',monospace;line-height:1.5}
+.card{background:var(--card);border:1px solid var(--hair);border-radius:12px;padding:16px 18px;display:flex;flex-direction:column;gap:12px;min-width:0}
+.nt{display:flex;gap:10px;align-items:flex-start;padding:11px 13px;border-radius:10px;font-size:12.5px;line-height:1.5;border:1px solid var(--hair);background:var(--raised);color:var(--ink)}.nt.rd{background:var(--negBg);border-color:var(--negE)}.nt.am{background:var(--amBg);border-color:var(--amE)}.nt.ok{background:var(--posBg);border-color:var(--posE)}.ic{display:inline-grid;place-items:center;width:18px;height:18px;border-radius:50%;flex:none;font:800 11px 'Space Grotesk',sans-serif;background:var(--mu);color:var(--card);margin-top:1px}.nt.rd .ic{background:var(--neg)}.nt.am .ic{background:var(--amT)}.nt.ok .ic{background:var(--pos)}
+.inp{display:block;width:100%;min-height:36px;padding:7px 11px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);font:500 13px 'Space Grotesk',sans-serif}.inp.bad{border:2px solid var(--neg)}.lb{font-size:12.5px;font-weight:700}.lb span{font-weight:500;color:var(--mu)}.hint{font-size:11.5px;color:var(--mu)}.err{font-size:11.5px;color:var(--neg);font-weight:700}
+.sd{background:var(--card);border-right:1px solid var(--hair);padding:14px 0;display:flex;flex-direction:column;gap:2px}.nav{display:flex;flex-direction:column;gap:2px}.nav a{display:flex;align-items:center;min-height:34px;padding:0 12px;margin:0 8px;border-radius:9px;font-size:13px;font-weight:600;color:var(--ink)}.nav a[aria-current=page]{background:var(--lav);color:var(--vt);font-weight:800}
+.tb{height:52px;flex:none;display:flex;align-items:center;justify-content:space-between;padding:0 30px;background:var(--card);border-bottom:1px solid var(--hair)}.srch{width:280px;height:32px;border:1px solid var(--line);border-radius:8px;display:flex;align-items:center;gap:8px;padding:0 10px;color:var(--mu)}.srch input{border:0;background:transparent;font:500 12.5px 'Space Grotesk',sans-serif;color:var(--ink);flex:1;min-width:0;padding:0}.srch input::placeholder{color:var(--mu);opacity:1}.ib{display:grid;place-items:center;width:34px;height:34px;border-radius:9px;border:1px solid var(--hair2);background:var(--card);color:var(--ink);padding:0;cursor:pointer}
+.rl{background:var(--card);border-left:1px solid var(--hair);display:flex;flex-direction:column;align-items:center;gap:12px;padding-top:16px}.rl button{width:28px;height:28px;border-radius:9px;border:0;background:#7c3aed;color:#ffffff;font:800 13px 'Space Grotesk',sans-serif;cursor:pointer}.rl span{writing-mode:vertical-rl;transform:rotate(180deg);font:700 10px 'Roboto Mono',monospace;letter-spacing:.07em;text-transform:uppercase;color:var(--mu)}
+.tbl{width:100%;border-collapse:collapse;font-size:12.5px;table-layout:fixed}.tbl th{text-align:left;font:700 10px 'Roboto Mono',monospace;letter-spacing:.07em;text-transform:uppercase;color:var(--mu);padding:8px;border-bottom:1px solid var(--hair);white-space:nowrap}.tbl td{padding:9px 8px;border-bottom:1px solid var(--hair);vertical-align:middle}.tbl tr.sel td{background:var(--lav)}
+.wb{display:flex;align-items:center;gap:10px;padding:9px 13px;border-radius:9px;background:var(--wb);color:var(--onwb);font:600 12px 'Space Grotesk',sans-serif;border:1px solid var(--hair2)}.wb b{color:var(--onwb);font-weight:800}
+.drw{position:absolute;top:0;right:0;bottom:0;width:560px;z-index:5;background:var(--card);border-left:1px solid var(--hair);border-radius:16px 0 0 16px;box-shadow:-20px 0 60px rgba(0,0,0,.18);display:flex;flex-direction:column}.dim{position:absolute;inset:0;background:var(--dim);z-index:4}
+.kv{display:grid;grid-template-columns:140px minmax(0,1fr);font-size:12.5px}.kv dt,.kv dd{padding:7px 0;border-bottom:1px solid var(--hair)}.kv dt{color:var(--mu)}.kv dd{font-weight:600}
+</style>
+</helmet>
+<div class="r" style="width:390px;height:844px;display:flex;flex-direction:column;background:var(--card);{{ vars }}" role="dialog" aria-modal="true" aria-labelledby="plh">
+<div style="height:56px;flex:none;display:flex;align-items:center;gap:8px;padding:0 4px 0 16px;border-bottom:1px solid var(--hair)"><h1 id="plh" style="font-size:15px;font-weight:800;flex:1">Named regions</h1><a href="{{ L.ro }}" aria-label="Close named regions" style="width:44px;height:44px;display:grid;place-items:center;color:var(--ink)"><svg aria-hidden="true" width="14" height="14" viewBox="0 0 14 14"><path d="M3 3l8 8M11 3l-8 8" stroke="currentColor" stroke-width="2"></path></svg></a></div>
+<div style="padding:12px 16px;display:flex;flex-direction:column;gap:10px;flex:1;min-height:0;overflow:hidden">
+<span class="fl" style="align-self:flex-start"><span aria-hidden="true">⚑</span>Variation B · not approved · phone editing</span>
+<div style="display:grid;grid-template-columns:minmax(0,1fr) 120px;gap:8px"><label class="lb" style="display:flex;flex-direction:column;gap:4px">Search regions<input class="inp" type="search" placeholder="Code, name or country" style="min-height:44px" onChange="{{ noop }}"></label><label class="lb" style="display:flex;flex-direction:column;gap:4px">Kind<select class="inp" style="min-height:44px" onChange="{{ noop }}"><option>All</option><option>Subnational</option><option>Metro</option><option>Multi-country</option></select></label></div>
+<ul aria-label="Named regions" style="display:flex;flex-direction:column;gap:6px">
+<sc-for list="{{ rows }}" as="g" hint-placeholder-count="4">
+<li style="border:1px solid var(--hair);border-radius:12px;padding:6px 12px 8px;display:flex;flex-direction:column;gap:4px;background:{{ g.bg }}">
+<label style="display:flex;align-items:center;gap:10px;min-height:44px"><input type="checkbox" checked="{{ g.sel }}" onChange="{{ noop }}" style="width:20px;height:20px;accent-color:#7c3aed"><span style="display:flex;flex-direction:column"><b style="font-size:14px"><span class="mo">{{ g.code }}</span> {{ g.name }}</b><span class="mu" style="font-size:12px">{{ g.meta }}</span></span></label>
+<span style="font-size:12.5px">Recorded by <sc-if value="{{ g.by }}" hint-placeholder-val="{{ true }}">{{ g.by }}</sc-if><sc-if value="{{ g.nr }}" hint-placeholder-val="{{ false }}"><span class="tg nr"><span aria-hidden="true">○</span>Not recorded</span></sc-if> · <span class="mo">{{ g.on }}</span></span>
+<div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px"><a class="btn" href="{{ g.eh }}" style="min-height:44px" aria-label="Edit {{ g.code }} {{ g.name }}">Edit…</a><a class="btn" href="{{ g.rh }}" style="min-height:44px" aria-label="Retire {{ g.code }} {{ g.name }}">Retire…</a></div>
+</li>
+</sc-for>
+</ul>
+<p class="hint">[BENELUX] follows, as on RGE01: the list scrolls.</p>
+</div>
+<div style="padding:12px 16px 20px;border-top:1px solid var(--hair);display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px"><button type="button" class="btn" style="min-height:48px">Add region…</button><a class="btn p" href="{{ L.ro }}" style="min-height:48px">Use 1 region</a></div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"dark":{"editor":"boolean","default":false},"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const dk = !!this.props.dark;
+    const P = dk
+      ? { bg: '#0b1220', card: '#111827', raised: '#162033', ink: '#e5e7eb', mu: '#a3a9b8', hair: '#243049', hair2: '#33405c', line: '#6b7690', vi: '#a78bfa', vt: '#c4b5fd', lav: '#1e1b3a', lavE: '#4c3f8f', pos: '#6ee7b7', posBg: '#0f2a22', posE: '#1f5a46', neg: '#fca5a5', negBg: '#2a1215', negE: '#6b2a2f', amT: '#fcd34d', amBg: '#2a2110', amE: '#7a5b14', amD: '#f59e0b', dim: 'rgba(0,0,0,.6)', pri: '#a78bfa', onpri: '#0b1220', dng: '#b91c1c', wb: '#000000', onwb: '#e5e7eb', skel: '#243049' }
+      : { bg: '#f4f3f7', card: '#ffffff', raised: '#f8f7fb', ink: '#18181b', mu: '#5f5a6b', hair: '#e7e5ee', hair2: '#d3d0dc', line: '#8a8498', vi: '#7c3aed', vt: '#6d28d9', lav: '#f3effe', lavE: '#ddd2fb', pos: '#047857', posBg: '#ecfdf5', posE: '#a7f3d0', neg: '#b91c1c', negBg: '#fef2f2', negE: '#fecaca', amT: '#92400e', amBg: '#fffbeb', amE: '#fcd34d', amD: '#d97706', dim: 'rgba(24,24,27,.42)', pri: '#7c3aed', onpri: '#ffffff', dng: '#b91c1c', wb: '#18181b', onwb: '#f4f3f7', skel: '#e7e5ee' };
+    const vars = Object.keys(P).map((k) => '--' + k + ':' + P[k]).join(';');
+    const s = dk ? 'Dark' : '';
+    const L = { ro: 'PhoneReadOnly' + s + '.dc.html', edit: 'PhoneEdit' + s + '.dc.html', retire: 'PhoneRetire' + s + '.dc.html' };
+    const R = [
+      ['[US-CA]', '[California]', 'Subnational · US · no parent', '[Sample admin A]', '[4 Sep 2026]', true],
+      ['[US-NY]', '[New York State]', 'Subnational · US · no parent', '[Sample admin A]', '[4 Sep 2026]', false],
+      ['[US-NYC]', '[New York City]', 'Metro · US · parent [US-NY]', '[Sample admin B]', '[21 Oct 2026]', false],
+      ['[DACH]', '[DACH]', 'Multi-country · AT · CH · DE', null, '[2 Jul 2026]', false]
+    ];
+    const rows = R.map((r) => ({ code: r[0], name: r[1], meta: r[2], by: r[3], nr: !r[3], on: r[4], sel: r[5], bg: r[5] ? 'var(--lav)' : 'var(--card)', eh: L.edit, rh: L.retire }));
+    return { vars, L, rows, noop: () => {} };
+  }
+}
+</script>
+</body>
+</html>

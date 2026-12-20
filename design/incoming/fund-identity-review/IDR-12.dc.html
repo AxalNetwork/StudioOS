@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Dated roles and conflicting identifiers · dark</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:var(--vt)}a:hover{color:var(--ink)}
+.r{font-family:'Space Grotesk',system-ui,sans-serif;color:var(--ink);background:var(--bg);font-size:13px;line-height:1.45;box-sizing:border-box}
+.mo{font-family:'Roboto Mono',monospace;font-variant-numeric:tabular-nums}
+.eye{font-family:'Roboto Mono',monospace;font-size:10.5px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--mu)}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:32px;padding:0 13px;border-radius:9px;border:1px solid var(--hair2);background:var(--card);color:var(--ink);font:700 12.5px 'Space Grotesk',sans-serif;text-decoration:none;cursor:pointer;white-space:nowrap}
+.btn.p{background:#7c3aed;border-color:#7c3aed;color:#fff}.btn[aria-disabled="true"]{background:var(--raised);border:1.5px dashed var(--hair2);color:var(--mu);cursor:not-allowed}
+.tg{display:inline-flex;align-items:center;gap:5px;padding:1px 8px;border-radius:999px;font-size:11px;font-weight:700;border:1px solid;white-space:nowrap}
+.tg.ok{color:var(--pos);background:var(--posBg);border-color:var(--posE)}.tg.end{color:var(--ink);background:var(--raised);border:1.5px solid var(--ink)}.tg.bad{color:var(--neg);background:var(--negBg);border-color:var(--negE)}.tg.aw{color:var(--amT);background:var(--amBg);border:1.5px dashed var(--amD)}
+.nt{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border-radius:10px;font-size:12.5px;border:1px solid var(--hair);background:var(--raised)}
+.nt .ic{width:20px;height:20px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-weight:800;font-size:11px;flex:none;border:1.5px solid currentColor}
+.nt.rd{background:var(--negBg);border-color:var(--negE);color:var(--neg)}
+.mk{font-family:'Roboto Mono',monospace;font-size:10.5px;font-weight:700;color:var(--vt);border:1.5px dashed #a78bfa;border-radius:6px;padding:1px 6px;white-space:nowrap}
+table{border-collapse:collapse;width:100%}th{text-align:left;font-size:11px;color:var(--mu);font-weight:700;padding:8px 12px;border-bottom:1px solid var(--hair);background:var(--raised)}td{padding:9px 12px;border-bottom:1px solid var(--hair);vertical-align:top;font-size:12.5px}
+.card{background:var(--card);border:1px solid var(--hair);border-radius:12px}.mu{color:var(--mu)}
+.cap{font-family:'Roboto Mono',monospace;font-size:11px;font-weight:700;color:var(--mu)}
+</style>
+</helmet>
+<div class="r" style="--bg:#0b1220;--card:#111827;--raised:#1f2937;--ink:#e5e7eb;--mu:#9ca3af;--hair:#374151;--hair2:#4b5563;--vt:#c4b5fd;--lav:rgba(167,139,250,.12);--pos:#34d399;--posBg:rgba(52,211,153,.1);--posE:rgba(52,211,153,.4);--neg:#f87171;--negBg:rgba(248,113,113,.1);--negE:rgba(248,113,113,.45);--amT:#fcd34d;--amBg:rgba(245,158,11,.1);--amE:rgba(245,158,11,.45);--amD:#f59e0b;--skel:#1f2937;width:1440px;height:520px;overflow:hidden;padding:40px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:40px;align-content:start">
+
+<div style="display:flex;flex-direction:column;gap:10px;min-width:0">
+<span class="cap">1 · [Person B] leaves manager A</span>
+<section class="card" aria-labelledby="pb" style="overflow:hidden">
+<header style="padding:14px 16px 10px;display:flex;flex-direction:column;gap:3px"><span class="eye">Person · roles over time</span><h2 id="pb" style="margin:0;font-size:16px;font-weight:800">[Person B]</h2></header>
+<table>
+<thead><tr><th scope="col">Role</th><th scope="col">From</th><th scope="col">To</th><th scope="col">State</th><th scope="col">Source</th></tr></thead>
+<tbody>
+<tr><td>Partner at A · [Northbeam Capital]</td><td class="mo">[date]</td><td class="mo">[date]</td><td><span class="tg end">■ Ended</span></td><td>Registry filing</td></tr>
+<tr><td>Partner at C · [Northbeam Capital]</td><td class="mo">[date]</td><td>now</td><td><span class="tg ok">✓ Current</span></td><td>Imported list · not reviewed</td></tr>
+</tbody>
+</table>
+<div style="padding:12px 16px;display:flex;flex-direction:column;gap:8px">
+<b style="font-size:12.5px">Past transactions at A · 2, kept as they were</b>
+<ul style="margin:0;padding-left:18px;font-size:12.5px;display:flex;flex-direction:column;gap:3px">
+<li>[Company K] · lead investor · <span class="mo">[date]</span> · while a partner at A</li>
+<li>[Company L] · participant · <span class="mo">[date]</span> · while a partner at A</li>
+</ul>
+<p class="mu" style="margin:0;font-size:12px">Ending the role does not move these to C. They stay dated to the time [Person B] was at A.</p>
+</div>
+<footer style="padding:12px 16px;border-top:1px solid var(--hair);display:flex;justify-content:flex-end;gap:8px"><button type="button" class="btn">Correct the end date</button><button type="button" class="btn">Undo the ending</button></footer>
+</section>
+<p class="mu" style="margin:0;font-size:12px">Founders never see an ended role as a current relationship. <span class="mk">◇ dated person-role edges · #10612</span></p>
+</div>
+
+<div style="display:flex;flex-direction:column;gap:10px;min-width:0">
+<span class="cap">2 · Conflicting authoritative identifiers suspend linking</span>
+<section class="card" aria-labelledby="cf" style="overflow:hidden">
+<header style="padding:14px 16px 10px;display:flex;flex-direction:column;gap:3px"><span class="eye">[Cluster C-021] · 2 candidate records</span><h2 id="cf" style="margin:0;font-size:16px;font-weight:800">[Larkspur Ventures] and [Larkspur Ventures]</h2></header>
+<div style="padding:0 16px 12px"><div class="nt rd" role="alert"><span class="ic" aria-hidden="true">!</span><div><b>Linking is suspended.</b> Two authoritative registries give these records different identifiers. A shared name cannot settle it.</div></div></div>
+<table>
+<thead><tr><th scope="col">Field</th><th scope="col">D</th><th scope="col">E</th></tr></thead>
+<tbody>
+<tr><th scope="row" style="font-weight:600">Identifier</th><td><span class="mo">[REG-1111-D]</span> · Registry 1</td><td><span class="mo">[REG-2222-E]</span> · Registry 2</td></tr>
+<tr><th scope="row" style="font-weight:600">Jurisdiction</th><td>[Jurisdiction A]</td><td>[Jurisdiction C]</td></tr>
+<tr><th scope="row" style="font-weight:600">Aliases</th><td>[Larkspur]</td><td>[Larkspur VC]</td></tr>
+<tr><th scope="row" style="font-weight:600">Last reviewed</th><td><span class="tg ok">✓ [date]</span></td><td><span class="tg aw">◷ [date] · stale</span></td></tr>
+</tbody>
+</table>
+<footer style="padding:12px 16px;border-top:1px solid var(--hair);display:flex;flex-direction:column;gap:8px">
+<div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="btn p" aria-disabled="true" aria-describedby="sus"><span aria-hidden="true">⊘</span>Link</button><button type="button" class="btn">Keep separate</button><button type="button" class="btn">Leave unresolved</button><button type="button" class="btn">Escalate</button></div>
+<span id="sus" class="mu" style="font-size:12px">Link is unavailable while the identifiers conflict. Keep separate, Leave unresolved and Escalate still work; E is stale, so the verdict is saved with its review age.</span>
+</footer>
+</section>
+</div>
+
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":520}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

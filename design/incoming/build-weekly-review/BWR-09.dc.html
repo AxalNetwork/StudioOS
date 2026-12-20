@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Build weekly review · missing data contracts</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+.r{font-family:'Space Grotesk',system-ui,sans-serif;color:var(--ink);background:var(--bg);font-size:13px;line-height:1.45;box-sizing:border-box}
+.mo{font-family:'Roboto Mono',monospace;font-size:11.5px}
+.mk{font-family:'Roboto Mono',monospace;font-size:10.5px;font-weight:700;color:#6d28d9;border:1.5px dashed #7c3aed;border-radius:6px;padding:1px 6px;white-space:nowrap}
+table{border-collapse:collapse;width:100%;background:var(--card);border:1px solid var(--hair);border-radius:12px}th{text-align:left;font-size:11px;color:var(--mu);font-weight:700;padding:9px 12px;border-bottom:1px solid var(--hair);background:#f8f7fb}td{padding:10px 12px;border-bottom:1px solid var(--hair);vertical-align:top;font-size:12px}
+.mu{color:var(--mu)}td:nth-child(2){white-space:nowrap}
+</style>
+</helmet>
+<div class="r" style="--bg:#f4f3f7;--card:#ffffff;--ink:#18181b;--mu:#6b6577;--hair:#ececf1;width:1240px;height:600px;overflow:hidden;padding:40px;display:flex;flex-direction:column;gap:16px">
+<div style="display:flex;flex-direction:column;gap:4px"><h1 style="margin:0;font-size:22px;font-weight:800">Missing data contracts</h1><p class="mu" style="margin:0">What the boards draw that the Worker does not serve yet. Each is marked ◇ on its desktop board; the phones in BWR-06 draw the same data unmarked. The build checks main before drawing any of them.</p></div>
+<table>
+<thead><tr><th scope="col">Field or read</th><th scope="col" style="white-space:nowrap">Drawn on</th><th scope="col">What it needs</th><th scope="col">When it is missing</th></tr></thead>
+<tbody>
+<tr><td><span class="mk">◇ milestone revision</span></td><td>BWR-01, 03, 06, 07, 11</td><td>Milestone with revision, owner, deadline, outcome metric, acceptance condition; evidence bound to a revision</td><td>Milestone card reads Not recorded; Mark verified stays unavailable</td></tr>
+<tr><td><span class="mk">◇ capacity source</span></td><td>BWR-01, 05, 06, 07</td><td>Human hours free per person, AI budget per week, technical build slots: three separate figures</td><td>Each card reads Not recorded on its own; no forecast is drawn</td></tr>
+<tr><td><span class="mk">◇ dependency state</span></td><td>BWR-01, 06, 07</td><td>Blocker links between work items, with the blocker's own status, so a completed blocker stops blocking</td><td>Blockers column reads Not recorded</td></tr>
+<tr><td><span class="mk">◇ move count and stop reason</span></td><td>BWR-01, 05, 06, 07</td><td>How many times an item moved weeks (moves at most once) and the pause or stop reason with who and when</td><td>Move to next week is unavailable, with the reason “Move history not recorded”; the reason line is left out</td></tr>
+<tr><td><span class="mk">◇ board revision check</span></td><td>BWR-02, 10</td><td>A revision on each board save, so a concurrent edit is caught and shown before saving</td><td>Save is refused with “The board changed. Refresh to see it.”</td></tr>
+<tr><td><span class="mk">◇ project-scoped build and release read</span></td><td>BWR-03, 04, 06, 11, 12</td><td>Builds and releases from this venture's own repository only, with access state per project</td><td>Unavailable, never another project's evidence</td></tr>
+<tr><td><span class="mk">◇ AI contributor spend</span></td><td>BWR-01, 07</td><td>Spend per AI contributor per work item this week (#10630 team record)</td><td>Time or spend shows hours only</td></tr>
+</tbody>
+</table>
+<p class="mu" style="margin:0;font-size:12px">Depends on #10630 (human and AI team). Coordinate with #4846, #8776, #5577, #5580, #10413 and #3723. Records on every board are fictional.</p>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1240,"height":600}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

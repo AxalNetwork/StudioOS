@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Support access · states and blocked actions</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:var(--vt)}a:hover{color:var(--ink)}:focus-visible{outline:2px solid #7c3aed;outline-offset:2px}
+.r{font-family:'Space Grotesk',system-ui,sans-serif;color:var(--ink);background:var(--bg);font-size:13px;line-height:1.45;box-sizing:border-box}
+.mo{font-family:'Roboto Mono',monospace;font-variant-numeric:tabular-nums}
+.btn{display:inline-flex;align-items:center;gap:6px;min-height:32px;padding:0 13px;border-radius:9px;border:1px solid var(--hair2);background:var(--card);color:var(--ink);font:700 12.5px 'Space Grotesk',sans-serif;text-decoration:none;cursor:pointer;white-space:nowrap}
+.btn.p{background:#7c3aed;border-color:#7c3aed;color:#fff}.btn[aria-disabled="true"],.btn.p[aria-disabled="true"]{background:var(--raised);border:1px dashed var(--hair2);color:var(--mu);cursor:not-allowed}
+.tg{display:inline-flex;align-items:center;gap:5px;padding:1px 8px;border-radius:999px;font-size:11px;font-weight:700;border:1px solid;white-space:nowrap}
+.tg.am{color:var(--amT);background:var(--amBg);border-color:var(--amE)}.tg.bad{color:var(--neg);background:var(--negBg);border-color:var(--negE)}.tg.ro{color:var(--ink);background:var(--raised);border:1.5px solid var(--ink)}.tg.na{color:var(--mu);border-style:dashed;font-style:italic}.tg.dn{color:var(--neg);background:transparent;border:1.5px solid var(--neg);border-radius:4px}
+.nt{display:flex;gap:10px;align-items:flex-start;padding:11px 13px;border-radius:10px;font-size:12.5px;border:1px solid var(--hair);background:var(--raised)}
+.nt .ic{width:20px;height:20px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-weight:800;font-size:11px;flex:none;border:1.5px solid currentColor}
+.nt.am{background:var(--amBg);border-color:var(--amE);color:var(--amT)}.nt.rd{background:var(--negBg);border-color:var(--negE);color:var(--neg)}
+.card{background:var(--card);border:1px solid var(--hair);border-radius:12px;padding:14px 16px;display:flex;flex-direction:column;gap:10px}.mu{color:var(--mu)}
+.cap{font-family:'Roboto Mono',monospace;font-size:11px;font-weight:700;color:var(--mu)}.pn{display:flex;flex-direction:column;gap:8px;min-width:0}.pn>.card{flex:1}
+.sk{background:var(--skel);border-radius:6px;height:12px}h2{margin:0;font-size:14.5px;font-weight:800}
+</style>
+</helmet>
+<div class="r" style="--bg:#f4f3f7;--card:#ffffff;--raised:#f8f7fb;--ink:#18181b;--mu:#5f5a6b;--hair:#e7e5ee;--hair2:#8f8a9c;--vt:#6d28d9;--neg:#b91c1c;--negBg:#fef2f2;--negE:#fecaca;--amT:#92400e;--amBg:#fffbeb;--amE:#fcd34d;--skel:#e7e5ee;width:1240px;height:1180px;overflow:hidden;padding:36px 40px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:26px 36px;align-content:start">
+
+<div class="pn"><span class="cap">Loading</span><section class="card" aria-busy="true" aria-label="Redacted diagnostics loading"><h2>Redacted diagnostics</h2><div aria-hidden="true" style="display:flex;flex-direction:column;gap:9px"><div class="sk" style="width:70%"></div><div class="sk" style="width:55%"></div><div class="sk" style="width:62%"></div><div class="sk" style="width:40%"></div></div><span class="mu" style="font-size:12px">Reading diagnostics for [Case SC-0000]…</span></section></div>
+
+<div class="pn"><span class="cap">Empty · no requests for you</span><section class="card"><h2>Support access requests</h2><p style="margin:0"><b><span class="mo">0</span> requests name you as approver.</b></p><p class="mu" style="margin:0;font-size:12.5px">Requests appear here when an operator asks for fields on a case and picks you.</p></section></div>
+
+<div class="pn"><span class="cap">Not recorded</span><section class="card"><h2>Policy version</h2><p style="margin:0;display:flex;gap:8px;align-items:center"><span class="tg na"><span aria-hidden="true">–</span>Not recorded</span> This request was made before policy versions were kept.</p><p class="mu" style="margin:0;font-size:12px">Review history shows the request without a version rather than guessing one. A dashed chip with – means no record exists; ○ Not shown to support means policy withholds a field that does exist.</p></section></div>
+
+<div class="pn"><span class="cap">Unreadable</span><section class="card"><h2>Redacted diagnostics</h2><div class="nt rd" role="alert"><span class="ic" aria-hidden="true">!</span><div style="flex:1"><b>Diagnostics could not be read.</b> That is not a sign the account is healthy. The rest of the case still works.</div><button type="button" class="btn"><span aria-hidden="true">↻</span> Try again</button></div></section></div>
+
+<div class="pn"><span class="cap">Denied · not a support operator on this case</span><section class="card"><div style="display:flex;justify-content:space-between;align-items:center"><h2>Request limited access</h2><span class="tg dn"><span aria-hidden="true">⊝</span>Not allowed</span></div><p style="margin:0;font-size:12.5px">Only the operator assigned to [Case SC-0000] can request fields. Ask [Operator A] or reassign the case.</p></section></div>
+
+<div class="pn"><span class="cap">Stale · the request changed while open</span><section class="card"><div class="nt am" role="status"><span class="ic" aria-hidden="true">!</span><div style="flex:1"><b>[Operator A] changed this request.</b> Billing details were added after you opened it. Read it again before you decide.</div><button type="button" class="btn">Show the new request</button></div><div style="display:flex;gap:8px"><button type="button" class="btn p" aria-disabled="true" aria-describedby="stl">Approve</button><span id="stl" class="mu" style="font-size:12px;align-self:center">Approve waits until you’ve seen the change.</span></div></section></div>
+
+<div class="pn"><span class="cap">Retry · the decision may not have saved</span><section class="card"><div class="nt rd" role="alert"><span class="ic" aria-hidden="true">!</span><div style="flex:1"><b>Not saved, or we couldn’t tell.</b> No access has started. Check the request before trying again, so you don’t approve twice.</div></div><div style="display:flex;gap:8px"><button type="button" class="btn p">Check the request</button><button type="button" class="btn">Try again</button></div></section></div>
+
+<div class="pn"><span class="cap">Waiting · request sent, no access yet</span><section class="card" aria-labelledby="w1"><div style="display:flex;justify-content:space-between;align-items:center"><h2 id="w1">Waiting for approver</h2><span class="tg am"><span aria-hidden="true">◐</span>Waiting for [Reviewer B]</span></div><p style="margin:0;font-size:12.5px" role="status">Request sent to [Reviewer B]. No access until they approve.</p><p class="mu" style="margin:0;font-size:12px">Email address · Session history, [7] days · [1 hour] from approval</p><button type="button" class="btn" style="align-self:flex-start">Cancel request</button></section></div>
+
+<div class="pn"><span class="cap">Blocked · approving your own request</span><section class="card"><div style="display:flex;gap:8px;align-items:center"><button type="button" class="btn p" aria-disabled="true" aria-describedby="b1">Approve</button><span class="tg bad"><span aria-hidden="true">✕</span>Blocked</span></div><p id="b1" style="margin:0;font-size:12.5px">You made this request. Someone else on the eligible reviewer list has to decide it.</p></section></div>
+
+<div class="pn"><span class="cap">Blocked · reusing an approval on another case</span><section class="card"><div style="display:flex;gap:8px;align-items:center"><button type="button" class="btn" aria-disabled="true" aria-describedby="b2">Use on [Case SC-0005]</button><span class="tg bad"><span aria-hidden="true">✕</span>Blocked</span></div><p id="b2" style="margin:0;font-size:12.5px">The approval for [Case SC-0000] covers that case only. Request access on [Case SC-0005] instead.</p></section></div>
+
+<div class="pn"><span class="cap">Blocked · arriving from a ticket link</span><section class="card"><div class="nt"><span class="ic" aria-hidden="true">i</span><div><b>A ticket link opens the case, not the member’s data.</b> You see redacted diagnostics. To see more, request access on the case.</div></div><a href="Main.dc.html" class="btn" style="align-self:flex-start">Open [Case SC-0000]</a></section></div>
+
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1240,"height":1180}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

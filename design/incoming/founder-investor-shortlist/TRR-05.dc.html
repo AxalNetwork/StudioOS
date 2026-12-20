@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>What the reviewer sees</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:var(--vt)}a:hover{color:var(--ink)}
+.r{font-family:'Space Grotesk',system-ui,sans-serif;color:var(--ink);background:var(--bg);font-size:13px;line-height:1.45;box-sizing:border-box}
+.mo{font-family:'Roboto Mono',monospace;font-variant-numeric:tabular-nums}
+.eye{font-family:'Roboto Mono',monospace;font-size:10.5px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--mu)}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:32px;padding:0 13px;border-radius:9px;border:1px solid var(--hair2);background:var(--card);color:var(--ink);font:700 12.5px 'Space Grotesk',sans-serif;text-decoration:none;cursor:pointer;white-space:nowrap;box-sizing:border-box}
+.btn.p{background:#7c3aed;border-color:#7c3aed;color:#fff}.btn[aria-disabled="true"]{color:var(--mu);background:var(--raised);border-style:dashed;cursor:not-allowed}
+.tg{display:inline-flex;align-items:center;gap:5px;padding:1px 8px;border-radius:999px;font-size:11px;font-weight:700;border:1px solid;white-space:nowrap}
+.ok{color:var(--pos);background:var(--posBg);border-color:var(--posE)}.no{color:var(--neg);background:var(--negBg);border-color:var(--negE)}.ro{color:var(--ink);background:var(--raised);border:1.5px solid var(--ink)}.pl{color:var(--mu);background:var(--card);border:1px solid var(--hair2)}.nr{color:var(--mu);background:transparent;border:1px dashed var(--hair2);font-style:italic}
+.nt{display:flex;gap:10px;align-items:flex-start;padding:11px 13px;border-radius:10px;font-size:12.5px;border:1px solid var(--hair);background:var(--raised)}
+.ic{width:20px;height:20px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-weight:800;font-size:11px;flex:none;border:1.5px solid currentColor}
+.mk{font-family:'Roboto Mono',monospace;font-size:10.5px;font-weight:700;color:var(--vt);border:1.5px dashed #7c3aed;border-radius:6px;padding:1px 6px;white-space:nowrap}
+.card{background:var(--card);border:1px solid var(--hair);border-radius:12px;padding:16px 18px;display:flex;flex-direction:column;gap:12px;min-width:0}.mu{color:var(--mu)}
+.nav a{display:flex;align-items:center;height:34px;padding:0 10px;border-radius:9px;color:var(--ink);text-decoration:none;font-weight:600}.nav a[aria-current]{background:var(--lav);color:var(--vt);font-weight:800}
+.tabs a{padding:8px 2px;color:var(--mu);text-decoration:none;font-weight:600;border-bottom:2px solid transparent}.tabs a[aria-current]{color:var(--ink);border-color:#7c3aed;font-weight:800}
+table{border-collapse:collapse;width:100%}th{text-align:left;font-size:11px;color:var(--mu);font-weight:700;padding:8px 10px;border-bottom:1px solid var(--hair);background:var(--raised)}td.mo,td:first-child{white-space:nowrap}td:nth-child(3){white-space:nowrap}td[colspan]+td{white-space:normal}td{padding:9px 10px;border-bottom:1px solid var(--hair);font-size:12.5px;vertical-align:top}
+</style>
+</helmet>
+<div class="r" style="--bg:#f4f3f7;--card:#ffffff;--raised:#f8f7fb;--ink:#18181b;--mu:#5f5a6b;--hair:#e7e5ee;--hair2:#d3d0dc;--vt:#6d28d9;--lav:#f3effe;--pos:#047857;--posBg:#ecfdf5;--posE:#a7f3d0;--neg:#b91c1c;--negBg:#fef2f2;--negE:#fecaca;--amT:#92400e;--amBg:#fffbeb;--amE:#d97706;width:1440px;height:780px;overflow:hidden;display:grid;grid-template-columns:196px minmax(0,1fr) 44px">
+<aside style="background:var(--card);border-right:1px solid var(--hair);padding:16px 12px;display:flex;flex-direction:column;gap:10px">
+<div style="display:flex;align-items:center;gap:8px;font-weight:800;font-size:14px;padding:0 6px"><span aria-hidden="true" style="width:20px;height:20px;border-radius:6px;background:#7c3aed"></span>StudioOS</div>
+<span class="eye" style="padding:6px 8px 0">[Northwind Labs]</span>
+<nav class="nav" aria-label="Workspace" style="display:flex;flex-direction:column;gap:2px"><a href="#">Studio</a><a href="#">Spin-Out Lab</a><a href="#">Validate</a><a href="#">Build</a><a href="#">Raise</a><a href="#">Grow</a><a href="#">Network</a><a href="#" aria-current="page">Research</a></nav>
+</aside>
+<div style="display:flex;flex-direction:column;min-width:0">
+<div style="height:52px;flex:none;display:flex;align-items:center;justify-content:space-between;padding:0 30px;background:var(--card);border-bottom:1px solid var(--hair)">
+<nav aria-label="Breadcrumb" style="font-size:12px;display:flex;gap:6px"><a href="#">Team task [T-0412]</a><span aria-hidden="true">›</span><span>Research</span><span aria-hidden="true">›</span><b>Funds</b></nav>
+<span role="img" aria-label="Account: [Sam Ortega]" style="width:30px;height:30px;border-radius:50%;background:var(--lav);color:var(--vt);display:inline-flex;align-items:center;justify-content:center;font-weight:800;font-size:11px">SO</span>
+</div>
+<main style="padding:20px 30px;display:flex;flex-direction:column;gap:14px;min-width:0">
+<nav class="tabs" aria-label="Research" style="display:flex;gap:22px;border-bottom:1px solid var(--hair);font-size:13px"><a href="#">My Research</a><a href="#">Ask</a><a href="#">Markets</a><a href="#">Companies</a><a href="#" aria-current="page">Funds</a><a href="#">Library</a></nav>
+<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:20px">
+<div style="display:flex;flex-direction:column;gap:5px"><span class="eye">Reviewer view · signed in as [Sam Ortega], teammate · Research read only</span><h1 style="margin:0;font-size:24px;font-weight:800;letter-spacing:-.02em">Review shortlist v1 for [Northwind Labs]</h1><span class="mu">Assigned to you by [Ada Founder] on Team task [T-0412] · assigned <span style="white-space:nowrap">[12 Dec 14:30]</span>.</span></div>
+<span class="tg pl"><span aria-hidden="true">i</span>Narrower access</span>
+</div>
+<div style="display:grid;grid-template-columns:minmax(0,2.3fr) minmax(0,1fr);gap:14px;align-items:start">
+<section class="card" aria-labelledby="v1" style="padding:0;gap:0">
+<h2 id="v1" style="margin:0;padding:14px 16px 10px;font-size:15px;font-weight:800">Candidates</h2>
+<div style="padding:0 16px 12px"><div class="nt" role="status"><span class="ic" aria-hidden="true">i</span><div><b>You see the evidence your access allows.</b> 3 reasons come from sources you cannot read; they are left out, not summarised.</div></div></div>
+<table>
+<thead><tr><th scope="col" style="padding-left:16px">Fund</th><th scope="col">Initial cheque</th><th scope="col">Stage</th><th scope="col">Geography</th><th scope="col">Reasons you may read</th></tr></thead>
+<tbody>
+<tr><td style="padding-left:16px"><b>[Harbour Seed Partners]</b></td><td class="mo">[$300k–$600k]</td><td>Seed</td><td>UK, IE</td><td>Fund profile · read [10 Dec]<br><span class="mu">1 reason not shown to you</span></td></tr>
+<tr><td style="padding-left:16px"><b>[Greyline Ventures]</b></td><td class="mo">[$500k–$1m]</td><td>Seed</td><td>UK</td><td>Fund profile · read [9 Dec]</td></tr>
+<tr><td style="padding-left:16px"><b>[Fenwick Climate Fund]</b></td><td class="mo">[$250k–$400k]</td><td>Pre-seed, Seed</td><td>UK, EU</td><td>Fund profile · read [10 Dec]<br><span class="mu">2 reasons not shown to you</span></td></tr>
+<tr><td style="padding-left:16px"><b>[Liffey Capital]</b></td><td class="mo">[$200k–$500k]</td><td>Seed</td><td><span class="tg nr">○ Not recorded</span></td><td class="mu">No source records it</td></tr>
+<tr style="background:var(--negBg)"><td style="padding-left:16px"><b>[Brightwater Seed]</b></td><td colspan="3"><span class="tg no"><span aria-hidden="true">⊘</span>Evidence withdrawn</span></td><td>Its source was withdrawn on <span style="white-space:nowrap">[12 Dec 15:10]</span>. It cannot be reused in this or any later version.</td></tr>
+<tr><td style="padding-left:16px"><b>[Thornbury Angels]</b></td><td class="mo">[$50k–$250k]</td><td>Pre-seed</td><td>UK</td><td>Fund profile · read [9 Dec]</td></tr>
+</tbody>
+</table>
+<div style="padding:12px 16px;display:flex;justify-content:space-between;align-items:center;gap:12px"><span class="mu" style="font-size:12px">Your note goes to [Ada Founder] with v1.</span><div style="display:flex;gap:8px"><button type="button" class="btn">Return a criterion</button><button type="button" class="btn p">Mark reviewed</button></div></div>
+</section>
+<section class="card" aria-labelledby="v2">
+<h2 id="v2" style="margin:0;font-size:15px;font-weight:800">What changes for the reviewer</h2>
+<ul style="margin:0;padding-left:18px;display:flex;flex-direction:column;gap:8px;font-size:12.5px">
+<li>Only evidence from sources their grant covers. A hidden reason is counted, never paraphrased.</li>
+<li>No mandate costs, token budget or the founder's private notes.</li>
+<li>No contact details, and no Ask for introduction.</li>
+<li>A withdrawn source blocks its rows everywhere it was reused; the row says why.</li>
+<li>They can mark reviewed or return a criterion. They cannot accept a version: only the task owner can.</li>
+</ul>
+<span class="mk" style="align-self:flex-start">◇ per-reader evidence filter</span>
+<span class="mk" style="align-self:flex-start">◇ withdrawal blocks reuse across versions</span>
+</section>
+</div>
+</main>
+</div>
+<aside aria-label="Eadwyn" style="background:var(--card);border-left:1px solid var(--hair);display:flex;flex-direction:column;align-items:center;gap:14px;padding-top:12px"><button type="button" aria-label="Open Eadwyn: this review" aria-expanded="false" style="width:28px;height:28px;border-radius:8px;border:0;background:#7c3aed;color:#fff;font:800 13px 'Space Grotesk',sans-serif">E</button><span class="mo mu" aria-hidden="true" style="writing-mode:vertical-rl;font-size:10.5px;letter-spacing:.1em;text-transform:uppercase">Ask about this review</span></aside>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":780}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,13 @@
+{"v":3,"createdOnFiles":{"v":1,"at":"2026-12-15T19:40:00Z"},"title":"Research Markets · Reproducible estimates and benchmarks · RMC-01 to RMC-09 (#10626)","launch":{"view":"canvas"},"pages":[],"boards":{
+"Main.dc.html":{"x":0,"y":0,"w":1440,"h":1060,"title":"RMC-01 · Calculation sheet · /research/markets/:uid"},
+"RMC-02.dc.html":{"x":1520,"y":0,"w":1440,"h":680,"title":"RMC-02 · Change one assumption"},
+"RMC-03.dc.html":{"x":3040,"y":0,"w":1440,"h":980,"title":"RMC-03 · Comparison drawer · /research/benchmarking/:uid"},
+"RMC-04.dc.html":{"x":1520,"y":1180,"w":1240,"h":580,"title":"RMC-04 · Four result kinds"},
+"RMC-05.dc.html":{"x":2840,"y":1180,"w":1240,"h":700,"title":"RMC-05 · States, blocked actions"},
+"RMC-06.dc.html":{"x":4160,"y":1180,"w":1330,"h":1050,"title":"RMC-06 · Phone 390"},
+"RMC-07.dc.html":{"x":0,"y":2350,"w":3000,"h":2300,"title":"RMC-07 · Dark flow, 1440 and 390"},
+"RMC-08.dc.html":{"x":3080,"y":2350,"w":1240,"h":1220,"title":"RMC-08 · Accessibility, contracts"},
+"RMC-09.dc.html":{"x":4560,"y":0,"w":1440,"h":840,"title":"RMC-09 · Chart views, light"}
+},"order":["Main.dc.html","RMC-02.dc.html","RMC-03.dc.html","RMC-04.dc.html","RMC-05.dc.html","RMC-06.dc.html","RMC-07.dc.html","RMC-08.dc.html","RMC-09.dc.html"],"notes":{
+"brief":{"x":0,"y":1180,"w":520,"text":"Brief #10626 (Part of #10610, Research and data quality, wave 2). Extends Research › Markets (Market Study Models and Report, RST-20 to RST-35) and Investor Research v2 Benchmarking, in the investor shell: on main /research/benchmarking/:uid opens for investors only. Every assumption carries input version, unit, grain, geography, window, source date and rationale. Changing one assumption makes a new scenario and keeps the original. Peers are never pooled into an inferred median. Zero, Not recorded, Withdrawn and No comparable peers stay distinct. A failed read says Unavailable on screen (D5129). Depends on #10614. All records are fictional.","fill":"orange"}
+},"designSystems":[]}

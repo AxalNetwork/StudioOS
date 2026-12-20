@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Focus order and screen reader</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:var(--vt)}a:hover{color:var(--ink)}
+.r{font-family:'Space Grotesk',system-ui,sans-serif;color:var(--ink);background:var(--bg);font-size:13px;line-height:1.45;box-sizing:border-box;overflow:hidden}.r *{box-sizing:border-box}.r h1,.r h2,.r p,.r ol,.r ul{margin:0;padding:0}.r ol,.r ul{list-style:none}
+.mo{font-family:'Roboto Mono',monospace}.mu{color:var(--mu)}.eye{font:700 10.5px 'Roboto Mono',monospace;letter-spacing:.07em;text-transform:uppercase;color:var(--mu)}
+.pn{background:var(--card);border:1px solid var(--hair);border-radius:12px;padding:14px 16px;display:flex;flex-direction:column;gap:8px}
+.fo li{display:grid;grid-template-columns:24px minmax(0,1fr);gap:8px;font-size:12.5px;padding:2px 0}.fo b.n{font:700 11px 'Roboto Mono',monospace;width:22px;height:22px;border-radius:999px;background:var(--lav);color:var(--vt);display:inline-flex;align-items:center;justify-content:center}
+.kb{font:700 11px 'Roboto Mono',monospace;border:1px solid var(--hair2);border-bottom-width:2px;border-radius:5px;padding:0 5px;background:var(--raised)}
+.lv{border:1.5px dashed var(--vi);border-radius:8px;padding:7px 10px;font-size:12.5px;background:var(--lav)}
+</style>
+</helmet>
+<div class="r" style="--bg:#f4f3f7;--card:#ffffff;--raised:#f8f7fb;--ink:#18181b;--mu:#5f5a6b;--hair:#ececf1;--hair2:#d6d3df;--vi:#7c3aed;--vt:#6d28d9;--lav:#f4f0fe;width:1440px;height:800px;padding:32px 36px;display:flex;flex-direction:column;gap:16px">
+<header style="display:flex;flex-direction:column;gap:4px"><span class="eye">HVD-09 · covers HVD-01 to HVD-07, their dark copies and the phone flow</span><h1 style="font-size:22px;font-weight:800">Focus order, keys and what a screen reader hears</h1><p class="mu">Every board starts with the sidebar, top bar and page tabs; the lists below start after them. Focus is a 2 px violet ring, offset 2 px, in both themes.</p></header>
+<div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px">
+<section class="pn"><a href="Main.dc.html" class="eye">HVD-01 · H3</a><ol class="fo"><li><b class="n">1</b>Redacted summary</li><li><b class="n">2</b>Record a decision (primary)</li><li><b class="n">3</b>Saved fields, read only</li><li><b class="n">4</b>Open sources</li></ol></section>
+<section class="pn"><a href="HVD-02.dc.html" class="eye">HVD-02 · Record a decision</a><ol class="fo"><li><b class="n">1</b>Open H3</li><li><b class="n">2</b>Decision radios: one Tab stop, arrows move</li><li><b class="n">3</b>Reason</li><li><b class="n">4</b>Record decision</li><li><b class="n">5</b>Drawer: Close, kind tabs, filters, excerpts, Review</li></ol></section>
+<section class="pn"><a href="HVD-03.dc.html" class="eye">HVD-03 · Removed interview</a><ol class="fo"><li><b class="n">1</b>The status banner is read first, focus stays put</li><li><b class="n">2</b>Review theme</li><li><b class="n">3</b>Edit reason</li><li><b class="n">4</b>Record decision: reachable, says why it waits</li><li><b class="n">5</b>Review changes</li></ol></section>
+<section class="pn"><a href="HVD-04.dc.html" class="eye">HVD-04 · Review changes</a><ol class="fo"><li><b class="n">1</b>Contested theme, then its review note</li><li><b class="n">2</b>Accept theme: explains who may accept</li><li><b class="n">3</b>Back</li><li><b class="n">4</b>Record decision (primary)</li></ol></section>
+<section class="pn"><a href="HVD-05.dc.html" class="eye">HVD-05 · Recorded</a><ol class="fo"><li><b class="n">1</b>Focus moves to the “Decision recorded” heading</li><li><b class="n">2</b>Grow Feedback, Open H3</li><li><b class="n">3</b>Share a redacted summary (primary)</li><li><b class="n">4</b>Add another item: explains why not</li></ol></section>
+<section class="pn"><a href="HVD-06.dc.html" class="eye">HVD-06 · Grow Feedback</a><ol class="fo"><li><b class="n">1</b>Add feedback (primary)</li><li><b class="n">2</b>Pipeline, Accounts, Feedback</li><li><b class="n">3</b>Themes list, one link each</li><li><b class="n">4</b>Open H3, Open the decision</li></ol></section>
+<section class="pn"><a href="HVD-07.dc.html" class="eye">HVD-07 · Redacted summary</a><ol class="fo"><li><b class="n">1</b>Preview, read as one region</li><li><b class="n">2</b>Teammate boxes, Include your reason</li><li><b class="n">3</b>Cancel</li><li><b class="n">4</b>Share with teammates (primary)</li></ol></section>
+<section class="pn"><a href="HVD-11.dc.html" class="eye">HVD-11 · Phone</a><ol class="fo"><li><b class="n">1</b>Menu, title, Eadwyn: 44 px each</li><li><b class="n">2</b>Content top to bottom</li><li><b class="n">3</b>The bottom action bar last</li><li><b class="n">4</b>Sources sheet traps focus; Close returns to Sources</li></ol></section>
+</div>
+<div style="display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px">
+<section class="pn"><h2 style="font-size:15px;font-weight:800">Keys</h2><ul style="display:flex;flex-direction:column;gap:6px;font-size:12.5px">
+<li><span class="kb">Tab</span> <span class="kb">Shift Tab</span> move between controls in the order above.</li>
+<li><span class="kb">↑</span> <span class="kb">↓</span> choose Proceed, Pivot or Stop; nothing is chosen until you move or press <span class="kb">Space</span>.</li>
+<li><span class="kb">Enter</span> follows a link or presses a button; filters toggle with <span class="kb">Space</span> and read “pressed”.</li>
+<li><span class="kb">Esc</span> closes the source drawer or sheet and puts focus back on Open sources.</li>
+<li>A control that waits (aria-disabled) stays in the Tab order and reads its reason.</li></ul></section>
+<section class="pn"><h2 style="font-size:15px;font-weight:800">Screen-reader feedback (aria-live polite unless marked)</h2><div style="display:flex;flex-direction:column;gap:6px">
+<p class="lv">“Sources open. [17] excerpts: [11] independent, [4] duplicates, [2] refused uses. [3] unanswered.”</p>
+<p class="lv">“An interview was removed. [2] excerpts withdrawn. [2] conclusions need review.”</p>
+<p class="lv">“Record decision, unavailable. Review the [2] changed conclusions first.”</p>
+<p class="lv">“Decision recorded: Pivot for H3. One roadmap item linked.”</p>
+<p class="lv">“Import finished: [21] read, [0] new, [21] already counted.”</p>
+<p class="lv" style="border-style:solid">Assertive: “Sources could not be read. Try again.”</p></div></section>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":800}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,122 @@
+{
+ "v": 3,
+ "createdOnFiles": {
+  "v": 1,
+  "at": "2026-12-15T19:40:00Z"
+ },
+ "title": "Fund and organization identity review · IDR-01 to IDR-12 (#10623)",
+ "launch": {
+  "view": "canvas"
+ },
+ "pages": [],
+ "boards": {
+  "Main.dc.html": {
+   "x": 0,
+   "y": 0,
+   "w": 1440,
+   "h": 860,
+   "title": "IDR-01 · Research › Funds › Identity review · compare a cluster"
+  },
+  "IDR-02.dc.html": {
+   "x": 1520,
+   "y": 0,
+   "w": 1440,
+   "h": 720,
+   "title": "IDR-02 · Preview the links before Link, then Undo"
+  },
+  "IDR-03.dc.html": {
+   "x": 3040,
+   "y": 0,
+   "w": 1440,
+   "h": 520,
+   "title": "IDR-03 · Dated person-role edges, ended affiliation, conflicting identifiers"
+  },
+  "IDR-04.dc.html": {
+   "x": 0,
+   "y": 1040,
+   "w": 1440,
+   "h": 520,
+   "title": "IDR-04 · Founder · Network › Organizations shows reviewed relationships only"
+  },
+  "IDR-05.dc.html": {
+   "x": 1520,
+   "y": 1040,
+   "w": 1240,
+   "h": 1090,
+   "title": "IDR-05 · States and blocked actions"
+  },
+  "IDR-06.dc.html": {
+   "x": 2840,
+   "y": 1040,
+   "w": 1760,
+   "h": 964,
+   "title": "IDR-06 · Phone 390 · reviewer flow"
+  },
+  "IDR-07.dc.html": {
+   "x": 0,
+   "y": 2310,
+   "w": 1440,
+   "h": 860,
+   "title": "IDR-07 · Dark · IDR-01 with the preview sheet"
+  },
+  "IDR-08.dc.html": {
+   "x": 1520,
+   "y": 2310,
+   "w": 2190,
+   "h": 964,
+   "title": "IDR-08 · Dark · phone 390 · the full reviewer flow and Linking suspended"
+  },
+  "IDR-09.dc.html": {
+   "x": 3790,
+   "y": 2310,
+   "w": 1240,
+   "h": 1120,
+   "title": "IDR-09 · Focus, keyboard, screen reader and missing data contracts"
+  },
+  "IDR-10.dc.html": {
+   "x": 0,
+   "y": 3610,
+   "w": 1440,
+   "h": 520,
+   "title": "IDR-10 · Dark · IDR-04 founder organization page"
+  },
+  "IDR-11.dc.html": {
+   "x": 1520,
+   "y": 3610,
+   "w": 1440,
+   "h": 720,
+   "title": "IDR-11 · Dark · IDR-02 preview, link, Undo and disagreement"
+  },
+  "IDR-12.dc.html": {
+   "x": 3040,
+   "y": 3610,
+   "w": 1440,
+   "h": 520,
+   "title": "IDR-12 · Dark · IDR-03 dated roles and conflicting identifiers"
+  }
+ },
+ "order": [
+  "Main.dc.html",
+  "IDR-02.dc.html",
+  "IDR-03.dc.html",
+  "IDR-04.dc.html",
+  "IDR-05.dc.html",
+  "IDR-06.dc.html",
+  "IDR-07.dc.html",
+  "IDR-08.dc.html",
+  "IDR-09.dc.html",
+  "IDR-10.dc.html",
+  "IDR-11.dc.html",
+  "IDR-12.dc.html"
+ ],
+ "notes": {
+  "brief": {
+   "x": 0,
+   "y": -460,
+   "w": 560,
+   "text": "Brief #10623 (Part of #10610). An identity reviewer compares candidate records for a manager, its vehicles, programmes and offices on /research/funds and /network/organizations. Verdicts: Link (same), Link as related, Keep separate, Leave unresolved, each reversible with Undo. A shared name alone never links; conflicting authoritative identifiers suspend linking. Leaving a manager ends the current affiliation and keeps past transactions. Founders see reviewed relationships only. All records are fictional. ◇ marks data not on main (#10612).",
+   "fill": "orange"
+  }
+ },
+ "designSystems": []
+}

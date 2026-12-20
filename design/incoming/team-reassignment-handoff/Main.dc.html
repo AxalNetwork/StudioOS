@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Team · roster impact sheet</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:var(--vt)}a:hover{color:var(--ink)}
+.r{font-family:'Space Grotesk',system-ui,sans-serif;color:var(--ink);background:var(--bg);font-size:13px;line-height:1.45;box-sizing:border-box}
+.r *{box-sizing:border-box}
+.mo{font-family:'Roboto Mono',monospace;font-variant-numeric:tabular-nums}.mu{color:var(--mu)}.na{color:var(--mu);font-style:italic}
+.eye{font:700 10.5px 'Roboto Mono',monospace;letter-spacing:.08em;text-transform:uppercase;color:var(--mu)}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:32px;padding:0 13px;border-radius:9px;border:1px solid var(--hair2);background:var(--card);color:var(--ink);font:700 12.5px 'Space Grotesk',sans-serif;text-decoration:none;cursor:pointer;white-space:nowrap}
+.btn.p{background:#7c3aed;border-color:#7c3aed;color:#fff}.btn.d{background:var(--negBg);border-color:var(--negE);color:var(--neg)}.btn[aria-disabled="true"]{color:var(--mu);background:var(--card);border:1px dashed var(--hair2);cursor:not-allowed}
+.tg{display:inline-flex;align-items:center;gap:5px;padding:1px 8px;border-radius:999px;font-size:11px;font-weight:700;border:1px solid;white-space:nowrap}
+.tg.pa{color:var(--amT);background:var(--amBg);border:1.5px dashed var(--amD)}.tg.ok{color:var(--pos);background:var(--posBg);border-color:var(--posE)}.tg.st{color:var(--neg);background:var(--negBg);border-color:var(--negE)}.tg.ro{color:var(--ink);background:var(--raised);border-color:var(--hair2)}
+.nt{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border-radius:10px;font-size:12.5px;border:1px solid var(--hair);background:var(--raised)}
+.nt .ic{width:20px;height:20px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-weight:800;font-size:11px;flex:none;border:1.5px solid currentColor}
+.nt.am{background:var(--amBg);border-color:var(--amE);color:var(--amT)}
+.mk{font:700 10.5px 'Roboto Mono',monospace;color:var(--vt);border:1.5px dashed #7c3aed;border-radius:6px;padding:1px 6px;white-space:nowrap}
+.q{font:700 10.5px 'Roboto Mono',monospace;color:var(--amT);background:var(--amBg);border:1.5px solid var(--amD);border-radius:6px;padding:1px 6px;white-space:nowrap}
+table{border-collapse:collapse;width:100%}th{text-align:left;font-size:11px;color:var(--mu);font-weight:700;padding:8px 12px;border-bottom:1px solid var(--hair);background:var(--raised)}td{padding:9px 12px;border-bottom:1px solid var(--hair);vertical-align:middle;font-size:12.5px}
+.nav a{display:flex;align-items:center;min-height:34px;padding:0 12px;border-radius:9px;color:var(--ink);text-decoration:none;font-weight:600}.nav a[aria-current]{background:var(--lav);color:var(--vt);font-weight:800}
+.card{background:var(--card);border:1px solid var(--hair);border-radius:12px}
+.rt th,.rt td{padding:8px 8px}.rt .btn{min-height:32px;padding:0 10px}.cmp th[scope=row]{background:none;font-size:12.5px;font-weight:600;color:var(--mu);padding:6px 12px 6px 0}.cmp td{padding:6px 12px 6px 0}.cmp th.eye{padding:0 12px 6px 0}
+</style>
+</helmet>
+<div class="r" style="--bg:#f4f3f7;--card:#ffffff;--raised:#f8f7fb;--ink:#18181b;--mu:#5f5a6b;--hair:#ececf1;--hair2:#d6d3df;--vi:#7c3aed;--vt:#6d28d9;--lav:#f4f0fe;--lavE:#ddd2fb;--pos:#047857;--posBg:#ecfdf5;--posE:#a7f3d0;--neg:#b91c1c;--negBg:#fef2f2;--negE:#fecaca;--amT:#92400e;--amBg:#fffbeb;--amE:#fcd34d;--amD:#d97706;width:1440px;height:880px;overflow:hidden;position:relative;display:grid;grid-template-columns:196px minmax(0,1fr) 44px">
+<aside style="background:var(--card);border-right:1px solid var(--hair);padding:14px 8px;display:flex;flex-direction:column;gap:8px">
+<div style="display:flex;align-items:center;gap:8px;font-weight:800;font-size:14px;padding:4px 8px 8px"><span aria-hidden="true" style="width:20px;height:20px;border-radius:6px;background:#7c3aed"></span>StudioOS</div>
+<nav class="nav" aria-label="Main" style="display:flex;flex-direction:column;gap:2px;flex:1;min-height:0"><button type="button" aria-label="Switch company or project, now [Venture A]" style="display:flex;align-items:center;gap:8px;min-height:40px;padding:0 10px;margin-bottom:6px;border-radius:10px;border:1px solid var(--hair2);background:var(--raised);color:var(--ink);font:700 12.5px 'Space Grotesk',sans-serif;cursor:pointer;text-align:left"><span aria-hidden="true" style="width:22px;height:22px;border-radius:6px;background:var(--lav);color:var(--vt);display:inline-flex;align-items:center;justify-content:center;font:700 9.5px 'Roboto Mono',monospace;flex:none">VA</span><span style="flex:1">[Venture A]</span><span aria-hidden="true" class="mu">▾</span></button><a href="#">Studio</a><a href="#">Spin-Out Lab</a><a href="#">Validate</a><a href="#">Build</a><a href="#">Raise</a><a href="#">Grow</a><a href="#">Network</a><a href="#">Research</a><div style="margin-top:auto;border-top:1px solid var(--hair);padding-top:10px;display:flex;flex-direction:column;gap:2px"><span class="eye" style="padding:2px 12px 4px">Company settings</span><a href="#" aria-current="page">Team</a><a href="#">General</a><a href="#">Legal</a><a href="#">Projects</a></div></nav>
+</aside>
+<div style="display:flex;flex-direction:column;min-width:0">
+<div style="height:52px;flex:none;display:flex;align-items:center;justify-content:space-between;padding:0 30px;background:var(--card);border-bottom:1px solid var(--hair)">
+<div style="width:280px;height:32px;border:1px solid var(--hair);border-radius:7px;display:flex;align-items:center;gap:8px;padding:0 12px;color:var(--mu)"><span aria-hidden="true">⌕</span>Search StudioOS</div>
+<span role="img" aria-label="Account: [Lead A]" style="width:30px;height:30px;border-radius:50%;background:var(--lav);color:var(--vt);display:inline-flex;align-items:center;justify-content:center;font:700 10px 'Roboto Mono',monospace">LA</span>
+</div>
+<main style="padding:24px 30px;display:flex;flex-direction:column;gap:16px;min-width:0">
+<div style="display:flex;flex-direction:column;gap:4px"><span class="eye">Company settings</span><h1 style="margin:0;font-size:24px;font-weight:800;letter-spacing:-.02em">Team</h1><p class="mu" style="margin:0">Who does the work on [Venture A], human and AI, and who answers for it.</p></div>
+<nav aria-label="Team" style="display:flex;gap:18px;border-bottom:1px solid var(--hair)"><a href="#" aria-current="page" style="min-height:40px;display:inline-flex;align-items:center;font-weight:800;color:var(--ink);text-decoration:none;border-bottom:2px solid #7c3aed">People and agents</a><a href="#" style="min-height:40px;display:inline-flex;align-items:center;font-weight:700;color:var(--mu);text-decoration:none">Tasks</a><a href="#" style="min-height:40px;display:inline-flex;align-items:center;font-weight:700;color:var(--mu);text-decoration:none">Skills</a><a href="#" style="min-height:40px;display:inline-flex;align-items:center;font-weight:700;color:var(--mu);text-decoration:none">Roles and rule books</a><a href="#" style="min-height:40px;display:inline-flex;align-items:center;font-weight:700;color:var(--mu);text-decoration:none">Approvals</a><a href="#" style="min-height:40px;display:inline-flex;align-items:center;font-weight:700;color:var(--mu);text-decoration:none">Settings</a></nav>
+<section class="card" aria-labelledby="ro" style="width:570px">
+<header style="padding:12px 16px;display:flex;justify-content:space-between;align-items:center"><h2 id="ro" style="margin:0;font-size:15px;font-weight:800">Roster · [Project Beacon]</h2><span class="mo mu" style="font-size:11px">revision r[7]</span></header>
+<table class="rt">
+<thead><tr><th scope="col" style="padding-left:16px">Who</th><th scope="col">Role</th><th scope="col">Sponsor</th><th scope="col">Tasks</th><th scope="col"><span style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)">Actions</span></th></tr></thead>
+<tbody>
+<tr style="background:var(--lav)"><td style="padding-left:16px"><b>[Member A]</b> <span class="mu">· human</span></td><td>Lead engineer, reviewer</td><td>—</td><td class="mo">[4]</td><td><button type="button" class="btn" aria-label="Change [Member A]" aria-expanded="true" style="border-color:#7c3aed">Change</button></td></tr>
+<tr><td style="padding-left:16px"><b>[Agent Builder]</b> <span class="mu">· agent</span></td><td>Builder</td><td>[Member A]</td><td class="mo">[3]</td><td><button type="button" class="btn" aria-label="Change [Agent Builder]">Change</button></td></tr>
+<tr><td style="padding-left:16px"><b>[Member B]</b> <span class="mu">· human</span></td><td>Engineer</td><td>—</td><td class="mo">[2]</td><td><button type="button" class="btn" aria-label="Change [Member B]">Change</button></td></tr>
+<tr><td style="padding-left:16px"><b>[Agent Analyst]</b> <span class="mu">· agent</span></td><td>Research</td><td>[Member B]</td><td class="mo">[1]</td><td><button type="button" class="btn" aria-label="Change [Agent Analyst]">Change</button></td></tr>
+</tbody>
+</table>
+</section>
+</main>
+</div>
+<aside aria-label="Eadwyn" style="background:var(--card);border-left:1px solid var(--hair);display:flex;flex-direction:column;align-items:center;gap:12px;padding-top:16px"><button type="button" aria-label="Expand Eadwyn" aria-expanded="false" style="width:28px;height:28px;border-radius:9px;border:0;background:#7c3aed;color:#fff;font:800 13px 'Space Grotesk',sans-serif">E</button></aside>
+<div aria-hidden="true" style="position:absolute;inset:0;background:rgba(24,24,27,.42)"></div>
+<section role="dialog" aria-modal="true" aria-labelledby="sh" aria-describedby="shd" style="position:absolute;top:0;right:0;bottom:0;width:620px;background:var(--card);border-left:1px solid var(--hair);box-shadow:0 10px 40px rgba(24,24,27,.18);display:flex;flex-direction:column">
+<header style="padding:18px 22px 14px;border-bottom:1px solid var(--hair);display:flex;justify-content:space-between;gap:12px">
+<div style="display:flex;flex-direction:column;gap:4px"><span class="eye">Roster change · [Project Beacon] · r[7] → r[8]</span><h2 id="sh" style="margin:0;font-size:16px;font-weight:800">[Member A] leaves the [Project Beacon] team</h2><p id="shd" class="mu" style="margin:0;font-size:12.5px">Preview what this changes before anything moves. Nothing changes until you choose below.</p></div>
+<button type="button" class="btn" aria-label="Close the impact sheet" style="flex:none;align-self:flex-start;width:32px;height:32px;padding:0"><span aria-hidden="true">✕</span></button>
+</header>
+<div style="padding:16px 22px;display:flex;flex-direction:column;gap:14px;flex:1;min-height:0">
+<table class="cmp" aria-label="Current and proposed assignment">
+<thead><tr><td style="width:132px;background:none;border:0"></td><th scope="col" class="eye" style="background:none">Current</th><th scope="col" class="eye" style="background:none">Proposed</th></tr></thead>
+<tbody>
+<tr><th scope="row">Scope</th><td>[Project Beacon] · build and review</td><td>[Project Beacon] · build only</td></tr>
+<tr><th scope="row">Responsible human</th><td>[Member A]</td><td><b>[Member B]</b> · must accept</td></tr>
+<tr><th scope="row">Reviewer</th><td>[Member A]</td><td class="na">None yet · approvals pause</td></tr>
+<tr><th scope="row">Grant expiry</th><td class="mo">[date]</td><td><span class="mo">[date]</span> · regrant needed</td></tr>
+<tr><th scope="row">Payer</th><td>[Member A]</td><td>[Member B] · new spend only</td></tr>
+</tbody>
+</table>
+<section aria-labelledby="af" style="display:flex;flex-direction:column;gap:6px">
+<div style="display:flex;justify-content:space-between;align-items:baseline"><h3 id="af" style="margin:0;font-size:13px;font-weight:800">Affected work</h3><span class="mo mu" style="font-size:11px">[4] pause · [1] continues</span></div>
+<table style="border:1px solid var(--hair);border-radius:10px">
+<tbody>
+<tr><td><b>[Ship the onboarding API]</b><div class="mu" style="font-size:11.5px">[Agent Builder] · sponsored by [Member A]</div></td><td><span class="tg pa"><span aria-hidden="true">⏸</span>Pauses</span></td></tr>
+<tr><td><b>[Review the pricing page]</b><div class="mu" style="font-size:11.5px">Approved by [Member A] on [date]</div></td><td><span class="tg st"><span aria-hidden="true">!</span>Approval goes stale</span></td></tr>
+<tr><td><b>[Migrate the test data]</b><div class="mu" style="font-size:11.5px">[Agent Builder] · reviewer [Member A]</div></td><td><span class="tg pa"><span aria-hidden="true">⏸</span>Pauses</span></td></tr>
+<tr><td><b>[Draft the API guide]</b><div class="mu" style="font-size:11.5px">[Member A] · human task</div></td><td><span class="tg pa"><span aria-hidden="true">⏸</span>Pauses</span></td></tr>
+<tr><td><b>[Market scan, region B]</b><div class="mu" style="font-size:11.5px">[Agent Analyst] · sponsored by [Member B]</div></td><td><span class="tg ok"><span aria-hidden="true">✓</span>Continues</span></td></tr>
+</tbody>
+</table>
+<span class="mu" style="font-size:11.5px">Paused tasks keep local drafting open. Nothing is deleted.</span>
+</section>
+<div style="display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px">
+<div style="border:1px solid var(--hair);border-radius:10px;padding:10px 12px;display:flex;flex-direction:column;gap:3px"><span class="eye">Held cost</span><b class="mo">[$0.00] reserved</b><span class="mu" style="font-size:11.5px">Stays attributed to [Member A], the original payer. Not moved.</span></div>
+<div style="border:1px solid var(--hair);border-radius:10px;padding:10px 12px;display:flex;flex-direction:column;gap:3px"><span class="eye">Stays private</span><b>[Member A]’s drafts and chat history</b><span class="mu" style="font-size:11.5px">Not copied to [Member B]. Only the task briefs move.</span></div>
+</div>
+<p style="margin:0;display:flex;gap:6px;flex-wrap:wrap"><span class="mk">◇ #10630 · impact preview by revision</span><span class="mk">◇ held cost per payer</span><span class="q">⚑ Owner question · drawn as A: Company settings › Team. B: /build/team, Grow lit</span></p>
+</div>
+<footer style="padding:14px 22px;border-top:1px solid var(--hair);display:flex;justify-content:space-between;align-items:center;gap:10px">
+<button type="button" class="btn">Cancel</button>
+<div style="display:flex;gap:8px"><a href="TM34.dc.html" class="btn">Pause affected work</a><a href="TM32.dc.html" class="btn p">Request reassignment to [Member B]</a></div>
+</footer>
+</section>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":880}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

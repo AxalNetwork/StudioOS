@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Request an introduction</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+.cv{--bg:#f4f3f7;--card:#fff;--raised:#f8f7fb;--ink:#18181b;--mu:#5f5a6b;--hair:#e7e5ee;--hair2:#d3d0dc;--vi:#7c3aed;--vt:#6d28d9;--lav:#f3effe;--lavE:#ddd2fb;--pos:#047857;--posBg:#ecfdf5;--posE:#a7f3d0;--neg:#b91c1c;--negBg:#fef2f2;--negE:#fecaca;--amT:#92400e;--amBg:#fffbeb;--amE:#fcd34d;--amD:#d97706;--skel:#ebe9f1;--dim:rgba(24,24,27,.42);font-family:'Space Grotesk',system-ui,sans-serif;background:var(--bg);color:var(--ink);font-size:13px;line-height:1.45;overflow:hidden;position:relative;box-sizing:border-box}
+.cv.dk{--bg:#0b1220;--card:#111827;--raised:#1f2937;--ink:#e5e7eb;--mu:#9ca3af;--hair:#374151;--hair2:#4b5563;--vi:#a78bfa;--vt:#c4b5fd;--lav:#221d3f;--lavE:#4c3a8a;--pos:#34d399;--posBg:#0f2a22;--posE:#1f5c47;--neg:#f87171;--negBg:#2e1416;--negE:#6b2a2e;--amT:#fcd34d;--amBg:#2b2210;--amE:#7a5a14;--amD:#f59e0b;--skel:#1f2937;--dim:rgba(3,7,18,.66)}
+.cv *{box-sizing:border-box}.cv a{color:var(--vt)}.cv a:hover{color:var(--vi)}.cv h1,.cv h2,.cv h3,.cv p,.cv ul,.cv ol,.cv dl,.cv dt,.cv dd,.cv fieldset,.cv legend{margin:0;padding:0}.cv ul,.cv ol{list-style:none}.cv fieldset{border:0;min-width:0}.cv button{font-family:inherit;cursor:pointer}.cv :focus-visible{outline:2px solid var(--vi);outline-offset:2px}.cv ::placeholder{color:var(--mu);opacity:1}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}.mo{font-family:'Roboto Mono',monospace;font-variant-numeric:tabular-nums}.mu{color:var(--mu)}.nm{white-space:nowrap}.eye{font:700 10.5px 'Roboto Mono',monospace;letter-spacing:.07em;text-transform:uppercase;color:var(--mu)}.hint{font:11.5px 'Roboto Mono',monospace;color:var(--mu)}.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.spb{justify-content:space-between}
+.sh{display:grid;grid-template-columns:196px minmax(0,1fr) 44px;height:100%}.sd{background:var(--card);border-right:1px solid var(--hair);padding:14px 0;display:flex;flex-direction:column;gap:2px}.lg{display:flex;align-items:center;gap:8px;padding:4px 16px 12px;font-weight:800;font-size:14px;letter-spacing:-.01em}.logo{width:20px;height:20px;border-radius:6px;background:#7c3aed;flex:none}.sw{margin:0 8px 10px;display:flex;align-items:center;justify-content:space-between;gap:6px;min-height:36px;padding:0 10px;border:1px solid var(--hair);border-radius:9px;background:var(--raised);color:var(--ink);font-weight:700;font-size:12.5px}
+.sd nav{display:flex;flex-direction:column;gap:2px}.sd nav a{display:flex;align-items:center;min-height:34px;padding:0 12px;margin:0 8px;border-radius:9px;font-weight:600;color:var(--ink);text-decoration:none}.sd nav a[aria-current]{background:var(--lav);color:var(--vt);font-weight:800}.mn{display:flex;flex-direction:column;min-width:0}
+.tb{height:52px;flex:none;display:flex;align-items:center;justify-content:space-between;gap:14px;padding:0 30px;background:var(--card);border-bottom:1px solid var(--hair)}.srch{display:flex;align-items:center;gap:8px;width:280px;min-height:32px;padding:0 12px;border:1px solid var(--hair2);border-radius:8px;color:var(--mu)}.srch input{border:0;outline:0;background:transparent;width:100%;font:12.5px 'Space Grotesk',sans-serif;color:var(--ink)}.srch:focus-within{outline:2px solid var(--vi)}.ib{display:grid;place-items:center;width:34px;height:34px;border-radius:9px;border:1px solid var(--hair);background:var(--card);color:var(--ink);padding:0}.av{display:grid;place-items:center;width:30px;height:30px;border-radius:999px;border:0;padding:0;background:var(--lav);color:var(--vt);font:700 10px 'Roboto Mono',monospace}
+.rail{background:var(--card);border-left:1px solid var(--hair);display:flex;flex-direction:column;align-items:center;gap:12px;padding-top:16px}.rail .e{width:28px;height:28px;border-radius:9px;border:0;padding:0;background:#7c3aed;color:#fff;font-weight:800;font-size:13px}.rail .rv{writing-mode:vertical-rl;transform:rotate(180deg);font:700 10px 'Roboto Mono',monospace;letter-spacing:.07em;text-transform:uppercase;color:var(--mu)}
+.bd{padding:22px 30px 30px;display:flex;flex-direction:column;gap:14px;min-width:0}.crumb{display:flex;gap:6px;font-size:12px}.tabs{display:flex;gap:24px;border-bottom:1px solid var(--hair)}.tabs a{padding:8px 0 9px;font-weight:600;color:var(--mu);text-decoration:none;border-bottom:2px solid transparent;margin-bottom:-1px}.tabs a[aria-current]{color:var(--ink);font-weight:800;border-color:var(--vi)}.h1{font-size:24px;font-weight:800;letter-spacing:-.02em;line-height:1.2}
+.cd{background:var(--card);border:1px solid var(--hair);border-radius:12px;padding:16px 18px;display:flex;flex-direction:column;gap:12px;min-width:0}.cd h2{font-size:15px;font-weight:800;letter-spacing:-.01em}.cv .btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:32px;padding:0 13px;border-radius:9px;border:1px solid var(--hair2);background:var(--card);color:var(--ink);font:700 12.5px 'Space Grotesk',sans-serif;text-decoration:none;white-space:nowrap}.cv .btn.p{background:#7c3aed;border-color:#7c3aed;color:#fff}.cv .btn[aria-disabled="true"]{background:var(--raised);border:1px dashed var(--hair2);color:var(--mu);cursor:not-allowed}.lk{font-weight:700;font-size:12.5px}
+.tg{display:inline-flex;align-items:center;gap:5px;padding:1px 8px;border-radius:999px;font-size:11px;font-weight:700;line-height:1.6;border:1px solid var(--hair2);background:var(--raised);color:var(--ink);white-space:nowrap}.tg.a{color:var(--amT);background:var(--amBg);border:1.5px dashed var(--amD)}.tg.s{color:var(--amT);background:var(--amBg);border:1.5px solid var(--amD)}.tg.g{color:var(--pos);background:var(--posBg);border-color:var(--posE)}.tg.r{color:var(--neg);background:var(--negBg);border-color:var(--negE)}.tg.v{color:var(--vt);background:var(--lav);border-color:var(--lavE)}.tg.o{border-style:dashed;font-style:italic;background:transparent;color:var(--mu)}.tg.k{border:1.5px solid var(--ink)}
+.nt{display:flex;gap:10px;align-items:flex-start;padding:11px 13px;border-radius:10px;border:1px solid var(--hair);background:var(--raised);font-size:12.5px}.nt .ic{width:20px;height:20px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-weight:800;font-size:11px;flex:none;border:1.5px solid currentColor}.nt.a{background:var(--amBg);border-color:var(--amE);color:var(--amT)}.nt.r{background:var(--negBg);border-color:var(--negE);color:var(--neg)}.nt.g{background:var(--posBg);border-color:var(--posE);color:var(--pos)}.mk{font:700 10.5px 'Roboto Mono',monospace;color:var(--vt);border:1.5px dashed var(--vi);border-radius:6px;padding:1px 6px;white-space:nowrap}.q{font:700 10.5px 'Roboto Mono',monospace;color:var(--amT);background:var(--amBg);border:1.5px solid var(--amD);border-radius:6px;padding:1px 6px;white-space:nowrap}
+.fld{display:flex;flex-direction:column;gap:5px}.fld label,.lbl{font-size:12px;font-weight:700}.in{min-height:36px;border:1px solid var(--hair2);border-radius:8px;padding:8px 10px;background:var(--card);font:13px 'Space Grotesk',sans-serif;color:var(--ink);width:100%}.in[aria-disabled="true"]{background:var(--raised);border-style:dashed;color:var(--mu)}dl.kv{display:grid;grid-template-columns:150px minmax(0,1fr);gap:6px 12px;font-size:12.5px}dl.kv dt{color:var(--mu)}dl.kv dd{font-weight:600}.quote{border:1px solid var(--hair2);border-radius:10px;background:var(--raised);padding:12px 14px;display:flex;flex-direction:column;gap:4px;font-size:12.5px}
+.opt{display:flex;gap:12px;align-items:flex-start;border:1px solid var(--hair);border-radius:10px;padding:12px 14px;cursor:pointer}.opt.on{border:1.5px solid var(--vi);background:var(--lav)}.opt input{margin-top:3px;accent-color:#7c3aed}.steps li{display:flex;gap:10px;align-items:flex-start}
+</style>
+</helmet>
+<div class="cv" style="width:1440px;height:1110px">
+<div class="sh">
+<aside class="sd" aria-label="Founder navigation">
+<div class="lg"><span class="logo" aria-hidden="true"></span>Axal VC</div>
+<button type="button" class="sw" aria-haspopup="listbox" aria-label="Switch company: [Venture A]"><span>[Venture A]</span><span aria-hidden="true">▾</span></button>
+<nav aria-label="Founder"><a href="#">Studio</a><a href="#">Spin-Out Lab</a><a href="#">Validate</a><a href="#">Build</a><a href="#">Raise</a><a href="#">Grow</a><a href="#" aria-current="page">Network</a><a href="#">Research</a></nav>
+</aside>
+<div class="mn">
+<div class="tb"><label class="srch"><span aria-hidden="true">⌕</span><span class="sr">Search</span><input type="search" placeholder="Search StudioOS"></label><div class="row" style="gap:12px"><button type="button" class="ib" aria-label="Notifications"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"></path><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"></path></svg></button><button type="button" class="av" aria-label="Account menu: [Founder A]">FA</button></div></div>
+<main class="bd">
+<nav class="crumb" aria-label="Breadcrumb"><a href="#">Network</a><span aria-hidden="true">›</span><a href="#">Introductions</a><span aria-hidden="true">›</span><b aria-current="page">New request</b></nav>
+<div class="row spb" style="align-items:flex-end;flex-wrap:nowrap;gap:16px">
+<div style="display:flex;flex-direction:column;gap:4px"><h1 class="h1">Request an introduction</h1><p class="mu">From an entry your team accepted on the investor shortlist. Nobody is contacted until you send, and nobody is introduced until both people agree.</p></div>
+<span class="mk">◇ #10641 · scoped shortlist reference</span>
+</div>
+<nav class="tabs" aria-label="Network"><a href="#">Overview</a><a href="#">Relationships</a><a href="#" aria-current="page">Introductions</a><a href="#">Organizations</a></nav>
+<div style="display:grid;grid-template-columns:minmax(0,1fr) 420px;gap:16px;align-items:start">
+<div style="display:flex;flex-direction:column;gap:14px;min-width:0">
+<section class="cd" aria-labelledby="se">
+<div class="row spb"><h2 id="se">1 · The shortlist entry</h2><span class="tg g"><span aria-hidden="true">✓</span>Accepted by your team</span></div>
+<dl class="kv"><dt>Who</dt><dd>[Investor B] · [Partner, Fund B]</dd><dt>Shortlist</dt><dd>[Seed round shortlist] · entry [4 of 12]</dd><dt>Accepted on</dt><dd><span class="mo">[date]</span> by [Founder A]</dd><dt>Why it fits</dt><dd>[Reviewed match reason from the shortlist, as the reviewer wrote it]</dd></dl>
+<p class="hint">Only this one entry is referenced. The rest of the shortlist is never shared.</p>
+</section>
+<section class="cd" aria-labelledby="wp">
+<div class="row spb"><h2 id="wp">2 · Who can introduce you</h2><span class="mu" style="font-size:12px">Warm paths you are allowed to see</span></div>
+<fieldset style="display:flex;flex-direction:column;gap:8px">
+<legend class="sr">Choose who introduces you</legend>
+<label class="opt on"><input type="radio" name="path" checked="checked"><span style="display:flex;flex-direction:column;gap:3px"><b>[Introducer A] · your teammate</b><span class="mu" style="font-size:12.5px">Shares this contact with your team. Relationship recorded by them on <span class="mo">[date]</span>.</span></span></label>
+<label class="opt"><input type="radio" name="path"><span style="display:flex;flex-direction:column;gap:3px"><b>[Introducer C] · advisor on your venture</b><span class="mu" style="font-size:12.5px">Opted in to introductions for your venture. Relationship recorded on <span class="mo">[date]</span>.</span></span></label>
+</fieldset>
+<p class="hint">Only people who chose to share a contact with you appear here. A private note, an old affiliation or a contact someone has not shared is never shown, and is never counted.</p>
+</section>
+<section class="cd" aria-labelledby="ms">
+<h2 id="ms">3 · Purpose and message</h2>
+<div class="fld"><label for="pu">Business purpose <span aria-hidden="true">*</span></label><input id="pu" class="in" required="required" aria-describedby="puh" value="[Seed round: a first conversation about the lead position]"><span id="puh" class="hint">[Introducer A] and [Investor B] both see this.</span></div>
+<div class="fld"><label for="mg">Message to [Introducer A] <span aria-hidden="true">*</span></label><textarea id="mg" class="in" rows="4" required="required" aria-describedby="mgh" style="resize:none">[A short note asking for the introduction, in the founder's own words.]</textarea><span id="mgh" class="hint">Revision 1 · [142] / 2,000. Changing it after you send asks [Introducer A] again.</span></div>
+<div class="row" style="align-items:flex-end"><div class="fld" style="width:220px"><label for="ex">Expires after</label><select id="ex" class="in"><option>14 days</option><option>7 days</option><option>30 days</option></select></div><span class="q" style="margin-bottom:9px">⚑ Q3 · 14 days by default, 7 or 30 on request</span></div>
+</section>
+</div>
+<aside class="cd" aria-labelledby="pv" style="gap:14px">
+<h2 id="pv">Before you send</h2>
+<ol class="steps" style="display:flex;flex-direction:column;gap:10px;font-size:12.5px">
+<li><span class="tg v">1</span><span><b>[Introducer A] decides.</b> They see your purpose and message, and the shortlist entry's name and reason.</span></li>
+<li><span class="tg v">2</span><span><b>[Investor B] is asked only if [Introducer A] agrees.</b> They see the purpose and who is asking.</span></li>
+<li><span class="tg v">3</span><span><b>The introduction is confirmed only when both agree.</b> Until then nothing is shared between you.</span></li>
+</ol>
+<a href="NWI-02.dc.html" class="btn" style="width:100%">Preview what each person sees</a>
+<div class="nt"><span class="ic" aria-hidden="true">i</span><div>Sending creates one request. Sending it twice still makes one. Delivery stays inside StudioOS; no email or message leaves it. <span class="mk">◇ outreach transport</span></div></div>
+<div class="row" style="justify-content:flex-end"><a href="NWI-03.dc.html" class="btn p">Send request to [Introducer A]</a></div>
+</aside>
+</div>
+</main>
+</div>
+<aside class="rail" aria-label="Eadwyn"><button type="button" class="e" aria-label="Expand Eadwyn" aria-expanded="false">E</button><span class="rv" aria-hidden="true">Ask about introductions</span></aside>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1110}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

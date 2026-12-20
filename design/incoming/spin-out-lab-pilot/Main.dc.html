@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Spin-Out Lab · your 30-day pilot</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:var(--vt)}a:hover{color:var(--ink)}
+.r{font-family:'Space Grotesk',system-ui,sans-serif;color:var(--ink);background:var(--bg);font-size:13px;line-height:1.45;box-sizing:border-box;overflow:hidden;font-variant-numeric:tabular-nums}.r *{box-sizing:border-box}.r h1,.r h2,.r h3,.r p,.r ul,.r ol{margin:0;padding:0}.r ul,.r ol{list-style:none}
+.mo{font-family:'Roboto Mono',monospace}.mu{color:var(--mu)}.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.eye{font:700 10.5px 'Roboto Mono',monospace;letter-spacing:.08em;text-transform:uppercase;color:var(--mu)}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:34px;padding:0 13px;border-radius:9px;border:1px solid var(--hair2);background:var(--card);color:var(--ink);font:700 12.5px 'Space Grotesk',sans-serif;text-decoration:none;cursor:pointer;white-space:nowrap}
+.btn.p{background:var(--pb);border-color:var(--pb);color:#fff}.btn.dis{background:var(--raised);border-style:dashed;color:var(--mu);cursor:not-allowed}
+.tg{display:inline-flex;align-items:center;gap:5px;padding:1px 8px;border-radius:999px;font-size:11px;font-weight:700;border:1px solid var(--hair2);white-space:nowrap;color:var(--ink);background:var(--card)}
+.tg.ok{color:var(--pos);background:var(--posBg);border-color:var(--posE)}.tg.am{color:var(--amT);background:var(--amBg);border-color:var(--amE)}.tg.bad{color:var(--neg);background:var(--negBg);border-color:var(--negE)}.tg.v{color:var(--vt);background:var(--lav);border-color:var(--lavE)}
+.tg.nr{color:var(--mu);border-style:dashed}.tg.nv{color:var(--mu);border-style:dotted;border-width:2px}.tg.un{color:var(--neg);border-style:double;border-width:3px}.tg.ur{color:var(--amT);border-width:2px;border-color:var(--amE)}.tg.dn{color:var(--mu);border-radius:4px;background:var(--raised)}
+.card{background:var(--card);border:1px solid var(--hair);border-radius:12px}
+.nav a{display:flex;align-items:center;min-height:34px;padding:0 10px;border-radius:9px;color:var(--ink);text-decoration:none;font-weight:600}.nav a[aria-current]{background:var(--lav);color:var(--vt);font-weight:800}
+.tabs a{padding:9px 2px;text-decoration:none;color:var(--mu);font-weight:700;border-bottom:2px solid transparent}.tabs a[aria-current]{color:var(--ink);border-color:var(--vi)}
+table{border-collapse:collapse;width:100%}th{text-align:left;font-size:11px;color:var(--mu);font-weight:700;padding:8px 10px;border-bottom:1px solid var(--hair);background:var(--raised);white-space:nowrap}td{padding:9px 10px;border-bottom:1px solid var(--hair);vertical-align:top;font-size:12px}
+.mk{font:700 10.5px 'Roboto Mono',monospace;color:var(--vt);border:1.5px dashed var(--vi);border-radius:6px;padding:1px 6px;white-space:nowrap}.fq{font:700 10.5px 'Roboto Mono',monospace;color:var(--amT);background:var(--amBg);border:1.5px solid var(--amE);border-radius:6px;padding:1px 6px;white-space:nowrap}
+.nt{display:flex;gap:10px;align-items:flex-start;padding:11px 13px;border-radius:10px;font-size:12.5px;border:1px solid var(--hair);background:var(--raised)}.nt.am{background:var(--amBg);border-color:var(--amE)}
+</style>
+</helmet>
+<div class="r" style="{{ root }}">
+<div style="display:grid;grid-template-columns:196px minmax(0,1fr);height:100%">
+<aside style="background:var(--card);border-right:1px solid var(--hair);padding:16px 12px;display:flex;flex-direction:column;gap:10px">
+<div style="display:flex;align-items:center;gap:8px;font-weight:800;font-size:14px;padding:0 6px"><span aria-hidden="true" style="width:20px;height:20px;border-radius:6px;background:var(--vi)"></span>Axal VC</div>
+<span class="eye" style="padding:6px 8px 0">[Venture A]</span>
+<nav class="nav" aria-label="Main" style="display:flex;flex-direction:column;gap:2px"><a href="/studio">Studio</a><a href="{{ L.cal }}" aria-current="page">Spin-Out Lab</a><a href="/validate">Validate</a><a href="/build">Build</a><a href="/raise">Raise</a><a href="/grow">Grow</a><a href="/network">Network</a><a href="/research">Research</a></nav>
+</aside>
+<div style="display:flex;flex-direction:column;min-width:0">
+<header style="height:52px;flex:none;display:flex;align-items:center;justify-content:space-between;padding:0 30px;background:var(--card);border-bottom:1px solid var(--hair)">
+<label style="width:300px;height:34px;border:1px solid var(--hair2);border-radius:8px;display:flex;align-items:center;gap:8px;padding:0 10px;color:var(--mu)"><svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"></circle><path d="M20 20l-4-4"></path></svg><span class="sr">Search</span><input type="search" placeholder="Search Axal VC" style="border:0;background:transparent;color:var(--ink);font:500 12.5px 'Space Grotesk',sans-serif;outline-offset:2px;width:100%"></label>
+<div style="display:flex;align-items:center;gap:10px"><button type="button" aria-label="Notifications, 2 unread" style="width:34px;height:34px;border-radius:9px;border:1px solid var(--hair2);background:var(--card);color:var(--ink);display:grid;place-items:center"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"></path><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"></path></svg></button><button type="button" aria-label="Account: [Founder A]" style="width:34px;height:34px;border-radius:50%;border:0;background:var(--lav);color:var(--vt);font:800 11px 'Roboto Mono',monospace">FA</button></div>
+</header>
+<main style="padding:20px 30px 28px;display:flex;flex-direction:column;gap:16px;min-width:0">
+<div style="display:flex;justify-content:space-between;align-items:flex-end;gap:20px">
+<div style="display:flex;flex-direction:column;gap:4px"><span class="eye">Spin-Out Lab · [Cohort Spring 2027] · pilot template [30-day v1]</span><h1 style="font-size:24px;font-weight:800;letter-spacing:-.02em">Your 30-day pilot · [Venture A]</h1><p class="mu">Four stages, a mentor’s input at each, and the evidence the review reads. Today is <span class="mo">[02 Apr]</span>, day <span class="mo">33</span>: the 30 days are over and the decision is late.</p></div>
+<div style="display:flex;gap:8px;flex:none"><a class="btn" href="{{ L.prev }}">Preview what others see</a><a class="btn p" href="{{ L.dec }}">Record your decision for review 2</a></div>
+</div>
+<div class="nt am" role="status"><span aria-hidden="true" style="font-weight:800">▲</span><div><b>The Lab decision is late.</b> It was due on day 30, <span class="mo">[30 Mar]</span>. Owner <b>[Reviewer A]</b> set a new date, <b class="mo">[06 Apr]</b>, because your late pricing test opened review 2. Your earlier decision for review 1 is kept.</div></div>
+
+<section class="card" aria-labelledby="cal" style="padding:16px 18px;display:flex;flex-direction:column;gap:12px">
+<div style="display:flex;justify-content:space-between;align-items:center"><h2 id="cal" style="font-size:15px;font-weight:800">Four-stage calendar</h2><span class="mu" style="font-size:12px">Days <span class="mo">1–30</span> · <span class="mo">[01 Mar]</span> to <span class="mo">[30 Mar]</span> · times in <span class="mo">[Europe/Lisbon]</span> · <span class="mk">◇ pilot template · #10638</span></span></div>
+<ol aria-label="Stages" style="display:grid;grid-template-columns:5fr 10fr 8fr 7fr;gap:8px">
+<li style="display:flex;flex-direction:column;gap:6px"><div style="height:8px;border-radius:3px;background:var(--vi)" aria-hidden="true"></div><span class="eye">Days 1–5 · [01–05 Mar]</span></li>
+<li style="display:flex;flex-direction:column;gap:6px"><div style="height:8px;border-radius:3px;background:var(--vi)" aria-hidden="true"></div><span class="eye">Days 6–15 · [06–15 Mar]</span></li>
+<li style="display:flex;flex-direction:column;gap:6px"><div style="height:8px;border-radius:3px;background:var(--vi)" aria-hidden="true"></div><span class="eye">Days 16–23 · [16–23 Mar]</span></li>
+<li style="display:flex;flex-direction:column;gap:6px"><div style="height:8px;border-radius:3px;background:repeating-linear-gradient(90deg,var(--amE) 0 6px,transparent 6px 10px);border:1px solid var(--amE)" aria-hidden="true"></div><span class="eye">Days 24–30 · [24–30 Mar]</span></li>
+</ol>
+<div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px">
+<article style="border:1px solid var(--hair);border-radius:10px;padding:12px;display:flex;flex-direction:column;gap:9px">
+<div style="display:flex;justify-content:space-between;align-items:center;gap:6px"><h3 style="font-size:14px;font-weight:800">1 · Hypothesis</h3><span class="tg ok"><span aria-hidden="true">✓</span>Complete</span></div>
+<p class="mu" style="font-size:12px">State the problem, the buyer and what would stop the pilot.</p>
+<ul style="display:flex;flex-direction:column;gap:5px;font-size:12px"><li style="display:flex;justify-content:space-between;gap:6px"><span>[Problem statement]</span><span class="tg ok"><span aria-hidden="true">✓</span>Shared</span></li><li style="display:flex;justify-content:space-between;gap:6px"><span>[Hypothesis and stop criteria]</span><span class="tg ok"><span aria-hidden="true">✓</span>Shared</span></li></ul>
+<div style="border-top:1px solid var(--hair);padding-top:8px;display:flex;flex-direction:column;gap:3px"><span class="eye">Mentor input · [04 Mar]</span><p style="font-size:12px"><b>[Mentor M]:</b> “[Narrow the buyer to one role before discovery starts.]”</p></div>
+</article>
+<article style="border:1px solid var(--hair);border-radius:10px;padding:12px;display:flex;flex-direction:column;gap:9px">
+<div style="display:flex;justify-content:space-between;align-items:center;gap:6px"><h3 style="font-size:14px;font-weight:800">2 · Discovery</h3><span class="tg ok"><span aria-hidden="true">✓</span>Complete</span></div>
+<p class="mu" style="font-size:12px">Talk to buyers and record what they said and did.</p>
+<ul style="display:flex;flex-direction:column;gap:5px;font-size:12px"><li style="display:flex;justify-content:space-between;gap:6px"><span>[Interview summary · 12 calls]</span><span class="tg ok"><span aria-hidden="true">✓</span>Shared</span></li><li style="display:flex;justify-content:space-between;gap:6px"><span>[Raw interview notes]</span><span class="tg dn"><span aria-hidden="true">⊘</span>Not shared</span></li></ul>
+<p style="font-size:11.5px" class="mu">You chose not to share the raw notes. Reviewers see this as an evidence limitation, never as missing work.</p>
+<div style="border-top:1px solid var(--hair);padding-top:8px;display:flex;flex-direction:column;gap:3px"><span class="eye">Mentor input · [12 Mar]</span><p style="font-size:12px"><b>[Mentor M]:</b> “[Three calls were with people you know; weigh them lower.]”</p></div>
+</article>
+<article style="border:1px solid var(--hair);border-radius:10px;padding:12px;display:flex;flex-direction:column;gap:9px">
+<div style="display:flex;justify-content:space-between;align-items:center;gap:6px"><h3 style="font-size:14px;font-weight:800">3 · Testing</h3><span class="tg ok"><span aria-hidden="true">✓</span>Complete</span></div>
+<p class="mu" style="font-size:12px">Run the smallest test that could prove the hypothesis wrong.</p>
+<ul style="display:flex;flex-direction:column;gap:5px;font-size:12px"><li style="display:flex;justify-content:space-between;gap:6px"><span>[Landing page test]</span><span class="tg ok"><span aria-hidden="true">✓</span>Shared</span></li><li style="display:flex;justify-content:space-between;gap:6px"><span>[Pricing test]</span><span class="tg am"><span aria-hidden="true">◷</span>Late · [01 Apr]</span></li></ul>
+<p style="font-size:11.5px" class="mu">Added after the review packet froze, so it opened review 2.</p>
+<div style="border-top:1px solid var(--hair);padding-top:8px;display:flex;flex-direction:column;gap:3px"><span class="eye">Mentor input</span><span><span class="tg nr"><span aria-hidden="true">○</span>Not recorded</span></span><p class="mu" style="font-size:12px">[Mentor M] left no input for this stage.</p></div>
+</article>
+<article style="border:1.5px dashed var(--amE);border-radius:10px;padding:12px;display:flex;flex-direction:column;gap:9px">
+<div style="display:flex;justify-content:space-between;align-items:center;gap:6px"><h3 style="font-size:14px;font-weight:800">4 · Review</h3><span class="tg am"><span aria-hidden="true">▲</span>Decision late</span></div>
+<p class="mu" style="font-size:12px">Each side decides on its own; then the Lab reviewer records the decision.</p>
+<ul style="display:flex;flex-direction:column;gap:5px;font-size:12px"><li style="display:flex;justify-content:space-between;gap:6px"><span>Your decision · review 1</span><span class="tg v"><span aria-hidden="true">→</span>Advance</span></li><li style="display:flex;justify-content:space-between;gap:6px"><span>Sponsor decision · review 1</span><span class="tg v"><span aria-hidden="true">⇄</span>Change</span></li><li style="display:flex;justify-content:space-between;gap:6px"><span>Lab decision</span><span class="tg nr"><span aria-hidden="true">○</span>Not recorded</span></li></ul>
+<div style="border-top:1px solid var(--hair);padding-top:8px;display:flex;flex-direction:column;gap:3px"><span class="eye">Owner · new date</span><p style="font-size:12px"><b>[Reviewer A]</b> · <span class="mo">[06 Apr]</span></p></div>
+</article>
+</div>
+</section>
+
+<div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px">
+<section class="card" aria-labelledby="rd" style="padding:14px 16px;display:flex;flex-direction:column;gap:8px">
+<h2 id="rd" style="font-size:14px;font-weight:800">Readiness for review 2</h2>
+<p><b class="mo" style="font-size:20px">7 of 8</b> <span class="mu">required items</span></p>
+<p class="mu" style="font-size:12px">One item, [raw interview notes], is not shared. The review goes ahead with that limitation written on the packet.</p>
+</section>
+<section class="card" aria-labelledby="ws" style="padding:14px 16px;display:flex;flex-direction:column;gap:8px">
+<h2 id="ws" style="font-size:14px;font-weight:800">Who sees what</h2>
+<ul style="display:flex;flex-direction:column;gap:4px;font-size:12px"><li><b>[Sponsor S]</b> · the 4 agreed milestones only</li><li><b>[Mentor M]</b> · the stage evidence you shared</li><li><b>[Reviewer A]</b> · the review packet and both decisions</li></ul>
+<a href="{{ L.prev }}" style="font-weight:700;font-size:12.5px">Preview as each audience</a>
+</section>
+<section class="card" aria-labelledby="ex" style="padding:14px 16px;display:flex;flex-direction:column;gap:8px">
+<h2 id="ex" style="font-size:14px;font-weight:800">Your team’s record</h2>
+<p class="mu" style="font-size:12px">An export holds [Venture A] only. [Venture B] is in the same cohort, and its data never appears here or in your export.</p>
+<div><button type="button" class="btn">Export [Venture A]’s record</button></div>
+</section>
+</div>
+</main>
+</div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["light","dark"],"default":"light"},"$preview":{"width":1440,"height":870}}'>
+class Component extends DCLogic {
+renderVals() {
+const d = this.props.theme === 'dark';
+const T = d
+? { bg: '#0b1220', card: '#111827', raised: '#1f2937', ink: '#e5e7eb', mu: '#a1a8b3', hair: '#374151', hair2: '#4b5563', vi: '#a78bfa', vt: '#c4b5fd', lav: 'rgba(167,139,250,.14)', lavE: 'rgba(167,139,250,.45)', pos: '#34d399', posBg: 'rgba(52,211,153,.1)', posE: 'rgba(52,211,153,.45)', neg: '#f87171', negBg: 'rgba(248,113,113,.1)', negE: 'rgba(248,113,113,.5)', amT: '#fcd34d', amBg: 'rgba(245,158,11,.12)', amE: 'rgba(245,158,11,.55)', pb: '#6d28d9' }
+: { bg: '#f4f3f7', card: '#ffffff', raised: '#f8f7fb', ink: '#18181b', mu: '#5f5a6b', hair: '#e7e5ee', hair2: '#cfcbd9', vi: '#7c3aed', vt: '#6d28d9', lav: '#f3effe', lavE: '#ddd2fb', pos: '#047857', posBg: '#ecfdf5', posE: '#a7f3d0', neg: '#b91c1c', negBg: '#fef2f2', negE: '#fecaca', amT: '#92400e', amBg: '#fffbeb', amE: '#e0a82e', pb: '#6d28d9' };
+const v = Object.keys(T).map(k => '--' + k + ':' + T[k]).join(';');
+const p = d ? 'D' : 'SLP';
+return { root: v + ';width:1440px;height:870px', L: { cal: d ? 'D01.dc.html' : 'Main.dc.html', prev: p + '02.dc.html', dec: p + '02.dc.html' } };
+}
+}
+</script>
+</body>
+</html>
