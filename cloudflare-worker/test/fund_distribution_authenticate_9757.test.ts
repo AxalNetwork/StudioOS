@@ -336,22 +336,82 @@ test('two different keys are two distributions', async () => {
 
 // ── Admin permissions and the preview and mark-paid contracts stay ──────
 
-test('the Super Admin still executes without a key, gets a receipt and an audit row; with a key, a retry replays', async () => {
+test('D9854: the Super Admin needs a key when no event is named; naming an event, a keyless repeat pays each LP once; with a key, a retry replays', async () => {
   const env = makeEnv();
-  const r = await execute(env, SUPER, { fund_id: 1, proceeds_cents: 10_000 });
+  // Case C (#9854, owner answer A): no key and no event would mint a
+  // placeholder event per request, so the request is refused and writes nothing.
+  const before = snapshot(env);
+  for (let i = 0; i < 2; i++) {
+    const r = await execute(env, SUPER, { fund_id: 1, proceeds_cents: 10_000 });
+    assert.equal(r.status, 400, JSON.stringify(r.body));
+    assert.equal(r.body.error, 'idempotency_key_required');
+  }
+  assert.equal(snapshot(env), before, 'a refused keyless request writes nothing');
+  assert.equal(count(env, 'admin_audit_log'), 0);
+  // Naming an event, a keyless admin run still records a receipt and an audit
+  // row; a repeat is a second receipt, but the per-LP guard writes each line once.
+  env.__db.exec(`INSERT INTO liquidity_events (id, event_type, status) VALUES (88, 'distribution', 'executed')`);
+  const named = { fund_id: 1, proceeds_cents: 10_000, liquidity_event_id: 88 };
+  const r = await execute(env, SUPER, named);
   assert.equal(r.status, 200, JSON.stringify(r.body));
   assert.equal(r.body.receipt.idempotency_key, null);
   assert.equal(r.body.receipt.executed_by, SUPER);
   assert.deepEqual(q(env, 'SELECT action FROM admin_audit_log').map((a: any) => a.action), ['fund_admin.distribution.execute']);
-  // A keyless run has no replay protection, as before this change.
-  assert.equal((await execute(env, SUPER, { fund_id: 1, proceeds_cents: 10_000 })).status, 200);
+  assert.equal((await execute(env, SUPER, named)).status, 200);
   assert.equal(count(env, 'fund_distribution_executions'), 2);
+  await drainJobs(env);
+  const perLp = q(env, 'SELECT lp_id, COUNT(*) AS n FROM fund_distributions WHERE source_liquidity_event_id = 88 GROUP BY lp_id ORDER BY lp_id');
+  assert.deepEqual(perLp.map((l: any) => [Number(l.lp_id), Number(l.n)]), [[100, 1], [101, 1]], 'one line per LP for one event');
+  // With a key, a retry replays the first receipt.
   const keyed = { fund_id: 2, proceeds_cents: 10_000, idempotency_key: `${KEY}-super` };
   const a = await execute(env, SUPER, keyed);
   const b = await execute(env, SUPER, keyed);
+  assert.equal(a.status, 200, JSON.stringify(a.body));
   assert.equal(b.body.replayed, true);
   assert.deepEqual(b.body.receipt, a.body.receipt);
   assert.equal(count(env, 'fund_distribution_executions'), 3);
+});
+
+// ── D9854: one line per (event, fund, LP), whatever writes the job twice ─────
+
+const linesPerLp = (env: any, eventId: number) =>
+  q(env, 'SELECT lp_id, COUNT(*) AS n, SUM(amount_cents) AS cents FROM fund_distributions WHERE source_liquidity_event_id = ? GROUP BY lp_id ORDER BY lp_id', eventId);
+
+test('D9854: two keyed Executes naming one event write each LP\'s line once', async () => {
+  const env = makeEnv();
+  env.__db.exec(`INSERT INTO liquidity_events (id, event_type, status) VALUES (91, 'distribution', 'executed')`);
+  const body = { fund_id: 1, proceeds_cents: 1_000_000, liquidity_event_id: 91 };
+  const a = await execute(env, GP, { ...body, idempotency_key: `${KEY}-first` });
+  const b = await execute(env, GP, { ...body, idempotency_key: `${KEY}-second` });
+  assert.equal(a.status, 200, JSON.stringify(a.body));
+  assert.equal(b.status, 200, JSON.stringify(b.body));
+  assert.equal(count(env, 'queue_jobs'), 2, 'two receipts, two jobs');
+  await drainJobs(env);
+  const lines = linesPerLp(env, 91);
+  assert.deepEqual(lines.map((l: any) => [Number(l.lp_id), Number(l.n)]), [[100, 1], [101, 1]], 'each LP once');
+  assert.ok(lines.reduce((t: number, l: any) => t + Number(l.cents), 0) <= 1_000_000, 'no more than the proceeds is payable');
+});
+
+test('D9854: a GP of record still needs a key when an event is named (D9757 unchanged)', async () => {
+  const env = makeEnv();
+  env.__db.exec(`INSERT INTO liquidity_events (id, event_type, status) VALUES (92, 'distribution', 'executed')`);
+  const before = snapshot(env);
+  const r = await execute(env, GP, { fund_id: 1, proceeds_cents: 10_000, liquidity_event_id: 92 });
+  assert.equal(r.status, 400, JSON.stringify(r.body));
+  assert.equal(r.body.error, 'idempotency_key_required');
+  assert.equal(snapshot(env), before);
+});
+
+test('D9854: a redelivered job writes no second line', async () => {
+  const env = makeEnv();
+  const r = await execute(env, GP, REQ);
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  const [job] = q(env, "SELECT * FROM queue_jobs WHERE job_type = 'returns_distribution'");
+  await handleJob(env, job);
+  const once = linesPerLp(env, r.body.liquidity_event_id);
+  await handleJob(env, job);
+  assert.deepEqual(once.map((l: any) => [Number(l.lp_id), Number(l.n)]), [[100, 1], [101, 1]], 'each LP once');
+  assert.deepEqual(linesPerLp(env, r.body.liquidity_event_id), once);
 });
 
 test('preview and mark-paid ask the GP of record for no step-up, as before', async () => {

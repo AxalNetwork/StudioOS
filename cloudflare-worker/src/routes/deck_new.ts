@@ -88,7 +88,7 @@ import { railFor, refuseRun } from '../util/railContext';
 import { refuse } from '../util/refusal';
 import {
   auditDeckWrite, ensureSchema, getDeckRow, insertVersion, ownedProposal, projectOwned, proposalHash, rowToDeck, rowToProposal,
-  sanitizeSlides, themeOfRow,
+  sanitizeSlides, themeOfRow, themeOnKeep,
 } from './decks';
 import { mercuryFor } from './deck_sources';
 import { inferBrief, type InferredBrief } from '../services/decks/inferBrief';
@@ -727,10 +727,12 @@ deckNew.post('/proposals/:id/keep-slides', async (c) => {
     const baseRow = await c.env.DB.prepare('SELECT audience, round_ref, theme_json FROM pitch_decks WHERE id = ? AND project_id = ?')
       .bind(row.base_deck_id, projectId).first<any>().catch(() => null);
     const o = proposal.outline;
+    // D8770-p4 (#8770): a template's proposal gives its theme, locked brand-kit parts kept (themeOnKeep).
+    const onKeep = await themeOnKeep(c.env, row, baseRow ? themeOfRow(baseRow) : null);
     const meta = {
       audience: o?.audience ?? baseRow?.audience ?? null,
       round_ref: o ? o.round_ref ?? null : baseRow?.round_ref ?? null,
-      theme: baseRow ? themeOfRow(baseRow) : null,
+      theme: onKeep.theme,
     };
     const deckId = await insertVersion(c.env, projectId, kept.map((i) => slides[i]), row.title || 'Pitch deck', Number(user.id) || null, meta);
     await c.env.DB.prepare('DELETE FROM pitch_deck_proposals WHERE id = ?').bind(row.id).run();
@@ -740,7 +742,8 @@ deckNew.post('/proposals/:id/keep-slides', async (c) => {
       funnelPoint(c.env, 'accept_all', { deckId, projectId, proposalId: Number(row.id) });
       if (body?.present === true) funnelPoint(c.env, 'accept_all_present', { deckId, projectId, proposalId: Number(row.id) });
     }
-    return c.json({ deck: rowToDeck(await getDeckRow(c.env, deckId)), kept });
+    const deck = rowToDeck(await getDeckRow(c.env, deckId));
+    return c.json(onKeep.applied ? { deck, kept, theme_applied: true, brand_locks_kept: onKeep.kept } : { deck, kept });
   }
 
   if (!asked.length) return c.json({ error: 'name the cards to keep, or all' }, 400);

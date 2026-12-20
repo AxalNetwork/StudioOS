@@ -30,7 +30,7 @@ The owner decided on 2026-12-15 (#10403, recorded in D10403): **export only.**
 | Area | Answer | Where it stands |
 | --- | --- | --- |
 | Cap table | Supported interchange (CSV/XLSX) | The record and register exports below answer CSV. There is no XLSX yet. |
-| Financials | Supported interchange (CSV/XLSX) | The `export.xlsx` route answers CSV under an `.xlsx` name (#10554). |
+| Financials | Supported interchange (CSV/XLSX) | `export.csv` answers CSV under a `.csv` name; `export.xlsx` redirects there for one release (#10554, D10554). There is no XLSX yet. |
 | Network | Supported interchange (CSV/XLSX) | No Worker route exports it. Which data "Network" means is the owner's question on #10555. |
 | Fund reporting, data room, research, events, account and AI usage, and every other export | Reports only | Columns, caps and format may change. |
 | Re-import | Not promised | No export and import pair is a supported round trip (see Re-import above). |
@@ -42,9 +42,9 @@ The owner decided on 2026-12-15 (#10403, recorded in D10403): **export only.**
 |---|---|---|---|---|---|---|
 | `GET /api/captable/record/:projectId/export.csv` | interchange | CSV | requireAuth | formula-safe cells | unsupported | `cloudflare-worker/src/routes/captable.ts` |
 | `GET /api/captable/register/:projectId/export.csv` | interchange | CSV | requireAuth canWriteProject | — | unsupported | `cloudflare-worker/src/routes/captable.ts` |
-| `GET /api/financials/:projectId/export.xlsx` | interchange | CSV (named .xlsx) | requireAuth | formula-safe cells | unsupported | `cloudflare-worker/src/routes/financials.ts` |
+| `GET /api/financials/:projectId/export.csv` | interchange | CSV | requireAuth | formula-safe cells | unsupported | `cloudflare-worker/src/routes/financials.ts` |
 
-**Known gap:** `GET /api/financials/:projectId/export.xlsx` answers CSV text under an `.xlsx` name.
+`GET /api/financials/:projectId/export.xlsx` answered CSV under an `.xlsx` name until D10554 (#10554). It now answers a 308 redirect to `export.csv`, carries no data, and is kept for one release.
 
 ## The leaving member's export
 

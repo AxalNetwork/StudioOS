@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Round review states</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:var(--vt);text-decoration:none}a:hover{color:var(--vh);text-decoration:underline}
+.lt{--bg:#f4f3f7;--card:#ffffff;--raised:#f8f7fb;--ink:#18181b;--mu:#5f5a6b;--hair:#e4e2ea;--hair2:#a8a2b5;--vi:#7c3aed;--vt:#6d28d9;--vh:#5b21b6;--lav:#f4f0fe;--lavE:#ddd2fb;--pos:#047857;--posBg:#ecfdf5;--neg:#b91c1c;--negBg:#fef2f2;--amT:#92400e;--amBg:#fffbeb;--amE:#d97706;--skel:#e4e2ea;--onP:#ffffff}
+.dk{--bg:#0b1220;--card:#111827;--raised:#1f2937;--ink:#e5e7eb;--mu:#a3abb8;--hair:#374151;--hair2:#6b7280;--vi:#a78bfa;--vt:#c4b5fd;--vh:#ddd6fe;--lav:rgba(167,139,250,.14);--lavE:rgba(167,139,250,.45);--pos:#34d399;--posBg:rgba(52,211,153,.1);--neg:#f87171;--negBg:rgba(248,113,113,.1);--amT:#fcd34d;--amBg:rgba(245,158,11,.1);--amE:#f59e0b;--skel:#1f2937;--onP:#0b1220}
+.r{font-family:'Space Grotesk',system-ui,sans-serif;background:var(--bg);color:var(--ink);font-size:13px;line-height:1.45;font-variant-numeric:tabular-nums;overflow:hidden;position:relative;-webkit-font-smoothing:antialiased}
+.r *{box-sizing:border-box}.r h1,.r h2,.r h3,.r p{margin:0;padding:0}.r button{font-family:inherit;color:inherit}
+.r :focus-visible{outline:2px solid var(--vi);outline-offset:2px}
+.mo{font-family:'Roboto Mono',ui-monospace,monospace}.mu{color:var(--mu)}
+.eye{font:700 10.5px 'Roboto Mono',monospace;letter-spacing:.07em;text-transform:uppercase;color:var(--mu)}
+.st{background:var(--card);border:1px solid var(--hair);border-radius:12px;padding:16px 18px;display:flex;flex-direction:column;gap:10px;min-width:0}
+.st h2{font-size:15px;font-weight:800}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:34px;padding:0 14px;border-radius:9px;font:700 13px 'Space Grotesk',sans-serif;white-space:nowrap;border:1px solid var(--hair2);background:var(--card);color:var(--ink);text-decoration:none;align-self:flex-start}
+.btn.x{background:var(--raised);border:1px dashed var(--hair2);color:var(--mu)}
+.pl{display:inline-flex;align-items:center;gap:5px;padding:1px 8px;border-radius:999px;font:700 11.5px 'Space Grotesk',sans-serif;line-height:1.6;white-space:nowrap;border:1px solid var(--hair2);background:var(--raised);color:var(--ink);align-self:flex-start}
+.sk{display:block;border-radius:6px;background:var(--skel)}
+</style>
+</helmet>
+<div class="r {{ th }}" style="width:1440px;height:1040px;box-sizing:border-box;padding:40px 44px;display:flex;flex-direction:column;gap:20px">
+<div style="display:flex;flex-direction:column;gap:6px">
+<span class="eye">RRV-07 · states of the round review</span>
+<h1 style="font-size:26px;font-weight:800;letter-spacing:-.02em">Every state has its own word; each glyph is unique within its domain</h1>
+<p class="mu" style="max-width:980px">Drawn on the cards of RRV-01 to RRV-06. Platform states follow D5129: a failed read is never a zero, a missing term is never a zero, and nothing is guessed to fill a gap. Each card names what the screen reader hears.</p>
+</div>
+<div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px">
+<section class="st" aria-labelledby="s1" aria-busy="true"><span class="pl" style="border-style:dashed"><span aria-hidden="true">…</span>Loading</span><h2 id="s1">Loading the round</h2><span class="sk" style="height:22px;width:70%"></span><span class="sk" style="height:12px;width:90%"></span><span class="sk" style="height:12px;width:55%"></span><p class="mu" style="font-size:12px">Heard: “Loading the [Seed] round.” Buttons wait; no figure shows early.</p></section>
+<section class="st" aria-labelledby="s2"><span class="pl" style="border-style:dashed;border-radius:6px"><span aria-hidden="true">□</span>Empty</span><h2 id="s2">No round recorded yet</h2><p style="font-size:12.5px">Set a target, period and currency to start r1.</p><a class="btn" href="https://axal.vc/raise/use-of-funds">Set a funding goal</a></section>
+<section class="st" aria-labelledby="s3"><span class="pl" style="border:2px solid var(--ink)"><span aria-hidden="true" class="mo">0</span>Zero, recorded</span><h2 id="s3">Received · <span class="mo">[$0]</span></h2><p style="font-size:12.5px">A settled-receipt record says nothing has arrived. It is a real zero, dated [18 Dec 2026].</p><p class="mu" style="font-size:12px">Heard: “Received, zero dollars, recorded.”</p></section>
+<section class="st" aria-labelledby="s4"><span class="pl" style="border-style:dashed"><span aria-hidden="true">—</span>Not recorded</span><h2 id="s4">Valuation cap</h2><p style="font-size:12.5px">No one has entered it. It is not zero, and dilution waits for it.</p><a class="btn" href="RRV04.dc.html">Record the cap</a></section>
+<section class="st" aria-labelledby="s5"><span class="pl" style="border-style:dotted"><span aria-hidden="true">?</span>Not verified</span><h2 id="s5">Most favoured nation</h2><p style="font-size:12.5px">Typed by [Founder A]. No page of the source backs it yet.</p><p class="mu" style="font-size:12px">Heard: “Most favoured nation, yes, not verified.”</p></section>
+<section class="st" aria-labelledby="s6" style="border:2px solid var(--amE)"><span class="pl" style="border:2px solid var(--amE);color:var(--amT);background:var(--amBg)"><span aria-hidden="true">!</span>Unavailable</span><h2 id="s6">The cap table could not be read</h2><p style="font-size:12.5px">Read failed at [18 Dec 2026, 09:14]. Ownership shows no figures until it reads again.</p><button type="button" class="btn">Retry</button></section>
+<section class="st" aria-labelledby="s7" style="border:1px solid var(--neg)"><span class="pl" style="border:1px solid var(--neg);color:var(--neg);background:var(--negBg)"><span aria-hidden="true">⌀</span>Unreadable</span><h2 id="s7">[SAFE 2 signed.pdf]</h2><p style="font-size:12.5px">The file opened, but page 2 has no text layer, so no term can come from it.</p><a class="btn" href="https://axal.vc/raise/data-room">Upload a clearer copy</a></section>
+<section class="st" aria-labelledby="s8" style="border:2px solid var(--ink)"><span class="pl" style="border:2px solid var(--ink)"><svg aria-hidden="true" width="11" height="11" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="2" y="5.5" width="8" height="5.5" rx="1"></rect><path d="M4 5.5V4a2 2 0 014 0v1.5"></path></svg>Denied</span><h2 id="s8">You can read this round</h2><p style="font-size:12.5px">Your role on [Northwind Labs] reads the round review but cannot change it or send it for review.</p><button type="button" class="btn x" aria-disabled="true" aria-describedby="dn">Send for review</button><p id="dn" class="mu" style="font-size:12px">Ask [Founder A], who owns the round.</p></section>
+<section class="st" aria-labelledby="s9" style="border:1px dashed var(--amE)"><span class="pl" style="border-style:dashed;border-color:var(--amE);color:var(--amT);background:var(--amBg)"><span aria-hidden="true">◷</span>Stale</span><h2 id="s9">Opening cash</h2><p style="font-size:12.5px">From the accounting import of [30 Nov 2026]. The bridge still shows it, dated, until a newer import.</p><a class="btn" href="RRV02.dc.html">Who owns this</a></section>
+<section class="st" aria-labelledby="s10"><span class="pl" style="border-style:dashed;border-color:var(--vi);color:var(--vt);background:var(--lav)"><span aria-hidden="true">↻</span>Retrying</span><h2 id="s10">Reading the cap table again</h2><p style="font-size:12.5px">The last good figures stay hidden until the read answers. Retry is not offered twice at once.</p><button type="button" class="btn x" aria-disabled="true" aria-describedby="rt">Retry</button><p id="rt" class="mu" style="font-size:12px">A read is already running.</p></section>
+<section class="st" aria-labelledby="s11" style="border:3px double var(--amE)"><span class="pl" style="border:3px double var(--amE);color:var(--amT);background:var(--amBg)"><span aria-hidden="true">≈</span>Not definitive</span><h2 id="s11">Founders after · <span class="mo">[57.45%] ≈</span></h2><p style="font-size:12.5px">An instrument is partly specified. The figure leaves it out and says so.</p><a class="btn" href="RRV04.dc.html">Open [SAFE 2]</a></section>
+<section class="st" aria-labelledby="s12"><span class="pl" style="border-radius:6px"><span aria-hidden="true">¤</span>Other currency</span><h2 id="s12">[Investor E] · <span class="mo">[€200,000]</span></h2><p style="font-size:12.5px">Indicated in EUR. Kept on its own line, never converted into the USD total.</p></section>
+</div>
+<section class="st" aria-labelledby="lg"><h2 id="lg">One chip system across the canvas</h2>
+<div style="display:flex;flex-wrap:wrap;gap:10px 14px">
+<span class="pl" style="border-style:dashed;border-color:var(--vi);color:var(--vt);background:var(--lav)"><span aria-hidden="true">◔</span>Draft</span>
+<span class="pl" style="border:2px solid var(--vi);color:var(--vt);background:var(--lav)"><span aria-hidden="true">◑</span>In review</span>
+<span class="pl" style="border:2px solid var(--ink)"><span aria-hidden="true">●</span>Issued</span>
+<span class="pl" style="border-style:dotted"><span aria-hidden="true">⊖</span>Superseded</span>
+<span class="pl" style="border-style:dashed"><span aria-hidden="true">○</span>Indicated</span>
+<span class="pl"><span aria-hidden="true">◐</span>Signed</span>
+<span class="pl" style="border:2px solid var(--pos);color:var(--pos);background:var(--posBg)"><span aria-hidden="true">●</span>Received</span>
+<span class="pl" style="border-style:dotted"><span aria-hidden="true">×</span>Withdrawn</span>
+<span class="pl" style="border:2px solid var(--pos);color:var(--pos);background:var(--posBg)"><span aria-hidden="true">✓</span>Done</span>
+<span class="pl"><span aria-hidden="true">◐</span>In progress</span>
+<span class="pl"><span aria-hidden="true">○</span>Open</span>
+<span class="pl" style="border-style:dashed;border-color:var(--amE);color:var(--amT);background:var(--amBg)"><span aria-hidden="true">+</span>Unassigned</span>
+</div>
+<p class="mu" style="font-size:12px">Indicated and Signed share no border: dashed against solid. Draft and Indicated share a dash but never a colour or a glyph. A glyph repeats only across domains (○ Indicated money, ○ Open gap; ● Issued revision, ● Received cash; ◐ Signed, ◐ In progress), never inside one. ◇ marks backend not on main, ⚑ an owner question drawn as option A.</p>
+</section>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["light","dark"],"default":"light"},"$preview":{"width":1440,"height":1040}}'>
+class Component extends DCLogic {
+  renderVals() {
+    return { th: (this.props.theme ?? 'light') === 'dark' ? 'dk' : 'lt' };
+  }
+}
+</script>
+</body>
+</html>

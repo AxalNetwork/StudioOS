@@ -9,6 +9,7 @@ a:hover{text-decoration:underline}
 .card{background:var(--card);border:1px solid var(--hair);border-radius:12px;padding:16px 18px;display:flex;flex-direction:column;gap:12px}
 .tag{display:inline-flex;align-items:center;gap:5px;padding:1px 8px;border-radius:999px;font-size:11px;font-weight:700;border:1px solid var(--hair2);white-space:nowrap}
 .tag.ok{background:var(--posBg);border-color:var(--posE);color:var(--pos)}
+.tag.ch{background:var(--amBg);border-color:var(--amE);color:var(--amT)}
 .tag.ro{background:var(--raised);border-color:var(--hair2);color:var(--ink)}
 .eye{font:700 10.5px 'Roboto Mono',monospace;letter-spacing:.08em;text-transform:uppercase;color:var(--mu)}
 .mono{font-family:'Roboto Mono',monospace;font-variant-numeric:tabular-nums}
@@ -20,14 +21,13 @@ a:hover{text-decoration:underline}
 .menu a{display:flex;align-items:center;min-height:34px;padding:0 10px;border-radius:8px;font-size:12.5px;font-weight:600;color:var(--ink)}
 </style>
 </helmet>
-<div style="--bg:#f4f3f7;--card:#ffffff;--raised:#f8f7fb;--ink:#18181b;--mu:#625d6b;--hair:#ececf1;--hair2:#d6d3df;--vi:#7c3aed;--vt:#6d28d9;--lav:#f4f0fe;--lavE:#ddd2fb;--pos:#047857;--posBg:#ecfdf5;--posE:#a7f3d0;--neg:#b91c1c;--negBg:#fef2f2;--negE:#fecaca;--amT:#92400e;--amBg:#fffbeb;--amE:#fcd34d;--amD:#d97706;--skel:#ececf1;width:1440px;height:900px;overflow:hidden;position:relative;display:grid;grid-template-columns:196px 1fr 44px;background:var(--bg);color:var(--ink);font-family:'Space Grotesk',system-ui,sans-serif;font-size:13px;box-sizing:border-box">
+<div style="--bg:#f4f3f7;--card:#ffffff;--raised:#f8f7fb;--ink:#18181b;--mu:#625d6b;--hair:#ececf1;--hair2:#d6d3df;--vi:#7c3aed;--vt:#6d28d9;--lav:#f4f0fe;--lavE:#ddd2fb;--pos:#047857;--posBg:#ecfdf5;--posE:#a7f3d0;--neg:#b91c1c;--negBg:#fef2f2;--negE:#fecaca;--amT:#92400e;--amBg:#fffbeb;--amE:#fcd34d;--amD:#d97706;--skel:#ececf1;width:1440px;height:640px;overflow:hidden;position:relative;display:grid;grid-template-columns:196px 1fr 44px;background:var(--bg);color:var(--ink);font-family:'Space Grotesk',system-ui,sans-serif;font-size:13px;box-sizing:border-box">
 
   <aside style="background:var(--card);border-right:1px solid var(--hair);padding:16px 10px;display:flex;flex-direction:column;gap:12px">
     <div style="display:flex;align-items:center;gap:8px;font-weight:800;font-size:15px;padding:0 6px"><span aria-hidden="true" style="width:20px;height:20px;border-radius:6px;background:#7c3aed"></span>StudioOS</div>
     <div style="border:1px solid var(--hair2);border-radius:9px;padding:7px 10px;font-size:12px;font-weight:700;display:flex;justify-content:space-between">[Polar Freight]<span aria-hidden="true">▾</span></div>
-    <span class="eye" style="padding:0 6px">Workspace</span>
     <nav class="nav" aria-label="Workspace" style="display:flex;flex-direction:column;gap:2px">
-      <a href="#">Home</a><a href="#">Spin-Out Lab</a><a href="#">Validate</a><a href="#">Build</a><a href="#">Raise</a><a href="#">Grow</a><a href="#">Network</a><a href="#">Research</a>
+      <a href="#">Studio</a><a href="#">Spin-Out Lab</a><a href="#">Validate</a><a href="#">Build</a><a href="#">Raise</a><a href="#">Grow</a><a href="#">Network</a><a href="#">Research</a>
     </nav>
   </aside>
 
@@ -53,14 +53,14 @@ a:hover{text-decoration:underline}
               <td style="width:330px"><b style="font-size:13.5px">[Market study: Cold-chain sensors, EU]</b><div class="mu" style="font-size:11.5px;margin-top:3px">Venture [Polar Freight]</div></td>
               <td><span class="mono" style="font-weight:700">Version [3]</span><div class="mono mu" style="font-size:11px;margin-top:3px">taken on [12 Dec 2026]</div></td>
               <td>Named by [Founder A]<div class="mono mu" style="font-size:11px;margin-top:3px">on [12 Dec 2026]</div></td>
-              <td><span class="tag ro">No verdict yet</span></td>
+              <td><span class="tag ch"><span aria-hidden="true">✎</span>Your verdict: Changes requested on [13 Dec 2026]</span></td>
               <td style="text-align:right"><a class="btn p" href="/research/reviews/rv3" aria-label="Open [Market study: Cold-chain sensors, EU], version [3]">Open</a></td>
             </tr>
             <tr>
               <td><b style="font-size:13.5px">[Market study: Cold-chain sensors, EU]</b><div class="mu" style="font-size:11.5px;margin-top:3px">Venture [Polar Freight]</div></td>
               <td><span class="mono" style="font-weight:700">Version [2]</span><div class="mono mu" style="font-size:11px;margin-top:3px">taken on [10 Dec 2026]</div></td>
-              <td>Named by [Founder A]<div class="mono mu" style="font-size:11px;margin-top:3px">on [8 Dec 2026]</div></td>
-              <td><span class="tag ok"><span aria-hidden="true">✓</span>Your verdict: Approved on [11 Dec 2026]</span></td>
+              <td>Named by [Founder A]<div class="mono mu" style="font-size:11px;margin-top:3px">on [10 Dec 2026]</div></td>
+              <td><span class="tag ok"><span aria-hidden="true">✓</span>Your verdict: Approved on [12 Dec 2026]</span></td>
               <td style="text-align:right"><a class="btn" href="/research/reviews/rv2" aria-label="Open [Market study: Cold-chain sensors, EU], version [2]">Open</a></td>
             </tr>
           </tbody>
@@ -72,9 +72,10 @@ a:hover{text-decoration:underline}
         <div style="line-height:1.5"><b>Open goes to the version only.</b><br>The study title is not a link: nothing here opens the owner's project, their other versions or their Library. A verdict is your word on one frozen version. It is never a score, an approval of the venture, or advice.</div>
       </div>
 
-      <div style="display:flex;gap:12px;align-items:stretch;max-width:760px">
+      <div style="display:flex;gap:12px;align-items:stretch;max-width:1080px">
         <div style="flex:1;border:1px dashed var(--hair2);border-radius:10px;padding:10px 12px;font-size:12px;line-height:1.5"><span class="eye">Reached from</span><br>The account menu's "Asked to review" (open at top right), and the link in the owner's message when they name you.</div>
         <div style="flex:1;border:1px dashed var(--hair2);border-radius:10px;padding:10px 12px;font-size:12px;line-height:1.5"><span class="eye">Who sees a row</span><br>You, while you are still [Polar Freight]'s founder or an accepted co-founder, and the owner has not removed you.</div>
+        <div style="flex:1;border:1px dashed var(--hair2);border-radius:10px;padding:10px 12px;font-size:12px;line-height:1.5;display:flex;flex-direction:column;gap:6px"><span class="eye">Before your first verdict</span><span class="tag ro" style="align-self:flex-start">No verdict yet</span></div>
       </div>
     </main>
   </div>
@@ -92,4 +93,4 @@ a:hover{text-decoration:underline}
     <a role="menuitem" href="#" style="border-top:1px solid var(--hair);border-radius:0 0 8px 8px;margin-top:4px">Sign out</a>
   </div>
 </div>
-</x-dc><script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":900}}'>class Component extends DCLogic { renderVals() { return {}; } }</script></body></html>
+</x-dc><script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":640}}'>class Component extends DCLogic { renderVals() { return {}; } }</script></body></html>

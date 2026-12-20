@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Dark · CDV-05</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:var(--vt)}a:hover{color:var(--ink)}
+.cv{font-family:'Space Grotesk',system-ui,sans-serif;background:var(--bg);color:var(--ink);font-size:13px;line-height:1.45;font-variant-numeric:tabular-nums;box-sizing:border-box;overflow:hidden}.cv *{box-sizing:border-box}.cv h1,.cv h2,.cv h3,.cv p,.cv ul,.cv ol,.cv dl,.cv dd,.cv dt{margin:0;padding:0}.cv ul,.cv ol{list-style:none}
+.mo{font-family:'Roboto Mono',monospace}.mu{color:var(--mu)}.nw{white-space:nowrap}.eye{font:700 10px 'Roboto Mono',monospace;letter-spacing:.07em;text-transform:uppercase;color:var(--mu)}
+.sd{background:var(--card);border-right:1px solid var(--hair);padding:14px 0;display:flex;flex-direction:column;gap:2px}.sd nav{display:flex;flex-direction:column;gap:2px}.sd nav a{display:flex;align-items:center;min-height:34px;padding:0 12px;margin:0 8px;border-radius:9px;font-size:13px;font-weight:600;color:var(--ink);text-decoration:none}.sd nav a[aria-current=page]{background:var(--lav);color:var(--vt);font-weight:800}
+.tb{height:52px;flex:none;border-bottom:1px solid var(--hair);background:var(--card);display:flex;align-items:center;justify-content:space-between;padding:0 30px}.srch{display:flex;align-items:center;gap:8px;height:32px;padding:0 12px;border:1px solid var(--hair2);border-radius:7px;color:var(--mu);font-size:12.5px;width:280px}
+.ib{display:grid;place-items:center;width:34px;height:34px;border-radius:9px;border:1px solid var(--hair);background:var(--card);color:var(--ink);padding:0;cursor:pointer}.av{display:grid;place-items:center;width:30px;height:30px;border-radius:999px;border:0;background:var(--lav);color:var(--vt);font:700 10px 'Roboto Mono',monospace;cursor:pointer}
+.rl{border-left:1px solid var(--hair);background:var(--card);display:flex;flex-direction:column;align-items:center;gap:12px;padding:16px 0}.rl button{display:grid;place-items:center;width:28px;height:28px;border-radius:9px;background:#7c3aed;color:#fff;font:800 13px 'Space Grotesk',sans-serif;border:0;cursor:pointer}.rl span{writing-mode:vertical-rl;transform:rotate(180deg);font:700 10px 'Roboto Mono',monospace;letter-spacing:.07em;text-transform:uppercase;color:var(--mu)}
+.zn,.tabs{display:flex;gap:20px;border-bottom:1px solid var(--hair)}.zn a,.tabs a{padding:8px 0 9px;font-weight:600;font-size:13px;color:var(--mu);text-decoration:none;border-bottom:2px solid transparent;margin-bottom:-1px;white-space:nowrap}.zn a[aria-current=page],.tabs a[aria-current=page]{color:var(--ink);font-weight:800;border-color:#7c3aed}
+.cd{background:var(--card);border:1px solid var(--hair);border-radius:12px;padding:16px 18px;display:flex;flex-direction:column;gap:12px;min-width:0}.cd h2{font-size:15px;font-weight:800;letter-spacing:-.01em}.cd h3{font-size:13px;font-weight:800}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:32px;padding:0 13px;border-radius:9px;font:700 12.5px 'Space Grotesk',sans-serif;white-space:nowrap;border:1px solid var(--hair2);background:var(--card);color:var(--ink);text-decoration:none;cursor:pointer}.btn.p{background:#7c3aed;border-color:#7c3aed;color:#fff}.btn.off{background:var(--raised);border:1px dashed var(--hair2);color:var(--mu);cursor:not-allowed}
+.tg{display:inline-flex;align-items:center;gap:5px;padding:1px 8px;border-radius:999px;font-size:11px;font-weight:700;line-height:1.6;white-space:nowrap;border:1px solid var(--hair2);background:var(--raised);color:var(--ink)}.tg.g{color:var(--pos);background:var(--posBg);border-color:var(--posE)}.tg.a{color:var(--amT);background:var(--amBg);border-color:var(--amD)}.tg.r{color:var(--neg);background:var(--negBg);border-color:var(--negE)}.tg.v{color:var(--vt);background:var(--lav);border-color:var(--lavE)}
+.tg.nr{background:transparent;border:1px dotted var(--mu);color:var(--mu);font-style:italic}.tg.un{border:1px dashed var(--neg);color:var(--neg);background:var(--negBg)}.tg.rf{border:1.5px solid var(--ink)}.tg.st{border:1px dashed var(--amD);color:var(--amT);background:var(--amBg)}.tg.ur{border:3px double var(--mu)}
+.nt{display:flex;gap:10px;align-items:flex-start;padding:11px 13px;border-radius:10px;background:var(--raised);border:1px solid var(--hair);font-size:12.5px;line-height:1.5}.nt.r{background:var(--negBg);border-color:var(--negE)}.nt.a{background:var(--amBg);border-color:var(--amE)}.nt.g{background:var(--posBg);border-color:var(--posE)}.ic{display:grid;place-items:center;width:18px;height:18px;border-radius:999px;flex:none;font:800 11px 'Space Grotesk',sans-serif;background:var(--mu);color:var(--card);margin-top:1px}.nt.r .ic{background:var(--neg)}.nt.a .ic{background:var(--amT)}.nt.g .ic{background:var(--pos)}
+.mk{display:inline-flex;font:700 10.5px 'Roboto Mono',monospace;color:var(--vt);border:1.5px dashed #7c3aed;border-radius:6px;padding:1px 6px;white-space:nowrap}.fq{display:inline-flex;font:700 10.5px 'Roboto Mono',monospace;color:var(--amT);background:var(--amBg);border:1.5px solid var(--amD);border-radius:6px;padding:1px 6px;white-space:nowrap}
+.tbl{width:100%;border-collapse:collapse;font-size:12.5px}.tbl th{text-align:left;font:700 10px 'Roboto Mono',monospace;letter-spacing:.07em;text-transform:uppercase;color:var(--mu);padding:8px 10px;border-bottom:1px solid var(--hair);white-space:nowrap}.tbl td{padding:9px 10px;border-bottom:1px solid var(--hair);vertical-align:top}.tbl td small{display:block;color:var(--mu);font-size:11.5px}.tbl tr:last-child td{border-bottom:0}
+.ev{display:inline-flex;align-items:center;gap:5px;padding:1px 7px;border-radius:6px;border:1px solid var(--lavE);background:var(--lav);color:var(--vt);font:600 11px 'Roboto Mono',monospace;white-space:nowrap;text-decoration:none}
+</style>
+</helmet>
+
+<div class="cv" style="--bg:#121117;--card:#1b1a22;--raised:#22212b;--ink:#f4f3f7;--mu:#aaa4b6;--hair:#2e2c38;--hair2:#3d3a49;--vi:#a78bfa;--vt:#c4b5fd;--lav:#2a2440;--lavE:#4c3d80;--pos:#34d399;--posBg:#0f2a22;--posE:#1f5c47;--neg:#f87171;--negBg:#2e1416;--negE:#6b2a2e;--amT:#fbbf24;--amBg:#2b2210;--amE:#7a5a14;--amD:#f59e0b;--skel:#2e2c38;--dim:rgba(0,0,0,.6);width:1440px;height:1020px;display:grid;grid-template-columns:196px minmax(0,1fr) 44px">
+<aside class="sd" aria-label="Sidebar"><div style="padding:4px 16px 12px;display:flex;align-items:center;gap:8px;font-weight:800;font-size:14px"><span aria-hidden="true" style="width:20px;height:20px;border-radius:6px;background:#7c3aed"></span>Axal VC</div><nav aria-label="Main"><a href="#">Studio</a><a href="#">Spin-Out Lab</a><a href="CDV-03d.dc.html" aria-current="page">Deals</a><a href="#">Portfolio</a><a href="#">Axal VC Fund</a><a href="#">Fund</a><a href="#">Network</a><a href="#">Research</a><a href="#">Trust</a></nav></aside>
+<div style="display:flex;flex-direction:column;min-width:0">
+<header class="tb"><div class="srch"><span aria-hidden="true">⌕</span>Search StudioOS</div><div style="display:flex;align-items:center;gap:12px"><button type="button" class="ib" aria-label="Notifications"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"></path><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"></path></svg></button><button type="button" class="av" aria-label="Account menu: [Name A], investor" aria-haspopup="menu">NA</button></div></header>
+<main style="padding:20px 30px 28px;display:flex;flex-direction:column;gap:14px;min-width:0">
+<nav class="zn" aria-label="Deals"><a href="#">Deal flow</a><a href="#">Screening</a><a href="#" aria-current="page">Commit</a><a href="CDV-07d.dc.html">Closing</a></nav>
+<nav aria-label="Breadcrumb" style="font-size:12px;display:flex;gap:6px"><a href="#">Deals</a><span aria-hidden="true" class="mu">/</span><a href="#">Commit</a><span aria-hidden="true" class="mu">/</span><a href="CDV-04d.dc.html">Invest in [Acme Robotics] seed round</a><span aria-hidden="true" class="mu">/</span><b>Versions</b></nav>
+<div style="display:flex;justify-content:space-between;align-items:flex-end;gap:16px">
+<div><h1 style="font-size:24px;font-weight:800;letter-spacing:-.02em">Compare decision v1 and v2</h1><p class="mu" style="margin-top:4px">Each version keeps its own meeting, ballots, terms and minutes. Nothing in v1 was rewritten.</p></div>
+<div style="display:flex;gap:8px;align-items:center"><div role="radiogroup" aria-label="Rows shown" style="display:inline-flex;gap:2px;padding:3px;border-radius:9px;background:var(--raised);border:1px solid var(--hair)"><button type="button" role="radio" aria-checked="true" style="min-height:28px;padding:0 12px;border-radius:7px;border:0;background:var(--card);color:var(--ink);font:700 12px 'Space Grotesk',sans-serif;box-shadow:0 0 0 1px var(--hair)">All fields</button><button type="button" role="radio" aria-checked="false" style="min-height:28px;padding:0 12px;border-radius:7px;border:0;background:transparent;color:var(--mu);font:600 12px 'Space Grotesk',sans-serif">Changes only</button></div><a class="btn p" href="CDV-04d.dc.html">Back to decision v2</a></div>
+</div>
+<section class="cd" aria-labelledby="cmp" style="padding:6px 8px">
+<h2 id="cmp" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)">Field by field</h2>
+<table class="tbl"><thead><tr><th scope="col" style="width:150px">Field</th><th scope="col" style="width:36%">v1 · superseded, kept</th><th scope="col" style="width:36%">v2 · current</th><th scope="col">Change</th></tr></thead><tbody>
+<tr><th scope="row" style="text-align:left;font-size:12.5px;color:var(--ink);text-transform:none;letter-spacing:0;font-family:'Space Grotesk',sans-serif">Outcome</th><td><b>● Invest</b></td><td><b>● Invest</b></td><td class="mu">Same</td></tr>
+<tr><th scope="row" style="text-align:left;font-size:12.5px;color:var(--ink);text-transform:none;letter-spacing:0;font-family:'Space Grotesk',sans-serif">Recorded</th><td class="mo nw">[12 Nov 11:20] · [Name A]</td><td class="mo nw">[20 Nov 11:40] · [Name A]</td><td class="mu">New record</td></tr>
+<tr><th scope="row" style="text-align:left;font-size:12.5px;color:var(--ink);text-transform:none;letter-spacing:0;font-family:'Space Grotesk',sans-serif">Meeting</th><td><a href="#m1">[IC meeting · 12 Nov 10:00]</a></td><td><a href="#m2">[IC meeting · 20 Nov 10:00]</a></td><td><span class="tg"><span aria-hidden="true">✎</span>Changed</span></td></tr>
+<tr><th scope="row" style="text-align:left;font-size:12.5px;color:var(--ink);text-transform:none;letter-spacing:0;font-family:'Space Grotesk',sans-serif">Why reviewed</th><td><span class="mu">First review</span></td><td>“[Pilot 3 cancelled on 15 Nov; A2 was material to decision v1.]”</td><td><span class="tg"><span aria-hidden="true">+</span>Added</span></td></tr>
+<tr><th scope="row" style="text-align:left;font-size:12.5px;color:var(--ink);text-transform:none;letter-spacing:0;font-family:'Space Grotesk',sans-serif">Quorum</th><td><span class="tg nr"><span aria-hidden="true">—</span>No quorum rule recorded</span><small>Recorded before the rule existed</small></td><td><span class="tg g"><span aria-hidden="true">✓</span>Met · 4 of 5 · 3 needed</span></td><td><span class="tg"><span aria-hidden="true">+</span>Added</span></td></tr>
+<tr><th scope="row" style="text-align:left;font-size:12.5px;color:var(--ink);text-transform:none;letter-spacing:0;font-family:'Space Grotesk',sans-serif">Ballots</th><td class="mo nw">Yes 3 · No 0 · Abstain 1 · 1 recused</td><td class="mo nw">Yes 2 · No 1 · Abstain 1 · 1 recused</td><td><span class="tg"><span aria-hidden="true">✎</span>[Name C] Yes → No</span></td></tr>
+<tr><th scope="row" style="text-align:left;font-size:12.5px;color:var(--ink);text-transform:none;letter-spacing:0;font-family:'Space Grotesk',sans-serif">Terms · line 1</th><td><b>Tranche</b> · <span class="mo nw">[€1.0M]</span> · at signing</td><td><b>Tranche</b> · <span class="mo nw">[€0.75M]</span> · at signing</td><td><span class="tg"><span aria-hidden="true">✎</span>Changed</span></td></tr>
+<tr><th scope="row" style="text-align:left;font-size:12.5px;color:var(--ink);text-transform:none;letter-spacing:0;font-family:'Space Grotesk',sans-serif">Terms · line 2</th><td><b>Tranche</b> · <span class="mo nw">[€0.5M]</span> · at [first paid expansion]</td><td><b>Tranche</b> · <span class="mo nw">[€0.75M]</span> · at [second paid pilot]</td><td><span class="tg"><span aria-hidden="true">✎</span>Changed</span></td></tr>
+<tr><th scope="row" style="text-align:left;font-size:12.5px;color:var(--ink);text-transform:none;letter-spacing:0;font-family:'Space Grotesk',sans-serif">Terms · total</th><td class="mo nw">[€1.5M]</td><td class="mo nw">[€1.5M]</td><td class="mu">Same</td></tr>
+<tr><th scope="row" style="text-align:left;font-size:12.5px;color:var(--ink);text-transform:none;letter-spacing:0;font-family:'Space Grotesk',sans-serif">Assumption A2</th><td>[Pilot 3 converts] · <span class="tg v"><span aria-hidden="true">◆</span>Material</span></td><td>[Pilot 3 cancelled] · <span class="tg r"><span aria-hidden="true">✕</span>Contradicted</span></td><td><span class="tg"><span aria-hidden="true">✎</span>Changed</span></td></tr>
+<tr><th scope="row" style="text-align:left;font-size:12.5px;color:var(--ink);text-transform:none;letter-spacing:0;font-family:'Space Grotesk',sans-serif">Assumption A3</th><td><span class="mu">Not in v1</span></td><td>[Two paying pilots carry the plan] · <span class="tg v"><span aria-hidden="true">◆</span>Material</span></td><td><span class="tg"><span aria-hidden="true">+</span>Added</span></td></tr>
+<tr><th scope="row" style="text-align:left;font-size:12.5px;color:var(--ink);text-transform:none;letter-spacing:0;font-family:'Space Grotesk',sans-serif">Conditions</th><td>C1 · C2 · C4</td><td>C1 · C2 · C3 · C4</td><td><span class="tg"><span aria-hidden="true">+</span>C3 added</span></td></tr>
+</tbody></table>
+</section>
+<div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px">
+<section class="cd" aria-labelledby="m1h" id="m1">
+<div style="display:flex;justify-content:space-between;align-items:center"><h2 id="m1h">Minutes · v1 · [IC meeting · 12 Nov 10:00]</h2><span class="tg rf"><span aria-hidden="true">≡</span>Read-only · kept</span></div>
+<ol style="display:flex;flex-direction:column;gap:6px;font-size:12.5px"><li><span class="mo mu">[3]</span> [Pilot results presented by [Name P].]</li><li><span class="mo mu">[4]</span> [Reference call 2 discussed: integration time.]</li><li><span class="mo mu">[6]</span> [[Name E] recused before the vote.]</li></ol>
+<p class="mo mu" style="font-size:11.5px">Recorded [12 Nov 12:05] · [Name A]</p>
+</section>
+<section class="cd" aria-labelledby="m2h" id="m2">
+<div style="display:flex;justify-content:space-between;align-items:center"><h2 id="m2h">Minutes · v2 · [IC meeting · 20 Nov 10:00]</h2><span class="tg g"><span aria-hidden="true">✓</span>Recorded</span></div>
+<ol style="display:flex;flex-direction:column;gap:6px;font-size:12.5px"><li><span class="mo mu">[1]</span> [Why reviewed: pilot 3 cancelled.]</li><li><span class="mo mu">[3]</span> [[Name C] dissented: wait for churn data.]</li><li><span class="mo mu">[5]</span> [Quorum met at 11:30; decision recorded by the chair.]</li></ol>
+<p class="mo mu" style="font-size:11.5px">Recorded [20 Nov 12:10] · [Name A]</p>
+</section>
+</div>
+<p class="mu" style="font-size:12px;display:flex;gap:6px;flex-wrap:wrap;align-items:center">Today a second meeting replaces the minutes shown for the first. <span class="mk">◇ #10465 · minutes and meeting per version</span><span class="mk">◇ #10463 · two lines labelled Tranche both survive</span></p>
+</main>
+</div>
+<aside class="rl" aria-label="Eadwyn"><button type="button" aria-label="Open Eadwyn: ask about these versions" aria-expanded="false">E</button><span aria-hidden="true">Ask</span></aside>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1020}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

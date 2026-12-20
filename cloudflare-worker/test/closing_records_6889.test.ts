@@ -77,6 +77,7 @@ function freshDb() {
   // The current closing read also returns D6195's recorded route preference.
   db.exec(MIG('202611161505_6195_commitment_route_preference.sql'));
   db.exec(MIG('612_closings.sql'));
+  db.exec(MIG('202612191438_10457_portfolio_money_minor_units.sql')); // D10457: the positions writer stores integer cents
   db.exec(MIG('202611151545_6198_closing_sender_declarations.sql'));
   db.exec(MIG(VERIFIER_MIGRATION));
   return db;
