@@ -23,6 +23,7 @@ import projects from '../src/routes/research_projects.ts';
 import competitorPrices from '../src/routes/competitor_prices.ts';
 import attachments from '../src/routes/research_project_attachments.ts';
 import cycleValidate from '../src/routes/cycle_validate.ts';
+import companySummary from '../src/routes/research_company_summary.ts';
 import { specFor } from '../src/services/records/index.ts';
 import { readAnalysisVersion } from '../src/services/researchProjectAttachments.ts';
 import {
@@ -405,4 +406,31 @@ test('the helpers: a withheld field is left out and named, never sent empty', ()
   });
   assert.equal(fundListFor(viewer('Founder'), page), page);
   assert.equal(fundListFor(viewer('Investor'), page), page, 'the fund directory’s own admission is left as it is');
+});
+
+test('D7829 directory summary: the breakdown answers as the directory list does; only an admin recomputes', async () => {
+  const { env } = fixture();
+  const summaryApp = new Hono<any>().route('/api/research/company-summary', companySummary);
+  summaryApp.onError((error, c) => c.json({ detail: error.message }, error.message === 'Unauthorized' ? 401 : error.message === 'Admin required' ? 403 : 500));
+  const hit = async (method: string, path: string, who: string) => {
+    const a = ACCOUNTS[who];
+    const token = await new SignJWT({ user_id: a.id, role: a.role }).setProtectedHeader({ alg: 'HS256' })
+      .setIssuedAt().setExpirationTime('1h').sign(new TextEncoder().encode(SECRET));
+    const res = await summaryApp.fetch(new Request(`http://t${path}`, { method, headers: { Authorization: `Bearer ${token}` } }),
+      env, { waitUntil() {}, passThroughOnException() {} } as any);
+    return { status: res.status, body: await res.json() as any };
+  };
+  for (const who of WHO) {
+    const list = await call(env, 'GET', '/api/research/company-directory', who);
+    const breakdown = await hit('GET', '/api/research/company-summary', who);
+    if (COMPANIES.has(who)) {
+      assert.equal(breakdown.status, 200, who);
+      assert.equal(breakdown.body.counted, list.body.total, `${who}: the breakdown counts what the list counts`);
+    } else {
+      refusedBody(breakdown, `${who}: breakdown`);
+      assert.deepEqual(breakdown.body, list.body, `${who}: the list’s own refusal`);
+    }
+    const recompute = await hit('POST', '/api/research/company-summary/recompute', who);
+    assert.equal(recompute.status, who === 'admin' ? 200 : 403, `${who}: recompute`);
+  }
 });
