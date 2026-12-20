@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Partial batch · retry held fields · dark</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:var(--vt)}a:hover{color:var(--ink)}
+a:focus-visible,button:focus-visible,input:focus-visible{outline:2px solid var(--vt);outline-offset:2px}
+.r{font-family:'Space Grotesk',system-ui,sans-serif;color:var(--ink);background:var(--bg);font-size:13px;line-height:1.45;box-sizing:border-box}.r *{box-sizing:border-box}
+.mo{font-family:'Roboto Mono',monospace;font-variant-numeric:tabular-nums}
+.eye{font-family:'Roboto Mono',monospace;font-size:10.5px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--mu)}
+.btn{display:inline-flex;align-items:center;gap:6px;min-height:32px;padding:0 12px;border-radius:9px;border:1px solid var(--hair2);background:var(--card);color:var(--ink);font:700 12.5px 'Space Grotesk',sans-serif;text-decoration:none;cursor:pointer;white-space:nowrap}
+.btn.p{background:#7c3aed;border-color:#7c3aed;color:#fff}
+.tg{display:inline-flex;align-items:center;gap:4px;padding:1px 7px;border-radius:999px;font-size:11px;font-weight:700;border:1px solid;white-space:nowrap}
+.ok{color:var(--pos);background:var(--posBg);border-color:var(--posE)}.hd{color:var(--amT);background:var(--amBg);border:1.5px dashed var(--amD)}.pa{color:var(--amT);background:var(--amBg);border-color:var(--amE)}
+.nt{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border-radius:10px;font-size:12.5px;border:1px solid var(--hair);background:var(--raised)}
+.mk{font-family:'Roboto Mono',monospace;font-size:10.5px;font-weight:700;color:var(--vt);border:1.5px dashed var(--vt);border-radius:6px;padding:1px 6px;white-space:nowrap}
+table{border-collapse:collapse;width:100%}td{padding:7px 0;border-bottom:1px solid var(--hair);font-size:12.5px}td+td{text-align:right}
+.card{background:var(--card);border:1px solid var(--hair);border-radius:12px;padding:16px;display:flex;flex-direction:column;gap:10px}.mu{color:var(--mu)}.card h2{margin:0;font-size:14px;font-weight:800}
+.nav a{display:flex;align-items:center;min-height:32px;padding:0 10px;border-radius:9px;color:var(--ink);text-decoration:none;font-weight:600}.scp{font:600 11px 'Roboto Mono',monospace;color:var(--mu);border:1px solid var(--hair);border-radius:999px;padding:3px 10px}
+</style>
+</helmet>
+<div class="r" style="--bg:#0b1220;--card:#111827;--raised:#1f2937;--ink:#e5e7eb;--mu:#9ca3af;--hair:#374151;--hair2:#4b5563;--vt:#c4b5fd;--lav:rgba(167,139,250,.14);--lavE:rgba(167,139,250,.45);--pos:#34d399;--posBg:rgba(52,211,153,.1);--posE:rgba(52,211,153,.4);--neg:#f87171;--negBg:rgba(248,113,113,.1);--negE:rgba(248,113,113,.45);--amT:#fcd34d;--amBg:rgba(245,158,11,.1);--amE:rgba(245,158,11,.45);--amD:#f59e0b;width:1440px;height:840px;overflow:hidden;display:grid;grid-template-columns:196px minmax(0,1fr)">
+<aside style="background:var(--card);border-right:1px solid var(--hair);padding:16px 12px;display:flex;flex-direction:column;gap:8px">
+<div style="display:flex;align-items:center;gap:8px;font-weight:800;font-size:14px;padding:0 6px 6px"><span aria-hidden="true" style="width:20px;height:20px;border-radius:6px;background:#7c3aed"></span>Axal VC</div>
+<span class="eye" style="padding:4px 8px 0">HQ</span>
+<nav class="nav" aria-label="HQ" style="display:flex;flex-direction:column;gap:2px"><a href="#">Home</a><a href="#">Deals</a><a href="#">Licences</a><a href="#">Programs</a><a href="#">Funds oversight</a><a href="#">Fund admin</a><a href="#">Contracts</a><a href="#">Team</a><a href="#">Revenue</a><a href="#">Content</a><a href="#">Platform</a><a href="#">AI agents</a><a href="#">Integration keys</a><a href="#">Support</a><a href="#">Security</a><a href="#">Settings</a></nav>
+</aside>
+<div style="display:flex;flex-direction:column;min-width:0">
+<div style="height:52px;flex:none;display:flex;align-items:center;justify-content:space-between;padding:0 30px;background:var(--card);border-bottom:1px solid var(--hair)">
+<div style="width:280px;height:32px;border:1px solid var(--hair2);border-radius:8px;display:flex;align-items:center;gap:8px;padding:0 10px;color:var(--mu)"><span aria-hidden="true">⌕</span>Search StudioOS</div>
+<div style="display:flex;align-items:center;gap:12px"><span class="scp">HQ-held · axal.vc · Super Admin</span><span role="img" aria-label="Account: [Iris Chen]" style="width:30px;height:30px;border-radius:50%;background:var(--lav);color:var(--vt);display:inline-flex;align-items:center;justify-content:center;font-weight:800;font-size:11px">IC</span></div>
+</div>
+<main style="padding:20px 30px 24px;display:flex;flex-direction:column;gap:14px;min-width:0">
+<nav aria-label="Breadcrumb" style="font-size:12px;display:flex;gap:6px"><a href="FND-I24.dc.html">Source imports</a><span aria-hidden="true">›</span><b>Runs and sources</b></nav>
+<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:20px"><div style="display:flex;flex-direction:column;gap:4px"><h1 style="margin:0;font-size:24px;font-weight:800;letter-spacing:-.02em">A partial batch, and a retry of the held fields only</h1><p class="mu" style="margin:0">A retry touches only the fields that are held. Accepted and excluded fields are not read again or rewritten.</p></div><span class="mk">◇ #10622 · held-only retry, field versions</span></div>
+<div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;align-items:stretch">
+<section class="card" aria-labelledby="pb">
+<div style="display:flex;justify-content:space-between;align-items:center"><h2 id="pb">Source B · [Batch 4]</h2><span class="tg pa"><span aria-hidden="true">◐</span>Partial</span></div>
+<div class="nt" style="background:var(--amBg);border-color:var(--amE);color:var(--amT)"><span aria-hidden="true" style="font-weight:800">!</span><div><b>Stopped after 8 of 10 chunks: your step-up expired.</b> 240 fields were not written. Resume with the same file to finish.</div></div>
+<table><tbody>
+<tr><td>Fields in the file</td><td class="mo">1,200</td></tr>
+<tr><td>Written and read back</td><td class="mo">960</td></tr>
+<tr><td style="padding-left:14px">Accepted</td><td class="mo">871</td></tr>
+<tr><td style="padding-left:14px">Held</td><td class="mo">62</td></tr>
+<tr><td style="padding-left:14px">Excluded</td><td class="mo">27</td></tr>
+<tr><td>Not written yet</td><td class="mo">240</td></tr>
+</tbody></table>
+<span class="mu" style="font-size:12px">871 + 62 + 27 = 960, and 960 + 240 = 1,200. A different file is refused for resume.</span>
+<div style="display:flex;gap:8px"><button type="button" class="btn p">Resume with the same file</button><a href="#" class="btn">Open the run</a></div>
+</section>
+<section class="card" aria-labelledby="rt">
+<div style="display:flex;justify-content:space-between;align-items:center"><h2 id="rt">Retry held fields · Source A · [Batch 3]</h2><span class="tg ok"><span aria-hidden="true">✓</span>Done</span></div>
+<span class="mu" style="font-size:12px">Re-checked under [Ticket] rule version 2 (FND-I19).</span>
+<table><tbody>
+<tr><td>Held fields re-checked</td><td class="mo">84</td></tr>
+<tr><td style="padding-left:14px">Now accepted</td><td class="mo">28</td></tr>
+<tr><td style="padding-left:14px">Still held</td><td class="mo">56</td></tr>
+<tr><td>Accepted fields read again</td><td class="mo">0</td></tr>
+<tr><td>Excluded fields read again</td><td class="mo">0</td></tr>
+</tbody></table>
+<div class="nt"><span aria-hidden="true" style="font-weight:800">i</span><div>The batch is now 1,099 accepted + 56 held + 45 excluded = 1,200.</div></div>
+<div role="status" class="mo mu" style="font-size:11.5px;border:1px dashed var(--hair2);border-radius:8px;padding:6px 10px">aria-live=polite · “Retry finished. 28 of 84 held fields accepted, 56 still held.”</div>
+<div style="display:flex;gap:8px"><a href="FND-I24.dc.html" class="btn">Back to the fields</a></div>
+</section>
+<section class="card" aria-labelledby="dp">
+<h2 id="dp">The same file imported again</h2>
+<table><tbody>
+<tr><td>Records matched by identity</td><td class="mo">120 of 120</td></tr>
+<tr><td>New fields</td><td class="mo">0</td></tr>
+<tr><td>Unchanged fields</td><td class="mo">1,200</td></tr>
+</tbody></table>
+<span class="mu" style="font-size:12px">A duplicate import keeps each record's identity. Nothing is created twice.</span>
+</section>
+<section class="card" aria-labelledby="am">
+<h2 id="am">An amended source</h2>
+<table><tbody>
+<tr><td>Fields changed by the source</td><td class="mo">14</td></tr>
+<tr><td>New dated versions</td><td class="mo">14 · <span class="mu">[2026-11-03]</span></td></tr>
+<tr><td>Earlier versions kept</td><td class="mo">14</td></tr>
+</tbody></table>
+<span class="mu" style="font-size:12px">A changed value becomes a new dated version; the earlier one stays in its history, no longer projected.</span>
+</section>
+</div>
+</main>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":840}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

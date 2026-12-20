@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Identity review · accessibility and data contracts</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+.r{font-family:'Space Grotesk',system-ui,sans-serif;color:var(--ink);background:var(--bg);font-size:13px;line-height:1.45;box-sizing:border-box}
+.mo{font-family:'Roboto Mono',monospace;font-size:12px}
+.card{background:var(--card);border:1px solid var(--hair);border-radius:12px;padding:16px 18px;display:flex;flex-direction:column;gap:10px}.mu{color:var(--mu)}
+.mk{font-family:'Roboto Mono',monospace;font-size:10.5px;font-weight:700;color:var(--vt);border:1.5px dashed #7c3aed;border-radius:6px;padding:1px 6px;white-space:nowrap}
+table{border-collapse:collapse;width:100%}th{text-align:left;font-size:11px;color:var(--mu);font-weight:700;padding:7px 10px;border-bottom:1px solid var(--hair);background:var(--raised)}td{padding:8px 10px;border-bottom:1px solid var(--hair);vertical-align:top;font-size:12.5px}
+h2{margin:0;font-size:15px;font-weight:800}ol,ul{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:4px;font-size:12.5px}
+.live{border:1.5px dashed var(--hair2);border-radius:8px;padding:8px 10px;font-size:12.5px}
+</style>
+</helmet>
+<div class="r" style="--bg:#f4f3f7;--card:#ffffff;--raised:#f8f7fb;--ink:#18181b;--mu:#5f5a6b;--hair:#e7e5ee;--hair2:#d3d0dc;--vt:#6d28d9;width:1240px;height:1120px;overflow:hidden;padding:40px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px 40px;align-content:start">
+
+<div style="display:flex;flex-direction:column;gap:24px;min-width:0">
+<section class="card" aria-labelledby="fo"><h2 id="fo">Focus order on IDR-01</h2>
+<ol><li>Surface tabs (Research › Funds, Network › Organizations); arrow keys move between tabs.</li><li>Side by side table, read row by row; each column header names its record.</li><li>“See history” link on an ended role.</li><li>Verdict radios; the unavailable Link option is aria-disabled, stays in the arrow-key order and reads its reason through aria-describedby.</li><li>Why field, then Preview the links.</li></ol>
+<p class="mu" style="margin:0;font-size:12px">The preview sheet traps focus; Escape and Back return focus to Preview the links. After Link as related, focus moves to the saved status and its Undo button.</p>
+<h3 style="margin:4px 0 0;font-size:13px;font-weight:800">Keyboard</h3>
+<ul><li>Arrow keys move between verdict radios; Space selects one.</li><li>Tab still reaches an unavailable Link, which reads its reason through aria-describedby.</li><li>Enter on Undo restores the earlier verdict and moves focus to the history entry it adds.</li></ul>
+</section>
+
+<section class="card" aria-labelledby="fo2"><h2 id="fo2">Focus order on the phone and founder pages</h2>
+<div style="display:grid;grid-template-columns:1fr 1fr;gap:16px"><div style="display:flex;flex-direction:column;gap:6px"><h3 style="margin:0;font-size:13px;font-weight:800">Phone verdict sheet (IDR-06, IDR-08)</h3>
+<ol><li>Close</li><li>Verdict radios, with each option’s reason</li><li>Why field</li><li>Preview the links</li></ol></div>
+<div style="display:flex;flex-direction:column;gap:6px"><h3 style="margin:0;font-size:13px;font-weight:800">Founder organization page (IDR-04)</h3>
+<ol><li>Breadcrumb</li><li>Funds and programmes list</li><li>People</li><li>Suggest a correction</li></ol></div></div>
+</section>
+</div>
+
+<section class="card" aria-labelledby="sr" style="align-self:start"><h2 id="sr">Screen-reader announcements</h2>
+<div class="live"><span class="mo">aria-live=polite</span> · “Your verdict is saved: A and C are related. It takes effect once the second reviewer agrees.”</div>
+<div class="live"><span class="mo">aria-live=polite</span> · “Undone. The link from C to A is removed and the cluster is back in the queue.”</div>
+<div class="live"><span class="mo">role=alert</span> · “Linking is suspended. Two registries give different identifiers.”</div>
+<div class="live"><span class="mo">role=alert</span> · “Not saved. Your choice and reason are kept. Nothing was linked.”</div>
+<div class="live"><span class="mo">aria-busy=true</span> · “Loading the cluster.” Then the table heading is announced once it reads.</div>
+<div class="live"><span class="mo">aria-describedby</span> · “Last reviewed 92 days ago · stale” is read with record B’s heading.</div>
+<div class="live"><span class="mo">role=alert</span> · “Another reviewer linked C to a different manager. Your verdict was not saved.” Focus moves to Open again.</div>
+<div class="live"><span class="mo">aria-live=polite</span> · After Refresh B: “Record B refreshed.” Its review age is read again with its heading.</div>
+<div class="live"><span class="mo">aria-describedby</span> · On the surface tabs: “Same cluster and verdicts on /network/organizations.”</div>
+</section>
+
+<section class="card" aria-labelledby="kb" style="grid-column:1 / -1"><h2 id="kb">Missing data contracts</h2>
+<table>
+<thead><tr><th scope="col">Board</th><th scope="col">Needs</th><th scope="col">Why</th><th scope="col">Status</th></tr></thead>
+<tbody>
+<tr><td>IDR-01</td><td>Canonical entity id for manager, vehicle, programme, office, shared by Research and Network</td><td>One reference on both surfaces, separate access</td><td><span class="mk">◇ #10612</span></td></tr>
+<tr><td>IDR-01</td><td>Identifier with source and authority rank; aliases; jurisdiction; last-reviewed date per field</td><td>Compare sources, stale fields</td><td><span class="mk">◇ #10612</span></td></tr>
+<tr><td>IDR-01, 03</td><td>Dated person-role edges with an end date and source</td><td>Ended affiliation, past transactions kept</td><td><span class="mk">◇ not on main</span></td></tr>
+<tr><td>IDR-02</td><td>Downstream-link preview: what a verdict changes and what it never touches</td><td>Preview before Link</td><td><span class="mk">◇ not on main</span></td></tr>
+<tr><td>IDR-02</td><td>Verdict record: reviewer, verdict, reason, time, undo, second verdict, escalation</td><td>Reversible decisions, two independent verdicts</td><td><span class="mk">◇ not on main</span></td></tr>
+<tr><td>IDR-03</td><td>Conflict flag when two authoritative identifiers differ</td><td>Suspend linking</td><td><span class="mk">◇ not on main</span></td></tr>
+<tr><td>IDR-04</td><td>Founder read of reviewed relationships only</td><td>Unreviewed edges never shown</td><td><span class="mk">◇ not on main</span></td></tr>
+<tr><td>IDR-05</td><td>Revision on the cluster, so a stale verdict is refused</td><td>Changed while you were reviewing</td><td><span class="mk">◇ not on main</span></td></tr>
+</tbody>
+</table>
+</section>
+
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1240,"height":1120}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

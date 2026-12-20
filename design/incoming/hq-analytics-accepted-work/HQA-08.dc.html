@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Accepted work · data contracts</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:var(--vt)}a:hover{color:var(--ink)}
+.r{font-family:'Space Grotesk',system-ui,sans-serif;color:var(--ink);background:var(--bg);font-size:13px;line-height:1.45;box-sizing:border-box;-webkit-font-smoothing:antialiased}.r *{box-sizing:border-box}.r :focus-visible{outline:2px solid var(--vi);outline-offset:2px}
+.mo{font-family:'Roboto Mono',monospace;font-variant-numeric:tabular-nums}.mu{color:var(--mu)}.nw{white-space:nowrap}.sr,.skip:not(:focus){position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.eye{font-family:'Roboto Mono',monospace;font-size:10.5px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--mu)}h1{margin:0;font-size:24px;font-weight:800;letter-spacing:-.02em;line-height:1.2}h2{margin:0;font-size:15px;font-weight:800}p{margin:0}
+.btn{display:inline-flex;align-items:center;gap:6px;min-height:32px;padding:0 13px;border-radius:9px;border:1px solid var(--hair2);background:var(--card);color:var(--ink);font:700 12.5px 'Space Grotesk',sans-serif;text-decoration:none;cursor:pointer;white-space:nowrap}.btn[aria-disabled="true"]{color:var(--mu);border-style:dashed;background:var(--raised);cursor:not-allowed}
+.tg{display:inline-flex;align-items:center;gap:5px;padding:1px 8px;border-radius:999px;font-size:11px;font-weight:700;line-height:1.6;border:1px solid;white-space:nowrap}.tg.nr{color:var(--mu);border:1.5px dashed var(--hair2);font-style:italic}.tg.ok{color:var(--pos);background:var(--posBg);border-color:var(--posE)}.tg.aw{color:var(--amT);background:var(--amBg);border-color:var(--amE)}.tg.bad{color:var(--neg);background:var(--negBg);border-color:var(--negE)}.tg.ro{color:var(--ink);background:var(--raised);border:1.5px solid var(--ink)}.tg.st{color:var(--amT);border:1.5px dashed var(--amE)}
+.nt{display:flex;gap:10px;align-items:flex-start;padding:11px 13px;border-radius:10px;font-size:12.5px;border:1px solid var(--hair);background:var(--raised)}.nt .ic{width:20px;height:20px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-weight:800;font-size:11px;flex:none;border:1.5px solid currentColor}.nt.am{background:var(--amBg);border-color:var(--amE);color:var(--amT)}.nt.rd{background:var(--negBg);border-color:var(--negE);color:var(--neg)}
+.mk{font-family:'Roboto Mono',monospace;font-size:10.5px;font-weight:700;color:var(--vt);border:1.5px dashed var(--vi);border-radius:6px;padding:1px 6px;white-space:nowrap}.q{font-family:'Roboto Mono',monospace;font-size:10.5px;font-weight:700;color:var(--amT);background:var(--amBg);border:1.5px solid var(--amD);border-radius:6px;padding:1px 6px;white-space:nowrap}
+.card{background:var(--card);border:1px solid var(--hair);border-radius:12px;padding:16px 18px;display:flex;flex-direction:column;gap:12px;min-width:0}.ch{display:flex;justify-content:space-between;align-items:center;gap:8px 12px;flex-wrap:wrap}.fn{font-size:12px;color:var(--mu)}
+table{border-collapse:collapse;width:100%}th{text-align:left;font-size:11px;color:var(--mu);font-weight:700;padding:8px 12px;border-bottom:1px solid var(--hair);background:var(--raised);white-space:nowrap}td{padding:9px 12px;border-bottom:1px solid var(--hair);font-size:12.5px;vertical-align:top}tbody tr:last-child td{border-bottom:0}.sh{font-family:'Roboto Mono',monospace;font-size:12px}
+</style>
+</helmet>
+<div class="r" style="--bg:#f4f3f7;--card:#ffffff;--raised:#f8f7fb;--ink:#18181b;--mu:#5f5a6b;--hair:#e7e5ee;--hair2:#d3d0dc;--vi:#7c3aed;--vt:#6d28d9;--lav:#f3effe;--lavE:#ddd2fb;--pos:#047857;--posBg:#ecfdf5;--posE:#a7f3d0;--neg:#b91c1c;--negBg:#fef2f2;--negE:#fecaca;--amT:#92400e;--amBg:#fffbeb;--amE:#fcd34d;--amD:#d97706;--skel:#ebe9f1;--bdg:#18181b;--bdgT:#ffffff;width:1240px;height:730px;overflow:hidden;padding:40px;display:flex;flex-direction:column;gap:16px">
+<div style="display:flex;flex-direction:column;gap:4px"><h1 style="font-size:22px">What the Worker must serve before this tab is built</h1><p class="mu">Today <span class="mo">GET /api/admin/hq/analytics</span> (H15) serves weekly signed-in accounts, approval age and the activation funnel, and refuses anyone but a Super Admin with 403 Super admin required. None of the rows below exists on main.</p></div>
+<div class="card" style="padding:0;overflow:hidden;gap:0;flex:none"><table><caption class="sr">Missing data contracts for the Accepted work tab</caption>
+<thead><tr><th scope="col">Board</th><th scope="col">Field or record</th><th scope="col">Shape</th><th scope="col">Rule</th></tr></thead>
+<tbody>
+<tr><td class="mo nw">HQA-01</td><td><span class="mk">◇</span> snapshot</td><td class="sh">{ id, cutoff_utc, rules_version }</td><td>Same cutoff and rules give the same counts.</td></tr>
+<tr><td class="mo nw">HQA-01</td><td><span class="mk">◇</span> cohort list</td><td class="sh">[{ id, label, population: founder | institutional }]</td><td>Only cohorts of one population can be compared (HQA-04).</td></tr>
+<tr><td class="mo nw">HQA-01</td><td><span class="mk">◇</span> acceptance measures per cohort</td><td class="sh">{ window: [start, end), numerator, denominator, immature, excluded, accepted_packets, resubmissions_collapsed }</td><td>Half-open UTC days. A resubmission counts once per packet.</td></tr>
+<tr><td class="mo nw">HQA-01</td><td><span class="mk">◇</span> request to verdict</td><td class="sh">{ within_days: 7, completed, mature_requests }</td><td>From the dated verdicts of #10613.</td></tr>
+<tr><td class="mo nw">HQA-01</td><td><span class="mk">◇</span> review effort per cohort</td><td class="sh">{ open, median_human_min | null, rework, reviews, machine_min | null, missing }</td><td>Missing is null with a count, never 0.</td></tr>
+<tr><td class="mo nw">HQA-03</td><td><span class="mk">◇</span> continuation per cohort</td><td class="sh">{ yes, no, unknown, answered, asked, window_closes_utc, rate | null }</td><td>rate is null while follow-up is incomplete.</td></tr>
+<tr><td class="mo nw">HQA-03</td><td><span class="mk">◇</span> purchase decisions</td><td class="sh">{ service, offered, bought, declined, pending, median_days | null }</td><td>Institutional buyers only; never joined to founder cohorts.</td></tr>
+<tr><td class="mo nw">HQA-02</td><td><span class="mk">◇</span> exclusions</td><td class="sh">[{ reason, count }] per cohort</td><td>Reasons and counts only; no account ids.</td></tr>
+<tr><td class="mo nw">HQA-02</td><td><span class="mk">◇</span> revisions</td><td class="sh">[{ recorded_on, measure, snapshot, was, now, why }]</td><td>An earlier snapshot is never rewritten.</td></tr>
+<tr><td class="mo nw">HQA-04</td><td><span class="mk">◇</span> unreadable read</td><td class="sh">{ available: false, unreadable: true, reason }</td><td>Drawn as Unreadable with Try again, as H15 draws a failed read today; never an empty result or a zero.</td></tr>
+</tbody></table></div>
+<p class="fn">Depends on #10613 (verdicts) and #10451. Coordinate with #10410, #10411, #10452 and #4656. Fixtures are synthetic: 7 completed of 7 mature requests and 4 accepting of 8 mature accounts, as the acceptance criteria give. New and changed boards go through owner review and design/incoming before any UI is built.</p>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1240,"height":730}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

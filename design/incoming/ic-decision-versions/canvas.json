@@ -1,0 +1,278 @@
+{
+"v": 3,
+"createdOnFiles": {
+"v": 1,
+"at": "2026-12-18T23:37:43Z"
+},
+"title": "Investment committee: version a revised decision and link it to the meeting that produced  (#10465)",
+"launch": {
+"view": "canvas"
+},
+"pages": [],
+"boards": {
+"Main.dc.html": {
+"x": 0,
+"y": 0,
+"w": 1440,
+"h": 1090,
+"title": "ICV01 · Version 2 awaiting review · 1440 light",
+"is_interactive": true
+},
+"ICV02.dc.html": {
+"x": 1520,
+"y": 0,
+"w": 1440,
+"h": 750,
+"title": "ICV02 · Version 1 closed, original votes · 1440 light",
+"is_interactive": true
+},
+"ICV03.dc.html": {
+"x": 3040,
+"y": 0,
+"w": 1440,
+"h": 690,
+"title": "ICV03 · Amend decision sheet · 1440 light",
+"is_interactive": true
+},
+"ICV04.dc.html": {
+"x": 0,
+"y": 1210,
+"w": 1440,
+"h": 890,
+"title": "ICV04 · Undecided: edit the memo, no version · 1440 light",
+"is_interactive": true
+},
+"ICV05.dc.html": {
+"x": 1520,
+"y": 1210,
+"w": 1440,
+"h": 620,
+"title": "ICV05 · Older record: Not linked · 1440 light",
+"is_interactive": true
+},
+"ICV06.dc.html": {
+"x": 3040,
+"y": 1210,
+"w": 1440,
+"h": 1100,
+"title": "ICV06 · States · 1440 light",
+"is_interactive": true
+},
+"ICV01-dark.dc.html": {
+"x": 0,
+"y": 2710,
+"w": 1440,
+"h": 1090,
+"title": "ICV01 · Version 2 awaiting review · 1440 dark",
+"is_interactive": true
+},
+"ICV02-dark.dc.html": {
+"x": 1520,
+"y": 2710,
+"w": 1440,
+"h": 750,
+"title": "ICV02 · Version 1 closed, original votes · 1440 dark",
+"is_interactive": true
+},
+"ICV03-dark.dc.html": {
+"x": 3040,
+"y": 2710,
+"w": 1440,
+"h": 690,
+"title": "ICV03 · Amend decision sheet · 1440 dark",
+"is_interactive": true
+},
+"ICV04-dark.dc.html": {
+"x": 0,
+"y": 3920,
+"w": 1440,
+"h": 890,
+"title": "ICV04 · Undecided: edit the memo, no version · 1440 dark",
+"is_interactive": true
+},
+"ICV05-dark.dc.html": {
+"x": 1520,
+"y": 3920,
+"w": 1440,
+"h": 620,
+"title": "ICV05 · Older record: Not linked · 1440 dark",
+"is_interactive": true
+},
+"ICV06-dark.dc.html": {
+"x": 3040,
+"y": 3920,
+"w": 1440,
+"h": 1100,
+"title": "ICV06 · States · 1440 dark",
+"is_interactive": true
+},
+"ICP01.dc.html": {
+"x": 0,
+"y": 5420,
+"w": 390,
+"h": 1860,
+"title": "ICP01 · Version 2 · 390 light",
+"is_interactive": true
+},
+"ICP02.dc.html": {
+"x": 470,
+"y": 5420,
+"w": 390,
+"h": 844,
+"title": "ICP02 · Amend sheet · 390 light",
+"is_interactive": true
+},
+"ICP03.dc.html": {
+"x": 940,
+"y": 5420,
+"w": 390,
+"h": 1060,
+"title": "ICP03 · Version 1 closed · 390 light",
+"is_interactive": true
+},
+"ICP04.dc.html": {
+"x": 1410,
+"y": 5420,
+"w": 390,
+"h": 1500,
+"title": "ICP04 · States · 390 light",
+"is_interactive": true
+},
+"ICP05.dc.html": {
+"x": 1880,
+"y": 5420,
+"w": 390,
+"h": 844,
+"title": "ICP05 · Older record: Not linked · 390 light",
+"is_interactive": true
+},
+"ICP06.dc.html": {
+"x": 2350,
+"y": 5420,
+"w": 390,
+"h": 844,
+"title": "ICP06 · Undecided: edit memo · 390 light",
+"is_interactive": true
+},
+"ICP01-dark.dc.html": {
+"x": 0,
+"y": 7680,
+"w": 390,
+"h": 1860,
+"title": "ICP01 · Version 2 · 390 dark",
+"is_interactive": true
+},
+"ICP02-dark.dc.html": {
+"x": 470,
+"y": 7680,
+"w": 390,
+"h": 844,
+"title": "ICP02 · Amend sheet · 390 dark",
+"is_interactive": true
+},
+"ICP03-dark.dc.html": {
+"x": 940,
+"y": 7680,
+"w": 390,
+"h": 1060,
+"title": "ICP03 · Version 1 closed · 390 dark",
+"is_interactive": true
+},
+"ICP04-dark.dc.html": {
+"x": 1410,
+"y": 7680,
+"w": 390,
+"h": 1500,
+"title": "ICP04 · States · 390 dark",
+"is_interactive": true
+},
+"ICP05-dark.dc.html": {
+"x": 1880,
+"y": 7680,
+"w": 390,
+"h": 844,
+"title": "ICP05 · Older record: Not linked · 390 dark",
+"is_interactive": true
+},
+"ICP06-dark.dc.html": {
+"x": 2350,
+"y": 7680,
+"w": 390,
+"h": 844,
+"title": "ICP06 · Undecided: edit memo · 390 dark",
+"is_interactive": true
+},
+"ICV07.dc.html": {
+"x": 0,
+"y": 9940,
+"w": 1440,
+"h": 820,
+"title": "ICV07 · Keyboard, focus, announcements and handoff"
+}
+},
+"order": [
+"Main.dc.html",
+"ICV02.dc.html",
+"ICV03.dc.html",
+"ICV04.dc.html",
+"ICV05.dc.html",
+"ICV06.dc.html",
+"ICV01-dark.dc.html",
+"ICV02-dark.dc.html",
+"ICV03-dark.dc.html",
+"ICV04-dark.dc.html",
+"ICV05-dark.dc.html",
+"ICV06-dark.dc.html",
+"ICP01.dc.html",
+"ICP02.dc.html",
+"ICP03.dc.html",
+"ICP04.dc.html",
+"ICP05.dc.html",
+"ICP06.dc.html",
+"ICP01-dark.dc.html",
+"ICP02-dark.dc.html",
+"ICP03-dark.dc.html",
+"ICP04-dark.dc.html",
+"ICP05-dark.dc.html",
+"ICP06-dark.dc.html",
+"ICV07.dc.html"
+],
+"notes": {
+"t_desk": {
+"x": 0,
+"y": -300,
+"text": "Desktop 1440 · light · Investor shell, Deals › Commit",
+"kind": "title1",
+"maxW": 4480
+},
+"t_dark": {
+"x": 0,
+"y": 2410,
+"text": "Desktop 1440 · dark · the same screens",
+"kind": "title1",
+"maxW": 4480
+},
+"t_ph": {
+"x": 0,
+"y": 5120,
+"text": "Phone 390 · light",
+"kind": "title1",
+"maxW": 2740
+},
+"t_phd": {
+"x": 0,
+"y": 7380,
+"text": "Phone 390 · dark",
+"kind": "title1",
+"maxW": 2740
+},
+"t_doc": {
+"x": 0,
+"y": 9640,
+"text": "Keyboard order, focus, announcements and handoff",
+"kind": "title1",
+"maxW": 2740
+}
+},
+"designSystems": []
+}

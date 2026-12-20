@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Edit memo of an undecided record, phone</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:var(--vt,#6d28d9);text-decoration:none}a:hover{color:var(--vt,#5b21b6);text-decoration:underline}
+*{box-sizing:border-box}
+h1,h2,h3,p,ol,ul,dl,dd,blockquote{margin:0;padding:0}
+ol,ul{list-style:none}
+button{font-family:inherit;cursor:pointer}
+:focus-visible{outline:2px solid var(--ring,#7c3aed);outline-offset:2px}
+</style>
+</helmet>
+<div style="{{ root }}">
+<header style="height:56px;display:flex;align-items:center;justify-content:space-between;padding:0 4px;border-bottom:1px solid var(--hair);background:var(--card)"><a href="https://axal.vc/deals/commit" aria-label="Back" style="display:grid;place-items:center;width:44px;height:44px;color:var(--ink);font:700 22px var(--sg)">‹</a><b style="font-size:15px">Edit memo</b><button type="button" aria-label="Open Eadwyn: ask about this decision" style="display:grid;place-items:center;width:44px;height:44px;border:0;background:transparent;padding:0"><span style="display:grid;place-items:center;width:28px;height:28px;border-radius:9px;background:#7c3aed;color:#fff;font-weight:800;font-size:13px">E</span></button></header>
+<main style="padding:16px 16px 96px;display:flex;flex-direction:column;gap:14px">
+<div style="display:flex;flex-direction:column;gap:8px">
+<h1 style="font-size:22px;font-weight:800;letter-spacing:-.02em;line-height:1.2">[Larkspur Health] · Seed</h1>
+<div style="display:flex;gap:6px;flex-wrap:wrap"><span style="display:inline-flex;align-items:center;padding:1px 8px;border-radius:6px;border:1px solid var(--hair2);font:700 11px var(--mo)">Version 1 of 1</span><span style="display:inline-flex;align-items:center;gap:5px;padding:1px 9px;border-radius:999px;border:1px solid var(--lavE);background:var(--lav);color:var(--vt);font:700 11.5px var(--sg)"><span aria-hidden="true" style="width:6px;height:6px;border-radius:999px;background:#7c3aed"></span>Voting</span><span style="display:inline-flex;align-items:center;padding:1px 9px;border-radius:6px;border:1px dashed var(--hair2);font:600 11.5px var(--sg);color:var(--mu)">No decision yet</span></div>
+</div>
+<div style="display:flex;flex-direction:column;gap:6px"><label for="pm" style="font-size:13px;font-weight:700">IC memo</label><textarea id="pm" rows="6" aria-describedby="pm-w" style="width:100%;padding:10px 12px;border:1px solid var(--hair2);border-radius:9px;background:var(--card);color:var(--ink);font:500 14px var(--sg);line-height:1.55;resize:none;outline:2px solid var(--ring,#7c3aed);outline-offset:2px">[Larkspur Health builds scheduling software for community clinics. Two paid pilots since September. We propose a SAFE on the terms below; the open question is the size of the pro rata.]</textarea></div>
+<p id="pm-w" style="display:flex;gap:8px;align-items:flex-start;padding:10px 12px;border-radius:10px;border:1px solid var(--hair2);background:var(--card);font-size:12.5px;line-height:1.5"><span aria-hidden="true" style="display:grid;place-items:center;width:18px;height:18px;border-radius:999px;border:1px solid var(--hair2);font:800 11px var(--sg);flex:none">i</span><span>Undecided, so saving changes this record in place. <b>No version is made</b>, no reason is asked and votes cast stay.</span></p>
+<section aria-labelledby="pt6" style="background:var(--card);border:1px solid var(--hair);border-radius:12px;padding:14px;display:flex;flex-direction:column;gap:8px"><h2 id="pt6" style="font-size:16px;font-weight:800">Proposed terms</h2><p style="font-size:12px;color:var(--mu)">Lines the author wrote. Nothing is calculated from them.</p><dl style="display:grid;grid-template-columns:110px minmax(0,1fr);gap:4px 10px;font-size:12.5px"><dt style="color:var(--mu)">Instrument</dt><dd>SAFE</dd><dt style="color:var(--mu)">Amount</dt><dd style="font-family:var(--mo)">€[250]K</dd><dt style="color:var(--mu)">Valuation cap</dt><dd style="font-family:var(--mo)">€[8]M</dd></dl><button type="button" style="min-height:44px;border-radius:9px;border:1px solid var(--hair2);background:var(--card);color:var(--ink);font:700 13px var(--sg)">Edit terms</button></section>
+<p style="display:flex;gap:8px;align-items:flex-start;padding:10px 12px;border-radius:10px;border:1.5px solid var(--ink);background:var(--card);font-size:12.5px;line-height:1.5"><span aria-hidden="true" style="flex:none;display:inline-grid;place-items:center;width:16px;height:16px;margin-top:1px;border-radius:999px;border:1px solid var(--hair2);font-size:10px;font-weight:700">i</span><span><b>A decided record is amended instead:</b> that needs a reason and opens a new version.</span></p>
+</main>
+<div style="position:absolute;left:0;right:0;bottom:0;padding:12px 16px 16px;background:var(--card);border-top:1px solid var(--hair);display:grid;grid-template-columns:1fr 2fr;gap:8px"><a href="https://axal.vc/deals/commit" style="display:flex;align-items:center;justify-content:center;min-height:48px;border-radius:10px;border:1px solid var(--hair2);color:var(--ink);font:700 13px var(--sg)">Cancel</a><button type="button" style="min-height:48px;border-radius:10px;border:1px solid #7c3aed;background:#7c3aed;color:#fff;font:700 13px var(--sg)">Save memo</button></div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["light","dark"],"default":"light"},"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const dk = this.props.theme === 'dark';
+    const base = "position:relative;overflow:hidden;font-family:var(--sg);background:var(--bg);color:var(--ink);font-size:13px;line-height:1.45;font-variant-numeric:tabular-nums;-webkit-font-smoothing:antialiased;--sg:'Space Grotesk',system-ui,sans-serif;--mo:'Roboto Mono',ui-monospace,monospace;";
+    const lt = '--bg:#f4f3f7;--card:#ffffff;--raised:#f8f7fb;--ink:#18181b;--mu:#6b6577;--hair:#ececf1;--hair2:#d6d3df;--vt:#6d28d9;--lav:#f4f0fe;--lavE:#ddd2fb;--pos:#047857;--posBg:#ecfdf5;--posE:#a7f3d0;--neg:#b91c1c;--negBg:#fef2f2;--negE:#fecaca;--amT:#92400e;--amBg:#fffbeb;--amE:#fcd34d;--dim:rgba(24,24,27,.42);--skel:#e4e2ea;';
+    const dt = '--bg:#0b1220;--card:#111827;--raised:#1f2937;--ink:#e5e7eb;--mu:#9ca3af;--hair:#374151;--hair2:#4b5563;--vt:#c4b5fd;--lav:rgba(167,139,250,.14);--lavE:rgba(167,139,250,.45);--pos:#34d399;--posBg:rgba(52,211,153,.1);--posE:rgba(52,211,153,.4);--neg:#f87171;--negBg:rgba(248,113,113,.1);--negE:rgba(248,113,113,.45);--amT:#fcd34d;--amBg:rgba(245,158,11,.1);--amE:rgba(245,158,11,.5);--dim:rgba(3,7,18,.66);--skel:#273244;--ring:#a78bfa;color-scheme:dark;';
+    const s = dk ? '-dark' : '';
+    return {
+      root: 'width:390px;height:844px;' + base + (dk ? dt : lt),
+      L: { main: 'ICP01' + s + '.dc.html', amend: 'ICP02' + s + '.dc.html' }
+    };
+  }
+}
+</script>
+</body>
+</html>

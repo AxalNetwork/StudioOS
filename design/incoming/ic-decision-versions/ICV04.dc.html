@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Edit the memo of an undecided record</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:var(--vt,#6d28d9);text-decoration:none}a:hover{color:var(--vt,#5b21b6);text-decoration:underline}
+*{box-sizing:border-box}
+h1,h2,h3,p,ol,ul,dl,dd,blockquote{margin:0;padding:0}
+ol,ul{list-style:none}
+button{font-family:inherit;cursor:pointer}
+:focus-visible{outline:2px solid var(--ring,#7c3aed);outline-offset:2px}
+</style>
+</helmet>
+<div style="{{ root }}">
+<div style="display:grid;grid-template-columns:212px minmax(0,1fr) 44px;height:100%">
+<aside aria-label="Workspace" style="background:var(--card);border-right:1px solid var(--hair);padding:12px 0;display:flex;flex-direction:column;gap:2px">
+<div style="padding:4px 16px 10px;display:flex;align-items:center;gap:8px;font-weight:800;font-size:14px"><span aria-hidden="true" style="width:20px;height:20px;border-radius:6px;background:#7c3aed"></span>Axal VC</div>
+<button type="button" aria-label="Company: [Northwind Ventures]" style="margin:2px 12px 12px;display:flex;align-items:center;gap:8px;min-height:40px;padding:0 10px;border:1px solid var(--hair2);border-radius:9px;background:var(--card);color:var(--ink);font:700 12px var(--sg);text-align:left;white-space:nowrap"><span aria-hidden="true" style="width:20px;height:20px;border-radius:6px;background:#0f766e;flex:none"></span>[Northwind Ventures]<span aria-hidden="true" style="margin-left:auto;color:var(--mu)">▾</span></button>
+<nav aria-label="Investor" style="display:flex;flex-direction:column;gap:2px">
+<a href="https://axal.vc/studio" style="display:flex;align-items:center;min-height:34px;padding:0 12px;margin:0 8px;border-radius:9px;font-size:13px;font-weight:600;color:var(--ink)">Studio</a>
+<a href="https://axal.vc/spinout-lab" style="display:flex;align-items:center;min-height:34px;padding:0 12px;margin:0 8px;border-radius:9px;font-size:13px;font-weight:600;color:var(--ink)">Spin-Out Lab</a>
+<a href="{{ L.main }}" aria-current="page" style="display:flex;align-items:center;min-height:34px;padding:0 12px;margin:0 8px;border-radius:9px;font-size:13px;font-weight:800;color:var(--vt);background:var(--lav)">Deals</a>
+<a href="https://axal.vc/portfolio" style="display:flex;align-items:center;min-height:34px;padding:0 12px;margin:0 8px;border-radius:9px;font-size:13px;font-weight:600;color:var(--ink)">Portfolio</a>
+<a href="https://axal.vc/spinout-lab/investor-workspace" style="display:flex;align-items:center;min-height:34px;padding:0 12px;margin:0 8px;border-radius:9px;font-size:13px;font-weight:600;color:var(--ink)">Axal VC Fund</a>
+<a href="https://axal.vc/funds" style="display:flex;align-items:center;min-height:34px;padding:0 12px;margin:0 8px;border-radius:9px;font-size:13px;font-weight:600;color:var(--ink)">Fund</a>
+<a href="https://axal.vc/network" style="display:flex;align-items:center;min-height:34px;padding:0 12px;margin:0 8px;border-radius:9px;font-size:13px;font-weight:600;color:var(--ink)">Network</a>
+<a href="https://axal.vc/research" style="display:flex;align-items:center;min-height:34px;padding:0 12px;margin:0 8px;border-radius:9px;font-size:13px;font-weight:600;color:var(--ink)">Research</a>
+<a href="https://axal.vc/trust/me" style="display:flex;align-items:center;min-height:34px;padding:0 12px;margin:0 8px;border-radius:9px;font-size:13px;font-weight:600;color:var(--ink)">Trust</a>
+</nav>
+</aside>
+<div style="min-width:0;display:flex;flex-direction:column">
+<header style="height:52px;flex:none;border-bottom:1px solid var(--hair);background:var(--card);display:flex;align-items:center;justify-content:space-between;padding:0 30px">
+<label style="display:flex;align-items:center;gap:8px;min-height:32px;padding:0 12px;border:1px solid var(--hair2);border-radius:7px;width:300px;color:var(--mu);font-size:12.5px"><span aria-hidden="true">⌕</span><span style="position:absolute;left:-9999px">Search StudioOS</span><input type="search" placeholder="Search StudioOS" style="border:0;background:transparent;color:var(--ink);font:500 12.5px var(--sg);width:100%"></label>
+<div style="display:flex;align-items:center;gap:12px"><button type="button" aria-label="Notifications" style="display:grid;place-items:center;width:34px;height:34px;border-radius:9px;border:1px solid var(--hair2);background:var(--card);color:var(--ink);padding:0"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"></path><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"></path></svg></button><button type="button" aria-label="Account menu, [Name A]" aria-haspopup="menu" style="display:grid;place-items:center;width:32px;height:32px;border-radius:999px;border:0;background:var(--lav);color:var(--vt);font:700 10px var(--mo)">NA</button></div>
+</header>
+<main style="padding:20px 30px 32px;display:flex;flex-direction:column;gap:16px;min-width:0">
+<nav aria-label="Breadcrumb" style="display:flex;gap:6px;align-items:center;font:600 12px var(--sg);color:var(--mu)"><a href="https://axal.vc/deals" style="color:var(--mu)">Deals</a><span aria-hidden="true">›</span><a href="https://axal.vc/deals/commit" style="color:var(--mu)">Commit</a><span aria-hidden="true">›</span><span aria-current="page" style="color:var(--ink);font-weight:700">[Larkspur Health] · Seed</span></nav>
+<header style="display:flex;justify-content:space-between;align-items:flex-start;gap:16px">
+<div style="display:flex;flex-direction:column;gap:8px">
+<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><h1 style="font-size:26px;font-weight:800;letter-spacing:-.02em;line-height:1.2">[Larkspur Health] · Seed</h1><span style="display:inline-flex;align-items:center;padding:1px 8px;border-radius:6px;border:1px solid var(--hair2);font:700 11px var(--mo)">Version 1 of 1</span><span style="display:inline-flex;align-items:center;gap:5px;padding:1px 9px;border-radius:999px;border:1px solid var(--lavE);background:var(--lav);color:var(--vt);font:700 11.5px var(--sg)"><span aria-hidden="true" style="width:6px;height:6px;border-radius:999px;background:#7c3aed"></span>Voting</span><span style="display:inline-flex;align-items:center;padding:1px 9px;border-radius:6px;border:1px dashed var(--hair2);font:600 11.5px var(--sg);color:var(--mu)">No decision yet</span></div>
+<p style="font:500 12px var(--mo);color:var(--mu)">Opened 30 Nov by you · votes so far: Invest [2] · Pass [0] · Abstain [0]</p>
+</div>
+<button type="button" style="min-height:36px;padding:0 13px;border-radius:9px;border:1px solid var(--hair2);background:var(--card);color:var(--ink);font:700 12.5px var(--sg)">Record decision…</button>
+</header>
+<div style="display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:16px;align-items:stretch">
+<div style="grid-column:span 7;display:flex;flex-direction:column;gap:16px;min-width:0">
+<section aria-labelledby="memo" style="background:var(--card);border:1px solid var(--hair);border-radius:12px;padding:16px 18px;display:flex;flex-direction:column;gap:10px">
+<div style="display:flex;justify-content:space-between;align-items:center"><h2 id="memo" style="font-size:15px;font-weight:800">Memo</h2><span style="font:500 11px var(--mo);color:var(--mu)">Editing · not saved</span></div>
+<label for="memo-t" style="font-size:12.5px;font-weight:700">IC memo</label>
+<textarea id="memo-t" rows="7" aria-describedby="memo-why" style="width:100%;padding:10px 12px;border:1px solid var(--hair2);border-radius:8px;background:var(--card);color:var(--ink);font:500 13px var(--sg);line-height:1.55;resize:none;outline:2px solid var(--ring,#7c3aed);outline-offset:2px">[Larkspur Health builds scheduling software for community clinics. Two paid pilots since September. We propose a SAFE on the terms below; the open question is the size of the pro rata.]</textarea>
+<p id="memo-why" style="display:flex;gap:8px;align-items:flex-start;font-size:12.5px;line-height:1.5"><span aria-hidden="true" style="display:grid;place-items:center;width:18px;height:18px;border-radius:999px;border:1px solid var(--hair2);font:800 11px var(--sg);flex:none">i</span><span>This record is undecided, so saving changes it in place. <b>No version is made</b> and the votes already cast stay.</span></p>
+<div style="display:flex;gap:8px;justify-content:flex-end"><button type="button" style="min-height:36px;padding:0 14px;border-radius:9px;border:1px solid var(--hair2);background:var(--card);color:var(--ink);font:700 12.5px var(--sg)">Cancel</button><button type="button" style="min-height:36px;padding:0 16px;border-radius:9px;border:1px solid #7c3aed;background:#7c3aed;color:#fff;font:700 12.5px var(--sg)">Save memo</button></div>
+</section>
+<section aria-labelledby="pt4" style="background:var(--card);border:1px solid var(--hair);border-radius:12px;padding:16px 18px;display:flex;flex-direction:column;gap:8px"><h2 id="pt4" style="font-size:15px;font-weight:800">Proposed terms</h2><p style="font-size:12px;color:var(--mu)">Lines the author wrote. Nothing is calculated from them.</p><dl style="display:grid;grid-template-columns:110px minmax(0,1fr);gap:4px 10px;font-size:12.5px"><dt style="color:var(--mu)">Instrument</dt><dd>SAFE</dd><dt style="color:var(--mu)">Amount</dt><dd style="font-family:var(--mo)">€[250]K</dd><dt style="color:var(--mu)">Valuation cap</dt><dd style="font-family:var(--mo)">€[8]M</dd></dl><button type="button" style="align-self:flex-start;min-height:36px;padding:0 14px;border-radius:9px;border:1px solid var(--hair2);background:var(--card);color:var(--ink);font:700 12.5px var(--sg)">Edit terms</button></section>
+</div>
+<div style="grid-column:span 5;display:flex;flex-direction:column;gap:16px;min-width:0">
+<section aria-labelledby="cmp" style="background:var(--card);border:1px solid var(--hair);border-radius:12px;padding:16px 18px;display:flex;flex-direction:column;gap:12px">
+<h2 id="cmp" style="font-size:15px;font-weight:800">Editing is not amending</h2>
+<dl style="display:flex;flex-direction:column;gap:10px;font-size:12.5px;line-height:1.5">
+<div style="padding:10px 12px;border-radius:10px;border:1px solid var(--hair2)"><dt style="font-weight:800">Edit memo or terms · undecided record</dt><dd style="color:var(--mu)">Changes this record in place. No reason asked, no version made. The author or an Admin.</dd></div>
+<div style="padding:10px 12px;border-radius:10px;border:1.5px solid var(--ink)"><dt style="font-weight:800">Amend decision · decided record</dt><dd style="color:var(--mu)">Needs a reason. Closes the current version with its date, outcome and ballots, and opens a new one awaiting review. The author or an Admin.</dd></div>
+</dl>
+</section>
+<section aria-labelledby="mt4" style="flex:1;background:var(--card);border:1px solid var(--hair);border-radius:12px;padding:16px 18px;display:flex;flex-direction:column;gap:8px">
+<h2 id="mt4" style="font-size:15px;font-weight:800">Meeting</h2>
+<p style="font-size:12.5px;color:var(--mu)">The meeting is stored when the decision is recorded: the deal’s meeting at that moment, or one you name.</p>
+</section>
+</div>
+<section aria-labelledby="hist" style="grid-column:span 12;align-self:start;background:var(--card);border:1px solid var(--hair);border-radius:12px;padding:16px 18px;display:flex;flex-direction:column;gap:8px">
+<h2 id="hist" style="font-size:15px;font-weight:800">Revision history</h2>
+<p style="font-size:12.5px"><b style="font-family:var(--mo)">1</b> version · not decided yet. A history starts only when a decided decision is amended.</p>
+</section>
+</div>
+</main>
+</div>
+<aside aria-label="Eadwyn" style="border-left:1px solid var(--hair);background:var(--card);display:flex;flex-direction:column;align-items:center;gap:12px;padding:16px 0"><button type="button" aria-label="Open Eadwyn: ask about this decision" aria-expanded="false" style="display:grid;place-items:center;width:28px;height:28px;border-radius:9px;background:#7c3aed;color:#fff;font-weight:800;font-size:13px;border:0;padding:0">E</button><span aria-hidden="true" style="writing-mode:vertical-rl;transform:rotate(180deg);font:700 10px var(--mo);letter-spacing:.07em;text-transform:uppercase;color:var(--mu)">Ask</span></aside>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["light","dark"],"default":"light"},"$preview":{"width":1440,"height":890}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const dk = this.props.theme === 'dark';
+    const base = "position:relative;overflow:hidden;font-family:var(--sg);background:var(--bg);color:var(--ink);font-size:13px;line-height:1.45;font-variant-numeric:tabular-nums;-webkit-font-smoothing:antialiased;--sg:'Space Grotesk',system-ui,sans-serif;--mo:'Roboto Mono',ui-monospace,monospace;";
+    const lt = '--bg:#f4f3f7;--card:#ffffff;--raised:#f8f7fb;--ink:#18181b;--mu:#6b6577;--hair:#ececf1;--hair2:#d6d3df;--vt:#6d28d9;--lav:#f4f0fe;--lavE:#ddd2fb;--pos:#047857;--posBg:#ecfdf5;--posE:#a7f3d0;--neg:#b91c1c;--negBg:#fef2f2;--negE:#fecaca;--amT:#92400e;--amBg:#fffbeb;--amE:#fcd34d;--dim:rgba(24,24,27,.42);--skel:#e4e2ea;';
+    const dt = '--bg:#0b1220;--card:#111827;--raised:#1f2937;--ink:#e5e7eb;--mu:#9ca3af;--hair:#374151;--hair2:#4b5563;--vt:#c4b5fd;--lav:rgba(167,139,250,.14);--lavE:rgba(167,139,250,.45);--pos:#34d399;--posBg:rgba(52,211,153,.1);--posE:rgba(52,211,153,.4);--neg:#f87171;--negBg:rgba(248,113,113,.1);--negE:rgba(248,113,113,.45);--amT:#fcd34d;--amBg:rgba(245,158,11,.1);--amE:rgba(245,158,11,.5);--dim:rgba(3,7,18,.66);--skel:#273244;--ring:#a78bfa;color-scheme:dark;';
+    const s = dk ? '-dark' : '';
+    return {
+      root: 'width:1440px;height:890px;' + base + (dk ? dt : lt),
+      L: { main: dk ? 'ICV01-dark.dc.html' : 'Main.dc.html', amend: 'ICV03' + s + '.dc.html' }
+    };
+  }
+}
+</script>
+</body>
+</html>

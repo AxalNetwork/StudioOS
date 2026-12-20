@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Source corrections · data contracts</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:var(--vt)}a:hover{color:var(--ink)}
+.r{font-family:'Space Grotesk',system-ui,sans-serif;color:var(--ink);background:var(--bg);font-size:13px;line-height:1.45;box-sizing:border-box}.r *{box-sizing:border-box}.mu{color:var(--mu)}
+.mo{font-family:'Roboto Mono',monospace;font-size:11.5px;line-height:1.5}
+.mk{display:inline-block;font-family:'Roboto Mono',monospace;font-size:10.5px;font-weight:700;color:var(--vt);border:1.5px dashed var(--vi);border-radius:6px;padding:0 6px;white-space:nowrap}.q{display:inline-block;font-family:'Roboto Mono',monospace;font-size:10.5px;font-weight:700;color:var(--amT);background:var(--amBg);border:1.5px solid var(--amD);border-radius:6px;padding:0 6px;white-space:nowrap}
+table{border-collapse:separate;border-spacing:0;width:100%;table-layout:fixed;background:var(--card);border:1px solid var(--hair);border-radius:12px;overflow:hidden}
+th{text-align:left;font-size:11px;color:var(--mu);font-weight:700;padding:9px 12px;border-bottom:1px solid var(--hair);background:var(--raised)}td{padding:10px 12px;border-bottom:1px solid var(--hair);vertical-align:top;font-size:12.5px}tbody tr:last-child td{border-bottom:0}
+.dep{display:flex;flex-direction:column;align-items:flex-start;gap:4px}
+</style>
+</helmet>
+<div class="r" style="--bg:#f4f3f7;--card:#ffffff;--raised:#f8f7fb;--ink:#18181b;--mu:#5f5a6b;--hair:#e7e5ee;--hair2:#d3d0dc;--vi:#7c3aed;--vt:#6d28d9;--lav:#f3effe;--amT:#92400e;--amBg:#fffbeb;--amE:#fcd34d;--amD:#d97706;width:1440px;height:1250px;overflow:hidden;padding:40px;display:flex;flex-direction:column;gap:14px">
+<h1 style="margin:0;font-size:22px;font-weight:800;letter-spacing:-.01em">Data each board needs</h1>
+<p class="mu" style="margin:0;max-width:1100px">Rows marked ◇ are not on main yet; “On main today” names what the build extends. D10398 Q1 and Q2 are answered (2026-12-15); Q3 restatement thresholds are pending owner and legal review; Q4 and the usage-rights row of Q2 are open. Withheld text never reaches the browser: every read goes through a scoped Worker route that checks the rights decision first.</p>
+<table>
+<colgroup><col style="width:112px"><col style="width:250px"><col style="width:380px"><col style="width:330px"><col style="width:288px"></colgroup>
+<thead><tr><th scope="col">Board</th><th scope="col">Shown</th><th scope="col">Missing contract</th><th scope="col">On main today</th><th scope="col">Depends on</th></tr></thead>
+<tbody>
+<tr><td style="white-space:nowrap">RSC-01 · 02</td><td>Cited and current version, kind of change, issued and corrected facts with their passages</td><td class="mo">claim → source-version edge (version, digest, issued_at); correction record (kind, reviewed_at)</td><td>Source versions kept by stated hash; the current one is the version stated last (D10218). Ask citations are frozen as {n, title, chunk, score} without a source version (D10398 F1)</td><td><div class="dep"><span class="mk">◇ D10398 F1</span><span class="mu">Ask citations record the version</span><span class="mk">◇ #10614</span><span class="mu">claim edge</span></div></td></tr>
+<tr><td style="white-space:nowrap">RSC-01</td><td>Affected, Intact, Intact · independent for each conclusion</td><td class="mo">conclusion → claims, and whether independent evidence supports it</td><td class="mu">Nothing</td><td><div class="dep"><span class="mk">◇ #10614</span></div></td></tr>
+<tr><td style="white-space:nowrap">RSC-01 · 02</td><td>Rights for Ask and for reports, checked before serving</td><td class="mo">purpose-specific rights decision per source version, read live before serving stored or indexed content</td><td>serve_now and serve_blocked_by for import-list columns (D7747)</td><td><div class="dep"><span class="mk">◇ #10614</span><span class="mu">#10612 maps which checks need current authority</span></div></td></tr>
+<tr><td style="white-space:nowrap">RSC-01 · 02</td><td>A correction notice, with no tier</td><td class="mo">restatement tier per artefact class (nothing, notice, re-review)</td><td>Q3 thresholds are proposed in D10398, pending owner and legal review</td><td><div class="dep"><span class="mk">◇ D10398 F2</span><span class="q">Q3 pending</span><span class="mu">Tier constants stay off until confirmed</span></div></td></tr>
+<tr><td style="white-space:nowrap">RSC-01 · 02</td><td>“Used in the live directory”</td><td class="mo">latest reviewed (promoted) version per source</td><td>Latest reviewed version: same row as latest stated until #7751 records promotion (D10398 Q1)</td><td><div class="dep"><span class="mk">◇ D10398 F4</span><span class="mu">after #7751</span></div></td></tr>
+<tr><td style="white-space:nowrap">RSC-02</td><td>Issued report kept as sent; changes since issue beside it</td><td class="mo">report revision (r1, issued_at, recipient) and its changes since issue</td><td>D7727 numbered report versions and part withholding; D7726 needs-review reasons (newer_version, replaced, gone, refused, unreadable)</td><td><div class="dep"><span class="mk">◇ D10398 F2</span><span class="mu">notice on read</span><span class="mk">◇ #10614</span><span class="mu">recipient</span></div></td></tr>
+<tr><td style="white-space:nowrap">RSC-02</td><td>Passage withheld receipt; issued download blocked</td><td class="mo">withdrawal receipt (source ref, withdrawn_at), never the text; an export is served only while its source is not withdrawn</td><td>D7727 withholds a part on read</td><td><div class="dep"><span class="mk">◇ D10398 F3</span></div></td></tr>
+<tr><td style="white-space:nowrap">RSC-02 · 03</td><td>Withdrawal drawn; a rights change on an issued report is not</td><td class="mo">what a narrowed usage right does to an issued artefact</td><td>Open: the usage-rights row of D10398 Q2. Recommended: narrowed rights stop serving</td><td><div class="dep"><span class="q">Q2 rights row open</span><span class="mu">Blocks the rights rows of F3</span></div></td></tr>
+<tr><td style="white-space:nowrap">RSC-02 · 05</td><td>Request review</td><td class="mo">review request (target, note) and where its answer is recorded</td><td class="mu">Nothing</td><td><div class="dep"><span class="mk">◇ #10614</span><span class="q">Q4 open</span><span class="mu">D10398 question 4, who is told</span></div></td></tr>
+<tr><td style="white-space:nowrap">RSC-03</td><td>Dependent conclusions; Held for review</td><td class="mo">dependents of a source version (claim, shortlist, report) and their held state</td><td>WorkGraph release takedown and retraction, preview only (D5585 part 2)</td><td><div class="dep"><span class="mk">◇ #10614</span><span class="mu">D10398 F6 reuses existing states</span></div></td></tr>
+<tr><td style="white-space:nowrap">RSC-03</td><td>Removals confirmed and pending; outside copies Unconfirmed</td><td class="mo">removal ledger per target (text and snippets, file link, cached export, outside copy) with evidence; idempotent retry</td><td>WorkGraph release takedown and retraction, preview only (D5585 part 2)</td><td><div class="dep"><span class="mk">◇ #10614</span></div></td></tr>
+<tr><td style="white-space:nowrap">RSC-03</td><td>Who may open the reviewer list, and where it lives</td><td class="mo">reviewer access rule for Research › Library › Corrections</td><td>Research source imports need a Super Admin (D7747)</td><td><div class="dep"><span class="q">⚑ RSC-Q1 · A drawn</span></div></td></tr>
+<tr><td style="white-space:nowrap">RSC-04</td><td>No version recorded, Unreadable, Unavailable, Stale</td><td class="mo">null version on older citations; a newer-version signal while open; a damaged-evidence state distinct from a failed read</td><td>D7726 unreadable = a failed read or content no longer kept; it shows as Unavailable (D5129 Q2)</td><td><div class="dep"><span class="mk">◇ D10398 F1</span><span class="mu">older answers read Not recorded</span><span class="mk">◇ #10614</span><span class="mu">stale signal; damaged evidence</span></div></td></tr>
+</tbody>
+</table>
+<p class="mu" style="margin:0">These boards go to owner review and then design/incoming before any UI is built.</p>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1250}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>
