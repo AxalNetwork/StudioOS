@@ -2916,6 +2916,12 @@ Two board sets from the owner's Claude Design canvas "Axal VC – platform desig
 **One edit, named.** Both pages drew the owner's dawn image as `./site/wellness-dawn.webp`; it now points at `/axal-vc-future.png`, the same image already served from `frontend/public/`. The presentation's other `./site/` references now point at `/site/` (`frontend/public/site/`). No other value was edited.
 
 None is built yet. Daily and monthly journals, recommendations and group sessions are drawn as planned (#7118, #7119, #7120). Every provider, session, date and price is sample content; the live provider roster is unverified. Open owner questions are marked ⚑ in each decision.
+## Revised 2026-12-19 — HQ Formation Console: requests to partners (#10171)
+
+The improved 2026-12-19 revision of `hq-formation-requests-to-partners/` (HQI-15 to HQI-19), landed by #10553 and approved by the owner on 2026-12-19 in S01's session. It keeps the folder, board ids and the owner's answers in D6721-p1; only the drawing changed (D6721-p2).
+
+Not built. Names, figures and dates are sample content.
+
 ## Landed 2026-11-16 — Network: Organizations, Relationships and Introductions (#7051–#7066)
 
 Fourteen board sets from the owner's Claude Design canvas "Axal VC – platform design", drawn on 2026-11-16 from the Network briefs, each as a page plus its boards. They extend the approved Network workspace (`network-workspace/`, #4799) and the investor addendum (`Network v2 Investor Page.dc.html`, #6256), and keep their shell, four links, Person Sheet and state words. Section labels carry the NW board ids the briefs ask for; frame keys carry each canvas's prefix.
@@ -2959,6 +2965,19 @@ None is built yet. Names, figures and dates are sample content.
 - **`HQ AI Agents Team Capacity Page.dc.html`**, **`HQ AI Agents Team Capacity · Boards.dc.html`**: SA38 to SA43, Operations › Policies › Team capacity, D4137-p7. The prompt numbered these SA25 to SA30; open PR #8928 already uses SA25 to SA37.
 
 Violet dashed ◇ tags mark values the platform does not record yet (runs now, why the next task is not starting, what live runs have reserved, the per-run ceiling as a team sees it, a request's plan title, teams at the HQ ceiling); the build hides them until the Worker reads them. Every person, agent, team and figure is bracketed sample content. None is built yet.
+
+## Landed 2026-12-15 — Public site, Grow From X and Distribution canvases (#6977, #6978, #6980, #6981, #8816, #6105)
+
+Redrawn on 2026-12-15 from the updated Claude Design prompts S26 posted on each brief on 2026-12-13, and approved by the owner the same day in S01's session. Each is a small project in its own folder: `Main.dc.html` is its first board, the other boards sit beside it, and `canvas.json` holds the board titles and a note.
+
+- **`public-site-home/`**: HP-01 (`Main.dc.html`) with `HP-02` to `HP-09`. The homepage, header, mobile menu and footer (#6977, D6977). The other public-site canvases take their header and footer from here.
+- **`public-site-audiences/`**: AXW-01 (`Main.dc.html`) with `AXW-02` to `AXW-11`. The five audience pages and the investor versus LP entry (#6978, D6978).
+- **`public-site-platform/`**: SITE-01 (`Main.dc.html`) with `SITE-02` to `SITE-08` and `SITE-03B`. The Platform page, Eadwyn's first screens and Request a walkthrough (#6980, D6980).
+- **`public-site-network-lists/`**: WS-01 (`Main.dc.html`) with `WS-02` to `WS-09`. The Network hub, directory, circles, jobs and articles, with their empty states (#6981, D6981).
+- **`grow-v2-from-x/`**: X1·A (`Main.dc.html`) with `X1-B` to `X5`. A reconstruction of the lost X1–X5 export for Grow's From X (#8816, D8816).
+- **`grow-v2-distribution/`**: DS1 (`Main.dc.html`) with `DS2` to `DS13` on the DS page and the MK gap boards (`MK1` to `MK16`) on the MK page. A reconstruction of Grow's Distribution canvas (#6105, D6105).
+
+The images are artifact uploads (`/_blob/…`) copied from `frontend/public/`; no repo file resolves those links, and the build uses the files in `frontend/public/`. None is built yet. Names, figures and dates are sample content.
 
 ## Landed 2026-12-03 — Public Site: Firm, Team and Contact (#6982)
 

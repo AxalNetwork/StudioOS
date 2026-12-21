@@ -1768,7 +1768,7 @@ function ProtectedLayout({ children, user, onLogout, viewMode, onViewModeChange,
         <CommandPalette />
         <KeyboardShortcutsOverlay />
         <InstallPrompt />
-        <StepUpModal phoneSheet={location.pathname.startsWith('/admin/fund-admin')} />
+        <StepUpModal phoneSheet={location.pathname.startsWith('/admin/fund-admin')} phoneFull={location.pathname === '/hq/network/access'} />
       </Suspense>
     </ViewAsBranchContext.Provider>
     </ViewModeProvider>

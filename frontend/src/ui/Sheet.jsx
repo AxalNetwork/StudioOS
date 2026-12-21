@@ -80,7 +80,7 @@ export default function Sheet(props) {
 
 function SheetFrame({
   label, title, eyebrow, sub, onClose, onEscape, footer, children, width: ownWidth = 560, testId = 'sheet',
-  initialFocus, returnFocusTo, phone: phoneProp, headerActions = null, size = 'fit', focusKey,
+  initialFocus, returnFocusTo, phone: phoneProp, headerActions = null, size = 'fit', focusKey, alert = false,
 }) {
   const width = sheetWidth(ownWidth);
   const inherited = useLightboxPhone();
@@ -151,7 +151,7 @@ function SheetFrame({
       />
       <div
         ref={dialog}
-        role="dialog"
+        role={alert ? 'alertdialog' : 'dialog'}
         aria-modal="true"
         {...named}
         tabIndex={-1}

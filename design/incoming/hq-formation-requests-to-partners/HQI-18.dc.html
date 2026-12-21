@@ -16,9 +16,9 @@ a{color:var(--vt)}a:hover{color:var(--ink)}
 .mo{font-family:'Roboto Mono',monospace;font-variant-numeric:tabular-nums}
 .eye{font-family:'Roboto Mono',monospace;font-size:10.5px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--mu)}
 .btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:44px;padding:0 14px;border-radius:9px;border:1px solid var(--hair2);background:var(--card);color:var(--ink);font:700 13px 'Space Grotesk',sans-serif;text-decoration:none;cursor:pointer;white-space:nowrap;box-sizing:border-box}
-.btn.p{background:#7c3aed;border-color:#7c3aed;color:#fff}.btn[aria-disabled="true"]{opacity:.55;cursor:not-allowed}
+.btn.p{background:#7c3aed;border-color:#7c3aed;color:#fff}.btn[aria-disabled="true"]{background:var(--raised);border:1.5px dashed var(--hair2);color:var(--mu);cursor:not-allowed}
 .tg{display:inline-flex;align-items:center;gap:5px;padding:1px 8px;border-radius:999px;font-size:11px;font-weight:700;border:1px solid;white-space:nowrap}
-.tg.aw{color:var(--amT);background:var(--amBg);border:1.5px dashed var(--amD)}.tg.ok{color:var(--pos);background:var(--posBg);border-color:var(--posE)}
+.tg.rs{color:var(--vt);background:var(--lav);border:1.5px solid var(--vi)}.tg.aw{color:var(--amT);background:var(--amBg);border:1.5px dashed var(--amD)}.tg.ok{color:var(--pos);background:var(--posBg);border-color:var(--posE)}
 .nt{display:flex;gap:10px;align-items:flex-start;padding:11px 13px;border-radius:10px;font-size:12.5px;border:1px solid var(--hair);background:var(--raised)}
 .nt .ic{width:20px;height:20px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-weight:800;font-size:11px;flex:none;border:1.5px solid currentColor}
 .nt.am{background:var(--amBg);border-color:var(--amE);color:var(--amT)}
@@ -77,7 +77,7 @@ dl{margin:0;display:grid;grid-template-columns:auto 1fr;gap:3px 10px;font-size:1
 <section role="dialog" aria-modal="true" aria-labelledby="s2" style="display:flex;flex-direction:column;height:100%;background:var(--card)">
 <header style="height:52px;flex:none;display:flex;align-items:center;gap:4px;padding:0 4px;border-bottom:1px solid var(--hair)"><button type="button" class="ib" aria-label="Close the preview">✕</button><h2 id="s2" style="margin:0;font-size:15px;font-weight:800">Preview the request</h2></header>
 <div style="padding:16px;display:flex;flex-direction:column;gap:12px;flex:1;min-height:0">
-<div style="display:flex;flex-direction:column;gap:4px"><span class="eye">Deletion request</span><b style="font-size:15px">[Partner firm B]</b><span class="tg aw" style="align-self:flex-start"><span aria-hidden="true">◷</span>Awaiting counsel</span></div>
+<div style="display:flex;flex-direction:column;gap:4px"><span class="eye">Deletion request</span><b style="font-size:15px">[Partner firm B]</b><span class="tg rs" style="align-self:flex-start"><span aria-hidden="true">→</span>Ready to send</span></div>
 <dl><dt>Recorded on</dt><dd class="mo">[date]</dd><dt>Wording reference</dt><dd class="mo"><b>[a1b2c3d4]</b></dd></dl>
 <span style="font-size:12px;font-weight:700">Exact text, as the firm receives it</span>
 <div style="border:1px solid var(--hair2);border-radius:10px;background:var(--raised);padding:12px 14px;flex:1;font-size:13px;line-height:1.6">[The wording counsel approved, shown here in full and unchanged, with this case and this firm filled in. The design draws no legal text.]</div>
