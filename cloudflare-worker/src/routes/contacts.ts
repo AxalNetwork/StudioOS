@@ -557,7 +557,7 @@ function resolveProjectId(scope: 'all' | number[], pidRaw: string | undefined | 
 export async function createProspect(
   env: Env,
   projectId: number,
-  input: { name?: unknown; email?: unknown; firm?: unknown; amount?: unknown; stage?: unknown; notes?: unknown; commit_status?: unknown },
+  input: { name?: unknown; email?: unknown; firm?: unknown; amount?: unknown; stage?: unknown; notes?: unknown; commit_status?: unknown; check_minor?: number; currency?: string },
   auditUserId?: number,
 ): Promise<{ prospect: any } | 'duplicate' | 'invalid'> {
   const name = input.name ? String(input.name).trim().slice(0, 200) : null;
@@ -566,7 +566,14 @@ export async function createProspect(
   if (!name && !email) return 'invalid';
   const firm = input.firm ? String(input.firm).trim().slice(0, 200) : null;
   const notes = input.notes ? String(input.notes).slice(0, 4000) : null;
-  const amount = normAmount(input.amount);
+  // D10474 (#10474): an indicative check arrives as whole minor units with its currency (the Pipeline import).
+  // It is stored in the typed `amount_cents` and `currency` (migration 607), and `amount` keeps its major units in
+  // step for the readers of the old column. Every other caller sends `amount` and no currency, as before.
+  const checkExp = input.check_minor != null ? exponentOf(input.currency) : null;
+  if (input.check_minor != null && (checkExp == null || !Number.isSafeInteger(input.check_minor) || input.check_minor < 0)) return 'invalid';
+  const typedCurrency = input.currency != null ? (exponentOf(input.currency) != null ? String(input.currency) : null) : null;
+  if (input.currency != null && typedCurrency == null) return 'invalid';
+  const amount = checkExp != null ? Number(input.check_minor) / 10 ** checkExp : normAmount(input.amount);
   const stage = typeof input.stage === 'string' && RAISE_STAGES.includes(input.stage) ? input.stage : 'to_contact';
 
   if (email) {
@@ -576,18 +583,30 @@ export async function createProspect(
   }
 
   const uid = newUid();
-  const insert = env.DB.prepare(
-    `INSERT INTO raise_prospects (uid, project_id, contact_id, name, email, firm, stage, amount, notes, commit_status, created_at, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-  ).bind(uid, projectId, null, name, email, firm, stage, amount, notes, stage === 'committed' && COMMIT_STATUSES.includes(String(input.commit_status)) ? String(input.commit_status) : null, nowIso(), nowIso());
+  const commitStatus = stage === 'committed' && COMMIT_STATUSES.includes(String(input.commit_status)) ? String(input.commit_status) : null;
+  const insert = typedCurrency == null
+    ? env.DB.prepare(
+      `INSERT INTO raise_prospects (uid, project_id, contact_id, name, email, firm, stage, amount, notes, commit_status, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    ).bind(uid, projectId, null, name, email, firm, stage, amount, notes, commitStatus, nowIso(), nowIso())
+    : env.DB.prepare(
+      `INSERT INTO raise_prospects (uid, project_id, contact_id, name, email, firm, stage, amount, currency, notes, commit_status, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    ).bind(uid, projectId, null, name, email, firm, stage, amount, typedCurrency, notes, commitStatus, nowIso(), nowIso());
+  // D10474: migration 607's insert trigger copies `amount * 100` into `amount_cents`, which is wrong for a currency
+  // without two decimals; the exact minor units are written after it, in the same batch.
+  const cents = checkExp != null
+    ? [env.DB.prepare('UPDATE raise_prospects SET amount_cents = ? WHERE uid = ? AND project_id = ?').bind(input.check_minor, uid, projectId)]
+    : [];
   // D1191: the legacy writer's new actor audit cannot fail after committing
   // its prospect. Other callers keep their existing writer-specific audit.
   let res;
-  if (auditUserId == null) res = await insert.run();
+  if (auditUserId == null) res = cents.length ? (await env.DB.batch([insert, ...cents]))[0] : await insert.run();
   else {
     try {
       [res] = await env.DB.batch([
         insert,
+        ...cents,
         env.DB.prepare("INSERT INTO activity_logs (project_id, user_id, entity_type, entity_id, action, details, actor) SELECT ?, ?, 'raise.capital-relationships', CAST(id AS TEXT), 'prospect_created', 'Investor prospect added', ? FROM raise_prospects WHERE uid = ? AND project_id = ?")
           .bind(projectId, auditUserId, `user:${auditUserId}`, uid, projectId),
       ]);
