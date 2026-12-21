@@ -337,8 +337,11 @@ test('the guard reports how much of the SQL it actually read', () => {
   // row sets and coverage sums the directory list already used (COUNTED_COMPANIES,
   // REACHABLE_COMPANIES, sums(), HEADLINE_METRIC; ledgered in
   // scripts/baselines/sql-prepare/), and main stood at 698, so it is raised to 750.
+  // D10464 (#10464) adds two more with the committee's "mine to vote" count and
+  // list, which splice the reviewed `icDecisionScope` predicate (`${scope.sql}`,
+  // ledgered in `routes%2Fic.ts.json`) so the filter runs before LIMIT; 800.
   assert.ok(coverage.read > 3500, `expected most strings read, got ${coverage.read}`);
-  assert.ok(coverage.skipped > 0 && coverage.skipped < 750, `unexpected skip count ${coverage.skipped}`);
+  assert.ok(coverage.skipped > 0 && coverage.skipped < 800, `unexpected skip count ${coverage.skipped}`);
 });
 
 test('the ten tagged-template defects are corrected at the source', () => {
