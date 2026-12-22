@@ -320,13 +320,17 @@ const TYPED_MORE: Partial<Record<string, Reader>> = {
     if (!v) return null;
     if (!v.who || !canWrite(v.project, v.who)) return withheld('Only the venture\'s own team reads its raise pipeline.');
     const rows = (await env.DB.prepare(
-      `SELECT uid, firm, stage, amount, amount_cents, currency, commit_status, instrument, next_step_due, updated_at FROM raise_prospects
+      `SELECT uid, firm, stage, amount, amount_cents, currency, commit_status, instrument, next_step_due, updated_at,
+              commitment_minor, commitment_currency, commitment_revision FROM raise_prospects
         WHERE project_id = ? ORDER BY updated_at DESC, id DESC LIMIT ?`,
     ).bind(v.project.id, PIPELINE_LIMIT).all<any>()).results ?? [];
     const n = await env.DB.prepare('SELECT COUNT(*) AS n FROM raise_prospects WHERE project_id = ?').bind(v.project.id).first<{ n: number }>().catch(() => null);
     const records = rows.map((r) => ({
       ref: `raise_prospect:${r.uid}`, firm: cut(r.firm, 120), stage: r.stage, commit_status: r.commit_status ?? null, instrument: r.instrument ?? null,
       amount: centsOf(r.amount_cents, r.amount), unit: 'cents', currency: r.currency ? String(r.currency).toUpperCase() : null,
+      // D6076: `amount` is the indicative check. The commitment is its own figure, and null until one is saved.
+      commitment_amount: r.stage === 'committed' && r.commitment_minor != null ? Number(r.commitment_minor) : null,
+      commitment_currency: r.stage === 'committed' && r.commitment_minor != null ? r.commitment_currency : null,
       next_step_due: r.next_step_due ?? null, at: r.updated_at, stage_changed_at: null,
     }));
     return {

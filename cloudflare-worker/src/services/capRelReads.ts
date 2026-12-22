@@ -21,6 +21,12 @@
  * (#2457 owner question 4). An amount nobody recorded is listed with `cents:
  * null` and never summed as 0.
  *
+ * THE CHECK IS NOT A COMMITMENT (D6076, #6076). A typed line's amount is the
+ * commitment the founder saved. A row whose commitment was never saved still
+ * counts by its indicative check, as it did before D6076, and carries
+ * `amount_basis: 'check'`; `totals.counted_from_check_cents` says how much of
+ * the round rests on that.
+ *
  * ONE LINE PER INVESTOR IN THE TOTALS. One investor reaches several stores: a
  * round-call response also writes its prospect as Soft (D653), and a Mercury
  * credit marks its prospect Wired (D752). Summing every line would count that
@@ -61,6 +67,8 @@ import type { Env } from '../types';
 import { fundFit, FIT_LABEL, receivedCredits, type Fit } from './raiseCycle';
 import { DirectoryQueryError, fundNameKey, listDirectory, parseDirectoryQuery, servedFocusValues, servedFundUidsByNameKey, type DirectoryQuery } from './researchFundDirectory';
 import { majorToMinor } from '../../../frontend/src/lib/money.js';
+import { commitmentBasis, type CommitmentBasis } from './prospectCommitment';
+import { liveFiles } from './dataRoomTrash';
 
 // ───────────────────────────────────────────────────────────────── vocabulary
 
@@ -122,6 +130,10 @@ export interface CommitLine {
   why_not_counted: string | null;
   /** D7513: a typed line recorded from a call's response keeps that call (`raise_prospects.round_call_uid`); null when it was not. */
   call?: { uid: string; name: string } | null;
+  /** D6076: a typed line's amount is the saved commitment, or the indicative check where none was ever saved. */
+  amount_basis?: CommitmentBasis;
+  /** D6076: the signed document behind a typed line. `gone` once it left the data room; never its name. */
+  document?: 'attached' | 'gone' | 'unreadable' | null;
 }
 
 export interface CommitInvestor {
@@ -176,10 +188,12 @@ export async function commitmentsRead(env: Env, projectId: number, founderUserId
 
   // Every prospect's email, to find the same person in the other stores.
   const people = await readBlock('prospects', async () => ((await env.DB.prepare(
-    `SELECT id, name, firm, LOWER(TRIM(email)) AS email, stage, commit_status, amount_cents, amount, currency, updated_at
+    `SELECT id, name, firm, LOWER(TRIM(email)) AS email, stage, commit_status, amount_cents, amount, currency, updated_at,
+            commitment_minor, commitment_currency, commitment_file_id, commitment_received_on, commitment_revision
        FROM raise_prospects WHERE project_id = ? ORDER BY id LIMIT ?`,
   ).bind(projectId, ROW_CAP).all<{ id: number; name: string | null; firm: string | null; email: string | null; stage: string; commit_status: string | null;
-    amount_cents: number | null; amount: number | null; currency: string | null; updated_at: string | null }>()).results || []),
+    amount_cents: number | null; amount: number | null; currency: string | null; updated_at: string | null; commitment_minor: number | null;
+    commitment_currency: string | null; commitment_file_id: number | null; commitment_received_on: string | null; commitment_revision: number }>()).results || []),
   sources, 'The investors typed into the pipeline could not be read');
   const byEmail = new Map<string, number>();
   const prospectName = new Map<number, string>();
@@ -213,14 +227,33 @@ export async function commitmentsRead(env: Env, projectId: number, founderUserId
     console.warn('[capRelReads] call links unreadable:', (e as Error)?.name || 'error');
   }
 
+  // D6076: which signed documents are still in the data room. A failed read says so on the line, never "none".
+  const fileIds = people.filter((p) => p.stage === 'committed' && p.commitment_file_id != null).map((p) => Number(p.commitment_file_id));
+  let inRoom: Set<number> | null = new Set();
+  if (fileIds.length) {
+    try {
+      const files = await env.DB.prepare(`SELECT id FROM data_room_files WHERE project_id = ? AND id IN (SELECT value FROM json_each(?))${await liveFiles(env.DB)}`)
+        .bind(projectId, JSON.stringify(fileIds)).all<{ id: number }>();
+      inRoom = new Set((files.results || []).map((f) => Number(f.id)));
+    } catch (e) {
+      inRoom = null;
+      console.warn('[capRelReads] signed documents unreadable:', (e as Error)?.name || 'error');
+    }
+  }
+
   // Typed: every prospect at Committed, with its own status.
   for (const p of people) {
     if (p.stage !== 'committed') continue;
     const status: CommitStatus = p.commit_status === 'signed' || p.commit_status === 'wired' || p.commit_status === 'soft' ? p.commit_status : 'not_recorded';
     add(`prospect:${p.id}`, Number(p.id), prospectName.get(Number(p.id))!, line({
       key: `typed:${p.id}`, source: 'typed', status,
-      cents: p.amount_cents != null ? Number(p.amount_cents) : dollarsToCents(p.amount, currencyOf(p.currency, 'USD')),
-      currency: currencyOf(p.currency, 'USD'), on: p.updated_at ? String(p.updated_at).slice(0, 10) : null, via: null,
+      ...(commitmentBasis(p) === 'commitment'
+        // Saved blank keeps the round's currency, so the investor is still listed as committed with no amount.
+        ? { cents: p.commitment_minor != null ? Number(p.commitment_minor) : null, currency: currencyOf(p.commitment_currency, currency), amount_basis: 'commitment' as const }
+        : { cents: p.amount_cents != null ? Number(p.amount_cents) : dollarsToCents(p.amount, currencyOf(p.currency, 'USD')), currency: currencyOf(p.currency, 'USD'), amount_basis: 'check' as const }),
+      on: status === 'wired' && p.commitment_received_on ? p.commitment_received_on : p.updated_at ? String(p.updated_at).slice(0, 10) : null, via: null,
+      document: p.commitment_file_id == null || (status !== 'signed' && status !== 'wired') ? null
+        : inRoom == null ? 'unreadable' : inRoom.has(Number(p.commitment_file_id)) ? 'attached' : 'gone',
       ...(callLinks ? { call: callLinks.get(Number(p.id)) ?? null } : {}),
     }));
   }
@@ -292,6 +325,8 @@ export async function commitmentsRead(env: Env, projectId: number, founderUserId
     counted_cents: 0,
     counted_amount_not_recorded: 0,
     not_counted_cents: 0,
+    counted_from_check_cents: 0,
+    counted_from_check: 0,
     by_status: Object.fromEntries(COMMIT_STATUSES.map((s) => [s, { cents: 0, investors: 0, amount_not_recorded: 0 }])) as Record<CommitStatus, { cents: number; investors: number; amount_not_recorded: number }>,
     other_currency: 0,
   };
@@ -309,8 +344,10 @@ export async function commitmentsRead(env: Env, projectId: number, founderUserId
       continue;
     }
     t.cents += chosen.cents;
-    if (chosen.counted) totals.counted_cents += chosen.cents;
-    else totals.not_counted_cents += chosen.cents;
+    if (chosen.counted) {
+      totals.counted_cents += chosen.cents;
+      if (chosen.amount_basis === 'check') { totals.counted_from_check_cents += chosen.cents; totals.counted_from_check += 1; }
+    } else totals.not_counted_cents += chosen.cents;
   }
   out.sort((a, b) => RANK[a.chosen.status] - RANK[b.chosen.status] || (b.chosen.cents ?? -1) - (a.chosen.cents ?? -1) || a.name.localeCompare(b.name));
 
