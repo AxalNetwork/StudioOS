@@ -6,7 +6,7 @@
  *
  *   node --experimental-strip-types --no-warnings --import ./cloudflare-worker/test/_ts-loader.mjs --test cloudflare-worker/test/raise_commitment_6076.test.ts
  */
-import test from 'node:test';
+import test, { mock } from 'node:test';
 import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
 import { Hono } from 'hono';
@@ -23,7 +23,8 @@ import { collectEvidenceSources } from '../src/services/raiseEvidenceSources.ts'
 import { commitmentMajor, commitmentToken } from '../src/services/prospectCommitment.ts';
 
 const JWT_SECRET = 'fixture-secret-6076';
-const DAY = new Date().toISOString().slice(0, 10);
+const DAY = '2026-12-22';
+mock.timers.enable({ apis: ['Date'], now: Date.parse(`${DAY}T12:00:00Z`) });
 
 function fixture() {
   const db = new DatabaseSync(':memory:', SCHEMA_OPTIONS);
@@ -79,7 +80,6 @@ test('a move to Committed saves the commitment with it, apart from the check, an
 test('each status asks for what backs it, and a refused save writes nothing', async () => {
   const f = fixture();
   const before = JSON.stringify(f.row(2));
-  const later = new Date(Date.now() + 3 * 86_400_000).toISOString().slice(0, 10);
   for (const [why, body] of [
     ['signed with no document', set({ commit_status: 'signed' })],
     ['another venture’s file', set({ commit_status: 'signed', signed_file_id: 72 })],
@@ -87,7 +87,7 @@ test('each status asks for what backs it, and a refused save writes nothing', as
     ['a file that never was', set({ commit_status: 'signed', signed_file_id: 999 })],
     ['a document on Soft', set({ signed_file_id: 71 })],
     ['wired with no date', set({ commit_status: 'wired' })],
-    ['a date still to come', set({ commit_status: 'wired', received_on: later })],
+    ['a date still to come', set({ commit_status: 'wired', received_on: '2026-12-24' })],
     ['a date that is not one', set({ commit_status: 'wired', received_on: '2026-02-31' })],
     ['a date on Signed', set({ commit_status: 'signed', signed_file_id: 71, received_on: DAY })],
     ['zero', set({ commitment_minor: 0 })],
