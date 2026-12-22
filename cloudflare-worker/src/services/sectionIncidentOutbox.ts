@@ -137,12 +137,15 @@ export async function drainSectionIncidents(env: Env, now = new Date()) {
     ORDER BY next_at, episode_id LIMIT 4`).bind(instant, instant).all<{ episode_id: string }>();
   for (const { episode_id } of due.results) {
     const token = crypto.randomUUID();
+    // D10447: the cooldown is asked again here, in the claim itself. Another drain may have recorded one
+    // since this drain read its due list; the row then stays pending with its attempts unchanged.
     const episode = await env.DB.prepare(`UPDATE section_incident_outbox
       SET state = 'sending', attempts = attempts + 1, claim_token = ?, lease_until = ?
       WHERE episode_id = ? AND state = 'pending' AND next_at <= ?
+        AND NOT EXISTS (SELECT 1 FROM section_incident_outbox WHERE last_reason = 'rate_limited' AND next_at > ?)
       RETURNING episode_id, section_slug, impacted_sections, occurrence_total, checkpoint, version, posted_version,
         recovered, recovery_posted, recovered_version, attempts, channel_id, message_ts`)
-      .bind(token, instant + 10 * 60 * 1000, episode_id, instant).first<Episode>();
+      .bind(token, instant + 10 * 60 * 1000, episode_id, instant, instant).first<Episode>();
     if (!episode) continue;
     const message = nextMessage(episode);
     const thread = episode.channel_id && episode.message_ts ? { channel: episode.channel_id, ts: episode.message_ts } : undefined;
