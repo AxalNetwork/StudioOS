@@ -1,9 +1,9 @@
 -- D10653 part 2 (#10653): the stores a fund period close rehearsal needs.
 --
 -- Nothing here is read or written for a fund with no `fund_close_rehearsals`
--- row, so live fund reporting is unchanged. Every table is append-only except
+-- row, or whose mark was undone, so live fund reporting is unchanged. Every table is append-only except
 -- `fund_period_closes`, whose status moves closed -> issued and whose approval
--- is filled once.
+-- is filled once, and `fund_close_rehearsals`, whose mark can be undone once.
 
 -- A fund whose records are synthetic. Its presence is the only thing that lets
 -- the close flow read, close or issue. `main_fund_id` is the fund whose
@@ -15,9 +15,42 @@ CREATE TABLE IF NOT EXISTS fund_close_rehearsals (
   currency      TEXT NOT NULL CHECK (currency GLOB '[A-Z][A-Z][A-Z]'),
   reason        TEXT NOT NULL CHECK (length(trim(reason)) BETWEEN 10 AND 500),
   marked_by     INTEGER NOT NULL REFERENCES users(id),
-  created_at    TEXT NOT NULL DEFAULT (datetime('now'))
+  created_at    TEXT NOT NULL DEFAULT (datetime('now')),
+  undone_at     TEXT,
+  undone_by     INTEGER REFERENCES users(id),
+  undone_reason TEXT CHECK (undone_reason IS NULL OR length(trim(undone_reason)) BETWEEN 10 AND 500),
+  CHECK ((undone_at IS NULL) = (undone_by IS NULL) AND (undone_at IS NULL) = (undone_reason IS NULL))
 );
 CREATE INDEX IF NOT EXISTS idx_fund_close_rehearsals_main ON fund_close_rehearsals(main_fund_id);
+
+-- A mark changes once, to undone, and never after a statement was issued from
+-- its close or while another entity's close runs through this fund.
+CREATE TRIGGER IF NOT EXISTS fund_close_rehearsals_frozen
+BEFORE UPDATE ON fund_close_rehearsals
+WHEN OLD.undone_at IS NOT NULL OR NEW.undone_at IS NULL
+  OR NEW.fund_id <> OLD.fund_id OR NEW.main_fund_id <> OLD.main_fund_id OR NEW.currency <> OLD.currency
+  OR NEW.reason <> OLD.reason OR NEW.marked_by <> OLD.marked_by OR NEW.created_at <> OLD.created_at
+BEGIN
+    SELECT RAISE(ABORT, 'fund_close_rehearsals: a mark can only be undone, once (D10653).');
+END;
+CREATE TRIGGER IF NOT EXISTS fund_close_rehearsals_undo_issued
+BEFORE UPDATE OF undone_at ON fund_close_rehearsals
+WHEN EXISTS (SELECT 1 FROM fund_period_closes c WHERE c.fund_id = OLD.main_fund_id AND c.status = 'issued')
+BEGIN
+    SELECT RAISE(ABORT, 'rehearsal_issued: statements were issued from this rehearsal (D10653).');
+END;
+CREATE TRIGGER IF NOT EXISTS fund_close_rehearsals_undo_entities
+BEFORE UPDATE OF undone_at ON fund_close_rehearsals
+WHEN EXISTS (SELECT 1 FROM fund_close_rehearsals e WHERE e.main_fund_id = OLD.fund_id AND e.fund_id <> OLD.fund_id AND e.undone_at IS NULL)
+  AND NOT EXISTS (SELECT 1 FROM fund_period_closes c WHERE c.fund_id = OLD.main_fund_id AND c.status = 'issued')
+BEGIN
+    SELECT RAISE(ABORT, 'rehearsal_entities: another entity is marked under this fund (D10653).');
+END;
+CREATE TRIGGER IF NOT EXISTS fund_close_rehearsals_block_delete
+BEFORE DELETE ON fund_close_rehearsals
+BEGIN
+    SELECT RAISE(ABORT, 'fund_close_rehearsals is never deleted (D10653). Undo the mark instead.');
+END;
 
 -- The independent side of the close: totals worked out apart from the
 -- platform, bank receipts, custodian share counts, reserves and golden
@@ -144,6 +177,13 @@ WHEN OLD.status = 'issued'
 BEGIN
     SELECT RAISE(ABORT, 'A fund period close is frozen (D10653). Close the period again, or record a correcting period.');
 END;
+-- A close whose rehearsal was undone is never issued, however late the write lands.
+CREATE TRIGGER IF NOT EXISTS fund_period_closes_undone
+BEFORE UPDATE OF status ON fund_period_closes
+WHEN NEW.status = 'issued' AND NOT EXISTS (SELECT 1 FROM fund_close_rehearsals r WHERE r.fund_id = NEW.fund_id AND r.undone_at IS NULL)
+BEGIN
+    SELECT RAISE(ABORT, 'fund_period_closes: this fund is no longer a rehearsal (D10653).');
+END;
 CREATE TRIGGER IF NOT EXISTS fund_period_closes_block_delete
 BEFORE DELETE ON fund_period_closes
 BEGIN
@@ -181,14 +221,14 @@ END;
 -- refused for it here, whichever route is used. Any other fund is untouched.
 CREATE TRIGGER IF NOT EXISTS fund_report_periods_rehearsal_issue_insert
 BEFORE INSERT ON fund_report_periods
-WHEN NEW.status = 'issued' AND EXISTS (SELECT 1 FROM fund_close_rehearsals r WHERE r.fund_id = NEW.fund_id)
+WHEN NEW.status = 'issued' AND EXISTS (SELECT 1 FROM fund_close_rehearsals r WHERE r.fund_id = NEW.fund_id AND r.undone_at IS NULL)
 BEGIN
     SELECT RAISE(ABORT, 'fund_close_rehearsal: a rehearsal period is issued from its close checklist (D10653).');
 END;
 CREATE TRIGGER IF NOT EXISTS fund_report_periods_rehearsal_issue_update
 BEFORE UPDATE OF status ON fund_report_periods
 WHEN NEW.status = 'issued' AND OLD.status <> 'issued'
-  AND EXISTS (SELECT 1 FROM fund_close_rehearsals r WHERE r.fund_id = NEW.fund_id)
+  AND EXISTS (SELECT 1 FROM fund_close_rehearsals r WHERE r.fund_id = NEW.fund_id AND r.undone_at IS NULL)
   AND NOT EXISTS (SELECT 1 FROM fund_period_closes c WHERE c.report_period_id = NEW.id AND c.status = 'issued')
 BEGIN
     SELECT RAISE(ABORT, 'fund_close_rehearsal: a rehearsal period is issued from its close checklist (D10653).');

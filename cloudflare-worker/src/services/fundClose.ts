@@ -10,7 +10,7 @@
  *
  * ONLY A REHEARSAL FUND. Every entry point starts from `fund_close_rehearsals`,
  * where an admin marked the fund's records as synthetic. A fund with no row
- * there is never read here, and its live reports do not depend on this file.
+ * there, or whose mark was undone, is never read here, and its live reports do not depend on this file.
  *
  * THE HOLD RULE. A figure that is missing, unmatched or different is held: its
  * line says why, it names an owner, and the calculation it feeds is null, not
@@ -89,7 +89,7 @@ export async function closeEntities(env: Env, mainFundId: number): Promise<Entit
   const found = await rows(env,
     `SELECT f.id, f.name, f.vintage_year, f.status, r.currency, (f.gp_user_id IS m.gp_user_id AND f.company_id IS m.company_id) AS same_gp
        FROM fund_close_rehearsals r JOIN vc_funds f ON f.id = r.fund_id JOIN vc_funds m ON m.id = r.main_fund_id
-      WHERE r.main_fund_id = ? ORDER BY (f.id = r.main_fund_id) DESC, f.id`, mainFundId);
+      WHERE r.main_fund_id = ? AND r.undone_at IS NULL ORDER BY (f.id = r.main_fund_id) DESC, f.id`, mainFundId);
   if (!found.length || Number(found[0].id) !== mainFundId) return null;
   if (found.some((f) => Number(f.same_gp) !== 1)) {
     throw new CloseRefusal(409, 'entity_gp_differs', 'An entity of this close has a different general partner of record. Correct the fund record first.');

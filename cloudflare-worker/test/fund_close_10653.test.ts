@@ -426,6 +426,40 @@ test('the live issue path refuses a rehearsal fund and is unchanged for any othe
   assert.deepEqual([gp.status, gp.body.error], [403, 'admin_required']);
 });
 
+const undo = (w: World, id: number, who = PREPARER, reason: unknown = 'Marked the wrong fund') => w.request(`/${id}/rehearsal/undo`, who, 'POST', { reason });
+test('a mark made by mistake is undone: the fund reports live again, its rehearsal is read by nobody, and it cannot be marked twice', async () => {
+  const w = await prepare(world()); const body = await read(w);
+  assert.equal((await w.request(path('/close'), GP, 'POST', { digest: body.digest })).status, 201);
+  assert.deepEqual([(await undo(w, FUND, GP)).status, (await undo(w, FUND, GP)).body.error], [403, 'admin_required']);
+  for (const reason of [null, 'short', 'x'.repeat(501)]) assert.equal((await undo(w, FUND, PREPARER, reason)).body.error, 'invalid_undo');
+  // The parallel vehicle's close runs through the main fund, so it goes first.
+  assert.deepEqual([(await undo(w, FUND)).status, (await undo(w, FUND)).body.error], [409, 'entities_marked']);
+  assert.equal((await undo(w, EUR_FUND)).status, 200);
+  assert.equal((await read(w)).entities.length, 1, 'the undone entity leaves the close');
+  assert.deepEqual(await mine(w, LP_EUR), []);
+  assert.equal((await undo(w, FUND)).status, 200);
+  assert.deepEqual((await w.request(path(), GP)).body, { rehearsal: false });
+  assert.notEqual((await w.request(path(), LP_A)).body.error, 'lp_checklist_denied', 'an LP is no longer told of a close');
+  assert.deepEqual(await mine(w, LP_A), []);
+  for (const act of ['/close', '/issue']) assert.equal((await w.request(path(act), GP, 'POST', { digest: body.digest })).body.error, 'not_a_rehearsal');
+  assert.throws(() => w.db.exec("UPDATE fund_period_closes SET status = 'issued', issued_by = 1, issued_at = '2025-01-01'"), /no longer a rehearsal/, 'an issue already on its way is refused by the store');
+  assert.equal((await undo(w, FUND)).body.error, 'not_a_rehearsal');
+  assert.equal((await w.request(`/${FUND}/rehearsal`, PREPARER, 'POST', { currency: 'USD', reason: 'Invented synthetic records' })).body.error, 'mark_undone');
+  assert.equal(count(w, 'activity_logs', "action = 'fund_close_rehearsal_undone'"), 2);
+  assert.throws(() => w.db.exec('UPDATE fund_close_rehearsals SET undone_at = NULL, undone_by = NULL, undone_reason = NULL'), /only be undone/);
+  assert.throws(() => w.db.exec('DELETE FROM fund_close_rehearsals'), /never deleted/);
+  // The live path that the mark had closed is open again.
+  const live = await liveRequest(w, `/${FUND}/report-periods`, GP, { period: 'Q3 2024', period_start: START, period_end: END, narrative: { letter: ['Invented.'], developments: [], outlook: [], subsequent: [] }, issue: true });
+  assert.equal(live.status, 201, JSON.stringify(live.body));
+});
+test('a rehearsal whose statements were issued keeps its mark, on every entity', async () => {
+  const w = await prepare(world());
+  for (const r of await closeAndIssue(w)) assert.ok(r.status < 300, JSON.stringify(r.body));
+  for (const id of [EUR_FUND, FUND]) assert.deepEqual([(await undo(w, id)).status, (await undo(w, id)).body.error], [409, 'rehearsal_issued']);
+  assert.equal((await mine(w, LP_A)).length, 1);
+  assert.equal(count(w, 'activity_logs', "action = 'fund_close_rehearsal_undone'"), 0);
+});
+
 test('a carry split stays held whatever else is resolved', async () => {
   const w = await prepare(world()); proposeCarry(w.db);
   w.db.exec("UPDATE fund_distributions SET status = 'paid', distributed_at = '2024-12-20 09:00:00', amount_cents = amount_cents - 1 WHERE source_liquidity_event_id = 50");

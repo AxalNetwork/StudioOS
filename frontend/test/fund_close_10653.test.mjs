@@ -22,7 +22,7 @@ let open = 0; let asked = 0;
 const settled = async () => {
   for (let before = -1; before !== asked;) {
     before = asked;
-    await React.act(async () => { for (let quiet = 0; quiet < 5; quiet = open ? 0 : quiet + 1) await new Promise((r) => { setTimeout(r, 2); }); });
+    await React.act(async () => { for (let quiet = 0; quiet < 12; quiet = open ? 0 : quiet + 1) await new Promise((r) => { setImmediate(r); }); });
   }
 };
 

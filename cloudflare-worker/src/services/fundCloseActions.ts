@@ -60,7 +60,7 @@ export async function markRehearsal(env: Env, actorId: number, fundId: number, b
   }
   if (main !== fundId) {
     const owner = await env.DB.prepare(`SELECT f.gp_user_id, f.company_id FROM fund_close_rehearsals r JOIN vc_funds f ON f.id = r.fund_id
-       WHERE r.fund_id = ? AND r.main_fund_id = r.fund_id`).bind(main).first<any>();
+       WHERE r.fund_id = ? AND r.main_fund_id = r.fund_id AND r.undone_at IS NULL`).bind(main).first<any>();
     if (!owner) throw refuseWith(409, 'main_not_marked', 'Mark the main fund as a rehearsal first.');
     if (owner.gp_user_id !== fund.gp_user_id || owner.company_id !== fund.company_id) {
       throw refuseWith(409, 'entity_gp_differs', 'The entity and its main fund need the same general partner of record.');
@@ -70,8 +70,37 @@ export async function markRehearsal(env: Env, actorId: number, fundId: number, b
     env.DB.prepare('INSERT INTO fund_close_rehearsals (fund_id, main_fund_id, currency, reason, marked_by) VALUES (?, ?, ?, ?, ?) ON CONFLICT(fund_id) DO NOTHING')
       .bind(fundId, main, body.currency, reason, actorId),
     audit(env, actorId, 'fund_close_rehearsal_marked', { fund_id: fundId, main_fund_id: main, currency: body.currency }));
-  if (!changed) throw refuseWith(409, 'already_marked', 'This fund is already marked as a close rehearsal.');
+  if (!changed) {
+    const old = await env.DB.prepare('SELECT undone_at FROM fund_close_rehearsals WHERE fund_id = ?').bind(fundId).first<{ undone_at: string | null }>();
+    if (old?.undone_at) throw refuseWith(409, 'mark_undone', 'This fund’s rehearsal mark was undone, so its records are live. It cannot be marked again.');
+    throw refuseWith(409, 'already_marked', 'This fund is already marked as a close rehearsal.');
+  }
   return { fund_id: fundId, main_fund_id: main, currency: body.currency };
+}
+
+/**
+ * Undo a mark made by mistake: the fund reports live again. Refused once a
+ * statement was issued from its close, and while another entity's close still
+ * runs through it. The store checks both again as it writes (the migration's
+ * trigger). What the rehearsal recorded stays on file and is no longer read.
+ */
+export async function unmarkRehearsal(env: Env, actorId: number, fundId: number, body: any) {
+  const reason = words(body?.reason, 500);
+  if (!reason || reason.length < 10) throw refuseWith(400, 'invalid_undo', 'Give a reason of 10 to 500 characters.');
+  let changed = false;
+  try {
+    ({ changed } = await writeWithAudit(env,
+      env.DB.prepare("UPDATE fund_close_rehearsals SET undone_at = datetime('now'), undone_by = ?, undone_reason = ? WHERE fund_id = ? AND undone_at IS NULL")
+        .bind(actorId, reason, fundId),
+      audit(env, actorId, 'fund_close_rehearsal_undone', { fund_id: fundId, reason })));
+  } catch (error: any) {
+    const text = String(error?.message);
+    if (text.includes('rehearsal_issued:')) throw refuseWith(409, 'rehearsal_issued', 'Statements were issued from this rehearsal, so its mark stays.');
+    if (text.includes('rehearsal_entities:')) throw refuseWith(409, 'entities_marked', 'Undo the mark of each other entity in this close first.');
+    throw error;
+  }
+  if (!changed) throw refuseWith(409, 'not_a_rehearsal', 'This fund is not marked as a close rehearsal. Its reports are issued as before.');
+  return { fund_id: fundId, rehearsal: false };
 }
 
 const TOTAL_KINDS = ['calls_issued', 'calls_withdrawn', 'calls_settled', 'holdings', 'nav', 'fees', 'reserves', 'distributions', 'ledger'];
@@ -366,7 +395,7 @@ async function ownRows(env: Env, user: any): Promise<Array<{ id: number; main_fu
   if (own.success !== true) throw new Error('Fund close read failed');
   const mine = await env.DB.prepare(
     `SELECT lp.id, r.main_fund_id FROM json_each(?) own JOIN limited_partners lp ON lp.id = own.value
-       JOIN fund_close_rehearsals r ON r.fund_id = lp.fund_id ORDER BY lp.id LIMIT 20`,
+       JOIN fund_close_rehearsals r ON r.fund_id = lp.fund_id AND r.undone_at IS NULL ORDER BY lp.id LIMIT 20`,
   ).bind(JSON.stringify((own.results || []).map((r: any) => Number(r.id)))).all<{ id: number; main_fund_id: number }>();
   if (mine.success !== true) throw new Error('Fund close read failed');
   return mine.results || [];

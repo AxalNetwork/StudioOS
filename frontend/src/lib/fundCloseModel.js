@@ -3,14 +3,15 @@
  * Pure. An amount is shown in its own currency (`formatMinor`), and nothing
  * here adds two amounts: every total is the Worker's.
  */
+import { NOT_RECORDED } from './absence.js';
+import { bpsPercent } from './bps.js';
 import { formatMinor } from './money.js';
 
-export const NOT_RECORDED = 'Not recorded';
+export { NOT_RECORDED };
 export const money = (minor, currency) => (minor === null || minor === undefined ? null : formatMinor(minor, currency, { locale: 'en-US' }));
 export const signedMoney = (minor, currency) => (minor === 0 ? 'No change' : minor > 0 ? `+${money(minor, currency)}` : money(minor, currency)?.replace('-', '−') ?? null);
 const units = (n) => (n === null || n === undefined ? null : n.toLocaleString('en-US'));
 export const multiple = (bps) => (bps === null || bps === undefined ? null : `${(bps / 10000).toFixed(4)}×`);
-export const percent = (bps) => (bps === null || bps === undefined ? null : `${(bps / 100).toFixed(2)}%`);
 
 const at = (value) => Date.parse(`${value}T00:00:00Z`);
 export const day = (value) => (Number.isFinite(at(value)) ? new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }).format(at(value)) : NOT_RECORDED);
@@ -34,7 +35,7 @@ export const STOPS = {
 /** What a hold stops, once each, with the two acts every hold stops. */
 export const stopsOf = (hold) => [...hold.holds.map((key) => STOPS[key] ?? key), 'Closing the period', 'Issuing LP statements'];
 
-export const metricValue = (metric, value, currency) => (metric.unit === 'minor' ? money(value, currency) : metric.key === 'xirr_bps' ? percent(value) : multiple(value));
+export const metricValue = (metric, value, currency) => (metric.unit === 'minor' ? money(value, currency) : metric.key === 'xirr_bps' ? bpsPercent(value) : multiple(value));
 
 /** One sentence for a held item: the subject, the amount in its own currency, and what is wrong. */
 export function holdSentence(hold, end) {

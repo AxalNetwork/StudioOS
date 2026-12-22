@@ -18,12 +18,13 @@ import { requireAuth } from '../auth';
 import { requireFundGp } from '../services/fundGpAccess';
 import { assertFundAct, auditFundAct } from '../services/fundAdminAccess';
 import { AUTH_ERROR_STATUSES } from '../util/authErrors';
+import { readJsonObjectOrNull } from '../util/jsonBody';
 import { refuse } from '../util/refusal';
 import type { RouteMount } from '../util/routeRegistry';
 import { CloseRefusal } from '../services/fundClose';
 import {
   addRecord, approveClose, assignOwner, closeEntities, closePeriod, closePeriodRow, isLpOfClose, issueClose, markRehearsal, myStatements,
-  previewStatements, readChecklist, readCorrections, rehearsalEntities,
+  previewStatements, readChecklist, readCorrections, rehearsalEntities, unmarkRehearsal,
 } from '../services/fundCloseActions';
 
 const r = new Hono<{ Bindings: Env }>();
@@ -64,7 +65,8 @@ async function open(c: any) {
 function adminOnly(g: { user: any }) {
   if (String(g.user?.role ?? '') !== 'admin') throw new CloseRefusal(403, 'admin_required', 'Only an Axal admin can do this.');
 }
-const body = (c: any) => c.req.json().catch(() => null);
+/** Null for a missing or malformed body: each write answers it with its own refusal. */
+const body = (c: any) => readJsonObjectOrNull(c);
 
 r.get('/my-statements', async (c) => c.json({ statements: await myStatements(c.env, await requireAuth(c)) }));
 
@@ -74,6 +76,14 @@ r.post('/:fundId/rehearsal', async (c) => {
   const marked = await markRehearsal(c.env, g.user.id, g.fund.id, await body(c));
   await auditFundAct(c.env, g.user, 'fund_report.draft', { fund_id: g.fund.id, write: 'close_rehearsal' });
   return c.json(marked, 201);
+});
+/** Undo a mark made by mistake. The fund is live again and cannot be marked a second time. */
+r.post('/:fundId/rehearsal/undo', async (c) => {
+  const g = await gp(c); adminOnly(g);
+  await assertFundAct(c, g, 'fund_report.draft');
+  const undone = await unmarkRehearsal(c.env, g.user.id, g.fund.id, await body(c));
+  await auditFundAct(c.env, g.user, 'fund_report.draft', { fund_id: g.fund.id, write: 'close_rehearsal_undone' });
+  return c.json(undone);
 });
 r.post('/:fundId/records', async (c) => {
   const g = await gp(c); await assertFundAct(c, g, 'fund_report.draft');
