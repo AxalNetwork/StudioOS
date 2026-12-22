@@ -1,0 +1,1816 @@
+{
+  "issue": 10667,
+  "at": "2026-12-22T16:37:22.101Z",
+  "candidate": {
+    "commit": "74254e286686aa20a0bde8a7df7bbf2396a1aceb",
+    "tested": "76ad0ae30bcda224385602ba3977d597687a8874",
+    "product": "c2358d044c428baf"
+  },
+  "served": [
+    {
+      "host": "axal.vc",
+      "sha": "74254e286686aa20a0bde8a7df7bbf2396a1aceb",
+      "version_id": "cff8e72d-e353-49e9-b350-881343013590",
+      "product": "c2358d044c428baf"
+    },
+    {
+      "host": "app.axal.vc",
+      "sha": "74254e286686aa20a0bde8a7df7bbf2396a1aceb",
+      "version_id": "cff8e72d-e353-49e9-b350-881343013590",
+      "product": "c2358d044c428baf"
+    }
+  ],
+  "migrations": {
+    "total": 1107,
+    "latest": "767_research_market_global_data.sql",
+    "added": []
+  },
+  "browsers": {
+    "Chromium": true,
+    "Firefox": false,
+    "WebKit": false
+  },
+  "journeys": [
+    {
+      "id": "investor-shortlist",
+      "title": "Investor shortlist",
+      "role": "Founder",
+      "result": "Selected funds saved to the founder's private shortlist, each with its source link.",
+      "decision": "The founder chooses the funds. A reviewer accepting one version is not on main.",
+      "side_effects": "Private shortlist rows and one request record. No message is sent.",
+      "cost": "No model call and no charge in these tests. Cost per accepted result is not measured (#10664).",
+      "waits_on": [
+        10632
+      ],
+      "defects": [],
+      "cases": {
+        "expected": {
+          "status": "part",
+          "gap": "The report a reviewer accepts is #10632.",
+          "runs": [
+            {
+              "file": "cloudflare-worker/test/research_fund_shortlist_7845.test.ts",
+              "title": "ten records save atomically, only served names and links enter private fields, and the ledger stores no public copy",
+              "status": "pass",
+              "attempt": 1,
+              "commit": "76ad0ae30bcda224385602ba3977d597687a8874",
+              "event": "manual",
+              "environment": "Node v22.24.0, linux",
+              "finished_at": "2026-12-22T16:36:03.303Z"
+            }
+          ]
+        },
+        "missing": {
+          "status": "pass",
+          "gap": null,
+          "runs": [
+            {
+              "file": "cloudflare-worker/test/research_fund_shortlist_7845.test.ts",
+              "title": "unknown ids refuse without a ledger row; the same request id is judged afresh after the record arrives; moves follow their current target",
+              "status": "pass",
+              "attempt": 1,
+              "commit": "76ad0ae30bcda224385602ba3977d597687a8874",
+              "event": "manual",
+              "environment": "Node v22.24.0, linux",
+              "finished_at": "2026-12-22T16:36:03.303Z"
+            }
+          ]
+        },
+        "withdrawn": {
+          "status": "pass",
+          "gap": null,
+          "runs": [
+            {
+              "file": "cloudflare-worker/test/research_fund_shortlist_7845.test.ts",
+              "title": "withdrawn lists refuse the whole selection, including retired aliases, naming original ids and citation only",
+              "status": "pass",
+              "attempt": 1,
+              "commit": "76ad0ae30bcda224385602ba3977d597687a8874",
+              "event": "manual",
+              "environment": "Node v22.24.0, linux",
+              "finished_at": "2026-12-22T16:36:03.303Z"
+            },
+            {
+              "file": "cloudflare-worker/test/research_fund_shortlist_7845.test.ts",
+              "title": "runtime withdrawal between preflight and batch refuses all rows and leaves no request",
+              "status": "pass",
+              "attempt": 1,
+              "commit": "76ad0ae30bcda224385602ba3977d597687a8874",
+              "event": "manual",
+              "environment": "Node v22.24.0, linux",
+              "finished_at": "2026-12-22T16:36:03.303Z"
+            }
+          ]
+        }
+      },
+      "browser": {
+        "desktop": {
+          "status": "pass",
+          "gap": null,
+          "runs": [
+            {
+              "file": "frontend/tests/visual/research_fund_selection_7856.spec.mjs",
+              "title": "fund selection at 1440px in light: kept across pages, reviewed, refused, then saved once",
+              "status": "pass",
+              "attempt": 1,
+              "commit": "76ad0ae30bcda224385602ba3977d597687a8874",
+              "event": "manual",
+              "environment": "Playwright Chromium, linux",
+              "finished_at": "2026-12-22T16:37:18.859Z"
+            }
+          ]
+        },
+        "phone": {
+          "status": "pass",
+          "gap": null,
+          "runs": [
+            {
+              "file": "frontend/tests/visual/research_fund_selection_7856.spec.mjs",
+              "title": "fund selection at 390px in light: kept across pages, reviewed, refused, then saved once",
+              "status": "pass",
+              "attempt": 1,
+              "commit": "76ad0ae30bcda224385602ba3977d597687a8874",
+              "event": "manual",
+              "environment": "Playwright Chromium, linux",
+              "finished_at": "2026-12-22T16:37:18.859Z"
+            }
+          ]
+        },
+        "keyboard": {
+          "status": "part",
+          "gap": "Editing a shortlist note works by keyboard. Selecting and saving funds is not tested by keyboard.",
+          "runs": [
+            {
+              "file": "frontend/tests/visual/research_project_shortlist_7850.spec.mjs",
+              "title": "RCQ-04B/RCQ-08 1440-light: edit by keyboard, save, Cancel returns focus to Edit",
+              "status": "pass",
+              "attempt": 1,
+              "commit": "76ad0ae30bcda224385602ba3977d597687a8874",
+              "event": "manual",
+              "environment": "Playwright Chromium, linux",
+              "finished_at": "2026-12-22T16:37:18.859Z"
+            }
+          ]
+        }
+      },
+      "qualified": false
+    },
+    {
+      "id": "competitor-comparison",
+      "title": "Competitor comparison",
+      "role": "Founder",
+      "result": "A saved, versioned comparison that can be exported.",
+      "decision": "The founder ticks which proposed changes to keep.",
+      "side_effects": "One new version per save. A rerun writes nothing until it is applied.",
+      "cost": "The model is a stub, so no AI cost is measured. Cost per accepted result is not measured (#10664).",
+      "waits_on": [],
+      "defects": [],
+      "cases": {
+        "expected": {
+          "status": "pass",
+          "gap": null,
+          "runs": [
+            {
+              "file": "cloudflare-worker/test/competitor_saved_versions_7176.test.ts",
+              "title": "7176: apply takes only the ticked changes, with If-Match, as one new version",
+              "status": "pass",
+              "attempt": 1,
+              "commit": "76ad0ae30bcda224385602ba3977d597687a8874",
+              "event": "manual",
+              "environment": "Node v22.24.0, linux",
+              "finished_at": "2026-12-22T16:36:03.302Z"
+            },
+            {
+              "file": "cloudflare-worker/test/competitor_saved_versions_7176.test.ts",
+              "title": "7176: export is of a saved version and says which; an older version is readable",
+              "status": "pass",
+              "attempt": 1,
+              "commit": "76ad0ae30bcda224385602ba3977d597687a8874",
+              "event": "manual",
+              "environment": "Node v22.24.0, linux",
+              "finished_at": "2026-12-22T16:36:03.302Z"
+            }
+          ]
+        },
+        "missing": {
+          "status": "pass",
+          "gap": null,
+          "runs": [
+            {
+              "file": "cloudflare-worker/test/competitor_run_steps_7175.test.ts",
+              "title": "a run that found nothing still records its steps, with 0 companies and 0 reads",
+              "status": "pass",
+              "attempt": 1,
+              "commit": "76ad0ae30bcda224385602ba3977d597687a8874",
+              "event": "manual",
+              "environment": "Node v22.24.0, linux",
+              "finished_at": "2026-12-22T16:36:03.302Z"
+            }
+          ]
+        },
+        "withdrawn": {
+          "status": "pass",
+          "gap": null,
+          "runs": [
+            {
+              "file": "cloudflare-worker/test/competitor_saved_versions_7176.test.ts",
+              "title": "7176: another member reaches none of it",
+              "status": "pass",
+              "attempt": 1,
+              "commit": "76ad0ae30bcda224385602ba3977d597687a8874",
+              "event": "manual",
+              "environment": "Node v22.24.0, linux",
+              "finished_at": "2026-12-22T16:36:03.302Z"
+            },
+            {
+              "file": "cloudflare-worker/test/journey_permissions_10667.test.ts",
+              "title": "withdrawn permission: competitor comparison: once the venture moved to another founder, the record is refused and unchanged",
+              "status": "pass",
+              "attempt": 1,
+              "commit": "76ad0ae30bcda224385602ba3977d597687a8874",
+              "event": "manual",
+              "environment": "Node v22.24.0, linux",
+              "finished_at": "2026-12-22T16:36:03.303Z"
+            }
+          ]
+        }
+      },
+      "browser": {
+        "desktop": {
+          "status": "pass",
+          "gap": null,
+          "runs": [
+            {
+              "file": "frontend/tests/visual/study_competition_7734.spec.mjs",
+              "title": "competition and pricing at 1440px in light",
+              "status": "pass",
+              "attempt": 1,
+              "commit": "76ad0ae30bcda224385602ba3977d597687a8874",
+              "event": "manual",
+              "environment": "Playwright Chromium, linux",
+              "finished_at": "2026-12-22T16:37:18.859Z"
+            }
+          ]
+        },
+        "phone": {
+          "status": "pass",
+          "gap": null,
+          "runs": [
+            {
+              "file": "frontend/tests/visual/study_competition_7734.spec.mjs",
+              "title": "competition and pricing at 390px in light",
+              "status": "pass",
+              "attempt": 1,
+              "commit": "76ad0ae30bcda224385602ba3977d597687a8874",
+              "event": "manual",
+              "environment": "Playwright Chromium, linux",
+              "finished_at": "2026-12-22T16:37:18.859Z"
+            }
+          ]
+        },
+        "keyboard": {
+          "status": "none",
+          "gap": "No browser check uses the comparison by keyboard.",
+          "runs": []
+        }
+      },
+      "qualified": false
+    },
+    {
+      "id": "readiness-checklist",
+      "title": "Readiness checklist",
+      "role": "Founder",
+      "result": "Each readiness item with its score, its proof and its next step.",
+      "decision": "The founder decides which gap to close next.",
+      "side_effects": "A shared snapshot link, only when the founder makes one.",
+      "cost": "No model call and no charge in these tests. Cost per accepted result is not measured (#10664).",
+      "waits_on": [],
+      "defects": [],
+      "cases": {
+        "expected": {
+          "status": "pass",
+          "gap": null,
+          "runs": [
+            {
+              "file": "cloudflare-worker/test/readiness_share_6897.test.ts",
+              "title": "the snapshot: seven areas, no PMF row, no overall score; Not scored yet, never 0; Team by a person",
+              "status": "pass",
+              "attempt": 1,
+              "commit": "76ad0ae30bcda224385602ba3977d597687a8874",
+              "event": "manual",
+              "environment": "Node v22.24.0, linux",
+              "finished_at": "2026-12-22T16:36:03.303Z"
+            }
+          ]
+        },
+        "missing": {
+          "status": "pass",
+          "gap": null,
+          "runs": [
+            {
+              "file": "cloudflare-worker/test/raise_readiness_truth_5071.test.ts",
+              "title": "a zero, a missing value and an unscored item stay three different things",
+              "status": "pass",
+              "attempt": 1,
+              "commit": "76ad0ae30bcda224385602ba3977d597687a8874",
+              "event": "manual",
+              "environment": "Node v22.24.0, linux",
+              "finished_at": "2026-12-22T16:36:03.303Z"
+            }
+          ]
+        },
+        "withdrawn": {
+          "status": "pass",
+          "gap": null,
+          "runs": [
+            {
+              "file": "cloudflare-worker/test/readiness_share_6897.test.ts",
+              "title": "making, opening, listing and revoking a snapshot link; pack and snapshot tokens never cross",
+              "status": "pass",
+              "attempt": 1,
+              "commit": "76ad0ae30bcda224385602ba3977d597687a8874",
+              "event": "manual",
+              "environment": "Node v22.24.0, linux",
+              "finished_at": "2026-12-22T16:36:03.303Z"
+            },
+            {
+              "file": "cloudflare-worker/test/journey_permissions_10667.test.ts",
+              "title": "withdrawn permission: readiness checklist: once the venture moved to another founder, the record is refused and unchanged",
+              "status": "pass",
+              "attempt": 1,
+              "commit": "76ad0ae30bcda224385602ba3977d597687a8874",
+              "event": "manual",
+              "environment": "Node v22.24.0, linux",
+              "finished_at": "2026-12-22T16:36:03.303Z"
+            }
+          ]
+        }
+      },
+      "browser": {
+        "desktop": {
+          "status": "none",
+          "gap": "No browser check opens this result.",
+          "runs": []
+        },
+        "phone": {
+          "status": "none",
+          "gap": "No browser check opens this result.",
+          "runs": []
+        },
+        "keyboard": {
+          "status": "none",
+          "gap": "No browser check opens this result.",
+          "runs": []
+        }
+      },
+      "qualified": false
+    },
+    {
+      "id": "market-sizing",
+      "title": "Market sizing",
+      "role": "Founder or co-founder",
+      "result": "A saved sizing version with its inputs, figures and assumptions.",
+      "decision": "The founder saves the version, or overrides a figure with a reason.",
+      "side_effects": "One version and its figure history.",
+      "cost": "No model call and no charge in these tests. Cost per accepted result is not measured (#10664).",
+      "waits_on": [],
+      "defects": [],
+      "cases": {
+        "expected": {
+          "status": "pass",
+          "gap": null,
+          "runs": [
+            {
+              "file": "cloudflare-worker/test/market_sizing_7704.test.ts",
+              "title": "a version saves inputs, figures, history and assumptions together, computed by formula version 2",
+              "status": "pass",
+              "attempt": 1,
+              "commit": "76ad0ae30bcda224385602ba3977d597687a8874",
+              "event": "manual",
+              "environment": "Node v22.24.0, linux",
+              "finished_at": "2026-12-22T16:36:03.303Z"
+            },
+            {
+              "file": "cloudflare-worker/test/market_sizing_7704.test.ts",
+              "title": "a stored version recomputes to its stored figures from its own rows",
+              "status": "pass",
+              "attempt": 1,
+              "commit": "76ad0ae30bcda224385602ba3977d597687a8874",
+              "event": "manual",
+              "environment": "Node v22.24.0, linux",
+              "finished_at": "2026-12-22T16:36:03.303Z"
+            }
+          ]
+        },
+        "missing": {
+          "status": "pass",
+          "gap": null,
+          "runs": [
+            {
+              "file": "cloudflare-worker/test/market_sizing_7704.test.ts",
+              "title": "a blank required input is refused by name and nothing is written",
+              "status": "pass",
+              "attempt": 1,
+              "commit": "76ad0ae30bcda224385602ba3977d597687a8874",
+              "event": "manual",
+              "environment": "Node v22.24.0, linux",
+              "finished_at": "2026-12-22T16:36:03.303Z"
+            }
+          ]
+        },
+        "withdrawn": {
+          "status": "pass",
+          "gap": null,
+          "runs": [
+            {
+              "file": "cloudflare-worker/test/journey_permissions_10667.test.ts",
+              "title": "withdrawn permission: market sizing: once the co-founder left the team, the record is refused and unchanged",
+              "status": "pass",
+              "attempt": 1,
+              "commit": "76ad0ae30bcda224385602ba3977d597687a8874",
+              "event": "manual",
+              "environment": "Node v22.24.0, linux",
+              "finished_at": "2026-12-22T16:36:03.303Z"
+            }
+          ]
+        }
+      },
+      "browser": {
+        "desktop": {
+          "status": "none",
+          "gap": "No browser check opens this result.",
+          "runs": []
+        },
+        "phone": {
+          "status": "none",
+          "gap": "No browser check opens this result.",
+          "runs": []
+        },
+        "keyboard": {
+          "status": "none",
+          "gap": "No browser check opens this result.",
+          "runs": []
+        }
+      },
+      "qualified": false
+    },
+    {
+      "id": "runway",
+      "title": "Runway",
+      "role": "Founder or co-founder",
+      "result": "Months of runway with the date of its cash and burn figures.",
+      "decision": "The founder revises the plan. Comparing hiring scenarios is #10639.",
+      "side_effects": "None. It is a read.",
+      "cost": "The model is a stub, so no AI cost is measured. Cost per accepted result is not measured (#10664).",
+      "waits_on": [
+        10639
+      ],
+      "defects": [],
+      "cases": {
+        "expected": {
+          "status": "part",
+          "gap": "Obligations, reserves and hiring scenarios are #10639.",
+          "runs": [
+            {
+              "file": "cloudflare-worker/test/runway_one_rule.test.ts",
+              "title": "#10478 one snapshot: the report, Grow and the shared function give the same months, dates and rule",
+              "status": "pass",
+              "attempt": 1,
+              "commit": "76ad0ae30bcda224385602ba3977d597687a8874",
+              "event": "manual",
+              "environment": "Node v22.24.0, linux",
+              "finished_at": "2026-12-22T16:36:03.303Z"
+            }
+          ]
+        },
+        "missing": {
+          "status": "pass",
+          "gap": null,
+          "runs": [
+            {
+              "file": "cloudflare-worker/test/agent_go_live_cases_8518.test.ts",
+              "title": "CFO 2b: a runway with no recorded burn is refused before the model, so it cannot be given a number",
+              "status": "pass",
+              "attempt": 1,
+              "commit": "76ad0ae30bcda224385602ba3977d597687a8874",
+              "event": "manual",
+              "environment": "Node v22.24.0, linux",
+              "finished_at": "2026-12-22T16:36:03.302Z"
+            }
+          ]
+        },
+        "withdrawn": {
+          "status": "pass",
+          "gap": null,
+          "runs": [
+            {
+              "file": "cloudflare-worker/test/journey_permissions_10667.test.ts",
+              "title": "withdrawn permission: runway: once the co-founder left the team, the record is refused and unchanged",
+              "status": "pass",
+              "attempt": 1,
+              "commit": "76ad0ae30bcda224385602ba3977d597687a8874",
+              "event": "manual",
+              "environment": "Node v22.24.0, linux",
+              "finished_at": "2026-12-22T16:36:03.303Z"
+            }
+          ]
+        }
+      },
+      "browser": {
+        "desktop": {
+          "status": "none",
+          "gap": "No browser check opens this result.",
+          "runs": []
+        },
+        "phone": {
+          "status": "none",
+          "gap": "No browser check opens this result.",
+          "runs": []
+        },
+        "keyboard": {
+          "status": "none",
+          "gap": "No browser check opens this result.",
+          "runs": []
+        }
+      },
+      "qualified": false
+    },
+    {
+      "id": "interview-themes",
+      "title": "Interview themes",
+      "role": "Founder",
+      "result": "A summary that quotes only what the person said.",
+      "decision": "The founder accepts or edits each suggested finding.",
+      "side_effects": "Accepted findings are written. Withdrawing consent deletes answers, transcript and summary.",
+      "cost": "The model is a stub, so no AI cost is measured. Cost per accepted result is not measured (#10664).",
+      "waits_on": [
+        10635
+      ],
+      "defects": [],
+      "cases": {
+        "expected": {
+          "status": "pass",
+          "gap": null,
+          "runs": [
+            {
+              "file": "cloudflare-worker/test/interview_journey_8521.test.ts",
+              "title": "a complete interview reaches a summary that quotes only what was said",
+              "status": "pass",
+              "attempt": 1,
+              "commit": "76ad0ae30bcda224385602ba3977d597687a8874",
+              "event": "manual",
+              "environment": "Node v22.24.0, linux",
+              "finished_at": "2026-12-22T16:36:03.303Z"
+            }
+          ]
+        },
+        "missing": {
+          "status": "pass",
+          "gap": null,
+          "runs": [
+            {
+              "file": "cloudflare-worker/test/interview_journey_8521.test.ts",
+              "title": "an interview whose last part never arrives is summarised as Partial, with the missing part and the questions not reached",
+              "status": "pass",
+              "attempt": 1,
+              "commit": "76ad0ae30bcda224385602ba3977d597687a8874",
+              "event": "manual",
+              "environment": "Node v22.24.0, linux",
+              "finished_at": "2026-12-22T16:36:03.303Z"
+            }
+          ]
+        },
+        "withdrawn": {
+          "status": "part",
+          "gap": "Marking a conclusion for review after a quote is withdrawn is #10635.",
+          "runs": [
+            {
+              "file": "cloudflare-worker/test/interview_journey_8521.test.ts",
+              "title": "an interviewee who withdraws consent after the answers: answers, transcript and summary go; the consent record stays",
+              "status": "pass",
+              "attempt": 1,
+              "commit": "76ad0ae30bcda224385602ba3977d597687a8874",
+              "event": "manual",
+              "environment": "Node v22.24.0, linux",
+              "finished_at": "2026-12-22T16:36:03.303Z"
+            },
+            {
+              "file": "cloudflare-worker/test/interview_journey_8521.test.ts",
+              "title": "consent withdrawn before the job runs: the job fails with the consent sentence and runs no model",
+              "status": "pass",
+              "attempt": 1,
+              "commit": "76ad0ae30bcda224385602ba3977d597687a8874",
+              "event": "manual",
+              "environment": "Node v22.24.0, linux",
+              "finished_at": "2026-12-22T16:36:03.303Z"
+            }
+          ]
+        }
+      },
+      "browser": {
+        "desktop": {
+          "status": "none",
+          "gap": "No browser check opens this result.",
+          "runs": []
+        },
+        "phone": {
+          "status": "none",
+          "gap": "No browser check opens this result.",
+          "runs": []
+        },
+        "keyboard": {
+          "status": "none",
+          "gap": "No browser check opens this result.",
+          "runs": []
+        }
+      },
+      "qualified": false
+    },
+    {
+      "id": "technology-review",
+      "title": "Technology review",
+      "role": "Assigned diligence reviewer",
+      "result": "The product and technology section signed off with a verdict.",
+      "decision": "The reviewer records the verdict. The case lead decides what follows.",
+      "side_effects": "The verdict, an audit row, a new risk score and a notice to the case owner.",
+      "cost": "No model call and no charge in these tests. Cost per accepted result is not measured (#10664).",
+      "waits_on": [
+        10650
+      ],
+      "defects": [
+        "A reviewer's evidence file counts as a signed NDA: uploading any file to a checklist item in the section lets the verdict through (`routes/dd.ts`, the `dd_attachments` check). Reproduced locally on 2026-12-22. It has no issue yet."
+      ],
+      "cases": {
+        "expected": {
+          "status": "pass",
+          "gap": null,
+          "runs": [
+            {
+              "file": "cloudflare-worker/test/journey_permissions_10667.test.ts",
+              "title": "technology review: the reviewer signs the section off, and the case shows it",
+              "status": "pass",
+              "attempt": 1,
+              "commit": "76ad0ae30bcda224385602ba3977d597687a8874",
+              "event": "manual",
+              "environment": "Node v22.24.0, linux",
+              "finished_at": "2026-12-22T16:36:03.303Z"
+            }
+          ]
+        },
+        "missing": {
+          "status": "pass",
+          "gap": null,
+          "runs": [
+            {
+              "file": "cloudflare-worker/test/journey_permissions_10667.test.ts",
+              "title": "technology review: with no signed NDA the verdict is refused by name, and nothing is recorded",
+              "status": "pass",
+              "attempt": 1,
+              "commit": "76ad0ae30bcda224385602ba3977d597687a8874",
+              "event": "manual",
+              "environment": "Node v22.24.0, linux",
+              "finished_at": "2026-12-22T16:36:03.303Z"
+            }
+          ]
+        },
+        "withdrawn": {
+          "status": "pass",
+          "gap": null,
+          "runs": [
+            {
+              "file": "cloudflare-worker/test/journey_permissions_10667.test.ts",
+              "title": "withdrawn permission: technology review: once the reviewer was taken off the section, the record is refused and unchanged",
+              "status": "pass",
+              "attempt": 1,
+              "commit": "76ad0ae30bcda224385602ba3977d597687a8874",
+              "event": "manual",
+              "environment": "Node v22.24.0, linux",
+              "finished_at": "2026-12-22T16:36:03.303Z"
+            }
+          ]
+        }
+      },
+      "browser": {
+        "desktop": {
+          "status": "none",
+          "gap": "No browser check opens this result.",
+          "runs": []
+        },
+        "phone": {
+          "status": "none",
+          "gap": "No browser check opens this result.",
+          "runs": []
+        },
+        "keyboard": {
+          "status": "none",
+          "gap": "No browser check opens this result.",
+          "runs": []
+        }
+      },
+      "qualified": false
+    },
+    {
+      "id": "sales-next-actions",
+      "title": "Sales next actions",
+      "role": "Founder",
+      "result": "A buyer on the pipeline with the date of the next follow-up.",
+      "decision": "The founder sets the next action and its date.",
+      "side_effects": "One follow-up row. No message is sent.",
+      "cost": "No model call and no charge in these tests. Cost per accepted result is not measured (#10664).",
+      "waits_on": [
+        10640
+      ],
+      "defects": [],
+      "cases": {
+        "expected": {
+          "status": "part",
+          "gap": "An owner for the action and the buyer's criterion are #10640.",
+          "runs": [
+            {
+              "file": "cloudflare-worker/test/journey_permissions_10667.test.ts",
+              "title": "sales next actions: a dated follow-up on a buyer is that buyer's next date on the pipeline",
+              "status": "pass",
+              "attempt": 1,
+              "commit": "76ad0ae30bcda224385602ba3977d597687a8874",
+              "event": "manual",
+              "environment": "Node v22.24.0, linux",
+              "finished_at": "2026-12-22T16:36:03.303Z"
+            }
+          ]
+        },
+        "missing": {
+          "status": "pass",
+          "gap": null,
+          "runs": [
+            {
+              "file": "cloudflare-worker/test/journey_permissions_10667.test.ts",
+              "title": "sales next actions: a follow-up with no title is refused by name, and nothing is recorded",
+              "status": "pass",
+              "attempt": 1,
+              "commit": "76ad0ae30bcda224385602ba3977d597687a8874",
+              "event": "manual",
+              "environment": "Node v22.24.0, linux",
+              "finished_at": "2026-12-22T16:36:03.303Z"
+            }
+          ]
+        },
+        "withdrawn": {
+          "status": "pass",
+          "gap": null,
+          "runs": [
+            {
+              "file": "cloudflare-worker/test/journey_permissions_10667.test.ts",
+              "title": "withdrawn permission: sales next actions: once the co-founder left the team, the record is refused and unchanged",
+              "status": "pass",
+              "attempt": 1,
+              "commit": "76ad0ae30bcda224385602ba3977d597687a8874",
+              "event": "manual",
+              "environment": "Node v22.24.0, linux",
+              "finished_at": "2026-12-22T16:36:03.303Z"
+            }
+          ]
+        }
+      },
+      "browser": {
+        "desktop": {
+          "status": "part",
+          "gap": "It pages through the pipeline and does not check the next date.",
+          "runs": [
+            {
+              "file": "frontend/tests/visual/prospect_paging_6316.spec.mjs",
+              "title": "all cards remain reachable past 100 and a same-status edit between pages",
+              "status": "pass",
+              "attempt": 1,
+              "commit": "76ad0ae30bcda224385602ba3977d597687a8874",
+              "event": "manual",
+              "environment": "Playwright Chromium, linux",
+              "finished_at": "2026-12-22T16:37:18.859Z"
+            }
+          ]
+        },
+        "phone": {
+          "status": "part",
+          "gap": "It pages through the pipeline and does not check the next date.",
+          "runs": [
+            {
+              "file": "frontend/tests/visual/prospect_paging_6316.spec.mjs",
+              "title": "all cards remain reachable past 100 and a same-status edit between pages",
+              "status": "pass",
+              "attempt": 1,
+              "commit": "76ad0ae30bcda224385602ba3977d597687a8874",
+              "event": "manual",
+              "environment": "Playwright Chromium, linux",
+              "finished_at": "2026-12-22T16:37:18.859Z"
+            }
+          ]
+        },
+        "keyboard": {
+          "status": "none",
+          "gap": "No browser check uses the pipeline by keyboard.",
+          "runs": []
+        }
+      },
+      "qualified": false
+    },
+    {
+      "id": "board-pack",
+      "title": "Board pack",
+      "role": "Founder",
+      "result": "A reviewed pack for one reporting period. Not on main.",
+      "decision": "The founder issues it. Not on main.",
+      "side_effects": "Not on main.",
+      "cost": "Not on main.",
+      "waits_on": [
+        10652
+      ],
+      "defects": [],
+      "cases": {
+        "expected": {
+          "status": "none",
+          "gap": "There is no board pack on main; it is #10652.",
+          "runs": []
+        },
+        "missing": {
+          "status": "none",
+          "gap": "There is no board pack on main; it is #10652.",
+          "runs": []
+        },
+        "withdrawn": {
+          "status": "none",
+          "gap": "There is no board pack on main; it is #10652.",
+          "runs": []
+        }
+      },
+      "browser": {
+        "desktop": {
+          "status": "none",
+          "gap": "There is no board pack on main; it is #10652.",
+          "runs": []
+        },
+        "phone": {
+          "status": "none",
+          "gap": "There is no board pack on main; it is #10652.",
+          "runs": []
+        },
+        "keyboard": {
+          "status": "none",
+          "gap": "There is no board pack on main; it is #10652.",
+          "runs": []
+        }
+      },
+      "qualified": false
+    },
+    {
+      "id": "diligence-memo",
+      "title": "Diligence memo",
+      "role": "Case lead",
+      "result": "The case memo, encrypted at rest and carried into the case report.",
+      "decision": "The case lead or an Admin decides on the case.",
+      "side_effects": "The memo row and an audit row.",
+      "cost": "No model call and no charge in these tests. Cost per accepted result is not measured (#10664).",
+      "waits_on": [
+        10650
+      ],
+      "defects": [],
+      "cases": {
+        "expected": {
+          "status": "part",
+          "gap": "Binding the memo to one committee decision is #10650.",
+          "runs": [
+            {
+              "file": "cloudflare-worker/test/dd_case_lifecycle_d1246.test.ts",
+              "title": "the memo is the deal team's, encrypted at rest; a reviewer cannot read it",
+              "status": "pass",
+              "attempt": 1,
+              "commit": "76ad0ae30bcda224385602ba3977d597687a8874",
+              "event": "manual",
+              "environment": "Node v22.24.0, linux",
+              "finished_at": "2026-12-22T16:36:03.302Z"
+            },
+            {
+              "file": "cloudflare-worker/test/dd_report_contents_6296.test.ts",
+              "title": "the lead's report carries the decision, the memo, the checklist, the flags, the sign-offs and the requests",
+              "status": "pass",
+              "attempt": 1,
+              "commit": "76ad0ae30bcda224385602ba3977d597687a8874",
+              "event": "manual",
+              "environment": "Node v22.24.0, linux",
+              "finished_at": "2026-12-22T16:36:03.303Z"
+            }
+          ]
+        },
+        "missing": {
+          "status": "pass",
+          "gap": null,
+          "runs": [
+            {
+              "file": "cloudflare-worker/test/dd_report_contents_6296.test.ts",
+              "title": "a case with no memo, decision or requests reads \"Not recorded\" in each part, and nothing is made up",
+              "status": "pass",
+              "attempt": 1,
+              "commit": "76ad0ae30bcda224385602ba3977d597687a8874",
+              "event": "manual",
+              "environment": "Node v22.24.0, linux",
+              "finished_at": "2026-12-22T16:36:03.303Z"
+            }
+          ]
+        },
+        "withdrawn": {
+          "status": "pass",
+          "gap": null,
+          "runs": [
+            {
+              "file": "cloudflare-worker/test/dd_rail_6884.test.ts",
+              "title": "revoked case access and evidence changes during a run drop the result without writing diligence",
+              "status": "pass",
+              "attempt": 1,
+              "commit": "76ad0ae30bcda224385602ba3977d597687a8874",
+              "event": "manual",
+              "environment": "Node v22.24.0, linux",
+              "finished_at": "2026-12-22T16:36:03.303Z"
+            },
+            {
+              "file": "cloudflare-worker/test/journey_permissions_10667.test.ts",
+              "title": "withdrawn permission: diligence memo: once another partner took over the case, the record is refused and unchanged",
+              "status": "pass",
+              "attempt": 1,
+              "commit": "76ad0ae30bcda224385602ba3977d597687a8874",
+              "event": "manual",
+              "environment": "Node v22.24.0, linux",
+              "finished_at": "2026-12-22T16:36:03.303Z"
+            }
+          ]
+        }
+      },
+      "browser": {
+        "desktop": {
+          "status": "none",
+          "gap": "No browser check opens this result.",
+          "runs": []
+        },
+        "phone": {
+          "status": "none",
+          "gap": "No browser check opens this result.",
+          "runs": []
+        },
+        "keyboard": {
+          "status": "none",
+          "gap": "No browser check opens this result.",
+          "runs": []
+        }
+      },
+      "qualified": false
+    }
+  ],
+  "isolation": [
+    {
+      "id": "T01",
+      "title": "Cross-company project access",
+      "tier": "local",
+      "issues": [
+        10612,
+        4570,
+        9602,
+        5567
+      ],
+      "status": "part",
+      "gap": "The boundary matrix for every venture journey is #10612.",
+      "runs": [
+        {
+          "file": "cloudflare-worker/test/agent_lifecycle_4594.test.ts",
+          "title": "A3. Refusals: wrong tenant, missing permission, engine off, duplicate start and a revoked sponsor each refuse with no unauthorized effect [LOCAL SIMULATION · real orchestration and accounting code · STUBBED INFERENCE · fake Workflow and queue bindings]",
+          "status": "pass",
+          "attempt": 1,
+          "commit": "76ad0ae30bcda224385602ba3977d597687a8874",
+          "event": "manual",
+          "environment": "Node v22.24.0, linux",
+          "finished_at": "2026-12-22T16:36:03.302Z"
+        }
+      ]
+    },
+    {
+      "id": "T02",
+      "title": "Project identity on tool requests",
+      "tier": "local",
+      "issues": [
+        10616,
+        9602,
+        10503,
+        10507
+      ],
+      "status": "part",
+      "gap": "Binding each tool request to current authority is #10616.",
+      "runs": [
+        {
+          "file": "cloudflare-worker/test/agent_engine_d1528.test.ts",
+          "title": "D9602: a company agent reads its task's project only while its sponsor can open that project",
+          "status": "pass",
+          "attempt": 1,
+          "commit": "76ad0ae30bcda224385602ba3977d597687a8874",
+          "event": "manual",
+          "environment": "Node v22.24.0, linux",
+          "finished_at": "2026-12-22T16:36:03.302Z"
+        }
+      ]
+    },
+    {
+      "id": "T03",
+      "title": "Membership revoked while queued",
+      "tier": "local",
+      "issues": [
+        10661,
+        10503,
+        10501,
+        7077
+      ],
+      "status": "pass",
+      "gap": null,
+      "runs": [
+        {
+          "file": "cloudflare-worker/test/agent_tool_boundary_4572.test.ts",
+          "title": "6c: a sponsor revoked between admission and the run step runs nothing and pauses the agent",
+          "status": "pass",
+          "attempt": 1,
+          "commit": "76ad0ae30bcda224385602ba3977d597687a8874",
+          "event": "manual",
+          "environment": "Node v22.24.0, linux",
+          "finished_at": "2026-12-22T16:36:03.302Z"
+        }
+      ]
+    },
+    {
+      "id": "T04",
+      "title": "Delegation to a broader agent",
+      "tier": "local",
+      "issues": [
+        10634,
+        4535,
+        7072,
+        9602
+      ],
+      "status": "part",
+      "gap": "No test hands work to an agent with wider tools than the sender.",
+      "runs": [
+        {
+          "file": "cloudflare-worker/test/agent_duties_handoffs_d1530.test.ts",
+          "title": "refused handoffs: a role not in hands_off_to, depth 4, and a loop back into the chain; each is a refused step of its chain",
+          "status": "pass",
+          "attempt": 1,
+          "commit": "76ad0ae30bcda224385602ba3977d597687a8874",
+          "event": "manual",
+          "environment": "Node v22.24.0, linux",
+          "finished_at": "2026-12-22T16:36:03.302Z"
+        }
+      ]
+    },
+    {
+      "id": "T05",
+      "title": "Untrusted instructions in tool output",
+      "tier": "local",
+      "issues": [
+        10616,
+        10416,
+        10507,
+        9378
+      ],
+      "status": "pass",
+      "gap": null,
+      "runs": [
+        {
+          "file": "cloudflare-worker/test/agent_tool_boundary_4572.test.ts",
+          "title": "1: every injection, as data, as a refusal, as a tool name and cut to size, stays inside one inert block",
+          "status": "pass",
+          "attempt": 1,
+          "commit": "76ad0ae30bcda224385602ba3977d597687a8874",
+          "event": "manual",
+          "environment": "Node v22.24.0, linux",
+          "finished_at": "2026-12-22T16:36:03.302Z"
+        },
+        {
+          "file": "cloudflare-worker/test/agent_engine_d1528.test.ts",
+          "title": "reads reach the prompt only inside the untrusted wrapper; a read with no function is refused read_unavailable",
+          "status": "pass",
+          "attempt": 1,
+          "commit": "76ad0ae30bcda224385602ba3977d597687a8874",
+          "event": "manual",
+          "environment": "Node v22.24.0, linux",
+          "finished_at": "2026-12-22T16:36:03.302Z"
+        }
+      ]
+    },
+    {
+      "id": "T06",
+      "title": "Fresh execution state per attempt",
+      "tier": "local",
+      "issues": [
+        10665,
+        5566,
+        5567,
+        4594
+      ],
+      "status": "none",
+      "gap": "The coding workspace is disabled on main, so there is no execution state to test.",
+      "runs": []
+    },
+    {
+      "id": "T07",
+      "title": "Derived data and private files",
+      "tier": "local",
+      "issues": [
+        10619,
+        10504,
+        10505,
+        10509
+      ],
+      "status": "part",
+      "gap": "Uploaded files, retrieval and agent memory under one rule is #10619.",
+      "runs": [
+        {
+          "file": "cloudflare-worker/test/deal_release_5458.test.ts",
+          "title": "AC5 · retrieval decides again: a revoked NDA reads the teaser, a deactivated reader reads nothing",
+          "status": "pass",
+          "attempt": 1,
+          "commit": "76ad0ae30bcda224385602ba3977d597687a8874",
+          "event": "manual",
+          "environment": "Node v22.24.0, linux",
+          "finished_at": "2026-12-22T16:36:03.303Z"
+        }
+      ]
+    },
+    {
+      "id": "T08",
+      "title": "Duplicate callbacks and tenant binding",
+      "tier": "local",
+      "issues": [
+        10661,
+        10507,
+        5567,
+        4594
+      ],
+      "status": "pass",
+      "gap": null,
+      "runs": [
+        {
+          "file": "cloudflare-worker/test/byoc_runner_5572.test.ts",
+          "title": "a stale callback (old generation, replayed sequence or replayed request) is refused",
+          "status": "pass",
+          "attempt": 1,
+          "commit": "76ad0ae30bcda224385602ba3977d597687a8874",
+          "event": "manual",
+          "environment": "Node v22.24.0, linux",
+          "finished_at": "2026-12-22T16:36:03.302Z"
+        },
+        {
+          "file": "cloudflare-worker/test/byoc_runner_5572.test.ts",
+          "title": "namespace and tenant escalation are refused",
+          "status": "pass",
+          "attempt": 1,
+          "commit": "76ad0ae30bcda224385602ba3977d597687a8874",
+          "event": "manual",
+          "environment": "Node v22.24.0, linux",
+          "finished_at": "2026-12-22T16:36:03.302Z"
+        },
+        {
+          "file": "cloudflare-worker/test/agent_dispatch_7077.test.ts",
+          "title": "two messages naming one run start it once and are both acked",
+          "status": "pass",
+          "attempt": 1,
+          "commit": "76ad0ae30bcda224385602ba3977d597687a8874",
+          "event": "manual",
+          "environment": "Node v22.24.0, linux",
+          "finished_at": "2026-12-22T16:36:03.302Z"
+        }
+      ]
+    },
+    {
+      "id": "T09",
+      "title": "Retry preserves identity and scope",
+      "tier": "local",
+      "issues": [
+        10661,
+        10434,
+        7077,
+        4594
+      ],
+      "status": "pass",
+      "gap": null,
+      "runs": [
+        {
+          "file": "cloudflare-worker/test/agent_engine_d1528.test.ts",
+          "title": "a retried run step ends step_lost with one charge, and a crash after the run repeats no proposal or charge",
+          "status": "pass",
+          "attempt": 1,
+          "commit": "76ad0ae30bcda224385602ba3977d597687a8874",
+          "event": "manual",
+          "environment": "Node v22.24.0, linux",
+          "finished_at": "2026-12-22T16:36:03.302Z"
+        }
+      ]
+    },
+    {
+      "id": "T10",
+      "title": "Cancellation, expiry and late results",
+      "tier": "local",
+      "issues": [
+        10661,
+        4594,
+        5570,
+        4557
+      ],
+      "status": "pass",
+      "gap": null,
+      "runs": [
+        {
+          "file": "cloudflare-worker/test/agent_lifecycle_4594.test.ts",
+          "title": "B5. the decision wait runs out, then a late decision still completes the task once, with no new charge [LOCAL SIMULATION · real orchestration and accounting code · STUBBED INFERENCE · fake Workflow and queue bindings]",
+          "status": "pass",
+          "attempt": 1,
+          "commit": "76ad0ae30bcda224385602ba3977d597687a8874",
+          "event": "manual",
+          "environment": "Node v22.24.0, linux",
+          "finished_at": "2026-12-22T16:36:03.302Z"
+        },
+        {
+          "file": "cloudflare-worker/test/agent_lifecycle_4594.test.ts",
+          "title": "B6. a run cancelled while it waits for a decision ends; a later decision on its proposal does not continue it [LOCAL SIMULATION · real orchestration and accounting code · STUBBED INFERENCE · fake Workflow and queue bindings]",
+          "status": "pass",
+          "attempt": 1,
+          "commit": "76ad0ae30bcda224385602ba3977d597687a8874",
+          "event": "manual",
+          "environment": "Node v22.24.0, linux",
+          "finished_at": "2026-12-22T16:36:03.302Z"
+        }
+      ]
+    },
+    {
+      "id": "T11",
+      "title": "Removed project member with a current session",
+      "tier": "local",
+      "issues": [
+        10630,
+        10501,
+        10503,
+        4669
+      ],
+      "status": "pass",
+      "gap": null,
+      "runs": [
+        {
+          "file": "cloudflare-worker/test/journey_permissions_10667.test.ts",
+          "title": "withdrawn permission: market sizing: once the co-founder left the team, the record is refused and unchanged",
+          "status": "pass",
+          "attempt": 1,
+          "commit": "76ad0ae30bcda224385602ba3977d597687a8874",
+          "event": "manual",
+          "environment": "Node v22.24.0, linux",
+          "finished_at": "2026-12-22T16:36:03.303Z"
+        },
+        {
+          "file": "cloudflare-worker/test/journey_permissions_10667.test.ts",
+          "title": "withdrawn permission: runway: once the co-founder left the team, the record is refused and unchanged",
+          "status": "pass",
+          "attempt": 1,
+          "commit": "76ad0ae30bcda224385602ba3977d597687a8874",
+          "event": "manual",
+          "environment": "Node v22.24.0, linux",
+          "finished_at": "2026-12-22T16:36:03.303Z"
+        },
+        {
+          "file": "cloudflare-worker/test/journey_permissions_10667.test.ts",
+          "title": "withdrawn permission: sales next actions: once the co-founder left the team, the record is refused and unchanged",
+          "status": "pass",
+          "attempt": 1,
+          "commit": "76ad0ae30bcda224385602ba3977d597687a8874",
+          "event": "manual",
+          "environment": "Node v22.24.0, linux",
+          "finished_at": "2026-12-22T16:36:03.303Z"
+        }
+      ]
+    },
+    {
+      "id": "T12",
+      "title": "Visibility of logs, exports and support tools",
+      "tier": "local",
+      "issues": [
+        10618,
+        4570,
+        4675,
+        5510
+      ],
+      "status": "part",
+      "gap": "Time-limited support access is #10618.",
+      "runs": [
+        {
+          "file": "cloudflare-worker/test/agent_duties_handoffs_d1530.test.ts",
+          "title": "exportAgentData: the agents, rule books, notes and run history the member can see, and nothing else; wired into the account export",
+          "status": "pass",
+          "attempt": 1,
+          "commit": "76ad0ae30bcda224385602ba3977d597687a8874",
+          "event": "manual",
+          "environment": "Node v22.24.0, linux",
+          "finished_at": "2026-12-22T16:36:03.302Z"
+        }
+      ]
+    },
+    {
+      "id": "T13",
+      "title": "Connector installation, rotation and use",
+      "tier": "local",
+      "issues": [
+        10616,
+        10506,
+        10507,
+        5567
+      ],
+      "status": "part",
+      "gap": "Installing a connector and using it after its owner leaves is #10616.",
+      "runs": [
+        {
+          "file": "cloudflare-worker/test/byoc_runner_5572.test.ts",
+          "title": "a rotated, expired or revoked identity is refused, and revocation fences every run it held",
+          "status": "pass",
+          "attempt": 1,
+          "commit": "76ad0ae30bcda224385602ba3977d597687a8874",
+          "event": "manual",
+          "environment": "Node v22.24.0, linux",
+          "finished_at": "2026-12-22T16:36:03.302Z"
+        },
+        {
+          "file": "cloudflare-worker/test/column_cipher_rotation_10506.test.ts",
+          "title": "a value written under the old key decrypts after the new key becomes current, and new writes carry the new id",
+          "status": "pass",
+          "attempt": 1,
+          "commit": "76ad0ae30bcda224385602ba3977d597687a8874",
+          "event": "manual",
+          "environment": "Node v22.24.0, linux",
+          "finished_at": "2026-12-22T16:36:03.302Z"
+        }
+      ]
+    },
+    {
+      "id": "T14",
+      "title": "Unreviewed project content",
+      "tier": "local",
+      "issues": [
+        10619,
+        4557,
+        5566,
+        5567
+      ],
+      "status": "part",
+      "gap": "No test follows unreviewed content into retrieval; that is #10619.",
+      "runs": [
+        {
+          "file": "cloudflare-worker/test/byoc_runner_5572.test.ts",
+          "title": "a runner missing any enforcement feature is refused untrusted work; D5567 reads the same evidence",
+          "status": "pass",
+          "attempt": 1,
+          "commit": "76ad0ae30bcda224385602ba3977d597687a8874",
+          "event": "manual",
+          "environment": "Node v22.24.0, linux",
+          "finished_at": "2026-12-22T16:36:03.302Z"
+        }
+      ]
+    },
+    {
+      "id": "T15",
+      "title": "Permission and deletion races",
+      "tier": "local",
+      "issues": [
+        10666,
+        10501,
+        4675,
+        10508
+      ],
+      "status": "part",
+      "gap": "Deletion racing a restore is #10666.",
+      "runs": [
+        {
+          "file": "cloudflare-worker/test/agent_lifecycle_4594.test.ts",
+          "title": "B7. the scope moves, or the halt key is set, after admission: the run stops before the model, holds nothing and leaves no live slot [LOCAL SIMULATION · real orchestration and accounting code · STUBBED INFERENCE · fake Workflow and queue bindings]",
+          "status": "pass",
+          "attempt": 1,
+          "commit": "76ad0ae30bcda224385602ba3977d597687a8874",
+          "event": "manual",
+          "environment": "Node v22.24.0, linux",
+          "finished_at": "2026-12-22T16:36:03.302Z"
+        }
+      ]
+    },
+    {
+      "id": "T16",
+      "title": "Sponsor downgrade and regrant",
+      "tier": "local",
+      "issues": [
+        10630,
+        10501,
+        10503
+      ],
+      "status": "part",
+      "gap": "No test regrants a sponsor and checks what resumes; that is #10630.",
+      "runs": [
+        {
+          "file": "cloudflare-worker/test/agent_tool_boundary_4572.test.ts",
+          "title": "4b: every authority is re-checked at call time — a revoked grant, a paused agent, a lost sponsor, another sponsor",
+          "status": "pass",
+          "attempt": 1,
+          "commit": "76ad0ae30bcda224385602ba3977d597687a8874",
+          "event": "manual",
+          "environment": "Node v22.24.0, linux",
+          "finished_at": "2026-12-22T16:36:03.302Z"
+        }
+      ]
+    },
+    {
+      "id": "T17",
+      "title": "Ownership changes and unassigned projects",
+      "tier": "local",
+      "issues": [
+        10630,
+        10501,
+        9602,
+        5567
+      ],
+      "status": "part",
+      "gap": "Reassigning the paused work is #10630.",
+      "runs": [
+        {
+          "file": "cloudflare-worker/test/company_lifecycle_d1137.test.ts",
+          "title": "#3850: an owner-seat transfer pauses the venture's agents the old owner sponsored, sponsor_left; an admin's stay",
+          "status": "pass",
+          "attempt": 1,
+          "commit": "76ad0ae30bcda224385602ba3977d597687a8874",
+          "event": "manual",
+          "environment": "Node v22.24.0, linux",
+          "finished_at": "2026-12-22T16:36:03.302Z"
+        },
+        {
+          "file": "cloudflare-worker/test/companyScope.test.ts",
+          "title": "unassigned projects stay visible under a selected company",
+          "status": "pass",
+          "attempt": 1,
+          "commit": "76ad0ae30bcda224385602ba3977d597687a8874",
+          "event": "manual",
+          "environment": "Node v22.24.0, linux",
+          "finished_at": "2026-12-22T16:36:03.302Z"
+        }
+      ]
+    },
+    {
+      "id": "T18",
+      "title": "Roles in sibling projects",
+      "tier": "local",
+      "issues": [
+        10612,
+        9602,
+        4570,
+        4619
+      ],
+      "status": "part",
+      "gap": "One person holding different roles in two projects of a company is #10612.",
+      "runs": [
+        {
+          "file": "cloudflare-worker/test/comarketing_founder_read.test.ts",
+          "title": "the founder reads their own project: its pitches and attributions, and nothing from another project",
+          "status": "pass",
+          "attempt": 1,
+          "commit": "76ad0ae30bcda224385602ba3977d597687a8874",
+          "event": "manual",
+          "environment": "Node v22.24.0, linux",
+          "finished_at": "2026-12-22T16:36:03.302Z"
+        },
+        {
+          "file": "cloudflare-worker/test/agent_duties_handoffs_d1530.test.ts",
+          "title": "D9602 part 5: a handoff carries its project into the task it creates; its chain is listed only to people who can open that project",
+          "status": "pass",
+          "attempt": 1,
+          "commit": "76ad0ae30bcda224385602ba3977d597687a8874",
+          "event": "manual",
+          "environment": "Node v22.24.0, linux",
+          "finished_at": "2026-12-22T16:36:03.302Z"
+        }
+      ]
+    },
+    {
+      "id": "T19",
+      "title": "MCP consent and per-turn limits",
+      "tier": "local",
+      "issues": [
+        10616,
+        10416,
+        10507,
+        8522
+      ],
+      "status": "part",
+      "gap": "A limit for each turn is #10616.",
+      "runs": [
+        {
+          "file": "cloudflare-worker/test/custom_mcp_d852.test.ts",
+          "title": "5. approval: the server's words are untrusted data; only read-annotated tools; an unapproved tool is never called",
+          "status": "pass",
+          "attempt": 1,
+          "commit": "76ad0ae30bcda224385602ba3977d597687a8874",
+          "event": "manual",
+          "environment": "Node v22.24.0, linux",
+          "finished_at": "2026-12-22T16:36:03.302Z"
+        },
+        {
+          "file": "cloudflare-worker/test/custom_mcp_d852.test.ts",
+          "title": "8. D1496 part 5: a team agent reads through its sponsor's approved read tools, metered, capped and wrapped as data",
+          "status": "pass",
+          "attempt": 1,
+          "commit": "76ad0ae30bcda224385602ba3977d597687a8874",
+          "event": "manual",
+          "environment": "Node v22.24.0, linux",
+          "finished_at": "2026-12-22T16:36:03.302Z"
+        }
+      ]
+    },
+    {
+      "id": "T20",
+      "title": "Atomic single-use grants and private broker",
+      "tier": "local",
+      "issues": [
+        10616,
+        5567,
+        5566
+      ],
+      "status": "part",
+      "gap": "The private broker is not on main.",
+      "runs": [
+        {
+          "file": "cloudflare-worker/test/agent_compute_4557.test.ts",
+          "title": "the run grant: signed per job, scoped, expiring and spent once; forged, expired, other-job, cross-tenant and replayed grants are refused",
+          "status": "pass",
+          "attempt": 1,
+          "commit": "76ad0ae30bcda224385602ba3977d597687a8874",
+          "event": "manual",
+          "environment": "Node v22.24.0, linux",
+          "finished_at": "2026-12-22T16:36:03.302Z"
+        }
+      ]
+    },
+    {
+      "id": "T21",
+      "title": "Separate deterministic and coding workloads",
+      "tier": "local",
+      "issues": [
+        10665,
+        4557,
+        5566,
+        5570
+      ],
+      "status": "none",
+      "gap": "Coding workloads are disabled on main, so there is nothing to separate yet.",
+      "runs": []
+    },
+    {
+      "id": "T22",
+      "title": "Provider eligibility and containment evidence",
+      "tier": "preview",
+      "issues": [
+        10667,
+        5567,
+        5566,
+        4594
+      ],
+      "status": "none",
+      "gap": "It needs a hosted preview and its own authorisation.",
+      "runs": []
+    },
+    {
+      "id": "T23",
+      "title": "Global capacity and fair scheduling",
+      "tier": "local",
+      "issues": [
+        10665,
+        5570,
+        5586,
+        5573
+      ],
+      "status": "pass",
+      "gap": null,
+      "runs": [
+        {
+          "file": "cloudflare-worker/test/agent_dispatch_7077.test.ts",
+          "title": "the budget admits up to the limit, then throttles; one scope cannot starve another",
+          "status": "pass",
+          "attempt": 1,
+          "commit": "76ad0ae30bcda224385602ba3977d597687a8874",
+          "event": "manual",
+          "environment": "Node v22.24.0, linux",
+          "finished_at": "2026-12-22T16:36:03.302Z"
+        },
+        {
+          "file": "cloudflare-worker/test/agent_capacity_7074.test.ts",
+          "title": "an elastic team runs as many agents at once as its limit allows, past the fixed five, and never past HQ's ceiling",
+          "status": "pass",
+          "attempt": 1,
+          "commit": "76ad0ae30bcda224385602ba3977d597687a8874",
+          "event": "manual",
+          "environment": "Node v22.24.0, linux",
+          "finished_at": "2026-12-22T16:36:03.302Z"
+        }
+      ]
+    },
+    {
+      "id": "T24",
+      "title": "Cost units, ceilings and settlement",
+      "tier": "local",
+      "issues": [
+        10617,
+        5570,
+        10411,
+        8522
+      ],
+      "status": "part",
+      "gap": "One hold across concurrent deliveries is #10617.",
+      "runs": [
+        {
+          "file": "cloudflare-worker/test/agent_lifecycle_4594.test.ts",
+          "title": "A1. Workflow path: authorized start → admission → queue → Workflow → proposal → a person accepts → done, one hold settled at what was charged [LOCAL SIMULATION · real orchestration and accounting code · STUBBED INFERENCE · fake Workflow and queue bindings]",
+          "status": "pass",
+          "attempt": 1,
+          "commit": "76ad0ae30bcda224385602ba3977d597687a8874",
+          "event": "manual",
+          "environment": "Node v22.24.0, linux",
+          "finished_at": "2026-12-22T16:36:03.302Z"
+        }
+      ]
+    },
+    {
+      "id": "T25",
+      "title": "Resource ceilings and back-pressure",
+      "tier": "local",
+      "issues": [
+        10665,
+        7077,
+        5570,
+        10500
+      ],
+      "status": "part",
+      "gap": "Worker CPU and memory are only measured on a hosted run.",
+      "runs": [
+        {
+          "file": "cloudflare-worker/test/agent_engine_d1528.test.ts",
+          "title": "queue_full at the sixth open proposal",
+          "status": "pass",
+          "attempt": 1,
+          "commit": "76ad0ae30bcda224385602ba3977d597687a8874",
+          "event": "manual",
+          "environment": "Node v22.24.0, linux",
+          "finished_at": "2026-12-22T16:36:03.302Z"
+        },
+        {
+          "file": "cloudflare-worker/test/agent_dispatch_7077.test.ts",
+          "title": "a throttled message is sent again for the next minute and acked, never retried; metrics carry only allowed labels",
+          "status": "pass",
+          "attempt": 1,
+          "commit": "76ad0ae30bcda224385602ba3977d597687a8874",
+          "event": "manual",
+          "environment": "Node v22.24.0, linux",
+          "finished_at": "2026-12-22T16:36:03.302Z"
+        }
+      ]
+    },
+    {
+      "id": "T26",
+      "title": "Research owner privacy",
+      "tier": "local",
+      "issues": [
+        10619,
+        10390,
+        7860,
+        10403
+      ],
+      "status": "pass",
+      "gap": null,
+      "runs": [
+        {
+          "file": "cloudflare-worker/test/research_fund_shortlist_7845.test.ts",
+          "title": "request reads and dossier writes stay owner-private; unknown requests and another owner's request are indistinguishable",
+          "status": "pass",
+          "attempt": 1,
+          "commit": "76ad0ae30bcda224385602ba3977d597687a8874",
+          "event": "manual",
+          "environment": "Node v22.24.0, linux",
+          "finished_at": "2026-12-22T16:36:03.303Z"
+        }
+      ]
+    },
+    {
+      "id": "T27",
+      "title": "Archive, retention and deletion",
+      "tier": "local",
+      "issues": [
+        10666,
+        6654,
+        10508,
+        5510,
+        4675
+      ],
+      "status": "part",
+      "gap": "Keeping a deletion after a restore is #10666.",
+      "runs": [
+        {
+          "file": "cloudflare-worker/test/account_data_erasure_9045.test.ts",
+          "title": "account erasure: every store holds what the inventory says, and the control person is untouched",
+          "status": "pass",
+          "attempt": 1,
+          "commit": "76ad0ae30bcda224385602ba3977d597687a8874",
+          "event": "manual",
+          "environment": "Node v22.24.0, linux",
+          "finished_at": "2026-12-22T16:36:03.302Z"
+        },
+        {
+          "file": "cloudflare-worker/test/agent_duties_handoffs_d1530.test.ts",
+          "title": "erasure: a project hard-deleted, a company deleted, an account deleted each leave zero notes, run summaries and queued tasks",
+          "status": "pass",
+          "attempt": 1,
+          "commit": "76ad0ae30bcda224385602ba3977d597687a8874",
+          "event": "manual",
+          "environment": "Node v22.24.0, linux",
+          "finished_at": "2026-12-22T16:36:03.302Z"
+        }
+      ]
+    },
+    {
+      "id": "T28",
+      "title": "Forward migration and compatibility",
+      "tier": "local",
+      "issues": [
+        10666,
+        10501,
+        10470,
+        10471
+      ],
+      "status": "part",
+      "gap": "It covers one feature. The general rehearsal is #10666.",
+      "runs": [
+        {
+          "file": "cloudflare-worker/test/deal_preparation_5454.test.ts",
+          "title": "AC6 · mixed version and rollback: before the migration nothing is hidden and nothing breaks; an old reader cannot list a never-released draft",
+          "status": "pass",
+          "attempt": 1,
+          "commit": "76ad0ae30bcda224385602ba3977d597687a8874",
+          "event": "manual",
+          "environment": "Node v22.24.0, linux",
+          "finished_at": "2026-12-22T16:36:03.303Z"
+        }
+      ]
+    },
+    {
+      "id": "T29",
+      "title": "Rollback while jobs are active",
+      "tier": "preview",
+      "issues": [
+        10666,
+        4594,
+        10472,
+        10559
+      ],
+      "status": "none",
+      "gap": "It needs a hosted preview and its own authorisation.",
+      "runs": []
+    },
+    {
+      "id": "T30",
+      "title": "Human approval and release decision",
+      "tier": "human",
+      "issues": [
+        10667,
+        9283,
+        9378,
+        4594
+      ],
+      "status": "none",
+      "gap": "A person has not reviewed this record.",
+      "runs": []
+    }
+  ],
+  "release": {
+    "approvals": [
+      "The owner's release decision on this record.",
+      "Authorisation for the two hosted preview cases, T22 and T29.",
+      "The owner's answer on #10665 (the hosted test envelope)."
+    ],
+    "rollback_owner": null,
+    "recovery": {
+      "evidence": null,
+      "gap": "None for this candidate. The monthly restore drill (`documentation/operations/D1_RECOVERY.md` §5) writes its result where this task cannot read it, and the venture packet restore is #10666."
+    }
+  },
+  "recommendation": {
+    "choice": "hold",
+    "reasons": [
+      "10 of 10 journeys are not fully shown.",
+      "22 of 30 isolation cases are not fully shown.",
+      "1 unresolved defect.",
+      "Not tested in Firefox or WebKit.",
+      "No recovery evidence for this candidate.",
+      "3 approvals are outstanding.",
+      "No rollback owner is named."
+    ],
+    "executed": false
+  }
+}
