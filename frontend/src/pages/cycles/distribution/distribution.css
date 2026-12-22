@@ -12,3 +12,9 @@
 
 /* D4488: DS3 asset proposals use two columns on desktop; DS10 Waiting stays one column. */
 @media (min-width: 768px) { .distribution-asset-preview { grid-template-columns: repeat(2,minmax(0,1fr)); } }
+
+/* D6106 (#6106): Reporting, Publish to… and Working here sit with the header's actions; on a phone they take their own
+   row (Reporting and Ask shared one cell and drew over each other), and a tab keeps its width and scrolls. */
+.ds-tabs>a{flex:none}
+.ds-header-more{display:flex;flex-wrap:wrap;gap:10px}
+@media(max-width:639px){.distribution-shell .ds-header-actions>.ds-header-more{grid-column:1/-1;grid-row:3}.distribution-shell .ds-header-more>*{min-height:44px}}

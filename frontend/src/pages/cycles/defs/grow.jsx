@@ -28,7 +28,6 @@ import { lazyStep } from '../lazyStep.jsx';
 import { growModuleTitle } from '../growOverviewModel';
 
 // D4574 (#4574, H5): Grow's steps, each behind its own lazy boundary.
-const CalendarWeek = lazyStep(() => import('../distribution/CalendarTab.jsx'), 'CalendarWeek');
 const UpdatesHistory = lazyStep(() => import('../UpdatesHistory'));
 const GrowOverview = lazyStep(() => import('../GrowOverview'));
 
@@ -126,16 +125,7 @@ const grow = {
       {/* D1095 (#2960): Calendar events tagged #board or #filing, each an obligation proposal. */}
       <DurableFromGoogle projectId={ctx.projectId} canDecide={ctx.canWrite===true} />
     </>),
-    // The replies customer and partner asks brought in, beside the rows.
-    distribution: (data, ctx) => (<>
-      {/* D1090 (#2955): planned pieces, typed here or from Notion; a plan, never what was sent. */}
-      <CalendarWeek projectId={ctx.projectId} />
-      {fromMercury('distribution', data, ctx)}
-      <GrowFromBeehiiv slug="distribution" part={data?.parts?.from_beehiiv} projectId={ctx.projectId} reload={ctx.reload} channels={(data?.records?.rows || []).map(row=>({uid:row.id,name:row.cells?.channel}))}/>
-      {fromTiktok('distribution', data, ctx)}
-      {fromFacebook('distribution', data, ctx)}
-      <FromNotion section="grow" projectId={ctx.projectId} module="distribution" />
-    </>),
+    // D6106 (#6106): Distribution has no parts here: its tabs draw them (`distribution/README.md`).
     // D1090 (#2955): a feedback database in Notion, as product feedback.
     // D6098 (#6098): Rename or merge a theme sits on the Feedback tab's selected theme heading (`FeedbackTab`,
     // GR-43 to GR-50, D6099-p3), not in a part of its own here.

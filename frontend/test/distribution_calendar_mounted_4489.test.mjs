@@ -5,7 +5,8 @@ import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import PostPreview from '../src/pages/cycles/distribution/PostPreview.jsx';
 import { mountContracts } from './_contracts_dom.mjs';
-import { CalendarWeek } from '../src/pages/cycles/distribution/CalendarTab.jsx';
+import CalendarTab from '../src/pages/cycles/distribution/CalendarTab.jsx';
+import { pieceStatus } from '../src/pages/cycles/distribution/calendarModel.js';
 import PieceSheet from '../src/pages/cycles/distribution/PieceSheet.jsx';
 import { ProposalCard } from '../src/pages/cycles/distribution/WaitingForYou.jsx';
 import { cycleRouteText } from './_cycleBands.mjs'; // D5615: CycleRoute.jsx and its cycle entries in defs/
@@ -31,24 +32,38 @@ test('Repurpose post proposals name the channel and offer individual decisions',
   for (const label of ['Accept', 'Edit', 'Discard']) assert.ok(html.includes(`>${label}</button>`));
   assert.doesNotMatch(html, /Fill/);
 });
-test('Overview reads an inclusive Monday-Sunday week and shows the real pieces', async () => {
+// D6106 (#6106): the old body's week list is retired. DS1's This week draws the plans; the Calendar draws every status it
+// listed, over the same read, with the same failure words. These three tests held that list and now hold those two.
+async function calendar(pieces) {
+  const before = globalThis.fetch;
+  globalThis.fetch = async () => new Response('{}', { status: 200, headers: { 'content-type': 'application/json' } });
   const calls = [];
-  const m = await mountContracts(h(CalendarWeek, { projectId: 7, api: { pieces: async (...args) => { calls.push(args); return { pieces: [{ uid: 'a', title: 'Customer story', planned_on: '2026-11-05', status: 'scheduled' }] }; } } }));
+  const m = await mountContracts(h(CalendarTab, { projectId: 7, api: { pieces: async (...args) => { calls.push(args); return pieces(); } } }));
+  await m.flush();
+  return { m, calls, close: async () => { await m.unmount(); globalThis.fetch = before; } };
+}
+test('the Calendar reads whole Monday-Sunday weeks and names every status the old week list named', async () => {
+  const day = new Date().toISOString().slice(0, 10);
+  const statuses = ['idea', 'planned', 'scheduled', 'published', 'dropped'];
+  const { m, calls, close } = await calendar(() => ({ can_edit: true, pieces: statuses.map((status) => ({ uid: status, title: `Piece ${status}`, planned_on: day, status })) }));
   try {
-    await m.flush(); assert.equal(calls.length, 1); assert.equal(calls[0][0], 7);
+    assert.equal(calls[0][0], 7);
     const { from, to } = calls[0][1]; assert.equal(new Date(from).getUTCDay(), 1); assert.equal(new Date(to).getUTCDay(), 0);
-    assert.equal(new Date(to) - new Date(from), 6 * 86400000); assert.match(m.text(), /Customer story/); assert.match(m.text(), /Scheduled/);
-  } finally { await m.unmount(); }
+    assert.ok(from <= day && day <= to, 'this week is in the range');
+    const more = m.nodes().find((n) => n.tagName === 'BUTTON' && /^\+\d+ more$/.test(m.props(n).children?.join?.('') ?? ''));
+    if (more) await React.act(async () => m.props(more).onClick());
+    for (const status of statuses) { assert.match(m.text(), new RegExp(`Piece ${status}`)); assert.match(m.text(), new RegExp(pieceStatus({ status }).label)); }
+  } finally { await close(); }
 });
-test('failed weekly read is Unreadable with retry, never empty or a raw server error', async () => {
+test('a failed calendar read is Unreadable with retry, never empty or a raw server error', async () => {
   let fail = true;
-  const m = await mountContracts(h(CalendarWeek, { projectId: 7, api: { pieces: async () => { if (fail) throw new Error('private server detail'); return { pieces: [] }; } } }));
-  try { await m.flush(); assert.match(m.text(), /Unreadable/); assert.doesNotMatch(m.text(), /private server detail|Nothing planned/); fail = false; await m.click('Try again'); await m.flush(); assert.match(m.text(), /Nothing planned this week/); } finally { await m.unmount(); }
+  const { m, close } = await calendar(() => { if (fail) throw new Error('private server detail'); return { pieces: [] }; });
+  try { assert.match(m.text(), /Unreadable: the calendar could not be read/); assert.doesNotMatch(m.text(), /private server detail|Nothing planned/); fail = false; await m.click('Try again'); await m.flush(); assert.match(m.text(), /Nothing planned this month/); } finally { await close(); }
 });
-test('Calendar is a real tab and Overview retires the old list', () => {
+test('Calendar is a real tab and no module entry draws a week list of its own', () => {
   const s = cycleRouteText();
   assert.match(s, /distributionTab === 'calendar'.*<CalendarTab projectId=\{projectId\}/);
-  assert.match(s, /<CalendarWeek projectId=\{ctx.projectId\}/); assert.doesNotMatch(s, /<ContentCalendar/);
+  assert.doesNotMatch(s, /<CalendarWeek|<ContentCalendar/);
 });
 
 test('preview renders local raster URLs and leaves URL/HTML payloads out of image sources', () => {
