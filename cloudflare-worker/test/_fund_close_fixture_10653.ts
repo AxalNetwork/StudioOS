@@ -70,8 +70,12 @@ export function eventSql(): string[] {
   return out;
 }
 
+/** Every world opened since the last call, closed: a migrated in-memory database is large, so each test gives its own back. */
+const opened: DatabaseSync[] = [];
+export function closeWorlds(): void { for (const db of opened.splice(0)) db.close(); }
+
 export function world(held: Holds = {}, opts: { events?: string[] } = {}) {
-  const db = new DatabaseSync(':memory:', SCHEMA_OPTIONS);
+  const db = new DatabaseSync(':memory:', SCHEMA_OPTIONS); opened.push(db);
   loadSchema(db);
   const user = db.prepare("INSERT INTO users (id, name, email, role, investor_tier, investor_subscription_status) VALUES (?, ?, ?, ?, ?, 'active')");
   for (const [id, name, role, tier] of [[PREPARER, 'Invented Preparer', 'admin', 'free'], [GP, 'Invented Partner', 'investor', 'institutional'], [LP_A, 'Invented LP A', 'investor', 'free'],

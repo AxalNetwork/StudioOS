@@ -3,7 +3,7 @@
  * on what the real Worker answers for the synthetic close fixture. Run with:
  *   node --import ./frontend/test/_deck-loader.mjs --test frontend/test/fund_close_10653.test.mjs
  */
-import test from 'node:test';
+import test, { afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import React from 'react';
 import { mountContracts } from './_contracts_dom.mjs';
@@ -12,8 +12,10 @@ import { MyCloseStatements } from '../src/pages/investor/fund/CloseStatements.js
 import FundReportPeriodPage from '../src/pages/FundReportPeriodPage.jsx';
 import { closeBlocked, holdSentence, issueBlocked, money, signedMoney, stopsOf, versionPair } from '../src/lib/fundCloseModel.js';
 import {
-  ALL_HELD, FUND, GP, LP_A, PERIOD, POS, REVIEWER, END, closeAndIssue, mark, period, prepare, world,
+  ALL_HELD, FUND, GP, LP_A, PERIOD, POS, REVIEWER, END, closeAndIssue, closeWorlds, mark, period, prepare, world,
 } from '../../cloudflare-worker/test/_fund_close_fixture_10653.ts';
+
+afterEach(closeWorlds);
 
 /** Lets every read land, inside act: a round waits until no Worker call is open, and another round runs while an update asked for more. */
 let open = 0; let asked = 0;
@@ -99,7 +101,7 @@ test('an owner is saved with a note; a refused save keeps the choice and offers 
     await m.press('Open held item: missing price, Cindermoor Labs');
     mark(w.db, POS.cindermoor, END, 25_000_000);
     await m.press('Save owner');
-    assert.match(m.text(), /Stale\. The records changed after this page was read\. Nothing was saved\./); assert.ok(m.button('Refresh'));
+    assert.match(m.text(), /Stale\. The records changed after this page was read\. Nothing was saved\./); assert.equal(m.button('Retry'), undefined, 'a stale save is not offered again');
   } finally { await m.unmount(); }
 });
 

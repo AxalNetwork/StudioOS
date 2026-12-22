@@ -5,14 +5,16 @@
  *   node --experimental-strip-types --no-warnings --import ./cloudflare-worker/test/_ts-loader.mjs \
  *     --test cloudflare-worker/test/fund_close_10653.test.ts
  */
-import test from 'node:test';
+import test, { afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import funds from '../src/routes/funds.ts';
 import {
   ALL_HELD, END, EUR, EUR_FUND, FUND, GOLDEN, GP, LP_A, LP_B, LP_EUR, LP_ROW_A, LP_ROW_B, LP_ROW_EUR, OTHER_FUND, OTHER_GP, PERIOD, POS, PREPARER,
-  REVIEWER, START, USD, closeAndIssue, eventSql, mark, period, prepare, proposeCarry, read, world, type Holds, type World,
+  REVIEWER, START, USD, closeAndIssue, closeWorlds, eventSql, mark, period, prepare, proposeCarry, read, world, type Holds, type World,
 } from './_fund_close_fixture_10653.ts';
 import { balancesAt, deliver, foldEvents, replay, type CloseEvent } from '../src/services/fundCloseReplay.ts';
+
+afterEach(closeWorlds);
 
 const count = (w: World, table: string, where = '1=1') => Number(w.db.prepare(`SELECT COUNT(*) AS n FROM ${table} WHERE ${where}`).get()!.n);
 const entity = (body: any, id = FUND) => body.entities.find((e: any) => e.id === id);
