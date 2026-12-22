@@ -7,6 +7,7 @@
  * #7856, and shares nothing with this). A tick keeps the row it was made on, so
  * the review can draw it; the count and the run read each fund again.
  */
+import { userFacingRaiseError } from '../../../lib/raiseErrors.js';
 import { mandateLines, MATCH_PAGE } from './capRelTabsModel.js';
 
 /** `services/matchRankScope.ts` SHORTLIST_MAX, one page's worth. */
@@ -64,7 +65,7 @@ export const rankedScopeLine = (n, scope) => `Ranked ${funds(n)}: ${scopeWords(s
 /** What the Worker's refusal of the free count means for the press. */
 export function countFailure(e) {
   if (e?.status === 400 && e?.data?.field === 'uids' && Array.isArray(e.data.uids) && e.data.uids.length) return { status: 'refused', missing: e.data.uids.map(String) };
-  if (e?.status === 403) return { status: 'denied', message: e?.data?.message || e?.message || 'Eadwyn is switched off for this page.' };
+  if (e?.status === 403) return { status: 'denied', message: userFacingRaiseError(e, { fallback: 'Eadwyn is switched off for this page.', scope: 'caprel-rank-count' }) };
   return { status: 'unavailable' };
 }
 
