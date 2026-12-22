@@ -123,6 +123,9 @@ test('the sharing setting: off by default, on in one press, off only after the c
     await settle(m);
     assert.match(m.text(), /Let my team see who I know/);
     assert.match(m.text(), /Their email and phone/);
+    // D10408: the agents are named before the first switch.
+    const agents = m.text().indexOf('A venture team includes its AI agents. They see the same details as your teammates.');
+    assert.ok(agents > 0 && agents < m.text().indexOf('Northwind (co-founders)'), 'the card says agents are covered, above the switches');
     assert.equal(m.props(by(m, 'sh-switch-v:1'))['aria-checked'], false);
     await press(m, 'sh-switch-v:1');
     assert.deepEqual(s.calls.filter((c) => c[0] === 'r.setTeamSharing').map((c) => c.slice(1)), [['v:1', true]]);

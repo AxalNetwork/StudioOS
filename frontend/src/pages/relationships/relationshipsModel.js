@@ -29,6 +29,8 @@ export { NOT_RECORDED };
 
 export const SHARE_TITLE = 'Let my team see who I know';
 export const SHARE_LINE = 'One switch per team. Nothing is shared until you turn it on.';
+/** D10408 (the owner's answer B): said before the switch, because a venture's agents read the same rows its team does. */
+export const SHARE_AGENTS = 'A venture team includes its AI agents. They see the same details as your teammates.';
 export const TEAM_SEES = Object.freeze([
   'That you know someone',
   'Their name, company and title',
