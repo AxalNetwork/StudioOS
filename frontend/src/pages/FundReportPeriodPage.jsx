@@ -16,6 +16,7 @@ import { FundReadState, Recorded } from './FundPage';
 import { fundDraftsApi } from '../lib/api/fundDrafts.js';
 import FundDraftBand from './FundDraftBand';
 import ZoneDraft from '../workspaces/ZoneDraft';
+import FundClosePanel, { CloseDenied, FundCloseTabs, isCloseTab } from './FundClosePanels';
 import './fundPage.css';
 
 export default function FundReportPeriodPage({ role = 'investor', reading: supplied }) {
@@ -26,12 +27,20 @@ export default function FundReportPeriodPage({ role = 'investor', reading: suppl
   const reading = supplied || resource;
   const data = !reading.loading && !reading.error && readableFund(reading.data) && readablePeriod(reading.data.period) ? reading.data : null;
   const denied = data && !data.can_manage && data.period.status !== 'issued';
+  // D10653: the period close, for the fund's manager. An LP who opens one of its tabs is pointed at their own statements.
+  const tab = params.get('tab');
+  const manager = data?.can_manage && data.period.id;
+  const closing = isCloseTab(tab) && periodId !== 'new';
+  const closeDenied = closing && (data ? !data.can_manage : [403, 404].includes(reading.error?.status));
   return <div className="fd-surface"><WorkspaceShell role={role} activeSlug="reporting" title={data?.period.period ? `Quarterly report · ${data.period.period}` : 'New reporting period'}
     scope={data?.fund.name} scopeHref={data ? `/funds/${data.fund.id}` : undefined}
     intro="The fund’s quarterly letter, developments, outlook and subsequent events."
     rail={<WorkerRail role="investor" workspace="Fund reporting" stance="GP-authored reporting" coverage={data ? ['Recorded reporting period'] : []}
       note="Issuing freezes the report. A correction is recorded as a separate period." />}>
-    {reading.loading || reading.error || !data || denied ? <FundReadState reading={denied ? { ...reading, error: { status: 403 } } : reading} />
+    {manager && <FundCloseTabs tab={tab} />}
+    {closeDenied ? <CloseDenied />
+      : closing && manager ? <FundClosePanel fundId={data.fund.id} periodId={data.period.id} tab={tab} onIssued={reading.reload} />
+      : reading.loading || reading.error || !data || denied ? <FundReadState reading={denied ? { ...reading, error: { status: 403 } } : reading} />
       : data.period.status === 'issued' ? <PeriodReader data={data} onChanged={reading.reload} />
       : <PeriodEditor key={`${data.fund.id}:${data.period.id || 'new'}:${data.period.revision || params.get('corrects') || ''}`}
         data={data} onDeleted={() => navigate(`/funds/${data.fund.id}`, { replace: true })} onSaved={(id) => { if (String(id) === periodId) reading.reload(); else navigate(`/funds/${data.fund.id}/reporting/${id}`, { replace: true }); }} />}

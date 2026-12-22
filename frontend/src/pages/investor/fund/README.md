@@ -4,6 +4,8 @@ The route owns the existing reads and action handlers. These components render i
 
 | File | Purpose |
 |---|---|
+| `CloseStatements.jsx` | One LP's period close statements, provisional, issued and revised (D10653, FPC-05); the GP's preview draws the same component |
+| `CloseTag.jsx` | A period close state as a glyph and a word (D10653) |
 | `FundCallSheet.jsx` | The capital call sheet (D6130 part 3, VF-07): owed, received, dates, the existing wire panel and the notice PDF |
 | `FundDocumentsShelf.jsx` | Documents and notices as one shelf with filters (D6130 part 3, VF-08, VF-17A/B) |
 | `FundFirstScreen.jsx` | The first screen by standing (D6130 part 2): What is due, What to sign, What arrived for a committed LP |
