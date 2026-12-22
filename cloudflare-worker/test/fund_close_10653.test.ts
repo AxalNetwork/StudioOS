@@ -298,6 +298,13 @@ test('an LP reads only its own allocation, and nothing it reads carries a fund t
   assert.deepEqual((await w.request('/my-statements', PREPARER)).body, { statements: [] }, 'an admin with no LP row reads none');
 });
 
+test('each LP reads its own issued statement, never the one filed before it', async () => {
+  const w = await prepare(world()); for (const r of await closeAndIssue(w)) assert.ok(r.status < 300);
+  for (const [who, row] of [[LP_A, LP_ROW_A], [LP_B, LP_ROW_B], [LP_EUR, LP_ROW_EUR]] as const) {
+    assert.deepEqual((await mine(w, who)).map((s: any) => [s.state, s.statement.lp.id]), [['issued', row]]);
+  }
+});
+
 test('an LP, a GP of another fund and a signed-out caller reach no GP read or write', async () => {
   const w = await prepare(world(ALL_HELD)); const { digest, holds } = await read(w);
   const calls: Array<[string, string, unknown?]> = [
