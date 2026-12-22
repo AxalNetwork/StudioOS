@@ -18,3 +18,6 @@
 .ds-tabs>a{flex:none}
 .ds-header-more{display:flex;flex-wrap:wrap;gap:10px}
 @media(max-width:639px){.distribution-shell .ds-header-actions>.ds-header-more{grid-column:1/-1;grid-row:3}.distribution-shell .ds-header-more>*{min-height:44px}}
+
+/* D6106 (#6106): the tool doors and the links of the parts that moved keep a 44px target below 1024px. */
+@media(max-width:1023px){.distribution-shell .ds-body :is(nav[aria-label="Related tools"] a,.inbox-needs a,[data-testid=notion-connect]){display:inline-flex;align-items:center;min-height:44px}}

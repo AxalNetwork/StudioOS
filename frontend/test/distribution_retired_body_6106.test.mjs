@@ -27,6 +27,7 @@ import { anchorRedirect, landOnPart, partOf, PART_TABS } from '../src/pages/cycl
 import { DISTRIBUTION_TABS } from '../src/pages/cycles/distribution/distributionModel.js';
 import { CHANNEL_DOORS } from '../src/pages/cycles/distribution/channelsModel.js';
 import { moduleToolLinks } from '../src/pages/cycles/founderToolNavigation.js';
+import GrowFromBeehiiv from '../src/pages/cycles/GrowFromBeehiiv.jsx';
 import growDef from '../src/pages/cycles/defs/grow.jsx';
 import { AuthProvider } from '../src/hooks/useAuthSync.jsx';
 import { RailPageProvider } from '../src/ui/railCrumbs.js';
@@ -288,4 +289,9 @@ test('the header keeps Reporting and a page’s extra actions in one group, apar
   const css = readFileSync(new URL('../src/pages/cycles/distribution/distribution.css', import.meta.url), 'utf8');
   assert.match(css, /@media\(max-width:639px\)\{\.distribution-shell \.ds-header-actions>\.ds-header-more\{grid-column:1\/-1;grid-row:3\}/);
   assert.match(css, /\.ds-tabs>a\{flex:none\}/, 'a tab scrolls, never shrinks under the next one');
+});
+
+test('the Beehiiv part on Revenue and traction links to the part’s own tab, not to the retired body', () => {
+  const part = { state: 'ok', can_sync: true, link: { publication_name: 'Fixture', connected: true }, figures: [], posts: [] };
+  assert.match(markup(h(GrowFromBeehiiv, { slug: 'revenue-and-traction', part, projectId: 7, reload() {} })), /href="\/grow\/distribution\/newsletter\?project_id=7#from-beehiiv"/);
 });
