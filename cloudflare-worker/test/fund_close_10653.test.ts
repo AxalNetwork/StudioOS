@@ -298,6 +298,11 @@ test('an LP reads only its own allocation, and nothing it reads carries a fund t
   assert.deepEqual((await w.request('/my-statements', PREPARER)).body, { statements: [] }, 'an admin with no LP row reads none');
 });
 
+test('an LP of one rehearsal is told nothing about a fund it holds no part of', async () => {
+  const w = await prepare(world()); const res = await w.request(`/${OTHER_FUND}/periods/${PERIOD}`, LP_A);
+  assert.equal(res.status, 404); assert.notEqual(res.body.error, 'lp_checklist_denied');
+});
+
 test('each LP reads its own issued statement, never the one filed before it', async () => {
   const w = await prepare(world()); for (const r of await closeAndIssue(w)) assert.ok(r.status < 300);
   for (const [who, row] of [[LP_A, LP_ROW_A], [LP_B, LP_ROW_B], [LP_EUR, LP_ROW_EUR]] as const) {
