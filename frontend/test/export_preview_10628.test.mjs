@@ -257,7 +257,7 @@ async function page(url, { exportable = true } = {}) {
   await act(async () => root.render(h(MemoryRouter, { initialEntries: [url] }, h(Routes, null,
     h(Route, { path: '/raise/use-of-funds/runway/forecast', element: h(CycleRoute, { cycle: 'raise', slug: 'use-of-funds', uofSub: 'forecast' }) }),
     h(Route, { path: '/raise/:slug', element: h(CycleRoute, { cycle: 'raise' }) }), h(Route, { path: '/raise/:slug/:id', element: h(CycleRoute, { cycle: 'raise', record: true }) })))));
-  const flush = () => act(async () => { for (let i = 0; i < 8; i += 1) await new Promise((r) => setTimeout(r, 0)); });
+  const flush = () => act(async () => { for (let i = 0; i < 8; i += 1) await new Promise((r) => setImmediate(r)); });
   await flush();
   const walk = (n) => [n, ...(n.childNodes || []).flatMap(walk)];
   const by = (id) => walk(document.body).find((n) => propsOf(n)['data-testid'] === id);
