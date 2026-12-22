@@ -19,7 +19,7 @@
     "@modelcontextprotocol/sdk": "1.32.2",
     "@simplewebauthn/server": "^14.1.0",
     "agents": "0.34.1",
-    "hono": "^5.0.2",
+    "hono": "^4.13.23",
     "jose": "^6.2.18",
     "libphonenumber-js": "1.13.17",
     "mimetext": "^3.0.28",
