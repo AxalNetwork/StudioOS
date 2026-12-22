@@ -144,7 +144,32 @@ npx wrangler d1 execute studioos-db-preview --env preview --remote --file seed.s
 
 **Tear down.** Delete the throwaway database, or run `cleanup.sql` and check that `residual.sql` reads zero (`AGENT_EXECUTION_VALIDATION.md` §6).
 
-## 5. Rollback
+## 5. The mixed workload (anyone, any time)
+
+D10665 (#10665). A 5,000-row import, five searching teams, four 40 MB files, 12 delayed tool reads, a retry cutoff and
+100 waiting approvals, at once, over the same kind of local database as §1:
+
+```
+node --experimental-strip-types --no-warnings --import ./cloudflare-worker/test/_ts-loader.mjs \
+  scripts/mixed-workload.mjs --out mixed.json
+```
+
+It takes a little over a minute. It runs four cases: the searches alone, everything at once, everything with the
+import paced, and everything with the approvals list started from the team's agents. `--case all_at_once` runs one,
+and `--set approvals=20,historyRows=50000` changes the size, up to a ceiling it refuses to pass.
+
+| Field | Means |
+| --- | --- |
+| `checks` | what had to hold, and what was seen; one failure makes the case `incomplete` and the exit code 1 |
+| `classes.X.queue_age` | how long that kind of work waited for the database, on the virtual clock |
+| `database.used_by` | the share of the shared window each kind of work held the database |
+| `mitigation` | the approvals page for a searching team and for the team with the history, each way |
+| `not measured` | what only a hosted run can say: Worker CPU, rows read, hosted queue age and cost |
+
+§1's rule holds: statement counts and plans are exact, and times are relative. The hosted envelope is in D10665 and
+waits for the owner, as in §4.
+
+## 6. Rollback
 
 Nothing to roll back. This adds a test harness, a CLI, a CI test and documents. It changes no schema, binding, route, flag or production setting. Any index or query change the findings suggest is #4568's, with its own before-and-after evidence.
 
@@ -153,3 +178,4 @@ Nothing to roll back. This adds a test harness, a CLI, a CI test and documents. 
 - `documentation/audits/D1_BASELINE_2026-11-06.md`: the findings and their confidence.
 - `AGENT_EXECUTION_VALIDATION.md`: preview isolation, synthetic fixtures and teardown (D4566).
 - `documentation/architecture/decisions/D4567.md`: the decision.
+- `documentation/architecture/decisions/D10665.md`: the mixed workload.
