@@ -43,6 +43,9 @@ export type Projection = {
   passed: Dated[];
 };
 
+/** Each delayed collection's new date. One delay per collection, so there is nothing to order. */
+const arrivalsOf = (a: Assumptions, s: Scenarios): Record<string, string> => Object.fromEntries(s.delays.map((d) => [d.collection_key, addDays(a.collections.find((c) => c.key === d.collection_key)!.due_on, d.days)]));
+
 const byDate = (a: Dated, b: Dated) => a.due_on.localeCompare(b.due_on) || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0);
 
 export function project(books: Books, a: Assumptions, s: Scenarios, count: number): Projection {
@@ -52,8 +55,8 @@ export function project(books: Books, a: Assumptions, s: Scenarios, count: numbe
   if (a.recurring_burn_minor === null) return { ...base, state: 'not_recorded', reason: 'No recurring burn is recorded for this entity, so no month is planned.' };
   const recurring = a.recurring_burn_minor;
   const open = (x: Dated) => x.due_on > books.as_of;
-  const delay = new Map(s.delays.map((d) => [d.collection_key, d.days]));
-  const collections = a.collections.filter(open).map((c) => (delay.has(c.key) ? { ...c, due_on: addDays(c.due_on, delay.get(c.key)!) } : c)).sort(byDate);
+  const arrives = arrivalsOf(a, s);
+  const collections = a.collections.filter(open).map((c) => ({ ...c, due_on: arrives[c.key] ?? c.due_on })).sort(byDate);
   const oneOffs = a.one_offs.filter(open).sort(byDate);
   let closing = last.unrestricted_minor;
   const months = Array.from({ length: count }, (_, i): PlannedMonth => {
@@ -111,6 +114,8 @@ export function viewOf(body: Body) {
     runway: bookRunway(body.books),
     trend: body.books.periods.map((p) => ({ as_of: p.as_of, minor: p.unrestricted_minor })),
     commitments: project(body.books, body.assumptions, NO_SCENARIOS, COMMITMENT_MONTHS),
+    /** When each delayed collection arrives, by its key. */
+    arrivals: arrivalsOf(body.assumptions, body.scenarios),
     comparison: compare(body.books, body.assumptions, body.scenarios),
   };
 }
