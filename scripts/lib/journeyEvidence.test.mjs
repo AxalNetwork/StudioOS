@@ -126,4 +126,7 @@ test('a skipped, todo or cancelled test is never written as a pass', () => {
   const got = browserRuns({ suites: [{ specs: [spec('a', 'timedOut', 'passed')], suites: [{ specs: [spec('b', 'interrupted'), spec('c')] }] }] }, 'dir');
   assert.deepEqual(got.map((r) => [r.file, r.title, r.result, r.attempt]),
     [['dir/x.spec.mjs', 'a', 'failed', 1], ['dir/x.spec.mjs', 'a', 'passed', 2], ['dir/x.spec.mjs', 'b', 'cancelled', 1], ['dir/x.spec.mjs', 'c', 'skipped', 1]]);
+  // On this record's first run every browser check failed because no browser could open; that says nothing about the product.
+  const shut = { title: 'd', file: 'x.spec.mjs', tests: [{ results: [{ status: 'failed', retry: 0, error: { message: "browserType.launch: Executable doesn't exist" } }] }] };
+  assert.equal(browserRuns({ suites: [{ specs: [shut] }] }, 'dir')[0].result, 'missing');
 });

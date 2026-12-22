@@ -48,11 +48,11 @@ function workerRuns(files, dir) {
   return existsSync(out) ? readFileSync(out, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)) : [];
 }
 
-/** Every attempt Playwright made, as runs. A test that never started is a skip, not a pass. */
+/** Every attempt Playwright made, as runs. A test that never started is a skip; a browser that never opened tested nothing. */
 export function browserRuns(report, specDir) {
   const RESULT = { passed: 'passed', failed: 'failed', timedOut: 'failed', skipped: 'skipped', interrupted: 'cancelled' };
   const walk = (s) => [...(s.specs ?? []).flatMap((spec) => spec.tests.flatMap((t) => (t.results.length ? t.results : [{ status: 'skipped', retry: 0 }])
-    .map((x) => ({ file: `${specDir}/${spec.file}`, title: spec.title, result: RESULT[x.status] ?? 'missing', attempt: x.retry + 1 })))), ...(s.suites ?? []).flatMap(walk)];
+    .map((x) => ({ file: `${specDir}/${spec.file}`, title: spec.title, result: /browserType\.launch/.test(x.error?.message ?? '') ? 'missing' : RESULT[x.status] ?? 'missing', attempt: x.retry + 1 })))), ...(s.suites ?? []).flatMap(walk)];
   return report.suites.flatMap(walk);
 }
 function playwright(files, dir) {

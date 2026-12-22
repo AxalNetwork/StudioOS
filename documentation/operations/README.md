@@ -26,6 +26,7 @@ files say how to act on it.
 | `COUNTRY_CATALOGUE_RECONCILE.md` | Check every country figure in the licence-pricing catalogue against its history, repair the one value with no history row, build and send the import through the supported route, and read again (D7714). |
 | `SCHEMA_DRIFT.md` | What schema checks run before a deploy, what the post-deploy `schema-drift` job finds after it, and how a red result is escalated and corrected without silencing the check (#4591). |
 | `INCIDENT_RESPONSE.md` | Respond to an incident: severities, response times and who is paged. |
+| `JOURNEY_EVIDENCE.md`, `JOURNEY_EVIDENCE.json` | Record what ten venture journeys and thirty isolation cases show on one build, and read the continue, hold or revert advice: the index, the command and what counts (D10667). |
 | `CLAUDE_REVIEW.md` | Run, tune and cost the advisory pull-request review on the Anthropic API. |
 | `FREE_SECURITY_7899.md` | Maintain free deterministic GitHub security controls, handle scanner findings through S21, and roll out Dependency Review safely through the merge queue. |
 | `GITHUB_CONNECTOR_APP.md` | Register the StudioOS GitHub App for the GitHub connector (D655), put its Client ID and secret in production, check, rotate and remove them, and troubleshoot a failed connect. |

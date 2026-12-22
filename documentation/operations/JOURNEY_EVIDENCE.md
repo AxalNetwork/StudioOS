@@ -19,7 +19,8 @@ node scripts/build-generated.mjs
 node scripts/journey-evidence.mjs --browser --served --md record.md --json record.json
 ```
 
-`--browser` builds the site and opens it in Chromium. `--served` sends one public GET to each host. Without them, those
+`--browser` builds the site and opens it in Chromium. Set `PW_CHROMIUM_PATH` when the pinned build is not installed; a
+browser that cannot open reads "Did not run". `--served` sends one public GET to each host. Without them, those
 rows read "Did not run" and "not read". Nothing else uses the network, and no model is called.
 
 ## What counts
