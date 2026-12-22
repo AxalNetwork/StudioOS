@@ -91,8 +91,9 @@ Rendering one as the other would put a false statement about a conflict of
 interest on a fund's screen, so no vote is drawn as recused, no denominator is
 reduced, and the AI instruction forbids the word outright — that surface is the
 one most likely to reach for it, because every IC memo ever written says it.
-Conditions, quorum and minutes are absent for the same kind of reason and are
-stated in `StatedLimit` rather than drawn.
+Conditions and minutes are stores now, and since D10718 so is quorum: the
+commit-room read carries each decision's rule and result, and `StatedLimit`
+states the rule in words until a canvas draws the figures.
 
 ## One scoped read, and only one
 

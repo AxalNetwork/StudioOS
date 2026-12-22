@@ -1,6 +1,7 @@
 /** D7920: actual IC router/SQLite ordering at the vote write, with only synthetic members and records. */
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import {DatabaseSync} from 'node:sqlite';
 import {SignJWT} from 'jose';
 import ic from '../src/routes/ic.ts';
@@ -94,6 +95,8 @@ function freshDb() {
       period_end TEXT, stripe_customer_id TEXT
     );
   `);
+  // D10718: the firm's quorum rule and each decision's copy, from their own migration.
+  db.exec(readFileSync(new URL('../sql/migrations/202612221345_10718_ic_quorum_rules.sql', import.meta.url), 'utf8'));
   const u = db.prepare('INSERT INTO users (id, role, name) VALUES (?, ?, ?)');
   u.run(AUTHOR, 'investor', 'Ann Author');
   u.run(COLLEAGUE, 'investor', 'Col Colleague');
@@ -113,6 +116,8 @@ function freshDb() {
   return db;
 }
 
+/** D10718: opening voting needs a roster; a roster of one is quorate on its one vote. */
+const seat=(f:any,user:number)=>f.db.prepare('INSERT INTO ic_decision_voters (ic_decision_id,user_id,added_by) VALUES (?,?,?)').run(f.snapshot().decision.id,user,AUTHOR);
 type Hooks={beforeVote?:()=>Promise<void>;afterVote?:()=>Promise<void>};
 function fixture(t:any){
  const db=freshDb(),hooks:Hooks={},base=d1Over(db);
@@ -167,12 +172,15 @@ test('recorded invest/pass/defer decisions refuse new votes, re-votes and recusa
 
 test('a recording that wins immediately before the first vote write refuses every vote kind without a journal draft',async t=>{
  for(const status of ['draft','voting'])for(const choice of ['yes','no','abstain','recused']){
-  const f=fixture(t);f.db.prepare('UPDATE ic_decisions SET status=?').run(status);
+  const f=fixture(t);f.db.prepare('UPDATE ic_decisions SET status=? WHERE uid=?').run(status,DEC);
+  // D10718: a firm's draft cannot be recorded with no votes, so the draft here is the voter's own, with no firm.
+  if(status==='draft')f.db.prepare('UPDATE ic_decisions SET company_id=NULL,created_by=? WHERE uid=?').run(COLLEAGUE,DEC);
+  const owner=status==='draft'?COLLEAGUE:AUTHOR;
   let afterRecord:any;
-  f.hooks.beforeVote=async()=>{assert.equal((await f.record()).status,200);afterRecord=f.snapshot();};
+  f.hooks.beforeVote=async()=>{assert.equal((await f.call(owner,'PUT',`/${DEC}`,{decision:'invest'})).status,200);afterRecord=f.snapshot();};
   closed(await f.vote(choice));assert.ok(afterRecord,'the recording ran between the read and actual write');
   assert.deepEqual(f.snapshot(),afterRecord);assert.equal(afterRecord.votes.length,0);assert.equal(afterRecord.journal.length,0);
-  assert.deepEqual((await f.detail()).body.tally,{yes:0,no:0,abstain:0,recused:0});
+  assert.deepEqual((await f.call(owner,'GET',`/${DEC}`)).body.tally,{yes:0,no:0,abstain:0,recused:0});
  }
 });
 
@@ -188,7 +196,7 @@ test('a recording that wins against an existing-vote upsert preserves the old vo
 });
 
 test('a first vote that wins before recording cannot promote the recorded decision back into voting',async t=>{
- const f=fixture(t);f.db.prepare("UPDATE ic_decisions SET status='draft'").run();
+ const f=fixture(t);f.db.prepare("UPDATE ic_decisions SET status='draft'").run();seat(f,COLLEAGUE);
  f.hooks.afterVote=async()=>{assert.equal((await f.record('pass')).status,200);};
  const result=await f.vote('yes');assert.equal(result.status,200,JSON.stringify(result.body));
  assert.equal(result.body.status,'decided');assert.equal(result.body.decision,'pass');
@@ -198,7 +206,7 @@ test('a first vote that wins before recording cannot promote the recorded decisi
 });
 
 test('an open draft still starts voting and normal re-votes/recusal retain existing behavior',async t=>{
- const f=fixture(t);f.db.prepare("UPDATE ic_decisions SET status='draft'").run();
+ const f=fixture(t);f.db.prepare("UPDATE ic_decisions SET status='draft'").run();seat(f,COLLEAGUE);
  const first=await f.vote('yes');assert.equal(first.status,200);assert.equal(first.body.status,'voting');
  assert.equal((await f.vote('no')).status,200);assert.equal(f.snapshot().journal[0].decision,'pass');
  const recused=await f.vote('recused');assert.equal(recused.status,200);assert.equal(recused.body.tally.recused,1);
