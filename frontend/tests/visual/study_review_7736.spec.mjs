@@ -129,10 +129,11 @@ for (const width of [1440, 390]) {
       const b = await signedIn(browser, c.b, width, theme);
       const verdicts = [{ uid: 'v2', verdict: 'approved', note: 'The sizing holds.', recorded_at: '2026-10-13 10:00:00' }, { uid: 'v1', verdict: 'changes_requested', note: null, recorded_at: '2026-10-12 10:00:00' }];
       const base = { study_title: TITLE, taken_at: '2026-10-12 09:00:00', named_by: 'Sample Founder', named_at: '2026-10-12 09:00:00' };
+      let sends = 0;
       let version = { share: 'sample', ...base, version: 3, taken_by: 'Sample Founder', later_version_exists: true, can_record: true, parts: {}, verdicts };
       await b.route('**/api/research/reviews', (r) => r.fulfill({ json: { reviews: [3, 2].map((n) => ({ share: `sample-${n}`, ...base, version: n, my_verdict: { verdict: n === 3 ? 'changes_requested' : 'approved', recorded_at: '2026-10-13 10:00:00' } })) } }));
       await b.route('**/api/research/reviews/sample', (r) => r.fulfill({ json: version }));
-      await b.route('**/api/research/reviews/sample/verdict', (r) => r.fulfill({ status: 500, json: { error: 'internal' } }));
+      await b.route('**/api/research/reviews/sample/verdict', (r) => { sends += 1; return r.fulfill(sends === 1 ? { status: 400, json: { error: 'note_too_long', message: 'Keep the note under 2,000 characters.' } } : { status: 500, json: { error: 'internal' } }); });
       await b.goto('/research/reviews');
       await expect(b.getByTestId('review-row-sample-3')).toBeVisible();
       if (theme === 'dark') await expect(b.locator('html')).toHaveClass(/dark/);
@@ -151,7 +152,11 @@ for (const width of [1440, 390]) {
       await expect(b.getByTestId('review-note-error')).toBeVisible();
       await b.getByRole('textbox', { name: 'Note' }).fill('The sizing holds, once more.');
       await b.getByTestId('review-record').click();
+      // The Worker's own refusal of the note puts the reader back in it, once it can be typed in again.
+      await expect(b.getByRole('textbox', { name: 'Note' })).toBeFocused();
+      await b.getByTestId('review-record').click();
       await expect(b.getByTestId('review-failed')).toBeVisible();
+      await expect(b.getByTestId('review-record')).toBeFocused();
       await axe(b, phone ? '[role="dialog"]' : '[data-testid="study-review"]');
       await shoot(b, `states-failed-${width}-${theme}`);
 

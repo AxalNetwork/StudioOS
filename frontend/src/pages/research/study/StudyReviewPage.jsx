@@ -47,8 +47,9 @@ function Review({ uid }) {
   const [note, setNote] = useState('');
   const [errors, setErrors] = useState(NO_ERRORS);
   const [failed, setFailed] = useState(null);
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState(null);
   const [recorded, setRecorded] = useState(null);
+  const [said, setSaid] = useState('');
   const [open, setOpen] = useState(false);
   const alive = useRef(true);
   const writing = useRef(false);
@@ -57,24 +58,35 @@ function Review({ uid }) {
   const opener = useRef(null);
   const head = useRef(null);
   const lockRef = useRef(null);
-  const refs = { choice: useRef(null), note: useRef(null), record: useRef(null) };
+  const refs = { choice: useRef(null), note: useRef(null), record: useRef(null), again: useRef(null) };
+  const phoneNow = useRef(phone);
+  phoneNow.current = phone;
 
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
-  const load = useCallback(async () => {
+  // `again` is a reader's own Try again: focus goes to the heading of whatever the answer draws.
+  const load = useCallback(async (again) => {
     setRead({ status: 'loading' });
     let next;
     try { next = { status: 'ok', value: await researchStudyReviewsApi.review(uid) }; } catch (error) { next = { status: 'failed', error }; }
-    if (alive.current) setRead(next);
+    if (!alive.current) return;
+    if (again) goTo.current = 'head';
+    setRead(next);
   }, [uid]);
   useEffect(() => { load(); }, [load]);
 
   // Focus moves once what it moves to is drawn, so it never falls to the top of the page.
   useEffect(() => {
     const want = goTo.current;
-    if (!want) return;
+    // A field is disabled until the write ends, and a disabled field takes no focus.
+    if (!want || (busy && want === 'note')) return;
     goTo.current = null;
     ({ head, lock: lockRef, ...refs }[want].current ?? head.current)?.focus?.();
   });
+
+  // Said after the sheet is gone: while it is open the rest of the page is hidden from a screen reader.
+  useEffect(() => { setSaid(recorded ? `Verdict recorded: ${verdictWords(recorded)}` : ''); }, [recorded]);
+  // A window widened past the phone has no sheet; the same form is on the page.
+  useEffect(() => { if (!phone && open) { setOpen(false); goTo.current = 'record'; } }, [phone, open]);
 
   const v = reviewView(read);
   const locked = lock ?? (v.state === 'value' && !v.canRecord ? LOCKS[activeSupportSession() ? 'support_read_only' : 'project_archived'] : null);
@@ -85,12 +97,18 @@ function Review({ uid }) {
     setRecorded(verdict); setFailed(null); setOpen(false);
     sent.current = null;
     // The sheet gives focus back to the button that opened it; the form it held is gone.
-    if (phone) goTo.current = null;
+    goTo.current = phoneNow.current ? null : 'record';
   };
   /** A sheet closed while the write was running opens again, so what went wrong is never out of sight. */
-  const fail = (kind) => { setFailed(kind); setOpen(true); };
-  /** Did the write land? The answer was lost or was an error, so the Worker's own list is asked. */
-  const settle = async () => {
+  const fail = (kind) => {
+    setFailed(kind); setOpen(phoneNow.current);
+    goTo.current = kind === 'unknown' ? 'again' : 'record';
+  };
+  /**
+   * Did the write land? The answer was lost or was an error, so the Worker's own list is asked. `lost` is a write with
+   * no answer at all: it may still be on its way, so one read without it proves nothing and the reader checks again.
+   */
+  const settle = async (lost) => {
     const { verdict, text, before } = sent.current;
     let fresh;
     try { fresh = await researchStudyReviewsApi.review(uid); } catch (error) {
@@ -104,37 +122,38 @@ function Review({ uid }) {
     setRead(next);
     if (sentVerdict(fresh.verdicts, before, verdict, text)) done(verdict, fresh.verdicts);
     else if (fresh.can_record !== true) { setFailed(null); setOpen(false); goTo.current = 'lock'; }
-    else fail('failed');
+    else fail(lost ? 'unknown' : 'failed');
   };
-  const during = async (work) => {
+  const during = async (what, work) => {
     if (writing.current) return;
-    writing.current = true; setBusy(true);
-    try { await work(); } finally { writing.current = false; if (alive.current) setBusy(false); }
+    writing.current = true; setBusy(what); setFailed(null);
+    try { await work(); } finally { writing.current = false; if (alive.current) setBusy(null); }
   };
 
   const record = () => {
-    if (writing.current) return;
+    // An unsettled verdict is checked before another is sent, or one press could record it twice.
+    if (writing.current || failed === 'unknown') return;
     const wrong = { ...(choice ? {} : { choice: true }), ...(noteLength(note) > NOTE_MAX ? { note: true } : {}) };
     setErrors(wrong); setRecorded(null);
     if (wrong.choice || wrong.note) { goTo.current = wrong.choice ? 'choice' : 'note'; return; }
     const text = note.trim() || null;
     sent.current = { verdict: choice, text, before: new Set(v.verdicts.map((r) => r.uid)) };
     goTo.current = 'record';
-    during(async () => {
+    during('send', async () => {
       try {
         const answer = await researchStudyReviewsApi.recordVerdict(uid, choice, text);
         if (!alive.current) return;
-        if (Array.isArray(answer?.verdicts)) done(choice, answer.verdicts); else await settle();
+        if (Array.isArray(answer?.verdicts)) done(choice, answer.verdicts); else await settle(false);
       } catch (error) {
         if (!alive.current) return;
         if (isRefused(error)) refuse(error);
         else if (LOCKS[error?.code]) { setLock(LOCKS[error.code]); setFailed(null); setOpen(false); goTo.current = 'lock'; }
-        else if (error?.code === 'note_too_long') { setErrors({ note: true }); setFailed(null); setOpen(true); goTo.current = 'note'; }
-        else await settle();
+        else if (error?.code === 'note_too_long') { setErrors({ note: true }); setFailed(null); setOpen(phoneNow.current); goTo.current = 'note'; }
+        else await settle(!Number.isFinite(error?.status));
       }
     });
   };
-  const check = () => { goTo.current = 'record'; during(settle); };
+  const check = () => { goTo.current = 'record'; during('check', () => settle(false)); };
   const closeSheet = useCallback(() => setOpen(false), []);
   const edit = (set) => (value) => { set(value); setErrors(NO_ERRORS); setRecorded(null); };
 
@@ -158,7 +177,7 @@ function Review({ uid }) {
       <div className="flex flex-col gap-4" data-testid="study-review">
         <Crumb /><h1 ref={head} tabIndex={-1} className="sr-only">Report version</h1>
         <DataState state="unavailable" size="block" what="This report version" claim="Nothing was changed. Try again in a moment." retryLabel="Try again"
-          onRetry={() => { goTo.current = 'head'; load(); }} data-testid="review-unavailable" />
+          onRetry={() => { goTo.current = 'head'; load(true); }} data-testid="review-unavailable" />
       </div>
     );
   }
@@ -184,7 +203,7 @@ function Review({ uid }) {
         </div>
         <StateChip kind="not_applicable" label="Read only · no download" />
       </div>
-      <p role="status" aria-live="polite" className="sr-only" data-testid="review-said">{recorded ? `Verdict recorded: ${verdictWords(recorded)}` : ''}</p>
+      <p role="status" aria-live="polite" className="sr-only" data-testid="review-said">{said}</p>
       {v.later ? (
         <div role="note" tabIndex={0} className={`${NOTICE} ${FOCUS}`} data-testid="review-later">
           <b>A later version exists.</b><span>You are reviewing version {v.version}; the owner can name you on the later one.</span>

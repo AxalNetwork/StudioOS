@@ -19,13 +19,17 @@ export function VerdictTag({ verdict, children }) {
 
 const ErrorText = ({ id, children }) => <span id={id} role="alert" className="text-[12.5px] font-semibold text-red-700 dark:text-red-300" data-testid={id.replace(/^.*-(?=review-)/, '')}>{children}</span>;
 
-/** `failed` is null, `failed` (the Worker does not hold it) or `unknown` (it could not be checked). */
+/**
+ * `busy` is null, `send` or `check`. `failed` is null, `failed` (the Worker does not hold it) or `unknown` (that could
+ * not be settled): then the form is held as it was sent, and Check again is the only thing to press.
+ */
 export function VerdictForm({ choice, note, onChoice, onNote, onRecord, onCheck, onCancel, busy, errors, failed, recorded, refs }) {
   const id = useId();
   const over = noteLength(note) > NOTE_MAX;
+  const held = Boolean(busy) || failed === 'unknown';
   return (
     <div className="flex flex-col gap-3" data-testid="review-form" aria-busy={busy ? 'true' : undefined}>
-      <fieldset disabled={busy} className="flex flex-col" aria-describedby={errors.choice ? `${id}-review-choice-error` : undefined}>
+      <fieldset disabled={held} className="flex flex-col" aria-describedby={errors.choice ? `${id}-review-choice-error` : undefined}>
         <legend className="mb-1 text-[12.5px] font-bold text-axal-ink dark:text-gray-100">Verdict</legend>
         {CHOICES.map(([value, words], i) => (
           <label key={value} className="flex min-h-[44px] items-center gap-2.5 text-[13px] text-axal-ink sm:min-h-[36px] dark:text-gray-100">
@@ -38,7 +42,7 @@ export function VerdictForm({ choice, note, onChoice, onNote, onRecord, onCheck,
       </fieldset>
       <div className="flex flex-col gap-1">
         <label htmlFor={`${id}-note`} className="text-[12.5px] font-bold text-axal-ink dark:text-gray-100">Note</label>
-        <textarea id={`${id}-note`} rows={4} value={note} onChange={(e) => onNote(e.target.value)} disabled={busy} ref={refs.note} className={INPUT}
+        <textarea id={`${id}-note`} rows={4} value={note} onChange={(e) => onNote(e.target.value)} disabled={held} ref={refs.note} className={INPUT}
           aria-invalid={errors.note ? 'true' : undefined} aria-describedby={`${id}-count${errors.note ? ` ${id}-review-note-error` : ''}`} data-testid="review-note" />
         <span id={`${id}-count`} className="flex flex-wrap justify-between gap-2 text-[12.5px] text-axal-muted dark:text-gray-400">
           <span>Optional, up to {NOTE_MAX.toLocaleString('en-US')} characters</span>
@@ -49,13 +53,13 @@ export function VerdictForm({ choice, note, onChoice, onNote, onRecord, onCheck,
       {failed ? (
         <div role="alert" className="flex flex-col items-start gap-2 rounded-lg border border-red-300 bg-red-50 px-3 py-2.5 text-[12.5px] text-red-900 dark:border-red-800 dark:bg-red-950 dark:text-red-100" data-testid={`review-${failed}`}>
           {failed === 'unknown'
-            ? <span><b>It is not known whether this was recorded.</b> Your verdict and note are kept. Check before you record it again.</span>
+            ? <span><b>It is not known whether this was recorded.</b> Your verdict and note are kept. Check before you record again.</span>
             : <span><b>Not recorded.</b> Your verdict and note are kept.</span>}
-          <button type="button" className={SECONDARY} aria-disabled={busy ? 'true' : undefined} onClick={failed === 'unknown' ? onCheck : onRecord} data-testid="review-again">{failed === 'unknown' ? 'Check again' : 'Try again'}</button>
+          <button type="button" ref={refs.again} className={SECONDARY} onClick={failed === 'unknown' ? onCheck : onRecord} data-testid="review-again">{failed === 'unknown' ? 'Check again' : 'Try again'}</button>
         </div>
       ) : null}
       <div className="flex flex-wrap items-center gap-3 max-lg:flex-col max-lg:items-stretch">
-        <button type="button" ref={refs.record} className={`${PRIMARY} aria-disabled:opacity-50`} aria-disabled={busy ? 'true' : undefined} onClick={onRecord} data-testid="review-record">{busy ? 'Recording…' : 'Record verdict'}</button>
+        {failed === 'unknown' ? null : <button type="button" ref={refs.record} className={`${PRIMARY} aria-disabled:opacity-50`} aria-disabled={busy ? 'true' : undefined} onClick={onRecord} data-testid="review-record">{busy === 'send' ? 'Recording…' : busy === 'check' ? 'Checking…' : 'Record verdict'}</button>}
         {onCancel ? <button type="button" className={SECONDARY} onClick={onCancel} data-testid="review-cancel">Cancel</button> : null}
         {recorded ? <span className="text-[12.5px] font-bold text-emerald-800 dark:text-emerald-300" data-testid="review-recorded"><span aria-hidden="true">✓ </span>Verdict recorded</span> : null}
       </div>

@@ -8,7 +8,7 @@ import assert from 'node:assert/strict';
 import React, { act } from 'react';
 import { readFileSync } from 'node:fs';
 import { createRoot } from 'react-dom/client';
-import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { MemoryRouter, Route, Routes, useNavigate } from 'react-router-dom';
 import StudyReviewList from '../src/pages/research/study/StudyReviewList.jsx';
 import StudyReviewPage from '../src/pages/research/study/StudyReviewPage.jsx';
 import researchStudyReviewsRoutes from '../src/routes/researchStudyReviews.jsx';
@@ -39,14 +39,17 @@ async function mount(t, path, { shared, review, send, phone = false, support = f
   t.mock.method(researchStudyReviewsApi, 'recordVerdict', async (...a) => { calls.send.push(a); return send(calls.send.length, ...a); });
   const restore = installDocument('', { focus: true });
   const old = { match: globalThis.matchMedia, store: Object.getOwnPropertyDescriptor(globalThis, 'localStorage') };
-  globalThis.matchMedia = (query) => ({ matches: phone && query === '(max-width: 1023px)', addEventListener() {}, removeEventListener() {} });
+  let narrow = phone; const watchers = new Set();
+  globalThis.matchMedia = (query) => ({ get matches() { return narrow && query === '(max-width: 1023px)'; }, addEventListener: (_, f) => watchers.add(f), removeEventListener: (_, f) => watchers.delete(f) });
+  const resize = async (to) => { narrow = to; await act(async () => { for (const f of [...watchers]) f(); }); await settle(); };
   const kept = support ? { [KEY]: JSON.stringify({ expires_at: '2999-01-01T00:00:00Z' }) } : {};
   Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: { getItem: (k) => kept[k] ?? null, setItem() {}, removeItem() {} } });
+  let navigate; const Nav = () => { navigate = useNavigate(); return null; };
   const container = document.createElement('div'); document.body.appendChild(container);
   const root = createRoot(container);
   const settle = async () => { for (let i = 0; i < 6; i += 1) await act(async () => { await new Promise((r) => setImmediate(r)); }); };
   await act(async () => {
-    root.render(React.createElement(MemoryRouter, { initialEntries: [path] }, React.createElement(Routes, null,
+    root.render(React.createElement(MemoryRouter, { initialEntries: [path] }, React.createElement(Nav), React.createElement(Routes, null,
       React.createElement(Route, { path: '/research/reviews', element: React.createElement(StudyReviewList) }),
       React.createElement(Route, { path: '/research/reviews/:uid', element: React.createElement(StudyReviewPage) }))));
   });
@@ -64,10 +67,12 @@ async function mount(t, path, { shared, review, send, phone = false, support = f
   const press = async (id) => { const n = byTid(id); assert.ok(n, id); await fire(n, 'onClick'); };
   const choose = (word) => fire(byTid(`review-choice-${word}`), 'onChange', { target: { checked: true } });
   const write = (value) => fire(byTid('review-note'), 'onChange', { target: { value } });
-  const focused = () => propsOf(document.activeElement ?? {})?.['data-testid'] ?? textOf(document.activeElement);
+  // The small DOM keeps a removed node as the active element, so what has focus must also still be on the page.
+  const focused = () => (!nodes().includes(document.activeElement) ? 'nothing on the page' : null) ?? propsOf(document.activeElement ?? {})?.['data-testid'] ?? textOf(document.activeElement);
   const links = () => nodes().map((n) => propsOf(n)?.href).filter(Boolean);
   const h1 = () => nodes().filter((n) => n.tagName === 'H1').map(textOf);
-  return { calls, byTid, propsOf, nodes, press, choose, write, settle, focused, links, h1, text: (id) => textOf(byTid(id)), all: () => textOf(document.body) };
+  const go = async (to) => { await act(async () => { navigate(to); }); await settle(); };
+  return { calls, resize, go, byTid, propsOf, nodes, press, choose, write, settle, focused, links, h1, text: (id) => textOf(byTid(id)), all: () => textOf(document.body) };
 }
 
 // ── The pure reading ──────────────────────────────────────────────────────────────────
@@ -127,13 +132,13 @@ test('nothing shared is one sentence with no count and no table', async (t) => {
   const ui = await mount(t, '/research/reviews', { shared: () => ({ reviews: [] }) });
   assert.match(ui.text('review-list-none'), /Nothing has been shared with you for review\./);
   assert.doesNotMatch(ui.all(), /\b0\b/);
-  assert.equal(ui.byTid('review-list-rows'), null);
+  assert.ok(!ui.byTid('review-list-rows'));
 });
 
 test('a failed list says it is not the same as nothing shared, and Try again reads it again', async (t) => {
   const ui = await mount(t, '/research/reviews', { shared: (n) => { if (n === 1) throw refusal(500); return { reviews: [row('s3', 3)] }; } });
   assert.match(ui.all(), /The versions shared with you could not be read\..*not the same as nothing shared with you/);
-  assert.equal(ui.byTid('review-list-none'), null);
+  assert.ok(!ui.byTid('review-list-none'));
   const again = ui.nodes().find((n) => n.tagName === 'BUTTON' && /Try again/.test(textOf(n)));
   await act(async () => { ui.propsOf(again).onClick({}); }); await ui.settle();
   assert.ok(ui.byTid('review-row-s3'));
@@ -151,14 +156,14 @@ test('the page draws the frozen version read-only, and nothing on it opens the o
   for (const [k] of REPORT_PARTS) assert.ok(ui.byTid(`report-part-${k}`), k);
   assert.deepEqual(ui.links(), ['/research/reviews']);
   assert.doesNotMatch(ui.nodes().filter((n) => n.tagName === 'BUTTON').map(textOf).join('|'), /download|take version|export/i);
-  assert.equal(ui.byTid('review-later'), null);
+  assert.ok(!ui.byTid('review-later'));
   assert.match(ui.text('your-verdict-v1'), /Changes requested.*“No source for the count\.”.*12 Dec 2026$/);
 });
 
 test('a later version is said once, only when the Worker says so, with no number', async (t) => {
   const ui = await mount(t, '/research/reviews/s3', { review: () => version({ later_version_exists: true }) });
   assert.match(ui.text('review-later'), /A later version exists\.You are reviewing version 3/);
-  assert.equal(ui.byTid('report-later-version'), null);
+  assert.ok(!ui.byTid('report-later-version'));
 });
 
 test('tab order: the later line, the report, then the verdict and the history', async (t) => {
@@ -174,13 +179,17 @@ test('every refusal is the same page and names nothing; a failed read is another
   assert.doesNotMatch(ui.all(), /removed|revoked|owner|Sample|version 3|request access/i);
 });
 
-test('a failed read is Unavailable with Try again, never the refusal', async (t) => {
-  const ui = await mount(t, '/research/reviews/s3', { review: (n) => { if (n === 1) throw refusal(503); return version(); } });
+test('a failed read is Unavailable with Try again, never the refusal; focus follows to the version', async (t) => {
+  let answer;
+  const ui = await mount(t, '/research/reviews/s3', { review: async (n) => { if (n === 1) throw refusal(503); await new Promise((r) => { answer = r; }); return version(); } });
   assert.match(ui.all(), /This report version could not be read\./);
-  assert.equal(ui.byTid('review-refused'), null);
+  assert.ok(!ui.byTid('review-refused'));
   const again = ui.nodes().find((n) => n.tagName === 'BUTTON' && /Try again/.test(textOf(n)));
   await act(async () => { ui.propsOf(again).onClick({}); }); await ui.settle();
+  assert.equal(ui.focused(), 'Report version');
+  await act(async () => { answer(); }); await ui.settle();
   assert.ok(ui.byTid('review-panel'));
+  assert.equal(ui.focused(), 'Sample cold-chain study');
 });
 
 // ── The verdict ───────────────────────────────────────────────────────────────────────
@@ -201,7 +210,7 @@ test('a verdict is sent once with its trimmed note, joins the history at the top
   assert.equal(ui.focused(), 'review-record');
   assert.equal(ui.calls.review.length, 1);
   await ui.write('Another');
-  assert.equal(ui.byTid('review-recorded'), null);
+  assert.ok(!ui.byTid('review-recorded'));
 });
 
 test('nothing is chosen in advance, and Record without a choice asks for one and sends nothing', async (t) => {
@@ -211,7 +220,7 @@ test('nothing is chosen in advance, and Record without a choice asks for one and
   assert.equal(ui.text('review-choice-error'), 'Choose Approved or Changes requested.');
   assert.equal(ui.focused(), 'review-choice-approved');
   assert.equal(ui.calls.send.length, 0);
-  assert.equal(ui.byTid('your-verdicts'), null);
+  assert.ok(!ui.byTid('your-verdicts'));
 });
 
 test('a note over the limit is refused beside the note, with its count, and exactly the limit is sent', async (t) => {
@@ -230,7 +239,7 @@ test('an error answer is checked: a verdict the Worker holds is recorded, not of
   const ui = await mount(t, '/research/reviews/s3', { review: (n) => version({ verdicts: n === 1 ? [] : [verdict('v2', 'approved', null)] }), send: () => { throw refusal(500); } });
   await ui.choose('approved'); await ui.press('review-record');
   assert.equal(ui.text('review-said'), 'Verdict recorded: Approved');
-  assert.equal(ui.byTid('review-failed'), null);
+  assert.ok(!ui.byTid('review-failed'));
   assert.ok(ui.byTid('your-verdict-v2'));
 });
 
@@ -243,7 +252,7 @@ test('a verdict the Worker does not hold is Not recorded; the choice and the not
   assert.equal(ui.propsOf(ui.byTid('review-note')).value, 'Cite the count.');
   await ui.press('review-again');
   assert.deepEqual(ui.calls.send[1], ['s3', 'changes_requested', 'Cite the count.']);
-  assert.equal(ui.byTid('review-failed'), null);
+  assert.ok(!ui.byTid('review-failed'));
   assert.equal(ui.focused(), 'review-record');
 });
 
@@ -252,9 +261,67 @@ test('when the check fails too the page says it does not know, and Check again r
   await ui.choose('approved'); await ui.press('review-record');
   assert.match(ui.text('review-unknown'), /It is not known whether this was recorded\./);
   assert.ok(ui.byTid('review-report'), 'the report stays');
+  // Nothing can be sent or changed until it is settled, so it cannot be recorded twice or under other words.
+  assert.ok(!ui.byTid('review-record'));
+  assert.equal(ui.propsOf(ui.byTid('review-note')).disabled, true);
+  assert.equal(ui.propsOf(ui.nodes().find((n) => n.tagName === 'FIELDSET')).disabled, true);
+  assert.equal(ui.focused(), 'review-again');
   await ui.press('review-again');
   assert.equal(ui.calls.send.length, 1);
   assert.equal(ui.text('review-said'), 'Verdict recorded: Approved');
+  assert.equal(ui.focused(), 'review-record');
+});
+
+test('a write with no answer that the first check does not find may still land: not known, then Not recorded', async (t) => {
+  let answer;
+  const ui = await mount(t, '/research/reviews/s3', { review: async (n) => { if (n === 3) await new Promise((r) => { answer = r; }); return version(); }, send: () => { throw Object.assign(new Error('slow'), { code: 'timeout' }); } });
+  await ui.choose('approved'); await ui.press('review-record');
+  assert.ok(ui.byTid('review-unknown'));
+  await ui.press('review-again');
+  assert.equal(ui.text('review-record'), 'Checking…');
+  await act(async () => { answer(); }); await ui.settle();
+  assert.ok(ui.byTid('review-failed'));
+  assert.equal(ui.focused(), 'review-record');
+  assert.equal(ui.calls.send.length, 1);
+});
+
+test('an earlier verdict with the same word and note is not taken for the one that failed', async (t) => {
+  const ui = await mount(t, '/research/reviews/s3', { review: () => version({ verdicts: [OLD] }), send: () => { throw refusal(500); } });
+  await ui.choose(OLD.verdict); await ui.write(OLD.note); await ui.press('review-record');
+  assert.ok(ui.byTid('review-failed'));
+  assert.equal(ui.text('review-said'), '');
+});
+
+test('a note the Worker finds too long is said beside the note', async (t) => {
+  const long = await mount(t, '/research/reviews/s3', { review: () => version(), send: () => { throw refusal(400, 'note_too_long'); } });
+  await long.choose('approved'); await long.press('review-record');
+  assert.ok(long.byTid('review-note-error'));
+  assert.equal(long.focused(), 'review-note');
+  assert.equal(long.calls.review.length, 1);
+});
+test('an answer with no list is checked, not guessed', async (t) => {
+  const ui = await mount(t, '/research/reviews/s3', { review: (n) => version({ verdicts: n === 1 ? [] : [verdict('v2', 'approved', null)] }), send: () => ({}) });
+  await ui.choose('approved'); await ui.press('review-record');
+  assert.equal(ui.calls.review.length, 2);
+  assert.equal(ui.text('review-said'), 'Verdict recorded: Approved');
+});
+test('archived by the time of the check: the reason replaces the form and takes focus', async (t) => {
+  const ui = await mount(t, '/research/reviews/s3', { review: (n) => version({ can_record: n === 1 }), send: () => { throw refusal(500); } });
+  await ui.choose('approved'); await ui.press('review-record');
+  assert.equal(ui.focused(), 'review-locked');
+});
+
+test('another version starts from its own read, choice and note, and a late answer never reaches it', async (t) => {
+  let answer;
+  const ui = await mount(t, '/research/reviews/s3', { review: (n, s) => version({ share: s, version: s === 's3' ? 3 : 2 }), send: () => new Promise((r) => { answer = r; }) });
+  await ui.choose('approved'); await ui.write('Holds.'); await ui.press('review-record');
+  await ui.go('/research/reviews/s2');
+  await act(async () => { answer({ verdicts: [verdict('v9', 'approved', 'Holds.')] }); }); await ui.settle();
+  assert.match(ui.text('review-report'), /Version 2 · frozen/);
+  assert.equal(ui.propsOf(ui.byTid('review-note')).value, '');
+  assert.equal(ui.propsOf(ui.byTid('review-choice-approved')).checked, false);
+  assert.ok(!ui.byTid('your-verdicts'));
+  assert.equal(ui.text('review-said'), '');
 });
 
 for (const [name, opts] of [['the write is refused', { send: () => { throw GONE(); }, review: () => version() }],
@@ -273,14 +340,14 @@ for (const [code, status, words] of [['support_read_only', 403, 'Support session
     assert.ok(WORKER.includes(words), 'the Worker’s own sentence');
     const opened = await mount(t, '/research/reviews/s3', { support: code === 'support_read_only', review: () => version({ can_record: false, verdicts: [OLD] }) });
     assert.match(opened.text('review-locked'), new RegExp(words));
-    assert.equal(opened.byTid('review-form'), null);
+    assert.ok(!opened.byTid('review-form'));
     assert.ok(opened.byTid('your-verdict-v1') && opened.byTid('review-report'));
   });
   test(`${code} met by a write replaces the form and takes focus`, async (t) => {
     const ui = await mount(t, '/research/reviews/s3', { review: () => version({ verdicts: [OLD] }), send: () => { throw refusal(status, code); } });
     await ui.choose('approved'); await ui.press('review-record');
     assert.match(ui.text('review-locked'), new RegExp(words));
-    assert.equal(ui.byTid('review-form'), null);
+    assert.ok(!ui.byTid('review-form'));
     assert.equal(ui.focused(), 'review-locked');
     assert.ok(ui.byTid('your-verdict-v1') && ui.byTid('review-report'));
   });
@@ -290,15 +357,15 @@ for (const [code, status, words] of [['support_read_only', 403, 'Support session
 
 test('phone: the form is a sheet; Cancel keeps what was written; a recorded verdict closes it and says so', async (t) => {
   const ui = await mount(t, '/research/reviews/s3', { phone: true, review: () => version(), send: (n, s, w, note) => ({ verdicts: [verdict('v2', w, note)] }) });
-  assert.equal(ui.byTid('review-form'), null);
+  assert.ok(!ui.byTid('review-form'));
   await ui.press('review-open-sheet');
   await ui.choose('approved'); await ui.write('Holds.');
   await ui.press('review-cancel');
-  assert.equal(ui.byTid('review-form'), null);
+  assert.ok(!ui.byTid('review-form'));
   await ui.press('review-open-sheet');
   assert.equal(ui.propsOf(ui.byTid('review-note')).value, 'Holds.');
   await ui.press('review-record');
-  assert.equal(ui.byTid('review-form'), null);
+  assert.ok(!ui.byTid('review-form'));
   assert.match(ui.text('review-bar'), /Verdict recorded/);
   assert.equal(ui.focused(), 'review-open-sheet');
 });
@@ -311,10 +378,23 @@ test('phone: a sheet closed while the write runs opens again when it was not rec
   assert.ok(ui.byTid('review-failed'));
 });
 
+test('a window widened with the sheet open keeps what was written, and narrowing it opens nothing', async (t) => {
+  const ui = await mount(t, '/research/reviews/s3', { phone: true, review: () => version(), send: () => { throw refusal(500); } });
+  await ui.press('review-open-sheet'); await ui.choose('approved'); await ui.write('Holds.');
+  await ui.resize(false);
+  assert.equal(ui.propsOf(ui.byTid('review-note')).value, 'Holds.');
+  assert.equal(ui.focused(), 'review-record');
+  await ui.press('review-record');
+  assert.ok(ui.byTid('review-failed'));
+  await ui.resize(true);
+  assert.ok(!ui.byTid('review-form'));
+});
+
 test('phone: when nothing can be recorded there is no Record button, and the reason is above the report', async (t) => {
   const ui = await mount(t, '/research/reviews/s3', { phone: true, review: () => version({ can_record: false }) });
-  assert.equal(ui.byTid('review-bar'), null);
+  assert.ok(!ui.byTid('review-bar'));
   const order = ui.nodes().map((n) => ui.propsOf(n)?.['data-testid']);
+  assert.ok(order.includes('review-locked'));
   assert.ok(order.indexOf('review-locked') < order.indexOf('review-report'));
 });
 
