@@ -9,6 +9,6 @@
   "dependencies": {
     "@anthropic-ai/sdk": "1.15.0",
     "@google/genai": "3.7.0",
-    "openai": "7.65.0"
+    "openai": "7.71.0"
   }
 }
