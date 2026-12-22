@@ -101,7 +101,7 @@ test('an owner is saved with a note; a refused save keeps the choice and offers 
     await m.press('Open held item: missing price, Cindermoor Labs');
     mark(w.db, POS.cindermoor, END, 25_000_000);
     await m.press('Save owner');
-    assert.match(m.text(), /Stale\. The records changed after this page was read\. Nothing was saved\./); assert.equal(m.button('Retry'), undefined, 'a stale save is not offered again');
+    assert.match(m.text(), /Stale\. The records changed after this page was read\. Nothing was saved\./); assert.equal(Boolean(m.button('Retry')), false, 'a stale save is not offered again');
   } finally { await m.unmount(); }
 });
 
@@ -129,7 +129,7 @@ async function correctedWorld() {
 test('a correction shows as issued beside revised with its approval history, and only an admin is offered the approval', async () => {
   const w = await correctedWorld(); const { digest } = await clientOf(w).checklist(FUND, 101); await clientOf(w).close(FUND, 101, digest);
   const gp = await mount(clientOf(w), 'checklist', 101);
-  assert.equal(gp.button('Approve Q4 2024 correction'), undefined); assert.match(gp.text(), /An Axal admin who did not prepare this correction has to approve it first/); await gp.unmount();
+  assert.equal(Boolean(gp.button('Approve Q4 2024 correction')), false); assert.match(gp.text(), /An Axal admin who did not prepare this correction has to approve it first/); await gp.unmount();
   const reviewer = await mount(clientOf(w, REVIEWER), 'checklist', 101); await reviewer.press('Approve Q4 2024 correction');
   assert.match(reviewer.text(), /Approved .* by Invented Reviewer/); await reviewer.unmount();
   await clientOf(w).issue(FUND, 101, digest);
@@ -165,6 +165,7 @@ test('an LP provisional statement marks the held lines; an account with none see
 test('a fund that is not a rehearsal says so, a failed read shows no figure, and an LP on a GP tab is pointed at its own statements', async () => {
   const plain = await mount({ checklist: async () => ({ rehearsal: false }) }); assert.match(plain.text(), /This fund is not marked, so its reports are drafted and issued from the Letter tab, as before/); await plain.unmount();
   const down = await mount({ checklist: async () => { throw Object.assign(new Error('x'), { status: 503 }); } }); assert.match(down.text(), /Unavailable/); assert.doesNotMatch(down.text(), /\d/); await down.unmount();
+  const refused = await mount({ checklist: async () => { throw Object.assign(new Error('x'), { status: 403 }); } }); assert.match(refused.text(), /Refused.*Open your own statements in Reports/); assert.doesNotMatch(refused.text(), /Unavailable/); await refused.unmount();
   const lp = await mountContracts(React.createElement(FundReportPeriodPage, { reading: { loading: false, data: null, error: { status: 404 }, reload() {} } }), '/funds/10/reporting/100?tab=checklist');
   await settled(); assert.match(lp.text(), /Open your own statements in Reports/); assert.doesNotMatch(lp.text(), /Close checklist/); await lp.unmount();
 });
