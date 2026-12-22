@@ -11,7 +11,7 @@ const INK = 'text-axal-ink dark:text-gray-200';
 const MUTED = 'text-axal-muted dark:text-gray-400';
 const EYEBROW = 'text-[10.5px] font-extrabold uppercase tracking-[.07em] text-axal-muted dark:text-gray-400';
 const SECTION = 'flex flex-col gap-1.5 border-t border-axal-hairline px-5 py-3.5 dark:border-gray-700';
-const LINK = 'inline-flex min-h-[44px] items-center break-all font-semibold text-axal-violet hover:text-axal-violet-deep sm:min-h-0 dark:text-violet-400 dark:hover:text-violet-300';
+const LINK = 'inline-flex min-h-[44px] items-center break-words font-semibold text-axal-violet hover:text-axal-violet-deep sm:min-h-0 dark:text-violet-400 dark:hover:text-violet-300';
 
 export default function CalendarBookingPreparation({ bookingId, founder, status }) {
   const [read, setRead] = useState({ status: 'loading' });
