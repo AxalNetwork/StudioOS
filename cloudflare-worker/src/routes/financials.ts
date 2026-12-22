@@ -707,7 +707,7 @@ async function financialsExport(env: Env, project: Project): Promise<ExportPacka
     description: {
       title: 'Financials',
       selection: `The saved financial model of ${project.name}`,
-      as_of: fm.updated_at ? `Model saved ${fm.updated_at} (UTC)` : 'The day the model was saved is not recorded',
+      as_of: fm.updated_at ? `Model saved ${fm.updated_at.slice(0, 16).replace('T', ' ')} UTC` : 'The day the model was saved is not recorded',
       file: { name: `${project.name.replace(/[^A-Za-z0-9._-]/g, '_')}_financials.csv`, format: 'CSV', encoding: 'UTF-8', media_type: CSV_MEDIA_TYPE },
       counts: [
         { label: 'Projection months', value: String(computed.months.length) }, { label: 'Drivers', value: String(drivers.length) },
