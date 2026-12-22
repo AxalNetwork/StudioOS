@@ -370,7 +370,7 @@ function walk(dir: string): string[] {
 
 test('privacy: no file under cloudflare-worker/src names a store table unless its name starts with researchSource or research_source_', () => {
   const tables = storeTables();
-  assert.equal(tables.length, 12, String(readFileSync(join(ROOT, MIGRATION), 'utf8').length));
+  assert.equal(tables.length, 14, String(readFileSync(join(ROOT, MIGRATION), 'utf8').length));
   const files = walk(join(ROOT, 'cloudflare-worker/src')).filter((p) => /\.(ts|js|mjs)$/.test(p)).map((p) => ({ path: relative(ROOT, p), text: readFileSync(p, 'utf8') }));
   assert.ok(files.some((f) => f.path.endsWith('routes/_registry.ts')), 'the generated registry is in the sweep');
   assert.deepEqual(tableLeaks(files, tables), []);
