@@ -69,7 +69,7 @@ async function mounted(Page, w, { url = '/x?project_id=3', phone = false, api = 
   const box = document.createElement('div'); document.body.appendChild(box);
   const root = createRoot(box);
   await act(async () => root.render(h(MemoryRouter, { initialEntries: [url] }, h(Page, { projectId: 3, search: '?project_id=3', api: full, statementsApi: { beside: log('beside', async () => ({ rows: [] })) } }))));
-  const flush = () => act(async () => { for (let i = 0; i < 8; i += 1) await new Promise((r) => setTimeout(r, 0)); });
+  const flush = () => act(async () => { for (let i = 0; i < 8; i += 1) await new Promise((r) => setImmediate(r)); });
   await flush();
   const walk = (n) => [n, ...(n.childNodes || []).flatMap(walk)];
   const text = (n) => (n?.nodeType === 3 ? n.textContent : n?.childNodes?.length ? n.childNodes.map(text).join('') : n?.textContent || '');
