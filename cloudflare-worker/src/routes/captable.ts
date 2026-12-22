@@ -176,12 +176,12 @@ function serialize(s: ScenarioRow, withResult = true): any {
 
 type AuthUser = AccessUser & { id: number; role: string };
 
-type ProjectRow = { id: number; founder_id: number | null; company_id?: number | null; name?: string | null } & AccessProject;
+type ProjectRow = { id: number; founder_id: number | null; company_id?: number | null } & AccessProject;
 type Ctx = Context<{ Bindings: Env }>;
 
 /** The project row as stored — no company narrowing. Only the gates below read this. */
 async function loadProjectRow(env: Env, projectId: number): Promise<ProjectRow | null> {
-  return env.DB.prepare('SELECT id, founder_id, company_id, name FROM projects WHERE id = ?')
+  return env.DB.prepare('SELECT id, founder_id, company_id FROM projects WHERE id = ?')
     .bind(projectId).first<ProjectRow>();
 }
 
@@ -1516,12 +1516,12 @@ async function prepareCapTableExport(c: Ctx, seal?: string): Promise<Prepared> {
   if (!Number.isSafeInteger(projectId) || projectId <= 0) return { refusal: refuse(c, 400, { code: 'invalid_project', message: 'Invalid project_id' }) };
   const lost = async () => (await sealBelongsTo(c.env, seal, 'cap_table', { userId: user.id, projectId })
     ? refuse(c, PREVIEW_REFUSALS.access_lost.status, PREVIEW_REFUSALS.access_lost) : null);
-  let project: ProjectRow;
-  try { project = await ventureFor(c, projectId, user); } catch (e) { return { refusal: (await lost()) ?? asJsonError(c, e) }; }
+  try { await ventureFor(c, projectId, user); } catch (e) { return { refusal: (await lost()) ?? asJsonError(c, e) }; }
   try {
     const access = await exportAccessNow(c, user, projectId);
     if (!access) return { refusal: (await lost()) ?? refuse(c, 403, EXPORT_NOT_SHARED) };
-    const pkg = await capTableExport(c.env, { id: projectId, name: project.name ?? null }, access);
+    const named = await c.env.DB.prepare('SELECT name FROM projects WHERE id = ?').bind(projectId).first<{ name: string | null }>();
+    const pkg = await capTableExport(c.env, { id: projectId, name: named?.name ?? null }, access);
     const after = await exportAccessNow(c, user, projectId);
     if (!after) return { refusal: refuse(c, PREVIEW_REFUSALS.access_lost.status, PREVIEW_REFUSALS.access_lost) };
     if (accessFacts(after) !== accessFacts(access)) return { refusal: refuse(c, PREVIEW_REFUSALS.access_changed.status, PREVIEW_REFUSALS.access_changed) };
