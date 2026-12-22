@@ -56,8 +56,8 @@ test('a prompt answered at once is not kept for the next action either', async (
 test('two actions refused together still share one prompt', async () => {
   const asked = prompt();
   const both = Promise.all([act(), act()]);
-  while (sent < 2 || !asked.length) await new Promise((r) => setTimeout(r, 0));
-  await new Promise((r) => setTimeout(r, 20));
+  for (let turn = 0; turn < 50; turn += 1) await new Promise((r) => { setImmediate(r); });
+  assert.equal(sent, 2, 'both were refused before the prompt is answered');
   assert.equal(asked.length, 1);
   confirm(asked[0]);
   assert.deepEqual(await both, [{ ok: true }, { ok: true }]);
