@@ -105,20 +105,35 @@ jobs:
           SMOKE_HEALTH_DETAIL_TOKEN: ${{ secrets.HEALTH_DETAIL_TOKEN }}
           SMOKE_BUILD_DIR: ${{ (github.event.inputs.hosts == '' || github.event.inputs.hosts == 'https://axal.vc https://app.axal.vc') && steps.retention.outputs.cache-matched-key != '' && 'docs' || '' }}
           SMOKE_PREVIOUS_BUILD: ${{ (github.event.inputs.hosts == '' || github.event.inputs.hosts == 'https://axal.vc https://app.axal.vc') && format('{0}/spa-smoke-previous.json', runner.temp) || '' }}
+          # D10488: on the default hosts an unchecked previous build ends the run incomplete (exit 3), not green.
+          SMOKE_REQUIRE_PREVIOUS: ${{ (github.event.inputs.hosts == '' || github.event.inputs.hosts == 'https://axal.vc https://app.axal.vc') && '1' || '' }}
           SKIP_LIVE_SMOKE: '0'
         run: node scripts/check-spa-live.mjs
       # D755 (#1987): the public plans-and-packs read and /plans-and-pricing,
       # read-only (no sign-in, no purchase, no Stripe). A warning step: a red
       # here never fails the smoke, and a route not deployed yet only warns.
       - name: AI credits live check (warning)
+        id: ai_credits
         continue-on-error: true
+        shell: bash
         env:
           SMOKE_HOSTS: ${{ github.event.inputs.hosts }}
-        run: node scripts/check-ai-credits-live.mjs
+        run: node scripts/check-ai-credits-live.mjs 2>&1 | tee "$RUNNER_TEMP/optional-ai-credits.log"
       # D8512 (#8512): the Stripe webhook's reconciliation line, read only (no
       # charge, no test event, no setting). A warning step: it always exits 0
       # and prints the state, or "not read" while the smoke holds no read
       # credential; failing a release on it waits for the owner (#8512).
       - name: Stripe reconciliation (warning)
+        id: stripe
         continue-on-error: true
-        run: node scripts/check-stripe-reconciliation.mjs
+        shell: bash
+        run: node scripts/check-stripe-reconciliation.mjs 2>&1 | tee "$RUNNER_TEMP/optional-stripe.log"
+      # D10488: each warning step as verified, unavailable or failed in the run summary. Always exits 0.
+      - name: Summarise the optional checks
+        if: always()
+        env:
+          AI_CREDITS_OUTCOME: ${{ steps.ai_credits.outcome }}
+          AI_CREDITS_LOG: ${{ runner.temp }}/optional-ai-credits.log
+          STRIPE_OUTCOME: ${{ steps.stripe.outcome }}
+          STRIPE_LOG: ${{ runner.temp }}/optional-stripe.log
+        run: node scripts/summarize-optional-checks.mjs
