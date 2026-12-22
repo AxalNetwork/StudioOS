@@ -122,6 +122,8 @@ async function getAll(reader, path, field) {
     const body = await getOk(reader, `${path}${join}per_page=${PER_PAGE}&page=${page}`);
     const items = field ? body?.[field] : body;
     if (!Array.isArray(items)) throw new SectionUnreadable(path, 'an unexpected body');
+    // A null entry hides a real one: dropping it could report that one as "absent", so the list is unreadable (#8754).
+    if (items.some(item => item === null || typeof item !== 'object')) throw new SectionUnreadable(path, 'a list with an empty entry');
     out.push(...items);
     if (items.length < PER_PAGE) return out;
   }
