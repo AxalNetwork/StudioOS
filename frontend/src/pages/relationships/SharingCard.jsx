@@ -43,7 +43,7 @@ export default function SharingCard({ testId = 'relationships-sharing' }) {
     setBusy(team.key); setError(null);
     try {
       const data = await relationshipsApi.setTeamSharing(team.key, share);
-      setRead({ status: 'ok', data: data?.teams ? data : { ...read.data, teams: (read.data?.teams || []).map((t) => (t.key === team.key ? { ...t, shared: share } : t)) } });
+      setRead({ status: 'ok', data: data?.teams ? data : { ...read.data, teams: (read.data?.teams || []).map((t) => (t.key === team.key ? { ...t, shared: share, agents: share } : t)) } });
       setJustOff(share ? null : team.key);
     } catch (e) { setError(e?.message || 'That could not be saved. Nothing changed.'); reportError('relationships:set-sharing', e); }
     finally { setBusy(null); setConfirm(null); }

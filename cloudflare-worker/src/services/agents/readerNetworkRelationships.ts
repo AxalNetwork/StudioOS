@@ -1,6 +1,6 @@
 /**
  * D10408 (#10408) — the `network.relationships` reader: the relationships a venture's team has chosen to share with
- * that team, for an agent's run about that venture. It adds no visibility rule. The rows come from
+ * that team, for an agent's run about that venture. It adds one rule, narrower: the member was told that agents are included. The rows come from
  * `relationships.ts` `sharedWithTeam`, which reads only the `shared_relationships` projection through D1356's joined
  * statement, as the agent's sponsor: the sponsor is on the project's team, the owning member is on it too, and that
  * member's share with it is effective now.

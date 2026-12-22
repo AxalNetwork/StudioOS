@@ -54,28 +54,36 @@ export async function myTeams(env: Env, user: User) {
   const rows = (await env.DB.prepare(
     `SELECT tm.team_key, MIN(tm.team_kind) AS team_kind, MIN(tm.team_label) AS team_label,
             (SELECT rs.granted_at IS NOT NULL AND rs.withdrawn_at IS NULL FROM relationship_shares rs WHERE rs.user_id = tm.user_id AND rs.team_key = tm.team_key) AS own,
-            (SELECT rs.granted_at IS NOT NULL AND rs.withdrawn_at IS NULL FROM relationship_shares rs WHERE rs.user_id = tm.user_id AND rs.team_key = '*') AS everyone
+            (SELECT rs.granted_at IS NOT NULL AND rs.withdrawn_at IS NULL FROM relationship_shares rs WHERE rs.user_id = tm.user_id AND rs.team_key = '*') AS everyone,
+            EXISTS (SELECT 1 FROM relationship_shares rs WHERE rs.user_id = tm.user_id AND rs.team_key IN (tm.team_key, '*') AND rs.agents_from IS NOT NULL AND rs.withdrawn_at IS NULL) AS agents
        FROM team_memberships tm WHERE tm.user_id = ? GROUP BY tm.team_key ORDER BY tm.team_key`,
-  ).bind(user.id).all<{ team_key: string; team_kind: string; team_label: string; own: number | null; everyone: number | null }>()).results || [];
+  ).bind(user.id).all<{ team_key: string; team_kind: string; team_label: string; own: number | null; everyone: number | null; agents: number }>()).results || [];
   const optedIn = !!rows[0]?.everyone || !!(await env.DB.prepare("SELECT 1 FROM relationship_shares WHERE user_id = ? AND team_key = '*' AND granted_at IS NOT NULL AND withdrawn_at IS NULL").bind(user.id).first());
   return {
     opted_in: optedIn,
-    teams: rows.map((r) => ({ key: r.team_key, kind: r.team_kind, label: r.team_label, shared: r.own === 1 || (r.own === null && optedIn) })),
+    // D10408: `agents` is whether the team's agents are covered too: only by a share made after the member was told.
+    teams: rows.map((r) => {
+      const shared = r.own === 1 || (r.own === null && optedIn);
+      return { key: r.team_key, kind: r.team_kind, label: r.team_label, shared, agents: shared && !!r.agents };
+    }),
   };
 }
 
-/** Turns sharing on or off, for every team (`'*'`) or one team the member belongs to. */
-export async function setShare(env: Env, user: User, teamKey: string, share: boolean) {
+/**
+ * Turns sharing on or off, for every team (`'*'`) or one team the member belongs to. `agentsTold` (D10408): the page they
+ * used says a venture team includes its AI agents. Without it the share covers people only.
+ */
+export async function setShare(env: Env, user: User, teamKey: string, share: boolean, agentsTold = false) {
   if (!TEAM_KEY.test(teamKey)) throw new RelationshipRefusal(404, 'not_found', NOT_FOUND);
   if (teamKey !== '*' && !await env.DB.prepare('SELECT 1 FROM team_memberships WHERE user_id = ? AND team_key = ?').bind(user.id, teamKey).first()) {
     throw new RelationshipRefusal(404, 'not_found', NOT_FOUND);
   }
   const at = now();
   await env.DB.prepare(
-    `INSERT INTO relationship_shares (user_id, team_key, granted_at, withdrawn_at, updated_at) VALUES (?, ?, ?, ?, ?)
+    `INSERT INTO relationship_shares (user_id, team_key, granted_at, withdrawn_at, updated_at, agents_from) VALUES (?, ?, ?, ?, ?, ?)
      ON CONFLICT (user_id, team_key) DO UPDATE SET granted_at = CASE WHEN excluded.withdrawn_at IS NULL THEN excluded.granted_at ELSE granted_at END,
-       withdrawn_at = excluded.withdrawn_at, updated_at = excluded.updated_at`,
-  ).bind(user.id, teamKey, share ? at : null, share ? null : at, at).run();
+       withdrawn_at = excluded.withdrawn_at, updated_at = excluded.updated_at, agents_from = excluded.agents_from`,
+  ).bind(user.id, teamKey, share ? at : null, share ? null : at, at, share && agentsTold ? at : null).run();
   await audit(env, user.id, user.id, 'share', `${share ? 'grant' : 'withdraw'}:${teamKey}`);
   return myTeams(env, user);
 }
@@ -176,7 +184,8 @@ export async function whoKnows(env: Env, user: User, q: WhoKnowsQuery) {
 
 type TeamKnown = Pick<Known, 'contact_id' | 'teammate_name' | 'name' | 'company' | 'title' | 'connected_on' | 'source'> & { total: number };
 
-// D10408: the same access rule for one team, bound by its key. A member's own rows are in it on the same terms as a
+// D10408: the same access rule for one team, bound by its key, and narrower: only a share the member made after being
+// told that agents are included (`agents_from`). A member's own rows are in it on the same terms as a
 // teammate's (their share with that team is effective now), so an agent never reads what its sponsor has not shared.
 const BY_TEAM = `SELECT sr.contact_id, u.name AS teammate_name, sr.name, sr.company, sr.title, sr.connected_on, sr.source, COUNT(*) OVER () AS total
   FROM team_memberships mine
@@ -184,8 +193,8 @@ const BY_TEAM = `SELECT sr.contact_id, u.name AS teammate_name, sr.name, sr.comp
   JOIN shared_relationships sr ON sr.owner_user_id = theirs.user_id
   JOIN users u ON u.id = theirs.user_id
  WHERE mine.user_id = ? AND mine.team_key = ?
-   AND (EXISTS (SELECT 1 FROM relationship_shares rs WHERE rs.user_id = theirs.user_id AND rs.team_key = mine.team_key AND rs.granted_at IS NOT NULL AND rs.withdrawn_at IS NULL)
-        OR (EXISTS (SELECT 1 FROM relationship_shares rs WHERE rs.user_id = theirs.user_id AND rs.team_key = '*' AND rs.granted_at IS NOT NULL AND rs.withdrawn_at IS NULL)
+   AND (EXISTS (SELECT 1 FROM relationship_shares rs WHERE rs.user_id = theirs.user_id AND rs.team_key = mine.team_key AND rs.agents_from IS NOT NULL AND rs.withdrawn_at IS NULL)
+        OR (EXISTS (SELECT 1 FROM relationship_shares rs WHERE rs.user_id = theirs.user_id AND rs.team_key = '*' AND rs.agents_from IS NOT NULL AND rs.withdrawn_at IS NULL)
             AND NOT EXISTS (SELECT 1 FROM relationship_shares rs WHERE rs.user_id = theirs.user_id AND rs.team_key = mine.team_key AND rs.withdrawn_at IS NOT NULL)))
  ORDER BY sr.name, sr.contact_id LIMIT ?`;
 

@@ -8,6 +8,7 @@ import test, { after } from 'node:test';
 import assert from 'node:assert/strict';
 import { isWithheld, READ_MAX, readOne, type ReadContext } from '../src/services/agents/reads.ts';
 import { RELATIONSHIP_LIMIT } from '../src/services/agents/readerNetworkRelationships.ts';
+import { setShare, whoKnows } from '../src/services/relationships.ts';
 import { d1Over } from './_d1_sqlite.mjs';
 import { migratedDatabase, removeMigratedDatabases } from './_storage_schema.ts';
 
@@ -36,10 +37,10 @@ function fixture() {
   src.run(2, 21, 'linkedin_csv'); src.run(2, 23, 'linkedin_api'); src.run(4, 41, 'csv');
   db.prepare("INSERT INTO network_contact_notes(uid, owner_user_id, contact_id, body) VALUES ('synthetic-note', 2, 21, 'Synthetic side note')").run();
   const env: any = { DB: d1Over(db) };
-  const share = (user: number, team: string, on = true) => db.prepare(
-    `INSERT INTO relationship_shares(user_id, team_key, granted_at, withdrawn_at) VALUES (?, ?, '2026-12-01', ?)
-     ON CONFLICT (user_id, team_key) DO UPDATE SET withdrawn_at = excluded.withdrawn_at`,
-  ).run(user, team, on ? null : '2026-12-02');
+  const share = (user: number, team: string, on = true, told = true) => db.prepare(
+    `INSERT INTO relationship_shares(user_id, team_key, granted_at, withdrawn_at, agents_from) VALUES (?, ?, '2026-12-01', ?, ?)
+     ON CONFLICT (user_id, team_key) DO UPDATE SET withdrawn_at = excluded.withdrawn_at, agents_from = excluded.agents_from`,
+  ).run(user, team, on ? null : '2026-12-02', on && told ? '2026-12-01' : null);
   const ctx = (sponsor = 4, projectId: number | null = 1, runUid: string | null = RUN): ReadContext => ({
     scope: (projectId ? { kind: 'project', id: projectId } : { kind: 'company', id: 9 }) as any, agent: { id: 70, sponsor_user_id: sponsor } as any, projectId, runUid,
   });
@@ -164,5 +165,34 @@ test('an account name that is an email is not shown, and a read outside a run na
     const r = await f.read(4, 1, null);
     assert.deepEqual(r.data.records.map((x: any) => x.shared_by), [null, null]);
     assert.equal(f.audits()[0].subject, 'agent_read:agent:70:project:1:2');
+  } finally { f.close(); }
+});
+
+test('a share made before the member was told about agents is read by teammates and never by an agent', async () => {
+  const f = fixture();
+  try {
+    const user = (id: number) => ({ id }) as any;
+    const team = async () => (await setShare(f.env, user(2), 'project:3', false)).teams.find((t) => t.key === 'project:1');
+    for (const key of ['project:1', '*']) {
+      f.share(2, key, true, false); // how every row stands when the column is added
+      assert.deepEqual(refs(await f.read()), [], `${key}: an agent reads an earlier share`);
+      assert.equal((await whoKnows(f.env, user(4), { kind: 'company', value: 'Acme' })).people.length, 1, `${key}: teammates still read it`);
+      assert.deepEqual([(await team())?.shared, (await team())?.agents], [true, false]);
+      // Off and on again from the card that says it.
+      await setShare(f.env, user(2), key, false);
+      assert.equal((await team())?.agents, false);
+      await setShare(f.env, user(2), key, true, true);
+      assert.deepEqual(refs(await f.read()), ['relationship:21', 'relationship:22'], key);
+      assert.deepEqual([(await team())?.shared, (await team())?.agents], [true, true]);
+      // On again from a page that does not say it: people only.
+      await setShare(f.env, user(2), key, true);
+      assert.deepEqual(refs(await f.read()), [], `${key}: turned on without being told`);
+      f.db.prepare('DELETE FROM relationship_shares').run();
+    }
+    // Told for every team, then withdrawn from this one.
+    await setShare(f.env, user(2), '*', true, true);
+    await setShare(f.env, user(2), 'project:1', false);
+    assert.deepEqual([(await team())?.shared, (await team())?.agents], [false, false]);
+    assert.deepEqual(refs(await f.read()), []);
   } finally { f.close(); }
 });
