@@ -91,9 +91,9 @@ function getCsrfHeader(method) {
 let _stepUpInFlight = null;
 function requestStepUp(ttlMinutes) {
   if (_stepUpInFlight) return _stepUpInFlight;
-  let settled = false;
-  const prompt = new Promise((resolve, reject) => {
-    if (typeof window === 'undefined') { settled = true; reject(new Error('step_up_unavailable')); return; }
+  _stepUpInFlight = new Promise((resolve, reject) => {
+    if (typeof window === 'undefined') { reject(new Error('step_up_unavailable')); return; }
+    let settled = false;
     const done = (ok) => {
       if (settled) return;
       settled = true;
@@ -104,10 +104,7 @@ function requestStepUp(ttlMinutes) {
     window.dispatchEvent(new CustomEvent('studioos:step_up_required', { detail }));
     if (!detail.ack) done(false); // no modal listening — surface the original 403
   });
-  // #10717: `done` can run before this line. Keep only a prompt still waiting for its answer, or one
-  // missed prompt would refuse every later action until the page reloads.
-  _stepUpInFlight = settled ? null : prompt;
-  return prompt;
+  return _stepUpInFlight;
 }
 
 // Task #8 — the catch-all 404 page marks itself as a no-auth-redirect surface
