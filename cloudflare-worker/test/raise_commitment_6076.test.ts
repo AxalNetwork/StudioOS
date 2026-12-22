@@ -104,6 +104,8 @@ test('each status asks for what backs it, and a refused save writes nothing', as
     assert.equal(JSON.stringify(f.row(2)), before, `${why} wrote something`);
   }
   assert.equal((await save(f, 1, set())).status, 400, 'an investor at Meeting has no commitment');
+  assert.equal((await save(f, 1, set({ commit_status: null }))).status, 400, 'nor one with no status');
+  assert.equal(f.row(1).commitment_revision, 0);
   assert.equal((await save(f, 5, set())).status, 404, 'another venture’s investor');
   assert.equal((await save(f, 2, set(), 2)).status >= 403, true, 'another founder');
   assert.equal(f.row(5).commitment_revision, 0);
@@ -130,6 +132,7 @@ test('a save made over someone else’s change is a 409 and writes nothing, befo
   assert.deepEqual([stale.status, stale.body.error, stale.body.current_revision], [409, 'changed_since_open', f.token(4)]);
   assert.ok(/latest/i.test(stale.body.message), stale.body.message);
   assert.deepEqual([f.row(4).commitment_minor, f.row(4).commitment_revision], [100, 1]);
+  assert.equal((await save(f, 4, set({ commit_status: 'signed', expected_commitment: opened }))).status, 409, 'a stale card is said first, before a missing document');
 
   // A status written elsewhere (Mercury, a call) changes the token with no commitment saved.
   const was = f.token(2);

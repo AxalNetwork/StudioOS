@@ -225,7 +225,7 @@ test('D6076: a line that stands on the indicative check says so, its document is
   assert.deepEqual(rows.map((r) => Boolean(r.amount_note)), [true, false, false, false, false]);
   assert.match(rows[0].amount_note, /indicative check/i);
   assert.equal(rows[0].document, null);
-  assert.deepEqual(rows.slice(1, 4).map((r) => /^Signed document in/.test(r.document) ? 'attached' : /could not be read/.test(r.document) ? 'unreadable' : 'gone'), ['attached', 'gone', 'unreadable']);
+  assert.deepEqual(rows.slice(1, 4).map((r) => /^Signed document in/.test(r.document) ? 'attached' : /could not be read/.test(r.document) ? 'unreadable' : /no longer in the data room/.test(r.document) ? 'gone' : r.document), ['attached', 'gone', 'unreadable']);
   assert.deepEqual([commitmentBar(COMMITMENTS).fromCheck], [0]);
   const b = commitmentBar({ ...COMMITMENTS, totals: { ...COMMITMENTS.totals, counted_from_check: 2, counted_from_check_cents: 25000000 } });
   assert.deepEqual([b.fromCheck, b.fromCheckText], [2, '$250,000']);
