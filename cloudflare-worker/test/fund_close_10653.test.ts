@@ -299,8 +299,9 @@ test('an LP reads only its own allocation, and nothing it reads carries a fund t
 });
 
 test('an LP of one rehearsal is told nothing about a fund it holds no part of', async () => {
-  const w = await prepare(world()); const res = await w.request(`/${OTHER_FUND}/periods/${PERIOD}`, LP_A);
-  assert.equal(res.status, 404); assert.notEqual(res.body.error, 'lp_checklist_denied');
+  const w = await prepare(world()); const ask = async (fund: number) => { const r = await w.request(`/${fund}/periods/${PERIOD}`, LP_A); return [r.status, r.body.error]; };
+  const other = await ask(OTHER_FUND); assert.notEqual(other[1], 'lp_checklist_denied'); assert.ok(Number(other[0]) >= 400);
+  assert.deepEqual(other, await ask(9999), 'the same answer as a fund that does not exist');
 });
 
 test('each LP reads its own issued statement, never the one filed before it', async () => {
