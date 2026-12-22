@@ -10,8 +10,7 @@
  *   revision 0     nobody has recorded a commitment on this row. The figure is the check, as every reader took it
  *                  before D6076, and `basis` says so, so no surface calls it a commitment the founder typed.
  *
- * The second rule keeps a founder's round total where it was; whether those rows should go on counting is an owner
- * question on #6076.
+ * The second rule keeps a founder's round total where it was. The owner chose it on #6076 (option A, 2026-12-22).
  */
 import { exponentOf } from '../../../frontend/src/lib/money.js';
 
