@@ -206,6 +206,23 @@ test('hidden projects stay out of the task figures', async () => {
   } finally { w.close(); }
 });
 
+test('the linked counts read the same proposals as the decided ones: hidden projects and older rows stay out', async () => {
+  const w = world();
+  try {
+    const company = { kind: 'company' as const, id: COMPANY, name: 'Acme' } as any;
+    w.agent(60, 'cfo', { scope: 'company' });
+    for (let i = 0; i < 10; i += 1) { w.task(520 + i, 60, { scope: 'company' }); setTask(w, 520 + i, 'done'); proposal(w, 60, 'accepted', { task: 520 + i }); }
+    // Accepted and then taken back, in a project that can be hidden: one by its task, one by its run.
+    w.task(540, 60, { scope: 'company', contextProject: PROJECT }); setTask(w, 540, 'open'); proposal(w, 60, 'accepted', { task: 540 }); reopen(w, 540);
+    w.task(541, 60, { scope: 'company' }); setTask(w, 541, 'open'); proposal(w, 60, 'accepted', { run: run(w, 60, 541, 1, 'done', { context: PROJECT }) }); reopen(w, 541);
+    // Made before the window: no link, so it would show as unlinked.
+    proposal(w, 60, 'accepted', { at: '2030-01-05 09:00:00' });
+    const read = async (hidden: number[]) => { const r = (await evaluateScope(w.env, company, 30, NOW, hidden)).roles.find((x) => x.role_key === 'cfo')!; return [r.accepted_unchanged.rate, r.accepted_unchanged.n, r.unlinked_proposals]; };
+    assert.deepEqual(await read([]), [0.833, 12, 0]);
+    assert.deepEqual(await read([PROJECT]), [1, 10, 0]);
+  } finally { w.close(); }
+});
+
 test('a late decision changes the next reading; nothing stores the first, and each says when it was taken', async () => {
   const w = world();
   try {

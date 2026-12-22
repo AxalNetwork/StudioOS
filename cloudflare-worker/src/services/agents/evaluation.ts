@@ -375,6 +375,7 @@ export async function evaluateScope(env: Env, s: Scope, days: EvaluationDays, no
 
   // D10410. A proposal's task is the one its recorded links name; NULL when there is none, or they name two.
   // Every writer that takes a task out of done writes a `status` event (`tasks.ts`, `workBoard.ts`); the run loop never does.
+  // `proposalsWhere` is written out here, not interpolated, so the index check (#4568) can plan the statement. Keep them the same.
   type LCount = { role_key: string; unlinked: number; undone: number };
   const linkCounts = (await env.DB.prepare(
     `SELECT role_key, SUM(CASE WHEN task IS NULL THEN 1 ELSE 0 END) AS unlinked,
@@ -383,7 +384,12 @@ export async function evaluateScope(env: Env, s: Scope, days: EvaluationDays, no
                        AND datetime(e.created_at) >= datetime(decided_at)) THEN 1 ELSE 0 END) AS undone
        FROM (SELECT a.role_key, p.status, p.decided_at, (SELECT CASE WHEN p.task_id IS NOT NULL AND lr.task_id IS NOT NULL AND lr.task_id <> p.task_id THEN NULL
                             WHEN p.task_id IS NOT NULL THEN p.task_id ELSE lr.task_id END
-                       FROM (SELECT 1) LEFT JOIN agent_task_runs lr ON substr(p.run_key, 1, 6) = 'agent:' AND lr.uid = substr(p.run_key, 7)) AS task ${proposalsWhere})
+                       FROM (SELECT 1) LEFT JOIN agent_task_runs lr ON substr(p.run_key, 1, 6) = 'agent:' AND lr.uid = substr(p.run_key, 7)) AS task
+              FROM ai_rail_proposals p JOIN team_agents a ON a.id = p.agent_id
+             WHERE a.scope_kind = ? AND (CASE a.scope_kind WHEN 'company' THEN a.company_id ELSE a.project_id END) = ? AND p.created_at >= ?
+               AND NOT EXISTS (SELECT 1 FROM scope_tasks t JOIN json_each(?) j ON j.value = t.context_project_id WHERE t.id = p.task_id)
+               AND NOT EXISTS (SELECT 1 FROM agent_task_runs r JOIN json_each(?) j ON j.value = r.context_project_id
+                                WHERE substr(p.run_key, 1, 6) = 'agent:' AND r.uid = substr(p.run_key, 7)))
       GROUP BY role_key`,
   ).bind(...where).all<LCount>()).results ?? [];
   // The role's tasks: given to its agent and made in the window, or run by its agent in the window. One row per role
