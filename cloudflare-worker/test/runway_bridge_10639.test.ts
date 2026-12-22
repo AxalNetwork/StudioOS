@@ -277,6 +277,23 @@ test('two people saving at once take two numbers and neither save is lost', asyn
   assert.equal((db.prepare("SELECT COUNT(*) AS n FROM activity_logs WHERE action = 'runway_revision_saved'").get() as any).n, 4);
 });
 
+test('a save that lands while another is being written is not undone by what the other carried forward', async () => {
+  const { db, env } = await world();
+  await saveRevision(env, FAY, { entity: INC, assumptions: A }, TODAY);
+  const batch = env.DB.batch.bind(env.DB);
+  let between = true;
+  // The second save has read r1 and is about to write; a first one saves r2 with a new burn at that moment.
+  env.DB.batch = async (q: any) => {
+    if (between) { between = false; await saveRevision(env, FAY, { entity: INC, assumptions: { ...A, recurring_burn_minor: 777 } }, TODAY); }
+    return batch(q);
+  };
+  const late = await saveRevision(env, FAY, { entity: INC, scenarios: S }, TODAY);
+  assert.equal(late.revision, 3);
+  const bodies = (db.prepare('SELECT body_json FROM runway_revisions ORDER BY revision').all() as any[]).map((r) => JSON.parse(r.body_json));
+  assert.deepEqual(bodies.map((b) => b.assumptions.recurring_burn_minor), [15200000, 777, 777], 'r3 carries r2, not r1');
+  assert.equal(bodies[2].scenarios.hires.length, 1);
+});
+
 // ───────────────────────────────────────────────────────────── the board pack
 
 const ACCOUNTING = ['financial_statement_snapshots', 'financial_statement_lines', 'financial_statement_pins', 'mercury_raise_facts', 'metrics_snapshots', 'integrations', 'compliance_events', 'runway_restrictions', 'runway_revisions'];
