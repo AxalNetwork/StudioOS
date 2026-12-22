@@ -246,9 +246,10 @@ test('an Investor-level advisor: withheld holders are counted and nothing in any
   assert.equal((await download(f, ADVISOR, p.body.preview)).status, 200, 'the seal says nothing about a withheld holding');
 });
 
-test('the levels: full exports all, Summary, Own position, None and a revoked grant export nothing, an ungranted advisor keeps the read gate', async () => {
+test('the levels: full exports all, Summary, Own position, None and a revoked grant export nothing, nor does an advisor nobody set a level for', async () => {
   const f = fixture();
-  assert.equal((await preview(f, ADVISOR)).body.withheld.count, 0, 'D1020: an accepted advisor nobody set a level for');
+  for (const path of [`${CAP}/export/preview`, `${CAP}/export.csv`, '/captable/record/10/export.csv']) refused(await call(f, ADVISOR, path), 403, 'export_not_shared');
+  assert.equal((await call(f, ADVISOR, '/captable/record/10')).body.capabilities.export, false, 'no level set: the page still reads, and draws no live Export');
   grant(f, ADVISOR, 'full');
   assert.equal((await preview(f, ADVISOR)).body.withheld.count, 0);
   for (const level of ['summary', 'own_position', 'none']) {
@@ -257,11 +258,15 @@ test('the levels: full exports all, Summary, Own position, None and a revoked gr
     refused(await call(f, ADVISOR, `${CAP}/export.csv`), 403, 'export_not_shared');
     refused(await call(f, ADVISOR, '/captable/record/10/export.csv'), 403, 'export_not_shared');
   }
+  // A revoked Full is no level at all.
+  grant(f, ADVISOR, 'full');
   revoke(f, ADVISOR);
   refused(await preview(f, ADVISOR), 403, 'export_not_shared');
   const record = await call(f, ADVISOR, '/captable/record/10');
   assert.equal(record.body.capabilities.export, false, 'the page is told, so it draws no live Export');
   assert.equal((await call(f, FOUNDER, '/captable/record/10')).body.capabilities.export, true);
+  grant(f, ADVISOR_TWO, 'full');
+  refused(await preview(f, ADVISOR), 403, 'export_not_shared');
   assert.equal((await preview(f, ADVISOR_TWO)).status, 200, "one advisor's level never touches another's");
   grant(f, ADVISOR, 'investor');
   refused(await call(f, ADVISOR, '/captable/record/10/export.csv'), 403, 'export_not_shared');
@@ -273,6 +278,7 @@ test('access removed after the preview: refused at download, with no file and no
   const a = (await preview(f, ADVISOR)).body.preview;
   revoke(f, ADVISOR);
   refused(await download(f, ADVISOR, a), 403, 'export_access_lost');
+  grant(f, ADVISOR_TWO, 'full');
   const b = (await preview(f, ADVISOR_TWO)).body.preview;
   f.db.exec('DELETE FROM project_members WHERE user_id = 8');
   refused(await download(f, ADVISOR_TWO, b), 403, 'export_access_lost');
@@ -289,6 +295,8 @@ test('access narrowed after the preview: refused, then a fresh preview shows les
   const edit = await preview(f, COFOUNDER);
   assert.ok(edit.body.columns.some((c: any) => c.name === 'Email'));
   f.db.exec("UPDATE project_members SET role = 'advisor' WHERE user_id = 5");
+  refused(await download(f, COFOUNDER, edit.body.preview), 403, 'export_access_lost'); // an advisor with no level yet
+  grant(f, COFOUNDER, 'full');
   refused(await download(f, COFOUNDER, edit.body.preview), 409, 'export_access_changed');
   const view = await preview(f, COFOUNDER);
   assert.ok(!view.body.columns.some((c: any) => c.name === 'Email'));
