@@ -3,9 +3,13 @@
  * the statements D5833 stores. Pure: no database, no clock (`today` is given).
  *
  *   opening   the balance sheet's own cash total at the end of the month before
- *   collections, outflows   the profit and loss's own income and expense totals
- *             for exactly that calendar month, on a CASH basis. On an accrual
- *             basis income holds unpaid invoices, so it is not read here.
+ *   collections   the profit and loss's own income total for exactly that
+ *             calendar month, on a CASH basis. On an accrual basis income
+ *             holds unpaid invoices, so it is not read here.
+ *   outflows   that income total less the same statement's net income: every
+ *             cost it records. Its expense total alone leaves out cost of
+ *             sales. Income listed apart from the income total is netted off
+ *             here. Without a net income, the expense total.
  *   closing   the balance sheet's own cash total at the end of the month
  *   restricted   what the founder marked restricted by that day (never inferred)
  *
@@ -95,6 +99,20 @@ function flowIn(statements: Statement[], m: string, kind: 'revenue_total' | 'exp
   return none('missing', `No profit and loss for ${month(m)}.`);
 }
 
+/** Every cost one cash-basis month records: income less net income, two totals of one statement. */
+function outflowsIn(statements: Statement[], m: string): BridgeLine {
+  const listed = flowIn(statements, m, 'expense_total');
+  const cash = statements.find((s) => s.report === 'profit_and_loss' && calendarMonth(s.requested) === m && s.basis === 'cash');
+  if (!cash || cash.period_mismatch) return listed;
+  const what = `outflows in ${month(m)}`;
+  const income = total(cash, 'revenue_total', what), net = total(cash, 'net_income', what);
+  if (income.state !== 'recorded' || net.state !== 'recorded') return listed;
+  const amount = income.amount_minor! - net.amount_minor!;
+  // Below zero, other income exceeds every cost: that is not a payment, so the listed total stands and the check says what is left.
+  if (!Number.isSafeInteger(amount) || amount < 0 || amount === listed.amount_minor) return listed;
+  return { ...income, amount_minor: amount, source: { ...net.source!, label: `${income.source!.label} less ${net.source!.label}` } };
+}
+
 /** What was marked restricted and not yet released at the end of `day`. */
 export function restrictedOn(marks: Restriction[], day: string): Restriction[] {
   return marks.filter((m) => m.effective_on <= day && !(m.released_on && m.released_on <= day));
@@ -105,7 +123,7 @@ function periodOf(statements: Statement[], marks: Restriction[], m: string): Bri
   const opening = balanceOn(statements, monthEnd(addMonths(m, -1)));
   const closing = balanceOn(statements, asOf);
   const collections = flowIn(statements, m, 'revenue_total');
-  const outflows = flowIn(statements, m, 'expense_total');
+  const outflows = outflowsIn(statements, m);
   const lines = [opening, collections, outflows, closing];
   const held = restrictedOn(marks, asOf);
   const restricted = held.reduce((a, r) => a + r.amount_minor, 0);

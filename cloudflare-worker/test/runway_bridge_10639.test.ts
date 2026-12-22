@@ -120,6 +120,25 @@ test('a period that does not reconcile returns the difference, unresolved, and n
   assert.deepEqual([v.runway.state, v.runway.read, v.runway.cash_out_on, v.commitments.state, v.comparison.state], ['unresolved', null, null, 'unresolved', 'unresolved']);
 });
 
+test('outflows are every cost the statement records: cost of sales is in them, and nothing is plugged', async () => {
+  const net = (amount: unknown) => ({ source_key: 'group:NetIncome', label: 'Net Income', section: null, kind: 'net_income', amount });
+  const nov = (income: unknown, expenses: unknown, n: unknown) => { const x = pl('2026-11', { income, expenses }); x.lines.push(net(n)); return x; };
+  const last = async (x: any) => (await books((await world([...RECONCILED.slice(0, 5), x, RECONCILED[6]])).env)).periods[2];
+  // 152,000 of costs: 112,000 of expenses and 40,000 of cost of sales, which the expense total leaves out.
+  const cogs = await last(nov('67000.00', '112000.00', '-85000.00'));
+  assert.deepEqual([cogs.state, cogs.outflows.amount_minor, cogs.difference_minor, cogs.net_burn_minor], ['resolved', 15200000, 0, 8500000]);
+  assert.equal(cogs.outflows.source!.label, 'Total Income less Net Income');
+  const same = await last(nov('67000.00', '152000.00', '-85000.00'));
+  assert.equal(same.outflows.source!.label, 'Total Expenses', 'the listed total stands when it is the whole cost');
+  // Net income never forces a match: 5,000 the books do not explain is still shown.
+  const off = await last(nov('67000.00', '112000.00', '-80000.00'));
+  assert.deepEqual([off.state, off.difference_minor, off.net_burn_minor], ['unresolved', -500000, null]);
+  const unread = await last(nov('67000.00', '112000.00', 'n/a'));
+  assert.deepEqual([unread.state, unread.outflows.amount_minor, unread.difference_minor], ['unresolved', 11200000, -4000000], 'an unreadable net income is not used');
+  const other = await last(nov('67000.00', '1000.00', '90000.00'));
+  assert.deepEqual([other.state, other.outflows.amount_minor], ['unresolved', 100000], 'never an outflow below zero');
+});
+
 test('restricted funds leave cash available; a release is dated; an accrual month and an unreadable line are not used', async () => {
   const { env } = await world([...RECONCILED.slice(0, 5), pl('2026-11', { basis: 'accrual', income: '67000.00', expenses: '152000.00' }), RECONCILED[6]]);
   assert.match((await books(env)).periods[2].reason!, /not on a cash basis/);
