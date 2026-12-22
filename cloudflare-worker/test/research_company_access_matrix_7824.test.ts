@@ -23,6 +23,7 @@ import projects from '../src/routes/research_projects.ts';
 import competitorPrices from '../src/routes/competitor_prices.ts';
 import attachments from '../src/routes/research_project_attachments.ts';
 import cycleValidate from '../src/routes/cycle_validate.ts';
+import partnershipProspects from '../src/routes/research_partnership_prospects.ts';
 import companySummary from '../src/routes/research_company_summary.ts';
 import { specFor } from '../src/services/records/index.ts';
 import { readAnalysisVersion } from '../src/services/researchProjectAttachments.ts';
@@ -78,6 +79,7 @@ function fixture() {
 }
 
 const app = new Hono<any>()
+  .route('/api/research/partnership-prospects', partnershipProspects)
   .route('/api/research', research).route('/api/research', researchSectors)
   .route('/api/research/projects', comparisons).route('/api/research/projects', attachments).route('/api/research/projects', projects)
   .route('/api/competitors', competitors).route('/api/competitor-prices', competitorPrices)
@@ -432,5 +434,31 @@ test('D7829 directory summary: the breakdown answers as the directory list does;
     }
     const recompute = await hit('POST', '/api/research/company-summary/recompute', who);
     assert.equal(recompute.status, who === 'admin' ? 200 : 403, `${who}: recompute`);
+  }
+});
+
+test('partnership prospects (D7846): the Companies rule on every route; a refusal never says whether the record exists', async () => {
+  const { env } = fixture();
+  for (const who of WHO) {
+    const made = await call(env, 'POST', '/api/research/partnership-prospects', who, { company_uid: 'co-served', objective: 'referral' });
+    const missing = await call(env, 'POST', '/api/research/partnership-prospects', who, { company_uid: 'co-gone', objective: 'referral' });
+    const list = await call(env, 'GET', '/api/research/partnership-prospects', who);
+    const exported = await call(env, 'GET', '/api/research/partnership-prospects/export', who);
+    const vocabulary = await call(env, 'GET', '/api/research/partnership-prospects/vocabulary', who);
+    if (COMPANIES.has(who)) {
+      assert.equal(made.status, 201, who);
+      assert.equal(made.body.prospect.company.saved_name, 'Served Robotics', who);
+      assert.equal(missing.status, 404, `${who}: a missing record reads not found`);
+      assert.equal(list.status, 200, who);
+      assert.deepEqual(list.body.items.map((i: any) => i.uid), [made.body.prospect.uid], `${who}: only their own`);
+      assert.equal(exported.status, 200, who);
+      assert.equal(vocabulary.status, 200, who);
+      const one = await call(env, 'GET', `/api/research/partnership-prospects/${made.body.prospect.uid}`, who);
+      assert.equal(one.status, 200, who);
+    } else {
+      for (const [label, r] of [['create', made], ['missing', missing], ['list', list], ['export', exported], ['vocabulary', vocabulary]] as const)
+        refusedBody(r, `${who}: ${label}`);
+      assert.deepEqual(made.body, missing.body, `${who}: the same answer whether or not the company exists`);
+    }
   }
 });
