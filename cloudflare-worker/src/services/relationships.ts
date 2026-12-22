@@ -174,6 +174,33 @@ export async function whoKnows(env: Env, user: User, q: WhoKnowsQuery) {
   return { query: { kind: q.kind }, people: rows.map(knownView) };
 }
 
+type TeamKnown = Pick<Known, 'contact_id' | 'teammate_name' | 'name' | 'company' | 'title' | 'connected_on' | 'source'> & { total: number };
+
+// D10408: the same access rule for one team, bound by its key. A member's own rows are in it on the same terms as a
+// teammate's (their share with that team is effective now), so an agent never reads what its sponsor has not shared.
+const BY_TEAM = `SELECT sr.contact_id, u.name AS teammate_name, sr.name, sr.company, sr.title, sr.connected_on, sr.source, COUNT(*) OVER () AS total
+  FROM team_memberships mine
+  JOIN team_memberships theirs ON theirs.team_key = mine.team_key
+  JOIN shared_relationships sr ON sr.owner_user_id = theirs.user_id
+  JOIN users u ON u.id = theirs.user_id
+ WHERE mine.user_id = ? AND mine.team_key = ?
+   AND (EXISTS (SELECT 1 FROM relationship_shares rs WHERE rs.user_id = theirs.user_id AND rs.team_key = mine.team_key AND rs.granted_at IS NOT NULL AND rs.withdrawn_at IS NULL)
+        OR (EXISTS (SELECT 1 FROM relationship_shares rs WHERE rs.user_id = theirs.user_id AND rs.team_key = '*' AND rs.granted_at IS NOT NULL AND rs.withdrawn_at IS NULL)
+            AND NOT EXISTS (SELECT 1 FROM relationship_shares rs WHERE rs.user_id = theirs.user_id AND rs.team_key = mine.team_key AND rs.withdrawn_at IS NOT NULL)))
+ ORDER BY sr.name, sr.contact_id LIMIT ?`;
+
+/**
+ * D10408 (#10408): what one team's members share with it now, as `userId` may see it, for an agent's run. Null when
+ * `userId` is not on that team. A failed query throws. One audit row, by ids and counts, whatever the read answered.
+ */
+export async function sharedWithTeam(env: Env, userId: number, teamKey: string, reader: string, limit: number) {
+  const member = await env.DB.prepare('SELECT 1 FROM team_memberships WHERE user_id = ? AND team_key = ?').bind(userId, teamKey).first();
+  if (!member) return null;
+  const rows = (await env.DB.prepare(BY_TEAM).bind(userId, teamKey, limit).all<TeamKnown>()).results || [];
+  await audit(env, userId, userId, 'access', `agent_read:${reader}:${teamKey}:${rows.length}`);
+  return { rows, total: rows.length ? Number(rows[0].total) : 0 };
+}
+
 /** D4464 (#4464): the caller's Network counters; failed reads never become zero.
  * `recording` is keyed by the numeric field's dotted path. A partial failure
  * preserves readable fields but the route answers 503, with no database details.
