@@ -21,3 +21,7 @@
 
 /* D6106 (#6106): the tool doors and the links of the parts that moved keep a 44px target below 1024px. */
 @media(max-width:1023px){.distribution-shell .ds-body :is(nav[aria-label="Related tools"] a,.inbox-needs a,[data-testid=notion-connect]){display:inline-flex;align-items:center;min-height:44px}}
+/* A visually hidden label is placed against the shell, not the document, which it would stretch and let scroll. */
+.distribution-shell{position:relative}
+/* Distribution's body has no gutter, because the shell has its own; its phone form page, with no shell, takes the cycle's. */
+.distribution-frame [data-testid=cycle-form-page]{padding:14px 22px 18px}

@@ -54,7 +54,7 @@ const MODULE = {
 const OVERVIEW = { month: '2026-12', kpis: {}, campaigns: { items: [], total: 0 }, week: { from: '2026-12-21', items: [] }, channels: { items: [] }, update_asks: { items: [] } };
 
 /** The document the route mounts in, with the few element methods a landing uses. `scrolled` lists every id scrolled to. */
-async function mount(url, { module = () => MODULE, entries = [url], status = 200 } = {}) {
+async function mount(url, { module = () => MODULE, entries = [url], status = 200, phone = false } = {}) {
   const restore = installDocument('', { focus: true });
   const before = { fetch: globalThis.fetch, matchMedia: globalThis.matchMedia, FormData: globalThis.FormData };
   const calls = [], scrolled = [], seen = [];
@@ -70,7 +70,7 @@ async function mount(url, { module = () => MODULE, entries = [url], status = 200
   };
   const walk = (n) => [n, ...(n.childNodes || []).flatMap(walk)];
   document.getElementById = (id) => walk(document.body).find((n) => n.nodeType === 1 && n.getAttribute?.('id') === id) || null;
-  globalThis.matchMedia = () => ({ matches: false, addEventListener() {}, removeEventListener() {} });
+  globalThis.matchMedia = () => ({ matches: phone, addEventListener() {}, removeEventListener() {} });
   localStorage.setItem('user', JSON.stringify(founder));
   globalThis.fetch = async (input) => {
     const path = String(input); calls.push(path);
@@ -244,6 +244,7 @@ test('on Channels, a module read that waits, is refused or fails keeps every anc
     const out = markup(h(ChannelSources, { projectId: 7, status, message: 'Fixture refusal.' }));
     for (const id of ['from-mercury', 'from-facebook', 'from-tiktok']) assert.equal(out.split(`id="${id}"`).length, 2, `${id} while ${status}`);
     assert.match(words(out), said);
+    if (status === 'refused') assert.equal(words(out).split('Fixture refusal').length, 5, 'the chart and each of the three parts say why');
     assert.doesNotMatch(words(out), /\$0|\b0\b/);
   }
   const ready = markup(h(ChannelSources, { projectId: 7, status: 'ready', module: { card: { state: 'empty', reason: 'No channels yet.', next: { text: 'Add channel', href: '/grow/distribution?project_id=7&add=1' } } } }));
@@ -267,6 +268,8 @@ test('the Add channel address is drawn over Channels, not over the old module pa
     assert.ok(got.includes('distribution-shell') && got.includes('channels-glance'), 'Channels is under the form');
     assert.equal(got.includes('cycle-module'), false);
   } finally { await m.close(); }
+  const phone = await mount('/grow/distribution/new?project_id=7', { phone: true });
+  try { assert.ok(phone.testIds().includes('cycle-form-page'), 'on a phone the form is the page'); assert.equal(phone.testIds().includes('distribution-shell'), false); } finally { await phone.close(); }
 });
 
 test('DS1: every monthly figure names its month; spend is over the campaigns’ own dates, with its bar', () => {
@@ -279,6 +282,7 @@ test('DS1: every monthly figure names its month; spend is over the campaigns’ 
   const full = (budget) => markup(h(OverviewView, { data: { ...OVERVIEW, kpis: { spend_vs_budget: { value: 61000, budget_cents: budget, sources: ['manual'] } } }, today: '2026-12-22' }));
   assert.match(full(100000), /aria-valuenow="61"/);
   for (const budget of [null, 0]) assert.doesNotMatch(full(budget), /progressbar/, String(budget));
+  assert.doesNotMatch(card({ kpis: { spend_vs_budget: { value: 61000, budget_cents: 0, sources: ['manual'] } } }, 'spend_vs_budget'), /Not recorded/, 'a recorded $0 budget has no bar and is not called missing');
 });
 
 test('the header keeps Reporting and a page’s extra actions in one group, apart from Ask, which has the title’s row on a phone', () => {
@@ -288,6 +292,7 @@ test('the header keeps Reporting and a page’s extra actions in one group, apar
   assert.match(group(null), /Reporting<\/a>$/);
   const css = readFileSync(new URL('../src/pages/cycles/distribution/distribution.css', import.meta.url), 'utf8');
   assert.match(css, /@media\(max-width:639px\)\{\.distribution-shell \.ds-header-actions>\.ds-header-more\{grid-column:1\/-1;grid-row:3\}/);
+  assert.match(css, /\.distribution-frame \[data-testid=cycle-form-page\]\{padding:14px 22px 18px\}/, 'the phone form page, which has no shell, has a gutter');
   assert.match(css, /\.ds-tabs>a\{flex:none\}/, 'a tab scrolls, never shrinks under the next one');
 });
 

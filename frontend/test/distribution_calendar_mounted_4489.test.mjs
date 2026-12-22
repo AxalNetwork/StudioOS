@@ -6,7 +6,6 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import PostPreview from '../src/pages/cycles/distribution/PostPreview.jsx';
 import { mountContracts } from './_contracts_dom.mjs';
 import CalendarTab from '../src/pages/cycles/distribution/CalendarTab.jsx';
-import { pieceStatus } from '../src/pages/cycles/distribution/calendarModel.js';
 import PieceSheet from '../src/pages/cycles/distribution/PieceSheet.jsx';
 import { ProposalCard } from '../src/pages/cycles/distribution/WaitingForYou.jsx';
 import { cycleRouteText } from './_cycleBands.mjs'; // D5615: CycleRoute.jsx and its cycle entries in defs/
@@ -44,7 +43,7 @@ async function calendar(pieces) {
 }
 test('the Calendar reads whole Monday-Sunday weeks and names every status the old week list named', async () => {
   const day = new Date().toISOString().slice(0, 10);
-  const statuses = ['idea', 'planned', 'scheduled', 'published', 'dropped'];
+  const LABELS = { idea: 'Idea', planned: 'Planned', scheduled: 'Scheduled', published: 'Published', dropped: 'Dropped' }, statuses = Object.keys(LABELS);
   const { m, calls, close } = await calendar(() => ({ can_edit: true, pieces: statuses.map((status) => ({ uid: status, title: `Piece ${status}`, planned_on: day, status })) }));
   try {
     assert.equal(calls[0][0], 7);
@@ -52,7 +51,7 @@ test('the Calendar reads whole Monday-Sunday weeks and names every status the ol
     assert.ok(from <= day && day <= to, 'this week is in the range');
     const more = m.nodes().find((n) => n.tagName === 'BUTTON' && /^\+\d+ more$/.test(m.props(n).children?.join?.('') ?? ''));
     if (more) await React.act(async () => m.props(more).onClick());
-    for (const status of statuses) { assert.match(m.text(), new RegExp(`Piece ${status}`)); assert.match(m.text(), new RegExp(pieceStatus({ status }).label)); }
+    for (const status of statuses) { assert.match(m.text(), new RegExp(`Piece ${status}`)); assert.match(m.text(), new RegExp(LABELS[status])); }
   } finally { await close(); }
 });
 test('a failed calendar read is Unreadable with retry, never empty or a raw server error', async () => {
