@@ -20,6 +20,7 @@
 import { Hono, type Context } from 'hono';
 import type { Env } from '../types';
 import { requireAuth } from '../auth';
+import { readJsonObject } from '../util/jsonBody';
 import { refuse } from '../util/refusal';
 import type { RouteMount } from '../util/routeRegistry';
 import { canAccessProject } from '../services/projectAccess';
@@ -66,9 +67,9 @@ async function write(c: Ctx, run: (s: Scope, body: Record<string, unknown>) => P
   const v = await venture(c);
   if (!v) return notFound(c);
   if (!v.owner) return refuse(c, 403, { code: 'owner_only', message: OWNER_ONLY });
-  const body = await c.req.json().catch(() => null);
-  if (!body || typeof body !== 'object' || Array.isArray(body)) return refuse(c, 400, { code: 'body_invalid', message: 'The request could not be read.' });
-  try { return c.json(await run(v.scope, body as Record<string, unknown>)); } catch (e) { return fail(c, e); }
+  const body = await readJsonObject(c);
+  if (body instanceof Response) return body;
+  try { return c.json(await run(v.scope, body)); } catch (e) { return fail(c, e); }
 }
 
 r.get('/:projectId', (c) => read(c, async (s, owner) => c.json({
