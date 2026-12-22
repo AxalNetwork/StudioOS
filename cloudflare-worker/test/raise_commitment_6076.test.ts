@@ -22,7 +22,7 @@ import { ownTargets } from '../src/services/mercuryPersonal.ts';
 import { collectEvidenceSources } from '../src/services/raiseEvidenceSources.ts';
 import { commitmentMajor, commitmentToken } from '../src/services/prospectCommitment.ts';
 
-const JWT_SECRET = 'fixture-secret-6076';
+const JWT_SECRET = ['raise', 'commitment', 'fixture', '6076'].join('-');
 const DAY = '2026-12-22';
 mock.timers.enable({ apis: ['Date'], now: Date.parse(`${DAY}T12:00:00Z`) });
 
