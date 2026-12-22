@@ -39,6 +39,18 @@
  * window's run charges over the window's accepted and edited proposals) and is
  * withheld with `reason: 'incomplete'` while either is not complete.
  *
+ * D10410: four more figures per role (`RoleYield`), each with its own denominator; `acceptance` keeps its meaning.
+ *   accepted_unchanged  accepted with no edit, and its task not reopened since / decided proposals
+ *   editing_effort      the median share of words changed (`editingEffort`), over the edited proposals it could read
+ *   task_yield          tasks with an accepted or edited proposal / the role's tasks that ended. A refused, failed,
+ *                       cancelled or decision-expired task is in the denominator; a pending one is counted apart
+ *   reopened            the role's tasks a person took back from done (`scope_task_events`)
+ * A proposal belongs to a task by a recorded link only (`task_id`, or `run_key` = `agent:` + the run's uid); one with
+ * none is counted as `unlinked_proposals`. No proposal text leaves this file.
+ *
+ * A LIVE READ. The board is computed on every request and no reading is stored, so a decision or a reopening made
+ * later changes the next reading of the same days. `as_of`, `window_from` and `window_to` tell two readings apart.
+ *
  * Bound SQL only.
  */
 import type { Env } from '../../types';
@@ -108,6 +120,84 @@ export async function agentCosts(env: Env, agentIds: number[], since: string | n
 }
 
 // ── The board ────────────────────────────────────────────────────────────────
+
+/** D10410: a rate with the count it is over; null under the floor, and `n` still says how many there were. */
+export type Rate<Of extends string> = { rate: number | null; n: number; of: Of };
+export type EditingEffort =
+  | { available: true; median: number; n: number; not_read: number }
+  | { available: false; reason: 'too_few_decisions' | 'no_edited_proposals' | 'payload_not_recorded' | 'row_cap_reached'; n: number; not_read: number };
+export type RoleYield = {
+  accepted_unchanged: Rate<'decided_proposals'>;
+  /** `n`: edited proposals measured. `not_read`: edited proposals whose payload is missing or unreadable. */
+  editing_effort: EditingEffort;
+  /** Tasks, never proposals, on both sides. `pending` tasks have not ended and are not in `n`. */
+  task_yield: Rate<'ended_tasks'> & { accepted: number; pending: number };
+  /** Of the role's tasks, how many were taken back from done; `n` is all of them, pending ones too. */
+  reopened: { count: number; n: number };
+  /** Proposals in the window with no recorded link to one task. In the proposal figures, in no task figure. */
+  unlinked_proposals: number;
+};
+
+/** The most edited proposals measured per window, read `EFFORT_PAGE` at a time. */
+export const EFFORT_ROWS_MAX = 2000;
+export const EFFORT_PAGE = 100;
+
+/** The words of a payload's values (never its keys), counted. Null when it is missing or is not JSON. */
+function wordCounts(json: string | null): Map<string, number> | null {
+  if (json == null) return null;
+  let v: unknown;
+  try { v = JSON.parse(json); } catch { return null; }
+  if (v == null || typeof v !== 'object') return null;
+  const out = new Map<string, number>();
+  const walk = (x: unknown) => {
+    if (x == null) return;
+    if (typeof x === 'object') { for (const y of Object.values(x)) walk(y); return; }
+    for (const w of String(x).split(/\s+/)) if (w) out.set(w, (out.get(w) ?? 0) + 1);
+  };
+  walk(v);
+  return out;
+}
+
+/**
+ * How much of a proposal an edit changed: 1 − 2 × (words in both) / (words before + words after), from 0 (the same
+ * words) to 1 (none kept). Words are compared exactly and by count, not by place, so moving a paragraph is not an edit
+ * here. Unavailable, never 0, when either payload is missing or unreadable.
+ */
+export function editingEffort(payload: string | null, decided: string | null): { available: true; value: number } | { available: false; reason: 'payload_not_recorded' } {
+  const a = wordCounts(payload); const b = wordCounts(decided);
+  if (!a || !b) return { available: false, reason: 'payload_not_recorded' };
+  const total = (m: Map<string, number>) => [...m.values()].reduce((n, x) => n + x, 0);
+  const all = total(a) + total(b);
+  let both = 0;
+  for (const [w, n] of a) both += Math.min(n, b.get(w) ?? 0);
+  return { available: true, value: all ? 1 - (2 * both) / all : 0 };
+}
+
+const round3 = (n: number) => Math.round(n * 1000) / 1000;
+
+/** What a role's `RoleYield` is computed from. */
+export type YieldCounts = {
+  decided: number; unchanged: number; edited: number; unlinked: number;
+  efforts: number[]; effortNotRead: number;
+  tasks: { ended: number; accepted: number; pending: number; reopened: number };
+};
+export function yieldOf(c: YieldCounts): RoleYield {
+  const rate = (n: number, of: number) => (of >= MIN_DECISIONS ? round3(n / of) : null);
+  const e = [...c.efforts].sort((a, b) => a - b);
+  const seen = { n: e.length, not_read: c.effortNotRead };
+  const mid = e.length % 2 ? e[(e.length - 1) / 2] : (e[e.length / 2 - 1] + e[e.length / 2]) / 2;
+  return {
+    accepted_unchanged: { rate: rate(c.unchanged, c.decided), n: c.decided, of: 'decided_proposals' },
+    editing_effort: c.decided < MIN_DECISIONS ? { available: false, reason: 'too_few_decisions', ...seen }
+      : c.edited === 0 ? { available: false, reason: 'no_edited_proposals', ...seen }
+        : e.length + c.effortNotRead < c.edited ? { available: false, reason: 'row_cap_reached', ...seen }
+          : e.length === 0 ? { available: false, reason: 'payload_not_recorded', ...seen }
+            : { available: true, median: round3(mid), ...seen },
+    task_yield: { rate: rate(c.tasks.accepted, c.tasks.ended), n: c.tasks.ended, of: 'ended_tasks', accepted: c.tasks.accepted, pending: c.tasks.pending },
+    reopened: { count: c.tasks.reopened, n: c.tasks.ended + c.tasks.pending },
+    unlinked_proposals: c.unlinked,
+  };
+}
 
 export type RoleEvaluation = {
   role_key: string;
@@ -228,7 +318,9 @@ export async function evaluationProjects(env: Env, s: Scope): Promise<number[]> 
  * of a goal's progress. D10406: the counts and charges are aggregates over the whole window; only the median's
  * read is capped, and `coverage` says whether it reached its cap.
  */
-export async function evaluateScope(env: Env, s: Scope, days: EvaluationDays, now = new Date(), hidden: Iterable<number> = []): Promise<{ days: EvaluationDays; roles: RoleEvaluation[]; coverage: Coverage }> {
+export async function evaluateScope(env: Env, s: Scope, days: EvaluationDays, now = new Date(), hidden: Iterable<number> = []): Promise<{
+  days: EvaluationDays; roles: (RoleEvaluation & RoleYield)[]; coverage: Coverage; as_of: string; window_from: string; window_to: string;
+}> {
   const [kind, id] = scopeArgs(s);
   const since = daysBefore(now, days);
   const tooLong = sqlTime(new Date(now.getTime() - OPEN_TOO_LONG_DAYS * 86_400_000));
@@ -281,9 +373,76 @@ export async function evaluateScope(env: Env, s: Scope, days: EvaluationDays, no
       ORDER BY p.id DESC LIMIT ?`,
   ).bind(...where, MEDIAN_ROWS_MAX).all<{ role_key: string; status: string; created_at: string; decided_at: string | null }>()).results ?? [];
 
+  // D10410. A proposal's task is the one its recorded links name; NULL when there is none, or they name two.
+  // Every writer that takes a task out of done writes a `status` event (`tasks.ts`, `workBoard.ts`); the run loop never does.
+  type LCount = { role_key: string; unlinked: number; undone: number };
+  const linkCounts = (await env.DB.prepare(
+    `SELECT role_key, SUM(CASE WHEN task IS NULL THEN 1 ELSE 0 END) AS unlinked,
+            SUM(CASE WHEN status = 'accepted' AND EXISTS (SELECT 1 FROM scope_task_events e WHERE e.task_id = task AND e.kind = 'status' AND json_valid(e.detail_json) AND json_extract(e.detail_json, '$.from') = 'done'
+                       AND json_extract(e.detail_json, '$.to') IN ('open', 'in_progress', 'waiting_decision', 'blocked')
+                       AND datetime(e.created_at) >= datetime(decided_at)) THEN 1 ELSE 0 END) AS undone
+       FROM (SELECT a.role_key, p.status, p.decided_at, (SELECT CASE WHEN p.task_id IS NOT NULL AND lr.task_id IS NOT NULL AND lr.task_id <> p.task_id THEN NULL
+                            WHEN p.task_id IS NOT NULL THEN p.task_id ELSE lr.task_id END
+                       FROM (SELECT 1) LEFT JOIN agent_task_runs lr ON substr(p.run_key, 1, 6) = 'agent:' AND lr.uid = substr(p.run_key, 7)) AS task ${proposalsWhere})
+      GROUP BY role_key`,
+  ).bind(...where).all<LCount>()).results ?? [];
+  // The role's tasks: given to its agent and made in the window, or run by its agent in the window. One row per role
+  // and task, however many attempts and proposals it has.
+  type TCount = { role_key: string; tasks: number; kept: number; pending: number; reopened: number };
+  const taskCounts = (await env.DB.prepare(
+    `WITH mine AS (SELECT a.id, a.role_key FROM team_agents a WHERE a.scope_kind = ? AND (CASE a.scope_kind WHEN 'company' THEN a.company_id ELSE a.project_id END) = ?),
+     named AS (
+       SELECT m.role_key, t.id AS task_id FROM mine m JOIN scope_tasks t ON t.assignee_agent_id = m.id WHERE t.created_at >= ?
+       UNION SELECT m.role_key, r.task_id FROM mine m JOIN agent_task_runs r ON r.agent_id = m.id WHERE r.created_at >= ?),
+     pop AS (
+       SELECT n.role_key, t.id AS task_id, t.status FROM named n JOIN scope_tasks t ON t.id = n.task_id
+        WHERE NOT EXISTS (SELECT 1 FROM json_each(?) j WHERE j.value = t.context_project_id)
+          AND NOT EXISTS (SELECT 1 FROM agent_task_runs r JOIN json_each(?) j ON j.value = r.context_project_id WHERE r.task_id = t.id)),
+     made AS (SELECT m.role_key, p.status, (SELECT CASE WHEN p.task_id IS NOT NULL AND lr.task_id IS NOT NULL AND lr.task_id <> p.task_id THEN NULL
+                            WHEN p.task_id IS NOT NULL THEN p.task_id ELSE lr.task_id END
+                       FROM (SELECT 1) LEFT JOIN agent_task_runs lr ON substr(p.run_key, 1, 6) = 'agent:' AND lr.uid = substr(p.run_key, 7)) AS task_id FROM mine m JOIN ai_rail_proposals p ON p.agent_id = m.id),
+     outcome AS (SELECT role_key, task_id, MAX(CASE WHEN status IN ('accepted', 'edited') THEN 1 ELSE 0 END) AS kept,
+                        MAX(CASE WHEN status = 'proposed' THEN 1 ELSE 0 END) AS open
+                   FROM made WHERE task_id IS NOT NULL GROUP BY role_key, task_id),
+     last_run AS (
+       SELECT m.role_key, r.task_id, r.status, r.refusal, ROW_NUMBER() OVER (PARTITION BY m.role_key, r.task_id ORDER BY r.attempt DESC, r.id DESC) AS k
+         FROM mine m JOIN agent_task_runs r ON r.agent_id = m.id)
+     SELECT role_key, COUNT(*) AS tasks, SUM(kept) AS kept, SUM(CASE WHEN kept = 0 AND ended = 0 THEN 1 ELSE 0 END) AS pending, SUM(reopened) AS reopened
+       FROM (SELECT x.role_key, CASE WHEN o.kept = 1 THEN 1 ELSE 0 END AS kept,
+                    CASE WHEN x.status IN ('done', 'cancelled') THEN 1
+                         WHEN l.status IN ('admitted', 'running') THEN 0
+                         WHEN l.status = 'waiting_decision' THEN CASE WHEN l.refusal = 'decision_expired' THEN 1 ELSE 0 END
+                         WHEN l.status IS NOT NULL THEN 1
+                         WHEN o.task_id IS NOT NULL AND o.open = 0 THEN 1
+                         ELSE 0 END AS ended,
+                    CASE WHEN EXISTS (SELECT 1 FROM scope_task_events e WHERE e.task_id = x.task_id AND e.kind = 'status' AND json_valid(e.detail_json) AND json_extract(e.detail_json, '$.from') = 'done'
+                       AND json_extract(e.detail_json, '$.to') IN ('open', 'in_progress', 'waiting_decision', 'blocked')) THEN 1 ELSE 0 END AS reopened
+               FROM pop x LEFT JOIN outcome o ON o.role_key = x.role_key AND o.task_id = x.task_id
+               LEFT JOIN last_run l ON l.role_key = x.role_key AND l.task_id = x.task_id AND l.k = 1)
+      GROUP BY role_key`,
+  ).bind(kind, id, since, since, shut, shut).all<TCount>()).results ?? [];
+  // The edited proposals' payloads, a page at a time; only the measure is kept.
+  const efforts = new Map<string, { values: number[]; notRead: number }>();
+  for (let before = Number.MAX_SAFE_INTEGER, read = 0; read < EFFORT_ROWS_MAX;) {
+    const page = (await env.DB.prepare(
+      `SELECT p.id, a.role_key, p.payload_json, p.decided_payload_json ${proposalsWhere} AND p.status = 'edited' AND p.id < ? ORDER BY p.id DESC LIMIT ?`,
+    ).bind(...where, before, EFFORT_PAGE).all<{ id: number; role_key: string; payload_json: string | null; decided_payload_json: string | null }>()).results ?? [];
+    for (const x of page) {
+      const at = efforts.get(x.role_key) ?? { values: [], notRead: 0 };
+      const e = editingEffort(x.payload_json, x.decided_payload_json);
+      if (e.available) at.values.push(e.value); else at.notRead += 1;
+      efforts.set(x.role_key, at);
+    }
+    read += page.length;
+    if (page.length < EFFORT_PAGE) break;
+    before = Number(page[page.length - 1].id);
+  }
+  const lBy = new Map(linkCounts.map((r) => [r.role_key, r]));
+  const tBy = new Map(taskCounts.map((r) => [r.role_key, r]));
+
   const pBy = new Map(pCounts.map((r) => [r.role_key, r]));
   const rBy = new Map(rCounts.map((r) => [r.role_key, r]));
-  const keys = new Set<string>([...roles.map((r) => r.role_key), ...pBy.keys(), ...rBy.keys()]);
+  const keys = new Set<string>([...roles.map((r) => r.role_key), ...pBy.keys(), ...rBy.keys(), ...tBy.keys()]);
   // A role's median is exact only when every one of its timed decisions was read.
   const short = new Map<string, number>();
   for (const k of keys) {
@@ -306,14 +465,23 @@ export async function evaluateScope(env: Env, s: Scope, days: EvaluationDays, no
   const complete = coverage.proposals.complete && coverage.runs.complete;
   return {
     days,
+    // To the millisecond, so two readings of the same days are told apart.
+    as_of: now.toISOString(), window_from: since, window_to: sqlTime(now),
     roles: [...keys].sort().map((k) => {
       const p = pBy.get(k); const r = rBy.get(k);
-      return rateCounts(k, {
-        accepted: Number(p?.accepted ?? 0), edited: Number(p?.edited ?? 0), discarded: Number(p?.discarded ?? 0),
+      const accepted = Number(p?.accepted ?? 0); const edited = Number(p?.edited ?? 0); const discarded = Number(p?.discarded ?? 0);
+      const t = tBy.get(k); const pending = Number(t?.pending ?? 0);
+      return { ...rateCounts(k, {
+        accepted, edited, discarded,
         open_past_3d: Number(p?.open_long ?? 0), expired: Number(r?.expired ?? 0),
         refused: refusals.filter((x) => x.role_key === k).map((x) => ({ reason: x.reason, n: Number(x.n) })),
         charged: r?.charged == null ? 0 : Number(r.charged), unknown: Number(r?.unknown ?? 0),
-      }, short.has(k) ? { available: false, reason: 'row_cap_reached' } : medianHours(timed.filter((x) => x.role_key === k)), complete);
+      }, short.has(k) ? { available: false, reason: 'row_cap_reached' } : medianHours(timed.filter((x) => x.role_key === k)), complete),
+      ...yieldOf({
+        decided: accepted + edited + discarded, unchanged: accepted - Number(lBy.get(k)?.undone ?? 0), edited, unlinked: Number(lBy.get(k)?.unlinked ?? 0),
+        efforts: efforts.get(k)?.values ?? [], effortNotRead: efforts.get(k)?.notRead ?? 0,
+        tasks: { ended: Number(t?.tasks ?? 0) - pending, accepted: Number(t?.kept ?? 0), pending, reopened: Number(t?.reopened ?? 0) },
+      }) };
     }),
     coverage,
   };
