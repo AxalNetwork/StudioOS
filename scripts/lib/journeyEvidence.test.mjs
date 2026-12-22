@@ -94,6 +94,9 @@ test('it says continue only when nothing at all is open, and each open thing alo
   };
   for (const [name, edit] of Object.entries(holds)) assert.equal(choose(edit)[0], 'hold', name);
   assert.equal(choose((r) => { r.index.journeys[0].defects = ['x']; })[0], 'hold', 'a defect');
+  const flawed = ready();
+  flawed.index.journeys[0].defects = ['x'];
+  assert.ok(buildRecord(flawed).recommendation.reasons.includes('1 unresolved defect.'), 'and it is named as one');
   assert.equal(choose((r) => { r.candidate.product = null; })[0], 'hold', 'an uncommitted build');
 });
 

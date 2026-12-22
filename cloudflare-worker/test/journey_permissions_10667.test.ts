@@ -31,8 +31,10 @@ after(() => { globalThis.fetch = realFetch; removeMigratedDatabases(); });
 
 function world(): World {
   const w = hqWorld();
-  w.db.exec(`INSERT INTO users (id, uid, name, email, role, is_active, email_verified, kyc_status, subscription_tier, subscription_status)
-      VALUES (${TEAMMATE}, 'u-teammate', 'Teammate (synthetic)', 'teammate@qa.invalid', 'founder', 1, 1, 'approved', 'studio', 'active');
+  // A founder in their own right, so leaving this team is all that changes.
+  w.db.exec(`INSERT INTO founders (id, uid, name, email) VALUES (1777, 'f-teammate', 'Teammate (synthetic)', 'teammate@qa.invalid');
+    INSERT INTO users (id, uid, name, email, role, is_active, email_verified, kyc_status, founder_id, subscription_tier, subscription_status)
+      VALUES (${TEAMMATE}, 'u-teammate', 'Teammate (synthetic)', 'teammate@qa.invalid', 'founder', 1, 1, 'approved', 1777, 'studio', 'active');
     INSERT INTO project_members (project_id, user_id, role, status) VALUES (${P}, ${TEAMMATE}, 'cofounder', 'accepted');`);
   return w;
 }
