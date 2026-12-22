@@ -311,6 +311,18 @@ test('each LP reads its own issued statement, never the one filed before it', as
   }
 });
 
+test('an LP row reached by its email is linked to that account, so the address alone opens nothing later', async () => {
+  const w = await prepare(world({ price: true })); await closeAndIssue(w);
+  w.db.exec(`UPDATE limited_partners SET user_id = NULL WHERE id = ${LP_ROW_B}`);
+  assert.deepEqual((await mine(w, LP_B)).map((s: any) => s.statement.lp.id), [LP_ROW_B]);
+  assert.equal((w.db.prepare('SELECT user_id FROM limited_partners WHERE id = ?').get(LP_ROW_B) as any).user_id, LP_B);
+  // The address moves to another account: the row stays with the LP who read it.
+  w.db.exec(`UPDATE users SET email = 'moved@example.test' WHERE id = ${LP_B}`);
+  w.db.exec(`UPDATE users SET email = 'user5@example.test' WHERE id = ${OTHER_GP}`);
+  assert.deepEqual(await mine(w, OTHER_GP), []);
+  assert.deepEqual((await mine(w, LP_B)).map((s: any) => s.statement.lp.id), [LP_ROW_B]);
+});
+
 test('an LP, a GP of another fund and a signed-out caller reach no GP read or write', async () => {
   const w = await prepare(world(ALL_HELD)); const { digest, holds } = await read(w);
   const calls: Array<[string, string, unknown?]> = [

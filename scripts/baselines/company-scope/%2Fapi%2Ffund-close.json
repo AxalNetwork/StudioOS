@@ -1,0 +1,17 @@
+{
+  "GET /api/fund-close/:fundId/periods/:periodId": {
+    "kind": "target"
+  },
+  "GET /api/fund-close/:fundId/statements/:lpId": {
+    "kind": "target"
+  },
+  "POST /api/fund-close/:fundId/records": {
+    "kind": "target"
+  },
+  "POST /api/fund-close/:fundId/rehearsal": {
+    "kind": "target"
+  },
+  "POST /api/fund-close/:fundId/rehearsal/undo": {
+    "kind": "target"
+  }
+}

@@ -15,6 +15,7 @@ import { validDate } from './fundPerformance';
 import { sha256Hex } from './fundReportDrafts';
 import { effectiveDisplayName } from './profileExpansion';
 import { LPs } from '../models/funds';
+import { claimLpRowsByEmail } from './lpClaim';
 import {
   CloseRefusal, closeEntities, closePeriodRow, closeView, computeClose, correctsOf, frozenFigures, latestClose, ownerChoices, readChecklist,
   type CloseRow, type Entity, type EntityClose, type LpStatement, type PeriodRow,
@@ -391,6 +392,8 @@ export async function previewStatements(env: Env, entities: Entity[], lpId: numb
 
 /** The caller's own LP rows in a rehearsal, through the LP register's self-view: an admin reads their own here too, never everyone's. */
 async function ownRows(env: Env, user: any): Promise<Array<{ id: number; main_fund_id: number }>> {
+  // A row reached by its email becomes the account's own, so the address never stays a standing grant.
+  await claimLpRowsByEmail(env, Number(user.id), user.email);
   const own = await LPs.listByUser(env, user);
   if (own.success !== true) throw new Error('Fund close read failed');
   const mine = await env.DB.prepare(
