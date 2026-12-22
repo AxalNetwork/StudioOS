@@ -97,7 +97,7 @@ async function mount(url, { module = () => MODULE, entries = [url], status = 200
   const container = document.createElement('div'); document.body.appendChild(container);
   const root = createRoot(container);
   await act(async () => { root.render(h(MemoryRouter, { initialEntries: entries }, h(AuthProvider, null, h(RailPageProvider, { role: 'founder' }, h(Probe))))); });
-  const settle = async () => { for (let i = 0; i < 6; i++) await act(async () => { await new Promise((r) => setTimeout(r, 0)); }); };
+  const settle = async () => { for (let i = 0; i < 6; i++) await act(async () => { await new Promise((r) => setImmediate(r)); }); };
   await settle();
   const text = (n) => (n.nodeType === 3 ? n.textContent || '' : n.childNodes?.length ? n.childNodes.map(text).join(' ') : n.textContent || '');
   return {

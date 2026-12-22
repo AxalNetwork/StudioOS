@@ -1,5 +1,5 @@
 /** D4489 — mounted shared read and calendar route integration. */
-import test from 'node:test';
+import test, { mock } from 'node:test';
 import assert from 'node:assert/strict';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
@@ -42,7 +42,8 @@ async function calendar(pieces) {
   return { m, calls, close: async () => { await m.unmount(); globalThis.fetch = before; } };
 }
 test('the Calendar reads whole Monday-Sunday weeks and names every status the old week list named', async () => {
-  const day = new Date().toISOString().slice(0, 10);
+  const day = '2026-11-18';
+  mock.timers.enable({ apis: ['Date'], now: new Date(`${day}T12:00:00Z`) });
   const LABELS = { idea: 'Idea', planned: 'Planned', scheduled: 'Scheduled', published: 'Published', dropped: 'Dropped' }, statuses = Object.keys(LABELS);
   const { m, calls, close } = await calendar(() => ({ can_edit: true, pieces: statuses.map((status) => ({ uid: status, title: `Piece ${status}`, planned_on: day, status })) }));
   try {
@@ -52,7 +53,7 @@ test('the Calendar reads whole Monday-Sunday weeks and names every status the ol
     const more = m.nodes().find((n) => n.tagName === 'BUTTON' && /^\+\d+ more$/.test(m.props(n).children?.join?.('') ?? ''));
     if (more) await React.act(async () => m.props(more).onClick());
     for (const status of statuses) { assert.match(m.text(), new RegExp(`Piece ${status}`)); assert.match(m.text(), new RegExp(LABELS[status])); }
-  } finally { await close(); }
+  } finally { await close(); mock.timers.reset(); }
 });
 test('a failed calendar read is Unreadable with retry, never empty or a raw server error', async () => {
   let fail = true;
