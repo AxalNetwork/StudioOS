@@ -52,7 +52,7 @@ async function mount(t, over = {}, props = {}, { phone = false, before, element 
   const container = document.createElement('div'); document.body.appendChild(container);
   const root = createRoot(container);
   const el = element ?? React.createElement(StudyReviewers, { projectUid: 'study-one', version: 2, venture: VENTURE, archived: false, ...props });
-  const settle = async () => { for (let i = 0; i < 6; i += 1) await act(async () => { await new Promise((r) => setTimeout(r, 0)); }); };
+  const settle = async () => { for (let i = 0; i < 6; i += 1) await act(async () => { await new Promise((r) => setImmediate(r)); }); };
   await act(async () => { root.render(React.createElement(MemoryRouter, null, el)); });
   await settle();
   let up = true;
@@ -158,12 +158,18 @@ test('a refused name: the Worker’s sentence under the picker, and both reads t
 });
 
 test('an answer that was lost: the rows show what the Worker holds, and the person is no longer a choice', async (t) => {
-  const m = await mount(t, { board: (n) => board(n === 1 ? [B] : [C, B]), name: () => { throw new Error('The request timed out.'); } });
+  const m = await mount(t, { board: (n) => board(n === 1 ? [B] : [C, B]), name: () => { throw new Error('The request timed out.'); }, remove: () => answer([gone(C), B]) });
   await m.pick(3);
   await m.press('reviewer-name');
   assert.ok(m.byTid('reviewer-row-sc'));
   assert.equal(m.text('reviewer-name-error'), 'The request timed out.');
   assert.equal(m.propsOf(m.byTid('reviewer-name')).disabled, true);
+  assert.equal(m.focused(), 'reviewer-names');
+  // Removed again, that person is free but not already chosen: nobody is chosen in advance.
+  await m.press('reviewer-remove-sc');
+  await m.press('reviewer-remove-confirm-sc');
+  assert.equal(m.propsOf(m.byTid('reviewer-pick-3')).disabled, false);
+  assert.equal(m.propsOf(m.byTid('reviewer-pick-3')).checked, false);
 });
 
 test('the sentence is still said when the read after a refusal takes the picker away', async (t) => {
@@ -173,6 +179,7 @@ test('the sentence is still said when the read after a refusal takes the picker 
   await m.press('reviewer-name');
   assert.equal(m.byTid('reviewer-picker'), null);
   assert.equal(m.text('reviewer-write-error'), 'You cannot read the linked venture now.');
+  assert.equal(m.focused(), 'report-reviewers-h');
 });
 
 test('a second press while naming sends nothing more', async (t) => {
@@ -291,7 +298,7 @@ test('archived and support sessions read only, each saying which; nothing asks w
     assert.ok(m.byTid('report-verdict-r3'));
   });
   await t.test('support session', async (tt) => {
-    const m = await mount(tt, { board: () => board([B]) }, {}, { before: () => localStorage.setItem('supportSession', JSON.stringify({ expires_at: new Date(Date.now() + 600_000).toISOString() })) });
+    const m = await mount(tt, { board: () => board([B]) }, {}, { before: () => localStorage.setItem('supportSession', JSON.stringify({ expires_at: '2999-01-01T00:00:00Z' })) });
     assert.match(m.text('reviewer-read-only'), /Support session · read-only/);
     assert.equal(m.byTid('reviewer-remove-sb'), null);
     assert.equal(m.calls.people, 0);
@@ -303,6 +310,20 @@ test('archived and support sessions read only, each saying which; nothing asks w
     assert.match(m.text('reviewer-read-only'), /Support session · read-only/);
     assert.equal(m.byTid('reviewer-picker'), null);
   });
+});
+
+test('archived in another tab: the first refusal turns the section read only', async (t) => {
+  const locked = () => { throw refusal(409, 'project_archived', 'Restore this project before changing its study.'); };
+  for (const write of ['name', 'remove']) {
+    await t.test(write, async (tt) => {
+      const m = await mount(tt, { board: () => board([B]), name: locked, remove: locked });
+      if (write === 'name') { await m.pick(3); await m.press('reviewer-name'); }
+      else { await m.press('reviewer-remove-sb'); await m.press('reviewer-remove-confirm-sb'); }
+      assert.match(m.text('reviewer-read-only'), /This study is archived\./);
+      assert.equal(m.byTid('reviewer-picker') ?? m.byTid('reviewer-remove-sb'), null);
+      assert.equal(m.focused(), 'report-reviewers-h');
+    });
+  }
 });
 
 test('phone: the picker is a sheet that closes on Name; earlier verdicts open on request', async (t) => {

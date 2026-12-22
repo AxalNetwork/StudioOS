@@ -152,9 +152,15 @@ function Verdicts({ version, verdicts, phone }) {
   );
 }
 
-export default function StudyReviewers({ projectUid, version, venture, archived }) {
+/** A refusal that means nothing here can be written any more, as the read-only mode it puts the section in. */
+const LOCKS = { support_read_only: 'support', project_archived: 'archived' };
+
+export default function StudyReviewers({ projectUid, version, venture, archived: archivedNow }) {
   const phone = usePhoneWidth();
-  const [support, setSupport] = useState(() => activeSupportSession() != null);
+  // What the Worker said since the page was read: archived in another tab, or a support session this browser did not know of.
+  const [lock, setLock] = useState(() => (activeSupportSession() != null ? 'support' : null));
+  const archived = archivedNow || lock === 'archived';
+  const support = lock === 'support';
   const readOnly = archived || support;
   const readBoard = useCallback(() => researchStudyReviewsApi.reviewers(projectUid, version), [projectUid, version]);
   const readPeople = useCallback(() => researchStudyReviewsApi.candidates(projectUid, version), [projectUid, version]);
@@ -187,6 +193,8 @@ export default function StudyReviewers({ projectUid, version, venture, archived 
   const inline = !phone && (open || !nobody);
   // A person who was named or has left the list is no longer a choice.
   const choice = people.people?.some((p) => p.id === picked && !p.named) ? picked : null;
+  // Forgotten, not only hidden: once named and later removed, that person must not come back already chosen.
+  useEffect(() => { if (picked != null && people.people && choice == null) setPicked(null); });
 
   // Focus moves once what it moves to is drawn. The heading is always there, so focus never falls to the page top.
   useEffect(() => {
@@ -210,9 +218,12 @@ export default function StudyReviewers({ projectUid, version, venture, archived 
       take(answer); setPicked(null); setOpen(false); setSaid(`${who.name} named on version ${version}`);
       if (!phone) goTo.current = ['names'];
     } catch (error) {
-      if (error?.code === 'support_read_only') { if (alive.current) { setSupport(true); setOpen(false); } }
+      if (LOCKS[error?.code]) { if (alive.current) { setLock(LOCKS[error.code]); setOpen(false); } }
       else await readAgain();
-      if (alive.current) setNameError(error?.message || 'The reviewer was not named.');
+      if (!alive.current) return;
+      setNameError(error?.message || 'The reviewer was not named.');
+      // Name may now be disabled, or gone with the picker.
+      goTo.current = ['names'];
     } finally {
       writing.current = false;
       if (alive.current) setBusy(null);
@@ -229,7 +240,7 @@ export default function StudyReviewers({ projectUid, version, venture, archived 
       take(answer); setSaid(`${row.name} removed`);
       goTo.current = [next, 'names'];
     } catch (error) {
-      if (error?.code === 'support_read_only') { if (alive.current) setSupport(true); }
+      if (LOCKS[error?.code]) { if (alive.current) setLock(LOCKS[error.code]); }
       else await readAgain();
       if (!alive.current) return;
       setRowError({ uid: row.uid, text: error?.message || 'The reviewer was not removed.' });
@@ -251,7 +262,7 @@ export default function StudyReviewers({ projectUid, version, venture, archived 
   const refused = !readOnly && people.state === 'refused';
   // A refused write's sentence belongs under the picker or its row. When the read after it took those away, it is said here.
   const pickerShown = board.state === 'value' && !readOnly && people.state === 'value' && (inline || sheet);
-  const stray = support ? null : (nameError && !pickerShown ? nameError : null) ?? (rowError && !board.rows?.some((r) => r.uid === rowError.uid) ? rowError.text : null);
+  const stray = readOnly ? null : (nameError && !pickerShown ? nameError : null) ?? (rowError && !board.rows?.some((r) => r.uid === rowError.uid) ? rowError.text : null);
   const nobodyLine = <b>Nobody is reviewing version {version}.</b>;
 
   let choose = null;
@@ -298,7 +309,7 @@ export default function StudyReviewers({ projectUid, version, venture, archived 
         {stray ? <ErrorLine testid="reviewer-write-error">{stray}</ErrorLine> : null}
         {board.state === 'loading' ? <DataState state="loading" size="block" /> : null}
         {board.state === 'unavailable' ? (
-          <DataState state="unavailable" size="block" what="The reviewers" claim="That is not the same as nobody being named. The report still shows." retryLabel="Try again"
+          <DataState state="unavailable" size="block" what="The reviewers" claim="That is not the same as nobody being named." retryLabel="Try again"
             onRetry={() => { head.current?.focus?.(); runBoard(); if (!readOnly) runPeople(); }} />
         ) : null}
         {board.state === 'value' ? (
@@ -310,7 +321,7 @@ export default function StudyReviewers({ projectUid, version, venture, archived 
                 <ul className="flex flex-col gap-2" data-testid="reviewer-rows">
                   {board.rows.map((r) => (
                     <Row key={r.uid} r={r} version={version} readOnly={readOnly} asking={asking === r.uid && r.live && !readOnly} busy={busy === r.uid} register={register}
-                      error={rowError?.uid === r.uid && !support ? rowError.text : null}
+                      error={rowError?.uid === r.uid && !readOnly ? rowError.text : null}
                       onAsk={() => { if (writing.current) return; setAsking(r.uid); setRowError(null); goTo.current = [`ask:${r.uid}`]; }}
                       onKeep={() => { setAsking(null); goTo.current = [r.uid]; }} onRemove={() => remove(r)} />
                   ))}
