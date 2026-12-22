@@ -23,6 +23,7 @@ import type { Env } from '../types';
 import { requireAdmin } from '../auth';
 import { AUTH_ERROR_STATUSES, STEP_UP_REQUIRED, stepUpRefusalBody } from '../util/authErrors';
 import { HQ_ONLY, branchOf } from '../util/branch';
+import { isRehearsalIssue, REHEARSAL_ISSUE_MESSAGE } from '../util/fundCloseRehearsal';
 import { refuse } from '../util/refusal';
 import { SUPPORT_SESSION_REFUSED_CODE, assertAdminAct, auditFundAct, isSupportSession } from '../services/fundAdminAccess';
 import {
@@ -34,6 +35,7 @@ const r = new Hono<{ Bindings: Env }>();
 r.onError((error: any, c) => {
   if (error instanceof Response) return error;
   if (error instanceof DraftRefusal) return refuse(c, error.status, { code: error.code, message: error.publicMessage });
+  if (isRehearsalIssue(error)) return refuse(c, 409, { code: 'fund_close_rehearsal', message: REHEARSAL_ISSUE_MESSAGE });
   if (error?.message === STEP_UP_REQUIRED) return c.json(stepUpRefusalBody(error), 403);
   const status = AUTH_ERROR_STATUSES[error?.message];
   if (status) {

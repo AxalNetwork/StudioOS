@@ -16,6 +16,7 @@ import type { Env } from '../types';
 import { requireAuth, requireApprovedKyc, selectJwt } from '../auth';
 import { withFundReportDelivery } from '../services/fundReportNotices';
 import { FundReportRefusal,reportId,readFundPage,readFundPeriod,saveFundPeriod,deleteFundPeriod } from '../services/fundReports';
+import { isRehearsalIssue, REHEARSAL_ISSUE_MESSAGE } from '../util/fundCloseRehearsal';
 import { AUTH_ERROR_STATUSES } from '../util/authErrors';
 import { requireFundGp, requireFundCreator, fundManageScope } from '../services/fundGpAccess';
 import { assertFundAct, assertAdminAct, auditFundAct, type FundActKey } from '../services/fundAdminAccess';
@@ -571,6 +572,8 @@ async function fundPageAccess(c:any){
 function fundReportError(c:any,error:any){
  if(error instanceof Response)return error;
  if(error instanceof FundReportRefusal)return refuse(c,error.status,{code:'fund_report_refused',message:error.publicMessage});
+ // D10653: a fund marked as a close rehearsal is issued from its close checklist; the store refuses this path for it.
+ if(isRehearsalIssue(error))return refuse(c,409,{code:'fund_close_rehearsal',message:REHEARSAL_ISSUE_MESSAGE});
  const status=AUTH_ERROR_STATUSES[error?.message];
  if(status)return refuse(c,status,{code:'fund_access_refused',message:'This account cannot access that fund operation.'});
  return refuse(c,503,{code:'fund_report_unreadable',message:'Unreadable: the fund or reporting period could not be read or saved. Try again.',raw:error});
