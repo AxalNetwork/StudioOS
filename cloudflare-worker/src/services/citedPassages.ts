@@ -152,8 +152,9 @@ export function withheldReason(citation: Cited, sources: CitedSources | null): W
  */
 export function servable<T extends Cited>(citations: readonly T[], sources: CitedSources | null): T[] {
   return citations.map((citation) => {
-    if (typeof citation.passage !== 'string' || !citation.passage) return citation;
     const reason = withheldReason(citation, sources);
+    // Nothing was stored to withhold, and a source that cannot be read is not compared either.
+    if (reason && (typeof citation.passage !== 'string' || !citation.passage)) return citation;
     if (reason) return { ...citation, passage: null, passage_truncated: false, withheld: { reason } };
     const source_version = sourceVersion(citation, sources);
     return source_version ? { ...citation, source_version } : citation;

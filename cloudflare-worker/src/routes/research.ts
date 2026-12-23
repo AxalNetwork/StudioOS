@@ -97,6 +97,7 @@ import { createReport, fieldErrorSentence, patchReport, readIfMatch, type FieldE
 // NDA check and the access log live in ONE place, and the D124 expiry tests
 // read their SQL from there.
 import { activeGrant, projectNdaActive, logAccess } from './data_room';
+import { conclusionsOf } from '../services/citedConclusions';
 import { citedSources, servable } from '../services/citedPassages';
 import { reconcileRoomRefs, roomFileStillThere, roomDto, roomRefsOf, type RoomRef } from '../services/roomLibrary';
 import { tierAdmits, investorCommitted, admittedCounts, grantFolderScope, folderInScope } from '../services/dataRoomAccess';
@@ -716,6 +717,8 @@ const answerDto = (r: AskAnswerRow, citations: Array<{ n?: number | null }>) => 
   citations: markCited(r.answer, citations),
   // D4613: the answer's bracketed references checked against its own sources.
   reference_check: referenceCheck(r.answer, citations),
+  // D10614 part 3: which statements rest on a source that changed or can no longer be read.
+  conclusions: conclusionsOf(r.answer, citations),
   model: r.model,
   prompt_tokens: r.prompt_tokens,
   completion_tokens: r.completion_tokens,

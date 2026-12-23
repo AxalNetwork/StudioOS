@@ -141,6 +141,20 @@ test('a replaced file marks only the citation that read the earlier one; the ans
   assert.ok(!text.includes(sha(FIRST)) && !text.includes(sha(RESTATED)), 'a digest is not sent to the browser');
 });
 
+test('part 3: every read of the answer says which of its statements the change touches', async (t) => {
+  const w = world(t);
+  await w.index(900); await w.index(901);
+  await w.answer();
+  const conclusions = async () => (await w.read()).item.conclusions.map((c: any) => [c.text, c.state]);
+  assert.deepEqual(await conclusions(), [['Paid out', 'intact'], ['quick', 'intact']]);
+  await w.replace('room/v2', RESTATED);
+  assert.deepEqual(await conclusions(), [['Paid out', 'affected'], ['quick', 'intact']]);
+  await w.replace('room/back', FIRST);
+  assert.deepEqual(await conclusions(), [['Paid out', 'intact'], ['quick', 'intact']]);
+  w.db.exec("UPDATE data_room_grants SET status = 'revoked'");
+  assert.deepEqual(await conclusions(), [['Paid out', 'affected'], ['quick', 'intact']]);
+});
+
 test('indexing a file again, or replacing it with the same content, is not a change', async (t) => {
   const w = world(t);
   await w.index(900); await w.index(901);
