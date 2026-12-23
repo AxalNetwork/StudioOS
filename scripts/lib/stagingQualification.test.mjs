@@ -567,3 +567,26 @@ test('storage (#10473): a confirmed baseline is kept, not rewritten, on the retr
   assert.ok(!evidence.includes(probeAddress(RUN, SHA)), 'no probe address in the evidence');
   for (const stamp of [LAST_ACTIVE_BEFORE, LAST_ACTIVE_SENTINEL]) assert.ok(!evidence.includes(stamp), `no stamp value ${stamp}`);
 });
+
+test('a redirect from staging is refused, so no probe request reaches another host', async () => {
+  const { createServer } = await import('node:http');
+  const listen = (handler) => new Promise((done) => { const srv = createServer(handler); srv.listen(0, '127.0.0.1', () => done(srv)); });
+  const at = (srv) => `http://127.0.0.1:${srv.address().port}`;
+  const reached = [];
+  const other = await listen((req, res) => { reached.push(req.url); res.end('{}'); });
+  const staging = await listen((req, res) => { res.writeHead(307, { location: `${at(other)}${req.url}` }); res.end(); });
+  try {
+    const s = fakeStaging();
+    const inits = [];
+    const redirecting = async (url, init) => { inits.push([new URL(url).pathname, init.redirect]); return fetch(url.replace(BASE, at(staging)), init); };
+    const out = await runQualification({ release: ok(release()), production: production(), effects: { ...s.effects, fetch: redirecting }, retryMs: 0, storage: { polls: 1, pollMs: 0 } });
+    assert.notEqual(out.exit, 0, 'a staging host that redirects does not pass');
+    assert.deepEqual(reached, [], 'the other host was never asked');
+    // The probes past the health check, on a healthy build: every request but the magic link refuses a redirect.
+    inits.length = 0;
+    const healthy = async (url, init) => { inits.push([new URL(url).pathname, init.redirect]); return s.effects.fetch(url, init); };
+    await runQualification({ release: ok(release()), production: production(), effects: { ...s.effects, fetch: healthy }, retryMs: 0, storage: { polls: 1, pollMs: 0 } });
+    assert.ok(inits.some(([path]) => path === '/api/auth/magic/start'), 'the sign-in probe ran');
+    for (const [path, redirect] of inits) assert.equal(redirect, path === '/api/auth/magic/verify' ? 'manual' : 'error', path);
+  } finally { staging.close(); other.close(); }
+});

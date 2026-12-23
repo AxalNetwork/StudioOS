@@ -503,11 +503,14 @@ export async function storageReachability({
  * `storage` overrides the storage probe's waits (the tests pass zeros).
  */
 export async function runQualification({ release, production = {}, effects, retryMs = 5000, storage = {} }) {
-  const { fetch, d1, run, sha256Hex, randomToken, now = () => Date.now(), sleep = (ms) => new Promise((r) => setTimeout(r, ms)) } = effects;
+  const { d1, run, sha256Hex, randomToken, now = () => Date.now(), sleep = (ms) => new Promise((r) => setTimeout(r, ms)) } = effects;
   const startedAt = new Date(now()).toISOString();
   const refused = targetProblems(release, production);
   if (refused.length) return { refused, exit: 2, result: RESULT_NAME, verdict: 'cannot_run' };
   const base = release.base_url;
+  // A probe asks the staging host and nothing else. A followed redirect could carry the sign-in address to another
+  // host, or let another host answer as the release. The magic link's own redirect is read by hand (`manual`).
+  const fetch = (url, init = {}) => effects.fetch(url, { redirect: 'error', ...init });
   const opts = { now, sleep, retryMs };
   const rows = [];
   // Whether staging named the candidate on the last health attempt. The two signed-in probes write to staging D1 and
