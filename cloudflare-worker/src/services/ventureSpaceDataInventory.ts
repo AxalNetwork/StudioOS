@@ -308,6 +308,7 @@ const D1_TABLES: ReadonlyArray<readonly [string, Keyed, HardDelete]> = [
   ['pain_group_aliases', 'p', 'cascade'],
   ['pain_grouping_proposals', 'p', 'cascade'],
   ['pain_groups', 'p', 'cascade'],
+  ['perk_claims', 'p', 'set_null'], // D10646: the founder's own claim; its project_id only names the venture it was for
   ['perks', 'c', 'company'],
   ['pitch_deck_proposals', 'p', 'cleanup'],
   ['pitch_decks', 'p', 'cleanup'],

@@ -6,7 +6,8 @@
  * FOUNDER SIDE
  *   GET  /                      the live catalogue + my balance + my claims
  *   GET  /:uid                  one listing, with what claiming it would cost
- *   POST /:uid/claim            claim it (debits credits when kind='credits')
+ *   POST /:uid/claim            claim it (debits credits when kind='credits'); an offer with verified provider
+ *                               terms also needs { project_id, exclusions_confirmed } (D10646, services/perkTerms.ts)
  *   POST /:uid/rating           rate it 1-5, once my claim is redeemed (D412)
  *   GET  /mine                  my claims + my credit ledger
  *
@@ -67,11 +68,14 @@ import { requireAuth, requireAdmin, requireRole, requireSuperAdmin, requireBranc
 import { memberProgramRefusal, programRefusal } from '../services/programEnforcement';
 import { mapError, newUid, nowIso, todayIso } from './_t13t14t15_helpers';
 import { userMeetsTier, type Tier } from '../middleware/requireTier';
+import { readJsonObject } from '../util/jsonBody';
 import { refuse } from '../util/refusal';
 import { offerPage, offerPageResult } from '../util/offerPages';
 import { AUTH_ERROR_STATUSES } from '../util/authErrors';
 import { logAdminAction } from '../services/adminAudit';
 import { perkClaimsCounts } from '../services/perkClaims';
+import { addDays, blockingItem, eligibilityItems, eligibilityRefusal, promotionBlock, publicTerms, ventureFacts, verifiedTerms, type TermsRow } from '../services/perkTerms';
+import { canAccessProject } from '../services/projectAccess';
 import { perkCreditSummary } from '../services/perkCreditSummary';
 import { manualAdjust, ruleReason } from '../services/creditGrants';
 
@@ -158,6 +162,8 @@ type PerkRow = {
   created_at: string; updated_at: string;
   // Derived in the catalogue query, never stored.
   claim_count?: number; rating_avg?: number | null; rating_count?: number;
+  /** D10646 — the last day of the verified terms, or null when no version of them is verified. */
+  terms_valid_until?: string | null;
 };
 
 /**
@@ -336,6 +342,9 @@ function affordability(perk: PerkRow, user: any, balance: number, today = todayI
   if (perkLifecycle(perk.ends_at, today) === 'expired') {
     return { claimable: false, reason: 'perk_ended', credits: Number(perk.credits) || 0 };
   }
+  if (perk.terms_valid_until && perk.terms_valid_until < today) {
+    return { claimable: false, reason: 'terms_expired', credits: Number(perk.credits) || 0 };
+  }
   if (perk.claim_cap !== null && perk.claim_count !== undefined && Number(perk.claim_count) >= perk.claim_cap) {
     return { claimable: false, reason: 'cap_reached', credits: Number(perk.credits) || 0 };
   }
@@ -390,6 +399,8 @@ const publicPerk = (p: PerkRow, today = todayIso()) => ({
   editorial_note: p.featured ? (p.editorial_note ?? null) : null,
   ends_at: p.ends_at ?? null,
   lifecycle: perkLifecycle(p.ends_at, today),
+  // D10646 — true when verified provider terms govern this offer, so a claim names a venture and is checked against them.
+  has_verified_terms: !!p.terms_valid_until,
   // A full listing stays live (the canvas says it "pauses automatically at
   // cap"; nothing pauses it) — so the fact is served and the page says it.
   cap_reached: p.claim_cap !== null && p.claim_count !== undefined && Number(p.claim_count) >= p.claim_cap,
@@ -409,7 +420,8 @@ const publicPerk = (p: PerkRow, today = todayIso()) => ({
 const LISTING_SELECT = `SELECT p.*,
        (SELECT COUNT(*) FROM perk_claims x WHERE x.perk_id = p.id) AS claim_count,
        (SELECT AVG(stars) FROM perk_ratings pr WHERE pr.perk_id = p.id) AS rating_avg,
-       (SELECT COUNT(*) FROM perk_ratings pr WHERE pr.perk_id = p.id) AS rating_count
+       (SELECT COUNT(*) FROM perk_ratings pr WHERE pr.perk_id = p.id) AS rating_count,
+       (SELECT t.valid_until FROM perk_terms_versions t WHERE t.perk_id = p.id AND t.status = 'verified') AS terms_valid_until
   FROM perks p`;
 
 /* ---------------------------------------------------------------- *
@@ -957,6 +969,8 @@ r.post('/admin/:uid/review', async (c) => {
     if (action === 'approve') {
       const notGranted = await programRefusal(c.env, 'perks');
       if (notGranted) return c.json(notGranted.body, notGranted.status);
+      const blocked = await promotionBlock(c.env, perk.id, todayIso());
+      if (blocked) return refuse(c, 409, blocked);
     }
     const status = action === 'approve' ? 'live' : action === 'reject' ? 'rejected' : 'paused';
     const featured = b?.featured === undefined ? perk.featured : (b.featured ? 1 : 0);
@@ -1001,6 +1015,9 @@ r.post('/admin/:uid/feature', async (c) => {
     if (featured === Number(perk.featured) && (editorial ?? null) === (perk.editorial_note ?? null)) {
       return refuse(c, 409, { code: 'no_change', message: featured ? 'This listing is already featured with that note. Nothing was changed.' : 'This listing is not featured. Nothing was changed.' });
     }
+    // D10646 — featuring is promotion, so it needs current terms; stopping a feature never does.
+    const blocked = featured ? await promotionBlock(c.env, perk.id, todayIso()) : null;
+    if (blocked) return refuse(c, 409, blocked);
     const stamp = nowIso();
     const result = await c.env.DB.prepare(
       `UPDATE perks SET featured = ?, editorial_note = ?, updated_at = ?
@@ -1030,8 +1047,10 @@ r.get('/', async (c) => {
     const rows = await c.env.DB.prepare(
       `${LISTING_SELECT}
         WHERE p.status = 'live' AND (p.ends_at IS NULL OR p.ends_at >= ?)
+          AND NOT EXISTS (SELECT 1 FROM perk_terms_versions t WHERE t.perk_id = p.id AND t.status = 'verified'
+                             AND datetime(t.valid_until) < datetime(?))
         ORDER BY p.featured DESC, p.created_at DESC, p.id DESC LIMIT ? OFFSET ?`,
-    ).bind(today, page.limit, page.offset).all<PerkRow>();
+    ).bind(today, today, page.limit, page.offset).all<PerkRow>();
     const perks = rows.results || [];
     const balance = await balanceOf(c.env, user.id);
     const claimed = await c.env.DB.prepare(
@@ -1136,9 +1155,20 @@ r.post('/:uid/claim', async (c) => {
     ).bind(c.req.param('uid')).first<PerkRow>();
     if (!perk) return c.json({ error: 'not_found' }, 404);
 
+    // D10646 — the venture the claim is for. Optional on an offer without verified terms, as it always was; required
+    // on one with them, because every requirement is a question about a venture.
+    const b = await readJsonObject(c, { allowEmpty: true });
+    if (b instanceof Response) return b;
+    const venture = await claimVenture(c.env, user, b?.project_id);
+    if (venture === undefined) return refuse(c, 404, { code: 'project_not_found', message: 'Choose one of your ventures. Nothing was claimed.' });
+
     const existing = await c.env.DB.prepare(
-      'SELECT uid, code, redeem_url, status, expires_at FROM perk_claims WHERE perk_id = ? AND user_id = ?',
+      'SELECT uid, code, redeem_url, status, expires_at, project_id FROM perk_claims WHERE perk_id = ? AND user_id = ?',
     ).bind(perk.id, user.id).first<any>();
+    // One claim per founder and offer (idx_perk_claims_once): the first one's code is not a claim for a second venture.
+    if (existing && venture && existing.project_id != null && existing.project_id !== venture.id) {
+      return refuse(c, 409, { code: 'already_redeemed', message: 'You already claimed this offer for another of your ventures. Nothing was claimed.' });
+    }
     // Idempotent: a second claim returns the first one rather than erroring,
     // so a double-click shows the code instead of a failure.
     if (existing) return c.json({ ...existing, already_claimed: true });
@@ -1149,6 +1179,12 @@ r.post('/:uid/claim', async (c) => {
     const balance = await balanceOf(c.env, user.id);
     const afford = affordability(perk, user, balance, today);
     if (!afford.claimable) return claimRefusal(c, afford.reason, afford);
+
+    const terms = await verifiedTerms(c.env, perk.id);
+    const notEligible = terms ? await termsRefusal(c.env, perk.id, terms, venture, user, b?.exclusions_confirmed) : null;
+    if (notEligible) return refuse(c, notEligible.status, notEligible);
+    // The version and the last day of use are kept on the claim, so later terms do not change one already made.
+    const usageEndsOn = terms?.usage_window_days ? addDays(today, terms.usage_window_days) : null;
 
     const claimUid = newUid();
     const now = nowIso();
@@ -1176,17 +1212,24 @@ r.post('/:uid/claim', async (c) => {
     const stmts = [
       c.env.DB.prepare(
         `INSERT INTO perk_claims (uid, perk_id, user_id, credits_spent, claimed_price_cents,
-                                  kind_at_claim, code, redeem_url, status, expires_at, created_at)
-         SELECT ?,?,?,?,?,?,?,?, 'issued', ?, ?
+                                  kind_at_claim, code, redeem_url, status, expires_at, created_at,
+                                  project_id, terms_version_id, usage_ends_on)
+         SELECT ?,?,?,?,?,?,?,?, 'issued', ?, ?, ?, ?, ?
           WHERE EXISTS (SELECT 1 FROM perks
                          WHERE id = ? AND status = 'live' AND (ends_at IS NULL OR ends_at >= ?))
             AND (? IS NULL OR (SELECT COUNT(*) FROM perk_claims WHERE perk_id = ?) < ?)
-            AND (? = 0 OR (SELECT COALESCE(SUM(delta), 0) FROM perk_credit_ledger WHERE user_id = ?) >= ?)`,
+            AND (? = 0 OR (SELECT COALESCE(SUM(delta), 0) FROM perk_credit_ledger WHERE user_id = ?) >= ?)
+            AND (SELECT id FROM perk_terms_versions WHERE perk_id = ? AND status = 'verified') IS ?
+            AND (? IS NULL OR NOT EXISTS (SELECT 1 FROM perk_claims
+                                           WHERE perk_id = ? AND project_id = ? AND status <> 'revoked'))`,
       ).bind(
         claimUid, perk.id, user.id, cost, perk.price_cents, perk.kind, code, perk.redeem_url, expiresAt, now,
+        venture?.id ?? null, terms?.id ?? null, usageEndsOn,
         perk.id, today,
         perk.claim_cap, perk.id, perk.claim_cap,
         cost, user.id, cost,
+        perk.id, terms?.id ?? null,
+        terms && venture ? venture.id : null, perk.id, venture?.id ?? null,
       ),
     ];
     if (cost > 0) {
@@ -1219,6 +1262,12 @@ r.post('/:uid/claim', async (c) => {
       // which condition the insert refused on.
       const now2 = await c.env.DB.prepare(`${LISTING_SELECT} WHERE p.id = ?`).bind(perk.id).first<PerkRow>();
       const bal2 = await balanceOf(c.env, user.id);
+      const terms2 = await verifiedTerms(c.env, perk.id);
+      if ((terms2?.id ?? null) !== (terms?.id ?? null)) {
+        return refuse(c, 409, { code: 'review_changed', message: 'The terms of this offer changed while you were claiming it. Read them again. Nothing was claimed.' });
+      }
+      const raced = terms2 ? await termsRefusal(c.env, perk.id, terms2, venture, user, b?.exclusions_confirmed) : null;
+      if (raced) return refuse(c, raced.status, raced);
       const why = now2 && now2.status === 'live' ? affordability(now2, user, bal2, today) : { claimable: false, reason: 'perk_ended' };
       return claimRefusal(c, why.claimable ? 'cap_reached' : why.reason, why);
     }
@@ -1229,12 +1278,35 @@ r.post('/:uid/claim', async (c) => {
       redeem_url: perk.redeem_url,
       status: 'issued',
       expires_at: expiresAt,
+      project_id: venture?.id ?? null,
+      terms_version: terms?.version ?? null,
+      usage_ends_on: usageEndsOn,
       credits_spent: cost,
       balance: balance - cost,
       fulfilment: perk.fulfilment,
     }, 201);
   } catch (e) { return mapError(c, e); }
 });
+
+/** The venture a claim names: null when none is named, undefined when it is not one the caller may write to. */
+export async function claimVenture(env: Env, user: any, raw: unknown): Promise<{ id: number; company_id: number | null } | null | undefined> {
+  if (raw === undefined || raw === null) return null;
+  if (typeof raw !== 'number' || !Number.isSafeInteger(raw) || raw <= 0) return undefined;
+  const project = await env.DB.prepare('SELECT id, founder_id, company_id FROM projects WHERE id = ? AND deleted_at IS NULL')
+    .bind(raw).first<{ id: number; founder_id: number | null; company_id: number | null }>();
+  return project && await canAccessProject(env, user, project, { write: true }) ? project : undefined;
+}
+
+/** Why the verified terms refuse this claim, or null. Only every requirement met lets a claim through. */
+async function termsRefusal(
+  env: Env, perkId: number, terms: TermsRow, venture: { id: number; company_id: number | null } | null, user: any, exclusionsConfirmed: unknown,
+): Promise<{ status: 400 | 409; code: string; message: string } | null> {
+  if (!venture) return { status: 400, code: 'project_required', message: 'Say which venture this claim is for (project_id). Nothing was claimed.' };
+  const confirmed = typeof exclusionsConfirmed === 'boolean' ? exclusionsConfirmed : null;
+  const item = blockingItem(eligibilityItems(publicTerms(terms), await ventureFacts(env, perkId, venture), user, confirmed));
+  return item ? { status: 409, ...eligibilityRefusal(item) } : null;
+}
+
 
 /** One refusal per claim reason, each with our own sentence (D258 / D278). */
 function claimRefusal(c: any, reason: string | null | undefined, detail: Record<string, unknown>) {
@@ -1247,6 +1319,8 @@ function claimRefusal(c: any, reason: string | null | undefined, detail: Record<
       return refuse(c, 409, { code: 'cap_reached', message: 'This perk has reached its claim limit.', extra: detail });
     case 'perk_ended':
       return refuse(c, 409, { code: 'perk_ended', message: 'This offer has ended and can no longer be claimed.', extra: detail });
+    case 'terms_expired':
+      return refuse(c, 409, { code: 'terms_expired', message: 'The provider terms of this offer have ended and newer ones are not verified yet. Nothing was claimed.', extra: detail });
     case 'founders_only':
       return refuse(c, 403, { code: 'founders_only', message: NOT_A_CLAIMANT });
     default:

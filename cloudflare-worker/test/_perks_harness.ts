@@ -2,7 +2,7 @@
  * The Perks Worker test harness, shared by the D412 and D413 suites.
  *
  * The schema is BUILT from the migrations that ship — 186, 198, 228, 322 and
- * 381 (D540's reward rules and the ledger's `rule_key`),
+ * 381 (D540's reward rules and the ledger's `rule_key`) and D10646's terms versions,
  * read off disk — so a test that passes is a test of the tables production
  * has. The D1 shim runs a batch as one transaction, as D1 does, and a
  * `beforeBatch` hook lets a test land a competing write between a route's read
@@ -13,7 +13,9 @@ import { SignJWT } from 'jose';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
+import { Hono } from 'hono';
 import perks from '../src/routes/perks.ts';
+import perkValue from '../src/routes/perk_value.ts';
 
 export const JWT_SECRET = 'unit-test-jwt-secret-0123456789-abcdef';
 export const MIG = (n: string) => readFileSync(resolve(process.cwd(), 'cloudflare-worker/sql/migrations', n), 'utf8');
@@ -73,7 +75,8 @@ export function freshDb() {
     CREATE TABLE user_company_links (id INTEGER PRIMARY KEY AUTOINCREMENT, company_id INTEGER NOT NULL, user_id INTEGER NOT NULL, is_primary_admin INTEGER, created_at TEXT);
     CREATE TABLE activity_logs (id INTEGER PRIMARY KEY AUTOINCREMENT, action TEXT, details TEXT, actor TEXT, user_id INTEGER, created_at TEXT DEFAULT (datetime('now')));
   `);
-  for (const m of ['186_perks.sql', '198_perk_company.sql', '228_perk_lifecycle_and_grant.sql', '322_perk_value_editorial_redemption_ratings.sql', '381_credit_reward_rules.sql']) {
+  for (const m of ['186_perks.sql', '198_perk_company.sql', '228_perk_lifecycle_and_grant.sql', '322_perk_value_editorial_redemption_ratings.sql', '381_credit_reward_rules.sql',
+    '202612231524_10646_perk_terms_versions.sql']) {
     db.exec(MIG(m));
   }
   const u = db.prepare('INSERT INTO users (id, role, email, subscription_tier) VALUES (?,?,?,?)');
@@ -109,6 +112,9 @@ export async function token(userId: number) {
     .setProtectedHeader({ alg: 'HS256' }).setIssuedAt().setExpirationTime('1h')
     .sign(new TextEncoder().encode(JWT_SECRET));
 }
+/** Both routers under /api/perks, in the order the registry mounts them: `perks` by hand, then `perk_value`. */
+const app = new Hono().route('/', perks as any).route('/', perkValue as any);
+
 export function harness() {
   const db = freshDb();
   const hooks: { beforeBatch: Hook } = { beforeBatch: null };
@@ -117,7 +123,7 @@ export function harness() {
     const headers: Record<string, string> = { Authorization: `Bearer ${await token(who)}` };
     const init: RequestInit = { method, headers };
     if (body !== undefined) { headers['Content-Type'] = 'application/json'; (init as any).body = JSON.stringify(body); }
-    const res = await perks.request(path, init, env);
+    const res = await app.request(path, init, env);
     return { status: res.status, body: await res.json().catch(() => null) };
   };
   return { db, hooks, call };

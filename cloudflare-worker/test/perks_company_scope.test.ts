@@ -146,6 +146,8 @@ function freshDb() {
       stars INTEGER NOT NULL CHECK (stars BETWEEN 1 AND 5),
       created_at TEXT NOT NULL DEFAULT (datetime('now')), updated_at TEXT NOT NULL DEFAULT (datetime('now'))
     );
+    -- D10646. The catalogue leaves out an offer whose verified terms have ended.
+    CREATE TABLE perk_terms_versions (id INTEGER PRIMARY KEY, perk_id INTEGER NOT NULL, status TEXT NOT NULL, valid_until TEXT);
     CREATE TABLE perk_credit_ledger (
       id          INTEGER PRIMARY KEY AUTOINCREMENT,
       user_id     INTEGER NOT NULL,
