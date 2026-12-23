@@ -3205,6 +3205,18 @@ const studioos = {
             taskFailed('funnel_events purge', e);
           }
         }
+        // D10217 (#10217) — the Mail link's read log, deleted after 90 days in
+        // the same 04:20 step. NOT GATED ON `hqCadences`: every deployment
+        // holds its own rows. mail_link_events is kept, by the owner's answer.
+        if (now.getUTCHours() === 4 && now.getUTCMinutes() === 20) {
+          try {
+            const { purgeMailLinkReads } = await import('./services/mailLinkRetention');
+            const r = await purgeMailLinkReads(env, now);
+            if (r.deleted) console.info(`[cron] mail_link_reads purge deleted=${r.deleted}${r.capped ? ' capped' : ''}`);
+          } catch (e) {
+            taskFailed('mail_link_reads purge', e);
+          }
+        }
         // Task #5 (IE) — Daily KV snapshot to R2 at 02:00 UTC. D1
         // backup is taken separately by .github/workflows/backup-d1.yml
         // (wrangler d1 export → R2) since the worker runtime has no
