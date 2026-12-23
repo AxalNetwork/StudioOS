@@ -81,6 +81,7 @@ test('the sidebar row is for members of a formation firm only, after Offers, and
   const out = withFormationRow(groups, true);
   assert.deepEqual(out[0].items.map((i) => i.to), ['/studio', '/offers', FORMATION_ROW.to, '/network']);
   assert.equal(withFormationRow(out, true), out);
+  assert.deepEqual(withFormationRow([{ items: [{ to: '/studio' }] }], true)[0].items.map((i) => i.to), ['/studio', FORMATION_ROW.to], 'last when there is no Offers row');
   assert.equal(holdsPartner({ role: 'partner' }), true);
   assert.equal(holdsPartner({ role: 'founder', licences: ['founder', 'partner'] }), true);
   assert.equal(holdsPartner({ role: 'founder' }), false);

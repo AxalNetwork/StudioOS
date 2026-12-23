@@ -71,6 +71,9 @@ test('it mounts beside the partner routes, and is off with them', async () => {
     const { call } = await fixture(extra);
     const r = await call('GET', READ, MEMBER_A);
     assert.deepEqual([r.status, r.body.error], [404, 'partner_formation_off']);
+    // On its own too: the partner router's switch may not run first.
+    const alone = await gates.request('/cases/fc/filing-gates', {}, { ENVIRONMENT: 'development', ...extra } as any);
+    assert.deepEqual([alone.status, (await alone.json() as any).error], [404, 'partner_formation_off']);
   }
 });
 
