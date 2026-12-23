@@ -75,7 +75,7 @@ const OWNED: Owned[] = [
   { route: 'POST /api/research/documents/:uid/reindex', owner: OWNER, method: 'POST', path: '/api/research/documents/doc-n/reindex', missing: '/api/research/documents/doc-zz/reindex' },
   { route: 'PATCH /api/research/documents/:uid', owner: OWNER, method: 'PATCH', path: '/api/research/documents/doc-n', body: { title: 'Renamed' }, missing: '/api/research/documents/doc-zz' },
   { route: 'DELETE /api/research/documents/:uid', owner: OWNER, method: 'DELETE', path: '/api/research/documents/doc-n', missing: '/api/research/documents/doc-zz' },
-  { route: 'PATCH /api/research/ask/answers/:uid', owner: OWNER, method: 'PATCH', path: '/api/research/ask/answers/ans-n', body: { saved: true }, missing: '/api/research/ask/answers/ans-zz' },
+  { route: 'PATCH /api/research/ask/answers/:uid', owner: OWNER, method: 'PATCH', path: '/api/research/ask/answers/ans-n', body: { saved: true }, missing: '/api/research/ask/answers/ans-zz', offLedger: true },
   { route: 'DELETE /api/research/benchmarks/:uid', owner: OWNER, method: 'DELETE', path: '/api/research/benchmarks/bm-n', missing: '/api/research/benchmarks/bm-zz' },
   { route: 'PATCH /api/research/collections/:uid', owner: OWNER, method: 'PATCH', path: '/api/research/collections/col-n', body: { name: 'Renamed' }, missing: '/api/research/collections/col-zz' },
   { route: 'DELETE /api/research/collections/:uid', owner: OWNER, method: 'DELETE', path: '/api/research/collections/col-n', missing: '/api/research/collections/col-zz' },
@@ -251,7 +251,8 @@ after(() => { if (realFetch) globalThis.fetch = realFetch; removeMigratedDatabas
 test('#4570 slice 10: the suite covers every /api/research route the ledger left unreviewed, and each is verified by it', () => {
   const ledger = JSON.parse(readFileSync(new URL('../../scripts/baselines/auth-inventory/%252Fapi%252Fresearch.json', import.meta.url), 'utf8'));
   const mine = Object.entries<any>(ledger).filter(([, e]) => e.test === THIS_TEST).map(([k]) => k).sort();
-  const covered = [...OWNED.map((o) => o.route), ...CATALOGUE.map((c) => c.route), CALLBACK].sort();
+  // `offLedger` (D10614): the inventory reads the route as gated by itself now, so it holds no entry. It is asked below all the same.
+  const covered = [...OWNED.filter((o) => !('offLedger' in o)).map((o) => o.route), ...CATALOGUE.map((c) => c.route), CALLBACK].sort();
   assert.deepEqual(mine, covered);
   for (const key of covered) assert.equal(ledger[key].state, 'verified', key);
   assert.deepEqual(Object.entries<any>(ledger).filter(([, e]) => e.state === 'unreviewed').map(([k]) => k), [],

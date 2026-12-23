@@ -56,17 +56,19 @@ test('referenceNote names an invalid reference as unverified, and never calls a 
   assert.match(REFERENCE_LIMIT, /not a check that the passage supports the sentence/);
 });
 
-test('a source whose document was indexed again after the answer reads as changed; unknown is not changed', () => {
+test('a source reads as changed only when the Worker says its file did; indexing it again, or not knowing, is not a change', () => {
   const lib = new Set(['d-1']);
-  const ct = { document_uid: 'd-1', revision: REV };
-  // Mutation checked: drop the revision comparison → this reads Available.
-  assert.equal(citationAvailability(ct, lib, new Map([['d-1', '2026-11-10 08:00:00.000']])), 'changed');
-  assert.equal(citationAvailability(ct, lib, new Map([['d-1', REV]])), 'available');
-  assert.equal(citationAvailability(ct, lib, new Map([['d-1', null]])), 'available');
-  assert.equal(citationAvailability({ document_uid: 'd-1' }, lib, new Map([['d-1', REV]])), 'available');
-  assert.equal(citationAvailability(ct, lib), 'available');
-  assert.equal(citationAvailability({ document_uid: 'd-9', revision: REV }, lib, new Map()), 'gone');
+  const ct = (state, uid = 'd-1') => ({ document_uid: uid, revision: REV, source_version: { state, cited: null, current: null } });
+  // Mutation checked: any state but same reads as changed → not_recorded, not_read and unreadable fail here.
+  assert.equal(citationAvailability(ct('changed'), lib), 'changed');
+  for (const state of ['same', 'not_recorded', 'not_read', 'unreadable']) assert.equal(citationAvailability(ct(state), lib), 'available', state);
+  assert.equal(citationAvailability({ document_uid: 'd-1', revision: REV }, lib), 'available');
+  assert.equal(citationAvailability(ct('changed', 'd-9'), lib), 'gone');
 });
+
+/** ANSWERED, with what the Worker says about the first source's version. */
+const versioned = (source_version) => ({ ...ANSWERED, citations: ANSWERED.citations.map((ct, i) => (i === 0 ? { ...ct, source_version } : ct)) });
+const REPLACED = { state: 'changed', cited: { version: 1, read_at: '2026-11-09 10:00:00.000' }, current: { version: 2, read_at: '2026-11-10 08:00:00.000' } };
 
 async function mountAsk({ items = [ANSWERED], askImpl, indexedAt = REV } = {}) {
   const original = { research: api.research, aiPricing: api.aiPricing };
@@ -146,7 +148,7 @@ test('a failed question is an alert tied to the field, and the field is marked i
 });
 
 test('the answer lists cited sources apart from retrieved ones, says [7] is unverified, and opens each passage', async () => {
-  const m = await mountAsk({ indexedAt: '2026-11-10 08:00:00.000' });
+  const m = await mountAsk({ items: [versioned(REPLACED)] });
   try {
     // Mutation checked: render every citation in one list → the groups are gone.
     assert.match(textOf(byTid(m, 'ask-sources-cited-a')), /Sources cited · 1\[1\] BSI C5/);
@@ -154,18 +156,41 @@ test('the answer lists cited sources apart from retrieved ones, says [7] is unve
     assert.doesNotMatch(textOf(byTid(m, 'ask-sources-cited-a')), /Pricing memo/, 'an uncited passage is not listed as cited');
     assert.match(textOf(byTid(m, 'ask-reference-note-a')), /\[7\].*unverified/);
     assert.match(textOf(byTid(m, 'ask-sources-a')), /It is not a check that the passage supports the sentence/);
-    // d-1 was indexed again after this answer read it.
-    assert.match(textOf(byTid(m, 'ask-sources-cited-a')), /↻ Re-indexed since this answer/);
+    // d-1's file was replaced after this answer read it.
+    assert.match(textOf(byTid(m, 'ask-sources-cited-a')), /↻ Changed since this answer/);
     await act(async () => { m.props(byTid(m, 'ask-source-inspect-a-0')).onClick(); });
     assert.match(textOf(byTid(m, 'ask-source-sheet')), /Cited source 1/);
     assert.equal(textOf(byTid(m, 'ask-source-sheet-revision')), 'Indexed version read: 2026-11-09 10:00');
-    assert.ok(byTid(m, 'ask-source-sheet-changed'), 'the sheet says the document changed since');
+    assert.match(textOf(byTid(m, 'ask-source-sheet-changed')), /the answer read version 1 \(2026-11-09\), and the Library now holds version 2 \(2026-11-10\)/);
     assert.equal(byTid(m, 'ask-source-sheet-uncited'), null);
     assert.equal(m.props(byTid(m, 'ask-source-sheet-open')).href, '/research/library#document-d-1');
     await act(async () => { m.props(byTid(m, 'ask-source-inspect-a-1')).onClick(); });
     assert.match(textOf(byTid(m, 'ask-source-sheet')), /Retrieved passage 2/);
     assert.ok(byTid(m, 'ask-source-sheet-uncited'), 'an uncited passage is said to be context, not support');
   } finally { await m.close(); }
+});
+
+test('a source indexed again without changing is Available and the sheet says nothing about a change', async () => {
+  const m = await mountAsk({ items: [versioned({ state: 'same', cited: null, current: null })], indexedAt: '2026-11-10 08:00:00.000' });
+  try {
+    assert.match(textOf(byTid(m, 'ask-sources-cited-a')), /Available/);
+    assert.doesNotMatch(textOf(byTid(m, 'ask-sources-cited-a')), /since this answer/);
+    await act(async () => { m.props(byTid(m, 'ask-source-inspect-a-0')).onClick(); });
+    assert.ok(byTid(m, 'ask-source-sheet-passage'));
+    assert.equal(byTid(m, 'ask-source-sheet-changed'), null);
+  } finally { await m.close(); }
+});
+
+test('a comparison that could not be made says why, and never that the file changed', async () => {
+  const says = { not_recorded: /did not record which version/, not_read: /has not been read yet/, unreadable: /could not be read\. Reload/ };
+  for (const [state, words] of Object.entries(says)) {
+    const m = await mountAsk({ items: [versioned({ state, cited: null, current: null })] });
+    try {
+      assert.doesNotMatch(textOf(byTid(m, 'ask-sources-cited-a')), /Changed since/, state);
+      await act(async () => { m.props(byTid(m, 'ask-source-inspect-a-0')).onClick(); });
+      assert.match(textOf(byTid(m, 'ask-source-sheet-changed')), words);
+    } finally { await m.close(); }
+  }
 });
 
 const FUND = { uid: 'northwind2', name: 'Northwind Ventures II', website: 'https://northwind.test', source_name: 'EuroTech VC Funds (public spreadsheet)', source_url: 'https://example.org', as_of: '2026-10-04' };

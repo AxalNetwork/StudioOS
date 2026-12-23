@@ -68,11 +68,14 @@ test('the status comes first: the opening sentence, the label, the cover', () =>
   assert.match(cover, /Proposed · not open AI-native Venture A proposed programme, not yet open/);
 });
 
+// #7005: the shared header and footer link to /contact on every public page, so this looks at the page's own content.
+const mainOf = (html) => { const m = html.match(/<main[\s\S]*<\/main>/); assert.ok(m, 'the page has a <main>'); return m[0]; };
+
 test('nothing to apply for: no violet primary, no apply, no enquiry, no equity line', () => {
   const html = page();
   assert.doesNotMatch(html, /ax-btn-bright/, 'no violet participation action');
   assert.doesNotMatch(html, /href="[^"]*apply/, 'no application link');
-  assert.doesNotMatch(html, /href="\/contact/, 'no enquiry until #6987 ships the General topic');
+  assert.doesNotMatch(mainOf(html), /href="\/contact/, 'no enquiry until #6987 ships the General topic');
   assert.doesNotMatch(renderedText(html), /Ask (Axal VC )?a question|takes no equity/);
   assert.ok(CONTENT.next.actions.every((a) => a.kind !== 'primary'));
   assert.deepEqual(CONTENT.next.actions.map((a) => a.to), ['/spinout-lab', '/administrators']);

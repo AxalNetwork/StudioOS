@@ -10,6 +10,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { renderToStaticMarkup } from 'react-dom/server';
@@ -143,6 +144,13 @@ async function mountShell({ activeElement } = {}) {
     async unmount() { await act(async () => root.unmount()); restoreDoc(); },
   };
 }
+
+test('the Escape listener is attached before paint, so a key in the first frame still closes', () => {
+  const src = readFileSync(resolve(process.cwd(), 'frontend/src/ui/Lightbox.jsx'), 'utf8');
+  const focus = src.slice(src.indexOf('export function useLightboxFocus'), src.indexOf('export default function Lightbox'));
+  assert.match(focus, /useLayoutEffect\(\(\) => \{/, 'useLightboxFocus still waits for a passive effect');
+  assert.doesNotMatch(focus, /useEffect\(\(\) => \{/, 'useLightboxFocus still registers Escape in a passive effect');
+});
 
 test('open: the page stops scrolling and Escape closes; close: it scrolls again and the key is let go', async () => {
   const m = await mountShell();

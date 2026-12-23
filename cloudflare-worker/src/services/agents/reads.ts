@@ -18,8 +18,9 @@
  * cycles' records (their activity lines, D690) and the typed records
  * (Mercury balances, Stripe revenue, the cap table, board metrics, burn, the
  * raise pipeline, transcripts and diligence), the data room's document text
- * (D4667-p3) and a fund's recorded performance for one quarter (D4667-p4).
- * Research, network, compliance, GitHub and Vercel are not built yet and
+ * (D4667-p3), a fund's recorded performance for one quarter (D4667-p4) and the
+ * relationships the venture's team shares with it (D10408).
+ * Research, compliance, GitHub and Vercel are not built yet and
  * refuse `read_unavailable`.
  *
  * D4667 (#4667) — EVIDENCE, NOT JUST DATA. A read says what it covers. A collection
@@ -44,6 +45,7 @@ import { fundGpScope, projectOwnerScope } from '../tenancyScope';
 import { userMeetsInvestorTier } from '../../middleware/requireInvestorTier';
 import { readFundPerformance } from '../fundPerformance';
 import { positionMarkIdSql } from '../portfolioValuation';
+import { networkRelationships } from './readerNetworkRelationships';
 
 export const READ_MAX = 8 * 1024;
 /**
@@ -60,7 +62,8 @@ export type ReadPage = { after?: string | null; from?: string | null; to?: strin
  * `fund` (D4667-p4): the one fund a run explicitly selected, as `vc_fund:<id>` or its bare id. Only `fund.performance`
  * reads it; with none, that read answers the funds the sponsor runs and no figures.
  */
-export type ReadContext = { scope: Scope; agent: AgentRow; projectId: number | null; page?: ReadPage; document?: string | null; fund?: string | null };
+/** `runUid` (D10408): the task run this read is for, so a reader that audits its read can name it. Absent outside a run. */
+export type ReadContext = { scope: Scope; agent: AgentRow; projectId: number | null; page?: ReadPage; document?: string | null; fund?: string | null; runUid?: string | null };
 export type ReadResult = { untrusted: true; data: unknown; truncated?: true; incomplete?: true; reason?: 'too_large' };
 
 /** What one collection in a read covers. `total` is null when it could not be counted. */
@@ -68,7 +71,7 @@ export type Coverage = { returned: number; total: number | null; omitted: number
 export const coverageOf = (returned: number, total: number | null): Coverage => ({
   returned, total, omitted: total === null ? null : Math.max(0, total - returned), complete: total !== null && total <= returned,
 });
-type Reader = (env: Env, c: ReadContext) => Promise<unknown>;
+export type Reader = (env: Env, c: ReadContext) => Promise<unknown>;
 
 const cut = (v: unknown, n = 600) => (typeof v === 'string' ? v.slice(0, n) : v ?? null);
 
@@ -137,7 +140,7 @@ async function cycleRecords(env: Env, c: ReadContext, cycle: string) {
  * the preflight reports `withheld`. It is not "nothing recorded", and it carries none of the source's data.
  */
 export type Withheld = { withheld: true; reason: string };
-const withheld = (reason: string): Withheld => ({ withheld: true, reason });
+export const withheld = (reason: string): Withheld => ({ withheld: true, reason });
 export const isWithheld = (v: unknown): v is Withheld => !!v && typeof v === 'object' && (v as Withheld).withheld === true;
 
 async function sponsorOf(env: Env, c: ReadContext) {
@@ -710,6 +713,7 @@ export const READERS: Partial<Record<string, Reader>> = {
   'build.records': (env, c) => cycleRecords(env, c, 'build'),
   'raise.records': (env, c) => cycleRecords(env, c, 'raise'),
   'grow.records': (env, c) => cycleRecords(env, c, 'grow'),
+  'network.relationships': networkRelationships,
 };
 
 export const readAvailable = (key: string) => typeof READERS[key] === 'function';
@@ -722,7 +726,7 @@ export const READER_PROVIDES: Readonly<Record<string, 'project_profile' | 'compa
   'project.summary': 'project_profile', 'company.profile': 'company_profile', 'team.roster': 'roster',
   'mercury.balances': 'typed_record', 'stripe.revenue': 'typed_record', 'cap_table.read': 'typed_record',
   'grow.burn': 'typed_record', 'raise.pipeline': 'typed_record', 'validate.transcripts': 'typed_record', 'raise.diligence': 'typed_record',
-  'grow.board_metrics': 'typed_record', 'data_room.index': 'document_text', 'fund.performance': 'typed_record',
+  'grow.board_metrics': 'typed_record', 'data_room.index': 'document_text', 'fund.performance': 'typed_record', 'network.relationships': 'typed_record',
   'validate.records': 'activity_summaries', 'build.records': 'activity_summaries', 'raise.records': 'activity_summaries', 'grow.records': 'activity_summaries',
 });
 

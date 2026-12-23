@@ -3,6 +3,7 @@ import type { Env } from '../types';
 import { authenticateBranch } from '../rpc/hqOps';
 import { branchOf } from '../util/branch';
 import { withDeadline } from '../util/deadline';
+import { claimSendWindow } from './sendWindow';
 import { parseProgramCopy } from './licencePrograms';
 import { isRegistryKey } from './programRegistry';
 
@@ -144,11 +145,9 @@ export async function pushProgramUsage(env: Env, now = new Date(), deadlineMs = 
 export async function sendProgramUsageNow(env: Env, now = new Date()) {
   const refused = reportRefusal(env);
   if (refused) return { sent: false as const, status: 502 as const, reason: refused };
-  if (!env.RATE_LIMITS) return { sent: false as const, status: 503 as const, reason: 'The report limit could not be checked. Try again.' };
   try {
-    const key = `program_usage_send:${branchOf(env)}`;
-    if (await withDeadline(env.RATE_LIMITS.get(key), 2000, 'program-usage-limit')) return { sent: false as const, status: 429 as const, reason: 'This studio can send program figures once every five minutes.' };
-    await withDeadline(env.RATE_LIMITS.put(key, '1', { expirationTtl: 300 }), 2000, 'program-usage-limit');
+    const window = await claimSendWindow(env, `program_usage_send:${branchOf(env)}`, 300, now);
+    if (!window.claimed) return { sent: false as const, status: 429 as const, reason: 'This studio can send program figures once every five minutes.' };
   } catch { return { sent: false as const, status: 503 as const, reason: 'The report limit could not be checked. Try again.' }; }
   const out = await pushProgramUsage(env, now);
   return { ...out, status: out.sent ? 200 as const : 502 as const };
