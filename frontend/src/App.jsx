@@ -1773,6 +1773,9 @@ function ProtectedLayout({ children, user, onLogout, viewMode, onViewModeChange,
         <CommandPalette />
         <KeyboardShortcutsOverlay />
         <InstallPrompt />
+      </Suspense>
+      {/* #10717: its own boundary, so a slow widget above never leaves a step-up with no prompt. */}
+      <Suspense fallback={null}>
         <StepUpModal phoneSheet={location.pathname.startsWith('/admin/fund-admin')} phoneFull={location.pathname === '/hq/network/access'} />
       </Suspense>
     </ViewAsBranchContext.Provider>
