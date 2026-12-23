@@ -157,9 +157,10 @@ export function openCohortCopy(nowMs = Date.now()) {
  */
 export function useCohortPlaces() {
   const record = useCohortRecord();
-  if (record.status !== 'ok') return { status: record.status, places: null, retry: record.retry };
+  if (record.status !== 'ok') return { status: record.status, places: null, retry: record.retry, record };
   const n = record.cohort.places;
-  return n == null ? { status: 'error', places: null, retry: record.retry } : { status: 'ok', places: n, retry: record.retry };
+  // D7009 part 2: `record` is the read itself, so the apply page's stage strip names the cohort without a second read.
+  return n == null ? { status: 'error', places: null, retry: record.retry, record } : { status: 'ok', places: n, retry: record.retry, record };
 }
 
 /**
@@ -448,6 +449,16 @@ export const LAB_APPLY_HREF_SIGNED_IN = '/spinout-lab/apply';
  * (`routes/spinout_lab.ts`), which stores one on the application.
  */
 export const LAB_TRACK_IDS = Object.freeze(['form', 'fit', 'line']);
+
+/**
+ * D7009: the public site's plain names for the three starting points, by the stored track id. The Lab page's cards,
+ * the stage strip on /register and /spinout-lab/apply, and its Change list all print these words.
+ */
+export const START_POINTS = Object.freeze([
+  { id: 'form', title: 'No company yet', copy: 'You have an idea, a prototype or research, and no company registered.' },
+  { id: 'fit', title: 'Company formed, still finding customers', copy: 'Your company is registered, and you are still finding out who will pay for it.' },
+  { id: 'line', title: 'Company running, testing a new product', copy: 'Your company already trades, and you want to test a second product.' },
+]);
 
 /** A known starting point from a query string (`?track=fit`), or null. */
 export function trackFromSearch(search) {

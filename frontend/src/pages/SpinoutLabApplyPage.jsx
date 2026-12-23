@@ -12,6 +12,7 @@ import {
   committedApplicant, recordedSince, submitFailureKind,
 } from "../lib/applicationLifecycle";
 import { ApplicationStatusScreen } from "../components/spinout/ApplicationStatus";
+import ApplyStageStrip from "../components/spinout/ApplyStageStrip";
 import LabPageShell from "../components/spinout/LabPageShell";
 import { Unreadable } from "../ui";
 
@@ -464,6 +465,9 @@ export default function SpinoutLabApplyPage({ previewMode = null, onPreviewSubmi
         />
         </>
       ) : (
+        <>
+        {/* D7009 part 2 (WB-03): where this form sits in applying. Change sets the form's own starting point; nothing is sent until submit. */}
+        <ApplyStageStrip stage={3} read={places.record} track={basics.track} onTrack={(id) => setBasics((prev) => ({ ...prev, track: id }))} className="mb-6" />
         <div className="flex flex-wrap gap-6 items-start">
           {/* STEP RAIL */}
           <nav aria-label="Application steps" className="flex-[0_1_220px] min-w-[200px]" data-testid="apply-rail">
@@ -571,6 +575,7 @@ export default function SpinoutLabApplyPage({ previewMode = null, onPreviewSubmi
             </aside>
           ) : null}
         </div>
+        </>
       )}
     </LabPageShell>
   );
