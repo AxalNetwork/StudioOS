@@ -10,6 +10,7 @@
  *   L4  a teaser release and a deal with no preparation are listed as before
  *   L5  a withdrawn release: out of every list but its people's
  *   L6  an audience that cannot be read, or a published preparation with no live release, is never listed openly
+ *   L7  the D5454 reader inventory accepts `dealDiscovery` as the guard only while it is guarded itself
  *
  *   node --experimental-strip-types --no-warnings --import ./cloudflare-worker/test/_ts-loader.mjs \
  *     --test cloudflare-worker/test/deal_listing_audience_5458.test.ts
@@ -17,7 +18,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
+import { check as checkReaders } from '../../scripts/check-deal-preparation-readers.mjs';
 import { SignJWT } from 'jose';
 import { Hono } from 'hono';
 import { SCHEMA_OPTIONS, loadSchema } from './_schema_once.mjs';
@@ -203,4 +208,25 @@ test('L6 · an audience that cannot be read, or no live release behind a publish
   db.exec('DELETE FROM deal_preparation_releases');
   assert.deepEqual([(await ids(db, UNA)).length, (await ids(db, IVY)).length], [0, 1]);
   assert.ok((await hiddenDealIds(env(db), 'discovery')).has(dealId), 'nor in a public count or the search index');
+});
+
+test('L7 · the reader inventory accepts dealDiscovery for the guard only while dealDiscovery is itself guarded', () => {
+  const root = mkdtempSync(join(tmpdir(), 'd5458-'));
+  const src = join(root, 'cloudflare-worker/src/services'); const doc = join(root, 'documentation/architecture/decisions');
+  mkdirSync(src, { recursive: true }); mkdirSync(doc, { recursive: true });
+  const DISC = 'cloudflare-worker/src/services/dealDiscovery.ts'; const FLOW = 'cloudflare-worker/src/services/flow.ts';
+  const problems = (discovery: string, flow: string, cls = 'guarded') => {
+    writeFileSync(join(root, DISC), `${discovery}\nconst a = 'SELECT 1 FROM deals';`); writeFileSync(join(root, FLOW), `${flow}\nconst a = 'SELECT 1 FROM deals';`);
+    writeFileSync(join(doc, 'D5454.md'), `<!-- d5454-inventory:begin -->\n| \`${DISC}\` | ${cls} | x |\n| \`${FLOW}\` | guarded | x |\n<!-- d5454-inventory:end -->`);
+    return checkReaders(root).map((x: string) => x.split(':')[0]);
+  };
+  const GUARD = "import { a } from './dealPreparation';"; const VIA = "import { b } from './dealDiscovery';";
+  try {
+    assert.deepEqual(problems(GUARD, VIA), []);
+    assert.deepEqual(problems('', VIA), [DISC], 'dealDiscovery itself must call the guard');
+    assert.deepEqual(problems(GUARD, VIA, 'structural'), [FLOW]);
+    assert.deepEqual(problems(GUARD, ''), [FLOW]);
+    assert.deepEqual(problems(VIA, GUARD), [DISC], 'and not through itself');
+  } finally { rmSync(root, { recursive: true, force: true }); }
+  assert.deepEqual(checkReaders(), [], 'the real tree');
 });
