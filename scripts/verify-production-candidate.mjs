@@ -4,7 +4,8 @@
  * D5501: admit a main commit with all six trusted Actions checks. D8932: that
  * commit is the tip, or an ancestor of it within a bound and not older than the
  * Worker production serves. D9253: a Worker built before the version route is
- * measured against the commit that added it.
+ * measured against the commit that added it. D10491: while it waits, a candidate
+ * behind the tip stands down once a newer main commit has its six checks.
  */
 import { resolve } from 'node:path';
 import { appendFileSync } from 'node:fs';
@@ -31,6 +32,9 @@ export const ADMISSION_WAIT_MS = 240 * 60_000;
 // `--wait` keeps D5501's 95 minutes: the Meeting bot runs it inside its 125-minute whole deploy job.
 export const CHECK_WAIT_MS = 95 * 60_000;
 export const waitFor = mode => mode === '--wait-for-decision' ? ADMISSION_WAIT_MS : mode === '--wait' ? CHECK_WAIT_MS : 0;
+// D10491 (#10491): the most API reads one polling round spends on the main commits ahead of a candidate. A round
+// already reads up to nine (the tip, two comparisons, three workflows and their jobs) and repeats every minute.
+export const MAX_NEWER_READS = 12;
 // D8932: the Worker production serves, as GET /api/public/version names it (D8073).
 const DEPLOYED_VERSION_URL = `https://axal.vc${VERSION_PATH}`;
 // D9253: GET /api/public/version arrived with this main commit (#8094, D8073). A Worker that answers
@@ -74,6 +78,11 @@ async function compare(get, base, head) {
 
 async function checkWorkflow(get, candidate, file, contexts) {
   const { workflow_runs: runs } = await get(`${apiRoot}/actions/workflows/${file}/runs?head_sha=${candidate}&event=push&branch=main&per_page=100`);
+  return judgeRuns(get, candidate, file, contexts, runs);
+}
+
+// The rule for one workflow, over the runs GitHub listed for `candidate`.
+async function judgeRuns(get, candidate, file, contexts, runs) {
   if (!Array.isArray(runs)) throw new Error('Workflow inventory unreadable.');
   if (!runs.length) return { file, state: 'missing' };
   // Do not fall back to a stale green result if the latest run is red or rerunning.
@@ -105,6 +114,47 @@ async function checkWorkflow(get, candidate, file, contexts) {
   return { ...evidence, state: 'verified' };
 }
 
+// D10491: the main commits after `candidate`, newest first, along main's own (first-parent) line.
+async function newerMainCommits(get, candidate, main, behind_by) {
+  const ahead = await compare(get, candidate, main);
+  const { commits } = ahead;
+  if (ahead.status !== 'ahead' || ahead.behind_by !== 0 || ahead.ahead_by !== behind_by || !Array.isArray(commits)) {
+    throw new Error('Newer commits unreadable.');
+  }
+  const known = new Map(commits.map(commit => [commit?.sha, commit]));
+  const line = [];
+  for (let sha = main; sha !== candidate;) {
+    const parent = known.get(sha)?.parents?.[0]?.sha;
+    if (!fullSha.test(parent ?? '') || line.includes(sha)) throw new Error('Newer commits unreadable.');
+    line.push(sha);
+    sha = parent;
+  }
+  return line;
+}
+
+// D10491: the newest commit ahead of `candidate` that passes all six checks by the candidate's own rule, or null.
+// One listing says which commits have a CI run, and the rest of the reads stop at MAX_NEWER_READS. A null after the
+// budget ran out only leaves the candidate on the path it was on. An unreadable answer throws, so it decides nothing.
+async function newerVerified(get, candidate, main, behind_by) {
+  let reads = 0;
+  const read = path => { reads += 1; return get(path); };
+  const line = await newerMainCommits(read, candidate, main, behind_by);
+  const [[first, firstContexts], ...others] = Object.entries(workflows);
+  const { workflow_runs: runs } = await read(`${apiRoot}/actions/workflows/${first}/runs?event=push&branch=main&per_page=100`);
+  if (!Array.isArray(runs)) throw new Error('Workflow inventory unreadable.');
+  for (const sha of line) {
+    const own = runs.filter(run => run?.head_sha === sha);
+    if (!own.length) continue;
+    // One jobs read here; a commit that passes it needs a listing and a jobs read for each other workflow.
+    if (reads + 1 > MAX_NEWER_READS) return null;
+    if ((await judgeRuns(read, sha, first, firstContexts, own)).state !== 'verified') continue;
+    if (reads + 2 * others.length > MAX_NEWER_READS) return null;
+    const rest = await Promise.all(others.map(([file, contexts]) => checkWorkflow(read, sha, file, contexts)));
+    if (rest.every(check => check.state === 'verified')) return sha;
+  }
+  return null;
+}
+
 async function readSha(readDeployed) {
   try {
     const sha = await readDeployed();
@@ -116,7 +166,9 @@ async function readSha(readDeployed) {
 }
 
 // D8932: `readDeployed` resolves the commit production serves; anything but a full SHA is unreadable.
-export async function verifyCandidate(candidate, get, readDeployed = async () => null) {
+// D10491: `standDown` is the admission job's rule only. The rechecks under the production lock leave it off: a job the
+// owner approved must not fail because a newer candidate exists, and that candidate's pending job may be gone already.
+export async function verifyCandidate(candidate, get, readDeployed = async () => null, { standDown = false } = {}) {
   if (!fullSha.test(candidate ?? '')) return { status: 'untrusted' };
   const tip = await get(`${apiRoot}/git/ref/heads/main`);
   if (tip.ref !== 'refs/heads/main' || tip.object?.type !== 'commit' || !fullSha.test(tip.object?.sha ?? '')) {
@@ -145,6 +197,10 @@ export async function verifyCandidate(candidate, get, readDeployed = async () =>
     if (floor !== candidate) {
       const progress = await compare(get, floor, candidate);
       if (!['ahead', 'identical'].includes(progress.status)) return { candidate, status: 'stale', main, behind_by, deployed };
+    }
+    if (standDown && behind_by > 0) {
+      const newer = await newerVerified(get, candidate, main, behind_by);
+      if (newer) return { candidate, status: 'superseded', main, behind_by, superseded_by: newer };
     }
   }
   const checks = await Promise.all(Object.entries(workflows).map(([file, contexts]) => checkWorkflow(get, candidate, file, contexts)));
@@ -202,20 +258,23 @@ async function main(candidate, mode) {
   const deadline = Date.now() + waitFor(mode);
   let report;
   do {
-    try { report = await verifyCandidate(candidate, get, readDeployed); }
+    try { report = await verifyCandidate(candidate, get, readDeployed, { standDown: decision }); }
     catch { report = { candidate, status: 'unreadable' }; }
     if (!['waiting', 'unreadable'].includes(report.status) || Date.now() >= deadline) break;
     await delay(60_000);
   } while (Date.now() < deadline);
   console.log(JSON.stringify(report));
+  // The commit that replaced this one: a newer verified candidate (D10491), or the tip it fell too far behind.
+  const replacement = report.superseded_by ?? report.main;
   if (report.status === 'superseded' && report.candidate === candidate && /^[a-z-]+$/.test(stage ?? '') && identifiedRun) {
     console.log('::notice title=StudioOS release outcome v1::' +
-      ['superseded', stage, run, attempt, report.candidate, report.main].join(' '));
+      ['superseded', stage, run, attempt, report.candidate, replacement].join(' '));
   }
   if (decision && ['verified', 'superseded', 'stale'].includes(report.status)) {
     if (report.status === 'superseded') {
       appendFileSync(process.env.GITHUB_STEP_SUMMARY,
-        `### Deployment skipped\n\nCandidate \`${candidate}\` was superseded by \`${report.main}\` on main before admission.\n`);
+        `### Deployment skipped\n\nCandidate \`${candidate}\` was superseded by \`${replacement}\` on main before admission.\n` +
+        (report.superseded_by ? '\nThat newer commit already has all six required checks, so it is the one to ship.\n' : ''));
     }
     if (report.status === 'stale') {
       appendFileSync(process.env.GITHUB_STEP_SUMMARY,
