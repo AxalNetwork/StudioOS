@@ -5,6 +5,8 @@ import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { MemoryRouter } from 'react-router-dom';
 import { installDocument } from './_contracts_dom.mjs';
+import { readFileSync } from 'node:fs';
+import { EXPORT_SAYS } from '../src/pages/ContactsExport.jsx';
 import NetworkContacts from '../src/pages/NetworkContacts.jsx';
 import FounderRelationshipBook from '../src/pages/founder/FounderRelationshipBook.jsx';
 import { api } from '../src/lib/api.js';
@@ -74,4 +76,12 @@ test('the client asks the Worker route with the same query the list sends, witho
     await contactsBookApi.exportCsv('a&b', { source: 'csv', follow_up: 'open' });
     assert.deepEqual(asked, [['/contacts/book/export.csv?source=csv&follow_up=open&q=a%26b', 'my-contacts.csv']]);
   } finally { api._downloadCsv = previous; }
+});
+
+test('the button says every kind of column the Worker writes', () => {
+  const worker = readFileSync(new URL('../../cloudflare-worker/src/services/linkedinCsvImport.ts', import.meta.url), 'utf8');
+  const columns = [...worker.match(/BOOK_EXPORT_HEADER = \[([^\]]+)\]/)[1].matchAll(/'([^']+)'/g)].map((m) => m[1]);
+  assert.equal(columns.length, 11);
+  const said = { 'Connected on': 'dates', 'Added at (UTC)': 'dates', 'Next follow-up due': 'dates', Notes: 'number of notes', 'Open follow-ups': 'follow-ups' };
+  for (const c of columns) assert.ok(EXPORT_SAYS.toLowerCase().includes((said[c] || c).toLowerCase()), c);
 });
