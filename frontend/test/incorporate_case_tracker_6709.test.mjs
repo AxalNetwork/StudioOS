@@ -163,6 +163,28 @@ test('a held case shows only “We are checking your details”, never why', () 
   assert.match(t, /Proof of address/, 'open requests stay answerable while the case is checked');
 });
 
+test('a rejected case still open for another attempt keeps what it asks; a closed one hides it', () => {
+  const rejected = (extra) => draw(kase('submitted', { closed: { reason: 'rejected', at: '2026-12-08', recorded_reason: 'The name is taken', ...extra } }), { requests: [REQ.proof] });
+  assert.match(rejected({ case_open: true }), /The name is taken.*Proof of address · Founder A/);
+  assert.doesNotMatch(rejected({}), /Proof of address · Founder A/);
+});
+
+test('a cancelled case says nothing was filed only when no filing is recorded', () => {
+  const cancelled = (filings) => draw(kase('submitted', { filings, closed: { reason: 'cancelled', at: '2026-12-08' } }));
+  assert.match(cancelled([]), /Nothing was filed\./);
+  const filed = cancelled([{ uid: 'f1', registry: 'Fixture Registry', state: 'withdrawn', submitted_on: '2026-12-01' }]);
+  assert.doesNotMatch(filed, /Nothing was filed/);
+  assert.match(filed, /⊘ Withdrawn/);
+});
+
+test('Tab and Shift+Tab stay inside an open sheet, from its title and from both ends', () => {
+  const [a, b, c] = ['a', 'b', 'c'];
+  const title = 'title';
+  assert.deepEqual([[title, false], [a, false], [c, false], [title, true], [a, true], [c, true]].map(([at, back]) => model.sheetTabStop([a, b, c], at, back)),
+    [a, null, a, c, c, null]);
+  assert.equal(model.sheetTabStop([], title, false), null);
+});
+
 // ---------------------------------------------------------------- durations
 
 test('a duration is shown only when the read carries one', () => {
