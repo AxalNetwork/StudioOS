@@ -12,10 +12,10 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import {
-  ATTEMPT_PREFIX, BRANCH_PREFIX, SWITCH, applyStage, attemptArtifact, branchFor, eventOf, planStage, prBody, readInputs,
+  ATTEMPT_PREFIX, BRANCH_PREFIX, SWITCH, applyStage, attemptArtifact, branchFor, eventOf, incidentProblem, planStage, prBody, readInputs,
   regressionArgv, reproduceStage, taskFor,
 } from '../../scripts/lib/sectionDraftFix.mjs';
-import { cases } from '../../scripts/lib/sectionIncidentIssue.mjs';
+import { cases, issueDraft } from '../../scripts/lib/sectionIncidentIssue.mjs';
 import { gitIn } from '../../scripts/landing-bot/keeper-merge.mjs';
 import { manifestFor, patchFor } from '../../scripts/landing-bot/model/patch.mjs';
 import { recordFor } from '../../scripts/landing-bot/model/record.mjs';
@@ -45,8 +45,11 @@ const DISPATCH = Object.freeze({
 });
 
 const notFound = () => Object.assign(new Error('GitHub GET failed (HTTP 404)'), { status: 404 });
+/** The public bug the template files for this case, held by one person. */
+const FILED = Object.freeze({ number: ISSUE, state: 'open', labels: [], assignees: [{ login: 'fixture-owner' }],
+  body: issueDraft({ repo: REPO, caseId: CASE, key: 'a'.repeat(64), count: 2, revision: BASE }).body });
 /** GitHub as the plan and apply jobs read it, for one issue. `reads` lists every GET. */
-function github({ issue = { number: ISSUE, state: 'open', labels: [] }, claim = false, openPrs = [], branch = false, prs = [], attempts = [] } = {}) {
+function github({ issue = FILED, claim = false, openPrs = [], branch = false, prs = [], attempts = [] } = {}) {
   const reads = [];
   const gh = {
     get: async (p) => {
@@ -127,6 +130,23 @@ test('#5986: an eligible incident: the gate says yes, the attempt is reserved, t
   assert.doesNotMatch(out.task.instructions, /operator-person|4321/, 'neither the actor nor the issue reaches the model');
   for (const [k, s] of cases) assert.ok(parseTask(taskFor({ issue: 1, caseKey: k, sourcePath: s.file, testPath: s.test, baseCommit: BASE })).task, k);
   assert.equal(attemptArtifact(ISSUE), `${ATTEMPT_PREFIX}${ISSUE}`);
+});
+
+test('D5681-p2: a ticked box is not a receipt: the issue must be this case\'s own bug, held by one person', async () => {
+  const other = issueDraft({ repo: REPO, caseId: 'help-guide-placement', key: 'a'.repeat(64), count: 2, revision: BASE }).body;
+  const unmarked = FILED.body.replace(/<!-- axal-section-incident.*$/, '');
+  for (const [issue, reason] of [
+    [{ ...FILED, body: other }, 'issue-not-this-incident'],
+    [{ ...FILED, body: unmarked }, 'issue-not-this-incident'],
+    [{ ...FILED, body: `${FILED.body}\n<!-- axal-section-incident:v1:${'b'.repeat(64)} -->` }, 'issue-not-this-incident'],
+    [{ ...FILED, body: null }, 'issue-not-this-incident'],
+    [{ ...FILED, assignees: [] }, 'owner-not-assigned'],
+    [{ ...FILED, assignees: [{ login: 'a' }, { login: 'b' }] }, 'owner-not-assigned'],
+  ]) {
+    const { out } = await plan({}, { issue });
+    assert.deepEqual([out.decision, out.reason], ['skip', reason]);
+  }
+  assert.equal(incidentProblem({ ...FILED, body: `S1: Reproduce and repair.\n\n${FILED.body}` }, CASE), null, 'S01\'s work order sits above the template');
 });
 
 test('#5986: the regression test must fail on the base commit; a pass, or a missing test, stops the run', () => {
@@ -350,4 +370,14 @@ test('#5986: the workflow: dispatch only, inputs as env vars, minimum permission
   assert.match(jobs.find((j) => j.id === 'draft').lines.join('\n'), /uses: \.\/\.github\/workflows\/landing-bot-model\.yml/, 'the existing model runner');
   for (const j of jobs.filter((x) => x.id !== 'draft')) assert.match(j.lines.join('\n'), /timeout-minutes: \d+/, j.id);
   assertWorkflow(new URL(WORKFLOW_PATH, ROOT).pathname);
+});
+
+test('D5681-p2: an owner removed after the plan stops the apply job: no clone, no branch, no PR', async () => {
+  const { out, dir } = await plan();
+  assert.equal(out.decision, 'draft');
+  const { app, writes } = appFake();
+  const res = await applyStage(applyInputs(out, dir, 'a'.repeat(40), [[SPEC.file, BROKEN, FIXED]]), {
+    gh: github({ issue: { ...FILED, assignees: [] } }).gh, app, clone: () => assert.fail('no clone'), pushImpl: () => assert.fail('no push') });
+  assert.deepEqual([res.outcome, res.why], ['none', 'owner-not-assigned']);
+  assert.deepEqual(writes, []);
 });

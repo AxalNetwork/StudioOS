@@ -25,6 +25,8 @@ import { summaryText } from '../landing-bot/redPr.mjs';
 export const SWITCH = 'SECTION_DRAFT_FIX_ENABLED';
 export const BRANCH_PREFIX = 'section-draft/';
 export const ATTEMPT_PREFIX = 'section-draft-fix-attempt-';
+/** The one marker line `issueMarker` writes (D5984). */
+const MARKER = /^<!-- axal-section-incident:v1:[0-9a-f]{64} -->$/;
 export const branchFor = (issue) => `${BRANCH_PREFIX}${issue}`;
 /** One artifact per attempt, uploaded before the regression test or the model runs, kept 90 days. */
 export const attemptArtifact = (issue) => `${ATTEMPT_PREFIX}${issue}`;
@@ -89,6 +91,18 @@ export function workAndBudget(s) {
       concurrentDrafts: s.openPrs.filter((p) => String(p?.head?.ref ?? '').startsWith(BRANCH_PREFIX)).length,
     },
   };
+}
+
+/**
+ * D5681-p2: the ticked boxes are the dispatcher's word; these two come from the issue itself. It must be the public bug
+ * filed for this case (the template's sentence and marker, D5984), and one person must hold it. Null when both hold.
+ */
+export function incidentProblem(issue, caseId) {
+  const lines = String(issue?.body ?? '').split('\n');
+  const spec = cases.get(caseId);
+  if (!spec || !lines.includes(`${spec.name} failed in a controlled reproduction.`)
+    || lines.filter((l) => MARKER.test(l)).length !== 1) return 'issue-not-this-incident';
+  return Array.isArray(issue.assignees) && issue.assignees.length === 1 ? null : 'owner-not-assigned';
 }
 
 /** The gate's input: the stop switch, the fixed fields, the event, and the state read from GitHub. */
@@ -176,7 +190,7 @@ export async function readState(gh, env, issueNumber) {
   try { artifacts = (await gh.get(`actions/artifacts?name=${encodeURIComponent(attemptArtifact(issueNumber))}&per_page=100`)).artifacts ?? null; } catch { /* null */ }
   const attemptRuns = reservations(artifacts, { exceptRunId: Number(env.GITHUB_RUN_ID) });
   const state = workAndBudget({ issue, claim, openPrs, branchExists, prsForBranch, attemptRuns });
-  return state ? { state } : { refusal: 'state-unreadable' };
+  return state ? { state, issue } : { refusal: 'state-unreadable' };
 }
 
 const planDir = (env) => join(env.RUNNER_TEMP, 'section-draft-fix');
@@ -206,6 +220,8 @@ export async function planStage(env, { gh = client({ repo: env.GITHUB_REPOSITORY
   if (read.refusal) return finish({ decision: 'skip', reason: read.refusal });
   const verdict = eligible(observationFor({ env, inputs, state: read.state }));
   if (!verdict.eligible) return finish({ decision: 'skip', reason: verdict.reason });
+  const unbound = incidentProblem(read.issue, verdict.job.caseKey);
+  if (unbound) return finish({ decision: 'skip', reason: unbound });
   const task = taskFor(verdict.job);
   const parsed = parseTask(task);
   if (!parsed.task) return finish({ decision: 'skip', reason: `task-refused: ${parsed.errors.slice(0, 3).join('; ')}` });
@@ -251,6 +267,8 @@ export async function applyStage(env, {
   if (read.refusal) return none(read.refusal);
   const verdict = eligible(observationFor({ env, inputs: plan.inputs, state: read.state }));
   if (!verdict.eligible) return none(verdict.reason);
+  const unbound = incidentProblem(read.issue, verdict.job.caseKey);
+  if (unbound) return none(unbound);
   for (const k of JOB_FIELDS) if (verdict.job[k] !== plan.job[k]) return none('the gate answered a different job');
 
   const job = plan.job;

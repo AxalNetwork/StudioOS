@@ -4,7 +4,7 @@ import test from 'node:test';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { main, openLedger, prepare, triage } from '../section-triage.mjs';
+import { main, openLedger, prepare, triage, workerFiles } from '../section-triage.mjs';
 
 const input = { case: 'learning-discovery', episode: '10000000-0000-4000-8000-000000000001',
   count: 2, revision: 'a'.repeat(40), source: 'operator-reproduced', classification: 'ordinary-ui-regression' };
@@ -16,13 +16,14 @@ function fixture(t) {
   const db = openLedger(':memory:');
   t.after(() => db.close());
   const calls = [], comments = [];
-  const state = { assignable: true, timeline: [], lostCreate: false, creator: actor, openIssues: [] };
+  const state = { assignable: true, timeline: [], lostCreate: false, creator: actor, openIssues: [], filed: () => [] };
   async function api(method, path, payload) {
     calls.push({ method, path, payload });
     if (path.startsWith('compare/')) return { status: 'identical', merge_base_commit: { sha: input.revision } };
     if (path.startsWith('labels/')) return { name: decodeURIComponent(path.slice(7)) };
     if (path.startsWith('assignees/')) { if (!state.assignable) throw fail(404); return null; }
     if (path.startsWith('issues?state=open&labels=')) return state.openIssues;
+    if (path.startsWith('issues?state=all&labels=bug%2Cfrontend%2Cobservability')) return state.filed(path);
     if (method === 'POST' && path === 'issues') {
       if (state.rejectCreate) throw fail(state.rejectCreate);
       state.issue = { number: 17, state: 'open', user: { login: state.creator }, ...payload,
@@ -152,4 +153,33 @@ test('only S01 explicitly enrolls an eligible fresh issue with both labels and o
   assert.equal((await f.run(opts)).workOrder, 'existing-issue-needs-S01-review');
   assert.equal(f.calls.filter(x => x.method === 'POST' && x.path === 'issues').length, 1);
   assert.ok(f.calls.every(x => !x.path.includes('dispatch') && !x.path.includes('git/refs')));
+});
+
+// D5681 part 2: the Worker files with the same marker from its own ledger. One episode, one issue.
+test('an issue the Worker already filed, open or closed, stops a second one; so does history that is not read in full', async t => {
+  const f = fixture(t);
+  const theirs = { number: 40, state: 'closed', user: { login: 'worker[bot]' }, body: prepare(input).issue.body };
+  f.state.filed = () => [theirs];
+  assert.equal((await f.run()).state, 'already-filed-or-incomplete-history');
+  f.state.filed = path => (/page=2$/.test(path) ? [theirs] : Array.from({ length: 100 }, (_, i) => ({ number: i + 1, body: 'other' })));
+  assert.equal((await f.run()).state, 'already-filed-or-incomplete-history', 'the second page is read');
+  f.state.filed = () => Array.from({ length: 100 }, () => ({ body: 'other' }));
+  assert.equal((await f.run()).state, 'already-filed-or-incomplete-history', 'a history longer than the bound is no answer');
+  assert.equal(f.calls.filter(c => c.method === 'POST').length, 0);
+  assert.equal(f.db.prepare('SELECT COUNT(*) AS n FROM filing').get().n, 0, 'no intent is left behind');
+  f.state.filed = () => [{ ...theirs, pull_request: {} }, { number: 41, body: 'quotes ' + prepare(input).marker }];
+  assert.equal((await f.run()).issue, 17, 'a pull request or a quoted marker is not the bug');
+});
+
+test('once production lets the Worker file section bugs, the operator files no first issue but still updates its own', async t => {
+  const f = fixture(t);
+  assert.equal((await f.run({ workerIsAuthority: true })).state, 'worker-files-section-bugs');
+  assert.equal(f.calls.length, 0);
+  await f.run();
+  assert.equal((await f.run({ workerIsAuthority: true, input: { ...input, count: 9 } })).issue, 17);
+  assert.equal(f.comments.length, 1);
+  const vars = '[env.production.vars]\n';
+  assert.equal(workerFiles(vars + 'A = "1"\nAXAL_SECTION_INCIDENT_GITHUB = "enabled"\n'), true);
+  for (const off of ['', vars, vars + '# AXAL_SECTION_INCIDENT_GITHUB = "enabled"\n', vars + 'AXAL_SECTION_INCIDENT_GITHUB = "off"\n',
+    vars + '[env.preview.vars]\nAXAL_SECTION_INCIDENT_GITHUB = "enabled"\n']) assert.equal(workerFiles(off), false, off);
 });
