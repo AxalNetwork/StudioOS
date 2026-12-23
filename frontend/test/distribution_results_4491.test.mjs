@@ -12,7 +12,7 @@ import { MemoryRouter } from 'react-router-dom';
 import { mountContracts } from './_contracts_dom.mjs';
 import { mutationCheck } from './_form_d695.mjs';
 import ResultsTab, { ResultsView } from '../src/pages/cycles/distribution/ResultsTab.jsx';
-import { costMoney, costPerLead, figure, funnelRows, money, periodName, periodNote, spendMonths, thisMonth, windowError } from '../src/pages/cycles/distribution/resultsModel.js';
+import { costMoney, costPerLead, figure, money, periodName, periodNote, spendMonths, thisMonth, windowError } from '../src/pages/cycles/distribution/resultsModel.js';
 
 const h = React.createElement;
 const render = (View, state) => renderToStaticMarkup(h(MemoryRouter, null, h(View, { state, onRetry() {} })));
