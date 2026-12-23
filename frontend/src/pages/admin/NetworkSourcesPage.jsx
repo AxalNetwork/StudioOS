@@ -7,7 +7,8 @@
  * runs board of NSI-01 on the import-run read (D10090, #10090), and the boards whose reads do not exist yet, named as
  * gaps (NSI-01's sources, NSI-02 to NSI-06, NSI-08, NSI-09). Owner constraints (#7739 Q3 B,
  * #7674, #7681): no contact column, personal profile link or person record is uploaded or shown here, the people
- * apply is never called, and a production apply stays held by the Worker (`PRODUCTION_APPLY_HELD`). Every read and
+ * apply is never called, and the Worker refuses an upload not reviewed for its own environment (no environment is held
+ * today: `HELD_APPLY_ENVIRONMENTS` in `networkDirectoryApply.ts` is empty, D7674-p5). Every read and
  * write is Super Admin; writes pass the write bar (TOTP and step-up, answered by the global step-up prompt).
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -42,16 +43,31 @@ const NOTE = 'flex gap-2.5 rounded-[10px] border border-axal-hairline bg-white p
 
 const fmt = (stamp) => (typeof stamp === 'string' && stamp ? stamp.replace('T', ' ').replace(/\.\d+Z?$|Z$/, '').slice(0, 16) : null);
 
-/** One read: `{ status: 'loading' | 'ready' | 'refused' | 'error', data, error }`, with `reload`. */
-function useRead(load, deps) {
-  const [state, setState] = useState({ status: 'loading', data: null, error: null });
+const LOADING = { status: 'loading', data: null, error: null };
+
+/**
+ * One read: `{ status: 'loading' | 'ready' | 'refused' | 'error', data, error }`, with `reload`. With `keep`, a reload
+ * leaves the last good answer on screen (`refreshing`), and one that fails says so beside it (`stale`); a refusal
+ * still clears it, since the reader may no longer see it.
+ */
+function useRead(load, deps, { keep = false } = {}) {
+  const [state, setState] = useState(LOADING);
   const [tick, setTick] = useState(0);
+  const read = useRef(-1);
   useEffect(() => {
     let live = true;
-    setState({ status: 'loading', data: null, error: null });
+    const again = keep && read.current !== tick;
+    read.current = tick;
+    setState((s) => (again && s.status === 'ready' ? { ...s, refreshing: true } : LOADING));
     load().then(
       (data) => { if (live) setState({ status: 'ready', data, error: null }); },
-      (error) => { if (live) setState({ status: error?.status === 403 ? 'refused' : 'error', data: null, error }); },
+      (error) => {
+        if (!live) return;
+        const refused = error?.status === 403;
+        setState((s) => (again && !refused && s.status === 'ready'
+          ? { status: 'ready', data: s.data, error, stale: true }
+          : { status: refused ? 'refused' : 'error', data: null, error }));
+      },
     );
     return () => { live = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -422,9 +438,9 @@ function ApplyTab({ onChanged }) {
     <section className={`${CARD} flex flex-col gap-3`} aria-labelledby="nsrc-apply-h" data-testid="nsrc-apply">
       <h2 id="nsrc-apply-h" className={H2}>Apply a reviewed organization upload</h2>
       <p className={SUB}>Choose the file the offline planner wrote after review. It is checked here first and again on the server, which re-plans it and refuses any plan that differs from the reviewed one. Entries stay staged; nothing here publishes.</p>
-      <div className={NOTE} data-testid="nsrc-held-note">
-        <StateChip kind="refused" label="Held in production" />
-        <p className="m-0">A production apply is held while the queue alert is open (#7739 Q4 A). The Worker refuses it whatever this page sends; lifting it is a reviewed code change, never a setting here.</p>
+      <div className={NOTE} data-testid="nsrc-apply-rule">
+        <span aria-hidden="true" className="font-bold text-axal-violet dark:text-violet-300">i</span>
+        <p className="m-0">Applies only an upload reviewed for this environment, against its schema and mapping version. Holding production again is a reviewed code change, never a setting here.</p>
       </div>
       <label className="flex flex-col gap-1 text-[12.5px] text-axal-muted dark:text-gray-400">Reviewed upload (JSON, up to 4 MB)
         <input type="file" accept="application/json,.json" onChange={choose} className={INPUT} data-testid="nsrc-apply-file" />
@@ -475,7 +491,7 @@ function ApplyTab({ onChanged }) {
 /* ── Sources and coverage: the runs board (D10090) and the named gaps ─────── */
 
 const NR = (v) => (v === null || v === undefined ? <Unrecorded /> : v);
-const SNAPSHOT_REASON = 'A run stores its input digest, not a snapshot version; storing one needs its own decision (#10090).';
+const SNAPSHOT_REASON = 'A run stores its input digest, not a snapshot version; storing one needs its own decision (#10107).';
 
 function RunCounts({ v }) {
   return (
@@ -487,7 +503,7 @@ function RunCounts({ v }) {
 }
 
 function RunsBoard({ tick }) {
-  const read = useRead(() => adminApi.importRuns({ limit: 25 }), [tick]);
+  const read = useRead(() => adminApi.importRuns({ limit: 25 }), [tick], { keep: true });
   const runs = read.status === 'ready' ? (read.data.runs || []).map(runView) : [];
   return (
     <section className={`${CARD} flex flex-col gap-3`} aria-labelledby="nsrc-runs-h" data-testid="nsrc-runs">
@@ -496,9 +512,10 @@ function RunsBoard({ tick }) {
         <div className="flex flex-wrap items-center gap-2">
           {read.status === 'ready' ? <span className={SUB} data-testid="nsrc-runs-count">{runs.length} of {read.data.total} · newest first</span> : <span className="font-mono text-[11px] text-axal-muted dark:text-gray-400">NSI-01</span>}
           {/* Another tab or Super Admin can apply while this one is open; nothing polls, so the read is redone on request. */}
-          {read.status === 'ready' ? <button type="button" className={BTN} onClick={read.reload} data-testid="nsrc-runs-refresh">Refresh</button> : null}
+          {read.status === 'ready' ? <button type="button" className={BTN} onClick={read.reload} disabled={read.refreshing} data-testid="nsrc-runs-refresh">{read.refreshing ? 'Refreshing…' : 'Refresh'}</button> : null}
         </div>
       </div>
+      {read.stale ? <div role="alert" className={NOTE} data-testid="nsrc-runs-stale"><StateChip kind="stale" label="Not refreshed" /><p className="m-0">The refresh failed. These are the runs read before it; a newer run may be missing.</p></div> : null}
       {read.status !== 'ready' ? <ReadState read={read} what="Import runs" claim="This is not a claim that no run is recorded." /> : !runs.length ? (
         <DataState state="none" size="block" data-testid="nsrc-runs-none">No import run is recorded yet. A run appears once a reviewed apply has planned it.</DataState>
       ) : (
