@@ -566,7 +566,9 @@ test('nothing reloads or logs out under a running capture', async () => {
   assert.equal(isCapturing(), false);
   const app = readFileSync('frontend/src/App.jsx', 'utf8');
   assert.match(app, /enabled: !!user && !activeRecorder\.holdsReload\(\),/, 'the inactivity logout is suspended');
-  assert.match(readFileSync('frontend/src/lib/pwa.js', 'utf8'), /reloadWithinBudget\(SW_RELOAD_KEY, SW_RELOAD_PARAM, MAX_SW_RELOADS, whenIdle\)/);
+  const pwa = readFileSync('frontend/src/lib/pwa.js', 'utf8');
+  assert.match(pwa, /reloadWithinBudget\(SW_RELOAD_KEY, SW_RELOAD_PARAM, MAX_SW_RELOADS, whenQuiet\)/);
+  assert.match(pwa, /const whenQuiet = \(reload\) => whenIdle\(reload, \{ alsoBusy: hasUnsavedTyping \}\);/);
   assert.match(readFileSync('frontend/src/components/RouteErrorBoundary.jsx', 'utf8'), /reloadWithinBudget\(RELOAD_GUARD_KEY, RELOAD_GUARD_PARAM, MAX_BOUNDARY_RELOADS, whenIdle\)/);
 });
 

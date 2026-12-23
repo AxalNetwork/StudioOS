@@ -53,7 +53,7 @@ import { readFileSync, readdirSync, existsSync } from 'node:fs';
 import { join, extname, dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { browserPlan, inCI, launchFailure } from './lib/browserCheck.mjs';
-import { RELOAD_CEILING, isMarkedReload, reloadVerdict, updateVerdict } from './lib/reloadVerdict.mjs';
+import { RELOAD_CEILING, isMarkedReload, reloadVerdict, typingVerdict, updateVerdict } from './lib/reloadVerdict.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const DOCS = join(ROOT, 'docs');
@@ -336,8 +336,6 @@ if (!ENTRY || !OLD_VERSION) {
 
     await tab.reload({ waitUntil: 'domcontentloaded', timeout: 20000 });
     await tab.waitForFunction(() => !!window.__axalBooted, null, { timeout: 15000 });
-    // No typing step: `whenIdle` defers the update reload only while a recording runs
-    // (lib/captureGuard.js), not while someone types, so there is no typing-idle behaviour to assert (#10249).
     const before = await pageState(tab);
     if (before.error) throw new Error(`two versions: version 1's state could not be read (${before.error})`);
 
@@ -371,6 +369,57 @@ if (!ENTRY || !OLD_VERSION) {
   await ctx2.close();
 }
 
+// 6. #10249: the same real update, with typing in a field. The tab must stay on version 1's page, text intact,
+//    after version 2's worker takes control, and reload once the field is empty again.
+if (ENTRY && OLD_VERSION) {
+  const ctx3 = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+  await ctx3.route('**/*', (route) => (route.request().url().startsWith(base) ? route.fallback() : route.abort()));
+  await ctx3.route('**/api/**', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: '{}' }));
+  const tab = await ctx3.newPage();
+  const counts = await trackDocuments(tab);
+  const typed = 'typing@example.test';
+  try {
+    served = 1;
+    await tab.goto(`${base}${ROUTE}?step=link`, { waitUntil: 'domcontentloaded', timeout: 20000 });
+    await tab.waitForFunction(() => !!navigator.serviceWorker?.controller, null, { timeout: 15000 });
+    await tab.reload({ waitUntil: 'domcontentloaded', timeout: 20000 });
+    await tab.waitForFunction(() => !!window.__axalBooted, null, { timeout: 15000 });
+    const field = tab.locator('input[type="email"]').first();
+    await field.waitFor({ state: 'visible', timeout: 15000 });
+    await field.click();
+    await tab.keyboard.type(typed);
+
+    served = 2;
+    reset(counts);
+    await tab.evaluate(() => navigator.serviceWorker.getRegistration().then((registration) => registration.update()));
+    let held = await pageState(tab);
+    for (const deadline = Date.now() + 20000; Date.now() < deadline && held.controllerVersion !== NEW_VERSION;) {
+      await tab.waitForTimeout(500);
+      held = await pageState(tab);
+    }
+    // Longer than two of whenIdle's 2-second polls, so a guard that gives up after one is caught.
+    await tab.waitForTimeout(5000);
+    const documentsWhileTyping = counts.documents;
+    const valueWhileTyping = await field.inputValue({ timeout: 2000 }).catch(() => null);
+
+    reset(counts);
+    await field.fill('', { timeout: 2000 }).catch(() => { /* the field is gone: the verdict below says why */ });
+    for (const deadline = Date.now() + 15000; Date.now() < deadline && counts.documents === 0;) await tab.waitForTimeout(250);
+    await settle(tab, 5000);
+    const after = await pageState(tab);
+    console.log(`  typing: ${documentsWhileTyping} new document(s) while the field held text, ${counts.documents} once it was empty, `
+      + `tab on ${after.build ?? after.error}`);
+    failures.push(...typingVerdict({
+      typed, controllerWhileTyping: held.controllerVersion, newVersion: NEW_VERSION, documentsWhileTyping, valueWhileTyping,
+      documentsAfter: counts.documents, markedAfter: counts.markedDocuments, buildAfter: after.build, newBuild: NEW_ENTRY,
+    }).map((f) => `typing: ${f}`));
+  } catch (e) {
+    failures.push(`typing: ${String(e).split('\n')[0].slice(0, 160)}`);
+  }
+  await tab.close();
+  await ctx3.close();
+}
+
 await page.close();
 await ctx.close();
 await browser.close();
@@ -382,4 +431,4 @@ if (failures.length) {
   process.exit(1);
 }
 console.log('✓ check-reload-loop: a service-worker controllerchange storm reloads once within its bound, '
-  + 'and a tab moves onto a real second version.');
+  + 'a tab moves onto a real second version, and typing in a field holds that reload until it is gone.');

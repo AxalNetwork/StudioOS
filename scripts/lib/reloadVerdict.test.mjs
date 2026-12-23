@@ -4,7 +4,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { RELOAD_CEILING, attemptProblem, isMarkedReload, reloadVerdict, updateVerdict } from './reloadVerdict.mjs';
+import { RELOAD_CEILING, attemptProblem, isMarkedReload, reloadVerdict, typingVerdict, updateVerdict } from './reloadVerdict.mjs';
 
 const OLD = '/assets/index-a.js';
 const storm = { documents: 1, navigations: 1, markedDocuments: 1, stored: `1@${OLD}`, url: '?__swreload=1', oldBuild: OLD, booted: true };
@@ -118,11 +118,28 @@ test('two versions: each way of not reaching version 2 fails on its own', () => 
   one({ firstVisitNavigations: 1 }, /a first visit reloaded 1 time/);
 });
 
+test('#10249: typing holds the update reload, survives it, and releases it', () => {
+  const healthy = {
+    typed: 'a', controllerWhileTyping: 'v2', newVersion: 'v2', documentsWhileTyping: 0, valueWhileTyping: 'a',
+    documentsAfter: 1, markedAfter: 1, buildAfter: '/assets/b.js', newBuild: '/assets/b.js',
+  };
+  assert.deepEqual(typingVerdict(healthy), []);
+  const one = (change, pattern) => assert.ok(typingVerdict({ ...healthy, ...change }).some((f) => pattern.test(f)), JSON.stringify(change));
+  one({ controllerWhileTyping: 'v1' }, /never controlled the tab while it held typing/);
+  one({ documentsWhileTyping: 1 }, /reloaded 1 time\(s\) while a field held typing/);
+  one({ valueWhileTyping: null }, /typed text was lost/);
+  one({ typed: '', valueWhileTyping: '' }, /typed text was lost/);
+  one({ documentsAfter: 0, markedAfter: 0 }, /held for ever/);
+  one({ markedAfter: 0 }, /not through the update reload/);
+  one({ buildAfter: '/assets/a.js' }, /not version 2's/);
+});
+
 test('check-reload-loop decides through these verdicts and runs the two-version case', () => {
   const src = readFileSync(new URL('../check-reload-loop.mjs', import.meta.url), 'utf8');
   assert.match(src, /from '\.\/lib\/reloadVerdict\.mjs'/);
   assert.match(src, /reloadVerdict\(\{/);
   assert.match(src, /updateVerdict\(\{/);
+  assert.match(src, /typingVerdict\(\{/);
   assert.match(src, /registration\.update\(\)|reg\.update\(\)/);
   assert.match(src, /AXAL_VERSION_CHECK/, 'the controller is identified by a handshake, not by cache names');
   assert.match(src, /const firstVisitNavigations = tabCounts\.documents - 1;/, 'the first visit is counted from its first document');

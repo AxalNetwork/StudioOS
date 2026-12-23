@@ -161,3 +161,33 @@ export function updateVerdict({
   }
   return failures;
 }
+
+/**
+ * #10249: a tab with typing in a field when version 2 takes control. It must hold still, keep the text, and move
+ * once the typing is gone.
+ *
+ * @param {{
+ *   typed: string, controllerWhileTyping?: string|null, newVersion: string, documentsWhileTyping: number,
+ *   valueWhileTyping?: string|null, documentsAfter: number, markedAfter: number, buildAfter?: string|null, newBuild: string,
+ * }} o
+ *   controllerWhileTyping: the version controlling the tab while the text was there, so the hold is shown to have
+ *   outlasted the update and not merely preceded it; documentsAfter, markedAfter: counted from when the field was cleared.
+ * @returns {string[]} failures, empty when the text survived the update and the reload followed once it was cleared
+ */
+export function typingVerdict({
+  typed, controllerWhileTyping = null, newVersion, documentsWhileTyping, valueWhileTyping = null,
+  documentsAfter, markedAfter, buildAfter = null, newBuild,
+}) {
+  const failures = [];
+  if (controllerWhileTyping !== newVersion) {
+    failures.push(`version 2 never controlled the tab while it held typing (controller answers ${controllerWhileTyping ?? 'nothing'}), so nothing was held back`);
+  }
+  if (documentsWhileTyping !== 0) failures.push(`the tab reloaded ${documentsWhileTyping} time(s) while a field held typing`);
+  if (!typed || valueWhileTyping !== typed) failures.push('the typed text was lost when version 2 took control');
+  if (!(documentsAfter >= 1)) failures.push('the tab never reloaded once the typing was gone: the update is held for ever');
+  else {
+    if (!(markedAfter >= 1)) failures.push('the tab reloaded after the typing was gone, but not through the update reload');
+    if (buildAfter !== newBuild) failures.push(`the tab runs ${buildAfter || 'no entry script'} after the typing was gone, not version 2's ${newBuild}`);
+  }
+  return failures;
+}
