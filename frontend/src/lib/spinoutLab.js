@@ -109,11 +109,11 @@ export function resolveOpenCohort(nowMs = Date.now()) {
   return { year, month, cohortNum: cohortNumFor(year, month), closeMs, startMs, endMs };
 }
 
-/** A Delaware-time date label, or null. Never an Invalid Date on screen. */
-export function cohortDateLabel(ms, opts = { month: 'long', day: 'numeric', year: 'numeric' }) {
+/** A date label in Delaware time, or in the `zone` a read named, or null. Never an Invalid Date on screen. */
+export function cohortDateLabel(ms, opts = { month: 'long', day: 'numeric', year: 'numeric' }, zone = COHORT_TZ) {
   if (ms == null || !Number.isFinite(ms)) return null;
   try {
-    return new Date(ms).toLocaleDateString('en-US', { ...opts, timeZone: COHORT_TZ });
+    return new Date(ms).toLocaleDateString('en-US', { ...opts, timeZone: zone });
   } catch {
     return null;
   }

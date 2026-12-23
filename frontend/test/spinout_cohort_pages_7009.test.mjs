@@ -9,7 +9,7 @@
  *
  * `todo` tests are #7009's acceptance not yet met on main. Each names the page and what it prints now. D7009 (WB-01,
  * WB-02, WB-05, WB-07) and D7009 part 2 (WB-03, WB-04, WB-06, WB-08) turned every one those boards settle into a plain
- * test. The four left are about the home page and the brief, which the #6979 canvas does not draw.
+ * test. The owner settled the brief's date style (2026-12-23). The three left are about the home page (#7006).
  *
  * Run with:
  *   node --import ./frontend/test/_deck-loader.mjs --test frontend/test/spinout_cohort_pages_7009.test.mjs
@@ -107,7 +107,7 @@ test('every page prints the start, the deadline and the places', { todo: 'home p
   }
 });
 
-test('every page prints a date in one style', { todo: 'the brief prints "1 Mar 2031" (zoneTime dateInZone, en-GB); the others print "March 1, 2031" (cohortDateLabel)' }, () => {
+test('every page prints a date in one style', () => {
   const styles = new Set(NAMES.flatMap((name) => datesIn(open[name]).map((d) => d.style)));
   assert.equal(styles.size, 1, `date styles: ${[...styles].join(', ')}`);
 });
