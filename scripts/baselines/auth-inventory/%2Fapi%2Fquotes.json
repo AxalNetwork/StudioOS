@@ -2,16 +2,19 @@
   "POST /api/quotes/:id/accept": {
     "review": "record_without_ownership_check",
     "kind": "unclassified",
-    "state": "unreviewed"
+    "state": "verified",
+    "test": "cloudflare-worker/test/authz_needs_quotes_d4570.test.ts"
   },
   "POST /api/quotes/:id/reject": {
     "review": "record_without_ownership_check",
     "kind": "unclassified",
-    "state": "unreviewed"
+    "state": "verified",
+    "test": "cloudflare-worker/test/authz_needs_quotes_d4570.test.ts"
   },
   "POST /api/quotes/:id/withdraw": {
     "review": "record_without_ownership_check",
     "kind": "unclassified",
-    "state": "unreviewed"
+    "state": "verified",
+    "test": "cloudflare-worker/test/authz_needs_quotes_d4570.test.ts"
   }
 }
