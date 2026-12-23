@@ -13,10 +13,10 @@
 ALTER TABLE mail_drafts ADD COLUMN family_uid TEXT;
 
 WITH RECURSIVE tree(uid, family, user_id, person_ref) AS (
-  SELECT uid, uid, user_id, person_ref FROM mail_drafts WHERE 1
+  SELECT uid, uid, user_id, person_ref FROM mail_drafts WHERE parent_uid IS NULL
   UNION
   SELECT c.uid, t.family, c.user_id, c.person_ref FROM tree t
-    JOIN mail_drafts c ON c.parent_uid = t.uid
+    JOIN mail_drafts c ON c.parent_uid = t.uid AND c.user_id = t.user_id AND c.person_ref = t.person_ref
 )
 UPDATE mail_drafts SET family_uid = (SELECT family FROM tree WHERE tree.uid = mail_drafts.uid)
  WHERE family_uid IS NULL AND uid IN (SELECT uid FROM tree);
