@@ -255,21 +255,36 @@ export function askStateOf(t, { libraryUids = null } = {}) {
  * library read lists its document, `gone` when it does not, and null when the
  * library was not read or the citation names no document: unknown is not gone.
  */
-export function citationAvailability(ct, libraryUids, revisions = null) {
+export function citationAvailability(ct, libraryUids) {
   if (!libraryUids || !ct?.document_uid) return null;
   if (!libraryUids.has(ct.document_uid)) return 'gone';
-  // D4613: the document is still here but was indexed again after this
-  // answer, so the passage shown is the version the answer read, not
-  // necessarily what the document says now. Unknown on either side is not
-  // "changed".
-  const now = revisions?.get?.(ct.document_uid);
-  if (ct.revision && now && now !== ct.revision) return 'changed';
+  // D10614 part 2: the Worker compares the file the answer read with the file
+  // held now. Indexing the same file again is not a change, and a comparison
+  // that could not be made is not called one.
+  if (ct.source_version?.state === 'changed') return 'changed';
   return 'available';
+}
+
+const day = (at) => String(at || '').slice(0, 10);
+
+/**
+ * D10614 part 2 — what the source sheet says about the version an answer read,
+ * or null when the source still holds it (or nothing was compared).
+ */
+export function sourceVersionNote(ct) {
+  const { state, cited, current } = ct?.source_version || {};
+  if (state === 'changed') {
+    return `The file was replaced after this answer${cited && current ? `: the answer read version ${cited.version} (${day(cited.read_at)}), and the Library now holds version ${current.version} (${day(current.read_at)})` : ''}. The passage above is from the version the answer read, and the answer is kept as given. To use the current file, ask again.`;
+  }
+  if (state === 'not_recorded') return 'This answer did not record which version of the file it read, and the file has been read again since. Whether it changed is not known.';
+  if (state === 'not_read') return 'The file as it stands now has not been read yet, so it cannot be compared with the version this answer read.';
+  if (state === 'unreadable') return 'Whether the file changed after this answer could not be read. Reload to try again.';
+  return null;
 }
 
 export const CITATION_AVAILABILITY = {
   available: { label: 'Available', tone: 'ok', glyph: '✓' },
-  changed: { label: 'Re-indexed since this answer', tone: 'warn', glyph: '↻' },
+  changed: { label: 'Changed since this answer', tone: 'warn', glyph: '↻' },
   gone: { label: 'No longer available', tone: 'neutral', glyph: '⊠' },
 };
 

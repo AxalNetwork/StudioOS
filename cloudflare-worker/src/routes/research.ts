@@ -1121,7 +1121,7 @@ research.post('/ask/history/restore', async (c) => {
  * the model reads (the whole chunk, or the preview of a vector written before
  * the chunk was stored whole).
  */
-export interface EligiblePassage { hit: SearchHit; document_uid: string; revision: string | null; text: string; full: boolean; data_room: boolean }
+export interface EligiblePassage { hit: SearchHit; document_uid: string; revision: string | null; text: string; full: boolean; data_room: boolean; version: number | null }
 
 /** What the reranker reads of each passage, and the model's whole source budget. */
 export const RANK_CONTEXT_CHARS = 2000;
@@ -1135,13 +1135,14 @@ export const ASK_CONTEXT_BUDGET = 16000;
  * them, reading its preview; it gains its whole passage on its next re-index.
  */
 export async function eligiblePassages(env: Env, userId: number, hits: SearchHit[]): Promise<EligiblePassage[]> {
-  type Doc = { uid: string; index_state: string; indexed_at: string | null; data_room: number };
+  type Doc = { uid: string; index_state: string; indexed_at: string | null; data_room: number; version: number | null };
   const docs = new Map<number, Doc | null>();
   const out: EligiblePassage[] = [];
   for (const hit of hits) {
     if (!docs.has(hit.entity_id)) {
       const row = await env.DB.prepare(
-        `SELECT uid, index_state, indexed_at, EXISTS (SELECT 1 FROM research_room_refs r WHERE r.document_id = d.id) AS data_room
+        `SELECT uid, index_state, indexed_at, EXISTS (SELECT 1 FROM research_room_refs r WHERE r.document_id = d.id) AS data_room,
+                (SELECT MAX(v.version_no) FROM research_document_versions v WHERE v.document_id = d.id) AS version
            FROM research_documents d WHERE id = ? AND owner_user_id = ?`
       ).bind(hit.entity_id, userId).first<Doc>();
       docs.set(hit.entity_id, row ?? null);
@@ -1150,7 +1151,7 @@ export async function eligiblePassages(env: Env, userId: number, hits: SearchHit
     if (!doc || !ANSWERABLE_STATES.includes(doc.index_state)) continue;
     if (hit.revision != null && hit.revision !== doc.indexed_at) continue;
     const full = typeof hit.passage === 'string' && hit.passage.length > 0;
-    out.push({ hit, document_uid: doc.uid, revision: hit.revision ?? null, text: full ? hit.passage! : hit.snippet, full, data_room: Number(doc.data_room) === 1 });
+    out.push({ hit, document_uid: doc.uid, revision: hit.revision ?? null, text: full ? hit.passage! : hit.snippet, full, data_room: Number(doc.data_room) === 1, version: doc.version ?? null });
   }
   return out;
 }
@@ -1193,6 +1194,8 @@ export function citationOf(p: EligiblePassage, documentUid: string) {
     passage_truncated: text.length > CITATION_PASSAGE_CHARS,
     // D10614: whether the document was a data-room file when it was read. Nothing else says so once it leaves the Library.
     data_room: p.data_room,
+    // D10614 part 2: the content version read (`research_document_versions`). Null when the document has none yet.
+    version: p.version,
   };
 }
 
