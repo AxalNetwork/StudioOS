@@ -76,7 +76,7 @@ export function RestoreVentureDialog({ venture, live, onClose, onRestored, onCha
     if (alive.current) setState({ busy: false, result: next });
   };
   return (
-    <Lightbox label={settled ? result.title : copy.title} title={settled ? result.title : copy.title} onClose={close} width={520} testId="restore-venture-dialog"
+    <Lightbox label={settled ? result.title : copy.title} title={settled ? result.title : copy.title} onClose={close} width={520} phone="sheet" testId="restore-venture-dialog"
       footer={(
         <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
           <button type="button" className={`${actionGhost} w-full sm:w-auto`} onClick={close} disabled={busy} data-testid="restore-venture-cancel">{settled ? 'Close' : 'Cancel'}</button>
