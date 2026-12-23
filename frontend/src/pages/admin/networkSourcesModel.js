@@ -177,12 +177,14 @@ export const RUN_REFUSAL_WORDS = Object.freeze({
   entity_kind_conflict: 'a planned entry exists as the other kind',
   plan_exceeds_call_budget: 'the next batch does not fit in one call',
   schema_not_ready: 'the directory tables were not ready',
+  run_snapshot_differs: 'the upload was not the snapshot this run started from',
 });
 
 /**
  * One run as the runs board shows it. Every figure is the Worker's: plan counts are what the reviewed plan expected,
  * checkpoint counts are what the apply wrote. A field the run does not record (`not_recorded`) is null here, so the
- * board says Not recorded, never 0. The actor is not stored on a run, so it is always null.
+ * board says Not recorded, never 0. The snapshot's digest and count, the review hash and the actor's user id are stored
+ * from the run's first apply (#10107); an earlier run has none of them.
  */
 export function runView(run) {
   const missing = new Set(Array.isArray(run?.not_recorded) ? run.not_recorded : []);
@@ -206,6 +208,9 @@ export function runView(run) {
     /** A planned run that has written some, not all, of its rows: the board names both counts. */
     partial: run?.status === 'planned' && rows !== null && input !== null && rows > 0 && rows < input,
     snapshot: missing.has('snapshot_version') ? null : run?.snapshot_version || null,
-    actor: null,
+    snapshotSha: missing.has('snapshot_sha256') ? null : run?.snapshot_sha256 || null,
+    snapshotRecords: missing.has('snapshot_record_count') ? null : run?.snapshot_record_count ?? null,
+    reviewHash: missing.has('review_manifest_hash') ? null : run?.review_manifest_hash || null,
+    actor: missing.has('applied_by') ? null : run?.applied_by ?? null,
   };
 }
