@@ -385,7 +385,7 @@ const D1_TABLES: ReadonlyArray<readonly [string, string, Group]> = [
   ['event_briefs', 'user_id', 'personal'],
   ['event_channel_accounts', 'owner_user_id connected_by', 'personal'],
   ['event_checkins', 'checked_in_by', 'personal'],
-  ['event_followups', 'created_by owner_user_id', 'personal'],
+  ['event_followups', 'owner_user_id created_by', 'personal'],
   ['event_invitations', 'invited_user_id invited_by invited_email', 'communications'],
   ['event_notes', 'user_id', 'personal'],
   ['event_rec_feedback', 'user_id', 'communications'],
