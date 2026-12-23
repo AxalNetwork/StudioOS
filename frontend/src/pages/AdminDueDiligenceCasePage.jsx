@@ -28,6 +28,8 @@ import {
   ReportDialog, RequestDueDialog, VerdictDialog, WidenDialog, WithdrawDialog,
 } from './duediligence/DdCaseDialogs.jsx';
 import { ArchiveDialog, ChangeLeadDialog, TargetDateDialog } from './duediligence/DdListDialogs.jsx';
+import { MySections } from './duediligence/DdEadwyn.jsx';
+import { DD_RAIL } from './duediligence/ddEadwynModel.js';
 import { Note, Refusal, btnCls, muted, primaryCls } from './duediligence/DdUi.jsx';
 
 /** The open dialog, by name; `props` are what the tab handed it. */
@@ -40,7 +42,7 @@ function CaseDialog({ uid, data, me, dialog, close, done }) {
     case 'verdict': {
       const s = props.section;
       const ndaOnFile = (data.attachments || []).some((a) => Number(a.section_id) === Number(s.id)) || Boolean(s.reviewer_signed_nda_at);
-      return <VerdictDialog {...common} section={s} ndaOnFile={ndaOnFile} />;
+      return <VerdictDialog {...common} section={s} ndaOnFile={ndaOnFile} notesDraft={props.notes} />;
     }
     case 'raise': return <RaiseFlagDialog {...common} data={data} sectionId={props.sectionId} itemId={props.itemId} />;
     case 'flag': return <FlagDialog {...common} data={data} flag={props.flag} />;
@@ -53,7 +55,7 @@ function CaseDialog({ uid, data, me, dialog, close, done }) {
       // Generate report: the Worker assembles it from the recorded sections and findings; no model writes it.
       return <ReportDialog {...common} generate={async () => { const r = await dd.generateReport(uid); return r; }} />;
     case 'widen': return <WidenDialog {...common} depth={cs.template_depth} />;
-    case 'compose': return <ComposeDialog {...common} data={data} />;
+    case 'compose': return <ComposeDialog {...common} data={data} initial={props.initial} onSent={props.onSent} />;
     case 'assign': return <AssignDialog {...common} data={data} sectionId={props.sectionId} />;
     case 'deal-context': return <DealContextDialog {...common} data={data} />;
     case 'bulk': return <BulkDialog {...common} data={data} kind={props.kind} itemIds={props.itemIds} />;
@@ -183,14 +185,14 @@ function AdminDueDiligenceCasePageBody() {
   const cs = data.case;
   const facts = headerFacts(cs);
   const tabs = tabsFor(data);
-  const tabProps = { uid, data, open, onChanged: load, onRetry: load, version };
+  const tabProps = { uid, base, data, open, onChanged: load, onRetry: load, version };
   const body = !tabOpen(data, caseTab) ? (
     <Note testId="dd-tab-deal-team">This tab is the deal team’s. <Link to={`${base}/${uid}`} className="font-semibold underline">Open Overview</Link></Note>
   ) : {
     overview: <OverviewTab {...tabProps} focusSection={focusSection || inviteState?.sectionId} sectionRefs={sectionRefs} />,
     checklist: <ChecklistTab {...tabProps} />,
     flags: <FlagsTab {...tabProps} />,
-    requests: <RequestsTab {...tabProps} />,
+    requests: <RequestsTab {...tabProps} onSent={done} />,
     documents: <DocumentsTab {...tabProps} />,
     'cross-checks': <CrossChecksTab {...tabProps} scanning={scanning} />,
     team: <TeamTab {...tabProps} />,
@@ -229,6 +231,9 @@ function AdminDueDiligenceCasePageBody() {
       {/* D1252 (#3267, DDL12b): a section reviewer's banner and steps; nothing for the deal team. */}
       <DdReviewerPanel data={data} uid={uid} base={base} onChanged={load} />
 
+      {/* D6885 (#6885, DDL23): Eadwyn on the viewer's own section; nothing for the deal team, whose cards are on their tabs. */}
+      <MySections uid={uid} data={data} base={base} open={open} />
+
       <DdCaseTabs uid={uid} active={caseTab} tabs={tabs} />
 
       {body}
@@ -241,7 +246,7 @@ function AdminDueDiligenceCasePageBody() {
 // D774 (#2100): S11 drew no rail. The board's page, in the Admin boards' frame.
 export default function AdminDueDiligenceCasePage() {
   return (
-    <AdminBoardFrame workspace="Due diligence" note="Eadwyn reads this case, its sources and its findings. A verdict is recorded only when you record it." data-testid="admin-board-due-diligence">
+    <AdminBoardFrame members proposals={DD_RAIL} workspace="Due diligence" note="Eadwyn reads this case, its sources and its findings. A verdict is recorded only when you record it." data-testid="admin-board-due-diligence">
       <AdminDueDiligenceCasePageBody />
     </AdminBoardFrame>
   );

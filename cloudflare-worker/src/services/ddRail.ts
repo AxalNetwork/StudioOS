@@ -9,9 +9,10 @@ import { liveFiles } from './dataRoomTrash';
 export const DD_PAGE = 'Due diligence';
 export const DD_OPTIONS = ['dd:summary', 'dd:request_drafts', 'dd:memo_draft', 'dd:section_summary', 'dd:answer_from_room'] as const;
 export type DdOption = typeof DD_OPTIONS[number];
-export type DdInput = { option: DdOption; case_uid: string; section_id?: number; request_id?: number; mode?: 'summary' | 'verdict_note'; text?: string };
+/** `case_uid` is null only for `dd:answer_from_room`: a subject's page never carries their case's uid (D1252), so the request names it (D6885). */
+export type DdInput = { option: DdOption; case_uid: string | null; section_id?: number; request_id?: number; mode?: 'summary' | 'verdict_note'; text?: string };
 type Row = Record<string, any>;
-type Source = { id: string; kind: string; text: string; file_uid?: string; passage?: string };
+type Source = { id: string; kind: string; text: string; file_uid?: string; file_name?: string; passage?: string };
 export class DdRunRefusal extends Error {
   readonly status: 400 | 403 | 404 | 409 | 412 | 503;
   readonly code: string;
@@ -22,23 +23,27 @@ const deny = (): never => { throw new DdRunRefusal(403, 'dd_forbidden', 'You can
 const unavailable = () => { throw new DdRunRefusal(503, 'dd_unreadable', 'Diligence records are unavailable right now.'); };
 const positive = (v: unknown) => typeof v === 'number' && Number.isSafeInteger(v) && v > 0;
 export function ddInput(body: any): DdInput {
-  if (body?.page !== DD_PAGE || !DD_OPTIONS.includes(body?.option) || typeof body?.case_uid !== 'string' || !/^[A-Za-z0-9_-]{1,64}$/.test(body.case_uid)
+  const byRequest = body?.option === 'dd:answer_from_room' && body?.case_uid === undefined;
+  if (body?.page !== DD_PAGE || !DD_OPTIONS.includes(body?.option) || (!byRequest && (typeof body?.case_uid !== 'string' || !/^[A-Za-z0-9_-]{1,64}$/.test(body.case_uid)))
+    || (byRequest && !positive(body.request_id))
     || (body.section_id !== undefined && !positive(body.section_id)) || (body.request_id !== undefined && !positive(body.request_id))
     || (body.mode !== undefined && !['summary', 'verdict_note'].includes(body.mode))
     || (body.text !== undefined && (typeof body.text !== 'string' || body.text.length > 4000))) {
     throw new DdRunRefusal(400, 'dd_input_invalid', 'Choose a case and a supported diligence option.');
   }
-  return { option: body.option, case_uid: body.case_uid, section_id: body.section_id, request_id: body.request_id, mode: body.mode, text: body.text };
+  return { option: body.option, case_uid: byRequest ? null : body.case_uid, section_id: body.section_id, request_id: body.request_id, mode: body.mode, text: body.text };
 }
 export type DdScope = { cs: Row; sections: Row[]; sectionId: number | null; request: Row | null; projectId: number | null; memo: boolean; record: string };
 type RoomOwner = (uid: string) => Promise<boolean>;
 /** Authorisation precedes every source read, retrieval and model call, and is repeated before storage. */
 export async function ddScope(env: Env, user: User, input: DdInput, ownsRoom: RoomOwner): Promise<DdScope> {
-  const cs = await env.DB.prepare('SELECT id, uid, owner_user_id, lead_user_id, subject_type, subject_id, subject_label, subject_email_enc, subject_legal_name_enc, status, risk_band FROM dd_cases WHERE uid = ?').bind(input.case_uid).first<Row>();
-  if (!cs) throw new DdRunRefusal(404, 'dd_case_missing', 'This diligence case could not be found.');
+  const cs = await env.DB.prepare('SELECT id, uid, owner_user_id, lead_user_id, subject_type, subject_id, subject_label, subject_email_enc, subject_legal_name_enc, status, risk_band FROM dd_cases WHERE uid = ? OR (? IS NULL AND id = (SELECT case_id FROM dd_requests WHERE id = ?))').bind(input.case_uid, input.case_uid, input.request_id ?? null).first<Row>();
+  const noRequest = () => { throw new DdRunRefusal(404, 'dd_request_missing', 'This request could not be found on your case.'); };
+  if (!cs) { if (input.case_uid === null) noRequest(); throw new DdRunRefusal(404, 'dd_case_missing', 'This diligence case could not be found.'); }
   const record = `dd_case:${cs.uid}`;
   if (input.option === 'dd:answer_from_room') {
-    if (await resolveSubjectUserId(env, cs) !== Number(user.id)) deny();
+    // Named by its request alone, someone else's request reads the same as none.
+    if (await resolveSubjectUserId(env, cs) !== Number(user.id)) { if (input.case_uid === null) noRequest(); deny(); }
     if (!positive(input.request_id)) throw new DdRunRefusal(400, 'dd_request_required', 'Choose the request you want to answer.');
     const request = await env.DB.prepare('SELECT id, title, details, response_note, state FROM dd_requests WHERE id = ? AND case_id = ? AND withdrawn_at IS NULL')
       .bind(input.request_id, cs.id).first<Row>();
@@ -47,7 +52,9 @@ export async function ddScope(env: Env, user: User, input: DdInput, ownsRoom: Ro
     const project = cs.subject_type === 'project' ? await env.DB.prepare('SELECT id, uid FROM projects WHERE id = ?').bind(cs.subject_id).first<Row>() : null;
     if (!project) return deny();
     if (!await ownsRoom(project.uid)) deny();
-    return { cs, request, projectId: Number(project.id), sections: [], sectionId: null, memo: false, record };
+    return { cs, request, projectId: Number(project.id), sections: [], sectionId: null, memo: false,
+      // The subject reads their own proposals back, so the row names the request and never the case (D1252).
+      record: `dd_request:${request.id}` };
   }
   const mine = (await env.DB.prepare('SELECT section_id, role FROM dd_reviewers WHERE case_id = ? AND user_id = ?').bind(cs.id, user.id).all<Row>()).results;
   const manager = user.role === 'admin' || Number(cs.lead_user_id ?? cs.owner_user_id) === Number(user.id) || Number(cs.owner_user_id) === Number(user.id);
@@ -122,7 +129,7 @@ export async function ddContext(env: Env, scope: DdScope, input: DdInput, hits?:
       // Use the same slice for an exact recheck, including astral characters.
       const file = passages.find(p => String(p.passage_text).slice(0, 320) === hit.snippet);
       if (!file) continue;
-      raw.push({ id: `passage:${index}`, kind: 'passage', text: `${file.name}: ${hit.snippet}`, file_uid: String(file.uid), passage: hit.snippet });
+      raw.push({ id: `passage:${index}`, kind: 'passage', text: `${file.name}: ${hit.snippet}`, file_uid: String(file.uid), file_name: String(file.name), passage: hit.snippet });
     }
   } else {
     const items = (await env.DB.prepare('SELECT id, section_id, title, status, severity, note_enc FROM dd_checklist_items WHERE case_id = ? AND (? IS NULL OR section_id = ?) ORDER BY id LIMIT 1001').bind(cs.id, scope.sectionId, scope.sectionId).all<Row>()).results;
@@ -168,7 +175,7 @@ export async function ddContext(env: Env, scope: DdScope, input: DdInput, hits?:
   const scrub = identityScrubber(identities);
   const sources = raw.map(s => ({ ...s, text: ['request', 'section', 'item', 'flag'].includes(s.kind)
     ? JSON.stringify(Object.fromEntries(Object.entries(JSON.parse(s.text)).map(([k, v]) => [k, typeof v === 'string' ? scrub(v) : v])))
-    : scrub(s.text), ...(s.passage ? { passage: scrub(s.passage) } : {}) }));
+    : scrub(s.text), ...(s.passage ? { passage: scrub(s.passage), file_name: scrub(s.file_name) } : {}) }));
   if (JSON.stringify(sources).length > 60000) throw new DdRunRefusal(409, 'dd_context_large', 'Choose a smaller section before running Eadwyn.');
   return { sources, targets, revision, scrub, empty: !scope.request && !worked, risk: cs.risk_band ?? null, query: scrub(input.text || scope.request?.title || '') };
 }
@@ -215,8 +222,9 @@ export function ddDrafts(output: unknown, ctx: DdContext, input: DdInput) {
     const text = withoutUnrecordedLinks(ctx.scrub(d.text), ctx.sources.map(s => s.text));
     if (!text || text.length > MEMO_MAX) return [];
     if (input.mode === 'verdict_note' && /\b(pass|fail|warn|proceed|approve|reject|verdict|recommend|advi[cs]e)\b/i.test(text)) return [];
-    drafts.push({ type: input.option, text, citations: sources.map(s => ({ source: s.id, ...(s.file_uid ? { file_uid: s.file_uid, passage: s.passage } : {}) })), visibility: 'private',
+    drafts.push({ type: input.option, text, citations: sources.map(s => ({ source: s.id, ...(s.file_uid ? { file_uid: s.file_uid, file_name: s.file_name, passage: s.passage } : {}) })), visibility: 'private',
       ...(input.option === 'dd:memo_draft' ? { part: d.part, characters: text.length, max_characters: MEMO_MAX, base_revision: ctx.revision } : {}),
+      ...(input.option === 'dd:summary' && input.section_id ? { section_id: input.section_id } : {}),
       ...(input.option === 'dd:section_summary' ? { section_id: input.section_id, mode: input.mode ?? 'summary' } : {}),
       ...(input.option === 'dd:answer_from_room' ? { request_id: input.request_id } : {}) });
   }

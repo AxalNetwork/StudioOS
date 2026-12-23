@@ -500,10 +500,16 @@ export default function WorkerRail({
    * platform's rule: "Eadwyn drafts; you send."
    */
   trust = null,
+  /**
+   * D6885 (#6885): a page whose runs are filed under a name of its own, and decided on the page rather than in
+   * Ask: `{ page, items: [{ key, label }], href(proposal, pathname) }`; Review goes to that address. Without it, nothing changes.
+   */
+  proposalsAt = null,
   'data-testid': testId = 'worker-rail',
 }) {
   const founderRecord = readOnlyFor === 'founder-record';
   const pathname = useRailPathname();
+  const nav = useContext(UNSAFE_NavigationContext);
   const budgetReading = useAiBudget();
   const bodyId = `${useId()}-worker-rail-body`;
   const view = useViewMode();
@@ -973,12 +979,12 @@ export default function WorkerRail({
 
   // D9834 (ERL-04, ERL-12, ERL-13): the working rail. The member's own proposals waiting on this page,
   // read from `ai_rail_proposals`; Review opens Ask, where a proposal is kept, edited or discarded.
-  const proposals = useRailProposals(founderRecord ? null : pageKey);
+  const proposals = useRailProposals(founderRecord ? null : proposalsAt?.page ?? pageKey, { once: !!proposalsAt });
   const waiting = waitingCount(proposals);
   const shellState = railShellState({ aiOn, proposals });
   const layout = railLayout(shellState, waiting);
-  const reviewOff = askState.available ? null : 'Review opens in Ask, which is not on this page.';
-  const onReview = useCallback(() => { openAskPanel(askLabel); }, [askLabel]);
+  const reviewOff = proposalsAt || askState.available ? null : 'Review opens in Ask, which is not on this page.';
+  const onReview = (uid) => { if (proposalsAt) nav?.navigator?.push(proposalsAt.href(proposals.list.find((p) => p.uid === uid), pathname)); else openAskPanel(askLabel); };
   const readsLine = reads || `Reads ${trail.join(' \u203a ')}`;
 
   const body = (
@@ -993,7 +999,7 @@ export default function WorkerRail({
         {aiOn && steps && <RailSteps steps={steps} title={steps.title || workspace} />}
         {layout.empty && !steps && <p className="fwr-none" data-testid="text-worker-rail-empty">{RAIL_EMPTY}</p>}
         {(layout.proposals || (layout.empty && steps)) && (
-          <RailProposals proposals={proposals} options={rail.options} onReview={onReview} reviewOff={reviewOff} />
+          <RailProposals proposals={proposals} options={proposalsAt?.items ?? rail.options} onReview={onReview} reviewOff={reviewOff} />
         )}
       </div>
       <RailTrust>{trust || RAIL_TRUST_DEFAULT}</RailTrust>
