@@ -130,6 +130,9 @@ function unpublishedOutcome(jobs, decision) {
   const admission = newest(jobs, ADMISSION_JOB);
   if (!admission) return [null, 'admission_missing'];
   if (admission.status !== 'completed') return [null, 'admission_not_finished'];
+  // D7887 part 2: a pending candidate that a newer one replaced never had a runner. A person cancelling the run that
+  // early looks the same; either way nothing was judged, and its commits ship with a newer candidate.
+  if (admission.conclusion === 'cancelled' && !hasExecuted(admission)) return ['superseded', 'cancelled_before_admission'];
   if (admission.conclusion !== 'success') return ['admission_failed', `admission_${admission.conclusion || 'unknown'}`];
   if (decision === 'superseded') return ['superseded', 'too_far_behind_main'];
   if (decision === 'stale') return ['superseded', 'older_than_production'];

@@ -5,6 +5,7 @@
  * D5501: disposable promotion fixtures over the real Actions admission
  * decision. D8932: a recent main ancestor, its bounds and the deployed version.
  */
+import { parse } from 'yaml';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
@@ -452,6 +453,26 @@ test('D10041: only --wait-for-decision waits 240 minutes, inside the admission j
   // The polling loop's deadline is the per-mode wait, not a literal beside it.
   const script = readFileSync(new URL('../verify-production-candidate.mjs', import.meta.url), 'utf8');
   assert.match(script, /const deadline = Date\.now\(\) \+ waitFor\(mode\);/);
+});
+
+// D7887 part 2 (#7887): a waiting candidate polls on a hosted runner, so one pushed candidate waits at a time.
+test('D7887 part 2: pushed candidates share one admission waiter that is never cancelled; a dispatch stands apart', () => {
+  const admission = workflow('cloudflare-worker-deploy').split('\n  admission:\n')[1].split('\n  deploy:\n')[0];
+  const job = parse(workflow('cloudflare-worker-deploy')).jobs;
+  // The running waiter is never cancelled: replacing it on each merge would starve the release (D8932, D10041).
+  assert.deepEqual(Object.keys(job.admission.concurrency).sort(), ['cancel-in-progress', 'group'], 'no `queue: max`: the newest pending candidate replaces the older one');
+  assert.equal(job.admission.concurrency['cancel-in-progress'], false);
+  const expression = job.admission.concurrency.group.match(/^\$\{\{ (.+) \}\}$/)[1];
+  const group = (event_name, run_id) => new Function('github', 'format', `return ${expression}`)({ event_name, run_id }, (text, value) => text.replace('{0}', value));
+  assert.equal(group('push', 1), group('push', 2), 'two pushes share one waiter');
+  assert.notEqual(group('workflow_dispatch', 3), group('push', 3), 'a dispatch does not queue behind a push');
+  assert.notEqual(group('workflow_dispatch', 3), group('workflow_dispatch', 4), 'nor behind another dispatch');
+  // Admission stays outside the production lock and the rollback lock.
+  for (const name of ['deploy', 'rollback', 'branches']) assert.notEqual(group('push', 1), job[name].concurrency.group);
+  // A cancelled admission has no decision, so nothing after it can start.
+  assert.equal(job.deploy.needs, 'admission');
+  assert.equal(job.deploy.if, "needs.admission.outputs.decision == 'verified'");
+  assert.doesNotMatch(admission, /always\(\)/);
 });
 
 // D10041 (#10041): the polling loop over time. A fake clock advances one minute per poll (the real one-minute
