@@ -170,6 +170,7 @@ function Person({ refId, api, account, shares, sharesRead, params, onCloseCompos
   const draftSeq = useRef(0);
   const contextSeq = useRef(0);
   const [drafts, setDrafts] = useState(null);
+  const [moreDrafts, setMoreDrafts] = useState(false);
   const [composing, setComposing] = useState(params.get('compose') === '1');
   const [resume, setResume] = useState(null);
   // D9830: the draft being deleted `{ group, unsaved, composer, opener, queue }`, the toast, and Eadwyn's proposal hidden for this visit.
@@ -200,7 +201,7 @@ function Person({ refId, api, account, shares, sharesRead, params, onCloseCompos
   const readDrafts = useCallback(() => {
     const seq = ++draftSeq.current;
     Promise.resolve().then(() => api.drafts(refId))
-      .then((r) => { if (seq === draftSeq.current) setDrafts(r?.drafts ?? []); })
+      .then((r) => { if (seq === draftSeq.current) { setDrafts(r?.drafts ?? []); setMoreDrafts(r?.more === true); } })
       .catch(() => { if (seq === draftSeq.current) setDrafts(false); });
   }, [api, refId]);
   const load = useCallback(() => {
@@ -240,21 +241,23 @@ function Person({ refId, api, account, shares, sharesRead, params, onCloseCompos
   const askDelete = (group, opener, { unsaved = false, composer = false, queue = [] } = {}) => {
     if (group) setDel({ group, unsaved, composer, opener, queue });
   };
-  const fromComposer = ({ versions, unsaved, opener }) => {
+  const loose = groups.filter((g) => !g.known).length;
+  const fromComposer = ({ versions, at, unsaved, opener }) => {
     const known = Array.isArray(drafts) ? drafts : [];
     const fresh = versions.filter((v) => !known.some((d) => d.uid === v.uid));
-    askDelete(groupWith([...known, ...fresh], versions.map((v) => v.uid)), opener, { unsaved, composer: true });
+    // The list is newest first; the composer's own are oldest first. The version on screen says which draft it is.
+    askDelete(groupWith([...[...fresh].reverse(), ...known], at), opener, { unsaved, composer: true });
   };
   const next = (d) => {
     const [first, ...rest] = d.queue;
     setDel(first ? { group: first, unsaved: false, composer: false, opener: d.opener, queue: rest } : null);
   };
-  const deleted = () => {
+  const deleted = (said) => {
     const d = del;
     if (!d) return;
     if (d.composer) { setComposing(false); setResume(null); onCloseCompose(); }
     next(d);
-    setToast('Draft deleted.');
+    setToast(said);
     readDrafts(); onDraftsChanged?.();
     // The row is gone: focus goes to Draft an email, one press from a new draft to the same person.
     if (!d.queue.length) setFocusWrite((n) => n + 1);
@@ -280,7 +283,7 @@ function Person({ refId, api, account, shares, sharesRead, params, onCloseCompos
       {!to && person.kind !== 'member' && <StateCard state={stateFor('no_address', { name: person.name, module: MODULE_OF_KIND[person.kind] ?? 'their record' })} />}
       <SentProposal proposal={proposal} onDiscard={() => setProposalOff(true)}
         onReview={(list) => askDelete(list[0], { current: writeButton.current }, { queue: list.slice(1) })} />
-      <ThreadRows sent={sent} sentRead={sentRead} drafts={drafts} groups={groups} onOpen={open} onDelete={askDelete} onRetry={() => { readSent(); readDrafts(); }} onMore={() => readSent(sent.page + 1)} />
+      <ThreadRows sent={sent} sentRead={sentRead} drafts={drafts} moreDrafts={moreDrafts} groups={groups} onOpen={open} onDelete={askDelete} onRetry={() => { readSent(); readDrafts(); }} onMore={() => readSent(sent.page + 1)} />
       {!account?.can_read && account && <p className={`text-[12px] ${MUTED}`}>Replies arrive in your mailbox, not here.</p>}
     </section>
 
@@ -298,13 +301,13 @@ function Person({ refId, api, account, shares, sharesRead, params, onCloseCompos
 
     {composing && !blocked && <ComposeSheet key={resume?.versions?.[resume.at]?.uid ?? 'new'} pack={pack} refs={refs} to={to} account={account} from={params.get('from')} api={api} resume={resume}
       onClose={closeComposer} onSent={() => { setComposing(false); setResume(null); readSent(); readDrafts(); onSent(); }} onDelete={fromComposer} />}
-    {del && <DeleteConfirm key={`delete-${del.group.key}`} group={del.group} sent={sentOf(del.group, sentRead, sent)} api={api} unsaved={del.unsaved}
+    {del && <DeleteConfirm key={`delete-${del.group.key}`} group={del.group} sentFor={(g) => sentOf(g, sentRead, sent)} loose={loose} api={api} unsaved={del.unsaved}
       returnFocusTo={del.opener} onDeleted={deleted} onClosed={closedDelete} />}
     <DraftToast text={toast} onDone={clearToast} />
   </>;
 }
 
-function ThreadRows({ sent, sentRead, drafts, groups, onOpen, onDelete, onRetry, onMore }) {
+function ThreadRows({ sent, sentRead, drafts, moreDrafts = false, groups, onOpen, onDelete, onRetry, onMore }) {
   const unreadable = sentRead === 'unreadable' || drafts === false;
   return <>
     {unreadable && <Unreadable what="Unreadable: this conversation’s history" claim="Retry to read the full history for this person." onRetry={onRetry} />}
@@ -321,6 +324,7 @@ function ThreadRows({ sent, sentRead, drafts, groups, onOpen, onDelete, onRetry,
       <span className="sr-only">Reading your drafts…</span></li>}
     {(groups ?? []).map((g) => <DraftRow key={g.key} group={g} sent={sentOf(g, sentRead, sent)} onOpen={onOpen} onDelete={onDelete} />)}
     </ul>
+    {moreDrafts && <p className={`text-[12px] ${MUTED}`} data-testid="thread-drafts-more">Only the newest {drafts.length} draft versions to this person are listed. Deleting a draft still deletes all of its versions.</p>}
     {sent && <p className={`text-[12px] ${MUTED}`} data-testid="thread-history-count">Showing {sent.items.length} of {sent.total} recorded sends{sentRead === 'unreadable' ? ' · history could not be refreshed' : ''}.</p>}
     {sent && sent.page * sent.per_page < sent.total && <button type="button" className={BTN} disabled={sentRead === 'reading'} onClick={onMore} data-testid="thread-history-more">Load older emails</button>}
   </>;
@@ -334,16 +338,17 @@ function ThreadRows({ sent, sentRead, drafts, groups, onOpen, onDelete, onRetry,
 function DraftRow({ group: g, sent, onOpen, onDelete }) {
   const menuButton = useRef(null);
   const line = sentRowLine(sent);
-  const versions = `${g.count} ${g.count === 1 ? 'version' : 'versions'}`;
+  const versions = g.known ? `${g.count} ${g.count === 1 ? 'version' : 'versions'}` : 'one version';
   return <li className="rounded-axal-md border border-dashed border-axal-hairline p-3 dark:border-gray-700" data-testid="thread-draft" data-sent={sent.state}>
     <div className="flex items-start justify-between gap-2">
       <span className={EYEBROW}>Draft · {versions} · Written {g.written ?? 'on a date not recorded'}{g.edited ? ` · edited${g.editedAt ? ` ${g.editedAt}` : ''}` : ''}</span>
       <DraftMenu label={`Actions for the draft ${g.subject || 'with no subject'}`} testId="thread-draft-actions" buttonRef={menuButton} items={[
         { key: 'open', label: 'Open', onSelect: () => onOpen?.(g.tip.uid), testId: 'thread-draft-menu-open' },
-        { key: 'delete', label: 'Delete draft', danger: true, onSelect: () => onDelete?.(g, menuButton), testId: 'thread-draft-menu-delete' },
+        { key: 'delete', label: g.known ? 'Delete draft' : 'Delete this version', danger: true, onSelect: () => onDelete?.(g, menuButton), testId: 'thread-draft-menu-delete' },
       ]} />
     </div>
     <p className="m-0 text-[13px] font-semibold text-axal-ink dark:text-gray-100">{g.subject}</p>
+    {!g.known && <p className={`m-0 text-[12px] ${MUTED}`} data-testid="thread-draft-unrecorded">Which draft this version belongs to is not recorded.</p>}
     <p className={`m-0 text-[12px] ${MUTED}`} data-testid="thread-draft-to">To: {g.to ?? 'Not recorded'}</p>
     <p className={`m-0 line-clamp-3 ${BODY}`}>{g.body}</p>
     <div className="mt-2 flex flex-wrap items-center gap-2">

@@ -157,7 +157,7 @@ export default function ComposeSheet({ pack, refs, project = null, to, account, 
 
   const actions = draft && onDelete
     ? <DraftMenu label="Draft actions" testId="compose-actions" buttonRef={menuButton} items={[
-      { key: 'delete', label: 'Delete draft', danger: true, testId: 'compose-menu-delete', onSelect: () => onDelete({ versions, unsaved: edits.unsaved, opener: menuButton }) },
+      { key: 'delete', label: 'Delete draft', danger: true, testId: 'compose-menu-delete', onSelect: () => onDelete({ versions, at: draft.uid, unsaved: edits.unsaved, opener: menuButton }) },
     ]} />
     : null;
 
