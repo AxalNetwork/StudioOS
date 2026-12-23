@@ -99,6 +99,7 @@ import { createReport, fieldErrorSentence, patchReport, readIfMatch, type FieldE
 import { activeGrant, projectNdaActive, logAccess } from './data_room';
 import { conclusionsOf } from '../services/citedConclusions';
 import { citedSources, servable } from '../services/citedPassages';
+import { answerReviews, requestsFor, type AnswerReviews, type ServedCitation } from '../services/researchReviewRequests';
 import { reconcileRoomRefs, roomFileStillThere, roomDto, roomRefsOf, type RoomRef } from '../services/roomLibrary';
 import { tierAdmits, investorCommitted, admittedCounts, grantFolderScope, folderInScope } from '../services/dataRoomAccess';
 import { investorHasDealRelationship } from '../services/dealAccess';
@@ -698,8 +699,20 @@ function storedCitations(raw: string | null | undefined): Array<{ n?: number | n
  */
 async function answerDtos(env: Env, userId: number, rows: AskAnswerRow[]) {
   const cited = rows.map((r) => storedCitations(r.citations));
-  const sources = await citedSources(env, userId, cited.flat());
-  return rows.map((r, i) => answerDto(r, servable(cited[i], sources)));
+  const [sources, requests] = await Promise.all([citedSources(env, userId, cited.flat()), requestsFor(env, userId, rows.map((r) => r.id))]);
+  return rows.map((r, i) => {
+    const dto = answerDto(r, servable(cited[i], sources));
+    // D10614 part 4: which cited sources the member may ask a reviewer about, and what they already asked.
+    const reviews: AnswerReviews = answerReviews(env, dto.citations as ServedCitation[], requests && (requests.get(r.id) ?? []));
+    return { ...dto, reviews };
+  });
+}
+
+/** D10614 part 4: one of the caller's own answers as it is served now, with its row id. Null when it is not theirs. */
+export async function ownAnswer(env: Env, userId: number, uid: string) {
+  const row = await env.DB.prepare('SELECT * FROM research_ask_answers WHERE uid = ? AND owner_user_id = ?')
+    .bind(uid, userId).first<AskAnswerRow>();
+  return row && { id: row.id, item: (await answerDtos(env, userId, [row]))[0] };
 }
 
 const answerDto = (r: AskAnswerRow, citations: Array<{ n?: number | null }>) => ({
