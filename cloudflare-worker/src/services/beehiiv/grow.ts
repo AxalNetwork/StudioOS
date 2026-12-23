@@ -352,6 +352,24 @@ async function postsOf(env: Env, projectId: number) {
 export interface PartViewer { userId: number; support: boolean; writer: boolean }
 
 /**
+ * D10822: whether the viewer's own Beehiiv is signed in, for a venture no publication serves: with it they choose a
+ * publication, without it they connect. A failed read is `unreadable`, never `none`. Null in a support session, which
+ * reads no member's own connection.
+ */
+async function ownConnection(env: Env, viewer: PartViewer): Promise<'connected' | 'none' | 'unreadable' | null> {
+  if (viewer.support) return null;
+  try {
+    const row = await env.DB.prepare(
+      "SELECT 1 AS yes FROM integrations WHERE user_id = ? AND provider_key = 'beehiiv' AND status = 'active' AND auth_type = 'oauth_mcp' LIMIT 1",
+    ).bind(viewer.userId).first();
+    return row ? 'connected' : 'none';
+  } catch (e) {
+    console.error('[beehiiv] own connection unreadable', (e as Error)?.name);
+    return 'unreadable';
+  }
+}
+
+/**
  * A module's "From Beehiiv" part for one viewer. Not linked and nothing
  * landed: how to connect. Linked and nothing landed: not synced yet. Facts
  * landed: every figure with "From Beehiiv, as of <date>", or its reason.
@@ -372,7 +390,7 @@ export async function beehiivPart(env: Env, projectId: number, slug: BeehiivSlug
     note: slug === 'revenue-and-traction' ? SENTENCES.not_revenue : SENTENCES.addresses,
   };
   if (rows !== null && posts !== null && !rows.length && !posts.length) {
-    if (!link) return { state: 'not_linked' as const, reason: SENTENCES.not_linked, connect_href: CONNECT_HREF, ...common };
+    if (!link) return { state: 'not_linked' as const, reason: SENTENCES.not_linked, connect_href: CONNECT_HREF, own_connection: await ownConnection(env, viewer), ...common };
     return { state: 'not_recorded' as const, reason: SENTENCES.not_synced, ...common };
   }
   const asOf = [...(rows || []).map((r) => r.as_of), ...(posts || []).map((p) => p.as_of)].sort().at(-1) ?? null;
