@@ -56,6 +56,10 @@ forecasts stay Modelled and never supply runway today.
 statement contract: exact amounts, revisions, the QuickBooks and Xero report
 adapters and the venture-guarded store. See its README.
 
+`runwayBridge/` (D10639 part 2, #10639) traces the runway forecast to dated,
+unrestricted operating cash over those statements: the cash bridge, versioned
+assumptions, scenarios and the board pack's revision. See its README.
+
 `bankAccountHistory.ts` (D1182, #3111) reads the masked reveal ledger and
 bank-account/Mercury audit history. It uses a successful read audit as its route
 gate, validates bound filters, pins append-only source ids for insertion-stable
