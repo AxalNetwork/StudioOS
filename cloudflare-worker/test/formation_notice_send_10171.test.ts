@@ -115,6 +115,7 @@ test('only the case owner or a Super Admin, after a step-up, and only for a requ
   }
   assert.deepEqual(await got('POST', '/cases/fc/notices/n1/send', OWNER, false), [403, 'step_up_required']);
   assert.deepEqual(await got('POST', '/cases/fc/notices/n2/send', OWNER), [404, 'notice_not_found'], "another case's request");
+  assert.deepEqual([(await f.call('POST', '/cases/fc/notices/n1/send', OWNER)).body.error, (await f.call('POST', '/cases/fc/notices/n1/send', OWNER, [])).body.error], ['invalid_json', 'body_not_object']);
   assert.deepEqual(await got('GET', '/cases/fc/notices/n2/preview', OWNER), [404, 'notice_not_found']);
   assert.deepEqual(await got('GET', '/cases/none/notices', OWNER), [404, 'case_not_found']);
   assert.equal(f.state(), before);

@@ -27,6 +27,7 @@
 import { Hono, type Context } from 'hono';
 import type { Env, User } from '../types';
 import { isSuperAdmin, requireHqAdmin, requireStepUp } from '../auth';
+import { readJsonObject } from '../util/jsonBody';
 import { refuse } from '../util/refusal';
 import type { RouteMount } from '../util/routeRegistry';
 import { decideScreening } from '../services/formationScreening';
@@ -290,8 +291,9 @@ cases.post('/:uid/notices/:notice/send', async (c) => {
   await requireStepUp(c);
   const { uid, notice } = c.req.param();
   if (!UID.test(uid) || !UID.test(notice)) return noticeRefusal(c, { status: 404, error: 'notice_not_found' });
-  const body = await c.req.json().catch(() => null);
-  const r = await sendCaseNotice(c.env, admin, uid, notice, body?.wording_ref);
+  const body = await readJsonObject<{ wording_ref?: unknown }>(c);
+  if (body instanceof Response) return body;
+  const r = await sendCaseNotice(c.env, admin, uid, notice, body.wording_ref);
   return r.ok ? c.json(r) : noticeRefusal(c, r);
 });
 
