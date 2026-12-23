@@ -2,6 +2,7 @@
 import type { Env } from '../../types';
 import type { CalendarEvent } from '../calendar';
 import { COHORT_TZ } from '../cohortTiming';
+import { termsWithheldFromInvestor } from '../dealDiscovery';
 import { projectInActiveCompany } from '../tenancyScope';
 import { ownerShown } from '../obligationOwner';
 
@@ -144,10 +145,13 @@ export async function complianceDueEvents(
     });
 }
 
-/** Only the investor's actual deal-room memberships, never staff-wide deal access. */
+/**
+ * Only the investor's actual deal-room memberships, never staff-wide deal access. D5458 part 7: the closing date of a
+ * release to an invited audience is a term, so it is left out until the venture's NDA with them is in force.
+ */
 export async function dealClosingEvents(env: Env, userId: number, from: string, to: string): Promise<SourceEvent[]> {
   const rows = results(await env.DB.prepare(
-    `SELECT d.id, d.uid, d.closing_deadline, d.project_id, p.name AS project_name
+    `SELECT d.id, d.uid, d.closing_deadline, d.project_id, p.name AS project_name, p.founder_id
        FROM deals d JOIN projects p ON p.id = d.project_id AND p.deleted_at IS NULL
        JOIN users u ON u.id = ? AND u.role = 'investor' AND u.is_active = 1 AND u.deletion_requested_at IS NULL
       WHERE d.closing_deadline IS NOT NULL AND d.status IN ('applied', 'scored', 'active')
@@ -156,7 +160,8 @@ export async function dealClosingEvents(env: Env, userId: number, from: string, 
         AND julianday(date(d.closing_deadline)) < julianday(?)
       ORDER BY date(d.closing_deadline), d.id`,
   ).bind(userId, from, to).all<Row>());
-  return rows.map((r) => deadline({ ...base('deal_closing', Number(r.id), String(r.uid), `Closing · ${r.project_name}`),
+  const withheld = await termsWithheldFromInvestor(env, userId, rows.map((r) => ({ id: Number(r.id), founder_id: r.founder_id == null ? null : Number(r.founder_id) })));
+  return rows.filter((r) => !withheld.has(Number(r.id))).map((r) => deadline({ ...base('deal_closing', Number(r.id), String(r.uid), `Closing · ${r.project_name}`),
     project_id: Number(r.project_id), deal_id: Number(r.id), url: `/deals/${r.id}` }, String(r.closing_deadline)));
 }
 

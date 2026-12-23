@@ -80,7 +80,7 @@ export function tractionWord(read, key) {
 const withNote = (word, note) => (note ? `${word} · ${note}` : word);
 const askText = (v) => {
   const m = moneyText(v.ask, v.currency);
-  return m ? withNote(m, v.instrument || null) : 'Ask not recorded';
+  return m ? withNote(m, v.instrument || null) : v.askHeld ? 'Ask after the NDA' : 'Ask not recorded';
 };
 const daysText = (v, flowUnknown) => daysWord(v.daysInStage) || (flowUnknown ? 'Unreadable' : v.inFlow ? NOT_RECORDED : 'Not on your deals');
 const fitText = (fit) => {

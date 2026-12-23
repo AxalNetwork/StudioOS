@@ -14,8 +14,8 @@ import { openConditionsOnDeal } from './ic';
 import { STARTUP_NOT_PUBLIC_STATUSES } from '../services/startupProfileVisibility';
 import { activeCompanyFor } from '../middleware/activeCompany';
 import { selectJwt, requireAuth, requireRole, requireApprovedKyc, requireAdmin, canAccessFounderResource } from '../auth';
-import { dealsUnlistedTo, foundersWithNda, teaserRow } from '../services/dealDiscovery';
-import { dealHiddenFrom, editorialKeys, hiddenDealIds, hiddenJson, invitedOnlyDealIds, preparationManagesDeal, PREPARATION_MANAGED_TERMS, readReleasedTerms, withoutHidden } from '../services/dealPreparation';
+import { dealsUnlistedTo, teaserRow, termsWithheldFrom } from '../services/dealDiscovery';
+import { dealHiddenFrom, editorialKeys, hiddenDealIds, hiddenJson, preparationManagesDeal, PREPARATION_MANAGED_TERMS, readReleasedTerms, withoutHidden } from '../services/dealPreparation';
 import { assertAdminAct } from '../services/fundAdminAccess';
 import { isPassReason, passReasonLabel, PASS_REASON_KEYS, PASS_REASON_UNRECORDED } from '../services/dealPassTaxonomy';
 import { buildPassBreakdown, buildStageFunnel, DEAL_METRIC_UNAVAILABLE } from '../services/dealAnalytics';
@@ -182,10 +182,7 @@ deals.get('/', async (c) => {
     const unlisted = await hiddenDealIds(c.env, 'discovery');
     rows = (rows as any[]).filter((d: any) => !unlisted.has(Number(d.id)) || d.can_read === true);
     // D5458 part 6: on a release to an invited audience, an investor without the venture's NDA reads the teaser.
-    const invitedOnly = await invitedOnlyDealIds(c.env);
-    const gated = (rows as any[]).filter((d: any) => invitedOnly.has(Number(d.id)) && !isDealOwner(user, d.row_founder_id));
-    const cleared = await foundersWithNda(c.env, Number(user.id), gated.map((d: any) => d.row_founder_id));
-    const teaser = new Set(gated.filter((d: any) => !cleared.has(Number(d.row_founder_id))).map((d: any) => Number(d.id)));
+    const teaser = await termsWithheldFrom(c.env, user, (rows as any[]).map((d: any) => ({ id: Number(d.id), founder_id: d.row_founder_id ?? null })));
     if (teaser.size) rows = (rows as any[]).map((d: any) => (teaser.has(Number(d.id)) ? teaserRow(d) : d));
   }
   // D4631: the studio's internal fields leave to staff by licence, not by primary role.
@@ -700,6 +697,9 @@ deals.get('/:id', async (c) => {
   await sql.end();
   const { profile_uid: profileUid, profile_status: profileStatus, profile_deleted_at: profileDeletedAt, ...row } = rows[0];
   const deal = serializeDeal(row, isDealStaff(user) ? 'admin' : 'member');
+  // D5458 part 7: before the venture's NDA, an investor on an invited release reads the teaser here too.
+  const withheld = (await termsWithheldFrom(c.env, user, [{ id, founder_id: (rows[0] as any).project_founder_id }])).has(id);
+  const shown: any = withheld ? teaserRow(deal) : deal;
   if (freeInvestorReader(user, (rows[0] as any).project_founder_id)) {
     let own = null;
     let ownUnreadable = false;
@@ -710,11 +710,11 @@ deals.get('/:id', async (c) => {
       ).bind(id, user.id).first();
     } catch { ownUnreadable = true; }
     // A new field cannot accidentally expand a Free reader's response.
-    return c.json({ id: deal.id, project_name: deal.project_name, project_sector: deal.project_sector,
-      status: deal.status, currency: deal.currency ?? 'USD', instrument: deal.instrument,
-      target_raise: deal.target_raise ?? deal.amount ?? null, capital_committed: deal.capital_committed,
-      progress_pct: deal.progress_pct, closing_deadline: deal.closing_deadline,
-      my_commitment: own ?? null, my_commitment_unreadable: ownUnreadable, plan_limited: true });
+    return c.json({ id: shown.id, project_name: shown.project_name, project_sector: shown.project_sector,
+      status: shown.status, currency: shown.currency ?? 'USD', instrument: shown.instrument,
+      target_raise: shown.target_raise ?? shown.amount ?? null, capital_committed: shown.capital_committed,
+      progress_pct: shown.progress_pct, closing_deadline: shown.closing_deadline,
+      my_commitment: own ?? null, my_commitment_unreadable: ownUnreadable, plan_limited: true, ...(withheld ? { nda_required: true } : {}) });
   }
   const companyProfileUrl = typeof profileUid === 'string' && /^[a-z0-9_-]+$/i.test(profileUid) && profileDeletedAt == null
     && !STARTUP_NOT_PUBLIC_STATUSES.includes(String(profileStatus ?? '').toLowerCase())
@@ -723,12 +723,12 @@ deals.get('/:id', async (c) => {
   const founderId = row.project_founder_id;
   let releasedTerms: Awaited<ReturnType<typeof readReleasedTerms>> | { status: 'nda_required' };
   try {
-    const allowed = ndaExempt(user, founderId) || await hasActiveDealNda(c.env, Number(user.id), founderId);
+    const allowed = !withheld && (ndaExempt(user, founderId) || await hasActiveDealNda(c.env, Number(user.id), founderId));
     releasedTerms = allowed ? await readReleasedTerms(c.env, id, row.project_id) : { status: 'nda_required' };
   } catch {
     releasedTerms = { status: 'unavailable' };
   }
-  return c.json({ ...deal, company_profile_url: companyProfileUrl, released_terms: releasedTerms });
+  return c.json({ ...shown, company_profile_url: companyProfileUrl, released_terms: releasedTerms });
 });
 
 deals.put('/:id', async (c) => {

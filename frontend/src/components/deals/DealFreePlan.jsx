@@ -4,12 +4,14 @@ import { dealMoney } from './dealMoney';
 
 /** D1149: approved DL22b, header/key strip only; no nested data reads. */
 export default function DealFreePlan({ deal, onRetry = () => window.location.reload() }) {
-  const money = (n) => dealMoney(n, deal.currency) ?? 'Not recorded';
+  // D5458 part 7: before the venture's NDA an invited release sends the teaser only, on this plan too.
+  const missing = deal.nda_required ? 'After the NDA' : 'Not recorded';
+  const money = (n) => dealMoney(n, deal.currency) ?? missing;
   const keys = [
     ['Round', money(deal.target_raise), deal.instrument || 'Not recorded'],
-    ['Committed', money(deal.capital_committed), deal.progress_pct == null ? 'Not recorded' : `${deal.progress_pct}% of the round`],
+    ['Committed', money(deal.capital_committed), deal.progress_pct == null ? missing : `${deal.progress_pct}% of the round`],
     ['Your commitment', deal.my_commitment_unreadable ? 'Unreadable' : deal.my_commitment ? money(deal.my_commitment.amount) : 'Not committed yet', deal.my_commitment_unreadable ? <button type="button" className="underline" onClick={onRetry}>Try again</button> : deal.my_commitment?.status || ''],
-    ['Closes', deal.closing_deadline || 'Not recorded', ''],
+    ['Closes', deal.closing_deadline || missing, ''],
   ];
   return <div data-testid="deal-free-plan" className="mx-auto max-w-6xl space-y-6">
     <Link to="/deals" className="text-sm text-violet-700 dark:text-violet-300">Back to Deal Flow</Link>

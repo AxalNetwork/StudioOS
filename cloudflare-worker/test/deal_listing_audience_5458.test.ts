@@ -10,6 +10,8 @@
  *   L4  a teaser release and a deal with no preparation are listed as before
  *   L5  a withdrawn release: out of every list but its people's
  *   L6  an audience that cannot be read, or a published preparation with no live release, is never listed openly
+ *   L8  the deal page: the teaser before the venture's NDA, the terms with it
+ *   L9  the same in their deal flow, the printed summary, a draft's sources, the calendar, the thesis fit and the investment case
  *   L7  the D5454 reader inventory accepts `dealDiscovery` as the guard only while it is guarded itself
  *
  *   node --experimental-strip-types --no-warnings --import ./cloudflare-worker/test/_ts-loader.mjs \
@@ -28,7 +30,13 @@ import { Hono } from 'hono';
 import { SCHEMA_OPTIONS, loadSchema } from './_schema_once.mjs';
 import { d1Over } from './_d1_sqlite.mjs';
 import deals from '../src/routes/deals.ts';
+import dealCase from '../src/routes/deal_case.ts';
 import dealFlow from '../src/routes/deal_flow.ts';
+import dealViews from '../src/routes/deal_views.ts';
+import { TERMS_WITHHELD } from '../src/services/dealDiscovery.ts';
+import { buildDealSummary } from '../src/services/dealSummary.ts';
+import { dealSummarySources } from '../src/services/fills/formRun.ts';
+import { dealClosingEvents } from '../src/services/calendar/sourceReaders.ts';
 import { AUTH_ERROR_STATUSES } from '../src/util/authErrors.ts';
 import { hiddenDealIds, type PreparationCapability } from '../src/services/dealPreparation.ts';
 import { createPreparationDraft } from '../src/services/dealDraftStore.ts';
@@ -108,6 +116,8 @@ const dropReleaseTriggers = (db: DatabaseSync) => {
 
 const app = (() => {
   const a = new Hono<any>();
+  a.route('/api/deals', dealCase as any);
+  a.route('/api/deals', dealViews as any);
   a.route('/api/deals', deals as any);
   a.route('/api/deal-flow', dealFlow as any);
   a.onError((err: any, c) => c.json({ detail: err.message }, (AUTH_ERROR_STATUSES[err?.message ?? ''] ?? 500) as any));
@@ -208,6 +218,65 @@ test('L6 · an audience that cannot be read, or no live release behind a publish
   db.exec('DELETE FROM deal_preparation_releases');
   assert.deepEqual([(await ids(db, UNA)).length, (await ids(db, IVY)).length], [0, 1]);
   assert.ok((await hiddenDealIds(env(db), 'discovery')).has(dealId), 'nor in a public count or the search index');
+});
+
+const onProfessional = (db: DatabaseSync) => db.prepare("UPDATE users SET investor_tier = 'professional', investor_subscription_status = 'active' WHERE id IN (?, ?)").run(IVY, IAN);
+const TERMS = ['target_raise', 'amount', 'minimum_check', 'capital_committed', 'valuation_cap', 'carry_pct', 'closing_deadline', 'description', 'website', 'notes', 'lead_partner_name', 'project_founder_id'];
+
+test('L8 · before the NDA the deal page is the teaser; with it, the terms; staff and the founder always', async () => {
+  const db = freshDb();
+  const { dealId } = await released(db);
+  onProfessional(db);
+  const page = async (who: number) => { const r = await call(env(db), who, `/api/deals/${dealId}`); assert.equal(r.status, 200, JSON.stringify(r.body)); return r.body; };
+  const gated = await page(IAN);
+  assert.deepEqual([gated.id, gated.project_name, gated.instrument, gated.currency, gated.nda_required, gated.released_terms], [dealId, 'Harbor Ledger', 'SAFE', 'USD', true, { status: 'nda_required' }]);
+  for (const k of TERMS) assert.equal(k in gated, false, k);
+  for (const who of [IVY, SUPER, PARTNER, FOUNDER]) { const full = await page(who); assert.deepEqual([full.target_raise, full.nda_required], [1000000, undefined], String(who)); }
+  const free = await page(COM);
+  assert.deepEqual([free.plan_limited, free.nda_required, free.target_raise, free.closing_deadline, free.capital_committed, Number(free.my_commitment.amount)], [true, true, null, undefined, undefined, 50000], 'on the Free plan too, and their own commitment stays theirs');
+  assert.equal((await call(env(db), UNA, `/api/deals/${dealId}`)).status, 403);
+
+  // A deal that never went through a release keeps today's page.
+  db.exec(`INSERT INTO deals (id, project_id, status, target_raise) VALUES (900, 10, 'active', 5); INSERT INTO deal_invitations (deal_id, investor_user_id, status) VALUES (900, ${IAN}, 'invited')`);
+  const legacy = await call(env(db), IAN, '/api/deals/900');
+  assert.deepEqual([legacy.body.target_raise, legacy.body.nda_required], [5, undefined]);
+});
+
+test('L9 · every other place that says the terms withholds them too, and says it does', async () => {
+  const db = freshDb();
+  const { dealId } = await released(db);
+  onProfessional(db);
+  db.prepare("UPDATE deals SET valuation_cap = 9000000, closing_deadline = '2027-01-15' WHERE id = ?").run(dealId);
+  const e = env(db);
+  for (const who of [IVY, IAN]) {
+    const has = who === IVY;
+    const add = await call(e, who, '/api/deal-flow', 'POST', { deal_id: dealId });
+    assert.ok(add.status < 300, JSON.stringify(add.body));
+    const flow = (await call(e, who, '/api/deal-flow')).body.items[0];
+    assert.deepEqual([flow.ask, flow.nda_required], has ? [1000000, undefined] : [null, true], 'their own deal flow');
+
+    const pdf = await buildDealSummary(e, { user: user(who), company: null, id: dealId, deal: { project_id: PROJ } }, { preparedOn: '4 Dec 2026' });
+    const rows = pdf.blocks.filter((b) => ['strip', 'terms'].includes(b.key)).flatMap((b) => b.rows!);
+    const at = (label: string) => rows.find((r) => r.label === label)!;
+    assert.equal(at('Instrument').value, 'SAFE');
+    assert.deepEqual([at('Round').value, at('Valuation cap').value, at('Closes').value], has ? ['$1,000,000', '$9,000,000', '15 Jan 2027'] : ['Not shared', 'Not shared', 'Not shared'], 'the printed summary');
+    assert.equal(rows.some((r) => r.note === TERMS_WITHHELD), !has);
+
+    const out: any = { existing: [] };
+    await dealSummarySources(e, who, dealId, null, out, true, async () => null as any);
+    assert.equal(/Target raise|Closing date/.test(out.context.join('\n')), has, 'what a draft is written from');
+    assert.match(out.context.join('\n'), /Instrument: SAFE/);
+
+    db.prepare('INSERT INTO investor_dealroom_members (investor_user_id, deal_id) VALUES (?, ?)').run(who, dealId);
+    assert.equal((await dealClosingEvents(e, who, '2027-01-01', '2027-02-01')).length, has ? 1 : 0, 'the calendar');
+
+    db.prepare("INSERT INTO investor_profiles (user_id, sectors_json, ticket_min_usd, ticket_max_usd) VALUES (?, '[\"fintech\"]', 10000, 20000)").run(who);
+    const fits = { 'the fit': (await call(e, who, `/api/deals/fit?ids=${dealId}`)).body.items[0], 'the investment case': (await call(e, who, `/api/deals/${dealId}/case`)).body.thesis_fit.fit };
+    for (const [where, fit] of Object.entries(fits)) {
+      const ticket = fit.criteria.find((x: any) => x.key === 'ticket');
+      assert.deepEqual([ticket.state, ticket.reason === TERMS_WITHHELD.replace('Shown', 'The minimum check is shown')], has ? ['outside', false] : ['not_recorded', true], where);
+    }
+  }
 });
 
 test('L7 · the reader inventory accepts dealDiscovery for the guard only while dealDiscovery is itself guarded', () => {

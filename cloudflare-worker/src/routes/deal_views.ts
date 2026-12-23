@@ -8,6 +8,7 @@ import { requireInvestorTier } from '../middleware/requireInvestorTier';
 import { resolveActiveCompany } from '../middleware/activeCompany';
 import { primaryCover } from './investor_seats';
 import { readableWorkspaceDealIds } from '../services/dealAccess';
+import { termsWithheldFrom } from '../services/dealDiscovery';
 import { computeThesisFit, readFitGeographies, readThesis, type FitGeography } from '../services/thesisFit';
 
 const r = new Hono<{ Bindings: Env }>();
@@ -309,11 +310,12 @@ r.get('/fit', async c => {
     if (!readable.size) return c.json({ items: wanted.map(unavailable) });
     const thesis = await readThesis(c.env, user.id);
     const rows = await c.env.DB.prepare(`SELECT d.id, d.project_id, d.minimum_check, d.currency, p.sector, p.stage,
-        d.updated_at AS deal_updated_at, p.updated_at AS project_updated_at
+        d.updated_at AS deal_updated_at, p.updated_at AS project_updated_at, p.founder_id
       FROM deals d JOIN projects p ON p.id = d.project_id
       WHERE d.id IN (SELECT CAST(value AS INTEGER) FROM json_each(?)) AND p.deleted_at IS NULL`)
       .bind(JSON.stringify([...readable])).all<{ id: number; project_id: number; minimum_check: number | null;
-        currency: string | null; sector: string | null; stage: string | null; deal_updated_at: string | null; project_updated_at: string | null }>();
+        currency: string | null; sector: string | null; stage: string | null; deal_updated_at: string | null; project_updated_at: string | null; founder_id: number | null }>();
+    const withheld = await termsWithheldFrom(c.env, user, rows.results);
     let geography: Map<number, FitGeography> | null = null;
     let geographyFailed = false;
     if (thesis?.regions.length) {
@@ -325,7 +327,7 @@ r.get('/fit', async c => {
         const recorded = geography?.get(row.project_id);
         if (geographyFailed || recorded?.unreadable) throw new Error('geography_unreadable');
         return { deal_id: row.id, ...computeThesisFit(thesis, { sector: row.sector, stage: row.stage,
-          minimumCheck: row.minimum_check, currency: row.currency, regions: recorded?.regions ?? null,
+          minimumCheck: row.minimum_check, minimumWithheld: withheld.has(Number(row.id)), currency: row.currency, regions: recorded?.regions ?? null,
           geographyIncomplete: recorded?.geographyIncomplete ?? false,
           updatedAt: { project: row.project_updated_at, deal: row.deal_updated_at, markets: recorded?.updatedAt ?? null } }) };
       } catch { return { deal_id: row.id, state: 'unreadable', score: null, confidence: null,

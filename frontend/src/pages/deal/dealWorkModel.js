@@ -16,7 +16,7 @@ import { NOT_RECORDED } from '../../lib/absence';
 import { FLAG_STATE_WORD, icState, openFlags, sectionWork } from '../duediligence/ddCaseModel.js';
 import { DEPTH_WORD, SEVERITY_WORD } from '../duediligence/ddListModel.js';
 import { verdictWord } from '../duediligence/ddReviewModel.js';
-import { STEPS, STUDIO_PASSED, YOU_PASSED } from './dealFrameModel.js';
+import { AFTER_NDA_WHY, STEPS, STUDIO_PASSED, YOU_PASSED, missingWord } from './dealFrameModel.js';
 import { tabHref } from '../dealPageModel.js';
 
 export { NOT_RECORDED };
@@ -396,7 +396,7 @@ export function proposedTerms(deal) {
     ['Vehicle jurisdiction', deal?.spv_jurisdiction || null],
     ['Closing date', dayOf(deal?.closing_deadline)],
   ].map(([label, value]) => (value == null
-    ? { label, value: NOT_RECORDED, source: NOT_ON_DEAL, missing: true }
+    ? { label, value: missingWord(deal), source: deal?.nda_required === true ? AFTER_NDA_WHY : NOT_ON_DEAL, missing: true }
     : { label, value, source: 'From the deal', missing: false }));
   const release = deal?.released_terms;
   const ready = release?.status === 'ready' && !deal?.plan_limited;
@@ -510,6 +510,8 @@ export function commitAction(deal, mine) {
   if (!deal || mine?.state === 'loading' || mine?.state === 'unreadable' || !mine) return { kind: null, reason: null };
   if (deal.status !== 'active') return { kind: null, reason: closedReason(deal) };
   if (mine.state === 'ready') return mine.confirmed ? { kind: null, reason: null } : { kind: 'change', reason: null, row: mine.row };
+  // D5458 part 7: no one is asked to commit to terms they have not been shown.
+  if (deal.nda_required === true) return { kind: null, reason: 'The terms are shown once your NDA with the venture is in force. Sign it in Documents, then commit.' };
   return { kind: 'commit', reason: null };
 }
 /** Why a deal takes no commitment now, in the deal page's own status word. */

@@ -20,7 +20,7 @@ import type { Env, User } from '../types';
 import { PASS_REASON_KEYS, PASS_TAXONOMY } from './dealPassTaxonomy';
 import { dealAudience, dealAudiences } from './dealAccess';
 import { notifyInvitationAnswer } from './dealInvitationAnswer';
-import { dealOfferedTo, dealsUnlistedTo } from './dealDiscovery';
+import { dealOfferedTo, dealsUnlistedTo, termsWithheldFrom } from './dealDiscovery';
 import { computeThesisFit, readFitGeographies, readThesis, thesisIsSet } from './thesisFit';
 
 export const STAGES = ['sourcing', 'screening', 'diligence', 'commit', 'closing', 'passed'] as const;
@@ -150,8 +150,9 @@ const ROW_SELECT = `SELECT f.uid, f.deal_id, f.stage, f.owner_user_id, o.name AS
   FROM deal_flow_entries f JOIN deals d ON d.id = f.deal_id JOIN projects p ON p.id = d.project_id LEFT JOIN users o ON o.id = f.owner_user_id
   LEFT JOIN deal_invitations mi ON mi.deal_id = f.deal_id AND mi.investor_user_id = ?`;
 
-function shape(r: any, nowMs: number, canOpen: boolean) {
-  const ask = r.target_raise ?? r.amount;
+function shape(r: any, nowMs: number, canOpen: boolean, withheld: boolean) {
+  // D5458 part 7: the round's size is a term; before the venture's NDA it is withheld, and said to be.
+  const ask = withheld ? null : r.target_raise ?? r.amount;
   return {
     uid: r.uid, deal_id: Number(r.deal_id), venture: r.project_name ?? null, sector: r.sector ?? null,
     round_status: r.round_status, stage: r.stage,
@@ -159,6 +160,7 @@ function shape(r: any, nowMs: number, canOpen: boolean) {
     entered_via: r.entered_via, entered_at: r.entered_at, stage_changed_at: r.stage_changed_at,
     days_in_stage: daysIn(r.stage_changed_at, nowMs),
     ask: ask == null || !Number.isFinite(Number(ask)) ? null : Number(ask),
+    ...(withheld ? { nda_required: true } : {}),
     pass: r.stage === 'passed' ? { reason: r.pass_reason, passed_at: r.passed_at, revisit: r.revisit ?? null, revisit_at: r.revisit_at ?? null } : null,
     note: r.note ?? null,
     // D6425: the viewer's own invitation to this deal ('invited', 'interested', 'passed'), or null. A pass answers
@@ -175,7 +177,8 @@ export async function readFlow(env: Env, scope: Scope, nowMs = Date.now()) {
     .bind(scope.user.id, scope.key).all<any>();
   const candidates = rows.results || [];
   const audiences = await dealAudiences(env, scope.user, candidates.map((r) => ({ id: Number(r.deal_id), founder_id: r.founder_id })));
-  const items = candidates.map((r) => shape(r, nowMs, (audiences.get(Number(r.deal_id)) ?? 'none') !== 'none'));
+  const withheld = await termsWithheldFrom(env, scope.user, candidates.map((r) => ({ id: Number(r.deal_id), founder_id: r.founder_id })));
+  const items = candidates.map((r) => shape(r, nowMs, (audiences.get(Number(r.deal_id)) ?? 'none') !== 'none', withheld.has(Number(r.deal_id))));
   const by_stage = Object.fromEntries(STAGES.map((s) => [s, items.filter((i) => i.stage === s).length]));
   return { scope: scope.companyId != null ? 'firm' : 'you', items, by_stage };
 }
@@ -185,7 +188,8 @@ async function readOne(env: Env, scope: Scope, dealId: number, nowMs = Date.now(
     .bind(scope.user.id, scope.key, dealId).first<any>();
   if (!r) throw new FlowError('not_in_flow', 404, 'This deal is not in your deal flow.');
   const canOpen = r.deleted_at == null && await dealAudience(env, scope.user, dealId, r.founder_id) !== 'none';
-  return shape(r, nowMs, canOpen);
+  const withheld = await termsWithheldFrom(env, scope.user, [{ id: dealId, founder_id: r.founder_id }]);
+  return shape(r, nowMs, canOpen, withheld.has(dealId));
 }
 
 type Entry = { id: number; uid: string; stage: Stage; stage_changed_at: string | null };
