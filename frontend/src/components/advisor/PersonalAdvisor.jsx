@@ -47,6 +47,7 @@ import React, { useCallback, useEffect, useId, useMemo, useReducer, useRef, useS
 import { safeExternalUrl } from '../../lib/url';
 import { Link, useNavigate } from 'react-router-dom';
 import {
+  AudioLines,
   Send, X, Maximize2, Minimize2, LayoutDashboard, HelpCircle,
   Loader2, CheckCircle2, ArrowRight, MessageSquare, SkipForward, BookOpen,
   Mic, MicOff, Ticket, Zap,
@@ -61,7 +62,13 @@ import { answerOutcome, dropUnsent, keepUnsent, keyFor, newClientKey, retryPlan,
 import { SendState } from './sendState.jsx';
 import { getActiveProject, useActiveProject } from '../../lib/activeProject.js';
 import { useActiveCompany } from '../../contexts/ActiveCompanyContext.js';
-import { spaceOf } from '../../lib/commands/pickerModel.js';
+import { rowOf, spaceOf } from '../../lib/commands/pickerModel.js';
+import { ENTRIES, visibleTo } from '../../lib/commands/registry.js';
+import { useActiveRecording, useNow } from '../../contexts/ActiveRecordingContext';
+import { elapsedMs, pillVariant } from '../../lib/activeRecording';
+import { short } from '../../pages/founder/recordingClock';
+import { useChatRecordings } from './useChatRecordings.js';
+import { hhmm, threadWithCards } from './threadWithCards.js';
 import { safeReadJSON, safeWriteJSON } from '../../lib/storage';
 import { reportError } from '../../lib/log';
 import { useAuth } from '../../hooks/useAuthSync';
@@ -96,6 +103,13 @@ const loadCommandPicker = () => import('./CommandPicker.jsx');
 const LazyCommandPicker = React.lazy(() => loadCommandPicker().then((m) => ({ default: m.CommandPicker })));
 const LazyCommandForm = React.lazy(() => loadCommandPicker().then((m) => ({ default: m.CommandForm })));
 const LazyCommandReceipt = React.lazy(() => loadCommandPicker().then((m) => ({ default: m.CommandReceipt })));
+// D9280 (#9280): the Record step and a recording's card load when one is asked for or found in this project.
+const LazyRecordSession = React.lazy(() => import('./RecordSession.jsx'));
+const loadSessionCard = () => import('./SessionCard.jsx');
+const LazySessionCard = React.lazy(loadSessionCard);
+const LazyFindingReceipt = React.lazy(() => loadSessionCard().then((m) => ({ default: m.FindingReceipt })));
+const RecordingsCtx = React.createContext(null);
+const RECORD_ENTRY = ENTRIES.find((e) => e.id === 'shortcut.record');
 const STORAGE_KEY = 'advisor:state';
 
 /** Resolve auth + CSRF headers for raw fetch calls (SSE bypasses api.js). */
@@ -910,6 +924,35 @@ export default function PersonalAdvisor({ disablePersistedFullscreen = false, on
     else setMessages((m) => [...m, { role: 'system', receiptId, receipt }]);
     setCommand({ row, dest, openedIn: commandSpaceRef.current, draft, receiptId });
   }, [user?.name, setReceipt]);
+  // D9280 (#9280): this project's recordings, each a card in the thread, and the Record step.
+  const projectId = commandSpace?.scope === 'project' ? commandSpace.id : null;
+  const recordings = useChatRecordings(RECORD_ENTRY && visibleTo(RECORD_ENTRY, commandViewer) ? projectId : null);
+  const [recordStep, setRecordStep] = useState(null);
+  const messageCount = useRef(0);
+  messageCount.current = messages.length;
+  const thread = useMemo(() => threadWithCards(messages, recordings.cards), [messages, recordings.cards]);
+  const startedRecording = useCallback((session) => {
+    setRecordStep(null);
+    // Started for another project than the one open (Choose project): its card waits in that project's chat.
+    const here = String(session.project_id) === String(projectId);
+    setMessages((m) => [...m, { role: 'system', systemLine: `You started a recording${here ? '' : ' in another project; its card is in that project’s chat'} · ${hhmm(Date.now())}` }]);
+    if (here) recordings.add(session, messageCount.current + 1);
+    setTimeout(() => composerField.current?.focus?.(), 0);
+  }, [projectId, recordings.add]);
+  const recordingCtx = useMemo(() => ({
+    projectName: commandSpace?.name || 'this project',
+    who: user?.name || null,
+    newest: recordings.cards.reduce((n, c) => Math.max(n, Number(c.item.session.id)), 0),
+    onReceipt: (findingReceipt) => setMessages((m) => [...m, { role: 'system', findingReceipt }]),
+    onBuild: (choice, session) => openCommandForm(rowOf(choice.entry, commandSpaceRef.current), { id: String(session.project_id), name: commandSpace?.name || 'this project' }, choice.draft),
+    onGone: () => recordings.reload(),
+  }), [commandSpace, user?.name, recordings.cards, recordings.reload, openCommandForm]);
+  const recordSheet = recordStep ? (
+    <React.Suspense fallback={null}>
+      <LazyRecordSession dest={recordStep.dest} space={commandSpace} allowance={String(recordStep.dest?.id) === String(projectId) ? recordings.allowance : null}
+        onStarted={startedRecording} onClose={() => { setRecordStep(null); setTimeout(() => composerField.current?.focus?.(), 0); }} />
+    </React.Suspense>
+  ) : null;
   const pickCommand = useCallback(async (row, chosen) => {
     const entry = row.entry;
     const space = commandSpaceRef.current;
@@ -918,6 +961,8 @@ export default function PersonalAdvisor({ disablePersistedFullscreen = false, on
       openTutor((typeof document !== 'undefined' && document.title) || 'this page');
       return;
     }
+    // D9280: `/record` opens the Record step here; nothing records until its own Start.
+    if (entry.handler === 'record') { setRecordStep({ dest }); return; }
     let sheet = false;
     if (entry.handler === 'form' && dest) {
       try { sheet = !!(await loadCommandPicker()).sheetFormFor(entry); } catch { sheet = false; }
@@ -951,7 +996,11 @@ export default function PersonalAdvisor({ disablePersistedFullscreen = false, on
       />
     </React.Suspense>
   ) : null;
-  const commands = useMemo(() => ({ viewer: commandViewer, space: commandSpace, onPick: pickCommand, fieldRef: composerField }), [commandViewer, commandSpace, pickCommand]);
+  const canRecord = !!RECORD_ENTRY && !!commandSpace && visibleTo(RECORD_ENTRY, commandViewer);
+  const commands = useMemo(() => ({
+    viewer: commandViewer, space: commandSpace, onPick: pickCommand, fieldRef: composerField,
+    onRecord: canRecord ? () => setRecordStep({ dest: commandSpace.scope === 'project' ? { id: commandSpace.id, name: commandSpace.name } : null }) : null,
+  }), [commandViewer, commandSpace, pickCommand, canRecord]);
   const composerCtx = useMemo(() => ({
     label: composerLabel,
     onRetry: retryUnsent,
@@ -1165,14 +1214,16 @@ export default function PersonalAdvisor({ disablePersistedFullscreen = false, on
   // `viewMode: 'fullscreen'` therefore opens the overlay straight on load.
   if (viewMode === 'fullscreen') {
     return (
+      <RecordingsCtx.Provider value={recordingCtx}>
       <ComposerCtx.Provider value={composerCtx}>
       {commandSheet}
+      {recordSheet}
       <FullscreenView
         persona={persona}
         progress={progress}
         onExit={() => setViewMode('normal')}
         scrollerRef={scrollerRef}
-        messages={messages}
+        messages={thread}
         tutor={tutor}
         onCloseTutor={closeTutor}
         loadError={loadError}
@@ -1216,6 +1267,7 @@ export default function PersonalAdvisor({ disablePersistedFullscreen = false, on
         ) })}
       />
       </ComposerCtx.Provider>
+      </RecordingsCtx.Provider>
     );
   }
 
@@ -1224,8 +1276,10 @@ export default function PersonalAdvisor({ disablePersistedFullscreen = false, on
   if (phone) {
     const last = messages[messages.length - 1];
     return (
+      <RecordingsCtx.Provider value={recordingCtx}>
       <ComposerCtx.Provider value={composerCtx}>
       {commandSheet}
+      {recordSheet}
       <div ref={phoneFrame} data-card data-testid="eadwyn-phone" className="flex flex-col" style={phoneFill ? { minHeight: phoneFill } : undefined}>
         {weekBanner && <WeekBanner week={weekBanner.week} />}
         {ticketPanel}
@@ -1236,7 +1290,7 @@ export default function PersonalAdvisor({ disablePersistedFullscreen = false, on
             </div>
             <Transcript
               ref={scrollerRef}
-              messages={messages}
+              messages={thread}
               tutor={tutor}
               onCloseTutor={closeTutor}
               loadError={loadError}
@@ -1310,6 +1364,7 @@ export default function PersonalAdvisor({ disablePersistedFullscreen = false, on
         )}
       </div>
       </ComposerCtx.Provider>
+      </RecordingsCtx.Provider>
     );
   }
 
@@ -1323,8 +1378,10 @@ export default function PersonalAdvisor({ disablePersistedFullscreen = false, on
     'bg-white dark:bg-gray-900 border border-violet-200 dark:border-violet-900/50 rounded-xl shadow-sm overflow-hidden flex flex-col';
 
   return (
-    <ComposerCtx.Provider value={composerCtx}>
+    <RecordingsCtx.Provider value={recordingCtx}>
+      <ComposerCtx.Provider value={composerCtx}>
       {commandSheet}
+      {recordSheet}
     <div data-card className={containerClass}>
       <Header
         persona={persona}
@@ -1355,7 +1412,7 @@ export default function PersonalAdvisor({ disablePersistedFullscreen = false, on
           {isDesktop && openRoomSpace ? roomNode('Back to your chat') : (<>
           <Transcript
             ref={scrollerRef}
-            messages={messages}
+            messages={thread}
             tutor={tutor}
             onCloseTutor={closeTutor}
             loadError={loadError}
@@ -1421,6 +1478,7 @@ export default function PersonalAdvisor({ disablePersistedFullscreen = false, on
       </div>
     </div>
     </ComposerCtx.Provider>
+      </RecordingsCtx.Provider>
   );
 }
 
@@ -1518,7 +1576,7 @@ function FullscreenView({
           {room || (<>
           <Transcript
             ref={scrollerRef}
-            messages={messages}
+            messages={thread}
             tutor={tutor}
             onCloseTutor={onCloseTutor}
             loadError={loadError}
@@ -1678,7 +1736,7 @@ const Transcript = React.forwardRef(function Transcript({ messages, tutor, onClo
           Eadwyn will guide you through a quick setup. Type your answer below — or ask "explain X" any time.
         </div>
       )}
-      {messages.map((m, i) => <Bubble key={i} m={m} onCtaClick={onCtaClick} />)}
+      {messages.map((m, i) => <Bubble key={m.recording ? `recording-${m.recording.session.id}` : i} m={m} onCtaClick={onCtaClick} />)}
       {complete && (
         <div className="flex items-center gap-2 text-xs text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-900 rounded p-2">
           <CheckCircle2 size={14} /> Profile complete — your dashboard is now tailored to you.
@@ -1690,6 +1748,42 @@ const Transcript = React.forwardRef(function Transcript({ messages, tutor, onClo
   );
 });
 
+/** D9280: a recording's card. The newest opens on its result; an older one shows it on a press, so a long thread reads little. */
+function RecordingRow({ item }) {
+  const ctx = React.useContext(RecordingsCtx);
+  if (!ctx) return null;
+  const { newest, ...card } = ctx;
+  return (
+    <React.Suspense fallback={<div role="status" className="text-xs text-gray-600 dark:text-gray-400">{item.session.conversation_title}</div>}>
+      <LazySessionCard item={item} open={Number(item.session.id) === newest} {...card} />
+    </React.Suspense>
+  );
+}
+
+/** D9280: Record, or, while this tab holds a recording, the live one: there is only ever one, app-wide. */
+function RecordButton({ onRecord }) {
+  const { state } = useActiveRecording();
+  const variant = pillVariant(state);
+  const running = ['recording', 'offline', 'paused'].includes(variant);
+  const now = useNow(running && variant !== 'paused');
+  const box = 'flex min-h-9 items-center justify-center gap-1 rounded-lg border px-2 text-xs font-semibold max-lg:min-h-11 max-lg:min-w-11';
+  if (running) {
+    const word = variant === 'paused' ? 'Paused' : 'Recording';
+    return (
+      <Link to={`/validate/record/live?session=${encodeURIComponent(state.session.id)}`} aria-label={`${word}. Open the recording`} data-testid="eadwyn-record-live"
+        className={`${box} border-red-300 text-red-800 dark:border-red-800 dark:text-red-300`}>
+        <span aria-hidden="true">{variant === 'paused' ? '‖' : '●'}</span><span className="font-mono tabular-nums">{short(elapsedMs(state.session, now))}</span>
+      </Link>
+    );
+  }
+  return (
+    <button type="button" onClick={onRecord} aria-haspopup="dialog" aria-label="Record a session" data-testid="eadwyn-record"
+      className={`${box} border-gray-200 text-gray-700 hover:bg-gray-50 dark:border-gray-700 dark:text-gray-200 dark:hover:bg-gray-800`}>
+      <AudioLines size={14} aria-hidden="true" /><span className="max-sm:hidden">Record</span>
+    </button>
+  );
+}
+
 function Bubble({ m, onCtaClick }) {
   // D9278: a command's receipt, drawn by the picker's module (loaded by then: the command opened from it).
   if (m.receipt) {
@@ -1699,6 +1793,9 @@ function Bubble({ m, onCtaClick }) {
       </React.Suspense>
     );
   }
+  if (m.recording) return <RecordingRow item={m.recording} />;
+  if (m.findingReceipt) return <React.Suspense fallback={null}><LazyFindingReceipt receipt={m.findingReceipt} /></React.Suspense>;
+  if (m.systemLine) return <p role="status" className="m-0 text-center text-[11.5px] text-gray-600 dark:text-gray-400" data-testid="eadwyn-system-line">{m.systemLine}</p>;
   if (isHistoryUnreadable(m)) return <UnreadableNotice message={m.content} onRetry={m.onRetry} testId="advisor-history-unreadable" />;
   const isUser = m.role === 'user';
   // D9288 — a tool turn is read from its stored envelope, live or reloaded
@@ -2308,6 +2405,7 @@ function Composer({ input, setInput, onSend, onSkip, busy, disabled, skipAllowed
             <span className="max-sm:hidden">Actions</span>
           </button>
         ) : null}
+        {cmd?.onRecord && !disabled ? <RecordButton onRecord={cmd.onRecord} /> : null}
         <MicButton state={mic.state} onToggle={mic.toggle} busy={busy} disabled={disabled} />
         {skipAllowed && !disabled && !paused && (
           <button
