@@ -148,6 +148,8 @@ const DOCUMENTED = new Map([
   ['infra/branches',                  'one file per deployed branch — the only place a deployment is declared'],
   ['design/incoming',                 'Claude Design exports waiting to be integrated'],
   ['design/canvases',                 'the 107 canvases, sorted by whether a route exists'],
+  ['design/studies',                  'instruments for user studies, never their answers (D10627)'],
+  ['design/studies/thesis-coverage-10627', 'the 24-case thesis coverage study: cases, page, allocation and scoring (D10627)'],
   ['documentation/architecture',      'the maintained architecture set'],
   ['documentation/architecture/decisions', 'one file per decision from D526 on — how to name and head one'],
   ['documentation/architecture/route-map', 'the route map (D4102): one file per section and per canvas row, and the rules'],
