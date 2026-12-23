@@ -161,7 +161,7 @@ export const COMPANY_PROJECTIONS: readonly CompanyProjection[] = Object.freeze([
   { key: 'validate_competitor_picker', rule: 'companies_fields', file: 'services/records/validate.ts', routes: ['the Validate competitor picker (its directory list)', 'the competitor record’s Research › Companies link'] },
   { key: 'validate_competitor_writer', rule: 'companies_fields', file: 'routes/cycle_validate.ts', routes: ['POST the Validate competitor writer with a directory_uid'] },
   { key: 'sector_pages', rule: 'sector', file: 'routes/research_sectors.ts', routes: ['GET /api/research/sectors', 'GET /api/research/sectors/:slug'] },
-  { key: 'markets_geographies', rule: 'sector', file: 'routes/research_markets.ts', routes: ['the Markets and Geographies reads'], appliedBy: '#7834' },
+  { key: 'markets_geographies', rule: 'sector', file: 'routes/research_markets.ts', routes: ['GET /api/research/markets', 'GET /api/research/markets/:slug', 'GET /api/research/geographies', 'GET /api/research/geographies/:code'] },
   { key: 'overview_totals', rule: 'counts', file: 'routes/research_overview.ts', routes: ['GET /api/research/overview'] },
   { key: 'fund_list', rule: 'fund_list', file: 'routes/research.ts', routes: ['GET /api/research/fund-directory'] },
   { key: 'price_observations', rule: 'companies_fields', file: 'routes/competitor_prices.ts', routes: ['GET /api/competitor-prices', 'GET /api/competitor-prices/series', 'GET /api/competitor-prices/proposals', 'POST /api/competitor-prices', 'POST /api/competitor-prices/:uid/withdraw'] },

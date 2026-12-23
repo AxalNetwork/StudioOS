@@ -30,6 +30,9 @@ function database() {
     db.exec(stripForeignKeys(ddl));
   }
   db.exec(read('375')); db.exec(read('379'));
+  // D7834: the served rows read the review ledger (D7819) and two columns later migrations add (405, D7175).
+  db.exec('ALTER TABLE research_company_directory ADD COLUMN sic_codes TEXT; ALTER TABLE research_company_directory ADD COLUMN website_verified_at TEXT;');
+  db.exec(read('202611200052_7819'));
   // D7710: the Markets read uses D7707's period and retrieval dates and D7708's index window.
   db.exec(read('202611191833_7707')); db.exec(read('202611220337_7708'));
   return db;

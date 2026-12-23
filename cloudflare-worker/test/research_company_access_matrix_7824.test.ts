@@ -2,8 +2,8 @@
  * D7824 (#7824): the access matrix. Nine sample accounts (Founder, Advisor, Investor, Operating Partner, no licence,
  * two licences, a revoked grant, an active Lab and an admin) against each projection this issue applies a rule to:
  * the directory list and profile, the fund list a profile reads, an analysis (its subject, candidate links and export)
- * and its copy, project comparisons of each kind, the Validate competitor picker and writer, Sector pages and price
- * observations. A refused account gets one answer whether or not the record exists; an admitted account's answer is
+ * and its copy, project comparisons of each kind, the Validate competitor picker and writer, Sector pages, price
+ * observations and, with #7834, the Markets and Geographies reads. A refused account gets one answer whether or not the record exists; an admitted account's answer is
  * unchanged; a withheld field is left out and named, never sent empty. The Sector pages' answer is pinned per account.
  *
  *   node --experimental-strip-types --no-warnings --import ./cloudflare-worker/test/_ts-loader.mjs --test cloudflare-worker/test/research_company_access_matrix_7824.test.ts
@@ -17,6 +17,7 @@ import { loadSchema, SCHEMA_OPTIONS } from './_schema_once.mjs';
 import { d1Over } from './_d1_sqlite.mjs';
 import research from '../src/routes/research.ts';
 import researchSectors from '../src/routes/research_sectors.ts';
+import researchMarkets, { COUNTRY_RECORD_FIELDS, MARKET_RECORD_FIELDS } from '../src/routes/research_markets.ts';
 import competitors from '../src/routes/competitors.ts';
 import comparisons from '../src/routes/research_project_comparisons.ts';
 import projects from '../src/routes/research_projects.ts';
@@ -78,7 +79,7 @@ function fixture() {
 }
 
 const app = new Hono<any>()
-  .route('/api/research', research).route('/api/research', researchSectors)
+  .route('/api/research', research).route('/api/research', researchSectors).route('/api/research', researchMarkets)
   .route('/api/research/projects', comparisons).route('/api/research/projects', attachments).route('/api/research/projects', projects)
   .route('/api/competitors', competitors).route('/api/competitor-prices', competitorPrices)
   .route('/api/cycle/validate', cycleValidate);
@@ -370,6 +371,68 @@ test('Sector pages: counts, names and countries for everyone; record-level field
     Founder: 'record', Advisor: 'record', Investor: 'names', 'Operating Partner': 'names', 'no licence': 'names',
     'two licences': 'record', 'revoked grant': 'names', 'active Lab': 'record', admin: 'record',
   });
+});
+
+/** `GET /listed-companies` as main answered it before #7834, over the two synthetic rows below. */
+const LISTED_ITEMS = [
+  { source: 'signal_companies', symbol: 'SYNA', name: 'Synthetic Listed A', exchange: 'NYSE', country: 'US', country_code: 'US', region: 'North America',
+    sector: 'Technology', market_cap_band: 'large', employee_band: '1000+', updated_at: '2026-10-01' },
+  { source: 'sec_edgar', symbol: 'SYNB', name: 'Synthetic Listed B', exchange: 'Nasdaq', cik: '0000000001', other_listings: [],
+    source_url: 'https://example.test/edgar', licence: 'Public', as_of: '2026-10-02' },
+];
+
+/** D7834: a company row on a market or country page, for an account the Companies rule does not admit. */
+const NAME_KEYS = ['country', 'country_code', 'name'];
+
+test('D7834 Markets and Geographies: counts, names and countries for everyone; record-level fields for an admitted account only', async () => {
+  const { env } = fixture();
+  const lists = ['/api/research/markets?limit=100', '/api/research/geographies?with_data=0&limit=100'];
+  const steady = ({ read_at: _at, sector_window: _window, ...rest }: any) => rest;
+  const wantLists = [];
+  for (const path of lists) wantLists.push(steady((await call(env, 'GET', path, 'admin')).body));
+  assert.equal(wantLists[0].items.find((m: any) => m.slug === 'fintech').company_count, 2);
+  assert.equal(wantLists[1].items.find((k: any) => k.code === 'DE').company_count, 2);
+  const pages = [['/api/research/markets/fintech', MARKET_RECORD_FIELDS], ['/api/research/geographies/DE', COUNTRY_RECORD_FIELDS]] as const;
+  const admin = await Promise.all(pages.map(([path]) => call(env, 'GET', path, 'admin')));
+  for (const who of WHO) {
+    for (const [i, path] of lists.entries()) {
+      assert.deepEqual(steady((await call(env, 'GET', path, who)).body), wantLists[i], `${who}: ${path} is the same for every account`);
+    }
+    for (const [i, [path, fields]] of pages.entries()) {
+      const one = await call(env, 'GET', path, who);
+      assert.equal(one.status, 200, `${who}: ${path}`);
+      const { companies, withheld, ...rest } = one.body;
+      const { companies: full, ...adminRest } = admin[i].body;
+      assert.deepEqual(rest, adminRest, `${who}: ${path} everything but the rows is the same`);
+      assert.deepEqual(full.map((c: any) => c.name), ['Other Robotics', 'Served Robotics']);
+      if (COMPANIES.has(who)) {
+        assert.deepEqual(companies, full, `${who}: ${path}`);
+        assert.equal(withheld, undefined, `${who}: ${path}`);
+        assert.deepEqual(Object.keys(companies[0]).sort(), [...NAME_KEYS, ...fields].sort(), `${path}: every row key is open to all or withheld`);
+      } else {
+        assert.deepEqual(companies, full.map(({ name, country, country_code }: any) => ({ name, country, country_code })), `${who}: ${path}`);
+        assert.deepEqual(withheld, fields.map((f) => `companies[].${f}`), `${who}: ${path} names what it leaves out`);
+      }
+    }
+  }
+});
+
+test('D7834 Listed companies: no directory company record, so every signed-in account reads the answer main gives', async () => {
+  const { db, env } = fixture();
+  db.exec(`DELETE FROM research_public_companies; DELETE FROM signal_companies;
+    INSERT INTO signal_companies (symbol, name, exchange, country, region, sector, market_cap, market_cap_band, employee_band, updated_at)
+      VALUES ('SYNA', 'Synthetic Listed A', 'NYSE', 'US', 'North America', 'Technology', 5, 'large', '1000+', '2026-10-01');
+    INSERT INTO research_public_companies (cik, name, ticker, exchange, other_listings, source_name, source_url, licence, as_of)
+      VALUES ('0000000001', 'Synthetic Listed B', 'SYNB', 'Nasdaq', NULL, 'SEC EDGAR', 'https://example.test/edgar', 'Public', '2026-10-02')`);
+  db.prepare(`INSERT INTO research_company_reviews (uid, status, reason_code, reviewer, reviewed_on) VALUES ('co-served', 'held', 'quality_hold', ?, '2026-11-20')`)
+    .run(ACCOUNTS.admin.id);
+  const first = await call(env, 'GET', '/api/research/listed-companies', 'admin');
+  assert.equal(first.status, 200);
+  assert.deepEqual(first.body.items, LISTED_ITEMS);
+  assert.deepEqual(Object.keys(first.body).sort(), ['as_of', 'in_both', 'items', 'limit', 'offset', 'sort', 'source', 'sources', 'store_total', 'total']);
+  for (const who of WHO) {
+    assert.deepEqual(await call(env, 'GET', '/api/research/listed-companies', who), first, who);
+  }
 });
 
 const priceTerms = {

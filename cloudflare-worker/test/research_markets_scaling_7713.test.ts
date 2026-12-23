@@ -1,4 +1,7 @@
-/** D7713 compares all six responses to the read-every-company computation and records every SQLite read. */
+/**
+ * D7713 compares all six responses to the read-every-company computation and records every SQLite read.
+ * D7834: the reference counts the served rows only: no held, excluded or withdrawn company.
+ */
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -28,7 +31,9 @@ function database() {
   }
   for (const file of ['375_research_company_directory_columns', '376_research_taxonomy', '379_market_intel_index_basis',
     '406_research_fund_sources', '202611191833_7707_market_intel_row_dates_runs', '202611220337_7708_market_intel_index_window',
-    '202611250114_7713_company_directory_sector_index']) db.exec(sqlFile(file));
+    '202611250114_7713_company_directory_sector_index', '202611200052_7819_research_company_review_ledger']) db.exec(sqlFile(file));
+  // The served rows also project two columns later migrations add (405, D7175).
+  db.exec('ALTER TABLE research_company_directory ADD COLUMN sic_codes TEXT; ALTER TABLE research_company_directory ADD COLUMN website_verified_at TEXT;');
   // D7744: each row's own size currency and record kind (migration 202611270508_7744), stamped for the listed lists.
   db.exec(readFileSync(new URL('../sql/migrations/202611270508_7744_research_fund_size_currency_and_kind.sql', import.meta.url), 'utf8'));
   db.exec(`CREATE TABLE users (id INTEGER PRIMARY KEY, role TEXT, founder_id INTEGER, is_active INTEGER, jwt_min_iat INTEGER);
@@ -53,6 +58,8 @@ function seedCompanies(db: DatabaseSync) {
   const insert = db.prepare(`INSERT INTO research_company_directory
     (uid,name,website,sector,country,founded_year,employee_count,employee_as_of,last_funding_amount,last_funding_type,
       last_funding_currency,last_funding_date,as_of,source_url) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)`);
+  const review = db.prepare(`INSERT INTO research_company_reviews (uid,status,reason_code,reviewer,reviewed_on) VALUES (?,?,?,1,'2026-11-18')`);
+  const reviews = [['held', 'quality_hold'], ['excluded', 'out_of_scope'], ['withdrawn', 'source_withdrawn'], ['admitted', 'verified']];
   const labels = ['bank', 'bank ', 'Merged', 'É', 'É', 'automotive industry', '', null, 'unmapped'];
   const countries = ['Custom', 'US', 'United Kingdom', 'Ambiguous', null, '', 'Japan'];
   const names = ['Élan', 'elan', 'ELAN', 'Élan', 'Zebra', 'Áurea', 'Aurea', 'Beta'];
@@ -64,7 +71,9 @@ function seedCompanies(db: DatabaseSync) {
     insert.run(`c${size - i}`, name, `https://example.org/${i}`, labels[i % labels.length],
       countries[Math.floor(i / labels.length) % countries.length], 2000 + i % 21,
       headcount, i % 4 === 0 ? null : '2025-12-01', i % 3 === 0 ? 0 : null,
-      i % 5 === 0 ? 'seed' : null, 'EUR', '2025-11-01', i === size - 1 ? '2026-11-18' : '2026-09-01', 'https://example.org');
+      i % 5 === 0 ? 'seed' : null, 'EUR', '2025-11-01', i === size - 1 ? '2026-11-18' : i === 40 ? '2026-11-19' : '2026-09-01', 'https://example.org');
+    // One company in ten is reviewed, each state in turn; the newest date sits on a held record (i = 40).
+    if (i % 40 < reviews.length) review.run(`c${size - i}`, ...reviews[i % 40]);
   }
   db.exec('COMMIT');
 }
@@ -123,7 +132,9 @@ function counts<T>(members: T[], label: (m: T) => string) {
  */
 async function oldResponses(db: DatabaseSync, empty: any[]) {
   const [list, market, geography, country, sectorList, sector] = empty;
-  const all = db.prepare('SELECT * FROM research_company_directory').all() as unknown as OldCompany[];
+  const notCounted = new Set((db.prepare(`SELECT uid FROM research_company_reviews WHERE status <> 'admitted'`).all() as { uid: string }[]).map((r) => r.uid));
+  const all = (db.prepare('SELECT * FROM research_company_directory').all() as unknown as OldCompany[]).filter((c) => !notCounted.has(c.uid));
+  assert.equal(all.length, size - 378, 'the fixture holds 126 held, 126 excluded and 126 withdrawn companies');
   const ov = await loadOverrides({ DB: d1Over(db) } as any);
   const targets = (c: OldCompany) => mapCompanySector(c.sector, ov).targets;
   const code = (c: OldCompany) => mapCompanyCountry(c.country, ov).targets[0] ?? null;
@@ -218,7 +229,8 @@ test('six complete answers match the old computation, and only matching keys and
     }
     for (const read of company) {
       const plan = db.prepare('EXPLAIN QUERY PLAN ' + read.sql).all(...read.args).map((r) => String(r.detail)).join('\n');
-      if (read === company[0]) assert.match(plan, /USING (?:COVERING )?INDEX idx_research_company_directory_sector_country/);
+      assert.match(plan, /SEARCH blocked USING INDEX sqlite_autoindex_research_company_reviews_1 \(uid=\?\)/, 'the review lookup is by uid');
+      if (read === company[0]) assert.match(plan, /SCAN d USING (?:COVERING )?INDEX idx_research_company_directory_sector_country/);
       else if (read === company[1]) assert.match(plan, /SEARCH d USING INDEX idx_research_company_directory_sector_country/);
       else assert.match(plan, /SEARCH d USING INDEX sqlite_autoindex_research_company_directory_1/);
     }

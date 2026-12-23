@@ -128,7 +128,7 @@ test('a registered file that exists applies its rule; one that does not exist ye
   for (const p of COMPANY_PROJECTIONS) {
     if (!existsSync(resolve(SRC, p.file))) continue;
     const text = read(p.file);
-    if (p.appliedBy) continue; // Applied by a later issue (#7834): listed here, not edited.
+    if (p.appliedBy) continue; // Applied by a later issue: listed here, not edited.
     const uses = {
       companies: /gateCompanies|refuseCompanies|admitsCompanies/,
       companies_fields: /companyFieldsFor|admitsCompanies/,
@@ -147,7 +147,9 @@ test('a registered file that exists applies its rule; one that does not exist ye
 test('the register states the Markets, Listed companies, #7724 and Network entries the issue names', () => {
   const byKey = new Map(COMPANY_PROJECTIONS.map((p) => [p.key, p]));
   assert.equal(byKey.get('markets_geographies')?.rule, 'sector', 'Markets and Geographies take the Sector pages’ rule');
-  assert.equal(byKey.get('markets_geographies')?.appliedBy, '#7834');
+  assert.equal(byKey.get('markets_geographies')?.appliedBy, undefined, 'applied since #7834, so the rule is checked in the file');
+  assert.deepEqual(byKey.get('markets_geographies')?.routes, ['GET /api/research/markets', 'GET /api/research/markets/:slug',
+    'GET /api/research/geographies', 'GET /api/research/geographies/:code']);
   assert.equal(byKey.get('markets_geographies')?.file, 'routes/research_markets.ts');
   assert.match(NOT_PROJECTIONS['routes/research_markets.ts#listed'], /Listed companies read returns no directory company record/);
   for (const [key, file] of [['study_alternatives', 'routes/research_study_alternatives.ts'], ['study_competitor_refs', 'services/studyRefs/competitor.ts']]) {
