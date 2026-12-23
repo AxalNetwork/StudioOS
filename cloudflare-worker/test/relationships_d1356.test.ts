@@ -146,7 +146,7 @@ test('withdrawing takes effect on the next read, for every team or for one', asy
     await share(f, 2, true);
     assert.deepEqual(owners(await call(f, 4, 'GET', ADA)), ['2:21']);
     const off = await call(f, 2, 'PUT', '/api/relationships/sharing/teams/project:1', { share: false });
-    assert.deepEqual(off.body.teams, [{ key: 'project:1', kind: 'venture', label: 'Synthetic venture', shared: false }]);
+    assert.deepEqual(off.body.teams, [{ key: 'project:1', kind: 'venture', label: 'Synthetic venture', shared: false, agents: false }]);
     assert.equal(off.body.opted_in, true);
     assert.deepEqual((await call(f, 4, 'GET', ADA)).body.people, [], 'off for this team');
     await call(f, 2, 'PUT', '/api/relationships/sharing/teams/project:1', { share: true });
@@ -302,5 +302,18 @@ test('D4464: a failed summary statement is null with a reason and HTTP 503, neve
     assert.equal(r.body.teammates_sharing, 0, 'the readable count remains recorded');
     assert.equal(r.body.recording.teammates_sharing.recorded, true);
 
+  } finally { f.close(); }
+});
+
+test('D10408: `agents: true` on the sharing route covers a venture team\'s agents; without it, or with any other value, people only', async () => {
+  const f = fixture();
+  try {
+    const put = async (json: unknown) => (await call(f, 2, 'PUT', '/api/relationships/sharing/teams/project:1', json)).body.teams.find((t: any) => t.key === 'project:1');
+    for (const [json, shared, agents] of [[{ share: true }, true, false], [{ share: true, agents: true }, true, true], [{ share: true, agents: 'yes' }, true, false], [{ share: false, agents: true }, false, false]] as const) {
+      const t = await put(json);
+      assert.deepEqual([t.shared, t.agents], [shared, agents], JSON.stringify(json));
+    }
+    const all = (await call(f, 2, 'PUT', '/api/relationships/sharing', { share: true, agents: true })).body.teams;
+    assert.equal(all.find((t: any) => t.key === 'project:1').agents, false, 'a team turned off stays off');
   } finally { f.close(); }
 });

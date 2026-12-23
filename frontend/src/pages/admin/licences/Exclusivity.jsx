@@ -20,6 +20,7 @@ import { Unreadable } from '../../../ui';
 import { BELOW_MD_QUERY, usePhoneWidth } from '../../../ui/phone/usePhoneWidth';
 import { LicenceActionUnavailable } from './LicenceLifecycleSheets';
 import { OpenExclusivityReviewSheet, TerritoryRegionPicker } from './ExclusivitySheets';
+import { ChosenRegions } from './RegionChangeSheets';
 
 const input = 'mt-1 w-full rounded-md border border-gray-300 px-2 py-1.5 text-sm dark:border-gray-700 dark:bg-gray-900';
 const btn = 'rounded-md border border-gray-300 px-3 py-1.5 text-sm hover:bg-gray-50 disabled:opacity-50 dark:border-gray-700 dark:hover:bg-gray-800';
@@ -302,6 +303,8 @@ export function Exclusivity({ licence, api = licenceExclusivityApi }) {
       {view.schedule?.reason && <p className="mt-2 text-[12px] text-amber-800 dark:text-amber-300" role="status">{view.schedule.reason}</p>}
       {view.agreement?.state === 'mismatch' && <p className="mt-2 rounded-md border border-amber-200 bg-amber-50 p-2 text-[12px] text-amber-900 dark:border-amber-900 dark:bg-amber-950/30 dark:text-amber-200" role="status" data-testid="exclusivity-agreement-mismatch">{view.agreement.reason}</p>}
 
+      {/* D10092 part 2 (RGE08): a phone reads who recorded each region the exclusivity names; it changes nothing. */}
+      {phone && x?.territory.regions.length > 0 && <ChosenRegions codes={x.territory.regions} regions={view.regions} />}
       <div className="mt-4" data-testid="exclusivity-commitments">
         <div className="flex flex-wrap justify-between gap-2"><p className={EYE}>Development commitments</p>{canOpen && !phone && <LicenceActionUnavailable>Check commitments with Eadwyn</LicenceActionUnavailable>}</div>
         {view.progress.length ? (
