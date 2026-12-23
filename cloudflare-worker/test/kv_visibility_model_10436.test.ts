@@ -13,6 +13,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { memKV } from './_mem_kv.mjs';
 import { cachedR2, memR2 } from './_mem_r2.mjs';
+import { governorNamespace } from './_ai_governor_fixture.ts';
 import { bumpActiveWS, getActiveWS } from '../src/services/realtime.ts';
 import { firstInWindow } from '../src/services/agents/alerts.ts';
 import { acquireRefreshLease } from '../src/integrations/refreshLease.ts';
@@ -153,13 +154,17 @@ test('RL-C: a once-per-window marker lets one more through per place inside the 
   assert.equal(await firstInWindow(limits(w.there), 'k', 3600), false);
 });
 
-test('RL-D, EXPECTED FAILURE until #10556: two places inside the window both hold the refresh lease', async () => {
+test('RL-D (#10556): two places inside the window, and one of them holds the refresh lease', async () => {
   const w = world();
-  const a = await acquireRefreshLease(limits(w.here), 'calendly', 'conn_1');
-  const b = await acquireRefreshLease(limits(w.there), 'calendly', 'conn_1');
-  assert.deepEqual([a.acquired, b.acquired], [true, true], 'stale: one should wait');
-  const late = await acquireRefreshLease(limits(w.kv), 'calendly', 'conn_2');
-  assert.equal(late.acquired, false, 'and a reader that cannot see its own write holds nothing');
+  // The lease is in the Durable Object, which both places reach; the KV they also have is never asked.
+  const { ns } = governorNamespace();
+  const from = (kv: unknown) => ({ ...limits(kv), AI_GOVERNOR: ns });
+  const [a, b] = await Promise.all([acquireRefreshLease(from(w.here), 'calendly', 'conn_1'), acquireRefreshLease(from(w.there), 'calendly', 'conn_1')]);
+  assert.deepEqual([a.acquired, b.acquired], [true, false], 'current: the other waits');
+  assert.equal((await acquireRefreshLease(from(w.kv), 'calendly', 'conn_2')).acquired, true, 'and a reader that cannot see its own KV write can hold one');
+  await a.release();
+  assert.equal((await acquireRefreshLease(from(w.there), 'calendly', 'conn_1')).acquired, true, 'the release is seen at once');
+  assert.equal(w.kv._map.size, 0);
 });
 
 test('RL-E: a halt reaches another place after the delay, and so does lifting it', async () => {
