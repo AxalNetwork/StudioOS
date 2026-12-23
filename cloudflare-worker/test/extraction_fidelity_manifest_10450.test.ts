@@ -168,3 +168,9 @@ test('the audit has one row per document and dimension, image-only PDFs on their
   assert.doesNotMatch(main.split('## What came back')[0], /\| image_only \|/);
   assert.match(image, /\| image_only \| image_only_pdf \| critical_fields \| 0 \/ 3 \|/);
 });
+
+test('a cell\'s HTML entities are decoded once: an escaped entity stays the text it spells', () => {
+  const cell = (s: string) => tablesOf(`| ${s} |\n| --- |`)[0][0][0];
+  assert.equal(cell('A &amp; B &lt;5% &gt;1&nbsp;x'), 'A & B <5% >1 x');
+  assert.equal(cell('&amp;lt;b&amp;gt; &amp;amp; &amp;nbsp;'), '&lt;b&gt; &amp; &nbsp;');
+});

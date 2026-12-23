@@ -8,6 +8,7 @@ made *from*, plus the record of what was made from it.
 | `incoming/` | **Drop new Claude Design exports here.** The intake queue — start with its README. |
 | `canvases/` | The 107 canvases from the first integration pass, sorted by whether a live route exists. |
 | `tokens/` | `tokens.json` — the token census, extracted from the canvases. |
+| `studies/` | Instruments for user studies: made-up cases, a page to test and its scoring. Never the answers. |
 
 | File | What it is |
 | --- | --- |
