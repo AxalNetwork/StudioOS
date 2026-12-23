@@ -666,6 +666,7 @@ const D1_TABLES: ReadonlyArray<readonly [string, string, Group]> = [
   ['onboarding_checklist_progress', 'user_id', 'personal'],
   ['onboarding_meta', 'user_id', 'personal'],
   ['onboarding_progress', 'user_id', 'personal'],
+  ['onboarding_role_drafts', 'user_id', 'personal'],
   ['orders', 'user_id', 'records'],
   ['outreach_enrolments', 'enrolled_by', 'communications'],
   ['outreach_sequences', 'created_by', 'communications'],

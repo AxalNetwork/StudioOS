@@ -5,8 +5,8 @@
  * step. Mirrors backend/app/api/routes/onboarding.py — same response
  * shapes so the frontend wizard works against either backend.
  *
- *   GET  /api/onboarding/progress
- *   PUT  /api/onboarding/progress   {flow, step, total_steps, data}
+ *   GET  /api/onboarding/progress   (`?flow=` reads one role's saved draft, D10629)
+ *   PUT  /api/onboarding/progress   {flow, step, total_steps, data, revision?, project_id?}
  *   POST /api/onboarding/complete   {flow}
  *   POST /api/onboarding/licence    {licence}  — Auth v2 licence picker (A2)
  */
@@ -15,6 +15,10 @@ import type { Env } from '../types';
 import { requireAuth } from '../auth';
 import { ensureExploringSchema, getSuggestedRole, upsertSuggestedRole } from '../services/exploringSchema';
 import { draftInvestorThesis, saveInvestorProfile } from './investor_signals';
+import { isLicence, holdsLicence } from '../services/accountLicences';
+import { canAccessProject } from '../services/projectAccess';
+import { isDraftFlow, keepActiveDraft, readDraft, saveDraft, type DraftFlow } from '../services/onboardingDrafts';
+import { refuse } from '../util/refusal';
 
 const onboarding = new Hono<{ Bindings: Env }>();
 
@@ -26,17 +30,21 @@ async function enforceFlowMatch(
   env: Env,
   user: any,
   flow: string,
-): Promise<{ ok: true } | { ok: false; status: number; error: string }> {
+): Promise<{ ok: true; active: boolean } | { ok: false; status: number; error: string }> {
   // Server-side role-flow binding. Admins can write any flow (seeding,
   // impersonation); everyone else may only touch their own role's
   // wizard. Exploring users may run the wizard for their chosen licence
   // (stored as suggested_role) while membership is under review.
   const role = String(user?.role || '').toLowerCase();
-  if (role === 'admin') return { ok: true };
-  if (role === flow) return { ok: true };
+  // D10629: `active` says whether this flow is the one the app's onboarding gate resumes. A second licence the
+  // member also holds has a draft of its own and never becomes the active flow.
+  if (role === 'admin') return { ok: true, active: true };
+  if (role === flow) return { ok: true, active: true };
   if (role === 'exploring') {
     const suggested = await getSuggestedRole(env, user.id);
-    if (suggested === flow) return { ok: true };
+    if (suggested === flow) return { ok: true, active: true };
+  } else if (isLicence(flow) && holdsLicence(user, flow)) {
+    return { ok: true, active: false };
   }
   return { ok: false, status: 403, error: 'flow does not match your role' };
 }
@@ -60,6 +68,16 @@ async function ensureSchema(env: Env): Promise<void> {
   }
 }
 
+/** Marks a second licence's draft finished, keeping the date of the first time. `data` null leaves the answers. */
+function finishDraft(env: Env, userId: number, flow: DraftFlow, data: string | null) {
+  return env.DB.prepare(
+    `INSERT INTO onboarding_role_drafts (user_id, flow, data, completed_at) VALUES (?1, ?2, COALESCE(?3, '{}'), datetime('now'))
+     ON CONFLICT(user_id, flow) DO UPDATE SET data = COALESCE(?3, onboarding_role_drafts.data),
+       completed_at = COALESCE(onboarding_role_drafts.completed_at, excluded.completed_at),
+       revision = onboarding_role_drafts.revision + 1, updated_at = datetime('now')`,
+  ).bind(userId, flow, data);
+}
+
 function rowToDto(row: any) {
   if (!row) return { flow: null, step: 0, total_steps: 0, data: {}, completed_at: null };
   let data: any = {};
@@ -78,6 +96,18 @@ function rowToDto(row: any) {
 onboarding.get('/progress', async (c) => {
   const user = await requireAuth(c);
   await ensureSchema(c.env);
+  const asked = c.req.query('flow');
+  if (asked !== undefined) {
+    // One role's own draft. A read that fails says so: "nothing saved" would invite the member to start again.
+    if (!isDraftFlow(asked)) return refuse(c, 400, { code: 'invalid_flow', message: 'Ask for the founder, investor or partner setup.' });
+    c.header('Cache-Control', 'private, no-store');
+    try {
+      const draft = await readDraft(c.env, user.id, asked);
+      return c.json(draft ?? { ...rowToDto(null), flow: asked, revision: 0, saved_at: null, project_id: null });
+    } catch (e) {
+      return refuse(c, 503, { code: 'draft_unreadable', message: 'Your saved answers could not be read. Try again in a moment.', raw: e });
+    }
+  }
   const row = await c.env.DB.prepare(
     `SELECT flow, step, total_steps, data, completed_at FROM onboarding_progress WHERE user_id = ?`
   ).bind((user as any).id).first<any>();
@@ -98,11 +128,8 @@ onboarding.post('/investor/thesis-draft', async (c) => {
   if (!guard.ok) return c.json({ error: guard.error }, 403);
   c.header('Cache-Control', 'private, no-store');
   await ensureSchema(c.env);
-  const row = await c.env.DB.prepare(
-    'SELECT data FROM onboarding_progress WHERE user_id = ? AND flow = ?',
-  ).bind(user.id, 'investor').first<{ data: string | null }>();
-  const answer = rowToDto(row).data;
-  const draft = answer && typeof answer === 'object' ? draftInvestorThesis(answer) : null;
+  const answer = (await readDraft(c.env, user.id, 'investor').catch(() => null))?.data;
+  const draft = answer ? draftInvestorThesis(answer) : null;
   if (!draft) return c.json({ error: 'Save your stages and sectors before drafting a thesis.' }, 409);
   return c.json({ draft });
 });
@@ -118,19 +145,30 @@ onboarding.put('/progress', async (c) => {
   const dataJson = JSON.stringify(body.data || {});
   if (dataJson.length > 64_000) return c.json({ error: 'data too large' }, 400);
 
+  // D10629: a page that read a draft names its revision; one that did not (an older page) saves as before.
+  const revision = body.revision ?? null;
+  if (revision !== null && (!Number.isSafeInteger(revision) || revision < 0)) {
+    return refuse(c, 400, { code: 'invalid_revision', message: 'Reload your saved answers and try again.' });
+  }
+  let projectId: number | null | undefined;
+  if (body.project_id !== undefined) {
+    projectId = body.project_id;
+    if (projectId !== null) {
+      const project = Number.isSafeInteger(projectId)
+        ? await c.env.DB.prepare('SELECT id, founder_id FROM projects WHERE id = ? AND deleted_at IS NULL').bind(projectId).first<{ id: number; founder_id: number | null }>()
+        : null;
+      if (!project || !(await canAccessProject(c.env, user, project))) {
+        return refuse(c, 404, { code: 'venture_not_found', message: 'That venture is not available to you.' });
+      }
+    }
+  }
+
   await ensureSchema(c.env);
-  // SQLite UPSERT
-  await c.env.DB.prepare(
-    `INSERT INTO onboarding_progress (user_id, flow, step, total_steps, data, updated_at)
-     VALUES (?, ?, ?, ?, ?, datetime('now'))
-     ON CONFLICT(user_id) DO UPDATE SET
-       flow=excluded.flow,
-       step=excluded.step,
-       total_steps=excluded.total_steps,
-       data=excluded.data,
-       updated_at=datetime('now')`
-  ).bind((user as any).id, body.flow, step, totalSteps, dataJson).run();
-  return c.json({ ok: true });
+  const saved = await saveDraft(c.env, user.id, body.flow, { step, total_steps: totalSteps, data: dataJson, revision, project_id: projectId }, guard.active);
+  if (saved === null) {
+    return refuse(c, 409, { code: 'draft_changed', message: 'These answers were changed somewhere else. Load the newer copy before you continue.' });
+  }
+  return c.json({ ok: true, revision: saved });
 });
 
 onboarding.post('/complete', async (c) => {
@@ -154,7 +192,7 @@ onboarding.post('/complete', async (c) => {
     }
     const progress = JSON.stringify({ ...data, _investor_onboarding_version: 2 });
     if (progress.length > 64_000) return c.json({ error: 'data too large' }, 400);
-    const completion = c.env.DB.prepare(
+    const completion = !guardC.active ? finishDraft(c.env, user.id, 'investor', progress) : c.env.DB.prepare(
       `INSERT INTO onboarding_progress (user_id, flow, step, total_steps, data, completed_at, updated_at)
        VALUES (?, 'investor', 7, 8, ?, datetime('now'), datetime('now'))
        ON CONFLICT(user_id) DO UPDATE SET
@@ -178,6 +216,8 @@ onboarding.post('/complete', async (c) => {
       return c.json({ error: 'Could not finish your investor profile. Your saved answers are still available.' }, 503);
     }
     if (!profile) return c.json({ error: 'Complete the required answers before finishing your investor profile.' }, 422);
+  } else if (!guardC.active) {
+    await finishDraft(c.env, user.id, body.flow, null).run();
   } else {
     await c.env.DB.prepare(
       `INSERT INTO onboarding_progress (user_id, flow, step, total_steps, completed_at)
@@ -185,6 +225,8 @@ onboarding.post('/complete', async (c) => {
        ON CONFLICT(user_id) DO UPDATE SET completed_at=datetime('now'), updated_at=datetime('now')`
     ).bind(user.id, body.flow).run();
   }
+  // D10629: the finished flow's own draft says so too, so a later role switch still finds it finished.
+  if (guardC.active) await keepActiveDraft(c.env, user.id).run();
   // Task #5 — flip users.assistant_enabled so the Dashboard surfaces the
   // pinned personal-assistant chat for first-time post-onboarding users.
   // Best-effort: column may not yet exist on a partially-migrated dev
@@ -250,19 +292,23 @@ onboarding.post('/licence', async (c) => {
   await upsertSuggestedRole(c.env, user.id, licence);
   await ensureSchema(c.env);
 
+  // D10629: keep the answers of the role being left, then open the chosen role where it was left.
+  const keep = keepActiveDraft(c.env, user.id);
   if (WIZARD_LICENCES.has(licence)) {
-    await c.env.DB.prepare(
+    await c.env.DB.batch([keep, c.env.DB.prepare(
       `INSERT INTO onboarding_progress (user_id, flow, step, total_steps, data, completed_at, updated_at)
-       VALUES (?, ?, 0, 0, '{}', NULL, datetime('now'))
+       SELECT u.id, ?2, COALESCE(d.step, 0), COALESCE(d.total_steps, 0), COALESCE(d.data, '{}'), NULL, datetime('now')
+         FROM users u LEFT JOIN onboarding_role_drafts d ON d.user_id = u.id AND d.flow = ?2 WHERE u.id = ?1
        ON CONFLICT(user_id) DO UPDATE SET
          flow = excluded.flow,
-         step = 0,
-         total_steps = 0,
-         data = '{}',
+         step = excluded.step,
+         total_steps = excluded.total_steps,
+         data = excluded.data,
          completed_at = NULL,
          updated_at = datetime('now')`
-    ).bind(user.id, licence).run();
+    ).bind(user.id, licence)]);
   } else {
+    await keep.run();
     // Advisor — no dedicated wizard; licence step is complete.
     await c.env.DB.prepare(
       `INSERT INTO onboarding_progress (user_id, flow, step, total_steps, data, completed_at, updated_at)
