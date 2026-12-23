@@ -491,6 +491,73 @@ test(`B8. a message that never starts goes to the DLQ: repaired before it is ack
 });
 
 
+const pause = async (w: LifeWorld, paused: boolean) => {
+  const r = await call(w, SPONSOR, 'PUT', `/project/${PROJECT}/engine`, { paused });
+  assert.deepEqual([r.status, r.body?.scope_paused], [200, paused], JSON.stringify(r.body));
+};
+
+test(`B10. D7072: a team paused before its run starts work holds nothing; resuming funds nothing, and the next start is a new run with the task's only hold and charge [${EVIDENCE_LABEL}]`, async () => {
+  const w = lifecycleWorld();
+  try {
+    w.agent(AGENT); w.task(200, AGENT, { title: 'Draft the plan' });
+    const started = await call(w, SPONSOR, 'POST', `/tasks/${T200}/start`);
+    assert.equal(started.status, 202, JSON.stringify(started.body));
+    const first = started.body.run.uid as string;
+    assert.equal(ledger(w).holds.length, 0, 'admission holds no money');
+    await pause(w, true);
+    await deliver(w);
+    const out = await quietly(() => runTaskLoop(first, lifecycleStep(w, first).step, loopDeps(w, agentRun)));
+    assert.deepEqual(out, { go: false, status: 'refused', refusal: 'scope_paused' });
+    assert.equal(taskRow(w, 200).status, 'open', 'the task waits, open');
+    await pause(w, false);
+    let l = await assertClean(w, 'B10 resumed');
+    assert.deepEqual([l.runs.length, l.holds.length, l.charged, modelCalls(w), l.queued], [1, 0, 0, 0, 0], 'the resume admits, holds and charges nothing');
+    // Started again: a new run, and the only one that is ever funded.
+    const { uid, loop } = await startAndRun(w);
+    assert.notEqual(uid, first);
+    await until(() => runRow(w, uid)?.status === 'waiting_decision', 'the proposal');
+    assert.equal((await call(w, SPONSOR, 'POST', `/queue/${runRow(w, uid).proposal_uid}/decide`, { decision: 'accept' })).status, 200);
+    await loop;
+    l = await assertClean(w, 'B10 done');
+    assert.deepEqual([runRow(w, first).status, runRow(w, uid).status, runRow(w, uid).attempt], ['refused', 'done', 2]);
+    assert.deepEqual(l.holds.map((h) => [h.execution_id, h.status]), [[uid, 'settled']], 'one hold for the task, the second run\'s');
+    assert.equal(modelCalls(w), 1);
+  } finally { w.close(); }
+});
+
+test(`B11. D7072: a run that passed the pause check keeps its own hold: paused before the model, or while its proposal waits, a resume adds no run, hold or charge [${EVIDENCE_LABEL}]`, async () => {
+  for (const when of ['queued', 'before the model', 'waiting for a decision'] as const) {
+    const w = lifecycleWorld();
+    try {
+      w.agent(AGENT); w.task(200, AGENT, { title: 'Draft the plan' });
+      const started = await call(w, SPONSOR, 'POST', `/tasks/${T200}/start`);
+      const uid = started.body.run.uid as string;
+      // Paused and resumed while the message was still queued: the same run goes on.
+      if (when === 'queued') { await pause(w, true); await pause(w, false); }
+      await deliver(w);
+      const s = lifecycleStep(w, uid);
+      s.opts.beforeStep = async (name) => { if (when === 'before the model' && name === 'run') await pause(w, true); };
+      // Parked, not only marked: the wait begins after the scope's live view has been told.
+      let parked = false;
+      const step = { do: s.step.do, waitForEvent: (...a: any[]) => { parked = true; return (s.step.waitForEvent as any)(...a); } } as typeof s.step;
+      const loop = quietly(() => runTaskLoop(uid, step, loopDeps(w, agentRun)));
+      await until(() => parked, `the proposal (${when})`);
+      assert.equal(runRow(w, uid).status, 'waiting_decision', when);
+      const before = ledger(w);
+      assert.deepEqual([before.runs.length, before.holds.length, before.holds[0].status], [1, 1, 'settled'], when);
+      if (when === 'waiting for a decision') await pause(w, true);
+      if (when !== 'queued') await pause(w, false);
+      assert.deepEqual((await w.runtime.status(P)).live.map((x: any) => [x.run_uid, x.status]), [[uid, 'waiting_decision']], `${when}: the resume restores the same run`);
+      assert.equal((await call(w, SPONSOR, 'POST', `/queue/${runRow(w, uid).proposal_uid}/decide`, { decision: 'accept' })).status, 200);
+      assert.deepEqual(await loop, { go: true, decision: 'accepted' });
+      const l = await assertClean(w, `B11 ${when}`);
+      assert.deepEqual([l.runs.length, l.holds.length, l.proposals.length, modelCalls(w)], [1, 1, 1, 1], when);
+      assert.equal(l.charged, before.charged, `${when}: nothing more was charged`);
+      assert.equal(runRow(w, uid).status, 'done');
+    } finally { w.close(); }
+  }
+});
+
 test(`B9. the evidence is labelled for what it is [${EVIDENCE_LABEL}]`, () => {
   // #4594: results separate LOCAL SIMULATION, HOSTED PLATFORM WITH STUB, REAL PROVIDER and PRODUCTION OBSERVATION.
   assert.match(EVIDENCE_LABEL, /^LOCAL SIMULATION/);
