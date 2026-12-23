@@ -10,8 +10,10 @@
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { createHmac } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
@@ -26,6 +28,11 @@ import {
 } from '../src/pages/admin/formation/formationConsoleModel.js';
 import { AGE_BANDS, VIEWS as WORKER_VIEWS } from '../../cloudflare-worker/src/services/formationQueue.ts';
 import { STAGES } from '../../cloudflare-worker/src/services/formationCase.ts';
+import workerCases from '../../cloudflare-worker/src/routes/admin_formation_cases.ts';
+import { SCHEMA_OPTIONS, loadSchema } from '../../cloudflare-worker/test/_schema_once.mjs';
+import { formationScreeningFixture } from '../../cloudflare-worker/test/_formation_screening_fixture.mjs';
+import { d1Over } from '../../cloudflare-worker/test/_d1_sqlite.mjs';
+import { grantWriteBar } from '../../cloudflare-worker/test/_write_bar_session.mjs';
 
 const h = React.createElement;
 const read = (p) => readFileSync(resolve(process.cwd(), p), 'utf8');
@@ -134,10 +141,12 @@ async function mounted(path, { user = OWNER, over = [], phone = false } = {}) {
   const byId = (id) => nodes().find((n) => props(n)['data-testid'] === id);
   const fire = async (id, name, event) => { const n = byId(id); assert.ok(n, `no ${id}`); await act(async () => { props(n)[name](event); }); await flush(); };
   return {
-    requests, has: (id) => Boolean(byId(id)), textOf: (id) => text(byId(id)), props: (id) => props(byId(id)), all: () => text(document.body),
+    requests, flush, has: (id) => Boolean(byId(id)), textOf: (id) => text(byId(id)), props: (id) => props(byId(id)), all: () => text(document.body),
     writes: () => requests.filter((q) => q.method !== 'GET'),
     links: () => nodes().map((n) => props(n)).filter((p) => p.href).map((p) => p.href),
     click: (id) => fire(id, 'onClick', { preventDefault() {}, stopPropagation() {} }),
+    /** Two presses before the page can draw again, as a double click lands. */
+    pressTwice: async (id) => { const p = props(byId(id)); await act(async () => { const e = { preventDefault() {}, stopPropagation() {} }; p.onClick(e); p.onClick(e); }); await flush(); },
     type: (id, value) => fire(id, 'onChange', { target: { value } }),
     async close() { await act(async () => root.unmount()); Object.assign(globalThis, previous); localStorage.removeItem('user'); restore(); },
   };
@@ -556,6 +565,283 @@ test('HQI-03: a screening match is decided by a person, with a reason, and is no
     assert.match(v.writes()[0].url, /\/cases\/fc_one\/screenings\/4\/decline$/);
     assert.deepEqual(v.writes()[0].body, { reason: 'The same person.' });
   } finally { await v.close(); }
+});
+
+// ── HQI-03, the five sheets behind More, and the Worker that takes them ─────
+
+const REJECTED = { filings: [filing({ state: 'rejected', decided_on: '2026-11-19', rejection_reason: 'Name already taken' })] };
+const TWO_FIRMS = { partners: [ELIGIBLE.partners[0], { ...ELIGIBLE.partners[0], uid: 'pc', partner_id: 14, name: 'Sample Partner C' }, ELIGIBLE.partners[1]] };
+/** Each sheet: the case it opens on, what is typed with what is still missing before it, and the body it sends. */
+const FIVE = {
+  reassign: {
+    data: (over) => kase(over), path: 'reassign', review: true,
+    steps: [['formation-partner-pick-pc', 'pc', 'Choose a partner first.'], ['formation-reassign-notice', 'return_request', 'Choose what the previous partner is asked to do.'], ['formation-reassign-reason', ' The firm is at capacity. ', 'Give a reason first.']],
+    body: { formation_partner_uid: 'pc', reason: 'The firm is at capacity.', notice_kind: 'return_request' },
+  },
+  note: {
+    data: (over) => kase(over), path: 'notes',
+    steps: [['formation-note-text', ' Called the partner. ', 'Write the note first.'], ['formation-note-visibility', 'hq_partner', 'Choose who reads it.']],
+    body: { text: 'Called the partner.', visibility: 'hq_partner' },
+  },
+  hold: {
+    data: (over) => kase(over), path: 'hold',
+    steps: [['formation-hold-on', 'counsel', 'Choose who it waits on.'], ['formation-hold-reason', ' Counsel is reviewing. ', 'Give a reason first.']],
+    body: { waiting_on: 'counsel', reason: 'Counsel is reviewing.' },
+  },
+  release: { data: (over) => kase({ on_hold: true, hold_reason: 'Counsel is reviewing.', ...over }), path: 'release', steps: [], body: {} },
+  refund: {
+    data: (over) => kase(over, REJECTED), path: 'refund-review',
+    steps: [['formation-refund-reason', ' The registry rejected the filing. ', 'Give a reason first.']],
+    body: { reason: 'The registry rejected the filing.' },
+  },
+};
+const POSTS = /\/api\/admin\/formation\/cases\/fc_one\//;
+const firms = ['GET', /eligible-partners/, () => response(TWO_FIRMS)];
+
+async function openSheet(key, over = [], path = CASE) {
+  const v = await mounted(path, { over: [...over, firms, caseIs(FIVE[key].data())] });
+  await v.click('admin-page-more');
+  await v.click(`formation-action-${key}`);
+  assert.ok(v.has(`formation-${key}-go`), `${key} opened`);
+  return v;
+}
+/** Fills the sheet and stands on its last press; `each` sees it before every value. */
+async function fill(v, key, each = () => {}) {
+  for (const [id, value, missing] of FIVE[key].steps) { await each(missing, id); await v.type(id, value); }
+  if (FIVE[key].review) await v.click(`formation-${key}-go`);
+}
+/** What was typed is still in the sheet, read on its form. */
+async function kept(v, key) {
+  if (FIVE[key].review) await v.click(`formation-${key}-back`);
+  for (const [id, value] of FIVE[key].steps) {
+    const p = v.props(id);
+    if (id.includes('-pick-')) assert.equal(p.checked, true, id); else assert.equal(p.value, value, id);
+  }
+  if (FIVE[key].review) await v.click(`formation-${key}-go`);
+}
+
+for (const key of Object.keys(FIVE)) {
+  const go = `formation-${key}-go`;
+  const { path, body, steps } = FIVE[key];
+
+  test(`HQI-03 ${key}: says what is missing until it can be sent, then sends one exact request`, async () => {
+    const v = await openSheet(key);
+    try {
+      await fill(v, key, async (missing, id) => {
+        assert.equal(v.textOf(`formation-${key}-blocked`), missing);
+        assert.equal(v.props(go).disabled, true);
+        if (/-(reason|text)$/.test(id)) { await v.type(id, '   '); assert.equal(v.textOf(`formation-${key}-blocked`), missing, 'spaces are not an answer'); }
+        await v.click(go);
+        assert.deepEqual(v.writes(), [], 'a press on the blocked button sends nothing');
+      });
+      assert.ok(!v.has(`formation-${key}-blocked`));
+      assert.equal(v.props(go).disabled, false);
+      assert.deepEqual(v.writes(), [], 'nothing is sent before the last press');
+      await v.click(go);
+      const w = v.writes();
+      assert.equal(w.length, 1);
+      assert.equal(w[0].method, 'POST');
+      assert.match(w[0].url, new RegExp(`^(https?://[^/]+)?/api/admin/formation/cases/fc_one/${path}$`));
+      assert.deepEqual(w[0].body, { ...body, expected_revision: 6 });
+      assert.ok(v.has(`formation-${key}-result`));
+    } finally { await v.close(); }
+  });
+
+  test(`HQI-03 ${key}: a double press sends once`, async () => {
+    const v = await openSheet(key, [['POST', POSTS, () => never()]]);
+    try {
+      await fill(v, key);
+      await v.pressTwice(go);
+      assert.equal(v.writes().length, 1);
+      assert.equal(v.textOf(go), 'Saving…');
+      assert.equal(v.props(go).disabled, true);
+    } finally { await v.close(); }
+  });
+
+  test(`HQI-11 ${key}: a failed save says so, keeps what was typed and can be sent again`, async () => {
+    let fail = true;
+    const v = await openSheet(key, [['POST', POSTS, () => (fail ? response({ message: 'x' }, 503) : response({ ok: true }))]]);
+    try {
+      await fill(v, key);
+      await v.click(go);
+      assert.equal(v.textOf(`formation-${key}-problem`), 'Save failed · your values are kept. Try again.');
+      assert.ok(!v.has(`formation-${key}-result`) && !v.has(`formation-${key}-reload`));
+      await kept(v, key);
+      fail = false;
+      await v.click(go);
+      assert.ok(v.has(`formation-${key}-result`));
+      assert.deepEqual(v.writes().map((q) => q.body), Array(2).fill({ ...body, expected_revision: 6 }));
+    } finally { await v.close(); }
+  });
+
+  test(`HQI-11 ${key}: a 409 is shown as a conflict, and Reload sends what was typed with the new revision`, async () => {
+    let revision = 6;
+    const v = await openSheet(key, [
+      caseIsNow(() => FIVE[key].data({ revision })),
+      ['POST', POSTS, (_u, o) => (JSON.parse(o.body).expected_revision === 7 ? response({ ok: true }) : response({ code: 'case_moved', message: 'This case changed. Reload it before trying again.' }, 409))],
+    ]);
+    try {
+      await fill(v, key);
+      await v.click(go);
+      assert.match(v.textOf(`formation-${key}-problem`), /changed while you had it open\. Nothing was saved\.Reload$/);
+      assert.equal(v.props(go).disabled, true, 'the stale revision is not sent again');
+      revision = 7;
+      await v.click(`formation-${key}-reload`);
+      assert.ok(!v.has(`formation-${key}-problem`));
+      await kept(v, key);
+      await v.click(go);
+      assert.deepEqual(v.writes().map((q) => q.body.expected_revision), [6, 7]);
+      assert.ok(v.has(`formation-${key}-result`));
+    } finally { await v.close(); }
+  });
+}
+function caseIsNow(body) { return ['GET', /\/admin\/formation\/cases\/[^/?]+$/, () => response(body())]; }
+
+test('HQI-03 reassign: the firm that has the case and a firm that fails a check cannot be chosen, and the review says what is lost', async () => {
+  const v = await openSheet('reassign');
+  try {
+    assert.equal(v.props('formation-partner-pick-pa').disabled, true);
+    assert.match(v.textOf('formation-partner-pick'), /Sample Partner A.*It has this case now.*Sample Partner C.*Sample Partner B.*No signed data agreement/s);
+    assert.equal(v.props('formation-partner-pick-pb').disabled, true);
+    await fill(v, 'reassign');
+    assert.match(v.textOf('formation-reassign'), /Partner #12.*Sample Partner C.*loses access when you confirm.*The firm is at capacity\./s);
+  } finally { await v.close(); }
+});
+
+test('HQI-03 release: a hold a check placed is not offered for release here', async () => {
+  const v = await openSheet('release', [caseIs(kase({ on_hold: true, hold_reason: 'restricted_place' }))]);
+  try {
+    assert.equal(v.props('formation-release-go').disabled, true);
+    assert.match(v.textOf('formation-release-blocked'), /came from a check/);
+  } finally { await v.close(); }
+});
+
+test('HQI-03: a refusal is said in a sentence, never as the Worker’s code', async () => {
+  for (const [key, code, said] of [
+    ['release', 'hold_requires_review', /came from a check, not from a person/], ['refund', 'refund_review_already_requested', /already requested/],
+    ['refund', 'paid_order_required', /No paid order/], ['hold', 'invalid_hold_reason', /in your own words/], ['note', 'visibility_not_allowed', /The Worker refused this\. Nothing was saved\./],
+  ]) {
+    const v = await openSheet(key, [['POST', POSTS, () => response({ error: code, code, message: `${code.replaceAll('_', ' ')}.` }, 409)]]);
+    try {
+      await fill(v, key);
+      await v.click(`formation-${key}-go`);
+      assert.match(v.textOf(`formation-${key}-problem`), said, code);
+      assert.ok(!v.has(`formation-${key}-reload`), 'not a conflict');
+    } finally { await v.close(); }
+  }
+});
+
+test('HQI-11: offline, the sheet says it is not saved, keeps the values and sends once connected', async () => {
+  const was = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+  let online = false;
+  const v = await openSheet('note', [['POST', POSTS, () => { if (!online) throw new TypeError('Failed to fetch'); return response({ ok: true }); }]]);
+  Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { get onLine() { return online; } } });
+  try {
+    await fill(v, 'note');
+    await v.click('formation-note-go');
+    assert.equal(v.textOf('formation-note-problem'), 'Offline · not saved. Your values are kept; try again when you are connected.');
+    await kept(v, 'note');
+    online = true;
+    await v.click('formation-note-go');
+    assert.ok(v.has('formation-note-result'));
+  } finally { Object.defineProperty(globalThis, 'navigator', was); await v.close(); }
+});
+
+test('HQI-11: without the authenticator code the case is not reassigned; with it, the same request is sent again', async () => {
+  let passed = false; let answer = false;
+  const v = await openSheet('reassign', [['POST', POSTS, () => (passed ? response({ ok: true }) : response({ error: 'step_up_required', code: 'step_up_required', message: 'Enter your code.' }, 403))]]);
+  const asked = [];
+  const was = globalThis.dispatchEvent;
+  globalThis.dispatchEvent = (e) => { if (e.type === 'studioos:step_up_required') { asked.push(e.type); e.detail.ack = true; passed = answer; e.detail.done(answer); } return true; };
+  try {
+    await fill(v, 'reassign');
+    await v.click('formation-reassign-go');
+    assert.equal(v.textOf('formation-reassign-problem'), 'You did not enter your authenticator code. Nothing was saved.');
+    assert.deepEqual([asked.length, v.writes().length], [1, 1]);
+    await kept(v, 'reassign');
+    answer = true;
+    await v.click('formation-reassign-go');
+    assert.ok(v.has('formation-reassign-result'));
+    assert.deepEqual(v.writes()[2].body, v.writes()[0].body);
+  } finally { globalThis.dispatchEvent = was; await v.close(); }
+});
+
+/** The real router over the migrated schema: one case with a firm, a paid order and a rejected filing. */
+function worker() {
+  const db = new DatabaseSync(':memory:', SCHEMA_OPTIONS);
+  loadSchema(db);
+  db.exec(`DELETE FROM super_admins;
+    INSERT INTO users (id, role, name, email, is_active, founder_id) VALUES (8, 'admin', 'Admin Eight', 'eight@example.test', 1, NULL), (30, 'founder', 'Sample Founder', 'founder@example.test', 1, 100);
+    INSERT INTO formation_catalogue_versions (id, version) VALUES (901, 901);
+    INSERT INTO formation_jurisdictions (id, version_id, country) VALUES (901, 901, 'DE');
+    INSERT INTO formation_entity_forms (id, version_id, jurisdiction_id, form_key, label) VALUES (901, 901, 901, 'gmbh_fixture', 'Example form');
+    INSERT INTO formation_cases (id, uid, user_id, intent, track, stage, waiting_on, hq_owner_user_id, partner_id, form_key, catalogue_version_id)
+      VALUES (1, 'fc_one', 30, 'new_company', 'v2', 'submitted', 'registry', 8, 101, 'gmbh_fixture', 901);
+    INSERT INTO projects (id, name, founder_id) VALUES (1, 'Sample venture', 100);
+    INSERT INTO incorporations (id, user_id, project_id, jurisdiction_id, company_name, registered_agent_name, registered_agent_address, amount_cents, status, paid_at, stripe_payment_intent)
+      VALUES (1, 30, 1, 'us_de_ccorp', 'Sample Company One', 'Agent', '1 Example Way', 500, 'packet_ready', '2026-09-10', 'pi_fixture');
+    INSERT INTO formation_case_orders (case_id, incorporation_id) VALUES (1, 1);
+    INSERT INTO formation_filings (id, uid, case_id, kind, state, submitted_on, decided_on, rejection_reason, pack_sha256, founder_approved_at, founder_approved_sha256)
+      VALUES (1, 'f1', 1, 'incorporation', 'rejected', '2026-10-01', '2026-10-04', 'Name already taken', '${'a'.repeat(64)}', '2026-09-30 09:00:00', '${'a'.repeat(64)}');`);
+  for (const [id, uid] of [[1, 'fp_a'], [2, 'fp_b']]) {
+    db.prepare('INSERT INTO partners (id, name, email) VALUES (?, ?, ?)').run(100 + id, `Sample ${uid}`, `${uid}@example.test`);
+    db.prepare("INSERT INTO formation_partners (id, uid, partner_id, status, dpa_signed_on, restricted_places_json) VALUES (?, ?, ?, 'verified', '2026-01-01', '[]')").run(id, uid, 100 + id);
+    db.prepare("INSERT INTO formation_partner_coverage (formation_partner_id, country, form_key, service, priority, is_on) VALUES (?, 'DE', 'gmbh_fixture', 'formation', 100, 1)").run(id);
+    db.prepare("INSERT INTO formation_partner_credentials (formation_partner_id, country, licence_type, licence_number, regulator, valid_until) VALUES (?, 'DE', 'Example', 'X-1', 'Example regulator', '2099-12-31')").run(id);
+  }
+  db.exec(`INSERT INTO formation_case_assignments (uid, case_id, formation_partner_id, partner_id, service, state, offered_by, offered_at, expires_at)
+    VALUES ('as_one', 1, 1, 101, 'formation', 'accepted', 8, '2026-09-01 09:00:00', '2099-01-01 09:00:00')`);
+  const secret = 'fixture-only-formation-console-key-6701';
+  const jti = grantWriteBar(db, 8);
+  const env = { TOKENS: formationScreeningFixture(db, 1), DB: d1Over(db), JWT_SECRET: secret, ENVIRONMENT: 'development' };
+  const part = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
+  const now = Math.floor(Date.now() / 1000);
+  const signed = `${part({ alg: 'HS256' })}.${part({ user_id: 8, jti, iat: now, exp: now + 3600 })}`;
+  const token = `${signed}.${createHmac('sha256', secret).update(signed).digest('base64url')}`;
+  const busy = new Set();
+  const ask = async (url, o = {}) => {
+    const r = await workerCases.request(url.replace(/^.*\/admin\/formation\/cases/, ''), { method: o.method || 'GET', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` }, body: o.body }, env);
+    return response(await r.json(), r.status);
+  };
+  const answer = (url, o) => { const p = ask(url, o); busy.add(p); p.finally(() => busy.delete(p)).catch(() => {}); return p; };
+  /** The router signs in and reads the database, so its answers take longer than one flush. */
+  const settled = async (view) => { do { await Promise.allSettled([...busy]); await view.flush(); } while (busy.size); };
+  return { db, settled, one: (sql) => ({ ...db.prepare(sql).get() }), over: [['GET', /\/admin\/formation\/cases\/fc_one/, answer], ['POST', /\/admin\/formation\/cases\/fc_one/, answer]] };
+}
+
+test('HQI-03: the Worker’s own router takes each of the five requests, and the case reads back changed', async () => {
+  const w = worker();
+  const v = await mounted(CASE, { over: w.over });
+  await w.settled(v);
+  const send = async (key, steps) => {
+    await v.click('admin-page-more');
+    await v.click(`formation-action-${key}`);
+    await w.settled(v);
+    for (const [id, value] of steps) await v.type(id, value);
+    if (key === 'reassign') await v.click('formation-reassign-go');
+    await v.click(`formation-${key}-go`);
+    await w.settled(v);
+    const said = v.has(`formation-${key}-problem`) ? v.textOf(`formation-${key}-problem`) : v.textOf(`formation-${key}-result`);
+    assert.ok(v.has(`formation-${key}-result`), `${key}: ${said}`);
+    await v.click(`formation-${key}-done`);
+    await w.settled(v);
+    return said;
+  };
+  try {
+    await send('note', [['formation-note-text', 'Called the partner.'], ['formation-note-visibility', 'hq_partner']]);
+    assert.equal(w.one("SELECT visibility FROM formation_case_events WHERE kind = 'note'").visibility, 'hq_partner');
+    assert.match(v.textOf('formation-panel-timeline'), /You added a note\.Called the partner\./);
+    await send('hold', [['formation-hold-on', 'counsel'], ['formation-hold-reason', 'Counsel is reviewing.']]);
+    assert.deepEqual(w.one('SELECT hold_reason, waiting_on FROM formation_cases'), { hold_reason: 'Counsel is reviewing.', waiting_on: 'counsel' });
+    assert.match(v.textOf('formation-case-waiting'), /On hold · Waiting on Counsel.*Counsel is reviewing\./s);
+    await send('release', []);
+    assert.deepEqual(w.one('SELECT hold_reason, waiting_on FROM formation_cases'), { hold_reason: null, waiting_on: 'registry' });
+    assert.match(await send('refund', [['formation-refund-reason', 'The registry rejected the filing.']]), /with payment pi_fixture/);
+    assert.match(await send('reassign', [['formation-partner-pick-fp_b', 'fp_b'], ['formation-reassign-notice', 'return_request'], ['formation-reassign-reason', 'The firm is at capacity.']]), /Sample fp_b has the offer until/);
+    assert.deepEqual(w.one("SELECT partner_id, state FROM formation_case_assignments WHERE uid <> 'as_one'"), { partner_id: 102, state: 'offered' });
+    assert.equal(w.one("SELECT state FROM formation_case_assignments WHERE uid = 'as_one'").state, 'withdrawn');
+    assert.equal(v.writes().length, 5);
+  } finally { await v.close(); w.db.close(); }
 });
 
 // ── HQI-04, HQI-10, HQI-12 ──────────────────────────────────────────────────

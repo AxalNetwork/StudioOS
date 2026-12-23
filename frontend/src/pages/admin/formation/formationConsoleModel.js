@@ -351,6 +351,7 @@ export const REFUSALS = Object.freeze({
   owner_unchanged: 'That admin already owns this case.',
   active_hq_owner_required: 'Choose an active HQ admin.',
   case_closed: 'This case is closed, so it no longer changes.',
+  invalid_hold_reason: 'That reason is kept for a check. Write the reason in your own words.',
   case_not_on_hold: 'This case is not on hold.',
   hold_requires_review: 'This hold came from a check, not from a person. It is released by that review.',
   registry_rejection_required: 'A refund review needs a registry rejection.',
@@ -380,7 +381,7 @@ export function saveProblem(e, online = true) {
   if (!status && !online) return { kind: 'offline', text: 'Offline · not saved. Your values are kept; try again when you are connected.' };
   if (status >= 400 && status < 500) {
     const said = e?.data?.message || (typeof e?.data?.detail === 'string' ? e.data.detail : null);
-    return { kind: 'refused', text: REFUSALS[code] || (said && !/^[a-z_]+\.?$/.test(said) ? said : 'The Worker refused this. Nothing was saved.') };
+    return { kind: 'refused', text: REFUSALS[code] || (said && /^[A-Z]/.test(said) ? said : 'The Worker refused this. Nothing was saved.') };
   }
   return { kind: 'failed', text: 'Save failed · your values are kept. Try again.' };
 }

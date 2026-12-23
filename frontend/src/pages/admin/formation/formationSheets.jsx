@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { adminApprovalsApi } from '../../../lib/api/adminApprovals';
 import { adminFormationCasesApi as casesApi } from '../../../lib/api/adminFormationCases.js';
@@ -9,7 +9,7 @@ import { assignChoices } from '../approvals/approvalAssignmentModel.js';
 import { BTN, BTN_D, BTN_P, Choice, EYE, INPUT, Input, MONO, ReasonField, SUB } from './formationEditorParts';
 import { dayText, moneyText } from './formationEditorsModel';
 import {
-  DOCUMENT_CLASSES, FILING_KINDS, FILING_STATES, PARTNER_CHECKS, REQUEST_KINDS, VISIBLE_TO, caseTitle, confirmPending, eventBody, eventChoices,
+  DOCUMENT_CLASSES, FILING_KINDS, FILING_STATES, PARTNER_CHECKS, REFUSALS, REQUEST_KINDS, VISIBLE_TO, caseTitle, confirmPending, eventBody, eventChoices,
   eventProblem, factsProblem, matchLines, partyLabel, saveProblem, stageLine, words,
 } from './formationConsoleModel';
 
@@ -48,12 +48,16 @@ export function Sheet({ title, eye, action, send, blocked = null, tone = 'primar
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState(null);
   const [reply, setReply] = useState(null);
+  // `busy` disables the button only at the next render, so a second press in the same moment is stopped here.
+  const sending = useRef(false);
   const go = async () => {
+    if (blocked || sending.current) return;
     if (review && step === 'scope') { setStep('review'); return; }
+    sending.current = true;
     setBusy(true); setProblem(null);
     try { setReply((await send()) || {}); setStep('result'); } catch (e) {
       setProblem(saveProblem(e, typeof navigator === 'undefined' || navigator.onLine !== false));
-    } finally { setBusy(false); }
+    } finally { sending.current = false; setBusy(false); }
   };
   const close = () => { if (busy) return; if (reply) onChanged(); onClose(); };
   const reload = async () => {
@@ -191,10 +195,10 @@ export function AssignSheet({ data, viewer, ...rest }) {
   );
 }
 
-const offerRow = (p) => ({
+const offerRow = (p, current) => ({
   value: p.uid,
   label: p.name,
-  why: p.eligible ? null : PARTNER_CHECKS[p.refusal] || words(p.refusal) || 'Not eligible',
+  why: Number(p.partner_id) === current ? 'It has this case now' : p.eligible ? null : PARTNER_CHECKS[p.refusal] || words(p.refusal) || 'Not eligible',
   hint: [
     `Licence ${p.credential_valid_until ? `valid to ${dayText(p.credential_valid_until)}` : 'not recorded'}`,
     `turnaround ${p.turnaround_hours == null ? 'not recorded' : `${p.turnaround_hours} hours over ${p.completed_cases} completed`}`,
@@ -203,14 +207,14 @@ const offerRow = (p) => ({
 });
 
 /** The firms covering this case's form, each with the reason it cannot be chosen. */
-function PartnerPick({ read, pick, onPick, onRetry }) {
+function PartnerPick({ read, pick, current, onPick, onRetry }) {
   if (isLoading(read)) return <DataState size="block" state="loading" />;
   const list = dataOf(read)?.partners;
   if (!Array.isArray(list)) {
     return <DataState size="block" state="unavailable" what="The partners for this form" claim="This is not a claim that none is eligible." onRetry={onRetry} retryLabel="Try again" />;
   }
   if (!list.length) return <p className={AREA} data-testid="formation-partners-none">No partner covers this country and form.</p>;
-  return <Options legend="Partners for this form · nobody is preselected" name="formation-partner" value={pick} onChange={onPick} testId="formation-partner-pick" options={list.map(offerRow)} />;
+  return <Options legend="Partners for this form · nobody is preselected" name="formation-partner" value={pick} onChange={onPick} testId="formation-partner-pick" options={list.map((p) => offerRow(p, current))} />;
 }
 
 export function OfferSheet({ data, mode = 'offer', ...rest }) {
@@ -242,7 +246,7 @@ export function OfferSheet({ data, mode = 'offer', ...rest }) {
         ]} />
       ) : null}
       done={(r) => <>{chosen?.name} has the offer until {dayText(r.expires_at) || 'the default expiry'}.{r.notice ? ' The request to the previous partner is recorded; it is sent once counsel approves its wording.' : ''}</>}>
-      <PartnerPick read={read} pick={pick} onPick={setPick} onRetry={() => setTick((t) => t + 1)} />
+      <PartnerPick read={read} pick={pick} current={move && k.partner_id != null ? Number(k.partner_id) : null} onPick={setPick} onRetry={() => setTick((t) => t + 1)} />
       {move ? (
         <>
           <Choice label="Ask the previous partner to" value={notice} onChange={setNotice} testId="formation-reassign-notice"
@@ -387,6 +391,7 @@ export function ReleaseSheet({ data, ...rest }) {
   const k = data.case;
   return (
     <Sheet {...rest} testId="formation-release" title="Release the hold" eye={eyeOf(data)} action="Release the hold"
+      blocked={k.hold_reason === 'restricted_place' ? REFUSALS.hold_requires_review : null}
       send={() => casesApi.release(k.uid, { expected_revision: k.revision })} done="The hold is released.">
       <Facts rows={[['Held because', words(k.hold_reason) || 'Not recorded'], ['What will happen', 'The case waits again on whoever it waited on before the hold.']]} />
     </Sheet>
