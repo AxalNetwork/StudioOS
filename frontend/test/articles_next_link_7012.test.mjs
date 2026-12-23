@@ -33,6 +33,7 @@ test('no article is in both Featured and Latest, and none is lost', () => {
   assert.deepEqual(splitFeatured({ id: 9 }, items).latest, items, 'a featured essay from another page takes nothing out');
   assert.deepEqual(splitFeatured(null, items), { featured: null, latest: items });
   assert.deepEqual(splitFeatured({ id: 1 }, null).latest, []);
+  assert.equal(splitFeatured({}, items).featured, null, 'a row without an id is no essay');
   const page = src('pages/ArticlesPage.jsx');
   assert.match(page, /latest\.map\(\(a\) => <ArticleCard/);
   assert.doesNotMatch(page, /items\.map\(\(a\) => <ArticleCard/, 'Latest is drawn from the split, not the raw read');
@@ -60,7 +61,7 @@ test('the first tag with a destination decides, however it is written; none fall
   assert.equal(nextLinkFor(['growth', 'Zero-Trust', 'AI']).to, '/trust');
   assert.equal(nextLinkFor(['ai', 'security']).to, '/for-founders');
   assert.equal(nextLinkFor(['#Global_Partnerships']).to, '/for-service-partners');
-  for (const none of [[], null, undefined, 'security', ['venture capital'], ['said'], [null]]) assert.equal(nextLinkFor(none), NEXT_FALLBACK, JSON.stringify(none));
+  for (const none of [[], null, undefined, {}, 'security', ['venture capital'], ['said'], [null]]) assert.equal(nextLinkFor(none), NEXT_FALLBACK, JSON.stringify(none));
 });
 
 test('the end of an essay: Share, Next, then the author’s other essays, and no such section when there are none', () => {
