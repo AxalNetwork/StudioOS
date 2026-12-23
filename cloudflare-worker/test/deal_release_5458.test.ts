@@ -66,6 +66,9 @@ function freshDb(): DatabaseSync {
 
 const env = (db: DatabaseSync, extra: Record<string, unknown> = {}) => ({ DB: d1Over(db), ...extra }) as any;
 const user = (id: number, extra: Record<string, unknown> = {}) => ({ id, role: ROLE[id], email: `${id}@example.test`, is_super_admin: SUPERS.has(id) ? 1 : 0, ...extra }) as any;
+/** A registry licence that is no longer active, for an account whose role is investor. */
+const suspend = (db: DatabaseSync, id: number) => db.exec(`INSERT INTO licences (uid, licence_ref, licence_family, licence_type, holder_type, holder_id, status, created_at)
+  VALUES ('lic-${id}', 'LIC-${id}', 'user', 'investor', 'user', '${id}', 'suspended', datetime('now'))`);
 const count = (db: DatabaseSync, sql: string, ...args: any[]) => Number((db.prepare(sql).get(...args) as any).n);
 const row = (db: DatabaseSync, sql: string, ...args: any[]) => db.prepare(sql).get(...args) as any;
 let seq = 0;
@@ -405,6 +408,8 @@ test('AC5 · a reviewer who loses authority, a moved issuer or an ineligible rec
     ['reviewer deactivated', 'reviewer_revoked', (db) => db.exec(`UPDATE users SET is_active = 0 WHERE id = ${REVIEWER}`)],
     ['issuer moved', 'issuer_moved', (db) => db.exec(`UPDATE projects SET company_id = ${CO_OTHER} WHERE id = ${PROJ}`)],
     ['recipient deactivated', 'release_not_ready', (db) => db.exec(`UPDATE users SET is_active = 0 WHERE id = ${IAN}`)],
+    ['recipient without the investor licence', 'release_not_ready', (db) => db.exec(`UPDATE users SET role = 'partner' WHERE id = ${IAN}`)],
+    ['recipient licence suspended', 'release_not_ready', (db) => suspend(db, IAN)],
   ];
   for (const [label, code, revoke] of cases) {
     const db = freshDb();
@@ -419,6 +424,32 @@ test('AC5 · a reviewer who loses authority, a moved issuer or an ineligible rec
       assert.deepEqual(releaseWrites(db), NO_RELEASE, label);
     } finally { db.close(); }
   }
+});
+
+test('AC5 · a recipient without the investor licence blocks until it is back; a granted licence counts; an unreadable licence never passes', async () => {
+  const db = freshDb();
+  try {
+    const uid = await preparation(db);
+    await submit(db, uid);
+    await approve(db, uid);
+    db.exec(`UPDATE users SET role = 'partner' WHERE id = ${IAN}`);
+    const refused: any = await publish(db, uid);
+    assert.deepEqual([refused.code, refused.extra.blocking], ['release_not_ready', ['recipient_access']]);
+
+    db.exec(`INSERT INTO account_licences (user_id, licence, source) VALUES (${IAN}, 'investor', 'admin')`);
+    const base = env(db).DB;
+    const unread = { DB: { ...base, prepare: (sql: string) => { if (/FROM account_licences g/.test(sql)) throw new Error('D1_ERROR'); return base.prepare(sql); } } };
+    const failed: any = await publish(db, uid, SUPER, { envExtra: unread });
+    assert.deepEqual([failed.code, failed.extra.blocking], ['release_not_ready', ['recipient_access']], 'a licence that cannot be read is not a licence');
+    assert.deepEqual(releaseWrites(db), NO_RELEASE);
+
+    const out: any = await publish(db, uid);
+    assert.equal(out.ok, true, JSON.stringify(out));
+    // Losing the licence after the release changes nothing here: the owner has not been asked about that.
+    db.exec(`UPDATE account_licences SET revoked_at = datetime('now') WHERE user_id = ${IAN}`);
+    const dealId = Number(stateOf(db, uid).deal_id);
+    assert.equal((await readReleaseForReader(env(db), user(IAN), dealId)).ok, true);
+  } finally { db.close(); }
 });
 
 test('AC5 · retrieval decides again: a revoked NDA reads the teaser, a deactivated reader reads nothing', async () => {

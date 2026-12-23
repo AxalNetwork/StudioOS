@@ -64,6 +64,9 @@ function fixture() {
     assert.ok((db.prepare(`PRAGMA table_info(${t})`).all() as any[]).some((r) => r.name === c), `${t}.${c} present`);
   }
   db.exec(`
+    -- D5458 part 8: readiness reads the investor licence; a role-investor with no registry row holds it.
+    CREATE TABLE IF NOT EXISTS licences (licence_family TEXT, licence_type TEXT, holder_type TEXT, holder_id TEXT, status TEXT);
+    CREATE TABLE IF NOT EXISTS account_licences (user_id INTEGER, licence TEXT, revoked_at TEXT);
     INSERT INTO users (id, email, name, role, is_active, founder_id) VALUES
       (1, 'admin@example.test', 'Synthetic admin', 'admin', 1, NULL),
       (2, 'partner@example.test', 'Synthetic partner', 'partner', 1, NULL),
