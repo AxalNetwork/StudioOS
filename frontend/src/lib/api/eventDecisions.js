@@ -1,6 +1,6 @@
 /**
  * D10645 part 2 (#10645): a member's private event briefs, field notes and follow-ups, on
- * cloudflare-worker/src/routes/event_decisions.ts at /api/event-decisions. No page calls it yet: the screens are part 3.
+ * cloudflare-worker/src/routes/event_decisions.ts at /api/event-decisions. My events draws it (part 3).
  */
 import { request } from '../api.js';
 

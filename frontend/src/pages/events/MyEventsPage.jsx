@@ -10,6 +10,11 @@ import { Plus } from 'lucide-react';
 import { eventsApi } from '../../lib/eventsApi';
 import { eventsPublic } from '../../lib/api';
 import { adminEvents } from '../../lib/api';
+import { api as siteApi } from '../../lib/api';
+import { eventDecisionsApi } from '../../lib/api/eventDecisions';
+import { teamsApi } from '../../lib/api/teams';
+import { DecideCard, PastBriefs } from './EventBriefCard';
+import { briefAt, viewHref } from './eventBriefModel';
 import { eventTime } from './eventTime';
 import { waitingWords } from './hostHeaderModel';
 import { useAuth } from '../../hooks/useAuthSync';
@@ -48,6 +53,10 @@ import {
 // own under "‹ Events" (MEV18b); Hosting's event-day Check in is the camera
 // sheet (MEV18c). Every dialog is a bottom sheet, every control 44 × 44px.
 // ---------------------------------------------------------------------------
+
+// D10645 part 3: read only by someone who opens a brief, so My events does not carry them.
+const EventBriefSheet = React.lazy(() => import('./EventBriefSheet'));
+const EventAfter = React.lazy(() => import('./EventAfterPages'));
 
 /** D1131: suggestions fail as their own block and can be retried. */
 function useSuggestedEvents() {
@@ -135,6 +144,11 @@ export default function MyEventsPage() {
   // D1034: my pending invitations (D1032) and whether Subscribe is set up (D1033), each its own read.
   const invitations = useOwnRead(() => eventsApi.invitations());
   const feed = useOwnRead(() => eventsApi.feedStatus());
+  // D10645 part 3 (#10645): the member's private briefs, and the ventures a founder may share a note with.
+  const briefs = useOwnRead(() => eventDecisionsApi.briefs());
+  const founder = String(user?.role || '').toLowerCase() === 'founder';
+  const ventureRead = useOwnRead(() => (founder ? siteApi.listProjects() : []), String(founder));
+  const ventures = founder && Array.isArray(ventureRead.data) ? ventureRead.data.map((p) => ({ id: p.id, name: p.name || 'Not recorded' })) : [];
   const phone = usePhoneWidth();
   const navigate = useNavigate();
   const [answer, setAnswer] = useState(null);
@@ -176,6 +190,16 @@ export default function MyEventsPage() {
       ? <HostedDrawer key={`h-${drawer.id}`} id={drawer.id} list={list} user={user} onClose={closeDrawer} onDone={doneDrawer} />
       : null;
 
+  // D10645 part 3: a brief is a sheet over Upcoming; its notes, follow-ups and review sit under the event in Past.
+  const at = briefAt(location.pathname, location.search);
+  const say = (line) => { if (line) showToast({ kind: 'ok', msg: line }); };
+  const briefEl = at && !at.view ? (
+    <React.Suspense fallback={null}><EventBriefSheet key={at.uid ?? `new-${at.eventId ?? ''}`} target={at} event={attending.find((t) => t.id === at.eventId) ?? null} api={eventDecisionsApi} phone={phone}
+      onClose={() => navigate(tabHref({ path: '' }))}
+      onSaved={(b, line, stay) => { briefs.reload(); say(line); if (!stay) navigate(b.decision?.choice === 'decline' ? tabHref({ path: '' }) : viewHref(b.uid)); else if (!at.uid) navigate(`/my/events?brief=${encodeURIComponent(b.uid)}`, { replace: true }); }} /></React.Suspense>
+  ) : null;
+  const drawers = <>{drawerEl}{briefEl}</>;
+
   const toastEl = toast && (
     <div className={`fixed bottom-6 left-1/2 z-50 -translate-x-1/2 rounded-lg px-4 py-2 text-sm text-white shadow-lg ${
       toast.kind === 'error' ? 'bg-red-600' : 'bg-gray-900 dark:bg-gray-700'
@@ -215,7 +239,10 @@ export default function MyEventsPage() {
       })}
     </nav>
   );
-  const body = tab === 'discover' ? (
+  const decide = <DecideCard read={briefs} tickets={loadError ? [] : splitTickets(attending, now).upcoming} now={now} />;
+  const body = at?.view ? (
+      <React.Suspense fallback={<Reading />}><EventAfter key={at.uid} uid={at.uid} view={at.view} api={eventDecisionsApi} members={teamsApi.listProjectMembers} ventures={ventures} briefs={briefs.data?.briefs ?? []} me={user} phone={phone} now={now} onDone={() => briefs.reload()} /></React.Suspense>
+    ) : tab === 'discover' ? (
       <DiscoverTabFull api={api} held={held} invitations={invites} suggested={tips} suggestionsRead={suggested} now={now}
         recommended={(fallback) => <RecommendedRow read={recommended} act={RECOMMEND_ACT} explorer={explorer} layout="grid" fallback={fallback} />}
         onRegistered={changed} onAccept={(inv) => setAnswer({ invitation: inv, action: 'accept' })} />
@@ -229,17 +256,17 @@ export default function MyEventsPage() {
       <HostingTab hosting={hosting} now={now} admin={String(user?.role || '').toLowerCase() === 'admin'} onDone={(line) => { load(); showToast({ kind: 'ok', msg: line }); }}
         onCopy={(path) => copyLink(path, showToast)} onCancel={(e) => navigate(hostedPath(e.id))} onCheckIn={phone ? setChecking : null} />
     ) : tab === 'past' ? (
-      <PastTabFull past={past} hosting={explorer ? [] : hosting} now={now} onOlder={readOlder} older={older} onRetry={load} />
+      <><PastBriefs read={briefs} api={eventDecisionsApi} ventures={ventures} now={now} onDone={say} /><PastTabFull past={past} hosting={explorer ? [] : hosting} now={now} onOlder={readOlder} older={older} onRetry={load} /></>
     ) : phone ? (
-      <PhoneUpcoming attending={attending} hosting={explorer ? [] : hosting} invitations={invites} explorer={explorer} now={now} api={api}
+      <div className="flex flex-col gap-3">{decide}<PhoneUpcoming attending={attending} hosting={explorer ? [] : hosting} invitations={invites} explorer={explorer} now={now} api={api}
         recommended={recommended} recommendAct={RECOMMEND_ACT}
         onAnswer={(inv, action) => setAnswer({ invitation: inv, action })}
-        onPick={(t, it) => (it.key === 'ticket' || it.key === 'cancel' ? navigate(ticketPath(t.id)) : null)} />
+        onPick={(t, it) => (it.key === 'ticket' || it.key === 'cancel' ? navigate(ticketPath(t.id)) : null)} /></div>
     ) : (
-      <UpcomingTab attending={attending} hosting={explorer ? [] : hosting} invitations={invites} invitationsRead={invitations} feed={feed}
+      <div className="flex flex-col gap-3.5">{decide}<UpcomingTab attending={attending} hosting={explorer ? [] : hosting} invitations={invites} invitationsRead={invitations} feed={feed}
         suggested={tips} suggestionsRead={suggested} suggestRank={suggestRank} recommended={recommended} explorer={explorer} now={now} api={api}
         onAnswer={(inv, action) => setAnswer({ invitation: inv, action })} onSubscribe={() => setSubscribing(true)}
-        onPick={(t, it) => (it.key === 'ticket' || it.key === 'cancel' ? navigate(ticketPath(t.id)) : null)} />
+        onPick={(t, it) => (it.key === 'ticket' || it.key === 'cancel' ? navigate(ticketPath(t.id)) : null)} /></div>
   );
 
   if (phone) {
@@ -272,7 +299,7 @@ export default function MyEventsPage() {
         {answer ? <InvitationDialog answer={answer} api={api} onClose={() => setAnswer(null)} onDone={(line) => { setAnswer(null); changed(line); }} /> : null}
         {subscribing ? <SubscribeDialog read={feed} api={api} onClose={() => setSubscribing(false)} onChanged={feed.reload} /> : null}
         {checking ? <CheckInSheet event={checking} onClose={(added) => { setChecking(null); if (added) load(); }} /> : null}
-        {drawerEl}
+        {drawers}
         {toastEl}
       </div>
     );
@@ -309,7 +336,7 @@ export default function MyEventsPage() {
 
       {answer ? <InvitationDialog answer={answer} api={api} onClose={() => setAnswer(null)} onDone={(line) => { setAnswer(null); changed(line); }} /> : null}
       {subscribing ? <SubscribeDialog read={feed} api={api} onClose={() => setSubscribing(false)} onChanged={feed.reload} /> : null}
-      {drawerEl}
+      {drawers}
       {toastEl}
     </div>
   );
@@ -319,7 +346,7 @@ export default function MyEventsPage() {
 const PAST_READ = 100;
 
 /** A read of its own, with a retry: a failed one never blanks the page. */
-function useOwnRead(fn) {
+function useOwnRead(fn, key = '') {
   const [state, setState] = useState({ status: 'loading', data: null });
   const [revision, setRevision] = useState(0);
   useEffect(() => {
@@ -329,7 +356,7 @@ function useOwnRead(fn) {
       .then(data => { if (alive) setState({ status: 'ready', data }); })
       .catch(() => { if (alive) setState({ status: 'error', data: null }); });
     return () => { alive = false; };
-  }, [revision]);
+  }, [revision, key]); // eslint-disable-line react-hooks/exhaustive-deps
   return { ...state, reload: () => setRevision(n => n + 1) };
 }
 

@@ -68,3 +68,5 @@ with nothing recorded about it reads as "not recorded", never as a blank image
 or a 0.
 
 D5871 (#5871, D3724 §gaps 13, NE1): `EventMeetField.jsx` is the editor's join link with "Create the meeting for me · Google Meet", and `eventMeetModel.js` its rules and words. The press asks the next Save for the link (`add_meet: true`); the Worker makes it inside that save and undoes it if the save fails. Zoom is words, not a button.
+
+D10645 part 3 (#10645) adds the event decision: `EventBriefCard.jsx` (Upcoming's "Decide before you commit" and Past's "After the event"), `EventBriefSheet.jsx` (the brief, a sheet over Upcoming at `?brief=`), `EventAfterPages.jsx` (field notes, follow-ups and the 30-day review under Past, at `?brief=&view=`), `EventBriefParts.jsx` (the chips and dialogs they share) and the pure `eventBriefModel.js`. Every read and write goes through `frontend/src/lib/api/eventDecisions.js`. A brief is its author's alone, so nothing here may be drawn on a public or shared page.
