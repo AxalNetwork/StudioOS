@@ -104,6 +104,7 @@ export default function AiSafetyWorkspace({ block, unreadable, onRetry, children
               {u.n !== undefined && (
                 <>
                   <Frac x={u.x} n={u.n} line={`accounts checked used more than ${u.multiple}× their ${u.baselineDays}-day daily average in the last ${u.windowHours} hours`} testid="ai-usage-frac" />
+                  {u.unmeasured > 0 && <p className="text-[12px] text-axal-muted dark:text-gray-300" data-testid="ai-usage-unmeasured">{u.unmeasured} {u.unmeasured === 1 ? 'run' : 'runs'} had no token count from the provider, so this check could not measure {u.unmeasured === 1 ? 'it' : 'them'}.</p>}
                   {u.how && (
                     <div>
                       <button type="button" className="text-[12px] font-semibold text-axal-violet-deep underline-offset-2 hover:underline dark:text-violet-300" aria-expanded={howThreshold} aria-controls="ai-threshold" onClick={() => setHowThreshold((v) => !v)}>

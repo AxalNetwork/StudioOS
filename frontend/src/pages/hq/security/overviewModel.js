@@ -336,7 +336,7 @@ export function buildOverview({ overview, feed, reports = null }) {
     if (ta && !ta.available) {
       couldNot('anomalies-unreadable', 'Token anomalies could not be checked', 'Token consumption could not be read. No account was checked.', 'overview', 'ai-safety');
     } else if (ta?.available && isNum(ta.count) && Number(ta.count) === 0) {
-      clear.push({ id: 'anomalies', state: 'measured_zero', label: '0 token anomalies', evidence: `${readNote(readOv)} · ${isNum(ta.accounts_checked) ? plural(Number(ta.accounts_checked), 'account', 'accounts') : 'accounts'} checked` });
+      clear.push({ id: 'anomalies', state: 'measured_zero', label: '0 token anomalies', evidence: `${readNote(readOv)} · ${isNum(ta.accounts_checked) ? plural(Number(ta.accounts_checked), 'account', 'accounts') : 'accounts'} checked${Number(ta.unmeasured_runs) > 0 ? ` · ${plural(Number(ta.unmeasured_runs), 'run', 'runs')} had no token count` : ''}` });
     }
   }
 

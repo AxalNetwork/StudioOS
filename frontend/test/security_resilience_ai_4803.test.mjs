@@ -194,6 +194,8 @@ test('usage anomalies and recent verdicts in words', () => {
   assert.deepEqual([u.x, u.n, u.state, u.label], [1, 12, 'action_required', '1 flagged']);
   assert.equal(usageAnomalies(AI({ token_anomalies: { available: true, accounts_checked: 4, count: 0 } })).state, 'measured_zero');
   assert.equal(usageAnomalies(AI({ token_anomalies: undefined })).state, 'unavailable');
+  assert.equal(u.unmeasured, 0);
+  assert.equal(usageAnomalies(AI({ token_anomalies: { available: true, accounts_checked: 4, count: 0, unmeasured_runs: 3 } })).unmeasured, 3);
   const r = recentVerdicts(AI());
   assert.equal(r.state, 'ready');
   assert.deepEqual(r.rows[0], { at: '2026-11-09 15:02:00', feature: 'advisor', verdict: { state: 'unknown', word: 'Unsafe' }, delivery: 'Withheld from the user' });
