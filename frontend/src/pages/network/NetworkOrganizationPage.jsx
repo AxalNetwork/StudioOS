@@ -11,7 +11,8 @@
  * A MERGED RECORD (D9071 part 5, NPO-03 banner). The entry read answers a merged-away uid with its canonical entry
  * and `redirected_from` (D7674 part 3). The page then replaces the address with the canonical uid, so the sheet,
  * the counts and the request link all name the record that exists, and says once that an old link was followed.
- * The read serves neither the old name nor the merge date, so the banner names neither.
+ * Part 6: the banner names the old organization and the day it was merged, from the read's `merged_from`. A name that
+ * was not public at the merge is never served, so the banner then gives the day and says so.
  */
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
@@ -26,8 +27,13 @@ import {
 } from './directory/orgModel.js';
 import { usePeopleCounts } from './directory/usePeopleCounts.js';
 
-/** The NPO-03 words for an old link: the read gives the old reference only, never its name or the merge date. */
+/** The NPO-03 words for an old link. `merged` is the read's `merged_from`; without it only the redirect is known. */
 export const MERGED_NOTE = 'You followed an old link to a record that was merged into this one; it opened this record.';
+export function mergedLines(merged, orgName) {
+  if (!merged?.merged_on) return { lead: MERGED_NOTE, rest: 'When it was merged is not recorded.' };
+  if (!merged.name) return { lead: `An earlier record was merged into ${orgName} on ${day(merged.merged_on)}.`, rest: 'Its name was not public when it was merged. You followed its old link; it opened this record.' };
+  return { lead: `${merged.name} was merged into ${orgName} on ${day(merged.merged_on)}.`, rest: 'You followed an old link; it opened this record.' };
+}
 
 const REQUEST_NOTE = 'Opens a request with this organization as context. Axal identifies the person before anyone is contacted.';
 
@@ -64,15 +70,17 @@ export default function NetworkOrganizationPage({ api = networkDirectoryApi }) {
   const closeSheet = useCallback(() => navigate(orgPath(uid, location.search), { state: location.state }), [navigate, uid, location.search, location.state]);
   const opened = personUid ? people.find((p) => p.person.uid === personUid) : null;
   const redirectedFrom = location.state?.redirectedFrom || null;
+  const mergedFrom = location.state?.mergedFrom || null;
 
   // A merged-away uid is replaced by the canonical one in the address; the old reference rides in history state.
   const canonical = read.state === 'ready' ? read.data?.entry?.uid : null;
   const followed = read.state === 'ready' ? read.data?.redirected_from : null;
+  const followedMerge = read.state === 'ready' ? read.data?.merged_from : null;
   useEffect(() => {
     if (!canonical || !followed || canonical === uid) return;
     const to = personUid ? orgPersonPath(canonical, personUid, location.search) : orgPath(canonical, location.search);
-    navigate(to, { replace: true, state: { redirectedFrom: followed } });
-  }, [canonical, followed, uid, personUid, location.search, navigate]);
+    navigate(to, { replace: true, state: { redirectedFrom: followed, mergedFrom: followedMerge || null } });
+  }, [canonical, followed, followedMerge, uid, personUid, location.search, navigate]);
 
   const back = <Link to={listHref} className="inline-flex min-h-[36px] items-center text-[12.5px] font-bold text-axal-violet hover:underline dark:text-violet-300 max-md:min-h-[44px]">‹ All organizations</Link>;
 
@@ -91,6 +99,7 @@ export default function NetworkOrganizationPage({ api = networkDirectoryApi }) {
 
   const c = counts.counts[uid];
   const line = peopleLine(c);
+  const merged = mergedLines(mergedFrom, org.name);
   const focus = focusLine(org);
   const counted = line.state === 'value' ? line.text : line.state === 'none' ? 'No people recorded' : line.text;
 
@@ -159,7 +168,7 @@ export default function NetworkOrganizationPage({ api = networkDirectoryApi }) {
       {back}
       {redirectedFrom ? (
         <p role="status" className={`m-0 rounded-[9px] bg-axal-ground p-3 text-[13px] dark:bg-gray-800/60 ${INK}`} data-org-merged-from={redirectedFrom}>
-          ↪ <b>{MERGED_NOTE}</b> <span className={MUTED}>Old reference <span className="font-mono [overflow-wrap:anywhere]">{redirectedFrom}</span>. Who was merged and when is not recorded on this page.</span>
+          ↪ <b className="[overflow-wrap:anywhere]">{merged.lead}</b> <span className={MUTED}>{merged.rest} Old reference <span className="font-mono [overflow-wrap:anywhere]">{redirectedFrom}</span>.</span>
         </p>
       ) : null}
       <header className="flex flex-wrap items-start justify-between gap-3">
