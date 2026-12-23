@@ -410,7 +410,6 @@ export default function OnboardingInvestorPage() {
         steps={steps}
         onDark
         finishLabel="Finish profile"
-        requireFinalSave
         reviewFlow={{ resumeStep: investorResumeStep, complete: completeInvestor }}
         renderComplete={(values, { completion }) => <InvestorOnboardingFinish values={values} role={user?.role} savedProfile={completion?.profile}
           onContinue={continueToDeals} onFund={(href) => navigate(href, { replace: true })} />}

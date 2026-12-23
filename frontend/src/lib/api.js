@@ -2826,7 +2826,8 @@ export const api = {
   searchBackfill: (types) => request('/search/backfill', { method: 'POST', body: JSON.stringify({ types }) }),
 
   // Phase 0.2 / Task #23 — onboarding wizard progress.
-  onboardingGetProgress: () => request('/onboarding/progress'),
+  // With a flow, that role's own draft and its revision (#10629); without one, the wizard the member is on.
+  onboardingGetProgress: (flow) => request(flow ? `/onboarding/progress?flow=${encodeURIComponent(flow)}` : '/onboarding/progress'),
   onboardingSaveProgress: (payload) => request('/onboarding/progress', { method: 'PUT', body: JSON.stringify(payload) }),
   onboardingComplete: (flow, data) => request('/onboarding/complete', { method: 'POST', body: JSON.stringify({ flow, data }) }),
   // `accepted_terms` is required by the route, not decorative: this gate is where

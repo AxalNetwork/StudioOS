@@ -570,7 +570,7 @@ import useInactivityTimeout from './hooks/useInactivityTimeout';
 // D685 §5.6 (#1588): the one recording, above the routes, and its pill.
 import { ActiveRecordingProvider, useActiveRecording } from './contexts/ActiveRecordingContext';
 import RecordingPill from './pages/founder/RecordingPill';
-import { ONBOARDING_COMPLETE_EVENT, ONBOARDING_LICENCE_CHOSEN_EVENT, TERMS_ACCEPTED_EVENT } from './lib/onboarding';
+import { ONBOARDING_COMPLETE_EVENT, ONBOARDING_LICENCE_CHOSEN_EVENT, ONBOARDING_SAVED_EVENT, TERMS_ACCEPTED_EVENT, briefStarted } from './lib/onboarding';
 import { shellRoleFor, branchOfUser, isSuperAdminUser, readHqView, writeHqView, clearHqView } from './lib/shellRole';
 import { buildCompetitorsRedirect } from './lib/companyDirectoryView';
 import { connectorsRedirect, takeSignInFrom } from './lib/routeModules';
@@ -1799,6 +1799,8 @@ function RequireAuth({ user, children, onLogout, viewMode, onViewModeChange, isI
   const [onboardingFlow, setOnboardingFlow] = useState(null);
   const [onboardingComplete, setOnboardingComplete] = useState(true);
   const [onboardingLoaded, setOnboardingLoaded] = useState(false);
+  // D10629 part 3: a founder with a started brief resumes it from Studio instead of being held in the wizard.
+  const [briefSaved, setBriefSaved] = useState(false);
   // Task #178 — does this account still owe an acceptance of the terms?
   // FALSE IS THE ONLY SAFE INITIAL VALUE, and it covers three cases at once: the
   // moment before /me answers (so no interstitial flashes over a page that is
@@ -1926,13 +1928,11 @@ function RequireAuth({ user, children, onLogout, viewMode, onViewModeChange, isI
         if (cancelled || licenceChosen.current) return;
         setOnboardingFlow(p?.flow || null);
         setOnboardingComplete(!!p?.completed_at);
+        setBriefSaved(briefStarted(p));
         setOnboardingLoaded(true);
       } catch {
-        // Endpoint missing or transient error — don't block login.
-        if (!cancelled && !licenceChosen.current) {
-          setOnboardingComplete(true);
-          setOnboardingLoaded(true);
-        }
+        // A failed read never blocks sign-in and never marks setup complete (#10629): progress stays unread, so no
+        // gate redirects and a destination kept for after setup stays kept. Studio's setup card says what it could not read.
       }
     })();
     return () => { cancelled = true; };
@@ -1948,8 +1948,13 @@ function RequireAuth({ user, children, onLogout, viewMode, onViewModeChange, isI
   // than re-fetching a fact we have already been told.
   useEffect(() => {
     const done = () => { setOnboardingComplete(true); setOnboardingLoaded(true); };
+    const saved = (e) => { if (e?.detail?.flow === 'founder') setBriefSaved(true); };
     window.addEventListener(ONBOARDING_COMPLETE_EVENT, done);
-    return () => window.removeEventListener(ONBOARDING_COMPLETE_EVENT, done);
+    window.addEventListener(ONBOARDING_SAVED_EVENT, saved);
+    return () => {
+      window.removeEventListener(ONBOARDING_COMPLETE_EVENT, done);
+      window.removeEventListener(ONBOARDING_SAVED_EVENT, saved);
+    };
   }, []);
 
   // Choosing a licence is the same shape of fact as finishing a wizard: the
@@ -2108,7 +2113,7 @@ function RequireAuth({ user, children, onLogout, viewMode, onViewModeChange, isI
   // the licence picker the gate above just sent them to.
   const onWizardPath = location.pathname === '/onboarding'
     || location.pathname.startsWith('/onboarding/');
-  const needsWizard = !onboardingComplete && (
+  const needsWizard = !onboardingComplete && !(briefSaved && (serverRole || user.role) === 'founder') && (
     onboardingFlow === null ||
     onboardingFlow === user.role ||
     (serverRole === 'exploring' && onboardingFlow === wizardRole)

@@ -26,6 +26,7 @@ file map and the owner's answers are in
 | `studioModules.css` | The canvas's light and dark tokens and the grid. |
 | `MultiLicenceStudio.jsx` | D4474 (#4474, part 3 of #3704): `/studio` for a member who holds two or more licences. One block per held licence, in licence order, each the licence's own home from `../StudioHomesLazy.jsx` with `embedded`; one licence is `Dashboard`, as before. |
 | `LicenceBlocks.jsx` | D4474: one block per held licence, each with its title, its own error boundary (fixed words and Try again, never the error's message) and its own loading state. `MultiLicenceStudio` and `../spinout/MultiLicenceSpinoutLab.jsx` both draw with it. No block header switches licence. |
+| `SetupResume.jsx`, `setupModel.js` | D10629 part 3 (#10629): the setup card a founder's Studio opens with while their brief or a check is outstanding, the short list beside the onboarding form, and the checklist in words. The Worker decides every state. |
 | `tiles/` | One builder per profile: each module's body and state over the reads its home already makes. The advisor's specs are built in its home. |
 
 ## The rule for adding here
