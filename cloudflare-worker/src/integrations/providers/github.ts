@@ -47,6 +47,7 @@ import {
   registerProvider,
   type ConnectInput,
   type ConnectResult,
+  type InBuild,
   type IntegrationRow,
   type SyncResult,
 } from '../registry';
@@ -564,6 +565,22 @@ async function writeCursor(env: Env, uid: string, c: SyncCursor | null): Promise
   } catch { /* without the cursor the next run starts over; landed items are only updated */ }
 }
 
+/**
+ * D9927: what this connection has in the venture's Build as a sync ends, counted from the rows the sync wrote, not from
+ * this run's figures: a run may read only part, and an item deleted in Build no longer counts. Null when it cannot be
+ * counted, so the page says nothing rather than 0; the sync itself still stands.
+ */
+async function inBuild(env: Env, integrationId: number, projectId: number): Promise<InBuild | null> {
+  try {
+    const r = await env.DB.prepare(
+      `SELECT COALESCE(SUM(kind = 'issue'), 0) AS issues, COALESCE(SUM(kind = 'pull_request'), 0) AS pull_requests, COALESCE(SUM(kind = 'release'), 0) AS releases,
+              (SELECT COUNT(DISTINCT login) FROM github_contributors WHERE integration_id = ?1 AND project_id = ?2) AS contributors
+         FROM connector_fed_items WHERE integration_id = ?1 AND project_id = ?2 AND local_id IS NOT NULL AND kind IN ('issue', 'pull_request', 'release')`,
+    ).bind(integrationId, projectId).first<InBuild>();
+    return r ? { issues: Number(r.issues), pull_requests: Number(r.pull_requests), releases: Number(r.releases), contributors: Number(r.contributors) } : null;
+  } catch { return null; }
+}
+
 export async function syncGithub(env: Env, row: IntegrationRow, budget = SYNC_SUBREQUEST_BUDGET): Promise<SyncResult> {
   const cfg = (() => { try { return JSON.parse(row.config_json || '{}'); } catch { return {}; } })();
   const repos: string[] = Array.isArray(cfg.repositories) ? cfg.repositories.filter((r: unknown) => typeof r === 'string') : [];
@@ -597,7 +614,7 @@ export async function syncGithub(env: Env, row: IntegrationRow, budget = SYNC_SU
           counts.partial = true;
           return {
             summary: `${PARTLY_SYNCED}. Synced ${counts.issues} issues, ${counts.pull_requests} pull requests and ${counts.releases} releases so far.`,
-            counts, repositories: repos, project_id: projectId,
+            counts, repositories: repos, project_id: projectId, in_build: await inBuild(env, row.id, projectId),
           };
         }
         // The three list reads, as the connector page names them (D753).
@@ -666,7 +683,7 @@ export async function syncGithub(env: Env, row: IntegrationRow, budget = SYNC_SU
   await writeProgress(env, row.uid, { state: 'done', pct: 100, reading: 'Done' });
   return {
     summary: `Synced ${counts.issues} issues, ${counts.pull_requests} pull requests and ${counts.releases} releases from ${repos.length} repositories.`,
-    counts, repositories: repos, project_id: projectId,
+    counts, repositories: repos, project_id: projectId, in_build: await inBuild(env, row.id, projectId),
   };
 }
 
