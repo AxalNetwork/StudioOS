@@ -334,3 +334,66 @@ test('mounted: Edit availability waits visibly for the stored rules, and Save is
     assert.match(broken.text(), /Rules not recorded/);
   } finally { await broken.close(); }
 });
+
+// ------------------------------------------------------- the three hours tiles, #8677 part 6
+
+const SLOT = { id: 7, status: 'open', starts_at: '2037-01-05T14:00:00Z', ends_at: '2037-01-05T15:00:00Z' };
+/** What a tile says after its label: its value and its note. */
+const tile = (m, label) => {
+  const eyebrow = m.all().find((n) => n.tagName === 'DIV' && m.text(n) === label && /tracking-/.test(m.props(n)?.className || ''));
+  assert.ok(eyebrow, `no ${label} tile`);
+  return m.text(eyebrow.parentNode).slice(label.length);
+};
+const HOURS_TILES = ['Booked', 'Open slots', 'Held unpaid'];
+
+test('a failed hours read is Unavailable on its three tiles, keeps the sessions, and Retry recovers it', async () => {
+  let fail = true;
+  const m = await mount(base({
+    '/api/advisors/me/bookings': () => json({ items: BOOKINGS }),
+    '/api/advisors/me/slots': () => (fail ? json({ detail: 'boom' }, 500) : json({ items: [SLOT] })),
+  }));
+  try {
+    for (const label of HOURS_TILES) assert.match(tile(m, label), /Unavailable\s*your hours could not be read$/, label);
+    assert.ok(m.byTestId('session-card-1'), 'the sessions read answered, so its cards stay');
+    assert.match(tile(m, 'Weekly cap'), /^4/, 'the rules read answered, so the cap stays');
+    fail = false;
+    await m.press(/^(Try again|Retry)$/);
+    assert.match(tile(m, 'Open slots'), /^1/);
+    assert.match(tile(m, 'Booked'), /^0/, 'a read that answered none is a real zero');
+    assert.ok(m.byTestId('slot-pr4-7'));
+  } finally { await m.close(); }
+});
+
+test('an hours read in flight, first or for another window, is Reading… and never another window’s count', async () => {
+  const held = [];
+  const m = await mount(base({ '/api/advisors/me/slots': () => new Promise((r) => { held.push(r); }) }));
+  try {
+    for (const label of HOURS_TILES) assert.match(tile(m, label), /^Reading…\s*reading your hours$/, label);
+    held.shift()(json({ items: [SLOT] })); await m.settle();
+    assert.match(tile(m, 'Open slots'), /^1/);
+    await m.press(/^Month$/);
+    for (const label of HOURS_TILES) assert.match(tile(m, label), /^Reading…/, label);
+    held.shift()(json({ items: [SLOT, { ...SLOT, id: 8 }] })); await m.settle();
+    assert.match(tile(m, 'Open slots'), /^2/);
+  } finally { await m.close(); }
+});
+
+test('reading the same window again, after a block, keeps its counts on screen', async () => {
+  const held = [];
+  let first = true;
+  const m = await mount(base({ '/api/advisors/me/slots': () => {
+    if (first) { first = false; return json({ items: [SLOT] }); }
+    return new Promise((r) => { held.push(r); });
+  } }));
+  const change = async (id, value) => { await act(async () => { m.props(m.byTestId(id)).onChange({ target: { value } }); }); await m.settle(); };
+  try {
+    await m.press(/^Block time$/);
+    await change('advisor-block-from', '2037-02-01');
+    await change('advisor-block-until', '2037-02-02');
+    await m.submit('advisor-block-form');
+    assert.equal(held.length, 1, 'the same window is being read again');
+    assert.match(tile(m, 'Open slots'), /^1/, 'the last answer for this window stays');
+    held.shift()(json({ items: [SLOT, { ...SLOT, id: 8 }] })); await m.settle();
+    assert.match(tile(m, 'Open slots'), /^2/);
+  } finally { await m.close(); }
+});
