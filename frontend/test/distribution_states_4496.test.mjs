@@ -18,7 +18,7 @@ const html=model=>renderToStaticMarkup(h(DistributionStates,{model}));
 
 test('AI off, paused and busy affect Ask while manual work remains enabled',()=>{
  const off=state({aiOff:true});assert.deepEqual(off.manual,{disabled:false,reason:null});assert.equal(off.ask.state,'off');assert.equal(off.ask.title,DISTRIBUTION_COPY.off);
- const paused=state({budgetReading:{budget:{...budget,ai_paused:true}}});assert.equal(paused.ask.ariaLabel,'Ask Eadwyn, unavailable: AI is paused for your studio');assert.equal(paused.ask.disabled,true);assert.match(html(paused),/Nothing else changes/);
+ const paused=state({budgetReading:{budget:{...budget,ai_paused:true}}});assert.equal(paused.ask.ariaLabel,'Ask Eadwyn, unavailable: AI is paused for your studio');assert.equal(paused.ask.disabled,true);assert.match(html(paused),/Everything manual still works/);
  const busy=state({running:true});assert.equal(busy.ask.state,'running');assert.equal(busy.ask.title,'Ask Eadwyn · busy');
 });
 test('only a readable exhausted budget reports out; proposals remain visible and Add tokens is present',()=>{
@@ -39,7 +39,7 @@ test('plan locks use the real Growth/Studio tier check only when a requirement i
 });
 test('only recorded connection, paused-budget and missing-consent triggers produce their notes',()=>{
  const model=state({connection:{key:'linkedin',status:'not_connected'},campaign:{name:'Synthetic push',status:'paused',budget_used_pct:100},consent:{channel:'whatsapp',basis:'none',name:'Synthetic Ops'}});
- assert.deepEqual(model.notes.map(n=>n.text),['LinkedIn is not connected. Connect it to schedule posts there.','Synthetic push reached its budget and is paused.','Message blocked: Synthetic Ops has not opted into WhatsApp.']);
+ assert.deepEqual(model.notes.map(n=>n.text),['LinkedIn is not connected. Connect it to schedule posts there.','Synthetic push reached its budget and is paused.','Message blocked: Synthetic Ops has not opted into WhatsApp. The step is skipped for them.']);
  assert.deepEqual(state({connection:{key:'meta',status:'suspended'},campaign:{status:'active',budget_used_pct:110},consent:{channel:'whatsapp',basis:'opted_in'}}).notes,[]);
 });
 test('raw provider/server text never enters a note or form error; unknown providers draw no claim',()=>{
@@ -177,7 +177,7 @@ test('wizard: AI paused shows its note and turns field Ask off; manual Continue 
  const m=await mountWizard({role:'founder',loadOptions:OPTIONS,readPermission:async()=>({can_write:true})},{mine:async()=>({...budget,balance_microusd:5_000_000,ai_paused:true})});
  try{
   assert.ok(m.by('new-campaign-page'));
-  assert.match(m.text(),/AI is paused for your studio\. Nothing else changes\./);
+  assert.match(m.text(),/AI is paused for your studio\. Everything manual still works\./);
   const field=m.nodes().find(n=>m.props(n)?.['aria-label']==='Ask Eadwyn about Name');
   assert.equal(m.props(field).disabled,true,'field Ask is off while paused');
   const name=m.nodes().find(n=>n.tagName==='INPUT'&&m.props(n)?.placeholder==='For example: Spring demo push');

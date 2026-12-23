@@ -20,3 +20,9 @@ bulk.
 Client: `frontend/src/lib/api/growDistributionAsk.js`
 (`growDistributionAsk`); the panel is `DistributionAskIntent.jsx`. Worker
 service: `cloudflare-worker/src/services/distributionDrafts.ts`.
+
+D10826 (#10826) drew the panel and the shared state notes to DS10, DS11, MK12
+and MK13: a Safe or One by one chip on each row, the channel's name from
+`GET /api/grow/channels?project=`, bulk in batches of fifty, and one control per
+note. `distributionStates.js` holds the notes; no tab passes it a connection,
+budget, consent or provider fact yet.

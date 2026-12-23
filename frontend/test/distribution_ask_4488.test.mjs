@@ -83,7 +83,7 @@ test('unreadable waiting never invents a count, empty says nothing waits; token 
   let f=apiFor([]);let ui=await mount(h(WaitingForYou,{projectId:1,api:f.api}));
   try{assert.match(ui.text(),/Nothing waits for you\./);}finally{await ui.close();}
   f=apiFor([],{proposals:async()=>{throw Error('PRIVATE provider');}});ui=await mount(h(WaitingForYou,{projectId:1,api:f.api}));
-  try{assert.match(ui.text(),/Not recorded/);assert.doesNotMatch(ui.text(),/0 PROPOSALS|Accept all safe \(0\)|PRIVATE provider/);}finally{await ui.close();}
+  try{assert.match(ui.text(),/DISTRIBUTION · UNREADABLE/);assert.doesNotMatch(ui.text(),/Not recorded|0 PROPOSALS|Accept all safe \(0\)|PRIVATE provider/);}finally{await ui.close();}
   f=apiFor([],{run:async()=>{throw {status:402,message:'PRIVATE provider'};}});ui=await mount(h(DistributionAskIntent,{projectId:1,api:f.api}));
   try{await ui.click('Ask Eadwyn to draft for each channel');assert.match(ui.text(),/included AI allowance and top-up balance cannot cover this run/);assert.match(ui.text(),/You can still write the post and the email yourself/);assert.match(ui.text(),/Add tokens/);assert.doesNotMatch(ui.text(),/PRIVATE provider/);}finally{await ui.close();}
 });
