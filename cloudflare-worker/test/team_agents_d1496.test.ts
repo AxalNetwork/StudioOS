@@ -294,6 +294,9 @@ test('the rule book: versions count up, the diff is against the default, authors
   assert.deepEqual(cell('cap-table'), { module: 'cap-table', label: 'Cap table', read: true, propose: true, auto: false });
   assert.deepEqual(cell('use-of-funds'), { module: 'use-of-funds', label: 'Use of funds', read: true, propose: false, auto: false });
   assert.deepEqual(cell('pitch-deck').read, false);
+  // #8767: what a task form may offer is what `agentFits` accepts: a module read without a proposal is left out.
+  assert.deepEqual(profile.works.map((m: any) => [m.module, m.label, m.options.map((o: any) => o.key)]), [['cap-table', 'Cap table', ['draft:raise/capital']]]);
+  assert.ok(profile.works[0].options[0].label && profile.works[0].options[0].label !== 'draft:raise/capital', 'the option is named in words');
   assert.ok(profile.events.some((e: any) => e.kind === 'rulebook_changed' && e.detail.version === 2));
 });
 

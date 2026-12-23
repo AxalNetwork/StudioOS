@@ -72,7 +72,7 @@ import { isAdmin, mapError, newUid } from './_t13t14t15_helpers';
 import { neverFillMessage } from '../services/fills/neverFill';
 import { NeverFillRefusal, type RailDecision, type RailProposalStatus } from '../services/railProposals';
 import { QUEUE_STATUSES, queueCount, queueDecide, queueItem, queueList, type QueueRefusal } from '../services/agents/queue';
-import { ALWAYS_ASKS_FLOOR, MODULES, ROLES, moduleOf, optionsIn, roleOf } from '../services/agents/catalogue';
+import { ALWAYS_ASKS_FLOOR, MODULES, ROLES, moduleOf, optionChoices, optionsIn, roleOf } from '../services/agents/catalogue';
 import { AREAS, ROLE_PERSONA, VALUE_LEGEND, personaOf } from '../services/agents/personas';
 import { PLATFORM_CAP_MAX_MICROUSD, RETIRED_PAUSE, galleryPersonas, loadPersonaSettings, maxCapOf, personaView, statusOf, unavailable } from '../services/agents/rosterAdmin';
 import { checkRules, diffRules } from '../services/agents/rulebook';
@@ -474,6 +474,11 @@ router.get('/agents/:uid', async (c) => {
       const offered = new Set(optionsIn(m.key));
       return { module: m.key, label: m.label, read, propose: read && book.rules.may_propose.some((o) => offered.has(o)), auto: false };
     });
+    // #8767: the work this agent may be given: each module it works in with the options it may propose there, by the same
+    // rule book `agentFits` holds a task to. A module with none is left out: a task there could never start.
+    const works = MODULES.filter((m) => book.rules.works_in.includes(m.key))
+      .map((m) => ({ module: m.key, label: m.label, options: optionChoices(m.key).filter((o) => book.rules.may_propose.includes(o.key)) }))
+      .filter((m) => m.options.length);
     let proposals: Record<string, number> | null = null;
     try {
       const r = await c.env.DB.prepare('SELECT status, COUNT(*) AS n FROM ai_rail_proposals WHERE agent_id = ? GROUP BY status')
@@ -495,6 +500,7 @@ router.get('/agents/:uid', async (c) => {
       can_manage: manage,
       rulebook: { effective: book.rules, version: book.version },
       matrix,
+      works,
       cap_microusd: a.source === 'mcp_client' ? null : a.monthly_cap_microusd,
       month_spend: agent.month_spend,
       proposals,

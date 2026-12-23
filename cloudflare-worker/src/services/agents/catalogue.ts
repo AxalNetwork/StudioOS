@@ -78,6 +78,13 @@ export function optionsIn(moduleKey: string): string[] {
   return [...keys];
 }
 
+/** #8767: a module's options as `optionsIn` lists them, each with its rail label: what a task form offers. */
+export function optionChoices(moduleKey: string): { key: string; label: string }[] {
+  const labels = new Map<string, string>();
+  for (const o of railOptionRows()) if (!labels.has(o.optionKey)) labels.set(o.optionKey, o.optionLabel);
+  return optionsIn(moduleKey).map((key) => ({ key, label: labels.get(key) || key }));
+}
+
 /** Every option key a founder module offers: what `may_propose` may name. */
 export function optionKeys(): Set<string> {
   const all = new Set<string>();
