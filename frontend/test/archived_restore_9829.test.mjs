@@ -9,6 +9,7 @@ import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { installDocument } from './_contracts_dom.mjs';
+import { actTurn } from './_waitUntil.mjs';
 import CompaniesProjects from '../src/pages/account/companies/CompaniesProjects.jsx';
 import ArchivedRail from '../src/pages/account/companies/ArchivedRail.jsx';
 import { ActiveCompanyContext } from '../src/contexts/ActiveCompanyContext.js';
@@ -76,7 +77,7 @@ async function mount(w, { role = 'founder', url = TAB_PATHS.archived, stored = {
   const text = (n) => (n.nodeType === 3 ? n.textContent || '' : n.childNodes?.length ? n.childNodes.map(text).join('') : n.textContent || '');
   const props = (n) => Object.entries(n).find(([k]) => k.startsWith('__reactProps$'))?.[1];
   document.getElementById = (id) => walk(document.body).find((n) => props(n)?.id === id) || null;
-  const settle = async () => { for (let i = 0; i < 8; i += 1) await act(async () => { await new Promise((r) => setTimeout(r, 0)); }); };
+  const settle = async () => { for (let i = 0; i < 8; i += 1) await actTurn(); };
   await act(async () => root.render(h(MemoryRouter, { initialEntries: [url] }, h(AuthProvider, null,
     h(ActiveCompanyContext.Provider, { value: { company: { id: 7, uid: 'c7' }, setCompany() {}, companies: KNOWN, setCompanies() {} } },
       h(Routes, null, h(Route, { path: '/account/portfolio/:tab?', element: h(React.Fragment, null, h(Where), h(CompaniesProjects, { role, onRail })) })))))));
@@ -230,7 +231,8 @@ test('nothing archived, a founder with no founder record, and a profile with no 
   } finally { await r.close(); }
 });
 
-test('the proposal: Accept opens the confirm and restores nothing, Edit narrows it, Discard hides it for the day', async () => {
+test('the proposal: Accept opens the confirm and restores nothing, Edit narrows it, Discard hides it for the day', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: new Date('2026-12-23T12:00:00Z') });
   const w = world({ trash: [venture(41, 'Field Kit', 5.5, 7), venture(42, 'Tide Notes', 13.5), venture(43, 'Salt Map', 2.5), venture(44, 'Old Reef', -0.5)] }); const p = await mount(w);
   try {
     assert.match(p.of('archived-proposal'), /2 ventures are deleted for good within 7 days, Salt Map first, in 3 days/);
@@ -249,8 +251,7 @@ test('the proposal: Accept opens the confirm and restores nothing, Edit narrows 
     await p.click('archived-proposal-discard');
     assert.equal(p.has('archived-proposal'), false);
     assert.equal(p.rail.at(-1).proposal, null);
-    const now = new Date(); // clock-ok: the page reads the same day
-    assert.equal(localStorage.getItem(DISCARD_STORE), `${now.getFullYear()}-${now.getMonth() + 1}-${now.getDate()}`);
+    assert.equal(localStorage.getItem(DISCARD_STORE), '2026-12-23');
   } finally { await p.close(); }
   const q = await mount(world(), { stored: { [DISCARD_STORE]: '2020-1-1' } });
   try { assert.ok(q.has('archived-proposal'), 'another day’s Discard no longer hides it'); } finally { await q.close(); }
