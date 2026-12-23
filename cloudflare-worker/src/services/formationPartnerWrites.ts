@@ -375,11 +375,13 @@ const MY_NOTICES =
      JOIN formation_cases c ON c.id = n.case_id
     WHERE n.delivery = 'sent'`;
 
-/** The deletion and return requests sent to the user's firms. */
+/** The deletion and return requests sent to the user's firms, each with the text HQ sent (D10171); null when none was recorded. */
 export async function listNotices(env: Env, user: User) {
   if (!holdsLicence(user as any, 'partner')) return fail(403, 'partner_required');
   const r = await env.DB.prepare(
-    `SELECT n.uid, n.kind, n.sent_at, n.requested_at, n.acknowledged_at, n.acknowledgement_note, c.uid AS case_uid, f.uid AS partner `
+    `SELECT n.uid, n.kind, n.sent_at, n.requested_at, n.acknowledged_at, n.acknowledgement_note, c.uid AS case_uid, f.uid AS partner,
+            (SELECT json_extract(e.detail_json, '$.text') FROM formation_case_events e
+              WHERE e.case_id = n.case_id AND e.kind = 'partner_notice_sent' AND json_extract(e.detail_json, '$.notice_uid') = n.uid) AS text `
     + MY_NOTICES + ' ORDER BY n.id',
   ).bind(Number(user.id)).all<any>();
   return { ok: true as const, notices: r.results || [] };
