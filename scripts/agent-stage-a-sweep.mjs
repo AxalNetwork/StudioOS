@@ -9,14 +9,16 @@
  *
  *   node scripts/agent-stage-a-sweep.mjs --run <id> [--receipt receipt.jsonl] [--summary out.json] [--dry-run]
  *
- * Exits 1 when anything is left or a list could not be read. Prints and
+ * Exits 1 when anything is left or a kind could not be read completely
+ * (D10415: paged to the end, or looked up by the run's exact names; the
+ * summary's `read` says which for each kind). Prints and
  * writes names, counts and states only.
  */
 import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
-import { leftCount, parseReceipt, selectForSweep } from './lib/stageASweep.mjs';
+import { expectedNames, howRead, leftCount, parseReceipt, readInventory, selectForSweep } from './lib/stageASweep.mjs';
 import { stageANames as runIdOk } from './lib/stageARun.mjs';
 
 const ROOT = process.cwd();
@@ -34,25 +36,6 @@ const log = (m) => console.log(`[stage-a-sweep] ${m}`);
 function wrangler(argv) {
   return spawnSync('npx', ['--no-install', 'wrangler', ...argv], { cwd: WORKER_DIR, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 });
 }
-const json = (r) => { if (r.status !== 0) return undefined; try { return JSON.parse(r.stdout); } catch { return undefined; } };
-/** `wrangler` prints some lists as tables only; the names are read with one fixed pattern. */
-const names = (r) => (r.status === 0 ? [...new Set(String(r.stdout).match(/studioos-[a-z0-9_-]+/g) || [])] : undefined);
-
-function list() {
-  const d1 = json(wrangler(['d1', 'list', '--json']));
-  const kv = json(wrangler(['kv', 'namespace', 'list']));
-  // The run's one Worker, asked for by name. "Does not exist" (10007) is none listed; any other failure is unread.
-  const worker = `studioos-s4594-${RUN}`;
-  const w = wrangler(['deployments', 'list', '--name', worker]);
-  return {
-    worker: w.status === 0 ? [worker] : (/10007|does not exist|not found/i.test(`${w.stdout}\n${w.stderr}`) ? [] : undefined),
-    d1: Array.isArray(d1) ? d1.map((x) => x?.name).filter(Boolean) : undefined,
-    kv: Array.isArray(kv) ? kv.map((x) => ({ title: x?.title, id: x?.id })) : undefined,
-    queue: names(wrangler(['queues', 'list'])),
-    bucket: names(wrangler(['r2', 'bucket', 'list'])),
-    workflow: names(wrangler(['workflows', 'list'])),
-  };
-}
 
 function remove(d) {
   const argv = {
@@ -67,7 +50,7 @@ function remove(d) {
   return wrangler(argv).status === 0;
 }
 
-const summary = { issue: 8507, run: RUN, harness: harnessRevision(ROOT), dry_run: DRY, receipt: null, selected: [], deleted: [], failed: [], unread: [], left: null };
+const summary = { issue: 8507, run: RUN, harness: harnessRevision(ROOT), dry_run: DRY, receipt: null, read: null, selected: [], deleted: [], failed: [], unread: [], left: null };
 try {
   runIdOk(RUN);
   let receipt = [];
@@ -76,12 +59,16 @@ try {
     receipt = r.entries;
     summary.receipt = { entries: r.entries.length, torn: r.torn, refused: r.refused.length };
   } else summary.receipt = { entries: 0, torn: 0, refused: 0, missing: true };
+  const expected = expectedNames(readFileSync(resolve(ROOT, 'wrangler.toml'), 'utf8'), RUN, receipt);
+  const list = () => readInventory({ expected, call: wrangler });
   const plan = selectForSweep({ run: RUN, listed: list(), receipt });
   summary.selected = plan.delete.map((d) => `${d.kind}:${d.name}`);
   summary.unread = plan.unread;
   summary.already_gone = plan.gone;
   if (!DRY) for (const d of plan.delete) (remove(d) ? summary.deleted : summary.failed).push(`${d.kind}:${d.name}`);
-  const after = leftCount({ run: RUN, listed: list() });
+  const listed = list();
+  summary.read = howRead(listed);
+  const after = leftCount({ run: RUN, listed });
   summary.left = after.left;
   summary.still_listed = after.still;
   summary.unread = after.unread;

@@ -17,16 +17,18 @@
  * - An archived project reads only; a refused take (support session, archived, a part over the limit, a version taken
  *   at the same moment) shows the Worker's sentence.
  *
- * Needs review (RST-28) is the section's second view, `StudyNeedsReview.jsx`.
+ * Needs review (RST-28) is the section's second view, `StudyNeedsReview.jsx`. The reviewers of the version on screen and
+ * their verdicts (RST-26) are `StudyReviewers.jsx`, under the version list; the live assembly is not a version, so it
+ * has none.
  *
- * Not built yet (the rest of #7735): the part bodies in full, the My Research card count and the reviewers (RST-26,
- * held for the owner's answers on #7703).
+ * Not built yet (the rest of #7735): the part bodies in full.
  */
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { researchStudyReportsApi } from '../../../../lib/api/researchStudyReports.js';
 import { DataState } from '../../../../ui/Honesty';
 import StudyReportView from '../StudyReportView.jsx';
 import StudyNeedsReview from '../StudyNeedsReview.jsx';
+import StudyReviewers from '../StudyReviewers.jsx';
 import { CARD, H2, MUTED, PRIMARY, SECONDARY, TEXT_BTN } from '../StudyParts.jsx';
 import { EXPORT_FILES, exportScope, readFor, takeLabel, versionsView } from '../studyReportRead.js';
 
@@ -158,7 +160,7 @@ function Export({ projectUid, scope }) {
 
 const TABS = ['report', 'review'];
 
-export default function ReportAndMonitoring({ projectUid, archived }) {
+export default function ReportAndMonitoring({ projectUid, data, archived }) {
   const [versionsRead, runVersions] = useRead();
   const [reportRead, runReport] = useRead();
   const [selected, setSelected] = useState(null);
@@ -240,6 +242,12 @@ export default function ReportAndMonitoring({ projectUid, archived }) {
         <aside className="flex flex-col gap-3">
           <Versions view={versions} selected={selected} onOpen={setSelected} onLive={() => setSelected(null)} onRetry={readVersions} />
           <Export projectUid={projectUid} scope={scope} />
+          {selected == null ? (
+            <p className={MUTED} data-testid="report-reviewers-live">Only a numbered version can be shared with a reviewer. Open one to name a reviewer or read its verdicts.</p>
+          ) : (
+            <StudyReviewers key={`${projectUid}:${selected}`} projectUid={projectUid} version={selected} archived={archived}
+              venture={data?.venture?.state === 'readable' ? data.venture : null} />
+          )}
         </aside>
       </div>
     </div>

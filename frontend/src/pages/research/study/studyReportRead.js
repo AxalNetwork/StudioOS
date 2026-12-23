@@ -216,3 +216,57 @@ export function historyView(read) {
 }
 
 export const REVIEW_NOTE_MAX = 2000;
+
+// ── Reviewers on one version (RST-26, #7728's owner reads) ──────────────────────────────────────
+
+/** The Worker's two verdicts, in words. An unknown one is shown as itself. */
+const VERDICT_WORDS = Object.freeze({ approved: 'Approved', changes_requested: 'Changes requested' });
+export const verdictWords = (v) => VERDICT_WORDS[v] ?? (v ? String(v).replace(/_/g, ' ') : 'Verdict not recorded');
+
+/**
+ * Who is named on a version and every verdict on it, newest first as the Worker lists them. `count` is the people who
+ * are named now; a removed row stays with its date. `earlier` marks a verdict its reviewer has since replaced, whatever
+ * share it was recorded under: a person removed and named again is still one person.
+ */
+export function reviewersView(read) {
+  if (!read || read.status === 'loading') return { state: 'loading' };
+  const v = read.value;
+  if (read.status !== 'ok' || !Array.isArray(v?.shares) || !Array.isArray(v?.reviews)) return { state: 'unavailable' };
+  const rows = v.shares.map((s) => ({
+    uid: s.uid, userId: s.reviewer_user_id, name: s.reviewer_name, live: s.live === true, canRead: s.can_read === true,
+    named: [s.named_by ? `Named by ${s.named_by}` : 'Named', takenDate(s.named_at) ? `on ${takenDate(s.named_at)}` : '· date not recorded'].join(' '),
+    removed: s.live === true ? null : takenDate(s.removed_at) ? `Removed on ${takenDate(s.removed_at)}` : 'Removed · date not recorded',
+  }));
+  const seen = new Set();
+  const verdicts = v.reviews.map((r) => {
+    const earlier = seen.has(r.reviewer_user_id);
+    seen.add(r.reviewer_user_id);
+    return { uid: r.uid, name: r.reviewer_name, verdict: r.verdict, words: verdictWords(r.verdict), note: r.note ?? null,
+      date: takenDate(r.recorded_at), earlier };
+  });
+  return { state: 'value', rows, count: rows.filter((r) => r.live).length, limit: Number.isFinite(v.limit) ? v.limit : null, verdicts };
+}
+
+/**
+ * Who can be named now. The two answers that are not a list are the Worker's own refusals, told apart by their code:
+ * the study has no linked venture, or the owner can no longer read it. Any other failure is Unavailable, never an
+ * empty list. `named` comes from the reviewers read, so the picker and the rows below it never disagree.
+ */
+export function candidatesView(read, reviewers) {
+  if (!read || read.status === 'loading') return { state: 'loading' };
+  if (read.status !== 'ok') {
+    if (read.error?.code === 'study_has_no_venture') return { state: 'no_venture' };
+    if (read.error?.code === 'venture_not_readable') return { state: 'refused', message: read.error.message };
+    return { state: 'unavailable' };
+  }
+  if (!Array.isArray(read.value?.candidates)) return { state: 'unavailable' };
+  const live = new Set((reviewers?.rows ?? []).filter((r) => r.live).map((r) => r.userId));
+  const people = read.value.candidates.map((p) => ({ id: p.user_id, name: p.name, named: live.has(p.user_id) }));
+  return { state: people.length ? 'value' : 'none', people };
+}
+
+/** The row whose Remove takes focus after `uid` is removed: the next one still named, else the previous, else none. */
+export function rowAfterRemove(rows, uid) {
+  const at = rows.findIndex((r) => r.uid === uid);
+  return (rows.slice(at + 1).find((r) => r.live) ?? rows.slice(0, Math.max(at, 0)).reverse().find((r) => r.live))?.uid ?? null;
+}
