@@ -6,6 +6,8 @@
  *   B  is a Member of Northwind and holds a co-founder seat on the venture; one data-room file is shared with it;
  *   C  has no access to any of it.
  *
+ * `review` is D7736's (`study_review_7736.spec.mjs`): A owns a study linked to the venture and B reviews it.
+ *
  * Each account finished onboarding, so the app's wizard gate lets it in. Sessions are minted by the Worker's own
  * `createJWT`, without a `jti`, so no `user_sessions` row is needed. Every person, company and file is made up.
  *
@@ -15,7 +17,7 @@
  */
 import { createJWT } from '../../../cloudflare-worker/src/auth.ts';
 
-export const VENTURESPACE_SCENARIOS = ['revoke', 'late', 'archive', 'move', 'switch', 'back'] as const;
+export const VENTURESPACE_SCENARIOS = ['revoke', 'late', 'archive', 'move', 'switch', 'back', 'review'] as const;
 export const VENTURESPACE_WIDTHS = [1440, 390] as const;
 
 type Account = { token: string; user: Record<string, unknown> };

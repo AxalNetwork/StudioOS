@@ -245,7 +245,7 @@ export async function buildContext(d: LoopDeps, l: Loaded): Promise<Built> {
   const document = target?.kind === 'document' && typeof target.id === 'string' ? `data_room_file:${target.id}` : null;
   // D7701: the same selected fund binds context and the pre-charge readiness check.
   const fund = target?.kind === 'fund' && typeof target.id === 'string' ? `vc_fund:${target.id}` : null;
-  const rc: ReadContext = { scope: s, agent: l.agent, projectId, document, fund };
+  const rc: ReadContext = { scope: s, agent: l.agent, projectId, document, fund, runUid: l.run.uid };
   // D7076: none of these depends on another, so they run together; the book's reads a few at a time (`readAll`).
   const [results, notesRes, goal, handTo, handoff] = await Promise.all([
     readAll(d.env, c.reads, rc, d.readers),

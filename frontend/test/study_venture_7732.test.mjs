@@ -99,7 +99,7 @@ test('privacy: an interview’s name, company, note and unconsented quote never 
   stubs(t);
   const ui = await mount(t, CustomersAndDemand);
   const text = ui.text();
-  for (const leak of ['Maya Ruiz', 'Atlas Orchard Dental', 'Private note about Maya', 'Unconsented quote']) assert.doesNotMatch(text, new RegExp(leak.replace(/[[\]]/g, '\\$&')), leak);
+  for (const leak of ['Maya Ruiz', 'Atlas Orchard Dental', 'Private note about Maya', 'Unconsented quote']) assert.ok(!text.includes(leak), leak);
   assert.match(textOf(byTid(ui, 'quotes-seg-a')), /We lose two appointments a day/);
   assert.deepEqual(Object.keys(evidenceEntry(LEAKY)).sort(), ['counted', 'date', 'direction', 'fit', 'group', 'kind', 'quotes', 'status', 'uid']);
 });

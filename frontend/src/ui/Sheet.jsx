@@ -54,6 +54,9 @@ import './sheet.css';
  *   · `width` keeps the panel's own; a width off the owner's list (600, 620,
  *     680, 860, 940, 960) takes the nearest on it, a tie going wider
  *     (`sheetWidth`).
+ *   · `wide`: 960px, off the list, for a table with row actions (D10092, the
+ *     Named regions picker the owner approved at 960). `width` is ignored.
+ *   · `describedBy`: the id of what an `alert` sheet explains.
  *   · `size="tall"`: the body does not scroll, its child (an `ActionSheet`)
  *     owns the scroll.
  *   · `pageBelow="lg"`, `bar`, `pageClass`: below 1024px the panel stays the
@@ -62,6 +65,9 @@ import './sheet.css';
  *   · `focusKey`: a swapped view moves focus to its first control.
  */
 export const SHEET_WIDTHS = Object.freeze([480, 520, 560, 640, 720, 760]);
+
+/** The one width off that list, asked for by `wide`. */
+export const WIDE_SHEET = 960;
 
 /** The panel's own width on the owner's list: itself, else the nearest, a tie going wider. */
 export function sheetWidth(width = 560) {
@@ -80,9 +86,9 @@ export default function Sheet(props) {
 
 function SheetFrame({
   label, title, eyebrow, sub, onClose, onEscape, footer, children, width: ownWidth = 560, testId = 'sheet',
-  initialFocus, returnFocusTo, phone: phoneProp, headerActions = null, size = 'fit', focusKey, alert = false,
+  initialFocus, returnFocusTo, phone: phoneProp, headerActions = null, size = 'fit', focusKey, alert = false, wide = false, describedBy,
 }) {
-  const width = sheetWidth(ownWidth);
+  const width = wide ? WIDE_SHEET : sheetWidth(ownWidth);
   const inherited = useLightboxPhone();
   const phone = phoneProp || inherited || 'full';
   const tall = size === 'tall';
@@ -154,6 +160,7 @@ function SheetFrame({
         role={alert ? 'alertdialog' : 'dialog'}
         aria-modal="true"
         {...named}
+        aria-describedby={describedBy}
         tabIndex={-1}
         data-testid={testId}
         data-width={width}
