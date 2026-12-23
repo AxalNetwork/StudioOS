@@ -227,15 +227,21 @@ export async function createBrief(env: Env, user: User, b: Body, see: SeeEvents,
   const c = columnsOf(event ? { title: event.title, ...b } : { ...b, title: b.title ?? null }, !!event, now);
   coherent(c as Partial<BriefRow>);
   const uid = crypto.randomUUID();
-  const cols = { uid, user_id: user.id, event_id: event?.id ?? null, ...c };
   try {
-    await env.DB.prepare(`INSERT INTO event_briefs (${Object.keys(cols).join(', ')}) VALUES (${Object.keys(cols).map(() => '?').join(', ')})`).bind(...Object.values(cols)).run();
+    await env.DB.prepare(`INSERT INTO event_briefs (uid, user_id, event_id, title, place, starts_at, ends_at, timezone, announced_for, date_source_kind, date_source_url, date_read_on, cancelled_at,
+        primary_question, secondary_1, secondary_2, access_confidence, access_reason, rights, rights_source, alternative, currency, options_json)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).bind(uid, user.id, event?.id ?? null, ...valuesOf({ ...EMPTY, ...c })).run();
   } catch (e) {
     if (event && /UNIQUE/i.test(String((e as Error)?.message ?? e))) throw no(409, 'brief_exists', 'You already have a brief for this event.');
     throw e;
   }
   return shapeBrief(await mine(env, user, uid), event, now);
 }
+
+/** Every column a member writes, in the order both statements name them. */
+const EMPTY = { options_json: '{}' };
+const valuesOf = (b: Record<string, unknown>) => (['title', 'place', 'starts_at', 'ends_at', 'timezone', 'announced_for', 'date_source_kind', 'date_source_url', 'date_read_on', 'cancelled_at',
+  'primary_question', 'secondary_1', 'secondary_2', 'access_confidence', 'access_reason', 'rights', 'rights_source', 'alternative', 'currency', 'options_json'] as const).map((k) => b[k] ?? null);
 
 const changed = () => no(409, 'brief_changed', 'This brief was changed since you opened it. Nothing was saved. Read it again.');
 export async function updateBrief(env: Env, user: User, uid: string, b: Body, see: SeeEvents, now: number) {
@@ -246,10 +252,12 @@ export async function updateBrief(env: Env, user: User, uid: string, b: Body, se
   // What was compared is part of the decision, so it stays as it was decided. The date can still move.
   if (row.choice && Object.keys(fields).some((k) => !(DATE_KEYS as readonly string[]).includes(k))) throw no(409, 'decision_recorded', 'The decision is recorded, so what it compared stays as it was.');
   const c = columnsOf(fields, row.event_id != null, now);
-  coherent({ ...row, ...c } as BriefRow);
-  const keys = Object.keys(c);
-  const r = await env.DB.prepare(`UPDATE event_briefs SET ${keys.map((k) => `${k} = ?, `).join('')}revision = revision + 1, updated_at = datetime('now') WHERE id = ? AND revision = ?`)
-    .bind(...keys.map((k) => c[k]), row.id, row.revision).run();
+  const next = { ...row, ...c };
+  coherent(next as BriefRow);
+  // Every column is written, over the one revision they were read at, so nothing saved in between is lost.
+  const r = await env.DB.prepare(`UPDATE event_briefs SET title = ?, place = ?, starts_at = ?, ends_at = ?, timezone = ?, announced_for = ?, date_source_kind = ?, date_source_url = ?, date_read_on = ?, cancelled_at = ?,
+      primary_question = ?, secondary_1 = ?, secondary_2 = ?, access_confidence = ?, access_reason = ?, rights = ?, rights_source = ?, alternative = ?, currency = ?, options_json = ?,
+      revision = revision + 1, updated_at = datetime('now') WHERE id = ? AND revision = ?`).bind(...valuesOf(next), row.id, row.revision).run();
   if (!r.meta.changes) throw changed();
   return readBrief(env, user, uid, see, now);
 }
@@ -310,7 +318,7 @@ export async function addNote(env: Env, user: User, briefUid: string, b: Body, n
   await env.DB.prepare(`INSERT INTO event_notes (uid, brief_id, user_id, kind, body, organisation, org_key, question, happened_at, timezone, permitted_how, permitted_for) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
     .bind(uid, brief.id, user.id, kind, kind === 'badge_scan' ? null : text(b.body, 'The note', 2000, true), org.name, org.key, question, at, zone(b.timezone, true),
       kind === 'next_step' ? text(b.permitted_how, 'How they agreed', 300, true) : null, kind === 'next_step' ? text(b.permitted_for, 'What they agreed to', 300, true) : null).run();
-  return shapeNote((await env.DB.prepare(`SELECT ${NOTE_COLUMNS} FROM event_notes WHERE uid = ?`).bind(uid).first<NoteRow>())!);
+  return shapeNote((await env.DB.prepare('SELECT ' + NOTE_COLUMNS + ' FROM event_notes WHERE uid = ?').bind(uid).first<NoteRow>())!);
 }
 const noteGone = () => no(404, 'note_not_found', 'That note is not one of yours.');
 export async function shareNote(env: Env, user: User, uid: string, b: Body) {
@@ -332,7 +340,7 @@ export async function deleteNote(env: Env, user: User, uid: string) {
 /** What this venture's team shared with each other. A note whose author left the team is not in it. */
 export async function sharedNotes(env: Env, user: User, projectId: number) {
   const project = await teamOf(env, user, projectId);
-  const rows = (await env.DB.prepare(`SELECT ${NOTE_COLUMNS.split(', ').map((c) => `n.${c}`).join(', ')}, n.user_id, u.name AS author FROM event_notes n JOIN users u ON u.id = n.user_id
+  const rows = (await env.DB.prepare(`SELECT n.uid, n.kind, n.body, n.organisation, n.happened_at, n.timezone, n.permitted_how, n.permitted_for, n.shared_at, n.user_id, u.name AS author FROM event_notes n JOIN users u ON u.id = n.user_id
       JOIN projects p ON p.id = n.shared_with_project_id WHERE n.shared_with_project_id = ? AND ((u.founder_id IS NOT NULL AND u.founder_id = p.founder_id)
         OR EXISTS (SELECT 1 FROM project_members m WHERE m.project_id = p.id AND m.user_id = u.id AND m.status = 'accepted' AND m.role <> 'advisor'))
       ORDER BY n.happened_at DESC, n.id DESC LIMIT 200`).bind(project).all<NoteRow & { user_id: number; author: string | null }>()).results;
@@ -367,11 +375,11 @@ export async function addFollowup(env: Env, user: User, briefUid: string, b: Bod
     if (/UNIQUE/i.test(String((e as Error)?.message ?? e))) throw no(409, 'followup_exists', `${org.name} already has a follow-up here. One organisation gets one reminder.`);
     throw e;
   }
-  return shapeFollow((await env.DB.prepare(`${FOLLOW} WHERE f.uid = ?`).bind(uid).first<FollowRow>())!, user.id);
+  return shapeFollow((await env.DB.prepare(FOLLOW + ' WHERE f.uid = ?').bind(uid).first<FollowRow>())!, user.id);
 }
 /** The author, or the owner while they are still on the team it was given to them in. */
 async function followFor(env: Env, user: User, uid: string) {
-  const f = uidOk(uid) ? await env.DB.prepare(`${FOLLOW} WHERE f.uid = ? AND (f.created_by = ? OR f.owner_user_id = ?)`).bind(uid, user.id, user.id).first<FollowRow>() : null;
+  const f = uidOk(uid) ? await env.DB.prepare(FOLLOW + ' WHERE f.uid = ? AND (f.created_by = ? OR f.owner_user_id = ?)').bind(uid, user.id, user.id).first<FollowRow>() : null;
   if (!f || (f.created_by !== user.id && !(f.team_project_id && await onTeam(env, user.id, f.team_project_id)))) throw no(404, 'followup_not_found', 'That follow-up is not one of yours.');
   return f;
 }
@@ -388,7 +396,7 @@ export async function closeFollowup(env: Env, user: User, uid: string, b: Body) 
 }
 /** Follow-ups given to this member by someone else on their team, without the brief they came from. */
 export async function assignedFollowups(env: Env, user: User) {
-  const rows = (await env.DB.prepare(`${FOLLOW} WHERE f.owner_user_id = ? AND f.created_by <> ? AND f.status <> 'merged' ORDER BY f.due_at, f.id LIMIT 200`).bind(user.id, user.id).all<FollowRow>()).results;
+  const rows = (await env.DB.prepare(FOLLOW + " WHERE f.owner_user_id = ? AND f.created_by <> ? AND f.status <> 'merged' ORDER BY f.due_at, f.id LIMIT 200").bind(user.id, user.id).all<FollowRow>()).results;
   const teams = new Map<number, boolean>();
   for (const p of new Set(rows.flatMap((r) => (r.team_project_id ? [r.team_project_id] : [])))) teams.set(p, await onTeam(env, user.id, p));
   return rows.filter((r) => r.team_project_id && teams.get(r.team_project_id)).map((r) => shapeFollow(r, user.id));
@@ -415,8 +423,8 @@ export async function mergeOrganisations(env: Env, user: User, briefUid: string,
 
 const parts = async (env: Env, b: BriefRow) => {
   const [n, f] = await Promise.all([
-    env.DB.prepare(`SELECT ${NOTE_COLUMNS} FROM event_notes WHERE brief_id = ? ORDER BY happened_at, id LIMIT 500`).bind(b.id).all<NoteRow>(),
-    env.DB.prepare(`${FOLLOW} WHERE f.brief_id = ? ORDER BY f.due_at, f.id LIMIT 500`).bind(b.id).all<FollowRow>(),
+    env.DB.prepare('SELECT ' + NOTE_COLUMNS + ' FROM event_notes WHERE brief_id = ? ORDER BY happened_at, id LIMIT 500').bind(b.id).all<NoteRow>(),
+    env.DB.prepare(FOLLOW + ' WHERE f.brief_id = ? ORDER BY f.due_at, f.id LIMIT 500').bind(b.id).all<FollowRow>(),
   ]);
   return { notes: n.results, follow: f.results };
 };
