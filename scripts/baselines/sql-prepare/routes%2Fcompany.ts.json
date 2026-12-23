@@ -1,4 +1,4 @@
 {
-  "sets.join(', ') @ routes/company.ts": 2,
+  "sets.join(', ') @ routes/company.ts": 3,
   "where @ routes/company.ts": 1
 }

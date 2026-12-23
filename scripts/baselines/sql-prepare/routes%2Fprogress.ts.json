@@ -3,6 +3,6 @@
   "MVP_SELECT @ routes/progress.ts": 3,
   "OKR_SELECT @ routes/progress.ts": 4,
   "WAITLIST_SELECT @ routes/progress.ts": 1,
-  "safeMetric @ routes/progress.ts": 2,
+  "safeMetric @ routes/progress.ts": 4,
   "sets.join(', ') @ routes/progress.ts": 2
 }

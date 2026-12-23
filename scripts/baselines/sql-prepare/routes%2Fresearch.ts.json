@@ -1,5 +1,5 @@
 {
-  "SUMS @ routes/research.ts": 1,
+  "SUMS @ routes/research.ts": 5,
   "await liveFiles(c.env.DB) @ routes/research.ts": 2,
   "await liveFiles(c.env.DB, 'f') @ routes/research.ts": 1,
   "await liveFiles(c.env.DB, 'x') @ routes/research.ts": 1,

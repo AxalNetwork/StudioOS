@@ -39,7 +39,7 @@ import { termsCleared } from './ai/modelTerms';
 import { isUnavailable, markUnavailable, meansUnavailable } from './ai/availability';
 import { catalogueSwitchesFor, modelsOffFor } from './featureFlags';
 import { runLicenceUid, stampUsageLicence } from './aiLicenceAttribution';
-import { costMicro, unitPrice } from './ai/pricing';
+import { costMicro, pricingVersion, unitPrice } from './ai/pricing';
 import * as guard from './ai/guard';
 import { resolveRail, resolveRailChain, resolveRailOption, rowOffers } from './ai/railMatrix';
 import { MODEL_CONNECTIONS, MODULE_ROUTES, type ModuleTask } from './ai/moduleConnections';
@@ -51,6 +51,7 @@ import { RAIL_KIND_JOBS, jobStep } from './ai/modelUseCases';
 import { runSchemaBootstrap } from '../util/schemaBootstrap';
 import { inferenceBinding } from './ai/inferenceStub';
 import { contractProblems, usageContract } from './aiUsageContract';
+import { admissionOn, admitAi, inputDigest, markAttempted, markUnknown, releaseAdmission, returnAdmission, settleAdmission } from './aiAdmission';
 
 // ---------------------------------------------------------------------------
 // Types
@@ -194,7 +195,12 @@ export type RefusalReason =
   // hold. The model is not called again, no usage row is written and nothing
   // more is charged; `replayedStatus` is that hold's status. The caller decides
   // what the earlier attempt left (`agentRun`: its proposal, or `step_lost`).
-  | 'step_replayed';
+  | 'step_replayed'
+  // D10617 (#10617), only while `AI_ADMISSION` is on: no room for this run now (`retryAfterSec` says when to ask
+  // again), or its operation id came back asking for something else. No model is called and nothing is charged.
+  | 'capacity_deferred'
+  | 'capacity_refused'
+  | 'intent_changed';
 
 /**
  * D765 (#2090) — where a member's run was asked from: the rail's page (D768's
@@ -501,6 +507,8 @@ export interface RunResult {
   // it produced can name its run. Set on an answered run; null when the row
   // could not be written; absent on a refusal and on a stream, which records later.
   usageLogId?: number | null;
+  // D10617: on `capacity_deferred`, how long to wait before asking again.
+  retryAfterSec?: number;
   // #3846: on `step_replayed`, the status of the hold the key already took.
   replayedStatus?: string;
 }
@@ -2506,6 +2514,38 @@ export async function run(env: Env, input: RunOptions): Promise<RunResult> {
   // D1540 (#3791): a pinned quote caps the hold and every settlement of it.
   const pin = Number.isSafeInteger(opts.pinMicrousd) && opts.pinMicrousd! >= 0 ? opts.pinMicrousd! : null;
   const pinned = (micro: number) => (pin == null ? micro : Math.min(micro, pin));
+  // D10617: the run's one capacity reservation, asked for before the member's hold. Off, `admitted` stays null and the
+  // path below is the one it always was; on, the member's own hold is still taken and still decides on its own.
+  let admitted: string | null = null;
+  let providerAttempts: AttemptRecord[] = [];
+  if (admissionOn(env)) {
+    const none = (): UsageMeta => ({ task: opts.task, model: primaryModel, latency_ms: 0, prompt_tokens: 0, completion_tokens: 0, est_cost_usd: 0, fallback_used: false, cached: false, safety_score: null });
+    const operationId = `u${opts.userId}:${opts.idempotencyKey ?? crypto.randomUUID()}`;
+    let units: number | null = null;
+    try { units = holdQuoteMicro(opts, route, [primaryModel, ...fallbacks], guardOn, guardInput, 1); } catch { /* not priced: refused below as such */ }
+    const { audio, messages, images, rerank, translate, speak, draw, specialist } = opts;
+    const pcm = (specialist as { pcm16?: unknown } | undefined)?.pcm16;
+    const a = await admitAi(env, {
+      operationId, units, waits: !!opts.idempotencyKey, rateRevision: pricingVersion(env), tenant: opts.userId > 0 ? `user:${opts.userId}` : 'system', workload: opts.task,
+      digest: await inputDigest(operationId, [
+        [opts.task, primaryModel, fallbacks, opts.systemPrompt, opts.text, opts.maxTokens, opts.temperature, opts.topic, opts.contentHash, opts.language, opts.audioMinutes],
+        messages, images, rerank, translate, speak, draw, specialist && { ...specialist, pcm16: undefined }, pcm ?? null, audio ?? null,
+      ]),
+    });
+    if (!a.ok) {
+      const refusal: RefusalReason = a.kind === 'defer' ? 'capacity_deferred' : a.reason === 'intent_changed' ? 'intent_changed' : a.reason === 'rates_missing' ? 'model_unpriced' : 'capacity_refused';
+      await recordUsage(env, opts, none(), refusal);
+      return { ok: false, refusal, usage: none(), ...(a.kind === 'defer' ? { retryAfterSec: a.retryAfterSec } : {}),
+        error: a.kind === 'defer' ? 'AI is busy right now. Try again shortly.' : a.reason === 'intent_changed' ? 'This step was sent again with a different request, so it was not run.' : 'AI is not available for this right now. Nothing was charged.' };
+    }
+    if (a.replayed && (a.status !== 'held' || opts.userId <= 0)) {
+      return { ok: false, refusal: 'step_replayed', error: 'This step already ran. Nothing was run again.', usage: none(),
+        replayedStatus: a.status === 'settled' ? 'settled' : a.status === 'released' ? 'refunded' : 'pending' };
+    }
+    admitted = operationId;
+  }
+  /** D10617: the member's hold said no after room was taken: the room goes back, and the operation may ask again. */
+  const giveBack = async () => { if (admitted) { try { await returnAdmission(env, admitted); } catch { /* it lapses by itself */ } } };
   // D762: what this run is settled at over its cost, from the member's licence.
   // Cost (est_cost_usd, the KV buckets, the organisation cap) stays cost.
   let multiplier = 1;
@@ -2514,6 +2554,7 @@ export async function run(env: Env, input: RunOptions): Promise<RunResult> {
     if (opts.parentHold.userId !== opts.userId) {
       const usage:UsageMeta={task:opts.task,model:primaryModel,latency_ms:0,prompt_tokens:0,completion_tokens:0,est_cost_usd:0,fallback_used:false,cached:false,safety_score:null};
       await recordUsage(env, opts, usage, 'misconfigured');
+      await giveBack();
       return {ok:false,refusal:'misconfigured',error:'Unreadable: this step is not under its own run\'s hold.',usage};
     }
     multiplier = await aiBudget.memberChargeMultiplier(env, opts.userId);
@@ -2528,6 +2569,7 @@ export async function run(env: Env, input: RunOptions): Promise<RunResult> {
       if (!held.ok) {
         const usage:UsageMeta={task:opts.task,model:primaryModel,latency_ms:0,prompt_tokens:0,completion_tokens:0,est_cost_usd:0,fallback_used:false,cached:false,safety_score:null};
         await recordUsage(env, opts, usage, held.refusal);
+        await giveBack();
         return {ok:false,refusal:held.refusal,error:budgetRefusalMessage(held.refusal,held.refusal==='spend_limit'?held:null),usage};
       }
       // #3846: this key's hold was taken before. Run nothing, write no row, charge nothing more.
@@ -2539,7 +2581,21 @@ export async function run(env: Env, input: RunOptions): Promise<RunResult> {
     } catch {
       const usage:UsageMeta={task:opts.task,model:primaryModel,latency_ms:0,prompt_tokens:0,completion_tokens:0,est_cost_usd:0,fallback_used:false,cached:false,safety_score:null};
       await recordUsage(env, opts, usage, 'misconfigured');
+      await giveBack();
       return {ok:false,refusal:'misconfigured',error:'Unreadable: your AI allowance and top-up balance could not be checked.',usage};
+    }
+  }
+
+  // D10617: from here a provider may be called, so the reservation can no longer be cancelled. If it lapsed meanwhile,
+  // nothing is called and the member's hold goes back.
+  if (admitted) {
+    let begun = false;
+    try { begun = await markAttempted(env, admitted, reservation?.uid ?? null); } catch { /* unreadable: not begun */ }
+    if (!begun) {
+      if (reservation && !opts.parentHold) { try { await aiBudget.settleAiReservation(env, reservation, 0, true); } catch { /* it expires in five minutes */ } }
+      const usage: UsageMeta = { task: opts.task, model: primaryModel, latency_ms: 0, prompt_tokens: 0, completion_tokens: 0, est_cost_usd: 0, fallback_used: false, cached: false, safety_score: null };
+      await recordUsage(env, opts, usage, 'capacity_refused');
+      return { ok: false, refusal: 'capacity_refused', error: 'AI is not available for this right now. Nothing was charged.', usage };
     }
   }
 
@@ -2561,6 +2617,17 @@ export async function run(env: Env, input: RunOptions): Promise<RunResult> {
    * False when the settlement could not be written.
    */
   const settleHold = async (micro: number, usd: number, answered: boolean): Promise<boolean> => {
+    // D10617: close the reservation at the run's cost. A timeout or a dropped call may still have run, so it waits for
+    // reconciliation; a write that fails leaves it to lapse there. Neither changes what the member is charged.
+    if (admitted) {
+      const used = aiBudget.usdToMicro(usd);
+      const unknown = !answered && providerAttempts.some((x) => x.called && !x.ok && (x.status === 504 || x.status === 500 || x.status == null));
+      try {
+        if (unknown) await markUnknown(env, admitted);
+        else if (answered || used > 0) await settleAdmission(env, admitted, used);
+        else await releaseAdmission(env, admitted);
+      } catch { console.warn('[ai-admission] not closed'); }
+    }
     // D1540: never more than the pinned quote, whatever the run cost at today's prices.
     micro = pinned(micro);
     // D1502: a step under a parent hold settles nothing; its row records the charge and the run settles the parent.
@@ -2658,6 +2725,7 @@ export async function run(env: Env, input: RunOptions): Promise<RunResult> {
   // longer take onboarding down. Non-gateway tasks are unaffected (the first
   // call is already un-gatewayed, so no extra call is made).
   const attempts: AttemptRecord[] = [];
+  providerAttempts = attempts;
   const record = (model: string, r: ProviderResult, called = true): ProviderResult => {
     attempts.push({
       model, ok: r.ok, called,
