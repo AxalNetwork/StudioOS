@@ -28,6 +28,7 @@
  *   node --experimental-strip-types --no-warnings --import ./cloudflare-worker/test/_ts-loader.mjs \
  *     frontend/tests/qualification/server.ts       (from the repo root)
  */
+import { execFileSync } from 'node:child_process';
 import { createServer } from 'node:http';
 import { fileURLToPath } from 'node:url';
 import { existsSync, readFileSync, statSync } from 'node:fs';
@@ -36,6 +37,7 @@ import worker from '../../../cloudflare-worker/src/index.ts';
 import {
   BRANCHES, HQ, branchWorld, hqWorld, provisionTerritory, tokenFor, type World,
 } from '../../../cloudflare-worker/test/_role_qualification_8688.ts';
+import { buildIds, fixtureId } from '../../../scripts/lib/roleQualification.mjs';
 import { reportPrivateError } from '../../../cloudflare-worker/src/util/errorPrivacy.ts';
 
 const ROOT = resolve(fileURLToPath(new URL('../../../', import.meta.url)));
@@ -47,6 +49,13 @@ if (!existsSync(join(DOCS, 'index.html'))) {
   console.error('[qualification] docs/index.html is missing: run `npm run build` at the repo root first.');
   process.exit(1);
 }
+
+/** The commit, source trees and fixture this server runs, in `role-matrix.mjs`'s own ids, read once at the start. */
+const build = buildIds((args: string[]) => execFileSync('git', args, { cwd: ROOT, encoding: 'utf8' }));
+const IDENTITY = {
+  commit: build.commit, app: build.app, worker: build.worker,
+  fixture: fixtureId(readFileSync(join(ROOT, 'cloudflare-worker/test/_role_qualification_8688.ts'), 'utf8')),
+};
 
 /** Every outside request the Worker attempts is refused and counted. */
 let outside = 0;
@@ -91,6 +100,8 @@ async function manifest() {
       pending: await session(HQ_DEPLOYMENT, HQ.pending),
     },
     outside_requests: outside,
+    // What this server is running (D10244); the spec writes it into the 390 px file.
+    identity: IDENTITY,
   };
 }
 

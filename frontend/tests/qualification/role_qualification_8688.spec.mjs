@@ -35,8 +35,10 @@ test.describe.configure({ mode: 'default' });
 
 let m = null;
 
-test.beforeAll(async ({ request }) => {
+test.beforeAll(async ({ request, browser }) => {
   m = await (await request.get('/__qualification/manifest')).json();
+  // What produced this file (D10244): `role-matrix.mjs --strict` refuses a run of another commit or fixture.
+  merge({ ...m.identity, browser: `${browser.browserType().name()} ${browser.version()}` });
 });
 
 /**
@@ -45,11 +47,14 @@ test.beforeAll(async ({ request }) => {
  * the config deletes the file once, when a run starts.
  */
 function record(id, result) {
+  merge({ [id]: isPublishable(result.evidence) ? result : { result: result.result, evidence: 'evidence withheld: it carried an address, a link or a token-like value' } });
+}
+
+function merge(entries) {
   let all = {};
   try { all = JSON.parse(readFileSync(OUT, 'utf8')); } catch { all = {}; }
-  all[id] = isPublishable(result.evidence) ? result : { result: result.result, evidence: 'evidence withheld: it carried an address, a link or a token-like value' };
   mkdirSync(dirname(OUT), { recursive: true });
-  writeFileSync(OUT, JSON.stringify(all, null, 2) + '\n');
+  writeFileSync(OUT, JSON.stringify({ ...all, ...entries }, null, 2) + '\n');
 }
 
 /** Signs the page in as `role` on its deployment, keeps the cookie banner decided, and aborts anything off 127.0.0.1. */
@@ -116,6 +121,8 @@ function row(id, title, fn) {
     const outsideBefore = Number((await (await request.get('/__qualification/manifest')).json()).outside_requests);
     let result;
     reached = 'start';
+    // Failed until it finishes (D10244): a row whose browser or worker dies must not read as one that never ran.
+    record(id, { result: 'fail', evidence: 'failed: the row started and did not finish' });
     try {
       result = { result: 'pass', evidence: await fn(page) };
     } catch (e) {
@@ -199,16 +206,22 @@ row('founder', 'Founder · venture A · an evidence-linked feature at 390 px', a
   // Resume it: the row opens the feature, whose actions carry the next step.
   await page.getByText(title).first().click();
   await check('next_action', 'the feature does not open with its evidence', () => expect(page.getByText(/Answers Month-end reconciliation takes days/).filter({ visible: true }).first()).toBeVisible());
-  const mustHave = page.getByRole('button', { name: /Mark as must-have/ }).first();
-  const box = await reachable(mustHave, 'next_action', 'Mark as must-have');
+  const mustHave = page.getByRole('button', { name: 'Make it a must-have' }).first();
+  const box = await reachable(mustHave, 'next_action', 'Make it a must-have');
   await fits(page, 'next_action', 'the feature');
   await mustHave.click();
+  // The action opens its own page (D8775), which carries the feature's links; the founder confirms there.
+  await check('next_action', 'the must-have page does not open for the feature', () => expect(page.getByRole('heading', { level: 1, name: `Make ${title} a must-have` })).toBeVisible());
+  await fits(page, 'next_action', 'the must-have page');
+  const confirmMust = page.getByRole('button', { name: 'Make it a must-have' }).last();
+  await reachable(confirmMust, 'next_action', 'the confirmation\'s Make it a must-have');
+  await confirmMust.click();
   // The feature's "Appears in" names the MVP with Must-have once the tap is stored; a reload reads it back.
   const onMvp = page.getByRole('button', { name: /Prototype \/ MVP\s*Must-have/ });
   await check('next_action', 'the tap did not mark the feature a must-have', () => expect(onMvp).toBeVisible());
   await page.reload();
   await check('next_action', 'after a reload the feature is not a must-have', () => expect(onMvp).toBeVisible());
-  return `Solution design opens empty; the evidence-linked feature is listed with its pain theme before and after a reload; the feature opens and Mark as must-have (${Math.round(box.height)} px tall) fits the width and is recorded; no sideways scroll`;
+  return `Solution design opens empty; the evidence-linked feature is listed with its pain theme before and after a reload; the feature opens and Make it a must-have (${Math.round(box.height)} px tall) fits the width and is recorded; no sideways scroll`;
 });
 
 row('investor', 'Investor A · screen a deal; LP position apart from the managed fund at 390 px', async (page) => {
@@ -237,7 +250,10 @@ row('investor', 'Investor A · screen a deal; LP position apart from the managed
   await check('reload', 'Funds does not say it is the GP back office', () => expect(page.getByText('Run my fund').filter({ visible: true }).first()).toBeVisible());
   await fits(page, 'reload', 'Funds');
   await page.goto('/lp-portal');
-  await check('reload', 'the LP workspace does not show the LP commitment', () => expect(page.getByText(/You are a committed LP/).filter({ visible: true }).first()).toBeVisible());
+  // The register's own rows: the LP's fund by name, its committed amount, and nothing of the managed fund.
+  const commitment = page.getByRole('region', { name: 'My commitment' }).first();
+  await check('reload', 'the LP workspace does not show the LP commitment', () => expect(commitment.getByText('My commitment · Qualification Fund I (synthetic)')).toBeVisible());
+  await check('reload', 'the LP workspace does not show the committed amount', () => expect(commitment.getByText('$25,000.00').first()).toBeVisible());
   await check('reload', 'the LP workspace shows the managed fund', () => expect(page.getByText('Investor A Managed Fund (synthetic)')).toHaveCount(0));
   await fits(page, 'reload', 'the LP workspace');
 
@@ -375,14 +391,14 @@ row('partner', 'Operating Partner A · qualify a fictional opportunity at 390 px
 row('pending', 'Pending review (control) at 390 px', async (page) => {
   await signIn(page, 'pending');
   await page.goto('/');
-  await check('start', 'the member does not land on its Exploring state', () => expect(page.getByText(/reviewing your profile/).filter({ visible: true }).first()).toBeVisible());
+  await check('start', 'the member does not land on its Exploring state', () => expect(page.getByText(/the Axal team reviews your profile/).filter({ visible: true }).first()).toBeVisible());
   await fits(page, 'start', 'Exploring');
   // A role surface is not reachable before activation: each sends the member back to its Exploring state.
   for (const path of ['/deals', '/pipeline/leads', `/build/solution-design?project=${m.ids.project.A}`]) {
     await page.goto(path);
     await check('next_action', 'a role surface opened for a pending member', () => expect(page).toHaveURL(/\/exploring$/));
   }
-  await check('next_action', 'the Exploring state is not shown after a role surface', () => expect(page.getByText(/reviewing your profile/).filter({ visible: true }).first()).toBeVisible());
+  await check('next_action', 'the Exploring state is not shown after a role surface', () => expect(page.getByText(/the Axal team reviews your profile/).filter({ visible: true }).first()).toBeVisible());
   await fits(page, 'next_action', 'Exploring');
   return 'the member lands on Exploring (team reviewing the profile); Deal flow, Pipeline and Build each return it to Exploring before it chooses a licence (the API run covers its draft under review and its activation); no sideways scroll';
 });

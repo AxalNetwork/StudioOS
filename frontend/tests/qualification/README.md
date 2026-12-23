@@ -11,7 +11,7 @@ browser; this pass fills that matrix's **390 px** column.
 | --- | --- |
 | `playwright.config.mjs` | One worker, no retries, a 390 × 844 viewport, UTC, reduced motion; starts `server.ts` fresh every run and clears the result file once |
 | `server.ts` | The built `docs/` and the real Worker twice: HQ (the qualification's HQ world, `hqWorld()`) and branch `qa8688a` (its own database, HQ's pushed copy of the draft `XQ` licence, the principal and one local applicant). Same fixtures, guard and synthetic domain as the API run; every outside request refused and counted |
-| `role_qualification_8688.spec.mjs` | One test per row. Start, draft, reload and next action on the role's own screens; nothing scrolls sideways; each next-action control is visible, enabled and fits 390 px. Writes `{ "<row id>": { result, evidence } }`, the `--phone` format |
+| `role_qualification_8688.spec.mjs` | One test per row. Start, draft, reload and next action on the role's own screens; nothing scrolls sideways; each next-action control is visible, enabled and fits 390 px. Writes `{ "<row id>": { result, evidence } }`, the `--phone` format, with the `commit`, `app`, `worker`, `fixture` and `browser` that produced it (D10244) |
 
 ## Run it
 
@@ -19,6 +19,7 @@ browser; this pass fills that matrix's **390 px** column.
 npm run build                                   # repo root: the pass serves docs/
 cd frontend && npx playwright test -c tests/qualification/playwright.config.mjs
 cd .. && node scripts/qualification/role-matrix.mjs --phone frontend/tests/qualification/test-results/role-phone-390.json
+# add --strict for the acceptance verdict
 ```
 
 `PW_CHROMIUM_PATH` points Playwright at a Chromium it did not download.
@@ -32,6 +33,9 @@ config's header), so it runs where someone runs it.
   server's guard refuses a database holding any other account. Nothing leaves
   127.0.0.1, and a row whose screens made the Worker attempt an outside
   request fails.
+- **A row is failed until it finishes** (D10244). It is recorded as failed when
+  it starts and as passed only at its end, so a browser that dies mid-row never
+  leaves a row that reads as not run.
 - **Evidence is publishable.** A failing row names the step and the check that
   failed, never a selector message, address, link or token.
 - **Drafts are saved where the screen offers it.** The Operating Partner's
