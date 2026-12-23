@@ -14,7 +14,7 @@ starting ads.
 | `DistributionParts.jsx` | Cards, KPI, source chips, dot pills, Not recorded, a wrapper over AskProposal, notes, tables, progress, hold lines and loading/coming-soon states. These components make no reads or writes. |
 | `OverviewTab.jsx` | D4485: six KPI cards, campaign cards, ISO week, real connection status and writer-scoped update-ask replies, then the channel summary. The DS1 layout only (D6106). |
 | `ChannelSummary.jsx` | D6106: GR-07's channel table on the Overview, from the Distribution module read, with its own loading, refused, unreadable and empty states. |
-| `ChannelSources.jsx` | D6106: the parts DS13 sends to Channels: the at-a-glance chart, From Mercury, From Facebook, From TikTok and Published from here. A new "From …" part is one entry in `PARTS` here and one in `PART_TABS`. |
+| `ChannelSources.jsx` | D6106: the parts DS13 sends to Channels: the at-a-glance chart, From Mercury, From Facebook, From X, From TikTok and Published from here. A new "From …" part is one entry in `PARTS` here and one in `PART_TABS`. |
 | `distributionAnchors.js` | D6106: the tab each `#from-…` anchor lives on, the Overview's redirect for an old link, and landing on the part once it is drawn. |
 | `overviewModel.js` | D4485: pure null-safe figures, source labels, campaign results and budget/week formatting. |
 | `overview.css` | D4485: DS1 six-column/two-column desktop layout, responsive phone cards and scrolling week. |

@@ -15,6 +15,7 @@ import { useLocation } from 'react-router-dom';
 export const PART_TABS = Object.freeze({
   'from-mercury': 'channels',
   'from-facebook': 'channels',
+  'from-x': 'channels',
   'from-tiktok': 'channels',
   'from-beehiiv': 'newsletter',
   'from-notion': 'calendar',

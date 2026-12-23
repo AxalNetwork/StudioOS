@@ -47,7 +47,7 @@ const MODULE = {
   ] },
   parts: {
     from_mercury: { state: 'not_recorded', reason: NONE, can_sync: true },
-    from_facebook: { state: 'not_recorded', reason: NONE }, from_tiktok: { state: 'not_recorded', reason: NONE }, from_beehiiv: { state: 'not_recorded', reason: NONE },
+    from_facebook: { state: 'not_recorded', reason: NONE }, from_tiktok: { state: 'not_recorded', reason: NONE }, from_x: { state: 'not_recorded', reason: NONE }, from_beehiiv: { state: 'not_recorded', reason: NONE },
     publish: { state: 'ok', module: 'distribution', can_publish: true, recent: [{ uid: 'p1', provider_key: 'linkedin', destination: 'Fixture page', status: 'sent', sent_at: '2026-12-01T09:00:00Z' }] },
   },
 };
@@ -114,7 +114,7 @@ const address = (tab) => `/grow/distribution${tab === 'overview' ? '' : `/${tab}
 
 /** Every part of the old body, by what it draws, and the one tab that holds it now. */
 const HOMES = {
-  'cycle-part-mercury-distribution': 'channels', 'cycle-part-facebook-distribution': 'channels', 'cycle-part-tiktok-distribution': 'channels',
+  'cycle-part-mercury-distribution': 'channels', 'cycle-part-facebook-distribution': 'channels', 'cycle-part-x-distribution': 'channels', 'cycle-part-tiktok-distribution': 'channels',
   'channels-glance': 'channels', 'published-from-here': 'channels',
   'cycle-part-beehiiv-distribution': 'newsletter', 'cycle-part-notion': 'calendar',
   'sequence-needs-you': 'campaigns', 'overview-channel-summary': 'overview',
@@ -152,7 +152,7 @@ test('the old tool doors are the Channels doors: the same addresses, so none is 
 });
 
 test('an old address on the Overview is replaced by the part’s tab, once, with its search and hash, and Back leaves', async () => {
-  assert.deepEqual(Object.keys(PART_TABS).sort(), ['from-beehiiv', 'from-facebook', 'from-mercury', 'from-notion', 'from-tiktok']);
+  assert.deepEqual(Object.keys(PART_TABS).sort(), ['from-beehiiv', 'from-facebook', 'from-mercury', 'from-notion', 'from-tiktok', 'from-x']);
   for (const [part, tab] of Object.entries(PART_TABS)) {
     const m = await mount(`/grow/distribution?project_id=7&utm=x#${part}`, { entries: ['/elsewhere'] });
     try {
@@ -242,9 +242,9 @@ test('GR-07 tells loading, refused, unreadable and empty apart', () => {
 test('on Channels, a module read that waits, is refused or fails keeps every anchor and claims nothing', () => {
   for (const [status, said] of [['loading', /Loading From Mercury/], ['refused', /Fixture refusal/], ['unreadable', /From Mercury could not be read/]]) {
     const out = markup(h(ChannelSources, { projectId: 7, status, message: 'Fixture refusal.' }));
-    for (const id of ['from-mercury', 'from-facebook', 'from-tiktok']) assert.equal(out.split(`id="${id}"`).length, 2, `${id} while ${status}`);
+    for (const id of ['from-mercury', 'from-facebook', 'from-x', 'from-tiktok']) assert.equal(out.split(`id="${id}"`).length, 2, `${id} while ${status}`);
     assert.match(words(out), said);
-    if (status === 'refused') assert.equal(words(out).split('Fixture refusal').length, 5, 'the chart and each of the three parts say why');
+    if (status === 'refused') assert.equal(words(out).split('Fixture refusal').length, 6, 'the chart and each of the four parts say why');
     assert.doesNotMatch(words(out), /\$0|\b0\b/);
   }
   const ready = markup(h(ChannelSources, { projectId: 7, status: 'ready', module: { card: { state: 'empty', reason: 'No channels yet.', next: { text: 'Add channel', href: '/grow/distribution?project_id=7&add=1' } } } }));

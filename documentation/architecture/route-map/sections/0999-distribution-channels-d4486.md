@@ -10,6 +10,6 @@ private grants for their caller only and never mutate them. Confirmation
 routes to `/email` or `/account/connectors` and its provider settings.
 The three doors stay `/grow/launch`, `/build/brand`, `/comarketing`.
 Below them, D6106 (#6106) draws `ChannelSources.jsx` from the Distribution module
-read: the at-a-glance chart, From Mercury, From Facebook, From TikTok and
+read: the at-a-glance chart, From Mercury, From Facebook, From X, From TikTok and
 Published from here. `/grow/distribution/new` opens Add channel over this tab.
 Unsupported providers show a disabled Connect control and a reason.

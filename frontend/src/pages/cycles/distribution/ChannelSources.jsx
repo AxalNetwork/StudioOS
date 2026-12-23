@@ -1,7 +1,7 @@
 /**
  * D6106 (#6106): the parts of the old Overview body that DS13 sends to Channels, under DS2's own blocks and over the
- * Distribution module read: the at-a-glance chart, From Mercury, From Facebook, From TikTok, and what was published
- * from here. This read is not the channel table's, so either can fail and the other still draws.
+ * Distribution module read: the at-a-glance chart, From Mercury, From Facebook, From X, From TikTok, and what was
+ * published from here. This read is not the channel table's, so either can fail and the other still draws.
  */
 import React from 'react';
 import { DataState } from '../../../ui/Honesty.jsx';
@@ -9,6 +9,7 @@ import { CardBody } from '../CycleOverview';
 import GrowFromFacebook from '../GrowFromFacebook.jsx';
 import GrowFromMercury from '../GrowFromMercury.jsx';
 import GrowFromTiktok from '../GrowFromTiktok.jsx';
+import GrowFromX from '../GrowFromX.jsx';
 import { PublishedFromHere } from '../publish/PublishEntry.jsx';
 import { Card } from './DistributionParts.jsx';
 import './overview.css';
@@ -18,6 +19,7 @@ import { useLandOnPart } from './distributionAnchors.js';
 const PARTS = [
   ['from-mercury', 'From Mercury', 'from_mercury', GrowFromMercury],
   ['from-facebook', 'From Facebook', 'from_facebook', GrowFromFacebook],
+  ['from-x', 'From X', 'from_x', GrowFromX],
   ['from-tiktok', 'From TikTok', 'from_tiktok', GrowFromTiktok],
 ];
 
