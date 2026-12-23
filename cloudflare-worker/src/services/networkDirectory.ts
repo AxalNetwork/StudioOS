@@ -196,8 +196,21 @@ const LINKS_SQL = {
 } as const;
 
 /**
+ * What a followed reference was before its reviewed merge (D9071 part 6): the date of its own merge, and its name
+ * only when members could read that name before the merge.
+ */
+async function mergedFrom(env: Env, uid: string) {
+  const m = await env.DB.prepare(
+    `SELECT date(m.created_at) AS merged_on, CASE WHEN m.from_publication_status = 'published' THEN e.display_name END AS name
+       FROM network_directory_merges m JOIN network_directory_entries e ON e.uid = m.from_uid WHERE m.from_uid = ?`,
+  ).bind(uid).first<{ merged_on: string | null; name: string | null }>();
+  return m ? { uid, name: m.name ?? null, merged_on: m.merged_on ?? null } : null;
+}
+
+/**
  * One published entry with its sourced associations; an association to a hidden entry is left out. A merged-away
- * uid answers its canonical entry with `redirected_from`, and only while that entry is visible (D7674 part 3).
+ * uid answers its canonical entry with `redirected_from` and `merged_from`, and only while that entry is visible
+ * (D7674 part 3, D9071 part 6).
  */
 export async function readEntry(env: Env, requested: string) {
   const uid = await canonicalUid(env, requested);
@@ -239,7 +252,12 @@ export async function readEntry(env: Env, requested: string) {
     : [];
   const aliasKeys = new Set<string>();
   const aliases = aliasRows.filter(a => !aliasKeys.has(a.alias_key) && !!aliasKeys.add(a.alias_key)).map(a => a.alias);
-  return { entry, affiliations, aliases, redirected_from: uid === requested ? null : requested };
+  const redirected = uid !== requested;
+  return {
+    entry, affiliations, aliases,
+    redirected_from: redirected ? requested : null,
+    merged_from: redirected ? await mergedFrom(env, requested) : null,
+  };
 }
 
 /* ---------------------------------------------------------------- the member's private overlay */

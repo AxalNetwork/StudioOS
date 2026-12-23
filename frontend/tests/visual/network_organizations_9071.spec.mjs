@@ -3,8 +3,9 @@
  * dark, over the built app with the directory reads answered from fixtures. Each run checks the page never
  * scrolls sideways, the directory shows the Worker's total and its distinct-person counts (an organization the
  * counts leave out is never 0), and an organization opens on its people with Request introduction as a link
- * naming it. It writes one screenshot per case to the test's output folder (no baseline: evidence, not a pixel
- * comparison). The merge and redirect states are not built (they wait on #7674), so they are not drawn here.
+ * naming it. An old link to a merged-away organization opens the canonical address under a banner with the old name
+ * and merge date, or the date alone when the old record was not published; a direct visit shows none (D9071 part 6).
+ * It writes one screenshot per case to the test's output folder (no baseline: evidence, not a pixel comparison).
  *
  *   cd frontend && npx playwright test -c tests/visual/playwright.config.mjs network_organizations_9071
  */
@@ -26,6 +27,12 @@ const ENTRY = {
   ],
 };
 
+// Old references: one whose record members could read before the merge, one they could not.
+const MERGED = {
+  'org-old': { uid: 'org-old', name: 'Old Example Partners', merged_on: '2026-10-02' },
+  'org-staged': { uid: 'org-staged', name: null, merged_on: '2026-10-03' },
+};
+
 async function open(page, request, { width, dark }) {
   await prepare(page, request);
   await page.setViewportSize({ width, height: 900 });
@@ -33,6 +40,9 @@ async function open(page, request, { width, dark }) {
   await page.route(/\/api\/network\/directory\/organizations\/people-counts/, (route) => route.fulfill({ status: 200, json: COUNTS }));
   await page.route(/\/api\/network\/directory\/entries\/org-1\/overlay/, (route) => route.fulfill({ status: 200, json: { overlay: null } }));
   await page.route(/\/api\/network\/directory\/entries\/org-1(\?|$)/, (route) => route.fulfill({ status: 200, json: ENTRY }));
+  for (const [uid, merged_from] of Object.entries(MERGED)) {
+    await page.route(new RegExp(`/api/network/directory/entries/${uid}(\\?|$)`), (route) => route.fulfill({ status: 200, json: { ...ENTRY, redirected_from: uid, merged_from } }));
+  }
   await page.route(/\/api\/network\/directory\/entries(\?|$)/, (route) => route.fulfill({ status: 200, json: { entries: ORGS, total: 1284, next_cursor: null } }));
 }
 
@@ -60,8 +70,25 @@ for (const width of [1440, 390]) {
       if (dark) await expect(page.locator('html')).toHaveClass(/dark/);
       await expect(page.getByText(/3 people · 1 current · 1 former · 1 status not recorded/).first()).toBeVisible();
       await expect(page.getByRole('link', { name: 'Request introduction' })).toHaveAttribute('href', '/network/introductions/requests/new?org=org-1');
+      await expect(page.locator('[data-org-merged-from]')).toHaveCount(0);
       expect(await fits(page)).toBe(true);
       await page.screenshot({ path: testInfo.outputPath(`org-detail-${tag}.png`), fullPage: true });
+    });
+
+    test(`an old link to a merged organization at ${width}px${dark ? ', dark' : ''}`, async ({ page, request }, testInfo) => {
+      await open(page, request, { width, dark });
+      for (const [uid, words] of [
+        ['org-old', 'Old Example Partners was merged into Alpha Example Ventures on 2026-10-02.'],
+        ['org-staged', 'An earlier record was merged into Alpha Example Ventures on 2026-10-03.'],
+      ]) {
+        await page.goto(`/network/organizations/${uid}`);
+        const banner = page.locator(`[data-org-merged-from="${uid}"]`);
+        await expect(banner).toContainText(words);
+        await expect(page).toHaveURL(/\/network\/organizations\/org-1$/);
+        if (dark) await expect(page.locator('html')).toHaveClass(/dark/);
+        expect(await fits(page)).toBe(true);
+        await page.screenshot({ path: testInfo.outputPath(`org-merged-${uid}-${tag}.png`), fullPage: true });
+      }
     });
   }
 }

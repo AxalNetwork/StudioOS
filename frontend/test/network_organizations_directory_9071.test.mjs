@@ -271,3 +271,32 @@ test('a canonical link shows no merged banner', async () => {
     assert.equal(t.attr('data-org-merged-from').length, 0);
   } finally { await t.done(); }
 });
+
+/* ------------------------------------------------------------------ D9071 part 6: who was merged, and when */
+
+test('the merged banner names the old record and the date, or the date alone when the old record was not published', async () => {
+  const cases = [
+    [{ uid: 'org-old', name: 'Old Example Partners', merged_on: '2026-11-15' },
+      /Old Example Partners was merged into Alpha Example Ventures on 2026-11-15\. You followed an old link; it opened this record\./, /not published when it was merged|not recorded on this page/],
+    [{ uid: 'org-old', name: null, merged_on: '2026-11-16' },
+      /An earlier record was merged into Alpha Example Ventures on 2026-11-16\..*The earlier record was not published when it was merged, so this note does not name it\./, /null|not recorded on this page/],
+    [null, /You followed an old link to a record that was merged into this one.*Who was merged and when is not recorded on this page\./, /null|undefined/],
+  ];
+  for (const [merged_from, says, never] of cases) {
+    const t = harness();
+    const api = {
+      entry: async (uid) => (uid === 'org-1' ? { ...ORG_ENTRY, redirected_from: null, merged_from: null } : { ...ORG_ENTRY, redirected_from: uid, merged_from }),
+      peopleCounts: async () => ({ counts: {} }),
+    };
+    try {
+      await mountOrg(t, api, '/network/organizations/org-old');
+      await settle();
+      await settle();
+      assert.equal(where, '/network/organizations/org-1');
+      const banner = t.text(t.walk(t.box).find((n) => t.props(n)['data-org-merged-from'] === 'org-old'));
+      assert.match(banner, says);
+      assert.doesNotMatch(banner, never);
+      assert.match(banner, /Old reference org-old/);
+    } finally { await t.done(); }
+  }
+});
