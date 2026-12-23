@@ -82,10 +82,10 @@ async function mounted(Page, w, { url = '/x?project_id=3', phone = false, api = 
     async close() { await act(async () => root.unmount()); globalThis.matchMedia = previous; restore(); },
   };
 }
-const using = async (Page, w, o, run) => { const v = await mounted(Page, w, o); try { await run(v); } finally { await v.close(); } };
+const onPage = async (Page, w, o, run) => { const v = await mounted(Page, w, o); try { await run(v); } finally { await v.close(); } };
 
 test('the bridge: the Worker’s figures for three months, the runway with units and dates, and the check line', async () => {
-  await using(RunwayForecast, world(), {}, async (v) => {
+  await onPage(RunwayForecast, world(), {}, async (v) => {
     assert.match(v.textOf('rwr-cash'), /\$815,000.*30 Nov 2026/);
     assert.match(v.textOf('rwr-burn'), /\$85,000Nov 2026 · outflows \$152,000 less collections \$67,000/);
     assert.match(v.textOf('rwr-runway'), /9\.6 months.*Cash out around mid Sep 2027.*Cash as of 30 Nov 2026, burn as of 30 Nov 2026/);
@@ -101,17 +101,17 @@ test('the bridge: the Worker’s figures for three months, the runway with units
 
 test('a gap, a difference and an unreadable line: no burn, no runway, and the reason; never a zero', async () => {
   const at = (i, s) => GOOD.map((x, k) => (k === i ? s : x));
-  await using(RunwayForecast, world(at(6, bs('2026-11-30', 131500000))), {}, async (v) => {
+  await onPage(RunwayForecast, world(at(6, bs('2026-11-30', 131500000))), {}, async (v) => {
     assert.match(v.textOf('rwr-row-difference'), /00500,000$/);
     for (const t of ['rwr-burn', 'rwr-runway']) assert.match(v.textOf(t), /Unresolved/);
     assert.doesNotMatch(v.textOf('rwr-runway'), /\d months/);
     assert.match(v.textOf('rwr-check'), /^2 of 3 periods balance/);
   });
-  await using(RunwayForecast, world(at(5, pl('2026-11', '2026-11-30', 6700000, null))), {}, async (v) => {
+  await onPage(RunwayForecast, world(at(5, pl('2026-11', '2026-11-30', 6700000, null))), {}, async (v) => {
     assert.match(v.textOf('rwr-row-outflows'), /110,000120,000Unavailable$/);
     assert.match(v.textOf('rwr-burn'), /Unavailable.*could not be read/);
   });
-  await using(RunwayForecast, world(GOOD.slice(0, 6)), {}, async (v) => {
+  await onPage(RunwayForecast, world(GOOD.slice(0, 6)), {}, async (v) => {
     assert.match(v.textOf('rwr-cash'), /Not recorded.*No balance for 2026-11-30/);
     assert.match(v.textOf('rwr-row-closing'), /Not recorded$/);
   });
@@ -119,7 +119,7 @@ test('a gap, a difference and an unreadable line: no burn, no runway, and the re
 
 test('burn of zero or less: Not applicable and the dated cash trend, no months and no infinity', async () => {
   const s = [bs('2026-08-31', 85600000), pl('2026-09', '2026-09-30', 100, 100), bs('2026-09-30', 85600000), pl('2026-10', '2026-10-31', 1200000, 0), bs('2026-10-31', 86800000), pl('2026-11', '2026-11-30', 2400000, 1200000), bs('2026-11-30', 88000000)];
-  await using(RunwayForecast, world(s), {}, async (v) => {
+  await onPage(RunwayForecast, world(s), {}, async (v) => {
     assert.match(v.textOf('rwr-runway'), /Not applicable/);
     assert.match(v.textOf('rwr-trend'), /\$856,000 → \$868,000 → \$880,000.*30 Sep, 31 Oct, 30 Nov/);
     assert.doesNotMatch(v.textOf('rwr-runway'), /∞|Infinity|\d months/);
@@ -128,20 +128,20 @@ test('burn of zero or less: Not applicable and the dated cash trend, no months a
 
 test('loading, a failed read, a refusal and nothing imported are four different things', async () => {
   const fail = (code) => async () => { throw Object.assign(new Error('secret figure 815'), { status: code === 'project_not_found' ? 404 : 503, code }); };
-  await using(RunwayForecast, world(), { api: { overview: fail('runway_unreadable') } }, async (v) => {
+  await onPage(RunwayForecast, world(), { api: { overview: fail('runway_unreadable') } }, async (v) => {
     assert.match(v.textOf('rwr-unavailable'), /Unavailable.*not a claim that there is no cash.*Retry/);
     await v.click('rwr-retry'); assert.equal(v.calls.filter(([n]) => n === 'overview').length, 2);
   });
-  await using(RunwayForecast, world(), { api: { overview: fail('project_not_found') } }, async (v) => {
+  await onPage(RunwayForecast, world(), { api: { overview: fail('project_not_found') } }, async (v) => {
     assert.match(v.textOf('rwr-refused'), /Refused.*don’t have access/); assert.doesNotMatch(v.text(), /815|QuickBooks|r1/); assert.ok(!v.by('rwr-choose'));
   });
-  await using(RunwayForecast, world([]), {}, async (v) => { assert.match(v.textOf('rwr-empty'), /No accounting statement is imported.*From your ledger/); assert.ok(!v.by('rwr-choose')); });
-  await using(RunwayForecast, world(), { api: { overview: async () => ({}) } }, async (v) => assert.ok(v.by('rwr-unavailable'), 'an answer in the wrong shape is not an empty venture'));
-  await using(RunwayForecast, world(GOOD, { revisions: 1 }), { api: { revision: fail('revision_unreadable') } }, async (v) => { assert.match(v.textOf('rwr-revision-unavailable'), /r1 could not be read/); assert.ok(!v.by('rwr-cash')); });
+  await onPage(RunwayForecast, world([]), {}, async (v) => { assert.match(v.textOf('rwr-empty'), /No accounting statement is imported.*From your ledger/); assert.ok(!v.by('rwr-choose')); });
+  await onPage(RunwayForecast, world(), { api: { overview: async () => ({}) } }, async (v) => assert.ok(v.by('rwr-unavailable'), 'an answer in the wrong shape is not an empty venture'));
+  await onPage(RunwayForecast, world(GOOD, { revisions: 1 }), { api: { revision: fail('revision_unreadable') } }, async (v) => { assert.match(v.textOf('rwr-revision-unavailable'), /r1 could not be read/); assert.ok(!v.by('rwr-cash')); });
 });
 
 test('Choose for board pack: off with its reason for a member, no revision, no meeting and a stale balance; it opens for the owner', async () => {
-  const off = async (w, re) => using(RunwayForecast, w, {}, async (v) => {
+  const off = async (w, re) => onPage(RunwayForecast, w, {}, async (v) => {
     const b = v.pr(v.by('rwr-choose'));
     assert.equal(b['aria-disabled'], 'true'); assert.equal(b.disabled, undefined, 'it keeps its focus');
     assert.equal(b['aria-describedby'], v.pr(v.by('rwr-choose-why')).id);
@@ -152,9 +152,9 @@ test('Choose for board pack: off with its reason for a member, no revision, no m
   await off(world(), /saved revision/);
   await off(world(GOOD, { revisions: 1, meeting: false }), /No board meeting/);
   await off(world(GOOD, { revisions: 1, today: '2027-01-05' }), /stale balance/);
-  await using(RunwayForecast, world(GOOD, { revisions: 1, today: '2027-01-05' }), {}, async (v) => assert.match(v.textOf('rwr-revisions'), /Off while the balance is stale/));
-  await using(RunwayForecast, world(GOOD, { owner: false }), {}, async (v) => assert.ok(!v.by('rwr-save'), 'a member saves no revision'));
-  await using(RunwayForecast, world(GOOD, { revisions: 2 }), {}, async (v) => {
+  await onPage(RunwayForecast, world(GOOD, { revisions: 1, today: '2027-01-05' }), {}, async (v) => assert.match(v.textOf('rwr-revisions'), /Off while the balance is stale/));
+  await onPage(RunwayForecast, world(GOOD, { owner: false }), {}, async (v) => assert.ok(!v.by('rwr-save'), 'a member saves no revision'));
+  await onPage(RunwayForecast, world(GOOD, { revisions: 2 }), {}, async (v) => {
     await v.click('rwr-choose');
     assert.match(v.textOf('rwr-preview'), /r2 · 17 Dec 2026.*22222222.*30 Nov 2026.*9\.6 months · cash out around mid Sep 2027.*Base, Delayed collection, New hire/);
     await v.change('rwr-pick-r1');
@@ -168,12 +168,12 @@ test('Choose for board pack: off with its reason for a member, no revision, no m
 
 test('a failed choice says what is still true and stays open; the chosen pack shows the export of its own revision', async () => {
   const boom = async () => { throw Object.assign(new Error('D1_ERROR'), { status: 503 }); };
-  await using(RunwayForecast, world(GOOD, { revisions: 1 }), { api: { choose: boom } }, async (v) => {
+  await onPage(RunwayForecast, world(GOOD, { revisions: 1 }), { api: { choose: boom } }, async (v) => {
     await v.click('rwr-choose'); await v.click('rwr-choose-go');
     assert.match(v.textOf('rwr-choose-error'), /r1 was not chosen.*still has no revision/); assert.doesNotMatch(v.text(), /D1_ERROR/);
     assert.equal(v.textOf('rwr-choose-go'), 'Try again');
   });
-  await using(RunwayForecast, world(GOOD, { revisions: 2, choice: 1 }), {}, async (v) => {
+  await onPage(RunwayForecast, world(GOOD, { revisions: 2, choice: 1 }), {}, async (v) => {
     assert.match(v.textOf('rwr-chosen'), /r1 is the revision for the December board meeting pack/);
     assert.match(v.textOf('rwr-showing'), /Showing r2/);
     assert.match(v.textOf('rwr-export'), /r1 · 17 Dec 2026.*11111111/, 'the pack’s revision, not the one on the page');
@@ -184,7 +184,7 @@ test('a failed choice says what is still true and stays open; the chosen pack sh
 
 test('two currencies: each entity its own bridge, and the total is a word', async () => {
   const w = world([...GOOD, bs('2026-11-30', 400000, { entity_key: 'ltd-1', currency: 'GBP' })]);
-  await using(RunwayForecast, w, {}, async (v) => {
+  await onPage(RunwayForecast, w, {}, async (v) => {
     assert.match(v.textOf('rwr-combined'), /Unresolved.*not added up/); assert.doesNotMatch(v.textOf('rwr-combined'), /\d/);
     await v.click('rwr-commitments-open');
     assert.match(v.textOf('rwr-commitments-none'), /Not recorded.*No recurring burn is recorded/);
@@ -193,22 +193,22 @@ test('two currencies: each entity its own bridge, and the total is a word', asyn
 });
 
 test('compared: each figure and its difference from base; the default rule never moves; a scenario nobody recorded says so', async () => {
-  await using(RunwayCompared, world(GOOD, { revisions: 2 }), {}, async (v) => {
+  await onPage(RunwayCompared, world(GOOD, { revisions: 2 }), {}, async (v) => {
     assert.equal(v.textOf('rwr-compare-closing-2026-12'), 'Closing cash · Dec 2026731,000663,000−68,000731,000= no change663,000−68,000');
     assert.equal(v.textOf('rwr-compare-runway'), 'Runway · default rule · latest closed month9.6 months9.6 months= no change9.6 months= no change9.6 months= no change');
     assert.match(v.textOf('rwr-input-delayed'), /Customer A pays 60 days late: \$68,000 due 15 Dec 2026 arrives 13 Feb 2027/);
   });
-  await using(RunwayCompared, world(GOOD, { revisions: 1 }), {}, async (v) => assert.equal(v.textOf('rwr-compare-closing-2026-12'), 'Closing cash · Dec 2026731,000Not recordedNot recordedNot recorded'));
-  await using(RunwayCompared, world(), {}, async (v) => { assert.match(v.textOf('rwr-compared-none'), /Not recorded/); assert.ok(!v.by('rwr-difference-table')); });
+  await onPage(RunwayCompared, world(GOOD, { revisions: 1 }), {}, async (v) => assert.equal(v.textOf('rwr-compare-closing-2026-12'), 'Closing cash · Dec 2026731,000Not recordedNot recordedNot recorded'));
+  await onPage(RunwayCompared, world(), {}, async (v) => { assert.match(v.textOf('rwr-compared-none'), /Not recorded/); assert.ok(!v.by('rwr-difference-table')); });
 });
 
 test('on a phone: both pickers, thousands named as rounded, cards for tables, and the two actions in the foot bar', async () => {
-  await using(RunwayForecast, world(GOOD, { revisions: 1 }), { phone: true }, async (v) => {
+  await onPage(RunwayForecast, world(GOOD, { revisions: 1 }), { phone: true }, async (v) => {
     for (const id of ['rwr-revision', 'rwr-entity', 'rwr-bar', 'rwr-revision-cards']) assert.ok(v.by(id), id);
     assert.match(v.textOf('rwr-bridge'), /USD thousands, rounded/); assert.equal(v.textOf('rwr-row-closing'), '= Closing950900815');
     assert.match(v.textOf('rwr-bar'), /CompareChoose for board pack/);
   });
-  await using(RunwayCompared, world(GOOD, { revisions: 2 }), { phone: true }, async (v) => assert.ok(v.by('rwr-scenario-cards')));
+  await onPage(RunwayCompared, world(GOOD, { revisions: 2 }), { phone: true }, async (v) => assert.ok(v.by('rwr-scenario-cards')));
 });
 
 test('the model: signs, thousands, days as written, the address kept between pages, and the owner checked first', () => {
