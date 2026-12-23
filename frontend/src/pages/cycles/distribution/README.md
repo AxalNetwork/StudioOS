@@ -19,11 +19,11 @@ starting ads.
 | `overviewModel.js` | D4485: pure null-safe figures, source labels, campaign results and budget/week formatting. |
 | `overview.css` | D4485: DS1 six-column/two-column desktop layout, responsive phone cards and scrolling week. |
 | `distribution.css` | Scoped DS light/dark tokens, spacing and phone tab overflow. |
-| `CampaignsTab.jsx` | Campaign filters, attention rows and route-driven detail, over the existing campaign API (D4487). |
+| `CampaignsTab.jsx` | Campaign filters, one Needs you card (tag, budget, replies, sequence steps) and route-driven detail (D4487, D10819). |
 | `CampaignCard.jsx` | Recorded funnel, budget and linked-item counts, sorted by state (D4487). |
-| `CampaignSheet.jsx` | The 480px detail with explicit Activate/Pause/Resume/End and Archive confirmations (D4487). |
+| `CampaignSheet.jsx` | The 480px detail with explicit Activate/Pause/Resume/End, Archive confirmations and each channel's spend source (D4487, D10819). |
 | `NewCampaignPage.jsx` | Six full-page steps; Schedule saves a plan, never activates or publishes (D4487). |
-| `CampaignSteps.jsx` | Goal, audience, channels, dates/budgets, manual assets and review; slots for #4488 and Prospects (D4487). |
+| `CampaignSteps.jsx` | Goal, audience, channels, dates/budgets, one asset row per channel (text, proposal, linked piece or skip) and review; slots for #4488 and Prospects (D4487). |
 | `campaignModel.js` | Pure labels, ordering, missing-value rules, amounts, validation and review rows (D4487). |
 | `campaignPlan.js` | Manual campaign/linked-draft save with retained identifiers for partial retries (D4487). |
 | `campaigns.css` | Responsive light/dark campaign layouts and 44px controls (D4487). |
