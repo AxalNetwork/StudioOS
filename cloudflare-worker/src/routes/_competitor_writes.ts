@@ -20,6 +20,10 @@
  *
  * The route below is unchanged in behaviour: it now calls this instead of
  * carrying the statements itself.
+ *
+ * D7836 (#7836): the row stores the directory record its name (or the site the member typed) settles on, a name alone
+ * stores no site, and every statement goes in one batch, so a competitor is stored whole or not at all. A lead becomes
+ * a competitor here too: same id, and the batch that writes the candidate deletes the lead.
  */
 import type { Env } from '../types';
 import { getSQL } from '../db';
@@ -32,6 +36,7 @@ import {
   type AnalysisInputs,
   type Candidate,
 } from '../services/competitorAnalysis';
+import { resolveNames, type DirectoryRecord } from '../services/competitorDirectoryLink';
 
 export interface ManualCandidateInput {
   name: string;
@@ -41,6 +46,18 @@ export interface ManualCandidateInput {
   crawl?: boolean;
   /** D5352: internal fill-accept retry key; the manual route never sets it. */
   sourceProposalId?: number | null;
+  /** D7836: the lead this competitor was; it keeps that id. Only the hand-add route sets it, and `record`. */
+  leadId?: string | null;
+  /** D7836: the directory record the member picked for the lead. */
+  record?: DirectoryRecord;
+  /** D7836: refuse a name that settles on the subject's own record. Only the hand-add route sets it. */
+  refuseSubject?: boolean;
+}
+
+/** D7836: the row could not be added, and nothing was stored: it is the subject, or its lead is gone. */
+export class CandidateRefused extends Error {
+  readonly code: 'subject_not_candidate' | 'lead_gone';
+  constructor(code: 'subject_not_candidate' | 'lead_gone') { super(code); this.code = code; }
 }
 
 function storedCandidate(row: any): Candidate {
@@ -94,26 +111,44 @@ export async function insertManualCandidate(
     const posRows = await sql`SELECT COALESCE(MAX(position), -1) AS maxpos FROM competitor_candidates WHERE analysis_id = ${analysisId}`;
     const nextPos = Number(posRows[0]?.maxpos ?? -1) + 1;
 
+    // D7836: settled before anything is fetched. A directory that could not be read leaves the row unchecked (null), so
+    // it is matched on read as an older row is.
+    const [identity] = data.record ? [] : await resolveNames(env.DB, [{ name: data.name, site: data.url }]);
+    const resolvedUid = data.record?.uid ?? (identity?.state === 'resolved' ? identity.record.uid : null);
+    if (data.refuseSubject && resolvedUid && resolvedUid === inputs.subject?.uid) throw new CandidateRefused('subject_not_candidate');
+
     const { candidate, sources, signals } = await buildManualCandidate(env, userId, inputs, data, rail);
-    if (stableId) {
-      candidate.id = stableId;
-      for (const source of sources) source.candidate_id = stableId;
-      for (const signal of signals) signal.candidate_id = stableId;
+    const leadId = data.leadId ?? null;
+    const ownId = leadId ?? stableId;
+    if (ownId) {
+      candidate.id = ownId;
+      for (const source of sources) source.candidate_id = ownId;
+      for (const signal of signals) signal.candidate_id = ownId;
     }
     candidate.position = nextPos;
 
-    await sql`INSERT INTO competitor_candidates (id, analysis_id, name, domain, url, category, relevance_score, scores_json, summary, details_json, origin, position)
-      VALUES (${candidate.id}, ${analysisId}, ${candidate.name}, ${candidate.domain}, ${candidate.url}, ${candidate.category}, ${candidate.relevance_score}, ${JSON.stringify(candidate.scores)}, ${candidate.summary}, ${JSON.stringify(candidate.details)}, ${candidate.origin}, ${candidate.position})`;
-    for (const s of sources) {
-      await sql`INSERT INTO competitor_sources (id, analysis_id, candidate_id, url, kind, title, status, fetched_at)
-        VALUES (${s.id}, ${analysisId}, ${s.candidate_id}, ${s.url}, ${s.kind}, ${s.title}, ${s.status}, ${s.fetched_at})`;
+    if (identity) {
+      candidate.directory_uid = resolvedUid;
+      candidate.directory_resolution = identity.state === 'resolved' ? identity.how : identity.state === 'unreadable' ? null : 'unresolved';
     }
-    for (const g of signals) {
-      await sql`INSERT INTO competitor_signals (id, analysis_id, candidate_id, signal_type, label, detail)
-        VALUES (${g.id}, ${analysisId}, ${g.candidate_id}, ${g.signal_type}, ${g.label}, ${g.detail})`;
-    }
-    // `edited = 1` is what keeps a re-run from deleting this row. See the header.
-    await sql`UPDATE competitor_analyses SET edited = 1, updated_at = ${new Date().toISOString()} WHERE id = ${analysisId}`;
+
+    // The candidate is written only while its lead (when it has one) is still a lead; the rest only once it is written.
+    const db = env.DB;
+    const stored = 'EXISTS (SELECT 1 FROM competitor_candidates WHERE id = ? AND analysis_id = ?)';
+    const written = await db.batch([
+      db.prepare(`INSERT INTO competitor_candidates (id, analysis_id, name, domain, url, category, relevance_score, scores_json, summary, details_json, origin, position, directory_uid, directory_resolution, site_origin)
+        SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE ? IS NULL OR EXISTS (SELECT 1 FROM competitor_leads WHERE id = ? AND analysis_id = ?)`)
+        .bind(candidate.id, analysisId, candidate.name, candidate.domain, candidate.url, candidate.category, candidate.relevance_score, JSON.stringify(candidate.scores), candidate.summary, JSON.stringify(candidate.details), candidate.origin, candidate.position,
+          candidate.directory_uid ?? null, candidate.directory_resolution ?? null, candidate.site_origin ?? null, leadId, leadId, analysisId),
+      ...sources.map((s) => db.prepare(`INSERT INTO competitor_sources (id, analysis_id, candidate_id, url, kind, title, status, fetched_at) SELECT ?, ?, ?, ?, ?, ?, ?, ? WHERE ${stored}`)
+        .bind(s.id, analysisId, s.candidate_id, s.url, s.kind, s.title, s.status, s.fetched_at, candidate.id, analysisId)),
+      ...signals.map((g) => db.prepare(`INSERT INTO competitor_signals (id, analysis_id, candidate_id, signal_type, label, detail) SELECT ?, ?, ?, ?, ?, ? WHERE ${stored}`)
+        .bind(g.id, analysisId, g.candidate_id, g.signal_type, g.label, g.detail, candidate.id, analysisId)),
+      db.prepare(`DELETE FROM competitor_leads WHERE id = ? AND analysis_id = ? AND ${stored}`).bind(leadId, analysisId, candidate.id, analysisId),
+      // `edited = 1` is what keeps a re-run from deleting this row. See the header.
+      db.prepare(`UPDATE competitor_analyses SET edited = 1, updated_at = ? WHERE id = ? AND ${stored}`).bind(new Date().toISOString(), analysisId, candidate.id, analysisId),
+    ]);
+    if (!Number(written[0]?.meta?.changes ?? 0)) throw new CandidateRefused('lead_gone');
     return candidate;
   } finally {
     await sql.end();

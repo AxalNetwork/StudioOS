@@ -13,6 +13,13 @@
     "test": "cloudflare-worker/test/authz_founder_records_d4570.test.ts",
     "note": "The analysis's creator only (competitor_analyses.user_id = caller). Every other signed-in account, a co-founder on the same venture, an admin and the Super Admin included, gets the same 404 an unknown analysis gets, naming nothing; nothing changes and no page is fetched; no session 401. The delete is scoped to this analysis's own rows."
   },
+  "DELETE /api/competitors/:id/leads/:leadId": {
+    "review": "record_without_ownership_check",
+    "kind": "unclassified",
+    "state": "verified",
+    "test": "cloudflare-worker/test/competitor_leads_identity_7836.test.ts",
+    "note": "The analysis's creator only (competitor_analyses.user_id = caller): another signed-in account gets the 404 an unknown analysis gets, and nothing changes. A lead of another analysis is that analysis's own 404 even for this analysis's owner, and an id that is a competitor's is no lead."
+  },
   "GET /api/competitors/:id": {
     "review": "record_without_ownership_check",
     "kind": "unclassified",
