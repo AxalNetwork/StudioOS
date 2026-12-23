@@ -87,3 +87,15 @@ test('the restore window is dated, or says it is not confirmed', () => {
   const rpo = raw('documentation/operations/INCIDENT_RESPONSE.md').split('\n').find((line) => line.includes('Recovery Point Objective'));
   assert.match(rpo, stated);
 });
+
+test('an incorporation payment is resent only after its member is checked, for as long as the handler matches by id alone', () => {
+  const money = EFFECTS.slice(EFFECTS.indexOf('### Settling the money rows'), EFFECTS.indexOf("### What Stripe's duplicate protection"));
+  assert.match(money, /Resend only if[^.]*`user_id` is the one in Stripe[^.]*`stripe_payment_intent` is empty or is this PaymentIntent/s);
+  assert.match(money, /Otherwise never resend it/);
+  const source = raw('cloudflare-worker/src/services/incorporations.ts');
+  const handler = source.slice(source.indexOf('export async function recordPaidIncorporationFromPaymentIntent('));
+  const update = /`(UPDATE incorporations[^`]+)`/.exec(handler)[1];
+  assert.match(update, /WHERE id = \? AND status = 'pending_payment'$/,
+    'the handler now checks more than the id: update "Settling the money rows" and follow-up 7 in §8');
+  assert.match(raw('cloudflare-worker/src/routes/legal.ts'), /metadata: \{ incorporation_id: String\(\w+\), user_id: String\(user\.id\) \}/, 'Stripe carries the member');
+});

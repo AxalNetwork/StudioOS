@@ -61,7 +61,8 @@ A restore rewinds D1 only. Everything that can write or send keeps running unles
 
 1. **Stop releases.** Disable `.github/workflows/cloudflare-worker-deploy.yml` in GitHub Actions, reject a run that is
    waiting for approval, and let a run that is already publishing finish. A release applies migrations and puts the
-   configuration in `wrangler.toml` back. *Resume:* enable the workflow last, then dispatch it if the ledger is short.
+   configuration in `wrangler.toml` back. Disable `.github/workflows/d1-migrate.yml` too: dispatched with `apply`, it
+   writes the schema on its own. *Resume:* enable the workflow last, then dispatch it if the ledger is short.
 2. **Pause the queues.** `wrangler.toml` declares four consumers. Delivery stops and messages stay on the queue:
 
    ```
@@ -117,8 +118,11 @@ A restore rewinds D1 only. Everything that can write or send keeps running unles
      "SELECT filename, applied_at FROM schema_migrations ORDER BY id DESC LIMIT 5;"
    ```
 
-   Re-run the deploy's migration step if the ledger is short. Migrations are
-   forward-only and additive, so re-applying is the normal path.
+   If the ledger is short, the Worker is ahead of its schema now, so do not
+   wait for §8: roll the Worker back to the build that matches the ledger
+   (`DEPLOY.md` §3). The releases you stopped stay stopped until §8 is done.
+   Then enable and dispatch the release, which applies the missing migrations.
+   They are forward-only and additive, so re-applying is the normal path.
 
 6. **Reconcile the providers (§8) before you resume anything you paused.**
 
@@ -562,10 +566,27 @@ paused, but the every-minute drain and the API cannot.
 ### Settling the money rows
 
 A paid order is completed by the Stripe event, not by charging again. The restore also removed the receipt in
-`stripe_webhook_events`, so the event counts as new and its handler runs. In Stripe, resend the original
-`payment_intent.succeeded` or invoice event to the production endpoint. That marks the order paid and sends its
-confirmation again. If the order's own row is gone, there is nothing for the event to complete: record the payment for a
-person to settle.
+`stripe_webhook_events`, so the event counts as new and its handler runs. Resending the original event can finish the
+order, but only after you have checked that the order is still the same one.
+
+**Check the owner before you resend an incorporation payment.** The handler
+(`recordPaidIncorporationFromPaymentIntent` in `cloudflare-worker/src/services/incorporations.ts`) finds the order by its
+id alone, and a restore rewinds the ids. If the paid order was removed and a later order was given its id, the event
+marks **another member's order paid** and starts its filing. So for each PaymentIntent:
+
+1. In Stripe, read `incorporation_id` and `user_id` from the PaymentIntent's metadata.
+2. In D1, read `id`, `user_id`, `status`, `stripe_payment_intent` and `created_at` from `incorporations` for that id.
+3. **Resend only if** the row exists, its `user_id` is the one in Stripe, its `created_at` is before the payment, and its
+   `stripe_payment_intent` is empty or is this PaymentIntent.
+4. **Otherwise never resend it.** Record the payment for a person to settle. That includes a missing row: the id can be
+   given to a new order at any time.
+
+Stripe also retries by itself an event the endpoint did not accept, for days. So do step 2 for every incorporation paid
+between the restore point and now, not only for the ones you would resend.
+
+For `orders`, match the row by the PaymentIntent's `order_ref`. When it matches, resend `payment_intent.succeeded` or
+the invoice event to the production endpoint. That marks the order paid and sends its confirmation again. If the row is
+gone, record the payment for a person to settle.
 
 ### What Stripe's duplicate protection does not cover
 
@@ -595,3 +616,5 @@ Each is a `none yet` or "no switch" above:
 4. A read that sets `queue_jobs` and `job_idempotency` against what each job made.
 5. A provider lookup (`findPublished`) for at least one publish target, and a way to check a send that is not `unknown`.
 6. A step that moves the incorporation ids past the highest one Stripe has seen.
+7. A check in `recordPaidIncorporationFromPaymentIntent` that the order's member is the one in the PaymentIntent's
+   metadata. Until it exists, the check above is the only thing that stops a payment settling another member's order.
