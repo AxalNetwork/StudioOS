@@ -53,9 +53,12 @@ export function RestoreVentureDialog({ venture, live, onClose, onRestored, onCha
   const [state, setState] = useState({ busy: false, result: null });
   const lock = useRef(false);
   const alive = useRef(true);
+  const body = useRef(null);
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
   const copy = restoreCopy(venture);
   const { busy, result } = state;
+  // The pressed button is disabled or gone once the answer is in, so focus goes to the dialog, which its title names.
+  useEffect(() => { if (result) body.current?.closest?.('[role="dialog"]')?.focus?.(); }, [result]);
   const settled = result && result.outcome !== 'unknown';
   // The row is gone in these two answers, and may be after an answer that never came: the lists are read again.
   const close = () => {
@@ -79,15 +82,15 @@ export function RestoreVentureDialog({ venture, live, onClose, onRestored, onCha
     <Lightbox label={settled ? result.title : copy.title} title={settled ? result.title : copy.title} onClose={close} width={520} phone="sheet" testId="restore-venture-dialog"
       footer={(
         <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-          <button type="button" className={`${actionGhost} w-full sm:w-auto`} onClick={close} disabled={busy} data-testid="restore-venture-cancel">{settled ? 'Close' : 'Cancel'}</button>
+          <button type="button" className={`${actionGhost} min-h-[44px] w-full sm:min-h-0 sm:w-auto`} onClick={close} disabled={busy} data-testid="restore-venture-cancel">{settled ? 'Close' : 'Cancel'}</button>
           {settled ? null : (
-            <button type="button" className={`${actionPrimary} w-full sm:w-auto`} onClick={go} disabled={busy} data-testid="restore-venture-confirm">
+            <button type="button" className={`${actionPrimary} min-h-[44px] w-full sm:min-h-0 sm:w-auto`} onClick={go} disabled={busy} data-testid="restore-venture-confirm">
               {busy ? 'Restoring…' : result ? 'Try again' : 'Restore'}
             </button>
           )}
         </div>
       )}>
-      <div className="flex flex-col gap-3 px-5 py-4" data-outcome={result?.outcome}>
+      <div ref={body} className="flex flex-col gap-3 px-5 py-4" data-outcome={result?.outcome}>
         {settled ? null : copy.body.map((line, i) => <p key={line} className={`m-0 text-[13px] leading-[1.5] ${i ? MUTED : INK}`}>{line}</p>)}
         {result ? (
           <p role={result.outcome === 'already' ? 'status' : 'alert'} data-testid="restore-venture-answer"
@@ -145,7 +148,7 @@ function Proposal({ ventures, onReview, onDiscard }) {
 }
 
 /**
- * `ventures` is null for a profile that has no trash of its own (only a founder does); then only companies are drawn.
+ * `ventures` is null for a member with no trash of their own (only the founder licence has one); then only companies are drawn.
  * `onProposal` tells the page how many proposals wait, for the rail.
  */
 export default function ArchivedTab({ companies, trash, ventures, live = null, retry, onRestored, onProposal }) {
@@ -156,7 +159,8 @@ export default function ArchivedTab({ companies, trash, ventures, live = null, r
   const cos = companies.data ? archivedCompanies(companies.data) : null;
   const soon = ventures ? soonVentures(ventures) : [];
   const line = discarded ? null : proposalLine(soon);
-  useEffect(() => { onProposal?.(line); return () => onProposal?.(null); }, [line, onProposal]);
+  // The page takes the rail away when this tab closes. Clearing it here as well would run after that and put it back.
+  useEffect(() => { onProposal?.(line); }, [line, onProposal]);
   // After a restore the row is gone, so focus goes to its group's heading.
   useEffect(() => { if (settle) { document.getElementById?.(settle)?.focus?.(); setSettle(null); } }, [settle]);
 
@@ -175,7 +179,7 @@ export default function ArchivedTab({ companies, trash, ventures, live = null, r
   const next = () => setQueue((q) => q.slice(1));
   return (
     <div className="flex flex-col gap-3" data-testid="archived-tab">
-      {line ? <Proposal key={soon.map((v) => v.id).join()} ventures={soon} onReview={setQueue} onDiscard={() => { discardForToday(); setDiscarded(true); setSettle('archived-ventures'); }} /> : null}
+      {line ? <Proposal key={`proposal-${soon.map((v) => v.id).join()}`} ventures={soon} onReview={setQueue} onDiscard={() => { discardForToday(); setDiscarded(true); setSettle('archived-ventures'); }} /> : null}
 
       <Group id="archived-companies" title={ARCHIVED.companies} count={cosFailed || !cos ? null : cos.length} busy={!cos && !cosFailed}>
         {cosFailed ? <Unreadable what={ARCHIVED.companies} claim="That is not the same as none." onRetry={retry} />
@@ -228,13 +232,13 @@ export default function ArchivedTab({ companies, trash, ventures, live = null, r
       )}
 
       {company ? (
-        <RestoreDialog company={company} onClose={() => setCompany(null)} onDone={() => {
+        <RestoreDialog company={company} onClose={(asked) => { setCompany(null); if (asked) retry(); }} onDone={() => {
           setCompany(null); setSettle('archived-companies');
           onRestored(`${company.name} is back in your switcher.`, { to: companyPathFor(company.uid), switcher: true });
         }} />
       ) : null}
       {queue[0] ? (
-        <RestoreVentureDialog key={queue[0].id} venture={queue[0]} live={live} onClose={() => { setQueue([]); }} onChanged={() => { setSettle('archived-ventures'); retry(); }}
+        <RestoreVentureDialog key={`restore-${queue[0].id}`} venture={queue[0]} live={live} onClose={() => { setQueue([]); }} onChanged={() => { setSettle('archived-ventures'); retry(); }}
           onRestored={(v) => { next(); setSettle('archived-ventures'); onRestored(`${v.name} is back in Projects.`, { to: `${TAB_PATHS.projects}/${v.id}` }); }} />
       ) : null}
     </div>

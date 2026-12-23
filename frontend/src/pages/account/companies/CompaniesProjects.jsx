@@ -309,6 +309,8 @@ export default function CompaniesProjects({ role, entityRecords = null, onRail =
   const openProject = portfolioProjectFor(loc.pathname);
   const profile = profileOf(role, isSuperAdminUser(auth?.user));
   const visible = tabsFor(profile);
+  // The Worker opens the trash to the founder licence, not to the role browsed as, so a partner who also holds it has one.
+  const hasTrash = profile === 'founder' || (auth?.user?.role !== 'admin' && (auth?.user?.licences || []).includes('founder'));
   const asked = companiesTabFor(loc.pathname);
   const tab = visible.includes(asked) ? asked : 'companies';
   const [venture, setVenture] = useState(null);
@@ -321,7 +323,7 @@ export default function CompaniesProjects({ role, entityRecords = null, onRail =
   const invitations = useRead(readInvitations, true, tick);
   const funds = useRead(readFunds, visible.includes('funds'), tick);
   const engagements = useRead(readEngagements, visible.includes('engagements'), tick);
-  const trash = useRead(readOwnTrash, profile === 'founder' && visible.includes('archived'), tick);
+  const trash = useRead(readOwnTrash, hasTrash && visible.includes('archived'), tick);
   const [answering, setAnswering] = useState(null);
   const [creating, setCreating] = useState(null);
   const [done, setSaid] = useState('');
@@ -334,7 +336,7 @@ export default function CompaniesProjects({ role, entityRecords = null, onRail =
   const cards = useMemo(() => (companies.status === 'ready' ? companyCards(companies.data, { activeUid, known }) : []), [companies, activeUid, known]);
   const fundsByFirm = useMemo(() => (funds.status === 'ready' ? fundGroups(funds.data, cards) : []), [funds, cards]);
   const invites = invitations.status === 'ready' ? invitationRows(invitations.data).rows.length : null;
-  const ventures = useMemo(() => (profile === 'founder' ? trashedVentures(trash.data, { known: known || [] }) : null), [profile, trash, known]);
+  const ventures = useMemo(() => (hasTrash ? trashedVentures(trash.data, { known: known || [] }) : null), [hasTrash, trash, known]);
   const paths = useMemo(() => switcherPaths(switcher.status === 'ready' ? switcher.data : null), [switcher]);
 
   const counts = {
@@ -343,7 +345,7 @@ export default function CompaniesProjects({ role, entityRecords = null, onRail =
     funds: tabCount(funds, funds.status === 'ready' ? fundsByFirm.reduce((n, g) => n + g.rows.length, 0) : null),
     engagements: tabCount(engagements, engagements.status === 'ready' ? engagementRows(engagements.data).length : null),
     invitations: tabCount(invitations, invites),
-    archived: archivedCount(companies, trash, profile === 'founder'),
+    archived: archivedCount(companies, trash, hasTrash),
   };
   const archivedOpen = tab === 'archived' && !openUid && !openProject;
   const tellRail = useCallback((proposal) => onRail?.({ proposal }), [onRail]);

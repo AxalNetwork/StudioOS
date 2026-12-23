@@ -34,7 +34,7 @@ const CHIP = 'rounded-full border px-2.5 py-1 text-[11.5px] font-bold';
  * the act. `run()` makes the write; `onRefusal(e)` may take a refusal over
  * (Leave's), else it is said here in words.
  */
-export function ActionDialog({ copy, testId, run, onClose, onDone, ready = true, onRefusal, children }) {
+export function ActionDialog({ copy, testId, run, onClose, onDone, ready = true, onRefusal, children, phone }) {
   const [busy, setBusy] = useState(false);
   const [refusal, setRefusal] = useState('');
   const lock = useRef(false);
@@ -48,11 +48,11 @@ export function ActionDialog({ copy, testId, run, onClose, onDone, ready = true,
     } finally { lock.current = false; setBusy(false); }
   };
   return (
-    <Lightbox label={copy.title} title={copy.title} onClose={close} width={520} testId={testId}
+    <Lightbox label={copy.title} title={copy.title} onClose={close} width={520} testId={testId} phone={phone}
       footer={(
         <div className="flex justify-end gap-2">
           <button type="button" className={actionGhost} onClick={close} disabled={busy} data-testid={`${testId}-cancel`}>{copy.cancel || 'Cancel'}</button>
-          <button type="button" className={copy.danger ? actionDanger : actionPrimary} onClick={go} disabled={busy || !ready} data-testid={`${testId}-confirm`}>{busy ? 'Saving…' : copy.button}</button>
+          <button type="button" className={copy.danger ? actionDanger : actionPrimary} onClick={go} disabled={busy || !ready} data-testid={`${testId}-confirm`}>{busy ? copy.busy || 'Saving…' : copy.button}</button>
         </div>
       )}>
       {/* D9829: the lightbox gives its body no inset, so these words sat on the dialog's edge. */}
@@ -218,8 +218,18 @@ export function ArchiveDialog({ company, onClose, onDone }) {
 }
 
 export function RestoreDialog({ company, onClose, onDone }) {
-  const copy = { title: `Restore ${company.name}?`, body: ['It comes back to the switcher for every member, with its ventures, deals and files.'], button: 'Restore', cancel: 'Cancel' };
-  return <ActionDialog copy={copy} testId="restore-dialog" run={() => companyActionsApi.restore(company.uid)} onClose={onClose} onDone={onDone} />;
+  const copy = { title: `Restore ${company.name}?`, body: ['It comes back to the switcher for every member, with its ventures, deals and files.'], button: 'Restore', busy: 'Restoring…', cancel: 'Cancel' };
+  const asked = useRef(false);
+  // `not_archived` means it is already back, maybe from another tab or from a try whose answer was lost.
+  const run = async () => {
+    asked.current = true;
+    try { return await companyActionsApi.restore(company.uid); } catch (e) {
+      if ((e?.code || e?.data?.code) !== 'not_archived') throw e;
+      return { already_restored: true };
+    }
+  };
+  // A Restore that failed may still have landed, so the page is told to read the lists again.
+  return <ActionDialog copy={copy} testId="restore-dialog" phone="sheet" run={run} onClose={() => onClose(asked.current)} onDone={onDone} />;
 }
 
 /**

@@ -136,6 +136,7 @@ export function restoreOutcome(v, { answer = null, error = null, live = null } =
   if (code === 'project_not_found') {
     return { outcome: 'gone', title: refused, line: `${v.name} is no longer in your trash.` };
   }
-  if (code) return { outcome: 'refused', title: refused, line: error?.data?.message || error?.message || 'It could not be restored.' };
+  // `timeout` is `request()`'s own code for no answer in time, not a refusal: the restore may have landed.
+  if (code && code !== 'timeout') return { outcome: 'refused', title: refused, line: error?.data?.message || error?.message || 'It could not be restored.' };
   return { outcome: 'unknown', line: `No answer came back, so ${v.name} may or may not be restored. Trying again is safe.` };
 }

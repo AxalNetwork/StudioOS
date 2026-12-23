@@ -7,11 +7,12 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
-import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
+import { Link, MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { installDocument } from './_contracts_dom.mjs';
 import { actTurn } from './_waitUntil.mjs';
 import CompaniesProjects from '../src/pages/account/companies/CompaniesProjects.jsx';
 import ArchivedRail from '../src/pages/account/companies/ArchivedRail.jsx';
+import { timeoutError } from '../src/lib/api.js';
 import { ActiveCompanyContext } from '../src/contexts/ActiveCompanyContext.js';
 import { AuthProvider } from '../src/hooks/useAuthSync.jsx';
 import { LIFECYCLE, TAB_PATHS, companyUidFor, tabsFor } from '../src/pages/account/companies/companiesModel.js';
@@ -62,9 +63,9 @@ function world(over = {}) {
 const refusal = (code, message, status = 409) => () => res({ code, message, detail: message, error: code }, status);
 
 function Where() { const l = useLocation(); return h('i', { 'data-testid': 'where', 'data-path': l.pathname }); }
-async function mount(w, { role = 'founder', url = TAB_PATHS.archived, stored = {} } = {}) {
+async function mount(w, { role = 'founder', url = TAB_PATHS.archived, stored = {}, licences } = {}) {
   const restore = installDocument('', { focus: true });
-  localStorage.setItem('user', JSON.stringify({ id: 2, role, name: 'Sam Example' }));
+  localStorage.setItem('user', JSON.stringify({ id: 2, role, name: 'Sam Example', ...(licences ? { licences } : {}) }));
   for (const [k, v] of Object.entries(stored)) localStorage.setItem(k, v);
   const previous = { fetch: globalThis.fetch, matchMedia: globalThis.matchMedia };
   globalThis.fetch = async (u, init) => w.handle(String(u), init);
@@ -77,15 +78,19 @@ async function mount(w, { role = 'founder', url = TAB_PATHS.archived, stored = {
   const text = (n) => (n.nodeType === 3 ? n.textContent || '' : n.childNodes?.length ? n.childNodes.map(text).join('') : n.textContent || '');
   const props = (n) => Object.entries(n).find(([k]) => k.startsWith('__reactProps$'))?.[1];
   document.getElementById = (id) => walk(document.body).find((n) => props(n)?.id === id) || null;
+  // The one `closest` the page asks for, read from the props React set.
+  const make = document.createElement;
+  document.createElement = (tag) => { const n = make.call(document, tag); n.closest = () => { let x = n; while (x && props(x)?.role !== 'dialog') x = x.parentNode; return x; }; return n; };
   const settle = async () => { for (let i = 0; i < 8; i += 1) await actTurn(); };
   await act(async () => root.render(h(MemoryRouter, { initialEntries: [url] }, h(AuthProvider, null,
     h(ActiveCompanyContext.Provider, { value: { company: { id: 7, uid: 'c7' }, setCompany() {}, companies: KNOWN, setCompanies() {} } },
-      h(Routes, null, h(Route, { path: '/account/portfolio/:tab?', element: h(React.Fragment, null, h(Where), h(CompaniesProjects, { role, onRail })) })))))));
+      h(Where), h(Link, { to: TAB_PATHS.companies, 'data-testid': 'go-companies' }, 'go'), h(Link, { to: '/account/following', 'data-testid': 'go-following' }, 'go'),
+      h(Routes, null, h(Route, { path: '/account/portfolio/:tab?', element: h(CompaniesProjects, { role, onRail }) }), h(Route, { path: '*', element: null })))))));
   await settle();
   const byId = (id) => walk(document.body).find((n) => props(n)?.['data-testid'] === id);
   return {
     rail, has: (id) => Boolean(byId(id)), of: (id) => { const n = byId(id); assert.ok(n, `no ${id}`); return text(n); },
-    prop: (id, k) => props(byId(id))?.[k], page: () => text(document.body), focused: () => props(document.activeElement)?.id,
+    prop: (id, k) => props(byId(id))?.[k], page: () => text(document.body), focused: () => props(document.activeElement)?.id, focusedRole: () => props(document.activeElement)?.role,
     fire: async (id, name, arg) => { const n = byId(id); assert.ok(n, `no ${id}`); await act(async () => { props(n)[name](arg); }); await settle(); },
     click(id) { return this.fire(id, 'onClick'); },
     async close() { await act(async () => root.unmount()); Object.assign(globalThis, previous); restore(); },
@@ -293,4 +298,71 @@ test('the rail names its reads, sends Review to the proposal, and collapses with
     await act(async () => root.render(h(ArchivedRail, { proposal: null })));
     assert.match(said(), /Nothing from Eadwyn on this page yet\./);
   } finally { await act(async () => root.unmount()); restore(); }
+});
+
+test('a restore the client gave up waiting for is unknown, never "not restored"', async () => {
+  const slow = timeoutError('/projects/41/restore', 30_000, 'POST');
+  const out = restoreOutcome({ name: 'Field Kit' }, { error: slow });
+  assert.equal(out.outcome, 'unknown');
+  assert.doesNotMatch(out.line, /was not restored/);
+});
+
+test('after a refusal, focus is on the dialog', async () => {
+  const w = world({ answer: refusal('restore_plan_full', 'Full.') }); const p = await mount(w);
+  try {
+    await p.click('archived-venture-restore-41');
+    await p.click('restore-venture-confirm');
+    assert.ok(p.has('restore-venture-answer'));
+    assert.equal(p.focusedRole(), 'dialog');
+  } finally { await p.close(); }
+});
+
+test('leaving the tab, or the whole page, takes the rail away', async () => {
+  for (const [link, path] of [['go-companies', TAB_PATHS.companies], ['go-following', '/account/following']]) {
+    const p = await mount(world());
+    try {
+      assert.ok(p.rail.at(-1).proposal);
+      await p.fire(link, 'onClick', { button: 0, preventDefault() { this.defaultPrevented = true; }, defaultPrevented: false });
+      assert.equal(p.prop('where', 'data-path'), path);
+      assert.equal(p.rail.at(-1), null, path);
+    } finally { await p.close(); }
+  }
+});
+
+test('a partner who also holds the founder licence sees their own ventures in trash; one who does not is never asked', async () => {
+  const w = world(); const p = await mount(w, { role: 'partner', licences: ['partner', 'founder'] });
+  try { assert.ok(p.has('archived-venture-restore-41')); assert.match(p.of('companies-tab-archived'), /Archived4/); } finally { await p.close(); }
+  const v = world(); const q = await mount(v, { role: 'partner', licences: ['partner'] });
+  try { assert.equal(q.has('archived-ventures'), false); assert.equal(v.seen.includes('GET /api/projects/trash'), false); } finally { await q.close(); }
+});
+
+test('a company already back is taken off the list, and a restore with no clear answer reads the lists again on close', async () => {
+  const path = '/api/company/c8/restore';
+  const back = (w) => { w.companies = w.companies.map((c) => (c.uid === 'c8' ? { ...c, archived_at: null } : c)); };
+  const w = world(); const p = await mount(w);
+  try {
+    w.fail[path] = () => { back(w); return refusal('not_archived', 'This company is not archived')(); };
+    await p.click('archived-company-restore-c8');
+    await p.click('restore-dialog-confirm');
+    assert.equal(p.has('restore-dialog'), false);
+    assert.equal(p.has('archived-company-c8'), false);
+  } finally { await p.close(); }
+  const lost = world(); const q = await mount(lost);
+  try {
+    lost.fail[path] = () => { back(lost); throw new TypeError('Failed to fetch'); };
+    await q.click('archived-company-restore-c8');
+    await q.click('restore-dialog-confirm');
+    assert.ok(q.has('restore-dialog-refusal'));
+    await q.click('restore-dialog-cancel');
+    assert.equal(q.has('archived-company-c8'), false);
+  } finally { await q.close(); }
+});
+
+test('no two blocks of the tab share a React key', async () => {
+  const said = []; const was = console.error; console.error = (...a) => said.push(a.map(String).join(' '));
+  try {
+    const p = await mount(world());
+    try { await p.click('archived-proposal-accept'); assert.ok(p.has('restore-venture-dialog')); } finally { await p.close(); }
+  } finally { console.error = was; }
+  assert.deepEqual(said.filter((m) => /same key/.test(m)), []);
 });
