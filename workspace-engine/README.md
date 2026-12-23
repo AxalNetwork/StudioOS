@@ -6,7 +6,7 @@ A separate, disabled preview host for the WorkspaceSpec/ExecutorAdapter contract
 - `worker/` holds the private Durable Object controller and Cloudflare adapter.
 - `test/` holds actual local Docker fixtures and the pinned SBOM/vulnerability scanner.
 
-The candidate configuration is `wrangler.toml`. Both the default and preview flag are off. No main Worker binding or production environment is added. The missing authorized broker service deliberately refuses all operations; do not replace it with an allow-all bridge. See `documentation/architecture/decisions/D5566.md` for the evidence boundary, integration prerequisites and teardown procedure.
+The candidate configuration is `wrangler.toml`. Both the default and preview flag are off. No main Worker binding or production environment is added. The main Worker now holds the broker this host needs (D5566 part 3), but nothing binds it, so every operation is still refused; do not replace it with an allow-all bridge. The calls and the output check both sides share are in `cloudflare-worker/src/services/agents/workspaceBrokerContract.ts`. See `documentation/architecture/decisions/D5566.md` for the evidence boundary, integration prerequisites and teardown procedure.
 
 Add another provider through the shared adapter contract, not a second task engine. Never grant the guest a D1, broad object-store, signing, GitHub or provider credential. Hostile coding workloads remain ineligible for this pilot until containment and hosted network/region enforcement have been verified.
 
