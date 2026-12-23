@@ -96,12 +96,12 @@ export function SetupAside({ context = 'founder', load }) {
   const rows = setupRows(read.setup).filter((r) => r.key !== 'required_answers');
   if (!rows.length) return null;
   return (
-    <section aria-labelledby="setup-aside" data-testid="setup-aside" className="mx-auto mt-5 max-w-2xl rounded-xl border border-gray-200 bg-white p-5 text-gray-900">
+    <section aria-labelledby="setup-aside" data-testid="setup-aside" className="mx-auto mt-5 max-w-2xl rounded-xl border border-gray-200 bg-white p-5 text-gray-900 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-100">
       <h2 id="setup-aside" className="text-sm font-bold">Not part of this form</h2>
       <ul className="mt-2 space-y-2">
         {rows.map((r) => (
           <li key={r.key} className="flex flex-wrap items-start justify-between gap-x-3 gap-y-1 text-[13px]">
-            <span className="min-w-0 flex-1 basis-48"><b>{r.label}.</b> <span className="text-gray-600">{r.text}</span></span>
+            <span className="min-w-0 flex-1 basis-48"><b>{r.label}.</b> <span className="text-gray-600 dark:text-gray-300">{r.text}</span></span>
             <Chip state={read.setup.checks.find((c) => c.key === r.key).state} />
           </li>
         ))}
