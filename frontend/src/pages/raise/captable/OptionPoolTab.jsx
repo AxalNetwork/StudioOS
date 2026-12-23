@@ -12,7 +12,7 @@ import { classStanding } from './shareClassModel';
 import { isoDay } from './historyModel';
 import {
   CARTA_URL, EVENT_KINDS, GRANT_SORTS, METHODS, TOP_UP_LINE,
-  burnDown, eventBody, filterGrants, grantRows, harbourChecks, isCarta, poolTiles, valuationBody, vestedFoot,
+  burnDown, eventBody, filterGrants, grantRows, harbourChecks, isCarta, poolTiles, unallocatedExercises, valuationBody, vestedFoot,
 } from './poolModel';
 import { userFacingRaiseError } from '../../../lib/raiseErrors.js';
 
@@ -256,6 +256,7 @@ function Grants({ plan, record, retry }) {
   const [f, setF] = useState({ q: '', role: '', sort: 'date' });
   const all = plan.status === 'ready' ? grantRows(plan.data, record.status === 'ready' ? record.data : null) || [] : [];
   const rows = filterGrants(all, f);
+  const unallocated = plan.status === 'ready' && record.status === 'ready' ? unallocatedExercises(record.data) : [];
   const carta = plan.status === 'ready' && isCarta(plan.data);
   if (carta) {
     return (
@@ -315,6 +316,14 @@ function Grants({ plan, record, retry }) {
                 </div>
                 </PhoneTableSwitch>
               )}
+          {/* D10458: exercises no recorded grant claims, once per holder. */}
+          {unallocated.length ? (
+            <ul className="m-0 mt-3 flex list-none flex-col gap-1 border-t border-axal-hairline p-0 pt-2 dark:border-gray-700" data-testid="captable-grants-unallocated">
+              {unallocated.map((u) => (
+                <li key={u.key} className={`text-[12.5px] ${INK}`} data-testid="captable-grant-unallocated"><span className="font-bold">{u.holder}</span> <span className={MUTED}>· {u.exercise}</span></li>
+              ))}
+            </ul>
+          ) : null}
         </State>
       </div>
     </section>

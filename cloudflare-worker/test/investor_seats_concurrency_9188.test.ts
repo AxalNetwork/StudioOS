@@ -65,14 +65,14 @@ function yieldingD1(db: DatabaseSync) {
     ...d1,
     prepare(sql: string) {
       const st = d1.prepare(sql);
-      const w: any = {
-        bind(...a: unknown[]) { st.bind(...a); return w; },
+      const make = (st: any): any => { const w: any = {
+        bind(...a: unknown[]) { return make(st.bind(...a)); },
         all: async () => { await tick(); return st.all(); },
         first: async (col?: string) => { await tick(); return st.first(col); },
         run: async () => { await tick(); return st.run(); },
         runSync: () => st.runSync(),
       };
-      return w;
+      return w; }; return make(st);
     },
     batch: async (list: unknown[]) => { await tick(); return d1.batch(list); },
   };

@@ -135,7 +135,7 @@ test('the page adds no new /api method — every route it needs already exists',
   const calls = [...PAGE.matchAll(/api\.([A-Za-z0-9_]+)\(/g)].map((m) => m[1]);
   assert.deepEqual(
     [...new Set(calls)].sort(),
-    ['listNotifications', 'markNotificationsRead'],
-    'the page may only use the two methods the bell already used',
+    ['listNotifications', 'markNotificationsRead', 'notificationsUnreadCount'],
+    'the page may only use the methods the bell already used',
   );
 });

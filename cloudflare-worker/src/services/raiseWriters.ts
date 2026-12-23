@@ -36,6 +36,7 @@ import { shareIncludeFromBody } from './decks/shareInclude';
 import { withTimePerSlide } from './decks/slideAnalytics';
 import { approvalSentence, pendingApprovers } from './decks/deckApproval';
 import { createProspect, RAISE_STAGES } from '../routes/contacts';
+import { currencyCode, parseMinor } from '../../../frontend/src/lib/money.js';
 import {
   READINESS_ITEMS, READINESS_KEYS, INVESTOR_TYPES, INVESTOR_TYPE_LABEL, VERSION_MARKER_KEY, CHECKLIST_KEYS, FUND_SECTIONS,
   changedSinceScored, computeReadiness, checkInputs, consistencyCheck, type Mismatch,
@@ -662,18 +663,53 @@ export { addLegacyProspect, updateLegacyProspect, promoteLegacyInvestor } from '
  * Each row goes through `createProspect`, as Add investor does, and each
  * created row is logged. A row that cannot be added is reported with its
  * number and why, never dropped silently.
+ *
+ * D10474 (#10474): a row's money is three fields. `check` is the indicative
+ * check as major-unit text, read exactly at the row's `currency` and stored in
+ * minor units; `currency` is a three-letter ISO 4217 code, and a row that names
+ * a bad one is skipped. A row that names none takes the venture's currency, the
+ * active round's (#2457 Q5), and USD only where there is no round, as every
+ * amount was before. A `commitment` is never written to the check: commitment
+ * storage is #6076's, so until it lands a row carrying one is skipped with its
+ * number and why, and can be imported again then. A bare `amount` (a page from
+ * before the split) is skipped too: it does not say which of the two it is.
  */
 export const IMPORT_MAX_ROWS = 50;
+export const IMPORT_SKIP = {
+  amount: 'This row came from an older Import that read Amount as one figure. Reload the page and import the file again, choosing whether Amount is an indicative check or a commitment',
+  commitment: 'Commitments cannot be imported yet, so this row was not added. Import it again once commitments can be recorded, or add the investor without the commitment',
+  currency: 'The currency is not a three-letter currency code, such as USD, EUR or GBP',
+  check: 'The indicative check is not an amount in the row\u2019s currency',
+} as const;
+const filled = (v: unknown) => v != null && String(v).trim() !== '';
 export async function importProspects(env: Env, a: { projectId: number; userId: number; rows: unknown }) {
   if (!Array.isArray(a.rows) || a.rows.length === 0) throw new WriterError(400, 'rows is required');
   if (a.rows.length > IMPORT_MAX_ROWS) throw new WriterError(400, `Import at most ${IMPORT_MAX_ROWS} rows a request`);
   let created = 0;
   const skipped: { row: number; reason: string }[] = [];
+  let ventureCurrency: string | null = null;
+  const roundCurrency = async () => {
+    ventureCurrency ??= currencyCode((await env.DB.prepare(
+      `SELECT currency FROM raise_rounds WHERE project_id = ? AND status = 'active' ORDER BY id DESC LIMIT 1`,
+    ).bind(a.projectId).first<{ currency: string | null }>())?.currency) ?? 'USD';
+    return ventureCurrency;
+  };
   for (let i = 0; i < a.rows.length; i++) {
     const r = a.rows[i] && typeof a.rows[i] === 'object' ? a.rows[i] as Record<string, unknown> : {};
     const stage = r.stage == null || r.stage === '' ? 'to_contact' : word(r.stage) === 'identified' ? 'to_contact' : word(r.stage);
     if (!RAISE_STAGES.includes(stage)) { skipped.push({ row: i + 1, reason: 'The stage is not one of the pipeline\u2019s' }); continue; }
-    const out = await createProspect(env, a.projectId, { name: r.name, email: r.email, firm: r.firm, amount: r.amount, stage, notes: r.notes });
+    if (filled(r.amount)) { skipped.push({ row: i + 1, reason: IMPORT_SKIP.amount }); continue; }
+    if (filled(r.commitment)) { skipped.push({ row: i + 1, reason: IMPORT_SKIP.commitment }); continue; }
+    const named = filled(r.currency) ? currencyCode(String(r.currency).trim().toUpperCase()) : null;
+    if (filled(r.currency) && !named) { skipped.push({ row: i + 1, reason: IMPORT_SKIP.currency }); continue; }
+    let check: { check_minor: number; currency: string } | Record<string, never> = {};
+    if (filled(r.check)) {
+      const currency = named ?? await roundCurrency();
+      const read = typeof r.check === 'string' || typeof r.check === 'number' ? parseMinor(String(r.check), currency) : null;
+      if (!read?.ok) { skipped.push({ row: i + 1, reason: `${IMPORT_SKIP.check} (${currency})` }); continue; }
+      check = { check_minor: read.minor, currency };
+    }
+    const out = await createProspect(env, a.projectId, { name: r.name, email: r.email, firm: r.firm, stage, notes: r.notes, ...(named ? { currency: named } : {}), ...check });
     if (out === 'invalid') { skipped.push({ row: i + 1, reason: 'A name or a valid email is required' }); continue; }
     if (out === 'duplicate') { skipped.push({ row: i + 1, reason: 'Already in the pipeline' }); continue; }
     created += 1;

@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Onboarding and Studio states</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:var(--vt)}a:hover{color:var(--ink)}
+.r{font-family:'Space Grotesk',system-ui,sans-serif;color:var(--ink);background:var(--bg);font-size:13px;line-height:1.45;box-sizing:border-box}
+.r *{box-sizing:border-box}.mo{font-family:'Roboto Mono',monospace;font-variant-numeric:tabular-nums}.mu{color:var(--mu)}
+.eye{font-family:'Roboto Mono',monospace;font-size:10.5px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--mu)}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:34px;padding:0 13px;border-radius:9px;border:1px solid var(--hair2);background:var(--card);color:var(--ink);font:700 12.5px 'Space Grotesk',sans-serif;text-decoration:none;cursor:pointer;white-space:nowrap;align-self:flex-start;flex:none}
+.btn.p{background:#7c3aed;border-color:#7c3aed;color:#fff}
+.tg{display:inline-flex;align-items:center;gap:5px;padding:1px 8px;border-radius:999px;font-size:11px;font-weight:700;border:1px solid;white-space:nowrap;flex:none}
+.tg.ok{color:var(--pos);background:var(--posBg);border-color:var(--posE)}.tg.am{color:var(--amT);background:var(--amBg);border:1.5px dashed var(--amD)}.tg.bad{color:var(--neg);background:var(--negBg);border-color:var(--negE)}.tg.ro{color:var(--ink);background:var(--raised);border:1.5px solid var(--ink)}
+.tg.wt{color:var(--ink);background:transparent;border:1.5px dotted var(--mu)}.tg.nr{color:var(--mu);background:transparent;border:1.5px dashed var(--mu);font-style:italic}.tg.zr{color:var(--ink);background:var(--raised);border:1px solid var(--mu)}
+.tg.un{color:var(--neg);background:var(--card);border:1.5px solid var(--neg)}.tg.na{color:var(--mu);background:var(--raised);border:1px solid var(--hair2)}.tg.stl{color:var(--amT);background:transparent;border:1.5px dotted var(--amD)}
+.mk{font-family:'Roboto Mono',monospace;font-size:10.5px;font-weight:700;color:var(--vt);border:1.5px dashed var(--vi);border-radius:6px;padding:1px 6px;white-space:nowrap;align-self:flex-start}
+.nt{display:flex;gap:10px;align-items:flex-start;padding:11px 13px;border-radius:10px;font-size:12.5px;border:1px solid var(--hair)}.nt.rd{background:var(--negBg);border-color:var(--negE);color:var(--neg)}.nt.am{background:var(--amBg);border-color:var(--amE);color:var(--amT)}
+.card{flex:1;background:var(--card);border:1px solid var(--hair);border-radius:12px;padding:16px;display:flex;flex-direction:column;gap:10px}.hd{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.cap{font-family:'Roboto Mono',monospace;font-size:11px;font-weight:700;color:var(--mu)}.pn{display:flex;flex-direction:column;gap:8px;min-width:0}
+.sk{background:var(--skel);border-radius:6px;height:12px}.key{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px 16px}.key>div{display:flex;align-items:center;gap:7px;font-size:12px;min-width:0}
+</style>
+</helmet>
+<div class="r" style="--bg:#f4f3f7;--card:#ffffff;--raised:#f8f7fb;--ink:#18181b;--mu:#5f5a6b;--hair:#e7e5ee;--hair2:#d3d0dc;--vi:#7c3aed;--vt:#6d28d9;--lav:#f3effe;--pos:#047857;--posBg:#ecfdf5;--posE:#a7f3d0;--neg:#b91c1c;--negBg:#fef2f2;--negE:#fecaca;--amT:#92400e;--amBg:#fffbeb;--amE:#fcd34d;--amD:#d97706;--skel:#ebe9f1;width:1240px;height:1290px;overflow:hidden;padding:40px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px 40px;align-content:start">
+
+<div class="pn"><span class="cap">Loading · the resume card in its real shape</span>
+<section class="card" aria-busy="true" aria-label="Loading your setup"><div class="sk" style="width:40%"></div><div class="sk" style="height:18px;width:75%"></div><div class="sk" style="width:60%"></div><div style="display:flex;justify-content:flex-end"><div class="sk" style="height:40px;width:160px;border-radius:9px"></div></div><span class="mu" role="status" style="font-size:12px">Loading your setup…</span></section></div>
+
+<div class="pn"><span class="cap">Empty · nothing saved yet</span>
+<section class="card"><span class="eye">Start here</span><b style="font-size:16px">Start your venture brief</b><span class="mu">Three short steps. Your answers save as you go, so you can stop any time.</span><a href="#" class="btn p">Start your brief</a></section></div>
+
+<div class="pn"><span class="cap">Zero · read, and the value is nothing</span>
+<section class="card"><div class="hd"><b>AI budget</b><span class="tg zr"><span aria-hidden="true">0</span>None left</span></div><span><span class="mo">[0]</span> of <span class="mo">[N]</span> tokens left this month. Setup carries on; Eadwyn can help again after a top-up.</span><button type="button" class="btn">Add tokens</button></section></div>
+
+<div class="pn"><span class="cap">Not recorded · no value on record</span>
+<section class="card"><div class="hd"><b>AI budget</b><span class="tg nr">Not recorded</span></div><span>Your plan has no AI allowance on record. That is not zero, so nothing here says you have run out. The rest of setup carries on.</span></section></div>
+
+<div class="pn"><span class="cap">Unreadable · a check failed to load</span>
+<section class="card"><div class="hd"><b>Permission</b><span class="tg un"><span aria-hidden="true">?</span>Unreadable</span></div><div class="nt rd" role="alert"><span aria-hidden="true">!</span><div style="flex:1"><b>We couldn't read your permissions.</b> Setup stays open; nothing is marked complete until this check reads.</div><button type="button" class="btn"><span aria-hidden="true">↻</span> Try again</button></div><span class="mu" style="font-size:12px">Your brief and the other three checks still work.</span></section></div>
+
+<div class="pn"><span class="cap">Unavailable · this role has no checklist reader</span>
+<section class="card"><div class="hd"><b>Advisor setup</b><span class="tg na"><span aria-hidden="true">–</span>Unavailable</span></div><span>We can't check advisor setup yet: advisors have no onboarding flow on main. So it is never shown as done. Your profile and requests still open.</span><span class="mk">◇ #10629 · a checklist reader per role</span></section></div>
+
+<div class="pn"><span class="cap">Denied · no available licence</span>
+<section class="card"><div class="hd"><b>Fund manager tools</b><span class="tg bad"><span aria-hidden="true">⊘</span>No licence available</span></div><span>[Firm B]'s Institutional account has no free investor seat. Ask [Admin B] to free one. Your answers are kept.</span><button type="button" class="btn">Ask [Admin B]</button></section></div>
+
+<div class="pn"><span class="cap">Denied · expired permission</span>
+<section class="card"><div class="hd"><b>Raise</b><span class="tg bad"><span aria-hidden="true">⊘</span>Expired</span></div><span>Your access ended on [date]. [Owner A] can renew it. Resume skips Raise and opens the next task you can do.</span><button type="button" class="btn">Ask [Owner A]</button></section></div>
+
+<div class="pn"><span class="cap">Stale · the draft changed on another device</span>
+<section class="card"><div class="hd"><b>Your brief</b><span class="tg stl"><span aria-hidden="true">↻</span>Stale</span></div><div class="nt am" role="status"><div style="flex:1"><b>This brief was changed on another device at [time].</b> Load the newer copy before you continue, so nothing is overwritten.</div></div><div style="display:flex;gap:8px"><button type="button" class="btn p">Load the newer copy</button><button type="button" class="btn">Compare first</button></div></section></div>
+
+<div class="pn"><span class="cap">Retry · a save did not go through</span>
+<section class="card"><div class="hd"><b>Your brief</b><span class="tg un"><span aria-hidden="true">?</span>Not saved</span></div><div class="nt rd" role="alert"><span aria-hidden="true">!</span><div style="flex:1"><b>Not saved.</b> Your last 2 answers are still on this screen. Try again, or copy them before leaving.</div><button type="button" class="btn"><span aria-hidden="true">↻</span> Try again</button></div><span class="mu" style="font-size:12px">Leaving now asks you to confirm, because those answers are not saved.</span></section></div>
+
+<div class="pn"><span class="cap">Review pending · not the same as a missing answer</span>
+<section class="card"><div class="hd"><b>Membership review</b><span class="tg ro"><span aria-hidden="true">◐</span>In review</span></div><span>The Axal team is reviewing your membership. Nothing to do. The resume button stays on your brief.</span></section></div>
+
+<div class="pn"><span class="cap">Chip key · a word plus a glyph or a border, never colour alone</span>
+<section class="card" aria-label="Chip key"><div class="key">
+<div><span class="tg ok"><span aria-hidden="true">✓</span>Done</span><span class="mu">Read, and it passes</span></div>
+<div><span class="tg am"><span aria-hidden="true">!</span>Needs you</span><span class="mu">You can answer now</span></div>
+<div><span class="tg ro"><span aria-hidden="true">◐</span>In review</span><span class="mu">Someone else decides</span></div>
+<div><span class="tg wt"><span aria-hidden="true">◌</span>Not yet</span><span class="mu">Waits on an event</span></div>
+<div><span class="tg bad"><span aria-hidden="true">⊘</span>Expired</span><span class="mu">Denied, with a renewer</span></div>
+<div><span class="tg zr"><span aria-hidden="true">0</span>None left</span><span class="mu">Read as zero</span></div>
+<div><span class="tg nr">Not recorded</span><span class="mu">Nothing on record</span></div>
+<div><span class="tg un"><span aria-hidden="true">?</span>Unreadable</span><span class="mu">The read failed</span></div>
+<div><span class="tg na"><span aria-hidden="true">–</span>Unavailable</span><span class="mu">No source for this role</span></div>
+<div><span class="tg stl"><span aria-hidden="true">↻</span>Stale</span><span class="mu">A newer copy exists</span></div>
+</div></section></div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1240,"height":1290}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

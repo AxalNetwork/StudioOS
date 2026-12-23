@@ -1,0 +1,165 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Field review · phone · more flows</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:var(--vt)}a:hover{color:var(--ink)}
+a:focus-visible,button:focus-visible,input:focus-visible{outline:2px solid var(--vt);outline-offset:2px}
+.r{font-family:'Space Grotesk',system-ui,sans-serif;color:var(--ink);background:var(--raised);font-size:13px;line-height:1.45;box-sizing:border-box}.r *{box-sizing:border-box}
+.mo{font-family:'Roboto Mono',monospace;font-variant-numeric:tabular-nums}.mu{color:var(--mu)}.cap{font-family:'Roboto Mono',monospace;font-size:11px;font-weight:700;color:var(--mu)}
+.eye{font-family:'Roboto Mono',monospace;font-size:10.5px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--mu)}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:44px;width:100%;padding:0 14px;border-radius:9px;border:1px solid var(--hair2);background:var(--card);color:var(--ink);font:700 13px 'Space Grotesk',sans-serif;text-decoration:none;cursor:pointer}
+.btn.p{background:#7c3aed;border-color:#7c3aed;color:#fff}.btn[aria-disabled="true"]{color:var(--mu);border-style:dashed;cursor:not-allowed}
+.tg{display:inline-flex;align-items:center;gap:4px;padding:1px 7px;border-radius:999px;font-size:11px;font-weight:700;border:1px solid;white-space:nowrap}.ok{color:var(--pos);background:var(--posBg);border-color:var(--posE)}.no{color:var(--ink);background:var(--raised);border-color:var(--hair2)}.hd{color:var(--amT);background:var(--amBg);border:1.5px dashed var(--amD)}.rf{color:var(--ink);background:var(--raised);border:1.5px solid var(--ink)}.pa{color:var(--amT);background:var(--amBg);border-color:var(--amE)}
+.ph{width:390px;height:844px;border-radius:28px;border:1px solid var(--hair2);background:var(--bg);color:var(--ink);overflow:hidden;display:flex;flex-direction:column}
+.top{height:52px;flex:none;display:flex;align-items:center;gap:4px;padding:0 4px;background:var(--card);border-bottom:1px solid var(--hair)}.top h2{margin:0;font-size:15px;font-weight:800}.ph>section{background:var(--card)}
+.ib{width:44px;height:44px;border:0;background:transparent;color:var(--ink);font:800 16px 'Space Grotesk',sans-serif;border-radius:10px;display:inline-flex;align-items:center;justify-content:center;text-decoration:none}
+.bd{padding:16px;display:flex;flex-direction:column;gap:14px;flex:1;min-height:0;overflow:hidden}.ft{padding:12px 16px 16px;border-top:1px solid var(--hair);display:flex;flex-direction:column;gap:8px}
+.rc{background:var(--raised);border:1px solid var(--hair);border-radius:12px;padding:14px;display:flex;flex-direction:column;gap:8px}.kv{display:grid;grid-template-columns:1fr auto;gap:8px 10px;align-items:center}
+.raw{font-family:'Roboto Mono',monospace;font-size:11.5px;background:var(--raised);border:1px solid var(--hair);border-radius:6px;padding:1px 5px}.mask{font-family:'Roboto Mono',monospace;font-size:11.5px;border:1px dashed var(--hair2);border-radius:6px;padding:1px 6px;color:var(--mu)}
+.nt{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border-radius:10px;font-size:12.5px;border:1px solid var(--hair);background:var(--raised)}.nt.am{background:var(--amBg);border-color:var(--amE);color:var(--amT)}.lv{font-family:'Roboto Mono',monospace;font-size:11.5px;color:var(--mu);border:1px dashed var(--hair2);border-radius:8px;padding:6px 10px}
+.opt{display:flex;gap:10px;align-items:flex-start;border:1px solid var(--hair2);border-radius:10px;padding:10px 12px}.opt.on{border:1.5px solid #7c3aed;background:var(--lav)}.opt input{margin:3px 0 0;accent-color:#7c3aed}
+</style>
+</helmet>
+<div class="r" style="--bg:#f4f3f7;--card:#ffffff;--raised:#f8f7fb;--ink:#18181b;--mu:#5f5a6b;--hair:#e7e5ee;--hair2:#d3d0dc;--vt:#6d28d9;--lav:#f3effe;--lavE:#ddd2fb;--pos:#047857;--posBg:#ecfdf5;--posE:#a7f3d0;--neg:#b91c1c;--negBg:#fef2f2;--negE:#fecaca;--amT:#92400e;--amBg:#fffbeb;--amE:#fcd34d;--amD:#d97706;width:1760px;height:1910px;overflow:hidden;padding:40px;display:flex;flex-direction:column;gap:40px">
+<div style="display:flex;gap:40px">
+<div style="display:flex;flex-direction:column;gap:10px"><span class="cap">Correct one column · impact first</span>
+<div class="ph"><section id="cs" role="dialog" aria-modal="true" aria-labelledby="c" style="display:flex;flex-direction:column;height:100%">
+<div class="top"><a href="FND-I23.dc.html#f1" class="ib" aria-label="Back to the field">‹</a><h2 id="c">Correct column [Ticket]</h2></div>
+<div class="bd">
+<fieldset style="border:0;margin:0;padding:0;display:flex;flex-direction:column;gap:8px"><legend class="eye" style="padding:0;margin-bottom:8px">Currency rule</legend>
+<label class="opt"><input type="radio" name="cr"><span><b>Hold any range whose bounds disagree</b><br><span class="mu" style="font-size:12px">Today's rule, version 1.</span></span></label>
+<label class="opt on"><input type="radio" name="cr" checked><span><b>Read each bound in its own currency</b><br><span class="mu" style="font-size:12px">A bound with no currency is still held.</span></span></label>
+</fieldset>
+<div class="rc"><span class="eye">Impact · nothing written yet</span><div class="kv mo" style="font-size:12.5px"><span><span aria-hidden="true">✓ </span>Accepted</span><b>1,071 → <span style="color:var(--pos)">1,099</span></b><span><span aria-hidden="true">◷ </span>Held</span><b>84 → <span style="color:var(--amT)">56</span></b><span><span aria-hidden="true">⊘ </span>Excluded</span><b>45 → 45</b></div><span class="mu" style="font-size:12px">28 fields leave Held. 3 currency cases stay held. No other column changes.</span></div>
+<div class="rc"><span class="eye">Examples · 3 of 31</span><div class="kv" style="font-size:12px"><span>[Fund 0412] · min</span><span class="tg ok"><span aria-hidden="true">✓</span>Accepted</span><span>[Fund 0451] · min</span><span class="tg ok"><span aria-hidden="true">✓</span>Accepted</span><span>[Fund 0466] · max</span><span class="tg hd"><span aria-hidden="true">◷</span>Stays held</span></div></div>
+<div class="lv" role="status">polite · “Correction previewed. 28 fields would be accepted, 3 stay held. Nothing has been written.”</div>
+</div>
+<div class="ft"><span class="mu" style="font-size:12px">Becomes rule version 2, dated today. Applying asks for your authenticator code.</span><button type="button" class="btn p">Apply correction · version 2</button><a href="FND-I23.dc.html#f1" class="btn">Cancel</a></div>
+</section></div></div>
+<div style="display:flex;flex-direction:column;gap:10px"><span class="cap">Restricted source · raw value hidden</span>
+<div class="ph"><section id="rs" role="dialog" aria-modal="true" aria-labelledby="r" style="display:flex;flex-direction:column;height:100%">
+<div class="top"><a href="FND-I23.dc.html#l" class="ib" aria-label="Back to the fields">‹</a><h2 id="r">[Fund 0702] · Ticket · min</h2></div>
+<div class="bd">
+<span class="eye">Source C · viewed by [Reviewer B]</span>
+<div class="rc"><span class="eye">Source locator</span><span class="mo" style="font-size:12px">Source C · [Batch] · row [702] · column [Ticket]</span></div>
+<div>Raw <span class="mask">Hidden · no Source C rights</span></div><div>Parsed <b>750,000 · USD</b></div>
+<span class="tg rf" style="align-self:flex-start"><span aria-hidden="true">⊘</span>Raw value not shown</span>
+<span class="mu" style="font-size:12px">The raw value is never sent to a reviewer without rights; the page does not hide it after loading it.</span>
+<span class="eye">Rights by destination · Source C terms</span>
+<div class="kv"><span>Store</span><span class="tg ok"><span aria-hidden="true">✓</span>Yes</span><span>Display</span><span class="tg ok"><span aria-hidden="true">✓</span>Yes</span><span>Model use</span><span class="tg no"><span aria-hidden="true">✕</span>No</span><span>Export</span><span class="tg no"><span aria-hidden="true">✕</span>No</span></div>
+<span class="mu" style="font-size:12px">Terms reviewed <span class="mo">[2026-09-18]</span> by [Reviewer A]. A field cannot be given a right its source does not grant.</span>
+<div class="nt"><span aria-hidden="true" style="font-weight:800">i</span><div>312 accepted fields from Source C are shown on profiles. None enters matching or an export.</div></div>
+<span class="eye">Other fields of [Fund 0702]</span><div class="kv"><span>Stage</span><span class="tg ok"><span aria-hidden="true">✓</span>Accepted</span></div>
+<div class="lv" role="status">polite · “Raw value hidden. You have no rights to Source C raw values.”</div>
+</div>
+<div class="ft"><span id="rw" class="mu" style="font-size:12px">Unavailable: both need Source C rights, which [Reviewer B] does not hold.</span><div style="display:grid;grid-template-columns:1fr 1fr;gap:8px"><button type="button" class="btn" aria-disabled="true" aria-describedby="rw"><span aria-hidden="true">⊘</span>Show raw value</button><button type="button" class="btn" aria-disabled="true" aria-describedby="rw"><span aria-hidden="true">⊘</span>Withdraw…</button></div></div>
+</section></div></div>
+<div style="display:flex;flex-direction:column;gap:10px"><span class="cap">Withdraw Source C · confirm · [Iris Chen], with rights</span>
+<div class="ph"><section id="w" role="dialog" aria-modal="true" aria-labelledby="wh" style="display:flex;flex-direction:column;height:100%">
+<div class="top"><a href="#r" class="ib" aria-label="Close">✕</a><h2 id="wh">Withdraw Source C</h2></div>
+<div class="bd">
+<span class="mu" style="font-size:12px">Preview. Nothing has been written.</span>
+<div class="rc"><div class="kv mo" style="font-size:12.5px"><span>Profile fields shown</span><b>312 → 0</b><span>Fields in the private store</span><b>340 → 0</b><span>Matching and exports</span><b>0 → 0</b></div></div>
+<div class="rc"><span class="eye"><span aria-hidden="true">⊘ </span>What goes</span><ul style="margin:0;padding-left:18px;display:flex;flex-direction:column;gap:4px;font-size:12.5px"><li>Every Source C value shown on a profile · 312</li><li>Every Source C value in the private store · 340</li><li>Every restricted projection of those values</li></ul></div>
+<div class="rc"><span class="eye"><span aria-hidden="true">✓ </span>What stays · a minimal audit record</span><ul style="margin:0;padding-left:18px;display:flex;flex-direction:column;gap:4px;font-size:12.5px"><li>The source id</li><li>The withdrawal date</li><li>Who withdrew it</li><li>The counts above</li></ul><b style="font-size:12.5px">No values are kept.</b></div>
+<label for="cf" style="font-size:12px;font-weight:700">Type the source name to confirm</label>
+<input id="cf" value="" placeholder="Source C" style="height:44px;background:var(--card);color:var(--ink);border:1px solid var(--hair2);border-radius:8px;padding:0 12px;font:14px 'Space Grotesk',sans-serif">
+<span class="mu" style="font-size:12px">Importing the same file again does not restore the source.</span>
+</div>
+<div class="ft"><span id="wd" class="mu" style="font-size:12px">Withdraw stays unavailable until the name matches. It then asks for your authenticator code.</span><button type="button" class="btn" aria-disabled="true" aria-describedby="wd" style="color:var(--neg);border:1px dashed var(--neg)"><span aria-hidden="true">⊘</span>Withdraw Source C</button><a href="#r" class="btn">Cancel</a></div>
+</section></div></div>
+<div style="display:flex;flex-direction:column;gap:10px"><span class="cap">Partial batch · resume</span>
+<div class="ph"><section id="ps" role="dialog" aria-modal="true" aria-labelledby="p" style="display:flex;flex-direction:column;height:100%">
+<div class="top"><a href="FND-I23.dc.html#l" class="ib" aria-label="Back to the fields">‹</a><h2 id="p">Source B · [Batch 4]</h2></div>
+<div class="bd">
+<span class="tg pa" style="align-self:flex-start"><span aria-hidden="true">◐</span>Partial</span>
+<div class="nt am"><span aria-hidden="true" style="font-weight:800">!</span><div><b>Stopped after 8 of 10 chunks: your step-up expired.</b> 240 fields were not written.</div></div>
+<div class="rc"><div class="kv mo" style="font-size:12.5px"><span>Fields in the file</span><b>1,200</b><span>Written and read back</span><b>960</b><span style="padding-left:12px"><span aria-hidden="true">✓ </span>Accepted</span><b>871</b><span style="padding-left:12px"><span aria-hidden="true">◷ </span>Held</span><b>62</b><span style="padding-left:12px"><span aria-hidden="true">⊘ </span>Excluded</span><b>27</b><span>Not written yet</span><b>240</b></div></div>
+<span class="mu" style="font-size:12px">871 + 62 + 27 = 960, and 960 + 240 = 1,200.</span>
+<div class="rc"><span class="eye">Chunks · 120 fields each</span><div class="kv" style="font-size:12.5px"><span>Chunks 1 to 8 · 960 fields</span><span class="tg ok"><span aria-hidden="true">✓</span>Written</span><span>Chunk 9 · 120 fields</span><span class="tg hd"><span aria-hidden="true">◷</span>Not written</span><span>Chunk 10 · 120 fields</span><span class="tg hd"><span aria-hidden="true">◷</span>Not written</span></div></div>
+<div class="nt"><span aria-hidden="true" style="font-weight:800">⊘</span><div><b>A different file is refused.</b> Resume checks the file against the one that started this batch.</div></div>
+<span class="mu" style="font-size:12px">Resume writes only the 240 fields not yet written; the 960 already read back are not rewritten.</span>
+</div>
+<div class="ft"><button type="button" class="btn p">Resume with the same file</button><a href="FND-I23.dc.html#l" class="btn">Back to the fields</a></div>
+</section></div></div>
+</div>
+<div style="--bg:#0b1220;--card:#111827;--raised:#1f2937;--ink:#e5e7eb;--mu:#9ca3af;--hair:#374151;--hair2:#4b5563;--vt:#c4b5fd;--lav:rgba(167,139,250,.14);--lavE:rgba(167,139,250,.45);--pos:#34d399;--posBg:rgba(52,211,153,.1);--posE:rgba(52,211,153,.4);--neg:#f87171;--negBg:rgba(248,113,113,.1);--negE:rgba(248,113,113,.45);--amT:#fcd34d;--amBg:rgba(245,158,11,.1);--amE:rgba(245,158,11,.45);--amD:#f59e0b;background:#020617;margin:0 -24px;padding:24px;border-radius:20px;display:flex;gap:40px">
+<div style="display:flex;flex-direction:column;gap:10px"><span class="cap">Dark · Correct one column · impact first</span>
+<div class="ph"><section id="csd" role="dialog" aria-modal="true" aria-labelledby="cd" style="display:flex;flex-direction:column;height:100%">
+<div class="top"><a href="FND-I23.dc.html#f1d" class="ib" aria-label="Back to the field">‹</a><h2 id="cd">Correct column [Ticket]</h2></div>
+<div class="bd">
+<fieldset style="border:0;margin:0;padding:0;display:flex;flex-direction:column;gap:8px"><legend class="eye" style="padding:0;margin-bottom:8px">Currency rule</legend>
+<label class="opt"><input type="radio" name="crd"><span><b>Hold any range whose bounds disagree</b><br><span class="mu" style="font-size:12px">Today's rule, version 1.</span></span></label>
+<label class="opt on"><input type="radio" name="crd" checked><span><b>Read each bound in its own currency</b><br><span class="mu" style="font-size:12px">A bound with no currency is still held.</span></span></label>
+</fieldset>
+<div class="rc"><span class="eye">Impact · nothing written yet</span><div class="kv mo" style="font-size:12.5px"><span><span aria-hidden="true">✓ </span>Accepted</span><b>1,071 → <span style="color:var(--pos)">1,099</span></b><span><span aria-hidden="true">◷ </span>Held</span><b>84 → <span style="color:var(--amT)">56</span></b><span><span aria-hidden="true">⊘ </span>Excluded</span><b>45 → 45</b></div><span class="mu" style="font-size:12px">28 fields leave Held. 3 currency cases stay held. No other column changes.</span></div>
+<div class="rc"><span class="eye">Examples · 3 of 31</span><div class="kv" style="font-size:12px"><span>[Fund 0412] · min</span><span class="tg ok"><span aria-hidden="true">✓</span>Accepted</span><span>[Fund 0451] · min</span><span class="tg ok"><span aria-hidden="true">✓</span>Accepted</span><span>[Fund 0466] · max</span><span class="tg hd"><span aria-hidden="true">◷</span>Stays held</span></div></div>
+<div class="lv" role="status">polite · “Correction previewed. 28 fields would be accepted, 3 stay held. Nothing has been written.”</div>
+</div>
+<div class="ft"><span class="mu" style="font-size:12px">Becomes rule version 2, dated today. Applying asks for your authenticator code.</span><button type="button" class="btn p">Apply correction · version 2</button><a href="FND-I23.dc.html#f1d" class="btn">Cancel</a></div>
+</section></div></div>
+<div style="display:flex;flex-direction:column;gap:10px"><span class="cap">Dark · Restricted source · raw value hidden</span>
+<div class="ph"><section id="rsd" role="dialog" aria-modal="true" aria-labelledby="rd" style="display:flex;flex-direction:column;height:100%">
+<div class="top"><a href="FND-I23.dc.html#ld" class="ib" aria-label="Back to the fields">‹</a><h2 id="rd">[Fund 0702] · Ticket · min</h2></div>
+<div class="bd">
+<span class="eye">Source C · viewed by [Reviewer B]</span>
+<div class="rc"><span class="eye">Source locator</span><span class="mo" style="font-size:12px">Source C · [Batch] · row [702] · column [Ticket]</span></div>
+<div>Raw <span class="mask">Hidden · no Source C rights</span></div><div>Parsed <b>750,000 · USD</b></div>
+<span class="tg rf" style="align-self:flex-start"><span aria-hidden="true">⊘</span>Raw value not shown</span>
+<span class="mu" style="font-size:12px">The raw value is never sent to a reviewer without rights; the page does not hide it after loading it.</span>
+<span class="eye">Rights by destination · Source C terms</span>
+<div class="kv"><span>Store</span><span class="tg ok"><span aria-hidden="true">✓</span>Yes</span><span>Display</span><span class="tg ok"><span aria-hidden="true">✓</span>Yes</span><span>Model use</span><span class="tg no"><span aria-hidden="true">✕</span>No</span><span>Export</span><span class="tg no"><span aria-hidden="true">✕</span>No</span></div>
+<span class="mu" style="font-size:12px">Terms reviewed <span class="mo">[2026-09-18]</span> by [Reviewer A]. A field cannot be given a right its source does not grant.</span>
+<div class="nt"><span aria-hidden="true" style="font-weight:800">i</span><div>312 accepted fields from Source C are shown on profiles. None enters matching or an export.</div></div>
+<span class="eye">Other fields of [Fund 0702]</span><div class="kv"><span>Stage</span><span class="tg ok"><span aria-hidden="true">✓</span>Accepted</span></div>
+<div class="lv" role="status">polite · “Raw value hidden. You have no rights to Source C raw values.”</div>
+</div>
+<div class="ft"><span id="rwd" class="mu" style="font-size:12px">Unavailable: both need Source C rights, which [Reviewer B] does not hold.</span><div style="display:grid;grid-template-columns:1fr 1fr;gap:8px"><button type="button" class="btn" aria-disabled="true" aria-describedby="rwd"><span aria-hidden="true">⊘</span>Show raw value</button><button type="button" class="btn" aria-disabled="true" aria-describedby="rwd"><span aria-hidden="true">⊘</span>Withdraw…</button></div></div>
+</section></div></div>
+<div style="display:flex;flex-direction:column;gap:10px"><span class="cap">Dark · Withdraw · confirm · [Iris Chen], with rights</span>
+<div class="ph"><section id="wdD" role="dialog" aria-modal="true" aria-labelledby="wdDh" style="display:flex;flex-direction:column;height:100%">
+<div class="top"><a href="#rd" class="ib" aria-label="Close">✕</a><h2 id="wdDh">Withdraw Source C</h2></div>
+<div class="bd">
+<span class="mu" style="font-size:12px">Preview. Nothing has been written.</span>
+<div class="rc"><div class="kv mo" style="font-size:12.5px"><span>Profile fields shown</span><b>312 → 0</b><span>Fields in the private store</span><b>340 → 0</b><span>Matching and exports</span><b>0 → 0</b></div></div>
+<div class="rc"><span class="eye"><span aria-hidden="true">⊘ </span>What goes</span><ul style="margin:0;padding-left:18px;display:flex;flex-direction:column;gap:4px;font-size:12.5px"><li>Every Source C value shown on a profile · 312</li><li>Every Source C value in the private store · 340</li><li>Every restricted projection of those values</li></ul></div>
+<div class="rc"><span class="eye"><span aria-hidden="true">✓ </span>What stays · a minimal audit record</span><ul style="margin:0;padding-left:18px;display:flex;flex-direction:column;gap:4px;font-size:12.5px"><li>The source id</li><li>The withdrawal date</li><li>Who withdrew it</li><li>The counts above</li></ul><b style="font-size:12.5px">No values are kept.</b></div>
+<label for="cfd" style="font-size:12px;font-weight:700">Type the source name to confirm</label>
+<input id="cfd" value="" placeholder="Source C" style="height:44px;background:var(--card);color:var(--ink);border:1px solid var(--hair2);border-radius:8px;padding:0 12px;font:14px 'Space Grotesk',sans-serif">
+<span class="mu" style="font-size:12px">Importing the same file again does not restore the source.</span>
+</div>
+<div class="ft"><span id="wdd" class="mu" style="font-size:12px">Withdraw stays unavailable until the name matches. It then asks for your authenticator code.</span><button type="button" class="btn" aria-disabled="true" aria-describedby="wdd" style="color:var(--neg);border:1px dashed var(--neg)"><span aria-hidden="true">⊘</span>Withdraw Source C</button><a href="#rd" class="btn">Cancel</a></div>
+</section></div></div>
+<div style="display:flex;flex-direction:column;gap:10px"><span class="cap">Dark · Partial batch · resume</span>
+<div class="ph"><section id="psd" role="dialog" aria-modal="true" aria-labelledby="pd" style="display:flex;flex-direction:column;height:100%">
+<div class="top"><a href="FND-I23.dc.html#ld" class="ib" aria-label="Back to the fields">‹</a><h2 id="pd">Source B · [Batch 4]</h2></div>
+<div class="bd">
+<span class="tg pa" style="align-self:flex-start"><span aria-hidden="true">◐</span>Partial</span>
+<div class="nt am"><span aria-hidden="true" style="font-weight:800">!</span><div><b>Stopped after 8 of 10 chunks: your step-up expired.</b> 240 fields were not written.</div></div>
+<div class="rc"><div class="kv mo" style="font-size:12.5px"><span>Fields in the file</span><b>1,200</b><span>Written and read back</span><b>960</b><span style="padding-left:12px"><span aria-hidden="true">✓ </span>Accepted</span><b>871</b><span style="padding-left:12px"><span aria-hidden="true">◷ </span>Held</span><b>62</b><span style="padding-left:12px"><span aria-hidden="true">⊘ </span>Excluded</span><b>27</b><span>Not written yet</span><b>240</b></div></div>
+<span class="mu" style="font-size:12px">871 + 62 + 27 = 960, and 960 + 240 = 1,200.</span>
+<div class="rc"><span class="eye">Chunks · 120 fields each</span><div class="kv" style="font-size:12.5px"><span>Chunks 1 to 8 · 960 fields</span><span class="tg ok"><span aria-hidden="true">✓</span>Written</span><span>Chunk 9 · 120 fields</span><span class="tg hd"><span aria-hidden="true">◷</span>Not written</span><span>Chunk 10 · 120 fields</span><span class="tg hd"><span aria-hidden="true">◷</span>Not written</span></div></div>
+<div class="nt"><span aria-hidden="true" style="font-weight:800">⊘</span><div><b>A different file is refused.</b> Resume checks the file against the one that started this batch.</div></div>
+<span class="mu" style="font-size:12px">Resume writes only the 240 fields not yet written; the 960 already read back are not rewritten.</span>
+</div>
+<div class="ft"><button type="button" class="btn p">Resume with the same file</button><a href="FND-I23.dc.html#ld" class="btn">Back to the fields</a></div>
+</section></div></div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1760,"height":1910}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

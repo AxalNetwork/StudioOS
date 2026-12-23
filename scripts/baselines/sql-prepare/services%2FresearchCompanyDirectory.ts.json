@@ -1,8 +1,7 @@
 {
-  "COUNTED_COMPANIES @ services/researchCompanyDirectory.ts": 8,
+  "COUNTED_COMPANIES @ services/researchCompanyDirectory.ts": 4,
   "LIST_COLUMNS @ services/researchCompanyDirectory.ts": 1,
   "REACHABLE_COMPANIES @ services/researchCompanyDirectory.ts": 2,
   "SORTS[q.sort] @ services/researchCompanyDirectory.ts": 1,
-  "clause @ services/researchCompanyDirectory.ts": 2,
-  "sums @ services/researchCompanyDirectory.ts": 1
+  "clause @ services/researchCompanyDirectory.ts": 2
 }

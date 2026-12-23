@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Experiment brief, dark</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:var(--vt)}a:hover{color:var(--ink)}
+.r{font-family:'Space Grotesk',system-ui,sans-serif;color:var(--ink);background:var(--bg);font-size:13px;line-height:1.45;box-sizing:border-box;font-variant-numeric:tabular-nums}.r *{box-sizing:border-box}
+.r h1,.r h2,.r h3,.r p,.r ul,.r ol,.r dl,.r dd{margin:0;padding:0}.r ul,.r ol{list-style:none}.r :focus-visible{outline:2px solid var(--vi);outline-offset:2px}
+.mo{font-family:'Roboto Mono',monospace}.mu{color:var(--mu)}.n{font-family:'Roboto Mono',monospace;font-weight:600;white-space:nowrap}
+.eye{font:700 10.5px 'Roboto Mono',monospace;letter-spacing:.08em;text-transform:uppercase;color:var(--mu)}
+.card{background:var(--card);border:1px solid var(--hair);border-radius:12px;padding:16px 18px;display:flex;flex-direction:column;gap:12px;min-width:0}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:32px;padding:0 13px;border-radius:9px;border:1px solid var(--hair2);background:var(--card);color:var(--ink);font:700 12.5px 'Space Grotesk',sans-serif;text-decoration:none;cursor:pointer;white-space:nowrap}
+.btn.p{background:#7c3aed;border-color:#7c3aed;color:#fff}.btn.t{background:transparent;border-color:transparent;color:var(--vt);padding:0 4px}.btn.x{background:var(--raised);border:1.5px dashed var(--hair2);color:var(--mu);cursor:not-allowed}
+.tg{display:inline-flex;align-items:center;gap:5px;padding:1px 8px;border-radius:999px;font:700 11px 'Space Grotesk',sans-serif;border:1px solid var(--hair2);background:var(--raised);color:var(--ink);white-space:nowrap}
+.tg.ok{color:var(--pos);background:var(--posBg);border-color:var(--posE)}.tg.am{color:var(--amT);background:var(--amBg);border-color:var(--amE)}.tg.ng{color:var(--neg);background:var(--negBg);border-color:var(--negE)}
+.tg.nr{background:transparent;border:1.5px dashed var(--mu);color:var(--mu);font-style:italic}.tg.ur{color:var(--neg);background:var(--negBg);border:1.5px dotted var(--neg)}.tg.dn{border:1.5px solid var(--ink)}.tg.im{color:var(--vt);background:var(--lav);border:1.5px dashed var(--vt)}
+.mk{font:700 10.5px 'Roboto Mono',monospace;color:var(--vt);border:1.5px dashed #7c3aed;border-radius:6px;padding:1px 6px;white-space:nowrap}.fq{font:700 10.5px 'Roboto Mono',monospace;color:var(--amT);background:var(--amBg);border:1.5px solid var(--amD);border-radius:6px;padding:1px 6px;white-space:nowrap}
+.nav a{display:flex;align-items:center;min-height:34px;padding:0 12px;border-radius:9px;color:var(--ink);text-decoration:none;font-weight:600}.nav a[aria-current]{background:var(--lav);color:var(--vt);font-weight:800}
+.tb{display:grid;gap:12px;align-items:center;padding:10px 0;border-top:1px solid var(--hair);font-size:12.5px}.tb>.tg{justify-self:start}
+.ib{display:grid;place-items:center;width:34px;height:34px;border-radius:9px;border:1px solid var(--hair2);background:var(--card);color:var(--ink);padding:0;cursor:pointer}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+</style>
+</helmet>
+<div class="r" style="--bg:#121117;--card:#1b1a22;--raised:#22212b;--ink:#f4f3f7;--mu:#aaa4b6;--hair:#2e2c38;--hair2:#4a4658;--vi:#a78bfa;--vt:#c4b5fd;--lav:#2a2440;--lavE:#4c3d80;--pos:#34d399;--posBg:#0f2a22;--posE:#1f5c47;--neg:#f87171;--negBg:#2e1416;--negE:#6b2a2e;--amT:#fbbf24;--amBg:#2b2210;--amE:#7a5a14;--amD:#f59e0b;--skel:#2e2c38;--dim:rgba(0,0,0,.6);color-scheme:dark;width:1440px;height:1000px;overflow:hidden;position:relative;display:grid;grid-template-columns:196px minmax(0,1fr) 44px">
+<aside style="background:var(--card);border-right:1px solid var(--hair);padding:14px 8px;display:flex;flex-direction:column;gap:10px">
+<div style="display:flex;align-items:center;gap:8px;padding:4px 8px 8px;font-weight:800;font-size:14px"><span aria-hidden="true" style="width:20px;height:20px;border-radius:6px;background:#7c3aed"></span>Axal VC</div>
+<nav class="nav" aria-label="Main" style="display:flex;flex-direction:column;gap:2px"><a href="https://app.axal.vc/studio">Studio</a><a href="https://app.axal.vc/spinout-lab">Spin-Out Lab</a><a href="https://app.axal.vc/validate">Validate</a><a href="https://app.axal.vc/build">Build</a><a href="https://app.axal.vc/raise">Raise</a><a href="AQX-06.dc.html" aria-current="page">Grow</a><a href="https://app.axal.vc/network">Network</a><a href="https://app.axal.vc/research">Research</a></nav>
+</aside>
+<div style="display:flex;flex-direction:column;min-width:0">
+<header style="height:52px;flex:none;display:flex;align-items:center;justify-content:space-between;padding:0 30px;background:var(--card);border-bottom:1px solid var(--hair)">
+<label style="position:relative;width:280px;height:32px;border:1px solid var(--hair2);border-radius:8px;display:flex;align-items:center;gap:8px;padding:0 10px;color:var(--mu)"><span aria-hidden="true">⌕</span><span class="sr">Search</span><input type="search" placeholder="Search StudioOS" style="border:0;background:transparent;color:var(--ink);font:13px 'Space Grotesk',sans-serif;width:100%;outline-offset:4px"></label>
+<div style="display:flex;align-items:center;gap:10px"><button type="button" class="ib" aria-label="Notifications"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"></path><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"></path></svg></button><button type="button" aria-label="Account, [Founder A]" aria-haspopup="menu" style="width:30px;height:30px;border-radius:50%;border:0;background:var(--lav);color:var(--vt);font:700 10px 'Roboto Mono',monospace;cursor:pointer">FA</button></div>
+</header>
+<main style="padding:22px 30px 30px;display:flex;flex-direction:column;gap:16px;min-width:0">
+<nav aria-label="Breadcrumb" style="font-size:12px;display:flex;gap:6px;align-items:center"><a href="https://app.axal.vc/grow">Grow</a><span aria-hidden="true" class="mu">›</span><a href="https://app.axal.vc/grow/reporting">Reporting</a><span aria-hidden="true" class="mu">›</span><b>[EXP-3] Experiment brief</b></nav>
+<div style="display:flex;justify-content:space-between;align-items:flex-end;gap:16px">
+<div style="display:flex;flex-direction:column;gap:4px"><h1 style="font-size:24px;font-weight:800;letter-spacing:-.02em;line-height:1.2">Reporting</h1><p class="mu">What you owe the investors who signed, when it’s due, and what you’ve sent.</p></div>
+<span class="mo mu" style="font-size:12px">[Venture A]</span>
+</div>
+<nav aria-label="Reporting" style="display:flex;gap:4px;border-bottom:1px solid var(--hair)"><a href="https://app.axal.vc/grow/reporting" style="display:inline-flex;align-items:center;min-height:40px;padding:0 12px;font-weight:600;color:var(--mu);text-decoration:none;border-bottom:2px solid transparent">Desk</a><a href="https://app.axal.vc/grow/reporting/duties" style="display:inline-flex;align-items:center;min-height:40px;gap:6px;padding:0 12px;font-weight:600;color:var(--mu);text-decoration:none;border-bottom:2px solid transparent">Duties <span style="display:inline-flex;align-items:center;padding:0 7px;border-radius:999px;font:700 10.5px 'Roboto Mono',monospace;color:var(--mu);background:var(--raised);border:1px solid var(--hair)">[5]</span></a><a href="AQX-06.dc.html" aria-current="page" style="display:inline-flex;align-items:center;gap:8px;min-height:40px;padding:0 12px;font-weight:800;color:var(--ink);text-decoration:none;border-bottom:2px solid var(--vi)">Experiments <span class="fq">⚑ 1</span></a></nav>
+
+<section aria-labelledby="dec" style="background:var(--lav);border:1px solid var(--lavE);border-radius:12px;padding:16px 18px;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:16px;align-items:center">
+<div style="display:flex;flex-direction:column;gap:8px;min-width:0">
+<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span class="eye">Primary decision</span><span class="tg am"><span aria-hidden="true">◷</span>Window closed · decision open</span><span class="mk">◇ #10643 · experiment record</span></div>
+<h2 id="dec" style="font-size:19px;font-weight:800;letter-spacing:-.01em">[EXP-3] Partner referrals vs paid search for [Pilot offer v2]: continue, revise or stop?</h2>
+<p style="font-size:12.5px">Change the offer, change the channel or stop the experiment. The brief below was fixed before the window opened and cannot change now.</p>
+</div>
+<div style="display:flex;flex-direction:column;gap:6px;align-items:flex-end"><a class="btn p" href="AQX-09.dc.html" style="min-height:40px;padding:0 18px">Record decision</a><a class="btn t" href="AQX-07.dc.html">Open channel comparison →</a></div>
+</section>
+
+<div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px">
+<div class="card" style="gap:4px"><span class="eye">Measurement window</span><b class="n" style="font-size:15px">[2026-10-01] → [2026-11-30]</b><span class="mu" style="font-size:12px">Cutoff <span class="n">[2026-11-30 23:59 UTC]</span></span></div>
+<div class="card" style="gap:4px"><span class="eye">Qualified opportunities</span><b class="n" style="font-size:22px">[58]</b><span class="mu" style="font-size:12px">[31] referrals · [22] search · [5] unallocated</span></div>
+<div class="card" style="gap:4px"><span class="eye">Accepted cases</span><b class="n" style="font-size:22px">[15]</b><span class="mu" style="font-size:12px">of [58] qualified opportunities</span></div>
+<div class="card" style="gap:4px"><span class="eye">Mature for repeat</span><b class="n" style="font-size:22px">[11]</b><span class="mu" style="font-size:12px">of [15] accepted · <span class="tg im" style="font-size:10.5px"><span aria-hidden="true">◔</span>[4] immature</span></span></div>
+</div>
+
+<div style="display:grid;grid-template-columns:minmax(0,7fr) minmax(0,5fr);gap:16px;align-items:stretch">
+<section class="card" aria-labelledby="br">
+<div style="display:flex;justify-content:space-between;align-items:center;gap:10px"><h2 id="br" style="font-size:15px;font-weight:800">Predeclared brief</h2><span class="tg dn"><span aria-hidden="true">⊘</span>Locked · recorded [2026-09-28] by [Founder A]</span></div>
+<dl style="display:flex;flex-direction:column">
+<div class="tb" style="grid-template-columns:150px minmax(0,1fr)"><dt class="eye">Audience</dt><dd>[Operations leads at logistics firms, 50 to 500 staff]</dd></div>
+<div class="tb" style="grid-template-columns:150px minmax(0,1fr)"><dt class="eye">Comparison</dt><dd>[Partner referrals] against [Paid search], the same offer [Pilot offer v2] in both</dd></div>
+<div class="tb" style="grid-template-columns:150px minmax(0,1fr)"><dt class="eye">Attribution rule</dt><dd>[First recorded source on the qualified opportunity.] A duplicate referral counts once. Unknown sources stay <span class="tg"><span aria-hidden="true">▫</span>Unallocated</span></dd></div>
+<div class="tb" style="grid-template-columns:150px minmax(0,1fr)"><dt class="eye">Budget</dt><dd><span class="n">[€6,000]</span> · referrals <span class="n">[€2,100]</span> · search <span class="n">[€3,900]</span></dd></div>
+<div class="tb" style="grid-template-columns:150px minmax(0,1fr)"><dt class="eye">Success event</dt><dd>An accepted case: [a signed pilot]. Repeat: [a second purchase decision within 30 days of acceptance]</dd></div>
+<div class="tb" style="grid-template-columns:150px minmax(0,1fr)"><dt class="eye">Cutoff</dt><dd class="n">[2026-11-30 23:59 UTC]</dd></div>
+<div class="tb" style="grid-template-columns:150px minmax(0,1fr)"><dt class="eye">Sources</dt><dd>Referral links (direct observation) · [Paid search connector] (approved connector) <span class="mk">◇ #10642 · approved placements</span></dd></div>
+</dl>
+</section>
+<div style="display:flex;flex-direction:column;gap:16px;min-width:0">
+<section class="card" aria-labelledby="ck">
+<h2 id="ck" style="font-size:15px;font-weight:800">Checks applied to the counts</h2>
+<ul style="display:flex;flex-direction:column">
+<li class="tb" style="grid-template-columns:minmax(0,1fr) auto"><span>Duplicate referrals counted once</span><span class="n">[4] removed</span></li>
+<li class="tb" style="grid-template-columns:minmax(0,1fr) auto"><span>Returning buyers shown apart, not new acquisition</span><span class="n">[2] cases</span></li>
+<li class="tb" style="grid-template-columns:minmax(0,1fr) auto"><span>Missing attribution kept unallocated</span><span class="n">[5] opportunities</span></li>
+<li class="tb" style="grid-template-columns:minmax(0,1fr) auto"><span>Consent withdrawn, removed from both panels</span><span class="n">[1] case</span></li>
+<li class="tb" style="grid-template-columns:minmax(0,1fr) auto"><span>Immature cohort, accepted after [2026-10-31]</span><span class="n">[4] cases</span></li>
+</ul>
+<p class="mu" style="font-size:12px">Anonymous pricing-page events are never linked to accounts.</p>
+</section>
+<section class="card" aria-labelledby="nx" style="gap:8px">
+<h2 id="nx" style="font-size:15px;font-weight:800">Before you decide</h2>
+<a href="AQX-08.dc.html" style="display:flex;justify-content:space-between;gap:10px;align-items:center;text-decoration:none;color:var(--ink);padding:8px 0;border-top:1px solid var(--hair)"><span><b>Paid search attribution</b> <span class="tg ng"><span aria-hidden="true">!</span>Unavailable since [2026-11-24]</span></span><span aria-hidden="true" class="mu">›</span></a>
+<a href="AQX-08.dc.html" style="display:flex;justify-content:space-between;gap:10px;align-items:center;text-decoration:none;color:var(--ink);padding:8px 0;border-top:1px solid var(--hair)"><span><b>Spend assumption changed</b> <span class="tg am"><span aria-hidden="true">✎</span>[2026-11-20]</span></span><span aria-hidden="true" class="mu">›</span></a>
+</section>
+</div>
+</div>
+</main>
+</div>
+<aside aria-label="Eadwyn" style="background:var(--card);border-left:1px solid var(--hair);display:flex;flex-direction:column;align-items:center;gap:12px;padding:16px 0"><button type="button" aria-label="Open Eadwyn" style="width:28px;height:28px;border-radius:9px;border:0;background:#7c3aed;color:#fff;font-weight:800;font-size:13px;cursor:pointer">E</button><span class="eye" style="writing-mode:vertical-rl;transform:rotate(180deg)">Eadwyn</span></aside>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1000}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

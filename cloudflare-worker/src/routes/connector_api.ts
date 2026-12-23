@@ -41,18 +41,26 @@ import { refuse } from '../util/refusal';
 type Principal = { props: GrantProps; scopes: string[]; grantId: string | null; key: KeyRow | null; expiresAt: number | null };
 type C = Context<{ Bindings: Env; Variables: { who: Principal } }>;
 
-/** A tool's refusal code, as the HTTP status this API answers it with. */
-const STATUS: Readonly<Record<string, number>> = Object.freeze({
+/**
+ * A tool's refusal code, as the HTTP status this API answers it with. D10445: every code `callTool` can answer is
+ * here or is answered on purpose with the status in its body, else 403 (`rest_mcp_conformance_10445.test.ts` lists
+ * which). `monthly_limit` is the code the ledger's spend limit reaches MCP with (`REFUSAL_WORDS`), and
+ * `key_limit_reached` a key's own monthly cap: both are a limit on spend, 402 like `spend_limit`.
+ */
+export const CONNECTOR_STATUS: Readonly<Record<string, number>> = Object.freeze({
   insufficient_scope: 403,
   refused: 403,
   insufficient_tokens: 402,
   spend_limit: 402,
+  monthly_limit: 402,
+  key_limit_reached: 402,
   ai_paused: 402,
   budget_review: 402,
   rate_limited: 429,
   timeout: 504,
   unavailable: 503,
 });
+const STATUS = CONNECTOR_STATUS;
 
 export const MAX_HYPOTHESIS = 200;
 

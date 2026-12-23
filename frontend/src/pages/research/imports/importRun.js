@@ -87,6 +87,7 @@ export const SENTENCES = Object.freeze({
   record_too_large: (p) => `Source ${p.source}, ${rowOf(p.index)} is larger than one request may carry. Nothing was sent.`,
   too_many_sources: () => `The manifest lists more than ${MAX_SOURCES} sources, more than the store accepts. Nothing was sent.`,
   too_many_records: () => `The file holds more records than one run may seal (${SEAL_LIMITS.entries.toLocaleString('en-US')}). Nothing was sent.`,
+  seal_too_large: () => `The file's list of records is larger than one seal may carry (${SEAL_LIMITS.bytes.toLocaleString('en-US')} bytes). Nothing was sent.`,
   class_missing: (p) => `Set a class for ${p.column} in source ${p.source} first.`,
   wrong_file: () => 'This is not the file of the open run: its SHA-256 differs. Choose the same file to resume. Nothing was sent.',
   unexpected: () => 'Something went wrong in this browser. Nothing more was sent.',
@@ -350,6 +351,9 @@ export async function buildPlan(pkg, classes, bound = CHUNK_BOUND) {
       },
     });
   }
+  // D7753-p3: the seal carries every entry in one body. Measure that exact body, in UTF-8 bytes, before any request:
+  // a list over the bound would otherwise be refused only after every batch was written, and never settle.
+  if (utf8Length(JSON.stringify(sealRequest(entries))) > SEAL_LIMITS.bytes) throw new ImportProblem('seal_too_large');
   const chunks = cutChunks(sent, { records: maxRecords, bytes: maxBytes });
   return {
     sha256: pkg.sha256,
@@ -358,6 +362,9 @@ export async function buildPlan(pkg, classes, bound = CHUNK_BOUND) {
     sources, entries, chunks, bound: { records: maxRecords, bytes: maxBytes },
   };
 }
+
+/** The seal's body for a plan's entries (D7745): `buildPlan` measures exactly this, and the run sends exactly this. */
+export const sealRequest = (entries) => ({ expected: entries });
 
 /** Cut the records to send into chunks of at most `bound.records` records and `bound.bytes` bytes of body, in order. */
 export function cutChunks(records, bound) {
@@ -432,6 +439,7 @@ export function phaseLabel(state) {
     case 'stopped': return { tone: 'warn', text: 'Stopped · resume with the same file' };
     case 'blocked': return { tone: 'warn', text: 'Another run is open' };
     case 'refused': return { tone: 'danger', text: 'Refused' };
+    case 'closed': return { tone: 'neutral', text: 'Closed · its stored records stay' };
     case 'complete': case 'partial': case 'failed': case 'uncertain': return resultLabel({ status: state.phase });
     default: return null;
   }
@@ -448,6 +456,7 @@ export function announcement(state) {
     case 'complete': return { role: 'status', text: `Run complete. ${state.sent_records ?? 0} records stored and read back.` };
     case 'partial': return { role: 'alert', text: 'Run partial. Apply again sends only what is missing.' };
     case 'uncertain': return { role: 'alert', text: 'Outcome uncertain. Reconcile before a new run.' };
+    case 'closed': return { role: 'status', text: 'This run was closed elsewhere. Its stored records stay.' };
     case 'failed': return { role: 'alert', text: 'Run failed before any write. Nothing changed.' };
     case 'blocked': return { role: 'alert', text: 'Another run is open. Settle it before a new run.' };
     default: return null;
@@ -586,8 +595,14 @@ export function createRun({ plan: given, transport, onChange = () => {}, confirm
     set({ phase: 'sealing' });
     let seal;
     try {
-      seal = await call(() => transport.seal(state.run_uid, { expected: plan.entries }));
+      seal = await call(() => transport.seal(state.run_uid, sealRequest(plan.entries)));
     } catch (e) {
+      // D7753-p3: the run was settled elsewhere. Sealed Complete is read back before it is said; otherwise it was closed.
+      if (refusalCode(e) === 'run_not_open') {
+        if (e?.data?.names?.status === 'complete') { await sealAndReadOnly(); return; }
+        set({ phase: 'closed', code: 'run_not_open', sentence: null });
+        return;
+      }
       const why = halt(e, 'refusal');
       if (why === 'refused') return;
       set({ phase: 'uncertain', sentence: why === 'transport' ? 'The read-back did not answer. Reconcile reads it again.' : state.sentence });
@@ -715,6 +730,8 @@ export function createRun({ plan: given, transport, onChange = () => {}, confirm
       return state;
     }
     if (one?.run?.status === 'complete') { await sealAndReadOnly(); return state; }
+    // D7753-p3: a run closed elsewhere is settled. Reconcile has read it once and writes nothing more.
+    if (one?.run?.status && !OPEN_STATUSES.includes(one.run.status)) { set({ phase: 'closed', sentence: null }); return state; }
     const resend = [...new Set([...(one?.run?.uncertain_chunks ?? []).map(Number), ...state.unconfirmed.filter((i) => !held.has(i))])];
     return continueRun(resend);
   }

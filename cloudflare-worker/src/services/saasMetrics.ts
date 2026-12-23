@@ -192,6 +192,72 @@ export function runwayMonths(cash: number | null, netBurn: number | null): numbe
   return round(c / b, 1);
 }
 
+/**
+ * D10478 (#10478) — the one runway read. Raise, Grow and the investor report
+ * all call `runwayOf`, so the same dated cash and burn give the same months,
+ * the same two input dates and the same rule name everywhere.
+ *
+ *   latest_cash_over_latest_burn   the default: the latest recorded cash over
+ *                                  the latest recorded monthly net burn, each
+ *                                  with its own date.
+ *   bank_three_month_average       a named variant: the bank's cash over the
+ *                                  average net burn of the three full months
+ *                                  before the read; its burn is dated the last
+ *                                  day of the last of those months.
+ *   forward_three_month_average    a named variant (#10639): the same cash over
+ *                                  the average net burn an assumption revision
+ *                                  plans for the three months after it; its
+ *                                  burn is dated the last day of the third.
+ *                                  Modelled, and never shown as the default.
+ *
+ * The months are `runwayMonths` (one decimal; negative cash is 0; burn of zero
+ * or less is null, "does not apply"). The figure is only as current as its
+ * older input, so `as_of` is the earlier of the two dates, and
+ * `differs_from_latest_snapshot` is true when cash and burn were not recorded
+ * on the same day; `dates` then names both.
+ */
+export const RUNWAY_RULES = ['latest_cash_over_latest_burn', 'bank_three_month_average', 'forward_three_month_average'] as const;
+export type RunwayRule = typeof RUNWAY_RULES[number];
+export const RUNWAY_DEFAULT_RULE: RunwayRule = 'latest_cash_over_latest_burn';
+
+export interface DatedFigure { value: number | null; as_of: string | null }
+
+export interface RunwayRead {
+  months: number | null;
+  cash_as_of: string | null;
+  burn_as_of: string | null;
+  /** The earlier of the two input dates: the figure is no newer than its older input. */
+  as_of: string | null;
+  rule: RunwayRule;
+  /** True when cash and burn come from different days, not one snapshot. */
+  differs_from_latest_snapshot: boolean;
+  /** Why there are no months: an input is missing, or nothing burns. */
+  reason: 'needs_cash' | 'needs_burn' | 'not_burning' | null;
+  /** The line a reader sees: which dates the figure was worked out from. */
+  dates: string;
+}
+
+export function runwayOf(cash: DatedFigure, burn: DatedFigure, rule: RunwayRule = RUNWAY_DEFAULT_RULE): RunwayRead {
+  const c = n(cash.value), b = n(burn.value);
+  const cashAsOf = cash.as_of ?? null, burnAsOf = burn.as_of ?? null;
+  const known = [cashAsOf, burnAsOf].filter((d): d is string => !!d).sort();
+  const differs = !!cashAsOf && !!burnAsOf && cashAsOf !== burnAsOf;
+  const months = runwayMonths(c, b);
+  const reason = c === null ? 'needs_cash' : b === null ? 'needs_burn' : months === null ? 'not_burning' : null;
+  const variant = rule === 'bank_three_month_average' ? ' (the average of the last 3 full months)'
+    : rule === 'forward_three_month_average' ? ' (the planned average of the next 3 months)' : '';
+  const dates = differs
+    ? `Runway uses cash as of ${cashAsOf} and burn${variant} as of ${burnAsOf}.`
+    : `Runway uses cash and burn${variant} as of ${known[0] ?? 'a date not recorded'}.`;
+  return { months, cash_as_of: cashAsOf, burn_as_of: burnAsOf, as_of: known[0] ?? null, rule, differs_from_latest_snapshot: differs, reason, dates };
+}
+
+/** The bank variant's burn date: the last day of the month before `day`'s month (the last full month averaged). */
+export function bankBurnAsOf(day: string): string {
+  const y = Number(day.slice(0, 4)), m = Number(day.slice(5, 7)) - 1;
+  return new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10);
+}
+
 export interface MetricsSummary {
   as_of: string | null;
   mrr: number | null;

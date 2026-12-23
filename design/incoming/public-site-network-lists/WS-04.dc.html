@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Articles list</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@800&amp;family=Public+Sans:wght@400;500;600;700;800&amp;family=Space+Grotesk:wght@700&amp;family=Roboto+Mono:wght@500;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#6d28d9}a:hover{color:#5b21b6}
+.s{font-family:'Public Sans',system-ui,sans-serif;color:#141118;background:#fff;box-sizing:border-box}
+.h{font-family:'Bricolage Grotesque',sans-serif;font-weight:800;letter-spacing:-.03em;margin:0;color:#141118;line-height:1.02}
+.lb{font-size:10.5px;font-weight:800;text-transform:uppercase;letter-spacing:.14em;color:#6d28d9}
+.mo{font-family:'Roboto Mono',monospace;font-weight:500}
+.wm{font-family:'Space Grotesk',sans-serif;font-weight:700;font-size:17px;letter-spacing:-.025em;white-space:nowrap}
+.b{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:0 18px;border-radius:11px;font-weight:800;font-size:14px;text-decoration:none;border:1px solid transparent;box-sizing:border-box;white-space:nowrap;font-family:'Public Sans',sans-serif}
+.b.p{background:#6d28d9;color:#fff}.b.sm{min-height:36px;padding:0 14px;font-size:13px}
+.tl{color:#6d28d9;font-weight:700;text-decoration:none}
+.c{background:#fff;border:1px solid #ececf1;border-radius:15px;text-decoration:none;color:inherit;overflow:hidden;display:flex;flex-direction:column}
+.body{color:#4a4553;font-size:14.5px;line-height:1.55;margin:0}.mu{color:#6b6577}
+.chip{display:inline-flex;align-items:center;height:24px;padding:0 10px;border-radius:99px;background:#f4f0fe;color:#6d28d9;font-size:11.5px;font-weight:700;align-self:flex-start}
+.pill{display:inline-flex;align-items:center;height:36px;padding:0 15px;border-radius:99px;border:1px solid #dedce4;font:600 13px 'Public Sans',sans-serif;color:#4a4553;background:#fff;cursor:pointer}.pill[aria-pressed="true"]{background:#6d28d9;border-color:#6d28d9;color:#fff}
+.ann{display:flex;gap:12px;align-items:center;padding:10px 34px;background:#141118;color:#fff;font-family:'Roboto Mono',monospace;font-size:12px}.ann i{font-style:normal;color:#c4b5fd}
+.nv a{color:#4a4553;text-decoration:none;font-size:14px;font-weight:600}
+.sub a{font-size:13.5px;font-weight:500;color:#4a4553;text-decoration:none;height:50px;display:inline-flex;align-items:center;border-bottom:2px solid transparent;white-space:nowrap}.sub a[aria-current]{color:#6d28d9;font-weight:700;border-bottom-color:#6d28d9}
+.cap{font-family:'Roboto Mono',monospace;font-size:11px;font-weight:700;color:#6b6577}
+.cb{padding:16px 18px;display:flex;flex-direction:column;gap:7px}
+</style>
+</helmet>
+<div class="s" style="width:1440px;height:1390px;overflow:hidden;display:flex;flex-direction:column">
+<div class="ann"><b>WS-04</b><span>Articles list · /articles</span><i>frontend only</i></div>
+<header style="height:64px;flex:none;border-bottom:1px solid #ececf1"><div style="max-width:1280px;margin:0 auto;padding:0 34px;height:64px;display:flex;align-items:center;gap:28px">
+<a href="#" aria-label="Axal VC home" style="display:inline-flex;align-items:center;gap:8px;color:#141118;text-decoration:none"><img src="/_blob/192108b5f10acd58a19097cf5e31d773" alt="" style="width:28px;height:28px;object-fit:contain"><span class="wm">Axal VC</span></a>
+<nav class="nv" aria-label="Main" style="display:flex;gap:22px;align-items:center;flex:1"><a href="#">Founders</a><a href="#">Investors</a><a href="#">Operating Partners</a><a href="#">Advisors</a><button type="button" aria-expanded="false" aria-haspopup="true" style="border:0;background:none;font:700 14px 'Public Sans',sans-serif;color:#6d28d9;cursor:pointer;padding:0">Network ▾</button><a href="#">Pricing</a></nav>
+<a href="#" class="tl" style="font-size:14px;color:#141118">Sign in</a><a href="#" class="b p sm">Create account →</a>
+</div></header>
+<nav class="sub" aria-label="Network" style="border-bottom:1px solid #ececf1"><div style="max-width:1280px;margin:0 auto;padding:0 34px;display:flex;gap:26px"><a href="#">Overview</a><a href="#" aria-current="page">Articles</a><a href="#">Directory</a><a href="#">Programs &amp; Events</a><a href="#">Communities &amp; Circles</a><a href="#">Jobs</a></div></nav>
+<main style="max-width:1280px;width:100%;margin:0 auto;padding:44px 34px 56px;box-sizing:border-box;display:flex;flex-direction:column;gap:28px">
+<div style="display:flex;flex-direction:column;gap:12px;max-width:760px"><span class="lb">Articles</span><h1 class="h" style="font-size:52px">Articles</h1><p class="body" style="font-size:17px">Writing on company formation, pre-seed investing and what we learn from running cohorts.</p></div>
+<div role="group" aria-label="Sector" style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="pill" aria-pressed="true">All</button><button type="button" class="pill" aria-pressed="false">AI / Machine learning</button><button type="button" class="pill" aria-pressed="false">Fintech</button><button type="button" class="pill" aria-pressed="false">SaaS</button></div>
+<p class="cap" style="margin:-16px 0 0">Only sectors that have an article (as D8791-p2 expects). The filtered, empty and failed states are WS-11 to WS-17, already landed.</p>
+
+<section aria-labelledby="ft" style="display:flex;flex-direction:column;gap:12px"><span id="ft" class="lb" style="color:#6b6577">Featured</span>
+<a href="#" class="c" style="flex-direction:row"><img src="/_blob/21d98f9ce52644ba5c37c87dfadd12ce" alt="" style="width:560px;height:300px;object-fit:cover;object-position:center top;flex:none"><div class="cb" style="padding:34px 36px;gap:12px;justify-content:center"><span class="chip">SaaS</span><h2 class="h" style="font-size:35px">[Essay title 1]</h2><span class="mu" style="font-size:14px">[Author name A] · <span class="mo">[12 Nov 2026]</span></span><span class="tl">Read the essay →</span></div></a>
+</section>
+
+<section aria-labelledby="lt" style="display:flex;flex-direction:column;gap:12px"><h2 id="lt" class="h" style="font-size:28px">Latest</h2>
+<div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px">
+<a href="#" class="c"><div class="cb"><span class="chip">AI / Machine learning</span><b style="font-size:17px">[Essay title 2]</b><span class="mu" style="font-size:13px">[Author name B] · <span class="mo">[5 Nov 2026]</span></span></div></a>
+<a href="#" class="c"><div class="cb"><span class="chip">Fintech</span><b style="font-size:17px">[Essay title 3]</b><span class="mu" style="font-size:13px">[Author name A] · <span class="mo">[29 Oct 2026]</span></span></div></a>
+<a href="#" class="c"><div class="cb"><span class="chip">SaaS</span><b style="font-size:17px">[Essay title 4]</b><span class="mu" style="font-size:13px">[Author name C] · <span class="mo">[20 Oct 2026]</span></span></div></a>
+<a href="#" class="c"><div class="cb"><span class="chip">AI / Machine learning</span><b style="font-size:17px">[Essay title 5]</b><span class="mu" style="font-size:13px">[Author name B] · <span class="mo">[8 Oct 2026]</span></span></div></a>
+<a href="#" class="c"><div class="cb"><span class="chip">Fintech</span><b style="font-size:17px">[Essay title 6]</b><span class="mu" style="font-size:13px">[Author name A] · <span class="mo">[24 Sep 2026]</span></span></div></a>
+</div>
+<p class="cap" style="margin:0">Latest never repeats the featured essay. The Briefs shelf is absent while it has none.</p>
+</section>
+
+<div style="display:flex;flex-direction:column;gap:10px;max-width:620px"><span class="cap">Empty · nothing published</span>
+<div style="border:1.5px dashed #8e889a;border-radius:15px;background:#fff;padding:24px;display:flex;flex-direction:column;gap:12px;align-items:flex-start"><b style="font-size:17px"><span aria-hidden="true">– </span>No articles are published yet.</b><a href="#" class="b p">Get the Axal VC Brief →</a></div></div>
+</main>
+<footer style="margin-top:auto;background:#1a1328;color:#d9d3e6;font-size:12px;padding:18px 34px">Footer as HP-06, drawn in full on WS-01.</footer>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1390}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,42 @@
+{
+  "v": 3,
+  "createdOnFiles": {"v": 1, "at": "2026-12-18T10:00:00Z"},
+  "title": "Assess whether an adult learner can revise a decision when evidence changes (#10658)",
+  "launch": {"view": "canvas"},
+  "pages": [],
+  "boards": {
+    "Main.dc.html": {"x": 0, "y": 0, "w": 1440, "h": 1050, "title": "RVD-00 · Flow, visibility, three measures and key"},
+    "RvdL1.dc.html": {"x": 0, "y": 1450, "w": 1440, "h": 900, "title": "RVD-01 · Learner · case [v1], unaided response", "is_interactive": true},
+    "RvdL2.dc.html": {"x": 1520, "y": 1450, "w": 1440, "h": 1060, "title": "RVD-02 · Learner · corrected evidence and revision", "is_interactive": true},
+    "RvdL3.dc.html": {"x": 3040, "y": 1450, "w": 1440, "h": 850, "title": "RVD-03 · Learner · submitted, record and later case", "is_interactive": true},
+    "RvdA1.dc.html": {"x": 4560, "y": 1450, "w": 1440, "h": 850, "title": "RVD-04 · Assessor · independent rubric, other score sealed", "is_interactive": true},
+    "RvdA2.dc.html": {"x": 6080, "y": 1450, "w": 1440, "h": 880, "title": "RVD-05 · Assessor · reveal, disagreements, adjudication", "is_interactive": true},
+    "RvdL1Dk.dc.html": {"x": 0, "y": 2910, "w": 1440, "h": 900, "title": "RVD-06 · Dark · case [v1], unaided response", "is_interactive": true},
+    "RvdL2Dk.dc.html": {"x": 1520, "y": 2910, "w": 1440, "h": 1060, "title": "RVD-07 · Dark · corrected evidence and revision", "is_interactive": true},
+    "RvdL3Dk.dc.html": {"x": 3040, "y": 2910, "w": 1440, "h": 850, "title": "RVD-08 · Dark · submitted, record and later case", "is_interactive": true},
+    "RvdA1Dk.dc.html": {"x": 4560, "y": 2910, "w": 1440, "h": 850, "title": "RVD-09 · Dark · independent rubric, sealed", "is_interactive": true},
+    "RvdA2Dk.dc.html": {"x": 6080, "y": 2910, "w": 1440, "h": 880, "title": "RVD-10 · Dark · reveal and adjudication", "is_interactive": true},
+    "RvdP1.dc.html": {"x": 0, "y": 4370, "w": 390, "h": 1350, "title": "RVD-11 · 390 · case [v1]", "is_interactive": true},
+    "RvdP2.dc.html": {"x": 470, "y": 4370, "w": 390, "h": 1560, "title": "RVD-12 · 390 · revision", "is_interactive": true},
+    "RvdP3.dc.html": {"x": 940, "y": 4370, "w": 390, "h": 1130, "title": "RVD-13 · 390 · record", "is_interactive": true},
+    "RvdP4.dc.html": {"x": 1410, "y": 4370, "w": 390, "h": 1170, "title": "RVD-14 · 390 · rate, sealed", "is_interactive": true},
+    "RvdP5.dc.html": {"x": 1880, "y": 4370, "w": 390, "h": 1420, "title": "RVD-15 · 390 · reveal, adjudicate", "is_interactive": true},
+    "RvdP1Dk.dc.html": {"x": 0, "y": 6330, "w": 390, "h": 1350, "title": "RVD-16 · 390 dark · case [v1]", "is_interactive": true},
+    "RvdP2Dk.dc.html": {"x": 470, "y": 6330, "w": 390, "h": 1560, "title": "RVD-17 · 390 dark · revision", "is_interactive": true},
+    "RvdP3Dk.dc.html": {"x": 940, "y": 6330, "w": 390, "h": 1130, "title": "RVD-18 · 390 dark · record", "is_interactive": true},
+    "RvdP4Dk.dc.html": {"x": 1410, "y": 6330, "w": 390, "h": 1170, "title": "RVD-19 · 390 dark · rate, sealed", "is_interactive": true},
+    "RvdP5Dk.dc.html": {"x": 1880, "y": 6330, "w": 390, "h": 1420, "title": "RVD-20 · 390 dark · reveal, adjudicate", "is_interactive": true},
+    "RvdStates.dc.html": {"x": 0, "y": 8290, "w": 1440, "h": 830, "title": "RVD-21 · States: loading, empty, Not recorded, Unreadable, denied, stale, retry"},
+    "RvdA11y.dc.html": {"x": 1520, "y": 8290, "w": 1440, "h": 940, "title": "RVD-22 · Focus order, keyboard, screen-reader feedback"},
+    "RvdHandoff.dc.html": {"x": 3040, "y": 8290, "w": 1440, "h": 800, "title": "RVD-23 · Handoff · data contracts and owner questions"}
+  },
+  "order": ["Main.dc.html", "RvdL1.dc.html", "RvdL2.dc.html", "RvdL3.dc.html", "RvdA1.dc.html", "RvdA2.dc.html", "RvdL1Dk.dc.html", "RvdL2Dk.dc.html", "RvdL3Dk.dc.html", "RvdA1Dk.dc.html", "RvdA2Dk.dc.html", "RvdP1.dc.html", "RvdP2.dc.html", "RvdP3.dc.html", "RvdP4.dc.html", "RvdP5.dc.html", "RvdP1Dk.dc.html", "RvdP2Dk.dc.html", "RvdP3Dk.dc.html", "RvdP4Dk.dc.html", "RvdP5Dk.dc.html", "RvdStates.dc.html", "RvdA11y.dc.html", "RvdHandoff.dc.html"],
+  "notes": {
+    "t1440": {"x": 0, "y": 1150, "text": "1440 · light · learner, then assessor", "kind": "title1", "maxW": 7520},
+    "t1440d": {"x": 0, "y": 2610, "text": "1440 · dark · the same five screens", "kind": "title1", "maxW": 7520},
+    "t390": {"x": 0, "y": 4070, "text": "390 · light", "kind": "title1", "maxW": 2270},
+    "t390d": {"x": 0, "y": 6030, "text": "390 · dark", "kind": "title1", "maxW": 2270},
+    "tref": {"x": 0, "y": 7990, "text": "States, accessibility and handoff", "kind": "title1", "maxW": 4480}
+  },
+  "designSystems": []
+}

@@ -12,6 +12,7 @@ import ReadinessHome, { ReadinessBands } from '../ReadinessHome';
 import { coverageLine, nextPriorityAction } from '../readinessModel';
 import RaiseReceiptMatches from '../../../components/RaiseReceiptMatches';
 import EvidencePart from '../evidence/EvidencePart';
+import FromYourLedger from '../../raise/useoffunds/FromYourLedger.jsx';
 import { LINE as NARRATIVE_LINE } from '../../raise/narrative/narrativeModel';
 // D7103 (#7103, RA-14): Investor narrative's header action, Save version, from the part's capability map.
 import { saveVersionAction } from '../../raise/narrative/narrativeHomeModel';
@@ -75,6 +76,8 @@ const raise = {
     ...Object.fromEntries(MODULES.raise.map((m) => [m.slug, (data, ctx) => (
       <>
         {mercuryPart(m.slug, data, ctx)}
+        {/* D5836 part 2 (#5836, RA-41): Use of funds' From your ledger, under From Mercury. */}
+        {m.slug === 'use-of-funds' && <FromYourLedger projectId={ctx.projectId} />}
         {/* D1607 (#3731): Pitch deck's PostHog metrics; Readiness and Narrative draw theirs below. */}
         <RaisePosthog slug={m.slug} projectId={ctx.projectId} />
         <EvidencePart slug={m.slug} projectId={ctx.projectId} />

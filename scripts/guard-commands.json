@@ -151,6 +151,13 @@
     "preflight": true
   },
   {
+    "id": "check-bound-params",
+    "command": [
+      "node",
+      "scripts/check-bound-params.mjs"
+    ]
+  },
+  {
     "id": "check-timestamp-comparisons",
     "command": [
       "node",
@@ -538,6 +545,14 @@
     "command": [
       "node",
       "scripts/check-test-collection.mjs"
+    ]
+  },
+  {
+    "id": "check-test-imports",
+    "command": [
+      "node",
+      "--no-warnings",
+      "scripts/check-test-imports.mjs"
     ]
   },
   {

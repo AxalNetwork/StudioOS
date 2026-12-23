@@ -91,6 +91,14 @@ function meteredWorld() {
     const textBytes = bytes(sql);
     meter.maxStatementBytes = Math.max(meter.maxStatementBytes, textBytes);
     if (textBytes > D1.STATEMENT_BYTES) meter.violations.push(`statement text ${textBytes} bytes`);
+    // Each statement bind() makes is counted too: it is the one the Worker runs (#10417).
+    const counted = (s: any) => {
+      for (const m of ['all', 'first', 'run'] as const) {
+        const f = s[m].bind(s);
+        s[m] = (...a: unknown[]) => { meter.statements++; meter.perRequest[meter.perRequest.length - 1]++; return f(...a); };
+      }
+      return s;
+    };
     const bind = st.bind.bind(st);
     st.bind = (...args: unknown[]) => {
       meter.maxParams = Math.max(meter.maxParams, args.length);
@@ -99,13 +107,9 @@ function meteredWorld() {
         meter.maxValueBytes = Math.max(meter.maxValueBytes, bytes(a));
         if (bytes(a) > D1.VALUE_BYTES) meter.violations.push(`bound value ${bytes(a)} bytes`);
       }
-      return bind(...args);
+      return counted(bind(...args));
     };
-    for (const m of ['all', 'first', 'run'] as const) {
-      const f = st[m].bind(st);
-      st[m] = (...a: unknown[]) => { meter.statements++; meter.perRequest[meter.perRequest.length - 1]++; return f(...a); };
-    }
-    return st;
+    return counted(st);
   };
   const batch = DB.batch.bind(DB);
   DB.batch = (stmts: unknown[]) => { meter.statements += stmts.length; meter.perRequest[meter.perRequest.length - 1] += stmts.length; return batch(stmts); };

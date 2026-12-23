@@ -104,10 +104,11 @@ test('Use this template sends only the template and the venture: the example can
     .filter((f) => /templateExamples/.test(src(`../src/pages/raise/pitch/${f}`)));
   assert.deepEqual(readers, ['TemplatesGallery.jsx', 'TemplateSlide.jsx', 'templatePreviewModel.js']);
   const lines = carryLines({ cards: ktCards }, 'Kitchen Table');
-  assert.deepEqual(lines.carries.map((r) => r[0]), ['Structure', 'Placeholders']);
+  assert.deepEqual(lines.carries.map((r) => r[0]), ['Structure', 'Placeholders', 'Theme and type']);
   assert.match(lines.carries[0][1], /13 cards in Kitchen Table’s order/);
-  assert.deepEqual(lines.not.map((r) => r[0]), ['Example', 'Theme and type', 'Art']);
-  assert.match(lines.not[1][1], /^Not yet/, 'the theme is not claimed to carry: Keep takes the current version’s (D898)');
+  // D8770-p4 (#8770, Q4 = A): Keep applies the template theme; a locked brand-kit part stays the founder's.
+  assert.match(lines.carries[2][1], /^Kitchen Table’s colours and type when you keep it; a part your brand kit locks stays yours$/);
+  assert.deepEqual(lines.not.map((r) => r[0]), ['Example', 'Art']);
 });
 
 test('a chart steps down for too little data, and two units never share an axis (PTP12)', () => {

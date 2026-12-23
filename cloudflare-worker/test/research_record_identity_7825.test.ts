@@ -17,7 +17,7 @@ import { SignJWT } from 'jose';
 import identity, { mount } from '../src/routes/research_record_identity.ts';
 import { identityForMatching, SCHEMES } from '../src/services/researchRecordIdentity.ts';
 import { readCompanyByUid } from '../src/services/researchCompanyRead.ts';
-import { MAINTENANCE_WRITERS, PENDING_READERS, checkReaders } from './research_company_read_guard_7819.test.ts';
+import { MAINTENANCE_WRITERS, PENDING_READERS, checkReaders } from './_research_company_read_guard_7819.ts';
 import { d1Over } from './_d1_sqlite.mjs';
 import { loadSchema, SCHEMA_OPTIONS } from './_schema_once.mjs';
 

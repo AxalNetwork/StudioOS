@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Shared learning evidence · recipient view</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#6d28d9}a:hover{color:#5b21b6}
+.cv{font-family:'Space Grotesk',system-ui,sans-serif;font-size:13px;line-height:1.45;color:var(--ink);background:var(--bg);font-variant-numeric:tabular-nums;position:relative;overflow:hidden;box-sizing:border-box}
+.cv *{box-sizing:border-box}
+.cv h1,.cv h2,.cv h3,.cv p,.cv ul,.cv ol,.cv dl,.cv dd,.cv dt{margin:0;padding:0}
+.cv ul,.cv ol{list-style:none}
+.cv a{color:var(--vt);text-decoration:none}
+.cv :focus-visible,.cv .fv{outline:2px solid var(--vi);outline-offset:2px}
+.mo{font-family:'Roboto Mono',ui-monospace,monospace}
+.mu{color:var(--mu)}
+.eye{font:700 10px 'Roboto Mono',monospace;letter-spacing:.07em;text-transform:uppercase;color:var(--mu)}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:34px;padding:0 14px;border-radius:9px;font:700 12.5px 'Space Grotesk',sans-serif;border:1px solid var(--hair2);background:var(--card);color:var(--ink)!important;white-space:nowrap;cursor:pointer;text-decoration:none!important}
+.cd{background:var(--card);border:1px solid var(--hair);border-radius:12px;padding:16px 18px;display:flex;flex-direction:column;gap:12px;min-width:0}
+.pl{display:inline-flex;align-items:center;gap:5px;padding:1px 8px 1px 6px;border-radius:999px;font:700 11px 'Space Grotesk',sans-serif;line-height:1.6;white-space:nowrap;border:1px solid var(--hair2);background:var(--raised);color:var(--ink)}
+.dl{display:grid;grid-template-columns:150px minmax(0,1fr);gap:0 14px;font-size:12.5px}
+.dl dt,.dl dd{padding:7px 0;border-top:1px solid var(--hair)}
+.dl dt{font-weight:700}
+.tag{display:inline-flex;align-items:center;gap:4px;padding:0 6px;border-radius:5px;font:700 10px 'Roboto Mono',monospace;white-space:nowrap;line-height:1.7}
+</style>
+</helmet>
+<div class="cv" style="{{ tv }};width:1440px;height:760px;display:flex;flex-direction:column">
+  <header style="height:56px;flex:none;background:var(--card);border-bottom:1px solid var(--hair);display:flex;align-items:center;justify-content:space-between;padding:0 40px">
+    <div style="display:flex;align-items:center;gap:10px;font-weight:800;font-size:14px"><span aria-hidden="true" style="width:20px;height:20px;border-radius:6px;background:#7c3aed"></span>Axal VC <span class="mu" style="font-weight:600;font-size:13px">· Shared learning evidence</span></div>
+    <div style="display:flex;align-items:center;gap:8px"><span class="mo mu" style="font-size:12px">/share/learning/[q7Xc…m2Ra]</span><span class="tag" style="border:1px dashed var(--vi);color:var(--vt);background:var(--lav)">◇ #10659</span><span class="tag" style="border:1px solid var(--amE);color:var(--amT);background:var(--amBg)">⚑ Q2 · A · no sign-in</span></div>
+  </header>
+  <main style="flex:1;display:flex;justify-content:center;padding:28px 40px">
+    <sc-if value="{{ open }}" hint-placeholder-val="{{ true }}">
+    <article aria-labelledby="st" style="width:860px;display:flex;flex-direction:column;gap:14px">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:12px">
+        <div style="display:flex;align-items:center;gap:10px">
+          <sc-if value="{{ isValid }}" hint-placeholder-val="{{ true }}"><span class="pl" style="color:var(--pos);background:var(--posBg);border-color:var(--posE);font-size:12px"><svg aria-hidden="true" width="11" height="11" viewBox="0 0 12 12"><path d="M2 6.5l2.5 2.5L10 3.5" fill="none" stroke="currentColor" stroke-width="2"></path></svg>Valid · revision 2</span></sc-if>
+          <sc-if value="{{ isAmended }}" hint-placeholder-val="{{ false }}"><span class="pl" style="color:var(--vt);background:var(--lav);border-color:var(--lavE);font-size:12px"><svg aria-hidden="true" width="11" height="11" viewBox="0 0 12 12"><path d="M9.8 4.4A4.2 4.2 0 1 0 10 7" fill="none" stroke="currentColor" stroke-width="1.6"></path><path d="M10.4 1.6v3.2H7.2" fill="none" stroke="currentColor" stroke-width="1.6"></path></svg>Amended · revision 2 · still valid</span></sc-if>
+          <sc-if value="{{ isWithdrawn }}" hint-placeholder-val="{{ false }}"><span class="pl" style="color:var(--neg);background:var(--negBg);border:3px double var(--negE);padding:0 8px 0 6px;font-size:12px"><svg aria-hidden="true" width="11" height="11" viewBox="0 0 12 12"><path d="M2.5 2.5l7 7M9.5 2.5l-7 7" stroke="currentColor" stroke-width="2.2"></path></svg>Withdrawn · not valid</span></sc-if>
+          <span class="mo mu" style="font-size:12px">Status checked {{ v.checked }} UTC</span>
+        </div>
+        <a class="btn" href="{{ v.self }}">Check again</a>
+      </div>
+
+      <sc-if value="{{ isAmended }}" hint-placeholder-val="{{ false }}">
+        <div role="note" style="display:flex;gap:10px;padding:12px 14px;border-radius:10px;background:var(--lav);border:1px solid var(--lavE);font-size:12.5px;line-height:1.5"><svg aria-hidden="true" width="14" height="14" viewBox="0 0 12 12" style="flex:none;margin-top:2px;color:var(--vt)"><path d="M9.8 4.4A4.2 4.2 0 1 0 10 7" fill="none" stroke="currentColor" stroke-width="1.6"></path><path d="M10.4 1.6v3.2H7.2" fill="none" stroke="currentColor" stroke-width="1.6"></path></svg><span><b>Amended on [10 Dec 2026] by Axal VC Learning.</b> You were sent revision 1. Revision 2 replaces it and is shown below. What changed: quantitative judgment, Met → Not yet, so the outcome went from <span class="mo" style="white-space:nowrap">[4 of 5]</span> to <span class="mo" style="white-space:nowrap">[3 of 5]</span> criteria met.</span></div>
+      </sc-if>
+      <sc-if value="{{ isWithdrawn }}" hint-placeholder-val="{{ false }}">
+        <div role="note" style="display:flex;gap:10px;padding:12px 14px;border-radius:10px;background:var(--negBg);border:3px double var(--negE);font-size:12.5px;line-height:1.5"><svg aria-hidden="true" width="14" height="14" viewBox="0 0 12 12" style="flex:none;margin-top:2px;color:var(--neg)"><path d="M2.5 2.5l7 7M9.5 2.5l-7 7" stroke="currentColor" stroke-width="2.2"></path></svg><span><b>Withdrawn on [9 Dec 2026] by Axal VC Learning.</b> Do not rely on this statement. Nothing replaces it. The issuer’s reason: “[The exercise was retired.]”</span></div>
+      </sc-if>
+
+      <section class="cd" style="gap:10px">
+        <span class="eye">{{ v.lead }}</span>
+        <h1 id="st" style="font-size:22px;font-weight:800;letter-spacing:-.015em;line-height:1.3;{{ v.hstyle }}">{{ v.statement }}</h1>
+        <sc-if value="{{ showCriteria }}" hint-placeholder-val="{{ true }}">
+          <ul aria-label="Each criterion" style="display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px">
+            <li style="padding:8px 10px;border:1px solid var(--hair);border-radius:9px"><span class="mu" style="font-size:11.5px">Framing</span><br><b>Met</b></li>
+            <li style="padding:8px 10px;border:1px solid var(--hair);border-radius:9px"><span class="mu" style="font-size:11.5px">Evidence</span><br><b>Met</b></li>
+            <li style="padding:8px 10px;border:1px solid var(--hair);border-radius:9px"><span class="mu" style="font-size:11.5px">Test design</span><br><b>Met</b></li>
+            <li style="padding:8px 10px;border:1px dashed var(--hair2);border-radius:9px"><span class="mu" style="font-size:11.5px">Quantitative judgment</span><br><b>Not yet</b></li>
+            <li style="padding:8px 10px;border:1px dashed var(--hair2);border-radius:9px"><span class="mu" style="font-size:11.5px">Updating</span><br><b>Not yet</b></li>
+          </ul>
+        </sc-if>
+        <dl class="dl">
+          <dt>Kind of evidence</dt><dd>{{ v.kind }}</dd>
+          <dt>What was assessed</dt><dd>{{ v.what }}</dd>
+          <dt>Rubric · assistance</dt><dd>{{ v.rubric }}</dd>
+          <dt>Date · issuer</dt><dd>{{ v.issued }}</dd>
+        </dl>
+      </section>
+
+      <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px">
+        <section class="cd" aria-labelledby="lm" style="gap:6px">
+          <h2 id="lm" style="font-size:14px;font-weight:800">Its limits</h2>
+          <ul style="display:flex;flex-direction:column;gap:4px;font-size:12.5px">
+            <li>Not an accredited qualification. No accrediting body reviewed it.</li>
+            <li>It covers this one assessment, nothing beyond it.</li>
+            <li class="mu" style="display:flex;gap:6px;align-items:flex-start"><svg aria-hidden="true" width="12" height="12" viewBox="0 0 12 12" style="flex:none;margin-top:3px"><rect x="2.5" y="5.5" width="7" height="5" rx="1" fill="currentColor"></rect><path d="M4 5.5V4a2 2 0 0 1 4 0v1.5" fill="none" stroke="currentColor" stroke-width="1.4"></path></svg>Not shared with you: the learner’s work, sources and the assessors’ comments.</li>
+          </ul>
+        </section>
+        <section class="cd" aria-labelledby="wh" style="gap:6px">
+          <h2 id="wh" style="font-size:14px;font-weight:800">Who may view it</h2>
+          <p style="font-size:12.5px">Shared by <b>[Maya Ruiz]</b> with <b>{{ v.audience }}</b>.</p>
+          <p style="font-size:12.5px">This link opens until <b class="mo" style="white-space:nowrap">{{ v.until }}</b>. The learner can revoke it sooner.</p>
+          <p class="mu" style="font-size:12px">Anyone holding the link can open it, so please do not forward it.</p>
+        </section>
+      </div>
+    </article>
+    </sc-if>
+
+    <sc-if value="{{ closed }}" hint-placeholder-val="{{ false }}">
+    <article aria-labelledby="cl" style="width:620px;align-self:flex-start;margin-top:60px" class="cd">
+      <sc-if value="{{ isExpired }}" hint-placeholder-val="{{ false }}"><span class="pl" style="color:var(--amT);background:var(--amBg);border-color:var(--amE);align-self:flex-start;font-size:12px"><svg aria-hidden="true" width="11" height="11" viewBox="0 0 12 12"><path d="M3 1.5h6L6 6l3 4.5H3L6 6z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"></path></svg>Expired</span></sc-if>
+      <sc-if value="{{ isRefused }}" hint-placeholder-val="{{ false }}"><span class="pl" style="border:1px solid var(--ink);align-self:flex-start;font-size:12px"><svg aria-hidden="true" width="11" height="11" viewBox="0 0 12 12"><circle cx="6" cy="6" r="4.6" fill="none" stroke="currentColor" stroke-width="1.6"></circle><path d="M2.8 9.2l6.4-6.4" stroke="currentColor" stroke-width="1.6"></path></svg>Refused</span></sc-if>
+      <h1 id="cl" style="font-size:22px;font-weight:800;letter-spacing:-.015em">{{ v.statement }}</h1>
+      <p style="font-size:13px;line-height:1.55">{{ v.what }}</p>
+      <p class="mu" style="font-size:12.5px;line-height:1.55">This page shows no name, no outcome and no part of anyone’s work. Ask the person who sent you the link for a new one.</p>
+      <p class="mo mu" style="font-size:12px;border-top:1px solid var(--hair);padding-top:10px">Checked {{ v.checked }} UTC · the same answer for every request to this address</p>
+    </article>
+    </sc-if>
+  </main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"dark":{"editor":"boolean","default":false},"variant":{"editor":"enum","options":["valid","amended","withdrawn","expired","refused"],"default":"valid"},"$preview":{"width":1440,"height":760}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const d = !!this.props.dark, s = d ? '-dark' : '', k = this.props.variant || 'valid';
+    const mastery = { kind: 'Assessed mastery: rated against a rubric by two independent assessors, then adjudicated', what: '[Evidence revision practicum · case A], a synthetic adult case', rubric: 'Rubric [r3] · first answer unaided; [source pack] allowed on revision', issued: 'Assessed [3 Nov 2026], amended [10 Dec 2026] · Axal VC Learning, after [Assessor A] passed calibration review', statement: '[Maya Ruiz] meets the standard on [3 of 5] criteria in [Evidence revision practicum · case A]', hstyle: '' };
+    const V = {
+      valid: Object.assign({}, mastery, { lead: 'The statement', audience: '[Programme lead · Example Accelerator]', until: '[17 Jan 2027]', checked: '[18 Dec 2026 · 10:52]', self: 'LEV08' + s + '.dc.html' }),
+      amended: Object.assign({}, mastery, { lead: 'The statement, revision 2', audience: '[Hiring panel · Example Co]', until: '[24 Dec 2026]', checked: '[16 Dec 2026 · 14:02]', self: 'LEV09' + s + '.dc.html' }),
+      withdrawn: { lead: 'What it said · no longer valid', statement: '[Maya Ruiz] submitted [Source a claim · exercise 4] and it was complete', hstyle: 'color:var(--mu);text-decoration:line-through;text-decoration-thickness:1px', kind: 'Task completion: the task was submitted and complete; not graded for mastery', what: '[Source a claim · exercise 4]', rubric: 'Rubric [r1] · unaided', issued: '[27 Oct 2026], withdrawn [9 Dec 2026] · Axal VC Learning', audience: '[Mentor · Example Studio]', until: '[29 Jan 2027]', checked: '[18 Dec 2026 · 10:55]', self: 'LEV10' + s + '.dc.html' },
+      expired: { statement: 'This link has expired', what: 'It stopped working on [1 Dec 2026], the date the learner chose when they shared it.', checked: '[18 Dec 2026 · 10:57]' },
+      refused: { statement: 'This link cannot be opened', what: 'It may have been revoked by the person who shared it, or the address may be incomplete. We do not say which.', checked: '[18 Dec 2026 · 10:58]' }
+    };
+    const light = '--bg:#f4f3f7;--card:#ffffff;--raised:#f8f7fb;--ink:#18181b;--mu:#5f5a6b;--hair:#e4e2ea;--hair2:#cbc7d4;--vi:#7c3aed;--vt:#6d28d9;--lav:#f4f0fe;--lavE:#cdbcf7;--pos:#047857;--posBg:#ecfdf5;--posE:#6ee7b7;--neg:#b91c1c;--negBg:#fef2f2;--negE:#f19a9a;--amT:#92400e;--amBg:#fffbeb;--amE:#f0b429;--dim:rgba(24,24,27,.42);--skel:#e9e7ee';
+    const dark = '--bg:#0b1220;--card:#111827;--raised:#1f2937;--ink:#e5e7eb;--mu:#a1a8b3;--hair:#374151;--hair2:#566174;--vi:#a78bfa;--vt:#c4b5fd;--lav:#221d3f;--lavE:#5b4a9e;--pos:#34d399;--posBg:rgba(52,211,153,.1);--posE:rgba(52,211,153,.5);--neg:#f87171;--negBg:rgba(248,113,113,.1);--negE:rgba(248,113,113,.6);--amT:#fcd34d;--amBg:rgba(245,158,11,.1);--amE:rgba(245,158,11,.6);--dim:rgba(3,7,18,.7);--skel:#1f2937';
+    const closed = k === 'expired' || k === 'refused';
+    return { tv: d ? dark : light, v: V[k] || V.valid, open: !closed, closed, isValid: k === 'valid', isAmended: k === 'amended', isWithdrawn: k === 'withdrawn', isExpired: k === 'expired', isRefused: k === 'refused', showCriteria: k === 'valid' || k === 'amended' };
+  }
+}
+</script>
+</body>
+</html>

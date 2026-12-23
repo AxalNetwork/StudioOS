@@ -41,11 +41,39 @@ export function runnerWait(runs) {
   for (const run of runs) for (const job of run.jobs || []) {
     const name = ci.safeJobName(job.name);
     const wait = minutes(job.created_at, job.started_at);
-    if (!name || wait === null || job.conclusion === 'skipped') continue;
+    if (!name || wait === null || job.conclusion === 'skipped' || !hasRunner(job)) continue;
     if (!groups.has(name)) groups.set(name, []);
     groups.get(name).push(wait);
   }
   return Object.fromEntries([...groups].sort(([a], [b]) => a.localeCompare(b)).map(([name, xs]) => [name, timings(xs)]));
+}
+
+/** D10250: last landing prerequisite completed to verdict runner start, grouped by event and observed tier. */
+export function verdictLag(runs) {
+  const groups = new Map();
+  for (const run of runs) {
+    if (run.priorAttempt || run.path !== '.github/workflows/ci.yml' || !Array.isArray(run.jobs)) continue;
+    const jobs = run.jobs;
+    const lookup = jobs.find(j => j.name === 'merge-queue run lookup');
+    const fast = jobs.find(j => j.name === 'ci / fast');
+    const parts = jobs.filter(j => /^suite \(.+\)$/.test(j.name));
+    const landing = jobs.find(j => j.name === 'landing gate');
+    if (!lookup || !fast || !parts.length || !landing?.started_at) continue;
+    const needed = [lookup, fast, ...parts];
+    if (needed.some(j => !Number.isFinite(stamp(j.completed_at)) && j.conclusion !== 'skipped')) continue;
+    const finished = needed.map(j => stamp(j.completed_at)).filter(Number.isFinite);
+    if (!finished.length) continue;
+    const lag = minutes(new Date(Math.max(...finished)).toISOString(), landing.started_at);
+    if (lag === null) continue;
+    const tier = jobs.some(j => j.name === 'test:drift (draft fast tier)') ? 'draft'
+      : jobs.some(j => j.name === 'test:drift (full suite)') ? 'full' : 'unknown';
+    const event = ['pull_request', 'push', 'merge_group', 'workflow_dispatch'].includes(run.event) ? run.event : 'other';
+    const key = `${event} / ${tier}`;
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(lag);
+  }
+  return Object.fromEntries([...groups].sort(([a], [b]) => a.localeCompare(b))
+    .map(([key, values]) => [key, { p50: percentile(values, 50), p95: percentile(values, 95) }]));
 }
 
 /** Last entry to merged: the time a PR spent in the queue on the entry that landed it. */
@@ -152,10 +180,41 @@ function earlyInfra(job) {
   return /^(?:Set up job|Run actions\/(?:checkout|setup-node)@[\w.-]+|(?:Run )?npm ci|Install [\w .-]+)$/.test(step);
 }
 
+/** D10252: count a failed queue run once, excluding dependent summary jobs. Producer failures win over invalidation. */
+export function queueFailureClass(run) {
+  const leaves = (run.jobs || []).filter(j => failed(j) && !ci.SUMMARY_JOBS.has(j.name)
+    && j.name !== 'test:drift (draft fast tier)');
+  if (!leaves.length) return 'other';
+  const steps = leaves.flatMap(j => (j.steps || []).filter(failed));
+  if (steps.some(s => /TypeScript check|typecheck|\btsc\b|npm run (?:build|test:drift)|test-drift-parts\.mjs|check-api-drift\.mjs/i.test(s.name || ''))) return 'assertion';
+  if (leaves.every(j => {
+    const bad = (j.steps || []).filter(failed);
+    return bad.length === 1 && bad[0].name === 'Check merge queue ref still exists';
+  })) return 'lost-ref';
+  const setupStep = s => ci.INFRA_STEPS.some(pattern => pattern.test(s.name || ''));
+  if (steps.some(setupStep) && leaves.every(j => {
+    const bad = (j.steps || []).filter(failed);
+    return bad.length && bad.every(s => s.name === 'Check merge queue ref still exists' || setupStep(s));
+  })) return 'setup';
+  return 'other';
+}
+
+/** A cancelled job without a runner may have timestamps but consumed no runner minutes. */
+export function cancelledJobs(runs) {
+  const jobs = runs.flatMap(r => r.jobs || []).filter(j => j.conclusion === 'cancelled');
+  const ran = jobs.filter(hasRunner);
+  return { withRunner: ran.length, withoutRunner: jobs.length - ran.length,
+    runnerMinutes: ran.reduce((sum, j) => sum + (minutes(j.started_at, j.completed_at) ?? 0), 0) };
+}
+
 export function failureClasses(runs) {
-  const counts = { pr: 0, inherited: 0, unknown: 0, infra: 0, flaky: 0 };
+  const counts = { pr: 0, inherited: 0, unknown: 0, infra: 0, flaky: 0, 'lost-ref': 0, assertion: 0, setup: 0, other: 0 };
   for (const run of runs) {
     if (!complete(run)) continue;
+    if (queueCi(run)) {
+      if (failed(run)) counts[queueFailureClass(run)]++;
+      continue;
+    }
     const base = runs.filter(r => !r.priorAttempt && r.event === 'push' && r.head_branch === 'main' && r.path === run.path
       && complete(r) && stamp(r.updated_at) <= stamp(run.created_at)).sort((a, b) => stamp(b.updated_at) - stamp(a.updated_at))[0];
     const main = base?.jobs ? { conclusion: base.conclusion, jobs: base.jobs } : null;
@@ -189,7 +248,7 @@ export function runsPerQueuedPr(queueRuns, prs, start) {
 
 export function runnerMinPerMergedPr(runs, prs) {
   const merged = prs.filter(p => p.mergedAt);
-  const jobs = runs.flatMap(run => (run.jobs || []).filter(j => j.conclusion !== 'skipped')
+  const jobs = runs.flatMap(run => (run.jobs || []).filter(j => j.conclusion !== 'skipped' && hasRunner(j))
     .map(j => ({ key: `${ci.safeJobName(run.name) || '(unshown workflow)'} / ${ci.safeJobName(run.event) || '(unshown event)'}`, duration: minutes(j.started_at, j.completed_at) }))
     .filter(j => j.duration !== null));
   const n = merged.length;
@@ -200,13 +259,59 @@ export function runnerMinPerMergedPr(runs, prs) {
     breakdown: Object.fromEntries([...by].sort().map(([name, value]) => [name, n ? value / n : null])) };
 }
 
+/*
+ * D5506 (#5506): throughput per unit of runner time, the inverse of runner minutes per merged PR, so a trial
+ * reads "more merges for the same minutes" directly. Null when no merged PR or no sampled job minute.
+ */
+export function mergesPerRunnerHour(runs, prs) {
+  const cost = runnerMinPerMergedPr(runs, prs);
+  return { n: cost.n, jobs: cost.jobs, value: cost.value ? 60 / cost.value : null };
+}
+
+/*
+ * D5506 (#5506): repeated work in the queue. Every sampled merge-group job minute (all queue workflows) goes
+ * to one bucket:
+ *   kept         - its head SHA is the PR's merge commit;
+ *   notMerged    - the PR's candidate at another SHA, or one removed without merging (afterRemoval: the part
+ *                  of it whose job started at or after the entry's removal);
+ *   rerun        - a re-run attempt's jobs (`priorAttempt`);
+ *   pending      - the entry it ran for is still open;
+ *   unattributed - no PR in the window's timelines, or merged with no merge commit read.
+ * `share` is (notMerged + rerun) over every attributed bucket; `perMergedPr` the same minutes per merged PR.
+ * Sampled jobs only: like the runner-minute row, it may understate.
+ */
+export function repeatedQueueWork({ runs, prs }) {
+  const byNumber = new Map(prs.map(p => [p.number, p]));
+  const out = { kept: 0, notMerged: 0, afterRemoval: 0, rerun: 0, pending: 0, unattributed: 0, jobs: 0 };
+  for (const run of runs.filter(queueRun)) {
+    for (const job of (run.jobs || []).filter(j => j.conclusion !== 'skipped')) {
+      const d = minutes(job.started_at, job.completed_at);
+      if (d === null) continue;
+      out.jobs++;
+      if (run.priorAttempt) { out.rerun += d; continue; }
+      const pr = byNumber.get(queuePr(run));
+      if (!pr || (pr.mergedAt && !pr.mergeCommit)) { out.unattributed += d; continue; }
+      if (pr.mergeCommit && pr.mergeCommit === run.head_sha) { out.kept += d; continue; }
+      const entry = everyEntry(pr).find(e => stamp(e.start) <= stamp(run.created_at) && (!e.end || stamp(run.created_at) <= stamp(e.end)));
+      if (entry && !entry.end && !pr.mergedAt) { out.pending += d; continue; }
+      out.notMerged += d;
+      if (entry?.end && stamp(job.started_at) >= stamp(entry.end)) out.afterRemoval += d;
+    }
+  }
+  const repeated = out.notMerged + out.rerun;
+  const attributed = out.kept + repeated + out.pending;
+  const merged = prs.filter(p => p.mergedAt).length;
+  return { ...out, repeated, merged, n: out.jobs, value: attributed ? repeated / attributed : null,
+    perMergedPr: merged && out.jobs ? repeated / merged : null };
+}
+
 const span = (a, b, start, end) => {
   const low = Math.max(stamp(a), start);
   const high = Math.min(stamp(b), end);
   return low < high ? [low, high] : null;
 };
 const jobSpans = (runs, start, end, now) => runs.flatMap(run => (run.jobs || [])
-  .filter(j => j.conclusion !== 'skipped' && (j.completed_at || j.status === 'in_progress'))
+  .filter(j => hasRunner(j) && j.conclusion !== 'skipped' && (j.completed_at || j.status === 'in_progress'))
   .map(j => span(j.started_at, j.completed_at || new Date(now).toISOString(), start, end)).filter(Boolean));
 function sweep(queued, busy) {
   const points = new Map();
@@ -331,7 +436,7 @@ export function unionRuns(...lists) {
   }
   return [...byId.values()];
 }
-export const OUTCOMES = Object.freeze(['deadline-expired', 'failed-check', 'cancelled-or-superseded', 'merged', 'missing-evidence']);
+export const OUTCOMES = Object.freeze(['deadline-expired', 'failed-check', 'cancelled-or-superseded', 'merged', 'missing-evidence', 'lost-ref']);
 // GitHub removes an expired entry at about its deadline; a removal later than
 // this after it is not read as the deadline's.
 export const DEADLINE_SLACK_MIN = 15;
@@ -369,6 +474,12 @@ export function queueDeadline(rules) {
 
 function outcome({ runsAt, required, sampled, removal, removedAt, elapsed, mergedHere, mergedElsewhere, deadline }) {
   const by = at => !removedAt || stamp(at) <= stamp(removedAt);
+  const badRuns = runsAt.filter(r => complete(r) && failed(r) && by(r.updated_at));
+  const invalidated = badRuns.length && badRuns.every(r => queueCi(r) && queueFailureClass(r) === 'lost-ref');
+  const invalidatedJobs = new Set(badRuns.flatMap(r => r.jobs || []));
+  if (invalidated && required.filter(j => failed(j) && by(j.completed_at)).every(j => invalidatedJobs.has(j))) {
+    return ['lost-ref', 'failed queue leaves only found a withdrawn merge-group ref'];
+  }
   if (mergedHere) return ['merged', 'the PR timeline merged this commit'];
   const failedJob = required.find(j => failed(j) && by(j.completed_at));
   if (failedJob) return ['failed-check', `${failedJob.name} concluded ${failedJob.conclusion}`];
@@ -406,7 +517,7 @@ export function candidateRows({ runs, prs, deadline }) {
     const jobs = runsAt.flatMap(r => r.jobs || []);
     const required = names.map(name => jobs.find(j => j.name === name)).filter(Boolean);
     const sampled = QUEUE_WORKFLOWS.every(path => runsAt.some(r => r.path === path && Array.isArray(r.jobs))) && required.length === names.length;
-    const starts = jobs.filter(j => j.conclusion !== 'skipped' && j.started_at).map(j => j.started_at).sort((a, b) => stamp(a) - stamp(b));
+    const starts = jobs.filter(j => j.conclusion !== 'skipped' && hasRunner(j)).map(j => j.started_at).sort((a, b) => stamp(a) - stamp(b));
     const last = sampled && required.every(j => j.completed_at)
       ? [...required].sort((a, b) => stamp(b.completed_at) - stamp(a.completed_at))[0] : null;
     const pr = prs.find(p => p.number === number);
@@ -418,7 +529,8 @@ export function candidateRows({ runs, prs, deadline }) {
     return {
       headSha: sha, pr: number, requestedAt, firstRunnerStartedAt: starts[0] || null,
       lastRequired: last ? { name: last.name, completedAt: last.completed_at,
-        waitMinutes: minutes(last.created_at, last.started_at), runtimeMinutes: minutes(last.started_at, last.completed_at) } : null,
+        waitMinutes: hasRunner(last) ? minutes(last.created_at, last.started_at) : null,
+        runtimeMinutes: hasRunner(last) ? minutes(last.started_at, last.completed_at) : null } : null,
       queueEnteredAt: entry?.start || null, queueRemovedAt: removedAt, removalEvent: entry?.endEvent || null,
       removalReason: entry?.reason || null, outcome: kind, evidence,
     };
@@ -519,13 +631,18 @@ export function report({ runs, queueRuns = [], prs, start, now, requests, queueL
   rows = candidateRows({ runs: unionRuns(runs, queueRuns), prs, deadline: null }), deadline = null }) {
   const outcomes = outcomeCounts(rows);
   const waits = runnerWait(runs);
+  const lag = verdictLag(runs);
   const entries = entriesPerMergedPr(prs);
   const ready = readyGreenToMerged(prs);
   const candidate = candidateStartWait(queueRuns);
   const hourly = mergesPerHour(prs, start, now);
   const failures = failureClasses(runs);
+  const cancelled = cancelledJobs(runs);
   const cost = runnerMinPerMergedPr(runs, prs);
   const stalls = queueStalledMinutes(runs, prs, start, now);
+  // unionRuns drops re-run attempts; repeated work counts them, once per run and attempt.
+  const priors = [...new Map([...runs, ...queueRuns].filter(r => r?.priorAttempt).map(r => [`${r.id ?? ''}:${r.run_attempt ?? ''}`, r])).values()];
+  const repeat = repeatedQueueWork({ runs: [...unionRuns(runs, queueRuns), ...priors], prs });
   return [
     '## Daily CI scorecard', '',
     `Window: ${new Date(start).toISOString()} to ${new Date(now).toISOString()}`,
@@ -533,15 +650,20 @@ export function report({ runs, queueRuns = [], prs, start, now, requests, queueL
     '| Metric | Sample |', '| --- | --- |',
     `| PR feedback (min) | ${pair(prFeedback(runs))} |`,
     `| Runner wait (min) | ${Object.keys(waits).length ? Object.entries(waits).map(([name, v]) => `${name}: ${pair(v)}`).join('<br>') : 'n/a (n=0)'} |`,
+    `| Landing verdict lag (min; p50 / p95; watch p95 < 2) | ${Object.entries(lag).map(([key, v]) => `${key}: ${show(v.p50)} / ${show(v.p95)}`).join('<br>') || 'No samples (n=0)'} |`,
     `| Queue to merge, from the first entry (min) | ${pair(queueToMergeFirst(prs))} |`,
     `| Queue to merge, from the last entry (min) | ${pair(queueToMerge(prs))} |`,
     `| Entries per merged PR | ${pair(entries)}; merged on the first entry (%) ${show(entries.firstEntry, 100)} |`,
     `| Ready and green to merged (min) | ${pair(ready)}; not measurable ${ready.notMeasurable} |`,
     `| Candidate start wait (min) | ${pair(candidate)}; no runner yet ${candidate.noRunner} of ${candidate.sampled} sampled queue runs |`,
     `| Merges per hour | ${hourly.n ? `peak ${hourly.peak}, median ${hourly.median}` : 'n/a'} (n=${hourly.n} merges, ${hourly.hours} hours) |`,
-    `| Failed jobs by class | ${failures.n ? Object.entries(failures.counts).map(([k, v]) => `${k} ${v}`).join(', ') : 'n/a'} (n=${failures.n}) |`,
+    `| Failures by class (PR jobs; queue CI runs) | ${failures.n ? Object.entries(failures.counts).map(([k, v]) => `${k} ${v}`).join(', ') : 'n/a'} (n=${failures.n}) |`,
+    `| Queue failed runs (once per run) | ${['lost-ref', 'assertion', 'setup', 'other'].map(k => `${k} ${failures.counts[k]}`).join(', ')} |`,
+    `| Cancelled jobs | with runner ${cancelled.withRunner}, without runner ${cancelled.withoutRunner}; runner minutes ${cancelled.runnerMinutes.toFixed(1)} |`,
     `| Queue CI runs per PR (entries inside the window) | ${show(runsPerQueuedPr(queueRuns, prs, start))}${queueListingComplete ? '' : ', queue listing incomplete'} |`,
     `| Runner minutes per merged PR | ${show(cost)} (${cost.jobs} jobs)${Object.entries(cost.breakdown).map(([name, value]) => `<br>${name}: ${value === null ? 'n/a' : value.toFixed(1)}`).join('')} |`,
+    `| Merges per runner-hour | ${show(mergesPerRunnerHour(runs, prs))} |`,
+    `| Queue runner minutes no merge kept (%) | ${show(repeat, 100)}${repeat.value === null ? '' : `; ${repeat.repeated.toFixed(1)} of ${(repeat.kept + repeat.repeated + repeat.pending).toFixed(1)} min, after removal ${repeat.afterRemoval.toFixed(1)}, re-runs ${repeat.rerun.toFixed(1)}, per merged PR ${repeat.perMergedPr === null ? 'n/a' : repeat.perMergedPr.toFixed(1)}, still queued ${repeat.pending.toFixed(1)}, unattributed ${repeat.unattributed.toFixed(1)}`} |`,
     `| Queue stalled (min) | ${show(stalls)} (${stalls.jobs} queue job spans) |`,
     `| Peak observed concurrent jobs | ${show(peakConcurrentJobs(runs, start, now))} |`,
     `| Main push SHAs without a green queue run | ${show(pushesWithoutQueueRun(runs))} |`,
@@ -870,7 +992,7 @@ export function fullSuiteFailures(ciPrRuns, prs) {
 
 /** Runner wait over every sampled job, all names together (runnerWait's rule: queued to started, skipped left out). */
 export function runnerWaitAll(runs) {
-  return timings(runs.flatMap(run => (run.jobs || []).filter(j => j.conclusion !== 'skipped' && ci.safeJobName(j.name))
+  return timings(runs.flatMap(run => (run.jobs || []).filter(j => hasRunner(j) && j.conclusion !== 'skipped' && ci.safeJobName(j.name))
     .map(j => minutes(j.created_at, j.started_at))).filter(v => v !== null));
 }
 

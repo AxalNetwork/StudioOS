@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Spin-Out Lab pilot · focus order and data contracts</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#6d28d9}a:hover{color:#18181b}
+.r{font-family:'Space Grotesk',system-ui,sans-serif;color:#18181b;background:#f4f3f7;font-size:12.5px;line-height:1.45;box-sizing:border-box;overflow:hidden}.r *{box-sizing:border-box}.r h1,.r h2,.r p,.r ul,.r ol{margin:0;padding:0}
+.mo{font-family:'Roboto Mono',monospace}.mu{color:#5f5a6b}
+.eye{font:700 10.5px 'Roboto Mono',monospace;letter-spacing:.08em;text-transform:uppercase;color:#5f5a6b}
+.cd{background:#fff;border:1px solid #e7e5ee;border-radius:12px;padding:14px 16px;display:flex;flex-direction:column;gap:8px}.cd h2{font-size:14px;font-weight:800}.cd ol,.cd ul{padding-left:18px;display:flex;flex-direction:column;gap:4px}
+.mk{font:700 10.5px 'Roboto Mono',monospace;color:#6d28d9;border:1.5px dashed #7c3aed;border-radius:6px;padding:1px 6px;white-space:nowrap}.fq{font:700 10.5px 'Roboto Mono',monospace;color:#92400e;background:#fffbeb;border:1.5px solid #e0a82e;border-radius:6px;padding:1px 6px;white-space:nowrap}
+</style>
+</helmet>
+<div class="r" style="width:1440px;height:780px;padding:28px 32px;display:flex;flex-direction:column;gap:16px">
+<div style="display:flex;flex-direction:column;gap:4px"><span class="eye">SLP-09 · handoff notes</span><h1 style="font-size:24px;font-weight:800;letter-spacing:-.02em">Focus order, keyboard, screen-reader feedback and missing data contracts</h1><p class="mu">Every board in the flow, in the order a keyboard user meets its controls. Light boards link here; dark copies follow the same order.</p></div>
+<div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;align-items:start">
+<section class="cd" aria-labelledby="f1"><h2 id="f1">Founder · <a href="Main.dc.html">SLP-01</a> and <a href="SLP02.dc.html">SLP-02</a></h2><ol><li>Skip link, sidebar rows, search, notifications, account.</li><li>Preview what others see, then Record your decision (the one primary action).</li><li>The late notice is a polite live region read once on load.</li><li>Stages in day order; each stage is a list, its chips read as words.</li><li>SLP-02: Sponsor, Mentor, Reviewer are toggle buttons (aria-pressed); arrow keys move within the outcome radio group; Enter records.</li><li>After recording: “Decision for review 2 recorded at [time]. [Sponsor S] cannot see it yet.”</li></ol></section>
+<section class="cd" aria-labelledby="f2"><h2 id="f2">Mentor · <a href="SLP03.dc.html">SLP-03</a> and <a href="SLP07.dc.html">SLP-07</a></h2><ol><li>Cohort select, then the tab row (Overview to Outcomes), arrow keys between tabs.</li><li>[Venture A] table has a header row; the input field has a visible label.</li><li>Save draft, then Share input. A saved draft announces “Draft saved”.</li><li>[Venture B] card is read only: no controls besides its link.</li><li>SLP-07 table has a caption; each status cell reads word then date.</li><li>Eadwyn rail button last; Escape closes it.</li><li>SLP-15: tabs (Outcomes current, scrolled into view), then each team card as a labelled region, then Back to this week.</li></ol></section>
+<section class="cd" aria-labelledby="f3"><h2 id="f3">Sponsor and HQ · <a href="SLP04.dc.html">SLP-04</a>, <a href="SLP05.dc.html">SLP-05</a>, <a href="SLP06.dc.html">SLP-06</a></h2><ol><li>SLP-04: milestone table, the two limitation notes, then the decision form.</li><li>SLP-05: tabs, Export, Next participant, the late notice and Change owner or date, start gates (read only), then the decision form; Record Lab decision last.</li><li>A refused record (stale packet or wrong owner) moves focus to the message and keeps the form.</li><li>SLP-06 has no form: Export, Previous, Open cohort outcomes.</li></ol></section>
+<section class="cd" aria-labelledby="f4"><h2 id="f4">States · <a href="SLP08.dc.html">SLP-08</a> · phones <a href="SLP10.dc.html">SLP-10</a> to <a href="SLP15.dc.html">SLP-15</a></h2><ul><li>Loading sets aria-busy on the region; the result replaces it in place.</li><li>Unavailable and Retry: focus stays on Retry; each try is announced.</li><li>Disabled actions stay focusable, use aria-disabled and point to their reason with aria-describedby.</li><li>SLP-14: the audience toggle, then the outcome radios and fields; Record moves on to the sponsor’s review.</li><li>Phones: one column, every target at least 44 px, the menu button opens the same sidebar rows.</li></ul></section>
+<section class="cd" aria-labelledby="f5" style="grid-column:span 3"><h2 id="f5">Missing data contracts <span class="mk">◇ not on main</span></h2><ul>
+<li><b>Pilot template and stage records</b>: template version, stage day ranges, required evidence per stage, evidence states (shared, not shared, late, not verified) · #10638.</li>
+<li><b>Start gates</b>: capacity, rights, sponsor scope and a named decision owner, each with who confirmed it and when · #10638.</li>
+<li><b>Sponsor scope</b>: agreed milestones, the date agreed, what the sponsor may read; a refusal stored as an evidence limitation · #10638, with sponsor changes in #10630.</li>
+<li><b>Independent decisions</b>: founder, sponsor and Lab decisions bound to a packet version and an eligible person, with outcome, budget, next owner and date · #10613.</li>
+<li><b>Review rounds</b>: late evidence opens review n+1, earlier rounds kept; a due date, owner and reason for a late decision · #10638.</li>
+<li><b>Replacement venture</b>: links to the stopped venture and inherits no graduation, evidence or scope · #10638. <b>Mentor stage input</b> extends cohort guidance (Cohorts v2) · #10638.</li>
+</ul></section>
+<section class="cd" aria-labelledby="f6"><h2 id="f6">Owner questions</h2><ol><li><span class="fq">⚑ Q1 · A</span> Where does a sponsor review? A: they sign in and open it under Spin-Out Lab (drawn on SLP-04). B: a named-account review link, like the Lab report share.</li><li><span class="fq">⚑ Q2 · A</span> When do founder and sponsor see each other’s decision? A: only once both have recorded that review round (drawn). B: straight away.</li><li><span class="fq">⚑ Q3 · A</span> Who owns the Lab decision? A: a Super Admin named at the start gate (drawn). B: the branch admin.</li></ol></section>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":780}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

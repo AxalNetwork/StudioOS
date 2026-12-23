@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Build · This week · weekly review · dark</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:var(--vt)}a:hover{color:var(--ink)}
+.r{font-family:'Space Grotesk',system-ui,sans-serif;color:var(--ink);background:var(--bg);font-size:13px;line-height:1.45;box-sizing:border-box}
+.mo{font-family:'Roboto Mono',monospace;font-variant-numeric:tabular-nums}
+.eye{font-family:'Roboto Mono',monospace;font-size:10.5px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--mu)}
+.btn{display:inline-flex;align-items:center;gap:6px;min-height:32px;padding:0 13px;border-radius:9px;border:1px solid var(--hair2);background:var(--card);color:var(--ink);font:700 12.5px 'Space Grotesk',sans-serif;text-decoration:none;cursor:pointer;white-space:nowrap}
+.btn.p{background:#7c3aed;border-color:#7c3aed;color:#fff}.btn[aria-disabled="true"]{background:var(--raised);border:1px dashed var(--hair2);color:var(--mu);cursor:not-allowed}
+.tg{display:inline-flex;align-items:center;gap:5px;padding:1px 8px;border-radius:999px;font-size:11px;font-weight:700;border:1px solid;white-space:nowrap}
+.tg.ok{color:var(--pos);background:var(--posBg);border-color:var(--posE)}.tg.am{color:var(--amT);background:var(--amBg);border-color:var(--amE)}.tg.bad{color:var(--neg);background:var(--negBg);border-color:var(--negE)}.tg.nr{color:var(--mu);border:1px dashed var(--hair2);font-style:italic;font-weight:600}.tg.io{color:var(--vt);background:var(--lav);border-color:var(--lavE)}.tg.nv{color:var(--mu);background:var(--card);border:1px solid var(--hair2)}.tg.pa{color:var(--ink);background:var(--raised);border:1px solid var(--hair2)}.tg.st{color:var(--ink);background:var(--raised);border:1.5px solid var(--ink)}.tg.bk{color:var(--amT);background:var(--amBg);border:1.5px solid var(--amE);border-radius:4px}
+.nt{display:flex;gap:10px;align-items:flex-start;padding:11px 13px;border-radius:10px;font-size:12.5px;border:1px solid var(--hair);background:var(--raised)}
+.nt .ic{width:20px;height:20px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-weight:800;font-size:11px;flex:none;border:1.5px solid currentColor}
+.nt.am{background:var(--amBg);border-color:var(--amE);color:var(--amT)}
+.mk{font-family:'Roboto Mono',monospace;font-size:10.5px;font-weight:700;color:var(--vt);border:1.5px dashed #a78bfa;border-radius:6px;padding:1px 6px;white-space:nowrap}
+table{border-collapse:collapse;width:100%}th{text-align:left;font-size:11px;color:var(--mu);font-weight:700;padding:8px 10px;border-bottom:1px solid var(--hair);background:var(--raised)}td{padding:9px 10px;border-bottom:1px solid var(--hair);vertical-align:top;font-size:12px}
+.nav a{display:flex;align-items:center;height:34px;padding:0 10px;border-radius:9px;color:var(--ink);text-decoration:none;font-weight:600}.nav a[aria-current]{background:var(--lav);color:var(--vt);font-weight:800}.nav a.on{background:var(--lav);color:var(--vt);font-weight:800}
+.nav .sub{display:flex;flex-direction:column;padding:2px 0 4px 12px}.nav .sub a{height:26px;font-size:12px;font-weight:500;color:var(--mu)}.nav .sub a[aria-current]{background:transparent;color:var(--vt);font-weight:800;box-shadow:inset 2px 0 0 #a78bfa;border-radius:0 9px 9px 0}.nav .sh{font-family:'Roboto Mono',monospace;font-size:10px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--mu);padding:8px 10px 2px}
+.card{background:var(--card);border:1px solid var(--hair);border-radius:12px}.mu{color:var(--mu)}.na{color:var(--mu);font-style:italic}
+.tabs a{padding:8px 2px;text-decoration:none;color:var(--mu);font-weight:700;border-bottom:2px solid transparent}.tabs a[aria-current]{color:var(--ink);border-color:#a78bfa}
+</style>
+</helmet>
+<div class="r" style="--bg:#0b1220;--card:#111827;--raised:#1f2937;--ink:#e5e7eb;--mu:#9ca3af;--hair:#374151;--hair2:#6b7280;--vt:#c4b5fd;--lav:rgba(167,139,250,.14);--lavE:rgba(167,139,250,.45);--pos:#34d399;--posBg:rgba(52,211,153,.1);--posE:rgba(52,211,153,.4);--neg:#f87171;--negBg:rgba(248,113,113,.1);--negE:rgba(248,113,113,.45);--amT:#fcd34d;--amBg:rgba(245,158,11,.1);--amE:rgba(245,158,11,.45);--amD:#f59e0b;width:1440px;height:1280px;overflow:hidden;display:grid;grid-template-columns:196px minmax(0,1fr) 44px">
+<aside style="background:var(--card);border-right:1px solid var(--hair);padding:16px 12px;display:flex;flex-direction:column;gap:10px">
+<div style="display:flex;align-items:center;gap:8px;font-weight:800;font-size:14px;padding:0 6px"><span aria-hidden="true" style="width:20px;height:20px;border-radius:6px;background:#7c3aed"></span>StudioOS</div>
+<span class="eye" style="padding:6px 8px 0">[Venture A]</span>
+<nav class="nav" aria-label="Venture" style="display:flex;flex-direction:column;gap:2px"><a href="#">Studio</a><a href="#">Spin-Out Lab</a><a href="#">Validate</a><a href="#" class="on">Build</a><div class="sub" role="group" aria-label="Build pages"><a href="#">Overview</a><a href="#">Plan</a><a href="#">Progress</a><a href="#">Tools</a><span class="sh" aria-hidden="true">Modules</span><a href="#">Solution design</a><a href="#">Prototype / MVP</a><a href="#">Product roadmap</a><a href="#">Founding team</a><a href="#">Company creation</a><a href="#" aria-current="page">Operating systems</a></div><a href="#">Raise</a><a href="#">Grow</a><a href="#">Network</a><a href="#">Research</a></nav>
+</aside>
+<div style="display:flex;flex-direction:column;min-width:0">
+<div style="height:52px;flex:none;display:flex;align-items:center;justify-content:space-between;padding:0 30px;background:var(--card);border-bottom:1px solid var(--hair)">
+<div style="width:280px;height:32px;border:1px solid var(--hair2);border-radius:8px;display:flex;align-items:center;gap:8px;padding:0 10px;color:var(--mu);box-sizing:border-box"><span aria-hidden="true">⌕</span>Search StudioOS</div>
+<span role="img" aria-label="Account: [Founder A]" style="width:30px;height:30px;border-radius:50%;background:var(--lav);color:var(--vt);display:inline-flex;align-items:center;justify-content:center;font-weight:800;font-size:11px">FA</span>
+</div>
+<main style="padding:20px 30px;display:flex;flex-direction:column;gap:14px;min-width:0">
+<nav aria-label="Breadcrumb" style="font-size:12px;display:flex;gap:6px"><a href="#">Build</a><span aria-hidden="true">/</span><b>This week</b></nav>
+<div style="display:flex;justify-content:space-between;align-items:flex-end;gap:20px">
+<div style="display:flex;flex-direction:column;gap:4px"><h1 style="margin:0;font-size:24px;font-weight:800;letter-spacing:-.02em">This week · [Week of 00 Month]</h1><p class="mu" style="margin:0">Plan the week against one milestone, then review what was delivered and what moves.</p></div>
+<div style="display:flex;gap:8px"><a href="BWR-12.dc.html" class="btn">Technology review</a><button type="button" class="btn p">Start the weekly review</button></div>
+</div>
+<nav class="tabs" aria-label="Build views" style="display:flex;gap:22px;border-bottom:1px solid var(--hair)"><a href="#" aria-current="page">This week</a><a href="BWR-10.dc.html">Board</a><a href="BWR-11.dc.html">KPI</a></nav>
+
+<section class="card" aria-labelledby="ms" style="padding:14px 16px;display:grid;grid-template-columns:1.4fr 1fr;gap:18px">
+<div style="display:flex;flex-direction:column;gap:6px">
+<span class="eye">Milestone · revision [3] · the outcome this week serves</span>
+<h2 id="ms" style="margin:0;font-size:17px;font-weight:800">[First ten paying team accounts]</h2>
+<div style="display:grid;grid-template-columns:auto 1fr;gap:3px 12px;font-size:12px"><span class="mu">Owner</span><b>[Founder A]</b><span class="mu">Deadline</span><span class="mo">[00 Month]</span><span class="mu">Outcome metric</span><span>Paid team accounts · <b class="mo">[4]</b> of <b class="mo">[10]</b> <span class="mu">· billing read [00:00]</span></span><span class="mu">Acceptance condition</span><span>[Ten team accounts paid for one full month, read from billing]</span></div>
+</div>
+<div style="display:flex;flex-direction:column;gap:8px;justify-content:space-between">
+<div class="nt"><span class="ic" aria-hidden="true">◌</span><div><b>Not verified yet.</b> A completed task alone does not verify this milestone. It needs a reviewed artifact or a build result from this project.</div></div>
+<div style="display:flex;gap:8px;justify-content:flex-end"><a href="BWR-11.dc.html" class="btn">Open KPI</a><span class="mk">◇ milestone revision · #10636</span></div>
+</div>
+</section>
+
+<section aria-labelledby="cap" style="display:flex;flex-direction:column;gap:8px">
+<h2 id="cap" style="margin:0;font-size:14px;font-weight:800">Capacity this week <span class="mu" style="font-weight:500;font-size:12px">· three kinds, never added together</span></h2>
+<div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px">
+<div class="card" style="padding:12px 14px;display:flex;flex-direction:column;gap:4px"><span class="eye">Human availability</span><b class="mo" style="font-size:18px">[26] h planned of [22] h free</b><span class="mu" style="font-size:12px">[Founder A] [12] h free, [12] h planned · [Contributor B] [10] h free, [14] h planned</span></div>
+<div class="card" style="padding:12px 14px;display:flex;flex-direction:column;gap:4px"><span class="eye">AI budget</span><b class="mo" style="font-size:18px">[$18] of [$40]</b><span class="mu" style="font-size:12px">Spent by [2] AI contributors so far this week</span></div>
+<div class="card" style="padding:12px 14px;display:flex;flex-direction:column;gap:4px"><span class="eye">Technical capacity</span><b class="mo" style="font-size:18px">[2] of [3] build slots</b><span class="mu" style="font-size:12px">Next release window [00 Month] · <span class="mk">◇ capacity source</span></span></div>
+</div>
+<div class="nt am" role="status"><span class="ic" aria-hidden="true">↑</span><div><b>Over-allocated: [Contributor B] has [14] h planned against [10] h free.</b> One dependency is unresolved: “[Billing webhook]” waits on “[Test billing keys]”. Completed blockers no longer block. <span class="mk">◇ dependency state</span></div><button type="button" class="btn" style="margin-left:auto">Rebalance</button></div>
+</section>
+
+<section class="card" aria-labelledby="pl">
+<header style="padding:12px 16px;display:flex;justify-content:space-between;align-items:center"><h2 id="pl" style="margin:0;font-size:14px;font-weight:800">The plan</h2><span class="mu" style="font-size:12px">Formatting-only edits keep priority and never move work.</span></header>
+<table>
+<thead><tr><th scope="col" style="padding-left:16px">Work</th><th scope="col">Responsible</th><th scope="col">AI contributors</th><th scope="col">Time or spend <span class="mk">◇ AI contributor spend</span></th><th scope="col">Blockers</th><th scope="col">Supporting delivery</th><th scope="col">Status</th></tr></thead>
+<tbody>
+<tr><td style="padding-left:16px"><b>[Team plan checkout]</b><div class="mu">Serves the milestone</div></td><td>[Founder A]</td><td>[Builder agent]</td><td class="mo">[6] h · [$7]</td><td class="na">None</td><td><a href="BWR-12.dc.html">[Build 0412] passed</a></td><td><span class="tg ok"><span aria-hidden="true">✓</span>Done</span></td></tr>
+<tr><td style="padding-left:16px"><b>[Billing webhook]</b><div class="mu">Serves the milestone</div></td><td>[Contributor B]</td><td>[Builder agent]</td><td class="mo">[8] h · [$6]</td><td><span class="tg bad"><span aria-hidden="true">✕</span>Waits on [Test billing keys]</span></td><td><a href="BWR-12.dc.html"><span aria-hidden="true">✕ </span>[Build 0409] failed</a></td><td><span class="tg bk"><span aria-hidden="true">⊣</span>Blocked</span></td></tr>
+<tr><td style="padding-left:16px"><b>[Onboarding email for teams]</b></td><td>[Contributor B]</td><td>[Writer agent]</td><td class="mo">[4] h · [$5]</td><td class="na">None</td><td><a href="#">Reviewed draft [v2]</a></td><td><span class="tg io"><span aria-hidden="true">◑</span>In review</span></td></tr>
+<tr><td style="padding-left:16px"><b>[Five customer calls]</b></td><td>[Founder A]</td><td class="na">None</td><td class="mo">[6] h</td><td class="na">None</td><td>[3] call notes</td><td><span class="tg am"><span aria-hidden="true">↦</span>Unfinished · 3 of 5</span></td></tr>
+<tr><td style="padding-left:16px"><b>[Pricing page copy]</b><div class="mu">Carried from last week</div></td><td>[Contributor B]</td><td>[Writer agent]</td><td class="mo">[2] h · [$0]</td><td class="na">None</td><td class="na">Not recorded</td><td><span class="tg am"><span aria-hidden="true">↦</span>Unfinished · not started</span></td></tr>
+<tr><td style="padding-left:16px"><b>[Referral programme]</b></td><td>[Founder A]</td><td class="na">None</td><td class="mo">[0] h</td><td class="na">None</td><td class="na">None this week</td><td><span class="tg pa"><span aria-hidden="true">‖</span>Paused</span></td></tr>
+<tr><td style="padding-left:16px"><b>[Partner webinar]</b></td><td>[Founder A]</td><td class="na">None</td><td class="mo">[0] h</td><td class="na">None</td><td class="na">None this week</td><td><span class="tg st"><span aria-hidden="true">⊘</span>Stopped</span></td></tr>
+</tbody>
+</table>
+</section>
+
+<section class="card" aria-labelledby="pa" style="padding:12px 16px;display:flex;flex-direction:column;gap:10px">
+<div style="display:flex;justify-content:space-between;align-items:center"><div style="display:flex;gap:10px;align-items:center"><h2 id="pa" style="margin:0;font-size:14px;font-weight:800">Plan against actuals</h2><span class="mk">◇ move count and stop reason</span></div><span class="mu" style="font-size:12px">Planned [7] · done [1] · in review [1] · blocked [1] · unfinished [2] · paused [1] · stopped [1]</span></div>
+<div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px">
+<div style="border:1px solid var(--hair);border-radius:10px;padding:10px 12px;display:flex;justify-content:space-between;align-items:center;gap:10px"><div><b>[Five customer calls]</b><div class="mu" style="font-size:12px">Unfinished · not moved before</div></div><button type="button" class="btn">Move to next week</button></div>
+<div style="border:1px solid var(--hair);border-radius:10px;padding:10px 12px;display:flex;justify-content:space-between;align-items:center;gap:10px"><div><b>[Pricing page copy]</b><div class="mu" style="font-size:12px" id="mv1">Moved once already. Split it or stop it.</div></div><button type="button" class="btn" aria-disabled="true" aria-describedby="mv1">Move to next week</button></div>
+<div style="border:1px dashed var(--hair2);border-radius:10px;padding:10px 12px;display:flex;gap:10px;align-items:flex-start"><span class="tg pa"><span aria-hidden="true">‖</span>Paused</span><div><b>[Referral programme]</b><div class="mu" style="font-size:12px">Reason kept: “[Wait until ten paying teams]” · [Founder A], [00 Month]</div></div></div><div style="border:1.5px solid var(--ink);border-radius:10px;padding:10px 12px;display:flex;gap:10px;align-items:flex-start"><span class="tg st"><span aria-hidden="true">⊘</span>Stopped</span><div><b>[Partner webinar]</b><div class="mu" style="font-size:12px">Reason kept: “[Customers asked for a demo instead]” · [Founder A], [00 Month]</div></div></div>
+</div>
+</section>
+</main>
+</div>
+<aside aria-label="Eadwyn" style="background:var(--card);border-left:1px solid var(--hair);display:flex;flex-direction:column;align-items:center;gap:14px;padding-top:12px"><button type="button" aria-label="Expand Eadwyn" aria-expanded="false" style="width:28px;height:28px;border-radius:8px;border:0;background:#7c3aed;color:#fff;font:800 13px 'Space Grotesk',sans-serif">E</button><span class="mo mu" aria-hidden="true" style="writing-mode:vertical-rl;font-size:10.5px;letter-spacing:.1em;text-transform:uppercase">Ask about this week</span></aside>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1280}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

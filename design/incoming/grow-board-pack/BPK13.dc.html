@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>BPK13 Phone agenda</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Roboto+Mono:wght@400;500;600;700&amp;family=Space+Grotesk:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:var(--vt);text-decoration:none}a:hover{color:var(--vt);text-decoration:underline}
+button:focus-visible,a:focus-visible,input:focus-visible{outline:2px solid #7c3aed;outline-offset:2px}
+.eye{font:700 10px 'Roboto Mono',ui-monospace,monospace;letter-spacing:.07em;text-transform:uppercase;color:var(--mu)}
+.mono{font-family:'Roboto Mono',ui-monospace,monospace;font-weight:600;white-space:nowrap}
+.mu{color:var(--mu)}
+.chip{display:inline-flex;align-items:center;gap:4px;padding:2px 9px;border-radius:999px;font:700 11px 'Space Grotesk',system-ui,sans-serif;line-height:1.5;white-space:nowrap;border:1px solid var(--hair);background:var(--raised);color:var(--mu)}
+.ok{color:var(--pos);background:var(--posBg);border-color:var(--posE)}.rv{color:var(--vt);background:var(--lav);border-color:var(--lavE)}
+.wn{color:var(--amT);background:var(--amBg);border-color:var(--amE)}.bad{color:var(--neg);background:var(--negBg);border-color:var(--negE)}
+.dash{border-style:dashed}.dot{border-style:dotted}.sq{border-radius:4px}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:44px;padding:0 14px;border-radius:10px;font:700 14px 'Space Grotesk',system-ui,sans-serif;white-space:nowrap;box-sizing:border-box;border:1px solid var(--line);background:var(--card);color:var(--ink);text-decoration:none}
+a.btn:hover{text-decoration:none;color:var(--ink)}.btnp,a.btnp,a.btnp:hover{border-color:#7c3aed;background:#7c3aed;color:#fff}
+.btnx{border:1px dashed var(--mu);background:var(--raised);color:var(--mu)}
+.mv{width:44px;height:44px;border:0;padding:6px;background:transparent;color:var(--ink);font:700 14px 'Roboto Mono',monospace}.mv span{display:grid;place-items:center;width:32px;height:32px;box-sizing:border-box;border:1px solid var(--line);border-radius:999px;background:var(--card)}.mv[aria-disabled=true] span{border-style:dashed;border-color:var(--hair);background:var(--raised);color:var(--mu)}
+.row{display:flex;align-items:center;gap:6px;min-height:52px;padding:4px 4px 4px 12px;border-top:1px solid var(--hair);box-sizing:border-box}
+.tb{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-height:52px;font:600 11px 'Space Grotesk',sans-serif;color:var(--mu)}
+.mk{font:700 11px 'Roboto Mono',ui-monospace,monospace;color:var(--vt);white-space:nowrap}
+</style>
+</helmet>
+<div style="width:390px;height:990px;display:flex;flex-direction:column;overflow:hidden;background:var(--bg);color:var(--ink);font-family:'Space Grotesk',system-ui,sans-serif;font-size:13px;{{ t }}">
+<div style="height:56px;flex:none;display:flex;align-items:center;justify-content:space-between;padding:0 4px 0 14px;border-bottom:1px solid var(--hair);background:var(--card)"><span style="display:flex;align-items:center;gap:7px"><span aria-hidden="true" style="width:20px;height:20px;border-radius:6px;background:#7c3aed"></span><b style="font-size:13px">Axal VC</b></span><b style="font-size:13px">[Acme Robotics]</b><span style="display:flex"><a href="/studio" aria-label="Studio" style="display:grid;place-items:center;width:44px;height:44px;color:var(--ink)"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 21h18M5 21V5l7-2 7 2v16"></path></svg></a><button type="button" aria-label="Notifications" style="width:44px;height:44px;border:0;background:transparent;color:var(--ink)"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 8a6 6 0 1 1 12 0c0 7 3 8 3 8H3s3-1 3-8"></path><path d="M10 21h4"></path></svg></button></span></div>
+<div style="flex:1;min-height:0;overflow:auto;padding:10px 14px;display:flex;flex-direction:column;gap:8px">
+<span style="font-weight:700;font-size:12px;min-height:44px;display:inline-flex;align-items:center;gap:8px;align-self:flex-start;color:var(--mu)">‹ Reporting <span class="mk">→ desktop BPK1</span></span>
+<h1 style="margin:0;font-size:20px;font-weight:800;letter-spacing:-.02em">Board pack · [Q3 2026]</h1>
+<div style="padding:10px 12px;border-radius:10px;background:var(--lav);border:1px solid var(--lavE);display:flex;flex-direction:column;gap:6px"><b>[Q3 2026] · as of [30 Sep 2026] · USD</b><div style="display:flex;gap:6px;flex-wrap:wrap"><span class="chip wn dash">◷ Stale input · 1</span><span class="chip bad">≠ Two MRR definitions</span></div><a class="btn" href="{{ h.b14 }}">Open the KPI sources</a></div>
+<div style="display:flex;justify-content:space-between;align-items:center"><b style="font-size:15px">Agenda <span class="mk">◆ #10652</span></b><span class="mono mu" style="font-size:12px">[4] of [7] approved</span></div>
+<ol aria-label="Agenda sections" style="margin:0;padding:0;list-style:none;background:var(--card);border:1px solid var(--hair);border-radius:12px;overflow:hidden">
+<li class="row" style="border-top:0"><span style="flex:1;font-weight:700;min-height:44px;display:flex;align-items:center">1 · CEO summary</span><span class="chip ok">✓ Approved</span><span style="display:flex;flex:none"><button type="button" class="mv" aria-disabled="true" aria-label="Move CEO summary up, already first"><span aria-hidden="true">↑</span></button><button type="button" class="mv" aria-label="Move CEO summary down"><span aria-hidden="true">↓</span></button></span></li>
+<li class="row"><a href="{{ h.b14 }}" style="flex:1;color:var(--ink);font-weight:700;min-height:44px;display:flex;align-items:center;gap:6px">2 · Revenue and traction<span aria-hidden="true" class="mu">›</span></a><span class="chip rv">◔ In review</span><span style="display:flex;flex:none"><button type="button" class="mv" aria-label="Move Revenue and traction up"><span aria-hidden="true">↑</span></button><button type="button" class="mv" aria-label="Move Revenue and traction down"><span aria-hidden="true">↓</span></button></span></li>
+<li class="row"><a href="{{ h.b14 }}" style="flex:1;color:var(--ink);font-weight:700;min-height:44px;display:flex;align-items:center;gap:6px">3 · Runway and cash<span aria-hidden="true" class="mu">›</span></a><span class="chip">○ Draft</span><span style="display:flex;flex:none"><button type="button" class="mv" aria-label="Move Runway and cash up"><span aria-hidden="true">↑</span></button><button type="button" class="mv" aria-label="Move Runway and cash down"><span aria-hidden="true">↓</span></button></span></li>
+<li class="row"><span style="flex:1;font-weight:700;min-height:44px;display:flex;align-items:center">4 · Goals</span><span class="chip ok">✓ Approved</span><span style="display:flex;flex:none"><button type="button" class="mv" aria-label="Move Goals up"><span aria-hidden="true">↑</span></button><button type="button" class="mv" aria-label="Move Goals down"><span aria-hidden="true">↓</span></button></span></li>
+<li class="row"><span style="flex:1;font-weight:700;min-height:44px;display:flex;align-items:center">5 · Risks</span><span class="chip ok">✓ Approved</span><span style="display:flex;flex:none"><button type="button" class="mv" aria-label="Move Risks up"><span aria-hidden="true">↑</span></button><button type="button" class="mv" aria-label="Move Risks down"><span aria-hidden="true">↓</span></button></span></li>
+<li class="row"><span style="flex:1;font-weight:700;min-height:44px;display:flex;align-items:center">6 · Hiring plan</span><span class="chip dash">⊘ Withheld</span><span style="display:flex;flex:none"><button type="button" class="mv" aria-label="Move Hiring plan up"><span aria-hidden="true">↑</span></button><button type="button" class="mv" aria-label="Move Hiring plan down"><span aria-hidden="true">↓</span></button></span></li>
+<li class="row"><span style="flex:1;font-weight:700;min-height:44px;display:flex;align-items:center">7 · Decisions requested</span><span class="chip ok">✓ Approved</span><span style="display:flex;flex:none"><button type="button" class="mv" aria-label="Move Decisions requested up"><span aria-hidden="true">↑</span></button><button type="button" class="mv" aria-disabled="true" aria-label="Move Decisions requested down, already last"><span aria-hidden="true">↓</span></button></span></li>
+</ol>
+<details id="p13-q" style="border:1px solid var(--hair);border-radius:12px;background:var(--card);flex:none"><summary style="display:flex;justify-content:space-between;align-items:center;min-height:48px;padding:0 12px;font-weight:700;cursor:pointer;list-style:none">Questions for the board<span class="mono mu">[3] <span aria-hidden="true">›</span></span></summary><div style="display:flex;flex-direction:column;gap:8px;padding:0 12px 12px"><ol style="margin:0;padding-left:18px;line-height:1.45"><li>[Should we open the [EU] pilot before the Series A?]</li><li>[Which two hires matter most next quarter?]</li><li>[Can a board member introduce us to [Bank]?]</li></ol><label style="display:flex;flex-direction:column;gap:5px"><span class="eye">Add a question</span><input type="text" placeholder="[Type a question for the board]" style="min-height:44px;box-sizing:border-box;padding:0 10px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);font:500 14px 'Space Grotesk',sans-serif"></label><button type="button" class="btn">+ Add the question</button></div></details>
+<div style="display:grid;grid-template-columns:1fr;gap:8px"><button type="button" class="btn" style="min-height:44px">+ Add a section</button></div>
+<div style="display:flex;flex-direction:column;gap:6px"><a class="btn btnp" href="{{ h.b15 }}" style="min-height:44px">Preview as recipients</a><button type="button" class="btn btnx" aria-disabled="true" aria-describedby="p13-why" style="min-height:44px">Issue the pack</button><span id="p13-why" class="mu" style="font-size:12px;line-height:1.4">Issue waits for 2 sections: Revenue and traction, Runway and cash.</span></div>
+</div>
+<nav aria-label="Cycles" style="display:flex;border-top:1px solid var(--hair);background:var(--card);flex:none"><a class="tb" href="/validate">Validate</a><a class="tb" href="/build">Build</a><a class="tb" href="/raise">Raise</a><span class="tb" aria-current="page" style="color:var(--vt);font-weight:700">Grow</span><button type="button" class="tb" style="border:0;background:transparent">More</button></nav>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"dark":{"editor":"boolean","default":false},"$preview":{"width":390,"height":990}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const d = !!this.props.dark;
+    const L = '--bg:#f4f3f7;--card:#ffffff;--raised:#f8f7fb;--ink:#18181b;--mu:#6b6577;--hair:#e4e2ea;--line:#8f8a9b;--vt:#6d28d9;--lav:#f4f0fe;--lavE:#c9b6f7;--pos:#047857;--posBg:#ecfdf5;--posE:#6ee7b7;--neg:#b91c1c;--negBg:#fef2f2;--negE:#f87171;--amT:#92400e;--amBg:#fffbeb;--amE:#f59e0b';
+    const D = '--bg:#0b1220;--card:#111827;--raised:#1f2937;--ink:#e5e7eb;--mu:#a3aab6;--hair:#374151;--line:#6b7280;--vt:#c4b5fd;--lav:#211f3d;--lavE:#6d5bb8;--pos:#34d399;--posBg:#0f2a24;--posE:#2f8f6f;--neg:#fca5a5;--negBg:#2a1416;--negE:#b45454;--amT:#fcd34d;--amBg:#2a2210;--amE:#b8902a';
+    const h = {};
+    for (let i = 1; i <= 19; i++) h['b' + i] = 'BPK' + i + (d ? 'd' : '') + '.dc.html';
+    return { t: d ? D : L, h };
+  }
+}
+</script>
+</body>
+</html>

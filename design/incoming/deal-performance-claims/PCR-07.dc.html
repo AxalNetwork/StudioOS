@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Claim states</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:var(--vt)}a:hover{color:var(--ink)}
+.r{font-family:'Space Grotesk',system-ui,sans-serif;color:var(--ink);background:var(--bg);font-size:13px;line-height:1.45;box-sizing:border-box;overflow:hidden}.r *{box-sizing:border-box}.r h1,.r h2,.r h3,.r p,.r dl,.r dd,.r ul,.r ol,.r blockquote{margin:0}.r ul,.r ol{padding:0;list-style:none}.r :focus-visible,.r .fv{outline:2px solid var(--vi);outline-offset:2px}
+.mo{font-family:'Roboto Mono',monospace;font-variant-numeric:tabular-nums}.mu{color:var(--mu)}.eye{font:700 10px 'Roboto Mono',monospace;letter-spacing:.07em;text-transform:uppercase;color:var(--mu)}.nw{white-space:nowrap}.l1{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.sm{font-size:11.5px}
+.card{background:var(--card);border:1px solid var(--hair);border-radius:12px}.cp{padding:14px 16px;display:flex;flex-direction:column;gap:10px}.pn{display:flex;flex-direction:column;gap:6px}.pn>.card{flex:1}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:32px;padding:0 13px;border-radius:9px;border:1px solid var(--hair2);background:var(--card);color:var(--ink);font:700 12.5px 'Space Grotesk',sans-serif;text-decoration:none;white-space:nowrap;cursor:pointer}.btn.p{background:#7c3aed;border-color:#7c3aed;color:#fff}.btn.t{border-color:transparent;background:transparent;color:var(--vt);padding:0 6px}.btn[aria-disabled="true"]{color:var(--mu);background:var(--raised);border-style:dashed;cursor:not-allowed}
+.c{display:inline-flex;align-items:center;gap:5px;padding:1px 8px;border-radius:999px;font:700 11px 'Space Grotesk',sans-serif;line-height:1.6;border:1px solid var(--hair2);background:var(--raised);color:var(--ink);white-space:nowrap}.c.ok{color:var(--pos);background:var(--posBg);border-color:var(--posE)}.c.hd{color:var(--amT);background:var(--amBg);border:1.5px solid var(--amD)}.c.bk{color:var(--neg);background:var(--negBg);border-color:var(--negE)}.c.rv{color:var(--vt);background:var(--lav);border:1.5px dashed var(--vi)}.c.cr{color:var(--vt);background:var(--lav);border-color:var(--lavE)}.c.wd{background:var(--raised);border:3px double var(--mu);padding:0 7px}.c.aw{background:var(--card);border:1.5px solid var(--hair2)}
+.c.nr{color:var(--mu);background:transparent;border:1.5px dotted var(--mu);font-style:italic}.c.un{background:var(--card);border:1.5px dashed var(--hair2)}.c.un b{color:var(--neg)}.c.ur{border-radius:4px;border:1.5px dashed var(--mu);background:var(--raised)}.c.dn{border:1.5px solid var(--ink);background:var(--card)}.c.st{color:var(--amT);background:transparent;border:1.5px dashed var(--amD)}.c.z{background:var(--card);border:1px solid var(--ink);border-radius:4px}
+.eng,.own{display:inline-flex;align-items:center;gap:4px;font:700 10.5px 'Roboto Mono',monospace;border-radius:6px;padding:1px 6px;white-space:nowrap}.eng{color:var(--vt);border:1.5px dashed var(--vi)}.own{color:var(--amT);background:var(--amBg);border:1.5px solid var(--amD)}
+.nt{display:flex;gap:10px;align-items:flex-start;padding:11px 13px;border-radius:10px;font-size:12.5px;border:1px solid var(--hair);background:var(--raised)}.nt .ic{display:grid;place-items:center;width:20px;height:20px;border-radius:999px;flex:none;font:800 11px 'Space Grotesk',sans-serif;background:var(--mu);color:var(--card)}.nt.a{background:var(--amBg);border-color:var(--amE)}.nt.a .ic{background:var(--amT)}.nt.rd{background:var(--negBg);border-color:var(--negE)}.nt.rd .ic{background:var(--neg)}.nt.g{background:var(--posBg);border-color:var(--posE)}.nt.g .ic{background:var(--pos)}
+.kv{display:grid;grid-template-columns:150px minmax(0,1fr);gap:8px 14px;font-size:12.5px}.kv dt{color:var(--mu);font-weight:600}.q{font-size:14px;line-height:1.5;padding:10px 12px;border:1px solid var(--hair);border-radius:10px;background:var(--raised)}.skl{background:var(--skel);border-radius:6px}
+</style>
+</helmet>
+<div class="r" style="{{tk}};width:1440px;height:960px;padding:30px;display:flex;flex-direction:column;gap:18px">
+<header style="display:flex;justify-content:space-between;align-items:flex-end;gap:16px"><div style="display:flex;flex-direction:column;gap:4px"><span class="eye">Performance claims panel and claim detail · /admin/deals/[deal] · Evidence &amp; documents tab</span><h1 style="font-size:24px;font-weight:800;letter-spacing:-.02em">States · each one a word, a glyph and its own border</h1></div><span class="mu sm">Platform States (D5129): Zero, Not recorded, Unavailable, Unreadable and Denied never share a chip.</span></header>
+<div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px;flex:1">
+
+<div class="pn"><span class="eye">1 · Loading</span><div class="card cp" aria-busy="true"><div class="l1" style="justify-content:space-between"><b>Performance claims</b><span class="mu sm" role="status">Loading claims…</span></div>
+<div class="skl" style="height:14px;width:70%"></div><div class="skl" style="height:40px"></div><div class="skl" style="height:40px"></div><div class="skl" style="height:40px"></div><p class="mu sm">The table keeps its columns while rows load. No count is shown until it is exact.</p></div></div>
+
+<div class="pn"><span class="eye">2 · Empty</span><div class="card cp"><b>Performance claims</b><p style="font-size:14px;font-weight:700">No performance claims in private v3</p><p class="mu">A claim appears here when package wording states a person’s experience, a company outcome or fund performance.</p><div class="l1"><button type="button" class="btn">Add a claim</button></div></div></div>
+
+<div class="pn"><span class="eye">3 · Not recorded</span><div class="card cp"><div class="l1" style="justify-content:space-between"><b>[Partner A] · portfolio relationship</b><span class="c bk"><span aria-hidden="true">✕</span>Blocked</span></div>
+<dl class="kv"><dt>Role</dt><dd><span class="c nr"><span aria-hidden="true">–</span>Not recorded</span></dd><dt>Full population</dt><dd><span class="c nr"><span aria-hidden="true">–</span>Not recorded</span></dd><dt>Attribution period</dt><dd class="mo">[2018–2025]</dd></dl>
+<p class="mu sm">Nobody has entered these. Reuse stays blocked until they are recorded; nothing is guessed.</p><div class="l1"><button type="button" class="btn">Record the role</button></div></div></div>
+
+<div class="pn"><span class="eye">4 · Zero, recorded</span><div class="card cp"><b>[Axal Fund II] · distributions to date</b>
+<dl class="kv"><dt>Distributions</dt><dd class="l1"><b class="mo">[$0]</b><span class="c z"><span aria-hidden="true">0</span>Recorded zero</span></dd><dt>DPI</dt><dd class="mo">[0.00x] · from Fund admin</dd><dt>As of</dt><dd class="mo">[30 Sep 2026]</dd></dl>
+<p class="mu sm">A zero is a figure the source records. It is shown, never hidden, and differs from Not recorded.</p></div></div>
+
+<div class="pn"><span class="eye">5 · Unreadable</span><div class="card cp"><div class="l1" style="justify-content:space-between"><b>Source · [cohort-export.xlsx]</b><span class="c ur"><span aria-hidden="true">?</span>Unreadable</span></div>
+<p>The file is stored, but its contents could not be read. The claim’s figures were not compared and it is not validated.</p><p class="mu sm">Revision 4 · uploaded by [Admin A] · [7 Nov 2026]</p><div class="l1"><button type="button" class="btn">Replace the file</button></div></div></div>
+
+<div class="pn"><span class="eye">6 · Denied</span><div class="card cp"><div class="l1" style="justify-content:space-between"><b>Source · [board minutes]</b><span class="c dn"><span aria-hidden="true">⊘</span>Denied</span></div>
+<p>You cannot open this source. Its evidence owner, [Admin C], restricted it on this deal.</p><p class="mu sm">The claim stays held: a figure you cannot see is never shown as confirmed. There is no Try again, because asking again changes nothing.</p><div class="l1"><button type="button" class="btn">Ask the evidence owner</button></div></div></div>
+
+<div class="pn"><span class="eye">7 · Unavailable and retry</span><div class="card cp"><div class="nt rd" role="alert"><span class="ic" aria-hidden="true">!</span><div><b>The claims could not be read.</b><br>Nothing is shown as zero or as permitted.</div></div>
+<div class="l1"><button type="button" class="btn">Try again</button><span class="c un"><b aria-hidden="true">!</b>Unavailable</span></div>
+<p class="mu sm">While retrying, the button reads “Trying again…” and a polite live region announces the result. Other sections of the deal still work.</p></div></div>
+
+<div class="pn"><span class="eye">8 · Stale</span><div class="card cp"><div class="l1" style="justify-content:space-between"><b>[Axal Fund II] · fund return</b><span class="c st"><span aria-hidden="true">◷</span>Stale</span></div>
+<p>The source record changed on <span class="mo">[12 Nov 2026, 16:05]</span>, after the validation of <span class="mo">[9 Nov 2026]</span>. The earlier check no longer counts.</p><div class="l1"><a class="btn" href="PCR-03.dc.html">See affected placements</a><button type="button" class="btn">Validate again</button></div></div></div>
+
+<div class="pn"><span class="eye">9 · Blocked action, explained</span><div class="card cp"><b>Review &amp; publish · v3</b>
+<div class="l1"><button type="button" class="btn" aria-disabled="true" aria-describedby="s9-why">Publish v3</button></div>
+<p id="s9-why">Publish v3 is unavailable: 4 of 5 claims are held, blocked or awaiting sign-off. <a href="Main.dc.html">Open performance claims</a></p>
+<p class="mu sm">The reason sits beside the button and is read with it. The button keeps its place, in muted text on a dashed raised surface.</p></div></div>
+
+</div></div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"dark":{"editor":"boolean","default":false},"$preview":{"width":1440,"height":960}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const L = '--bg:#f4f3f7;--card:#ffffff;--raised:#f8f7fb;--ink:#18181b;--mu:#5f5a6b;--hair:#e7e5ee;--hair2:#d3d0dc;--vi:#7c3aed;--vt:#6d28d9;--lav:#f3effe;--lavE:#ddd2fb;--pos:#047857;--posBg:#ecfdf5;--posE:#a7f3d0;--neg:#b91c1c;--negBg:#fef2f2;--negE:#fecaca;--amT:#92400e;--amBg:#fffbeb;--amE:#fcd34d;--amD:#d97706;--skel:#ebe9f1;--dim:rgba(24,24,27,.38)';
+    const D = '--bg:#0b1220;--card:#111827;--raised:#1f2937;--ink:#e5e7eb;--mu:#9ca3af;--hair:#374151;--hair2:#4b5563;--vi:#a78bfa;--vt:#c4b5fd;--lav:rgba(167,139,250,.12);--lavE:rgba(167,139,250,.4);--pos:#34d399;--posBg:rgba(52,211,153,.1);--posE:rgba(52,211,153,.4);--neg:#f87171;--negBg:rgba(248,113,113,.1);--negE:rgba(248,113,113,.45);--amT:#fcd34d;--amBg:rgba(245,158,11,.1);--amE:rgba(245,158,11,.45);--amD:#f59e0b;--skel:#1f2937;--dim:rgba(3,7,18,.66)';
+    return { tk: this.props.dark ? D : L };
+  }
+}
+</script>
+</body>
+</html>

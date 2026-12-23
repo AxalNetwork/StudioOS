@@ -168,7 +168,7 @@ export const PRODUCT_PAGES = {
         tagline: 'For founders raising now',
         badge: 'Raise-ready toolkit',
         blurb: 'For founders actively building toward a raise.',
-        cta: { label: 'Start 14-day trial', to: '/register?lane=founder&plan=growth' },
+        cta: { label: 'Choose this plan', to: '/register?lane=founder&plan=growth' },
         featureMeta: {
           'Unlimited projects': { detail: 'No cap on active startup workspaces.' },
           'Cap-table scenarios + simulator': {
@@ -318,7 +318,7 @@ export const PRODUCT_PAGES = {
         tagline: 'Full deal flow',
         badge: 'Full pipeline access',
         blurb: 'For active investors who want full deal flow.',
-        cta: { label: 'Start 14-day trial', to: '/register?lane=investor&plan=professional' },
+        cta: { label: 'Choose this plan', to: '/register?lane=investor&plan=professional' },
         featureMeta: {
           '25 warm intros / quarter': { limit: '25 / quarter' },
           'Up to 5 active deal rooms': {
@@ -362,7 +362,7 @@ export const PRODUCT_PAGES = {
       },
       {
         q: 'Can I try it before paying?',
-        a: 'Every account starts with a 14-day Professional trial — no card required — and Starter is free forever.',
+        a: 'Starter is free forever, so you can use the platform before you pay. Paid plans are listed on Pricing.',
       },
       {
         q: 'Does it replace my CRM?',
@@ -371,7 +371,7 @@ export const PRODUCT_PAGES = {
     ],
     closing: {
       headline: 'Spend your time on the deals that matter.',
-      sub: 'Start free, or take a 14-day Professional trial.',
+      sub: 'Start free, or compare paid plans on Pricing.',
     },
   },
 
@@ -477,7 +477,7 @@ export const PRODUCT_PAGES = {
         tagline: 'Manage client work from proposal to delivery',
         badge: 'More reach & insight',
         blurb: 'For partners who want inbound demand on tap.',
-        cta: { label: 'Start 14-day trial', to: '/register?lane=partner&plan=pro' },
+        cta: { label: 'Choose this plan', to: '/register?lane=partner&plan=pro' },
         features: [
           {
             text: 'Priority placement in search + directory',

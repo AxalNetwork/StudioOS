@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import {DatabaseSync} from 'node:sqlite';
 import {SignJWT} from 'jose';
 import ic from '../src/routes/ic.ts';
-import {d1Over} from './_d1_sqlite.mjs';
+import {d1Over,patchStatement} from './_d1_sqlite.mjs';
 const JWT_SECRET='unit-test-jwt-secret-0123456789-abcdef';
 const AUTHOR=10,COLLEAGUE=11,ADMIN=12,OUTSIDER=13,CO=21,PROJ=7,DEAL=71,DEC='dec-alpha',MTG='mtg-alpha';
 function freshDb() {
@@ -40,7 +40,9 @@ function freshDb() {
       outcome TEXT, created_by INTEGER, decided_at TEXT, dd_case_id INTEGER,
       created_at TEXT NOT NULL DEFAULT (datetime('now')),
       updated_at TEXT NOT NULL DEFAULT (datetime('now')),
-      company_id INTEGER
+      company_id INTEGER,
+      -- D10465: recording stores the meeting the decision was taken in.
+      meeting_id INTEGER
     );
     CREATE TABLE ic_votes (
       id INTEGER PRIMARY KEY AUTOINCREMENT, ic_decision_id INTEGER NOT NULL,
@@ -119,7 +121,7 @@ function fixture(t:any){
  // Another firm's open record must never satisfy this decision's write gate.
  db.prepare("INSERT INTO ic_decisions (uid,title,status,created_by,company_id) VALUES ('dec-unrelated','Synthetic other decision','voting',?,?)").run(OUTSIDER,CO+1);
  const env:any={JWT_SECRET,ENVIRONMENT:'development',DB:{...base,prepare(sql:string){
-  const statement=base.prepare(sql);
+  return patchStatement(base.prepare(sql),(statement:any)=>{
   // These hooks schedule a second real HTTP request at the SQL boundary.
   // They never replace query results: every query runs on the same SQLite DB.
   if(/^\s*INSERT INTO ic_votes\b/.test(sql))for(const method of ['first','run','all'] as const){
@@ -131,7 +133,7 @@ function fixture(t:any){
     return result;
    };
   }
-  return statement;
+  });
  }}};
  async function call(user:number,method:string,path:string,body?:unknown){
   const token=await new SignJWT({user_id:user,role:user===ADMIN?'admin':'investor'}).setProtectedHeader({alg:'HS256'}).setIssuedAt().setExpirationTime('1h').sign(new TextEncoder().encode(JWT_SECRET));

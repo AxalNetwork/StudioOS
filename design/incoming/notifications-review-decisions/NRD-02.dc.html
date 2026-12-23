@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Review case · diff and decision</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:var(--vt)}a:hover{color:var(--ink)}
+.r{font-family:'Space Grotesk',system-ui,sans-serif;color:var(--ink);background:var(--bg);font-size:13px;line-height:1.45;box-sizing:border-box}
+.mo{font-family:'Roboto Mono',monospace;font-variant-numeric:tabular-nums}
+.eye{font-family:'Roboto Mono',monospace;font-size:10.5px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--mu)}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:32px;padding:0 13px;border-radius:9px;border:1px solid var(--hair2);background:var(--card);color:var(--ink);font:700 12.5px 'Space Grotesk',sans-serif;text-decoration:none;cursor:pointer;white-space:nowrap;box-sizing:border-box}
+.btn.p{background:var(--btnp);border-color:var(--btnp);color:var(--btnpt)}.btn[aria-disabled="true"],.btn.p[aria-disabled="true"]{background:var(--raised);border:1px dashed var(--hair2);color:var(--mu);cursor:not-allowed}
+.tg{display:inline-flex;align-items:center;gap:4px;padding:1px 7px;border-radius:999px;font-size:11px;font-weight:700;border:1px solid;white-space:nowrap}
+.tg.ok{color:var(--pos);background:var(--posBg);border-color:var(--posE)}.tg.no{color:var(--mu);background:transparent;border:1px dashed var(--hair2);font-style:italic}.tg.am{color:var(--amT);background:var(--amBg);border-color:var(--amE)}.tg.bad{color:var(--neg);background:var(--negBg);border-color:var(--negE)}.tg.vi{color:var(--vt);background:var(--lav);border-color:var(--lavE)}
+.nt{display:flex;gap:10px;align-items:flex-start;padding:11px 13px;border-radius:10px;font-size:12.5px;border:1px solid var(--hair);background:var(--raised)}
+.nt .ic{width:20px;height:20px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-weight:800;font-size:11px;flex:none;border:1.5px solid currentColor}
+.nt.am{background:var(--amBg);border-color:var(--amE);color:var(--amT)}
+.mk{font-family:'Roboto Mono',monospace;font-size:10.5px;font-weight:700;color:var(--vt);border:1.5px dashed var(--vi);border-radius:6px;padding:1px 6px;white-space:nowrap}
+.nav a{display:flex;align-items:center;height:34px;padding:0 10px;border-radius:9px;color:var(--ink);text-decoration:none;font-weight:600}.nav a[aria-current]{background:var(--lav);color:var(--vt);font-weight:800}
+.card{background:var(--card);border:1px solid var(--hair);border-radius:12px}.mu{color:var(--mu)}
+.df{display:grid;grid-template-columns:96px minmax(0,1fr) minmax(0,1fr);gap:12px;padding:10px 16px;border-top:1px solid var(--hair);align-items:start}
+dl{margin:0;display:grid;grid-template-columns:118px 1fr;gap:6px 10px;font-size:12.5px}dt{color:var(--mu)}dd{margin:0;font-weight:600}
+</style>
+</helmet>
+<div class="r" style="--bg:#f4f3f7;--card:#ffffff;--raised:#f8f7fb;--ink:#18181b;--mu:#6b6577;--hair:#ececf1;--hair2:#d6d3df;--vi:#7c3aed;--vt:#6d28d9;--lav:#f4f0fe;--lavE:#ddd2fb;--pos:#047857;--posBg:#ecfdf5;--posE:#a7f3d0;--neg:#b91c1c;--negBg:#fef2f2;--negE:#fecaca;--amT:#92400e;--amBg:#fffbeb;--amE:#fcd34d;--amD:#d97706;--btnp:#7c3aed;--btnpt:#ffffff;width:1440px;height:860px;overflow:hidden;display:grid;grid-template-columns:196px minmax(0,1fr) 44px">
+<aside style="background:var(--card);border-right:1px solid var(--hair);padding:16px 12px;display:flex;flex-direction:column;gap:10px">
+<div style="display:flex;align-items:center;gap:8px;font-weight:800;font-size:14px;padding:0 6px"><span aria-hidden="true" style="width:20px;height:20px;border-radius:6px;background:#7c3aed"></span>StudioOS</div>
+<nav class="nav" aria-label="Workspace" style="display:flex;flex-direction:column;gap:2px;padding-top:6px"><a href="#">Studio</a><a href="#">Spin-Out Lab</a><a href="#">Validate</a><a href="#">Build</a><a href="#">Raise</a><a href="#">Grow</a><a href="#">Network</a><a href="#">Research</a></nav>
+</aside>
+<div style="display:flex;flex-direction:column;min-width:0">
+<div style="height:52px;flex:none;display:flex;align-items:center;justify-content:space-between;padding:0 30px;background:var(--card);border-bottom:1px solid var(--hair)">
+<div style="width:280px;height:32px;border:1px solid var(--hair2);border-radius:8px;display:flex;align-items:center;gap:8px;padding:0 10px;color:var(--mu);box-sizing:border-box"><span aria-hidden="true">⌕</span>Search StudioOS</div>
+<div style="display:flex;align-items:center;gap:12px"><a href="#" class="btn" aria-label="Notifications, 4 unread" style="min-width:32px;padding:0 9px"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg><span class="mo" style="font-size:11px">4</span></a><span role="img" aria-label="Account: [Reviewer A]" style="width:30px;height:30px;border-radius:50%;background:var(--lav);color:var(--vt);display:inline-flex;align-items:center;justify-content:center;font-weight:800;font-size:11px">RA</span></div>
+</div>
+<main style="padding:22px 30px;display:flex;flex-direction:column;gap:14px;min-width:0">
+<nav aria-label="Breadcrumb" style="font-size:12px;display:flex;gap:6px"><a href="Main.dc.html">Inbox</a><span aria-hidden="true">›</span><span>[Venture A]</span><span aria-hidden="true">›</span><b>Shortlist review · [Investor shortlist, round A]</b></nav>
+<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:20px">
+<div style="display:flex;flex-direction:column;gap:4px"><span class="eye">Review case · [CASE-0000]</span><h1 style="margin:0;font-size:22px;font-weight:800;letter-spacing:-.02em">[Investor shortlist, round A]</h1><p class="mu" style="margin:0">Sent by [Founder A] for your review. You decide once; the shortlist then goes back to [Founder A].</p></div>
+<span class="tg bad" style="margin-top:6px"><span aria-hidden="true">!</span>Overdue 1 d · due [date] [17:00]</span>
+</div>
+<div class="nt am" role="status"><span class="ic" aria-hidden="true">Δ</span><div><b>This changed after the notification was sent.</b> The notification pointed at revision 3. You are reviewing the current revision, 4. The three changes are shown first below.</div></div>
+<div style="display:grid;grid-template-columns:minmax(0,1fr) 380px;gap:16px;min-height:0">
+<section class="card" aria-labelledby="dh" style="overflow:hidden">
+<header style="padding:12px 16px;display:flex;justify-content:space-between;align-items:center"><h2 id="dh" style="margin:0;font-size:15px;font-weight:800">What changed · r3 to r4</h2><button type="button" class="btn" aria-pressed="false">Show the whole shortlist</button></header>
+<div class="df" style="background:var(--raised);font-size:11px;font-weight:700;color:var(--mu)"><span>Change</span><span>Revision 3 (sent)</span><span>Revision 4 (now)</span></div>
+<div class="df"><span class="tg ok">+ Added</span><span class="mu" style="font-style:italic">Not on the list</span><span><b>[Fund C]</b> · seed, [region]. Reason: first cheque fits, dated [date].</span></div>
+<div class="df"><span class="tg bad">− Removed</span><span><b>[Fund D]</b> · reason dated [date].</span><span class="mu" style="font-style:italic">Removed: fund closed to new investments ([source], [date]).</span></div>
+<div class="df"><span class="tg vi">~ Changed</span><span>[Fund A] · evidence <span class="mo">[E-12] v1</span></span><span>[Fund A] · evidence <span class="mo">[E-12] v2</span>, corrected stage</span></div>
+<div class="df"><span class="tg no">= Same</span><span class="mu">[3] entries</span><span class="mu">[3] entries, unchanged</span></div>
+<footer style="padding:14px 16px;border-top:1px solid var(--hair);display:flex;flex-direction:column;gap:10px">
+<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><button type="button" class="btn p">Decide · accept revision 4</button><button type="button" class="btn">Return</button><button type="button" class="btn">Reassign</button><span class="mu" style="font-size:12px">Your decision is bound to revision 4. If it changes again before you submit, nothing is applied and you are shown the new diff.</span></div>
+<a href="NRD-03.dc.html" class="mk" style="align-self:flex-start;text-decoration:none">Flow · after Decide, see NRD-03 →</a><span class="mk" style="align-self:flex-start">◇ #10633 · decision bound to revision and correlation ID · one accepted transition</span>
+</footer>
+</section>
+<aside style="display:flex;flex-direction:column;gap:12px">
+<section class="card" aria-labelledby="rs" style="padding:14px 16px;display:flex;flex-direction:column;gap:10px"><h2 id="rs" style="margin:0;font-size:14px;font-weight:800">Responsibility</h2>
+<dl><dt>Assigned to</dt><dd>You, [Reviewer A]</dd><dt>Assigned by</dt><dd>[Founder A], [date]</dd><dt>Waiting next</dt><dd>[Founder A]</dd><dt>Due</dt><dd class="mo">[date] [17:00]</dd><dt>Reminders</dt><dd>One per day, not in quiet hours</dd><dt>Correlation ID</dt><dd class="mo">[corr-0000-0000]</dd></dl></section>
+<section class="card" aria-labelledby="rec" style="padding:14px 16px;display:flex;flex-direction:column;gap:8px"><h2 id="rec" style="margin:0;font-size:14px;font-weight:800">Five separate records</h2>
+<ul style="margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:6px;font-size:12.5px">
+<li style="display:flex;justify-content:space-between"><span>Delivered</span><span class="tg ok">✓ [date] [09:02]</span></li>
+<li style="display:flex;justify-content:space-between"><span>Read</span><span class="tg ok">✓ [date] [09:40]</span></li>
+<li style="display:flex;justify-content:space-between"><span>Assigned</span><span class="tg ok">✓ You</span></li>
+<li style="display:flex;justify-content:space-between"><span>Decided</span><span class="tg no">○ Not decided</span></li>
+<li style="display:flex;justify-content:space-between"><span>Effect confirmed</span><span class="tg no">○ No effect yet</span></li></ul>
+<p class="mu" style="margin:0;font-size:12px">Reading or a delivery problem never moves the case. Only a decision does, and its effect is confirmed separately.</p></section>
+<div class="nt" style="font-size:12px"><span class="ic" aria-hidden="true">i</span><div>Return sends the case back to [Founder A] with a reason, and keeps everything else. Reassign hands the case to another reviewer who may see it; your open notification then stops offering actions.</div></div>
+</aside>
+</div>
+</main>
+</div>
+<aside aria-label="Eadwyn" style="background:var(--card);border-left:1px solid var(--hair);display:flex;flex-direction:column;align-items:center;gap:14px;padding-top:12px"><button type="button" aria-label="Expand Eadwyn" aria-expanded="false" style="width:28px;height:28px;border-radius:8px;border:0;background:#7c3aed;color:#fff;font:800 13px 'Space Grotesk',sans-serif">E</button><span class="mo mu" aria-hidden="true" style="writing-mode:vertical-rl;font-size:10.5px;letter-spacing:.1em;text-transform:uppercase">Ask</span></aside>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":860}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

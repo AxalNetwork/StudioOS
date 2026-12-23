@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Handoff</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:var(--vt)}a:hover{color:var(--ink)}
+.r{font-family:'Space Grotesk',system-ui,sans-serif;color:var(--ink);background:var(--bg);font-size:13px;line-height:1.45;box-sizing:border-box;overflow:hidden}.r *{box-sizing:border-box}.r h1,.r h2,.r p,.r ul{margin:0;padding:0}.r ul{list-style:none}
+.mo{font-family:'Roboto Mono',monospace}.mu{color:var(--mu)}.eye{font:700 10.5px 'Roboto Mono',monospace;letter-spacing:.07em;text-transform:uppercase;color:var(--mu)}
+.pn{background:var(--card);border:1px solid var(--hair);border-radius:12px;padding:14px 16px;display:flex;flex-direction:column;gap:8px}
+.mk{font:700 10.5px 'Roboto Mono',monospace;color:var(--vt);border:1.5px dashed var(--vi);border-radius:6px;padding:1px 6px;white-space:nowrap}.fl{font:700 10.5px 'Roboto Mono',monospace;color:var(--amT);background:var(--amBg);border:1.5px solid var(--amD);border-radius:6px;padding:1px 6px;white-space:nowrap}
+.li{display:grid;grid-template-columns:250px minmax(0,1fr);gap:10px;font-size:12.5px;padding:6px 0;border-top:1px solid var(--hair);align-items:start}
+.q{display:grid;grid-template-columns:46px minmax(0,1fr);gap:10px;font-size:12.5px;padding:6px 0;border-top:1px solid var(--hair)}
+</style>
+</helmet>
+<div class="r" style="--bg:#f4f3f7;--card:#ffffff;--ink:#18181b;--mu:#5f5a6b;--hair:#ececf1;--vi:#7c3aed;--vt:#6d28d9;--amT:#92400e;--amBg:#fffbeb;--amD:#d97706;width:1440px;height:720px;padding:32px 36px;display:flex;flex-direction:column;gap:16px">
+<header style="display:flex;flex-direction:column;gap:4px"><span class="eye">HVD-10 · handoff for #10635 · checked against main [18 Dec 2026]</span><h1 style="font-size:22px;font-weight:800">Data contracts, routes and owner questions</h1><p class="mu">Route these boards through owner review and design/incoming before any UI is built. Every person, venture and figure is fictional.</p></header>
+<div style="display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px;align-items:start">
+<section class="pn"><h2 style="font-size:15px;font-weight:800">Missing data contracts · ◇ backend work not on main</h2>
+<div class="li"><span class="mk">◇ #10635 · segment, window, lock</span><span>hypotheses has claim, owner_user_id, success_bar, disproof and deadline. Add target segment, window start, a saved-before-results time and versions.</span></div>
+<div class="li"><span class="mk">◇ #10635 · observation kinds</span><span>Each excerpt link is independent, duplicate, refused use or unanswered, and only independent ones count.</span></div>
+<div class="li"><span class="mk">◇ #10614 · withdrawal edges</span><span>Excerpt to theme and decision edges; a withdrawal removes the excerpt from every read and marks dependents Needs review.</span></div>
+<div class="li"><span class="mk">◇ #10619 · permitted use</span><span>The permitted audience is checked before an excerpt reaches a page, search, a model or an export.</span></div>
+<div class="li"><span class="mk">◇ #5825 · survey import</span><span>Typeform responses carry a survey version and count once per respondent when imported again.</span></div>
+<div class="li"><span class="mk">◇ #10635 · AI draft themes</span><span>A theme Eadwyn suggests is a draft with a named reviewer until accepted; reviews bind to one version (#10613).</span></div>
+<div class="li"><span class="mk">◇ #10635 · one roadmap item</span><span>A Proceed or Pivot decision links to at most one roadmap item, found again on retry. A Stop keeps its reason and opens none.</span></div>
+<div class="li"><span class="mk">◇ #10635 · teammate summary</span><span>A redacted read of one decision for the venture’s team: counts, saved fields, decision and accepted themes only.</span></div>
+</section>
+<div style="display:flex;flex-direction:column;gap:16px">
+<section class="pn"><h2 style="font-size:15px;font-weight:800">On main today</h2><ul style="display:flex;flex-direction:column;gap:4px;font-size:12.5px">
+<li><span class="mo">/validate/experiments/:id</span> · a hypothesis record (Experiments and evidence)</li>
+<li><span class="mo">/validate/verdict</span>, <span class="mo">/validate/verdict/new</span> · Verdict</li>
+<li><span class="mo">/grow/product-improvement</span> · Customers › Feedback tab</li>
+<li><span class="mo">POST /api/cycles/validate/decisions</span> · proceed, pivot or stop, never edited</li>
+<li><span class="mo">/api/cycles/validate/decision-shares</span> · named Operating Partners and investors</li>
+<li><span class="mo">/api/cycles/grow/feedback</span> · feedback items and themes</li></ul></section>
+<section class="pn"><h2 style="font-size:15px;font-weight:800">Owner questions · drawn as option A</h2>
+<div class="q"><span class="fl">⚑ 1</span><span><b>Decision words.</b> A: keep the stored Proceed, Pivot and Stop and show them as Proceed · build, Pivot · revise and Stop. B: rename the stored values.</span></div>
+<div class="q"><span class="fl">⚑ 2</span><span><b>Who reviews an AI theme.</b> A: a founder or co-founder of the venture, named on the theme by the founder. B: any venture member.</span></div>
+<div class="q"><span class="fl">⚑ 3</span><span><b>Who reads the redacted summary.</b> A: the venture’s team only, chosen by name. B: also named Operating Partners.</span></div>
+<div class="q"><span class="fl">⚑ 4</span><span><b>A field saved after results.</b> A: allowed, saved as a new version marked Saved after results. B: locked once a result arrives.</span></div>
+<div class="q"><span class="fl">⚑ 5</span><span><b>A recorded decision loses an excerpt.</b> A: the record stays and shows Needs review until a new decision replaces it. B: it is withheld.</span></div>
+</section>
+</div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":720}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

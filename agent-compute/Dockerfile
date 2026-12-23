@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1
 # D4557: builder tools stay outside the minimal runtime; Linux x86-64 only.
-FROM python:3.12.16-trixie@sha256:c4aa5ba43fd26d3474002e6cac09b44e1ff61bd25429a727db81c2d3bd502bcd AS builder
+FROM python:3.15.3-trixie@sha256:75ff2c421ef26d5a83ea3bfa5296d8fb66942745325809744f930547dc74067d AS builder
 RUN --mount=type=bind,source=build_image.py,target=/source/build_image.py,readonly \
     --mount=type=bind,source=build_runtime.py,target=/source/build_runtime.py,readonly \
     --mount=type=bind,source=requirements.txt,target=/source/requirements.txt,readonly \
@@ -15,4 +15,4 @@ ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 LD_LIBRARY_PATH=/usr/local/lib 
 WORKDIR /app
 USER 10001:10001
 EXPOSE 8080
-CMD ["/usr/local/bin/python3.12", "/app/server.py"]
+CMD ["/usr/local/bin/python3.15", "/app/server.py"]

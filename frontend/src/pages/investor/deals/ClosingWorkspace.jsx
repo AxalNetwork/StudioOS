@@ -15,6 +15,7 @@ import {
   myClosingRoomHref,
 } from './closingWorkspaceModel';
 import { CLOSING_RECORD_NOT_READ } from './closingSeatModel';
+import ClosingDraft from './ClosingDraft';
 
 /**
  * THE WORKSPACE IS A VIEW OF READS THAT ALREADY EXIST. Every tab reads a
@@ -110,6 +111,8 @@ export default function ClosingWorkspace({ dealId, deal, user, onBack, onRecordT
   const [reads, setReads] = useState({ checklist: LOADING, envelopes: LOADING, conditions: LOADING, transfers: LOADING, gate: LOADING, events: LOADING, closing: LOADING });
   const [sheet, setSheet] = useState(null);
   const [auditFilter, setAuditFilter] = useState('All');
+  // DX18: the one condition Eadwyn is asked about, by uid.
+  const [evidenceFor, setEvidenceFor] = useState(null);
 
   const put = (k, v) => setReads((r) => ({ ...r, [k]: v }));
   const load = useCallback(() => {
@@ -137,6 +140,7 @@ export default function ClosingWorkspace({ dealId, deal, user, onBack, onRecordT
   const checklist = useMemo(() => checklistSummary(reads.checklist, day), [reads.checklist, day]);
   const paper = useMemo(() => paperRows(reads.envelopes, dealId), [reads.envelopes, dealId]);
   const conditions = useMemo(() => conditionRows(reads.conditions, dealId), [reads.conditions, dealId]);
+  const evidence = conditions.rows?.find((r) => r.uid === evidenceFor && r.status.key === 'open') || null;
   const transfers = useMemo(() => transferRows(reads.transfers), [reads.transfers]);
   const hold = useMemo(() => transferHold(reads.gate, isAdmin), [reads.gate, isAdmin]);
   const closingRec = reads.closing.state === 'ready' ? reads.closing.value : null;
@@ -254,7 +258,7 @@ export default function ClosingWorkspace({ dealId, deal, user, onBack, onRecordT
                               </tbody>
                             </table>
                           </div>
-                          {sheet ? <ItemSheet dealId={dealId} item={items.find((i) => i.uid === sheet.uid)} sheet={sheet} setSheet={setSheet} onSaved={(list) => { put('checklist', ok(list)); setSheet(null); }} /> : null}
+                          {sheet ? <ItemSheet dealId={dealId} item={items.find((i) => i.uid === sheet.uid)} sheet={sheet} setSheet={setSheet} onSaved={(list) => { put('checklist', ok(list)); setSheet(null); }} onKept={() => { setSheet(null); load(); }} /> : null}
                         </div>
                         <p className="text-[11px] text-gray-500 dark:text-gray-400">Overdue: a due date passed while Pending. Skipped items keep their reason in the note.</p>
                       </div>
@@ -287,6 +291,11 @@ export default function ClosingWorkspace({ dealId, deal, user, onBack, onRecordT
                           ))}</tbody>
                         </table>
                       </div>
+                      {canEditChecklist ? (
+                        <ClosingDraft data-draft-surface="closing/paper-summary" data-rail-option="closing:paper-summary" label="What is still unsigned" run="Summarise the paper" dealId={dealId}
+                          sources="the envelopes on this deal and who has not signed"
+                          empty="Eadwyn can say which envelopes are still unsigned and whose signature each one waits on." />
+                      ) : null}
                     </div>
                   )
           )}
@@ -311,7 +320,12 @@ export default function ClosingWorkspace({ dealId, deal, user, onBack, onRecordT
                             <thead><tr><th className={TH}>Condition</th><th className={TH}>Decision</th><th className={TH}>Status</th><th className={TH}>Owner</th><th className={TH}>Raised by</th><th className={TH}>Resolved</th></tr></thead>
                             <tbody>{conditions.rows.map((r) => (
                               <tr key={r.uid} data-testid={`condition-${r.uid}`}>
-                                <td className={TD}><b>{r.body}</b></td>
+                                <td className={TD}><b>{r.body}</b>
+                                  {canEditChecklist && r.status.key === 'open' ? (
+                                    <div><button type="button" aria-expanded={evidenceFor === r.uid} onClick={() => setEvidenceFor(evidenceFor === r.uid ? null : r.uid)} data-testid={`condition-evidence-${r.uid}`}
+                                      className="inline-flex min-h-[44px] items-center text-[12px] font-semibold text-axal-violet-deep underline-offset-2 hover:underline dark:text-violet-300 md:min-h-[28px]">What would meet it?<span className="sr-only"> {r.body}</span></button></div>
+                                  ) : null}
+                                </td>
                                 <td className={TD}>{r.decision || <NotRecorded />}</td>
                                 <td className={TD}><StatusWord status={r.status} /></td>
                                 <td className={TD}>{r.owner || <NotRecorded />}</td>
@@ -323,6 +337,11 @@ export default function ClosingWorkspace({ dealId, deal, user, onBack, onRecordT
                         </div>
                       </>
                     )}
+                    {evidence ? (
+                      <ClosingDraft key={evidence.uid} data-draft-surface="closing/condition-note" data-rail-option="closing:condition-note" label="Evidence for a condition" run="Draft the note" dealId={dealId} conditionUid={evidence.uid}
+                        sources={`“${evidence.body}” and this deal’s closing checklist`}
+                        empty={`Eadwyn can say what the checklist shows towards “${evidence.body}”. Whether it is met stays your decision.`} />
+                    ) : null}
                     <p className="text-[11px] text-gray-500 dark:text-gray-400">Read only here. Mark met, waive and add conditions in the Investment committee.</p>
                   </div>
                 )
@@ -354,7 +373,7 @@ export default function ClosingWorkspace({ dealId, deal, user, onBack, onRecordT
               </div>
               {transfers.state === 'loading' ? <Reading testid="transfers-loading" />
                 : transfers.state === 'unreadable' ? <Unavailable what="The transfers" onRetry={load} testid="transfers-unavailable" />
-                  : transfers.rows.length === 0 ? <p className="text-[12.5px] text-gray-600 dark:text-gray-400" data-testid="transfers-empty">No transfer is recorded on this deal yet.</p>
+                  : transfers.rows.length === 0 ? <p className="text-[12.5px] text-gray-600 dark:text-gray-400" data-testid="transfers-empty">{investor ? 'No transfer is recorded for you on this deal yet.' : 'No transfer is recorded on this deal yet.'}</p>
                     : (
                       <>
                         <div className="overflow-x-auto">
@@ -376,7 +395,7 @@ export default function ClosingWorkspace({ dealId, deal, user, onBack, onRecordT
                             ))}</tbody>
                           </table>
                         </div>
-                        <p className="text-[12px] text-gray-700 dark:text-gray-300" data-testid="transfers-total"><b className="font-mono">{transfers.count}</b> transfer{transfers.count === 1 ? '' : 's'} recorded · <b className="font-mono">{money(transfers.totalCents, currency)}</b>{currency ? ` in ${currency}` : ''}, all time on this deal</p>
+                        <p className="text-[12px] text-gray-700 dark:text-gray-300" data-testid="transfers-total"><b className="font-mono">{transfers.count}</b> transfer{transfers.count === 1 ? '' : 's'} recorded{investor ? ' for you' : ''} · <b className="font-mono">{money(transfers.totalCents, currency)}</b>{currency ? ` in ${currency}` : ''}, all time on this deal</p>
                       </>
                     )}
             </div>
@@ -551,7 +570,7 @@ function PortfolioTable({ portfolio, isAdmin, company, currency }) {
 }
 
 /** The checklist item side sheet (DX21): status, owner, due date and note; Save sends only what changed. */
-function ItemSheet({ dealId, item, sheet, setSheet, onSaved }) {
+function ItemSheet({ dealId, item, sheet, setSheet, onSaved, onKept }) {
   if (!item) return null;
   const patch = itemPatch(item, sheet);
   const st = itemStatus({ ...item, state: sheet.state, due_date: sheet.due }, today());
@@ -592,6 +611,10 @@ function ItemSheet({ dealId, item, sheet, setSheet, onSaved }) {
       <label className="block text-[11.5px] font-semibold">Note <span className="font-normal text-gray-500">· optional</span>
         <textarea className={`${field} min-h-[64px] py-1.5`} value={sheet.note} onChange={(e) => setSheet({ ...sheet, note: e.target.value })} data-testid="sheet-note" />
       </label>
+      <ClosingDraft key={item.uid} data-draft-surface="closing/owner-due" data-rail-option="closing:owner-due" label="Owner and due date" run="Propose an owner and due date" dealId={dealId} itemUid={item.uid}
+        sources="this item, the active Admins and the round’s lead"
+        empty="Eadwyn can propose who should own this item and by when."
+        acceptBlocked={patch ? 'Save or cancel your own edits first.' : null} onSaved={onKept} />
       {sheet.error ? <p className="text-[11.5px] text-red-700 dark:text-red-300" role="alert" data-testid="sheet-error">{sheet.error}</p> : null}
       <div className="flex justify-end gap-2">
         <button type="button" onClick={() => setSheet(null)} className={`min-h-[44px] rounded-[7px] border px-3 text-[12px] md:min-h-[32px] ${NEUTRAL}`}>Cancel</button>

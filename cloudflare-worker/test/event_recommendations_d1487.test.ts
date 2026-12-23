@@ -10,7 +10,7 @@ import events, { canViewEvent, visibleEventIds } from '../src/routes/events.ts';
 import { registrationEligibility, registrationEligibilityBatch } from '../src/services/eventOrganiser.ts';
 import eventsPublic from '../src/routes/events_public.ts';
 import { RECOMMENDATION_DEPS, cosine, readRecPrefs } from '../src/services/eventRecommendations.ts';
-import { d1Over } from './_d1_sqlite.mjs';
+import { d1Over, patchStatement } from './_d1_sqlite.mjs';
 import { compareMigrations } from '../../scripts/lib/migrationPlan.mjs';
 import { AI_BUDGET_MIGRATION, AI_LOG_SCHEMA, setFixtureAllowance } from './_ai_budget_fixture.mjs';
 import { withGuard } from './_guard_stub.mjs';
@@ -319,12 +319,12 @@ test('saved events use bounded ordered windows and the existing private/withdraw
     assert.deepEqual(expected.filter(id => id <= 11), [2,3,4,7,10,11]);
     const DB = f.env.DB; const queries: string[] = []; const windows: number[] = [];
     f.env.DB = { ...DB, prepare(sql: string) {
-      queries.push(sql); const stmt = DB.prepare(sql);
-      if (sql.includes('f.created_at AS saved_at')) {
-        const read = stmt.all.bind(stmt);
-        stmt.all = async () => { const rows = await read(); windows.push(rows.results.length); return rows; };
-      }
-      return stmt;
+      queries.push(sql); return patchStatement(DB.prepare(sql), (stmt: any) => {
+        if (sql.includes('f.created_at AS saved_at')) {
+          const read = stmt.all.bind(stmt);
+          stmt.all = async () => { const rows = await read(); windows.push(rows.results.length); return rows; };
+        }
+      });
     } };
     const result = await f.call('/api/events/recommendation-prefs');
     assert.equal(result.status, 200, JSON.stringify(result.body));

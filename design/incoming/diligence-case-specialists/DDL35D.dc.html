@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Plan preview states and accessibility · dark</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:var(--vt)}a:hover{color:var(--ink)}
+.r{font-family:'Space Grotesk',system-ui,sans-serif;color:var(--ink);background:var(--bg);font-size:13px;line-height:1.45;box-sizing:border-box}
+.mo{font-family:'Roboto Mono',monospace;font-variant-numeric:tabular-nums}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:32px;padding:0 13px;border-radius:9px;border:1px solid var(--hair2);background:var(--card);color:var(--ink);font:700 12.5px 'Space Grotesk',sans-serif;text-decoration:none;cursor:pointer;white-space:nowrap;box-sizing:border-box}
+.btn.p{background:var(--btnp);border-color:var(--btnp);color:var(--btnpt)}.btn.x{border-style:dashed;color:var(--mu);background:transparent;cursor:not-allowed}
+.tg{display:inline-flex;align-items:center;gap:5px;padding:1px 8px;border-radius:999px;font-size:11px;font-weight:700;border:1px solid var(--hair2);white-space:nowrap;background:var(--raised)}
+.tg.am{color:var(--amT);background:var(--amBg);border-color:var(--amE)}.tg.bad{color:var(--neg);background:var(--negBg);border-color:var(--negE)}.tg.nr{border-style:dashed;font-style:italic;background:transparent}.tg.ro{border:1.5px solid var(--ink)}.tg.fl{color:var(--neg);background:transparent;border:1.5px dashed var(--neg)}
+.card{background:var(--card);border:1px solid var(--hair);border-radius:12px;padding:12px 14px;display:flex;flex-direction:column;gap:8px}.mu{color:var(--mu)}
+.cap{font-family:'Roboto Mono',monospace;font-size:11px;font-weight:700;color:var(--mu)}
+.pn{display:flex;flex-direction:column;gap:8px;min-width:0}.sk{background:var(--skel);border-radius:6px;height:12px}
+.h{margin:0;font-size:14px;font-weight:800}
+ol.f{margin:0;padding-left:18px;font-size:12.5px;display:flex;flex-direction:column;gap:3px}
+</style>
+</helmet>
+<div class="r" style="--bg:#0b1220;--card:#111827;--raised:#1f2937;--ink:#e5e7eb;--mu:#9ca3af;--hair:#374151;--hair2:#4b5563;--vi:#a78bfa;--vt:#c4b5fd;--lav:rgba(167,139,250,.14);--lavE:rgba(167,139,250,.4);--pos:#34d399;--posBg:rgba(52,211,153,.1);--posE:rgba(52,211,153,.4);--neg:#f87171;--negBg:rgba(248,113,113,.1);--negE:rgba(248,113,113,.45);--amT:#fcd34d;--amBg:rgba(245,158,11,.1);--amE:rgba(245,158,11,.45);--amD:#f59e0b;--skel:#1f2937;--btnp:#a78bfa;--btnpt:#0b1220;color-scheme:dark;width:1240px;height:1100px;overflow:hidden;padding:40px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px 40px;align-content:start">
+
+<div class="pn"><span class="cap">Loading</span><section class="card" aria-busy="true" aria-label="Plan preview, loading"><span class="mu" style="font-size:12px">Preparing the plan…</span><div class="sk" style="width:60%"></div><div class="sk"></div><div class="sk" style="width:80%"></div><div class="sk" style="height:28px;border-radius:9px;width:40%"></div></section></div>
+
+<div class="pn"><span class="cap">Empty · no brief yet</span><section class="card"><h2 class="h">No brief to plan</h2><p class="mu" style="margin:0;font-size:12.5px">A plan preview appears when the case lead writes a brief and attaches its evidence.</p><a href="#" class="btn" style="align-self:flex-start">Write a brief</a></section></div>
+
+<div class="pn"><span class="cap">Not recorded · a role has no price</span><section class="card"><div style="display:flex;justify-content:space-between"><h2 class="h">Specialists can't be offered</h2><span class="tg nr">— Not recorded</span></div><p style="margin:0;font-size:12.5px">The checker's model has no recorded price, so the combined cost can't be reserved. One agent is still available.</p><div style="display:flex;gap:8px"><button type="button" class="btn p">Use one agent</button><button type="button" class="btn x" aria-disabled="true" aria-describedby="np"><span aria-hidden="true">⊘</span> Run with specialists</button></div><span id="np" class="mu" style="font-size:12px">Unavailable until a price is recorded in HQ › AI agents.</span></section></div>
+
+<div class="pn"><span class="cap">Unreadable</span><section class="card" role="alert" style="border-color:var(--negE);background:var(--negBg)"><div style="display:flex;justify-content:space-between"><h2 class="h" style="color:var(--neg)">The plan could not be read</h2><span class="tg bad">! Unreadable</span></div><p style="margin:0;font-size:12.5px">That is not a sign the brief can't be split. Nothing has started and nothing was reserved.</p><button type="button" class="btn" style="align-self:flex-start">↻ Try again</button></section></div>
+
+<div class="pn"><span class="cap">Denied · not the case lead</span><section class="card"><div style="display:flex;justify-content:space-between"><h2 class="h">Only [Ada Example] or an Admin can run this plan</h2><span class="tg ro">⊘ View only</span></div><p class="mu" style="margin:0;font-size:12.5px">You can read the plan. Approving specialists is the case lead's choice.</p><a href="#" class="btn" style="align-self:flex-start">Ask [Ada Example]</a></section></div>
+
+<div class="pn"><span class="cap">Stale · evidence changed after the plan</span><section class="card"><div style="display:flex;justify-content:space-between"><h2 class="h">This plan is older than the evidence</h2><span class="tg am">△ Stale</span></div><p style="margin:0;font-size:12.5px"><span class="mo">[2]</span> documents were added on <span class="mo">[date]</span>, after the plan was made. The slices may now overlap.</p><button type="button" class="btn p" style="align-self:flex-start">Make the plan again</button></section></div>
+
+<div class="pn"><span class="cap">Retry · the run failed to start</span><section class="card"><div style="display:flex;justify-content:space-between"><h2 class="h">Not started. Try again</h2><span class="tg fl">↻ Failed to start</span></div><p style="margin:0;font-size:12.5px">The reservation was released; no agent ran and nothing was charged.</p><button type="button" class="btn" style="align-self:flex-start">↻ Try again</button></section></div>
+
+<div class="pn"><span class="cap">Live region · aria-live=polite</span><section class="card"><p style="margin:0;font-size:12.5px">"Specialist 2 stopped at its share of the ceiling. Its notes are kept and marked incomplete."</p><p style="margin:0;font-size:12.5px">"The checker disagrees with claim 3. It goes to the reviewer."</p><p class="mu" style="margin:0;font-size:12px">Errors use role=alert; progress never interrupts.</p></section></div>
+
+<div class="pn" style="grid-column:1 / -1"><span class="cap">Focus and keyboard</span><section class="card" style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px">
+<div><h2 class="h" style="margin-bottom:6px">Plan preview (DDL30)</h2><ol class="f"><li>Collapse Eadwyn</li><li>Plan heading (read on open)</li><li>Each role, in order: lead, specialists, checker, reviewer</li><li>Run with specialists</li><li>Use one agent</li><li>Stop</li></ol></div>
+<div><h2 class="h" style="margin-bottom:6px">Disagreement (DDL31)</h2><ol class="f"><li>Run status: Waiting for the reviewer (read)</li><li>Each branch; Why it stopped on Specialist 2</li><li>Claim heading, with its verdict word</li><li>Open each cited source</li><li>Send to the reviewer</li><li>The stopped-branch card and its link</li><li>The claim list, one stop per claim</li></ol></div>
+<div><h2 class="h" style="margin-bottom:6px">Review (DDL33)</h2><ol class="f"><li>Each claim; radios move with arrow keys</li><li>Reopen the brief</li><li>Edit the draft</li><li>Accept with these choices: announced as unavailable until claims 3 and 4 have a choice, with the reason</li></ol><p class="mu" style="margin:6px 0 0;font-size:12px">Esc closes a source sheet and returns focus to its link.</p></div>
+<div><h2 class="h" style="margin-bottom:6px">Compare arms (DDL34)</h2><ol class="f"><li>Results table, read row by row with its header</li><li>See the excluded pairs</li><li>Default options: none chosen; arrow keys move</li><li>Reason, kept with your name</li><li>Record the decision: announced as unavailable until an option is chosen and a reason written, with the reason</li></ol></div>
+</section></div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1240,"height":1100}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

@@ -234,7 +234,9 @@ export const ROLES: readonly Role[] = Object.freeze([
   role('research_analyst', 'Research analyst', {
     mission: 'Read the market and the competitors, and keep the research library current.',
     works_in: ['research', 'market-intelligence'],
-    reads: ['project.summary', 'research.library', 'validate.records'],
+    // D10390 (owner, 2026-12-15): no `research.library` until a venture-level library exists; the Library is
+    // each member's own and holds other ventures' data-room references, so no default role grants it.
+    reads: ['project.summary', 'validate.records'],
     may_propose: ['draft:research/ask', 'analyse:competitors', 'draft:research/library'],
     escalates_when: ['A source cannot be verified', 'A competitor changes the plan'],
     kpis: ['Competitors tracked', 'Sources cited per brief'],

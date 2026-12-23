@@ -90,7 +90,7 @@ export function parseBaseline(markdown) {
 
 /** A GET-only client. There is deliberately no other method on it. */
 export function makeReader({ token, fetchImpl = globalThis.fetch, base = API }) {
-  if (!token) throw new CheckError(`${TOKEN_ENV} is not set: the check cannot read the admin settings, so it reports nothing instead of "no drift". Provision the read-only token in the production-ops environment.`);
+  if (!token) throw new CheckError(`${TOKEN_ENV} is not set: the check cannot read the admin settings, so it reports nothing instead of "no drift". Provision the read-only token in the production-monitoring environment (D8754).`);
   return {
     async get(path) {
       const response = await fetchImpl(base + path, {
@@ -110,7 +110,7 @@ class SectionUnreadable extends Error {
 
 async function getOk(reader, path) {
   const { status, body } = await reader.get(path);
-  if (status === 401) throw new CheckError(`GET ${path} returned 401: the read-only token is invalid or expired. Rotate ${TOKEN_ENV} in production-ops.`);
+  if (status === 401) throw new CheckError(`GET ${path} returned 401: the read-only token is invalid or expired. Rotate ${TOKEN_ENV} in the production-monitoring environment (D8754).`);
   if (status !== 200) throw new SectionUnreadable(path, status);
   return body;
 }
@@ -122,6 +122,8 @@ async function getAll(reader, path, field) {
     const body = await getOk(reader, `${path}${join}per_page=${PER_PAGE}&page=${page}`);
     const items = field ? body?.[field] : body;
     if (!Array.isArray(items)) throw new SectionUnreadable(path, 'an unexpected body');
+    // A null entry hides a real one: dropping it could report that one as "absent", so the list is unreadable (#8754).
+    if (items.some(item => item === null || typeof item !== 'object')) throw new SectionUnreadable(path, 'a list with an empty entry');
     out.push(...items);
     if (items.length < PER_PAGE) return out;
   }

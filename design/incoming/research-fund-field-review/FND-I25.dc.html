@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Accessibility and data contracts</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+.r{font-family:'Space Grotesk',system-ui,sans-serif;color:var(--ink);background:var(--bg);font-size:13px;line-height:1.45;box-sizing:border-box}
+.mo{font-family:'Roboto Mono',monospace}
+.card{background:var(--card);border:1px solid var(--hair);border-radius:12px;padding:16px;display:flex;flex-direction:column;gap:10px}.card h2{margin:0;font-size:15px;font-weight:800}.mu{color:var(--mu)}
+ol,ul{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:5px;font-size:12.5px}
+table{border-collapse:collapse;width:100%;table-layout:fixed}th{text-align:left;font-size:10.5px;color:var(--mu);font-weight:700;padding:7px 10px;border-bottom:1px solid var(--hair);background:var(--raised)}td{padding:8px 10px;border-bottom:1px solid var(--hair);vertical-align:top;font-size:12px}
+.mk{font-family:'Roboto Mono',monospace;font-size:10.5px;font-weight:700;color:var(--vt);border:1.5px dashed var(--vt);border-radius:6px;padding:1px 6px;white-space:nowrap}
+.lv{font-family:'Roboto Mono',monospace;font-size:11.5px;border:1px dashed var(--hair2);border-radius:8px;padding:6px 10px;color:var(--mu)}
+</style>
+</helmet>
+<div class="r" style="--bg:#f4f3f7;--card:#ffffff;--raised:#f8f7fb;--ink:#18181b;--mu:#5f5a6b;--hair:#e7e5ee;--hair2:#d3d0dc;--vt:#6d28d9;width:1240px;height:780px;overflow:hidden;padding:40px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.4fr);gap:24px;align-content:start">
+<div style="display:flex;flex-direction:column;gap:20px">
+<section class="card" aria-labelledby="a1"><h2 id="a1">Focus order · field review</h2>
+<ol><li>Sidebar, breadcrumb, then Correct a column and Retry held fields, then the console tabs.</li><li>The counts strip (one group, read as a sentence).</li><li>Held-for filters, each a toggle button with its count.</li><li>The field table, row by row; Enter opens the selected field's panel.</li><li>The selected field's panel, then its actions: Accept field (unavailable, with its reason), Exclude field, Correct the column.</li></ol></section>
+<section class="card" aria-labelledby="a2"><h2 id="a2">Keyboard</h2>
+<ul><li>Arrow keys move between rows; Enter opens the field.</li><li>Escape closes a sheet and returns focus to the row that opened it.</li><li>Disabled actions stay in the tab order and read their reason (aria-describedby).</li></ul></section>
+<section class="card" aria-labelledby="a3"><h2 id="a3">Screen-reader feedback</h2>
+<div class="lv">polite · “Correction previewed. 28 fields would be accepted, 3 stay held. Nothing has been written.”</div>
+<div class="lv">polite · “Retry finished. 28 of 84 held fields accepted, 56 still held.”</div>
+<div class="lv">assertive · “The fields could not be read. That is not a sign that none are held.”</div>
+<div class="lv">polite · “Raw value hidden. You have no rights to Source C raw values.”</div>
+</section>
+</div>
+<section class="card" aria-labelledby="c1"><h2 id="c1">Missing data contracts</h2><span class="mu" style="font-size:12px">None of these is on main. Each is marked ◇ on the boards.</span>
+<table><thead><tr><th scope="col" style="width:78px">Board</th><th scope="col">The Worker must serve</th><th scope="col" style="width:92px">Issue</th></tr></thead><tbody>
+<tr><td class="mo" style="white-space:nowrap">FND-I18</td><td>One row per field: source locator, raw value, normalized value and unit, missing reason, observation and review dates, state (accepted, held, excluded) and hold reason</td><td><span class="mk">◇ #10612</span></td></tr>
+<tr><td class="mo" style="white-space:nowrap">FND-I18</td><td>Rights per field by destination (store, display, model use, export), derived from the source's reviewed terms</td><td><span class="mk">◇ #10622</span></td></tr>
+<tr><td class="mo" style="white-space:nowrap">FND-I18</td><td>Batch counts that reconcile to the input after read-back</td><td><span class="mk">◇ #10622</span></td></tr>
+<tr><td class="mo" style="white-space:nowrap">FND-I19</td><td>A dated, versioned column rule and a preview of the fields it changes, without writing</td><td><span class="mk">◇ #10622</span></td></tr>
+<tr><td class="mo" style="white-space:nowrap">FND-I20</td><td>Raw-value access per reviewer per source, enforced before the value leaves the Worker</td><td><span class="mk">◇ #10622</span></td></tr>
+<tr><td class="mo" style="white-space:nowrap">FND-I20</td><td>Withdrawal that removes restricted projections and keeps a minimal audit record</td><td><span class="mk">◇ #7751</span></td></tr>
+<tr><td class="mo" style="white-space:nowrap">FND-I21</td><td>Retry of held fields only, with a resumable count</td><td><span class="mk">◇ #10622</span></td></tr>
+<tr><td class="mo" style="white-space:nowrap">FND-I21</td><td>Identity kept across duplicate imports; a dated version per amended field</td><td><span class="mk">◇ #10622</span></td></tr>
+<tr><td class="mo" style="white-space:nowrap">FND-I22</td><td>A batch revision, so a stale view is detected before a write</td><td><span class="mk">◇ #10622</span></td></tr>
+</tbody></table>
+<span class="mu" style="font-size:12px">Existing pieces reused: the step-up, the Super Admin only notice, Reconcile and the run record from D7738 (FND-I03 to FND-I06).</span>
+</section>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1240,"height":780}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

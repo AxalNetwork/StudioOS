@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Retire a named region</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#6d28d9}a:hover{color:#4c1d95}
+</style>
+</helmet>
+<div class="r" style="width:1440px;height:840px;{{ vars }}">
+<dc-import name="Main" dark="{{ dark }}" picker="{{ no }}" hint-size="1440px,840px"></dc-import>
+<div class="dim"></div>
+<aside class="drw" role="alertdialog" aria-modal="true" aria-labelledby="rth" aria-describedby="rtd">
+<div style="padding:16px 22px 14px;border-bottom:1px solid var(--hair);display:flex;flex-direction:column;gap:6px">
+<div style="display:flex;justify-content:space-between;align-items:center"><span class="eye">Consequential action · named region</span><a class="ib" href="{{ L.main }}" aria-label="Cancel and close"><svg aria-hidden="true" width="14" height="14" viewBox="0 0 14 14"><path d="M3 3l8 8M11 3l-8 8" stroke="currentColor" stroke-width="2"></path></svg></a></div>
+<h2 id="rth" style="font-size:21px;font-weight:800;letter-spacing:-.02em">Retire <span class="mo">[BENELUX]</span> [Benelux]?</h2>
+<div style="display:flex;gap:8px;align-items:center"><span class="tg ok"><span aria-hidden="true">✓</span>Active</span><span aria-hidden="true" class="mu">→</span><span class="tg rt"><span aria-hidden="true">⊘</span>Retired</span></div>
+</div>
+<form style="padding:16px 22px;display:flex;flex-direction:column;gap:14px;flex:1;min-height:0">
+<div class="wb"><svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2l8 4v6c0 5-3.5 8.5-8 10-4.5-1.5-8-5-8-10V6z"></path></svg><span><b>Super Admin write</b> · retire a named region</span></div>
+<dl class="kv"><dt>Code</dt><dd class="mo">[BENELUX]</dd><dt>Name</dt><dd>[Benelux]</dd><dt>Kind</dt><dd>Multi-country</dd><dt>Countries</dt><dd class="mo">BE · LU · NL</dd><dt>Parent</dt><dd>None</dd><dt>Recorded by</dt><dd>[Sample admin B] · <span class="mo">[9 Nov 2026]</span></dd></dl>
+<section id="rtd" style="display:flex;flex-direction:column;gap:6px;padding:12px 14px;border:1px solid var(--negE);border-radius:10px;background:var(--negBg)"><h3 class="eye" style="color:var(--ink)">What retiring does</h3>
+<ul style="display:flex;flex-direction:column;gap:5px;font-size:12.5px;line-height:1.5"><li>· It can no longer be chosen in an exclusivity’s regions, or as another region’s parent.</li><li>· Licences whose exclusivity already names <span class="mo">[BENELUX]</span> keep it as it is.</li><li>· The picker shows it only where it is already chosen, marked Retired.</li><li>· Nothing on this screen brings a retired region back.</li></ul></section>
+<div style="display:flex;flex-direction:column;gap:5px"><label class="lb" for="rt-why">Reason <span>· required · 3 to 500 characters</span></label><textarea id="rt-why" class="inp fv" rows="2" value="[No licence proposal uses Benelux as one region]" onChange="{{ noop }}" style="resize:none"></textarea></div>
+<p class="hint">Recorded with your name, the time and your reason. Asks for your authenticator code if your step-up has lapsed. Sends the version of the region you read; if it changed meanwhile, nothing is retired.</p>
+</form>
+<div style="padding:14px 22px 16px;border-top:1px solid var(--hair);display:flex;justify-content:flex-end;gap:8px"><a class="btn" href="{{ L.main }}">Cancel</a><a class="btn d" href="{{ L.out }}">Retire region</a></div>
+</aside>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"dark":{"editor":"boolean","default":false},"$preview":{"width":1440,"height":840}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const dk = !!this.props.dark;
+    const P = dk
+      ? { bg: '#0b1220', card: '#111827', raised: '#162033', ink: '#e5e7eb', mu: '#a3a9b8', hair: '#243049', hair2: '#33405c', line: '#6b7690', vi: '#a78bfa', vt: '#c4b5fd', lav: '#1e1b3a', lavE: '#4c3f8f', pos: '#6ee7b7', posBg: '#0f2a22', posE: '#1f5a46', neg: '#fca5a5', negBg: '#2a1215', negE: '#6b2a2f', amT: '#fcd34d', amBg: '#2a2110', amE: '#7a5b14', amD: '#f59e0b', dim: 'rgba(0,0,0,.6)', pri: '#a78bfa', onpri: '#0b1220', dng: '#b91c1c', wb: '#000000', onwb: '#e5e7eb', skel: '#243049' }
+      : { bg: '#f4f3f7', card: '#ffffff', raised: '#f8f7fb', ink: '#18181b', mu: '#5f5a6b', hair: '#e7e5ee', hair2: '#d3d0dc', line: '#8a8498', vi: '#7c3aed', vt: '#6d28d9', lav: '#f3effe', lavE: '#ddd2fb', pos: '#047857', posBg: '#ecfdf5', posE: '#a7f3d0', neg: '#b91c1c', negBg: '#fef2f2', negE: '#fecaca', amT: '#92400e', amBg: '#fffbeb', amE: '#fcd34d', amD: '#d97706', dim: 'rgba(24,24,27,.42)', pri: '#7c3aed', onpri: '#ffffff', dng: '#b91c1c', wb: '#18181b', onwb: '#f4f3f7', skel: '#e7e5ee' };
+    const vars = Object.keys(P).map((k) => '--' + k + ':' + P[k]).join(';');
+    const s = dk ? 'Dark' : '';
+    const L = { main: 'Main' + s + '.dc.html', out: 'Outcomes' + s + '.dc.html' };
+    return { vars, L, dark: dk, no: false, noop: () => {} };
+  }
+}
+</script>
+</body>
+</html>

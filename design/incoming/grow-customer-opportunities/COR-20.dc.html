@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Access by function</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:var(--vt)}a:hover{color:var(--ink)}
+.r{font-family:'Space Grotesk',system-ui,sans-serif;color:var(--ink);background:var(--bg);font-size:13px;line-height:1.45;box-sizing:border-box}
+.mo{font-family:'Roboto Mono',monospace;font-variant-numeric:tabular-nums}.mu{color:var(--mu)}.sm{font-size:11.5px}
+.cap{font-family:'Roboto Mono',monospace;font-size:11px;font-weight:700;color:var(--mu)}
+.tg{display:inline-flex;align-items:center;gap:5px;padding:1px 8px;border-radius:999px;font-size:11px;font-weight:700;border:1px solid;white-space:nowrap;font-style:normal}
+.ok{color:var(--pos);background:var(--posBg);border-color:var(--posE)}.ro{color:var(--ink);background:var(--raised);border:1.5px solid var(--ink)}.pl{color:var(--mu);background:var(--card);border-color:var(--hair2)}.vi{color:var(--vt);background:var(--lav);border-color:var(--lavE)}
+.mk{font-family:'Roboto Mono',monospace;font-size:10.5px;font-weight:700;color:var(--vt);border:1.5px dashed #7c3aed;border-radius:6px;padding:1px 6px;white-space:nowrap}.fq{font-family:'Roboto Mono',monospace;font-size:10.5px;font-weight:700;color:var(--amT);background:var(--amBg);border:1.5px solid var(--amD);border-radius:6px;padding:1px 6px;white-space:nowrap}
+.card{background:var(--card);border:1px solid var(--hair);border-radius:12px;padding:16px 18px;display:flex;flex-direction:column;gap:12px;min-width:0}
+table{border-collapse:collapse;width:100%;table-layout:fixed}th{text-align:left;font-size:11px;color:var(--mu);font-weight:700;padding:9px 12px;border-bottom:1px solid var(--hair);background:var(--raised)}td,tbody th{padding:11px 12px;border-bottom:1px solid var(--hair);font-size:12.5px;vertical-align:top;text-align:left}tbody th{font-size:13px;color:var(--ink);background:var(--card)}
+.c{display:flex;flex-direction:column;gap:4px;align-items:flex-start}
+</style>
+</helmet>
+<div class="r" style="--bg:#f4f3f7;--card:#ffffff;--raised:#f8f7fb;--ink:#18181b;--mu:#5f5a6b;--hair:#e7e5ee;--hair2:#d3d0dc;--vt:#6d28d9;--lav:#f3effe;--lavE:#ddd2fb;--pos:#047857;--posBg:#ecfdf5;--posE:#a7f3d0;--amT:#92400e;--amBg:#fffbeb;--amD:#d97706;width:1440px;height:760px;overflow:hidden;padding:32px 40px;display:flex;flex-direction:column;gap:18px">
+<div style="display:flex;justify-content:space-between;align-items:flex-end;gap:20px"><div style="display:flex;flex-direction:column;gap:4px"><h1 style="margin:0;font-size:24px;font-weight:800;letter-spacing:-.02em">Sales, delivery, support and finance stay distinct</h1><span class="mu">What each function can do with each state of one opportunity. The opportunity owner grants functions; the Worker enforces them, the page only reflects them.</span></div><div style="display:flex;gap:8px"><span class="fq">⚑ 3 · four functions, granted per person</span><span class="mk">◇ #10640 · function grants</span></div></div>
+<div style="display:flex;gap:10px;font-size:12px"><span class="tg ok"><span aria-hidden="true">✓</span>Edit</span><span class="mu">changes it, dated and named</span><span class="tg vi"><span aria-hidden="true">◉</span>Read</span><span class="mu">sees it, cannot change it</span><span class="tg ro"><span aria-hidden="true">⊘</span>Denied</span><span class="mu">sees a Denied card, never a blank or a 0</span></div>
+<section class="card" style="padding:0;gap:0">
+<table>
+<caption style="position:absolute;left:-9999px">Access to each state by function</caption>
+<colgroup><col style="width:210px"><col><col><col><col></colgroup>
+<thead><tr><th scope="col" style="padding-left:16px">State</th><th scope="col">Sales · [Ada Founder]</th><th scope="col">Delivery · [Sam Ortega]</th><th scope="col">Support · [Jun Park]</th><th scope="col">Finance · [Lee Marsh]</th></tr></thead>
+<tbody>
+<tr><th scope="row" style="padding-left:16px">Next action</th><td><span class="tg ok">✓ Edit</span></td><td><span class="tg vi">◉ Read</span></td><td><span class="tg vi">◉ Read</span></td><td><span class="tg ro">⊘ Denied</span></td></tr>
+<tr><th scope="row" style="padding-left:16px">Scope · proposal versions</th><td><span class="tg ok">✓ Edit</span></td><td><div class="c"><span class="tg vi">◉ Read</span><span class="mu sm">deliverables, not price history</span></div></td><td><span class="tg vi">◉ Read</span></td><td><div class="c"><span class="tg vi">◉ Read</span><span class="mu sm">signed price only</span></div></td></tr>
+<tr><th scope="row" style="padding-left:16px">Deliverables · acceptance</th><td><span class="tg vi">◉ Read</span></td><td><span class="tg ok">✓ Edit</span></td><td><span class="tg vi">◉ Read</span></td><td><div class="c"><span class="tg vi">◉ Read</span><span class="mu sm">acceptance only</span></div></td></tr>
+<tr><th scope="row" style="padding-left:16px">Collection · invoice events</th><td><div class="c"><span class="tg vi">◉ Read</span><span class="mu sm">totals only</span></div></td><td><span class="tg ro">⊘ Denied</span></td><td><span class="tg ro">⊘ Denied</span></td><td><span class="tg ok">✓ Edit</span></td></tr>
+<tr><th scope="row" style="padding-left:16px">Service recovery · support reason</th><td><span class="tg vi">◉ Read</span></td><td><span class="tg ok">✓ Edit</span></td><td><span class="tg ok">✓ Edit</span></td><td><div class="c"><span class="tg vi">◉ Read</span><span class="mu sm">refund line only</span></div></td></tr>
+<tr><th scope="row" style="padding-left:16px">Renewal decision</th><td><span class="tg ok">✓ Edit</span></td><td><span class="tg ro">⊘ Denied</span></td><td><span class="tg vi">◉ Read</span></td><td><span class="tg vi">◉ Read</span></td></tr>
+<tr><th scope="row" style="padding-left:16px">Linked product review</th><td><span class="tg ok">✓ Open</span></td><td><span class="tg ok">✓ Open</span></td><td><span class="tg ok">✓ Open</span></td><td><span class="tg ro">⊘ Denied</span></td></tr>
+</tbody>
+</table>
+</section>
+<div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px">
+<div style="display:flex;flex-direction:column;gap:8px"><span class="cap">What Delivery sees on the five states (crop of COR-02)</span>
+<div class="card" style="flex-direction:row;gap:10px;padding:12px">
+<div class="card" style="padding:10px;gap:4px;flex:1"><span class="cap">Next action</span><span class="tg vi" style="align-self:flex-start">◉ Read</span></div>
+<div class="card" style="padding:10px;gap:4px;flex:1"><span class="cap">Scope</span><span class="tg vi" style="align-self:flex-start">◉ Read</span></div>
+<div class="card" style="padding:10px;gap:4px;flex:1"><span class="cap">Deliverables</span><span class="tg ok" style="align-self:flex-start">✓ Edit</span></div>
+<div class="card" style="padding:10px;gap:4px;flex:1;border:1.5px solid var(--ink)"><span class="cap">Collection</span><span class="tg ro" style="align-self:flex-start">⊘ Denied</span></div>
+<div class="card" style="padding:10px;gap:4px;flex:1;border:1.5px solid var(--ink)"><span class="cap">Renewal</span><span class="tg ro" style="align-self:flex-start">⊘ Denied</span></div>
+</div></div>
+<div style="display:flex;flex-direction:column;gap:8px"><span class="cap">On /pipeline/leads (operating partner)</span>
+<div class="card" style="gap:6px"><span>The same four functions apply inside a firm. A lead reaches Delivery only through the hand-off (COR-07); before that, Delivery sees nothing of it.</span><span class="mu sm">A linked product review carries only the reason, the deliverable title and the buyer criterion: never amounts, contacts or private notes.</span></div></div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":760}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

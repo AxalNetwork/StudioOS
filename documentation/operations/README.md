@@ -13,15 +13,19 @@ files say how to act on it.
 | `D1_BENCHMARK.md` | Measure whether the one D1 database limits mixed agent and financial load: the local benchmark (`npm run bench:d1`), the owner's read-only production baseline, the hosted preview run behind #4566's preflight, and what each result may claim (D4567). |
 | `AGENT_EXECUTION_VALIDATION.md` | Test agent execution outside production: the preview isolation matrix, the fail-closed preflight, synthetic fixtures and their cleanup, the owner-only actions and teardown, and how evidence is classed (D4566). |
 | `STAGING.md` | Provision, rebuild and tear down staging, the isolated `studioos-preview` Worker over synthetic data: the resource inventory, the cost estimate awaiting the owner's approval, the isolation rules and the runbook (D7147). |
+| `DEPENDENCY_UPDATES.md` | Own, repair and close a Dependabot pull request: one updater per manifest, a repair on a successor session branch, and the adoption record written before a bot pull request closes (D10391). |
 | `AGENT_ENGINE_GO_LIVE.md` | Prepare and stage agent rollout, verify the $100 gateway limit, cohort membership, halt and breaker controls (D4423). |
-| `DEPLOY.md` | Ship the Worker and the SPA to production, and roll a deploy back. |
+| `DEPLOY.md` | Ship the Worker and the SPA to production, and roll a deploy back. §5.3 covers a release that is stuck, partial or serving the wrong build, with a closure record. |
+| `ASSET_RETENTION.md` | Where the deploy's previous SPA assets come from (the Actions cache, a durable store, the live hosts), how each file is verified before it is seeded, what the durable store needs and its size bound (D10484). |
 | `MERGE_CONTROL_POLICY.md` | Read the `merge-control/policy` check: the events that post it, what T0, T1 and T2 mean, what `action_required` asks of a person, sign-off (not built yet), break-glass (D5605 row 1), fail-closed behaviour and the kill switch (#5991). |
 | `DATA_RETENTION.md` | Look up how long each deck store keeps its rows and R2 objects, what removes them, and the known gaps (D1508). |
 | `PROCESSING_AND_RETENTION_5510.md` | Trace Axal VC data collection, tentative processor/vendor inventory, erasure/retention evidence and pending legal/production verification without publishing secret or user data (#5510). |
 | `DECK_GRID.md` | Run deck builder v2, the Grid (D1547, #3792): switch off a model, refund a batch, unstick a batch, purge an image including a DMCA takedown. Says which steps have a route, which are SQL, and that none is tested on staging yet; `deck_grid_runbook_3792` keeps the names true to the code and `deck_grid_runbook_d1547` runs the SQL. |
+| `COLUMN_KEY_ROTATION.md` | Replace the column cipher's master key (`KEK_PII`) without losing data: name the current key, add the new one, deploy, re-wrap through the Super-Admin route, verify counts, recompute the lookup index and retire the old key, with who runs each step (D10506). |
 | `D1_RECOVERY.md` | Recover D1 when the data is wrong and a Worker rollback will not help. |
 | `COUNTRY_CATALOGUE_RECONCILE.md` | Check every country figure in the licence-pricing catalogue against its history, repair the one value with no history row, build and send the import through the supported route, and read again (D7714). |
 | `SCHEMA_DRIFT.md` | What schema checks run before a deploy, what the post-deploy `schema-drift` job finds after it, and how a red result is escalated and corrected without silencing the check (#4591). |
+| `EDGE_INCIDENT_READINESS_10620.md` | See what protects the pilot's eight surfaces, which Cloudflare features each plan has, who decides in four rehearsed incidents, and what is still held or unverified (D10620). Its data is `EDGE_INCIDENT_READINESS_10620.json`. |
 | `INCIDENT_RESPONSE.md` | Respond to an incident: severities, response times and who is paged. |
 | `CLAUDE_REVIEW.md` | Run, tune and cost the advisory pull-request review on the Anthropic API. |
 | `FREE_SECURITY_7899.md` | Maintain free deterministic GitHub security controls, handle scanner findings through S21, and roll out Dependency Review safely through the merge queue. |

@@ -24,9 +24,8 @@ import { branchOf } from '../util/branch';
 import { readJsonObject } from '../util/jsonBody';
 import { refuse } from '../util/refusal';
 import { mapError } from './_t13t14t15_helpers';
-import { logAdminAction } from '../services/adminAudit';
 import {
-  HQ_NOTE_MAX, SECURITY_REPORT_EVENTS, SECURITY_REPORT_REFUSALS, type SecurityReportRefusal,
+  HQ_NOTE_MAX, SECURITY_REPORT_REFUSALS, type SecurityReportRefusal,
   allReports, fileReport, isSecurityReportSeverity, isSecurityReportStatus, noticeSuperAdmins, parseReport,
   reportEvents, reportsOf, setNote, setSeverity, setStatus,
 } from '../services/securityReports';
@@ -79,8 +78,7 @@ adminSecurityReports.patch('/:uid', async (c) => {
     const raw = await c.req.json().catch(() => null) as Record<string, unknown> | null;
     if (!isSecurityReportStatus(raw?.status)) return refuseReport(c, 'bad_status');
     const uid = c.req.param('uid');
-    if (!(await setStatus(c.env, uid, raw.status, admin.id))) return refuseReport(c, 'not_found', 404);
-    await logAdminAction(c.env, admin.id, admin.email, SECURITY_REPORT_EVENTS.status, { report: uid, status: raw.status });
+    if (!(await setStatus(c.env, uid, raw.status, admin))) return refuseReport(c, 'not_found', 404);
     return c.json({ ok: true, uid, status: raw.status });
   } catch (e) { return mapError(c, e); }
 });

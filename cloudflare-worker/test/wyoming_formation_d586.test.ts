@@ -99,7 +99,8 @@ function stubStripe() {
     const json = (o: unknown) => new Response(JSON.stringify(o), { status: 200, headers: { 'Content-Type': 'application/json' } });
     if (path === '/invoices') return json({ id: 'in_test' });
     if (path === '/invoiceitems') return json({ id: 'ii_test' });
-    if (path === '/invoices/in_test/finalize') return json({ id: 'in_test', payment_intent: { id: 'pi_test', client_secret: 'pi_test_secret' } });
+    // D8510: the dahlia shape — the finalized invoice names its PaymentIntent in `payments`, its secret in `confirmation_secret`.
+    if (path === '/invoices/in_test/finalize') return json({ id: 'in_test', status: 'open', confirmation_secret: { type: 'payment_intent', client_secret: 'pi_test_secret' }, payments: { data: [{ is_default: true, payment: { type: 'payment_intent', payment_intent: 'pi_test' } }] } });
     if (path.startsWith('/payment_intents/')) return json({ id: 'pi_test' });
     return json({ id: 'x' });
   }) as any;
@@ -150,6 +151,11 @@ test('an order charges the catalog price', async () => {
     assert.match(item!.body.description, /Wyoming C-Corp/);
     const inv = stripe.calls.find((x) => x.path === '/invoices');
     assert.equal(inv!.body['metadata[jurisdiction_id]'], 'us_wy_ccorp');
+    // D8510: the finalize call expands `payments`, never the removed `payment_intent`, and the order hands over the PaymentIntent it names.
+    const fin = stripe.calls.find((x) => x.path === '/invoices/in_test/finalize');
+    assert.deepEqual([fin!.body['expand[0]'], fin!.body['expand[1]']], ['payments', 'confirmation_secret']);
+    assert.deepEqual([r.body.payment_intent_id, r.body.client_secret], ['pi_test', 'pi_test_secret']);
+    assert.ok(stripe.calls.some((x) => x.path === '/payment_intents/pi_test' && x.body['metadata[kind]'] === 'incorporation'), 'the named PaymentIntent is stamped');
   } finally { stripe.restore(); }
   const order = db.prepare('SELECT jurisdiction_id, amount_cents, status FROM incorporations').get() as any;
   assert.deepEqual({ ...order }, { jurisdiction_id: 'us_wy_ccorp', amount_cents: WY_PRICE, status: 'pending_payment' });

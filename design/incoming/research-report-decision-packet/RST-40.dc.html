@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>RST-40 · States</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#6d28d9;text-decoration:none}a:hover{text-decoration:underline}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:32px;padding:0 12px;border-radius:9px;font:700 12px 'Space Grotesk',system-ui,sans-serif;border:1px solid var(--hair2);background:var(--card);color:var(--ink);cursor:pointer;white-space:nowrap;text-decoration:none;box-sizing:border-box}
+.btn.p{background:#7c3aed;border-color:#7c3aed;color:#fff}.btn[aria-disabled="true"]{background:var(--raised);border-style:dashed;border-color:var(--hair2);color:var(--mu);cursor:not-allowed}
+.pn{display:flex;flex-direction:column;gap:8px;min-width:0}.cap{font:700 11px 'Roboto Mono',monospace;color:var(--mu)}
+.card{background:var(--card);border:1px solid var(--hair);border-radius:12px;padding:14px 16px;display:flex;flex-direction:column;gap:8px;font-size:12.5px}
+.tag{display:inline-flex;align-items:center;gap:5px;padding:1px 8px;border-radius:999px;font-size:11px;font-weight:700;border:1px solid var(--hair2);white-space:nowrap;align-self:flex-start}
+.tag.ok{background:var(--posBg);border-color:var(--posE);color:var(--pos)}.tag.am{background:var(--amBg);border-color:var(--amE);color:var(--amT)}.tag.bad{background:var(--negBg);border-color:var(--negE);color:var(--neg)}.tag.nr{border-style:dashed;font-style:italic;color:var(--mu)}.tag.ro{background:var(--raised);color:var(--ink)}
+.mu{color:var(--mu)}.mono{font-family:'Roboto Mono',monospace}.sk{background:var(--hair);border-radius:6px;height:12px}
+.mk{font:700 10.5px 'Roboto Mono',monospace;color:var(--vt);border:1.5px dashed #7c3aed;border-radius:6px;padding:1px 6px;white-space:nowrap}
+</style>
+</helmet>
+<div style="--bg:#f4f3f7;--card:#ffffff;--raised:#f8f7fb;--ink:#18181b;--mu:#625d6b;--hair:#ececf1;--hair2:#d6d3df;--vi:#7c3aed;--vt:#6d28d9;--lav:#f4f0fe;--pos:#047857;--posBg:#ecfdf5;--posE:#a7f3d0;--neg:#b91c1c;--negBg:#fef2f2;--negE:#fecaca;--amT:#92400e;--amBg:#fffbeb;--amE:#fcd34d;width:1440px;height:880px;overflow:hidden;background:var(--bg);color:var(--ink);font-family:'Space Grotesk',system-ui,sans-serif;line-height:1.45;padding:30px;box-sizing:border-box;display:flex;flex-direction:column;gap:18px">
+<div><h1 style="margin:0;font-size:22px;font-weight:800">States of the decision panel</h1><p class="mu" style="margin:4px 0 0;font-size:13px">Crops of RST-36's "Your decision" card. Every blocked action says why. Each state carries a word, not colour alone.</p></div>
+<div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:20px 24px">
+<div class="pn"><span class="cap">Loading</span><div class="card" aria-busy="true"><span class="mu" role="status">Loading the packet…</span><div class="sk" style="width:60%"></div><div class="sk"></div><div class="sk" style="width:80%"></div><div class="sk" style="height:36px;border-radius:9px"></div></div></div>
+<div class="pn"><span class="cap">Empty</span><div class="card"><b><span aria-hidden="true">∅ </span>Nothing to review.</b><span class="mu">No one has named you on a packet. When someone does, it appears in Asked to review.</span></div></div>
+<div class="pn"><span class="cap">Not recorded</span><div class="card"><span class="tag nr"><span aria-hidden="true">○</span>Recipient not recorded</span><span>This packet names no recipient, so it cannot be accepted yet.</span><button type="button" class="btn" aria-disabled="true">Accept · Recipient not recorded</button><span class="mu">Ask [Analyst P] to name who it is for.</span></div></div>
+<div class="pn"><span class="cap">Unreadable</span><div class="card" style="border-color:var(--negE)"><span class="tag bad"><span aria-hidden="true">!</span>Unreadable</span><span role="alert">The packet could not be read. That is not a sign it is empty.</span><button type="button" class="btn"><span aria-hidden="true">↻</span>Try again</button></div></div>
+<div class="pn"><span class="cap">Denied</span><div class="card"><span class="tag ro"><span aria-hidden="true">⊘</span>Not the named reviewer</span><span>Only [Reviewer R] can decide on this packet. You can read the summary [Founder A] will receive.</span></div></div>
+<div class="pn"><span class="cap">Stale · the packet changed while open</span><div class="card" style="border-color:var(--amE)"><span class="tag am"><span aria-hidden="true">↻</span>Version [5] is newer</span><span>[Analyst P] froze version [5] on [13 Dec, 11:40]. Your decision on [4] was not applied.</span><a class="btn p" href="Main.dc.html">Open version [5]</a></div></div>
+<div class="pn"><span class="cap">Reassigned</span><div class="card"><span class="tag ro"><span aria-hidden="true">⊘</span>Reassigned</span><span>[Founder A] named [Reviewer S] instead on [13 Dec]. Your draft decision was not applied.</span></div></div>
+<div class="pn"><span class="cap">Retry · the save failed</span><div class="card" style="border-color:var(--negE)"><span class="tag bad"><span aria-hidden="true">!</span>Not saved</span><span role="alert">Your decision was not recorded. Nothing changed.</span><button type="button" class="btn"><span aria-hidden="true">↻</span>Send again</button><span class="mu">Sending again cannot record it twice.</span></div></div>
+<div class="pn"><span class="cap">Replay · the same decision sent twice</span><div class="card"><span class="tag ok"><span aria-hidden="true">✓</span>Already accepted</span><span>This matches receipt <span class="mono">[RCPT-0000]</span> from [09:12]. No second receipt.</span></div></div>
+<div class="pn"><span class="cap">Permission changed</span><div class="card"><span class="tag ro"><span aria-hidden="true">⊘</span>Access ended</span><span>Your access to [Polar Freight]'s research ended on [14 Dec]. The next read or download is blocked.</span><button type="button" class="btn" aria-disabled="true">Download · Access ended</button></div></div>
+<div class="pn"><span class="cap">Reopened</span><div class="card"><span class="tag am"><span aria-hidden="true">↺</span>Reopened by [Founder A]</span><span>Your earlier verdict stays: <b>Accepted version [5]</b> on [14 Dec]. [6 h 20 min] of work is kept.</span></div></div>
+<div class="pn"><span class="cap">Declined</span><div class="card"><span class="tag ro"><span aria-hidden="true">✕</span>Declined version [4]</span><span>Reason: [The round is paused until Q2.] · Next owner: [Founder A]</span></div></div>
+</div>
+<span class="mk" style="align-self:flex-start">◇ #10613 · version check on decide, reassignment check, access re-check on read</span>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":880}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

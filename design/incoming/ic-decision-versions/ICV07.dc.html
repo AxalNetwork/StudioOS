@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Keyboard, focus, announcements and handoff</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#6d28d9;text-decoration:none}a:hover{color:#5b21b6;text-decoration:underline}
+*{box-sizing:border-box}
+h1,h2,h3,p,ol,ul,dl,dd{margin:0;padding:0}
+ol,ul{list-style:none}
+</style>
+</helmet>
+<div style="width:1440px;height:820px;overflow:hidden;box-sizing:border-box;padding:40px 48px;background:#ffffff;color:#18181b;font-family:'Space Grotesk',system-ui,sans-serif;font-size:13px;line-height:1.55;display:flex;flex-direction:column;gap:22px">
+<header style="display:flex;flex-direction:column;gap:6px">
+<span style="font:700 11px 'Roboto Mono',monospace;letter-spacing:.07em;text-transform:uppercase;color:#5f5a68">Investor · Deals · Commit · #10465 · extends Deals v2 IC Decision Record (#6153, DE19 to DE29)</span>
+<h1 style="font-size:26px;font-weight:800;letter-spacing:-.02em">Keyboard order, focus, announcements and handoff</h1>
+<p style="color:#4a4553;max-width:1100px">Sample now: Fri 4 Dec 2026. [Acme Robotics], [Northwind Labs], [Larkspur Health], [Quayside Pay], [Northwind Ventures] and [Name A] to [Name E] are fictional; every bracketed figure is sample data. Violet dashed ◇ marks backend work not on main; amber ⚑ marks an owner question, drawn as option A.</p>
+</header>
+<div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:28px;align-items:start">
+<section style="display:flex;flex-direction:column;gap:10px">
+<h2 style="font-size:16px;font-weight:800">Keyboard order</h2>
+<ol style="display:flex;flex-direction:column;gap:7px;font-size:12.5px;color:#3f3a49">
+<li><b style="color:#18181b">Every desktop board:</b> sidebar rows, search, notifications, account, breadcrumb, Deals zone tabs, then the page, then Eadwyn.</li>
+<li><b style="color:#18181b">ICV01 · version 2:</b> Recuse… → Vote on version 2… → View version 1 and its [5] ballots → Version 1’s ballots → Edit minutes → Edit memo → How editing differs.</li>
+<li><b style="color:#18181b">ICV02 · version 1:</b> Go to the current version → v1 · Closed → v2 · Awaiting review → Later meetings link.</li>
+<li><b style="color:#18181b">ICV03 · amend sheet:</b> focus moves into the dialog on its title; Close → Pass → Defer (Invest is disabled and says why) → Reason → Cancel → Amend decision. Focus is trapped; Escape cancels and returns focus to Amend decision….</li>
+<li><b style="color:#18181b">ICV04:</b> Record decision… → IC memo → Cancel → Save memo → Edit terms.</li>
+<li><b style="color:#18181b">ICV05:</b> Amend decision… → the two meeting radios (arrow keys; none is selected until you pick) → Cancel → Link meeting (aria-disabled, stays focusable, described by “Pick a meeting to link.” until a meeting is picked).</li>
+<li><b style="color:#18181b">ICV06:</b> card by card, left to right: Amend decision…, Try again, Read the revision history, Reason, Amend decision (aria-disabled, stays focusable), Try again twice, See the older record, Try again (ballots unreadable).</li>
+<li><b style="color:#18181b">Phone ICP01 to ICP06:</b> Back → content top to bottom → the sticky footer last. Sheets open with focus on their title; every target is 44 px or taller.</li>
+</ol>
+</section>
+<section style="display:flex;flex-direction:column;gap:10px">
+<h2 style="font-size:16px;font-weight:800">Visible focus</h2>
+<p style="font-size:12.5px;color:#3f3a49">One ring on every control, light and dark: a 2 px violet outline 2 px outside the control. Drawn on ICV03 (Amend decision…, behind the sheet), ICV04 and ICP06 (the memo) and ICP02 (the reason).</p>
+<div style="display:flex;gap:14px;align-items:center;padding:14px;border-radius:10px;background:#f4f3f7"><span style="display:inline-flex;align-items:center;min-height:36px;padding:0 16px;border-radius:9px;background:#7c3aed;color:#fff;font-weight:700;font-size:12.5px;outline:2px solid #7c3aed;outline-offset:2px">Amend decision</span><span style="display:inline-flex;align-items:center;min-height:36px;padding:0 14px;border-radius:9px;border:1px solid #d6d3df;background:#fff;font-weight:700;font-size:12.5px;outline:2px solid #7c3aed;outline-offset:2px">Cancel</span><span style="display:inline-flex;align-items:center;min-height:36px;padding:0 14px;border-radius:9px;background:#111827;color:#e5e7eb;font-weight:700;font-size:12.5px;outline:2px solid #a78bfa;outline-offset:2px">Dark: #a78bfa ring</span></div>
+<h2 style="font-size:16px;font-weight:800;margin-top:8px">Screen-reader announcements</h2>
+<ul style="display:flex;flex-direction:column;gap:7px;font-size:12.5px;color:#3f3a49">
+<li><b style="color:#18181b">After amending (polite):</b> “Version 2 opened on 2 Dec 09:30. Version 1 is closed and keeps its decision date, outcome, [5] ballots and the meeting it was taken in.”</li>
+<li><b style="color:#18181b">Loading (polite):</b> “Reading the revision history…”</li>
+<li><b style="color:#18181b">Unavailable (alert):</b> “The revision history could not be read. Nothing is known either way.”</li>
+<li><b style="color:#18181b">Reason empty:</b> the reason field is aria-invalid and Amend decision is aria-describedby “Write the reason to amend.”</li>
+<li><b style="color:#18181b">Refused / save failed (alert):</b> “An amendment needs a reason. Nothing was changed.” · “The amendment was not saved. Your reason is kept.”</li>
+<li><b style="color:#18181b">Chips:</b> glyphs are aria-hidden; each state is read by its word: Closed, Awaiting review, Not linked, Unavailable, Unreadable, Refused, Zero as “0”.</li>
+</ul>
+</section>
+<section style="display:flex;flex-direction:column;gap:10px">
+<h2 style="font-size:16px;font-weight:800">Checked on main</h2>
+<ul style="display:flex;flex-direction:column;gap:7px;font-size:12.5px;color:#3f3a49">
+<li><b style="color:#18181b">Route:</b> /deals/commit/:uid (routes/icDecisions.jsx); /ic/:uid forwards there (ICDecisionPage.jsx).</li>
+<li><b style="color:#18181b">Today:</b> PUT /api/ic/:uid changes decision and outcome in place and keeps the first decided date; the commit-room read takes the deal’s newest ic_meetings row; with none it says “No IC meeting is linked”.</li>
+<li><b style="color:#18181b">Words kept:</b> votes Invest · Pass · Abstain · Recused (D8248); decisions Invest · Pass · Defer; outcome Open · Vindicated · Regret; meetings Scheduled · Cancelled; the author-or-Admin rule.</li>
+</ul>
+<h2 style="font-size:16px;font-weight:800;margin-top:8px">◇ Backend, owned by #10465</h2>
+<p style="font-size:12.5px;color:#3f3a49">The versions table; amend with a required reason and its refusal code; the ballot snapshot on a closed version; the meeting stored on a decision; linking a meeting to an older record; later meetings listed apart. The voting roster (#6143) is on main and is read as it is.</p>
+<h2 style="font-size:16px;font-weight:800;margin-top:8px">⚑ Owner questions</h2>
+<ul style="display:flex;flex-direction:column;gap:7px;font-size:12.5px;color:#3f3a49">
+<li><b style="color:#18181b">Q1 · departs from DE23.</b> A (drawn): a decided record changes only by amending, so Reopen voting is not offered once decided. B: keep Reopen voting inside the same version beside Amend.</li>
+<li><b style="color:#18181b">Q2 · departs from DE21.</b> A (drawn): minutes and roster come from the meeting stored with the decision; later meetings are listed apart. B: keep DE21’s newest meeting for the deal.</li>
+</ul>
+<h2 style="font-size:16px;font-weight:800;margin-top:8px">Not here</h2>
+<p style="font-size:12.5px;color:#3f3a49">The wider diligence handoff (#10650), who may vote and recusal rules (#6143), voting-closed rules (#7920), editing or deleting a past version. The decision-journal entry is left as written.</p>
+</section>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":820}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

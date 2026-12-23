@@ -57,8 +57,9 @@ import { MyFundsQueryError, catalogueHolder, fundIdentity, listMyFunds, parseMyF
 import { BENCHMARK_NOT_FOUND, PEER_BASE_REQUIRED, benchDto, benchmarkChanged, benchmarkDetail, historySnapshot, ownedBenchmark, type BenchRow } from '../services/researchBenchmarks';
 import { markCited, referenceCheck } from '../services/researchCitations';
 import { CompanyQueryError, EVIDENCE_PARTS, getCompany, getCompanyPart, listCompanies, parseCompanyQuery } from '../services/researchCompanyDirectory';
-import { admitsCompanies, refuseCompanies } from '../services/researchCompaniesAccess';
+import { fundListFor, gateCompanies } from '../services/researchCompanyReadAccess';
 import { DirectoryQueryError, citeSource, getFund, listDirectory, parseDirectoryQuery } from '../services/researchFundDirectory';
+import { viewerOf } from '../services/researchOrganizations';
 import { SOURCE_WITHHELD_NOT_REVIEWED } from '../services/researchFundTermsGate';
 import { SOURCE_WITHDRAWN_MESSAGE, withheldSourceOf } from '../services/researchFundProfile';
 import { scopedDecisions } from './ic';
@@ -96,7 +97,9 @@ import { createReport, fieldErrorSentence, patchReport, readIfMatch, type FieldE
 // NDA check and the access log live in ONE place, and the D124 expiry tests
 // read their SQL from there.
 import { activeGrant, projectNdaActive, logAccess } from './data_room';
-import { reconcileRoomRefs, roomFileStillThere, roomRefAccess } from '../services/roomLibrary';
+import { conclusionsOf } from '../services/citedConclusions';
+import { citedSources, servable } from '../services/citedPassages';
+import { reconcileRoomRefs, roomFileStillThere, roomDto, roomRefsOf, type RoomRef } from '../services/roomLibrary';
 import { tierAdmits, investorCommitted, admittedCounts, grantFolderScope, folderInScope } from '../services/dataRoomAccess';
 import { investorHasDealRelationship } from '../services/dealAccess';
 import { pageFromPath, railFor, refuseAssistOff, refuseRun } from '../util/railContext';
@@ -186,34 +189,8 @@ interface DocRow {
  * which is true, and is a sharper version of the artboard's own point that index
  * state is Ask's reach. D37 is untouched.
  */
-/**
- * D6869: a Library row that is a data-room reference carries its room: the room's name and uid, when it was added,
- * and, once its grant no longer reaches the file, when and why (`revoked`, `expired`, `nda_lapsed`, `removed`,
- * `moved`, `library_off`). It is read only, and it is never downloaded from here: the room's own download, with its
- * log and its NDA gate, is the one path to its bytes.
- */
-type RoomRef = {
-  project_uid: string | null; project_name: string | null; added_at: string; lost_at: string | null; lost_reason: string | null;
-  access?: { until: string | null } | null;
-};
-/**
- * D6913 part 3 (RS-15): a live reference also carries its access (`roomRefAccess`), so an Ask citation can say how long
- * the room stays open: `until` is the grant's end, null when the founder set none. A lapsed reference, or one read
- * without its grant (`roomRefOfDoc`), carries no access at all rather than a guessed one.
- */
-const roomDto = (ref: RoomRef | null | undefined) => (ref ? {
-  project_uid: ref.project_uid, project_name: ref.project_name, added_at: ref.added_at, lost_at: ref.lost_at, lost_reason: ref.lost_reason,
-  access: ref.access ? { until: ref.access.until ?? null } : null,
-} : null);
-async function roomRefsOf(env: Env, userId: number): Promise<Map<number, RoomRef>> {
-  const rows = await env.DB.prepare(
-    `SELECT r.document_id, r.added_at, r.lost_at, r.lost_reason, p.uid AS project_uid, p.name AS project_name
-       FROM research_room_refs r LEFT JOIN projects p ON p.id = r.project_id WHERE r.owner_user_id = ?`,
-  ).bind(userId).all<any>().catch(() => ({ results: [] as any[] }));
-  // D6913 part 3: each live reference's grant end, read by the room-library service (it owns the grant rule).
-  const access = await roomRefAccess(env, userId).catch(() => new Map<number, { until: string | null }>());
-  return new Map((rows.results || []).map((x: any) => [Number(x.document_id), { ...x, access: access.get(Number(x.document_id)) ?? null } as RoomRef]));
-}
+/** D6869, D6913: a Library row's room (`RoomRef`, `roomDto`, `roomRefsOf`) is read by the room-library service, which
+ * project evidence reads too, so the two never disagree. */
 async function roomRefOfDoc(env: Env, documentId: number): Promise<RoomRef & { project_id: number; file_id: number } | null> {
   return env.DB.prepare(
     `SELECT r.project_id, r.file_id, r.added_at, r.lost_at, r.lost_reason, p.uid AS project_uid, p.name AS project_name
@@ -708,14 +685,24 @@ interface AskAnswerRow {
 }
 
 /** The stored citations JSON as an array; a malformed value is no citations. */
-function storedCitations(raw: string | null | undefined): Array<{ n?: number | null }> {
+function storedCitations(raw: string | null | undefined): Array<{ n?: number | null; document_uid?: unknown; passage?: unknown }> {
   try {
     const parsed = JSON.parse(raw || '[]');
     return Array.isArray(parsed) ? parsed.filter((x) => x && typeof x === 'object') : [];
   } catch { return []; }
 }
 
-const answerDto = (r: AskAnswerRow) => ({
+/**
+ * D10614 part 1: stored answers as they may be served now. Each cited passage is checked against its source on every
+ * read; one whose source can no longer be read goes out without its words, with the reason.
+ */
+async function answerDtos(env: Env, userId: number, rows: AskAnswerRow[]) {
+  const cited = rows.map((r) => storedCitations(r.citations));
+  const sources = await citedSources(env, userId, cited.flat());
+  return rows.map((r, i) => answerDto(r, servable(cited[i], sources)));
+}
+
+const answerDto = (r: AskAnswerRow, citations: Array<{ n?: number | null }>) => ({
   uid: r.uid,
   question: r.question,
   answer: r.answer,
@@ -727,9 +714,11 @@ const answerDto = (r: AskAnswerRow) => ({
   // is still worth reading, and an exception here would take the session with it.
   // D4613: each citation says whether the answer cites it, so retrieved
   // context and cited support are told apart on every read, old rows included.
-  citations: markCited(r.answer, storedCitations(r.citations)),
+  citations: markCited(r.answer, citations),
   // D4613: the answer's bracketed references checked against its own sources.
-  reference_check: referenceCheck(r.answer, storedCitations(r.citations)),
+  reference_check: referenceCheck(r.answer, citations),
+  // D10614 part 3: which statements rest on a source that changed or can no longer be read.
+  conclusions: conclusionsOf(r.answer, citations),
   model: r.model,
   prompt_tokens: r.prompt_tokens,
   completion_tokens: r.completion_tokens,
@@ -1038,7 +1027,7 @@ research.get('/ask/sessions', async (c) => {
   // the store, so the session scope's page is reversed for display. Every other
   // scope is a log and stays newest-first, as it was.
   const page = scopeOrder === 'asc' ? [...read.rows].reverse() : read.rows;
-  const items = page.map(answerDto);
+  const items = await answerDtos(c.env, user.id, page);
   return c.json({
     scope,
     session: session ? { uid: session.uid, created_at: session.created_at, last_asked_at: session.last_asked_at } : null,
@@ -1094,7 +1083,7 @@ research.patch('/ask/answers/:uid', async (c) => {
   const row = await c.env.DB.prepare(
     'SELECT * FROM research_ask_answers WHERE uid = ? AND owner_user_id = ?'
   ).bind(uid, user.id).first<AskAnswerRow>();
-  return c.json({ item: row ? answerDto(row) : null });
+  return c.json({ item: row ? (await answerDtos(c.env, user.id, [row]))[0] : null });
 });
 
 /**
@@ -1135,7 +1124,7 @@ research.post('/ask/history/restore', async (c) => {
  * the model reads (the whole chunk, or the preview of a vector written before
  * the chunk was stored whole).
  */
-export interface EligiblePassage { hit: SearchHit; document_uid: string; revision: string | null; text: string; full: boolean }
+export interface EligiblePassage { hit: SearchHit; document_uid: string; revision: string | null; text: string; full: boolean; data_room: boolean; version: number | null }
 
 /** What the reranker reads of each passage, and the model's whole source budget. */
 export const RANK_CONTEXT_CHARS = 2000;
@@ -1149,20 +1138,23 @@ export const ASK_CONTEXT_BUDGET = 16000;
  * them, reading its preview; it gains its whole passage on its next re-index.
  */
 export async function eligiblePassages(env: Env, userId: number, hits: SearchHit[]): Promise<EligiblePassage[]> {
-  const docs = new Map<number, { uid: string; index_state: string; indexed_at: string | null } | null>();
+  type Doc = { uid: string; index_state: string; indexed_at: string | null; data_room: number; version: number | null };
+  const docs = new Map<number, Doc | null>();
   const out: EligiblePassage[] = [];
   for (const hit of hits) {
     if (!docs.has(hit.entity_id)) {
       const row = await env.DB.prepare(
-        'SELECT uid, index_state, indexed_at FROM research_documents WHERE id = ? AND owner_user_id = ?'
-      ).bind(hit.entity_id, userId).first<{ uid: string; index_state: string; indexed_at: string | null }>();
+        `SELECT uid, index_state, indexed_at, EXISTS (SELECT 1 FROM research_room_refs r WHERE r.document_id = d.id) AS data_room,
+                (SELECT MAX(v.version_no) FROM research_document_versions v WHERE v.document_id = d.id) AS version
+           FROM research_documents d WHERE id = ? AND owner_user_id = ?`
+      ).bind(hit.entity_id, userId).first<Doc>();
       docs.set(hit.entity_id, row ?? null);
     }
     const doc = docs.get(hit.entity_id);
     if (!doc || !ANSWERABLE_STATES.includes(doc.index_state)) continue;
     if (hit.revision != null && hit.revision !== doc.indexed_at) continue;
     const full = typeof hit.passage === 'string' && hit.passage.length > 0;
-    out.push({ hit, document_uid: doc.uid, revision: hit.revision ?? null, text: full ? hit.passage! : hit.snippet, full });
+    out.push({ hit, document_uid: doc.uid, revision: hit.revision ?? null, text: full ? hit.passage! : hit.snippet, full, data_room: Number(doc.data_room) === 1, version: doc.version ?? null });
   }
   return out;
 }
@@ -1203,6 +1195,10 @@ export function citationOf(p: EligiblePassage, documentUid: string) {
     // D3701: the passage itself. Null, not '', when the index gave no text.
     passage: text ? text.slice(0, CITATION_PASSAGE_CHARS) : null,
     passage_truncated: text.length > CITATION_PASSAGE_CHARS,
+    // D10614: whether the document was a data-room file when it was read. Nothing else says so once it leaves the Library.
+    data_room: p.data_room,
+    // D10614 part 2: the content version read (`research_document_versions`). Null when the document has none yet.
+    version: p.version,
   };
 }
 
@@ -1417,7 +1413,12 @@ interface ZoneDraftRow {
   id: number; uid: string; owner_user_id: number; surface: string;
   scope_key: string | null; body: string; model: string | null;
   cost_micro_usd: number; accepted_at: string | null; created_at: string;
+  // D9805: the count of brief notes a Client prep draft read; null for any other surface or an older draft.
+  notes_read?: number | null;
 }
+
+/** D9805: one brief note as a Client prep draft read it. */
+type DraftNoteRead = { uid: string; section: string; body: string; open: number };
 
 const draftDto = (r: ZoneDraftRow) => ({
   uid: r.uid,
@@ -1565,7 +1566,11 @@ async function statementRead(c: any, path: string): Promise<any | null> {
 
 const DRAFT_SURFACES: Record<string, {
   instruction: string;
-  gather: (c: { env: Env }, userId: number, scope: string) => Promise<string[]>;
+  /**
+   * D9805: `noteRead`, when a surface calls it, records the brief notes its material read (Client prep only), so
+   * `POST /drafts` stores them with the draft and `GET /drafts/:uid/notes` can name them.
+   */
+  gather: (c: { env: Env }, userId: number, scope: string, noteRead?: (notes: DraftNoteRead[]) => void) => Promise<string[]>;
   /**
    * D6888: false for a surface whose canvas says nothing is kept. The run's text
    * goes back to the member and is not stored: no `research_zone_drafts` row, so
@@ -1668,7 +1673,7 @@ const DRAFT_SURFACES: Record<string, {
       'Keep each fact attributed to the side it came from: rows marked (from the client) are theirs and must be quoted rather than rewritten.',
       'Name any row still marked open as an item to settle. Add no fact that is not below.',
     ].join(' '),
-    gather: async (c, userId, scope) => {
+    gather: async (c, userId, scope, noteRead) => {
       // Scoped to the client whose brief is on screen. Without a scope there is
       // nothing to draft — a brief spanning every client is not a brief.
       if (!scope) return [];
@@ -1690,9 +1695,11 @@ const DRAFT_SURFACES: Record<string, {
       }>();
       if (!project) return [];
       const ours = await c.env.DB.prepare(
-        `SELECT section, body, open FROM research_brief_notes
+        `SELECT uid, section, body, open FROM research_brief_notes
           WHERE owner_user_id = ? AND project_id = ? ORDER BY id ASC LIMIT 60`
-      ).bind(userId, project.id).all<{ section: string; body: string; open: number }>();
+      ).bind(userId, project.id).all<DraftNoteRead>();
+      // D9805: exactly these notes, in this order, are what the draft reads; `POST /drafts` keeps them with it.
+      noteRead?.((ours.results || []).map((r) => ({ uid: r.uid, section: r.section, body: r.body, open: r.open ? 1 : 0 })));
       // The documents the founder pushed — by share, never by namespace, which
       // is the same read the library list unions in. Titles only: what is
       // inside them is Ask's job and needs a citation, not a draft.
@@ -3927,7 +3934,9 @@ research.post('/drafts', async (c) => {
   // as NULL ("not recorded"), never trimmed into one; capped as `ai.ts` caps it.
   const page = typeof body?.page === 'string' ? body.page.slice(0, 200) : undefined;
 
-  const material = await spec.gather(c, user.id, scope);
+  // D9805: the brief notes the material read, when the surface records them (Client prep); null otherwise.
+  let notesRead: DraftNoteRead[] | null = null;
+  const material = await spec.gather(c, user.id, scope, (notes) => { notesRead = notes; });
   // NOTHING TO READ IS NOT AN ERROR AND MUST NOT REACH THE MODEL. A brief over
   // an empty session would be written from the model's own knowledge in exactly
   // the voice a grounded one uses — the failure `/ask` refuses by retrieving
@@ -3965,17 +3974,91 @@ research.post('/drafts', async (c) => {
   }
 
   const uid = newUid();
-  await c.env.DB.prepare(
-    `INSERT INTO research_zone_drafts (uid, owner_user_id, surface, scope_key, body, model, cost_micro_usd)
-     VALUES (?, ?, ?, ?, ?, ?, ?)`
-  ).bind(
-    uid, user.id, surface, scope || null, text,
-    out.usage?.model ?? null, Math.max(0, Math.round((out.usage?.est_cost_usd ?? 0) * 1e6)),
-  ).run();
+  const read = notesRead as DraftNoteRead[] | null;
+  const cost = Math.max(0, Math.round((out.usage?.est_cost_usd ?? 0) * 1e6));
+  if (!read) {
+    // A surface that records no notes keeps the write it always had.
+    await c.env.DB.prepare(
+      `INSERT INTO research_zone_drafts (uid, owner_user_id, surface, scope_key, body, model, cost_micro_usd)
+       VALUES (?, ?, ?, ?, ?, ?, ?)`
+    ).bind(uid, user.id, surface, scope || null, text, out.usage?.model ?? null, cost).run();
+  } else {
+    // D9805: the draft and the notes it read are one write, so a draft never stands without the record of what it read.
+    await c.env.DB.batch([
+      c.env.DB.prepare(
+        `INSERT INTO research_zone_drafts (uid, owner_user_id, surface, scope_key, body, model, cost_micro_usd, notes_read)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+      ).bind(uid, user.id, surface, scope || null, text, out.usage?.model ?? null, cost, read.length),
+      ...read.map((n, i) => c.env.DB.prepare(
+        `INSERT INTO research_zone_draft_notes (draft_id, position, note_uid, section, body, open)
+         SELECT id, ?, ?, ?, ?, ? FROM research_zone_drafts WHERE uid = ? AND owner_user_id = ?`
+      ).bind(i + 1, n.uid, n.section, n.body, n.open, uid, user.id)),
+    ]);
+  }
   const row = await c.env.DB.prepare(
     `SELECT * FROM research_zone_drafts WHERE uid = ? AND owner_user_id = ?`
   ).bind(uid, user.id).first<ZoneDraftRow>();
   return c.json({ item: row ? draftDto(row) : null }, 201);
+});
+
+/**
+ * D9805 (#9805, D7039-p3): the brief notes a Client prep draft read, exactly as it read them, in its order (oldest
+ * first, as the draft reads them). Each says whether today's note is `unchanged`, `edited` or `removed`.
+ *
+ * The caller's own draft only (404 otherwise), on the `research/client-prep` surface (400 `not_client_prep`), and
+ * only while the caller holds a live grant over that client (403 `grant_not_live`): the notes follow the grant, as
+ * `GET /brief-notes` does. A Client prep draft written before the notes were recorded answers `recorded: false`
+ * and no list, never an empty one.
+ */
+research.get('/drafts/:uid/notes', async (c) => {
+  const user = await requireAuth(c);
+  const draft = await c.env.DB.prepare(
+    `SELECT id, uid, surface, scope_key, notes_read FROM research_zone_drafts WHERE uid = ? AND owner_user_id = ?`
+  ).bind(c.req.param('uid'), user.id).first<{ id: number; uid: string; surface: string; scope_key: string | null; notes_read: number | null }>();
+  if (!draft) return refuse(c, 404, { code: 'not_found', message: 'This draft is not on your list.' });
+  if (draft.surface !== 'research/client-prep') {
+    return refuse(c, 400, { code: 'not_client_prep', message: 'Only a Client prep draft reads brief notes.' });
+  }
+  const live = draft.scope_key ? await c.env.DB.prepare(
+    `SELECT p.id AS id
+       FROM advisor_client_grants g
+       JOIN projects p ON p.id = g.project_id
+      WHERE g.advisor_user_id = ? AND g.status = 'active'
+        AND (g.expires_at IS NULL OR datetime(g.expires_at) > datetime('now'))
+        AND p.uid = ?
+      ORDER BY g.id DESC LIMIT 1`
+  ).bind(user.id, draft.scope_key).first<{ id: number }>() : null;
+  if (!live) {
+    return refuse(c, 403, { code: 'grant_not_live', message: 'Your access to this client has ended, so the notes this draft read are not shown.' });
+  }
+  if (draft.notes_read == null) {
+    return c.json({ draft_uid: draft.uid, recorded: false, reason: 'This draft was written before the notes it read were recorded.', notes: null });
+  }
+  const rows = await c.env.DB.prepare(
+    `SELECT dn.position, dn.note_uid, dn.section, dn.body, dn.open,
+            bn.section AS now_section, bn.body AS now_body, bn.open AS now_open, bn.uid AS now_uid
+       FROM research_zone_draft_notes dn
+       LEFT JOIN research_brief_notes bn ON bn.uid = dn.note_uid AND bn.owner_user_id = ?
+      WHERE dn.draft_id = ?
+      ORDER BY dn.position ASC`
+  ).bind(user.id, draft.id).all<{
+    position: number; note_uid: string; section: string; body: string; open: number;
+    now_section: string | null; now_body: string | null; now_open: number | null; now_uid: string | null;
+  }>();
+  return c.json({
+    draft_uid: draft.uid,
+    recorded: true,
+    count: draft.notes_read,
+    notes: (rows.results || []).map((r) => ({
+      position: r.position,
+      uid: r.note_uid,
+      section: r.section,
+      body: r.body,
+      open: r.open === 1,
+      now: r.now_uid == null ? 'removed'
+        : (r.now_section === r.section && r.now_body === r.body && Number(r.now_open) === r.open ? 'unchanged' : 'edited'),
+    })),
+  });
 });
 
 /**
@@ -4054,6 +4137,8 @@ interface FundRow {
   source_url: string | null; catalogue_uid?: string | null; created_at: string; updated_at: string;
   // D7168: when the member kept the row as their own record; the intended allocation, USD cents.
   own_record_at?: string | null; intended_allocation_cents?: number | null;
+  // D9805: when the entry last moved to Passed; set and cleared by the migration's triggers.
+  passed_at?: string | null;
 }
 
 const fundDto = (r: FundRow) => ({
@@ -4080,6 +4165,10 @@ const fundDto = (r: FundRow) => ({
   own_record_at: r.own_record_at ?? null,
   // D7168: what the founder intends to raise from this fund, USD cents; null is Not recorded.
   intended_allocation_cents: r.intended_allocation_cents ?? null,
+  // D9805 (D7033-p3): when this entry moved to Passed, set once per move and cleared when it leaves
+  // (`202612051050_9805_research_fund_passed_at.sql`). Null while it is not Passed, and for an entry
+  // already Passed before the time was recorded: Not recorded, never "last edited" passed off as it.
+  passed_at: r.status === 'passed' ? (r.passed_at ?? null) : null,
   created_at: r.created_at,
   // The dossier's "Last updated" tile. Every write to the row stamps it —
   // PATCH, and a brief accepted into the note.
@@ -4212,8 +4301,9 @@ const MARKET_SECTOR_ALIASES: Record<string, string[]> = {
 };
 
 research.get('/company-directory', async (c) => {
-  // D7178: a held Founder or Advisor licence, an active Lab, or an admin; anyone else is refused (403).
-  if (!admitsCompanies(await requireAuth(c))) return refuseCompanies(c);
+  // D7178, D7824 (directory_list): a held Founder or Advisor licence, an active Lab, or an admin; anyone else is refused (403).
+  const refused = gateCompanies(c, await requireAuth(c));
+  if (refused) return refused;
   const sectorKey = String(c.req.query('sector') || '').trim().slice(0, 120).toLowerCase();
   const sectorLabel = sectorKey.replace(/-/g, ' ');
   const sectorTerms = sectorKey ? [...new Set(MARKET_SECTOR_ALIASES[sectorKey] || [sectorLabel])].filter(Boolean) : [];
@@ -4239,8 +4329,9 @@ research.get('/company-directory', async (c) => {
 // D7180: `?part=<collection>` reads one evidence collection on its own, so its
 // Retry does not re-read the company.
 research.get('/company-directory/:uid', async (c) => {
-  // D7178: the directory's rule, checked before the record is read, so a refusal never says whether it exists.
-  if (!admitsCompanies(await requireAuth(c))) return refuseCompanies(c);
+  // D7178, D7824 (profile): the directory's rule, checked before the record is read, so a refusal never says whether it exists.
+  const refused = gateCompanies(c, await requireAuth(c));
+  if (refused) return refused;
   const part = c.req.query('part');
   if (part != null && !EVIDENCE_PARTS.includes(part)) {
     return c.json({ detail: `part must be one of ${EVIDENCE_PARTS.join(', ')}`, field: 'part' }, 400);
@@ -4265,7 +4356,7 @@ const fundDirectorySource = (sources: Array<{ name: string }>) =>
 const FUND_DIRECTORY_BOUNDARY = 'Reported fund-size snapshots and discovery metadata only; no NAV, IRR, TVPI, or performance is inferred.';
 
 research.get('/fund-directory', async (c) => {
-  await requireAuth(c);
+  const user = await requireAuth(c);
   let query;
   try {
     query = parseDirectoryQuery((k) => c.req.query(k));
@@ -4274,8 +4365,11 @@ research.get('/fund-directory', async (c) => {
     throw e;
   }
   try {
-    const page = await listDirectory(c.env, query);
-    return c.json({ ...page, source: fundDirectorySource(page.sources), source_boundary: FUND_DIRECTORY_BOUNDARY });
+    // D10112: the caller's own access decision (D7826), so a company-linked organisation shows to an admitted viewer only.
+    const page = await listDirectory(c.env, query, viewerOf(user));
+    // D7824 (fund_list, Q4 A): a Funds-page account reads the page unchanged; an account the Companies rule admits and
+    // the Funds pages do not reads the fixed field list a company profile's fund list reads, and nothing else.
+    return c.json(fundListFor(user, { ...page, source: fundDirectorySource(page.sources), source_boundary: FUND_DIRECTORY_BOUNDARY }));
   } catch {
     // A failed read says so; it is never an empty directory.
     return c.json({ detail: 'Unreadable', reason: 'The fund directory could not be read' }, 503);
@@ -4283,10 +4377,10 @@ research.get('/fund-directory', async (c) => {
 });
 
 research.get('/fund-directory/:uid', async (c) => {
-  await requireAuth(c);
+  const user = await requireAuth(c);
   let fund;
   try {
-    fund = await getFund(c.env, c.req.param('uid'));
+    fund = await getFund(c.env, c.req.param('uid'), null, viewerOf(user));
   } catch {
     return c.json({ detail: 'Unreadable', reason: 'The fund could not be read' }, 503);
   }

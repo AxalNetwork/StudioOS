@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Distribution · From X</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:var(--vt)}a:hover{color:var(--ink)}
+.r{font-family:'Space Grotesk',system-ui,sans-serif;color:var(--ink);background:var(--bg);font-size:13px;line-height:1.45;box-sizing:border-box}
+.mo{font-family:'Roboto Mono',monospace;font-variant-numeric:tabular-nums}.mu{color:var(--mu)}.sm{font-size:11.5px}
+.eye{font-family:'Roboto Mono',monospace;font-size:10.5px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--mu)}
+.btn{display:inline-flex;align-items:center;gap:6px;min-height:32px;padding:0 12px;border-radius:9px;border:1px solid var(--hair2);background:var(--card);color:var(--ink);font:700 12.5px 'Space Grotesk',sans-serif;text-decoration:none;cursor:pointer;white-space:nowrap}
+.btn.p{background:#7c3aed;border-color:#7c3aed;color:#fff}.btn.t{border-color:transparent;background:transparent;color:var(--vt);padding:0 6px}.btn[aria-disabled="true"]{opacity:.55;cursor:not-allowed}
+.stt{display:inline-flex;align-items:center;gap:5px;padding:1px 8px;border-radius:999px;font-size:11px;font-weight:700;border:1px solid var(--hair);background:var(--raised);color:var(--mu);white-space:nowrap}
+.stt.ok{color:var(--pos);background:var(--posBg);border-color:var(--posE)}.stt.ps{color:var(--amT);background:transparent;border:1px dashed var(--amE)}.stt.ni{background:transparent;border:1px dotted var(--hair2)}.stt.un{color:var(--ink);background:var(--card);border:1px dashed var(--hair2)}
+.nt{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border-radius:10px;font-size:12.5px;border:1px solid var(--hair);background:var(--raised)}
+.nt.am{background:var(--amBg);border-color:var(--amE);color:var(--amT)}.nt.rd{background:var(--negBg);border-color:var(--negE);color:var(--neg)}.nt.gr{background:var(--posBg);border-color:var(--posE);color:var(--pos)}
+.mk{font-family:'Roboto Mono',monospace;font-size:10.5px;font-weight:700;color:var(--vt);border:1.5px dashed #7c3aed;border-radius:6px;padding:1px 6px;white-space:nowrap}
+.q{font-family:'Roboto Mono',monospace;font-size:10.5px;font-weight:700;color:var(--amT);background:var(--amBg);border:1.5px solid var(--amD);border-radius:6px;padding:1px 6px;white-space:nowrap}
+table{border-collapse:collapse;width:100%}th{text-align:left;font-size:11px;color:var(--mu);font-weight:700;padding:7px 10px;border-bottom:1px solid var(--hair);background:var(--raised)}td{padding:8px 10px;border-bottom:1px solid var(--hair);vertical-align:top;font-size:12.5px}
+.nav a{display:flex;align-items:center;height:32px;padding:0 10px;border-radius:9px;color:var(--ink);text-decoration:none;font-weight:600}.nav a[aria-current]{background:var(--lav);color:var(--vt);font-weight:800}
+.tb a{padding:0 9px;font-size:12.5px;white-space:nowrap}th{white-space:nowrap}
+.card{background:var(--card);border:1px solid var(--hair);border-radius:12px}.nb td{border-bottom:0}.na{color:var(--mu);font-style:italic}
+.col{display:flex;align-items:center;justify-content:space-between;padding:0 16px;height:44px;background:var(--card);border:1px solid var(--hair);border-radius:10px;font-weight:700;width:100%;font-family:inherit;font-size:13px;color:var(--ink);cursor:pointer;box-sizing:border-box}
+</style>
+</helmet>
+<div class="r" style="--bg:#f4f3f7;--card:#ffffff;--raised:#f8f7fb;--ink:#18181b;--mu:#6b6577;--hair:#ececf1;--hair2:#d6d3df;--vi:#7c3aed;--vt:#6d28d9;--lav:#f4f0fe;--lavE:#ddd2fb;--pos:#047857;--posBg:#ecfdf5;--posE:#a7f3d0;--neg:#b91c1c;--negBg:#fef2f2;--negE:#fecaca;--amT:#92400e;--amBg:#fffbeb;--amE:#fcd34d;--amD:#d97706;--skel:#ececf1;width:1440px;height:1600px;overflow:hidden;display:grid;grid-template-columns:220px minmax(0,1fr) 300px">
+<aside style="background:var(--card);border-right:1px solid var(--hair);padding:16px 12px;display:flex;flex-direction:column;gap:12px">
+<div style="display:flex;align-items:center;gap:8px;font-weight:800;font-size:14px;padding:0 6px"><span aria-hidden="true" style="width:20px;height:20px;border-radius:6px;background:#7c3aed"></span>Axal VC</div>
+<button type="button" class="btn" aria-label="Venture: [Lumen Labs]. Change venture" style="justify-content:space-between">[Lumen Labs]<span aria-hidden="true">▾</span></button>
+<nav class="nav" aria-label="Workspace" style="display:flex;flex-direction:column;gap:2px"><a href="#">Studio</a><a href="#">Spin-Out Lab</a><a href="#">Validate</a><a href="#">Build</a><a href="#">Raise</a><a href="#" aria-current="page">Grow</a><a href="#">Network</a><a href="#">Research</a></nav>
+</aside>
+<div style="display:flex;flex-direction:column;min-width:0">
+<div style="height:52px;flex:none;display:flex;align-items:center;justify-content:space-between;padding:0 28px;background:var(--card);border-bottom:1px solid var(--hair)"><div style="width:280px;height:32px;border:1px solid var(--hair2);border-radius:8px;display:flex;align-items:center;gap:8px;padding:0 10px;color:var(--mu);box-sizing:border-box"><span aria-hidden="true">⌕</span>Search StudioOS</div><span role="img" aria-label="Account: [Member A]" style="width:30px;height:30px;border-radius:50%;background:var(--lav);color:var(--vt);display:inline-flex;align-items:center;justify-content:center;font-weight:800;font-size:11px">MA</span></div>
+<main style="padding:22px 28px;display:flex;flex-direction:column;gap:14px;min-width:0">
+<nav aria-label="Breadcrumb" style="font-size:12px;display:flex;gap:6px"><a href="#">Grow</a><span aria-hidden="true">/</span><b>Distribution</b></nav>
+<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:16px"><div><h1 style="margin:0;font-size:24px;font-weight:800;letter-spacing:-.02em">Distribution</h1><p class="mu" style="margin:4px 0 0">Where [Lumen Labs]’s audience comes from, channel by channel.</p></div><button type="button" class="btn">Publish to… <span aria-hidden="true">▾</span></button></div>
+<nav class="nav tb" aria-label="Grow" style="display:flex;flex-wrap:nowrap;gap:2px;border-bottom:1px solid var(--hair);padding-bottom:8px"><a href="#">Overview</a><a href="#">Product improvement</a><a href="#" aria-current="page">Distribution</a><a href="#">Revenue and traction</a><a href="#">Team expansion</a><a href="#">Partner network</a><a href="#">Market expansion</a></nav>
+<div style="display:flex;flex-direction:column;gap:6px">
+<button type="button" class="col" aria-expanded="false">From Mercury<span class="mu" aria-hidden="true">▸</span></button>
+<button type="button" class="col" aria-expanded="false">From Beehiiv<span class="mu" aria-hidden="true">▸</span></button>
+<button type="button" class="col" aria-expanded="false">From TikTok<span class="mu" aria-hidden="true">▸</span></button>
+<button type="button" class="col" aria-expanded="false">From Facebook<span class="mu" aria-hidden="true">▸</span></button>
+</div>
+<section id="from-x" class="card" aria-labelledby="fx" style="display:flex;flex-direction:column">
+<header style="padding:14px 16px 12px;display:flex;justify-content:space-between;align-items:flex-start;gap:12px;border-bottom:1px solid var(--hair)">
+<div style="display:flex;flex-direction:column;gap:4px"><h2 id="fx" style="margin:0;font-size:16px;font-weight:800;display:flex;align-items:center;gap:8px">From X <svg aria-hidden="true" viewBox="0 0 24 24" width="14" height="14"><path d="M3 3h5l13 18h-5z" fill="currentColor"/><path d="M20 3L4 21" stroke="currentColor" stroke-width="1.6"/></svg></h2><span style="font-size:12.5px"><b>[Member A]</b>’s X serves this venture · <span class="stt ok"><span aria-hidden="true">✓</span>Connected</span></span></div>
+<div style="display:flex;align-items:center;gap:10px"><span class="mo mu sm">From X, as of [2026-12-14]</span><button type="button" class="btn">Sync from X</button></div>
+</header>
+<div style="padding:14px 16px;display:flex;align-items:center;justify-content:space-between;gap:16px;border-bottom:1px solid var(--hair)">
+<div style="display:flex;flex-direction:column;gap:2px"><span class="eye">Followers at the latest sync</span><span style="display:flex;align-items:baseline;gap:10px"><b class="mo" style="font-size:26px">[4,210]</b><span class="mo" style="font-size:12.5px;color:var(--pos)">+[38] since [2026-12-07]</span></span><span class="mo mu sm">From X, as of [2026-12-14] · one snapshot per sync day</span></div>
+<button type="button" class="btn t" aria-label="Delete the [2026-12-14] followers snapshot">Delete</button>
+</div>
+<div style="padding:12px 16px 4px"><h3 style="margin:0;font-size:13px;font-weight:800">By month · the newest six months</h3></div>
+<table>
+<thead><tr><th scope="col" style="padding-left:16px;width:150px">Month</th><th scope="col" style="width:250px">Followers at the month’s last sync</th><th scope="col">Posts that month</th><th scope="col">Impressions (sum)</th><th scope="col" style="padding-right:16px">Engagement · computed</th></tr></thead>
+<tbody>
+<tr><td style="padding-left:16px;white-space:nowrap"><b>[Dec 2026]</b> <span class="mu">· to date</span></td><td class="mo">[4,210] <span class="mu sm">· sync [2026-12-14]</span></td><td class="mo">[6]</td><td class="mo">[18,400]</td><td class="mo" style="padding-right:16px">[512]</td></tr>
+<tr class="nb"><td style="padding-left:16px"><b>[Nov 2026]</b></td><td class="mo">[4,172] <span class="mu sm">· sync [2026-11-29]</span></td><td class="mo">[11]</td><td class="mo">[31,900]</td><td class="mo" style="padding-right:16px">[884]</td></tr>
+<tr><td colspan="5" class="mu sm" style="padding:0 16px 8px;text-align:right">[2] posts had no engagement from X; the total leaves them out</td></tr>
+<tr><td style="padding-left:16px"><b>[Oct 2026]</b></td><td class="na" style="white-space:nowrap">Not recorded: no X snapshot this month</td><td class="mo">[9]</td><td class="mo">[22,050]</td><td class="mo" style="padding-right:16px">[640]</td></tr>
+<tr><td style="padding-left:16px"><b>[Sep 2026]</b></td><td class="mo">[3,980] <span class="mu sm">· sync [2026-09-30]</span></td><td class="mo">[0]</td><td class="na" colspan="2" style="padding-right:16px;white-space:nowrap">Not recorded: no post of yours this month has landed</td></tr>
+<tr><td style="padding-left:16px"><b>[Aug 2026]</b></td><td class="mo">[3,902] <span class="mu sm">· sync [2026-08-28]</span></td><td class="mo">[7]</td><td class="mo">[14,300]</td><td class="mo" style="padding-right:16px">[401]</td></tr>
+<tr><td style="padding-left:16px"><b>[Jul 2026]</b></td><td class="mo">[3,850] <span class="mu sm">· sync [2026-07-31]</span></td><td class="mo">[5]</td><td class="mo">[9,870]</td><td class="mo" style="padding-right:16px">[266]</td></tr>
+</tbody>
+</table>
+<p class="mu sm" style="margin:0;padding:6px 16px 10px">Engagement · computed: likes + reposts + replies + quotes + bookmarks. Months are computed from posts and snapshots, so a month has no Delete.</p>
+<div style="padding:6px 16px 4px;display:flex;justify-content:space-between;align-items:center"><h3 style="margin:0;font-size:13px;font-weight:800">Your posts · newest first</h3><span class="mu sm">5 of [20] shown · no post text is stored</span></div>
+<table>
+<thead><tr><th scope="col" style="padding-left:16px;width:220px">Posted</th><th scope="col">Impressions</th><th scope="col">Likes</th><th scope="col">Reposts</th><th scope="col">Replies</th><th scope="col">Quotes</th><th scope="col">Bookmarks</th><th scope="col">Engagement</th><th scope="col" style="padding-right:16px;width:56px"><span style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)">Actions</span></th></tr></thead>
+<tbody>
+<tr><td style="padding-left:16px;white-space:nowrap"><b class="mo">[2026-12-12]</b> <span class="mu" aria-hidden="true">·</span> <a href="#" style="font-size:12px" aria-label="Open the post of [2026-12-12] on X">Open on X ↗</a><div class="mo mu sm">From X, as of [2026-12-14]</div></td><td class="mo">[4,120]</td><td class="mo">[88]</td><td class="mo">[12]</td><td class="mo">[9]</td><td class="mo">[2]</td><td class="mo">[14]</td><td class="mo">[125]</td><td style="padding-right:16px"><button type="button" class="btn t" aria-label="Delete the post of [2026-12-12]">Delete</button></td></tr>
+<tr><td style="padding-left:16px;white-space:nowrap"><b class="mo">[2026-12-09]</b> <span class="mu" aria-hidden="true">·</span> <a href="#" style="font-size:12px" aria-label="Open the post of [2026-12-09] on X">Open on X ↗</a><div class="mo mu sm">From X, as of [2026-12-14]</div></td><td class="mo">[3,310]</td><td class="mo">[61]</td><td class="mo">[7]</td><td class="mo">[4]</td><td class="mo">[1]</td><td class="mo">[9]</td><td class="mo">[82]</td><td style="padding-right:16px"><button type="button" class="btn t" aria-label="Delete the post of [2026-12-09]">Delete</button></td></tr>
+<tr><td style="padding-left:16px;white-space:nowrap"><b class="mo">[2026-12-05]</b> <span class="mu" aria-hidden="true">·</span> <a href="#" style="font-size:12px" aria-label="Open the post of [2026-12-05] on X">Open on X ↗</a><div class="mo mu sm">From X, as of [2026-12-14]</div></td><td class="na" colspan="7">Not recorded: X gave no figure for this post</td><td style="padding-right:16px"><button type="button" class="btn t" aria-label="Delete the post of [2026-12-05]">Delete</button></td></tr>
+<tr class="nb"><td style="padding-left:16px;white-space:nowrap"><b class="mo">[2026-12-03]</b> <span class="mu" aria-hidden="true">·</span> <a href="#" style="font-size:12px" aria-label="Open the post of [2026-12-03] on X">Open on X ↗</a><div class="mo mu sm">From X, as of [2026-12-14]</div></td><td class="mo">[2,870]</td><td class="mo">[40]</td><td class="mo">[5]</td><td class="na sm" style="white-space:nowrap">Not recorded</td><td class="mo">[0]</td><td class="mo">[6]</td><td class="na sm" style="white-space:nowrap">Not recorded</td><td style="padding-right:16px"><button type="button" class="btn t" aria-label="Delete the post of [2026-12-03]">Delete</button></td></tr>
+<tr><td colspan="9" class="na sm" style="padding:0 16px 8px">Not recorded: X did not give every part of this post’s engagement</td></tr>
+<tr><td style="padding-left:16px;white-space:nowrap"><b class="mo">[2026-12-01]</b> <span class="mu" aria-hidden="true">·</span> <a href="#" style="font-size:12px" aria-label="Open the post of [2026-12-01] on X">Open on X ↗</a><div class="mo mu sm">From X, as of [2026-12-14]</div></td><td class="mo">[2,140]</td><td class="mo">[33]</td><td class="mo">[3]</td><td class="mo">[2]</td><td class="mo">[0]</td><td class="mo">[4]</td><td class="mo">[42]</td><td style="padding-right:16px"><button type="button" class="btn t" aria-label="Delete the post of [2026-12-01]">Delete</button></td></tr>
+</tbody>
+</table>
+<div style="padding:8px 16px;display:flex;justify-content:space-between;align-items:center;gap:12px"><button type="button" class="btn" aria-expanded="false">Show all [20]</button><span class="q">⚑ #8816 Q · a post row is its date, with Open on X built from the post id (A)</span></div>
+<p class="mu" style="margin:0;padding:4px 16px 10px;font-size:12.5px">Your own posts on X, reposts left out. An impression is not a visit to your site.</p>
+<div style="margin:0 16px 12px;border:1px solid var(--hair);border-radius:10px;padding:10px 12px;display:flex;justify-content:space-between;align-items:center;gap:12px"><span><span class="eye">Channel</span> <b>X</b> <span class="mu">· utm_source x · from Distribution’s channel records</span></span><a href="#" style="font-size:12px">Open channel</a></div>
+<div style="margin:0 16px 14px;display:flex;align-items:center;gap:8px;font-size:12.5px"><b>Publishing to X:</b><span class="stt ni"><span aria-hidden="true">○</span>Off</span><span class="mu" aria-hidden="true">·</span><a href="#">Turn on publishing…</a><span class="mo mu sm">/account/connectors/x</span></div>
+</section>
+</main>
+</div>
+<aside aria-label="Eadwyn" style="background:var(--card);border-left:1px solid var(--hair);padding:16px;display:flex;flex-direction:column;gap:14px">
+<div style="display:flex;justify-content:space-between;align-items:center"><b style="font-size:13.5px;display:flex;gap:8px;align-items:center"><span aria-hidden="true" style="display:grid;place-items:center;width:22px;height:22px;border-radius:7px;background:#7c3aed;color:#fff;font-size:11px">E</span>Eadwyn · Grow</b><button type="button" class="btn t" aria-label="Collapse Eadwyn" aria-expanded="true">›</button></div>
+<section style="display:flex;flex-direction:column;gap:6px"><span class="eye">On this page</span><p style="margin:0;font-size:12.5px">Eadwyn does not read X figures. It drafts the founder’s own posts only when asked from Publish to…, and the founder edits and sends them.</p></section>
+<section style="display:flex;flex-direction:column;gap:6px"><span class="eye">Pending proposals</span><p class="mu" style="margin:0;font-size:12.5px">None from Eadwyn.</p></section>
+<a href="#" style="font-size:12px">AI settings and usage →</a>
+</aside>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1600}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

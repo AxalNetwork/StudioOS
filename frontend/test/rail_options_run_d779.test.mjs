@@ -48,6 +48,9 @@ const writes = (body) => [...body.matchAll(/(?:INSERT INTO|UPDATE|DELETE FROM)\s
 const PART_1 = [
   'Investor · Deals · Commit|draft:ic-memo',
   'Investor · Deals · Closing|draft:closing-cover-note',
+  'Investor · Deals · Closing|closing:paper-summary', // D6866 part 4 (#6866)
+  'Investor · Deals · Closing|closing:owner-due',
+  'Investor · Deals · Closing|closing:condition-note',
   'Investor · Portfolio|draft:portfolio-read', // D6212 (#6212)
   'Investor · Portfolio · Performance|draft:performance-note', // D6212 (#6212)
   'Investor · Portfolio|draft:statement-cover-note', // D6888 (#6888)
@@ -81,13 +84,19 @@ const DRAFTS = INVESTOR_RAIL_OPTIONS.filter((o) => o.handler === 'draft').map((o
 }));
 
 test('each draft option is a zone draft band whose Accept writes no other record', () => {
-  assert.equal(DRAFTS.length, 14); // D1243 retired Pipeline's notes and D1260 retired Screening's memo; D6212 added the Overview's and Performance's notes; D6888 the statement's cover note; D6242 the LP summary and the quarterly letter
+  assert.equal(DRAFTS.length, 17); // D6866 part 4 added the closing workspace's three cards.
+  // Before them, 14: // D1243 retired Pipeline's notes and D1260 retired Screening's memo; D6212 added the Overview's and Performance's notes; D6888 the statement's cover note; D6242 the LP summary and the quarterly letter
   const accept = handler('patch', '/drafts/:uid');
   // Accept stamps the draft. A surface may name an `accept` hook that writes a
   // record first; none of the investor's does.
   assert.deepEqual([...new Set(writes(accept))], ['research_zone_drafts']);
   const surfaces = worker.slice(worker.indexOf('const DRAFT_SURFACES'), worker.indexOf('\n};', worker.indexOf('const DRAFT_SURFACES')));
-  for (const o of DRAFTS) {
+  // D6866 part 4: the closing cards are not zone drafts. Their runs, and what keeping one writes, are
+  // `closing_rail_run.ts`'s (D5918), pinned by `closing_rail_drafts_5918.test.ts`; no zone surface may shadow one.
+  const closing = DRAFTS.filter((o) => o.key.startsWith('closing:'));
+  assert.deepEqual(closing.map((o) => o.surface), ['closing/paper-summary', 'closing/owner-due', 'closing/condition-note']);
+  for (const o of closing) assert.ok(!surfaces.includes(`'${o.surface}'`), `${o.key}: a zone draft shadows the closing run`);
+  for (const o of DRAFTS.filter((d) => !closing.includes(d))) {
     assert.ok(o.surface, `${o.key}: its source is not a band`);
     const at = surfaces.indexOf(`'${o.surface}': {`);
     assert.ok(at >= 0, `${o.key}: the Worker drafts no surface ${o.surface}`);
@@ -95,12 +104,15 @@ test('each draft option is a zone draft band whose Accept writes no other record
     assert.doesNotMatch(entry, /\n\s+accept:/, `${o.key}: ${o.surface}'s Accept writes a record`);
   }
   // The run itself writes the draft and nothing else.
-  assert.deepEqual([...new Set(writes(handler('post', '/drafts')))], ['research_zone_drafts']);
+  // D9805: a Client prep run also records, beside its draft, the brief notes it read (research_zone_draft_notes,
+  // in the same batch); that snapshot is part of the draft, not a record of its own. Accept still writes only the draft.
+  assert.deepEqual([...new Set(writes(handler('post', '/drafts')))], ['research_zone_drafts', 'research_zone_draft_notes']);
 });
 
 // D6888: the statement's cover note is a card that keeps nothing (no Accept, no stored row); its run is
 // `statement_cover_note_6888.test.mjs`'s to test. Every other draft option is a band.
-const CARDS = new Set(['draft:statement-cover-note']);
+// D6866 part 4: the closing workspace's three cards are `deals_closing_drafts_6866.test.mjs`'s to test.
+const CARDS = new Set(['draft:statement-cover-note', 'closing:paper-summary', 'closing:owner-due', 'closing:condition-note']);
 
 for (const o of DRAFTS.filter((d) => !CARDS.has(d.key))) {
   test(`${o.key} (${o.page}) drafts from a stubbed run, and only Accept writes again`, () =>

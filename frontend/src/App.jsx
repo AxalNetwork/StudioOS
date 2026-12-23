@@ -1003,6 +1003,11 @@ function UserDropdown({ user, onLogout }) {
             className="flex items-center justify-between px-4 py-2 text-sm text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors" role="menuitem">
             Events {eventsCurrent ? <span className="text-[11px] font-bold text-axal-violet" data-testid="account-events-current">Current</span> : null}
           </Link>
+          {/* D7736 (#7736, RST-27): report versions a teammate named this member on. Any licence may be named, so it is for everyone. */}
+          <Link to="/research/reviews" onClick={() => setOpen(false)} aria-current={/^\/research\/reviews(\/|$)/.test(accountPath) ? 'page' : undefined}
+            className="flex items-center px-4 py-2 text-sm text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors" role="menuitem">
+            Asked to review
+          </Link>
           {/* D562 — "Learning" replaces "Articles" (the owner, epic #1157).
               Articles live inside Learning now: its Articles tab lists them,
               each opens at `/articles/:slug`, and "Write an article" there
@@ -1744,7 +1749,7 @@ function ProtectedLayout({ children, user, onLogout, viewMode, onViewModeChange,
             </SidebarSubpagesProvider>
             {!onboardingCanvas && !pitchFocused && (
             <footer className="mt-auto shrink-0 border-t border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900 px-4 md:px-6 py-4">
-              <div className="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-2 text-[11px] text-gray-400 dark:text-gray-500">
+              <div className="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-2 text-[11px] text-gray-500 dark:text-gray-400">
                 <span>
                   © Copyright {new Date().getFullYear()}, Axal VC Management LLC. Axal VC Holdings LLC. All rights reserved.
                 </span>
@@ -1768,7 +1773,10 @@ function ProtectedLayout({ children, user, onLogout, viewMode, onViewModeChange,
         <CommandPalette />
         <KeyboardShortcutsOverlay />
         <InstallPrompt />
-        <StepUpModal phoneSheet={location.pathname.startsWith('/admin/fund-admin')} />
+      </Suspense>
+      {/* #10717: its own boundary, so a slow widget above never leaves a step-up with no prompt. */}
+      <Suspense fallback={null}>
+        <StepUpModal phoneSheet={location.pathname.startsWith('/admin/fund-admin')} phoneFull={location.pathname === '/hq/network/access'} />
       </Suspense>
     </ViewAsBranchContext.Provider>
     </ViewModeProvider>

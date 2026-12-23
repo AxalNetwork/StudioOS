@@ -84,27 +84,55 @@ function getCsrfHeader(method) {
 // a `studioos:step_up_required` event carrying a `done(ok)` callback. A globally
 // mounted <StepUpModal> collects a fresh TOTP, POSTs /auth/step-up, then calls
 // done(true) so the original request is retried once. Concurrent 403s share one
-// in-flight prompt. If no modal is mounted (e.g. nothing listening), we fail
-// fast via the synchronous `ack` flag so the request never hangs.
+// in-flight prompt. The modal is lazy, so the first dispatch can land before
+// its listener mounts. A missed `ack` is retried for a short bound; only then
+// does the request fail, so a write never hangs and a late modal still opens.
 // D1287: `request(path, { noStepUp: true })` skips the prompt and throws the 403,
 // for a read that is only shown (the checkout sheet's auto-reload line).
+const STEP_UP_MOUNT_WAIT_MS = 2000;
+const STEP_UP_MOUNT_POLL_MS = 25;
 let _stepUpInFlight = null;
 function requestStepUp(ttlMinutes) {
   if (_stepUpInFlight) return _stepUpInFlight;
-  _stepUpInFlight = new Promise((resolve, reject) => {
-    if (typeof window === 'undefined') { reject(new Error('step_up_unavailable')); return; }
-    let settled = false;
-    const done = (ok) => {
-      if (settled) return;
-      settled = true;
-      _stepUpInFlight = null;
-      if (ok) resolve(); else reject(new Error('step_up_cancelled'));
-    };
-    const detail = { ttlMinutes: ttlMinutes || 15, done, ack: false };
-    window.dispatchEvent(new CustomEvent('studioos:step_up_required', { detail }));
-    if (!detail.ack) done(false); // no modal listening — surface the original 403
+  let resolvePrompt;
+  let rejectPrompt;
+  const pending = new Promise((resolve, reject) => {
+    resolvePrompt = resolve;
+    rejectPrompt = reject;
   });
-  return _stepUpInFlight;
+  // Assign before any listener can settle, so a synchronous done() clears
+  // the same slot this call stored.
+  _stepUpInFlight = pending;
+  if (typeof window === 'undefined') {
+    _stepUpInFlight = null;
+    rejectPrompt(new Error('step_up_unavailable'));
+    return pending;
+  }
+  let settled = false;
+  let timer = null;
+  const done = (ok) => {
+    if (settled) return;
+    settled = true;
+    if (timer !== null) { window.clearInterval(timer); timer = null; }
+    if (_stepUpInFlight === pending) _stepUpInFlight = null;
+    if (ok) resolvePrompt(); else rejectPrompt(new Error('step_up_cancelled'));
+  };
+  const detail = { ttlMinutes: ttlMinutes || 15, done, ack: false };
+  const ask = () => {
+    if (settled || detail.ack) return detail.ack;
+    detail.ack = false;
+    window.dispatchEvent(new CustomEvent('studioos:step_up_required', { detail }));
+    return detail.ack;
+  };
+  if (ask()) return pending;
+  let waited = 0;
+  timer = window.setInterval(() => {
+    if (settled) { window.clearInterval(timer); timer = null; return; }
+    waited += STEP_UP_MOUNT_POLL_MS;
+    if (ask()) { window.clearInterval(timer); timer = null; return; }
+    if (waited >= STEP_UP_MOUNT_WAIT_MS) done(false);
+  }, STEP_UP_MOUNT_POLL_MS);
+  return pending;
 }
 
 // Task #8 — the catch-all 404 page marks itself as a no-auth-redirect surface
@@ -749,6 +777,7 @@ export async function request(path, options = {}, rateLimitRetried = false) {
       const msg = refusal.message || res.statusText || 'Request failed';
       const e = new Error(msg);
       e.status = res.status;
+      if (err?.code === 'step_up_required' && options.__steppedUp) e.stepUpRetried = true;
       if (refusal.code) e.code = refusal.code;
       announceInvestorPreviewRefusal(res.status, refusal.code);
       e.data = detailObj || errorObj || err || null;
@@ -1627,7 +1656,8 @@ export const api = {
   // `{ matches, note?, k_min }`; cells with n<5 are suppressed server-side.
   miFitFounder: (projectId) => request(`/market-intel/fit/founder/${projectId}`),
 
-  // Task #26 — the financial model's export. D1180 (#3107): the builder page
+  // Task #26 — the financial model's export, as CSV at export.csv (D10554;
+  // the method keeps its Xlsx name for its callers). D1180 (#3107): the builder page
   // is retired; Use of funds › Runway › Forecast reads and saves the same
   // store through `api/useOfFunds.js` and keeps this export.
   // Returns a promise so callers can await it and surface real errors in
@@ -1636,7 +1666,7 @@ export const api = {
   // financial model saved yet", etc.) behind a generic "Export failed".
   downloadFinancialModelXlsx: async (projectId) => {
     const token = localStorage.getItem('token');
-    const res = await fetch(`/api/financials/${projectId}/export.xlsx`, {
+    const res = await fetch(`/api/financials/${projectId}/export.csv`, {
       // T6 — credentials:'include' so the cookie auth path also works for
       // users who no longer have a Bearer token in localStorage.
       credentials: 'include',
@@ -1646,7 +1676,7 @@ export const api = {
     // fallback — `refusalError` reads the rest through D258's one definition.
     if (!res.ok) throw await refusalError(res, 'Export failed');
     const blob = await res.blob();
-    const filename = (res.headers.get('Content-Disposition') || '').match(/filename="?([^"]+)"?/)?.[1] || 'financials.xlsx';
+    const filename = (res.headers.get('Content-Disposition') || '').match(/filename="?([^"]+)"?/)?.[1] || 'financials.csv';
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
@@ -1703,16 +1733,19 @@ export const api = {
   // A plain `<a href>` cannot do this: the API authenticates on the
   // Authorization header and a link click sets no headers, which is the same
   // reason `downloadDataRoom` fetches the blob rather than linking to it.
-  _downloadCsv: async (path, fallbackName) => {
+  // `signal` (optional) aborts the fetch; a caller that has moved on gets no file saved behind its back.
+  _downloadCsv: async (path, fallbackName, { signal } = {}) => {
     const token = localStorage.getItem('token');
     const res = await fetch(`/api${path}`, {
       credentials: 'include',
       headers: token ? { Authorization: `Bearer ${token}` } : {},
+      ...(signal ? { signal } : {}),
     });
     // The worker answers a refusal as JSON, so a 403 reads as its sentence
     // rather than as a downloaded file containing the word.
     if (!res.ok) throw await refusalError(res, 'Export failed');
     const blob = await res.blob();
+    if (signal?.aborted) throw new DOMException('The download was cancelled.', 'AbortError');
     const filename = (res.headers.get('Content-Disposition') || '')
       .match(/filename="?([^"]+)"?/)?.[1] || fallbackName;
     const url = URL.createObjectURL(blob);
@@ -5193,6 +5226,7 @@ export const api = {
     const qs = new URLSearchParams();
     if (opts.limit) qs.set('limit', opts.limit);
     if (opts.onlyUnread) qs.set('only_unread', '1');
+    if (opts.before) qs.set('before', opts.before);
     const q = qs.toString();
     return request(`/notifications${q ? `?${q}` : ''}`);
   },
@@ -6069,7 +6103,8 @@ export const events = {
 export const eventsPublic = {
   // D1032: `format` (virtual, in_person, hybrid) and `price` (free, paid); the reply carries an exact `total`.
   // #5868 (D3724 gap 5): `topic`, one of the Worker's `EVENT_TOPICS` (D1487).
-  list: ({ limit = 20, offset = 0, type, from, to, q, past, format, price, topic } = {}) => {
+  // D10480 (#10480): `tz`, the IANA zone a date-only `from`/`to` is read in (the Worker defaults to UTC).
+  list: ({ limit = 20, offset = 0, type, from, to, tz, q, past, format, price, topic } = {}) => {
     const qs = new URLSearchParams();
     qs.set('limit', String(limit));
     qs.set('offset', String(offset));
@@ -6079,6 +6114,7 @@ export const eventsPublic = {
     if (topic) qs.set('topic', topic);
     if (from) qs.set('from', from);
     if (to) qs.set('to', to);
+    if (tz) qs.set('tz', tz);
     if (q) qs.set('q', q);
     if (past) qs.set('past', '1');
     return request(`/public/events?${qs.toString()}`);

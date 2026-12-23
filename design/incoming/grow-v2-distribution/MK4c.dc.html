@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Real-size previews</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+.r{font-family:'Space Grotesk',system-ui,sans-serif;color:var(--ink);background:var(--bg);font-size:13px;line-height:1.45;box-sizing:border-box}.r *{box-sizing:border-box}
+.mo{font-family:'Roboto Mono',monospace;font-variant-numeric:tabular-nums}.cap{font:700 11px 'Roboto Mono',monospace;color:var(--mu)}.mu{color:var(--mu)}
+.pv{background:#fff;border:1px solid var(--hair2);border-radius:10px;padding:12px;display:flex;flex-direction:column;gap:8px;flex:none}
+.au{display:flex;gap:8px;align-items:center}.au span{width:36px;height:36px;border-radius:50%;background:var(--lav)}
+.img{border-radius:6px;background:var(--raised);border:1px dashed var(--hair2);display:flex;align-items:center;justify-content:center;color:var(--mu);font-size:12px}
+.pn{display:flex;flex-direction:column;gap:8px}
+</style>
+</helmet>
+<div class="r" style="--bg:#f4f3f7;--raised:#f8f7fb;--ink:#18181b;--mu:#6b6577;--hair:#ececf1;--hair2:#d6d3df;--lav:#f4f0fe;width:1440px;height:1300px;overflow:hidden;padding:40px;display:flex;flex-direction:column;gap:28px">
+<p style="margin:0;font-size:14px;font-weight:700">Previews only. Publish to… offers only the places that are connected; you press Send.</p>
+<div style="display:flex;gap:32px;align-items:flex-start">
+<div class="pn"><span class="cap">LinkedIn · 552 px</span><div class="pv" style="width:552px"><div class="au"><span aria-hidden="true"></span><div><b>[Founder A]</b><div class="mu" style="font-size:11.5px">Founder, [Venture A] · now</div></div></div><p style="margin:0">[Most ops teams lose a day a week to manual dispatch. We cut that to an hour. Book a 20-minute demo.]</p><div class="img" style="height:289px">Image · 1200 × 627</div></div></div>
+<div class="pn"><span class="cap">X · 598 px</span><div class="pv" style="width:598px"><div class="au"><span aria-hidden="true"></span><div><b>[Venture A]</b> <span class="mu">@[venture_a]</span></div></div><p style="margin:0">[A day a week back for your dispatch team. Here is how [Customer A] did it, in four steps.]</p><span class="mo mu" style="font-size:11px">[132] / 280 characters</span><div class="img" style="height:336px">Image · 16:9</div></div></div>
+</div>
+<div style="display:flex;gap:32px;align-items:flex-start">
+<div class="pn"><span class="cap">Instagram · 468 px</span><div class="pv" style="width:468px;padding:0;overflow:hidden"><div class="au" style="padding:10px"><span aria-hidden="true" style="width:28px;height:28px"></span><b>[venture_a]</b></div><div class="img" style="height:468px;border-radius:0;border-left:0;border-right:0">Image · 1:1</div><p style="margin:0;padding:10px">[Dispatch in an hour, not a day.]</p></div></div>
+<div class="pn"><span class="cap">Facebook · 500 px</span><div class="pv" style="width:500px"><div class="au"><span aria-hidden="true"></span><div><b>[Venture A]</b><div class="mu" style="font-size:11.5px">now</div></div></div><p style="margin:0">[Most ops teams lose a day a week to manual dispatch.]</p><div class="img" style="height:262px">Image · 1.91:1</div></div></div>
+<div class="pn"><span class="cap">YouTube Shorts · 315 px · 9:16</span><div class="pv" style="width:315px;height:560px;padding:0;overflow:hidden;position:relative;background:#18181b"><div class="img" style="position:absolute;inset:0;border:0;border-radius:0;background:#27272a;color:#d4d4d8">Video · 9:16</div><p style="position:absolute;left:12px;right:12px;bottom:12px;margin:0;color:#fff;font-weight:700">[A day a week back]</p></div></div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1300}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

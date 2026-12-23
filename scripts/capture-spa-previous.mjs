@@ -6,15 +6,21 @@
  * generations on both hosts (#3590).
  *
  * Keep build identities outside Vite's emptied docs/, without gating rollout.
+ *
+ * D10484 (#10484): the previous tree may come from the cache, the durable
+ * store or the live hosts; SPA_RETENTION_SOURCE (`restored`, `rebuilt` or
+ * `absent`, from restore-spa-retention.mjs) counts as restored too.
  */
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { entriesFromLedger, entryRefsFromHtml } from './lib/spaChunks.mjs';
 
 const output = process.argv[2];
+const restored = Boolean(process.env.SMOKE_CACHE_RESTORED)
+  || ['restored', 'rebuilt'].includes(process.env.SPA_RETENTION_SOURCE ?? '');
 try {
   if (!output) throw new Error('An output manifest path is required');
-  const manifest = process.env.SMOKE_CACHE_RESTORED
+  const manifest = restored
     ? entriesFromLedger({
       ledger: JSON.parse(readFileSync('docs/.asset-retention.json', 'utf8')),
       generation: process.argv.includes('--previous-generation') ? 1 : 0,

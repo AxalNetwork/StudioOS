@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Accessibility and data contracts</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:var(--vt)}a:hover{color:var(--ink)}
+.r{font-family:'Space Grotesk',system-ui,sans-serif;color:var(--ink);background:var(--bg);font-size:13px;line-height:1.45;box-sizing:border-box;-webkit-font-smoothing:antialiased}.r *{box-sizing:border-box}.r h1,.r h2,.r h3,.r p,.r dl,.r dd{margin:0}.r :focus-visible,.r .fv{outline:2px solid var(--vi);outline-offset:2px}
+.mo{font-family:'Roboto Mono',ui-monospace,monospace;font-variant-numeric:tabular-nums}.mu{color:var(--mu)}.eye{font:700 10px 'Roboto Mono',ui-monospace,monospace;letter-spacing:.07em;text-transform:uppercase;color:var(--mu)}.bs{font-weight:700}.nw{white-space:nowrap}.l1{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:32px;padding:0 13px;border-radius:9px;border:1px solid var(--hair2);background:var(--card);color:var(--ink);font:700 12.5px 'Space Grotesk',system-ui,sans-serif;text-decoration:none;white-space:nowrap;cursor:pointer}.btn.p{background:#7c3aed;border-color:#7c3aed;color:#fff}.btn[aria-disabled="true"]{color:var(--mu);background:var(--raised);border-color:var(--hair);cursor:not-allowed}
+.tg{display:inline-flex;align-items:center;gap:5px;padding:1px 8px;border-radius:999px;font:700 11px 'Space Grotesk',system-ui,sans-serif;line-height:1.6;border:1px solid var(--hair2);background:var(--card);color:var(--ink);white-space:nowrap}button.tg{min-height:28px;cursor:pointer}.tg[aria-disabled="true"]{color:var(--mu);background:var(--raised);border:1px solid var(--hair);cursor:not-allowed}button.tg[aria-pressed="true"]{border:1.5px solid currentColor}button.tg[aria-pressed="false"]{background:transparent;color:var(--mu);border:1.5px solid var(--hair2)}.k-t{background:var(--card);border:1px solid var(--hair2)}.k-c{color:var(--vt);background:var(--lav);border-color:var(--lavE)}.k-r{color:var(--amT);background:var(--amBg);border-color:var(--amE)}.k-v{color:var(--pos);background:var(--posBg);border-color:var(--posE)}.k-l{border:3px double var(--mu);padding:0 7px}.k-p{background:var(--raised)}
+.st{display:inline-flex;align-items:center;gap:5px;padding:1px 8px 1px 6px;border-radius:999px;font:700 11px 'Space Grotesk',system-ui,sans-serif;line-height:1.6;white-space:nowrap;border:1px solid var(--hair2);background:var(--raised);color:var(--mu)}.st-nr{background:transparent;border:1.5px dotted var(--hair2)}.st-un{color:var(--ink);background:var(--card);border:1.5px dashed var(--hair2)}.st-un svg{color:var(--neg)}.st-rf{color:var(--ink);border-color:var(--ink)}.st-stale{color:var(--amT);background:transparent;border:1.5px solid var(--amE)}
+.cur{display:inline-flex;align-items:center;padding:0 5px;border:1px solid var(--hair2);border-radius:5px;font:700 10px 'Roboto Mono',ui-monospace,monospace;letter-spacing:.05em;color:var(--mu);line-height:1.6}.amt{font:700 14px 'Roboto Mono',ui-monospace,monospace;letter-spacing:-.01em;white-space:nowrap}.no{color:var(--neg);font-weight:800;white-space:nowrap}.yes{color:var(--pos);font-weight:800;white-space:nowrap}
+.nt{display:flex;gap:10px;align-items:flex-start;padding:11px 13px;border-radius:10px;font-size:12.5px;line-height:1.5;border:1px solid var(--hair);background:var(--raised)}.nt .ic{display:grid;place-items:center;width:18px;height:18px;border-radius:999px;flex:none;font:800 11px 'Space Grotesk',system-ui,sans-serif;background:var(--mu);color:var(--card);margin-top:1px}.nt.a{background:var(--amBg);border-color:var(--amE)}.nt.a .ic{background:var(--amT)}.nt.rd{background:var(--negBg);border-color:var(--negE)}.nt.rd .ic{background:var(--neg)}
+.eng,.own{display:inline-flex;align-items:center;gap:4px;font:700 10.5px 'Roboto Mono',ui-monospace,monospace;border-radius:6px;padding:1px 6px;white-space:nowrap}.eng{color:var(--vt);background:var(--lav);border:1px dashed #a78bfa}.own{color:var(--amT);background:var(--amBg);border:1px dashed var(--amD)}.card{background:var(--card);border:1px solid var(--hair);border-radius:12px}
+.tbl{border-collapse:collapse;width:100%}.tbl th{text-align:left;font:700 10px 'Roboto Mono',ui-monospace,monospace;letter-spacing:.07em;text-transform:uppercase;color:var(--mu);padding:6px 8px;border-bottom:1px solid var(--hair)}.tbl td{padding:9px 8px;border-bottom:1px solid var(--hair);font-size:12.5px;vertical-align:middle}.tbl tr:last-child td{border-bottom:0}
+.live{border:1.5px solid var(--hair2);border-radius:8px;padding:8px 10px;font-size:12.5px;display:flex;flex-direction:column;gap:2px}.lst{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:5px;font-size:12.5px}
+</style>
+</helmet>
+<div class="r" style="--bg:#f4f3f7;--card:#ffffff;--raised:#f8f7fb;--ink:#18181b;--mu:#625d6b;--hair:#ececf1;--hair2:#d6d3df;--vi:#7c3aed;--vt:#6d28d9;--lav:#f4f0fe;--lavE:#ddd2fb;--pos:#047857;--posBg:#ecfdf5;--posE:#a7f3d0;--neg:#b91c1c;--negBg:#fef2f2;--negE:#fecaca;--amT:#92400e;--amBg:#fffbeb;--amE:#fcd34d;--amD:#d97706;--skel:#ececf1;--dim:rgba(24,24,27,.42);--shd:rgba(24,24,27,.14);width:1240px;height:940px;overflow:hidden;padding:36px;display:flex;flex-direction:column;gap:16px"><h1 style="font-size:22px;font-weight:800;letter-spacing:-.01em">Timeline · focus, keyboard, screen reader and data</h1><div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px">
+<section class="card" style="padding:16px 18px;display:flex;flex-direction:column;gap:10px;min-width:0" aria-labelledby="f1"><h2 id="f1" style="font-size:15px;font-weight:800">Focus order · 1440</h2>
+<ol class="lst">
+<li>Sidebar, search and account, as on every page.</li>
+<li>Add to research project, Compare in project, Save to shortlist.</li>
+<li>The profile tabs; Timeline is selected.</li>
+<li>The kind filters, each a toggle. Verified receipts takes focus, is unavailable and says why.</li>
+<li>Each event’s source link, oldest first.</li>
+<li>“Why these totals cannot be combined”.</li>
+<li>In the sheet: Close, then Back to the timeline. The page behind is inert. Closing returns focus to the button that opened it.</li></ol><div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;border-top:1px solid var(--hair);padding-top:10px"><span class="btn fv" aria-hidden="true">Why these totals cannot be combined</span><span class="mu" style="font-size:12px">Focus ring: 2 px violet, 2 px from the edge, in both themes.</span></div></section>
+<section class="card" style="padding:16px 18px;display:flex;flex-direction:column;gap:10px;min-width:0" aria-labelledby="f2"><h2 id="f2" style="font-size:15px;font-weight:800">Keyboard</h2>
+<ul class="lst">
+<li>Left and Right move between the profile tabs; Home and End go to the first and the last.</li>
+<li>Space or Enter toggles a kind filter.</li>
+<li>Escape closes the sheet. Tab stays inside the sheet while it is open.</li>
+<li>Every event is reachable without a pointer; nothing needs hover.</li>
+<li>At 390 px each event card is one link that opens its sheet, and the sheet’s heading takes focus.</li></ul></section>
+<section class="card" style="padding:16px 18px;display:flex;flex-direction:column;gap:10px;min-width:0" aria-labelledby="f3"><h2 id="f3" style="font-size:15px;font-weight:800">Screen reader</h2>
+<ul class="lst">
+<li>Each event reads its kind, amount, currency, cumulative label, date basis and date, then source and confidence.</li>
+<li>A kind is a word and a glyph, never colour alone, in light and in dark.</li></ul><div class="live"><span class="mo mu" style="font-size:10.5px">One event, as read</span><span>“Close, [€140m] EUR, second close, cumulative to date. Effective [30 Jun 2025], announced [2 Jul 2025]. Source [Manager letter], confidence medium.”</span></div><div class="live"><span class="mo mu" style="font-size:10.5px">aria-live=polite · after a filter</span><span>Showing [4] of [5] events. Linked vehicles hidden.</span></div><div class="live"><span class="mo mu" style="font-size:10.5px">role=alert · Unreadable</span><span>The timeline could not be read. That is not a sign there are no events.</span></div></section></div>
+<section class="card" style="padding:16px 18px;display:flex;flex-direction:column;gap:10px;min-width:0" aria-labelledby="f4"><h2 id="f4" style="font-size:15px;font-weight:800">Missing data contracts</h2>
+<table class="tbl"><thead>
+<tr><th scope="col" style="width:130px">Board</th><th scope="col">Needs from the Worker</th><th scope="col" style="width:170px">Status</th></tr></thead><tbody>
+<tr><td class="nw">RFT-01, RFT-06</td><td>Dated event projection per fund: kind, amount, currency, cumulative basis, effective, announced and observed dates, vehicle, feeder or related vehicle, amendment, source and confidence.</td><td class="nw"><span class="eng">◇ #10625</span></td></tr>
+<tr><td class="nw">RFT-01, RFT-02</td><td>The applicable total per vehicle and currency, computed by the Worker, never summed in the browser.</td><td class="nw"><span class="eng">◇ #10625</span></td></tr>
+<tr><td class="nw">RFT-03</td><td>Event versions with supersession and reason; linked-vehicle and feeder relations with who linked them and when.</td><td class="nw"><span class="eng">◇ #10625 · #10623</span></td></tr>
+<tr><td class="nw">RFT-03</td><td>Reimport match report: matched, reordered, duplicates created, history lost.</td><td class="nw"><span class="eng">◇ #10625</span></td></tr>
+<tr><td class="nw">RFT-03, RFT-05</td><td>Withdrawal of an observation, and a notice on each earlier permitted version.</td><td class="nw"><span class="eng">◇ #10625 · #10614</span></td></tr>
+<tr><td class="nw">RFT-04</td><td>Receipts from the fund’s ledger, scoped to the LP they belong to and to the manager; never returned to anyone else, not even as a count.</td><td class="nw"><span class="eng">◇ coordinate #10462</span></td></tr>
+<tr><td class="nw">RFT-04</td><td>An investor reading /research/funds/:uid. The route admits admins and founders today.</td><td class="nw"><span class="eng">◇ route access</span></td></tr>
+<tr><td class="nw">RFT-05</td><td>Last source read date and a pending-import flag, for Stale; a failed read returned as an error, never as an empty list.</td><td class="nw"><span class="eng">◇ #10625</span></td></tr></tbody></table></section></div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1240,"height":940}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

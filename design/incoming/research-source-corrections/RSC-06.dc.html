@@ -1,0 +1,228 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Source corrections · dark</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:var(--vt)}a:hover{color:var(--ink)}
+.r{font-family:'Space Grotesk',system-ui,sans-serif;color:var(--ink);background:var(--bg);font-size:13px;line-height:1.45;box-sizing:border-box}.r *{box-sizing:border-box}.r :focus-visible{outline:2px solid var(--vi);outline-offset:2px}.mo{font-family:'Roboto Mono',monospace;font-variant-numeric:tabular-nums}.mu{color:var(--mu)}
+.eye{margin:0;font-family:'Roboto Mono',monospace;font-size:10.5px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--mu)}.cap{font-family:'Roboto Mono',monospace;font-size:11px;font-weight:700;color:var(--mu)}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:32px;padding:0 13px;border-radius:9px;border:1px solid var(--hair2);background:var(--card);color:var(--ink);font:700 12.5px 'Space Grotesk',sans-serif;text-decoration:none;cursor:pointer;white-space:nowrap}.btn:hover{color:var(--ink)}.btn.p{background:#7c3aed;border-color:#7c3aed;color:#fff}.btn.p:hover{color:#fff}.btn[aria-disabled="true"]{background:var(--raised);border:1px dashed var(--hair2);color:var(--mu);cursor:not-allowed}
+.ph .btn{display:flex;width:100%;min-height:44px;border-radius:10px;font-size:13.5px}
+.tg{display:inline-flex;align-items:center;gap:5px;padding:1px 8px 1px 6px;border-radius:999px;font-size:11px;font-weight:700;line-height:1.6;border:1px solid;white-space:nowrap;flex:none}
+.tg.af{color:var(--amT);background:var(--amBg);border-color:var(--amE)}.tg.ok{color:var(--pos);background:var(--posBg);border-color:var(--posE)}.tg.rf{color:var(--ink);background:var(--raised);border-color:var(--ink)}.tg.nr{color:var(--mu);background:transparent;border:1.5px dotted var(--mu)}.tg.pe{color:var(--vt);background:var(--lav);border-color:var(--lavE)}.tg.uc{color:var(--mu);background:transparent;border:1.5px dashed var(--mu);font-style:italic}.tg.un{color:var(--ink);background:var(--card);border:1.5px dashed var(--mu)}.tg.bad{color:var(--neg);background:var(--negBg);border-color:var(--negE)}.tg.st{color:var(--amT);background:transparent;border:1.5px dashed var(--amD)}
+.nt{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border-radius:10px;font-size:12.5px;border:1px solid var(--hair);background:var(--raised)}.nt .ic{width:20px;height:20px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-weight:800;font-size:11px;flex:none;border:1.5px solid currentColor}.nt.am{background:var(--amBg);border-color:var(--amE);color:var(--amT)}
+.mk{font-family:'Roboto Mono',monospace;font-size:10.5px;font-weight:700;color:var(--vt);border:1.5px dashed var(--vi);border-radius:6px;padding:1px 6px;white-space:nowrap}.card{background:var(--card);border:1px solid var(--hair);border-radius:12px}
+.ib{display:inline-flex;align-items:center;justify-content:center;width:34px;height:34px;flex:none;border-radius:9px;border:1px solid var(--hair);background:var(--card);color:var(--ink);padding:0;font:800 13px 'Space Grotesk',sans-serif}.ph .ib{width:44px;height:44px;border:0;background:transparent;font-size:17px;border-radius:10px}
+.ph{width:390px;height:844px;flex:none;border-radius:28px;border:1px solid var(--hair2);background:var(--bg);overflow:hidden;display:flex;flex-direction:column}.top{height:52px;flex:none;display:flex;align-items:center;justify-content:space-between;gap:4px;padding:0 4px;background:var(--card);border-bottom:1px solid var(--hair)}
+.bd{padding:14px 16px;display:flex;flex-direction:column;gap:10px;flex:1;min-height:0}.ft{padding:12px 16px 16px;border-top:1px solid var(--hair);background:var(--card);display:flex;flex-direction:column;gap:8px}
+.rc{background:var(--card);border:1px solid var(--hair);border-radius:12px;padding:10px 12px;display:flex;flex-direction:column;gap:4px}.li{display:flex;justify-content:space-between;gap:10px;align-items:center}
+.row{display:flex;justify-content:space-between;align-items:center;gap:10px;min-height:52px;padding:7px 12px;background:var(--card);border:1px solid var(--hair);border-radius:12px;color:var(--ink);text-decoration:none}
+.cite{display:inline-flex;align-items:center;min-height:17px;padding:0 5px;border-radius:5px;background:var(--lav);color:var(--vt);border:1px solid var(--lavE);font:700 10.5px 'Roboto Mono',monospace;text-decoration:none;vertical-align:1px}
+.pass{margin:0;padding:6px 9px;border:1px solid var(--hair);border-radius:8px;background:var(--card);font-size:11.5px;line-height:1.5}mark{background:var(--lav);color:var(--ink);border-radius:3px;padding:0 2px}.sec{margin:2px 0 0;font-size:14px;font-weight:800}
+label{font-size:12.5px;font-weight:700}select,textarea{width:100%;min-height:44px;font:15px 'Space Grotesk',sans-serif;border:1px solid var(--hair2);border-radius:10px;padding:10px 12px;background:var(--card);color:var(--ink)}
+dl{margin:0;display:grid;grid-template-columns:110px minmax(0,1fr);gap:7px 12px;font-size:12.5px}dt{color:var(--mu)}dd{margin:0;font-weight:600}
+.nav a{display:flex;align-items:center;min-height:34px;padding:0 10px;border-radius:9px;color:var(--ink);text-decoration:none;font-weight:600}.nav a[aria-current]{background:var(--lav);color:var(--vt);font-weight:800}.vs{display:flex;justify-content:space-between;align-items:center;width:100%;min-height:36px;padding:0 11px;border:1px solid var(--hair);border-radius:8px;background:var(--card);color:var(--ink);font:600 12.5px 'Space Grotesk',sans-serif}.tabs a{padding:9px 2px;color:var(--mu);text-decoration:none;font-weight:600;border-bottom:2px solid transparent}.tabs a[aria-current]{color:var(--ink);font-weight:800;border-color:#a78bfa}.cite.on{background:#7c3aed;border-color:#7c3aed;color:#fff}.sr{position:absolute;width:1px;height:1px;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}input::placeholder,textarea::placeholder{color:var(--mu);opacity:1}
+</style>
+</helmet>
+<div class="r" style="--bg:#0b1220;--card:#111827;--raised:#1f2937;--ink:#e5e7eb;--mu:#9ca3af;--hair:#374151;--hair2:#4b5563;--vi:#a78bfa;--vt:#c4b5fd;--lav:rgba(167,139,250,.12);--lavE:rgba(167,139,250,.4);--pos:#34d399;--posBg:rgba(52,211,153,.1);--posE:rgba(52,211,153,.4);--neg:#f87171;--negBg:rgba(248,113,113,.1);--negE:rgba(248,113,113,.45);--amT:#fcd34d;--amBg:rgba(245,158,11,.1);--amE:rgba(245,158,11,.45);--amD:#f59e0b;width:1760px;height:2680px;overflow:hidden;padding:40px;display:flex;flex-direction:column;gap:40px">
+
+<div style="display:flex;gap:40px;align-items:flex-start">
+<div style="display:flex;flex-direction:column;gap:10px;width:1440px;flex:none"><span class="cap">RSC-01 · Ask answer with citation 1 open · founder shell · 1440 × 900 · a dark theme proof; the linked flows are RSC-01 to RSC-02 and RSC-05</span>
+<div style="width:1440px;height:900px;overflow:hidden;display:grid;grid-template-columns:196px minmax(0,1fr) 44px;background:var(--bg);border:1px solid var(--hair2);border-radius:14px">
+<aside style="background:var(--card);border-right:1px solid var(--hair);padding:14px 12px;display:flex;flex-direction:column;gap:12px">
+<div style="display:flex;align-items:center;gap:8px;font-weight:800;font-size:14px;padding:4px 6px"><span aria-hidden="true" style="width:20px;height:20px;border-radius:6px;background:#7c3aed;flex:none"></span>Axal VC</div>
+<button type="button" class="vs" aria-label="Venture: [Venture A]. Switch venture"><span>[Venture A]</span><span aria-hidden="true">▾</span></button>
+<nav class="nav" aria-label="Main" style="display:flex;flex-direction:column;gap:2px"><a href="#">Studio</a><a href="#">Spin-Out Lab</a><a href="#">Validate</a><a href="#">Build</a><a href="#">Raise</a><a href="#">Grow</a><a href="#">Network</a><a href="#" aria-current="page">Research</a></nav>
+</aside>
+<div style="display:flex;flex-direction:column;min-width:0">
+<header style="height:52px;flex:none;display:flex;align-items:center;justify-content:space-between;padding:0 30px;background:var(--card);border-bottom:1px solid var(--hair)">
+<div style="width:280px;min-height:32px;border:1px solid var(--hair2);border-radius:8px;display:flex;align-items:center;gap:8px;padding:0 10px;color:var(--mu);background:var(--card)"><span aria-hidden="true">⌕</span><label class="sr" for="kq">Search StudioOS</label><input id="kq" type="search" placeholder="Search StudioOS" style="flex:1;min-width:0;border:0;padding:0;background:transparent;color:var(--ink);font:13px 'Space Grotesk',sans-serif;outline-offset:4px"></div>
+<div style="display:flex;align-items:center;gap:12px"><button type="button" class="ib" aria-label="Notifications"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"></path><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"></path></svg></button><span role="img" aria-label="Account: [Founder A]" style="width:30px;height:30px;border-radius:50%;background:var(--lav);color:var(--vt);display:inline-flex;align-items:center;justify-content:center;font:700 10px 'Roboto Mono',monospace">FA</span></div>
+</header>
+<main style="padding:18px 30px 24px;display:flex;flex-direction:column;gap:14px;min-width:0">
+<nav class="tabs" aria-label="Research" style="display:flex;gap:22px;border-bottom:1px solid var(--hair);font-size:13px"><a href="#">Overview</a><a href="#">My Research</a><a href="#">Markets</a><a href="#">Companies</a><a href="#">Funds</a><a href="#">Library</a><a href="#" aria-current="page">Ask</a></nav>
+<div style="display:flex;flex-direction:column;gap:4px"><h1 style="margin:0;font-size:24px;font-weight:800;letter-spacing:-.02em;line-height:1.2">Ask Eadwyn</h1><p class="mu" style="margin:0;font-size:13px">Ask questions grounded in your research evidence.</p></div>
+<div style="display:grid;grid-template-columns:minmax(0,1fr) 470px;gap:18px;align-items:start">
+<section class="card" aria-labelledby="kq1" style="padding:16px 18px;display:flex;flex-direction:column;gap:12px">
+<span class="eye">Answer · asked [date]</span>
+<h2 id="kq1" style="margin:0;font-size:18px;font-weight:800;letter-spacing:-.01em;line-height:1.3">Which funds in my shortlist returned capital in their last reported period?</h2>
+<div class="nt am" role="status"><span class="ic" aria-hidden="true">!</span><div><b>A source this answer cites was corrected on [date].</b> One conclusion relied on the corrected fact. The answer as given is kept; the change is shown beside it.</div></div>
+<p style="margin:0;font-size:13.5px;line-height:1.65">[Fund A] reported distributions of [$4.1m] for the period <a href="#kcite1" class="cite on" aria-current="true" aria-label="Citation 1, corrected, open">1 · corrected</a>, and [Fund B] reported [$1.2m] <a href="#" class="cite" aria-label="Citation 2">2</a>. [Fund C] reported none <a href="#" class="cite" aria-label="Citation 3">3</a>.</p>
+<h3 style="margin:2px 0 0;font-size:13.5px;font-weight:800">Conclusions in this answer</h3>
+<ol style="margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:8px">
+<li style="border:1px solid var(--amE);background:var(--amBg);border-radius:10px;padding:10px 12px;display:flex;justify-content:space-between;gap:12px;align-items:flex-start"><div style="display:flex;flex-direction:column;gap:2px"><b>[Fund A] returned more capital than [Fund B].</b><span class="mu" style="font-size:12px">Relied on citation 1, issued version. The corrected figure no longer supports it.</span></div><span class="tg af"><span aria-hidden="true">▲</span>Affected</span></li>
+<li style="border:1px solid var(--hair);border-radius:10px;padding:10px 12px;display:flex;justify-content:space-between;gap:12px;align-items:flex-start"><div style="display:flex;flex-direction:column;gap:2px"><b>[Fund B] returned capital in the period.</b><span class="mu" style="font-size:12px">Relied on citation 2 only, which did not change.</span></div><span class="tg ok"><span aria-hidden="true">✓</span>Intact</span></li>
+<li style="border:1px solid var(--hair);border-radius:10px;padding:10px 12px;display:flex;justify-content:space-between;gap:12px;align-items:flex-start"><div style="display:flex;flex-direction:column;gap:2px"><b>[Fund C] made no distribution.</b><span class="mu" style="font-size:12px">Supported by independent evidence (citation 3 and a second filing), so the correction does not touch it.</span></div><span class="tg ok"><span aria-hidden="true">✓</span>Intact · independent</span></li>
+</ol>
+<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;padding-top:12px;border-top:1px solid var(--hair)"><button type="button" class="btn p">Ask again with the corrected source</button><a href="#dc1" class="btn">Open the saved report</a><span class="mu" style="font-size:12px">Ask again fills the question; nothing runs until you press Ask.</span></div>
+</section>
+<aside id="kcite1" class="card" aria-labelledby="kct" style="padding:16px 18px;display:flex;flex-direction:column;gap:12px;box-shadow:0 10px 40px rgba(0,0,0,.45)">
+<div style="display:flex;justify-content:space-between;gap:10px;align-items:flex-start"><div style="display:flex;flex-direction:column;gap:3px"><span class="eye">Citation 1 · cited [date]</span><h2 id="kct" style="margin:0;font-size:15px;font-weight:800">[Fund A] quarterly report, [period]</h2></div><button type="button" class="ib" aria-label="Close citation 1">✕</button></div>
+<dl><dt>Cited version</dt><dd><span class="mo">v2</span> · issued <span class="mo">[date]</span></dd><dt>Current version</dt><dd><span class="mo">v3</span> · corrected <span class="mo">[date]</span></dd><dt>Kind of change</dt><dd>Prior-period amendment</dd><dt>Rights for Ask</dt><dd><span class="tg ok"><span aria-hidden="true">✓</span>Allowed</span></dd></dl>
+<div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px">
+<div style="border:1px solid var(--hair2);border-radius:10px;padding:10px 12px;display:flex;flex-direction:column;gap:5px"><span class="eye">Issued · v2 · [date]</span><span class="mu" style="font-size:12px">Distributions in the period</span><b class="mo" style="font-size:18px">[$4.1m]</b><blockquote class="pass">…[distributions in the period were <mark>$4.1m</mark>]…</blockquote><span class="mu" style="font-size:11.5px">What the answer relied on</span></div>
+<div style="border:1.5px solid var(--amD);border-radius:10px;padding:10px 12px;display:flex;flex-direction:column;gap:5px;background:var(--amBg)"><span class="eye" style="color:var(--amT)">Corrected · v3 · [date]</span><span class="mu" style="font-size:12px">Distributions in the period</span><b class="mo" style="font-size:18px">[$0.9m]</b><blockquote class="pass">…[restated: distributions in the period were <mark>$0.9m</mark>]…</blockquote><span style="font-size:11.5px;color:var(--amT)">Used in the live directory</span></div>
+</div>
+<p class="mu" style="margin:0;font-size:12px">The issued version stays readable with its date. The live Funds directory shows the latest reviewed version.</p>
+<div style="display:flex;flex-direction:column;gap:4px;padding-top:12px;border-top:1px solid var(--hair)"><b style="font-size:12.5px">Changed by this correction</b><span style="font-size:12.5px">[1 of 3] conclusions in this answer · 1 saved shortlist · 1 issued report</span></div>
+<div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="btn">Request review of this correction</button></div>
+<span class="mk" style="align-self:flex-start">◇ #10614 · claim → source version edge</span>
+</aside>
+</div>
+<p class="mu" style="margin:0;font-size:12px;display:flex;gap:8px;flex-wrap:wrap;align-items:center">Records and figures are fictional. Rules from D10398 Q1 and Q2 (answered 2026-12-15). Q3 restatement thresholds are proposed and pending owner and legal review, so no tier is drawn. <span class="mk">◇ #10614 · purpose-specific rights, checked live</span></p>
+</main>
+</div>
+<aside aria-label="Research context" style="background:var(--card);border-left:1px solid var(--hair);display:flex;flex-direction:column;align-items:center;gap:12px;padding-top:16px"><button type="button" aria-label="Open research context" aria-expanded="false" style="width:28px;height:28px;border-radius:9px;border:0;padding:0;background:#7c3aed;color:#fff;font:800 13px 'Space Grotesk',sans-serif">E</button><span aria-hidden="true" style="writing-mode:vertical-rl;transform:rotate(180deg);font:700 10px 'Roboto Mono',monospace;letter-spacing:.07em;text-transform:uppercase;color:var(--mu)">Context</span></aside>
+</div></div>
+<div style="display:flex;flex-direction:column;gap:10px;width:200px;flex:none"><span class="cap">Chips in dark · word and glyph</span>
+<section class="card" aria-labelledby="lgh" style="padding:14px 14px 6px;display:flex;flex-direction:column;gap:4px"><h2 id="lgh" style="margin:0;font-size:14px;font-weight:800">Chip legend</h2><span class="mu" style="font-size:12px">Each state is a word, a glyph and a border shape; none relies on colour.</span>
+<ul style="margin:0;padding:0;list-style:none;display:flex;flex-direction:column"><li style="display:flex;flex-direction:column;align-items:flex-start;gap:4px;padding:10px 0;border-bottom:1px solid var(--hair)"><span class="tg af"><span aria-hidden="true">▲</span>Affected</span><span class="mu" style="font-size:12px">A conclusion relied on the change</span></li><li style="display:flex;flex-direction:column;align-items:flex-start;gap:4px;padding:10px 0;border-bottom:1px solid var(--hair)"><span class="tg ok"><span aria-hidden="true">✓</span>Intact</span><span class="mu" style="font-size:12px">Relied only on unchanged sources</span></li><li style="display:flex;flex-direction:column;align-items:flex-start;gap:4px;padding:10px 0;border-bottom:1px solid var(--hair)"><span class="tg ok"><span aria-hidden="true">✓</span>Intact · independent</span><span class="mu" style="font-size:12px">Other evidence supports it</span></li><li style="display:flex;flex-direction:column;align-items:flex-start;gap:4px;padding:10px 0;border-bottom:1px solid var(--hair)"><span class="tg rf"><span aria-hidden="true">⊘</span>Passage withheld</span><span class="mu" style="font-size:12px">The source was withdrawn</span></li><li style="display:flex;flex-direction:column;align-items:flex-start;gap:4px;padding:10px 0;border-bottom:1px solid var(--hair)"><span class="tg nr"><span aria-hidden="true">—</span>No version recorded</span><span class="mu" style="font-size:12px">Saved before versions were kept</span></li><li style="display:flex;flex-direction:column;align-items:flex-start;gap:4px;padding:10px 0;border-bottom:1px solid var(--hair)"><span class="tg pe"><span aria-hidden="true">◷</span>Pending</span><span class="mu" style="font-size:12px">A removal not yet confirmed</span></li><li style="display:flex;flex-direction:column;align-items:flex-start;gap:4px;padding:10px 0;border-bottom:1px solid var(--hair)"><span class="tg uc"><span aria-hidden="true">?</span>Unconfirmed</span><span class="mu" style="font-size:12px">No evidence yet, outside copies</span></li><li style="display:flex;flex-direction:column;align-items:flex-start;gap:4px;padding:10px 0;border-bottom:1px solid var(--hair)"><span class="tg un"><span aria-hidden="true">!</span>Unavailable</span><span class="mu" style="font-size:12px">The read failed; Try again</span></li><li style="display:flex;flex-direction:column;align-items:flex-start;gap:4px;padding:10px 0;border-bottom:1px solid var(--hair)"><span class="tg bad"><svg aria-hidden="true" width="11" height="11" viewBox="0 0 12 12"><rect x="1.5" y="1.5" width="9" height="9" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.6"></rect><path d="M1.5 10.5l9-9" stroke="currentColor" stroke-width="1.6"></path></svg>Unreadable</span><span class="mu" style="font-size:12px">The evidence file is damaged (◇)</span></li><li style="display:flex;flex-direction:column;align-items:flex-start;gap:4px;padding:10px 0;border-bottom:1px solid var(--hair)"><span class="tg st"><span aria-hidden="true">◌</span>Stale · v4</span><span class="mu" style="font-size:12px">A newer reviewed version exists</span></li></ul></section>
+</div>
+</div>
+
+<div style="display:flex;gap:40px;align-items:stretch">
+
+<div style="display:flex;flex-direction:column;gap:10px;width:1000px;flex:none"><span class="cap">RSC-02 · saved report text · 1440</span>
+<article class="card" aria-label="Issued report text" style="flex:1;padding:18px 22px;display:flex;flex-direction:column;gap:11px;font-size:13.5px;line-height:1.6">
+<h2 class="sec" style="margin:0;font-size:15px">2. Capital returned</h2>
+<p style="margin:0">[Fund A] distributed [$4.1m] in the period <a href="#dc1" class="cite" aria-label="Citation 1, corrected">1 · corrected</a>, ahead of [Fund B] at [$1.2m] <a href="#" class="cite" aria-label="Citation 2">2</a>.</p>
+<section id="dc1" aria-labelledby="dc1h" style="border:1.5px solid var(--amD);background:var(--amBg);border-radius:10px;padding:12px 14px;display:flex;flex-direction:column;gap:9px;font-size:12.5px;line-height:1.5">
+<b id="dc1h" style="color:var(--amT)">Correction beside citation 1 · [date] · prior-period amendment</b>
+<div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px">
+<div style="background:var(--card);border:1px solid var(--hair2);border-radius:8px;padding:8px 10px;display:flex;flex-direction:column;gap:2px"><span class="eye">Issued · v2 · [date]</span><b class="mo" style="font-size:16px">[$4.1m]</b><span class="mu" style="font-size:11.5px">What the report relied on</span></div>
+<div style="background:var(--card);border:1.5px solid var(--amD);border-radius:8px;padding:8px 10px;display:flex;flex-direction:column;gap:2px"><span class="eye" style="color:var(--amT)">Corrected · v3 · [date]</span><b class="mo" style="font-size:16px">[$0.9m]</b><span style="font-size:11.5px;color:var(--amT)">Used in the live directory</span></div>
+</div>
+<div class="li"><span>“Ahead of [Fund B]” no longer holds.</span><span class="tg af"><span aria-hidden="true">▲</span>Affected</span></div>
+<div class="li"><span>[Fund B]’s [$1.2m] relied on citation 2, which did not change.</span><span class="tg ok"><span aria-hidden="true">✓</span>Intact</span></div>
+</section>
+<h2 class="sec" style="font-size:15px">3. Team history</h2>
+<p style="margin:0">The team’s earlier fund is described in a third-party profile <a href="#dc4" class="cite" aria-label="Citation 4, passage withheld">4 · withheld</a>.</p>
+<div id="dc4" role="note" aria-labelledby="dc4h" style="border:1px solid var(--ink);background:var(--raised);border-radius:10px;padding:12px 14px;display:flex;flex-direction:column;gap:6px;font-size:12.5px;line-height:1.5">
+<b id="dc4h"><span aria-hidden="true">⊘ </span>Passage withheld</b>
+<span>The source was withdrawn on [date]. Its text, retrieval snippets, cached export and file link are no longer served. This receipt records that a passage was here.</span>
+<div class="li" style="flex-wrap:wrap"><span class="mu mo" style="font-size:11px">Receipt · source [S-0000] · withdrawn [date]</span><a href="#" style="font-weight:700">Request review of this withdrawal</a></div>
+</div>
+<h2 class="sec" style="font-size:15px">4. Market</h2>
+<p style="margin:0">Fund sizes in this segment were taken from a directory snapshot <a href="#" class="cite" aria-label="Citation 5, no version recorded">5</a>.</p>
+<div style="border:1.5px dotted var(--hair2);border-radius:10px;padding:10px 14px;display:flex;flex-direction:column;gap:6px;font-size:12.5px;line-height:1.5"><span class="tg nr" style="align-self:flex-start"><span aria-hidden="true">—</span>No version recorded</span><span class="mu">Citation 5 was saved before source versions were kept, so it can’t be checked against a correction. It stays readable as cited.</span></div>
+</article></div>
+
+<div style="display:flex;flex-direction:column;gap:10px;width:640px;flex:none"><span class="cap">RSC-03 · reviewer list · 1440</span>
+<section class="card" aria-labelledby="drm" style="padding:14px 16px;display:flex;flex-direction:column;gap:10px">
+<span class="eye">Reviewers only · source [S-0000]</span>
+<h2 id="drm" style="margin:0;font-size:14px;font-weight:800">Removals</h2>
+<div class="nt am" role="status"><span class="ic" aria-hidden="true">!</span><div><b>Cleanup is incomplete: [2 of 3] removals confirmed.</b> Retrying is safe: a removal already confirmed is not repeated.</div></div>
+<ul style="margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:9px">
+<li class="li"><span>Stored text and retrieval snippets</span><span class="tg ok"><span aria-hidden="true">✓</span>Confirmed [date]</span></li>
+<li class="li"><span>File link</span><span class="tg ok"><span aria-hidden="true">✓</span>Confirmed [date]</span></li>
+<li class="li"><span>Cached export</span><span class="tg pe"><span aria-hidden="true">◷</span>Pending</span></li>
+<li class="li" style="border-top:1px solid var(--hair);padding-top:9px"><span>Copies outside StudioOS</span><span class="tg uc"><span aria-hidden="true">?</span>Unconfirmed</span></li>
+</ul>
+<div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="btn p"><span aria-hidden="true">↻</span>Retry cleanup</button><button type="button" class="btn">Attach removal evidence</button></div>
+<div style="display:flex;flex-direction:column;gap:5px;align-items:flex-start"><button type="button" class="btn" aria-disabled="true" aria-describedby="dcl">Mark cleanup complete</button><span id="dcl" class="mu" style="font-size:12px">Can’t complete yet: the cached export is pending and outside copies are unconfirmed.</span></div>
+</section>
+<section class="card" aria-labelledby="ddp" style="flex:1;padding:14px 16px;display:flex;flex-direction:column;gap:9px">
+<h2 id="ddp" style="margin:0;font-size:14px;font-weight:800">Dependent conclusions</h2>
+<div class="li"><span>[Fund D] team ran a prior fund</span><span class="tg af"><span aria-hidden="true">▲</span>Held for review</span></div>
+<div class="li"><span>[Fund D] kept on shortlist</span><span class="tg af"><span aria-hidden="true">▲</span>Held for review</span></div>
+<div class="li"><span>Section 3 of issued report r1</span><span class="tg rf"><span aria-hidden="true">⊘</span>Passage withheld</span></div>
+</section>
+</div>
+
+</div>
+
+<div style="display:flex;gap:40px;align-items:flex-start">
+
+<div id="dp1" style="display:flex;flex-direction:column;gap:10px"><div><span class="cap">RSC-05 · 1 · Ask answer · source 1 opens 2</span></div>
+<div class="ph">
+<div class="top"><button type="button" class="ib" aria-label="Menu"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"></path></svg></button><b style="font-size:15px">Ask Eadwyn</b><button type="button" class="ib" aria-label="Open research context"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="16" rx="2"></rect><path d="M15 4v16"></path></svg></button></div>
+<div class="bd">
+<span class="eye">Answer · asked [date]</span>
+<h1 style="margin:0;font-size:17px;font-weight:800;line-height:1.3">Which funds in my shortlist returned capital in their last reported period?</h1>
+<div class="nt am" role="status"><span class="ic" aria-hidden="true">!</span><div><b>A cited source was corrected on [date].</b> [1 of 3] conclusions relied on it. The answer as given is kept.</div></div>
+<p style="margin:0;font-size:14px;line-height:1.6">[Fund A] reported [$4.1m] <span class="cite">1</span>, [Fund B] [$1.2m] <span class="cite">2</span> and [Fund C] none <span class="cite">3</span>.</p>
+<h2 class="eye" style="margin-top:4px">Sources · 3</h2>
+<a href="#dp2" class="row" style="border:1.5px solid var(--amD)"><span style="display:flex;flex-direction:column;min-width:0"><b>1 · [Fund A] quarterly report</b><span class="mu" style="font-size:12px">Cited v2 · issued [date]</span></span><span class="tg af"><span aria-hidden="true">▲</span>Corrected</span></a>
+<a href="#" class="row"><span style="display:flex;flex-direction:column;min-width:0"><b>2 · [Fund B] report</b><span class="mu" style="font-size:12px">Cited v1 · [date]</span></span><span class="tg ok"><span aria-hidden="true">✓</span>Unchanged</span></a>
+<a href="#" class="row"><span style="display:flex;flex-direction:column;min-width:0"><b>3 · [Fund C] filing</b><span class="mu" style="font-size:12px">Cited v1 · [date]</span></span><span class="tg ok"><span aria-hidden="true">✓</span>Unchanged</span></a>
+<h2 class="eye" style="margin-top:4px">Conclusions · 3</h2>
+<ul class="rc" style="list-style:none;margin:0;padding:2px 12px;gap:0">
+<li class="li" style="padding:8px 0;border-bottom:1px solid var(--hair)"><span>[Fund A] returned more than [Fund B]</span><span class="tg af"><span aria-hidden="true">▲</span>Affected</span></li>
+<li class="li" style="padding:8px 0;border-bottom:1px solid var(--hair)"><span>[Fund B] returned capital</span><span class="tg ok"><span aria-hidden="true">✓</span>Intact</span></li>
+<li class="li" style="padding:8px 0"><span>[Fund C] made no distribution</span><span class="tg ok"><span aria-hidden="true">✓</span>Intact · independent</span></li>
+</ul>
+</div>
+<div class="ft"><button type="button" class="btn p">Ask again with the corrected source</button><a href="#dp3" class="btn">Open the saved report</a></div>
+</div></div>
+
+<div id="dp2" style="display:flex;flex-direction:column;gap:10px"><div><span class="cap">RSC-05 · 2 · Citation 1 · issued and corrected, full-height sheet · Request review opens form 4 with “The correction to citation 1” chosen</span></div>
+<div class="ph"><section role="dialog" aria-modal="true" aria-labelledby="dp2t" style="display:flex;flex-direction:column;height:100%;background:var(--card)">
+<div class="top" style="justify-content:flex-start"><button type="button" class="ib" aria-label="Close citation 1">✕</button><h2 id="dp2t" style="margin:0;font-size:15px;font-weight:800">Citation 1</h2></div>
+<div class="bd">
+<span class="eye">Cited [date] · prior-period amendment</span>
+<b style="font-size:15px">[Fund A] quarterly report, [period]</b>
+<dl><dt>Cited</dt><dd>v2 · issued [date]</dd><dt>Current</dt><dd>v3 · corrected [date]</dd><dt>Rights for Ask</dt><dd><span class="tg ok"><span aria-hidden="true">✓</span>Allowed</span></dd></dl>
+<div class="rc" style="border-color:var(--hair2)"><span class="eye">Issued · v2 · [date]</span><span class="mu" style="font-size:12px">Distributions in the period</span><b class="mo" style="font-size:20px">[$4.1m]</b><blockquote class="pass">…[distributions in the period were <mark>$4.1m</mark>]…</blockquote><span class="mu" style="font-size:12px">What the answer relied on</span></div>
+<div class="rc" style="border:1.5px solid var(--amD);background:var(--amBg)"><span class="eye" style="color:var(--amT)">Corrected · v3 · [date]</span><span class="mu" style="font-size:12px">Distributions in the period</span><b class="mo" style="font-size:20px">[$0.9m]</b><blockquote class="pass">…[restated: distributions in the period were <mark>$0.9m</mark>]…</blockquote><span style="font-size:12px;color:var(--amT)">Used in the live directory</span></div>
+<span class="mu" style="font-size:12.5px">The issued version stays readable with its date. The live Funds directory shows the latest reviewed version.</span>
+<span style="font-size:12.5px"><b>Changed by this correction:</b> [1 of 3] conclusions in this answer · 1 saved shortlist · 1 issued report.</span>
+</div>
+<div class="ft"><button type="button" class="btn">Request review of this correction</button><button type="button" class="btn p">Ask again with the corrected source</button></div>
+</section></div></div>
+
+<div id="dp3" style="display:flex;flex-direction:column;gap:10px"><div><span class="cap">RSC-05 · 3 · Saved report · Request review opens 4</span></div>
+<div class="ph">
+<div class="top"><button type="button" class="ib" aria-label="Back to the answer">‹</button><b style="font-size:15px">Saved report</b><span aria-hidden="true" style="width:44px"></span></div>
+<div class="bd" style="gap:8px">
+<span class="eye">Issued version r1 · [date] · to [Investor A]</span>
+<h1 style="margin:0;font-size:19px;font-weight:800;letter-spacing:-.01em">[Shortlist review report]</h1>
+<div class="nt am" role="status"><span class="ic" aria-hidden="true">!</span><div><b>1 correction and 1 withdrawal since issue.</b> Nothing issued was rewritten.</div></div>
+<div style="display:flex;flex-direction:column;gap:3px"><button type="button" class="btn" aria-disabled="true" aria-describedby="dp3dl"><span aria-hidden="true">⊘</span>Download issued version</button><span id="dp3dl" class="mu" style="font-size:12px">Not served: the cached export quoted the withdrawn passage.</span></div>
+<h2 class="sec">2. Capital returned</h2>
+<p style="margin:0;font-size:13.5px">[Fund A] distributed [$4.1m] <span class="cite">1 · corrected</span>, ahead of [Fund B] at [$1.2m] <span class="cite">2</span>.</p>
+<a id="dp3c1" href="#dp2" class="rc" style="border:1.5px solid var(--amD);background:var(--amBg);color:var(--ink);text-decoration:none"><b style="color:var(--amT)">Correction beside citation 1 · [date]</b><span class="mo" style="font-size:12.5px">Issued v2 [$4.1m] → corrected v3 [$0.9m]</span><span class="li"><span>“Ahead of [Fund B]” no longer holds.</span><span class="tg af"><span aria-hidden="true">▲</span>Affected</span></span></a>
+<h2 class="sec">3. Team history</h2>
+<p style="margin:0;font-size:13.5px">The team’s earlier fund is in a third-party profile <span class="cite">4 · withheld</span>.</p>
+<div id="dp3c4" class="rc" role="note" style="border:1px solid var(--ink);background:var(--raised)"><b><span aria-hidden="true">⊘ </span>Passage withheld</b><span style="font-size:12.5px">The source was withdrawn on [date]. Its text, snippets, export and file link are no longer served.</span><span class="mu mo" style="font-size:11px">Receipt · [S-0000] · withdrawn [date]</span></div>
+<h2 class="sec">4. Market</h2>
+<p style="margin:0;font-size:13.5px">Fund sizes came from a directory snapshot <span class="cite">5</span>.</p>
+<div id="dp3c5" class="rc" style="border:1.5px dotted var(--hair2);background:transparent"><span class="tg nr" style="align-self:flex-start"><span aria-hidden="true">—</span>No version recorded</span><span class="mu" style="font-size:12.5px">Saved before versions were kept; readable as cited.</span></div>
+</div>
+<div class="ft"><a href="#dp4" class="btn p">Request review of the withheld passage</a></div>
+</div></div>
+
+<div id="dp4" style="display:flex;flex-direction:column;gap:10px"><div><span class="cap">RSC-05 · 4 · Request review · hidden text is never shown</span></div>
+<div class="ph">
+<div class="top"><button type="button" class="ib" aria-label="Back to the report">‹</button><b style="font-size:15px">Request review</b><span aria-hidden="true" style="width:44px"></span></div>
+<form class="bd">
+<div class="rc" role="note" style="border:1px solid var(--ink);background:var(--raised)"><b><span aria-hidden="true">⊘ </span>Passage withheld</b><span style="font-size:12.5px">The source was withdrawn on [date]. You won’t see its text, and the reviewer won’t send it to you.</span><span class="mu mo" style="font-size:11px">Receipt · [S-0000] · withdrawn [date]</span></div>
+<label for="dw">What should be reviewed?</label>
+<select id="dw"><option>The withdrawal of citation 4</option><option>The correction to citation 1</option></select>
+<label for="dn">Note for the reviewer</label>
+<textarea id="dn" rows="4" placeholder="[Why this matters to your decision]"></textarea>
+<span class="mu" style="font-size:12.5px">Send stays pinned above the keyboard while you type.</span>
+<section class="rc" aria-labelledby="dsc" style="gap:6px"><h2 id="dsc" class="eye">This request covers</h2><dl><dt>Report</dt><dd>[Shortlist review report] · r1</dd><dt>Passage</dt><dd>Section 3 · citation 4</dd><dt>Receipt</dt><dd class="mo" style="font-size:12px">[S-0000] · withdrawn [date]</dd><dt>Sent with it</dt><dd>Your note and the source reference, never the withheld text</dd></dl></section>
+<span class="mu" style="font-size:12px">[Receipt is kept with the request]</span>
+<section class="rc" aria-labelledby="dnx" style="gap:6px"><h2 id="dnx" class="eye">After you send</h2><span style="font-size:12.5px">A reviewer sees your note and the source reference. Who else is told is D10398 question 4, still open.</span><span style="font-family:'Roboto Mono',monospace;font-size:10.5px;font-weight:700;color:var(--vt);border:1.5px dashed var(--vi);border-radius:6px;padding:1px 6px;align-self:flex-start">◇ #10614 · review request record</span></section>
+</form>
+<div class="ft"><button type="button" class="btn p">Send request</button></div>
+</div></div>
+
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1760,"height":2680}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

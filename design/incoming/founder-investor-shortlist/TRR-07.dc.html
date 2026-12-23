@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Focus order, keyboard and screen reader</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+.r{font-family:'Space Grotesk',system-ui,sans-serif;color:var(--ink);background:var(--bg);font-size:13px;line-height:1.5;box-sizing:border-box}
+.mo{font-family:'Roboto Mono',monospace}
+.card{background:var(--card);border:1px solid var(--hair);border-radius:12px;padding:16px 18px;display:flex;flex-direction:column;gap:10px;min-width:0}.mu{color:var(--mu)}
+h2{margin:0;font-size:15px;font-weight:800}ol,ul{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px;font-size:12.5px}
+kbd{font-family:'Roboto Mono',monospace;font-size:11px;border:1px solid var(--hair2);border-bottom-width:2px;border-radius:5px;padding:0 5px;background:var(--raised)}
+.live{border:1.5px dashed #7c3aed;border-radius:10px;padding:10px 12px;font-size:12.5px;display:flex;flex-direction:column;gap:3px}.live b{font-family:'Roboto Mono',monospace;font-size:10.5px;color:var(--vt)}
+</style>
+</helmet>
+<div class="r" style="--bg:#f4f3f7;--card:#ffffff;--raised:#f8f7fb;--ink:#18181b;--mu:#5f5a6b;--hair:#e7e5ee;--hair2:#d3d0dc;--vt:#6d28d9;width:1440px;height:1080px;overflow:hidden;padding:40px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:24px;align-content:start">
+<section class="card" aria-labelledby="f1"><h2 id="f1">Focus order</h2>
+<span class="mu" style="font-size:12px">TRR-01 Team task</span>
+<ol><li>Skip link, then workspace nav, Grow tabs</li><li>Task heading, Open in Eadwyn</li><li>Steps list (read only, current step announced)</li><li>Mandate: Edit mandate</li><li>Who does the research: one radio group</li><li>Preflight rows, then Save as draft, Start the shortlist</li></ol>
+<span class="mu" style="font-size:12px">TRR-02 Candidates</span>
+<ol><li>Breadcrumb back to the task</li><li>Candidate table, one row at a time</li><li>The selected fund's reasons</li><li>Back to the task, Review in Raise Match</li></ol>
+<span class="mu" style="font-size:12px">TRR-03 Raise Match</span>
+<ol><li>Criteria in order; Disputed row opens its form inline</li><li>Why you dispute it, What to check, Cancel, Return for correction</li><li>Versions, then Ask for introduction (disabled, reason read with it)</li></ol>
+<span class="mu" style="font-size:12px">TRR-12 v2 ready</span>
+<ol><li>What changed from v1: the corrected Stage first, then your return</li><li>Versions, then Accept v2, Return again; the inward-only note is read with Accept v2</li></ol>
+</section>
+<section class="card" aria-labelledby="f2"><h2 id="f2">Keyboard</h2>
+<ul style="list-style:none;padding:0;gap:9px">
+<li><kbd>Tab</kbd> <kbd>Shift</kbd>+<kbd>Tab</kbd> move between controls in the order shown.</li>
+<li><kbd>↑</kbd> <kbd>↓</kbd> move within the assignment radio group; <kbd>Space</kbd> selects.</li>
+<li><kbd>↑</kbd> <kbd>↓</kbd> move between candidate rows; <kbd>Enter</kbd> shows that fund's reasons.</li>
+<li><kbd>Enter</kbd> on a criterion opens Return for correction; <kbd>Esc</kbd> closes it and returns focus to that criterion.</li>
+<li>A disabled control stays focusable, so its reason is read. It never acts.</li>
+<li>After Return for correction or Accept, focus moves to the status line that confirms it.</li>
+<li>Phone sheet: <kbd>Esc</kbd> or <kbd>✕</kbd> closes it and keeps v1; focus returns to the Stage row.</li>
+</ul>
+<h2 style="margin-top:6px">Focus order, continued</h2>
+<span class="mu" style="font-size:12px">TRR-04 Back to the task</span>
+<ol><li>Status line (focus lands here after Accept)</li><li>Accepted report, row by row</li><li>History, then Open in Research, Open in Raise › Match</li></ol>
+<span class="mu" style="font-size:12px">TRR-17 Eadwyn rail</span>
+<ol><li>Conversation, oldest message first</li><li>Task card, then Open the task</li><li>Ask Eadwyn input, then Send</li></ol>
+<span class="mu" style="font-size:12px">TRR-05 Reviewer view</span>
+<ol><li>Breadcrumb, then Research tabs</li><li>"You see the evidence your access allows" note</li><li>Candidate rows one at a time; a hidden-reason count is read with its row, a withdrawn row reads its reason</li><li>Return a criterion, then Mark reviewed</li></ol>
+</section>
+<section class="card" aria-labelledby="f3"><h2 id="f3">Screen reader feedback</h2>
+<div class="live"><b>aria-live=polite</b>Preflight passed. 2 readers granted, data room not granted. About 1,200 tokens.</div>
+<div class="live"><b>aria-live=polite</b>Shortlist v1 ready: 6 candidates. 2 meet all four criteria.</div>
+<div class="live"><b>aria-live=polite</b>Stage returned for correction. Version 2 will be drafted.</div>
+<div class="live"><b>aria-live=polite</b>Version 2 accepted. Nothing was sent.</div>
+<div class="live"><b>role=alert</b>The candidates could not be read. Your draft is saved. Try again.</div>
+<h2 style="margin-top:6px">Focus order: phone sheet</h2>
+<span class="mu" style="font-size:12px">TRR-08 and TRR-11, frame 3</span>
+<ol><li>Focus moves to the sheet title when it opens</li><li>Why you dispute it, What to check, Return for correction, Cancel</li><li>Focus is trapped in the sheet until it closes</li></ol>
+<span class="mu" style="font-size:12px">Status chips carry a word as well as a glyph; "Not recorded" is read as words, never as a blank cell.</span>
+</section>
+<section class="card" aria-labelledby="f4" style="grid-column:1/-1"><h2 id="f4">Screen reader feedback · TRR-06 states</h2>
+<div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px">
+<div class="live"><b>Loading · aria-busy=true</b>Reading Research Funds…</div>
+<div class="live"><b>Empty · role=status</b>No fund meets all four criteria. Nothing was charged beyond the read.</div>
+<div class="live"><b>Denied · role=alert</b>Raise › Match is not granted. Your draft is kept.</div>
+<div class="live"><b>Stale grant · role=alert</b>The Research grant expired. Nothing ran after it. v1 is kept.</div>
+<div class="live"><b>Missing budget · role=alert</b>Not enough tokens. Your draft is saved.</div>
+<div class="live"><b>Duplicate · role=status</b>Already running. No second task, charge or shortlist.</div>
+<div class="live"><b>Retry · role=alert</b>Stopped after 4 of 6 funds.</div>
+<div class="live"><b>Not recorded · read in the cell</b>Geography: not recorded. Counts as not met.</div>
+</div>
+</section>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1080}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>
