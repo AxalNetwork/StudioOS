@@ -159,6 +159,12 @@ test('founder: the selected venture comes back; one they left says so; one they 
   const p = check(s, 'permission');
   assert.deepEqual([p.state, p.scope, p.ended_on, p.renewed_by.name], ['ended', 'venture', '2026-12-02 10:00:00', 'Olu Owner']);
   assert.equal(s.blocked.check, 'permission');
+
+  // Deleting the venture for good clears the selection and keeps the answers. D1 enforces foreign keys; this fixture does not until asked.
+  db.exec('PRAGMA foreign_keys = ON');
+  db.prepare('DELETE FROM projects WHERE id = ?').run(MINE);
+  const kept = (await call(env, FRAN, '/progress?flow=founder')).body;
+  assert.deepEqual([kept.project_id, kept.data.company_name], [null, 'Venture A']);
 });
 
 test('LP relationship: the application is reviewed apart from the answers, and accreditation never leaves the store', async () => {

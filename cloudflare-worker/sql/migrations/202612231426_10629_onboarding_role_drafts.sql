@@ -6,13 +6,14 @@
 --
 --   flow        founder, investor or partner: the three wizards on main.
 --   project_id  the venture the founder had selected, or NULL. A pointer only:
---               access to the venture is checked again on every read.
+--               access to the venture is checked again on every read. Deleting the
+--               venture clears it and keeps the member's answers.
 --   revision    starts at 1 and goes up by one on every save. A save may name
 --               the revision it read, so a stale tab cannot overwrite a newer one.
 CREATE TABLE IF NOT EXISTS onboarding_role_drafts (
   user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   flow TEXT NOT NULL CHECK (flow IN ('founder', 'investor', 'partner')),
-  project_id INTEGER,
+  project_id INTEGER REFERENCES projects(id) ON DELETE SET NULL,
   step INTEGER NOT NULL DEFAULT 0 CHECK (step >= 0),
   total_steps INTEGER NOT NULL DEFAULT 0 CHECK (total_steps >= 0),
   data TEXT NOT NULL DEFAULT '{}',

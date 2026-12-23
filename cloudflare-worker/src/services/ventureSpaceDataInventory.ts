@@ -76,7 +76,7 @@ const RESEARCH_REASON = 'keyed to a research project (research_projects), not a 
 const RESEARCH_DATA: Answer = { is: 'not_applicable', reason: RESEARCH_REASON };
 
 /** What the hard delete does to a D1 table (see `hardDeleteOf`). */
-type HardDelete = 'cleanup' | 'cascade' | 'kept_audit' | 'kept_receipts' | 'kept_private' | 'set_null' | 'refuses' | 'left' | 'company' | 'research';
+type HardDelete = 'cleanup' | 'cascade' | 'kept_audit' | 'kept_receipts' | 'kept_private' | 'kept_draft' | 'set_null' | 'refuses' | 'left' | 'company' | 'research';
 type Keyed = 'p' | 'c' | 'pc' | 'r';
 
 /**
@@ -90,6 +90,7 @@ type Keyed = 'p' | 'c' | 'pc' | 'r';
  *   kept_receipts  `capital_calls`: a call with receipts is kept with project_id set to NULL (financial records); one
  *                  without is deleted.
  *   kept_private   `advisor_conversations`: the member's own interview, kept with its space cleared (D9285).
+ *   kept_draft     `onboarding_role_drafts`: the member's own answers, kept with the venture cleared (D10629 part 2).
  *   set_null       kept with project_id set to NULL by `ON DELETE SET NULL`; nobody stated why (Q5).
  *   refuses        its project_id references projects with no action and nothing deletes it first, so the delete
  *                  fails while a row exists (Q4).
@@ -304,6 +305,7 @@ const D1_TABLES: ReadonlyArray<readonly [string, Keyed, HardDelete]> = [
   ['notion_sources', 'p', 'left'],
   ['okr_column_moves', 'p', 'left'],
   ['okr_dependencies', 'p', 'left'],
+  ['onboarding_role_drafts', 'p', 'kept_draft'],
   ['outreach_sequences', 'p', 'cascade'],
   ['pain_group_aliases', 'p', 'cascade'],
   ['pain_grouping_proposals', 'p', 'cascade'],
@@ -507,6 +509,7 @@ const HARD_DELETE: Record<HardDelete, Answer> = {
   kept_audit: { is: 'kept', reason: 'the audit trail: hardDeleteProject keeps each entry with project_id set to NULL' },
   kept_receipts: { is: 'kept', reason: 'financial records: a call with receipts is kept with project_id set to NULL; one without is removed' },
   kept_private: { is: 'kept', reason: 'the member\'s own Studio interview (Only you): hardDeleteProject keeps it and clears its space, so its next answer asks for a project (D9285)' },
+  kept_draft: { is: 'kept', reason: 'the member\'s own onboarding answers: ON DELETE SET NULL clears the venture they had selected and keeps the answers (D10629 part 2)' },
   set_null: unspecified('Q5', 'unlinked'),
   refuses: unspecified('Q4', 'refuses'),
   left: unspecified('Q3', 'untouched'),
