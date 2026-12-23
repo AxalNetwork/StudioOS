@@ -12,7 +12,7 @@ import { MemoryRouter } from 'react-router-dom';
 import { mountContracts } from './_contracts_dom.mjs';
 import { mutationCheck } from './_form_d695.mjs';
 import ResultsTab, { ResultsView } from '../src/pages/cycles/distribution/ResultsTab.jsx';
-import { costMoney, costPerLead, figure, funnelWidth, money, windowError, windowLabel } from '../src/pages/cycles/distribution/resultsModel.js';
+import { costMoney, costPerLead, figure, funnelRows, money, periodName, periodNote, spendMonths, thisMonth, windowError } from '../src/pages/cycles/distribution/resultsModel.js';
 
 const h = React.createElement;
 const render = (View, state) => renderToStaticMarkup(h(MemoryRouter, null, h(View, { state, onRetry() {} })));
@@ -44,27 +44,31 @@ test('the model keeps a measured zero, names every missing figure and rounds cos
   assert.equal(costPerLead(62000, 18), 3444); assert.equal(costMoney(3444), '$34.44');
   assert.equal(costMoney(costPerLead(80000, 9)), '$88.89');
   assert.equal(costPerLead(null, 18), null); assert.equal(costPerLead(62000, 0), null); assert.equal(costPerLead(62000, null), null);
-  assert.equal(funnelWidth(4, 18), 4 / 18 * 100); assert.equal(funnelWidth(null, 18), null); assert.equal(funnelWidth(0, 0), 0);
   assert.equal(windowError('2026-04-01', '2026-03-01'), 'Choose a from date on or before the to date.');
   assert.equal(windowError('2026-03-01', ''), 'Choose a from date on or before the to date.');
   assert.equal(windowError('', ''), null);
-  assert.match(windowLabel({ window: null }), /^No window chosen: lifetime figures/);
-  assert.match(windowLabel({ window: { from: '2026-03-01', to: '2026-03-31' } }), /^Window: 2026-03-01 to 2026-03-31/);
+  assert.deepEqual(thisMonth('2026-12-13'), { from: '2026-12-01', to: '2026-12-13' });
+  assert.equal(periodName(thisMonth('2026-12-13')), '1 Dec to 13 Dec 2026');
+  assert.equal(periodName({ from: '2025-12-30', to: '2026-01-02' }), '30 Dec 2025 to 2 Jan 2026');
+  assert.equal(periodName({ from: '', to: '' }), 'Lifetime');
+  assert.match(periodNote({ from: '', to: '' }), /^every tagged contact counts/);
+  assert.equal(spendMonths(thisMonth('2026-12-13')), 'Dec 2026');
+  assert.equal(spendMonths({ from: '2026-11-05', to: '2026-12-13' }), 'Nov to Dec 2026');
+  assert.equal(spendMonths({ from: '', to: '' }), 'Lifetime');
 });
 
 test('Results shows Not recorded with each reason, never a 0 or a dash for a missing figure', () => {
   const html = render(ResultsView, { status: 'ready', data: DATA });
   const t = text(html);
-  assert.match(t, /Waitlist sign-ups Not recorded: no UTM tag Not recorded: no UTM tag Not recorded: no UTM tag \$410 Not recorded: no UTM tag/);
+  assert.match(t, /Waitlist sign-ups Not recorded: no UTM tag \$410 Not recorded: no UTM tag/);
   assert.match(t, /Ops leads outreach 11 3 0 Not recorded: no spend entered Not recorded: no spend entered/);
-  assert.match(t, /X Not recorded: no spend entered Manual/);
-  assert.match(t, /Spring demo push 18 4 1 \$620 \$34\.44 Mercury UTM attribution/);
+  assert.match(t, /X Not recorded: no spend entered (?!Manual)/, 'D10825: no spend, so no source is named');
+  assert.match(t, /Spring demo push 18 4 1 \$620 \$34\.44 Mercury Contacts · UTM/);
   assert.match(t, /Google \$1,120 Mercury/);
   assert.match(t, /Added by hand 3 0 0 Manual/);
-  assert.match(t, /No window chosen: lifetime figures/);
   assert.doesNotMatch(t, /\s[—–-]\s/);
-  assert.equal((html.match(/data-testid="results-funnel"/g) || []).length, 2, 'only campaigns with counted leads get a funnel card');
-  assert.match(html, /aria-valuenow="22"/, 'demos bar is relative to leads: 4 of 18');
+  assert.equal((html.match(/data-testid="results-funnel"/g) || []).length, 3, 'the counted campaigns, then the untagged one');
+  assert.match(t, /Spring demo push Leads 18 Demos → 4 Customers → 1/);
   const unread = text(render(ResultsView, { status: 'ready', data: { ...DATA, sources: null, sources_reason: 'Unreadable: contacts could not be read', channels: null, channels_reason: 'Unreadable: channels could not be read' } }));
   assert.match(unread, /Unreadable: contacts could not be read/); assert.match(unread, /Unreadable: channels could not be read/);
 });
@@ -93,7 +97,7 @@ async function mounted(respond) {
     if (String(url).includes('/search-console/')) return json({ error: 'search_console_unavailable' }, 503);
     calls.push(String(url)); return respond(String(url), calls.length);
   };
-  const m = await mountContracts(h(ResultsTab, { projectId: 7 }), '/grow/distribution/results?project_id=7', { id: 1, role: 'founder' });
+  const m = await mountContracts(h(ResultsTab, { projectId: 7, today: '2026-12-13' }), '/grow/distribution/results?project_id=7', { id: 1, role: 'founder' });
   await m.flush(); await m.flush();
   return { m, calls, restore: () => { globalThis.fetch = before; } };
 }
@@ -105,7 +109,7 @@ test('a failed read never renders the raw error; Try again reads again', async (
   try {
     assert.match(m.text(), /Couldn’t be read\. This is not a claim that there are none\./);
     assert.doesNotMatch(m.text(), /D1_ERROR|SQLITE|no such table|Results are unreadable/);
-    assert.match(calls[0], /\/grow\/results\?project=7$/);
+    assert.match(calls[0], /\/grow\/results\?project=7&from=2026-12-01&to=2026-12-13$/, 'D10825: it opens on this month');
     await m.click('Try again'); await m.flush(); await m.flush();
     assert.equal(calls.length, 2);
     assert.match(m.text(), /Spring demo push/);
@@ -115,6 +119,7 @@ test('a failed read never renders the raw error; Try again reads again', async (
 test('the window is checked before reading and sent as from/to', async () => {
   const { m, calls, restore } = await mounted(() => json(DATA));
   try {
+    await m.click('1 Dec to 13 Dec 2026 ▾');
     await m.fill('From', '2026-04-01'); await m.fill('To', '2026-03-01');
     const form = m.nodes().find((n) => n.tagName === 'FORM');
     const { act } = await import('react');
