@@ -269,7 +269,10 @@ test('the release records the class after the plan and before the last admission
   const at = NAMES.indexOf('Record the release rollback class');
   assert.ok(at > 0, 'no rollback class step');
   assert.equal(NAMES[at - 1], 'Record migration plan and previous Worker version');
-  assert.equal(NAMES[at + 1], 'Confirm the candidate still owns the production release');
+  // D10275: once the owner lands them, the live window's two report-only steps (which read this class) come between.
+  const live = ['Rehearse the live release window', 'Confirm the live release window still stands'];
+  const next = NAMES[at + 1] === live[0] ? live : [];
+  assert.deepEqual(NAMES.slice(at + 1, at + 2 + next.length), [...next, 'Confirm the candidate still owns the production release']);
   assert.ok(at < NAMES.indexOf('Apply pending D1 migrations') && at < NAMES.indexOf('Deploy to Cloudflare Worker'));
   const step = STEPS[at];
   assert.match(step, /\n {8}continue-on-error: true\n/, 'report only: it must never fail the release');

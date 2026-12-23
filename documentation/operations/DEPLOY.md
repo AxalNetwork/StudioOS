@@ -556,6 +556,33 @@ SHA, the candidate SHA and every pending file with its checksum, so a
 release's evidence can cite the rehearsal of the commit it ships. It
 rehearses; it does not gate the deploy.
 
+#### The live interval (D10275)
+
+The pull request's base is not what production serves: production can be many
+commits behind it, with several migrations waiting. `release-window-live.mjs`
+rehearses the interval a release really crosses, from the evidence its
+preflight records before any write:
+
+- the live Worker's commit, from `rollback-class.json` (checked against
+  `previous-deployments.json`);
+- exactly the pending files in `migration-plan.log`'s plan record. When an
+  earlier release migrated and then failed to publish, production's schema is
+  ahead of its Worker, and the rehearsal starts from that schema.
+
+It writes `live-window/live-window.json` and `.md` into the release evidence.
+The verdict is `pass`, `fail`, `unknown` (something could not be read, which is
+never a pass) or `stale` (the live version or the plan changed before the final
+admission). It is **report only**: the owner decides on holding a release once
+20 are recorded (#10275). The deploy workflow runs it once the owner lands the
+two steps in that issue's pull request.
+
+To rehearse an interval by hand, with the live commit and a JSON array of the
+pending file names:
+
+```bash
+node scripts/release-window-rehearsal.mjs --base <live commit> --pending pending.json --out /tmp/live-window
+```
+
 ---
 
 ## 4. If a migration fails

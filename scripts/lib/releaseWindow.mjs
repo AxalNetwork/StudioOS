@@ -51,7 +51,7 @@ import {
   BASELINE_CUTOFF, LEDGER_DDL, LEDGER_TABLE, applyPlan, checksum, compareMigrations,
   listMigrationFiles, migrationNumber, planActions,
 } from './migrationPlan.mjs';
-import { classifyMigrations, productionConfig, tablesIn } from './rollbackClass.mjs';
+import { classifyMigrations, planFromLog, previousVersion, productionConfig, tablesIn } from './rollbackClass.mjs';
 
 export const DB_OPTIONS = Object.freeze({ enableForeignKeyConstraints: false, enableDoubleQuotedStringLiterals: true });
 const PROBE_SCRIPT = fileURLToPath(new URL('../release-window-probe.mjs', import.meta.url));
@@ -92,13 +92,79 @@ export function readLedger(db) {
   return new Map(db.prepare(`SELECT filename, checksum FROM ${LEDGER_TABLE}`).all().map((r) => [r.filename, r.checksum]));
 }
 
+// ── the live interval (D10275) ──
+
+const COMMIT = /^[0-9a-f]{40}$/;
+
+/**
+ * The interval a production release is about to cross, from the evidence its preflight recorded before any write:
+ *
+ *   deployments    previous-deployments.json, parsed (`wrangler deployments list --json`)
+ *   planLog        migration-plan.log (`migrate-d1.mjs --remote --dry-run`)
+ *   rollbackClass  rollback-class.json, parsed: it read the live version once already (D7151) and holds the commit
+ *                  that version was deployed from
+ *
+ * Answers `{ status: 'known', version, commit, pending, notes }` with the pending files in the order the runner would
+ * apply them, or `{ status: 'unknown', reasons }`. Any part that is missing, malformed or about another version is
+ * unknown: nothing here is guessed from the checkout.
+ */
+export function liveInterval({ deployments = null, planLog = null, rollbackClass = null } = {}) {
+  const reasons = [];
+  const live = previousVersion(deployments);
+  if (!live.id) reasons.push(live.split ? 'the live deployment splits traffic across versions' : 'the live Worker version was not recorded');
+  const commit = rollbackClass?.deployedCommit ?? null;
+  const seen = Array.isArray(rollbackClass?.liveDeploymentVersions) ? rollbackClass.liveDeploymentVersions.map((v) => v?.id) : [];
+  if (live.id && !(seen.length === 1 && seen[0] === live.id)) reasons.push('the live version\'s commit was read for another version, or not at all');
+  else if (live.id && !COMMIT.test(String(commit ?? ''))) reasons.push('the live version does not name the commit it was deployed from');
+  const plan = planFromLog(planLog);
+  // The prose plan is not enough: it cannot say what a live run would do to each file (D10467).
+  if (plan.source !== 'json' || plan.pending == null) reasons.push('the migration plan was not recorded or could not be read');
+  else if (plan.reasons.some((x) => x.rule === 'plan-mark')) reasons.push('the plan marks a file applied without running it, which the rehearsal cannot reproduce');
+  if (reasons.length) return { status: 'unknown', reasons };
+  const notes = [];
+  const files = (rule) => plan.reasons.filter((x) => x.rule === rule).map((x) => x.file);
+  for (const [rule, says] of [
+    ['plan-adopt', 'production already has columns these files add, so the live run adopts them; the rehearsal runs the whole file'],
+    ['plan-predicted-fail', 'the plan predicts these files fail in production'],
+    ['plan-prediction-unknown', 'the plan could not predict these files\' outcome in production'],
+  ]) if (files(rule).length) notes.push(`${says}: ${files(rule).join(', ')}`);
+  return { status: 'known', version: live.id, commit, pending: plan.pending, notes };
+}
+
+/**
+ * What is no longer as it was rehearsed, from the deployments and the plan read again before the write; empty when
+ * nothing changed. A second read that cannot be understood is itself a change: the rehearsal no longer stands.
+ */
+export function intervalChanges(before, { deployments = null, planLog = null } = {}) {
+  const out = [];
+  const live = previousVersion(deployments).id;
+  if (!live) out.push('the live Worker version could not be read again');
+  else if (live !== before?.version) out.push('the live Worker version changed');
+  const plan = planFromLog(planLog);
+  if (plan.source !== 'json' || plan.pending == null) out.push('the migration plan could not be read again');
+  else if (JSON.stringify(plan.pending) !== JSON.stringify(before?.pending)) out.push('the pending migrations changed');
+  return out;
+}
+
+/**
+ * The files production has applied when exactly `pending` are not: every file of the live commit and of the
+ * candidate, less the pending ones, each in the live commit's version where it has one. Production can be ahead of
+ * its Worker (a release that migrated and then failed to publish), and this is what says so.
+ */
+export function appliedInProduction(baseFiles, candidateFiles, pending) {
+  const waiting = new Set(pending);
+  const byName = new Map([...candidateFiles, ...baseFiles].map((f) => [f.name, f]));
+  return [...byName.values()].filter((f) => !waiting.has(f.name)).sort((a, b) => compareMigrations(a.name, b.name));
+}
+
 /**
  * The base commit's database as production holds it after the base release:
  * the baseline, every migration above the cutoff, and a ledger naming every
- * file (the ones at or below the cutoff as a bootstrap marks them).
+ * file (the ones at or below the cutoff as a bootstrap marks them). `applied`,
+ * when given, replaces the base commit's own list (`appliedInProduction`).
  */
-export function buildBaseDatabase(file, sqlDir) {
-  const files = listMigrationFiles(join(sqlDir, 'migrations'));
+export function buildBaseDatabase(file, sqlDir, applied = null) {
+  const files = applied ?? listMigrationFiles(join(sqlDir, 'migrations'));
   // Built in memory and written out once: a file-backed build commits (and
   // syncs) after every statement, which is minutes instead of seconds.
   const db = new DatabaseSync(':memory:', DB_OPTIONS);
@@ -225,11 +291,11 @@ export function runProbe({ worker, db, mode, loader = null, timeoutMs = 300_000 
  * files (both kept unchanged) and the answers, or `{ ok: false, error }`. Tests
  * prepare it once and pass it to every `rehearse` as `preparedBase`.
  */
-export function prepareBase({ workDir, baseSqlDir, baseWorker }) {
+export function prepareBase({ workDir, baseSqlDir, baseWorker, applied = null }) {
   const unseeded = join(workDir, 'base-unseeded.sqlite');
   const seeded = join(workDir, 'base-seeded.sqlite');
   const probeCopy = join(workDir, 'base-probed.sqlite');
-  const files = buildBaseDatabase(unseeded, baseSqlDir);
+  const files = buildBaseDatabase(unseeded, baseSqlDir, applied);
   copyFileSync(unseeded, seeded);
   const seed = runProbe({ worker: baseWorker, db: seeded, mode: 'seed' });
   if (!seed.ok) return { ok: false, error: `the base Worker could not seed the base schema: ${seed.error}` };
@@ -254,6 +320,8 @@ export function prepareBase({ workDir, baseSqlDir, baseWorker }) {
  *   candidateFiles                         `listMigrationFiles` of the candidate's migrations
  *   candidateRoot, candidateWorker, candidateToml
  *   baseSha, candidateSha                  for the report
+ *   pending                                the exact files production has not applied, in order (D10275). Without it they are
+ *                                          the candidate's files the base commit lacks
  */
 export function rehearse(opts) {
   const { workDir, baseSqlDir, baseWorker, candidateWorker, candidateRoot, candidateFiles } = opts;
@@ -270,7 +338,18 @@ export function rehearse(opts) {
   const db = (name) => join(workDir, `${name}.sqlite`);
 
   // Step 1: the base schema, its ledger, and the synthetic data.
-  const base = opts.preparedBase ?? prepareBase({ workDir, baseSqlDir, baseWorker });
+  let applied0 = null;
+  if (opts.pending) {
+    const own = new Set(candidateFiles.map((f) => f.name));
+    const strange = opts.pending.filter((n) => !own.has(n));
+    if (strange.length) { fail('1', `the plan names a pending file this candidate does not hold: ${strange.join(', ')}`); return finish(report); }
+    const baseFiles = listMigrationFiles(join(baseSqlDir, 'migrations'));
+    applied0 = appliedInProduction(baseFiles, candidateFiles, opts.pending);
+    const names = new Set(baseFiles.map((f) => f.name));
+    const ahead = applied0.filter((f) => !names.has(f.name)).map((f) => f.name);
+    if (ahead.length) report.notes.push(`production has applied ${ahead.length} file(s) newer than the live Worker's commit, so the base Worker is checked on that schema: ${ahead.join(', ')}`);
+  }
+  const base = opts.preparedBase ?? prepareBase({ workDir, baseSqlDir, baseWorker, applied: applied0 });
   if (!base.ok) { fail('1', base.error); if (base.answers) report.steps['1'].answers = base.answers; return finish(report); }
   // A base this call prepared is its own: its files are moved, not copied (a CI runner's disk is not large).
   const take = opts.preparedBase ? copyFileSync : renameSync;
@@ -396,5 +475,24 @@ export function renderReport(r) {
   if (r.forward_fixes.length) lines.push('', '### Forward fixes', '', ...r.forward_fixes.map((f) => `- \`${f.migration}\`: ${f.fix ? `\`${f.fix}\`` : 'none named'} (${f.status})`));
   lines.push('', '### Durable Object migrations', '', ...(r.durable_objects.length ? r.durable_objects.map((d) => `- \`${d.tag}\`: ${d.status}: ${d.reason}`) : ['None in this release.']));
   if (r.notes.length) lines.push('', '### Notes', '', ...r.notes.map((n) => `- ${cell(n)}`));
+  return `${lines.join('\n')}\n`;
+}
+
+/** The live interval's verdict as the job summary shows it (D10275). */
+export function renderLiveWindow(r) {
+  const words = { pass: 'PASS', fail: 'FAIL', unknown: 'UNKNOWN', stale: 'STALE' };
+  const lines = [
+    '## Live release window (D10275)', '',
+    `**${words[r.verdict] ?? 'UNKNOWN'}**${r.verdict === 'stale' ? ` (was ${words[r.rehearsed_verdict]} when rehearsed)` : ''}. Recorded only; it does not hold the release.`, '',
+  ];
+  if (r.interval?.status === 'known') {
+    lines.push('| Live Worker commit | Candidate | Pending migrations |', '| --- | --- | --- |',
+      `| \`${cell(r.interval.commit)}\` | \`${cell(r.candidate ?? 'unknown')}\` | ${r.interval.pending.length} |`, '',
+      ...r.interval.pending.map((f) => `- \`${cell(f)}\``), '');
+  }
+  if (r.reasons?.length) lines.push('### Why', '', ...r.reasons.map((x) => `- ${cell(x)}`), '');
+  const notes = [...(r.interval?.notes ?? []), ...(r.notes ?? [])];
+  if (notes.length) lines.push('### Notes', '', ...notes.map((x) => `- ${cell(x)}`), '');
+  lines.push(r.rechecked ? 'Read again at the final admission.' : 'Not yet read again at the final admission.');
   return `${lines.join('\n')}\n`;
 }
