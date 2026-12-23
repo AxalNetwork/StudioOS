@@ -8,7 +8,8 @@ import test from 'node:test';
 import * as m from '../../scripts/lib/ciScorecard.mjs';
 
 const at = n => `2026-11-11T${String(Math.floor(n / 60)).padStart(2, '0')}:${String(n % 60).padStart(2, '0')}:00Z`;
-const job = (start, end, conclusion = 'success') => ({ name: 'suite', created_at: at(start), started_at: at(start), completed_at: at(end), conclusion, steps: [] });
+// D10252: the scorecard times a job only when GitHub names its runner, so these jobs carry one.
+const job = (start, end, conclusion = 'success') => ({ name: 'suite', runner_id: 7, created_at: at(start), started_at: at(start), completed_at: at(end), conclusion, steps: [] });
 const SHA = c => c.repeat(40);
 const queue = (id, pr, sha, jobs, extra = {}) => ({
   id, event: 'merge_group', path: '.github/workflows/ci.yml', head_sha: SHA(sha), head_branch: `gh-readonly-queue/main/pr-${pr}-${SHA('0')}`,
