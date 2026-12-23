@@ -24,6 +24,10 @@
  *   - D843 (#2465): one `api_usage_events` row is written for every outcome,
  *     with an execution id, the duration and an error category, and the
  *     result's `_meta.execution_id` hands that id to the client.
+ *   - D10616 (#10616): one receipt says whether the attempt was allowed, held or
+ *     refused, with the revision of the policy that decided and the call's
+ *     execution id. A name this connection is not listed, and arguments the
+ *     schema refuses, leave one too.
  * A refusal is an error result in plain words, never an exception's text.
  *
  * D846 (#2467) — ONE REGISTRY, LISTED PER MEMBER. Every tool carries where it
@@ -40,6 +44,7 @@
 import { agentMcpRefusal, type AgentMcpContext } from '../services/agents/allowlists';
 import { outsideEffectiveScopes, outsidePrincipal, outsideProposalChoices, outsideToolAllowed, OUTSIDE_PROPOSE, type OutsidePrincipal } from '../services/agents/outsidePolicy';
 import { logEvent } from '../services/agents/teams';
+import { policyRevision, recordReceipt, type Decision, type ReceiptStage } from '../services/agents/actionReceipts';
 import { agentDisclaimerText, disclaimerKeyForRole } from '../services/agents/disclaimers';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
@@ -194,6 +199,15 @@ function toolErrorCategory(status: number): UsageErrorCategory {
   return 'invalid_input';
 }
 
+const STAGE_OF: Readonly<Record<CallStage, ReceiptStage>> = { auth: 'identity', scope: 'scope', company: 'company', run: 'effect' };
+/** Refusal codes that ask to wait or to be read again: nothing was denied for good (D10616). */
+const HELD_CODES: ReadonlySet<string> = new Set(['unavailable', 'allowlists_unreadable', 'insufficient_tokens', 'daily_limit']);
+/** D10616: what decides a built-in tool: its declaration, the scopes held and, for an outside assistant, its role's policy. */
+const toolPolicyRevision = (tool: McpTool | null, scope: readonly string[], outside: OutsidePrincipal | null = null) => policyRevision({
+  tool: tool && { name: tool.name, version: tool.version, scope: tool.requiredScope, read_only: tool.readOnly !== false, company: tool.company, plan: tool.entitlement ?? null, connection: tool.requiresConnection ? tool.provider ?? null : null },
+  scopes: [...scope].sort(), outside: outside && { reads: outside.rules.reads, may_propose: outside.rules.may_propose, allowed: outside.allowedTools },
+});
+
 /** What a tool this connection may not use answers, word for word what an unknown name answers. */
 export const NOT_AVAILABLE = 'That tool is not available on this connection.';
 /** The `_meta` keys a tool's listing and results carry. */
@@ -294,15 +308,28 @@ export async function callTool(env: Env, props: GrantProps, grantId: string | nu
   let outside: OutsidePrincipal | null = null;
   let companyId: number | null = null;
   let stage: CallStage = 'auth';
+  // D10616: set while the authority is read again after the token hold; a refusal then holds the action.
+  let rechecking = false;
   // D842 keys use keyUid; retain D843's earlier principal field for callers.
   const apiKeyUid = props.keyUid ?? (props as GrantProps & { apiKeyUid?: string | null }).apiKeyUid ?? null;
+  // D10616: the decision on this attempt. A tool that ran and then failed was allowed; a limit or an unreadable record holds.
+  const receipt = async (outcome: ToolOutcome, code: string) => {
+    const waits = rechecking || outcome === 'rate_limited' || HELD_CODES.has(code) || (outcome === 'error' && stage !== 'run');
+    const decision: Decision = waits ? 'hold' : outcome === 'refused' ? 'refuse' : 'allow';
+    const at: ReceiptStage = outcome === 'rate_limited' || code === 'insufficient_tokens' ? 'limit' : rechecking ? 'authority' : STAGE_OF[stage];
+    await recordReceipt(env, user ?? { id: Number(props.userId) }, {
+      decision, code, stage: at, surface: agentContext ? 'agent' : 'mcp', tool: recorded, tool_revision: tool.version, correlation_id: executionId, step: null,
+      agent_uid: agentContext?.agent_uid ?? outside?.agent.uid ?? null, policy_revision: await toolPolicyRevision(tool, scope, outside),
+    });
+  };
   // The usage row first, so a failing activity line cannot skip it; its UNIQUE
   // execution_id keeps a second write for the same call out.
-  const log = async (outcome: ToolOutcome, errorCategory: UsageErrorCategory | null = null, reason: RefusalReason | null = null) => {
+  const log = async (outcome: ToolOutcome, errorCategory: UsageErrorCategory | null = null, reason: RefusalReason | null = null, code: string = outcome) => {
     await recordUsage(env, {
       executionId, userId: user?.id ?? Number(props.userId), surface: 'mcp', operation: recorded, outcome: outcome === 'timeout' ? 'error' : outcome,
       errorCategory, durationMs: Date.now() - started, apiKeyUid, grantId, client: props.clientName ?? null, companyId,
     });
+    await receipt(outcome, reason ?? code);
     if (user) await logToolCall(env, user, { tool: recorded, company: companyId, client: props.clientName, outcome, keyUid: apiKeyUid, grant: grantId, reason });
     if (outside && !(recorded === OUTSIDE_PROPOSE && outcome === 'ok')) {
       await logEvent(env, outside.agent.id, user!.id, outcome === 'ok' ? 'run' : 'refused', { source: 'mcp_client', tool: recorded, outcome });
@@ -371,6 +398,19 @@ export async function callTool(env: Env, props: GrantProps, grantId: string | nu
     const result = await withTimeout(tool.timeoutMs ?? TOOL_TIMEOUT_MS, async (signal) => {
       const runTool = async () => {
         signal.throwIfAborted();
+        // D10616: the hold above was a wait. The account and the company are read again before the tool runs.
+        if (quote > 0) {
+          rechecking = true;
+          const now = await grantUser(env, props);
+          if (!(await toolEntitled(env, now, tool.entitlement))) throw new ToolRefused(NOT_AVAILABLE);
+          if (tool.company) await grantCompany(env, props, now, args.company, WRITE_SCOPES.has(tool.requiredScope));
+          if (agentContext) {
+            const lost = await agentMcpRefusal(env, now.id, agentContext, tool.name);
+            if (lost) throw new ToolRefused(lost.message, lost.code);
+          }
+          signal.throwIfAborted();
+          rechecking = false;
+        }
         return tool.run({ env, props, user: runUser, companies, company, args, connected, executionId, signal, outside, grantId });
       };
       return quote > 0
@@ -390,18 +430,18 @@ export async function callTool(env: Env, props: GrantProps, grantId: string | nu
     }
     if (e instanceof ToolRefused) {
       // A refusal inside a tool is about its access to the company.
-      await log('refused', stage === 'run' ? 'company' : stage, e.reason);
+      await log('refused', stage === 'run' ? 'company' : stage, e.reason, e.code);
       return errorResult(e.sentence, e.code, executionId);
     }
     if (e instanceof ToolError) {
       const code = mcpCode(e.code);
-      await log('refused', code === 'insufficient_tokens' ? 'insufficient_tokens' : toolErrorCategory(e.status), e.code === 'daily_limit' ? 'daily_limit' : null);
+      await log('refused', code === 'insufficient_tokens' ? 'insufficient_tokens' : toolErrorCategory(e.status), e.code === 'daily_limit' ? 'daily_limit' : null, code);
       const sentence = code !== e.code ? budgetRefusalMessage(e.code) : e.sentence;
       return errorResult(sentence, code, executionId, { status: e.status });
     }
     if (e instanceof MeteringRefused) {
       // Every metering refusal is the AI token ledger's (no tokens, the member's limit, a pause or a hold in review): one category.
-      await log('refused', 'insufficient_tokens');
+      await log('refused', 'insufficient_tokens', null, 'insufficient_tokens');
       return errorResult(e.sentence, e.code, executionId);
     }
     console.error('[mcp] tool failed:', tool.name, (e as Error)?.message);
@@ -416,16 +456,23 @@ export async function callTool(env: Env, props: GrantProps, grantId: string | nu
  * the tool as "not found". The SDK keeps its handlers in `_requestHandlers`;
  * `mcp_registry_d846.test.ts` fails if that ever moves.
  */
-function gateCalls(server: McpServer, listed: ReadonlySet<string>, refusal: string | null, aliases: ReadonlyMap<string, string> = new Map()) {
+function gateCalls(server: McpServer, listed: ReadonlySet<string>, refusal: string | null, aliases: ReadonlyMap<string, string> = new Map(),
+  stopped: (code: 'not_listed' | 'arguments_invalid', name: string | null) => Promise<void> = async () => {}) {
   const handlers = (server.server as unknown as { _requestHandlers: Map<string, (req: any, extra: any) => Promise<unknown>> })._requestHandlers;
   const inner = handlers.get('tools/call');
   if (!inner) throw new Error('[mcp] the SDK has no tools/call handler to gate');
-  handlers.set('tools/call', (req, extra) => {
+  handlers.set('tools/call', async (req, extra) => {
     const asked = String(req?.params?.name);
     // D1315: an old name calls the listed tool it became, without being listed itself.
     const name = listed.has(asked) ? asked : aliases.get(asked);
-    if (!name) return Promise.resolve(text({ error: refusal ?? NOT_AVAILABLE }, true));
-    return inner(name === asked ? req : { ...req, params: { ...req.params, name } }, extra);
+    if (!name) {
+      await stopped('not_listed', null);
+      return text({ error: refusal ?? NOT_AVAILABLE }, true);
+    }
+    const answer = await inner(name === asked ? req : { ...req, params: { ...req.params, name } }, extra) as { isError?: boolean; _meta?: Record<string, unknown> };
+    // Every call that reached `callTool` carries its execution id; an error without one is the SDK refusing the arguments.
+    if (answer?.isError && !answer._meta?.[EXECUTION_META]) await stopped('arguments_invalid', name);
+    return answer;
   });
 }
 
@@ -451,7 +498,17 @@ export async function createServer(env: Env, props: GrantProps, grantId: string 
   }
   // With nothing listed the SDK never installs its tool handlers; install them so tools/list answers [].
   if (!tools.length) (server as unknown as { setToolRequestHandlers(): void }).setToolRequestHandlers();
-  gateCalls(server, new Set(tools.map((t) => t.name)), refusal, toolAliases(tools));
+  gateCalls(server, new Set(tools.map((t) => t.name)), refusal, toolAliases(tools), async (code, name) => {
+    // Counted against the connection, so refused names cannot write without end; past the limit nothing is written.
+    // A member API key was already counted when it signed in (`oauth.ts`).
+    if (grantId && !(await withinGrantLimit(env, grantId))) return;
+    const tool = tools.find((t) => t.name === name) ?? null;
+    await recordReceipt(env, { id: Number(props.userId) }, {
+      decision: 'refuse', code, stage: code === 'not_listed' ? 'listing' : 'input', surface: agentContext ? 'agent' : 'mcp',
+      tool: tool && (tool.storedAs ?? tool.name), tool_revision: tool?.version ?? null, correlation_id: newExecutionId(), step: null,
+      agent_uid: agentContext?.agent_uid ?? null, policy_revision: await toolPolicyRevision(tool, scope),
+    });
+  });
   return server;
 }
 

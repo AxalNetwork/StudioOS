@@ -57,7 +57,7 @@ import {
   resolveMcpClient, revokeMcpConnection, toolFingerprint, MCP_AUTH_TYPE, MCP_DEADLINE_MS, MCP_MAX_BODY_BYTES,
   type McpAuthServer, type McpCredentials, type McpFetch, type McpRegisteredClient, type McpSession, type McpToolDrift,
 } from './mcpClient';
-import { checkMcpArguments } from './mcpArgs';
+import { checkMcpArguments, mcpOutputFits } from './mcpArgs';
 import { DeadlineExceeded, withDeadline } from '../util/deadline';
 
 export const CUSTOM_CALLBACK_PATH = '/api/connectors/custom/oauth/callback';
@@ -83,7 +83,9 @@ export type CustomMcpErrorCode =
   | 'tool_destructive' | 'tool_shape'
   // D10416: a read's arguments do not fit the approved input schema (`detail` names the McpArgsCode), or the schema
   // uses a keyword the check does not understand. Both refuse before `tools/call` is sent.
-  | 'tool_arguments_invalid' | 'tool_schema_unsupported';
+  | 'tool_arguments_invalid' | 'tool_schema_unsupported'
+  // D10616: the answer does not fit the output schema the member approved; it is dropped.
+  | 'tool_output_invalid';
 
 /** A refusal with a fixed code; never a URL, a body or a token. */
 export class CustomMcpError extends Error {
@@ -367,6 +369,11 @@ export interface CustomDeps {
   /** The host this request came to; never a custom server's. */
   ownHost?: string | null;
   log?: (line: string) => void;
+  /**
+   * D10616: asked after the session is open and the arguments are checked, right before `tools/call` is sent. Opening a
+   * session can take many seconds, so the caller reads its authority again here; a throw sends nothing.
+   */
+  beforeSend?: () => Promise<void>;
 }
 
 const resolverOf = (deps: CustomDeps) => deps.resolve ?? dohResolver(deps.fetcher ?? providerFetch);
@@ -693,11 +700,17 @@ export async function callCustomTool(env: Env, row: IntegrationRow, name: string
       ? new CustomMcpError('tool_schema_unsupported')
       : new CustomMcpError('tool_arguments_invalid', checked.code);
   }
+  await deps.beforeSend?.();
+  let data: unknown;
   try {
-    return { untrusted: true, data: await session.callTool(name, args) };
+    data = await session.callTool(name, args);
   } catch (e) {
     throw e instanceof McpClientError ? new CustomMcpError(e.code === 'path_not_allowed' ? 'tool_not_approved' : 'unreachable', e.code) : e;
   }
+  // D10616: an answer that breaks the output schema the member approved is not handed on. A tool with no output schema,
+  // or one this check cannot read, is passed on as before: untyped data.
+  if (!mcpOutputFits(listed.outputSchema, data)) throw new CustomMcpError('tool_output_invalid');
+  return { untrusted: true, data };
 }
 
 /**

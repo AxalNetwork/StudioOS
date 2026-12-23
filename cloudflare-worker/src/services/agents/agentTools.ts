@@ -24,16 +24,17 @@
  * `tool_disconnected`, and the run is 409 `tool_disconnected` with `{ server:
  * { uid, name } }`. Nothing is called.
  *
- * Never logged: a tool's arguments or its result.
+ * Never logged: a tool's arguments or its result. Each read tried leaves one receipt (D10616, `actionReceipts.ts`).
  */
-import { agentMcpRefusal } from './allowlists';
-import type { Env } from '../../types';
+import { agentMcpAuthority } from './allowlists';
+import type { Env, User } from '../../types';
 import type { IntegrationRow } from '../../integrations/registry';
-import { CustomMcpError, callCustomTool, customMcpEnabled, customRowFor, grantableTools, isConnectionUid, type CustomDeps } from '../../integrations/customMcp';
+import { CustomMcpError, callCustomTool, configOf, customMcpEnabled, customRowFor, grantableTools, isConnectionUid, type CustomDeps } from '../../integrations/customMcp';
 import { MAX_TOOL_CALLS_PER_TURN, toolResultsForModel, type EadwynToolResult } from '../eadwynTools';
 import { meteredCall } from '../metering';
 import { jsonBytes, MCP_ARGS_MAX_BYTES } from '../../integrations/mcpArgs';
-import type { AgentRow } from './teams';
+import { policyRevision, recordReceipt, type Decision, type ReceiptStage } from './actionReceipts';
+import { canManage, scopeOfAgent, type AgentRow } from './teams';
 
 export const MAX_TOOL_READS = MAX_TOOL_CALLS_PER_TURN;
 export const TOOL_RESULT_MAX = 8 * 1024;
@@ -167,59 +168,143 @@ export type McpEvidence = {
   fetched_at: string; outcome: 'data' | 'refused'; complete: boolean; bytes: number | null; typed: false;
 };
 
+/** Authority as it stands now for one read: the connection to call and the pin it is approved at, or what stops it. */
+type Standing = { row: IntegrationRow | null; pin: string | null; revision: string; refusal: No | null; disconnected: boolean };
+
+async function standing(env: Env, a: Pick<AgentRow, 'uid' | 'sponsor_user_id'>, r: ToolRead): Promise<Standing> {
+  const { refusal, policy } = await agentMcpAuthority(env, a.sponsor_user_id, { agent_uid: a.uid, integration_uid: r.integration_uid }, r.tool);
+  const row = refusal ? null : await customRowFor(env, a.sponsor_user_id, r.integration_uid);
+  const offer = row ? grantableTools(row) : null;
+  const disconnected = !refusal && !(row && offer?.connected && offer.tools.includes(r.tool));
+  const pin = row ? configOf(row)?.approved[r.tool] ?? null : null;
+  return { row, pin, refusal, disconnected, revision: await policyRevision({ ...policy, pin, connected: offer?.connected ?? null }) };
+}
+
+/** D10616: the authority a read was admitted on changed before it was sent. */
+class ReadHeld extends Error {
+  readonly now: Standing;
+  readonly code: string;
+  constructor(now: Standing, code: string) { super(code); this.now = now; this.code = code; }
+}
+
+/** Why an admitted read may not be sent now, or null. A tool approved again at another definition was not the one admitted. */
+function lostSince(now: Standing, admittedPin: string | null): string | null {
+  if (now.refusal) return now.refusal.code;
+  if (now.disconnected) return 'tool_disconnected';
+  return now.pin !== admittedPin ? 'tool_definition_changed' : null;
+}
+
 /**
  * Check every read's connection first (nothing is called when one is gone),
  * then run them in order, each metered. Answers the wrapped block for the
  * prompt, or the server that disconnected, or a refusal.
+ *
+ * D10616: each read's authority is read again before its turn, and once more after its session is open, right before the
+ * call is sent. A grant, an approval, a tool's definition or an allow-list that changed in between holds that read and
+ * ends the run: what an earlier read returned gives a later one nothing, and it does not reach the model. Every read
+ * that was tried leaves one receipt (`actionReceipts.ts`).
  */
 export async function readTools(env: Env, a: Pick<AgentRow, 'uid' | 'sponsor_user_id'>, reads: ToolRead[], executionId: string, deps: ToolDeps = {}):
   Promise<{ ok: true; block: string | null; calls: number; evidence: McpEvidence[] } | Disconnected | No> {
   if (!reads.length) return { ok: true, block: null, calls: 0, evidence: [] };
-  if (!customMcpEnabled(env)) return no(409, 'custom_mcp_off', 'Connected tools are switched off, so this run cannot read them.');
-  for (const r of reads) {
-    const denied = await agentMcpRefusal(env, a.sponsor_user_id, { agent_uid: a.uid, integration_uid: r.integration_uid }, r.tool);
-    if (denied) return denied;
+  const who = await sponsorLine(env, a.sponsor_user_id);
+  const receipt = (n: number, tool: string, s: Pick<Standing, 'pin' | 'revision'>, decision: Decision, code: string, stage: ReceiptStage) => recordReceipt(env, who, {
+    decision, code, stage, surface: 'agent', tool, tool_revision: s.pin, policy_revision: s.revision, correlation_id: executionId, step: n, agent_uid: a.uid,
+  });
+  if (!customMcpEnabled(env)) {
+    await receipt(1, reads[0].tool, { pin: null, revision: await policyRevision({ custom_mcp: false }) }, 'refuse', 'custom_mcp_off', 'authority');
+    return no(409, 'custom_mcp_off', 'Connected tools are switched off, so this run cannot read them.');
   }
-  const rows = new Map<string, IntegrationRow>();
-  for (const r of reads) {
-    const row = rows.get(r.integration_uid) ?? await customRowFor(env, a.sponsor_user_id, r.integration_uid);
-    const offer = row ? grantableTools(row) : null;
-    if (!row || !offer?.connected || !offer.tools.includes(r.tool)) return { ok: false, disconnected: serverOf(r.integration_uid, row) };
-    rows.set(r.integration_uid, row);
+  const admitted: Standing[] = [];
+  for (const [i, r] of reads.entries()) {
+    const s = await standing(env, a, r);
+    if (s.refusal) { await receipt(i + 1, r.tool, s, 'refuse', s.refusal.code, 'authority'); return s.refusal; }
+    if (s.disconnected) { await receipt(i + 1, r.tool, s, 'hold', 'tool_disconnected', 'definition'); return { ok: false, disconnected: serverOf(r.integration_uid, s.row) }; }
+    admitted.push(s);
   }
   const call = deps.call ?? callCustomTool;
   const metered = deps.metered ?? meteredCall;
   const results: EadwynToolResult[] = [];
   const evidence: McpEvidence[] = [];
   let n = 0;
-  for (const r of reads) {
-    const denied = await agentMcpRefusal(env, a.sponsor_user_id, { agent_uid: a.uid, integration_uid: r.integration_uid }, r.tool);
-    if (denied) return denied;
-    const row = rows.get(r.integration_uid)!;
+  for (const [i, r] of reads.entries()) {
     n += 1;
+    let now = admitted[i];
+    let sent = false;
+    const recheck = async () => {
+      now = await standing(env, a, r);
+      const lost = lostSince(now, admitted[i].pin);
+      if (lost) throw new ReadHeld(now, lost);
+    };
     try {
+      await recheck();
+      const row = now.row!;
       const { value } = await metered(env, {
         userId: a.sponsor_user_id, executionId, operation: AGENT_TOOL_OPERATION, component: `read${n}`, quoteMicrousd: 0, surface: 'mcp',
-      }, async () => call(env, row, r.tool, r.arguments, { ...deps.custom, agentContext: { agent_uid: a.uid, integration_uid: r.integration_uid } }));
+      }, async () => call(env, row, r.tool, r.arguments, {
+        ...deps.custom, agentContext: { agent_uid: a.uid, integration_uid: r.integration_uid },
+        beforeSend: async () => { await recheck(); sent = true; },
+      }));
       results.push({ name: r.tool, outcome: 'data', data: capResult(value.data) });
-      let bytes: number | null = null;
-      bytes = jsonBytes(value.data); // D10416: the whole result's encoded length
+      const bytes = jsonBytes(value.data); // D10416: the whole result's encoded length
       evidence.push({ ...mcpRef(r, row, n), outcome: 'data', complete: bytes !== null && bytes <= TOOL_RESULT_MAX, bytes });
+      await receipt(n, r.tool, now, 'allow', 'sent', 'effect');
     } catch (e) {
+      const row = now.row ?? admitted[i].row!;
+      if (e instanceof ReadHeld) {
+        await receipt(n, r.tool, now, 'hold', e.code, e.code === 'tool_definition_changed' || e.code === 'tool_disconnected' ? 'definition' : 'authority');
+        return now.refusal ?? { ok: false, disconnected: serverOf(r.integration_uid, row) };
+      }
       // A schema changed at the server since it was pinned, or the sign-in was refused: the server is disconnected for this agent.
       if (e instanceof CustomMcpError && (e.code === 'tool_not_approved' || e.code === 'unauthorized' || e.code === 'not_found')) {
+        await receipt(n, r.tool, now, 'hold', e.code === 'tool_not_approved' ? 'tool_definition_changed' : 'tool_disconnected', 'definition');
         return { ok: false, disconnected: serverOf(r.integration_uid, row) };
       }
       // D10416: arguments that do not fit the approved schema, or a schema the check cannot read, refuse the run.
-      if (e instanceof CustomMcpError && e.code === 'tool_arguments_invalid') return no(400, 'tool_arguments_invalid', ARGS_INVALID, { reason: e.detail });
+      if (e instanceof CustomMcpError && e.code === 'tool_arguments_invalid') {
+        await receipt(n, r.tool, now, 'refuse', e.code, 'input');
+        return no(400, 'tool_arguments_invalid', ARGS_INVALID, { reason: e.detail });
+      }
       if (e instanceof CustomMcpError && e.code === 'tool_schema_unsupported') {
+        await receipt(n, r.tool, now, 'refuse', e.code, 'input');
         return no(400, 'tool_schema_unsupported', 'That tool describes its input in a way Axal cannot check, so it was not read.');
       }
+      if (e instanceof CustomMcpError && e.code === 'tool_output_invalid') await receipt(n, r.tool, now, 'refuse', e.code, 'output');
+      else if (sent) await receipt(n, r.tool, now, 'allow', 'tool_failed', 'effect');
+      else await receipt(n, r.tool, now, 'hold', 'tool_unreachable', 'authority');
       results.push({ name: r.tool, outcome: 'refused', error: 'The tool could not be read.' });
       evidence.push({ ...mcpRef(r, row, n), outcome: 'refused', complete: false, bytes: null });
     }
   }
   return { ok: true, block: toolResultsForModel(results), calls: n, evidence };
+}
+
+/** The sponsor a receipt is written under; the address is hashed by the log, never stored. */
+export async function sponsorLine(env: Env, id: number): Promise<{ id: number; email: string | null }> {
+  try { return { id, email: (await env.DB.prepare('SELECT email FROM users WHERE id = ?').bind(id).first<{ email: string | null }>())?.email ?? null }; }
+  catch { return { id, email: null }; }
+}
+
+/**
+ * D10616: whether an agent's finished work may still be saved, read again after the model answered. The work is held when
+ * the agent was removed, its sponsor changed or can no longer manage the team, or a tool the work was read through was
+ * withdrawn meanwhile. An agent paused meanwhile still has its answer kept for a person, as before (D4572).
+ */
+export async function workHeld(env: Env, a: Pick<AgentRow, 'id' | 'uid' | 'sponsor_user_id'>, reads: readonly Pick<ToolRead, 'integration_uid' | 'tool'>[], runUid: string): Promise<No | null> {
+  const row = await env.DB.prepare('SELECT * FROM team_agents WHERE id = ?').bind(a.id).first<AgentRow>();
+  const scope = row && row.status !== 'removed' ? await scopeOfAgent(env, row) : null;
+  const user = await env.DB.prepare('SELECT * FROM users WHERE id = ? AND is_active = 1').bind(a.sponsor_user_id).first<User>();
+  const grants = row ? grantsOf(row.tool_grants_json) : [];
+  const code = !row || !scope ? 'agent_removed'
+    : row.sponsor_user_id !== a.sponsor_user_id ? 'sponsor_changed'
+      : !user || !(await canManage(env, scope, user)) ? 'sponsor_lost_access'
+        : reads.some((r) => !grants.some((g) => g.integration_uid === r.integration_uid && g.tool === r.tool)) ? 'tool_not_granted' : null;
+  await recordReceipt(env, { id: a.sponsor_user_id, email: user?.email ?? null }, {
+    decision: code ? 'hold' : 'allow', code: code ?? 'proposal_saved', stage: 'effect', surface: 'agent', tool: null, tool_revision: null,
+    policy_revision: await policyRevision({ agent: a.uid, status: row?.status ?? null, scope: scope ? `${scope.kind}:${scope.id}` : null, grants }),
+    correlation_id: runUid, step: null, agent_uid: a.uid,
+  });
+  return code ? no(409, 'authority_changed', 'What this agent may do changed while it was working, so its answer was not saved. What the run used was still charged.', { reason: code }) : null;
 }
 
 const mcpRef = (r: ToolRead, row: IntegrationRow, n: number) => ({
