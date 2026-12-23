@@ -22,6 +22,7 @@ import {
 import { openAddTokens } from '../../lib/aiTokens.js';
 import Sheet from '../../ui/Sheet.jsx';
 import AddToResearch from './AddToResearch.jsx';
+import AnswerConclusions from './AnswerConclusions.jsx';
 import { canAddToResearch } from './researchComparisons.js';
 import { usePhoneWidth } from '../../ui/phone/usePhoneWidth.js';
 import { citationRoom, withheldPassage, withheldWhy } from './roomLibraryModel.js';
@@ -702,6 +703,8 @@ export default function AskZone({ zoneActions, zoneFilters, role = 'founder' }) 
                     : 'No answer given. Nothing in your library was close enough to answer this, so nothing was retrieved to reason over.'
                 )}
               </p>
+
+              {t.reason === 'answered' ? <AnswerConclusions answer={t} busy={busy} onAskAgain={() => setQuestion(t.question)} /> : null}
 
               <div className="mt-2.5 flex flex-wrap items-center gap-2">
                 {(t.citations || []).length ? (
