@@ -17,7 +17,7 @@ import { railPressHeaders } from '../../lib/railPage.js';
 import { RETRIEVAL_UNAVAILABLE } from './askOutcome.js';
 import {
   ASK_STATES, CITATION_AVAILABILITY, HISTORY_TABS, answerWithCitations, answerabilityOf, askStateOf,
-  citationAvailability, indexStateOf, tokensRefusal, splitCitations, referenceNote, REFERENCE_LIMIT,
+  citationAvailability, sourceVersionNote, indexStateOf, tokensRefusal, splitCitations, referenceNote, REFERENCE_LIMIT,
 } from './researchStates.js';
 import { openAddTokens } from '../../lib/aiTokens.js';
 import Sheet from '../../ui/Sheet.jsx';
@@ -383,9 +383,6 @@ export default function AskZone({ zoneActions, zoneFilters, role = 'founder' }) 
   // D3701 RS-07C: only a library read that succeeded can show that a cited
   // document is gone. Null while it loads or when it failed.
   const libraryUids = useMemo(() => (payload ? new Set(items.map((d) => d.uid)) : null), [payload, items]);
-  // D4613: each listed document's current index run, so a citation can say its
-  // document was re-indexed after the answer read it.
-  const libraryRevisions = useMemo(() => (payload ? new Map(items.map((d) => [d.uid, d.indexed_at || null])) : null), [payload, items]);
 
   const all = useMemo(() => thread.payload?.items || [], [thread.payload]);
   const visible = useMemo(() => (NARROW[view] ? all.filter(NARROW[view]) : all), [all, view]);
@@ -747,7 +744,7 @@ export default function AskZone({ zoneActions, zoneFilters, role = 'founder' }) 
                           ) : (
                             <ol className="mt-1.5 space-y-1.5">
                               {g.items.map(({ ct, i }) => {
-                                const avail = CITATION_AVAILABILITY[citationAvailability(ct, libraryUids, libraryRevisions)];
+                                const avail = CITATION_AVAILABILITY[citationAvailability(ct, libraryUids)];
                                 // D6913 part 3 (RS-15): a room file says which room it came from; once the room no longer
                                 // reaches it, it says why, and its passage is no longer shown.
                                 const room = citationRoom(ct, items);
@@ -895,7 +892,7 @@ export default function AskZone({ zoneActions, zoneFilters, role = 'founder' }) 
 
       {openCite ? (() => {
         const ct = openCite.t.citations?.[openCite.i] || {};
-        const availKey = citationAvailability(ct, libraryUids, libraryRevisions);
+        const availKey = citationAvailability(ct, libraryUids);
         const avail = CITATION_AVAILABILITY[availKey];
         const room = citationRoom(ct, items);
         return (
@@ -920,8 +917,8 @@ export default function AskZone({ zoneActions, zoneFilters, role = 'founder' }) 
                 {ct.passage}{ct.passage_truncated ? '…' : ''}
               </blockquote>
             ) : <p className="mt-3 text-[12px] text-gray-600 dark:text-gray-400">Passage not recorded for this answer.</p>}
-            {availKey === 'changed' && !room?.lost && !withheldWhy(ct) ? (
-              <p className="mt-2 text-[11.5px] text-gray-700 dark:text-gray-300" data-testid="ask-source-sheet-changed">The document was indexed again after this answer. The passage above is the version the answer read; the document may now say something else.</p>
+            {sourceVersionNote(ct) && availKey !== 'gone' && !room?.lost && !withheldWhy(ct) ? (
+              <p className="mt-2 text-[11.5px] text-gray-700 dark:text-gray-300" data-testid="ask-source-sheet-changed">{sourceVersionNote(ct)}</p>
             ) : null}
             {availKey === 'gone' && !withheldWhy(ct) ? (
               <p className="mt-2 text-[11.5px] text-gray-700 dark:text-gray-300" data-testid="ask-source-sheet-gone">The document is no longer in your library, so only the passage recorded with this answer remains.</p>
