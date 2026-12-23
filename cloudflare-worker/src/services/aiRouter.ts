@@ -1483,6 +1483,13 @@ export async function recordUsage(env: Env, who: UsageWho, usage: UsageMeta, ref
 // ---------------------------------------------------------------------------
 // Provider invocations
 // ---------------------------------------------------------------------------
+/**
+ * D10617: whether a failed call may still have run. A 4xx is the provider's refusal, a missing model never ran and 0 means
+ * there was nothing to call; a timeout, any other 5xx or no status leaves the result unknown.
+ */
+const resultUnknown = (r: { ok: boolean; status?: number; code?: number | null; error?: string }): boolean =>
+  !r.ok && r.code !== 5035 && !meansUnavailable(r) && r.status !== 0 && !(r.status != null && r.status >= 400 && r.status < 500 && r.status !== 408);
+
 interface ProviderResult {
   ok: boolean;
   status?: number;
@@ -2617,11 +2624,11 @@ export async function run(env: Env, input: RunOptions): Promise<RunResult> {
    * False when the settlement could not be written.
    */
   const settleHold = async (micro: number, usd: number, answered: boolean): Promise<boolean> => {
-    // D10617: close the reservation at the run's cost. A timeout or a dropped call may still have run, so it waits for
-    // reconciliation; a write that fails leaves it to lapse there. Neither changes what the member is charged.
+    // D10617: close the reservation at the run's cost. A call whose result is not known may still have run, so it waits for
+    // reconciliation, whatever came after it; a write that fails leaves it to lapse there. Neither changes what the member is charged.
     if (admitted) {
       const used = aiBudget.usdToMicro(usd);
-      const unknown = !answered && providerAttempts.some((x) => x.called && !x.ok && (x.status === 504 || x.status === 500 || x.status == null));
+      const unknown = providerAttempts.some((x) => x.called && resultUnknown(x));
       try {
         if (unknown) await markUnknown(env, admitted);
         else if (answered || used > 0) await settleAdmission(env, admitted, used);
@@ -2761,7 +2768,8 @@ export async function run(env: Env, input: RunOptions): Promise<RunResult> {
   };
   const callWaiCalled = async (model: string): Promise<ProviderResult> => {
     const first = await callWaiRaw(model, false);
-    if (first.ok || !gatewayRouted) return first;
+    // D10617: the gateway may have passed the call on, so a call with an unknown result is not sent again.
+    if (first.ok || !gatewayRouted || (admitted && resultUnknown(first))) return first;
     const retry = await callWaiRaw(model, true);
     if (retry.ok) {
       console.warn('[AI_ROUTER] advisor gateway bypassed after failure', {
@@ -2793,6 +2801,8 @@ export async function run(env: Env, input: RunOptions): Promise<RunResult> {
   const chain = fallbacks.filter((m) => m !== primaryModel);
   if (!attempt.ok && chain.length) {
     for (const sibling of chain) {
+      // D10617: under a reservation, nothing is sent after a call whose result is not known.
+      if (admitted && attempts.some((x) => x.called && resultUnknown(x))) break;
       const next = await callWai(sibling);
       if (next.ok) {
         attempt = next;

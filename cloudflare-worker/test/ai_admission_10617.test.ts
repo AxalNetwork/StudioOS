@@ -130,6 +130,16 @@ test('an unknown outcome keeps its room until it is reconciled; an unfinished ho
   assert.equal(said(await admitAi(f.env, op('next', 300), later)), 'ok:held', 'the hold that never began went back');
   assert.deepEqual([f.row('lost').status, f.row('never').status], ['reconcile', 'released']);
   assert.equal(await markAttempted(f.env, 'never', null, later), false, 'a lapsed hold cannot call a provider');
+  // The expiry holds by itself, with no sweep in between, and from its exact second.
+  const g = fixture();
+  await admitAi(g.env, op('late', 100), T0);
+  assert.equal(await markAttempted(g.env, 'late', null, at(ADMISSION_TTL_S)), false);
+  assert.equal(g.row('late').status, 'held', 'nothing had swept it');
+  assert.deepEqual(await Promise.all([markAttempted(g.env, 'late', null, at(ADMISSION_TTL_S + 1)), admitAi(g.env, op('other', 100), at(ADMISSION_TTL_S + 1)).then(said)]), [false, 'ok:held']);
+  assert.equal(g.row('late').status, 'released');
+  const h = fixture();
+  await admitAi(h.env, op('edge', 100), T0);
+  assert.equal(await markAttempted(h.env, 'edge', null, at(ADMISSION_TTL_S - 1)), true);
   // Still counted in a later window.
   const nextWindow = at(1200);
   assert.equal(said(await admitAi(f.env, op('more', 301), nextWindow)), 'defer:tenant_cap');
@@ -294,6 +304,38 @@ test('router: a definite failure gives the room back; one that may have run wait
   assert.equal((await dropped.ask()).refusal, 'all_models_failed');
   assert.deepEqual([s, dropped.rows()[0].status], ['released', 'reconcile']);
   assert.deepEqual([failed.holds().length, dropped.holds().length], [1, 1], 'the member’s hold is settled by its own rule either way');
+});
+
+test('router: after a call with an unknown result nothing is sent again; after a refusal the next model is', async () => {
+  // Mutation checked: the chain's break removed → a second model is called; the gateway condition removed → the call is sent twice; `unknown` guarded by !answered or 4xx counted as unknown → the states differ.
+  const firstFails = async (status: number | null, env: any = {}, x: any = {}) => {
+    const w = routed();
+    Object.assign(w.env, env);
+    const calls: string[] = [];
+    w.env.AI = withGuard({ run: async (model: string) => {
+      if (/guard/.test(model)) return { response: 'safe' };
+      calls.push(model);
+      if (calls.length === 1) throw Object.assign(new Error('synthetic'), status == null ? {} : { status });
+      return { response: 'ok', usage: { prompt_tokens: 40, completion_tokens: 10 } };
+    } });
+    const r = await w.ask(x);
+    return { r, calls, state: w.rows()[0]?.status };
+  };
+  for (const status of [500, 502, 503, 504, 408, null]) {
+    const { r, calls, state } = await firstFails(status);
+    assert.deepEqual([r.refusal, calls.length, state], ['all_models_failed', 1, 'reconcile'], String(status));
+  }
+  const refused = await firstFails(429);
+  assert.deepEqual([refused.r.ok, refused.calls.length, refused.state], [true, 2, 'settled']);
+  // Off, the chain is the one it always was.
+  const off = await firstFails(500, { AI_ADMISSION: 'off' });
+  assert.deepEqual([off.r.ok, off.calls.length], [true, 2]);
+  // The same around the shared gateway.
+  const gateway = { CF_AI_GATEWAY_SLUG_ADVISOR: 'synthetic-gateway' };
+  const around = await firstFails(500, { ...gateway, AI_ADMISSION: 'off' });
+  assert.deepEqual([around.r.ok, around.calls.length, new Set(around.calls).size], [true, 2, 1], 'off, the same model is asked again without the gateway');
+  const held = await firstFails(500, gateway);
+  assert.deepEqual([held.calls.length, held.state], [1, 'reconcile']);
 });
 
 test('router: a reservation that lapsed before the first call calls nothing and returns the member’s hold', async () => {

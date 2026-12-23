@@ -162,9 +162,17 @@ async function move(env: unknown, operationId: string, from: readonly AdmissionS
   return r.meta.changes === 1;
 }
 
-/** Called right before the first provider call. False means the hold lapsed or was cancelled: nothing may be called. */
-export const markAttempted = (env: unknown, id: string, reservationUid: string | null, now = new Date()) =>
-  move(env, id, ['held'], "status = 'attempted', reservation_uid = ?, expires_at = ?, updated_at = ?", [reservationUid, seconds(now) + ADMISSION_TTL_S, seconds(now)]);
+/**
+ * Called right before the first provider call. False means the hold lapsed or was cancelled: nothing may be called. The
+ * expiry is a condition of the write itself, so a hold past its time cannot begin even when no sweep has run since.
+ */
+export async function markAttempted(env: unknown, id: string, reservationUid: string | null, now = new Date()): Promise<boolean> {
+  const at = seconds(now);
+  const r = await (env as Vars).DB.prepare("UPDATE ai_admissions SET status = 'attempted', reservation_uid = ?, expires_at = ?, updated_at = ? WHERE operation_id = ? AND status = 'held' AND expires_at > ?")
+    .bind(reservationUid, at + ADMISSION_TTL_S, at, id, at).run();
+  if (r.success !== true) throw new Error('admission unreadable');
+  return r.meta.changes === 1;
+}
 
 /** The work finished at `units`. An overage is recorded as it was, never cut to the hold. */
 export async function settleAdmission(env: unknown, id: string, units: number, now = new Date()): Promise<boolean> {
