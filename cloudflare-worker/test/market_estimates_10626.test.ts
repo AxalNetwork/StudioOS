@@ -166,6 +166,8 @@ test('a pooled result is never a peer, and no comparable peer is not a zero', ()
   assert.deepEqual(run([PEER(1, { value: '-10' }), PEER(2, { value: '3' }), PEER(3, { value: '-2.5' })]).median, { kind: 'value', value: '-2.5' });
   const unknown = run([PEER(1, { region: null }), PEER(2, { value: null })]);
   assert.deepEqual(unknown.peers.map((p) => p.differs), [['region'], ['value']], 'a fact or a figure nobody recorded does not match');
+  const named = { ...BENCH([PEER(1, { region: null })]), terms: { ...BENCH([]).terms, region: 'null' } };
+  assert.equal(compareBenchmark(readBenchmark(named, '2026-12-23')).counts.compared, 0, 'nothing recorded is not the word null');
   const many = run([PEER(1, { vintage: '2023', scope: 'gross', disputed: true })]);
   assert.deepEqual([many.peers[0].differs, many.peers[0].result, many.excluded_by.vintage, many.excluded_by.scope], [['vintage', 'scope'], 'not_compared', 1, 0]);
   assert.equal(run([PEER(1, { region: ' [region a] ' })]).counts.compared, 1);
@@ -173,7 +175,9 @@ test('a pooled result is never a peer, and no comparable peer is not a zero', ()
 
 test('the inputs are complete or refused, and nothing unknown is dropped in silence', () => {
   const bad = (edit: (i: any) => void) => { const i: any = INPUTS(); edit(i); assert.throws(() => readInputs(i, '2026-12-23'), (e: any) => e.status === 400, edit.toString()); };
-  bad((i) => i.periods.pop()); bad((i) => { i.periods[1] = 'FY2024'; }); bad((i) => { i.terms = []; }); bad((i) => { i.terms[1].key = 'accounts'; }); bad((i) => i.terms[0].values.pop());
+  bad((i) => i.periods.pop());
+  bad((i) => { i.periods.pop(); i.top_down.pop(); for (const t of i.terms) { t.values.pop(); t.low = t.high = undefined; } }); // two whole periods
+  bad((i) => { i.periods[1] = 'FY2024'; }); bad((i) => { i.terms = []; }); bad((i) => { i.terms[1].key = 'accounts'; }); bad((i) => i.terms[0].values.pop());
   for (const k of ['label', 'unit', 'grain', 'geography', 'window', 'source', 'read_on', 'rationale']) bad((i) => { delete i.terms[0][k]; });
   for (const v of ['', '-1', '1,000', '1e5', 12, '0.1234567', 'NaN']) bad((i) => { i.terms[0].values[2] = v; });
   bad((i) => { i.terms[1].low = '19'; }); bad((i) => { i.terms[1].high = undefined; }); bad((i) => { i.terms[0].source.url = 'http://x.example'; }); bad((i) => { i.terms[0].contact = 'x'; });
