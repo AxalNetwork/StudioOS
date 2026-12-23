@@ -17,12 +17,13 @@
  *  - An option key is a rail option a founder page registers
  *    (`frontend/src/lib/railOptions/*.js`, generated into
  *    `ai/railMatrix.json`, D764). A module's options are the ones on its own
- *    page and on its cycle's page ("Founder · Grow" is every Grow module's).
+ *    page and on its cycle's page ("Founder · Grow" is every Grow module's), or
+ *    on a page-less module's own sub-pages ("Founder · Research · Ask").
  *  - The read keys are owned here (#3742 correction 9). Most have no reader
  *    yet; part 2's run gives the model only the ones a rule book lists.
  */
 import { GENERAL_COUNSEL_DISCLAIMER_KEY } from './disclaimers';
-import { railOptionRows } from '../ai/railMatrix';
+import { railOptionRows, type RailOptionRow } from '../ai/railMatrix';
 
 export type ModuleDef = { key: string; label: string; cycle: 'validate' | 'build' | 'raise' | 'grow' | null; page: string };
 
@@ -65,18 +66,24 @@ export const MODULES: readonly ModuleDef[] = Object.freeze([
 const MODULE_BY_KEY = new Map(MODULES.map((m) => [m.key, m]));
 export const moduleOf = (key: string): ModuleDef | null => MODULE_BY_KEY.get(key) ?? null;
 
-/** The rail option keys a module's pages register. A page-less module (no options yet) answers []. */
-export function optionsIn(moduleKey: string): string[] {
+/**
+ * D10957: the rail rows a module's options come from: its own page's, its cycle's page's, or, for a page-less module,
+ * its sub-pages' ("Founder · Research · Ask"). The offer (`optionsIn`) and the run (`optionRowIn`) both read these, so
+ * an option an agent is offered is one it can run. No option is on two pages of one module; the test holds it.
+ */
+export function optionRowsOf(moduleKey: string): RailOptionRow[] {
   const m = moduleOf(moduleKey);
   if (!m) return [];
   const cyclePage = m.cycle ? `Founder · ${CYCLE_WORD[m.cycle]}` : null;
-  const keys = new Set<string>();
-  for (const o of railOptionRows()) {
-    const on = o.pageKey === m.page || o.pageKey === cyclePage || (!m.cycle && o.pageKey.startsWith(`${m.page} · `));
-    if (on) keys.add(o.optionKey);
-  }
-  return [...keys];
+  return railOptionRows().filter((o) => o.pageKey === m.page || o.pageKey === cyclePage || (!m.cycle && o.pageKey.startsWith(`${m.page} · `)));
 }
+
+/** The rail option keys a module's pages register. A page-less module (no options yet) answers []. */
+export const optionsIn = (moduleKey: string): string[] => [...new Set(optionRowsOf(moduleKey).map((o) => o.optionKey))];
+
+/** The option's own rail row in the module. Null when the module does not offer it. */
+export const optionRowIn = (moduleKey: string, optionKey: string): RailOptionRow | null =>
+  optionRowsOf(moduleKey).find((o) => o.optionKey === optionKey) ?? null;
 
 /** Every option key a founder module offers: what `may_propose` may name. */
 export function optionKeys(): Set<string> {

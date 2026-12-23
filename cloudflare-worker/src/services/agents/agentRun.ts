@@ -97,9 +97,9 @@ import { memberChargeMultiplier } from '../aiBudget';
 import { PLATFORM_PAUSED_MESSAGE, modelUnder, readPolicy } from './aiPolicy';
 import { agentArea } from './adminReads';
 import { ROUTE, quoteRun, run, type RailContext, type RefusalReason, type RunOptions, type TaskClass } from '../aiRouter';
-import { railOptionsOn, type RailOptionRow } from '../ai/railMatrix';
+import type { RailOptionRow } from '../ai/railMatrix';
 import { proposeRail, railByRunKey, type RailProposal } from '../railProposals';
-import { moduleOf, optionsIn, type ModuleDef, type Rules } from './catalogue';
+import { moduleOf, optionRowIn, type ModuleDef, type Rules } from './catalogue';
 import { agentDisclaimerText, disclaimerKeyForRole } from './disclaimers';
 import { personaOf } from './personas';
 import { canManage, effectiveBook, logEvent, monthSpend, scopeOfAgent, type AgentRow, type Scope, type Spend } from './teams';
@@ -109,7 +109,6 @@ import { skillEngineOf, skillTextForRun, type RunSkillDeps, type RunSkillText } 
 import { documentOfRecord, EVIDENCE_NOTICE, fundOfRecord, mcpPrompt, limitsPrompt, skillEvidenceForRun, ventureOfRun, type RunEvidence } from './skillEvidence';
 
 export const PROMPT_MAX = 8000;
-const CYCLE_PAGE = { validate: 'Founder · Validate', build: 'Founder · Build', raise: 'Founder · Raise', grow: 'Founder · Grow' } as const;
 
 export type AgentRunInput = {
   agent: AgentRow;
@@ -209,21 +208,8 @@ export function runRefusalStatus(r: RefusalReason | undefined): number {
   }
 }
 
-/**
- * The option's own rail row in the module: on the module's page, or on its
- * cycle's page ("Founder · Grow" holds every Grow module's options), or under
- * a page-less module's own pages. Null when the module does not offer it.
- */
-export function optionRowIn(moduleKey: string, optionKey: string): RailOptionRow | null {
-  const m = moduleOf(moduleKey);
-  if (!m || !optionsIn(moduleKey).includes(optionKey)) return null;
-  const pages = [m.page, ...(m.cycle ? [CYCLE_PAGE[m.cycle]] : [])];
-  for (const p of pages) {
-    const row = railOptionsOn(p).find((o) => o.optionKey === optionKey);
-    if (row) return row;
-  }
-  return null;
-}
+/** D10957: the catalogue answers which row an option runs as, by the same page rule it offers options by. */
+export { optionRowIn };
 
 /** An option an agent can run: one that drafts or fills text from what it is told. */
 export function textOption(row: RailOptionRow): boolean {
