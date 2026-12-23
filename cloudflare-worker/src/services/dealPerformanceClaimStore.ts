@@ -229,6 +229,8 @@ export const CLAIM_ACTIONS = {
       if ('error' in q) return invalid({ qualification: q.error });
       if (purpose === 'signoff' && !q.value) return invalid({ qualification: 'required' });
       if (cur.now.involved.has(id)) return refuse(409, 'reviewer_not_independent');
+      // Somebody else names the reviewer and records their qualification.
+      if (id === cur.actorId) return refuse(409, 'reviewer_named_self');
       const person = await cur.env.DB.prepare('SELECT role, is_active FROM users WHERE id = ?').bind(id).first<{ role: string; is_active: number }>();
       if (person?.role !== 'admin' || Number(person.is_active) !== 1) return refuse(422, 'reviewer_not_eligible');
       return { event: 'reviewer_named', payload: { purpose }, reviewer_user_id: id, qualification: q.value };

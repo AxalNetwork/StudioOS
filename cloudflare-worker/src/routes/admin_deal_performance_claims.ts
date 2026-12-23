@@ -63,6 +63,7 @@ export const MESSAGES: Readonly<Record<string, string>> = Object.freeze({
   action_not_committed: 'This did not go through and nothing was saved. Retry with the same operation key.',
   reviewer_not_eligible: 'The reviewer must be an active platform admin. Nothing was saved.',
   reviewer_not_independent: 'Whoever prepared a claim or recorded its evidence cannot review it. Nothing was saved.',
+  reviewer_named_self: 'You cannot name yourself as the reviewer. Another admin must name you. Nothing was saved.',
   reviewer_cannot_validate: 'The named sign-off reviewer cannot validate the same claim. Nothing was saved.',
   not_named_reviewer: 'Only the reviewer named on the claim can record this. Nothing was saved.',
   signoff_not_ready: 'This claim is not waiting for a sign-off. Nothing was saved; the reasons are listed.',

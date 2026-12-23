@@ -67,6 +67,8 @@ CREATE TABLE IF NOT EXISTS deal_performance_claim_events (
   UNIQUE (claim_id, seq),
   UNIQUE (actor_user_id, op_key),
   CONSTRAINT dpce_reviewer_named CHECK ((event = 'reviewer_named') = (reviewer_user_id IS NOT NULL)),
+  -- Nobody names themself, so nobody vouches for their own qualification.
+  CONSTRAINT dpce_not_self_named CHECK (event <> 'reviewer_named' OR reviewer_user_id <> actor_user_id),
   CONSTRAINT dpce_signoff_qualified CHECK (event <> 'signoff' OR (qualification IS NOT NULL AND length(trim(qualification)) > 0))
 );
 

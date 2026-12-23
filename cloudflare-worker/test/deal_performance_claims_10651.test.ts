@@ -217,6 +217,8 @@ test('the sign-off is the named, qualified and independent person’s, and waits
   assert.deepEqual((await refused(ADA, 'name_reviewer', { ...named, qualification: ' ' }, 422, 'invalid_fields')).extra.fields, { qualification: 'required' });
   await refused(ADA, 'name_reviewer', { ...named, reviewer_user_id: null }, 422, 'invalid_fields');
   await refused(ADA, 'name_reviewer', { ...named, reviewer_user_id: ADA }, 409, 'reviewer_not_independent');
+  // Quinn has no part in the claim, and still cannot name themself for either review.
+  for (const purpose of ['signoff', 'resolution']) await refused(QUINN, 'name_reviewer', { ...named, purpose }, 409, 'reviewer_named_self');
   await refused(ADA, 'name_reviewer', { ...named, reviewer_user_id: PIA }, 422, 'reviewer_not_eligible');
   await refused(ADA, 'name_reviewer', { ...named, reviewer_user_id: ZED }, 422, 'reviewer_not_eligible');
   await nameSigner(id);
@@ -257,6 +259,7 @@ test('the database itself refuses an unqualified or self-given review, and keeps
   assert.throws(insert('signoff', ADA, QUALIFIED), /not reviewed by who prepared or validated/);
   assert.throws(insert('resolution', BEN, null), /not reviewed by who prepared or validated/);
   assert.throws(insert('reviewer_named', ADA, QUALIFIED), /dpce_reviewer_named/);
+  assert.throws(insert('reviewer_named', QUINN, QUALIFIED, QUINN), /dpce_not_self_named/);
   assert.throws(insert('approved', QUINN, QUALIFIED), /CHECK constraint failed/);
   assert.throws(() => db.exec("UPDATE deal_performance_claim_events SET payload_json = '{}'"), /append-only/);
   assert.throws(() => db.exec('DELETE FROM deal_performance_claim_events'), /append-only/);
