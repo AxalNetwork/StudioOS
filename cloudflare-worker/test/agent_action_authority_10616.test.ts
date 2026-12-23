@@ -31,7 +31,7 @@ import { METERING_POLICY } from '../src/services/metering.ts';
 after(removeMigratedDatabases);
 
 /** Text that must never reach a receipt: an argument, an answer, and a credential shape. */
-const SECRET_ARG = 'zebra-argument-9931', SECRET_ANSWER = 'walrus-answer-4420';
+const SECRET_ARG = 'zebra-argument', SECRET_ANSWER = 'walrus-answer';
 const RECEIPT_KEYS = ['agent_uid', 'code', 'correlation_id', 'decision', 'policy_revision', 'stage', 'step', 'surface', 'tool', 'tool_revision', 'v'];
 
 const receipts = (w: World) => (w.db.prepare('SELECT user_id, details FROM activity_logs WHERE action = ? ORDER BY id').all(RECEIPT_ACTION) as any[])
