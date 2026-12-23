@@ -1,0 +1,14 @@
+{"v":3,"createdOnFiles":{"v":1,"at":"2026-12-15T19:20:00Z"},"title":"Eadwyn identity and Who can act · EID-01 to EID-10 (#10631)","launch":{"view":"canvas"},"pages":[],"boards":{
+"Main.dc.html":{"x":0,"y":0,"w":1440,"h":1000,"title":"EID-01 · /studio · Eadwyn chat: AI disclosure, Who can act, draft shortlist"},
+"EID-02.dc.html":{"x":1520,"y":0,"w":1440,"h":1000,"title":"EID-02 · Teams thread · review request"},
+"EID-03.dc.html":{"x":3040,"y":0,"w":1440,"h":664,"title":"EID-03 · Awaiting confirmation, irreversible action needing correction"},
+"EID-04.dc.html":{"x":0,"y":1120,"w":1240,"h":700,"title":"EID-04 · Result states and approvals that no longer apply"},
+"EID-05.dc.html":{"x":1320,"y":1120,"w":1240,"h":760,"title":"EID-05 · Loading, empty, Not recorded, Unreadable, denied, stale, retry"},
+"EID-06.dc.html":{"x":2640,"y":1120,"w":1330,"h":964,"title":"EID-06 · Phone 390 flow · light"},
+"EID-07.dc.html":{"x":0,"y":2204,"w":1440,"h":1000,"title":"EID-07 · Dark · Teams thread awaiting confirmation"},
+"EID-08.dc.html":{"x":1520,"y":2204,"w":900,"h":964,"title":"EID-08 · Phone 390 flow · dark"},
+"EID-09.dc.html":{"x":2500,"y":2204,"w":1240,"h":780,"title":"EID-09 · Focus order, keyboard and screen-reader feedback"},
+"EID-10.dc.html":{"x":0,"y":3324,"w":1440,"h":680,"title":"EID-10 · Comprehension variants, rubric and missing data contracts"}
+},"order":["Main.dc.html","EID-02.dc.html","EID-03.dc.html","EID-04.dc.html","EID-05.dc.html","EID-06.dc.html","EID-07.dc.html","EID-08.dc.html","EID-09.dc.html","EID-10.dc.html"],"notes":{
+"brief":{"x":-640,"y":0,"w":560,"text":"Brief #10631 (Part of #10610, depends on #10616). A quiet AI disclosure with an expandable Who can act panel, in Studio's Eadwyn chat and its Teams room thread. On /studio the rail stays a spine because the chat is the page (D5130 part 2, answer A), and by the owner's decision of 29 Nov the rail has no chat box, so the compact composer is the chat's own (D9274). The identity card is derived from Worker grants, permitted source summaries, proposal state and human approval (◇ where main has no contract yet). Eadwyn's character is kept apart from authority: what it may do comes from grants, never from how it speaks. Every name, venture and date is fictional. Extends the Eadwyn Rail Shell (#5130) and Studio Eadwyn Workspace (#9274) canvases.","fill":"purple"}
+},"designSystems":[]}

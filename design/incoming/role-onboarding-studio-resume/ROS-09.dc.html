@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Investor onboarding · choose the context · dark</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:var(--vt)}a:hover{color:var(--ink)}
+.r{font-family:'Space Grotesk',system-ui,sans-serif;color:var(--ink);background:var(--bg);font-size:13px;line-height:1.45;box-sizing:border-box}
+.r *{box-sizing:border-box}.mo{font-family:'Roboto Mono',monospace;font-variant-numeric:tabular-nums}.mu{color:var(--mu)}
+.eye{font-family:'Roboto Mono',monospace;font-size:10.5px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--mu)}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:36px;padding:0 14px;border-radius:9px;border:1px solid var(--hair2);background:var(--card);color:var(--ink);font:700 12.5px 'Space Grotesk',sans-serif;text-decoration:none;cursor:pointer;white-space:nowrap}
+.btn.p{background:#7c3aed;border-color:#7c3aed;color:#fff}
+.tg{display:inline-flex;align-items:center;gap:5px;padding:1px 8px;border-radius:999px;font-size:11px;font-weight:700;border:1px solid;white-space:nowrap;flex:none}
+.tg.ok{color:var(--pos);background:var(--posBg);border-color:var(--posE)}.tg.bad{color:var(--neg);background:var(--negBg);border-color:var(--negE)}.tg.ro{color:var(--ink);background:var(--raised);border:1.5px solid var(--ink)}.tg.wt{color:var(--ink);background:transparent;border:1.5px dotted var(--mu)}
+.mk{font-family:'Roboto Mono',monospace;font-size:10.5px;font-weight:700;color:var(--vt);border:1.5px dashed var(--vi);border-radius:6px;padding:1px 6px;white-space:nowrap}
+.card{background:var(--card);border:1px solid var(--hair);border-radius:12px}
+.ch{padding:18px;display:flex;flex-direction:column;gap:12px}.ch p{margin:0}.sub{border-top:1px solid var(--hair);padding-top:10px;display:flex;flex-direction:column;gap:4px}
+.nav a{display:flex;align-items:center;min-height:34px;padding:0 10px;border-radius:9px;color:var(--ink);text-decoration:none;font-weight:600}
+.mi{display:flex;justify-content:space-between;align-items:center;gap:10px;width:100%;min-height:36px;padding:0 12px;border:0;border-radius:8px;background:transparent;color:var(--ink);font:600 13px 'Space Grotesk',sans-serif;text-align:left;cursor:pointer}
+</style>
+</helmet>
+<div class="r" style="--bg:#0b1220;--card:#111827;--raised:#1f2937;--ink:#e5e7eb;--mu:#9ca3af;--hair:#374151;--hair2:#6b7280;--ctl:#6b7280;--vi:#a78bfa;--vt:#c4b5fd;--lav:rgba(167,139,250,.12);--lavE:rgba(167,139,250,.4);--pos:#34d399;--posBg:rgba(52,211,153,.1);--posE:rgba(52,211,153,.4);--neg:#f87171;--negBg:rgba(248,113,113,.1);--negE:rgba(248,113,113,.45);--amT:#fcd34d;--amBg:rgba(245,158,11,.1);--amE:rgba(245,158,11,.45);--amD:#f59e0b;color-scheme:dark;width:1440px;height:720px;overflow:hidden;display:grid;grid-template-columns:196px minmax(0,1fr);position:relative">
+<aside style="background:var(--card);border-right:1px solid var(--hair);padding:16px 12px;display:flex;flex-direction:column;gap:14px"><div style="display:flex;align-items:center;gap:8px;font-weight:800;font-size:14px;padding:0 6px"><span aria-hidden="true" style="width:20px;height:20px;border-radius:6px;background:#7c3aed;flex:none"></span>StudioOS</div><nav class="nav" aria-label="Main" style="display:flex;flex-direction:column;gap:2px"><a href="#">Studio</a><a href="#">Spin-Out Lab</a><a href="#">Deals</a><a href="#">Portfolio</a><a href="#">Axal VC Fund</a><a href="#">Network</a><a href="#">Research</a><a href="#">Trust</a></nav><span class="mu" style="font-size:11.5px;padding:0 10px">Fund is listed for institutional investors only; [Firm B] has no free seat.</span></aside>
+<div style="display:flex;flex-direction:column;min-width:0">
+<header style="height:52px;flex:none;display:flex;align-items:center;justify-content:space-between;padding:0 30px;background:var(--card);border-bottom:1px solid var(--hair)">
+<div style="display:flex;align-items:center;gap:8px;font-weight:800;font-size:14px"><span class="mu" style="font-weight:600">Set up as an investor</span></div>
+<div style="display:flex;gap:10px;align-items:center"><button type="button" class="btn" aria-haspopup="menu" aria-expanded="false">Role: Investor <span aria-hidden="true">▾</span></button><a href="ROS-07.dc.html" class="btn">Save and go to Studio</a></div>
+</header>
+<main style="flex:1;padding:28px 48px;display:flex;flex-direction:column;gap:18px;min-height:0">
+<div class="card" role="status" style="padding:10px 14px;display:flex;gap:10px;align-items:center;background:var(--raised);align-self:flex-start"><span aria-hidden="true" class="mo">⇄</span><span><b>Switched to Investor.</b> Your founder brief for [Venture A] stays saved at step 3. Switch back any time.</span></div>
+<div><span class="eye">/onboarding/investor · step 1 of 7</span><h1 tabindex="-1" style="margin:6px 0 0;font-size:24px;font-weight:800;letter-spacing:-.02em;line-height:1.25">How do you work with Axal VC?</h1><p class="mu" style="margin:4px 0 0">This decides what opens first. You can add the other context later. The open Role menu is drawn on ROS-08.</p><p style="margin:6px 0 0;font-size:12px;display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span class="mk">⚑ Owner question · option A drawn</span><span class="mu">A: drawn in place of step 1's “What best describes you?”; LP relationship and fund manager map to its answers. B: asked after it.</span></p></div>
+<fieldset style="border:0;margin:0;padding:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;min-width:0"><legend style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)">Investor context</legend>
+<div class="card ch" style="border:2px solid var(--vi);background:var(--lav)">
+<div style="display:flex;justify-content:space-between;align-items:center;gap:10px"><label style="display:flex;gap:10px;align-items:center;cursor:pointer"><input type="radio" name="ctx" checked> <b style="font-size:16px">As an LP relationship</b></label><span class="tg wt"><span aria-hidden="true">◌</span>Not yet reviewed</span></div>
+<p>You have invested, or plan to invest, in Axal VC's own fund. You see its reports, capital calls and your documents.</p>
+<div class="sub" style="border-color:var(--lavE)"><span class="eye" style="color:var(--vt)">First thing you can do</span><span><b>Read about the fund</b> <span class="mo mu" style="font-size:11.5px">· Axal VC Fund · /spinout-lab/investor-workspace</span></span><span class="mu" style="font-size:12px"><b style="color:var(--ink)">Review.</b> The Axal team reviews your fund application after you finish these steps, and your documents open once it is approved. That is separate from your answers here.</span></div>
+</div>
+<div class="card ch">
+<div style="display:flex;justify-content:space-between;align-items:center;gap:10px"><label style="display:flex;gap:10px;align-items:center;cursor:pointer"><input type="radio" name="ctx"> <b style="font-size:16px">As a fund manager</b></label><span class="tg bad"><span aria-hidden="true">⊘</span>No licence available</span></div>
+<p>You run your own fund for your LPs. You see deal flow, your pipeline and your fund's records.</p>
+<div class="sub"><span class="eye">First thing you can do</span><span>Nothing yet. <span class="mu">Fund (/funds) needs the Institutional add-on, and every investor seat on [Firm B]'s Institutional account is in use.</span></span><div style="display:flex;justify-content:space-between;align-items:center;gap:12px"><span class="mu" style="font-size:12px"><b style="color:var(--ink)">Licence.</b> Ask [Admin B] to free a seat, or start as an LP relationship. Your answers are kept.</span><button type="button" class="btn" style="flex:none">Ask [Admin B]</button></div></div>
+</div>
+</fieldset>
+<section class="card" aria-label="Checked separately from this choice" style="padding:14px 16px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:20px">
+<div style="display:flex;flex-direction:column;gap:4px"><span class="eye">Required answers</span><span>Step 1 of 7. Accreditation, Check size and stage, and Sectors and regions are required later. Anti-thesis, thesis and LP intent can be skipped.</span></div>
+<div style="display:flex;flex-direction:column;gap:4px"><span class="eye">Permission</span><span>Fund documents open after the review. Read about the fund is open now.</span></div>
+<div style="display:flex;flex-direction:column;gap:4px"><span class="eye">AI budget</span><span style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span class="tg ok"><span aria-hidden="true">✓</span>Available</span><span><span class="mo">[n]</span> tokens left this month.</span></span></div>
+</section>
+<div style="display:flex;justify-content:space-between;align-items:center;gap:12px"><span style="display:flex;flex-direction:column;gap:2px"><a href="ROS-07.dc.html" class="btn"><span aria-hidden="true">←</span> Back to Studio</a><span class="mu" style="font-size:11.5px">Step 1 · nothing before it; answers are kept</span></span><div style="display:flex;gap:12px;align-items:center"><span class="mk">◇ #10629 · seat and LP review read into the checklist</span><span style="display:flex;flex-direction:column;align-items:flex-end;gap:2px"><button type="button" class="btn p">Continue as an LP relationship</button><span class="mu" style="font-size:11.5px">Opens step 2 of 7, Accreditation (not drawn)</span></span></div></div>
+</main>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":720}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

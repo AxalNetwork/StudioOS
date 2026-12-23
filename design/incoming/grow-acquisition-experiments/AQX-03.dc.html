@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Attribution and spend sensitivity</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:var(--vt)}a:hover{color:var(--ink)}
+.r{font-family:'Space Grotesk',system-ui,sans-serif;color:var(--ink);background:var(--bg);font-size:13px;line-height:1.45;box-sizing:border-box;font-variant-numeric:tabular-nums}.r *{box-sizing:border-box}
+.r h1,.r h2,.r h3,.r p,.r ul,.r ol,.r dl,.r dd{margin:0;padding:0}.r ul,.r ol{list-style:none}.r :focus-visible{outline:2px solid var(--vi);outline-offset:2px}
+.mo{font-family:'Roboto Mono',monospace}.mu{color:var(--mu)}.n{font-family:'Roboto Mono',monospace;font-weight:600;white-space:nowrap}
+.eye{font:700 10.5px 'Roboto Mono',monospace;letter-spacing:.08em;text-transform:uppercase;color:var(--mu)}
+.card{background:var(--card);border:1px solid var(--hair);border-radius:12px;padding:16px 18px;display:flex;flex-direction:column;gap:12px;min-width:0}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:32px;padding:0 13px;border-radius:9px;border:1px solid var(--hair2);background:var(--card);color:var(--ink);font:700 12.5px 'Space Grotesk',sans-serif;text-decoration:none;cursor:pointer;white-space:nowrap}
+.btn.p{background:#7c3aed;border-color:#7c3aed;color:#fff}.btn.t{background:transparent;border-color:transparent;color:var(--vt);padding:0 4px}.btn.x{background:var(--raised);border:1.5px dashed var(--hair2);color:var(--mu);cursor:not-allowed}
+.tg{display:inline-flex;align-items:center;gap:5px;padding:1px 8px;border-radius:999px;font:700 11px 'Space Grotesk',sans-serif;border:1px solid var(--hair2);background:var(--raised);color:var(--ink);white-space:nowrap}
+.tg.ok{color:var(--pos);background:var(--posBg);border-color:var(--posE)}.tg.am{color:var(--amT);background:var(--amBg);border-color:var(--amE)}.tg.ng{color:var(--neg);background:var(--negBg);border-color:var(--negE)}
+.tg.nr{background:transparent;border:1.5px dashed var(--mu);color:var(--mu);font-style:italic}.tg.ur{color:var(--neg);background:var(--negBg);border:1.5px dotted var(--neg)}.tg.dn{border:1.5px solid var(--ink)}.tg.im{color:var(--vt);background:var(--lav);border:1.5px dashed var(--vt)}
+.mk{font:700 10.5px 'Roboto Mono',monospace;color:var(--vt);border:1.5px dashed #7c3aed;border-radius:6px;padding:1px 6px;white-space:nowrap}.fq{font:700 10.5px 'Roboto Mono',monospace;color:var(--amT);background:var(--amBg);border:1.5px solid var(--amD);border-radius:6px;padding:1px 6px;white-space:nowrap}
+.nav a{display:flex;align-items:center;min-height:34px;padding:0 12px;border-radius:9px;color:var(--ink);text-decoration:none;font-weight:600}.nav a[aria-current]{background:var(--lav);color:var(--vt);font-weight:800}
+.tb{display:grid;gap:12px;align-items:center;padding:10px 0;border-top:1px solid var(--hair);font-size:12.5px}.tb>.tg{justify-self:start}
+.ib{display:grid;place-items:center;width:34px;height:34px;border-radius:9px;border:1px solid var(--hair2);background:var(--card);color:var(--ink);padding:0;cursor:pointer}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+</style>
+</helmet>
+<div class="r" style="--bg:#f4f3f7;--card:#ffffff;--raised:#f8f7fb;--ink:#18181b;--mu:#625d6b;--hair:#ececf1;--hair2:#d6d3df;--vi:#7c3aed;--vt:#6d28d9;--lav:#f4f0fe;--lavE:#ddd2fb;--pos:#047857;--posBg:#ecfdf5;--posE:#a7f3d0;--neg:#b91c1c;--negBg:#fef2f2;--negE:#fecaca;--amT:#92400e;--amBg:#fffbeb;--amE:#fcd34d;--amD:#d97706;--skel:#ececf1;--dim:rgba(24,24,27,.42);color-scheme:light;width:1440px;height:820px;overflow:hidden;position:relative;display:grid;grid-template-columns:196px minmax(0,1fr) 44px">
+<aside style="background:var(--card);border-right:1px solid var(--hair);padding:14px 8px;display:flex;flex-direction:column;gap:10px">
+<div style="display:flex;align-items:center;gap:8px;padding:4px 8px 8px;font-weight:800;font-size:14px"><span aria-hidden="true" style="width:20px;height:20px;border-radius:6px;background:#7c3aed"></span>Axal VC</div>
+<nav class="nav" aria-label="Main" style="display:flex;flex-direction:column;gap:2px"><a href="https://app.axal.vc/studio">Studio</a><a href="https://app.axal.vc/spinout-lab">Spin-Out Lab</a><a href="https://app.axal.vc/validate">Validate</a><a href="https://app.axal.vc/build">Build</a><a href="https://app.axal.vc/raise">Raise</a><a href="Main.dc.html" aria-current="page">Grow</a><a href="https://app.axal.vc/network">Network</a><a href="https://app.axal.vc/research">Research</a></nav>
+</aside>
+<div style="display:flex;flex-direction:column;min-width:0">
+<header style="height:52px;flex:none;display:flex;align-items:center;justify-content:space-between;padding:0 30px;background:var(--card);border-bottom:1px solid var(--hair)">
+<label style="position:relative;width:280px;height:32px;border:1px solid var(--hair2);border-radius:8px;display:flex;align-items:center;gap:8px;padding:0 10px;color:var(--mu)"><span aria-hidden="true">⌕</span><span class="sr">Search</span><input type="search" placeholder="Search StudioOS" style="border:0;background:transparent;color:var(--ink);font:13px 'Space Grotesk',sans-serif;width:100%;outline-offset:4px"></label>
+<div style="display:flex;align-items:center;gap:10px"><button type="button" class="ib" aria-label="Notifications"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"></path><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"></path></svg></button><button type="button" aria-label="Account, [Founder A]" aria-haspopup="menu" style="width:30px;height:30px;border-radius:50%;border:0;background:var(--lav);color:var(--vt);font:700 10px 'Roboto Mono',monospace;cursor:pointer">FA</button></div>
+</header>
+<main style="padding:22px 30px 30px;display:flex;flex-direction:column;gap:16px;min-width:0">
+<nav aria-label="Breadcrumb" style="font-size:12px;display:flex;gap:6px;align-items:center"><a href="https://app.axal.vc/grow">Grow</a><span aria-hidden="true" class="mu">›</span><a href="https://app.axal.vc/grow/reporting">Reporting</a><span aria-hidden="true" class="mu">›</span><a href="Main.dc.html">[EXP-3]</a><span aria-hidden="true" class="mu">›</span><a href="AQX-02.dc.html">Channel comparison</a><span aria-hidden="true" class="mu">›</span><b>Sensitivity</b></nav>
+<div style="display:flex;justify-content:space-between;align-items:flex-end;gap:16px">
+<div style="display:flex;flex-direction:column;gap:4px"><h1 style="font-size:24px;font-weight:800;letter-spacing:-.02em;line-height:1.2">Missing attribution and spend · [EXP-3]</h1><p class="mu">What the comparison does not know, and whether the answer changes because of it.</p></div>
+<div style="display:flex;gap:8px;align-items:center"><a class="btn" href="AQX-02.dc.html">Back to comparison</a><a class="btn p" href="AQX-04.dc.html">Record decision</a></div>
+</div>
+
+<div role="alert" style="display:flex;gap:12px;align-items:flex-start;padding:12px 14px;border-radius:10px;background:var(--negBg);border:1px solid var(--negE)">
+<span aria-hidden="true" style="display:grid;place-items:center;width:20px;height:20px;border-radius:999px;background:var(--neg);color:var(--card);font:800 12px 'Space Grotesk',sans-serif;flex:none">!</span>
+<div style="flex:1;display:flex;flex-direction:column;gap:2px"><b>Paid search attribution is unavailable since <span class="n">[2026-11-24 06:00 UTC]</span>.</b><span style="font-size:12.5px">The read from [Paid search connector] failed. [3] qualified opportunities after that stay Unallocated until a read succeeds. Last tried <span class="n">[2026-12-01 08:58 UTC]</span>.</span></div>
+<button type="button" class="btn">Retry the read</button>
+</div>
+
+<div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;align-items:stretch">
+<section class="card" aria-labelledby="ma">
+<h2 id="ma" style="font-size:15px;font-weight:800">Unallocated opportunities · [5]</h2>
+<ul>
+<li class="tb" style="grid-template-columns:200px minmax(0,1fr) auto"><span class="tg ng"><span aria-hidden="true">!</span>Unavailable</span><span>The source exists but the read failed. A retry may recover it.</span><span class="n">[3]</span></li>
+<li class="tb" style="grid-template-columns:200px minmax(0,1fr) auto"><span class="tg nr"><span aria-hidden="true">○</span>Not recorded</span><span>No source was written when the opportunity was captured. Nothing to retry.</span><span class="n">[2]</span></li>
+</ul>
+<p class="mu" style="font-size:12px">Neither is guessed into a channel. If the read recovers, the [3] move to the channel it names and the snapshot is re-dated.</p>
+</section>
+<section class="card" aria-labelledby="sl">
+<div style="display:flex;justify-content:space-between;align-items:center"><h2 id="sl" style="font-size:15px;font-weight:800">Spend assumption log</h2><span class="mk">◇ #10643 · assumption entries</span></div>
+<ol>
+<li class="tb" style="grid-template-columns:110px minmax(0,1fr)"><span class="n mu">[2026-09-28]</span><span>Brief: [Paid search] November budgeted at <span class="n">[€1,900]</span>.</span></li>
+<li class="tb" style="grid-template-columns:110px minmax(0,1fr)"><span class="n mu">[2026-11-20]</span><span><span class="tg am"><span aria-hidden="true">✎</span>Changed</span> November budget raised to <span class="n">[€2,700]</span> by [Founder A]. Reason: [testing lower-cost keywords].</span></li>
+<li class="tb" style="grid-template-columns:110px minmax(0,1fr)"><span class="n mu">[2026-12-01]</span><span>November spend from the connector: <span class="tg nr"><span aria-hidden="true">○</span>Not recorded</span></span></li>
+</ol>
+</section>
+</div>
+
+<section class="card" aria-labelledby="se">
+<div style="display:flex;justify-content:space-between;align-items:center;gap:10px"><h2 id="se" style="font-size:15px;font-weight:800">Sensitivity to the missing November cost</h2><span class="mu" style="font-size:12px">[Partner referrals] stays at <span class="n">[€1,800]</span> · <span class="n">[€58]</span> per qualified · <span class="n">[€200]</span> per accepted case</span></div>
+<div role="table" aria-label="Paid search cost under two November assumptions">
+<div role="row" class="tb eye" style="grid-template-columns:minmax(0,1fr) 130px 150px 170px 180px;border-top:0;padding-top:0"><span role="columnheader">Assumption</span><span role="columnheader">Search spend</span><span role="columnheader">Per qualified</span><span role="columnheader">Per accepted case</span><span role="columnheader">Lower cost</span></div>
+<div role="row" class="tb" style="grid-template-columns:minmax(0,1fr) 130px 150px 170px 180px"><span role="cell">As budgeted in the brief · November <span class="n">[€1,900]</span></span><span role="cell" class="n">[€3,900]</span><span role="cell"><span class="n">[€177]</span> <span class="mu">of [22]</span></span><span role="cell"><span class="n">[€975]</span> <span class="mu">of [4]</span></span><span role="cell">[Partner referrals]</span></div>
+<div role="row" class="tb" style="grid-template-columns:minmax(0,1fr) 130px 150px 170px 180px;background:var(--amBg);margin:0 -8px;padding:10px 8px;border-radius:8px"><span role="cell"><span class="tg am"><span aria-hidden="true">✎</span>Changed</span> Raised <span class="n">[2026-11-20]</span> · Nov <span class="n">[€2,700]</span><span class="mu" style="display:block;font-size:11.5px">Above the brief’s search budget by <span class="n">[€800]</span></span></span><span role="cell" class="n">[€4,700]</span><span role="cell"><span class="n">[€214]</span> <span class="mu">of [22]</span></span><span role="cell"><span class="n">[€1,175]</span> <span class="mu">of [4]</span></span><span role="cell">[Partner referrals]</span></div>
+</div>
+<p style="display:flex;gap:8px;align-items:center;font-weight:700"><span class="tg ok"><span aria-hidden="true">✓</span>Holds</span>The lower-cost channel is the same under both November assumptions. The decision record cites the one you choose.</p>
+</section>
+</main>
+</div>
+<aside aria-label="Eadwyn" style="background:var(--card);border-left:1px solid var(--hair);display:flex;flex-direction:column;align-items:center;gap:12px;padding:16px 0"><button type="button" aria-label="Open Eadwyn" style="width:28px;height:28px;border-radius:9px;border:0;background:#7c3aed;color:#fff;font-weight:800;font-size:13px;cursor:pointer">E</button><span class="eye" style="writing-mode:vertical-rl;transform:rotate(180deg)">Eadwyn</span></aside>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":820}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

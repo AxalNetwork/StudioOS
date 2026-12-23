@@ -1061,6 +1061,9 @@ export default function InvestorCommitZone() {
           {view === 'decisions' && (
             <ICDecisionsList
               items={decisionRows}
+              // D10464: the Worker's own 'mine to vote' list and what the history was cut from.
+              mineToVote={ready ? room.mine_to_vote : null}
+              inScope={decisions?.in_scope}
               onReload={load}
               // D1424: a row that names its deal links its deal room and, unless
               // the committee passed, the Commitment tab's proof door. Partners

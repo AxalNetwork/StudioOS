@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Hiring states</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:var(--vt)}a:hover{color:var(--ink)}
+.r{font-family:'Space Grotesk',system-ui,sans-serif;color:var(--ink);background:var(--bg);font-size:13px;line-height:1.45;box-sizing:border-box}.r *{box-sizing:border-box}
+.mo{font-family:'Roboto Mono',monospace;font-variant-numeric:tabular-nums}.mu{color:var(--mu)}.eye{font:700 10.5px 'Roboto Mono',monospace;letter-spacing:.08em;text-transform:uppercase;color:var(--mu)}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:32px;padding:0 13px;border-radius:9px;border:1px solid var(--hair2);background:var(--card);color:var(--ink);font:700 12.5px 'Space Grotesk',sans-serif;text-decoration:none;cursor:pointer;white-space:nowrap}.btn:hover{color:var(--ink)}
+.btn.p{background:#7c3aed;border-color:#7c3aed;color:#fff}.btn.dis{background:var(--raised);border:1.5px dashed var(--mu);color:var(--mu);cursor:not-allowed}
+.tg{display:inline-flex;align-items:center;gap:5px;padding:1px 8px;border-radius:999px;font-size:11px;font-weight:700;border:1px solid var(--hair2);white-space:nowrap;background:var(--raised);color:var(--ink)}
+.tg.ok{color:var(--pos);background:var(--posBg);border-color:var(--posE)}.tg.gp{color:var(--neg);background:var(--negBg);border:1.5px solid var(--neg)}.tg.am{color:var(--amT);background:var(--amBg);border-color:var(--amE)}.tg.nr{background:transparent;color:var(--mu);border:1.5px dashed var(--mu);font-style:italic}
+.tg.ua{color:var(--neg);background:var(--negBg);border-color:var(--negE)}.tg.ur{border:3px double var(--ink);background:var(--card)}.tg.dn{border:1.5px solid var(--ink);background:var(--raised)}.tg.st{color:var(--amT);background:var(--amBg);border:1.5px dashed var(--amD)}
+.nt{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border-radius:10px;font-size:12.5px;border:1px solid var(--hair);background:var(--raised)}.nt .ic{width:20px;height:20px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-weight:800;font-size:11px;flex:none;border:1.5px solid currentColor}.nt.am{background:var(--amBg);border-color:var(--amE);color:var(--amT)}.nt.rd{background:var(--negBg);border-color:var(--negE);color:var(--neg)}.nt.gr{background:var(--posBg);border-color:var(--posE);color:var(--pos)}
+.mk{font:700 10.5px 'Roboto Mono',monospace;color:var(--vt);border:1.5px dashed var(--vi);border-radius:6px;padding:1px 6px;white-space:nowrap}
+.pn{background:var(--card);border:1px solid var(--hair);border-radius:12px;padding:14px 16px;display:flex;flex-direction:column;gap:10px}.cap{font:700 10.5px 'Roboto Mono',monospace;letter-spacing:.06em;text-transform:uppercase;color:var(--vt)}.sk{background:var(--skel);border-radius:6px;height:12px}
+.row{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 10px;border:1px solid var(--hair);border-radius:9px}.lv{border:1.5px dashed var(--hair2);border-radius:8px;padding:6px 9px;font-size:12px}.lv b{font:700 10.5px 'Roboto Mono',monospace;color:var(--mu)}
+</style>
+</helmet>
+<div class="r" style="--bg:#f4f3f7;--card:#ffffff;--raised:#f8f7fb;--ink:#18181b;--mu:#5f5a6b;--hair:#ececf1;--hair2:#d6d3df;--vi:#7c3aed;--vt:#6d28d9;--lav:#f4f0fe;--lavE:#ddd2fb;--pos:#047857;--posBg:#ecfdf5;--posE:#a7f3d0;--neg:#b91c1c;--negBg:#fef2f2;--negE:#fecaca;--amT:#92400e;--amBg:#fffbeb;--amE:#fcd34d;--amD:#d97706;--skel:#ececf1;width:1440px;height:1160px;overflow:hidden;padding:36px 40px;display:flex;flex-direction:column;gap:18px">
+<div><h1 style="margin:0;font-size:22px;font-weight:800">States · gap, role request, decision and invitation</h1><p class="mu" style="margin:4px 0 0">Crops of HG01 to HG06. Each state has its own word and glyph; none is drawn as zero or empty when the read failed.</p></div>
+<div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px">
+
+<section class="pn" aria-label="Loading"><span class="cap">1 · Loading · HG01</span><div role="status" aria-label="Loading unmet delivery needs" style="display:flex;flex-direction:column;gap:9px"><div class="sk" style="width:46%;height:14px"></div><div class="sk" style="width:70%"></div><div class="sk" style="height:34px"></div><div class="sk" style="height:34px"></div></div><div class="lv"><b>aria-live=polite</b> · “Loading unmet delivery needs”</div></section>
+
+<section class="pn" aria-label="Empty"><span class="cap">2 · Empty · HG01</span><b style="font-size:14px">Unmet delivery needs</b><div style="display:flex;flex-direction:column;align-items:center;gap:6px;padding:14px;border:1px dashed var(--hair2);border-radius:10px;text-align:center"><span class="tg"><span aria-hidden="true">∅</span>None</span><b>Every responsibility is covered</b><span class="mu" style="font-size:12px">Read from Team › Coverage at [10:42].</span><a href="HG06.dc.html" style="font-weight:700;font-size:12.5px">Open Coverage in Team</a></div></section>
+
+<section class="pn" aria-label="Zero and Not recorded"><span class="cap">3 · Zero and Not recorded · HG01, HG02, HG03</span><div class="row"><span>Open roles</span><span style="display:flex;gap:6px;align-items:center"><b class="mo">0</b><span class="tg"><span aria-hidden="true">0</span>Zero · none open</span></span></div><div class="row"><span>Offers out</span><span class="tg nr"><span aria-hidden="true">○</span>Not recorded</span></div><div class="row"><span>Budget envelope</span><span class="tg nr"><span aria-hidden="true">○</span>Not recorded · add it to submit</span></div><div class="row"><span>[Candidate C] consent</span><span class="tg nr"><span aria-hidden="true">○</span>Not recorded · not compared</span></div></section>
+
+<section class="pn" aria-label="Unreadable"><span class="cap">4 · Unreadable · HG03</span><div class="nt"><span class="ic" aria-hidden="true">?</span><div><span class="tg ur"><span aria-hidden="true">?</span>Unreadable</span><div style="margin-top:6px"><b>This role request could not be read.</b></div><div class="mu">It was saved in a shape this page does not understand. Nothing is shown as empty, and no decision can be recorded on it.</div></div></div><div style="display:flex;gap:8px"><a class="btn" href="Main.dc.html">Back to Talent</a><button type="button" class="btn">Report it to support</button></div></section>
+
+<section class="pn" aria-label="Denied"><span class="cap">5 · Denied · HG05</span><div class="nt"><span class="ic" aria-hidden="true">⊘</span><div><span class="tg dn"><span aria-hidden="true">⊘</span>Denied</span><div style="margin-top:6px"><b>Applicants for this role are private.</b></div><div class="mu">Only the people deciding [Security review advisor] can open them. Ask [Lead A] if you need to be added.</div></div></div><span class="mu" style="font-size:12px">No Try again: asking again gives the same answer.</span></section>
+
+<section class="pn" aria-label="Stale"><span class="cap">6 · Stale · HG04</span><div class="nt am"><span class="ic" aria-hidden="true">◷</span><div><span class="tg st"><span aria-hidden="true">◷</span>Stale</span><div style="margin-top:6px"><b>Read at [10:42]. [Approver B] has approved since.</b></div><div>The invitation below may already have been sent. Reload before you act.</div></div></div><div style="display:flex;gap:8px;align-items:center"><button type="button" class="btn p">Reload</button><span class="mu" style="font-size:12px">Approve stays off until reloaded.</span></div></section>
+
+<section class="pn" aria-label="Unavailable and retry"><span class="cap">7 · Unavailable, then retry · HG01</span><div role="alert" class="nt rd"><span class="ic" aria-hidden="true">!</span><div><span class="tg ua"><span aria-hidden="true">!</span>Unavailable</span><div style="margin-top:6px"><b>Coverage could not be read.</b></div><div>Gaps are not shown as zero. The rest of Talent still works.</div></div></div><div style="display:flex;gap:8px;align-items:center"><button type="button" class="btn">Try again</button><span class="tg"><span aria-hidden="true">◌</span>Trying again…</span></div><div class="lv"><b>aria-live=polite</b> · “Trying again to read coverage”</div></section>
+
+<section class="pn" aria-label="Blocked submit"><span class="cap">8 · Blocked · Submit for approval · HG02</span><div class="row"><span>Who fills it</span><b>AI assistance</b></div><div style="display:flex;flex-direction:column;gap:5px"><label for="sv" style="font-size:12px;font-weight:700">Accountable supervisor</label><input id="sv" aria-invalid="true" aria-describedby="sve" placeholder="Choose a person on the roster" style="height:36px;border:1.5px solid var(--neg);border-radius:8px;padding:0 10px;background:var(--card);color:var(--ink);font:500 13px 'Space Grotesk',sans-serif"><span id="sve" style="color:var(--neg);font-size:12px">! Required: a named person answers for the agent’s work.</span></div><div style="display:flex;gap:8px;align-items:center"><button type="button" class="btn dis" aria-disabled="true" aria-describedby="sbr">Submit for approval</button><span id="sbr" class="mu" style="font-size:12px">Add an accountable supervisor first.</span></div></section>
+
+<section class="pn" aria-label="Blocked invitation"><span class="cap">9 · Blocked · waiting for the second approval · HG04</span><div class="row"><span><b>[Approver A]</b></span><span class="tg ok"><span aria-hidden="true">✓</span>Approved</span></div><div class="row"><span><b>[Approver B]</b></span><span class="tg"><span aria-hidden="true">◌</span>Waiting</span></div><div style="display:flex;gap:8px;align-items:center"><button type="button" class="btn dis" aria-disabled="true" aria-describedby="ivr">Invitation not sent</button><span id="ivr" class="mu" style="font-size:12px">Sends once [Approver B] approves. Only one is ever sent.</span></div></section>
+
+<section class="pn" aria-label="Declined"><span class="cap">10 · Declined · back on HG01</span><div class="nt"><span class="ic" aria-hidden="true">i</span><div><b>[Candidate B] declined on [Declined date].</b><div class="mu">Nothing opened. The responsibility is unassigned again. No one else is invited automatically. <span style="font:700 10.5px Roboto Mono,monospace;color:var(--amT);background:var(--amBg);border:1.5px solid var(--amD);border-radius:6px;padding:1px 6px">⚑ 4</span></div></div></div><div class="row"><b>[Security review]</b><span style="display:flex;gap:6px"><span class="tg gp"><span aria-hidden="true">✕</span>Gap</span><span class="tg nr"><span aria-hidden="true">○</span>Unassigned</span></span></div><a class="btn p" href="HG03.dc.html" style="align-self:flex-start">Back to the comparison</a></section>
+
+<section class="pn" aria-label="Expired"><span class="cap">11 · Expired · back on HG01</span><div class="nt"><span class="ic" aria-hidden="true">◴</span><div><span class="tg dn" style="border-style:dotted"><span aria-hidden="true">◴</span>Expired</span><div style="margin-top:6px"><b>[Expiry date] passed with no answer.</b></div><div class="mu">The invitation no longer opens. The work stays unassigned.</div></div></div><div class="row"><b>[Security review]</b><span class="tg nr"><span aria-hidden="true">○</span>Unassigned</span></div><a class="btn" href="HG04.dc.html" style="align-self:flex-start">Open the invitation record</a></section>
+
+<section class="pn" aria-label="Reassigned and deferred"><span class="cap">12 · Reassign and Defer results · HG01</span><div class="row"><span><b>[Security review]</b> · reassign to [Member B]</span><span class="tg"><span aria-hidden="true">◌</span>Waiting for [Member B]</span></div><span class="mu" style="font-size:12px">Stays a gap until [Member B] accepts. <span class="mk">◇ #10630</span></span><div class="row"><span><b>[Customer onboarding]</b> · deferred</span><span class="tg am"><span aria-hidden="true">↦</span>Deferred to [Defer date]</span></div><span class="mu" style="font-size:12px">Still listed, so it is not forgotten. <a href="Main.dc.html">Back to Talent</a></span></section>
+
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1160}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

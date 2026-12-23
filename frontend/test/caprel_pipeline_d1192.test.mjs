@@ -146,8 +146,8 @@ test('Import: every data row is kept for the writer to judge, the columns are ma
   // Mutation checked: dropping rows with no name or email → the writer never reports them; the chunk offset dropped → wrong row numbers.
   const parsed = importRows(parseCsv('Investor,Email,Fund,Check size,Stage,Owner\nKite,kite@x.test,Kite Fund,"$25,000",Meeting,me\n,,,,,\n,,Lone Fund,,,\nJuno,,,,,\n'));
   assert.deepEqual(parsed.rows.map((r) => r.name || r.firm), ['Kite', 'Lone Fund', 'Juno'], 'parseCsv drops a line with every field blank; a row with no name or email is kept, so the writer reports it');
-  assert.deepEqual(parsed.rows[0], { name: 'Kite', email: 'kite@x.test', firm: 'Kite Fund', notes: '', stage: 'Meeting', amount: 25000 });
-  assert.deepEqual(parsed.mapped.map((m) => m.field), ['name', 'email', 'firm', 'amount', 'stage']);
+  assert.deepEqual(parsed.rows[0], { name: 'Kite', email: 'kite@x.test', firm: 'Kite Fund', notes: '', stage: 'Meeting', check: '25000', currency: 'USD' });
+  assert.deepEqual(parsed.mapped.map((m) => m.field), ['name', 'email', 'firm', 'check', 'stage'], 'D10474: Check size is the indicative check');
   assert.deepEqual(parsed.ignored, ['Owner']);
   assert.equal(importRows(parseCsv('Owner,Size\na,b\n')).error, 'The header row needs a name or an email column');
   const rows = importRows(parseCsv(`name\n${Array.from({ length: 51 }, (_, i) => `F${i}`).join('\n')}\n`)).rows;
@@ -259,6 +259,23 @@ test('Import: the preview names the columns, the rows go to the one writer, and 
     assert.equal(w[0].body.rows.length, 3, 'every data row is sent, the bad one too');
     assert.equal(v.text('caprel-import-result').split('.')[0], '1 of 3 added');
     assert.deepEqual(v.text('caprel-import-skipped').replace(/ :/g, ':'), 'Row 2: A name or a valid email is required Row 3: Already in the pipeline');
+  } finally { await v.close(); }
+});
+
+test('D10474 Import: a bare Amount holds Import until the member chooses, and the preview names its destination', async () => {
+  const v = await mounted(PIPE);
+  const held = () => Object.entries(v.by('caprel-import-go')).find(([k]) => k.startsWith('__reactProps$'))[1].disabled;
+  try {
+    await v.click('caprel-import');
+    await v.change('caprel-import-text', 'Name,Amount,Currency\nKite,25000,EUR\n');
+    assert.match(v.text('caprel-import-mapping'), /Amount ?: an indicative check or a commitment\?/);
+    assert.equal(held(), true, 'Import is held while a column has no destination');
+    await v.change('caprel-import-choice-1', 'check');
+    assert.equal(v.has('caprel-import-mapping'), false);
+    assert.match(v.text('caprel-import-preview'), /Name → name, Amount → indicative check, Currency → currency/);
+    assert.equal(held(), false);
+    await v.click('caprel-import-go');
+    assert.deepEqual(v.writes()[0].body.rows, [{ name: 'Kite', email: '', firm: '', notes: '', currency: 'EUR', check: '25000' }]);
   } finally { await v.close(); }
 });
 

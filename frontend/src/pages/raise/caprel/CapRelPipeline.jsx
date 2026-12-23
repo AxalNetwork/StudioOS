@@ -8,7 +8,7 @@ import { RecordFacts, RecordSection } from '../../cycles/RecordView';
 import { recordHref } from '../../cycles/recordModel';
 import {
   IMPORT_CHUNK, NO_STATUS, PASSED, SLUG, STAGES, STAGE_LABEL, STATUS_OPTIONS, amountText, asksStatus, chunks,
-  importRows, mergeImport, moveBody, moveSentence, moveTargets, parseCsv, stageLabel, statusCounts, statusLabel, tabSearch,
+  DESTINATION_LABEL, importRows, mergeImport, moveBody, moveSentence, moveTargets, parseCsv, stageLabel, statusCounts, statusLabel, tabSearch,
 } from './capRelModel';
 import CapRelProposals from './CapRelProposals';
 import CapRelExportMenu from './CapRelExportMenu.jsx';
@@ -244,16 +244,25 @@ export function AddDialog({ projectId, onClose, onDone, fund = null }) {
   );
 }
 
-/** Import (CRL5): the column map, a preview, then the rows in chunks of 50, and every skipped row with why. */
+/**
+ * Import (CRL5): the column map, a preview, then the rows in chunks of 50, and every skipped row with why.
+ * D10474 (#10474): an indicative check, a commitment and a currency are separate columns. A bare Amount, or two
+ * columns for one of them, is a choice the member makes before Import is enabled, and the preview names where
+ * each column goes and lists every value left blank.
+ */
 export function ImportDialog({ projectId, onClose, onDone }) {
   const [text, setText] = useState('');
+  const [choices, setChoices] = useState({});
   const [result, setResult] = useState(null);
   const [busy, setBusy] = useState(false);
-  const parsed = useMemo(() => (text.trim() ? importRows(parseCsv(text)) : null), [text]);
+  const parsed = useMemo(() => (text.trim() ? importRows(parseCsv(text), choices) : null), [text, choices]);
+  const asks = parsed?.needsMapping || [];
+  const ready = !!parsed?.rows?.length && asks.length === 0;
+  const onText = (t) => { setText(t); setChoices({}); };
   const onFile = (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    file.text().then(setText).catch(() => setText(''));
+    file.text().then(onText).catch(() => onText(''));
   };
   const go = async () => {
     setBusy(true);
@@ -268,9 +277,9 @@ export function ImportDialog({ projectId, onClose, onDone }) {
   };
   return (
     <Dialog label="Import investors" testId="caprel-import-dialog" onClose={onClose} width={640} title="Import investors from a CSV"
-      sub="The header row names the columns: name or email, and firm, amount, stage and notes if you have them. Rows go 50 at a time."
+      sub="The header row names the columns: name or email, and firm, check size, commitment, currency, stage and notes if you have them. Rows go 50 at a time."
       footer={result ? <div className="flex justify-end"><button type="button" className={BTN_P} onClick={onClose} data-testid="caprel-import-done">Done</button></div>
-        : <Footer testId="caprel-import" busy={busy} onClose={onClose} cta={parsed?.rows ? `Import ${parsed.rows.length} ${parsed.rows.length === 1 ? 'row' : 'rows'}` : 'Import'} onGo={go} disabled={!parsed?.rows?.length} />}>
+        : <Footer testId="caprel-import" busy={busy} onClose={onClose} cta={ready ? `Import ${parsed.rows.length} ${parsed.rows.length === 1 ? 'row' : 'rows'}` : 'Import'} onGo={go} disabled={!ready} />}>
       {result ? (
         <div className="flex flex-col gap-2" data-testid="caprel-import-result">
           <p className={`m-0 text-[13px] font-semibold ${INK}`}>{result.created} of {result.total} added.</p>
@@ -283,12 +292,32 @@ export function ImportDialog({ projectId, onClose, onDone }) {
       ) : (
         <div className="flex flex-col gap-3">
           <input type="file" accept=".csv,text/csv" onChange={onFile} className="text-[12.5px]" data-testid="caprel-import-file" />
-          <label className={LABEL}>Or paste the CSV<textarea className={`${FIELD} font-mono`} rows={5} value={text} onChange={(e) => setText(e.target.value)} data-testid="caprel-import-text" /></label>
+          <label className={LABEL}>Or paste the CSV<textarea className={`${FIELD} font-mono`} rows={5} value={text} onChange={(e) => onText(e.target.value)} data-testid="caprel-import-text" /></label>
           {parsed?.error ? <p role="alert" className="m-0 text-[12.5px] text-red-700 dark:text-red-300" data-testid="caprel-import-parse-error">{parsed.error}</p> : null}
+          {asks.length ? (
+            <div className="flex flex-col gap-2" data-testid="caprel-import-mapping">
+              <p className={`m-0 text-[12.5px] ${INK}`} role="status">Choose where {asks.length === 1 ? 'this column goes' : 'these columns go'} before importing.</p>
+              {asks.map((q) => (
+                <label key={q.column} className={LABEL}>
+                  {q.heading}: {q.reason === 'ambiguous' ? 'an indicative check or a commitment?' : `more than one column is the ${DESTINATION_LABEL[q.destination]}; keep one`}
+                  <select className={FIELD} value={choices[q.column] ?? ''} data-testid={`caprel-import-choice-${q.column}`}
+                    onChange={(e) => setChoices((c) => ({ ...c, [q.column]: e.target.value }))}>
+                    <option value="" disabled>Choose</option>
+                    {q.options.map((o) => <option key={o} value={o}>{DESTINATION_LABEL[o]}</option>)}
+                  </select>
+                </label>
+              ))}
+            </div>
+          ) : null}
           {parsed?.rows ? (
             <div className="flex flex-col gap-1.5" data-testid="caprel-import-preview">
-              <p className={`m-0 text-[12.5px] ${INK}`}>Columns: {parsed.mapped.map((m) => `${m.column} → ${m.field}`).join(', ')}{parsed.ignored.length ? `. Not imported: ${parsed.ignored.join(', ')}` : ''}.</p>
-              <p className={`m-0 text-[12.5px] ${MUTED}`}>{parsed.rows.length} {parsed.rows.length === 1 ? 'row' : 'rows'}; the first: {parsed.rows.slice(0, 3).map((r) => r.name || r.email || '(empty)').join(', ')}.</p>
+              <p className={`m-0 text-[12.5px] ${INK}`}>Columns: {parsed.mapped.map((m) => `${m.column} → ${m.label}`).join(', ')}{parsed.ignored.length ? `. Not imported: ${parsed.ignored.join(', ')}` : ''}.</p>
+              {ready ? <p className={`m-0 text-[12.5px] ${MUTED}`}>{parsed.rows.length} {parsed.rows.length === 1 ? 'row' : 'rows'}; the first: {parsed.rows.slice(0, 3).map((r) => r.name || r.email || '(empty)').join(', ')}.</p> : null}
+              {ready && parsed.problems.length ? (
+                <ul className="m-0 flex list-none flex-col gap-1 p-0" data-testid="caprel-import-problems">
+                  {parsed.problems.map((p) => <li key={`${p.row}-${p.column}`} className="text-[12.5px] text-amber-800 dark:text-amber-300">Row {p.row}, {p.column} “{p.value}”: {p.reason}</li>)}
+                </ul>
+              ) : null}
             </div>
           ) : null}
         </div>

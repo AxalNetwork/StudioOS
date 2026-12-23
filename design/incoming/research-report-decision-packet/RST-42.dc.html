@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>RST-42 · Dark</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#c4b5fd;text-decoration:none}a:hover{text-decoration:underline}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:32px;padding:0 13px;border-radius:9px;font:700 12.5px 'Space Grotesk',system-ui,sans-serif;border:1px solid var(--hair2);background:var(--card);color:var(--ink);cursor:pointer;white-space:nowrap;text-decoration:none;box-sizing:border-box}
+.btn.p{background:#7c3aed;border-color:#7c3aed;color:#fff}.btn[aria-disabled="true"]{background:var(--raised);border-style:dashed;color:var(--mu);cursor:not-allowed}
+.card{background:var(--card);border:1px solid var(--hair);border-radius:12px;padding:16px 18px;display:flex;flex-direction:column;gap:12px}
+.tag{display:inline-flex;align-items:center;gap:5px;padding:1px 8px;border-radius:999px;font-size:11px;font-weight:700;border:1px solid var(--hair2);white-space:nowrap}
+.tag.ok{background:var(--posBg);border-color:var(--posE);color:var(--pos)}.tag.am{background:var(--amBg);border-color:var(--amE);color:var(--amT)}.tag.nr{border-style:dashed;font-style:italic;background:transparent;color:var(--mu)}.tag.ro{background:var(--raised);color:var(--ink)}.tag.ny{background:transparent;color:var(--mu)}
+.eye{font:700 10.5px 'Roboto Mono',monospace;letter-spacing:.08em;text-transform:uppercase;color:var(--mu)}
+.mono{font-family:'Roboto Mono',monospace;font-variant-numeric:tabular-nums}.mu{color:var(--mu)}
+.nav a{display:flex;align-items:center;min-height:34px;padding:0 10px;border-radius:9px;font-size:13px;font-weight:600;color:var(--ink)}.nav a[aria-current]{background:var(--lav);color:var(--vt);font-weight:800}
+.tb{width:100%;border-collapse:collapse;font-size:12.5px}.tb th{text-align:left;font:700 10.5px 'Roboto Mono',monospace;letter-spacing:.08em;text-transform:uppercase;color:var(--mu);padding:0 10px 8px;border-bottom:1px solid var(--hair)}.tb td{padding:10px;border-bottom:1px solid var(--hair);vertical-align:top}.tb .nw{white-space:nowrap}
+.mk{font:700 10.5px 'Roboto Mono',monospace;color:var(--vt);border:1.5px dashed var(--vi);border-radius:6px;padding:1px 6px;white-space:nowrap}
+.skip{position:absolute;left:-9999px;top:8px;z-index:5;background:var(--card);color:var(--vt);border:2px solid var(--vi);border-radius:8px;padding:6px 10px;font-weight:800}.skip:focus{left:8px}
+.step{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 0;border-bottom:1px solid var(--hair);font-size:12.5px}
+</style>
+</helmet>
+<div style="color-scheme:dark;--bg:#121117;--card:#1b1a22;--raised:#22212b;--ink:#f4f3f7;--mu:#aaa4b6;--hair:#2e2c38;--hair2:#3d3a49;--vi:#a78bfa;--vt:#c4b5fd;--lav:#2a2440;--lavE:#4c3d80;--pos:#34d399;--posBg:#0f2a22;--posE:#1f5c47;--neg:#f87171;--negBg:#2e1416;--negE:#6b2a2e;--amT:#fbbf24;--amBg:#2b2210;--amE:#7a5a14;--amD:#f59e0b;width:1440px;height:1000px;overflow:hidden;display:grid;grid-template-columns:196px minmax(0,1fr) 44px;background:var(--bg);color:var(--ink);font-family:'Space Grotesk',system-ui,sans-serif;font-size:13px;line-height:1.45;position:relative">
+<a href="#main" class="skip">Skip to the packet</a>
+<aside style="background:var(--card);border-right:1px solid var(--hair);padding:16px 10px;display:flex;flex-direction:column;gap:12px">
+<div style="display:flex;align-items:center;gap:8px;font-weight:800;font-size:15px;padding:0 6px"><span aria-hidden="true" style="width:20px;height:20px;border-radius:6px;background:#7c3aed"></span>StudioOS</div>
+<div style="border:1px solid var(--hair2);border-radius:9px;padding:7px 10px;font-size:12px;font-weight:700;display:flex;justify-content:space-between">[Polar Freight]<span aria-hidden="true">▾</span></div>
+<nav class="nav" aria-label="Main" style="display:flex;flex-direction:column;gap:2px"><a href="#">Studio</a><a href="#">Spin-Out Lab</a><a href="#">Validate</a><a href="#">Build</a><a href="#">Raise</a><a href="#">Grow</a><a href="#">Network</a><a href="#">Research</a></nav>
+</aside>
+<div style="display:flex;flex-direction:column;min-width:0">
+<div style="height:52px;flex:none;box-sizing:border-box;border-bottom:1px solid var(--hair);background:var(--card);display:flex;align-items:center;justify-content:space-between;padding:0 24px">
+<label for="q" style="display:flex;align-items:center;gap:8px;width:280px;height:34px;border:1px solid var(--hair2);border-radius:9px;padding:0 10px;box-sizing:border-box;color:var(--mu);font-size:12.5px"><span aria-hidden="true">⌕</span><span style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)">Search StudioOS</span><input id="q" placeholder="Search StudioOS" style="border:0;outline:0;font:inherit;background:transparent;color:var(--ink);width:100%"></label>
+<button type="button" aria-label="Account menu: [Reviewer R]" style="width:30px;height:30px;border-radius:999px;border:0;background:var(--lav);color:var(--vt);display:inline-flex;align-items:center;justify-content:center;font:800 11px 'Space Grotesk',sans-serif">RR</button>
+</div>
+<main id="main" style="padding:22px 30px;display:flex;flex-direction:column;gap:14px;min-width:0">
+<nav aria-label="Breadcrumb" style="font-size:12px"><a href="#">Account</a> / <a href="#">Asked to review</a> / <b>[Investor shortlist: Seed, EU cold chain] · Version [4]</b></nav>
+<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:20px">
+<div style="display:flex;flex-direction:column;gap:6px;min-width:0">
+<span class="eye">Decision packet · My Research report</span>
+<h1 style="margin:0;font-size:24px;font-weight:800;letter-spacing:-.02em">[Investor shortlist: Seed, EU cold chain]</h1>
+<div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;font-size:12.5px"><span class="tag ro mono">Version [4] · frozen [12 Dec 2026, 16:20]</span><span>For <b>[Founder A]</b>, venture lead</span></div><div style="font-size:12.5px">Purpose: <b>[choose who to approach for the seed round]</b></div>
+</div>
+<div style="display:flex;gap:8px;flex:none"><a class="btn" href="RST-44.dc.html">Compare with version [3]</a><a class="btn" href="RST-45.dc.html">What [Founder A] will see</a></div>
+</div>
+<div style="display:grid;grid-template-columns:minmax(0,1fr) 380px;gap:16px;align-items:start">
+<div style="display:flex;flex-direction:column;gap:14px;min-width:0">
+<section class="card" aria-labelledby="qh">
+<h2 id="qh" style="margin:0;font-size:14px;font-weight:800">The question</h2>
+<p style="margin:0;font-size:13.5px">[Which five seed investors should [Polar Freight] approach first for a [€1.5m] round, given its stage, sector and geography?]</p>
+</section>
+<section class="card" aria-labelledby="eh" style="padding:16px 8px 6px">
+<div style="display:flex;justify-content:space-between;align-items:center;padding:0 10px"><h2 id="eh" style="margin:0;font-size:14px;font-weight:800">Evidence</h2><span class="mono mu" style="font-size:11px">[5] sources · each dated</span></div>
+<table class="tb">
+<thead><tr><th scope="col">Shortlisted</th><th scope="col">Why</th><th scope="col">Source and date</th><th scope="col">Gap</th></tr></thead>
+<tbody>
+<tr><td class="nw"><b>[Fund A]</b></td><td>[Leads seed in EU logistics; two deals in 18 months]</td><td class="mono nw" style="font-size:11.5px">[Fund A site]<br>read [9 Dec 2026]</td><td class="mu">None</td></tr>
+<tr><td class="nw"><b>[Fund B]</b></td><td>[Stated thesis: cold-chain sensors]</td><td class="mono nw" style="font-size:11.5px">[Partner interview]<br>on [2 Dec 2026]</td><td><span class="tag nr"><span aria-hidden="true">○</span>Fund size not recorded</span></td></tr>
+<tr><td class="nw"><b>[Fund C]</b></td><td>[Co-invested with [Fund A] twice]</td><td class="mono nw" style="font-size:11.5px">[Deal registry]<br>read [10 Dec 2026]</td><td class="mu">None</td></tr>
+<tr><td class="nw"><b>[Angel network D]</b></td><td>[Founder-operator members in freight]</td><td class="mono nw" style="font-size:11.5px">[Member list]<br>read [5 Dec 2026]</td><td><span class="tag am"><span aria-hidden="true">△</span>Ticket size unverified</span></td></tr>
+<tr><td class="nw" style="border-bottom:0"><b>[Fund E]</b></td><td style="border-bottom:0">[Seed programme for hardware]</td><td class="mono nw" style="font-size:11.5px;border-bottom:0">[Programme page]<br>read [11 Dec 2026]</td><td class="mu" style="border-bottom:0">None</td></tr>
+</tbody>
+</table>
+</section>
+<div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;align-items:stretch">
+<section class="card" aria-labelledby="ah"><h2 id="ah" style="margin:0;font-size:14px;font-weight:800">Assumptions</h2><ul style="margin:0;padding-left:18px;display:flex;flex-direction:column;gap:6px;font-size:12.5px"><li>[The round closes within six months.]</li><li>[A lead ticket of at least [€500k] is needed.]</li><li>[No investor with a conflicting portfolio company.]</li></ul></section>
+<section class="card" aria-labelledby="oh"><h2 id="oh" style="margin:0;font-size:14px;font-weight:800">Outstanding questions</h2><ul style="margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:10px;font-size:12.5px"><li>[Is [Fund B] still deploying from its current fund?]<br><span class="mu">Owner <b style="color:var(--ink)">[Analyst P]</b> · due <span class="mono">[18 Dec]</span></span></li><li>[Does [Angel network D] lead rounds?]<br><span class="mu">Owner <b style="color:var(--ink)">[Founder A]</b> · due <span class="mono">[20 Dec]</span></span></li></ul></section>
+</div>
+</div>
+<aside aria-label="Your decision" style="display:flex;flex-direction:column;gap:14px">
+<section class="card" aria-labelledby="dh">
+<div style="display:flex;justify-content:space-between;align-items:center"><h2 id="dh" style="margin:0;font-size:15px;font-weight:800">Your decision</h2><span class="tag ny"><span aria-hidden="true">○</span>No verdict yet</span></div>
+<p class="mu" style="margin:0;font-size:12.5px">You are the named reviewer, <b style="color:var(--ink)">[Reviewer R]</b>. Your decision applies to version [4] only. If the packet changes or you are reassigned, it does not carry over to a later version.</p>
+<fieldset style="border:1px solid var(--hair);border-radius:10px;padding:10px 12px;margin:0;display:flex;flex-direction:column;gap:8px">
+<legend class="eye" style="padding:0 4px">Rubric · [Investor shortlist v1]</legend>
+<label style="display:flex;gap:8px;font-size:12.5px"><input type="checkbox" checked>Every investor fits stage, sector and geography</label>
+<label style="display:flex;gap:8px;font-size:12.5px"><input type="checkbox" checked>Each reason cites a dated source</label>
+<label style="display:flex;gap:8px;font-size:12.5px"><input type="checkbox">Gaps are named, with an owner</label>
+</fieldset>
+<div style="display:flex;flex-direction:column;gap:8px">
+<button type="button" class="btn p" style="min-height:40px">Accept version [4]</button>
+<a class="btn" href="RST-44.dc.html" style="min-height:40px">Return one item…</a>
+<button type="button" class="btn" style="min-height:40px">Decline the packet…</button>
+</div>
+<p class="mu" style="margin:0;font-size:11.5px">A return or a decline asks for a reason and the next owner.</p>
+<span class="mk" style="align-self:flex-start">◇ #10613 · packet version, reviewer, rubric</span>
+</section>
+<section class="card" aria-labelledby="sh" style="gap:0">
+<h2 id="sh" style="margin:0 0 6px;font-size:14px;font-weight:800">Where this stands</h2>
+<p class="mu" style="margin:0 0 4px;font-size:11.5px">Five separate records; one never stands in for another. Not yet: it has not happened. Not recorded (dashed): the data is missing.</p>
+<div class="step"><span>Work completed</span><span class="tag ok"><span aria-hidden="true">✓</span>Done [12 Dec 2026]</span></div>
+<div class="step"><span>Reviewer verdict</span><span class="tag ny"><span aria-hidden="true">○</span>No verdict yet</span></div>
+<div class="step"><span>Buyer acceptance</span><span class="tag ny"><span aria-hidden="true">○</span>Not yet</span></div>
+<div class="step"><span>Payment</span><span class="tag ny"><span aria-hidden="true">○</span>Not yet</span></div>
+<div class="step" style="border-bottom:0"><span>Investment decision</span><span class="tag ny"><span aria-hidden="true">○</span>Not yet</span></div>
+</section>
+</aside>
+</div>
+</main>
+</div>
+<aside aria-label="Eadwyn" style="background:var(--card);border-left:1px solid var(--hair);display:flex;flex-direction:column;align-items:center;gap:14px;padding-top:12px"><a href="RST-46.dc.html" aria-label="Open Eadwyn" style="width:28px;height:28px;border-radius:8px;background:#7c3aed;color:#fff;display:inline-flex;align-items:center;justify-content:center;font:800 13px 'Space Grotesk',sans-serif;text-decoration:none">E</a><span class="mono mu" aria-hidden="true" style="writing-mode:vertical-rl;font-size:10.5px;letter-spacing:.1em;text-transform:uppercase">Eadwyn</span></aside>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1000}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

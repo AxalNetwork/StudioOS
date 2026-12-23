@@ -1,0 +1,121 @@
+{
+  "v": 3,
+  "createdOnFiles": {
+    "v": 1,
+    "at": "2026-12-18T23:40:00Z"
+  },
+  "title": "Require attribution and population evidence before reusing a performance claim (#10651)",
+  "launch": {
+    "view": "canvas"
+  },
+  "pages": [],
+  "boards": {
+    "Main.dc.html": {
+      "x": 0,
+      "y": 0,
+      "w": 1440,
+      "h": 1210,
+      "title": "PCR-01 · Performance claims in the package · five cases and what blocks reuse",
+      "is_interactive": true
+    },
+    "PCR-02.dc.html": {
+      "x": 1520,
+      "y": 0,
+      "w": 1440,
+      "h": 1020,
+      "title": "PCR-02 · Claim versus source · fund return, data validation and qualified sign-off (extends ADPW-27, ADPW-29)",
+      "is_interactive": true
+    },
+    "PCR-03.dc.html": {
+      "x": 3040,
+      "y": 0,
+      "w": 1440,
+      "h": 920,
+      "title": "PCR-03 · Corrected · a changed calculation sends only affected placements back",
+      "is_interactive": true
+    },
+    "PCR-04.dc.html": {
+      "x": 4560,
+      "y": 0,
+      "w": 1440,
+      "h": 1010,
+      "title": "PCR-04 · Held and blocked · conflicting figures and the four reuse blockers (extends ADPW-28)",
+      "is_interactive": true
+    },
+    "PCR-05.dc.html": {
+      "x": 0,
+      "y": 1330,
+      "w": 1440,
+      "h": 830,
+      "title": "PCR-05 · Audience preview · what [Investor B] sees; private notes kept out",
+      "is_interactive": true
+    },
+    "PCR-06.dc.html": {
+      "x": 1520,
+      "y": 1330,
+      "w": 1440,
+      "h": 960,
+      "title": "PCR-06 · History · reconstruct the permitted release and the later withdrawal",
+      "is_interactive": true
+    },
+    "PCR-07.dc.html": {
+      "x": 3040,
+      "y": 1330,
+      "w": 1440,
+      "h": 960,
+      "title": "PCR-07 · States · loading, empty, Not recorded, Unreadable, denied, stale, retry, blocked"
+    },
+    "PCR-11.dc.html": {
+      "x": 4560,
+      "y": 1330,
+      "w": 1440,
+      "h": 980,
+      "title": "PCR-11 · Focus order, keyboard, screen reader and missing data contracts (◇)"
+    },
+    "PCR-08.dc.html": {
+      "x": 0,
+      "y": 2430,
+      "w": 2190,
+      "h": 964,
+      "title": "PCR-08 · Phone 390 · claims, claim versus source, recipient preview, history, held and blocked",
+      "is_interactive": true
+    },
+    "PCR-10.dc.html": {
+      "x": 2270,
+      "y": 2430,
+      "w": 2190,
+      "h": 964,
+      "title": "PCR-10 · Dark · phone 390 flow"
+    },
+    "PCR-09.dc.html": {
+      "x": 0,
+      "y": 3514,
+      "w": 5960,
+      "h": 2380,
+      "title": "PCR-09 · Dark · the 1440 flow PCR-01 to PCR-06, with the states (PCR-07) and annotations (PCR-11)"
+    }
+  },
+  "order": [
+    "Main.dc.html",
+    "PCR-02.dc.html",
+    "PCR-03.dc.html",
+    "PCR-04.dc.html",
+    "PCR-05.dc.html",
+    "PCR-06.dc.html",
+    "PCR-07.dc.html",
+    "PCR-11.dc.html",
+    "PCR-08.dc.html",
+    "PCR-10.dc.html",
+    "PCR-09.dc.html"
+  ],
+  "notes": {
+    "brief": {
+      "x": -680,
+      "y": 0,
+      "w": 600,
+      "fill": "orange",
+      "text": "Brief #10651 (part of #10610, Wave 3). Extends the landed Deal Preparation boards ADPW-27 (Scoring & evidence), ADPW-28 (Risk & disclosures) and ADPW-29 (Fund Admin Risk) on /admin/deals/:dealId. Five fictional claims in private v3 of [Northwind Labs] · [Seed round]: personal experience, portfolio relationship, financing announcement, valuation and fund return. Conflicting figures hold a claim until independently resolved; a selective population, unclear role, omitted qualifier or unapproved audience blocks reuse; a changed calculation sends only affected placements back. Data validation and qualified sign-off are separate records, and no system decision replaces the sign-off. Flow: PCR-01 to PCR-06 linked at 1440 (Play); PCR-08 is the linked 390 flow; PCR-09 and PCR-10 are dark. ◇ marks Worker data not on main; ⚑ marks an owner question drawn as option A. Depends on #10614 and #10642."
+    }
+  },
+  "designSystems": []
+}

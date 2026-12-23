@@ -1,0 +1,201 @@
+{
+ "v": 3,
+ "createdOnFiles": {
+  "v": 1,
+  "at": "2026-12-18T23:40:00Z"
+ },
+ "title": "Separate perk eligibility, redemption and actual value to a venture (#10646)",
+ "launch": {
+  "view": "canvas"
+ },
+ "pages": [],
+ "boards": {
+  "Main.dc.html": {
+   "x": 0,
+   "y": 0,
+   "w": 1440,
+   "h": 940,
+   "title": "PEV-01 · Founder · /perks Marketplace · available credit vs realized savings"
+  },
+  "PEV02.dc.html": {
+   "x": 1520,
+   "y": 0,
+   "w": 1440,
+   "h": 880,
+   "title": "PEV-02 · Founder · Offer: eligibility checklist and dated terms"
+  },
+  "PEV03.dc.html": {
+   "x": 3040,
+   "y": 0,
+   "w": 1440,
+   "h": 700,
+   "title": "PEV-03 · Founder · Activated: activation steps"
+  },
+  "PEV04.dc.html": {
+   "x": 4560,
+   "y": 0,
+   "w": 1440,
+   "h": 1060,
+   "title": "PEV-04 · Founder · My perks: four amounts and usage confirmation"
+  },
+  "PEV05.dc.html": {
+   "x": 6080,
+   "y": 0,
+   "w": 1440,
+   "h": 900,
+   "title": "PEV-05 · Founder · Correction request sent to review"
+  },
+  "PEV06.dc.html": {
+   "x": 0,
+   "y": 1180,
+   "w": 1440,
+   "h": 1040,
+   "title": "PEV-06 · Admin · /admin/programs/perks/queue · terms and use reviews"
+  },
+  "PEV07.dc.html": {
+   "x": 1520,
+   "y": 1180,
+   "w": 1440,
+   "h": 800,
+   "title": "PEV-07 · Admin · Expiring source and affected offers"
+  },
+  "PEV08.dc.html": {
+   "x": 3040,
+   "y": 1180,
+   "w": 1440,
+   "h": 810,
+   "title": "PEV-08 · Admin · Participation · four-week synthetic pilot"
+  },
+  "PEV09.dc.html": {
+   "x": 4560,
+   "y": 1180,
+   "w": 1440,
+   "h": 1090,
+   "title": "PEV-09 · States: loading, empty, Not recorded, Unreadable, denied, stale, retry"
+  },
+  "PEV11.dc.html": {
+   "x": 6080,
+   "y": 1180,
+   "w": 1440,
+   "h": 880,
+   "title": "PEV-11 · Focus order, keyboard, screen reader, data contracts, owner questions"
+  },
+  "PEV10.dc.html": {
+   "x": 0,
+   "y": 2390,
+   "w": 3480,
+   "h": 960,
+   "title": "PEV-10 · Phone 390 · light · founder flow and reviewer"
+  },
+  "PEV10D.dc.html": {
+   "x": 3560,
+   "y": 2390,
+   "w": 3480,
+   "h": 960,
+   "title": "PEV-10D · Phone 390 · dark · founder flow and reviewer"
+  },
+  "PEV01D.dc.html": {
+   "x": 0,
+   "y": 3470,
+   "w": 1440,
+   "h": 940,
+   "title": "PEV-01D · Dark · Marketplace"
+  },
+  "PEV02D.dc.html": {
+   "x": 1520,
+   "y": 3470,
+   "w": 1440,
+   "h": 880,
+   "title": "PEV-02D · Dark · Eligibility checklist and dated terms"
+  },
+  "PEV03D.dc.html": {
+   "x": 3040,
+   "y": 3470,
+   "w": 1440,
+   "h": 700,
+   "title": "PEV-03D · Dark · Activation steps"
+  },
+  "PEV04D.dc.html": {
+   "x": 4560,
+   "y": 3470,
+   "w": 1440,
+   "h": 1060,
+   "title": "PEV-04D · Dark · My perks and usage confirmation"
+  },
+  "PEV05D.dc.html": {
+   "x": 6080,
+   "y": 3470,
+   "w": 1440,
+   "h": 900,
+   "title": "PEV-05D · Dark · Correction request"
+  },
+  "PEV06D.dc.html": {
+   "x": 0,
+   "y": 4650,
+   "w": 1440,
+   "h": 1040,
+   "title": "PEV-06D · Dark · Perk queue"
+  },
+  "PEV07D.dc.html": {
+   "x": 1520,
+   "y": 4650,
+   "w": 1440,
+   "h": 800,
+   "title": "PEV-07D · Dark · Expiring source and affected offers"
+  },
+  "PEV08D.dc.html": {
+   "x": 3040,
+   "y": 4650,
+   "w": 1440,
+   "h": 810,
+   "title": "PEV-08D · Dark · Four-week synthetic pilot"
+  },
+  "PEV09D.dc.html": {
+   "x": 4560,
+   "y": 4650,
+   "w": 1440,
+   "h": 1090,
+   "title": "PEV-09D · Dark · States"
+  }
+ },
+ "order": [
+  "Main.dc.html",
+  "PEV02.dc.html",
+  "PEV03.dc.html",
+  "PEV04.dc.html",
+  "PEV05.dc.html",
+  "PEV06.dc.html",
+  "PEV07.dc.html",
+  "PEV08.dc.html",
+  "PEV09.dc.html",
+  "PEV11.dc.html",
+  "PEV10.dc.html",
+  "PEV10D.dc.html",
+  "PEV01D.dc.html",
+  "PEV02D.dc.html",
+  "PEV03D.dc.html",
+  "PEV04D.dc.html",
+  "PEV05D.dc.html",
+  "PEV06D.dc.html",
+  "PEV07D.dc.html",
+  "PEV08D.dc.html",
+  "PEV09D.dc.html"
+ ],
+ "notes": {
+  "title": {
+   "x": 0,
+   "y": -420,
+   "text": "Perk eligibility, redemption and actual value · #10646",
+   "kind": "title1",
+   "maxW": 7520
+  },
+  "brief": {
+   "x": 7600,
+   "y": 0,
+   "w": 480,
+   "fill": "orange",
+   "text": "#10646 extends /perks (Marketplace, My perks) and /admin/programs/perks/queue. A founder sees an eligibility checklist, dated terms, activation steps, usage confirmation and a correction request. A reviewer sees the expiring source and the offers it affects. Nominal credits, eligible amount, verified use and actual avoided expense are four separate figures; none is ever added to cash, revenue or runway. Verification of terms is kept apart from redemption. Every venture, provider, figure and date is fictional and in [brackets]. ◇ marks backend work not on main (owned by #10646, after #10612). ⚑ marks an owner question, drawn as option A. Rows 1–2 light 1440, row 3 the 390 flow light and dark, rows 4–5 the 1440 flow in dark."
+  }
+ },
+ "designSystems": []
+}

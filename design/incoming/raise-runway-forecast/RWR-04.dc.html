@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Scenarios compared</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#6d28d9}a:hover{color:#5b21b6}
+.r{--bg:#f4f3f7;--card:#fff;--raised:#f8f7fb;--ink:#18181b;--mu:#5f5a6b;--hair:#e7e5ee;--hair2:#c9c5d4;--vi:#7c3aed;--vt:#6d28d9;--lav:#f3effe;--lavE:#ddd2fb;--pos:#047857;--posBg:#ecfdf5;--posE:#a7f3d0;--amT:#92400e;--amBg:#fffbeb;--amE:#fcd34d;--amD:#b45309;--dim:rgba(24,24,27,.42);--skel:#e9e7ef;font-family:'Space Grotesk',system-ui,sans-serif;color:var(--ink);background:var(--bg);font-size:13px;line-height:1.45;box-sizing:border-box;position:relative;overflow:hidden}
+.r.dk{--bg:#0b1220;--card:#111827;--raised:#1f2937;--ink:#e5e7eb;--mu:#a3abb8;--hair:#2d3748;--hair2:#56606f;--vi:#a78bfa;--vt:#c4b5fd;--lav:rgba(167,139,250,.16);--lavE:rgba(167,139,250,.45);--pos:#34d399;--posBg:rgba(52,211,153,.1);--posE:rgba(52,211,153,.45);--amT:#fcd34d;--amBg:rgba(245,158,11,.12);--amE:rgba(245,158,11,.5);--amD:#f59e0b;--dim:rgba(3,7,18,.7);--skel:#1f2937}
+.r *{box-sizing:border-box}.r a{color:var(--vt)}.r h1,.r h2,.r h3,.r p,.r ul,.r ol,.r dl,.r dd{margin:0;padding:0}.r ul,.r ol{list-style:none}
+.mo{font-family:'Roboto Mono',ui-monospace,monospace;font-variant-numeric:tabular-nums}.mu{color:var(--mu)}.eye{font:700 10px 'Roboto Mono',monospace;letter-spacing:.07em;text-transform:uppercase;color:var(--mu)}
+.sd nav a{display:flex;align-items:center;min-height:34px;padding:0 12px;margin:0 8px;border-radius:9px;font-size:13px;font-weight:600;color:var(--ink);text-decoration:none}.sd nav a[aria-current=page]{background:var(--lav);color:var(--vt);font-weight:800}
+.cd{background:var(--card);border:1px solid var(--hair);border-radius:12px}.ib{display:grid;place-items:center;width:34px;height:34px;border-radius:9px;border:1px solid var(--hair);background:var(--card);color:var(--ink);padding:0;cursor:pointer}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:34px;padding:0 13px;border-radius:9px;font:700 12.5px 'Space Grotesk',sans-serif;white-space:nowrap;border:1px solid var(--hair2);background:var(--card);text-decoration:none;cursor:pointer}
+.r .btn{color:var(--ink)}.r .btn.p{background:#6d28d9;border-color:#6d28d9;color:#fff}.r .btn.off{background:var(--raised);border:1.5px dashed var(--hair2);color:var(--mu);cursor:not-allowed}
+.tab{display:inline-flex;align-items:center;min-height:38px;padding:0 2px;border-bottom:2px solid transparent;font-weight:600;text-decoration:none}.r .tab{color:var(--mu)}.r .tab[aria-current=page]{border-color:var(--vi);color:var(--ink);font-weight:800}
+.chip{display:inline-flex;align-items:center;gap:5px;padding:1px 8px;border-radius:999px;font:700 11px 'Space Grotesk',sans-serif;line-height:1.6;white-space:nowrap;border:1px solid var(--hair2);color:var(--mu)}
+.c-rec{color:var(--pos);border-color:var(--posE);background:var(--posBg)}.c-nr{border:1.5px dotted var(--hair2)}.c-un{border:1.5px dashed var(--hair2);color:var(--ink)}.c-rf{border:1.5px solid var(--ink);color:var(--ink)}.c-st{border:1.5px dashed var(--amD);color:var(--amT)}.c-md{border:1.5px dashed var(--hair2);font-style:italic}.c-ux{border:1.5px solid var(--amD);color:var(--amT);background:var(--amBg)}.c-ex{background:var(--raised)}
+.mk{font:700 10.5px 'Roboto Mono',monospace;color:var(--vt);border:1.5px dashed var(--vi);border-radius:6px;padding:1px 6px;white-space:nowrap}.q{font:700 10.5px 'Roboto Mono',monospace;color:var(--amT);background:var(--amBg);border:1.5px solid var(--amD);border-radius:6px;padding:1px 6px;white-space:nowrap}
+.r table{border-collapse:collapse;width:100%}.r th{text-align:left;font:700 10px 'Roboto Mono',monospace;letter-spacing:.06em;text-transform:uppercase;color:var(--mu);padding:8px 10px;border-bottom:1px solid var(--hair);background:var(--raised);white-space:nowrap}.r td{padding:8px 10px;border-bottom:1px solid var(--hair);vertical-align:middle;font-size:12.5px}.r .n{text-align:right;white-space:nowrap;font-family:'Roboto Mono',monospace;font-variant-numeric:tabular-nums}
+.nt{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border-radius:10px;font-size:12.5px;border:1px solid var(--hair);background:var(--raised)}.nt.am{background:var(--amBg);border-color:var(--amE)}.ic{width:20px;height:20px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-weight:800;font-size:11px;flex:none;border:1.5px solid currentColor}
+.fig{background:none;border:0;padding:2px 4px;margin:-2px -4px;border-radius:6px;font:inherit;color:inherit;cursor:pointer;text-decoration:underline dotted;text-underline-offset:3px}.r :focus-visible{outline:2px solid var(--vi);outline-offset:2px}
+</style>
+</helmet>
+<div class="r {{ th }}" style="width:1440px;height:830px;display:grid;grid-template-columns:196px minmax(0,1fr) 44px">
+<aside class="sd" style="background:var(--card);border-right:1px solid var(--hair);padding:14px 0;display:flex;flex-direction:column;gap:8px">
+<div style="padding:4px 16px 4px;display:flex;align-items:center;gap:8px;font-weight:800;font-size:14px"><span aria-hidden="true" style="width:20px;height:20px;border-radius:6px;background:#7c3aed"></span>Axal VC</div>
+<div style="padding:0 12px 4px"><button type="button" class="btn" style="width:100%;justify-content:space-between" aria-label="Venture: [Northwind Labs]. Change venture">[Northwind Labs]<span aria-hidden="true">▾</span></button></div>
+<nav aria-label="Workspace" style="display:flex;flex-direction:column;gap:2px"><a href="#">Studio</a><a href="#">Spin-Out Lab</a><a href="#">Validate</a><a href="#">Build</a><a href="{{ L.b01 }}" aria-current="page">Raise</a><a href="#">Grow</a><a href="#">Network</a><a href="#">Research</a></nav>
+</aside>
+<div style="display:flex;flex-direction:column;min-width:0">
+<header style="height:52px;flex:none;display:flex;align-items:center;justify-content:space-between;padding:0 30px;background:var(--card);border-bottom:1px solid var(--hair)">
+<label style="display:flex;align-items:center;gap:8px;width:280px;min-height:32px;padding:0 10px;border:1px solid var(--hair2);border-radius:8px;color:var(--mu)"><svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-3.5-3.5"></path></svg><input type="search" aria-label="Search StudioOS" placeholder="Search StudioOS" style="border:0;background:transparent;font:inherit;color:var(--ink);width:100%"></label>
+<div style="display:flex;align-items:center;gap:12px"><button type="button" class="ib" aria-label="Notifications"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"></path><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"></path></svg></button><button type="button" aria-label="Account: [Founder A]" style="display:grid;place-items:center;width:32px;height:32px;border-radius:999px;border:0;background:var(--lav);color:var(--vt);font:700 10px 'Roboto Mono',monospace;cursor:pointer">FA</button></div>
+</header>
+<main style="padding:18px 30px 24px;display:flex;flex-direction:column;gap:14px;min-width:0">
+<nav aria-label="Breadcrumb" style="font-size:12px;display:flex;gap:6px;color:var(--mu)"><a href="{{ L.b01 }}">Raise</a><span aria-hidden="true">›</span><a href="{{ L.b01 }}">Use of funds</a><span aria-hidden="true">›</span><a href="{{ L.b04 }}">Scenarios</a><span aria-hidden="true">›</span><span aria-current="page" style="color:var(--ink);font-weight:700">Compared</span></nav>
+<div style="display:flex;justify-content:space-between;align-items:flex-end;gap:16px">
+<div style="display:flex;flex-direction:column;gap:4px"><h1 style="font-size:24px;font-weight:800;letter-spacing:-.02em">Scenarios compared</h1><p class="mu" style="font-size:13px">Revision r4 · [Northwind Labs Inc.] · USD · from <span class="mo">$[856,000]</span> unrestricted cash at <span class="mo">[30 Nov 2026]</span></p></div>
+<div style="display:flex;align-items:center;gap:8px"><a class="btn" href="{{ L.b01 }}">Back to forecast</a><a class="btn p" href="{{ L.b05 }}">Choose for board pack</a></div>
+</div>
+<nav aria-label="Use of funds" style="display:flex;gap:22px;border-bottom:1px solid var(--hair);margin-top:-4px"><a class="tab" href="#">Home</a><a class="tab" href="#">Allocation</a><a class="tab" href="#">Milestones and hires</a><a class="tab" href="{{ L.b01 }}">Runway</a><a class="tab" href="{{ L.b04 }}" aria-current="page">Scenarios</a><a class="tab" href="#">Plan vs actual</a><a class="tab" href="#">History</a></nav>
+<div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px">
+<section class="cd" style="padding:12px 14px;display:flex;flex-direction:column;gap:4px"><span class="eye">Base</span><b>Monthly commitments as recorded</b><span class="mu" style="font-size:12px">Recurring burn <span class="mo">[152,000]</span> a month and the dated collections in r4</span></section>
+<section class="cd" style="padding:12px 14px;display:flex;flex-direction:column;gap:4px"><span class="eye">Delayed collection</span><b>[Customer A] pays [60] days late</b><span class="mu" style="font-size:12px"><span class="mo">[68,000]</span> due <span class="mo">[15 Dec 2026]</span> arrives <span class="mo">[13 Feb 2027]</span></span></section>
+<section class="cd" style="padding:12px 14px;display:flex;flex-direction:column;gap:4px"><span class="eye">New hire</span><b>[Engineer] from [1 Jan 2027]</b><span class="mu" style="font-size:12px">Payroll <span class="mo">+[12,000]</span> a month, all costs included</span></section>
+</div>
+<section class="cd" aria-labelledby="df4" style="padding:14px 0 4px">
+<div style="display:flex;justify-content:space-between;align-items:center;gap:12px;padding:0 16px 10px"><h2 id="df4" style="font-size:15px;font-weight:800">Difference from base</h2><div style="display:flex;gap:8px;align-items:center"><span class="chip c-md"><span aria-hidden="true">ƒ</span>Modelled</span><span class="mk">◇ #10639 · comparison read</span></div></div>
+<table>
+<caption class="mu" style="caption-side:bottom;text-align:left;padding:8px 16px 4px;font-size:12px">Figure, then its difference from base; a minus means less cash or fewer months. Default rule: cash ÷ Nov's closed net burn <span class="mo">[85,000]</span>, so a future change cannot move it. Forward burn: the same cash ÷ the Dec to Feb average.</caption>
+<thead><tr><th scope="col" style="padding-left:16px;width:230px">Figure</th><th scope="col" class="n" style="width:170px">Base</th><th scope="col" class="n" style="width:230px">Delayed collection</th><th scope="col" class="n" style="width:230px">New hire</th><th scope="col" class="n" style="padding-right:16px">Both</th></tr></thead>
+<tbody>
+<tr><th scope="row" style="padding-left:16px;background:transparent;font:600 12.5px 'Space Grotesk',sans-serif;text-transform:none;letter-spacing:0;color:var(--ink)">Closing cash · Dec 2026</th><td class="n">[772,000]</td><td class="n">[704,000] <b>−[68,000]</b></td><td class="n">[772,000] <span class="mu">= no change</span></td><td class="n" style="padding-right:16px">[704,000] <b>−[68,000]</b></td></tr>
+<tr><th scope="row" style="padding-left:16px;background:transparent;font:600 12.5px 'Space Grotesk',sans-serif;text-transform:none;letter-spacing:0;color:var(--ink)">Closing cash · Jan 2027</th><td class="n">[668,000]</td><td class="n">[600,000] <b>−[68,000]</b></td><td class="n">[656,000] <b>−[12,000]</b></td><td class="n" style="padding-right:16px">[588,000] <b>−[80,000]</b></td></tr>
+<tr><th scope="row" style="padding-left:16px;background:transparent;font:600 12.5px 'Space Grotesk',sans-serif;text-transform:none;letter-spacing:0;color:var(--ink)">Closing cash · Feb 2027</th><td class="n">[590,000]</td><td class="n">[590,000] <span class="mu">= no change</span></td><td class="n">[566,000] <b>−[24,000]</b></td><td class="n" style="padding-right:16px">[566,000] <b>−[24,000]</b></td></tr>
+<tr><th scope="row" style="padding-left:16px;background:transparent;font:600 12.5px 'Space Grotesk',sans-serif;text-transform:none;letter-spacing:0;color:var(--ink)">Net burn · Dec to Feb average</th><td class="n">[88,700]</td><td class="n">[88,700] <span class="mu">= no change</span></td><td class="n">[96,700] <b>+[8,000]</b></td><td class="n" style="padding-right:16px">[96,700] <b>+[8,000]</b></td></tr>
+<tr><th scope="row" style="padding-left:16px;background:var(--lav);font:800 12.5px 'Space Grotesk',sans-serif;text-transform:none;letter-spacing:0;color:var(--ink)">Runway · default rule <span class="mu" style="font-weight:500">· latest closed month</span></th><td class="n" style="background:var(--lav);font-weight:700">[10.1] months</td><td class="n" style="background:var(--lav);font-weight:700">[10.1] months <span class="mu">= no change</span></td><td class="n" style="background:var(--lav);font-weight:700">[10.1] months <span class="mu">= no change</span></td><td class="n" style="padding-right:16px;background:var(--lav);font-weight:700">[10.1] months <span class="mu">= no change</span></td></tr>
+<tr><th scope="row" style="padding-left:16px;background:transparent;font:600 12.5px 'Space Grotesk',sans-serif;text-transform:none;letter-spacing:0;color:var(--ink)">Runway · forward burn <span class="mu" style="font-weight:500">· Dec to Feb average</span></th><td class="n">[9.7] months</td><td class="n">[9.7] months <span class="mu">= no change</span></td><td class="n">[8.9] months <b>−[0.8]</b></td><td class="n" style="padding-right:16px">[8.9] months <b>−[0.8]</b></td></tr>
+<tr><th scope="row" style="padding-left:16px;background:transparent;font:600 12.5px 'Space Grotesk',sans-serif;text-transform:none;letter-spacing:0;color:var(--ink)">Cash out around · forward burn</th><td class="n">[mid Sep 2027]</td><td class="n">[mid Sep 2027]</td><td class="n">[late Aug 2027]</td><td class="n" style="padding-right:16px">[late Aug 2027]</td></tr>
+</tbody>
+</table>
+</section>
+<div style="display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px">
+<div class="nt" role="status"><span class="ic" aria-hidden="true" style="color:var(--pos)">✓</span><div><b>Order checked.</b> Applying the delay then the hire, or the hire then the delay, gives the same figures: <span class="mo">[566,000]</span> at the end of Feb 2027 both ways.</div></div>
+<div class="nt"><span class="ic" aria-hidden="true">i</span><div>The delay moves cash between months; neither runway changes. The hire shortens forward-burn runway by <span class="mo">−[0.8]</span> months; the default rule waits for a closed month with the hire. r1 to r3 stay in History.</div></div>
+</div>
+</main>
+</div>
+<aside aria-label="Eadwyn" style="border-left:1px solid var(--hair);background:var(--card);display:flex;flex-direction:column;align-items:center;gap:12px;padding:16px 0"><button type="button" aria-label="Open Ask Eadwyn" aria-expanded="false" style="width:28px;height:28px;border-radius:9px;background:#6d28d9;color:#fff;border:0;font-weight:800;cursor:pointer">E</button><span aria-hidden="true" style="writing-mode:vertical-rl;transform:rotate(180deg);font:700 10px 'Roboto Mono',monospace;letter-spacing:.07em;text-transform:uppercase;color:var(--mu)">Ask</span></aside>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"dark":{"editor":"boolean","default":false},"$preview":{"width":1440,"height":830}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const d = !!this.props.dark;
+    const s = d ? 'D' : '';
+    return {
+      th: d ? 'dk' : '',
+      L: { b01: d ? 'RWR-01D.dc.html' : 'Main.dc.html', b02: 'RWR-02' + s + '.dc.html', b03: 'RWR-03' + s + '.dc.html', b04: 'RWR-04' + s + '.dc.html', b05: 'RWR-05' + s + '.dc.html', b06: 'RWR-06' + s + '.dc.html', b07: 'RWR-07' + s + '.dc.html' }
+    };
+  }
+}
+</script>
+</body>
+</html>

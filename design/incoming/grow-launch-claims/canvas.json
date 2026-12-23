@@ -1,0 +1,13 @@
+{"v":3,"createdOnFiles":{"v":1,"at":"2026-12-15T19:40:00Z"},"title":"Grow Launch · Claims bound to evidence · GLC-01 to GLC-09 (#10642)","launch":{"view":"canvas"},"pages":[],"boards":{
+"Main.dc.html":{"x":0,"y":0,"w":1440,"h":1000,"title":"GLC-01 · Campaign editor · wording, source, limits and CTA side by side"},
+"GLC-02.dc.html":{"x":1520,"y":0,"w":1440,"h":880,"title":"GLC-02 · Compare placements · homepage, email, social"},
+"GLC-03.dc.html":{"x":3040,"y":0,"w":1440,"h":1100,"title":"GLC-03 · Claim lifecycle · draft, review, approval to expired evidence"},
+"GLC-04.dc.html":{"x":0,"y":1220,"w":1440,"h":960,"title":"GLC-04 · Withdraw a fact · affected placements, corrections, history"},
+"GLC-05.dc.html":{"x":1520,"y":1220,"w":1240,"h":900,"title":"GLC-05 · States · loading, empty, Not recorded, Unreadable, denied, stale, retry"},
+"GLC-06.dc.html":{"x":2840,"y":1220,"w":1330,"h":964,"title":"GLC-06 · Phone 390 · editor, previews, withdraw"},
+"GLC-07.dc.html":{"x":0,"y":2304,"w":1440,"h":1830,"title":"GLC-07 · Dark · editor and previews, 1440 and 390 flow"},
+"GLC-08.dc.html":{"x":1520,"y":2304,"w":1440,"h":1000,"title":"GLC-08 · Accessibility and data contracts"},
+"GLC-09.dc.html":{"x":3040,"y":2304,"w":1440,"h":960,"title":"GLC-09 · Dark · withdraw a fact, corrections and history, 1440"}
+},"order":["Main.dc.html","GLC-02.dc.html","GLC-03.dc.html","GLC-04.dc.html","GLC-05.dc.html","GLC-06.dc.html","GLC-07.dc.html","GLC-08.dc.html","GLC-09.dc.html"],"notes":{
+"brief":{"x":0,"y":-560,"w":760,"text":"Brief #10642 (Part of #10610, Wave 2). /grow/launch: a founder writes a claim; a reviewer approves exact wording + asset version against evidence class, permitted channels, audience, caveat, review date and next action. Any change to text, audience or asset invalidates the approval. Withdrawing one fact suspends its placements only. No automatic publishing or outreach. Depends on #10614 (source corrections). Fictional records throughout; ◇ marks Worker data not on main.","fill":"orange"}
+},"designSystems":[]}

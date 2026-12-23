@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Performance claims on a phone</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:var(--vt)}a:hover{color:var(--ink)}
+.r{font-family:'Space Grotesk',system-ui,sans-serif;color:var(--ink);background:var(--bg);font-size:13px;line-height:1.45;box-sizing:border-box;overflow:hidden}.r *{box-sizing:border-box}.r h1,.r h2,.r h3,.r p,.r dl,.r dd,.r ul,.r ol,.r blockquote{margin:0}.r ul,.r ol{padding:0;list-style:none}
+.mo{font-family:'Roboto Mono',monospace;font-variant-numeric:tabular-nums}.mu{color:var(--mu)}.eye{font:700 10px 'Roboto Mono',monospace;letter-spacing:.07em;text-transform:uppercase;color:var(--mu)}.nw{white-space:nowrap}.l1{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.sm{font-size:11.5px}
+.col{display:flex;flex-direction:column;gap:10px;width:390px}.ph{width:390px;height:844px;border-radius:28px;border:1px solid var(--hair2);background:var(--bg);overflow:hidden;display:flex;flex-direction:column}
+.pt{height:52px;flex:none;display:flex;align-items:center;gap:6px;padding:0 4px;background:var(--card);border-bottom:1px solid var(--hair)}.pt b{flex:1;font-size:14px;font-weight:800;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}.ib{display:grid;place-items:center;width:44px;height:44px;border-radius:10px;border:0;background:transparent;color:var(--ink);padding:0;font:700 18px 'Space Grotesk',sans-serif}.ib.e span{display:grid;place-items:center;width:28px;height:28px;border-radius:9px;background:#7c3aed;color:#fff;font-size:13px}
+.pb{flex:1;padding:14px 16px;display:flex;flex-direction:column;gap:10px;overflow:hidden}.pf{flex:none;padding:14px 16px;background:var(--card);border-top:1px solid var(--hair);display:flex;gap:8px}
+.card{background:var(--card);border:1px solid var(--hair);border-radius:12px}.cp{padding:12px 14px;display:flex;flex-direction:column;gap:7px}a.card{text-decoration:none;color:var(--ink);min-height:44px}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:44px;padding:0 14px;border-radius:10px;border:1px solid var(--hair2);background:var(--card);color:var(--ink);font:700 13px 'Space Grotesk',sans-serif;text-decoration:none;white-space:nowrap;cursor:pointer;flex:1}.btn.p{background:#7c3aed;border-color:#7c3aed;color:#fff}.btn[aria-disabled="true"]{color:var(--mu);background:var(--raised);border-style:dashed;cursor:not-allowed}
+.c{display:inline-flex;align-items:center;gap:5px;padding:1px 8px;border-radius:999px;font:700 11px 'Space Grotesk',sans-serif;line-height:1.6;border:1px solid var(--hair2);background:var(--raised);color:var(--ink);white-space:nowrap}.c.ok{color:var(--pos);background:var(--posBg);border-color:var(--posE)}.c.hd{color:var(--amT);background:var(--amBg);border:1.5px solid var(--amD)}.c.bk{color:var(--neg);background:var(--negBg);border-color:var(--negE)}.c.rv{color:var(--vt);background:var(--lav);border:1.5px dashed var(--vi)}.c.cr{color:var(--vt);background:var(--lav);border-color:var(--lavE)}.c.wd{background:var(--raised);border:3px double var(--mu);padding:0 7px}.c.aw{background:var(--card);border:1.5px solid var(--hair2)}.c.dn{border:1.5px solid var(--ink);background:var(--card)}.c.pv{color:var(--vt);background:var(--lav);border:1.5px dotted var(--vi);border-radius:4px}
+.eng,.own{display:inline-flex;align-items:center;gap:4px;font:700 10.5px 'Roboto Mono',monospace;border-radius:6px;padding:1px 6px;white-space:nowrap}.eng{color:var(--vt);border:1.5px dashed var(--vi)}.own{color:var(--amT);background:var(--amBg);border:1.5px solid var(--amD)}
+.kv{display:grid;grid-template-columns:104px minmax(0,1fr);gap:6px 10px;font-size:12px}.kv dt{color:var(--mu);font-weight:600}.q{font-size:13.5px;line-height:1.5;padding:9px 11px;border:1px solid var(--hair);border-radius:10px;background:var(--raised)}.del{text-decoration:line-through;color:var(--mu)}.ins{background:var(--posBg);color:var(--pos);font-weight:700;padding:0 2px;border-radius:3px}
+.row{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:7px 0;border-bottom:1px solid var(--hair);font-size:12px}.row:last-child{border-bottom:0}.row.t{padding:4px 0}
+.rb{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:3px 0;border-bottom:1px solid var(--hair);font-size:12px}.rb:last-child{border-bottom:0}.rb>span{display:flex;flex-direction:column;align-items:flex-start;gap:3px;min-width:0}.lk{display:inline-flex;align-items:center;min-height:44px;padding:0 10px;border:1px solid var(--hair2);border-radius:10px;background:var(--card);color:var(--vt);font:700 12px 'Space Grotesk',sans-serif;text-decoration:none;white-space:nowrap;cursor:pointer}
+</style>
+</helmet>
+<div class="r" style="{{tk}};width:2190px;height:964px;padding:40px;display:flex;gap:40px">
+
+<div class="col"><span class="eye">1 · Claims · Evidence &amp; documents</span>
+<div class="ph" id="p1">
+<div class="pt"><button type="button" class="ib" aria-label="Open menu">≡</button><b>[Northwind Labs] · [Seed round]</b><button type="button" class="ib e" aria-label="Open Eadwyn"><span>E</span></button></div>
+<div class="pb">
+<button type="button" class="btn" style="flex:none;justify-content:space-between" aria-haspopup="listbox">Section: Evidence &amp; documents <span aria-hidden="true">▾</span></button>
+<div class="l1"><b style="font-size:15px">Performance claims · 5</b><span class="own">⚑ Q1</span></div>
+<div class="l1 sm"><span class="c ok"><span aria-hidden="true">✓</span>1 permitted</span><span class="c aw"><span aria-hidden="true">○</span>1 awaiting</span><span class="c hd"><span aria-hidden="true">‖</span>1 held</span><span class="c bk"><span aria-hidden="true">✕</span>2 blocked</span></div>
+<a class="card cp" href="#p2"><div class="l1" style="justify-content:space-between"><span class="eye">Fund return</span><span class="c aw"><span aria-hidden="true">○</span>Awaiting sign-off</span></div><b>[Axal Fund II] · [1.4x] net TVPI</b><span class="mu sm">Corrected [14 Nov] · 1 of 3 placements permitted</span></a>
+<a class="card cp" href="#p5"><div class="l1" style="justify-content:space-between"><span class="eye">Valuation</span><span class="c hd"><span aria-hidden="true">‖</span>Held</span></div><b>[Northwind Labs] · [$V] post-money</b><span class="mu sm">Conflicting figures · held until independently resolved</span></a>
+<a class="card cp" href="#p5"><div class="l1" style="justify-content:space-between"><span class="eye">Financing announcement</span><span class="c bk"><span aria-hidden="true">✕</span>Blocked</span></div><b>[Northwind Labs] · [$Y] seed</b><span class="mu sm">Omitted qualifier · v2 wording withdrawn [10 Nov]</span></a>
+<a class="card cp" href="#p5"><div class="l1" style="justify-content:space-between"><span class="eye">Portfolio relationship</span><span class="c bk"><span aria-hidden="true">✕</span>Blocked</span></div><b>[Partner A] · [4 of 11] investments</b><span class="mu sm">Selective population · unclear role</span></a>
+<a class="card cp" href="#p3"><div class="l1" style="justify-content:space-between"><span class="eye">Personal experience</span><span class="c ok"><span aria-hidden="true">✓</span>Permitted</span></div><b>[Founder A] · [2019–2022]</b><span class="mu sm">2 of 3 placements · [Marketplace teaser] audience not approved</span></a>
+</div>
+<div class="pf"><a class="btn p" href="#p2">Review the fund-return correction</a></div>
+</div></div>
+
+<div class="col"><span class="eye">2 · Claim versus source</span>
+<div class="ph" id="p2">
+<div class="pt"><a class="ib" href="#p1" aria-label="Back to claims">‹</a><b>[Axal Fund II] fund return</b><button type="button" class="ib e" aria-label="Open Eadwyn"><span>E</span></button></div>
+<div class="pb" style="gap:8px">
+<div class="l1"><span class="c aw"><span aria-hidden="true">○</span>Awaiting sign-off</span><span class="c cr"><span aria-hidden="true">✎</span>Corrected [14 Nov]</span></div>
+<blockquote class="q">“[Axal Fund II] returned [1.4x] net TVPI from [Q1 2024] to [Q3 2026], across all [12] investments.”</blockquote>
+<div class="card cp"><span class="eye">Against Fund admin · restated [12 Nov]</span>
+<div><div class="row"><span>Figure <span class="mo">[1.4x]</span></span><span class="c ok"><span aria-hidden="true">✓</span>Matches</span></div><div class="row"><span>Period <span class="mo">[Q1 2024–Q3 2026]</span></span><span class="c ok"><span aria-hidden="true">✓</span>Matches</span></div><div class="row"><span>Population · denominator <span class="mo">[12 of 12]</span></span><span class="c ok"><span aria-hidden="true">✓</span>Matches</span></div><div class="row"><span>Basis · net</span><span class="c ok"><span aria-hidden="true">✓</span>Matches</span></div></div></div>
+<dl class="kv"><dt>Role</dt><dd>[Axal Fund II GP] · manager of record</dd><dt>Comparison</dt><dd>[Benchmark B] · rights to [31 Mar 2027]</dd><dt>Caveat</dt><dd>[Past performance does not predict future results.]</dd><dt>Audience</dt><dd>Invited investors · [4]</dd></dl>
+<div class="card cp"><div class="l1" style="justify-content:space-between"><b>Data validation</b><span class="c ok"><span aria-hidden="true">✓</span>Passed · [Admin B]</span></div><div class="l1" style="justify-content:space-between"><b>Qualified sign-off</b><span class="c aw"><span aria-hidden="true">○</span>Awaiting · [Reviewer Q]</span></div>
+<button type="button" class="btn" style="flex:none" aria-disabled="true" aria-describedby="m2-why">Record sign-off</button><p id="m2-why" class="mu sm">Only [Reviewer Q] can record it. No system check stands in for this review.</p></div>
+<div class="card cp"><div class="l1" style="justify-content:space-between"><b>Private notes · 1 of 2 shown</b><span class="c pv"><span aria-hidden="true">◌</span>Not in recipient view</span></div><p class="sm">[Reviewer note: the [Q3 2026] mark for [Company K] rests on a single bid.]</p><button type="button" class="lk" style="align-self:flex-start" aria-expanded="false" aria-controls="m2-more">Show 1 more note</button><p id="m2-more" class="sm" hidden="hidden">[Preparer note: confirm the benchmark licence before the next LP update.]</p></div>
+</div>
+<div class="pf"><a class="btn p" href="#p3">Preview as recipient</a></div>
+</div></div>
+
+<div class="col"><span class="eye">3 · Audience preview</span>
+<div class="ph" id="p3">
+<div class="pt"><a class="ib" href="#p2" aria-label="Back to the claim">‹</a><b>Investor preview · v3</b><button type="button" class="ib e" aria-label="Open Eadwyn"><span>E</span></button></div>
+<div class="pb" style="gap:8px">
+<fieldset class="card cp" style="margin:0;border:1px solid var(--hair)"><legend class="eye" style="padding:0 4px">Preview as</legend>
+<label class="l1" style="min-height:44px"><input type="radio" name="maud" checked> <b>[Investor B]</b> <span class="mu">· invited</span></label>
+<label class="l1 mu" style="min-height:44px"><input type="radio" name="maud" disabled aria-describedby="m3-aud"> [Marketplace teaser]</label><span id="m3-aud" class="mu sm">No claim is approved for this audience.</span></fieldset>
+<span class="eye">What [Investor B] would see now</span>
+<div class="card cp" style="border:1.5px dashed var(--hair2)"><span class="eye">Team</span><p style="font-size:13.5px">[Founder A] led grid-software sales at [Company X] from [2019] to [2022].</p><p class="mu sm">Role [Head of sales] · <span class="mo">[2019–2022]</span> · [employment record]</p></div>
+<div class="l1"><span class="eye">After sign-off</span><span class="c aw"><span aria-hidden="true">○</span>Preview only</span></div>
+<div class="card cp" style="border:1.5px dashed var(--hair2)"><span class="eye">Fund context</span><p style="font-size:13.5px">[Axal Fund II] returned [1.4x] net TVPI from [Q1 2024] to [Q3 2026], across all [12] investments.</p><p class="mu sm">Net of fees, expenses and carry · [Benchmark B] · [Past performance does not predict future results.]</p></div>
+<div class="card cp"><div class="l1"><span class="c pv"><span aria-hidden="true">◌</span>Not in recipient view</span><b class="sm">Kept out of this view</b></div><p class="sm">2 diligence notes, review records and source files.</p>
+<div><div class="row t"><span>Fund return</span><span class="c aw"><span aria-hidden="true">○</span>Awaiting sign-off</span></div><div class="row t"><span>Valuation</span><span class="c hd"><span aria-hidden="true">‖</span>Held</span></div><div class="row t"><span>Financing</span><span class="c bk"><span aria-hidden="true">✕</span>Blocked</span></div><div class="row t"><span>[Partner A]</span><span class="c bk"><span aria-hidden="true">✕</span>Blocked</span></div></div><p class="mu sm">Not cleared for this audience. The recipient sees no gap or count.</p></div>
+</div>
+<div class="pf"><a class="btn p" href="#p4">See the release history</a></div>
+</div></div>
+
+<div class="col"><span class="eye">4 · History · reconstruct and withdrawal</span>
+<div class="ph" id="p4">
+<div class="pt"><a class="ib" href="#p3" aria-label="Back to the preview">‹</a><b>History</b><button type="button" class="ib e" aria-label="Open Eadwyn"><span>E</span></button></div>
+<div class="pb">
+<label style="display:flex;flex-direction:column;gap:4px;font-size:12px;font-weight:700">Reconstruct as of<input type="text" value="[4 Nov 2026, 16:05]" class="mo" style="height:44px;padding:0 12px;border:1px solid var(--hair2);border-radius:10px;background:var(--card);color:var(--ink);font-size:13px"></label>
+<div class="card cp"><div class="l1" style="justify-content:space-between"><b>Published v2</b><span class="c ok"><span aria-hidden="true">✓</span>Permitted then</span></div><span class="mu sm">Invited investors · [4] · read-only</span>
+<p class="q" style="font-size:12.5px">“[Founder A] led grid-software sales at [Company X] from [2019] to [2022].”</p>
+<p class="q" style="font-size:12.5px">“[Northwind Labs] has raised [$Y] in committed seed funding, [not yet closed].”</p>
+<span class="mu sm">Validation ✓ [Admin B] · sign-off ✓ [Reviewer Q]</span></div>
+<div class="card cp" style="border:3px double var(--hair2)"><div class="l1" style="justify-content:space-between"><b>Withdrawn · <span class="mo">[10 Nov 2026]</span></b><span class="c wd"><span aria-hidden="true">⊖</span>Withdrawn</span></div>
+<p class="q del" style="font-size:12.5px">“[Northwind Labs] has raised [$Y] in committed seed funding, [not yet closed].”</p>
+<p class="sm">[A committing investor withdrew; the committed amount no longer holds.] By [Admin A] · reviewed by [Reviewer Q].</p></div>
+<div class="card cp"><span class="eye">Other events after [4 Nov]</span>
+<div><div class="row"><span><span class="mo">[9 Nov]</span> Fund-return wording approved</span><span class="mu sm">· never released</span></div><div class="row"><span><span class="mo">[12 Nov]</span> Calculation changed</span><span class="c rv"><span aria-hidden="true">↺</span>2 back</span></div><div class="row"><span><span class="mo">[14 Nov]</span> Corrected wording validated</span><span class="c cr"><span aria-hidden="true">✎</span>Corrected</span></div><div class="row"><span><span class="mo">[15 Nov]</span> Valuation held</span><span class="c hd"><span aria-hidden="true">‖</span>Held</span></div></div></div>
+</div>
+<div class="pf"><a class="btn" href="#p1">Back to claims</a></div>
+</div></div>
+
+<div class="col"><span class="eye">5 · Held and blocked</span>
+<div class="ph" id="p5">
+<div class="pt"><a class="ib" href="#p1" aria-label="Back to claims">‹</a><b>Held and blocked</b><button type="button" class="ib e" aria-label="Open Eadwyn"><span>E</span></button></div>
+<div class="pb" style="gap:8px">
+<div class="l1" style="justify-content:space-between"><span class="eye">Valuation · [Northwind Labs, Inc.]</span><span class="c hd"><span aria-hidden="true">‖</span>Held</span></div>
+<blockquote class="q">“[Northwind Labs] is valued at [$V] post-money.”</blockquote>
+<p class="sm">Conflicting figures hold the claim until independently resolved. Editing the wording does not release it.</p>
+<div class="card cp" style="background:var(--raised)"><div class="l1" style="justify-content:space-between"><b class="sm">[SAFE · post-money valuation cap]</b><span class="mo" style="font-weight:700">[$A]</span></div><span class="mu sm">Signed · [2 Oct 2026] · a cap, not a priced valuation</span></div>
+<div class="card cp" style="background:var(--raised)"><div class="l1" style="justify-content:space-between"><b class="sm">[Board minutes · [30 Sep 2026]]</b><span class="mo" style="font-weight:700">[$B]</span></div><span class="mu sm">Document · revision 2 · post-money, as minuted</span></div>
+<button type="button" class="btn" style="flex:none" aria-disabled="true" aria-describedby="m5-why">Reuse in package</button>
+<p id="m5-why" class="mu sm">Unavailable: [$A] and [$B] differ, and the claim states [$V]. An independent reviewer records which record holds. Data validation cannot settle it.</p>
+<div class="card cp"><span class="eye">Reuse blocked · four reasons</span>
+<div><div class="rb"><span><span>[Partner A] · <span class="mo">[4 of 11]</span></span><span class="c bk"><span aria-hidden="true">✕</span>Selective population</span></span><a class="lk" href="#">Show all [11] investments</a></div><div class="rb"><span><span>[Partner A] · role</span><span class="c bk"><span aria-hidden="true">✕</span>Unclear role</span></span><a class="lk" href="#">Record the role</a></div><div class="rb"><span><span>Financing · <span class="mo">[$Y]</span></span><span class="c bk"><span aria-hidden="true">✕</span>Omitted qualifier</span></span><a class="lk" href="#">Add the qualifier</a></div><div class="rb"><span><span>[Founder A] · [Marketplace teaser]</span><span class="c bk"><span aria-hidden="true">✕</span>Unapproved audience</span></span><button type="button" class="lk">Remove from this placement</button></div></div>
+<span class="mu sm">A block applies to the placement or claim named. Other placements keep their state.</span></div>
+</div>
+<div class="pf"><button type="button" class="btn p">Ask for independent resolution</button></div>
+</div></div>
+
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"dark":{"editor":"boolean","default":false},"$preview":{"width":2190,"height":964}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const L = '--bg:#f4f3f7;--card:#ffffff;--raised:#f8f7fb;--ink:#18181b;--mu:#5f5a6b;--hair:#e7e5ee;--hair2:#d3d0dc;--vi:#7c3aed;--vt:#6d28d9;--lav:#f3effe;--lavE:#ddd2fb;--pos:#047857;--posBg:#ecfdf5;--posE:#a7f3d0;--neg:#b91c1c;--negBg:#fef2f2;--negE:#fecaca;--amT:#92400e;--amBg:#fffbeb;--amE:#fcd34d;--amD:#d97706;--skel:#ebe9f1;--dim:rgba(24,24,27,.38)';
+    const D = '--bg:#0b1220;--card:#111827;--raised:#1f2937;--ink:#e5e7eb;--mu:#9ca3af;--hair:#374151;--hair2:#4b5563;--vi:#a78bfa;--vt:#c4b5fd;--lav:rgba(167,139,250,.12);--lavE:rgba(167,139,250,.4);--pos:#34d399;--posBg:rgba(52,211,153,.1);--posE:rgba(52,211,153,.4);--neg:#f87171;--negBg:rgba(248,113,113,.1);--negE:rgba(248,113,113,.45);--amT:#fcd34d;--amBg:rgba(245,158,11,.1);--amE:rgba(245,158,11,.45);--amD:#f59e0b;--skel:#1f2937;--dim:rgba(3,7,18,.66)';
+    return { tk: this.props.dark ? D : L };
+  }
+}
+</script>
+</body>
+</html>

@@ -23,7 +23,7 @@ import { Listings, Matches } from '../models/liquidity';
 import { Funds } from '../models/funds';
 import { Distributions } from '../models/distributions';
 import { issueFundCall } from './fundCallLedger';
-import { DISTRIBUTION_LPS_SQL, splitDistribution } from './fundDistributionSplit';
+import { DISTRIBUTION_LPS_SQL, assertWithinDistributable, splitDistribution } from './fundDistributionSplit';
 import {
   recentSnapshots, metricPointsFrom, recordReview, latestMomentum,
 } from './tractionSnapshots';
@@ -393,7 +393,7 @@ async function handle(env: Env, job: QueueJob): Promise<void> {
           .bind(fundId).all<{ id: number; commitment_amount: number; invested_amount: number }>();
         // D714 — the split is `splitDistribution`, which the preview route
         // also calls, so what a Super Admin reads before Execute is what this
-        // writes. Its arithmetic is this job's, unchanged.
+        // writes. D10226: the split is the largest remainder in whole cents.
         const split = splitDistribution(proceedsCents, fund.carried_interest, lps.results || []);
         if (!split.distributable) continue;
 
@@ -407,6 +407,10 @@ async function handle(env: Env, job: QueueJob): Promise<void> {
           notes: subId ? `From subsidiary #${subId}` : null,
         }));
 
+        // D10226: the job's own bound, independent of the split's arithmetic.
+        // Rows totalling more than the proceeds less the carry withheld throw
+        // here, before any row is written.
+        assertWithinDistributable(items, proceedsCents, split.carry_withheld_cents);
         await Distributions.insertMany(env, items);
       }
       return;
@@ -646,6 +650,12 @@ async function handle(env: Env, job: QueueJob): Promise<void> {
 export const AI_JOB_TYPES = new Set(['interview_output', 'ai_scoring', 'traction_review', 'liquidity_valuation', 'liquidity_matching', 'lpa_generation']);
 const MAX_AI_PER_DRAIN = 5;
 
+/**
+ * D10434: this drain takes no `job_idempotency` claim. A keyed job is one row
+ * (the unique index on `queue_jobs.idempotency_key`), and `Jobs.claimBatch`
+ * moves a row from pending to processing with one guarded UPDATE, so one drain
+ * runs it. A drain that dies leaves its row `processing`; nothing here re-runs it.
+ */
 export async function processQueueBatch(env: Env, batchSize = 10): Promise<{ processed: number; failed: number; deferred: number }> {
   const jobs = await Jobs.claimBatch(env, batchSize);
   let processed = 0, failed = 0, deferred = 0, aiUsed = 0;

@@ -81,6 +81,8 @@ const IDENTITY = {
   services: 'binding',
   workflows: 'binding',
   secrets_store_secrets: 'binding',
+  // D10485 (#10485): the Worker's own version metadata (`CF_VERSION_METADATA`).
+  version_metadata: 'binding',
 };
 
 /** wrangler.toml as a flat list of sections, each with its own key/value map. */

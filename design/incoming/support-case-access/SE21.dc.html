@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Support access · accessibility and data contracts</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+:focus-visible{outline:2px solid #7c3aed;outline-offset:2px}
+.r{font-family:'Space Grotesk',system-ui,sans-serif;color:var(--ink);background:var(--bg);font-size:13px;line-height:1.45;box-sizing:border-box}
+.mo{font-family:'Roboto Mono',monospace;font-variant-numeric:tabular-nums}
+.mk{font-family:'Roboto Mono',monospace;font-size:10.5px;font-weight:700;color:var(--vt);border:1.5px dashed #7c3aed;border-radius:6px;padding:1px 6px;white-space:nowrap}
+.card{background:var(--card);border:1px solid var(--hair);border-radius:12px;padding:16px 18px;display:flex;flex-direction:column;gap:10px}.mu{color:var(--mu)}
+h2{margin:0;font-size:15px;font-weight:800}ol,ul{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:5px;font-size:12.5px}
+table{border-collapse:collapse;width:100%}th{text-align:left;font-size:11px;color:var(--mu);font-weight:700;padding:7px 10px;border-bottom:1px solid var(--hair);background:var(--raised)}td{padding:8px 10px;border-bottom:1px solid var(--hair);font-size:12px;vertical-align:top}
+.live{border:1.5px dashed var(--hair2);border-radius:8px;padding:8px 10px;font-size:12.5px}
+</style>
+</helmet>
+<div class="r" style="--bg:#f4f3f7;--card:#ffffff;--raised:#f8f7fb;--ink:#18181b;--mu:#5f5a6b;--hair:#e7e5ee;--hair2:#8f8a9c;--vt:#6d28d9;width:1440px;height:980px;overflow:hidden;padding:36px 40px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.25fr);gap:28px;align-content:start">
+<div style="display:flex;flex-direction:column;gap:16px">
+<section class="card"><h2>Focus order</h2><ol><li>Requester (SE13): breadcrumb, case heading, Case scope, Redacted diagnostics, the fields checkboxes, Purpose, Length, Approver, Cancel, Request limited access.</li><li>Reviewer (SE14): the request list, then the selected request, its checks, Decision note, Decline, Approve.</li><li>Access in progress (SE15): the amber region comes right after the top bar, so End access now is the first control after search.</li><li>Phone review sheet (SE19): focus starts on Close and stays inside the sheet; closing it returns focus to the request.</li><li>Ended in an open tab (SE16, phone 4 on SE19 and SE20b): the role=alert card takes focus on its heading, then Return to redacted diagnostics, then Request access again.</li><li>Review history (SE17): the Security workspace tabs and the Requests · Review history switch, then the history table row by row, then the emergency list and its review actions.</li></ol></section>
+<section class="card"><h2>Keyboard</h2><ul><li>End access now asks nothing more: Enter ends it at once, then focus returns to the case heading.</li><li>Approve hands off to the existing step-up check (authenticator code) before anything is saved; cancelling it approves nothing. This canvas does not redraw that dialog.</li><li>Blocked buttons stay in the tab order with <span class="mo">aria-disabled</span> and name their reason through <span class="mo">aria-describedby</span>.</li></ul></section>
+<section class="card"><h2>Screen-reader messages</h2>
+<div class="live"><span class="mo mu">aria-live=polite</span> · Request sent to [Reviewer B]. No access until they approve.</div>
+<div class="live"><span class="mo mu">aria-live=polite</span> · [10] minutes of limited access left. (Once, not on every tick.)</div>
+<div class="live"><span class="mo mu">role=alert</span> · Limited access ended. Diagnostics are redacted again.</div>
+<div class="live"><span class="mo mu">role=alert</span> · Not saved, or we couldn’t tell. No access has started.</div>
+</section>
+</div>
+<section class="card" style="padding:0;gap:0;overflow:hidden">
+<div style="padding:14px 16px;display:flex;justify-content:space-between;align-items:center"><h2>Missing data contracts</h2><span class="mk">◇ #10618 · not on main</span></div>
+<table><thead><tr><th scope="col">Board</th><th scope="col">The Worker serves</th><th scope="col">Rule it keeps</th></tr></thead><tbody>
+<tr><td>SE13 · SE15</td><td>A case page opened from the Support Queue workspace (<span class="mo">/admin/hq-support</span>); Support v2 holds tickets, not cases</td><td>Opening a case or a ticket link grants nothing by itself</td></tr>
+<tr><td>SE13</td><td>Case scope and redacted diagnostics for one case, with each field marked masked or not shown</td><td>Defaults to redacted; never workspace content</td></tr>
+<tr><td>SE13</td><td>Eligible approvers for the case, the requester left out</td><td>No self-approval</td></tr>
+<tr><td>SE13 · SE14</td><td>A request: case, purpose, fields, length, approver, policy version, revision</td><td>One case per request; no access from a ticket link</td></tr>
+<tr><td>SE14 · SE17</td><td>A Requests · Review history switch inside the Access workspace; no new Security tab</td><td>Review history is shown to the restricted audience only</td></tr>
+<tr><td>SE14</td><td>Approve and decline, refused on a changed revision; reuses <span class="mo">requireFactor(totp)</span> and <span class="mo">requireStepUp</span></td><td>Distinct eligible approver; a stale request can’t be approved</td></tr>
+<tr><td>SE15</td><td>A grant’s fields and expiry, checked on every read</td><td>Closure, expiry or revocation stops the next read, open tabs included</td></tr>
+<tr><td>SE15</td><td>The access log, each entry with operator and represented member; extends <span class="mo">security_events.support_user_id</span> and support reads</td><td>Service actions keep the operator’s own identity</td></tr>
+<tr><td>SE16</td><td>How a grant ended: expiry, case closed, revoked, ended by the requester</td><td>Each end is recorded with time and actor</td></tr>
+<tr><td>SE17</td><td>The restricted audit read and a counts-only report</td><td>Reconstructs without private content; outside readers get counts only</td></tr>
+<tr><td>SE17</td><td>Emergency grants in their own list, with an after-the-fact review</td><td>Reviewed separately, by someone other than the granter</td></tr>
+</tbody></table>
+<div style="padding:12px 16px 0;display:flex;justify-content:space-between;align-items:center"><h2 style="font-size:13.5px">Already on main · extended, not replaced</h2></div>
+<table><thead><tr><th scope="col">Piece</th><th scope="col">Where</th></tr></thead><tbody>
+<tr><td>Support sessions behind TOTP and step-up (D120)</td><td class="mo" style="white-space:nowrap">cloudflare-worker/src/routes/admin_support_sessions.ts</td></tr>
+<tr><td>Reasoned support reads, one <span class="mo">activity_logs</span> row each (D1464)</td><td class="mo" style="white-space:nowrap">cloudflare-worker/src/services/supportReads.ts</td></tr>
+<tr><td>Operator recorded on security events (D4691)</td><td class="mo" style="white-space:nowrap">security_events.support_user_id<br>migration 202611072219_security_events_support_actor.sql</td></tr>
+</tbody></table>
+<p class="mu" style="margin:0;padding:12px 16px;font-size:12px">Built on #10612 (depends on). Coordinate with #4669, #4675, #7514, #10501 and #5510 before any route is added.</p>
+</section>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":980}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Exclusions, maturity and revisions · dark</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:var(--vt)}a:hover{color:var(--ink)}
+.r{font-family:'Space Grotesk',system-ui,sans-serif;color:var(--ink);background:var(--bg);font-size:13px;line-height:1.45;box-sizing:border-box;-webkit-font-smoothing:antialiased}.r *{box-sizing:border-box}.r :focus-visible{outline:2px solid var(--vi);outline-offset:2px}
+.mo{font-family:'Roboto Mono',monospace;font-variant-numeric:tabular-nums}.mu{color:var(--mu)}.nw{white-space:nowrap}.sr,.skip:not(:focus){position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.eye{font-family:'Roboto Mono',monospace;font-size:10.5px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--mu)}h1{margin:0;font-size:24px;font-weight:800;letter-spacing:-.02em;line-height:1.2}h2{margin:0;font-size:15px;font-weight:800}p{margin:0}
+.btn{display:inline-flex;align-items:center;gap:6px;min-height:32px;padding:0 13px;border-radius:9px;border:1px solid var(--hair2);background:var(--card);color:var(--ink);font:700 12.5px 'Space Grotesk',sans-serif;text-decoration:none;cursor:pointer;white-space:nowrap}.btn[aria-disabled="true"]{color:var(--mu);border-style:dashed;background:var(--raised);cursor:not-allowed}
+.tg{display:inline-flex;align-items:center;gap:5px;padding:1px 8px;border-radius:999px;font-size:11px;font-weight:700;line-height:1.6;border:1px solid;white-space:nowrap}.tg.nr{color:var(--mu);border:1.5px dashed var(--hair2);font-style:italic}.tg.ok{color:var(--pos);background:var(--posBg);border-color:var(--posE)}.tg.aw{color:var(--amT);background:var(--amBg);border-color:var(--amE)}.tg.bad{color:var(--neg);background:var(--negBg);border-color:var(--negE)}.tg.ro{color:var(--ink);background:var(--raised);border:1.5px solid var(--ink)}.tg.st{color:var(--amT);border:1.5px dashed var(--amE)}
+.nt{display:flex;gap:10px;align-items:flex-start;padding:11px 13px;border-radius:10px;font-size:12.5px;border:1px solid var(--hair);background:var(--raised)}.nt .ic{width:20px;height:20px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-weight:800;font-size:11px;flex:none;border:1.5px solid currentColor}.nt.am{background:var(--amBg);border-color:var(--amE);color:var(--amT)}.nt.rd{background:var(--negBg);border-color:var(--negE);color:var(--neg)}
+.mk{font-family:'Roboto Mono',monospace;font-size:10.5px;font-weight:700;color:var(--vt);border:1.5px dashed var(--vi);border-radius:6px;padding:1px 6px;white-space:nowrap}.q{font-family:'Roboto Mono',monospace;font-size:10.5px;font-weight:700;color:var(--amT);background:var(--amBg);border:1.5px solid var(--amD);border-radius:6px;padding:1px 6px;white-space:nowrap}
+.card{background:var(--card);border:1px solid var(--hair);border-radius:12px;padding:16px 18px;display:flex;flex-direction:column;gap:12px;min-width:0}.ch{display:flex;justify-content:space-between;align-items:center;gap:8px 12px;flex-wrap:wrap}.fn{font-size:12px;color:var(--mu)}
+.sd{background:var(--card);border-right:1px solid var(--hair);padding:16px 12px;display:flex;flex-direction:column;gap:10px;position:relative}.lg{display:flex;align-items:center;gap:8px;font-weight:800;font-size:14px;padding:0 6px}.lgm{width:20px;height:20px;border-radius:6px;background:#7c3aed;flex:none}.nav{display:flex;flex-direction:column;gap:2px}.nav a{display:flex;align-items:center;height:34px;padding:0 10px;border-radius:9px;color:var(--ink);text-decoration:none;font-weight:600}.nav a[aria-current]{background:var(--lav);color:var(--vt);font-weight:800}
+.tb{height:52px;flex:none;display:flex;align-items:center;justify-content:space-between;padding:0 30px;background:var(--card);border-bottom:1px solid var(--hair)}.srch{width:280px;height:32px;border:1px solid var(--hair2);border-radius:8px;display:flex;align-items:center;gap:8px;padding:0 10px;color:var(--mu);background:var(--card)}.srch input{border:0;padding:0;background:transparent;font:500 12.5px 'Space Grotesk',sans-serif;color:var(--ink);flex:1;min-width:0}.srch input::placeholder{color:var(--mu);opacity:1}.bdg{font-size:10.5px;font-weight:700;background:var(--bdg);color:var(--bdgT);border-radius:6px;padding:3px 7px}.av{width:30px;height:30px;border-radius:50%;border:0;padding:0;background:var(--lav);color:var(--vt);font:800 11px 'Space Grotesk',sans-serif;cursor:pointer}
+.rl{background:var(--card);border-left:1px solid var(--hair);display:flex;flex-direction:column;align-items:center;gap:14px;padding-top:12px}.rl button{width:28px;height:28px;border-radius:8px;border:0;padding:0;background:#7c3aed;color:#ffffff;font:800 13px 'Space Grotesk',sans-serif;cursor:pointer}.rl span{writing-mode:vertical-rl;font:700 10.5px 'Roboto Mono',monospace;letter-spacing:.1em;text-transform:uppercase;color:var(--mu)}
+.bd{padding:22px 30px 24px;display:flex;flex-direction:column;gap:16px;min-width:0}.back{font-size:12px;font-weight:700;color:var(--mu);text-decoration:none;align-self:flex-start}.lk{font-size:12px;font-weight:700}.tab{padding:9px 2px;margin-bottom:-1px;font-weight:700;text-decoration:none;color:var(--mu);border-bottom:2px solid transparent}.tab[aria-selected="true"]{color:var(--ink);border-color:var(--vi)}
+select{height:32px;border:1px solid var(--hair2);border-radius:8px;background:var(--card);color:var(--ink);font:600 12.5px 'Space Grotesk',sans-serif;padding:0 8px}.box{border:1px solid var(--hair);border-radius:10px;padding:10px 12px;display:flex;flex-direction:column;gap:4px}.big{font-family:'Roboto Mono',monospace;font-variant-numeric:tabular-nums;font-size:26px;font-weight:700;letter-spacing:-.02em;line-height:1.2}.big small{font-size:14px;color:var(--mu);font-weight:600;letter-spacing:0}
+table{border-collapse:collapse;width:100%}th{text-align:left;font-size:11px;color:var(--mu);font-weight:700;padding:7px 10px;border-bottom:1px solid var(--hair);white-space:nowrap}td{padding:8px 10px;border-bottom:1px solid var(--hair);font-size:12.5px;vertical-align:top}tbody th,tfoot th{font-size:12.5px;font-weight:500;color:var(--ink);white-space:normal;padding:8px 10px;vertical-align:top}th:first-child,td:first-child{padding-left:0}th:last-child,td:last-child{padding-right:0}td.mo{font-weight:600}.n{text-align:right}tfoot th,tfoot td{border-bottom:0;font-weight:700}
+.fig{display:flex;gap:26px;margin:0}.fig div{display:flex;flex-direction:column;gap:2px}.fig dt{font-size:11px;color:var(--mu);font-weight:600}.fig dd{margin:0;font:700 16px 'Roboto Mono',monospace}
+</style>
+</helmet>
+<div class="r" style="--bg:#0b1220;--card:#111827;--raised:#1f2937;--ink:#e5e7eb;--mu:#9ca3af;--hair:#374151;--hair2:#4b5563;--vi:#a78bfa;--vt:#c4b5fd;--lav:rgba(167,139,250,.14);--lavE:rgba(167,139,250,.42);--pos:#34d399;--posBg:rgba(52,211,153,.1);--posE:rgba(52,211,153,.4);--neg:#f87171;--negBg:rgba(248,113,113,.1);--negE:rgba(248,113,113,.45);--amT:#fcd34d;--amBg:rgba(245,158,11,.1);--amE:rgba(245,158,11,.45);--amD:#f59e0b;--skel:#1f2937;--bdg:#e5e7eb;--bdgT:#111827;color-scheme:dark;width:1440px;height:850px;overflow:hidden;display:grid;grid-template-columns:196px minmax(0,1fr) 44px">
+<aside class="sd">
+<a href="#m" class="skip btn">Skip to exclusions and revisions</a>
+<div class="lg"><span aria-hidden="true" class="lgm"></span>Axal VC</div>
+<span class="eye" style="padding:6px 8px 0">HQ</span>
+<nav class="nav" aria-label="HQ"><a href="#" aria-current="page">Home</a><a href="#">Deals</a><a href="#">Licences</a><a href="#">Programs</a><a href="#">Funds oversight</a><a href="#">Fund admin</a><a href="#">Contracts</a><a href="#">Team</a><a href="#">Revenue</a><a href="#">Content</a><a href="#">Platform</a><a href="#">AI agents</a><a href="#">Integration keys</a><a href="#">Support</a><a href="#">Security</a><a href="#">Settings</a></nav>
+</aside>
+<div style="display:flex;flex-direction:column;min-width:0">
+<div class="tb"><label class="srch"><span aria-hidden="true">⌕</span><span class="sr">Search StudioOS</span><input type="search" placeholder="Search StudioOS" /></label><div style="display:flex;align-items:center;gap:12px"><span class="mo bdg">HQ · axal.vc</span><button type="button" class="av" aria-label="Account menu, [Super Admin A]">SA</button></div></div>
+<main id="m" class="bd">
+<a href="HQA-06.dc.html" class="back">‹ Accepted work</a>
+<div style="display:flex;flex-direction:column;gap:4px"><span class="eye">Analytics · Accepted work · snapshot [S-0042] · cutoff [15 Dec 2026] 00:00 UTC</span><h1>What each count leaves out, and what changed later</h1><p class="mu">Reasons and counts only. No account, person or venture is listed here.</p></div>
+<div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px">
+<section class="card" aria-labelledby="mt">
+<div class="ch"><h2 id="mt">Cohort maturity</h2><span class="mk">◇ #10615 · maturity per window</span></div>
+<table><caption class="sr">Cohort maturity per window, snapshot [S-0042], cutoff [15 Dec 2026] 00:00 UTC</caption>
+<thead><tr><th scope="col" style="width:34%">Window</th><th scope="col" style="width:33%">[Founder cohort A]</th><th scope="col" style="width:33%">[Founder cohort B]</th></tr></thead>
+<tbody>
+<tr><th scope="row">Days 0 to 7</th><td class="mo">[8] of [8] mature</td><td class="mo">[5] of [8] mature</td></tr>
+<tr><th scope="row">Days 7 to 14</th><td class="mo">[8] of [8] mature</td><td><span class="mo" style="font-weight:600">[0] of [8] mature</span><span class="fn nw" style="display:block">first on [22 Dec 2026]</span></td></tr>
+<tr><th scope="row">Request to verdict, 7 days</th><td class="mo">[7] of [7] requests</td><td class="mo">[6] of [9] requests</td></tr>
+</tbody></table>
+<p class="fn">An account or request is mature for a window once the cutoff passes the window's end. One that is not mature is left out of that denominator, never counted as no.</p>
+</section>
+<section class="card" aria-labelledby="ex">
+<div class="ch"><h2 id="ex">Exclusions</h2><span class="mk">◇ #10615 · exclusion reasons</span></div>
+<table><caption class="sr">Exclusions by reason and cohort, snapshot [S-0042], cutoff [15 Dec 2026] 00:00 UTC</caption>
+<thead><tr><th scope="col">Reason</th><th scope="col" class="n">[Founder cohort A]</th><th scope="col" class="n">[Founder cohort B]</th></tr></thead>
+<tbody>
+<tr><th scope="row">Staff or test account</th><td class="mo n">[1]</td><td class="mo n">[0]</td></tr>
+<tr><th scope="row">Withdrew before a first request</th><td class="mo n">[0]</td><td class="mo n">[1]</td></tr>
+<tr><th scope="row">Institutional buyer, counted under Purchase decisions</th><td class="mo n">[0]</td><td class="mo n">[0]</td></tr>
+</tbody>
+<tfoot><tr><th scope="row">Excluded in all</th><td class="mo n">[1]</td><td class="mo n">[1]</td></tr></tfoot>
+</table>
+<p class="fn">Each reason's rule is fixed with the snapshot, so a re-run on the same cutoff gives the same counts.</p>
+</section>
+</div>
+<section class="card" id="revisions" aria-labelledby="rv">
+<div class="ch"><h2 id="rv">Revisions since earlier snapshots</h2><span class="mk">◇ #10615 · correction ledger</span></div>
+<table><caption class="sr">Corrections recorded against snapshots earlier than [S-0042], cutoff [15 Dec 2026] 00:00 UTC</caption>
+<thead><tr><th scope="col">Recorded on</th><th scope="col" style="width:24%">Measure</th><th scope="col">Earlier snapshot</th><th scope="col">Was</th><th scope="col">Now</th><th scope="col">Why</th></tr></thead>
+<tbody>
+<tr><td class="mo nw">[10 Dec 2026]</td><td>First acceptance, [Founder cohort A]</td><td class="mo">[S-0039]</td><td class="mo nw">[5] of [8]</td><td class="mo nw">[4] of [8]</td><td>A verdict was corrected from accepted to returned for changes.</td></tr>
+<tr><td class="mo nw">[12 Dec 2026]</td><td>Continuation, [Founder cohort A]</td><td class="mo">[S-0040]</td><td class="mo nw">Yes [2] · Unknown [5]</td><td class="mo nw">Yes [3] · Unknown [4]</td><td>A follow-up answer arrived after the earlier cutoff.</td></tr>
+</tbody></table>
+<p class="fn">Earlier snapshots are kept as they were. A correction is recorded against the snapshot it changes; it never rewrites it.</p>
+</section>
+<div class="nt"><span class="ic" aria-hidden="true">i</span><p><b>Nothing here can be edited.</b> Exclusion rules and corrections come from the dated verdicts (#10613) and the follow-up record. Changing them is not an analytics action.</p></div>
+</main>
+</div>
+<aside aria-label="Eadwyn" class="rl"><button type="button" aria-label="Expand Eadwyn" aria-expanded="false">E</button><span aria-hidden="true">Ask about analytics</span></aside>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":850}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

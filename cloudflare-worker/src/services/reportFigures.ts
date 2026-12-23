@@ -32,6 +32,7 @@ import type { Env } from '../types';
 import { sha256Hex } from './fundReportDrafts';
 import { shippedItems } from '../routes/portfolio_updates';
 import { computeMovements, readRecurring } from './revenueMovements';
+import { bankBurnAsOf, runwayOf, type RunwayRead, type RunwayRule } from './saasMetrics';
 
 export type FigureUnit = 'usd' | 'pct' | 'count' | 'months' | 'multiple';
 export type GrowSlug = 'product-improvement' | 'distribution' | 'revenue-and-traction' | 'team-expansion'
@@ -103,6 +104,25 @@ export interface Figure {
   value: number | null; source: FigureSource | null; as_of: string | null; reason: string | null;
   /** True for a figure read from the founder's Mercury. */
   team_only: boolean;
+  /** D10477: on growth only, the two MRR figures compared, and whether they come from different sources. */
+  basis?: GrowthBasis;
+  /** D10478: on runway only, the rule it was worked out by and the date of each input. */
+  runway?: RunwayBasis;
+}
+
+/** D10478 (#10478): what a runway figure was worked out from. `dates` is the line a reader or an export prints. */
+export interface RunwayBasis {
+  rule: RunwayRule; cash_as_of: string | null; burn_as_of: string | null; differs_from_latest_snapshot: boolean; dates: string;
+}
+const runwayBasis = (r: RunwayRead): RunwayBasis =>
+  ({ rule: r.rule, cash_as_of: r.cash_as_of, burn_as_of: r.burn_as_of, differs_from_latest_snapshot: r.differs_from_latest_snapshot, dates: r.dates });
+
+/** D10477 (#10477): what a growth figure compares. `sentence` is the line a reader or an export prints. */
+export interface GrowthBasis {
+  mixed: boolean;
+  current: { source: FigureSource; as_of: string | null; mrr: number };
+  baseline: { source: FigureSource; as_of: string; mrr: number };
+  sentence: string;
 }
 
 const WORD: Record<Provider, SourceWord> = {
@@ -122,6 +142,19 @@ const read = (def: FigureDef, value: number, source: FigureSource, asOf: string 
 });
 
 type SnapRow = { snapshot_date: string; source: string | null; [col: string]: number | string | null };
+
+const amount = (n: number) => n.toLocaleString('en-US', { maximumFractionDigits: 2 });
+/** D10477: the growth figure's basis, and its sentence for the report body and any export. */
+function growthBasis(mrr: Figure, prev: SnapRow, mixed: boolean): GrowthBasis {
+  const current = { source: mrr.source!, as_of: mrr.as_of, mrr: mrr.value! };
+  const baseline = { source: src(providerOf(prev.source)), as_of: prev.snapshot_date, mrr: Number(prev.mrr) };
+  const now = `${current.source.word.toLowerCase()} MRR of ${amount(current.mrr)} on ${current.as_of ?? 'a date not recorded'}`;
+  const then = `${baseline.source.word.toLowerCase()} MRR of ${amount(baseline.mrr)} on ${baseline.as_of}`;
+  const sentence = mixed
+    ? `Growth compares ${now} (${current.source.provider}) with ${then} (${baseline.source.provider}): two different sources, so it is not a like-for-like rate.`
+    : `Growth compares ${now} with ${then}, from the same source (${current.source.provider}).`;
+  return { mixed, current, baseline, sentence };
+}
 
 /**
  * The latest snapshot in the period that records `col`. On one date a
@@ -185,12 +218,22 @@ export async function assembleReport(env: Env, projectId: number, period: { star
     };
     pick('mrr', 'mrr'); pick('customers', 'paying_accounts'); pick('arr', 'arr'); pick('net_retention', 'nrr_pct'); pick('net_burn', 'net_burn');
     pick('cash_balance', 'cash_balance');
-    // Growth: this period's MRR against the last MRR recorded before it, from the same provider family.
+    // Growth: this period's MRR against the last MRR recorded before it.
+    // D10477 (#10477): the baseline is the latest earlier MRR from the SAME
+    // provider as this period's figure. Only when no such row exists is the
+    // latest earlier MRR from another source used, and the figure is then
+    // marked mixed and names both sources, dates and amounts in `basis`.
     const mrr = out.get('mrr')!;
-    const prev = latestIn(snaps.value.before, 'mrr');
-    out.set('growth', mrr.value != null && prev && Number(prev.mrr) > 0
-      ? read(def('growth'), Math.round(((mrr.value - Number(prev.mrr)) / Number(prev.mrr)) * 1000) / 10, { ...mrr.source!, computed: true }, mrr.as_of)
-      : unread(def('growth'), `${NOT_RECORDED}: growth needs MRR recorded in this period and before it`));
+    const provider = mrr.source?.provider ?? null;
+    const same = provider ? latestIn(snaps.value.before.filter((r) => providerOf(r.source) === provider), 'mrr') : null;
+    const prev = same ?? latestIn(snaps.value.before, 'mrr');
+    if (mrr.value != null && prev && Number(prev.mrr) > 0) {
+      const g = read(def('growth'), Math.round(((mrr.value - Number(prev.mrr)) / Number(prev.mrr)) * 1000) / 10, { ...mrr.source!, computed: true }, mrr.as_of);
+      g.basis = growthBasis(mrr, prev, !same);
+      out.set('growth', g);
+    } else {
+      out.set('growth', unread(def('growth'), `${NOT_RECORDED}: growth needs MRR recorded in this period and before it`));
+    }
     // D6104: with no ARR recorded in the period, ARR is 12 × the period's MRR, marked computed.
     if (out.get('arr')!.value == null && mrr.value != null) {
       out.set('arr', read(def('arr'), mrr.value * 12, { ...mrr.source!, computed: true }, mrr.as_of));
@@ -225,17 +268,30 @@ export async function assembleReport(env: Env, projectId: number, period: { star
   }
 
   // Durable company-building: runway from cash and burn, else from Mercury; the checklist.
+  // D10478: both through the shared read (`runwayOf`), so the report, Grow and
+  // Raise agree; the figure carries the rule and the date of each input.
   {
     const cash = out.get('cash_balance'); const burn = out.get('net_burn');
-    if (cash?.value != null && burn?.value != null && burn.value > 0) {
-      const teamOnly = cash.team_only || burn.team_only;
-      out.set('runway', read(def('runway'), Math.round((cash.value / burn.value) * 10) / 10,
-        { ...(teamOnly ? src('mercury') : cash.source!), computed: true }, [cash.as_of, burn.as_of].sort().at(-1) ?? null));
-    } else if (mercury.ok && mercury.value.find((m) => m.kind === 'runway' && m.value != null)) {
-      const m = mercury.value.find((x) => x.kind === 'runway' && x.value != null)!;
-      out.set('runway', read(def('runway'), Number(m.value), src('mercury'), m.as_of));
+    const typed = cash?.value != null && burn?.value != null
+      ? runwayOf({ value: cash.value, as_of: cash.as_of }, { value: burn.value, as_of: burn.as_of }) : null;
+    // Mercury's stored runway is the bank variant: its cash on the sync day over the last 3 full months' average burn.
+    const fact = mercury.ok ? mercury.value.find((m) => m.kind === 'runway' && m.value != null && m.amount_cents != null) : undefined;
+    const factCash = fact && mercury.ok ? mercury.value.find((m) => m.kind === 'cash' && m.amount_cents != null && m.as_of === fact.as_of) : undefined;
+    const bank = fact && factCash ? runwayOf({ value: Number(factCash.amount_cents), as_of: factCash.as_of },
+      { value: Number(fact.amount_cents), as_of: bankBurnAsOf(fact.as_of) }, 'bank_three_month_average') : null;
+    if (typed && typed.months != null) {
+      const teamOnly = cash!.team_only || burn!.team_only;
+      const f = read(def('runway'), typed.months, { ...(teamOnly ? src('mercury') : cash!.source!), computed: true }, typed.as_of);
+      f.runway = runwayBasis(typed);
+      out.set('runway', f);
+    } else if (bank && bank.months != null) {
+      const f = read(def('runway'), bank.months, src('mercury'), bank.as_of);
+      f.runway = runwayBasis(bank);
+      out.set('runway', f);
     } else {
       out.set('runway', unread(def('runway'), !snaps.ok ? 'Unreadable: Revenue and traction could not be read'
+        : typed?.reason === 'not_burning' ? `${NOT_RECORDED}: burn is zero or negative in this period, so runway does not apply`
+        : !mercury.ok ? 'Unreadable: the Mercury runway could not be read'
         : `${NOT_RECORDED}: runway needs cash and burn recorded in this period`));
     }
     const list = await attempt(async () => env.DB.prepare(

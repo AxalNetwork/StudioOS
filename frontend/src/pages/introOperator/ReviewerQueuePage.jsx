@@ -10,6 +10,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { DataState } from '../../ui/Honesty';
+import NetworkAccessLink from './NetworkAccessLink.jsx';
 import { introOperatorApi } from '../../lib/api/introRequestsOperator.js';
 import { reportError } from '../../lib/log';
 import { requirementCopy, stamp } from '../introRequests/introRequestModel.js';
@@ -39,9 +40,9 @@ export default function ReviewerQueuePage() {
   }, []);
   useEffect(load, [load]);
 
-  const head = <PageHeader crumb={[...REVIEW_CRUMB.slice(0, 2), { label: 'Requester reviews' }]} eye={EYEBROW} title="Requester reviews" sub="Requirements members submitted for review, oldest first. A decision contacts nobody outside Axal." actions={<Link to="/hq/network/introductions" className={BTN}>Introduction requests</Link>} />;
+  const head = <PageHeader crumb={[...REVIEW_CRUMB.slice(0, 2), { label: 'Requester reviews' }]} eye={EYEBROW} title="Requester reviews" sub="Requirements members submitted for review, oldest first. A decision contacts nobody outside Axal." actions={<><Link to="/hq/network/introductions" className={BTN}>Introduction requests</Link>{read.status !== 'refused' && <NetworkAccessLink />}</>} />;
   if (read.status === 'refused') {
-    return <Frame>{head}<DataState state="refused" size="block" claim={read.code === 'support_session_read_only' ? operatorRefusal({ code: read.code, status: 403 }) : REVIEWER_REFUSED} /></Frame>;
+    return <Frame>{head}<DataState state="refused" size="block" claim={read.code === 'support_session_read_only' ? operatorRefusal({ code: read.code, status: 403 }) : REVIEWER_REFUSED} /><div><NetworkAccessLink refused /></div></Frame>;
   }
   const items = read.items;
   return (

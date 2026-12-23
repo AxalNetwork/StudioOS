@@ -25,13 +25,17 @@ const at = (minutes: number) => T0 + minutes * 60_000;
 const uid = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 const migration = (name: string) => readFileSync(new URL(`../sql/migrations/${name}`, import.meta.url), 'utf8');
 const RECOVERY_MIGRATION = '202612051032_5987_section_incident_recovery.sql';
+const SWEEP_MIGRATION = '202612151207_10446_section_incident_recovery_sweep.sql';
 
 type Deploy = { id: string; created_on: string; source: string; versions: { version_id: string; percentage: number }[] };
+
+/** Evidence that answers for whichever operation is asked about. */
+const EVERY = 'every-operation';
 
 function fixture(t: TestContext) {
   const { DB, db } = makeD1(migration('202611121040_5673_cloudflare_source_receipts.sql')
     + migration('202611141540_5979_section_incident_outbox.sql') + migration('202611160958_5984_section_incident_issue.sql')
-    + migration(RECOVERY_MIGRATION));
+    + migration(RECOVERY_MIGRATION) + migration(SWEEP_MIGRATION));
   t.after(() => db.close());
   t.mock.method(console, 'warn', () => {});
   const env = { DB, SLACK_BOT_TOKEN: 'fixture', AXAL_SECTION_SLACK_TEAM_ID: team,
@@ -107,16 +111,21 @@ function fixture(t: TestContext) {
   // Fake healthy-evidence source.
   let evidence: HealthEvidence | Error = { state: 'none' };
   let onRead: (() => Promise<void>) | null = null;
-  const source = { latest: async (_fp: string) => {
+  let reads = 0;
+  let failOnRead: number | null = null;
+  const source = { latest: async (fp: string) => {
+    reads += 1;
+    if (failOnRead === reads) { failOnRead = null; throw new Error('evidence store down'); }
     if (onRead) { const hook = onRead; onRead = null; await hook(); }
     if (evidence instanceof Error) throw evidence;
+    if (evidence.state === 'healthy' && evidence.fingerprint === EVERY) return { ...evidence, fingerprint: fp };
     return evidence;
   } };
 
-  const occur = (eventId: string, minutes: number, episodeId = 'episode-1') => {
+  const occur = (eventId: string, minutes: number, episodeId = 'episode-1', fp = fingerprint) => {
     const tasks: Promise<unknown>[] = [];
     enqueueSectionIncident(env, { waitUntil: task => tasks.push(task) },
-      { episodeId, eventId, fingerprint, section, kind: 'occurrence', at: at(minutes) });
+      { episodeId, eventId, fingerprint: fp, section, kind: 'occurrence', at: at(minutes) });
     return Promise.all(tasks);
   };
   const observe = (eventId: string, kind: 'recovery') => {
@@ -131,6 +140,7 @@ function fixture(t: TestContext) {
     healthy: (minutes: number, fp = fingerprint) => { evidence = { state: 'healthy', fingerprint: fp, observedMs: at(minutes), samples: 3 }; },
     noEvidence: () => { evidence = { state: 'none' }; },
     unreadable: () => { evidence = new Error('evidence store down'); },
+    failRead: (read: number) => { failOnRead = read; },
     duringRead: (hook: () => Promise<void>) => { onRead = hook; },
     decide: (minutes: number) => decideSectionIncidentRecovery(env, 'episode-1', source, new Date(at(minutes))),
     pass: (minutes: number) => evaluateSectionIncidentRecoveries(env, source, new Date(at(minutes))),
@@ -393,6 +403,72 @@ test('when the deployment store cannot identify the active version, the decision
     f.db.exec('DROP TABLE cf_source_receipts');
     assert.deepEqual(await f.decide(25), { state: 'unknown', missing: ['deployment_store_unreadable'] });
   });
+});
+
+test('a deployment change during the evidence read leaves the episode open and posts no recovery', async t => {
+  const f = await opened(t);
+  f.deploy(10, { 2: 100 });
+  await f.observeDeploys(20);
+  f.healthy(22);
+  f.duringRead(async () => {
+    f.deploy(23, { 3: 100 });
+    await f.observeDeploys(24);
+  });
+  assert.deepEqual(await f.decide(25), { state: 'raced' });
+  assert.equal(f.row().is_open, 1);
+  assert.equal(f.row().recovered, 0);
+  await f.drain(26);
+  assert.equal(recoveryPosts(f).length, 0);
+});
+
+test('a cursor rewrite with the same active deployment still recovers', async t => {
+  const f = await opened(t);
+  f.deploy(10, { 2: 100 });
+  await f.observeDeploys(20);
+  f.healthy(22);
+  f.duringRead(async () => {
+    f.db.prepare('UPDATE cf_source_cursors SET revision = revision + 1').run();
+  });
+  const decision = await f.decide(25);
+  assert.equal(decision.state, 'recovered');
+  assert.equal(f.row().recovered_version, uid(10_002));
+});
+
+test('the sweep reaches the twenty-first open episode, and an inserted episode does not skip it', async t => {
+  const f = fixture(t);
+  for (let i = 1; i <= 21; i += 1) await f.occur(`open-${i}`, 0, `episode-${String(i).padStart(2, '0')}`, `operation-${i}`);
+  assert.deepEqual(await f.pass(1), { recovered: 0, open: 0, unknown: 20, not_open: 0, not_found: 0, raced: 0 });
+  let rows = f.rows();
+  assert.equal(rows.filter(r => r.recovery_swept_ms != null).length, 20);
+  assert.equal(rows.find(r => r.episode_id === 'episode-21')!.recovery_swept_ms, null);
+  await f.occur('open-new', 1, 'episode-new', 'operation-new');
+  assert.deepEqual(await f.pass(2), { recovered: 0, open: 0, unknown: 20, not_open: 0, not_found: 0, raced: 0 });
+  rows = f.rows();
+  assert.equal(rows.length, 22);
+  assert.equal(rows.filter(r => r.recovery_swept_ms != null).length, 22);
+  assert.ok(rows.find(r => r.episode_id === 'episode-21')!.recovery_swept_ms != null);
+  assert.ok(rows.find(r => r.episode_id === 'episode-new')!.recovery_swept_ms != null);
+});
+
+test('an evidence failure marks that episode visited and the next pass still reaches it', async t => {
+  const f = fixture(t);
+  f.deploy(-60, { 1: 100 });
+  await f.observeDeploys(-30);
+  for (let i = 1; i <= 5; i += 1) await f.occur(`evidence-${i}`, 0, `episode-${String(i).padStart(2, '0')}`, `operation-${i}`);
+  f.deploy(10, { 2: 100 });
+  await f.observeDeploys(20);
+  f.healthy(22, EVERY);
+  f.failRead(3);
+  assert.deepEqual(await f.pass(25), { recovered: 4, open: 0, unknown: 1, not_open: 0, not_found: 0, raced: 0 });
+  let rows = f.rows();
+  assert.equal(rows.filter(r => r.recovery_swept_ms != null).length, 5);
+  assert.equal(rows.find(r => r.episode_id === 'episode-03')!.is_open, 1);
+  assert.deepEqual(JSON.parse(rows.find(r => r.episode_id === 'episode-03')!.recovery_check), { state: 'unknown', missing: ['evidence_unreadable'] });
+  f.healthy(23, EVERY);
+  assert.deepEqual(await f.pass(26), { recovered: 1, open: 0, unknown: 0, not_open: 0, not_found: 0, raced: 0 });
+  rows = f.rows();
+  assert.equal(rows.find(r => r.episode_id === 'episode-03')!.is_open, 0);
+  assert.equal(rows.find(r => r.episode_id === 'episode-03')!.recovered_version, uid(10_002));
 });
 
 test('one source of deployment truth: the recovery adds no deployment table and reads only the D5673 store', () => {

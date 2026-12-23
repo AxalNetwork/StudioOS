@@ -1,0 +1,257 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Calculation sheet and comparison drawer, dark</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:var(--vt)}a:hover{color:var(--ink)}
+.r{font-family:'Space Grotesk',system-ui,sans-serif;color:var(--ink);background:var(--bg);font-size:13px;line-height:1.45;box-sizing:border-box}.r *{box-sizing:border-box}.mo{font-family:'Roboto Mono',monospace;font-variant-numeric:tabular-nums}.mu{color:var(--mu)}.nw{white-space:nowrap}.cap{font-family:'Roboto Mono',monospace;font-size:11px;font-weight:700;color:var(--mu)}
+.eye{font-family:'Roboto Mono',monospace;font-size:10.5px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--mu)}.fr{border:1px solid var(--hair2);background:var(--bg);overflow:hidden;flex:none}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:32px;padding:0 13px;border-radius:9px;border:1px solid var(--hair2);background:var(--card);color:var(--ink);font:700 12.5px 'Space Grotesk',sans-serif;cursor:pointer;white-space:nowrap;text-decoration:none}.btn.on{border-color:var(--vi);background:var(--lav);color:var(--vt)}.btn.f{min-height:44px;font-size:13px}.btn.p{background:#7c3aed;border-color:#7c3aed;color:#fff}.btn[aria-disabled="true"]{background:var(--raised);color:var(--mu);border:1.5px dashed var(--hair2);cursor:not-allowed}
+.tg{display:inline-flex;align-items:center;gap:5px;padding:1px 8px;border-radius:999px;font-size:11px;font-weight:700;border:1px solid;white-space:nowrap}.tg.ok{color:var(--pos);background:var(--posBg);border-color:var(--posE)}.tg.am{color:var(--amT);background:var(--amBg);border:1.5px dashed var(--amD)}.tg.bad{color:var(--neg);background:var(--negBg);border-color:var(--negE)}.tg.nr{color:var(--mu);border:1.5px dotted var(--hair2);font-style:italic}.tg.tr{color:var(--ink);background:var(--raised);border:1px solid var(--ink);border-left:4px solid var(--ink);border-radius:4px}.tg.zr{color:var(--ink);border:1.5px solid var(--ink)}.tg.wd{color:var(--neg);border:3px double var(--neg);background:var(--negBg)}.tg.lk{color:var(--ink);background:var(--raised);border:1.5px solid var(--ink)}.tg.rf{color:var(--ink);border:1.5px solid var(--ink);border-radius:6px}.tg.bl{color:var(--mu);background:var(--raised);border:1.5px dashed var(--hair2)}.tg.nc{color:var(--ink);background:var(--raised);border:1.5px dotted var(--ink);border-radius:6px}.tg.nw{color:var(--vt);background:var(--lav);border:1.5px solid var(--vi)}
+.mk{font-family:'Roboto Mono',monospace;font-size:10.5px;font-weight:700;color:var(--vt);border:1.5px dashed var(--vi);border-radius:6px;padding:1px 6px;white-space:nowrap}.q{font-family:'Roboto Mono',monospace;font-size:10.5px;font-weight:700;color:var(--amT);background:var(--amBg);border:1.5px solid var(--amD);border-radius:6px;padding:1px 6px}
+table{border-collapse:collapse;width:100%}th{text-align:left;font-size:11px;color:var(--mu);font-weight:700;padding:7px 10px;border-bottom:1px solid var(--hair);background:var(--raised)}td{padding:8px 10px;border-bottom:1px solid var(--hair);vertical-align:middle;font-size:12px}
+.sd a,.sr{display:flex;align-items:center;min-height:34px;padding:0 10px;border-radius:9px;color:var(--ink);text-decoration:none;font-weight:600}.sd a[aria-current],.sr.on{background:var(--lav);color:var(--vt);font-weight:800}.tabs a{padding:8px 2px;color:var(--mu);text-decoration:none;font-weight:700;border-bottom:2px solid transparent}.tabs a[aria-current]{color:var(--vt);border-color:var(--vi)}
+.card{background:var(--card);border:1px solid var(--hair);border-radius:12px}.sub{display:block;font:500 11px 'Roboto Mono',monospace;color:var(--mu);margin-top:1px}.in{width:92px;height:28px;border:1px solid #6b7280;border-radius:7px;padding:0 8px;font:600 12px 'Roboto Mono',monospace;background:var(--card);color:var(--ink)}.st{border:1px solid var(--hair);border-radius:10px;padding:8px 10px;display:flex;flex-direction:column;gap:2px}.fl{display:flex;flex-direction:column;gap:4px}.fl label{font-size:12px;font-weight:700}.fl input,.fl textarea{border:1px solid #6b7280;border-radius:8px;padding:8px 10px;font:13px 'Space Grotesk',sans-serif;background:var(--card);color:var(--ink);resize:none}.ph .fl input,.ph .fl textarea{min-height:44px;padding:10px}
+.term{display:flex;flex-direction:column;gap:2px}.term small{font-size:11px;color:var(--mu);font-weight:600}.term b{font:700 15px 'Roboto Mono',monospace}.term i{font:500 11px 'Roboto Mono',monospace;color:var(--mu);font-style:normal}.op{font:700 16px 'Roboto Mono',monospace;color:var(--mu);padding-top:15px}
+.ln{display:grid;grid-template-columns:170px minmax(0,1fr);gap:12px;align-items:center}.ll{display:flex;flex-direction:column;font-size:11px;line-height:1.3}.ll i{font-style:normal;color:var(--mu);font-size:10.5px}.tk{position:relative;height:28px;border-bottom:1px solid var(--hair2)}.dt{position:absolute;top:9px;width:10px;height:10px;margin-left:-5px;border-radius:50%;background:var(--vi)}.dp{position:absolute;top:6px;width:16px;height:16px;margin-left:-8px;border-radius:4px;border:1.5px solid var(--neg);color:var(--neg);font:800 10px/13px 'Roboto Mono',monospace;text-align:center}.dq{position:absolute;top:8px;width:12px;height:12px;margin-left:-6px;border-radius:50%;border:1.5px dotted var(--ink)}
+.cg{flex:1;display:flex;flex-direction:column;align-items:center;gap:5px}.cb{height:118px;width:100%;display:flex;align-items:flex-end;justify-content:center;gap:10px;border-bottom:1px solid var(--hair2)}.bw{display:flex;flex-direction:column;align-items:center;gap:3px;font:600 10px 'Roboto Mono',monospace}.bu{width:54px;background:var(--vi);border-radius:4px 4px 0 0}.bt{width:54px;border:2px solid var(--ink);border-bottom:0;background:var(--raised);border-radius:4px 4px 0 0}.bn{width:54px;padding-bottom:6px;color:var(--mu);font-style:italic;font-size:10px;text-align:center;line-height:1.2}
+.ex{border:1px solid var(--ink);border-left:4px solid var(--ink);border-radius:10px;padding:10px 12px;font-size:12.5px;display:flex;flex-direction:column;gap:3px;background:var(--card)}.nt{display:flex;gap:10px;align-items:flex-start;padding:11px 13px;border-radius:10px;font-size:12.5px;border:1px solid var(--hair);background:var(--raised)}.nt .ic{width:20px;height:20px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-weight:800;font-size:11px;flex:none;border:1.5px solid currentColor}.nt.rd{background:var(--negBg);border-color:var(--negE);color:var(--neg)}.nt.am{background:var(--amBg);border-color:var(--amE);color:var(--amT)}.nt.un{background:var(--card);border:1.5px dashed var(--hair2);color:var(--ink)}.nt.un .ic{color:var(--neg)}.pt th,.pt td{padding:6px 8px;white-space:nowrap;font-size:11.5px}.sk{background:#374151;border-radius:6px;height:12px}
+.ph{width:390px;height:844px;border-radius:28px;border:1px solid var(--hair2);background:var(--bg);overflow:hidden;display:flex;flex-direction:column;flex:none}.top{height:52px;flex:none;display:flex;align-items:center;gap:4px;padding:0 4px;background:var(--card);border-bottom:1px solid var(--hair)}.ib{width:44px;height:44px;border:0;background:transparent;color:var(--ink);font:800 16px 'Space Grotesk',sans-serif;cursor:pointer;flex:none}
+.rc{background:var(--card);border:1px solid var(--hair);border-radius:12px;padding:11px 14px;display:flex;flex-direction:column;gap:5px}.rh{display:flex;justify-content:space-between;align-items:center;gap:8px}.xr{display:grid;grid-template-columns:64px minmax(0,1fr) auto;gap:8px;align-items:center;padding:5px 0;border-top:1px solid var(--hair);font-size:12px}
+.sg{display:grid;grid-template-columns:1fr 1fr;border:1px solid var(--hair2);border-radius:10px;overflow:hidden;background:var(--card)}.sg a{display:flex;align-items:center;justify-content:center;gap:5px;min-height:44px;padding:0 6px;font-size:12px;font-weight:700;color:var(--ink);text-decoration:none}.sg a[aria-current]{background:var(--lav);color:var(--vt);box-shadow:inset 0 0 0 1.5px var(--ink);border-radius:10px 0 0 10px}
+</style>
+</helmet>
+<div class="r" style="--bg:#0b1220;--card:#111827;--raised:#1f2937;--ink:#e5e7eb;--mu:#9ca3af;--hair:#374151;--hair2:#4b5563;--vi:#a78bfa;--vt:#c4b5fd;--lav:rgba(167,139,250,.14);--pos:#34d399;--posBg:rgba(52,211,153,.1);--posE:rgba(52,211,153,.4);--neg:#f87171;--negBg:rgba(248,113,113,.1);--negE:rgba(248,113,113,.45);--amT:#fcd34d;--amBg:rgba(245,158,11,.1);--amE:rgba(245,158,11,.45);--amD:#f59e0b;width:3000px;height:2300px;overflow:hidden;padding:40px;display:flex;flex-direction:column;gap:40px;background:#070b14">
+<div style="display:flex;gap:40px;align-items:flex-start">
+<div style="display:flex;flex-direction:column;gap:10px"><span class="cap">Desktop 1440 · dark · RMC-01 calculation sheet · /research/markets/:uid · the cross-check in its Chart view</span>
+<div class="fr" id="dsheet" style="width:1440px;height:1060px;display:grid;grid-template-columns:196px minmax(0,1fr) 44px">
+<aside class="sd" style="background:var(--card);border-right:1px solid var(--hair);padding:16px 10px;display:flex;flex-direction:column;gap:10px">
+<div style="display:flex;align-items:center;gap:8px;font-weight:800;font-size:14px;padding:0 8px"><span aria-hidden="true" style="width:20px;height:20px;border-radius:6px;background:#7c3aed"></span>Axal VC</div>
+<button type="button" aria-label="Company: [Firm A]. Switch company" style="display:flex;align-items:center;justify-content:space-between;gap:6px;min-height:34px;padding:0 10px;border:1px solid var(--hair);border-radius:9px;background:var(--card);color:var(--ink);font:600 12px 'Space Grotesk',sans-serif;cursor:pointer">[Firm A]<span aria-hidden="true" class="mu">▾</span></button>
+<nav aria-label="Workspace" style="display:flex;flex-direction:column;gap:2px"><a href="#">Studio</a><a href="#">Spin-Out Lab</a><a href="#">Deals</a><a href="#">Portfolio</a><a href="#">Axal VC Fund</a><a href="#">Fund</a><a href="#">Network</a><a href="#" aria-current="true">Research</a><a href="#">Trust</a></nav>
+</aside>
+<div style="display:flex;flex-direction:column;min-width:0">
+<div style="height:52px;flex:none;display:flex;align-items:center;justify-content:space-between;padding:0 30px;background:var(--card);border-bottom:1px solid var(--hair)">
+<nav class="tabs" aria-label="Research" style="display:flex;gap:22px;font-size:13px"><a href="#">My Research</a><a href="#">Ask</a><a href="#">Diligence</a><a href="#">Benchmarking</a><a href="#" aria-current="page">Markets</a><a href="#">Library</a></nav>
+<button type="button" aria-label="Account menu: [Analyst A]" style="width:30px;height:30px;border-radius:50%;border:0;background:var(--lav);color:var(--vt);display:inline-flex;align-items:center;justify-content:center;font:800 11px 'Space Grotesk',sans-serif;cursor:pointer">AA</button>
+</div>
+<main style="padding:20px 30px 22px;display:flex;flex-direction:column;gap:13px;min-width:0">
+<nav aria-label="Breadcrumb" style="font-size:12px;display:flex;gap:6px"><a href="#">Research</a><span aria-hidden="true" class="mu">›</span><a href="#">Markets</a><span aria-hidden="true" class="mu">›</span><b>[Market A]</b></nav>
+<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:20px">
+<div style="display:flex;flex-direction:column;gap:5px;min-width:0"><span class="eye">Market estimate · [Study MS-0000]</span><h1 style="margin:0;font-size:24px;font-weight:800;letter-spacing:-.02em">[Market A] in [Region A]</h1>
+<div class="mu" style="font-size:12.5px;display:flex;gap:14px;flex-wrap:wrap"><span>Input version <b class="mo" style="color:var(--ink)">[IV-7]</b>, frozen on <span class="mo">[date]</span></span><span>Formula <b class="mo" style="color:var(--ink)">bottom-up v[2]</b></span><span>Currency <b class="mo" style="color:var(--ink)">USD, nominal</b></span><span>Unit <b style="color:var(--ink)">revenue per year</b></span></div></div>
+<div style="display:flex;flex-direction:column;align-items:flex-end;gap:6px;flex:none">
+<div style="display:flex;gap:8px;align-items:center"><a href="#dkd" class="btn">Open benchmarks</a><button type="button" class="btn" aria-disabled="true" aria-describedby="dwhy"><span aria-hidden="true">⊘</span>Add to report</button></div>
+<span id="dwhy" class="mu" style="font-size:12px">Blocked: an assumption is Disputed. Resolve it first.</span>
+</div>
+</div>
+<div style="display:flex;gap:8px;align-items:center"><span class="eye" style="margin-right:4px">Scenario</span><nav aria-label="Scenarios" style="display:flex;gap:8px"><a href="#" class="btn on" aria-current="page" style="border:1.5px solid var(--ink)"><span aria-hidden="true">▣</span>[S-1] Original · locked</a><a href="#dk02" class="btn">[S-2] Higher adoption · 1 change</a></nav><span class="mu" style="font-size:12px">Changing any assumption creates a new scenario. [S-1] is never overwritten.</span></div>
+<div style="display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:14px">
+<section class="card" aria-labelledby="deq" style="padding:13px 16px;display:flex;flex-direction:column;gap:9px">
+<div style="display:flex;justify-content:space-between;align-items:center;gap:10px"><h2 id="deq" style="margin:0;font-size:15px;font-weight:800">Bottom-up equation</h2><span class="tg ok"><span aria-hidden="true">✓</span>Reproduces [IV-7]</span></div>
+<div style="display:flex;align-items:flex-start;gap:12px;background:var(--raised);border:1px solid var(--hair);border-radius:8px;padding:10px 14px">
+<div class="term"><small>Accounts</small><b>[12,400]</b><i>accounts</i></div><span class="op">×</span><div class="term"><small>Adoption</small><b>[18] %</b><i>% of accounts</i></div><span class="op">×</span><div class="term"><small>Annual revenue per account</small><b>[$0,000]</b><i>USD per account per year</i></div><span class="op">=</span><div class="term" style="padding-left:12px;border-left:1px solid var(--hair2)"><small>Market size</small><b style="color:var(--vt)">[$0.0M]</b><i>USD per year</i></div>
+</div>
+<p class="mo mu" style="margin:0;font-size:11.5px">grain account · geography [Region A] · window [FY2026]</p>
+</section>
+<section class="card" aria-labelledby="dsens" style="padding:13px 16px;display:flex;flex-direction:column;gap:8px">
+<h2 id="dsens" style="margin:0;font-size:15px;font-weight:800">Sensitivity range</h2>
+<div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;text-align:center"><div style="border:1px solid var(--hair);border-radius:8px;padding:8px"><span class="eye">Low</span><div class="mo" style="font-size:16px;font-weight:700">[$0.0M]</div></div><div style="border:1.5px solid var(--vi);border-radius:8px;padding:8px"><span class="eye">Base</span><div class="mo" style="font-size:16px;font-weight:700">[$0.0M]</div></div><div style="border:1px solid var(--hair);border-radius:8px;padding:8px"><span class="eye">High</span><div class="mo" style="font-size:16px;font-weight:700">[$0.0M]</div></div></div>
+<p class="mu" style="margin:0;font-size:12px">USD per year. Driven most by <b style="color:var(--ink)">Adoption</b> ([12] % to [24] %, the source’s stated range).</p>
+</section>
+</div>
+<section class="card" aria-labelledby="das">
+<div style="padding:11px 16px;display:flex;justify-content:space-between;align-items:center"><h2 id="das" style="margin:0;font-size:15px;font-weight:800">Assumptions</h2><span class="mk">◇ #10626 · per-assumption source, date, rationale</span></div>
+<table>
+<thead><tr><th scope="col" style="padding-left:16px">Assumption</th><th scope="col">Value</th><th scope="col">Unit · grain</th><th scope="col">Geography · window</th><th scope="col">Source · date read</th><th scope="col">Rationale</th><th scope="col" style="padding-right:16px">State</th></tr></thead>
+<tbody>
+<tr><td class="nw" style="padding-left:16px"><label for="d1"><b>Accounts</b></label></td><td><input id="d1" class="in" value="[12,400]"></td><td class="nw">accounts<span class="sub">grain account</span></td><td class="nw">[Region A]<span class="sub">window [FY2026]</span></td><td class="nw">[Registry R1]<span class="sub">read [date]</span></td><td class="mu">Active firms with [10]+&#160;staff</td><td style="padding-right:16px"><span class="tg ok"><span aria-hidden="true">✓</span>Current</span></td></tr>
+<tr><td class="nw" style="padding-left:16px"><label for="d2"><b>Adoption</b></label></td><td><input id="d2" class="in" value="[18]"></td><td class="nw">% of accounts<span class="sub">grain account</span></td><td class="nw">[Region A]<span class="sub">window [FY2026]</span></td><td class="nw">[Survey S2]<span class="sub">read [date]</span></td><td class="mu">Midpoint of the survey range</td><td class="nw" style="padding-right:16px"><span class="tg am"><span aria-hidden="true">◷</span>Stale · newer edition · read [date]</span></td></tr>
+<tr><td class="nw" style="padding-left:16px"><label for="d3"><b>Annual revenue per account</b></label></td><td><input id="d3" class="in" value="[0,000]"></td><td class="nw">USD/account/yr<span class="sub">grain account</span></td><td class="nw">[Region A]<span class="sub">window [FY2025]</span></td><td class="nw">[Pricing P3]<span class="sub">read [date]</span></td><td class="mu">List price less [10]&#160;% discount</td><td style="padding-right:16px"><span class="tg bad"><span aria-hidden="true">!</span>Disputed</span></td></tr>
+</tbody>
+</table>
+<p class="mu" style="margin:0;padding:9px 16px;font-size:12px">The window of revenue per account ([FY2025]) differs from the others ([FY2026]). It is shown, not converted.</p>
+</section>
+<section class="card" aria-labelledby="dtd" style="padding-bottom:12px">
+<div style="padding:11px 16px;display:flex;justify-content:space-between;align-items:center;gap:12px"><h2 id="dtd" style="margin:0;font-size:15px;font-weight:800">Top-down cross-check over three periods</h2>
+<div role="group" aria-label="View as" style="display:flex;gap:6px"><button type="button" class="btn on" aria-pressed="true">Chart</button><a href="Main.dc.html" class="btn" role="button" aria-pressed="false">Table</a></div></div>
+<div style="display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:24px;padding:0 16px;align-items:end">
+<div role="img" aria-label="Bar chart, bottom-up beside top-down for three periods. [FY2024]: bottom-up [$0.0M], top-down [$0.0M], within range. [FY2025]: bottom-up [$0.0M], top-down [$0.0M], within range. [FY2026]: bottom-up [$0.0M], top-down Not recorded. The Table view lists the same values." style="display:flex;gap:16px">
+<div class="cg"><div class="cb"><div class="bw">[$0.0M]<span class="bu" style="height:78px"></span></div><div class="bw">[$0.0M]<span class="bt" style="height:84px"></span></div></div><b class="mo" style="font-size:11.5px">[FY2024]</b></div>
+<div class="cg"><div class="cb"><div class="bw">[$0.0M]<span class="bu" style="height:88px"></span></div><div class="bw">[$0.0M]<span class="bt" style="height:82px"></span></div></div><b class="mo" style="font-size:11.5px">[FY2025]</b></div>
+<div class="cg"><div class="cb"><div class="bw">[$0.0M]<span class="bu" style="height:96px"></span></div><div class="bw"><span class="bn">— Not<br>recorded</span></div></div><b class="mo" style="font-size:11.5px">[FY2026]</b></div>
+</div>
+<div style="display:flex;flex-direction:column;gap:6px;font-size:12px;padding-bottom:4px"><span style="display:flex;align-items:center;gap:8px"><span aria-hidden="true" style="width:14px;height:14px;background:var(--vi);border-radius:3px"></span>Bottom-up, solid</span><span style="display:flex;align-items:center;gap:8px"><span aria-hidden="true" style="width:14px;height:14px;border:2px solid var(--ink);background:var(--raised);border-radius:3px"></span>Top-down, outlined · [Report T1]</span><span style="display:flex;align-items:center;gap:8px"><span aria-hidden="true" class="mo mu" style="width:14px;text-align:center;font-weight:700">—</span><span><i>Not recorded</i>, a gap that breaks the series</span></span><span class="mu">[FY2024] and [FY2025] <span class="tg ok"><span aria-hidden="true">✓</span>Within range</span></span></div>
+</div>
+</section>
+<div class="nt"><span class="ic" aria-hidden="true">i</span><div><b>The approved report shows this same calculation.</b> Report rendition [R2] carries [S-1], input version [IV-7], formula bottom-up v[2], the equation and every source date above. <span class="mk">◇ #10626 · calculation in R2</span></div></div>
+</main>
+</div>
+<aside aria-label="Eadwyn" style="background:var(--card);border-left:1px solid var(--hair);display:flex;flex-direction:column;align-items:center;padding-top:12px"><button type="button" aria-label="Open Eadwyn" aria-expanded="false" style="width:28px;height:28px;border-radius:8px;border:0;background:#7c3aed;color:#fff;font:800 13px 'Space Grotesk',sans-serif;cursor:pointer">E</button></aside>
+</div>
+</div>
+<div style="display:flex;flex-direction:column;gap:10px"><span class="cap">Desktop 1440 · dark · RMC-03 comparison drawer · /research/benchmarking/:uid · peers in their Table view</span>
+<div class="fr" id="dkd" style="width:1440px;height:1060px;position:relative">
+<div aria-hidden="true" style="position:absolute;inset:0;display:grid;grid-template-columns:196px minmax(0,1fr)">
+<div style="background:var(--card);border-right:1px solid var(--hair);padding:16px 10px;display:flex;flex-direction:column;gap:2px"><div style="display:flex;align-items:center;gap:8px;font-weight:800;font-size:14px;padding:0 8px 12px"><span style="width:20px;height:20px;border-radius:6px;background:#7c3aed"></span>Axal VC</div><span class="sr">Studio</span><span class="sr">Spin-Out Lab</span><span class="sr">Deals</span><span class="sr">Portfolio</span><span class="sr">Axal VC Fund</span><span class="sr">Fund</span><span class="sr">Network</span><span class="sr on">Research</span><span class="sr">Trust</span></div>
+<div style="padding:30px 40px;display:flex;flex-direction:column;gap:12px"><span class="eye">Research › Benchmarking · /research/benchmarking/:uid</span><b style="font-size:22px">[Benchmark B-0000]</b><div class="card" style="height:90px;width:420px"></div><div class="card" style="height:90px;width:420px"></div><div class="card" style="height:90px;width:420px"></div></div>
+</div>
+<div aria-hidden="true" style="position:absolute;inset:0;background:rgba(0,0,0,.55)"></div>
+<section role="dialog" aria-modal="true" aria-labelledby="dk2" style="position:absolute;top:0;right:0;bottom:0;width:820px;background:var(--card);border-left:1px solid var(--hair2);display:flex;flex-direction:column">
+<header style="padding:16px 22px 12px;border-bottom:1px solid var(--hair);display:flex;justify-content:space-between;gap:12px">
+<div style="display:flex;flex-direction:column;gap:3px"><span class="eye">Benchmark · [Market A] · [Benchmark B-0000]</span><h2 id="dk2" style="margin:0;font-size:17px;font-weight:800">Gross margin against comparable peers</h2><p class="mu" style="margin:0;font-size:12px">Compared on vintage <b class="mo" style="color:var(--ink)">[2026]</b> · region <b style="color:var(--ink)">[Region A]</b> · basis <b style="color:var(--ink)">[Basis A]</b> · currency <b style="color:var(--ink)">USD</b> · dates <b class="mo" style="color:var(--ink)">[FY2025]</b> · scope <b style="color:var(--ink)">net</b></p></div>
+<a href="#dsheet" class="btn" aria-label="Close the drawer" style="min-width:32px;padding:0"><span aria-hidden="true">✕</span></a>
+</header>
+<div style="padding:14px 22px;display:flex;flex-direction:column;gap:12px;flex:1;min-height:0">
+<div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px">
+<div class="st"><span class="eye">Population</span><b class="mo" style="font-size:18px">20</b><span class="mu" style="font-size:11px">peers tracked</span></div>
+<div class="st"><span class="eye">Compared</span><b class="mo" style="font-size:18px">[12]</b><span class="mu" style="font-size:11px">match on every fact</span></div>
+<div class="st"><span class="eye">Excluded</span><b class="mo" style="font-size:18px">[6]</b><span class="mu" style="font-size:11px">tracked, not compared</span></div>
+<div class="st"><span class="eye">Disputed</span><b class="mo" style="font-size:18px">[2]</b><span class="mu" style="font-size:11px">shown, not counted</span></div>
+</div>
+<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;font-size:11.5px"><span class="mu">Excluded by:</span><span class="tg tr">vintage [1]</span><span class="tg tr">region [1]</span><span class="tg tr">basis [1]</span><span class="tg tr">currency [1]</span><span class="tg tr">dates [1]</span><span class="tg tr">gross or net scope [1]</span></div>
+<div style="border:1px solid var(--hair);border-radius:10px;padding:10px 12px;display:flex;justify-content:space-between;align-items:center;gap:12px"><div><span class="eye">Median of the [12] compared peers</span><div class="mo" style="font-size:20px;font-weight:700">[00.0] %</div></div><p class="mu" style="margin:0;font-size:12px;max-width:430px">Computed from the [12] compared peers only. No median is inferred from pooled or published group results. <span class="mk">◇ #10626 · compatibility rules</span></p></div>
+<div style="display:flex;justify-content:space-between;align-items:center"><h3 style="margin:0;font-size:13px;font-weight:800">Peers</h3><div role="group" aria-label="View as" style="display:flex;gap:6px"><a href="RMC-09.dc.html" class="btn" role="button" aria-pressed="false">Chart</a><button type="button" class="btn on" aria-pressed="true">Table</button></div></div>
+<table class="pt">
+<caption class="mu" style="text-align:left;padding-bottom:6px;font-size:11.5px">Table alternative to the chart, with the same values. Compared peers first, then disputed, then tracked, not compared, each with the fact that differs.</caption>
+<thead><tr><th scope="col">Peer</th><th scope="col">Value</th><th scope="col">Vintage</th><th scope="col">Region</th><th scope="col">Basis</th><th scope="col">Scope</th><th scope="col">Currency</th><th scope="col">Dates</th><th scope="col">Result</th></tr></thead>
+<tbody>
+<tr><th scope="row" style="background:none;color:var(--ink);font-size:11.5px;font-weight:600">[Peer 01]</th><td class="mo">[00.0] %</td><td class="mo">[2026]</td><td>[Region A]</td><td>[Basis A]</td><td>net</td><td>USD</td><td class="mo">[FY2025]</td><td><span class="tg ok"><span aria-hidden="true">✓</span>Compared</span></td></tr>
+<tr><th scope="row" style="background:none;color:var(--ink);font-size:11.5px;font-weight:600">[Peer 02]</th><td class="mo">[00.0] %</td><td class="mo">[2026]</td><td>[Region A]</td><td>[Basis A]</td><td>net</td><td>USD</td><td class="mo">[FY2025]</td><td><span class="tg ok"><span aria-hidden="true">✓</span>Compared</span></td></tr>
+<tr><th scope="row" style="background:none;color:var(--ink);font-size:11.5px;font-weight:600">[Peer 03]</th><td class="mo">[00.0] %</td><td class="mo">[2026]</td><td>[Region A]</td><td>[Basis A]</td><td>net</td><td>USD</td><td class="mo">[FY2025]</td><td><span class="tg bad"><span aria-hidden="true">!</span>Disputed</span></td></tr>
+<tr><th scope="row" style="background:none;color:var(--ink);font-size:11.5px;font-weight:600">[Peer 14]</th><td class="mo">[00.0] %</td><td class="mo"><b><span aria-hidden="true">≠ </span>[2023]</b></td><td>[Region A]</td><td>[Basis A]</td><td>net</td><td>USD</td><td class="mo">[FY2025]</td><td><span class="tg tr"><span aria-hidden="true">⋯</span>Not compared · vintage</span></td></tr>
+<tr><th scope="row" style="background:none;color:var(--ink);font-size:11.5px;font-weight:600">[Peer 15]</th><td class="mo">[00.0] %</td><td class="mo">[2026]</td><td><b><span aria-hidden="true">≠ </span>[Region B]</b></td><td>[Basis A]</td><td>net</td><td>USD</td><td class="mo">[FY2025]</td><td><span class="tg tr"><span aria-hidden="true">⋯</span>Not compared · region</span></td></tr>
+<tr><th scope="row" style="background:none;color:var(--ink);font-size:11.5px;font-weight:600">[Peer 16]</th><td class="mo">[00.0] %</td><td class="mo">[2026]</td><td>[Region A]</td><td><b><span aria-hidden="true">≠ </span>[Basis B]</b></td><td>net</td><td>USD</td><td class="mo">[FY2025]</td><td><span class="tg tr"><span aria-hidden="true">⋯</span>Not compared · basis</span></td></tr>
+<tr><th scope="row" style="background:none;color:var(--ink);font-size:11.5px;font-weight:600">[Peer 17]</th><td class="mo">[00.0] %</td><td class="mo">[2026]</td><td>[Region A]</td><td>[Basis A]</td><td>net</td><td><b><span aria-hidden="true">≠ </span>EUR</b></td><td class="mo">[FY2025]</td><td><span class="tg tr"><span aria-hidden="true">⋯</span>Not compared · currency</span></td></tr>
+<tr><th scope="row" style="background:none;color:var(--ink);font-size:11.5px;font-weight:600">[Peer 18]</th><td class="mo">[00.0] %</td><td class="mo">[2026]</td><td>[Region A]</td><td>[Basis A]</td><td><b><span aria-hidden="true">≠ </span>gross</b></td><td>USD</td><td class="mo">[FY2025]</td><td><span class="tg tr"><span aria-hidden="true">⋯</span>Not compared · scope</span></td></tr>
+<tr><th scope="row" style="background:none;color:var(--ink);font-size:11.5px;font-weight:600">[Peer 19]</th><td class="mo">[00.0] %</td><td class="mo">[2026]</td><td>[Region A]</td><td>[Basis A]</td><td>net</td><td>USD</td><td class="mo"><b><span aria-hidden="true">≠ </span>[FY2024]</b></td><td><span class="tg tr"><span aria-hidden="true">⋯</span>Not compared · dates</span></td></tr>
+</tbody>
+</table>
+<div style="display:flex;align-items:center;gap:10px;font-size:11.5px"><span class="mu">Showing 9 of 20.</span><button type="button" class="btn">Show all 20 peers</button></div>
+<div class="ex"><b><span aria-hidden="true">⋯ </span>Tracked, not compared</b><span>A tracked peer stays on the list with its source and date, but is left out of the median because one of its facts does not match this comparison: vintage, region, basis, currency, dates or gross or net scope. Nothing is converted to make it fit.</span></div>
+</div>
+<footer style="padding:12px 22px;border-top:1px solid var(--hair);display:flex;justify-content:space-between;align-items:center;gap:10px"><span class="mu" style="font-size:12px">Sources read between [date] and [date]. Input version [IV-7].</span><div style="display:flex;gap:8px"><a href="#dsheet" class="btn">Back to the estimate</a><a href="RMC-04.dc.html" class="btn">Export</a></div></footer>
+</section>
+</div>
+<div class="card" style="padding:12px 16px;display:flex;flex-direction:column;gap:8px;margin-top:14px"><span class="eye">Every state keeps its word, glyph and border on the dark tokens</span><div style="display:flex;gap:8px;flex-wrap:wrap"><span class="tg ok"><span aria-hidden="true">✓</span>Current</span><span class="tg am"><span aria-hidden="true">◷</span>Stale · newer edition · read [date]</span><span class="tg bad"><span aria-hidden="true">!</span>Disputed</span><span class="tg ok"><span aria-hidden="true">✓</span>Compared</span><span class="tg tr"><span aria-hidden="true">⋯</span>Not compared · dates</span><span class="tg zr"><span aria-hidden="true">0</span>Zero</span><span class="tg nr"><span aria-hidden="true">○</span>Not recorded</span><span class="tg wd"><span aria-hidden="true">⊖</span>Withdrawn</span><span class="tg nc"><span aria-hidden="true">∅</span>No comparable peers</span><span class="tg bl"><span aria-hidden="true">⊘</span>Blocked</span><span class="tg lk"><span aria-hidden="true">▣</span>Locked</span><span class="tg rf"><span aria-hidden="true">⊗</span>Refused</span></div></div>
+</div>
+</div>
+<div style="display:flex;gap:40px;align-items:flex-start">
+<div style="display:flex;flex-direction:column;gap:10px"><span class="cap">Phone 390 · dark · calculation sheet · full scroll length</span>
+<div class="ph" id="dph1" style="height:940px"><div class="top"><button type="button" class="ib" aria-label="Open menu"><span aria-hidden="true">☰</span></button><b style="flex:1;text-align:center;font-size:14px">[Market A]</b><button type="button" class="ib" aria-label="Open Eadwyn" style="color:var(--vt)">E</button></div>
+<div style="padding:12px 16px;display:flex;flex-direction:column;gap:9px">
+<div><span class="eye">Input version [IV-7] · bottom-up v[2]</span><h2 style="margin:2px 0 0;font-size:18px;font-weight:800">Market size <span class="mo">[$0.0M]</span> /yr</h2><span class="mu" style="font-size:12px">Sensitivity range [$0.0M] to [$0.0M], driven by Adoption</span></div>
+<nav aria-label="Scenarios" class="sg"><a href="#" aria-current="page"><span aria-hidden="true">▣</span>[S-1] Original · locked</a><a href="#dk02">[S-2] Higher adoption</a></nav>
+<div class="rc" style="gap:3px"><span class="eye">Equation · bottom-up v[2]</span><span class="mo" style="font-size:13px;font-weight:700">[12,400] × [18] % × [$0,000] = <span style="color:var(--vt)">[$0.0M]</span></span><span class="mo mu" style="font-size:11px">accounts × % × USD/account/yr = USD/yr</span><span class="mu" style="font-size:11.5px">Accounts × Adoption × Revenue per account = Market size</span></div>
+<article class="rc"><div class="rh"><b>Accounts</b><span class="tg ok"><span aria-hidden="true">✓</span>Current</span></div><span class="mo">[12,400] accounts</span><span class="mu" style="font-size:12px">[Registry R1] · read [date] · [Region A] · [FY2026]</span></article>
+<article class="rc"><div class="rh"><b>Adoption</b><span class="tg am"><span aria-hidden="true">◷</span>Stale · newer edition · read [date]</span></div><span class="mo">[18] %</span><span class="mu" style="font-size:12px">[Survey S2] · read [date] · [Region A] · [FY2026]</span><a href="#dph2" class="btn f">Change this value</a></article>
+<article class="rc"><div class="rh"><b>Revenue per account</b><span class="tg bad"><span aria-hidden="true">!</span>Disputed</span></div><span class="mo">[$0,000] USD/account/yr</span><span class="mu" style="font-size:12px">[Pricing P3] · read [date] · window [FY2025]</span></article>
+<section class="rc" aria-label="Top-down cross-check" style="gap:2px"><div class="rh" style="padding-bottom:4px"><b style="font-size:13px">Top-down cross-check</b><span class="mu" style="font-size:11.5px">bottom-up vs top-down</span></div>
+<div class="xr"><b class="mo">[FY2024]</b><span class="mo" style="font-size:11px">[$0.0M] vs [$0.0M]</span><span class="tg ok"><span aria-hidden="true">✓</span>Within range</span></div>
+<div class="xr"><b class="mo">[FY2025]</b><span class="mo" style="font-size:11px">[$0.0M] vs [$0.0M]</span><span class="tg ok"><span aria-hidden="true">✓</span>Within range</span></div>
+<div class="xr"><b class="mo">[FY2026]</b><span class="mo" style="font-size:11px">[$0.0M] vs <i class="mu">none</i></span><span class="tg nr"><span aria-hidden="true">○</span>Not recorded</span></div>
+</section>
+<a href="#dph3" class="btn f">Open benchmarks</a>
+<button type="button" class="btn f" aria-disabled="true" aria-describedby="dwhy6" style="width:100%"><span aria-hidden="true">⊘</span>Add to report</button>
+<span id="dwhy6" class="mu" style="font-size:12px;margin-top:-4px">Blocked: an assumption is Disputed. Resolve it first.</span>
+</div></div></div>
+<div style="display:flex;flex-direction:column;gap:10px"><span class="cap">Phone 390 · dark · change one value · full-height sheet</span>
+<div class="ph" id="dph2"><section role="dialog" aria-modal="true" aria-labelledby="ps1" style="display:flex;flex-direction:column;height:100%;background:var(--card)">
+<header class="top"><a href="#dph1" class="ib" aria-label="Close" style="display:inline-flex;align-items:center;justify-content:center;text-decoration:none"><span aria-hidden="true">✕</span></a><h2 id="ps1" style="margin:0;font-size:15px;font-weight:800">Change Adoption</h2></header>
+<div style="padding:16px;display:flex;flex-direction:column;gap:14px;flex:1">
+<p class="mu" style="margin:0;font-size:12.5px">This creates scenario <b class="mo" style="color:var(--ink)">[S-2]</b>. [S-1] stays as it is, with input version [IV-7].</p>
+<div class="fl"><label for="pm1">New value (%)</label><input id="pm1" value="[22]" class="mo"><span class="mu mo" style="font-size:11.5px">was [18] % · grain account · [Region A] · [FY2026]</span></div>
+<div class="fl"><label for="pm2">Source <span class="mu" style="font-weight:600">(required)</span></label><input id="pm2" value="[Survey S2], edition [2026], table [4]"><span class="mu mo" style="font-size:11.5px">Read on [date]. Every changed value needs a source.</span></div>
+<div class="fl"><label for="pm3">Rationale <span class="mu" style="font-weight:600">(required)</span></label><textarea id="pm3" rows="4">[Newer edition of the same survey; upper half of its stated range.]</textarea></div>
+</div>
+<footer style="padding:12px 16px 16px;border-top:1px solid var(--hair);display:flex;flex-direction:column;gap:8px"><a href="#dk02" class="btn f p" style="width:100%">Create scenario [S-2]</a><a href="#dph1" class="btn f" style="width:100%">Cancel</a></footer>
+</section></div></div>
+<div style="display:flex;flex-direction:column;gap:10px"><span class="cap">Phone 390 · dark · comparison drawer · body scrolls, actions fixed</span>
+<div class="ph" id="dph3"><section role="dialog" aria-modal="true" aria-labelledby="pd2" style="display:flex;flex-direction:column;height:100%">
+<header class="top"><a href="#dph1" class="ib" aria-label="Close" style="display:inline-flex;align-items:center;justify-content:center;text-decoration:none"><span aria-hidden="true">✕</span></a><h2 id="pd2" style="margin:0;font-size:15px;font-weight:800">Gross margin vs peers</h2></header>
+<div style="padding:12px 16px;display:flex;flex-direction:column;gap:9px;flex:1;min-height:0;overflow:auto">
+<p class="mu" style="margin:0;font-size:12px">Compared on vintage [2026] · [Region A] · [Basis A] · USD · [FY2025] · net scope</p>
+<div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px"><div class="rc" style="gap:1px"><span class="eye">Population</span><b class="mo">20 tracked</b></div><div class="rc" style="gap:1px"><span class="eye">Compared</span><b class="mo">[12]</b></div><div class="rc" style="gap:1px"><span class="eye">Excluded</span><b class="mo">[6]</b></div><div class="rc" style="gap:1px"><span class="eye">Disputed</span><b class="mo">[2] · not counted</b></div></div>
+<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;font-size:11.5px"><span class="mu">Excluded by:</span><span class="tg tr">vintage [1]</span><span class="tg tr">region [1]</span><span class="tg tr">basis [1]</span><span class="tg tr">currency [1]</span><span class="tg tr">dates [1]</span><span class="tg tr">gross or net scope [1]</span></div>
+<div class="rc" style="gap:2px"><span class="eye">Median of [12] compared</span><b class="mo" style="font-size:18px">[00.0] %</b><span class="mu" style="font-size:12px">Never inferred from pooled results.</span></div>
+<article class="rc"><div class="rh"><b>[Peer 01]</b><span class="mo">[00.0] %</span></div><span class="tg ok" style="align-self:flex-start"><span aria-hidden="true">✓</span>Compared</span></article>
+<article class="rc"><div class="rh"><b>[Peer 03]</b><span class="mo">[00.0] %</span></div><span class="tg bad" style="align-self:flex-start"><span aria-hidden="true">!</span>Disputed</span></article>
+<article class="rc"><div class="rh"><b>[Peer 14]</b><span class="mo">[00.0] %</span></div><span class="tg tr" style="align-self:flex-start"><span aria-hidden="true">⋯</span>Not compared · vintage</span><span class="mu" style="font-size:12px">Vintage [2023]; this comparison uses [2026].</span></article>
+<article class="rc"><div class="rh"><b>[Peer 19]</b><span class="mo">[00.0] %</span></div><span class="tg tr" style="align-self:flex-start"><span aria-hidden="true">⋯</span>Not compared · dates</span><span class="mu" style="font-size:12px">Dates [FY2024]; this comparison uses [FY2025].</span></article>
+<button type="button" class="btn f">Show all 20 peers</button>
+<div class="ex"><b><span aria-hidden="true">⋯ </span>Tracked, not compared</b><span>Listed with its source and date, left out of the median when a fact differs. Nothing is converted.</span></div>
+</div>
+<footer style="padding:12px 16px 16px;border-top:1px solid var(--hair);background:var(--card);display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;flex:none"><a href="#dph1" class="btn f">Back to the estimate</a><a href="RMC-04.dc.html" class="btn f">Export</a></footer>
+</section></div></div>
+<div style="display:flex;flex-direction:column;gap:28px;flex:1;min-width:0">
+<div id="dk02" style="display:flex;flex-direction:column;gap:10px"><span class="cap">Desktop 1440 · dark · RMC-02 change one assumption: a new scenario, the original kept</span>
+<div style="display:grid;grid-template-columns:500px minmax(0,1fr);gap:32px;align-items:start">
+<div style="display:flex;flex-direction:column;gap:10px">
+<span class="eye">1 · Edit one value on the calculation sheet</span>
+<section class="card" role="dialog" aria-modal="true" aria-labelledby="k2l" aria-describedby="k2d" style="border-color:var(--hair2);display:flex;flex-direction:column">
+<header style="padding:18px 20px 8px;display:flex;flex-direction:column;gap:4px"><h2 id="k2l" style="margin:0;font-size:16px;font-weight:800">Change Adoption from [18] % to [22] %?</h2><p id="k2d" class="mu" style="margin:0;font-size:12.5px">This creates scenario <b class="mo" style="color:var(--ink)">[S-2]</b>. <b class="mo" style="color:var(--ink)">[S-1]</b> stays exactly as it is, with input version <span class="mo nw">[IV-7]</span>.</p></header>
+<div style="padding:10px 20px 16px;display:flex;flex-direction:column;gap:12px">
+<div class="fl"><label for="k2nv">New value</label><input id="k2nv" value="[22]" class="mo"><span class="mu mo" style="font-size:11.5px">% · grain account · [Region A] · [FY2026]</span></div>
+<div class="fl"><label for="k2src">Source <span class="mu" style="font-weight:600">(required)</span></label><input id="k2src" value="[Survey S2], edition [2026], table [4]"><span class="mu mo" style="font-size:11.5px">Read on [date]. Every changed value needs a source.</span></div>
+<div class="fl"><label for="k2why">Rationale <span class="mu" style="font-weight:600">(required)</span></label><textarea id="k2why" rows="3">[Newer edition of the same survey; upper half of its stated range.]</textarea></div>
+</div>
+<footer style="padding:12px 20px;border-top:1px solid var(--hair);display:flex;justify-content:flex-end;gap:8px"><a href="#dsheet" class="btn">Cancel</a><button type="button" class="btn p">Create scenario [S-2]</button></footer>
+</section>
+<span class="mk" style="align-self:flex-start">◇ #10626 · scenario record: parent, changed term, source, rationale</span>
+<div class="card" style="padding:12px 14px;display:flex;flex-direction:column;gap:6px"><span class="q" style="align-self:flex-start">⚑ #10626 Q1 · drawn as option A</span><p style="margin:0;font-size:12.5px"><b>Which scenarios reach the approved report?</b> A: only the scenario the reviewer approved; the others are listed by id and date. B: every scenario, side by side.</p></div>
+</div>
+<div style="display:flex;flex-direction:column;gap:10px;min-width:0">
+<span class="eye">2 · After: both scenarios, side by side</span>
+<section class="card" aria-labelledby="k2cmp">
+<div style="padding:14px 16px;display:flex;justify-content:space-between;align-items:center"><h2 id="k2cmp" style="margin:0;font-size:15px;font-weight:800">[S-1] and [S-2] compared</h2><a href="#dsheet" class="btn">Back to the sheet</a></div>
+<table>
+<thead><tr><th scope="col" style="padding-left:16px;width:200px">Term</th><th scope="col"><span class="tg lk"><span aria-hidden="true">▣</span>[S-1] Original · locked</span></th><th scope="col"><span class="tg nw"><span aria-hidden="true">+</span>[S-2] New</span></th><th scope="col" style="padding-right:16px;width:170px">Changed</th></tr></thead>
+<tbody>
+<tr><th scope="row" style="padding-left:16px;background:none;color:var(--ink);font-size:12.5px">Accounts</th><td class="mo">[12,400]</td><td class="mo">[12,400]</td><td class="mu" style="padding-right:16px">No</td></tr>
+<tr style="background:var(--lav)"><th scope="row" style="padding-left:16px;background:none;color:var(--ink);font-size:12.5px">Adoption</th><td><span class="mo">[18] %</span><span class="sub">[Survey S2] edition [2025]</span></td><td><b class="mo">[22] %</b><span class="sub">[Survey S2] edition [2026]</span></td><td style="padding-right:16px"><b><span aria-hidden="true">✎ </span>Yes, changed</b><span class="sub">[Analyst A] · [date]</span></td></tr>
+<tr><th scope="row" style="padding-left:16px;background:none;color:var(--ink);font-size:12.5px">Annual revenue per account</th><td class="mo">[$0,000]</td><td class="mo">[$0,000]</td><td class="mu" style="padding-right:16px">No</td></tr>
+<tr><th scope="row" style="padding-left:16px;background:none;color:var(--ink);font-size:12.5px">Market size</th><td class="mo"><b>[$0.0M] /yr</b></td><td class="mo"><b>[$0.0M] /yr</b></td><td style="padding-right:16px">Follows from Adoption</td></tr>
+<tr><th scope="row" style="padding-left:16px;background:none;color:var(--ink);font-size:12.5px">Sensitivity range</th><td class="mo">[$0.0M] to [$0.0M]</td><td class="mo">[$0.0M] to [$0.0M]</td><td style="padding-right:16px">Follows from Adoption</td></tr>
+</tbody>
+</table>
+</section>
+<section class="card" aria-labelledby="k2rp" style="padding:14px 16px;display:flex;flex-direction:column;gap:8px">
+<h2 id="k2rp" style="margin:0;font-size:15px;font-weight:800">Reproduce [S-2]</h2>
+<p class="mo" style="margin:0;font-size:12px;background:var(--raised);border:1px solid var(--hair);border-radius:8px;padding:10px 12px;line-height:1.7">parent [S-1] · input version [IV-7]<br>change Adoption [18] % → [22] % · source [Survey S2] edition [2026], read [date]<br>formula bottom-up v[2] · result [$0.0M] /yr</p>
+<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><span class="mu" style="font-size:12px">Recalculating [S-2] from these inputs gives the same result every time.</span><span class="tg ok"><span aria-hidden="true">✓</span>Reproduced on [date]</span></div>
+</section>
+<div class="card" style="border:1.5px dashed var(--hair2);border-radius:10px;padding:12px 14px;font-size:12.5px;display:flex;gap:8px;align-items:flex-start"><span aria-hidden="true" style="font-weight:800">⊘</span><span><b>Not allowed: editing [S-1] in place.</b> Its values are locked because report rendition [R2] cites it. To change a value, create a new scenario.</span></div>
+</div>
+</div>
+</div>
+<div style="display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:28px;align-items:start">
+<div style="display:flex;flex-direction:column;gap:10px;min-width:0"><span class="cap">Dark · alerts keep their word, glyph and border</span>
+<div class="nt un" role="alert"><span class="ic" aria-hidden="true">!</span><div style="flex:1"><b>Unavailable.</b> The calculation could not be read this time. That is not a claim that it is empty, and nothing was changed.</div><button type="button" class="btn"><span aria-hidden="true">↻</span>Try again</button></div>
+<div class="nt am" role="status"><span class="ic" aria-hidden="true">◷</span><div style="flex:1"><b>Stale · a newer edition of [Survey S2] exists</b> ([S-1] read its edition on [date]). [S-1] keeps the edition it cites.</div><button type="button" class="btn">New scenario</button></div>
+<div class="nt"><span class="ic" aria-hidden="true">⊗</span><div style="display:flex;flex-direction:column;gap:6px"><span class="tg rf" style="align-self:flex-start"><span aria-hidden="true">⊗</span>Refused</span><span><b>You can read this estimate but not change it.</b> Editing assumptions and creating scenarios is open to its owner, [Analyst A].</span></div></div>
+</div>
+<div style="display:flex;flex-direction:column;gap:10px;min-width:0"><span class="cap">Dark · loading, empty and retry after a failed save</span>
+<section class="card" aria-busy="true" aria-label="Assumptions, loading" style="padding:14px 16px;display:flex;flex-direction:column;gap:8px"><b>Assumptions</b><div aria-hidden="true" style="display:flex;flex-direction:column;gap:8px"><div class="sk" style="width:90%"></div><div class="sk" style="width:75%"></div><div class="sk" style="width:82%"></div></div><span class="mu" style="font-size:12px">Reading input version [IV-7]… No value is shown until it is read.</span></section>
+<section class="card" aria-label="Assumptions, empty" style="padding:14px 16px;display:flex;flex-direction:column;gap:8px"><b>No assumptions yet</b><span class="mu" style="font-size:12.5px">Add the first term of the equation. Each needs a value, a unit, a grain, a geography, a window and a dated source.</span><button type="button" class="btn p" style="align-self:flex-start">Add an assumption</button></section>
+<div class="nt un" role="alert"><span class="ic" aria-hidden="true">!</span><div style="flex:1"><b>Scenario [S-2] was not saved.</b> Your values are still in the form. [S-1] is unchanged.</div><button type="button" class="btn"><span aria-hidden="true">↻</span>Save again</button></div>
+</div>
+</div>
+</div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":3000,"height":2300}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

@@ -98,7 +98,8 @@ test('size: a native read over its limit keeps its typed shape; an MCP answer ov
     const native: any = await readOne(f.w.env, 'fund.performance', ctx(f.w, `vc_fund:${FUND}`));
     assert.equal(native.truncated, true);
     assert.ok(Array.isArray(native.data.marks) && native.data.omitted_for_size.marks > 0 && !('text' in native.data), 'typed rows, never a JSON substring');
-    // MCP: an answer over 8 KB is a JSON prefix (`capResult`), so its evidence says it is not complete.
+    // MCP: an answer over 8 KB is a JSON prefix (`capResult`), so its evidence says it is not complete. D10416: the
+    // size is in UTF-8 bytes; this answer is ASCII, so its byte count equals its string length.
     f.answer.value = { rows: 'x'.repeat(TOOL_RESULT_MAX + 500) };
     const out: any = await readTools(f.w.env, f.w.db.prepare('SELECT * FROM team_agents WHERE id = ?').get(AGENT) as any, [READ], 'exec-size', f.toolDeps);
     assert.equal(out.ok, true, JSON.stringify(out));
@@ -109,7 +110,7 @@ test('size: a native read over its limit keeps its typed shape; an MCP answer ov
       ['approved_mcp', REF, TOOL, 1, 'data', false, JSON.stringify(f.answer.value).length, false, { uid: SRV, name: 'Ledger cc' }]);
     assert.ok(Number.isFinite(Date.parse(e.fetched_at)));
     assert.ok(!JSON.stringify(out.evidence).includes('2026-Q3'), 'never the arguments');
-    assert.match(mcpPrompt(out.evidence)!, new RegExp(`cut at ${TOOL_RESULT_MAX} characters of ${e.bytes}; say the result is incomplete`));
+    assert.match(mcpPrompt(out.evidence)!, new RegExp(`cut at ${TOOL_RESULT_MAX} bytes of ${e.bytes}; say the result is incomplete`));
     // Through a run: the brief is told the MCP answer was cut.
     const r: any = await manual(f.w, { record: `vc_fund:${FUND}`, toolReads: [READ], toolDeps: f.toolDeps });
     assert.equal(r.ok, true, JSON.stringify(r));

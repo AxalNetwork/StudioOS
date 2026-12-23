@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Export preview · Forecast</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:var(--vt)}a:hover{color:var(--ink)}
+.r{font-family:'Space Grotesk',system-ui,sans-serif;color:var(--ink);background:var(--bg);font-size:13px;line-height:1.45;box-sizing:border-box}.r *{box-sizing:border-box}
+.mo{font-family:'Roboto Mono',monospace;font-variant-numeric:tabular-nums}.mu{color:var(--mu)}.nw{white-space:nowrap}
+.eye,.cap{font-family:'Roboto Mono',monospace;font-size:10.5px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--mu)}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:34px;padding:0 14px;border-radius:9px;border:1px solid var(--hair2);background:var(--card);color:var(--ink);font:700 12.5px 'Space Grotesk',sans-serif;text-decoration:none;cursor:pointer;white-space:nowrap}
+.btn.p{background:#7c3aed;border-color:#7c3aed;color:#fff}.btn[aria-disabled="true"]{background:var(--raised);border:1.5px dashed var(--hair2);color:var(--mu);cursor:not-allowed}.btn.f{outline:2px solid #7c3aed;outline-offset:2px}
+.tg{display:inline-flex;align-items:center;gap:5px;padding:2px 9px;border-radius:999px;font-size:11.5px;font-weight:700;border:1px solid;white-space:nowrap}
+.tg.ok{color:var(--pos);background:var(--posBg);border-color:var(--posE)}.tg.am{color:var(--amT);background:var(--amBg);border:1.5px dashed var(--amD)}.tg.bad{color:var(--neg);background:var(--negBg);border-color:var(--negE)}.tg.nr{color:var(--mu);border:1.5px dashed var(--hair2);font-style:italic}.tg.ro{color:var(--ink);background:var(--raised);border:1.5px solid var(--ink)}
+.nt{display:flex;gap:10px;align-items:flex-start;padding:9px 12px;border-radius:10px;font-size:12.5px;border:1px solid var(--hair);background:var(--raised)}
+.nt .ic{width:20px;height:20px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-weight:800;font-size:11px;flex:none;border:1.5px solid currentColor}
+.nt.am{background:var(--amBg);border-color:var(--amE);color:var(--amT)}.nt.rd{background:var(--negBg);border-color:var(--negE);color:var(--neg)}.nt.gr{background:var(--posBg);border-color:var(--posE);color:var(--pos)}
+.mk,.q{display:inline-block;font-family:'Roboto Mono',monospace;font-size:10.5px;font-weight:700;border-radius:6px;padding:1px 6px}.mk{color:var(--vt);border:1.5px dashed #8b5cf6}.q{color:var(--amT);background:var(--amBg);border:1.5px solid var(--amD)}
+table{border-collapse:collapse;width:100%}th{text-align:left;font-size:11px;color:var(--mu);font-weight:700;padding:6px 8px;border-bottom:1px solid var(--hair);background:var(--raised)}td{padding:6px 8px;border-bottom:1px solid var(--hair);vertical-align:top;font-size:12px}
+.nav a{display:flex;align-items:center;height:34px;padding:0 10px;border-radius:9px;color:var(--ink);text-decoration:none;font-weight:600}.nav a[aria-current]{background:var(--lav);color:var(--vt);font-weight:800}
+.card{background:var(--card);border:1px solid var(--hair);border-radius:12px}.na{color:var(--mu);font-style:italic}
+.sec{display:flex;flex-direction:column;gap:6px}.sec h3{margin:0;font-size:13px;font-weight:800}
+.dl{display:grid;grid-template-columns:110px minmax(0,1fr);gap:3px 12px;margin:0;font-size:12.5px}.dl dt{color:var(--mu)}.dl dd{margin:0}
+.sh{background:var(--card);border:1px solid var(--hair);border-radius:12px;padding:16px 18px;display:flex;flex-direction:column;gap:12px}.sh h2{margin:0;font-size:15px;font-weight:800}
+.ph{width:390px;height:844px;border-radius:28px;border:1px solid var(--hair2);background:var(--card);overflow:hidden;display:flex;flex-direction:column}.ph .btn{min-height:44px;font-size:13px;width:100%}
+.top{height:56px;flex:none;display:flex;align-items:center;gap:4px;padding:0 6px;border-bottom:1px solid var(--hair)}.ib{width:44px;height:44px;border:0;background:transparent;color:var(--ink);font:800 16px 'Space Grotesk',sans-serif;border-radius:10px;cursor:pointer}
+.live{font-family:'Roboto Mono',monospace;font-size:11px;color:var(--mu);border:1px dashed var(--hair2);border-radius:8px;padding:6px 8px}.sk{background:var(--skel);border-radius:6px;height:12px}
+</style>
+</helmet>
+<div class="r" style="--bg:#f4f3f7;--card:#ffffff;--raised:#f8f7fb;--ink:#18181b;--mu:#5f5a6b;--hair:#e7e5ee;--hair2:#cfccd8;--vt:#6d28d9;--lav:#f3effe;--pos:#047857;--posBg:#ecfdf5;--posE:#a7f3d0;--neg:#b91c1c;--negBg:#fef2f2;--negE:#fecaca;--amT:#92400e;--amBg:#fffbeb;--amE:#fcd34d;--amD:#b45309;--skel:#ebe9f1;--scrim:rgba(24,24,27,.38);--shadow:rgba(24,24,27,.18);width:1440px;height:960px;overflow:hidden;position:relative;display:grid;grid-template-columns:208px minmax(0,1fr)">
+<aside style="background:var(--card);border-right:1px solid var(--hair);padding:16px 12px;display:flex;flex-direction:column;gap:14px">
+<div style="display:flex;align-items:center;gap:8px;font-weight:800;font-size:14px;padding:0 6px"><span aria-hidden="true" style="width:20px;height:20px;border-radius:6px;background:#7c3aed"></span>StudioOS</div>
+<nav class="nav" aria-label="Main" style="display:flex;flex-direction:column;gap:2px"><a href="#">Studio</a><a href="#">Spin-Out Lab</a><a href="#">Validate</a><a href="#">Build</a><a href="#" aria-current="page">Raise</a><a href="#">Grow</a><a href="#">Network</a><a href="#">Research</a></nav>
+</aside>
+<div style="display:flex;flex-direction:column;min-width:0">
+<div style="height:52px;flex:none;display:flex;align-items:center;padding:0 30px;background:var(--card);border-bottom:1px solid var(--hair)"><div style="width:280px;height:32px;border:1px solid var(--hair2);border-radius:8px;display:flex;align-items:center;gap:8px;padding:0 10px;color:var(--mu)"><span aria-hidden="true">⌕</span>Search StudioOS</div></div>
+<main style="padding:24px 30px;display:flex;flex-direction:column;gap:14px">
+<nav aria-label="Breadcrumb" style="font-size:12px;display:flex;gap:6px"><a href="#">Raise</a><span aria-hidden="true">›</span><a href="#">Use of funds</a><span aria-hidden="true">›</span><a href="#">Runway</a><span aria-hidden="true">›</span><b>Forecast</b></nav>
+<div style="display:flex;justify-content:space-between;align-items:center;max-width:560px"><h1 style="margin:0;font-size:24px;font-weight:800;letter-spacing:-.02em">Forecast</h1><button type="button" class="btn">Export…</button></div>
+<section class="card" aria-label="Projection" style="padding:4px 0;max-width:560px"><table><thead><tr><th scope="col" style="padding-left:16px">Month</th><th scope="col">Revenue</th><th scope="col">Net</th><th scope="col">Cash</th></tr></thead><tbody><tr><td style="padding-left:16px" class="mo">[1]</td><td class="mo">[0.00]</td><td class="mo">[-9,000.00]</td><td class="mo">[91,000.00]</td></tr><tr><td style="padding-left:16px" class="mo">[2]</td><td class="mo">[1,250.00]</td><td class="mo">[-7,750.00]</td><td class="mo">[83,250.00]</td></tr><tr><td style="padding-left:16px" class="mo">[3]</td><td class="mo">[2,500.00]</td><td class="mo">[-6,500.00]</td><td class="mo">[76,750.00]</td></tr></tbody></table></section>
+</main>
+</div>
+<div aria-hidden="true" style="position:absolute;inset:0;background:var(--scrim)"></div>
+<section role="dialog" aria-modal="true" aria-labelledby="xp" style="position:absolute;top:0;right:0;bottom:0;width:640px;background:var(--card);border-left:1px solid var(--hair);box-shadow:0 10px 40px var(--shadow);display:flex;flex-direction:column">
+<header style="padding:16px 24px 12px;border-bottom:1px solid var(--hair);display:flex;justify-content:space-between;align-items:flex-start;gap:12px">
+<div style="display:flex;flex-direction:column;gap:3px"><span class="eye">Export preview · Financials · CSV</span><h2 id="xp" style="margin:0;font-size:17px;font-weight:800">What leaves the workspace</h2><p class="mu" style="margin:0;font-size:12.5px">Your saved financial model as one CSV, for a spreadsheet or your accountant.</p></div>
+<button type="button" class="btn" aria-label="Close the export preview" style="width:34px;padding:0">✕</button>
+</header>
+<div style="padding:12px 24px;display:flex;flex-direction:column;gap:12px;flex:1;min-height:0">
+<div class="sec"><h3>Scope</h3><dl class="dl"><dt>Selection</dt><dd>The saved financial model of [Venture A]</dd><dt>Sections</dt><dd>Assumptions, Projection, Summary, Sensitivity, stacked in one file</dd><dt>Rows</dt><dd><b>[24] projection months</b> · <b>10 drivers</b></dd><dt>Format</dt><dd><span class="mo">CSV · UTF-8 · text/csv</span></dd><dt>File name</dt><dd><span class="mo">[Venture_A]_financials.csv</span></dd></dl></div>
+<div class="sec"><h3>File type</h3><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span class="tg ok"><span aria-hidden="true">✓</span>CSV</span><button type="button" class="btn" aria-disabled="true" aria-describedby="xr"><span aria-hidden="true">⊘</span>XLSX</button><span id="xr" class="mu" style="font-size:12px">Not offered: today the .xlsx link sends a CSV.</span></div><span class="mk" style="align-self:flex-start">◇ #10628 · export.xlsx answers text/csv: extension, media type and encoding must match</span></div>
+<div class="sec"><h3>What each column means</h3>
+<table><colgroup><col style="width:136px"><col><col style="width:124px"></colgroup><thead><tr><th scope="col">Column</th><th scope="col">Meaning</th><th scope="col">Unit</th></tr></thead><tbody>
+<tr><td class="mo nw">Month</td><td>Month number of the projection, 1 to [24]</td><td class="nw">month number</td></tr><tr><td class="mo nw">Units</td><td>Units in the month, after growth and churn; up to 2 decimals, so it can be fractional</td><td class="nw">units, 2 dp</td></tr><tr><td class="mo nw">Revenue to Cash</td><td>Revenue, Gross Profit, Marketing, Fixed Cost, Net, Cash, computed from the saved assumptions; <b>0</b> is zero.</td><td>major units, up to 2 dp, no thousands separator</td></tr>
+</tbody></table><span class="mu" style="font-size:12px">Assumptions read Driver, Value. Summary reads Metric, Value, and says "Not within horizon" when breakeven is not reached.</span></div>
+<div class="sec"><h3>Left out</h3><div class="nt"><span class="ic" aria-hidden="true">¤</span><div><b>No currency code in the file.</b> Amounts are never converted. <span class="mk">◇ currency in the manifest</span></div></div><div class="nt"><span class="ic" aria-hidden="true">−</span><div><b>Not in this format:</b> formulas. Figures are computed values: change one in a spreadsheet and nothing else recomputes.</div></div></div>
+<div class="sec"><h3>Where it can go</h3><div style="display:flex;flex-wrap:wrap;gap:6px"><span class="tg ok"><span aria-hidden="true">✓</span>Spreadsheet apps: four sections on one sheet</span><span class="tg am"><span aria-hidden="true">◐</span>Accounting software: not a ledger import</span></div></div>
+<div class="nt" role="note" style="border:1.5px solid var(--hair2)"><span class="ic" aria-hidden="true">i</span><div><b>StudioOS can't import this file back.</b> Editing it in a spreadsheet won't change your model here.</div></div>
+</div>
+<footer style="padding:12px 24px;border-top:1px solid var(--hair);display:flex;justify-content:space-between;align-items:center;gap:12px">
+<span class="mu" style="font-size:12px">Your access is checked again when you download.</span>
+<div style="display:flex;gap:8px"><button type="button" class="btn">Cancel</button><a href="DXM-04.dc.html" class="btn p">Download CSV and manifest</a></div>
+</footer>
+</section>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":960}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

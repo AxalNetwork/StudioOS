@@ -327,7 +327,8 @@ test('willingness to pay: a withheld record is its uid, kind and state, counted;
   assert.equal(wa.withheld.count, 3);
   for (const w of wa.withheld.refs) assert.deepEqual(Object.keys(w).sort(), ['link_uid', 'ref_kind', 'ref_uid', 'state']);
   const text = JSON.stringify(read);
-  assert.doesNotMatch(text, /1200|900000|1500|"usd"|"eur"|2026-09-0|Marchbanks/);
+  // Amounts are JSON numbers. A withheld ref uid is hex, so 1500 inside one is not an amount.
+  assert.doesNotMatch(text, /(?<![0-9a-fA-F])(?:1200|900000|1500)(?![0-9a-fA-F])|"usd"|"eur"|2026-09-0|Marchbanks/);
   // The venture is deleted: the records are gone, said as gone.
   f.db.exec("UPDATE projects SET founder_id = 50, deleted_at = datetime('now') WHERE id = 10");
   read = await compare(f);

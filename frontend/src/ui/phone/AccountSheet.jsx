@@ -14,7 +14,7 @@ const ACCOUNT_ROWS = [
   ['Connectors', '/account/connectors'], ['Trust Center', '/trust/me'],
   // D4152 (#4152 §2): Billing lives in the Account menu, on a phone too. D4473: `accountRowsFor` relabels and adds here.
   ['Portfolio', '/account/portfolio'], ['Billing', '/account/billing'], ['Perks', '/perks'],
-  ['Calendar', '/calendar'], ['Events', '/my/events'], ['Learning', '/learning'],
+  ['Calendar', '/calendar'], ['Events', '/my/events'], ['Asked to review', '/research/reviews'], ['Learning', '/learning'],
   ['Help Center', '/help'], ['Pricing', '/pricing'],
 ];
 
@@ -39,6 +39,12 @@ export function initialsOf(user) {
   const words = (user?.name || '').trim().split(/\s+/).filter(Boolean);
   return (words.length ? words.slice(0, 2).map(word => word[0]).join('') : (user?.email || '?')[0]).toUpperCase();
 }
+
+/**
+ * #10331: the phone header's account button shows the initials, so its name starts with them (WCAG 2.5.3, label in
+ * name). "Account" still says what the button opens.
+ */
+export const accountName = (user) => `${initialsOf(user)}, Account`;
 
 export function AccountSheet({ user, branchFact, onLogout, onClose, opener }) {
   const { company } = useActiveCompany();

@@ -60,6 +60,7 @@ import { investorActiveCompany } from './_investorProjectScope';
 import { supportBookIds, inSupportBook } from '../services/profileWriteGates';
 import { KIND_WORDS, type Kind } from '../services/reportingDuties';
 import positions, { positionScope } from './positions';
+import { fromMinorUnits } from '../services/portfolioMetrics';
 import type { RouteMount } from '../util/routeRegistry';
 
 const r = new Hono<{ Bindings: Env }>();
@@ -101,11 +102,8 @@ const dayOf = (v: unknown): string | null => {
   const s = sortKey(v).slice(0, 10);
   return /^\d{4}-\d{2}-\d{2}$/.test(s) ? s : null;
 };
-const amountOf = (v: unknown): number | null => {
-  if (v === null || v === undefined || v === '') return null;
-  const n = Number(v);
-  return Number.isFinite(n) ? n : null;
-};
+/** D10457 (#10457): a stored integer-cents amount, in the dollars the feed has always shown. Null stays null. */
+const minorAmountOf = (v: unknown): number | null => fromMinorUnits(v);
 const clip = (s: unknown, n = 120): string => {
   const t = String(s ?? '').replace(/\s+/g, ' ').trim();
   return t.length > n ? `${t.slice(0, n - 1)}…` : t;
@@ -176,7 +174,7 @@ r.get('/:projectUid/activity', async (c) => {
 
     const reads = await Promise.all([
       read('investments', async () => ((await DB.prepare(
-        `SELECT uid, round_name, invested_amount, position_date, created_at
+        `SELECT uid, round_name, invested_amount_minor, position_date, created_at
            FROM portfolio_positions
           WHERE project_id = ?
             AND (? IS NULL OR instr(',' || ? || ',', ',' || CAST(fund_id AS TEXT) || ',') > 0)`,
@@ -184,29 +182,30 @@ r.get('/:projectUid/activity', async (c) => {
         const at = sortKey(x.position_date || x.created_at);
         return {
           id: `investment:${x.uid}`, kind: 'investment', at, date: dayOf(at), source: 'investments' as Source,
-          label: x.round_name ? `Investment · ${clip(x.round_name, 60)}` : 'Investment', amount: amountOf(x.invested_amount), link: link('financials'),
+          label: x.round_name ? `Investment · ${clip(x.round_name, 60)}` : 'Investment', amount: minorAmountOf(x.invested_amount_minor), link: link('financials'),
         };
       })),
       read('marks', async () => ((await DB.prepare(
-        `SELECT uid, as_of_date, fmv, event, basis
+        `SELECT uid, as_of_date, fmv_minor, event, basis
            FROM portfolio_marks
           WHERE project_id = ?
             AND (? IS NULL OR fund_id IS NULL OR instr(',' || ? || ',', ',' || CAST(fund_id AS TEXT) || ',') > 0)`,
       ).bind(pid, fundOnly, fundOnly).all<any>()).results || []).map((x: any) => {
         const at = sortKey(x.as_of_date);
         const parts = ['Valuation mark', BASIS_WORDS[x.basis] || null, x.event ? clip(x.event, 60) : null].filter(Boolean);
-        return { id: `mark:${x.uid}`, kind: 'mark', at, date: dayOf(at), source: 'marks' as Source, label: parts.join(' · '), amount: amountOf(x.fmv), link: link('financials') };
+        return { id: `mark:${x.uid}`, kind: 'mark', at, date: dayOf(at), source: 'marks' as Source, label: parts.join(' · '), amount: minorAmountOf(x.fmv_minor), link: link('financials') };
       })),
       read('distributions', async () => ((await DB.prepare(
-        `SELECT uid, distribution_date, amount, kind
-           FROM portfolio_distributions
-          WHERE project_id = ?
-            AND (? IS NULL OR instr(',' || ? || ',', ',' || CAST(fund_id AS TEXT) || ',') > 0)`,
+        `SELECT d.uid, d.distribution_date, d.amount_minor, d.kind
+           FROM portfolio_distributions d
+          WHERE d.project_id = ?
+            AND (? IS NULL OR instr(',' || ? || ',', ',' || CAST(d.fund_id AS TEXT) || ',') > 0)
+            AND NOT EXISTS (SELECT 1 FROM portfolio_distributions sup WHERE sup.supersedes_distribution_id = d.id)`,
       ).bind(pid, fundOnly, fundOnly).all<any>()).results || []).map((x: any) => {
         const at = sortKey(x.distribution_date);
         return {
           id: `distribution:${x.uid}`, kind: 'distribution', at, date: dayOf(at), source: 'distributions' as Source,
-          label: DIST_WORDS[x.kind] ? `Distribution · ${DIST_WORDS[x.kind]}` : 'Distribution', amount: amountOf(x.amount), link: link('financials'),
+          label: DIST_WORDS[x.kind] ? `Distribution · ${DIST_WORDS[x.kind]}` : 'Distribution', amount: minorAmountOf(x.amount_minor), link: link('financials'),
         };
       })),
       // Only a report this caller received as an investor; a report sent to another investor alone is not read.

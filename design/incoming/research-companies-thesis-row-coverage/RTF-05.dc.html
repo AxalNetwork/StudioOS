@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Thesis row states</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+.r{font-family:'Space Grotesk',system-ui,sans-serif;color:var(--ink);background:var(--bg);font-size:13px;line-height:1.45;box-sizing:border-box}
+.mo{font-family:'Roboto Mono',monospace}
+.cap{font-family:'Roboto Mono',monospace;font-size:11px;font-weight:700;color:var(--mu)}
+.btn{display:inline-flex;align-items:center;gap:6px;min-height:32px;padding:0 13px;border-radius:9px;border:1px solid var(--hair2);background:var(--card);color:var(--ink);font:700 12.5px 'Space Grotesk',sans-serif;text-decoration:none;cursor:pointer;white-space:nowrap}
+.btn[aria-disabled="true"]{color:var(--mu);background:var(--raised);border-style:dashed;cursor:not-allowed}
+.tg{display:inline-flex;align-items:center;gap:5px;padding:1px 8px;border-radius:999px;font-size:11px;font-weight:700;white-space:nowrap}
+.un{color:var(--ink);border:1.5px dashed var(--mu);font-style:italic}.bad{color:var(--neg);background:var(--negBg);border:1.5px solid var(--neg)}.ro{color:var(--ink);background:var(--raised);border:1.5px solid var(--ink)}.st{color:var(--ink);background:var(--raised);border:1.5px dotted var(--ink)}
+.mk{font-family:'Roboto Mono',monospace;font-size:10.5px;font-weight:700;color:#6d28d9;border:1.5px dashed #7c3aed;border-radius:6px;padding:1px 6px;white-space:nowrap;align-self:flex-start}
+.pn{display:flex;flex-direction:column;gap:8px;min-width:0}.cd{flex:1;background:var(--card);border:1px solid var(--hair);border-radius:12px;padding:14px 16px;display:flex;flex-direction:column;gap:10px}
+.sk{background:var(--skel);border-radius:6px;height:12px}.mu{color:var(--mu)}
+.row{display:flex;justify-content:space-between;align-items:center;gap:10px}
+</style>
+</helmet>
+<div class="r" style="--bg:#f4f3f7;--card:#ffffff;--raised:#f8f7fb;--ink:#18181b;--mu:#625d6b;--hair:#ececf1;--hair2:#d6d3df;--neg:#b91c1c;--negBg:#fef2f2;--skel:#ececf1;width:1240px;height:750px;overflow:hidden;padding:40px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:26px 36px;align-content:start">
+<div class="pn"><span class="cap">Loading</span><div class="cd" aria-busy="true"><span class="mu">Reading fit for 4 companies…</span><div aria-hidden="true" style="display:grid;grid-template-columns:2fr 1fr 1.4fr;gap:12px"><div class="sk"></div><div class="sk"></div><div class="sk" style="height:18px;border-radius:999px"></div><div class="sk"></div><div class="sk"></div><div class="sk" style="height:18px;border-radius:999px"></div></div></div></div>
+<div class="pn"><span class="cap">Empty · no thesis set</span><div class="cd"><b>Set your thesis to see fit.</b><span class="mu">Fit compares each company with your sectors, stages, market regions and ticket range. You have set none yet.</span><a href="#" class="btn" style="align-self:flex-start">Set your thesis</a></div></div>
+<div class="pn"><span class="cap">Not recorded · nothing to compare</span><div class="cd"><div class="row"><b>[Company D]</b><span><span class="mu">Not enough recorded</span> <span class="tg un"><span aria-hidden="true">?</span>0 of 4 criteria recorded</span></span></div><span class="mu">No figure is shown. None of the four fields is recorded for this company.</span></div></div>
+<div class="pn"><span class="cap">Unreadable</span><div class="cd"><div class="row"><span><span class="tg bad"><span aria-hidden="true">!</span>Unreadable</span> <b>Fit could not be read.</b></span><button type="button" class="btn">↻ Try again</button></div><span class="mu">That is not a sign of a low fit. The company list still works.</span></div></div>
+<div class="pn"><span class="cap">Denied</span><div class="cd"><div class="row"><span><span class="tg ro"><span aria-hidden="true">⊘</span>No access</span> <b>Your account cannot read fit here.</b></span></div><span class="mu">[The reason the refusal gives.] The company list still works; the fit column says No access, never a figure.</span><span class="mk">◇ refusal code for fit on /research/companies · not filed</span></div></div>
+<div class="pn"><span class="cap">Stale · thesis changed since this list was read</span><div class="cd"><div class="row"><span><span class="tg st"><span aria-hidden="true">◷</span>Stale</span> <b>Your thesis changed at <span class="mo">[14:05]</span>.</b></span><button type="button" class="btn">Refresh fit</button></div><span class="mu">The figures below were read before that change. Open rows stay open after the refresh.</span></div></div>
+<div class="pn"><span class="cap">Retry failed</span><div class="cd" role="alert"><div class="row"><span><span class="tg bad"><span aria-hidden="true">!</span>Unreadable</span> <b>Still could not be read.</b></span><button type="button" class="btn">↻ Try again</button></div><span class="mu">Tried twice. If it keeps failing, the rest of Research still works.</span></div></div>
+<div class="pn"><span class="cap">Blocked action, explained</span><div class="cd"><div class="row"><span>Next question · <b>What sector is [Company D] in?</b></span><button type="button" class="btn" aria-disabled="true" aria-describedby="bx"><span aria-hidden="true">⊘</span>Open its record</button></div><span id="bx" class="mu">[Company D] is listed in the directory only, so there is no record to open. The question stays here until a record exists.</span><span class="mk">◇ record access (open or directory only) · not filed</span></div></div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1240,"height":750}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

@@ -27,14 +27,15 @@ async function world() {
   let beforeWrite: ((sql: string, args: any[]) => void) | undefined;
   const real = d1Over(db);
   const DB = { ...real, prepare(sql: string) {
-    const statement = real.prepare(sql); let args: any[] = [];
-    const check = () => { writes.push({ sql, args }); beforeWrite?.(sql, args); if (fault?.(sql, args)) throw new Error('synthetic_storage_failure'); };
-    const wrapped: any = { ...statement,
-      bind(...values: any[]) { args = values; statement.bind(...values); return wrapped; },
-      async run() { check(); return statement.run(); },
-      runSync() { check(); return statement.runSync(); },
+    const make = (statement: any, args: any[]): any => {
+      const check = () => { writes.push({ sql, args }); beforeWrite?.(sql, args); if (fault?.(sql, args)) throw new Error('synthetic_storage_failure'); };
+      return { ...statement,
+        bind(...values: any[]) { return make(statement.bind(...values), values); },
+        async run() { check(); return statement.run(); },
+        runSync() { check(); return statement.runSync(); },
+      };
     };
-    return wrapped;
+    return make(real.prepare(sql), []);
   }};
   const env: any = { DB, RATE_LIMITS: kv, TOKENS: kv, JWT_SECRET: randomBytes(32).toString('hex'), ENVIRONMENT: 'development', X_CLIENT_ID: 'fixture', X_CLIENT_SECRET: 'fixture', FILES: { get: async () => null, delete: async () => {}, put: async () => {} } };
   await ensureXSchema(env);

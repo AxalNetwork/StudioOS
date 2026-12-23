@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Closing conditions · dark</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:var(--vt)}a:hover{color:var(--ink)}
+.cv{font-family:'Space Grotesk',system-ui,sans-serif;background:var(--bg);color:var(--ink);font-size:13px;line-height:1.45;font-variant-numeric:tabular-nums;box-sizing:border-box;overflow:hidden}.cv *{box-sizing:border-box}.cv h1,.cv h2,.cv h3,.cv p,.cv ul,.cv ol,.cv dl,.cv dd,.cv dt{margin:0;padding:0}.cv ul,.cv ol{list-style:none}
+.mo{font-family:'Roboto Mono',monospace}.mu{color:var(--mu)}.nw{white-space:nowrap}.eye{font:700 10px 'Roboto Mono',monospace;letter-spacing:.07em;text-transform:uppercase;color:var(--mu)}
+.sd{background:var(--card);border-right:1px solid var(--hair);padding:14px 0;display:flex;flex-direction:column;gap:2px}.sd nav{display:flex;flex-direction:column;gap:2px}.sd nav a{display:flex;align-items:center;min-height:34px;padding:0 12px;margin:0 8px;border-radius:9px;font-size:13px;font-weight:600;color:var(--ink);text-decoration:none}.sd nav a[aria-current=page]{background:var(--lav);color:var(--vt);font-weight:800}
+.tb{height:52px;flex:none;border-bottom:1px solid var(--hair);background:var(--card);display:flex;align-items:center;justify-content:space-between;padding:0 30px}.srch{display:flex;align-items:center;gap:8px;height:32px;padding:0 12px;border:1px solid var(--hair2);border-radius:7px;color:var(--mu);font-size:12.5px;width:280px}
+.ib{display:grid;place-items:center;width:34px;height:34px;border-radius:9px;border:1px solid var(--hair);background:var(--card);color:var(--ink);padding:0;cursor:pointer}.av{display:grid;place-items:center;width:30px;height:30px;border-radius:999px;border:0;background:var(--lav);color:var(--vt);font:700 10px 'Roboto Mono',monospace;cursor:pointer}
+.rl{border-left:1px solid var(--hair);background:var(--card);display:flex;flex-direction:column;align-items:center;gap:12px;padding:16px 0}.rl button{display:grid;place-items:center;width:28px;height:28px;border-radius:9px;background:#7c3aed;color:#fff;font:800 13px 'Space Grotesk',sans-serif;border:0;cursor:pointer}.rl span{writing-mode:vertical-rl;transform:rotate(180deg);font:700 10px 'Roboto Mono',monospace;letter-spacing:.07em;text-transform:uppercase;color:var(--mu)}
+.zn,.tabs{display:flex;gap:20px;border-bottom:1px solid var(--hair)}.zn a,.tabs a{padding:8px 0 9px;font-weight:600;font-size:13px;color:var(--mu);text-decoration:none;border-bottom:2px solid transparent;margin-bottom:-1px;white-space:nowrap}.zn a[aria-current=page],.tabs a[aria-current=page]{color:var(--ink);font-weight:800;border-color:#7c3aed}
+.cd{background:var(--card);border:1px solid var(--hair);border-radius:12px;padding:16px 18px;display:flex;flex-direction:column;gap:12px;min-width:0}.cd h2{font-size:15px;font-weight:800;letter-spacing:-.01em}.cd h3{font-size:13px;font-weight:800}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:32px;padding:0 13px;border-radius:9px;font:700 12.5px 'Space Grotesk',sans-serif;white-space:nowrap;border:1px solid var(--hair2);background:var(--card);color:var(--ink);text-decoration:none;cursor:pointer}.btn.p{background:#7c3aed;border-color:#7c3aed;color:#fff}.btn.off{background:var(--raised);border:1px dashed var(--hair2);color:var(--mu);cursor:not-allowed}
+.tg{display:inline-flex;align-items:center;gap:5px;padding:1px 8px;border-radius:999px;font-size:11px;font-weight:700;line-height:1.6;white-space:nowrap;border:1px solid var(--hair2);background:var(--raised);color:var(--ink)}.tg.g{color:var(--pos);background:var(--posBg);border-color:var(--posE)}.tg.a{color:var(--amT);background:var(--amBg);border-color:var(--amD)}.tg.r{color:var(--neg);background:var(--negBg);border-color:var(--negE)}.tg.v{color:var(--vt);background:var(--lav);border-color:var(--lavE)}
+.tg.nr{background:transparent;border:1px dotted var(--mu);color:var(--mu);font-style:italic}.tg.un{border:1px dashed var(--neg);color:var(--neg);background:var(--negBg)}.tg.rf{border:1.5px solid var(--ink)}.tg.st{border:1px dashed var(--amD);color:var(--amT);background:var(--amBg)}.tg.ur{border:3px double var(--mu)}
+.nt{display:flex;gap:10px;align-items:flex-start;padding:11px 13px;border-radius:10px;background:var(--raised);border:1px solid var(--hair);font-size:12.5px;line-height:1.5}.nt.r{background:var(--negBg);border-color:var(--negE)}.nt.a{background:var(--amBg);border-color:var(--amE)}.nt.g{background:var(--posBg);border-color:var(--posE)}.ic{display:grid;place-items:center;width:18px;height:18px;border-radius:999px;flex:none;font:800 11px 'Space Grotesk',sans-serif;background:var(--mu);color:var(--card);margin-top:1px}.nt.r .ic{background:var(--neg)}.nt.a .ic{background:var(--amT)}.nt.g .ic{background:var(--pos)}
+.mk{display:inline-flex;font:700 10.5px 'Roboto Mono',monospace;color:var(--vt);border:1.5px dashed #7c3aed;border-radius:6px;padding:1px 6px;white-space:nowrap}.fq{display:inline-flex;font:700 10.5px 'Roboto Mono',monospace;color:var(--amT);background:var(--amBg);border:1.5px solid var(--amD);border-radius:6px;padding:1px 6px;white-space:nowrap}
+.tbl{width:100%;border-collapse:collapse;font-size:12.5px}.tbl th{text-align:left;font:700 10px 'Roboto Mono',monospace;letter-spacing:.07em;text-transform:uppercase;color:var(--mu);padding:8px 10px;border-bottom:1px solid var(--hair);white-space:nowrap}.tbl td{padding:9px 10px;border-bottom:1px solid var(--hair);vertical-align:top}.tbl td small{display:block;color:var(--mu);font-size:11.5px}.tbl tr:last-child td{border-bottom:0}
+.ev{display:inline-flex;align-items:center;gap:5px;padding:1px 7px;border-radius:6px;border:1px solid var(--lavE);background:var(--lav);color:var(--vt);font:600 11px 'Roboto Mono',monospace;white-space:nowrap;text-decoration:none}
+</style>
+</helmet>
+
+<div class="cv" style="--bg:#121117;--card:#1b1a22;--raised:#22212b;--ink:#f4f3f7;--mu:#aaa4b6;--hair:#2e2c38;--hair2:#3d3a49;--vi:#a78bfa;--vt:#c4b5fd;--lav:#2a2440;--lavE:#4c3d80;--pos:#34d399;--posBg:#0f2a22;--posE:#1f5c47;--neg:#f87171;--negBg:#2e1416;--negE:#6b2a2e;--amT:#fbbf24;--amBg:#2b2210;--amE:#7a5a14;--amD:#f59e0b;--skel:#2e2c38;--dim:rgba(0,0,0,.6);width:1440px;height:860px;display:grid;grid-template-columns:196px minmax(0,1fr) 44px">
+<aside class="sd" aria-label="Sidebar"><div style="padding:4px 16px 12px;display:flex;align-items:center;gap:8px;font-weight:800;font-size:14px"><span aria-hidden="true" style="width:20px;height:20px;border-radius:6px;background:#7c3aed"></span>Axal VC</div><span class="eye" style="padding:4px 20px 6px">Admin</span><nav aria-label="Admin"><a href="#">Studio</a><a href="CDV-04d.dc.html" aria-current="page">Deals</a><a href="#">Accounts</a><a href="#">Approvals</a><a href="#">Programs</a><a href="#">Community</a><a href="#">Contracts</a><a href="#">Fund admin</a><a href="#">Insights</a><a href="#">Licences</a></nav></aside>
+<div style="display:flex;flex-direction:column;min-width:0">
+<header class="tb"><div class="srch"><span aria-hidden="true">⌕</span>Search StudioOS</div><div style="display:flex;align-items:center;gap:12px"><button type="button" class="ib" aria-label="Notifications"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"></path><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"></path></svg></button><button type="button" class="av" aria-label="Account menu: [Name G], Admin" aria-haspopup="menu">NG</button></div></header>
+<main style="padding:20px 30px 28px;display:flex;flex-direction:column;gap:14px;min-width:0">
+<nav class="zn" aria-label="Deals"><a href="#">Deal flow</a><a href="#">Screening</a><a href="CDV-04d.dc.html">Commit</a><a href="#" aria-current="page">Closing</a></nav>
+<nav aria-label="Breadcrumb" style="font-size:12px;display:flex;gap:6px"><a href="#">Deals</a><span aria-hidden="true" class="mu">/</span><a href="#">Closing</a><span aria-hidden="true" class="mu">/</span><b>[Acme Robotics] · seed round</b></nav>
+<div style="display:flex;justify-content:space-between;align-items:flex-end;gap:16px">
+<div><h1 style="font-size:24px;font-weight:800;letter-spacing:-.02em">[Acme Robotics] · seed round</h1><p class="mu" style="margin-top:4px">Reads <a href="CDV-04d.dc.html">decision v2 · ● Invest · [20 Nov 11:40]</a> and its approved terms · reconciled <span class="mo nw">[24 Nov 09:15]</span></p></div>
+<div style="display:flex;flex-direction:column;align-items:flex-end;gap:4px;flex:none"><div style="display:flex;gap:8px;justify-content:flex-end"><a class="btn p" href="CDV-04d.dc.html">Open in Investment committee</a><button type="button" class="btn off" aria-disabled="true" aria-describedby="clW">Close the closing</button></div><span id="clW" class="mu" style="font-size:11.5px">Blocked: 3 rules not met · 0 of [3] closing lines received · cap table not proposed</span></div>
+</div>
+<nav class="tabs" aria-label="Closing"><a href="CDV-07d.dc.html">Checklist</a><a href="CDV-07bd.dc.html">Paper</a><a href="CDV-07cd.dc.html" aria-current="page">Conditions</a><a href="#">Transfer</a><a href="#">Audit</a></nav>
+<div class="nt" role="note"><span class="ic" aria-hidden="true">i</span><div><b>This page records; it never acts.</b> No payment, signature request or filing starts here. Each step is checked against what was recorded elsewhere. The round’s lead or an Admin edits the checklist; only an Admin closes. An investor reads this workspace without the Audit tab and acts nowhere here.</div></div>
+<section class="cd" aria-labelledby="cc">
+<h2 id="cc">Conditions carried from decision v2</h2>
+<div class="nt a" role="status" style="align-items:center"><span aria-hidden="true" class="mo" style="font-size:16px;font-weight:700">‖</span><div style="flex:1"><b>3 open conditions hold every transfer on this deal.</b> Meet or waive them in the Investment committee.</div><a class="btn p" href="CDV-04d.dc.html">Open in Investment committee</a></div>
+<p class="eye">Open · 3 · then Met · 1 · Waived · 0</p>
+<table class="tbl"><thead><tr><th scope="col" style="width:300px">Condition</th><th scope="col">Decision</th><th scope="col">Status</th><th scope="col">Owner</th><th scope="col">Raised by</th><th scope="col">Resolved</th></tr></thead><tbody>
+<tr><td><b>[C1 · Updated cap table]</b><small>Due [27 Nov]</small></td><td><a href="CDV-04d.dc.html">v2 · [20 Nov]</a></td><td><span class="tg a"><span aria-hidden="true">○</span>Open</span></td><td>[Name B]</td><td>[Name A]</td><td class="mu">Not resolved</td></tr>
+<tr><td><b>[C2 · IP assignment signed]</b><small>Its paper is partly signed, so it cannot complete this condition.</small></td><td><a href="CDV-04d.dc.html">v2 · [20 Nov]</a></td><td><span class="tg a"><span aria-hidden="true">○</span>Open</span></td><td>[Name G] (you)</td><td>[Name A]</td><td class="mu">Not resolved</td></tr>
+<tr><td><b>[C3 · Reference call on pilot churn]</b><small>Added in review v2</small></td><td><a href="CDV-04d.dc.html">v2 · [20 Nov]</a></td><td><span class="tg a"><span aria-hidden="true">○</span>Open</span></td><td>[Name P]</td><td>[Name C]</td><td class="mu">Not resolved</td></tr>
+<tr><td><b>[C4 · Board observer letter]</b><small>Completed by an executed envelope</small></td><td><a href="CDV-04d.dc.html">v2 · [20 Nov]</a></td><td><span class="tg g"><span aria-hidden="true">✓</span>Met</span></td><td>[Name G] (you)</td><td>[Name A]</td><td class="mo nw">[Name G] · [19 Nov]</td></tr>
+</tbody></table>
+<p class="mu" style="font-size:12px">Read only here. Mark met, waive and add conditions in the Investment committee.</p>
+</section>
+</main>
+</div>
+<aside class="rl" aria-label="Eadwyn"><button type="button" aria-label="Open Eadwyn: ask about this closing" aria-expanded="false">E</button><span aria-hidden="true">Ask</span></aside>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":860}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

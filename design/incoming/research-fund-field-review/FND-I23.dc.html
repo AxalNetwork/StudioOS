@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Field review · phone</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:var(--vt)}a:hover{color:var(--ink)}
+a:focus-visible,button:focus-visible,input:focus-visible{outline:2px solid var(--vt);outline-offset:2px}
+.r{font-family:'Space Grotesk',system-ui,sans-serif;color:var(--ink);background:var(--raised);font-size:13px;line-height:1.45;box-sizing:border-box}
+.mo{font-family:'Roboto Mono',monospace;font-variant-numeric:tabular-nums}
+.eye{font-family:'Roboto Mono',monospace;font-size:10.5px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--mu)}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:44px;padding:0 14px;border-radius:9px;border:1px solid var(--hair2);background:var(--card);color:var(--ink);font:700 13px 'Space Grotesk',sans-serif;text-decoration:none;cursor:pointer;box-sizing:border-box}
+.btn.p{background:#7c3aed;border-color:#7c3aed;color:#fff}.btn[aria-disabled="true"]{color:var(--mu);border-style:dashed}
+.tg{display:inline-flex;align-items:center;gap:4px;padding:1px 7px;border-radius:999px;font-size:11px;font-weight:700;border:1px solid;white-space:nowrap}
+.ok{color:var(--pos);background:var(--posBg);border-color:var(--posE)}.no{color:var(--ink);background:var(--raised);border-color:var(--hair2)}.hd{color:var(--amT);background:var(--amBg);border:1.5px dashed var(--amD)}
+.ph{width:390px;height:844px;border-radius:28px;border:1px solid var(--hair2);background:var(--bg);color:var(--ink);overflow:hidden;display:flex;flex-direction:column}
+.top{height:52px;flex:none;display:flex;align-items:center;gap:4px;padding:0 4px;background:var(--card);border-bottom:1px solid var(--hair)}
+.ib{width:44px;height:44px;border:0;background:transparent;color:var(--ink);font:800 16px 'Space Grotesk',sans-serif;border-radius:10px}
+.rc{background:var(--card);border:1px solid var(--hair);border-radius:12px;padding:12px 14px;display:flex;flex-direction:column;gap:6px}.mu{color:var(--mu)}.cap{font-family:'Roboto Mono',monospace;font-size:11px;font-weight:700;color:var(--mu)}
+.raw{font-family:'Roboto Mono',monospace;font-size:11.5px;background:var(--raised);border:1px solid var(--hair);border-radius:6px;padding:1px 5px}
+</style>
+</helmet>
+<div class="r" style="--bg:#f4f3f7;--card:#ffffff;--raised:#f8f7fb;--ink:#18181b;--mu:#5f5a6b;--hair:#e7e5ee;--hair2:#d3d0dc;--vt:#6d28d9;--pos:#047857;--posBg:#ecfdf5;--posE:#a7f3d0;--amT:#92400e;--amBg:#fffbeb;--amE:#fcd34d;--amD:#d97706;width:1330px;height:1910px;overflow:hidden;padding:40px;display:flex;flex-direction:column;gap:40px">
+<div style="display:flex;gap:40px">
+<div style="display:flex;flex-direction:column;gap:10px"><span class="cap">Fields as cards · held first</span>
+<div class="ph" id="l"><div class="top"><button type="button" class="ib" aria-label="Back">‹</button><b style="font-size:14px">Source A · [Batch 3]</b></div>
+<div style="padding:16px;display:flex;flex-direction:column;gap:10px;flex:1;min-height:0;overflow:hidden">
+<div class="rc"><span class="eye">Staged · 1,200 fields</span><div class="mo" style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;font-size:12px"><span><b style="font-size:15px;color:var(--pos)">1,071</b><br>✓ accepted</span><span><b style="font-size:15px;color:var(--amT)">84</b><br>◷ held</span><span><b style="font-size:15px">45</b><br>⊘ excluded</span></div></div>
+<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px"><a href="FND-I23B.dc.html#ps" class="btn">Runs and sources</a><a href="FND-I23B.dc.html#rs" class="btn">Source C rights</a></div>
+<article class="rc" aria-label="[Fund 0412] Ticket min, held"><div style="display:flex;justify-content:space-between;gap:8px"><b>[Fund 0412] · Ticket · min</b><span class="tg hd"><span aria-hidden="true">◷</span>Held</span></div><div>Raw <span class="raw">EUR 1m – USD 3m</span></div><span class="mu" style="font-size:12px">Currency mismatch: the bounds use different currencies.</span><a href="#f1" class="btn" style="outline:2px solid var(--vt);outline-offset:2px">Open the field</a><span class="mo mu" style="font-size:10.5px">Focus · visible ring</span></article>
+<article class="rc" aria-label="[Fund 0419] Ticket max, held"><div style="display:flex;justify-content:space-between;gap:8px"><b>[Fund 0419] · Ticket · max</b><span class="tg hd"><span aria-hidden="true">◷</span>Held</span></div><div>Raw <span class="raw">#VALUE!</span></div><span class="mu" style="font-size:12px">Error value from the spreadsheet.</span><a href="#f1" class="btn" aria-label="Open [Fund 0419] · Ticket · max">Open the field</a></article>
+<article class="rc" aria-label="[Fund 0433] Fund size, held"><div style="display:flex;justify-content:space-between;gap:8px"><b>[Fund 0433] · Fund size</b><span class="tg hd"><span aria-hidden="true">◷</span>Held</span></div><div>Raw <span class="raw">250</span></div><span class="mu" style="font-size:12px">Unit unclear: millions or thousands.</span><a href="#f1" class="btn" aria-label="Open [Fund 0433] · Fund size">Open the field</a></article>
+<button type="button" class="btn">Show more held fields · 81 more</button>
+</div>
+<div style="margin-top:auto;padding:10px 16px 14px;border-top:1px solid var(--hair);background:var(--card);display:flex;flex-direction:column;gap:6px"><span class="mu" style="font-size:11.5px">Correct a column first; a retry re-checks under the current rule.</span><a href="#f2s" class="btn" style="width:100%">Retry held fields · 84</a></div></div></div>
+<div style="display:flex;flex-direction:column;gap:10px"><span class="cap">One field · sheet · [Fund 0412]</span>
+<div class="ph"><section role="dialog" aria-modal="true" id="f1" aria-labelledby="f1h" style="display:flex;flex-direction:column;height:100%;background:var(--card)">
+<div class="top"><button type="button" class="ib" aria-label="Close">✕</button><h2 id="f1h" style="margin:0;font-size:15px;font-weight:800">[Fund 0412] · Ticket · min</h2></div>
+<div style="padding:16px;display:flex;flex-direction:column;gap:12px;flex:1">
+<div>Raw <span class="raw">EUR 1m – USD 3m</span></div><div>Parsed <span class="mu">Not parsed</span></div>
+<span class="tg hd" style="align-self:flex-start"><span aria-hidden="true">◷</span>Held · currency mismatch</span>
+<div class="mo mu" style="font-size:11.5px">Observed [2026-10-02] · not reviewed</div><div class="rc" style="background:var(--raised)"><span class="eye">Source locator</span><span class="mo" style="font-size:12px">Source A · [Batch 3] · row 412 · column [Ticket]</span></div><div class="rc" style="background:var(--amBg);border:1.5px dashed var(--amD);color:var(--amT)"><b><span aria-hidden="true">◷ </span>Held: the two bounds use different currencies.</b><span style="font-size:12px">Stored as captured. It goes nowhere else until the column is corrected.</span></div>
+<span class="eye">Rights by destination</span>
+<div style="display:grid;grid-template-columns:1fr auto;gap:8px 10px"><span>Store</span><span class="tg ok"><span aria-hidden="true">✓</span>Yes</span><span>Display</span><span class="tg hd"><span aria-hidden="true">◷</span>Held</span><span>Model use</span><span class="tg hd"><span aria-hidden="true">◷</span>Held</span><span>Export</span><span class="tg hd"><span aria-hidden="true">◷</span>Held</span></div>
+<span class="eye">Other fields of [Fund 0412]</span><div style="display:grid;grid-template-columns:1fr auto;gap:8px 10px"><span>Stage</span><span class="tg ok"><span aria-hidden="true">✓</span>Accepted</span></div><span class="mu" style="font-size:12px">Other fields of [Fund 0412] are reviewed on their own.</span>
+<span class="eye">Dates of this field</span><div style="display:grid;grid-template-columns:1fr auto;gap:8px 10px;align-items:center"><span>Observed</span><span class="mo">[2026-10-02]</span><span>Reviewed</span><span class="tg no" style="border-style:dashed;font-style:italic">Not recorded</span></div>
+</div>
+<div style="padding:12px 16px 16px;border-top:1px solid var(--hair);display:flex;flex-direction:column;gap:8px"><span id="pw" class="mu" style="font-size:12px">Accept is unavailable: fix this with a column correction.</span><a href="FND-I23B.dc.html#cs" class="btn p" style="width:100%">Correct the column…</a><button type="button" class="btn" aria-disabled="true" aria-describedby="pw" style="width:100%"><span aria-hidden="true">⊘</span>Accept field</button></div>
+</section></div></div>
+<div style="display:flex;flex-direction:column;gap:10px"><span class="cap">Retry the held fields only</span>
+<div class="ph"><section role="dialog" aria-modal="true" id="f2s" aria-labelledby="f2" style="display:flex;flex-direction:column;height:100%;background:var(--card)">
+<div class="top"><button type="button" class="ib" aria-label="Close">✕</button><h2 id="f2" style="margin:0;font-size:15px;font-weight:800">Retry held fields</h2></div>
+<div style="padding:16px;display:flex;flex-direction:column;gap:10px;flex:1">
+<span class="mu">84 held fields are re-checked under [Ticket] rule version 2. Accepted and excluded fields are not touched.</span>
+<div class="rc"><span class="eye">Result · 84 re-checked</span><div class="mo" style="font-size:13px">28 accepted · 56 still held</div><div class="mo mu" style="font-size:12px">Accepted and excluded fields read again: 0</div></div><div class="rc"><span class="eye">Batch now · 1,200 staged</span><div class="mo" style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;font-size:12px"><span><b style="font-size:15px;color:var(--pos)">1,099</b><br>✓ accepted</span><span><b style="font-size:15px;color:var(--amT)">56</b><br>◷ held</span><span><b style="font-size:15px">45</b><br>⊘ excluded</span></div></div><div class="rc"><span class="eye">Still held by reason</span><div class="mo" style="display:grid;grid-template-columns:1fr auto;gap:6px 10px;font-size:12px"><span>◷ Currency mismatch</span><b>3</b><span>◷ Error value</span><b>9</b><span>◷ Prose in a cheque bound</span><b>22</b><span>◷ Unit unclear</span><b>22</b></div><span class="mu" style="font-size:12px">3 + 9 + 22 + 22 = 56. Each needs its own correction.</span></div>
+<div class="rc"><span class="eye">Re-checked · 3 of 84 shown</span><div style="display:grid;grid-template-columns:1fr auto;gap:8px 10px;font-size:12px;align-items:center"><span>[Fund 0412] · min</span><span class="tg ok"><span aria-hidden="true">✓</span>Accepted</span><span>[Fund 0451] · min</span><span class="tg ok"><span aria-hidden="true">✓</span>Accepted</span><span>[Fund 0466] · max</span><span class="tg hd"><span aria-hidden="true">◷</span>Stays held</span></div><span class="mu" style="font-size:12px">[Fund 0466]: the upper bound has no currency.</span></div>
+<div role="status" class="mo mu" style="font-size:11.5px;border:1px dashed var(--hair2);border-radius:8px;padding:6px 10px">aria-live=polite · “Retry finished. 28 of 84 held fields accepted, 56 still held.”</div>
+</div>
+<div style="padding:12px 16px 16px;border-top:1px solid var(--hair);display:flex;flex-direction:column;gap:8px"><button type="button" class="btn p" style="width:100%">Back to the fields</button><a href="FND-I23B.dc.html#ps" class="btn" style="width:100%">Runs and sources</a></div>
+</section></div></div>
+</div>
+<div style="--bg:#0b1220;--card:#111827;--raised:#1f2937;--ink:#e5e7eb;--mu:#9ca3af;--hair:#374151;--hair2:#4b5563;--vt:#c4b5fd;--pos:#34d399;--posBg:rgba(52,211,153,.1);--posE:rgba(52,211,153,.4);--amT:#fcd34d;--amBg:rgba(245,158,11,.1);--amE:rgba(245,158,11,.45);--amD:#f59e0b;background:#020617;margin:0 -24px;padding:24px;border-radius:20px;display:flex;gap:40px">
+<div style="display:flex;flex-direction:column;gap:10px"><span class="cap">Dark · Fields as cards · held first</span>
+<div class="ph" id="ld"><div class="top"><button type="button" class="ib" aria-label="Back">‹</button><b style="font-size:14px">Source A · [Batch 3]</b></div>
+<div style="padding:16px;display:flex;flex-direction:column;gap:10px;flex:1;min-height:0;overflow:hidden">
+<div class="rc"><span class="eye">Staged · 1,200 fields</span><div class="mo" style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;font-size:12px"><span><b style="font-size:15px;color:var(--pos)">1,071</b><br>✓ accepted</span><span><b style="font-size:15px;color:var(--amT)">84</b><br>◷ held</span><span><b style="font-size:15px">45</b><br>⊘ excluded</span></div></div>
+<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px"><a href="FND-I23B.dc.html#psd" class="btn">Runs and sources</a><a href="FND-I23B.dc.html#rsd" class="btn">Source C rights</a></div>
+<article class="rc" aria-label="[Fund 0412] Ticket min, held"><div style="display:flex;justify-content:space-between;gap:8px"><b>[Fund 0412] · Ticket · min</b><span class="tg hd"><span aria-hidden="true">◷</span>Held</span></div><div>Raw <span class="raw">EUR 1m – USD 3m</span></div><span class="mu" style="font-size:12px">Currency mismatch: the bounds use different currencies.</span><a href="#f1d" class="btn" style="outline:2px solid var(--vt);outline-offset:2px">Open the field</a><span class="mo mu" style="font-size:10.5px">Focus · visible ring</span></article>
+<article class="rc" aria-label="[Fund 0419] Ticket max, held"><div style="display:flex;justify-content:space-between;gap:8px"><b>[Fund 0419] · Ticket · max</b><span class="tg hd"><span aria-hidden="true">◷</span>Held</span></div><div>Raw <span class="raw">#VALUE!</span></div><span class="mu" style="font-size:12px">Error value from the spreadsheet.</span><a href="#f1d" class="btn" aria-label="Open [Fund 0419] · Ticket · max">Open the field</a></article>
+<article class="rc" aria-label="[Fund 0433] Fund size, held"><div style="display:flex;justify-content:space-between;gap:8px"><b>[Fund 0433] · Fund size</b><span class="tg hd"><span aria-hidden="true">◷</span>Held</span></div><div>Raw <span class="raw">250</span></div><span class="mu" style="font-size:12px">Unit unclear: millions or thousands.</span><a href="#f1d" class="btn" aria-label="Open [Fund 0433] · Fund size">Open the field</a></article>
+<button type="button" class="btn">Show more held fields · 81 more</button>
+</div>
+<div style="margin-top:auto;padding:10px 16px 14px;border-top:1px solid var(--hair);background:var(--card);display:flex;flex-direction:column;gap:6px"><span class="mu" style="font-size:11.5px">Correct a column first; a retry re-checks under the current rule.</span><a href="#f2ds" class="btn" style="width:100%">Retry held fields · 84</a></div></div></div>
+<div style="display:flex;flex-direction:column;gap:10px"><span class="cap">Dark · One field · sheet · [Fund 0412]</span>
+<div class="ph"><section role="dialog" aria-modal="true" id="f1d" aria-labelledby="f1dh" style="display:flex;flex-direction:column;height:100%;background:var(--card)">
+<div class="top"><button type="button" class="ib" aria-label="Close">✕</button><h2 id="f1dh" style="margin:0;font-size:15px;font-weight:800">[Fund 0412] · Ticket · min</h2></div>
+<div style="padding:16px;display:flex;flex-direction:column;gap:12px;flex:1">
+<div>Raw <span class="raw">EUR 1m – USD 3m</span></div><div>Parsed <span class="mu">Not parsed</span></div>
+<span class="tg hd" style="align-self:flex-start"><span aria-hidden="true">◷</span>Held · currency mismatch</span>
+<div class="mo mu" style="font-size:11.5px">Observed [2026-10-02] · not reviewed</div><div class="rc" style="background:var(--raised)"><span class="eye">Source locator</span><span class="mo" style="font-size:12px">Source A · [Batch 3] · row 412 · column [Ticket]</span></div><div class="rc" style="background:var(--amBg);border:1.5px dashed var(--amD);color:var(--amT)"><b><span aria-hidden="true">◷ </span>Held: the two bounds use different currencies.</b><span style="font-size:12px">Stored as captured. It goes nowhere else until the column is corrected.</span></div>
+<span class="eye">Rights by destination</span>
+<div style="display:grid;grid-template-columns:1fr auto;gap:8px 10px"><span>Store</span><span class="tg ok"><span aria-hidden="true">✓</span>Yes</span><span>Display</span><span class="tg hd"><span aria-hidden="true">◷</span>Held</span><span>Model use</span><span class="tg hd"><span aria-hidden="true">◷</span>Held</span><span>Export</span><span class="tg hd"><span aria-hidden="true">◷</span>Held</span></div>
+<span class="eye">Other fields of [Fund 0412]</span><div style="display:grid;grid-template-columns:1fr auto;gap:8px 10px"><span>Stage</span><span class="tg ok"><span aria-hidden="true">✓</span>Accepted</span></div><span class="mu" style="font-size:12px">Other fields of [Fund 0412] are reviewed on their own.</span>
+<span class="eye">Dates of this field</span><div style="display:grid;grid-template-columns:1fr auto;gap:8px 10px;align-items:center"><span>Observed</span><span class="mo">[2026-10-02]</span><span>Reviewed</span><span class="tg no" style="border-style:dashed;font-style:italic">Not recorded</span></div>
+</div>
+<div style="padding:12px 16px 16px;border-top:1px solid var(--hair);display:flex;flex-direction:column;gap:8px"><span id="pwd" class="mu" style="font-size:12px">Accept is unavailable: fix this with a column correction.</span><a href="FND-I23B.dc.html#csd" class="btn p" style="width:100%">Correct the column…</a><button type="button" class="btn" aria-disabled="true" aria-describedby="pwd" style="width:100%"><span aria-hidden="true">⊘</span>Accept field</button></div>
+</section></div></div>
+<div style="display:flex;flex-direction:column;gap:10px"><span class="cap">Dark · Retry the held fields only</span>
+<div class="ph"><section role="dialog" aria-modal="true" id="f2ds" aria-labelledby="f2d" style="display:flex;flex-direction:column;height:100%;background:var(--card)">
+<div class="top"><button type="button" class="ib" aria-label="Close">✕</button><h2 id="f2d" style="margin:0;font-size:15px;font-weight:800">Retry held fields</h2></div>
+<div style="padding:16px;display:flex;flex-direction:column;gap:10px;flex:1">
+<span class="mu">84 held fields are re-checked under [Ticket] rule version 2. Accepted and excluded fields are not touched.</span>
+<div class="rc"><span class="eye">Result · 84 re-checked</span><div class="mo" style="font-size:13px">28 accepted · 56 still held</div><div class="mo mu" style="font-size:12px">Accepted and excluded fields read again: 0</div></div><div class="rc"><span class="eye">Batch now · 1,200 staged</span><div class="mo" style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;font-size:12px"><span><b style="font-size:15px;color:var(--pos)">1,099</b><br>✓ accepted</span><span><b style="font-size:15px;color:var(--amT)">56</b><br>◷ held</span><span><b style="font-size:15px">45</b><br>⊘ excluded</span></div></div><div class="rc"><span class="eye">Still held by reason</span><div class="mo" style="display:grid;grid-template-columns:1fr auto;gap:6px 10px;font-size:12px"><span>◷ Currency mismatch</span><b>3</b><span>◷ Error value</span><b>9</b><span>◷ Prose in a cheque bound</span><b>22</b><span>◷ Unit unclear</span><b>22</b></div><span class="mu" style="font-size:12px">3 + 9 + 22 + 22 = 56. Each needs its own correction.</span></div>
+<div class="rc"><span class="eye">Re-checked · 3 of 84 shown</span><div style="display:grid;grid-template-columns:1fr auto;gap:8px 10px;font-size:12px;align-items:center"><span>[Fund 0412] · min</span><span class="tg ok"><span aria-hidden="true">✓</span>Accepted</span><span>[Fund 0451] · min</span><span class="tg ok"><span aria-hidden="true">✓</span>Accepted</span><span>[Fund 0466] · max</span><span class="tg hd"><span aria-hidden="true">◷</span>Stays held</span></div><span class="mu" style="font-size:12px">[Fund 0466]: the upper bound has no currency.</span></div>
+<div role="status" class="mo mu" style="font-size:11.5px;border:1px dashed var(--hair2);border-radius:8px;padding:6px 10px">aria-live=polite · “Retry finished. 28 of 84 held fields accepted, 56 still held.”</div>
+</div>
+<div style="padding:12px 16px 16px;border-top:1px solid var(--hair);display:flex;flex-direction:column;gap:8px"><button type="button" class="btn p" style="width:100%">Back to the fields</button><a href="FND-I23B.dc.html#psd" class="btn" style="width:100%">Runs and sources</a></div>
+</section></div></div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1330,"height":1910}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

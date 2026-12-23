@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Source corrections · phone</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:var(--vt)}a:hover{color:var(--ink)}
+.r{font-family:'Space Grotesk',system-ui,sans-serif;color:var(--ink);font-size:13px;line-height:1.45;box-sizing:border-box}.r *{box-sizing:border-box}.r :focus-visible{outline:2px solid var(--vi);outline-offset:2px}.mo{font-family:'Roboto Mono',monospace;font-variant-numeric:tabular-nums}.mu{color:var(--mu)}
+.eye{margin:0;font-family:'Roboto Mono',monospace;font-size:10.5px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--mu)}.cap{font-family:'Roboto Mono',monospace;font-size:11px;font-weight:700;color:var(--mu)}
+.btn{display:flex;align-items:center;justify-content:center;gap:6px;width:100%;min-height:44px;padding:0 14px;border-radius:10px;border:1px solid var(--hair2);background:var(--card);color:var(--ink);font:700 13.5px 'Space Grotesk',sans-serif;text-decoration:none}.btn:hover{color:var(--ink)}.btn.p{background:#7c3aed;border-color:#7c3aed;color:#fff}.btn.p:hover{color:#fff}.btn[aria-disabled="true"]{background:var(--raised);border:1px dashed var(--hair2);color:var(--mu);cursor:not-allowed}
+.tg{display:inline-flex;align-items:center;gap:5px;padding:1px 8px 1px 6px;border-radius:999px;font-size:11px;font-weight:700;line-height:1.6;border:1px solid;white-space:nowrap;flex:none}
+.tg.af{color:var(--amT);background:var(--amBg);border-color:var(--amE)}.tg.ok{color:var(--pos);background:var(--posBg);border-color:var(--posE)}.tg.nr{color:var(--mu);background:transparent;border:1.5px dotted var(--mu)}
+.nt{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border-radius:10px;font-size:12.5px;border:1px solid var(--amE);background:var(--amBg);color:var(--amT)}.nt .ic{width:20px;height:20px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-weight:800;font-size:11px;flex:none;border:1.5px solid currentColor}
+.ph{width:390px;height:844px;flex:none;border-radius:28px;border:1px solid var(--hair2);background:var(--bg);overflow:hidden;display:flex;flex-direction:column}
+.top{height:52px;flex:none;display:flex;align-items:center;justify-content:space-between;gap:4px;padding:0 4px;background:var(--card);border-bottom:1px solid var(--hair)}
+.ib{width:44px;height:44px;flex:none;display:inline-flex;align-items:center;justify-content:center;border:0;background:transparent;color:var(--ink);font:800 17px 'Space Grotesk',sans-serif;border-radius:10px;padding:0}
+.bd{padding:14px 16px;display:flex;flex-direction:column;gap:10px;flex:1;min-height:0}.ft{padding:12px 16px 16px;border-top:1px solid var(--hair);background:var(--card);display:flex;flex-direction:column;gap:8px}
+.rc{background:var(--card);border:1px solid var(--hair);border-radius:12px;padding:10px 12px;display:flex;flex-direction:column;gap:4px}.li{display:flex;justify-content:space-between;gap:10px;align-items:center}
+.row{display:flex;justify-content:space-between;align-items:center;gap:10px;min-height:52px;padding:7px 12px;background:var(--card);border:1px solid var(--hair);border-radius:12px;color:var(--ink);text-decoration:none}
+.cite{display:inline-flex;align-items:center;min-height:17px;padding:0 5px;border-radius:5px;background:var(--lav);color:var(--vt);border:1px solid var(--lavE);font:700 10.5px 'Roboto Mono',monospace;vertical-align:1px}
+.pass{margin:0;padding:6px 9px;border:1px solid var(--hair);border-radius:8px;background:var(--card);font-size:12px;line-height:1.5}mark{background:var(--lav);color:var(--ink);border-radius:3px;padding:0 2px}.sec{margin:2px 0 0;font-size:14px;font-weight:800}
+label{font-size:12.5px;font-weight:700}select,textarea{width:100%;min-height:44px;font:15px 'Space Grotesk',sans-serif;border:1px solid var(--hair2);border-radius:10px;padding:10px 12px;background:var(--card);color:var(--ink)}
+dl{margin:0;display:grid;grid-template-columns:104px minmax(0,1fr);gap:6px 10px;font-size:13px}dt{color:var(--mu)}dd{margin:0;font-weight:600}
+</style>
+</helmet>
+<div class="r" style="--bg:#f4f3f7;--card:#ffffff;--raised:#f8f7fb;--ink:#18181b;--mu:#5f5a6b;--hair:#e7e5ee;--hair2:#d3d0dc;--vi:#7c3aed;--vt:#6d28d9;--lav:#f3effe;--lavE:#ddd2fb;--pos:#047857;--posBg:#ecfdf5;--posE:#a7f3d0;--neg:#b91c1c;--negBg:#fef2f2;--negE:#fecaca;--amT:#92400e;--amBg:#fffbeb;--amE:#fcd34d;--amD:#d97706;width:1760px;height:950px;overflow:hidden;padding:40px;display:flex;gap:40px;background:var(--raised)">
+
+<div id="p1" style="display:flex;flex-direction:column;gap:10px"><div><span class="cap">1 · Ask answer · source 1 opens 2</span><sc-if value="{{now1}}" hint-placeholder-val="{{ false }}"><span class="cap" style="color:var(--vt)"> · ▶ Now showing</span></sc-if></div>
+<div class="ph" style="{{ring1}}">
+<div class="top"><button type="button" class="ib" aria-label="Menu"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"></path></svg></button><b style="font-size:15px">Ask Eadwyn</b><button type="button" class="ib" aria-label="Open research context"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="16" rx="2"></rect><path d="M15 4v16"></path></svg></button></div>
+<div class="bd">
+<span class="eye">Answer · asked [date]</span>
+<h1 style="margin:0;font-size:17px;font-weight:800;line-height:1.3">Which funds in my shortlist returned capital in their last reported period?</h1>
+<div class="nt" role="status"><span class="ic" aria-hidden="true">!</span><div><b>A cited source was corrected on [date].</b> [1 of 3] conclusions relied on it. The answer as given is kept.</div></div>
+<p style="margin:0;font-size:14px;line-height:1.6">[Fund A] reported [$4.1m] <span class="cite">1</span>, [Fund B] [$1.2m] <span class="cite">2</span> and [Fund C] none <span class="cite">3</span>.</p>
+<h2 class="eye" style="margin-top:4px">Sources · 3</h2>
+<a href="#p2" class="row" style="border:1.5px solid var(--amD)" onClick="{{go2}}"><span style="display:flex;flex-direction:column;min-width:0"><b>1 · [Fund A] quarterly report</b><span class="mu" style="font-size:12px">Cited v2 · issued [date]</span></span><span class="tg af"><span aria-hidden="true">▲</span>Corrected</span></a>
+<a href="#" class="row"><span style="display:flex;flex-direction:column;min-width:0"><b>2 · [Fund B] report</b><span class="mu" style="font-size:12px">Cited v1 · [date]</span></span><span class="tg ok"><span aria-hidden="true">✓</span>Unchanged</span></a>
+<a href="#" class="row"><span style="display:flex;flex-direction:column;min-width:0"><b>3 · [Fund C] filing</b><span class="mu" style="font-size:12px">Cited v1 · [date]</span></span><span class="tg ok"><span aria-hidden="true">✓</span>Unchanged</span></a>
+<h2 class="eye" style="margin-top:4px">Conclusions · 3</h2>
+<ul class="rc" style="list-style:none;margin:0;padding:2px 12px;gap:0">
+<li class="li" style="padding:8px 0;border-bottom:1px solid var(--hair)"><span>[Fund A] returned more than [Fund B]</span><span class="tg af"><span aria-hidden="true">▲</span>Affected</span></li>
+<li class="li" style="padding:8px 0;border-bottom:1px solid var(--hair)"><span>[Fund B] returned capital</span><span class="tg ok"><span aria-hidden="true">✓</span>Intact</span></li>
+<li class="li" style="padding:8px 0"><span>[Fund C] made no distribution</span><span class="tg ok"><span aria-hidden="true">✓</span>Intact · independent</span></li>
+</ul>
+</div>
+<div class="ft"><button type="button" class="btn p">Ask again with the corrected source</button><a href="#p3" class="btn" onClick="{{go3}}">Open the saved report</a></div>
+</div></div>
+
+<div id="p2" style="display:flex;flex-direction:column;gap:10px"><div><span class="cap">2 · Citation 1 · issued and corrected, full-height sheet</span><sc-if value="{{now2}}" hint-placeholder-val="{{ false }}"><span class="cap" style="color:var(--vt)"> · ▶ Now showing</span></sc-if></div>
+<div class="ph" style="{{ring2}}"><section role="dialog" aria-modal="true" aria-labelledby="p2t" style="display:flex;flex-direction:column;height:100%;background:var(--card)">
+<div class="top" style="justify-content:flex-start"><button type="button" class="ib" aria-label="Close citation 1" onClick="{{go1}}">✕</button><h2 id="p2t" style="margin:0;font-size:15px;font-weight:800">Citation 1</h2></div>
+<div class="bd">
+<span class="eye">Cited [date] · prior-period amendment</span>
+<b style="font-size:15px">[Fund A] quarterly report, [period]</b>
+<dl><dt>Cited</dt><dd>v2 · issued [date]</dd><dt>Current</dt><dd>v3 · corrected [date]</dd><dt>Rights for Ask</dt><dd><span class="tg ok"><span aria-hidden="true">✓</span>Allowed</span></dd></dl>
+<div class="rc" style="border-color:var(--hair2)"><span class="eye">Issued · v2 · [date]</span><span class="mu" style="font-size:12px">Distributions in the period</span><b class="mo" style="font-size:20px">[$4.1m]</b><blockquote class="pass">…[distributions in the period were <mark>$4.1m</mark>]…</blockquote><span class="mu" style="font-size:12px">What the answer relied on</span></div>
+<div class="rc" style="border:1.5px solid var(--amD);background:var(--amBg)"><span class="eye" style="color:var(--amT)">Corrected · v3 · [date]</span><span class="mu" style="font-size:12px">Distributions in the period</span><b class="mo" style="font-size:20px">[$0.9m]</b><blockquote class="pass">…[restated: distributions in the period were <mark>$0.9m</mark>]…</blockquote><span style="font-size:12px;color:var(--amT)">Used in the live directory</span></div>
+<span class="mu" style="font-size:12.5px">The issued version stays readable with its date. The live Funds directory shows the latest reviewed version.</span>
+<span style="font-size:12.5px"><b>Changed by this correction:</b> [1 of 3] conclusions in this answer · 1 saved shortlist · 1 issued report.</span>
+</div>
+<div class="ft"><button type="button" class="btn" onClick="{{go4c}}">Request review of this correction</button><button type="button" class="btn p">Ask again with the corrected source</button></div>
+</section></div></div>
+
+<div id="p3" style="display:flex;flex-direction:column;gap:10px"><div><span class="cap">3 · Saved report · Request review opens 4</span><sc-if value="{{now3}}" hint-placeholder-val="{{ false }}"><span class="cap" style="color:var(--vt)"> · ▶ Now showing</span></sc-if></div>
+<div class="ph" style="{{ring3}}">
+<div class="top"><button type="button" class="ib" aria-label="Back to the answer" onClick="{{go1}}">‹</button><b style="font-size:15px">Saved report</b><span aria-hidden="true" style="width:44px"></span></div>
+<div class="bd" style="gap:8px">
+<span class="eye">Issued version r1 · [date] · to [Investor A]</span>
+<h1 style="margin:0;font-size:19px;font-weight:800;letter-spacing:-.01em">[Shortlist review report]</h1>
+<div class="nt" role="status"><span class="ic" aria-hidden="true">!</span><div><b>1 correction and 1 withdrawal since issue.</b> Nothing issued was rewritten.</div></div>
+<div style="display:flex;flex-direction:column;gap:3px"><button type="button" class="btn" aria-disabled="true" aria-describedby="p3dl"><span aria-hidden="true">⊘</span>Download issued version</button><span id="p3dl" class="mu" style="font-size:12px">Not served: the cached export quoted the withdrawn passage.</span></div>
+<h2 class="sec">2. Capital returned</h2>
+<p style="margin:0;font-size:13.5px">[Fund A] distributed [$4.1m] <span class="cite">1 · corrected</span>, ahead of [Fund B] at [$1.2m] <span class="cite">2</span>.</p>
+<a id="p3c1" href="#p2" class="rc" style="border:1.5px solid var(--amD);background:var(--amBg);color:var(--ink);text-decoration:none" onClick="{{go2}}"><b style="color:var(--amT)">Correction beside citation 1 · [date]</b><span class="mo" style="font-size:12.5px">Issued v2 [$4.1m] → corrected v3 [$0.9m]</span><span class="li"><span>“Ahead of [Fund B]” no longer holds.</span><span class="tg af"><span aria-hidden="true">▲</span>Affected</span></span></a>
+<h2 class="sec">3. Team history</h2>
+<p style="margin:0;font-size:13.5px">The team’s earlier fund is in a third-party profile <span class="cite">4 · withheld</span>.</p>
+<div id="p3c4" class="rc" role="note" style="border:1px solid var(--ink);background:var(--raised)"><b><span aria-hidden="true">⊘ </span>Passage withheld</b><span style="font-size:12.5px">The source was withdrawn on [date]. Its text, snippets, export and file link are no longer served.</span><span class="mu mo" style="font-size:11px">Receipt · [S-0000] · withdrawn [date]</span></div>
+<h2 class="sec">4. Market</h2>
+<p style="margin:0;font-size:13.5px">Fund sizes came from a directory snapshot <span class="cite">5</span>.</p>
+<div id="p3c5" class="rc" style="border:1.5px dotted var(--hair2);background:transparent"><span class="tg nr" style="align-self:flex-start"><span aria-hidden="true">—</span>No version recorded</span><span class="mu" style="font-size:12.5px">Saved before versions were kept; readable as cited.</span></div>
+</div>
+<div class="ft"><a href="#p4" class="btn p" onClick="{{go4}}">Request review of the withheld passage</a></div>
+</div></div>
+
+<div id="p4" style="display:flex;flex-direction:column;gap:10px"><div><span class="cap">4 · Request review · hidden text is never shown</span><sc-if value="{{now4}}" hint-placeholder-val="{{ false }}"><span class="cap" style="color:var(--vt)"> · ▶ Now showing</span></sc-if></div>
+<div class="ph" style="{{ring4}}">
+<div class="top"><button type="button" class="ib" aria-label="Back to the report" onClick="{{go3}}">‹</button><b style="font-size:15px">Request review</b><span aria-hidden="true" style="width:44px"></span></div>
+<form class="bd">
+<sc-if value="{{isWd}}" hint-placeholder-val="{{ true }}">
+<div class="rc" role="note" style="border:1px solid var(--ink);background:var(--raised)"><b><span aria-hidden="true">⊘ </span>Passage withheld</b><span style="font-size:12.5px">The source was withdrawn on [date]. You won’t see its text, and the reviewer won’t send it to you.</span><span class="mu mo" style="font-size:11px">Receipt · [S-0000] · withdrawn [date]</span></div>
+<label for="w">What should be reviewed?</label>
+<select id="w"><option>The withdrawal of citation 4</option><option>The correction to citation 1</option></select>
+</sc-if>
+<sc-if value="{{isCorr}}" hint-placeholder-val="{{ false }}">
+<div class="rc" role="note" style="border:1.5px solid var(--amD);background:var(--amBg)"><b style="color:var(--amT)"><span aria-hidden="true">▲ </span>Correction to citation 1 · prior-period amendment · [date]</b><span class="mo" style="font-size:12.5px">Issued v2 [$4.1m] → corrected v3 [$0.9m]</span><span class="mu" style="font-size:12.5px">The issued version stays readable beside the correction.</span></div>
+<label for="wc">What should be reviewed?</label>
+<select id="wc"><option>The correction to citation 1</option><option>The withdrawal of citation 4</option></select>
+</sc-if>
+<label for="n">Note for the reviewer</label>
+<textarea id="n" rows="4" placeholder="[Why this matters to your decision]"></textarea>
+<span class="mu" style="font-size:12.5px">Send stays pinned above the keyboard while you type.</span>
+<sc-if value="{{isWd}}" hint-placeholder-val="{{ true }}"><section class="rc" aria-labelledby="sc" style="gap:6px"><h2 id="sc" class="eye">This request covers</h2><dl><dt>Report</dt><dd>[Shortlist review report] · r1</dd><dt>Passage</dt><dd>Section 3 · citation 4</dd><dt>Receipt</dt><dd class="mo" style="font-size:12px">[S-0000] · withdrawn [date]</dd><dt>Sent with it</dt><dd>Your note and the source reference, never the withheld text</dd></dl></section></sc-if>
+<sc-if value="{{isCorr}}" hint-placeholder-val="{{ false }}"><section class="rc" aria-labelledby="scc" style="gap:6px"><h2 id="scc" class="eye">This request covers</h2><dl><dt>Report</dt><dd>[Shortlist review report] · r1</dd><dt>Citation</dt><dd>Citation 1 · v2 issued → v3 corrected</dd><dt>Sent with it</dt><dd>Your note and the source reference</dd></dl></section></sc-if>
+<sc-if value="{{isWd}}" hint-placeholder-val="{{ true }}"><span class="mu" style="font-size:12px">[Receipt is kept with the request]</span></sc-if>
+<section class="rc" aria-labelledby="nx" style="gap:6px"><h2 id="nx" class="eye">After you send</h2><span style="font-size:12.5px">A reviewer sees your note and the source reference. Who else is told is D10398 question 4, still open.</span><span style="font-family:'Roboto Mono',monospace;font-size:10.5px;font-weight:700;color:var(--vt);border:1.5px dashed var(--vi);border-radius:6px;padding:1px 6px;align-self:flex-start">◇ #10614 · review request record</span></section>
+</form>
+<div class="ft"><button type="button" class="btn p">Send request</button></div>
+</div></div>
+
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1760,"height":950}}'>
+class Component extends DCLogic {
+renderVals() {
+const cur = (this.state && this.state.cur) || 1;
+const ring = 'outline:3px solid #7c3aed;outline-offset:6px';
+const v = {};
+const via = (this.state && this.state.via) || 'wd';
+[1, 2, 3, 4].forEach((n) => {
+v['go' + n] = () => this.setState(n === 4 ? { cur: 4, via: 'wd' } : { cur: n });
+v['now' + n] = cur === n;
+v['ring' + n] = cur === n ? ring : '';
+});
+v.go4c = () => this.setState({ cur: 4, via: 'corr' });
+v.isCorr = via === 'corr';
+v.isWd = via !== 'corr';
+return v;
+}
+}
+</script>
+</body>
+</html>

@@ -34,13 +34,18 @@
  * functions, never at module load, so a Directory that imports it later is
  * safe in either load order.
  *
- * Not wired into a route here: the public directory route still passes only
- * `env` and `query` to `listDirectory`. Every SQL fragment is a literal of
- * this file or researchCompanyRead.ts; request values are bound.
+ * D7844 wires it into `listDirectory` and adds three reads over the same
+ * visible organisations: the recorded, sourced 'manages' pairs by fund row
+ * (`managedPairs`, a manager's statement answering for its vehicles), the
+ * organisation-name clause of `q` (`orgNameCondition`) and the manager's
+ * vehicle list (`managedVehicleUids`). Every SQL fragment is a literal of
+ * this file, researchCompanyRead.ts or researchFundDirectory.ts; request
+ * values are bound.
  */
 import type { Env } from '../types';
 import { REACHABLE_COMPANIES } from './researchCompanyRead';
 import { ORGANIZATION_ROLES, type Role } from './researchOrganizations';
+import { SERVED_FUNDS } from './researchFundDirectory';
 
 export type OrgType = Role | 'none';
 
@@ -162,4 +167,73 @@ export async function orgTypeRead(env: Env, viewer: OrgViewer | null | undefined
   const facet = await orgTypeFacet(env, viewer, selection);
   if (facet.status !== 'ok' && orgType != null) throw new OrgStoreUnavailableError();
   return { org_type: orgType, facet, condition: orgType != null ? orgTypeCondition(viewer, orgType) : null };
+}
+
+// ---------------------------------------------------------------------------
+// D7844 (#7844): relationships, names and the store probe.
+// ---------------------------------------------------------------------------
+
+/**
+ * Whether the organisation store can be read for this viewer: the role,
+ * link, organisation and relationship tables, and for an admitted viewer the
+ * company rows its visibility reads. A missing store is not an empty one, so
+ * the caller answers as it did before the store existed, and refuses
+ * `org_type` (D9758).
+ */
+export async function orgStoreReadable(env: Env, viewer: OrgViewer | null | undefined): Promise<boolean> {
+  const admitted = admits(viewer);
+  try {
+    await env.DB.prepare(
+      `SELECT (SELECT COUNT(*) FROM ${rowRoles(admitted)} WHERE 0) AS roles,
+              (SELECT COUNT(*) FROM research_organization_relationships WHERE 0) AS relationships`,
+    ).first();
+    return true;
+  } catch (e) {
+    console.warn('[researchFundOrgRole] organisations unreadable:', (e as Error)?.name || 'error');
+    return false;
+  }
+}
+
+/**
+ * `(vehicle_uid, manager_uid)`: a served manager row and a served vehicle row
+ * whose organisations, both visible to the viewer through confirmed fund
+ * links, are joined by a 'manages' relationship that is recorded (not
+ * withdrawn) and sourced (a link and where in it). The subject manages the
+ * object. One hop only: a vehicle's own manager, never a manager's manager.
+ * The literal a caller hands to researchFundMandate.ts's manager clause.
+ */
+export function managedPairs(viewer: OrgViewer | null | undefined): string {
+  const admitted = admits(viewer);
+  return `(SELECT DISTINCT vr.fund_uid AS vehicle_uid, mr.fund_uid AS manager_uid
+    FROM research_organization_relationships rel
+    JOIN ${rowOrgs(admitted)} mr ON mr.org_id = rel.subject_organization_id
+    JOIN ${rowOrgs(admitted)} vr ON vr.org_id = rel.object_organization_id
+   WHERE rel.relation = 'manages' AND rel.state = 'recorded'
+     AND rel.source_url LIKE 'https://%' AND TRIM(rel.source_locator) <> ''
+     AND mr.fund_uid <> vr.fund_uid
+     AND mr.fund_uid IN (SELECT uid FROM ${SERVED_FUNDS})
+     AND vr.fund_uid IN (SELECT uid FROM ${SERVED_FUNDS}))`;
+}
+
+/** `q` over the names of the organisations the viewer may see, by row (`needle`: the caller's escaped LIKE pattern). */
+export function orgNameCondition(viewer: OrgViewer | null | undefined, needle: string) {
+  const admitted = admits(viewer);
+  return {
+    sql: `uid IN (SELECT ro.fund_uid FROM ${rowOrgs(admitted)} ro JOIN research_organizations o ON o.id = ro.org_id
+                   WHERE o.name LIKE ? ESCAPE '\\')`,
+    binds: [needle] as unknown[],
+  };
+}
+
+/**
+ * The served rows of the vehicles the row's managers manage: its own
+ * vehicles when the row is a manager's, and its manager's vehicles (itself
+ * among them) when the row is a vehicle's. Read through `managedPairs`, so a
+ * manager that shares another's name shares nothing with it. Binds the row's
+ * uid twice.
+ */
+export function managedVehicleUids(viewer: OrgViewer | null | undefined): string {
+  const pairs = managedPairs(viewer);
+  return `SELECT p.vehicle_uid FROM ${pairs} p
+    WHERE p.manager_uid = ? OR p.manager_uid IN (SELECT q.manager_uid FROM ${pairs} q WHERE q.vehicle_uid = ?)`;
 }

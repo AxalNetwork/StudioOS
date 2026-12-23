@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Inbox · review cases · dark</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:var(--vt)}a:hover{color:var(--ink)}
+.r{font-family:'Space Grotesk',system-ui,sans-serif;color:var(--ink);background:var(--bg);font-size:13px;line-height:1.45;box-sizing:border-box}
+.mo{font-family:'Roboto Mono',monospace;font-variant-numeric:tabular-nums}
+.eye{font-family:'Roboto Mono',monospace;font-size:10.5px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--mu)}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:32px;padding:0 13px;border-radius:9px;border:1px solid var(--hair2);background:var(--card);color:var(--ink);font:700 12.5px 'Space Grotesk',sans-serif;text-decoration:none;cursor:pointer;white-space:nowrap;box-sizing:border-box}
+.btn.p{background:var(--btnp);border-color:var(--btnp);color:var(--btnpt)}.btn[aria-disabled="true"],.btn.p[aria-disabled="true"]{background:var(--raised);border:1px dashed var(--hair2);color:var(--mu);cursor:not-allowed}
+.tg{display:inline-flex;align-items:center;gap:4px;padding:1px 7px;border-radius:999px;font-size:11px;font-weight:700;border:1px solid;white-space:nowrap}
+.tg.ok{color:var(--pos);background:var(--posBg);border-color:var(--posE)}.tg.no{color:var(--mu);background:transparent;border:1px dashed #6b7280;font-style:italic}.tg.am{color:var(--amT);background:var(--amBg);border-color:var(--amE)}.tg.bad{color:var(--neg);background:var(--negBg);border-color:var(--negE)}.tg.vi{color:var(--vt);background:var(--lav);border-color:var(--lavE)}
+.nt{display:flex;gap:10px;align-items:flex-start;padding:11px 13px;border-radius:10px;font-size:12.5px;border:1px solid var(--hair);background:var(--raised)}
+.nt .ic{width:20px;height:20px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-weight:800;font-size:11px;flex:none;border:1.5px solid currentColor}
+.nt.am{background:var(--amBg);border-color:var(--amE);color:var(--amT)}.nt.rd{background:var(--negBg);border-color:var(--negE);color:var(--neg)}.nt.gr{background:var(--posBg);border-color:var(--posE);color:var(--pos)}
+.mk{font-family:'Roboto Mono',monospace;font-size:10.5px;font-weight:700;color:var(--vt);border:1.5px dashed var(--vi);border-radius:6px;padding:1px 6px;white-space:nowrap}
+.q{font-family:'Roboto Mono',monospace;font-size:10.5px;font-weight:700;color:var(--amT);background:var(--amBg);border:1.5px solid var(--amD);border-radius:6px;padding:1px 6px;white-space:nowrap}
+.nav a{display:flex;align-items:center;height:34px;padding:0 10px;border-radius:9px;color:var(--ink);text-decoration:none;font-weight:600}.nav a[aria-current]{background:var(--lav);color:var(--vt);font-weight:800}
+.card{background:var(--card);border:1px solid var(--hair);border-radius:12px}.mu{color:var(--mu)}.na{color:var(--mu);font-style:italic}
+.row{display:grid;grid-template-columns:minmax(0,1fr) 140px 150px 150px 240px 80px;gap:12px;align-items:center;padding:11px 16px;border-top:1px solid var(--hair)}
+.hd{font-size:11px;font-weight:700;color:var(--mu);background:var(--raised);padding:8px 16px}
+</style>
+</helmet>
+<div class="r" style="--bg:#0b1220;--card:#111827;--raised:#1f2937;--ink:#e5e7eb;--mu:#9ca3af;--hair:#374151;--hair2:#4b5563;--vi:#a78bfa;--vt:#c4b5fd;--lav:rgba(167,139,250,.14);--lavE:rgba(167,139,250,.4);--pos:#34d399;--posBg:rgba(52,211,153,.1);--posE:rgba(52,211,153,.4);--neg:#f87171;--negBg:rgba(248,113,113,.1);--negE:rgba(248,113,113,.45);--amT:#fcd34d;--amBg:rgba(245,158,11,.1);--amE:rgba(245,158,11,.45);--amD:#f59e0b;--skel:#1f2937;--btnp:#a78bfa;--btnpt:#0b1220;width:1440px;height:860px;overflow:hidden;display:grid;grid-template-columns:196px minmax(0,1fr) 44px">
+<aside style="background:var(--card);border-right:1px solid var(--hair);padding:16px 12px;display:flex;flex-direction:column;gap:10px">
+<div style="display:flex;align-items:center;gap:8px;font-weight:800;font-size:14px;padding:0 6px"><span aria-hidden="true" style="width:20px;height:20px;border-radius:6px;background:#a78bfa"></span>StudioOS</div>
+<nav class="nav" aria-label="Workspace" style="display:flex;flex-direction:column;gap:2px;padding-top:6px"><a href="#">Studio</a><a href="#">Spin-Out Lab</a><a href="#">Validate</a><a href="#">Build</a><a href="#">Raise</a><a href="#">Grow</a><a href="#">Network</a><a href="#">Research</a></nav>
+</aside>
+<div style="display:flex;flex-direction:column;min-width:0">
+<div style="height:52px;flex:none;display:flex;align-items:center;justify-content:space-between;padding:0 30px;background:var(--card);border-bottom:1px solid var(--hair)">
+<div style="width:280px;height:32px;border:1px solid var(--hair2);border-radius:8px;display:flex;align-items:center;gap:8px;padding:0 10px;color:var(--mu);box-sizing:border-box"><span aria-hidden="true">⌕</span>Search StudioOS</div>
+<div style="display:flex;align-items:center;gap:12px"><a href="#" class="btn" aria-label="Notifications, 4 unread" style="min-width:32px;padding:0 9px"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg><span class="mo" style="font-size:11px">4</span></a><span role="img" aria-label="Account: [Reviewer A]" style="width:30px;height:30px;border-radius:50%;background:var(--lav);color:var(--vt);display:inline-flex;align-items:center;justify-content:center;font-weight:800;font-size:11px">RA</span></div>
+</div>
+<main style="padding:22px 30px;display:flex;flex-direction:column;gap:14px;min-width:0">
+<div style="display:flex;justify-content:space-between;align-items:flex-end;gap:20px">
+<div style="display:flex;flex-direction:column;gap:4px"><h1 style="margin:0;font-size:24px;font-weight:800;letter-spacing:-.02em">Inbox</h1><p class="mu" style="margin:0;font-size:13px">Cases waiting on you, [Reviewer A], and your decisions still taking effect. Grouped by venture, then by when they are due. Times are in your timezone, [UTC+1].</p></div>
+<nav aria-label="Inbox views" style="display:flex;gap:6px"><a href="#" class="btn" aria-current="page" style="background:var(--lav);border-color:var(--lavE);color:var(--vt)">Waiting on me · 4</a><a href="#" class="btn">Assigned to others</a><a href="#" class="btn">All notifications</a></nav>
+</div>
+<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span class="eye">Show</span><button type="button" class="btn" aria-pressed="true" style="background:var(--lav);border-color:var(--lavE);color:var(--vt)">All ventures</button><button type="button" class="btn" aria-pressed="false">Overdue only</button><button type="button" class="btn" aria-pressed="false">Shortlist reviews</button><button type="button" class="btn" aria-pressed="false">Diligence requests</button><span class="mk" style="margin-left:auto">◇ #10633 · inbox item: target, revision, due, waiting party, correlation ID</span></div>
+
+<section class="card" aria-labelledby="g1" style="overflow:hidden">
+<header style="padding:12px 16px;display:flex;justify-content:space-between;align-items:center"><h2 id="g1" style="margin:0;font-size:14px;font-weight:800">[Venture A] <span class="tg bad" style="margin-left:6px"><span aria-hidden="true">!</span>Overdue · 1</span> <span class="tg am"><span aria-hidden="true">◷</span>Due today · 1</span></h2><span class="mo mu" style="font-size:11px">2 cases</span></header>
+<div class="row hd" role="presentation"><span>Case</span><span>Due</span><span>Waiting on</span><span>Evidence</span><span>Delivered · Read · Decided · Effect</span><span></span></div>
+<div class="row"><div style="min-width:0"><b>Shortlist review · [Investor shortlist, round A]</b><div class="mu" style="font-size:12px">Accept, return or reassign the shortlist [Founder A] sent for review.</div></div><div><span class="tg bad"><span aria-hidden="true">!</span>Overdue 1 d</span><div class="mo mu" style="font-size:11px">Due [date] [17:00]</div></div><div>You<div class="mu" style="font-size:11.5px">then [Founder A]</div></div><div><span class="mo">r4</span> <span class="tg vi"><span aria-hidden="true">Δ</span>Changed since sent</span><div class="mu" style="font-size:11.5px">Sent at r3</div></div><div style="display:flex;gap:4px;flex-wrap:wrap"><span class="tg ok">✓ Delivered</span><span class="tg ok">✓ Read</span><span class="tg no">○ Not decided</span><span class="tg no">○ No effect yet</span></div><a href="NRD-06-D2.dc.html" class="btn p">Open</a></div>
+<div class="row"><div style="min-width:0"><b>Diligence request · [Data room item: customer contracts]</b><div class="mu" style="font-size:12px">[Investor A] asked for proof. Decide whether it can be shared, return it, or reassign.</div></div><div><span class="tg am"><span aria-hidden="true">◷</span>Today</span><div class="mo mu" style="font-size:11px">Due [date] [18:00]</div></div><div>You<div class="mu" style="font-size:11.5px">then [Investor A]</div></div><div><span class="mo">r2</span><div class="mu" style="font-size:11.5px">Unchanged since sent</div></div><div style="display:flex;gap:4px;flex-wrap:wrap"><span class="tg ok">✓ Delivered</span><span class="tg no">○ Not read</span><span class="tg no">○ Not decided</span><span class="tg no">○ No effect yet</span></div><a href="#" aria-label="Open [Customer contracts], its own case" class="btn">Open</a></div>
+</section>
+
+<section class="card" aria-labelledby="g2" style="overflow:hidden">
+<header style="padding:12px 16px;display:flex;justify-content:space-between;align-items:center"><h2 id="g2" style="margin:0;font-size:14px;font-weight:800">[Venture B] <span class="tg vi" style="margin-left:6px"><span aria-hidden="true">↦</span>Due this week · 2</span></h2><span class="mo mu" style="font-size:11px">2 cases</span></header>
+<div class="row"><div style="min-width:0"><b>Shortlist review · [Advisor shortlist]</b><div class="mu" style="font-size:12px">From a meeting follow-up on [date]. Opens the case, not the meeting.</div></div><div><span class="mo">[Fri] [12:00]</span></div><div>[Founder B]<div class="mu" style="font-size:11.5px">you returned it [date]</div></div><div><span class="mo">r1</span></div><div style="display:flex;gap:4px;flex-wrap:wrap"><span class="tg ok">✓ Delivered</span><span class="tg ok">✓ Read</span><span class="tg ok">✓ Decided · Return</span><span class="tg am">◐ Effect pending</span></div><a href="NRD-06-D3.dc.html" class="btn">Open</a></div>
+<div class="row"><div style="min-width:0"><b>Diligence request · [Cap table export]</b><div class="mu" style="font-size:12px">Delivery failed, so you may not have seen it. The case has not moved; only a decision moves it.</div></div><div><span class="mo">[Sat] [09:00]</span></div><div>You<div class="mu" style="font-size:11.5px">then [Investor B]</div></div><div><span class="mo">r1</span></div><div style="display:flex;gap:4px;flex-wrap:wrap"><span class="tg bad">! Delivery failed</span><span class="tg no">○ Not read</span><span class="tg no">○ Not decided</span><span class="tg no">○ No effect yet</span></div><a href="#" aria-label="Open [Cap table export], its own case" class="btn">Open</a></div>
+</section>
+
+<div class="nt" style="font-size:12px"><span class="ic" aria-hidden="true">i</span><div>Reminders: one per case per window, outside your quiet hours ([22:00 to 08:00]). Next reminder for the overdue shortlist: [tomorrow 08:00]. <span class="mk">◇ idempotent queued reminder · correlation ID</span></div></div>
+<p class="mu" style="margin:0;font-size:12px">Dark theme of NRD-01 (<a href="Main.dc.html">light</a>). The bell and the notifications list stay as on N1 to N8. This view adds due time, waiting party and evidence revision. Delivered, read, decided and effect show apart; assigned is the Waiting on column. Each diligence request opens its own case, in the same layout as NRD-02.</p>
+</main>
+</div>
+<aside aria-label="Eadwyn" style="background:var(--card);border-left:1px solid var(--hair);display:flex;flex-direction:column;align-items:center;gap:14px;padding-top:12px"><button type="button" aria-label="Expand Eadwyn" aria-expanded="false" style="width:28px;height:28px;border-radius:8px;border:0;background:#a78bfa;color:#0b1220;font:800 13px 'Space Grotesk',sans-serif">E</button><span class="mo mu" aria-hidden="true" style="writing-mode:vertical-rl;font-size:10.5px;letter-spacing:.1em;text-transform:uppercase">Ask</span></aside>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":860}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

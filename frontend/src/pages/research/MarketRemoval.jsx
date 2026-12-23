@@ -40,11 +40,11 @@ const WARN = (
   </svg>
 );
 
-const BTN = 'inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-lg border px-3.5 text-[13px] font-semibold '
+const BTN = 'inline-flex min-h-[40px] max-lg:min-h-[44px] items-center justify-center gap-1.5 rounded-lg border px-3.5 text-[13px] font-semibold '
   + 'focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-600 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-gray-900 disabled:cursor-not-allowed';
 const CANCEL = `${BTN} border-gray-300 bg-white text-gray-900 hover:bg-gray-50 dark:border-gray-600 dark:bg-gray-900 dark:text-gray-100 dark:hover:bg-gray-800 disabled:opacity-60`;
 const DANGER = `${BTN} border-red-700 bg-red-700 text-white hover:bg-red-800 dark:border-red-600 dark:bg-red-600 dark:hover:bg-red-700 disabled:opacity-75`;
-const SMALL = 'inline-flex min-h-[34px] items-center rounded-lg border px-3 text-[12.5px] font-semibold '
+const SMALL = 'inline-flex min-h-[34px] max-lg:min-h-[44px] items-center rounded-lg border px-3 text-[12.5px] font-semibold '
   + 'focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-600 dark:focus-visible:ring-offset-gray-900';
 
 /**
@@ -120,7 +120,7 @@ export function OverflowMenu({ label, items, testid, buttonRef, align = 'end', d
         data-testid={testid}
         disabled={disabled}
         onClick={toggle}
-        className={`inline-flex h-11 w-11 items-center justify-center rounded-lg border text-[16px] font-bold leading-none sm:h-9 sm:w-9 ${open
+        className={`inline-flex h-11 w-11 items-center justify-center rounded-lg border text-[16px] font-bold leading-none lg:h-9 lg:w-9 ${open
           ? 'border-violet-300 bg-violet-50 text-violet-800 dark:border-violet-700 dark:bg-violet-950/50 dark:text-violet-200'
           : 'border-transparent text-gray-600 hover:border-gray-200 hover:bg-gray-50 dark:text-gray-300 dark:hover:border-gray-700 dark:hover:bg-gray-800'} focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-600 disabled:opacity-50`}
       >
@@ -148,7 +148,7 @@ export function OverflowMenu({ label, items, testid, buttonRef, align = 'end', d
               disabled={item.disabled}
               data-testid={item.testid}
               onClick={() => { close(!item.keepsFocus); item.onSelect?.(button.current); }}
-              className={`flex min-h-[40px] w-full items-center gap-2 rounded-lg px-3 text-left text-[13px] font-semibold focus:outline-none disabled:opacity-50 ${item.danger
+              className={`flex min-h-[40px] w-full items-center gap-2 rounded-lg px-3 text-left max-lg:min-h-[44px] text-[13px] font-semibold focus:outline-none disabled:opacity-50 ${item.danger
                 ? 'text-red-700 hover:bg-red-50 focus:bg-red-50 dark:text-red-400 dark:hover:bg-red-950/40 dark:focus:bg-red-950/40'
                 : 'text-gray-900 hover:bg-gray-50 focus:bg-gray-100 dark:text-gray-100 dark:hover:bg-gray-800 dark:focus:bg-gray-800'}`}
             >

@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Region changed since you opened it</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#6d28d9}a:hover{color:#4c1d95}
+</style>
+</helmet>
+<div class="r" style="width:1440px;height:840px;{{ vars }}">
+<dc-import name="Main" dark="{{ dark }}" picker="{{ no }}" hint-size="1440px,840px"></dc-import>
+<div class="dim"></div>
+<aside class="drw" role="dialog" aria-modal="true" aria-labelledby="cfh" style="width:640px">
+<div style="padding:16px 22px 14px;border-bottom:1px solid var(--hair);display:flex;flex-direction:column;gap:6px">
+<div style="display:flex;justify-content:space-between;align-items:center"><span class="eye">Consequential action · named region</span><a class="ib" href="{{ L.main }}" aria-label="Close and discard my change"><svg aria-hidden="true" width="14" height="14" viewBox="0 0 14 14"><path d="M3 3l8 8M11 3l-8 8" stroke="currentColor" stroke-width="2"></path></svg></a></div>
+<h2 id="cfh" style="font-size:21px;font-weight:800;letter-spacing:-.02em">Edit <span class="mo">[US-NYC]</span> [New York City]</h2>
+</div>
+<div style="padding:16px 22px;display:flex;flex-direction:column;gap:14px;flex:1;min-height:0">
+<sc-if value="{{ live }}" hint-placeholder-val="{{ true }}"><div class="nt am fv" role="alert" tabindex="-1"><span class="ic" aria-hidden="true">!</span><div style="display:flex;flex-direction:column;gap:4px"><span style="display:flex;gap:8px;align-items:center"><b>Nothing was saved</b><span class="tg cf"><span aria-hidden="true">▲</span>Changed since you opened it</span><span class="mo mu" style="font-size:11px">409 region_stale</span></span><span>This region changed since you opened it, so nothing was saved. Review the current record, then reapply your change.</span></div></div></sc-if>
+<sc-if value="{{ retired }}" hint-placeholder-val="{{ false }}"><div class="nt rd fv" role="alert" tabindex="-1"><span class="ic" aria-hidden="true">⊘</span><div style="display:flex;flex-direction:column;gap:4px"><span style="display:flex;gap:8px;align-items:center"><b>This region is now retired, so it cannot be changed.</b><span class="tg rt"><span aria-hidden="true">⊘</span>Retired</span></span><span>Reapply is not offered. Discard your change; your reason is not sent.</span></div></div><p style="font-size:12.5px;display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span>Nothing was saved. This region changed since you opened it.</span><span class="mo mu" style="font-size:11px">409 region_stale</span></p></sc-if>
+<table class="tbl"><caption class="sr">Your change set against the region as it is recorded now</caption>
+<thead><tr><th scope="col" style="width:96px">Field</th><th scope="col">When you opened it</th><th scope="col">Your change</th><th scope="col">Recorded now</th></tr></thead>
+<tbody><sc-for list="{{ rows }}" as="f" hint-placeholder-count="5"><tr><th scope="row" style="text-align:left;font-weight:700;padding:9px 8px;border-bottom:1px solid var(--hair);font-size:12.5px">{{ f.field }}</th><td>{{ f.read }}</td><td><sc-if value="{{ f.mine }}" hint-placeholder-val="{{ true }}"><b>{{ f.mine }}</b></sc-if><sc-if value="{{ f.nomine }}" hint-placeholder-val="{{ false }}"><span class="mu">No change</span></sc-if></td><td><span style="display:flex;flex-direction:column;gap:3px;align-items:flex-start"><span style="font-weight:600">{{ f.now }}</span><sc-if value="{{ f.moved }}" hint-placeholder-val="{{ false }}"><span class="tg cf"><span aria-hidden="true">▲</span>Changed</span></sc-if></span></td></tr></sc-for></tbody></table>
+<dl class="kv"><dt>Recorded by</dt><dd>[Sample admin B] · <span class="mo">[21 Oct 2026]</span> <span class="mu" style="font-weight:500">· the region read does not say who made the newer change</span></dd><dt>Your reason</dt><dd>[Match the name used in the Pacific metro proposal] <span class="mu" style="font-weight:500">· kept</span></dd></dl>
+<sc-if value="{{ live }}" hint-placeholder-val="{{ true }}"><p class="hint" style="font-size:12.5px">Reapply sends your name, <b style="color:var(--ink)">[New York City metro]</b>, against the record as it is now, with its new version. Nothing is sent until you press it.</p></sc-if>
+</div>
+<div style="padding:14px 22px 16px;border-top:1px solid var(--hair);display:flex;justify-content:flex-end;gap:8px">
+<sc-if value="{{ live }}" hint-placeholder-val="{{ true }}"><a class="btn" href="{{ L.main }}">Discard my change</a><a class="btn p" href="{{ L.out }}">Reapply my change</a></sc-if>
+<sc-if value="{{ retired }}" hint-placeholder-val="{{ false }}"><a class="btn p" href="{{ L.main }}">Discard my change</a></sc-if>
+</div>
+</aside>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"dark":{"editor":"boolean","default":false},"retired":{"editor":"boolean","default":false},"$preview":{"width":1440,"height":840}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const dk = !!this.props.dark;
+    const rt = !!this.props.retired;
+    const P = dk
+      ? { bg: '#0b1220', card: '#111827', raised: '#162033', ink: '#e5e7eb', mu: '#a3a9b8', hair: '#243049', hair2: '#33405c', line: '#6b7690', vi: '#a78bfa', vt: '#c4b5fd', lav: '#1e1b3a', lavE: '#4c3f8f', pos: '#6ee7b7', posBg: '#0f2a22', posE: '#1f5a46', neg: '#fca5a5', negBg: '#2a1215', negE: '#6b2a2f', amT: '#fcd34d', amBg: '#2a2110', amE: '#7a5b14', amD: '#f59e0b', dim: 'rgba(0,0,0,.6)', pri: '#a78bfa', onpri: '#0b1220', dng: '#b91c1c', wb: '#000000', onwb: '#e5e7eb', skel: '#243049' }
+      : { bg: '#f4f3f7', card: '#ffffff', raised: '#f8f7fb', ink: '#18181b', mu: '#5f5a6b', hair: '#e7e5ee', hair2: '#d3d0dc', line: '#8a8498', vi: '#7c3aed', vt: '#6d28d9', lav: '#f3effe', lavE: '#ddd2fb', pos: '#047857', posBg: '#ecfdf5', posE: '#a7f3d0', neg: '#b91c1c', negBg: '#fef2f2', negE: '#fecaca', amT: '#92400e', amBg: '#fffbeb', amE: '#fcd34d', amD: '#d97706', dim: 'rgba(24,24,27,.42)', pri: '#7c3aed', onpri: '#ffffff', dng: '#b91c1c', wb: '#18181b', onwb: '#f4f3f7', skel: '#e7e5ee' };
+    const vars = Object.keys(P).map((k) => '--' + k + ':' + P[k]).join(';');
+    const s = dk ? 'Dark' : '';
+    const L = { main: 'Main' + s + '.dc.html', out: 'Outcomes' + s + '.dc.html' };
+    const R = rt
+      ? [['Name', '[New York City]', '[New York City metro]', '[New York City]', false], ['Kind', 'Metro', null, 'Metro', false], ['Countries', 'US', null, 'US', false], ['Parent', '[US-NY]', null, '[US-NY]', false], ['Retired', 'Not retired', null, 'Retired [18 Dec 2026]', true]]
+      : [['Name', '[New York City]', '[New York City metro]', '[NYC metro area]', true], ['Kind', 'Metro', null, 'Metro', false], ['Countries', 'US', null, 'US', false], ['Parent', '[US-NY]', null, '[US-NY]', false], ['Retired', 'Not retired', null, 'Not retired', false]];
+    const rows = R.map((r) => ({ field: r[0], read: r[1], mine: r[2], nomine: !r[2], now: r[3], moved: r[4] }));
+    return { vars, L, dark: dk, no: false, retired: rt, live: !rt, rows };
+  }
+}
+</script>
+</body>
+</html>

@@ -39,6 +39,7 @@ import { refuse } from '../util/refusal';
 import { INVITE_ROLE_REASON, PROSPECT_INVITE_GAP_HOURS, canInviteProspect, inviteCutoff, prospectInviteStates } from '../services/prospectInvites';
 import { CapitalAccessError, capitalInvestor, capitalMemberProjectIds, capitalOwner, capitalPage, capitalRequestPath, capitalStaff, capitalStudioSummary } from '../services/capRelAccess';
 import { normalizeEmail } from '../util/accountEmail';
+import { exponentOf, majorToMinor } from '../../../frontend/src/lib/money.js';
 
 const r = new Hono<{ Bindings: Env }>();
 function mapError(c: Context<{ Bindings: Env }>, error: unknown) {
@@ -556,7 +557,7 @@ function resolveProjectId(scope: 'all' | number[], pidRaw: string | undefined | 
 export async function createProspect(
   env: Env,
   projectId: number,
-  input: { name?: unknown; email?: unknown; firm?: unknown; amount?: unknown; stage?: unknown; notes?: unknown; commit_status?: unknown },
+  input: { name?: unknown; email?: unknown; firm?: unknown; amount?: unknown; stage?: unknown; notes?: unknown; commit_status?: unknown; check_minor?: number; currency?: string },
   auditUserId?: number,
 ): Promise<{ prospect: any } | 'duplicate' | 'invalid'> {
   const name = input.name ? String(input.name).trim().slice(0, 200) : null;
@@ -565,7 +566,14 @@ export async function createProspect(
   if (!name && !email) return 'invalid';
   const firm = input.firm ? String(input.firm).trim().slice(0, 200) : null;
   const notes = input.notes ? String(input.notes).slice(0, 4000) : null;
-  const amount = normAmount(input.amount);
+  // D10474 (#10474): an indicative check arrives as whole minor units with its currency (the Pipeline import).
+  // It is stored in the typed `amount_cents` and `currency` (migration 607), and `amount` keeps its major units in
+  // step for the readers of the old column. Every other caller sends `amount` and no currency, as before.
+  const checkExp = input.check_minor != null ? exponentOf(input.currency) : null;
+  if (input.check_minor != null && (checkExp == null || !Number.isSafeInteger(input.check_minor) || input.check_minor < 0)) return 'invalid';
+  const typedCurrency = input.currency != null ? (exponentOf(input.currency) != null ? String(input.currency) : null) : null;
+  if (input.currency != null && typedCurrency == null) return 'invalid';
+  const amount = checkExp != null ? Number(input.check_minor) / 10 ** checkExp : normAmount(input.amount);
   const stage = typeof input.stage === 'string' && RAISE_STAGES.includes(input.stage) ? input.stage : 'to_contact';
 
   if (email) {
@@ -575,18 +583,30 @@ export async function createProspect(
   }
 
   const uid = newUid();
-  const insert = env.DB.prepare(
-    `INSERT INTO raise_prospects (uid, project_id, contact_id, name, email, firm, stage, amount, notes, commit_status, created_at, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-  ).bind(uid, projectId, null, name, email, firm, stage, amount, notes, stage === 'committed' && COMMIT_STATUSES.includes(String(input.commit_status)) ? String(input.commit_status) : null, nowIso(), nowIso());
+  const commitStatus = stage === 'committed' && COMMIT_STATUSES.includes(String(input.commit_status)) ? String(input.commit_status) : null;
+  const insert = typedCurrency == null
+    ? env.DB.prepare(
+      `INSERT INTO raise_prospects (uid, project_id, contact_id, name, email, firm, stage, amount, notes, commit_status, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    ).bind(uid, projectId, null, name, email, firm, stage, amount, notes, commitStatus, nowIso(), nowIso())
+    : env.DB.prepare(
+      `INSERT INTO raise_prospects (uid, project_id, contact_id, name, email, firm, stage, amount, currency, notes, commit_status, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    ).bind(uid, projectId, null, name, email, firm, stage, amount, typedCurrency, notes, commitStatus, nowIso(), nowIso());
+  // D10474: migration 607's insert trigger copies `amount * 100` into `amount_cents`, which is wrong for a currency
+  // without two decimals; the exact minor units are written after it, in the same batch.
+  const cents = checkExp != null
+    ? [env.DB.prepare('UPDATE raise_prospects SET amount_cents = ? WHERE uid = ? AND project_id = ?').bind(input.check_minor, uid, projectId)]
+    : [];
   // D1191: the legacy writer's new actor audit cannot fail after committing
   // its prospect. Other callers keep their existing writer-specific audit.
   let res;
-  if (auditUserId == null) res = await insert.run();
+  if (auditUserId == null) res = cents.length ? (await env.DB.batch([insert, ...cents]))[0] : await insert.run();
   else {
     try {
       [res] = await env.DB.batch([
         insert,
+        ...cents,
         env.DB.prepare("INSERT INTO activity_logs (project_id, user_id, entity_type, entity_id, action, details, actor) SELECT ?, ?, 'raise.capital-relationships', CAST(id AS TEXT), 'prospect_created', 'Investor prospect added', ? FROM raise_prospects WHERE uid = ? AND project_id = ?")
           .bind(projectId, auditUserId, `user:${auditUserId}`, uid, projectId),
       ]);
@@ -1201,17 +1221,34 @@ export const INSTRUMENTS = ['safe', 'note', 'equity'];
 const PRO_RATA_STATES = ['offered', 'taking', 'waived', 'expired'];
 
 /**
- * D6908: the offer to one holder, in cents (`offer_amount` in the round's
+ * D6908: the offer to one holder, in minor units (`offer_amount` in the round's
  * units). `undefined` leaves it as it is; '' or null clears it; anything not
- * a positive amount is refused by the caller.
+ * a positive amount is refused by the caller. D10460 (#10460): converted at the
+ * currency's own exponent (D5029's one list, `money.js`), not a fixed 100, so a
+ * zero-decimal currency is not multiplied by 100.
  */
-function offerCents(v: unknown): number | null | undefined | 'bad' {
+function offerCents(v: unknown, currency: string): number | null | undefined | 'bad' {
   if (v === undefined) return undefined;
   if (v === null || v === '') return null;
   const n = Number(v);
   if (!Number.isFinite(n) || n <= 0 || n > 10_000_000_000_000) return 'bad';
-  return Math.round(n * 100);
+  const minor = majorToMinor(n, currency);
+  return minor == null || minor <= 0 ? 'bad' : minor;
 }
+
+/** D10460: an amount taken in minor units at the row's currency exponent, or null. */
+function takingMinor(amount: unknown, currency: string): number | null {
+  if (amount == null || amount === '') return null;
+  const n = Number(amount);
+  if (!Number.isFinite(n) || n < 0 || n > 10_000_000_000_000) return null;
+  return majorToMinor(n, currency);
+}
+
+/** D10460: the round's currency, when it is one the money layer lists; null otherwise. */
+const roundCurrency = (code: unknown): string | null => {
+  const c = typeof code === 'string' ? code.trim().toUpperCase() : '';
+  return exponentOf(c) == null ? null : c;
+};
 
 function ymd(v: unknown): string | null {
   if (v == null || v === '') return null;
@@ -1443,9 +1480,12 @@ r.post('/raise-pro-rata', async (c) => {
     if (pid === 'forbidden') return c.json({ detail: 'Forbidden' }, 403);
     if (pid === 'ambiguous' || pid === null) return c.json({ detail: 'project_id is required' }, 400);
     const round = await c.env.DB.prepare(
-      `SELECT id FROM raise_rounds WHERE project_id = ? AND status = 'active'`,
-    ).bind(pid).first<{ id: number }>();
+      `SELECT id, currency FROM raise_rounds WHERE project_id = ? AND status = 'active'`,
+    ).bind(pid).first<{ id: number; currency: string | null }>();
     if (!round) return c.json({ detail: 'Set up the round before tracking pro-rata' }, 400);
+    // D10460: every offer is stored in its round's currency.
+    const currency = roundCurrency(round.currency);
+    if (!currency) return refuse(c, 400, { code: 'round_currency_unknown', message: 'The round’s currency is not one the platform lists, so no offer can be recorded in it.' });
 
     if (body.seed_from_cap_table) {
       // Import the current cap table as a starting point. Existing rows
@@ -1465,11 +1505,11 @@ r.post('/raise-pro-rata', async (c) => {
           if (dup) { skipped++; continue; }
         }
         await c.env.DB.prepare(
-          `INSERT INTO raise_pro_rata (uid, project_id, round_id, holder_name, holder_email, prior_stake_pct, state, offered_at, created_at, updated_at)
-           VALUES (?, ?, ?, ?, ?, ?, 'offered', NULL, ?, ?)`,
+          `INSERT INTO raise_pro_rata (uid, project_id, round_id, holder_name, holder_email, prior_stake_pct, state, offered_at, created_at, updated_at, currency)
+           VALUES (?, ?, ?, ?, ?, ?, 'offered', NULL, ?, ?, ?)`,
         ).bind(
           newUid(), pid, round.id, String(h.name || 'Holder').slice(0, 200), email,
-          Number(h.ownership_pct) || 0, nowIso(), nowIso(),
+          Number(h.ownership_pct) || 0, nowIso(), nowIso(), currency,
         ).run();
         added++;
       }
@@ -1482,20 +1522,36 @@ r.post('/raise-pro-rata', async (c) => {
     if (!Number.isFinite(stake) || stake < 0 || stake > 100) {
       return c.json({ detail: 'prior_stake_pct must be between 0 and 100' }, 400);
     }
-    const offer = offerCents(body.offer_amount);
+    const offer = offerCents(body.offer_amount, currency);
     if (offer === 'bad') return c.json({ detail: 'offer_amount must be a positive amount' }, 400);
     const res = await c.env.DB.prepare(
       `INSERT INTO raise_pro_rata (uid, project_id, round_id, holder_name, holder_email, prior_stake_pct, state, offered_at, notes, created_at, updated_at,
-                                   offer_cents, respond_by)
-       VALUES (?, ?, ?, ?, ?, ?, 'offered', ?, ?, ?, ?, ?, ?)`,
+                                   offer_cents, respond_by, currency)
+       VALUES (?, ?, ?, ?, ?, ?, 'offered', ?, ?, ?, ?, ?, ?, ?)`,
     ).bind(
       newUid(), pid, round.id, name,
       body.holder_email ? String(body.holder_email).toLowerCase().slice(0, 200) : null,
       stake, ymd(body.offered_at), body.notes ? String(body.notes).slice(0, 4000) : null,
-      nowIso(), nowIso(), offer ?? null, ymd(body.respond_by),
+      nowIso(), nowIso(), offer ?? null, ymd(body.respond_by), currency,
     ).run();
     const fresh = await c.env.DB.prepare('SELECT * FROM raise_pro_rata WHERE id = ?').bind(lastInsertId(res)).first<any>();
     return c.json(fresh, 201);
+  } catch (e) { return mapError(c, e); }
+});
+
+// GET /api/contacts/raise-pro-rata-currency-mismatches — D10460: the offers
+// whose currency differs from their round's, for the owner to review. Admin
+// only; ids and the two codes, nothing else; nothing is rewritten.
+r.get('/raise-pro-rata-currency-mismatches', async (c) => {
+  try {
+    await requireRole(c, 'admin');
+    await ensureSchema(c.env);
+    const rows = await c.env.DB.prepare(
+      `SELECT p.id, p.currency, r.currency AS round_currency FROM raise_pro_rata p
+         JOIN raise_rounds r ON r.id = p.round_id
+        WHERE p.currency <> r.currency ORDER BY p.id LIMIT 500`,
+    ).all<{ id: number; currency: string; round_currency: string }>();
+    return c.json({ items: (rows.results || []).map((x) => ({ id: Number(x.id), currency: x.currency, round_currency: x.round_currency })) });
   } catch (e) { return mapError(c, e); }
 });
 
@@ -1527,12 +1583,18 @@ r.put('/raise-pro-rata/:id', async (c) => {
     const responded = state !== 'offered' && !row.responded_at ? nowIso() : row.responded_at;
 
     // D6908: the offer to this holder and the day to answer by, as the founder records them.
-    const offer = offerCents(body.offer_amount);
+    // D10460: in the row's own currency, which the edit keeps.
+    const rowCurrency = roundCurrency(row.currency);
+    if (!rowCurrency) return refuse(c, 400, { code: 'round_currency_unknown', message: 'This offer’s currency is not one the platform lists, so it cannot be changed here.' });
+    const offer = offerCents(body.offer_amount, rowCurrency);
     if (offer === 'bad') return c.json({ detail: 'offer_amount must be a positive amount' }, 400);
     if (body.respond_by !== undefined && body.respond_by !== null && body.respond_by !== '' && !ymd(body.respond_by)) {
       return c.json({ detail: 'respond_by must be a day, YYYY-MM-DD' }, 400);
     }
-    await c.env.DB.prepare(
+    // D10460: migration 607's trigger fills `taking_cents` at a fixed 100 when
+    // `taking_amount` changes; the second statement of the batch, which runs
+    // after it, writes it again at the row currency's own exponent.
+    await c.env.DB.batch([c.env.DB.prepare(
       `UPDATE raise_pro_rata SET holder_name=?, holder_email=?, prior_stake_pct=?, taking_amount=?, state=?, offered_at=?, responded_at=?, notes=?,
               offer_cents=?, respond_by=?, updated_at=? WHERE id=?`,
     ).bind(
@@ -1546,7 +1608,7 @@ r.put('/raise-pro-rata/:id', async (c) => {
       offer === undefined ? row.offer_cents ?? null : offer,
       body.respond_by !== undefined ? ymd(body.respond_by) : row.respond_by ?? null,
       nowIso(), row.id,
-    ).run();
+    ), c.env.DB.prepare('UPDATE raise_pro_rata SET taking_cents = ? WHERE id = ?').bind(takingMinor(taking, rowCurrency), row.id)]);
     const fresh = await c.env.DB.prepare('SELECT * FROM raise_pro_rata WHERE id = ?').bind(row.id).first<any>();
     return c.json(fresh);
   } catch (e) { return mapError(c, e); }

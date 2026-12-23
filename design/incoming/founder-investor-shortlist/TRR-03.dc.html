@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Raise Match · return a criterion for correction</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&amp;family=Roboto+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:var(--vt)}a:hover{color:var(--ink)}
+.r{font-family:'Space Grotesk',system-ui,sans-serif;color:var(--ink);background:var(--bg);font-size:13px;line-height:1.45;box-sizing:border-box}
+.mo{font-family:'Roboto Mono',monospace;font-variant-numeric:tabular-nums}
+.eye{font-family:'Roboto Mono',monospace;font-size:10.5px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--mu)}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:32px;padding:0 13px;border-radius:9px;border:1px solid var(--hair2);background:var(--card);color:var(--ink);font:700 12.5px 'Space Grotesk',sans-serif;text-decoration:none;cursor:pointer;white-space:nowrap;box-sizing:border-box}
+.btn.p{background:#7c3aed;border-color:#7c3aed;color:#fff}.btn[aria-disabled="true"]{color:var(--mu);background:var(--raised);border-style:dashed;cursor:not-allowed}
+.tg{display:inline-flex;align-items:center;gap:5px;padding:1px 8px;border-radius:999px;font-size:11px;font-weight:700;border:1px solid;white-space:nowrap}
+.ok{color:var(--pos);background:var(--posBg);border-color:var(--posE)}.no{color:var(--neg);background:var(--negBg);border-color:var(--negE)}.am{color:var(--amT);background:var(--amBg);border:1px solid var(--amE)}.ro{color:var(--ink);background:var(--raised);border:1.5px solid var(--ink)}.nr{color:var(--mu);background:transparent;border:1px dashed var(--hair2);font-style:italic}.pl{color:var(--mu);background:var(--card);border:1px solid var(--hair2)}
+.mk{font-family:'Roboto Mono',monospace;font-size:10.5px;font-weight:700;color:var(--vt);border:1.5px dashed #7c3aed;border-radius:6px;padding:1px 6px;white-space:nowrap}
+.card{background:var(--card);border:1px solid var(--hair);border-radius:12px;padding:16px 18px;display:flex;flex-direction:column;gap:12px;min-width:0}.mu{color:var(--mu)}
+.nav a{display:flex;align-items:center;height:34px;padding:0 10px;border-radius:9px;color:var(--ink);text-decoration:none;font-weight:600}.nav a[aria-current]{background:var(--lav);color:var(--vt);font-weight:800}
+.tabs a{padding:8px 2px;color:var(--mu);text-decoration:none;font-weight:600;border-bottom:2px solid transparent}.tabs a[aria-current]{color:var(--ink);border-color:#7c3aed;font-weight:800}
+.crit{display:grid;grid-template-columns:150px minmax(0,1fr) auto;gap:12px;align-items:center;padding:10px 0;border-top:1px solid var(--hair)}
+label{font-size:12px;font-weight:700}textarea,select{font:13px 'Space Grotesk',sans-serif;border:1px solid var(--hair2);border-radius:8px;padding:8px 10px;background:var(--card);color:var(--ink);box-sizing:border-box;width:100%}
+</style>
+</helmet>
+<div class="r" style="--bg:#f4f3f7;--card:#ffffff;--raised:#f8f7fb;--ink:#18181b;--mu:#5f5a6b;--hair:#e7e5ee;--hair2:#d3d0dc;--vt:#6d28d9;--lav:#f3effe;--pos:#047857;--posBg:#ecfdf5;--posE:#a7f3d0;--neg:#b91c1c;--negBg:#fef2f2;--negE:#fecaca;--amT:#92400e;--amBg:#fffbeb;--amE:#d97706;width:1440px;height:760px;overflow:hidden;display:grid;grid-template-columns:196px minmax(0,1fr) 44px">
+<aside style="background:var(--card);border-right:1px solid var(--hair);padding:16px 12px;display:flex;flex-direction:column;gap:10px">
+<div style="display:flex;align-items:center;gap:8px;font-weight:800;font-size:14px;padding:0 6px"><span aria-hidden="true" style="width:20px;height:20px;border-radius:6px;background:#7c3aed"></span>StudioOS</div>
+<span class="eye" style="padding:6px 8px 0">[Northwind Labs]</span>
+<nav class="nav" aria-label="Workspace" style="display:flex;flex-direction:column;gap:2px"><a href="#">Studio</a><a href="#">Spin-Out Lab</a><a href="#">Validate</a><a href="#">Build</a><a href="#" aria-current="page">Raise</a><a href="#">Grow</a><a href="#">Network</a><a href="#">Research</a></nav>
+</aside>
+<div style="display:flex;flex-direction:column;min-width:0">
+<div style="height:52px;flex:none;display:flex;align-items:center;justify-content:space-between;padding:0 30px;background:var(--card);border-bottom:1px solid var(--hair)">
+<nav aria-label="Breadcrumb" style="font-size:12px;display:flex;gap:6px"><a href="Main.dc.html">Team task [T-0412]</a><span aria-hidden="true">›</span><a href="TRR-02.dc.html">Funds shortlist v1</a><span aria-hidden="true">›</span><b>Raise › Investor match</b></nav>
+<span role="img" aria-label="Account: [Ada Founder]" style="width:30px;height:30px;border-radius:50%;background:var(--lav);color:var(--vt);display:inline-flex;align-items:center;justify-content:center;font-weight:800;font-size:11px">AF</span>
+</div>
+<main style="padding:20px 30px;display:flex;flex-direction:column;gap:14px;min-width:0">
+<nav class="tabs" aria-label="Raise" style="display:flex;gap:22px;border-bottom:1px solid var(--hair);font-size:13px"><a href="#">Status</a><a href="#">Pitch</a><a href="#">Capital</a><a href="#" aria-current="page">Investor match</a><a href="#">Legal</a><a href="#">Data room</a></nav>
+<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:20px">
+<div style="display:flex;flex-direction:column;gap:5px"><span class="eye">Step 3 of 4 · review shortlist v1</span><h1 style="margin:0;font-size:24px;font-weight:800;letter-spacing:-.02em">[Harbour Seed Partners] · reasoned match</h1><span class="mu">Check each criterion. Return any you dispute; the agent redrafts that one and keeps the rest.</span></div>
+<span class="tg am"><span aria-hidden="true">?</span>1 criterion disputed</span>
+</div>
+<div style="display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:14px;align-items:start">
+<section class="card" aria-labelledby="k1" style="gap:0">
+<h2 id="k1" style="margin:0 0 8px;font-size:15px;font-weight:800">Criteria</h2>
+<div class="crit"><b>Initial cheque</b><span><span class="mo">[$300k – $600k]</span> <span class="mu" style="font-size:12px">· fund profile, <span style="white-space:nowrap">read [10 Dec 2026]</span></span></span><span class="tg ok"><span aria-hidden="true">✓</span>Agreed</span></div>
+<div class="crit" style="background:var(--amBg);margin:0 -18px;padding:10px 18px"><b>Stage</b><span>Seed, leads or follows <span class="mu" style="font-size:12px">· deal records, <span style="white-space:nowrap">read [9 Dec 2026]</span></span></span><span class="tg am"><span aria-hidden="true">?</span>Disputed</span></div>
+<div style="padding:12px 0 14px;display:flex;flex-direction:column;gap:10px;border-top:1px solid var(--hair)">
+<div style="display:flex;flex-direction:column;gap:5px"><label for="why">Why you dispute it</label><textarea id="why" rows="3">[Their partner told us at [Demo Day] on [3 Dec] that they stopped leading seed rounds this year.]</textarea><span class="mo mu" style="font-size:11.5px">Kept with v1, with your name and the date.</span></div>
+<div style="display:flex;flex-direction:column;gap:5px"><label for="ask">What the agent should check</label><textarea id="ask" rows="2">[Re-read their recent rounds and mark each one lead or follow.]</textarea></div>
+<div style="display:flex;gap:8px"><button type="button" class="btn">Cancel</button><a href="TRR-12.dc.html" class="btn p">Return for correction</a></div>
+</div>
+<div class="crit"><b>Geography</b><span>[United Kingdom, Ireland] <span class="mu" style="font-size:12px">· fund profile, <span style="white-space:nowrap">read [10 Dec 2026]</span></span></span><span class="tg ok"><span aria-hidden="true">✓</span>Agreed</span></div>
+<div class="crit"><b>Sector</b><span>[Climate and industrial software] <span class="mu" style="font-size:12px">· portfolio, <span style="white-space:nowrap">read [9 Dec 2026]</span></span></span><span class="tg ok"><span aria-hidden="true">✓</span>Agreed</span></div>
+</section>
+<div style="display:flex;flex-direction:column;gap:14px">
+<section class="card" aria-labelledby="k2">
+<h2 id="k2" style="margin:0;font-size:15px;font-weight:800">Versions</h2>
+<ol style="margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:8px;font-size:12.5px">
+<li style="display:flex;justify-content:space-between"><span><b>v1</b> · drafted [12 Dec 14:20]</span><span class="tg am"><span aria-hidden="true">◷</span>Under review</span></li>
+<li style="display:flex;justify-content:space-between"><span class="mu"><b>v2</b> · drafted after you return v1</span><span class="tg pl"><span aria-hidden="true">–</span>Not drafted yet</span></li>
+</ol>
+<span class="mk" style="align-self:flex-start">◇ shortlist versions and returned criteria</span>
+</section>
+<section class="card" aria-labelledby="k3">
+<h2 id="k3" style="margin:0;font-size:15px;font-weight:800">Introductions</h2>
+<button type="button" class="btn" aria-disabled="true" aria-describedby="k3d" style="align-self:flex-start"><span aria-hidden="true">⊘</span>Ask for introduction</button>
+<p id="k3d" class="mu" style="margin:0;font-size:12px">Not part of this task. Accepting a shortlist creates no introduction, share or message. Introductions are asked for separately, from Network.</p>
+</section>
+</div>
+</div>
+</main>
+</div>
+<aside aria-label="Eadwyn" style="background:var(--card);border-left:1px solid var(--hair);display:flex;flex-direction:column;align-items:center;gap:14px;padding-top:12px"><button type="button" aria-label="Open Eadwyn: this match" aria-expanded="false" style="width:28px;height:28px;border-radius:8px;border:0;background:#7c3aed;color:#fff;font:800 13px 'Space Grotesk',sans-serif">E</button><span class="mo mu" aria-hidden="true" style="writing-mode:vertical-rl;font-size:10.5px;letter-spacing:.1em;text-transform:uppercase">Ask about this match</span></aside>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":760}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>
