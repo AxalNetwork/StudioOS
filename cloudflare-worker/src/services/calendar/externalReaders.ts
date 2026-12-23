@@ -54,10 +54,11 @@ export class NoSource extends Error { constructor() { super('no_source'); } }
  *   rate_limited     429
  *   timeout          no answer inside the read's own deadline
  *   network          the request did not complete
+ *   redirected       the provider answered with a redirect, which is never followed with a member's token
  *   bad_body         the answer was not the JSON object the reader expects
  */
 export type ExternalReadReason =
-  | 'scope_missing' | 'refresh_refused' | 'http_4xx' | 'http_5xx' | 'rate_limited' | 'timeout' | 'network' | 'bad_body';
+  | 'scope_missing' | 'refresh_refused' | 'http_4xx' | 'http_5xx' | 'rate_limited' | 'timeout' | 'network' | 'redirected' | 'bad_body';
 
 /** A source that failed, with the code the page shows and the reason support reads. */
 export class ExternalReadError extends Error {
@@ -109,14 +110,20 @@ function failure(status: number): ExternalReadError {
   return new ExternalReadError('unreadable', status >= 500 ? 'http_5xx' : 'http_4xx');
 }
 
+/** The statuses `fetch` treats as a redirect. */
+const REDIRECTS = new Set([301, 302, 303, 307, 308]);
+
 async function getJson(fetcher: typeof fetch, url: string, headers: Record<string, string>): Promise<any> {
   let res: Response;
-  try { res = await fetcher(url, { method: 'GET', redirect: 'error', signal: AbortSignal.timeout(READ_TIMEOUT_MS), headers }); }
+  // `manual`, never `error`: at this Worker's compatibility date the runtime refuses `redirect: 'error'` before it
+  // sends anything, so every read failed as `network` (D5202 part 2). A redirect is refused below instead.
+  try { res = await fetcher(url, { method: 'GET', redirect: 'manual', signal: AbortSignal.timeout(READ_TIMEOUT_MS), headers }); }
   catch (e) {
     // D5202: a deadline that ran out and a request that never completed are different things to support.
     const timedOut = (e as Error)?.name === 'TimeoutError' || /timed? ?out/i.test(String((e as Error)?.message || ''));
     throw new ExternalReadError('unreadable', timedOut ? 'timeout' : 'network');
   }
+  if (REDIRECTS.has(res.status)) throw new ExternalReadError('unreadable', 'redirected');
   if (!res.ok) throw failure(res.status);
   const body: any = await res.json().catch(() => null);
   if (!body || typeof body !== 'object') throw new ExternalReadError('unreadable', 'bad_body');
