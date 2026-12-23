@@ -23,7 +23,10 @@ import { DIMENSIONS, defaultDeps, filesToIndex, forgetFile, indexFile, searchRoo
 import {
   cleanupOwed, coverageOf, holdFile, passageSpans, releaseHold, retryVectorCleanup, sha256Hex, usableFiles, verifyFile,
 } from '../src/services/dataRoomProcessing.ts';
-import { purgeFile, trashFile } from '../src/services/dataRoomTrash.ts';
+import { PurgeIncomplete, RestoreBlocked, purgeExpiredTrash, purgeFile, restoreFile, trashFile } from '../src/services/dataRoomTrash.ts';
+import { deleteRaiseGoogleCopy } from '../src/services/google/raise.ts';
+import { readDocumentTerms } from '../src/services/capTableDocumentRead.ts';
+import { extractDataroomFile } from '../src/services/decks/dataroomExtract.ts';
 import { citeFromLibrary } from '../src/services/fills/citations.ts';
 import { d1Over } from './_d1_sqlite.mjs';
 import { loadSchema } from './_schema_once.mjs';
@@ -288,7 +291,9 @@ test('a deleted file restored from a local copy stays shut: no hit, no download,
   assert.deepEqual(hits(await searchRoom(w.env, w.deps(), 7, 'pilot', null)), ['f-secret'], 'the control beside it still answers');
   assert.equal((await call(w.env, 'POST', '/shared/p-seven/files/f-open/download', 2)).status, 404);
   assert.equal((await call(w.env, 'POST', '/p-seven/files/f-open/download', 1)).status, 404, 'nor for the venture');
-  assert.equal(((await indexFile(w.env, w.deps(), 7, w.file(1))) as any).code, 'changed');
+  assert.equal(((await indexFile(w.env, w.deps(), 7, w.file(1))) as any).code, 'erased');
+  assert.equal(w.n('SELECT COUNT(*) AS n FROM data_room_passages WHERE file_id = 1'), 0, 'and its restored passages go');
+  assert.equal((await filesToIndex(w.env, 7)).files.some((f) => f.id === 1), false, 'no later run picks it again');
 });
 
 test('what a store still owes is recorded by store, retried, and never deletes what was written since', async () => {
@@ -319,6 +324,136 @@ test('what a store still owes is recorded by store, retried, and never deletes w
     assert.deepEqual(await cleanupOwed(w.env), []);
   } finally { console.warn = warn; }
   assert.doesNotMatch(lines.join('\n'), /Pilot|f-open|p-seven/);
+});
+
+const SEVEN = { id: 7, uid: 'p-seven' };
+const quiet = async <T,>(f: () => Promise<T>): Promise<T> => {
+  const { warn, error } = console; console.warn = () => {}; console.error = () => {};
+  try { return await f(); } finally { console.warn = warn; console.error = error; }
+};
+const longText = (n: number) => Array.from({ length: n }, (_, i) => `Clause ${i} ${'word '.repeat(220)}`).join('\n\n');
+
+test('a hold keeps the file from every reader and every delete, and a held or erased file is not listed', async () => {
+  const w = world();
+  await w.indexAll();
+  const sent = models(w.env);
+  w.db.exec(`INSERT INTO integrations (id, uid, user_id, provider_key, auth_type) VALUES (5, 'int5', 1, 'google', 'oauth2');
+    INSERT INTO connector_fed_items (integration_id, project_id, module, kind, external_id, local_table, local_id) VALUES (5, 7, 'data_room', 'file', 'drive:1', 'data_room_files', 1);
+    UPDATE data_room_files SET deck_source = 1, deck_source_token = 't1', deck_extract_state = 'queued', deck_source_user_id = 1, content_type = 'text/csv' WHERE id = 1;`);
+  const names = async () => (await call(w.env, 'GET', '/shared/p-seven', 2)).body.files.map((f: any) => f.uid);
+  const terms = () => readDocumentTerms(w.env, 7, 1, { document_ref: 'data_room_files:1' }, { page: 'x' }).then(() => 'read', (e: any) => e.code);
+  const copy = () => deleteRaiseGoogleCopy(w.env, { integrationId: 5, projectId: 7, id: 1, user: { id: 1 } as any });
+  assert.deepEqual(await names(), ['f-open'], 'the control');
+  assert.equal(await terms(), 'read');
+  assert.ok(sent.some((x) => /renewed/.test(x)), 'the control: the reader sends the text to the model');
+  assert.equal(sent[0], 'document.txt', 'the converter gets a neutral name');
+  sent.length = 0;
+  await holdFile(w.env, 7, 1, 'legal', (id) => forgetFile(w.env, { index: w.index }, id));
+  assert.deepEqual(await names(), []);
+  const listing = await call(w.env, 'GET', '/shared/p-seven', 2);
+  assert.doesNotMatch(listing.raw, /Pilot/);
+  assert.equal(listing.body.withheld_behind_nda, 1, 'the control: only the file behind the NDA is counted');
+  assert.equal(await terms(), 'unknown_document');
+  const get = w.env.FILES.get; let reads = 0;
+  w.env.FILES.get = async (k: string) => { reads += 1; return get(k); };
+  await extractDataroomFile(w.env, { project_id: 7, file_uid: 'f-open', token: 't1' });
+  assert.equal(reads, 0, 'its bytes are not even asked for');
+  assert.equal((w.db.prepare('SELECT deck_extract_state AS s FROM data_room_files WHERE id = 1').get() as any).s, 'unreadable');
+  assert.deepEqual([w.n('SELECT COUNT(*) AS n FROM dataroom_deck_values'), sent], [0, []], 'nothing of a held file is read');
+  assert.equal(await copy(), 'held');
+  assert.ok(w.objects.has(w.file(1).r2_key));
+  await releaseHold(w.env, 7, 1);
+  assert.deepEqual(await names(), ['f-open']);
+  w.db.exec("UPDATE data_room_files SET deck_extract_state = 'queued', deck_extract_started_at = NULL WHERE id = 1");
+  await extractDataroomFile(w.env, { project_id: 7, file_uid: 'f-open', token: 't1' });
+  assert.equal(reads, 1, 'the control: released, they are');
+  await indexFile(w.env, w.deps(), 7, w.file(1));
+  const key = w.file(1).r2_key;
+  assert.equal(await copy(), 'deleted');
+  assert.deepEqual([w.n('SELECT COUNT(*) AS n FROM data_room_files WHERE id = 1'), w.n('SELECT COUNT(*) AS n FROM data_room_passages WHERE file_id = 1'), w.store.has(vectorId(1, 0)), w.objects.has(key),
+    w.n("SELECT COUNT(*) AS n FROM connector_fed_items WHERE external_id = 'drive:1' AND local_id IS NULL"), await cleanupOwed(w.env)], [0, 0, false, false, 1, []], 'a Drive copy leaves every store');
+  assert.equal(await copy(), 'not_found');
+});
+
+test('a hold that lands while the index is written leaves no passage, no vector and no state', async () => {
+  const w = world();
+  const real = w.index.upsert;
+  w.index.upsert = async (vs: any[]) => { await holdFile(w.env, 7, 1, 'legal', (id) => forgetFile(w.env, { index: w.index }, id)); return real(vs); };
+  assert.equal(((await indexFile(w.env, w.deps(), 7, w.file(1))) as any).code, 'changed');
+  assert.deepEqual([w.n('SELECT COUNT(*) AS n FROM data_room_passages'), w.store.size, w.n('SELECT COUNT(*) AS n FROM data_room_search_state'), await cleanupOwed(w.env)], [0, 0, 0, []]);
+  w.index.upsert = real;
+  await releaseHold(w.env, 7, 1);
+  assert.ok((await filesToIndex(w.env, 7)).files.some((f) => f.id === 1), 'released, it is read again');
+});
+
+test('every vector a file ever had is deleted: after a shorter re-read, and after a write that failed half-way', async () => {
+  const w = world();
+  const long = { ...w.deps(), extract: async () => ({ text: longText(12), sha256: null, type: null }) };
+  await indexFile(w.env, long, 7, w.file(1));
+  assert.ok(w.store.size > 5);
+  w.fail(true);
+  await quiet(() => indexFile(w.env, w.deps(), 7, w.file(1)));
+  w.fail(false);
+  assert.ok(w.store.size > 5, 'the older vectors are still there');
+  assert.ok((await cleanupOwed(w.env)).some((r) => r.store === 'vector_index'), 'and still owed');
+  await forgetFile(w.env, { index: w.index }, 1);
+  assert.deepEqual([w.store.size, await cleanupOwed(w.env)], [0, []]);
+
+  const real = w.index.upsert;
+  w.index.upsert = async (vs: any[]) => { await real(vs.slice(0, 3)); throw new Error('index down'); };
+  await assert.rejects(indexFile(w.env, long, 7, w.file(1)));
+  assert.deepEqual([w.store.size, w.n('SELECT COUNT(*) AS n FROM data_room_passages')], [0, 0]);
+  // The D1 write is all or none.
+  w.index.upsert = real;
+  w.db.exec("CREATE TRIGGER stop BEFORE INSERT ON data_room_passages WHEN NEW.seq = 3 BEGIN SELECT RAISE(ABORT, 'full'); END");
+  await assert.rejects(indexFile(w.env, long, 7, w.file(1)));
+  assert.deepEqual([w.store.size, w.n('SELECT COUNT(*) AS n FROM data_room_passages')], [0, 0]);
+});
+
+test('passages a purge could not delete are deleted by the sweep, though the file’s row is gone', async () => {
+  const w = world();
+  await w.indexAll();
+  await trashFile(w.env, { project: SEVEN, userId: 1, fileId: 1 });
+  w.db.exec("CREATE TRIGGER stop BEFORE DELETE ON data_room_passages BEGIN SELECT RAISE(ABORT, 'busy'); END");
+  assert.ok(await quiet(() => purgeFile(w.env, { project: SEVEN, userId: 1, fileId: 1, reason: 'delete_now' })));
+  assert.deepEqual([w.n('SELECT COUNT(*) AS n FROM data_room_passages WHERE file_id = 1'), (await cleanupOwed(w.env)).map((r) => r.store)], [1, ['passages', 'vector_index']]);
+  await quiet(() => purgeExpiredTrash(w.env));
+  assert.equal(w.n('SELECT COUNT(*) AS n FROM data_room_passages WHERE file_id = 1'), 1, 'still refused, still owed');
+  w.db.exec('DROP TRIGGER stop');
+  await purgeExpiredTrash(w.env);
+  assert.deepEqual([w.n('SELECT COUNT(*) AS n FROM data_room_passages WHERE file_id = 1'), w.store.has(vectorId(1, 0)), await cleanupOwed(w.env)], [0, false, []]);
+});
+
+test('a deletion that has started is finished, never undone: Restore is refused and the next sweep completes it', async () => {
+  const w = world();
+  await w.indexAll();
+  await trashFile(w.env, { project: SEVEN, userId: 1, fileId: 1 });
+  const del = w.env.FILES.delete; w.env.FILES.delete = async () => { throw new Error('down'); };
+  await quiet(() => assert.rejects(purgeFile(w.env, { project: SEVEN, userId: 1, fileId: 1, reason: 'delete_now' }), PurgeIncomplete));
+  await assert.rejects(restoreFile(w.env, { project: SEVEN, userId: 1, uid: 'f-open' }), RestoreBlocked);
+  const r = await call(w.env, 'POST', '/p-seven/trash/f-open/restore', 1);
+  assert.deepEqual([r.status, r.body.code], [409, 'deletion_started']);
+  w.env.FILES.delete = del;
+  // The rows' delete failing after the objects went is the same: not restorable, and finished later.
+  w.db.exec("CREATE TRIGGER keep BEFORE DELETE ON data_room_files BEGIN SELECT RAISE(ABORT, 'busy'); END");
+  assert.equal((await quiet(() => purgeExpiredTrash(w.env))).failed, 1, 'a file trashed today whose deletion started is in the sweep');
+  assert.equal(w.objects.has('data-room/p-seven/f-open'), false);
+  await assert.rejects(restoreFile(w.env, { project: SEVEN, userId: 1, uid: 'f-open' }), RestoreBlocked);
+  w.db.exec('DROP TRIGGER keep');
+  assert.equal((await purgeExpiredTrash(w.env)).purged, 1);
+  assert.deepEqual([w.n('SELECT COUNT(*) AS n FROM data_room_files WHERE id = 1'), await cleanupOwed(w.env)], [0, []]);
+  // The control: a file only in Trash is restored.
+  await trashFile(w.env, { project: SEVEN, userId: 1, fileId: 2 });
+  assert.equal((await restoreFile(w.env, { project: SEVEN, userId: 1, uid: 'f-secret' }))?.uid, 'f-secret');
+});
+
+test('ordinary files are not quarantined: a CSV as Windows declares and encodes it, a PDF after a byte-order mark', () => {
+  const pdf = enc.encode('%PDF-1.7 x');
+  assert.deepEqual(verifyFile(enc.encode('a,b\r\n1,2'), 'application/vnd.ms-excel'), { ok: true, type: 'text' });
+  assert.deepEqual(verifyFile(new Uint8Array([0x63, 0x61, 0x66, 0xe9, 0x2c, 0x31]), 'text/csv'), { ok: true, type: 'text' });
+  assert.deepEqual(verifyFile(new Uint8Array([0xef, 0xbb, 0xbf, ...pdf]), 'application/pdf'), { ok: true, type: 'pdf' });
+  assert.equal(verifyFile(new Uint8Array([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1]), 'application/vnd.ms-excel').ok, false, 'an old .xls is still not read');
+  assert.equal(verifyFile(new Uint8Array([0x61, 0x00, 0x62]), 'text/csv').ok, false);
 });
 
 // ── 4 ────────────────────────────────────────────────────────────────────────

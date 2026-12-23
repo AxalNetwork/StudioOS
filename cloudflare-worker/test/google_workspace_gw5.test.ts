@@ -57,12 +57,13 @@ async function fixture() {
   const db = new DatabaseSync(':memory:', { enableForeignKeyConstraints: false });
   applySuppressionLedger(db); // D6654
   applyDataRoomHolds(db); // D10619
-  for (const t of ['users', 'founders', 'projects', 'user_company_links', 'pitch_decks', 'data_room_files', 'raise_prospects', 'contacts', 'activity_logs']) db.exec(tableFromBaseline(baseline, t));
+  for (const t of ['users', 'founders', 'projects', 'user_company_links', 'pitch_decks', 'data_room_files', 'data_room_folders', 'raise_prospects', 'contacts', 'activity_logs']) db.exec(tableFromBaseline(baseline, t));
   for (const [f, t] of [['442_raise_cycle_stores', 'data_room_files'], ['463_raise_record_stores', 'data_room_files'], ['596_data_room_file_source', 'data_room_files'],
     ['539_pitch_deck_editor', 'pitch_decks'], ['442_raise_cycle_stores', 'raise_prospects'], ['463_raise_record_stores', 'raise_prospects'], ['607_raise_money_cents', 'raise_prospect_events']] as const) {
     if (t === 'raise_prospect_events' && !db.prepare("SELECT 1 FROM sqlite_master WHERE name = 'raise_prospect_events'").get()) db.exec(created('../sql/migrations/463_raise_record_stores.sql', 'raise_prospect_events'));
     for (const s of alters(`../sql/migrations/${f}.sql`, t)) { try { db.exec(s); } catch (e) { if (!/duplicate column/.test(String(e))) throw e; } }
   }
+  for (const s of alters('../sql/migrations/202611152333_6073_data_room_trash.sql', 'data_room_files')) db.exec(s);
   db.exec(read('../sql/migrations/445_connector_fed_items.sql')); db.exec(read('../sql/migrations/588_google_workspace_files.sql'));
   db.exec('CREATE TABLE google_oauth_tokens(id INTEGER PRIMARY KEY AUTOINCREMENT,user_id INTEGER UNIQUE,refresh_token TEXT,scope TEXT,google_sub TEXT,google_email TEXT,updated_at TEXT)');
   db.exec("INSERT INTO users(id,email,name,role,is_active,founder_id) VALUES (1,'founder@northwind.test','Synthetic founder','founder',1,1)");
@@ -81,7 +82,7 @@ async function fixture() {
   const integration = await ensureWorkspaceIntegration(env, 1);
   const r2 = new Map<string, Uint8Array>();
   const deleted: string[] = [];
-  env.FILES = { put: async (k: string, v: Uint8Array) => { r2.set(k, v); }, get: async (k: string) => r2.get(k) ?? null, delete: async (k: string) => { deleted.push(k); r2.delete(k); } };
+  env.FILES = { put: async (k: string, v: Uint8Array) => { r2.set(k, v); }, get: async (k: string) => r2.get(k) ?? null, delete: async (k: string | string[]) => { for (const x of [k].flat()) { deleted.push(x); r2.delete(x); } } };
   const pick = (module: string, id: string, kind: string, name: string, mime: string) => db.prepare(
     'INSERT INTO google_workspace_files(uid,integration_id,user_id,project_id,module,drive_file_id,mime_type,kind,name,modified_time) VALUES (?,?,?,?,?,?,?,?,?,?)',
   ).run(`u-${id}`, integration.id, 1, 1, module, id, mime, kind, name, '2026-10-01T00:00:00Z');
@@ -207,8 +208,8 @@ test('Drive files are copied into the data room under the venture’s key, repla
   const part: any = await raiseGooglePart(env, { integrationId: integration.id, userId: 1, projectId: 1, slug: 'data-room' });
   assert.deepEqual(part.copies.map((c: any) => [c.name, c.as_of]), [['Board memo.pdf', '2026-10-15T00:00:00Z'], ['Financials.pdf', '2026-10-02T00:00:00Z']]);
   // Delete: the file and its object go; a re-sync never copies it again, even after a change.
-  assert.equal(await deleteRaiseGoogleCopy(env, { integrationId: integration.id, projectId: 2, id: after.id, user }), false, 'another venture cannot delete it');
-  assert.equal(await deleteRaiseGoogleCopy(env, { integrationId: integration.id, projectId: 1, id: after.id, user }), true);
+  assert.equal(await deleteRaiseGoogleCopy(env, { integrationId: integration.id, projectId: 2, id: after.id, user }), 'not_found', 'another venture cannot delete it');
+  assert.equal(await deleteRaiseGoogleCopy(env, { integrationId: integration.id, projectId: 1, id: after.id, user }), 'deleted');
   assert.ok(deleted.includes(after.r2_key));
   meta.doc1.modifiedTime = '2026-10-20T00:00:00Z';
   const exports = r.calls.filter((c) => c.call === 'files.export').length;
@@ -364,7 +365,6 @@ test('the four Raise routes each pass part 2’s gates first, and three module r
 test('D6073: a Drive copy in the data room’s Trash is left alone by a sync, back after Restore, and stays deleted once purged', async () => {
   // Mutation checked: copyFile without the Trash check → the copy in Trash is replaced; the purge keeping local_id → the next sync copies it again.
   const { db, env, integration, pick } = await fixture();
-  for (const s of alters('../sql/migrations/202611152333_6073_data_room_trash.sql', 'data_room_files')) db.exec(s);
   const { purgeFile } = await import('../src/services/dataRoomTrash.ts');
   pick('data_room', 'pdf1', 'file', 'Financials.pdf', 'application/pdf');
   const meta: any = { pdf1: { name: 'Financials.pdf', mimeType: 'application/pdf', modifiedTime: '2026-10-02T00:00:00Z' } };

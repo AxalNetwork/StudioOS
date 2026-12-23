@@ -29,7 +29,7 @@
  * rail page and option), charged at its price. Every statement is bound.
  */
 import { liveFiles } from './dataRoomTrash';
-import { MAX_FILE_BYTES, coverageOf, deleteVectors, openCleanup, passageSpans, sha256Hex, usableFiles, verifyFile, type Coverage, type FileType, type QuarantineReason, type Spans } from './dataRoomProcessing';
+import { MAX_FILE_BYTES, coverageOf, deleteVectors, erasedKeys, openCleanup, passageSpans, sha256Hex, usableFiles, verifyFile, type Coverage, type FileType, type QuarantineReason, type Spans } from './dataRoomProcessing';
 import type { Env } from '../types';
 import { run as aiRun } from './aiRouter';
 import { AI_SURFACE } from './aiSurfaces';
@@ -95,7 +95,7 @@ export async function forgetFile(env: Env, deps: Pick<SearchDeps, 'index'>, file
     env.DB.prepare('DELETE FROM data_room_passages WHERE file_id = ?').bind(fileId),
     env.DB.prepare('DELETE FROM data_room_search_state WHERE file_id = ?').bind(fileId),
   ]);
-  if (ids.length) await deleteVectors(env, deps.index, fileId, ids);
+  if (ids.length) await deleteVectors(env, deps.index, fileId);
 }
 
 type State = { passages?: number; error?: string | null; read?: ExtractedText; spans?: Spans; quarantined?: boolean };
@@ -129,6 +129,8 @@ export async function indexFile(env: Env, deps: SearchDeps, projectId: number, f
     return { available: false, reason, code };
   };
   const gone = await changed();
+  // A file erased earlier that a restore brought back: its restored passages go too, and no later run picks it again.
+  if (gone && (await erasedKeys(env, [file.r2_key])).size) return refuse('erased', REASONS.changed);
   if (gone) return gone;
   if (Number(file.size_bytes ?? 0) > MAX_FILE_BYTES) return refuse('too_large', 'That file is larger than search reads.', { quarantined: true });
   const got = await deps.extract(file);
@@ -154,13 +156,22 @@ export async function indexFile(env: Env, deps: SearchDeps, projectId: number, f
   if (beforeWrite) return beforeWrite;
   await forgetFile(env, deps, file.id);
   const rows = spans.spans.map((_, seq) => ({ id: vectorId(file.id, seq), values: vectors[seq], metadata: { project_id: projectId, file_id: file.id } }));
-  for (let i = 0; i < rows.length; i += 100) await deps.index.upsert(rows.slice(i, i + 100));
-  for (const [seq, p] of spans.spans.entries()) {
-    await env.DB.prepare('INSERT INTO data_room_passages (project_id, file_id, seq, text, vector_id, char_start, char_end) VALUES (?, ?, ?, ?, ?, ?, ?)')
-      .bind(projectId, file.id, seq, p.text, vectorId(file.id, seq), p.start, p.end).run();
-  }
+  // D1 first, all or none, so every vector the index may hold has its id on a row a later delete reads.
+  await env.DB.batch(spans.spans.map((p, seq) => env.DB.prepare(`INSERT INTO data_room_passages (project_id, file_id, seq, text, vector_id, char_start, char_end)
+      SELECT ?, ?, ?, ?, ?, ?, ? WHERE NOT EXISTS (SELECT 1 FROM data_room_file_holds WHERE file_id = ?)`)
+    .bind(projectId, file.id, seq, p.text, vectorId(file.id, seq), p.start, p.end, file.id)));
+  try { for (let i = 0; i < rows.length; i += 100) await deps.index.upsert(rows.slice(i, i + 100)); }
+  catch (e) { await forgetFile(env, deps, file.id); throw e; }
   // The state is written last: until it says `indexed` for this object, no search shows these passages.
   await writeState(env, projectId, file, 'indexed', { passages: spans.spans.length, read, spans });
+  // A hold, a removal or a new version that landed during the writes cleared what was there then, not what came after.
+  const afterWrite = await changed();
+  if (afterWrite) {
+    await openCleanup(env, projectId, file.id, { vector_index: rows.map((r) => r.id) });
+    await forgetFile(env, deps, file.id);
+    await deleteVectors(env, deps.index, file.id);
+    return afterWrite;
+  }
   return { available: true, value: { passages: spans.spans.length, status: 'indexed' } };
 }
 

@@ -27,7 +27,8 @@ const DECLARED: Record<string, FileType> = {
 const starts = (b: Uint8Array, ...sig: number[]) => b.length >= sig.length && sig.every((x, i) => b[i] === x);
 
 function typeOf(b: Uint8Array, declared: string): FileType | null {
-  if (starts(b, 0x25, 0x50, 0x44, 0x46, 0x2d)) return 'pdf';
+  const bom = starts(b, 0xef, 0xbb, 0xbf) ? 3 : 0;
+  if (starts(b.subarray(bom), 0x25, 0x50, 0x44, 0x46, 0x2d)) return 'pdf';
   if (starts(b, 0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a)) return 'png';
   if (starts(b, 0xff, 0xd8, 0xff)) return 'jpeg';
   if (starts(b, 0x50, 0x4b, 0x03, 0x04)) {
@@ -36,9 +37,13 @@ function typeOf(b: Uint8Array, declared: string): FileType | null {
     if (!tail.includes('[Content_Types].xml')) return null;
     return tail.includes('word/document.xml') ? 'docx' : tail.includes('xl/workbook.xml') ? 'xlsx' : null;
   }
-  // Text has no signature, so it must be declared as text and be readable as text.
-  if (DECLARED[declared] !== 'text' || b.includes(0)) return null;
-  try { new TextDecoder('utf-8', { fatal: true, ignoreBOM: false }).decode(b); return 'text'; } catch { return null; }
+  // Text has no signature, so it must be declared as text and be readable as text. A browser on a computer with Excel
+  // declares a .csv as `application/vnd.ms-excel`. Excel also saves one in the computer's own encoding, not UTF-8: such
+  // bytes count as text when they hold no control character but a tab, a line end or a form feed.
+  if (DECLARED[declared] !== 'text' && declared !== 'application/vnd.ms-excel') return null;
+  // UTF-16 marks itself, and its text would read as noise.
+  if (starts(b, 0xff, 0xfe) || starts(b, 0xfe, 0xff)) return null;
+  return b.some((x) => x < 0x20 && x !== 9 && x !== 10 && x !== 12 && x !== 13) ? null : 'text';
 }
 
 /** The file's type from its own bytes, or why nothing may be read from it. */
@@ -170,9 +175,17 @@ export async function closeCleanup(env: Pick<Env, 'DB'>, fileId: number, store: 
   await env.DB.prepare("UPDATE data_room_cleanup SET done_at = datetime('now'), attempts = attempts + 1 WHERE file_id = ? AND store = ? AND done_at IS NULL").bind(fileId, store).run();
 }
 
-/** Delete these vectors and close the row; a failure leaves the row owed with one more attempt. */
-export async function deleteVectors(env: Pick<Env, 'DB'>, index: { deleteByIds(ids: string[]): Promise<unknown> } | null, fileId: number, ids: readonly string[]): Promise<boolean> {
+/**
+ * Delete every vector this file still owes, from earlier deletes too, and close the row; a failure leaves the row owed
+ * with one more attempt. An id a later index run wrote again is live and is left alone. The row closes only while it
+ * names what was deleted here: refs added meanwhile stay owed.
+ */
+export async function deleteVectors(env: Pick<Env, 'DB'>, index: { deleteByIds(ids: string[]): Promise<unknown> } | null, fileId: number): Promise<boolean> {
   if (!index) return false;
+  const owed = await env.DB.prepare("SELECT id, refs FROM data_room_cleanup WHERE file_id = ? AND store = 'vector_index' AND done_at IS NULL").bind(fileId).first<{ id: number; refs: string }>();
+  if (!owed) return true;
+  const ids = ((await env.DB.prepare('SELECT value FROM json_each(?) WHERE value NOT IN (SELECT vector_id FROM data_room_passages WHERE file_id = ?)')
+    .bind(owed.refs, fileId).all<{ value: string }>()).results || []).map((x) => x.value);
   try {
     for (let i = 0; i < ids.length; i += 100) await index.deleteByIds(ids.slice(i, i + 100));
   } catch {
@@ -180,21 +193,17 @@ export async function deleteVectors(env: Pick<Env, 'DB'>, index: { deleteByIds(i
     console.warn(JSON.stringify({ event: 'data_room_cleanup_owed', store: 'vector_index', count: ids.length }));
     return false;
   }
-  await closeCleanup(env, fileId, 'vector_index');
-  return true;
+  const r = await env.DB.prepare("UPDATE data_room_cleanup SET done_at = datetime('now'), attempts = attempts + 1 WHERE id = ? AND refs = ? AND done_at IS NULL").bind(owed.id, owed.refs).run();
+  return r.meta.changes === 1;
 }
 
-/** Try again what the index still owes. An id a later index run wrote again is live and is left alone. */
+/** Try again what the index still owes. */
 export async function retryVectorCleanup(env: Pick<Env, 'DB'>, index: { deleteByIds(ids: string[]): Promise<unknown> } | null, limit = 50): Promise<{ done: number; owed: number }> {
   if (!index) return { done: 0, owed: 0 };
-  const rows = (await env.DB.prepare("SELECT file_id, refs FROM data_room_cleanup WHERE store = 'vector_index' AND done_at IS NULL ORDER BY attempts, id LIMIT ?")
-    .bind(limit).all<{ file_id: number; refs: string }>()).results || [];
+  const rows = (await env.DB.prepare("SELECT file_id FROM data_room_cleanup WHERE store = 'vector_index' AND done_at IS NULL ORDER BY attempts, id LIMIT ?")
+    .bind(limit).all<{ file_id: number }>()).results || [];
   let done = 0;
-  for (const r of rows) {
-    const ids = (await env.DB.prepare('SELECT value FROM json_each(?) WHERE value NOT IN (SELECT vector_id FROM data_room_passages WHERE file_id = ?)')
-      .bind(r.refs, r.file_id).all<{ value: string }>()).results || [];
-    if (await deleteVectors(env, index, Number(r.file_id), ids.map((x) => x.value))) done += 1;
-  }
+  for (const r of rows) if (await deleteVectors(env, index, Number(r.file_id))) done += 1;
   return { done, owed: rows.length - done };
 }
 

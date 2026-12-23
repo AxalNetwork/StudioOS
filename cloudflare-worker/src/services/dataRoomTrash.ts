@@ -13,6 +13,8 @@
  * RESTORE brings the row back as it was. A folder deleted while the file
  * waited (`folder_id` NULL, or naming a folder that no longer exists) puts the
  * file at the top level, and the answer says so (`returned_to_top_level`).
+ * A file whose deletion has started is not restored (D10619): some of its
+ * objects may be gone, and none may be served again.
  *
  * THE PURGE (Delete now, and the daily sweep thirty days after `removed_at`)
  * deletes the stored objects FIRST, then the rows. A failed object delete
@@ -216,10 +218,16 @@ export async function trashCount(env: Env, projectId: number): Promise<number | 
  * Restore                                                              *
  * ------------------------------------------------------------------ */
 
+/** D10619: the file's permanent deletion has started, so it is finished and not undone. */
+export class RestoreBlocked extends Error {
+  constructor() { super('deletion_started'); }
+}
+
 /**
  * Restore: the file is back in the room with its gate, versions and matches.
  * Its folder is kept when it still exists in this venture; otherwise the file
- * returns to the top level. Null when no such file is in this room's Trash.
+ * returns to the top level. Null when no such file is in this room's Trash;
+ * `RestoreBlocked` once its permanent deletion has started.
  */
 export async function restoreFile(
   env: Env, a: { project: { id: number; uid: string }; userId: number | null; uid: string },
@@ -238,9 +246,14 @@ export async function restoreFile(
         SET removed_at = NULL, removed_by_user_id = NULL, removed_folder_name = NULL,
             folder_id = CASE WHEN EXISTS (SELECT 1 FROM data_room_folders d WHERE d.id = data_room_files.folder_id AND d.project_id = data_room_files.project_id)
                              THEN folder_id ELSE NULL END
-      WHERE id = ? AND project_id = ? AND removed_at IS NOT NULL`,
+      WHERE id = ? AND project_id = ? AND removed_at IS NOT NULL
+        AND NOT EXISTS (SELECT 1 FROM data_room_cleanup c WHERE c.file_id = data_room_files.id AND c.store = 'file_objects' AND c.done_at IS NULL)`,
   ).bind(row.id, a.project.id).run();
-  if (!(res as any)?.meta?.changes) return null;
+  if (!(res as any)?.meta?.changes) {
+    const started = await env.DB.prepare("SELECT 1 AS x FROM data_room_cleanup WHERE file_id = ? AND store = 'file_objects' AND done_at IS NULL").bind(row.id).first();
+    if (started) throw new RestoreBlocked();
+    return null;
+  }
   await logCycleWrite(env, { projectId: a.project.id, userId: a.userId, cycle: 'raise', module: 'data-room',
     entityId: Number(row.id), action: 'file_restored', summary: gone ? 'File restored from Trash to the top level; its folder was deleted' : 'File restored from Trash' });
   return { id: Number(row.id), uid: String(row.uid), folder_uid: gone ? null : row.folder_uid, returned_to_top_level: gone };
@@ -294,9 +307,8 @@ export async function purgeFile(
       throw new PurgeIncomplete();
     }
   }
-  await closeCleanup(env, file.id, 'file_objects');
   // #3938: the passages and vectors go with it. A failure here is logged, not fatal: a passage of a
-  // deleted file is never shown, since the search read joins it to its row.
+  // deleted file is never shown, since the search read joins it to its row. It stays owed, and the sweep retries it.
   try { await forgetFile(env, { index: (env.DATAROOM_INDEX as any) ?? null }, file.id); await closeCleanup(env, file.id, 'passages'); }
   catch (e) { console.error('[data_room_trash] search index delete failed', e instanceof Error ? e.message : 'error'); }
   const [deck, ledger] = await Promise.all([hasTable(env.DB, 'dataroom_deck_values'), hasTable(env.DB, 'connector_fed_items')]);
@@ -310,6 +322,8 @@ export async function purgeFile(
     env.DB.prepare('DELETE FROM data_room_files WHERE id = ? AND project_id = ? AND removed_at IS NOT NULL').bind(file.id, a.project.id),
   ]);
   if (!(res.at(-1) as any)?.meta?.changes) return null;
+  // Closed only once the row is gone: until then the deletion has started, and Restore is refused.
+  await closeCleanup(env, file.id, 'file_objects').catch(() => {});
   await logCycleWrite(env, { projectId: a.project.id, userId: a.userId, cycle: 'raise', module: 'data-room',
     entityId: file.id, action: a.reason === 'delete_now' ? 'file_deleted_now' : 'file_purged',
     summary: `${a.reason === 'delete_now' ? 'File deleted from Trash' : `File deleted after ${TRASH_DAYS} days in Trash`} with ${versions.length} earlier version${versions.length === 1 ? '' : 's'}` })
@@ -318,8 +332,28 @@ export async function purgeFile(
 }
 
 /**
+ * What earlier deletes still owe for files whose rows are gone: their passages, and
+ * a `file_objects` row left open after the last object went. One failure leaves that
+ * file owed and does not stop the rest.
+ */
+async function retryDeletedFiles(env: Env, limit = 50): Promise<void> {
+  const rows = (await env.DB.prepare(
+    `SELECT DISTINCT c.file_id FROM data_room_cleanup c
+      WHERE c.store IN ('passages', 'file_objects') AND c.done_at IS NULL AND NOT EXISTS (SELECT 1 FROM data_room_files f WHERE f.id = c.file_id)
+      ORDER BY c.file_id LIMIT ?`,
+  ).bind(limit).all<{ file_id: number }>()).results || [];
+  for (const { file_id } of rows) {
+    try {
+      await forgetFile(env, { index: (env.DATAROOM_INDEX as any) ?? null }, Number(file_id));
+      await closeCleanup(env, Number(file_id), 'passages');
+      await closeCleanup(env, Number(file_id), 'file_objects');
+    } catch (e) { console.error('[data_room_trash] passages still owed', e instanceof Error ? e.message : 'error'); }
+  }
+}
+
+/**
  * The daily sweep (index.ts, 04:30 UTC, beside the venture trash): every file
- * whose thirty days are up, oldest first, at most `limit` a run. Each purge is
+ * whose thirty days are up, or whose deletion started and stopped, oldest first, at most `limit` a run. Each purge is
  * its own; one that fails is counted and stays for the next run.
  */
 export async function purgeExpiredTrash(env: Env, now: Date = new Date(), limit = SWEEP_BATCH): Promise<{ scanned: number; purged: number; failed: number }> {
@@ -328,7 +362,8 @@ export async function purgeExpiredTrash(env: Env, now: Date = new Date(), limit 
   const rows = (await env.DB.prepare(
     `SELECT f.id, p.id AS project_id, p.uid AS project_uid
        FROM data_room_files f JOIN projects p ON p.id = f.project_id
-      WHERE f.removed_at IS NOT NULL AND f.removed_at <= ?
+      WHERE f.removed_at IS NOT NULL AND (f.removed_at <= ?
+        OR EXISTS (SELECT 1 FROM data_room_cleanup c WHERE c.file_id = f.id AND c.store = 'file_objects' AND c.done_at IS NULL))
       ORDER BY f.removed_at, f.id LIMIT ?`,
   ).bind(cutoff, limit).all<{ id: number; project_id: number; project_uid: string }>()).results || [];
   let purged = 0; let failed = 0;
@@ -340,7 +375,8 @@ export async function purgeExpiredTrash(env: Env, now: Date = new Date(), limit 
       failed += 1;
     }
   }
-  // D10619: what the search index still owes from earlier deletes. Best effort; the rows stay owed on failure.
+  // D10619: what earlier deletes still owe. Best effort; the rows stay owed on failure.
+  await retryDeletedFiles(env).catch(() => {});
   await retryVectorCleanup(env, (env.DATAROOM_INDEX as any) ?? null).catch(() => {});
   return { scanned: rows.length, purged, failed };
 }

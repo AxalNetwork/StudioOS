@@ -123,12 +123,12 @@ import { WriterError } from '../services/validateWriters';
 import { DECLINE_REASON_MAX, readRequests } from '../services/dataRoomRequests';
 import { deckSourceReady, sourceFile, sourceState, sourceQuote, typedFile, fileKind, enableSource, resetSourceStatements } from '../services/decks/dataroomExtract';
 import { investorEvidence, RaiseEvidenceError } from '../services/raiseEvidence';
-import { mayServe, erasedKeys } from '../services/dataRoomProcessing';
+import { mayServe, erasedKeys, usableFiles } from '../services/dataRoomProcessing';
 import { defaultDeps as searchDeps, filesToIndex, indexFile, searchRoom } from '../services/dataRoomSearch';
 import { SupportHistoryError, supportPage, supportReadHistory } from '../services/supportReads';
 import { hasActiveVentureNda } from '../services/dealAccess';
 import { roomCan, roomCapabilities } from '../services/dataRoomCapabilities';
-import { liveFiles, purgeFile, readTrash, restoreFile, trashCount, trashFile, PurgeIncomplete, TrashUnavailable } from '../services/dataRoomTrash';
+import { liveFiles, purgeFile, readTrash, restoreFile, trashCount, trashFile, PurgeIncomplete, RestoreBlocked, TrashUnavailable } from '../services/dataRoomTrash';
 import { putRecord } from '../services/recordStore';
 import { normalizeEmail } from '../util/accountEmail';
 
@@ -478,7 +478,7 @@ async function investorView(env: Env, project: ProjectRow, grant: GrantRow, inve
   ).bind(project.id).all<any>();
   // D6073 — a file in Trash is not in the room: never listed, counted or hidden-counted.
   const files = await env.DB.prepare(
-    `SELECT uid, name, folder_id, content_type, size_bytes, visibility, created_at, access_tier, access_expires_at
+    `SELECT id, uid, name, folder_id, content_type, size_bytes, visibility, created_at, access_tier, access_expires_at
        FROM data_room_files WHERE project_id = ?${await liveFiles(env.DB)} ORDER BY name`,
   ).bind(project.id).all<any>();
 
@@ -488,9 +488,11 @@ async function investorView(env: Env, project: ProjectRow, grant: GrantRow, inve
   const committed = await investorCommitted(env, project.id, investorUserId);
   const scope: FolderScope = await grantFolderScope(env, grant.id);
   const now = Date.now();
-  const all = files.results || [];
+  // D10619 — a file on hold, or erased and brought back by a restore, reads as one that is not there: no name, no count.
+  const usable = await usableFiles(env, project.id, (files.results || []).map((f) => Number(f.id)));
+  const all = (files.results || []).filter((f) => usable.has(Number(f.id)));
   const admitted = all.filter((f) => tierAdmits(f, committed, now, scope))
-    .map(({ access_tier, access_expires_at, ...rest }) => rest);
+    .map(({ id, access_tier, access_expires_at, ...rest }) => rest);
   const visible = (v: string) => v === 'open' || nda;
   // Filenames are withheld, not greyed out — see the header note.
   const openFiles = admitted.filter((f) => visible(f.visibility));
@@ -1255,7 +1257,10 @@ r.post('/:projectUid/trash/:uid/restore', async (c) => {
     const out = await restoreFile(c.env, { project: room.project, userId: Number(user.id), uid: c.req.param('uid') });
     if (!out) return c.json({ code: 'not_in_trash', detail: 'That file is not in Trash.' }, 404);
     return c.json({ ok: true, uid: out.uid, folder_uid: out.folder_uid, returned_to_top_level: out.returned_to_top_level });
-  } catch (e) { return mapError(c, e); }
+  } catch (e) {
+    if (e instanceof RestoreBlocked) return c.json({ code: 'deletion_started', detail: 'This file’s permanent deletion has started, so it can’t be restored.' }, 409);
+    return mapError(c, e);
+  }
 });
 
 /** Delete now: the owner only. The objects go first; a failed delete keeps the file in Trash (503). */
