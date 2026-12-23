@@ -347,7 +347,7 @@ test('#9927 a sync records what the venture holds from GitHub, not what the run 
   const w = world();
   if (!w.one("SELECT name FROM sqlite_master WHERE name = 'github_contributors'")) w.db.exec(readFileSync('cloudflare-worker/sql/migrations/502_github_team_company.sql', 'utf8'));
   const repo = appRepo();
-  const gh = fakeGithub({ repos: { 'acme/app': repo } });
+  const gh = fakeGithub({ repos: { 'acme/app': repo, 'acme/web': { issues: [], pulls: [], releases: [] } } });
   const kept = () => JSON.parse(w.one("SELECT payload_json FROM integration_logs WHERE event_type = 'sync' ORDER BY id DESC LIMIT 1").payload_json);
   try {
     const uid = await connected(w, { 'acme/app': repo });
@@ -365,6 +365,13 @@ test('#9927 a sync records what the venture holds from GitHub, not what the run 
     w.db.exec("DELETE FROM roadmap_okrs WHERE objective = 'Fix login'");
     await call(w.env, 'POST', `/api/integrations/${uid}/sync`, {});
     assert.deepEqual(kept().in_build, { issues: 1, pull_requests: 4, releases: 1, contributors: 2 }, 'the item deleted in Build no longer counts');
+
+    // GitHub lists nothing from a repository that is no longer chosen, so no sync clears its deleted items' links. They
+    // are not counted all the same, and what is still in Build is.
+    w.db.exec("SAVEPOINT unchosen; DELETE FROM roadmap_okrs; DELETE FROM roadmap_releases; DELETE FROM mvp_features WHERE id <> (SELECT MIN(id) FROM mvp_features)");
+    const elsewhere = await syncGithub(w.env, { ...w.one('SELECT * FROM integrations WHERE id = ?', id), config_json: JSON.stringify({ project_id: 100, repositories: ['acme/web'] }) });
+    assert.deepEqual([elsewhere.in_build?.issues, elsewhere.in_build?.pull_requests, elsewhere.in_build?.releases], [0, 1, 0]);
+    w.db.exec('ROLLBACK TO unchosen; RELEASE unchosen');
 
     // A run that stops part way still names everything the venture holds.
     const part = await syncGithub(w.env, w.one('SELECT * FROM integrations WHERE id = ?', id), 17);

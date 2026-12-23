@@ -567,15 +567,21 @@ async function writeCursor(env: Env, uid: string, c: SyncCursor | null): Promise
 
 /**
  * D9927: what this connection has in the venture's Build as a sync ends, counted from the rows the sync wrote, not from
- * this run's figures: a run may read only part, and an item deleted in Build no longer counts. Null when it cannot be
- * counted, so the page says nothing rather than 0; the sync itself still stands.
+ * this run's figures: a run may read only part. Each row must still be in Build: the sync clears the link of a deleted
+ * item only when GitHub lists it again, which it does not for a repository that is no longer chosen. Null when it cannot
+ * be counted, so the page says nothing rather than 0; the sync itself still stands.
  */
 async function inBuild(env: Env, integrationId: number, projectId: number): Promise<InBuild | null> {
   try {
     const r = await env.DB.prepare(
       `SELECT COALESCE(SUM(kind = 'issue'), 0) AS issues, COALESCE(SUM(kind = 'pull_request'), 0) AS pull_requests, COALESCE(SUM(kind = 'release'), 0) AS releases,
               (SELECT COUNT(DISTINCT login) FROM github_contributors WHERE integration_id = ?1 AND project_id = ?2) AS contributors
-         FROM connector_fed_items WHERE integration_id = ?1 AND project_id = ?2 AND local_id IS NOT NULL AND kind IN ('issue', 'pull_request', 'release')`,
+         FROM connector_fed_items WHERE integration_id = ?1 AND project_id = ?2 AND local_id IS NOT NULL AND kind IN ('issue', 'pull_request', 'release')
+          AND CASE local_table
+                WHEN 'roadmap_okrs' THEN EXISTS (SELECT 1 FROM roadmap_okrs b WHERE b.id = local_id AND b.project_id = ?2)
+                WHEN 'mvp_features' THEN EXISTS (SELECT 1 FROM mvp_features b WHERE b.id = local_id AND b.project_id = ?2)
+                WHEN 'roadmap_releases' THEN EXISTS (SELECT 1 FROM roadmap_releases b WHERE b.id = local_id AND b.project_id = ?2)
+                ELSE 0 END`,
     ).bind(integrationId, projectId).first<InBuild>();
     return r ? { issues: Number(r.issues), pull_requests: Number(r.pull_requests), releases: Number(r.releases), contributors: Number(r.contributors) } : null;
   } catch { return null; }
