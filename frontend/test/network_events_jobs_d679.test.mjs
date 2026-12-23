@@ -171,22 +171,22 @@ test('an event row draws its date in the event\'s own zone, its type, and the wa
   assert.equal(net.eventDateParts('', 'UTC'), null);
 });
 
-test('a circle card draws the row\'s own fields: no cadence, no seats', () => {
-  const pub = render(React.createElement(circles.CircleCard, {
+test('a circle row draws the row\'s own fields: no cadence, no seats, no count', () => {
+  const pub = render(React.createElement(circles.CircleRow, {
     c: { id: 7, slug: 'lisbon', name: 'A test circle', type: 'city', access: 'public', region: 'Lisbon', tagline: 'Monthly dinners.', members: 1 },
   }));
-  assert.match(pub, /City \/ region circles · Lisbon/);
-  assert.match(pub, /ax-n2-chip-green">Public</);
-  assert.match(pub, />1 member</);
-  assert.match(pub, /href="\/contact\?topic=circle"[^>]*>Join</, 'join opens the contact form on its Circle topic (#6987)');
-  assert.doesNotMatch(pub, /seat|cadence|Fortnightly|Monthly ·/i);
+  assert.match(pub, />A test circle<\/h2>/);
+  assert.match(pub, /City \/ region circles · Lisbon</, 'its type stands in for a theme it does not store');
+  assert.match(pub, /href="\/contact\?topic=circle"[^>]*>Register interest →</, 'the way in opens the contact form on its Circle topic (#6987)');
+  assert.match(pub, /aria-label="Register interest: A test circle"/, 'each link names its circle');
+  assert.doesNotMatch(pub, /seat|cadence|Fortnightly|Monthly ·|member/i);
 
-  const priv = render(React.createElement(circles.CircleCard, {
-    c: { id: 8, name: 'Another', type: 'founder', access: 'private', members: 0 },
+  const priv = render(React.createElement(circles.CircleRow, {
+    c: { id: 8, name: 'Another', type: 'founder', theme: 'First sale', access: 'private', members: 12 },
   }));
-  assert.match(priv, /ax-chip-quiet">Invite-only</);
-  assert.match(priv, /href="\/contact\?topic=circle"[^>]*>Request access</);
-  assert.doesNotMatch(priv, /members?</, 'a zero count is not drawn');
+  assert.match(priv, / · First sale · Invite-only</, 'the theme is the topic, and a private circle says so');
+  assert.doesNotMatch(priv, /12/, 'D7011: no member count is drawn');
+  assert.match(render(React.createElement(circles.CircleRow, { c: { id: 9, name: 'Bare' } })), /Not recorded/, 'no topic at all says so');
 });
 
 test('the job filters are the Worker\'s employment types, and a row draws only live fields', () => {
@@ -195,18 +195,16 @@ test('the job filters are the Worker\'s employment types, and a row draws only l
   assert.deepEqual(net.JOB_TYPE_FILTERS.map((f) => f.value), ['', ...ids], 'All, then one pill per employment type');
   const sen = [...worker.match(/SENIORITIES = \[([^\]]*)\]/)[1].matchAll(/'([a-z_]+)'/g)].map((m) => m[1]);
   assert.deepEqual(Object.keys(net.SENIORITY_LABELS), sen);
-  assert.match(SRC.jobs, /<FilterPills label="Job type" options=\{JOB_TYPE_FILTERS\} value=\{employmentType\} onChange=\{setEmploymentType\} \/>/,
+  assert.match(SRC.jobs, /<PillGroup label="Job type" options=\{JOB_TYPE_FILTERS\} value=\{employmentType\} onChange=\{setEmploymentType\} \/>/,
     'the pills drive the employment_type filter the feed already takes');
 
   const row = render(React.createElement(jobs.JobRow, {
     job: { id: 3, slug: 'a-role', title: 'A role', startup_name: 'Test Co', employment_type: 'contract', seniority: 'senior', remote: true, location_text: 'Porto' },
   }));
   assert.match(row, /href="\/jobs\/a-role"/);
-  assert.match(row, />TC</, 'the company\'s initials');
-  assert.match(row, /Test Co · Senior/);
-  assert.match(row, /ax-chip-quiet">Contract</);
-  assert.match(row, /Remote · Porto/);
-  assert.match(row, />View role</);
+  assert.match(row, />A role<\/h2><span class="ax-nl-mu"> · Test Co · Remote · Porto</, 'title, company and place');
+  assert.match(row, />Contract · Senior</);
+  assert.match(row, />View role →</);
 
   assert.equal(jobs.POST_ROLE_HREF, '/jobs/new', 'Post a role goes to the job editor');
   assert.match(read('frontend/src/App.jsx'), /<Route path="\/jobs\/new" element=\{guard\(/, 'the job editor is a guarded route');

@@ -14,6 +14,9 @@
  * left out, guessed or drawn as 0. The length is the Lab's sprint, computed
  * from `COHORT_WEEKS`.
  *
+ * D7011 (#7011): the hub draws the cohort in its own band (`ResourcesPage.jsx`
+ * `LabBand`), from the same record and with this file's sentences.
+ *
  * `LabProgramSlot` draws the card's slot in its read state: a loading line,
  * the card for an open cohort, the programmes' own empty line when no cohort
  * is open, or "Unavailable. We could not load the open cohort." with Try

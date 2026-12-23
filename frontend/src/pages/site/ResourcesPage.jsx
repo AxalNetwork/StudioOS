@@ -2,290 +2,235 @@ import React from 'react';
 import { Link } from 'react-router-dom';
 import SitePage from '../../components/site/SitePage';
 import NetworkSubNav from '../../components/site/NetworkSubNav';
-import { CIRCLE_TYPE_LABEL, ACCESS_TYPES } from '../../data/network';
-import {
-  HUB_LOADERS, useLiveList, useSiteStatsRead, dirFigures, directoryTypeOf, directoryTypeLabel,
-  directoryRole, initials, tintFor, dateParts, articleMeta, sectorLabel, words, listRead, statsRead,
-} from '../../lib/siteResources';
-import { useCohortRecord } from '../../lib/spinoutLab';
-import { LabProgramSlot, hasOpenCohort } from '../../components/site/LabProgramCard';
-import { DataState } from '../../ui/Honesty';
-import './network.css';
+import { ListLoading, ListUnavailable } from '../../components/site/ListStates';
+import { CIRCLE_TYPE_LABEL } from '../../data/network';
+import { HUB_LOADERS, useLiveList, dateParts, listRead, sectorLabel, words } from '../../lib/siteResources';
+import { jobGeo } from '../../lib/siteNetwork2';
+import { placesFromRecord, useCohortRecord } from '../../lib/spinoutLab';
+import { PROGRAMS_EMPTY, PROGRAMS_UNAVAILABLE, hasOpenCohort } from '../../components/site/LabProgramCard';
+import { Unrecorded } from '../../ui/Honesty';
 
 /**
- * The Network section's hub, titled "Resources" (D679, #1553), from the
- * canvas's NETWORK HUB view. `/network` stays the signed-in workspace.
+ * The Network section's hub, titled "Resources" (D679, #1553), drawn to WS-01,
+ * WS-07 and WS-09 of `design/incoming/public-site-network-lists/` (D7011,
+ * #7011). `/network` stays the signed-in workspace.
  *
- * The copy is the owner's. Every row is read live, from the read its own
- * section's page makes (`lib/siteResources.js` `HUB_LOADERS`): five directory
- * rows, four events, three articles, three circles and four roles. The
- * Programs & events block also draws the Spin-Out Lab's open cohort with the
- * one `LabProgramCard` `/events` draws, from the cohort record (D6992).
- * The header's figures are the stats endpoint's directory counts (D675), each
- * drawn only when the endpoint returns it as a positive number.
+ * Every row is read live, from the read its own section's page makes
+ * (`lib/siteResources.js` `HUB_LOADERS`), and the Spin-Out Lab's open cohort
+ * from the cohort record (D6992). There is no figures row and no count.
  *
- * D6992 (#6992): every read is in one state (`lib/siteResources.js`
- * `listRead`). A block whose read answered no rows says so in its own
- * sentence; programmes and events each have their own. A block whose read
- * FAILED says "Unavailable. We could not load this list." with Try again, never
- * the empty sentence, and a failed stats read says the figures are
- * unavailable rather than drawing none. Blocks with rows come before blocks
- * without, in the canvas's order within each group.
- *
- * The directory block shows only what `GET /api/public/partners` already gives
- * a logged-out visitor: a name, a company and headline, and the entity type.
+ * Sections with rows come first: the Lab, the article cards, then a card each
+ * for the Directory, Jobs, events and circles. A section still loading, or
+ * whose read failed (Unavailable, with Try again), keeps a card of its own
+ * after them. A section whose read answered none is one quiet line at the
+ * end: its own sentence and one link.
  */
 
-const ACCESS_LABEL = Object.fromEntries(ACCESS_TYPES.map((a) => [a.id, a.label]));
-
-/** The canvas's event-kind tints, keyed by the live event types. */
-const KIND_TINT = { demo_day: '', office_hours: 'ax-chip-teal' };
-const kindClass = (type) => (type in KIND_TINT ? `ax-chip ${KIND_TINT[type]}`.trim() : 'ax-chip ax-chip-quiet');
-
-function Panel({ id, title, more, moreTo, children, foot }) {
-  return (
-    <section className="ax-nw-panel" aria-labelledby={id}>
-      <div className="ax-nw-panel-head">
-        <h2 id={id} className="ax-lbl-q ax-nw-panel-k">{title}</h2>
-        <Link to={moreTo} className="ax-nw-more">{more}</Link>
-      </div>
-      {children}
-      {foot}
-    </section>
-  );
-}
-
-/** What a failed list read draws, after "Unavailable". */
-export const LIST_UNAVAILABLE = 'We could not load this list.';
-
-/**
- * Rows, a loading line, the empty sentence, or Unavailable with Try again.
- * `items` is a read (`useLiveList`'s value) or, for a caller holding plain
- * data, an array or null (`listRead`).
- */
-function LiveRows({ items, empty, children }) {
-  const read = listRead(items);
-  if (read.state === 'loading') return <p className="ax-nw-empty">Loading…</p>;
-  if (read.state === 'unavailable') {
-    return (
-      <div className="ax-nw-empty" data-testid="hub-list-unavailable">
-        <DataState state="unavailable" claim={LIST_UNAVAILABLE} onRetry={read.retry} retryLabel="Try again" />
-      </div>
-    );
-  }
-  if (read.state === 'empty') return <p className="ax-nw-empty">{empty}</p>;
-  return <ul className="ax-nw-list">{read.items.map(children)}</ul>;
-}
-
-/** True when a block's read holds rows to draw. */
-const hasRows = (value) => listRead(value).state === 'loaded';
-
-function HubHeader({ stats }) {
-  const read = statsRead(stats);
-  const figures = dirFigures(read.stats);
-  return (
-    <div className="ax-res-head">
-      <div>
-        <div className="ax-lbl-q">Network</div>
-        <h1 id="ax-res-h" className="ax-res-h1">Resources</h1>
-        <p className="ax-res-lede">
-          Directory, writing, programs, circles, and open roles. Members see full profiles and request introductions; the rest is open to read.
-        </p>
-      </div>
-      {read.state === 'unavailable' && (
-        <div className="ax-res-figs-off" data-testid="hub-figures-unavailable">
-          <DataState state="unavailable" claim="We could not load the network's figures." onRetry={read.retry} retryLabel="Try again" />
-        </div>
-      )}
-      {figures.length > 0 && (
-        <ul className="ax-res-figs" aria-label="The network in figures">
-          {figures.map((f) => (
-            <li key={f.key} className="ax-res-fig">
-              <span className="ax-mono ax-res-fig-v">{f.value.toLocaleString('en-US')}</span>
-              <span className="ax-res-fig-k">{f.label}</span>
-            </li>
-          ))}
-        </ul>
-      )}
-    </div>
-  );
-}
-
-export function DirectoryBlock({ members }) {
-  return (
-    <Panel
-      id="ax-res-dir-h"
-      title="Directory"
-      more="Browse all →"
-      moreTo="/directory"
-      foot={(
-        <div className="ax-nw-note">
-          Verified members only.
-          <Link to="/contact?topic=directory" className="ax-nw-more">Request directory access →</Link>
-        </div>
-      )}
-    >
-      <LiveRows items={members} empty="No one is listed in the directory yet.">
-        {(m) => (
-          <li key={m.slug}>
-            <Link to={`/partners/${encodeURIComponent(m.slug)}`} className="ax-nw-row ax-res-member">
-              <span className="ax-nw-av" style={{ background: tintFor(m.slug) }} aria-hidden="true">{initials(m.name)}</span>
-              <span className="ax-nw-row-main">
-                <span className="ax-nw-row-t">{m.name}</span>
-                {directoryRole(m) && <span className="ax-nw-row-s">{directoryRole(m)}</span>}
-              </span>
-              <span className="ax-chip ax-chip-quiet">{directoryTypeLabel(directoryTypeOf(m))}</span>
-            </Link>
-          </li>
-        )}
-      </LiveRows>
-    </Panel>
-  );
-}
+export const HUB_LEDE = 'Articles, programmes, the directory, circles and open roles.';
 
 /** The events' own empty line, apart from the programmes' line (D6992). */
 export const EVENTS_EMPTY = 'No events are scheduled right now.';
 
-export function EventsBlock({ events, cohort }) {
+const LAB_LINK = { label: 'How the Lab works →', to: '/spinout-lab' };
+
+/** The open cohort: its name, start, closing date and places, each from the record or "Not recorded". */
+export function LabBand({ read }) {
+  const { name, startLabel, deadlineLabel, placesUnreadable } = read.cohort;
+  const places = placesFromRecord(read);
+  const date = (v) => (v ? <span className="ax-mono">{v}</span> : <Unrecorded />);
   return (
-    <Panel id="ax-res-events-h" title="Programs & events" more="Calendar →" moreTo="/events">
-      <h3 className="ax-lbl-q ax-res-sub">Programs</h3>
-      <LabProgramSlot read={cohort} wrap={(card) => <div className="ax-res-program">{card}</div>} />
-      <h3 className="ax-lbl-q ax-res-sub">Events</h3>
-      <LiveRows items={events} empty={EVENTS_EMPTY}>
-        {(ev) => {
-          const when = dateParts(ev.starts_at, ev.timezone);
-          return (
-            <li key={ev.id ?? ev.slug}>
-              <Link to={`/events/${encodeURIComponent(ev.slug || ev.id)}`} className="ax-nw-row">
-                <span className="ax-nw-date" aria-hidden={when ? undefined : 'true'}>
-                  <span className="ax-mono ax-nw-date-d">{when?.day || '—'}</span>
-                  <span className="ax-lbl-q ax-nw-date-m">{when?.mon || ''}</span>
-                </span>
-                <span className="ax-nw-row-main">
-                  <span className="ax-nw-row-t">{ev.title}</span>
-                  <span className="ax-nw-row-meta">
-                    {ev.type && <span className={kindClass(ev.type)}>{words(ev.type)}</span>}
-                    {when?.time && <span className="ax-mono ax-nw-small">{when.time}</span>}
-                  </span>
-                </span>
-              </Link>
-            </li>
-          );
-        }}
-      </LiveRows>
-    </Panel>
+    <section className="ax-nl-lab" aria-labelledby="ax-hub-lab" data-testid="lab-program-card">
+      <div className="ax-nl-lab-main">
+        <div className="ax-lbl ax-lbl-light">Spin-Out Lab · applications open</div>
+        <h2 id="ax-hub-lab">The {name} cohort</h2>
+        <p>
+          Starts {date(startLabel)} · applications close {date(deadlineLabel)} ·{' '}
+          {places.status === 'ok' ? <><span className="ax-mono">{places.places}</span> places</> : <>places {placesUnreadable ? 'unavailable' : <Unrecorded />}</>}
+        </p>
+      </div>
+      <div className="ax-nl-lab-acts">
+        <Link to={LAB_LINK.to} className="ax-nl-link">How the Lab works</Link>
+        <Link to="/spinout-lab/apply" className="ax-btn ax-btn-bright ax-nl-btn">Apply to the cohort →</Link>
+      </div>
+    </section>
   );
 }
 
-export function ArticlesBlock({ articles, sectors }) {
+/** The article cards: cover where there is one, sector, title, author and date. */
+function ArticleCards({ items, sectors }) {
   return (
-    <Panel id="ax-res-articles-h" title="Articles" more="All articles →" moreTo="/articles">
-      <LiveRows items={articles} empty="No articles are published yet.">
-        {(a) => {
-          const meta = articleMeta(a);
-          return (
-            <li key={a.id ?? a.slug}>
-              <Link to={`/articles/${encodeURIComponent(a.slug)}`} className="ax-nw-row ax-res-art">
-                <span className="ax-nw-row-meta ax-res-art-meta">
-                  {a.sector && <span className="ax-chip">{sectorLabel(sectors, a.sector)}</span>}
-                  {meta && <span className="ax-mono ax-nw-small">{meta}</span>}
-                </span>
-                <span className="ax-nw-row-t">{a.title}</span>
-              </Link>
-            </li>
-          );
-        }}
-      </LiveRows>
-    </Panel>
+    <ul className="ax-nl-arts">
+      {items.map((a) => {
+        const by = [a.author, dateParts(a.published_at, 'UTC')?.long].filter(Boolean).join(' · ');
+        return (
+          <li key={a.id ?? a.slug}>
+            <Link to={`/articles/${encodeURIComponent(a.slug)}`} className="ax-nl-art">
+              {a.cover_url && <img src={a.cover_url} alt="" loading="lazy" />}
+              <div className="ax-nl-art-b">
+                {a.sector && <span className="ax-chip">{sectorLabel(sectors, a.sector)}</span>}
+                <b>{a.title}</b>
+                {by && <span className="ax-nl-art-m">{by}</span>}
+              </div>
+            </Link>
+          </li>
+        );
+      })}
+    </ul>
   );
 }
 
-export function CirclesBlock({ circles }) {
+/** One row of a card: the name, linked, then its details. Tablet and phone draw the names alone (WS-07, WS-09). */
+function Mini({ to, name, details }) {
   return (
-    <Panel id="ax-res-circles-h" title="Communities & circles" more="All circles →" moreTo="/circles">
-      <LiveRows items={circles} empty="No circles are open yet.">
-        {(c) => {
-          const sub = [
-            CIRCLE_TYPE_LABEL[c.type] || (c.type ? words(c.type) : null),
-            c.region,
-            Number(c.members) > 0 ? `${Number(c.members).toLocaleString('en-US')} members` : null,
-          ].filter(Boolean).join(' · ');
-          const isPrivate = c.access === 'private';
-          return (
-            <li key={c.id ?? c.slug}>
-              <Link to="/circles" className="ax-nw-row ax-res-circle">
-                <span className="ax-nw-row-main">
-                  <span className="ax-nw-row-t">{c.name}</span>
-                  {sub && <span className="ax-nw-row-s">{sub}</span>}
-                </span>
-                {c.access && (
-                  <span className={isPrivate ? 'ax-chip ax-chip-quiet' : 'ax-chip ax-chip-green'}>
-                    {ACCESS_LABEL[c.access] || words(c.access)}
-                  </span>
-                )}
-              </Link>
-            </li>
-          );
-        }}
-      </LiveRows>
-    </Panel>
+    <li>
+      <Link to={to}>{name}</Link>
+      <span className="ax-nl-mini-d ax-nl-mu">{details.map((d, i) => <React.Fragment key={i}> · {d}</React.Fragment>)}</span>
+    </li>
   );
 }
 
-export function JobsBlock({ jobs }) {
+const memberRow = (m) => (
+  <Mini
+    key={m.slug} to={`/partners/${encodeURIComponent(m.slug)}`} name={m.name}
+    details={[m.company || <Unrecorded reason="Company not recorded" />, m.headline || <Unrecorded reason="Specialization not recorded" />]}
+  />
+);
+const jobRow = (j) => (
+  <Mini key={j.id ?? j.slug} to={`/jobs/${encodeURIComponent(j.slug)}`} name={j.title} details={[j.startup_name, jobGeo(j)].filter(Boolean)} />
+);
+const eventRow = (ev) => {
+  const when = dateParts(ev.starts_at, ev.timezone);
   return (
-    <Panel id="ax-res-jobs-h" title="Jobs" more="All roles →" moreTo="/jobs">
-      <LiveRows items={jobs} empty="No open roles right now.">
-        {(j) => {
-          const sub = [j.startup_name, j.remote ? 'Remote' : j.location_text].filter(Boolean).join(' · ');
-          return (
-            <li key={j.id ?? j.slug}>
-              <Link to={`/jobs/${encodeURIComponent(j.slug)}`} className="ax-nw-row ax-res-job">
-                <span className="ax-nw-av" style={{ background: tintFor(j.startup_name || j.slug) }} aria-hidden="true">
-                  {initials(j.startup_name || j.title)}
-                </span>
-                <span className="ax-nw-row-main">
-                  <span className="ax-nw-row-t">{j.title}</span>
-                  {sub && <span className="ax-nw-row-s">{sub}</span>}
-                </span>
-              </Link>
-            </li>
-          );
-        }}
-      </LiveRows>
-    </Panel>
+    <Mini
+      key={ev.id ?? ev.slug} to={`/events/${encodeURIComponent(ev.slug || ev.id)}`} name={ev.title}
+      details={[when ? `${when.long}, ${when.time}` : null, ev.type ? words(ev.type) : null].filter(Boolean)}
+    />
+  );
+};
+const circleRow = (c) => (
+  <Mini key={c.id ?? c.slug} to="/circles" name={c.name} details={[c.theme || CIRCLE_TYPE_LABEL[c.type] || null, c.region].filter(Boolean)} />
+);
+
+/** Each section, in the canvas's order. `none` is what its empty read says, with the one link that line offers. */
+const SECTIONS = [
+  {
+    key: 'articles', title: 'Articles', loading: 'Loading articles…', more: { label: 'All articles →', to: '/articles' },
+    none: 'No articles are published yet.', next: { label: 'All articles →', to: '/articles' },
+  },
+  {
+    key: 'members', title: 'Directory', loading: 'Loading directory…', more: { label: 'Browse the directory →', to: '/directory' }, row: memberRow,
+    none: 'No one is listed in the directory yet.', next: { label: 'List your services →', to: '/register?lane=partner' },
+  },
+  {
+    key: 'jobs', title: 'Jobs', loading: 'Loading roles…', more: { label: 'See open roles →', to: '/jobs' }, row: jobRow,
+    none: 'No roles are open right now.', next: { label: 'Jobs →', to: '/jobs' },
+  },
+  {
+    key: 'events', title: 'Programs & events', loading: 'Loading events…', more: { label: 'Programs & events →', to: '/events' }, row: eventRow,
+    none: EVENTS_EMPTY, next: { label: 'Programs & events →', to: '/events' },
+  },
+  {
+    key: 'circles', title: 'Communities & circles', loading: 'Loading circles…', more: { label: 'All circles →', to: '/circles' }, row: circleRow,
+    none: 'No circles are published yet.', next: { label: 'Register interest in a circle →', to: '/contact?topic=circle' },
+  },
+];
+
+function SectionCard({ id, title, more, children }) {
+  return (
+    <section className="ax-nl-sec" aria-labelledby={id}>
+      <div className="ax-nl-sec-head">
+        <h2 id={id} className="ax-nl-h2">{title}</h2>
+        {more && <Link to={more.to} className="ax-nl-link">{more.label}</Link>}
+      </div>
+      {children}
+    </section>
+  );
+}
+
+function QuietLine({ id, title, none, next }) {
+  return (
+    <div className="ax-nl-q" data-list-state="empty">
+      <div>
+        <h2 id={id}>{title}</h2>
+        <span className="ax-nl-mu"><span className="ax-nl-q-dot"> · </span>{none}</span>
+      </div>
+      <Link to={next.to} className="ax-nl-link">{next.label}</Link>
+    </div>
   );
 }
 
 /**
- * The hub's body, from data it is handed: the stats, the five lists, the
- * article taxonomy and the cohort record. Each list is a read (`useLiveList`)
+ * The hub's body, from data it is handed. Each list is a read (`useLiveList`)
  * or plain data (null while loading, an array once read); `cohort` is
- * `useCohortRecord`'s value. Blocks with rows come first, then the rest, each
- * group in the canvas's order; the first two fill the wide row.
+ * `useCohortRecord`'s value.
  */
-export function ResourcesBody({ stats, members, events, articles, sectors, circles, jobs, cohort }) {
-  const sectorRows = listRead(sectors).items || [];
-  const blocks = [
-    { key: 'directory', rows: hasRows(members), el: <DirectoryBlock key="directory" members={members} /> },
-    { key: 'events', rows: hasRows(events) || hasOpenCohort(cohort), el: <EventsBlock key="events" events={events} cohort={cohort} /> },
-    { key: 'articles', rows: hasRows(articles), el: <ArticlesBlock key="articles" articles={articles} sectors={sectorRows} /> },
-    { key: 'circles', rows: hasRows(circles), el: <CirclesBlock key="circles" circles={circles} /> },
-    { key: 'jobs', rows: hasRows(jobs), el: <JobsBlock key="jobs" jobs={jobs} /> },
+export function ResourcesBody({ members, events, articles, sectors, circles, jobs, cohort }) {
+  const values = { members, events, articles, circles, jobs };
+  const blocks = SECTIONS.map((s) => ({ ...s, id: `ax-hub-${s.key}`, read: listRead(values[s.key]) }));
+  const of = (...states) => blocks.filter((b) => states.includes(b.read.state));
+  const arts = of('loaded').find((b) => b.key === 'articles');
+  const loaded = of('loaded').filter((b) => b.key !== 'articles');
+  const waiting = of('loading', 'unavailable');
+  const labOpen = hasOpenCohort(cohort);
+  const labStatus = cohort?.status || 'loading';
+  const quiet = [
+    ...(labStatus === 'ok' && !labOpen ? [{ id: 'ax-hub-lab', title: 'Spin-Out Lab', none: PROGRAMS_EMPTY, next: LAB_LINK }] : []),
+    ...of('empty'),
   ];
-  const ordered = [...blocks.filter((b) => b.rows), ...blocks.filter((b) => !b.rows)];
   return (
-    <div className="ax-wrap ax-nw ax-nw-hub">
-      <HubHeader stats={stats} />
-      <div className="ax-res-2">{ordered.slice(0, 2).map((b) => b.el)}</div>
-      <div className="ax-res-3">{ordered.slice(2).map((b) => b.el)}</div>
+    <div className="ax-wrap ax-nl ax-nl-hub">
+      <header className="ax-nl-head">
+        <div className="ax-lbl">Network</div>
+        <h1 className="ax-nl-h1">Resources</h1>
+        <p className="ax-nl-lede">{HUB_LEDE}</p>
+      </header>
+
+      {labOpen && <LabBand read={cohort} />}
+
+      {arts && (
+        <section className="ax-nl-arts-sec" aria-labelledby={arts.id}>
+          <div className="ax-nl-sec-head">
+            <h2 id={arts.id} className="ax-nl-h2">{arts.title}</h2>
+            <Link to={arts.more.to} className="ax-nl-link">{arts.more.label}</Link>
+          </div>
+          <ArticleCards items={arts.read.items} sectors={listRead(sectors).items || []} />
+        </section>
+      )}
+
+      {(loaded.length > 0 || waiting.length > 0 || labStatus !== 'ok') && (
+        <div className="ax-nl-grid">
+          {loaded.map((b) => (
+            <SectionCard key={b.key} id={b.id} title={b.title} more={b.more}>
+              <ul className="ax-nl-mini">{b.read.items.map(b.row)}</ul>
+            </SectionCard>
+          ))}
+          {labStatus !== 'ok' && (
+            <SectionCard id="ax-hub-lab" title="Spin-Out Lab">
+              {labStatus === 'loading'
+                ? <ListLoading label="Loading the open cohort…" />
+                : <ListUnavailable claim={PROGRAMS_UNAVAILABLE} onRetry={cohort.retry} data-testid="lab-program-unavailable" />}
+            </SectionCard>
+          )}
+          {waiting.map((b) => (
+            <SectionCard key={b.key} id={b.id} title={b.title} more={b.more}>
+              {b.read.state === 'loading'
+                ? <ListLoading label={b.loading} />
+                : <ListUnavailable onRetry={b.read.retry} data-testid="hub-list-unavailable" />}
+            </SectionCard>
+          ))}
+        </div>
+      )}
+
+      {quiet.length > 0 && (
+        <div className="ax-nl-quiet">
+          {quiet.map((b) => <QuietLine key={b.id} id={b.id} title={b.title} none={b.none} next={b.next} />)}
+        </div>
+      )}
     </div>
   );
 }
 
 export default function ResourcesPage() {
-  const stats = useSiteStatsRead();
   const members = useLiveList(HUB_LOADERS.members);
   const events = useLiveList(HUB_LOADERS.events);
   const articles = useLiveList(HUB_LOADERS.articles);
@@ -296,9 +241,7 @@ export default function ResourcesPage() {
   return (
     <SitePage title="Resources">
       <NetworkSubNav />
-      <ResourcesBody
-        stats={stats} members={members} events={events} articles={articles} sectors={sectors} circles={circles} jobs={jobs} cohort={cohort}
-      />
+      <ResourcesBody members={members} events={events} articles={articles} sectors={sectors} circles={circles} jobs={jobs} cohort={cohort} />
     </SitePage>
   );
 }

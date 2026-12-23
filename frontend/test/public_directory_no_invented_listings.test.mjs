@@ -68,8 +68,8 @@ test('the page draws no placeholder listing, blank or named', () => {
 
 test('a type nobody is listed under is not offered, and an empty directory says so', () => {
   const s = read('frontend/src/pages/PublicDirectoryPage.jsx');
-  assert.match(s, /directoryTypeOptions\(partners\)/,
-    'the type filters are the types the live rows carry');
+  assert.match(s, /specializationOptions\(partners\)/,
+    'the filters are the specializations the live rows carry (D7011)');
   assert.match(s, /No one is listed in the directory yet\./,
     'the absence must be stated plainly, not implied by a chip');
 });

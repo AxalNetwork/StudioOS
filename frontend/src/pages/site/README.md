@@ -30,8 +30,8 @@ Jobs) and Contact were rebuilt in their existing files under
 `frontend/src/pages/`; the legal pages keep theirs too.
 
 Each group's styles are one stylesheet here, imported by its pages:
-`doors.css`, `firm.css`, `method.css`, `network.css`, `network2.css` and
-`contact.css`; the newsletter's is `frontend/src/components/site/newsletter.css`, beside the
+`doors.css`, `firm.css`, `method.css`, `network.css`, `network2.css`,
+`networkLists.css` (the hub, Directory, Circles and Jobs, D7011) and `contact.css`; the newsletter's is `frontend/src/components/site/newsletter.css`, beside the
 signup block `SitePage` draws above every footer (D813). The page copy is the owner's and lives in `frontend/src/lib/`
 (`siteDoors.js`, `siteFirm.js`, `siteMethod.js`, `siteIntelligence.js`,
 `siteResources.js`, `siteNetwork2.js`).
