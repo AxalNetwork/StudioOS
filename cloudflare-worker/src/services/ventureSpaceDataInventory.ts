@@ -378,6 +378,7 @@ const D1_TABLES: ReadonlyArray<readonly [string, Keyed, HardDelete]> = [
   ['research_project_subjects', 'r', 'research'],
   ['research_room_refs', 'p', 'refuses'],
   ['research_studies', 'r', 'research'], // its venture_project_id is ON DELETE SET NULL: a study linked to a deleted venture stays, unlinked
+  ['research_market_estimates', 'r', 'research'],
   ['research_study_alternative_links', 'r', 'research'],
   ['research_study_alternatives', 'r', 'research'],
   ['research_study_decisions', 'r', 'research'],
