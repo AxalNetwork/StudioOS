@@ -9,24 +9,26 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { crc32 } from 'node:zlib';
 import {
-  LAST_ACTIVE_BEFORE, LAST_ACTIVE_SENTINEL, PROBES, RESULT_NAME, apiHealthVerdict, cookieHeader, csrfToken, databaseIdProblem, driftVerdict,
+  LAST_ACTIVE_BEFORE, LAST_ACTIVE_SENTINEL, PROBES, RESULT_NAME, apiHealthVerdict, cookieHeader, csrfToken, databaseIdProblem, driftDifferences, driftVerdict,
   dryRunVerdict, probeAddress, probePng, qualificationResult, readRelease, runQualification, schemaParityVerdict,
   signInRoundTrip, spaLiveVerdict, storageReachability, summaryMarkdown, targetProblems, withOneRetry,
 } from './stagingQualification.mjs';
 import { BASE, OLD_SHA, RUN, SHA, fakeStaging, outputs, production, release } from './stagingQualificationFixtures.mjs';
+import { validateRecord } from './stagingShadow.mjs';
 import { RUN_ID_RE } from './agentSyntheticFixtures.mjs';
 
 const ROOT = resolve(import.meta.dirname, '../..');
 const ok = (raw) => { const r = readRelease(raw); assert.equal(r.ok, true, JSON.stringify(r.problems)); return r.release; };
 
 test('the release contract: a good file reads, and each bad field is named', () => {
-  assert.deepEqual(ok(release()), { ...release(), base_url: BASE });
-  assert.equal(ok(release({ base_url: `${BASE}/` })).base_url, BASE);
+  const { sha, worker_version_id, base_url, d1_name, fixture_run } = release();
+  assert.deepEqual(ok(release()), { sha, worker_version_id, base_url, d1_name, fixture_run });
+  assert.equal(base_url, BASE);
   const bad = (over, re) => {
     const r = readRelease(release(over));
     assert.equal(r.ok, false);
@@ -42,16 +44,53 @@ test('the release contract: a good file reads, and each bad field is named', () 
   assert.equal(readRelease(null).ok, false);
 });
 
+test('a record #7148 calls failed or malformed is never probed, by its own validator', () => {
+  const refused = (raw, re) => {
+    const r = readRelease(raw);
+    assert.equal(r.ok, false);
+    assert.ok(r.problems.some((p) => re.test(p)), `${re} not in ${r.problems}`);
+  };
+  for (const phase of ['migrations', 'publish']) {
+    const failed = release({}, { phases: { [phase]: 'failure' } });
+    assert.deepEqual(validateRecord(failed), [], `${phase}: #7148 calls this a valid failed record`);
+    refused(failed, /^outcome is "failed", not "published"$/);
+  }
+  refused(release({}, { deployLog: `${BASE}\naxal.vc (custom domain)\nCurrent Version ID: 11111111-2222-3333-4444-555555555555\n` }), /^outcome is "failed"/);
+  refused(release({ worker_deploy_version: OLD_SHA }), /^record: worker_deploy_version is not the candidate$/);
+  refused(release({ cannot_prove: [] }), /^record: cannot_prove/);
+  refused(release({ schema: undefined }), /^record: schema/);
+  refused(release({ worker_version_id: null }), /^record: published without/);
+  refused(release({ base_url: 'https://axal.vc' }), /^record: base_url is not the bare staging/);
+});
+
+test('the CLI refuses a failed release before any request and writes no result', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'staging-7149-'));
+  const file = join(dir, 'staging-release.json');
+  const out = join(dir, 'result.json');
+  const calls = join(dir, 'calls');
+  const trap = join(dir, 'trap.mjs');
+  writeFileSync(trap, `import { appendFileSync } from 'node:fs'; globalThis.fetch = async (u) => { appendFileSync(${JSON.stringify(calls)}, String(u)); throw new Error('no network in this test'); };`);
+  for (const bad of [release({}, { phases: { publish: 'failure' } }), release({ worker_deploy_version: OLD_SHA })]) {
+    writeFileSync(file, JSON.stringify(bad));
+    const r = spawnSync(process.execPath, ['--import', trap, 'scripts/staging-qualification.mjs', '--release', file, '--out', out], {
+      cwd: ROOT, encoding: 'utf8', env: { PATH: process.env.PATH, CLOUDFLARE_API_TOKEN: 'synthetic', CLOUDFLARE_ACCOUNT_ID: 'synthetic' },
+    });
+    assert.equal(r.status, 2, r.stderr);
+    assert.equal(existsSync(calls), false, 'a refused release was contacted');
+    assert.equal(existsSync(out), false, 'a refused release produced a result');
+  }
+});
+
 test('production is refused by host and by database, each on its own', () => {
   const prod = production();
   assert.deepEqual(targetProblems(ok(release()), prod), []);
   for (const host of ['https://axal.vc', 'https://app.axal.vc']) {
-    assert.match(targetProblems(ok(release({ base_url: host })), prod).join(), /production host/);
+    assert.match(targetProblems({ ...ok(release()), ...{ base_url: host } }, prod).join(), /production host/);
   }
-  assert.match(targetProblems(ok(release({ base_url: 'https://studioos.axal-test.workers.dev' })), prod).join(), /not the studioos-preview/);
-  assert.match(targetProblems(ok(release({ base_url: 'https://studioos-preview.a.workers.dev.evil.example' })), prod).join(), /not the studioos-preview/);
-  assert.match(targetProblems(ok(release({ d1_name: 'studioos-db' })), prod).join(), /production database/);
-  assert.match(targetProblems(ok(release({ d1_name: 'studioos-fr' })), prod).join(), /not studioos-db-preview/);
+  assert.match(targetProblems({ ...ok(release()), ...{ base_url: 'https://studioos.axal-test.workers.dev' } }, prod).join(), /not the studioos-preview/);
+  assert.match(targetProblems({ ...ok(release()), ...{ base_url: 'https://studioos-preview.a.workers.dev.evil.example' } }, prod).join(), /not the studioos-preview/);
+  assert.match(targetProblems({ ...ok(release()), ...{ d1_name: 'studioos-db' } }, prod).join(), /production database/);
+  assert.match(targetProblems({ ...ok(release()), ...{ d1_name: 'studioos-fr' } }, prod).join(), /not studioos-db-preview/);
   assert.equal(databaseIdProblem('16a23acd-c82e-4ff1-a6c0-408e3eb014c8', prod), 'the staging D1 resolved to a production database id');
   assert.match(databaseIdProblem('nope', prod), /not a UUID/);
   assert.equal(databaseIdProblem('11111111-2222-3333-4444-555555555555', prod), null);
@@ -127,7 +166,14 @@ test('schema parity: the drift check matches and the dry run has nothing pending
   assert.equal(driftVerdict({ status: 0, stdout: 'nothing' }).ok, false, 'exit 0 without the success line is not a pass');
   const differs = driftVerdict({ status: 1, stderr: outputs.DRIFT_FAIL });
   assert.equal(differs.ok, false);
-  assert.match(differs.detail, /exited 1; 2 difference/);
+  assert.equal(differs.detail, 'check-baseline-drift exited 1; 2 object(s) on staging only, 1 object(s) missing from staging');
+  // The headings are the script's own: one it rewords would go uncounted, so each is held to its source.
+  const script = readFileSync(join(ROOT, 'scripts/check-baseline-drift.mjs'), 'utf8');
+  const headings = [...script.matchAll(/console\.error\(`\\n( {2}[^`]*\(\$\{[^}]*\.length\}\)[^`]*)`\)/g)]
+    .map((m) => m[1].replace('${BASELINE}', 'schema_baseline.sql').replace(/\$\{[^}]*\.length\}/, '7'));
+  assert.equal(headings.length, 6);
+  for (const line of headings) assert.equal(driftDifferences(line).length, 1, `not counted: ${line}`);
+  assert.equal(new Set(headings.flatMap((l) => driftDifferences(l))).size, 6, 'two directions share a name');
   assert.equal(driftVerdict({ status: 2, stderr: 'could not read' }).cannotRun, true);
 
   assert.deepEqual(dryRunVerdict({ status: 0, stdout: outputs.dryRun(0) }), { ok: true, detail: '903 applied, 0 pending' });
@@ -363,7 +409,12 @@ test('the runner: a deliberate failure (the previous build still served) fails, 
   assert.equal(health.status, 'fail');
   assert.equal(health.attempts.length, 2);
   assert.ok(health.attempts.every((a) => /is not the deployed sha/.test(a.detail)));
-  assert.ok(r.rows.filter((x) => x.probe !== 'api_health').every((x) => x.status === 'pass'), 'one broken probe does not hide the others');
+  const status = Object.fromEntries(r.rows.map((x) => [x.probe, x.status]));
+  assert.deepEqual([status.shell_routes, status.schema_parity], ['pass', 'pass'], 'one broken probe does not hide the read-only ones');
+  // The signed-in probes would write to staging and be recorded against a commit it does not serve.
+  assert.deepEqual([status.sign_in_round_trip, status.storage_reachability], ['cannot_run', 'cannot_run']);
+  assert.equal(s.calls.d1.length, 0, 'a write reached staging D1 under the wrong build');
+  assert.ok(s.calls.fetch.every((c) => /\/api\/(health|public\/version)$/.test(String(c.url ?? c))), 'a signed-in request was sent to the wrong build');
 });
 
 test('the runner: a blip passes on the retry and says so; pending migrations fail schema parity', async () => {
@@ -394,7 +445,7 @@ test('the runner: no D1 credential is a cannot-run (exit 2), never a pass', asyn
 test('the runner: a production target makes no request at all', async () => {
   for (const over of [{ base_url: 'https://axal.vc' }, { d1_name: 'studioos-db' }]) {
     const s = fakeStaging();
-    const r = await runQualification({ release: ok(release(over)), production: production(), effects: s.effects, retryMs: 0 });
+    const r = await runQualification({ release: { ...ok(release()), ...over }, production: production(), effects: s.effects, retryMs: 0 });
     assert.equal(r.exit, 2);
     assert.ok(r.refused.length > 0);
     assert.deepEqual([s.calls.fetch.length, s.calls.d1.length, s.calls.run.length], [0, 0, 0]);
@@ -430,8 +481,9 @@ test('the CLI refuses before any request: a bad release file, and a production t
   writeFileSync(prodFile, JSON.stringify(release({ base_url: 'https://axal.vc', d1_name: 'studioos-db' })));
   const prod = cli(prodFile);
   assert.equal(prod.status, 2);
-  assert.match(prod.stderr, /refused: base_url axal\.vc is a production host/);
-  assert.match(prod.stderr, /refused: d1_name studioos-db is a production database/);
+  // The record's own validator refuses it first (D7149 part 3); `targetProblems` stays behind it, in the runner test.
+  assert.match(prod.stderr, /cannot run: record: base_url is not the bare staging workers\.dev origin/);
+  assert.match(prod.stderr, /cannot run: record: d1_name is not studioos-db-preview/);
 });
 
 test('the CLI reads production\'s targets from wrangler.toml itself', async () => {
