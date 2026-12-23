@@ -35,7 +35,8 @@ const EVERY = 'every-operation';
 function fixture(t: TestContext) {
   const { DB, db } = makeD1(migration('202611121040_5673_cloudflare_source_receipts.sql')
     + migration('202611141540_5979_section_incident_outbox.sql') + migration('202611160958_5984_section_incident_issue.sql')
-    + migration(RECOVERY_MIGRATION) + migration(SWEEP_MIGRATION));
+    + migration(RECOVERY_MIGRATION) + migration(SWEEP_MIGRATION)
+    + migration('202612231540_5679_section_incident_version_order.sql'));
   t.after(() => db.close());
   t.mock.method(console, 'warn', () => {});
   const env = { DB, SLACK_BOT_TOKEN: 'fixture', AXAL_SECTION_SLACK_TEAM_ID: team,

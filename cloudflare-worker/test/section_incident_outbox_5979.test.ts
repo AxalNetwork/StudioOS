@@ -13,7 +13,8 @@ const root = '1794000000.000001';
 const time = (minutes: number) => new Date(Date.UTC(2026, 10, 14) + minutes * 60_000);
 
 function fixture(t: TestContext) {
-  const { DB, db } = makeD1(['202611141540_5979_section_incident_outbox.sql', '202612051032_5987_section_incident_recovery.sql']
+  const { DB, db } = makeD1(['202611141540_5979_section_incident_outbox.sql', '202612051032_5987_section_incident_recovery.sql',
+    '202612231540_5679_section_incident_version_order.sql']
     .map(name => readFileSync(new URL(`../sql/migrations/${name}`, import.meta.url), 'utf8')).join('\n'));
   t.after(() => db.close());
   const env = { DB, SLACK_BOT_TOKEN: 'fixture', AXAL_SECTION_SLACK_TEAM_ID: team,
@@ -33,7 +34,7 @@ function fixture(t: TestContext) {
     posts.push(JSON.parse(String(init.body)));
     return replies.shift() ?? Response.json({ ok: true, channel, ts: posts.length === 1 ? root : '1794000000.000002' });
   });
-  const enqueue = (details: { eventId: string } & ({ kind: 'occurrence' | 'recovery' } | { kind: 'version'; version: string })) => {
+  const enqueue = (details: { eventId: string; at?: number } & ({ kind: 'occurrence' | 'recovery' } | { kind: 'version'; version: string })) => {
     const tasks: Promise<unknown>[] = [];
     enqueueSectionIncident(env, { waitUntil: task => tasks.push(task) }, {
       episodeId: 'episode-1', fingerprint: 'fingerprint-1', section, impactedSections: [impacted], ...details,
@@ -119,4 +120,36 @@ test('background storage failure is caught and logged with a fixed diagnostic', 
   assert.equal(tasks.length, 1);
   await Promise.all(tasks);
   assert.deepEqual(log.mock.calls[0].arguments, ['[section-incident-outbox] enqueue failed', { count: 1 }]);
+});
+
+// D5679 part 3: S39's two out-of-order cases, plus the rules they stand on.
+test('an observation that arrives before any occurrence opens nothing; the first occurrence still opens one thread', async t => {
+  const f = fixture(t);
+  await f.enqueue({ kind: 'recovery', eventId: 'early-recovery' });
+  await f.enqueue({ kind: 'version', eventId: 'early-version', version: 'v0' });
+  await f.drain(0);
+  assert.equal(f.rows().length, 0, 'nothing happened yet, so there is no incident');
+  assert.equal(f.posts.length, 0);
+  await f.enqueue({ kind: 'occurrence', eventId: 'a' });
+  await f.drain(15);
+  assert.deepEqual(f.posts.map(p => p.text.split('.')[0]), ['Incident opened']);
+  assert.equal(f.rows()[0].occurrence_total, 1);
+});
+
+test('a delayed older version never replaces a newer one, delivered or not, and is not posted', async t => {
+  const f = fixture(t);
+  await f.enqueue({ kind: 'occurrence', eventId: 'a', at: 1_000 });
+  await f.enqueue({ kind: 'version', eventId: 'v2', version: 'v2', at: 5_000 });
+  await f.enqueue({ kind: 'version', eventId: 'v1-late', version: 'v1', at: 2_000 });
+  assert.equal(f.rows()[0].version, 'v2', 'before delivery');
+  for (const minute of [0, 15, 30]) await f.drain(minute);
+  assert.equal(f.rows()[0].posted_version, 'v2');
+  await f.enqueue({ kind: 'version', eventId: 'v1-later', version: 'v1', at: 3_000 });
+  for (const minute of [45, 60]) await f.drain(minute);
+  assert.equal(f.rows()[0].version, 'v2', 'after delivery');
+  assert.equal(f.rows()[0].state, 'delivered', 'and nothing is left to send');
+  assert.deepEqual(f.posts.map(p => p.text).filter(text => /^Version/.test(text)), ['Version: v2.']);
+  await f.enqueue({ kind: 'version', eventId: 'v3', version: 'v3', at: 6_000 });
+  await f.drain(75);
+  assert.equal(f.posts.at(-1)!.text, 'Version: v3.', 'a newer one still goes out');
 });
