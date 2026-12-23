@@ -135,6 +135,12 @@
  *                    be set (`lib/releaseIdentity.mjs`). Any other value fails.
  *                    Blank, each host is checked on its own as above. Reads the
  *                    commit graph of the checkout it runs in
+ *   SMOKE_EXPECT_VERSION_ID
+ *                    the Worker version id the deploy just published (D10499).
+ *                    Set, every host must also name a version id and a build
+ *                    time, and a host on the expected commit must name exactly
+ *                    this id. Unset, both are printed and neither is judged.
+ *                    Needs SMOKE_EXPECT_SHA
  *   SMOKE_ROLLED_BACK
  *                    commits automatic rollback took off production, space
  *                    separated, from `production-expected-sha.mjs`
@@ -164,7 +170,7 @@
  */
 
 import { probeUnsignedWebhook } from './lib/webhookGuard.mjs';
-import { VERSION_PATH, versionVerdict } from './lib/deployProvenance.mjs';
+import { VERSION_PATH, isVersionId, servedStamp, stampProblem, versionVerdict } from './lib/deployProvenance.mjs';
 import { gapNote, mayCarryReleaseToken, releaseVerdict } from './lib/releaseIdentity.mjs';
 import { spawnSync } from 'node:child_process';
 import { appendFileSync, existsSync, readFileSync } from 'node:fs';
@@ -694,14 +700,37 @@ async function checkApiRouting(base, probePath = API_PROBE_PATH, { health = fals
 // D8073 — `GET /api/public/version` names the build that answers, from the
 // bundle's own bindings. With SMOKE_EXPECT_SHA set (the deploy job sets it to
 // the sha it shipped) the served sha must be that one; otherwise it must be a
-// commit sha at all. Returns { ok, sha, reason }.
+// commit sha at all. With SMOKE_EXPECT_VERSION_ID set (D10499) the host's stamp
+// is held to it as well. Returns { ok, sha, reason, stamp }.
+const EXPECT_VERSION_ID = (process.env.SMOKE_EXPECT_VERSION_ID || '').trim();
+// An id nothing can be compared with is this run's own fault, reported once in main() and never held against a host.
+const VERSION_ID_INPUT = !EXPECT_VERSION_ID ? null
+  : !isVersionId(EXPECT_VERSION_ID) ? 'SMOKE_EXPECT_VERSION_ID is not a Worker version id, so the published version was not checked'
+    : !(process.env.SMOKE_EXPECT_SHA || '').trim() ? 'SMOKE_EXPECT_VERSION_ID is set without SMOKE_EXPECT_SHA, so the published version was not checked'
+      : null;
+
+function logStamps(served) {
+  const how = EXPECT_VERSION_ID && !VERSION_ID_INPUT ? 'held to the published version' : 'not judged: no expected version id';
+  for (const { host, stamp } of served) console.log(`[spa-live] INFO  ${host} reports version ${stamp?.version_id ?? 'none'}, built ${stamp?.built_at ?? 'none'} (${how})`);
+}
+
+/** The hosts whose stamp fails, each named, or null. `served` is `[{ host, sha, stamp }]`. */
+function stampReasons(served) {
+  if (VERSION_ID_INPUT) return null;
+  const want = (process.env.SMOKE_EXPECT_SHA || '').trim().toLowerCase();
+  const bad = served.map((s) => [s.host, stampProblem(s.stamp, { expected: EXPECT_VERSION_ID, sameCommit: s.sha === want })]).filter(([, why]) => why);
+  return bad.length ? bad.map(([host, why]) => `${host}: ${why}`).join('; ') : null;
+}
+
 async function checkServedVersion(base, expected = process.env.SMOKE_EXPECT_SHA || '', attempts = RETRIES) {
   const url = base.replace(/\/$/, '') + VERSION_PATH;
   let verdict = { ok: false, sha: null, reason: 'not checked' };
   for (let attempt = 1; attempt <= attempts; attempt++) {
     try {
       const { status, body } = await fetchOnce(url);
-      verdict = versionVerdict(status, body, expected);
+      verdict = { ...versionVerdict(status, body, expected), stamp: servedStamp(body) };
+      const bad = verdict.ok ? stampReasons([{ host: base, ...verdict }]) : null;
+      if (bad) Object.assign(verdict, { ok: false, reason: bad });
       if (verdict.ok) return verdict;
     } catch (err) {
       verdict = { ok: false, sha: null, reason: `request failed: ${err?.message || err}` };
@@ -736,6 +765,9 @@ async function checkRelease() {
   for (let attempt = 1; attempt <= RETRIES; attempt++) {
     const served = await Promise.all(HOSTS.map(async (host) => ({ host, ...(await checkServedVersion(host, '', 1)) })));
     verdict = releaseVerdict({ mode: RELEASE_MODE, expected: process.env.SMOKE_EXPECT_SHA, served, mainTip, rolledBack: process.env.SMOKE_ROLLED_BACK, isAncestor });
+    const bad = verdict.ok ? stampReasons(served) : null;
+    if (bad) verdict = { ...verdict, ok: false, reason: bad };
+    verdict.served = served;
     if (verdict.ok || verdict.setup) break;
     if (attempt < RETRIES) {
       console.log(`[spa-live]   retry ${attempt}/${RETRIES - 1} for the served release (${verdict.reason})`);
@@ -966,8 +998,14 @@ async function main() {
       try { appendFileSync(process.env.GITHUB_STEP_SUMMARY, `### Previous build not verified\n\n${previousNotRun}. No retention claim is made.\n\n`); } catch { /* convenience */ }
     }
   }
+  if (VERSION_ID_INPUT) {
+    const row = `${LOCAL_INPUT_PREFIX}published version — ${VERSION_ID_INPUT}`;
+    console.error(`[spa-live] FAIL  ${row}`);
+    failures.push(row);
+  }
   if (RELEASE_MODE) {
     const res = await checkRelease();
+    logStamps(res.served);
     if (!res.ok) {
       // A missing expectation is this run's own fault, not the live site's.
       const row = `${res.setup ? LOCAL_INPUT_PREFIX : ''}served release — ${res.reason}`;
@@ -1054,6 +1092,7 @@ async function main() {
     if (!RELEASE_MODE) {
       const apiUrl = base.replace(/\/$/, '') + VERSION_PATH;
       const res = await checkServedVersion(base);
+      logStamps([{ host: base, stamp: res.stamp }]);
       if (!res.ok) {
         console.error(`[spa-live] FAIL  ${apiUrl} — ${res.reason}`);
         failures.push(`${apiUrl} — ${res.reason}`);
