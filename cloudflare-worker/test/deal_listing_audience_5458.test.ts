@@ -1,0 +1,206 @@
+/**
+ * D5458 part 6 (#5458) — who a released deal is listed to, by the owner's decision of 2026-12-23: a release to an
+ * invited audience is listed only to its invited or committed investors, the deal staff and the venture's own founder,
+ * and an investor on it without the venture's NDA reads the teaser. The real publish makes every release here; the
+ * readers are the mounted `/api/deals` and `/api/deal-flow` routes with real sign-in. Synthetic people only.
+ *
+ *   L1  each reader's list, and what an investor without the NDA is sent of the row
+ *   L2  the funnel counts what the caller's list shows
+ *   L3  New for you, adding to a flow and asking for the room: nothing for an investor who is not on it
+ *   L4  a teaser release and a deal with no preparation are listed as before
+ *   L5  a withdrawn release: out of every list but its people's
+ *   L6  an audience that cannot be read, or a published preparation with no live release, is never listed openly
+ *
+ *   node --experimental-strip-types --no-warnings --import ./cloudflare-worker/test/_ts-loader.mjs \
+ *     --test cloudflare-worker/test/deal_listing_audience_5458.test.ts
+ */
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import { DatabaseSync } from 'node:sqlite';
+import { SignJWT } from 'jose';
+import { Hono } from 'hono';
+import { SCHEMA_OPTIONS, loadSchema } from './_schema_once.mjs';
+import { d1Over } from './_d1_sqlite.mjs';
+import deals from '../src/routes/deals.ts';
+import dealFlow from '../src/routes/deal_flow.ts';
+import { AUTH_ERROR_STATUSES } from '../src/util/authErrors.ts';
+import { hiddenDealIds, type PreparationCapability } from '../src/services/dealPreparation.ts';
+import { createPreparationDraft } from '../src/services/dealDraftStore.ts';
+import { canonicalJson } from '../src/services/dealPackageManifest.ts';
+import { decideReview, publishRelease, submitForReview, endRelease } from '../src/services/dealReleaseStore.ts';
+
+const JWT_SECRET = 'unit-test-jwt-secret-0123456789-abcdef';
+const AUTHOR = 1, REVIEWER = 6, SUPER = 7, PARTNER = 2, FOUNDER = 30;
+const IVY = 20, IAN = 21, UNA = 22, COM = 23, OTHER = 31;
+const ROLE: Record<number, string> = { 1: 'admin', 6: 'admin', 7: 'admin', 2: 'partner', 20: 'investor', 21: 'investor', 22: 'investor', 23: 'investor', 30: 'founder', 31: 'founder' };
+const CO = 70, PROJ = 10;
+const ALL: ReadonlySet<PreparationCapability> = new Set(['read', 'create', 'edit', 'submit', 'review', 'publish', 'withdraw']);
+const NOW = new Date('2026-12-04T12:00:00.000Z');
+const deps = () => ({ capabilities: ALL, now: () => NOW }) as any;
+
+const BASE = {
+  title: 'Harbor Ledger Seed', summary: 'Ledger tooling for harbours.', description: 'A seed round for Harbor Ledger.', sector: 'fintech',
+  instrument: 'SAFE', currency: 'USD', target_raise: 1000000, minimum_check: 25000, internal_notes: 'PRIVATE-NOTE do not show',
+};
+const CONTENT = { ...BASE, audience_manifest: { audience: 'invited', recipients: [IVY, IAN] }, package_items: [] };
+
+function freshDb(): DatabaseSync {
+  const db = new DatabaseSync(':memory:', SCHEMA_OPTIONS);
+  loadSchema(db);
+  db.exec(`
+    INSERT INTO users (id, role, name, email, is_active, founder_id) VALUES
+      (1, 'admin', 'Ada Author', 'ada@example.test', 1, NULL), (6, 'admin', 'Bea Reviewer', 'bea@example.test', 1, NULL),
+      (7, 'admin', 'Cy Super', 'cy@example.test', 1, NULL), (2, 'partner', 'Pia Partner', 'pia@example.test', 1, NULL),
+      (20, 'investor', 'Ivy Investor', 'ivy@example.test', 1, NULL), (21, 'investor', 'Ian Investor', 'ian@example.test', 1, NULL),
+      (22, 'investor', 'Una Outsider', 'una@example.test', 1, NULL), (30, 'founder', 'Fay Founder', 'fay@example.test', 1, 300),
+      (23, 'investor', 'Cam Committed', 'cam@example.test', 1, NULL), (31, 'founder', 'Oz Other', 'oz@example.test', 1, 301);
+    INSERT INTO super_admins (user_id) VALUES (7);
+    INSERT INTO founders (id, name, email) VALUES (300, 'Fay Founder', 'fay@example.test'), (301, 'Oz Other', 'oz@example.test');
+    INSERT INTO company_profiles (id, uid, company_name) VALUES (70, 'co-70', 'Harbor Ledger Inc');
+    INSERT INTO projects (id, name, company_id, sector, founder_id) VALUES (10, 'Harbor Ledger', 70, 'fintech', 300);
+    INSERT INTO pairwise_ndas (party_a_user_id, party_b_user_id, status) VALUES (30, 20, 'active');
+  `);
+  return db;
+}
+
+const env = (db: DatabaseSync) => ({ DB: d1Over(db), JWT_SECRET, ENVIRONMENT: 'development' }) as any;
+const user = (id: number) => ({ id, role: ROLE[id], email: `${id}@example.test`, is_super_admin: id === SUPER ? 1 : 0 }) as any;
+const row = (db: DatabaseSync, sql: string, ...args: any[]) => db.prepare(sql).get(...args) as any;
+const count = (db: DatabaseSync, sql: string) => Number((db.prepare(sql).get() as any).n);
+let seq = 0;
+const key = (tag: string) => `${tag}-${String(++seq).padStart(6, '0')}`;
+const lock = (db: DatabaseSync, uid: string) => Number(row(db, 'SELECT lock_version AS n FROM deal_preparations WHERE uid = ?', uid).n);
+const working = (db: DatabaseSync, uid: string) => String(row(db, 'SELECT r.uid AS u FROM deal_preparations p JOIN deal_preparation_revisions r ON r.id = p.working_revision_id WHERE p.uid = ?', uid).u);
+
+/** A private draft, a revision carrying the package, submitted by the author, approved, published by a Super Admin. */
+async function released(db: DatabaseSync, content: Record<string, unknown> = CONTENT) {
+  const c: any = await createPreparationDraft(env(db), user(AUTHOR), { company_id: CO, project_id: PROJ, content: { title: BASE.title }, new_round: false, operation_key: key('c') }, deps());
+  assert.equal(c.ok, true, JSON.stringify(c));
+  const uid = c.preparation_uid as string;
+  const p = row(db, 'SELECT id, company_id, project_id FROM deal_preparations WHERE uid = ?', uid);
+  const json = canonicalJson(content);
+  db.prepare(`INSERT INTO deal_preparation_revisions (uid, preparation_id, revision_no, company_id, project_id, content_json, content_sha256, created_by_user_id)
+    VALUES (?, ?, 2, ?, ?, ?, ?, ?)`).run(`rev-${uid.slice(0, 8)}-2`, p.id, p.company_id, p.project_id, json, createHash('sha256').update(json).digest('hex'), AUTHOR);
+  db.prepare(`UPDATE deal_preparations SET working_revision_id = (SELECT id FROM deal_preparation_revisions WHERE uid = ?), lock_version = lock_version + 1 WHERE id = ?`).run(`rev-${uid.slice(0, 8)}-2`, p.id);
+  const s: any = await submitForReview(env(db), user(AUTHOR), uid, { expected_revision: lock(db, uid), operation_key: key('s') }, deps());
+  assert.equal(s.ok, true, JSON.stringify(s));
+  const a: any = await decideReview(env(db), user(REVIEWER), uid, { decision: 'approve', revision_uid: working(db, uid), operation_key: key('a') }, deps());
+  assert.equal(a.ok, true, JSON.stringify(a));
+  const out: any = await publishRelease(env(db), user(SUPER), uid, { revision_uid: working(db, uid), operation_key: key('p') }, deps());
+  assert.equal(out.ok, true, JSON.stringify(out));
+  const dealId = Number(row(db, 'SELECT deal_id AS n FROM deal_preparations WHERE uid = ?', uid).n);
+  const invite = db.prepare("INSERT INTO deal_invitations (deal_id, investor_user_id, invited_by_user_id, status) VALUES (?, ?, ?, 'invited')");
+  invite.run(dealId, IVY, SUPER); invite.run(dealId, IAN, SUPER);
+  db.prepare("INSERT INTO commitments (deal_id, investor_user_id, amount, status) VALUES (?, ?, 50000, 'confirmed')").run(dealId, COM);
+  return { uid, dealId };
+}
+
+/** A stored release never changes; a test that needs a state no code writes takes the triggers off first. */
+const dropReleaseTriggers = (db: DatabaseSync) => {
+  for (const t of db.prepare("SELECT name FROM sqlite_master WHERE type = 'trigger' AND tbl_name = 'deal_preparation_releases'").all() as any[]) db.exec(`DROP TRIGGER "${t.name}"`);
+};
+
+const app = (() => {
+  const a = new Hono<any>();
+  a.route('/api/deals', deals as any);
+  a.route('/api/deal-flow', dealFlow as any);
+  a.onError((err: any, c) => c.json({ detail: err.message }, (AUTH_ERROR_STATUSES[err?.message ?? ''] ?? 500) as any));
+  return a;
+})();
+async function call(e: any, who: number, path: string, method = 'GET', body?: unknown) {
+  const token = await new SignJWT({ user_id: who }).setProtectedHeader({ alg: 'HS256' }).setIssuedAt().setExpirationTime('1h').sign(new TextEncoder().encode(JWT_SECRET));
+  const res = await app.request(path, { method, headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) }, e);
+  return { status: res.status, body: await res.json() as any };
+}
+const list = async (db: DatabaseSync, who: number, query = '') => {
+  const r = await call(env(db), who, `/api/deals${query}`);
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  return r.body as any[];
+};
+const ids = async (db: DatabaseSync, who: number, query = '') => (await list(db, who, query)).map((d) => Number(d.id));
+const EVERYONE = [SUPER, PARTNER, FOUNDER, IVY, IAN, COM, UNA, OTHER];
+const lists = async (db: DatabaseSync) => Object.fromEntries(await Promise.all(EVERYONE.map(async (who) => [who, (await ids(db, who)).length])));
+const inbox = async (db: DatabaseSync, who: number, e: any = env(db)) => { const r = await call(e, who, '/api/deal-flow/inbox'); assert.equal(r.status, 200, JSON.stringify(r.body)); return r.body; };
+
+test('L1 · an invited release is listed to its people only, and without the NDA the row is the teaser', async () => {
+  const db = freshDb();
+  const { dealId } = await released(db);
+  assert.deepEqual(await lists(db), { [SUPER]: 1, [PARTNER]: 1, [FOUNDER]: 1, [IVY]: 1, [IAN]: 1, [COM]: 1, [UNA]: 0, [OTHER]: 0 });
+  const [full] = await list(db, IVY);
+  assert.deepEqual([full.id, full.target_raise, full.nda_required], [dealId, 1000000, undefined], 'the NDA in force reads the terms');
+  for (const who of [IAN, COM]) {
+    const [row] = await list(db, who);
+    assert.deepEqual([row.project_name, row.project_sector, row.instrument, row.currency, row.can_read, row.nda_required], ['Harbor Ledger', 'fintech', 'SAFE', 'USD', true, true]);
+    for (const k of ['target_raise', 'amount', 'minimum_check', 'capital_committed', 'valuation_cap', 'description', 'notes', 'row_founder_id']) assert.equal(k in row, false, `${who} ${k}`);
+    assert.equal(row.progress_pct, null);
+  }
+  db.exec("UPDATE pairwise_ndas SET valid_until = '2020-01-01'");
+  assert.equal((await list(db, IVY))[0].nda_required, true, 'an expired NDA reads the teaser on the next read');
+  for (const q of ['?status=active', '?scope=mine']) assert.deepEqual(await ids(db, UNA, q), [], q);
+  assert.deepEqual(await ids(db, IVY, '?scope=mine'), [dealId]);
+});
+
+test('L2 · the funnel counts what the caller\'s list shows', async () => {
+  const db = freshDb();
+  await released(db);
+  for (const who of [SUPER, PARTNER, IVY, COM, UNA]) assert.equal((await call(env(db), who, '/api/deals/funnel')).body.total, (await ids(db, who)).length, String(who));
+});
+
+test('L3 · an investor who is not on it is suggested nothing, cannot add it and cannot ask for its room', async () => {
+  const db = freshDb();
+  const { dealId } = await released(db);
+  // Her thesis fits the round exactly, and she is told nothing of it; a deal with no preparation still matches.
+  db.prepare("INSERT INTO investor_profiles (user_id, sectors_json, ticket_min_usd, ticket_max_usd) VALUES (?, '[\"fintech\"]', 10000, 100000)").run(UNA);
+  assert.deepEqual((await inbox(db, UNA)).items, []);
+  db.exec("INSERT INTO deals (id, project_id, status, minimum_check, currency) VALUES (900, 10, 'active', 25000, 'USD')");
+  assert.deepEqual((await inbox(db, UNA)).items.map((i: any) => [i.source, i.deal_id]), [['thesis', 900]]);
+  db.prepare("INSERT INTO syndicates (name, deal_id, created_by, target_cents, min_commitment_cents, status) VALUES ('Synthetic', ?, ?, 100, 1, 'open')").run(dealId, PARTNER);
+  assert.deepEqual((await inbox(db, UNA)).items.map((i: any) => i.deal_id), [900], 'nor through the syndicate');
+  assert.ok((await inbox(db, IVY)).items.some((i: any) => i.deal_id === dealId), 'and an invited one is');
+  assert.equal((await call(env(db), UNA, '/api/deal-flow', 'POST', { deal_id: dealId })).status, 404);
+  assert.equal((await call(env(db), UNA, `/api/deals/${dealId}/dealroom/join`, 'POST', {})).status, 404);
+  assert.equal(count(db, 'SELECT COUNT(*) AS n FROM investor_dealroom_members'), 0);
+  const added = await call(env(db), IVY, '/api/deal-flow', 'POST', { deal_id: dealId });
+  assert.ok(added.status < 300, JSON.stringify(added.body));
+});
+
+test('L4 · a teaser release and a deal with no preparation are listed as before', async () => {
+  const db = freshDb();
+  const { dealId } = await released(db);
+  // No policy lets a teaser release be published yet (`distribution_policy`), so the stored release is relabelled.
+  dropReleaseTriggers(db);
+  db.exec("UPDATE deal_preparation_releases SET audience = 'marketplace_teaser'");
+  assert.deepEqual(await ids(db, UNA), [dealId]);
+  db.exec("INSERT INTO deals (id, project_id, status, target_raise) VALUES (900, 10, 'active', 5)");
+  assert.deepEqual((await ids(db, UNA)).sort(), [dealId, 900].sort());
+  assert.equal((await list(db, IAN)).some((d) => d.nda_required), false, 'the NDA rule is for an invited audience');
+  assert.deepEqual([...await hiddenDealIds(env(db), 'discovery')], []);
+});
+
+test('L5 · a withdrawn release leaves New for you too, and stays with its people', async () => {
+  const db = freshDb();
+  const { uid, dealId } = await released(db);
+  db.prepare("INSERT INTO syndicates (name, deal_id, created_by, target_cents, min_commitment_cents, status) VALUES ('Synthetic', ?, ?, 100, 1, 'open')").run(dealId, PARTNER);
+  const w: any = await endRelease(env(db), user(SUPER), uid, { action: 'withdraw', reason: 'Synthetic reason', operation_key: key('w'), release_uid: String(row(db, 'SELECT uid AS u FROM deal_preparation_releases').u) }, deps());
+  assert.equal(w.ok, true, JSON.stringify(w));
+  assert.deepEqual(await lists(db), { [SUPER]: 1, [PARTNER]: 1, [FOUNDER]: 1, [IVY]: 1, [IAN]: 1, [COM]: 1, [UNA]: 0, [OTHER]: 0 });
+  assert.deepEqual((await inbox(db, UNA)).items, []);
+  assert.equal((await call(env(db), IVY, '/api/deal-flow', 'POST', { deal_id: dealId })).status, 404, 'an ended release is offered to nobody');
+});
+
+test('L6 · an audience that cannot be read, or no live release behind a published one, never lists it openly', async () => {
+  const db = freshDb();
+  const { dealId } = await released(db);
+  const e: any = env(db); const real = e.DB;
+  e.DB = { ...real, batch: real.batch?.bind(real), prepare: (sql: string) => { if (/FROM deal_preparation_releases/.test(sql)) throw new Error('read failed'); return real.prepare(sql); } };
+  assert.equal((await call(e, UNA, '/api/deals')).status, 500, 'the list fails rather than show it');
+  const read = await inbox(db, UNA, e);
+  assert.deepEqual(read.items, []);
+  assert.deepEqual([read.sources.syndicate.unreadable, read.sources.thesis.unreadable], [true, true], 'and New for you says it could not read');
+  dropReleaseTriggers(db);
+  db.exec('PRAGMA foreign_keys = OFF');
+  db.exec('DELETE FROM deal_preparation_releases');
+  assert.deepEqual([(await ids(db, UNA)).length, (await ids(db, IVY)).length], [0, 1]);
+  assert.ok((await hiddenDealIds(env(db), 'discovery')).has(dealId), 'nor in a public count or the search index');
+});

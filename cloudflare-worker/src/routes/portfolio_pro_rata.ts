@@ -26,7 +26,7 @@
  *
  * THE ROUND'S ADDRESS. The company's active deal on Axal (`deals.status =
  * 'active'`, newest first) opens at `/deals/<id>`. A deal the preparation
- * guard hides from discovery (D5454, `dealHiddenFrom`: a withdrawn or archived listing) is
+ * guard does not offer this reader (D5458 part 6, `dealOfferedTo`: an ended listing, or a release they are not on) is
  * never linked. A round with no deal on Axal has no address here: `href` is
  * null with the reason, never a guessed page.
  */
@@ -36,7 +36,7 @@ import type { RouteMount } from '../util/routeRegistry';
 import { requireAuth, canViewLpData } from '../auth';
 import { mapError } from './_t13t14t15_helpers';
 import { investorHeldProjectIds, investorActiveCompany } from './_investorProjectScope';
-import { dealHiddenFrom } from '../services/dealPreparation';
+import { dealOfferedTo } from '../services/dealDiscovery';
 
 const r = new Hono<{ Bindings: Env }>();
 
@@ -78,7 +78,7 @@ r.get('/:projectUid', async (c) => {
       `SELECT id FROM deals WHERE project_id = ? AND status = 'active' ORDER BY id DESC LIMIT 1`,
     ).bind(proj.id).first<{ id: number }>();
     // D5454: a withdrawn or archived listing is not offered as the live round; the round reads as having no deal page.
-    const deal = found && !(await dealHiddenFrom(c.env, Number(found.id), 'discovery')) ? found : null;
+    const deal = found && await dealOfferedTo(c.env, user, Number(found.id)) ? found : null;
     const mine = await canReadOwnOffer(c.env, Number(round.id), user);
     const recorded = mine && mine.offer_cents != null && Number(mine.offer_cents) > 0;
     // D10460: the row's own currency; a row in another currency than its round's is unreadable, never formatted.

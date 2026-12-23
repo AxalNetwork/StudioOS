@@ -14,7 +14,8 @@ import { openConditionsOnDeal } from './ic';
 import { STARTUP_NOT_PUBLIC_STATUSES } from '../services/startupProfileVisibility';
 import { activeCompanyFor } from '../middleware/activeCompany';
 import { selectJwt, requireAuth, requireRole, requireApprovedKyc, requireAdmin, canAccessFounderResource } from '../auth';
-import { dealHiddenFrom, editorialKeys, hiddenDealIds, hiddenJson, preparationManagesDeal, PREPARATION_MANAGED_TERMS, readReleasedTerms, withoutHidden, type ReaderMode } from '../services/dealPreparation';
+import { dealsUnlistedTo, foundersWithNda, teaserRow } from '../services/dealDiscovery';
+import { dealHiddenFrom, editorialKeys, hiddenDealIds, hiddenJson, invitedOnlyDealIds, preparationManagesDeal, PREPARATION_MANAGED_TERMS, readReleasedTerms, withoutHidden } from '../services/dealPreparation';
 import { assertAdminAct } from '../services/fundAdminAccess';
 import { isPassReason, passReasonLabel, PASS_REASON_KEYS, PASS_REASON_UNRECORDED } from '../services/dealPassTaxonomy';
 import { buildPassBreakdown, buildStageFunnel, DEAL_METRIC_UNAVAILABLE } from '../services/dealAnalytics';
@@ -45,9 +46,6 @@ deals.use('/:id/*', async (c, next) => {
   if (await dealHiddenFrom(c.env, id, 'transactional')) return c.json({ error: 'Deal not found' }, 404);
   return next();
 });
-
-/** D5454: which preparation rule a list or count applies. Deal staff see released deals of every state; anyone else discovers only published ones. */
-const listMode = (user: User): ReaderMode => (isDealStaff(user) ? 'transactional' : 'discovery');
 
 // Task #4, #127, D4632 — the stages, and the one policy for birth and moves.
 const PIPELINE: readonly string[] = DEAL_PIPELINE;
@@ -183,6 +181,12 @@ deals.get('/', async (c) => {
   if (investorReader) {
     const unlisted = await hiddenDealIds(c.env, 'discovery');
     rows = (rows as any[]).filter((d: any) => !unlisted.has(Number(d.id)) || d.can_read === true);
+    // D5458 part 6: on a release to an invited audience, an investor without the venture's NDA reads the teaser.
+    const invitedOnly = await invitedOnlyDealIds(c.env);
+    const gated = (rows as any[]).filter((d: any) => invitedOnly.has(Number(d.id)) && !isDealOwner(user, d.row_founder_id));
+    const cleared = await foundersWithNda(c.env, Number(user.id), gated.map((d: any) => d.row_founder_id));
+    const teaser = new Set(gated.filter((d: any) => !cleared.has(Number(d.row_founder_id))).map((d: any) => Number(d.id)));
+    if (teaser.size) rows = (rows as any[]).map((d: any) => (teaser.has(Number(d.id)) ? teaserRow(d) : d));
   }
   // D4631: the studio's internal fields leave to staff by licence, not by primary role.
   // `row_founder_id` decided the row's audience; it is an internal key and never leaves.
@@ -196,7 +200,7 @@ deals.get('/funnel', async (c) => {
   const user = await requireAuth(c);
   if (!isPrivilegedRole(user)) return c.json({ stages: [], total: 0 });
   // D5454: counted over the same population the caller's list shows.
-  const hidden = hiddenJson(await hiddenDealIds(c.env, listMode(user)));
+  const hidden = hiddenJson(await dealsUnlistedTo(c.env, user));
   const sql = getSQL(c.env);
   const rows = await sql`
     SELECT d.status AS stage,
@@ -250,7 +254,7 @@ deals.get('/pass-analytics', async (c) => {
   if (!isPrivilegedRole(user)) return c.json({ detail: 'Forbidden' }, 403);
   await ensureDealPassSchema(c.env);
   // D5454: the counts and the deals behind a bucket leave out what the caller's list leaves out.
-  const hidden = hiddenJson(await hiddenDealIds(c.env, listMode(user)));
+  const hidden = hiddenJson(await dealsUnlistedTo(c.env, user));
   const sql = getSQL(c.env);
 
   // D1242 (#2423 item 6): a round intake scoring set to Not raising is not a
@@ -362,7 +366,7 @@ deals.get('/stage-analytics', async (c) => {
 
   await sql.end();
   // D5454: transitions of a deal the caller's list leaves out are not counted.
-  const counted = withoutHidden(events, await hiddenDealIds(c.env, listMode(user)), (e: any) => e.deal_id);
+  const counted = withoutHidden(events, await dealsUnlistedTo(c.env, user), (e: any) => e.deal_id);
   const funnel = buildStageFunnel(PIPELINE, counted as any);
   return c.json({
     window_days: days,
@@ -2124,7 +2128,8 @@ deals.post('/:id/dealroom/join', async (c) => {
   const deal = await c.env.DB.prepare(`SELECT d.id FROM deals d LEFT JOIN projects p ON p.id = d.project_id
     WHERE d.id = ? AND d.status IN ('applied', 'scored', 'active', 'funded')
       AND (p.id IS NULL OR p.deleted_at IS NULL)`).bind(dealId).first<{ id: number }>();
-  if (!deal) return c.json({ error: 'deal_not_found' }, 404);
+  // D5458 part 6: a deal the caller's list leaves out is answered as one that does not exist.
+  if (!deal || (await dealsUnlistedTo(c.env, user)).has(dealId)) return c.json({ error: 'deal_not_found' }, 404);
 
   const companyId = await investorActiveCompany(c, user);
   const existingRequest = () => c.env.DB.prepare(

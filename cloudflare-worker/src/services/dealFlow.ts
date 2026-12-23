@@ -20,7 +20,7 @@ import type { Env, User } from '../types';
 import { PASS_REASON_KEYS, PASS_TAXONOMY } from './dealPassTaxonomy';
 import { dealAudience, dealAudiences } from './dealAccess';
 import { notifyInvitationAnswer } from './dealInvitationAnswer';
-import { dealHiddenFrom } from './dealPreparation';
+import { dealOfferedTo, dealsUnlistedTo } from './dealDiscovery';
 import { computeThesisFit, readFitGeographies, readThesis, thesisIsSet } from './thesisFit';
 
 export const STAGES = ['sourcing', 'screening', 'diligence', 'commit', 'closing', 'passed'] as const;
@@ -91,12 +91,12 @@ const textOrNull = (v: unknown, max: number, code: string) => {
 };
 
 /** A deal an investor can add: it exists and its venture is not deleted. */
-async function liveDeal(env: Env, dealId: number) {
+async function liveDeal(env: Env, user: User, dealId: number) {
   const row = await env.DB.prepare('SELECT d.id FROM deals d JOIN projects p ON p.id = d.project_id WHERE d.id = ? AND p.deleted_at IS NULL')
     .bind(dealId).first<{ id: number }>();
   if (!row) throw new FlowError('deal_not_found', 404, 'No deal has that number.');
-  // D5454: a deal that is not listed is answered as one that does not exist.
-  if (await dealHiddenFrom(env, dealId, 'discovery')) throw new FlowError('deal_not_found', 404, 'No deal has that number.');
+  // D5454: a deal that is not listed is answered as one that does not exist. D5458 part 6: listed to this caller.
+  if (!(await dealOfferedTo(env, user, dealId))) throw new FlowError('deal_not_found', 404, 'No deal has that number.');
 }
 
 /** Closing follows a commitment: this investor's, or a seat's in the same firm, not withdrawn. */
@@ -215,7 +215,7 @@ const event = (env: Env, scope: Scope, dealId: number, uid: string, kind: string
 export async function addToFlow(env: Env, scope: Scope, input: Record<string, unknown>) {
   const dealId = Number(input.deal_id);
   if (!Number.isSafeInteger(dealId) || dealId <= 0) throw new FlowError('invalid_deal', 400, 'Choose a deal.');
-  await liveDeal(env, dealId);
+  await liveDeal(env, scope.user, dealId);
   const stage = (input.stage ?? 'sourcing') as Stage;
   if (!STAGES.includes(stage)) throw new FlowError('invalid_stage', 400, 'Choose one of the stages.');
   if (stage === 'passed') throw new FlowError('use_pass', 400, 'Pass with its reason instead.');
@@ -314,7 +314,7 @@ export async function passDeal(env: Env, scope: Scope, dealId: number, input: Re
     return answered;
   };
   if (!entry) {
-    await liveDeal(env, dealId);
+    await liveDeal(env, scope.user, dealId);
     let via: Via = 'added';
     if (input.via_key != null) {
       const item = (await inboxItems(env, scope)).items.find((i) => i.key === input.via_key && i.deal_id === dealId);
@@ -438,7 +438,7 @@ const KEY = /^(invitation|room|commitment|introduction|syndicate|watchlist|revis
  * the caller may open the deal, as `GET /api/deals/fit` reads them. So no
  * match, and no reason, rests on a field an uninvited investor cannot read.
  */
-async function thesisMatches(env: Env, scope: Scope, otherDeals: Set<number>) {
+async function thesisMatches(env: Env, scope: Scope, otherDeals: Set<number>, unlisted: ReadonlySet<number>) {
   const thesis = await readThesis(env, scope.user.id);
   const policy = { threshold: 'high', min_score: THESIS_HIGH_FIT, cap: THESIS_MATCH_CAP, scan: THESIS_SCAN };
   if (!thesisIsSet(thesis)) return { items: [] as Item[], source: { recorded: false, available: true, thesis_set: false, reason: THESIS_NOT_SET, ...policy } };
@@ -450,7 +450,7 @@ async function thesisMatches(env: Env, scope: Scope, otherDeals: Set<number>) {
       AND NOT EXISTS (SELECT 1 FROM deal_flow_entries f WHERE f.scope_key = ? AND f.deal_id = d.id)
       AND NOT EXISTS (SELECT 1 FROM deal_flow_dismissals x WHERE x.scope_key = ? AND x.item_key = 'thesis:' || d.id)
     ORDER BY at DESC, d.id DESC LIMIT ?`).bind(OPEN_ROUND, scope.key, scope.key, THESIS_SCAN).all<any>()).results || [];
-  const rows = scanned.filter((r) => !otherDeals.has(Number(r.deal_id)));
+  const rows = scanned.filter((r) => !otherDeals.has(Number(r.deal_id)) && !unlisted.has(Number(r.deal_id)));
   const audiences = await dealAudiences(env, scope.user, rows.map((r) => ({ id: Number(r.deal_id), founder_id: r.founder_id })));
   const opens = (r: any) => (audiences.get(Number(r.deal_id)) ?? 'none') !== 'none';
   const readable = rows.filter(opens);
@@ -494,14 +494,19 @@ export async function inboxItems(env: Env, scope: Scope, today = todayUtc()) {
   const dismissed = new Set(((await env.DB.prepare('SELECT item_key FROM deal_flow_dismissals WHERE scope_key = ?').bind(scope.key).all<{ item_key: string }>()).results || []).map((r) => r.item_key));
   // Every deal another way in brings (listed or dismissed): a thesis match never repeats it.
   const otherDeals = new Set<number>();
+  // D5458 part 6: what the caller's deal list leaves out is not suggested here either. Unread, every source below
+  // says it could not be read rather than suggest from an unfiltered list.
+  const unlisted = await dealsUnlistedTo(env, scope.user).catch(() => null);
+  const guard = () => { if (!unlisted) throw new Error('deal guard unreadable'); return unlisted; };
   for (const [name, spec] of Object.entries(SOURCES)) {
     try {
+      const left = guard();
       const binds = spec.binds(scope);
       const q = `SELECT s.item_key, s.deal_id, s.at, s.message, d.status AS round_status, p.name AS venture, p.sector AS sector, p.founder_id
         FROM (` + spec.sql + `) s JOIN deals d ON d.id = s.deal_id JOIN projects p ON p.id = d.project_id WHERE p.deleted_at IS NULL`;
       const rows = await env.DB.prepare(q).bind(...binds).all<any>();
       for (const row of rows.results || []) otherDeals.add(Number(row.deal_id));
-      const candidates = (rows.results || []).filter((row) => !inFlow.has(Number(row.deal_id)) && !dismissed.has(String(row.item_key)));
+      const candidates = (rows.results || []).filter((row) => !left.has(Number(row.deal_id)) && !inFlow.has(Number(row.deal_id)) && !dismissed.has(String(row.item_key)));
       const audiences = await dealAudiences(env, scope.user, candidates.map((r) => ({ id: Number(r.deal_id), founder_id: r.founder_id })));
       sources[name] = { available: true };
       for (const r of candidates) {
@@ -529,7 +534,7 @@ export async function inboxItems(env: Env, scope: Scope, today = todayUtc()) {
   }
   sources.next_round = { detected: false, reason: NEXT_ROUND_REASON };
   try {
-    const thesis = await thesisMatches(env, scope, otherDeals);
+    const thesis = await thesisMatches(env, scope, otherDeals, guard());
     items.push(...thesis.items);
     sources.thesis = thesis.source;
   } catch (e) {
