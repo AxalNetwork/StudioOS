@@ -10,7 +10,7 @@ import assert from 'node:assert/strict';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { ChosenRegions, RegionChangeSheet } from '../src/pages/admin/licences/RegionChangeSheets.jsx';
-import { conflictRows, fieldText, offerReapply, rebaseForm, regionDay, sendRegionChange, settle } from '../src/pages/admin/licences/regionChangeModel.js';
+import { conflictRows, fieldText, offerReapply, rebaseForm, regionDay, retiredParent, sendRegionChange, settle } from '../src/pages/admin/licences/regionChangeModel.js';
 import Sheet, { SHEET_WIDTHS } from '../src/ui/Sheet.jsx';
 
 const h = React.createElement;
@@ -67,6 +67,13 @@ test('a fresh read settles an unknown result: unchanged, recorded, changed by so
   assert.equal(settle(READ, { action: 'retire', body: {} }, [NEWER]).state, 'conflict');
   assert.equal(settle(READ, pending, []), null);
   assert.equal(settle(READ, pending, undefined), null);
+});
+
+test('a parent retired after it was offered is refused before it is sent; the one the region already has is kept', () => {
+  const regions = [{ id: 'XQ-ALL', retired_at: '2026-05-05' }, { id: 'XQ-OLD', retired_at: '2026-05-05' }, { id: 'XQ-NEW', retired_at: null }];
+  const why = (parent_region_id, list = regions) => retiredParent(READ, { parent_region_id }, list);
+  assert.equal(why('XQ-OLD'), 'XQ-OLD is now retired. Choose an active parent region.');
+  assert.deepEqual([why('XQ-ALL'), why('XQ-NEW'), why(''), why('XQ-OLD', null)], [null, null, null, null]);
 });
 
 test('the edit sheet: permanent code, recorder and day, a retired parent kept but no other retired one offered', () => {
