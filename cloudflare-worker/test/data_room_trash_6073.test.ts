@@ -77,6 +77,7 @@ function freshDb() {
   db.exec(stripForeignKeys(splitStatements(MIG('463_raise_record_stores.sql')).find((s: string) => s.includes('CREATE TABLE IF NOT EXISTS data_room_file_versions'))));
   db.exec(MIG('445_connector_fed_items.sql'));
   for (const s of splitStatements(MIG('765_data_room_search.sql'))) if (s.startsWith('CREATE')) db.exec(s);
+  db.exec(MIG('202612230858_10619_data_room_file_processing.sql')); // D10619: read state, holds and clean-up owed
   withGrantFolders(db);
 
   const u = db.prepare('INSERT INTO users (id, role, founder_id, name, email) VALUES (?,?,?,?,?)');
@@ -147,6 +148,8 @@ function passages(db: any) {
   const p = db.prepare('INSERT INTO data_room_passages (project_id, file_id, seq, text, vector_id) VALUES (7, ?, 0, ?, ?)');
   p.run(31, 'revenue model passage', 'drf:31:0');
   p.run(32, 'contracts passage', 'drf:32:0');
+  // D10619: a passage is shown only once its file's read is recorded as finished.
+  db.exec("INSERT INTO data_room_search_state (file_id, project_id, status, passages, indexed_at) VALUES (31, 7, 'indexed', 1, '2099-01-01 00:00:00'), (32, 7, 'indexed', 1, '2099-01-01 00:00:00')");
 }
 const searchDeps = () => ({
   index: { query: async () => ({ matches: [{ id: 'drf:31:0' }, { id: 'drf:32:0' }] }) } as any,

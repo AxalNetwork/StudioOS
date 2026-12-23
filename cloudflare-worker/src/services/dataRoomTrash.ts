@@ -30,6 +30,7 @@
 import type { Env } from '../types';
 import { logCycleWrite } from './cycleActivity';
 import { forgetFile } from './dataRoomSearch';
+import { closeCleanup, isHeld, openCleanup, retryVectorCleanup } from './dataRoomProcessing';
 import { bindingKey } from '../util/schemaBootstrap';
 import { eraseRecordObjects } from './recordErasure';
 
@@ -274,12 +275,16 @@ export async function purgeFile(
     'SELECT id, uid, r2_key FROM data_room_files WHERE (id = ? OR uid = ?) AND project_id = ? AND removed_at IS NOT NULL',
   ).bind(a.fileId ?? null, a.uid ?? null, a.project.id).first<{ id: number; uid: string; r2_key: string }>();
   if (!file) return null;
+  // D10619: a file on hold is kept. It stays in Trash until the hold is released.
+  if (await isHeld(env, file.id)) throw new PurgeIncomplete();
   const withVersions = await hasTable(env.DB, 'data_room_file_versions');
   const versions = withVersions
     ? ((await env.DB.prepare('SELECT r2_key FROM data_room_file_versions WHERE file_id = ?').bind(file.id).all<{ r2_key: string }>()).results || [])
     : [];
   const prefix = `data-room/${a.project.uid}/`;
   const keys = [file.r2_key, ...versions.map((v) => v.r2_key)].filter((k) => typeof k === 'string' && k.startsWith(prefix));
+  // D10619: every store the file must leave is recorded before the first delete, and closed as it is done.
+  await openCleanup(env, a.project.id, file.id, { file_objects: [], passages: [] });
   if (keys.length) {
     if (!env.FILES) throw new PurgeIncomplete();
     // D6651: a Trash purge goes through the one record-erasure path.
@@ -289,9 +294,10 @@ export async function purgeFile(
       throw new PurgeIncomplete();
     }
   }
+  await closeCleanup(env, file.id, 'file_objects');
   // #3938: the passages and vectors go with it. A failure here is logged, not fatal: a passage of a
   // deleted file is never shown, since the search read joins it to its row.
-  try { await forgetFile(env, { index: (env.DATAROOM_INDEX as any) ?? null }, file.id); }
+  try { await forgetFile(env, { index: (env.DATAROOM_INDEX as any) ?? null }, file.id); await closeCleanup(env, file.id, 'passages'); }
   catch (e) { console.error('[data_room_trash] search index delete failed', e instanceof Error ? e.message : 'error'); }
   const [deck, ledger] = await Promise.all([hasTable(env.DB, 'dataroom_deck_values'), hasTable(env.DB, 'connector_fed_items')]);
   // D1 may run with foreign keys off, so every dependent row goes by hand, in one batch.
@@ -334,5 +340,7 @@ export async function purgeExpiredTrash(env: Env, now: Date = new Date(), limit 
       failed += 1;
     }
   }
+  // D10619: what the search index still owes from earlier deletes. Best effort; the rows stay owed on failure.
+  await retryVectorCleanup(env, (env.DATAROOM_INDEX as any) ?? null).catch(() => {});
   return { scanned: rows.length, purged, failed };
 }
