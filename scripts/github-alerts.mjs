@@ -183,8 +183,9 @@ async function main() {
     const state = opsScheduleHealth(results);
     console.log(JSON.stringify({ event: 'ops_schedule_state', active: state.active, reasons: state.reasons, workflows: state.workflows, ageHours: state.ageHours, blockedBy: state.blockedBy,
       backupIntervalSeconds: state.backupIntervalSeconds ?? null, backupPointAgeSeconds: state.backupPointAgeSeconds ?? null,
-      release: { active: release.active, ageHours: release.ageHours, lastPublishedSha: release.lastPublishedSha, waitingApproval: release.waitingApproval } }));
-    if (state.active === null) process.exitCode = 1;
+      release: { active: release.active, ageHours: release.ageHours, lastPublishedSha: release.lastPublishedSha, waitingApproval: release.waitingApproval, verified: release.verified, unmet: release.unmet } }));
+    // D10489: a release still waiting on its follow-ups was read; only a read that failed turns this job red.
+    if (state.active === null && results.some((r) => !r.readable && !r.awaiting)) process.exitCode = 1;
     return apply('ops-schedules', state.active, { opsReasons: state.reasons, opsWorkflows: state.workflows, ageHours: state.ageHours ?? undefined, opsBlockedBy: state.blockedBy,
       backupIntervalSeconds: state.backupIntervalSeconds ?? undefined, backupPointAgeSeconds: state.backupPointAgeSeconds ?? undefined,
       releaseSha: release.lastPublishedSha ?? undefined, releaseAgeHours: release.ageHours ?? undefined },
