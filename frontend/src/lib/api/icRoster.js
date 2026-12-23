@@ -10,10 +10,15 @@ import { request } from '../api.js';
 export const icRosterApi = {
   /**
    * {roster: {available, eligible, voted, recused, to_vote, counted, not_voted, off_roster, members, reason?},
-   * may_edit, candidates: [{user_id, name}] | null}; candidates only for whoever may set the roster.
+   * may_edit, candidates: [{user_id, name}] | null, candidates_total, candidates_cut, no_longer_eligible: [user_id] | null}.
+   * The last four are only for whoever may set the roster. `candidates_cut` is true when the list stops short of
+   * `candidates_total`; `no_longer_eligible` names roster members who could not be picked today (D10798).
    */
   get: (uid) => request(`/ic/${encodeURIComponent(uid)}/roster`),
-  /** Replaces the roster. Refusals: roster_invalid, roster_needs_firm, roster_voter_not_eligible, roster_omits_voter. */
+  /**
+   * Replaces the roster. Refusals: roster_invalid, roster_needs_firm, roster_voter_not_eligible (never for someone who has
+   * voted or recused), roster_omits_voter.
+   */
   set: (uid, userIds) => request(`/ic/${encodeURIComponent(uid)}/roster`, {
     method: 'PUT',
     body: JSON.stringify({ user_ids: userIds }),

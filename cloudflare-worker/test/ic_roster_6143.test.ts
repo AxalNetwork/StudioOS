@@ -288,6 +288,64 @@ test('only the firm’s Investor licence holders go on a roster, and a voter sta
   assert.deepEqual(rosterRows(db, DEC), [COLLEAGUE, MEMBER_D]);
 });
 
+// D10798: a voter who is no longer eligible used to block every save: keeping them was `roster_voter_not_eligible`,
+// leaving them out was `roster_omits_voter`.
+const LOSES_ELIGIBILITY: Array<[string, (db: any, id: number) => void]> = [
+  ['leaves the firm', (db, id) => db.prepare('DELETE FROM user_company_links WHERE user_id = ?').run(id)],
+  ['loses the Investor licence', (db, id) => db.prepare("UPDATE users SET role = 'partner' WHERE id = ?").run(id)],
+  ['is deactivated', (db, id) => db.prepare('UPDATE users SET is_active = 0 WHERE id = ?').run(id)],
+];
+for (const [what, lose] of LOSES_ELIGIBILITY) for (const cast of ['yes', 'recused']) {
+  test(`a voter (${cast}) who ${what} is kept and no longer blocks a save (D10798)`, async () => {
+    const db = freshDb();
+    const put = (ids: number[]) => call(db, author, `/${DEC}/roster`, { method: 'PUT', body: { user_ids: ids } });
+    assert.equal((await put([AUTHOR, COLLEAGUE])).status, 200);
+    assert.equal((await vote(db, colleague, DEC, cast)).status, 200);
+    assert.deepEqual((await call(db, author, `/${DEC}/roster`)).body.no_longer_eligible, []);
+    lose(db, COLLEAGUE);
+    assert.deepEqual((await call(db, author, `/${DEC}/roster`)).body.no_longer_eligible, [COLLEAGUE]);
+    const saved = await put([AUTHOR, COLLEAGUE, MEMBER_D]);
+    assert.equal(saved.status, 200, JSON.stringify(saved.body));
+    assert.deepEqual(saved.body.no_longer_eligible, [COLLEAGUE]);
+    assert.deepEqual(rosterRows(db, DEC), [AUTHOR, COLLEAGUE, MEMBER_D]);
+    const other = await put([AUTHOR, COLLEAGUE, PARTNER]);
+    assert.equal(other.body?.error, 'roster_voter_not_eligible', 'a kept voter lets nobody else in');
+    assert.deepEqual(other.body?.user_ids, [PARTNER]);
+    const dropped = await put([AUTHOR, MEMBER_D]);
+    assert.equal(dropped.body?.error, 'roster_omits_voter', 'they still cannot be left out');
+  });
+}
+
+test('a first roster keeps an earlier voter who is no longer eligible (D10798)', async () => {
+  const db = freshDb();
+  assert.equal((await vote(db, colleague, DEC, 'no')).status, 200);
+  LOSES_ELIGIBILITY[0][1](db, COLLEAGUE);
+  const r = await call(db, author, `/${DEC}/roster`, { method: 'PUT', body: { user_ids: [AUTHOR, COLLEAGUE] } });
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  assert.deepEqual(rosterRows(db, DEC), [AUTHOR, COLLEAGUE]);
+});
+
+test('the exception is for votes on this decision only: an ineligible member who has not voted on it is refused (D10798)', async () => {
+  const db = freshDb();
+  assert.equal((await call(db, author, `/${DEC}/roster`, { method: 'PUT', body: { user_ids: [AUTHOR, COLLEAGUE] } })).status, 200);
+  assert.equal((await vote(db, colleague, LEGACY, 'yes')).status, 200, 'a vote on another decision does not count');
+  LOSES_ELIGIBILITY[0][1](db, COLLEAGUE);
+  const r = await call(db, author, `/${DEC}/roster`, { method: 'PUT', body: { user_ids: [AUTHOR, COLLEAGUE] } });
+  assert.equal(r.status, 400);
+  assert.equal(r.body?.error, 'roster_voter_not_eligible');
+  assert.deepEqual(r.body?.user_ids, [COLLEAGUE]);
+  assert.equal((await call(db, author, `/${DEC}/roster`, { method: 'PUT', body: { user_ids: [AUTHOR] } })).status, 200, 'so they are unticked');
+});
+
+test('who is no longer eligible is told only to whoever may set the roster (D10798)', async () => {
+  const db = freshDb();
+  assert.equal((await call(db, author, `/${DEC}/roster`, { method: 'PUT', body: { user_ids: [AUTHOR, MEMBER_C] } })).status, 200);
+  LOSES_ELIGIBILITY[1][1](db, MEMBER_C);
+  assert.equal((await call(db, colleague, `/${DEC}/roster`)).body.no_longer_eligible, null);
+  assert.deepEqual((await call(db, admin, `/${DEC}/roster`)).body.no_longer_eligible, [MEMBER_C]);
+  assert.equal((await call(db, author, `/${NO_FIRM}/roster`)).body.no_longer_eligible, null);
+});
+
 test('only the author or an Admin sets the roster; a colleague reads it without the candidates', async () => {
   const db = freshDb();
   const r = await call(db, colleague, `/${DEC}/roster`, { method: 'PUT', body: { user_ids: [COLLEAGUE] } });
