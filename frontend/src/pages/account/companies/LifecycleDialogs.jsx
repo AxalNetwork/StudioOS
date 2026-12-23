@@ -55,7 +55,8 @@ export function ActionDialog({ copy, testId, run, onClose, onDone, ready = true,
           <button type="button" className={copy.danger ? actionDanger : actionPrimary} onClick={go} disabled={busy || !ready} data-testid={`${testId}-confirm`}>{busy ? 'Saving…' : copy.button}</button>
         </div>
       )}>
-      <div className="flex flex-col gap-3">
+      {/* D9829: the lightbox gives its body no inset, so these words sat on the dialog's edge. */}
+      <div className="flex flex-col gap-3 px-5 py-4">
         <div className="flex flex-col gap-1.5" data-testid={`${testId}-says`}>
           {copy.body.map((line) => <p key={line} className={INK}>{line}</p>)}
         </div>

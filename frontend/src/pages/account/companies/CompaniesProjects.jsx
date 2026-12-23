@@ -11,13 +11,16 @@ import { useMenu } from '../../team/teamUi.jsx';
 import { ConfirmDialog } from './CompaniesDialogs';
 import { CompaniesMovedNotice } from './CompaniesMoved';
 import VentureLightbox from './VentureLightbox';
+import ArchivedTab from './ArchivedTab.jsx';
+import { archivedCount, readTrash, trashedVentures } from './archivedModel.js';
+import { companyActionsApi } from '../../../lib/api/companyActions.js';
 import PortfolioOverview from './PortfolioOverview.jsx';
 import CompanyPage from './CompanyPage.jsx';
 import ProjectPage from './ProjectPage.jsx';
 import { NewCompanySheet, NewProjectSheet } from './CreateSheets.jsx';
 import * as portfolio from './portfolioAdapter.js';
 import {
-  ACTIVE_LINE, ADMIN_LINE, ADVISOR_LINE, EXPLORER_LINE, INVESTOR_LINK, LINE, RENAME_NOTICE, RENAME_STORE, SHARED_LINE, TAB_LABELS, TITLE,
+  ACTIVE_LINE, ADMIN_LINE, ADVISOR_LINE, EXPLORER_LINE, INVESTOR_LINK, LINE, RENAME_NOTICE, RENAME_STORE, SHARED_LINE, TAB_LABELS, TAB_PATHS, TITLE,
   answerCopy, canCreate, companiesTabFor, companyCards, companyUidFor, engagementRows, filterVentures, fundGroups,
   invitationRows, portfolioProjectFor, portfolioSections, profileOf, projectGroups, switcherPaths, tabCount, tabsFor, SETTINGS_PATH,
 } from './companiesModel';
@@ -39,6 +42,8 @@ import {
  *   - `/account/portfolio/<uid>` is the company's page (`CompanyPage`, PF2),
  *     which replaced D1139's lightbox and hosts its dialogs (owner Q3);
  *   - `/account/portfolio/projects/<id>` is the project's page (`ProjectPage`, PF3);
+ *   - `/account/portfolio/archived` is Archived (D9829, CMP20 to CMP24): archived companies for every member, and a
+ *     founder's own ventures in trash. `onRail` tells the Account page its proposal, for the rail beside this tab only;
  *   - an investor's Portfolio links to their holdings at `/portfolio` (owner Q1).
  */
 
@@ -71,6 +76,7 @@ const readCompanies = () => accountCompaniesApi.companies();
 const readSwitcher = () => portfolio.switcher().then((out) => (out.available ? out.value : Promise.reject(new Error(out.reason))));
 const readProjects = () => accountCompaniesApi.projects();
 const readInvitations = () => accountCompaniesApi.invitations();
+const readOwnTrash = () => readTrash(companyActionsApi.projectTrash);
 const readFunds = () => api.fundsList();
 const readEngagements = () => api.advisorClientsSharedWithMe();
 
@@ -291,7 +297,7 @@ function cardExtra(profile, card, fundsByFirm) {
   return null;
 }
 
-export default function CompaniesProjects({ role, entityRecords = null }) {
+export default function CompaniesProjects({ role, entityRecords = null, onRail = null }) {
   const loc = useLocation();
   const phone = usePhoneWidth();
   const auth = useAuth();
@@ -315,15 +321,20 @@ export default function CompaniesProjects({ role, entityRecords = null }) {
   const invitations = useRead(readInvitations, true, tick);
   const funds = useRead(readFunds, visible.includes('funds'), tick);
   const engagements = useRead(readEngagements, visible.includes('engagements'), tick);
+  const trash = useRead(readOwnTrash, profile === 'founder' && visible.includes('archived'), tick);
   const [answering, setAnswering] = useState(null);
   const [creating, setCreating] = useState(null);
-  const [done, setDone] = useState('');
+  const [done, setSaid] = useState('');
+  // What was just done, and where to open it ("Open it", "Open Archived"). A new line replaces the last one's link.
+  const [doneLink, setDoneLink] = useState(null);
+  const setDone = (msg, link = null) => { setSaid(msg); setDoneLink(link); };
 
   // The active company is this device's: the switcher's, else the stored id matched to the membership list.
   const activeUid = active?.uid ?? (known || []).find((c) => Number(c.id) === Number(getActiveCompanyId()))?.uid ?? null;
   const cards = useMemo(() => (companies.status === 'ready' ? companyCards(companies.data, { activeUid, known }) : []), [companies, activeUid, known]);
   const fundsByFirm = useMemo(() => (funds.status === 'ready' ? fundGroups(funds.data, cards) : []), [funds, cards]);
   const invites = invitations.status === 'ready' ? invitationRows(invitations.data).rows.length : null;
+  const ventures = useMemo(() => (profile === 'founder' ? trashedVentures(trash.data, { known: known || [] }) : null), [profile, trash, known]);
   const paths = useMemo(() => switcherPaths(switcher.status === 'ready' ? switcher.data : null), [switcher]);
 
   const counts = {
@@ -332,10 +343,14 @@ export default function CompaniesProjects({ role, entityRecords = null }) {
     funds: tabCount(funds, funds.status === 'ready' ? fundsByFirm.reduce((n, g) => n + g.rows.length, 0) : null),
     engagements: tabCount(engagements, engagements.status === 'ready' ? engagementRows(engagements.data).length : null),
     invitations: tabCount(invitations, invites),
+    archived: archivedCount(companies, trash, profile === 'founder'),
   };
+  const archivedOpen = tab === 'archived' && !openUid && !openProject;
+  const tellRail = useCallback((proposal) => onRail?.({ proposal }), [onRail]);
+  useEffect(() => { if (!archivedOpen) return undefined; return () => onRail?.(null); }, [archivedOpen, onRail]);
 
   const refreshSwitcher = () => api.listMyCompanies().then((rows) => { if (Array.isArray(rows)) setCompanies(rows); }).catch(() => {});
-  const changed = (msg, { switcher: sw = false } = {}) => { if (msg) setDone(msg); if (sw) refreshSwitcher(); retry(); };
+  const changed = (msg, { switcher: sw = false, link = null } = {}) => { if (msg) setDone(msg, link); if (sw) refreshSwitcher(); retry(); };
   const answer = (row, kind) => {
     if (kind === 'decline') return accountCompaniesApi.declineProjectInvitation(row.id);
     return row.kind === 'company' ? accountCompaniesApi.acceptCompanyInvitation(row.id) : accountCompaniesApi.acceptProjectInvitation(row.id);
@@ -410,9 +425,10 @@ export default function CompaniesProjects({ role, entityRecords = null }) {
         {visible.includes('funds') && <HeaderTab to="/account/portfolio/funds" count={counts.funds} data-testid="companies-tab-funds">{TAB_LABELS.funds}</HeaderTab>}
         {visible.includes('engagements') && <HeaderTab to="/account/portfolio/engagements" count={counts.engagements} data-testid="companies-tab-engagements">{TAB_LABELS.engagements}</HeaderTab>}
         {visible.includes('invitations') && <HeaderTab to="/account/portfolio/invitations" count={counts.invitations} data-testid="companies-tab-invitations">{TAB_LABELS.invitations}</HeaderTab>}
+        {visible.includes('archived') && <HeaderTab to={TAB_PATHS.archived} count={counts.archived} data-testid="companies-tab-archived">{TAB_LABELS.archived}</HeaderTab>}
       </nav>
 
-      {done ? <p role="status" className={`m-0 rounded-[9px] bg-axal-ground px-3 py-2 text-[12.5px] ${INK} dark:bg-gray-800`} data-testid="companies-done">{done}</p> : null}
+      {done ? <p role="status" className={`m-0 rounded-[9px] bg-axal-ground px-3 py-2 text-[12.5px] ${INK} dark:bg-gray-800`} data-testid="companies-done">{done}{doneLink ? <> <Link className={LINK} to={doneLink.to} data-testid="companies-done-link">{doneLink.label}</Link></> : null}</p> : null}
 
       {tab === 'companies' && (
         <>
@@ -433,6 +449,12 @@ export default function CompaniesProjects({ role, entityRecords = null }) {
       {tab === 'invitations' && (
         <InvitationsTab read={invitations} retry={retry} summary={companies.status === 'ready' ? companies.data : null}
           onAnswer={(row, kind) => setAnswering({ row, kind })} />
+      )}
+
+      {tab === 'archived' && (
+        <ArchivedTab companies={companies} trash={trash} ventures={ventures} retry={retry} onProposal={tellRail}
+          live={projects.status === 'ready' ? (projects.data?.projects || []).filter((p) => p.my_seat === 'owner').length : null}
+          onRestored={(msg, { to, switcher: sw = false }) => changed(msg, { switcher: sw, link: { to, label: 'Open it' } })} />
       )}
 
       {answering ? (() => {
