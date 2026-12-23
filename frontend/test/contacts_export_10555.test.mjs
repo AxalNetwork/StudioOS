@@ -5,6 +5,7 @@ import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { MemoryRouter } from 'react-router-dom';
 import { installDocument } from './_contracts_dom.mjs';
+import { readCounter, waitForAct } from './_waitUntil.mjs';
 import { readFileSync } from 'node:fs';
 import { EXPORT_SAYS } from '../src/pages/ContactsExport.jsx';
 import NetworkContacts from '../src/pages/NetworkContacts.jsx';
@@ -19,8 +20,11 @@ async function mount(Screen, books) {
   const restore = installDocument();
   const container = document.createElement('div'); document.body.appendChild(container);
   const root = createRoot(container);
-  const settle = () => act(async () => { for (let i = 0; i < 20; i += 1) await new Promise((r) => setImmediate(r)); });
-  await act(async () => root.render(h(MemoryRouter, null, h(Screen, { books }))));
+  // The screens start their read from a timer: wait until one has started and every answer is in.
+  const reads = readCounter(); let started = 0;
+  const book = reads.wrap((...a) => { started += 1; return books.book(...a); });
+  const settle = () => waitForAct(() => started > 0 && reads.out === 0, { label: 'the book read' });
+  await act(async () => root.render(h(MemoryRouter, null, h(Screen, { books: { ...books, book } }))));
   await settle();
   const walk = (n) => [n, ...(n.childNodes || []).flatMap(walk)];
   const props = (n) => Object.entries(n).find(([k]) => k.startsWith('__reactProps$'))?.[1] || {};
