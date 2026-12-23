@@ -1,0 +1,24 @@
+/*
+ * The articles list (D7012, boards WS-04 and WS-08): the featured essay and
+ * the three-column Latest grid. The cards' own rules are in network.css.
+ * Scoped under `.ax-nw`; light only. Each rule that
+ * replaces one of network.css's names two classes, so it wins in either order.
+ */
+.ax-nw .ax-art-card.ax-art-feat { flex-direction: row; margin-top: 14px; padding: 0; overflow: hidden; }
+.ax-nw .ax-art-feat-img { flex: none; width: 46%; min-height: 300px; object-fit: cover; object-position: center top; }
+.ax-nw .ax-art-feat-b { display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 12px; min-width: 0; padding: 34px 36px; }
+.ax-nw .ax-art-feat .ax-art-feat-t { margin: 0; font-size: 34px; line-height: 1.12; }
+.ax-nw .ax-art-feat-m { margin: 0; font-size: 14px; color: var(--ax-muted); }
+.ax-nw .ax-art-feat-m .ax-art-author { font-size: inherit; }
+.ax-nw .ax-art-feat .ax-art-feat-r { margin-left: 0; font-size: 14px; }
+.ax-nw .ax-art-grid.ax-art-latest { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; }
+@media (max-width: 1000px) {
+  .ax-nw .ax-art-grid.ax-art-latest { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 760px) {
+  .ax-nw .ax-art-card.ax-art-feat { flex-direction: column; }
+  .ax-nw .ax-art-feat-img { width: 100%; min-height: 0; height: 200px; }
+  .ax-nw .ax-art-feat-b { padding: 22px 20px; }
+  .ax-nw .ax-art-feat .ax-art-feat-t { font-size: 25px; }
+  .ax-nw .ax-art-grid.ax-art-latest { grid-template-columns: minmax(0, 1fr); }
+}
