@@ -1019,6 +1019,48 @@ jobs:
           retention-days: 3
 
   # -------------------------------------------------------------------------
+  # #8436 (D8436-p2): which of the visual, Open Graph and dev-backend jobs a
+  # ready pull request can affect. The base revision's module decides, from the
+  # pull request's file list. A job is skipped only on the word `skip`: a step
+  # that fails, a short or unreadable list, or a head that has moved leaves the
+  # output empty, and the job runs. `push` and the merge queue do not use it.
+  # -------------------------------------------------------------------------
+  optional:
+    name: optional jobs plan
+    if: github.event_name == 'pull_request' && !github.event.pull_request.draft
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      visual: ${{ steps.decide.outputs.visual }}
+      og-tags: ${{ steps.decide.outputs.og-tags }}
+      dev-backend: ${{ steps.decide.outputs.dev-backend }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          persist-credentials: false
+      - name: Decide from the changed files, with the base revision's module
+        id: decide
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          read -r head CHANGED_FILES < <(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR" --jq '"\(.head.sha) \(.changed_files)"')
+          if [ "$head" != "$HEAD" ]; then echo '::notice::the pull request has moved; every optional job runs'; exit 0; fi
+          for page in $(seq 1 30); do
+            gh api "repos/$GITHUB_REPOSITORY/pulls/$PR/files?per_page=100&page=$page" > "$RUNNER_TEMP/files-$page.json"
+            if [ "$(jq length "$RUNNER_TEMP/files-$page.json")" -lt 100 ]; then break; fi
+          done
+          jq -s add "$RUNNER_TEMP"/files-*.json > "$RUNNER_TEMP/files.json"
+          CHANGED_FILES="$CHANGED_FILES" node scripts/ci/optional-jobs.mjs "$RUNNER_TEMP/files.json" --outputs
+
+  # -------------------------------------------------------------------------
   # D1511 (#3762): the Pitch deck editor's visual regression and axe suites
   # (frontend/tests/visual/). The fake AI binding, the contract schemas and
   # the property tests run inside `test:drift` above; these need a browser.
@@ -1034,7 +1076,8 @@ jobs:
   # -------------------------------------------------------------------------
   visual:
     name: editor visual regression and axe
-    if: github.event_name != 'merge_group' && (github.event_name != 'pull_request' || !github.event.pull_request.draft)
+    needs: optional
+    if: ${{ !cancelled() && github.event_name != 'merge_group' && (github.event_name != 'pull_request' || !github.event.pull_request.draft && needs.optional.outputs.visual != 'skip') }}
     runs-on: ubuntu-latest
     # #9038: 30 -> 45. The job ran about 18 minutes on main before the three frame and reload checks (#9038) were added.
     timeout-minutes: 45
@@ -1091,7 +1134,8 @@ jobs:
 
   visual-2:
     name: editor visual regression and axe (part 2)
-    if: github.event_name != 'merge_group' && (github.event_name != 'pull_request' || !github.event.pull_request.draft)
+    needs: optional
+    if: ${{ !cancelled() && github.event_name != 'merge_group' && (github.event_name != 'pull_request' || !github.event.pull_request.draft && needs.optional.outputs.visual != 'skip') }}
     runs-on: ubuntu-latest
     # #10130: the second shard of the visual config and the fixture specs; same container, pinned browser and limit.
     timeout-minutes: 45
@@ -1273,7 +1317,8 @@ jobs:
   # -------------------------------------------------------------------------
   og-tags:
     name: open graph metadata
-    if: github.event_name != 'merge_group' && (github.event_name != 'pull_request' || !github.event.pull_request.draft)
+    needs: optional
+    if: ${{ !cancelled() && github.event_name != 'merge_group' && (github.event_name != 'pull_request' || !github.event.pull_request.draft && needs.optional.outputs.og-tags != 'skip') }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -1304,7 +1349,8 @@ jobs:
   # -------------------------------------------------------------------------
   dev-backend:
     name: dev backend (import smoke)
-    if: github.event_name != 'merge_group' && (github.event_name != 'pull_request' || !github.event.pull_request.draft)
+    needs: optional
+    if: ${{ !cancelled() && github.event_name != 'merge_group' && (github.event_name != 'pull_request' || !github.event.pull_request.draft && needs.optional.outputs.dev-backend != 'skip') }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
