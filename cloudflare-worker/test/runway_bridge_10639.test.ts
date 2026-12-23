@@ -313,6 +313,50 @@ test('a save that lands while another is being written is not undone by what the
   assert.equal(bodies[2].scenarios.hires.length, 1);
 });
 
+test('an edit names the revision it read; one saved meanwhile stops it, and a repeated save is not a conflict', async () => {
+  const { db, env } = await world();
+  const count = () => (db.prepare('SELECT COUNT(*) AS n FROM runway_revisions').get() as any).n;
+  await at(TODAY, async () => {
+    const save = (body: object) => call(env, 'POST', `/${PROJECT}/revisions`, FOUNDER, { entity: INC, ...body });
+    for (const expected_revision of [undefined, null, '0', -1, 0.5]) {
+      for (const edit of [{ assumptions: A }, { scenarios: { delays: [], hires: [] } }]) {
+        const r = await save({ ...edit, expected_revision });
+        assert.deepEqual([r.status, r.body.error], [400, 'expected_revision_required'], JSON.stringify({ edit, expected_revision }));
+      }
+    }
+    assert.equal((await save({ assumptions: A, expected_revision: 3 })).body.error, 'revision_changed', 'nothing is saved yet, so r3 was never read');
+    assert.equal(count(), 0);
+    assert.equal((await save({ assumptions: A, expected_revision: 0 })).body.revision, 1);
+    // Two people open r1. The first saves r2.
+    const second = { assumptions: { ...A, recurring_burn_minor: 777 }, expected_revision: 1 };
+    assert.equal((await save(second)).body.revision, 2);
+    const late = await save({ assumptions: { ...A, recurring_burn_minor: 1 }, expected_revision: 1 });
+    assert.deepEqual([late.status, late.body.error], [409, 'revision_changed']);
+    assert.match(late.body.message, /^r2 was saved since you opened this\. Nothing was saved\./);
+    assert.equal(count(), 2);
+    // The first person's save sent again, as after a lost answer: the same revision, not a conflict and not an r3.
+    const again = await save(second);
+    assert.deepEqual([again.status, again.body.state, again.body.revision], [200, 'unchanged', 2]);
+    // Saving the books as they are sends no edit, so it needs no number.
+    assert.equal((await save({})).status, 200);
+    assert.equal(count(), 2);
+  });
+});
+
+test('an edit that loses the race inside the write is refused, not saved on top', async () => {
+  const { db, env } = await world();
+  await saveRevision(env, FAY, { entity: INC, assumptions: A }, TODAY);
+  const batch = env.DB.batch.bind(env.DB);
+  let between = true;
+  env.DB.batch = async (q: any) => {
+    if (between) { between = false; await saveRevision(env, FAY, { entity: INC, assumptions: { ...A, recurring_burn_minor: 777 }, expected_revision: 1 }, TODAY); }
+    return batch(q);
+  };
+  await assert.rejects(saveRevision(env, FAY, { entity: INC, assumptions: { ...A, recurring_burn_minor: 1 }, expected_revision: 1 }, TODAY), (e: any) => e.code === 'revision_changed' && e.status === 409);
+  const last = db.prepare('SELECT revision, body_json FROM runway_revisions ORDER BY revision DESC LIMIT 1').get() as any;
+  assert.deepEqual([last.revision, JSON.parse(last.body_json).assumptions.recurring_burn_minor], [2, 777]);
+});
+
 // ───────────────────────────────────────────────────────────── the board pack
 
 const ACCOUNTING = ['financial_statement_snapshots', 'financial_statement_lines', 'financial_statement_pins', 'mercury_raise_facts', 'metrics_snapshots', 'integrations', 'compliance_events', 'runway_restrictions', 'runway_revisions'];
