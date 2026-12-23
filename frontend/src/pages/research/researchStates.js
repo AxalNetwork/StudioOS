@@ -31,7 +31,7 @@
  */
 // The one definition lives in `lib/absence.js` (absence_helpers_single_definition test).
 import { NOT_RECORDED } from '../../lib/absence.js';
-import { SOURCE_GONE, sourceKeyOf } from './roomLibraryModel.js';
+import { SOURCE_GONE, sourceKeyOf, withheldWhy } from './roomLibraryModel.js';
 
 export { NOT_RECORDED };
 
@@ -326,7 +326,8 @@ export function answerWithCitations(t) {
     cites.forEach((ct, i) => {
       const where = [ct.page != null ? `page ${ct.page}` : null, ct.chunk != null ? `passage ${ct.chunk + 1}` : null].filter(Boolean).join(', ');
       lines.push(`[${ct.n || i + 1}] ${ct.title || 'Untitled document'}${where ? ` (${where})` : ''}`);
-      lines.push(ct.passage ? `    “${ct.passage}${ct.passage_truncated ? '…' : ''}”` : '    Passage not recorded for this answer.');
+      const why = withheldWhy(ct);
+      lines.push(ct.passage ? `    “${ct.passage}${ct.passage_truncated ? '…' : ''}”` : why ? `    Passage withheld. ${why}` : '    Passage not recorded for this answer.');
     });
   }
   return lines.join('\n');

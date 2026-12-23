@@ -97,6 +97,7 @@ import { createReport, fieldErrorSentence, patchReport, readIfMatch, type FieldE
 // NDA check and the access log live in ONE place, and the D124 expiry tests
 // read their SQL from there.
 import { activeGrant, projectNdaActive, logAccess } from './data_room';
+import { citedSources, servable } from '../services/citedPassages';
 import { reconcileRoomRefs, roomFileStillThere, roomDto, roomRefsOf, type RoomRef } from '../services/roomLibrary';
 import { tierAdmits, investorCommitted, admittedCounts, grantFolderScope, folderInScope } from '../services/dataRoomAccess';
 import { investorHasDealRelationship } from '../services/dealAccess';
@@ -683,14 +684,24 @@ interface AskAnswerRow {
 }
 
 /** The stored citations JSON as an array; a malformed value is no citations. */
-function storedCitations(raw: string | null | undefined): Array<{ n?: number | null }> {
+function storedCitations(raw: string | null | undefined): Array<{ n?: number | null; document_uid?: unknown; passage?: unknown }> {
   try {
     const parsed = JSON.parse(raw || '[]');
     return Array.isArray(parsed) ? parsed.filter((x) => x && typeof x === 'object') : [];
   } catch { return []; }
 }
 
-const answerDto = (r: AskAnswerRow) => ({
+/**
+ * D10614 part 1: stored answers as they may be served now. Each cited passage is checked against its source on every
+ * read; one whose source can no longer be read goes out without its words, with the reason.
+ */
+async function answerDtos(env: Env, userId: number, rows: AskAnswerRow[]) {
+  const cited = rows.map((r) => storedCitations(r.citations));
+  const sources = await citedSources(env, userId, cited.flat());
+  return rows.map((r, i) => answerDto(r, servable(cited[i], sources)));
+}
+
+const answerDto = (r: AskAnswerRow, citations: Array<{ n?: number | null }>) => ({
   uid: r.uid,
   question: r.question,
   answer: r.answer,
@@ -702,9 +713,9 @@ const answerDto = (r: AskAnswerRow) => ({
   // is still worth reading, and an exception here would take the session with it.
   // D4613: each citation says whether the answer cites it, so retrieved
   // context and cited support are told apart on every read, old rows included.
-  citations: markCited(r.answer, storedCitations(r.citations)),
+  citations: markCited(r.answer, citations),
   // D4613: the answer's bracketed references checked against its own sources.
-  reference_check: referenceCheck(r.answer, storedCitations(r.citations)),
+  reference_check: referenceCheck(r.answer, citations),
   model: r.model,
   prompt_tokens: r.prompt_tokens,
   completion_tokens: r.completion_tokens,
@@ -1013,7 +1024,7 @@ research.get('/ask/sessions', async (c) => {
   // the store, so the session scope's page is reversed for display. Every other
   // scope is a log and stays newest-first, as it was.
   const page = scopeOrder === 'asc' ? [...read.rows].reverse() : read.rows;
-  const items = page.map(answerDto);
+  const items = await answerDtos(c.env, user.id, page);
   return c.json({
     scope,
     session: session ? { uid: session.uid, created_at: session.created_at, last_asked_at: session.last_asked_at } : null,
@@ -1069,7 +1080,7 @@ research.patch('/ask/answers/:uid', async (c) => {
   const row = await c.env.DB.prepare(
     'SELECT * FROM research_ask_answers WHERE uid = ? AND owner_user_id = ?'
   ).bind(uid, user.id).first<AskAnswerRow>();
-  return c.json({ item: row ? answerDto(row) : null });
+  return c.json({ item: row ? (await answerDtos(c.env, user.id, [row]))[0] : null });
 });
 
 /**
@@ -1110,7 +1121,7 @@ research.post('/ask/history/restore', async (c) => {
  * the model reads (the whole chunk, or the preview of a vector written before
  * the chunk was stored whole).
  */
-export interface EligiblePassage { hit: SearchHit; document_uid: string; revision: string | null; text: string; full: boolean }
+export interface EligiblePassage { hit: SearchHit; document_uid: string; revision: string | null; text: string; full: boolean; data_room: boolean }
 
 /** What the reranker reads of each passage, and the model's whole source budget. */
 export const RANK_CONTEXT_CHARS = 2000;
@@ -1124,20 +1135,22 @@ export const ASK_CONTEXT_BUDGET = 16000;
  * them, reading its preview; it gains its whole passage on its next re-index.
  */
 export async function eligiblePassages(env: Env, userId: number, hits: SearchHit[]): Promise<EligiblePassage[]> {
-  const docs = new Map<number, { uid: string; index_state: string; indexed_at: string | null } | null>();
+  type Doc = { uid: string; index_state: string; indexed_at: string | null; data_room: number };
+  const docs = new Map<number, Doc | null>();
   const out: EligiblePassage[] = [];
   for (const hit of hits) {
     if (!docs.has(hit.entity_id)) {
       const row = await env.DB.prepare(
-        'SELECT uid, index_state, indexed_at FROM research_documents WHERE id = ? AND owner_user_id = ?'
-      ).bind(hit.entity_id, userId).first<{ uid: string; index_state: string; indexed_at: string | null }>();
+        `SELECT uid, index_state, indexed_at, EXISTS (SELECT 1 FROM research_room_refs r WHERE r.document_id = d.id) AS data_room
+           FROM research_documents d WHERE id = ? AND owner_user_id = ?`
+      ).bind(hit.entity_id, userId).first<Doc>();
       docs.set(hit.entity_id, row ?? null);
     }
     const doc = docs.get(hit.entity_id);
     if (!doc || !ANSWERABLE_STATES.includes(doc.index_state)) continue;
     if (hit.revision != null && hit.revision !== doc.indexed_at) continue;
     const full = typeof hit.passage === 'string' && hit.passage.length > 0;
-    out.push({ hit, document_uid: doc.uid, revision: hit.revision ?? null, text: full ? hit.passage! : hit.snippet, full });
+    out.push({ hit, document_uid: doc.uid, revision: hit.revision ?? null, text: full ? hit.passage! : hit.snippet, full, data_room: Number(doc.data_room) === 1 });
   }
   return out;
 }
@@ -1178,6 +1191,8 @@ export function citationOf(p: EligiblePassage, documentUid: string) {
     // D3701: the passage itself. Null, not '', when the index gave no text.
     passage: text ? text.slice(0, CITATION_PASSAGE_CHARS) : null,
     passage_truncated: text.length > CITATION_PASSAGE_CHARS,
+    // D10614: whether the document was a data-room file when it was read. Nothing else says so once it leaves the Library.
+    data_room: p.data_room,
   };
 }
 
