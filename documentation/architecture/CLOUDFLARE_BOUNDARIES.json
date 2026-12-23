@@ -585,10 +585,9 @@
    "region_review": "not reviewed",
    "removal_owner": "expires by itself; Integrations",
    "grants_access": false,
-   "can_lag": "two locations can both take a lease; each writer is safe to repeat",
+   "can_lag": "where the governor is bound it holds each lease, so one location has it (D10556); without it, two locations can both take one, and each writer is safe to repeat",
    "writers": [
     "integrations/refreshLease.ts",
-    "integrations/providers/calendly.ts",
     "integrations/providers/docusign.ts",
     "integrations/providers/github.ts",
     "services/notion/sync.ts"
@@ -921,7 +920,7 @@
   },
   {
    "binding": "AI_GOVERNOR",
-   "object_name": "`account:<id>`, `upstream-lease:<gateway>`, `rl:…`, or the cron lease",
+   "object_name": "`account:<id>`, `upstream-lease:<gateway>`, `named-lease:<key>`, `rl:…`, or the cron lease",
    "one_per": "one per account, gateway, rate limit or lease",
    "holds": "counters and short leases; no content",
    "authority": "it throttles; it never says who may do something",
