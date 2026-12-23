@@ -60,7 +60,7 @@ starting ads.
 | `ConsentByStep.jsx` | D4493: MK7b's per-prospect, per-step recorded consent table and its caption. |
 | `sequenceModel.js` | D4493: pure pills, fixed blocked reasons, 'There is no SMS step.', AI voice Not offered, subtitles, due counts and the hold line. |
 | `sequences.css` | D4493: sequence layout on the shared Distribution tokens, phone stacking. |
-| `ResultsTab.jsx` | D4491: read-only funnels, Campaigns, Attribution and Spend per channel with source chips, the window, the MRR note, skeleton and read-error card. |
+| `ResultsTab.jsx` | D4491: read-only funnels, Campaigns, Attribution and Spend per channel with source chips, the window, the MRR note, skeleton and read-error card. D10825: DS9 layout; opens on this month, Lifetime one press away; an untagged campaign links to the step that adds its UTM tag; no spend, no source chip. |
 | `resultsModel.js` | D4491: Not recorded reasons, money and cost-per-lead rounding, funnel widths and the window label. |
 | `useNewsletterDraft.js` | D8820: one serialized publish draft, confirmed autosave states, retained edits after failure and IME-safe saves. |
 
