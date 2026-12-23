@@ -7,7 +7,7 @@ import {
   // OF-04 is the rank note and one rules table.
   ZoneBody, StatedLimit, Unrecorded, Pill,
   NoPartnerProfile, isNoPartnerProfile,
-  ghostButtonClass, moneyCents, dollarsToCents,
+  moneyCents, dollarsToCents,
   // D4844: the Offers type scale, field, actions and empty state.
   OfferEmpty, OfferField, OfferHeading,
   offerInputClass, offerButtonClass, offerGhostButtonClass, offerDangerButtonClass,
@@ -293,25 +293,33 @@ function FitRulesTable({ rows, onEdit }) {
  * rule with no sentence says so instead of getting one invented for it.
  */
 function PassReasons({ rules, onClose }) {
-  const [copied, setCopied] = useState('');
+  const [copied, setCopied] = useState(null);
+  async function copy(r, text) {
+    let ok = false;
+    try { await navigator.clipboard.writeText(text); ok = true; } catch { /* said below: the sentence is on screen to select */ }
+    setCopied({ id: r.id, ok });
+  }
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/30 p-4" onClick={onClose}>
-      <div className="max-h-[80vh] w-full max-w-xl overflow-y-auto rounded-lg bg-white p-5 shadow-xl dark:bg-gray-900" onClick={(e) => e.stopPropagation()}>
-        <div className="flex items-start justify-between gap-3">
-          <h3 className="text-sm font-extrabold tracking-tight text-axal-ink dark:text-gray-100">Pass reasons</h3>
-          <button type="button" className={ghostButtonClass} onClick={onClose}>Close</button>
-        </div>
-        <p className="mt-2 text-[11.5px] leading-relaxed text-axal-muted">
-          The sentence each exclusion would be passed with, assembled from what you wrote.
+    <Sheet
+      title="Pass reasons"
+      eyebrow="Audience fit"
+      sub="The sentence each exclusion would be passed with, assembled from what you wrote."
+      onClose={onClose}
+      width={560}
+      phone="sheet"
+      testId="pass-reasons"
+    >
+      <div className="px-5 py-4">
+        <p className="m-0 text-[13px] leading-relaxed text-gray-600 dark:text-gray-400">
           Nothing sends these — a pass is still yours to make and yours to word.
         </p>
         {rules.length === 0 ? (
-          <p className="mt-3 text-[12.5px] leading-relaxed text-axal-muted">
+          <p className="mt-3 text-[13px] leading-relaxed text-gray-600 dark:text-gray-400">
             No exclusion is written yet, so a pass has nothing to quote. That is the silence
             this zone exists to replace.
           </p>
         ) : (
-          <div className="mt-3 space-y-3">
+          <ul className="m-0 mt-3 list-none space-y-3 p-0">
             {rules.map((r) => {
               const subject = r.kind === 'budget_floor'
                 ? (r.floor_cents != null ? moneyCents(r.floor_cents) : 'the floor')
@@ -320,38 +328,37 @@ function PassReasons({ rules, onClose }) {
                 ? `${r.statement}${r.referred_to ? ` We would point you to ${r.referred_to}.` : ''}`
                 : null;
               return (
-                <div key={r.id} className="rounded-md border border-axal-hairline p-3 dark:border-gray-800">
+                <li key={r.id} className="rounded-md border border-axal-hairline p-3 dark:border-gray-800">
                   <div className="flex flex-wrap items-center gap-2">
                     <Pill tone={KIND_TONE[r.kind] || 'neutral'}>{KIND_LABEL[r.kind] || r.kind}</Pill>
-                    <span className="text-[12.5px] font-semibold">{subject}</span>
+                    <span className="text-[13px] font-semibold">{subject}</span>
                   </div>
                   {text ? (
                     <>
-                      <p className="mt-2 text-[12.5px] leading-relaxed text-axal-muted">{text}</p>
-                      <button
-                        type="button" className={`${ghostButtonClass} mt-2`}
-                        onClick={() => {
-                          navigator.clipboard?.writeText(text)
-                            .then(() => { setCopied(r.id); setTimeout(() => setCopied(''), 1500); })
-                            .catch(() => {});
-                        }}
-                      >
-                        {copied === r.id ? 'Copied' : 'Copy'}
-                      </button>
+                      <p className="mt-2 text-[13px] leading-relaxed text-gray-600 dark:text-gray-400">{text}</p>
+                      <div className="mt-2 flex flex-wrap items-center gap-2">
+                        <button type="button" className={offerGhostButtonClass} onClick={() => copy(r, text)}
+                          aria-label={`Copy the reason for ${subject}`}>
+                          Copy
+                        </button>
+                        <span role="status" className={`text-[13px] ${copied?.ok === false ? 'text-red-700 dark:text-red-300' : 'text-emerald-700 dark:text-emerald-300'}`}>
+                          {copied?.id === r.id ? (copied.ok ? '✓ Copied' : '✕ Not copied. Select the sentence and copy it.') : ''}
+                        </span>
+                      </div>
                     </>
                   ) : (
-                    <p className="mt-2 text-[12.5px] leading-relaxed text-amber-700 dark:text-amber-400">
+                    <p className="mt-2 text-[13px] leading-relaxed text-amber-700 dark:text-amber-400">
                       No sentence written. A pass citing this rule would have nothing to say — which
                       is the one thing this zone asks you not to send.
                     </p>
                   )}
-                </div>
+                </li>
               );
             })}
-          </div>
+          </ul>
         )}
       </div>
-    </div>
+    </Sheet>
   );
 }
 

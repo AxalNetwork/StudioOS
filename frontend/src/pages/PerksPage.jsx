@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
-  ShoppingBag, Ticket, Coins, Loader2, X, Check, Copy, ExternalLink,
+  ShoppingBag, Ticket, Coins, Loader2, Check, Copy, ExternalLink,
   ClipboardCheck, Send, Star, Quote, ArrowRight, Grid3x3,
 } from 'lucide-react';
 import { api } from '../lib/api';
@@ -14,7 +14,8 @@ import { TIER_PLANS } from '../components/PaywallModal';
 import { openCheckout, planKeyOfTier } from '../components/checkout/checkoutEntry';
 import './perksDesk.css';
 import { offerInputClass, offerButtonClass, offerGhostButtonClass, OfferHeading } from './partner/kit';
-import { zoneReadError } from './partner/offers/useGuardedWrite';
+import Sheet from '../ui/Sheet.jsx';
+import { writeFailureText, zoneReadError } from './partner/offers/useGuardedWrite';
 import { SectionState } from './advisor/expertise/sectionStates';
 import ZoneToolbar from '../workspaces/ZoneToolbar';
 import { FillFormBar, FillLabel, useScopedFill } from '../ui/useScopedFill.jsx';
@@ -399,21 +400,30 @@ function ClaimModal({ perk, userTier, onClose, onClaimed, onGoMine }) {
     : (d.reason === 'tier_required' ? (tierName(d.required_tier) ? `Upgrade to ${tierName(d.required_tier)}` : 'Upgrade your plan') : (UNCLAIMABLE_LABEL[d.reason] || 'Not claimable'));
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/30 p-4" onClick={onClose}>
-      <div role="dialog" aria-modal="true" aria-label={d.offer} className="max-h-[90vh] w-full max-w-md overflow-y-auto rounded-2xl bg-white p-5 shadow-xl dark:bg-gray-900" onClick={(e) => e.stopPropagation()}>
+    <Sheet
+      title={result ? (result.already_claimed ? 'Already yours' : 'Claimed') : d.offer}
+      eyebrow={result ? 'My perks' : 'Claim a perk'}
+      sub={result ? d.offer : [d.partner_name, d.category].filter(Boolean).join(' · ')}
+      onClose={onClose}
+      width={480}
+      phone="sheet"
+      focusKey={result ? 'done' : 'review'}
+      testId="perk-claim"
+    >
+      <div className="px-5 py-4">
         {result ? (
           <div data-testid="perk-claim-done">
-            <div className="flex items-center gap-2 text-emerald-700 dark:text-emerald-300">
-              <Check size={18} /><span className="text-[16px] font-extrabold">{result.already_claimed ? 'Already yours' : 'Claimed'}</span>
-            </div>
-            <p className="mt-1 text-[12.5px] text-gray-600 dark:text-gray-400">
-              {result.already_claimed
-                ? 'You had claimed this before, so nothing new was taken. Here is that claim.'
-                : `${d.offer}, from ${d.partner_name}. It is saved under My perks.`}
+            <p role="status" className="m-0 flex items-start gap-2 text-[13px] text-gray-600 dark:text-gray-400">
+              <Check size={18} aria-hidden="true" className="shrink-0 text-emerald-700 dark:text-emerald-300" />
+              <span>
+                {result.already_claimed
+                  ? 'You had claimed this before, so nothing new was taken. Here is that claim.'
+                  : `${d.offer}, from ${d.partner_name}. It is saved under My perks.`}
+              </span>
             </p>
             {Number(result.credits_spent) > 0 && (
               <div className="mt-3 flex items-baseline justify-between rounded-md border border-gray-200 p-3 text-sm dark:border-gray-800">
-                <span className="text-gray-600">Perk credits deducted · {n0(Number(result.balance) + Number(result.credits_spent))} → {n0(result.balance)}</span>
+                <span className="text-gray-600 dark:text-gray-400">Perk credits deducted · {n0(Number(result.balance) + Number(result.credits_spent))} → {n0(result.balance)}</span>
                 <span className="font-bold text-gray-900 dark:text-gray-100">−{n0(result.credits_spent)}</span>
               </div>
             )}
@@ -431,20 +441,13 @@ function ClaimModal({ perk, userTier, onClose, onClaimed, onGoMine }) {
             )}
             {absent.partner_contact && <p className="mt-3 text-[12px] text-amber-800 dark:text-amber-300">{absent.partner_contact}</p>}
             <div className="mt-5 grid gap-2">
-              <button type="button" onClick={onGoMine} className="rounded-[11px] bg-violet-600 py-2.5 text-[13px] font-bold text-white hover:bg-violet-700">View in My perks</button>
-              <button type="button" onClick={onClose} className="rounded-[11px] py-2 text-[12.5px] font-semibold text-gray-600 hover:bg-gray-50 dark:hover:bg-gray-800">Back to marketplace</button>
+              <button type="button" onClick={onGoMine} className="rounded-[11px] bg-violet-600 py-2.5 max-sm:min-h-[48px] text-[13px] font-bold text-white hover:bg-violet-700">View in My perks</button>
+              <button type="button" onClick={onClose} className="rounded-[11px] py-2 text-[13px] font-semibold text-gray-600 hover:bg-gray-50 max-sm:min-h-[44px] dark:text-gray-400 dark:hover:bg-gray-800">Back to marketplace</button>
             </div>
           </div>
         ) : (
           <div data-testid="perk-claim-review">
-            <div className="flex items-start gap-3">
-              <Logo name={d.partner_name} size={44} />
-              <div className="min-w-0 flex-1">
-                <div className="text-[15px] font-extrabold tracking-tight text-gray-900 dark:text-gray-100">{d.offer}</div>
-                <div className="text-[11.5px] text-gray-500">{d.partner_name} · {d.category}</div>
-              </div>
-              <button type="button" onClick={onClose} className="rounded p-1 hover:bg-gray-100 dark:hover:bg-gray-800" aria-label="Close"><X size={16} /></button>
-            </div>
+            <Logo name={d.partner_name} size={44} />
             {detailErr && <div className="mt-3"><Unreadable what="This perk" claim="What claiming it costs is not shown." onRetry={load} /></div>}
             {(d.detail || d.blurb) && <p className="mt-3 whitespace-pre-wrap text-[12.5px] leading-relaxed text-gray-700 dark:text-gray-300">{d.detail || d.blurb}</p>}
 
@@ -454,13 +457,13 @@ function ClaimModal({ perk, userTier, onClose, onClaimed, onGoMine }) {
                 hasBalance ? (
                   <>
                     <div className="mt-2 flex items-center gap-3">
-                      <div><div className="text-[10px] text-gray-500">Balance now</div><div className="font-mono text-[16px] font-extrabold">{n0(detail.balance)}</div></div>
+                      <div><div className="text-[12px] text-gray-600 dark:text-gray-400">Balance now</div><div className="font-mono text-[16px] font-extrabold">{n0(detail.balance)}</div></div>
                       <ArrowRight size={14} className="text-gray-400" />
-                      <div><div className="text-[10px] text-gray-500">After claiming</div><div className={`font-mono text-[16px] font-extrabold ${detail.balance - cost < 0 ? 'text-red-700' : ''}`}>{n0(Math.max(0, detail.balance - cost))}</div></div>
-                      <div className="ml-auto text-right"><div className="text-[10px] text-gray-500">Cost</div><div className="font-mono text-[16px] font-extrabold">−{n0(cost)}</div></div>
+                      <div><div className="text-[12px] text-gray-600 dark:text-gray-400">After claiming</div><div className={`font-mono text-[16px] font-extrabold ${detail.balance - cost < 0 ? 'text-red-700 dark:text-red-300' : ''}`}>{n0(Math.max(0, detail.balance - cost))}</div></div>
+                      <div className="ml-auto text-right"><div className="text-[12px] text-gray-600 dark:text-gray-400">Cost</div><div className="font-mono text-[16px] font-extrabold">−{n0(cost)}</div></div>
                     </div>
                     {d.reason === 'insufficient_credits' && (
-                      <div className="mt-2 rounded-[9px] bg-amber-50 px-3 py-2 text-[11px] text-amber-800 dark:bg-amber-900/20 dark:text-amber-300">
+                      <div className="mt-2 rounded-[9px] bg-amber-50 px-3 py-2 text-[12px] text-amber-800 dark:bg-amber-900/20 dark:text-amber-300">
                         You are {n0(d.short_by)} perk credits short. Claim something smaller, or ask Axal about a grant.
                       </div>
                     )}
@@ -478,7 +481,7 @@ function ClaimModal({ perk, userTier, onClose, onClaimed, onGoMine }) {
               {d.kind === 'money' && (
                 <div className="mt-2">
                   <div className="font-mono text-[16px] font-extrabold">{money(d.price_cents) || 'Quoted'}</div>
-                  <div className="text-[11px] text-gray-500">Nothing is charged here. The claim records that you asked.</div>
+                  <div className="text-[12px] text-gray-600 dark:text-gray-400">Nothing is charged here. The claim records that you asked.</div>
                 </div>
               )}
             </div>
@@ -492,33 +495,33 @@ function ClaimModal({ perk, userTier, onClose, onClaimed, onGoMine }) {
                   </li>
                 ))}
               </ol>
-              {absent.partner_contact && <p className="mt-2 text-[11.5px] text-amber-800 dark:text-amber-300">{absent.partner_contact}</p>}
+              {absent.partner_contact && <p className="mt-2 text-[12px] text-amber-800 dark:text-amber-300">{absent.partner_contact}</p>}
             </div>
 
             {!d.claimable && d.reason === 'founders_only' && d.reason_text && (
-              <p className="mt-3 text-sm text-amber-700">{d.reason_text}</p>
+              <p className="mt-3 text-sm text-amber-700 dark:text-amber-400">{d.reason_text}</p>
             )}
             {!d.claimable && (d.reason === 'cap_reached' || d.reason === 'perk_ended') && (
-              <p className="mt-3 text-sm text-amber-700">{UNCLAIMABLE_LABEL[d.reason]}.</p>
+              <p className="mt-3 text-sm text-amber-700 dark:text-amber-400">{UNCLAIMABLE_LABEL[d.reason]}.</p>
             )}
-            {err && <p className="mt-3 text-sm text-red-600" role="alert">{err}</p>}
+            {err && <p className="mt-3 text-sm text-red-700 dark:text-red-300" role="alert">{err}</p>}
 
             {tierBlocked && planKeyOfTier(d.required_tier) ? (
               // D1054 (#2905): the plan the perk needs, in the checkout sheet over this page.
               <button type="button" data-testid="perk-upgrade"
                 onClick={() => { onClose?.(); openCheckout({ plan_key: planKeyOfTier(d.required_tier), from: { label: 'Perks', href: '/perks' }, unlocks: d.offer || null }); }}
-                className="mt-4 block w-full rounded-[11px] border border-violet-300 py-3 text-center text-[13px] font-bold text-violet-700 dark:text-violet-300">{label}</button>
+                className="mt-4 block w-full rounded-[11px] border border-violet-300 py-3 max-sm:min-h-[48px] text-center text-[13px] font-bold text-violet-700 dark:text-violet-300">{label}</button>
             ) : tierBlocked ? (
-              <Link to="/pricing" className="mt-4 block rounded-[11px] border border-violet-300 py-3 text-center text-[13px] font-bold text-violet-700 dark:text-violet-300">{label}</Link>
+              <Link to="/pricing" className="mt-4 block rounded-[11px] border border-violet-300 py-3 max-sm:min-h-[48px] text-center text-[13px] font-bold text-violet-700 dark:text-violet-300">{label}</Link>
             ) : (
               <button
-                type="button" disabled={busy || !d.claimable || !detail} onClick={claim}
-                className="mt-4 w-full rounded-[11px] bg-violet-600 py-3 text-[13px] font-bold text-white hover:bg-violet-700 disabled:cursor-not-allowed disabled:bg-gray-100 disabled:text-gray-500 dark:disabled:bg-gray-800"
+                type="button" disabled={busy || !d.claimable || !detail} aria-busy={busy || undefined} onClick={claim}
+                className="mt-4 w-full rounded-[11px] bg-violet-600 py-3 max-sm:min-h-[48px] text-[13px] font-bold text-white hover:bg-violet-700 disabled:cursor-not-allowed disabled:bg-gray-100 disabled:text-gray-500 dark:disabled:bg-gray-800"
               >
-                {busy ? <Loader2 size={14} className="mx-auto animate-spin" /> : label}
+                {busy ? <><Loader2 size={14} className="mr-1 inline animate-spin" aria-hidden="true" />Claiming…</> : label}
               </button>
             )}
-            <p className="mt-2 text-[10.5px] leading-relaxed text-gray-500">
+            <p className="mt-2 text-[12px] leading-relaxed text-gray-600 dark:text-gray-400">
               {d.ends_at
                 ? `The offer ends ${day(d.ends_at)}; a claim made now expires then, whatever the listing says later.`
                 : 'This offer has no end date, so a claim of it does not expire.'}
@@ -526,7 +529,7 @@ function ClaimModal({ perk, userTier, onClose, onClaimed, onGoMine }) {
           </div>
         )}
       </div>
-    </div>
+    </Sheet>
   );
 }
 
@@ -772,62 +775,100 @@ function PerkTile({ label, value, note }) {
  * `Expiring` chip does not include it.
  */
 function ExtendModal({ rows, busy, onSave, onClose, note }) {
-  const [dates, setDates] = useState(() => Object.fromEntries(
-    rows.map((p) => [p.uid, String(p.ends_at || '').slice(0, 10)]),
-  ));
+  const recorded = (p) => String(p.ends_at || '').slice(0, 10);
+  // Only what was typed: a row whose date was never touched follows the stored one after a reload.
+  const [typed, setTyped] = useState({});
+  const noteRef = React.useRef(null);
+  const ids = React.useId();
+  const dateOf = (p) => typed[p.uid] ?? recorded(p);
+  const dirty = rows.some((p) => dateOf(p) !== recorded(p));
+  const failedUid = note && !note.ok ? note.uid : null;
+  // A saved offer can leave this list, and its button with it: focus goes to the sentence that says so.
+  useEffect(() => { if (note?.ok) noteRef.current?.focus?.(); }, [note]);
+  // A date that is not saved is asked about before it is thrown away. The question is in the sheet: this page pops
+  // nothing up over checkout (D1054). Escape on the question keeps the date.
+  const [asking, setAsking] = useState(false);
+  const askedFrom = React.useRef(null);
+  const keepRef = React.useRef(null);
+  const keep = () => { setAsking(false); askedFrom.current?.focus?.(); };
+  const requestClose = () => {
+    if (busy || !dirty || asking) { onClose(); return; }
+    askedFrom.current = document.activeElement;
+    setAsking(true);
+  };
+  useEffect(() => { if (asking) keepRef.current?.focus?.(); }, [asking]);
+  const question = asking ? (
+    <div role="alert" data-testid="perk-extend-ask">
+      <p className="m-0 text-[13px] font-semibold text-gray-900 dark:text-gray-100">Close without saving? The new end date you entered will be lost.</p>
+      <div className="mt-2 flex flex-wrap justify-end gap-2">
+        <button type="button" className={offerGhostButtonClass} onClick={onClose}>Close without saving</button>
+        <button type="button" ref={keepRef} className={offerButtonClass} onClick={keep}>Keep editing</button>
+      </div>
+    </div>
+  ) : null;
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/30 p-4" onClick={onClose}>
-      <div className="max-h-[80vh] w-full max-w-lg overflow-y-auto rounded-lg bg-white p-5 shadow-xl dark:bg-gray-900" onClick={(e) => e.stopPropagation()}>
-        <div className="flex items-start justify-between gap-3">
-          <h3 className="text-sm font-extrabold tracking-tight text-gray-900 dark:text-gray-100">Extend an offer</h3>
-          <button type="button" onClick={onClose} className="rounded p-1 hover:bg-gray-100 dark:hover:bg-gray-800" aria-label="Close">
-            <X size={16} />
-          </button>
-        </div>
+    <Sheet title="Extend an offer" eyebrow="Perk deals" onClose={requestClose} onEscape={asking ? keep : requestClose} footer={question} width={520} phone="sheet" testId="perk-extend">
+      <div className="px-5 py-4">
+        {note?.ok && (
+          <p ref={noteRef} tabIndex={-1} role="status" data-testid="perk-extend-saved"
+            className="m-0 mb-3 text-[13px] font-semibold text-emerald-700 outline-none dark:text-emerald-300">
+            <span aria-hidden="true">✓ </span>{note.text}
+          </p>
+        )}
         {rows.length === 0 ? (
-          <p className="mt-3 text-[12.5px] leading-relaxed text-gray-600 dark:text-gray-400">
+          <p className="m-0 text-[13px] leading-relaxed text-gray-600 dark:text-gray-400">
             Nothing is ending. Only offers already expiring or expired can be extended —
             a listing with no end date recorded has nothing to push, and one months away
             is not ending yet.
           </p>
         ) : (
           <>
-            <p className="mt-2 text-[11.5px] leading-relaxed text-gray-600 dark:text-gray-400">
+            <p className="m-0 text-[13px] leading-relaxed text-gray-600 dark:text-gray-400">
               Extending the offer does not restore a grant it already revoked. Those are two
               decisions, and only the first one happens here.
             </p>
-            <div className="mt-3 space-y-3">
-              {rows.map((p) => (
-                <div key={p.uid} className="rounded-md border border-gray-200 p-3 dark:border-gray-800">
-                  <div className="text-[12.5px] font-semibold text-gray-900 dark:text-gray-100">{perkListingName(p)}</div>
-                  <div className="mt-0.5 text-[11px] text-gray-500">
-                    {STATE_LABEL[perkState(p)]} · ends {String(p.ends_at || '').slice(0, 10)}
-                    {p.grant_scope ? ` · grants ${p.grant_scope}` : ''}
-                  </div>
-                  <div className="mt-2 flex flex-wrap items-center gap-2">
-                    <input
-                      type="date" className="rounded-md border border-gray-300 px-3 py-1.5 text-sm dark:border-gray-700"
-                      value={dates[p.uid] || ''}
-                      onChange={(e) => setDates((d) => ({ ...d, [p.uid]: e.target.value }))}
-                    />
-                    <button
-                      type="button" disabled={busy || !dates[p.uid] || dates[p.uid] === String(p.ends_at || '').slice(0, 10)}
-                      onClick={() => onSave(p, dates[p.uid])}
-                      className="rounded-md bg-indigo-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-indigo-700 disabled:opacity-50"
-                    >
-                      Save new end date
-                    </button>
-                  </div>
-                </div>
-              ))}
-            </div>
+            <ul className="m-0 mt-3 list-none space-y-3 p-0">
+              {rows.map((p) => {
+                const failed = failedUid === p.uid;
+                const field = `${ids}-${p.uid}`;
+                return (
+                  <li key={p.uid} className="rounded-md border border-gray-200 p-3 dark:border-gray-800">
+                    <div id={`${field}-name`} className="text-[13px] font-semibold text-gray-900 dark:text-gray-100">{perkListingName(p)}</div>
+                    <div className="mt-0.5 text-[12px] text-gray-600 dark:text-gray-400">
+                      {STATE_LABEL[perkState(p)]} · ends {recorded(p)}
+                      {p.grant_scope ? ` · grants ${p.grant_scope}` : ''}
+                    </div>
+                    <label htmlFor={field} className="mt-2 block text-[12px] font-semibold text-gray-700 dark:text-gray-300">New end date</label>
+                    <div className="mt-1 flex flex-wrap items-center gap-2">
+                      <input
+                        id={field} type="date" className={`${offerInputClass} w-auto`}
+                        value={dateOf(p)}
+                        aria-invalid={failed || undefined}
+                        aria-describedby={failed ? `${field}-name ${field}-err` : `${field}-name`}
+                        onChange={(e) => { const { value } = e.target; setTyped((d) => ({ ...d, [p.uid]: value })); }}
+                      />
+                      <button
+                        type="button" disabled={busy || !dateOf(p) || dateOf(p) === recorded(p)}
+                        aria-describedby={`${field}-name`} aria-busy={busy || undefined}
+                        onClick={() => onSave(p, dateOf(p))}
+                        className={offerButtonClass}
+                      >
+                        Save new end date
+                      </button>
+                    </div>
+                    {failed && (
+                      <p id={`${field}-err`} role="alert" className="mt-2 text-[13px] font-semibold text-red-700 dark:text-red-300">
+                        <span aria-hidden="true">✕ </span>{note.text}
+                      </p>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
           </>
         )}
-        {note && (
-          <p className={`mt-3 text-[12px] ${note.ok ? 'text-green-700' : 'text-red-600'}`}>{note.text}</p>
-        )}
       </div>
-    </div>
+    </Sheet>
   );
 }
 
@@ -1217,11 +1258,11 @@ function PartnerConsole({ zoneActions, zoneFilters, role, user = null }) {
     setBusy(true); setExtendNote(null);
     try {
       await api.perkUpdate(perk.uid, { ends_at: date });
-      setExtendNote({ ok: true, text: `${perk.offer} now ends ${date}.` });
+      setExtendNote({ ok: true, uid: perk.uid, text: `${perk.offer} now ends ${date}.` });
       load();
     } catch (e) {
       reportError('perk_extend_failed', e);
-      setExtendNote({ ok: false, text: e?.message || 'That date did not save.' });
+      setExtendNote({ ok: false, uid: perk.uid, text: writeFailureText(e, 'That date did not save. The date you entered is still here.') });
     } finally { setBusy(false); }
   }
 
