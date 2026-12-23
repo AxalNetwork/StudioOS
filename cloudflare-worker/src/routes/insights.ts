@@ -7,6 +7,7 @@
  * (so the UI can preview), and /newsletter/{subscribe,unsubscribe} just toggle
  * a row in `insight_subscriptions`. Send loop must be added separately.
  */
+import { jsonList } from '../util/boundParams';
 import { Hono } from 'hono';
 import type { Env, User } from '../types';
 import { requireAuth } from '../auth';
@@ -46,18 +47,16 @@ async function joinRows(env: Env, sinceIso: string | null): Promise<EnrichedRow[
     : ((await env.DB.prepare(sql).all<any>()).results || []);
   if (!needs.length) return [];
   const projIds = [...new Set(needs.map((n: any) => n.project_id))];
-  const ph = projIds.map(() => '?').join(',');
   const projects = ((await env.DB.prepare(
-    `SELECT id, sector, stage, entity_id FROM projects WHERE id IN (${ph})`
-  ).bind(...projIds).all<any>()).results || []) as any[];
+    `SELECT id, sector, stage, entity_id FROM projects WHERE id IN (SELECT value FROM json_each(?))`
+  ).bind(jsonList(projIds)).all<any>()).results || []) as any[];
   const projMap = new Map(projects.map((p) => [p.id, p]));
   const entityIds = [...new Set(projects.map((p) => p.entity_id).filter(Boolean))];
   let entityMap = new Map<number, any>();
   if (entityIds.length) {
-    const eph = entityIds.map(() => '?').join(',');
     const ents = ((await env.DB.prepare(
-      `SELECT id, jurisdiction FROM entities WHERE id IN (${eph})`
-    ).bind(...entityIds).all<any>()).results || []) as any[];
+      `SELECT id, jurisdiction FROM entities WHERE id IN (SELECT value FROM json_each(?))`
+    ).bind(jsonList(entityIds)).all<any>()).results || []) as any[];
     entityMap = new Map(ents.map((e) => [e.id, e]));
   }
   const out: EnrichedRow[] = [];

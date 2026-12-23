@@ -3,6 +3,7 @@
  * `/api/admin/licences`, in the order the routes were declared before the split;
  * moved unchanged, with their original comments.
  */
+import { jsonList } from '../util/boundParams';
 import { Hono } from 'hono';
 import { requireSuperAdmin, requireSuperAdminWriteBar } from '../auth';
 import { mapError, nowIso } from './_t13t14t15_helpers';
@@ -43,13 +44,12 @@ r.put('/:uid/territories', async (c) => {
     // release territory.
     let conflicts: any[] = [];
     if (wanted.length) {
-      const placeholders = wanted.map(() => '?').join(',');
       const held = await c.env.DB.prepare(
         `SELECT lt.country_code, l.licence_ref, l.brand_name, l.status
            FROM licence_territories lt
            JOIN territory_licences l ON l.id = lt.licence_id
-          WHERE lt.country_code IN (${placeholders}) AND lt.licence_id != ?`,
-      ).bind(...wanted, licence.id).all<any>();
+          WHERE lt.country_code IN (SELECT value FROM json_each(?)) AND lt.licence_id != ?`,
+      ).bind(jsonList(wanted), licence.id).all<any>();
       conflicts = held.results || [];
     }
     if (conflicts.length) {

@@ -1,3 +1,4 @@
+import { jsonList } from '../util/boundParams';
 import { Hono } from 'hono';
 import type { Env } from '../types';
 import { getSQL } from '../db';
@@ -739,10 +740,9 @@ async function withPayoutMatches(env: Env, payouts: any[]): Promise<any[]> {
 async function withCommissionIds(env: Env, payouts: any[]): Promise<any[]> {
   if (!payouts.length) return payouts;
   const ids = payouts.map((p) => p.id);
-  const ph = ids.map(() => '?').join(',');
   const links = await env.DB.prepare(
-    `SELECT payout_id, commission_id FROM payout_commissions WHERE payout_id IN (${ph}) ORDER BY commission_id`,
-  ).bind(...ids).all<{ payout_id: number; commission_id: number }>();
+    `SELECT payout_id, commission_id FROM payout_commissions WHERE payout_id IN (SELECT value FROM json_each(?)) ORDER BY commission_id`,
+  ).bind(jsonList(ids)).all<{ payout_id: number; commission_id: number }>();
   const byPayout = new Map<number, number[]>();
   for (const l of links.results || []) {
     const list = byPayout.get(l.payout_id) || [];
@@ -861,26 +861,25 @@ network.post('/payout/request', async (c) => {
     // then require the payout with this uid to exist. Before D572 the claim
     // ran unconditionally, so a request that lost a race on one commission
     // still marked the rest paid with no payout behind them.
-    const ph = usedIds.map(() => '?').join(',');
     const insertSql = `INSERT INTO payouts (uid, user_id, amount_cents, currency, status, payout_method, payout_details,
         destination_label, destination_last4)
       SELECT ?, ?, ?, ?, 'requested', ?, ?, ?, ?
-      WHERE (SELECT COUNT(*) FROM commissions WHERE id IN (${ph}) AND user_id = ? AND status = 'accrued' AND currency = ?) = ?
+      WHERE (SELECT COUNT(*) FROM commissions WHERE id IN (SELECT value FROM json_each(?)) AND user_id = ? AND status = 'accrued' AND currency = ?) = ?
       RETURNING *`;
     const linkSql = `INSERT INTO payout_commissions (payout_id, commission_id)
       SELECT p.id, c.id FROM payouts p JOIN commissions c ON c.user_id = p.user_id
-       WHERE p.uid = ? AND c.id IN (${ph}) AND c.status = 'accrued'`;
+       WHERE p.uid = ? AND c.id IN (SELECT value FROM json_each(?)) AND c.status = 'accrued'`;
     const claimSql = `UPDATE commissions SET status = 'paid', paid_at = CURRENT_TIMESTAMP
-      WHERE id IN (${ph}) AND user_id = ? AND status = 'accrued'
+      WHERE id IN (SELECT value FROM json_each(?)) AND user_id = ? AND status = 'accrued'
         AND EXISTS (SELECT 1 FROM payouts WHERE uid = ?)`;
 
     const batchResult = await c.env.DB.batch([
       c.env.DB.prepare(insertSql).bind(
         uid, user.id, amt, cur, payout_method, detailsJson, destination.label, destination.last4,
-        ...usedIds, user.id, cur, usedIds.length,
+        jsonList(usedIds), user.id, cur, usedIds.length,
       ),
-      c.env.DB.prepare(linkSql).bind(uid, ...usedIds),
-      c.env.DB.prepare(claimSql).bind(...usedIds, user.id, uid),
+      c.env.DB.prepare(linkSql).bind(uid, jsonList(usedIds)),
+      c.env.DB.prepare(claimSql).bind(jsonList(usedIds), user.id, uid),
     ]);
 
     const insertedRows = (batchResult[0].results as any[]) || [];

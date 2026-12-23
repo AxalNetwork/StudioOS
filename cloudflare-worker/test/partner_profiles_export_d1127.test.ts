@@ -26,8 +26,9 @@ import { SignJWT } from 'jose';
 import { Hono } from 'hono';
 
 import partnerProfiles from '../src/routes/admin_partner_profiles.ts';
-import { EXPORT_HEADER, EXPORT_MAX, exportCell } from '../src/services/partnerProfiles.ts';
+import { EXPORT_HEADER, EXPORT_MAX, exportCell, exportPartnerProfiles } from '../src/services/partnerProfiles.ts';
 import { tableFromBaseline } from './_baseline.mjs';
+import { withBoundLimit } from './_d1_bound_limit.mjs';
 
 const JWT_SECRET = 'unit-test-jwt-secret-0123456789-abcdef';
 const ADMIN = 900, EXPLORER = 901, SENT = 902, SIGNED = 903, INVESTOR = 904, MEMBER = 905;
@@ -237,4 +238,15 @@ test('a cell starting like a formula is read as text; a number stays a number', 
   assert.equal(exportCell('Acme'), 'Acme');
   assert.equal(exportCell(null), null);
   assert.equal(exportCell(''), null);
+});
+
+test('100 chosen references with a filter on top bind within the D1 limit (D10431)', async () => {
+  const { db, env } = fixture();
+  const real = (db.prepare("SELECT ref FROM partner_profiles WHERE email = 'ivo@example.test'").get() as any).ref;
+  const tail = (n: number) => n.toString(16).padStart(4, '0');
+  const refs = [real, ...Array.from({ length: 99 }, (_, i) => String(real).slice(0, -4) + tail(i))].filter((x, i, all) => all.indexOf(x) === i);
+  const out: any = await exportPartnerProfiles({ ...env, DB: withBoundLimit(env.DB) }, { refs: refs.join(','), status: 'verified', q: 'ivo' } as any);
+  assert.equal(out.error, undefined, JSON.stringify(out));
+  assert.ok(out.chosen >= 99, `chosen ${out.chosen}`);
+  assert.equal(out.count, 1, 'only the reference that exists');
 });

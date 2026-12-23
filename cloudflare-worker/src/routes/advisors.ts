@@ -1,3 +1,4 @@
+import { jsonList } from '../util/boundParams';
 import { holdsLicence } from '../services/accountLicences';
 import { actsForAdvisor, mayActAsAdvisor, ADVISOR_LICENCE_REQUIRED } from '../services/advisorAccess';
 import { Hono } from 'hono';
@@ -324,14 +325,13 @@ advisors.get('/match', async (c) => {
     const advisorIds = allAdvisors.map((m) => m.user_id).filter(Boolean) as number[];
     const advisorVectorsMap = new Map<number, Awaited<ReturnType<typeof loadUserVectors>>>();
     if (advisorIds.length) {
-      const placeholders = advisorIds.map(() => '?').join(',');
       // Values
       const vRes = await c.env.DB.prepare(
         `SELECT uv.user_id, vd.slug, uv.score, uv.confidence
            FROM user_values uv
            JOIN value_dimensions vd ON vd.id = uv.dimension_id
-          WHERE uv.user_id IN (${placeholders})`,
-      ).bind(...advisorIds).all<{ user_id: number; slug: string; score: number; confidence: number }>();
+          WHERE uv.user_id IN (SELECT value FROM json_each(?))`,
+      ).bind(jsonList(advisorIds)).all<{ user_id: number; slug: string; score: number; confidence: number }>();
       for (const r of vRes.results || []) {
         const m = advisorVectorsMap.get(r.user_id) || { values: {}, skills: {} };
         m.values[r.slug] = { score: Number(r.score) || 0, confidence: Number(r.confidence) || 0 };
@@ -343,9 +343,9 @@ advisors.get('/match', async (c) => {
            FROM user_skills us
            JOIN skills s ON s.id = us.skill_id
            JOIN skill_categories sc ON sc.slug = s.category_slug
-          WHERE us.user_id IN (${placeholders})
+          WHERE us.user_id IN (SELECT value FROM json_each(?))
           GROUP BY us.user_id, sc.slug`,
-      ).bind(...advisorIds).all<{ user_id: number; slug: string; level: number }>();
+      ).bind(jsonList(advisorIds)).all<{ user_id: number; slug: string; level: number }>();
       for (const r of sRes.results || []) {
         const m = advisorVectorsMap.get(r.user_id) || { values: {}, skills: {} };
         m.skills[r.slug] = Number(r.level) || 0;

@@ -1,3 +1,4 @@
+import { jsonList } from '../util/boundParams';
 import { Hono } from 'hono';
 import type { Env } from '../types';
 import { requireAuth } from '../auth';
@@ -532,16 +533,15 @@ async function pseudoId(env: Env, id: number): Promise<string> {
 async function disclosedIdentities(env: Env, viewerId: number, targetUserIds: number[]): Promise<Set<number>> {
   const out = new Set<number>();
   if (targetUserIds.length === 0) return out;
-  const placeholders = targetUserIds.map(() => '?').join(',');
   try {
     const rows = await env.DB.prepare(
       `SELECT party_a_user_id AS a, party_b_user_id AS b
          FROM pairwise_ndas
          WHERE status='active'
            AND (valid_until IS NULL OR datetime(valid_until) > datetime('now'))
-           AND ((party_a_user_id = ? AND party_b_user_id IN (${placeholders}))
-             OR (party_b_user_id = ? AND party_a_user_id IN (${placeholders})))`,
-    ).bind(viewerId, ...targetUserIds, viewerId, ...targetUserIds)
+           AND ((party_a_user_id = ? AND party_b_user_id IN (SELECT value FROM json_each(?)))
+             OR (party_b_user_id = ? AND party_a_user_id IN (SELECT value FROM json_each(?))))`,
+    ).bind(viewerId, jsonList(targetUserIds), viewerId, jsonList(targetUserIds))
       .all<{ a: number; b: number }>();
     for (const r of rows.results || []) {
       if (r.a === viewerId) out.add(r.b);

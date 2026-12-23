@@ -10,6 +10,7 @@
  * NULL IS NOT RECORDED. No capacity is "no limit set" (`capacity: null`), not
  * zero seats; a past webinar with no recording says so in words.
  */
+import { jsonList } from '../util/boundParams';
 import type { Env } from '../types';
 
 /** The link opens this long before the start, and closes at the end. */
@@ -53,10 +54,9 @@ export function webinarPhase(w: { starts_at: string | null; ends_at: string | nu
 export async function registeredCounts(env: Env, ids: number[]): Promise<Map<number, number>> {
   const out = new Map<number, number>();
   if (!ids.length) return out;
-  const placeholders = ids.map(() => '?').join(', ');
   const res = await env.DB.prepare(
-    `SELECT webinar_id, COUNT(*) AS n FROM learning_webinar_registrations WHERE webinar_id IN (${placeholders}) GROUP BY webinar_id`,
-  ).bind(...ids).all<{ webinar_id: number; n: number }>();
+    `SELECT webinar_id, COUNT(*) AS n FROM learning_webinar_registrations WHERE webinar_id IN (SELECT value FROM json_each(?)) GROUP BY webinar_id`,
+  ).bind(jsonList(ids)).all<{ webinar_id: number; n: number }>();
   for (const r of res.results || []) out.set(Number(r.webinar_id), Number(r.n));
   return out;
 }

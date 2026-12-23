@@ -11,6 +11,7 @@
  *
  * All sub-scores are normalised to [0, 1]; final score is in [0, 1].
  */
+import { jsonList } from '../../util/boundParams';
 import type { Env } from '../../types';
 
 export interface ExpertRow {
@@ -221,13 +222,12 @@ export async function loadRatingAggregates(
 ): Promise<Map<number, RatingAgg>> {
   const out = new Map<number, RatingAgg>();
   if (!expertIds.length) return out;
-  const placeholders = expertIds.map(() => '?').join(',');
   const res = await env.DB.prepare(
     `SELECT expert_id, AVG(stars) as avg_stars, COUNT(*) as count
        FROM expert_ratings
-      WHERE expert_id IN (${placeholders})
+      WHERE expert_id IN (SELECT value FROM json_each(?))
       GROUP BY expert_id`,
-  ).bind(...expertIds).all<{ expert_id: number; avg_stars: number; count: number }>();
+  ).bind(jsonList(expertIds)).all<{ expert_id: number; avg_stars: number; count: number }>();
   for (const r of (res.results || [])) {
     out.set(r.expert_id, { expert_id: r.expert_id, avg_stars: Number(r.avg_stars), count: Number(r.count) });
   }
