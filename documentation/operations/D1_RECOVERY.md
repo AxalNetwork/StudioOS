@@ -18,11 +18,16 @@ cheap one is also the safe one.**
 | | **Time Travel** | **The nightly R2 export** |
 | --- | --- | --- |
 | what it does | restores `studioos-db` **in place** to a point in time | imports a `.sql` file into **a different database** |
-| how far back | **30 days**, to any instant | to the start of an export: about 02:10 and 14:10 UTC, as late as GitHub delivers them (D10258) |
+| how far back | **30 days**, to any instant (**not yet confirmed on the production plan**, see below) | to the start of an export: about 02:10 and 14:10 UTC, as late as GitHub delivers them (D10258) |
 | how much is lost | whatever happened after the chosen instant | **up to 24 hours** |
 | creates a database? | **no** | **yes — and see §4** |
 | EU residency | **preserved by construction** | **lost unless you pass the flag** |
 | reversible? | yes — the pre-restore state is itself a point in time | n/a |
+
+**The window depends on the plan.** Wrangler's own help gives 7 days on Workers Free and 30 days on Workers Paid. The
+30-day window used in this runbook is not yet confirmed on the production plan: the owner reads the plan and the
+retention in the provider console, and this sentence then says "read on <date> by the owner". Read it again after any
+plan change. Until then, let `wrangler d1 time-travel info` (§2) say whether the instant you need is reachable.
 
 **Use Time Travel unless you cannot.** It is faster, loses less, needs no new
 resource, and cannot silently move the data out of the EU. The export path is
@@ -40,7 +45,7 @@ its own `--help`, not from memory:
 wrangler d1 time-travel info <database>      # where can I go back to
 wrangler d1 time-travel restore <database>   # go there
     --bookmark   <bookmark>
-    --timestamp  <unix seconds | RFC3339>    # within the last 30 days
+    --timestamp  <unix seconds | RFC3339>    # within the plan's window (§1)
     --json
 ```
 
@@ -48,6 +53,36 @@ wrangler d1 time-travel restore <database>   # go there
 no target argument: the command acts on that database, in place, remotely.
 That single fact is why this path keeps the EU jurisdiction — nothing is
 created, so nothing has to be re-requested.
+
+### Before an in-place restore
+
+A restore rewinds D1 only. Everything that can write or send keeps running unless it is stopped here. Steps marked
+**no switch** have nothing on main that pauses them; they are listed in §8 as follow-ups.
+
+1. **Stop releases.** Disable `.github/workflows/cloudflare-worker-deploy.yml` in GitHub Actions, reject a run that is
+   waiting for approval, and let a run that is already publishing finish. A release applies migrations and puts the
+   configuration in `wrangler.toml` back. *Resume:* enable the workflow last, then dispatch it if the ledger is short.
+2. **Pause the queues.** `wrangler.toml` declares four consumers. Delivery stops and messages stay on the queue:
+
+   ```
+   npx wrangler queues pause-delivery studioos-job-queue
+   npx wrangler queues pause-delivery studioos-job-queue-dlq
+   npx wrangler queues pause-delivery studioos-agent-queue
+   npx wrangler queues pause-delivery studioos-agent-queue-dlq
+   ```
+
+   A batch already handed to the Worker runs to its end, which can take 15 minutes. Wait for it. *Resume:*
+   `npx wrangler queues resume-delivery <name>` for each, after §8.
+3. **Halt the agents.** Use the halt in `INCIDENT_RESPONSE.md` § "How fast a stop takes hold", and wait the minute it
+   takes to reach everywhere. *Resume:* lift the halt after §8.
+4. **Account for the scheduled tasks: no switch.** `[triggers]` in `wrangler.toml` fires every minute, and
+   `scheduled()` in `cloudflare-worker/src/index.ts` drains `queue_jobs` first, then runs the sweeps and digests. No
+   flag stops it. **`USE_CF_QUEUE` is not one:** it chooses where new jobs go, and the drain runs either way. So a
+   restored `pending` job can run within a minute. Read `queue_jobs` for the period before you restore, and tell the
+   incident commander which jobs would run again.
+5. **Account for members: no switch.** The API has no maintenance mode, so members keep writing during the restore. What
+   they write between the restore point and the restore is lost, and what they write after it is kept.
+6. **Keep the undo bookmark** (step 3 below), then restore.
 
 ### Do it
 
@@ -85,7 +120,9 @@ created, so nothing has to be re-requested.
    Re-run the deploy's migration step if the ledger is short. Migrations are
    forward-only and additive, so re-applying is the normal path.
 
-6. **Smoke it**, then write the timeframe into `INCIDENT_RESPONSE.md`.
+6. **Reconcile the providers (§8) before you resume anything you paused.**
+
+7. **Smoke it**, then write the timeframe into `INCIDENT_RESPONSE.md`.
 
 ---
 
@@ -499,3 +536,62 @@ Only that exact run/attempt database is eligible for deletion. If the runner is
 lost, cleanup is cancelled, or deletion is unconfirmed, an operator must verify
 the throwaway resource and clean it up; a restore pass is not teardown evidence.
 The old orphan reported on #7917 requires separate owner dashboard cleanup.
+
+---
+
+## 8. Effects that outlived the restored point
+
+A restore takes D1 back. It does not take back a payment, a post or a queued message. So a restored row can say
+`pending` or "not sent" for something the provider already did, and a retry would do it twice.
+
+**The rule: a restored row that reads "not sent" is settled from the provider's record, never by sending again.**
+
+Work the tables in this order: money first, then the jobs that act on it, then what members published. Keep everything
+from "Before an in-place restore" (§2) stopped until the last row is settled. The hold is only partial: the queues can be
+paused, but the every-minute drain and the API cannot.
+
+| Order | Table | What a restored row can wrongly say | The record that settles it | Read that compares them |
+| --- | --- | --- | --- | --- |
+| 1 | `orders` | `pending`, though the card was charged | The PaymentIntent in Stripe; its metadata carries `order_ref` | `GET /api/admin/stripe/reconciliation` (`cloudflare-worker/src/services/stripeReconciliation.ts`) counts events with no receipt, for the last 72 hours. It names no order. Per order: `none yet` |
+| 2 | `incorporations` | `pending_payment`, though the fee was paid, or no row at all | The PaymentIntent or invoice in Stripe | The same count. Per order: `none yet` |
+| 3 | `queue_jobs` | `pending`, though the job finished | What the job made: the email at the mail provider, the filing, the document | `none yet` |
+| 4 | `job_idempotency` | No claim, so a message delivered again runs again | The same, per job | `GET /api/admin/unresolved-operations` (`cloudflare-worker/src/services/unresolvedOperations.ts`) lists claims with no result. A claim the restore removed is not listed: `none yet` |
+| 5 | `connector_flow_steps` | `pending` or `running`, though the step ran | The connected service's own record. On main the only recipe is a demo that sends nothing | The same route lists steps whose lease has passed. Against the service: `none yet` |
+| 6 | `publish_sends` | `ready`, or no row, though the post is live | The post on the service | `checkSend` in `cloudflare-worker/src/services/publishCore.ts` takes only a send in `unknown`, and no provider on main implements the lookup it needs. So look at the service by hand: `none yet` |
+
+### Settling the money rows
+
+A paid order is completed by the Stripe event, not by charging again. The restore also removed the receipt in
+`stripe_webhook_events`, so the event counts as new and its handler runs. In Stripe, resend the original
+`payment_intent.succeeded` or invoice event to the production endpoint. That marks the order paid and sends its
+confirmation again. If the order's own row is gone, there is nothing for the event to complete: record the payment for a
+person to settle.
+
+### What Stripe's duplicate protection does not cover
+
+Stripe replays its first answer to a repeated idempotency key for 24 hours (`cloudflare-worker/src/util/stripeKey.ts`).
+After a restore that is not enough:
+
+- **After 24 hours** Stripe treats the same key as a new request.
+- **A plan change key** carries a ten-minute window. A press after the window sends a new key.
+- **An incorporation key is built from the order's id.** `cloudflare-worker/src/routes/legal.ts` creates a new pending
+  order for each request, so a member who presses again gets a new key and Stripe sees a new request.
+- **A restore also rewinds the ids.** A new incorporation order can be given the id of one the restore removed. Within 24
+  hours its key matches the lost order's, so Stripe refuses it or returns the lost order's invoice. Do not take
+  incorporation payments in that time until the ids have been checked. No switch closes that route alone.
+
+### Other stores do not move
+
+R2 files, Workers KV and Durable Objects stay at the present. A file can exist with no row, and a counter can be ahead of
+its table. Neither is a reason to write to D1 by hand.
+
+### Follow-ups for Session 1
+
+Each is a `none yet` or "no switch" above:
+
+1. A switch that holds the `scheduled()` work, the `queue_jobs` drain first.
+2. A maintenance mode that refuses writes, or at least new payments.
+3. A read that lists each order and incorporation Stripe says is paid and D1 does not.
+4. A read that sets `queue_jobs` and `job_idempotency` against what each job made.
+5. A provider lookup (`findPublished`) for at least one publish target, and a way to check a send that is not `unknown`.
+6. A step that moves the incorporation ids past the highest one Stripe has seen.
