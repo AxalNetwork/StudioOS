@@ -129,10 +129,21 @@
  *   SMOKE_EXPECT_SHA the commit sha the deploy just shipped (D8073). Set, every
  *                    host's `GET /api/public/version` must serve exactly it;
  *                    unset, it must serve some commit sha
+ *   SMOKE_RELEASE_MODE
+ *                    `release` or `monitor` (D10206): one verdict over both
+ *                    production hosts against SMOKE_EXPECT_SHA, which must then
+ *                    be set (`lib/releaseIdentity.mjs`). Any other value fails.
+ *                    Blank, each host is checked on its own as above. Reads the
+ *                    commit graph of the checkout it runs in
+ *   SMOKE_ROLLED_BACK
+ *                    commits automatic rollback took off production, space
+ *                    separated, from `production-expected-sha.mjs`
  *   SMOKE_HEALTH_DETAIL_TOKEN
  *                    the release token for `/api/health-detail` (D9191), the
  *                    Worker's HEALTH_DETAIL_TOKEN. Unset, the connector check
- *                    is skipped with one WARN line (a failure in strict mode)
+ *                    is skipped with one WARN line (a failure in strict mode).
+ *                    Sent to the two production origins only (D10206): on any
+ *                    other host the check is skipped the same way
  *   SMOKE_CONNECTORS_STRICT
  *                    `1` fails the run when a catalogue OAuth connector has no
  *                    client or its readiness is unreadable; otherwise that is
@@ -154,6 +165,8 @@
 
 import { probeUnsignedWebhook } from './lib/webhookGuard.mjs';
 import { VERSION_PATH, versionVerdict } from './lib/deployProvenance.mjs';
+import { gapNote, mayCarryReleaseToken, releaseVerdict } from './lib/releaseIdentity.mjs';
+import { spawnSync } from 'node:child_process';
 import { appendFileSync, existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { assetPath, assetProblem, declaredLength, entriesFromLedger, entryIdentityProblem, entryRefsFromHtml, parseViteMapDeps } from './lib/spaChunks.mjs';
@@ -524,7 +537,8 @@ async function fetchOnce(url, extraHeaders = {}) {
   const timer = setTimeout(() => ctrl.abort(), TIMEOUT_MS);
   try {
     const res = await fetch(url, {
-      redirect: 'follow',
+      // D10206: a request that carries the release token never follows a redirect to another host.
+      redirect: extraHeaders.Authorization ? 'error' : 'follow',
       signal: ctrl.signal,
       headers: { 'User-Agent': 'axal-spa-smoke/1.0', ...extraHeaders },
     });
@@ -681,21 +695,57 @@ async function checkApiRouting(base, probePath = API_PROBE_PATH, { health = fals
 // bundle's own bindings. With SMOKE_EXPECT_SHA set (the deploy job sets it to
 // the sha it shipped) the served sha must be that one; otherwise it must be a
 // commit sha at all. Returns { ok, sha, reason }.
-async function checkServedVersion(base) {
+async function checkServedVersion(base, expected = process.env.SMOKE_EXPECT_SHA || '', attempts = RETRIES) {
   const url = base.replace(/\/$/, '') + VERSION_PATH;
   let verdict = { ok: false, sha: null, reason: 'not checked' };
-  for (let attempt = 1; attempt <= RETRIES; attempt++) {
+  for (let attempt = 1; attempt <= attempts; attempt++) {
     try {
       const { status, body } = await fetchOnce(url);
-      verdict = versionVerdict(status, body, process.env.SMOKE_EXPECT_SHA || '');
+      verdict = versionVerdict(status, body, expected);
       if (verdict.ok) return verdict;
     } catch (err) {
       verdict = { ok: false, sha: null, reason: `request failed: ${err?.message || err}` };
     }
-    if (attempt < RETRIES) {
+    if (attempt < attempts) {
       console.log(`[spa-live]   retry ${attempt}/${RETRIES - 1} for ${url} (${verdict.reason})`);
       await sleep(RETRY_MS);
     }
+  }
+  return verdict;
+}
+
+// D10206 — with SMOKE_RELEASE_MODE set, the release is judged once over both
+// hosts, not once per host: a build that differs between them, or that is not
+// the expected one, fails here. Both are read together, so a release that ships
+// during this run cannot look like a split, and a failed verdict is read again
+// after the normal delay while the deploy propagates.
+const RELEASE_MODE = (process.env.SMOKE_RELEASE_MODE || '').trim();
+
+const git = (...args) => spawnSync('git', args, { encoding: 'utf8', timeout: 60_000 });
+
+/** Whether `ancestor` is in `descendant`'s history, or null when this checkout cannot say. */
+function isAncestor(ancestor, descendant) {
+  const { status } = git('merge-base', '--is-ancestor', ancestor, descendant);
+  return status === 0 ? true : status === 1 ? false : null;
+}
+
+async function checkRelease() {
+  const tip = git('rev-parse', '--verify', '--quiet', 'refs/remotes/origin/main^{commit}');
+  const mainTip = tip.status === 0 ? tip.stdout.trim() : null;
+  let verdict;
+  for (let attempt = 1; attempt <= RETRIES; attempt++) {
+    const served = await Promise.all(HOSTS.map(async (host) => ({ host, ...(await checkServedVersion(host, '', 1)) })));
+    verdict = releaseVerdict({ mode: RELEASE_MODE, expected: process.env.SMOKE_EXPECT_SHA, served, mainTip, rolledBack: process.env.SMOKE_ROLLED_BACK, isAncestor });
+    if (verdict.ok || verdict.setup) break;
+    if (attempt < RETRIES) {
+      console.log(`[spa-live]   retry ${attempt}/${RETRIES - 1} for the served release (${verdict.reason})`);
+      await sleep(RETRY_MS);
+    }
+  }
+  if (verdict.ok && RELEASE_MODE === 'monitor') {
+    const count = mainTip ? git('rev-list', '--count', `${verdict.sha}..${mainTip}`) : null;
+    const gap = gapNote(verdict, count?.status === 0 ? Number(count.stdout) : NaN);
+    verdict.note = [verdict.note, gap].filter(Boolean).join('; ') || null;
   }
   return verdict;
 }
@@ -739,9 +789,12 @@ async function checkGoogleConfig(base) {
 async function checkConnectorReadiness(base) {
   const url = base.replace(/\/$/, '') + CONNECTOR_READINESS_PATH;
   const strict = process.env.SMOKE_CONNECTORS_STRICT === '1';
-  const token = process.env[CONNECTOR_TOKEN_ENV] || '';
+  // D10206: the release token leaves this run for a production origin only.
+  const withheld = !mayCarryReleaseToken(url);
+  const token = withheld ? '' : process.env[CONNECTOR_TOKEN_ENV] || '';
   // No token: not checked, and no request is made.
   let verdict = connectorReadinessGate({ token, strict });
+  if (withheld) verdict.reason = `${strict ? 'strict mode: ' : ''}not checked: the release token is sent to the production hosts only`;
   for (let attempt = 1; !verdict?.skipped && verdict?.ok !== false && attempt <= RETRIES; attempt++) {
     try {
       const { status, body } = await fetchOnce(url, { Authorization: `Bearer ${token}` });
@@ -913,6 +966,18 @@ async function main() {
       try { appendFileSync(process.env.GITHUB_STEP_SUMMARY, `### Previous build not verified\n\n${previousNotRun}. No retention claim is made.\n\n`); } catch { /* convenience */ }
     }
   }
+  if (RELEASE_MODE) {
+    const res = await checkRelease();
+    if (!res.ok) {
+      // A missing expectation is this run's own fault, not the live site's.
+      const row = `${res.setup ? LOCAL_INPUT_PREFIX : ''}served release — ${res.reason}`;
+      console.error(`[spa-live] FAIL  ${row}`);
+      failures.push(row);
+    } else {
+      if (res.warning) console.warn(`::warning title=Served release::${res.warning}`);
+      console.log(`[spa-live] PASS  served release (${RELEASE_MODE}: ${res.kind}, both hosts serve ${res.sha.slice(0, 12)}${res.note ? `; ${res.note}` : ''})`);
+    }
+  }
   let apexApiRoutingFailed = false;
   let securityHeadersFailed = false;
   // The exempt probe's verdict per host, and the hosts where the exempt one
@@ -984,8 +1049,9 @@ async function main() {
       }
     }
 
-    // D8073 — the served build is the deployed build.
-    {
+    // D8073 — the served build is the deployed build. With SMOKE_RELEASE_MODE
+    // set, checkRelease has already judged both hosts together (D10206).
+    if (!RELEASE_MODE) {
       const apiUrl = base.replace(/\/$/, '') + VERSION_PATH;
       const res = await checkServedVersion(base);
       if (!res.ok) {

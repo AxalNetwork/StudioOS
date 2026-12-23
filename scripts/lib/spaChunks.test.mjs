@@ -330,12 +330,13 @@ test('#3590: widespread missing leaves are attempted in waves before retries', (
 test('#3590: unreadable manifests fail without suppressing existing live probes', () => {
   for (const fault of ['', 'capture-failed', 'current-input', 'missing-current']) {
     const result = smoke(fault, false, fault === '');
+    // D10206: /api/health-detail needs the release token, which is never sent to these fixture hosts.
     assert.deepEqual({ status: result.status,
       probes: result.requests.filter(([,p]) => ['/hq', '/api/health', '/api/health-detail', '/api/__smoke/rate-limited', '/api/auth/google/config'].includes(p)),
       liveGraph: result.requests.filter(([,p]) => p==='/assets/lazy-current.js').length,
       reported: result.stderr.includes('input is unreadable'),
     }, { status: 1,
-      probes: ['https://apex.test','https://app.test'].flatMap(host => ['/api/health', '/api/__smoke/rate-limited', '/api/auth/google/config', '/api/health-detail', '/hq'].map(p => [host,p])),
+      probes: ['https://apex.test','https://app.test'].flatMap(host => ['/api/health', '/api/__smoke/rate-limited', '/api/auth/google/config', '/hq'].map(p => [host,p])),
       liveGraph: 2, reported: true });
   }
 });
