@@ -23,11 +23,9 @@
  * file no longer lists it.
  *
  * Which rows are swapped is not written down anywhere: `SWAPPED`, at the foot
- * of this file, is derived (#4134). A row is swapped when its method below
- * answers through `through()`, and off while it is `off('<name>')`. So a swap
- * is one line, the row's own, and its decision is named in the comment above
- * that line. Never add a row to a list here: two branches that each swap a
- * row then meet only if they swap the same one.
+ * of this file, is derived (#4134). Every row's method now answers through
+ * `through()` or the browser: #6065 took out the last one that was off. A new
+ * row comes with its route, its decision named in the comment above it.
  * D1515 history is browser-local: it returns gridOps directly, with no API contract.
  *
  * Fields on routes that exist (`context.inferred` and `context.freshness`
@@ -129,7 +127,6 @@ export const SURFACES = Object.freeze({
   consistency: { issue: 3802, what: 'Consistency and wording checks' },
   deckActions: { issue: 3808, what: 'Reorder for stage, as one undo step' },
   replaceImages: { issue: 3808, what: 'Replace all images, under one quote' },
-  outlineReorder: { issue: 3808, what: 'Reorder the New deck outline for a stage' },
   brandLocks: { issue: 3819, what: 'Brand kit locks' },
   pptxImport: { issue: 3819, what: 'Start from a .pptx template' },
   importDocument: { issue: 3810, what: 'Start from a document: paste, DOCX, PDF or a .pptx deck' },
@@ -146,13 +143,6 @@ export const SURFACES = Object.freeze({
   markSeen: { issue: 3879, what: 'Mark a finished build as seen' },
   setDeckSource: { issue: 3881, what: 'Tag a data-room file as a deck source' },
 });
-
-/** The rows still off. `off(name)` records its row, so `SWAPPED` (at the foot) is every other row. */
-const OFF = new Set();
-const off = (name) => {
-  OFF.add(name);
-  return async () => unavailable(SURFACES[name].issue);
-};
 
 
 /**
@@ -321,11 +311,10 @@ export const remix = (deckId, card, opts) => through(() => deckRemixApi.remix(de
  */
 export const consistency = (deckId) => through(() => deckCheckApi.read(deckId).then((r) => r?.consistency ?? null), SURFACES.consistency.issue);
 // D1561 (#3808): Reorder for stage saves the stage plan's order as one new version; Replace all images quotes every
-// image area as one figure on #3756's pipeline. The New deck outline's reorder waits on a stage order the browser
-// can read, and stays off.
+// image area as one figure on #3756's pipeline. The New deck outline's reorder has no row here (#6065): the stage orders
+// come with the page's own context read, and the rows move on the page.
 export const deckActions = (deckId, body) => through(() => deckActionsApi.reorderForStage(deckId, body), SURFACES.deckActions.issue);
 export const replaceImages = (deckId, body) => through(() => deckImagesApi.replaceAllQuote(deckId, body), SURFACES.replaceImages.issue);
-export const outlineReorder = off('outlineReorder');
 // D1572 (#3819): the brand kit's locks (pd31), and a .pptx template read into pd30's mapping report.
 // The lock switches and Save as your layouts write through `deckBrandLocksApi` and `deckLayoutsApi`.
 export const brandLocks = (projectId) => through(() => deckBrandLocksApi.locks(projectId), SURFACES.brandLocks.issue);
@@ -381,10 +370,10 @@ export const setDeckSource = (projectUid, fileUid, opts) => through(() => dataRo
 
 /**
  * #4134: the rows whose route is on main, each answering through its real client, never unavailable by
- * default. Derived, never listed: every row whose method above is not `off(...)`, in SURFACES order.
+ * default. Derived, never listed: every row of SURFACES, in its order, since #6065 removed the last one that was off.
  * pitch_v2_adapter_d1604 holds each one to a `through(() => <client>…)` body.
  */
-export const SWAPPED = Object.freeze(Object.keys(SURFACES).filter((name) => !OFF.has(name)));
+export const SWAPPED = Object.freeze(Object.keys(SURFACES));
 
 /** Synchronous: whether a surface is on, for a menu that greys its item before any read. */
 export const availability = (name) => (SURFACES[name] && !SWAPPED.includes(name) ? unavailable(SURFACES[name].issue) : null);

@@ -15,7 +15,7 @@ import { SourcesStep, useDeckSources } from './SourcesBoards';
 import { EDIT_PATH, READ_ONLY, STUDIO_PATH, asList, isReadOnly, ventureQuery } from './pitchStudioModel';
 import {
   MESSAGE_HINT, MESSAGE_LABEL, MESSAGE_MAX, NOT_ON_STUDIOOS, NO_ROUND, PRICE_RETRY, PROPOSED_BY_EADWYN, RELOAD_LATEST, ROUND_LINK, addRow, aiTokens,
-  buildSentence, canConfirm, chipsFor, editRow, estimateLine, fastBrief, moveRow, outlineSentence, priceNote, priceState, quoteUidOf, refusalOf, removeRow, roundLine, rowWarning, startOptions,
+  buildSentence, canConfirm, chipsFor, editRow, estimateLine, fastBrief, moveRow, outlineSentence, priceNote, priceState, quoteUidOf, refusalOf, removeRow, roundLine, rowWarning, rowsForStage, stageOf, stageOrders, startOptions,
 } from './newDeckModel';
 import { audienceLabel, buildingLine } from './oneClickModel';
 import TemplateChooser from './TemplateChooser';
@@ -79,6 +79,45 @@ export const STAGES = Object.freeze([
 
 /** The outline a length starts from: the context read's standard rows, never a list of the client's. */
 const standardRows = (ctx, length) => (Array.isArray(ctx?.standard?.[length]) ? ctx.standard[length].filter((r) => r && typeof r === 'object' && r.card) : []);
+
+/**
+ * #6065 (pd23, "Outline by stage · reorder"): the stage chips and Reorder for stage. It moves the rows on this page and
+ * nothing else: no card is added or dropped, no model runs, and Undo puts back the order it replaced. Any later edit to
+ * the outline drops the Undo, so it never takes that edit back.
+ */
+function StageOrder({ ctx, rows, onRows }) {
+  const stages = stageOrders(ctx);
+  const [stage, setStage] = useState(() => stageOf(ctx));
+  const [said, setSaid] = useState(null);
+  const [undo, setUndo] = useState(null);
+  if (!stages.length) return null;
+  const at = stages.find((s) => s.id === stage) || null;
+  const undoable = undo && undo.after === rows;
+  const run = () => {
+    const after = rowsForStage(rows, at.order);
+    if (after === rows) { setUndo(null); setSaid(`Already in the ${at.label} order.`); return; }
+    setUndo({ before: rows, after });
+    setSaid(`In the ${at.label} order. Every card is kept.`);
+    onRows(after);
+  };
+  const back = () => { onRows(undo.before); setUndo(null); setSaid('The earlier order is back.'); };
+  return (
+    <div className="flex flex-wrap items-center gap-2" data-testid="pitch-new-stage-order">
+      <span className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Stage for the order">
+        <span className="text-[12px] font-bold text-axal-muted dark:text-gray-400">Stage</span>
+        {stages.map((s) => (
+          <button key={s.id} type="button" aria-pressed={s.id === stage} onClick={() => { setStage(s.id); setSaid(null); }} data-testid={`pitch-new-order-${s.id}`}
+            className={`min-h-[30px] rounded-full border px-2.5 text-[11.5px] font-semibold max-sm:min-h-[44px] ${s.id === stage ? 'border-axal-violet text-axal-violet dark:border-violet-400 dark:text-violet-300' : 'border-axal-hairline text-axal-ink dark:border-gray-700 dark:text-gray-200'}`}>
+            {s.label}
+          </button>
+        ))}
+      </span>
+      <button type="button" className={GHOST} disabled={!at || rows.length < 2} onClick={run} data-testid="pitch-new-reorder">Reorder for stage</button>
+      {undoable ? <button type="button" className={GHOST} onClick={back} data-testid="pitch-new-reorder-undo">Undo reorder</button> : null}
+      <span className={MUTED} role="status" data-testid="pitch-new-reorder-said">{said ?? (at ? '' : 'Choose a stage to put the cards in its order.')}</span>
+    </div>
+  );
+}
 
 /** One read into its state, ignoring an answer that arrives after the page moved on. */
 function useRead(load, deps) {
@@ -446,7 +485,6 @@ function OnePage({ ctx, projectId, q, sources, items, versions, methods, recomme
   const estimate = rows.length ? estimateLine(pBuild, ctx.averages?.build) : null;
   const warning = rowWarning(rows);
   const stagePlan = availability('stagePlan');
-  const reorder = availability('outlineReorder');
   const inferredStage = ctx.inferred?.stage || null;
   const templateStart = start.kind === 'template';
 
@@ -541,10 +579,6 @@ function OnePage({ ctx, projectId, q, sources, items, versions, methods, recomme
               <option value="">+ Add slide</option>
               {ctx.cards.map((c) => <option key={c.card} value={c.card}>{c.title}</option>)}
             </select>
-            <span className="flex items-center gap-1.5" title={reorder?.reason}>
-              <button type="button" className={`${GHOST} text-axal-muted dark:text-gray-500`} aria-disabled="true" onClick={(e) => e.preventDefault()} data-testid="pitch-new-reorder">Reorder for stage</button>
-              {reorder && reorder.available !== true ? <span className="font-mono text-[10px] text-axal-muted dark:text-gray-500">{LATER}</span> : null}
-            </span>
             <button type="button" className={GHOST} disabled={!audience || !length} data-testid="pitch-new-regenerate"
               onClick={() => setDialog({ which: 'outline' })}>
               Regenerate outline{pOutline.kind === 'metered' ? ` · ${aiTokens(pOutline.hold)}` : ''}
@@ -552,6 +586,7 @@ function OnePage({ ctx, projectId, q, sources, items, versions, methods, recomme
           </span>
         </div>
         {reason ? <span className={MUTED}>{reason}</span> : null}
+        <StageOrder ctx={ctx} rows={rows} onRows={change} />
         <ol className="m-0 flex list-none flex-col gap-1.5 p-0">
           {rows.map((r, i) => {
             const why = String(r.purpose || '').trim();

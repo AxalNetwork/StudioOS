@@ -220,7 +220,7 @@ test('the adapter keys each surface to the plan’s issue (§6.2)', () => {
     areasQuote: 3764, areasGenerate: 3764, judge: 3783, history: 3767, narrativeOutline: 3768, instruct: 3773,
     stagePlan: 3774, figures: 3775, deckUsage: 3776, arrange: 3777, imageEdit: 3778, imageEditAi: 3778, imageVary: 3784, elementsLibrary: 3779,
     diagrams: 3780, ventureElements: 3781, templates: 3782, myTemplates: 3782, saveAsTemplate: 3782, typedTables: 3787,
-    media: 3788, pasteCards: 3788, buttonClicks: 3788, presets: 3796, orgLocks: 3786, critique: 3799, remix: 3800, consistency: 3802, deckActions: 3808, replaceImages: 3808, outlineReorder: 3808,
+    media: 3788, pasteCards: 3788, buttonClicks: 3788, presets: 3796, orgLocks: 3786, critique: 3799, remix: 3800, consistency: 3802, deckActions: 3808, replaceImages: 3808,
     brandLocks: 3819, pptxImport: 3819, importDocument: 3810, investorLinks: 3812, withdrawInvestorLink: 3812, comments: 3817, slideAnalytics: 3820,
     presence: 3824, cardStatus: 3826, rehearse: 3827, walkthrough: 3837, retryFailed: 3879, unseenBatches: 3879,
     markSeen: 3879, setDeckSource: 3881,
@@ -297,8 +297,8 @@ test('the seam reaches no network, and no client method exists for a route that 
 
 test('an unavailable answer is never printed as a zero, "$0.00" or "none"', async () => {
   const money = (v) => `$${Number(v).toFixed(2)}`;
-  // D1524 (#3776) swapped deckUsage, D1573 (#3820) slideAnalytics and D4599 part 2 walkthrough; `outlineReorder` is still on the seam.
-  const off = await adapter.outlineReorder('deck');
+  // D1524 (#3776) swapped deckUsage, D1573 (#3820) slideAnalytics and D4599 part 2 walkthrough; #6065 took off the last off row.
+  const off = adapter.unavailable(3808);
   assert.equal(adapter.shown(off, money), LATER);
   assert.equal(adapter.shown(off, () => '0'), LATER, 'the formatter never runs on an unavailable answer');
   assert.equal(adapter.shown(undefined, money), LATER);
