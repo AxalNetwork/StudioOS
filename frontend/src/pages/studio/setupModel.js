@@ -52,14 +52,16 @@ function reviewText(c) {
   if (c.state === 'not_recorded') return 'No review date is on record. Nothing is waiting on you.';
   return 'Nothing has been sent for review yet.';
 }
-const TEXT = { required_answers: answersText, review: reviewText, permission: permissionText, ai_budget: budgetText };
+const servicesText = (c) => (c.count > 0 ? `${c.count} in your catalogue.` : 'Your catalogue has no service yet. Leads are matched against it.');
+const availabilityText = (c) => (c.count > 0 ? `${c.count} open ${c.count === 1 ? 'slot' : 'slots'} ahead.` : 'No open slots yet. You can still answer a request and agree a time with the founder.');
+const TEXT = { required_answers: answersText, review: reviewText, permission: permissionText, ai_budget: budgetText, services: servicesText, availability: availabilityText };
 
 /** One row per check. */
 export function setupRows(setup) {
   return (setup?.checks ?? []).map((c) => ({
     key: c.key, label: LABEL[c.key] ?? c.key, chip: chipOf(c.state),
     text: c.state === 'unreadable' ? `We couldn’t read ${UNREAD[c.key] ?? 'this'}. Setup stays open; nothing is marked complete until it reads.`
-      : TEXT[c.key] ? TEXT[c.key](c) : Number.isInteger(c.count) ? `${c.count} on record.` : 'Not recorded.',
+      : TEXT[c.key] ? TEXT[c.key](c) : 'Not recorded.',
   }));
 }
 
@@ -71,7 +73,16 @@ export function draftLine(setup) {
   const at = d.total_steps ? Math.min(d.step, d.total_steps - 1) : d.step;
   return [STEPS[setup.context]?.[at], `step ${at + 1}${d.total_steps ? ` of ${d.total_steps}` : ''}`].filter(Boolean).join(' · ');
 }
-export const outcomeText = (o) => (o?.state === 'recorded' ? `Reviewed ${dayWords(o.at)}.` : o?.state === 'unreadable' ? 'We couldn’t read this. It is not a claim that nothing was reviewed.'
-  : o?.state === 'not_recorded' ? 'Nothing on record says when this happens for your role.' : 'It counts once a reviewer has looked at your work. A tour, a save or a sign-in does not count.');
+/** What each role's first outcome is: a dated record made by someone else, or by the session itself (D10629-p2). */
+const OUTCOME = {
+  partner: ['Your first delivery', 'Signed off', 'It counts when a client signs off a deliverable. Accepting work does not count.'],
+  advisor: ['Your first delivery', 'Held', 'It counts when a session with a founder is held. Accepting a request does not count.'],
+};
+export const outcomeTitle = (context) => OUTCOME[context]?.[0] ?? 'Your first reviewed outcome';
+export const outcomeText = (o, context) => (o?.state === 'recorded' ? `${OUTCOME[context]?.[1] ?? 'Reviewed'} ${dayWords(o.at)}.` : o?.state === 'unreadable' ? 'We couldn’t read this. It is not a claim that nothing was reviewed.'
+  : o?.state === 'not_recorded' ? 'Nothing on record says when this happens for your role.' : OUTCOME[context]?.[2] ?? 'It counts once a reviewer has looked at your work. A tour, a save or a sign-in does not count.');
+/** Whether the card is drawn: while a check is open and, for a partner or an advisor, until their first delivery (ROS-04). */
+export const setupOpen = (setup) => !!setup && (!setup.complete || (!!OUTCOME[setup.context] && setup.first_outcome?.state === 'not_yet'));
+export const setupTitle = (setup) => (draftLine(setup) && !setup.complete && /^resume_/.test(setup.first_task?.key ?? '') ? 'Pick up where you left off' : OUTCOME[setup.context] ? 'Your route to a first delivery' : 'Finish setting up');
 /** The setup's own next step is the page's one main task while the brief is unfinished. */
 export const setupLeads = (setup) => !!setup && !setup.complete && /^(resume|start)_/.test(setup.first_task?.key ?? '');

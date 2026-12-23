@@ -9,7 +9,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { onboardingSetupApi } from '../../lib/api/onboardingSetup';
 import { savedAtWords } from '../../lib/onboarding';
-import { chipOf, draftLine, outcomeText, setupRows } from './setupModel';
+import { chipOf, draftLine, outcomeText, outcomeTitle, setupOpen, setupRows, setupTitle } from './setupModel';
 
 const TONE = {
   ok: 'border-emerald-300 bg-emerald-50 text-emerald-900 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-200',
@@ -55,9 +55,9 @@ export default function SetupResume({ read, phone = false }) {
     );
   }
   const setup = read.setup;
-  if (!setup || setup.complete) return null;
+  if (!setupOpen(setup)) return null;
   const rows = setupRows(setup);
-  const line = draftLine(setup);
+  const line = setup.checks[0]?.passes ? null : draftLine(setup);
   const waiting = setup.checks.filter((c) => c.state === 'needs_you').length;
   const task = setup.first_task;
   const button = task && <Link to={task.route} className={`${PRIMARY} ${phone ? 'w-full' : ''}`} data-testid="setup-task">{task.label}</Link>;
@@ -65,14 +65,14 @@ export default function SetupResume({ read, phone = false }) {
     <section aria-labelledby="setup-title" data-testid="setup-resume" className="mb-4 rounded-xl border border-axal-hairline bg-white p-4 dark:border-gray-700 dark:bg-gray-900/40">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
-          <h2 id="setup-title" className="text-[16px] font-extrabold tracking-tight">{line ? 'Pick up where you left off' : 'Finish setting up'}</h2>
+          <h2 id="setup-title" className="text-[16px] font-extrabold tracking-tight">{setupTitle(setup)}</h2>
           {line && <p className="mt-1 text-[14px] font-semibold">{line}</p>}
           {line && setup.draft.saved_at && <p className={MUTED}>Last saved {savedAtWords(setup.draft.saved_at)}{setup.venture.name ? ` for ${setup.venture.name}` : ''}.</p>}
           {!task && setup.blocked && <p className={MUTED}>{setup.blocked.reason === 'unreadable' ? 'We can’t offer your next step until everything it depends on has been read.' : 'Your next step waits on the check below.'}</p>}
         </div>
         {button}
       </div>
-      <h3 className="mt-4 text-[13px] font-extrabold">What is still outstanding <span className={MUTED}>{rows.length} checks{waiting ? ` · ${waiting} ${waiting === 1 ? 'needs' : 'need'} you` : ''}</span></h3>
+      <h3 className="mt-4 text-[13px] font-extrabold">{setup.complete ? 'Your setup' : 'What is still outstanding'} <span className={MUTED}>{rows.length} checks{waiting ? ` · ${waiting} ${waiting === 1 ? 'needs' : 'need'} you` : ''}</span></h3>
       <ul className="mt-1 divide-y divide-axal-hairline dark:divide-gray-800" data-testid="setup-checks">
         {rows.map((r) => (
           <li key={r.key} className="flex flex-wrap items-start justify-between gap-x-4 gap-y-1 py-2.5" data-check={r.key}>
@@ -83,11 +83,16 @@ export default function SetupResume({ read, phone = false }) {
       </ul>
       {setup.checks.some((c) => c.state === 'unreadable') && <button type="button" className={`${QUIET} mt-2`} onClick={read.reload}>Try again</button>}
       <div className="mt-3 flex flex-wrap items-start justify-between gap-x-4 gap-y-1 rounded-lg border border-axal-hairline px-3 py-2.5 dark:border-gray-700" data-testid="setup-outcome">
-        <div className="min-w-0 flex-1 basis-60"><b className="text-[13.5px]">Your first reviewed outcome</b><p className={MUTED}>{outcomeText(setup.first_outcome)}</p></div>
+        <div className="min-w-0 flex-1 basis-60"><b className="text-[13.5px]">{outcomeTitle(setup.context)}</b><p className={MUTED}>{outcomeText(setup.first_outcome, setup.context)}</p></div>
         <Chip state={setup.first_outcome.state} />
       </div>
     </section>
   );
+}
+
+/** The card with its own read, for a home that has no venture to name (ROS-04: the partner and the advisor). */
+export function StudioSetup({ context, load }) {
+  return <SetupResume read={useSetup({ context, load })} />;
 }
 
 /** ROS-02's side card, under the form: review, permission and budget are someone else's to clear. Absent when unread. */

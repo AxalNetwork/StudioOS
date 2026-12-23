@@ -21,10 +21,10 @@ const SETUP = {
 };
 const DRAFT = { flow: 'founder', step: 2, total_steps: 3, data: { stage: 'not_formed', origin: 'independent', stage_detail: 'Revenue' }, revision: 4, saved_at: '2026-10-19 09:00:00', completed_at: null, project_id: null };
 
-async function open(page, request, path, { width = 1440, theme = 'light', progress = [200, { flow: 'founder', step: 2, total_steps: 3, data: DRAFT.data, completed_at: null }], draft = [200, DRAFT], setup = [200, { setup: SETUP, contexts: ['founder'] }], save = () => [200, { ok: true, revision: 5 }] } = {}) {
+async function open(page, request, path, { width = 1440, theme = 'light', progress = [200, { flow: 'founder', step: 2, total_steps: 3, data: DRAFT.data, completed_at: null }], draft = [200, DRAFT], setup = [200, { setup: SETUP, contexts: ['founder'] }], save = () => [200, { ok: true, revision: 5 }], user = USER } = {}) {
   await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
   await prepare(page, request);
-  await page.addInitScript((u) => { try { localStorage.setItem('user', JSON.stringify(u)); } catch { /* storage off */ } }, USER);
+  await page.addInitScript((u) => { try { localStorage.setItem('user', JSON.stringify(u)); } catch { /* storage off */ } }, user);
   const saved = [];
   await page.route((u) => u.hostname === '127.0.0.1' && u.pathname.startsWith('/api/'), (route) => {
     const req = route.request(); const u = new URL(req.url());
@@ -34,9 +34,10 @@ async function open(page, request, path, { width = 1440, theme = 'light', progre
       return send(u.searchParams.get('flow') ? draft : progress);
     }
     if (u.pathname === '/api/onboarding/setup') return send(setup);
-    if (u.pathname === '/api/auth/me') return send([200, USER]);
+    if (u.pathname === '/api/auth/me') return send([200, user]);
     if (u.pathname === '/api/settings/appearance') return send([200, { theme }]);
     if (u.pathname === '/api/projects') return send([200, []]);
+    if (u.pathname === '/api/dashboard') return send([200, { user, role_view: user.role }]);
     if (u.pathname === '/api/advisor/start') return send([404, { error: 'not_found' }]);
     if (u.pathname === '/api/onboarding/checklist') return send([200, { meta: { tour_seen_at: '2026-10-01 09:00:00' } }]);
     return send([200, {}]);
@@ -117,3 +118,20 @@ test('failed reads: no gate, no finished setup, no blank form; a changed copy is
   await page.getByRole('button', { name: 'Load the newer copy' }).click();
   await expect(page.getByLabel('Company name')).toBeVisible();
 });
+
+for (const role of ['partner', 'advisor']) for (const [width, theme] of [[1440, 'light'], [390, 'dark']]) {
+  test(`${role} ${width} ${theme}: Studio offers the first thing to do on the way to a first delivery`, async ({ page, request }) => {
+    const [key, state, task] = role === 'partner' ? ['services', 'needs_you', { key: 'add_service', label: 'Add your first service', route: '/offers/catalog' }]
+      : ['availability', 'none', { key: 'answer_request', label: 'Open the session request', route: '/calendar/item/advisor_booking/9' }];
+    const setup = { ...SETUP, context: role, contexts: [role], complete: role === 'advisor', draft: { state: 'none', step: null, total_steps: null, saved_at: null, revision: 0 }, first_task: task,
+      checks: [c('required_answers', 'done', true), c(key, state, role === 'advisor', { count: 0 }), c('review', 'approved', true, { decided_at: '2026-10-01' }), c('permission', 'granted', true), c('ai_budget', 'not_recorded', true)] };
+    await open(page, request, '/studio', { width, theme, user: { ...USER, role, licences: [role], founder_id: null }, progress: [200, { flow: role, completed_at: '2026-10-01 09:00:00' }], setup: [200, { setup, contexts: [role] }] });
+    const card = page.getByTestId('setup-resume');
+    await expect(card).toContainText('Your route to a first delivery');
+    await expect(card.locator('[data-check]')).toHaveCount(5);
+    await expect(page.getByTestId('setup-task')).toHaveAttribute('href', task.route);
+    await shot(page, `${role}-${width}-${theme}`);
+    await fits(page, width);
+    expect(await serious(page, '[data-testid="setup-resume"]')).toEqual([]);
+  });
+}

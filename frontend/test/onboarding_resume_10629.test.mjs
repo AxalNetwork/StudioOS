@@ -10,7 +10,7 @@ import { api } from '../src/lib/api.js';
 import OnboardingWizard from '../src/components/OnboardingWizard.jsx';
 import { companyProblems } from '../src/pages/OnboardingFounderPage.jsx';
 import SetupResume from '../src/pages/studio/SetupResume.jsx';
-import { chipOf, draftLine, outcomeText, setupLeads, setupRows } from '../src/pages/studio/setupModel.js';
+import { chipOf, draftLine, outcomeText, setupLeads, setupOpen, setupRows, setupTitle } from '../src/pages/studio/setupModel.js';
 import { briefStarted, savedAtWords } from '../src/lib/onboarding.js';
 import { contradictions } from '../../cloudflare-worker/src/services/onboardingDrafts.ts';
 
@@ -213,4 +213,38 @@ test('a saved time is read as UTC, and an unreadable one is not a date', () => {
   } finally { if (tz === undefined) delete process.env.TZ; else process.env.TZ = tz; }
   assert.equal(savedAtWords(null), 'an earlier visit');
   assert.equal(savedAtWords('soon'), 'an earlier visit');
+});
+
+const role = (context, key, state, count, over = {}) => ({
+  context, complete: true, blocked: null, draft: { state: context === 'advisor' ? 'unavailable' : 'saved', step: context === 'advisor' ? null : 2, total_steps: 3, saved_at: null, revision: 1 }, venture: { state: 'none', id: null, name: null },
+  checks: [check('required_answers', 'done', true), check(key, state, state !== 'needs_you', { count }), check('review', 'approved', true, { decided_at: '2026-10-01' }), check('permission', 'granted', true), check('ai_budget', 'not_recorded', true)],
+  first_task: { key: 'open_leads', label: 'Open your leads', route: '/pipeline/leads' }, first_outcome: { state: 'not_yet' }, ...over,
+});
+
+test('ROS-04: a partner and an advisor keep the route to a first delivery until one is recorded', () => {
+  const partner = role('partner', 'services', 'needs_you', 0, { complete: false, first_task: { key: 'add_service', label: 'Add your first service', route: '/offers/catalog' } });
+  const out = card({ status: 'ready', setup: partner });
+  for (const t of [/Your route to a first delivery/, /Your catalogue has no service yet/, /client signs off a deliverable/, /href="\/offers\/catalog"[^>]*>Add your first service</]) assert.match(out, t);
+  assert.doesNotMatch(out, /Pick up where you left off|step 3/, 'a finished firm setup is not offered again');
+  const advisor = card({ status: 'ready', setup: role('advisor', 'availability', 'none', 0) });
+  for (const t of [/No open slots yet\. You can still answer a request/, />None</, /session with a founder is held/, /Your setup/]) assert.match(advisor, t);
+  assert.match(setupRows(role('advisor', 'availability', 'done', 1)).find((r) => r.key === 'availability').text, /^1 open slot ahead/);
+  for (const c of ['partner', 'advisor']) {
+    assert.equal(setupOpen(role(c, 'services', 'done', 1)), true);
+    assert.equal(setupOpen(role(c, 'services', 'done', 1, { first_outcome: { state: 'recorded', at: '2026-12-01' } })), false);
+    assert.equal(setupOpen(role(c, 'services', 'done', 1, { first_outcome: { state: 'unreadable' } })), false, 'an unread outcome does not reopen a finished setup');
+  }
+  assert.equal(setupOpen(setup({ complete: true })), false, 'a founder’s card goes once setup is complete');
+  assert.match(outcomeText({ state: 'recorded', at: '2026-12-02' }, 'partner'), /^Signed off /);
+  assert.match(outcomeText({ state: 'recorded', at: '2026-12-02' }, 'advisor'), /^Held /);
+  assert.equal(setupTitle(setup()), 'Pick up where you left off');
+});
+
+test('both homes ask for their own role, below their heading, and never in an HQ preview', () => {
+  for (const [file, context] of [['partner/PartnerStudioHome', 'partner'], ['advisor/AdvisorStudioHome', 'advisor']]) {
+    const s = src(`pages/${file}.jsx`);
+    const at = s.indexOf(`<StudioSetup context="${context}" />`);
+    assert.ok(at > s.indexOf('</header>') && at < s.indexOf('data-testid="module-eadwyn"'), file);
+    assert.ok(s.indexOf('if (previewing) return <RolePreviewStudio') < at, file);
+  }
 });
