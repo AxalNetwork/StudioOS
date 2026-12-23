@@ -534,6 +534,8 @@ export interface Env {
   // demoted by default (D764 applies it). See services/ai/catalogue.ts.
   AI_PARTNER_MODELS?: string;
   AI_PAID_MODELS?: string;
+  // D10453 (#10453) — the per-claim check on a Research Ask answer. Runs only when exactly 'on'; the owner's gate is D10397.
+  RESEARCH_CLAIM_SUPPORT?: string;
   // D851 (#2474) — model providers on their own APIs (services/aiProviders.ts).
   // AI_PROVIDER_ANTHROPIC offers the Anthropic rows of PROVIDER_MODELS only
   // when exactly 'on'. AI_PROVIDER_ANTHROPIC_KEY is the platform's key, a

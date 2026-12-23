@@ -98,7 +98,8 @@ import { createReport, fieldErrorSentence, patchReport, readIfMatch, type FieldE
 // read their SQL from there.
 import { activeGrant, projectNdaActive, logAccess } from './data_room';
 import { conclusionsOf } from '../services/citedConclusions';
-import { citedSources, servable } from '../services/citedPassages';
+import { citedSources, servable, withheldReason } from '../services/citedPassages';
+import { checkClaimSupport, claimSupportOn, storedClaimSupport, type ClaimSupport } from '../services/researchClaimSupport';
 import { reconcileRoomRefs, roomFileStillThere, roomDto, roomRefsOf, type RoomRef } from '../services/roomLibrary';
 import { tierAdmits, investorCommitted, admittedCounts, grantFolderScope, folderInScope } from '../services/dataRoomAccess';
 import { investorHasDealRelationship } from '../services/dealAccess';
@@ -682,6 +683,8 @@ interface AskAnswerRow {
   best_score: number | null; score_floor: number | null; citations: string;
   model: string | null; prompt_tokens: number; completion_tokens: number;
   cached: number; cost_micro_usd: number; saved: number; discarded?: number; use_note?: string | null; created_at: string;
+  /** D10453: the per-claim check's result as JSON. Missing before the migration. */
+  claim_support?: string | null;
 }
 
 /** The stored citations JSON as an array; a malformed value is no citations. */
@@ -699,10 +702,10 @@ function storedCitations(raw: string | null | undefined): Array<{ n?: number | n
 async function answerDtos(env: Env, userId: number, rows: AskAnswerRow[]) {
   const cited = rows.map((r) => storedCitations(r.citations));
   const sources = await citedSources(env, userId, cited.flat());
-  return rows.map((r, i) => answerDto(r, servable(cited[i], sources)));
+  return rows.map((r, i) => answerDto(r, servable(cited[i], sources), claimSupportOn(env)));
 }
 
-const answerDto = (r: AskAnswerRow, citations: Array<{ n?: number | null }>) => ({
+const answerDto = (r: AskAnswerRow, citations: Array<{ n?: number | null }>, checked: boolean) => ({
   uid: r.uid,
   question: r.question,
   answer: r.answer,
@@ -715,8 +718,9 @@ const answerDto = (r: AskAnswerRow, citations: Array<{ n?: number | null }>) => 
   // D4613: each citation says whether the answer cites it, so retrieved
   // context and cited support are told apart on every read, old rows included.
   citations: markCited(r.answer, citations),
-  // D4613: the answer's bracketed references checked against its own sources.
-  reference_check: referenceCheck(r.answer, citations),
+  // D4613: the answer's bracketed references checked against its own sources. D10453: with the per-claim result stored
+  // beside the answer while the check is switched on.
+  reference_check: referenceCheck(r.answer, citations, checked ? storedClaimSupport(r.claim_support, citations) : undefined),
   // D10614 part 3: which statements rest on a source that changed or can no longer be read.
   conclusions: conclusionsOf(r.answer, citations),
   model: r.model,
@@ -1370,18 +1374,54 @@ research.post('/ask', async (c) => {
   }
 
   const citations = usable.map((p, i) => ({ n: i + 1, ...citationOf(p, documentUids[i]) }));
+  // D10453: off unless switched on, and then nothing below differs from an unchecked answer.
+  let served = citations;
+  let claim_support: ClaimSupport | undefined;
+  if (claimSupportOn(c.env)) {
+    // Access is read again now: a grant may have ended while the answer was being written.
+    const sources = await citedSources(c.env, user.id, citations);
+    const checked = await checkClaimSupport({
+      question, answer,
+      passages: usable.map((p, i) => ({ n: i + 1, title: p.hit.title, text: p.text, granted: !withheldReason(citations[i], sources) })),
+      run: async (text) => {
+        const out = await runAI(c.env, {
+          task: 'research_ask', userId: user.id, surface: AI_SURFACE.researchAsk,
+          rail: railFor(c, { page: ASK_PAGE, option: ASK_OPTION }, `research_ask_session:${session.uid}`),
+          text, maxTokens: 2000,
+        });
+        // What the check used is part of what this answer cost, whatever it returned.
+        receipt.prompt_tokens += out.usage?.prompt_tokens ?? 0;
+        receipt.completion_tokens += out.usage?.completion_tokens ?? 0;
+        receipt.cost_usd += out.usage?.est_cost_usd ?? 0;
+        return { output: out.ok && out.output ? out.output : null, model: out.usage?.model ?? null };
+      },
+    });
+    answer = checked.answer;
+    claim_support = checked.claim_support;
+    served = servable(citations, sources);
+  }
   const answer_uid = await recordAnswer(c, session, {
     question, answer, reason: 'answered',
     best_score: Number(usable[0].hit.score.toFixed(3)), citations, ...receipt,
   });
+  if (claim_support && claim_support !== 'not_verified') {
+    try {
+      await c.env.DB.prepare('UPDATE research_ask_answers SET claim_support = ? WHERE uid = ? AND owner_user_id = ?')
+        .bind(JSON.stringify(claim_support), answer_uid, user.id).run();
+    } catch (e) {
+      // A verdict that was not kept is not shown: history could never repeat it.
+      console.error('[research] claim check not stored:', (e as Error).message);
+      claim_support = 'not_verified';
+    }
+  }
 
   return c.json({
     question,
     answer,
     reason: 'answered',
     // D4613: the same marking and check the history read applies.
-    citations: markCited(answer, citations),
-    reference_check: referenceCheck(answer, citations),
+    citations: markCited(answer, served),
+    reference_check: referenceCheck(answer, served, claim_support),
     score_floor: SCORE_FLOOR,
     session_uid: session.uid,
     answer_uid,

@@ -26,6 +26,9 @@ const plain = (s: string) => s.replace(/\*\*|__/g, '').replace(/\s+/g, ' ').repl
 const words = (s: string) => plain(s.replace(new RegExp(`\\s*${GROUP}`, 'g'), ''))
   .replace(/^[\s,;:.–—]+/, '').replace(/^(?:and|but|while)\s+/i, '').replace(/[\s,;:]+$/, '').trim();
 
+/** Every sentence of the answer as written, references included, in order. */
+export const sentencesOf = (answer: string | null | undefined): string[] => [...String(answer || '').matchAll(SENTENCE)].map((m) => m[0]).filter((s) => s.trim());
+
 /** The answer's cited statements in order, each with its groups of adjacent references. */
 export function citedStatements(answer: string | null | undefined): Array<{ text: string; groups: number[][] }> {
   const out: Array<{ text: string; groups: number[][] }> = [];
