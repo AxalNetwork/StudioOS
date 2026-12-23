@@ -500,6 +500,7 @@ test(`B10. D7072: a team paused before its run starts work holds nothing; resumi
   const w = lifecycleWorld();
   try {
     w.agent(AGENT); w.task(200, AGENT, { title: 'Draft the plan' });
+    w.db.exec('UPDATE scope_tasks SET budget_retries_cap = 0 WHERE id = 200'); // no retry allowed: the pause must not use one up
     const started = await call(w, SPONSOR, 'POST', `/tasks/${T200}/start`);
     assert.equal(started.status, 202, JSON.stringify(started.body));
     const first = started.body.run.uid as string;
