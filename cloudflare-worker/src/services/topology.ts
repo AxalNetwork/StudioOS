@@ -199,6 +199,9 @@ export const RPC_SURFACE: { hqCallsBranch: RpcSide; branchCallsHq: RpcSide } = {
       m('applyLicence', true),
       m('applyPromoCeiling', true),
       m('promoCeilingReadback', true),
+      // D9747 — a Stripe event for this branch's customer (billingForward.ts). Off until HQ switches it on. The
+      // message carries its own per-branch signature, so it takes no HQ_RPC_SECRET argument.
+      m('recordForwardedStripeEvent', true),
       m('applyEscalationAnswer', true),
       // D1003 — HQ's decision on a segment suggestion (persona_segments.ts). HQ-authored, no secret.
       m('applySegmentSuggestionAnswer', true),

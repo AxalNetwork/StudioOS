@@ -27,6 +27,7 @@ import { branchSegmentOverview } from '../services/personaSegmentScopes';
 import { recordProgramUsage, type ProgramFigure } from '../services/programUsage';
 import type { PromoIssuedReport } from '../services/promoIssuedReport';
 import { WorkerEntrypoint } from 'cloudflare:workers';
+import { recordForwardedStripeEvent, type SignedEvent } from '../services/billingForward';
 import { promoCeilingReadback } from '../services/promoCeilingReadback';
 import type { Env } from '../types';
 import type { GameSet } from '../services/gameLibrary';
@@ -101,6 +102,9 @@ export class HqEntrypoint extends WorkerEntrypoint<Env> {
   }
 
   promoCeilingReadback() { return promoCeilingReadback(this.env); }
+
+  // D9747 — one Stripe event HQ signed for this branch. The signature is the check; it carries its own secret.
+  recordForwardedStripeEvent(msg: SignedEvent) { return recordForwardedStripeEvent(this.env, msg); }
 
   applyEscalationAnswer(a: EscalationAnswer) { return applyEscalationAnswer(this.env, a); }
 

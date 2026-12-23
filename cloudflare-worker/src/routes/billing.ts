@@ -1650,6 +1650,12 @@ billing.post('/stripe/webhook', async (c) => {
     // unfinished and the 503 below makes Stripe retry; a replay writes nothing new.
     const { recordStripeFinancialEvent } = await import('../services/financialEvents');
     await recordStripeFinancialEvent(c.env, event as Parameters<typeof recordStripeFinancialEvent>[1]);
+    // D9747 (#9747): queue the event for the branch that owns its customer. Off unless HQ switched it on; nothing is
+    // sent from here. A failed queue write throws like the ledger's, so Stripe retries.
+    if (c.env.BILLING_EVENT_FORWARDING === 'on') {
+      const { queueStripeForward } = await import('../services/billingForward');
+      await queueStripeForward(c.env, event as Parameters<typeof queueStripeForward>[1]);
+    }
     const completed = await c.env.DB.prepare(`UPDATE stripe_webhook_events
       SET handled_at = datetime('now'), processing_uid = NULL, processing_until = NULL
       WHERE event_id = ? AND processing_uid = ? AND handled_at IS NULL`)

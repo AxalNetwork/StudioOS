@@ -789,6 +789,18 @@ export async function branchRevenueSummary(
 async function subscriptionStream(
   env: Env, period: string, bounds: [string, string], readAt: string,
 ): Promise<StreamReport> {
+  const out = await ledgerSubscriptionStream(env, period, bounds, readAt);
+  // D9747: a branch with no webhook of its own holds only what HQ forwarded, and its ledger's coverage row dates the
+  // migration, not the first forward. A period that began before the first forwarded event may be missing sales.
+  if (out.state !== 'complete' || String(env.STRIPE_WEBHOOK_SECRET ?? '').trim()) return out;
+  const first = await env.DB.prepare("SELECT MIN(recorded_at) AS at FROM financial_events WHERE source = 'stripe'").first<{ at: string | null }>();
+  if (!first?.at || Date.parse(first.at) <= Date.parse(bounds[0])) return out;
+  return { ...out, state: 'incomplete', reason: `HQ forwarded the first Stripe event to this branch on ${first.at}, so sales earlier in ${period} may be missing (D9747).` };
+}
+
+async function ledgerSubscriptionStream(
+  env: Env, period: string, bounds: [string, string], readAt: string,
+): Promise<StreamReport> {
   const base = { stream: 'subscriptions', source: SUBSCRIPTION_SOURCE, source_as_of: readAt };
   const absent = (state: StreamState, reason: string): StreamReport => ({
     ...base, gross_cents: null, currency: 'EUR', available: false, state, reason,
@@ -800,7 +812,7 @@ async function subscriptionStream(
 
   const currencies = read.by_currency;
   if (!currencies.length) {
-    const noWebhook = !String(env.STRIPE_WEBHOOK_SECRET ?? '').trim();
+    const noWebhook = !String(env.STRIPE_WEBHOOK_SECRET ?? '').trim() && !String(env.BILLING_FORWARD_SECRET ?? '').trim();
     if (noWebhook && read.unattributed_rows === 0 && read.missing_amount_rows === 0) {
       return absent('not_recorded',
         'This branch receives no Stripe webhooks — it is provisioned without STRIPE_WEBHOOK_SECRET, so its '
