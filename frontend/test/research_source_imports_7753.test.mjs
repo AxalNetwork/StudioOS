@@ -526,7 +526,9 @@ test('the route area is lazy, Super Admin only on HQ, and an admin without the e
   assert.deepEqual(lines.map((m) => m[1]), [
     '/research/source-imports', '/research/source-imports/runs/:uid',
     // Part 2 (D7753-p2): the sub-routes D7738 Q1 A names for records and the report.
-    '/research/source-imports/records', '/research/source-imports/records/:id', '/research/source-imports/report',
+    '/research/source-imports/records', '/research/source-imports/records/:id',
+    // Part 3 (D7755): one source's columns, and promotion.
+    '/research/source-imports/columns/:source?', '/research/source-imports/promote', '/research/source-imports/report',
   ]);
   for (const m of lines) assert.match(m[2], /^guard\(\['admin'\], hqOnly\(<[A-Za-z]+ \/>\)\)$/);
   assert.doesNotMatch(routes, /^import [A-Za-z]+ from '\.\.\/pages/m, 'pages are lazy');

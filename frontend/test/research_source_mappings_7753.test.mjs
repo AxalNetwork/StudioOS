@@ -473,7 +473,8 @@ test('each new page draws its first frame: the gate marks, the views and a skele
   assert.doesNotMatch(rep, /Nothing to report|Export summary counts<\/button>/);
   const tabs = renderToStaticMarkup(h(MemoryRouter, null, h(ConsoleTabs, { current: 'records' })));
   assert.match(tabs, /aria-current="page"[^>]*>Staged records/);
-  // Columns and Promote have no mounted Worker route: drawn, not offered.
-  assert.doesNotMatch(tabs, /href="[^"]*(columns|promote)/);
-  assert.match(tabs, /aria-disabled="true"[^>]*>Columns/);
+  // D7755 built Columns and Promote over #7747's and #7751's routes: every view is a link.
+  assert.match(tabs, /href="\/research\/source-imports\/columns"[^>]*>Columns/);
+  assert.match(tabs, /href="\/research\/source-imports\/promote"[^>]*>Promote/);
+  assert.doesNotMatch(tabs, /aria-disabled/);
 });
