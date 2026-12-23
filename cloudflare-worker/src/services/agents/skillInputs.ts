@@ -24,7 +24,9 @@
 import type { Env } from '../../types';
 import { isWithheld, READERS, READER_PROVIDES, readOne, type ReadContext, type ReadResult } from './reads';
 
-export type Expects = 'project_profile' | 'company_profile' | 'activity_summaries' | 'typed_record' | 'document_text' | 'manual_evidence';
+/** The kinds of evidence a need asks for. */
+export const EXPECTS = ['project_profile', 'company_profile', 'activity_summaries', 'typed_record', 'document_text', 'manual_evidence'] as const;
+export type Expects = (typeof EXPECTS)[number];
 export type Need = { field: string; read: string; expects: Expects; required: boolean };
 export type SkillInputs = { slug: string; needs: readonly Need[] };
 

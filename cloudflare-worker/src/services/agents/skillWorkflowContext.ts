@@ -28,9 +28,7 @@
  * A company version has no manifest (D4533 §5: no HQ gate applies to it), so
  * it is unqualified here.
  *
- * Not checked, because the facts do not exist yet: per-skill typed input
- * contracts (§3). `content_hash` is null: a plan, which needs it, is not made
- * here.
+ * `content_hash` is null: a plan, which needs it, is not made here.
  */
 import type { Env } from '../../types';
 import type { AgentFact, QualificationGap, SkillFact, SkillVersionFact, ValidationContext, WorkflowDefinition } from './skillWorkflow';
@@ -40,9 +38,6 @@ import { missingTools } from './skills';
 import { skillByUid, versionRoles, versionTools, type SkillRow } from './skillLinks';
 import { skillRunRefusal } from './skillModeration';
 import { requireCapability, toolCapability } from '../agentCapabilities';
-
-/** The checks this context cannot answer yet, named in every validation reply. */
-export const NOT_CHECKED = Object.freeze(['skill_input_contract'] as const);
 
 type VersionRow = { version: number; roles_json: string; allowed_tools_json: string; output_kind: string; evidence_json: string | null };
 

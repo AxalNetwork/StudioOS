@@ -19,7 +19,9 @@
  *   POST /:uid/validate               the saved draft, checked as it would publish
  *     ?run_company=<uid>              the company whose agents would run it: required for an HQ workflow, and a
  *                                     company workflow runs only in its own company
- *     → 200 { ok, refusals, order, levels, resolved, run_company, not_checked }
+ *     → 200 { ok, refusals, order, levels, resolved, run_company, not_checked, limits }
+ *       not_checked: [{ node, path, not_checked }], only the nodes whose skill's input contract was not checked
+ *       limits:      [{ node, path, need, read, expects }], optional needs nothing covers
  *
  * GATES. An HQ workflow is read and written by a Super Admin only (403
  * `not_super_admin`). A company's workflows are read and written by its
@@ -34,8 +36,10 @@
  * (D4535 §8), running needs it and the execution slice, and the run detail is
  * the timeline #8823's design has not drawn. Validation runs nothing, plans
  * nothing and writes nothing; it refuses a pinned version that was not
- * released on qualified evidence (`version_unqualified`, D4535-p5.md), and its
- * reply names the checks it cannot make yet (`not_checked`).
+ * released on qualified evidence (`version_unqualified`, D4535-p5.md) and a
+ * node that leaves a required input of its skill uncovered
+ * (`input_contract_unmet`, D4535-p6.md), and its reply names each node whose
+ * input contract it did not check (`not_checked`).
  */
 import { Hono } from 'hono';
 import type { Context } from 'hono';
@@ -47,9 +51,9 @@ import { canEditAsMember } from '../services/companyAccess';
 import { logAdminAction } from '../services/adminAudit';
 import { teamAgentsEnabled } from './team_agents';
 import { isAdmin, newUid } from './_t13t14t15_helpers';
-import { canonical, checkShape, validateWorkflow, type OwnerScope, type WorkflowDefinition } from '../services/agents/skillWorkflow';
+import { canonical, checkShape, validateWorkflow, type OwnerScope, type ValidationContext, type WorkflowDefinition } from '../services/agents/skillWorkflow';
 import { listVersions, listWorkflows, readVersion, readWorkflow, saveDraft } from '../services/agents/skillWorkflowStore';
-import { NOT_CHECKED, workflowContext } from '../services/agents/skillWorkflowContext';
+import { workflowContext } from '../services/agents/skillWorkflowContext';
 import type { SkillRow } from '../services/agents/skillLinks';
 
 type C = Context<{ Bindings: Env }>;
@@ -190,15 +194,16 @@ async function validate(c: C, o: Owner, def: unknown) {
   const shape = checkShape(def);
   const run = await runCompanyOf(c, o);
   if (run instanceof Response) return run;
-  const base = { run_company: run.uid, not_checked: [...NOT_CHECKED] };
-  if (shape.length) return c.json({ ok: false, refusals: shape, ...base });
   const readable = async (s: SkillRow) => {
     if (s.scope === 'company' && !(s.company_id != null && await isMember(c.env, s.company_id, o.user))) return false;
     if (s.current_version > 0) return true;
     return s.scope === 'hq' ? isSuperAdmin(o.user as any) : s.company_id != null && canEditAsMember(c.env, { id: s.company_id }, o.user);
   };
-  const ctx = await workflowContext(c.env, run.id, def as WorkflowDefinition, readable);
+  // A definition without its shape names no skill to read; `validateWorkflow` answers its shape refusals.
+  const ctx: ValidationContext = shape.length ? { scope: { company_id: run.id, project_id: null }, skills: {}, agents: {} }
+    : await workflowContext(c.env, run.id, def as WorkflowDefinition, readable);
   const v = validateWorkflow(def, ctx);
+  const base = { run_company: run.uid, not_checked: v.not_checked, limits: v.limits };
   if (!v.ok) return c.json({ ok: false, refusals: v.refusals, ...base });
   return c.json({ ok: true, refusals: [], order: v.order, levels: v.levels, resolved: v.resolved, ...base });
 }

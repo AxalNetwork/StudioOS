@@ -7,8 +7,8 @@
 //   · the server mints a new workflow's uid and fills the owner; a definition naming another owner is refused;
 //   · validation reads the run company's agents, pins and grants and the skills' published versions, refuses a
 //     cycle, a revoked grant, a suspended version, an unqualified version (#4535 part 5: no D4533 manifest, on an
-//     exact pin, the agent's pin or a fallback) and another company's skill, names the check it cannot make
-//     (`skill_input_contract`), and writes nothing;
+//     exact pin, the agent's pin or a fallback), another company's skill and a node that leaves a required input of
+//     its skill uncovered (part 6), names each node whose input contract it did not check, and writes nothing;
 //   · no publish, run or cancel route exists.
 //
 // Real SQLite with the migrations the routes read. Every name, uid and email is made up.
@@ -238,8 +238,15 @@ test('validation reads the run company\'s facts, refuses what would not run, and
   assert.equal(ok.body.resolved.market_research.agent_uid, hex('a'));
   assert.equal(ok.body.resolved.market_research.skill.version, 1);
   assert.equal(ok.body.run_company, 'co-uid-1');
-  // #4535 part 5: the qualified version is checked now, so the reply no longer lists it as unchecked.
-  assert.deepEqual(ok.body.not_checked, ['skill_input_contract']);
+  // #4535 part 6: only the nodes whose skill has no input matrix are listed; the legal review's was checked.
+  const unchecked = (node: string, path: string) => ({ node, path, not_checked: 'skill_input_contract' });
+  assert.deepEqual(ok.body.not_checked, [unchecked('market_research', 'nodes[0]'), unchecked('financial_analysis', 'nodes[1]'), unchecked('product_assessment', 'nodes[2]')]);
+  assert.deepEqual(ok.body.limits, []);
+  const d = reference();
+  d.nodes[3] = { ...d.nodes[3], tools: ['data_room.read'] };
+  const unmet = await call(w, SUPER, 'POST', '/validate?run_company=co-uid-1', { definition: d });
+  assert.deepEqual(unmet.body.refusals.map((r: any) => [r.code, r.node, r.detail.read, r.detail.expects]), [['input_contract_unmet', 'legal_compliance_review', 'raise.diligence', 'typed_record']]);
+  assert.deepEqual(unmet.body.limits.map((r: any) => [r.node, r.read]), [['legal_compliance_review', 'raise.records']]);
 
   // An HQ workflow names the company whose agents would run it.
   assert.deepEqual([(await call(w, SUPER, 'POST', `/${uid}/validate`)).body.error], ['run_company_required']);
@@ -277,6 +284,7 @@ test("a body definition: a cycle is refused before anything runs, and another co
   const shape = await call(w, SUPER, 'POST', '/validate?run_company=co-uid-1', { definition: reference({ when: 'x' }) });
   assert.equal(shape.body.ok, false);
   assert.ok(shape.body.refusals.some((r: any) => r.code === 'condition_unsupported'));
+  assert.deepEqual([shape.body.not_checked.length, shape.body.limits, shape.body.run_company], [4, [], 'co-uid-1']);
 
   // Acme's editor names Globex's skill: it does not exist for Acme.
   const theirs = companyDraft();

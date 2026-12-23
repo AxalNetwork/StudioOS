@@ -24,8 +24,13 @@
  * caller reads from D1 through the existing gates (`attachCheck`, `skillForRun`, `skillRunRefusal`, `grantsOf`).
  * The execution slice re-checks every one at each node's start through `skillForRun`; see D4535 §5.
  *
+ * THE SKILL INPUT CONTRACT (part 6, D4535-p6): a node whose skill is one of `FIRST_TEN` must cover each required
+ * need of its static matrix, by a granted read or a declared workflow input. Only the matrix is read, never
+ * `preflight` or a reader. A node it cannot check is named in `not_checked`.
+ *
  * Money is integer cents; a budget that is not stated is refused, never read as 0.
  */
+import { EXPECTS, FIRST_TEN, type Expects, type Need } from './skillInputs';
 
 // ── Ceilings ────────────────────────────────────────────────────────────────
 
@@ -59,7 +64,13 @@ export type Ceilings = { -readonly [K in keyof typeof WORKFLOW_CEILINGS]: number
 
 export const FIELD_TYPES = ['text', 'number', 'boolean', 'text_list', 'record_ref', 'record_ref_list'] as const;
 export type FieldType = (typeof FIELD_TYPES)[number];
-export type Field = { name: string; type: FieldType; required: boolean };
+export type Field = {
+  name: string; type: FieldType; required: boolean;
+  /** Part 6, on a workflow input only: the kind of evidence it carries. */
+  evidence?: Expects;
+  /** Part 6, on a node input only: the read key of the skill's need it stands in for. */
+  supplies?: string;
+};
 
 export type Source = { from: 'input'; field: string } | { from: 'node'; node: string; field: string };
 export type VersionPin = { pin: 'exact'; version: number } | { pin: 'policy'; policy: 'agent_pin_at_plan' };
@@ -150,7 +161,7 @@ export const REFUSAL_CODES = [
   'node_duplicate', 'node_missing', 'cycle',
   'skill_not_found', 'skill_unpublished', 'skill_retired', 'version_unpinned', 'version_not_published', 'skill_suspended',
   'version_unqualified',
-  'role_mismatch', 'agent_unavailable', 'tool_outside_skill', 'tool_not_granted',
+  'role_mismatch', 'agent_unavailable', 'tool_outside_skill', 'tool_not_granted', 'input_contract_unmet',
   'mapping_target_unknown', 'input_unknown', 'mapping_not_upstream', 'output_undeclared', 'mapping_type_mismatch', 'input_unmapped',
   'section_unmapped', 'continue_unsafe', 'fallback_widens_grants', 'approval_missing',
   'budget_missing', 'budget_over_ceiling', 'budget_over_total', 'fan_out_exceeded',
@@ -158,8 +169,14 @@ export const REFUSAL_CODES = [
 export type RefusalCode = (typeof REFUSAL_CODES)[number];
 export type Refusal = { code: RefusalCode; path: string; node?: string; detail?: Record<string, unknown> };
 
-export type Validated = { ok: true; definition: WorkflowDefinition; order: string[]; levels: string[][]; resolved: Record<string, Resolved> }
-  | { ok: false; refusals: Refusal[] };
+/** Part 6: a node (or, by its `path`, a node's fallback) whose skill's input contract was not checked. */
+export type NotChecked = { node: string; path: string; not_checked: 'skill_input_contract' };
+/** Part 6: an optional need nothing covers. Reported, never refused. */
+export type InputLimit = { node: string; path: string; need: string; read: string; expects: Expects };
+type ContractReport = { not_checked: NotChecked[]; limits: InputLimit[] };
+
+export type Validated = ({ ok: true; definition: WorkflowDefinition; order: string[]; levels: string[][]; resolved: Record<string, Resolved> }
+  | { ok: false; refusals: Refusal[] }) & ContractReport;
 /** What a node resolves to in this context: the exact version and the agent that would run it. */
 export type Resolved = {
   skill: { uid: string; version: number; content_hash: string | null; output_kind: string };
@@ -173,6 +190,7 @@ const UID_RE = /^[a-f0-9]{32}$/;
 const SLUG_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const KEY_RE = /^[a-z][a-z0-9_]{0,39}$/;
 const TOOL_RE = /^[a-z0-9_]+\.[a-z0-9_]+$/;
+const READ_RE = /^[a-z0-9_]+[.:][a-z0-9_]+$/;
 const DEFERRED = ['condition', 'when', 'if', 'branches', 'conditions'];
 const INHERIT = ['inherit_grants', 'grants', 'grants_from', 'run_as', 'tool_grants'];
 
@@ -189,17 +207,19 @@ function closed(v: Record<string, any>, keys: readonly string[], path: string, o
   }
 }
 
-function fields(v: unknown, path: string, out: Refusal[]): void {
+function fields(v: unknown, path: string, out: Refusal[], extra: 'evidence' | 'supplies' | null = null): void {
   if (!Array.isArray(v)) { out.push({ code: 'definition_invalid', path, detail: { reason: 'not_a_list' } }); return; }
   const seen = new Set<string>();
   v.forEach((f, i) => {
     const p = `${path}[${i}]`;
     if (!isObj(f)) { out.push({ code: 'definition_invalid', path: p }); return; }
-    closed(f, ['name', 'type', 'required'], p, out);
+    closed(f, ['name', 'type', 'required', ...(extra ? [extra] : [])], p, out);
     if (typeof f.name !== 'string' || !KEY_RE.test(f.name) || seen.has(f.name)) out.push({ code: 'definition_invalid', path: `${p}.name` });
     else seen.add(f.name);
     if (!FIELD_TYPES.includes(f.type)) out.push({ code: 'definition_invalid', path: `${p}.type` });
     if (typeof f.required !== 'boolean') out.push({ code: 'definition_invalid', path: `${p}.required` });
+    if (extra === 'evidence' && 'evidence' in f && !EXPECTS.includes(f.evidence)) out.push({ code: 'definition_invalid', path: `${p}.evidence` });
+    if (extra === 'supplies' && 'supplies' in f && !(typeof f.supplies === 'string' && READ_RE.test(f.supplies))) out.push({ code: 'definition_invalid', path: `${p}.supplies` });
   });
 }
 
@@ -238,7 +258,7 @@ function shapeNode(n: unknown, i: number, out: Refusal[]): void {
   if (typeof n.role_key !== 'string' || !isText(n.role_key, 100)) out.push({ code: 'definition_invalid', path: `${p}.role_key`, node: key });
   tools(n.tools, `${p}.tools`, out, key ?? `#${i}`);
   if (!Array.isArray(n.depends_on) || n.depends_on.some((d: unknown) => typeof d !== 'string')) out.push({ code: 'definition_invalid', path: `${p}.depends_on`, node: key });
-  fields(n.inputs, `${p}.inputs`, out);
+  fields(n.inputs, `${p}.inputs`, out, 'supplies');
   fields(n.outputs, `${p}.outputs`, out);
   if (!isObj(n.mapping)) out.push({ code: 'definition_invalid', path: `${p}.mapping`, node: key });
   else for (const [k, s] of Object.entries(n.mapping)) {
@@ -286,7 +306,7 @@ export function checkShape(def: unknown): Refusal[] {
     || !(pv.note === null || isText(pv.note, 300)) || (pv.origin === 'copied') !== (pv.source_uid !== null)) out.push({ code: 'definition_invalid', path: '$.provenance' });
   if (!isInt(def.version, 1)) out.push({ code: 'definition_invalid', path: '$.version' });
   if (!['draft', 'published', 'retired'].includes(def.lifecycle)) out.push({ code: 'definition_invalid', path: '$.lifecycle' });
-  fields(def.input_schema, '$.input_schema', out);
+  fields(def.input_schema, '$.input_schema', out, 'evidence');
   const op = def.output;
   if (!isObj(op)) out.push({ code: 'definition_invalid', path: '$.output' });
   else {
@@ -395,12 +415,37 @@ function checkSkill(ctx: ValidationContext, ref: { skill_uid: string; version: V
 const fieldOf = (fs: readonly Field[], name: string) => fs.find((f) => f.name === name);
 
 /**
+ * Part 6: whether a node covers one need of its skill. Either a granted read does (the owner's answer A): the read
+ * key itself, or the library's `<source>.read` tool for the key's source, as `skillCatalogue.ts` ties a skill's tools
+ * to its records. Or a node input that names the read (`supplies`) is mapped from a workflow input of the same
+ * evidence kind; a required need takes only a required one, since an optional input may not be there.
+ */
+function covers(need: Need, tools: readonly string[], n: NodeDef, inputs: readonly Field[]): boolean {
+  if (tools.includes(need.read) || tools.includes(`${need.read.split('.')[0]}.read`)) return true;
+  return n.inputs.some((to) => {
+    const src = to.supplies === need.read && Object.hasOwn(n.mapping, to.name) ? n.mapping[to.name] : null;
+    const from = src?.from === 'input' ? fieldOf(inputs, src.field) : undefined;
+    return !!from && from.evidence === need.expects && from.type === to.type && (from.required || !need.required);
+  });
+}
+
+/** Every node and fallback of a definition that may not have its shape, as not checked. */
+function noneChecked(def: unknown): NotChecked[] {
+  const nodes = isObj(def) && Array.isArray(def.nodes) ? def.nodes : [];
+  return nodes.flatMap((n: unknown, i: number) => {
+    const node = isObj(n) && typeof n.key === 'string' && KEY_RE.test(n.key) ? n.key : `#${i}`;
+    const at = (path: string): NotChecked => ({ node, path, not_checked: 'skill_input_contract' });
+    return [at(`nodes[${i}]`), ...(isObj(n) && isObj(n.failure) && n.failure.on_failure === 'fallback' ? [at(`nodes[${i}].failure.fallback`)] : [])];
+  });
+}
+
+/**
  * The whole check, before anything is created or run. Returns every refusal found (a shape failure stops
  * there), or the definition with its deterministic order and the exact versions it resolves to in `ctx`.
  */
 export function validateWorkflow(input: unknown, ctx: ValidationContext): Validated {
   const shape = checkShape(input);
-  if (shape.length) return { ok: false, refusals: shape };
+  if (shape.length) return { ok: false, refusals: shape, not_checked: noneChecked(input), limits: [] };
   const def = input as WorkflowDefinition;
   const out: Refusal[] = [];
   const cap = ceilingsOf(ctx);
@@ -420,10 +465,26 @@ export function validateWorkflow(input: unknown, ctx: ValidationContext): Valida
 
   // Skills, versions, roles, agents and grants; fallbacks.
   const resolved: Record<string, Resolved> = {};
+  // Part 6: a reference leaves `unchecked` only once its skill's needs were read, so whatever is refused or outside
+  // FIRST_TEN stays named.
+  const unchecked = new Map(noneChecked(def).map((x) => [x.path, x]));
+  const limits: InputLimit[] = [];
+  const contract = (n: NodeDef, ref: { skill_uid: string; tools: string[] }, path: string) => {
+    const skill = FIRST_TEN.find((s) => s.slug === ctx.skills[ref.skill_uid].slug);
+    if (!skill) return;
+    unchecked.delete(path);
+    for (const need of skill.needs) {
+      if (covers(need, ref.tools, n, def.input_schema)) continue;
+      const detail = { need: need.field, read: need.read, expects: need.expects };
+      if (need.required) out.push({ code: 'input_contract_unmet', path, node: n.key, detail });
+      else limits.push({ node: n.key, path, ...detail });
+    }
+  };
   def.nodes.forEach((n, i) => {
     const p = `nodes[${i}]`;
     const primary = checkSkill(ctx, n, p, n.key);
     if (!primary.ok) { out.push(primary.refusal); return; }
+    contract(n, n, p);
     let fallback: Resolved['fallback'] = null;
     if (n.failure.on_failure === 'fallback') {
       const fb = n.failure.fallback;
@@ -435,7 +496,10 @@ export function validateWorkflow(input: unknown, ctx: ValidationContext): Valida
         // The fallback's version may not need a tool the primary's version does not (its runtime grant check covers all its tools).
         const extra = f.version.tools.find((t) => !primary.version.tools.includes(t));
         if (extra) out.push({ code: 'fallback_widens_grants', path: `${p}.failure.fallback`, node: n.key, detail: { reason: 'skill_tool', tool: extra } });
-        else fallback = { skill: { uid: fb.skill_uid, version: f.version.version, content_hash: f.version.content_hash }, agent_uid: f.agent.uid };
+        else {
+          fallback = { skill: { uid: fb.skill_uid, version: f.version.version, content_hash: f.version.content_hash }, agent_uid: f.agent.uid };
+          contract(n, fb, `${p}.failure.fallback`);
+        }
       }
     }
     resolved[n.key] = {
@@ -515,7 +579,8 @@ export function validateWorkflow(input: unknown, ctx: ValidationContext): Valida
   const fan = widestFanOut(def.nodes);
   if (fan > b.max_fan_out) out.push({ code: 'fan_out_exceeded', path: '$.budget.max_fan_out', detail: { fan_out: fan, budget: b.max_fan_out } });
 
-  return out.length ? { ok: false, refusals: out } : { ok: true, definition: def, order, levels, resolved };
+  const report: ContractReport = { not_checked: [...unchecked.values()], limits };
+  return out.length ? { ok: false, refusals: out, ...report } : { ok: true, definition: def, order, levels, resolved, ...report };
 }
 
 /** A node whose failure lets the run go on (its dependents are skipped, its sections marked missing). */
