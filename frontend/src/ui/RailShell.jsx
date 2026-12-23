@@ -16,7 +16,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Settings } from 'lucide-react';
 import { railProposalsApi } from '../lib/api/railProposals.js';
 import { useEscapeClose } from '../components/useEscapeClose';
-import { RAIL_NONE_WAITING, RAIL_STATE_COPY, oncePerRun, proposalRow, waitingList } from './railShell.js';
+import { RAIL_NONE_WAITING, RAIL_STATE_COPY, oncePerRun, proposalRow, waitingList, watchRailProposals } from './railShell.js';
 
 /** D6885: `once` lists one row per run, for a page whose runs file one proposal per line. */
 export function useRailProposals(page, { once = false } = {}) {
@@ -38,6 +38,7 @@ export function useRailProposals(page, { once = false } = {}) {
     return () => { live = false; };
   }, [page]);
   useEffect(() => load(), [load]);
+  useEffect(() => watchRailProposals(load), [load]);
   return { ...reading, list: once ? oncePerRun(reading.list) : reading.list, reload: load };
 }
 

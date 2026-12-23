@@ -17,6 +17,7 @@ import { caseHref } from './ddModel.js';
 import { caseRefusal, composeBody, may, maySection } from './ddCaseModel.js';
 import { btnCls, inputCls, muted, primaryCls } from './DdUi.jsx';
 import { EYE, EadwynCard, LINK } from './DdEadwynCard.jsx';
+import { railProposalsChanged } from '../../ui/railShell.js';
 import { useDdEadwyn } from './useDdEadwyn.js';
 import {
   MEMO, REQUESTS, SECTION, SUMMARY, countLine, intoMemo, mySections, requestDraft, sourceView, summaryGroups, untouched,
@@ -79,7 +80,7 @@ export function RequestDrafts({ uid, data, open, onSent, api, createRequest = dd
   const id = 'dd-eadwyn-requests';
   const drafts = ead.state === 'open' ? ead.rows.map((r) => ({ ...requestDraft(r, data), row: r })) : [];
   // Sent is sent: the draft leaves the card even when marking it decided fails, so it cannot go twice.
-  const settle = (d, decision, payload) => { ead.drop([d.uid]); Promise.resolve((api || ead.api)?.decide?.(d.uid, decision, payload)).catch(() => {}); };
+  const settle = (d, decision, payload) => { ead.drop([d.uid]); Promise.resolve((api || ead.api)?.decide?.(d.uid, decision, payload)).then(railProposalsChanged, () => {}); };
   const send = async (d) => {
     if (sending) return;
     const r = composeBody({ title: d.title, details: d.text, sectionId: d.sectionId }, today());

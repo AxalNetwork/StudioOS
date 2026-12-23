@@ -5,6 +5,7 @@
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ddEadwynApi } from '../../lib/api/ddEadwyn.js';
+import { railProposalsChanged } from '../../ui/railShell.js';
 import { refusalView, runOutcome, standing } from './ddEadwynModel.js';
 
 const NONE = { state: 'none', at: null, rows: [], older: [] };
@@ -35,7 +36,7 @@ export function useDdEadwyn({ option, record, body, match = {}, off = false, api
     if (busy) return false;
     const mine = live.current;
     setBusy(name); setNote(null);
-    try { await work(() => mine === live.current); return true; } catch (e) {
+    try { await work(() => mine === live.current); railProposalsChanged(); return true; } catch (e) {
       if (mine === live.current) {
         setNote(refusalView(e?.code, e?.data?.detail && /\s/.test(e.data.detail) ? e.data.detail : e?.message || 'That did not go through. Nothing changed.'));
         // Already decided, in another tab or by an earlier press: show what stands now.

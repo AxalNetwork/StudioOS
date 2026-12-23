@@ -65,6 +65,11 @@ export function waitingList(proposals) {
   return list.filter((p) => p && typeof p.uid === 'string' && p.status === 'proposed');
 }
 
+const watching = new Set();
+/** D6885: a page that ran or decided a proposal says so, and the rail beside it reads again. */
+export const railProposalsChanged = () => { for (const read of [...watching]) read(); };
+export const watchRailProposals = (read) => { watching.add(read); return () => { watching.delete(read); }; };
+
 /** D6885: the first row of each run, by record and option; a row with no run id stands alone. */
 export function oncePerRun(list) {
   const seen = new Set();

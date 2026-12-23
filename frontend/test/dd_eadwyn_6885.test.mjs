@@ -26,7 +26,7 @@ import WorkerRail from '../src/ui/WorkerRail.jsx';
 import { ComposeDialog, VerdictDialog } from '../src/pages/duediligence/DdCaseDialogs.jsx';
 import { railProposalsApi } from '../src/lib/api/railProposals.js';
 import { pageKeyFor } from '../src/lib/railPages.js';
-import { oncePerRun } from '../src/ui/railShell.js';
+import { oncePerRun, railProposalsChanged, watchRailProposals } from '../src/ui/railShell.js';
 import {
   ANSWER, DD_RAIL, MEMO, REQUESTS, SECTION, SUMMARY, answerOf, intoMemo, mySections, requestDraft, runOutcome, sourceView, standing, summaryGroups, untouched,
 } from '../src/pages/duediligence/ddEadwynModel.js';
@@ -60,8 +60,8 @@ test('the newest waiting run stands, then the last one kept; a card reads only i
 });
 
 test('where a line sits is read from the records it cites, by the page\'s own Proceed rule', () => {
-  const g = summaryGroups([row(1, 'a', ['flag:90']), row(2, 'b', ['item:502', 'section:12']), row(3, 'c', ['item:501']), row(4, 'd', ['flag:91']), row(5, 'e', ['request:5'])], DATA());
-  assert.deepEqual(g.map((x) => [x.key, x.rows.map((r) => r.text)]), [['worked', ['b', 'e']], ['open', ['c', 'd']], ['blocks', ['a']]]);
+  const g = summaryGroups([row(1, 'a', ['flag:90']), row(2, 'b', ['item:502', 'section:12']), row(3, 'c', ['item:501']), row(4, 'd', ['flag:91']), row(5, 'e', ['request:5']), row(6, 'f', ['item:502', 'item:501'])], DATA());
+  assert.deepEqual(g.map((x) => [x.key, x.rows.map((r) => r.text)]), [['worked', ['b', 'e']], ['open', ['c', 'd', 'f']], ['blocks', ['a']]]);
   assert.deepEqual(sourceView('item:501', DATA()), { text: 'Checklist · Bank statements', tab: 'checklist' });
   assert.equal(sourceView('item:999', DATA()).text, 'A record no longer on this case');
 });
@@ -87,6 +87,7 @@ test('what a run answered, each said as itself; money refusals offer Add tokens'
 test('an untouched case, a viewer\'s own sections, the answer\'s files once each, and the rail\'s one row a run', () => {
   const bare = DATA({ top: { sections: [{ id: 11, title: 'F', status: 'pending' }], checklist: [{ id: 1, status: 'pending' }], flags: [], requests: [] } });
   assert.equal(untouched(bare), true); assert.equal(untouched(DATA()), false);
+  assert.equal(untouched({ ...bare, flags: DATA().flags }), false, 'a flag is something to summarise');
   assert.equal(untouched({ ...bare, checklist: [{ id: 1, status: 'pass' }] }), false);
   const scoped = DATA({ case: { scoped: true }, top: { reviewers: [{ user_id: 9, section_id: 11, role: 'observer' }, { user_id: 8, section_id: 12, role: 'reviewer', nda_signed_at: 'x' }] } });
   assert.deepEqual(mySections(scoped, 9).map((s) => [s.id, s.observer, s.nda]), [[11, true, false]]);
@@ -134,7 +135,9 @@ test('the summary: nothing runs on mount; each line links its source; Keep keeps
   try {
     assert.deepEqual(api.calls, [['list', SUMMARY, `dd_case:${UID}`]]);
     assert.match(m.text(), /Proposal · not saved/); assert.match(m.text(), /Open Statements are pending\. Checklist · Bank statements/); assert.match(m.text(), /Blocks Proceed Runway is short/);
-    await m.tap('dd-eadwyn-summary-keep');
+    let told = 0; const stop = watchRailProposals(() => { told += 1; });
+    await m.tap('dd-eadwyn-summary-keep'); stop();
+    assert.equal(told, 1, 'the rail is told');
     assert.deepEqual(api.did('decide').map(([u, d]) => [u, d]).sort(), [['s1', 'accept'], ['s2', 'accept']]);
     assert.match(m.text(), /Kept · only you see it/);
   } finally { await m.done(); }
@@ -216,7 +219,8 @@ test('a memo draft goes into the field on a press, below what is there, and save
   try { assert.match(r.text(), /Read only for you/); for (const l of ['Use the draft: Summary', 'Edit the draft: Summary', 'Discard the draft: Summary']) assert.equal(r.button(l), undefined, l); } finally { await r.done(); }
 });
 
-const SCOPED = (reviewer) => DATA({ case: { scoped: true }, allowed: { verdict: { 11: reviewer.role !== 'observer' } }, top: { sections: [DATA().sections[0]], reviewers: [{ user_id: 9, section_id: 11, ...reviewer }] } });
+// The read allows a verdict here even for the observer: the card holds the role's rule on its own.
+const SCOPED = (reviewer) => DATA({ case: { scoped: true }, allowed: { verdict: { 11: true } }, top: { sections: [DATA().sections[0]], reviewers: [{ user_id: 9, section_id: 11, ...reviewer }] } });
 test('an observer gets the summary of their section only; a reviewer also a verdict note, once the NDA is on file', async () => {
   const at = (r, api, open = () => {}) => mount(h(MySections, { uid: UID, data: SCOPED(r), base: '/due-diligence', viewerId: 9, open, api }));
   const o = stub(); const ob = await at({ role: 'observer' }, o);
@@ -282,6 +286,8 @@ test('every case member\'s profile has the page, and its rail lists the case run
     assert.match(m.text(), /Request drafts/); assert.equal(m.byId('button-worker-rail-review-b'), undefined, 'one row for the run');
     await m.tap('button-worker-rail-review-a');
     assert.equal(at, `/due-diligence/${UID}/requests`);
+    const before = asked.length; await act(async () => railProposalsChanged()); await m.settle();
+    assert.equal(asked.length, before + 1, 'a run or a decision on the page is read again');
   } finally { await m.done(); railProposalsApi.list = saved; }
 });
 
