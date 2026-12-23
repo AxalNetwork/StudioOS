@@ -12,7 +12,10 @@ starting ads.
 | `DistributionTabs.jsx` | Module header, New campaign, project-scoped Waiting Ask and the nine accessible, horizontally scrolling tabs. The Inbox owner supplies a successfully read count; null means no badge. |
 | `distributionModel.js` | Tab order, project-scoped paths and the budget-derived Ask state. Unknown budget data never means out of tokens. |
 | `DistributionParts.jsx` | Cards, KPI, source chips, dot pills, Not recorded, a wrapper over AskProposal, notes, tables, progress, hold lines and loading/coming-soon states. These components make no reads or writes. |
-| `OverviewTab.jsx` | D4485: six KPI cards, campaign cards, ISO week, real connection status and writer-scoped update-ask replies; retains legacy tools below. |
+| `OverviewTab.jsx` | D4485: six KPI cards, campaign cards, ISO week, real connection status and writer-scoped update-ask replies, then the channel summary. The DS1 layout only (D6106). |
+| `ChannelSummary.jsx` | D6106: GR-07's channel table on the Overview, from the Distribution module read, with its own loading, refused, unreadable and empty states. |
+| `ChannelSources.jsx` | D6106: the parts DS13 sends to Channels: the at-a-glance chart, From Mercury, From Facebook, From X, From TikTok and Published from here. A new "From …" part is one entry in `PARTS` here and one in `PART_TABS`. |
+| `distributionAnchors.js` | D6106: the tab each `#from-…` anchor lives on, the Overview's redirect for an old link, and landing on the part once it is drawn. |
 | `overviewModel.js` | D4485: pure null-safe figures, source labels, campaign results and budget/week formatting. |
 | `overview.css` | D4485: DS1 six-column/two-column desktop layout, responsive phone cards and scrolling week. |
 | `distribution.css` | Scoped DS light/dark tokens, spacing and phone tab overflow. |
@@ -28,17 +31,17 @@ starting ads.
 | `WaitingForYou.jsx` | D4488: venture-scoped header count, loading/empty/error states and individual or safe bulk decisions. |
 | `distributionAskModel.js` | D4488: labels, actual listed counts, exact safe kinds and recorded hold/charge copy. |
 | `InboxTab.jsx` | D4494: scoped reply threads, personal unread read, Needs-you row and the composer; only final confirmation sends. |
-| `NewsletterTab.jsx` | D4495: the Newsletter tab's not-connected state only (Connect Beehiiv disabled, 'Not offered yet'; Opens, Clicks and Unsubscribes Not recorded); makes no request until the Beehiiv connector (#2407) exists. |
+| `NewsletterTab.jsx` | D4495: the Newsletter tab's not-connected state only (Connect Beehiiv disabled, 'Not offered yet'; Opens, Clicks and Unsubscribes Not recorded); makes no request until the Beehiiv connector (#2407) exists. From Beehiiv, from the module read, is below it (D6106). |
 | `inboxModel.js` | D4494: recorded reply labels, local proposal text, Calendar link and existing mail confirmation/send boundary. |
 | `inbox.css` | D4494: DS8 thread columns, phone stacking and directional message bubbles using shared tokens. |
-| `ChannelsTab.jsx` | D4486: venture channel readings, existing Add/Edit forms and Ask, read-only connection cards, settings confirmation and existing tool doors. |
+| `ChannelsTab.jsx` | D4486: venture channel readings, existing Add/Edit forms and Ask, read-only connection cards, settings confirmation and existing tool doors, then `ChannelSources`. |
 | `channelsModel.js` | D4486: columns, category choices, independent state pills, UTC activity labels, safe settings actions and missing readings. |
 | `AdsTab.jsx` | D4490: budget planner, spend gaps, platform availability and creative drafts; mounted on the Ads tab by #4741, its own creatives Ask reusing #4488/#4512's quote/run/accept contract. |
 | `adsModel.js` | D4490: slider amounts, totals and monthly chart gaps. |
 | `ads.css` | D4490: responsive Ads columns using the Distribution tokens. |
 | `CampaignDraftAsk.jsx` | Assets Ask with explicit formats and ad placements (D4488). |
 | `campaignAskModel.js` | Functional acceptance into local fields without changing manual money or dates (D4488). |
-| `CalendarTab.jsx` | D4489: month/week calendar and preserved plan dialogs. Plans only; publishing uses the existing PublishSheet, and Notion pieces are edited in Notion. |
+| `CalendarTab.jsx` | D4489: month/week calendar and preserved plan dialogs. Plans only; publishing uses the existing PublishSheet, and Notion pieces are edited in Notion. From Notion is below the grid (D6106). |
 | `PieceSheet.jsx` | D4489: plan details, time editing and explicit publishing entry. |
 | `PostPreview.jsx` | D4489: unscaled platform frames. |
 | `calendarModel.js` | D4489: Monday-first dates, overflow, status and platform widths. |
@@ -61,11 +64,11 @@ starting ads.
 | `resultsModel.js` | D4491: Not recorded reasons, money and cost-per-lead rounding, funnel widths and the window label. |
 | `useNewsletterDraft.js` | D8820: one serialized publish draft, confirmed autosave states, retained edits after failure and IME-safe saves. |
 
-CycleRoute still owns the module page. Overview retains its charts,
-This week calendar summary (with D4493's STEP items), update-ask replies, Mercury, Notion and tool
-doors. The D4485 cards sit above that body. Campaigns is the D4487 tab. Inbox is the D4494 tab. Channels is the
-mounted D4486 tab; its table replaces Overview’s legacy channel records.
-Calendar is the D4489 tab, using the same scoped read as This week.
+CycleRoute owns the reads and picks the tab. Overview is the DS1 layout only: the
+old module body is retired and each of its parts has one home among the tabs
+(D6106, `documentation/architecture/decisions/D6106.md`). Campaigns is the D4487 tab, under the
+rows that say what needs you. Inbox is the D4494 tab. Channels is the
+mounted D4486 tab, with the sources DS13 sends there. Calendar is the D4489 tab.
 Prospects is the D4492 tab. Ads is the D4490 tab, mounted by #4741; its
 creatives Ask reuses #4488/#4512's quote/run/accept contract, scoped to the
 selected campaign (`target: 'campaign'`), so Accept writes the creative row

@@ -18,7 +18,8 @@ async function open(page, request, slug, state, { width, dark }) {
     await route.fulfill({ response, json: data });
   });
   await page.setViewportSize({ width, height: 900 });
-  await page.goto(`/grow/${slug}?project_id=${project}`);
+  // D6106 (#6106): Distribution draws the part on its Channels tab.
+  await page.goto(`/grow/${slug}${slug === 'distribution' ? '/channels' : ''}?project_id=${project}`);
   const part = page.getByTestId(`cycle-part-x-${slug}`);
   await expect(part).toBeVisible({ timeout: 60_000 });
   if (dark) await page.evaluate(() => document.documentElement.classList.add('dark'));
