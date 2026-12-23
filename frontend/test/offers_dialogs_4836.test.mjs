@@ -150,6 +150,31 @@ test('Extend: Escape and the × ask, inside the sheet, before an unsaved date is
   } finally { await v.unmount(); s.restore(); }
 });
 
+test('Extend: a second press on the × is not an answer to the question, and the date is kept', async () => {
+  const { s, v } = await openExtend();
+  try {
+    await enter(v, dateField(v, 0), '2027-09-01');
+    await press(v, v.byTestId('perk-extend-close'));
+    await press(v, v.byTestId('perk-extend-close'));
+    assert.match(v.textOf(v.byTestId('perk-extend-ask')), /Close without saving\?/, 'the question is still open');
+    assert.ok(document.activeElement === v.button('Keep editing'), 'and has the focus again');
+    assert.equal(v.props(dateField(v, 0)).value, '2027-09-01');
+  } finally { await v.unmount(); s.restore(); }
+});
+
+test('Extend: the recorded date put back while the question is open leaves nothing to ask about', async () => {
+  const { s, v } = await openExtend();
+  try {
+    const recorded = v.props(dateField(v, 0)).value;
+    await enter(v, dateField(v, 0), '2027-09-01');
+    await press(v, v.byTestId('perk-extend-close'));
+    await enter(v, dateField(v, 0), recorded);
+    assert.ok(!v.byTestId('perk-extend-ask'));
+    await press(v, v.byTestId('perk-extend-close'));
+    assert.ok(!v.byTestId('perk-extend'), 'the control: with nothing unsaved the × closes');
+  } finally { await v.unmount(); s.restore(); }
+});
+
 const PERK = {
   uid: 'k1', offer: 'Synthetic cloud credits', partner_name: 'Synthetic partner', category: 'Cloud', kind: 'credits', credits: 5,
   fulfilment: 'code', claimable: true, value_cents: 50000, blurb: 'Synthetic', status: 'live',

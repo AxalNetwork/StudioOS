@@ -792,11 +792,15 @@ function ExtendModal({ rows, busy, onSave, onClose, note }) {
   const keepRef = React.useRef(null);
   const keep = () => { setAsking(false); askedFrom.current?.focus?.(); };
   const requestClose = () => {
-    if (busy || !dirty || asking) { onClose(); return; }
+    if (busy || !dirty) { onClose(); return; }
+    // The question is already open: a second press on the backdrop or the × is not an answer to it.
+    if (asking) { keepRef.current?.focus?.(); return; }
     askedFrom.current = document.activeElement;
     setAsking(true);
   };
   useEffect(() => { if (asking) keepRef.current?.focus?.(); }, [asking]);
+  // Saved while the question was open: nothing is left to lose, so there is nothing to ask.
+  useEffect(() => { if (!dirty) setAsking(false); }, [dirty]);
   const question = asking ? (
     <div role="alert" data-testid="perk-extend-ask">
       <p className="m-0 text-[13px] font-semibold text-gray-900 dark:text-gray-100">Close without saving? The new end date you entered will be lost.</p>
