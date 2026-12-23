@@ -200,10 +200,6 @@ const KNOWN_FAILED_READ_DEFECTS = new Map([
     { claim: 'zero', text: 'Open slots 0 after buffers and cap · 0 slots in the grid' },
     { claim: 'zero', text: 'Held unpaid 0 nothing is waiting on a payout account' },
   ] }],
-  ['advisor /practice/earnings', { issue: 10345, findings: [
-    // The Card's text starts with the month ("Note for December 2026"), so the empty claim is named by its phrase.
-    { claim: 'empty', includes: 'No runs of this yet, so there is no average to quote.' },
-  ] }],
   ['partner /network/relationships', { issue: 10341, findings: [
     { claim: 'zero', text: 'Contacts 0 across 0 organizations' },
     { claim: 'zero', text: 'Unassigned 0 no one at the firm owns these' },
