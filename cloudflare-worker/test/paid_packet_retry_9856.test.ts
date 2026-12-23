@@ -111,6 +111,12 @@ for (const p of PATHS) {
 
     assert.equal((await w.deliver(p.event('evt_3'))).status, 200);
     assert.equal(w.packets().length, 2);
+
+    // A copy of the job that arrives after the case has moved on must not take it back to `preparing`.
+    w.db.exec("UPDATE formation_cases SET stage = 'ready_to_file'; UPDATE incorporations SET status = 'packet_ready'");
+    await w.runPackets();
+    assert.equal(w.order().status, 'packet_ready');
+    assert.equal(w.count("SELECT COUNT(*) AS n FROM formation_case_events WHERE to_stage = 'preparing'"), 1);
   });
 
   test(`${p.name}: another payment never advances a paid order`, async () => {
