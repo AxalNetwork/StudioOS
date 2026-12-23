@@ -2366,6 +2366,15 @@ const studioos = {
             await runLogPrune(env, now, { done: (t, n) => cronTasks.done(t, n), failed: taskFailed });
           } catch (e) { taskFailed('log prune', e); }
         }
+        // D10898 (#10898): finished queue-job claims keep 30 days (D10393);
+        // unfinished ones and once-only markers are never pruned. Not gated on
+        // `hqCadences`: every deployment claims its own jobs.
+        if (now.getUTCHours() === 3 && now.getUTCMinutes() === 0) {
+          try {
+            const { runJobClaimPrune } = await import('./services/jobClaimPrune');
+            await runJobClaimPrune(env, now, { done: (t, n) => cronTasks.done(t, n), failed: taskFailed });
+          } catch (e) { taskFailed('job claim prune', e); }
+        }
         // D1256 (#3279) — the venture scorecard. Every 15 minutes, ventures
         // whose people's connectors synced since their last row; at 04:20 the
         // nightly recompute; at 04:30 on a quarter's first day the fairness
