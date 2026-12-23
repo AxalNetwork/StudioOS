@@ -33,8 +33,8 @@ starting ads.
 | `inbox.css` | D4494: DS8 thread columns, phone stacking and directional message bubbles using shared tokens. |
 | `ChannelsTab.jsx` | D4486: venture channel readings, existing Add/Edit forms and Ask, read-only connection cards, settings confirmation and existing tool doors. |
 | `channelsModel.js` | D4486: columns, category choices, independent state pills, UTC activity labels, safe settings actions and missing readings. |
-| `AdsTab.jsx` | D4490: budget planner, spend gaps, platform availability and creative drafts; mounted on the Ads tab by #4741, its own creatives Ask reusing #4488/#4512's quote/run/accept contract. |
-| `adsModel.js` | D4490: slider amounts, totals and monthly chart gaps. |
+| `AdsTab.jsx` | D4490, D10821: one budget table, one spend table and creative drafts with their proposals in place; mounted on the Ads tab by #4741, its own creatives Ask reusing #4488/#4512's quote/run/accept contract. |
+| `adsModel.js` | D4490, D10821: slider amounts, totals, spend months and cells, and which proposal belongs to a placement. |
 | `ads.css` | D4490: responsive Ads columns using the Distribution tokens. |
 | `CampaignDraftAsk.jsx` | Assets Ask with explicit formats and ad placements (D4488). |
 | `campaignAskModel.js` | Functional acceptance into local fields without changing manual money or dates (D4488). |
