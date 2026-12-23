@@ -17,7 +17,7 @@ import { OWNER_DUE, draftFromList, draftTarget, ownerDueEdit, ownerDueView, runO
  */
 const BTN = 'inline-flex min-h-[44px] items-center justify-center rounded-[7px] border px-3 text-[12px] font-semibold disabled:cursor-not-allowed disabled:opacity-50 md:min-h-[32px]';
 const GHOST = `${BTN} border-gray-300 bg-white text-gray-700 hover:bg-gray-50 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-200 dark:hover:bg-gray-800`;
-const SOLID = `${BTN} border-axal-violet-deep bg-axal-violet-deep text-white hover:bg-axal-violet dark:border-violet-500 dark:bg-violet-500 dark:hover:bg-violet-400`;
+const SOLID = `${BTN} border-axal-violet-deep bg-axal-violet-deep text-white hover:bg-axal-violet dark:border-violet-600 dark:bg-violet-600 dark:hover:bg-violet-700`;
 const FIELD = 'mt-1 w-full min-h-[44px] rounded-[7px] border border-axal-hairline bg-white px-2 py-1.5 text-[12.5px] font-normal dark:border-gray-700 dark:bg-gray-950 dark:text-gray-100 md:min-h-[34px]';
 
 export default function ClosingDraft({ 'data-rail-option': option, label, run, sources, empty, dealId, itemUid, conditionUid, acceptBlocked = null, onSaved, ...rest }) {
