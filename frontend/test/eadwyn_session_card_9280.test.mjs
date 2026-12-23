@@ -228,6 +228,7 @@ test('the notetaker stays on the page and says Not available yet; an unread answ
     assert.equal(props(m.byId('record-how-notetaker'))['aria-disabled'], true);
     await m.tap('record-how-notetaker');
     assert.equal(m.byId('record-link'), undefined, 'an off choice cannot be picked');
+    assert.deepEqual(['here', 'notetaker'].map((k) => props(m.byId(`record-how-${k}`))['aria-checked']), [true, false]);
   } finally { await m.done(); }
   const u = await mount(step({ bots: async () => { throw new Error('500'); } }).el);
   try { assert.match(u.text(), /could not be read/); assert.doesNotMatch(u.text(), /Not available yet/); } finally { await u.done(); }
