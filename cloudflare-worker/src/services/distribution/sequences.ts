@@ -127,10 +127,10 @@ const ENROLMENTS = `SELECT e.id, e.uid, e.sequence_id, s.uid AS sequence_uid, s.
   WHERE s.project_id = ? AND c.project_id = ? AND c.audience = 'customer'`;
 
 /** Reads every input once per call; the venture filter is on both the sequence and the contact. */
-async function inputs(env: Env, pid: number, enrolmentUid: string | null, sequenceUid: string | null) {
-  const where = `${ENROLMENTS} AND (? IS NULL OR e.uid = ?) AND (? IS NULL OR s.uid = ?) ORDER BY e.next_due_at, e.id LIMIT 1000`;
+async function inputs(env: Env, pid: number, enrolmentUid: string | null, sequenceUid: string | null, contactUid: string | null = null) {
+  const where = `${ENROLMENTS} AND (? IS NULL OR e.uid = ?) AND (? IS NULL OR s.uid = ?) AND (? IS NULL OR c.uid = ?) ORDER BY e.next_due_at, e.id LIMIT 1000`;
   const [enrolments, steps, quiet] = await Promise.all([
-    env.DB.prepare(where).bind(pid, pid, enrolmentUid, enrolmentUid, sequenceUid, sequenceUid).all<Enrolment>(),
+    env.DB.prepare(where).bind(pid, pid, enrolmentUid, enrolmentUid, sequenceUid, sequenceUid, contactUid, contactUid).all<Enrolment>(),
     env.DB.prepare(`SELECT t.sequence_id, t.position, t.channel, t.wait_days, t.subject, t.body, t.recording_asset FROM outreach_steps t
       JOIN outreach_sequences s ON s.id = t.sequence_id WHERE s.project_id = ? ORDER BY t.sequence_id, t.position`).bind(pid).all<Step>(),
     env.DB.prepare('SELECT quiet_from, quiet_to FROM venture_outreach_settings WHERE project_id = ?').bind(pid).first<{ quiet_from: string; quiet_to: string }>(),
@@ -160,9 +160,9 @@ async function inputs(env: Env, pid: number, enrolmentUid: string | null, sequen
   return { list, quiet: quiet ?? null, byHash, hashes, consentOf, replyOf, stepsOf };
 }
 
-export async function dueSteps(env: Env, pid: number, opts: { now?: Date; enrolmentUid?: string; sequenceUid?: string } = {}) {
+export async function dueSteps(env: Env, pid: number, opts: { now?: Date; enrolmentUid?: string; sequenceUid?: string; contactUid?: string } = {}) {
   const now = opts.now ?? new Date();
-  const read = await inputs(env, pid, opts.enrolmentUid ?? null, opts.sequenceUid ?? null);
+  const read = await inputs(env, pid, opts.enrolmentUid ?? null, opts.sequenceUid ?? null, opts.contactUid ?? null);
   const rows = read.list.map((e) => {
     const hash = read.hashes.get(e.contact_id);
     // An address that cannot be normalised cannot be checked against the list: never due.
@@ -175,6 +175,18 @@ export async function dueSteps(env: Env, pid: number, opts: { now?: Date; enrolm
     return evaluate(e, read.stepsOf.get(e.sequence_id) ?? [], { now, quiet: read.quiet, suppression: read.byHash.get(hash!) ?? null, repliedAt, consents: read.consentOf.get(e.contact_id) ?? new Set() });
   });
   return { rows, due: rows.filter((r) => r.state === 'due').length, quiet_hours: read.quiet, enrolments: read.list };
+}
+
+export type ProspectSequence = { uid: string; name: string; state: StepState; reason: string | null; step: number };
+/**
+ * D10823: where one prospect stands in each sequence, by the same checks a due
+ * step passes. `step` is the one they stand on: the next unsent step, so a
+ * sequence that stopped on a reply names the step it stopped at.
+ */
+export async function prospectSequences(env: Env, pid: number, contactUid: string, now?: Date): Promise<ProspectSequence[]> {
+  const read = await dueSteps(env, pid, { now, contactUid });
+  const current = new Map(read.enrolments.map((e) => [e.uid, e.current_step]));
+  return read.rows.map((r) => ({ uid: r.sequence_uid, name: r.sequence_name, state: r.state, reason: r.reason, step: r.position ?? current.get(r.enrolment_uid)! }));
 }
 
 /** Persists a computed stop, so a stopped enrolment stays stopped even if the reply or suppression is later removed. */

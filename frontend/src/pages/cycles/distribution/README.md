@@ -42,8 +42,8 @@ starting ads.
 | `PieceSheet.jsx` | D4489: plan details, time editing and explicit publishing entry. |
 | `PostPreview.jsx` | D4489: unscaled platform frames. |
 | `calendarModel.js` | D4489: Monday-first dates, overflow, status and platform widths. |
-| `ProspectsTab.jsx` | D4492: customer pipeline, import, quiet hours and hashed suppression management. Takes projectId, ventureName and the shell's canWrite. |
-| `ProspectSheet.jsx` | D4492: the individual contact email, recorded permissions and activity; explicit status/consent edits. |
+| `ProspectsTab.jsx` | D4492: customer pipeline, import, quiet hours and hashed suppression management. D10823: a card ends on its last recorded event. Takes projectId, ventureName and the shell's canWrite. |
+| `ProspectSheet.jsx` | D4492: the individual contact email, recorded permissions and activity; explicit status/consent edits. D10823: the step a sequence paused at, and Book a demo. |
 | `AddProspectSheet.jsx` | D4492: manual capture, proof and a blank-note Ask; none on consent. |
 | `prospectsModel.js` | D4492: seven stages, source labels, truthful counts and fixed refusal fallback. |
 | `ProspectConsentSummary.jsx` | D4492: Audience slot and reusable summary hook/Review reachable label for the wizard handoff. |
