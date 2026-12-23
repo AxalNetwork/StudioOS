@@ -45,6 +45,7 @@ import { fundGpScope, projectOwnerScope } from '../tenancyScope';
 import { userMeetsInvestorTier } from '../../middleware/requireInvestorTier';
 import { readFundPerformance } from '../fundPerformance';
 import { positionMarkIdSql } from '../portfolioValuation';
+import { complianceCalendar } from './readerComplianceCalendar';
 import { networkRelationships } from './readerNetworkRelationships';
 
 export const READ_MAX = 8 * 1024;
@@ -143,7 +144,8 @@ export type Withheld = { withheld: true; reason: string };
 export const withheld = (reason: string): Withheld => ({ withheld: true, reason });
 export const isWithheld = (v: unknown): v is Withheld => !!v && typeof v === 'object' && (v as Withheld).withheld === true;
 
-async function sponsorOf(env: Env, c: ReadContext) {
+/** The agent's sponsor as auth would hydrate them, or null when they are gone or inactive. */
+export async function sponsorOf(env: Env, c: ReadContext) {
   return userAsCaller(env, Number((c.agent as AgentRow | undefined)?.sponsor_user_id));
 }
 
@@ -710,6 +712,7 @@ export const READERS: Partial<Record<string, Reader>> = {
   'raise.records': (env, c) => cycleRecords(env, c, 'raise'),
   'grow.records': (env, c) => cycleRecords(env, c, 'grow'),
   'network.relationships': networkRelationships,
+  'compliance.calendar': complianceCalendar,
 };
 
 export const readAvailable = (key: string) => typeof READERS[key] === 'function';
@@ -722,7 +725,7 @@ export const READER_PROVIDES: Readonly<Record<string, 'project_profile' | 'compa
   'project.summary': 'project_profile', 'company.profile': 'company_profile', 'team.roster': 'roster',
   'mercury.balances': 'typed_record', 'stripe.revenue': 'typed_record', 'cap_table.read': 'typed_record',
   'grow.burn': 'typed_record', 'raise.pipeline': 'typed_record', 'validate.transcripts': 'typed_record', 'raise.diligence': 'typed_record',
-  'grow.board_metrics': 'typed_record', 'data_room.index': 'document_text', 'fund.performance': 'typed_record', 'network.relationships': 'typed_record',
+  'grow.board_metrics': 'typed_record', 'data_room.index': 'document_text', 'fund.performance': 'typed_record', 'network.relationships': 'typed_record', 'compliance.calendar': 'typed_record',
   'validate.records': 'activity_summaries', 'build.records': 'activity_summaries', 'raise.records': 'activity_summaries', 'grow.records': 'activity_summaries',
 });
 

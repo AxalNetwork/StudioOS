@@ -24,7 +24,6 @@ test.after(() => removeMigratedDatabases());
  * (owner, 2026-12-15): it is no longer granted by any default role, so it needs no entry.
  */
 const NOT_BUILT: Readonly<Record<string, number>> = Object.freeze({
-  'compliance.calendar': 10409,
   'github.repos': 10413,
   'vercel.deployments': 10413,
 });
