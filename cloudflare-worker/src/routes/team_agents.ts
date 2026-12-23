@@ -76,6 +76,7 @@ import { ALWAYS_ASKS_FLOOR, MODULES, ROLES, moduleOf, optionsIn, roleOf } from '
 import { AREAS, ROLE_PERSONA, VALUE_LEGEND, personaOf } from '../services/agents/personas';
 import { PLATFORM_CAP_MAX_MICROUSD, RETIRED_PAUSE, galleryPersonas, loadPersonaSettings, maxCapOf, personaView, statusOf, unavailable } from '../services/agents/rosterAdmin';
 import { checkRules, diffRules } from '../services/agents/rulebook';
+import { HANDOFF_PAUSE, openRequest } from '../services/agents/reassignment';
 import { SPONSOR_WORDS, capResumesAt, sponsorRefusal, teamMembers } from '../services/agents/sponsor';
 import { notify } from '../services/notify';
 import { outsideBindingForAgent, revokeOutsideBinding, OutsideProviderCleanupPending } from '../services/agents/outsideAssistant';
@@ -536,6 +537,10 @@ router.patch('/agents/:uid', async (c) => {
         if (b.status === 'active' && a.paused_reason === RETIRED_PAUSE && a.persona_key
           && statusOf((await loadPersonaSettings(c.env)).get(a.persona_key)) === 'retired') {
           return say(c, 409, 'persona_retired', 'Axal VC HQ retired this agent. It cannot be resumed.');
+        }
+        // D10630 part 2: while someone is being asked to take the agent, it waits for them or for the request's cancel.
+        if (b.status === 'active' && a.paused_reason === HANDOFF_PAUSE && await openRequest(c.env, a.id)) {
+          return say(c, 409, 'handoff_open', 'This agent is waiting for its new sponsor to accept. Cancel the request to resume it.');
         }
         next.status = b.status; next.paused_reason = b.status === 'paused' ? 'manual' : null;
         events.push([b.status === 'paused' ? 'paused' : 'resumed', b.status === 'paused' ? { reason: 'manual' } : undefined]);

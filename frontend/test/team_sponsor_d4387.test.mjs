@@ -181,6 +181,11 @@ test('the new events in words: a sponsor change names the new sponsor; a resume 
   assert.equal(eventWords({ kind: 'sponsor_changed', actor, detail: null }), 'Sponsor changed by [Avery Stone]');
   assert.equal(eventWords({ kind: 'resumed', actor: null, detail: { reason: 'cap_reset' } }), 'Resumed at the start of the month');
   assert.equal(eventWords({ kind: 'resumed', actor, detail: { reason: 'sponsor_changed' } }), 'Resumed with its new sponsor by [Avery Stone]');
+  // D10630 part 2: a request to a new sponsor pauses the agent, and cancelling it resumes the agent.
+  assert.equal(eventWords({ kind: 'resumed', actor, detail: { reason: 'handoff_cancelled' } }), 'Resumed: the request to a new sponsor was cancelled by [Avery Stone]');
+  const waiting = pauseWords({ status: 'paused', paused_reason: 'handoff' });
+  assert.equal(waiting.reason, 'Paused while its next sponsor decides whether to take it.');
+  assert.ok(!waiting.fix && !waiting.action, 'no Resume or sponsor button while they decide');
   assert.equal(eventWords({ kind: 'resumed', actor, detail: null }), 'Resumed by [Avery Stone]');
   // The profile draws them in words, never the kind.
   const html = renderedText(renderToStaticMarkup(h('ul', null, h('li', null, eventWords({ kind: 'sponsor_changed', actor: null, detail: { to: { name: 'N' } } })))));
