@@ -674,13 +674,14 @@ async function runMissingEffects(env: Env, row: OrderRow, items: OrderLine[]): P
           WHERE order_ref = ? AND effect = ? AND state IN ('pending', 'failed')`,
       ).bind(row.order_ref, effect).run();
       if ((claimed.meta?.changes ?? 0) !== 1) continue;
-      let outcome: EffectOutcome;
+      let outcome: EffectOutcome | null;
       try {
         outcome = await EFFECTS[effect](env, row, items);
       } catch (e) {
         console.warn(`[orders] ${effect} failed:`, (e as Error).message);
         outcome = { state: 'failed', reason: 'error' };
       }
+      if (!outcome) continue; // another call is still running this effect; the record stays open
       await env.DB.prepare(
         `UPDATE order_effects SET state = ?, reason = ?, updated_at = datetime('now')
           WHERE order_ref = ? AND effect = ? AND state NOT IN ('done', 'not_applicable')`,
@@ -691,7 +692,7 @@ async function runMissingEffects(env: Env, row: OrderRow, items: OrderLine[]): P
   }
 }
 
-const EFFECTS: Record<OrderEffect, (env: Env, row: OrderRow, items: OrderLine[]) => Promise<EffectOutcome>> = {
+const EFFECTS: Record<OrderEffect, (env: Env, row: OrderRow, items: OrderLine[]) => Promise<EffectOutcome | null>> = {
   promo_redemption: recordOrderPromo,
   invoice_number: stampInvoiceNumber,
   receipt_email: sendOrderReceipt,
@@ -731,7 +732,7 @@ async function stampInvoiceNumber(env: Env, row: OrderRow): Promise<EffectOutcom
 }
 
 /** The branded confirmation email, with the PDF attached. */
-async function sendOrderReceipt(env: Env, row: OrderRow, items: OrderLine[]): Promise<EffectOutcome> {
+async function sendOrderReceipt(env: Env, row: OrderRow, items: OrderLine[]): Promise<EffectOutcome | null> {
   const orderRef = row.order_ref;
   const buyer = await env.DB.prepare('SELECT email, name FROM users WHERE id = ?')
     .bind(row.user_id)
@@ -767,7 +768,15 @@ async function sendOrderReceipt(env: Env, row: OrderRow, items: OrderLine[]): Pr
     topUp,
   });
   if (sent.state === 'accepted' || sent.state === 'delivered') return { state: 'done' };
-  if (sent.state === 'timed_out') return { state: 'unconfirmed', reason: 'timed_out' };
+  if (sent.state === 'timed_out') {
+    // The ledger answers `timed_out` for a row another call is still sending, too. That call records
+    // the outcome; settling it here as `unconfirmed` would stop the retry of a send that was refused.
+    if (sent.reconciled) {
+      const ref = await env.DB.prepare('SELECT state FROM email_send_refs WHERE ref = ?').bind(sent.ref).first<{ state: string }>();
+      if (ref?.state !== 'timed_out') return null;
+    }
+    return { state: 'unconfirmed', reason: 'timed_out' };
+  }
   return { state: 'failed', reason: sent.reason ?? sent.state };
 }
 

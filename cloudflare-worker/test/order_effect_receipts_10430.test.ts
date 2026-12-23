@@ -18,6 +18,7 @@ type Step = 'accept' | 'refuse' | 'accept_then_timeout';
 let mailPlan: Step[] = [];
 let accepted = 0;
 let sentBody = '';
+let hold: { arrived: () => void; until: Promise<void> } | null = null;
 const realFetch = globalThis.fetch;
 const realWarn = console.warn;
 const realError = console.error;
@@ -28,6 +29,7 @@ test.before(() => {
     const host = new URL(String(input?.url ?? input)).hostname;
     if (host === 'oauth2.googleapis.com') return new Response(JSON.stringify({ access_token: 'stub' }), { status: 200 });
     if (host !== 'gmail.googleapis.com') return new Response('{}', { status: 500 });
+    if (hold) { const h = hold; hold = null; h.arrived(); await h.until; }
     const step = mailPlan.shift() ?? 'accept';
     if (step === 'refuse') return new Response('{"error":"unavailable"}', { status: 503 });
     accepted += 1;
@@ -37,7 +39,7 @@ test.before(() => {
   }) as any;
 });
 test.after(() => { globalThis.fetch = realFetch; console.warn = realWarn; console.error = realError; });
-test.beforeEach(() => { mailPlan = []; accepted = 0; sentBody = ''; });
+test.beforeEach(() => { mailPlan = []; accepted = 0; sentBody = ''; hold = null; });
 
 const LINES = [{ price_id: 'price_course', product_id: 'prod_course', name: 'Course', kind: 'alacarte', quantity: 1, unit_amount: 3000, line_total: 3000 }];
 
@@ -242,4 +244,51 @@ test('a receipt sent on a later day carries the day the order was paid', async (
   const text = [...sentBody.matchAll(/Content-Transfer-Encoding: base64\r?\n\r?\n([A-Za-z0-9+/=\r\n]+)/g)]
     .map((m) => Buffer.from(m[1].replace(/\s+/g, ''), 'base64').toString('utf8')).join('\n');
   assert.match(text, /Jan(uary)? 5, 2026|5 Jan(uary)? 2026|2026-01-05/);
+});
+
+const RECEIPT_WRITE = /UPDATE order_effects SET state/;
+
+/** Two calls for one order: the second runs to its end while the first one's email is still being sent. */
+async function overlap(f: Awaited<ReturnType<typeof fixture>>, whileSending: () => void) {
+  let release = () => {};
+  const arrived = new Promise<void>((resolve) => {
+    hold = { arrived: resolve, until: new Promise<void>((r) => { release = r; }) };
+  });
+  const first = fulfilOrder(f.env, 'MRD-1');
+  await arrived;
+  await fulfilOrder(f.env, 'MRD-1');
+  whileSending();
+  release();
+  await first;
+}
+
+test('a call that finds the receipt still being sent leaves its record open, and a refused send is then retried once', async () => {
+  const f = await fixture();
+  mailPlan = Array(3).fill('refuse');
+  await overlap(f, () => assert.equal(f.state('receipt_email').state, 'pending'));
+  assert.equal(f.state('receipt_email').state, 'failed');
+  assert.equal(accepted, 0);
+  mailPlan = [];
+  assert.equal((await fulfilOrder(f.env, 'MRD-1'))?.fulfilment?.status, 'complete');
+  settledOnce(f);
+});
+
+test('an accepted send whose record was lost during an overlap is finished from the ledger, with no second email', async () => {
+  const f = await fixture();
+  await overlap(f, () => { f.fail.on = RECEIPT_WRITE; f.fail.times = 1; });
+  assert.equal(f.fail.times, 0, 'the first call must have lost its record');
+  assert.equal(f.state('receipt_email').state, 'pending');
+  assert.equal((await fulfilOrder(f.env, 'MRD-1'))?.fulfilment?.status, 'complete');
+  settledOnce(f);
+});
+
+test('a real timeout whose record was lost still settles as unconfirmed, and is not sent again', async () => {
+  const f = await fixture({ promo: false });
+  mailPlan = ['accept_then_timeout'];
+  await overlap(f, () => { f.fail.on = RECEIPT_WRITE; f.fail.times = 1; });
+  assert.equal(f.state('receipt_email').state, 'pending');
+  await fulfilOrder(f.env, 'MRD-1');
+  assert.equal(f.state('receipt_email').state, 'unconfirmed');
+  await fulfilOrder(f.env, 'MRD-1');
+  assert.equal(accepted, 1);
 });
