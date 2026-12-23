@@ -456,7 +456,7 @@ test('Q1 A: a site an earlier run stored is not read until the member confirms i
   assert.deepEqual([r.status, r.body.error, asked], [409, 'site_not_confirmed', []]);
   const refreshed = await call(db, 'POST', `/${a.id}/refresh`, {});
   assert.deepEqual([refreshed.body.refresh.fetched, hosts()], [1, ['oldone.example']]);
-  const ok = await call(db, 'POST', `/${a.id}/candidates/o1/crawl`, { confirm_site: true });
+  const ok = await call(db, 'POST', `/${a.id}/candidates/o1/crawl?confirm_site=1`, {});
   assert.equal(ok.status, 200, ok.text);
   assert.equal(by(ok.body.candidates, 'oldone').site_origin, 'member');
   // A page of another site confirms nothing; a page of this one does.

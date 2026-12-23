@@ -1030,7 +1030,7 @@ competitors.post('/:id/candidates/:cid/sources', async (c) => {
 //
 // D7836 (Q1 A): a site an earlier run stored has no recorded origin, and it may
 // have been built from the name, so it is not read until the member confirms
-// it: `{ confirm_site: true }` here, or one of its pages added as a source. A
+// it: `?confirm_site=1` here, or one of its pages added as a source. A
 // site that came from a directory record is read only while that record is
 // served, and only for an account the Companies rule admits.
 competitors.post('/:id/candidates/:cid/crawl', async (c) => {
@@ -1052,8 +1052,7 @@ competitors.post('/:id/candidates/:cid/crawl', async (c) => {
     const uid = String(row.directory_uid ?? '');
     if (!(await readRecords(c.env.DB, [uid])).has(uid)) return refuse(c, 409, { code: 'record_not_available', message: 'This site came from a company record that is no longer available, so it is not read.' });
   } else if (row.site_origin == null) {
-    const body = (await c.req.json().catch(() => ({}))) as Record<string, unknown>;
-    if (body?.confirm_site !== true) return refuse(c, 409, { code: 'site_not_confirmed', message: 'An earlier run stored this site, and nobody has confirmed it is this company’s. Add one of its pages as a source to confirm it, then read the site.' });
+    if (c.req.query('confirm_site') !== '1') return refuse(c, 409, { code: 'site_not_confirmed', message: 'An earlier run stored this site, and nobody has confirmed it is this company’s. Add one of its pages as a source to confirm it, then read the site.' });
     await sql`UPDATE competitor_candidates SET site_origin = 'member' WHERE analysis_id = ${id} AND id = ${cid} AND site_origin IS NULL`;
   }
 

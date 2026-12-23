@@ -138,12 +138,14 @@ function siteFor(website: unknown, domains: DomainRow[]): DirectorySite | null {
   return { host, url, origin: 'record' };
 }
 
+const RECORD_ROWS_SQL = `SELECT uid, name, website FROM ${REACHABLE_COMPANIES} c WHERE uid IN (SELECT value FROM json_each(?))`;
+
 /** The served records among `uids`, each with its site. Errors propagate. */
 export async function readRecords(db: D1Database, uids: readonly string[]): Promise<Map<string, DirectoryRecord>> {
   const list = JSON.stringify([...new Set(uids)]);
   if (list === '[]') return new Map();
   const [rows, domains] = await Promise.all([
-    db.prepare(`SELECT uid, name, website FROM ${REACHABLE_COMPANIES} c WHERE uid IN (SELECT value FROM json_each(?))`).bind(list).all<DirectoryRow>(),
+    db.prepare(RECORD_ROWS_SQL).bind(list).all<DirectoryRow>(),
     db.prepare("SELECT record_uid, host, review_state FROM research_record_domains WHERE record_kind = 'company' AND record_uid IN (SELECT value FROM json_each(?))").bind(list).all<DomainRow>(),
   ]);
   const byUid = new Map<string, DomainRow[]>();

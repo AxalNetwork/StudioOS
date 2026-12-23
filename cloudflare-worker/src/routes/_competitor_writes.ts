@@ -134,19 +134,18 @@ export async function insertManualCandidate(
 
     // The candidate is written only while its lead (when it has one) is still a lead; the rest only once it is written.
     const db = env.DB;
-    const stored = 'EXISTS (SELECT 1 FROM competitor_candidates WHERE id = ? AND analysis_id = ?)';
     const written = await db.batch([
       db.prepare(`INSERT INTO competitor_candidates (id, analysis_id, name, domain, url, category, relevance_score, scores_json, summary, details_json, origin, position, directory_uid, directory_resolution, site_origin)
         SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE ? IS NULL OR EXISTS (SELECT 1 FROM competitor_leads WHERE id = ? AND analysis_id = ?)`)
         .bind(candidate.id, analysisId, candidate.name, candidate.domain, candidate.url, candidate.category, candidate.relevance_score, JSON.stringify(candidate.scores), candidate.summary, JSON.stringify(candidate.details), candidate.origin, candidate.position,
           candidate.directory_uid ?? null, candidate.directory_resolution ?? null, candidate.site_origin ?? null, leadId, leadId, analysisId),
-      ...sources.map((s) => db.prepare(`INSERT INTO competitor_sources (id, analysis_id, candidate_id, url, kind, title, status, fetched_at) SELECT ?, ?, ?, ?, ?, ?, ?, ? WHERE ${stored}`)
+      ...sources.map((s) => db.prepare(`INSERT INTO competitor_sources (id, analysis_id, candidate_id, url, kind, title, status, fetched_at) SELECT ?, ?, ?, ?, ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM competitor_candidates WHERE id = ? AND analysis_id = ?)`)
         .bind(s.id, analysisId, s.candidate_id, s.url, s.kind, s.title, s.status, s.fetched_at, candidate.id, analysisId)),
-      ...signals.map((g) => db.prepare(`INSERT INTO competitor_signals (id, analysis_id, candidate_id, signal_type, label, detail) SELECT ?, ?, ?, ?, ?, ? WHERE ${stored}`)
+      ...signals.map((g) => db.prepare(`INSERT INTO competitor_signals (id, analysis_id, candidate_id, signal_type, label, detail) SELECT ?, ?, ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM competitor_candidates WHERE id = ? AND analysis_id = ?)`)
         .bind(g.id, analysisId, g.candidate_id, g.signal_type, g.label, g.detail, candidate.id, analysisId)),
-      db.prepare(`DELETE FROM competitor_leads WHERE id = ? AND analysis_id = ? AND ${stored}`).bind(leadId, analysisId, candidate.id, analysisId),
+      db.prepare(`DELETE FROM competitor_leads WHERE id = ? AND analysis_id = ? AND EXISTS (SELECT 1 FROM competitor_candidates WHERE id = ? AND analysis_id = ?)`).bind(leadId, analysisId, candidate.id, analysisId),
       // `edited = 1` is what keeps a re-run from deleting this row. See the header.
-      db.prepare(`UPDATE competitor_analyses SET edited = 1, updated_at = ? WHERE id = ? AND ${stored}`).bind(new Date().toISOString(), analysisId, candidate.id, analysisId),
+      db.prepare(`UPDATE competitor_analyses SET edited = 1, updated_at = ? WHERE id = ? AND EXISTS (SELECT 1 FROM competitor_candidates WHERE id = ? AND analysis_id = ?)`).bind(new Date().toISOString(), analysisId, candidate.id, analysisId),
     ]);
     if (!Number(written[0]?.meta?.changes ?? 0)) throw new CandidateRefused('lead_gone');
     return candidate;
