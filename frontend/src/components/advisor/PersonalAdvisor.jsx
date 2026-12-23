@@ -1580,7 +1580,7 @@ function FullscreenView({
           {room || (<>
           <Transcript
             ref={scrollerRef}
-            messages={thread}
+            messages={messages}
             tutor={tutor}
             onCloseTutor={onCloseTutor}
             loadError={loadError}

@@ -92,6 +92,13 @@ for (const [width, theme] of [[1440, 'light'], [390, 'dark'], [1440, 'dark'], [3
     await expect(card).toContainText(SUMMARY);
     await card.scrollIntoViewIfNeeded();
     await shot('ready');
+    // The full-screen view draws the same thread.
+    if (width >= 1024) {
+      await page.getByTestId('eadwyn-fullscreen-open').click();
+      await expect(page.getByRole('dialog').locator(`[data-session="${session.id}"]`)).toContainText(SUMMARY);
+      await shot('fullscreen');
+      await page.keyboard.press('Escape');
+    }
     await page.getByTestId('session-build').click();
     await shot('build');
     await sound(page, `[data-session="${session.id}"]`, width);
