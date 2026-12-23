@@ -41,7 +41,7 @@ test('a case, a route or the typed-text reading that did not run fails the whole
 test('with the old assets kept, the old tab opens the route on its own build with no reload', () => {
   assert.deepEqual(kept({}), []);
   for (const [seen, says] of [[{ documents: 1 }, /reloaded 1/], [{ pageBuild: '/b' }, /build it opened on/], [{ rendered: false }, /did not render/],
-    [{ chunks: [] }, /not a lazy one/], [{ chunks: [js('/x', { type: 'text/html' })] }, /text\/html/], [{ chunks: [js('/x', { bytes: 0 })] }, /0 bytes/],
+    [{ chunks: [] }, /not a lazy one/], [{ chunks: [js('/x', { type: 'text/html' })] }, /text\/html/], [{ chunks: [js('/x', { bytes: 0 })] }, /0 bytes/], [{ chunks: [js('/x', { status: 500 })] }, /answered 500/],
     [{ chunks: [missing] }, /404/], [{ error: 'click timed out' }, /timed out/]]) {
     assert.equal(kept(seen).length, 1, JSON.stringify(seen)); assert.match(kept(seen)[0], says);
   }
@@ -71,6 +71,9 @@ test('a second build shares no JavaScript or CSS name with the first, and still 
   const both = servedTree(b, a, true);
   assert.ok(both.has('/assets/Lazy-B.js') && both.has('/assets/Lazy-B-gen2.js'));
   assert.equal(both.get('/index.html'), b.get('/index.html'));
+  // A name both builds use is served from the build now live.
+  const same = servedTree(new Map([['/assets/p.png', 'new']]), new Map([['/assets/p.png', 'old']]), true);
+  assert.equal(same.get('/assets/p.png'), 'new');
 });
 
 test('the bound is main.jsx’s own, and typed text is read as survived, asked or discarded', () => {
@@ -78,6 +81,7 @@ test('the bound is main.jsx’s own, and typed text is read as survived, asked o
   assert.equal(recoveryBudget('nothing here'), null);
   assert.equal(inputOutcome({ asked: false, value: 'x', typed: 'x' }), 'survived');
   assert.equal(inputOutcome({ asked: false, value: '', typed: 'x' }), 'discarded');
+  assert.equal(inputOutcome({ asked: false, value: 'something else', typed: 'x' }), 'discarded');
   assert.equal(inputOutcome({ asked: true, value: '', typed: 'x' }), 'asked');
 });
 
