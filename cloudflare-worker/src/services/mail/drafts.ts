@@ -135,11 +135,11 @@ type Row = {
   family: string | null;
   edited_to: string | null; edited_subject: string | null; edited_body: string | null; edit_revision: number | null; edited_at: string | null;
 };
-/**
- * D9830 part 2: the draft a version belongs to, as SQL. Recorded on the version (`family_uid`); a version with no parent
- * is its own family even when the Worker that wrote it did not record one. Anything else is NULL: not recorded.
+/*
+ * D9830 part 2: `family`, in every read below, is the draft a version belongs to. It is recorded on the version
+ * (`family_uid`); a version with no parent is its own family even when the Worker that wrote it did not record one.
+ * Anything else is NULL: not recorded. The expression is written out in each statement, so the SQL guards read it whole.
  */
-const FAMILY = `COALESCE(family_uid, CASE WHEN parent_uid IS NULL THEN uid END) AS family`;
 const json = (v: string) => { try { const x = JSON.parse(v); return Array.isArray(x) ? x : []; } catch { return []; } };
 
 export function draftView(r: Row) {
@@ -191,7 +191,7 @@ export async function insertDraft(env: Env, user: User, d: NewDraft): Promise<Dr
 
 async function rowOf(env: Env, user: User, uid: string): Promise<Row | null> {
   if (!/^[a-f0-9]{32}$/.test(uid)) return null;
-  return await env.DB.prepare(`SELECT uid, person_ref, intent, tone, length, refs_json, blocks_json, subject, body, parent_uid, instruction, model, prompt_tokens, completion_tokens, cost_micro_usd, created_at, edited_to, edited_subject, edited_body, edit_revision, edited_at, ${FAMILY} FROM mail_drafts WHERE uid = ? AND user_id = ?`).bind(uid, user.id).first<Row>();
+  return await env.DB.prepare(`SELECT uid, person_ref, intent, tone, length, refs_json, blocks_json, subject, body, parent_uid, instruction, model, prompt_tokens, completion_tokens, cost_micro_usd, created_at, edited_to, edited_subject, edited_body, edit_revision, edited_at, COALESCE(family_uid, CASE WHEN parent_uid IS NULL THEN uid END) AS family FROM mail_drafts WHERE uid = ? AND user_id = ?`).bind(uid, user.id).first<Row>();
 }
 
 export async function draftOf(env: Env, user: User, uid: string): Promise<DraftView | null> {
@@ -205,8 +205,8 @@ export const LIST_MAX = 100;
 /** The member's own drafts, newest first; `person` narrows to one recipient. `more` says older versions were left out. */
 export async function listDrafts(env: Env, user: User, person: string | null) {
   const rows = person
-    ? await env.DB.prepare(`SELECT uid, person_ref, intent, tone, length, refs_json, blocks_json, subject, body, parent_uid, instruction, model, prompt_tokens, completion_tokens, cost_micro_usd, created_at, edited_to, edited_subject, edited_body, edit_revision, edited_at, ${FAMILY} FROM mail_drafts WHERE user_id = ? AND person_ref = ? ORDER BY created_at DESC, id DESC LIMIT ${LIST_MAX + 1}`).bind(user.id, person).all<Row>()
-    : await env.DB.prepare(`SELECT uid, person_ref, intent, tone, length, refs_json, blocks_json, subject, body, parent_uid, instruction, model, prompt_tokens, completion_tokens, cost_micro_usd, created_at, edited_to, edited_subject, edited_body, edit_revision, edited_at, ${FAMILY} FROM mail_drafts WHERE user_id = ? ORDER BY created_at DESC, id DESC LIMIT ${LIST_MAX + 1}`).bind(user.id).all<Row>();
+    ? await env.DB.prepare(`SELECT uid, person_ref, intent, tone, length, refs_json, blocks_json, subject, body, parent_uid, instruction, model, prompt_tokens, completion_tokens, cost_micro_usd, created_at, edited_to, edited_subject, edited_body, edit_revision, edited_at, COALESCE(family_uid, CASE WHEN parent_uid IS NULL THEN uid END) AS family FROM mail_drafts WHERE user_id = ? AND person_ref = ? ORDER BY created_at DESC, id DESC LIMIT ?`).bind(user.id, person, LIST_MAX + 1).all<Row>()
+    : await env.DB.prepare(`SELECT uid, person_ref, intent, tone, length, refs_json, blocks_json, subject, body, parent_uid, instruction, model, prompt_tokens, completion_tokens, cost_micro_usd, created_at, edited_to, edited_subject, edited_body, edit_revision, edited_at, COALESCE(family_uid, CASE WHEN parent_uid IS NULL THEN uid END) AS family FROM mail_drafts WHERE user_id = ? ORDER BY created_at DESC, id DESC LIMIT ?`).bind(user.id, LIST_MAX + 1).all<Row>();
   const found = rows.results || [];
   return { drafts: found.slice(0, LIST_MAX).map(draftView), more: found.length > LIST_MAX };
 }
