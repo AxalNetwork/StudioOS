@@ -1,7 +1,7 @@
 /**
  * D9280 (#9280): the member's chat recordings in the open project, held for the Eadwyn chat. Read once per project
  * (`GET /founder/validate/sessions/conversations`), so a reload finds each card again; one started here is added
- * where the thread stood. A failed read is said by `failed`, never as no recordings.
+ * where the thread stood. A failed read is `state: 'unreadable'`, never an empty list.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { interviewSessionsApi } from '../../lib/api/interviewSessions.js';

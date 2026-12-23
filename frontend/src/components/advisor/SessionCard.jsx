@@ -237,7 +237,7 @@ function Ready({ session, who, api, onReceipt, onBuild }) {
         </ul>
       ) : null}
       {findings.length > shown.length ? <p className={SUB}>+ {findings.length - shown.length} more in the review</p> : null}
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="flex flex-wrap items-start gap-2">
         <Link to={`/validate/session/${id}`} className="inline-flex min-h-[44px] flex-1 items-center text-[12.5px] font-bold text-violet-700 underline dark:text-violet-300 md:min-h-0" data-testid="session-review">Open review ›</Link>
         <BuildMenu choices={buildChoices({ summary, findings })} onBuild={(c) => onBuild?.(c, session)} />
       </div>

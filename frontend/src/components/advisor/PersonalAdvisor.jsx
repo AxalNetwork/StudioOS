@@ -930,7 +930,11 @@ export default function PersonalAdvisor({ disablePersistedFullscreen = false, on
   const [recordStep, setRecordStep] = useState(null);
   const messageCount = useRef(0);
   messageCount.current = messages.length;
-  const thread = useMemo(() => threadWithCards(messages, recordings.cards), [messages, recordings.cards]);
+  const thread = useMemo(() => {
+    const rows = threadWithCards(messages, recordings.cards);
+    // A failed read is said, with Try again, and never drawn as a project with no recordings.
+    return recordings.state === 'unreadable' ? [...rows, { role: 'system', recordingsUnread: recordings.reload }] : rows;
+  }, [messages, recordings.cards, recordings.state, recordings.reload]);
   const startedRecording = useCallback((session) => {
     setRecordStep(null);
     // Started for another project than the one open (Choose project): its card waits in that project's chat.
@@ -1794,6 +1798,7 @@ function Bubble({ m, onCtaClick }) {
     );
   }
   if (m.recording) return <RecordingRow item={m.recording} />;
+  if (m.recordingsUnread) return <UnreadableNotice message="Unavailable: your recordings in this project could not be read. They are still saved." onRetry={m.recordingsUnread} testId="eadwyn-recordings-unreadable" />;
   if (m.findingReceipt) return <React.Suspense fallback={null}><LazyFindingReceipt receipt={m.findingReceipt} /></React.Suspense>;
   if (m.systemLine) return <p role="status" className="m-0 text-center text-[11.5px] text-gray-600 dark:text-gray-400" data-testid="eadwyn-system-line">{m.systemLine}</p>;
   if (isHistoryUnreadable(m)) return <UnreadableNotice message={m.content} onRetry={m.onRetry} testId="advisor-history-unreadable" />;
