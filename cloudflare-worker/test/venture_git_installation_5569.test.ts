@@ -149,7 +149,7 @@ test('D9023: a protected or malformed entry refuses the whole stored list, with 
   const { DB, register, store } = fixture(t);
   const uid = register();
   for (const bad of ['CODEOWNERS', 'docs/CODEOWNERS', '.github/workflows/', '.github/workflows/ci.yml', '.github/actions/x/',
-    '', '/', '/src/', '../src/', 'src/../docs/', 'src//', './src/', '.git/', 7, null, ['src/']]) {
+    '', '/', '/src/', '../src/', 'src/../lib/', 'src//', './src/', '.git/', 7, null, ['src/']]) {
     store(JSON.stringify(['src/', bad]));
     for (const flag of ['on', undefined]) {
       const result = await inspectVentureGitPublisher(DB, scope, uid, flag);
