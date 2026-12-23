@@ -34,7 +34,7 @@ starting ads.
 | `NewsletterTab.jsx` | D4495: the Newsletter tab's not-connected state only (Connect Beehiiv disabled, 'Not offered yet'; Opens, Clicks and Unsubscribes Not recorded); makes no request until the Beehiiv connector (#2407) exists. From Beehiiv, from the module read, is below it (D6106). |
 | `inboxModel.js` | D4494: recorded reply labels, local proposal text, Calendar link and existing mail confirmation/send boundary. |
 | `inbox.css` | D4494: DS8 thread columns, phone stacking and directional message bubbles using shared tokens. |
-| `ChannelsTab.jsx` | D4486: venture channel readings, existing Add/Edit forms and Ask, read-only connection cards, settings confirmation and existing tool doors, then `ChannelSources`. |
+| `ChannelsTab.jsx` | D4486, D10818: venture channel readings (results for this UTC month), existing Add/Edit forms and Ask, read-only connection cards, settings confirmation and existing tool doors, then `ChannelSources`. |
 | `channelsModel.js` | D4486: columns, category choices, independent state pills, UTC activity labels, safe settings actions and missing readings. |
 | `AdsTab.jsx` | D4490: budget planner, spend gaps, platform availability and creative drafts; mounted on the Ads tab by #4741, its own creatives Ask reusing #4488/#4512's quote/run/accept contract. |
 | `adsModel.js` | D4490: slider amounts, totals and monthly chart gaps. |
