@@ -4,6 +4,7 @@ import { api } from '../../../lib/api';
 import { deckGrantsApi } from '../../../lib/api/deckGrants';
 import { reportError } from '../../../lib/log';
 import { Lightbox } from '../../../ui';
+import { GROUP, HEAD, PHONE_TABLE, ROW, cell } from './phoneTable.js';
 import {
   DEALS_FAILED, DEFAULT_TICKS, GRANT_BUTTON, GRANT_TICKS, NO_DEAL, NO_GRANT, NO_INVESTOR, NO_VERSION, SECTION_LINE, SECTION_TITLE,
   grantBody, grantRows, grantedLine, investorOptions, liveGrantFor, refusalText, replaceLine, ventureDeals, versionOptions,
@@ -115,30 +116,30 @@ export default function DeckGrants({ projectId, versions, readOnly }) {
     } else {
       list = (
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[640px] border-collapse text-left text-[12.5px]" data-testid="deck-grants-table">
-            <thead>
-              <tr className="bg-axal-ground font-mono text-[9.5px] font-semibold uppercase tracking-[.07em] text-axal-muted dark:bg-gray-800 dark:text-gray-400">
-                <th className="px-4 py-2 font-semibold">Investor</th>
-                <th className="px-4 py-2 font-semibold">Firm</th>
-                <th className="px-4 py-2 font-semibold">Version</th>
-                <th className="px-4 py-2 font-semibold">Includes</th>
-                <th className="px-4 py-2 font-semibold">Granted</th>
-                <th className="px-4 py-2 font-semibold">Withdrawn</th>
-                <th className="px-4 py-2"><span className="sr-only">Actions</span></th>
+          <table {...PHONE_TABLE} className="w-full min-w-[640px] border-collapse text-left text-[12.5px]" data-testid="deck-grants-table">
+            <thead {...GROUP}>
+              <tr {...ROW} className="bg-axal-ground font-mono text-[9.5px] font-semibold uppercase tracking-[.07em] text-axal-muted dark:bg-gray-800 dark:text-gray-400">
+                <th {...HEAD} className="px-4 py-2 font-semibold">Investor</th>
+                <th {...HEAD} className="px-4 py-2 font-semibold">Firm</th>
+                <th {...HEAD} className="px-4 py-2 font-semibold">Version</th>
+                <th {...HEAD} className="px-4 py-2 font-semibold">Includes</th>
+                <th {...HEAD} className="px-4 py-2 font-semibold">Granted</th>
+                <th {...HEAD} className="px-4 py-2 font-semibold">Withdrawn</th>
+                <th {...HEAD} className="px-4 py-2"><span className="sr-only">Actions</span></th>
               </tr>
             </thead>
-            <tbody>
+            <tbody {...GROUP}>
               {grants.rows.map((g) => (
-                <tr key={g.uid} className="border-t border-axal-hairline dark:border-gray-700" data-testid={`deck-grant-${g.uid}`}>
-                  <td className={`px-4 py-2.5 font-semibold ${INK}`}>{g.name}</td>
-                  <td className="px-4 py-2.5 text-axal-muted dark:text-gray-400">{g.firm}</td>
-                  <td className={`px-4 py-2.5 font-mono ${INK}`}>{g.version}</td>
-                  <td className="px-4 py-2.5 text-[11.5px] text-axal-muted dark:text-gray-400">{g.ticks}</td>
-                  <td className="px-4 py-2.5 font-mono text-axal-muted dark:text-gray-400">{g.granted}</td>
-                  <td className="px-4 py-2.5 font-mono text-axal-muted dark:text-gray-400" data-testid={`deck-grant-withdrawn-${g.uid}`}>
+                <tr {...ROW} key={g.uid} className="border-t border-axal-hairline dark:border-gray-700" data-testid={`deck-grant-${g.uid}`}>
+                  <td {...cell()} className={`px-4 py-2.5 font-semibold ${INK}`}>{g.name}</td>
+                  <td {...cell('Firm')} className="px-4 py-2.5 text-axal-muted dark:text-gray-400">{g.firm}</td>
+                  <td {...cell('Version')} className={`px-4 py-2.5 font-mono ${INK}`}>{g.version}</td>
+                  <td {...cell('Includes')} className="px-4 py-2.5 text-[11.5px] text-axal-muted dark:text-gray-400">{g.ticks}</td>
+                  <td {...cell('Granted')} className="px-4 py-2.5 font-mono text-axal-muted dark:text-gray-400">{g.granted}</td>
+                  <td {...cell('Withdrawn')} className="px-4 py-2.5 font-mono text-axal-muted dark:text-gray-400" data-testid={`deck-grant-withdrawn-${g.uid}`}>
                     {g.live ? <span className={PILL_OK}>Live</span> : g.withdrawn}
                   </td>
-                  <td className="px-4 py-2.5 text-right">
+                  <td {...cell()} className="px-4 py-2.5 text-right">
                     {!readOnly && g.live ? (
                       <button type="button" className={DANGER_TEXT} onClick={() => setWithdraw({ row: g, busy: false, error: null })} data-testid={`deck-grant-withdraw-${g.uid}`}>Withdraw</button>
                     ) : null}
