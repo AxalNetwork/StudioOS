@@ -86,17 +86,19 @@ async function connection(t: TestContext, creds: Record<string, unknown>, provid
   db.prepare("INSERT INTO integrations(id, uid, user_id, provider_key, status, auth_type, credentials_enc, config_json) VALUES (1, 'conn-1', 1, ?, 'active', 'oauth2', ?, ?)").run(provider, enc, config);
   const row = { id: 1, uid: 'conn-1', user_id: 1, provider_key: provider, auth_type: 'oauth2', credentials_enc: enc, config_json: config } as any;
   const calls: string[] = [];
+  const callers = { expected: 2 };
   t.mock.method(globalThis, 'fetch', async (input: any, init?: RequestInit) => {
     const url = new URL(String(input?.url ?? input));
     calls.push(`${init?.method ?? 'GET'} ${url.host}${url.pathname}`);
-    await new Promise((r) => setTimeout(r, 20));
+    // The provider answers only once every caller has asked for a lease, so the calls do overlap. Bounded, not timed.
+    for (let turn = 0; turn < 5_000 && gov.calls.filter((c) => c.endsWith('/cron-lease/take')).length < callers.expected; turn += 1) await new Promise((r) => setImmediate(r));
     if (url.pathname === '/oauth/token') return Response.json({ access_token: 'new-access', refresh_token: 'new-refresh', token_type: 'Bearer', expires_in: 3600 });
     if (url.pathname.endsWith('/connect')) return Response.json({ connectId: '77' }, { status: 201 });
     if (url.pathname.endsWith('/connect/77/hmac')) return Response.json({});
     assert.equal(url.pathname, '/webhook_subscriptions');
     return Response.json({ resource: { uri: 'https://api.calendly.com/webhook_subscriptions/fixture', signing_key: 'fixture-signing-key' } }, { status: 201 });
   });
-  return { db, gov, here, there, row, calls, stored: () => db.prepare('SELECT credentials_enc, webhook_secret_enc, config_json FROM integrations').get() as any };
+  return { db, gov, here, there, row, calls, callers, stored: () => db.prepare('SELECT credentials_enc, webhook_secret_enc, config_json FROM integrations').get() as any };
 }
 
 test('two places reading one expired Calendly token make one token call', async (t) => {
@@ -131,6 +133,7 @@ test('two callbacks for one DocuSign connection create one Connect configuration
 test('DocuSign setup still runs when the lease cannot be asked for', async (t) => {
   const f = await connection(t, ...DOCUSIGN);
   const AI_GOVERNOR = { idFromName: (n: string) => n, get: () => ({ fetch: async () => { throw new Error('unavailable'); } }) };
+  f.callers.expected = 0;
   await postConnect({ env: { ...f.here, AI_GOVERNOR } } as any, {} as any, f.row);
   assert.equal(JSON.parse(f.stored().config_json).connect_id, '77');
 });
