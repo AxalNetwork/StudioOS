@@ -205,7 +205,12 @@ test('a failed progress read never marks setup complete', () => {
 });
 
 test('a saved time is read as UTC, and an unreadable one is not a date', () => {
-  assert.equal(savedAtWords('2026-12-01 09:00:00'), savedAtWords('2026-12-01T09:00:00Z'));
+  const tz = process.env.TZ;
+  try {
+    // Off UTC, a stored stamp read as local time would be five hours out.
+    process.env.TZ = 'America/New_York';
+    assert.equal(savedAtWords('2026-12-01 09:00:00'), savedAtWords('2026-12-01T09:00:00Z'));
+  } finally { if (tz === undefined) delete process.env.TZ; else process.env.TZ = tz; }
   assert.equal(savedAtWords(null), 'an earlier visit');
   assert.equal(savedAtWords('soon'), 'an earlier visit');
 });
