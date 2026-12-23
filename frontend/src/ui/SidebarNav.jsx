@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { useFormationRow } from '../pages/partner/formation/useFormationRow';
 import { Link, NavLink, useLocation } from 'react-router-dom';
 import { ChevronDown, ChevronLeft, ChevronRight, Lock as LockIcon, Search, Settings as SettingsIcon, X } from 'lucide-react';
 import { openPaywall } from '../components/PaywallModal';
@@ -35,8 +36,10 @@ import { ventureQuery } from '../pages/cycles/operatingSystemsModel.js';
  * global Vectorize-backed /search.
  */
 
-export default function SidebarNav({ groups, role, onNavigate, user, collapsed, onCollapse, onClose }) {
+export default function SidebarNav({ groups: roleGroups, role, onNavigate, user, collapsed, onCollapse, onClose }) {
   const navLocation = useLocation();
+  // D6712 (#6712): "Formation" for the staff of a formation partner firm, and nobody else.
+  const groups = useFormationRow(roleGroups, user);
   // D1497 (#3727, TM1e–TM1i): the bottom block follows the scope in view.
   // D1413 (#3696, PF5/PF6): with no page publishing one, a project picked in the switcher decides it.
   const { company: activeCompany } = useActiveCompany();

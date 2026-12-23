@@ -110,6 +110,9 @@ export default defineConfig({
           // statically either way. Keeping it separate holds the entry chunk
           // under its 710 KiB budget with what a first visit fetches unchanged.
           if (/[\\/]src[\\/]lib[\\/]sitePricing\.js$/.test(id)) return 'sitePricing';
+          // D6712 (#6712): the same folding. A new lazy route changed which chunks share the portfolio
+          // adapter, and it moved into the entry, which imports it statically through CompanySwitcher either way.
+          if (/[\\/]src[\\/].*[\\/]portfolioAdapter\.js$/.test(id)) return 'portfolioAdapter';
           return undefined;
         },
       },
