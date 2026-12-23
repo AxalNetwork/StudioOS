@@ -57,7 +57,9 @@ function d1(db) {
       first: async () => statement.get(...args) ?? null,
     });
     return bound();
-  } } };
+  },
+  // D10427: production's batch, one answer per statement in order. This file only reads through it.
+  batch: async (list) => { const out = []; for (const s of list) out.push(await s.all()); return out; } } };
 }
 const query = (params = {}) => parseCompanyQuery((key) => params[key]);
 const counts = (rows, key) => rows.reduce((out, r) => { out[r[key]] = (out[r[key]] ?? 0) + 1; return out; }, {});
