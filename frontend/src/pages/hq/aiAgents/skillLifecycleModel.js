@@ -131,9 +131,17 @@ export function diffRows(diff) {
 /** The versions a diff can compare: every published version and the draft. */
 export const diffChoices = (versions = []) => [...versions.map((v) => `v${v.version}`), 'draft'];
 
-/** The evaluation summary as a line. Nothing run reads "Not recorded", never "0 of 0". */
+/**
+ * The evaluation summary as a line. Nothing run reads "Not recorded", never "0 of 0".
+ *
+ * D4537 part 3: "below the bar" is said only when every required run has a result. With a run missing the bar is not
+ * decided: the line counts what passed and what is not evaluated, and none evaluated is not a failure either.
+ */
 export function evalLine(evals) {
   if (!evals || !Number.isFinite(evals.total) || evals.total === 0) return NOT_RECORDED;
+  const missing = Number.isFinite(evals.not_evaluated) ? evals.not_evaluated : 0;
+  if (missing >= evals.total) return `Not evaluated: none of the ${evals.total} required runs has a result`;
+  if (missing > 0) return `Partly evaluated: ${evals.pass} of ${evals.total} passed, ${missing} not evaluated yet`;
   return `${evals.pass} of ${evals.total} passed${evals.meets_bar ? ', at or above the bar' : ', below the bar'}`;
 }
 
