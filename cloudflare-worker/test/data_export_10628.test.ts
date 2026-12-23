@@ -225,6 +225,7 @@ test('an Investor-level advisor: withheld holders are counted and nothing in any
   const p = await preview(f, ADVISOR);
   assert.equal(p.status, 200, p.text);
   assert.equal(p.body.withheld.count, 1);
+  assert.match(JSON.stringify(p.body), /One row per holder\. Which class each issuance was/, 'and what adding up loses is said before the download');
   assert.equal(factOf(p.body.counts, 'Holders'), '4');
   const d = await download(f, ADVISOR, p.body.preview);
   const old = await call(f, ADVISOR, `${CAP}/export.csv`);

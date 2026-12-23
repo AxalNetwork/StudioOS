@@ -117,6 +117,7 @@ export async function capTableExport(
   }
   if (!withEmail) omissions.push({ kind: 'withheld', title: 'Email column withheld', text: 'You can view but not edit, so there is no column for holders\' emails.' });
   omissions.push(
+    { kind: 'absent', title: 'Added up per holder', text: 'One row per holder. Which class each issuance was, its date and price, and any vesting are in the record and not in this file.' },
     { kind: 'absent', title: 'Not in this file', text: 'SAFEs and notes, saved scenarios (their own export), documents and history.' },
     { kind: 'changed', title: 'Changed on the way out', text: 'Text that starts with = + - @ (not a plain number) gets a leading apostrophe, so a spreadsheet never runs it.' },
   );
