@@ -7,6 +7,7 @@
  */
 import test, { afterEach } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import funds from '../src/routes/funds.ts';
 import {
   ALL_HELD, END, EUR, EUR_FUND, FUND, GOLDEN, GP, LP_A, LP_B, LP_EUR, LP_ROW_A, LP_ROW_B, LP_ROW_EUR, OTHER_FUND, OTHER_GP, PERIOD, POS, PREPARER,
@@ -436,6 +437,19 @@ test('the live issue path refuses a rehearsal fund and is unchanged for any othe
   assert.equal((await w.request('/21/rehearsal', PREPARER, 'POST', { currency: 'USD', reason: 'Invented synthetic records' })).body.error, 'live_fund');
   const gp = await w.request(`/${FUND}/rehearsal`, GP, 'POST', { currency: 'USD', reason: 'Invented synthetic records' });
   assert.deepEqual([gp.status, gp.body.error], [403, 'admin_required']);
+});
+
+test('the recovery file puts both issue guards back exactly as the migration wrote them, and may run twice', async () => {
+  const w = await prepare(world());
+  const guards = () => w.db.prepare("SELECT name, sql FROM sqlite_master WHERE type = 'trigger' AND tbl_name = 'fund_report_periods' ORDER BY name").all().map((r: any) => [r.name, r.sql]);
+  const before = guards();
+  const names = ['fund_report_periods_rehearsal_issue_insert', 'fund_report_periods_rehearsal_issue_update'];
+  for (const n of names) assert.ok(before.some(([name]: any) => name === n), n);
+  const fix = readFileSync(new URL('../sql/forward-fixes/202612221343_10653_fund_close_rehearsal.fix.sql', import.meta.url), 'utf8');
+  for (const n of names) w.db.exec(`DROP TRIGGER ${n}`);
+  w.db.exec(fix); w.db.exec(fix);
+  assert.deepEqual(guards(), before);
+  assert.throws(() => w.db.exec(`UPDATE fund_report_periods SET status = 'issued' WHERE id = ${PERIOD}`), /fund_close_rehearsal/);
 });
 
 const undo = (w: World, id: number, who = PREPARER, reason: unknown = 'Marked the wrong fund') => w.request(`/${id}/rehearsal/undo`, who, 'POST', { reason });

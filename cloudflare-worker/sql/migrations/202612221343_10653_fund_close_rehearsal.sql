@@ -4,6 +4,8 @@
 -- row, or whose mark was undone, so live fund reporting is unchanged. Every table is append-only except
 -- `fund_period_closes`, whose status moves closed -> issued and whose approval
 -- is filled once, and `fund_close_rehearsals`, whose mark can be undone once.
+--
+-- forward-fix: cloudflare-worker/sql/forward-fixes/202612221343_10653_fund_close_rehearsal.fix.sql
 
 -- A fund whose records are synthetic. Its presence is the only thing that lets
 -- the close flow read, close or issue. `main_fund_id` is the fund whose
