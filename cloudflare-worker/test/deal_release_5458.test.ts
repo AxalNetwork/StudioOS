@@ -245,6 +245,27 @@ test('AC2 · a batch that commits and then times out is answered from the ledger
   } finally { db.close(); }
 });
 
+test('AC2 · when the ledger cannot be read after the batch, the answer says the outcome is unknown, and the same key finds it', async () => {
+  for (const commits of [true, false]) {
+    const db = freshDb();
+    try {
+      const uid = await preparation(db);
+      await submit(db, uid); await approve(db, uid);
+      const base = env(db).DB; let ran = false;
+      const lost = { DB: { ...base,
+        prepare: (sql: string) => { if (ran && /FROM deal_release_operations/.test(sql)) throw new Error('D1_ERROR: network connection lost'); return base.prepare(sql); },
+        batch: async (s: any[]) => { ran = true; if (!commits) throw new Error('network timeout'); return base.batch(s); } } };
+      const k = key('pub'); const rev = working(db, uid);
+      const out: any = await publish(db, uid, SUPER, { key: k, envExtra: lost });
+      assert.deepEqual([out.ok, out.status, out.code], [false, 503, 'action_outcome_unknown'], JSON.stringify(out));
+      assert.equal(count(db, 'SELECT COUNT(*) AS n FROM deal_preparation_releases'), commits ? 1 : 0);
+      const again: any = await publish(db, uid, SUPER, { key: k, revision_uid: rev });
+      assert.deepEqual([again.ok, again.replayed], [true, commits], JSON.stringify(again));
+      assert.equal(count(db, 'SELECT COUNT(*) AS n FROM deal_preparation_releases'), 1);
+    } finally { db.close(); }
+  }
+});
+
 test('AC2 · a replayed notice press and a second dispatch deliver once, with the provider\'s answer as the evidence', async () => {
   const db = freshDb();
   try {

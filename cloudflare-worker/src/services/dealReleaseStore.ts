@@ -157,7 +157,9 @@ async function commit(env: Env, stmts: any[], actorId: number, action: ReleaseAc
   ifMissing: () => Promise<Refusal>) {
   let failed = false;
   try { await env.DB.batch(stmts); } catch (err) { failed = true; console.warn('[deal-release] batch failed', { action, code: 'batch_failed' }); }
-  const op = await readOperation(env, actorId, action, uid, key);
+  let op: Awaited<ReturnType<typeof readOperation>>;
+  // The batch may have committed; without the ledger nobody can say. The same key finds out.
+  try { op = await readOperation(env, actorId, action, uid, key); } catch { return refuse(503, 'action_outcome_unknown'); }
   if (op) {
     if (op.payload_sha256 !== digest) return refuse(409, 'operation_key_reused');
     return { ok: true as const, replayed: false, ...JSON.parse(op.outcome_json) };
