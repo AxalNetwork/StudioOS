@@ -70,7 +70,6 @@ test('a press calls HQ once; a second press inside five minutes is refused with 
   const held: unknown[] = [];
   const report = env.HQ.reportUsage;
   env.HQ.reportUsage = async (...a: [string, string, string]) => { held.push(db.prepare('SELECT claim_key FROM send_window_claims').get()); return report(...a); };
-  const before = Date.now();
   const first = await quietly(() => press(env));
   assert.equal(first.status, 200, JSON.stringify(first.body));
   assert.equal(first.body.called, true);
@@ -83,8 +82,9 @@ test('a press calls HQ once; a second press inside five minutes is refused with 
   assert.equal(second.status, 429);
   assert.equal(second.body.error, 'send_now_refused');
   assert.equal(second.body.called, false);
-  const wait = Date.parse(second.body.retry_after) - before;
-  assert.ok(wait >= 300_000 && wait < 330_000, `it says when to try again: ${second.body.retry_after}`);
+  // `send_window_claim_10558.test.ts` holds the length to 300 seconds, on a fixed clock.
+  const { until_ms } = db.prepare('SELECT until_ms FROM send_window_claims').get() as any;
+  assert.equal(second.body.retry_after, new Date(until_ms).toISOString(), 'it says when to try again');
   assert.equal(hqCalls(log), 2, 'the second press did not call HQ');
 });
 
