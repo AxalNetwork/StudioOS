@@ -1,0 +1,1647 @@
+{
+ "version": 1,
+ "decision": "D10612",
+ "main_revision": "74254e28",
+ "read_on": "2026-12-22",
+ "evidence_states": {
+  "declared": "read in the source or wrangler.toml",
+  "exercised_locally": "a named test runs it on synthetic data",
+  "verified_in_preview": "seen on a named preview build",
+  "verified_in_production": "seen on a named production build"
+ },
+ "evidence_note": "No row is verified in preview or production. This matrix was written from source and local tests only.",
+ "hosts": [
+  {
+   "host": "axal.vc",
+   "worker": "studioos",
+   "serves": "the built frontend from ASSETS, and /api/*, /mcp and the server-rendered paths from the Worker",
+   "note": "apex; whole-host custom domain"
+  },
+  {
+   "host": "app.axal.vc",
+   "worker": "studioos",
+   "serves": "the built frontend from ASSETS, and /api/*, /mcp and the server-rendered paths from the Worker",
+   "note": "same Worker, same build"
+  }
+ ],
+ "bindings": [
+  {
+   "kind": "d1",
+   "name": "DB",
+   "used": true,
+   "role": "authoritative",
+   "scope": "every query names its own owner: user, company, project, fund or branch",
+   "resource": "studioos-db"
+  },
+  {
+   "kind": "kv",
+   "name": "TOKENS",
+   "used": true,
+   "role": "derived",
+   "scope": "the key names the member, scope or list it is about"
+  },
+  {
+   "kind": "kv",
+   "name": "RATE_LIMITS",
+   "used": true,
+   "role": "coordination",
+   "scope": "the key names the caller, record or job it is about"
+  },
+  {
+   "kind": "kv",
+   "name": "OAUTH_KV",
+   "used": true,
+   "role": "session",
+   "scope": "the grant names one member, one client and the companies they ticked"
+  },
+  {
+   "kind": "r2",
+   "name": "FILES",
+   "used": true,
+   "role": "authoritative bytes",
+   "scope": "no public address; a key is reached through its D1 row, and served by the Worker after that row's check",
+   "resource": "studioos-files"
+  },
+  {
+   "kind": "r2",
+   "name": "PUBLICATIONS",
+   "used": true,
+   "role": "authoritative bytes",
+   "scope": "published reports; reached through their D1 row",
+   "resource": "studioos-publications"
+  },
+  {
+   "kind": "r2",
+   "name": "BACKUPS",
+   "used": true,
+   "role": "recovery copy",
+   "scope": "operators only; no route serves an object",
+   "resource": "studioos-backups"
+  },
+  {
+   "kind": "r2",
+   "name": "COMPANY_LOGOS",
+   "used": true,
+   "role": "authoritative bytes",
+   "scope": "one company's prefix; replaceable",
+   "resource": "studioos-company-logos"
+  },
+  {
+   "kind": "vectorize",
+   "name": "VECTORIZE",
+   "used": true,
+   "role": "derived",
+   "scope": "directory entries are shared; a research document is in its owner's namespace and re-checked against the owner id",
+   "resource": "axal-search"
+  },
+  {
+   "kind": "vectorize",
+   "name": "DECK_QUOTES",
+   "used": true,
+   "role": "derived",
+   "scope": "filtered to one venture, then every hit is re-read from D1",
+   "resource": "axal-deck-quotes"
+  },
+  {
+   "kind": "queue",
+   "name": "JOB_QUEUE",
+   "used": true,
+   "role": "deferred work",
+   "scope": "a message carries ids and its own idempotency key",
+   "resource": "studioos-job-queue"
+  },
+  {
+   "kind": "queue",
+   "name": "AGENT_QUEUE",
+   "used": true,
+   "role": "deferred work",
+   "scope": "a message carries one run uid",
+   "resource": "studioos-agent-queue"
+  },
+  {
+   "kind": "workflow",
+   "name": "AGENT_TASK",
+   "used": true,
+   "role": "replayable steps",
+   "scope": "one instance per agent run; the instance id is the run uid",
+   "resource": "studioos-agent-task"
+  },
+  {
+   "kind": "durable_object",
+   "name": "MEETING_BOT_CONTAINER",
+   "used": true,
+   "role": "coordination",
+   "scope": "one per meeting-bot run"
+  },
+  {
+   "kind": "durable_object",
+   "name": "PIPELINE_ROOM",
+   "used": true,
+   "role": "coordination",
+   "scope": "one per deal, plus one shared overview room"
+  },
+  {
+   "kind": "durable_object",
+   "name": "ONBOARDING_CHAT",
+   "used": true,
+   "role": "coordination",
+   "scope": "one per member"
+  },
+  {
+   "kind": "durable_object",
+   "name": "MEETING_BOT_RUN",
+   "used": true,
+   "role": "coordination",
+   "scope": "one per meeting-bot run"
+  },
+  {
+   "kind": "durable_object",
+   "name": "DECK_PRESENCE",
+   "used": true,
+   "role": "coordination",
+   "scope": "one per venture's deck"
+  },
+  {
+   "kind": "durable_object",
+   "name": "DECK_GEN_ROOM",
+   "used": true,
+   "role": "coordination",
+   "scope": "one per deck"
+  },
+  {
+   "kind": "durable_object",
+   "name": "AI_GOVERNOR",
+   "used": true,
+   "role": "coordination",
+   "scope": "one per account, gateway, rate limit or lease"
+  },
+  {
+   "kind": "durable_object",
+   "name": "DECK_REMOTE",
+   "used": true,
+   "role": "coordination",
+   "scope": "one per deck, one per pairing code"
+  },
+  {
+   "kind": "durable_object",
+   "name": "AGENT_SCOPE",
+   "used": true,
+   "role": "coordination",
+   "scope": "one per company or team an agent works for"
+  },
+  {
+   "kind": "durable_object",
+   "name": "AGENT_SCOPE_SDK",
+   "used": true,
+   "role": "coordination",
+   "scope": "one per company or team an agent works for"
+  },
+  {
+   "kind": "durable_object",
+   "name": "WORK_GRAPH_LEASE",
+   "used": true,
+   "role": "coordination",
+   "scope": "one per tenant, company and asset"
+  },
+  {
+   "kind": "durable_object",
+   "name": "WORKSPACE_ADMISSION",
+   "used": true,
+   "role": "coordination",
+   "scope": "one for every tenant that shares a provider quota"
+  },
+  {
+   "kind": "ai",
+   "name": "AI",
+   "used": true,
+   "role": "model calls",
+   "scope": "the member and the surface that pressed; charged to that member's token ledger"
+  },
+  {
+   "kind": "analytics",
+   "name": "ANALYTICS",
+   "used": true,
+   "role": "measurement",
+   "scope": "route, method, role, status, tier and branch; no record ids",
+   "resource": "studioos_metrics"
+  },
+  {
+   "kind": "browser",
+   "name": "BROWSER",
+   "used": true,
+   "role": "rendering",
+   "scope": "one page per call; nothing is kept in the browser"
+  },
+  {
+   "kind": "images",
+   "name": "IMAGES",
+   "used": true,
+   "role": "transformation",
+   "scope": "one deck image per call; the result goes to FILES"
+  },
+  {
+   "kind": "stream",
+   "name": "STREAM",
+   "used": true,
+   "role": "authoritative bytes",
+   "scope": "Learning videos; the lesson row says who may play one"
+  },
+  {
+   "kind": "assets",
+   "name": "ASSETS",
+   "used": true,
+   "role": "public files",
+   "scope": "the built frontend; no member data"
+  },
+  {
+   "kind": "version",
+   "name": "CF_VERSION_METADATA",
+   "used": true,
+   "role": "build identity",
+   "scope": "this Worker's version id and tag"
+  }
+ ],
+ "not_bound": [
+  {
+   "kind": "kv",
+   "name": "AI_SPEND",
+   "file": "services/aiRouter.ts",
+   "role": "A dedicated namespace for spend counters. Not bound, so the counters are written to TOKENS."
+  },
+  {
+   "kind": "vectorize",
+   "name": "DATAROOM_INDEX",
+   "file": "services/dataRoomSearch.ts",
+   "role": "Search inside a data room. Not bound, so every call answers \"not switched on yet\" and nothing is written."
+  }
+ ],
+ "checks": {
+  "current_authority": [
+   "Who may read or change a venture, a deal, a fund or a case: always the D1 row, on the request itself.",
+   "Consent to record, process or quote an interview.",
+   "A data-room grant, its end date and its NDA, when a link is made.",
+   "An AI hold: taken in D1 before the call.",
+   "An agent's admission, and an assistant's access to a venture on every tool call."
+  ],
+  "may_lag": [
+   "Search results (up to an hour).",
+   "A member's dashboard (60 seconds) and public counts (5 minutes).",
+   "Market data, the price catalogue and feature flags.",
+   "Request counts and spend estimates in KV; the ledger in D1 is the charge."
+  ],
+  "pinned": [
+   "A market-sizing version.",
+   "A shared readiness snapshot.",
+   "A sent investor report and its figures.",
+   "A diligence report version.",
+   "A signed envelope."
+  ],
+  "never": [
+   "KV, a search hit or a model's answer grants access to nothing."
+  ]
+ },
+ "copies": [
+  {
+   "id": "kv-page-cache",
+   "store": "TOKENS",
+   "keys": [
+    "cache:public-stats",
+    "cache:dash:<user>:<company>",
+    "the radar key of the member ids and taxonomy version"
+   ],
+   "holds": "a computed page: public counts, one member's dashboard, a skills radar",
+   "data_class": "personal (dashboard, radar) or public (counts)",
+   "purpose": "answer a repeated read quickly",
+   "scope": "the dashboard key names the member and company; the radar key names the members it draws",
+   "retention": "60 seconds (dashboard), 5 minutes (counts, radar)",
+   "region_review": "not reviewed",
+   "removal_owner": "expires by itself; Platform operations",
+   "grants_access": false,
+   "can_lag": "up to its lifetime",
+   "writers": [
+    "routes/public.ts",
+    "routes/dashboard.ts",
+    "routes/radar.ts"
+   ]
+  },
+  {
+   "id": "kv-ai-answer-cache",
+   "store": "TOKENS",
+   "keys": [
+    "a hash of the task, model and prompt"
+   ],
+   "holds": "a model's answer, its embedding or its ranking",
+   "data_class": "the class of the prompt it answered",
+   "purpose": "avoid paying twice for the same prompt",
+   "scope": "content-addressed: only an identical prompt finds it; the key does not name a member",
+   "retention": "the task's own cache time; most tasks have none",
+   "region_review": "not reviewed",
+   "removal_owner": "expires by itself; Platform operations",
+   "grants_access": false,
+   "can_lag": "up to its lifetime",
+   "writers": [
+    "services/aiRouter.ts"
+   ]
+  },
+  {
+   "id": "kv-ai-spend",
+   "store": "TOKENS",
+   "keys": [
+    "ai_spend:<scope>:<day or month>",
+    "the monthly stop"
+   ],
+   "holds": "a running spend estimate",
+   "data_class": "billing (derived)",
+   "purpose": "stop before a daily or monthly cap",
+   "scope": "the member or the platform",
+   "retention": "the day or month, plus a margin",
+   "region_review": "not reviewed",
+   "removal_owner": "expires by itself; Platform operations",
+   "grants_access": false,
+   "can_lag": "concurrent writes can lose an update; the D1 token ledger is the charge",
+   "writers": [
+    "services/aiRouter.ts"
+   ]
+  },
+  {
+   "id": "kv-advisor-guard",
+   "store": "TOKENS",
+   "keys": [
+    "advisor:tool:<user>:<hour>",
+    "advisor:tools_seen:<user>:<conversation>",
+    "advisor:ewc:<user>:<day>"
+   ],
+   "holds": "counts, and the names of tools already used in a conversation",
+   "data_class": "activity",
+   "purpose": "limit one member's tool calls",
+   "scope": "the member, and one conversation",
+   "retention": "about 1 hour, 6 hours and 25 hours",
+   "region_review": "not reviewed",
+   "removal_owner": "expires by itself; Platform operations",
+   "grants_access": false,
+   "can_lag": "best effort",
+   "writers": [
+    "services/advisor/guardrails.ts"
+   ]
+  },
+  {
+   "id": "kv-switches",
+   "store": "TOKENS",
+   "keys": [
+    "operator_switch:<key>",
+    "feature_flags:v1"
+   ],
+   "holds": "which operator switch is thrown; the feature-flag rows",
+   "data_class": "operational",
+   "purpose": "stop a feature even when D1 is down; avoid reading flags on every request",
+   "scope": "the whole deployment",
+   "retention": "a thrown switch stays until released; flags 60 seconds",
+   "region_review": "not reviewed",
+   "removal_owner": "release clears the switch after D1 records it; Super Admin",
+   "grants_access": false,
+   "can_lag": "about a minute between locations; a copied switch can only stop work, never allow it",
+   "writers": [
+    "services/emergencySwitches.ts",
+    "services/featureFlags.ts"
+   ]
+  },
+  {
+   "id": "kv-signed-download",
+   "store": "TOKENS",
+   "keys": [
+    "r2dl:<token id>"
+   ],
+   "holds": "one unused download link",
+   "data_class": "personal (which link was minted)",
+   "purpose": "make a signed link work once",
+   "scope": "the token names one object key and one audience",
+   "retention": "the link's life, at most 5 minutes",
+   "region_review": "not reviewed",
+   "removal_owner": "consumed on use, else expires; Security",
+   "grants_access": true,
+   "rechecked_against": "the signature and expiry in the token itself; the route that mints it checks the file's D1 row first, so a grant revoked after minting still opens for up to 5 minutes",
+   "writers": [
+    "services/signedDownload.ts"
+   ]
+  },
+  {
+   "id": "kv-lists",
+   "store": "TOKENS",
+   "keys": [
+    "sanctions:list:v1:<list>"
+   ],
+   "holds": "public sanctions lists",
+   "data_class": "public",
+   "purpose": "screen without fetching a list each time",
+   "scope": "shared",
+   "retention": "24 hours",
+   "region_review": "not reviewed",
+   "removal_owner": "expires by itself; Compliance",
+   "grants_access": false,
+   "can_lag": "up to a day behind the publisher",
+   "writers": [
+    "services/sanctions.ts"
+   ]
+  },
+  {
+   "id": "kv-ip-limit",
+   "store": "TOKENS",
+   "keys": [
+    "jobapply:<ip>"
+   ],
+   "holds": "a count",
+   "data_class": "personal (IP address)",
+   "purpose": "limit public job applications",
+   "scope": "one address",
+   "retention": "1 hour",
+   "region_review": "not reviewed",
+   "removal_owner": "expires by itself; Security",
+   "grants_access": false,
+   "writers": [
+    "routes/jobs_public.ts"
+   ]
+  },
+  {
+   "id": "kv-x-state",
+   "store": "TOKENS",
+   "keys": [
+    "xstate:<state>"
+   ],
+   "holds": "an OAuth handshake",
+   "data_class": "secret (short-lived)",
+   "purpose": "finish connecting an X account",
+   "scope": "one admin's handshake",
+   "retention": "10 minutes",
+   "region_review": "not reviewed",
+   "removal_owner": "deleted on return, else expires; Security",
+   "grants_access": true,
+   "rechecked_against": "the callback reads the state once and deletes it; the connecting admin is checked by the route",
+   "writers": [
+    "routes/admin_x.ts"
+   ]
+  },
+  {
+   "id": "kv-request-limits",
+   "store": "RATE_LIMITS",
+   "keys": [
+    "last_active:<user>",
+    "<limit>:<ip or user>:<window>",
+    "invites:daily:<user>:<day>",
+    "namecheck:rl:<user>:<window>",
+    "ws:upgrade:<user>:<window>",
+    "cfetch:<user>:<minute>",
+    "ai:budget:<minute>",
+    "X quota per account and day"
+   ],
+   "holds": "counts and a last-seen mark",
+   "data_class": "personal (IP address, member id)",
+   "purpose": "limit requests",
+   "scope": "one address or one member",
+   "retention": "the window, at most 36 hours",
+   "region_review": "not reviewed",
+   "removal_owner": "expires by itself; Security",
+   "grants_access": false,
+   "can_lag": "concurrent writes can lose a count; where the governor is bound it counts instead",
+   "writers": [
+    "middleware/rateLimit.ts",
+    "middleware/lastActive.ts",
+    "routes/auth.ts",
+    "routes/auth_recover.ts",
+    "routes/auth_sms.ts",
+    "routes/email.ts",
+    "routes/legal.ts",
+    "routes/realtime.ts",
+    "routes/admin_x.ts",
+    "services/webFetch.ts",
+    "queue-consumer.ts",
+    "mcp/oauth.ts",
+    "mcp/grants.ts",
+    "services/programUsage.ts",
+    "services/usageReport.ts",
+    "routes/licence.ts",
+    "routes/vercel_webhook.ts"
+   ]
+  },
+  {
+   "id": "kv-sign-in-session",
+   "store": "RATE_LIMITS",
+   "keys": [
+    "sms-enroll:<user>:<session>",
+    "sms-login:<session>",
+    "recover-sms-session:<session>",
+    "the used mail-link mark"
+   ],
+   "holds": "a phone number and country while a code is checked; a used-link mark",
+   "data_class": "personal (phone number)",
+   "purpose": "finish a sign-in or recovery",
+   "scope": "one member and one attempt",
+   "retention": "10 minutes",
+   "region_review": "not reviewed",
+   "removal_owner": "expires by itself; Security",
+   "grants_access": true,
+   "rechecked_against": "the code is verified by the identity provider and the account is read from D1",
+   "writers": [
+    "routes/auth_sms.ts",
+    "routes/auth_recover.ts",
+    "middleware/mailLink.ts"
+   ]
+  },
+  {
+   "id": "kv-connect-state",
+   "store": "RATE_LIMITS",
+   "keys": [
+    "linkedin:state:<nonce>",
+    "event-syndication:state:<nonce>"
+   ],
+   "holds": "who started an OAuth handshake",
+   "data_class": "personal (member id)",
+   "purpose": "finish connecting an account",
+   "scope": "one member's handshake",
+   "retention": "10 minutes",
+   "region_review": "not reviewed",
+   "removal_owner": "expires by itself; Integrations",
+   "grants_access": true,
+   "rechecked_against": "the state is matched to the member who started it",
+   "writers": [
+    "routes/linkedin.ts",
+    "routes/admin_event_syndication.ts"
+   ]
+  },
+  {
+   "id": "kv-connector-leases",
+   "store": "RATE_LIMITS",
+   "keys": [
+    "<provider>:refresh:<uid>",
+    "calendly:wh_provision:<uid>",
+    "docusign:webhook:<uid>:<hash>",
+    "connector-sync:<uid>",
+    "the sync cursor and the Notion stop time"
+   ],
+   "holds": "who holds a refresh, delivery marks, sync progress and cursors",
+   "data_class": "operational",
+   "purpose": "one refresh at a time; take a webhook once",
+   "scope": "one connection",
+   "retention": "60 seconds to 1 day",
+   "region_review": "not reviewed",
+   "removal_owner": "expires by itself; Integrations",
+   "grants_access": false,
+   "can_lag": "two locations can both take a lease; each writer is safe to repeat",
+   "writers": [
+    "integrations/refreshLease.ts",
+    "integrations/providers/calendly.ts",
+    "integrations/providers/docusign.ts",
+    "integrations/providers/github.ts",
+    "services/notion/sync.ts"
+   ]
+  },
+  {
+   "id": "kv-market-cache",
+   "store": "RATE_LIMITS",
+   "keys": [
+    "cache:mi:<query>",
+    "cache:<symbol>",
+    "signals:src:<source>",
+    "signals engine results",
+    "cache:catalog:live",
+    "config:stripe:pk",
+    "namecheck:<jurisdiction>:<hash>",
+    "gcip-recaptcha-site-key"
+   ],
+   "holds": "public market data, the price catalogue, a name check under a hash, two public keys",
+   "data_class": "public",
+   "purpose": "avoid fetching the same public answer",
+   "scope": "shared; a name check is found only by its hash",
+   "retention": "1 minute to 24 hours; the publishable key stays",
+   "region_review": "not reviewed",
+   "removal_owner": "expires by itself; Platform operations",
+   "grants_access": false,
+   "can_lag": "up to its lifetime",
+   "writers": [
+    "services/market_intel/cache.ts",
+    "services/market-data.ts",
+    "services/signals/sources.ts",
+    "services/signals/engine.ts",
+    "services/catalog.ts",
+    "services/nameCheck.ts",
+    "services/gcip.ts"
+   ]
+  },
+  {
+   "id": "kv-agent-control",
+   "store": "RATE_LIMITS",
+   "keys": [
+    "agents:halt",
+    "agents:told:<agent>:<reason>:<day>",
+    "agents:sweep:ready-cursor:v1",
+    "agents:alert:dlq:last",
+    "ai_unavailable:<model>"
+   ],
+   "holds": "the halt, one-a-day notice marks, a cursor, a model that failed",
+   "data_class": "operational",
+   "purpose": "stop agents; tell a member once",
+   "scope": "the deployment, one agent or one model",
+   "retention": "the halt stays until cleared; the rest 1 hour to 400 days",
+   "region_review": "not reviewed",
+   "removal_owner": "a Super Admin clears the halt; the rest expires; Agent operations",
+   "grants_access": false,
+   "can_lag": "about a minute; a halt can only stop work",
+   "writers": [
+    "routes/admin_agents.ts",
+    "agents/doRuntime.ts",
+    "agents/sdkScope.ts",
+    "agents/loop.ts",
+    "agents/engine.ts",
+    "agents/sweep.ts",
+    "services/agents/alerts.ts",
+    "services/ai/availability.ts"
+   ]
+  },
+  {
+   "id": "kv-job-marks",
+   "store": "RATE_LIMITS",
+   "keys": [
+    "cron:queue:lease",
+    "axal-search:watermark:<type>",
+    "axal-search:research-legacy-cursor:v1",
+    "platform-capacity:dlq:mark",
+    "health:telemetry:last_ok",
+    "realtime:ws:active",
+    "key-limit notice marks"
+   ],
+   "holds": "leases, watermarks and last-seen times",
+   "data_class": "operational",
+   "purpose": "resume a sweep where it stopped",
+   "scope": "the deployment; a key-limit mark names one API key",
+   "retention": "90 seconds to 90 days; some stay",
+   "region_review": "not reviewed",
+   "removal_owner": "overwritten by the next run; Platform operations",
+   "grants_access": false,
+   "can_lag": "a lost mark repeats a sweep, which is safe",
+   "writers": [
+    "index.ts",
+    "services/researchIndexSweep.ts",
+    "services/platformCapacitySignals.ts",
+    "services/platformHealth.ts",
+    "services/realtime.ts",
+    "services/apiKeyLimits.ts"
+   ]
+  },
+  {
+   "id": "kv-mcp-grants",
+   "store": "OAUTH_KV",
+   "keys": [
+    "the OAuth provider's clients, grants and tokens",
+    "a parked consent",
+    "mcp_used:<grant>"
+   ],
+   "holds": "which assistant a member approved, for which companies, encrypted by the provider",
+   "data_class": "secret; personal",
+   "purpose": "sign an assistant in",
+   "scope": "one member, one client, the companies ticked",
+   "retention": "a parked consent 10 minutes; a last-used mark 31 days; a grant until revoked",
+   "region_review": "not reviewed",
+   "removal_owner": "the member on Connectors; Security",
+   "grants_access": true,
+   "rechecked_against": "every tool call reads the member and the venture from D1 again (mcp/grants.ts), so a grant outlives neither",
+   "writers": [
+    "mcp/oauth.ts",
+    "mcp/server.ts",
+    "routes/mcp_consent.ts"
+   ]
+  },
+  {
+   "id": "vector-directory",
+   "store": "VECTORIZE",
+   "keys": [
+    "<type>:<id>"
+   ],
+   "holds": "a directory entry's title, address, a 280-character snippet and its embedding",
+   "data_class": "as the directory: visible to members",
+   "purpose": "semantic search",
+   "scope": "shared; a private deal preparation is removed and refused",
+   "retention": "until the row is gone; the hourly sweep removes it",
+   "region_review": "not reviewed",
+   "removal_owner": "embed_delete and the hourly sweep; Search",
+   "grants_access": false,
+   "can_lag": "up to an hour behind D1; the page a hit opens checks access again",
+   "writers": [
+    "services/vectorize.ts"
+   ]
+  },
+  {
+   "id": "vector-research",
+   "store": "VECTORIZE",
+   "keys": [
+    "research_doc:<id>:<chunk>"
+   ],
+   "holds": "the document's own passages and embeddings",
+   "data_class": "private to its owner",
+   "purpose": "Ask over a member's own research",
+   "scope": "three layers: the type is refused unless named, one namespace per owner, and the owner id checked on every hit",
+   "retention": "until the document is deleted",
+   "region_review": "not reviewed",
+   "removal_owner": "deleting the document; Research",
+   "grants_access": false,
+   "can_lag": "a new document is not found until it is indexed",
+   "writers": [
+    "services/vectorize.ts"
+   ]
+  },
+  {
+   "id": "vector-deck-quotes",
+   "store": "DECK_QUOTES",
+   "keys": [
+    "one id per transcript line"
+   ],
+   "holds": "an embedding and the venture id; no words",
+   "data_class": "personal (interview)",
+   "purpose": "find a consented quote",
+   "scope": "one venture by filter; then D1 is read for consent and venture",
+   "retention": "until consent ends or the line goes",
+   "region_review": "not reviewed",
+   "removal_owner": "re-indexing deletes a line whose consent ended; Validate",
+   "grants_access": false,
+   "can_lag": "D1 decides, so a stale vector is dropped",
+   "writers": [
+    "services/decks/quoteRetrieval.ts"
+   ]
+  },
+  {
+   "id": "vector-data-room",
+   "store": "DATAROOM_INDEX",
+   "keys": [
+    "drf:<file>:<passage>"
+   ],
+   "holds": "nothing today: the index is not bound",
+   "data_class": "confidential (data room)",
+   "purpose": "search inside a data room",
+   "scope": "one venture by filter; an investor sees only files their grant admits",
+   "retention": "as the file, once it is on",
+   "region_review": "not reviewed",
+   "removal_owner": "not on; Data room",
+   "grants_access": false,
+   "writers": [
+    "services/dataRoomSearch.ts"
+   ]
+  },
+  {
+   "id": "r2-files",
+   "store": "FILES",
+   "keys": [
+    "see R2_INVENTORY.json"
+   ],
+   "holds": "uploads, evidence, recordings, signed copies, exports",
+   "data_class": "per prefix",
+   "purpose": "keep the bytes a D1 row describes",
+   "scope": "the D1 row's owner",
+   "retention": "per prefix in R2_INVENTORY.json; many are \"not recorded\"",
+   "region_review": "not reviewed",
+   "removal_owner": "services/recordErasure.ts for records; the owning feature for the rest",
+   "grants_access": false
+  },
+  {
+   "id": "r2-publications",
+   "store": "PUBLICATIONS",
+   "keys": [
+    "publications/"
+   ],
+   "holds": "issued publications",
+   "data_class": "public once published",
+   "purpose": "serve the issued file",
+   "scope": "the publication row",
+   "retention": "not recorded",
+   "region_review": "not reviewed",
+   "removal_owner": "Publications",
+   "grants_access": false
+  },
+  {
+   "id": "r2-backups",
+   "store": "BACKUPS",
+   "keys": [
+    "d1/",
+    "kv/",
+    "heartbeats"
+   ],
+   "holds": "whole copies of D1 and of durable KV",
+   "data_class": "every class at once",
+   "purpose": "recovery",
+   "scope": "operators only",
+   "retention": "365 days (operational policy; its lock is not verified)",
+   "region_review": "not reviewed",
+   "removal_owner": "the lifecycle rule; a restore replays removals first; Platform operations",
+   "grants_access": false
+  },
+  {
+   "id": "r2-logos",
+   "store": "COMPANY_LOGOS",
+   "keys": [
+    "companies/"
+   ],
+   "holds": "a company's logo",
+   "data_class": "public once shown",
+   "purpose": "brand a company page",
+   "scope": "one company",
+   "retention": "until replaced",
+   "region_review": "not reviewed",
+   "removal_owner": "the company's owner",
+   "grants_access": false
+  }
+ ],
+ "durable_objects": [
+  {
+   "binding": "MEETING_BOT_CONTAINER",
+   "object_name": "the bot run uid",
+   "one_per": "one per meeting-bot run",
+   "holds": "the container's own process state; bound from the studioos-meeting-bot Worker",
+   "authority": "the MEETING_BOT_RUN object that started it; Super Admins only while the feature is a canary",
+   "recovery": "the run ends failed or stopped in D1; the member starts another",
+   "callers": [
+    "services/meetingBotRuntime.ts",
+    "services/meetingBotDiagnose.ts"
+   ]
+  },
+  {
+   "binding": "PIPELINE_ROOM",
+   "object_name": "`deal:<id>`, or `overview`",
+   "one_per": "one per deal, plus one shared overview room",
+   "holds": "open sockets and a heartbeat flag; no deal data at rest",
+   "authority": "each deal event is sent only to a socket whose account may read that deal, after its session is checked again",
+   "recovery": "a dropped socket reconnects and the page reads D1",
+   "callers": [
+    "routes/realtime.ts",
+    "services/realtime.ts",
+    "routes/infra.ts"
+   ]
+  },
+  {
+   "binding": "ONBOARDING_CHAT",
+   "object_name": "`user:<id>`",
+   "one_per": "one per member",
+   "holds": "the member's last 50 onboarding messages, for replay",
+   "authority": "an admin, or the member the object is named for",
+   "recovery": "the messages are in D1; the object is a replay buffer",
+   "callers": [
+    "routes/realtime.ts",
+    "services/realtime.ts",
+    "routes/infra.ts"
+   ]
+  },
+  {
+   "binding": "MEETING_BOT_RUN",
+   "object_name": "the bot run uid",
+   "one_per": "one per meeting-bot run",
+   "holds": "run snapshot, minutes billed, upload tickets, short-lived join state",
+   "authority": "the session's owner through D1; callbacks are signed",
+   "recovery": "an alarm resumes the run; expired tickets are refused",
+   "callers": [
+    "services/meetingBots.ts"
+   ]
+  },
+  {
+   "binding": "DECK_PRESENCE",
+   "object_name": "`deck:<project id>`",
+   "one_per": "one per venture's deck",
+   "holds": "nothing in storage: editors, cursors and locks live on their sockets",
+   "authority": "the deck's own editor check before the socket opens",
+   "recovery": "a closed socket takes its lock with it",
+   "callers": [
+    "routes/deck_coedit.ts"
+   ]
+  },
+  {
+   "binding": "DECK_GEN_ROOM",
+   "object_name": "`deck:<deck id>`",
+   "one_per": "one per deck",
+   "holds": "the uids of active runs",
+   "authority": "the run and its hold are in D1; the object only drives them",
+   "recovery": "the first alarm in a new instance rebuilds each run from D1, so a charged step never repeats",
+   "callers": [
+    "services/decks/genRooms.ts"
+   ]
+  },
+  {
+   "binding": "AI_GOVERNOR",
+   "object_name": "`account:<id>`, `upstream-lease:<gateway>`, `rl:…`, or the cron lease",
+   "one_per": "one per account, gateway, rate limit or lease",
+   "holds": "counters and short leases; no content",
+   "authority": "it throttles; it never says who may do something",
+   "recovery": "a lease expires; a counter starts again with its next window",
+   "callers": [
+    "services/decks/aiGovernor.ts",
+    "services/upstreamLease.ts",
+    "services/atomicLease.ts"
+   ]
+  },
+  {
+   "binding": "DECK_REMOTE",
+   "object_name": "`deck:<deck id>`, and `code:<code>` as a pointer",
+   "one_per": "one per deck, one per pairing code",
+   "holds": "the pairing and its two expiries (10 minutes to pair, 4 hours paired)",
+   "authority": "the deck's owner pairs; a paired phone only moves the slide",
+   "recovery": "an expired pairing is refused; the owner pairs again",
+   "callers": [
+    "routes/deck_remote.ts"
+   ]
+  },
+  {
+   "binding": "AGENT_SCOPE",
+   "object_name": "`<scope kind>:<scope id>`",
+   "one_per": "one per company or team an agent works for",
+   "holds": "live runs, duty timers and the halted flag",
+   "authority": "D1 decides admission: the agent, its pack and the scope are read again for each run",
+   "recovery": "the object rebuilds its live runs and duties from D1",
+   "callers": [
+    "agents/doRuntime.ts"
+   ]
+  },
+  {
+   "binding": "AGENT_SCOPE_SDK",
+   "object_name": "`<scope kind>:<scope id>`",
+   "one_per": "one per company or team an agent works for",
+   "holds": "the same state as AGENT_SCOPE, for the evaluated SDK runtime",
+   "authority": "as AGENT_SCOPE",
+   "recovery": "as AGENT_SCOPE",
+   "callers": [
+    "agents/doRuntime.ts"
+   ],
+   "note": "Named through the SDK's own helper in agents/sdkRuntime.ts."
+  },
+  {
+   "binding": "WORK_GRAPH_LEASE",
+   "object_name": "tenant, company and asset",
+   "one_per": "one per tenant, company and asset",
+   "holds": "the bound key, the last fence and live leases",
+   "authority": "a lease grants no edit; the asset's own check does",
+   "recovery": "state is written before the call answers, so a restart never reissues a fence",
+   "callers": [
+    "services/workGraphLeases.ts"
+   ]
+  },
+  {
+   "binding": "WORKSPACE_ADMISSION",
+   "object_name": "one fixed name",
+   "one_per": "one for every tenant that shares a provider quota",
+   "holds": "leases and tickets of every tenant; preview only",
+   "authority": "each call carries its tenant and company; a uid of another venture reads as not found",
+   "recovery": "policy changes are one storage transaction; the audit is copied to D1 and retried",
+   "callers": [
+    "services/agents/workspaceAdmissionClient.ts",
+    "routes/admin_ai_agents_compute.ts"
+   ]
+  }
+ ],
+ "queues": [
+  {
+   "queue": "studioos-job-queue",
+   "consumer": "queue-consumer.ts",
+   "on_failure": "3 deliveries, then the dead-letter queue"
+  },
+  {
+   "queue": "studioos-job-queue-dlq",
+   "consumer": "queue-consumer.ts",
+   "on_failure": "mirrored to D1 (cf_dlq_mirror) once per message; an operator replays it"
+  },
+  {
+   "queue": "studioos-agent-queue",
+   "consumer": "agents/agentQueue.ts",
+   "on_failure": "3 deliveries, then the dead-letter queue"
+  },
+  {
+   "queue": "studioos-agent-queue-dlq",
+   "consumer": "agents/agentQueue.ts",
+   "on_failure": "the run is ended failed and its task reopened, then mirrored to D1"
+  }
+ ],
+ "queue_messages": [
+  {
+   "job": "dataroom_extract",
+   "handler": "services/queueWorker.ts",
+   "carries": "a file id",
+   "authority_at_run": "the route that enqueued it; the job re-reads the row but not the member's access",
+   "repeat_safety": "the message's idempotency key is claimed in D1 before the job runs"
+  },
+  {
+   "job": "ai_scoring",
+   "handler": "services/queueWorker.ts",
+   "carries": "a project id and its figures",
+   "authority_at_run": "the route that enqueued it; the job re-reads the row but not the member's access",
+   "repeat_safety": "the message's idempotency key is claimed in D1 before the job runs"
+  },
+  {
+   "job": "traction_review",
+   "handler": "services/queueWorker.ts",
+   "carries": "a project id",
+   "authority_at_run": "the route that enqueued it; the job re-reads the row but not the member's access",
+   "repeat_safety": "the message's idempotency key is claimed in D1 before the job runs"
+  },
+  {
+   "job": "spinout_processing",
+   "handler": "services/queueWorker.ts",
+   "carries": "a subsidiary id and a status",
+   "authority_at_run": "the route that enqueued it; the job re-reads the row but not the member's access",
+   "repeat_safety": "the message's idempotency key is claimed in D1 before the job runs"
+  },
+  {
+   "job": "capital_call",
+   "handler": "services/queueWorker.ts",
+   "carries": "a fund id and an amount",
+   "authority_at_run": "the route that enqueued it; the job re-reads the row but not the member's access; it changes a money column, so its key is the only guard",
+   "repeat_safety": "the message's idempotency key is claimed in D1 before the job runs"
+  },
+  {
+   "job": "metrics_aggregation",
+   "handler": "services/queueWorker.ts",
+   "carries": "a trigger name",
+   "authority_at_run": "none needed: counts only",
+   "repeat_safety": "the message's idempotency key is claimed in D1 before the job runs"
+  },
+  {
+   "job": "liquidity_valuation",
+   "handler": "services/queueWorker.ts",
+   "carries": "listing and subsidiary ids",
+   "authority_at_run": "the route that enqueued it; the job re-reads the row but not the member's access",
+   "repeat_safety": "the message's idempotency key is claimed in D1 before the job runs"
+  },
+  {
+   "job": "liquidity_matching",
+   "handler": "services/queueWorker.ts",
+   "carries": "a listing id",
+   "authority_at_run": "the route that enqueued it; the job re-reads the row but not the member's access",
+   "repeat_safety": "the message's idempotency key is claimed in D1 before the job runs"
+  },
+  {
+   "job": "lpa_generation",
+   "handler": "services/queueWorker.ts",
+   "carries": "a fund id",
+   "authority_at_run": "re-reads the fund: refuses without a GP of record, skips if a document exists",
+   "repeat_safety": "the message's idempotency key is claimed in D1 before the job runs"
+  },
+  {
+   "job": "capital_call_notice",
+   "handler": "services/queueWorker.ts",
+   "carries": "a fund id, amount and call uid",
+   "authority_at_run": "re-reads the fund and holds the call when its account is missing",
+   "repeat_safety": "the message's idempotency key is claimed in D1 before the job runs"
+  },
+  {
+   "job": "returns_distribution",
+   "handler": "services/queueWorker.ts",
+   "carries": "an event id, one fund id and an amount",
+   "authority_at_run": "re-reads the fund; refuses a payload with no fund",
+   "repeat_safety": "the message's idempotency key is claimed in D1 before the job runs"
+  },
+  {
+   "job": "embed_entity",
+   "handler": "services/queueWorker.ts",
+   "carries": "a type and an id",
+   "authority_at_run": "re-reads the row; a hidden or missing row is removed instead",
+   "repeat_safety": "the message's idempotency key is claimed in D1 before the job runs"
+  },
+  {
+   "job": "embed_delete",
+   "handler": "services/queueWorker.ts",
+   "carries": "a type and an id",
+   "authority_at_run": "none needed: removes a derived copy",
+   "repeat_safety": "the message's idempotency key is claimed in D1 before the job runs; deleting twice is the same"
+  },
+  {
+   "job": "score_hash_audit",
+   "handler": "services/queueWorker.ts",
+   "carries": "a page size",
+   "authority_at_run": "none needed: checks every stored score",
+   "repeat_safety": "the message's idempotency key is claimed in D1 before the job runs"
+  },
+  {
+   "job": "flagged_score_digest",
+   "handler": "services/queueWorker.ts",
+   "carries": "nothing",
+   "authority_at_run": "none: retired",
+   "repeat_safety": "the message's idempotency key is claimed in D1 before the job runs",
+   "used": false
+  },
+  {
+   "job": "mi_extract",
+   "handler": "services/queueWorker.ts",
+   "carries": "a member id, a question and their answer text",
+   "authority_at_run": "the route that enqueued it; the job re-reads the row but not the member's access",
+   "repeat_safety": "the message's idempotency key is claimed in D1 before the job runs; and the extract is unique per answer"
+  },
+  {
+   "job": "mi_reduce",
+   "handler": "services/queueWorker.ts",
+   "carries": "a date",
+   "authority_at_run": "drops members who opted out",
+   "repeat_safety": "the message's idempotency key is claimed in D1 before the job runs"
+  },
+  {
+   "job": "event_syndication",
+   "handler": "services/queueWorker.ts",
+   "carries": "a listing and an action",
+   "authority_at_run": "re-reads the event and its eligibility when it runs",
+   "repeat_safety": "the message's idempotency key is claimed in D1 before the job runs; and every status change is guarded in its UPDATE"
+  },
+  {
+   "job": "event_calendar_cleanup",
+   "handler": "services/queueWorker.ts",
+   "carries": "calendar event references",
+   "authority_at_run": "the connection it was made with",
+   "repeat_safety": "the message's idempotency key is claimed in D1 before the job runs"
+  },
+  {
+   "job": "email_send",
+   "handler": "services/queueWorker.ts",
+   "carries": "the rendered message and its log id",
+   "authority_at_run": "the route that enqueued it; the job re-reads the row but not the member's access",
+   "repeat_safety": "the message's idempotency key is claimed in D1 before the job runs"
+  },
+  {
+   "job": "incorporation_packet_start",
+   "handler": "services/queueWorker.ts",
+   "carries": "an incorporation id",
+   "authority_at_run": "re-reads the order",
+   "repeat_safety": "the message's idempotency key is claimed in D1 before the job runs"
+  },
+  {
+   "job": "ai_auto_reload",
+   "handler": "services/queueWorker.ts",
+   "carries": "a member id",
+   "authority_at_run": "re-reads the member's own setting; a card failure is recorded, not retried",
+   "repeat_safety": "the message's idempotency key is claimed in D1 before the job runs"
+  },
+  {
+   "job": "interview_output",
+   "handler": "services/queueWorker.ts",
+   "carries": "a session and an output",
+   "authority_at_run": "re-reads the session",
+   "repeat_safety": "the message's idempotency key is claimed in D1 before the job runs"
+  },
+  {
+   "job": "session_structure",
+   "handler": "services/queueWorker.ts",
+   "carries": "a session",
+   "authority_at_run": "re-reads consent, transcript and budget",
+   "repeat_safety": "the message's idempotency key is claimed in D1 before the job runs"
+  },
+  {
+   "job": "interview_process",
+   "handler": "services/queueWorker.ts",
+   "carries": "a session",
+   "authority_at_run": "re-reads the session; no consent, no processing",
+   "repeat_safety": "the message's idempotency key is claimed in D1 before the job runs; and each stage is stored so a chunk is not billed twice"
+  },
+  {
+   "job": "channel_followup",
+   "handler": "services/queueWorker.ts",
+   "carries": "a channel job",
+   "authority_at_run": "the channel's registered handler",
+   "repeat_safety": "the message's idempotency key is claimed in D1 before the job runs"
+  },
+  {
+   "job": "meeting_import",
+   "handler": "services/queueWorker.ts",
+   "carries": "a meeting reference",
+   "authority_at_run": "the channel's registered handler",
+   "repeat_safety": "the message's idempotency key is claimed in D1 before the job runs"
+  },
+  {
+   "job": "connector_flow_step",
+   "handler": "services/flows.ts",
+   "carries": "a run, step and attempt",
+   "authority_at_run": "the run's row; the founder's accept is a step of its own",
+   "repeat_safety": "a lease on the step's own row; one hold per attempt"
+  },
+  {
+   "job": "deck_gen_slice",
+   "handler": "services/decks/queueRuntime.ts",
+   "carries": "a deck run",
+   "authority_at_run": "the run's row and its hold",
+   "repeat_safety": "a finished step never runs again"
+  },
+  {
+   "job": "agent_run",
+   "handler": "agents/agentQueue.ts",
+   "carries": "a run uid",
+   "authority_at_run": "the run must still be admitted; the engine reads the agent and scope again",
+   "repeat_safety": "the Workflow instance id is the run uid"
+  }
+ ],
+ "workflow": {
+  "binding": "AGENT_TASK",
+  "instance": "the run uid",
+  "kept": "7 days after success, 30 days after an error (engine state; the run itself is in D1)",
+  "steps": [
+   {
+    "name": "load",
+    "on_retry": "reads D1 again"
+   },
+   {
+    "name": "context",
+    "on_retry": "reads D1 again, so a source removed meanwhile is gone"
+   },
+   {
+    "name": "compute-dispatch",
+    "on_retry": "a refusal is final; a transient failure is tried again"
+   },
+   {
+    "name": "compute-result",
+    "on_retry": "waits 6 minutes, then D1 says whether the job finished"
+   },
+   {
+    "name": "compute-timeout",
+    "on_retry": "cancels a job D1 says is still open"
+   },
+   {
+    "name": "run",
+    "on_retry": "the model call; the run's hold is in D1"
+   },
+   {
+    "name": "propose",
+    "on_retry": "writes a proposal, not a change"
+   },
+   {
+    "name": "decision",
+    "on_retry": "waits 7 days for a person; silence is not approval"
+   },
+   {
+    "name": "after",
+    "on_retry": "records the decision"
+   }
+  ]
+ },
+ "ai": {
+  "default_provider": "workers-ai",
+  "rule": "A task's fallback chain names Workers AI models only. Another provider is reached only through a path below, each behind its own switch.",
+  "route_table": "services/aiRouter.ts ROUTE",
+  "cost_owner": "the member who pressed: held before the call and settled after it in D1 (ai_budget_reservations, ai_usage_logs)",
+  "external_paths": [
+   {
+    "file": "services/ai/providers/anthropic.ts",
+    "provider": "anthropic",
+    "switch": "AI_PROVIDER_ANTHROPIC",
+    "switch_file": "services/aiProviders.ts",
+    "when_off": "no hold, no call, no row",
+    "falls_back_to": "nothing"
+   },
+   {
+    "file": "services/agents/agentAccounts.ts",
+    "provider": "anthropic or openai, through AI Gateway",
+    "switch": "AGENT_AI_GATEWAY",
+    "when_off": "no account slot is offered",
+    "falls_back_to": "the next configured account slot, never an unlisted one"
+   },
+   {
+    "file": "routes/assistant.ts",
+    "provider": "anthropic",
+    "switch": "ENABLE_ANTHROPIC_DEV",
+    "when_off": "the development assistant is not mounted; it is refused in production whatever the switch says",
+    "falls_back_to": "nothing"
+   }
+  ],
+  "bound_paths": [
+   {
+    "entry": "runGatewayTextModel in services/aiProviders.ts",
+    "provider": "openai, through the AI binding and AI Gateway",
+    "switch": "AI_PROVIDER_GATEWAY_OPENAI",
+    "used_by": "publication summaries, public data only",
+    "falls_back_to": "Workers AI: a refused gateway call goes back to the default, never the other way"
+   }
+  ]
+ },
+ "journeys": [
+  {
+   "id": "shortlist",
+   "title": "Shortlist investors for a round",
+   "slice": "first executable",
+   "steps": [
+    {
+     "name": "read the directory",
+     "route": "GET /api/cycles/raise/capital-relationships/match",
+     "gate": "authenticated",
+     "authoritative_record": "research_fund_directory, with mandates in research_fund_observations",
+     "access_decision": "the venture is read, then the caller's standing on it (capRelStanding); staff need a reasoned support read",
+     "cost_owner": "none: no model or paid service",
+     "recovery": "an unreadable mandate store is refused by name; the member tries again",
+     "evidence": "exercised_locally",
+     "proof": "cloudflare-worker/test/cloudflare_boundaries_10612.test.ts"
+    },
+    {
+     "name": "rank",
+     "route": "POST /api/cycles/raise/capital-relationships/match/rank",
+     "gate": "authenticated",
+     "authoritative_record": "the ranking is not stored; its charge is in ai_usage_logs",
+     "access_decision": "the same check, before any model call",
+     "cost_owner": "the member who pressed; held before the first model call",
+     "recovery": "nothing to resume; a refused run charges nothing",
+     "evidence": "exercised_locally",
+     "proof": "cloudflare-worker/test/cloudflare_boundaries_10612.test.ts",
+     "copies": [
+      "kv-ai-spend",
+      "kv-ai-answer-cache"
+     ]
+    },
+    {
+     "name": "save funds to research",
+     "route": "POST /api/research/fund-shortlist",
+     "gate": "authenticated",
+     "authoritative_record": "the member's saved funds",
+     "access_decision": "the signed-in member owns the list; no venture is named",
+     "cost_owner": "none: no model or paid service",
+     "recovery": "the request id says whether a lost save landed",
+     "evidence": "exercised_locally",
+     "proof": "cloudflare-worker/test/research_fund_shortlist_7845.test.ts"
+    }
+   ]
+  },
+  {
+   "id": "competitor_comparison",
+   "title": "Compare competitors",
+   "steps": [
+    {
+     "name": "analyse",
+     "route": "POST /api/competitors/analyze",
+     "gate": "authenticated",
+     "authoritative_record": "competitor_analyses",
+     "access_decision": "the venture, when one is named, through canAccessProject; the analysis belongs to its creator",
+     "cost_owner": "the member who pressed; held before the first model call",
+     "recovery": "run again; the earlier version is kept",
+     "evidence": "exercised_locally",
+     "proof": "cloudflare-worker/test/validate_writes_d690.test.ts",
+     "copies": [
+      "kv-request-limits",
+      "kv-ai-spend"
+     ]
+    },
+    {
+     "name": "open an analysis",
+     "route": "GET /api/competitors/:id",
+     "gate": "authenticated",
+     "authoritative_record": "competitor_analyses",
+     "access_decision": "creator only; anyone else gets not found",
+     "cost_owner": "none: no model or paid service",
+     "recovery": "read again",
+     "evidence": "exercised_locally",
+     "proof": "cloudflare-worker/test/authz_founder_records_d4570.test.ts"
+    }
+   ]
+  },
+  {
+   "id": "fundraising_readiness",
+   "title": "Judge readiness to raise",
+   "steps": [
+    {
+     "name": "score",
+     "route": "POST /api/cycles/raise/readiness/rescore",
+     "gate": "authenticated",
+     "authoritative_record": "the raise readiness rows",
+     "access_decision": "the founder's own write check on the venture",
+     "cost_owner": "none: no model or paid service",
+     "recovery": "score again",
+     "evidence": "exercised_locally",
+     "proof": "cloudflare-worker/test/cycle_raise_d663.test.ts"
+    },
+    {
+     "name": "share a snapshot",
+     "route": "POST /api/cycles/raise/readiness/share-links",
+     "gate": "authenticated",
+     "authoritative_record": "the snapshot, fixed when the link is made",
+     "access_decision": "founder only; the public page checks the link's token, expiry and revocation",
+     "cost_owner": "none: no model or paid service",
+     "recovery": "revoke the link and make another",
+     "evidence": "exercised_locally",
+     "proof": "cloudflare-worker/test/readiness_share_6897.test.ts",
+     "pinned": "the shared snapshot"
+    }
+   ]
+  },
+  {
+   "id": "market_sizing",
+   "title": "Size a market",
+   "steps": [
+    {
+     "name": "save a version",
+     "route": "POST /api/market-sizing/projects/:projectId/versions",
+     "gate": "authenticated",
+     "authoritative_record": "market_sizing_versions and its inputs, in one batch",
+     "access_decision": "canEditProjectData on the venture",
+     "cost_owner": "none: no model or paid service",
+     "recovery": "all or nothing; save again",
+     "evidence": "exercised_locally",
+     "proof": "cloudflare-worker/test/market_sizing_7704.test.ts",
+     "pinned": "the version uid, its inputs and formula version"
+    },
+    {
+     "name": "open a version",
+     "route": "GET /api/market-sizing/projects/:projectId/versions/:uid",
+     "gate": "authenticated",
+     "authoritative_record": "market_sizing_versions",
+     "access_decision": "the same check; another project's uid is not found",
+     "cost_owner": "none: no model or paid service",
+     "recovery": "read again",
+     "evidence": "exercised_locally",
+     "proof": "cloudflare-worker/test/market_sizing_7704.test.ts",
+     "pinned": "the version uid"
+    }
+   ]
+  },
+  {
+   "id": "runway",
+   "title": "Estimate runway",
+   "steps": [
+    {
+     "name": "read the model",
+     "route": "GET /api/financials/:projectId",
+     "gate": "authenticated",
+     "authoritative_record": "financial_models",
+     "access_decision": "the founder of the venture in the active company, or an admin; a partner has no blanket access",
+     "cost_owner": "none: no model or paid service",
+     "recovery": "read again",
+     "evidence": "exercised_locally",
+     "proof": "cloudflare-worker/test/financial_access_2460.test.ts"
+    },
+    {
+     "name": "save assumptions",
+     "route": "PUT /api/financials/:projectId",
+     "gate": "authenticated",
+     "authoritative_record": "financial_models",
+     "access_decision": "the edit rule on the same venture",
+     "cost_owner": "none: no model or paid service",
+     "recovery": "save again; the last save wins",
+     "evidence": "exercised_locally",
+     "proof": "cloudflare-worker/test/financial_integrity_2462.test.ts"
+    }
+   ]
+  },
+  {
+   "id": "interviews",
+   "title": "Record and read an interview",
+   "steps": [
+    {
+     "name": "open a session",
+     "route": "POST /api/founder/validate/sessions",
+     "gate": "authenticated",
+     "authoritative_record": "interview_sessions, with its consent",
+     "access_decision": "the interview's owner",
+     "cost_owner": "none: no model or paid service",
+     "recovery": "the same request resumes an incomplete setup",
+     "evidence": "exercised_locally",
+     "proof": "cloudflare-worker/test/interview_sessions_d657.test.ts"
+    },
+    {
+     "name": "store audio",
+     "route": "PUT /api/founder/validate/sessions/:id/chunks/:seq",
+     "gate": "authenticated",
+     "authoritative_record": "the chunk row; bytes under validate-audio/ in FILES",
+     "access_decision": "the session's owner, with consent recorded",
+     "cost_owner": "the member's storage allowance",
+     "recovery": "a chunk is safe to send again by its number",
+     "evidence": "exercised_locally",
+     "proof": "cloudflare-worker/test/interview_sessions_d657.test.ts",
+     "copies": [
+      "r2-files"
+     ]
+    },
+    {
+     "name": "transcribe and summarise",
+     "route": "POST /api/founder/validate/sessions/:id/process",
+     "gate": "authenticated",
+     "authoritative_record": "the transcript segments and digest",
+     "access_decision": "another member gets not found; no consent, no processing",
+     "cost_owner": "the member who pressed; held before the first model call",
+     "recovery": "resumes from the stage it reached; a chunk is not billed twice",
+     "evidence": "exercised_locally",
+     "proof": "cloudflare-worker/test/interview_sessions_d657.test.ts",
+     "copies": [
+      "r2-files",
+      "vector-deck-quotes"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "technology_review",
+   "title": "Review a venture's technology",
+   "gap": "There is no route of its own. It is the \"Product & Technology Risk\" section of a diligence case.",
+   "steps": [
+    {
+     "name": "record a section verdict",
+     "route": "POST /api/dd/cases/:uid/sections/:sectionId/verdict",
+     "gate": "authenticated",
+     "authoritative_record": "dd_sections",
+     "access_decision": "an admin, the case's lead, or a reviewer who works that section; never the founder under review",
+     "cost_owner": "none: no model or paid service",
+     "recovery": "record it again; the case audit keeps both",
+     "evidence": "exercised_locally",
+     "proof": "cloudflare-worker/test/dd_signoff.test.ts"
+    }
+   ]
+  },
+  {
+   "id": "sales",
+   "title": "Follow a prospect",
+   "steps": [
+    {
+     "name": "list prospects",
+     "route": "GET /api/grow/prospects",
+     "gate": "authenticated",
+     "authoritative_record": "the venture's contacts",
+     "access_decision": "canAccessProject on the venture",
+     "cost_owner": "none: no model or paid service",
+     "recovery": "read again",
+     "evidence": "exercised_locally",
+     "proof": "cloudflare-worker/test/grow_prospects_4492.test.ts"
+    },
+    {
+     "name": "record consent",
+     "route": "PUT /api/grow/prospects/:contactUid/consent/:channel",
+     "gate": "authenticated",
+     "authoritative_record": "the consent row, with its basis and actor",
+     "access_decision": "canAccessProject with write",
+     "cost_owner": "none: no model or paid service",
+     "recovery": "record it again",
+     "evidence": "exercised_locally",
+     "proof": "cloudflare-worker/test/grow_prospects_4492.test.ts"
+    }
+   ]
+  },
+  {
+   "id": "board_pack",
+   "title": "Send a board pack",
+   "gap": "There is no board-pack route (#10652 plans one). An investor report is the nearest thing that ships.",
+   "steps": [
+    {
+     "name": "draft",
+     "route": "POST /api/reporting/periods/:uid/draft",
+     "gate": "authenticated",
+     "authoritative_record": "portfolio_updates",
+     "access_decision": "the venture's founder team",
+     "cost_owner": "none: no model or paid service",
+     "recovery": "drafting twice opens the same draft",
+     "evidence": "exercised_locally",
+     "proof": "cloudflare-worker/test/report_figures_d1059.test.ts"
+    },
+    {
+     "name": "send",
+     "route": "POST /api/reporting/reports/:uid/send",
+     "gate": "authenticated",
+     "authoritative_record": "portfolio_updates and update_recipients",
+     "access_decision": "the founder team, with the digest of the figures they saw",
+     "cost_owner": "none: no model or paid service",
+     "recovery": "refused when a figure changed; a sent report is corrected as a new revision",
+     "evidence": "exercised_locally",
+     "proof": "cloudflare-worker/test/report_figures_d1059.test.ts",
+     "copies": [
+      "r2-files"
+     ],
+     "pinned": "the sent figures and their digest"
+    }
+   ]
+  },
+  {
+   "id": "diligence",
+   "title": "Run a diligence case",
+   "steps": [
+    {
+     "name": "open a case",
+     "route": "GET /api/dd/cases/:uid",
+     "gate": "authenticated",
+     "authoritative_record": "dd_cases, dd_sections, dd_findings",
+     "access_decision": "an admin, the case's lead or opener, or an assigned reviewer; never the founder under review",
+     "cost_owner": "none: no model or paid service",
+     "recovery": "read again",
+     "evidence": "exercised_locally",
+     "proof": "cloudflare-worker/test/dd_case_lifecycle_d1246.test.ts"
+    },
+    {
+     "name": "build the report",
+     "route": "POST /api/dd/cases/:uid/report",
+     "gate": "authenticated",
+     "authoritative_record": "dd_reports, and an encrypted file under dd-reports/ in FILES",
+     "access_decision": "a case writer: an admin, the lead or opener, or a reviewer",
+     "cost_owner": "none: no model or paid service",
+     "recovery": "build another version",
+     "evidence": "exercised_locally",
+     "proof": "cloudflare-worker/test/dd_report_contents_6296.test.ts",
+     "copies": [
+      "r2-files"
+     ],
+     "pinned": "the report version"
+    },
+    {
+     "name": "open a data-room file",
+     "route": "POST /api/data-room/shared/:projectUid/files/:uid/download",
+     "gate": "authenticated",
+     "authoritative_record": "data_room_files, the grant and the NDA",
+     "access_decision": "the investor's live grant, and a signed NDA for an NDA file",
+     "cost_owner": "none: no model or paid service",
+     "recovery": "the link works once; ask for another",
+     "evidence": "exercised_locally",
+     "proof": "cloudflare-worker/test/data_room_access_d1107.test.ts",
+     "copies": [
+      "r2-files",
+      "kv-signed-download"
+     ]
+    }
+   ]
+  }
+ ]
+}
