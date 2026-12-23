@@ -442,6 +442,15 @@
     ]
   },
   {
+    "id": "build-connector-inventory",
+    "command": [
+      "node",
+      "--no-warnings",
+      "scripts/build-connector-inventory.mjs",
+      "--check"
+    ]
+  },
+  {
     "id": "check-docs-assets-closure",
     "command": [
       "node",
