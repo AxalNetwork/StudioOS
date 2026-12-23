@@ -9,7 +9,7 @@
  *   node --experimental-strip-types --no-warnings --import ./cloudflare-worker/test/_ts-loader.mjs \
  *     --test cloudflare-worker/test/paid_packet_retry_9856.test.ts
  */
-import test from 'node:test';
+import test, { mock } from 'node:test';
 import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
 import { Hono } from 'hono';
@@ -17,6 +17,10 @@ import { SCHEMA_OPTIONS, loadSchema } from './_schema_once.mjs';
 import { d1Over } from './_d1_sqlite.mjs';
 import billing from '../src/routes/billing.ts';
 import { handleJob } from '../src/services/queueWorker.ts';
+
+// The webhook refuses a signature more than 300 seconds from its own clock, so both read one held instant.
+const NOW = Date.UTC(2026, 11, 23, 12);
+mock.timers.enable({ apis: ['Date'], now: NOW });
 
 const SIGNING = 'whsec_fixture9856';
 const ORDER = 7;
@@ -44,7 +48,7 @@ function world(row: { session?: string; intent?: string }) {
     count: (sql: string) => Number((db.prepare(sql).get() as any).n),
     async deliver(event: any) {
       const raw = JSON.stringify(event);
-      const at = String(Math.floor(Date.now() / 1000));
+      const at = String(NOW / 1000);
       const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(SIGNING), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
       const mac = await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(`${at}.${raw}`));
       const v1 = Buffer.from(mac).toString('hex');
