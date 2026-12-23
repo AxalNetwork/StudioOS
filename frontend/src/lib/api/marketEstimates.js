@@ -1,6 +1,6 @@
 /**
  * D10626 part 2 (#10626): a study's market estimates, on cloudflare-worker/src/routes/research_study_estimates.ts at
- * /api/research/projects/:uid/study/estimates. Values are decimals written as text. No page calls it yet: part 3 is the screens.
+ * /api/research/projects/:uid/study/estimates. Values are decimals written as text. Size and scenarios draws it (part 3).
  */
 import { api, request } from '../api.js';
 
