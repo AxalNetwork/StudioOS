@@ -2,7 +2,7 @@
  * The Perks Worker test harness, shared by the D412 and D413 suites.
  *
  * The schema is BUILT from the migrations that ship — 186, 198, 228, 322 and
- * 381 (D540's reward rules and the ledger's `rule_key`) and D10646's terms versions,
+ * 381 (D540's reward rules and the ledger's `rule_key`) and D10646's terms versions and use reports,
  * read off disk — so a test that passes is a test of the tables production
  * has. The D1 shim runs a batch as one transaction, as D1 does, and a
  * `beforeBatch` hook lets a test land a competing write between a route's read
@@ -15,6 +15,7 @@ import { resolve } from 'node:path';
 
 import { Hono } from 'hono';
 import perks from '../src/routes/perks.ts';
+import perkUse from '../src/routes/perk_use.ts';
 import perkValue from '../src/routes/perk_value.ts';
 
 export const JWT_SECRET = 'unit-test-jwt-secret-0123456789-abcdef';
@@ -76,7 +77,7 @@ export function freshDb() {
     CREATE TABLE activity_logs (id INTEGER PRIMARY KEY AUTOINCREMENT, action TEXT, details TEXT, actor TEXT, user_id INTEGER, created_at TEXT DEFAULT (datetime('now')));
   `);
   for (const m of ['186_perks.sql', '198_perk_company.sql', '228_perk_lifecycle_and_grant.sql', '322_perk_value_editorial_redemption_ratings.sql', '381_credit_reward_rules.sql',
-    '202612231524_10646_perk_terms_versions.sql']) {
+    '202612231524_10646_perk_terms_versions.sql', '202612231701_10646_perk_use_reports.sql']) {
     db.exec(MIG(m));
   }
   const u = db.prepare('INSERT INTO users (id, role, email, subscription_tier) VALUES (?,?,?,?)');
@@ -112,8 +113,8 @@ export async function token(userId: number) {
     .setProtectedHeader({ alg: 'HS256' }).setIssuedAt().setExpirationTime('1h')
     .sign(new TextEncoder().encode(JWT_SECRET));
 }
-/** Both routers under /api/perks, in the order the registry mounts them: `perks` by hand, then `perk_value`. */
-const app = new Hono().route('/', perks as any).route('/', perkValue as any);
+/** The routers under /api/perks, in the order the registry mounts them: `perks` by hand, then the rest. */
+const app = new Hono().route('/', perks as any).route('/', perkUse as any).route('/', perkValue as any);
 
 export function harness() {
   const db = freshDb();
