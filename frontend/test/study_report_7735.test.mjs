@@ -82,7 +82,7 @@ test('the twelve parts keep the Worker’s order and read each state as the Work
     ['sizing', 'not_recorded', 'No sizing version referenced', null, 0],
     ['alternatives', 'recorded', null, 2, 0],
     ['customer_evidence', 'recorded', null, 1, 3],
-    ['entry_plan', 'withheld', 'you can no longer read the linked venture', null, 0],
+    ['entry_plan', 'withheld', 'you cannot read this part of the linked venture', null, 0],
     ['brief', 'recorded', null, null, 0],
     ['completeness', 'recorded', null, null, 0],
     ['needs_review', 'recorded', null, 1, 0],
@@ -172,7 +172,7 @@ test('on screen: the live assembly, the versions with number, date and author, a
   assert.match(m.text('report-version-1'), /1.*2 Nov 2026/);
   assert.equal(m.text('report-take'), 'Take version 3');
   assert.match(m.text('report-part-decision'), /Not recorded/);
-  assert.match(m.text('report-part-entry_plan'), /Withheld: you can no longer read the linked venture/);
+  assert.match(m.text('report-part-entry_plan'), /Withheld: you cannot read this part of the linked venture/);
   assert.match(m.text('report-part-customer_evidence'), /1 item · 3 withheld/);
   // The live assembly exports the newest version; only a numbered version downloads.
   assert.equal(m.text('report-export').startsWith('Export version 2'), true);
