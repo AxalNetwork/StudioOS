@@ -6,7 +6,12 @@
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { parse } from 'yaml';
 import { decide, FILE_CAP, OPTIONAL_JOBS } from './optionalJobs8436.mjs';
 
 const rows = (...names) => names.map(n => (typeof n === 'string' ? { filename: n } : n));
@@ -52,7 +57,7 @@ test('the dev backend runs only for backend/ and the Python manifests', () => {
 });
 
 test('a change to the jobs\' own workflow, actions or this module runs all three', () => {
-  for (const path of ['.github/workflows/ci.yml', '.github/actions/setup/action.yml', 'scripts/lib/optionalJobs8436.mjs']) {
+  for (const path of ['.github/workflows/ci.yml', '.github/actions/setup/action.yml', 'scripts/lib/optionalJobs8436.mjs', 'scripts/ci/optional-jobs.mjs']) {
     const r = decide(rows(path), 1);
     assert.deepEqual(r.jobs, ALL, path);
     assert.equal(r.reason, 'own_inputs');
@@ -101,4 +106,70 @@ test('the inputs this module names are the ones the jobs read today', () => {
   assert.match(dev, /backend\.app\.main/);
   assert.deepEqual(OPTIONAL_JOBS, ['visual', 'og-tags', 'dev-backend']);
   for (const job of ['visual', 'visual-2', 'og-tags', 'dev-backend']) assert.match(ci, new RegExp(`\\n  ${job}:\\n`), job);
+});
+
+/* ── D8436-p2: ci.yml reads the decision. ── */
+
+const ROOT = fileURLToPath(new URL('../../', import.meta.url));
+const workflow = parse(readFileSync(join(ROOT, '.github/workflows/ci.yml'), 'utf8')).jobs;
+const step = workflow.optional.steps.find((s) => s.id === 'decide');
+
+/** Runs the workflow step itself against a `gh` that answers from `pages`; returns the outputs it wrote. */
+function runStep({ head = 'abc', changed, pages, failPage = 0 }) {
+  const dir = mkdtempSync(join(tmpdir(), 'optional-jobs-'));
+  pages.forEach((page, i) => writeFileSync(join(dir, `page-${i + 1}`), JSON.stringify(page)));
+  writeFileSync(join(dir, 'gh'), `#!/bin/bash
+case "$2" in
+  */pulls/7) echo "${head} ${changed}" ;;
+  */pulls/7/files*) n="\${2##*page=}"; [ "$n" = "${failPage}" ] && exit 1; cat "${dir}/page-$n" ;;
+  *) exit 1 ;;
+esac
+`);
+  chmodSync(join(dir, 'gh'), 0o755);
+  const out = join(dir, 'output');
+  spawnSync('bash', ['-c', step.run], { cwd: ROOT, encoding: 'utf8', env: { ...process.env, PATH: `${dir}:${process.env.PATH}`,
+    RUNNER_TEMP: dir, GITHUB_OUTPUT: out, GITHUB_REPOSITORY: 'o/r', PR: '7', HEAD: 'abc' } });
+  return existsSync(out) ? readFileSync(out, 'utf8').trim().split('\n') : [];
+}
+
+test('D8436-p2: the workflow step writes skip or run per job, over more than one page of files', () => {
+  assert.deepEqual(runStep({ changed: 1, pages: [rows('documentation/a.md')] }), ['visual=skip', 'og-tags=skip', 'dev-backend=skip']);
+  assert.deepEqual(runStep({ changed: 1, pages: [rows('backend/app/main.py')] }), ['visual=skip', 'og-tags=skip', 'dev-backend=run']);
+  const first = Array.from({ length: 100 }, (_, i) => ({ filename: `documentation/f${i}.md` }));
+  assert.deepEqual(runStep({ changed: 101, pages: [first, rows('frontend/src/App.jsx')] }), ['visual=run', 'og-tags=run', 'dev-backend=skip']);
+});
+
+test('D8436-p2: a moved head, a failed read or a short list never writes skip', () => {
+  const docs = [rows('documentation/a.md')];
+  for (const [why, input] of [['the head moved', { head: 'def', changed: 1, pages: docs }], ['the list failed', { changed: 1, pages: docs, failPage: 1 }],
+    ['the list is short', { changed: 2, pages: docs }]]) {
+    assert.ok(!runStep(input).some((line) => line.endsWith('=skip')), why);
+  }
+});
+
+test('D8436-p2: each job is skipped only by the word skip, and only on a pull request', () => {
+  for (const [job, output] of [['visual', 'visual'], ['visual-2', 'visual'], ['og-tags', 'og-tags'], ['dev-backend', 'dev-backend']]) {
+    const { needs, if: when } = workflow[job];
+    assert.equal(needs, 'optional', job);
+    const runs = (event, draft, value, cancelled = false) => Function('cancelled', 'github', 'needs', `return ${when.slice(3, -2)
+      .replace(/needs\.optional\.outputs\.([\w-]+)/, "needs['$1']")}`)(() => cancelled,
+      { event_name: event, event: { pull_request: { draft } } }, { [output]: value });
+    assert.equal(runs('pull_request', false, 'skip'), false, `${job}: skip`);
+    assert.equal(runs('pull_request', false, 'run'), true, `${job}: run`);
+    assert.equal(runs('pull_request', false, ''), true, `${job}: no output, as when the plan failed`);
+    assert.equal(runs('push', undefined, ''), true, `${job}: push to main`);
+    assert.equal(runs('pull_request', true, 'run'), false, `${job}: a draft`);
+    assert.equal(runs('merge_group', undefined, 'run'), false, `${job}: the merge queue`);
+    assert.equal(runs('push', undefined, '', true), false, `${job}: a cancelled run`);
+  }
+});
+
+test('D8436-p2: the decision is made by the base revision, with read-only access and no failure of its own', () => {
+  const { permissions, outputs, steps, if: when } = workflow.optional;
+  assert.equal(when, "github.event_name == 'pull_request' && !github.event.pull_request.draft");
+  assert.deepEqual(permissions, { contents: 'read', 'pull-requests': 'read' });
+  assert.equal(steps.length, 2);
+  assert.deepEqual(steps[0].with, { ref: '${{ github.event.pull_request.base.sha }}', 'persist-credentials': false });
+  assert.equal(step['continue-on-error'], true);
+  assert.deepEqual(outputs, Object.fromEntries(OPTIONAL_JOBS.map((job) => [job, `\${{ steps.decide.outputs.${job} }}`])));
 });

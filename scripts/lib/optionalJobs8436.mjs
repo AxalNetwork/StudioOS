@@ -3,7 +3,7 @@
  * (with `visual-2`), `og-tags` and `dev-backend`. Each answer is "run" unless every changed path is
  * known not to be one of that job's inputs, and every case this module cannot decide is "run".
  *
- * Shadow only: nothing in a workflow reads this to skip a job yet (the `if:` change is #8436 part 2).
+ * ci.yml's `optional` job reads it from the base revision and skips a job only on `skip` (D8436-p2).
  *
  * The inputs were read from the jobs themselves (main, 2026-12-13), not from folder names:
  *   - visual / visual-2: `npm run build` (frontend/, scripts/build-*.mjs and scripts/lib/, the generated
@@ -27,7 +27,7 @@ export const FILE_CAP = 3000;
 
 const NONE_ROOTS = ['documentation/', 'design/', 'brandtemplates/', 'spin-out-lab-pipeline/'];
 const PYTHON_FILES = new Set(['requirements.txt', 'pyproject.toml', 'uv.lock', '.python-version']);
-const RUN_ALL = [/^\.github\/workflows\/ci\.yml$/, /^\.github\/actions\//, /^scripts\/lib\/optionalJobs8436\.mjs$/];
+const RUN_ALL = [/^\.github\/workflows\/ci\.yml$/, /^\.github\/actions\//, /^scripts\/lib\/optionalJobs8436\.mjs$/, /^scripts\/ci\/optional-jobs\.mjs$/];
 
 const python = path => path.startsWith('backend/') || (path.startsWith('tests/') && path.endsWith('.py')) || PYTHON_FILES.has(path);
 const inputOfNone = path => NONE_ROOTS.some(root => path.startsWith(root))
