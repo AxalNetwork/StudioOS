@@ -54,7 +54,8 @@ export function revertState(commits) {
     for (const [by, t] of targets) {
       if (order.indexOf(by) <= from) continue;
       if ((t.sha && t.sha === sha) || (t.pr && pr && t.pr === pr)) {
-        if (active(by)) on = !on;
+        // One standing revert is enough. A second one (reverted, relanded as a new commit, reverted again) never restores it.
+        if (active(by)) on = false;
       }
     }
     memo.set(key, on);

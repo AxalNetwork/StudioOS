@@ -507,32 +507,6 @@ test('D10041: a check that turns green late is admitted, and one that turns red 
   assert.deepEqual([cancelled.status, cancelled.code, cancelled.output], ['blocked', 1, '']);
 });
 
-test('D10041: the last poll is the one before 240 minutes; a check still pending then ends waiting with no decision', async t => {
-  // Polls run at minutes 0 to 239. After the 239th the one-minute sleep reaches the deadline and the loop stops
-  // without another read, so a check that turns green at 240 is not admitted: the boundary fails closed.
-  const live = (from, fixture) => ({ from, fixture, deployed: a });
-  const last = await pollingCLI(t, { phases: [live(0, pending), live(239, {})] });
-  assert.deepEqual([last.status, last.output, last.polls], ['verified', 'decision=verified\n', 239]);
-  const atDeadline = await pollingCLI(t, { phases: [live(0, pending), live(240, {})] });
-  assert.deepEqual([atDeadline.status, atDeadline.code, atDeadline.output, atDeadline.polls, atDeadline.minutes], ['waiting', 1, '', 240, 240]);
-  // --wait keeps D5501's 95 minutes: a check that turns green at 95 is never seen.
-  const bot = await pollingCLI(t, { mode: '--wait', phases: [live(0, pending), live(95, {})] });
-  assert.deepEqual([bot.status, bot.code, bot.minutes], ['waiting', 1, 95]);
-  assert.equal((await pollingCLI(t, { mode: '--wait', phases: [live(0, pending), live(94, {})] })).status, 'verified');
-});
-
-test('D10041: a candidate superseded or made stale while it waits is skipped, never admitted', async t => {
-  const superseded = await pollingCLI(t, { phases: [{ from: 0, fixture: pending }, { from: 120, fixture: { main: b } }] });
-  assert.deepEqual([superseded.status, superseded.code, superseded.output, superseded.minutes], ['superseded', 0, 'decision=superseded\n', 120]);
-  // An ancestor inside the bound waits; production moves past it at minute 90, so it is stale before its check turns green.
-  const behind = { main: b, compares: { [`${b}...${a}`]: comparison(b, a, { by: 2 }), [`${c}...${a}`]: comparison(c, a, { by: 1 }) } };
-  const stale = await pollingCLI(t, { phases: [
-    { from: 0, fixture: { ...behind, ...pending }, deployed: a },
-    { from: 90, fixture: { ...behind, ...pending }, deployed: c },
-    { from: 100, fixture: behind, deployed: c }] });
-  assert.deepEqual([stale.status, stale.code, stale.output, stale.minutes], ['stale', 0, 'decision=stale\n', 90]);
-});
-
 // #10139 (proposed, not wired; S13 owns acceptance, the owner lands the workflow edit). verifyCandidate runs
 // unchanged; the prerequisite verdict for the same candidate is then folded into its report, as D10139 plans.
 // Candidate `a`, main `b`, deployed `c` as above; `d` and `e` are other main commits. All values invented.
@@ -609,4 +583,30 @@ test('#10139 release controls stay: a failed check still blocks a satisfied cand
   const get = withPrerequisites(actions({ main: b, compares: near() }), satisfied);
   const cut = async p => (p.endsWith(`/compare/${c}...${a}`) ? { ...(await get(p)), total_commits: 2 } : get(p));
   assert.equal(fold(await verifyCandidate(a, cut, async () => c), await prerequisiteVerdict(a, c, cut)).status, 'unreadable');
+});
+
+test('D10041: the last poll is the one before 240 minutes; a check still pending then ends waiting with no decision', async t => {
+  // Polls run at minutes 0 to 239. After the 239th the one-minute sleep reaches the deadline and the loop stops
+  // without another read, so a check that turns green at 240 is not admitted: the boundary fails closed.
+  const live = (from, fixture) => ({ from, fixture, deployed: a });
+  const last = await pollingCLI(t, { phases: [live(0, pending), live(239, {})] });
+  assert.deepEqual([last.status, last.output, last.polls], ['verified', 'decision=verified\n', 239]);
+  const atDeadline = await pollingCLI(t, { phases: [live(0, pending), live(240, {})] });
+  assert.deepEqual([atDeadline.status, atDeadline.code, atDeadline.output, atDeadline.polls, atDeadline.minutes], ['waiting', 1, '', 240, 240]);
+  // --wait keeps D5501's 95 minutes: a check that turns green at 95 is never seen.
+  const bot = await pollingCLI(t, { mode: '--wait', phases: [live(0, pending), live(95, {})] });
+  assert.deepEqual([bot.status, bot.code, bot.minutes], ['waiting', 1, 95]);
+  assert.equal((await pollingCLI(t, { mode: '--wait', phases: [live(0, pending), live(94, {})] })).status, 'verified');
+});
+
+test('D10041: a candidate superseded or made stale while it waits is skipped, never admitted', async t => {
+  const superseded = await pollingCLI(t, { phases: [{ from: 0, fixture: pending }, { from: 120, fixture: { main: b } }] });
+  assert.deepEqual([superseded.status, superseded.code, superseded.output, superseded.minutes], ['superseded', 0, 'decision=superseded\n', 120]);
+  // An ancestor inside the bound waits; production moves past it at minute 90, so it is stale before its check turns green.
+  const behind = { main: b, compares: { [`${b}...${a}`]: comparison(b, a, { by: 2 }), [`${c}...${a}`]: comparison(c, a, { by: 1 }) } };
+  const stale = await pollingCLI(t, { phases: [
+    { from: 0, fixture: { ...behind, ...pending }, deployed: a },
+    { from: 90, fixture: { ...behind, ...pending }, deployed: c },
+    { from: 100, fixture: behind, deployed: c }] });
+  assert.deepEqual([stale.status, stale.code, stale.output, stale.minutes], ['stale', 0, 'decision=stale\n', 90]);
 });

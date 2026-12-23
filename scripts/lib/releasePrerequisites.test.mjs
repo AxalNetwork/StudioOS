@@ -324,6 +324,19 @@ test('a decision reverted, restored and reverted again: the latest one in the ra
   assert.equal((await prerequisiteVerdict(sha('f6'), D, gh.get)).state, 'held', 'one step earlier, the restore is the latest');
 });
 
+test('a change reverted twice, with a reland between that is not a revert, stays reverted', async () => {
+  // P reverted, relanded by a new commit, and P reverted again: two reverts of P stand, and P is not in effect.
+  const steps = [...upTo(2), { id: 'e5', pr: 905, message: revertOf(P, 'sha') }, { id: 'f6', pr: 906 },
+    { id: 'c7', pr: 907, message: revertOf(P, 'sha') }];
+  const gh = github(steps, { pulls: { 902: { state: 'open' } } });
+  assert.deepEqual(await prerequisiteVerdict(sha('c7'), D, gh.get), { state: 'clear', satisfied: [], lifted: [{ by: P, pr: 902 }] });
+  // The same for a prerequisite: reverted twice is reverted, so `hold` holds its dependent.
+  const pre = [...upTo(3), { id: 'e5', pr: 905, message: revertOf(Q, 'sha') }, { id: 'f6', pr: 906 },
+    { id: 'c7', pr: 907, message: revertOf(Q, 'sha') }];
+  assert.deepEqual(await prerequisiteVerdict(sha('c7'), D, github(pre).get, { revertedPrerequisite: 'hold' }),
+    { state: 'held', missing: [{ by: P, pr: 902, reason: 'reverted' }], satisfied: [] });
+});
+
 test('the candidate revision is carried unchanged through every folded outcome', async () => {
   const gh = github(upTo(3));
   const report = await verifyCandidate(Q, gh.get, async () => D);
