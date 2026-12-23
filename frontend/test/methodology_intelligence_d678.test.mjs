@@ -40,6 +40,8 @@ const text = (html) => decode(html.replace(/<[^>]+>/g, ' ')).replace(/\s+/g, ' '
 
 const WEBSITE = read('design/canvases/integrated/Axal VC Website.dc.html');
 const EADWYN = read('design/canvases/integrated/Eadwyn Intelligence Page.dc.html');
+// D7010 (#7010): the page's current board; Research and Models keep the first canvas's words.
+const SITE02 = read('design/incoming/public-site-platform/SITE-02.dc.html');
 const METHOD_VIEW = WEBSITE.slice(WEBSITE.indexOf('<!-- ============================================================ METHODOLOGY'),
   WEBSITE.indexOf('<!-- ============================================================ INTELLIGENCE'));
 const METHOD_SRC = read('frontend/src/pages/site/MethodologyPage.jsx');
@@ -192,7 +194,8 @@ test('intelligence: the table draws the rows it is given, and says so when it ha
   const empty = renderToStaticMarkup(React.createElement(ModelTable, { state: { status: 'ok', rows: [] } }));
   assert.match(empty, /No models are listed right now\./);
   const failed = renderToStaticMarkup(React.createElement(ModelTable, { state: { status: 'error', rows: [] } }));
-  assert.match(failed, /The model registry could not be read just now\./);
+  assert.match(failed, /Unavailable/);
+  assert.match(failed, /We could not load the model list\./);
   for (const html of [empty, failed]) assert.doesNotMatch(html, /<table/);
 });
 
@@ -204,7 +207,7 @@ test('intelligence: every kept claim renders and its evidence is still in the co
   for (const c of kept) {
     const where = c.id === 'model-table' ? table : page;
     assert.ok(where.includes(c.text), `kept claim "${c.id}" is on the page`);
-    assert.ok(decode(EADWYN).includes(c.text), `kept claim "${c.id}" is the canvas's own words`);
+    assert.ok(decode(EADWYN).includes(c.text) || decode(SITE02).includes(c.text), `kept claim "${c.id}" is a canvas's own words`);
     const [file, token] = c.evidence;
     assert.ok(read(file).includes(token), `kept claim "${c.id}": ${file} no longer holds "${token}"`);
   }
@@ -246,18 +249,18 @@ test('intelligence: images keep the canvas\'s alt text, and the canvas\'s sample
   const pageImgs = imgs(INTEL_HTML).filter((i) => i.src !== '/axal-mark.png');
   assert.deepEqual(pageImgs, [
     { src: '/site/ead-hero.webp', alt: '' },
-    { src: '/eadwyn-ai.png', alt: /<img src="[^"]*eadwyn-ai\.png" alt="([^"]+)"/.exec(EADWYN)[1] },
     { src: '/site/ead-map.webp', alt: '' },
-    { src: '/eadwyn-ai.png', alt: '' },
-  ], 'the two photographs and the second mark are decorative, as the canvas has them');
+  ], 'the two photographs are decorative, as the canvas has them (SITE-02 draws no mark)');
   for (const i of pageImgs) assert.ok(existsSync(resolve(ROOT, `frontend/public${i.src}`)), `${i.src} ships`);
   for (const sample of ['Log two more discovery interviews', 'Cap table: founder stock issued', 'Investors & LPs', 'Administrators',
     'Peux-tu', 'Local nodes', 'Spend on this page', 'Rail · Pitch deck']) {
     assert.ok(!INTEL_SRC.includes(sample) && !INTEL_DATA_SRC.includes(sample), `the canvas sample "${sample}" does not ship`);
   }
-  assert.match(INTEL_HTML, /href="\/studio"[^>]*>Try Eadwyn</, 'Try Eadwyn opens Studio, where the Eadwyn chat lives');
-  assert.match(INTEL_HTML, /href="#ei-research"[^>]*>See Research</);
-  assert.match(INTEL_HTML, /<section id="ei-research"/);
+  assert.match(INTEL_HTML, /href="\/studio"[^>]*>Sign in to try Eadwyn →</, 'it opens Studio, where the Eadwyn chat lives, and says a sign-in comes first');
+  for (const id of ['ei-example', 'ei-models']) {
+    assert.match(INTEL_HTML, new RegExp(`href="#${id}"`));
+    assert.match(INTEL_HTML, new RegExp(`<section id="${id}"`));
+  }
 });
 
 // ---------------------------------------------------------------- Spin-Out Lab
