@@ -10,6 +10,7 @@ import React, { act } from 'react';
 import { readFileSync } from 'node:fs';
 import ReportAndMonitoring from '../src/pages/research/study/sections/ReportAndMonitoring.jsx';
 import { researchStudyReportsApi } from '../src/lib/api/researchStudyReports.js';
+import { researchStudyReviewsApi } from '../src/lib/api/researchStudyReviews.js';
 import { researchStudyStatusApi } from '../src/lib/api/researchStudyStatus.js';
 import { researchStudyRefsApi } from '../src/lib/api/researchStudyRefs.js';
 import {
@@ -136,6 +137,9 @@ async function mount(t, over = {}, props = {}) {
   t.mock.method(researchStudyStatusApi, 'reviewHistory', async () => { calls.history += 1; return over.history ? over.history(calls.history) : { reviews: [], total: 0, limit: 20, offset: 0 }; });
   t.mock.method(researchStudyStatusApi, 'acknowledge', async (uid, ref, note) => { calls.ack.push([uid, ref, note]); return over.ack ? over.ack() : { review: { uid: 'rv1' } }; });
   t.mock.method(researchStudyRefsApi, 'remove', async (uid, ref) => { calls.remove.push([uid, ref]); return over.remove ? over.remove() : { removed: true }; });
+  // The reviewers of a version have their own suite (study_reviewers_7735): here nobody is named.
+  t.mock.method(researchStudyReviewsApi, 'reviewers', async (uid, n) => ({ version: n, limit: 20, shares: [], reviews: [] }));
+  t.mock.method(researchStudyReviewsApi, 'candidates', async (uid, n) => ({ version: n, candidates: [] }));
   fn('versions', async (uid) => { calls.versions += 1; assert.equal(uid, 'study-one'); return over.versions ? over.versions(calls.versions) : VERSIONS; });
   fn('live', async () => { calls.live += 1; return over.live ? over.live(calls.live) : { version: null, parts: PARTS }; });
   fn('version', async (uid, n) => { calls.version.push(n); return over.version ? over.version(n, calls.version.length) : versionRead(n); });
