@@ -10,6 +10,7 @@ import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { MemoryRouter } from 'react-router-dom';
 import { installDocument } from './_contracts_dom.mjs';
+import { actTurn } from './_waitUntil.mjs';
 import EarningsZone from '../src/pages/advisor/practice/EarningsZone.jsx';
 
 const h = React.createElement;
@@ -29,7 +30,7 @@ async function mount(handle) {
   globalThis.matchMedia = (q) => ({ matches: false, media: q, addEventListener() {}, removeEventListener() {} });
   const container = document.createElement('div'); document.body.appendChild(container);
   const root = createRoot(container);
-  const settle = async () => { for (let i = 0; i < 8; i += 1) await act(async () => { await new Promise((r) => setTimeout(r, 0)); }); };
+  const settle = async () => { for (let i = 0; i < 8; i += 1) await actTurn(); };
   await act(async () => root.render(h(MemoryRouter, null, h(EarningsZone))));
   await settle();
   const walk = (n) => [n, ...(n.childNodes || []).flatMap(walk)];
