@@ -24,7 +24,7 @@ import Sheet from '../../ui/Sheet.jsx';
 import AddToResearch from './AddToResearch.jsx';
 import { canAddToResearch } from './researchComparisons.js';
 import { usePhoneWidth } from '../../ui/phone/usePhoneWidth.js';
-import { citationRoom, withheldPassage } from './roomLibraryModel.js';
+import { citationRoom, withheldPassage, withheldWhy } from './roomLibraryModel.js';
 import { CitationRoomFacts, OpenInRoom } from './RoomLibrary.jsx';
 
 const mark = (s) => <><span aria-hidden="true">{s.glyph}</span> {s.label}</>;
@@ -773,9 +773,9 @@ export default function AskZone({ zoneActions, zoneFilters, role = 'founder' }) 
                                         Open passage<span className="sr-only">{` [${ct.n || i + 1}] ${(room?.nameless ? room.title : ct.title) || 'Untitled document'}`}</span>
                                       </button>
                                     </div>
-                                    {room?.lost ? (
+                                    {room?.lost || withheldWhy(ct) ? (
                                       <p className="mt-1 text-[10.5px] text-gray-700 dark:text-gray-300" data-testid={`ask-passage-withheld-${t.uid}-${i}`}>
-                                        {room.reasonWords} {withheldPassage(t.created_at)}
+                                        {room?.lost ? room.reasonWords : withheldWhy(ct)} {withheldPassage(t.created_at)}
                                       </p>
                                     ) : ct.passage ? (
                                       <blockquote className="mt-1.5 border-l-2 border-violet-500 pl-2 text-[11.5px] leading-relaxed text-gray-700 dark:text-gray-300" data-testid={`ask-passage-${t.uid}-${i}`}>
@@ -913,15 +913,17 @@ export default function AskZone({ zoneActions, zoneFilters, role = 'founder' }) 
             )}
             {avail ? <Pill tone={avail.tone} className="mt-2 !text-[10px]"><span aria-hidden="true">{avail.glyph}</span> {avail.label}</Pill> : null}
             <CitationRoomFacts room={room} answeredAt={openCite.t.created_at} />
-            {room?.lost ? null : ct.passage ? (
+            {room?.lost ? null : withheldWhy(ct) ? (
+              <p className="mt-3 text-[12px] text-gray-700 dark:text-gray-300" data-testid="ask-source-sheet-withheld">{withheldWhy(ct)} {withheldPassage(openCite.t.created_at)}</p>
+            ) : ct.passage ? (
               <blockquote className="mt-3 border-l-2 border-violet-500 pl-3 text-[13px] leading-relaxed text-gray-800 dark:text-gray-200" data-testid="ask-source-sheet-passage">
                 {ct.passage}{ct.passage_truncated ? '…' : ''}
               </blockquote>
             ) : <p className="mt-3 text-[12px] text-gray-600 dark:text-gray-400">Passage not recorded for this answer.</p>}
-            {availKey === 'changed' && !room?.lost ? (
+            {availKey === 'changed' && !room?.lost && !withheldWhy(ct) ? (
               <p className="mt-2 text-[11.5px] text-gray-700 dark:text-gray-300" data-testid="ask-source-sheet-changed">The document was indexed again after this answer. The passage above is the version the answer read; the document may now say something else.</p>
             ) : null}
-            {availKey === 'gone' ? (
+            {availKey === 'gone' && !withheldWhy(ct) ? (
               <p className="mt-2 text-[11.5px] text-gray-700 dark:text-gray-300" data-testid="ask-source-sheet-gone">The document is no longer in your library, so only the passage recorded with this answer remains.</p>
             ) : null}
             <OpenInRoom room={room} />
