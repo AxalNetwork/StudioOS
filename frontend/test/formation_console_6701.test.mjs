@@ -795,8 +795,7 @@ function worker() {
   const jti = grantWriteBar(db, 8);
   const env = { TOKENS: formationScreeningFixture(db, 1), DB: d1Over(db), JWT_SECRET: secret, ENVIRONMENT: 'development' };
   const part = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
-  const now = Math.floor(Date.now() / 1000);
-  const signed = `${part({ alg: 'HS256' })}.${part({ user_id: 8, jti, iat: now, exp: now + 3600 })}`;
+  const signed = `${part({ alg: 'HS256' })}.${part({ user_id: 8, jti, iat: Date.UTC(2026, 11, 1) / 1000, exp: Date.UTC(2099, 0, 1) / 1000 })}`;
   const token = `${signed}.${createHmac('sha256', secret).update(signed).digest('base64url')}`;
   const busy = new Set();
   const ask = async (url, o = {}) => {
