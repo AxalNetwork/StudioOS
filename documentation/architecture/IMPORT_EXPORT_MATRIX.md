@@ -31,7 +31,7 @@ The owner decided on 2026-12-15 (#10403, recorded in D10403): **export only.**
 | --- | --- | --- |
 | Cap table | Supported interchange (CSV/XLSX) | The record and register exports below answer CSV. There is no XLSX yet. |
 | Financials | Supported interchange (CSV/XLSX) | `export.csv` answers CSV under a `.csv` name; `export.xlsx` redirects there for one release (#10554, D10554). There is no XLSX yet. |
-| Network | Supported interchange (CSV/XLSX) | No Worker route exports it. Which data "Network" means is the owner's question on #10555. |
+| Network | Supported interchange (CSV only) | The member's own contacts, LinkedIn imports included, by the owner's answer on #10555 (D10555). No XLSX. |
 | Fund reporting, data room, research, events, account and AI usage, and every other export | Reports only | Columns, caps and format may change. |
 | Re-import | Not promised | No export and import pair is a supported round trip (see Re-import above). |
 | A member who leaves | A full export | `GET /api/settings/data-export`, below. Whether it is complete is #4675 and D9045's open questions. |
@@ -42,6 +42,7 @@ The owner decided on 2026-12-15 (#10403, recorded in D10403): **export only.**
 |---|---|---|---|---|---|---|
 | `GET /api/captable/record/:projectId/export.csv` | interchange | CSV | requireAuth | formula-safe cells | unsupported | `cloudflare-worker/src/routes/captable.ts` |
 | `GET /api/captable/register/:projectId/export.csv` | interchange | CSV | requireAuth canWriteProject | — | unsupported | `cloudflare-worker/src/routes/captable.ts` |
+| `GET /api/contacts/book/export.csv` | interchange | CSV | router middleware or a helper (see file) | formula-safe cells; refuses over 20,000 rows (in the service) | unsupported | `cloudflare-worker/src/routes/contact_imports.ts` |
 | `GET /api/financials/:projectId/export.csv` | interchange | CSV | requireAuth | formula-safe cells | unsupported | `cloudflare-worker/src/routes/financials.ts` |
 
 `GET /api/financials/:projectId/export.xlsx` answered CSV under an `.xlsx` name until D10554 (#10554). It now answers a 308 redirect to `export.csv`, carries no data, and is kept for one release.
