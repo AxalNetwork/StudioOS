@@ -190,6 +190,7 @@ const DOCUMENTED = new Map([
   ['frontend/src/pages/subsidiary/licence',   'the Licences page\'s tabs, the Administrator\'s own licence (D800, D804, D988)'],
   ['frontend/src/pages/admin/kyc',            'KYC & KYB under Approvals (D1228): People\'s case (D1233), Businesses and a business\'s case (D1234), their dialogs and models'],
   ['frontend/src/pages/admin/lab',            'the Spin-Out Lab\'s admin page under Programs (D937)'],
+  ['frontend/src/pages/admin/formation',      'HQ\'s formation console under Programs (D6701) and its partner, catalogue and rules editors (D6702)'],
   ['frontend/src/pages/admin/fundAdmin',      'the fund administration console (D714) and, since D880, Axal VC\'s own Mercury connections'],
   ['frontend/src/pages/admin/segments',       'Persona segments under Accounts (D997)'],
   ['frontend/src/pages/admin/profiles',       'Partner profiles under Approvals (D989)'],
