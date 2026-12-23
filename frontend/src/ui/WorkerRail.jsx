@@ -509,7 +509,6 @@ export default function WorkerRail({
 }) {
   const founderRecord = readOnlyFor === 'founder-record';
   const pathname = useRailPathname();
-  const nav = useContext(UNSAFE_NavigationContext);
   const budgetReading = useAiBudget();
   const bodyId = `${useId()}-worker-rail-body`;
   const view = useViewMode();
@@ -984,7 +983,7 @@ export default function WorkerRail({
   const shellState = railShellState({ aiOn, proposals });
   const layout = railLayout(shellState, waiting);
   const reviewOff = proposalsAt || askState.available ? null : 'Review opens in Ask, which is not on this page.';
-  const onReview = (uid) => { if (proposalsAt) nav?.navigator?.push(proposalsAt.href(proposals.list.find((p) => p.uid === uid), pathname)); else openAskPanel(askLabel); };
+  const onReview = (uid) => { if (proposalsAt) openRailPage(proposalsAt.href(proposals.list.find((p) => p.uid === uid), pathname)); else openAskPanel(askLabel); };
   const readsLine = reads || `Reads ${trail.join(' \u203a ')}`;
 
   const body = (

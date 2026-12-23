@@ -5,7 +5,7 @@
  */
 import React, { useState } from 'react';
 import { FileText } from 'lucide-react';
-import { EadwynCard } from './DdEadwyn.jsx';
+import { EadwynCard } from './DdEadwynCard.jsx';
 import { useDdEadwyn } from './useDdEadwyn.js';
 import { ANSWER, answerOf } from './ddEadwynModel.js';
 

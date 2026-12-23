@@ -57,7 +57,7 @@ export function standing(list, option, match = {}) {
   }
   return { state: 'none', at: null, rows: [], older: [] };
 }
-const toRow = (p) => ({ uid: p.uid, ...(p.payload || {}), ...(p.status === 'edited' ? p.decided_payload || {} : {}) });
+const toRow = (p) => ({ ...(p.payload || {}), ...(p.status === 'edited' ? p.decided_payload || {} : {}), uid: p.uid });
 /** The list read answers newest first; a run's own order is its rows' first citation, so two reads draw one order. */
 const order = (rows) => [...rows].sort((a, b) => key(a).localeCompare(key(b), 'en', { numeric: true }));
 const key = (r) => `${r.citations?.[0]?.source || ''}|${r.text || ''}`;

@@ -41,7 +41,6 @@ export const useBoardSteps = () => useContext(BoardSteps);
  * D6885 (#6885): `members` gives the rail to the other profiles a board admits, in their own colour. Due diligence
  * passes it: an Operating Partner, investor or advisor on a case reads Eadwyn there too. `proposals` is `WorkerRail`'s.
  */
-const MEMBER_ROLES = new Set(['partner', 'investor', 'advisor']);
 export default function AdminBoardFrame({ workspace, note, children, operations = false, members = false, proposals = null, 'data-testid': testId }) {
   const user = useAuth()?.user ?? null;
   const view = useViewMode()?.shellRole ?? user?.role;
@@ -51,8 +50,12 @@ export default function AdminBoardFrame({ workspace, note, children, operations 
     rail = <WorkerRail workspace={workspace} note={note} steps={steps} proposalsAt={proposals} role="super_admin" operations={operations} data-testid="hq-board-rail" />;
   } else if (user?.role === 'admin') {
     rail = <WorkerRail workspace={workspace} note={note} steps={steps} proposalsAt={proposals} role="admin" operations={operations} data-testid="admin-board-rail" />;
-  } else if (members && MEMBER_ROLES.has(view)) {
-    rail = <WorkerRail workspace={workspace} note={note} steps={steps} proposalsAt={proposals} role={view} data-testid="member-board-rail" />;
+  } else if (members && view === 'partner') {
+    rail = <WorkerRail workspace={workspace} note={note} steps={steps} proposalsAt={proposals} role="partner" data-testid="member-board-rail" />;
+  } else if (members && view === 'investor') {
+    rail = <WorkerRail workspace={workspace} note={note} steps={steps} proposalsAt={proposals} role="investor" data-testid="member-board-rail" />;
+  } else if (members && view === 'advisor') {
+    rail = <WorkerRail workspace={workspace} note={note} steps={steps} proposalsAt={proposals} role="advisor" data-testid="member-board-rail" />;
   }
   return <RailFrame rail={rail} data-testid={testId}><BoardSteps.Provider value={setSteps}>{children}</BoardSteps.Provider></RailFrame>;
 }

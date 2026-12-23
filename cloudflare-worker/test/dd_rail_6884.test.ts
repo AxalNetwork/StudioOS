@@ -218,6 +218,12 @@ test('D6885: a founder answers by the request alone; nothing they read back name
   assert.equal(w.seen.length, 1);
 });
 
+test('D6885: a section reading carries its section, so it is never taken for the case summary', async t => {
+  const w = await world(); t.after(w.close);
+  assert.equal((await w.call(5, 'dd:summary', { section_id: 1 })).body.proposals[0].section_id, 1);
+  assert.equal('section_id' in (await w.call(2, 'dd:summary')).body.proposals[0], false);
+});
+
 test('an untouched case has no model call, fabricated risk or token hold', async t => {
   const w = await world(); t.after(w.close);
   w.db.exec('DELETE FROM dd_findings; DELETE FROM dd_case_memos; DELETE FROM dd_requests; UPDATE dd_sections SET reviewer_notes_enc=NULL,verdict=NULL,status=\'pending\'; UPDATE dd_checklist_items SET note_enc=NULL,status=\'pending\'');
