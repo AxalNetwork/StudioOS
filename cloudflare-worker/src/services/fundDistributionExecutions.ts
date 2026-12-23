@@ -15,6 +15,7 @@
  * subsidiary or person) is refused, never replayed.
  */
 import type { Env } from '../types';
+import type { CarryRefusal } from './fundDistributionSplit';
 
 export type ExecutionRequest = {
   fundId: number;
@@ -100,7 +101,8 @@ async function executionByUid(env: Env, uid: string): Promise<ExecutionRow | nul
 export type ExecuteOutcome =
   | { kind: 'recorded'; row: ExecutionRow }
   | { kind: 'replay'; row: ExecutionRow }
-  | { kind: 'key_reused'; row: ExecutionRow };
+  | { kind: 'key_reused'; row: ExecutionRow }
+  | { kind: 'refused'; refusal: CarryRefusal };
 
 /** An existing row for this key: the original receipt when it is the same request, else a refusal. */
 function settle(existing: ExecutionRow, fingerprint: string): ExecuteOutcome {
@@ -111,14 +113,18 @@ function settle(existing: ExecutionRow, fingerprint: string): ExecuteOutcome {
 
 /**
  * Record one execution and start its job, or answer a retry with the first
- * request's row. The caller has already passed every gate.
+ * request's row. The caller has already passed every gate. D10900: `refusal`
+ * says why the fund cannot be split now; it is asked only for a new execution,
+ * so a retry still gets its receipt whatever has changed since.
  */
-export async function recordExecution(env: Env, r: ExecutionRequest): Promise<ExecuteOutcome> {
+export async function recordExecution(env: Env, r: ExecutionRequest, refusal: () => Promise<CarryRefusal | null>): Promise<ExecuteOutcome> {
   const fingerprint = executionFingerprint(r);
   if (r.idempotencyKey) {
     const existing = await executionByKey(env, r.idempotencyKey);
     if (existing) return settle(existing, fingerprint);
   }
+  const refused = await refusal();
+  if (refused) return { kind: 'refused', refusal: refused };
   const uid = `dx_${crypto.randomUUID()}`;
   const stmts = [
     env.DB.prepare(

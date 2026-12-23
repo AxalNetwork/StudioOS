@@ -72,6 +72,7 @@ const SCHEMA = [
   read('../sql/migrations/202611152336_6238_capital_call_amendments.sql'),
   // D9757 (#9757): execute records its receipt in the same batch as its job.
   read('../sql/migrations/202612041901_9757_fund_distribution_executions.sql'),
+  read('../sql/migrations/202612232310_10900_fund_carry_records.sql'),
   // D6870: issuing a period freezes the fund's NAV, which reads valuations, bank accounts and packs.
   ...['417_fund_position_valuations.sql', '472_entity_bank_accounts.sql', '474_mercury_entity_connections.sql', '476_fund_report_drafts.sql', '483_mercury_not_ours.sql'].map((m) => read(`../sql/migrations/${m}`)),
 ].join('\n');
@@ -105,8 +106,13 @@ INSERT INTO limited_partners (id, fund_id, user_id, name, email, commitment_amou
   (100, 1, ${LP}, 'LP A', 'lp@example.test', 600, 100, 'active'),
   (101, 1, NULL, 'LP B', 'b@lp.example', 400, 100, 'committed');
 INSERT INTO projects (id, name, sector) VALUES (1, 'Project', 'ai');
-INSERT INTO fund_distributions (id, fund_id, lp_id, amount_cents, distribution_type, status)
-  VALUES (700, 1, 100, 5000, 'exit_proceeds', 'pending');
+INSERT INTO fund_distributions (id, fund_id, lp_id, amount_cents, distribution_type, source_liquidity_event_id, status)
+  VALUES (700, 1, 100, 5000, 'exit_proceeds', 70, 'pending');
+-- D10900: line 700's event, recorded as the job records it. Without it the fund's history is unknown and refused.
+INSERT INTO fund_carry_events (fund_id, sequence, liquidity_event_id, proceeds_cents, carry_rate, contributed_cents, carry_withheld_cents, carry_clawed_back_cents, hurdle_status)
+  VALUES (1, 1, 70, 5000, 0.2, 20000, 0, 0, 'not_confirmed');
+INSERT INTO fund_carry_entries (fund_id, sequence, lp_id, contributed_cents, line_cents, capital_returned_cents, profit_cents, carry_cents, clawback_cents)
+  VALUES (1, 1, 100, 10000, 5000, 5000, 0, 0, 0), (1, 1, 101, 10000, 0, 0, 0, 0, 0);
 `;
 
 function makeEnv(extra: Record<string, unknown> = {}): any {

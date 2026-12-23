@@ -19,7 +19,8 @@ import { FundReportRefusal,reportId,readFundPage,readFundPeriod,saveFundPeriod,d
 import { AUTH_ERROR_STATUSES } from '../util/authErrors';
 import { requireFundGp, requireFundCreator, fundManageScope } from '../services/fundGpAccess';
 import { assertFundAct, assertAdminAct, auditFundAct, type FundActKey } from '../services/fundAdminAccess';
-import { DISTRIBUTION_LPS_SQL, splitDistribution } from '../services/fundDistributionSplit';
+import { splitDistribution } from '../services/fundDistributionSplit';
+import { fundPosition } from '../services/fundCarryRecords';
 import { IDEMPOTENCY_KEY_RE, receiptOf, recordExecution } from '../services/fundDistributionExecutions';
 import { Funds, LPs } from '../models/funds';
 import { Jobs } from '../models/jobs';
@@ -1767,7 +1768,7 @@ funds.post('/distributions/execute', async (c) => {
   // writes a placeholder event per request, so two keyless requests would be
   // two events and every LP would be paid twice. The key is then required from
   // every caller, admins included; with a named event, the per-LP guard in
-  // `Distributions.insertMany` folds a repeat, and only a GP of record needs it.
+  // `recordDistributionEvent` folds a repeat, and only a GP of record needs it.
   if (!key && (!gp.viaAdmin || eventId === null)) {
     return refuse(c, 400, { code: 'idempotency_key_required', message: 'Confirm the distribution again: the request carried no confirmation key, so nothing was recorded.' });
   }
@@ -1775,7 +1776,9 @@ funds.post('/distributions/execute', async (c) => {
   const outcome = await recordExecution(c.env, {
     fundId, proceedsCents: proceeds, liquidityEventId: eventId, subsidiaryId,
     actorId: Number(user.id), idempotencyKey: key,
-  });
+  }, async () => (await fundPosition(c.env, fundId, gp.fund?.carried_interest)).refusal);
+  // D10900: what the job would refuse is refused before an execution is recorded.
+  if (outcome.kind === 'refused') return refuse(c, 409, outcome.refusal);
   if (outcome.kind === 'key_reused') {
     return refuse(c, 409, {
       code: 'idempotency_key_reused',
@@ -1816,9 +1819,11 @@ funds.post('/:id/distributions/preview', async (c) => {
   if (!Number.isSafeInteger(proceeds) || proceeds <= 0) {
     return refuse(c, 400, { code: 'invalid_amount', message: 'A distribution needs proceeds above zero, in whole cents.' });
   }
-  const lps = (await c.env.DB.prepare(DISTRIBUTION_LPS_SQL).bind(fundId)
-    .all<{ id: number; lp_name: string | null; commitment_amount: number; invested_amount: number }>()).results || [];
-  const split = splitDistribution(proceeds, gp.fund?.carried_interest, lps);
+  // D10900: the split continues from the fund's running records. When they
+  // cannot answer, the preview says why instead of showing a figure.
+  const { lps, records, refusal } = await fundPosition(c.env, fundId, gp.fund?.carried_interest);
+  if (refusal) return refuse(c, 409, refusal);
+  const split = splitDistribution(proceeds, gp.fund?.carried_interest, lps, records);
   await auditFundAct(c.env, gp.user, 'distribution.preview', { fund_id: fundId, proceeds_cents: proceeds });
   return c.json({ ok: true, fund_id: fundId, ...split,
     lines: split.lines.map((line) => ({ ...line, lp_name: lps.find((lp) => Number(lp.id) === line.lp_id)?.lp_name ?? null })),
