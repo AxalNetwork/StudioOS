@@ -9,6 +9,8 @@ import { NFX_SECTORS } from '../lib/nfxSectors';
 import { investorFundHref, investorLanding, investorResumeStep } from '../lib/onboarding';
 import { OnboardingCanvas } from '../components/auth/AuthShell';
 import Sheet from '../ui/Sheet';
+import InvestorContext from './studio/InvestorContext.jsx';
+import { ENTITY_TYPES_OF_INVESTOR, INVESTOR_TYPE_LABELS as type, LP_RELATIONSHIP } from './studio/investorContextModel.js';
 
 function ThesisAnswer({ values, set }) {
   const [proposal, setProposal] = useState(null);
@@ -91,7 +93,6 @@ function EntityDetails({ values, set }) {
 
 function ReviewAnswers({ values, edit }) {
   const display = value => Array.isArray(value) ? value.length ? value.join(', ') : 'None picked' : value == null || value === '' ? 'Not recorded' : value;
-  const type = { angel: 'Angel investor', family_office: 'Family office', institutional: 'Institutional LP', fund_gp: 'Fund GP' };
   const accreditation = { accredited: 'Accredited (US)', qp: 'Qualified Purchaser', non_us: 'Non-US investor', not_sure: 'Not sure yet' };
   const intent = { yes_now: 'Yes, ready to commit this cycle', maybe: 'Open, want more info', deal_only: 'Deal-by-deal only for now', no: 'Not at this time' };
   const entityLabels = Object.fromEntries([...ENTITY_FIELDS, ['entity_type', 'Entity type'], ['registered_country', 'Registered country']]);
@@ -143,7 +144,8 @@ export function InvestorOnboardingFinish({ values, role, onContinue, onFund, sav
       setState('save-failed');
     }
   }
-  const fund = investorFundHref(role, profile?.lp_intent);
+  const lp = profile?.investor_type === LP_RELATIONSHIP;
+  const fund = investorFundHref(role, profile?.lp_intent, profile?.investor_type);
   const fundReady = fund && profile?.lp_intent === 'yes_now';
   useEffect(() => {
     if (!fundReady) return undefined;
@@ -173,10 +175,11 @@ export function InvestorOnboardingFinish({ values, role, onContinue, onFund, sav
           {fundReady && applicationStatus !== 'declined' && <button type="button" className={`${button} bg-violet-700 text-white dark:bg-violet-600`} data-testid="investor-fund" onClick={() => onFund(fund + '#apply')}>
             {application && !application.application ? 'Review fund application' : 'Open fund workspace'}
           </button>}
+          {lp && fund && !fundReady && <button type="button" className={`${button} bg-violet-700 text-white dark:bg-violet-600`} data-testid="investor-fund" onClick={() => onFund(fund)}>Read about the fund</button>}
           <button type="button" className={button} data-testid="investor-deals" onClick={onContinue}>{role === 'exploring' ? 'See membership status' : 'See deal flow'}</button>
           <Link className={button} to="/trust/me">Open Trust</Link>
           {role !== 'exploring' && <Link className={button} to="/kyc">Verify identity</Link>}
-          {fund && !fundReady && <button type="button" className={button} data-testid="investor-fund" onClick={() => onFund(fund)}>Read about the fund</button>}
+          {!lp && fund && !fundReady && <button type="button" className={button} data-testid="investor-fund" onClick={() => onFund(fund)}>Read about the fund</button>}
         </div>
         <details className="mt-5">
           <summary className="cursor-pointer py-2 font-semibold">Review saved answers</summary>
@@ -201,24 +204,14 @@ export default function OnboardingInvestorPage() {
   const legacySteps = [
     {
       key: 'profile',
-      title: 'Welcome, investor',
-      description: 'A few questions to set the thesis fit shown on deals and, with your consent, contribute to anonymised Investor Signals.',
-      validate: (v) => (!v.investor_type ? 'Pick what best describes you' : null),
+      title: 'How do you work with Axal VC?',
+      description: 'This decides what opens first, and you can change it later in Settings. Your answers also set the thesis fit shown on deals and, with your consent, contribute to anonymised Investor Signals.',
+      validate: (v) => (!v.investor_type ? 'Choose how you work with Axal VC' : null),
       render: ({ values, set }) => (
         <div className="space-y-4">
-          <ChoiceField
-            label="What best describes you?"
-            options={[
-              { value: 'angel', label: 'Angel investor' },
-              { value: 'family_office', label: 'Family office' },
-              { value: 'institutional', label: 'Institutional LP' },
-              { value: 'fund_gp', label: 'Fund GP' },
-            ]}
-            value={values.investor_type}
-            onChange={(x) => set('investor_type', x)}
-          />
+          <InvestorContext value={values.investor_type} onChange={(x) => set('investor_type', x)} />
           <TextField label="Firm or family office (if applicable)" value={values.firm_name} onChange={(x) => set('firm_name', x)} />
-          {['family_office', 'institutional', 'fund_gp'].includes(values.investor_type) && <EntityDetails values={values} set={set} />}
+          {ENTITY_TYPES_OF_INVESTOR.includes(values.investor_type) && <EntityDetails values={values} set={set} />}
         </div>
       ),
     },
@@ -396,7 +389,7 @@ export default function OnboardingInvestorPage() {
     ...(key === 'sectors' ? { title: 'Sectors and regions', validate: v => !v.sectors?.length ? 'Select at least one sector' : !v.geos?.length ? 'Select at least one region' : null } : {}),
     ...(optional[key] ? { skip: { label: 'Skip for now', clears: optional[key] } } : {}),
     ...(key === 'profile' ? { beforeAdvance: async v => {
-      if (['family_office', 'institutional', 'fund_gp'].includes(v.investor_type) && v._entity_dirty && !v._entity_skipped) await api.updateCorporateProfile(v._entity);
+      if (ENTITY_TYPES_OF_INVESTOR.includes(v.investor_type) && v._entity_dirty && !v._entity_skipped) await api.updateCorporateProfile(v._entity);
     } } : {}),
   }));
   steps.push({ key: 'review', title: 'Review your answers', description: 'Check every answer before finishing your profile.', render: ReviewAnswers });

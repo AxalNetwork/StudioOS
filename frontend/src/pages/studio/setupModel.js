@@ -59,7 +59,7 @@ const TEXT = { required_answers: answersText, review: reviewText, permission: pe
 /** One row per check. */
 export function setupRows(setup) {
   return (setup?.checks ?? []).map((c) => ({
-    key: c.key, label: LABEL[c.key] ?? c.key, chip: chipOf(c.state),
+    key: c.key, state: c.state, label: LABEL[c.key] ?? c.key, chip: chipOf(c.state),
     text: c.state === 'unreadable' ? `We couldn’t read ${UNREAD[c.key] ?? 'this'}. Setup stays open; nothing is marked complete until it reads.`
       : TEXT[c.key] ? TEXT[c.key](c) : 'Not recorded.',
   }));

@@ -156,3 +156,15 @@ test('handoff stays unavailable while the profile save is still pending', async 
     assert.ok(m.props('investor-deals') && m.props('investor-fund'));
   } finally { await m.close(); }
 });
+
+test('D10629 part 5: someone who came as an LP relationship is offered the fund first, once', async () => {
+  const m = await fixture();
+  api.onboardingComplete = async () => ({ completed_at: true, profile: { ...PROFILE, investor_type: 'axal_lp', lp_intent: null, completed_at: '2026-12-23' } });
+  try {
+    await m.click('Finish profile'); await m.settle();
+    const words = m.text();
+    assert.ok(words.indexOf('Read about the fund') > -1 && words.indexOf('Read about the fund') < words.indexOf('See deal flow'), 'the fund comes first');
+    assert.equal(words.split('Read about the fund').length, 2, 'and is offered once');
+    assert.match(m.props('investor-fund').className, /bg-violet-700/);
+  } finally { await m.close(); }
+});

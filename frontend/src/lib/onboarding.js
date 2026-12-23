@@ -99,8 +99,9 @@ export function investorLanding(role) {
 
 
 /** D6135 (#6135): only the fund route's admitted roles get an LP-intent door. */
-export function investorFundHref(role, intent) {
-  return ['admin', 'investor'].includes(role) && ['yes_now', 'maybe'].includes(intent)
+// D10629 part 5: someone here as an LP relationship said so in step 1, so the skippable LP intent does not hide the fund.
+export function investorFundHref(role, intent, type = null) {
+  return ['admin', 'investor'].includes(role) && (['yes_now', 'maybe'].includes(intent) || type === 'axal_lp')
     ? '/spinout-lab/investor-workspace' : null;
 }
 
