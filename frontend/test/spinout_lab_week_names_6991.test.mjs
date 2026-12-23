@@ -71,7 +71,9 @@ test('no surface declares its own week names', () => {
     assert.doesNotMatch(src, /\{\s*n:\s*['"]Week \d/, `${file} declares a week list of its own`);
     assert.doesNotMatch(src, /Validate, Build, Pitch, Fund/, `${file} types the old Lab names`);
   }
-  for (const file of ['pages/LandingPage.jsx', 'pages/site/MethodologyPage.jsx', 'pages/SpinoutLabPage.jsx']) {
+  // D7006 (#7006): the front page's band names no weeks, as its canvas draws it.
+  assert.doesNotMatch(read('pages/LandingPage.jsx'), /\bLAB_WEEKS\b/);
+  for (const file of ['pages/site/MethodologyPage.jsx', 'pages/SpinoutLabPage.jsx']) {
     assert.match(read(file), /\bLAB_WEEKS\b[^\n]*\n?[^\n]*from ['"][./]+lib\/spinoutLab['"]|import \{[^}]*\bLAB_WEEKS\b[^}]*\} from ['"][./]+lib\/spinoutLab['"]/, `${file} imports LAB_WEEKS from lib/spinoutLab`);
   }
 });

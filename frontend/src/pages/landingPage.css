@@ -1,0 +1,225 @@
+/*
+ * D7006 (#7006): the front page's own layout, from boards HP-01 (1440), HP-05
+ * (768) and HP-04 (390) of `design/incoming/public-site-home/`. Only
+ * `pages/LandingPage.jsx` imports it. Colours are `site.css`'s tokens; the page
+ * is light only, so none waits on a `dark:` variant.
+ *
+ * Three layouts: above 1060px, 641 to 1060px, and 640px and below, the site's
+ * own breakpoints.
+ */
+.ax-home [id='how'], .ax-home [id='roles'] { scroll-margin-top: var(--ax-nav-h); }
+.ax-hm-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+/* ---------- Hero ---------- */
+.ax-hero { position: relative; overflow: hidden; }
+.ax-hero-img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+/* The canvas's stops at 1440 (38%, 52%, 72%), held to the copy's left edge so the words keep their veil at every width. */
+.ax-hero-veil {
+  --hm-left: max(34px, 50vw - 606px);
+  position: absolute; inset: 0;
+  background: linear-gradient(90deg, #fff 0, #fff calc(var(--hm-left) + 433px), rgba(255,255,255,.82) calc(var(--hm-left) + 635px), rgba(255,255,255,0) calc(var(--hm-left) + 923px));
+}
+.ax-hero-body {
+  position: relative; z-index: 1; min-height: 640px; padding-top: 96px; padding-bottom: 56px;
+  display: flex; flex-direction: column; align-items: flex-start; gap: 22px;
+}
+.ax-home .ax-h1 { max-width: 680px; margin-top: 0; }
+.ax-hero-copy { font-size: 17px; line-height: 1.6; color: var(--ax-body); max-width: 560px; }
+.ax-hm-btns { display: flex; gap: 12px; flex-wrap: wrap; }
+.ax-hm-btn { min-height: 44px; padding: 11px 20px; font-size: 14px; }
+.ax-site .ax-hm-btn.ax-btn-quiet { font-weight: 800; }
+.ax-site .ax-hm-btn.ax-btn-ghost { font-weight: 800; background: rgba(255,255,255,.12); border-color: #fff; }
+.ax-hm-link { font-size: 14px; }
+.ax-hm-fine { font-size: 13px; line-height: 1.6; color: var(--ax-muted); }
+
+/* ---------- Sections, cards and tags ---------- */
+.ax-hm-sec { padding: 80px 0; }
+.ax-band.ax-hm-sec { padding: 72px 0; }
+.ax-hm-sec > .ax-wrap { display: flex; flex-direction: column; gap: 28px; }
+.ax-hm-h2 { font-size: 35px; line-height: 1.14; font-weight: 800; letter-spacing: -.02em; }
+.ax-hm-h2s { font-size: 24px; line-height: 1.25; font-weight: 800; }
+.ax-hm-h3 { font-size: 18px; line-height: 1.3; font-weight: 800; }
+.ax-hm-step-t { font-size: 20px; }
+.ax-hm-p { font-size: 14.5px; line-height: 1.6; color: var(--ax-body); }
+.ax-hm-card { padding: 22px; display: flex; flex-direction: column; gap: 12px; }
+.ax-hm-card > .ax-link { align-self: flex-start; }
+.ax-hm-tag {
+  display: inline-flex; align-items: center; gap: 5px; padding: 3px 10px; border-radius: 99px; white-space: nowrap;
+  font-size: 11px; line-height: 1.6; font-weight: 800; border: 1px solid var(--ax-line-3); color: var(--ax-ink-2); background: #fff;
+}
+.ax-hm-tag.is-live { color: var(--ax-violet); border-color: var(--ax-lilac); background: #f4f0fe; }
+.ax-hm-tag.is-soon { border-style: dashed; }
+
+.ax-hm-head { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+.ax-hm-demo, .ax-hm-steps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; }
+.ax-hm-who { font-size: 12px; line-height: 1.6; color: var(--ax-muted); }
+.ax-hm-quote { margin: 0; padding: 14px 16px; border-radius: 11px; background: #f4f0fe; font-size: 15px; line-height: 1.6; color: var(--ax-ink-2); }
+.ax-hm-slide {
+  border: 1px solid var(--ax-line-3); border-radius: 11px; padding: 18px; min-height: 205px;
+  display: flex; flex-direction: column; justify-content: space-between; gap: 10px;
+}
+.ax-hm-slide-t { font-size: 17px; line-height: 1.2; font-weight: 800; }
+.ax-hm-slide-src { font-size: 12px; line-height: 1.6; color: var(--ax-muted); }
+
+.ax-hm-steps { list-style: none; margin: 0; padding: 0; }
+.ax-hm-steps > li { gap: 10px; }
+.ax-hm-step-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.ax-hm-n { font-weight: 700; color: var(--ax-violet); }
+
+/* ---------- Roles ---------- */
+.ax-hm-roles-sec { padding-top: 0; }
+.ax-hm-roles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 20px; }
+.ax-hm-role { position: relative; overflow: hidden; display: flex; flex-direction: column; }
+.ax-hm-role:hover { border-color: #c9c2e6; }
+.ax-hm-role-img { display: block; width: 100%; height: 170px; object-fit: cover; flex: none; }
+.ax-hm-role-body { padding: 18px; display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.ax-hm-chips { display: flex; gap: 6px; flex-wrap: wrap; }
+.ax-site .ax-hm-chip {
+  display: inline-flex; align-items: center; gap: 6px; padding: 4px 11px; border-radius: 99px; white-space: nowrap;
+  font-family: inherit; font-size: 11px; line-height: 1.6; font-weight: 800; letter-spacing: .04em;
+}
+.ax-hm-chip i { width: 7px; height: 7px; border-radius: 99px; background: currentColor; }
+/* The text of Investors and Advisors is darker than its dot, to reach 4.5:1 on the tint (owner, 2026-12-13). */
+.ax-hm-chip.is-founders { color: #6d28d9; background: #f4f0fe; }
+.ax-hm-chip.is-investors { color: #047857; background: #e9f8f1; }
+.ax-hm-chip.is-investors i { background: #059669; }
+.ax-hm-chip.is-partners { color: #2563eb; background: #eaf1fd; }
+.ax-hm-chip.is-advisors { color: #b45309; background: #fdf3e4; }
+.ax-hm-chip.is-advisors i { background: #d97706; }
+.ax-hm-role-link { font-size: 14.5px; }
+/* The whole card opens the role's page; the link is still the one thing a keyboard or a screen reader meets. */
+.ax-hm-role-link::after { content: ''; position: absolute; inset: 0; }
+.ax-site .ax-hm-role-link:focus-visible { outline: none; }
+.ax-hm-role:has(.ax-hm-role-link:focus-visible) { outline: 2px solid var(--ax-violet); outline-offset: 3px; }
+.ax-hm-quietlinks { list-style: none; margin: 0; padding: 0; display: flex; gap: 8px 28px; flex-wrap: wrap; font-size: 13.5px; line-height: 1.6; color: var(--ax-body); }
+
+/* ---------- The two dark bands ---------- */
+.ax-hm-lab, .ax-hm-close { position: relative; overflow: hidden; background: #1a1328; color: #fff; }
+.ax-hm-art { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.ax-hm-veil { position: absolute; inset: 0; }
+.ax-hm-lab .ax-hm-veil { background: linear-gradient(90deg, rgba(26,19,40,.94) 0%, rgba(26,19,40,.86) 55%, rgba(26,19,40,.78) 100%); }
+.ax-hm-close .ax-hm-veil { background: rgba(26,19,40,.78); }
+.ax-hm-lab :focus-visible, .ax-hm-close :focus-visible { outline-color: var(--ax-lilac); }
+.ax-hm-lab-body {
+  position: relative; padding-top: 80px; padding-bottom: 80px;
+  display: grid; grid-template: 'copy card' auto 'cta card' auto / minmax(0, 1.2fr) minmax(0, 1fr); gap: 18px 48px;
+}
+.ax-hm-lab-copy { grid-area: copy; align-self: end; display: flex; flex-direction: column; gap: 18px; }
+.ax-hm-lab-copy p { font-size: 16px; line-height: 1.6; color: rgba(255,255,255,.88); max-width: 520px; }
+.ax-hm-lab-cta { grid-area: cta; align-self: start; justify-self: start; }
+.ax-hm-coh {
+  grid-area: card; align-self: center; border-radius: 15px; padding: 22px; font-size: 15px; line-height: 1.6;
+  background: rgba(255,255,255,.08); border: 1px solid rgba(255,255,255,.24);
+}
+.ax-hm-coh.is-failed { border-color: #fcd34d; }
+.ax-site .ax-hm-coh:focus { outline: none; }
+.ax-hm-dl { margin: 0; display: grid; grid-template-columns: auto 1fr; gap: 12px 20px; }
+.ax-hm-dl dt { color: var(--ax-lilac); }
+.ax-hm-dl dd { margin: 0; font-family: var(--font-mono); }
+.ax-hm-dl dd:first-of-type { font-family: inherit; font-weight: 700; }
+/* The shared chip's grey is made for a solid dark page; on this band it needs the canvas's near-white. */
+.ax-site .ax-hm-dl [data-platform-state='not_recorded'] { color: rgba(255,255,255,.86); border-color: rgba(255,255,255,.55); }
+.ax-hm-skel { display: inline-block; width: 40%; height: 14px; border-radius: 6px; background: rgba(255,255,255,.16); }
+.ax-hm-coh-msg { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; }
+.ax-hm-coh-msg p { color: rgba(255,255,255,.9); }
+
+.ax-hm-own { padding: 48px 0; border-bottom: 1px solid var(--ax-line); }
+.ax-hm-own-in { display: flex; align-items: center; gap: 16px 32px; flex-wrap: wrap; }
+.ax-hm-own h2 { font-size: 24px; line-height: 1.25; font-weight: 800; }
+.ax-hm-own-list { list-style: none; margin: 0; padding: 0; display: flex; gap: 12px; flex-wrap: wrap; }
+.ax-hm-own-list .ax-hm-tag { font-size: 13px; padding: 6px 14px; }
+
+/* ---------- Firm, software, essay ---------- */
+.ax-hm-sec > .ax-hm-firm { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; }
+.ax-hm-sec > .ax-hm-firm.has-essay { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.ax-hm-firm .ax-hm-card { padding: 26px; }
+.ax-hm-links { display: flex; gap: 0 20px; flex-wrap: wrap; }
+.ax-hm-essay { background: var(--ax-wash); overflow-wrap: anywhere; }
+
+.ax-hm-close-in { position: relative; padding-top: 96px; padding-bottom: 96px; display: flex; flex-direction: column; align-items: center; gap: 24px; text-align: center; }
+.ax-hm-close h2 { font-size: 44px; line-height: 1.14; font-weight: 800; letter-spacing: -.03em; max-width: 760px; }
+
+/* ---------- 768 (HP-05): the artwork is its own block, so no word sits on it ---------- */
+@media (max-width: 1060px) {
+  .ax-hero-body { min-height: 0; padding-top: 56px; padding-bottom: 40px; gap: 18px; }
+  .ax-hero-veil { display: none; }
+  .ax-hero-img { position: static; display: block; height: 300px; object-position: 70% 40%; }
+  .ax-home .ax-h1 { font-size: 52px; max-width: none; }
+  .ax-hm-link, .ax-hm-role-link, .ax-hm-quietlinks a { min-height: 44px; display: inline-flex; align-items: center; }
+  .ax-hm-sec, .ax-band.ax-hm-sec { padding: 56px 0; }
+  .ax-hm-sec.ax-hm-roles-sec { padding-top: 0; }
+  .ax-hm-sec > .ax-wrap { gap: 20px; }
+  .ax-hm-h2 { font-size: 32px; line-height: 1.1; }
+  .ax-hm-h2s, .ax-hm-own h2 { font-size: 22px; }
+  .ax-hm-card, .ax-hm-firm .ax-hm-card { padding: 20px; }
+  .ax-hm-h3 { font-size: 17px; }
+  .ax-hm-head { flex-direction: column; align-items: flex-start; gap: 20px; }
+  .ax-hm-demo { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+  .ax-hm-demo > :last-child { grid-column: 1 / -1; }
+  .ax-hm-quote { padding: 12px 14px; font-size: 14.5px; }
+  .ax-hm-slide { min-height: 0; padding: 14px; justify-content: flex-start; }
+  .ax-hm-slide-t { font-size: 16px; }
+  .ax-hm-steps { gap: 14px; }
+  .ax-hm-steps > li { padding: 16px; }
+  .ax-hm-step-top { flex-direction: column; align-items: flex-start; gap: 10px; }
+  .ax-hm-roles { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+  .ax-hm-role-img { height: 150px; }
+  .ax-hm-role-body { padding: 16px 16px 6px; gap: 8px; }
+  .ax-hm-quietlinks { gap: 0 24px; align-items: center; }
+  .ax-hm-lab .ax-hm-veil { background: rgba(26,19,40,.88); }
+  .ax-hm-close .ax-hm-veil { background: rgba(26,19,40,.8); }
+  .ax-hm-lab-body { grid-template: 'copy' auto 'card' auto 'cta' auto / minmax(0, 1fr); padding-top: 56px; padding-bottom: 56px; }
+  .ax-hm-coh { padding: 18px; align-self: stretch; }
+  .ax-hm-dl { grid-template-columns: auto 1fr auto 1fr; gap: 10px 18px; }
+  .ax-hm-own { padding: 36px 0; }
+  .ax-hm-own-list .ax-hm-tag { padding: 6px 12px; }
+  .ax-hm-sec > .ax-hm-firm.has-essay { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+  .ax-hm-essay { grid-column: 1 / -1; }
+  .ax-hm-close-in { padding-top: 64px; padding-bottom: 64px; gap: 18px; }
+  .ax-hm-close h2 { font-size: 32px; line-height: 1.1; letter-spacing: -.02em; max-width: 560px; }
+}
+
+/* ---------- 390 (HP-04) ---------- */
+@media (max-width: 640px) {
+  .ax-hm-wide { display: none; }
+  .ax-hm-keep { white-space: nowrap; }
+  .ax-hero-body { padding-top: 28px; padding-bottom: 20px; gap: 16px; }
+  .ax-hero-img { height: 220px; }
+  .ax-home .ax-h1 { font-size: 38px; }
+  .ax-hero-copy { font-size: 16px; }
+  .ax-hm-btns { flex-direction: column; align-self: stretch; }
+  .ax-hm-btn { min-height: 48px; font-size: 15px; padding: 10px 18px; }
+  .ax-hm-sec, .ax-band.ax-hm-sec { padding: 40px 0; }
+  .ax-hm-sec.ax-hm-roles-sec { padding-top: 8px; }
+  .ax-hm-sec > .ax-wrap { gap: 16px; }
+  .ax-hm-h2, .ax-hm-close h2 { font-size: 28px; }
+  .ax-hm-head { gap: 16px; }
+  .ax-hm-demo, .ax-hm-steps, .ax-hm-sec > .ax-hm-firm, .ax-hm-sec > .ax-hm-firm.has-essay { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+  .ax-hm-steps { gap: 12px; }
+  .ax-hm-card, .ax-hm-firm .ax-hm-card, .ax-hm-steps > li { padding: 18px; gap: 10px; }
+  .ax-hm-step-top { flex-direction: row; align-items: center; }
+  .ax-hm-step-t { font-size: 19px; }
+  .ax-hm-roles { grid-template-columns: minmax(0, 1fr); }
+  .ax-hm-role { flex-direction: row; align-items: center; gap: 12px; padding: 12px; }
+  .ax-hm-role-img { width: 64px; height: 64px; border-radius: 11px; }
+  .ax-hm-role-body { padding: 0; gap: 6px; }
+  .ax-hm-role-body .ax-hm-p, .ax-hm-role-link { font-size: 13.5px; }
+  .ax-hm-role-link { min-height: 0; }
+  .ax-hm-quietlinks { flex-direction: column; align-items: flex-start; }
+  .ax-hm-lab-body { padding-top: 40px; padding-bottom: 40px; gap: 16px; }
+  .ax-hm-lab-copy { gap: 16px; }
+  .ax-hm-lab-copy p { font-size: 14.5px; }
+  .ax-hm-lab-cta { justify-self: stretch; }
+  .ax-hm-coh { padding: 16px; font-size: 14.5px; }
+  .ax-hm-dl { grid-template-columns: auto 1fr; gap: 8px 16px; }
+  .ax-hm-own { padding: 40px 0; }
+  .ax-hm-own-in { flex-direction: column; align-items: flex-start; }
+  .ax-hm-own-list { gap: 8px; }
+  .ax-hm-links { flex-direction: column; }
+  .ax-hm-close-in { padding-top: 48px; padding-bottom: 48px; gap: 14px; align-items: stretch; text-align: left; }
+}
+@media (max-width: 340px) {
+  .ax-home .ax-h1 { font-size: 34px; line-height: .98; }
+  .ax-hero-copy { font-size: 15px; }
+  .ax-hm-btn { font-size: 14px; }
+}

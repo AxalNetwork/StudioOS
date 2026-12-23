@@ -9,6 +9,10 @@ import { fileURLToPath } from 'node:url';
 
 import { OG_ROUTES, staticBodyFor } from '../src/lib/ogRegistry.js';
 import { HOME_HEADLINE, HOME_HEADLINE_TEXT, HOME_OFFER, HOME_PRIMARY } from '../src/lib/siteHome.js';
+import React from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { MemoryRouter } from 'react-router-dom';
+import LandingPage from '../src/pages/LandingPage.jsx';
 import { DOORS } from '../src/lib/siteDoors.js';
 import { HERO } from '../src/lib/sitePricing.js';
 import { CIRCLES_COPY, EVENTS_COPY, JOBS_COPY } from '../src/lib/siteNetwork2.js';
@@ -69,7 +73,7 @@ test('every indexable registry route ships its own h1 and at least five internal
 test('with JavaScript off, / reads its headline, its offer and links to /for-founders; /for-founders reads its own', () => {
   const home = block(html('/'));
   assert.deepEqual(h1Of(home), [HOME_HEADLINE_TEXT]);
-  assert.equal(HOME_HEADLINE_TEXT, 'Where we build the rails for the next generation of ventures');
+  assert.equal(HOME_HEADLINE_TEXT, 'Turn customer interviews into a pitch you can defend.');
   assert.ok(squash(decode(home)).includes(HOME_OFFER), 'the home offer');
   assert.ok(internalLinks(home).includes('/for-founders'));
   assert.ok(internalLinks(home).includes(HOME_PRIMARY.to));
@@ -82,13 +86,16 @@ test('with JavaScript off, / reads its headline, its offer and links to /for-fou
 
 test('the home page and the static block read one headline constant', () => {
   const page = squash(read('frontend/src/pages/LandingPage.jsx'));
-  assert.match(page, /import \{ HOME_HEADLINE, HOME_OFFER, HOME_PRIMARY \} from '\.\.\/lib\/siteHome'/);
-  assert.ok(page.includes('{HOME_HEADLINE.lead}<em>{HOME_HEADLINE.em}</em>{HOME_HEADLINE.tail}'), 'the hero draws the constant');
+  assert.match(page, /import \{[^}]*\bHOME_HEADLINE, [^}]*\bHOME_OFFER, HOME_PRIMARY,[^}]*\} from '\.\.\/lib\/siteHome'/);
+  assert.ok(page.includes('{HOME_HEADLINE.lead}<em>{HOME_HEADLINE.em}</em> {HOME_HEADLINE.groups.map('), 'the hero draws the constant');
+  // D7006: split for the phone's line breaks, drawn as one sentence.
+  const h1 = /<h1 id="ax-hero-h"[^>]*>(.*?)<\/h1>/.exec(renderToStaticMarkup(React.createElement(MemoryRouter, null, React.createElement(LandingPage))))[1];
+  assert.equal(h1.replace(/<[^>]+>/g, ''), HOME_HEADLINE_TEXT);
   assert.ok(page.includes('<p className="ax-hero-copy">{HOME_OFFER}</p>'));
-  assert.ok(!page.includes('Where we <em>build</em> the rails'), 'no second copy of the headline in the page');
-  assert.equal(HOME_HEADLINE.em, 'build');
+  assert.ok(!/customer interviews<\/em>|pitch you can defend/.test(page), 'no second copy of the headline in the page');
+  assert.equal(HOME_HEADLINE.em, 'customer interviews');
   const reg = read('frontend/src/lib/ogRegistry.js');
-  assert.match(reg, /import \{ HOME_HEADLINE_TEXT, HOME_OFFER, HOME_PRIMARY \} from '\.\/siteHome\.js'/);
+  assert.match(reg, /import \{ HOME_DESCRIPTION, HOME_HEADLINE_TEXT, HOME_OFFER, HOME_PRIMARY \} from '\.\/siteHome\.js'/);
   assert.match(reg, /import \{ DOORS \} from '\.\/siteDoors\.js'/);
 });
 
