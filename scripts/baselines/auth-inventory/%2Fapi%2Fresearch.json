@@ -48,6 +48,13 @@
     "test": "cloudflare-worker/test/authz_research_d4570.test.ts",
     "note": "A member's own research record: read and written only WHERE uid = ? AND owner_user_id = the caller, so every other account (another member, an advisor the document was shared with or whose grant was revoked, an admin, the Super Admin) gets the same 404 a missing record gets, naming nothing and changing nothing; no credentials or a disabled owner get 401."
   },
+  "DELETE /api/research/partnership-prospects/:uid/people/:book_kind/:book_record_id": {
+    "review": "record_without_ownership_check",
+    "kind": "unclassified",
+    "state": "verified",
+    "test": "cloudflare-worker/test/research_partnership_prospect_people_7847.test.ts",
+    "note": "A confirmed person on the member's own partnership prospect (D7847): the prospect is read WHERE uid = ? AND owner_user_id = the caller and the row is deleted WHERE prospect_id = ? AND owner_user_id = the caller, so another account, an admin and the Super Admin get the same 404 a missing one gets and nothing changes; the Companies rule refuses first; a support session cannot write; no credentials get 401."
+  },
   "GET /api/research/drafts/:uid/notes": {
     "review": "record_without_ownership_check",
     "kind": "unclassified",

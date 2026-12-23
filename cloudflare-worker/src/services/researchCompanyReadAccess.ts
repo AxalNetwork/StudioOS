@@ -168,6 +168,7 @@ export const COMPANY_PROJECTIONS: readonly CompanyProjection[] = Object.freeze([
   { key: 'study_alternatives', rule: 'own_rule', file: 'routes/research_study_alternatives.ts', routes: ['a kept subject name and a uid only'], decided: 'D7724' },
   { key: 'study_competitor_refs', rule: 'own_rule', file: 'services/studyRefs/competitor.ts', routes: ['a kept subject name and a uid only'], decided: 'D7724' },
   { key: 'partnership_prospects', rule: 'companies', file: 'routes/research_partnership_prospects.ts', routes: ['POST /api/research/partnership-prospects', 'GET /api/research/partnership-prospects', 'GET /api/research/partnership-prospects/vocabulary', 'GET /api/research/partnership-prospects/export', 'GET /api/research/partnership-prospects/:uid', 'PATCH /api/research/partnership-prospects/:uid', 'POST /api/research/partnership-prospects/:uid/close'] },
+  { key: 'partnership_prospect_people', rule: 'companies', file: 'routes/research_partnership_prospect_people.ts', routes: ['GET /api/research/partnership-prospects/:uid/people', 'POST /api/research/partnership-prospects/:uid/people', 'POST /api/research/partnership-prospects/:uid/people/dismissals', 'DELETE /api/research/partnership-prospects/:uid/people/:book_kind/:book_record_id'] },
 ]);
 
 /** Files that read directory company data and return no directory company record to a member, with why. */

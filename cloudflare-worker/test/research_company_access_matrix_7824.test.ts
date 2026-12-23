@@ -24,6 +24,7 @@ import competitorPrices from '../src/routes/competitor_prices.ts';
 import attachments from '../src/routes/research_project_attachments.ts';
 import cycleValidate from '../src/routes/cycle_validate.ts';
 import partnershipProspects from '../src/routes/research_partnership_prospects.ts';
+import partnershipProspectPeople from '../src/routes/research_partnership_prospect_people.ts';
 import companySummary from '../src/routes/research_company_summary.ts';
 import { specFor } from '../src/services/records/index.ts';
 import { readAnalysisVersion } from '../src/services/researchProjectAttachments.ts';
@@ -80,6 +81,7 @@ function fixture() {
 
 const app = new Hono<any>()
   .route('/api/research/partnership-prospects', partnershipProspects)
+  .route('/api/research/partnership-prospects', partnershipProspectPeople)
   .route('/api/research', research).route('/api/research', researchSectors)
   .route('/api/research/projects', comparisons).route('/api/research/projects', attachments).route('/api/research/projects', projects)
   .route('/api/competitors', competitors).route('/api/competitor-prices', competitorPrices)
@@ -460,5 +462,28 @@ test('partnership prospects (D7846): the Companies rule on every route; a refusa
         refusedBody(r, `${who}: ${label}`);
       assert.deepEqual(made.body, missing.body, `${who}: the same answer whether or not the company exists`);
     }
+  }
+});
+
+test('partnership prospect people (D7847): the Companies rule on every route; a refusal never says whether the prospect exists', async () => {
+  const { env } = fixture();
+  const ref = { book_kind: 'network_connections', book_record_id: '1' };
+  for (const who of WHO) {
+    const missing = '/api/research/partnership-prospects/pp_missing/people';
+    const answers = [
+      ['read', await call(env, 'GET', missing, who)],
+      ['confirm', await call(env, 'POST', missing, who, ref)],
+      ['dismiss', await call(env, 'POST', `${missing}/dismissals`, who, ref)],
+      ['remove', await call(env, 'DELETE', `${missing}/network_connections/1`, who)],
+    ] as const;
+    if (!COMPANIES.has(who)) {
+      for (const [label, r] of answers) refusedBody(r, `${who}: ${label}`);
+      continue;
+    }
+    for (const [label, r] of answers) assert.equal(r.status, 404, `${who}: ${label}`);
+    const made = await call(env, 'POST', '/api/research/partnership-prospects', who, { company_uid: 'co-served', objective: 'referral' });
+    const own = await call(env, 'GET', `/api/research/partnership-prospects/${made.body.prospect.uid}/people`, who);
+    assert.equal(own.status, 200, who);
+    assert.deepEqual(own.body.people, [], who);
   }
 });
