@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
+import React, { Suspense, createContext, lazy, useContext, useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { ArrowDown, ArrowUp, RefreshCw } from 'lucide-react';
 import { api } from '../../../lib/api';
@@ -6,6 +6,7 @@ import { deckEditorApi } from '../../../lib/api/deckEditor';
 import { deckSourcesApi } from '../../../lib/api/deckSources';
 import { reportError } from '../../../lib/log';
 import { useAuth } from '../../../hooks/useAuthSync';
+import { isSuperAdminUser } from '../../../lib/shellRole';
 import useAssistMode from '../../../hooks/useAssistMode';
 import { Lightbox, WorkerRail, usePhoneWidth } from '../../../ui';
 import { BELOW_MD_QUERY } from '../../../ui/phone/usePhoneWidth';
@@ -205,6 +206,9 @@ const Skeleton = ({ h = 'h-24', testId }) => <div className={`${SKEL} ${h} w-ful
 // The page
 // ---------------------------------------------------------------------------
 
+// D5582 (WG-15A): a Super Admin's Confirm publication strip, in the drafting page's own chunk. Nobody else loads it.
+const ConfirmStrip = lazy(() => import('../../hq/workgraph/drafting/DraftingPage').then((m) => ({ default: m.ConfirmStrip })));
+
 export default function PitchEditor() {
   const { user } = useAuth();
   const readOnly = isReadOnly(user);
@@ -333,6 +337,7 @@ export default function PitchEditor() {
         charts={charts}
         versions={versionList}
         readOnly={readOnly}
+        superAdmin={isSuperAdminUser(user) ? user : null}
         phone={phone}
         narrow={narrow}
         onTitle={setReportedTitle}
@@ -418,7 +423,7 @@ export function editReducer(state, action) {
   }
 }
 
-function Editor({ project, deck, model, kit, refresh, sources, charts, versions, readOnly, phone, narrow = false, onTitle, onSaved, placeRef, onProposals, onOpenAsk = null, onChrome, actionRef, onSend = null, presence = null, youId = null }) {
+function Editor({ project, deck, model, kit, refresh, sources, charts, versions, readOnly, superAdmin = null, phone, narrow = false, onTitle, onSaved, placeRef, onProposals, onOpenAsk = null, onChrome, actionRef, onSend = null, presence = null, youId = null }) {
   const [aiOn] = useAssistMode('raise');
   const inspectorRail = useContext(EditorRail);
   const navigate = useNavigate();
@@ -705,6 +710,10 @@ function Editor({ project, deck, model, kit, refresh, sources, charts, versions,
       {conflict && !readOnly ? (
         <ConflictView conflict={conflict} index={conflictAt >= 0 ? conflictAt : null} onMine={() => autosave.current?.resolve('mine')}
           onTheirs={() => keepTheirs(false)} onCopy={() => keepTheirs(true)} />
+      ) : null}
+      {/* Only over the saved, current version: it asks for approval of what is on this screen. */}
+      {superAdmin && !dirty && Number(base.deck.is_current ?? 0) === 1 ? (
+        <Suspense fallback={null}><ConfirmStrip key={base.deck.id} user={superAdmin} kind="pitch_deck" sourceId={base.deck.id} testId="pitch-workgraph-strip" /></Suspense>
       ) : null}
     </>
   );
