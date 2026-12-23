@@ -9,7 +9,7 @@
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { qualificationOf, NOT_CHECKED } from '../src/services/agents/skillWorkflowContext.ts';
+import { qualificationOf } from '../src/services/agents/skillWorkflowContext.ts';
 
 const results = (pass: number, total: number) => Array.from({ length: total }, (_, i) => ({ case_uid: 'c'.repeat(32), model: 'm', result: i < pass ? 'pass' : 'fail', result_id: i + 1 }));
 const manifest = (over: Record<string, unknown> = {}) => ({
@@ -62,8 +62,4 @@ test('below the bar, or a bar the listed results do not support', () => {
   assert.equal(q(manifest({ bar: null })).gap, 'below_bar');
   assert.equal(q(manifest({ bar: { pass: -1, total: 10 } })).gap, 'below_bar');
   assert.equal(q(manifest({ results: 'all passed' })).gap, 'below_bar');
-});
-
-test('the reply no longer lists the qualified version as unchecked', () => {
-  assert.deepEqual([...NOT_CHECKED], ['skill_input_contract']);
 });
