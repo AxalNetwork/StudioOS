@@ -7,12 +7,12 @@ import sys
 
 root = Path(sys.argv[1])
 lib = root / "usr/local/lib"
-shutil.copytree("/usr/local/lib/python3.12", lib / "python3.12", symlinks=True)
+shutil.copytree("/usr/local/lib/python3.15", lib / "python3.15", symlinks=True)
 for pattern in ["lib-dynload/_ssl*", "lib-dynload/_hashlib*", "lib-dynload/_sqlite3*", "lib-dynload/_curses*",
                 "lib-dynload/_bz2*", "lib-dynload/_lzma*", "lib-dynload/_dbm*", "lib-dynload/_gdbm*", "lib-dynload/readline*",
                 "lib-dynload/_uuid*", "lib-dynload/nis*", "lib-dynload/_tkinter*", "lib-dynload/_test*", "ensurepip",
                 "test", "idlelib", "tkinter", "site-packages/pip", "site-packages/pip-*.dist-info"]:
-    for path in (lib / "python3.12").glob(pattern):
+    for path in (lib / "python3.15").glob(pattern):
         if path.is_dir():
             shutil.rmtree(path)
         else:
@@ -20,8 +20,8 @@ for pattern in ["lib-dynload/_ssl*", "lib-dynload/_hashlib*", "lib-dynload/_sqli
 for cache in root.rglob("__pycache__"):
     shutil.rmtree(cache)
 (root / "usr/local/bin").mkdir(parents=True)
-shutil.copy2("/usr/local/bin/python3.12", root / "usr/local/bin/python3.12")
-(root / "usr/local/bin/python").symlink_to("python3.12")
+shutil.copy2("/usr/local/bin/python3.15", root / "usr/local/bin/python3.15")
+(root / "usr/local/bin/python").symlink_to("python3.15")
 packages = set()
 
 

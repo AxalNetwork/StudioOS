@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useEffect, useId, useRef } from 'react';
+import React, { createContext, useContext, useEffect, useId, useLayoutEffect, useRef } from 'react';
 import { usePhoneWidth } from './phone/usePhoneWidth.js';
 import { FOCUSABLE, inertOutside, lockScroll, pushDialog, tabbable, tabTarget, topmost } from './lightboxFocus.js';
 
@@ -98,7 +98,9 @@ export function useLightboxFocus(dialog, { id: givenId, off = false, onClose, on
   close.current = onClose;
   const escape = useRef(onEscape);
   escape.current = onEscape;
-  useEffect(() => {
+  // The dialog is visible on the first paint, so Escape is registered in a
+  // layout effect and is already listening for a key in that frame.
+  useLayoutEffect(() => {
     if (off) return undefined;
     const el = dialog.current;
     if (!el || typeof document === 'undefined' || typeof el.querySelector !== 'function') return undefined; // no DOM to manage (a server render, a stub)
