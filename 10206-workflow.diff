@@ -1,0 +1,71 @@
+diff --git a/.github/workflows/cloudflare-worker-deploy.yml b/.github/workflows/cloudflare-worker-deploy.yml
+index acc599654c..91059350c7 100644
+--- a/.github/workflows/cloudflare-worker-deploy.yml
++++ b/.github/workflows/cloudflare-worker-deploy.yml
+@@ -440,7 +440,11 @@ jobs:
+     outputs:
+       smoke_step: ${{ steps.smoke.outcome }}
+     steps:
++      # D10206: every commit, no file contents: the smoke judges a served commit it did not expect on the graph.
+       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
++        with:
++          fetch-depth: 0
++          filter: blob:none
+       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v6
+         with:
+           node-version: '22'
+@@ -456,6 +460,9 @@ jobs:
+         id: smoke
+         env:
+           SMOKE_HOSTS: 'https://axal.vc https://app.axal.vc'
++          # D10206: both hosts must serve the commit this run shipped, or a newer one main contains.
++          SMOKE_RELEASE_MODE: release
++          SMOKE_EXPECT_SHA: ${{ github.sha }}
+           SMOKE_CURRENT_BUILD: ${{ runner.temp }}/spa-smoke/spa-smoke-current.json
+           SMOKE_PREVIOUS_BUILD: ${{ runner.temp }}/spa-smoke/spa-smoke-previous.json
+           SKIP_LIVE_SMOKE: '0'
+diff --git a/.github/workflows/post-deploy-smoke.yml b/.github/workflows/post-deploy-smoke.yml
+index e1c4aed2f5..e4562ac9c5 100644
+--- a/.github/workflows/post-deploy-smoke.yml
++++ b/.github/workflows/post-deploy-smoke.yml
+@@ -70,9 +70,15 @@ jobs:
+     runs-on: ubuntu-latest
+     permissions:
+       contents: read
++      # D10206: read which release production last recorded.
++      actions: read
+     timeout-minutes: 10
+     steps:
++      # D10206: every commit, no file contents: the smoke judges a served commit it did not expect on the graph.
+       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
++        with:
++          fetch-depth: 0
++          filter: blob:none
+       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v6
+         with:
+           node-version: '22'
+@@ -93,11 +99,24 @@ jobs:
+         env:
+           SMOKE_CACHE_RESTORED: ${{ steps.retention.outputs.cache-matched-key }}
+         run: node scripts/capture-spa-previous.mjs "$RUNNER_TEMP/spa-smoke-previous.json" --previous-generation
++      # D10206: the newest release that published and was not rolled back, never main's tip. If it cannot be read this
++      # step leaves no commit, the other live checks still run, and the smoke fails for want of an expectation.
++      - name: Find the release production should serve
++        id: expected
++        if: github.event.inputs.hosts == '' || github.event.inputs.hosts == 'https://axal.vc https://app.axal.vc'
++        continue-on-error: true
++        env:
++          GH_TOKEN: ${{ github.token }}
++        run: node scripts/production-expected-sha.mjs
+       # Custom hosts have their own live graph; production cache hashes do not
+       # belong to a preview/other deployment. Scheduled/default hosts use both.
+       - name: Live SPA smoke check
+         env:
+           SMOKE_HOSTS: ${{ github.event.inputs.hosts }}
++          # D10206: the production pair only. Custom hosts keep the per-host check and never receive the token below.
++          SMOKE_RELEASE_MODE: ${{ (github.event.inputs.hosts == '' || github.event.inputs.hosts == 'https://axal.vc https://app.axal.vc') && 'monitor' || '' }}
++          SMOKE_EXPECT_SHA: ${{ steps.expected.outputs.sha }}
++          SMOKE_ROLLED_BACK: ${{ steps.expected.outputs.rolled_back }}
+           SMOKE_API_PROBE: ${{ github.event.inputs.api_probe }}
+           SMOKE_API_PROBE_LIMITED: ${{ github.event.inputs.api_probe_limited }}
+           SMOKE_CONNECTORS_STRICT: ${{ github.event.inputs.connectors_strict == 'true' && '1' || '' }}

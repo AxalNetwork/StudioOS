@@ -1,0 +1,86 @@
+diff --git a/.github/workflows/README.md b/.github/workflows/README.md
+index 6c7df73..b832b55 100644
+--- a/.github/workflows/README.md
++++ b/.github/workflows/README.md
+@@ -221,7 +221,7 @@ These jobs share a YAML definition across the listed events. Workflow filters, m
+ | `merge-control-deploy.yml` | D5618: independent SQLite DO/Queue control Worker; main only and disabled until explicitly enabled | push to `main` touching Merge Control; manual dispatch; `MERGE_CONTROL_DEPLOY_ENABLED` | `MERGE_CONTROL_CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID` in the `production` environment |
+ | `ownership.yml` | D8075: reports coordination overlaps (issues and files another open task already owns) with the base commit's `scripts/ci/ownership-check.mjs`, after testing its parser; advisory unless `LANDING_OWNERSHIP_CHECK` says otherwise | PR [opened, synchronize, reopened, ready_for_review, edited], drafts included | none; variable `LANDING_OWNERSHIP_CHECK` |
+ | `pr-lane-shadow.yml` | D10059: names the CI lanes a pull request touches (docs, guards, side Worker, backend dev, frontend, Worker, agents, or full) from its changed paths, and what those lanes would run, with the base commit's `scripts/ci/pr-lane.mjs`. Shadow only: a job summary and one artifact; skips nothing, not required, cannot fail | PR [opened, synchronize, reopened, ready_for_review] | none |
+-| `pr-overlap.yml` | D5616: advisory overlap comments and parent summary; no PR code executes. D5580: hunk risk classes, per-PR evidence and a dated 30-day snapshot artifact. D6469: the owner's landing list, one sticky issue body edited in place (`scripts/landing-list.mjs --sticky`) | hourly and manual dispatch | `WORKGRAPH_INGEST_TOKEN` in the `production-monitoring` environment |
++| `pr-overlap.yml` | D5616: advisory overlap comments and parent summary; no PR code executes. D5580: hunk risk classes, per-PR evidence and a dated 30-day snapshot artifact. D6469: the owner's landing list, one sticky issue body edited in place (`scripts/landing-list.mjs --sticky`) | hourly and manual dispatch | `WORKGRAPH_INGEST_TOKEN` and the optional read-only `MERGE_CONTROL_LEASE_READ_TOKEN` in the `production-monitoring` environment, with the variable `MERGE_CONTROL_URL` (D5580-p9) |
+ | `runner-executor.yml` | D7886: staged trusted reusable Worker executor for one admitted shard of a capacity request (lease generation, part, capability profile). No caller cutover or live authority is enabled | `workflow_call`; manual dispatch, only with `RUNNER_EXECUTOR_ENABLED` | none; variables `CI_CAPACITY_EXECUTOR_SHA`, `CI_CAPACITY_CHILD_WORKFLOW_SHA`, `CI_CAPACITY_URL`, `CI_CAPACITY_AUDIENCE` |
+ | `workspace-image.yml` | Checks the workspace engine's preview host types and controller refusals, dry-runs its preview Wrangler config, builds the candidate container image without publishing, runs the synthetic coding and teardown journeys, and fails on a high or critical vulnerability in its SBOM; keeps bounded evidence | PR touching `workspace-engine/**`, the Worker's workspace services or tests, or this workflow | none |
+ | `landing-bot-red-pr.yml` | Red-PR repair (#5622, D5622-p2), dispatched with one PR by `pr-repair.yml` or the ejection handler. `plan` (read-only token, no model) recomputes the verdict with main's `scripts/lib/ciClassify.mjs` from the API, never the PR's artifact or digest, acts only on `pr_failure`, and checks `eligible()`, the 30-minute quiet rule, two attempts per PR for its whole life, one try per head and the daily caps, reserving each as an artifact before the model is called; `repair` is the model runner on the PR's branch with no GitHub write; `apply` holds the App token and no model key, runs no PR code, re-checks the patch with `pathGuard()`, `merge-control/src/lib/patchGuard.mjs` and `merge-policy.mjs`, and pushes one normal commit on the planned head to the PR's own branch, never forced and never main, or labels the PR `needs-session`. The commit's `Landing-Bot-Kind: red-pr` keeps it for a person's sign-off. Closed by default. [Rules](../../scripts/landing-bot/README.md#red-pr-repair) | Manual dispatch with one PR (`LANDING_BOT_ENABLED` `true`, or `dispatch`) and both limit variables set | The landing bot App's installation token in the `landing-bot` environment (contents, pull requests and issues write in `apply`); `GITHUB_TOKEN` read-only. Variables `LANDING_BOT_RED_PR_MAX_FILES`, `LANDING_BOT_RED_PR_MAX_LINES` (unset refuses everything), `LANDING_BOT_DAILY_MODEL_RUNS`, `LANDING_BOT_DAILY_PUSHES` |
+diff --git a/.github/workflows/pr-overlap.yml b/.github/workflows/pr-overlap.yml
+index 9b11789..f675156 100644
+--- a/.github/workflows/pr-overlap.yml
++++ b/.github/workflows/pr-overlap.yml
+@@ -35,6 +35,9 @@ jobs:
+         env:
+           GH_TOKEN: ${{ github.token }}
+           GH_REPO: ${{ github.repository }}
++          # D5580 part 9: read-only #5618 leases. With either one unset the scan asks nothing and says "not configured".
++          MERGE_CONTROL_URL: ${{ vars.MERGE_CONTROL_URL }}
++          MERGE_CONTROL_LEASE_READ_TOKEN: ${{ secrets.MERGE_CONTROL_LEASE_READ_TOKEN }}
+         # D5580: the dated advisory baseline snapshot; uploaded below, never committed.
+         run: |
+           stamp="$(date -u +%Y%m%dT%H%MZ)"
+diff --git a/documentation/architecture/PRODUCTION.md b/documentation/architecture/PRODUCTION.md
+index 41a3a29..db63658 100644
+--- a/documentation/architecture/PRODUCTION.md
++++ b/documentation/architecture/PRODUCTION.md
+@@ -294,6 +294,7 @@ private registries, destination checks, canary receipts and rollback.
+       No value or live activation is implied. See the D6653 section in
+       `documentation/operations/INCIDENT_RESPONSE.md`.
+ - [ ] `WORKGRAPH_INGEST_TOKEN` – optional, the same value as the Worker secret of that name (above); `pr-overlap.yml` posts each hourly snapshot with it (D5580 part 4).
++- [ ] `MERGE_CONTROL_LEASE_READ_TOKEN` – optional, in the `production-monitoring` environment, with the variable `MERGE_CONTROL_URL` (Merge Control's bare https origin). The same value as Merge Control's `LEASE_READ_TOKEN` secret; `pr-overlap.yml` reads #5618 issue leases with it, and it opens no other route (D5580 part 9). With either one unset the scan makes no request.
+ - [ ] `DEPLOY_RECORD_TOKEN` – the same value as the Worker secret of that name (above), in the `production` environment only, never a repository secret; the deploy job's record step reads it (D8073; the step lands through #8069).
+ - [ ] `AGENT_REGISTRY_TOKEN` – the same value as the Worker secret of that name (above), in the `production` environment only, never a repository secret; the registry sync step reads it (D8080; the step is proposed on #8069).
+ - [ ] `CF_OBSERVER_SECRET` — optional D5671 observer credential, matching the
+diff --git a/documentation/operations/PRODUCTION_CREDENTIALS.md b/documentation/operations/PRODUCTION_CREDENTIALS.md
+index 39cf0ff..eb57cac 100644
+--- a/documentation/operations/PRODUCTION_CREDENTIALS.md
++++ b/documentation/operations/PRODUCTION_CREDENTIALS.md
+@@ -21,7 +21,7 @@ The compute preview remains subject to its existing owner-gated setup. Before en
+ | `production` | `CLOUDFLARE_API_TOKEN`, `MERGE_CONTROL_CLOUDFLARE_API_TOKEN`, `MEETING_BOT_CLOUDFLARE_API_TOKEN`, `ARCHIVE_OBSERVER_CLOUDFLARE_API_TOKEN` |
+ | `production-ops` | `CLOUDFLARE_API_TOKEN`, the `DR_COPY_*`, `FILE_RECOVERY_*`, `FILE_DR_COPY_*` and `FILE_DR_PREVIEW_*` keys, `BRANCH_SECRET_BUNDLE`, `HQ_RPC_SECRET` |
+ | `production-backup` (D8754) | `CLOUDFLARE_API_TOKEN` (D1 Write for export, R2 Write on `studioos-backups`), `CLOUDFLARE_ACCOUNT_ID`, `PAGER_WEBHOOK_URL`, the `DR_COPY_*` keys; variables `DR_SECOND_COPY_ENABLED`, `DR_AGE_RECIPIENT`, `DR_COPY_BUCKET`, `DR_COPY_ENDPOINT`, `DR_COPY_REGION` |
+-| `production-monitoring` (D8754) | `CLOUDFLARE_API_TOKEN` (D1 Read only), `CLOUDFLARE_ACCOUNT_ID`, `MAGIC_PROBE_EMAIL`, `ADMIN_DRIFT_READ_TOKEN`, `FILE_RECOVERY_HEALTH_*`, `WORKGRAPH_INGEST_TOKEN`. `SLACK_GITHUB_WEBHOOK_URL` stays a repository secret (the owner's choice, 2026-11-26) |
++| `production-monitoring` (D8754) | `CLOUDFLARE_API_TOKEN` (D1 Read only), `CLOUDFLARE_ACCOUNT_ID`, `MAGIC_PROBE_EMAIL`, `ADMIN_DRIFT_READ_TOKEN`, `FILE_RECOVERY_HEALTH_*`, `WORKGRAPH_INGEST_TOKEN`, the optional `MERGE_CONTROL_LEASE_READ_TOKEN` (D5580-p9). `SLACK_GITHUB_WEBHOOK_URL` stays a repository secret (the owner's choice, 2026-11-26) |
+ | `preview` | `PR_PREVIEW_CLOUDFLARE_API_TOKEN` (Workers Scripts edit only, D7146). It stays under this name until the repository `CLOUDFLARE_API_TOKEN` is deleted, so a missing environment secret cannot fall back to the production token |
+ 
+ The pull-request preview used to look up an environment named `pr-preview`, which was never created (#7424). It now looks up and enters `preview`. Its first run after merge fails, with a message, until `PR_PREVIEW_CLOUDFLARE_API_TOKEN` is added to `preview`.
+diff --git a/documentation/operations/production-credential-inventory.json b/documentation/operations/production-credential-inventory.json
+index c33ae6d..ff863e6 100644
+--- a/documentation/operations/production-credential-inventory.json
++++ b/documentation/operations/production-credential-inventory.json
+@@ -16,6 +16,7 @@
+     "HQ_RPC_SECRET",
+     "MEETING_BOT_CLOUDFLARE_API_TOKEN",
+     "MERGE_CONTROL_CLOUDFLARE_API_TOKEN",
++    "MERGE_CONTROL_LEASE_READ_TOKEN",
+     "WORKGRAPH_INGEST_TOKEN"
+   ],
+   "jobs": [
+@@ -389,10 +390,12 @@
+       ],
+       "environment": "production-monitoring",
+       "secrets": [
++        "MERGE_CONTROL_LEASE_READ_TOKEN",
+         "WORKGRAPH_INGEST_TOKEN"
+       ],
+-      "purpose": "Post the advisory PR-overlap snapshot to the production WorkGraph ingest endpoint using its application-only credential.",
++      "purpose": "Read #5618 leases from Merge Control, and post the advisory PR-overlap snapshot to the production WorkGraph ingest endpoint, each with its application-only credential.",
+       "requiredPermissions": [
++        "MERGE_CONTROL_LEASE_READ_TOKEN application permission to read issue leases (GET /claims only)",
+         "WORKGRAPH_INGEST_TOKEN application permission to post WorkGraph snapshots"
+       ]
+     },
+@@ -426,6 +429,7 @@
+     "production-ops/HQ_RPC_SECRET": "Shared HQ application identity. The job installs its digest on the subsidiary. No Cloudflare API permissions.",
+     "agent-compute-preview/CLOUDFLARE_API_TOKEN": "Individual Worker Editor on the approved, pre-provisioned disabled preview host, plus Containers Write for its container. Keep the existing independent approval gate.",
+     "repository/CLOUDFLARE_API_TOKEN": "The PR preview consumers were removed by #7146. Verify the isolated preview deploy/cleanup and the environment-backed callers before deleting and revoking the legacy repository token.",
++    "production-monitoring/MERGE_CONTROL_LEASE_READ_TOKEN": "Application-only permission to read issue leases from Merge Control (GET /claims). It opens no other route and has no Cloudflare API access. Optional (D5580-p9).",
+     "production-monitoring/WORKGRAPH_INGEST_TOKEN": "Application-only permission to post WorkGraph snapshots. No Cloudflare API access. In production-monitoring since D8754.",
+     "production-ops/AGENT_GATEWAY_ADMIN_TOKEN": "Dedicated identity for the approved agents gateway provider configuration and Secrets Store secret create/update and metadata checks. Provision and verify before applying; do not widen the D1/R2 operations token.",
+     "production-ops/FILE_RECOVERY_SOURCE_* + FILE_RECOVERY_DESTINATION_*": "Bucket-scoped R2 S3 credentials: read-only on the approved source record-class prefixes, and write plus read-back on the archive destination prefix under the seven-year bucket lock. No D1 or Worker permissions.",
