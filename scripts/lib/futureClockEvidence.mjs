@@ -20,7 +20,13 @@ const OPTIONAL_SKIPS = new Map([
     'set D7142_LARGE=1 to write and read a 600+ MiB export'],
   ['D7905 behaviour: under umask 0077 the candidate UID reads the staged inputs and nothing else of the listener',
     'needs root, setfacl and setpriv to switch to the candidate UID'],
+  // D10442: holds once the owner lands the summary step in backup-d1.yml; until then it skips on every runner.
+  ["D10442: backup-d1.yml carries the summary step after the copy's heartbeat",
+    '#10442: the owner lands the summary step in backup-d1.yml (T2); this check holds from that merge'],
 ]);
+
+// Node's TAP reporter puts a backslash before each `#` and backslash in a name or a reason.
+const unescapeTap = text => text.replace(/\\([\\#])/g, '$1');
 
 export function inspectTap(tap) {
   if (typeof tap !== 'string' || !tap.trim()) return { state: 'unknown', code: 'tap_missing' };
@@ -44,7 +50,9 @@ export function inspectTap(tap) {
       || !lines.some(s => /^# duration_ms [\d.]+$/.test(s)) || lines.some(s => /^\s*Bail out!/.test(s))) return { state: 'unknown', code: 'tap_incomplete' };
   const optionalSkips = lines.flatMap(line => {
     const match = /^ok \d+ - (.+?) # SKIP(?: (.+))?$/.exec(line);
-    return match && OPTIONAL_SKIPS.has(match[1]) && OPTIONAL_SKIPS.get(match[1]) === (match[2] ?? '') ? [match[1]] : [];
+    if (!match) return [];
+    const name = unescapeTap(match[1]), reason = unescapeTap(match[2] ?? '');
+    return OPTIONAL_SKIPS.has(name) && OPTIONAL_SKIPS.get(name) === reason ? [name] : [];
   });
   const onlyOptionalSkips = skipped === optionalSkips.length && skipped === new Set(optionalSkips).size;
   if (cancelled || todo !== todoRoots || !onlyOptionalSkips || passed + failed === 0) return { state: 'unknown', code: 'tests_not_executed', tests, failed };
