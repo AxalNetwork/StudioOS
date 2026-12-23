@@ -37,6 +37,11 @@ import {
  * owning heading. When the assignment list itself cannot be read, the page
  * has a single recovery for it.
  *
+ * D8677 part 5: a founder read that is still out, or that answered with no
+ * founder, is a state of Cohort progress alone. The cohort, its calendar, the
+ * guidance and the week record's own retry stay on screen around it. A read
+ * still out says so; it is never "Not recorded" and never "could not be read".
+ *
  * RECENT ACTIVITY IS GUIDANCE ONLY. What the guidance store records — what you
  * posted, what you answered, which founders acted on it — is shown. Founder
  * submissions, sessions held and Lab decisions have no activity feed (D4813:
@@ -46,11 +51,13 @@ import {
 
 const TILE = 'text-[9px] font-extrabold uppercase tracking-[.09em] text-axal-faint';
 
-function Figure({ label, figure, note }) {
+function Figure({ label, figure, note, waiting = false }) {
   return (
     <Card className="px-3 py-2.5">
       <div className={TILE}>{label}</div>
-      {figure.value == null
+      {figure.value == null && waiting
+        ? <div className="mt-1.5 text-[12px] text-axal-muted">Loading…</div>
+        : figure.value == null
         ? <div className="mt-1.5"><Unrecorded /></div>
         : <div className="mt-1 text-base font-extrabold tabular-nums tracking-tight">{figure.value}{figure.capped ? '+' : ''}</div>}
       <div className="mt-1 text-[10px] leading-snug text-axal-faint">{figure.capped ? 'the read stopped at its cap; not a total' : note}</div>
@@ -111,7 +118,7 @@ export function ProgressCell({ state }) {
   );
 }
 
-export function AttentionList({ items, unknown }) {
+export function AttentionList({ items, unknown, waiting = [] }) {
   return (
     <>
       {unknown.length > 0 && (
@@ -119,7 +126,10 @@ export function AttentionList({ items, unknown }) {
           {`Partial: ${unknown.join(', ')} could not be read, so anything there is not listed.`}
         </p>
       )}
-      {items.length === 0 ? (
+      {waiting.length > 0 && (
+        <p className="mb-2 text-[11.5px] text-axal-muted" data-testid="attention-waiting">{`Still loading: ${waiting.join(', ')}.`}</p>
+      )}
+      {items.length === 0 ? waiting.length === 0 && (
         <p className="text-[12px] text-axal-muted">
           {unknown.length ? 'Nothing needs you in what did load.' : 'Nothing needs you right now: no failed or grace founder, no one at risk, no open question and nothing due in the next three days.'}
         </p>
@@ -264,7 +274,8 @@ export default function OverviewZone() {
   const rows = list ? founderRows(list, weeksReadable ? weeks.data : null, now) : null;
   const attention = attentionItems({
     cycleId: ws.cycleId, cohortName: label,
-    rows: rows && weeksReadable ? rows : null,
+    // No founder means none needs attention, whatever the week record says.
+    rows: rows && (weeksReadable || rows.length === 0) ? rows : null,
     guidance: guidance.data, calendar: calendar.data, now,
   });
   const figures = summaryFigures({
@@ -277,6 +288,9 @@ export default function OverviewZone() {
   const notStarted = weeksReadable && weeks.data.windows_recorded && weeks.data.current_week == null;
   const firstOpen = notStarted ? weeks.data.weeks?.[0]?.unlock_at : null;
   const firstRead = (r) => r.loading && r.data == null;
+  const noFounders = Boolean(list) && list.length === 0;
+  const foundersWaiting = firstRead(roster) || (!noFounders && firstRead(weeks));
+  const waiting = { founders: foundersWaiting, guidance: firstRead(guidance), calendar: firstRead(calendar) };
 
   return (
     <div className="space-y-4" data-testid="cohorts-overview">
@@ -287,113 +301,106 @@ export default function OverviewZone() {
         isEmpty={ws.assignments.items.length === 0}
         empty={<NoBatch />}
       >
-        {(firstRead(roster) || firstRead(weeks)) && <CohortLoading />}
         <RecoveryBanner sources={retryable} retry={recover} />
-        <ZoneBody
-          loading={firstRead(roster)}
-          error=""
-          isEmpty={Boolean(list) && list.length === 0}
-          empty={(
+        {notStarted && (
+          <Card className="mb-4 p-4">
+            <h2 className="text-sm font-extrabold tracking-tight">{`${label} has not started`}</h2>
+            <p className="mt-1 text-[12px] text-axal-muted">
+              {firstOpen ? `Week 1 opens ${dayTime(firstOpen)}. Progress appears once it does.` : 'No week has opened yet.'}
+            </p>
+          </Card>
+        )}
+
+        <div className="grid grid-cols-2 gap-2.5 md:grid-cols-4" data-testid="overview-figures">
+          <Figure label="Founders visible" figure={figures.founders} waiting={firstRead(roster)} note={`in ${label}, read from the Lab`} />
+          <Figure label="Needing attention" figure={figures.attention} waiting={foundersWaiting} note="failed, in grace or at risk" />
+          <Figure label="Guidance awaiting response" figure={figures.questions} waiting={waiting.guidance} note="founder questions with no answer" />
+          <Figure label="Upcoming sessions" figure={figures.sessions} waiting={waiting.calendar} note="booked, next 7 days" />
+        </div>
+
+        <Card className="mt-4 p-4" aria-labelledby="ov-attention">
+          <SectionHead id="ov-attention" title="Needs your attention"
+            aside={attention.items.length || !attention.unknown.length
+              ? <span className="text-[11px] text-axal-faint">{`${attention.items.length} · most urgent first`}</span> : null} />
+          {failed.some((it) => it.key === 'weeks' || it.key === 'roster') && !weeksReadable && !noFounders && (
+            <p className="mb-2"><RecoveryLink anchor="ov-progress">Founder states need the week record: see Cohort progress</RecoveryLink></p>
+          )}
+          <AttentionList items={attention.items} unknown={attention.unknown.filter((k) => !waiting[k])}
+            waiting={attention.unknown.filter((k) => waiting[k])} />
+        </Card>
+
+        <Card className="mt-4 p-4" aria-labelledby="ov-progress">
+          <SectionHead id="ov-progress" title="Cohort progress"
+            aside={grid && !noFounders ? <span className="text-[11px] text-axal-faint">{`${grid.rows.length} founders · ${grid.columns.length} weeks`}</span> : null} />
+          {owner('roster')}
+          {owner('weeks')}
+          {foundersWaiting && <CohortLoading />}
+          {noFounders ? (
             <NothingYet
               title="No founders are visible to you"
               body={`You are assigned to ${label}, and no founder in it is visible to you: none is recorded yet, or those who are have not shared their progress with advisors. That is the Lab’s record, not a failed read.`}
             />
+          ) : !grid ? null : grid.missing ? (
+            <p className="text-[12px] text-axal-muted">No week windows are recorded for this cohort, so its weeks cannot be drawn. That is missing data, not zero progress.</p>
+          ) : (
+            <ProgressTable grid={grid} label={label} />
           )}
-        >
-          {notStarted && (
-            <Card className="mb-4 p-4">
-              <h2 className="text-sm font-extrabold tracking-tight">{`${label} has not started`}</h2>
-              <p className="mt-1 text-[12px] text-axal-muted">
-                {firstOpen ? `Week 1 opens ${dayTime(firstOpen)}. Progress appears once it does.` : 'No week has opened yet.'}
-              </p>
-            </Card>
-          )}
+          <div className="mt-2"><FromTheLab>read from the Spin-Out Lab’s week status. Not assessed is not zero; a week that is not open opens on its date.</FromTheLab></div>
+        </Card>
 
-          <div className="grid grid-cols-2 gap-2.5 md:grid-cols-4" data-testid="overview-figures">
-            <Figure label="Founders visible" figure={figures.founders} note={`in ${label}, read from the Lab`} />
-            <Figure label="Needing attention" figure={figures.attention} note="failed, in grace or at risk" />
-            <Figure label="Guidance awaiting response" figure={figures.questions} note="founder questions with no answer" />
-            <Figure label="Upcoming sessions" figure={figures.sessions} note="booked, next 7 days" />
-          </div>
-
-          <Card className="mt-4 p-4" aria-labelledby="ov-attention">
-            <SectionHead id="ov-attention" title="Needs your attention"
-              aside={<span className="text-[11px] text-axal-faint">{`${attention.items.length} · most urgent first`}</span>} />
-            {failed.some((it) => it.key === 'weeks' || it.key === 'roster') && !weeksReadable && (
-              <p className="mb-2"><RecoveryLink anchor="ov-progress">Founder states need the week record: see Cohort progress</RecoveryLink></p>
-            )}
-            <AttentionList items={attention.items} unknown={attention.unknown} />
+        <div className="mt-4 grid gap-4 lg:grid-cols-2">
+          <Card className="p-4" aria-labelledby="ov-upcoming">
+            <SectionHead id="ov-upcoming" title="Next 7 days"
+              aside={<Link to={ws.href('/cohorts/calendar')} className="inline-flex min-h-[44px] items-center text-[12px] font-bold text-emerald-800 underline dark:text-emerald-300 lg:min-h-0">Calendar →</Link>} />
+            {owner('calendar')}
+            {firstRead(calendar) ? <CohortLoading what="the calendar" />
+              : calendar.data == null ? null
+              : (
+                <>
+                  {calendar.data?.windows_recorded === false && (
+                    <p className="mb-2 text-[11.5px] text-amber-900 dark:text-amber-200">Partial: the Lab has no week windows for this cohort, so only your booked sessions are listed.</p>
+                  )}
+                  {agenda && agenda.length ? (
+                    <ul className="space-y-2" data-testid="overview-agenda">
+                      {agenda.map((d) => (
+                        <li key={d.day}>
+                          <div className={TILE}>{d.day}</div>
+                          <ul className="mt-1 space-y-1">
+                            {d.items.map((it) => (
+                              <li key={it.ref} className="flex items-baseline justify-between gap-3 text-[12px]">
+                                <span className="min-w-0 truncate">{it.title}</span>
+                                <span className="shrink-0 tabular-nums text-axal-faint">{dayTime(it.starts_at)?.split(', ').pop()}</span>
+                              </li>
+                            ))}
+                          </ul>
+                        </li>
+                      ))}
+                    </ul>
+                  ) : <p className="text-[12px] text-axal-muted">Nothing in the next seven days: no cohort date and no booked session.</p>}
+                </>
+              )}
           </Card>
 
-          <Card className="mt-4 p-4" aria-labelledby="ov-progress">
-            <SectionHead id="ov-progress" title="Cohort progress"
-              aside={grid ? <span className="text-[11px] text-axal-faint">{`${grid.rows.length} founders · ${grid.columns.length} weeks`}</span> : null} />
-            {owner('roster')}
-            {owner('weeks')}
-            {!grid ? (
-              !failed.some((it) => it.key === 'weeks' || it.key === 'roster') && <p className="text-[12px] text-axal-muted">Waiting for the week record.</p>
-            ) : grid.missing ? (
-              <p className="text-[12px] text-axal-muted">No week windows are recorded for this cohort, so its weeks cannot be drawn. That is missing data, not zero progress.</p>
-            ) : (
-              <ProgressTable grid={grid} label={label} />
-            )}
-            <div className="mt-2"><FromTheLab>read from the Spin-Out Lab’s week status. Not assessed is not zero; a week that is not open opens on its date.</FromTheLab></div>
+          <Card className="p-4" aria-labelledby="ov-activity">
+            <SectionHead id="ov-activity" title="Recent activity" />
+            {owner('guidance')}
+            {firstRead(guidance) ? <CohortLoading what="guidance" />
+              : guidance.data == null ? null
+              : activity && activity.length ? (
+                <ul className="space-y-1.5" data-testid="overview-activity">
+                  {activity.map((a, i) => (
+                    <li key={`${a.at}-${i}`} className="flex items-baseline justify-between gap-3 text-[12px]">
+                      <span className="min-w-0">{a.text}</span>
+                      <span className="shrink-0 text-[11px] text-axal-faint">{shortDate(a.at) || dayLabel(a.at)}</span>
+                    </li>
+                  ))}
+                </ul>
+              ) : <p className="text-[12px] text-axal-muted">No guidance activity recorded yet.</p>}
+            <p className="mt-2 text-[11px] leading-relaxed text-axal-faint" data-testid="activity-not-recorded">
+              Only guidance is recorded here: what you posted and answered, and who acted on it. Founder submissions, sessions held and Lab decisions are not recorded as activity yet.
+            </p>
           </Card>
-
-          <div className="mt-4 grid gap-4 lg:grid-cols-2">
-            <Card className="p-4" aria-labelledby="ov-upcoming">
-              <SectionHead id="ov-upcoming" title="Next 7 days"
-                aside={<Link to={ws.href('/cohorts/calendar')} className="inline-flex min-h-[44px] items-center text-[12px] font-bold text-emerald-800 underline dark:text-emerald-300 lg:min-h-0">Calendar →</Link>} />
-              {owner('calendar')}
-              {firstRead(calendar) ? <CohortLoading what="the calendar" />
-                : calendar.data == null ? null
-                : (
-                  <>
-                    {calendar.data?.windows_recorded === false && (
-                      <p className="mb-2 text-[11.5px] text-amber-900 dark:text-amber-200">Partial: the Lab has no week windows for this cohort, so only your booked sessions are listed.</p>
-                    )}
-                    {agenda && agenda.length ? (
-                      <ul className="space-y-2" data-testid="overview-agenda">
-                        {agenda.map((d) => (
-                          <li key={d.day}>
-                            <div className={TILE}>{d.day}</div>
-                            <ul className="mt-1 space-y-1">
-                              {d.items.map((it) => (
-                                <li key={it.ref} className="flex items-baseline justify-between gap-3 text-[12px]">
-                                  <span className="min-w-0 truncate">{it.title}</span>
-                                  <span className="shrink-0 tabular-nums text-axal-faint">{dayTime(it.starts_at)?.split(', ').pop()}</span>
-                                </li>
-                              ))}
-                            </ul>
-                          </li>
-                        ))}
-                      </ul>
-                    ) : <p className="text-[12px] text-axal-muted">Nothing in the next seven days: no cohort date and no booked session.</p>}
-                  </>
-                )}
-            </Card>
-
-            <Card className="p-4" aria-labelledby="ov-activity">
-              <SectionHead id="ov-activity" title="Recent activity" />
-              {owner('guidance')}
-              {firstRead(guidance) ? <CohortLoading what="guidance" />
-                : guidance.data == null ? null
-                : activity && activity.length ? (
-                  <ul className="space-y-1.5" data-testid="overview-activity">
-                    {activity.map((a, i) => (
-                      <li key={`${a.at}-${i}`} className="flex items-baseline justify-between gap-3 text-[12px]">
-                        <span className="min-w-0">{a.text}</span>
-                        <span className="shrink-0 text-[11px] text-axal-faint">{shortDate(a.at) || dayLabel(a.at)}</span>
-                      </li>
-                    ))}
-                  </ul>
-                ) : <p className="text-[12px] text-axal-muted">No guidance activity recorded yet.</p>}
-              <p className="mt-2 text-[11px] leading-relaxed text-axal-faint" data-testid="activity-not-recorded">
-                Only guidance is recorded here: what you posted and answered, and who acted on it. Founder submissions, sessions held and Lab decisions are not recorded as activity yet.
-              </p>
-            </Card>
-          </div>
-        </ZoneBody>
+        </div>
       </ZoneBody>
     </div>
   );
