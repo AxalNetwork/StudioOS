@@ -242,13 +242,14 @@ async function keptFromTemplate(locks: Array<'fonts' | 'palette' | 'logo'> = [],
   return { w, k };
 }
 
-test('p5: both Keep paths record the template, its name and when, and the deck read says so', async () => {
+const KEPT = new Date('2026-12-23T12:00:00.000Z');
+test('p5: both Keep paths record the template, its name and when, and the deck read says so', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: KEPT });
   for (const path of ['keep', 'keep-slides']) {
-    const from = Date.now();
     const { w, k } = await keptFromTemplate(['palette'], path);
     const { kept_at, ...origin } = storedTheme(w).origin;
     assert.deepEqual(origin, ORIGIN, path);
-    assert.ok(Date.parse(kept_at) >= from - 1000 && Date.parse(kept_at) <= Date.now(), kept_at);
+    assert.equal(kept_at, KEPT.toISOString());
     assert.deepEqual(k.body.deck.theme.origin, { ...ORIGIN, kept_at });
   }
 });
