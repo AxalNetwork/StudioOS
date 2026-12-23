@@ -13,7 +13,7 @@
  */
 import type { Env } from '../types';
 import { createWorkspaceBroker, type LedgerRow } from '../services/agents/workspaceBroker';
-import { auditWorkspace, authorizeWorkspace, BROKER_OPS, brokerControlCall, brokerObjectName, brokerOpen, brokerPolicyOf, brokerReachable,
+import { auditWorkspace, authorizeWorkspace, BROKER_OPS, brokerControlCall, brokerObjectName, brokerOpen, brokerPolicyOf, brokerReachable, materializeWorkspace,
   stageWorkspaceObjects, workspaceBrokerPolicy, workspaceLease, type BrokerOp } from '../services/agents/workspaceBrokerEnv';
 import type { Materialization } from '../services/agents/workspaceBrokerContract';
 import { workspaceHash } from '../services/agents/workspaceBrokerContract';
@@ -35,8 +35,8 @@ export class WorkspaceBrokerState implements DurableObject {
   constructor(state: DurableObjectState, env: Env) { this.state = state; this.env = env; }
 
   protected clock(): number { return Date.now(); }
-  /** The code bundle for a spec. No checkout cache exists yet, so there is none and the host starts nothing. */
-  protected async materialize(_spec: WorkspaceSpec): Promise<Materialization | null> { return null; }
+  /** The code bundle for a spec (part 4), or null, and then the host starts nothing. */
+  protected materialize(spec: WorkspaceSpec): Promise<Materialization | null> { return materializeWorkspace(this.env, spec, () => this.clock()); }
 
   async fetch(req: Request): Promise<Response> {
     if (req.method !== 'POST' || new URL(req.url).pathname !== '/op') return json({ error: 'not_found' }, 404);

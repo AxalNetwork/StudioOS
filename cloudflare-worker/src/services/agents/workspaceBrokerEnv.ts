@@ -20,14 +20,18 @@ import { authorizationRevision, computeTask } from './computeBridge';
 import { canRead } from './teams';
 import { workspaceAdmissionClient } from './workspaceAdmissionClient';
 import { isControlAudience, type BrokerLease, type BrokerPolicy, type LedgerRow, type LedgerState, type StagedObject } from './workspaceBroker';
-import { workspaceHash, type SignedArtifacts, type WorkspaceBroker } from './workspaceBrokerContract';
+import { workspaceHash, type Materialization, type SignedArtifacts, type WorkspaceBroker } from './workspaceBrokerContract';
 import { containmentEvidenceSchema } from './workspaceContainment';
+import { fetchWithTimeout } from '../../util/fetchWithTimeout';
+import { jobCommands, workspaceCodeBundle } from './workspaceCodeBundle';
 import type { WorkspaceAudience, WorkspaceImageEvidence, WorkspaceProviderEvidence, WorkspaceSponsor } from './workspaceSecurity';
 import { workspaceRefusal, type ExecutionRef, type WorkspaceResult, type WorkspaceSpec } from './workspaceSpec';
 
 export type WorkspaceBrokerEnv = Pick<Env, 'WORKSPACE_BROKER_STATE' | 'WORKSPACE_BROKER_MODE' | 'WORKSPACE_BROKER_POLICY_JSON' | 'ENVIRONMENT' | 'BRANCH_CODE' | 'BRANCH_DO_JURISDICTION'>;
 /** Owner-reviewed server settings, never request fields. */
-export type WorkspaceBrokerPolicy = { image: WorkspaceImageEvidence; image_ref: string; provider: WorkspaceProviderEvidence; max_cost_microusd: number };
+export type WorkspaceBrokerPolicy = { image: WorkspaceImageEvidence; image_ref: string; provider: WorkspaceProviderEvidence; max_cost_microusd: number;
+  /** What a job runs, in order. The pilot runs only commands the owner reviewed (part 4). */
+  commands: string[][] };
 
 /** The policy, or null when any part is missing or unapproved. The security service checks the evidence again at each use. */
 export function workspaceBrokerPolicy(env: Pick<Env, 'WORKSPACE_BROKER_POLICY_JSON'>): WorkspaceBrokerPolicy | null {
@@ -36,7 +40,7 @@ export function workspaceBrokerPolicy(env: Pick<Env, 'WORKSPACE_BROKER_POLICY_JS
     if (!p || !/^sha256:[a-f0-9]{64}$/.test(p.image?.digest) || p.image.signature_verified !== true || p.image.provenance_verified !== true
       || p.image.sbom_verified !== true || p.image.scan_passed !== true || p.image.revoked !== false
       || !/^registry\.cloudflare\.com\/[A-Za-z0-9_./:-]+@sha256:[a-f0-9]{64}$/.test(p.image_ref) || !p.image_ref.endsWith('@' + p.image.digest)
-      || !Number.isSafeInteger(p.max_cost_microusd) || p.max_cost_microusd < 1 || p.provider?.capabilities?.provider !== 'cloudflare') return null;
+      || !Number.isSafeInteger(p.max_cost_microusd) || p.max_cost_microusd < 1 || !jobCommands(p.commands) || p.provider?.capabilities?.provider !== 'cloudflare') return null;
     const containment = containmentEvidenceSchema.safeParse(p.provider.containment);
     return containment.success && containment.data.source === 'owner_registry' && containment.data.provider === 'cloudflare' ? p : null;
   } catch { return null; }
@@ -130,6 +134,13 @@ export async function workspaceLease(env: Env, spec: WorkspaceSpec, region: stri
   const { state, lease_expires_at, generation } = slot.value;
   return { ok: true, value: { held: state === 'admitted' && lease_expires_at !== null && lease_expires_at > now,
     budget_ref: `lease-${await workspaceHash(new TextEncoder().encode(JSON.stringify([spec.tenant_id, spec.run_id, generation])))}` } };
+}
+
+/** The job's code from the venture's approved repository (part 4). No signer bound, no code: every start is refused. */
+export async function materializeWorkspace(env: Env, spec: WorkspaceSpec, now: () => number): Promise<Materialization | null> {
+  const policy = brokerOpen(env) ? workspaceBrokerPolicy(env) : null;
+  if (!policy || !env.WORKSPACE_GIT_SIGNER) return null;
+  return workspaceCodeBundle({ db: env.DB, signer: env.WORKSPACE_GIT_SIGNER, commands: policy.commands, fetch: (input, init) => fetchWithTimeout(input, init, 30_000), now }, spec);
 }
 
 /** Store accepted output under its own digest. Write-once by content: a repeat stores the same bytes, never others. */

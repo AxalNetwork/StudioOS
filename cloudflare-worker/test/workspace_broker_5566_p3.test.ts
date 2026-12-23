@@ -43,7 +43,7 @@ async function fixture() {
   const f = { now: T0, bundle: true, lease: { state: 'admitted', lease_expires_at: T0 + 3_600_000 as number | null, generation: 1 }, leaseCalls: [] as any[], lookups: 0,
     beforePut: null as null | (() => Promise<unknown>), putFails: false, objects: new Map<string, Uint8Array>() };
   const policy = { image: { digest: 'sha256:' + 'a'.repeat(64), signature_verified: true, provenance_verified: true, sbom_verified: true, scan_passed: true, revoked: false },
-    image_ref: IMAGE, max_cost_microusd: 100000,
+    image_ref: IMAGE, max_cost_microusd: 100000, commands: [['node', '--test']],
     provider: { capabilities: fakeCapabilities(), non_root: true, no_new_privileges: true, immutable_image: true, ephemeral_scratch: true, resource_limits: true, host_socket: false,
       privileged: false, isolation: 'microvm', network_connect_fence: true, metadata_denied: true, containment: containmentFixture(T0 - 1000) } };
   class TestBroker extends WorkspaceBrokerState {

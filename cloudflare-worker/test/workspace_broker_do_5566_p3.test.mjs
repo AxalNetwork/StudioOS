@@ -18,7 +18,7 @@ const RUN = 'c'.repeat(32), DIGEST = 'sha256:' + 'a'.repeat(64), DO_LABEL = 'wor
 const sha = data => createHash('sha256').update(data).digest('hex');
 const at = Date.now(); // clock-ok: relative
 const policy = { image: { digest: DIGEST, signature_verified: true, provenance_verified: true, sbom_verified: true, scan_passed: true, revoked: false },
-  image_ref: 'registry.cloudflare.com/synthetic/coding@' + DIGEST, max_cost_microusd: 100000,
+  image_ref: 'registry.cloudflare.com/synthetic/coding@' + DIGEST, max_cost_microusd: 100000, commands: [['node', '--test']],
   provider: { capabilities: { provider: 'cloudflare', revision: 'synthetic-1', workload_classes: ['coding_trusted'], digest_pulls: true, shell: true, untrusted_code: true, cpu_max: 2,
     memory_mb_max: 2048, disk_mb_max: 4096, duration_s_max: 600, enforced_network_modes: ['deny'], enforced_regions: ['weur'], gpu: false, interrupt: true, checkpoint_restore: true, concurrency_max: 2 },
   non_root: true, no_new_privileges: true, immutable_image: true, ephemeral_scratch: true, resource_limits: true, host_socket: false, privileged: false, isolation: 'microvm', network_connect_fence: true,
