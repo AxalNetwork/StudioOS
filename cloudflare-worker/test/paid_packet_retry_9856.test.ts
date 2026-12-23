@@ -36,7 +36,7 @@ function world(row: { session?: string; intent?: string }) {
   const queue = { failures: 0 };
   const env: any = {
     DB: d1Over(db), ENVIRONMENT: 'test', USE_CF_QUEUE: 'true',
-    STRIPE_SECRET_KEY: 'sk_test_fixture9856', STRIPE_WEBHOOK_SECRET: SIGNING,
+    STRIPE_SECRET_KEY: 'sk_test_x', STRIPE_WEBHOOK_SECRET: SIGNING,
     JOB_QUEUE: { async send(m: any) { if (queue.failures > 0) { queue.failures -= 1; throw new Error('injected queue failure'); } sent.push(m); } },
   };
   const app = new Hono();
