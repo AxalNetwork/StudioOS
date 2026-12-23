@@ -82,6 +82,8 @@ function command(t, { report = null, exit = 0, gitExit = 0 } = {}) {
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   mkdirSync(join(dir, 'bin'));
   cpSync(join(ROOT, 'scripts/lib'), join(dir, 'scripts/lib'), { recursive: true });
+  // The adoption rule (lib/migrationAdopt.mjs) reads statements with the splitter one folder up.
+  cpSync(join(ROOT, 'scripts/dr-drill-split.mjs'), join(dir, 'scripts/dr-drill-split.mjs'));
   cpSync(join(ROOT, 'scripts/release-window-live.mjs'), join(dir, 'scripts/release-window-live.mjs'));
   writeFileSync(join(dir, 'scripts/release-window-rehearsal.mjs'), `
     import { writeFileSync } from 'node:fs'; import { join } from 'node:path';

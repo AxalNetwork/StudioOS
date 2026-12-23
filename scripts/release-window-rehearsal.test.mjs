@@ -54,6 +54,7 @@ function rehearseWith(fixtures, extra = {}) {
 const ADDITIVE = '209912312300_8532_fixture_additive_column.sql';
 const DROPPED = '209912312301_8532_fixture_drop_totp_recovery_hashes.sql';
 const TWICE = '209912312302_8532_fixture_seed_rows_twice.sql';
+const UNIQUE = '209912312303_10471_fixture_unique_seed.sql';
 const MANUAL = '209912312303_8532_fixture_manual_rewrite.sql';
 const REWRITE = '209912312304_8532_fixture_downgrade_seeded_plan.sql';
 
@@ -67,7 +68,7 @@ test('the base Worker answers every probe as expected on the base schema (step 1
   assert.equal(base.answers['asset:missing'].status, 404);
 });
 
-test('an additive column passes every step, and its replay refuses rather than changing anything', () => {
+test('an additive column passes every step, and a retry adopts it as the production runner would (D8936, D10471)', () => {
   const r = rehearseWith([{ name: ADDITIVE, sql: 'ALTER TABLE projects ADD COLUMN rehearsal_note_8532 TEXT;\n' }]);
   assert.equal(r.verdict, 'pass', JSON.stringify(r.first_failure));
   assert.deepEqual(r.migrations.map((m) => m.file), [ADDITIVE]);
@@ -76,8 +77,7 @@ test('an additive column passes every step, and its replay refuses rather than c
   assert.deepEqual(r.steps['3'].differences, []);
   assert.deepEqual(r.steps['4'].ledger_retry_planned, []);
   assert.equal(r.steps['4'].ledger_converges, true);
-  assert.deepEqual(r.steps['4'].replay.map((x) => x.outcome), ['refused']);
-  assert.match(r.steps['4'].replay[0].error, /duplicate column/);
+  assert.deepEqual(r.steps['4'].replay, [{ file: ADDITIVE, outcome: 'adopted', columns: ['projects.rehearsal_note_8532'] }]);
   assert.equal(r.base_sha, 'base-fixture');
   assert.equal(r.candidate_sha, 'candidate-fixture');
   assert.match(renderReport(r), new RegExp(ADDITIVE));
@@ -106,6 +106,15 @@ test('a migration that is not idempotent is caught at step 4', () => {
   assert.ok(r.steps['4'].replay[0].changed.includes('table rehearsal_seed_8532'));
   // The ledger-driven retry itself is still a no-op: the danger is the lost ledger row.
   assert.deepEqual(r.steps['4'].ledger_retry_planned, []);
+});
+
+test('each pending file is retried at its own point in the run, not on the fully migrated schema (D10471)', () => {
+  // Fully migrated, the unique index refuses the first file's second INSERT, so its unsafe retry would read as refused.
+  const r = rehearseWith([{ name: TWICE, sql: 'CREATE TABLE IF NOT EXISTS rehearsal_seed_8532 (k TEXT);\nINSERT INTO rehearsal_seed_8532 (k) VALUES (\'once\');\n' },
+    { name: UNIQUE, sql: 'CREATE UNIQUE INDEX IF NOT EXISTS idx_rehearsal_seed_8532 ON rehearsal_seed_8532 (k);\n' }]);
+  assert.deepEqual(r.steps['4'].replay.map((x) => [x.file, x.outcome]), [[TWICE, 'changed'], [UNIQUE, 'converges']]);
+  assert.deepEqual([r.verdict, r.first_failure.step], ['fail', '4']);
+  assert.match(r.first_failure.reason, new RegExp(`${TWICE} with its ledger row lost changes table rehearsal_seed_8532`));
 });
 
 test('a manual-recovery migration fails without a forward fix and passes with a rehearsed one (step 5)', () => {

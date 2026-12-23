@@ -539,9 +539,12 @@ node scripts/release-window-rehearsal.mjs --base origin/main --out /tmp/release-
    a hashed asset and a missing one), and each must equal its answer before
    the migration. A difference means the release needs manual recovery.
 4. **Retry.** The ledger-driven re-run must plan nothing. Each pending file is
-   replayed once as if its ledger row had been lost: it must refuse and roll
-   back (the runner then stops and names it, §4) or change nothing; a file
-   that changes rows or schema a second time fails. Then the candidate Worker
+   retried once where a run that lost its ledger row would really retry it:
+   the files before it recorded, its own SQL committed, no later file applied
+   (D10471). The retry is the runner's own, adoption included (§4 (e)), and
+   the report gives every file one outcome: `converges` (nothing changed),
+   `adopted` (its columns were already present), `refused` (it failed and
+   rolled back, §4 (g)) or `changed`, the only one that fails. Then the candidate Worker
    on that database must answer exactly as it does on a clean build of the
    candidate schema, and both ledgers must hold the same files and checksums.
 5. A migration the rollback classifier calls `manual`, or any release whose
@@ -587,9 +590,9 @@ node scripts/release-window-rehearsal.mjs --base <live commit> --pending pending
 
 ## 4. If a migration fails
 
-`migrate-d1.mjs` aborts loudly and names the offending file. Six cases. The
-runner handles (e) itself, and (f) is read with `--reconcile` and closed with
-`--record` (D10468):
+`migrate-d1.mjs` aborts loudly and names the offending file. Seven cases. The
+runner handles (e) itself, and (f) and (g) are read with `--reconcile` and closed
+with `--record` (D10468):
 
 **(a) A genuinely new migration has bad SQL.**
 Fix the `.sql` file and re-run. The ledger only records files that applied
@@ -721,6 +724,23 @@ existing row. Then run `--dry-run` to see what a plain run will apply.
 A data-only file that ran without its row leaves nothing in the schema. The
 report calls it `not readable from the schema`, never `unapplied`, and that
 case stays a human check (D10468 §Limit).
+
+**(g) The rehearsal reported a pending file `refused` (D10471).**
+Nothing is wrong yet, and the release may go ahead. It means that **if** a run
+dies between that file's SQL and its ledger row, a plain re-run will not get
+past it: the runner prints `migration FAILED: <file>` with the error the
+rehearsal shows (for example `table … already exists`), rolls the file back
+and stops. No later file runs, and every re-run stops at the same place.
+
+If that happens, do not re-run and do not edit the file. Confirm that its SQL
+is fully present, then repair the ledger through case (f):
+
+1. `node scripts/migrate-d1.mjs --remote --reconcile` must call the file
+   `present without a ledger row`. `partial` or `not readable from the schema`
+   is a reviewed human step, and `--record` refuses both.
+2. `node scripts/migrate-d1.mjs --remote --record <file>` writes the row after
+   checking again. Never write it with a statement of your own.
+3. `--dry-run` must now plan only the files after it. Then release as usual.
 
 ### Two rules with no exceptions
 

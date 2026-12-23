@@ -19,9 +19,11 @@
 //      migrated database, and each answer must equal its answer before the
 //      migration. A difference makes the release need manual recovery;
 //   4. the retry: the ledger-driven re-run must plan nothing; each pending file
-//      is replayed once as if its ledger row had been lost (a run killed
-//      between the execute and the ledger write, `record-after-apply`), and
-//      must either refuse and roll back or change nothing; forward fixes run;
+//      is retried where a run killed between its execute and its ledger write
+//      (`record-after-apply`) leaves it: the files before it recorded, its own
+//      SQL committed, its row missing and no later file applied (D10471). The
+//      retry is the runner's own, adoption included (D8936), and must converge,
+//      adopt, or refuse and roll back; forward fixes run;
 //      then the CANDIDATE Worker on that database must answer exactly as the
 //      candidate Worker does on a clean build of the candidate schema, and both
 //      ledgers must hold the same files and checksums;
@@ -51,6 +53,8 @@ import {
   BASELINE_CUTOFF, LEDGER_DDL, LEDGER_TABLE, applyPlan, checksum, compareMigrations,
   listMigrationFiles, migrationNumber, planActions,
 } from './migrationPlan.mjs';
+import { splitStatements } from '../dr-drill-split.mjs';
+import { withPresentColumnAdoption } from './migrationAdopt.mjs';
 import { classifyMigrations, planFromLog, previousVersion, productionConfig, tablesIn } from './rollbackClass.mjs';
 
 export const DB_OPTIONS = Object.freeze({ enableForeignKeyConstraints: false, enableDoubleQuotedStringLiterals: true });
@@ -223,24 +227,78 @@ export function fingerprintDiff(a, b) {
   return [...keys].filter((k) => a.get(k) !== b.get(k)).sort();
 }
 
-/**
- * Step 4, the lost ledger row: replay each pending file once more, on a copy.
- * `refused` (it failed and rolled back: the runner stops and names the file,
- * DEPLOY.md §4) and `no-op` (nothing changed) converge; `changed` does not —
- * a retry would silently apply it twice.
- */
-export function replayPending(file, pendingFiles) {
-  const db = open(file);
+const oneLine = (sql) => String(sql).replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/--[^\n]*/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 160);
+
+/** The first of `statements` the database refuses, run in order and rolled back; null when none does. */
+function refusedStatement(db, statements) {
+  db.exec('SAVEPOINT release_window_name');
   try {
-    return pendingFiles.map((f) => {
-      const before = fingerprint(db);
-      try {
-        execAsOneTransaction(db, f.sql);
-      } catch (error) {
-        return { file: f.name, outcome: 'refused', error: String(error?.message ?? error) };
+    for (const sql of statements) {
+      try { db.exec(sql); } catch { return oneLine(sql); }
+    }
+    return null;
+  } finally {
+    db.exec('ROLLBACK TO release_window_name');
+    db.exec('RELEASE release_window_name');
+  }
+}
+
+/** `PRAGMA table_info` as `migrate-d1.mjs` hands it to the adoption rule: rows by lower-cased column name. */
+const tableColumnsOf = (db) => (table) => new Map(db.prepare(`PRAGMA table_info("${String(table).replace(/"/g, '""')}")`).all().map((r) => [String(r.name).toLowerCase(), r]));
+
+/**
+ * One retry of the plain apply run, stopped after `file`: the runner's plan from the ledger, its apply loop and its
+ * adoption rule. The database is left as the retry leaves it.
+ */
+function retryOnce(db, file, candidateFiles) {
+  const next = planActions(candidateFiles, readLedger(db), { mode: 'apply' }).find((a) => a.action === 'apply');
+  if (next?.file.name !== file.name) throw new Error(`the runner would retry ${next?.file.name ?? 'nothing'} here, not ${file.name}`);
+  const before = fingerprint(db);
+  // What the last batch the runner sent holds, so a refusal can name the statement in it.
+  let batch = [];
+  const send = (sql, statements) => { batch = statements; execAsOneTransaction(db, sql); };
+  const exec = withPresentColumnAdoption((f) => send(f.sql, splitStatements(f.sql).statements ?? []), {
+    tableColumns: tableColumnsOf(db),
+    execStatements: (statements) => send(statements.map((x) => (/;\s*$/.test(x) ? x : `${x};`)).join('\n'), statements),
+  });
+  const { failure } = applyPlan([next], { exec, record: (f) => recordLedger(db, f) });
+  // The ledger row the retry writes is the point of it, not a change.
+  const changed = fingerprintDiff(before, fingerprint(db)).filter((k) => k !== `table ${LEDGER_TABLE}`);
+  const columns = exec.adopted.flatMap((a) => a.columns);
+  const row = { file: file.name, outcome: columns.length ? 'adopted' : 'converges' };
+  if (columns.length) row.columns = columns;
+  if (failure) Object.assign(row, { outcome: 'refused', statement: refusedStatement(db, batch), error: String(failure.error?.message ?? failure.error) });
+  if (changed.length) Object.assign(row, { outcome: 'changed', changed });
+  return row;
+}
+
+/**
+ * Step 4, the lost ledger row (D10471): what a retry does to each pending file, in the state it would really be
+ * retried in. `dbFile` is the database BEFORE any pending file; it is migrated file by file, and at each one, with
+ * its SQL committed and its ledger row not yet written, the runner's retry runs once and is rolled back. A run that
+ * died after file n never applied file n+1, so a replay on the fully migrated database is not one of these states:
+ * a later file can make an earlier retry look safe, or look unsafe.
+ *
+ *   converges  the SQL ran again and changed nothing; the row is written
+ *   adopted    the runner adopted the file's present columns (D8936), changing nothing; the row is written
+ *   refused    the retry failed and rolled back; the runner stops here (DEPLOY.md §4)
+ *   changed    the second application altered schema or rows. The only outcome that fails the step
+ */
+export function replayAtPrefix(dbFile, candidateFiles) {
+  const db = open(dbFile);
+  try {
+    db.exec(LEDGER_DDL);
+    const pending = planActions(candidateFiles, readLedger(db), { mode: 'apply' }).filter((a) => a.action === 'apply').map((a) => a.file);
+    return pending.map((file) => {
+      execAsOneTransaction(db, file.sql);
+      db.exec('SAVEPOINT release_window_retry');
+      let row;
+      try { row = retryOnce(db, file, candidateFiles); } finally {
+        db.exec('ROLLBACK TO release_window_retry');
+        db.exec('RELEASE release_window_retry');
       }
-      const changed = fingerprintDiff(before, fingerprint(db));
-      return changed.length ? { file: f.name, outcome: 'changed', changed } : { file: f.name, outcome: 'no-op' };
+      recordLedger(db, file);
+      return row;
     });
   } finally { db.close(); }
 }
@@ -369,6 +427,9 @@ export function rehearse(opts) {
   report.classifier = { class: classified.reasons.length ? 'manual' : pending.length ? 'auto-additive' : 'auto', reasons: classified.reasons.map((r) => ({ rule: r.rule, file: r.file, line: r.line })) };
   pass('1', { base_files: base.files.length, answers: base.answers });
 
+  // Kept unmigrated for step 4, which migrates it file by file.
+  copyFileSync(db('migrated'), db('prefix'));
+
   // Step 2: the candidate's pending migrations, with the ledger.
   const applied = applyPending(db('migrated'), candidateFiles);
   if (applied.drift.length) report.notes.push(`checksum drift (edited after the base applied them; the runner will not re-run them): ${applied.drift.join(', ')}`);
@@ -383,14 +444,13 @@ export function rehearse(opts) {
   report.steps['3'].differences = diverged;
 
   // Step 4: the retry.
-  copyFileSync(db('migrated'), db('replay'));
   const retry = applyPending(db('migrated'), candidateFiles);
-  const replay = replayPending(db('replay'), pending);
-  rmSync(db('replay'), { force: true });
+  const replay = replayAtPrefix(db('prefix'), candidateFiles);
+  rmSync(db('prefix'), { force: true });
   report.steps['4'] = { ledger_retry_planned: retry.planned, replay };
   if (retry.planned.length || retry.failure) fail('4', `the ledger-driven retry was not a no-op: planned ${retry.planned.join(', ') || 'nothing'}${retry.failure ? `, failed on ${retry.failure.file}` : ''}`);
   const changed = replay.filter((r) => r.outcome === 'changed');
-  if (changed.length) fail('4', `not idempotent: a retry that re-runs ${changed.map((r) => r.file).join(', ')} changes ${changed.flatMap((r) => r.changed).slice(0, 6).join(', ')}`);
+  if (changed.length) fail('4', `not idempotent: a retry of ${changed.map((r) => r.file).join(', ')} with its ledger row lost changes ${changed.flatMap((r) => r.changed).slice(0, 6).join(', ')}`);
 
   // Step 5: manual recovery needs a forward fix, which runs here.
   const manualFiles = new Set(classified.reasons.map((r) => r.file));
@@ -450,6 +510,10 @@ export function rehearse(opts) {
 }
 const cell = (v) => String(v ?? '').replace(/\\/g, '\\\\').replace(/\|/g, '\\|').replace(/\r?\n/g, ' ');
 
+const replayDetail = (x) => (x.changed ? `${x.changed.slice(0, 6).join(', ')}${x.columns ? ` (columns adopted: ${x.columns.join(', ')})` : ''}`
+  : x.outcome === 'refused' ? `${x.statement ? `at \`${x.statement}\`: ` : ''}${String(x.error).split('\n')[0].slice(0, 160)}`
+    : x.columns ? `columns already present: ${x.columns.join(', ')}` : '');
+
 /** The report as the job summary shows it. */
 export function renderReport(r) {
   const lines = [
@@ -461,13 +525,14 @@ export function renderReport(r) {
     ...(r.migrations.length ? r.migrations.map((m) => `- \`${m.file}\` sha256 \`${m.checksum.slice(0, 16)}\``) : ['None.']), '',
     '### Steps', '', '| Step | Result | Detail |', '| --- | --- | --- |',
   ];
-  const names = { 1: 'base schema, seeded, base Worker answers', 2: 'apply pending migrations with the ledger', 3: 'publish stopped: base Worker on the migrated schema', 4: 'retry: ledger no-op, replay, candidate converges', 5: 'manual recovery has a rehearsed forward fix' };
+  const names = { 1: 'base schema, seeded, base Worker answers', 2: 'apply pending migrations with the ledger', 3: 'publish stopped: base Worker on the migrated schema', 4: 'retry: ledger no-op, each lost row, candidate converges', 5: 'manual recovery has a rehearsed forward fix' };
   for (const k of ['1', '2', '3', '4', '5']) {
     const s = r.steps[k];
     lines.push(`| ${k}. ${names[k]} | ${s ? (s.ok ? 'pass' : 'FAIL') : 'not reached'} | ${cell(s?.reason ?? '')} |`);
   }
   const replay = r.steps['4']?.replay ?? [];
-  if (replay.length) lines.push('', '### Replay (lost ledger row)', '', ...replay.map((x) => `- \`${x.file}\`: ${x.outcome}${x.error ? ` (${cell(x.error).slice(0, 160)})` : ''}${x.changed ? ` (${x.changed.slice(0, 6).join(', ')})` : ''}`));
+  if (replay.length) lines.push('', '### Retry with the ledger row lost, at each file\'s own point in the run', '', '| File | Outcome | Detail |', '| --- | --- | --- |', ...replay.map((x) => `| \`${x.file}\` | ${x.outcome} | ${cell(replayDetail(x))} |`));
+  if (replay.some((x) => x.outcome === 'refused')) lines.push('', 'A `refused` file stops the retry, with nothing changed. Follow DEPLOY.md §4 (g).');
   const diffs = r.steps['3']?.differences ?? [];
   if (diffs.length) lines.push('', '### Step 3 differences', '', ...diffs.map((d) => `- ${d.probe}: before \`${cell(JSON.stringify(d.before))}\`, after \`${cell(JSON.stringify(d.after))}\``));
   const reasons = r.classifier?.reasons ?? [];
