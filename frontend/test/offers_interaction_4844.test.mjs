@@ -23,7 +23,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import React, { act } from 'react';
-import { assertDialog, idsOf, mount, nodeWithId, tabbables } from './_offers_dialog_dom.mjs';
+import { assertDialog, idsOf, mount, nodeWithId } from './_offers_dialog_dom.mjs';
 import { stubApi, httpError } from './_offers_4688.mjs';
 import { MineTab, offeringErrors } from '../src/pages/ServiceCatalogPage.jsx';
 import ProofZone, { proofErrors } from '../src/pages/partner/offers/ProofZone.jsx';
