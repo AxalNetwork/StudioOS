@@ -29,12 +29,13 @@ import { Miniflare, convertV4MiniflareOptions } from 'miniflare';
 const DO_LABEL = 'workspace-admission-5586-p3';
 const root = process.cwd();
 // The table as D5586-p2 created it, then D5585-p15's rebuild with the render approval codes, then D5586-p6's caps and
-// venture policies (their `updated_by` names `users`, stubbed here), applied in order on D1.
+// venture policies (their `updated_by` names `users`, stubbed here) and #5583's stored objects and uploads (part 8), applied in order on D1.
 const MIGRATION = 'CREATE TABLE IF NOT EXISTS users (id INTEGER PRIMARY KEY);\n' + ['202611252031_5586_swarm_admission_events.sql',
-  '202611260840_5585_swarm_admission_events_render_codes.sql', '202612071414_5586_swarm_caps_policies.sql']
+  '202611260840_5585_swarm_admission_events_render_codes.sql', '202612071414_5586_swarm_caps_policies.sql',
+  '202611140924_5581_work_graph_integrity.sql', '202611220358_5583_media_blob_classes.sql', '202611252327_5583_media_multipart_uploads.sql']
   .map((f) => readFileSync(new URL(`../sql/migrations/${f}`, import.meta.url), 'utf8')).join('\n');
 
-/** The migration's statements, one per `prepare`: a trigger ends at its `END;`, anything else at a line ending `;`. */
+/** The migration's statements, one per `prepare`: a trigger ends at a line ending `END;`, anything else at a line ending `;`. */
 function statements(sql) {
   const out = [];
   let cur = [];
@@ -42,7 +43,7 @@ function statements(sql) {
     if (/^\s*--/.test(line) || !line.trim()) continue;
     cur.push(line);
     const body = cur.join('\n');
-    if (/^CREATE TRIGGER/i.test(body) ? /^END;\s*$/.test(line) : /;\s*$/.test(line)) { out.push(body); cur = []; }
+    if (/^CREATE TRIGGER/i.test(body) ? /\bEND;\s*$/.test(line) : /;\s*$/.test(line)) { out.push(body); cur = []; }
   }
   return out;
 }
@@ -94,7 +95,7 @@ const MODALITIES = { document: { max_concurrent: 4, providers: ['cloudflare'], m
 const recordPolicy = (DB, tenant, company, modalities = JSON.stringify(MODALITIES)) => DB.prepare(`INSERT OR REPLACE INTO swarm_venture_policies
   (tenant_id, company_id, max_concurrent, max_waiting, modalities_json, render_budget_microusd, storage_quota_bytes) VALUES (?, ?, 4, 10, ?, 1000000, 1000000)`)
   .bind(tenant, company, modalities).run();
-const facts = { agent: 'active', head_revision_uid: null, storage_used_bytes: 0 };
+const facts = { agent: 'active', head_revision_uid: null };
 const ticket = (ticket_uid, tenant_id, company_id, modality = 'document') => ({ ticket_uid, tenant_id, company_id, team_id: null, agent_id: 9, modality,
   provider: 'cloudflare', model: MODEL, region: 'weur', asset_uid: `asset_${ticket_uid}`, base_revision_uid: null,
   reserve_microusd: 100, ceiling_microusd: 500, storage_bytes: 10 });
@@ -174,7 +175,7 @@ test('another venture is refused: its arguments before any stub call, its uids i
   }
   // The object applies the venture check itself, and answers only to its one name.
   assert.equal((await r.raw({ op: 'swarm.snapshotFor', caller: EIGHT, args: [v7] })).code, 'wrong_tenant');
-  assert.equal((await r.raw({ op: 'swarm.promote', caller: EIGHT, args: [{ 't7:c70': { storage_used_bytes: 0 } }] })).code, 'wrong_tenant');
+  assert.equal((await r.raw({ op: 'swarm.promote', caller: EIGHT, args: [{ 't7:c70': { storage_used_bytes: 0 } }] })).code, 'invalid_admission_call');
   assert.equal((await r.raw({ op: 'swarm.snapshotFor', caller: EIGHT, args: [{ tenant_id: 8, company_id: 80 }] }, 'tenant-8')).code, 'wrong_coordinator');
   const eight = await r.call('swarmSnapshotFor', EIGHT);
   assert.deepEqual([Object.keys(eight.value.value.tickets), eight.value.value.audit], [[], []], 'nothing of venture 7');
@@ -184,7 +185,7 @@ test('another venture is refused: its arguments before any stub call, its uids i
 
 test('without a binding every call answers admission_unbound; the real class admits no compute lease without caps', () => withRuntime(async ({ r }) => {
   for (const [fn, args] of [['admission.request', [run('run_7r', 7)]], ['admission.settle', ['run_7r', 1, 1]], ['admission.withdraw', ['run_7r', 1]],
-    ['swarm.request', [ticket('run_7a', 7, 70), facts]], ['swarm.promote', [0]], ['swarm.settle', ['run_7a', 1]],
+    ['swarm.request', [ticket('run_7a', 7, 70), facts]], ['swarm.promote', []], ['swarm.settle', ['run_7a', 1]],
     ['swarm.withdraw', ['run_7a', v7]], ['swarm.revoke', [v7, 9]], ['swarm.snapshotFor', [v7]], ['swarmSnapshotFor', []]]) {
     const out = await r.call(fn, SEVEN, args, 'NONE');
     assert.deepEqual(out.value, { ok: false, status: 503, code: 'admission_unbound', message: out.value.message, reasons: ['admission_unbound'] }, fn);
@@ -203,14 +204,14 @@ test('D5586-p7: the coordinator applies the venture\'s D1 policy; a caller can n
   const legacy = await r.raw({ op: 'swarm.request', caller: EIGHT, args: [ticket('run_8b', 8, 80), generous, facts] });
   assert.deepEqual([legacy.ok, legacy.code], [false, 'invalid_admission_call']);
   const smuggled = await r.raw({ op: 'swarm.promote', caller: EIGHT, args: [{ 't8:c80': { policy: generous } }] });
-  assert.deepEqual([smuggled.ok, smuggled.code], [false, 'invalid_admission_call'], 'promote carries only the storage reading');
+  assert.deepEqual([smuggled.ok, smuggled.code], [false, 'invalid_admission_call'], 'promote carries nothing');
   // Once venture 8's row is recorded its request is admitted under it.
   await recordPolicy(r.DB, 8, 80);
   const admitted = await r.call('swarm.request', EIGHT, [ticket('run_8c', 8, 80), facts]);
   assert.equal(admitted.value.value.state, 'admitted');
   // A row that does not read whole is refused `policy_unavailable`, never read in part or assumed.
   await recordPolicy(r.DB, 8, 80, JSON.stringify({ document: { max_concurrent: 1, providers: ['moon'], models: [MODEL] } }));
-  for (const [fn, args] of [['swarm.request', [ticket('run_8d', 8, 80), facts]], ['swarm.promote', [0]]]) {
+  for (const [fn, args] of [['swarm.request', [ticket('run_8d', 8, 80), facts]], ['swarm.promote', []]]) {
     const out = await r.call(fn, EIGHT, args);
     assert.deepEqual([out.value.ok, out.value.code, out.value.status], [false, 'policy_unavailable', 503], fn);
   }

@@ -17,7 +17,7 @@ import { SWARM_RETENTION_BATCH, SWARM_RETENTION_MAX_BATCHES, SWARM_RETENTION_MS,
 import { flushSwarmAudit, scopedSwarmState } from '../src/services/agents/swarmAudit.ts';
 import { WorkspaceAdmission } from '../src/durable-objects/workspace-admission.ts';
 import { WORKSPACE_ADMISSION_OBJECT, runSwarmRetention } from '../src/services/agents/workspaceAdmissionClient.ts';
-import { V7, V8, facts, ok, policy, refused, request, swarmWorld, policyDb } from './_swarm_world_5586.ts';
+import { V7, V8, facts, ok, policy, refused, request, sent, swarmWorld, policyDb } from './_swarm_world_5586.ts';
 
 const DAY = 86_400_000;
 const P7 = policy(V7), P8 = policy(V8);
@@ -236,7 +236,7 @@ test('the coordinator answers /retire, and a retired uid stays the swarm\'s and 
   TestAdmission.now = 1_000_000;
   const c = coordinator();
   const t = request(V7, 'document');
-  assert.equal((await c.op(V7, 'swarm.request', [t, facts()])).value.state, 'admitted');
+  assert.equal((await c.op(V7, 'swarm.request', [t, sent()])).value.state, 'admitted');
   assert.equal((await c.op(V7, 'swarm.settle', [t.ticket_uid, 250])).value.charged_microusd, 250);
   const young = await runSwarmRetention({ WORKSPACE_ADMISSION: c.ns } as any);
   assert.equal(ok(young as any).tickets, 0);
@@ -248,7 +248,7 @@ test('the coordinator answers /retire, and a retired uid stays the swarm\'s and 
   assert.equal((await c.op(V8, 'swarm.settle', [t.ticket_uid, 1])).code, 'ticket_not_found', 'another venture\'s retired ticket does not exist');
   assert.equal((await c.op(V7, 'admission.request', [{ run_uid: t.ticket_uid, tenant_id: 7, agent_id: 1, provider: 'cloudflare', region: 'weur', compute_reserve_microusd: 1 }])).code,
     'swarm_ticket', 'the uid stays the swarm\'s');
-  assert.equal((await c.op(V7, 'swarm.request', [t, facts()])).code, 'ticket_retired');
+  assert.equal((await c.op(V7, 'swarm.request', [t, sent()])).code, 'ticket_retired');
   const snap = (await c.op(V8, 'swarm.snapshotFor', [V8])).value;
   assert.deepEqual(snap.retired.uids, {}, 'another venture\'s snapshot holds none of it');
   // The path takes no caller: a GET, another path or another name is refused.

@@ -9,6 +9,7 @@
  *                         refused and how many fell back. A call made by a person, not an agent, carries no company and
  *                         is not counted, so the figure is the venture's agents' image calls only (`basis`).
  *
+ * Storage use is `swarmStorage.ts` (part 8).
  * Still `not_recorded`, because no table holds them: GitHub PR/CI wait, preview transcoding, egress, and the CI
  * minutes, Stream output, egress and storage GB-month cost categories (D5586-p4 §4).
  *

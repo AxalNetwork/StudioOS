@@ -26,9 +26,10 @@ import { closedPolicy, limitsFromCaps, policyFromRow, readPromotePolicies, readS
 import { cloudflareProviderReader, observeWorkflowStatus } from '../src/services/agents/workspaceProviderReader.ts';
 import { ADMISSION_TICK_MS, COORDINATOR_LIMITS, WorkspaceAdmission, hasAdmissionWork } from '../src/durable-objects/workspace-admission.ts';
 import { WORKSPACE_ADMISSION_OBJECT } from '../src/services/agents/workspaceAdmissionClient.ts';
+import { readStorageUsed } from '../src/services/agents/swarmStorage.ts';
 import { emptyAdmissionState } from '../src/services/agents/workspaceAdmission.ts';
 import { swarmOf } from '../src/services/agents/swarmAdmission.ts';
-import { MODELS, V7, V8, facts, request } from './_swarm_world_5586.ts';
+import { MODELS, V7, V8, request, sent } from './_swarm_world_5586.ts';
 
 function fresh() {
   const db = new DatabaseSync(':memory:', SCHEMA_OPTIONS);
@@ -215,7 +216,7 @@ test('5. the coordinator reads its caps from D1: no row admits no lease, a row a
   const down = coordinator({ DB: { prepare: () => { throw new Error('D1 down'); } } });
   assert.equal((await down.op(V7, 'admission.request', [leaseReq('run_x')])).value.state, 'waiting');
   // D5586-p7: with D1 down the venture's policy is not assumed: request and promote are refused, nothing is held.
-  for (const [o, args] of [['swarm.request', [request(V7, 'document'), facts()]], ['swarm.promote', [{ 't7:c70': { storage_used_bytes: 0 } }]]] as const) {
+  for (const [o, args] of [['swarm.request', [request(V7, 'document'), sent()]], ['swarm.promote', []]] as const) {
     const r = await down.op(V7, o, args as unknown as unknown[]);
     assert.deepEqual([r.ok, r.code, r.status], [false, 'policy_unavailable', 503], o);
   }
@@ -244,10 +245,10 @@ test('6. the alarm: reconcile, promote under the D1 policy, admit under the D1 c
   const record = () => db.prepare(`INSERT INTO swarm_venture_policies (tenant_id, company_id, max_concurrent, max_waiting, modalities_json, render_budget_microusd, storage_quota_bytes)
     VALUES (7, 70, 1, 5, ?, 1000000, 0)`).run(JSON.stringify(pol.modalities));
   const p1 = request(V7, 'final_publication', { storage_bytes: 0 }), p2 = request(V7, 'final_publication', { storage_bytes: 0 });
-  assert.equal((await c.op(V7, 'swarm.request', [p1, facts()])).code, 'modality_not_allowed', 'no policy row: the closed policy');
+  assert.equal((await c.op(V7, 'swarm.request', [p1, sent()])).code, 'modality_not_allowed', 'no policy row: the closed policy');
   record();
-  assert.equal((await c.op(V7, 'swarm.request', [p1, facts()])).value.state, 'admitted');
-  assert.equal((await c.op(V7, 'swarm.request', [p2, facts()])).value.state, 'waiting');
+  assert.equal((await c.op(V7, 'swarm.request', [p1, sent()])).value.state, 'admitted');
+  assert.equal((await c.op(V7, 'swarm.request', [p2, sent()])).value.state, 'waiting');
   await c.op(V7, 'swarm.settle', [p1.ticket_uid, 100]);
   db.prepare('DELETE FROM swarm_venture_policies').run();
 
@@ -296,23 +297,52 @@ test('6. the alarm: reconcile, promote under the D1 policy, admit under the D1 c
   assert.deepEqual([other.st.alarm.at, await other.state()], [null, undefined]);
 });
 
-test('7. D5586-p7: /op promote uses the D1 policy with the caller\'s storage reading; null storage keeps a storage ticket waiting', async () => {
+test('7. D5586-p8: the coordinator reads the venture\'s storage use from D1; not read, a storage ticket waits', async () => {
   TestAdmission.now = 1_000_000;
   const { db, DB } = fresh();
-  const c = coordinator({ DB });
+  let down = false;
+  const c = coordinator({ DB: { ...DB, prepare: (sql: string) => { if (down && /work_graph_blobs/.test(sql)) throw new Error('D1 down'); return DB.prepare(sql); }, batch: (x: any) => DB.batch(x) } });
+  const digest = (n: number) => n.toString(16).padStart(64, '0');
+  const blob = (n: number, bytes: number, tenant = 7, company = 70, deleted: string | null = null) => db.prepare(`INSERT INTO work_graph_blobs
+    (tenant_id, company_id, digest, byte_length, created_at, deleted_at) VALUES (?, ?, ?, ?, '2026-12-23T00:00:00Z', ?)`).run(tenant, company, digest(n), bytes, deleted);
+  const upload = (n: number, bytes: number, status: string, tenant = 7, company = 70) => db.prepare(`INSERT INTO work_graph_media_uploads (upload_uid, tenant_id, company_id,
+    object_class, asset_uid, access_class, digest, byte_length, part_bytes, part_count, r2_upload_id, context_digest, hash_words, admission_json, author_user_id, status, created_at, expires_at)
+    VALUES (?, ?, ?, 'master', 'a', 'internal', ?, ?, 64, 2, 'r2', ?, ?, '{}', 1, ?, '2026-12-23T00:00:00Z', '2026-12-24T00:00:00Z')`)
+    .run(`up_${n}`, tenant, company, digest(n), bytes, digest(1), digest(2), status);
+  assert.equal(await readStorageUsed({ DB }, V7), 0, 'every stored object has a row, so none is a real 0');
+  blob(1, 600); blob(2, 5000, 7, 70, '2026-12-23T01:00:00Z'); blob(3, 7000, 7, 71); blob(4, 9000, 8, 70);
+  upload(5, 300, 'open'); upload(6, 4000, 'abandoned'); upload(7, 4000, 'completed'); upload(8, 4000, 'open', 8, 70); upload(10, 4000, 'open', 7, 71);
+  assert.equal(await readStorageUsed({ DB }, V7), 900, 'live objects and open uploads of this tenant and company only');
+  assert.equal(await readStorageUsed({ DB: { prepare: () => { throw new Error('D1 down'); } } } as any, V7), null, 'a failed read is null, never 0');
+  assert.equal(await readStorageUsed({}, V7), null);
+
   db.prepare(`INSERT INTO swarm_venture_policies (tenant_id, company_id, max_concurrent, max_waiting, modalities_json, render_budget_microusd, storage_quota_bytes)
     VALUES (7, 70, 1, 5, ?, 1000000, 1000)`).run(JSON.stringify({ document: { max_concurrent: 1, providers: ['cloudflare'], models: [MODELS.document] } }));
-  const d1 = request(V7, 'document', { storage_bytes: 10 }), d2 = request(V7, 'document', { storage_bytes: 10 });
-  assert.equal((await c.op(V7, 'swarm.request', [d1, facts()])).value.state, 'admitted');
-  assert.equal((await c.op(V7, 'swarm.request', [d2, facts()])).value.state, 'waiting');
+  const doc = (storage_bytes: number) => request(V7, 'document', { storage_bytes });
+  assert.equal((await c.op(V7, 'swarm.request', [doc(101), sent()])).code, 'storage_quota_exhausted', '900 of 1000 are used');
+  const lie = await c.op(V7, 'swarm.request', [doc(101), { ...sent(), storage_used_bytes: 0 }]);
+  assert.deepEqual([lie.ok, lie.code], [false, 'invalid_admission_call'], 'a caller cannot send its own figure');
+  down = true;
+  const unread = await c.op(V7, 'swarm.request', [doc(10), sent()]);
+  assert.deepEqual([unread.code, unread.status], ['storage_unverified', 503]);
+  down = false;
+
+  const d1 = doc(10), d2 = doc(10);
+  assert.equal((await c.op(V7, 'swarm.request', [d1, sent()])).value.state, 'admitted');
+  assert.equal((await c.op(V7, 'swarm.request', [d2, sent()])).value.state, 'waiting');
   await c.op(V7, 'swarm.settle', [d1.ticket_uid, 50]);
-  const unread = await c.op(V7, 'swarm.promote', [{ 't7:c70': { storage_used_bytes: null } }]);
-  assert.deepEqual(unread, { ok: true, value: [] }, 'storage not read: a ticket that writes bytes keeps waiting');
-  assert.equal(swarmOf(await c.state()).tickets[d2.ticket_uid].wait_reason, 'storage_unverified');
-  const full = await c.op(V7, 'swarm.promote', [{ 't7:c70': { storage_used_bytes: 995 } }]);
-  assert.deepEqual(full.value, [], 'the quota of 1000 has no room for 10 more bytes');
-  const read = await c.op(V7, 'swarm.promote', [{ 't7:c70': { storage_used_bytes: 0 } }]);
-  assert.deepEqual(read, { ok: true, value: [d2.ticket_uid] }, 'promoted under the D1 policy with the caller\'s reading');
+  const reason = async () => swarmOf(await c.state()).tickets[d2.ticket_uid].wait_reason;
+  down = true;
+  assert.deepEqual(await c.op(V7, 'swarm.promote', []), { ok: true, value: [] });
+  assert.equal(await reason(), 'storage_unverified');
+  down = false;
+  blob(9, 95);
+  assert.deepEqual((await c.op(V7, 'swarm.promote', [])).value, []);
+  assert.equal(await reason(), 'storage_quota_exhausted', '995 used: no room for 10 more');
+  // Freed bytes make room, and the alarm alone now promotes the ticket: until part 8 it could not check storage.
+  db.prepare("UPDATE work_graph_blobs SET deleted_at = '2026-12-23T02:00:00Z' WHERE byte_length = 95").run();
+  await c.obj.alarm();
+  assert.equal(swarmOf(await c.state()).tickets[d2.ticket_uid].state, 'admitted');
 });
 
 test('6b. hasAdmissionWork: waiting, held and reconciling leases and waiting tickets are work; ended ones are not', () => {
