@@ -9,7 +9,7 @@ import { DataState } from '../../../ui/Honesty';
 import { CARD, H2, MUTED, SECONDARY } from '../study/StudyParts.jsx';
 import StudyReviewList from '../study/StudyReviewList.jsx';
 import PacketPage, { useRead } from './PacketPage.jsx';
-import { NAME } from './PacketParts.jsx';
+import { Loading, NAME } from './PacketParts.jsx';
 import { PACKET_PARAM, day, namingView, reviewHref } from './packetRead.js';
 
 const listNaming = () => researchPacketsApi.naming();
@@ -20,7 +20,7 @@ function Packets() {
   return (
     <section className={CARD} aria-labelledby="packets-h" data-testid="packets-naming-me">
       <h2 id="packets-h" className={H2}>Decision packets</h2>
-      {v.state === 'loading' ? <DataState state="loading" size="block" /> : null}
+      {v.state === 'loading' ? <Loading what="the packets that name you" /> : null}
       {v.state === 'unavailable' ? <DataState state="unavailable" size="block" what="The packets that name you" claim="This is not the same as none naming you." retryLabel="Try again" onRetry={retry} data-testid="packets-unavailable" /> : null}
       {v.state === 'none' ? <p className={MUTED} data-testid="packets-none">No one has named you on a packet. When someone does, it appears here.</p> : null}
       {v.state === 'value' ? (

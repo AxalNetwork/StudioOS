@@ -14,7 +14,7 @@ import { DataState } from '../../../ui/Honesty';
 import { usePhoneWidth } from '../../../ui/phone/usePhoneWidth.js';
 import { CARD, FOCUS, H2, MUTED, NOTICE, PRIMARY, SECONDARY, TAG, TAGS } from '../study/StudyParts.jsx';
 import DecisionSheet from './DecisionSheet.jsx';
-import { BODY, DecisionLines, EYEBROW, Evidence, H1, NAME, OtherItems, Receipt, RecipientSummary, Stages } from './PacketParts.jsx';
+import { BODY, DecisionLines, EYEBROW, Evidence, H1, Loading, NAME, OtherItems, Receipt, RecipientSummary, Stages } from './PacketParts.jsx';
 import { CHANGE_WORDS, KIND_WORDS, changedWords, day, decisionLine, itemName, lockOf, packetView, receiptCode, reviewHref, stamp, workWords } from './packetRead.js';
 
 const LIST = '/research/reviews';
@@ -89,7 +89,7 @@ function Compare({ packet, headRef }) {
           {packet.earlier_versions.map((v) => <option key={v.version} value={v.version}>Version {v.version} · frozen {day(v.frozen_at)}</option>)}
         </select>
       </label>
-      {read.status === 'loading' ? <section className={CARD}><DataState state="loading" size="block" /></section> : null}
+      {read.status === 'loading' ? <section className={CARD}><Loading what="the packet" /></section> : null}
       {read.status === 'failed' ? <DataState state="unavailable" size="block" what="These two versions" claim="This is not a sign that nothing changed." retryLabel="Try again" onRetry={() => { headRef.current?.focus?.(); retry(); }} /> : null}
       {read.status === 'ok' ? <div className="grid items-start gap-4 lg:grid-cols-2" data-testid="packet-compare">{side(read.value.before, `Version ${read.value.before.version}`)}{side(read.value.after, `Version ${read.value.after.version} · the one you decide on`)}</div> : null}
     </>
@@ -106,7 +106,7 @@ function Summary({ packet, headRef }) {
         <h1 ref={headRef} tabIndex={-1} className={`${H1} ${FOCUS}`}>{mine ? packet.version.title : `What ${who} will see`}</h1>
         <p className={MUTED}>Version {packet.version.version} · frozen {stamp(packet.version.frozen_at)}{mine ? ` · from ${packet.producer_name}` : '. The producer’s notes, a return’s reason and earlier versions are never in this view.'}</p>
       </div>
-      {read.status === 'loading' ? <section className={CARD}><DataState state="loading" size="block" /></section> : null}
+      {read.status === 'loading' ? <section className={CARD}><Loading what="the packet" /></section> : null}
       {read.status === 'failed' ? <DataState state="unavailable" size="block" what="The summary" claim="The packet could not be read. That is not a sign it is empty." retryLabel="Try again" onRetry={() => { headRef.current?.focus?.(); retry(); }} data-testid="packet-summary-unavailable" /> : null}
       {read.status === 'ok' ? <RecipientSummary summary={read.value.summary} /> : null}
     </>
@@ -289,7 +289,7 @@ export default function PacketPage({ uid, view }) {
   const refuse = (error) => { focusHead.current = true; setRead({ status: 'failed', error }); };
 
   let body;
-  if (shown.state === 'loading') body = <><h1 ref={head} tabIndex={-1} className="sr-only">Decision packet</h1><section className={CARD} aria-busy="true"><DataState state="loading" size="block" /></section></>;
+  if (shown.state === 'loading') body = <><h1 ref={head} tabIndex={-1} className="sr-only">Decision packet</h1><section className={CARD} aria-busy="true"><Loading what="the packet" /></section></>;
   else if (shown.state === 'gone') {
     body = opened.current
       ? <Stopped headRef={head} testid="packet-ended" title="Access ended">Your access to this packet ended. Nothing you sent after that was recorded.</Stopped>

@@ -17,6 +17,12 @@ export const ErrorLine = ({ children, ...rest }) => <p role="alert" className="t
 const Gap = ({ gap }) => (gap ? <span className={`${TAG} ${TAGS.change} max-w-full !whitespace-normal`}><span aria-hidden="true">△</span>{gap}</span> : <span className={MUTED}>No gap named</span>);
 const Source = ({ item }) => <>{item.source_label || <DataState state="not_recorded" />}<span className={`block ${MUTED}`}>{item.source_date ? `read ${day(item.source_date)}` : 'date not recorded'}</span></>;
 
+/**
+ * A read still running, in words. Not `DataState`'s skeleton: that names a plain div, which the accessibility check
+ * refuses whenever it runs while one is on screen.
+ */
+export const Loading = ({ what }) => <p className={MUTED} aria-busy="true">Loading {what}…</p>;
+
 /** The evidence: a table on a wide screen, one card per item on a phone. */
 export function Evidence({ items, phone }) {
   const rows = byKind(items, 'evidence');

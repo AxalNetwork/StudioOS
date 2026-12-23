@@ -15,7 +15,7 @@ import { DataState, StateChip } from '../../../ui/Honesty';
 import { studyHref } from '../study/studyModel.js';
 import { CARD, FOCUS, H2, INPUT, MUTED, NOTICE, PRIMARY, SECONDARY, TAG, TAGS, TEXT_BTN } from '../study/StudyParts.jsx';
 import { useRead } from './PacketPage.jsx';
-import { BODY, DecisionLines, EYEBROW, ErrorLine, H1, LABEL, RecipientSummary, Stages } from './PacketParts.jsx';
+import { BODY, DecisionLines, EYEBROW, ErrorLine, H1, LABEL, Loading, RecipientSummary, Stages } from './PacketParts.jsx';
 import { PersonSelect } from './StudyPackets.jsx';
 import { KIND_WORDS, bodyOf, byKind, day, decisionLine, formOf, namingWords, newItem, previewOf, stamp, workWords } from './packetRead.js';
 
@@ -230,7 +230,7 @@ export default function PacketDesk({ projectUid, uid, archived }) {
   return (
     <div className="flex flex-col gap-4" data-testid="packet-desk">
       {back}
-      {read.status === 'loading' ? <section className={CARD} aria-busy="true"><DataState state="loading" size="block" /></section> : null}
+      {read.status === 'loading' ? <section className={CARD} aria-busy="true"><Loading what="the packet" /></section> : null}
       {read.status === 'failed' && read.error?.status === 404 ? <section className={CARD} data-testid="desk-gone"><h1 ref={head} tabIndex={-1} className={H2}>This study has no such packet.</h1></section> : null}
       {read.status === 'failed' && read.error?.status !== 404 ? <DataState state="unavailable" size="block" what="This packet" claim="The packet could not be read. That is not a sign it is empty." retryLabel="Try again" onRetry={again} data-testid="desk-unavailable" /> : null}
       {read.status === 'ok' ? <Desk key={round} projectUid={projectUid} packet={read.value} archived={archived} headRef={head} onReload={again} put={(value) => setRead({ status: 'ok', value })} /> : null}

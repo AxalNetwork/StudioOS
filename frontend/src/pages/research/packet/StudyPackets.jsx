@@ -9,7 +9,7 @@ import { researchPacketsApi } from '../../../lib/api/researchPackets.js';
 import { DataState } from '../../../ui/Honesty';
 import { CARD, H2, INPUT, MUTED, PRIMARY, SECONDARY } from '../study/StudyParts.jsx';
 import { useRead } from './PacketPage.jsx';
-import { ErrorLine, LABEL, NAME } from './PacketParts.jsx';
+import { ErrorLine, LABEL, Loading, NAME } from './PacketParts.jsx';
 import { deskHref, namingWords, stageRows } from './packetRead.js';
 
 /** One person of the Worker's list, by name. */
@@ -69,7 +69,7 @@ export default function StudyPackets({ projectUid, archived }) {
         <div className="max-w-[620px]"><h3 id="study-packets-h" className={H2}>Decision packets</h3><p className={MUTED}>A summary of your findings for one teammate to decide on. Your notes stay with you.</p></div>
         {ok && !archived && !none ? <button type="button" ref={opener} className={SECONDARY} aria-expanded={adding} onClick={() => setAdding((a) => !a)} data-testid="packet-new">New packet</button> : null}
       </div>
-      {read.status === 'loading' ? <DataState state="loading" size="block" /> : null}
+      {read.status === 'loading' ? <Loading what="this study’s packets" /> : null}
       {read.status !== 'loading' && !ok ? <DataState state="unavailable" size="block" what="This study’s packets" claim="This is not the same as having none." retryLabel="Try again" onRetry={retry} data-testid="study-packets-unavailable" /> : null}
       {ok && !read.value.packets.length ? <p className={MUTED} data-testid="study-packets-none">No packet yet.{none && !archived ? ` ${none}` : ''}</p> : null}
       {ok && read.value.packets.length ? (
