@@ -69,6 +69,52 @@ export interface QueueJob {
   started_at: string | null;
   completed_at: string | null;
   dead_at: string | null;
+  /** D10434: the caller's operation key, unique while the row exists; null when it gave none. */
+  idempotency_key?: string | null;
+  payload_digest?: string | null;
+}
+
+/**
+ * D10434 (#10434): what a keyed enqueue did. `duplicate`: the key already has a
+ * job with this type and payload, returned as it stands. `conflict`: the key
+ * already has a job for something else; nothing was inserted, and `job` is the
+ * job that holds the key. A result, not a throw: a webhook that let a throw
+ * escape would be redelivered forever with the same answer.
+ */
+export interface KeyedEnqueue {
+  outcome: 'queued' | 'duplicate' | 'conflict';
+  job: QueueJob;
+}
+
+/** `value` as the queue carries it (JSON), with object keys sorted at every level. */
+export function canonicalJson(value: unknown): string {
+  const sorted = (v: any): any => {
+    if (Array.isArray(v)) return v.map(sorted);
+    if (v && typeof v === 'object') return Object.fromEntries(Object.keys(v).sort().map((k) => [k, sorted(v[k])]));
+    return v;
+  };
+  return JSON.stringify(sorted(JSON.parse(JSON.stringify(value ?? {}))));
+}
+
+/** SHA-256 (hex) of the job type and canonical payload: one key names one operation, so another type is another operation. */
+export async function payloadDigest(jobType: string, payload: unknown): Promise<string> {
+  const bytes = new TextEncoder().encode(`${jobType}\n${canonicalJson(payload)}`);
+  return [...new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))].map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+/** A missing digest on either side is no comparison, never a conflict. */
+export function digestsConflict(a: string | null | undefined, b: string | null | undefined): boolean {
+  return !!a && !!b && a !== b;
+}
+
+/** One `error_logs` row for a refused key reuse: its class and job type, never the key or payload. Best-effort. */
+export async function recordKeyConflict(env: Env, source: string, jobType: string): Promise<void> {
+  console.warn(`[${source}] idempotency key reused with a different payload job_type=${jobType}, not run`);
+  try {
+    await env.DB.prepare(
+      `INSERT INTO error_logs (level, source, message, details) VALUES ('ERROR', ?, ?, ?)`,
+    ).bind(source, 'idempotency key reused with a different payload', JSON.stringify({ class: 'idempotency_conflict', job_type: jobType })).run();
+  } catch { /* the warning above stands */ }
 }
 
 export const Jobs = {
@@ -81,13 +127,47 @@ export const Jobs = {
   },
 
   /**
+   * D10434: enqueue under the caller's operation key. The unique index decides,
+   * so two concurrent calls insert one row. The key holds for as long as its
+   * row does: `cleanup` deletes finished rows after 7 days.
+   */
+  async enqueueKeyed(env: Env, jobType: JobType, payload: any, key: string, opts?: { max_retries?: number }): Promise<KeyedEnqueue> {
+    const digest = await payloadDigest(jobType, payload);
+    // The second pass is for a holder that `cleanup` deleted between the two statements.
+    for (let pass = 0; pass < 2; pass += 1) {
+      const job = await env.DB.prepare(
+        `INSERT INTO queue_jobs (job_type, payload, status, attempts, max_retries, idempotency_key, payload_digest)
+         VALUES (?, ?, 'pending', 0, ?, ?, ?)
+         ON CONFLICT (idempotency_key) WHERE idempotency_key IS NOT NULL DO NOTHING RETURNING *`,
+      ).bind(jobType, JSON.stringify(payload ?? {}), opts?.max_retries ?? 3, key, digest).first<QueueJob>();
+      if (job) return { outcome: 'queued', job };
+      const held = await env.DB.prepare(`SELECT * FROM queue_jobs WHERE idempotency_key = ?`).bind(key).first<QueueJob>();
+      if (held) return { outcome: digestsConflict(held.payload_digest, digest) ? 'conflict' : 'duplicate', job: held };
+    }
+    throw new Error('job_enqueue_failed');
+  },
+
+  /**
    * Batch-enqueue many jobs of the same type in a single D1 round-trip.
    * Used by high-volume producers (e.g. the hourly axal-search re-embed
    * sweep) to avoid hundreds of sequential single-row INSERTs hammering
    * D1 at the top of the hour. No-op on an empty list.
+   *
+   * D10434: with `idempotency_key` (one key per payload) each goes through
+   * `enqueueKeyed`, one at a time, and the results come back in order.
    */
-  async enqueueMany(env: Env, jobType: JobType, payloads: any[], opts?: { max_retries?: number }) {
-    if (!payloads.length) return;
+  async enqueueMany(
+    env: Env, jobType: JobType, payloads: any[],
+    opts?: { max_retries?: number; idempotency_key?: (payload: any, index: number) => string },
+  ): Promise<KeyedEnqueue[] | undefined> {
+    if (!payloads.length) return undefined;
+    if (opts?.idempotency_key) {
+      const results: KeyedEnqueue[] = [];
+      for (const [i, p] of payloads.entries()) {
+        results.push(await Jobs.enqueueKeyed(env, jobType, p, opts.idempotency_key(p, i), { max_retries: opts.max_retries }));
+      }
+      return results;
+    }
     const maxRetries = opts?.max_retries ?? 3;
     const stmts = payloads.map((p) =>
       env.DB.prepare(
@@ -96,6 +176,7 @@ export const Jobs = {
       ).bind(jobType, JSON.stringify(p ?? {}), maxRetries)
     );
     await env.DB.batch(stmts);
+    return undefined;
   },
 
   /** Atomically claim up to `n` pending jobs. Uses UPDATE...RETURNING (D1 supports it). */

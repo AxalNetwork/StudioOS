@@ -30,7 +30,7 @@ function contrast(a, b) {
 }
 /** Tailwind's palette values for the classes these fixes use, and the app's own tokens from index.css. */
 const TAILWIND = { 'red-50': '#fef2f2', 'red-600': '#dc2626', 'red-700': '#b91c1c', 'gray-400': '#9ca3af', 'gray-500': '#6b7280' };
-const token = (name) => read(SRC + 'index.css').match(new RegExp(`--color-${name}:\\s*(#[0-9a-fA-F]{6})`))[1];
+const token = (name) => [...read(SRC + 'index.css').matchAll(/--color-([\w-]+):\s*(#[0-9a-fA-F]{6})/g)].find((m) => m[1] === name)[2];
 const AA = 4.5;
 
 test('Register: the refused field message is red-700 on red-50, at least 4.5:1, wherever it is drawn', () => {

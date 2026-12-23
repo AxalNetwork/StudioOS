@@ -41,7 +41,6 @@ const lpRow = (db: any) => ({ ...db.prepare('SELECT id, email AS name, commitmen
 const SHARES = { expenses: { cents: 0 }, management_fee: { cents: 0 }, investment_value: { cents: 50000 }, cash: { cents: 0 }, liabilities: { cents: 0 } } as Record<string, Line> as any;
 const receipt = (db: any, uid: string, cents: number, on: string) => db.prepare(`INSERT INTO capital_call_receipts (uid, capital_call_id, limited_partner_id, fund_id, amount_cents, received_on, recorded_by) VALUES (?, 101, 30, 10, ?, ?, 1)`).run(uid, cents, on);
 
-const pick = (s: any) => ({ paid_in: s.paid_in, unfunded: s.unfunded, dpi: s.ratios?.dpi ?? s.dpi });
 
 test('#10466 a receipt after the quarter end leaves the quarter\'s paid-in, unfunded and DPI as they were', async () => {
   const { db, env } = world();
