@@ -10,7 +10,7 @@ r.post('/',async c=>{
  const marker=[...crypto.getRandomValues(new Uint8Array(16))].map(b=>b.toString(16).padStart(2,'0')).join(''),now=Date.now(),path='/expect';
  const raw=JSON.stringify({marker,expected_ms:now,due_ms:now+120000});
  try{
-  const response=await c.env.ARCHIVE_OBSERVER.fetch('https://archive-observer.internal'+path,{method:'POST',body:raw,redirect:'error',headers:{'x-archive-timestamp':String(now),'x-archive-signature':await archiveMac(c.env.ARCHIVE_PRODUCER_SECRET!,path,raw,now)},signal:AbortSignal.timeout(3000)});
+  const response=await c.env.ARCHIVE_OBSERVER.fetch('https://archive-observer.internal'+path,{method:'POST',body:raw,redirect:'manual',headers:{'x-archive-timestamp':String(now),'x-archive-signature':await archiveMac(c.env.ARCHIVE_PRODUCER_SECRET!,path,raw,now)},signal:AbortSignal.timeout(3000)});
   if(!response.ok||JSON.parse(await boundedArchiveText(response,1024)).accepted!==true)return c.json({error:'archive_expectation_unavailable'},503);
   await logAdminAction(c.env,actor.id,actor.email,'archive_canary_expected',{synthetic:true});
   console.info(JSON.stringify({archive_canary:marker}));
