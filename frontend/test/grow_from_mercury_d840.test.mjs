@@ -144,9 +144,12 @@ test('the three calls go to the Worker\'s routes, and every fed module mounts th
     ['/cycles/grow/mercury/sync', 'POST', JSON.stringify({ project: 101 })],
   ]);
   const route = cycleRouteText();
-  for (const slug of ['revenue-and-traction', 'durable-company-building', 'team-expansion', 'distribution', 'partner-network']) {
+  for (const slug of ['revenue-and-traction', 'durable-company-building', 'team-expansion', 'partner-network']) {
     assert.ok(route.includes(`fromMercury('${slug}', data, ctx)`), slug);
   }
+  // D6106 (#6106): Distribution's is on the Channels tab, and only there.
+  assert.ok(!route.includes("fromMercury('distribution'"));
+  assert.match(readFileSync(new URL('../src/pages/cycles/distribution/ChannelSources.jsx', import.meta.url), 'utf8'), /'from_mercury', GrowFromMercury\]/);
   assert.ok(!route.includes("fromMercury('market-expansion'"), 'Mercury holds nothing Market expansion reads');
   const worker = readFileSync(new URL('../../cloudflare-worker/src/routes/cycle_grow.ts', import.meta.url), 'utf8');
   assert.ok(worker.includes("r.post('/mercury/partner-proposals/:id/accept'"));

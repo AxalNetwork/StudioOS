@@ -39,6 +39,8 @@ function fixture(modelAnswer = 'Same-day reconciliation [1].') {
   db.exec(sql('migrations/221_research_ask_sessions.sql'));
   db.exec(sql('migrations/202611151315_6272_ask_history_cleared.sql'));
   db.exec(sql('migrations/385_research_disposition_collections.sql'));
+  db.exec(sql('migrations/202611161204_6869_room_library.sql')); // Ask and findings check each source (D10614)
+  db.exec(sql('migrations/202612230359_10614_research_document_versions.sql'));
   db.exec(sql('migrations/202611092035_research_fund_catalogue_uid.sql'));
   db.exec(sql('migrations/202611180053_7168_research_fund_identity_allocation.sql'));
   db.exec(`INSERT INTO users (id,email,name,role) VALUES (${OWNER},'owner@example.test','Owner','founder'), (${OTHER},'other@example.test','Other','founder')`);

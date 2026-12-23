@@ -289,6 +289,43 @@ test('a field the token cannot see (bypass actors, security settings) is unreada
   await assert.rejects(run([['repo.secret_scanning_push_protection', '`enabled`']], { routes }), /failing closed/);
 });
 
+// #8754: the scheduled run of 2026-12-21 got a 200 whose installations list held a null, and crashed on `app_slug`.
+const app = { app_slug: 'example-coordinator', repository_selection: 'selected', permissions: { issues: 'read' }, events: [] };
+for (const [name, installations] of Object.entries({ 'only a null': [null], 'a null before an app': [null, app], 'a null after an app': [app, null], 'a bare string': [app, 'x'] })) {
+  test(`GitHub Apps: a 200 list holding ${name} is unreadable, never a crash, "absent" or a match`, async () => {
+    const routes = { ...liveFixture(), '/orgs/ExampleOrg/installations': { total_count: installations.length, installations } };
+    // An app the null may stand for, the app that was read, and the list itself: none can be vouched for.
+    for (const [key, expected] of [['app[example-landing-bot].installed', '`true`'], ['app[example-coordinator].installed', '`true`'], ['apps.installed', '`example-coordinator`']]) {
+      await assert.rejects(run([[key, expected]], { routes }), err => err instanceof CheckError && err.message.includes(key)
+        && /installations returned a list with an empty entry/.test(err.message) && /failing closed/.test(err.message));
+    }
+    // With nothing expected of the section, the other sections are still checked and their drift still found.
+    const { byKey, drift } = await run([['apps.installed', 'to be recorded'], ['repo.has_discussions', '`false`'], ['runner_group[trusted].includes_this_repository', '`true`']], { routes });
+    assert.equal(byKey['apps.installed'].live, 'unreadable');
+    assert.equal(byKey['apps.installed'].status, 'to-be-recorded');
+    assert.equal(byKey['runner_group[trusted].includes_this_repository'].status, 'match');
+    assert.equal(byKey['repo.has_discussions'].status, 'drift');
+    assert.equal(drift, 1);
+  });
+}
+
+test('every other list with a null entry is unreadable too, on any page', async () => {
+  for (const [path, key, body] of [
+    [`/repos/${REPO}/rulesets?includes_parents=true`, 'rulesets.names', [{ id: 1, name: 'main' }, null]],
+    [`/repos/${REPO}/environments`, 'environments.names', { environments: [null] }],
+    ['/orgs/ExampleOrg/actions/runner-groups', 'runner_groups.names', { runner_groups: [null] }],
+  ]) {
+    const routes = { ...liveFixture(), [path]: body };
+    await assert.rejects(run([[key, '`x`']], { routes }), err => err instanceof CheckError && /a list with an empty entry/.test(err.message));
+  }
+  const pages = [Array.from({ length: 100 }, (_, i) => ({ ...app, app_slug: `app-${i}` })), [null]];
+  const base = fakeGitHub().reader;
+  const reader = { get: async path => (path.startsWith('/orgs/ExampleOrg/installations') ? { status: 200, body: { installations: pages[Number(/&page=(\d+)$/.exec(path)?.[1] ?? 1) - 1] } } : base.get(path)) };
+  const live = await readLive({ reader, repository: REPO });
+  assert.match(live.unreadable.get('GitHub Apps') ?? '', /a list with an empty entry/);
+  assert.equal(live.values.has('apps.installed'), false);
+});
+
 // ── Issues ────────────────────────────────────────────────────────────────
 
 /** An issues API double holding state across runs. */

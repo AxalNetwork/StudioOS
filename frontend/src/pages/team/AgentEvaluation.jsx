@@ -3,7 +3,7 @@ import { agentEngineApi } from '../../lib/api/agentEngine.js';
 import { EYEBROW, HonestBlock, MONO, MUTED } from './teamUi.jsx';
 import { CouldNotRead, Reading, Sentence, useEngineRead } from './EngineParts.jsx';
 import {
-  ENGINE_OFF, EVAL_EMPTY, EVAL_LINE, EVAL_TITLE, NO_LIVE_AGENT, evalCoverage, evalRow, holderName, skillCheck,
+  ENGINE_OFF, EVAL_EMPTY, EVAL_LINE, EVAL_TITLE, NO_LIVE_AGENT, YIELD_BASIS, evalCoverage, evalRow, holderName, skillCheck,
 } from './engineModel.js';
 
 /**
@@ -13,7 +13,22 @@ import {
  * "Too few decisions to rate (n)". 30 / 90 days is `?days=`. TM14b: the Axal
  * skills' golden cases — `skills: null` is "could not be read", `[]` is "No
  * Axal skills to check". On a phone the rows stack as cards.
+ * D10410: each role has a second line, `evalYield`: every figure with what it is out of.
  */
+/** D10410: a role's second line; the same cells in the table and on a card. */
+function YieldCells({ cells, testId }) {
+  return (
+    <dl className="m-0 flex flex-wrap gap-x-6 gap-y-1.5" data-testid={testId}>
+      {cells.map((x) => (
+        <div key={x.key} className="flex min-w-0 flex-col">
+          <dt className={`${MUTED} text-[12px]`}>{x.label}</dt>
+          <dd className="m-0 text-[13px] text-axal-ink dark:text-gray-100">{x.value}{x.of ? <span className={`${MUTED} text-[12px]`}> {x.of}</span> : null}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
 const HEAD = ['Agent', 'Accepted', 'Edited', 'Discarded', 'Median to decide', 'Open > 3 d', 'Expired', 'Cost per accepted', 'Refusals'];
 
 export default function AgentEvaluation({ scope, id, team = [] }) {
@@ -51,7 +66,8 @@ export default function AgentEvaluation({ scope, id, team = [] }) {
               <thead><tr className={EYEBROW}>{HEAD.map((h) => <th key={h} scope="col" className="px-2 py-2 font-medium">{h}</th>)}</tr></thead>
               <tbody>
                 {rows.map((r) => (
-                  <tr key={r.role_key} className="border-t border-axal-hairline align-top dark:border-gray-800" data-testid="eval-row">
+                  <React.Fragment key={r.role_key}>
+                  <tr className="border-t border-axal-hairline align-top dark:border-gray-800" data-testid="eval-row">
                     <td className="px-2 py-2 font-bold text-axal-ink dark:text-gray-100">{holderName(r.role_key, team) || NO_LIVE_AGENT}</td>
                     {r.rated
                       ? <><td className={`px-2 py-2 ${MONO}`}>{r.accepted}</td><td className={`px-2 py-2 ${MONO}`}>{r.edited}</td><td className={`px-2 py-2 ${MONO}`}>{r.discarded}</td></>
@@ -62,17 +78,21 @@ export default function AgentEvaluation({ scope, id, team = [] }) {
                     <td className={`px-2 py-2 ${MONO}`}>{r.cost}</td>
                     <td className="px-2 py-2">{r.refused.length ? r.refused.map((x, i) => <span key={i} className={`block ${MUTED}`}>{x.text} ×{x.n}</span>) : <span className={MUTED}>None</span>}</td>
                   </tr>
+                  {r.yield ? <tr><td colSpan={HEAD.length} className="px-2 pb-3 pt-0"><YieldCells cells={r.yield} testId="eval-yield" /></td></tr> : null}
+                  </React.Fragment>
                 ))}
               </tbody>
             </table>
           </div>
           {cover ? <p className={`m-0 ${MUTED}`} data-testid="eval-basis">{cover.basis}</p> : null}
+          {rows.some((r) => r.yield) ? <p className={`m-0 ${MUTED}`} data-testid="eval-yield-basis">{YIELD_BASIS}</p> : null}
           <div className="flex flex-col gap-2 md:hidden" data-testid="eval-cards">
             {rows.map((r) => (
               <div key={r.role_key} className="flex flex-col gap-1 rounded-axal-md border border-axal-hairline p-3 dark:border-gray-700">
                 <b className="text-[13.5px] text-axal-ink dark:text-gray-100">{holderName(r.role_key, team) || NO_LIVE_AGENT}</b>
                 {r.rated ? <span className={MONO}>Accepted {r.accepted} · Edited {r.edited} · Discarded {r.discarded}</span> : <span className={MUTED}>{r.note}</span>}
                 <span className={MONO}>Median {r.median} · Open &gt; 3 d {r.open} · Expired {r.expired} · Per accepted {r.cost}</span>
+                {r.yield ? <YieldCells cells={r.yield} testId="eval-yield-card" /> : null}
               </div>
             ))}
           </div>

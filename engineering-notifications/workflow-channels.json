@@ -57,6 +57,11 @@
       "channel": "#axalvc-actions-branch-provision"
     },
     {
+      "id": null,
+      "path": ".github/workflows/browser-engines.yml",
+      "channel": "#axalvc-actions-browser-engines"
+    },
+    {
       "id": 383619772,
       "path": ".github/workflows/build-worker-contracts.yml",
       "channel": "#axalvc-actions-build-worker-contracts"
