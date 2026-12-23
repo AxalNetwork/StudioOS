@@ -695,6 +695,14 @@ A data-only file that ran without its row leaves nothing in the schema. The
 report calls it `not readable from the schema`, never `unapplied`, and that
 case stays a human check (D10468 §Limit).
 
+A plain run (not `--baseline`) makes the same check before it applies anything,
+and prints a `⚠` warning for each pending file that is `partial`. The warning
+never stops the run: the file is applied exactly as before, and if it fails,
+the steps above apply. A plain run that cannot read the schema for this check
+says so and applies as before. Report any such warning on #10468: the owner's
+answer is to make a plain run refuse once a warning has fired in a real deploy
+(D10468 §Owner answer).
+
 ### Two rules with no exceptions
 
 - **Never delete a `schema_migrations` row** to force a re-run. If a migration

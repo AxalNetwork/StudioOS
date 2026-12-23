@@ -90,7 +90,7 @@ import {
 } from './lib/migrationPlan.mjs';
 import { resolveTarget, bootstrapRefusal, branchConfigPath } from './lib/migrationTargets.mjs';
 import { withPresentColumnAdoption, predictAdoptions } from './lib/migrationAdopt.mjs';
-import { reconcilePending, reconcileLines, recordDecision, recordStatement } from './lib/migrationReconcile.mjs';
+import { reconcilePending, reconcileLines, recordDecision, recordStatement, partialWarningLines } from './lib/migrationReconcile.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const WORKER_DIR = path.join(ROOT, 'cloudflare-worker');
@@ -366,6 +366,25 @@ function recordRun(target, files, name) {
     `[migrate-d1] recorded ${decision.file.name} (checksum ${decision.file.checksum}) on ${target.label}: ` +
       `every object it creates is present (${decision.result.present.join(', ')}).`,
   );
+}
+
+// D10468 owner answer C: a plain apply warns about pending files already
+// partly in the schema, then applies exactly as before. A failed check is a
+// warning too: this read never decides whether a deploy runs. It reads
+// sqlite_master once and a table's columns only for a table that exists, so
+// a fresh database with every file pending costs one query, not one per file.
+function warnPartialPending(target, files, appliedSet) {
+  try {
+    const objects = new Set(
+      wrangler(target, { json: true, command: 'SELECT type, name FROM sqlite_master' })
+        .map((r) => `${r.type}:${String(r.name).toLowerCase()}`),
+    );
+    const probes = { ...schemaProbes(target), objectExists: (type, name) => objects.has(`${type}:${name}`) };
+    const results = reconcilePending(files, appliedSet, probes);
+    for (const line of partialWarningLines(results)) console.warn(line);
+  } catch (e) {
+    console.warn(`\u26a0 [migrate-d1] the partial-file check could not read the schema (${e?.message ?? e}); applying as before.`);
+  }
 }
 
 function main() {
@@ -673,6 +692,7 @@ function main() {
   }
 
   if (MODE_BASELINE) printAudit(files);
+  else warnPartialPending(target, files, appliedSet);
 
   const applyFile = (file) => {
     console.log(`[migrate-d1]   applying ${file.name} ...`);
