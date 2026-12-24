@@ -122,6 +122,11 @@ test('a qualified lead has an owner, a next action, a buyer criterion and a date
   // Two people saving the same reading: one lands.
   const race = await Promise.all(['a', 'b'].map((next_action) => call(f, ADA, 'PATCH', `/${uid}`, { revision: 2, next_action })));
   assert.deepEqual(race.map((r) => r.status).sort(), [200, 409]);
+  // A change that lands between this request's read and its write is kept, and this one is refused.
+  const prepare = f.env.DB.prepare; const { revision } = await detail(f, uid);
+  f.env.DB.prepare = (sql: string) => { if (sql.startsWith('UPDATE customer_opportunities SET owner')) { f.env.DB.prepare = prepare; f.db.exec("UPDATE customer_opportunities SET next_action = 'Theirs', revision = revision + 1"); } return prepare.call(f.env.DB, sql); };
+  refused(await call(f, ADA, 'PATCH', `/${uid}`, { revision, next_action: 'Mine' }), 409, 'opportunity_changed');
+  assert.equal((await detail(f, uid)).states.next_action.text, 'Theirs');
 });
 
 test('a revised proposal keeps the first version, and signing changes neither collected cash nor recurring revenue', async () => {
@@ -182,13 +187,16 @@ test('a late invoice, one held by a dispute, and a refund that no late or repeat
   refused(await pay(f, uid, deposit, 'paid', 200_000, 'bank-0001'), 409, 'event_key_used');
   ok(await accept(f, uid, d, 1, 'sent', '2026-12-01'), 201); ok(await accept(f, uid, d, 2, 'disputed', '2026-12-01', { reason: 'Depots missing' }), 201);
   const plan = ok(await call(f, ADA, 'POST', `/${uid}/deliverables/${d}/recovery`, { action: 'Fix', deliverer_user_id: SAM, resend_by: '2026-12-05', support_reason: 'Missed scope', remedy: 'refund', remedy_cents: 100_000 }), 201);
+  assert.deepEqual((({ remedy_cents, remedy_currency }) => [remedy_cents, remedy_currency])((await detail(f, uid)).recoveries[0]), [100_000, 'usd']);
+  ok(await call(f, ADA, 'POST', `/${uid}/functions`, { user_id: LEE, duty: 'finance', on: true }));
+  assert.deepEqual((await detail(f, uid, LEE)).recoveries, [{ id: plan.id, deliverable_uid: d, deliverable: 'Planner setup', remedy: 'refund', remedy_cents: 100_000, remedy_currency: 'usd' }], 'finance reads the refund asked for, not the support problem');
   refused(await pay(f, uid, setup, 'refunded', 100_000, 'refund-01'), 409, 'money_refused');
   const refunds = await Promise.all([1, 2].map((n) => pay(f, uid, deposit, 'refunded', 200_000, `refund-0${n}`, { recovery_id: plan.id })));
   assert.deepEqual(refunds.map((r) => r.status).sort(), [200, 409], 'together they are more than was paid');
   const net = async () => { const t = (await detail(f, uid)).states.collection.totals[0]; return [t.collected_cents, t.refunded_cents, t.late_cents]; };
   assert.deepEqual(await net(), [100_000, 200_000, 0]);
   const before = all(f);
-  refused(await pay(f, uid, deposit, 'paid', 300_000, 'bank-0002'), 409, 'money_refused');
+  refused(await pay(f, uid, deposit, 'paid', 200_000, 'bank-0002'), 409, 'money_refused');
   ok(await pay(f, uid, deposit, 'paid', 300_000, 'bank-0001'));
   assert.equal(all(f), before, 'the refund stands');
   // Past its due date a disputed invoice is held; once the buyer accepts, it is late.
@@ -212,6 +220,8 @@ test('recurring revenue starts only with a recorded renewal, for its term, and e
   const uid = await signed(f); const i = await invoice(f, uid); ok(await pay(f, uid, i, 'paid', 300_000, 'bank-0001'));
   const renewal = async () => (await detail(f, uid)).states.renewal;
   assert.deepEqual([(await renewal()).status, (await renewal()).recurring], ['none', null], 'paid is not renewed');
+  ok(await call(f, ADA, 'PATCH', `/${uid}`, { revision: (await detail(f, uid)).revision, renewal_due_on: '2027-01-10' }));
+  assert.deepEqual([(await renewal()).status, (await renewal()).due_on], ['not_recorded', '2027-01-10'], 'a date is not a decision');
   ok(await call(f, ADA, 'POST', `/${uid}/renewals`, { step: 1, decision: 'decide_later', next_decision_on: '2027-01-15' }), 201);
   assert.deepEqual([(await renewal()).status, (await renewal()).due_on], ['decide_later', '2027-01-15']);
   const renew = { decision: 'renew', term_months: 12, amount_cents: 1_200_000, currency: 'usd', starts_on: '2027-01-31' };
@@ -266,6 +276,7 @@ test('sales, delivery, support and finance each see and change only their own pa
   refused(await call(f, LEE, 'POST', `/${uid}/reviews`, { deliverable_uid: d }), 403, 'function_required');
   assert.equal(all(f), before);
   ok(await call(f, JUN, 'POST', `/${uid}/deliverables/${d}/recovery`, plan), 201);
+  assert.deepEqual((await detail(f, uid, LEE)).recoveries, [], 'finance reads a refund that is asked for, and no other recovery');
   ok(await accept(f, uid, d, 3, 'sent', '2026-12-01', {}, SAM), 201);
   ok(await pay(f, uid, i, 'refunded', 1, 'refund-01', {}, LEE));
   // Sales alone reads money as totals.
@@ -291,6 +302,8 @@ test('a revoked function, a removed member, a rejoined member and another ventur
   refused(await call(f, SAM, 'GET', `/${uid}`), 404, 'opportunity_not_found');
   assert.deepEqual((await detail(f, uid)).grants.find((g: any) => g.id === SAM).duties, []);
   ok(await grant(true)); await detail(f, uid, SAM);
+  f.db.exec("UPDATE project_members SET role='advisor' WHERE user_id=2");
+  refused(await call(f, SAM, 'GET', `/${uid}`), 404, 'opportunity_not_found');
   for (const [who, project] of [[OTHER, 1], [STAFF, 1], [OTHER, null]] as const) refused(await call(f, who, 'GET', `/${uid}`, {}, project), 404, 'venture_not_found');
   refused(await call(f, OTHER, 'GET', `/${uid}`, {}, 2), 404, 'opportunity_not_found');
   refused(await call(f, OTHER, 'PATCH', `/${uid}`, { project: 2, revision: 1, next_action: 'x' }), 404, 'opportunity_not_found');

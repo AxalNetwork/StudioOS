@@ -12,7 +12,7 @@ export type Opp = { id: number; uid: string; project_id: number; contact_uid: st
   owner_user_id: number | null; next_action: string | null; next_action_on: string | null; buyer_criterion: string | null; qualified_on: string | null;
   renewal_due_on: string | null; closed_on: string | null; closed_reason: string | null; revision: number; updated_at: string };
 type Proposal = { id: number; opportunity_id: number; version: number; price_cents: number; currency: string; terms: string; change_note: string | null; state: string; sent_on: string | null; signed_on: string | null };
-type Deliverable = { id: number; uid: string; opportunity_id: number; version: number; title: string; deliverer_user_id: number | null; due_on: string | null };
+type Deliverable = { id: number; uid: string; opportunity_id: number; version: number; currency: string; title: string; deliverer_user_id: number | null; due_on: string | null };
 type Step = { id: number; deliverable_id: number; opportunity_id: number; step: number; kind: 'sent' | 'accepted' | 'disputed'; reason: string | null; buyer_source: string | null; occurred_on: string; recorded_by: number | null; recorded_at: string };
 type Recovery = { id: number; dispute_id: number; opportunity_id: number; action: string; deliverer_user_id: number | null; resend_by: string; support_reason: string; remedy: string; remedy_cents: number | null; recorded_by: number | null; recorded_at: string };
 type Invoice = { id: number; uid: string; opportunity_id: number; deliverable_id: number | null; reference: string; label: string; amount_cents: number; currency: string; issued_on: string; due_on: string };
@@ -24,7 +24,7 @@ export const today = () => new Date().toISOString().slice(0, 10);
 /** Each store is read once for the whole venture. `null` means it could not be read, never that it is empty. */
 const STORES = {
   proposals: 'SELECT x.* FROM customer_opportunity_proposals x JOIN customer_opportunities o ON o.id = x.opportunity_id WHERE o.project_id = ?1 AND (?2 IS NULL OR o.id = ?2) ORDER BY x.version',
-  deliverables: `SELECT x.*, p.version FROM customer_opportunity_deliverables x JOIN customer_opportunity_proposals p ON p.id = x.proposal_id
+  deliverables: `SELECT x.*, p.version, p.currency FROM customer_opportunity_deliverables x JOIN customer_opportunity_proposals p ON p.id = x.proposal_id
     JOIN customer_opportunities o ON o.id = x.opportunity_id WHERE o.project_id = ?1 AND (?2 IS NULL OR o.id = ?2) ORDER BY x.id`,
   steps: `SELECT x.*, d.opportunity_id FROM customer_opportunity_acceptance x JOIN customer_opportunity_deliverables d ON d.id = x.deliverable_id
     JOIN customer_opportunities o ON o.id = d.opportunity_id WHERE o.project_id = ?1 AND (?2 IS NULL OR o.id = ?2) ORDER BY x.deliverable_id, x.step`,
@@ -223,14 +223,14 @@ export async function opportunityDetail(env: Env, viewer: Viewer, held: Held) {
     const steps = rows.steps!.filter((s) => s.deliverable_id === d.id); const last = steps.at(-1);
     const base = { uid: d.uid, title: d.title, acceptance: acceptanceOf(steps), on: last?.occurred_on ?? null };
     if (access.deliverables === 'acceptance') return base;
-    return { ...base, version: d.version, deliverer: who(d.deliverer_user_id), due_on: d.due_on, step: last?.step ?? 0,
+    return { ...base, version: d.version, currency: d.currency, deliverer: who(d.deliverer_user_id), due_on: d.due_on, step: last?.step ?? 0,
       history: steps.map((s) => ({ kind: s.kind, on: s.occurred_on, reason: s.reason, buyer_source: s.buyer_source, recorded_at: s.recorded_at })) };
   });
   const disputes = new Map((rows.steps ?? []).map((s) => [s.id, s]));
   const recoveries = !access.recovery || !rows.recoveries || !rows.steps || !rows.deliverables ? null : rows.recoveries
     .filter((r) => access.recovery !== 'refund_line' || r.remedy === 'refund').map((r) => {
       const d = titles.get(disputes.get(r.dispute_id)?.deliverable_id ?? 0);
-      const base = { id: r.id, deliverable_uid: d?.uid ?? null, deliverable: d?.title ?? null, remedy: r.remedy, remedy_cents: r.remedy_cents };
+      const base = { id: r.id, deliverable_uid: d?.uid ?? null, deliverable: d?.title ?? null, remedy: r.remedy, remedy_cents: r.remedy_cents, remedy_currency: r.remedy === 'none' ? null : d?.currency ?? null };
       return access.recovery === 'refund_line' ? base : { ...base, action: r.action, deliverer: who(r.deliverer_user_id), resend_by: r.resend_by, support_reason: r.support_reason, recorded_at: r.recorded_at };
     });
   const full = access.collection === 'edit' || access.collection === 'read' ? invoicesOf(rows, day) : null;
