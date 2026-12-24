@@ -2,6 +2,8 @@
  * D6712 (#6712): the words and rules of the partner Formation workspace. Pure: no React, no request, and the clock is
  * passed in. The Worker decides; these only say, before a button is pressed, what it would refuse.
  */
+import { outcomeOfError } from '../../../lib/mutationOutcome.js';
+
 export const STAGE_WORDS = Object.freeze({
   draft: 'Client intake', options_shown: 'Options shown', chosen: 'Form chosen', structure_review: 'Structure review',
   details: 'Details', quoted: 'Quoted', paid: 'Paid', preparing: 'Preparing', ready_to_file: 'Ready to file',
@@ -148,11 +150,38 @@ export const readState = (err) => {
   if (err?.status === 404) return 'not_ours';
   return err?.status === 401 || err?.status === 403 ? 'refused' : 'unreadable';
 };
-/** A write's failure in the Worker's own sentence; a conflict asks for a reload. */
+export const NO_ANSWER = 'No answer came back, so this may or may not have been saved.';
+/**
+ * A write's failure. `unknown`: no answer, a time-out or a server fault, so it may have been saved and must be read
+ * before it is sent again (D4706). Otherwise the Worker refused it, in its own sentence; `conflict` and `gone` ask for a reload.
+ */
 export function writeProblem(err) {
-  const text = err?.data?.message ?? err?.message ?? 'It could not be saved.';
-  return { text, conflict: err?.status === 409 };
+  const unknown = outcomeOfError(err) === 'unknown' || err?.status >= 500;
+  const text = unknown ? NO_ANSWER : err?.data?.message ?? err?.message ?? 'It could not be saved.';
+  return { text, unknown, conflict: err?.status === 409, gone: err?.status === 404 };
 }
+/**
+ * After an unknown answer, what a fresh read says about the write: true when it is there, false when it is not, and null
+ * when that read cannot tell. Notes and flags have no read, so those sheets pass no check at all.
+ */
+export const filingLanded = (event, filing, fresh) => {
+  if (event === 'ready_to_file') return !['draft', 'preparing'].includes(fresh?.case?.stage);
+  const now = fresh?.filings?.find((f) => f.uid === filing.uid)?.state;
+  if (now === (event === 'answered' ? 'submitted' : event)) return true;
+  return now === filing.state ? false : null;
+};
+export const checkLanded = (body, person, fresh) => {
+  if (!Array.isArray(fresh?.people)) return null;
+  const p = fresh.people.find((x) => x.uid === person.uid);
+  if (!p) return null;
+  return p.verification_state === body.state && (p.verification_reference ?? '') === (body.reference ?? '');
+};
+/** `known` is the uids listed before the request was sent; without that list a match could be an older request. */
+export const requestLanded = (title, known, fresh) => (known ? (fresh?.requests ?? []).some((r) => r.asked_by_me && r.title === title && !known.includes(r.uid)) : null);
+export const decisionLanded = (kind, uid, fresh) => {
+  const state = fresh?.requests?.find((r) => r.uid === uid)?.state;
+  return state ? state === { accept: 'accepted', return: 'returned', cancel: 'cancelled' }[kind] : null;
+};
 /** Days until a licence ends, when that is within 30; negative once it has ended. */
 export function licenceDays(validUntil, now) {
   const ms = stampMs(validUntil);

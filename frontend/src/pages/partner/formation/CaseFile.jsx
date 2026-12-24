@@ -5,7 +5,7 @@
  * this firm. When it withholds them the page says so and shows nothing else about them. "Submitted" stays off, with its
  * reason, until the founder approved the pack and every appointee consented; the Worker checks both again.
  */
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Sheet } from '../../../ui';
 import { partnerFormationApi } from '../../../lib/api/partnerFormation';
@@ -14,6 +14,7 @@ import { partnerFormationRequestsApi } from '../../../lib/api/partnerFormationRe
 import {
   FILING_WORDS, KIND_WORDS, REQUEST_KINDS, REQUEST_WORDS, STAGE_WORDS, VERIFICATION, WAITING_WORDS, ageBand, ageWord, countryWord, fieldsOf, filingBody,
   filingMoves, filingProblem, fmtDay, isWithheld, submitGate, words, writeProblem,
+  checkLanded, decisionLanded, filingLanded, requestLanded,
 } from './formationWorkModel';
 import { BTN, Chip, Facts, Field, LINK, MUTED, Notice, PRIMARY, ReadGate, Section, orNot, useRead } from './parts';
 
@@ -45,7 +46,7 @@ function Full({ uid, data, reload }) {
   const documents = isWithheld(data.documents) ? null : data.documents;
   const again = () => { reload(); requests.reload(); gates.reload(); };
   const done = (text) => { setSaved(text); setSheet(null); again(); };
-  const props = { uid, kase: k, data, documents, onClose: () => setSheet(null), onDone: done, onMoved: again };
+  const props = { uid, kase: k, data, documents, onClose: () => setSheet(null), onDone: done, onMoved: again, known: requests.data?.requests?.map((r) => r.uid) };
   return (
     <>
       <Crumb />
@@ -66,9 +67,9 @@ function Full({ uid, data, reload }) {
       {k.on_hold && <Notice tone="warn" title="Axal has put this case on hold">Nothing can be recorded until Axal releases it.</Notice>}
       <Notice title="You cannot change the form or the price." action={<button type="button" className={BTN} onClick={() => setSheet({ kind: 'flag' })}>Flag a fact</button>}>Tell Axal if a country rule has changed.</Notice>
       <Filings {...{ data, gates, k }} onMove={(filing, event) => setSheet({ kind: 'filing', filing, event })} />
-      <People people={data.people} onVerify={(person) => setSheet({ kind: 'verify', person })} />
+      <People people={data.people} held={k.on_hold} onVerify={(person) => setSheet({ kind: 'verify', person })} />
       <Requests uid={uid} read={requests} onDone={done} />
-      <Documents documents={data.documents} />
+      <Documents documents={data.documents} held={k.on_hold} />
       <Section title="Notes to Axal" foot="Axal reads notes; the founder does not."><p className={MUTED}>Notes you sent are kept with the case. They cannot be read back here yet.</p></Section>
       <Section title="Fees"><Facts rows={[['Your fee lines', orNot(null, 'Your firm’s fee lines are not served to this workspace yet')]]} /><p className={MUTED}>No money moves to you on the platform.</p></Section>
       {sheet?.kind === 'note' && <NoteSheet {...props} />}
@@ -80,9 +81,12 @@ function Full({ uid, data, reload }) {
   );
 }
 
-/** What a withheld block says. The founder's agreement is the only thing that opens it. */
-function Withheld({ what, block }) {
-  return <Notice tone="warn" title="Waiting for the founder’s agreement" testid={`fpw-withheld-${what}`}>The founder has not agreed to share {what} with your firm, or has stopped sharing. {block.cross_border ? 'It also needs their agreement to share across borders. ' : ''}{block.count != null ? `${block.count} on this case. ` : ''}Nothing else is shown.</Notice>;
+/**
+ * What a withheld block says. The Worker withholds for a hold, a check or a notice Axal still owes, or the founder's
+ * agreement, and does not say which, so nothing here says the founder refused.
+ */
+function Withheld({ what, block, held }) {
+  return <Notice tone="warn" title={held ? 'Not shown while Axal holds this case' : 'Not available to your firm yet'} testid={`fpw-withheld-${what}`}>{held ? '' : `Your firm sees ${what} once the founder agrees to share them and Axal’s checks are done, and only while both hold. `}{block.cross_border ? 'It also needs their agreement to share across borders. ' : ''}{block.count != null ? `${block.count} on this case. ` : ''}Nothing else is shown.</Notice>;
 }
 
 function Filings({ data, gates, k, onMove }) {
@@ -118,8 +122,8 @@ function Filings({ data, gates, k, onMove }) {
   );
 }
 
-function People({ people, onVerify }) {
-  if (isWithheld(people)) return <Section title="People"><Withheld what="people" block={people} /></Section>;
+function People({ people, held, onVerify }) {
+  if (isWithheld(people)) return <Section title="People"><Withheld what="people" block={people} held={held} /></Section>;
   return (
     <Section title="People" count={people.length} testid="fpw-people" foot="Keep each identity document in your own system; record only your reference. Your reads of people are logged with your name and the time.">
       {people.length === 0 && <p className={MUTED}>No one is on this case yet.</p>}
@@ -141,8 +145,8 @@ function People({ people, onVerify }) {
   );
 }
 
-function Documents({ documents }) {
-  if (isWithheld(documents)) return <Section title="Documents"><Withheld what="documents" block={documents} /></Section>;
+function Documents({ documents, held }) {
+  if (isWithheld(documents)) return <Section title="Documents"><Withheld what="documents" block={documents} held={held} /></Section>;
   return (
     <Section title="Documents" count={documents.length} testid="fpw-documents" foot="Only documents shared with your firm are listed. No identity document is held here.">
       {documents.length === 0 ? <p className={MUTED}>No document is shared yet.</p> : <ul className="divide-y divide-axal-hairline dark:divide-gray-800">{documents.map((d) => <li key={d.uid} className="flex flex-wrap justify-between gap-2 py-2 text-[13px] text-axal-ink dark:text-gray-100"><span>{docWord(d)}</span><span className={MUTED}>{fmtDay(d.created_at)}</span></li>)}</ul>}
@@ -161,7 +165,7 @@ function Requests({ uid, read, onDone }) {
             {requests.map((r) => (
               <li key={r.uid} className="flex flex-col gap-1.5 border-t border-axal-hairline pt-3 first:border-0 first:pt-0 dark:border-gray-800">
                 <div className="flex flex-wrap items-center gap-2"><h3 className="min-w-0 break-words text-[14px] font-bold text-axal-ink dark:text-gray-100">{r.title}</h3><Chip tone={r.state === 'accepted' ? 'ok' : r.state === 'answered' ? 'warn' : 'muted'}>{REQUEST_WORDS[r.state] ?? words(r.state)}</Chip></div>
-                <Facts rows={[['Kind', words(r.kind)], ['Due', orNot(fmtDay(r.due_on))], ['Answer', r.answer == null ? 'Not answered yet' : r.answer.withheld ? 'The founder has not agreed to share this with your firm.' : r.answer.text || (r.answer.document ? 'A document, listed under Documents' : 'Answered')]]} />
+                <Facts rows={[['Kind', words(r.kind)], ['Due', orNot(fmtDay(r.due_on))], ['Answer', r.answer == null ? 'Not answered yet' : r.answer.withheld ? 'Not available to your firm yet.' : r.answer.text || (r.answer.document ? 'A document, listed under Documents' : 'Answered')]]} />
                 {r.asked_by_me ? (
                   <div className="flex flex-wrap gap-2">
                     {r.state === 'answered' && !r.answer?.withheld && r.kind !== 'approval' && <><button type="button" className={BTN} onClick={() => setAct({ r, kind: 'accept' })}>Take the answer</button><button type="button" className={BTN} onClick={() => setAct({ r, kind: 'return' })}>Send it back</button></>}
@@ -178,20 +182,46 @@ function Requests({ uid, read, onDone }) {
   );
 }
 
-/** A sheet with one write. It stays open with every value when the save fails. */
-function WriteSheet({ title: heading, eyebrow, save, problem, run, onClose, onDone, onMoved, doneText, children }) {
+/**
+ * A sheet with one write. It stays open with every value when the save fails. After a save with no answer it cannot be
+ * sent again until `check` has read whether it was saved: a second send could store a second note or ask the founder twice.
+ */
+function WriteSheet({ title: heading, eyebrow, save, problem, run, check, onClose, onDone, onMoved, doneText, children }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
-  const send = async () => {
-    setBusy(true); setError(null);
-    try { const r = await run(); onDone(typeof doneText === 'function' ? doneText(r) : doneText); }
-    catch (e) { const p = writeProblem(e); setError(p); setBusy(false); }
+  const sending = useRef(false);
+  const unsure = useRef(false);
+  const waits = !!error && (error.unknown || error.conflict);
+  const once = async (fn) => {
+    if (sending.current) return;
+    sending.current = true; setBusy(true);
+    try { await fn(); } finally { sending.current = false; setBusy(false); }
   };
+  const finish = (r) => onDone(typeof doneText === 'function' ? doneText(r) : doneText);
+  const send = (again) => (waits && again !== true ? null : once(async () => {
+    setError(null);
+    try { finish(await run()); } catch (e) { const p = writeProblem(e); if (p.unknown) unsure.current = true; setError(p); }
+  }));
+  const look = () => once(async () => {
+    try {
+      const landed = await check();
+      if (landed) finish();
+      else setError({ text: landed === false ? 'It is not on the case now. You can send it again.' : 'The case does not show whether it was saved.', body: landed === false ? 'Your values are kept.' : 'If you send it again, it may be recorded twice.' });
+    } catch { setError({ text: 'The case could not be read either.', body: 'Your values are kept. Check again before you send it.', unknown: true }); }
+  });
+  const reread = () => { onMoved(); onClose(); };
+  const close = () => (unsure.current ? reread() : onClose());
+  const act = error?.conflict ? ['Reload', reread]
+    : !error?.unknown ? null
+      : check ? ['Check the case', look]
+        : ['Send it again anyway', () => send(true)];
+  const more = !error ? null : error.body ?? (error.conflict ? (unsure.current ? 'Your earlier try may have been saved. Reload to see.' : 'Nothing was saved.')
+    : error.unknown && !check ? 'It cannot be read back here. If it was saved, sending it again gives it to Axal twice.' : 'Your values are kept.');
   return (
-    <Sheet title={heading} eyebrow={eyebrow} onClose={busy ? () => {} : onClose} testId="fpw-sheet"
-      footer={<div className="flex flex-wrap items-center justify-end gap-2">{problem && <span className={MUTED} data-testid="fpw-problem">{problem}</span>}<button type="button" className={BTN} disabled={busy} onClick={onClose}>Cancel</button><button type="button" className={PRIMARY} disabled={busy || !!problem} onClick={send}>{busy ? 'Saving…' : save}</button></div>}>
+    <Sheet title={heading} eyebrow={eyebrow} onClose={busy ? () => {} : close} testId="fpw-sheet"
+      footer={<div className="flex flex-wrap items-center justify-end gap-2">{problem && <span className={MUTED} data-testid="fpw-problem">{problem}</span>}<button type="button" className={BTN} disabled={busy} onClick={close}>Cancel</button><button type="button" className={PRIMARY} disabled={busy || waits || !!problem} onClick={send}>{busy ? 'Saving…' : save}</button></div>}>
       <div className="flex flex-col gap-4">
-        {error && <Notice tone="bad" role="alert" title={error.text} testid="fpw-save-error" action={error.conflict && <button type="button" className={BTN} onClick={() => { onMoved(); onClose(); }}>Reload</button>}>{error.conflict ? 'Nothing was saved.' : 'Your values are kept.'}</Notice>}
+        {error && <Notice tone="bad" role="alert" title={error.text} testid="fpw-save-error" action={act && <button type="button" className={BTN} disabled={busy} onClick={act[1]}>{act[0]}</button>}>{more}</Notice>}
         {children}
       </div>
     </Sheet>
@@ -203,12 +233,12 @@ function NoteSheet({ uid, ...p }) {
   return <WriteSheet {...p} title="Note to Axal" save="Send the note" doneText="Your note went to Axal." problem={text.trim() ? null : 'Write the note.'} run={() => partnerFormationApi.noteToHq(uid, text.trim())}><Field label="Note" required hint="Axal reads notes; the founder does not."><textarea rows={5} maxLength={4000} value={text} onChange={(e) => setText(e.target.value)} /></Field></WriteSheet>;
 }
 
-function AskSheet({ uid, ...p }) {
+function AskSheet({ uid, known, ...p }) {
   const [f, setF] = useState({ kind: 'document', title: '', body: '', due_on: '' });
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
   const run = () => partnerFormationApi.requestFromFounder(uid, { kind: f.kind, title: f.title.trim(), ...(f.body.trim() ? { body: f.body.trim() } : {}), ...(f.due_on ? { due_on: f.due_on } : {}) });
   return (
-    <WriteSheet {...p} title="Ask the founder" save="Send the request" doneText="Your request went to the founder." problem={f.title.trim() ? null : 'Say what you need.'} run={run}>
+    <WriteSheet {...p} title="Ask the founder" save="Send the request" doneText="Your request went to the founder." problem={f.title.trim() ? null : 'Say what you need.'} run={run} check={async () => requestLanded(f.title.trim(), known, await partnerFormationRequestsApi.list(uid))}>
       <Field label="Kind" required><select value={f.kind} onChange={set('kind')}>{REQUEST_KINDS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></Field>
       <Field label="What you need" required><input maxLength={200} value={f.title} onChange={set('title')} /></Field>
       <Field label="Why"><textarea rows={3} maxLength={2000} value={f.body} onChange={set('body')} /></Field>
@@ -235,9 +265,10 @@ function VerifySheet({ uid, person, ...p }) {
   const known = VERIFICATION.some(([v]) => v === person.verification_state);
   const [state, setState] = useState(known ? person.verification_state : 'pending');
   const [reference, setReference] = useState(person.verification_reference ?? '');
+  const body = { state, ...(reference.trim() ? { reference: reference.trim() } : {}) };
   return (
     <WriteSheet {...p} title="Record a check" eyebrow={person.name} save="Save" doneText="The check is recorded." problem={state !== 'pending' && !reference.trim() ? 'Give your reference for this check.' : null}
-      run={() => partnerFormationApi.setVerification(uid, person.uid, { state, ...(reference.trim() ? { reference: reference.trim() } : {}) })}>
+      run={() => partnerFormationApi.setVerification(uid, person.uid, body)} check={async () => checkLanded(body, person, await partnerFormationApi.getCase(uid))}>
       <Field label="State" required><select value={state} onChange={(e) => setState(e.target.value)}>{VERIFICATION.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></Field>
       <Field label="Your reference" required={state !== 'pending'} hint="Keep the document in your own system. There is no upload here."><input maxLength={200} value={reference} onChange={(e) => setReference(e.target.value)} /></Field>
     </WriteSheet>
@@ -252,7 +283,7 @@ function DecideSheet({ uid, r, kind, ...p }) {
   const api = partnerFormationRequestsApi;
   const run = () => (kind === 'accept' ? api.accept(uid, r.uid, identity ? text.trim() : undefined) : kind === 'return' ? api.sendBack(uid, r.uid, text.trim()) : api.cancel(uid, r.uid));
   return (
-    <WriteSheet {...p} title={heads[kind][0]} eyebrow={r.title} save={heads[kind][0]} doneText={heads[kind][1]} problem={needs && !text.trim() ? (identity ? 'Give your reference for this check.' : 'Say what is missing.') : null} run={run}>
+    <WriteSheet {...p} title={heads[kind][0]} eyebrow={r.title} save={heads[kind][0]} doneText={heads[kind][1]} problem={needs && !text.trim() ? (identity ? 'Give your reference for this check.' : 'Say what is missing.') : null} run={run} check={async () => decisionLanded(kind, r.uid, await api.list(uid))}>
       {needs ? <Field label={identity ? 'Your reference' : 'What is missing'} required><textarea rows={3} maxLength={identity ? 200 : 2000} value={text} onChange={(e) => setText(e.target.value)} /></Field> : <p className={MUTED}>{kind === 'cancel' ? 'The founder no longer has to answer it.' : 'The request closes.'}</p>}
     </WriteSheet>
   );
@@ -266,7 +297,7 @@ const DOC_FIELDS = ['certificate_document_uid', 'evidence_document_uid'];
 const LONG = ['note', 'rejection_reason'];
 const DATES = ['submitted_on', 'occurred_on', 'registry_date'];
 
-function FilingSheet({ uid, filing, event: move, documents, ...p }) {
+function FilingSheet({ uid, filing, event: move, documents, data, ...p }) {
   const event = move.event;
   const [f, setF] = useState({});
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
@@ -275,10 +306,10 @@ function FilingSheet({ uid, filing, event: move, documents, ...p }) {
   return (
     <WriteSheet {...p} title={move.label} eyebrow={`${KIND_WORDS[filing.kind] ?? words(filing.kind)} · ${filing.authority_name ?? 'authority not recorded'}`} save={`Save ${move.label}`} problem={filingProblem(event, f, filing)}
       doneText={(r) => (r?.awaiting_hq_confirmation ? 'Accepted is recorded. Axal confirms it before the company record is written.' : `${move.label} is recorded.`)}
-      run={() => partnerFormationApi.filingEvent(uid, filing.uid, filingBody(event, f))}>
+      run={() => partnerFormationApi.filingEvent(uid, filing.uid, filingBody(event, f))} check={async () => filingLanded(event, filing, await partnerFormationApi.getCase(uid))}>
       {fieldsOf(event).length === 0 && <p className={MUTED}>The case moves to Ready to file. You can then record Submitted.</p>}
       {fieldsOf(event).map((k) => (DOC_FIELDS.includes(k) ? (
-        <Field key={k} label={LABEL[k]} required={needed(k)} hint={documents?.length ? 'Choose from the documents shared with your firm on this case.' : 'No document is shared with your firm on this case. Ask the founder or Axal to add it.'}>
+        <Field key={k} label={LABEL[k]} required={needed(k)} hint={documents?.length ? 'Choose from the documents shared with your firm on this case.' : isWithheld(data.documents) ? 'Documents on this case are not available to your firm yet.' : 'No document is shared with your firm on this case. Ask the founder or Axal to add it.'}>
           <select value={f[k] ?? ''} onChange={set(k)} disabled={!documents?.length}><option value="">Choose…</option>{(documents ?? []).map((d) => <option key={d.uid} value={d.uid}>{docWord(d)}</option>)}</select>
         </Field>
       ) : (

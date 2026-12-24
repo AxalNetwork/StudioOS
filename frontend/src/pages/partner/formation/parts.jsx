@@ -86,6 +86,8 @@ export function useRead(fn, key) {
   return { ...mine, reload: useCallback(() => setN((x) => x + 1), []) };
 }
 
+export const Refused = () => <Notice title="Formation is for members of a formation partner" testid="fpw-refused">Ask Axal to add you.</Notice>;
+
 /** Everything a read can be but ready. `what` names it, so a failed read never looks like an empty list. */
 export function ReadGate({ read, what, children }) {
   if (read.status === 'ready') return children(read.data);
@@ -93,7 +95,7 @@ export function ReadGate({ read, what, children }) {
     return <div role="status" aria-label={`Reading ${what}`} className="flex flex-col gap-2">{[1, 2, 3].map((i) => <span key={i} className="h-14 animate-pulse rounded-lg bg-gray-100 dark:bg-gray-800" />)}</div>;
   }
   if (read.status === 'off') return <Notice title="Formation is not open to partners yet" testid="fpw-off">Axal opens this workspace to your firm. Nothing is waiting on you here.</Notice>;
-  if (read.status === 'not_member' || read.status === 'refused') return <Notice title="Formation is for members of a formation partner" testid="fpw-refused">Ask Axal to add you.</Notice>;
-  if (read.status === 'not_ours') return <Notice title="This case is not assigned to your firm." testid="fpw-not-ours" action={<Link className={BTN} to="/partner/formation/cases">My cases</Link>}>Nothing about it is shown.</Notice>;
+  if (read.status === 'not_member' || read.status === 'refused') return <Refused />;
+  if (read.status === 'not_ours') return <Notice title="This case is not open to your firm" testid="fpw-not-ours" action={<Link className={BTN} to="/partner/formation/cases">My cases</Link>}>It may not be assigned to your firm, or your firm may be suspended. Nothing about it is shown.</Notice>;
   return <Notice tone="bad" role="alert" testid="fpw-unreadable" title={`Unavailable · ${what} could not be read`} action={<button type="button" className={BTN} onClick={read.reload}>Try again</button>}>That is not the same as none.</Notice>;
 }

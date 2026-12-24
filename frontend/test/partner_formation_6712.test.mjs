@@ -69,9 +69,37 @@ test('each refusal reads as itself, and only an unknown failure as unreadable', 
   assert.equal(m.readState({ status: 403 }), 'refused');
   assert.equal(m.readState({ status: 503 }), 'unreadable');
   assert.equal(m.readState(new Error('offline')), 'unreadable');
-  assert.deepEqual(m.writeProblem({ status: 409, data: { message: 'This filing changed.' } }), { text: 'This filing changed.', conflict: true });
+  assert.deepEqual(m.writeProblem({ status: 409, data: { message: 'This filing changed.' } }), { text: 'This filing changed.', unknown: false, conflict: true, gone: false });
+  for (const e of [new Error('Failed to fetch'), Object.assign(new Error('late'), { code: 'timeout' }), { status: 500 }, { status: 503, code: 'partner_formation_unreadable', data: { message: 'x' } }]) {
+    assert.deepEqual([m.writeProblem(e).unknown, m.writeProblem(e).text], [true, m.NO_ANSWER]);
+  }
+  assert.equal(m.writeProblem({ status: 404, message: 'Gone.' }).gone, true);
   assert.equal(m.isWithheld([]), false);
   assert.equal(m.isWithheld({ withheld: 'consent_required', count: 2 }), true);
+});
+
+test('after a save with no answer, a fresh read says saved, not saved, or cannot tell', () => {
+  const at = (state) => ({ case: { stage: 'submitted' }, filings: [{ uid: 'f1', state }] });
+  const f = { uid: 'f1', state: 'prepared' };
+  assert.equal(m.filingLanded('submitted', f, at('submitted')), true);
+  assert.equal(m.filingLanded('submitted', f, at('prepared')), false);
+  assert.equal(m.filingLanded('submitted', f, at('accepted')), null, 'someone else moved it on');
+  assert.equal(m.filingLanded('submitted', f, { filings: [] }), null);
+  assert.equal(m.filingLanded('answered', { uid: 'f1', state: 'queried' }, at('submitted')), true);
+  assert.equal(m.filingLanded('ready_to_file', f, { case: { stage: 'preparing' } }), false);
+  assert.equal(m.filingLanded('ready_to_file', f, { case: { stage: 'ready_to_file' } }), true);
+  const p = { uid: 'p1' };
+  const people = (verification_reference) => ({ people: [{ uid: 'p1', verification_state: 'verified', verification_reference }] });
+  assert.equal(m.checkLanded({ state: 'verified', reference: 'A' }, p, people('A')), true);
+  assert.equal(m.checkLanded({ state: 'verified', reference: 'A' }, p, people('B')), false);
+  assert.equal(m.checkLanded({ state: 'verified' }, p, { people: { withheld: 'consent_required' } }), null);
+  const list = { requests: [{ uid: 'r1', title: 'T', asked_by_me: true, state: 'accepted' }] };
+  assert.equal(m.requestLanded('T', [], list), true);
+  assert.equal(m.requestLanded('T', ['r1'], list), false, 'an older request with the same words is not this one');
+  assert.equal(m.requestLanded('T', undefined, list), null);
+  assert.equal(m.decisionLanded('accept', 'r1', list), true);
+  assert.equal(m.decisionLanded('return', 'r1', list), false);
+  assert.equal(m.decisionLanded('cancel', 'gone', list), null);
 });
 
 test('the sidebar row is for members of a formation firm only, after Offers, and never twice', () => {

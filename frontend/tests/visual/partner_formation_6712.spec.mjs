@@ -30,7 +30,9 @@ async function open(page, request, path, { width = 1440, theme = 'light', api = 
   await page.route((u) => u.hostname === '127.0.0.1' && u.pathname.startsWith('/api/'), async (route) => {
     const req = route.request();
     const p = new URL(req.url()).pathname;
-    const [status, body] = api[p] ?? {
+    const own = typeof api[p] === 'function' ? api[p](req, sent) : api[p];
+    if (own === 'lost') { sent.push([p, req.postDataJSON()]); return route.abort('failed'); }
+    const [status, body] = own ?? {
       '/api/auth/me': [200, USER], '/api/onboarding/progress': [200, { flow: 'partner', completed_at: '2026-10-01' }], '/api/settings/appearance': [200, { theme }], '/api/onboarding/checklist': [200, { meta: { tour_seen_at: '2026-11-01 09:00:00' } }],
       '/api/partner/formation/firm': [200, { firms: [FIRM] }], '/api/partner/formation/notices': [200, { notices: [] }], '/api/partner/formation/offers': [200, { offers: [OFFER] }],
       '/api/partner/formation/cases': [200, { cases: [{ case_uid: 'case1', ...SHAPE }, { case_uid: 'case3', ...SHAPE, stage: 'submitted', waiting_on: 'registry' }] }],
@@ -71,9 +73,15 @@ test('the sidebar shows Formation to a member, and not to a partner outside a fo
   await open(page, request, '/partner/formation');
   await expect(page.getByRole('link', { name: 'Formation', exact: true })).toHaveCount(1);
   const other = await page.context().browser().newPage();
-  await open(other, request, '/partner/formation', { api: { '/api/partner/formation/firm': [403, { error: 'partner_required', message: 'No.' }], '/api/partner/formation/offers': [403, { error: 'partner_required', message: 'No.' }] } });
-  await expect(other.getByTestId('fpw-refused')).toBeVisible();
-  await expect(other.getByRole('link', { name: 'Formation', exact: true })).toHaveCount(0);
+  // What the Worker really answers a partner in no firm: 200 with empty lists (listOffers, myCases, myFirms).
+  const none = { '/api/partner/formation/firm': [200, { firms: [] }], '/api/partner/formation/offers': [200, { offers: [] }], '/api/partner/formation/cases': [200, { cases: [] }] };
+  for (const path of ['/partner/formation', '/partner/formation/cases', '/partner/formation/firm']) {
+    await other.unrouteAll({ behavior: 'ignoreErrors' });
+    await open(other, request, path, { api: none });
+    await expect(other.getByTestId('fpw-refused'), path).toBeVisible();
+    await expect(other.getByTestId('fpw'), path).not.toContainText(/No offers right now|No cases assigned yet|Case offers/);
+    await expect(other.getByRole('link', { name: 'Formation', exact: true })).toHaveCount(0);
+  }
   await other.close();
 });
 
@@ -133,4 +141,78 @@ test('a deletion request is acknowledged once, from any tab, and a failed one sa
   await page.unrouteAll({ behavior: 'ignoreErrors' });
   await open(page, request, '/partner/formation', { api: { '/api/partner/formation/notices': [503, { error: 'unreadable' }] } });
   await expect(page.getByTestId('fpw-unreadable')).toContainText('deletion and return requests');
+});
+
+const CASE = '/api/partner/formation/cases/case1';
+test('a note with no answer is sent again only when asked, and a filing is read before it can be', async ({ page, request }) => {
+  let sent = await open(page, request, '/partner/formation/cases/case1', { api: { [`${CASE}/notes`]: () => 'lost' } });
+  await page.getByRole('button', { name: 'Note to Axal' }).click();
+  await page.getByRole('textbox', { name: /^Note/ }).fill('[A note.]');
+  await page.getByRole('button', { name: 'Send the note' }).click();
+  await expect(page.getByTestId('fpw-save-error')).toContainText('may or may not have been saved');
+  await expect(page.getByRole('button', { name: 'Send the note' })).toBeDisabled();
+  await expect(page.getByRole('textbox', { name: /^Note/ })).toHaveValue('[A note.]');
+  expect(sent.length).toBe(1);
+  await page.getByRole('button', { name: 'Send it again anyway' }).click();
+  await expect.poll(() => sent.length).toBe(2);
+
+  await page.unrouteAll({ behavior: 'ignoreErrors' });
+  const moved = { ...FILE, filings: [{ ...FILE.filings[0], state: 'submitted', submitted_on: '2026-12-10' }] };
+  let landed = false;
+  sent = await open(page, request, '/partner/formation/cases/case1', { api: { [`${CASE}/filings/f1/events`]: () => 'lost', [CASE]: () => [200, landed ? moved : FILE] } });
+  await page.getByTestId('fpw-filing').first().getByRole('button', { name: 'Submitted' }).click();
+  await page.getByLabel('Submitted on').fill('2026-12-10');
+  await page.getByLabel('Registry reference').fill('[reference]');
+  const save = page.getByRole('button', { name: 'Save Submitted' });
+  await save.click();
+  await expect(save).toBeDisabled();
+  await page.getByRole('button', { name: 'Check the case' }).click();
+  await expect(page.getByTestId('fpw-save-error')).toContainText('not on the case now');
+  await expect(save).toBeEnabled();
+  await save.click();
+  await expect(save).toBeDisabled();
+  landed = true;
+  await page.getByRole('button', { name: 'Check the case' }).click();
+  await expect(page.getByTestId('fpw-saved')).toContainText('Submitted is recorded');
+  expect(sent.length).toBe(2);
+});
+
+test('an accept with no answer is found in the firm’s cases, and an offer that is gone cannot be accepted', async ({ page, request }) => {
+  const sent = await open(page, request, '/partner/formation', { api: { '/api/partner/formation/offers/as1/accept': () => 'lost', '/api/partner/formation/offers': (_r, s) => [200, { offers: s.length ? [] : [OFFER] }], '/api/partner/formation/cases': [200, { cases: [{ case_uid: 'case2', ...SHAPE }] }] } });
+  await page.getByRole('button', { name: 'Accept the offer' }).click();
+  const accept = page.getByTestId('fpw-answer').getByRole('button', { name: 'Accept the offer' });
+  await accept.click();
+  await expect(accept).toBeDisabled();
+  await page.getByRole('button', { name: 'Check the offer' }).click();
+  await expect(page.getByTestId('fpw-answered')).toContainText('Accepted');
+  expect(sent.length).toBe(1);
+
+  await page.unrouteAll({ behavior: 'ignoreErrors' });
+  let reads = 0;
+  await open(page, request, '/partner/formation', { api: { '/api/partner/formation/offers/as1/accept': [404, { error: 'offer_not_found', message: 'This offer is not available.' }], '/api/partner/formation/offers': () => { reads += 1; return [200, { offers: [OFFER] }]; } } });
+  const before = reads;
+  await page.getByRole('button', { name: 'Accept the offer' }).click();
+  await accept.click();
+  await expect(page.getByTestId('fpw-answer-error')).toContainText('not available');
+  await expect(accept).toBeDisabled();
+  await expect.poll(() => reads).toBeGreaterThan(before);
+});
+
+test('a suspended firm’s cases do not read as none, and a hold is named instead of the founder', async ({ page, request }) => {
+  await open(page, request, '/partner/formation/cases', { api: { '/api/partner/formation/firm': [200, { firms: [{ ...FIRM, status: 'suspended' }] }], '/api/partner/formation/cases': [200, { cases: [] }] } });
+  await expect(page.getByTestId('fpw-suspended')).toBeVisible();
+  await expect(page.getByTestId('fpw-cases-suspended')).toBeVisible();
+  await expect(page.getByTestId('fpw-no-cases')).toHaveCount(0);
+
+  await page.unrouteAll({ behavior: 'ignoreErrors' });
+  const hidden = { ...FILE, case: { ...SHAPE, on_hold: true }, people: { withheld: 'consent_required', scope: 'people', cross_border: false, count: 1 } };
+  await open(page, request, '/partner/formation/cases/case1', { api: { [CASE]: [200, hidden] } });
+  await expect(page.getByTestId('fpw-withheld-people')).toContainText('Axal holds this case');
+  await expect(page.getByTestId('fpw')).not.toContainText(/has not agreed|stopped sharing/);
+});
+
+test('a firm read that fails never turns an empty list into none', async ({ page, request }) => {
+  await open(page, request, '/partner/formation/cases', { api: { '/api/partner/formation/firm': [503, { error: 'x' }], '/api/partner/formation/cases': [200, { cases: [] }] } });
+  await expect(page.getByTestId('fpw-unreadable')).toBeVisible();
+  await expect(page.getByTestId('fpw-unsure')).toBeVisible();
 });
