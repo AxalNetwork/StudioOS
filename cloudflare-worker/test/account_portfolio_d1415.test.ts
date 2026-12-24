@@ -105,6 +105,8 @@ test('a company editor loses project settings authority when the project moves o
   const env = envOf(db);
   db.prepare("UPDATE user_company_links SET role_in_company = 'Admin' WHERE company_id = ? AND user_id = ?").run(NORTH, BEN);
   db.prepare('DELETE FROM project_members WHERE project_id = ? AND user_id = ?').run(VENTURE, BEN);
+  // D5454 part 7: a company keeps one project, so Northwind holds another beside the one that moves.
+  db.prepare("INSERT INTO projects (id, name, founder_id, company_id) VALUES (90, 'Stays', 101, ?)").run(NORTH);
   const roster = await call(env, BEN, 'GET', `/api/projects/${VENTURE}/members`);
   assert.deepEqual([roster.status, roster.body.can_manage, roster.body.can_edit], [200, true, false]);
   assert.equal((await call(env, BEN, 'PUT', `/api/projects/${VENTURE}/slug`, { slug: 'venture' })).status, 200);

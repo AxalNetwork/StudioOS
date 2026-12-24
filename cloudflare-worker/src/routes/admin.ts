@@ -24,6 +24,7 @@ import { ensureExploringSchema } from '../services/exploringSchema';
 // unlocks from the shared milestone catalog (single source of truth).
 import { MILESTONES as SPINOUT_MILESTONES, unlockedFeaturesThrough } from '../services/spinoutLabCatalog';
 import { bindingKey } from '../util/schemaBootstrap';
+import { isLastProject, LAST_PROJECT } from '../services/companyProjectRule';
 import { refuse } from '../util/refusal';
 import { branchOf } from '../util/branch';
 import { HQ_ONLY_MESSAGE } from '../services/insightsScope';
@@ -2242,6 +2243,8 @@ admin.delete('/projects/:id/hard-delete', async (c) => {
     `SELECT id, name FROM projects WHERE id = ?`,
   ).bind(id).first();
   if (!proj) return c.json({ error: 'Project not found' }, 404);
+  // D5454 part 7: a company's only live project stays; one already in the trash may go.
+  if (await isLastProject(c.env, id)) return refuse(c, 409, LAST_PROJECT);
   const { hardDeleteProject } = await import('../services/projectTrash');
   try {
     await hardDeleteProject(c.env, id);

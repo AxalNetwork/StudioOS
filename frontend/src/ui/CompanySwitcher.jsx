@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import React, { Suspense, lazy, useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { ChevronDown, Plus } from 'lucide-react';
 import { useActiveCompany as _useActiveCompany } from '../contexts/ActiveCompanyContext';
@@ -7,6 +7,9 @@ import { companyActionsApi } from '../lib/api/companyActions';
 import { clearActiveProject, getActiveProject, selectProject, useActiveProject } from '../lib/activeProject.js';
 import { switcher as readPortfolioSwitcher } from '../pages/account/companies/portfolioAdapter.js';
 import { accountCompaniesApi } from '../lib/api/accountCompanies';
+
+/** D5454 part 7: only the create form needs it, so it stays off the first visit. */
+const FirstProjectField = lazy(() => import('./FirstProject.jsx'));
 
 /**
  * CompanySwitcher — the ONLY way the active company changes.
@@ -262,14 +265,15 @@ function CompanySwitcher({ collapsed, role }) {
 
   // Create, then select. Appending to `companies` rather than refetching keeps
   // the one-writer rule intact: this component owns both writes.
+  const [firstProject, setFirstProject] = useState(null);
   async function submitNew(e) {
     e.preventDefault();
     const name = newName.trim();
-    if (!name || saving) return;
+    if (!name || !firstProject || saving) return;
     setSaving(true);
     setError('');
     try {
-      await create(name);
+      await create(name, { first_project: firstProject });
       setNewName('');
       setAdding(false);
       setOpen(false);
@@ -479,11 +483,15 @@ function CompanySwitcher({ collapsed, role }) {
               maxLength={200}
               className="w-full px-2 py-1.5 text-xs rounded border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 text-gray-800 dark:text-gray-200"
             />
+            <Suspense fallback={null}>
+              <FirstProjectField onChange={setFirstProject} id="switcher-first-project" disabled={saving}
+                className="w-full px-2 py-1.5 text-xs rounded border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 text-gray-800 dark:text-gray-200" />
+            </Suspense>
             {error && <div className="text-[11px] text-red-600 dark:text-red-400">{error}</div>}
             <div className="flex gap-2">
               <button
                 type="submit"
-                disabled={!newName.trim() || saving}
+                disabled={!newName.trim() || !firstProject || saving}
                 className="flex-1 px-2 py-1.5 text-xs rounded bg-violet-600 text-white disabled:opacity-50 disabled:cursor-not-allowed hover:bg-violet-700 transition-colors"
               >
                 {saving ? 'Creating…' : 'Create'}

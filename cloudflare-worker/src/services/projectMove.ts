@@ -41,6 +41,8 @@ export type ProjectMove = {
    * every statement of the filing batch carries (`incorporationCompany.ts`).
    */
   | { toNewCompanyUid: string; orderId: number }
+  /** D5454 part 7: a company its owner creates earlier in the same batch, around this standalone venture. */
+  | { newCompanyUid: string }
 );
 
 /** The move's UPDATE, its `project_move` event and, for a venture with a slug, the old address retired. */
@@ -62,6 +64,28 @@ export function projectMoveStatements(env: Pick<Env, 'DB'>, m: ProjectMove): D1P
       ...retired,
       // #3850: a venture filed into a new company leaves no company, so this adds nothing today; kept for the rule.
       ...transferStatements(env, { projectId: m.projectId, from: m.from, to: null, actorUserId: m.actorUserId }),
+    ];
+  }
+  if ('newCompanyUid' in m) {
+    const now = new Date().toISOString();
+    return [
+      // The venture is still standalone, live and at the address the route read; else the company is not created either.
+      env.DB.prepare(
+        `SELECT CASE WHEN EXISTS (SELECT 1 FROM projects WHERE id = ? AND deleted_at IS NULL AND company_id IS NULL AND slug IS ?)
+          THEN 1 ELSE json(?) END AS current`,
+      ).bind(m.projectId, m.slug ?? null, STALE),
+      env.DB.prepare('UPDATE projects SET company_id = (SELECT id FROM company_profiles WHERE uid = ?) WHERE id = ? AND company_id IS NULL')
+        .bind(m.newCompanyUid, m.projectId),
+      // D8535: as any move, the venture's data-room grants end with it.
+      env.DB.prepare(`UPDATE data_room_grants SET status = 'revoked', updated_at = ? WHERE project_id = ? AND status = 'active'`).bind(now, m.projectId),
+      env.DB.prepare(
+        `INSERT INTO company_membership_events (company_id, project_id, actor_user_id, target_user_id, kind, before_json, after_json)
+         SELECT cp.id, ?, ?, NULL, 'project_move', '{"company_id":null}', json_object('company_id', cp.id) FROM company_profiles cp WHERE cp.uid = ?`,
+      ).bind(m.projectId, m.actorUserId, m.newCompanyUid),
+      ...retired,
+      // Last, as below: its row id is the batch's last.
+      env.DB.prepare(`INSERT INTO project_move_followups (project_id, from_company_id, to_company_id, actor_user_id) SELECT ?, NULL, cp.id, ? FROM company_profiles cp WHERE cp.uid = ?`)
+        .bind(m.projectId, m.actorUserId, m.newCompanyUid),
     ];
   }
   return [
@@ -98,6 +122,7 @@ export const isStale = (e: unknown) => /malformed JSON|project_conflict/i.test(S
  * `from` with the slug the route read, the company it leaves is not archived,
  * and the company it goes to exists, is not archived and, when the caller
  * names the owner it checked (the move route always does), still has them.
+ * D5454 part 7: and the company it leaves keeps another live project.
  */
 function moveGuard(env: Pick<Env, 'DB'>, m: { projectId: number; from: number | null; to: number | null; slug?: string | null; owner?: number | null }) {
   return env.DB.prepare(
@@ -106,8 +131,10 @@ function moveGuard(env: Pick<Env, 'DB'>, m: { projectId: number; from: number | 
         AND (? IS NULL OR EXISTS (SELECT 1 FROM company_profiles WHERE id = ? AND COALESCE(archived_at, '') = ''))
         AND (? IS NULL OR (EXISTS (SELECT 1 FROM company_profiles WHERE id = ? AND COALESCE(archived_at, '') = '')
                            AND (? IS NULL OR EXISTS (SELECT 1 FROM user_company_links WHERE user_id = ? AND company_id = ?))))
+        AND (? IS NULL OR EXISTS (SELECT 1 FROM projects WHERE company_id = ? AND id <> ? AND deleted_at IS NULL))
       THEN 1 ELSE json(?) END AS current`,
-  ).bind(m.projectId, m.from, m.slug ?? null, m.from, m.from, m.to, m.to, m.owner ?? null, m.owner ?? null, m.to, STALE);
+  ).bind(m.projectId, m.from, m.slug ?? null, m.from, m.from, m.to, m.to, m.owner ?? null, m.owner ?? null, m.to,
+    m.from, m.from, m.projectId, STALE);
 }
 
 /** D8525: the rename's guard: the venture still sits in `scope` with the slug the route read. */

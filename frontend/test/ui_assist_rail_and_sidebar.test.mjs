@@ -135,7 +135,7 @@ const UI_FILES = ['AssistRail.jsx', 'SidebarNav.jsx', 'CompanySwitcher.jsx'];
 const JS_KEYWORDS = new Set([
   'if', 'for', 'while', 'switch', 'catch', 'return', 'function', 'typeof',
   'await', 'super', 'new', 'delete', 'void', 'in', 'of', 'do', 'else', 'yield',
-  'async',
+  'async', 'import', // a dynamic import()
 ]);
 
 function freeNames(raw) {
