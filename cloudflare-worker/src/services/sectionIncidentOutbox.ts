@@ -2,6 +2,7 @@
  * D5979 (#5979): deduplicate section incidents and deliver fenced updates to their verified Slack thread.
  * D5987 (#5987): no observation recovers an episode; `sectionIncidentRecovery.ts` alone does, after a
  * later deploy and fresh healthy evidence. An occurrence after recovery reopens the same row.
+ * D10447 (#10447): one episode per operation while one exists, so one thread and one issue across days.
  */
 import type { Env } from '../types';
 import { branchOf } from '../util/branch';
@@ -56,31 +57,30 @@ function reportEnqueueFailure() {
   console.warn('[section-incident-outbox] enqueue failed', { count: 1 });
 }
 
+/**
+ * D10447: an operation (fingerprint and section) has one episode for as long as one exists, open or
+ * recovered, whatever episode id the producer sends (its id carries the UTC day). Binds: fingerprint, section.
+ */
+const EPISODE_OF = `(SELECT e.episode_id FROM section_incident_outbox e WHERE e.fingerprint = ? AND e.section_slug = ?
+  ORDER BY e.is_open DESC, e.recovered_ms DESC, e.episode_id LIMIT 1)`;
+
 async function storeObservation(env: Env, event: Observation) {
   if (![event.episodeId, event.eventId, event.fingerprint].every(value => identifier.test(value))
       || !validSection(event.section)
       || (event.kind === 'version' && !identifier.test(event.version))) return;
   const at = Number.isSafeInteger(event.at) && event.at! >= 0 ? event.at! : Date.now();
-  // D5987: an occurrence of a recovered operation under a new episode id (the producer's id
-  // carries the day) reopens the recovered episode, keeping its thread and issue.
-  let episodeId = event.episodeId;
-  if (event.kind === 'occurrence') {
-    const current = await env.DB.prepare('SELECT episode_id FROM section_incident_outbox WHERE episode_id = ?')
-      .bind(episodeId).first<{ episode_id: string }>();
-    if (!current) {
-      const recovered = await env.DB.prepare(`SELECT episode_id FROM section_incident_outbox
-        WHERE fingerprint = ? AND section_slug = ? AND is_open = 0 ORDER BY recovered_ms DESC, episode_id LIMIT 1`)
-        .bind(event.fingerprint, event.section).first<{ episode_id: string }>();
-      if (recovered) episodeId = recovered.episode_id;
-    }
-  }
   const occurrence = Number(event.kind === 'occurrence');
   const impacted = [...new Set(event.impactedSections ?? [])]
     .filter(section => section !== event.section && validSection(section)).slice(0, 12);
+  const operation = [event.fingerprint, event.section] as const;
   await env.DB.batch([
+    // D10447: the check for an existing episode and the insert are one statement, so two first
+    // occurrences arriving together leave one row. Every statement below resolves the episode again.
     env.DB.prepare(`INSERT INTO section_incident_outbox (episode_id, fingerprint, section_slug, impacted_sections, opened_ms)
-      VALUES (?, ?, ?, ?, ?) ON CONFLICT (episode_id) DO NOTHING`)
-      .bind(episodeId, event.fingerprint, event.section, JSON.stringify(impacted), at),
+      SELECT ?, ?, ?, ?, ?
+      WHERE NOT EXISTS (SELECT 1 FROM section_incident_outbox WHERE fingerprint = ? AND section_slug = ?)
+      ON CONFLICT (episode_id) DO NOTHING`)
+      .bind(event.episodeId, ...operation, JSON.stringify(impacted), at, ...operation),
     // A 'recovery' observation is recorded and nothing more (D5987). An occurrence on a recovered
     // row reopens it from now: any recovery reply not yet sent is dropped, since it is no longer true.
     env.DB.prepare(`UPDATE section_incident_outbox
@@ -90,22 +90,24 @@ async function storeObservation(env: Env, event: Observation) {
           opened_ms = CASE WHEN ? = 1 AND is_open = 0 THEN ? ELSE opened_ms END,
           recovery_posted = CASE WHEN ? = 1 AND is_open = 0 THEN recovered ELSE recovery_posted END,
           is_open = CASE WHEN ? = 1 THEN 1 ELSE is_open END
-      WHERE episode_id = ? AND fingerprint = ? AND section_slug = ?
-        AND NOT EXISTS (SELECT 1 FROM section_incident_observations o WHERE o.episode_id = ? AND o.event_id = ?)`)
+      WHERE episode_id = ${EPISODE_OF}
+        AND NOT EXISTS (SELECT 1 FROM section_incident_observations o
+          WHERE o.episode_id = section_incident_outbox.episode_id AND o.event_id = ?)`)
       .bind(event.kind === 'version' ? event.version : null, event.kind === 'version' ? event.version : null,
         JSON.stringify(impacted), JSON.stringify(impacted), occurrence, at, occurrence, at, occurrence, occurrence,
-        episodeId, event.fingerprint, event.section, episodeId, event.eventId),
+        ...operation, event.eventId),
     env.DB.prepare(`INSERT INTO section_incident_observations (episode_id, event_id, kind)
-      SELECT episode_id, ?, ? FROM section_incident_outbox WHERE episode_id = ? AND fingerprint = ? AND section_slug = ?
+      SELECT episode_id, ?, ? FROM section_incident_outbox WHERE episode_id = ${EPISODE_OF}
       ON CONFLICT DO NOTHING`)
-      .bind(event.eventId, event.kind, episodeId, event.fingerprint, event.section),
+      .bind(event.eventId, event.kind, ...operation),
     env.DB.prepare(`UPDATE section_incident_outbox SET occurrence_total =
-      (SELECT COUNT(*) FROM section_incident_observations o WHERE o.episode_id = ? AND o.kind = 'occurrence')
-      WHERE episode_id = ? AND fingerprint = ? AND section_slug = ?`)
-      .bind(episodeId, episodeId, event.fingerprint, event.section),
+      (SELECT COUNT(*) FROM section_incident_observations o
+        WHERE o.episode_id = section_incident_outbox.episode_id AND o.kind = 'occurrence')
+      WHERE episode_id = ${EPISODE_OF}`)
+      .bind(...operation),
     env.DB.prepare(`UPDATE section_incident_outbox SET state = 'pending'
-      WHERE episode_id = ? AND state = 'delivered' AND (channel_id IS NULL OR checkpoint < occurrence_total
-          OR posted_version IS NOT version OR recovered > recovery_posted)`).bind(episodeId),
+      WHERE episode_id = ${EPISODE_OF} AND state = 'delivered' AND (channel_id IS NULL OR checkpoint < occurrence_total
+          OR posted_version IS NOT version OR recovered > recovery_posted)`).bind(...operation),
   ]);
 }
 
@@ -137,12 +139,15 @@ export async function drainSectionIncidents(env: Env, now = new Date()) {
     ORDER BY next_at, episode_id LIMIT 4`).bind(instant, instant).all<{ episode_id: string }>();
   for (const { episode_id } of due.results) {
     const token = crypto.randomUUID();
+    // D10447: the cooldown is asked again here, in the claim itself. Another drain may have recorded one
+    // since this drain read its due list; the row then stays pending with its attempts unchanged.
     const episode = await env.DB.prepare(`UPDATE section_incident_outbox
       SET state = 'sending', attempts = attempts + 1, claim_token = ?, lease_until = ?
       WHERE episode_id = ? AND state = 'pending' AND next_at <= ?
+        AND NOT EXISTS (SELECT 1 FROM section_incident_outbox WHERE last_reason = 'rate_limited' AND next_at > ?)
       RETURNING episode_id, section_slug, impacted_sections, occurrence_total, checkpoint, version, posted_version,
         recovered, recovery_posted, recovered_version, attempts, channel_id, message_ts`)
-      .bind(token, instant + 10 * 60 * 1000, episode_id, instant).first<Episode>();
+      .bind(token, instant + 10 * 60 * 1000, episode_id, instant, instant).first<Episode>();
     if (!episode) continue;
     const message = nextMessage(episode);
     const thread = episode.channel_id && episode.message_ts ? { channel: episode.channel_id, ts: episode.message_ts } : undefined;

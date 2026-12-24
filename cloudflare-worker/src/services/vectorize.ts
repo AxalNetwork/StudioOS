@@ -17,6 +17,7 @@ import { SEARCH_INDEX_MODEL, searchIndexAccepts } from './ai/shapes';
 import { run as aiRun } from './aiRouter';
 import { AI_SURFACE } from './aiSurfaces';
 import { dealHiddenFrom } from './dealPreparation';
+import { contentDigest, documentVersionStatement } from './researchDocumentVersions';
 
 // D761 PR 2: the one model whose vectors `axal-search` holds. A rail's
 // embedding (bge-m3, EmbeddingGemma, …) is never written here: the index
@@ -609,6 +610,7 @@ async function indexResearchDocument(env: Env, id: number): Promise<boolean> {
   if (!obj) return fail('failed', 'The stored file could not be found. Re-upload it to make it answerable.');
 
   const bytes = new Uint8Array(await obj.arrayBuffer());
+  const digest = await contentDigest(bytes);
   const { extractDeck, chunkMarkdown } = await import('./deckExtract');
   // #3937: the owner's read, recorded on Research Ask's surface.
   const extracted = await extractDeck(env, bytes, row.content_type || '', row.title || 'document', { userId: Number(row.owner_user_id) || 0, surface: '/research/ask' });
@@ -689,16 +691,20 @@ async function indexResearchDocument(env: Env, id: number): Promise<boolean> {
   // `complete` for the writes.
   const cutNote = cutCoverageNote(extracted.coverage);
   const notes = [complete ? null : `${written} of ${chunks.length} passages were indexed; the rest could not be written. Reindex to try again.`, cutNote].filter(Boolean);
-  await env.DB.prepare(
-    `UPDATE research_documents
-        SET index_state = ?, index_note = ?, chunk_count = ?,
-            indexed_at = ?, updated_at = datetime('now')
-      WHERE id = ?`
-  ).bind(
-    complete && !cutNote ? 'indexed' : 'partial',
-    notes.length ? notes.join(' ') : null,
-    span, revision, id,
-  ).run();
+  // D10614: the version is written with `indexed_at`, so the latest version is always the content Ask answers from.
+  await env.DB.batch([
+    documentVersionStatement(env, id, digest, revision),
+    env.DB.prepare(
+      `UPDATE research_documents
+          SET index_state = ?, index_note = ?, chunk_count = ?,
+              indexed_at = ?, updated_at = datetime('now')
+        WHERE id = ?`
+    ).bind(
+      complete && !cutNote ? 'indexed' : 'partial',
+      notes.length ? notes.join(' ') : null,
+      span, revision, id,
+    ),
+  ]);
   return complete;
 }
 

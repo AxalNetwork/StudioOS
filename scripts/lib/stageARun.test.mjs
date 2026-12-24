@@ -10,8 +10,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import {
-  CEILINGS, SKILL_RUNTIME_VARS, STAGE_A_ENV, STAGE_A_VARS, checkFlat, envView, extraSeed, fixtureIds, reconcile, renderFlat,
-  skillRunVerdict, skillSeed, stageANames, stageASections, toCreate,
+  CEILINGS, EXPECTED_WRITES, SKILL_RUNTIME_VARS, SPEND_READS, SPEND_SOURCE, STAGE_A_ENV, STAGE_A_VARS, TEARDOWN, ceilingsVerdict, checkFlat,
+  compareWrites, envView, extraSeed, fixtureIds, reconcile, renderFlat, skillRunVerdict, skillSeed, snapshotOf, snapshotSql, spendVerdict,
+  stageANames, stageASections, thenTeardown, timeLimit, toCreate, withinLimit,
 } from './stageARun.mjs';
 import { buildFresh, postCutoffMigrations } from '../check-baseline-drift.mjs';
 import { seedStatements, toSqlFile } from './agentSyntheticFixtures.mjs';
@@ -174,4 +175,166 @@ test('#4555 pass: a skill run\'s verdict needs one usage row on the pinned versi
   bad({ event: {}, usage: [{ skill_version: 2 }], want: 'legacy' }, /not the pinned 1/);
   bad({ event: {}, usage: [...one, ...one], want: 'legacy' }, /2 usage rows/);
   bad({ event: null, usage: one, want: 'legacy' }, /could not be read/);
+});
+
+// ── D10414: the three ceilings are read, not stated ─────────────────────────
+
+/** A clock and one timer that only move when told to. */
+function fakeTime() {
+  let t = 1000; let pending = null;
+  return {
+    now: () => t,
+    timer: (fn, ms) => { pending = { fn, at: t + ms }; return pending; },
+    clear: (h) => { if (pending === h) pending = null; },
+    /** Time passes; the timer fires if it is due (`held`: a synchronous step kept it from firing). */
+    pass(ms, { held = false } = {}) { t += ms; if (!held && pending && pending.at <= t) { const p = pending; pending = null; p.fn(); } },
+    armed: () => pending !== null,
+  };
+}
+const MIN = 60_000;
+
+test('time: a budget is the smaller of the cap and what is left, and never 0, which a spawn reads as no limit', () => {
+  const c = fakeTime();
+  const l = timeLimit({ limitMs: CEILINGS.wallClockMs, now: c.now });
+  assert.equal(l.budget(5000, 'x'), 5000);
+  c.pass(59 * MIN);
+  assert.deepEqual([l.left(), l.budget(Infinity, 'x'), l.budget(10 * MIN, 'x')], [MIN, MIN, MIN]);
+  c.pass(MIN - 0.5);
+  assert.throws(() => l.budget(Infinity, 'the deploy'), /60-minute ceiling ran out before the deploy/, 'under a millisecond is nothing, not 0');
+  c.pass(5 * MIN);
+  assert.equal(l.left(), 0);
+});
+
+test('time: a step that outlives the ceiling is aborted and teardown still runs, on its own allowance', async () => {
+  const c = fakeTime();
+  const l = timeLimit({ limitMs: CEILINGS.wallClockMs, now: c.now });
+  const seen = [];
+  const ran = thenTeardown(async () => {
+    await withinLimit('create', l, () => { c.pass(50 * MIN); seen.push('create'); }, c);
+    const stuck = withinLimit('workflow_path', l, () => new Promise(() => {}), c);
+    await Promise.resolve();
+    c.pass(10 * MIN);
+    await stuck;
+    seen.push('a step after the ceiling');
+  }, () => {
+    const own = timeLimit({ limitMs: TEARDOWN.allowanceMs, now: c.now });
+    seen.push(`teardown ${own.budget(TEARDOWN.perCallMs, 'a delete')}`);
+    c.pass(TEARDOWN.allowanceMs);
+    assert.throws(() => own.budget(TEARDOWN.perCallMs, 'the next delete'), /ran out/, 'and it is bounded');
+  });
+  const { error, teardownError } = await ran;
+  assert.match(error.message, /wall-clock ceiling ran out/);
+  assert.equal(teardownError, null);
+  assert.deepEqual(seen, ['create', `teardown ${2 * MIN}`]);
+  await assert.rejects(withinLimit('later', l, () => seen.push('later'), c), /ran out before later/);
+  assert.equal(seen.includes('later'), false, 'no step starts after the ceiling');
+});
+
+test('time: a synchronous step that finished late fails; a step\'s own error and its timer are kept straight', async () => {
+  const c = fakeTime();
+  const l = timeLimit({ limitMs: 10 * MIN, now: c.now });
+  await assert.rejects(withinLimit('s', l, () => { throw new Error('its own'); }, c), /^Error: its own$/);
+  assert.equal(await withinLimit('s', l, () => 7, c), 7);
+  assert.equal(c.armed(), false, 'the timer is cleared');
+  await assert.rejects(withinLimit('s', l, () => { c.pass(11 * MIN, { held: true }); return 7; }, c), /ceiling ran out/);
+  const both = await thenTeardown(() => { throw new Error('body'); }, () => { throw new Error('down'); });
+  assert.deepEqual([both.error.message, both.teardownError.message], ['body', 'down']);
+});
+
+const USAGE = [
+  { id: 1, guard_for: null, prompt_tokens: 40, completion_tokens: 10, est_cost_usd: 0.0000342, charged_microusd: 35, reservation_uid: 'h1', stub: 1 },
+  { id: 2, guard_for: 1, prompt_tokens: 0, completion_tokens: 0, est_cost_usd: 0, charged_microusd: 0, reservation_uid: 'h1', stub: 0 },
+];
+const HOLDS = [{ uid: 'h1', status: 'settled', actual: 35 }];
+
+test('spend: 0 real beside the synthetic charge, with its one source named', () => {
+  const v = spendVerdict({ usage: USAGE, holds: HOLDS });
+  assert.deepEqual(v, { model_spend_microusd: 0, synthetic_charge_microusd: 35, source: SPEND_SOURCE, sources_read: 1, usage_rows: 2, stub_rows: 1, ok: true, reason: null });
+  assert.match(v.source, /the run's own D1/);
+  assert.match(SPEND_READS.usage, /synthetic inference stub/);
+});
+
+test('spend: any real spend fails, whichever ledger shows it', () => {
+  const row = { ...USAGE[0], id: 3, reservation_uid: 'h2', stub: 0 };
+  const fails = (usage, holds, spend, re) => { const v = spendVerdict({ usage, holds }); assert.deepEqual([v.ok, v.model_spend_microusd], [false, spend]); assert.match(v.reason, re); };
+  fails([...USAGE, row], HOLDS, 35, /real model spend is 35/);
+  fails([...USAGE, row], [...HOLDS, { uid: 'h2', status: 'settled', actual: 35 }], 35, /spend is 35/);
+  fails([...USAGE, { ...row, charged_microusd: 0, est_cost_usd: 0.0000001 }], HOLDS, 1, /spend is 1/);
+  fails([...USAGE, { ...row, charged_microusd: 0, est_cost_usd: 0 }], HOLDS, 0, /1 usage row\(s\) the stub did not answer/);
+  fails([USAGE[0], { ...USAGE[1], prompt_tokens: 90 }], HOLDS, 0, /did not answer/);
+  fails([USAGE[0], { ...USAGE[1], guard_for: 9 }], HOLDS, 0, /did not answer/);
+  fails(USAGE, [...HOLDS, { uid: 'h9', status: 'settled', actual: 12 }], 12, /spend is 12/);
+  fails(USAGE, [...HOLDS, { uid: 'h9', status: 'pending', actual: 0 }], 0, /still open/);
+});
+
+test('spend: a reading that is missing, empty or not a number is unreadable, never 0, and claims no source', () => {
+  for (const reads of [null, {}, { usage: USAGE }, { holds: HOLDS }, { usage: [], holds: [] }, { usage: [{ ...USAGE[0], charged_microusd: null }], holds: HOLDS }, { usage: [{ ...USAGE[0], est_cost_usd: 'x' }], holds: HOLDS },
+    { usage: [{ ...USAGE[0], stub: undefined }], holds: HOLDS }, { usage: USAGE, holds: [{ uid: 'h1', status: 'settled', actual: null }] }]) {
+    const v = spendVerdict(reads);
+    assert.deepEqual([v.ok, v.model_spend_microusd, v.sources_read], [false, null, 0], JSON.stringify(reads));
+    assert.match(v.reason, /could not be read/);
+  }
+});
+
+const T = [{ name: 'a', sql: 'CREATE TABLE a (id INTEGER PRIMARY KEY, v TEXT)' }, { name: 'k', sql: 'CREATE TABLE k (id TEXT PRIMARY KEY) WITHOUT ROWID' }];
+const snapT = (a, k = []) => snapshotOf(T, [a.map(([r, v]) => ({ __rowid: r, v })), k.map((id) => ({ id }))]);
+const BASE_ROWS = [[1, 'x'], [2, 'y']];
+
+test('writes: an update with no net change, an insert offset by a delete and an unexpected table are each reported', () => {
+  const before = snapT(BASE_ROWS, ['p']);
+  const cmp = (after, expected) => compareWrites(before, after, expected);
+  assert.deepEqual(cmp(snapT(BASE_ROWS, ['p']), {}), { ok: true, reason: null, rows_changed: 0, tables: {} });
+  const upd = cmp(snapT([[1, 'x'], [2, 'z']], ['p']), {});
+  assert.equal(upd.reason, 'unexpected change: a: 0 inserted, 1 updated, 0 deleted, row count unchanged');
+  assert.notEqual(upd.tables.a.digest_before, upd.tables.a.digest_after);
+  assert.equal(cmp(snapT([[1, 'x'], [3, 'y']], ['p']), { a: { insert: [0, 5], update: [0, 5] } }).reason, 'a: 1 inserted, 0 updated, 1 deleted, row count unchanged', 'a delete is never expected');
+  assert.match(cmp(snapT(BASE_ROWS, ['q']), {}).reason, /unexpected change: k: 1 inserted, 0 updated, 1 deleted/);
+  assert.match(cmp(snapT([...BASE_ROWS, [3, 'n']], ['p']), { k: { insert: [0, 1] } }).reason, /unexpected change: a: 1 inserted/);
+});
+
+test('writes: counts must be inside their bounds, a table may not appear or vanish, and an unread side fails', () => {
+  const before = snapT(BASE_ROWS);
+  const plus = (n) => snapT([...BASE_ROWS, ...Array.from({ length: n }, (_, i) => [10 + i, 'n'])]);
+  const want = { a: { insert: [1, 2] } };
+  assert.deepEqual([0, 1, 2, 3].map((n) => compareWrites(before, plus(n), want).ok), [false, true, true, false]);
+  assert.equal(compareWrites(before, plus(2), want).rows_changed, 2);
+  assert.match(compareWrites(before, plus(1), { ...want, gone: { insert: [1, 1] } }).reason, /^gone: 0 inserted/, 'an expected table the schema no longer has');
+  assert.match(compareWrites(before, { ...before, extra: snapT([]).a }, {}).reason, /extra was created/);
+  assert.match(compareWrites(before, { a: before.a }, {}).reason, /k was dropped/);
+  for (const [a, b] of [[null, before], [before, null], [undefined, undefined], [{}, {}]]) assert.match(compareWrites(a, b, {}).reason, /could not be read/);
+  assert.throws(() => snapshotOf(T, [[]]), /could not all be read/);
+  assert.throws(() => snapshotOf(T, [[], undefined]), /could not all be read/);
+  assert.throws(() => snapshotOf(T, [[{ v: 'x' }], []]), /without its rowid/);
+});
+
+test('writes: a snapshot reads the rowid where there is one, and keeps digests, never a value', () => {
+  assert.deepEqual(snapshotSql(T), ['SELECT rowid AS "__rowid", * FROM "a"', 'SELECT * FROM "k"']);
+  assert.doesNotMatch(JSON.stringify(snapT([[1, 'private-value']], ['another-value'])), /-value/);
+  for (const [t, w] of Object.entries(EXPECTED_WRITES)) assert.ok(!('delete' in w) && (w.insert ?? w.update)[0] >= 1, `${t}: something must be written`);
+});
+
+test('ceilings: each reading fails the step on its own, a missing one included, and the summary keeps what was read', () => {
+  const spend = spendVerdict({ usage: USAGE, holds: HOLDS });
+  const writes = { ok: true, reason: null, rows_changed: 70, tables: {} };
+  const good = ceilingsVerdict({ spend, writes, elapsedMs: 5 });
+  assert.deepEqual(good, { ok: true, reason: null, measured: { spend, writes, elapsed_ms: 5 } });
+  const bad = (over, re) => { const v = ceilingsVerdict({ spend, writes, elapsedMs: 5, ...over }); assert.equal(v.ok, false); assert.match(v.reason, re); };
+  bad({ spend: spendVerdict(null) }, /spend could not be read/); bad({ spend: null }, /spend could not be read/);
+  bad({ writes: compareWrites(null, null) }, /writes could not be read/); bad({ writes: undefined }, /writes could not be read/);
+  bad({ writes: { ...writes, rows_changed: 1001 } }, /1001 rows, over 1000/);
+  bad({ elapsedMs: CEILINGS.wallClockMs + 1 }, /wall-clock/); bad({ elapsedMs: undefined }, /wall-clock/);
+});
+
+test('the harness: no stated spend or write figure, no command without a time limit, teardown outside the run\'s limit', () => {
+  const src = readFileSync(new URL('../agent-stage-a.mjs', import.meta.url), 'utf8');
+  assert.doesNotMatch(src, /model_spend_microusd:\s*0|Not recorded/);
+  const spawns = src.split('\n').filter((l) => /spawnSync\(/.test(l));
+  assert.ok(spawns.length >= 4);
+  for (const l of spawns) assert.match(l, /\btimeout\b/, l.trim());
+  assert.match(src, /AbortSignal\.timeout\(RUN_LIMIT\.budget\(/);
+  assert.match(src, /return withinLimit\(name, RUN_LIMIT, fn\)/);
+  assert.match(src, /await thenTeardown\(async \(\) => \{/);
+  assert.match(src, /^\}, teardown\);$/m);
+  assert.match(src, /timeout: own\.budget\(TEARDOWN\.perCallMs/);
+  assert.match(src, /ceilingsVerdict\(\{ spend, writes, elapsedMs/);
 });

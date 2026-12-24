@@ -19,6 +19,8 @@
 
 **Account stores (D9045, #9045):** every store that names a person (every D1 table with a `user_id`/`*_user_id` or `email`/`*_email` column or a foreign key to `users`, `users` itself, the R2 prefixes under a user id, the KV namespaces and the other bindings), what account erasure (`eraseAccountAgents`, the only erasure code) does to each today, and whether the data export carries it, is recorded in one place, in code: `cloudflare-worker/test/_account_data_inventory_9045.ts`. This register does not repeat it. CI fails when a new such store is not listed, and the erasure test runs the erasure on a synthetic person and reads every store; the undecided answers are the owner's questions in [D9045](../architecture/decisions/D9045.md).
 
+**Copies outside D1 (D10612, #10612):** the KV key families, vector entries, R2 buckets, Durable Object state and queue messages, each with its data class, purpose, scope, retention, region review and removal owner, are in the [Cloudflare boundary matrix](../architecture/CLOUDFLARE_BOUNDARIES.md). This register does not repeat them. No region has been reviewed for any of them. CI fails when the Worker gains a KV or vector writer with no row.
+
 The [deck retention inventory](DATA_RETENTION.md) identifies stores that survive deck or venture deletion. #4675 owns the DSR execution and audit evidence; this document owns what should be examined, not the implementation of an erasure engine. #5509 owns opt-in referral handling. #5511 owns the effective public notice text. #4683 owns the Trust publication transaction and subprocessor notice lifecycle.
 
 ## 2. Activity, field and retention matrix

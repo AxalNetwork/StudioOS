@@ -368,9 +368,8 @@ test('D5947: two currencies are never added — the licence currency is kept, th
 test('D5947: a re-report replaces the measured figure, and Send now carries the same metadata', async () => {
   const hq = await hqDb();
   const stub = stubHq(hq);
-  const store = new Map<string, string>();
-  const kv = { get: async (k: string) => store.get(k) ?? null, put: async (k: string, v: string) => { store.set(k, v); } };
-  const { env, invoice } = ledgerBranch('2026-06-01T00:00:00Z', { HQ: stub.binding, RATE_LIMITS: kv, ...WEBHOOK });
+  const { env, db, invoice } = ledgerBranch('2026-06-01T00:00:00Z', { HQ: stub.binding, ...WEBHOOK });
+  db.exec(readFileSync(resolve(process.cwd(), 'cloudflare-worker/sql/migrations/202612230216_10558_send_window_claims.sql'), 'utf8')); // Send now's window (D10558)
   invoice('EUR', 1_000, '2026-07-10T00:00:00Z');
   await pushUsageReport(env, OCT_1);
   assert.equal(subs(hq, '2026-Q3').gross_cents, 1_000);

@@ -18,6 +18,15 @@ export const H2 = 'text-[15px] font-extrabold text-axal-ink dark:text-white';
 export const MUTED = 'text-[12.5px] text-axal-muted dark:text-gray-400';
 export const DT = 'text-[11.5px] font-bold uppercase tracking-wide text-axal-muted dark:text-gray-400';
 export const DD = 'text-[13px] text-axal-ink dark:text-gray-100';
+/* The reviewers' two sides (#7735, #7736): a notice, a tag with its three tones, and a focus target. */
+export const NOTICE = 'flex flex-col items-start gap-2 rounded-lg border border-axal-hairline bg-axal-ground px-3 py-2.5 text-[12.5px] text-axal-ink dark:border-gray-700 dark:bg-gray-950 dark:text-gray-200';
+export const TAG = 'inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full border px-2 py-px text-[11px] font-bold';
+export const TAGS = {
+  plain: 'border-axal-hairline bg-axal-ground text-axal-ink dark:border-gray-700 dark:bg-gray-800 dark:text-gray-100',
+  ok: 'border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950 dark:text-emerald-200',
+  change: 'border-amber-300 bg-amber-50 text-amber-800 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-200',
+};
+export const FOCUS = 'rounded-md focus:outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet-600';
 
 /** A stored text, or Not recorded. */
 export function Shown({ value, reason }) {

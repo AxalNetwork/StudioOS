@@ -68,11 +68,14 @@ test('the workflow is kept apart from availability: "Not running yet", no decisi
   assert.doesNotMatch(JSON.stringify(CONTENT), /\b20\d\d\b|\[date|Demo Day/, 'no invented decision date, no Demo Day (J1)');
 });
 
+// #7005: the shared header and footer link to /contact on every public page, so this looks at the page's own content.
+const mainOf = (html) => { const m = html.match(/<main[\s\S]*<\/main>/); assert.ok(m, 'the page has a <main>'); return m[0]; };
+
 test('an informational close: no primary, no apply, no enquiry, no studio action', () => {
   const html = page();
   assert.doesNotMatch(html, /ax-btn-bright/, 'no violet participation action');
   assert.doesNotMatch(html, /href="[^"]*apply/);
-  assert.doesNotMatch(html, /href="\/contact/, '"Ask HQ about investor cohorts" waits for HQ\'s approval');
+  assert.doesNotMatch(mainOf(html), /href="\/contact/, '"Ask HQ about investor cohorts" waits for HQ\'s approval');
   assert.deepEqual(CONTENT.next.actions.map((a) => [a.to, a.kind]), [['/for-investors', 'link'], ['/login', 'link']]);
   assert.match(html, /data-testid="program-action-investors" href="\/for-investors"/);
   assert.match(read('frontend/src/App.jsx'), /<Route path="\/for-investors" element=\{<DoorPage door="investors" \/>\} \/>/);

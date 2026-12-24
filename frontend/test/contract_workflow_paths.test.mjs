@@ -10,7 +10,7 @@ import { join, dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parse } from 'yaml';
 import {
-  SHARED, contractWorkflows, directImports, gaps, globToRegExp, matchedBy, readWorkflow, stripComments, testRunner,
+  SHARED, contractWorkflows, directImports, gaps, matchedBy, pathMatcher, readWorkflow, stripComments, testRunner,
 } from '../../scripts/lib/contractWorkflowPaths.mjs';
 import { REQUIRED } from '../../scripts/lib/requiredChecks.mjs';
 
@@ -45,19 +45,31 @@ test('the shared allow-list is the owner\'s four entry points, each with a reaso
 });
 
 test('GitHub path patterns: * stays in one folder, ** crosses folders, a negation selects nothing', () => {
-  assert.ok(globToRegExp('frontend/test/*d695*').test('frontend/test/add_lightbox_d695.test.mjs'));
-  assert.ok(!globToRegExp('frontend/test/*d695*').test('frontend/test/lightbox_d685.test.mjs'));
-  assert.ok(!globToRegExp('cloudflare-worker/src/*.ts').test('cloudflare-worker/src/services/x.ts'));
-  assert.ok(globToRegExp('cloudflare-worker/src/services/channels/**').test('cloudflare-worker/src/services/channels/a/b.ts'));
-  assert.ok(globToRegExp('cloudflare-worker/**/x.ts').test('cloudflare-worker/x.ts'));
-  assert.ok(globToRegExp('cloudflare-worker/sql/migrations/*channel*').test('cloudflare-worker/sql/migrations/0400_channel_x.sql'));
+  assert.ok(pathMatcher('frontend/test/*d695*').test('frontend/test/add_lightbox_d695.test.mjs'));
+  assert.ok(!pathMatcher('frontend/test/*d695*').test('frontend/test/lightbox_d685.test.mjs'));
+  assert.ok(!pathMatcher('cloudflare-worker/src/*.ts').test('cloudflare-worker/src/services/x.ts'));
+  assert.ok(pathMatcher('cloudflare-worker/src/services/channels/**').test('cloudflare-worker/src/services/channels/a/b.ts'));
+  assert.ok(pathMatcher('cloudflare-worker/**/x.ts').test('cloudflare-worker/x.ts'));
+  assert.ok(pathMatcher('cloudflare-worker/sql/migrations/*channel*').test('cloudflare-worker/sql/migrations/0400_channel_x.sql'));
   assert.ok(!matchedBy(['!cloudflare-worker/src/x.ts'], 'cloudflare-worker/src/x.ts'), 'a negation alone selects nothing');
   assert.ok(!matchedBy(['cloudflare-worker/src/**', '!cloudflare-worker/src/x.ts'], 'cloudflare-worker/src/x.ts'), 'a later negation unselects');
   assert.ok(matchedBy(['cloudflare-worker/src/**', '!cloudflare-worker/src/x.ts'], 'cloudflare-worker/src/y.ts'));
   assert.ok(matchedBy(['!cloudflare-worker/src/x.ts', 'cloudflare-worker/src/**'], 'cloudflare-worker/src/x.ts'), 'a later pattern selects again');
   for (const p of ['frontend/test/[ab].test.mjs', 'frontend/test/a+.test.mjs']) {
-    assert.throws(() => globToRegExp(p), /not modelled/, `${p} is refused, not read as literal text`);
+    assert.throws(() => pathMatcher(p), /not modelled/, `${p} is refused, not read as literal text`);
   }
+});
+
+test('path patterns: every wildcard and its boundary, literal punctuation, and a whole-path match', () => {
+  for (const [glob, file, want] of [
+    ['a/**/b.ts', 'a/b.ts', true], ['a/**/b.ts', 'a/x/y/b.ts', true], ['a/**/b.ts', 'a/xb.ts', false], ['a/**/b.ts', 'ab.ts', false],
+    ['**/b.ts', 'b.ts', true], ['**/b.ts', 'x/b.ts', true], ['**/b.ts', 'xb.ts', false], ['a/**', 'a/', true], ['a/**', 'a', false],
+    ['a*c', 'ac', true], ['a*c', 'abbc', true], ['a*c', 'a/c', false], ['a**c', 'a/b/c', true],
+    ['a?c', 'abc', true], ['a?c', 'ac', false], ['a?c', 'a/c', false],
+    ['a.ts', 'a.ts', true], ['a.ts', 'axts', false], ['a$(b)|c^', 'a$(b)|c^', true], ['a.ts', 'a.tsx', false], ['a.ts', 'xa.ts', false], ['', '', true],
+  ]) assert.equal(pathMatcher(glob).test(file), want, `${glob} on ${file}`);
+  // 40 wildcards over a long near miss: a backtracking matcher would not finish this.
+  assert.equal(pathMatcher(`${'**a'.repeat(40)}b`).test('a'.repeat(4000)), false);
 });
 
 /** A throwaway repository with one contract workflow and one test. */

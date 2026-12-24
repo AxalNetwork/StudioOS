@@ -178,13 +178,15 @@ test('push fails closed on tier/config/copy, checks HQ acknowledgement, bounds t
 
 test('Send now limits calls and fails closed when its throttle is absent or unreadable', async () => {
   const {db,env} = await fixture(); localCopy(db);
-  let calls = 0, value: string | null = null;
-  const branch = {...env,BRANCH_CODE:'aa',RPC_SECRET:secret,HQ:{reportProgramUsage:async () => {calls++;return {ok:true,programs:2};}},RATE_LIMITS:{get:async()=>value,put:async(_k:string,v:string,options:any)=>{assert.equal(options.expirationTtl,300);value=v;}}};
-  assert.equal((await sendProgramUsageNow({...branch,RATE_LIMITS:undefined},now())).status,503);
-  assert.equal((await sendProgramUsageNow({...branch,RATE_LIMITS:{get:async()=>{throw new Error('private');}}},now())).status,503);
+  let calls = 0;
+  const branch = {...env,BRANCH_CODE:'aa',RPC_SECRET:secret,HQ:{reportProgramUsage:async () => {calls++;return {ok:true,programs:2};}}};
+  // D10558: the throttle is the D1 claim. No answer from it refuses, and says nothing of why.
+  const down = await sendProgramUsageNow({...branch,DB:{prepare(){throw new Error('private');}}} as any,now());
+  assert.equal(down.status,503); assert.doesNotMatch(JSON.stringify(down),/private/);
   assert.equal(calls,0);
   assert.equal((await sendProgramUsageNow(branch,now())).status,200); assert.equal(calls,1);
   assert.equal((await sendProgramUsageNow(branch,now())).status,429); assert.equal(calls,1);
+  assert.equal((await sendProgramUsageNow(branch,new Date(now().getTime()+300_000))).status,200); assert.equal(calls,2);
 });
 
 test('HQ read gates Super Admin before storage, scopes uid, preserves partial absence and returns safe unreadable errors', async () => {
@@ -200,7 +202,7 @@ test('HQ read gates Super Admin before storage, scopes uid, preserves partial ab
 
 test('on-demand endpoint accepts only a local branch admin, ignores body figures and records actor', async () => {
   const {db,env} = await fixture(); localCopy(db); let args:any[]=[];
-  const branch={...env,BRANCH_CODE:'aa',RPC_SECRET:secret,RATE_LIMITS:{get:async()=>null,put:async()=>{}},HQ:{reportProgramUsage:async(...a:any[])=>{args=a;return {ok:true,programs:2};}}};
+  const branch={...env,BRANCH_CODE:'aa',RPC_SECRET:secret,HQ:{reportProgramUsage:async(...a:any[])=>{args=a;return {ok:true,programs:2};}}};
   assert.equal((await call(env,2,'/api/licence/mine/programs/report','POST')).status,403);
   assert.equal((await call(branch,3,'/api/licence/mine/programs/report','POST')).status,403);
   assert.equal((await call(branch,null,'/api/licence/mine/programs/report','POST')).status,401);

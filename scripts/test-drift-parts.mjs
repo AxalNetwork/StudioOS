@@ -27,11 +27,11 @@
  * `guard › <command>` for a command that is not node:test, so the queue-stall
  * alert can read which failure a candidate had without its 44,000-line log.
  */
-import { readFileSync, writeFileSync, globSync, appendFileSync, existsSync, rmSync, mkdirSync } from 'node:fs';
+import { readFileSync, writeFileSync, globSync, appendFileSync, existsSync, rmSync, mkdirSync, mkdtempSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { resolve } from 'node:path';
+import { join, resolve } from 'node:path';
 import { planParts, assertExactOnce, newestMainArtifact, runEvidence } from './lib/shardPlan.mjs';
 import { buildGenerated } from './build-generated.mjs';
 import { failureReport, guardReports } from './lib/ciFailures.mjs';
@@ -327,7 +327,12 @@ export function reportHeadSha(env = process.env) {
  * identity as `ci-failure-id` annotations (D7125). A complete passing retry may pass the part. Both
  * executions keep their own result in the same Actions attempt's evidence.
  */
-export function runPart({ commands, env = process.env, root = process.cwd(), sh, log = console.log, error = console.error,
+export function runPart(options) {
+  // The reporters' files sit in a folder only this process can read, under a name no one else can guess or create first.
+  const scratch = mkdtempSync(join(tmpdir(), 'test-drift-part-'));
+  try { return runPartIn(scratch, options); } finally { rmSync(scratch, { recursive: true, force: true }); }
+}
+function runPartIn(scratch, { commands, env = process.env, root = process.cwd(), sh, log = console.log, error = console.error,
   flakyList = () => readFlakyList(root), changedFiles = () => queueChangedFiles(root, env), continueIndependent = false }) {
   const event = env.GITHUB_EVENT_NAME;
   const headSha = reportHeadSha(env);
@@ -373,12 +378,10 @@ export function runPart({ commands, env = process.env, root = process.cwd(), sh,
     const guardOutput = resolve(root, 'guard-results.json');
     if (guards && existsSync(guardOutput)) rmSync(guardOutput);
     const watch = event === 'merge_group' && isNodeTest(cmd);
-    const out = resolve(tmpdir(), `failed-tests-${process.pid}-${i}.jsonl`);
-    if (watch && existsSync(out)) rmSync(out);
-    const evidence = resolve(tmpdir(), `ci-evidence-${process.pid}-${i}.jsonl`);
+    const out = join(scratch, `failed-tests-${i}.jsonl`);
+    const evidence = join(scratch, `ci-evidence-${i}.jsonl`);
     const reporters = watch ? [{ reporter: resolve(root, 'scripts/lib/failedTestsReporter.mjs'), out }] : [];
     if (env.CI_FAILURE_DIR && isNodeTest(cmd)) {
-      if (existsSync(evidence)) rmSync(evidence);
       reporters.push({ reporter: resolve(root, 'scripts/lib/ciFailureReporter.mjs'), out: evidence });
     }
     const run = reporters.length ? withFailureReporters(cmd, reporters) : cmd;

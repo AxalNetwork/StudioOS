@@ -58,10 +58,11 @@ function fixture(t: TestContext, extra: Record<string, unknown> = {}) {
     }
     throw new Error(`unexpected GitHub call ${call.method} ${path}`);
   });
+  // D10447: an operation has one episode, so each further episode here is its own operation.
   const occur = async (eventId: string, episodeId = 'episode-1') => {
     const tasks: Promise<unknown>[] = [];
     enqueueSectionIncident(env, { waitUntil: task => tasks.push(task) },
-      { episodeId, eventId, fingerprint, section, kind: 'occurrence' });
+      { episodeId, eventId, fingerprint: episodeId === 'episode-1' ? fingerprint : `${fingerprint}-${episodeId}`, section, kind: 'occurrence' });
     await Promise.all(tasks);
   };
   const row = (episodeId = 'episode-1') => db.prepare('SELECT * FROM section_incident_outbox WHERE episode_id = ?').get(episodeId) as any;

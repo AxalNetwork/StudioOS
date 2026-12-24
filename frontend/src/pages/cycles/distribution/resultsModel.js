@@ -1,4 +1,4 @@
-/** D4491 (#4491) — Results presentation: missing-value reasons, money, cost per lead, funnel widths and the window label. */
+/** D4491 (#4491) — Results presentation: missing-value reasons, money, cost per lead, the reporting period and its labels. D10825 opens it on this month. */
 export const REVENUE_NOTE = 'Revenue stays on Revenue and traction. Nothing here changes MRR.';
 export const REVENUE_PATH = '/grow/revenue-and-traction';
 export const REVENUE_LINK = 'Open Revenue and traction ›';
@@ -27,19 +27,38 @@ export function costMoney(cents) {
 export function costPerLead(spendCents, leads) {
   return !isCount(spendCents) || !isCount(leads) || leads === 0 ? null : Math.round(spendCents / leads);
 }
-/** Funnel bar width as a percent of the campaign's leads; null when either figure is missing. */
-export function funnelWidth(value, leads) {
-  if (!isCount(value) || !isCount(leads)) return null;
-  return leads === 0 ? 0 : Math.max(0, Math.min(100, (value / leads) * 100));
-}
 /** Source chips: mercury/manual come from spend, attributed means UTM-tagged contacts. */
-export const SOURCE_LABELS = Object.freeze({ mercury: 'Mercury', manual: 'Manual', attributed: 'UTM attribution' });
+export const SOURCE_LABELS = Object.freeze({ mercury: 'Mercury', manual: 'Manual', attributed: 'Contacts · UTM' });
 export const sourceList = (sources) => (Array.isArray(sources) ? sources.filter((s) => Object.hasOwn(SOURCE_LABELS, s)) : []);
-/** The figures' scope: a labelled window, or the lifetime/campaign-window figures when none was given. */
-export function windowLabel(data) {
-  const w = data?.window;
-  if (w?.from && w?.to) return `Window: ${w.from} to ${w.to}. Contacts created in these days; spend in these months.`;
-  return 'No window chosen: lifetime figures. Every tagged contact counts; spend covers each campaign’s own months.';
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const parts = (day) => { const [y, m, d] = day.split('-').map(Number); return { y, m: MONTHS[m - 1], d }; };
+/** D10825: the period the tab opens on, the 1st of this month to today. Days are UTC, as contacts are stored. */
+export const thisMonth = (today) => ({ from: `${today.slice(0, 7)}-01`, to: today });
+export const LIFETIME = Object.freeze({ from: '', to: '' });
+export const isLifetime = (period) => !period?.from || !period?.to;
+/** "1 Dec to 13 Dec 2026"; the first year is written only when it differs. */
+export function periodName(period) {
+  if (isLifetime(period)) return 'Lifetime';
+  const a = parts(period.from); const b = parts(period.to);
+  return `${a.d} ${a.m}${a.y === b.y ? '' : ` ${a.y}`} to ${b.d} ${b.m} ${b.y}`;
+}
+export const periodNote = (period) => (isLifetime(period)
+  ? 'every tagged contact counts; spend covers each campaign’s own months.'
+  : 'contacts created in these days; spend in these months.');
+/** Spend is recorded by whole months, so its column names the months rather than the days. */
+export function spendMonths(period) {
+  if (isLifetime(period)) return 'Lifetime';
+  const a = parts(period.from); const b = parts(period.to);
+  if (period.from.slice(0, 7) === period.to.slice(0, 7)) return `${b.m} ${b.y}`;
+  return `${a.m}${a.y === b.y ? '' : ` ${a.y}`} to ${b.m} ${b.y}`;
+}
+/** A campaign with no UTM tag: its contacts cannot be counted, which is not the same as an unreadable count. */
+export const isUntagged = (row) => !row.utm_campaign && figure(row.leads).value === null;
+/** DS9's funnel row: the campaigns with most leads, then every untagged one with its reason. */
+export function funnelRows(campaigns) {
+  const untagged = campaigns.filter(isUntagged);
+  const counted = campaigns.filter((c) => figure(c.leads).value !== null).sort((a, b) => b.leads - a.leads);
+  return [...counted.slice(0, untagged.length ? 2 : 3), ...untagged];
 }
 /** Local check before reading; the server refuses the same cases with its own sentence. */
 export function windowError(from, to) {

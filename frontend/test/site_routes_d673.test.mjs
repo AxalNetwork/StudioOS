@@ -49,12 +49,13 @@ test('each canvas page is routed to the page built for it', () => {
 });
 
 test('the shell links every page the canvas nav and footer link', async () => {
-  const { NETWORK_LINKS, BUILD_LINKS, DOOR_LINKS } = await import('../src/lib/siteLinks.js');
+  const { NETWORK_LINKS, PRODUCT_LINKS, FIRM_LINKS, DOOR_LINKS } = await import('../src/lib/siteLinks.js');
   const paths = (list) => list.map((l) => l.to);
   assert.deepEqual(paths(DOOR_LINKS), ['/for-founders', '/for-investors', '/for-service-partners', '/for-advisors']);
   assert.deepEqual(paths(NETWORK_LINKS), ['/resources', '/articles', '/directory', '/events', '/circles', '/jobs']);
-  // D4297 (#4297): the Influencer program's page joins Build With Us (D4289 P8 asks for it in siteLinks).
-  assert.deepEqual(paths(BUILD_LINKS), ['/about', '/spinout-lab', '/intelligence', '/methodology', '/administrators', '/influencers']);
+  // D7005 (#7005, board HP-06): Build With Us became Product and Firm; every page it linked is still linked.
+  assert.deepEqual(paths(PRODUCT_LINKS), ['/platform', '/pricing', '/spinout-lab', '/intelligence', '/methodology', '/demo']);
+  assert.deepEqual(paths(FIRM_LINKS), ['/about', '/team', '/contact', '/administrators', '/influencers', '/newsletter', '/help']);
 });
 
 test('each new public path is reachable logged-out, previewable and in the sitemap', () => {

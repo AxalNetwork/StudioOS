@@ -10,6 +10,8 @@ The founder's Capital relationships tool at `/raise/capital-relationships` (D118
 | `CapRelOverview.jsx` | D1192 (CRL1, CRL13): Overview's blocks and the moved notice. D5081 part 2: the blocks are the page (no generic layer under them), and first use is the start card and its set-up actions. |
 | `capRelHomeRead.js` | D5081 part 2 (#5081): Overview's two reads, the prospects (`useProspects`) and the commitments, and `useCapRelHome`, which CycleRoute holds for the header's action and Overview. |
 | `CapRelMatch.jsx` | D1193 (CRL7): Match, D1190's match read: each fund's Fit and why, warm paths from your own network, verified investors as a count only, and Add to pipeline with the fund filled in. |
+| `CapRelShortlist.jsx` | D10481 part 2 (#10481, RKS-01 to RKS-15): Match's shortlist review sheet and the ranked shortlist. |
+| `capRelShortlist.js` | D10481 part 2: pure rules for the ticks (kept while the tab is open, up to 25, never saved), the scope, and the words of the count. |
 | `CapRelOutreach.jsx` | D1193 (CRL8): follow-ups (Done, Snooze, Draft a message), Eadwyn's drafts for the founder to send from their own email, materials sent per investor, and updates through Grow's share sheet. |
 | `CapRelCommitments.jsx` | D1193 (CRL9, CRL10): committed against the target with what is not counted, every commitment with its status and source, closes, Mercury's matched credits, pro-rata, and the Round settings and New close dialogs. |
 | `CapRelActivity.jsx` | D1193 (CRL12): every logged change across investors, the round and its closes, with who, when and its source; Export saves the rows on screen. |

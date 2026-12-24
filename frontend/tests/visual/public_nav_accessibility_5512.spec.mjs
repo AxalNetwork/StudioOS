@@ -67,23 +67,26 @@ test('Enter, Tab, Escape restores the trigger and the next Tab follows document 
   await expect(trigger).toHaveCSS('outline-style', 'solid');
   await expect(trigger).toHaveCSS('outline-width', '2px');
   await page.getByRole('navigation', { name: 'Main', exact: true }).screenshot({ path: testInfo.outputPath('network-restored-focus.png') });
+  // D7005: Pricing follows Network in the bar, then Sign in.
   await page.keyboard.press('Tab');
-  await expect(page.locator('.ax-nav-actions .ax-lp')).toBeFocused();
+  await expect(page.locator('.ax-navlinks a[href="/pricing"]')).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(page.locator('.ax-nav-actions .ax-signin')).toBeFocused();
 });
 
 test('pointer dismissal and Escape outside the disclosure preserve the outside focus', async ({ page, request }) => {
   await visit(page, request);
   const trigger = network(page);
-  const lp = page.locator('.ax-nav-actions .ax-lp');
+  const signIn = page.locator('.ax-nav-actions .ax-signin');
   await trigger.click();
   await expect(trigger).toHaveAttribute('aria-expanded', 'true');
   await page.locator('#ax-hero-h').click();
   await expect(trigger).toHaveAttribute('aria-expanded', 'false');
   await trigger.click();
-  await lp.focus();
+  await signIn.focus();
   await page.keyboard.press('Escape');
   await expect(trigger).toHaveAttribute('aria-expanded', 'false');
-  await expect(lp).toBeFocused();
+  await expect(signIn).toBeFocused();
 });
 
 test('menu links retain native Enter activation and close on route change', async ({ page, request }) => {

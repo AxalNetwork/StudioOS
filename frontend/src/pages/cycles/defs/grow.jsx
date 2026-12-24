@@ -13,6 +13,7 @@ import GrowFromMercury from '../GrowFromMercury';
 import GrowFromBeehiiv from '../GrowFromBeehiiv.jsx';
 import GrowFromTiktok from '../GrowFromTiktok';
 import GrowFromFacebook from '../GrowFromFacebook';
+import GrowFromX from '../GrowFromX';
 import { DurableFromGoogle, RevenueFromGoogle } from '../GrowFromGoogle';
 import FromNotion from '../FromNotion';
 import { ImprovementPosthog, RevenuePosthog } from '../GrowPosthog';
@@ -28,7 +29,6 @@ import { lazyStep } from '../lazyStep.jsx';
 import { growModuleTitle } from '../growOverviewModel';
 
 // D4574 (#4574, H5): Grow's steps, each behind its own lazy boundary.
-const CalendarWeek = lazyStep(() => import('../distribution/CalendarTab.jsx'), 'CalendarWeek');
 const UpdatesHistory = lazyStep(() => import('../UpdatesHistory'));
 const GrowOverview = lazyStep(() => import('../GrowOverview'));
 
@@ -38,6 +38,8 @@ const fromMercury = (slug, data, ctx) => <GrowFromMercury slug={slug} part={data
 const fromTiktok = (slug, data, ctx) => <GrowFromTiktok slug={slug} part={data?.parts?.from_tiktok} projectId={ctx.projectId} reload={ctx.reload} />;
 // D5862 (#5862): the venture's linked Facebook Page, after From TikTok; `loading` until the module read arrives.
 const fromFacebook = (slug, data, ctx) => <GrowFromFacebook slug={slug} part={data?.parts?.from_facebook} loading={!data} projectId={ctx.projectId} reload={ctx.reload} />;
+// D8817 (#8817): the founder's own X, after From Facebook, anchored at #from-x; `loading` until the module read arrives.
+const fromX = (slug, data, ctx) => <GrowFromX slug={slug} part={data?.parts?.from_x} loading={!data} projectId={ctx.projectId} reload={ctx.reload} />;
 
 /**
  * Grow's read (#1488, D664) carries its own shapes, so it has an adapter
@@ -126,16 +128,7 @@ const grow = {
       {/* D1095 (#2960): Calendar events tagged #board or #filing, each an obligation proposal. */}
       <DurableFromGoogle projectId={ctx.projectId} canDecide={ctx.canWrite===true} />
     </>),
-    // The replies customer and partner asks brought in, beside the rows.
-    distribution: (data, ctx) => (<>
-      {/* D1090 (#2955): planned pieces, typed here or from Notion; a plan, never what was sent. */}
-      <CalendarWeek projectId={ctx.projectId} />
-      {fromMercury('distribution', data, ctx)}
-      <GrowFromBeehiiv slug="distribution" part={data?.parts?.from_beehiiv} projectId={ctx.projectId} reload={ctx.reload} channels={(data?.records?.rows || []).map(row=>({uid:row.id,name:row.cells?.channel}))}/>
-      {fromTiktok('distribution', data, ctx)}
-      {fromFacebook('distribution', data, ctx)}
-      <FromNotion section="grow" projectId={ctx.projectId} module="distribution" />
-    </>),
+    // D6106 (#6106): Distribution has no parts here: its tabs draw them (`distribution/README.md`).
     // D1090 (#2955): a feedback database in Notion, as product feedback.
     // D6098 (#6098): Rename or merge a theme sits on the Feedback tab's selected theme heading (`FeedbackTab`,
     // GR-43 to GR-50, D6099-p3), not in a part of its own here.
@@ -161,6 +154,8 @@ const grow = {
       {fromTiktok('revenue-and-traction', data, ctx)}
       {/* D5862: Audience, not revenue, from the venture's Facebook Page. */}
       {fromFacebook('revenue-and-traction', data, ctx)}
+      {/* D8817: From X · audience, never revenue. */}
+      {fromX('revenue-and-traction', data, ctx)}
       <RevenueFromGoogle projectId={ctx.projectId} />
       {/* D1608 (#3731): PostHog's metrics and product retention, apart from revenue retention. */}
       <RevenuePosthog projectId={ctx.projectId} />

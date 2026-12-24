@@ -10,6 +10,7 @@ import React, { act } from 'react';
 import { readFileSync } from 'node:fs';
 import ReportAndMonitoring from '../src/pages/research/study/sections/ReportAndMonitoring.jsx';
 import { researchStudyReportsApi } from '../src/lib/api/researchStudyReports.js';
+import { researchStudyReviewsApi } from '../src/lib/api/researchStudyReviews.js';
 import { researchStudyStatusApi } from '../src/lib/api/researchStudyStatus.js';
 import { researchStudyRefsApi } from '../src/lib/api/researchStudyRefs.js';
 import {
@@ -81,7 +82,7 @@ test('the twelve parts keep the Worker’s order and read each state as the Work
     ['sizing', 'not_recorded', 'No sizing version referenced', null, 0],
     ['alternatives', 'recorded', null, 2, 0],
     ['customer_evidence', 'recorded', null, 1, 3],
-    ['entry_plan', 'withheld', 'you can no longer read the linked venture', null, 0],
+    ['entry_plan', 'withheld', 'you cannot read this part of the linked venture', null, 0],
     ['brief', 'recorded', null, null, 0],
     ['completeness', 'recorded', null, null, 0],
     ['needs_review', 'recorded', null, 1, 0],
@@ -136,6 +137,9 @@ async function mount(t, over = {}, props = {}) {
   t.mock.method(researchStudyStatusApi, 'reviewHistory', async () => { calls.history += 1; return over.history ? over.history(calls.history) : { reviews: [], total: 0, limit: 20, offset: 0 }; });
   t.mock.method(researchStudyStatusApi, 'acknowledge', async (uid, ref, note) => { calls.ack.push([uid, ref, note]); return over.ack ? over.ack() : { review: { uid: 'rv1' } }; });
   t.mock.method(researchStudyRefsApi, 'remove', async (uid, ref) => { calls.remove.push([uid, ref]); return over.remove ? over.remove() : { removed: true }; });
+  // The reviewers of a version have their own suite (study_reviewers_7735): here nobody is named.
+  t.mock.method(researchStudyReviewsApi, 'reviewers', async (uid, n) => ({ version: n, limit: 20, shares: [], reviews: [] }));
+  t.mock.method(researchStudyReviewsApi, 'candidates', async (uid, n) => ({ version: n, candidates: [] }));
   fn('versions', async (uid) => { calls.versions += 1; assert.equal(uid, 'study-one'); return over.versions ? over.versions(calls.versions) : VERSIONS; });
   fn('live', async () => { calls.live += 1; return over.live ? over.live(calls.live) : { version: null, parts: PARTS }; });
   fn('version', async (uid, n) => { calls.version.push(n); return over.version ? over.version(n, calls.version.length) : versionRead(n); });
@@ -168,7 +172,7 @@ test('on screen: the live assembly, the versions with number, date and author, a
   assert.match(m.text('report-version-1'), /1.*2 Nov 2026/);
   assert.equal(m.text('report-take'), 'Take version 3');
   assert.match(m.text('report-part-decision'), /Not recorded/);
-  assert.match(m.text('report-part-entry_plan'), /Withheld: you can no longer read the linked venture/);
+  assert.match(m.text('report-part-entry_plan'), /Withheld: you cannot read this part of the linked venture/);
   assert.match(m.text('report-part-customer_evidence'), /1 item · 3 withheld/);
   // The live assembly exports the newest version; only a numbered version downloads.
   assert.equal(m.text('report-export').startsWith('Export version 2'), true);
@@ -749,9 +753,9 @@ test('one version, both files: the card, the filenames and the version agree', a
   await m.press('report-download-csv');
   const n = /^Export version (\d+)/.exec(m.text('report-export'))[1];
   assert.equal(n, '1');
-  assert.match(m.text('report-download-saved-md'), new RegExp(`-v${n}\\.md$`));
-  assert.match(m.text('report-download-saved-csv'), new RegExp(`-v${n}-evidence\\.csv$`));
-  assert.match(m.text('report-eyebrow'), new RegExp(`Version ${n} · frozen`));
+  assert.ok(m.text('report-download-saved-md').endsWith(`-v${n}.md`), m.text('report-download-saved-md'));
+  assert.ok(m.text('report-download-saved-csv').endsWith(`-v${n}-evidence.csv`), m.text('report-download-saved-csv'));
+  assert.ok(m.text('report-eyebrow').includes(`Version ${n} · frozen`), m.text('report-eyebrow'));
 });
 
 test('Retry after a failure repeats the same file type on the same version, whatever the other file did', async (t) => {

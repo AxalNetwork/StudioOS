@@ -20,6 +20,7 @@ import { Unreadable } from '../../../ui';
 import { BELOW_MD_QUERY, usePhoneWidth } from '../../../ui/phone/usePhoneWidth';
 import { LicenceActionUnavailable } from './LicenceLifecycleSheets';
 import { OpenExclusivityReviewSheet, TerritoryRegionPicker } from './ExclusivitySheets';
+import { ChosenRegions } from './RegionChangeSheets';
 
 const input = 'mt-1 w-full rounded-md border border-gray-300 px-2 py-1.5 text-sm dark:border-gray-700 dark:bg-gray-900';
 const btn = 'rounded-md border border-gray-300 px-3 py-1.5 text-sm hover:bg-gray-50 disabled:opacity-50 dark:border-gray-700 dark:hover:bg-gray-800';
@@ -45,6 +46,8 @@ function formFrom(x, currency) {
   };
 }
 
+const codesOf = (text) => text.split(',').map((code) => code.trim()).filter(Boolean);
+
 function Editor({ api, view, onDone, setNotice }) {
   const [form, setForm] = useState(() => formFrom(view.exclusivity, view.operating.currency));
   const [errors, setErrors] = useState({});
@@ -52,7 +55,7 @@ function Editor({ api, view, onDone, setNotice }) {
   const [picking, setPicking] = useState(false);
   const [added, setAdded] = useState(null);
   const pickerOpener = useRef(null);
-  const selectedRegions = form.regions.split(',').map((code) => code.trim()).filter(Boolean);
+  const selectedRegions = codesOf(form.regions);
   const choose = (ids) => setForm((old) => ({ ...old, regions: ids.join(', ') }));
   const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.type === 'checkbox' ? e.target.checked : e.target.value }));
   const setT = (i, k) => (e) => setForm((f) => ({ ...f, targets: f.targets.map((t, j) => (j === i ? { ...t, [k]: e.target.value } : t)) }));
@@ -89,7 +92,8 @@ function Editor({ api, view, onDone, setNotice }) {
         <button ref={pickerOpener} type="button" className={`${btn} min-h-11`} onClick={() => setPicking(true)} disabled={busy}>Choose regions…</button>
         {errors.regions && <span className="text-[11px] text-red-600" role="alert">{errors.regions}</span>}
         {added && <p role="status" className="text-xs text-gray-600 dark:text-gray-400">{added.name} · {added.id} was recorded and selected. Save the exclusivity to use it.</p>}
-        {picking && <TerritoryRegionPicker api={api} selected={selectedRegions} opener={pickerOpener} onClose={() => setPicking(false)} onApply={(ids, region) => {
+        {picking && <TerritoryRegionPicker api={api} selected={selectedRegions} held={view.exclusivity?.territory?.regions || []} opener={pickerOpener} onClose={() => setPicking(false)}
+          onRetired={(id) => { setForm((old) => ({ ...old, regions: codesOf(old.regions).filter((code) => code !== id).join(', ') })); setAdded((old) => (old?.id === id ? null : old)); }} onApply={(ids, region) => {
           choose(ids);
           if (region) setAdded(region);
           setErrors((old) => ({ ...old, regions: null }));
@@ -302,6 +306,8 @@ export function Exclusivity({ licence, api = licenceExclusivityApi }) {
       {view.schedule?.reason && <p className="mt-2 text-[12px] text-amber-800 dark:text-amber-300" role="status">{view.schedule.reason}</p>}
       {view.agreement?.state === 'mismatch' && <p className="mt-2 rounded-md border border-amber-200 bg-amber-50 p-2 text-[12px] text-amber-900 dark:border-amber-900 dark:bg-amber-950/30 dark:text-amber-200" role="status" data-testid="exclusivity-agreement-mismatch">{view.agreement.reason}</p>}
 
+      {/* D10092 part 2 (RGE08): a phone reads who recorded each region the exclusivity names; it changes nothing. */}
+      {phone && x?.territory.regions.length > 0 && <ChosenRegions codes={x.territory.regions} regions={view.regions} />}
       <div className="mt-4" data-testid="exclusivity-commitments">
         <div className="flex flex-wrap justify-between gap-2"><p className={EYE}>Development commitments</p>{canOpen && !phone && <LicenceActionUnavailable>Check commitments with Eadwyn</LicenceActionUnavailable>}</div>
         {view.progress.length ? (

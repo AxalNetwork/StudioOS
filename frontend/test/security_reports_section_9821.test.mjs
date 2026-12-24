@@ -242,7 +242,8 @@ test('HC17 A: the proposal sits at the top of the list with Accept, Edit and Dis
   const html = view(sectionFromRead(MINE), { followUp: proposal });
   assert.match(html, /aria-label="Proposal from Eadwyn: Your report on \[Sample page: Invite link\] has been Received since 27 Nov 2026/);
   assert.ok(html.indexOf('data-testid="sr-fup"') < html.indexOf('<table'), 'above the rows');
-  assert.deepEqual([...html.matchAll(/data-testid="sr-fup"[^]*?<\/section>/g)][0][0].match(/<button[^>]*>([^<]+)<\/button>/g).map((b) => b.replace(/<[^>]+>/g, '')),
+  const card = [...html.matchAll(/data-testid="sr-fup"[^]*?<\/section>/g)][0][0];
+  assert.deepEqual([...card.matchAll(/<button[^>]*>([^<]+)<\/button>/g)].map((m) => m[1]),
     ['Accept', 'Edit', 'Discard']);
   assert.match(html, /no model run · Eadwyn sends nothing/);
   assert.match(html, /It does not copy what you wrote\./);

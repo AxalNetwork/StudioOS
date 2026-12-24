@@ -27,7 +27,7 @@ import { resetPlansRead } from '../src/lib/planPrices.js';
 import {
   REGISTER_TO_APPLY, applyBody, commonDuration, disclosureFor, disclosureOf, emptyForm, rateRange, standing, stepError, tierRows,
 } from '../src/pages/influencer/influencerPublicModel.js';
-import { BUILD_LINKS } from '../src/lib/siteLinks.js';
+import { FIRM_LINKS } from '../src/lib/siteLinks.js';
 import { ogEntryFor } from '../src/lib/ogRegistry.js';
 
 const h = React.createElement;
@@ -174,7 +174,7 @@ test('no price, rate or bonus amount is typed in the public influencer pages', (
 
 test('/influencers is a public route, in the footer\'s links and the link-preview registry', () => {
   assert.match(read('routes/influencerProgram.jsx'), /<Route path="\/influencers" element=\{<InfluencersPage \/>\} \/>/);
-  assert.ok(BUILD_LINKS.some((l) => l.to === '/influencers'));
+  assert.ok(FIRM_LINKS.some((l) => l.to === '/influencers'));
   assert.equal(ogEntryFor('/influencers')?.title, 'Influencers');
   assert.equal(REGISTER_TO_APPLY, '/register?program=influencer&next=%2Finfluencers%3Fapply%3D1');
   assert.match(read('pages/ReferralsPage.jsx'), /<InfluencerCard \/>/);

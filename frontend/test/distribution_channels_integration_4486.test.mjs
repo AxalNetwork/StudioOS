@@ -42,7 +42,8 @@ async function mountedChannels(Component) {
     await m.flush(); assert.match(m.text(), /Mounted channel/); assert.match(m.text(), /Needs LinkedIn’s approval/);
     assert.doesNotMatch(m.text(), /Coming in this module soon/);
     assert.ok(calls.some((p) => p.includes('/grow/channels?project=7')));
-    assert.equal(calls.some((p) => /\/cycles\/grow\/modules\/distribution(?:\?|$)/.test(p)), false);
+    // D6106 (#6106): Channels holds From Mercury, Facebook, TikTok and the chart now, so it reads the module, once.
+    assert.equal(calls.filter((p) => /\/cycles\/grow\/modules\/distribution(?:\?|$)/.test(p)).length, 1);
     assert.equal(m.nodes().filter((n) => m.props(n)?.['data-testid'] === 'distribution-ask').length, 1);
   } finally { if (m) await m.unmount(); globalThis.fetch = before; __resetEadwynPanelForTest(); }
 }
@@ -53,7 +54,7 @@ test('Channels mounts inside the real cycle shell with its project read and one 
 test('the mount supplies the existing name Ask and refresh callbacks; Overview suppresses the legacy table', () => {
   const src = readFileSync(new URL('../src/pages/cycles/CycleRoute.jsx', import.meta.url), 'utf8');
   const verify = (text) => {
-    assert.match(text, /<ChannelsTab projectId=\{projectId\} refresh=\{reload\} onChanged=\{\(\) => setReload\(\(n\) => n \+ 1\)\} fillFor=\{fillFor\} \/>/);
+    assert.match(text, /<ChannelsTab projectId=\{projectId\} refresh=\{reload\} onChanged=\{\(\) => setReload\(\(n\) => n \+ 1\)\} fillFor=\{fillFor\} sources=\{\{ \.\.\.partsRead, reload: reloadPart \}\} \/>/);
     assert.match(text, /showRecords=\{!distribution\}/);
   };
   verify(src);

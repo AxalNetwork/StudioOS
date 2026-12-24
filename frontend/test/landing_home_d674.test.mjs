@@ -94,10 +94,11 @@ test('the nav and the footer draw the same lists', () => {
     assert.ok(nav.includes(`href="${l.to}"`), `the nav links ${l.to}`);
     assert.ok(foot.includes(`href="${l.to}"`), `the footer links ${l.to}`);
   }
-  for (const l of [...links.NETWORK_LINKS, ...links.BUILD_LINKS]) {
+  for (const l of [...links.NETWORK_LINKS, ...links.PRODUCT_LINKS, ...links.FIRM_LINKS]) {
     assert.ok(foot.includes(`href="${l.to}"`), `the footer links ${l.to}`);
   }
-  assert.ok(nav.includes(`href="${links.SITE_ACTIONS.lpLogin}"`), 'LP login goes to the LP workspace door');
+  // D7005 (#7005): the bar's sign-in is for everyone; the LP door is in the phone menu (public_header_footer_7005).
+  assert.ok(nav.includes(`href="${links.SITE_ACTIONS.signIn}"`), 'Sign in goes to the sign-in page');
   assert.ok(nav.includes(`href="${links.SITE_ACTIONS.apply}"`), 'Apply goes to registration');
   assert.match(foot, /Cookie preferences<\/button>/, 'cookie preferences opens the consent dialog, it is not a page');
 });

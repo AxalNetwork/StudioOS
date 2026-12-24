@@ -429,6 +429,8 @@ export function Detail({ uid, held, onChanged, onOpenLicence, tab = DEFAULT_TAB,
         {/* D4819: the canvas's Terms section: read-only by default, amended in a reviewed session. */}
         {step === 4 && <TermsWorkspace licence={d} onSaved={refresh} onOpenTab={(key) => onTab?.(key)} />}
         {/* D5017 — the country-pricing recommendation, under the core terms it can change. */}
+        {/* D10092 part 2 (RGE08): a phone has no Territory tab, so Terms carries the exclusivity, read-only, with who recorded each region. */}
+        {step === 4 && phone && <Exclusivity licence={d} />}
         {step === 4 && <CountryPricing licence={d} onSaved={refresh} />}
         {step === 4 && <Link className="inline-flex min-h-[44px] items-center rounded-md border border-gray-300 px-3 py-2 text-sm dark:border-gray-700" to={`/admin/licences/${encodeURIComponent(d.uid)}/packages/offers`}>Review Axal VC package offers</Link>}
         {step === 5 && <ContractStep licence={d} onSaved={refresh} />}

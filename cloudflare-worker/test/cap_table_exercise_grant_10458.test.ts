@@ -41,7 +41,7 @@ const USERS: Array<[number, string, number | null, string]> = [
   [1, 'admin', null, 'studio'], [2, 'partner', null, 'studio'], [3, 'investor', null, 'studio'], [4, 'founder', 40, 'studio'],
   [5, 'founder', 50, 'studio'], [6, 'advisor', null, 'studio'], [7, 'founder', 70, 'free'], [8, 'founder', 80, 'studio'], [9, 'founder', 90, 'studio'],
 ];
-const ADMIN = 1, PARTNER = 2, INVESTOR = 3, OWNER = 4, COFOUNDER = 5, ADVISOR = 6, FREE = 7, MEMBER_OWNER = 8, OTHER = 9;
+const INVESTOR = 3, OWNER = 4, COFOUNDER = 5, ADVISOR = 6, FREE = 7, MEMBER_OWNER = 8, OTHER = 9;
 
 function built(): DatabaseSync {
   const db = new DatabaseSync(':memory:', { enableDoubleQuotedStringLiterals: true });
@@ -84,9 +84,6 @@ async function call(f: any, id: number, path: string, method = 'GET', body?: unk
   try { json = JSON.parse(text); } catch { json = null; }
   return { status: res.status, body: json, text };
 }
-const one = (f: any, sql: string, ...args: any[]) => f.db.prepare(sql).get(...args) as any;
-const audits = (f: any, action: string, uid?: string) =>
-  one(f, `SELECT COUNT(*) AS n FROM activity_logs WHERE action = ?${uid ? ' AND entity_id = ?' : ''}`, ...(uid ? [action, uid] : [action])).n;
 
 async function classes(f: any) {
   const common = (await call(f, OWNER, '/record/10/classes', 'POST', { name: 'Common', kind: 'common' })).body.class;

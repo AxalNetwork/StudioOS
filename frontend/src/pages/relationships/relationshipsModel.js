@@ -29,6 +29,8 @@ export { NOT_RECORDED };
 
 export const SHARE_TITLE = 'Let my team see who I know';
 export const SHARE_LINE = 'One switch per team. Nothing is shared until you turn it on.';
+/** D10408 (the owner's answer B): said before the switch, because a venture's agents read the same rows its team does. */
+export const SHARE_AGENTS = 'A venture team includes its AI agents. They see the same details as your teammates.';
 export const TEAM_SEES = Object.freeze([
   'That you know someone',
   'Their name, company and title',
@@ -47,10 +49,13 @@ export const STOP_LINE = 'They stop seeing who you know on their next read. Requ
 export const STOP_AGAIN = 'You can turn it back on at any time.';
 export const KEEP_SHARING = 'Keep sharing';
 export const STOP_SHARING = 'Stop sharing';
-/** "Off · the default", "On", or "Turned off just now". */
+/** D10408: a share made before the card named the agents covers people only. */
+export const ON_PEOPLE_ONLY = 'On for your teammates, not for AI agents. Turn it off and on again to include them.';
+/** "Off", "On", "Turned off just now", or that a venture's share does not cover its agents yet. */
 export function shareState(team, justOff = false) {
   if (justOff) return 'Turned off just now';
-  return team?.shared ? 'On' : 'Off';
+  if (!team?.shared) return 'Off';
+  return team.kind === 'venture' && team.agents === false ? ON_PEOPLE_ONLY : 'On';
 }
 
 /** "3 members · your venture" style: the team's label and kind, never who is on it. */

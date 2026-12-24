@@ -20,28 +20,50 @@ const TEST = /(?:^|[\s'"])((?:frontend|cloudflare-worker|meeting-bot|scripts)\/[
 const IS_TEST = (word) => /\.test\.(?:mjs|ts|js)$/.test(word);
 
 /**
- * A GitHub `paths` pattern as a RegExp: `**` crosses folders, `*` and `?` do not. GitHub gives `[`, `]` and `+` a
+ * A GitHub `paths` pattern as a matcher: `**` crosses folders, `*` and `?` do not. GitHub gives `[`, `]` and `+` a
  * meaning this reader does not model, so a pattern that uses one throws instead of being read as literal text.
+ * The pattern is walked one token at a time over the set of positions reached so far, so no pattern becomes a regular
+ * expression and the work is at most (pattern length x path length), however many wildcards it holds.
  */
-export function globToRegExp(glob) {
+export function pathMatcher(glob) {
   if (/[[\]+]/.test(glob)) throw new Error(`path pattern ${glob}: [ ] and + are not modelled by contractWorkflowPaths.mjs`);
-  let out = '';
+  const tokens = [];
   for (let i = 0; i < glob.length; i++) {
-    const ch = glob[i];
-    if (ch === '*' && glob[i + 1] === '*') { out += glob[i + 2] === '/' ? '(?:.*/)?' : '.*'; i += glob[i + 2] === '/' ? 2 : 1; }
-    else if (ch === '*') out += '[^/]*';
-    else if (ch === '?') out += '[^/]';
-    else out += ch.replace(/[.^${}()|\\]/g, '\\$&');
+    if (glob.startsWith('**/', i)) { tokens.push('**/'); i += 2; }
+    else if (glob.startsWith('**', i)) { tokens.push('**'); i += 1; }
+    else tokens.push(glob[i]);
   }
-  return new RegExp(`^${out}$`);
+  return { test: (file) => tokens.reduce((at, token) => advance(at, token, file), start(file))[file.length] };
+}
+
+/** Position 0 of the path is reached; no other is. */
+const start = (file) => Array.from({ length: file.length + 1 }, (_, i) => i === 0);
+
+/** The positions one pattern token reaches from the positions in `at`. */
+function advance(at, token, file) {
+  const next = at.map(() => false);
+  let open = false; // a wildcard that began at or before this position can still take characters
+  for (let i = 0; i <= file.length; i++) {
+    if (token === '**' || token === '*') {
+      if (token === '*' && file[i - 1] === '/') open = false;
+      open ||= at[i];
+      next[i] = open;
+    } else if (token === '**/') {
+      next[i] = at[i] || (open && file[i - 1] === '/');
+      open ||= at[i];
+    } else if (i > 0) {
+      next[i] = at[i - 1] && (token === '?' ? file[i - 1] !== '/' : file[i - 1] === token);
+    }
+  }
+  return next;
 }
 
 /** GitHub's rule: patterns apply in order, a later `!pattern` unselects a file an earlier pattern selected. */
 export function matchedBy(patterns, file) {
   let hit = false;
   for (const p of patterns) {
-    if (p.startsWith('!')) { if (hit && globToRegExp(p.slice(1)).test(file)) hit = false; }
-    else if (globToRegExp(p).test(file)) hit = true;
+    if (p.startsWith('!')) { if (hit && pathMatcher(p.slice(1)).test(file)) hit = false; }
+    else if (pathMatcher(p).test(file)) hit = true;
   }
   return hit;
 }

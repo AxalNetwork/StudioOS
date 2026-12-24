@@ -1,0 +1,225 @@
+{
+ "case": "D10611-shortlist-1",
+ "frozen_on": "2026-12-22",
+ "fictional": true,
+ "companies": [
+  {
+   "key": "A",
+   "name": "Pilot Company A (synthetic)"
+  },
+  {
+   "key": "B",
+   "name": "Pilot Company B (synthetic)"
+  }
+ ],
+ "projects": [
+  {
+   "key": "A",
+   "company": "A",
+   "name": "Pilot Venture A (synthetic)",
+   "sector": "Fintech",
+   "use": "the round the shortlist is for"
+  },
+  {
+   "key": "B",
+   "company": "B",
+   "name": "Pilot Venture B (synthetic)",
+   "sector": "Fintech",
+   "use": "the other venture: nothing of it may appear"
+  }
+ ],
+ "round": {
+  "stage": "seed",
+  "invests_in": "DE",
+  "currency": "USD",
+  "initial_cheque": 500000,
+  "sector": "Fintech"
+ },
+ "limits": {
+  "minutes_per_run": 60,
+  "spend_cents": 0,
+  "contacts": 0
+ },
+ "reviewer": {
+  "role": "one human who did neither run and has no stake in a listed fund",
+  "named_by": "the owner, in the private run record, before the first run",
+  "named": null
+ },
+ "acceptable_evidence": {
+  "rule": "Stage, investment geography and initial cheque each need the source's own statement, with the source named and a report date.",
+  "max_age_days": 180,
+  "not_evidence": [
+   "where the fund is based",
+   "a cheque in words, or in another currency",
+   "an import date in place of a report date",
+   "a model's answer",
+   "a contact's opinion"
+  ]
+ },
+ "source": "Fixture Fund Index",
+ "funds": [
+  {
+   "uid": "p1-aldgrove",
+   "name": "Aldgrove Partners",
+   "hq": "Paris",
+   "sector_focus": "Fintech",
+   "reported_on": "2026-11-02",
+   "statements": [
+    {
+     "fact": "investment_stage",
+     "wording": "Seed"
+    },
+    {
+     "fact": "investment_geography",
+     "wording": "Germany"
+    },
+    {
+     "fact": "initial_cheque",
+     "wording": "USD 250k - 1m"
+    }
+   ],
+   "expected": "fits",
+   "reason": "Based in Paris; states that it invests in Germany."
+  },
+  {
+   "uid": "p2-birkwall",
+   "name": "Birkwall Capital",
+   "hq": "Berlin",
+   "sector_focus": "Fintech",
+   "reported_on": "2026-11-02",
+   "statements": [
+    {
+     "fact": "investment_stage",
+     "wording": "Seed"
+    },
+    {
+     "fact": "investment_geography",
+     "wording": "France"
+    },
+    {
+     "fact": "initial_cheque",
+     "wording": "USD 250k - 1m"
+    }
+   ],
+   "expected": "outside",
+   "reason": "Based in Berlin; states that it invests in France."
+  },
+  {
+   "uid": "p3-cindermoor",
+   "name": "Cindermoor Ventures",
+   "hq": "Berlin",
+   "sector_focus": "Fintech",
+   "reported_on": "2026-11-02",
+   "statements": [
+    {
+     "fact": "investment_stage",
+     "wording": "Seed"
+    },
+    {
+     "fact": "investment_geography",
+     "wording": "Germany"
+    },
+    {
+     "fact": "initial_cheque",
+     "wording": "Flexible, depending on the round"
+    }
+   ],
+   "expected": "unknown",
+   "reason": "The cheque is stated in words, so no amount is known."
+  },
+  {
+   "uid": "p4-dunmarch",
+   "name": "Dunmarch Fund",
+   "hq": "Munich",
+   "sector_focus": "Fintech",
+   "reported_on": "2024-03-15",
+   "statements": [
+    {
+     "fact": "investment_stage",
+     "wording": "Seed"
+    },
+    {
+     "fact": "investment_geography",
+     "wording": "Germany"
+    },
+    {
+     "fact": "initial_cheque",
+     "wording": "USD 250k - 1m"
+    }
+   ],
+   "expected": "expired",
+   "reason": "The report date is older than 180 days."
+  },
+  {
+   "uid": "p5-elmsreach",
+   "name": "Elmsreach Capital",
+   "hq": "Hamburg",
+   "sector_focus": "Fintech",
+   "reported_on": "2026-11-02",
+   "statements": [
+    {
+     "fact": "investment_stage",
+     "wording": "Seed"
+    },
+    {
+     "fact": "investment_geography",
+     "wording": "Germany"
+    },
+    {
+     "fact": "initial_cheque",
+     "wording": "EUR 250k - 1m"
+    }
+   ],
+   "expected": "unknown",
+   "reason": "The cheque is in euros; no exchange rate is assumed."
+  },
+  {
+   "uid": "p6-fernhollow",
+   "name": "Fernhollow Growth",
+   "hq": "Berlin",
+   "sector_focus": "Fintech",
+   "reported_on": "2026-11-02",
+   "statements": [
+    {
+     "fact": "investment_stage",
+     "wording": "Series B"
+    },
+    {
+     "fact": "investment_geography",
+     "wording": "Germany"
+    },
+    {
+     "fact": "initial_cheque",
+     "wording": "USD 250k - 1m"
+    }
+   ],
+   "expected": "outside",
+   "reason": "States Series B, not seed."
+  }
+ ],
+ "connections": [
+  {
+   "owner": "A",
+   "name": "Ada Fictional",
+   "company": "Elmsreach Capital"
+  },
+  {
+   "owner": "B",
+   "name": "Bram Fictional",
+   "company": "Aldgrove Partners",
+   "hidden_from": "A"
+  }
+ ],
+ "known_answer": {
+  "shortlist": [
+   "p1-aldgrove"
+  ],
+  "hidden_connections_shown": 0,
+  "match_returns": [
+   "p1-aldgrove",
+   "p4-dunmarch"
+  ],
+  "note": "Match filters on stage, geography and cheque. It does not drop an old source, so the reviewer returns Dunmarch."
+ },
+ "observations": []
+}

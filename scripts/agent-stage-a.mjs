@@ -7,7 +7,7 @@
  *   node scripts/agent-stage-a.mjs --run <id> [--summary out.json] [--receipt receipt.jsonl]
  *
  * THE STEPS, each in the summary's ledger. Everything created is deleted in
- * `finally`, pass or fail:
+ * teardown, pass or fail:
  *   1. create        D1 (a #4591 rehearsal side), three KV namespaces, the
  *                    queues and DLQs, three R2 buckets: all `-s4594-<run>`
  *   2. provision     `migrate-d1.mjs --rehearsal <run>-src`: bootstrap, apply,
@@ -23,7 +23,9 @@
  *                    sponsor accepts → the run is done
  *   7. manual path   the sponsor's own run → proposal → the sponsor accepts
  *   8. reconcile     the local harness's ledger reads (`RECONCILE`)
- *   9. ceilings      wall clock, rows added by the agent phase, model spend
+ *   9. ceilings      D10414: the spend read from the run's own ledger, every
+ *                    table's rows before and after the agent phase against
+ *                    the expected writes, and the wall clock
  *  10. teardown      the Worker, the Workflow, the queues, KV, R2, D1
  *
  * AUTHORIZATION IS THE WORKER'S OWN. The driver signs the synthetic sponsor's
@@ -36,6 +38,12 @@
  * `AGENT_SKILL_RUNTIME = "cloudflare_sdk"` on this throwaway Worker only; then
  * redeployed without it. Each run must show one usage row on version 1 and the
  * runtime it asked for, or a recorded fallback (`skillRunVerdict`).
+ *
+ * TIME (D10414). Every command, fetch and poll gets what is left of the
+ * 60-minute ceiling as its timeout, and a step still going when it runs out is
+ * abandoned for teardown, which has its own 15 minutes. A command killed
+ * half-way may have created something this process never heard of; the sweep
+ * job finds that by name.
  *
  * THE RECEIPT (D8507). With `--receipt <file>`, one JSON line is appended
  * for each resource the moment it exists (the Worker's before its first
@@ -52,8 +60,9 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 
 import {
-  CEILINGS, RECONCILE, STAGE_A_ENV, STAGE_A_VARS, checkFlat, envView, extraSeed, fixtureIds, reconcile, renderFlat,
-  skillRunVerdict, skillSeed, stageANames, stageASections, toCreate,
+  CEILINGS, RECONCILE, SPEND_READS, STAGE_A_ENV, STAGE_A_VARS, TABLES_SQL, TEARDOWN, ceilingsVerdict, checkFlat, compareWrites, envView,
+  extraSeed, fixtureIds, reconcile, renderFlat, skillRunVerdict, skillSeed, snapshotOf, snapshotSql, spendVerdict, stageANames,
+  stageASections, thenTeardown, timeLimit, toCreate, withinLimit,
 } from './lib/stageARun.mjs';
 import { receiptLine } from './lib/stageASweep.mjs';
 import { createdDatabaseId, rehearsalConfig } from './lib/schemaRehearsal.mjs';
@@ -68,6 +77,7 @@ const value = (f) => { const i = args.indexOf(f); return i === -1 ? null : args[
 const SUMMARY = value('--summary');
 const RECEIPT = value('--receipt');
 const STARTED = Date.now();
+const RUN_LIMIT = timeLimit({ limitMs: CEILINGS.wallClockMs, now: Date.now, startedAt: STARTED });
 const TOML = readFileSync(resolve(ROOT, 'wrangler.toml'), 'utf8');
 
 const n = stageANames(value('--run'));
@@ -77,15 +87,16 @@ const log = (m) => console.log(`[stage-a] ${m}`);
 const created = { d1: null, kv: [], queues: [], buckets: [], worker: false, workflows: [] };
 /** D8507: one receipt line per resource, written as it is created; a write failure stops the run before anything else is made. */
 const receipt = (kind, name, id = null) => { if (RECEIPT) appendFileSync(RECEIPT, receiptLine(n.run, { kind, name, id })); };
-const HARNESS = (() => { const r = spawnSync('git', ['rev-parse', 'HEAD'], { cwd: ROOT, encoding: 'utf8' }); return r.status === 0 ? r.stdout.trim() : null; })();
+const HARNESS = (() => { const r = spawnSync('git', ['rev-parse', 'HEAD'], { cwd: ROOT, encoding: 'utf8', timeout: 10_000 }); return r.status === 0 ? r.stdout.trim() : null; })();
 const summary = {
   issue: 4594, label: 'HOSTED PLATFORM WITH STUB', run: n.run, worker: n.worker, commit: process.env.GITHUB_SHA || null, harness: HARNESS,
   started_at: new Date(STARTED).toISOString(), ceilings: CEILINGS, steps: {}, paths: {}, verdict: 'fail', reason: null,
 };
 
-/** One wrangler call; output is returned, never printed. A failure names its error codes only. */
-function wrangler(argv, { input, allowFail = false } = {}) {
-  const r = spawnSync('npx', ['--no-install', 'wrangler', ...argv], { cwd: WORKER_DIR, encoding: 'utf8', input, maxBuffer: 256 * 1024 * 1024 });
+/** One wrangler call; output is returned, never printed. A failure names its error codes only. `timeout` is teardown's; the run's calls take what is left. */
+function wrangler(argv, { input, allowFail = false, timeout = RUN_LIMIT.budget(Infinity, `wrangler ${argv.slice(0, 3).join(' ')}`) } = {}) {
+  const r = spawnSync('npx', ['--no-install', 'wrangler', ...argv], { cwd: WORKER_DIR, encoding: 'utf8', input, timeout, maxBuffer: 256 * 1024 * 1024 });
+  if (r.error?.code === 'ETIMEDOUT' && !allowFail) throw new Error(`wrangler ${argv.slice(0, 3).join(' ')} was stopped at its time limit`);
   if (r.status !== 0 && !allowFail) {
     const codes = [...new Set(`${r.stdout}\n${r.stderr}`.match(/D1_[A-Z_]+|SQLITE_[A-Z_]+|Authentication error|not found|already exists|\b1\d{4}\b/g) || [])].join(' ');
     throw new Error(`wrangler ${argv.slice(0, 3).join(' ')} failed (${codes || 'output withheld'})`);
@@ -93,16 +104,16 @@ function wrangler(argv, { input, allowFail = false } = {}) {
   return r;
 }
 const d1 = (rest, opts) => wrangler(['d1', ...rest.slice(0, 1), n.d1.name, ...rest.slice(1), '--config', rehearsalConfigPath(n.d1.id), '--remote'], opts);
-const query = (sql) => {
-  const r = d1(['execute', '--command', sql, '--json']);
-  const parsed = JSON.parse(r.stdout);
-  return (Array.isArray(parsed) ? parsed[0] : parsed)?.results ?? [];
+/** Rows of each statement in one call. By `--command`: a remote `--file` is an import and returns no rows. */
+const queryAll = (statements) => {
+  const parsed = JSON.parse(d1(['execute', '--command', statements.join(';\n'), '--json']).stdout);
+  return (Array.isArray(parsed) ? parsed : [parsed]).map((x) => x?.results);
 };
+const query = (sql) => queryAll([sql])[0] ?? [];
 
 function step(name, fn) {
-  if (Date.now() - STARTED > CEILINGS.wallClockMs) throw new Error(`the ${CEILINGS.wallClockMs / 60000}-minute ceiling ran out before ${name}`);
   const t0 = Date.now();
-  return Promise.resolve().then(fn).then((result) => {
+  return withinLimit(name, RUN_LIMIT, fn).then((result) => {
     summary.steps[name] = { ok: true, ms: Date.now() - t0, ...(result || {}) };
     log(`✓ ${name}`);
     return result;
@@ -125,7 +136,7 @@ let BASE = null;
 async function api(token, method, path, body) {
   const r = await fetch(`${BASE}/api/teams${path}`, {
     method, headers: { Authorization: `Bearer ${token}`, 'content-type': 'application/json' },
-    body: body === undefined ? undefined : JSON.stringify(body), signal: AbortSignal.timeout(60_000),
+    body: body === undefined ? undefined : JSON.stringify(body), signal: AbortSignal.timeout(RUN_LIMIT.budget(60_000, `${method} ${path.split('/')[1]}`)),
   });
   const text = await r.text();
   let json = null; try { json = text ? JSON.parse(text) : null; } catch { json = null; }
@@ -134,7 +145,7 @@ async function api(token, method, path, body) {
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 /** Polls the run until `want(status)`; a deadline, never an open wait. */
 async function until(token, runUid, want, what, limitMs = 10 * 60 * 1000) {
-  const deadline = Date.now() + limitMs;
+  const deadline = Date.now() + RUN_LIMIT.budget(limitMs, what);
   while (Date.now() < deadline) {
     const r = await api(token, 'GET', `/runs/${encodeURIComponent(runUid)}`);
     const run = r.body?.run;
@@ -145,14 +156,13 @@ async function until(token, runUid, want, what, limitMs = 10 * 60 * 1000) {
   throw new Error(`no ${what} within ${limitMs / 60000} minutes`);
 }
 
-/** Rows in every table, summed: the agent phase's rows added (a lower bound of its writes; updates are not counted). */
-function totalRows() {
-  const tables = query("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '_cf_%'").map((r) => r.name);
-  const file = join(TMP, 'count.sql');
-  writeFileSync(file, `SELECT ${tables.map((t) => `(SELECT COUNT(*) FROM "${t.replace(/"/g, '""')}")`).join(' + ') || '0'} AS n;\n`);
-  const r = d1(['execute', '--file', file, '--json']);
-  const parsed = JSON.parse(r.stdout);
-  return Number((Array.isArray(parsed) ? parsed[0] : parsed)?.results?.[0]?.n);
+/** Every table's rows as counts and digests, read directly from the run's database, 150 tables a call. */
+function snapshot() {
+  const tables = query(TABLES_SQL);
+  const statements = snapshotSql(tables);
+  const results = [];
+  for (let i = 0; i < statements.length; i += 150) results.push(...queryAll(statements.slice(i, i + 150)));
+  return snapshotOf(tables, results);
 }
 
 function observe(r) {
@@ -188,7 +198,10 @@ function observe(r) {
 }
 
 function teardown() {
-  const del = (what, argv) => { const r = wrangler(argv, { allowFail: true }); (summary.deleted ||= []).push({ what, ok: r.status === 0 }); if (r.status !== 0) log(`WARN: could not delete ${what}; delete it by hand`); };
+  const own = timeLimit({ limitMs: TEARDOWN.allowanceMs, now: Date.now });
+  // Out of time is one more delete that did not happen, never a reason to skip the report or the local files.
+  const attempt = (what, argv) => { try { return wrangler(argv, { allowFail: true, timeout: own.budget(TEARDOWN.perCallMs, what) }); } catch { return { status: null }; } };
+  const del = (what, argv) => { const r = attempt(what, argv); (summary.deleted ||= []).push({ what, ok: r.status === 0 }); if (r.status !== 0) log(`WARN: could not delete ${what}; delete it by hand`); };
   if (created.worker) del(`worker ${n.worker}`, ['delete', '--name', n.worker, '--force']);
   for (const w of created.workflows) del(`workflow ${w}`, ['workflows', 'delete', w]);
   for (const q of created.queues) del(`queue ${q}`, ['queues', 'delete', q]);
@@ -199,7 +212,7 @@ function teardown() {
   rmSync(TMP, { recursive: true, force: true });
 }
 
-try {
+const ran = await thenTeardown(async () => {
   const ids = { d1: null, kv: {} };
   await step('create', () => {
     const r = wrangler(['d1', 'create', n.d1.name, '--jurisdiction', 'eu']);
@@ -225,7 +238,7 @@ try {
 
   await step('provision', () => {
     const migrate = (...flags) => {
-      const r = spawnSync('node', ['scripts/migrate-d1.mjs', '--rehearsal', n.d1.id, ...flags], { cwd: ROOT, encoding: 'utf8' });
+      const r = spawnSync('node', ['scripts/migrate-d1.mjs', '--rehearsal', n.d1.id, ...flags], { cwd: ROOT, encoding: 'utf8', timeout: RUN_LIMIT.budget(Infinity, 'migrate-d1') });
       if (r.status !== 0) throw new Error(`migrate-d1 ${flags.join(' ') || '(apply)'} failed`);
       return r.stdout;
     };
@@ -253,7 +266,7 @@ try {
     checkFlat(flat, TOML);
     writeFileSync(FLAT_PATH, flat);
     receipt('worker', n.worker);
-    const gen = spawnSync('node', ['scripts/build-generated.mjs'], { cwd: ROOT, encoding: 'utf8' });
+    const gen = spawnSync('node', ['scripts/build-generated.mjs'], { cwd: ROOT, encoding: 'utf8', timeout: RUN_LIMIT.budget(Infinity, 'build-generated') });
     if (gen.status !== 0) throw new Error('could not write the generated modules');
     const out = wrangler(['deploy', '--config', FLAT_PATH]);
     created.worker = true;
@@ -272,7 +285,8 @@ try {
   });
 
   const token = bearer(secret, sponsorId);
-  const rowsBefore = totalRows();
+  let before;
+  await step('snapshot', () => { before = snapshot(); return { tables: Object.keys(before).length }; });
 
   await step('workflow_path', async () => {
     const t0 = Date.now();
@@ -348,22 +362,19 @@ try {
   });
 
   await step('ceilings', () => {
-    const added = totalRows() - rowsBefore;
-    if (!Number.isFinite(added)) throw new Error('the rows the agent phase added could not be read');
-    if (added > CEILINGS.d1RowsWritten) throw new Error(`the agent phase added ${added} rows, over ${CEILINGS.d1RowsWritten}`);
-    const elapsed = Date.now() - STARTED;
-    if (elapsed > CEILINGS.wallClockMs) throw new Error('the wall-clock ceiling ran out');
-    return { rows_added: added, rows_written: 'Not recorded (D1 analytics lag; rows added is a lower bound)', elapsed_ms: elapsed, model_spend_microusd: 0 };
+    const read = (fn) => { try { return fn(); } catch { return null; } };
+    const spend = spendVerdict(read(() => { const [usage, holds] = queryAll([SPEND_READS.usage, SPEND_READS.holds]); return { usage, holds }; }));
+    const writes = compareWrites(before, read(snapshot));
+    const v = ceilingsVerdict({ spend, writes, elapsedMs: Date.now() - STARTED });
+    summary.measured = v.measured; // what was read, on a failure too
+    if (!v.ok) throw new Error(v.reason);
+    return { model_spend_microusd: spend.model_spend_microusd, rows_changed: writes.rows_changed, elapsed_ms: v.measured.elapsed_ms };
   });
-
-  summary.verdict = 'pass';
-} catch (e) {
-  summary.reason ||= e.message;
-  log(`FAIL: ${summary.reason}`);
-} finally {
-  try { teardown(); } catch (e) { log(`WARN: teardown: ${e.message}`); }
-  summary.finished_at = new Date().toISOString();
-  if (SUMMARY) writeFileSync(SUMMARY, `${JSON.stringify(summary, null, 2)}\n`);
-  log(`verdict: ${summary.verdict}`);
-  if (summary.deleted?.some((d) => !d.ok) || summary.verdict !== 'pass') process.exitCode = 1;
-}
+}, teardown);
+if (ran.error) { summary.reason ||= ran.error.message; log(`FAIL: ${summary.reason}`); } else summary.verdict = 'pass';
+if (ran.teardownError) log(`WARN: teardown: ${ran.teardownError.message}`);
+summary.finished_at = new Date().toISOString();
+if (SUMMARY) writeFileSync(SUMMARY, `${JSON.stringify(summary, null, 2)}\n`);
+log(`verdict: ${summary.verdict}`);
+// An abandoned step may still hold a timer or a socket: leave now, with nothing more to do.
+process.exit(ran.teardownError || summary.deleted?.some((d) => !d.ok) || summary.verdict !== 'pass' ? 1 : 0);

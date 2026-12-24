@@ -378,7 +378,9 @@ test('Telegram: a voice note on a pending chat runs no model and waits, with no 
       const claim = db.prepare('SELECT uid, transcribe_job FROM channel_thread_messages WHERE transcribe_job = ?')
         .get(job.idempotency_key.slice('telegram:channel_followup:'.length));
       assert.ok(claim, 'the idempotency key names a stored internal transcription claim');
-      assert.deepEqual(job, {
+      const { payload_digest: digest, ...message } = job;
+      assert.match(digest, /^[0-9a-f]{64}$/, 'D10434: a digest of the payload, not the payload');
+      assert.deepEqual(message, {
         job_type: 'channel_followup', idempotency_key: `telegram:channel_followup:${claim.transcribe_job}`,
         payload: { provider: 'telegram', kind: 'voice', message: claim.uid, job: claim.transcribe_job, event: null },
       }, 'only the internal message and job IDs are queued, with no provider chat or file fields');

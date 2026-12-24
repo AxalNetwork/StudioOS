@@ -1,6 +1,6 @@
 /** D8820 (#8820), GR-34/35/38–41: venture publication, single-text autosaved composer and draft-only Publish to… handoff. Reconciles D4495 §3; never reads Axal's house newsletter. */
 import React, { useEffect, useRef, useState } from 'react';
-import { useLocation } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import { publishApi } from '../../../lib/api/publish.js';
 import { DataState, StateChip } from '../../../ui/Honesty.jsx';
 import Sheet from '../../../ui/Sheet.jsx';
@@ -9,11 +9,21 @@ import { beehiivView, CONNECT_HREF, DRAFT_ONLY, SECTIONS, placeSection, accepted
 import PublishSheet from '../publish/PublishSheet.jsx';
 import { BTN_PRIMARY, BTN_SECONDARY, LINK, MUTED } from '../publish/SendParts.jsx';
 import DistributionAskIntent from './DistributionAskIntent.jsx';
+import GrowFromBeehiiv from '../GrowFromBeehiiv.jsx';
+import { useLandOnPart } from './distributionAnchors.js';
 import { useNewsletterDraft } from './useNewsletterDraft.js';
 
 export const NEWSLETTER_COPY = Object.freeze({title:'Your newsletter on Beehiiv',body:'Your subscribers stay in your Beehiiv account.',connect:'Connect Beehiiv',reason:'Not offered yet',results:'Results'});
 export const NEWSLETTER_METRICS = Object.freeze(['Opens','Clicks','Unsubscribes']);
-export default function NewsletterTab(props) {return <Newsletter key={props.projectId} {...props}/>;}
+/**
+ * D6106 (#6106): the tab, then From Beehiiv, moved here from the old Overview body (DS13): every synced issue, Sync,
+ * deletes and the Add channel proposal. A refused read is said once, by the tab.
+ */
+export default function NewsletterTab({sources=null,...props}) {
+  useLandOnPart('newsletter');
+  const channels=(sources?.module?.records?.rows||[]).map(row=>({uid:row.id,name:row.cells?.channel}));
+  return <><Newsletter key={props.projectId} {...props}/>{sources && props.part?.state!=='refused' && <GrowFromBeehiiv slug="distribution" part={props.part} projectId={props.projectId} reload={sources.reload} channels={channels}/>}</>;
+}
 function Newsletter({projectId,part,publish,loading=false,reload,api=publishApi,delay=500}) {
   const v=beehiivView(loading?null:part),[picking,setPicking]=useState(false),[composing,setComposing]=useState(false),[handoff,setHandoff]=useState(null),[ask,setAsk]=useState(null),[discard,setDiscard]=useState(false);
   const draft=useNewsletterDraft({projectId,api,delay}),[opening,setOpening]=useState(false),[openError,setOpenError]=useState('');
@@ -44,7 +54,7 @@ function Newsletter({projectId,part,publish,loading=false,reload,api=publishApi,
     </section>
     <section className={`${BEEHIIV_CARD} order-2 lg:order-4 lg:col-start-2 lg:row-start-3`} aria-label="Results" data-testid="newsletter-results"><h2 className="font-bold">Results</h2>{v.state==='loading'?<BeehiivLoading label="Loading newsletter results"/>:(v.state==='unreadable'||v.figuresFailed)?<DataState state="unavailable" reason={v.figuresReason || v.reason || 'The Beehiiv figures could not be read.'} onRetry={reload}/>:<dl className="mt-3 grid grid-cols-2 gap-3">{[['Opens','open_rate_avg'],['Clicks','click_rate_avg']].map(([label,kind])=>{const f=v.figures.find(x=>x.kind===kind);return <div key={kind} data-testid={`newsletter-metric-${label.toLowerCase()}`}><dt className={MUTED}>{label}</dt><dd className="mt-1 font-mono text-xl">{f && f.text!=='Not recorded'?f.text:<DataState state="not_recorded" reason={f?.reason || `Beehiiv has given no ${label==='Opens'?'average open':'average click'} rate yet.`}/>}</dd>{f?.source && <p className={`mt-1 text-xs ${MUTED}`}>{f.source}</p>}</div>;})}<div data-testid="newsletter-metric-unsubscribes"><dt className={MUTED}>Unsubscribes</dt><dd className="mt-1"><StateChip kind="provisional" label="Not offered yet"/></dd><p className={`text-xs ${MUTED}`}>Not read from Beehiiv.</p></div></dl>}<p className={`mt-3 text-xs ${MUTED}`}>Publication-level figures only. Never a list or a subscriber.</p></section>
     {canDraft ? <section className={`${BEEHIIV_CARD} order-3 flex flex-wrap items-center justify-between gap-3 lg:order-2 lg:col-span-2`}><div><h2 className="font-bold">Start a newsletter draft</h2><p className={MUTED}>Write it here, then Publish to… creates a draft in your Beehiiv publication.</p><p>{DRAFT_ONLY}</p></div><button type="button" className={BTN_PRIMARY} ref={startButton} onClick={()=>setComposing(true)}>{draft.text?'Continue newsletter draft':'Start a newsletter draft'}</button></section> : publish?.empty?.sentence ? <p className={MUTED}>{publish.empty.sentence}</p> : publish?.state==='unreadable' ? <DataState state="unavailable" reason={publish.reason || 'Publishing permissions could not be read.'} onRetry={reload}/> : null}
-    <section className={`${BEEHIIV_CARD} order-4 lg:order-3 lg:col-start-1 lg:row-start-3`} aria-label="Recent issues"><div className="flex flex-wrap justify-between gap-2"><h2 className="font-bold">Recent issues</h2><a className={LINK} href={`/grow/distribution?project_id=${projectId || ''}#from-beehiiv`}>See all on Distribution →</a></div>{v.state==='loading'?<BeehiivLoading label="Loading recent issues"/>:(v.state==='unreadable'||v.postsFailed)?<DataState state="unavailable" reason={v.postsReason || v.reason || 'The sent posts could not be read.'} onRetry={reload}/>:<BeehiivPosts posts={v.posts} recent/>}</section>
+    <section className={`${BEEHIIV_CARD} order-4 lg:order-3 lg:col-start-1 lg:row-start-3`} aria-label="Recent issues"><div className="flex flex-wrap justify-between gap-2"><h2 className="font-bold">Recent issues</h2><Link className={LINK} to={{search:location.search,hash:'#from-beehiiv'}}>See all in From Beehiiv →</Link></div>{v.state==='loading'?<BeehiivLoading label="Loading recent issues"/>:(v.state==='unreadable'||v.postsFailed)?<DataState state="unavailable" reason={v.postsReason || v.reason || 'The sent posts could not be read.'} onRetry={reload}/>:<BeehiivPosts posts={v.posts} recent/>}</section>
     {picking && <BeehiivPublicationPicker projectId={projectId} onClose={()=>setPicking(false)} onSaved={()=>{setPicking(false);reload?.();}}/>}
     {composing && !handoff && <Sheet title="New newsletter draft" eyebrow={v.publication ? `Newsletter draft · for ${v.publication}` : 'Newsletter draft'} width={760} testId="newsletter-composer" onClose={close} returnFocusTo={startButton} footer={<div className="flex flex-wrap items-center gap-3"><button type="button" className={BTN_PRIMARY} disabled={opening || draft.composing || !draft.text.trim()} onClick={openPublish}>{opening?'Saving…':'Publish to…'}</button><span>{DRAFT_ONLY}</span></div>}>
       <p>One text. The first line is the title; every other line becomes a paragraph in Beehiiv.</p><p role="status" className={`my-2 text-xs ${MUTED}`}>{draft.status==='saved'?'Saved as you type':draft.status==='saving'?'Saving…':draft.status==='pending'?'Not saved yet':draft.status==='error'?'Not saved. Your edits are kept here.':'Write your draft below.'}</p>

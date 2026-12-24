@@ -1,0 +1,700 @@
+{
+  "version": 1,
+  "decision": "D10620",
+  "read_on": "2026-12-22",
+  "main_revision": "74254e2866",
+  "recheck_by": "2027-01-22",
+  "evidence_states": {
+    "pass": "A named test in this repository holds it on synthetic data. It says nothing about production.",
+    "held": "Known and waiting on a named issue or person.",
+    "unverified": "It lives in a setting this work did not read. Unknown is not the same as safe."
+  },
+  "surfaces": [
+    {
+      "id": "account_recovery",
+      "title": "Account recovery",
+      "entry": "public",
+      "owner": "Security lead",
+      "preventive_control": "Recovery codes are stored in two places by one writer and work once. An email change can be reverted once by the old address, and that ends every session.",
+      "expected_signal": "A recovery row in the security events HQ reads.",
+      "privacy_limit": "The event may name the account. It must never hold the code or the new address.",
+      "recovery_action": "Sign the account out everywhere, then regenerate its codes with the person on a verified channel.",
+      "fallback": "Without edge rules, the Worker's own sign-in and recovery limits still apply.",
+      "edge_options": [
+        "rate_limiting_rules",
+        "custom_rules"
+      ],
+      "checks": [
+        {
+          "state": "pass",
+          "what": "Regenerating codes replaces the old set in both stores",
+          "proof": [
+            {
+              "file": "cloudflare-worker/test/recovery_codes_single_writer_d430.test.ts",
+              "case": "D430: regenerate writes both stores at once, and the old set is gone from both"
+            }
+          ]
+        },
+        {
+          "state": "pass",
+          "what": "A recovery attempt on an unknown address is refused and recorded",
+          "proof": [
+            {
+              "file": "cloudflare-worker/test/security_events_d200.test.ts",
+              "case": "recovery /backup-code: an address with no account refuses 401 and records a recovery row"
+            }
+          ]
+        },
+        {
+          "state": "pass",
+          "what": "An email change can be reverted once and ends every session",
+          "proof": [
+            {
+              "file": "cloudflare-worker/test/authz_slots_headshot_email_change_d4570.test.ts",
+              "case": "email-change revoke: only the revoke token reverts, once, inside its window, and it ends every session"
+            }
+          ]
+        },
+        {
+          "state": "held",
+          "what": "The owner's review of the detailed recovery scope",
+          "waits_on": "#4614"
+        }
+      ]
+    },
+    {
+      "id": "privileged_access",
+      "title": "Privileged access",
+      "entry": "internal",
+      "owner": "Security lead",
+      "preventive_control": "Every admin document route runs its own admin check. Exclusive powers need a recent authenticator step and a written reason.",
+      "expected_signal": "An admin audit row with the reason and the target.",
+      "privacy_limit": "Reasons are stored with the audit row. They must not hold customer details.",
+      "recovery_action": "Deactivate the admin. That ends their sessions and any support session they hold.",
+      "fallback": "Cloudflare Access is not in force in production (GOTCHAS (h)). The Worker's admin check is the whole gate.",
+      "edge_options": [
+        "access",
+        "access_logs"
+      ],
+      "checks": [
+        {
+          "state": "pass",
+          "what": "Each admin document route checks the admin itself",
+          "proof": [
+            {
+              "file": "cloudflare-worker/test/edge_and_download_controls_4571.test.ts",
+              "case": "C1: every admin document route is Access-mounted or awaiting the matrix, and each runs its own requireAdmin"
+            }
+          ]
+        },
+        {
+          "state": "pass",
+          "what": "A stale authenticator step is refused and changes nothing",
+          "proof": [
+            {
+              "file": "cloudflare-worker/test/super_admin_exclusive_powers.test.ts",
+              "case": "D247: a stale step-up → 403 step_up_required, and nothing changes"
+            }
+          ]
+        },
+        {
+          "state": "held",
+          "what": "The route list for Access, with the Worker mount and the Access path added together",
+          "waits_on": "#5345"
+        },
+        {
+          "state": "unverified",
+          "what": "Whether any Access application exists on the account",
+          "waits_on": "the owner, in the dashboard"
+        }
+      ]
+    },
+    {
+      "id": "public_intake",
+      "title": "Public intake",
+      "entry": "public",
+      "owner": "Eng lead",
+      "preventive_control": "Sign-up and contact forms check a Turnstile answer in the Worker and refuse when the check cannot run in production. The contact form also has a honeypot.",
+      "expected_signal": "Refused submissions in the Worker's logs.",
+      "privacy_limit": "The contact form stores a keyed hash of the address, never the IP.",
+      "recovery_action": "Turn off the form's route in a release, or raise the challenge at the edge.",
+      "fallback": "If Turnstile cannot load, the page says so and the form is not sent.",
+      "edge_options": [
+        "turnstile",
+        "rate_limiting_rules",
+        "managed_rules"
+      ],
+      "checks": [
+        {
+          "state": "pass",
+          "what": "A sign-up with no challenge answer creates nothing",
+          "proof": [
+            {
+              "file": "cloudflare-worker/test/deck_share_signup_guards_d691.test.ts",
+              "case": "a missing Turnstile token answers 403 and creates nothing, before the email is looked up"
+            }
+          ]
+        },
+        {
+          "state": "pass",
+          "what": "A honeypot answer stores and sends nothing",
+          "proof": [
+            {
+              "file": "cloudflare-worker/test/contact.test.ts",
+              "case": "honeypot submission returns 200 ok without storing or sending anything"
+            }
+          ]
+        },
+        {
+          "state": "pass",
+          "what": "An enquiry keeps a hash of the IP, not the IP",
+          "proof": [
+            {
+              "file": "cloudflare-worker/test/contact.test.ts",
+              "case": "D680: a valid submission is stored with every field and a hash of the IP, never the IP"
+            }
+          ]
+        },
+        {
+          "state": "unverified",
+          "what": "Edge rules on the public forms",
+          "waits_on": "the owner, in the dashboard"
+        }
+      ]
+    },
+    {
+      "id": "file_intake",
+      "title": "File intake",
+      "entry": "both",
+      "owner": "Eng lead",
+      "preventive_control": "A type outside the allow-list is stored and served as a plain download. Images are checked against their real bytes. A download link names one file, lasts at most 5 minutes and works once.",
+      "expected_signal": "A 4xx answer that names the reason; a refused link answers one generic 403.",
+      "privacy_limit": "File contents never go to logs.",
+      "recovery_action": "Revoke the grant, then delete the object if it should not exist.",
+      "fallback": "Nothing here scans for malware. Treat an uploaded file as untrusted and open it only in an isolated viewer.",
+      "edge_options": [
+        "malicious_uploads"
+      ],
+      "checks": [
+        {
+          "state": "pass",
+          "what": "An undeclared type is served as a plain download",
+          "proof": [
+            {
+              "file": "cloudflare-worker/test/upload_type_checks_9190.test.ts",
+              "case": "a first upload declaring a type outside the allow-list is stored, and served, as application/octet-stream"
+            }
+          ]
+        },
+        {
+          "state": "pass",
+          "what": "An image whose bytes do not match is refused",
+          "proof": [
+            {
+              "file": "cloudflare-worker/test/upload_type_checks_9190.test.ts",
+              "case": "an article image whose bytes do not match its declared type answers 400 and stores nothing"
+            }
+          ]
+        },
+        {
+          "state": "pass",
+          "what": "A download link works once",
+          "proof": [
+            {
+              "file": "cloudflare-worker/test/edge_and_download_controls_4571.test.ts",
+              "case": "A3: a token works once; a replay, and a KV failure while consuming, are refused"
+            }
+          ]
+        },
+        {
+          "state": "held",
+          "what": "Whether the pilot accepts files with no malware scan, or scans them first",
+          "waits_on": "the owner; privacy rules for files are #10619"
+        }
+      ]
+    },
+    {
+      "id": "api_limits",
+      "title": "API limits",
+      "entry": "public",
+      "owner": "Eng lead",
+      "preventive_control": "The Worker counts requests per person or address and per route. Limits that guard money, mail or sign-in refuse when the counter cannot be read.",
+      "expected_signal": "429 answers, and 503 where the counter is unreadable.",
+      "privacy_limit": "A counter key holds an id or an address for its window only.",
+      "recovery_action": "Lower the limit in a release, or add an edge rule for the path.",
+      "fallback": "Edge rate limiting is extra. Without it the Worker's limits still answer.",
+      "edge_options": [
+        "rate_limiting_rules",
+        "custom_rules",
+        "security_events"
+      ],
+      "checks": [
+        {
+          "state": "pass",
+          "what": "One address is stopped at its limit and no other bucket is touched",
+          "proof": [
+            {
+              "file": "cloudflare-worker/test/auth_google_popup_d722.test.ts",
+              "case": "google_popup: the sixty-first POST in a minute from one IP is 429; nothing else is in the bucket"
+            }
+          ]
+        },
+        {
+          "state": "pass",
+          "what": "A stalled counter still answers in time",
+          "proof": [
+            {
+              "file": "cloudflare-worker/test/auth_path_bounded.test.mjs",
+              "case": "a stalled rate-limit KV still answers, inside the deadline"
+            }
+          ]
+        },
+        {
+          "state": "held",
+          "what": "Counters in KV are not exact; the detail is handled privately",
+          "waits_on": "D10436, class RL-A"
+        },
+        {
+          "state": "unverified",
+          "what": "Edge rate limiting rules",
+          "waits_on": "the owner, in the dashboard"
+        }
+      ]
+    },
+    {
+      "id": "callback_verification",
+      "title": "Callback verification",
+      "entry": "public",
+      "owner": "Eng lead",
+      "preventive_control": "A provider's delivery is verified with that connection's own signing key before anything runs. A missing key, a bad signature and an inactive connection are refused.",
+      "expected_signal": "A refused delivery, answered the same for every reason.",
+      "privacy_limit": "A refused payload is not logged.",
+      "recovery_action": "Turn the connection off. Rotate its signing key with the provider.",
+      "fallback": "If DocuSign cannot be reached, its delivery is answered 500 so that it is sent again.",
+      "edge_options": [
+        "custom_rules"
+      ],
+      "checks": [
+        {
+          "state": "pass",
+          "what": "No key, no handling",
+          "proof": [
+            {
+              "file": "cloudflare-worker/test/connector_webhook_keys.test.ts",
+              "case": "on both mounts, a Calendly, Stripe or DocuSign connection with no signing key gets the unknown-uid answer, and nothing runs, fetches or logs"
+            }
+          ]
+        },
+        {
+          "state": "pass",
+          "what": "An unsigned or mis-signed delivery is refused first",
+          "proof": [
+            {
+              "file": "cloudflare-worker/test/bug_bounty_labels_d542.test.ts",
+              "case": "the signature check is unchanged: unsigned and mis-signed deliveries are refused before anything runs"
+            }
+          ]
+        },
+        {
+          "state": "pass",
+          "what": "A replay after success is refused",
+          "proof": [
+            {
+              "file": "cloudflare-worker/test/docusign_webhook_retry_8515.test.ts",
+              "case": "a true replay after success is still rejected, with no provider read"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "deployment_permissions",
+      "title": "Deployment permissions",
+      "entry": "internal",
+      "owner": "Eng lead",
+      "preventive_control": "Each job that holds a cloud credential names a protected environment and runs from main only. Preview and production use different credentials.",
+      "expected_signal": "The run in Actions, and the weekly admin-drift check.",
+      "privacy_limit": "Run logs are public. No job prints a secret or a customer record.",
+      "recovery_action": "Roll the Worker back to a kept version if every migration since is additive; otherwise fix forward (DEPLOY.md).",
+      "fallback": "If GitHub is down, nothing deploys. The running version stays up.",
+      "edge_options": [
+        "audit_logs"
+      ],
+      "checks": [
+        {
+          "state": "pass",
+          "what": "Every workflow meets the environment and permission rules",
+          "proof": [
+            {
+              "file": "frontend/test/workflow_environments_8069.test.mjs",
+              "case": "D8069: every workflow meets the environment, OIDC and per-job permission rules"
+            }
+          ]
+        },
+        {
+          "state": "pass",
+          "what": "A cloud credential outside an environment is refused",
+          "proof": [
+            {
+              "file": "frontend/test/workflow_environments_8069.test.mjs",
+              "case": "D8069 rule: a cloud credential outside an environment is refused; inside one it passes"
+            }
+          ]
+        },
+        {
+          "state": "unverified",
+          "what": "The live reviewers, branch rules and secrets on each environment",
+          "waits_on": "#8063 and #7145"
+        }
+      ]
+    },
+    {
+      "id": "managed_secrets",
+      "title": "Managed secrets",
+      "entry": "internal",
+      "owner": "Security lead",
+      "preventive_control": "Secrets live in Worker secrets and GitHub environments. The repository holds their names only, in production-credential-inventory.json.",
+      "expected_signal": "A failed secret scan on the pull request.",
+      "privacy_limit": "Record a secret's name, purpose and rotation date. Never its value, length or prefix.",
+      "recovery_action": "Revoke at the provider first, then replace it, then check the one feature that uses it.",
+      "fallback": "If a secret is missing in production, the feature refuses. It does not run unprotected.",
+      "edge_options": [
+        "audit_logs"
+      ],
+      "checks": [
+        {
+          "state": "pass",
+          "what": "The preview environment never reads the production token's name",
+          "proof": [
+            {
+              "file": "frontend/test/workflow_environments_8069.test.mjs",
+              "case": "D8069 rule: the preview environment never reads the generic token name"
+            }
+          ]
+        },
+        {
+          "state": "pass",
+          "what": "Production refuses a download when its token store is absent",
+          "proof": [
+            {
+              "file": "cloudflare-worker/test/edge_and_download_controls_4571.test.ts",
+              "case": "A5: production requires the token store at issuance and consumption"
+            }
+          ]
+        },
+        {
+          "state": "held",
+          "what": "Splitting the shared Cloudflare token and recording each expiry date",
+          "waits_on": "#7145"
+        },
+        {
+          "state": "unverified",
+          "what": "Token scopes and last rotation dates",
+          "waits_on": "the owner, privately"
+        }
+      ]
+    }
+  ],
+  "edge_features": [
+    {
+      "id": "access",
+      "name": "Cloudflare Access",
+      "plan_availability": "Up to 50 users on the Zero Trust Free plan",
+      "source": "https://developers.cloudflare.com/changelog/post/2026-11-25-activate-pay-as-you-go-cli-mcp/",
+      "fallback": "The Worker's own admin check",
+      "in_use": "unverified"
+    },
+    {
+      "id": "access_logs",
+      "name": "Access sign-in logs",
+      "plan_availability": "24 hours on Free, 30 days on Standard and Access, 180 days on Enterprise",
+      "source": "https://developers.cloudflare.com/cloudflare-one/insights/logs/",
+      "fallback": "HQ's admin audit log",
+      "in_use": "unverified"
+    },
+    {
+      "id": "custom_rules",
+      "name": "WAF custom rules",
+      "plan_availability": "5 on Free, 20 on Pro, 100 on Business, 1,000 on Enterprise",
+      "source": "https://developers.cloudflare.com/waf/custom-rules/",
+      "fallback": "The Worker's route checks",
+      "in_use": "unverified"
+    },
+    {
+      "id": "rate_limiting_rules",
+      "name": "WAF rate limiting rules",
+      "plan_availability": "1 on Free (10-second block), 2 on Pro, 5 on Business, 100 on Enterprise with the add-on",
+      "source": "https://developers.cloudflare.com/waf/rate-limiting-rules/",
+      "fallback": "The Worker's own limits",
+      "in_use": "unverified"
+    },
+    {
+      "id": "managed_rules",
+      "name": "WAF managed rules",
+      "plan_availability": "The Free ruleset on every plan; the full Cloudflare and OWASP rulesets from Pro",
+      "source": "https://developers.cloudflare.com/waf/managed-rules/",
+      "fallback": "Input checks in each route",
+      "in_use": "unverified"
+    },
+    {
+      "id": "turnstile",
+      "name": "Turnstile",
+      "plan_availability": "20 widgets an account on Free. A token lasts 5 minutes and is meant for one check; reuse can be noticed late",
+      "source": "https://developers.cloudflare.com/turnstile/plans/",
+      "fallback": "The honeypot and the Worker's limits",
+      "in_use": "unverified"
+    },
+    {
+      "id": "malicious_uploads",
+      "name": "Malicious upload scanning",
+      "plan_availability": "Enterprise with a paid add-on only",
+      "source": "https://developers.cloudflare.com/waf/detections/malicious-uploads/",
+      "fallback": "Type and byte checks; no malware scan",
+      "in_use": "unverified"
+    },
+    {
+      "id": "security_events",
+      "name": "Security Events",
+      "plan_availability": "Every plan, up to 31 days; sampled logs only on Free",
+      "source": "https://developers.cloudflare.com/waf/analytics/security-events/",
+      "fallback": "The Worker's security events in HQ",
+      "in_use": "unverified"
+    },
+    {
+      "id": "security_alerts",
+      "name": "Security Events alert",
+      "plan_availability": "Business and Enterprise only",
+      "source": "https://developers.cloudflare.com/notifications/notification-available/",
+      "fallback": "Read Security Events by hand on the review date",
+      "in_use": "unverified"
+    },
+    {
+      "id": "worker_logs",
+      "name": "Workers Logs",
+      "plan_availability": "Kept for at most 7 days",
+      "source": "https://developers.cloudflare.com/workers/observability/logs/workers-logs/",
+      "fallback": "The tail archive, if deployed (TAIL_ARCHIVE.md)",
+      "in_use": "unverified"
+    },
+    {
+      "id": "audit_logs",
+      "name": "Account audit logs",
+      "plan_availability": "18 months on every plan",
+      "source": "https://developers.cloudflare.com/fundamentals/account/account-security/audit-logs/",
+      "fallback": "None: this is the only record of dashboard changes",
+      "in_use": "unverified"
+    }
+  ],
+  "identities": [
+    {
+      "environment": "preview",
+      "may": "Publish a pull request's preview Worker. No D1, KV or R2.",
+      "credential": "PR_PREVIEW_CLOUDFLARE_API_TOKEN",
+      "revoked_by": "Owner",
+      "expiry_review": "not recorded"
+    },
+    {
+      "environment": "production",
+      "may": "Migrate D1 and deploy the production Workers, from main only.",
+      "credential": "CLOUDFLARE_API_TOKEN (production)",
+      "revoked_by": "Owner",
+      "expiry_review": "not recorded"
+    },
+    {
+      "environment": "production-ops",
+      "may": "Restore, drill and other sensitive changes, with a reviewer.",
+      "credential": "CLOUDFLARE_API_TOKEN (production-ops)",
+      "revoked_by": "Owner",
+      "expiry_review": "not recorded"
+    },
+    {
+      "environment": "production-backup",
+      "may": "Export D1 and write the backup bucket. Cannot restore or delete.",
+      "credential": "CLOUDFLARE_API_TOKEN (production-backup)",
+      "revoked_by": "Owner",
+      "expiry_review": "not recorded"
+    },
+    {
+      "environment": "production-monitoring",
+      "may": "Read D1 only.",
+      "credential": "CLOUDFLARE_API_TOKEN (production-monitoring)",
+      "revoked_by": "Owner",
+      "expiry_review": "not recorded"
+    }
+  ],
+  "rehearsal": {
+    "kind": "Local. The containment steps ran as tests on fictional records. No person took part, and no deployed service was touched.",
+    "ran_on": "2026-12-22",
+    "events": [
+      {
+        "id": "account_containment",
+        "title": "A staff account is taken over",
+        "fictional_event": "Rowan, a fictional HQ admin at Example Ventures, reports a sign-in they did not make.",
+        "decides": {
+          "pause_work": "Any Super Admin",
+          "preserve_evidence": "Security lead",
+          "assess_communication": "DPO and General Counsel, within the first hour",
+          "authorize_recovery": "Security lead, after a verified call with Rowan"
+        },
+        "steps": [
+          {
+            "step": "Deactivate Rowan with a reason",
+            "proof": {
+              "file": "cloudflare-worker/test/super_admin_exclusive_powers.test.ts",
+              "case": "the super admin can deactivate an admin"
+            }
+          },
+          {
+            "step": "Rowan's support sessions end with the account",
+            "proof": {
+              "file": "cloudflare-worker/test/session_containment_d4669.test.ts",
+              "case": "signing the operator out, or deactivating them, ends the support sessions they hold"
+            }
+          },
+          {
+            "step": "A token from the same second no longer works",
+            "proof": {
+              "file": "cloudflare-worker/test/session_revoke_d165.test.ts",
+              "case": "a token minted in the SAME SECOND does not survive the floor"
+            }
+          },
+          {
+            "step": "A revoked session stays refused after the clean-up sweep",
+            "proof": {
+              "file": "cloudflare-worker/test/auth_retention_revoked_9048.test.ts",
+              "case": "a revoked session inside its token lifetime is still refused after the sweep, at both clocks; the control still opens"
+            }
+          }
+        ],
+        "found": [
+          "With one Super Admin, nobody else can contain that person's own account from inside the product. The fallback is the owner's Cloudflare access. Name a second person for it."
+        ]
+      },
+      {
+        "id": "abnormal_cost",
+        "title": "Automation spend runs away",
+        "fictional_event": "An agent at the fictional Juniper Robotics retries a paid task all night.",
+        "decides": {
+          "pause_work": "Any platform admin for agents; a Super Admin for Eadwyn",
+          "preserve_evidence": "Eng lead",
+          "assess_communication": "Finance, if a member was charged",
+          "authorize_recovery": "Eng lead, once the cause is known and the cap is checked"
+        },
+        "steps": [
+          {
+            "step": "The gateway's cap trips the breaker and later runs are refused",
+            "proof": {
+              "file": "cloudflare-worker/test/agent_accounts_7073.test.ts",
+              "case": "the gateway cap, through the task loop, writes the breaker: every later run is refused before any call"
+            }
+          },
+          {
+            "step": "A halt or breaker that cannot be read counts as a halt",
+            "proof": {
+              "file": "cloudflare-worker/test/agent_tool_boundary_4572.test.ts",
+              "case": "6a: a halt or breaker key that cannot be read is a halt; the read error never admits"
+            }
+          },
+          {
+            "step": "Two holds racing under one limit: one passes",
+            "proof": {
+              "file": "cloudflare-worker/test/ai_spend_limit_d788.test.ts",
+              "case": "two holds racing under a limit that fits one: exactly one passes"
+            }
+          },
+          {
+            "step": "The Eadwyn switch refuses the next request",
+            "proof": {
+              "file": "cloudflare-worker/test/operator_switches_d203.test.ts",
+              "case": "an operator throw refuses Eadwyn on the next request, and a release lets it answer again"
+            }
+          }
+        ],
+        "found": [
+          "A stop is not instant. A halt can take about 60 seconds to reach every location (#10559), so spend can continue for that long."
+        ]
+      },
+      {
+        "id": "connector_suspension",
+        "title": "A connected service is compromised",
+        "fictional_event": "The fictional calendar provider used by Alder Labs says that its tokens leaked.",
+        "decides": {
+          "pause_work": "The member for their own connection; Eng lead to switch a provider off",
+          "preserve_evidence": "Eng lead",
+          "assess_communication": "DPO, if personal data was reachable",
+          "authorize_recovery": "Eng lead, after the provider confirms new keys"
+        },
+        "steps": [
+          {
+            "step": "Disconnecting revokes at the provider before the saved token is deleted",
+            "proof": {
+              "file": "cloudflare-worker/test/calendar.google-oauth.test.ts",
+              "case": "Google disconnect revokes before deleting its saved connection"
+            }
+          },
+          {
+            "step": "A delivery for an inactive connection is refused, even when signed",
+            "proof": {
+              "file": "cloudflare-worker/test/connector_webhook_keys.test.ts",
+              "case": "an inactive connection is refused even with a stored key and a correct signature"
+            }
+          },
+          {
+            "step": "An agent's tool access is checked again at each call",
+            "proof": {
+              "file": "cloudflare-worker/test/agent_tool_boundary_4572.test.ts",
+              "case": "4b: every authority is re-checked at call time — a revoked grant, a paused agent, a lost sponsor, another sponsor"
+            }
+          }
+        ],
+        "found": [
+          "The playbook has no step for suspending one provider for everyone. Today that is a release. Decide whether the pilot needs a switch."
+        ]
+      },
+      {
+        "id": "suspected_disclosure",
+        "title": "A data room may have been seen by the wrong firm",
+        "fictional_event": "The founder of the fictional Willow Health shared a room with the wrong investor.",
+        "decides": {
+          "pause_work": "The founder for their own room; Security lead for the platform",
+          "preserve_evidence": "Security lead, in a restricted channel",
+          "assess_communication": "DPO and General Counsel decide. The 72-hour GDPR clock starts at awareness",
+          "authorize_recovery": "Security lead, with the DPO's agreement"
+        },
+        "steps": [
+          {
+            "step": "The revoked grant no longer opens the room or its files",
+            "proof": {
+              "file": "cloudflare-worker/test/research_diligence_room.test.ts",
+              "case": "a revoked or expired grant no longer opens the room or its documents"
+            }
+          },
+          {
+            "step": "A revoked link is refused, logs no open and names nothing",
+            "proof": {
+              "file": "cloudflare-worker/test/authz_share_links_d4570.test.ts",
+              "case": "a cap table venture link: a forged, unstored, cross-kind, spent or revoked token is refused, logs no open, names nothing"
+            }
+          },
+          {
+            "step": "A used download link cannot be used again",
+            "proof": {
+              "file": "cloudflare-worker/test/edge_and_download_controls_4571.test.ts",
+              "case": "A3: a token works once; a replay, and a KV failure while consuming, are refused"
+            }
+          }
+        ],
+        "found": [
+          "A download link made before the revoke can still be used once for up to 5 minutes (D10612). Count that window when you say what was reachable.",
+          "Workers Logs last at most 7 days. Export what the case needs to the restricted channel on the first day."
+        ]
+      }
+    ]
+  },
+  "sign_off": {
+    "reviewer": null,
+    "role": null,
+    "date": null,
+    "decision": null
+  }
+}

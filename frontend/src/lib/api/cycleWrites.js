@@ -143,6 +143,10 @@ export function makeCycleWrites(request) {
       deleteFacebookFact: (projectId, id) => request(`/cycles/grow/facebook/facts/${seg(id)}?${q(projectId)}`, { method: 'DELETE' }),
       acceptFacebookProposal: (projectId, id) => request(`/cycles/grow/facebook/proposals/${seg(id)}/accept`, { method: 'POST', body: JSON.stringify({ project: projectId }) }),
       dismissFacebookProposal: (projectId, id) => request(`/cycles/grow/facebook/proposals/${seg(id)}/dismiss`, { method: 'POST', body: JSON.stringify({ project: projectId }) }),
+      // D8817 (#8817): the founder's own X (D8815 sync and delete). `kind` is `audience` (the followers snapshot)
+      // or `post` (a post's figures), as the Worker's delete reads it.
+      syncX: (projectId) => request('/cycles/grow/x/sync', { method: 'POST', body: JSON.stringify({ project: projectId }) }),
+      deleteXFact: (projectId, id, kind) => request(`/cycles/grow/x/facts/${seg(id)}?${new URLSearchParams({ project: String(projectId), kind: kind === 'audience' ? 'audience' : 'post' })}`, { method: 'DELETE' }),
     },
     // D696 (#1658): a record's own action, as `cyclesApi.recordAction` sends it; a
     // FormData body (Upload proof) goes as it is.

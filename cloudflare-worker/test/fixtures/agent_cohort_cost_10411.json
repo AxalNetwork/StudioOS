@@ -1,0 +1,26 @@
+{
+  "note": "A synthetic cohort (#10411 part 2). Every row is invented.",
+  "tasks": [
+    { "id": 1, "story": "accepted on the first attempt, with two guard rows", "status": "accepted",
+      "runs": [{ "status": "done", "usage": { "charged": 1000, "usd": 0.0005 }, "guards": [{ "charged": 0, "usd": 0.0000014 }, { "charged": 0, "usd": 0.0000014 }] }] },
+    { "id": 2, "story": "a failed attempt, then accepted after an edit", "status": "edited",
+      "runs": [{ "status": "failed", "usage": { "charged": 0, "usd": 0.0002 } }, { "status": "done", "usage": { "charged": 2000, "usd": 0.001 } }] },
+    { "id": 3, "story": "discarded", "status": "discarded",
+      "runs": [{ "status": "done", "usage": { "charged": 1500, "usd": 0.0007 } }] },
+    { "id": 4, "story": "failed", "status": null,
+      "runs": [{ "status": "failed", "usage": { "charged": 400, "usd": 0.0003 } }] },
+    { "id": 5, "story": "refused before any model call", "status": null,
+      "runs": [{ "status": "refused", "usage": null }] },
+    { "id": 6, "story": "cancelled after it had spent", "status": null,
+      "runs": [{ "status": "cancelled", "usage": { "charged": 300, "usd": 0.0001 } }] },
+    { "id": 7, "story": "a cached answer, still waiting for a decision", "status": "proposed",
+      "runs": [{ "status": "waiting_decision", "usage": { "charged": 0, "usd": 0, "cached": 1, "tokens": 0 } }] },
+    { "id": 8, "story": "failed twice", "status": null,
+      "runs": [{ "status": "failed", "usage": { "charged": 500, "usd": 0.0004 } }, { "status": "failed", "usage": { "charged": 600, "usd": 0.0004 } }] }
+  ],
+  "expected": {
+    "accepted": 2,
+    "whole_cohort": { "customer_total": 6300, "customer_per_accepted": 3150, "provider_total": 3602, "provider_per_accepted": 1801 },
+    "accepted_only": { "customer_total": 3000, "customer_per_accepted": 1500, "provider_total": 1702, "provider_per_accepted": 851 }
+  }
+}

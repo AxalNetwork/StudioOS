@@ -2,8 +2,8 @@
  * D10092 (#10092) — editing and retiring a named region from the client: every
  * change sends the version the editor displayed, a 409 keeps the change and
  * returns the current record for an explicit reapply, a save reads the region
- * back, and the recorder and date read Not recorded when absent. No screen
- * draws these yet (D10092.md: the L69 boards have no edit or retire sheet).
+ * back, and the recorder and date read Not recorded when absent. The sheets
+ * that draw these are held by region_change_sheets_10092.test.mjs.
  * The Worker's half is cloudflare-worker/test/region_stale_write_10091.test.ts.
  *
  *   node --import ./frontend/test/_deck-loader.mjs --test frontend/test/region_edit_retire_10092.test.mjs

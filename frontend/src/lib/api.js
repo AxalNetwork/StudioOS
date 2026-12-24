@@ -84,27 +84,55 @@ function getCsrfHeader(method) {
 // a `studioos:step_up_required` event carrying a `done(ok)` callback. A globally
 // mounted <StepUpModal> collects a fresh TOTP, POSTs /auth/step-up, then calls
 // done(true) so the original request is retried once. Concurrent 403s share one
-// in-flight prompt. If no modal is mounted (e.g. nothing listening), we fail
-// fast via the synchronous `ack` flag so the request never hangs.
+// in-flight prompt. The modal is lazy, so the first dispatch can land before
+// its listener mounts. A missed `ack` is retried for a short bound; only then
+// does the request fail, so a write never hangs and a late modal still opens.
 // D1287: `request(path, { noStepUp: true })` skips the prompt and throws the 403,
 // for a read that is only shown (the checkout sheet's auto-reload line).
+const STEP_UP_MOUNT_WAIT_MS = 2000;
+const STEP_UP_MOUNT_POLL_MS = 25;
 let _stepUpInFlight = null;
 function requestStepUp(ttlMinutes) {
   if (_stepUpInFlight) return _stepUpInFlight;
-  _stepUpInFlight = new Promise((resolve, reject) => {
-    if (typeof window === 'undefined') { reject(new Error('step_up_unavailable')); return; }
-    let settled = false;
-    const done = (ok) => {
-      if (settled) return;
-      settled = true;
-      _stepUpInFlight = null;
-      if (ok) resolve(); else reject(new Error('step_up_cancelled'));
-    };
-    const detail = { ttlMinutes: ttlMinutes || 15, done, ack: false };
-    window.dispatchEvent(new CustomEvent('studioos:step_up_required', { detail }));
-    if (!detail.ack) done(false); // no modal listening — surface the original 403
+  let resolvePrompt;
+  let rejectPrompt;
+  const pending = new Promise((resolve, reject) => {
+    resolvePrompt = resolve;
+    rejectPrompt = reject;
   });
-  return _stepUpInFlight;
+  // Assign before any listener can settle, so a synchronous done() clears
+  // the same slot this call stored.
+  _stepUpInFlight = pending;
+  if (typeof window === 'undefined') {
+    _stepUpInFlight = null;
+    rejectPrompt(new Error('step_up_unavailable'));
+    return pending;
+  }
+  let settled = false;
+  let timer = null;
+  const done = (ok) => {
+    if (settled) return;
+    settled = true;
+    if (timer !== null) { window.clearInterval(timer); timer = null; }
+    if (_stepUpInFlight === pending) _stepUpInFlight = null;
+    if (ok) resolvePrompt(); else rejectPrompt(new Error('step_up_cancelled'));
+  };
+  const detail = { ttlMinutes: ttlMinutes || 15, done, ack: false };
+  const ask = () => {
+    if (settled || detail.ack) return detail.ack;
+    detail.ack = false;
+    window.dispatchEvent(new CustomEvent('studioos:step_up_required', { detail }));
+    return detail.ack;
+  };
+  if (ask()) return pending;
+  let waited = 0;
+  timer = window.setInterval(() => {
+    if (settled) { window.clearInterval(timer); timer = null; return; }
+    waited += STEP_UP_MOUNT_POLL_MS;
+    if (ask()) { window.clearInterval(timer); timer = null; return; }
+    if (waited >= STEP_UP_MOUNT_WAIT_MS) done(false);
+  }, STEP_UP_MOUNT_POLL_MS);
+  return pending;
 }
 
 // Task #8 — the catch-all 404 page marks itself as a no-auth-redirect surface

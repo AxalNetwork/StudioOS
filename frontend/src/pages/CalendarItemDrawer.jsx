@@ -10,6 +10,7 @@ import { Link } from 'react-router-dom';
 import { api } from '../lib/api';
 import { calendarItemsApi } from '../lib/api/calendarItems';
 import { Lightbox, Sheet, Unreadable, actionDanger, actionGhost, actionPrimary } from '../ui';
+import CalendarBookingPreparation from './CalendarBookingPreparation';
 import CalendarComplianceSheet from './CalendarComplianceSheet';
 import CalendarPrep from './CalendarPrep';
 import {
@@ -323,7 +324,8 @@ export default function CalendarItemDrawer({ kind, id, onClose, onChanged, canCo
     : item.project_name ? { title: 'Venture', name: item.project_name, sub: null, act: 'Open venture' } : null;
   const changed = changedSince(item, fallback);
   const day = fallbackDayHref(fallback);
-  const founder = fallback?.who || people.find((p) => p.profile === 'Founder')?.name || 'the founder';
+  const founderName = fallback?.who || people.find((p) => p.profile === 'Founder')?.name || null;
+  const founder = founderName || 'the founder';
   const pageAct = { advisor_booking: 'Open booking', partner_office_hour: 'Open booking', expert_booking: 'Open wellbeing', event_ticket: 'Show ticket', event_hosted: 'Open hosted event', investor_meeting: 'Open Capital relationships' }[item.kind];
   const head = (
     <span className="flex flex-col gap-1.5">
@@ -417,6 +419,9 @@ export default function CalendarItemDrawer({ kind, id, onClose, onChanged, canCo
               {item.kind === 'advisor_booking' ? <p className={`m-0 text-[11.5px] ${MUTED}`} data-testid="cal-item-notes-whose">What {founder} wrote when booking. Nothing from their venture is shown here.</p> : null}
             </Section>
           ) : null}
+          {/* D8732 part 4: the founder's preparation. A cancelled or declined session shows none. */}
+          {item.kind === 'advisor_booking' && !cancelled
+            ? <CalendarBookingPreparation bookingId={item.source_id} founder={founderName} status={item.status} /> : null}
           {!cancelled && can.copy ? (
             <Section title="Copies" testId="cal-item-copies">
               {copyLines(item).map((c) => (

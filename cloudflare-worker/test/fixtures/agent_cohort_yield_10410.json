@@ -1,0 +1,144 @@
+{
+  "note": "A synthetic 200-task cohort (#10410). Every task, run and proposal is invented.",
+  "groups": [
+    {
+      "n": 70,
+      "story": "accepted",
+      "attempts": [
+        "done"
+      ],
+      "proposals": [
+        "accepted"
+      ]
+    },
+    {
+      "n": 6,
+      "story": "accepted, then taken back from done",
+      "attempts": [
+        "done"
+      ],
+      "proposals": [
+        "accepted"
+      ],
+      "reopened": true
+    },
+    {
+      "n": 24,
+      "story": "edited",
+      "attempts": [
+        "done"
+      ],
+      "proposals": [
+        "edited"
+      ]
+    },
+    {
+      "n": 10,
+      "story": "discarded, then accepted on a retry",
+      "attempts": [
+        "done",
+        "done"
+      ],
+      "proposals": [
+        "discarded",
+        "accepted"
+      ]
+    },
+    {
+      "n": 20,
+      "story": "discarded",
+      "attempts": [
+        "done"
+      ],
+      "proposals": [
+        "discarded"
+      ]
+    },
+    {
+      "n": 15,
+      "story": "refused",
+      "attempts": [
+        "refused"
+      ],
+      "proposals": [],
+      "refusal": "daily_limit"
+    },
+    {
+      "n": 12,
+      "story": "failed twice",
+      "attempts": [
+        "failed",
+        "failed"
+      ],
+      "proposals": []
+    },
+    {
+      "n": 8,
+      "story": "cancelled",
+      "attempts": [
+        "cancelled"
+      ],
+      "proposals": [],
+      "task": "cancelled"
+    },
+    {
+      "n": 10,
+      "story": "no decision in 7 days",
+      "attempts": [
+        "waiting_decision"
+      ],
+      "proposals": [
+        "proposed"
+      ],
+      "refusal": "decision_expired",
+      "task": "blocked"
+    },
+    {
+      "n": 9,
+      "story": "waiting for a decision",
+      "attempts": [
+        "waiting_decision"
+      ],
+      "proposals": [
+        "proposed"
+      ],
+      "task": "waiting_decision"
+    },
+    {
+      "n": 7,
+      "story": "refused, and running again",
+      "attempts": [
+        "refused",
+        "running"
+      ],
+      "proposals": [],
+      "refusal": "daily_limit",
+      "task": "in_progress"
+    },
+    {
+      "n": 9,
+      "story": "assigned, never run",
+      "attempts": [],
+      "proposals": []
+    }
+  ],
+  "unlinked_proposals": 5,
+  "expected": {
+    "tasks": 200,
+    "pending": 25,
+    "ended": 175,
+    "tasks_accepted": 110,
+    "task_yield": 0.629,
+    "reopened": 6,
+    "decided": 145,
+    "accepted": 91,
+    "edited": 24,
+    "discarded": 30,
+    "unchanged": 85,
+    "acceptance": 0.793,
+    "accepted_unchanged": 0.586,
+    "edits_measured": 23,
+    "edits_not_read": 1,
+    "editing_effort": 0.25
+  }
+}

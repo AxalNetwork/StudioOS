@@ -39,6 +39,8 @@ function fixture() {
   db.exec(sql('migrations/221_research_ask_sessions.sql'));
   db.exec(sql('migrations/202611151315_6272_ask_history_cleared.sql'));
   db.exec(sql('migrations/385_research_disposition_collections.sql'));
+  db.exec(sql('migrations/202611161204_6869_room_library.sql')); // Ask and findings check each source (D10614)
+  db.exec(sql('migrations/202612230359_10614_research_document_versions.sql'));
   db.exec(`INSERT INTO users (id,email,name,role) VALUES (${OWNER},'owner@example.test','Owner','founder')`);
   db.exec(`INSERT INTO research_documents (id,uid,owner_user_id,title,r2_key,index_state) VALUES (1,'own-doc',${OWNER},'Interview','r/own','indexed')`);
   db.exec(`INSERT INTO research_ask_sessions (id,uid,owner_user_id) VALUES (1,'own-session',${OWNER})`);

@@ -24,10 +24,9 @@ test('the logo shows the badge only where asked', () => {
   assert.match(renderToStaticMarkup(h(AxalLogo, { showRelease: true })), /release-badge/);
 });
 
-test('the app header and the public nav show it beside the logo', () => {
-  for (const f of ['frontend/src/App.jsx', 'frontend/src/components/PublicNav.jsx']) {
-    assert.match(readFileSync(f, 'utf8'), /<AxalLogo size="sm" onLight showRelease \/>/, f);
-  }
+test('the app header shows it beside the logo; the public bar does not (D7005: the footer names the release)', () => {
+  assert.match(readFileSync('frontend/src/App.jsx', 'utf8'), /<AxalLogo size="sm" onLight showRelease \/>/);
+  assert.doesNotMatch(readFileSync('frontend/src/components/PublicNav.jsx', 'utf8'), /showRelease|ReleaseBadge/);
 });
 
 test('the deploy builds the newest published release into VITE_AXAL_RELEASE, and publishing redeploys main', () => {

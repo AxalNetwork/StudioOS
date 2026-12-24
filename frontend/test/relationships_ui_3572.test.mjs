@@ -5,7 +5,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import React, { act } from 'react';
-import { mountContracts } from './_contracts_dom.mjs';
+import { installDocument, mountContracts } from './_contracts_dom.mjs';
 import { readCounter, waitForAct } from './_waitUntil.mjs';
 import { relationshipsApi } from '../src/lib/api/relationships.js';
 import { mailApi } from '../src/lib/api/mail.js';
@@ -113,17 +113,23 @@ test('the strip\'s empty and unreadable states say so, and name nobody', async (
 
 test('the sharing setting: off by default, on in one press, off only after the confirmation, then "Turned off just now"', async () => {
   // Mutation checked: turning off without the confirmation → setTeamSharing(false) is called on the first press.
-  let teams = [{ key: 'v:1', label: 'Northwind (co-founders)', kind: 'venture', shared: false }, { key: 's:1', label: 'Studio staff', kind: 'studio', shared: true }];
+  let teams = [{ key: 'v:1', label: 'Northwind (co-founders)', kind: 'venture', shared: false }, { key: 's:1', label: 'Studio staff', kind: 'studio', shared: true, agents: false },
+    { key: 'v:2', label: 'Southwind', kind: 'venture', shared: true, agents: false }, { key: 'v:3', label: 'Eastwind', kind: 'venture', shared: true, agents: true }, { key: 'v:4', label: 'Westwind', kind: 'venture', shared: true }];
   const s = stubs({
     'r.sharing': async () => ({ opted_in: false, teams }),
-    'r.setTeamSharing': async (key, share) => { teams = teams.map((t) => (t.key === key ? { ...t, shared: share } : t)); return { opted_in: share, teams }; },
+    'r.setTeamSharing': async (key, share) => { teams = teams.map((t) => (t.key === key ? { ...t, shared: share, agents: share } : t)); return { opted_in: share, teams }; },
   });
   const m = await mountContracts(h(SharingCard, { testId: 'sh' }));
   try {
     await settle(m);
     assert.match(m.text(), /Let my team see who I know/);
     assert.match(m.text(), /Their email and phone/);
+    // D10408: the agents are named before the first switch.
+    const agents = m.text().indexOf('A venture team includes its AI agents. They see the same details as your teammates.');
+    assert.ok(agents > 0 && agents < m.text().indexOf('Northwind (co-founders)'), 'the card says agents are covered, above the switches');
     assert.equal(m.props(by(m, 'sh-switch-v:1'))['aria-checked'], false);
+    // D10408: a venture share made before the card named the agents says so; an older Worker sends no `agents` and nothing is claimed.
+    assert.deepEqual(['s:1', 'v:2', 'v:3', 'v:4'].map((k) => m.props(by(m, `sh-state-${k}`)).children), ['On', 'On for your teammates, not for AI agents. Turn it off and on again to include them.', 'On', 'On']);
     await press(m, 'sh-switch-v:1');
     assert.deepEqual(s.calls.filter((c) => c[0] === 'r.setTeamSharing').map((c) => c.slice(1)), [['v:1', true]]);
     await press(m, 'sh-switch-s:1');
@@ -206,4 +212,17 @@ test('where it lives: Network › Relationships and Introductions, the LinkedIn 
   assert.match(read('pages/investor/dealflow/PeekDrawer.jsx'), /<WhoKnowsStrip query=\{\{ company: row\.name \}\}/);
   // Phone: from 640px up the log is a table that scrolls inside its card; below it each row stacks (D6257); dark: every surface carries its dark: class (check-dark-mode).
   assert.match(read('pages/relationships/IntroductionsDesk.jsx'), /overflow-x-auto[\s\S]*min-w-\[720px\]/);
+});
+
+test('D10408: turning a team on tells the Worker that the card named the agents; turning it off does not', async () => {
+  const sent = [];
+  const restore = installDocument();
+  const previous = globalThis.fetch;
+  globalThis.fetch = async (url, init) => { sent.push([init?.method, JSON.parse(init?.body || 'null')]); return new Response('{"teams":[]}', { status: 200, headers: { 'content-type': 'application/json' } }); };
+  try {
+    const { relationshipsApi: live } = await import('../src/lib/api/relationships.js');
+    await live.setTeamSharing('project:1', true);
+    await live.setTeamSharing('project:1', false);
+  } finally { globalThis.fetch = previous; restore(); }
+  assert.deepEqual(sent.filter(([m]) => m === 'PUT'), [['PUT', { share: true, agents: true }], ['PUT', { share: false }]]);
 });

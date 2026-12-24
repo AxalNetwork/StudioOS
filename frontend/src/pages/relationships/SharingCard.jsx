@@ -3,7 +3,7 @@ import { relationshipsApi } from '../../lib/api/relationships.js';
 import { reportError } from '../../lib/log';
 import Lightbox from '../../ui/Lightbox';
 import {
-  KEEP_SHARING, NEVER_CONTACTS, NEVER_SHARED, NO_TEAMS, SHARE_LINE, SHARE_TITLE, SHARING_UNREAD, STOP_AGAIN, STOP_LINE, STOP_SHARING, TEAM_SEES,
+  KEEP_SHARING, NEVER_CONTACTS, NEVER_SHARED, NO_TEAMS, SHARE_AGENTS, SHARE_LINE, SHARE_TITLE, SHARING_UNREAD, STOP_AGAIN, STOP_LINE, STOP_SHARING, TEAM_SEES,
   shareState, stopTitle, teamLine,
 } from './relationshipsModel';
 
@@ -43,7 +43,7 @@ export default function SharingCard({ testId = 'relationships-sharing' }) {
     setBusy(team.key); setError(null);
     try {
       const data = await relationshipsApi.setTeamSharing(team.key, share);
-      setRead({ status: 'ok', data: data?.teams ? data : { ...read.data, teams: (read.data?.teams || []).map((t) => (t.key === team.key ? { ...t, shared: share } : t)) } });
+      setRead({ status: 'ok', data: data?.teams ? data : { ...read.data, teams: (read.data?.teams || []).map((t) => (t.key === team.key ? { ...t, shared: share, agents: share } : t)) } });
       setJustOff(share ? null : team.key);
     } catch (e) { setError(e?.message || 'That could not be saved. Nothing changed.'); reportError('relationships:set-sharing', e); }
     finally { setBusy(null); setConfirm(null); }
@@ -55,6 +55,7 @@ export default function SharingCard({ testId = 'relationships-sharing' }) {
       <div className="flex flex-col gap-1">
         <h2 id={`${testId}-title`} className={`m-0 text-[16px] font-extrabold ${INK}`}>{SHARE_TITLE}</h2>
         <p className={`m-0 ${MUTED}`}>{SHARE_LINE}</p>
+        <p className={`m-0 ${MUTED}`} data-testid={`${testId}-agents`}>{SHARE_AGENTS}</p>
       </div>
       {read.status === 'loading' ? <div className="h-16 animate-pulse rounded-[9px] bg-axal-hairline dark:bg-gray-800" aria-hidden="true" /> : null}
       {read.status === 'error' ? (

@@ -75,9 +75,12 @@ test('the panel is fixed: two steps, the live list is in Studio, and one violet 
   assert.match(html, /href="\/program-briefs\/axal-vc-product-testing-v1\.pdf" download="axal-vc-product-testing-v1\.pdf"/);
 });
 
+// #7005: the shared header and footer link to /contact on every public page, so this looks at the page's own content.
+const mainOf = (html) => { const m = html.match(/<main[\s\S]*<\/main>/); assert.ok(m, 'the page has a <main>'); return m[0]; };
+
 test('no studio enquiry, no general contact, and nothing promised', () => {
   const html = page();
-  assert.doesNotMatch(html, /topic=licence|\/contact/);
+  assert.doesNotMatch(mainOf(html), /topic=licence|\/contact/);
   const srcs = [readFileSync('frontend/src/pages/programs/catalog/product-testing.js', 'utf8'), readFileSync('frontend/src/pages/programs/content/product-testing.js', 'utf8')].map(codeOnly);
   for (const s of [...srcs, text(html)]) assert.doesNotMatch(s, /takes no equity|Ask a question|guaranteed|you will be paid|earn rewards/i);
   assert.match(text(html), /This page promises no place, reward or payment/);

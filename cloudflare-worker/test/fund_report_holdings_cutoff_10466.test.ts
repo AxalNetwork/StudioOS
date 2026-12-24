@@ -13,7 +13,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { makeD1 } from './_d1_sqlite.mjs';
 import { tableFromBaseline, stripForeignKeys } from './_baseline.mjs';
-import { fundFigures, type Line, type Period } from '../src/services/fundReportBuild.ts';
+import { fundFigures, type Period } from '../src/services/fundReportBuild.ts';
 import { readFundHistory } from '../src/services/fundPositionsHistory.ts';
 
 const baseline = readFileSync(new URL('../sql/schema_baseline.sql', import.meta.url), 'utf8');
@@ -25,7 +25,6 @@ const schema = tables.map((t) => stripForeignKeys(tableFromBaseline(baseline, t)
 
 const FUND = { id: 10, name: 'Invented Fund A' };
 const Q2: Period = { label: 'Q2 2026', start: '2026-04-01', end: '2026-06-30' };
-const Q3: Period = { label: 'Q3 2026', start: '2026-07-01', end: '2026-09-30' };
 
 function world() {
   const { DB, db } = makeD1(schema);
@@ -38,9 +37,6 @@ function world() {
     INSERT INTO fund_position_valuations (position_id, valuation_date, value_cents, source, recorded_by) VALUES (201, '2026-06-30', 50000, 'Invented mark', 1);`);
   return { db, env: { DB } as any };
 }
-const lpRow = (db: any) => ({ ...db.prepare('SELECT id, email AS name, commitment_amount, invested_amount, created_at FROM limited_partners WHERE id = 30').get(), admitted_on: '2026-01-10' });
-const SHARES = { expenses: { cents: 0 }, management_fee: { cents: 0 }, investment_value: { cents: 50000 }, cash: { cents: 0 }, liabilities: { cents: 0 } } as Record<string, Line> as any;
-const receipt = (db: any, uid: string, cents: number, on: string) => db.prepare(`INSERT INTO capital_call_receipts (uid, capital_call_id, limited_partner_id, fund_id, amount_cents, received_on, recorded_by) VALUES (?, 101, 30, 10, ?, ?, 1)`).run(uid, cents, on);
 
 test('#10466 a position bought after the quarter end does not change the quarter\'s investment value', async () => {
   const { db, env } = world();
