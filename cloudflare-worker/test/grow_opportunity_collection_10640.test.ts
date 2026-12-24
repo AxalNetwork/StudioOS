@@ -175,8 +175,8 @@ test('only people who can change the venture record or read collection; a reader
 
 test('the list gives each opportunity its own collection, and an invoice limit holds', async () => {
   const f = await fixture(); await f.pay(await f.invoice()); const { uid: second } = await addOpportunity(f.env, 7, USER, { name: 'Orrin' }, NOW);
-  const items = (await opportunityList(f.env, 7, true)).items; assert.deepEqual(items.map((i: any) => [i.name, i.collection.state, i.collection.invoices]), [['Halden', 'paid', 1], ['Orrin', 'not_invoiced', 0]]);
-  assert.equal((await opportunityDetail(f.env, 7, second, true)).invoices!.length, 0);
+  const items = (await opportunityList(f.env, 7, { id: 1 } as any, true)).items; assert.deepEqual(items.map((i: any) => [i.name, i.collection.state, i.collection.invoices]), [['Halden', 'paid', 1], ['Orrin', 'not_invoiced', 0]]);
+  assert.equal((await opportunityDetail(f.env, 7, { id: 1 } as any, second, true)).invoices!.length, 0);
   for (let i = 1; i < 100; i += 1) await f.invoice({ number: `B${i}` });
   await assert.rejects(f.invoice(), refused(409, { code: 'too_many' }));
 });

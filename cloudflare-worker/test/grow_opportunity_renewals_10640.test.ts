@@ -40,7 +40,7 @@ async function fixture({ signed = true } = {}) {
   };
   const decide = (after_seq: number, over: Record<string, unknown> = {}) => recordRenewal(env, 7, USER, uid, { after_seq, ...RENEW, ...over }, NOW);
   const state = async (day = '2026-12-18', canWrite = true) => (await renewalStates(env, [id], canWrite, new Date(`${day}T12:00:00Z`))).get(id)!;
-  const detail = () => opportunityDetail(env, 7, uid, true) as Promise<any>;
+  const detail = () => opportunityDetail(env, 7, { id: 1 } as any, uid, true) as Promise<any>;
   return { db: pristine, env, uid, id, call, decide, state, detail, count: (t: string) => (pristine.prepare(`SELECT COUNT(*) AS n FROM "${t}"`).get() as any).n };
 }
 const refused = (status: number, over: Record<string, unknown>) => (e: any) => { assert.equal(e.status, status, e.sentence ?? e.message); for (const [k, v] of Object.entries(over)) assert.equal(k === 'code' ? e.extra?.code : e[k], v, k); return true; };

@@ -9,6 +9,7 @@ import { logCycleWriteStatement } from './cycleActivity';
 import { opportunityStates, opportunityWork } from './growOpportunityDelivery';
 import { collectionDetail, collectionStates } from './growOpportunityCollection';
 import { renewalChanged, renewalDecision, renewalHistory, renewalStates } from './growOpportunityRenewals';
+import { accessTo, accessToAll, closedToImport, grantsOf, limitDetail, limitItem, type Access } from './growOpportunityAccess';
 
 type Body = Record<string, unknown>;
 export const STAGES = ['lead', 'qualified', 'paid_pilot', 'customer', 'lost'] as const;
@@ -248,7 +249,7 @@ type Outcome = { row: number; outcome: 'created' | 'merged' | 'unchanged' | 'con
  * Each row becomes a new lead, or fills blanks on the opportunity it matches. An import never replaces what a person
  * recorded, never changes a stage or an owner, and never sends a message.
  */
-async function importRow(env: Env, pid: number, user: User, raw: unknown, system: string, now: Date): Promise<Omit<Outcome, 'row'>> {
+async function importRow(env: Env, pid: number, user: User, raw: unknown, system: string, closed: Set<number>, now: Date): Promise<Omit<Outcome, 'row'>> {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return { outcome: 'refused', reason: 'This row could not be read.', field: null };
   const r = raw as Body;
   let sent: Partial<Fields>; let ref: string | null;
@@ -265,6 +266,7 @@ async function importRow(env: Env, pid: number, user: User, raw: unknown, system
   for (let attempt = 0; ; attempt += 1) {
     const match = await find(env, pid, who);
     if (match.is === 'conflict') return { outcome: 'conflict', reason: match.reason };
+    if (match.is === 'one' && closed.has(match.id)) return { outcome: 'refused', reason: 'This customer already has an opportunity, and changing it is not part of what you do there.', field: null };
     try {
       if (match.is === 'none') {
         const uid = uidOf();
@@ -291,9 +293,9 @@ export async function importOpportunities(env: Env, pid: number, user: User, b: 
   if (!Array.isArray(b.rows) || !b.rows.length) throw new Refused(400, 'There are no rows to import', 'rows');
   if (b.rows.length > IMPORT_MAX) throw new Refused(400, `Import at most ${IMPORT_MAX} rows at a time`, 'rows');
   const system = fold(str(b.system, 60) ?? 'file');
-  const rows: Outcome[] = [];
+  const rows: Outcome[] = []; const closed = await closedToImport(env, pid, user);
   // One at a time: a row repeated inside the file must find the one before it.
-  for (const [i, raw] of b.rows.entries()) rows.push({ row: i + 1, ...await importRow(env, pid, user, raw, system, now) });
+  for (const [i, raw] of b.rows.entries()) rows.push({ row: i + 1, ...await importRow(env, pid, user, raw, system, closed, now) });
   const count = (o: Outcome['outcome']) => rows.filter((r) => r.outcome === o).length;
   const matched = count('merged') + count('unchanged');
   await env.DB.batch([log(env, pid, user, null, 'grow_opportunities_imported', `Opportunities imported: ${rows.length} rows, ${count('created')} new, ${matched} matched`)]);
@@ -316,27 +318,42 @@ function view(r: Row, canWrite: boolean) {
   };
 }
 
+/** The five dated states of each opportunity: one read for the people a function limits, and one for everyone else. */
+async function statesOf(env: Env, rows: Row[], access: Map<number, Access>, canWrite: boolean) {
+  const part = async (some: Row[], can: boolean) => {
+    const ids = some.map((r) => r.id);
+    const [states, money, renewals] = await Promise.all([opportunityStates(env, ids, can), collectionStates(env, ids, can), renewalStates(env, ids, can)]);
+    return some.map((r) => {
+      const a = access.get(r.id)!;
+      return [r.id, { ...limitItem({ ...view(r, can), ...states.get(r.id)!, collection: money.get(r.id)!, renewal: renewals.get(r.id)! }, a), access: { functions: a.functions, edits: a.edits, can_grant: a.can_grant } }] as const;
+    });
+  };
+  const limited = (r: Row) => access.get(r.id)!.sees !== null;
+  return new Map((await Promise.all([part(rows.filter(limited), true), part(rows.filter((r) => !limited(r)), canWrite)])).flat());
+}
+
 /** Sorted by next action date, open ones first, then those with no date, then lost. */
-export async function opportunityList(env: Env, pid: number, canWrite: boolean, q: { offset?: string } = {}) {
+export async function opportunityList(env: Env, pid: number, user: User, canWrite: boolean, q: { offset?: string } = {}) {
   const offset = q.offset === undefined ? 0 : Number(q.offset);
   if (!Number.isSafeInteger(offset) || offset < 0) throw new Refused(400, 'offset is a whole number, 0 or more', 'offset');
-  const [rows, total] = await Promise.all([
+  const [page, total] = await Promise.all([
     env.DB.prepare(`SELECT o.*, u.name AS owner_name FROM grow_opportunities o LEFT JOIN users u ON u.id = o.owner_user_id
       WHERE o.project_id = ? ORDER BY o.stage = 'lost', o.next_action_on IS NULL, o.next_action_on, o.id LIMIT ? OFFSET ?`).bind(pid, PAGE, offset).all<Row>(),
     env.DB.prepare('SELECT COUNT(*) AS n FROM grow_opportunities WHERE project_id = ?').bind(pid).first<{ n: number }>(),
   ]);
-  const ids = (rows.results ?? []).map((r) => r.id);
-  const [states, money, renewals] = await Promise.all([opportunityStates(env, ids, canWrite), collectionStates(env, ids, canWrite), renewalStates(env, ids, canWrite)]);
-  const items = (rows.results ?? []).map((r) => ({ ...view(r, canWrite), ...states.get(r.id)!, collection: money.get(r.id)!, renewal: renewals.get(r.id)! }));
+  const rows = page.results ?? [];
+  const items = await statesOf(env, rows, await accessToAll(env, user, rows.map((r) => r.id), canWrite), canWrite);
   const n = total?.n ?? 0;
-  return { items, total: n, next_offset: offset + items.length < n && items.length ? offset + items.length : null, can_write: canWrite };
+  return { items: rows.map((r) => items.get(r.id)!), total: n, next_offset: offset + rows.length < n && rows.length ? offset + rows.length : null, can_write: canWrite };
 }
 
-export async function opportunityDetail(env: Env, pid: number, uid: string, canWrite: boolean) {
-  const row = await owned(env, pid, uid);
+export async function opportunityDetail(env: Env, pid: number, user: User, uid: string, canWrite: boolean) {
+  const [row, access] = await Promise.all([owned(env, pid, uid), accessTo(env, pid, user, uid, canWrite)]);
+  const can = canWrite || access.sees !== null;
   const events = (await env.DB.prepare(`SELECT e.revision, e.kind, e.changes_json, e.at, u.name AS by_name FROM grow_opportunity_events e LEFT JOIN users u ON u.id = e.by_user_id
     WHERE e.opportunity_id = ? ORDER BY e.revision DESC LIMIT 100`).bind(row.id).all<{ revision: number; kind: string; changes_json: string; at: string; by_name: string | null }>()).results ?? [];
-  const [states, work, money, cash, renewals, decisions] = await Promise.all([opportunityStates(env, [row.id], canWrite), opportunityWork(env, row.id, canWrite),
-    collectionStates(env, [row.id], canWrite), collectionDetail(env, row.id, canWrite), renewalStates(env, [row.id], canWrite), renewalHistory(env, row.id, canWrite)]);
-  return { opportunity: { ...view(row, canWrite), ...states.get(row.id)!, collection: money.get(row.id)!, renewal: renewals.get(row.id)! }, ...work, ...cash, renewals: decisions, history: events.map((e) => ({ revision: e.revision, kind: e.kind, changes: JSON.parse(e.changes_json), at: e.at, by: safeName(e.by_name) })), can_write: canWrite };
+  const [states, work, cash, decisions, grants] = await Promise.all([statesOf(env, [row], new Map([[row.id, access]]), canWrite), opportunityWork(env, row.id, can),
+    collectionDetail(env, row.id, can), renewalHistory(env, row.id, can), access.can_grant ? grantsOf(env, row.id) : null]);
+  return limitDetail({ opportunity: states.get(row.id)!, ...work, ...cash, renewals: decisions,
+    history: events.map((e) => ({ revision: e.revision, kind: e.kind, changes: JSON.parse(e.changes_json) as Record<string, unknown>, at: e.at, by: safeName(e.by_name) })), grants, can_write: canWrite }, access);
 }
