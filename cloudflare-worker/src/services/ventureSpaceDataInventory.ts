@@ -175,6 +175,8 @@ const D1_TABLES: ReadonlyArray<readonly [string, Keyed, HardDelete]> = [
   ['contacts', 'p', 'left'],
   ['content_calendar_items', 'p', 'cascade'],
   ['custom_kpis', 'p', 'cascade'],
+  ['customer_opportunities', 'p', 'cascade'],
+  ['customer_opportunity_imports', 'p', 'cascade'],
   ['customer_segments', 'p', 'cascade'],
   ['data_room_access_log', 'p', 'cascade'],
   ['data_room_access_requests', 'p', 'cascade'],
