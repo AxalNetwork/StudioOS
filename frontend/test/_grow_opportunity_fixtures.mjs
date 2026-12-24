@@ -15,6 +15,14 @@ export const item = (uid, { scope, deliverables, collection, renewal, ...over } 
 });
 export const signed = (cents, currency = 'usd') => ({ state: 'signed', version: 2, on: '2026-12-02', price_cents: cents, currency });
 
+// ── One opportunity's detail
+export const proposal = (version, state, cents, over = {}) => ({ uid: `p${version}`, version, scope: `Scope ${version}`, sent_on: `2026-11-2${version}`, state, signed_on: state === 'signed' ? '2026-12-02' : null, closed_on: ['superseded', 'withdrawn'].includes(state) ? '2026-12-01' : null, price_cents: cents, currency: cents == null ? null : 'usd', price_reason: cents == null ? 'Not part of what you do.' : null, ...over });
+export const event = (revision, kind, over = {}) => ({ revision, kind, on: null, reason: null, details: {}, at: '2026-12-17T10:00:00Z', by: 'Ada Founder', ...over });
+export const deliverable = (state, over = {}) => ({ uid: 'd1', title: 'Pilot setup', from_version: 2, delivers: { user_id: 4, name: 'Sam Ortega' }, due_on: '2027-01-08', state, state_on: state === 'not_sent' ? null : '2026-12-16', recovery_recorded: false, revision: 5, history: [event(1, 'added')], ...over });
+export const DISPUTED = { history: [event(1, 'added'), event(2, 'sent', { on: '2026-12-12' }), event(3, 'disputed', { on: '2026-12-16', reason: 'Two depots are missing' })] };
+export const PLANNED = { recovery_recorded: true, due_on: '2026-12-22', history: [...DISPUTED.history, event(4, 'recovery', { reason: 'Setup missed the scope', details: { action: 'Add the depots', delivers_user_id: 4, resend_by: '2026-12-22' } })] };
+export const detail = (over = {}, more = {}) => ({ opportunity: item('Halden', over), proposals: [], deliverables: [], invoices: [], cash_events: [], renewals: [], reviews: [], history: [], grants: [], members: [{ user_id: 1, name: 'Ada Founder', founder: true }, { user_id: 4, name: 'Sam Ortega' }], can_write: true, ...more });
+
 /** Mounts `Component` with props a test can change (`show`), and answers each request with `respond(call, n)`: `[body, status]`. */
 export async function mounted(Component, props, respond) {
   const before = globalThis.fetch, calls = [];

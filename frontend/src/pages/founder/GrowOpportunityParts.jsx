@@ -1,4 +1,4 @@
-/** D10640 parts 7 and 8 (#10640) — what the opportunity list, its detail and its forms draw alike: a dated state's chips, and the buttons and boxes. */
+/** D10640 parts 7 to 9 (#10640) — what the opportunity list, its detail and its forms draw alike: a dated state's chips, and the buttons and boxes. */
 
 export const MUTED = 'text-[11.5px] leading-snug text-axal-muted dark:text-gray-400';
 export const CARD = 'rounded-xl border border-axal-hairline bg-white dark:border-gray-700 dark:bg-gray-900';
@@ -32,3 +32,17 @@ export const INPUT = 'mt-1 block min-h-[44px] w-full rounded-lg border border-gr
 export const LABEL = 'block text-[12.5px] font-bold text-axal-ink dark:text-gray-100';
 export const HINT = 'm-0 text-[12px] text-axal-muted dark:text-gray-400';
 export const ERROR = 'm-0 text-[12.5px] font-bold text-red-800 dark:text-red-300';
+
+const SECTION = `${CARD} grid gap-3 p-4`;
+const H3 = 'm-0 text-[14px] font-extrabold text-axal-ink outline-none dark:text-gray-100';
+export const BODY = 'm-0 break-words text-[13px] leading-snug text-axal-ink dark:text-gray-100';
+
+/** One labelled value in a two-column list (`FACTS`). */
+export const FACTS = 'm-0 grid grid-cols-[116px_minmax(0,1fr)] gap-x-3 gap-y-2 text-[13px] text-axal-ink dark:text-gray-100';
+export function Fact({ label, cell }) {
+  return <div className="contents"><dt className={MUTED}>{label}</dt><dd className="m-0 min-w-0 break-words"><Cell cell={cell} /></dd></div>;
+}
+/** One section of the detail, named by its heading. */
+export function Section({ id, title, children }) {
+  return <section className={SECTION} aria-labelledby={id} data-testid={id}><h3 id={id} className={H3}>{title}</h3>{children}</section>;
+}

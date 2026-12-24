@@ -183,5 +183,5 @@ test('the detail names the members only to someone who can choose an owner or wh
   const all = ['Ada Advisor', 'Cleo Cofounder', 'Fay Founder'];
   assert.deepEqual(await names(FOUNDER), all); assert.equal(await names(ADVISOR), null);
   for (const [fn, want] of [['sales', all], ['delivery', all], ['support', all], ['finance', null]] as const) { await f.grant(ADVISOR, [fn]); assert.deepEqual(await names(ADVISOR), want, fn); }
-  assert.deepEqual(Object.keys((await f.read(FOUNDER)).members[0]), ['user_id', 'name']);
+  assert.deepEqual((await f.read(FOUNDER)).members, [{ user_id: 3, name: 'Ada Advisor', founder: false }, { user_id: 2, name: 'Cleo Cofounder', founder: false }, { user_id: 1, name: 'Fay Founder', founder: true }], 'the founder is marked, because nobody can limit them');
 });

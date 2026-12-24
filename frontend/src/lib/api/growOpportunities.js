@@ -20,4 +20,12 @@ export const growOpportunitiesApi = {
   decideProposal: (projectId, uid, proposal, fields) => request(`/grow/opportunities/${id(uid)}/proposals/${id(proposal)}`, { method: 'PATCH', body: body(projectId, fields) }),
   addDeliverable: (projectId, uid, fields) => request(`/grow/opportunities/${id(uid)}/deliverables`, { method: 'POST', body: body(projectId, fields) }),
   recordDelivery: (projectId, uid, deliverable, fields) => request(`/grow/opportunities/${id(uid)}/deliverables/${id(deliverable)}/events`, { method: 'POST', body: body(projectId, fields) }),
+  addInvoice: (projectId, uid, fields) => request(`/grow/opportunities/${id(uid)}/invoices`, { method: 'POST', body: body(projectId, fields) }),
+  voidInvoice: (projectId, uid, invoice, fields) => request(`/grow/opportunities/${id(uid)}/invoices/${id(invoice)}/void`, { method: 'POST', body: body(projectId, fields) }),
+  // A payment or refund carries its own `event_key`: the same one again answers `repeated` and is counted once.
+  addPayment: (projectId, uid, invoice, fields) => request(`/grow/opportunities/${id(uid)}/invoices/${id(invoice)}/payments`, { method: 'POST', body: body(projectId, fields) }),
+  addRefund: (projectId, uid, payment, fields) => request(`/grow/opportunities/${id(uid)}/payments/${id(payment)}/refunds`, { method: 'POST', body: body(projectId, fields) }),
+  recordRenewal: (projectId, uid, fields) => request(`/grow/opportunities/${id(uid)}/renewals`, { method: 'POST', body: body(projectId, fields) }),
+  openReview: (projectId, uid, fields) => request(`/grow/opportunities/${id(uid)}/reviews`, { method: 'POST', body: body(projectId, fields) }),
+  setFunctions: (projectId, uid, fields) => request(`/grow/opportunities/${id(uid)}/grants`, { method: 'POST', body: body(projectId, fields) }),
 };

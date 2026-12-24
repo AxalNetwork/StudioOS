@@ -64,7 +64,7 @@ export function deliverableView(d, invoices, edits) {
 
 // ── Forms ───────────────────────────────────────────────────────────────────
 
-const text = (v) => String(v ?? '');
+export const text = (v) => String(v ?? '');
 const member = (members) => [{ value: '', label: 'Nobody yet' }, ...(members || []).map((m) => ({ value: String(m.user_id), label: m.name || 'Unnamed member' }))];
 const person = (v) => (v === '' ? null : Number(v));
 const SENT = { sent: 'Sent recorded.', accepted: 'Acceptance recorded.', disputed: 'Dispute recorded.', recovery: 'Recovery plan recorded.', changed: 'Details changed.' };

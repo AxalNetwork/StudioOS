@@ -1,24 +1,19 @@
 /**
- * D10640 part 8 (#10640) — one customer opportunity, opened over the list (COR-02): five dated states, the next action,
- * every proposal version, and each deliverable with what the buyer said and the recovery (COR-03). Each control records
- * something that happened. None of them sends a message or moves money.
+ * D10640 parts 8 and 9 (#10640) — one customer opportunity, opened over the list (COR-02): five dated states, the next action,
+ * every proposal version, and each deliverable with what the buyer said and the recovery (COR-03), then collection,
+ * renewal and who does what. Each control records something that happened. None of them sends a message or moves money.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { growOpportunitiesApi as api } from '../../lib/api/growOpportunities.js';
 import { DataState, StateChip } from '../../ui/Honesty.jsx';
 import Sheet from '../../ui/Sheet.jsx';
 import GrowOpportunityForm from './GrowOpportunityForm.jsx';
-import { CARD, Cell, Chip, MUTED, PLAIN } from './GrowOpportunityParts.jsx';
+import { CollectionSection, FunctionsSection, RenewalSection, ReviewLine } from './GrowOpportunityMoney.jsx';
+import { BODY, CARD, Cell, Chip, Fact, FACTS, MUTED, PLAIN, Section } from './GrowOpportunityParts.jsx';
 import { rowOf } from './growOpportunitiesModel.js';
+import { disputeReview } from './growOpportunityMoneyModel.js';
 import { changeForm, decisionForm, deliverableForm, deliverableView, deliveryForm, FIVE, proposalForm, proposalViews } from './growOpportunityDetailModel.js';
 
-const SECTION = `${CARD} grid gap-3 p-4`;
-const H3 = 'm-0 text-[14px] font-extrabold text-axal-ink outline-none dark:text-gray-100';
-const BODY = 'm-0 break-words text-[13px] leading-snug text-axal-ink dark:text-gray-100';
-
-function Fact({ label, cell }) {
-  return <div className="contents"><dt className={MUTED}>{label}</dt><dd className="m-0 min-w-0 break-words"><Cell cell={cell} /></dd></div>;
-}
 function Proposal({ p, actions, children }) {
   return <li className="grid gap-1.5 py-3 first:pt-0 last:pb-0" data-testid={`proposal-${p.uid}`}>
     <div className="flex flex-wrap items-center gap-2"><b className={BODY}>{p.title}</b><Chip {...p.state} /><span className={MUTED}>{p.sent}</span></div>
@@ -27,15 +22,15 @@ function Proposal({ p, actions, children }) {
     {actions}{children}
   </li>;
 }
-function Deliverable({ d, onStep, children }) {
+function Deliverable({ d, onStep, form, children }) {
   return <li className="grid gap-1.5 py-3 first:pt-0 last:pb-0" data-testid={`deliverable-${d.uid}`}>
     <div className="flex flex-wrap items-center gap-2"><b className={BODY}>{d.title}</b><Chip {...d.state} />{d.on && <span className={`${MUTED} tabular-nums`}>{d.on}</span>}</div>
     <p className={`m-0 ${MUTED}`}>{[d.who, d.due, d.invoice].filter(Boolean).join(' · ')}</p>
     {d.dispute && <p className={BODY}><b>The buyer disputes:</b> {d.dispute}</p>}
     {d.recovery && <p className={BODY}><b>Recovery:</b> {d.recovery.action} <span className={MUTED}>What went wrong: {d.recovery.reason}</span></p>}
     {d.needs_recovery && <p className={`m-0 ${MUTED}`}>Plan the recovery before it can be sent again.</p>}
-    {!children && d.steps.length > 0 && <div className="flex flex-wrap gap-2">{d.steps.map((s) => <button key={s.kind} type="button" className={PLAIN} aria-label={`${s.label}: ${d.title}`} onClick={() => onStep(s.kind)}>{s.label}</button>)}</div>}
-    {children}
+    {!form && d.steps.length > 0 && <div className="flex flex-wrap gap-2">{d.steps.map((s) => <button key={s.kind} type="button" className={PLAIN} aria-label={`${s.label}: ${d.title}`} onClick={() => onStep(s.kind)}>{s.label}</button>)}</div>}
+    {form}{children}
     {d.history.length > 0 && <details><summary className={`min-h-[24px] cursor-pointer font-bold ${MUTED}`}>History</summary><ol className="m-0 mt-1 grid list-none gap-1 p-0">{d.history.map((e) => <li key={e.key} className={MUTED}><b>{e.when}</b> · {e.what}{e.who && `, ${e.who}`}{e.more && ` · ${e.more}`}{e.reason && ` · ${e.reason}`}</li>)}</ol></details>}
   </li>;
 }
@@ -67,11 +62,12 @@ export default function GrowOpportunityDetail({ projectId, uid, name, onClose, o
   const shut = () => { setForm(null); setSaid('Nothing was changed.'); };
   /** The save reads the record as it stands now, so "Show the current record" lets the same form be sent again. */
   const draw = (at) => (form?.at === at ? <GrowOpportunityForm key={at} form={form.shape} testId="opportunity-form" onCancel={shut} onReload={async () => { if (await load()) setSaid('This is the current record. What you typed is still in the form.'); }}
-    onSave={async (values) => { await form.save(form.shape.body(values), d); setForm(null); setSaid(form.shape.done); load(); onChanged(); }} /> : null);
+    onSave={async (values) => { const r = await form.save(form.shape.body(values), d); setForm(null); setSaid(r?.repeated ? form.shape.again : form.shape.done); load(); onChanged(); }} /> : null);
   const may = (part) => o.access.edits.includes(part);
   const cells = o && rowOf(o);
   const versions = d ? proposalViews(d.proposals) : [], last = d?.proposals.at(-1);
   const signed = d?.proposals.some((p) => p.state === 'signed');
+  const part = { d, projectId, uid, open, draw, may };
   const now = (r, key, id) => r[key].find((x) => x.uid === id);
 
   return <Sheet title={o?.name || name || 'Opportunity'} sub={cells?.who} width={760} onClose={onClose} testId="opportunity-detail">
@@ -83,31 +79,32 @@ export default function GrowOpportunityDetail({ projectId, uid, name, onClose, o
         <dl className="m-0 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5" data-testid="opportunity-five">{FIVE.map(([key, label]) => <div key={key} className={`${CARD} min-w-0 p-3 text-[12.5px] leading-snug text-axal-ink dark:text-gray-100`} data-testid={`opportunity-state-${key}`}><dt className="mb-1.5 text-[10px] font-extrabold uppercase tracking-[.06em] text-axal-muted dark:text-gray-400">{label}</dt><dd className="m-0 break-words"><Cell cell={cells[key]} /></dd></div>)}</dl>
         <p className={`m-0 ${MUTED}`}>A signed proposal records scope, not money. Collected counts recorded payments only, less refunds.</p>
 
-        <section className={SECTION} aria-labelledby="opportunity-next">
-          <h3 id="opportunity-next" className={H3}>Next action</h3>
-          <dl className="m-0 grid grid-cols-[116px_minmax(0,1fr)] gap-x-3 gap-y-2 text-[13px] text-axal-ink dark:text-gray-100">
+        <Section id="opportunity-next" title="Next action">
+          <dl className={FACTS}>
             <Fact label="Owner" cell={o.owner ? { text: o.owner.name || 'Unnamed member' } : { chip: { tone: 'unrecorded', glyph: '○', word: 'No owner' } }} /><Fact label="Next action" cell={cells.next} /><Fact label="Buyer criterion" cell={cells.criterion} />
             <Fact label="Contact" cell={!o.contact ? { chip: { tone: 'denied', glyph: '⊘', word: 'Not shown to you' }, note: o.contact_reason } : o.contact.name || o.contact.email ? { text: o.contact.name || o.contact.email, note: o.contact.name ? o.contact.email : null } : { chip: { tone: 'unrecorded', glyph: '○', word: 'Not recorded' } }} />
             {o.stage === 'lost' && o.lost_reason && <Fact label="Why lost" cell={{ text: o.lost_reason }} />}
           </dl>
           {draw('change') || (may('next_action') && <div><button type="button" className={PLAIN} data-testid="opportunity-change" onClick={() => open('change', changeForm(o, d.members, o.access.functions.length > 0), (body, r) => api.change(projectId, uid, { ...body, revision: r.opportunity.revision }))}>Change</button></div>)}
-        </section>
+        </Section>
 
-        <section className={SECTION} aria-labelledby="opportunity-scope">
-          <h3 id="opportunity-scope" className={H3}>Scope · proposal versions</h3>
+        <Section id="opportunity-scope" title="Scope · proposal versions">
           {versions.length ? <ul className="m-0 list-none divide-y divide-axal-hairline p-0 dark:divide-gray-800">{versions.map((v, i) => { const p = d.proposals[i]; const decide = (state) => open(`proposal-${v.uid}`, decisionForm(p, state), (body) => api.decideProposal(projectId, uid, v.uid, body)); return <Proposal key={v.uid} p={v}
             actions={form?.at !== `proposal-${v.uid}` && v.waiting && may('scope') && <div className="flex flex-wrap gap-2"><button type="button" className={PLAIN} onClick={() => decide('signed')}>Record as signed</button><button type="button" className={PLAIN} onClick={() => decide('withdrawn')}>Withdraw</button></div>}>{draw(`proposal-${v.uid}`)}</Proposal>; })}</ul>
             : <p className={`m-0 ${MUTED}`}>{o.scope.state === 'none' ? 'No proposal is recorded yet.' : 'No signed version yet.'}</p>}
           {draw('proposal') || (may('scope') && <div><button type="button" className={PLAIN} data-testid="opportunity-add-proposal" onClick={() => open('proposal', proposalForm(last), (body, r) => api.addProposal(projectId, uid, { ...body, after_version: r.proposals.at(-1)?.version ?? 0 }))}>{last ? 'Record a new version' : 'Record a proposal'}</button></div>)}
-        </section>
+        </Section>
 
-        <section className={SECTION} aria-labelledby="opportunity-deliverables">
-          <h3 id="opportunity-deliverables" className={H3}>Deliverables · who must deliver</h3>
+        <Section id="opportunity-deliverables" title="Deliverables · who must deliver">
           {d.deliverables.length ? <ul className="m-0 list-none divide-y divide-axal-hairline p-0 dark:divide-gray-800">{d.deliverables.map((x) => <Deliverable key={x.uid} d={deliverableView(x, d.invoices, o.access.edits)}
-            onStep={(kind) => open(`deliverable-${x.uid}`, deliveryForm(x, kind, d.members), (body, r) => api.recordDelivery(projectId, uid, x.uid, { ...body, revision: now(r, 'deliverables', x.uid).revision }))}>{draw(`deliverable-${x.uid}`)}</Deliverable>)}</ul>
+            onStep={(kind) => open(`deliverable-${x.uid}`, deliveryForm(x, kind, d.members), (body, r) => api.recordDelivery(projectId, uid, x.uid, { ...body, revision: now(r, 'deliverables', x.uid).revision }))} form={draw(`deliverable-${x.uid}`)}>{form?.at !== `deliverable-${x.uid}` && <ReviewLine source={disputeReview(d, x)} at={`review-${x.uid}`} {...part} />}</Deliverable>)}</ul>
             : <p className={`m-0 ${MUTED}`}>{signed || o.scope.state === 'signed' ? 'No deliverable is recorded yet.' : 'Deliverables come from a signed proposal. None is signed yet.'}</p>}
           {draw('deliverable') || (may('deliverables') && o.scope.state === 'signed' && <div><button type="button" className={PLAIN} data-testid="opportunity-add-deliverable" onClick={() => open('deliverable', deliverableForm(d.members), (body) => api.addDeliverable(projectId, uid, body))}>Add a deliverable</button></div>)}
-        </section>
+        </Section>
+
+        <CollectionSection {...part} />
+        <RenewalSection {...part} />
+        {d.grants && <FunctionsSection {...part} />}
       </>}
     </div>
   </Sheet>;

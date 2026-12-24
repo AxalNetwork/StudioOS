@@ -1,16 +1,10 @@
 /** D10640 part 8 (#10640): one opportunity's detail (COR-02) and its dispute and recovery (COR-03): what it says, what it offers, and what each form sends. Synthetic customers. */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { EVERY, item, mounted, signed } from './_grow_opportunity_fixtures.mjs';
+import { deliverable, detail, DISPUTED, EVERY, item, mounted, PLANNED, proposal, signed } from './_grow_opportunity_fixtures.mjs';
 import GrowOpportunityDetail from '../src/pages/founder/GrowOpportunityDetail.jsx';
 import { changeForm, deliverableView, deliveryForm, priceOf, proposalForm, proposalViews } from '../src/pages/founder/growOpportunityDetailModel.js';
 
-const proposal = (version, state, cents, over = {}) => ({ uid: `p${version}`, version, scope: `Scope ${version}`, sent_on: `2026-11-2${version}`, state, signed_on: state === 'signed' ? '2026-12-02' : null, closed_on: ['superseded', 'withdrawn'].includes(state) ? '2026-12-01' : null, price_cents: cents, currency: cents == null ? null : 'usd', price_reason: cents == null ? 'Not part of what you do.' : null, ...over });
-const event = (revision, kind, over = {}) => ({ revision, kind, on: null, reason: null, details: {}, at: '2026-12-17T10:00:00Z', by: 'Ada Founder', ...over });
-const deliverable = (state, over = {}) => ({ uid: 'd1', title: 'Pilot setup', from_version: 2, delivers: { user_id: 4, name: 'Sam Ortega' }, due_on: '2027-01-08', state, state_on: state === 'not_sent' ? null : '2026-12-16', recovery_recorded: false, revision: 5, history: [event(1, 'added')], ...over });
-const DISPUTED = { history: [event(1, 'added'), event(2, 'sent', { on: '2026-12-12' }), event(3, 'disputed', { on: '2026-12-16', reason: 'Two depots are missing' })] };
-const PLANNED = { recovery_recorded: true, due_on: '2026-12-22', history: [...DISPUTED.history, event(4, 'recovery', { reason: 'Setup missed the scope', details: { action: 'Add the depots', delivers_user_id: 4, resend_by: '2026-12-22' } })] };
-const detail = (over = {}, more = {}) => ({ opportunity: item('Halden', over), proposals: [], deliverables: [], invoices: [], cash_events: [], renewals: [], reviews: [], history: [], grants: [], members: [{ user_id: 1, name: 'Ada Founder' }, { user_id: 4, name: 'Sam Ortega' }], can_write: true, ...more });
 const view = (state, over, edits = EVERY, invoices = []) => deliverableView(deliverable(state, over), invoices, edits);
 const steps = (...a) => view(...a).steps.map((s) => s.label);
 
@@ -82,7 +76,7 @@ test('the detail draws five dated states, and a record nobody made is said to be
 test('a limited person sees why a part is hidden and gets no control for it', async () => {
   const why = 'Not part of what you do on this opportunity (delivery).';
   const p = await opened(() => [detail({ scope: { ...signed(null), currency: null }, contact: null, contact_reason: why, collection: { state: 'denied', reason: why, totals: null }, renewal: { state: 'denied', reason: why }, access: { functions: ['delivery'], edits: ['deliverables', 'recovery', 'review'], can_grant: false } },
-    { proposals: [proposal(1, 'sent', null)], deliverables: [deliverable('not_sent')], invoices: null, can_write: false })]);
+    { proposals: [proposal(1, 'sent', null)], deliverables: [deliverable('not_sent')], invoices: null, cash_events: null, renewals: null, grants: null, can_write: false })]);
   try {
     assert.match(p.text(), /Price not shown to you/); assert.match(p.text(), /Contact⊘Not shown to you/); assert.match(p.text(), /4 · Collection⊘Not shown to you/); assert.doesNotMatch(p.text(), /\$|Not invoiced/);
     const buttons = p.nodes().filter((n) => n.tagName === 'BUTTON').map((n) => p.props(n).children);
