@@ -25,7 +25,7 @@ Publishing notifies nobody. A notice is its own press, and sending it is another
 
 Stop before the next step, and publish nothing, when any of these holds:
 
-- The owner has not decided how a released deal appears in the marketplace deal list (`D5463.md`, finding 1).
+- The marketplace deal list still shows an invited-only release to investors it did not invite. The owner decided on 2026-12-23 that it must not (`D5463.md`, finding 1); #5458 builds it.
 - The reader guard fails, or a reader shows a title, amount or file name it should not.
 - Fewer than three eligible people exist: an author, a different admin to review, and a Super Admin who did not write the revision.
 - A release check reads as unavailable or unreadable. It never means ready.
