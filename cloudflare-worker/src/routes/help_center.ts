@@ -37,6 +37,7 @@
 import { Hono, type Context } from 'hono';
 import type { Env } from '../types';
 import { requireAdmin, requireAuth } from '../auth';
+import { readJsonObject } from '../util/jsonBody';
 import { refuse } from '../util/refusal';
 import { ASKS_PER_DAY, ASK_QUERY_MAX, askGuides, askQuery, cameFromKey, pageWords, storeAsk } from '../services/helpAsks';
 
@@ -232,11 +233,12 @@ const ASK_REFUSALS = {
 
 help.post('/asks', async (c) => {
   const user = await requireAuth(c);
-  const body = await c.req.json().catch(() => null) as { query?: unknown; came_from?: unknown; guides?: unknown } | null;
-  const q = askQuery(body?.query);
+  const body = await readJsonObject(c);
+  if (body instanceof Response) return body;
+  const q = askQuery(body.query);
   if ('code' in q) return refuse(c, 400, { code: q.code, message: ASK_REFUSALS[q.code] });
-  const cameFrom = cameFromKey(body?.came_from);
-  const guides = askGuides(body?.guides, user.role);
+  const cameFrom = cameFromKey(body.came_from);
+  const guides = askGuides(body.guides, user.role);
   try {
     const id = await storeAsk(c.env, Number(user.id), { query: q.query, cameFrom, guides });
     if (id === null) return refuse(c, 429, { code: 'asks_limit', message: `At most ${ASKS_PER_DAY} Help questions a day go to Eadwyn. You can still open a ticket yourself.` });
