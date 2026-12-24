@@ -30,10 +30,14 @@ turns out to be SEV-1 will surprise everyone and miss the GDPR clock.
 
 | Week | Primary on-call | Backup |
 |------|-----------------|--------|
-| Wk N+0 | _operator: populate_ | _operator: populate_ |
-| Wk N+1 | _operator: populate_ | _operator: populate_ |
-| Wk N+2 | _operator: populate_ | _operator: populate_ |
-| Wk N+3 | _operator: populate_ | _operator: populate_ |
+| Wk N+0 | Owner | None |
+| Wk N+1 | Owner | None |
+| Wk N+2 | Owner | None |
+| Wk N+3 | Owner | None |
+
+For the pilot the owner holds every incident role: on-call, Incident Commander, Security lead, Eng lead, Finance, Comms
+and DPO (owner, 2026-12-24, #10620). There is no backup yet. General Counsel is
+to be appointed before the pilot. The rotation rules below apply once a second person joins.
 
 - Rotation length: **7 days**, Mon 09:00 UTC handoff.
 - Handoff ceremony: 15-min sync, primary briefs backup on any open
@@ -114,6 +118,65 @@ the usual figure, not a maximum. Wait, then check, before you say it has stopped
 A 202 `thrown_unrecorded` answer means the switch is thrown in KV only. Throw it
 again once D1 answers, so that the audit row exists. Releasing either stop is
 late in the same way.
+
+**To stop one agent** and leave the rest working, pause it, then cancel the run it is on. A cancel alone lets it start
+again.
+
+- Pause: `PATCH /api/teams/agents/:uid` with `status: "paused"`. Cancel: `POST /api/teams/runs/:uid/cancel`.
+- To pause every agent on one team: `PUT /api/teams/:scope/:id/engine` with `paused: true`.
+- HQ can do this for a project's team. On a company's team only that company's editors can, so call them, or use the halt.
+
+Then read the spend again before you say it has stopped. If a member was charged for the runaway, tell them and refund it.
+
+---
+
+## Containing one account, provider or room
+
+### A staff account is taken over
+
+1. **Contain first, then call.** A Super Admin deactivates the account with a reason
+   (`PATCH /api/admin/users/:id/toggle-active`). Its next request is refused.
+2. Call the person on a number you already have. Never use one from the report.
+3. Read the admin audit log for what the account did, and save it.
+4. Before you reactivate it, sign it out everywhere (`POST /api/admin/security/force-reauth/:userId`) and have the person
+   secure their email and set up their authenticator again.
+
+### The owner's own account is taken over
+
+There is one Super Admin, so nobody can do this from inside the product. Use the Cloudflare login.
+
+1. Secure the email account first, then Cloudflare: change the password, end its other sessions, check its members and
+   API tokens.
+2. In Cloudflare, open D1, `studioos-db`, Console. Find your row with a `SELECT`, then block that one account and end its
+   sessions:
+
+   ```sql
+   UPDATE users SET is_active = 0, jwt_min_iat = CAST(strftime('%s', 'now') AS INTEGER) + 1 WHERE id = <your user id>;
+   ```
+
+3. Write the time down. This leaves no row in the HQ audit log.
+4. Once the email is safe, set `is_active = 1` for the same id, sign in, and set up the authenticator again. Then read the
+   admin audit log for what was done in your name.
+
+### A connected provider says it was breached
+
+1. **Check that it is real.** Do not reply to the message or use its links or numbers. Open the provider's own site
+   yourself, or call a number you already had.
+2. Cut the provider off for everyone. There is no switch for this yet, so it is a release
+   ([DEPLOY.md](DEPLOY.md)). Asking each customer to disconnect is slower and is never the only step.
+3. Tell the affected customers the same day.
+4. Switch it back on only after the provider confirms new keys, and one test connection works.
+
+### A data room reached the wrong person
+
+1. **Remove the access.** Only the room's founder can revoke the grant, so call them. If you cannot reach them at once,
+   deactivate the investor's account, which stops everything that account can open.
+2. Note the time you became aware. The 72 hours start there, not when it is confirmed.
+3. The founder's room activity list shows what was opened. A download link made before the revoke works once for up to 5
+   minutes, so count that window.
+4. Save the logs on the first day: Workers Logs keep at most 7 days. Keep them in the restricted channel.
+5. Get legal advice before you write to a regulator or to the people in the files. Ask the investor in writing to delete
+   what they have, and to confirm it.
 
 ---
 
@@ -442,5 +505,7 @@ non-involved engineer.
 - **2026-12-15** — Recovery verification (#10443): mitigated vs recovered,
   the four checks, soak lengths per severity, evidence lines in "Resolved",
   a "Mitigated" template, and the DEPLOY.md pointer for stuck releases.
+- **2026-12-24** — Owner walk-through (#10620): the pilot's roles, stopping one agent run, and the steps for one
+  account, provider or data room.
 
 R2 retention reference: [Cloudflare bucket locks](https://developers.cloudflare.com/r2/buckets/bucket-locks/).
