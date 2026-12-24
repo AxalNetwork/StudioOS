@@ -82,8 +82,9 @@ other journeys name the test that already covers the step.
 - **R2 retention:** many prefixes say "not recorded" in [`R2_INVENTORY.json`](../operations/R2_INVENTORY.json).
 - **Queue jobs that trust their sender:** nine jobs act on the ids they were given and do not check the member's access
   again. The matrix says which. `capital_call` also changes a money column. #10616 owns current authority during a task.
-- **Four bindings are read and not bound:** `AI_SPEND` (its counters go to `TOKENS`), `DATAROOM_INDEX` (data-room
-  search is off), and the coding host's `WORKSPACE_BROKER_STATE` and `WORKSPACE_GIT_SIGNER` (#5566, off).
+- **Five bindings are read and not bound:** `AI_SPEND` (its counters go to `TOKENS`), `DATAROOM_INDEX` (data-room
+  search is off), and the coding host's `WORKSPACE_BROKER_STATE`,
+  `WORKSPACE_GIT_SIGNER` and `WORKSPACE_HOST` (#5566, off).
 - **Two journeys have no route of their own:** a technology review is a section of a diligence case, and a board pack is
   an investor report until #10652.
 

@@ -285,6 +285,12 @@
    "name": "WORKSPACE_GIT_SIGNER",
    "file": "services/agents/workspaceBrokerEnv.ts",
    "role": "The signer for a venture repository's GitHub App (D5566 part 4). Not bound, so no job gets any code."
+  },
+  {
+   "kind": "service",
+   "name": "WORKSPACE_HOST",
+   "file": "services/agents/workspaceRun.ts",
+   "role": "The private coding host a task's Workflow starts, watches and stops (D5566 part 5). Not bound, so no run becomes a coding job."
   }
  ],
  "checks": {

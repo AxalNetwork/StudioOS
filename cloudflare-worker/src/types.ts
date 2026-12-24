@@ -644,6 +644,8 @@ export interface Env {
   WORKSPACE_BROKER_POLICY_JSON?: string;
   /** D5566 part 4: the privileged signer's service binding (`services/agents/workspaceCodeBundle.ts`). Declared nowhere in wrangler.toml: without it no job gets any code. */
   WORKSPACE_GIT_SIGNER?: { appJwt(appId: number): Promise<string> };
+  /** D5566 part 5: the private coding host's service binding (`services/agents/workspaceRun.ts`). Declared nowhere in wrangler.toml: without it no run becomes a coding job. */
+  WORKSPACE_HOST?: import('./services/agents/workspaceRun').WorkspaceHostBinding;
   /** D5586 part 4: `on` opens the venture's swarm capacity read (`routes/swarm_read.ts`); anything else answers 404 `swarm_read_off`. */
   WORK_GRAPH_SWARM_READ?: string;
   /** D5582 part 3: Super Admin drafting routes, only "preview" on a preview deployment enables them. */

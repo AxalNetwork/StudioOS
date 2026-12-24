@@ -1,6 +1,6 @@
 # Coding workspace candidate (D5566)
 
-A separate, disabled preview host for the WorkspaceSpec/ExecutorAdapter contract in D5565. This is not the meeting bot or the v1 deterministic runner. The existing AgentTaskWorkflow remains the task dispatcher, retry authority and usage ledger; this candidate is not mounted into it yet.
+A separate, disabled preview host for the WorkspaceSpec/ExecutorAdapter contract in D5565. This is not the meeting bot or the v1 deterministic runner. The existing AgentTaskWorkflow remains the task dispatcher, retry authority and usage ledger; it can start, watch and stop a job here (D5566 part 5), but only through a binding that no configuration names.
 
 - `container/` holds the pinned, non-root coding image and one-job materializer.
 - `worker/` holds the private Durable Object controller and Cloudflare adapter.

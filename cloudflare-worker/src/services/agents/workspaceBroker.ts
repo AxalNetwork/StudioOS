@@ -37,6 +37,8 @@ export type BrokerDeps = {
   ledger: LedgerStore;
   /** Ask #5570 for the run's lease (idempotent) and say whether it is held now. */
   lease(spec: WorkspaceSpec, region: string): Promise<WorkspaceResult<BrokerLease>>;
+  /** Give the lease back: for the whole reserve when a container was admitted, for nothing when none was. */
+  release(spec: WorkspaceSpec, region: string, ran: boolean): Promise<WorkspaceResult<{ released: true }>>;
   /** The code bundle for the exact base commit, or null when there is none. */
   materialize(spec: WorkspaceSpec): Promise<Materialization | null>;
   /** Store the objects under their own digests. A repeat stores the same bytes again; a throw is a refusal. */
@@ -239,10 +241,20 @@ export function createWorkspaceBroker(deps: BrokerDeps) {
       if (ended.ok) await deps.security.revoke(runId);
       return ended;
     },
+    /**
+     * Trusted Worker code only: give the closed run's lease back. A run that was admitted has a container somewhere, so its
+     * lease is kept until the caller has the host's word that the container is gone.
+     */
+    async release(runId: string, containerGone: boolean): Promise<WorkspaceResult<{ released: true }>> {
+      const row = await read(runId); if (!row) return no('execution_not_authorized', 403);
+      if (!closed(row)) return no('workspace_not_closed');
+      if (row.deadline !== null && containerGone !== true) return no('cleanup_unconfirmed');
+      return deps.release(row.spec, row.ref.region, row.deadline !== null);
+    },
     /** What the ledger holds for one run, for the engine's reaper. */
-    async status(runId: string): Promise<WorkspaceResult<{ state: LedgerState; deadline: number | null; artifacts: SignedArtifacts | null }>> {
+    async status(runId: string): Promise<WorkspaceResult<{ ref: ExecutionRef; state: LedgerState; deadline: number | null; artifacts: SignedArtifacts | null }>> {
       const row = await read(runId);
-      return row ? { ok: true, value: { state: row.state, deadline: row.deadline, artifacts: row.artifacts } } : no('execution_not_authorized', 403);
+      return row ? { ok: true, value: { ref: row.ref, state: row.state, deadline: row.deadline, artifacts: row.artifacts } } : no('execution_not_authorized', 403);
     },
   };
 }

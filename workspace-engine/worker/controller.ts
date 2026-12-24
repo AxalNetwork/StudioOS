@@ -50,7 +50,9 @@ export function createWorkspaceHost(deps: HostDeps) {
   async function authorize(ref: ExecutionRef, ticket: string, audience: WorkspaceAudience): Promise<WorkspaceResult<HostRow>> {
     const allowed = await deps.broker.admit(ticket, audience, ref); if (!allowed.ok) return allowed;
     const row = await read();
-    if (!row || !sameExecution(row.ref, ref) || JSON.stringify(row.spec) !== JSON.stringify(allowed.value.spec)) return no('execution_not_authorized', 403);
+    // The broker knows this execution and this host has no record of it: nothing was started here.
+    if (!row) return no('workspace_not_started');
+    if (!sameExecution(row.ref, ref) || JSON.stringify(row.spec) !== JSON.stringify(allowed.value.spec)) return no('execution_not_authorized', 403);
     return { ok: true, value: row };
   }
   async function drive(spec: WorkspaceSpec, materialization: Materialization) {

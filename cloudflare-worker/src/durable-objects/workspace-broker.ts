@@ -14,7 +14,7 @@
 import type { Env } from '../types';
 import { createWorkspaceBroker, type LedgerRow } from '../services/agents/workspaceBroker';
 import { auditWorkspace, authorizeWorkspace, BROKER_OPS, brokerControlCall, brokerObjectName, brokerOpen, brokerPolicyOf, brokerReachable, materializeWorkspace,
-  stageWorkspaceObjects, workspaceBrokerPolicy, workspaceLease, type BrokerOp } from '../services/agents/workspaceBrokerEnv';
+  releaseWorkspaceLease, stageWorkspaceObjects, workspaceBrokerPolicy, workspaceLease, type BrokerOp } from '../services/agents/workspaceBrokerEnv';
 import type { Materialization } from '../services/agents/workspaceBrokerContract';
 import { workspaceHash } from '../services/agents/workspaceBrokerContract';
 import { createWorkspaceSecurity, type WorkspaceSecurityRun } from '../services/agents/workspaceSecurity';
@@ -102,7 +102,8 @@ export class WorkspaceBrokerState implements DurableObject {
         if (chosen.row) await txn.put(`ledger:${id}`, chosen.row);
         return chosen.value;
       }) },
-      lease: (spec, region) => workspaceLease(env, spec, region, clock()), materialize: spec => this.materialize(spec),
+      lease: (spec, region) => workspaceLease(env, spec, region, clock()), release: (spec, region, ran) => releaseWorkspaceLease(env, spec, region, ran),
+      materialize: spec => this.materialize(spec),
       stage: (row, objects) => stageWorkspaceObjects(env, row, objects), sign: payload => this.sign(payload) });
     const [a, b, c] = args as any[];
     switch (op) {
@@ -112,6 +113,7 @@ export class WorkspaceBrokerState implements DurableObject {
       case 'accept': return broker.accept(a, b);
       case 'cancel': return broker.cancel(a);
       case 'revoke': return broker.revoke(a);
+      case 'release': return broker.release(a, b);
       case 'status': return broker.status(a);
     }
   }

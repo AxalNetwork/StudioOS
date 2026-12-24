@@ -71,6 +71,7 @@ import {
 import { dailyLimit, needsCeilings } from './capacity';
 import { BREAKER_KEY, autonomy, engineMode, haltedAll, type AgentRuntime, type ScopeRef } from './runtime';
 import { cancelComputeRun, computeProposal, computeRunRequested, dispatchCompute } from '../services/agents/computeBridge';
+import { runWorkspace, workspaceJobFor, workspaceProposal, type WorkspaceOutcome } from '../services/agents/workspaceRun';
 import { reserve as reserveBudget, settle as settleBudget, verdictSummary, type BudgetRun } from '../services/agentBudgets';
 
 export type Decision = { status: 'accepted' | 'edited' | 'discarded' };
@@ -320,7 +321,7 @@ export async function context(d: LoopDeps, uid: string): Promise<StepOut> {
   ).bind(...noteKeys(l, c.s), ...noteProjectKeys(c.s, c.projectId), NOTES_MAX).first<{ n: number }>();
   const notes = Number(counted?.n ?? 0);
   await markRun(d.env, uid, 'context', { status: 'done', summary: `Cleared to read ${c.reads.length ? c.reads.join(', ') : 'nothing'} and ${notes} notes.` });
-  return { go: true, reads: c.reads, notes, ...(await computeRunRequested(d.env, uid) ? { compute: true } : {}) };
+  return { go: true, reads: c.reads, notes, ...(await computeRunRequested(d.env, uid) ? { compute: true } : workspaceJobFor(d.env, l.task.id) ? { workspace: true } : {}) };
 }
 
 // ── run ─────────────────────────────────────────────────────────────────────
@@ -428,6 +429,26 @@ export async function runStep(d: LoopDeps, uid: string): Promise<StepOut> {
 }
 
 // ── propose ─────────────────────────────────────────────────────────────────
+
+/** D5566 part 5: a coding job ended. Its signed output becomes a proposal for a person; anything else ends the run. */
+export async function workspaceStep(d: LoopDeps, uid: string, job: WorkspaceOutcome): Promise<StepOut> {
+  const l = await loaded(d.env, uid);
+  if (!l) return stop('gone', 'run_gone');
+  const g = await gate(d, l, 'run');
+  if (g) return g;
+  if (!job.ok) {
+    return end(d, l, 'run', 'failed', job.code, `The coding job did not produce a reviewable result.${job.released ? '' : ' Its container could not be confirmed stopped.'}`);
+  }
+  try {
+    const proposal = await workspaceProposal(d.env, l.run, l.agent, l.task, job.artifacts);
+    await markRun(d.env, uid, 'run', { status: 'done', summary: 'A signed coding result is ready for review.' }, { proposalUid: proposal });
+    return { go: true, proposal_uid: proposal };
+  } catch (error) {
+    if (!(error instanceof Response)) throw error;
+    const failed = await error.json() as { code?: string };
+    return end(d, l, 'run', 'failed', String(failed.code ?? 'workspace_proposal_refused').slice(0, 64), 'The coding result could not be put up for review.');
+  }
+}
 
 export async function propose(d: LoopDeps, uid: string): Promise<StepOut> {
   const l = await loaded(d.env, uid);
@@ -561,6 +582,7 @@ export async function admitNext(d: LoopDeps, a: AgentRow): Promise<void> {
 export type StepLike = {
   do<T>(name: string, config: unknown, fn: () => Promise<T>): Promise<T>;
   waitForEvent<T>(name: string, opts: { type: string; timeout: string }): Promise<{ payload: T }>;
+  sleep(name: string, duration: string): Promise<void>;
 };
 
 const cleanDecision = (v: unknown): Decision | null => {
@@ -597,7 +619,9 @@ export async function runTaskLoop(uid: string, step: StepLike, d: LoopDeps): Pro
       }
     }
   }
-  const r = await step.do('run', STEP_CONFIG, () => runStep(d, uid));
+  // D5566 part 5: a coding job's result is its signed output, so it never reaches the model call in `runStep`.
+  const job = c.workspace === true ? await runWorkspace(d.env, uid, step, () => d.now().getTime()) : null;
+  const r = await step.do('run', STEP_CONFIG, () => job ? workspaceStep(d, uid, job) : runStep(d, uid));
   if (!r.go) return r;
   const p = await step.do('propose', STEP_CONFIG, () => propose(d, uid));
   if (!p.go) return p;

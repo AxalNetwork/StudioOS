@@ -9,6 +9,7 @@
  *
  * NOTHING IS ASSUMED. A missing binding, an unreadable answer or a failed read is a refusal.
  */
+import { z } from 'zod';
 import type { Env, User } from '../../types';
 import { engineMode, haltedAll } from '../../agents/runtime';
 import { runByUid } from '../../agents/engine';
@@ -31,7 +32,15 @@ export type WorkspaceBrokerEnv = Pick<Env, 'WORKSPACE_BROKER_STATE' | 'WORKSPACE
 /** Owner-reviewed server settings, never request fields. */
 export type WorkspaceBrokerPolicy = { image: WorkspaceImageEvidence; image_ref: string; provider: WorkspaceProviderEvidence; max_cost_microusd: number;
   /** What a job runs, in order. The pilot runs only commands the owner reviewed (part 4). */
-  commands: string[][] };
+  commands: string[][];
+  /** The reviewed tasks that run as coding jobs (part 5). None when the policy names none. */
+  jobs: WorkspaceJob[] };
+const jobSchema = z.object({ task_id: z.number().int().positive(), repo_id: z.number().int().positive(), base_sha: z.string().regex(/^[a-f0-9]{40}$/),
+  scope_paths: z.array(z.string()).min(1).max(64), cpu: z.number().positive(), memory_mb: z.number().int().positive(), disk_mb: z.number().int().positive(),
+  max_duration_s: z.number().int().positive().max(600), allowed_regions: z.array(z.string()).min(1) }).strict();
+/** One reviewed job. The WorkspaceSpec contract checks the values again before anything starts. */
+export type WorkspaceJob = z.infer<typeof jobSchema>;
+const jobsSchema = z.array(jobSchema).max(20).refine(jobs => new Set(jobs.map(job => job.task_id)).size === jobs.length).default([]);
 
 /** The policy, or null when any part is missing or unapproved. The security service checks the evidence again at each use. */
 export function workspaceBrokerPolicy(env: Pick<Env, 'WORKSPACE_BROKER_POLICY_JSON'>): WorkspaceBrokerPolicy | null {
@@ -42,7 +51,8 @@ export function workspaceBrokerPolicy(env: Pick<Env, 'WORKSPACE_BROKER_POLICY_JS
       || !/^registry\.cloudflare\.com\/[A-Za-z0-9_./:-]+@sha256:[a-f0-9]{64}$/.test(p.image_ref) || !p.image_ref.endsWith('@' + p.image.digest)
       || !Number.isSafeInteger(p.max_cost_microusd) || p.max_cost_microusd < 1 || !jobCommands(p.commands) || p.provider?.capabilities?.provider !== 'cloudflare') return null;
     const containment = containmentEvidenceSchema.safeParse(p.provider.containment);
-    return containment.success && containment.data.source === 'owner_registry' && containment.data.provider === 'cloudflare' ? p : null;
+    const jobs = jobsSchema.safeParse(p.jobs);
+    return jobs.success && containment.success && containment.data.source === 'owner_registry' && containment.data.provider === 'cloudflare' ? { ...p, jobs: jobs.data } : null;
   } catch { return null; }
 }
 /** The preview Worker with the state bound. A branch never qualifies. */
@@ -53,13 +63,13 @@ export const brokerOpen = (env: WorkspaceBrokerEnv): boolean => brokerReachable(
 /** One object per tenant: its keys, grants and ledger are never shared. */
 export const brokerObjectName = (tenantId: number): string => `workspace-broker:tenant:${tenantId}:v1`;
 
-export const BROKER_OPS = ['register', 'ticket', 'admit', 'accept', 'cancel', 'revoke', 'status', 'publicKey'] as const;
+export const BROKER_OPS = ['register', 'ticket', 'admit', 'accept', 'cancel', 'revoke', 'release', 'status', 'publicKey'] as const;
 export type BrokerOp = typeof BROKER_OPS[number];
 /** Which gate a call needs: true when it only stops, reads or cleans up. */
 export function brokerControlCall(op: BrokerOp, args: unknown[]): boolean {
   if (op === 'ticket') return isControlAudience(args[0]);
   if (op === 'admit') return isControlAudience(args[1]);
-  return op === 'cancel' || op === 'revoke' || op === 'status' || op === 'publicKey';
+  return op === 'cancel' || op === 'revoke' || op === 'release' || op === 'status' || op === 'publicKey';
 }
 
 const unavailable = () => workspaceRefusal('workspace_broker_unavailable', 503);
@@ -85,13 +95,14 @@ export const workspaceHostBroker = (env: WorkspaceBrokerEnv): WorkspaceBroker =>
   admit: (ticket, audience, target) => call(env, tenantOf(target), 'admit', [ticket, audience, target]),
   accept: (spec, output) => call(env, tenantOf(spec), 'accept', [spec, output]),
 });
-/** For the main Worker's own engine code. No route and no RPC method reaches it, and nothing calls it yet. */
+/** For the main Worker's own engine code (`workspaceRun.ts`). No route and no RPC method reaches it. */
 export const workspaceBrokerControl = (env: WorkspaceBrokerEnv, tenantId: number) => ({
   register: (spec: WorkspaceSpec, sponsor: WorkspaceSponsor) => call<{ ref: ExecutionRef; lease_held: boolean }>(env, tenantId, 'register', [spec, sponsor]),
   ticket: (audience: WorkspaceAudience, target: WorkspaceSpec | ExecutionRef) => call<string>(env, tenantId, 'ticket', [audience, target]),
   cancel: (runId: string) => call<{ state: LedgerState }>(env, tenantId, 'cancel', [runId]),
   revoke: (runId: string) => call<{ state: LedgerState }>(env, tenantId, 'revoke', [runId]),
-  status: (runId: string) => call<{ state: LedgerState; deadline: number | null; artifacts: SignedArtifacts | null }>(env, tenantId, 'status', [runId]),
+  release: (runId: string, containerGone: boolean) => call<{ released: true }>(env, tenantId, 'release', [runId, containerGone]),
+  status: (runId: string) => call<{ ref: ExecutionRef; state: LedgerState; deadline: number | null; artifacts: SignedArtifacts | null }>(env, tenantId, 'status', [runId]),
   publicKey: () => call<{ key_id: string; public_key: string }>(env, tenantId, 'publicKey', []),
 });
 
@@ -134,6 +145,26 @@ export async function workspaceLease(env: Env, spec: WorkspaceSpec, region: stri
   const { state, lease_expires_at, generation } = slot.value;
   return { ok: true, value: { held: state === 'admitted' && lease_expires_at !== null && lease_expires_at > now,
     budget_ref: `lease-${await workspaceHash(new TextEncoder().encode(JSON.stringify([spec.tenant_id, spec.run_id, generation])))}` } };
+}
+
+/**
+ * Give the run's #5570 slot back. Asking first returns the slot's generation; a slot still waiting is withdrawn, because
+ * nothing ran. Settling twice returns the first bill. Any refusal is passed on and the slot counts as held.
+ */
+export async function releaseWorkspaceLease(env: Env, spec: WorkspaceSpec, region: string, ran: boolean): Promise<WorkspaceResult<{ released: true }>> {
+  const { admission } = workspaceAdmissionClient(env, { tenantId: spec.tenant_id, companyId: spec.company_id, projectId: spec.project_id });
+  const slot = await admission.request({ run_uid: spec.run_id, tenant_id: spec.tenant_id, agent_id: spec.agent_id, provider: 'cloudflare', region,
+    compute_reserve_microusd: spec.max_cost_microusd });
+  // The coordinator answers for a slot it holds before it checks these, so each one means there is no slot.
+  if (!slot.ok) return ['admission_halted', 'admission_queue_full', 'tenant_queue_full'].includes(slot.code) ? { ok: true, value: { released: true } } : workspaceRefusal(slot.code, slot.status);
+  let state = slot.value.state;
+  if (state === 'waiting') {
+    const left = await admission.withdraw(spec.run_id, slot.value.generation); if (!left.ok) return workspaceRefusal(left.code, left.status);
+    state = left.value.state;
+  }
+  if (state === 'withdrawn') return { ok: true, value: { released: true } };
+  const bill = await admission.settle(spec.run_id, slot.value.generation, ran ? 'unavailable' : 0);
+  return bill.ok ? { ok: true, value: { released: true } } : workspaceRefusal(bill.code, bill.status);
 }
 
 /** The job's code from the venture's approved repository (part 4). No signer bound, no code: every start is refused. */
