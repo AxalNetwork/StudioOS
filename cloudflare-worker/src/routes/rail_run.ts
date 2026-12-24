@@ -299,7 +299,7 @@ export function railRunRoutes(deps: { run?: Runner; quote?: Quoter; controls?: r
     if (space instanceof Response) return space;
     const recordId = body?.record == null ? null : Number(body.record);
     if (recordId !== null && (!Number.isSafeInteger(recordId) || recordId <= 0)) return refusal(c, 404, { code: 'record_not_found', message: CONTROL_SENTENCES.record_not_found });
-    const record = await control.read(c.env, space, recordId);
+    const record = await control.read(c.env, space, recordId, user);
     if (!record) return refusal(c, 404, { code: 'record_not_found', message: CONTROL_SENTENCES.record_not_found });
     const short = control.short?.(record);
     if (short) return refusal(c, 409, { code: 'evidence_short', message: short });
@@ -352,7 +352,7 @@ export function railRunRoutes(deps: { run?: Runner; quote?: Quoter; controls?: r
     const space = await controlSpace(c, user, control, quoted, true);
     if (space instanceof Response) return space;
     const recordId = Number(String(used.record_ref).split(':').pop());
-    const before = await control.read(c.env, space, recordId);
+    const before = await control.read(c.env, space, recordId, user);
     if (!before || `${before.type}:${before.id}` !== used.record_ref) return refusal(c, 404, { code: 'record_not_found', message: CONTROL_SENTENCES.record_not_found });
     const short = control.short?.(before);
     if (short) return refusal(c, 409, { code: 'evidence_short', message: short });
@@ -371,7 +371,7 @@ export function railRunRoutes(deps: { run?: Runner; quote?: Quoter; controls?: r
       return finish();
     }
     const usageLogId = result.usageLogId ?? null;
-    const after = await control.read(c.env, space, recordId);
+    const after = await control.read(c.env, space, recordId, user);
     const proposals: Array<Record<string, unknown>> = [];
     let dropped: Array<{ field: string; why: string }> = [];
     if (!after || recordDigest(after.row) !== recordDigest(before.row)) {
