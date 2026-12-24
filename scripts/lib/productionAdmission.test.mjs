@@ -5,7 +5,6 @@
  * D5501: disposable promotion fixtures over the real Actions admission
  * decision. D8932: a recent main ancestor, its bounds and the deployed version.
  */
-import { parse } from 'yaml';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
@@ -458,20 +457,23 @@ test('D10041: only --wait-for-decision waits 240 minutes, inside the admission j
 // D7887 part 2 (#7887): a waiting candidate polls on a hosted runner, so one pushed candidate waits at a time.
 test('D7887 part 2: pushed candidates share one admission waiter that is never cancelled; a dispatch stands apart', () => {
   const admission = workflow('cloudflare-worker-deploy').split('\n  admission:\n')[1].split('\n  deploy:\n')[0];
-  const job = parse(workflow('cloudflare-worker-deploy')).jobs;
+  // Read as text: the release rehearsal runs this file without the root packages, so no YAML parser is there.
+  const jobText = name => workflow('cloudflare-worker-deploy').split(`\n  ${name}:\n`)[1].split(/\n  [\w-]+:\n/)[0];
+  const lock = name => Object.fromEntries(jobText(name).split('\n    concurrency:\n')[1].split(/\n {0,4}\S/)[0]
+    .split('\n').filter(line => line.trim() && !line.trim().startsWith('#')).map(line => line.trim().match(/^([\w-]+): (.+)$/).slice(1)));
   // The running waiter is never cancelled: replacing it on each merge would starve the release (D8932, D10041).
-  assert.deepEqual(Object.keys(job.admission.concurrency).sort(), ['cancel-in-progress', 'group'], 'no `queue: max`: the newest pending candidate replaces the older one');
-  assert.equal(job.admission.concurrency['cancel-in-progress'], false);
-  const expression = job.admission.concurrency.group.match(/^\$\{\{ (.+) \}\}$/)[1];
+  assert.deepEqual(Object.keys(lock('admission')).sort(), ['cancel-in-progress', 'group'], 'no `queue: max`: the newest pending candidate replaces the older one');
+  assert.equal(lock('admission')['cancel-in-progress'], 'false');
+  const expression = lock('admission').group.match(/^\$\{\{ (.+) \}\}$/)[1];
   const group = (event_name, run_id) => new Function('github', 'format', `return ${expression}`)({ event_name, run_id }, (text, value) => text.replace('{0}', value));
   assert.equal(group('push', 1), group('push', 2), 'two pushes share one waiter');
   assert.notEqual(group('workflow_dispatch', 3), group('push', 3), 'a dispatch does not queue behind a push');
   assert.notEqual(group('workflow_dispatch', 3), group('workflow_dispatch', 4), 'nor behind another dispatch');
   // Admission stays outside the production lock and the rollback lock.
-  for (const name of ['deploy', 'rollback', 'branches']) assert.notEqual(group('push', 1), job[name].concurrency.group);
+  for (const name of ['deploy', 'rollback', 'branches']) assert.notEqual(group('push', 1), lock(name).group);
   // A cancelled admission has no decision, so nothing after it can start.
-  assert.equal(job.deploy.needs, 'admission');
-  assert.equal(job.deploy.if, "needs.admission.outputs.decision == 'verified'");
+  assert.match(jobText('deploy'), /^    needs: admission$/m);
+  assert.match(jobText('deploy'), /^    if: needs\.admission\.outputs\.decision == 'verified'$/m);
   assert.doesNotMatch(admission, /always\(\)/);
 });
 
