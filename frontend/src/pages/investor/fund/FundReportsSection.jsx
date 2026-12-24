@@ -5,12 +5,16 @@ import { CARD, MONO, LBL, REPORT_PKG, LADDER, TONES, SectionLabel } from './Fund
 import { Loader2, FileDown, Lock, Check, FileText } from 'lucide-react';
 import { EmailGp } from '../../SpinoutLabLpCommitment';
 import GpReportDesk from './GpReportDesk';
+import { MyCloseStatements } from './CloseStatements.jsx';
+import { fundCloseApi } from '../../../lib/api/fundClose.js';
 
 export default function FundReportsSection({
   F, kpis, ARCHIVE_FILTERS, setArchiveFilter, archiveFilter, archive, hasReports, holding, generateReport, reportBusy, reportErr, ambiguousFund, portal, state, chipTone, chipText, derived, isAdmin
 }) {
 return (
 <section id="reports" aria-label="Reports" tabIndex={-1} className="space-y-6 scroll-mt-6">
+      {/* D10653: this account's own period close statements, drawn only when it has one. */}
+      <MyCloseStatements load={fundCloseApi.myStatements} />
       {/* underwriting */}
       <div>
         <SectionLabel right={(
