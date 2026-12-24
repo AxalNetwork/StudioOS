@@ -15,6 +15,9 @@ export const MEMO = 'dd:memo_draft';
 export const SECTION = 'dd:section_summary';
 export const ANSWER = 'dd:answer_from_room';
 
+/** Tells the rail beside the page to read again: the window event `ui/railShell.js` listens for, by name. */
+export const railProposalsChanged = () => { window.dispatchEvent(new Event('studioos:rail-proposals-changed')); };
+
 /** What the rail calls each kind of proposal, and the case tab that decides it. */
 export const RAIL_ITEMS = [
   { key: SUMMARY, label: 'Case summary', tab: 'overview' }, { key: REQUESTS, label: 'Request drafts', tab: 'requests' },

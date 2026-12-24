@@ -17,10 +17,9 @@ import { caseHref } from './ddModel.js';
 import { caseRefusal, composeBody, may, maySection } from './ddCaseModel.js';
 import { btnCls, inputCls, muted, primaryCls } from './DdUi.jsx';
 import { EYE, EadwynCard, LINK } from './DdEadwynCard.jsx';
-import { railProposalsChanged } from '../../ui/railShell.js';
 import { useDdEadwyn } from './useDdEadwyn.js';
 import {
-  MEMO, REQUESTS, SECTION, SUMMARY, countLine, intoMemo, mySections, requestDraft, sourceView, summaryGroups, untouched,
+  MEMO, REQUESTS, SECTION, SUMMARY, countLine, intoMemo, mySections, railProposalsChanged, requestDraft, sourceView, summaryGroups, untouched,
 } from './ddEadwynModel.js';
 
 const today = () => new Date().toISOString().slice(0, 10);

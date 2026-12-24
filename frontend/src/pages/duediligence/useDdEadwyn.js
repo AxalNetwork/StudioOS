@@ -5,8 +5,7 @@
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ddEadwynApi } from '../../lib/api/ddEadwyn.js';
-import { railProposalsChanged } from '../../ui/railShell.js';
-import { refusalView, runOutcome, standing } from './ddEadwynModel.js';
+import { railProposalsChanged, refusalView, runOutcome, standing } from './ddEadwynModel.js';
 
 const NONE = { state: 'none', at: null, rows: [], older: [] };
 

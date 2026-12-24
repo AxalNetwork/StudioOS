@@ -26,9 +26,9 @@ import WorkerRail from '../src/ui/WorkerRail.jsx';
 import { ComposeDialog, VerdictDialog } from '../src/pages/duediligence/DdCaseDialogs.jsx';
 import { railProposalsApi } from '../src/lib/api/railProposals.js';
 import { pageKeyFor } from '../src/lib/railPages.js';
-import { oncePerRun, railProposalsChanged, watchRailProposals } from '../src/ui/railShell.js';
+import { oncePerRun, watchRailProposals } from '../src/ui/railShell.js';
 import {
-  ANSWER, DD_RAIL, MEMO, REQUESTS, SECTION, SUMMARY, answerOf, intoMemo, mySections, requestDraft, runOutcome, sourceView, standing, summaryGroups, untouched,
+  ANSWER, DD_RAIL, MEMO, REQUESTS, SECTION, SUMMARY, answerOf, intoMemo, mySections, railProposalsChanged, requestDraft, runOutcome, sourceView, standing, summaryGroups, untouched,
 } from '../src/pages/duediligence/ddEadwynModel.js';
 
 const h = React.createElement;
@@ -114,7 +114,11 @@ function stub({ list = [], run = async () => ({ proposals: [] }), decide = async
     run: async (...a) => { calls.push(['run', ...a]); return run(...a); }, decide: async (...a) => { calls.push(['decide', ...a]); return decide(...a); } };
 }
 async function mount(element) {
-  const restore = installDocument();
+  const undo = installDocument();
+  // The rail hears a page's news as a window event, so this window delivers them.
+  const bus = new EventTarget();
+  for (const k of ['addEventListener', 'removeEventListener', 'dispatchEvent']) globalThis[k] = bus[k].bind(bus);
+  const restore = () => { undo(); delete globalThis.dispatchEvent; };
   const container = document.createElement('div'); document.body.appendChild(container);
   const root = createRoot(container);
   // Microtasks only: every stub resolves at once.
@@ -138,6 +142,7 @@ test('the summary: nothing runs on mount; each line links its source; Keep keeps
     let told = 0; const stop = watchRailProposals(() => { told += 1; });
     await m.tap('dd-eadwyn-summary-keep'); stop();
     assert.equal(told, 1, 'the rail is told');
+    railProposalsChanged(); assert.equal(told, 1, 'a rail that is gone is not');
     assert.deepEqual(api.did('decide').map(([u, d]) => [u, d]).sort(), [['s1', 'accept'], ['s2', 'accept']]);
     assert.match(m.text(), /Kept · only you see it/);
   } finally { await m.done(); }
@@ -197,7 +202,9 @@ test('Edit opens the compose form with the draft, and what was sent is recorded 
     await m.press('Edit: Bank statements');
     assert.equal(opened[0][0], 'compose'); assert.deepEqual(opened[0][1].initial, { title: 'Bank statements', details: 'Please share the statements.', sectionId: '11' });
     assert.equal(api.did('decide').length, 0);
-    await act(async () => opened[0][1].onSent({ details: 'My words.' })); await m.settle();
+    let told = 0; const stop = watchRailProposals(() => { told += 1; });
+    await act(async () => opened[0][1].onSent({ details: 'My words.' })); await m.settle(); stop();
+    assert.equal(told, 1, 'the rail is told');
     const [uid, decision, payload] = api.did('decide')[0];
     assert.deepEqual([uid, decision, payload.text], ['r1', 'edit', 'My words.']);
   } finally { await m.done(); }

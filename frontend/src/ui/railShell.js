@@ -65,10 +65,17 @@ export function waitingList(proposals) {
   return list.filter((p) => p && typeof p.uid === 'string' && p.status === 'proposed');
 }
 
-const watching = new Set();
-/** D6885: a page that ran or decided a proposal says so, and the rail beside it reads again. */
-export const railProposalsChanged = () => { for (const read of [...watching]) read(); };
-export const watchRailProposals = (read) => { watching.add(read); return () => { watching.delete(read); }; };
+/**
+ * D6885: a page that ran or decided a proposal sends this window event, and the rail beside it reads again.
+ * An event and not an import: a page importing this file makes it a chunk of its own, which every page's
+ * preload list in the shell's entry chunk would then name (check-bundle-budget).
+ */
+export const RAIL_PROPOSALS_CHANGED = 'studioos:rail-proposals-changed';
+export function watchRailProposals(read) {
+  const on = () => { read(); };
+  window.addEventListener(RAIL_PROPOSALS_CHANGED, on);
+  return () => window.removeEventListener(RAIL_PROPOSALS_CHANGED, on);
+}
 
 /** D6885: the first row of each run, by record and option; a row with no run id stands alone. */
 export function oncePerRun(list) {
