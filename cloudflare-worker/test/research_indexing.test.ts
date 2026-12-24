@@ -10,41 +10,26 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
+import { d1Over } from './_d1_sqlite.mjs';
 import { readFileSync } from 'node:fs';
 import { embedAndUpsertById, deleteChunkedEntity, researchNamespace } from '../src/services/vectorize.ts';
 
 const MIGRATION = readFileSync(
   new URL('../sql/migrations/213_research_library.sql', import.meta.url), 'utf8');
+const VERSIONS = readFileSync(new URL('../sql/migrations/202612230359_10614_research_document_versions.sql', import.meta.url), 'utf8');
 
-function coerce(a: any[]): any[] {
-  return a.map((v) => (v === undefined ? null : v === true ? 1 : v === false ? 0 : v));
-}
-
-/** D1-shaped adapter over real SQLite, plus recording R2/Vectorize fakes. */
+/** The shared D1 adapter over real SQLite, plus recording R2/Vectorize fakes. */
 function makeEnv(opts: { body?: string; mime?: string; noAi?: boolean; missingObject?: boolean } = {}) {
   const db = new DatabaseSync(':memory:');
   db.exec(`CREATE TABLE users (id INTEGER PRIMARY KEY AUTOINCREMENT, email TEXT, role TEXT);`);
   db.exec(MIGRATION);
+  db.exec(VERSIONS);
   db.exec(`INSERT INTO users (id, email, role) VALUES (1, 'a@example.test', 'advisor')`);
 
   const upserted: any[] = [];
   const deleted: string[] = [];
   const env: any = {
-    DB: {
-      prepare(sql: string) {
-        const st = () => db.prepare(sql);
-        return {
-          bind: (...args: any[]) => ({
-            all: async () => ({ results: st().all(...coerce(args)) }),
-            first: async () => st().get(...coerce(args)) ?? null,
-            run: async () => ({ meta: st().run(...coerce(args)) }),
-          }),
-          all: async () => ({ results: st().all() }),
-          first: async () => st().get() ?? null,
-          run: async () => ({ meta: st().run() }),
-        };
-      },
-    },
+    DB: d1Over(db),
     FILES: {
       get: async () => (opts.missingObject ? null : {
         arrayBuffer: async () => new TextEncoder().encode(opts.body ?? '# One\n\nalpha\n\n\n# Two\n\nbeta').buffer,

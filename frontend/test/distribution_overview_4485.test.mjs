@@ -142,16 +142,17 @@ test('campaign cards, replies and loading distinguish real zero budget, draft-on
   assert.doesNotMatch(loading, /No active campaigns/);
 });
 
-test('Overview read failure retries, preserves legacy tools, and a real Add to Prospects writes the existing contact contract', async () => {
+test('Overview read failure retries, draws no old module body, and a real Add to Prospects writes the existing contact contract', async () => {
   const data = fixture();
   data.update_asks.items = [{ uid: 'reply', name: 'Synthetic reply', email: 'reply@example.invalid', ask_text: 'A recorded ask' }];
   const calls = []; let reads = 0; let failWrite = true;
-  const app = await mountContracts(h(OverviewTab, { projectId: 7, read: async (id) => { assert.equal(id, 7); if (++reads === 1) throw Error('private read failure'); return data; }, create: async (body) => { calls.push(body); if (failWrite) throw Error('private write failure'); } }, h('p', null, 'Legacy channel tools')));
+  const app = await mountContracts(h(OverviewTab, { projectId: 7, read: async (id) => { assert.equal(id, 7); if (++reads === 1) throw Error('private read failure'); return data; }, create: async (body) => { calls.push(body); if (failWrite) throw Error('private write failure'); } }, h('p', null, 'Old module body')));
   try {
     assert.match(app.text(), /Unreadable/);
     const nodeText = (node) => node?.childNodes?.length ? node.childNodes.map(nodeText).join('') : node?.textContent || '';
     assert.ok(Object.keys(KPI_LABELS).every((key) => nodeText(app.nodes().find((node) => app.props(node)?.['data-testid'] === `overview-kpi-${key}`)).includes('Unreadable')), 'every KPI is unreadable when the request fails');
-    assert.match(app.text(), /Legacy channel tools/);
+    // D6106 (#6106) reverses D4485's 'remain below the cards': the Overview takes no body, even if one is handed to it.
+    assert.doesNotMatch(app.text(), /Old module body/);
     assert.doesNotMatch(app.text(), /private read failure/);
     await app.click('Try again');
     assert.match(app.text(), /Synthetic reply/);

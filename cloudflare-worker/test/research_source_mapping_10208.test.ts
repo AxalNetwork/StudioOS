@@ -38,10 +38,7 @@ const JWT_SECRET = 'synthetic-10208-only-not-a-real-credential'.repeat(2);
 const SUPER = 1; const ADMIN = 2; const MEMBER = 3;
 const BASE = '/api/research-source-imports';
 const MARK = 'QXMARK7746';
-const NOTE = `checked by phone ${MARK}`;
 const NOW = new Date('2026-11-27T10:40:00Z');
-const CATALOGUE_TABLES = ['research_fund_directory', 'research_fund_directory_uid_moves', 'research_fund_sources',
-  'research_fund_directory_reports', 'research_company_directory'];
 
 /* ----------------------------------------------------------- invented package: two sources, roles name and website */
 
@@ -144,11 +141,11 @@ type F = Awaited<ReturnType<typeof fixture>>;
 async function token(claims: Record<string, unknown>) {
   return new SignJWT(claims).setProtectedHeader({ alg: 'HS256' }).setIssuedAt().setExpirationTime('1h').sign(new TextEncoder().encode(JWT_SECRET));
 }
-type Who = number | null | 'support';
+type Who = number | 'support';
 async function call(f: F, who: Who, method: string, path: string, body?: unknown, opts: { bar?: boolean; raw?: string } = {}) {
   const headers: Record<string, string> = { 'content-type': 'application/json' };
   if (who === 'support') headers.Authorization = `Bearer ${await token({ user_id: MEMBER, impersonated_by: SUPER })}`;
-  else if (who !== null) headers.Authorization = `Bearer ${await token({ user_id: who, ...(opts.bar !== false && who === SUPER ? { jti: f.jti } : {}) })}`;
+  else headers.Authorization = `Bearer ${await token({ user_id: who, ...(opts.bar !== false && who === SUPER ? { jti: f.jti } : {}) })}`;
   const payload = opts.raw ?? (body === undefined ? undefined : JSON.stringify(body));
   const res = await f.app.request(`${BASE}${path}`, { method, headers, ...(payload === undefined ? {} : { body: payload }) }, f.env);
   const text = await res.text();
@@ -169,7 +166,6 @@ const catalogue = (uid: string) => ({ type: 'catalogue_fund', id: uid });
 
 const count = (f: F, t: string) => Number((f.db.prepare(`SELECT COUNT(*) AS n FROM ${t}`).get() as any).n);
 const mappingState = (f: F) => JSON.stringify(['research_source_record_links', 'research_source_link_history'].map((t) => f.db.prepare(`SELECT * FROM ${t} ORDER BY rowid`).all()));
-const catalogueState = (f: F) => JSON.stringify(CATALOGUE_TABLES.map((t) => { try { return f.db.prepare(`SELECT * FROM ${t} ORDER BY rowid`).all(); } catch { return null; } }));
 async function rowOf(f: F, source: string, id: string) {
   const list = await su(f, 'GET', `/mappings?source=${source}`);
   assert.equal(list.status, 200, JSON.stringify(list.body));

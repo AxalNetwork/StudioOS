@@ -516,8 +516,6 @@
     "queue-consumer.ts",
     "mcp/oauth.ts",
     "mcp/grants.ts",
-    "services/programUsage.ts",
-    "services/usageReport.ts",
     "routes/licence.ts",
     "routes/vercel_webhook.ts"
    ]
@@ -1139,6 +1137,13 @@
    "carries": "a listing and an action",
    "authority_at_run": "re-reads the event and its eligibility when it runs",
    "repeat_safety": "the message's idempotency key is claimed in D1 before the job runs; and every status change is guarded in its UPDATE"
+  },
+  {
+   "job": "review_notice",
+   "handler": "services/queueWorker.ts",
+   "carries": "a review case, assignment and notice key, never evidence",
+   "authority_at_run": "the case is read again: live reviewer, access, revision, decision and quiet hours",
+   "repeat_safety": "the message's idempotency key is claimed in D1 before the job runs; and one unique event row per notice is written with the inbox row in one batch"
   },
   {
    "job": "event_calendar_cleanup",

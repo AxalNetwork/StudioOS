@@ -95,7 +95,8 @@ shipping the Worker. No hand-written production D1 mutations are part of rollout
   it must not run unattended. Its automatic-run check waits for the separately
   approved self_start step.
 - A handoff becomes a task only after Accept.
-- Halt stops every run within one step. Moving the project to another company
+- Halt stops every run within one step of the halt reaching it, which can take
+  about 60 seconds (see Halt and breaker recovery). Moving the project to another company
   ends its in-flight run as scope_moved, retains its project agents and cuts the
   old company agent's access in the move transaction.
 - Retries use one hold; each run is charged to its sponsor with agent_id.
@@ -113,6 +114,19 @@ The fastest authenticated halt is `POST /api/admin/agents/halt` with
 `{"halted":true,"reason":"incident"}`. `GET /api/admin/agents/halt` confirms it.
 A platform admin may use HQ's halt control. Every run stops at its next step;
 pending human decisions remain available.
+
+**A halt takes about 60 seconds to reach every location** (D10436, class RL-E).
+It is a Workers KV key. The place that wrote it sees it at once; elsewhere a run
+can take another step, and a new run can be admitted, until the write is visible
+there. Cloudflare gives 60 seconds as the usual figure, not a maximum. So:
+
+- Wait at least a minute after halting, then check that no run is still moving
+  before you call the agents stopped. `GET /api/admin/agents/halt` reads the same
+  key from one location, so it does not show that every location has seen it.
+- Do not lift a halt and set it again inside that minute: a location can miss it.
+- Lifting a halt is late in the same way. Some locations stay halted for about a
+  minute.
+- A halt key that cannot be read counts as halted.
 
 From the repository root, with the correct production account selected:
 
