@@ -11,8 +11,9 @@ import { DatabaseSync } from 'node:sqlite';
 
 import {
   rehearsalNames, createdDatabaseId, rehearsalConfig, schemaMap, stripSqlComments, rowCountQueries, countMap, compareRestore, FIXTURE_TABLES,
-  normaliseDdl, valueQuery, valueDigest, VALUE_ROW_CAP,
+  normaliseDdl, valueQuery, TABLE_COLUMNS_QUERY, tableColumns, VALUE_ROW_CAP,
 } from './schemaRehearsal.mjs';
+import { evidenceDigest } from './rowEvidence.mjs';
 import { resolveTarget } from './migrationTargets.mjs';
 import { seedStatements, toSqlFile } from './agentSyntheticFixtures.mjs';
 import { buildFresh, postCutoffMigrations } from '../check-baseline-drift.mjs';
@@ -141,15 +142,16 @@ test('a restore that lost a row, an object or a column is reported, and a faithf
 
 // ── values and quoted defaults (finding 90, 2026-12-13 CI research) ────────
 
-function tiny(name, defaultSql, order = [1, 2]) {
+const readValues = (db) => { const columns = tableColumns(db.prepare(TABLE_COLUMNS_QUERY).all()); return new Map([['users', evidenceDigest(db.prepare(valueQuery('users', columns.get('users'))).all())]]); };
+function tiny(name, defaultSql, order = [1, 2], n = String) {
   const db = new DatabaseSync(':memory:');
   db.exec(`CREATE TABLE users(id INTEGER PRIMARY KEY, name TEXT DEFAULT ${defaultSql}, n);`);
-  for (const id of order) db.prepare('INSERT INTO users VALUES (?, ?, ?)').run(id, id === 1 ? name : 'Other', id);
+  for (const id of order) db.exec(`INSERT INTO users VALUES (${id}, '${id === 1 ? name : 'Other'}', ${n(id)})`);
   const rows = db.prepare("SELECT type, name, sql FROM sqlite_master WHERE type = 'table'").all();
   const out = {
     schema: schemaMap(rows),
     counts: countMap(rowCountQueries(['users']).flatMap((q) => db.prepare(q).all())),
-    values: new Map([['users', valueDigest(db.prepare(valueQuery('users')).all())]]),
+    values: readValues(db),
   };
   db.close();
   return out;
@@ -174,9 +176,10 @@ test('a quoted default that lost a space is a schema difference; layout outside 
 test('the same rows in another order compare equal, and a type change does not', () => {
   const a = tiny('Alpha', "'A  B'", [1, 2]);
   assert.equal(compareRestore(a, tiny('Alpha', "'A  B'", [2, 1])).ok, true);
-  assert.notEqual(valueDigest([{ id: 1, n: 1 }]).digest, valueDigest([{ id: 1, n: '1' }]).digest);
-  assert.notEqual(valueDigest([{ id: 1, n: null }]).digest, valueDigest([{ id: 1, n: 'null' }]).digest);
-  assert.equal(valueDigest([{ a: 1, b: 2 }, { a: 3, b: 4 }]).digest, valueDigest([{ b: 4, a: 3 }, { b: 2, a: 1 }]).digest);
+  // D10470: by storage class, and exact above 2^53.
+  const as = (n) => tiny('Alpha', "'A  B'", [1, 2], n);
+  for (const n of [(id) => `'${id}'`, (id) => `${id}.0`, () => 'NULL']) assert.deepEqual(compareRestore(a, as(n)).valueDiffers, ['users']);
+  assert.deepEqual(compareRestore(as(() => '9007199254740992'), as(() => '9007199254740993')).valueDiffers, ['users']);
 });
 
 test('a table with values on one side only differs, and a side without values is compared as before', () => {
@@ -186,11 +189,22 @@ test('a table with values on one side only differs, and a side without values is
   assert.equal(compareRestore(none, none).ok, true);
 });
 
+test('a table a side could not read is inconclusive, never equal, even when neither could read it (D10470)', () => {
+  const a = tiny('Alpha', "'x'"); const dark = { ...a, values: new Map([['users', { unreadable: true }]]) };
+  for (const [x, y] of [[dark, dark], [a, dark], [dark, a]]) {
+    const cmp = compareRestore(x, y);
+    assert.deepEqual([cmp.ok, cmp.unreadable, cmp.valueDiffers], [false, ['users'], []]);
+  }
+  assert.deepEqual(compareRestore(a, a).unreadable, []);
+});
+
 test('the value query refuses an odd table name and reads one row past the cap; the run compares every table that holds rows', () => {
   assert.throws(() => valueQuery('a"; DROP TABLE x; --'), /plain identifier/);
-  assert.equal(valueQuery('users'), `SELECT * FROM "users" LIMIT ${VALUE_ROW_CAP + 1}`);
+  assert.ok(valueQuery('users', ['id']).endsWith(` FROM "users" LIMIT ${VALUE_ROW_CAP + 1}`));
   const src = readFileSync('scripts/schema-rehearsal.mjs', 'utf8');
-  assert.match(src, /values\.set\(t, valueDigest\(got\)\)/);
+  assert.match(src, /values\.set\(t, evidenceDigest\(got\)\)/);
   assert.match(src, /got\.length > VALUE_ROW_CAP\) throw/);
   assert.match(src, /value_differs: cmp\.valueDiffers/);
+  assert.match(src, /catch \{ values\.set\(t, \{ unreadable: true \}\); continue; \}/);
+  assert.match(src, /unreadable: cmp\.unreadable/);
 });

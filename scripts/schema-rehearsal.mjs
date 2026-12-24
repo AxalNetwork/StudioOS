@@ -33,8 +33,9 @@ import { join, resolve } from 'node:path';
 
 import {
   rehearsalNames, createdDatabaseId, rehearsalConfig, schemaMap, rowCountQueries, countMap,
-  compareRestore, FIXTURE_TABLES, VALUE_ROW_CAP, valueQuery, valueDigest,
+  compareRestore, FIXTURE_TABLES, VALUE_ROW_CAP, TABLE_COLUMNS_QUERY, tableColumns, valueQuery,
 } from './lib/schemaRehearsal.mjs';
+import { evidenceDigest } from './lib/rowEvidence.mjs';
 import { rehearsalConfigPath } from './lib/migrationTargets.mjs';
 import {
   postCutoffMigrations, buildFresh, objectNames, columnsOf, columnsFromDdl, compareObjects, compareColumns,
@@ -110,10 +111,12 @@ function snapshot(side) {
   const counts = countAll(side, tables);
   // Every table that holds rows, by value: a count cannot see a changed field.
   const values = new Map();
+  const columns = tableColumns(query(side, TABLE_COLUMNS_QUERY));
   for (const t of tables.filter((n) => counts.get(n) > 0).sort()) {
-    const got = query(side, valueQuery(t));
+    let got;
+    try { got = query(side, valueQuery(t, columns.get(t))); } catch { values.set(t, { unreadable: true }); continue; }
     if (got.length > VALUE_ROW_CAP) throw new Error(`table ${t} holds more than ${VALUE_ROW_CAP} rows, too many to compare by value`);
-    values.set(t, valueDigest(got));
+    values.set(t, evidenceDigest(got));
   }
   return { rows, schema, counts, values };
 }
@@ -214,7 +217,7 @@ try {
     if (!cmp.ok || fk.length) {
       throw new Error(`restored database differs: ${JSON.stringify({ missing: cmp.missing.slice(0, 20), extra: cmp.extra.slice(0, 20),
         sql_differs: cmp.sqlDiffers.slice(0, 20), count_differs: cmp.countDiffers.slice(0, 20),
-        value_differs: cmp.valueDiffers.slice(0, 20), fk_violations: fk.length })}`);
+        value_differs: cmp.valueDiffers.slice(0, 20), unreadable: cmp.unreadable.slice(0, 20), fk_violations: fk.length })}`);
     }
     return { objects: restored.schema.size, tables: restored.counts.size, tables_compared_by_value: restored.values.size, fk_violations: 0 };
   });
