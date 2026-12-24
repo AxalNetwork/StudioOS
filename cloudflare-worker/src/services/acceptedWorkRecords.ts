@@ -8,7 +8,8 @@
 import type { Env } from '../types';
 import { packetFactsBetween, sha256Hex } from './researchPackets';
 import { mondayOf } from './personaSegments';
-import { COHORT_WEEKS, RULES_VERSION, figuresOf, foldAcceptedWork, windowStart, type CohortFigures, type Figure, type FollowUpFact } from './acceptedWork';
+import { msOf } from './firstOutputCohort';
+import { COHORT_WEEKS, FOLLOW_UP_DAYS, RULES_VERSION, figuresOf, foldAcceptedWork, windowStart, type CohortFigures, type Figure, type FollowUpFact } from './acceptedWork';
 
 const DAY = 86_400_000;
 const iso = (ms: number) => new Date(ms).toISOString();
@@ -116,15 +117,13 @@ export const isAnswer = (v: unknown): v is Answer => v === 'yes' || v === 'no' |
  * One answer about one founder's account, once day 14 has passed since its first request. The same answer sent again
  * writes nothing. `missing`: no founder with a request has this id. `early`: day 14 has not passed.
  */
-export async function recordFollowUp(env: Env, accountId: number, answer: Answer, by: number): Promise<'recorded' | 'unchanged' | 'missing' | 'early'> {
+export async function recordFollowUp(env: Env, accountId: number, answer: Answer, by: number, nowMs: number): Promise<'recorded' | 'unchanged' | 'missing' | 'early'> {
   const first = await env.DB.prepare(`SELECT MIN(datetime(v.frozen_at)) AS at FROM research_packet_versions v JOIN research_packets k ON k.id = v.packet_id
       JOIN research_projects p ON p.id = k.project_id JOIN users u ON u.id = p.owner_user_id AND u.role = 'founder' WHERE p.owner_user_id = ?`).bind(accountId).first<{ at: string | null }>();
   if (!first?.at) return 'missing';
-  const r = await env.DB.prepare(`INSERT INTO hq_account_follow_ups (account_user_id, answer, recorded_by) SELECT u.id, ?, ? FROM users u
-     WHERE u.id = ? AND u.role = 'founder' AND datetime(?, '+14 days') <= datetime('now')
-       AND (SELECT f.answer FROM hq_account_follow_ups f WHERE f.account_user_id = u.id ORDER BY f.id DESC LIMIT 1) IS NOT ?`)
-    .bind(answer, by, accountId, first.at, answer).run();
-  if (r.meta.changes > 0) return 'recorded';
-  const mature = await env.DB.prepare("SELECT datetime(?, '+14 days') <= datetime('now') AS yes").bind(first.at).first<{ yes: number }>();
-  return mature?.yes ? 'unchanged' : 'early';
+  if (msOf(first.at) + FOLLOW_UP_DAYS[0] * DAY > nowMs) return 'early';
+  const r = await env.DB.prepare(`INSERT INTO hq_account_follow_ups (account_user_id, answer, recorded_by, recorded_at) SELECT u.id, ?, ?, ? FROM users u
+     WHERE u.id = ? AND (SELECT f.answer FROM hq_account_follow_ups f WHERE f.account_user_id = u.id ORDER BY f.id DESC LIMIT 1) IS NOT ?`)
+    .bind(answer, by, iso(nowMs).slice(0, 19).replace('T', ' '), accountId, answer).run();
+  return r.meta.changes > 0 ? 'recorded' : 'unchanged';
 }

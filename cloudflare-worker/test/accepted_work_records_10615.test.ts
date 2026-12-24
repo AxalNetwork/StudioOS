@@ -144,14 +144,14 @@ test('a stored snapshot takes no update or delete; one that no longer matches it
 
 test('an answer is taken from day 14, for a founder with a request, and the same one is not written twice', async () => {
   const w = world();
-  w.send(4, 901, Date.now() - DAY); // a newer request does not restart the account
+  w.send(4, 901, T0 + 13 * DAY); // a newer request does not restart the account
   w.db.exec("INSERT INTO users (id, name, email, role) VALUES (905, 'Invented New', 'n@example.test', 'founder'), (906, 'Invented Idle', 'i@example.test', 'founder')");
-  w.send(5, 905, Date.now() - 13 * DAY);
+  w.send(5, 905, T0 + 1000);
   w.send(6, 904, T0);
-  const say = (id: number, a: 'yes' | 'no' | 'unknown') => recordFollowUp(w.env, id, a, 904);
+  const say = (id: number, a: 'yes' | 'no' | 'unknown') => recordFollowUp(w.env, id, a, 904, T0 + 14 * DAY);
   assert.deepEqual([await say(901, 'unknown'), await say(901, 'yes'), await say(901, 'yes'), await say(901, 'no'), await say(901, 'yes')], ['recorded', 'recorded', 'unchanged', 'recorded', 'recorded']);
   assert.deepEqual([await say(905, 'yes'), await say(906, 'yes'), await say(904, 'yes'), await say(999, 'yes')], ['early', 'missing', 'missing', 'missing']);
-  assert.deepEqual(w.rows('hq_account_follow_ups').map((r) => [r.account_user_id, r.answer, r.recorded_by]), [[901, 'unknown', 904], [901, 'yes', 904], [901, 'no', 904], [901, 'yes', 904]]);
+  assert.deepEqual(w.rows('hq_account_follow_ups').map((r) => [r.account_user_id, r.answer, r.recorded_by, r.recorded_at]), ['unknown', 'yes', 'no', 'yes'].map((a) => [901, a, 904, '2026-12-08 10:00:00']));
 });
 
 /* ---------------------------------------------------------------- the route */
@@ -168,7 +168,7 @@ app.onError((err, c) => {
 test('only a Super Admin records an answer, and a refusal says what to change', async () => {
   const w = world();
   w.db.exec(`INSERT INTO users (id, name, email, role) VALUES (905, 'Invented Admin', 'a@example.test', 'admin'), (907, 'Invented New', 'n@example.test', 'founder'); DELETE FROM super_admins; INSERT INTO super_admins (user_id) VALUES (904)`);
-  w.send(7, 907, Date.now() - DAY);
+  w.send(7, 907, Date.parse('2126-01-01T00:00:00Z')); // day 14 is never past
   const post = async (as: number | null, body: unknown) => {
     const token = as === null ? null : await new SignJWT({ user_id: as, role: as === 901 ? 'founder' : 'admin' }).setProtectedHeader({ alg: 'HS256' }).setIssuedAt().setExpirationTime('1h').sign(new TextEncoder().encode(JWT_SECRET));
     const r = await app.request('/analytics/follow-ups', { method: 'POST', headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) }, body: JSON.stringify(body) },
@@ -179,7 +179,7 @@ test('only a Super Admin records an answer, and a refusal says what to change', 
   assert.deepEqual([(await post(null, good)).status, (await post(901, good)).status, (await post(905, good)).status], [401, 403, 403]);
   assert.equal(w.rows('hq_account_follow_ups').length, 0);
   for (const [body, status, code] of [
-    [{ ...good, answer: 'maybe' }, 400, 'follow_up_invalid'], [{ ...good, account_user_id: '901' }, 400, 'follow_up_invalid'], [null, 400, 'follow_up_invalid'],
+    [{ ...good, answer: 'maybe' }, 400, 'follow_up_invalid'], [{ ...good, account_user_id: '901' }, 400, 'follow_up_invalid'], [null, 400, 'body_not_object'],
     [{ ...good, account_user_id: 777 }, 404, 'follow_up_account_not_found'], [{ ...good, account_user_id: 907 }, 409, 'follow_up_too_early'],
   ] as const) {
     const r = await post(904, body);
