@@ -81,6 +81,8 @@ const reads = (l) => ({
   '/terms': { licence_uid: l.uid, terms: null, sections: {}, revision: 0 },
   // Country pricing (D5017) under the Terms read is not under test: it answers that it cannot be read.
   '/pricing': UNREADABLE,
+  // Nor is exclusivity (D5019), which a phone reads under the Terms tab (D10092 part 2).
+  '/exclusivity': UNREADABLE,
   '/events': { items: [], next_before: null },
 });
 const LEDGER = {

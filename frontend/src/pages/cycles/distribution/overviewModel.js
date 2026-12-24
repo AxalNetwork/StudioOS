@@ -44,3 +44,13 @@ export function weekColumns(week, today = todayKey()) {
   });
   return { state: 'ready', reason: null, days };
 }
+/** "Dec 2026" for the read's own month, 2026-12; null when it names none. */
+export function monthName(month) {
+  const at = /^\d{4}-(0[1-9]|1[0-2])$/.test(month ?? '') ? new Date(`${month}-01T00:00:00Z`) : null;
+  return at ? new Intl.DateTimeFormat('en-US', { month: 'short', year: 'numeric', timeZone: 'UTC' }).format(at) : null;
+}
+/** Spend as a percentage of a recorded, non-zero budget; null when either is missing, so no bar claims one. */
+export function budgetShare(metric) {
+  const share = known(metric?.value) && known(metric?.budget_cents) && metric.budget_cents > 0 ? metric.value / metric.budget_cents : null;
+  return share == null ? null : Math.round(share * 100);
+}

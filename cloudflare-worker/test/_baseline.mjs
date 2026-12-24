@@ -161,9 +161,13 @@ export function tableFromBaseline(baseline, name) {
  * D9279 (#9279): every Customer research read of `discovery_interviews` filters `kind = 'interview'`
  * (`scripts/check-interview-kind.mjs`), so without the column the baseline table answers `no such column: kind`.
  */
+const JOB_KEY_SQL = readFileSync(new URL('../sql/migrations/202612221109_10434_job_operation_key.sql', import.meta.url), 'utf8');
 const AFTER_BASELINE = {
   discovery_interviews: '\n' + (readFileSync(new URL('../sql/migrations/202611291154_9279_session_kind.sql', import.meta.url), 'utf8')
     .match(/ALTER TABLE discovery_interviews ADD COLUMN kind[^;]*;/) ?? [''])[0],
+  // D10434: a keyed enqueue writes both queue_jobs columns and needs the index; the consumer's claim writes the digest.
+  queue_jobs: '\n' + (JOB_KEY_SQL.match(/ALTER TABLE queue_jobs ADD COLUMN [^;]*;|CREATE UNIQUE INDEX IF NOT EXISTS idx_queue_jobs_idempotency_key[^;]*;/g) ?? []).join('\n'),
+  job_idempotency: '\n' + (JOB_KEY_SQL.match(/ALTER TABLE job_idempotency ADD COLUMN payload_digest[^;]*;/) ?? [''])[0],
 };
 
 /**

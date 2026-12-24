@@ -11,6 +11,11 @@ spends. D4496 reads write access from the venture's own permission
 failed read: a recorded non-writer sees the reader page, and only a genuine
 read failure is Unreadable.
 
+D10819 (#10819) builds DS3 and MK1 to MK3: one asset row per channel with its
+proposal in place, Continue held until each channel has a piece or is skipped,
+one Needs you card (UTM, budget, replies, sequence steps), and the source of
+each channel's spend.
+
 These screens are the UI the #4447 and #4483 sections below note as not yet
 built when their routes were added; no new route is introduced here.
 
@@ -24,6 +29,9 @@ built when their routes were added; no new route is introduced here.
 | `PUT /api/cycles/grow/campaigns/:uid/channels/:channelUid` | Link a channel and its budget (#4447) |
 | `GET /api/cycles/grow/campaigns/:uid/creatives?project=` | Plain creative text (#4483) |
 | `PUT /api/cycles/grow/campaigns/:uid/creatives/:placement/:field` | Upsert creative text (#4483) |
+| `GET /api/grow/inbox/unread-count?project=` | Replies that wait, for Needs you (D4494) |
+| `GET /api/grow/sequences/due?project=` | Due sequence steps, for Needs you (D4493) |
+| `GET /api/grow/distribution/ask/proposals?project=&campaign_uid=` | Open drafts, shown in their channel's row (D4488) |
 | `GET /api/cycles/grow/modules/distribution/form-options?project=&campaign=1\|permission` | Writer-gated campaign choices, and the venture's own write permission (D4496) |
 
 Client: `frontend/src/lib/api/cycles.js`'s `cyclesWrite.grow` (D4447/D4483's
