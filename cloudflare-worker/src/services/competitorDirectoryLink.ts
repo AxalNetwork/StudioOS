@@ -158,6 +158,11 @@ export async function readRecords(db: D1Database, uids: readonly string[]): Prom
   }));
 }
 
+// Both read the served company rows (D7823), so a withdrawn record is never a hit.
+const IDENTIFIER_HITS_SQL = `SELECT record_uid AS uid, value AS hit FROM research_record_identifiers WHERE record_kind = 'company' AND upper(value) IN (SELECT upper(value) FROM json_each(?1))
+  UNION SELECT uid, uid AS hit FROM ${REACHABLE_COMPANIES} c WHERE uid IN (SELECT value FROM json_each(?1) UNION SELECT lower(value) FROM json_each(?1))`;
+const DIRECTORY_NAME_HITS_SQL = `SELECT uid, name AS hit FROM ${REACHABLE_COMPANIES} c WHERE lower(trim(name)) IN (SELECT value FROM json_each(?))`;
+
 /** A name that could be a native identifier or a uid: at least five characters and a digit, with no space. */
 const IDENTIFIER_LIKE = /^(?=.*\d)[A-Za-z0-9_.:-]{5,64}$/;
 
@@ -184,14 +189,13 @@ export async function resolveNames(db: D1Database, items: ReadonlyArray<{ name: 
   if (keys === '[]') return items.map(() => ({ state: 'none' }));
   try {
     const [ids, hosts, names, own] = await Promise.all([
-      db.prepare(`SELECT record_uid AS uid, value AS hit FROM research_record_identifiers WHERE record_kind = 'company' AND upper(value) IN (SELECT upper(value) FROM json_each(?1))
-        UNION SELECT uid, uid AS hit FROM research_company_directory WHERE uid IN (SELECT value FROM json_each(?1) UNION SELECT lower(value) FROM json_each(?1))`)
+      db.prepare(IDENTIFIER_HITS_SQL)
         .bind(uniq(asked.map((a) => a.id))).all<{ uid: string; hit: string }>(),
       db.prepare("SELECT record_uid AS uid, host AS hit FROM research_record_domains WHERE record_kind = 'company' AND review_state = 'reviewed' AND host IN (SELECT value FROM json_each(?1) UNION SELECT 'www.' || value FROM json_each(?1))")
         .bind(uniq(asked.map((a) => a.host))).all<{ uid: string; hit: string }>(),
       db.prepare("SELECT record_uid AS uid, name AS hit, name_type FROM research_record_names WHERE record_kind = 'company' AND lower(trim(name)) IN (SELECT value FROM json_each(?))")
         .bind(keys).all<{ uid: string; hit: string; name_type: string }>(),
-      db.prepare('SELECT uid, name AS hit FROM research_company_directory WHERE lower(trim(name)) IN (SELECT value FROM json_each(?))')
+      db.prepare(DIRECTORY_NAME_HITS_SQL)
         .bind(keys).all<{ uid: string; hit: string }>(),
     ]);
     const index = (rows: Array<{ uid: string; hit: string }>, key: (v: string) => string | null) => {
