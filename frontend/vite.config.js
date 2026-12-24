@@ -5,6 +5,7 @@ import path from 'path';
 import { apiEntryPlugin } from './apiEntryPlugin.mjs';
 import fs from 'fs';
 import { cspLine, policyForShell, policyInHeaders, withPolicy } from '../scripts/lib/spaCsp.mjs';
+import { shorterPreloadLists } from '../scripts/lib/preloadLists.mjs';
 
 const disableRocketLoader = {
   name: 'disable-cloudflare-rocket-loader',
@@ -56,8 +57,10 @@ const spaCsp = {
   },
 };
 
+const preloadLists = shorterPreloadLists();
+
 export default defineConfig({
-  plugins: [apiEntryPlugin(path.resolve(__dirname, '..')), react(), tailwindcss(), disableRocketLoader, spaCsp],
+  plugins: [preloadLists.plugin, apiEntryPlugin(path.resolve(__dirname, '..')), react(), tailwindcss(), disableRocketLoader, spaCsp],
   // Oxc's es2020 target applies to transformed dev sources, not plain .js.
   // Production uses Vite 8's baseline-widely-available default (Safari 16.4).
   // A lower target cannot make unsupported RegExp features work at runtime;
@@ -93,6 +96,7 @@ export default defineConfig({
   build: {
     outDir: path.resolve(__dirname, '../docs'),
     emptyOutDir: true,
+    modulePreload: { resolveDependencies: preloadLists.resolveDependencies },
     rollupOptions: {
       output: {
         // Keep the React runtime (react, react-dom, router, scheduler) in one
