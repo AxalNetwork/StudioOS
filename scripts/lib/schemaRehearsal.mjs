@@ -21,7 +21,7 @@
  * data, and it is not a Time Travel restore.
  */
 
-import { createHash } from 'node:crypto';
+import { evidenceQuery, sameEvidence } from './rowEvidence.mjs';
 import { REHEARSAL_DB_PREFIX, REHEARSAL_ID_RE } from './migrationTargets.mjs';
 
 /** A run id. The #4566 fixture ids use it too, so it keeps their shape (6–20 of [a-z0-9]). */
@@ -162,34 +162,29 @@ export const countMap = (rows) => new Map((rows || []).flatMap((r) => Object.ent
 /** The most rows of one table the rehearsal compares by value. A larger table is an error, never a skipped check. */
 export const VALUE_ROW_CAP = 5000;
 
-/** Every row of one table, one past the cap so a table over it is seen as such. */
-export function valueQuery(table) {
-  if (!IDENT.test(table)) throw new Error(`not reading a table whose name is not a plain identifier: ${JSON.stringify(table)}`);
-  return `SELECT * FROM "${table}" LIMIT ${VALUE_ROW_CAP + 1}`;
+/** Every table's columns, in one query however many tables there are. */
+export const TABLE_COLUMNS_QUERY = `SELECT m.name AS "table", p.name AS "column" FROM sqlite_master m JOIN pragma_table_xinfo(m.name) p
+  WHERE m.type = 'table' AND p.hidden <> 1 ORDER BY m.name, p.cid`.replace(/\s+/g, ' ');
+
+/** Its rows as table -> its column names, in order. */
+export function tableColumns(rows) {
+  const out = new Map();
+  for (const r of rows || []) out.set(r.table, [...(out.get(r.table) ?? []), r.column]);
+  return out;
 }
 
-// A value with its type, so the integer 1, the text '1' and NULL are three different things.
-const typed = (v) => (v === null || v === undefined ? 'null'
-  : typeof v === 'number' ? `number:${Object.is(v, -0) ? 0 : v}`
-    : typeof v === 'string' ? `text:${v}`
-      : `${typeof v}:${JSON.stringify(v)}`);
-
-/**
- * What a table holds, as a row count and one digest of its typed values. Rows
- * and columns are sorted first, so the same rows in another order (an import
- * does not keep rowid order) give the same digest and any changed, added or
- * lost value gives another. The digest is all that leaves this function.
- */
-export function valueDigest(rows) {
-  const lines = (rows || []).map((r) => JSON.stringify(Object.keys(r).sort().map((k) => [k, typed(r[k])]))).sort();
-  return { rows: lines.length, digest: createHash('sha256').update(lines.join('\n')).digest('hex') };
+/** Every row of one table as typed evidence (`rowEvidence.mjs`), one past the cap so a table over it is seen as such. */
+export function valueQuery(table, columns) {
+  if (!IDENT.test(table)) throw new Error(`not reading a table whose name is not a plain identifier: ${JSON.stringify(table)}`);
+  return evidenceQuery(table, columns, { limit: VALUE_ROW_CAP + 1 });
 }
 
 /**
  * Restored against source: every object with the same SQL, every table with
- * the same row count and, where a side carries `values` (table →
- * `valueDigest`), the same typed values. Names only in the result, never row
- * content.
+ * the same row count and, where a side carries `values` (table → `evidenceDigest`,
+ * or `{ unreadable: true }`), the same typed values. A table either side could not
+ * read is inconclusive: it is named in `unreadable` and the comparison fails (D10470).
+ * Names only in the result, never row content.
  */
 export function compareRestore(src, dst) {
   const missing = [...src.schema.keys()].filter((k) => !dst.schema.has(k)).sort();
@@ -200,9 +195,10 @@ export function compareRestore(src, dst) {
     .map((t) => ({ table: t, source: src.counts.get(t) ?? null, restored: dst.counts.get(t) ?? null }));
   const sv = src.values ?? new Map();
   const dv = dst.values ?? new Map();
-  const valueDiffers = [...new Set([...sv.keys(), ...dv.keys()])].sort()
-    .filter((t) => sv.get(t)?.digest !== dv.get(t)?.digest || sv.get(t)?.rows !== dv.get(t)?.rows);
-  return { ok: !missing.length && !extra.length && !sqlDiffers.length && !countDiffers.length && !valueDiffers.length, missing, extra, sqlDiffers, countDiffers, valueDiffers };
+  const tables = [...new Set([...sv.keys(), ...dv.keys()])].sort();
+  const unreadable = tables.filter((t) => sv.get(t)?.unreadable || dv.get(t)?.unreadable);
+  const valueDiffers = tables.filter((t) => !unreadable.includes(t) && !sameEvidence(sv.get(t), dv.get(t)));
+  return { ok: !missing.length && !extra.length && !sqlDiffers.length && !countDiffers.length && !valueDiffers.length && !unreadable.length, missing, extra, sqlDiffers, countDiffers, valueDiffers, unreadable };
 }
 
 /** The rows the fixtures must have written, read back by count only. */

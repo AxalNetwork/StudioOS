@@ -45,7 +45,6 @@
 
 import { spawnSync } from 'node:child_process';
 import { copyFileSync, existsSync, readFileSync, renameSync, rmSync } from 'node:fs';
-import { createHash } from 'node:crypto';
 import { join, resolve } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { fileURLToPath } from 'node:url';
@@ -54,6 +53,7 @@ import {
   listMigrationFiles, migrationNumber, planActions,
 } from './migrationPlan.mjs';
 import { splitStatements } from '../dr-drill-split.mjs';
+import { sameEvidence, tableEvidence } from './rowEvidence.mjs';
 import { withPresentColumnAdoption } from './migrationAdopt.mjs';
 import { classifyMigrations, planFromLog, previousVersion, productionConfig, tablesIn } from './rollbackClass.mjs';
 
@@ -210,26 +210,62 @@ export function applyPending(file, candidateFiles) {
   } finally { db.close(); }
 }
 
-/** Every object's SQL and every table's rows, hashed per object. */
+/** Every object's SQL and the evidence of every table's rows (`rowEvidence.mjs`). */
 export function fingerprint(db) {
   const out = new Map();
   const objects = db.prepare("SELECT type, name, sql FROM sqlite_schema WHERE name NOT LIKE 'sqlite_%' ORDER BY type, name").all();
-  for (const o of objects) {
-    const h = createHash('sha256').update(String(o.sql ?? ''));
-    if (o.type === 'table') {
-      let rows;
-      try { rows = db.prepare(`SELECT * FROM "${String(o.name).replace(/"/g, '""')}"`).all(); } catch { rows = null; }
-      const lines = rows == null ? ['<unreadable>'] : rows.map((r) => JSON.stringify(r, (_k, v) => (typeof v === 'bigint' ? String(v) : v))).sort();
-      for (const line of lines) h.update('\0').update(line);
-    }
-    out.set(`${o.type} ${o.name}`, h.digest('hex'));
-  }
+  for (const o of objects) out.set(`${o.type} ${o.name}`, { sql: String(o.sql ?? ''), rows: o.type === 'table' ? tableEvidence(db, o.name) : null });
   return out;
 }
 
+/** The objects not shown to be the same. A table neither side could read is one of them (`unreadableIn`). */
 export function fingerprintDiff(a, b) {
-  const keys = new Set([...a.keys(), ...b.keys()]);
-  return [...keys].filter((k) => a.get(k) !== b.get(k)).sort();
+  const same = (x, y) => !!x && !!y && x.sql === y.sql && (x.rows === null ? y.rows === null : sameEvidence(x.rows, y.rows));
+  return [...new Set([...a.keys(), ...b.keys()])].filter((k) => !same(a.get(k), b.get(k))).sort();
+}
+
+/** The tables at least one of two fingerprints could not read: nothing is known about their rows. */
+export function unreadableIn(a, b) {
+  return [...new Set([...a, ...b].filter(([, o]) => o.rows?.unreadable).map(([k]) => k.replace(/^table /, '')))].sort();
+}
+
+// ── relationships (D10470) ──
+
+const named = (db, pragma, table) => db.prepare(`PRAGMA ${pragma}("${String(table).replace(/"/g, '""')}")`).all();
+
+/**
+ * The relationships a database holds and the rows that break them, as names and counts only. `keys` is each table's
+ * declared foreign keys; `broken` counts, for each `child -> parent`, the rows with no parent. A relationship SQLite
+ * cannot check at all is counted once, as `(mismatch)` when the parent has no matching key and `(no such table)` when
+ * there is no parent table: D1 refuses writes to it even while it holds no row.
+ */
+export function relationships(db) {
+  const keys = new Map(); const broken = new Map();
+  const tables = db.prepare("SELECT name FROM sqlite_schema WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name").all().map((r) => r.name);
+  const known = new Set(tables.map((t) => t.toLowerCase()));
+  for (const t of tables) {
+    const list = named(db, 'foreign_key_list', t);
+    if (!list.length) continue;
+    // Without `id`: SQLite numbers the keys by their place in the table's text, which a rebuild may change.
+    keys.set(t, JSON.stringify(list.map(({ table, from, to, on_update, on_delete, match, seq }) => [table, seq, from, to, on_update, on_delete, match].join(' ')).sort()));
+    const count = (parent, n = 1) => { const k = `${t} -> ${parent}`; broken.set(k, (broken.get(k) ?? 0) + n); };
+    for (const parent of new Set(list.map((k) => k.table))) if (!known.has(parent.toLowerCase())) count(`${parent} (no such table)`);
+    try { for (const r of named(db, 'foreign_key_check', t)) count(r.parent); } catch (e) {
+      count(`${/referencing "([^"]+)"/.exec(String(e?.message))?.[1] ?? 'unknown'} (mismatch)`);
+    }
+  }
+  return { keys, broken };
+}
+
+const asRows = (map) => [...map].map(([relationship, count]) => ({ relationship, count }));
+
+/** What the pending files did to the relationships: rows broken before them, rows broken by them, and the tables whose keys changed. */
+export function relationshipChanges(before, after) {
+  const added = new Map([...after.broken].map(([k, n]) => [k, n - (before.broken.get(k) ?? 0)]).filter(([, n]) => n > 0));
+  return {
+    pre_existing: asRows(before.broken), introduced: asRows(added),
+    changed_tables: [...new Set([...before.keys.keys(), ...after.keys.keys()])].filter((t) => before.keys.get(t) !== after.keys.get(t)).sort(),
+  };
 }
 
 const oneLine = (sql) => String(sql).replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/--[^\n]*/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 160);
@@ -268,11 +304,14 @@ function retryOnce(db, file, candidateFiles) {
   });
   const { failure } = applyPlan([next], { exec, record: (f) => recordLedger(db, f) });
   // The ledger row the retry writes is the point of it, not a change.
-  const changed = fingerprintDiff(before, fingerprint(db)).filter((k) => k !== `table ${LEDGER_TABLE}`);
+  const after = fingerprint(db);
+  const unreadable = unreadableIn(before, after);
+  const changed = fingerprintDiff(before, after).filter((k) => k !== `table ${LEDGER_TABLE}` && !unreadable.includes(k.replace(/^table /, '')));
   const columns = exec.adopted.flatMap((a) => a.columns);
   const row = { file: file.name, outcome: columns.length ? 'adopted' : 'converges' };
   if (columns.length) row.columns = columns;
   if (failure) Object.assign(row, { outcome: 'refused', statement: refusedStatement(db, batch), error: String(failure.error?.message ?? failure.error) });
+  if (unreadable.length) Object.assign(row, { outcome: 'inconclusive', unreadable });
   if (changed.length) Object.assign(row, { outcome: 'changed', changed });
   return row;
 }
@@ -287,7 +326,8 @@ function retryOnce(db, file, candidateFiles) {
  *   converges  the SQL ran again and changed nothing; the row is written
  *   adopted    the runner adopted the file's present columns (D8936), changing nothing; the row is written
  *   refused    the retry failed and rolled back; the runner stops here (DEPLOY.md §4)
- *   changed    the second application altered schema or rows. The only outcome that fails the step
+ *   changed    the second application altered schema or rows. It fails the step
+ *   inconclusive  a table could not be read, so nothing shows the retry left its rows alone (D10470). It fails the step
  */
 export function replayAtPrefix(dbFile, candidateFiles) {
   const db = open(dbFile);
@@ -355,12 +395,15 @@ export function runProbe({ worker, db, mode, loader = null, timeoutMs = 300_000 
   const hook = loader ?? (existsSync(own) ? own : fileURLToPath(new URL('../../cloudflare-worker/test/_ts-loader.mjs', import.meta.url)));
   const r = spawnSync(process.execPath, ['--experimental-strip-types', '--no-warnings', '--import', hook, PROBE_SCRIPT,
     '--worker', worker, '--db', db, '--mode', mode], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, timeout: timeoutMs });
-  const line = String(r.stdout ?? '').split('\n').find((l) => l.startsWith('@@probe '));
+  const marked = (mark) => String(r.stdout ?? '').split('\n').find((l) => l.startsWith(mark))?.slice(mark.length);
+  const line = marked('@@probe ');
+  // The tables whose write the foreign keys refused, whether or not the Worker said so (D10470).
+  const refused = JSON.parse(marked('@@refused ') ?? '[]');
   if (r.status !== 0 || !line) {
     const said = `${r.error?.message ?? ''}\n${r.stderr ?? ''}`.trim().split('\n').slice(-12).join('\n');
-    return { ok: false, error: `probe ${mode} exited ${r.status}: ${said}` };
+    return { ok: false, refused, error: `probe ${mode} exited ${r.status}: ${said}` };
   }
-  return { ok: true, result: JSON.parse(line.slice('@@probe '.length)) };
+  return { ok: true, refused, result: JSON.parse(line) };
 }
 
 /**
@@ -386,7 +429,7 @@ export function prepareBase({ workDir, baseSqlDir, baseWorker, applied = null })
   if (unhealthy.length) {
     return { ok: false, answers: answers.result, error: `the base Worker on the base schema does not answer as expected (${namesOf(unhealthy)}), so nothing after it can be compared` };
   }
-  return { ok: true, files, unseeded, seeded, answers: answers.result };
+  return { ok: true, files, unseeded, seeded, answers: answers.result, refused: [...new Set([...seed.refused, ...answers.refused])].sort() };
 }
 
 /**
@@ -453,14 +496,36 @@ export function rehearse(opts) {
   copyFileSync(db('migrated'), db('prefix'));
 
   // Step 2: the candidate's pending migrations, with the ledger.
+  const readRelationships = () => { const d = open(db('migrated')); try { return relationships(d); } finally { d.close(); } };
+  const related = readRelationships();
+  // Kept unseeded, for the seeded writes again when a relationship changes.
+  copyFileSync(db('reference'), db('relations'));
   const applied = applyPending(db('migrated'), candidateFiles);
   if (applied.drift.length) report.notes.push(`checksum drift (edited after the base applied them; the runner will not re-run them): ${applied.drift.join(', ')}`);
   if (applied.failure) { fail('2', `migration ${applied.failure.file} failed (${applied.failure.phase}): ${applied.failure.error}`); return finish(report); }
   pass('2', { applied: applied.applied });
 
+  // Step 2, continued: the rows and the relationships the pending files leave behind (D10470).
+  const keys = relationshipChanges(related, readRelationships());
+  report.steps['2'].foreign_keys = keys;
+  if (base.refused?.length) report.notes.push(`foreign keys already refuse the base Worker's writes to ${base.refused.join(', ')} before this release`);
+  const newly = (r) => r.refused.filter((t) => !(base.refused ?? []).includes(t));
+  if (keys.introduced.length) fail('2', `the pending migrations leave rows that break a foreign key: ${keys.introduced.map((x) => `${x.relationship}: ${x.count}`).join(', ')}`);
+  if (keys.changed_tables.length) {
+    // The seeded writes again, by the Worker that is live, on the new relationships.
+    applyPending(db('relations'), candidateFiles);
+    const again = runProbe({ worker: baseWorker, db: db('relations'), mode: 'seed' });
+    keys.seeded_writes = again.ok && !newly(again).length ? 'accepted' : 'refused';
+    if (keys.seeded_writes === 'refused') {
+      fail('2', `the seeded writes fail once ${keys.changed_tables.join(', ')} changes its foreign keys: ${newly(again).length ? `refused on ${newly(again).join(', ')}` : again.error}`);
+    }
+  }
+  rmSync(db('relations'), { force: true });
+
   // Step 3: publication stopped; the base Worker on the migrated schema.
   const window = runProbe({ worker: baseWorker, db: db('migrated'), mode: 'probe' });
   const diverged = window.ok ? compareAnswers(before.result, window.result) : [{ probe: '*', before: null, after: window.error }];
+  if (newly(window).length) diverged.push({ probe: 'foreign keys', before: base.refused ?? [], after: window.refused });
   if (diverged.length) fail('3', 'the base Worker answers differently on the migrated schema: the release needs manual recovery');
   else pass('3');
   report.steps['3'].differences = diverged;
@@ -471,6 +536,8 @@ export function rehearse(opts) {
   rmSync(db('prefix'), { force: true });
   report.steps['4'] = { ledger_retry_planned: retry.planned, replay };
   if (retry.planned.length || retry.failure) fail('4', `the ledger-driven retry was not a no-op: planned ${retry.planned.join(', ') || 'nothing'}${retry.failure ? `, failed on ${retry.failure.file}` : ''}`);
+  const blind = replay.filter((r) => r.unreadable);
+  if (blind.length) fail('4', `inconclusive: a retry of ${blind.map((r) => r.file).join(', ')} could not be compared, because ${[...new Set(blind.flatMap((r) => r.unreadable))].join(', ')} could not be read`);
   const changed = replay.filter((r) => r.outcome === 'changed');
   if (changed.length) fail('4', `not idempotent: a retry of ${changed.map((r) => r.file).join(', ')} with its ledger row lost changes ${changed.flatMap((r) => r.changed).slice(0, 6).join(', ')}`);
 
@@ -526,6 +593,9 @@ export function rehearse(opts) {
       report.steps['4'].differences = apart;
       report.steps['4'].answers = after.result;
       report.steps['4'].vs_base_before = compareAnswers(before.result, after.result);
+      const kept = [...new Set([refSeed, refAnswers, after].flatMap((x) => newly({ refused: x.refused ?? [] })))].sort();
+      report.steps['4'].refused_writes = kept;
+      if (kept.length) fail('4', `foreign keys refuse the candidate Worker's writes to ${kept.join(', ')}`);
       if (apart.length) fail('4', `the candidate Worker on the migrated database does not converge with a clean candidate build: ${apart.map((d) => d.probe).join(', ')}`);
     }
     if (!report.steps['4'].ledger_converges) fail('4', 'the migration ledger does not converge with a clean candidate build');
@@ -540,7 +610,7 @@ export function rehearse(opts) {
 }
 const cell = (v) => String(v ?? '').replace(/\\/g, '\\\\').replace(/\|/g, '\\|').replace(/\r?\n/g, ' ');
 
-const replayDetail = (x) => (x.changed ? `${x.changed.slice(0, 6).join(', ')}${x.columns ? ` (columns adopted: ${x.columns.join(', ')})` : ''}`
+const replayDetail = (x) => (x.unreadable && !x.changed ? `could not read ${x.unreadable.join(', ')}` : x.changed ? `${x.changed.slice(0, 6).join(', ')}${x.columns ? ` (columns adopted: ${x.columns.join(', ')})` : ''}`
   : x.outcome === 'refused' ? `${x.statement ? `at \`${x.statement}\`: ` : ''}${String(x.error).split('\n')[0].slice(0, 160)}`
     : x.columns ? `columns already present: ${x.columns.join(', ')}` : '');
 
@@ -559,6 +629,12 @@ export function renderReport(r) {
   for (const k of ['1', '2', '3', '4', '5']) {
     const s = r.steps[k];
     lines.push(`| ${k}. ${names[k]} | ${s ? (s.ok ? 'pass' : 'FAIL') : 'not reached'} | ${cell(s?.reason ?? '')} |`);
+  }
+  const keys = r.steps['2']?.foreign_keys;
+  if (keys) {
+    const rows = [...keys.introduced.map((x) => [x, 'broken by this release']), ...keys.pre_existing.map((x) => [x, 'broken before this release'])];
+    lines.push('', '### Foreign keys, before and after the pending migrations (step 2)', '', ...(rows.length ? ['| Relationship | Rows | Found |', '| --- | --- | --- |', ...rows.map(([x, says]) => `| ${cell(x.relationship)} | ${x.count} | ${says} |`)] : ['No row breaks a foreign key.']));
+    if (keys.changed_tables.length) lines.push('', `Tables whose foreign keys change: ${keys.changed_tables.join(', ')}. The seeded writes, run again: ${keys.seeded_writes}.`);
   }
   const replay = r.steps['4']?.replay ?? [];
   if (replay.length) lines.push('', '### Retry with the ledger row lost, at each file\'s own point in the run', '', '| File | Outcome | Detail |', '| --- | --- | --- |', ...replay.map((x) => `| \`${x.file}\` | ${x.outcome} | ${cell(replayDetail(x))} |`));
