@@ -52,7 +52,9 @@ export type JobType =
   // D1131 — bounded event-calendar cleanup and provider retry.
   | 'event_calendar_cleanup'
   // D1490 — one action on one event listing (services/eventSyndication/jobs.ts).
-  | 'event_syndication';
+  | 'event_syndication'
+  // #10633 — one notice of a review case. The case's own event row, not this job, keeps it to one per window.
+  | 'review_notice';
 
 export type JobStatus = 'pending' | 'processing' | 'completed' | 'failed';
 
