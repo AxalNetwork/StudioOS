@@ -11,9 +11,8 @@ import { DatabaseSync } from 'node:sqlite';
 
 import {
   rehearsalNames, createdDatabaseId, rehearsalConfig, schemaMap, stripSqlComments, rowCountQueries, countMap, compareRestore, FIXTURE_TABLES,
-  normaliseDdl, valueQuery, TABLE_COLUMNS_QUERY, tableColumns, VALUE_ROW_CAP,
+  normaliseDdl, valueQuery, TABLE_COLUMNS_QUERY, tableColumns, tableValues, VALUE_PAGE_ROWS,
 } from './schemaRehearsal.mjs';
-import { evidenceDigest } from './rowEvidence.mjs';
 import { resolveTarget } from './migrationTargets.mjs';
 import { seedStatements, toSqlFile } from './agentSyntheticFixtures.mjs';
 import { buildFresh, postCutoffMigrations } from '../check-baseline-drift.mjs';
@@ -142,7 +141,7 @@ test('a restore that lost a row, an object or a column is reported, and a faithf
 
 // ── values and quoted defaults (finding 90, 2026-12-13 CI research) ────────
 
-const readValues = (db) => { const columns = tableColumns(db.prepare(TABLE_COLUMNS_QUERY).all()); return new Map([['users', evidenceDigest(db.prepare(valueQuery('users', columns.get('users'))).all())]]); };
+const readValues = (db) => { const columns = tableColumns(db.prepare(TABLE_COLUMNS_QUERY).all()); return new Map([['users', tableValues((sql) => db.prepare(sql).all(), 'users', columns.get('users'), db.prepare('SELECT COUNT(*) n FROM users').get().n)]]); };
 function tiny(name, defaultSql, order = [1, 2], n = String) {
   const db = new DatabaseSync(':memory:');
   db.exec(`CREATE TABLE users(id INTEGER PRIMARY KEY, name TEXT DEFAULT ${defaultSql}, n);`);
@@ -198,13 +197,32 @@ test('a table a side could not read is inconclusive, never equal, even when neit
   assert.deepEqual(compareRestore(a, a).unreadable, []);
 });
 
+test('a table larger than one page is read whole, and one changed row on its last page is seen (D10470)', () => {
+  const big = (n, change = null) => {
+    const db = new DatabaseSync(':memory:');
+    db.exec(`CREATE TABLE t (id INTEGER PRIMARY KEY, v TEXT);
+      WITH RECURSIVE s(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM s WHERE i < ${n}) INSERT INTO t SELECT i, 'row ' || i FROM s`);
+    if (change) db.exec(`UPDATE t SET v = 'changed' WHERE id = ${change}`);
+    const reads = [];
+    return { reads, values: (count = n) => tableValues((sql) => { reads.push(sql); return db.prepare(sql).all(); }, 't', ['id', 'v'], count) };
+  };
+  const n = 2 * VALUE_PAGE_ROWS;
+  const a = big(n);
+  assert.equal(a.values().rows, n);
+  assert.equal(a.reads.length, 3, 'a full last page is followed by one more read');
+  assert.deepEqual(big(n).values(), big(n).values());
+  assert.notEqual(big(n, 9999).values().digest, big(n).values().digest);
+  assert.deepEqual(a.values(n + 1), { unreadable: true }, 'fewer rows than were counted');
+  assert.deepEqual(a.values(n - 1), { unreadable: true }, 'more rows than were counted');
+  let page = 0;
+  assert.deepEqual(tableValues(() => { page += 1; if (page === 2) throw new Error('D1_ERROR'); return new Array(VALUE_PAGE_ROWS).fill({ id: 'integer:1' }); }, 't', ['id'], n), { unreadable: true }, 'a failed later page');
+});
+
 test('the value query refuses an odd table name and reads one row past the cap; the run compares every table that holds rows', () => {
   assert.throws(() => valueQuery('a"; DROP TABLE x; --'), /plain identifier/);
-  assert.ok(valueQuery('users', ['id']).endsWith(` FROM "users" LIMIT ${VALUE_ROW_CAP + 1}`));
+  assert.ok(valueQuery('users', ['id', 'n'], 2).endsWith(` FROM "users" ORDER BY 1, 2 LIMIT ${VALUE_PAGE_ROWS} OFFSET ${2 * VALUE_PAGE_ROWS}`));
   const src = readFileSync('scripts/schema-rehearsal.mjs', 'utf8');
-  assert.match(src, /values\.set\(t, evidenceDigest\(got\)\)/);
-  assert.match(src, /got\.length > VALUE_ROW_CAP\) throw/);
+  assert.match(src, /values\.set\(t, tableValues\(\(sql\) => query\(side, sql\), t, columns\.get\(t\), counts\.get\(t\)\)\)/);
   assert.match(src, /value_differs: cmp\.valueDiffers/);
-  assert.match(src, /catch \{ values\.set\(t, \{ unreadable: true \}\); continue; \}/);
   assert.match(src, /unreadable: cmp\.unreadable/);
 });
