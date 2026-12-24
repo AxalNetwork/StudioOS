@@ -495,7 +495,7 @@ test('a replaced reviewer learns who has it and nothing more', async (t) => {
   await f.ok(f.decide(uid, f.back, OTHER), 201);
   const after = await f.open(uid);
   assert.deepEqual([after.body.case.decision.kind, 'reason' in after.body.case.decision], ['return', false]);
-  assert.doesNotMatch(after.text, new RegExp(REASON));
+  assert.ok(!after.text.includes(REASON));
   // Replaced, and then removed from the venture: nothing of it is left to read.
   f.db.exec("UPDATE project_members SET status='removed' WHERE user_id=703");
   const gone = await f.open(uid, REVIEWER, 1), list = await f.req('', { who: REVIEWER });

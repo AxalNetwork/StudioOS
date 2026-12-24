@@ -175,7 +175,7 @@ for (const width of [1440, 390]) {
     await expect(b.getByTestId('case-accept')).toBeVisible();
     await expect(phone ? b.getByRole('button', { name: 'Back to the inbox' }) : b.getByRole('heading', { level: 1, name: TITLE })).toBeFocused();
     await b.keyboard.press('Escape');
-    await expect(b).toHaveURL(new RegExp(`view=mine&at=${uid}`));
+    await expect(b).toHaveURL((u) => u.search === `?view=mine&at=${uid}`);
     await expect(b.getByTestId('case-back')).toContainText(`Back at ${TITLE}, 1 of 2`);
     await expect(b.locator(`[data-case-open="${uid}"]`)).toBeFocused();
 
