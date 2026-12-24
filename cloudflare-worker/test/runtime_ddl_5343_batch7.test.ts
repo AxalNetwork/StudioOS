@@ -180,3 +180,52 @@ test('#5343 batch 7: two isolates starting together both succeed and each column
     }
   } finally { db.close(); }
 });
+
+/** Every value of every row, by table, over the columns given. */
+const contents = (db: DatabaseSync, cols: Record<string, string[]>) =>
+  Object.fromEntries(Object.entries(cols).map(([t, c]) => [t, db.prepare(`SELECT ${c.join(', ')} FROM ${t} ORDER BY rowid`).all().map((r) => ({ ...(r as any) }))]));
+
+/** Fills two rows of a table with a value for every column it has now. */
+function populate(db: DatabaseSync, table: string) {
+  const cols = db.prepare('SELECT name, type, pk FROM pragma_table_info(?)').all(table) as { name: string; type: string; pk: number }[];
+  for (const row of [1, 2]) {
+    db.prepare(`INSERT INTO ${table} (${cols.map((c) => c.name).join(', ')}) VALUES (${cols.map(() => '?').join(', ')})`)
+      .run(...cols.map((c, i) => (c.pk ? row : /INT|REAL|NUM|BOOL/i.test(c.type) ? row * 100 + i : `row ${row} ${c.name}`)));
+  }
+}
+
+test('#5343 batch 7: a half-upgraded database with rows in it gets only what is missing, and every stored value stays', async () => {
+  const whole = blank();
+  await all(isolate(whole).env);
+  const tables = Object.keys(ADDED);
+  const complete = Object.fromEntries(tables.map((t) => [t, [...columns(whole, t)].sort()]));
+  whole.close();
+  // Each half in turn: the ALTERs at even places never ran, then the ones at odd places.
+  for (const half of [0, 1]) {
+    const db = blank();
+    try {
+      db.exec('PRAGMA ignore_check_constraints = ON; PRAGMA foreign_keys = OFF');
+      let n = 0;
+      const earlier = isolate(db, (sql) => /^\s*ALTER\b/i.test(sql) && n++ % 2 === half);
+      await quiet(() => all(earlier.env));
+      const had = Object.fromEntries(tables.map((t) => [t, columns(db, t)]));
+      const missing = tables.flatMap((t) => complete[t].filter((c) => !had[t].includes(c)).map((c) => `${t}.${c}`)).sort();
+      assert.ok(missing.length >= 25, `half ${half}: ${missing.length} columns are missing`);
+      for (const t of tables) populate(db, t);
+      const before = contents(db, had);
+
+      const [a, b] = [isolate(db), isolate(db)];
+      await Promise.all([all(a.env), all(b.env)]);
+
+      for (const t of tables) assert.deepEqual([...columns(db, t)].sort(), complete[t], `half ${half}: ${t} is complete`);
+      assert.deepEqual(contents(db, had), before, `half ${half}: no stored value moved`);
+      const issued = [...new Set([...a.log.alters, ...b.log.alters].map((s) => s.trim().replace(/^ALTER TABLE (\w+) ADD COLUMN (\w+)[\s\S]*$/i, '$1.$2')))]
+        .filter((c) => tables.includes(c.split('.')[0])).sort();
+      assert.deepEqual(issued, missing, `half ${half}: only the missing columns were asked for`);
+      assert.deepEqual([...a.log.errors, ...b.log.errors].filter((e) => !BAD.test(e)), [], `half ${half}: only the lost race`);
+      const next = isolate(db);
+      await all(next.env);
+      assert.deepEqual([next.log.alters, next.log.errors], [[], []], `half ${half}: the next isolate finds it whole`);
+    } finally { db.close(); }
+  }
+});
