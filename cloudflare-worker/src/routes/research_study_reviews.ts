@@ -56,7 +56,7 @@ const VERSION_RE = /^[1-9]\d{0,8}$/;
 const SHARE_RE = /^[a-f0-9]{32}$/;
 
 /** The venture the study links to now, or null: no link, or a venture deleted since. */
-async function studyVenture(env: Env, projectId: number): Promise<Venture | null> {
+export async function studyVenture(env: Env, projectId: number): Promise<Venture | null> {
   const row = await env.DB.prepare(`SELECT v.id, v.founder_id FROM research_studies s JOIN projects v ON v.id = s.venture_project_id
     WHERE s.project_id = ? AND v.deleted_at IS NULL`).bind(projectId).first<Venture>();
   return row ? { id: Number(row.id), founder_id: row.founder_id == null ? null : Number(row.founder_id) } : null;
@@ -69,7 +69,7 @@ async function person(env: Env, id: number): Promise<(Person & { licences: strin
 }
 
 /** The narrowest rule (owner answer A): the venture's founder, or an accepted owner or co-founder member. */
-async function teammate(env: Env, venture: Venture, id: number): Promise<boolean> {
+export async function teammate(env: Env, venture: Venture, id: number): Promise<boolean> {
   const p = await person(env, id);
   if (!p || Number(p.is_active) !== 1 || p.role === 'admin') return false;
   if (venture.founder_id != null && p.founder_id != null && Number(p.founder_id) === venture.founder_id && holdsLicence(p, 'founder')) return true;
@@ -77,7 +77,7 @@ async function teammate(env: Env, venture: Venture, id: number): Promise<boolean
 }
 
 /** Everyone who may be named on a version of this study, except its owner: names only. */
-async function candidates(env: Env, venture: Venture, ownerId: number): Promise<Array<{ user_id: number; name: string }>> {
+export async function candidates(env: Env, venture: Venture, ownerId: number): Promise<Array<{ user_id: number; name: string }>> {
   const ids = (await env.DB.prepare(`SELECT id FROM users WHERE is_active = 1 AND founder_id IS NOT NULL AND founder_id = ?
       UNION SELECT user_id FROM project_members WHERE project_id = ? AND status = 'accepted' AND role IN ('owner', 'cofounder')`)
     .bind(venture.founder_id, venture.id).all<{ id: number }>()).results ?? [];
