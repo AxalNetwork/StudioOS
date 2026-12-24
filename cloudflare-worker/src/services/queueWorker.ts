@@ -569,6 +569,12 @@ async function handle(env: Env, job: QueueJob): Promise<void> {
       await runEventCalendarCleanup(env, payload);
       return;
     }
+    case 'review_notice': {
+      // #10633 — the notice is checked again here; quiet hours end the job and a later sweep queues it again.
+      const { runReviewNoticeJob } = await import('./reviewCaseNotices');
+      await runReviewNoticeJob(env, payload);
+      return;
+    }
     case 'email_send': {
       // Task #2 (IB) — transactional email delivery. Payload is the
       // rendered envelope produced by services/email/send.ts (subject,
