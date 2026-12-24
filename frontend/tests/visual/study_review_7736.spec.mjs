@@ -134,7 +134,9 @@ for (const width of [1440, 390]) {
       await b.route('**/api/research/reviews', (r) => r.fulfill({ json: { reviews: [3, 2].map((n) => ({ share: `sample-${n}`, ...base, version: n, my_verdict: { verdict: n === 3 ? 'changes_requested' : 'approved', recorded_at: '2026-10-13 10:00:00' } })) } }));
       await b.route('**/api/research/reviews/sample', (r) => r.fulfill({ json: version }));
       await b.route('**/api/research/reviews/sample/verdict', (r) => { sends += 1; return r.fulfill(sends === 1 ? { status: 400, json: { error: 'note_too_long', message: 'Keep the note under 2,000 characters.' } } : { status: 500, json: { error: 'internal' } }); });
+      // The app draws the page again once it has read the account, so the list goes back to loading after its first rows.
       await b.goto('/research/reviews');
+      await b.waitForLoadState('networkidle');
       await expect(b.getByTestId('review-row-sample-3')).toBeVisible();
       if (theme === 'dark') await expect(b.locator('html')).toHaveClass(/dark/);
       await axe(b, '[data-testid="study-review-list"]');
