@@ -780,14 +780,17 @@ async function sendOrderReceipt(env: Env, row: OrderRow, items: OrderLine[]): Pr
   return { state: 'failed', reason: sent.reason ?? sent.state };
 }
 
-/** D10430 — the retry's bounds: orders per call, runs per effect, and how long an effect rests between runs. */
-export const EFFECT_RETRY = { batch: 20, maxAttempts: 8, restMinutes: 10 } as const;
+/**
+ * D10430, D11035 — the retry's bounds: orders per call, orders per tick, runs per effect, and the first rest between
+ * runs. The rest doubles after each run (10, 20, 40 … 640 minutes), so the eight runs span about 21 hours.
+ */
+export const EFFECT_RETRY = { batch: 20, tick: 5, maxAttempts: 8, restMinutes: 10 } as const;
 
 /**
  * Run `fulfilOrder` again for paid orders with an effect still `pending` or
  * `failed`, oldest first. An effect run `maxAttempts` times no longer brings
- * its order in; the order stays `partial`. Nothing calls this yet: wiring it
- * into the scheduled handler is a follow-up (D10430).
+ * its order in; the order stays `partial`. The scheduled handler calls this
+ * every five minutes (D11035).
  */
 export async function retryMissingOrderEffects(
   env: Env,
@@ -796,10 +799,10 @@ export async function retryMissingOrderEffects(
   const due = await env.DB.prepare(
     `SELECT e.order_ref AS order_ref FROM order_effects e JOIN orders o ON o.order_ref = e.order_ref
       WHERE e.state IN ('pending', 'failed') AND e.attempts < ? AND o.status = 'paid'
-        AND datetime(e.updated_at) <= datetime('now', ?)
+        AND datetime(e.updated_at) <= datetime('now', '-' || (? * (1 << MAX(e.attempts - 1, 0))) || ' minutes')
       GROUP BY e.order_ref ORDER BY MIN(e.updated_at) LIMIT ?`,
   )
-    .bind(EFFECT_RETRY.maxAttempts, `-${EFFECT_RETRY.restMinutes} minutes`, Math.max(1, Math.min(limit, EFFECT_RETRY.batch)))
+    .bind(EFFECT_RETRY.maxAttempts, EFFECT_RETRY.restMinutes, Math.max(1, Math.min(limit, EFFECT_RETRY.batch)))
     .all<{ order_ref: string }>();
   const out = { tried: 0, complete: 0, partial: [] as string[] };
   for (const { order_ref } of due.results ?? []) {
