@@ -36,6 +36,7 @@
 
 import { createHash } from 'node:crypto';
 
+import { syntheticEmail, syntheticUid } from './agentSyntheticFixtures.mjs';
 import { parseToml } from './branchConfig.mjs';
 import { REHEARSAL_DB_PREFIX } from './migrationTargets.mjs';
 import { KINDS } from './previewIsolation.mjs';
@@ -288,7 +289,7 @@ export function toCreate(r) {
  */
 export function extraSeed(run) {
   stageANames(run);
-  const sponsor = `syn-${run}-t0@synthetic.invalid`;
+  const sponsor = syntheticEmail(run, 't0');
   return [
     { sql: "UPDATE users SET subscription_tier = 'growth', subscription_status = 'active' WHERE email = ?", args: [sponsor] },
     { sql: "INSERT OR IGNORE INTO ai_licence_caps (licence_key, daily_microusd, monthly_microusd, recorded_by) VALUES ('founder:growth', 0, 0, (SELECT id FROM users WHERE email = ?))", args: [sponsor] },
@@ -298,12 +299,13 @@ export function extraSeed(run) {
 /**
  * S1's #4555 pass: one published HQ skill with one version, pinned to the synthetic agent at
  * version 1, as `skill_runtime_run_path_4555` seeds one. Synthetic text, no tools (the agent holds no
- * grants), the agent's own role. Its uid is the run's (`syn-<run>-skill`), so cleanup by mark finds it.
+ * grants), the agent's own role. Its uid carries the run's mark. `cleanupStatements`
+ * does not delete it: it goes with the run's throwaway database.
  */
 export function skillSeed(run) {
   stageANames(run);
-  const sponsor = `syn-${run}-t0@synthetic.invalid`;
-  const uid = `syn-${run}-skill`;
+  const sponsor = syntheticEmail(run, 't0');
+  const uid = syntheticUid(run, 'skill');
   const slug = `synthetic-${run}-brief`;
   const md = `---\nname: ${slug}\n---\nSynthetic SKILL.md for hosted Stage A (#4594). It proposes a brief; a named person decides.`;
   return [
@@ -315,7 +317,7 @@ export function skillSeed(run) {
       args: [uid, md, sponsor] },
     { sql: `INSERT INTO agent_skill_links (agent_id, skill_id, version, linked_by)
        VALUES ((SELECT id FROM team_agents WHERE uid = ?), (SELECT id FROM agent_skills WHERE uid = ?), 1, (SELECT id FROM users WHERE email = ?))`,
-      args: [`syn-${run}-t0-a0`, uid, sponsor] },
+      args: [syntheticUid(run, 't0-a0'), uid, sponsor] },
   ];
 }
 
@@ -334,7 +336,7 @@ export function skillRunVerdict({ event, usage, want }) {
 /** The fixtures' ids for tenant 0, agent 0: the sponsor, the agent and its first task. */
 export function fixtureIds(run) {
   stageANames(run);
-  return { sponsorEmail: `syn-${run}-t0@synthetic.invalid`, agentUid: `syn-${run}-t0-a0`, taskUid: `syn-${run}-t0-a0-k0`, skillUid: `syn-${run}-skill` };
+  return { sponsorEmail: syntheticEmail(run, 't0'), agentUid: syntheticUid(run, 't0-a0'), taskUid: syntheticUid(run, 't0-a0-k0'), skillUid: syntheticUid(run, 'skill') };
 }
 
 /**
