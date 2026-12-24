@@ -82,7 +82,7 @@ test('the bodies the forms send', () => {
 test('RMC-01: the equation, the range, each source, and a period no edition covers', async () => {
   const s = stub(), ui = await show(SHEET, s);
   try {
-    assert.match(ui.one('estimate-base'), new RegExp(m.grouped(S1.calculation.base.value).replace(/\./g, '\\.')));
+    assert.ok(ui.one('estimate-base').includes(m.grouped(S1.calculation.base.value)));
     assert.equal(S1.calculation.base.value, '2232000');
     assert.match(ui.one('estimate-equation'), /Reproduces IV-1/);
     assert.match(ui.one('estimate-sensitivity'), /1,488,000.*2,232,000.*2,976,000.*Driven most by Adoption \(12 to 24 %/);
