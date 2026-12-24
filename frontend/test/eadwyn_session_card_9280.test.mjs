@@ -253,6 +253,25 @@ test('where it can join, the notetaker is sent to the link, with no microphone; 
   } finally { await m.done(); }
 });
 
+test('Record here after a notetaker that could not be sent opens its own recording; each choice keeps its key', async () => {
+  const rec = fakeRecorder(); const keys = [];
+  const s = step({ recorder: rec, bots: async () => ({ available: true, platforms: { google_meet: true, zoom: false, teams: false } }),
+    api: { open: async (b) => { keys.push([b.client_key, b.channel]); return { session: { ...SESSION, status: 'draft' }, call_label: null }; }, sendBot: async () => { throw new Error('The notetaker could not join.'); } } });
+  const m = await mount(s.el, rec);
+  try {
+    await m.tap('record-how-notetaker');
+    await m.type('record-title', { value: 'T' }); await m.type('record-consent', { checked: true });
+    await m.type('record-link', { value: 'https://meet.google.com/abc-defg-hij' });
+    await m.tap('record-start'); await m.tap('record-start');
+    assert.equal(s.started.length, 0);
+    assert.equal(keys[0][0], keys[1][0], 'the same call tried again is one session');
+    await m.tap('record-how-here'); await m.tap('record-start');
+    assert.notEqual(keys[2][0], keys[0][0], 'the microphone recording is not the video call');
+    assert.notEqual(keys[2][1], keys[0][1]);
+    assert.equal(s.started.length, 1);
+  } finally { await m.done(); }
+});
+
 const card = (over = {}) => {
   const calls = []; const receipts = []; const built = []; const gone = [];
   const api = {
@@ -288,6 +307,21 @@ test('an accept the writer refuses stays waiting, with its reason and no receipt
     assert.match(m.text(), /Not placed\. The quote is no longer in the stored transcript\. It stays waiting\./);
     assert.equal(props(m.byId('finding-1'))['data-status'], 'pending');
     assert.deepEqual(c.receipts, []);
+  } finally { await m.done(); }
+});
+
+test('with more findings than the card shows, Accept takes only the ones shown and says so', async () => {
+  const one = PLACEMENTS.runs[0].placements.find((p) => p.id === 1);
+  const placements = Array.from({ length: 8 }, (_, i) => ({ ...one, id: 100 + i }));
+  const c = card({ api: { placements: async () => ({ runs: [{ ...PLACEMENTS.runs[0], placements }] }) } });
+  const m = await mount(c.el);
+  try {
+    assert.match(m.text(), /8 waiting/); assert.match(m.text(), /\+ 3 more in the review/);
+    assert.match(m.text(), /Accept the 5 shown/); assert.doesNotMatch(m.text(), /Accept all/);
+    await m.tap('session-accept-all');
+    assert.equal(c.wrote()[0][2].length, 5);
+    for (const id of c.wrote()[0][2]) assert.ok(m.byId(`finding-${id}`), `${id} was accepted and never shown`);
+    assert.match(m.text(), /3 waiting/);
   } finally { await m.done(); }
 });
 

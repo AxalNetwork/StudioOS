@@ -174,7 +174,9 @@ function Ready({ session, who, api, onReceipt, onBuild }) {
 
   const { summary, findings } = read;
   const waiting = waitingOf(findings);
-  const ids = acceptAllIds(findings);
+  const shown = findings.slice(0, SHOWN);
+  // Only what the card shows: a finding the member has not read here is accepted in the review.
+  const ids = acceptAllIds(shown);
   const mark = (changes) => setRead((x) => ({ ...x, findings: x.findings.map((f) => (changes[f.id] ? { ...f, status: changes[f.id] } : f)) }));
   const receipt = (finding) => onReceipt?.(findingReceipt({ finding, session, who, at: hhmm(Date.now()) }));
   const decide = async (f, accept) => {
@@ -203,7 +205,6 @@ function Ready({ session, who, api, onReceipt, onBuild }) {
       if (alive.current) { setNote(`${refusalText(e)} The findings were read again.`); await load(true); }
     } finally { if (alive.current) setBusy(null); }
   };
-  const shown = findings.slice(0, SHOWN);
   return (
     <>
       <div>
@@ -212,7 +213,7 @@ function Ready({ session, who, api, onReceipt, onBuild }) {
       </div>
       <div className="flex flex-wrap items-center gap-2">
         <span className={`${EYE} flex-1`} data-testid="session-waiting">Proposed findings · {findings.length ? (waiting.length ? `${waiting.length} waiting` : 'none waiting') : 'none proposed'}</span>
-        {ids.length > 1 ? <button type="button" className={GHOST} disabled={busy !== null} onClick={acceptAll} data-testid="session-accept-all">{busy === 'all' ? 'Placing…' : `Accept all ${ids.length}`}</button> : null}
+        {ids.length > 1 ? <button type="button" className={GHOST} disabled={busy !== null} onClick={acceptAll} data-testid="session-accept-all">{busy === 'all' ? 'Placing…' : `Accept ${findings.length > shown.length ? `the ${ids.length} shown` : `all ${ids.length}`}`}</button> : null}
       </div>
       {note ? <p role="status" className={SUB} data-testid="session-note">{note}</p> : null}
       {shown.length ? (

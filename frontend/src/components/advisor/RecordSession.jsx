@@ -57,7 +57,8 @@ export default function RecordSession({
   const [busy, setBusy] = useState(false);
   const [refusal, setRefusal] = useState(null);
   const box = useRef(null);
-  // One key for this step: a Start pressed again after a lost answer opens the same recording, never a second one.
+  // One key per choice: a Start pressed again after a lost answer opens the same recording, never a second one. The
+  // notetaker has its own, or "Record here" after a failed send would replay the call it had set up.
   const key = useRef(null);
   if (!key.current) key.current = newStartKey();
   const heading = useId();
@@ -86,7 +87,7 @@ export default function RecordSession({
     setBusy(true);
     let opened = null;
     try {
-      const r = await api.open(openBody({ projectId: project.id, title, purpose, clientKey: key.current, ...(sending ? { link, platform } : {}) }));
+      const r = await api.open(openBody({ projectId: project.id, title, purpose, clientKey: `${key.current}${sending ? '-bot' : ''}`, ...(sending ? { link, platform } : {}) }));
       opened = r.session;
       if (sending) {
         await api.sendBot(r.session.id, { meeting_url: link.trim() });
