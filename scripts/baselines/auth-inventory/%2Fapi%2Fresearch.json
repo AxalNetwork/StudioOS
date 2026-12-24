@@ -216,13 +216,6 @@
     "test": "cloudflare-worker/test/authz_research_d4570.test.ts",
     "note": "A catalogue sector page has no owner: every signed-in account reads it; no credentials or a disabled account get 401."
   },
-  "PATCH /api/research/ask/answers/:uid": {
-    "review": "record_without_ownership_check",
-    "kind": "unclassified",
-    "state": "verified",
-    "test": "cloudflare-worker/test/authz_research_d4570.test.ts",
-    "note": "A member's own research record: read and written only WHERE uid = ? AND owner_user_id = the caller, so every other account (another member, an advisor the document was shared with or whose grant was revoked, an admin, the Super Admin) gets the same 404 a missing record gets, naming nothing and changing nothing; no credentials or a disabled owner get 401."
-  },
   "PATCH /api/research/brief-notes/:uid": {
     "review": "record_without_ownership_check",
     "kind": "unclassified",
