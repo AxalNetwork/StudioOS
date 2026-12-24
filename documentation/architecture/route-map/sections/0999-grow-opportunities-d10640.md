@@ -1,0 +1,8 @@
+### Customer opportunities (D10640, #10640; part of #10610)
+
+Canvas: `design/incoming/grow-customer-opportunities/`, boards COR-01 to COR-22. **No page is built yet.**
+The founder flow opens over `/grow/customers` and the partner flow over `/pipeline/leads`, with no new address.
+**Part 1, Worker only:** `grow_opportunities.ts` at `/api/grow/opportunities` (`GET /`, `GET /:uid`, `POST /`,
+`PATCH /:uid`, `POST /import`), from `services/growOpportunities.ts`: the record, its next action and an import that
+merges a repeated row and sends nothing. Left: proposals, deliverables and disputes, invoice events, renewal decisions,
+grants per function, the linked product review, then the pages.
