@@ -21,7 +21,7 @@
  * data, and it is not a Time Travel restore.
  */
 
-import { evidenceQuery, sameEvidence } from './rowEvidence.mjs';
+import { evidenceDigest, evidenceQuery, sameEvidence } from './rowEvidence.mjs';
 import { REHEARSAL_DB_PREFIX, REHEARSAL_ID_RE } from './migrationTargets.mjs';
 
 /** A run id. The #4566 fixture ids use it too, so it keeps their shape (6–20 of [a-z0-9]). */
@@ -159,8 +159,8 @@ export function rowCountQueries(tables, perQuery = 50) {
 /** The wide rows `rowCountQueries` returns, merged into one Map of table → count. */
 export const countMap = (rows) => new Map((rows || []).flatMap((r) => Object.entries(r).map(([t, n]) => [t, Number(n)])));
 
-/** The most rows of one table the rehearsal compares by value. A larger table is an error, never a skipped check. */
-export const VALUE_ROW_CAP = 5000;
+/** The rows of one table read at a time. A larger table takes more reads, never a skipped check. */
+export const VALUE_PAGE_ROWS = 5000;
 
 /** Every table's columns, in one query however many tables there are. */
 export const TABLE_COLUMNS_QUERY = `SELECT m.name AS "table", p.name AS "column" FROM sqlite_master m JOIN pragma_table_xinfo(m.name) p
@@ -173,10 +173,26 @@ export function tableColumns(rows) {
   return out;
 }
 
-/** Every row of one table as typed evidence (`rowEvidence.mjs`), one past the cap so a table over it is seen as such. */
-export function valueQuery(table, columns) {
+/** One page of a table's rows as typed evidence (`rowEvidence.mjs`), VALUE_PAGE_ROWS rows at most. */
+export function valueQuery(table, columns, page = 0) {
   if (!IDENT.test(table)) throw new Error(`not reading a table whose name is not a plain identifier: ${JSON.stringify(table)}`);
-  return evidenceQuery(table, columns, { limit: VALUE_ROW_CAP + 1 });
+  return evidenceQuery(table, columns, { limit: VALUE_PAGE_ROWS, page });
+}
+
+/**
+ * A whole table's evidence, page by page through `read(sql)`. A failed read, or pages that do not add up to the `count`
+ * the table was counted at, leaves it unreadable (D10470).
+ */
+export function tableValues(read, table, columns, count) {
+  const rows = [];
+  try {
+    for (let page = 0; ; page += 1) {
+      const got = read(valueQuery(table, columns, page));
+      rows.push(...got);
+      if (got.length < VALUE_PAGE_ROWS || rows.length > count) break;
+    }
+  } catch { return { unreadable: true }; }
+  return rows.length === count ? evidenceDigest(rows) : { unreadable: true };
 }
 
 /**

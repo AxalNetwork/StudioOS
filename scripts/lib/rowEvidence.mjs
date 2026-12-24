@@ -16,12 +16,15 @@ const quoted = (name) => `"${String(name).replace(/"/g, '""')}"`;
 /** The columns a `SELECT *` returns, generated ones included. A table name is bound, never written into the text. */
 export const COLUMNS_QUERY = 'SELECT name FROM pragma_table_xinfo(?) WHERE hidden <> 1 ORDER BY cid';
 
-/** One table's rows, each value as text that names its storage class. `limit` reads no more than that many rows. */
-export function evidenceQuery(table, columns, { limit = null } = {}) {
+/**
+ * One table's rows, each value as text that names its storage class. With `limit`, one page of them: the rows are put in
+ * order first, so the pages neither miss a row nor read one twice.
+ */
+export function evidenceQuery(table, columns, { limit = null, page = 0 } = {}) {
   if (!columns?.length) throw new Error(`no columns to read in ${JSON.stringify(table)}`);
-  if (limit !== null && !Number.isSafeInteger(limit)) throw new Error('a row limit is a whole number');
+  if ((limit !== null && !Number.isSafeInteger(limit)) || !Number.isSafeInteger(page)) throw new Error('a row limit is a whole number');
   const value = (c) => `typeof(${c}) || ':' || CASE typeof(${c}) WHEN 'null' THEN '' WHEN 'integer' THEN CAST(${c} AS TEXT) WHEN 'real' THEN printf('%!.17g', ${c}) ELSE hex(${c}) END`;
-  return `SELECT ${columns.map((c) => `${value(quoted(c))} AS ${quoted(c)}`).join(', ')} FROM ${quoted(table)}${limit === null ? '' : ` LIMIT ${limit}`}`;
+  return `SELECT ${columns.map((c) => `${value(quoted(c))} AS ${quoted(c)}`).join(', ')} FROM ${quoted(table)}${limit === null ? '' : ` ORDER BY ${columns.map((_, i) => i + 1).join(', ')} LIMIT ${limit} OFFSET ${page * limit}`}`;
 }
 
 /**

@@ -33,9 +33,8 @@ import { join, resolve } from 'node:path';
 
 import {
   rehearsalNames, createdDatabaseId, rehearsalConfig, schemaMap, rowCountQueries, countMap,
-  compareRestore, FIXTURE_TABLES, VALUE_ROW_CAP, TABLE_COLUMNS_QUERY, tableColumns, valueQuery,
+  compareRestore, FIXTURE_TABLES, TABLE_COLUMNS_QUERY, tableColumns, tableValues,
 } from './lib/schemaRehearsal.mjs';
-import { evidenceDigest } from './lib/rowEvidence.mjs';
 import { rehearsalConfigPath } from './lib/migrationTargets.mjs';
 import {
   postCutoffMigrations, buildFresh, objectNames, columnsOf, columnsFromDdl, compareObjects, compareColumns,
@@ -113,10 +112,7 @@ function snapshot(side) {
   const values = new Map();
   const columns = tableColumns(query(side, TABLE_COLUMNS_QUERY));
   for (const t of tables.filter((n) => counts.get(n) > 0).sort()) {
-    let got;
-    try { got = query(side, valueQuery(t, columns.get(t))); } catch { values.set(t, { unreadable: true }); continue; }
-    if (got.length > VALUE_ROW_CAP) throw new Error(`table ${t} holds more than ${VALUE_ROW_CAP} rows, too many to compare by value`);
-    values.set(t, evidenceDigest(got));
+    values.set(t, tableValues((sql) => query(side, sql), t, columns.get(t), counts.get(t)));
   }
   return { rows, schema, counts, values };
 }
