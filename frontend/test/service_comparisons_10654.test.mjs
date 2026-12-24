@@ -178,14 +178,15 @@ test('the case stepper asks the Worker for a count it has no answer for, and nev
   const calls = [];
   const v = view();
   const m = await open(t, { get: async (_uid, o) => { calls.push(o); return o.cases ? view({ at_case_counts: atCaseCounts(v.inputs, v.costs, 'USD', [4, 8, 10, 12, 13, 16]) }) : v; } });
+  t.mock.timers.enable({ apis: ['setTimeout'] });
   await m.press('More cases');
   assert.match(m.part('qualify-cases'), /Working it out/);
-  await act(async () => { await new Promise((r) => setTimeout(r, 300)); });
+  await act(async () => { t.mock.timers.tick(300); });
   assert.deepEqual(calls[1], { version: 2, cases: 13 });
   assert.match(m.part('qualify-cases'), /At 13 cases: buyer ceiling \$/);
   await m.fill('Cases (N)', '4');
   assert.match(m.part('qualify-cases'), /At 4 cases: buyer ceiling −\$60 per case, 1 h released. No viable overlap/);
-  await act(async () => { await new Promise((r) => setTimeout(r, 300)); });
+  await act(async () => { t.mock.timers.tick(300); });
   assert.equal(calls.length, 2, 'a count already worked out is not asked for again');
   await m.fill('Cases (N)', '1'); await m.press('Fewer cases');
   assert.doesNotMatch(m.part('qualify-cases'), /whole number of 1 or more/);
