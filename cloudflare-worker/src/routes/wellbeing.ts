@@ -60,7 +60,7 @@ import {
 import { hasFeatureUnlock } from '../services/featureUnlocks';
 import { stripeCall } from './billing';
 import { clampLimit } from '../util/pagination';
-import { bindingKey } from '../util/schemaBootstrap';
+import { bindingKey, runSchemaGroups } from '../util/schemaBootstrap';
 import expertReviews, { expertReviewResult } from './wellbeing_expert_review';
 import { auditExpert, expertDecision, reviewTarget } from '../services/wellbeing/expertReview';
 import { consentedTopics, loadPreferences, usableTopics, wantedCategories } from '../services/wellbeing/recommend';
@@ -252,13 +252,7 @@ async function ensureWellbeingSchema(env: Env): Promise<void> {
     `CREATE INDEX IF NOT EXISTS idx_expert_bookings_expert_status
        ON expert_bookings(expert_id, status, scheduled_at)`,
   ];
-  for (const sql of STMTS) {
-    try { await env.DB.prepare(sql).run(); }
-    catch (e: any) { console.warn('[wellbeing] schema bootstrap stmt failed:', String(e?.message || e)); }
-  }
-  // Task #33 — additive plaintext-fallback columns. ALTER TABLE ADD COLUMN
-  // is NOT idempotent in SQLite/D1; we swallow the duplicate-column error
-  // so this is safe on every cold start.
+  // The columns a table that predates them is missing. Each is asked for first (#5343).
   const ALTERS = [
     `ALTER TABLE wellbeing_daily_pulses ADD COLUMN mood_plain INTEGER`,
     `ALTER TABLE wellbeing_daily_pulses ADD COLUMN stress_plain INTEGER`,
@@ -305,16 +299,8 @@ async function ensureWellbeingSchema(env: Env): Promise<void> {
     `ALTER TABLE wellbeing_resources ADD COLUMN file_type TEXT`,
     `ALTER TABLE wellbeing_resources ADD COLUMN file_size INTEGER`,
   ];
-  for (const sql of ALTERS) {
-    try { await env.DB.prepare(sql).run(); }
-    catch (e: any) {
-      const msg = String(e?.message || e);
-      if (!/duplicate column|already exists/i.test(msg)) {
-        console.warn('[wellbeing] ALTER failed:', msg);
-      }
-    }
-  }
-  SCHEMA_READY.set(bindingKey(env), true);
+  // Every statement on its own, so one that fails does not hold back the rest.
+  if (await runSchemaGroups(env, 'wellbeing', [...STMTS, ...ALTERS].map((sql) => [sql]))) SCHEMA_READY.set(bindingKey(env), true);
 }
 
 // ---------------------------------------------------------------------------

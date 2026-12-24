@@ -5,7 +5,7 @@ import { requireAuth } from '../auth';
 import { logActivity } from './partnernet';
 import { ensureWorkflowSchema } from '../services/workflowSchema';
 import { aiQuotaGate, recordSharedServiceAction } from '../services/aiQuota';
-import { bindingKey } from '../util/schemaBootstrap';
+import { bindingKey, runSchemaGroups } from '../util/schemaBootstrap';
 import { run as runAI, type TaskClass } from '../services/aiRouter';
 import { AI_SURFACE } from '../services/aiSurfaces';
 import { railFor, refuseRun } from '../util/railContext';
@@ -22,7 +22,7 @@ const AI_RATE_LIMIT = 60; // shared
 const MIGRATED = new WeakMap<object, boolean>();
 async function ensureSchema(env: Env) {
   if (MIGRATED.get(bindingKey(env))) return;
-  // Idempotent ALTERs to extend subsidiaries with spin-out columns
+  // The spin-out columns, for a subsidiaries table that predates them. Added after the CREATE below.
   const alters = [
     `ALTER TABLE subsidiaries ADD COLUMN spinout_status TEXT DEFAULT 'pending'`,
     `ALTER TABLE subsidiaries ADD COLUMN ip_license_doc_id INTEGER`,
@@ -31,14 +31,6 @@ async function ensureSchema(env: Env) {
     `ALTER TABLE subsidiaries ADD COLUMN independent_scaling_enabled INTEGER DEFAULT 0`,
     `ALTER TABLE subsidiaries ADD COLUMN post_spinout_dashboard_url TEXT`,
   ];
-  for (const a of alters) {
-    try { await env.DB.prepare(a).run(); }
-    catch (e: any) {
-      if (!/duplicate column|no such table/i.test(e?.message || '')) {
-        console.error('legalcap subsidiaries ALTER failed:', e?.message);
-      }
-    }
-  }
   const stmts = [
     `CREATE TABLE IF NOT EXISTS legal_documents (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -114,11 +106,13 @@ async function ensureSchema(env: Env) {
     `CREATE INDEX IF NOT EXISTS idx_se_sub ON spinout_events(subsidiary_id, created_at DESC)`,
     `CREATE INDEX IF NOT EXISTS idx_se_type ON spinout_events(event_type)`,
   ];
-  for (const s of stmts) { try { await env.DB.prepare(s).run(); } catch (e: any) { console.error('legalcap schema:', e?.message); } }
+  // Every statement on its own, so one that fails does not hold back the rest (#5343).
+  const ready = await runSchemaGroups(env, 'legalcap', [...stmts, ...alters].map((s) => [s]));
   // Shared with pipeline, networkfx and dashboard — see migration 177.
   await ensureWorkflowSchema(env);
-  MIGRATED.set(bindingKey(env), true);
+  if (ready) MIGRATED.set(bindingKey(env), true);
 }
+export { ensureSchema as ensureLegalcapSchema };
 
 function safeJson<T>(s: any, def: T): T { try { return s ? JSON.parse(s) : def; } catch { return def; } }
 const logAi = (env: Env, userId: number, kind: string, meta: any = {}) =>

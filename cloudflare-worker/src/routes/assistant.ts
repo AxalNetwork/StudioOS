@@ -43,7 +43,7 @@ import type { Env, User } from '../types';
 import { requireAuth, requireAdmin } from '../auth';
 import { activeCompanyFor } from '../middleware/activeCompany';
 import { hashEmail } from '../util/hashEmail';
-import { bindingKey } from '../util/schemaBootstrap';
+import { bindingKey, runSchemaGroups } from '../util/schemaBootstrap';
 import { reportPrivateError } from '../util/errorPrivacy';
 import { refusalBody } from '../util/refusal';
 
@@ -90,39 +90,21 @@ function costMicros(model: string, inTok: number, outTok: number, cachedTok: num
 const SCHEMA_READY = new WeakMap<object, boolean>();
 async function ensureSchema(env: Env): Promise<void> {
   if (SCHEMA_READY.get(bindingKey(env))) return;
-  try {
-    await env.DB.exec(
-      "CREATE TABLE IF NOT EXISTS assistant_conversations (id INTEGER PRIMARY KEY AUTOINCREMENT, uid TEXT UNIQUE NOT NULL, user_id INTEGER NOT NULL, title TEXT NOT NULL DEFAULT 'New conversation', model_default TEXT NOT NULL DEFAULT 'claude-haiku-4-5-20251001', input_tokens INTEGER NOT NULL DEFAULT 0, output_tokens INTEGER NOT NULL DEFAULT 0, cached_tokens INTEGER NOT NULL DEFAULT 0, cost_usd_micros INTEGER NOT NULL DEFAULT 0, message_count INTEGER NOT NULL DEFAULT 0, extended_retention INTEGER NOT NULL DEFAULT 0, archived_at TEXT, created_at TEXT NOT NULL DEFAULT (datetime('now')), updated_at TEXT NOT NULL DEFAULT (datetime('now')))"
-    );
-    await env.DB.exec("CREATE INDEX IF NOT EXISTS idx_assistant_conv_user ON assistant_conversations(user_id, updated_at DESC)");
-    await env.DB.exec("CREATE INDEX IF NOT EXISTS idx_assistant_conv_uid ON assistant_conversations(uid)");
-    await env.DB.exec(
-      "CREATE TABLE IF NOT EXISTS assistant_messages (id INTEGER PRIMARY KEY AUTOINCREMENT, conversation_id INTEGER NOT NULL REFERENCES assistant_conversations(id) ON DELETE CASCADE, role TEXT NOT NULL CHECK (role IN ('user','assistant','tool')), content TEXT NOT NULL, meta_json TEXT, model TEXT, input_tokens INTEGER NOT NULL DEFAULT 0, output_tokens INTEGER NOT NULL DEFAULT 0, cached_tokens INTEGER NOT NULL DEFAULT 0, cost_usd_micros INTEGER NOT NULL DEFAULT 0, latency_ms INTEGER, created_at TEXT NOT NULL DEFAULT (datetime('now')))"
-    );
-    await env.DB.exec("CREATE INDEX IF NOT EXISTS idx_assistant_msg_conv ON assistant_messages(conversation_id, id)");
-    await env.DB.exec(
-      "CREATE TABLE IF NOT EXISTS assistant_feedback (id INTEGER PRIMARY KEY AUTOINCREMENT, message_id INTEGER NOT NULL REFERENCES assistant_messages(id) ON DELETE CASCADE, user_id INTEGER NOT NULL, rating INTEGER NOT NULL CHECK (rating IN (-1, 1)), comment TEXT, created_at TEXT NOT NULL DEFAULT (datetime('now')), UNIQUE(message_id, user_id))"
-    );
-    // ALTER TABLE users ADD COLUMN assistant_enabled — probe via PRAGMA
-    // because SQLite/D1 has no ADD COLUMN IF NOT EXISTS.
-    try {
-      const cols = await env.DB.prepare("PRAGMA table_info(users)").all<{ name: string }>();
-      const names = new Set((cols.results || []).map(r => r.name));
-      if (!names.has('assistant_enabled')) {
-        try { await env.DB.exec("ALTER TABLE users ADD COLUMN assistant_enabled INTEGER NOT NULL DEFAULT 0"); } catch {}
-      }
-      // Admin opt-in for the 5-year retention bucket. Same lazy-add
-      // pattern as assistant_enabled — kept in code so dev D1 boots clean
-      // before the migration is applied to remote.
-      if (!names.has('assistant_retain_history')) {
-        try { await env.DB.exec("ALTER TABLE users ADD COLUMN assistant_retain_history INTEGER NOT NULL DEFAULT 0"); } catch {}
-      }
-    } catch {}
-    SCHEMA_READY.set(bindingKey(env), true);
-  } catch (e) {
-    console.error('[assistant] schema:', (e as Error).message);
-  }
+  // Every statement on its own, so one that fails does not hold back the rest (#5343).
+  const ready = await runSchemaGroups(env, 'assistant', [
+    "CREATE TABLE IF NOT EXISTS assistant_conversations (id INTEGER PRIMARY KEY AUTOINCREMENT, uid TEXT UNIQUE NOT NULL, user_id INTEGER NOT NULL, title TEXT NOT NULL DEFAULT 'New conversation', model_default TEXT NOT NULL DEFAULT 'claude-haiku-4-5-20251001', input_tokens INTEGER NOT NULL DEFAULT 0, output_tokens INTEGER NOT NULL DEFAULT 0, cached_tokens INTEGER NOT NULL DEFAULT 0, cost_usd_micros INTEGER NOT NULL DEFAULT 0, message_count INTEGER NOT NULL DEFAULT 0, extended_retention INTEGER NOT NULL DEFAULT 0, archived_at TEXT, created_at TEXT NOT NULL DEFAULT (datetime('now')), updated_at TEXT NOT NULL DEFAULT (datetime('now')))",
+    "CREATE INDEX IF NOT EXISTS idx_assistant_conv_user ON assistant_conversations(user_id, updated_at DESC)",
+    "CREATE INDEX IF NOT EXISTS idx_assistant_conv_uid ON assistant_conversations(uid)",
+    "CREATE TABLE IF NOT EXISTS assistant_messages (id INTEGER PRIMARY KEY AUTOINCREMENT, conversation_id INTEGER NOT NULL REFERENCES assistant_conversations(id) ON DELETE CASCADE, role TEXT NOT NULL CHECK (role IN ('user','assistant','tool')), content TEXT NOT NULL, meta_json TEXT, model TEXT, input_tokens INTEGER NOT NULL DEFAULT 0, output_tokens INTEGER NOT NULL DEFAULT 0, cached_tokens INTEGER NOT NULL DEFAULT 0, cost_usd_micros INTEGER NOT NULL DEFAULT 0, latency_ms INTEGER, created_at TEXT NOT NULL DEFAULT (datetime('now')))",
+    "CREATE INDEX IF NOT EXISTS idx_assistant_msg_conv ON assistant_messages(conversation_id, id)",
+    "CREATE TABLE IF NOT EXISTS assistant_feedback (id INTEGER PRIMARY KEY AUTOINCREMENT, message_id INTEGER NOT NULL REFERENCES assistant_messages(id) ON DELETE CASCADE, user_id INTEGER NOT NULL, rating INTEGER NOT NULL CHECK (rating IN (-1, 1)), comment TEXT, created_at TEXT NOT NULL DEFAULT (datetime('now')), UNIQUE(message_id, user_id))",
+    // The switch and the admin opt-in for the 5-year retention bucket, for a table that predates them.
+    "ALTER TABLE users ADD COLUMN assistant_enabled INTEGER NOT NULL DEFAULT 0",
+    "ALTER TABLE users ADD COLUMN assistant_retain_history INTEGER NOT NULL DEFAULT 0",
+  ].map((s) => [s]));
+  if (ready) SCHEMA_READY.set(bindingKey(env), true);
 }
+export { ensureSchema as ensureAssistantSchema };
 
 // D9189 (#9189): what a stream's `error` event and a failed tool say. The
 // exception or provider text goes to `reportPrivateError`, never to the browser
