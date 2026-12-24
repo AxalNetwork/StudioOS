@@ -13,6 +13,9 @@
  *   POST /search-misses                  { query } a search that found no
  *                                        guide (D6861): once per member per
  *                                        query per UTC day, at most 20 a day
+ *   POST /asks                           { query, came_from?, guides? } a search
+ *                                        a "with Eadwyn" control is about to
+ *                                        run on (D7514): { id }. Runs nothing
  *
  * And `adminHelpCenter`, mounted at /api/admin/help (`requireAdmin`):
  *   GET  /feedback                       yes/no counts per guide, and each
@@ -35,6 +38,7 @@ import { Hono, type Context } from 'hono';
 import type { Env } from '../types';
 import { requireAdmin, requireAuth } from '../auth';
 import { refuse } from '../util/refusal';
+import { ASKS_PER_DAY, ASK_QUERY_MAX, askGuides, askQuery, cameFromKey, pageWords, storeAsk } from '../services/helpAsks';
 
 const PART = /^[a-z0-9-]+$/;
 export const MISSING_MAX = 500;
@@ -215,6 +219,30 @@ help.post('/search-misses', async (c) => {
     return c.json({ recorded });
   } catch (e) {
     return refuse(c, 503, { code: 'search_miss_not_recorded', message: 'This search could not be recorded. Nothing else is affected.', raw: e });
+  }
+});
+
+// ── D7514 (#7514) — a search a "with Eadwyn" control is about to run on ─────
+
+const ASK_REFUSALS = {
+  invalid_query: '`query` is the text searched, at least 2 characters.',
+  query_too_long: `A search is at most ${ASK_QUERY_MAX} characters.`,
+  query_private: 'Your search looks like it holds an email address or an account number. Take it out, then ask again. Nothing was stored or run.',
+} as const;
+
+help.post('/asks', async (c) => {
+  const user = await requireAuth(c);
+  const body = await c.req.json().catch(() => null) as { query?: unknown; came_from?: unknown; guides?: unknown } | null;
+  const q = askQuery(body?.query);
+  if ('code' in q) return refuse(c, 400, { code: q.code, message: ASK_REFUSALS[q.code] });
+  const cameFrom = cameFromKey(body?.came_from);
+  const guides = askGuides(body?.guides, user.role);
+  try {
+    const id = await storeAsk(c.env, Number(user.id), { query: q.query, cameFrom, guides });
+    if (id === null) return refuse(c, 429, { code: 'asks_limit', message: `At most ${ASKS_PER_DAY} Help questions a day go to Eadwyn. You can still open a ticket yourself.` });
+    return c.json({ id, came_from: pageWords(cameFrom), guides });
+  } catch (e) {
+    return refuse(c, 503, { code: 'ask_not_stored', message: 'Your question could not be prepared. Nothing ran. You can still open a ticket yourself.', raw: e });
   }
 });
 

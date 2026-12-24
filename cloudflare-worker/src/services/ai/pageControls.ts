@@ -7,7 +7,7 @@
  * that space, what it asks the model, and how it reads the answer into a proposal's payload.
  *
  * Each surface issue registers its own controls in `PAGE_CONTROLS` (D5130.md:39 maps them); this file and
- * `routes/rail_run.ts` only give them one contract. Grow's two came first (D4865), then Calls' three (D7512). A press with no control
+ * `routes/rail_run.ts` only give them one contract. Grow's two came first (D4865), then Calls' three (D7512), then Help's two (D7514). A press with no control
  * registered answers `unknown_control`, and the tests register fixtures through `railRunRoutes({ controls })`.
  *
  * THE RECORD BELONGS TO THE SPACE. `read` is given the space the member was just found to be in, and must bind it:
@@ -19,6 +19,7 @@ import type { Space, SpaceKind } from '../eadwynSpace';
 import type { RunOptions } from '../aiRouter';
 import { GROW_CONTROLS } from '../growPageControls';
 import { CALL_CONTROLS } from '../callPageControls';
+import { HELP_CONTROLS } from '../helpPageControls';
 
 /** A control's key: the rail option grammar's `<verb>:<object>`. */
 export const CONTROL_KEY_RE = /^[a-z]{1,24}:[a-z0-9_-]{1,60}$/;
@@ -59,7 +60,7 @@ export interface PageControl {
 }
 
 /** Surface issues add their controls here. */
-export const PAGE_CONTROLS: readonly PageControl[] = Object.freeze([...GROW_CONTROLS, ...CALL_CONTROLS]);
+export const PAGE_CONTROLS: readonly PageControl[] = Object.freeze([...GROW_CONTROLS, ...CALL_CONTROLS, ...HELP_CONTROLS]);
 
 /** The control registered for this page and key, or null. Pages match without regard to case, as the matrix does. */
 export function controlFor(controls: readonly PageControl[], page: unknown, key: unknown): PageControl | null {

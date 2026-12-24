@@ -23,13 +23,15 @@ import { usePageMeta } from '../../lib/seo';
 import { guideReviewFor, guideVerificationFor } from './guideGovernance';
 import { GuideAnswersAdmin, GuideFeedback, PopularGuides, usePopularGuides } from './HelpSignals';
 import {
-  SEARCH_MISS_IDLE_MS, appliesToLine, areaChips, areasForTerms, broaderTerms, cleanQuery, goToTarget, guideHrefFor, guideOutline,
+  SEARCH_MISS_IDLE_MS, appliesToLine, areaChips, areasForTerms, broaderTerms, cleanQuery, goToTarget, guideHrefFor, guideOutline, guidesForSearch,
   guideTicketDraft, inArea, isPlainClick, moveSelection, publicGuides, resultArea, resultLine, searchGuides, searchHref, searchScope,
   searchSuggestions, ticketTitleFromSearch,
   TRACKER_WARNING, TRACKER_WARNING_ANCHOR, TRACKER_WARNING_LINK,
 } from './v2/helpV2';
 import HelpTicketSheet, { ADVISORY_URL, SECURITY_EMAIL } from './v2/HelpTicketSheet';
 import HelpDirectory from './v2/HelpDirectory';
+import HelpEadwyn from './v2/HelpEadwyn';
+import HelpWithRail from './v2/HelpRail';
 import { usePhoneWidth, StateChip } from '../../ui';
 import { AccountPhonePage, phonePending } from '../account/AccountPhonePage';
 import { ACCOUNT_PHONE_PAGES } from '../account/accountPhone';
@@ -498,8 +500,9 @@ function useHelpSearch({ role, query, setQuery, user }) {
       setQuery('');
     }
   };
+  const guides = useMemo(() => guidesForSearch(search.results, trimmedQuery, fuse), [search.results, trimmedQuery, fuse]);
   return {
-    fuse, trimmedQuery, search, chip, setChip: (c) => { setChip(c); setActive(-1); }, active, setActive, onKeyDown, onOpen,
+    guides, fuse, trimmedQuery, search, chip, setChip: (c) => { setChip(c); setActive(-1); }, active, setActive, onKeyDown, onOpen,
     activeId: active >= 0 && shown[active] ? `help-result-${active}` : null,
   };
 }
@@ -1121,6 +1124,7 @@ function HelpHome({ visibleSections, role, user, query, setQuery, searchInputRef
         {trimmedQuery && s.search.results.length === 0 && (
           <NothingFound query={trimmedQuery} fuse={s.fuse} user={user} onQuery={setQuery} onTicket={(title) => onTicket({ kind: 'ticket', title })} publicCount={publicCount} chatAvailable={canUseCustomerChat(user)} onOpenChat={onOpenChat} scope={scope} />
         )}
+        {user && <HelpEadwyn query={trimmedQuery} guides={s.guides} matched={s.search.results.length > 0} onTicket={onTicket} />}
         {!trimmedQuery && user && (
           <div className="grid items-stretch gap-4 lg:grid-cols-2">
             <section className={`${CARD} px-5 py-[18px]`}>
@@ -1249,6 +1253,7 @@ function HelpPhoneHome({ visibleSections, role, user, query, setQuery, searchInp
       {trimmedQuery && s.search.results.length === 0 && (
         <NothingFound query={trimmedQuery} fuse={s.fuse} user={user} onQuery={setQuery} onTicket={(title) => onTicket({ kind: 'ticket', title })} publicCount={publicCount} chatAvailable={canUseCustomerChat(user)} onOpenChat={onOpenChat} scope={scope} />
       )}
+      {user && <HelpEadwyn query={trimmedQuery} guides={s.guides} matched={s.search.results.length > 0} onTicket={onTicket} />}
       {!trimmedQuery && area && <AreaGuides area={area} />}
       {!trimmedQuery && user && <YourTicketsCard isAdmin={role === 'admin'} />}
       {!trimmedQuery && role === 'admin' && <GuideAnswersAdmin sections={visibleSections} />}
@@ -1373,7 +1378,7 @@ export default function DocsLayout() {
     onSecurity: () => openSheet({ kind: 'security' }),
   };
 
-  return (
+  const content = (
     // D4640: a guide takes back the shell's padding only inside the shell
     // (`data-app-main`); rendered on its own it has none to take, and the
     // negative margins pushed it off the left edge and scrolled the page sideways.
@@ -1394,4 +1399,6 @@ export default function DocsLayout() {
       {user && <CustomerChatWidget open={chatOpen} onClose={() => setChatOpen(false)} />}
     </div>
   );
+  // D7514: the shared rail, for a signed-in member. Signed out there is none, and no frame.
+  return user ? <HelpWithRail user={user}>{content}</HelpWithRail> : content;
 }

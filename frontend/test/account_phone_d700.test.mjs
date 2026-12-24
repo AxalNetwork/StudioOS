@@ -800,8 +800,8 @@ test('10. account bars share Eadwyn wiring while D4481 Learning keeps no Ask but
   const learning = read('frontend/src/pages/learning/LearningHome.jsx');
   assert.match(learning, /<RailFrame data-testid="learning-home">\s*\{phone \? \(\s*<LearningPhoneView/);
   assert.doesNotMatch(learning, /<WorkerRail\b/);
-  // The five pages that mount no rail still mount none (decision 12).
-  for (const f of ['TrustCenterPage.jsx', 'CalendarPage.jsx', 'events/MyEventsPage.jsx', 'docs/DocsLayout.jsx', 'ProductsPage.jsx']) {
+  // The pages that mount no rail still mount none (decision 12). Help gained one with #7514 (D7514).
+  for (const f of ['TrustCenterPage.jsx', 'CalendarPage.jsx', 'events/MyEventsPage.jsx', 'ProductsPage.jsx']) {
     assert.doesNotMatch(read(`frontend/src/pages/${f}`), /<WorkerRail\b/, `${f} gained a rail`);
   }
 });
