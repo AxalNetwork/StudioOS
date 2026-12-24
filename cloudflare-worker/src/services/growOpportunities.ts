@@ -8,6 +8,7 @@ import { channelOwner, oneOf, Refused, str } from './growWriters';
 import { logCycleWriteStatement } from './cycleActivity';
 import { opportunityStates, opportunityWork } from './growOpportunityDelivery';
 import { collectionDetail, collectionStates } from './growOpportunityCollection';
+import { renewalChanged, renewalDecision, renewalHistory, renewalStates } from './growOpportunityRenewals';
 
 type Body = Record<string, unknown>;
 export const STAGES = ['lead', 'qualified', 'paid_pilot', 'customer', 'lost'] as const;
@@ -225,6 +226,19 @@ export async function updateOpportunity(env: Env, pid: number, user: User, uid: 
   return { uid, revision: row.revision + 1 };
 }
 
+/** Records a renewal decision. Not renewing loses the customer, with the same reason, in the same write. */
+export async function recordRenewal(env: Env, pid: number, user: User, uid: string, b: Body, now = new Date()): Promise<{ uid: string; seq: number }> {
+  const row = await owned(env, pid, uid);
+  if (row.stage === 'lost') throw new Refused(409, 'This opportunity is lost. Reopen it before recording a renewal decision.', 'decision', { code: 'opportunity_lost' });
+  const d = await renewalDecision(env, row.id, user, b, now);
+  const before = Object.fromEntries(COLUMNS.map((k) => [k, row[k]])) as unknown as Fields;
+  const lost = d.decision === 'not_renewing' ? updateStatements(env, pid, user, row, { ...before, stage: 'lost', lost_reason: d.reason, lost_on: d.on }, [], 'changed', now) : [];
+  try {
+    await env.DB.batch([d.statement, ...lost, log(env, pid, user, uid, `grow_opportunity_renewal_${d.decision}`, 'Renewal decision recorded')]);
+  } catch (e) { if (isUnique(e)) throw renewalChanged(); throw e; }
+  return { uid: d.uid, seq: d.seq };
+}
+
 // ── Import ──────────────────────────────────────────────────────────────────
 
 const IMPORTED = ['contact_name', 'contact_email', 'next_action', 'next_action_on', 'buyer_criterion'] as const;
@@ -312,8 +326,8 @@ export async function opportunityList(env: Env, pid: number, canWrite: boolean, 
     env.DB.prepare('SELECT COUNT(*) AS n FROM grow_opportunities WHERE project_id = ?').bind(pid).first<{ n: number }>(),
   ]);
   const ids = (rows.results ?? []).map((r) => r.id);
-  const [states, money] = await Promise.all([opportunityStates(env, ids, canWrite), collectionStates(env, ids, canWrite)]);
-  const items = (rows.results ?? []).map((r) => ({ ...view(r, canWrite), ...states.get(r.id)!, collection: money.get(r.id)! }));
+  const [states, money, renewals] = await Promise.all([opportunityStates(env, ids, canWrite), collectionStates(env, ids, canWrite), renewalStates(env, ids, canWrite)]);
+  const items = (rows.results ?? []).map((r) => ({ ...view(r, canWrite), ...states.get(r.id)!, collection: money.get(r.id)!, renewal: renewals.get(r.id)! }));
   const n = total?.n ?? 0;
   return { items, total: n, next_offset: offset + items.length < n && items.length ? offset + items.length : null, can_write: canWrite };
 }
@@ -322,7 +336,7 @@ export async function opportunityDetail(env: Env, pid: number, uid: string, canW
   const row = await owned(env, pid, uid);
   const events = (await env.DB.prepare(`SELECT e.revision, e.kind, e.changes_json, e.at, u.name AS by_name FROM grow_opportunity_events e LEFT JOIN users u ON u.id = e.by_user_id
     WHERE e.opportunity_id = ? ORDER BY e.revision DESC LIMIT 100`).bind(row.id).all<{ revision: number; kind: string; changes_json: string; at: string; by_name: string | null }>()).results ?? [];
-  const [states, work, money, cash] = await Promise.all([opportunityStates(env, [row.id], canWrite), opportunityWork(env, row.id, canWrite),
-    collectionStates(env, [row.id], canWrite), collectionDetail(env, row.id, canWrite)]);
-  return { opportunity: { ...view(row, canWrite), ...states.get(row.id)!, collection: money.get(row.id)! }, ...work, ...cash, history: events.map((e) => ({ revision: e.revision, kind: e.kind, changes: JSON.parse(e.changes_json), at: e.at, by: safeName(e.by_name) })), can_write: canWrite };
+  const [states, work, money, cash, renewals, decisions] = await Promise.all([opportunityStates(env, [row.id], canWrite), opportunityWork(env, row.id, canWrite),
+    collectionStates(env, [row.id], canWrite), collectionDetail(env, row.id, canWrite), renewalStates(env, [row.id], canWrite), renewalHistory(env, row.id, canWrite)]);
+  return { opportunity: { ...view(row, canWrite), ...states.get(row.id)!, collection: money.get(row.id)!, renewal: renewals.get(row.id)! }, ...work, ...cash, renewals: decisions, history: events.map((e) => ({ revision: e.revision, kind: e.kind, changes: JSON.parse(e.changes_json), at: e.at, by: safeName(e.by_name) })), can_write: canWrite };
 }

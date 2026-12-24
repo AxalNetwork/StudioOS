@@ -9,5 +9,6 @@ merges a repeated row and sends nothing. **Part 2, Worker only:** `services/grow
 `POST /:uid/deliverables/:deliverable/events`: proposal versions, deliverables, a disputed acceptance and its recovery.
 **Part 3, Worker only:** `services/growOpportunityCollection.ts` behind `POST /:uid/invoices`,
 `POST /:uid/invoices/:invoice/void`, `POST /:uid/invoices/:invoice/payments` and `POST /:uid/payments/:payment/refunds`.
-Left: the partner hand-off, renewal decisions,
+**Part 4, Worker only:** `services/growOpportunityRenewals.ts` behind `POST /:uid/renewals`.
+Left: the partner hand-off,
 grants per function, the linked product review, then the pages.

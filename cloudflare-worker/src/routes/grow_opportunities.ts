@@ -1,4 +1,4 @@
-/** D10640 (#10640) — a venture's customer opportunities at /api/grow/opportunities: list, detail, add, change, a repeat-safe import, proposal versions, deliverables, invoices, payments and refunds. Nothing sends. */
+/** D10640 (#10640) — a venture's customer opportunities at /api/grow/opportunities: list, detail, add, change, a repeat-safe import, proposal versions, deliverables, invoices, payments, refunds and renewal decisions. Nothing sends. */
 import { Hono, type Context } from 'hono';
 import type { Env, User } from '../types';
 import type { RouteMount } from '../util/routeRegistry';
@@ -6,7 +6,7 @@ import { requireAuth } from '../auth';
 import { readJsonObject } from '../util/jsonBody';
 import { canAccessProject } from '../services/projectAccess';
 import { Refused } from '../services/growWriters';
-import { addOpportunity, importOpportunities, opportunityDetail, opportunityList, updateOpportunity } from '../services/growOpportunities';
+import { addOpportunity, importOpportunities, opportunityDetail, opportunityList, recordRenewal, updateOpportunity } from '../services/growOpportunities';
 import { addDeliverable, addProposal, decideProposal, recordDelivery } from '../services/growOpportunityDelivery';
 import { addInvoice, addPayment, addRefund, voidInvoice } from '../services/growOpportunityCollection';
 
@@ -53,6 +53,7 @@ router.post('/:uid/invoices', handle(true, (c, u, v, b) => addInvoice(c.env, v.p
 router.post('/:uid/invoices/:invoice/void', handle(true, (c, u, v, b) => voidInvoice(c.env, v.pid, u, c.req.param('uid') ?? '', c.req.param('invoice') ?? '', b)));
 router.post('/:uid/invoices/:invoice/payments', handle(true, (c, u, v, b) => addPayment(c.env, v.pid, u, c.req.param('uid') ?? '', c.req.param('invoice') ?? '', b), true));
 router.post('/:uid/payments/:payment/refunds', handle(true, (c, u, v, b) => addRefund(c.env, v.pid, u, c.req.param('uid') ?? '', c.req.param('payment') ?? '', b), true));
+router.post('/:uid/renewals', handle(true, (c, u, v, b) => recordRenewal(c.env, v.pid, u, c.req.param('uid') ?? '', b), true));
 
 export const mount: RouteMount = { path: '/api/grow/opportunities', router: router };
 export default router;
