@@ -17,7 +17,7 @@
 //          access grant to a project, an outsider, and that project. The TOTP
 //          secret is encrypted with THAT Worker's own column cipher, so the
 //          stored row is the one production's Worker would have written.
-//   probe  asks the Worker the fixed questions (PROBES) and prints one JSON
+//   probe  asks the Worker the fixed questions and prints one JSON
 //          object: each probe's normalised answer. Nothing time- or
 //          token-dependent is kept, so two runs over the same data compare equal.
 //
@@ -117,11 +117,10 @@ async function seed(worker, db) {
   return { seeded: ['account with an entitlement', 'access grant', 'project', 'TOTP sign-in', 'hashed asset (ASSETS binding)'] };
 }
 
-/** The fixed questions. Each answer keeps only what must not change across a migration. */
-export const PROBES = Object.freeze([
-  'sign-in', 'sign-in:me', 'entitlement:paid', 'entitlement:free', 'grant:member', 'grant:outsider', 'asset:hashed', 'asset:missing',
-]);
-
+/**
+ * The fixed questions. Each answer keeps only what must not change across a migration. `HEALTHY` in
+ * lib/releaseWindow.mjs lists every probe an answer set must hold, and what each must answer (D10469).
+ */
 async function probe(worker, db) {
   const { default: app } = await import(pathToFileURL(join(worker, 'src/index.ts')).href);
   const ctx = { waitUntil() {}, passThroughOnException() {} };

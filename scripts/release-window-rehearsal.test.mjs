@@ -14,12 +14,12 @@
 // the step it guards is switched off in lib/releaseWindow.mjs.
 import test, { after, before } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { checksum, listMigrationFiles } from './lib/migrationPlan.mjs';
-import { durableObjectTags, forwardFixesOf, prepareBase, rehearse, renderReport } from './lib/releaseWindow.mjs';
+import { durableObjectTags, forwardFixesOf, prepareBase, rehearse, renderReport, runProbe } from './lib/releaseWindow.mjs';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const WORKER = join(ROOT, 'cloudflare-worker');
@@ -38,16 +38,28 @@ before(() => {
 after(() => { if (scratch) rmSync(scratch, { recursive: true, force: true }); });
 
 /** One rehearsal whose candidate is this tree plus `fixtures` (`{ name, sql }`), forward fixes in `extra`. */
-function rehearseWith(fixtures, extra = {}) {
+function rehearseWith(fixtures, extra = {}, opts = {}) {
   const dir = mkdtempSync(join(scratch, `case-${++caseNo}-`));
   for (const [path, sql] of Object.entries(extra)) writeFileSync(join(dir, path), sql);
   const candidateFiles = [...repoFiles, ...fixtures.map((f) => ({ ...f, path: null, checksum: checksum(f.sql) }))];
   try {
     return rehearse({
       workDir: dir, preparedBase: base, baseSha: 'base-fixture', candidateSha: 'candidate-fixture',
-      baseSqlDir: SQL, baseWorker: WORKER, candidateWorker: WORKER, candidateRoot: dir, candidateFiles,
+      baseSqlDir: SQL, baseWorker: WORKER, candidateWorker: WORKER, candidateRoot: dir, candidateFiles, ...opts,
     });
   } finally { rmSync(dir, { recursive: true, force: true }); }
+}
+
+/** A candidate Worker tree that is this one, except that GET /api/funds always answers 500. */
+function brokenFundsWorker() {
+  const dir = mkdtempSync(join(scratch, 'worker-'));
+  const real = (path) => JSON.stringify(pathToFileURL(join(WORKER, path)).href);
+  mkdirSync(join(dir, 'src/services'), { recursive: true });
+  writeFileSync(join(dir, 'src/index.ts'), `import app from ${real('src/index.ts')};
+export default { fetch: (req: any, env: any, ctx: any) => (new URL(req.url).pathname === '/api/funds' ? new Response('{}', { status: 500 }) : app.fetch(req, env, ctx)) };
+`);
+  writeFileSync(join(dir, 'src/services/columnCipher.ts'), `export * from ${real('src/services/columnCipher.ts')};\n`);
+  return dir;
 }
 
 // Names that sort after every real migration.
@@ -75,6 +87,7 @@ test('an additive column passes every step, and a retry adopts it as the product
   assert.equal(r.classifier.class, 'auto-additive');
   assert.deepEqual(r.steps['2'].applied, [ADDITIVE]);
   assert.deepEqual(r.steps['3'].differences, []);
+  assert.deepEqual(r.steps['4'].unhealthy, []);
   assert.deepEqual(r.steps['4'].ledger_retry_planned, []);
   assert.equal(r.steps['4'].ledger_converges, true);
   assert.deepEqual(r.steps['4'].replay, [{ file: ADDITIVE, outcome: 'adopted', columns: ['projects.rehearsal_note_8532'] }]);
@@ -146,6 +159,43 @@ test('a rewrite of rows the base already holds does not converge with a clean ca
   assert.equal(r.steps['4'].ok, false);
   assert.ok(r.steps['4'].differences.some((d) => d.probe === 'entitlement:paid'), JSON.stringify(r.steps['4'].differences));
   assert.equal(r.steps['4'].ledger_converges, true);
+});
+
+test('a candidate Worker that gives the same wrong answer on both databases fails, with the probe named (D10469)', () => {
+  const r = rehearseWith([], {}, { candidateWorker: brokenFundsWorker() });
+  assert.deepEqual([r.verdict, r.first_failure.step], ['fail', '4']);
+  assert.deepEqual(r.steps['4'].differences, [], 'the two answer sets are equal, so the comparison alone passes');
+  assert.deepEqual(r.steps['4'].unhealthy.map((u) => [u.database, u.probe, u.reason]), [
+    ['clean candidate build', 'entitlement:paid', 'unhealthy'], ['clean candidate build', 'entitlement:free', 'unhealthy'],
+    ['migrated database', 'entitlement:paid', 'unhealthy'], ['migrated database', 'entitlement:free', 'unhealthy'],
+  ]);
+  assert.match(r.first_failure.reason, /on the clean candidate build: entitlement:paid, entitlement:free; on the migrated database: entitlement:paid, entitlement:free/);
+  assert.match(renderReport(r), /\| migrated database \| entitlement:free \| `\{"status":500,"error":null\}` \|/);
+});
+
+test('a candidate Worker that is wrong on one database names that database (D10469)', () => {
+  const r = rehearseWith([{ name: REWRITE, sql: "UPDATE users SET subscription_tier = 'free' WHERE email LIKE '%@release-window.invalid';\n" }]);
+  assert.deepEqual(r.steps['4'].unhealthy.map((u) => [u.database, u.probe]), [['migrated database', 'entitlement:paid']]);
+  assert.match(r.steps['4'].reason + r.first_failure.reason, /migrated database/);
+});
+
+test('a probe missing from the candidate answers fails, whether one set lacks it or both (D10469)', () => {
+  const without = (databases) => (args) => {
+    const r = runProbe(args);
+    if (databases.some((d) => args.db.endsWith(`${d}.sqlite`))) delete r.result['grant:outsider'];
+    return r;
+  };
+  for (const [databases, named, apart] of [
+    [['reference', 'migrated'], ['clean candidate build', 'migrated database'], []],
+    [['reference'], ['clean candidate build'], ['grant:outsider']],
+    [['migrated'], ['migrated database'], ['grant:outsider']],
+  ]) {
+    const r = rehearseWith([], {}, { probe: without(databases) });
+    assert.deepEqual([r.verdict, r.first_failure?.step], ['fail', '4'], databases.join());
+    assert.deepEqual(r.steps['4'].unhealthy.map((u) => [u.database, u.probe, u.reason]), named.map((d) => [d, 'grant:outsider', 'missing']));
+    assert.deepEqual(r.steps['4'].differences.map((d) => d.probe), apart);
+    assert.match(r.first_failure.reason, /grant:outsider missing/);
+  }
 });
 
 test('Durable Object migrations are reported "not rehearsed", with the reason, and do not fail the run', () => {

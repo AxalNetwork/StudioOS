@@ -60,7 +60,12 @@ import { classifyMigrations, planFromLog, previousVersion, productionConfig, tab
 export const DB_OPTIONS = Object.freeze({ enableForeignKeyConstraints: false, enableDoubleQuotedStringLiterals: true });
 const PROBE_SCRIPT = fileURLToPath(new URL('../release-window-probe.mjs', import.meta.url));
 
-/** What the base Worker must answer on its own schema before anything else is worth comparing. */
+/**
+ * What each probe (release-window-probe.mjs) must answer, from the base Worker on its own schema and from the candidate
+ * Worker on both of its databases. This is also the only list of the probes every answer set must hold (D10469): a new
+ * probe adds its line here. A pull request that changes one of these answers on purpose changes its line. The base
+ * Worker still gives the old answer, so the line accepts both for that release.
+ */
 export const HEALTHY = Object.freeze({
   'sign-in': (a) => a.status === 200,
   'sign-in:me': (a) => a.status === 200 && a.id != null,
@@ -319,6 +324,21 @@ export function durableObjectTags(baseToml, candidateToml) {
   }));
 }
 
+/**
+ * D10469: the probes an answer set gets wrong, `[{ probe, reason, answer }]`: `missing` when the set has no
+ * answer, `unhealthy` when the answer is not the expected one, `unlisted` when `HEALTHY` does not say what is expected.
+ */
+export function unhealthyAnswers(answers) {
+  const unlisted = Object.keys(answers ?? {}).filter((probe) => !Object.hasOwn(HEALTHY, probe))
+    .map((probe) => ({ probe, reason: 'unlisted', answer: answers[probe] }));
+  return Object.entries(HEALTHY).flatMap(([probe, ok]) => {
+    const answer = answers?.[probe] ?? null;
+    if (answer === null) return [{ probe, reason: 'missing', answer }];
+    return ok(answer) ? [] : [{ probe, reason: 'unhealthy', answer }];
+  }).concat(unlisted);
+}
+const namesOf = (rows) => rows.map((u) => (u.reason === 'unhealthy' ? u.probe : `${u.probe} ${u.reason}`)).join(', ');
+
 /** Probe answers that differ, `[{ probe, before, after }]`. */
 export function compareAnswers(before, after) {
   const names = new Set([...Object.keys(before ?? {}), ...Object.keys(after ?? {})]);
@@ -362,9 +382,9 @@ export function prepareBase({ workDir, baseSqlDir, baseWorker, applied = null })
   const answers = runProbe({ worker: baseWorker, db: probeCopy, mode: 'probe' });
   rmSync(probeCopy, { force: true });
   if (!answers.ok) return { ok: false, error: answers.error };
-  const unhealthy = Object.entries(HEALTHY).filter(([n, ok]) => !answers.result[n] || !ok(answers.result[n])).map(([n]) => n);
+  const unhealthy = unhealthyAnswers(answers.result);
   if (unhealthy.length) {
-    return { ok: false, answers: answers.result, error: `the base Worker on the base schema does not answer as expected (${unhealthy.join(', ')}), so nothing after it can be compared` };
+    return { ok: false, answers: answers.result, error: `the base Worker on the base schema does not answer as expected (${namesOf(unhealthy)}), so nothing after it can be compared` };
   }
   return { ok: true, files, unseeded, seeded, answers: answers.result };
 }
@@ -378,6 +398,7 @@ export function prepareBase({ workDir, baseSqlDir, baseWorker, applied = null })
  *   candidateFiles                         `listMigrationFiles` of the candidate's migrations
  *   candidateRoot, candidateWorker, candidateToml
  *   baseSha, candidateSha                  for the report
+ *   probe                                  tests only: stands in for `runProbe` in step 4
  *   pending                                the exact files production has not applied, in order (D10275). Without it they are
  *                                          the candidate's files the base commit lacks
  */
@@ -394,6 +415,7 @@ export function rehearse(opts) {
   };
   const pass = (step, extra = {}) => { report.steps[step] = { ...(report.steps[step] ?? {}), ...extra, ok: true }; };
   const db = (name) => join(workDir, `${name}.sqlite`);
+  const ask = opts.probe ?? runProbe;
 
   // Step 1: the base schema, its ledger, and the synthetic data.
   let applied0 = null;
@@ -486,12 +508,20 @@ export function rehearse(opts) {
   else {
     if (fixSql.length) { const r = open(db('reference')); try { for (const sql of fixSql) execAsOneTransaction(r, sql); } finally { r.close(); } }
     const refSeed = runProbe({ worker: candidateWorker, db: db('reference'), mode: 'seed' });
-    const refAnswers = refSeed.ok ? runProbe({ worker: candidateWorker, db: db('reference'), mode: 'probe' }) : refSeed;
-    const after = runProbe({ worker: candidateWorker, db: db('migrated'), mode: 'probe' });
+    const refAnswers = refSeed.ok ? ask({ worker: candidateWorker, db: db('reference'), mode: 'probe' }) : refSeed;
+    const after = ask({ worker: candidateWorker, db: db('migrated'), mode: 'probe' });
     const ledgers = [db('migrated'), db('reference')].map((p) => { const d = open(p); try { return JSON.stringify([...readLedger(d)].sort()); } finally { d.close(); } });
     report.steps['4'].ledger_converges = ledgers[0] === ledgers[1];
     if (!refAnswers.ok || !after.ok) fail('4', `the candidate Worker could not be probed: ${refAnswers.error ?? after.error}`);
     else {
+      // Judged before they are compared: two databases that give the same wrong answer, or none, compare equal.
+      const unhealthy = [['clean candidate build', refAnswers], ['migrated database', after]]
+        .flatMap(([database, answers]) => unhealthyAnswers(answers.result).map((u) => ({ database, ...u })));
+      report.steps['4'].unhealthy = unhealthy;
+      if (unhealthy.length) {
+        const on = [...new Set(unhealthy.map((u) => u.database))].map((d) => `on the ${d}: ${namesOf(unhealthy.filter((u) => u.database === d))}`);
+        fail('4', `the candidate Worker does not answer as expected ${on.join('; ')}`);
+      }
       const apart = compareAnswers(refAnswers.result, after.result);
       report.steps['4'].differences = apart;
       report.steps['4'].answers = after.result;
@@ -535,6 +565,8 @@ export function renderReport(r) {
   if (replay.some((x) => x.outcome === 'refused')) lines.push('', 'A `refused` file stops the retry, with nothing changed. Follow DEPLOY.md §4 (g).');
   const diffs = r.steps['3']?.differences ?? [];
   if (diffs.length) lines.push('', '### Step 3 differences', '', ...diffs.map((d) => `- ${d.probe}: before \`${cell(JSON.stringify(d.before))}\`, after \`${cell(JSON.stringify(d.after))}\``));
+  const wrong = r.steps['4']?.unhealthy ?? [];
+  if (wrong.length) lines.push('', '### Wrong answers from the candidate Worker', '', '| Database | Probe | Answer |', '| --- | --- | --- |', ...wrong.map((u) => `| ${u.database} | ${u.probe} | ${u.reason === 'missing' ? 'missing' : `\`${cell(JSON.stringify(u.answer))}\``} |`));
   const reasons = r.classifier?.reasons ?? [];
   if (reasons.length) lines.push('', '### Rollback classifier: manual', '', ...reasons.map((x) => `- \`${x.file}\` line ${x.line ?? '?'}: ${x.rule}`));
   if (r.forward_fixes.length) lines.push('', '### Forward fixes', '', ...r.forward_fixes.map((f) => `- \`${f.migration}\`: ${f.fix ? `\`${f.fix}\`` : 'none named'} (${f.status})`));

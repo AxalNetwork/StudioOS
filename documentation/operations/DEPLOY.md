@@ -545,8 +545,12 @@ node scripts/release-window-rehearsal.mjs --base origin/main --out /tmp/release-
    the report gives every file one outcome: `converges` (nothing changed),
    `adopted` (its columns were already present), `refused` (it failed and
    rolled back, §4 (g)) or `changed`, the only one that fails. Then the candidate Worker
-   on that database must answer exactly as it does on a clean build of the
-   candidate schema, and both ledgers must hold the same files and checksums.
+   must give the expected answer to every request of step 3, on that database
+   and on a clean build of the candidate schema (D10469). A wrong or missing
+   answer fails, even when both databases give the same one. The two sets must
+   also be equal, and both ledgers must hold the same files and checksums. The
+   expected answers are `HEALTHY` in `scripts/lib/releaseWindow.mjs`; a pull
+   request that changes one on purpose accepts the old and new answer there.
 5. A migration the rollback classifier calls `manual`, or any release whose
    step 3 differed, must name its forward fix in the file
    (`-- forward-fix: <path>.sql`, a SQL file in the repository or another
