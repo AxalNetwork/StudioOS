@@ -160,7 +160,7 @@ promotion needs its own written go (#7760).
    `idempotency_key`). All in one step or not at all. A refused record writes nothing and does not stop the others.
    `state_changed` means something moved since the plan and nothing was written: preview again. `outcome_unknown` means
    the store did not answer: **send the same request with the same key**, which either writes it or answers with what
-   was written. A 413 on 20 or fewer records means they carry too many statements for one step: send fewer. Check
+   was written. Records it lists in `not_in_this_write` were not written then: preview them, and promote them with a new key. A 413 on 20 or fewer records means they carry too many statements for one step: send fewer. Check
    `read_back.complete`.
    - `held_for_review`: a catalogue entry already has this name or website. Decide the record again as a link, or
      reject it. It is never merged by itself.

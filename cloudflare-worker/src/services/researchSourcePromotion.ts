@@ -452,6 +452,8 @@ async function replayOf(db: D1Database, key: string, sourceKey: string, ids: str
     written: 0, replayed: true, source_key: sourceKey, counts: { create: 0, link: 0, refused: 0, already_promoted: events.length }, refusals: {},
     records: events.map((e) => ({ provider_record_id: e.provider_record_id, action: 'already_promoted', refusal: null, uid: e.catalogue_uid, kind: null,
       row_fields: [], statements: [], skipped: {}, fund_size_cents_written: false })),
+    // Asked for but not written under this key, such as a record refused then. It may be promotable now: that takes a new key.
+    not_in_this_write: ids.filter((id) => !events.some((e) => e.provider_record_id === id)),
     read_back: await readBack(db, sourceKey, events.map((e) => e.provider_record_id)),
   };
 }

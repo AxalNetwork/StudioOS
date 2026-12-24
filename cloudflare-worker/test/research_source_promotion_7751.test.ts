@@ -453,6 +453,17 @@ test('the same request again writes nothing, audit row included; the same record
   assert.equal((await promote(f, ['a'])).body.written, 1, 'a new request does');
 });
 
+test('a repeated request names the records its key did not write, and a new key can still promote them', async () => {
+  const f = await fixture([rec('a'), rec('b')]); await decide(f, 'a', 'manager');
+  const first = await promote(f, ['a', 'b'], 'synthetic-partial-key');
+  assert.deepEqual([first.body.written, first.body.counts.refused], [1, 1]);
+  await decide(f, 'b', 'manager');
+  const again = await promote(f, ['a', 'b'], 'synthetic-partial-key');
+  assert.deepEqual([again.body.written, again.body.replayed, again.body.records.map((x: any) => x.provider_record_id), again.body.not_in_this_write], [0, true, ['a'], ['b']]);
+  assert.deepEqual((await promote(f, ['a'], 'synthetic-partial-key')).body.not_in_this_write, []);
+  assert.equal((await promote(f, ['b'], 'synthetic-second-key')).body.written, 1);
+});
+
 test('requests are bounded and shaped: 20 records, once each, a key, and a batch under the statement ceiling', async () => {
   const f = await fixture([rec('r1')]);
   const post = async (b: Record<string, unknown>) => { const r = await su(f, 'POST', '/promotions', { source_key: SRC, idempotency_key: 'synthetic-shape', ...b }); return [r.status, r.body.error]; };
