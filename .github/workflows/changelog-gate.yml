@@ -24,14 +24,17 @@ permissions:
   contents: read
 
 concurrency:
-  group: changelog-gate-${{ github.ref }}
+  # D10425: a label event for any label but changelog runs nothing, in a group of
+  # its own, so it never cancels the gate under way.
+  group: changelog-gate-${{ github.ref }}${{ ((github.event.action == 'labeled' || github.event.action == 'unlabeled') && github.event.label.name != 'changelog') && format('-label-ignored-{0}', github.run_id) || '' }}
   cancel-in-progress: true
 
 jobs:
   gate:
-    name: CHANGELOG.md untouched
+    name: ${{ ((github.event.action == 'labeled' || github.event.action == 'unlabeled') && github.event.label.name != 'changelog') && 'CHANGELOG.md untouched (label event ignored)' || 'CHANGELOG.md untouched' }}
     # #6461: not a required check, so a draft skips it (no runner); marking the PR ready runs it.
-    if: ${{ !github.event.pull_request.draft }}
+    # D10425: and only the gate's own label (changelog) re-runs it.
+    if: ${{ !github.event.pull_request.draft && !((github.event.action == 'labeled' || github.event.action == 'unlabeled') && github.event.label.name != 'changelog') }}
     runs-on: ubuntu-latest
     # Full history (fetch-depth: 0 below) so the gate can find the merge base.
     # That checkout has exceeded this job's old 5-minute limit before the gate
