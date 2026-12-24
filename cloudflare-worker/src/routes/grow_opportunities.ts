@@ -1,4 +1,4 @@
-/** D10640 (#10640) — a venture's customer opportunities at /api/grow/opportunities: list, detail, add, change, a repeat-safe import, proposal versions, deliverables, invoices, payments, refunds, renewal decisions and who does what. Nothing sends. */
+/** D10640 (#10640) — a venture's customer opportunities at /api/grow/opportunities: list, detail, add, change, a repeat-safe import, proposal versions, deliverables, invoices, payments, refunds, renewal decisions, linked product reviews and who does what. Nothing sends. */
 import { Hono, type Context } from 'hono';
 import type { Env, User } from '../types';
 import type { RouteMount } from '../util/routeRegistry';
@@ -10,6 +10,7 @@ import { addOpportunity, importOpportunities, opportunityDetail, opportunityList
 import { addDeliverable, addProposal, decideProposal, recordDelivery } from '../services/growOpportunityDelivery';
 import { addInvoice, addPayment, addRefund, voidInvoice } from '../services/growOpportunityCollection';
 import { accessTo, mayChange, setGrants, type Part } from '../services/growOpportunityAccess';
+import { openReview } from '../services/growOpportunityReviews';
 
 type C = Context<{ Bindings: Env }>;
 const router = new Hono<{ Bindings: Env }>();
@@ -65,6 +66,11 @@ router.post('/:uid/invoices/:invoice/void', change('collection', (c, u, v, b) =>
 router.post('/:uid/invoices/:invoice/payments', change('collection', (c, u, v, b) => addPayment(c.env, v.pid, u, c.req.param('uid') ?? '', c.req.param('invoice') ?? '', b), true));
 router.post('/:uid/payments/:payment/refunds', change('collection', (c, u, v, b) => addRefund(c.env, v.pid, u, c.req.param('uid') ?? '', c.req.param('payment') ?? '', b), true));
 router.post('/:uid/renewals', change('renewal', (c, u, v, b) => recordRenewal(c.env, v.pid, u, c.req.param('uid') ?? '', b), true));
+router.post('/:uid/reviews', handle('opportunity', async (c, u, v, b) => {
+  const access = await accessTo(c.env, v.pid, u, c.req.param('uid') ?? '', v.canWrite);
+  mayChange(access, 'review');
+  return openReview(c.env, v.pid, u, c.req.param('uid') ?? '', b, access);
+}, true));
 router.post('/:uid/grants', handle('opportunity', (c, u, v, b) => setGrants(c.env, v.pid, u, c.req.param('uid') ?? '', v.canWrite, b)));
 
 export const mount: RouteMount = { path: '/api/grow/opportunities', router: router };

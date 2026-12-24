@@ -9,20 +9,20 @@ import { logOpportunity, opportunityId } from './growOpportunityDelivery';
 export const FUNCTIONS = ['sales', 'delivery', 'support', 'finance'] as const;
 export type OpportunityFunction = (typeof FUNCTIONS)[number];
 /** What a write changes. */
-export type Part = 'next_action' | 'scope' | 'deliverables' | 'recovery' | 'collection' | 'renewal';
+export type Part = 'next_action' | 'scope' | 'deliverables' | 'recovery' | 'collection' | 'renewal' | 'review';
 type Sees = {
   next_action: 'denied' | 'read'; contact: 'denied' | 'read'; price: 'denied' | 'signed' | 'read'; deliverables: 'acceptance' | 'read';
   collection: 'denied' | 'totals' | 'read'; renewal: 'denied' | 'read';
 };
 /** COR-20, one row per function. `edits` is what it changes; the rest is what it sees. */
 const MATRIX: Record<OpportunityFunction, Sees & { edits: Part[] }> = {
-  sales: { edits: ['next_action', 'scope', 'renewal'], next_action: 'read', contact: 'read', price: 'read', deliverables: 'read', collection: 'totals', renewal: 'read' },
-  delivery: { edits: ['deliverables', 'recovery'], next_action: 'read', contact: 'denied', price: 'denied', deliverables: 'read', collection: 'denied', renewal: 'denied' },
-  support: { edits: ['recovery'], next_action: 'read', contact: 'denied', price: 'read', deliverables: 'read', collection: 'denied', renewal: 'read' },
+  sales: { edits: ['next_action', 'scope', 'renewal', 'review'], next_action: 'read', contact: 'read', price: 'read', deliverables: 'read', collection: 'totals', renewal: 'read' },
+  delivery: { edits: ['deliverables', 'recovery', 'review'], next_action: 'read', contact: 'denied', price: 'denied', deliverables: 'read', collection: 'denied', renewal: 'denied' },
+  support: { edits: ['recovery', 'review'], next_action: 'read', contact: 'denied', price: 'read', deliverables: 'read', collection: 'denied', renewal: 'read' },
   finance: { edits: ['collection'], next_action: 'denied', contact: 'denied', price: 'signed', deliverables: 'acceptance', collection: 'read', renewal: 'read' },
 };
 const ORDER = ['denied', 'acceptance', 'totals', 'signed', 'read'];
-const EVERY: Part[] = ['next_action', 'scope', 'deliverables', 'recovery', 'collection', 'renewal'];
+const EVERY: Part[] = ['next_action', 'scope', 'deliverables', 'recovery', 'collection', 'renewal', 'review'];
 
 export type Access = {
   /** Set when a grant limits this person: they get exactly what their functions give. Null is the venture's own access. */
@@ -139,6 +139,7 @@ export function limitDetail<T extends Shape>(d: T, a: Access): T {
   if (s.price === 'signed') out.proposals = d.proposals.filter((p: Shape) => p.state === 'signed').map((p: Shape) => ({ ...p, scope: null }));
   if (s.deliverables === 'acceptance') out.deliverables = d.deliverables.map((x: Shape) => ({ uid: x.uid, title: x.title, state: x.state, state_on: x.state_on }));
   if (s.collection !== 'read') Object.assign(out, { invoices: null, cash_events: null });
+  if (!a.edits.includes('review')) out.reviews = null;
   if (s.renewal === 'denied') out.renewals = null;
   const hidden = [...(s.next_action === 'denied' ? NEXT : []), ...(s.renewal === 'denied' ? LOST : [])];
   out.history = d.history.map((e: Shape) => ({ ...e, changes: Object.fromEntries(Object.entries(e.changes).filter(([k]) => !hidden.includes(k))) }));

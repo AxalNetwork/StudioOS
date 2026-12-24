@@ -10,6 +10,7 @@ import { opportunityStates, opportunityWork } from './growOpportunityDelivery';
 import { collectionDetail, collectionStates } from './growOpportunityCollection';
 import { renewalChanged, renewalDecision, renewalHistory, renewalStates } from './growOpportunityRenewals';
 import { accessTo, accessToAll, closedToImport, grantsOf, limitDetail, limitItem, type Access } from './growOpportunityAccess';
+import { reviewsOf } from './growOpportunityReviews';
 
 type Body = Record<string, unknown>;
 export const STAGES = ['lead', 'qualified', 'paid_pilot', 'customer', 'lost'] as const;
@@ -352,8 +353,8 @@ export async function opportunityDetail(env: Env, pid: number, user: User, uid: 
   const can = canWrite || access.sees !== null;
   const events = (await env.DB.prepare(`SELECT e.revision, e.kind, e.changes_json, e.at, u.name AS by_name FROM grow_opportunity_events e LEFT JOIN users u ON u.id = e.by_user_id
     WHERE e.opportunity_id = ? ORDER BY e.revision DESC LIMIT 100`).bind(row.id).all<{ revision: number; kind: string; changes_json: string; at: string; by_name: string | null }>()).results ?? [];
-  const [states, work, cash, decisions, grants] = await Promise.all([statesOf(env, [row], new Map([[row.id, access]]), canWrite), opportunityWork(env, row.id, can),
-    collectionDetail(env, row.id, can), renewalHistory(env, row.id, can), access.can_grant ? grantsOf(env, row.id) : null]);
-  return limitDetail({ opportunity: states.get(row.id)!, ...work, ...cash, renewals: decisions,
+  const [states, work, cash, decisions, grants, reviews] = await Promise.all([statesOf(env, [row], new Map([[row.id, access]]), canWrite), opportunityWork(env, row.id, can),
+    collectionDetail(env, row.id, can), renewalHistory(env, row.id, can), access.can_grant ? grantsOf(env, row.id) : null, reviewsOf(env, row.id)]);
+  return limitDetail({ opportunity: states.get(row.id)!, ...work, ...cash, renewals: decisions, reviews,
     history: events.map((e) => ({ revision: e.revision, kind: e.kind, changes: JSON.parse(e.changes_json) as Record<string, unknown>, at: e.at, by: safeName(e.by_name) })), grants, can_write: canWrite }, access);
 }

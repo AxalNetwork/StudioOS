@@ -55,7 +55,7 @@ const WRITES = (f: F): Record<string, [string, string, object]> => ({
   next_action: ['PATCH', `/${f.uid}`, { revision: 99 }], scope: ['POST', `/${f.uid}/proposals`, {}], decide: ['PATCH', `/${f.uid}/proposals/${f.p1}`, {}], deliverables: ['POST', `/${f.uid}/deliverables`, {}],
   delivery_event: ['POST', `/${f.uid}/deliverables/${f.d}/events`, { kind: 'sent', revision: 99 }], recovery: ['POST', `/${f.uid}/deliverables/${f.d}/events`, { kind: 'recovery', revision: 99 }],
   invoice: ['POST', `/${f.uid}/invoices`, {}], void: ['POST', `/${f.uid}/invoices/${f.inv}/void`, {}], payment: ['POST', `/${f.uid}/invoices/${f.inv}/payments`, {}], refund: ['POST', `/${f.uid}/payments/${f.pay}/refunds`, {}],
-  renewal: ['POST', `/${f.uid}/renewals`, {}],
+  renewal: ['POST', `/${f.uid}/renewals`, {}], review: ['POST', `/${f.uid}/reviews`, {}],
 });
 const allowed = async (f: F, who: number) => {
   const out: string[] = [];
@@ -63,7 +63,7 @@ const allowed = async (f: F, who: number) => {
   return out;
 };
 const EDITS: Record<string, string[]> = {
-  sales: ['next_action', 'scope', 'decide', 'renewal'], delivery: ['deliverables', 'delivery_event', 'recovery'], support: ['recovery'], finance: ['invoice', 'void', 'payment', 'refund'],
+  sales: ['next_action', 'scope', 'decide', 'renewal', 'review'], delivery: ['deliverables', 'delivery_event', 'recovery', 'review'], support: ['recovery', 'review'], finance: ['invoice', 'void', 'payment', 'refund'],
 };
 
 test('each function changes exactly its own states, for a cofounder it limits and for an advisor it lets in', async () => {
@@ -72,8 +72,8 @@ test('each function changes exactly its own states, for a cofounder it limits an
   for (const who of [COFOUNDER, ADVISOR]) for (const [fn, edits] of Object.entries(EDITS)) {
     assert.equal((await f.grant(who, [fn])).status, 200); assert.deepEqual(await allowed(f, who), edits, `${fn} ${who}`);
   }
-  await f.grant(ADVISOR, ['support', 'finance']); assert.deepEqual(await allowed(f, ADVISOR), ['recovery', ...EDITS.finance]);
-  assert.deepEqual((await f.read(ADVISOR)).opportunity.access, { functions: ['support', 'finance'], edits: ['recovery', 'collection'], can_grant: false });
+  await f.grant(ADVISOR, ['support', 'finance']); assert.deepEqual(await allowed(f, ADVISOR), ['recovery', ...EDITS.finance, 'review']);
+  assert.deepEqual((await f.read(ADVISOR)).opportunity.access, { functions: ['support', 'finance'], edits: ['recovery', 'collection', 'review'], can_grant: false });
   assert.deepEqual(await allowed(f, FOUNDER), Object.keys(WRITES(f)));
 });
 
@@ -167,7 +167,7 @@ test('an import does not change an opportunity on which the person does not do s
 test('the founder of another venture is limited here like any member, and each person’s functions are their own', async () => {
   const f = await fixture(); f.db.exec("INSERT INTO project_members (project_id, user_id, role, status) VALUES (7, 6, 'cofounder', 'accepted')");
   assert.equal((await f.grant(OTHER, ['support'])).status, 200); await f.grant(ADVISOR, ['finance']);
-  const a = (await f.read(OTHER)).opportunity.access; assert.deepEqual(a, { functions: ['support'], edits: ['recovery'], can_grant: false });
+  const a = (await f.read(OTHER)).opportunity.access; assert.deepEqual(a, { functions: ['support'], edits: ['recovery', 'review'], can_grant: false });
   assert.equal((await f.grant(OTHER, [], OTHER)).body.code, 'cannot_grant');
   assert.deepEqual((await f.read(FOUNDER)).grants.map((g: any) => [g.user_id, g.functions]), [[ADVISOR, ['finance']], [OTHER, ['support']]]);
 });
