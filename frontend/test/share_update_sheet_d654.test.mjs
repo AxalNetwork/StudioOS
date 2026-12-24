@@ -419,8 +419,9 @@ test('D686: Distribution and Partner network draw "From update asks" with a Lead
   assert.match(renderedText(html), /Ana · 3 NovTalk to BoIn reply to: Intro to a bankLead/);
   assert.equal(ssr(React.createElement(UpdateAskReplies, { replies: [], pill: 'Lead' })), '');
   const route = cycleRouteText();
+  // D6106 (#6106): Distribution's replies are DS1's side card, drawn by OverviewTab, with no module body under it.
   // D840 part 3: each part now also draws its "From Mercury" beside the replies.
-  assert.match(route, /<OverviewTab key=\{projectId\} projectId=\{projectId\} search=\{q\} refresh=\{reload\}>\{body\}<\/OverviewTab>/);
+  assert.match(route, /<OverviewTab key=\{projectId\} projectId=\{projectId\} search=\{q\} refresh=\{reload\} summary=\{partsRead\} \/>/);
   assert.match(route, /'partner-network': \(data, ctx\) => \(<>\s*<UpdateAskReplies replies=\{data\?\.parts\?\.from_update_asks\} pill="Partner" \/>/);
 });
 

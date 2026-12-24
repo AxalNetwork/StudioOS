@@ -25,8 +25,8 @@ const sql = (name: string) => readFileSync(new URL(`../sql/${name}`, import.meta
 const MIGRATION = 'migrations/202611130254_5157_research_project_findings.sql';
 
 const CITES = JSON.stringify([
-  { n: 1, title: 'EU Data Act', document_uid: 'doc-indexed', passage: 'This Regulation shall apply from 12 September 2025.', page: 4 },
-  { n: 2, title: 'Power prices', document_uid: 'doc-pending', passage: 'Nordic power is the cheapest in Europe.', page: 1 },
+  { n: 1, title: 'EU Data Act', document_uid: 'doc-indexed', data_room: false, passage: 'This Regulation shall apply from 12 September 2025.', page: 4 },
+  { n: 2, title: 'Power prices', document_uid: 'doc-pending', data_room: false, passage: 'Nordic power is the cheapest in Europe.', page: 1 },
   { n: 3, title: 'Outside the project', document_uid: 'doc-outside', passage: 'Not part of this project.', page: 2 },
 ]);
 
@@ -40,6 +40,7 @@ function fixture() {
   db.exec(sql('migrations/221_research_ask_sessions.sql'));
   db.exec(sql('migrations/202611151315_6272_ask_history_cleared.sql'));
   db.exec(sql('migrations/385_research_disposition_collections.sql'));
+  db.exec(sql('migrations/202611161204_6869_room_library.sql')); // Ask and findings check each source (D10614)
   db.exec(sql('migrations/202611092035_research_projects.sql'));
   db.exec(sql(MIGRATION));
   // D7817: the attachment table and the additive citation and finding columns.
