@@ -309,9 +309,6 @@ const ADMIN = [
   alias('/admin/programs/:key', key(AD, 'Programs'), 'Any program the registry holds, one generic page under Programs (D4808).'),
   alias('/admin/programs/propose', key(AD, 'Programs'), 'Programs › Propose a program, a studio’s proposal (D964).'),
   alias('/admin/programs/proposals', key(AD, 'Programs'), 'Programs › Proposals, HQ’s queue of studio proposals (D964).'),
-  alias('/admin/formation', key(AD, 'Programs'), 'Formation, HQ’s case queue under Programs (D6701).'),
-  alias('/admin/formation/cases/:uid', key(AD, 'Programs'), 'Formation › one case, under Programs (D6701).'),
-  alias('/admin/formation/filings', key(AD, 'Programs'), 'Formation › Filings, under Programs (D6701).'),
   own('/admin/programs/spinout-lab', key(AD, 'Programs', 'Spin-Out Lab')),
   own('/admin/community', key(AD, 'Community')),
   alias('/branch/community', key(AD, 'Community'), 'The branch’s Community page.'),
@@ -540,6 +537,7 @@ export const NO_RAIL_ROUTES = [
   { route: '/partner/insights', roles: ['investor'], why: 'Demand’s rail is the operating partner’s (D773: PartnerWorkspaceTabs draws it for a partner only); an investor on it gets the page alone until their profile’s rollout gives them one.' },
   { route: '/comarketing', roles: ['founder'], why: 'D4439: a founder only forwards to Grow › Partner network here. Partners retain the Offers rail; investors are no longer admitted.' },
   { route: '/admin/programs/spinout-lab', prefix: true, roles: ['admin'], why: 'A Spin-Out Lab page: D317 keeps Eadwyn out of the Lab (D774), and D937 (#2374) keeps it so at the Lab’s address under Programs. The boards keep their keys.' },
+  { route: '/admin/formation', prefix: true, roles: ['admin'], why: 'D6701 (#6701): HQ’s formation console draws no rail yet; its Eadwyn panel is #5130, whose read the Worker does not serve.' },
   { route: '/admin/spinout-moderation', roles: ['admin'], why: 'A Spin-Out Lab console: D317 keeps Eadwyn out of the Lab (D774). The board keeps its key; `/admin`’s Spin-Out Lab tab draws the page alone too.' },
 ];
 
