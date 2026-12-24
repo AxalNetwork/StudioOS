@@ -249,6 +249,8 @@ const PARTNER = [
   alias('/research/geographies', key(O, 'Research', 'Market'), 'The partner’s research has no Geographies module; a geography is a market.'),
   own('/research/library', key(O, 'Research', 'Library')),
   off('/partner/earnings', key(O, 'Earnings')),
+  // D6712 (#6712): the formation desk and the pages below it (cases, a case, the firm).
+  off('/partner/formation', key(O, 'Formation')),
   off('/partner/referrals', key(O, 'Partner referrals')),
   off('/partner/relationships', key(O, 'Relationship log')),
   off('/build/competitors', key(O, 'Competitor analysis')),
