@@ -26,7 +26,7 @@ const SECRET = ['d4570', 'signin', 'links', 'fixture', 'only', 'key'].join('-');
 const THIS_TEST = 'cloudflare-worker/test/authz_signin_links_d4570.test.ts';
 const HOLDER = 1, OTHER = 2, OFF = 3, UNPROVEN = 4;
 const ROUTES = ['GET /api/auth/verify-email', 'POST /api/auth/confirm-verify-email', 'POST /api/auth/magic/start', 'GET /api/auth/magic/verify', 'POST /api/auth/support/redeem'];
-const LATER = () => new Date(Date.now() + 3600e3).toISOString(), PAST = () => new Date(Date.now() - 1000).toISOString();
+const LATER = () => '2199-01-01T00:00:00.000Z', PAST = () => '2020-01-01T00:00:00.000Z'; // Fixed dates: nothing here reads the clock.
 
 let db: any, env: any;
 let mail: { to: string; text: string }[] = [];
