@@ -106,6 +106,8 @@ export const AI_SURFACE = {
   eventCover: '/events/edit',
   /** #3935: Learning · Studio — a course's drawn cover (LE8) and its checks (`POST /api/admin/learning/courses/:uid/cover/draw`). */
   courseCover: '/learning/studio',
+  /** HQ · Analytics · Follow-up answers — Eadwyn's draft of the question to a founder (`POST /api/admin/hq/analytics/follow-ups/:id/draft`), D10615. */
+  hqFollowUps: '/admin/analytics/follow-ups',
   /** HQ · Publications — the drafted headline summary (`/api/admin/publications/draft`). */
   adminPublications: '/admin/publications',
   /** Grow · Share an update — Eadwyn's draft of the highlights and lowlights (D654, `/api/portfolio-updates/share/draft-lines`). */
