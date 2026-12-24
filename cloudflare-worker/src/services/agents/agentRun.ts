@@ -106,6 +106,8 @@ import { canManage, effectiveBook, logEvent, monthSpend, scopeOfAgent, type Agen
 import { cleanReads, grantsOf, readTools, type ToolDeps } from './agentTools';
 import { skillForRun, tagUsage } from './skillEval';
 import { skillEngineOf, skillTextForRun, type RunSkillDeps, type RunSkillText } from './skillRuntime';
+import { isDeployed, manifestRunTokens } from './registryDeploy';
+import { moduleCapability, requireCapability } from '../agentCapabilities';
 import { documentOfRecord, EVIDENCE_NOTICE, fundOfRecord, mcpPrompt, limitsPrompt, skillEvidenceForRun, ventureOfRun, type RunEvidence } from './skillEvidence';
 
 export const PROMPT_MAX = 8000;
@@ -305,6 +307,11 @@ async function check(env: Env, input: AgentRunInput): Promise<Checked> {
   const { rules } = await effectiveBook(env, s, a.role_key);
   const m = moduleOf(input.module);
   if (!m || !rules.works_in.includes(m.key)) return no(403, 'module_not_allowed', 'This agent does not work in that module. Its rule book lists where it works.');
+  // D8913: a copy deployed from the registry works only where its manifest's capabilities reach.
+  if (isDeployed(a)) {
+    const capable = await requireCapability(env, a, moduleCapability(m.key));
+    if (!capable.ok) return no(capable.status, capable.code, capable.message);
+  }
   const row = rules.may_propose.includes(input.option) ? optionRowIn(m.key, input.option) : null;
   if (!row) return no(403, 'option_not_allowed', 'This agent may not propose that here. Its rule book lists what it may propose.');
   if (!textOption(row)) return no(422, 'option_not_text', 'That option needs a file, a picture or a recording. An agent can only write text for now.');
@@ -499,6 +506,9 @@ export async function agentRun(env: Env, input: AgentRunInput): Promise<AgentRun
   const mcp = evidence ? mcpPrompt(read.evidence) : null;
   if (mcp) c.opts.systemPrompt = `${c.opts.systemPrompt}\n\n${mcp}`;
   if (read.block) c.opts.messages = [{ role: 'user', content: [input.prompt, bound, read.block].filter(Boolean).join('\n\n') }];
+  // D8913: every text this run sends is assembled; a deployed copy's manifest may cap one run's tokens.
+  const past = await manifestRunTokens(env, a, String(c.opts.systemPrompt ?? '').length + (c.opts.messages ?? []).reduce((n, x) => n + String(x.content).length, 0), AGENT_MAX_TOKENS);
+  if (past) return refused(env, a, past, input, skill?.ok ? skill.version.version : null);
   // #7073 part 2 (D7073-p2): a run the engine started calls the model accounts through the `agents` gateway, in order.
   // The Stage A preview's stub answers on the router's path below, so it never reaches a live account.
   if (input.engine === true && !inferenceStubOn(env)) {

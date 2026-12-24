@@ -133,6 +133,7 @@ const D1_TABLES: ReadonlyArray<readonly [string, string, Group]> = [
   ['agent_landing_settings', 'updated_by', 'workspace'],
   ['agent_memory_notes', 'created_by_user_id', 'workspace'],
   ['agent_recruit_requests', 'requested_by_user_id decided_by_user_id', 'workspace'],
+  ['agent_registry_offers', 'offered_by_user_id withdrawn_by_user_id', 'workspace'],
   ['agent_scope_settings', 'updated_by', 'workspace'],
   ['agent_skill_cases', 'created_by', 'personal'],
   ['agent_skill_eval_campaigns', 'cancelled_by started_by', 'personal'],
