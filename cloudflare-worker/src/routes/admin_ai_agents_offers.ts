@@ -16,6 +16,7 @@ import { Hono, type Context } from 'hono';
 import type { Env } from '../types';
 import type { RouteMount } from '../util/routeRegistry';
 import { requireSuperAdmin, requireSuperAdminWriteBar } from '../auth';
+import { readJsonObject } from '../util/jsonBody';
 import { refuse } from '../util/refusal';
 import { CAPABILITY_REASON_MAX, capabilityReason } from '../services/agentCapabilities';
 import { aiAdminAuditStatement } from '../services/agents/adminAudit';
@@ -24,10 +25,6 @@ import { carriedCapabilities, entryAt, liveOffer, offerStatements, offerableOf, 
 
 type C = Context<{ Bindings: Env }>;
 const r = new Hono<{ Bindings: Env }>();
-const body = async (c: C): Promise<Record<string, unknown>> => {
-  const b = await c.req.json().catch(() => null);
-  return b && typeof b === 'object' && !Array.isArray(b) ? b as Record<string, unknown> : {};
-};
 const noReason = (c: C) => refuse(c, 400, { code: 'reason_required', message: `Give a reason of 1 to ${CAPABILITY_REASON_MAX} characters.` });
 const offerView = (o: Offer | null) => (o ? { version: o.version, max_cap_microusd: o.max_cap_microusd, offered_at: o.offered_at, reason: o.reason } : null);
 
@@ -58,7 +55,7 @@ r.get('/', async (c) => {
 
 r.put('/:name', async (c) => {
   const admin = await requireSuperAdminWriteBar(c);
-  const b = await body(c);
+  const b = await readJsonObject(c); if (b instanceof Response) return b;
   const reason = capabilityReason(b.reason); if (!reason) return noReason(c);
   const max = b.max_cap_microusd;
   if (!Number.isSafeInteger(max) || (max as number) <= 0 || (max as number) > PLATFORM_CAP_MAX_MICROUSD) {
@@ -81,7 +78,8 @@ r.put('/:name', async (c) => {
 
 r.delete('/:name', async (c) => {
   const admin = await requireSuperAdminWriteBar(c);
-  const reason = capabilityReason((await body(c)).reason); if (!reason) return noReason(c);
+  const b = await readJsonObject(c); if (b instanceof Response) return b;
+  const reason = capabilityReason(b.reason); if (!reason) return noReason(c);
   const before = await liveOffer(c.env, c.req.param('name'));
   if (!before) return refuse(c, 404, { code: 'not_offered', message: 'That agent is not offered to teams.' });
   await c.env.DB.batch([

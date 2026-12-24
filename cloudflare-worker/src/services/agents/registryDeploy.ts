@@ -43,7 +43,6 @@ export function carriedCapabilities(names: readonly string[]): { carried: string
 }
 
 type EntryRow = { name: string; version: string; kind: Entry['kind']; status: Entry['status']; capabilities_json: string; models_json: string; limits_json: string | null; superseded_at: string | null };
-const ENTRY_COLUMNS = 'name, version, kind, status, capabilities_json, models_json, limits_json, superseded_at';
 const entryOf = (r: EntryRow): Entry => ({
   name: r.name, version: r.version, kind: r.kind, status: r.status, capabilities: JSON.parse(r.capabilities_json), models: JSON.parse(r.models_json),
   limits: r.limits_json == null ? null : JSON.parse(r.limits_json), superseded: r.superseded_at != null,
@@ -51,7 +50,7 @@ const entryOf = (r: EntryRow): Entry => ({
 
 export async function entryAt(env: DbEnv, name: unknown, version: unknown): Promise<Entry | null> {
   if (typeof name !== 'string' || !NAME.test(name) || typeof version !== 'string' || !VERSION.test(version)) return null;
-  const r = await env.DB.prepare(`SELECT ${ENTRY_COLUMNS} FROM agent_registry WHERE name = ? AND version = ?`).bind(name, version).first<EntryRow>();
+  const r = await env.DB.prepare('SELECT name, version, kind, status, capabilities_json, models_json, limits_json, superseded_at FROM agent_registry WHERE name = ? AND version = ?').bind(name, version).first<EntryRow>();
   return r ? entryOf(r) : null;
 }
 
@@ -68,15 +67,15 @@ export function offerableOf(e: Entry): { ok: true; carried: string[]; not_carrie
 
 // ── HQ's offers ─────────────────────────────────────────────────────────────
 
-const OFFER_COLUMNS = 'id, name, version, max_cap_microusd, offered_by_user_id, offered_at, reason';
 export async function liveOffer(env: DbEnv, name: string): Promise<Offer | null> {
-  return env.DB.prepare(`SELECT ${OFFER_COLUMNS} FROM agent_registry_offers WHERE name = ? AND withdrawn_at IS NULL`).bind(name).first<Offer>();
+  return env.DB.prepare('SELECT id, name, version, max_cap_microusd, offered_by_user_id, offered_at, reason FROM agent_registry_offers WHERE name = ? AND withdrawn_at IS NULL').bind(name).first<Offer>();
 }
 
 /** The live offers with their entries: what HQ reads, and (deployable ones only) what a team reads. */
 export async function offersWithEntries(env: DbEnv): Promise<{ offer: Offer; entry: Entry }[]> {
   const rows = (await env.DB.prepare(
-    `SELECT o.id, o.max_cap_microusd, o.offered_by_user_id, o.offered_at, o.reason, ${ENTRY_COLUMNS.split(', ').map((k) => `r.${k}`).join(', ')}
+    `SELECT o.id, o.max_cap_microusd, o.offered_by_user_id, o.offered_at, o.reason,
+            r.name, r.version, r.kind, r.status, r.capabilities_json, r.models_json, r.limits_json, r.superseded_at
        FROM agent_registry_offers o JOIN agent_registry r ON r.name = o.name AND r.version = o.version
       WHERE o.withdrawn_at IS NULL ORDER BY o.name`,
   ).all<Offer & EntryRow>()).results ?? [];
