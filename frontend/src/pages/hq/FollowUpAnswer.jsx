@@ -85,7 +85,7 @@ export default function FollowUpAnswer({ account, canRecord, folded = false, nex
           ))}
         </fieldset>
         <button type="button" onClick={save} aria-disabled={ready && !saving ? undefined : 'true'} aria-describedby={ready ? undefined : why} aria-label={`${failed ? 'Save again' : 'Save'}: the answer for ${name}`}
-          className={`${SAVE} ${ready ? 'bg-axal-violet text-white hover:bg-axal-violet-deep' : 'border border-dashed border-gray-400 bg-axal-ground text-axal-muted dark:border-gray-600 dark:bg-gray-800 dark:text-gray-400'}`}>
+          className={`${SAVE} ${ready ? 'bg-axal-violet text-white hover:bg-axal-violet-deep dark:hover:bg-axal-violet-deep' : 'border border-dashed border-gray-400 bg-axal-ground text-axal-muted dark:border-gray-600 dark:bg-gray-800 dark:text-gray-400'}`}>
           {saving ? 'Saving…' : failed ? 'Save again' : 'Save'}
         </button>
       </div>
