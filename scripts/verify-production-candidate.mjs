@@ -34,7 +34,9 @@ export const CHECK_WAIT_MS = 95 * 60_000;
 export const waitFor = mode => mode === '--wait-for-decision' ? ADMISSION_WAIT_MS : mode === '--wait' ? CHECK_WAIT_MS : 0;
 // D10491 (#10491): the most API reads one polling round spends on the main commits ahead of a candidate. A round
 // already reads up to nine (the tip, two comparisons, three workflows and their jobs) and repeats every minute.
-export const MAX_NEWER_READS = 12;
+export const MAX_NEWER_READS = 13;
+// The workflow whose run ships a commit. A newer commit replaces a candidate only while its own run has not ended.
+const RELEASE_WORKFLOW = 'cloudflare-worker-deploy.yml';
 // D8932: the Worker production serves, as GET /api/public/version names it (D8073).
 const DEPLOYED_VERSION_URL = `https://axal.vc${VERSION_PATH}`;
 // D9253: GET /api/public/version arrived with this main commit (#8094, D8073). A Worker that answers
@@ -132,12 +134,15 @@ async function newerMainCommits(get, candidate, main, behind_by) {
   return line;
 }
 
-// D10491: the newest commit ahead of `candidate` that passes all six checks by the candidate's own rule, or null.
+// D10491: the newest commit ahead of `candidate` that passes all six checks by the candidate's own rule and whose release
+// run has not ended, or null. A run that ended (cancelled while it waited, failed, stood down) ships nothing, so standing
+// down for it could leave neither to ship.
 // One listing says which commits have a CI run, and the rest of the reads stop at MAX_NEWER_READS. A null after the
 // budget ran out only leaves the candidate on the path it was on. An unreadable answer throws, so it decides nothing.
 async function newerVerified(get, candidate, main, behind_by) {
   let reads = 0;
   const read = path => { reads += 1; return get(path); };
+  let releases;
   const line = await newerMainCommits(read, candidate, main, behind_by);
   const [[first, firstContexts], ...others] = Object.entries(workflows);
   const { workflow_runs: runs } = await read(`${apiRoot}/actions/workflows/${first}/runs?event=push&branch=main&per_page=100`);
@@ -145,12 +150,16 @@ async function newerVerified(get, candidate, main, behind_by) {
   for (const sha of line) {
     const own = runs.filter(run => run?.head_sha === sha);
     if (!own.length) continue;
-    // One jobs read here; a commit that passes it needs a listing and a jobs read for each other workflow.
+    // One jobs read here; a commit that passes it needs a listing and a jobs read for each other workflow, and
+    // the first one that passes them all needs the listing of release runs.
     if (reads + 1 > MAX_NEWER_READS) return null;
     if ((await judgeRuns(read, sha, first, firstContexts, own)).state !== 'verified') continue;
-    if (reads + 2 * others.length > MAX_NEWER_READS) return null;
+    if (reads + 2 * others.length + (releases ? 0 : 1) > MAX_NEWER_READS) return null;
     const rest = await Promise.all(others.map(([file, contexts]) => checkWorkflow(read, sha, file, contexts)));
-    if (rest.every(check => check.state === 'verified')) return sha;
+    if (!rest.every(check => check.state === 'verified')) continue;
+    releases ??= (await read(`${apiRoot}/actions/workflows/${RELEASE_WORKFLOW}/runs?event=push&branch=main&per_page=100`)).workflow_runs;
+    if (!Array.isArray(releases)) throw new Error('Release runs unreadable.');
+    if (releases.some(run => run?.head_sha === sha && typeof run.status === 'string' && run.status !== 'completed')) return sha;
   }
   return null;
 }

@@ -41,10 +41,11 @@ const lineOf = (main, by) => Array.from({ length: by }, (_, i) => i === 0 ? main
 
 /**
  * `newer` maps a place on that line (0 is the tip) to its runs: 'verified', or { file, run, job } to change one
- * workflow's run or its first job. A place it does not name has no CI run yet.
+ * workflow's run or its first job. A place it does not name has no CI run yet. Its release run is in progress unless
+ * `released` gives another (null for none).
  */
 function actions({ candidate = a, main = candidate, runChange = {}, jobChange = {}, missing = false, missingJob = false, olderRun = false, onRead,
-  compares = {}, newer = {} } = {}) {
+  compares = {}, newer = {}, released = {} } = {}) {
   const files = Object.keys(contexts);
   // A newer main is, by default, further ahead than the D8932 bound allows.
   const known = { [`${main}...${candidate}`]: comparison(main, candidate, { by: 31 }), ...compares };
@@ -64,6 +65,11 @@ function actions({ candidate = a, main = candidate, runChange = {}, jobChange = 
     const runPath = /\/workflows\/([^/]+)\/runs\?(.*)$/.exec(path);
     if (runPath) {
       const [, file, query] = runPath;
+      if (file === 'cloudflare-worker-deploy.yml') {
+        const line = lineOf(main, known[`${main}...${candidate}`].behind_by);
+        return { workflow_runs: Object.keys(newer).filter(at => released[at] !== null)
+          .map(at => ({ head_sha: line[at], status: 'in_progress', conclusion: null, ...released[at] })) };
+      }
       const asked = new URLSearchParams(query).get('head_sha');
       if (asked !== candidate) {
         const line = lineOf(main, known[`${main}...${candidate}`].behind_by);
@@ -589,6 +595,21 @@ test('D10491: a newer commit short of any one of the six checks leaves the older
   assert.equal((await standDown(older({}, { missing: true }))).status, 'waiting');
 });
 
+test('D10491: a newer commit whose release run ended, or never started, replaces nothing', async () => {
+  // D7887 part 2 lets one candidate wait and cancels the one it replaces: that commit can be green and never ship.
+  const ended = conclusion => ({ status: 'completed', conclusion });
+  for (const run of [null, ...['cancelled', 'failure', 'success', 'skipped'].map(ended)]) {
+    assert.equal((await standDown(older({ 0: 'verified' }, { released: { 0: run } }))).status, 'verified', JSON.stringify(run));
+  }
+  for (const status of ['queued', 'pending', 'waiting', 'in_progress']) {
+    assert.equal((await standDown(older({ 0: 'verified' }, { released: { 0: { status } } }))).superseded_by, b, status);
+  }
+  const both = older({ 0: 'verified', 1: 'verified' }, { released: { 0: ended('cancelled') } });
+  assert.equal((await standDown(both)).superseded_by, second, 'the next one that can still ship');
+  const get = actions(older({ 0: 'verified' }));
+  await assert.rejects(verifyCandidate(a, async path => (/worker-deploy\.yml/.test(path) ? {} : get(path)), async () => c, { standDown: true }), /unreadable/);
+});
+
 test('D10491: an unreadable listing of the newer commits neither stands down nor admits', async () => {
   const good = { status: 'ahead', ahead_by: 3, behind_by: 0, base_commit: { sha: a }, commits: lineOf(b, 3).map((sha, i, line) => ({ sha, parents: [{ sha: line[i + 1] ?? a }] })) };
   const key = `${a}...${b}`, compares = reply => near({ [key]: reply });
@@ -604,7 +625,7 @@ test('D10491: an unreadable listing of the newer commits neither stands down nor
 });
 
 test('D10491: one round spends at most MAX_NEWER_READS on the newer commits, and running out decides nothing', async () => {
-  assert.equal(MAX_NEWER_READS, 12);
+  assert.equal(MAX_NEWER_READS, 13);
   const count = async (newer, by) => {
     const reads = [];
     const report = await standDown({ main: b, newer, compares: near({ [`${b}...${a}`]: comparison(b, a, { by, hours: 1 }) }) }, c, path => reads.push(path));
@@ -613,11 +634,11 @@ test('D10491: one round spends at most MAX_NEWER_READS on the newer commits, and
   };
   const red = { file: 'ci.yml', job: { conclusion: 'failure' } };
   const reds = n => Object.fromEntries(Array.from({ length: n }, (_, i) => [i, red]));
-  assert.deepEqual(await count({ 0: 'verified' }, 1), ['superseded', 7]);
-  // Two listings and one read for each commit whose CI is red, then five for the verified one: the most that fits.
-  assert.deepEqual(await count({ ...reds(5), 5: 'verified' }, 6), ['superseded', 12]);
+  assert.deepEqual(await count({ 0: 'verified' }, 1), ['superseded', 8]);
+  // Two listings and one read for each commit whose CI is red, then six for the verified one: the most that fits.
+  assert.deepEqual(await count({ ...reds(5), 5: 'verified' }, 6), ['superseded', 13]);
   assert.deepEqual(await count({ ...reds(6), 6: 'verified' }, 7), ['verified', 9]);
-  assert.deepEqual(await count(reds(20), 30), ['verified', 12]);
+  assert.deepEqual(await count(reds(20), 30), ['verified', 13]);
 });
 
 test('D10491: only the waiting admission stands down; a lock recheck and --wait judge the candidate alone', async t => {
