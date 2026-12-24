@@ -59,7 +59,7 @@ for (const width of [1440, 390]) for (const theme of ['light', 'dark']) {
     await said.evaluate((n) => n.scrollIntoView()); await check('handed-off', '[data-testid="opportunity-sheet"]');
 
     await work.getByRole('link', { name: 'Open in Delivery' }).click();
-    await expect(page).toHaveURL(new RegExp(`/delivery/deliverables\\?engagement=${firm.engagement}&view=all`));
+    await expect.poll(() => page.url()).toContain(`/delivery/deliverables?engagement=${firm.engagement}&view=all`);
     await expect(page.getByTestId(/^delivery-fact-/)).toHaveCount(3); await expect(page.getByText('Delivered by Tomas Made-up · Due 5 Nov 2026')).toBeVisible();
 
     // What the client disputes holds the invoice until the firm answers. Neither is a sign-off.
