@@ -126,11 +126,12 @@ export const versionDto = (v: VersionRow) => ({ version: Number(v.version), froz
   question: v.question ?? null, recipient_name: v.recipient_user_id == null ? null : v.recipient_name || `User ${v.recipient_user_id}`, rubric: parseList(v.rubric_json) });
 
 const SHOWN = ['kind', 'title', 'body', 'source_label', 'source_date', 'gap', 'owner_user_id', 'due_on'] as const;
-/** Two versions item by item, by key: what stayed, changed (and which fields), left or arrived. */
-export function compareItems<T extends PacketItem>(before: T[], after: T[]) {
+/** Two versions item by item, by key: what stayed, changed (and which fields), left or arrived. `shown` names the fields compared. */
+export function compareItems<T extends { key: string }>(before: T[], after: T[], shown: readonly string[] = SHOWN) {
   const was = new Map(before.map((i) => [i.key, i]));
   const is = new Map(after.map((i) => [i.key, i]));
-  const fields = (a: T, b: T) => SHOWN.filter((f) => (a[f] ?? null) !== (b[f] ?? null));
+  const at = (i: T, f: string) => (i as Record<string, unknown>)[f] ?? null;
+  const fields = (a: T, b: T) => shown.filter((f) => at(a, f) !== at(b, f));
   return {
     before: before.map((i) => { const n = is.get(i.key); return { ...i, change: !n ? 'removed' : fields(i, n).length ? 'changed' : 'unchanged' }; }),
     after: after.map((i) => { const o = was.get(i.key); const changed = o ? fields(o, i) : []; return { ...i, change: !o ? 'added' : changed.length ? 'changed' : 'unchanged', fields: changed }; }),

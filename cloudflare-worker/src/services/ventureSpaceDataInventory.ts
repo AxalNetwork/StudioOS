@@ -390,6 +390,7 @@ const D1_TABLES: ReadonlyArray<readonly [string, Keyed, HardDelete]> = [
   ['research_study_refs', 'r', 'research'],
   ['research_study_segments', 'r', 'research'],
   ['revenue_entries', 'p', 'cascade'],
+  ['review_cases', 'p', 'cascade'], // #10633: a review case's venture; its revisions, events and result go with it
   ['revenue_movements', 'p', 'cascade'],
   ['ritual_runs', 'p', 'left'],
   ['ritual_templates', 'p', 'left'],

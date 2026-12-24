@@ -3561,6 +3561,14 @@ const studioos = {
           } catch (e) {
             taskFailed('learning plan reminder sweep', e);
           }
+          // #10633: review cases. Queues due reminders and missing notices, and applies a decision whose effect never ran.
+          try {
+            const { sweepReviewCases } = await import('./services/reviewCaseNotices');
+            const r = await sweepReviewCases(env, now);
+            if (r.queued + r.effects > 0) console.info(`[cron] review cases queued=${r.queued} effects=${r.effects}`);
+          } catch (e) {
+            taskFailed('review case sweep', e);
+          }
         }
         // Task #14's watchlist follow-up reminder sweep stood here (and its
         // service, services/watchlistReminders.ts, is deleted). Each

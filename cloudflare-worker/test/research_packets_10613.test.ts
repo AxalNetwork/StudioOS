@@ -231,7 +231,7 @@ test('the producer’s notes, a return’s reason and earlier versions never rea
   for (const r of recipient) assert.ok(!r.text.includes('RETURN_REASON_MARK') && !r.text.includes('earlier_versions'), r.text);
   assert.ok(reviewer[0].text.includes('RETURN_REASON_MARK'));
   assert.equal(f.objects.size, 2);
-  for (const [k, v] of f.objects) { assert.match(k, new RegExp(`^research/${OWNER}/packets/${uid}/`)); assert.ok(!v.includes('_MARK')); }
+  for (const [k, v] of f.objects) { assert.ok(k.startsWith(`research/${OWNER}/packets/${uid}/`), k); assert.ok(!v.includes('_MARK')); }
   const logged = JSON.stringify(f.db.prepare("SELECT details FROM activity_logs WHERE action LIKE 'research_packet%'").all());
   assert.ok(logged.includes(uid) && !/_MARK|Investor shortlist|Fund /.test(logged));
   // The recipient can read, and cannot compare or decide.
