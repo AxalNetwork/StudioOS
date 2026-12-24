@@ -5,7 +5,7 @@
  *   node --experimental-strip-types --no-warnings --import ./cloudflare-worker/test/_ts-loader.mjs \
  *     --test cloudflare-worker/test/follow_up_answers_10615.test.ts
  */
-import test, { after } from 'node:test';
+import test, { after, type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import { Hono } from 'hono';
 import { SignJWT } from 'jose';
@@ -121,11 +121,12 @@ app.onError((err, c) => {
   throw err;
 });
 
-/** 901 asked long ago, 903 whose day 14 is never past. */
-function served(answer = JSON.stringify({ text: 'Have you come back? A yes or no is enough.' })) {
+/** At `NOW`: 901 is past day 14 and 903 is not. The clock is held there, so no day this runs on can change it. */
+function served(t: TestContext, answer = JSON.stringify({ text: 'Have you come back? A yes or no is enough.' })) {
+  t.mock.timers.enable({ apis: ['Date'], now: NOW });
   const w = world();
-  w.send(1, 901, Date.now() - 20 * DAY, { accepted: Date.now() - 19 * DAY });
-  w.send(2, 903, Date.parse('2126-01-01T00:00:00Z'));
+  w.send(1, 901, T0, { accepted: T0 + DAY });
+  w.send(2, 903, T0 + 14 * DAY);
   w.db.exec("INSERT INTO ai_topup_accounts (user_id, balance_microusd) VALUES (904, 5000000)");
   const prompts: string[] = [];
   const AI = withGuard({ run: async (_m: string, input: any) => { prompts.push((input?.messages || []).map((m: any) => String(m.content || '')).join('\n')); return { response: answer, usage: { prompt_tokens: 80, completion_tokens: 40 } }; } });
@@ -140,8 +141,8 @@ function served(answer = JSON.stringify({ text: 'Have you come back? A yes or no
 }
 const LIST = '/analytics/follow-ups';
 
-test('only a Super Admin reads a name, and the Accepted work tab gets a number and no name', async () => {
-  const s = served();
+test('only a Super Admin reads a name, and the Accepted work tab gets a number and no name', async (t) => {
+  const s = served(t);
   for (const [method, path, body] of [['GET', LIST], ['GET', `${LIST}/901`], ['POST', `${LIST}/901/draft`, { estimate: true }]] as const) {
     for (const [as, status] of [[null, 401], [901, 403], [905, 403]] as const) {
       const r = await s.call(as, method, path, body);
@@ -158,8 +159,8 @@ test('only a Super Admin reads a name, and the Accepted work tab gets a number a
   assert.doesNotMatch(JSON.stringify(tab.body), /Invented/);
 });
 
-test('an account that is not there, or not at day 14, says so; a failed read is not an empty list', async () => {
-  const s = served();
+test('an account that is not there, or not at day 14, says so; a failed read is not an empty list', async (t) => {
+  const s = served(t);
   for (const id of ['999', '0', 'abc', '906']) assert.deepEqual([(await s.call(904, 'GET', `${LIST}/${id}`)).status, (await s.call(904, 'POST', `${LIST}/${id}/draft`, {})).body.error], [404, 'follow_up_account_not_found'], id);
   const early = await s.call(904, 'GET', `${LIST}/903`);
   assert.deepEqual([early.status, early.body.account.reached], [200, false]);
@@ -172,8 +173,8 @@ test('an account that is not there, or not at day 14, says so; a failed read is 
   assert.deepEqual((await s.call(904, 'GET', '/analytics?view=accepted-work')).body.follow_ups, { to_answer: null });
 });
 
-test('the draft is quoted before it runs, carries dates and no name to the model, and records nothing', async () => {
-  const s = served();
+test('the draft is quoted before it runs, carries dates and no name to the model, and records nothing', async (t) => {
+  const s = served(t);
   const quote = await s.call(904, 'POST', `${LIST}/901/draft`, { estimate: true });
   assert.ok(quote.body.estimate.hold_microusd > 0);
   assert.deepEqual([s.prompts.length, s.runs().length], [0, 0]);
@@ -187,14 +188,14 @@ test('the draft is quoted before it runs, carries dates and no name to the model
   assert.equal((s.db.prepare('SELECT COUNT(*) AS n FROM mail_drafts').get() as { n: number }).n, 0);
 });
 
-test('an answer from the model that is not a draft is refused, not shown', async () => {
-  const s = served('I cannot do that.');
+test('an answer from the model that is not a draft is refused, not shown', async (t) => {
+  const s = served(t, 'I cannot do that.');
   const r = await s.call(904, 'POST', `${LIST}/901/draft`, {});
   assert.deepEqual([r.status, r.body.error], [503, 'draft_unreadable']);
 });
 
-test('a support session reads the page, is told it cannot record, and gets no draft', async () => {
-  const s = served();
+test('a support session reads the page, is told it cannot record, and gets no draft', async (t) => {
+  const s = served(t);
   for (const path of [LIST, `${LIST}/901`]) assert.equal((await s.call(904, 'GET', path, undefined, true)).body.can_record, false, path);
   const r = await s.call(904, 'POST', `${LIST}/901/draft`, {}, true);
   assert.deepEqual([r.status, r.body.error, s.prompts.length], [403, 'support_read_only', 0]);
