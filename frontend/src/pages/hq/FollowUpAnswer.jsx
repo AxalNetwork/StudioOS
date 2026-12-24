@@ -40,12 +40,12 @@ export default function FollowUpAnswer({ account, canRecord, folded = false, nex
   const focus = useRef(null);
   useEffect(() => {
     if (focus.current === 'change') change.current?.focus();
-    if (focus.current === 'field') field.current?.querySelector('input:checked, input')?.focus();
+    if (focus.current === 'field') (field.current?.querySelector('input:checked') ?? field.current?.querySelector('input'))?.focus();
     focus.current = null;
   }, [open]);
 
   if (!canRecord) return <p className="text-[12px] text-axal-muted dark:text-gray-400">You are in a support session, so nothing can be recorded. End the session and answer from your own account.</p>;
-  if (!open) return <button ref={change} type="button" className={BUTTON} aria-label={`Change the answer for ${name}`} onClick={() => { setPick(now); setState({ kind: 'idle' }); focus.current = 'field'; setOpen(true); }}>Change answer</button>;
+  if (!open) return <button ref={change} type="button" className={BUTTON} aria-label={`Change answer for ${name}`} onClick={() => { setPick(now); setState({ kind: 'idle' }); focus.current = 'field'; setOpen(true); }}>Change answer</button>;
 
   const saving = state.kind === 'saving';
   const ready = pick !== null && pick !== now;

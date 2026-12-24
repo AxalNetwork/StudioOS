@@ -48,7 +48,7 @@ export function DraftQuestion({ account }) {
           <p role="status" className={MUTED}>{copied}</p>
         </div>
       ) : (
-        <div className="mt-2 space-y-2">
+        <div className="mt-2 space-y-2 [&_button]:min-h-[44px] lg:[&_button]:min-h-[36px]">
           <button ref={opener} type="button" className={BUTTON} onClick={ask} disabled={state.status === 'estimating' || state.status === 'running'}>Ask Eadwyn for a draft question</button>
           <DraftFlow state={state} onConfirm={async () => { const d = await confirm(); if (d?.text) setText(d.text); }} onCancel={cancel} testId="fu-draft-flow" confirmLabel="Draft the question" />
         </div>
@@ -73,7 +73,7 @@ export function OneAccount({ data, onSaved }) {
           {now && <p className={`mt-1 ${MUTED}`}>Recorded {utcDay(now.recorded_at)} by {byLine(now)}.</p>}
           <div className="mt-2.5">
             {a.reached
-              ? <FollowUpAnswer key={`${answers.length}-${now?.answer}`} account={a} canRecord={data.can_record} folded={Boolean(now)} nextSnapshot={next} onSaved={onSaved} />
+              ? <FollowUpAnswer account={a} canRecord={data.can_record} folded={Boolean(now)} nextSnapshot={next} onSaved={onSaved} />
               : <p className="text-[12.5px]">Follow-up starts 14 days after the first request: {utcDay(a.day14_at)} for this account.</p>}
           </div>
           {now && <p className={`mt-2 ${MUTED}`}>{wordOf(now.answer)} is the answer now. A different one is added to the list below, and the earlier ones stay.</p>}

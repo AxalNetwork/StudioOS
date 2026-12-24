@@ -49,7 +49,7 @@ function CohortCard({ cohort: c, view, data, phone, kept, onSaved }) {
           {rows.map((a) => (
             <li key={a.id} className="space-y-1.5 py-2.5" data-testid="fu-row" data-account={a.id}>
               <div className="flex items-center justify-between gap-2"><Link to={`${LIST}/${a.id}`} className={`${LINK} text-[14px]`}>{nameOf(a)}</Link><AnswerTag latest={a.latest} /></div>
-              <p className={MUTED}><Venture account={a} /> · day 14 {a.reached ? 'was' : 'is'} {utcDay(a.day14_at)} · {sinceLine(a).toLowerCase()}{a.latest ? ` · answered ${utcDay(a.latest.recorded_at)} by ${byLine(a.latest)}` : ''}</p>
+              <p className={MUTED}><Venture account={a} /> · day 14 {a.reached ? 'was' : 'is'} {utcDay(a.day14_at)} · {sinceLine(a).replace(/^No/, 'no')}{a.latest ? ` · answered ${utcDay(a.latest.recorded_at)} by ${byLine(a.latest)}` : ''}</p>
               <Asked account={a} view={view} data={data} onSaved={onSaved} />
             </li>
           ))}
@@ -182,7 +182,8 @@ export default function FollowUps() {
     setState((s) => ({ ...s, data: { ...s.data, cohorts: s.data.cohorts.map((c) => ({ ...c, accounts: c.accounts.map((a) => (a.id === id ? { ...a, latest } : a)) })) } }));
     setMessage(words);
   };
-  const onView = (next) => { setKept(new Set()); setMessage(''); setParams(next === 'open' ? {} : { show: next }, { replace: true }); };
+  useEffect(() => { setKept(new Set()); setMessage(''); }, [view]);
+  const onView = (next) => { setParams(next === 'open' ? {} : { show: next }, { replace: true }); };
   const data = state.kind === 'ready' ? state.data : null;
   return (
     <RailFrame rail={<FollowUpsRail cohorts={data?.cohorts} />} data-testid="hq-follow-ups-page">

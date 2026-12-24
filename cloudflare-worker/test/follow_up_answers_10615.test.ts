@@ -130,8 +130,8 @@ function served(answer = JSON.stringify({ text: 'Have you come back? A yes or no
   const prompts: string[] = [];
   const AI = withGuard({ run: async (_m: string, input: any) => { prompts.push((input?.messages || []).map((m: any) => String(m.content || '')).join('\n')); return { response: answer, usage: { prompt_tokens: 80, completion_tokens: 40 } }; } });
   const env = { JWT_SECRET, ENVIRONMENT: 'development', APP_URL: 'https://axal.vc', DB: d1Over(w.db), AI } as never;
-  const call = async (as: number | null, method: string, path: string, body?: unknown) => {
-    const token = as === null ? null : await new SignJWT({ user_id: as, role: as > 903 && as < 906 ? 'admin' : 'founder' }).setProtectedHeader({ alg: 'HS256' }).setIssuedAt().setExpirationTime('1h').sign(new TextEncoder().encode(JWT_SECRET));
+  const call = async (as: number | null, method: string, path: string, body?: unknown, support = false) => {
+    const token = as === null ? null : await new SignJWT({ user_id: as, role: as > 903 && as < 906 ? 'admin' : 'founder', ...(support ? { impersonated_by: 905 } : {}) }).setProtectedHeader({ alg: 'HS256' }).setIssuedAt().setExpirationTime('1h').sign(new TextEncoder().encode(JWT_SECRET));
     const r = await app.request(path, { method, headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) }, env);
     return { status: r.status, body: await r.json() as Record<string, any> };
   };
@@ -191,4 +191,11 @@ test('an answer from the model that is not a draft is refused, not shown', async
   const s = served('I cannot do that.');
   const r = await s.call(904, 'POST', `${LIST}/901/draft`, {});
   assert.deepEqual([r.status, r.body.error], [503, 'draft_unreadable']);
+});
+
+test('a support session reads the page, is told it cannot record, and gets no draft', async () => {
+  const s = served();
+  for (const path of [LIST, `${LIST}/901`]) assert.equal((await s.call(904, 'GET', path, undefined, true)).body.can_record, false, path);
+  const r = await s.call(904, 'POST', `${LIST}/901/draft`, {}, true);
+  assert.deepEqual([r.status, r.body.error, s.prompts.length], [403, 'support_read_only', 0]);
 });
