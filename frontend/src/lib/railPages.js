@@ -249,8 +249,6 @@ const PARTNER = [
   alias('/research/geographies', key(O, 'Research', 'Market'), 'The partner’s research has no Geographies module; a geography is a market.'),
   own('/research/library', key(O, 'Research', 'Library')),
   off('/partner/earnings', key(O, 'Earnings')),
-  // D6712 (#6712): the formation desk and the pages below it (cases, a case, the firm).
-  off('/partner/formation', key(O, 'Formation')),
   off('/partner/referrals', key(O, 'Partner referrals')),
   off('/partner/relationships', key(O, 'Relationship log')),
   off('/build/competitors', key(O, 'Competitor analysis')),
@@ -538,6 +536,7 @@ export const NO_RAIL_ROUTES = [
   { route: '/due-diligence/:uid/:tab', roles: ['partner', 'investor', 'advisor'], why: 'Due diligence’s rail is the Admin board’s (D774, AdminBoardFrame); a partner, investor or advisor on it gets the page alone until their profile’s rollout gives them one.' },
   { route: '/partner/insights', roles: ['investor'], why: 'Demand’s rail is the operating partner’s (D773: PartnerWorkspaceTabs draws it for a partner only); an investor on it gets the page alone until their profile’s rollout gives them one.' },
   { route: '/comarketing', roles: ['founder'], why: 'D4439: a founder only forwards to Grow › Partner network here. Partners retain the Offers rail; investors are no longer admitted.' },
+  { route: '/partner/formation', prefix: true, roles: ['partner'], why: 'D6712 (#6712): the formation workspace (desk, cases, a case, the firm) draws no rail yet; its Eadwyn panel is #5130.' },
   { route: '/admin/programs/spinout-lab', prefix: true, roles: ['admin'], why: 'A Spin-Out Lab page: D317 keeps Eadwyn out of the Lab (D774), and D937 (#2374) keeps it so at the Lab’s address under Programs. The boards keep their keys.' },
   { route: '/admin/spinout-moderation', roles: ['admin'], why: 'A Spin-Out Lab console: D317 keeps Eadwyn out of the Lab (D774). The board keeps its key; `/admin`’s Spin-Out Lab tab draws the page alone too.' },
 ];
