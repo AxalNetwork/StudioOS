@@ -16,10 +16,9 @@ No route is minted here. `frontend/src/pages/InboxPage.jsx` picks by the query:
 - `/inbox?case=<case>&rev=<n>` is the case (`CasePage.jsx`, with
   `CaseSheets.jsx` for Return and Reassign).
 
-`CaseParts.jsx` holds the shared pieces, `caseRead.js` the words with no React,
-and `caseHooks.js` the read that keeps what is drawn. `SendForReview.jsx` starts
-a case and shows its result on the sender's own page: the study's Shortlist
-panel and each open request in the data room.
+The sender's side sits on their own pages: the study's Shortlist panel and each
+open request in the data room (`SendForReview.jsx`). It starts a case and shows
+its result.
 
 ## The rules for changing it
 
