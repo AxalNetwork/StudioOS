@@ -836,6 +836,8 @@ export interface JobMessage {
   job_type: string;
   payload: any;
   idempotency_key: string;
+  /** D10434: digest of the job type and payload; absent on a message sent before it existed. */
+  payload_digest?: string;
 }
 
 export interface User {

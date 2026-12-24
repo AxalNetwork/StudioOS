@@ -1,9 +1,9 @@
 // D10229: failure-evidence completeness is tracked per file, so one nested test does not make a whole part unknown.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import reporter from './ciFailureReporter.mjs';
 import { compareEvidence, failureReport } from './ciFailures.mjs';
 import { spawnSync } from 'node:child_process';
@@ -14,6 +14,8 @@ const A = 'scripts/lib/a.test.mjs', B = 'scripts/lib/b.test.mjs';
 async function stream(events) { const rows = []; for await (const line of reporter((async function* () { yield* events; })())) rows.push(JSON.parse(line)); return rows; }
 const pass = (file, nesting = 0, name = 'passes') => ({ type: 'test:pass', data: { file, name, nesting, details: { type: 'test' } } });
 const fail = (file, nesting = 0, name = 'fails') => ({ type: 'test:fail', data: { file, name, nesting, details: { type: 'test', error: { code: 'ERR_ASSERTION' } } } });
+/** Where runPart told the failure reporter to write. */
+const destination = (cmd) => /--test-reporter-destination=["']?([^\s"']*ci-evidence[^\s"']*)/.exec(cmd)[1];
 // The same path test-drift-parts takes: reporter rows, then the end record, into failureReport.
 const asReport = (rows, extra = {}) => {
   const end = rows.at(-1);
@@ -67,7 +69,7 @@ test('fixture: a cancelled summary, over 200 failures or a missing end record st
   try {
     for (const lines of [[{ file: A, test: 'fails' }], [{ file: A, test: 'fails' }, { end: true, files: [A], complete: true }]]) {
       const status = runPart({ commands: [`node --test ${A}`], env: { CI_FAILURE_DIR: dir, GITHUB_SHA: sha }, flakyList: () => [], changedFiles: () => [], log() {}, error() {},
-        sh: () => { writeFileSync(join(tmpdir(), `ci-evidence-${process.pid}-0.jsonl`), lines.map((l) => JSON.stringify(l)).join('\n')); return { status: 1 }; } });
+        sh: (cmd) => { writeFileSync(destination(cmd), lines.map((l) => JSON.stringify(l)).join('\n')); return { status: 1 }; } });
       assert.equal(status, 1);
       const [report] = JSON.parse(readFileSync(join(dir, 'failures.json'), 'utf8'));
       assert.equal(report.complete, false);
@@ -106,5 +108,18 @@ test('end to end: real node --test, a failing top-level test beside a file with 
     const base = failureReport({ complete: true, status: 0, files: ['a.test.mjs', 'b.test.mjs'], uncertainFiles: [], testedSha: sha });
     const r = compareEvidence({ current: [report], base: [base], baseSha: sha });
     assert.equal(r.verdict, 'pr_failure'); assert.deepEqual(r.own.map((f) => f.test), ['a fails']);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('the reporter file sits in a new private folder for each run, and the folder is gone afterwards', () => {
+  const dir = mkdtempSync(join(tmpdir(), 's22-10229-private-')), seen = [];
+  const run = (sh) => runPart({ commands: [`node --test ${A}`], env: { CI_FAILURE_DIR: dir, GITHUB_SHA: sha }, flakyList: () => [], changedFiles: () => [], log() {}, error() {}, sh });
+  try {
+    const look = (cmd) => { const folder = dirname(destination(cmd)); seen.push(folder); assert.equal(statSync(folder).mode & 0o077, 0, 'no other user may read or write it'); };
+    run((cmd) => { look(cmd); return { status: 1 }; });
+    run((cmd) => { look(cmd); return { status: 0 }; });
+    assert.throws(() => run((cmd) => { look(cmd); throw new Error('synthetic'); }), /synthetic/);
+    assert.equal(new Set(seen).size, 3, 'no two runs share a folder');
+    for (const folder of seen) { assert.notEqual(folder, tmpdir()); assert.ok(!existsSync(folder), 'removed, even when the run throws'); }
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });

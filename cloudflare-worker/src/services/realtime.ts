@@ -51,28 +51,33 @@ export async function notifyOnboardingChat(
 }
 
 /** Used by /api/infra/queue to surface live connection counts. */
-export async function getRealtimeStats(env: Env): Promise<{ pipeline_rooms: number; onboarding_rooms: number; active_ws: number; note: string }> {
+export async function getRealtimeStats(env: Env): Promise<{ pipeline_rooms: number; onboarding_rooms: number; active_ws: number | null; active_ws_approximate: true; note: string }> {
   // CF doesn't expose a "list all DO instances" API. We can't enumerate
   // active rooms cheaply — return a stub plus the binding-presence flags.
   return {
     pipeline_rooms: env.PIPELINE_ROOM ? -1 : 0,
     onboarding_rooms: env.ONBOARDING_CHAT ? -1 : 0,
     active_ws: await getActiveWS(env),
-    note: env.PIPELINE_ROOM && env.ONBOARDING_CHAT
-      ? 'DOs bound. -1 means "not enumerable" — query a specific room via /api/realtime/room/:kind/:id/count for an exact count. active_ws is an aggregate counter maintained by DOes on connect/disconnect (approximate; KV-backed, not transactional).'
-      : 'DOes not bound. Real-time fan-out is disabled.',
+    active_ws_approximate: true,
+    note: `${env.PIPELINE_ROOM && env.ONBOARDING_CHAT
+      ? 'DOs bound. -1 means "not enumerable" — query a specific room via /api/realtime/room/:kind/:id/count for an exact count.'
+      : 'DOes not bound. Real-time fan-out is disabled.'} ${ACTIVE_WS_NOTE}`,
   };
 }
 
 // ---------------------------------------------------------------------------
-// Aggregate "currently-open WebSocket" counter, maintained by DOes via
+// Aggregate "currently-open WebSocket" gauge, kept by the DOs via
 // bumpActiveWS(env, +1) on connect and bumpActiveWS(env, -1) on close/error.
-// KV is non-atomic, so the value is approximate — we clamp at zero on
-// underflow to bound drift. The counter has no TTL (it's a live gauge), but
-// will naturally reset if the KV namespace is rotated or all keys expire
-// during inactivity.
+//
+// D10557: APPROXIMATE, and labelled so where it is read. It is a KV
+// get-then-put, so two bumps inside KV's visibility window (about 60 s) lose
+// one, and nothing corrects it later. An atomic counter would not make it exact
+// either: a socket that ends without a close event is never subtracted, and one
+// that fires both an error and a close is subtracted twice. Nothing may decide
+// on this figure. A room's own /count is exact.
 // ---------------------------------------------------------------------------
 const ACTIVE_WS_KEY = 'realtime:ws:active';
+const ACTIVE_WS_NOTE = 'active_ws is approximate: it can lose or repeat a connection and never corrects itself. null means it could not be read.';
 
 export async function bumpActiveWS(env: Env, delta: number): Promise<void> {
   if (!env.RATE_LIMITS) return;
@@ -85,12 +90,13 @@ export async function bumpActiveWS(env: Env, delta: number): Promise<void> {
   }
 }
 
-export async function getActiveWS(env: Env): Promise<number> {
-  if (!env.RATE_LIMITS) return 0;
+/** The approximate gauge (D10557), or null when it could not be read: never a zero for a failed read. */
+export async function getActiveWS(env: Env): Promise<number | null> {
+  if (!env.RATE_LIMITS) return null;
   try {
     return parseInt((await env.RATE_LIMITS.get(ACTIVE_WS_KEY)) || '0', 10) || 0;
   } catch {
-    return 0;
+    return null;
   }
 }
 
