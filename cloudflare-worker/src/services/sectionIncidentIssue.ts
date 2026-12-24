@@ -189,10 +189,23 @@ async function advance(env: Env, row: Row, instant: number): Promise<IssueLink> 
   if (!filed.ok) {
     await env.DB.prepare(`UPDATE section_incident_outbox SET github_reason = 'lookup_unavailable', github_next_at = ?
       WHERE episode_id = ? AND github_state IS NULL`).bind(instant + rateLimitDelay, row.episode_id).run();
-    return { state: 'lookup_unavailable' };
+    // The scheduled pass stops at a rate limit, so the next episodes do not read the same history again.
+    return { state: filed.limited ? 'rate_limited' : 'lookup_unavailable' };
   }
   if (filed.issue) {
-    const recorded = filedCount(filed.issue.body);
+    // The operator may have posted the count already, on the body or as a comment. It is not posted twice.
+    const bucket = countMilestone(row.occurrence_total);
+    let recorded = filedCount(filed.issue.body);
+    if (!(recorded >= bucket)) {
+      const comments = await fetchComments(env, filed.issue.number);
+      if (!comments.ok || !Array.isArray(comments.data)) {
+        await env.DB.prepare(`UPDATE section_incident_outbox SET github_reason = 'lookup_unavailable', github_next_at = ?
+          WHERE episode_id = ? AND github_state IS NULL`).bind(instant + rateLimitDelay, row.episode_id).run();
+        return { state: comments.status === 429 ? 'rate_limited' : 'lookup_unavailable' };
+      }
+      const receipt = milestoneReceipt(key, bucket);
+      if (comments.data.some((c: { body?: unknown }) => typeof c?.body === 'string' && c.body.split('\n').includes(receipt))) recorded = bucket;
+    }
     await env.DB.prepare(`UPDATE section_incident_outbox SET github_state = 'linked', github_issue = ?, github_milestone = ?,
       github_reason = NULL WHERE episode_id = ? AND github_state IS NULL`)
       .bind(filed.issue.number, Number.isSafeInteger(recorded) && recorded > 0 ? recorded : 1, row.episode_id).run();
@@ -235,12 +248,12 @@ async function advance(env: Env, row: Row, instant: number): Promise<IssueLink> 
 const lookupPages = 10;
 
 /** The one issue in the repository's history that carries this episode's marker. Two of them, or an unread page, is not an answer. */
-async function findFiled(env: Env, key: string): Promise<{ ok: true; issue: { number: number; body: string } | null } | { ok: false }> {
+async function findFiled(env: Env, key: string): Promise<{ ok: true; issue: { number: number; body: string } | null } | { ok: false; limited?: boolean }> {
   const marker = issueMarker(key);
   const found: { number: number; body: string }[] = [];
   for (let page = 1; page <= lookupPages; page++) {
     const result = await fetchIssuesPage(env, issueLabels, page);
-    if (!result.ok || !Array.isArray(result.data)) return { ok: false };
+    if (!result.ok || !Array.isArray(result.data)) return { ok: false, limited: result.status === 429 };
     for (const issue of result.data) {
       if (!issue?.pull_request && Number.isSafeInteger(issue?.number) && issue.number > 0
           && typeof issue.body === 'string' && issue.body.split('\n').includes(marker)) found.push(issue);

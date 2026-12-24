@@ -15,6 +15,10 @@ const exampleEpisode = '00000000-0000-4000-8000-000000000000';
 // scripts/lib/sectionDraftGate.mjs (D5985), which imports them from here.
 export { cases };
 
+const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+/** The id the Worker's producer gives an episode (D5980). The marker is made from it, so the operator files with the same one. */
+const workerEpisode = /^request-[0-9a-f]{24}-\d{8}$/;
+
 export function prepare(input) {
   const fields = ['case', 'episode', 'count', 'revision', 'source', 'classification'];
   if (!input || Object.keys(input).length !== fields.length || !fields.every(k => Object.hasOwn(input, k)))
@@ -23,10 +27,10 @@ export function prepare(input) {
   const ordinary = knownSource && input.classification === 'ordinary-ui-regression';
   const spec = cases.get(input.case);
   if (!ordinary || !spec) throw new Error('Ineligible evidence or reproduction case');
-  if (typeof input.episode !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(input.episode)
+  if (typeof input.episode !== 'string' || !(uuid.test(input.episode) || workerEpisode.test(input.episode))
     || typeof input.revision !== 'string' || !/^[0-9a-f]{40}$/.test(input.revision)
     || !Number.isSafeInteger(input.count) || input.count < 1 || input.count > 1000000)
-    throw new Error('Invalid episode UUID, source revision or cumulative count');
+    throw new Error('Invalid episode id, source revision or cumulative count');
   const key = createHash('sha256').update(issueKeyInput(repo, input.case, input.episode)).digest('hex');
   const draft = issueDraft({ repo, caseId: input.case, key, count: input.count, revision: input.revision });
   return { key, marker: draft.marker, spec, revision: input.revision, count: input.count,

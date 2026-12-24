@@ -1,9 +1,11 @@
 // D5681: all GitHub operations are faked. Tests cannot reach a real repository.
 import { strict as assert } from 'node:assert';
 import test from 'node:test';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { issueKeyInput, issueMarker } from './sectionIncidentIssue.mjs';
 import { main, openLedger, prepare, triage, workerFiles } from '../section-triage.mjs';
 
 const input = { case: 'learning-discovery', episode: '10000000-0000-4000-8000-000000000001',
@@ -182,4 +184,24 @@ test('once production lets the Worker file section bugs, the operator files no f
   assert.equal(workerFiles(vars + 'A = "1"\nAXAL_SECTION_INCIDENT_GITHUB = "enabled"\n'), true);
   for (const off of ['', vars, vars + '# AXAL_SECTION_INCIDENT_GITHUB = "enabled"\n', vars + 'AXAL_SECTION_INCIDENT_GITHUB = "off"\n',
     vars + '[env.preview.vars]\nAXAL_SECTION_INCIDENT_GITHUB = "enabled"\n']) assert.equal(workerFiles(off), false, off);
+});
+
+test('the operator can name the episode as the Worker does, and both make the same marker', () => {
+  const episode = 'request-0123456789abcdef01234567-20261223';
+  const key = createHash('sha256').update(issueKeyInput('AxalNetwork/StudioOS', input.case, episode)).digest('hex');
+  assert.equal(prepare({ ...input, episode }).marker, issueMarker(key));
+  for (const bad of ['request-0123-20261223', episode + '\n', 'x' + episode, 'request-0123456789ABCDEF01234567-20261223']) {
+    assert.throws(() => prepare({ ...input, episode: bad }), /Invalid episode/, bad);
+  }
+  assert.match(readFileSync(new URL('../../cloudflare-worker/src/services/sectionIncidentRequestProducer.ts', import.meta.url), 'utf8'),
+    /episodeId: `request-\$\{digest\.slice\(0, 24\)\}-\$\{day\}`/, 'the producer still writes that shape');
+});
+
+test('production does not hand filing to the Worker while no Worker code asks for a bug', () => {
+  // With the flag on the operator files nothing new (D5681-p2), and linkSectionIncidentIssue has no caller yet:
+  // turned on today, nobody would file. Whoever adds the caller may turn it on.
+  const src = new URL('../../cloudflare-worker/src/', import.meta.url);
+  const called = readdirSync(src, { recursive: true }).filter((f) => f.endsWith('.ts') && !f.endsWith('services/sectionIncidentIssue.ts'))
+    .some((f) => /linkSectionIncidentIssue\(/.test(readFileSync(new URL(f, src), 'utf8')));
+  assert.ok(called || !workerFiles(readFileSync(new URL('../../wrangler.toml', import.meta.url), 'utf8')));
 });
