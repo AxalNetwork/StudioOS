@@ -189,9 +189,12 @@ test('the draft is quoted before it runs, carries dates and no name to the model
 });
 
 test('an answer from the model that is not a draft is refused, not shown', async (t) => {
-  const s = served(t, 'I cannot do that.');
-  const r = await s.call(904, 'POST', `${LIST}/901/draft`, {});
-  assert.deepEqual([r.status, r.body.error], [503, 'draft_unreadable']);
+  for (const reply of ['I cannot do that.', '{"text": "  "}', '{"text": 7}', '{not json}']) {
+    const s = served(t, reply);
+    const r = await s.call(904, 'POST', `${LIST}/901/draft`, {});
+    assert.deepEqual([r.status, r.body.error], [503, 'draft_unreadable'], reply);
+    t.mock.timers.reset();
+  }
 });
 
 test('a support session reads the page, is told it cannot record, and gets no draft', async (t) => {

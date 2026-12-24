@@ -13,7 +13,6 @@ import { quoteRun, run, type RailContext } from './aiRouter';
 import { AI_SURFACE } from './aiSurfaces';
 import { mondayOf } from './personaSegments';
 import { msOf } from './firstOutputCohort';
-import { parseProposal } from './relationshipDrafts';
 import { COHORT_WEEKS, FOLLOW_UP_DAYS, windowStart } from './acceptedWork';
 import type { Answer } from './acceptedWorkRecords';
 
@@ -140,6 +139,17 @@ export const questionFacts = (one: OneAccount) => [
   `Asking about the time since: ${one.account.day14_at.slice(0, 10)}`,
 ].join('\n');
 
+/** The `text` of the model's JSON reply, or null. Read here: the introductions' parser would link this route to members' mail and bank code (D752). */
+function questionOf(output: unknown): string | null {
+  const raw = String(output ?? '');
+  const start = raw.indexOf('{'), end = raw.lastIndexOf('}');
+  if (start < 0 || end <= start) return null;
+  try {
+    const text: unknown = JSON.parse(raw.slice(start, end + 1))?.text;
+    return typeof text === 'string' && text.trim() ? text.trim().slice(0, 1000) : null;
+  } catch { return null; }
+}
+
 export type QuestionResult =
   | { ok: true; estimate: { hold_microusd: number; model: string } }
   | { ok: true; draft: { text: string; proposal: true; model: string | null } }
@@ -157,7 +167,7 @@ export async function draftQuestion(env: Env, user: User, one: OneAccount, rail:
   }
   const out = await run(env, { ...opts, surface: AI_SURFACE.hqFollowUps, rail });
   if (out.refusal || !out.ok) return { ok: false, refusal: out.refusal ?? null, error: out.error };
-  const parsed = parseProposal('ask_reason', out.output);
-  if (!parsed || !('text' in parsed)) return { ok: false, refusal: null };
-  return { ok: true, draft: { text: `${one.account.name ? `Hello ${one.account.name},` : 'Hello,'} ${parsed.text}`, proposal: true, model: out.usage?.model ?? null } };
+  const text = questionOf(out.output);
+  if (!text) return { ok: false, refusal: null };
+  return { ok: true, draft: { text: `${one.account.name ? `Hello ${one.account.name},` : 'Hello,'} ${text}`, proposal: true, model: out.usage?.model ?? null } };
 }
