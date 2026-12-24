@@ -4,6 +4,7 @@
  */
 import type { Env, User } from '../types';
 import { calendarDay } from './growKpis';
+import { channelMembers } from './growChannels';
 import { channelOwner, oneOf, Refused, str } from './growWriters';
 import { logCycleWriteStatement } from './cycleActivity';
 import { opportunityStates, opportunityWork } from './growOpportunityDelivery';
@@ -333,19 +334,20 @@ async function statesOf(env: Env, rows: Row[], access: Map<number, Access>, canW
   return new Map((await Promise.all([part(rows.filter(limited), true), part(rows.filter((r) => !limited(r)), canWrite)])).flat());
 }
 
-/** Sorted by next action date, open ones first, then those with no date, then lost. */
+/** Sorted by next action date, open ones first, then those with no date, then lost. `members` is who may own one, for a reader who can choose. */
 export async function opportunityList(env: Env, pid: number, user: User, canWrite: boolean, q: { offset?: string } = {}) {
   const offset = q.offset === undefined ? 0 : Number(q.offset);
   if (!Number.isSafeInteger(offset) || offset < 0) throw new Refused(400, 'offset is a whole number, 0 or more', 'offset');
-  const [page, total] = await Promise.all([
+  const [page, total, members] = await Promise.all([
     env.DB.prepare(`SELECT o.*, u.name AS owner_name FROM grow_opportunities o LEFT JOIN users u ON u.id = o.owner_user_id
       WHERE o.project_id = ? ORDER BY o.stage = 'lost', o.next_action_on IS NULL, o.next_action_on, o.id LIMIT ? OFFSET ?`).bind(pid, PAGE, offset).all<Row>(),
     env.DB.prepare('SELECT COUNT(*) AS n FROM grow_opportunities WHERE project_id = ?').bind(pid).first<{ n: number }>(),
+    canWrite ? channelMembers(env, pid) : null,
   ]);
   const rows = page.results ?? [];
   const items = await statesOf(env, rows, await accessToAll(env, user, rows.map((r) => r.id), canWrite), canWrite);
   const n = total?.n ?? 0;
-  return { items: rows.map((r) => items.get(r.id)!), total: n, next_offset: offset + rows.length < n && rows.length ? offset + rows.length : null, can_write: canWrite };
+  return { items: rows.map((r) => items.get(r.id)!), total: n, next_offset: offset + rows.length < n && rows.length ? offset + rows.length : null, can_write: canWrite, members: members?.map(({ user_id, name }) => ({ user_id, name })) ?? null };
 }
 
 export async function opportunityDetail(env: Env, pid: number, user: User, uid: string, canWrite: boolean) {

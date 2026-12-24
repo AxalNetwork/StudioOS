@@ -171,3 +171,9 @@ test('the founder of another venture is limited here like any member, and each p
   assert.equal((await f.grant(OTHER, [], OTHER)).body.code, 'cannot_grant');
   assert.deepEqual((await f.read(FOUNDER)).grants.map((g: any) => [g.user_id, g.functions]), [[ADVISOR, ['finance']], [OTHER, ['support']]]);
 });
+
+test('the list names who may own an opportunity only to people who can choose one, and never an email', async () => {
+  const f = await fixture(); f.db.exec("UPDATE users SET name = 'cleo@example.test' WHERE id = 2");
+  assert.deepEqual((await f.call(FOUNDER, 'GET', '?project=7')).body.members, [{ user_id: 3, name: 'Ada Advisor' }, { user_id: 1, name: 'Fay Founder' }, { user_id: 2, name: null }]);
+  const seen = (await f.call(ADVISOR, 'GET', '?project=7')).body; assert.equal(seen.can_write, false); assert.equal(seen.members, null);
+});
