@@ -211,6 +211,12 @@ class RecoveryIndependent(unittest.TestCase):
             recipient = subprocess.run(['age-keygen', '-y', str(identity)], check=True, capture_output=True, text=True).stdout.strip()
             _, bundle, _ = self.bundle(root); out = Outside(); i.copy_bundle(bundle, out, lambda data: i.age(data, recipient=recipient))
             self.assertEqual(i.restore_copy(out, RUN, root / 'back', lambda data: i.age(data, identity=identity), self.ledger())['restored'], 2)
+            # age writes no output file for empty content: an empty record is still restored, and never stands in for another.
+            blank = i.age(i.age(b'', recipient=recipient), identity=identity)
+            self.assertEqual(blank, b'')
+            key = next(k for k in out.data if '/objects/' in k); out.data[key] = i.age(b'', recipient=recipient)
+            with self.assertRaises(r.RestoreIncomplete):
+                i.restore_copy(out, RUN, root / 'swapped', lambda data: i.age(data, identity=identity), self.ledger())
 
     def test_newest_key_time_is_unknown_when_source_metadata_is_missing(self):
         source = d.SyntheticStore(); manifest = r.snapshot(source, registry())

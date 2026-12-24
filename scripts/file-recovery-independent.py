@@ -131,7 +131,9 @@ def age(data, recipient=None, identity=None):
                                 stderr=subprocess.PIPE, check=False, env={'PATH': os.environ.get('PATH', '/usr/bin:/bin')})
         if result.returncode:
             raise RuntimeError('File recovery encryption or decryption failed.')
-        return target.read_bytes()
+        # age opens its output on the first byte, so an empty file decrypts to success and no output file. The caller
+        # checks the size and the digest, so this stands only for an object recorded as empty.
+        return target.read_bytes() if target.exists() else b''
 
 
 def copy_bundle(bundle, writer, encrypt):
