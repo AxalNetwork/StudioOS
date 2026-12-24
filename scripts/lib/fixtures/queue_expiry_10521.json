@@ -1,0 +1,52 @@
+{
+  "schema": 1,
+  "window": {"start": "2026-12-16T12:00:00.000Z", "end": "2026-12-16T15:00:00.000Z"},
+  "observedAt": "2026-12-22T10:58:36.598Z",
+  "settings": {"entries": 4, "deadlineMinutes": 180, "source": "live when collected"},
+  "coverage": {"incompleteListings": [], "unreadJobs": 0, "unreadTimelines": 0},
+  "prRuns": [],
+  "prs": [
+    {"number": 10521, "mergedAt": "2026-12-17T06:46:16Z", "mergeCommit": "44628dcb89bab8d4228282d9fcf0e382e84749d1", "allEntries": [{"start": "2026-12-15T20:31:21Z", "end": "2026-12-16T15:25:35Z", "endEvent": "removed_from_merge_queue", "reason": null}, {"start": "2026-12-16T23:25:48Z", "end": "2026-12-17T06:46:16Z", "endEvent": "merged", "reason": null}]}
+  ],
+  "runs": [
+    {"id": 49795984717, "run_attempt": 1, "event": "merge_group", "path": ".github/workflows/ci.yml", "head_sha": "9f6c276b5b9bec1cd43a0db5b31fdb811231885b", "head_branch": "gh-readonly-queue/main/pr-10521-f77f7deb0d04395ca77c210e5ad3482671ad0d88", "status": "completed", "conclusion": "success", "created_at": "2026-12-16T12:24:54Z", "updated_at": "2026-12-16T15:28:04Z", "jobs": [
+      {"name": "ci / fast", "status": "completed", "conclusion": "success", "created_at": "2026-12-16T12:24:55Z", "started_at": "2026-12-16T13:40:41Z", "completed_at": "2026-12-16T13:41:11Z"},
+      {"name": "api ↔ worker drift", "status": "completed", "conclusion": "success", "created_at": "2026-12-16T12:24:55Z", "started_at": "2026-12-16T14:08:39Z", "completed_at": "2026-12-16T14:08:59Z"},
+      {"name": "frontend (build)", "status": "completed", "conclusion": "success", "created_at": "2026-12-16T12:24:55Z", "started_at": "2026-12-16T13:54:59Z", "completed_at": "2026-12-16T13:55:37Z"},
+      {"name": "worker (typecheck)", "status": "completed", "conclusion": "success", "created_at": "2026-12-16T12:24:55Z", "started_at": "2026-12-16T14:06:55Z", "completed_at": "2026-12-16T14:07:37Z"},
+      {"name": "suite (worker-3-of-6)", "status": "completed", "conclusion": "success", "created_at": "2026-12-16T12:24:55Z", "started_at": "2026-12-16T14:37:57Z", "completed_at": "2026-12-16T14:51:49Z"},
+      {"name": "suite (rest)", "status": "completed", "conclusion": "success", "created_at": "2026-12-16T12:24:55Z", "started_at": "2026-12-16T14:09:06Z", "completed_at": "2026-12-16T14:15:53Z"},
+      {"name": "suite (worker-1-of-6)", "status": "completed", "conclusion": "success", "created_at": "2026-12-16T12:24:55Z", "started_at": "2026-12-16T14:40:47Z", "completed_at": "2026-12-16T15:04:32Z"},
+      {"name": "suite (worker-5-of-6)", "status": "completed", "conclusion": "success", "created_at": "2026-12-16T12:24:55Z", "started_at": "2026-12-16T14:23:16Z", "completed_at": "2026-12-16T14:35:25Z"},
+      {"name": "suite (frontend-2-of-2)", "status": "completed", "conclusion": "success", "created_at": "2026-12-16T12:24:55Z", "started_at": "2026-12-16T14:14:28Z", "completed_at": "2026-12-16T14:28:11Z"},
+      {"name": "suite (worker-4-of-6)", "status": "completed", "conclusion": "success", "created_at": "2026-12-16T12:24:55Z", "started_at": "2026-12-16T14:51:51Z", "completed_at": "2026-12-16T15:09:12Z"},
+      {"name": "suite (frontend-1-of-2)", "status": "completed", "conclusion": "success", "created_at": "2026-12-16T12:24:55Z", "started_at": "2026-12-16T14:54:53Z", "completed_at": "2026-12-16T15:13:46Z"},
+      {"name": "suite (worker-2-of-6)", "status": "completed", "conclusion": "success", "created_at": "2026-12-16T12:24:55Z", "started_at": "2026-12-16T14:45:17Z", "completed_at": "2026-12-16T15:11:47Z"},
+      {"name": "suite (worker-6-of-6)", "status": "completed", "conclusion": "success", "created_at": "2026-12-16T12:24:55Z", "started_at": "2026-12-16T14:28:54Z", "completed_at": "2026-12-16T14:42:58Z"},
+      {"name": "editor visual regression and axe", "status": "completed", "conclusion": "skipped", "created_at": "2026-12-16T12:24:55Z", "started_at": null, "completed_at": "2026-12-16T12:24:55Z"},
+      {"name": "merge-queue run lookup", "status": "completed", "conclusion": "skipped", "created_at": "2026-12-16T12:24:55Z", "started_at": null, "completed_at": "2026-12-16T12:24:55Z"},
+      {"name": "capacity route", "status": "completed", "conclusion": "skipped", "created_at": "2026-12-16T12:24:55Z", "started_at": null, "completed_at": "2026-12-16T12:24:55Z"},
+      {"name": "editor visual regression and axe (part 2)", "status": "completed", "conclusion": "skipped", "created_at": "2026-12-16T12:24:55Z", "started_at": null, "completed_at": "2026-12-16T12:24:55Z"},
+      {"name": "open graph metadata", "status": "completed", "conclusion": "skipped", "created_at": "2026-12-16T12:24:55Z", "started_at": null, "completed_at": "2026-12-16T12:24:55Z"},
+      {"name": "capacity route submission", "status": "completed", "conclusion": "skipped", "created_at": "2026-12-16T12:24:55Z", "started_at": null, "completed_at": "2026-12-16T12:24:54Z"},
+      {"name": "suite plan", "status": "completed", "conclusion": "skipped", "created_at": "2026-12-16T12:24:55Z", "started_at": null, "completed_at": "2026-12-16T12:24:55Z"},
+      {"name": "dev backend (import smoke)", "status": "completed", "conclusion": "skipped", "created_at": "2026-12-16T12:24:55Z", "started_at": null, "completed_at": "2026-12-16T12:24:55Z"},
+      {"name": "capacity pilot submission", "status": "completed", "conclusion": "skipped", "created_at": "2026-12-16T12:24:55Z", "started_at": null, "completed_at": "2026-12-16T12:24:55Z"},
+      {"name": "test deps", "status": "completed", "conclusion": "success", "created_at": "2026-12-16T15:13:47Z", "started_at": "2026-12-16T15:21:15Z", "completed_at": "2026-12-16T15:21:53Z"},
+      {"name": "landing gate", "status": "completed", "conclusion": "success", "created_at": "2026-12-16T15:13:47Z", "started_at": "2026-12-16T15:26:53Z", "completed_at": "2026-12-16T15:26:57Z"},
+      {"name": "test:drift (full suite)", "status": "completed", "conclusion": "success", "created_at": "2026-12-16T15:13:47Z", "started_at": "2026-12-16T15:28:00Z", "completed_at": "2026-12-16T15:28:03Z"},
+      {"name": "CI failure digest (#5619)", "status": "completed", "conclusion": "skipped", "created_at": "2026-12-16T15:13:47Z", "started_at": null, "completed_at": "2026-12-16T15:13:47Z"},
+      {"name": "why CI failed (D5398)", "status": "completed", "conclusion": "skipped", "created_at": "2026-12-16T15:26:57Z", "started_at": null, "completed_at": "2026-12-16T15:26:57Z"},
+      {"name": "selection (shadow)", "status": "completed", "conclusion": "skipped", "created_at": "2026-12-16T15:26:58Z", "started_at": null, "completed_at": "2026-12-16T15:26:57Z"}
+    ]},
+    {"id": 49795984633, "run_attempt": 1, "event": "merge_group", "path": ".github/workflows/dependency-review.yml", "head_sha": "9f6c276b5b9bec1cd43a0db5b31fdb811231885b", "head_branch": "gh-readonly-queue/main/pr-10521-f77f7deb0d04395ca77c210e5ad3482671ad0d88", "status": "completed", "conclusion": "success", "created_at": "2026-12-16T12:24:54Z", "updated_at": "2026-12-16T13:40:20Z", "jobs": [
+      {"name": "Dependency Review", "status": "completed", "conclusion": "success", "created_at": "2026-12-16T12:24:54Z", "started_at": "2026-12-16T13:40:14Z", "completed_at": "2026-12-16T13:40:19Z"}
+    ]},
+    {"id": 49795984592, "run_attempt": 1, "event": "merge_group", "path": ".github/workflows/gitleaks.yml", "head_sha": "9f6c276b5b9bec1cd43a0db5b31fdb811231885b", "head_branch": "gh-readonly-queue/main/pr-10521-f77f7deb0d04395ca77c210e5ad3482671ad0d88", "status": "completed", "conclusion": "success", "created_at": "2026-12-16T12:24:54Z", "updated_at": "2026-12-16T13:39:25Z", "jobs": [
+      {"name": "scan", "status": "completed", "conclusion": "success", "created_at": "2026-12-16T12:24:54Z", "started_at": "2026-12-16T13:38:22Z", "completed_at": "2026-12-16T13:39:25Z"}
+    ]},
+    {"id": 49795984687, "run_attempt": 1, "event": "merge_group", "path": ".github/workflows/migration-immutability.yml", "head_sha": "9f6c276b5b9bec1cd43a0db5b31fdb811231885b", "head_branch": "gh-readonly-queue/main/pr-10521-f77f7deb0d04395ca77c210e5ad3482671ad0d88", "status": "completed", "conclusion": "success", "created_at": "2026-12-16T12:24:54Z", "updated_at": "2026-12-16T13:40:13Z", "jobs": [
+      {"name": "applied migrations unchanged", "status": "completed", "conclusion": "success", "created_at": "2026-12-16T12:24:55Z", "started_at": "2026-12-16T13:39:48Z", "completed_at": "2026-12-16T13:40:13Z"}
+    ]}
+  ]
+}
