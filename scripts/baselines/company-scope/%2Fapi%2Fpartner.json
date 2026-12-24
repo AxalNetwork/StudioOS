@@ -50,6 +50,9 @@
   "POST /api/partner/pipeline/proposals/:quoteId/versions": {
     "kind": "target"
   },
+  "POST /api/partner/service-comparisons/:uid/sales": {
+    "kind": "target"
+  },
   "PUT /api/partner/pipeline/leads/:needId/draft": {
     "kind": "target"
   },
