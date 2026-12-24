@@ -6,6 +6,7 @@ import type { Env, User } from '../types';
 import { calendarDay } from './growKpis';
 import { channelOwner, oneOf, Refused, str } from './growWriters';
 import { logCycleWriteStatement } from './cycleActivity';
+import { opportunityStates, opportunityWork } from './growOpportunityDelivery';
 
 type Body = Record<string, unknown>;
 export const STAGES = ['lead', 'qualified', 'paid_pilot', 'customer', 'lost'] as const;
@@ -309,7 +310,8 @@ export async function opportunityList(env: Env, pid: number, canWrite: boolean, 
       WHERE o.project_id = ? ORDER BY o.stage = 'lost', o.next_action_on IS NULL, o.next_action_on, o.id LIMIT ? OFFSET ?`).bind(pid, PAGE, offset).all<Row>(),
     env.DB.prepare('SELECT COUNT(*) AS n FROM grow_opportunities WHERE project_id = ?').bind(pid).first<{ n: number }>(),
   ]);
-  const items = (rows.results ?? []).map((r) => view(r, canWrite));
+  const states = await opportunityStates(env, (rows.results ?? []).map((r) => r.id), canWrite);
+  const items = (rows.results ?? []).map((r) => ({ ...view(r, canWrite), ...states.get(r.id)! }));
   const n = total?.n ?? 0;
   return { items, total: n, next_offset: offset + items.length < n && items.length ? offset + items.length : null, can_write: canWrite };
 }
@@ -318,5 +320,6 @@ export async function opportunityDetail(env: Env, pid: number, uid: string, canW
   const row = await owned(env, pid, uid);
   const events = (await env.DB.prepare(`SELECT e.revision, e.kind, e.changes_json, e.at, u.name AS by_name FROM grow_opportunity_events e LEFT JOIN users u ON u.id = e.by_user_id
     WHERE e.opportunity_id = ? ORDER BY e.revision DESC LIMIT 100`).bind(row.id).all<{ revision: number; kind: string; changes_json: string; at: string; by_name: string | null }>()).results ?? [];
-  return { opportunity: view(row, canWrite), history: events.map((e) => ({ revision: e.revision, kind: e.kind, changes: JSON.parse(e.changes_json), at: e.at, by: safeName(e.by_name) })), can_write: canWrite };
+  const [states, work] = await Promise.all([opportunityStates(env, [row.id], canWrite), opportunityWork(env, row.id, canWrite)]);
+  return { opportunity: { ...view(row, canWrite), ...states.get(row.id)! }, ...work, history: events.map((e) => ({ revision: e.revision, kind: e.kind, changes: JSON.parse(e.changes_json), at: e.at, by: safeName(e.by_name) })), can_write: canWrite };
 }

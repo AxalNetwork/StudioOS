@@ -1,4 +1,4 @@
-/** D10640 (#10640) — a venture's customer opportunities at /api/grow/opportunities: list, detail, add, change and a repeat-safe import. Nothing sends. */
+/** D10640 (#10640) — a venture's customer opportunities at /api/grow/opportunities: list, detail, add, change, a repeat-safe import, proposal versions and deliverables. Nothing sends. */
 import { Hono, type Context } from 'hono';
 import type { Env, User } from '../types';
 import type { RouteMount } from '../util/routeRegistry';
@@ -7,6 +7,7 @@ import { readJsonObject } from '../util/jsonBody';
 import { canAccessProject } from '../services/projectAccess';
 import { Refused } from '../services/growWriters';
 import { addOpportunity, importOpportunities, opportunityDetail, opportunityList, updateOpportunity } from '../services/growOpportunities';
+import { addDeliverable, addProposal, decideProposal, recordDelivery } from '../services/growOpportunityDelivery';
 
 type C = Context<{ Bindings: Env }>;
 const router = new Hono<{ Bindings: Env }>();
@@ -43,6 +44,10 @@ router.post('/', handle(true, (c, u, v, b) => addOpportunity(c.env, v.pid, u, b)
 router.post('/import', handle(true, (c, u, v, b) => importOpportunities(c.env, v.pid, u, b)));
 router.get('/:uid', handle(false, (c, _u, v) => opportunityDetail(c.env, v.pid, c.req.param('uid') ?? '', v.canWrite)));
 router.patch('/:uid', handle(true, (c, u, v, b) => updateOpportunity(c.env, v.pid, u, c.req.param('uid') ?? '', b)));
+router.post('/:uid/proposals', handle(true, (c, u, v, b) => addProposal(c.env, v.pid, u, c.req.param('uid') ?? '', b), true));
+router.patch('/:uid/proposals/:proposal', handle(true, (c, u, v, b) => decideProposal(c.env, v.pid, u, c.req.param('uid') ?? '', c.req.param('proposal') ?? '', b)));
+router.post('/:uid/deliverables', handle(true, (c, u, v, b) => addDeliverable(c.env, v.pid, u, c.req.param('uid') ?? '', b), true));
+router.post('/:uid/deliverables/:deliverable/events', handle(true, (c, u, v, b) => recordDelivery(c.env, v.pid, u, c.req.param('uid') ?? '', c.req.param('deliverable') ?? '', b), true));
 
 export const mount: RouteMount = { path: '/api/grow/opportunities', router: router };
 export default router;
