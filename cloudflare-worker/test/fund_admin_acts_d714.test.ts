@@ -109,8 +109,8 @@ INSERT INTO projects (id, name, sector) VALUES (1, 'Project', 'ai');
 INSERT INTO fund_distributions (id, fund_id, lp_id, amount_cents, distribution_type, source_liquidity_event_id, status)
   VALUES (700, 1, 100, 5000, 'exit_proceeds', 70, 'pending');
 -- D10900: line 700's event, recorded as the job records it. Without it the fund's history is unknown and refused.
-INSERT INTO fund_carry_events (fund_id, sequence, liquidity_event_id, proceeds_cents, carry_rate, contributed_cents, carry_withheld_cents, carry_clawed_back_cents, hurdle_status)
-  VALUES (1, 1, 70, 5000, 0.2, 20000, 0, 0, 'not_confirmed');
+INSERT INTO fund_carry_events (fund_id, sequence, liquidity_event_id, source, proceeds_cents, rounding_cents, carry_rate, contributed_cents, carry_withheld_cents, carry_clawed_back_cents, hurdle_status)
+  VALUES (1, 1, 70, 'executed', 5000, 0, 0.2, 20000, 0, 0, 'not_confirmed');
 INSERT INTO fund_carry_entries (fund_id, sequence, lp_id, contributed_cents, line_cents, capital_returned_cents, profit_cents, carry_cents, clawback_cents)
   VALUES (1, 1, 100, 10000, 5000, 5000, 0, 0, 0), (1, 1, 101, 10000, 0, 0, 0, 0, 0);
 `;

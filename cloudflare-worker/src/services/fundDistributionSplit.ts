@@ -17,6 +17,9 @@
  *     less carry than was withheld, the excess is recorded as clawed back, in
  *     proportion to the carry recognised against each LP. It is a record of
  *     what is owed: no row here pays it;
+ *   · an event executed before the records existed may have withheld more or
+ *     less than the rule. The difference is settled here, by the clawback or
+ *     by withholding more, never past an event's own profit;
  *   · no hurdle is applied, and the split says so. The fund terms are not
  *     confirmed (D10399 §4.1);
  *   · what is left is split by commitment, and a line that comes to zero is
@@ -167,7 +170,9 @@ export function splitDistribution(
   const capitalMoved = returnedToDate - returnedBefore;
   const basisReturnCents = Math.min(grossCents, capitalMoved);
   const profitCents = grossCents - basisReturnCents;
-  const carryCents = Math.max(0, carrySupported - netCarryBefore);
+  // The profit bound only bites after a rebuilt event that withheld too little:
+  // the shortfall never comes out of returned capital, and waits for later profit.
+  const carryCents = Math.min(profitCents, Math.max(0, carrySupported - netCarryBefore));
   const clawbackCents = Math.max(0, netCarryBefore - carrySupported);
   const distributableCents = grossCents - carryCents;
 
@@ -233,7 +238,11 @@ function carryEntries(e: {
   const capital = by(e.basis, (id) => line.get(id) ?? 0);
   const carry = apportion(e.carry, ids, e.weights);
   const clawback = by(e.clawback, (id) => before.get(id)?.carry_cents ?? 0);
-  const reclassified = by(e.capitalMoved - e.basis - e.clawback, (id) => before.get(id)?.profit_cents ?? 0);
+  // A clawback restores capital first. What is left is profit the LP was owed,
+  // which only a rebuilt event that withheld too much can leave.
+  const toCapital = Math.min(e.clawback, e.capitalMoved - e.basis);
+  const clawedProfit = by(e.clawback - toCapital, (id) => clawback.get(id) ?? 0);
+  const reclassified = by(e.capitalMoved - e.basis - toCapital, (id) => before.get(id)?.profit_cents ?? 0);
   return e.rows.map((lp) => {
     const id = Number(lp.id);
     const at = (m: Map<number, number>) => m.get(id) ?? 0;
@@ -241,8 +250,8 @@ function carryEntries(e: {
       lp_id: id,
       contributed_cents: contributedCents(lp),
       line_cents: at(line),
-      capital_returned_cents: at(capital) + at(reclassified) + at(clawback),
-      profit_cents: at(line) - at(capital) - at(reclassified),
+      capital_returned_cents: at(capital) + at(reclassified) + at(clawback) - at(clawedProfit),
+      profit_cents: at(line) - at(capital) - at(reclassified) + at(clawedProfit),
       carry_cents: at(carry) - at(clawback),
       clawback_cents: at(clawback),
     };
@@ -251,6 +260,8 @@ function carryEntries(e: {
 
 export type CarryRefusal = { code: string; message: string };
 
+export const INVESTOR_MISSING: CarryRefusal = { code: 'recorded_investor_missing', message: 'An investor in the fund’s earlier distributions is no longer committed or active. How their record is settled has not been decided, so nothing was recorded.' };
+
 /**
  * D10900: what the running records cannot answer is refused, never assumed.
  * Each of these needs a decision about money already distributed.
@@ -258,11 +269,17 @@ export type CarryRefusal = { code: string; message: string };
 export function carryRecordRefusal(
   prior: FundCarryRecords, carriedInterest: number | null | undefined, lps: readonly DistributionLp[],
 ): CarryRefusal | null {
+  // Checked here, not by the split: its profit bound would turn a rate above
+  // 100% into all of the profit, and a negative one into a clawback.
+  const rate = carriedInterest ?? DEFAULT_CARRY_RATE;
+  if (!(rate >= 0 && rate <= 1)) {
+    return { code: 'carry_rate_invalid', message: 'The fund’s carry rate is not between 0% and 100%, so the carry withheld cannot be worked out. Nothing was recorded.' };
+  }
   if (lps.some((lp) => !Number.isSafeInteger(contributedCents(lp)) || contributedCents(lp) < 0)) {
     return { code: 'contributed_capital_invalid', message: 'An investor’s contributed capital is not a valid amount, so the split cannot be worked out. Nothing was recorded.' };
   }
   if (prior.sequence === 0) return null;
-  if (prior.carry_rate !== (carriedInterest ?? DEFAULT_CARRY_RATE)) {
+  if (prior.carry_rate !== rate) {
     return { code: 'carry_rate_changed', message: 'The fund’s carry rate changed after its earlier distributions. How the new rate applies to them has not been decided, so nothing was recorded.' };
   }
   const now = new Map(lps.map((lp) => [Number(lp.id), contributedCents(lp)]));
@@ -270,7 +287,7 @@ export function carryRecordRefusal(
     const contributed = now.get(lp.lp_id);
     if (contributed === undefined) {
       if (lp.contributed_cents || lp.capital_returned_cents || lp.profit_cents || lp.carry_cents) {
-        return { code: 'recorded_investor_missing', message: 'An investor in the fund’s earlier distributions is no longer committed or active. How their record is settled has not been decided, so nothing was recorded.' };
+        return INVESTOR_MISSING;
       }
     } else if (contributed < lp.contributed_cents) {
       return { code: 'contributed_capital_decreased', message: 'An investor’s contributed capital is lower than at the last distribution. How that changes the capital already returned has not been decided, so nothing was recorded.' };
@@ -291,7 +308,7 @@ function floorDiv(a: bigint, b: bigint): bigint {
  * id. No amount depends on the order of the ids, and the shares total `cents`
  * exactly. Without a positive total weight there is nothing to share by.
  */
-function apportion(cents: number, ids: readonly number[], weights: readonly bigint[]): Map<number, number> {
+export function apportion(cents: number, ids: readonly number[], weights: readonly bigint[]): Map<number, number> {
   const totalWeight = weights.reduce((s, w) => s + w, 0n);
   if (totalWeight <= 0n || !Number.isSafeInteger(cents)) return new Map();
   const whole = BigInt(cents);

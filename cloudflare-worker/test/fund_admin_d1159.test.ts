@@ -35,7 +35,7 @@ function fixture() {
   const db = freshDb();
   for (const table of ['legal_templates', 'fund_distributions', 'portfolio_positions', 'queue_jobs', 'lp_applications', 'esign_envelopes', 'esign_recipients'])
     db.exec(stripForeignKeys(tableFromBaseline(baseline, table)));
-  for (const migration of ['264_admin_notices.sql', '417_fund_position_valuations.sql', '476_fund_report_drafts.sql', '478_fund_notices_booklets.sql', '485_fund_booklet_envelopes.sql', '202612232310_10900_fund_carry_records.sql'])
+  for (const migration of ['264_admin_notices.sql', '417_fund_position_valuations.sql', '476_fund_report_drafts.sql', '478_fund_notices_booklets.sql', '485_fund_booklet_envelopes.sql', '202612041901_9757_fund_distribution_executions.sql', '202612232310_10900_fund_carry_records.sql'])
     db.exec(read(`../sql/migrations/${migration}`));
   db.exec(`INSERT INTO users (id, role, name, email, is_active, investor_tier, investor_subscription_status) VALUES (990, 'investor', 'Free investor', 'free@example.test', 1, 'free', 'active');
     UPDATE users SET is_active = 1;
@@ -68,7 +68,8 @@ test('D1159: preview names each LP, preserves arithmetic and reconciles line tot
   const expected = splitDistribution(100002, 0.2, [
     { id: 10, commitment_amount: 333, invested_amount: 100 }, { id: 11, commitment_amount: 333, invested_amount: 100 }, { id: 12, commitment_amount: 334, invested_amount: 100 },
   ]);
-  const { lines, ok, fund_id, ...arithmetic } = result.body;
+  const { lines, ok, fund_id, rebuilt_events, ...arithmetic } = result.body;
+  assert.deepEqual(rebuilt_events, []);
   assert.deepEqual(arithmetic, (({ lines: _lines, ...rest }) => rest)(expected));
   assert.equal(lines.reduce((sum: number, r: any) => sum + r.amount_cents, 0) + result.body.unallocated_cents, result.body.distributable_cents);
   assert.equal(db.prepare('SELECT COUNT(*) AS n FROM fund_distributions').get()?.n, 0);

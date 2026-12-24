@@ -8,14 +8,20 @@
 -- both commit. The second fails, reads again and takes the next place.
 -- (fund_id, liquidity_event_id) is UNIQUE: one event is counted once.
 --
--- Nothing is backfilled. Distributions executed before this file have no rows
--- here, and the split refuses that fund until the owner decides how they count.
+-- This file backfills nothing. A distribution executed before it is rebuilt
+-- from its own lines and execution receipt, in the batch that writes the
+-- fund's next event (source 'rebuilt'); its lines are never changed.
 CREATE TABLE IF NOT EXISTS fund_carry_events (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   fund_id INTEGER NOT NULL,
   sequence INTEGER NOT NULL CHECK (sequence > 0),
   liquidity_event_id INTEGER NOT NULL,
+  source TEXT NOT NULL CHECK (source IN ('executed', 'rebuilt')),
   proceeds_cents INTEGER NOT NULL CHECK (proceeds_cents > 0),
+  -- Proceeds less the lines and the carry withheld: 0, except the odd cents a
+  -- rebuilt event's own rounding left over (positive) or overpaid (negative).
+  rounding_cents INTEGER NOT NULL,
+  -- For a rebuilt event, the rate and capital as they stood at the rebuild.
   carry_rate REAL NOT NULL,
   contributed_cents INTEGER NOT NULL,
   carry_withheld_cents INTEGER NOT NULL CHECK (carry_withheld_cents >= 0),

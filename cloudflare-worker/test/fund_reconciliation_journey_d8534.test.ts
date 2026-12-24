@@ -108,6 +108,7 @@ const SCHEMA = [
   stripForeignKeys(read('../sql/migrations/264_admin_notices.sql')),
   read('../sql/migrations/312_fund_call_ledger.sql'),
   read('../sql/migrations/202612151158_10429_approval_decision_events.sql'), // D10429: the LP review writes its decision event
+  read('../sql/migrations/202612041901_9757_fund_distribution_executions.sql'),
   read('../sql/migrations/202612232310_10900_fund_carry_records.sql'),
   read('../sql/migrations/418_fund_ledger.sql'),
   read('../sql/migrations/202612052238_9812_fund_ledger_retired_account.sql'),

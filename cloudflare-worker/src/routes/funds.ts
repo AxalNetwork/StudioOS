@@ -1821,11 +1821,13 @@ funds.post('/:id/distributions/preview', async (c) => {
   }
   // D10900: the split continues from the fund's running records. When they
   // cannot answer, the preview says why instead of showing a figure.
-  const { lps, records, refusal } = await fundPosition(c.env, fundId, gp.fund?.carried_interest);
+  const { lps, records, rebuilt, refusal } = await fundPosition(c.env, fundId, gp.fund?.carried_interest);
   if (refusal) return refuse(c, 409, refusal);
   const split = splitDistribution(proceeds, gp.fund?.carried_interest, lps, records);
   await auditFundAct(c.env, gp.user, 'distribution.preview', { fund_id: fundId, proceeds_cents: proceeds });
   return c.json({ ok: true, fund_id: fundId, ...split,
+    // Earlier events this split continues from that Execute would record, rebuilt from their lines.
+    rebuilt_events: rebuilt.map(({ entries: _entries, ...event }) => event),
     lines: split.lines.map((line) => ({ ...line, lp_name: lps.find((lp) => Number(lp.id) === line.lp_id)?.lp_name ?? null })),
   });
 });
