@@ -25,11 +25,11 @@ export const NEWER = cohort('2026-12-07', 8, {
 });
 export const accepted = (over = {}) => ({
   available: true,
-  snapshot: { id: 'AW1-2026-12-15', cutoff_utc: '2026-12-15T00:00:00.000Z', rules_version: 1, stale: false, latest: { id: 'AW1-2026-12-15', cutoff: '2026-12-15' } },
+  snapshot: { id: 'AW1-2026-12-15', cutoff_utc: '2026-12-15T00:00:00.000Z', rules_version: 1, stored_at: null, stale: false, latest: { id: 'AW1-2026-12-15', cutoff: '2026-12-15' }, latest_stored: { id: 'AW1-2026-12-14', cutoff: '2026-12-14' } },
   cohorts: [NEWER, OLDER].map(({ id, population, accounts }) => ({ id, population, accounts })),
   compared: [NEWER, OLDER],
-  revisions: [{ recorded_on: '2026-12-10', cohort: OLDER.id, measure: 'First acceptance', snapshot: 'AW1-2026-12-10', was: { value: 5, of: 8 }, now: { value: 4, of: 8 }, why: 'A reviewer\'s accept was reopened after this snapshot.' }],
-  follow_up_window: { recorded: false, reason: FOLLOW_UP },
+  revisions: [{ recorded_on: '2026-12-10', cohort: OLDER.id, measure: 'First acceptance', snapshot: 'AW1-2026-12-07', cutoff: '2026-12-07', was: { value: 5, of: 8 }, now: { value: 4, of: 8 }, why: 'A verdict was reopened after this snapshot.' }],
+  follow_up_window: { days: [14, 42] },
   purchases: { recorded: false, population: 'institutional', reason: 'No record holds what an institutional buyer was offered and decided.' },
   limits: ['This deployment\'s own database only.'],
   ...over,

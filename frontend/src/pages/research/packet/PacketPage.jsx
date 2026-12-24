@@ -15,7 +15,7 @@ import { usePhoneWidth } from '../../../ui/phone/usePhoneWidth.js';
 import { CARD, FOCUS, H2, MUTED, NOTICE, PRIMARY, SECONDARY, TAG, TAGS } from '../study/StudyParts.jsx';
 import DecisionSheet from './DecisionSheet.jsx';
 import { BODY, DecisionLines, EYEBROW, Evidence, H1, Loading, NAME, OtherItems, Receipt, RecipientSummary, Stages } from './PacketParts.jsx';
-import { CHANGE_WORDS, KIND_WORDS, changedWords, day, decisionLine, itemName, lockOf, packetView, receiptCode, reviewHref, stamp, workWords } from './packetRead.js';
+import { CHANGE_WORDS, KIND_WORDS, changedWords, day, decisionLine, itemName, lockOf, packetView, receiptCode, reviewHref, stamp, timeOf, workWords } from './packetRead.js';
 
 const LIST = '/research/reviews';
 const DANGER = 'flex flex-col items-start gap-2 rounded-lg border border-red-300 bg-red-50 px-3 py-2.5 text-[12.5px] text-red-900 dark:border-red-800 dark:bg-red-950 dark:text-red-100';
@@ -119,6 +119,7 @@ function Reviewer({ packet, headRef, onReload, onError, put }) {
   const phone = usePhoneWidth();
   const v = packet.version;
   const [met, setMet] = useState(() => new Set());
+  const [minutes, setMinutes] = useState('');
   const [sheet, setSheet] = useState(null);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState(null);
@@ -143,7 +144,7 @@ function Reviewer({ packet, headRef, onReload, onError, put }) {
   const send = async (words) => {
     if (sending.current) return;
     // The same words keep their request id until they are answered; other words are another request.
-    const body = { version: v.version, rubric_met: [...met].sort((a, b) => a - b), ...words };
+    const body = { version: v.version, rubric_met: [...met].sort((a, b) => a - b), ...timeOf(minutes), ...words };
     const text = JSON.stringify(body);
     if (pending.current?.text !== text) pending.current = { text, body: { ...body, request_id: REQUEST() } };
     sending.current = true; setBusy(true); setProblem(null);
@@ -209,6 +210,11 @@ function Reviewer({ packet, headRef, onReload, onError, put }) {
             ))}
             <span className={MUTED}>Mark each criterion the version meets. What you leave unmarked is recorded as not met.</span>
           </fieldset>
+          <label className={`flex flex-col gap-1 ${NAME}`}>Your review time, in minutes (optional)
+            <input type="text" inputMode="numeric" autoComplete="off" value={minutes} disabled={locked || busy} aria-describedby="packet-minutes-h" onChange={(e) => setMinutes(e.target.value)} data-testid="packet-minutes"
+              className="min-h-[44px] max-w-[140px] rounded-md border border-axal-hairline bg-white px-2.5 text-[13px] font-normal text-axal-ink dark:border-gray-700 dark:bg-gray-950 dark:text-gray-100" />
+            <span id="packet-minutes-h" className={`font-normal ${MUTED}`}>Axal VC counts it in a median of review time. The producer does not see it. Left blank, it counts as not recorded, never as zero.</span>
+          </label>
           <div className="flex flex-col gap-2">
             <button type="button" className={`${PRIMARY} aria-disabled:cursor-not-allowed aria-disabled:opacity-50`} aria-disabled={lock || busy ? 'true' : undefined} aria-describedby={why}
               onClick={() => { if (!lock && !busy) { setSheet(null); send({ kind: 'accept' }); } }} data-testid="packet-accept">{busy && !sheet ? 'Sending…' : `Accept version ${v.version}`}</button>

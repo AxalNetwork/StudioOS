@@ -84,15 +84,15 @@ export function ExclusionsPanel({ read, place }) {
       <Card data-testid="aw-revisions">
         <H2 id="revisions">Revisions since earlier snapshots</H2>
         {read.revisions.length === 0
-          ? <p className="mt-2 text-[12.5px]"><span aria-hidden="true">∅ </span>None yet. No verdict these cohorts were counted on was reopened later.</p>
+          ? <p className="mt-2 text-[12.5px]"><span aria-hidden="true">∅ </span>None yet. No figure of these cohorts has moved since a stored snapshot.</p>
           : (
-            <Table caption={`Corrections recorded against snapshots earlier than ${read.snapshot.id}`} head={['Recorded on', 'Measure', 'Earlier snapshot', 'Was', 'Now', 'Why']} rows={read.revisions.map((r) => [
+            <Table caption={`Corrections recorded against stored snapshots up to ${read.snapshot.id}`} head={['Recorded on', 'Measure', 'Earlier snapshot', 'Was', 'Now', 'Why']} rows={read.revisions.map((r) => [
               utcDay(r.recorded_on), `${r.measure}, ${cohortLabel({ id: r.cohort })}`,
-              <Link key="s" to={hrefOf({ ...place, panel: null, cutoff: r.recorded_on, cohorts: [r.cohort] })} className="inline-flex min-h-[44px] items-center font-mono text-axal-violet-deep hover:underline dark:text-violet-300 lg:min-h-0">{r.snapshot}</Link>,
+              <Link key="s" to={hrefOf({ ...place, panel: null, cutoff: r.cutoff, cohorts: [r.cohort] })} className="inline-flex min-h-[44px] items-center font-mono text-axal-violet-deep hover:underline dark:text-violet-300 lg:min-h-0">{r.snapshot}</Link>,
               <Num key="w">{figure(r.was)}</Num>, <Num key="n">{figure(r.now)}</Num>, r.why,
             ])} />
           )}
-        <Note>Earlier snapshots are kept as they were. A correction is listed against the snapshot it changes; it never rewrites it. Nothing here can be edited: corrections come from the dated verdicts.</Note>
+        <Note>Earlier snapshots are kept as they were. A correction is listed against the snapshot it changes; it never rewrites it. Nothing here can be edited: the stored snapshots are checked once a day against the dated verdicts, answers and accounts.</Note>
       </Card>
     </>
   );

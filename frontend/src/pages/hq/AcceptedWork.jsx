@@ -77,7 +77,7 @@ function ReviewQueue({ read, caption }) {
         ['Reviews with rework', ...cs.map((c) => <Num key={c.id}>{c.review.reviews ? `${c.review.rework} of ${c.review.reviews}` : <><span aria-hidden="true">∅ </span>None yet</>}</Num>)],
         ['Machine time, median', ...cs.map((c) => <Num key={c.id}>{minutes(c.review.median_machine_min, c.review.machine_reason)}</Num>)],
       ]} />
-      {missing > 0 && <Note>{count(missing, 'review')} {missing === 1 ? 'has' : 'have'} no minutes recorded, so no median counts {missing === 1 ? 'it' : 'them'} as zero. {cs[0].review.human_reason}</Note>}
+      {missing > 0 && <Note>{count(missing, 'review')} {missing === 1 ? 'has' : 'have'} no minutes recorded, and no median counts {missing === 1 ? 'it' : 'them'} as zero. {cs[0].review.human_reason}</Note>}
       <Note>{cs[0].review.machine_reason}</Note>
     </Card>
   );
@@ -160,7 +160,7 @@ function SnapshotCard({ read, place }) {
   return (
     <Card data-testid="aw-snapshot">
       <dl className="flex flex-wrap items-baseline gap-x-6 gap-y-1.5 text-[12.5px]">
-        {[['Cutoff', `${utcDay(s.cutoff_utc)} 00:00 UTC`], ['Snapshot', s.id], ['Follow-up window', <Unrecorded key="f" reason={read.follow_up_window.reason} />]].map(([dt, dd]) => (
+        {[['Cutoff', `${utcDay(s.cutoff_utc)} 00:00 UTC`], ['Snapshot', s.id], ['Follow-up window', `Days ${read.follow_up_window.days[0]} to ${read.follow_up_window.days[1]}`]].map(([dt, dd]) => (
           <div key={dt} className="flex items-baseline gap-2">
             <dt className="text-[11px] font-bold uppercase tracking-[.06em] text-axal-muted dark:text-gray-400">{dt}</dt>
             <dd className="font-mono font-bold">{dd}</dd>
@@ -169,6 +169,11 @@ function SnapshotCard({ read, place }) {
       </dl>
       <p className="mt-1.5 text-[11.5px] text-axal-muted dark:text-gray-400">
         Windows are half-open UTC days from each account&rsquo;s first request: days 0 to 7 includes day 0 and stops before day 7. A resubmitted packet counts once.
+      </p>
+      <p className="mt-1.5 text-[11.5px] text-axal-muted dark:text-gray-400" data-testid="aw-stored">
+        {s.stored_at
+          ? `Stored on ${utcDay(s.stored_at)}. These counts do not change; what changed later is under Revisions.`
+          : <>Counted now and not stored: each Monday&rsquo;s counts are.{s.latest_stored && s.latest_stored.cutoff !== place.cutoff ? <> <Link to={hrefOf({ ...place, cutoff: s.latest_stored.cutoff, cohorts: [] })} className={MORE}>Open {s.latest_stored.id}, the latest stored</Link></> : null}</>}
       </p>
       {s.stale && (
         <p className="mt-2 flex flex-wrap items-center gap-2 text-[12.5px]" data-testid="aw-stale">
@@ -263,7 +268,7 @@ export default function AcceptedWork() {
       note="This rail reads back what the page loaded: counts by cohort week. It reads no account and changes nothing."
       coverage={acceptedCoverage(read)}
       coverageNote={acceptedCoverage(read).length ? undefined : ready ? 'There is no count to read back yet; the page says why.' : state.kind === 'loading' ? 'Reading the snapshot…' : 'The snapshot could not be read, so there is nothing to read back.'}
-      unavailable={read ? [['Purchase decisions', read.purchases.reason], ['Follow-up answers', read.follow_up_window.reason]] : []}
+      unavailable={read ? [['Purchase decisions', read.purchases.reason], ...read.compared.filter((c) => !c.continuation.recorded).slice(0, 1).map((c) => ['Follow-up answers', c.continuation.reason])] : []}
       data-testid="hq-accepted-work-rail"
     />
   );

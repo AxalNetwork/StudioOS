@@ -389,15 +389,19 @@ function readDecision(c: Ctx, body: Record<string, unknown> | null, rubricSize: 
   if (typeof body.request_id !== 'string' || !REQUEST_RE.test(body.request_id)) return bad(c, 'request_id_required', 'Send this decision’s own request id.');
   const met = body.rubric_met ?? [];
   if (!Array.isArray(met) || met.some((n) => !Number.isSafeInteger(n) || n < 0)) return bad(c, 'rubric_met_invalid', 'Send the criteria that are met by their position.');
+  // The reviewer's own time, for HQ's median only (D10615). Blank stays null: it is never read as zero.
+  const review_minutes = body.review_minutes ?? null;
+  if (review_minutes !== null && !(Number.isSafeInteger(review_minutes) && Number(review_minutes) >= 0 && Number(review_minutes) <= L.minutes)) return bad(c, 'review_minutes_invalid', 'Write your review time as whole minutes, or leave it blank.');
+  const time = { review_minutes: review_minutes as number | null };
   const kind = body.kind as DecisionKind;
   const rubric_met = [...new Set(met as number[])].filter((n) => n < rubricSize).sort((a, b) => a - b);
-  if (kind === 'accept') return { kind, version: body.version, rubric_met, item_key: null, reason: null, next_owner_user_id: null, request_id: body.request_id };
+  if (kind === 'accept') return { kind, version: body.version, rubric_met, item_key: null, reason: null, next_owner_user_id: null, request_id: body.request_id, ...time };
   if (kind === 'return' && (typeof body.item_key !== 'string' || !KEY_RE.test(body.item_key))) return bad(c, 'item_required', 'Choose the item you are returning.');
   const reason = text(body.reason, L.reason);
   if (reason === undefined) return bad(c, 'reason_too_long', `Keep the reason under ${L.reason.toLocaleString('en-US')} characters.`);
   if (!reason) return bad(c, 'reason_required', 'Write the reason.');
   if (!personId(body.next_owner_user_id)) return bad(c, 'next_owner_required', 'Choose who acts next.');
-  return { kind, version: body.version, rubric_met, item_key: kind === 'return' ? body.item_key as string : null, reason, next_owner_user_id: body.next_owner_user_id, request_id: body.request_id };
+  return { kind, version: body.version, rubric_met, item_key: kind === 'return' ? body.item_key as string : null, reason, next_owner_user_id: body.next_owner_user_id, request_id: body.request_id, ...time };
 }
 
 named.post('/:packet/decision', async (c) => {

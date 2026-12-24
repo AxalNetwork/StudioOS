@@ -35,7 +35,7 @@ test('minutes, follow-up and purchases nobody recorded say so, with the reason, 
   const t = text(ready());
   assert.match(t, /Median human review Not recorded Not recorded/);
   assert.match(t, /Machine time, median Not recorded Not recorded/);
-  assert.match(t, /14 reviews have no minutes recorded/);
+  assert.match(t, /14 reviews have no minutes recorded, and no median counts them as zero/);
   assert.match(t, /Yes Not recorded Not recorded No Not recorded Not recorded Unknown Not recorded Not recorded Rate Not recorded Not recorded/);
   assert.match(t, /Purchase decisions Institutional buyers only: .* Not recorded · No record holds what an institutional buyer/);
   assert.match(t, /Reviews with rework 2 of 7 2 of 7/);
@@ -55,8 +55,8 @@ test('exclusions, maturity and revisions: reasons and counts, each against its s
   assert.match(t, /Request to verdict, 7 days 6 of 9 requests 7 of 7 requests/);
   assert.match(t, /Withdrew before a first request No record names one\. Not recorded Not recorded/);
   assert.match(t, /Excluded in all 1 1/);
-  assert.match(t, /10 Dec 2026 First acceptance, Week of 23 Nov 2026 AW1-2026-12-10 5 of 8 4 of 8 A reviewer's accept was reopened/);
-  assert.match(text(ready({ revisions: [] }), 'panel=exclusions'), /None yet\. No verdict these cohorts were counted on was reopened later/);
+  assert.match(t, /10 Dec 2026 First acceptance, Week of 23 Nov 2026 AW1-2026-12-07 5 of 8 4 of 8 A verdict was reopened/);
+  assert.match(text(ready({ revisions: [] }), 'panel=exclusions'), /None yet\. No figure of these cohorts has moved since a stored snapshot/);
 });
 
 test('one state at a time: loading, refused, unreadable, bad address, empty and stale', () => {
@@ -93,4 +93,22 @@ test('days are read in UTC, and the rail reads back only what was counted', () =
   assert.deepEqual(acceptedCoverage(null), []);
   assert.deepEqual(acceptedCoverage(accepted({ compared: [] })), []);
   assert.ok(acceptedCoverage(accepted()).includes('Week of 23 Nov 2026: 4 of 8 mature accounts had a first acceptance in days 0 to 7'));
+});
+
+test('a stored snapshot says so; a day counted now says it is not stored and links to the latest that is', () => {
+  const now = text(ready());
+  assert.match(now, /Follow-up window Days 14 to 42/);
+  assert.match(now, /Counted now and not stored: each Monday.s counts are\. Open AW1-2026-12-14, the latest stored/);
+  const kept = text(ready({ snapshot: { ...accepted().snapshot, stored_at: '2026-12-15T03:25:00.000Z' } }));
+  assert.match(kept, /Stored on 15 Dec 2026\. These counts do not change/);
+  assert.doesNotMatch(kept, /Counted now|the latest stored/);
+  assert.doesNotMatch(text(ready({ snapshot: { ...accepted().snapshot, latest_stored: null } })), /the latest stored/);
+});
+
+test('recorded minutes show their median beside what is missing, and a figure nobody had recorded says so', () => {
+  const t = text(ready({ compared: [{ ...OLDER, review: { ...OLDER.review, median_human_min: 34, human_missing: 1 } }] }));
+  assert.match(t, /Median human review 34 min/);
+  assert.match(t, /1 review has no minutes recorded, and no median counts it as zero/);
+  const first = { ...accepted().revisions[0], measure: 'Came back, yes', was: { value: null, of: null }, now: { value: 0, of: 3 }, why: 'A follow-up answer was recorded after this snapshot.' };
+  assert.match(text(ready({ revisions: [first] }), 'panel=exclusions'), /Came back, yes, Week of 23 Nov 2026 AW1-2026-12-07 Not recorded 0 of 3 A follow-up answer/);
 });

@@ -51,7 +51,9 @@ import {
   weekAxis, weeklyKpi,
 } from '../services/activeAccounts';
 import { loadActiveAccountsByBranchWeek } from '../services/analyticsReports';
+import { logAdminAction } from '../services/adminAudit';
 import { acceptedWork, parseCutoff } from '../services/acceptedWork';
+import { isAnswer, recordFollowUp } from '../services/acceptedWorkRecords';
 import {
   APPROVAL_AGE_NOT_RECORDED, DECISION_WINDOW_DAYS, hqEscalationSpans, medianHours, medianOfHours,
   referralAges, type ReferralAges,
@@ -989,6 +991,25 @@ r.get('/analytics', async (c) => {
     not_recorded: HQ_ANALYTICS_NOT_RECORDED,
     foot: 'Aggregates, never records.',
   });
+});
+
+/**
+ * D10615 part 3: POST /api/admin/hq/analytics/follow-ups `{ account_user_id, answer: yes | no | unknown }`. Did this
+ * founder's account come back? Super Admin only. The answer is appended; the read shows counts and never the account.
+ */
+r.post('/analytics/follow-ups', async (c) => {
+  const user = await requireSuperAdmin(c);
+  if (user.support_session) return c.json({ error: 'support_read_only', message: 'Support sessions cannot record a follow-up answer.' }, 403);
+  const body = await c.req.json().catch(() => null) as { account_user_id?: unknown; answer?: unknown } | null;
+  const account = body?.account_user_id;
+  if (!Number.isSafeInteger(account) || Number(account) < 1 || !isAnswer(body?.answer)) {
+    return c.json({ error: 'follow_up_invalid', message: 'Send the account id and an answer: yes, no or unknown.' }, 400);
+  }
+  const result = await recordFollowUp(c.env, Number(account), body.answer, user.id);
+  if (result === 'missing') return c.json({ error: 'follow_up_account_not_found', message: 'No founder account with a request for review has that id.' }, 404);
+  if (result === 'early') return c.json({ error: 'follow_up_too_early', message: 'Follow-up starts 14 days after the account\'s first request.' }, 409);
+  if (result === 'recorded') await logAdminAction(c.env, user.id, user.email || '', 'hq_account_follow_up_recorded', { account_user_id: Number(account), answer: body.answer });
+  return c.json({ recorded: result === 'recorded', answer: body.answer }, result === 'recorded' ? 201 : 200);
 });
 
 // GET /api/admin/hq/funds

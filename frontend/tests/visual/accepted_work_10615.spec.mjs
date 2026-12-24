@@ -9,7 +9,7 @@
 import { test, expect } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import { CONSENT_VERSION } from '../../src/lib/cookieConsent.js';
-import { accepted, NEWER } from '../../test/_acceptedWork_10615.mjs';
+import { accepted, followedUp, NEWER, OLDER } from '../../test/_acceptedWork_10615.mjs';
 
 const operator = { id: 10615, name: 'Sample operator', role: 'admin', is_super_admin: 1 };
 const PAGE = '[data-testid="hq-accepted-work-page"]';
@@ -67,6 +67,7 @@ for (const width of [1440, 390]) {
       await page.getByRole('link', { name: 'Inspect exclusions · 2' }).click();
       await expect(page.getByRole('heading', { level: 1 })).toBeFocused();
       await expect(page.getByTestId('aw-revisions')).toContainText('5 of 8');
+      await expect(page.getByRole('link', { name: 'AW1-2026-12-07' })).toHaveAttribute('href', /cutoff=2026-12-07/);
       await good(page, false);
       await shoot(page, `exclusions-${width}-${theme}`);
       await page.getByRole('link', { name: 'Back to Accepted work' }).click();
@@ -123,3 +124,25 @@ test('arrow keys move between the views, and a chosen cohort is what the read as
   expect(asked.at(-1)).toContain('cutoff=2026-12-10');
   expect(new URLSearchParams(asked.at(-1)).get('cohorts')).toBe('2026-11-23,2026-12-07');
 });
+
+for (const width of [1440, 390]) {
+  for (const theme of ['light', 'dark']) {
+    test(`a stored snapshot with minutes and answers recorded at ${width}px in ${theme}`, async ({ page }) => {
+      const phone = width === 390;
+      const read = accepted({
+        compared: [{ ...NEWER, continuation: followedUp(3, 1, 8) }, { ...OLDER, review: { ...OLDER.review, median_human_min: 34, human_missing: 1 }, continuation: followedUp(3, 2, 5) }],
+        snapshot: { ...accepted().snapshot, stored_at: '2026-12-15T03:25:00.000Z' },
+      });
+      const asked = await open(page, { width, theme, answer: (n) => ({ json: { accepted_work: n === 1 ? accepted() : read } }) });
+      await expect(page.getByTestId('aw-stored')).toContainText('Counted now and not stored');
+      await good(page, phone);
+      await page.getByRole('link', { name: 'Open AW1-2026-12-14, the latest stored' }).click();
+      await expect(page.getByTestId('aw-stored')).toContainText('Stored on 15 Dec 2026');
+      expect(new URLSearchParams(asked.at(-1)).get('cutoff')).toBe('2026-12-14');
+      await expect(page.getByTestId('aw-review')).toContainText('34 min');
+      await expect(page.getByTestId('aw-returning')).toContainText('Rate withheld for Week of 7 Dec 2026');
+      await good(page, phone);
+      await shoot(page, `stored-${width}-${theme}`);
+    });
+  }
+}

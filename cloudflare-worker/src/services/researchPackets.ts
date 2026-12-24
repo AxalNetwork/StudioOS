@@ -254,10 +254,12 @@ export async function reopenDecision(env: Env, w: Cas, decisionId: number, reaso
   return r[0].meta.changes > 0;
 }
 
-export type Decision = { version: number; kind: DecisionKind; item_key: string | null; reason: string | null; next_owner_user_id: number | null; rubric_met: number[] };
+export type Decision = { version: number; kind: DecisionKind; item_key: string | null; reason: string | null; next_owner_user_id: number | null; rubric_met: number[]; review_minutes: number | null };
 
 export const requestSha = (packetUid: string, d: Decision) =>
-  sha256Hex(JSON.stringify([packetUid, d.version, d.kind, d.item_key, d.reason, d.next_owner_user_id, d.rubric_met]));
+  sha256Hex(JSON.stringify([packetUid, d.version, d.kind, d.item_key, d.reason, d.next_owner_user_id, d.rubric_met,
+    // Only when written, so a request sent before the field existed keeps its digest.
+    ...(d.review_minutes === null ? [] : [d.review_minutes])]));
 
 /** The receipt an earlier send of this request already made, whatever has changed since. */
 export const decisionByRequest = (env: Env, reviewerId: number, requestId: string) =>
@@ -267,8 +269,8 @@ export const decisionByRequest = (env: Env, reviewerId: number, requestId: strin
 export async function recordDecision(env: Env, a: { uid: string; packetId: number; reviewerId: number; ventureId: number; requestId: string; sha: string; decision: Decision }) {
   const d = a.decision;
   const r = await env.DB.prepare(`INSERT INTO research_packet_decisions (uid, packet_id, version_id, reviewer_user_id, kind, item_key, reason, next_owner_user_id, rubric_met_json,
-      request_id, request_sha256)
-    SELECT ?, k.id, v.id, w.reviewer_user_id, ?, ?, ?, ?, ?, ?, ?
+      request_id, request_sha256, review_minutes)
+    SELECT ?, k.id, v.id, w.reviewer_user_id, ?, ?, ?, ?, ?, ?, ?, ?
       FROM research_packets k
       JOIN research_projects p ON p.id = k.project_id AND p.status <> 'archived'
       JOIN research_studies s ON s.project_id = p.id AND s.venture_project_id = ?
@@ -282,7 +284,7 @@ export async function recordDecision(env: Env, a: { uid: string; packetId: numbe
        AND (? IS NULL OR EXISTS (SELECT 1 FROM research_packet_items i WHERE i.version_id = v.id AND i.item_key = ?))
        AND NOT EXISTS (SELECT 1 FROM research_packet_decisions x WHERE x.version_id = v.id
          AND NOT EXISTS (SELECT 1 FROM research_packet_reopenings o WHERE o.decision_id = x.id))`)
-    .bind(a.uid, d.kind, d.item_key, d.reason, d.next_owner_user_id, JSON.stringify(d.rubric_met), a.requestId, a.sha,
+    .bind(a.uid, d.kind, d.item_key, d.reason, d.next_owner_user_id, JSON.stringify(d.rubric_met), a.requestId, a.sha, d.review_minutes,
       a.ventureId, a.reviewerId, d.version, a.packetId, d.kind, d.item_key, d.item_key).run();
   return r.meta.changes > 0;
 }
@@ -292,13 +294,13 @@ export async function recordDecision(env: Env, a: { uid: string; packetId: numbe
  * [from, to). `services/acceptedWork.ts` counts them (#10615). It names no title, reason or person: ids only.
  */
 export type PacketFact = { packet_id: number; account_id: number; account_role: string; version: number; frozen_at: string;
-  decision_kind: DecisionKind | null; decided_at: string | null; reopened_at: string | null };
+  decision_kind: DecisionKind | null; decided_at: string | null; reopened_at: string | null; review_minutes: number | null };
 export const packetFactsBetween = (env: Env, from: string, to: string) => rows<PacketFact>(env.DB.prepare(`WITH firsts AS (
     SELECT p.owner_user_id AS account_id FROM research_packet_versions v
       JOIN research_packets k ON k.id = v.packet_id JOIN research_projects p ON p.id = k.project_id
      GROUP BY p.owner_user_id HAVING datetime(MIN(v.frozen_at)) >= datetime(?1) AND datetime(MIN(v.frozen_at)) < datetime(?2))
   SELECT k.id AS packet_id, p.owner_user_id AS account_id, u.role AS account_role, v.version, v.frozen_at,
-         d.kind AS decision_kind, d.recorded_at AS decided_at, o.reopened_at
+         d.kind AS decision_kind, d.recorded_at AS decided_at, o.reopened_at, d.review_minutes
     FROM firsts f JOIN research_projects p ON p.owner_user_id = f.account_id
     JOIN users u ON u.id = f.account_id
     JOIN research_packets k ON k.project_id = p.id

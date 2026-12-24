@@ -2523,6 +2523,18 @@ const studioos = {
             taskFailed('filing reminders', e instanceof Error ? e.name : 'error');
           }
         }
+        // D10615 (#10615) — Accepted work: Monday's snapshot, stored once, and a correction against any snapshot of
+        // the last 26 weeks whose figures have moved. HQ's own database only; a second run the same day writes nothing.
+        if (hqCadences && now.getUTCHours() === 3 && now.getUTCMinutes() === 25) {
+          try {
+            const { keepAcceptedWork } = await import('./services/acceptedWorkRecords');
+            const r = await keepAcceptedWork(env, now.getTime());
+            if (r.stored || r.corrected) cronSummary.push(`accepted work stored=${r.stored} corrected=${r.corrected}`);
+            if (r.unreadable) taskFailed('accepted work snapshots', `unreadable=${r.unreadable}`);
+          } catch (e) {
+            taskFailed('accepted work snapshots', e instanceof Error ? e.name : 'error');
+          }
+        }
         // D1539 (#3789) — the deck card blob prune: a blob no version names,
         // first written over an hour ago, goes (at most 500 a run).
         if (now.getUTCHours() === 5 && now.getUTCMinutes() === 50) {
