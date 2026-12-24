@@ -139,6 +139,10 @@ test('a comparison is stored as sent, and the list, the page and the case counts
   const v = await f.ok(f.req(`/${uid}`));
   assert.deepEqual([v.inputs, v.costs, v.currency, v.saved_by, v.state], [inputs(), { full: costLines(), narrow: null }, 'USD', '[Seller]', 'open']);
   assert.deepEqual(v.at_case_counts.map((r: any) => r.cases), [4, 8, 10, 12, 16]);
+  const tried = await f.ok(f.req(`/${uid}?version=1&cases=20`));
+  assert.deepEqual([tried.at_case_counts.at(-1), tried.evaluation, tried.inputs.case_count.cases],
+    [{ cases: 20, verdict: 'overlap', hours_released_per_case: 5.8, ceiling_cents: 61200, room: { from_cents: 38000, to_cents: 61200 } }, v.evaluation, 12]);
+  for (const cases of ['0', '-1', '1.5', 'x', '1000001']) assert.deepEqual(code(await f.req(`/${uid}?cases=${cases}`)), [400, 'invalid_input']);
   const [row] = (await f.ok(f.req('/'))).comparisons;
   assert.deepEqual([row.uid, row.version, row.cases, row.verdict, row.ceiling_cents, row.full_cost_cents, row.room, row.state], [uid, 1, 12, 'overlap', 50000, 38000, v.evaluation.room, 'open']);
 });
@@ -327,6 +331,7 @@ test('a sale needs an approved version and a live engagement of this firm', asyn
 test('a body that cannot be read is refused by name and nothing is stored', async (t) => {
   const f = fixture(t);
   const bad = async (b: any, says: RegExp) => { const r = await f.req('/', { body: b }); assert.deepEqual(code(r), [400, 'invalid_input'], r.text); assert.match(r.body.message, says); };
+  await bad([1], /request is missing/);
   await bad({ ...body(), currency: 'usd' }, /currency/);
   await bad({ ...body(), buyer_name: '  ' }, /buyer/);
   await bad(body({ case_count: { cases: -1 } }), /case count/);

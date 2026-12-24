@@ -7,7 +7,7 @@
  *   POST /api/partner/service-comparisons                      a comparison with its first version
  *   GET  /api/partner/service-comparisons/approvers            colleagues who can be asked
  *   GET  /api/partner/service-comparisons/commercial           the commercial records, for Deliverables
- *   GET  /api/partner/service-comparisons/:uid?version=        one version, with the firm's private costs
+ *   GET  /api/partner/service-comparisons/:uid?version=&cases= one version, with the firm's private costs; `cases` also works it out at that count
  *   GET  /api/partner/service-comparisons/:uid/preview?version= what the buyer would see
  *   POST /api/partner/service-comparisons/:uid/versions        the next version
  *   POST /api/partner/service-comparisons/:uid/decisions       request, withdraw, approve, refuse or decline
@@ -23,6 +23,7 @@ import { isAdmin, mapError, requirePartnerProfile } from './_t13t14t15_helpers';
 import { requireOwnEngagement } from './_partner_workspace_helpers';
 import { activeCompanyFor } from '../middleware/activeCompany';
 import { logActorAct } from '../services/actorLog';
+import { readJsonObjectOrNull } from '../util/jsonBody';
 import { refuse } from '../util/refusal';
 import type { RouteMount } from '../util/routeRegistry';
 import { atCaseCounts, buyerPreview, CASH_INPUTS, COST_LINES, evaluate, HOUR_INPUTS, type AllCosts, type Costs, type Hours, type Inputs, type Money, type Scope } from '../services/serviceQualification';
@@ -140,7 +141,7 @@ const firm = (write: boolean, run: Handler) => async (c: Ctx) => {
     return mapError(c, e);
   }
 };
-const read = async (c: Ctx): Promise<Body> => object(await c.req.json().catch(() => null), 'The request');
+const read = async (c: Ctx): Promise<Body> => object(await readJsonObjectOrNull(c), 'The request');
 const comparisonOf = (c: Ctx, partnerId: number) => { const uid = c.req.param('uid') ?? ''; return UID_RE.test(uid) ? comparisonByUid(c.env, partnerId, uid) : null; };
 const missing = (c: Ctx) => refuse(c, 404, { code: 'comparison_not_found', message: 'Your firm has no such comparison.' });
 const noVersion = (c: Ctx) => refuse(c, 404, { code: 'version_not_found', message: 'This comparison has no such version.' });
@@ -151,7 +152,7 @@ const eventDto = (e: EventRow) => ({ uid: e.uid, version: Number(e.version), kin
   approver: personOf(e.approver_user_id, e.approver_name), at: e.recorded_at });
 
 /** One version as the firm sees it, with its costs and everything recorded on the comparison. */
-async function firmView(c: Ctx, user: User, cmp: ComparisonRow, want: number | null) {
+async function firmView(c: Ctx, user: User, cmp: ComparisonRow, want: number | null, tried: number | null = null) {
   const [versions, events, sales] = await Promise.all([versionsOf(c.env, cmp.id), eventsOf(c.env, cmp.id), salesOf(c.env, cmp.id)]);
   const v = want === null ? versions[0] : versions.find((x) => Number(x.version) === want);
   if (!v) return null;
@@ -161,7 +162,7 @@ async function firmView(c: Ctx, user: User, cmp: ComparisonRow, want: number | n
   const n = v.inputs.case_count.cases;
   const on = events.find((e) => Number(e.version) === Number(v.version));
   const state = stateAfter(on?.kind);
-  const counts = [...new Set([4, 8, 10, 16, ...(n && n > 0 ? [n] : [])])].sort((a, b) => a - b);
+  const counts = [...new Set([4, 8, 10, 16, ...(n && n > 0 ? [n] : []), ...(tried ? [tried] : [])])].sort((a, b) => a - b);
   const pilot = sales.find((s) => s.kind === 'pilot');
   const head = Number(versions[0].version);
   return {
@@ -180,6 +181,13 @@ async function firmView(c: Ctx, user: User, cmp: ComparisonRow, want: number | n
 function askedVersion(c: Ctx): number | null | undefined {
   const raw = c.req.query('version');
   return raw === undefined ? null : /^[1-9]\d{0,5}$/.test(raw) ? Number(raw) : undefined;
+}
+/** `?cases=`: a count to try without saving it. */
+function askedCases(c: Ctx): number | null {
+  const raw = c.req.query('cases');
+  if (raw === undefined) return null;
+  if (!/^[1-9]\d{0,6}$/.test(raw) || Number(raw) > LIMITS.cases) throw new Invalid(`The case count to try must be a whole number from 1 to ${LIMITS.cases}.`);
+  return Number(raw);
 }
 
 /* ------------------------------------------------------------------ routes */
@@ -215,7 +223,7 @@ app.get('/:uid', firm(false, async (c, { user, partnerId }) => {
   const cmp = await comparisonOf(c, partnerId);
   if (!cmp) return missing(c);
   const want = askedVersion(c);
-  const view = want === undefined ? null : await firmView(c, user, cmp, want);
+  const view = want === undefined ? null : await firmView(c, user, cmp, want, askedCases(c));
   return view ? c.json(view) : noVersion(c);
 }));
 
