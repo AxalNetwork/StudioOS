@@ -367,6 +367,7 @@ const D1_TABLES: ReadonlyArray<readonly [string, Keyed, HardDelete]> = [
   ['reporting_reminder_settings', 'p', 'refuses'],
   ['research_brief_notes', 'p', 'cascade'],
   ['research_funds', 'p', 'set_null'],
+  ['research_packets', 'r', 'research'],
   ['research_project_answers', 'r', 'research'],
   ['research_project_attachments', 'r', 'research'],
   ['research_project_briefs', 'r', 'research'],
