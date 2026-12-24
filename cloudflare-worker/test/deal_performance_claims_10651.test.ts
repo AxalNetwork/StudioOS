@@ -393,8 +393,8 @@ test('an unapproved audience blocks only the placement that reaches it', async (
   const id = await create('personal_experience');
   await clear(id, CASES.personal_experience.source);
   await done(ADA, id, 'place', { location: 'Memo, team', audience: 'invited', quotes: 'figure' });
-  let c = await done(ADA, id, 'place', { location: 'Marketplace teaser', audience: 'marketplace_teaser', quotes: 'figure' });
-  c = await done(ADA, id, 'place', { location: 'Teaser link', audience: 'marketplace_teaser', quotes: 'link' });
+  await done(ADA, id, 'place', { location: 'Marketplace teaser', audience: 'marketplace_teaser', quotes: 'figure' });
+  let c = await done(ADA, id, 'place', { location: 'Teaser link', audience: 'marketplace_teaser', quotes: 'link' });
   assert.deepEqual(c.placements.map((p: any) => [p.state, p.blockers.map((b: any) => b.code)]),
     [['permitted', []], ['blocked', ['unapproved_audience']], ['blocked', ['unapproved_audience']]]);
   assert.equal(c.state, 'permitted');
