@@ -8,38 +8,9 @@ import { growOpportunitiesApi } from '../../lib/api/growOpportunities.js';
 import { DataState, StateChip } from '../../ui/Honesty.jsx';
 import { usePhoneWidth } from '../../ui/phone/usePhoneWidth.js';
 import GrowOpportunityDetail from './GrowOpportunityDetail.jsx';
-import { CARD, Cell, MUTED, PLAIN, PRIMARY } from './GrowOpportunityParts.jsx';
+import { CARD, MUTED, OpportunityCards, OpportunityTable, PLAIN, PRIMARY } from './GrowOpportunityParts.jsx';
 import { AddOpportunitySheet, ImportOpportunitiesSheet } from './GrowOpportunitySheets.jsx';
 import { importSentence, rowOf, totalsOf } from './growOpportunitiesModel.js';
-
-const STATES = [['next', 'Next action'], ['criterion', 'Buyer criterion'], ['scope', 'Scope'], ['deliverables', 'Deliverables'], ['collection', 'Collection'], ['renewal', 'Renewal']];
-/** The table's own columns, in step with COR-01, so every state fits beside an open rail at 1440. */
-const WIDTHS = ['16%', '16.5%', '15.5%', '12%', '12.5%', '13%', '14.5%'];
-
-/** The customer's name opens the detail; the rest of the row stays plain text. */
-function OpenButton({ row, onOpen }) {
-  return <button type="button" onClick={() => onOpen(row.uid)} data-testid={`opportunity-open-${row.uid}`} className="-my-1 min-h-[28px] max-w-full cursor-pointer break-words border-0 bg-transparent p-0 py-1 text-left font-extrabold text-violet-800 underline underline-offset-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-violet-500 max-lg:min-h-[44px] dark:text-violet-300">{row.name}</button>;
-}
-function OpportunityTable({ rows, venture, onOpen }) {
-  const TH = 'px-1.5 py-2 text-left text-[10px] font-extrabold uppercase tracking-[.06em] text-axal-muted dark:text-gray-400';
-  return <div className="overflow-x-auto" tabIndex={0} role="region" aria-label="Opportunities table">
-    <table className="w-full min-w-[860px] table-fixed border-collapse text-[12.5px] leading-snug text-axal-ink dark:text-gray-100">
-      <caption className="sr-only">Opportunities for {venture}, one row each, with their dated states</caption>
-      <colgroup>{WIDTHS.map((w, i) => <col key={i} style={{ width: w }} />)}</colgroup>
-      <thead><tr><th scope="col" className={`${TH} pl-4`}>Opportunity · owner</th>{STATES.map(([k, label]) => <th key={k} scope="col" className={TH}>{label}</th>)}</tr></thead>
-      <tbody>{rows.map((r) => <tr key={r.uid} data-testid={`opportunity-${r.uid}`} className="border-t border-axal-hairline align-top dark:border-gray-800">
-        <th scope="row" className="py-3 pl-4 pr-1.5 text-left font-normal"><OpenButton row={r} onOpen={onOpen} /><span className={`${MUTED} block`}>{r.who}</span></th>
-        {STATES.map(([k]) => <td key={k} className="break-words px-1.5 py-3"><Cell cell={r[k]} /></td>)}
-      </tr>)}</tbody>
-    </table>
-  </div>;
-}
-function OpportunityCards({ rows, onOpen }) {
-  return <ul className="m-0 list-none divide-y divide-axal-hairline p-0 dark:divide-gray-800">{rows.map((r) => <li key={r.uid} data-testid={`opportunity-${r.uid}`} className="px-4 py-3 text-[13px] text-axal-ink dark:text-gray-100">
-    <h3 className="m-0 text-[14px]"><OpenButton row={r} onOpen={onOpen} /></h3><p className={`m-0 ${MUTED}`}>{r.who}</p>
-    <dl className="m-0 mt-2 grid grid-cols-[104px_minmax(0,1fr)] gap-x-3 gap-y-2">{STATES.map(([k, label]) => <div key={k} className="contents"><dt className={MUTED}>{label}</dt><dd className="m-0 min-w-0 break-words"><Cell cell={r[k]} /></dd></div>)}</dl>
-  </li>)}</ul>;
-}
 
 function Totals({ items, total }) {
   return <>
@@ -109,7 +80,7 @@ export default function GrowOpportunities({ project }) {
       {data.total > 0 && <Totals items={items} total={data.total} />}
       <div className={`${CARD} overflow-hidden`} aria-busy={read.busy || undefined}>
         {data.total === 0 ? <div className="p-5" data-testid="opportunities-empty"><b className="text-[14px] text-axal-ink dark:text-gray-100">No opportunities yet</b><p className={`m-0 mt-1 ${MUTED}`}>{data.can_write ? 'Add one, or import a CSV file. An import merges rows that match an opportunity you already have, and sends no messages.' : 'Someone who can change this venture adds them.'}</p></div>
-          : phone ? <OpportunityCards rows={rows} onOpen={setOpen} /> : <OpportunityTable rows={rows} onOpen={setOpen} venture={project.name || 'this venture'} />}
+          : phone ? <OpportunityCards rows={rows} onOpen={setOpen} /> : <OpportunityTable rows={rows} onOpen={setOpen} of={project.name || 'this venture'} />}
       </div>
       {data.next_offset != null && <button type="button" className={`${PLAIN} justify-self-start`} disabled={read.busy} onClick={() => load(data)} data-testid="opportunities-more">Show more</button>}
     </>}
