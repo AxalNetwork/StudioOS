@@ -355,8 +355,11 @@ export async function opportunityDetail(env: Env, pid: number, user: User, uid: 
   const can = canWrite || access.sees !== null;
   const events = (await env.DB.prepare(`SELECT e.revision, e.kind, e.changes_json, e.at, u.name AS by_name FROM grow_opportunity_events e LEFT JOIN users u ON u.id = e.by_user_id
     WHERE e.opportunity_id = ? ORDER BY e.revision DESC LIMIT 100`).bind(row.id).all<{ revision: number; kind: string; changes_json: string; at: string; by_name: string | null }>()).results ?? [];
-  const [states, work, cash, decisions, grants, reviews] = await Promise.all([statesOf(env, [row], new Map([[row.id, access]]), canWrite), opportunityWork(env, row.id, can),
-    collectionDetail(env, row.id, can), renewalHistory(env, row.id, can), access.can_grant ? grantsOf(env, row.id) : null, reviewsOf(env, row.id)]);
+  // Who may own one or deliver, for a person who can choose.
+  const chooses = access.edits.some((p) => p === 'next_action' || p === 'deliverables' || p === 'recovery');
+  const [states, work, cash, decisions, grants, reviews, members] = await Promise.all([statesOf(env, [row], new Map([[row.id, access]]), canWrite), opportunityWork(env, row.id, can),
+    collectionDetail(env, row.id, can), renewalHistory(env, row.id, can), access.can_grant ? grantsOf(env, row.id) : null, reviewsOf(env, row.id), chooses ? channelMembers(env, pid) : null]);
   return limitDetail({ opportunity: states.get(row.id)!, ...work, ...cash, renewals: decisions, reviews,
-    history: events.map((e) => ({ revision: e.revision, kind: e.kind, changes: JSON.parse(e.changes_json) as Record<string, unknown>, at: e.at, by: safeName(e.by_name) })), grants, can_write: canWrite }, access);
+    history: events.map((e) => ({ revision: e.revision, kind: e.kind, changes: JSON.parse(e.changes_json) as Record<string, unknown>, at: e.at, by: safeName(e.by_name) })), grants,
+    members: members?.map(({ user_id, name }) => ({ user_id, name })) ?? null, can_write: canWrite }, access);
 }

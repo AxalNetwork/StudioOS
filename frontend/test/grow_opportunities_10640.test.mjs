@@ -1,21 +1,10 @@
 /** D10640 part 7 (#10640): the customer pipeline list, its totals, adding, and importing a file (COR-01, COR-09, COR-19). Synthetic customers. */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import React from 'react';
-import { mountContracts } from './_contracts_dom.mjs';
+import { item, money, mounted as mount, signed } from './_grow_opportunity_fixtures.mjs';
 import GrowOpportunities from '../src/pages/founder/GrowOpportunities.jsx';
 import { day, guessColumns, IMPORT_CHUNK, importRowsOf, importSentence, readFile, rowOf, runImport, totalsOf } from '../src/pages/founder/growOpportunitiesModel.js';
 
-const money = (over) => ({ currency: 'usd', invoiced_cents: 0, paid_cents: 0, refunded_cents: 0, collected_cents: 0, late_cents: 0, on_hold_cents: 0, ...over });
-const SCOPE = { state: 'none', version: null, on: null, waiting_version: null, price_cents: null, currency: null, price_reason: null };
-const DELIVERY = { state: 'not_started', total: 0, sent: 0, accepted: 0, disputed: 0, on: null };
-const CASH = { state: 'not_invoiced', reason: null, on: null, invoices: 0, late: 0, on_hold: 0, totals: [] };
-const RENEWAL = { state: 'not_due', on: null, due_on: null, reason: null, seq: 0, recurring: null, recurring_reason: null };
-const item = (uid, { scope, deliverables, collection, renewal, ...over } = {}) => ({
-  uid, name: uid, stage: 'qualified', owner: { user_id: 1, name: 'Ada Founder' }, next_action: 'Call', next_action_on: '2026-12-22', next_action_reason: null, buyer_criterion: 'Cut planning time', lost_on: null, ...over,
-  scope: { ...SCOPE, ...scope }, deliverables: { ...DELIVERY, ...deliverables }, collection: { ...CASH, ...collection }, renewal: { ...RENEWAL, ...renewal },
-});
-const signed = (cents, currency = 'usd') => ({ state: 'signed', version: 2, on: '2026-12-02', price_cents: cents, currency });
 const DENIED = { collection: { state: 'denied', reason: 'Not part of what you do.', late: null, totals: null }, renewal: { state: 'denied', reason: 'Not part of what you do.' } };
 const words = (cell) => [...(cell.chips || (cell.chip ? [cell.chip] : [])).map((c) => c.word), cell.text, cell.note, cell.on].filter(Boolean).join(' | ');
 const tiles = (items) => Object.fromEntries(totalsOf(items).map((t) => [t.key, [t.value, t.note]]));
@@ -90,22 +79,7 @@ test('a long file goes in order, 200 rows at a time, and a failed call says how 
   assert.equal(importSentence(cut), 'Import stopped after 200 of 405 rows. 199 new, 0 merged into existing opportunities, 1 not imported. No messages sent.');
 });
 
-async function mounted(respond, project = { id: 7, name: 'Kestrel' }) {
-  const before = globalThis.fetch, calls = [];
-  globalThis.fetch = async (url, init = {}) => {
-    const call = { url: String(url), method: init.method || 'GET', body: init.body ? JSON.parse(init.body) : null }; calls.push(call);
-    const [body, status = 200] = await respond(call, calls.length);
-    return new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
-  };
-  let show; const Page = () => { const [p, setP] = React.useState(project); show = setP; return React.createElement(GrowOpportunities, { project: p }); };
-  const m = await mountContracts(React.createElement(Page), '/grow/customers?project_id=7', { id: 1, role: 'founder' });
-  const settle = async () => { for (let i = 0; i < 4; i += 1) await m.flush(); };
-  await settle();
-  const press = async (label) => { await m.click(label); await settle(); };
-  const act = async (fn) => { await React.act(async () => { await fn(); }); await settle(); };
-  const submit = () => act(() => m.props(m.nodes().find((n) => n.tagName === 'FORM')).onSubmit({ preventDefault() {} }));
-  return { ...m, calls, settle, press, act, submit, show: (p) => act(() => show(p)), done: async () => { await m.unmount(); globalThis.fetch = before; } };
-}
+const mounted = (respond, project = { id: 7, name: 'Kestrel' }) => mount(GrowOpportunities, { project }, respond);
 const page = (items, over = {}) => ({ items, total: items.length, next_offset: null, can_write: true, members: [{ user_id: 4, name: 'Sam Ortega' }], ...over });
 
 test('a failed first read is not an empty list, and a failed refresh keeps the figures with their time', async () => {
@@ -166,7 +140,7 @@ test('a reader who cannot change the venture gets no write controls, and another
   const p = await mounted((c) => (c.url.includes('project=7') ? new Promise((r) => { late = () => r([page([item('Halden')])]); }) : [page([item('Heron customer')], { can_write: false, members: null })]));
   try {
     assert.match(p.text(), /Loading opportunities/);
-    await p.show({ id: 8, name: 'Heron' }); assert.match(p.text(), /Heron customer/);
+    await p.show({ project: { id: 8, name: 'Heron' } }); assert.match(p.text(), /Heron customer/);
     await p.act(() => late());
     assert.match(p.text(), /Heron customer/); assert.doesNotMatch(p.text(), /Halden|Add opportunity|Import opportunities/);
   } finally { await p.done(); }
@@ -175,7 +149,16 @@ test('a reader who cannot change the venture gets no write controls, and another
 test('changing venture clears the last one’s customers while the next is read', async () => {
   const p = await mounted((c) => (c.url.includes('project=7') ? [page([item('Halden')])] : new Promise(() => {})));
   try {
-    assert.match(p.text(), /Halden/); await p.show({ id: 8, name: 'Heron' });
+    assert.match(p.text(), /Halden/); await p.show({ project: { id: 8, name: 'Heron' } });
     assert.match(p.text(), /Loading opportunities/); assert.doesNotMatch(p.text(), /Halden|Signed scope/);
+  } finally { await p.done(); }
+});
+
+test('a customer’s name opens that customer, and a venture change closes it', async () => {
+  const p = await mounted((c) => (/\/opportunities\/Pell\?/.test(c.url) ? [{ detail: 'No such opportunity' }, 404] : [page(c.url.includes('project=7') ? [item('Halden'), item('Pell')] : [])]));
+  try {
+    assert.equal(p.calls.length, 1, 'nothing is opened by itself'); await p.press('Pell');
+    assert.match(p.calls.at(-1).url, /\/api\/grow\/opportunities\/Pell\?project=7$/); assert.match(p.text(), /This opportunity.*No such opportunity/);
+    await p.show({ project: { id: 8, name: 'Heron' } }); assert.doesNotMatch(p.text(), /No such opportunity/);
   } finally { await p.done(); }
 });

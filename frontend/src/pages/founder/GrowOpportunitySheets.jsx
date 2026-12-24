@@ -1,15 +1,8 @@
 /** D10640 part 7 (#10640) — add one opportunity, or import a CSV file of them (COR-01, COR-19). Neither sends a message. */
 import { useEffect, useId, useRef, useState } from 'react';
 import Sheet from '../../ui/Sheet.jsx';
+import { ERROR, HINT, INPUT, LABEL, PLAIN, PRIMARY } from './GrowOpportunityParts.jsx';
 import { IMPORT_FIELDS, importRowsOf, readFile, runImport, STAGE_WORDS } from './growOpportunitiesModel.js';
-
-const BTN = 'inline-flex min-h-[44px] items-center justify-center rounded-lg border px-3.5 text-[13px] font-bold focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet-500 disabled:opacity-60';
-export const PLAIN = `${BTN} border-axal-hairline bg-white text-axal-ink dark:border-gray-700 dark:bg-gray-900 dark:text-gray-100`;
-export const PRIMARY = `${BTN} border-violet-700 bg-violet-700 text-white dark:border-violet-600 dark:bg-violet-600`;
-const INPUT = 'mt-1 block min-h-[44px] w-full rounded-lg border border-gray-400 bg-white px-3 text-[14px] text-axal-ink aria-[invalid=true]:border-red-700 dark:border-gray-500 dark:bg-gray-900 dark:text-gray-100 dark:aria-[invalid=true]:border-red-400';
-const LABEL = 'block text-[12.5px] font-bold text-axal-ink dark:text-gray-100';
-const HINT = 'm-0 text-[12px] text-axal-muted dark:text-gray-400';
-const ERROR = 'm-0 text-[12.5px] font-bold text-red-800 dark:text-red-300';
 
 const TEXTS = [['name', 'Customer', 160], ['contact_name', 'Contact name', 160], ['contact_email', 'Contact email', 200], ['next_action', 'Next action', 300]];
 const BLANK = { name: '', contact_name: '', contact_email: '', stage: 'lead', owner_user_id: '', next_action: '', next_action_on: '', buyer_criterion: '' };

@@ -13,7 +13,7 @@ export function day(value) {
   const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(value ?? ''));
   return m && MONTHS[Number(m[2]) - 1] ? `${Number(m[3])} ${MONTHS[Number(m[2]) - 1]} ${m[1]}` : null;
 }
-const money = (cents, currency) => formatMinorOrCount(cents, String(currency || '').toUpperCase(), { locale: 'en-US', trimWhole: true });
+export const money = (cents, currency) => formatMinorOrCount(cents, String(currency || '').toUpperCase(), { locale: 'en-US', trimWhole: true });
 const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 /** Amounts in several currencies stand side by side; they are never added. */
 const amounts = (totals, key) => (totals || []).filter((t) => t[key] !== 0).map((t) => money(t[key], t.currency)).join(' + ');

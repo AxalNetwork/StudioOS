@@ -1,6 +1,6 @@
 ### Customer opportunities (D10640, #10640; part of #10610)
 
-Canvas: `design/incoming/grow-customer-opportunities/`, boards COR-01 to COR-22. **Built: the founder's list (part 7).**
+Canvas: `design/incoming/grow-customer-opportunities/`, boards COR-01 to COR-22. **Built: the founder's list (part 7) and an opportunity's detail (part 8).**
 The founder flow opens over `/grow/customers` and the partner flow over `/pipeline/leads`, with no new address.
 **Part 1, Worker only:** `grow_opportunities.ts` at `/api/grow/opportunities` (`GET /`, `GET /:uid`, `POST /`,
 `PATCH /:uid`, `POST /import`), from `services/growOpportunities.ts`: the record, its next action and an import that
@@ -14,4 +14,5 @@ merges a repeated row and sends nothing. **Part 2, Worker only:** `services/grow
 **Part 6, Worker only:** `services/growOpportunityReviews.ts` behind `POST /:uid/reviews`, which opens a Grow › Feedback item.
 **Part 7, the first page:** `/grow/customers` draws the list (COR-01, its phone cards COR-09 and the states COR-19) with Add and Import, in
 `pages/founder/GrowOpportunities.jsx`, over the older customer records, which stay below it.
-Left: the opportunity detail (COR-02 to COR-05), then the partner hand-off.
+**Part 8, the detail:** `pages/founder/GrowOpportunityDetail.jsx` opens over the list with no new address (COR-02, and the dispute and recovery of COR-03).
+Left: collection and refunds (COR-04), renewal (COR-05), product reviews and who does what (COR-20) on the detail, then the partner hand-off.

@@ -177,3 +177,11 @@ test('the list names who may own an opportunity only to people who can choose on
   assert.deepEqual((await f.call(FOUNDER, 'GET', '?project=7')).body.members, [{ user_id: 3, name: 'Ada Advisor' }, { user_id: 1, name: 'Fay Founder' }, { user_id: 2, name: null }]);
   const seen = (await f.call(ADVISOR, 'GET', '?project=7')).body; assert.equal(seen.can_write, false); assert.equal(seen.members, null);
 });
+
+test('the detail names the members only to someone who can choose an owner or who delivers', async () => {
+  const f = await fixture(); const names = async (who: number) => (await f.read(who)).members?.map((m: any) => m.name) ?? null;
+  const all = ['Ada Advisor', 'Cleo Cofounder', 'Fay Founder'];
+  assert.deepEqual(await names(FOUNDER), all); assert.equal(await names(ADVISOR), null);
+  for (const [fn, want] of [['sales', all], ['delivery', all], ['support', all], ['finance', null]] as const) { await f.grant(ADVISOR, [fn]); assert.deepEqual(await names(ADVISOR), want, fn); }
+  assert.deepEqual(Object.keys((await f.read(FOUNDER)).members[0]), ['user_id', 'name']);
+});
