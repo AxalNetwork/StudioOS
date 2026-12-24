@@ -57,7 +57,7 @@ for (const width of [1440, 390]) for (const theme of ['light', 'dark']) {
 
     await sheet.getByRole('button', { name: 'Open a product review' }).click(); await expect(form).toContainText('Two depots are missing');
     await form.getByRole('button', { name: 'Open in Feedback' }).click(); await expect(said).toHaveText('Product review opened in Grow › Feedback.');
-    await expect(sheet.getByRole('link', { name: 'Grow › Feedback' })).toHaveAttribute('href', new RegExp(`project_id=${project}$`));
+    await expect(sheet.getByRole('link', { name: 'Grow › Feedback' })).toHaveAttribute('href', `/grow/product-improvement?project_id=${project}`);
 
     await record('Record a decision', { Decision: { label: 'Renew' }, 'Term in months': '12', 'Amount for the whole term': '12,000', 'Term starts': '2026-10-20', 'Decision date': '2026-10-20' }, 'Record decision', 'Renewal decision recorded.');
     await expect(collection).toContainText('$1,000 a month'); await expect(state('renewal')).toContainText('Renewed');
