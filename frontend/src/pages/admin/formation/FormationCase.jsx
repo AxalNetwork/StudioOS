@@ -90,7 +90,7 @@ function Case({ uid }) {
       <p className={SUB}>Read {stampText(data.read_at) || 'at a time not recorded'}</p>
       {Sheet ? (
         <Sheet data={data} viewer={viewer} screening={sheet.screening} onClose={() => setSheet(null)} onChanged={again}
-          onReload={async () => setReread(await adminFormationCasesApi.get(uid))} />
+          onReload={async () => { const fresh = await adminFormationCasesApi.get(uid); setReread(fresh); return fresh; }} />
       ) : null}
     </div>
   );
@@ -100,7 +100,7 @@ function Frame({ title, children }) {
   return <div className={PAGE} data-testid="formation-case-frame"><AdminPageHeader crumb={crumb('Case')} title={title} />{children}</div>;
 }
 
-function Head({ data, viewer, superAdmin, phone, open, forms, stale }) {
+function Head({ data, viewer, superAdmin, phone, open, again, forms, stale }) {
   const k = data.case;
   const s = stageLine(k);
   const order = data.fee_lines?.order;
@@ -131,7 +131,7 @@ function Head({ data, viewer, superAdmin, phone, open, forms, stale }) {
       <AdminPageHeader crumb={crumb('Case')} title={caseTitle(data) || 'Company name not recorded'} actions={actions} more={more}
         pills={k.legacy ? [{ label: 'Legacy order', tone: 'hq', testId: 'formation-case-legacy' }] : []}
         facts={`Formation case · ${k.uid}`} data-testid="formation-case-head" />
-      {stale ? <p role="status" className="m-0 text-[12px] font-semibold text-amber-800 dark:text-amber-300" data-testid="formation-case-stale">This case could not be read again. What follows is from the last read.</p> : null}
+      {stale ? <p role="status" className="m-0 text-[12px] font-semibold text-amber-800 dark:text-amber-300" data-testid="formation-case-stale">This case could not be read again. What follows is from the last read. <button type="button" className={BTN} onClick={again} data-testid="formation-case-stale-retry">Try again</button></p> : null}
       <dl className="m-0 grid grid-cols-1 gap-x-6 gap-y-2 sm:grid-cols-2 lg:grid-cols-4" data-testid="formation-case-facts">
         {facts.map(([label, value]) => (
           <div key={label} className="min-w-0">
@@ -222,7 +222,7 @@ function Responsibility({ data, viewer, again }) {
     <div className="grid grid-cols-1 gap-3 lg:grid-cols-3" data-testid="formation-columns">
       <Block title="Founder" right={now('founder')} active={active === 'founder'} testId="formation-column-founder">
         <p className={LINE}><b>{founder ? nameOf(founder.user_id, data, null, viewer) : data.access === 'counts' ? 'Name not shown to you' : 'Not recorded'}</b></p>
-        {k.legacy ? <p className={LINE}>A legacy order has no request record.</p> : asks('founder')}
+        {k.legacy && openRequestsOf(data, 'founder')?.length === 0 ? <p className={LINE}>A legacy order has no request record.</p> : asks('founder')}
         {clock('founder')}
       </Block>
       <Block title="Partner" right={now('partner')} active={active === 'partner'} testId="formation-column-partner">

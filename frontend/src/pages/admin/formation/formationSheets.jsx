@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { adminApprovalsApi } from '../../../lib/api/adminApprovals';
 import { adminFormationCasesApi as casesApi } from '../../../lib/api/adminFormationCases.js';
@@ -9,7 +9,7 @@ import { assignChoices } from '../approvals/approvalAssignmentModel.js';
 import { BTN, BTN_D, BTN_P, Choice, EYE, INPUT, Input, MONO, ReasonField, SUB } from './formationEditorParts';
 import { dayText, moneyText } from './formationEditorsModel';
 import {
-  DOCUMENT_CLASSES, FILING_KINDS, FILING_STATES, PARTNER_CHECKS, REFUSALS, REQUEST_KINDS, VISIBLE_TO, caseTitle, confirmPending, eventBody, eventChoices,
+  DOCUMENT_CLASSES, FILING_KINDS, FILING_STATES, OFFLINE, PARTNER_CHECKS, REFUSALS, REQUEST_KINDS, VISIBLE_TO, caseTitle, checkedLine, confirmPending, eventBody, eventChoices,
   eventProblem, factsProblem, matchLines, partyLabel, saveProblem, stageLine, words,
 } from './formationConsoleModel';
 
@@ -20,8 +20,10 @@ import {
  *
  * ONE SHEET, FOUR ANSWERS. While it saves, the button says Saving…. A refusal
  * says the Worker's reason. When someone moved the case, the sheet says so and
- * offers Reload, which reads the case again and keeps what was typed. A failed
- * or offline save keeps the values and can be sent again.
+ * offers Reload, which reads the case again and keeps what was typed. When no
+ * answer came back, the change may be saved: the sheet cannot send again until
+ * Check the case has read it and shown its newest event. Offline, nothing is
+ * sent. The values stay in every case.
  *
  * The sheet is `Lightbox`: it takes focus, keeps Tab inside, closes on Escape
  * and gives focus back. On a phone it is a bottom sheet. The authenticator
@@ -33,7 +35,7 @@ const PROBLEM = {
   conflict: 'border-amber-300 bg-amber-50 text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200',
   offline: 'border-amber-300 bg-amber-50 text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200',
   refused: 'border-red-200 bg-red-50 text-red-700 dark:border-red-900 dark:bg-red-950/40 dark:text-red-300',
-  failed: 'border-red-200 bg-red-50 text-red-700 dark:border-red-900 dark:bg-red-950/40 dark:text-red-300',
+  unknown: 'border-amber-300 bg-amber-50 text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200',
 };
 const eyeOf = (data, extra) => [caseTitle(data) || data.case.uid, stageLine(data.case).top, extra].filter(Boolean).join(' · ');
 const today = () => new Date().toISOString().slice(0, 10);
@@ -43,44 +45,63 @@ const today = () => new Date().toISOString().slice(0, 10);
  * still missing, said beside the disabled button. With `review`, the first
  * press shows what will change (Scope → Review → Result) and the second sends.
  */
-export function Sheet({ title, eye, action, send, blocked = null, tone = 'primary', done, review = null, onClose, onChanged, onReload, testId, children }) {
+export function Sheet({ title, eye, action, send, blocked = null, tone = 'primary', done, review = null, viewer, onClose, onChanged, onReload, testId, children }) {
   const [step, setStep] = useState('scope');
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState(null);
   const [reply, setReply] = useState(null);
+  const [checked, setChecked] = useState(null);
   // `busy` disables the button only at the next render, so a second press in the same moment is stopped here.
   const sending = useRef(false);
+  // An unanswered save may have changed the case, so closing the sheet reads the case again.
+  const unsure = useRef(false);
+  const next = useRef(null);
+  const waits = ['conflict', 'unknown'].includes(problem?.kind);
+  // The pressed button is gone or disabled now: focus the one thing left to do, Done or the re-read.
+  useEffect(() => { if (reply || waits) next.current?.focus?.(); }, [reply, waits]);
   const go = async () => {
-    if (blocked || sending.current) return;
+    if (blocked || waits || sending.current) return;
     if (review && step === 'scope') { setStep('review'); return; }
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) { setProblem(OFFLINE); return; }
     sending.current = true;
-    setBusy(true); setProblem(null);
+    setBusy(true); setProblem(null); setChecked(null);
     try { setReply((await send()) || {}); setStep('result'); } catch (e) {
-      setProblem(saveProblem(e, typeof navigator === 'undefined' || navigator.onLine !== false));
+      const p = saveProblem(e);
+      if (p.kind === 'unknown') unsure.current = true;
+      setProblem(p);
     } finally { sending.current = false; setBusy(false); }
   };
-  const close = () => { if (busy) return; if (reply) onChanged(); onClose(); };
+  const close = () => { if (busy) return; if (reply || unsure.current) onChanged(); onClose(); };
   const reload = async () => {
+    const unknown = problem.kind === 'unknown';
     setBusy(true);
-    try { await onReload(); setProblem(null); } catch { setProblem({ kind: 'conflict', text: 'The case could not be read again. Nothing was saved. Try Reload once more.' }); } finally { setBusy(false); }
+    try {
+      const fresh = await onReload();
+      if (unknown && !Array.isArray(fresh?.timeline)) setProblem({ kind: 'unknown', text: checkedLine(fresh, viewer) });
+      else { setProblem(null); setChecked(unknown ? checkedLine(fresh, viewer) : null); }
+    } catch {
+      setProblem(unknown
+        ? { kind: 'unknown', text: 'The case could not be read, so it is still not known whether this was saved. Check the case once more.' }
+        : { kind: 'conflict', text: 'The case could not be read again. Nothing was saved. Try Reload once more.' });
+    } finally { setBusy(false); }
   };
-  const conflict = problem?.kind === 'conflict';
   const footer = reply ? (
-    <div className="flex justify-end"><button type="button" className={BTN_P} onClick={close} data-testid={`${testId}-done`}>Done</button></div>
+    <div className="flex justify-end"><button type="button" ref={next} className={BTN_P} onClick={close} data-testid={`${testId}-done`}>Done</button></div>
   ) : (
     <div className="flex flex-col gap-2">
       {problem ? (
         <div role="alert" className={`flex flex-wrap items-center justify-between gap-2 rounded-[9px] border px-3 py-2 text-[12.5px] font-semibold ${PROBLEM[problem.kind]}`} data-testid={`${testId}-problem`}>
           <span>{problem.text}</span>
-          {conflict ? <button type="button" className={BTN} onClick={reload} disabled={busy} data-testid={`${testId}-reload`}>Reload</button> : null}
+          {waits ? <button type="button" ref={next} className={BTN} onClick={reload} disabled={busy} data-testid={`${testId}-reload`}>{problem.kind === 'unknown' ? 'Check the case' : 'Reload'}</button> : null}
         </div>
       ) : null}
+      {checked ? <p role="status" className={`m-0 break-words rounded-[9px] border px-3 py-2 text-[12.5px] font-semibold ${PROBLEM.unknown}`} data-testid={`${testId}-checked`}>{checked}</p> : null}
       {blocked && !problem ? <p id={`${testId}-blocked`} className={SUB} data-testid={`${testId}-blocked`}>{blocked}</p> : null}
       <div className="flex flex-wrap justify-end gap-2">
         {step === 'review'
           ? <button type="button" className={BTN} onClick={() => setStep('scope')} disabled={busy} data-testid={`${testId}-back`}>Back</button>
           : <button type="button" className={BTN} onClick={close} disabled={busy} data-testid={`${testId}-cancel`}>Cancel</button>}
-        <button type="button" className={tone === 'danger' ? BTN_D : BTN_P} onClick={go} disabled={busy || Boolean(blocked) || conflict}
+        <button type="button" className={tone === 'danger' ? BTN_D : BTN_P} onClick={go} disabled={busy || Boolean(blocked) || waits}
           aria-describedby={blocked ? `${testId}-blocked` : undefined} data-testid={`${testId}-go`}>
           {busy ? 'Saving…' : review && step === 'scope' ? 'Review' : action}
         </button>
@@ -175,17 +196,18 @@ const needReason = (r) => (r.trim() ? null : 'Give a reason first.');
 export function AssignSheet({ data, viewer, ...rest }) {
   const k = data.case;
   const [pick, setPick] = useState('');
-  const inbox = useRead('formation-admins', 0, () => adminApprovalsApi.inbox(1));
+  const [tick, setTick] = useState(0);
+  const inbox = useRead('formation-admins', tick, () => adminApprovalsApi.inbox(1));
   const choices = isLoading(inbox) ? null : assignChoices(dataOf(inbox), viewer?.id);
   const list = choices?.state === 'ready' ? choices.choices : [];
   const chosen = list.find((c) => String(c.id) === pick);
   return (
-    <Sheet {...rest} testId="formation-assign" title={k.assigned ? 'Change the HQ owner' : 'Assign an HQ owner'} eye={eyeOf(data)}
+    <Sheet {...rest} viewer={viewer} testId="formation-assign" title={k.assigned ? 'Change the HQ owner' : 'Assign an HQ owner'} eye={eyeOf(data)}
       action={chosen ? `Assign ${chosen.name}` : 'Assign'} blocked={pick ? null : 'Choose an admin first.'}
       send={() => casesApi.assign(k.uid, { owner_user_id: Number(pick), expected_revision: k.revision })}
       done={<>{chosen?.name || 'The admin'} is this case’s HQ owner.</>}>
       {!choices ? <DataState size="block" state="loading" /> : choices.state !== 'ready'
-        ? <DataState size="block" state="unavailable" what="HQ’s admins" claim="So nobody can be chosen. Nothing changed." />
+        ? <DataState size="block" state="unavailable" what="HQ’s admins" claim="So nobody can be chosen. Nothing changed." onRetry={() => setTick((t) => t + 1)} retryLabel="Try again" />
         : (
           <Options legend="HQ admins · nobody is preselected" name="formation-owner" value={pick} onChange={setPick} testId="formation-assign-pick"
             options={list.map((c) => ({ value: c.id, label: c.name, hint: c.you ? 'You' : null }))} />
@@ -326,7 +348,8 @@ export function ConfirmSheet({ data, ...rest }) {
   const k = data.case;
   const f = confirmPending(data);
   const [reason, setReason] = useState('');
-  const cert = (Array.isArray(data.documents) ? data.documents : []).find((d) => d.class === 'certificate');
+  // The read does not say which certificate belongs to the filing, so with more than one the sheet does not pick.
+  const certs = (Array.isArray(data.documents) ? data.documents : []).filter((d) => d.class === 'certificate').map((d) => d.document_id);
   return (
     <Sheet {...rest} testId="formation-confirm" title="Confirm registration" eye={eyeOf(data)} action="Confirm registration" blocked={f ? needReason(reason) : 'No accepted filing awaits confirmation.'}
       send={() => casesApi.confirmRegistration(k.uid, { filing_uid: f.uid, recorded_for_partner_id: k.partner_id, reason: reason.trim(), expected_revision: k.revision })}
@@ -334,7 +357,7 @@ export function ConfirmSheet({ data, ...rest }) {
       <Facts rows={[
         ['Registry date', dayText(f?.decided_on) || 'Not recorded'],
         ['Registration number', <span key="n" className={MONO}>{f?.registration_number || 'Not recorded'}</span>],
-        ['Certificate', cert ? `Document ${cert.document_id}` : 'Not recorded'],
+        ['Certificate', certs.length > 1 ? `Documents ${certs.join(', ')}. Which one the registry issued for this filing is not on this read; check the filing before you confirm.` : certs.length ? `Document ${certs[0]}` : 'Not recorded'],
         ['Registered address', 'Written when the partner’s record has one. It is not shown on this read.'],
         ['What will happen', 'The company record takes these facts and the case moves to Registered.'],
         ['What else this affects', 'The founder sees Registered.'],
@@ -409,7 +432,7 @@ export function CancelSheet({ data, ...rest }) {
   return (
     <Sheet {...rest} testId="formation-cancel" title="Cancel the case" eye={eyeOf(data)} action="Cancel the case" tone="danger" blocked={needReason(reason)}
       send={() => casesApi.cancel(k.uid, { reason: reason.trim(), expected_revision: k.revision })}
-      review={<Facts rows={[...scope, ['Reason', reason.trim()], ['What will happen', 'The case leaves every open view. No money moves and the order is unchanged. The timeline keeps every event.'], ['Can it be undone', 'No.']]} />}
+      review={<Facts rows={[...scope, ['Reason', reason.trim()], ['What will happen', 'The case leaves every open view. No money moves and the order is unchanged. The timeline keeps every event. If a partner firm held the case, a request to delete what it holds is recorded; it is sent once counsel approves its wording.'], ['Can it be undone', 'No.']]} />}
       done="The case is cancelled. The timeline keeps every event.">
       <Facts rows={scope} />
       <ReasonField value={reason} onChange={setReason} testId="formation-cancel-reason" />

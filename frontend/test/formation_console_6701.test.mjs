@@ -23,7 +23,7 @@ import FormationQueue from '../src/pages/admin/formation/FormationQueue.jsx';
 import FormationCase from '../src/pages/admin/formation/FormationCase.jsx';
 import FormationFilings from '../src/pages/admin/formation/FormationFilings.jsx';
 import {
-  BANDS, PLAYBOOK, VIEWS, boardColumns, caseActions, confirmPending, daysText, eventBody, eventChoices, eventProblem, factsProblem,
+  BANDS, PLAYBOOK, VIEWS, boardColumns, caseActions, checkedLine, confirmPending, daysText, eventBody, eventChoices, eventProblem, factsProblem,
   legacyFactsMissing, matchLines, saveProblem, showing, stageGrid, stageLine, viewCount,
 } from '../src/pages/admin/formation/formationConsoleModel.js';
 import { AGE_BANDS, VIEWS as WORKER_VIEWS } from '../../cloudflare-worker/src/services/formationQueue.ts';
@@ -115,7 +115,7 @@ function handler(over = []) {
 }
 
 async function mounted(path, { user = OWNER, over = [], phone = false } = {}) {
-  const restore = installDocument();
+  const restore = installDocument('', { focus: true });
   const previous = { fetch: globalThis.fetch, matchMedia: globalThis.matchMedia };
   const requests = [];
   const handle = handler(over);
@@ -141,6 +141,7 @@ async function mounted(path, { user = OWNER, over = [], phone = false } = {}) {
   const byId = (id) => nodes().find((n) => props(n)['data-testid'] === id);
   const fire = async (id, name, event) => { const n = byId(id); assert.ok(n, `no ${id}`); await act(async () => { props(n)[name](event); }); await flush(); };
   return {
+    focused: () => props(document.activeElement)['data-testid'],
     requests, flush, has: (id) => Boolean(byId(id)), textOf: (id) => text(byId(id)), props: (id) => props(byId(id)), all: () => text(document.body),
     writes: () => requests.filter((q) => q.method !== 'GET'),
     links: () => nodes().map((n) => props(n)).filter((p) => p.href).map((p) => p.href),
@@ -251,9 +252,14 @@ test('a save that did not go through says which of the four it was', () => {
   assert.equal(saveProblem(e(409, 'case_moved', 'x')).kind, 'conflict');
   assert.equal(saveProblem(e(409, 'owner_unchanged', 'owner unchanged.')).text, 'That admin already owns this case.');
   assert.equal(saveProblem(e(403, 'x', 'Only the owner.')).text, 'Only the owner.');
-  assert.equal(saveProblem(new Error('Failed to fetch'), false).kind, 'offline');
-  assert.match(saveProblem(new Error('Failed to fetch'), true).text, /^Save failed · your values are kept/);
-  assert.equal(saveProblem(e(503)).kind, 'failed');
+  // No answer, a time-out or a 5xx is not a refusal: the write may have landed.
+  for (const lost of [new Error('Failed to fetch'), Object.assign(new Error('timeout'), { code: 'timeout' }), e(500), e(502), e(503), e(504)]) {
+    assert.equal(saveProblem(lost).kind, 'unknown');
+    assert.doesNotMatch(saveProblem(lost).text, /failed|not saved|nothing was saved/i);
+  }
+  assert.deepEqual(saveProblem(e(503, 'screening_unavailable')), { kind: 'refused', text: 'The screening lists could not be read, so nothing was sent. Try again in a moment.' });
+  assert.match(checkedLine({ timeline: [] }), /no event\. This was not saved/);
+  assert.match(checkedLine({}), /timeline was not on that read/);
   assert.match(saveProblem(e(403, 'step_up_required')).text, /authenticator code/);
 });
 
@@ -469,7 +475,7 @@ test('HQI-11: a conflict saves nothing, keeps the values, and Reload sends the n
   } finally { await v.close(); }
 });
 
-test('HQI-11: a failed save keeps the values and can be sent again', async () => {
+test('HQI-11: a save with no answer keeps the values and is not sent again before the case is read', async () => {
   const v = await mounted(CASE, { over: [['POST', /\/requests$/, () => response({ message: 'x' }, 503)]] });
   try {
     await v.click('formation-action-request');
@@ -477,9 +483,12 @@ test('HQI-11: a failed save keeps the values and can be sent again', async () =>
     await v.type('formation-request-kind', 'answer');
     await v.type('formation-request-title', 'Kept title');
     await v.click('formation-request-go');
-    assert.match(v.textOf('formation-request-problem'), /Save failed · your values are kept/);
+    assert.match(v.textOf('formation-request-problem'), /may or may not have been saved/);
     assert.equal(v.props('formation-request-title').value, 'Kept title');
-    assert.equal(v.props('formation-request-go').disabled, false);
+    assert.equal(v.props('formation-request-go').disabled, true);
+    const before = v.requests.filter((q) => /cases\/fc_one$/.test(q.url)).length;
+    await v.click('formation-request-cancel');
+    assert.equal(v.requests.filter((q) => /cases\/fc_one$/.test(q.url)).length, before + 1, 'closing reads the case, because the save may have landed');
   } finally { await v.close(); }
 });
 
@@ -511,6 +520,57 @@ test('HQI-03: Confirm registration shows the recorded facts and what follows, an
   } finally { await v.close(); }
 });
 
+test('HQI-03: with two certificates Confirm names both and does not say which is the filing’s', async () => {
+  const cert = (document_id) => ({ uid: `d${document_id}`, document_id, class: 'certificate', visible_to: 'all', created_at: '2026-11-19' });
+  const body = kase({ waiting_on: 'hq' }, { filings: [filing({ state: 'accepted', registration_number: 'N-77', decided_on: '2026-11-19' })], documents: [cert(500), cert(501)] });
+  const v = await mounted(CASE, { over: [caseIs(body)] });
+  try {
+    await v.click('formation-action-confirm');
+    assert.match(v.textOf('formation-confirm'), /Documents 500, 501\. Which one the registry issued for this filing is not on this read/);
+  } finally { await v.close(); }
+});
+
+test('HQI-11: a stale case, a stale queue and an unread admin list each offer Try again', async () => {
+  let bad = false;
+  const v = await mounted(CASE, { over: [
+    ['GET', /\/approvals\?/, () => (bad ? response({ message: 'x' }, 500) : response({ reviewers: [{ id: 9, name: 'Admin Nine' }], tiles: {} }))],
+    ['GET', /\/cases\/fc_one$/, () => (bad ? response({ message: 'x' }, 500) : response(kase()))],
+    ['POST', POSTS, () => { bad = true; return response({ ok: true }); }],
+  ] });
+  try {
+    await v.click('admin-page-more'); await v.click('formation-action-note'); await fill(v, 'note');
+    await v.click('formation-note-go'); await v.click('formation-note-done');
+    assert.match(v.textOf('formation-case-stale'), /could not be read again/);
+    await v.click('admin-page-more'); await v.click('formation-action-assign');
+    assert.ok(!v.has('formation-assign-pick'));
+    bad = false;
+    assert.match(v.textOf('formation-assign'), /Try again/);
+    await v.click('formation-assign-cancel');
+    await v.click('formation-case-stale-retry');
+    assert.ok(!v.has('formation-case-stale'));
+  } finally { await v.close(); }
+  const q = await mounted('/admin/formation', { over: [['GET', /formation\/cases\?/, () => (bad ? response({ message: 'x' }, 500) : response(queue([row('fc_one')])))]] });
+  try {
+    assert.ok(!q.has('formation-queue-stale'));
+    bad = true;
+    await q.click('formation-view-unassigned'); await q.click('formation-view-all');
+    assert.ok(q.has('formation-row-fc_one'));
+    assert.match(q.textOf('formation-queue-stale'), /could not be read again/);
+    bad = false;
+    await q.click('formation-queue-stale-retry');
+    assert.ok(!q.has('formation-queue-stale'));
+  } finally { await q.close(); }
+});
+
+test('HQI-02: a legacy order that has an open request to the founder lists it', async () => {
+  const requests = [{ uid: 'q9', asked_by_party: 'hq', asked_of_party: 'founder', kind: 'document', title: 'Send the certificate', due_on: null, state: 'open', created_at: '2026-11-18', closed_at: null, asked_by_user_id: 8, asked_of_user_id: 30 }];
+  const v = await mounted(CASE, { over: [caseIs(legacyCase({ requests }))] });
+  try {
+    assert.match(v.textOf('formation-column-founder'), /Send the certificate/);
+    assert.doesNotMatch(v.textOf('formation-column-founder'), /no request record/);
+  } finally { await v.close(); }
+});
+
 test('HQI-03: Assign lists HQ’s admins by name with none chosen', async () => {
   const v = await mounted(CASE, { user: OTHER, over: [caseIs(counts({ assigned: false }))] });
   try {
@@ -534,6 +594,19 @@ test('HQI-03: Offer lists every firm, and one that fails a check says why and ca
     await v.type('formation-partner-pick-pa', 'pa');
     await v.click('formation-offer-go');
     assert.deepEqual(v.writes()[0].body, { formation_partner_uid: 'pa', expected_revision: 6 });
+  } finally { await v.close(); }
+});
+
+test('HQI-11: focus moves to Check the case, and to Done after a save', async () => {
+  let fail = true;
+  const v = await openSheet('note', [['POST', POSTS, () => { if (fail) throw new TypeError('Failed to fetch'); return response({ ok: true }); }]]);
+  try {
+    await fill(v, 'note');
+    await v.click('formation-note-go');
+    assert.equal(v.focused(), 'formation-note-reload');
+    fail = false;
+    await v.click('formation-note-reload'); await v.click('formation-note-go');
+    assert.equal(v.focused(), 'formation-note-done');
   } finally { await v.close(); }
 });
 
@@ -658,14 +731,25 @@ for (const key of Object.keys(FIVE)) {
     } finally { await v.close(); }
   });
 
-  test(`HQI-11 ${key}: a failed save says so, keeps what was typed and can be sent again`, async () => {
-    let fail = true;
-    const v = await openSheet(key, [['POST', POSTS, () => (fail ? response({ message: 'x' }, 503) : response({ ok: true }))]]);
+  test(`HQI-11 ${key}: with no answer it says so, reads the case before a second send, and keeps what was typed`, async () => {
+    let fail = true; let readFails = true;
+    const v = await openSheet(key, [['POST', POSTS, () => { if (fail) throw new TypeError('Failed to fetch'); return response({ ok: true }); }]]);
+    const real = globalThis.fetch;
+    globalThis.fetch = async (u, o = {}) => (readFails && (o.method || 'GET') === 'GET' && /cases\/fc_one$/.test(String(u)) ? response({ message: 'x' }, 500) : real(u, o));
     try {
       await fill(v, key);
       await v.click(go);
-      assert.equal(v.textOf(`formation-${key}-problem`), 'Save failed · your values are kept. Try again.');
-      assert.ok(!v.has(`formation-${key}-result`) && !v.has(`formation-${key}-reload`));
+      assert.match(v.textOf(`formation-${key}-problem`), /may or may not have been saved.*Check the case$/);
+      assert.ok(!v.has(`formation-${key}-result`));
+      assert.equal(v.props(go).disabled, true);
+      await v.click(go);
+      assert.equal(v.writes().length, 1, 'nothing is sent twice while the first answer is unknown');
+      await v.click(`formation-${key}-reload`);
+      assert.match(v.textOf(`formation-${key}-problem`), /still not known whether this was saved/);
+      assert.equal(v.props(go).disabled, true, 'a failed check does not free the button');
+      readFails = false;
+      await v.click(`formation-${key}-reload`);
+      assert.match(v.textOf(`formation-${key}-checked`), /newest event: You added a note \(Called the partner\.\), .*17 Nov 2026/);
       await kept(v, key);
       fail = false;
       await v.click(go);
@@ -734,12 +818,13 @@ test('HQI-03: a refusal is said in a sentence, never as the Worker’s code', as
 test('HQI-11: offline, the sheet says it is not saved, keeps the values and sends once connected', async () => {
   const was = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
   let online = false;
-  const v = await openSheet('note', [['POST', POSTS, () => { if (!online) throw new TypeError('Failed to fetch'); return response({ ok: true }); }]]);
+  const v = await openSheet('note', [['POST', POSTS, () => response({ ok: true })]]);
   Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { get onLine() { return online; } } });
   try {
     await fill(v, 'note');
     await v.click('formation-note-go');
     assert.equal(v.textOf('formation-note-problem'), 'Offline · not saved. Your values are kept; try again when you are connected.');
+    assert.deepEqual(v.writes(), [], 'nothing was sent, so "not saved" is certain');
     await kept(v, 'note');
     online = true;
     await v.click('formation-note-go');

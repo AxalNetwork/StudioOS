@@ -368,22 +368,40 @@ export const REFUSALS = Object.freeze({
 });
 
 /**
- * What a sheet says when a save did not go through: `kind` is conflict (someone
- * moved the case), offline, refused or failed. The values stay in the sheet.
+ * What a sheet says when a save did not go through. The values stay in the sheet.
+ *
+ *   conflict  someone moved the case; nothing was saved
+ *   refused   the Worker answered and said no
+ *   unknown   no answer, or a 5xx: it may have been saved. A second send would add a second note or ask the
+ *             founder twice, and the case's revision does not stop it, so the sheet reads the case first.
+ *
+ * `OFFLINE` is said without sending anything, so that one is certain.
  */
-export function saveProblem(e, online = true) {
+export const OFFLINE = Object.freeze({ kind: 'offline', text: 'Offline · not saved. Your values are kept; try again when you are connected.' });
+
+export function saveProblem(e) {
   const code = e?.code || e?.data?.code || (typeof e?.data?.error === 'string' ? e.data.error : null);
   if (code === 'case_moved' || code === 'filing_moved') return { kind: 'conflict', text: 'This case changed while you had it open. Nothing was saved.' };
   if (e?.message === 'step_up_cancelled' || e?.message === 'step_up_unavailable' || code === 'step_up_required') {
     return { kind: 'refused', text: 'You did not enter your authenticator code. Nothing was saved.' };
   }
   const status = Number(e?.status || 0);
-  if (!status && !online) return { kind: 'offline', text: 'Offline · not saved. Your values are kept; try again when you are connected.' };
+  // The offer screens everyone before it writes, and says so when it could not.
+  if (status === 503 && code === 'screening_unavailable') return { kind: 'refused', text: 'The screening lists could not be read, so nothing was sent. Try again in a moment.' };
   if (status >= 400 && status < 500) {
     const said = e?.data?.message || (typeof e?.data?.detail === 'string' ? e.data.detail : null);
     return { kind: 'refused', text: REFUSALS[code] || (said && /^[A-Z]/.test(said) ? said : 'The Worker refused this. Nothing was saved.') };
   }
-  return { kind: 'failed', text: 'Save failed · your values are kept. Try again.' };
+  return { kind: 'unknown', text: 'No answer came back, so this may or may not have been saved. Check the case before you send it again. Your values are kept.' };
+}
+
+/** After an unknown save, what the case says now: its newest event, or that the timeline was not on the read. */
+export function checkedLine(data, viewer) {
+  if (!Array.isArray(data?.timeline)) return 'The case was read, but its timeline was not on that read. Check it again before you send.';
+  const e = newestFirst(data.timeline)[0];
+  if (!e) return 'The case was read again and has no event. This was not saved; you can send it.';
+  const l = eventLine(e, data, null, viewer);
+  return `The case was read again. Its newest event: ${l.who} ${l.what}${l.extra ? ` (${l.extra})` : ''}, ${stampText(e.at) || 'time not recorded'}. If that is this change, close this sheet. If it is not, you can send it again.`;
 }
 
 /** A branch or a non-HQ admin: the Worker's answer, or the account's own facts. */

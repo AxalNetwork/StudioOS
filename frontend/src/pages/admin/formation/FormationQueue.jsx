@@ -4,7 +4,7 @@ import { adminFormationCasesApi } from '../../../lib/api/adminFormationCases.js'
 import { formationCatalogueApi } from '../../../lib/api/formationCatalogue.js';
 import { DataState, StateChip, usePhoneWidth } from '../../../ui';
 import { Chip, Pill, Select, useRead } from '../lab/labParts';
-import { dataOf, isFailed, isLoading } from '../lab/labDesksModel';
+import { dataOf, isFailed, isLoading, isStale } from '../lab/labDesksModel';
 import FormationShell, { FormationRefused, useBranchRefusal } from './FormationShell';
 import { BTN, BTN_P, CARD, MONO, Rows, SUB } from './formationEditorParts';
 import { Band, Glyph } from './formationConsoleParts';
@@ -159,6 +159,11 @@ function QueueBody({ rows, view, filtered, forms, phone, onRetry, onPage }) {
   }
   return (
     <>
+      {isStale(rows) ? (
+        <p role="status" className="m-0 flex flex-wrap items-center gap-2 px-4 py-2.5 text-[12px] font-semibold text-amber-800 dark:text-amber-300" data-testid="formation-queue-stale">
+          These cases could not be read again. What follows is from the last read. <button type="button" className={BTN} onClick={onRetry} data-testid="formation-queue-stale-retry">Try again</button>
+        </p>
+      ) : null}
       <div className="lg:overflow-x-auto">
         <Rows cols={COLS} rows={items.map((r) => ({ key: r.uid, testId: `formation-row-${r.uid}`, cells: cells(r, forms) }))} phone={phone}
           caption={`Formation cases · ${viewLabel(view)}`} testId="formation-queue-rows" />
