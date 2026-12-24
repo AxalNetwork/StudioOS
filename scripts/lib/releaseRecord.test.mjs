@@ -88,7 +88,8 @@ test('approved, never picked up, then cancelled is queue time and no publisher e
 
 test('evidence that is gone is evidence_missing, never a pass or a failure', () => {
   const failed = shipped({ smoke: follow('smoke', 'failure') });
-  for (const artifacts of [[], null, evidence({ expired: true }), evidence({ name: `production-release-${'b'.repeat(40)}-1` })]) {
+  for (const artifacts of [[], null, evidence({ expired: true }), evidence({ name: `production-release-${'b'.repeat(40)}-1` }),
+    ...[`production-release-${SHA}-`, `production-release-${SHA}-1x`, `x-production-release-${SHA}-1`].map((name) => evidence({ name }))]) {
     for (const jobs of [shipped(), failed]) {
       const r = record(jobs, { artifacts });
       assert.deepEqual([r.outcome, r.verdict, statuses(r).evidence], ['published', 'evidence_missing', 'unavailable: evidence_missing']);

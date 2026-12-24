@@ -120,8 +120,9 @@ export function unmetRequirements(jobs) {
 
 /** The release evidence artifact. Missing, expired or an unread listing is `evidence_missing`, never a pass or a failure. */
 function evidenceStatus(sha, artifacts) {
-  const name = new RegExp(`^production-release-${sha}-\\d+$`);
-  const kept = Array.isArray(artifacts) && SHA.test(sha || '') ? artifacts.find((row) => name.test(row?.name || '') && row.expired === false) : null;
+  const prefix = `production-release-${sha}-`;
+  const isRelease = (name) => name.startsWith(prefix) && /^\d+$/.test(name.slice(prefix.length));
+  const kept = Array.isArray(artifacts) && SHA.test(sha || '') ? artifacts.find((row) => isRelease(String(row?.name || '')) && row.expired === false) : null;
   return kept ? { status: 'verified', reason: null, startedAt: iso(kept.created_at), completedAt: iso(kept.created_at) } : status('unavailable', 'evidence_missing');
 }
 
