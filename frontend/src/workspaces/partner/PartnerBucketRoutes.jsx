@@ -62,14 +62,14 @@ const PipelineCommandCentre = lazy(() => import('../../pages/partner/pipeline/Pi
 const PartnerVisibility = lazy(() => import('../../pages/partner/offers/VisibilityZone'));
 const PartnerProof = lazy(() => import('../../pages/partner/offers/ProofZone'));
 const PartnerAudienceFit = lazy(() => import('../../pages/partner/offers/AudienceFitZone'));
-const PartnerTesting = lazy(() => import('../../pages/partner/offers/TestingZone'));
+const PartnerTesting = lazy(() => import('../../pages/partner/offers/ProductTestingPage'));
 // #45 — the last four. Health is the one that reads across the others: it
 // derives a rating over milestones, blockers, deliverables and the retainer
 // record, and returns null rather than "on track" when none of them carries
 // anything.
 const PartnerBoard = lazy(() => import('../../pages/partner/delivery/BoardZone'));
 const PartnerHealth = lazy(() => import('../../pages/partner/delivery/HealthZone'));
-const PartnerDeliverables = lazy(() => import('../../pages/partner/delivery/DeliverablesZone'));
+const PartnerDeliverables = lazy(() => import('../../pages/partner/delivery/DeliverablesPage'));
 const PartnerCapacity = lazy(() => import('../../pages/partner/delivery/CapacityZone'));
 const PartnerStatusReports = lazy(() => import('../../pages/partner/delivery/StatusReportsZone'));
 
