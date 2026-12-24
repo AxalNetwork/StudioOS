@@ -20,6 +20,7 @@
 import test, { after as afterAll } from 'node:test';
 import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
+import { SignJWT } from 'jose';
 import { migratedDatabase, removeMigratedDatabases } from './_storage_schema.ts';
 import { d1Over } from './_d1_sqlite.mjs';
 import { ensureLandingPageBrandKitColumns } from '../src/services/landingPageSchema.ts';
@@ -237,21 +238,33 @@ test('#5343 batch 6: two isolates starting together both succeed and each column
 });
 
 test('#5343 batch 6: the job-board routes answer 503 while the schema is not ready, and recover on the next request', async () => {
-  for (const [name, app] of [['jobs', jobs], ['jobs_public', jobsPublic], ['admin_jobs', adminJobs]] as const) {
-    const db = new DatabaseSync(':memory:');
+  const secret = 'x'.repeat(64);
+  const token = await new SignJWT({ user_id: 1 }).setProtectedHeader({ alg: 'HS256' })
+    .setIssuedAt().setExpirationTime('1h').sign(new TextEncoder().encode(secret));
+  const signedIn = { headers: { Authorization: `Bearer ${token}` } };
+  for (const [name, app, path] of [['jobs', jobs, '/'], ['jobs_public', jobsPublic, '/jobs'], ['admin_jobs', adminJobs, '/']] as const) {
+    const db = migratedDatabase();
     try {
-      db.exec(PRE_COLUMN_TABLES);
+      db.exec("INSERT INTO users (id, email, name, role, is_active) VALUES (1, 'admin@example.test', 'Admin', 'admin', 1)");
       let broken = true;
-      const { env, log } = isolate(db, (sql) => broken && /^\s*ALTER TABLE job_postings /.test(sql));
-      const answer = await quiet(async () => (app as any).request('/', {}, env));
+      const { env, log } = isolate(db, (sql) => broken && /^\s*CREATE TABLE IF NOT EXISTS job_postings /.test(sql));
+      env.JWT_SECRET = secret;
+      const ask = (init: any) => quiet(async () => (app as any).request(path, init, env));
+
+      // An anonymous caller is refused before the schema is asked about (D9192).
+      if (name !== 'jobs_public') {
+        assert.equal((await ask({})).status, 401, `${name}: anonymous`);
+        assert.deepEqual(log.sql, [], `${name}: an anonymous request reaches no database`);
+      }
+
+      const answer = await ask(signedIn);
       assert.equal(answer.status, 503, name);
       const body = await answer.json() as any;
       assert.equal(body.error, 'job_board_schema_not_ready', name);
-      assert.doesNotMatch(JSON.stringify(body), /disk I\/O|ALTER/i, `${name}: no database text reaches the caller`);
+      assert.doesNotMatch(JSON.stringify(body), /disk I\/O|CREATE TABLE/i, `${name}: no database text reaches the caller`);
       assert.ok(!log.sql.some((s) => /FROM job_(postings|applications)/i.test(s)), `${name}: nothing was read`);
       broken = false;
-      const next = await quiet(async () => (app as any).request('/', {}, env));
-      assert.notEqual(next.status, 503, `${name}: the next request is served`);
+      assert.equal((await ask(signedIn)).status, 200, `${name}: the next request is served`);
     } finally { db.close(); }
   }
 });

@@ -21,18 +21,18 @@ import { shapeJobPosting } from '../services/jobBoardCommon';
 
 const adminJobs = new Hono<{ Bindings: Env }>();
 
-adminJobs.use('*', async (c, next) => {
-  if (!(await ensureJobBoardSchema(c.env))) return refuse(c, 503, JOB_BOARD_NOT_READY);
-  await next();
-});
-
+/** The admin caller, or the answer to send. The schema is asked about only after
+ * the admin check, so nobody else is told whether the job board is ready. */
 async function admin(c: any) {
+  let user;
   try {
-    return await requireAdmin(c);
+    user = await requireAdmin(c);
   } catch (e) {
     const msg = (e as Error)?.message;
     return c.json({ error: msg || 'Admin required' }, msg === 'Unauthorized' ? 401 : 403);
   }
+  if (!(await ensureJobBoardSchema(c.env))) return refuse(c, 503, JOB_BOARD_NOT_READY);
+  return user;
 }
 
 let _auditHasActor: boolean | null = null;
