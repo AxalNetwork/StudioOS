@@ -110,6 +110,8 @@ export default defineConfig({
           // statically either way. Keeping it separate holds the entry chunk
           // under its 710 KiB budget with what a first visit fetches unchanged.
           if (/[\\/]src[\\/]lib[\\/]sitePricing\.js$/.test(id)) return 'sitePricing';
+          // D8683 (#8683): the same fold took portfolioAdapter.js once the sidebar gained a lazy row.
+          if (/[\\/]portfolioAdapter\.js$/.test(id)) return 'portfolioAdapter';
           return undefined;
         },
       },

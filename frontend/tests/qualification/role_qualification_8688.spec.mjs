@@ -234,11 +234,14 @@ row('investor', 'Investor A · screen a deal; LP position apart from the managed
   // The two fund destinations: the managed fund's back office, and the LP's own workspace holding only the LP position.
   await page.goto('/funds');
   await check('reload', 'Funds does not open the managed fund as the investor\'s own', () => expect(page.getByText('Investor A Managed Fund (synthetic)').filter({ visible: true }).first()).toBeVisible());
-  await check('reload', 'Funds does not say it is the GP back office', () => expect(page.getByText('Run my fund').filter({ visible: true }).first()).toBeVisible());
+  await check('reload', 'Funds does not say it is the GP back office', () => expect(page.getByRole('heading', { level: 1, name: 'My fund' })).toBeVisible());
   await fits(page, 'reload', 'Funds');
   await page.goto('/lp-portal');
-  await check('reload', 'the LP workspace does not show the LP commitment', () => expect(page.getByText(/You are a committed LP/).filter({ visible: true }).first()).toBeVisible());
-  await check('reload', 'the LP workspace shows the managed fund', () => expect(page.getByText('Investor A Managed Fund (synthetic)')).toHaveCount(0));
+  await check('reload', 'the LP workspace does not show the LP commitment', () => expect(page.getByText(/Committed LP · \$25,000\.00/).filter({ visible: true }).first()).toBeVisible());
+  // D8683: the page, not the sidebar, whose My fund row names the managed fund.
+  const lpPage = page.getByTestId('investor-workspace-axal-vc-fund');
+  await check('reload', 'the LP workspace page is not drawn', () => expect(lpPage).toBeVisible());
+  await check('reload', 'the LP workspace shows the managed fund', () => expect(lpPage.getByText('Investor A Managed Fund (synthetic)')).toHaveCount(0));
   await fits(page, 'reload', 'the LP workspace');
 
   await page.goto('/deals/screening');
@@ -258,7 +261,7 @@ row('investor', 'Investor A · screen a deal; LP position apart from the managed
   };
   await check('next_action', 'the tap did not move the deal to Diligence', () => expect.poll(stage, { timeout: 15_000 }).toBe('diligence'));
   await fits(page, 'next_action', 'Screening');
-  return `Deal flow shows the invited deal as new, then counts it at Screening; after a reload Screening holds it; Funds opens the managed fund as Run my fund while the LP workspace shows only the LP commitment; Move to diligence (${Math.round(box.height)} px tall) fits the width and is recorded; no sideways scroll`;
+  return `Deal flow shows the invited deal as new, then counts it at Screening; after a reload Screening holds it; Funds opens the managed fund as My fund while the LP workspace shows only the LP commitment; Move to diligence (${Math.round(box.height)} px tall) fits the width and is recorded; no sideways scroll`;
 });
 
 row('advisor', 'Advisor A · December cohort · session preparation at 390 px', async (page) => {
