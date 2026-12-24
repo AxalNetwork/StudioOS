@@ -15,13 +15,14 @@ import { Hono } from 'hono';
 import type { Env } from '../types';
 import { requireAdmin, requireBranchNotSuspended } from '../auth';
 import { notify } from '../services/notify';
-import { ensureJobBoardSchema } from '../services/jobBoardSchema';
+import { ensureJobBoardSchema, JOB_BOARD_NOT_READY } from '../services/jobBoardSchema';
+import { refuse } from '../util/refusal';
 import { shapeJobPosting } from '../services/jobBoardCommon';
 
 const adminJobs = new Hono<{ Bindings: Env }>();
 
 adminJobs.use('*', async (c, next) => {
-  await ensureJobBoardSchema(c.env);
+  if (!(await ensureJobBoardSchema(c.env))) return refuse(c, 503, JOB_BOARD_NOT_READY);
   await next();
 });
 
