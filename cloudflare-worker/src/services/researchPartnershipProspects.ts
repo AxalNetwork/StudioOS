@@ -350,7 +350,9 @@ export const SQL = Object.freeze({
   linksFor: `SELECT l.id, l.url, l.label, l.added_on FROM research_partnership_prospect_links l
     JOIN research_partnership_prospects p ON p.id = l.prospect_id
     WHERE l.prospect_id = ? AND p.owner_user_id = ? ORDER BY l.id`,
-  linkCount: `SELECT COUNT(*) AS n FROM research_partnership_prospect_links WHERE prospect_id = ?`,
+  /** The links this prospect keeps once the named ones are gone; an id it does not hold removes nothing. */
+  linksKept: `SELECT COUNT(*) AS n FROM research_partnership_prospect_links
+    WHERE prospect_id = ? AND id NOT IN (SELECT value FROM json_each(?))`,
   page: `SELECT ${COLUMNS} FROM research_partnership_prospects
     WHERE owner_user_id = ?1 AND (?2 IS NULL OR status = ?2)
     ORDER BY datetime(updated_at) DESC, id DESC LIMIT ?3 OFFSET ?4`,
@@ -583,8 +585,8 @@ export async function updateProspect(
   const status = patch.status ?? current.status;
   const closedOn = status === 'closed' ? (current.status === 'closed' ? current.closed_on : today(now)) : null;
   if (patch.links_add.length) {
-    const have = Number((await env.DB.prepare(SQL.linkCount).bind(current.id).first<{ n: number }>())?.n ?? 0);
-    if (have - patch.links_remove.length + patch.links_add.length > PROSPECT_LIMITS.links)
+    const kept = Number((await env.DB.prepare(SQL.linksKept).bind(current.id, JSON.stringify(patch.links_remove)).first<{ n: number }>())?.n ?? 0);
+    if (kept + patch.links_add.length > PROSPECT_LIMITS.links)
       bad('too_many_links', `A prospect keeps at most ${PROSPECT_LIMITS.links} links.`, 422);
   }
   const rationale = patch.rationale !== undefined ? patch.rationale : current.rationale;
@@ -658,9 +660,12 @@ export async function readOverlap(
   company: { uid: string; website?: unknown },
 ): Promise<OverlapRead> {
   let analyses: { id: string; title: string | null; subject_uid: string | null }[];
+  let moreAnalyses = false;
   let candidates: { id: string; analysis_id: string; name: string; domain: string | null; url: string | null }[];
   try {
-    analyses = ((await env.DB.prepare(SQL.ownAnalyses).bind(ownerId, PROSPECT_LIMITS.overlapAnalyses).all()).results || []) as any[];
+    analyses = ((await env.DB.prepare(SQL.ownAnalyses).bind(ownerId, PROSPECT_LIMITS.overlapAnalyses + 1).all()).results || []) as any[];
+    moreAnalyses = analyses.length > PROSPECT_LIMITS.overlapAnalyses;
+    analyses = analyses.slice(0, PROSPECT_LIMITS.overlapAnalyses);
     candidates = analyses.length
       ? (((await env.DB.prepare(SQL.ownCandidates)
           .bind(JSON.stringify(analyses.map((a) => a.id)), PROSPECT_LIMITS.overlapCandidates + 1)
@@ -690,6 +695,8 @@ export async function readOverlap(
     matches.push({ analysis_id: c.analysis_id, analysis_title: titles.get(c.analysis_id) ?? null, role: 'competitor', matched_by: by, matched_by_label: MATCHED_BY_LABELS[by] });
   }
   if (matches.length) return { state: 'possible_overlap', label: 'Possible competitive overlap', matches };
+  if (moreAnalyses)
+    return unknownOverlap(`You have more than ${PROSPECT_LIMITS.overlapAnalyses} saved analyses; only the newest were checked.`);
   if (truncated)
     return unknownOverlap(`You have more than ${PROSPECT_LIMITS.overlapCandidates} saved competitors; not all of them were checked.`);
   return { state: 'no_link_found', label: 'None of your saved analyses links to this company', matches: [] };
