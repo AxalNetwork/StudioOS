@@ -103,7 +103,7 @@ function Compare({ read, onPick }) {
   );
 }
 
-function Overview({ read, place, onPick }) {
+function Overview({ read, place, toAnswer, onPick }) {
   const [phone, setPhone] = useState(0);
   const { snapshot } = read;
   const caption = `snapshot ${snapshot.id}, cutoff ${utcDay(snapshot.cutoff_utc)} 00:00 UTC`;
@@ -138,7 +138,10 @@ function Overview({ read, place, onPick }) {
             <span className="text-[11.5px] text-axal-muted dark:text-gray-400">did each mature account come back?</span>
           </div>
           <ContinuationTable read={read} caption={caption} />
-          <Link id="aw-open-continuation" to={go('continuation')} className={MORE}>See continuation ›</Link>
+          <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+            <Link id="aw-open-continuation" to={go('continuation')} className={MORE}>See continuation ›</Link>
+            <Link to="/admin/analytics/follow-ups" className={BUTTON} data-testid="aw-record-answers">{toAnswer > 0 ? `Record answers · ${toAnswer} to answer` : 'Follow-up answers'}</Link>
+          </div>
         </Card>
       </div>
       <Card data-testid="aw-purchases">
@@ -215,7 +218,7 @@ export function AcceptedWorkBody({ state, place, tries, onRetry, onPick }) {
   if (place.panel === 'exclusions' && read.compared.length) return <ExclusionsPanel read={read} place={place} />;
   if (place.panel === 'continuation' && read.compared.length) return <ContinuationPanel read={read} />;
   if (place.panel) return <Card><p className="text-[13px]">No founder has sent a packet for review yet, so there is nothing to list.</p></Card>;
-  return <><SnapshotCard read={read} place={place} /><Overview read={read} place={place} onPick={onPick} /></>;
+  return <><SnapshotCard read={read} place={place} /><Overview read={read} place={place} toAnswer={state.toAnswer} onPick={onPick} /></>;
 }
 
 const TITLES = {
@@ -238,7 +241,7 @@ export default function AcceptedWork() {
     let current = true;
     setState({ kind: 'loading' });
     hqAcceptedWorkApi.read({ cutoff: place.cutoff, cohorts: place.cohorts }).then(
-      (d) => { if (current) setState(d.accepted_work.available ? { kind: 'ready', read: d.accepted_work } : { kind: 'failed', reason: d.accepted_work.reason }); },
+      (d) => { if (current) setState(d.accepted_work.available ? { kind: 'ready', read: d.accepted_work, toAnswer: d.follow_ups?.to_answer ?? null } : { kind: 'failed', reason: d.accepted_work.reason }); },
       (e) => {
         if (!current) return;
         reportError('AcceptedWork:load', e);
