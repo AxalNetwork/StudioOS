@@ -7,7 +7,7 @@ import { Card, DataState, RailFrame, StateChip, Unreadable, Unrecorded, WorkerRa
 import { cohortLabel, hrefOf, utcDay } from './acceptedWorkModel.js';
 import { Note } from './AcceptedWorkPanels.jsx';
 import FollowUpAnswer, { AnswerTag, BUTTON } from './FollowUpAnswer.jsx';
-import { LIST, VIEWS, byLine, firstDay14, followUpCoverage, inView, nameOf, progressOf, sinceLine, totals, viewOf, windowLine } from './followUpsModel.js';
+import { VIEWS, byLine, firstDay14, followUpCoverage, inView, nameOf, progressOf, sinceLine, totals, viewOf, windowLine } from './followUpsModel.js';
 
 /**
  * HQ · Analytics · Follow-up answers (D10615 part 5, #10615; canvas HQA-12 to HQA-18): did each founder account come
@@ -48,7 +48,7 @@ function CohortCard({ cohort: c, view, data, phone, kept, onSaved }) {
         <ul className="mt-2 divide-y divide-axal-hairline dark:divide-gray-800">
           {rows.map((a) => (
             <li key={a.id} className="space-y-1.5 py-2.5" data-testid="fu-row" data-account={a.id}>
-              <div className="flex items-center justify-between gap-2"><Link to={`${LIST}/${a.id}`} className={`${LINK} text-[14px]`}>{nameOf(a)}</Link><AnswerTag latest={a.latest} /></div>
+              <div className="flex items-center justify-between gap-2"><Link to={`/admin/analytics/follow-ups/${a.id}`} className={`${LINK} text-[14px]`}>{nameOf(a)}</Link><AnswerTag latest={a.latest} /></div>
               <p className={MUTED}><Venture account={a} /> · day 14 {a.reached ? 'was' : 'is'} {utcDay(a.day14_at)} · {sinceLine(a).replace(/^No/, 'no')}{a.latest ? ` · answered ${utcDay(a.latest.recorded_at)} by ${byLine(a.latest)}` : ''}</p>
               <Asked account={a} view={view} data={data} onSaved={onSaved} />
             </li>
@@ -62,7 +62,7 @@ function CohortCard({ cohort: c, view, data, phone, kept, onSaved }) {
             <tbody className="divide-y divide-axal-hairline dark:divide-gray-800">
               {rows.map((a) => (
                 <tr key={a.id} data-testid="fu-row" data-account={a.id}>
-                  <th scope="row" className="py-2.5 pr-3 font-normal"><Link to={`${LIST}/${a.id}`} className={LINK}>{nameOf(a)}</Link><span className={`block ${MUTED}`}><Venture account={a} /></span></th>
+                  <th scope="row" className="py-2.5 pr-3 font-normal"><Link to={`/admin/analytics/follow-ups/${a.id}`} className={LINK}>{nameOf(a)}</Link><span className={`block ${MUTED}`}><Venture account={a} /></span></th>
                   <td className="whitespace-nowrap py-2.5 pr-3 font-mono tabular-nums">{utcDay(a.day14_at)}</td>
                   <td className="py-2.5 pr-3">{a.reached ? sinceLine(a) : 'Not there yet'}</td>
                   <td className="py-2.5 pr-3"><SoFar account={a} /></td>

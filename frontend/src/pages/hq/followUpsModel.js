@@ -1,7 +1,6 @@
 // D10615 part 5 (#10615): the Follow-up answers page's words and counts, pure for the Node test.
 import { cohortLabel, count, utcDay } from './acceptedWorkModel.js';
 
-export const LIST = '/admin/analytics/follow-ups';
 export const ANSWERS = [['yes', 'Yes', '✓'], ['no', 'No', '✕'], ['unknown', 'Unknown', '?']];
 export const wordOf = (answer) => ANSWERS.find(([key]) => key === answer)?.[1] ?? 'Not recorded';
 export const nameOf = (a) => a.name || `Account ${a.id}`;

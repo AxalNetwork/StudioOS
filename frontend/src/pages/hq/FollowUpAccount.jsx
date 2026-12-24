@@ -9,7 +9,7 @@ import { cohortLabel, count, utcDay } from './acceptedWorkModel.js';
 import { Note, Table } from './AcceptedWorkPanels.jsx';
 import FollowUpAnswer, { AnswerTag, BUTTON } from './FollowUpAnswer.jsx';
 import { BACK, FollowUpsRail, FollowUpsWait, LINK, Venture, failureOf } from './FollowUps.jsx';
-import { LIST, byLine, countsLine, nameOf, wordOf } from './followUpsModel.js';
+import { byLine, countsLine, nameOf, wordOf } from './followUpsModel.js';
 
 /**
  * HQ · Analytics · Follow-up answers · one account (D10615 part 5, #10615; canvas HQA-13): its answer, what StudioOS
@@ -131,7 +131,7 @@ export default function FollowUpAccount() {
   return (
     <RailFrame rail={<FollowUpsRail />} data-testid="hq-follow-up-account-page">
       <div className="min-w-0 space-y-3">
-        <Link to={LIST} className={BACK}><ArrowLeft size={13} aria-hidden="true" /> Follow-up answers</Link>
+        <Link to="/admin/analytics/follow-ups" className={BACK}><ArrowLeft size={13} aria-hidden="true" /> Follow-up answers</Link>
         <div>
           <h1 ref={heading} tabIndex={-1} className="text-xl font-extrabold tracking-tight focus:outline-none">{data ? nameOf(data.account) : 'Follow-up'}</h1>
           {data && <p className="mt-1 text-[12.5px] text-axal-muted dark:text-gray-400"><Venture account={data.account} /> · {cohortLabel({ id: data.cohort })} · {count(data.answers.length, 'answer')} recorded</p>}
@@ -142,7 +142,7 @@ export default function FollowUpAccount() {
             <Card data-testid="fu-missing">
               <p className="text-[14px] font-bold"><span aria-hidden="true">∅ </span>This account was not found</p>
               <p className="mt-1 text-[12.5px]">No founder account with a request for review has this address. It may have been deleted or changed role. Stored snapshots keep their totals.</p>
-              <Link to={LIST} className={LINK}>Back to Follow-up answers</Link>
+              <Link to="/admin/analytics/follow-ups" className={LINK}>Back to Follow-up answers</Link>
             </Card>
           ) : <FollowUpsWait state={state} tries={tries} onRetry={() => setTries((n) => n + 1)} />}
       </div>
