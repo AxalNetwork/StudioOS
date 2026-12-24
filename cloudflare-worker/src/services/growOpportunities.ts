@@ -7,6 +7,7 @@ import { calendarDay } from './growKpis';
 import { channelOwner, oneOf, Refused, str } from './growWriters';
 import { logCycleWriteStatement } from './cycleActivity';
 import { opportunityStates, opportunityWork } from './growOpportunityDelivery';
+import { collectionDetail, collectionStates } from './growOpportunityCollection';
 
 type Body = Record<string, unknown>;
 export const STAGES = ['lead', 'qualified', 'paid_pilot', 'customer', 'lost'] as const;
@@ -310,8 +311,9 @@ export async function opportunityList(env: Env, pid: number, canWrite: boolean, 
       WHERE o.project_id = ? ORDER BY o.stage = 'lost', o.next_action_on IS NULL, o.next_action_on, o.id LIMIT ? OFFSET ?`).bind(pid, PAGE, offset).all<Row>(),
     env.DB.prepare('SELECT COUNT(*) AS n FROM grow_opportunities WHERE project_id = ?').bind(pid).first<{ n: number }>(),
   ]);
-  const states = await opportunityStates(env, (rows.results ?? []).map((r) => r.id), canWrite);
-  const items = (rows.results ?? []).map((r) => ({ ...view(r, canWrite), ...states.get(r.id)! }));
+  const ids = (rows.results ?? []).map((r) => r.id);
+  const [states, money] = await Promise.all([opportunityStates(env, ids, canWrite), collectionStates(env, ids, canWrite)]);
+  const items = (rows.results ?? []).map((r) => ({ ...view(r, canWrite), ...states.get(r.id)!, collection: money.get(r.id)! }));
   const n = total?.n ?? 0;
   return { items, total: n, next_offset: offset + items.length < n && items.length ? offset + items.length : null, can_write: canWrite };
 }
@@ -320,6 +322,7 @@ export async function opportunityDetail(env: Env, pid: number, uid: string, canW
   const row = await owned(env, pid, uid);
   const events = (await env.DB.prepare(`SELECT e.revision, e.kind, e.changes_json, e.at, u.name AS by_name FROM grow_opportunity_events e LEFT JOIN users u ON u.id = e.by_user_id
     WHERE e.opportunity_id = ? ORDER BY e.revision DESC LIMIT 100`).bind(row.id).all<{ revision: number; kind: string; changes_json: string; at: string; by_name: string | null }>()).results ?? [];
-  const [states, work] = await Promise.all([opportunityStates(env, [row.id], canWrite), opportunityWork(env, row.id, canWrite)]);
-  return { opportunity: { ...view(row, canWrite), ...states.get(row.id)! }, ...work, history: events.map((e) => ({ revision: e.revision, kind: e.kind, changes: JSON.parse(e.changes_json), at: e.at, by: safeName(e.by_name) })), can_write: canWrite };
+  const [states, work, money, cash] = await Promise.all([opportunityStates(env, [row.id], canWrite), opportunityWork(env, row.id, canWrite),
+    collectionStates(env, [row.id], canWrite), collectionDetail(env, row.id, canWrite)]);
+  return { opportunity: { ...view(row, canWrite), ...states.get(row.id)!, collection: money.get(row.id)! }, ...work, ...cash, history: events.map((e) => ({ revision: e.revision, kind: e.kind, changes: JSON.parse(e.changes_json), at: e.at, by: safeName(e.by_name) })), can_write: canWrite };
 }

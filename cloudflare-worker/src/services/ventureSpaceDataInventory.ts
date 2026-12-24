@@ -254,6 +254,7 @@ const D1_TABLES: ReadonlyArray<readonly [string, Keyed, HardDelete]> = [
   ['google_workspace_proposals', 'p', 'left'],
   ['grow_campaigns', 'p', 'cascade'],
   ['grow_opportunities', 'p', 'cascade'],
+  ['grow_opportunity_invoices', 'p', 'cascade'],
   ['grow_opportunity_keys', 'p', 'cascade'],
   ['grow_proposal_receipts', 'p', 'cascade'],
   ['grow_prospect_pages', 'p', 'cascade'],

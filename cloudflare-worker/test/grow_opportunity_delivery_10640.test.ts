@@ -70,7 +70,7 @@ test('a signed proposal is scope and nothing else: no figure for cash or recurri
   await f.signed();
   assert.deepEqual(tables.filter((t) => f.count(`"${t}"`) !== before.get(t)).sort(), ['activity_logs', 'grow_opportunity_proposals'], 'no other table took a row');
   const o = (await f.read()).opportunity;
-  assert.deepEqual(Object.keys(o).filter((k) => /collect|cash|revenue|recurring|paid|mrr/i.test(k)), []);
+  assert.deepEqual([o.collection.state, o.collection.totals], ['not_invoiced', []], 'collection has nothing to add up');
   assert.deepEqual(o.deliverables, { state: 'not_started', total: 0, sent: 0, accepted: 0, disputed: 0, on: null });
 });
 

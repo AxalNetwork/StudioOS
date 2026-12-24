@@ -12,16 +12,16 @@ const DELIVERABLES_MAX = 50;
 const newUid = () => crypto.randomUUID().replace(/-/g, '');
 const isUnique = (e: unknown) => String((e as Error).message).toLowerCase().includes('unique');
 const personName = (v: unknown) => (typeof v === 'string' && v.trim() && !v.includes('@') ? v.trim() : null);
-const log = (env: Env, pid: number, user: User, uid: string, action: string, summary: string) =>
+export const logOpportunity = (env: Env, pid: number, user: User, uid: string, action: string, summary: string) =>
   logCycleWriteStatement(env, { projectId: pid, userId: user.id, cycle: 'grow', module: 'product-improvement', entityId: uid, action, summary });
 
-function words(v: unknown, max: number, field: string, name: string): string {
+export function words(v: unknown, max: number, field: string, name: string): string {
   if (typeof v !== 'string' || !v.trim()) throw new Refused(400, `${name} is needed`, field);
   if (v.trim().length > max) throw new Refused(400, `${name} is at most ${max} characters`, field);
   return v.trim();
 }
 /** A day something happened: a real date, not after today anywhere in the world, and not before what it follows. */
-function happened(v: unknown, field: string, now: Date, after: string | null, follows: string): string {
+export function happened(v: unknown, field: string, now: Date, after: string | null, follows: string): string {
   const d = calendarDay(v);
   if (!d) throw new Refused(400, 'Give a real date, written YYYY-MM-DD', field);
   if (d > new Date(now.getTime() + 14 * 3_600_000).toISOString().slice(0, 10)) throw new Refused(400, 'This records something that happened, so the date cannot be in the future', field);
@@ -38,7 +38,7 @@ async function deliverer(env: Env, pid: number, v: unknown): Promise<number | nu
   }
 }
 
-async function opportunityId(env: Env, pid: number, uid: string): Promise<number> {
+export async function opportunityId(env: Env, pid: number, uid: string): Promise<number> {
   const row = await env.DB.prepare('SELECT id FROM grow_opportunities WHERE uid = ? AND project_id = ?').bind(uid, pid).first<{ id: number }>();
   if (!row) throw new Refused(404, 'No such opportunity');
   return row.id;
@@ -65,7 +65,7 @@ export async function addProposal(env: Env, pid: number, user: User, uid: string
       env.DB.prepare('INSERT INTO grow_opportunity_proposals (uid, opportunity_id, version, price_cents, currency, scope, sent_on, recorded_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
         .bind(id, opp, version, price, currency, scope, sent, user.id, now.toISOString()),
       env.DB.prepare("UPDATE grow_opportunity_proposals SET state = 'superseded', closed_on = ? WHERE opportunity_id = ? AND version < ? AND state = 'sent'").bind(sent, opp, version),
-      log(env, pid, user, uid, 'grow_opportunity_proposal_sent', `Proposal version ${version} recorded as sent`),
+      logOpportunity(env, pid, user, uid, 'grow_opportunity_proposal_sent', `Proposal version ${version} recorded as sent`),
     ]);
   } catch (e) { if (isUnique(e)) throw changed('proposal'); throw e; }
   return { uid: id, version };
@@ -86,7 +86,7 @@ export async function decideProposal(env: Env, pid: number, user: User, uid: str
       .bind(state, state === 'signed' ? on : null, state === 'signed' ? null : on, p.id),
   ]);
   if (results.at(-1)!.meta.changes !== 1) throw changed('proposal');
-  await env.DB.batch([log(env, pid, user, uid, `grow_opportunity_proposal_${state}`, `Proposal version ${p.version} recorded as ${state}`)]);
+  await env.DB.batch([logOpportunity(env, pid, user, uid, `grow_opportunity_proposal_${state}`, `Proposal version ${p.version} recorded as ${state}`)]);
   return { uid: proposalUid, state };
 }
 
@@ -118,7 +118,7 @@ export async function addDeliverable(env: Env, pid: number, user: User, uid: str
       .bind(JSON.stringify({ title, delivers_user_id: delivers, due_on: due }), user.id, now.toISOString(), id),
   ]);
   if (made.meta.changes !== 1) throw new Refused(409, `An opportunity holds at most ${DELIVERABLES_MAX} deliverables`, null, { code: 'too_many' });
-  await env.DB.batch([log(env, pid, user, uid, 'grow_opportunity_deliverable_added', 'Deliverable added')]);
+  await env.DB.batch([logOpportunity(env, pid, user, uid, 'grow_opportunity_deliverable_added', 'Deliverable added')]);
   return { uid: id, revision: 1 };
 }
 
@@ -175,7 +175,7 @@ export async function recordDelivery(env: Env, pid: number, user: User, uid: str
         .bind(d.id, revision, c.kind, c.on, c.reason, JSON.stringify(c.details), user.id, now.toISOString()),
       env.DB.prepare('UPDATE grow_opportunity_deliverables SET title = ?, delivers_user_id = ?, due_on = ?, state = ?, state_on = ?, recovery = ?, revision = ?, updated_at = ? WHERE id = ? AND revision = ?')
         .bind(n.title, n.delivers_user_id, n.due_on, n.state, n.state_on, n.recovery, revision, now.toISOString(), d.id, d.revision),
-      log(env, pid, user, uid, `grow_opportunity_deliverable_${c.kind}`, `Deliverable: ${c.kind} recorded`),
+      logOpportunity(env, pid, user, uid, `grow_opportunity_deliverable_${c.kind}`, `Deliverable: ${c.kind} recorded`),
     ]);
   } catch (e) { if (isUnique(e)) throw changed('deliverable'); throw e; }
   return { uid: deliverableUid, revision, state: n.state };

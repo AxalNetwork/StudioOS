@@ -7,5 +7,7 @@ The founder flow opens over `/grow/customers` and the partner flow over `/pipeli
 merges a repeated row and sends nothing. **Part 2, Worker only:** `services/growOpportunityDelivery.ts` behind
 `POST /:uid/proposals`, `PATCH /:uid/proposals/:proposal`, `POST /:uid/deliverables` and
 `POST /:uid/deliverables/:deliverable/events`: proposal versions, deliverables, a disputed acceptance and its recovery.
-Left: the partner hand-off, invoice events, renewal decisions,
+**Part 3, Worker only:** `services/growOpportunityCollection.ts` behind `POST /:uid/invoices`,
+`POST /:uid/invoices/:invoice/void`, `POST /:uid/invoices/:invoice/payments` and `POST /:uid/payments/:payment/refunds`.
+Left: the partner hand-off, renewal decisions,
 grants per function, the linked product review, then the pages.
