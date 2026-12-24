@@ -267,7 +267,7 @@ date cloudflare-worker/test/partner_delivery_edits_d637.test.ts 1
 date cloudflare-worker/test/partner_delivery_measurements_4690.test.ts 3
 date cloudflare-worker/test/partner_delivery_report_access_4673.test.ts 1
 date cloudflare-worker/test/partner_delivery_routes.test.ts 4
-date cloudflare-worker/test/partner_earnings_3b_d572.test.ts 4
+date cloudflare-worker/test/partner_earnings_3b_d572.test.ts 3
 date cloudflare-worker/test/partner_home_p2_d394.test.ts 2
 date cloudflare-worker/test/partner_invitation_fixes_d924.test.ts 2
 date cloudflare-worker/test/partner_lists_d926.test.ts 1
