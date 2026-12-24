@@ -16,4 +16,7 @@ merges a repeated row and sends nothing. **Part 2, Worker only:** `services/grow
 `pages/founder/GrowOpportunities.jsx`, over the older customer records, which stay below it.
 **Part 8, the detail:** `pages/founder/GrowOpportunityDetail.jsx` opens over the list with no new address (COR-02, and the dispute and recovery of COR-03).
 **Part 9, the rest of the detail:** `pages/founder/GrowOpportunityMoney.jsx` adds collection and refunds (COR-04), the renewal decision (COR-05), the product review a dispute or a loss opens, and who does what (COR-20).
-Left: the partner hand-off (COR-06 to COR-08).
+**Part 10, Worker only:** `partner_opportunities.ts` at `/api/partner/opportunities` (`GET /`, `GET /:need`, `PUT /:need`, `POST /:need/handoff`,
+`GET /deliverables`, `POST /deliverables/:id/disputes`, `POST /deliverables/:id/disputes/:dispute/answer`), from `services/partnerOpportunities.ts`:
+an operating partner's opportunities, the hand-off of a signed scope to Delivery, and a client's dispute (COR-06 to COR-08).
+Left: the pages of COR-06 to COR-08, and the four functions inside a firm (COR-20).
