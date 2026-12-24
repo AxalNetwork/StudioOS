@@ -33,7 +33,7 @@ for (const width of [1440, 390]) for (const theme of ['light', 'dark']) {
       await expect(form).toHaveCount(0); await expect(said).toHaveText(done); await expect(said).toBeFocused();
     };
 
-    const one = new RegExp(`/api/grow/opportunities/${uid}\\?`);
+    const one = (url) => url.pathname === `/api/grow/opportunities/${uid}`;
     await page.route(one, (r) => r.fulfill({ status: 503, json: { detail: 'x' } }));
     await page.goto(`/grow/customers?project_id=${project}`);
     const opener = page.getByTestId(`opportunity-open-${uid}`);
