@@ -439,6 +439,19 @@ applied migration already made creates nothing, so a unique index, trigger or
 rows that follow it are judged as changes to an existing table. The class itself changes nothing in the release, and a `manual`
 release needs the compatibility check above before any rollback.
 
+**A migration can declare this itself (D10472).** Some columns only add, and
+still change what an old row means: a retirement time the previous Worker does
+not filter on. Put this on a comment line of its own in the migration:
+
+```sql
+-- rollback: manual <reason>
+```
+
+The release is then `manual` with that reason (`declared-manual`). A line that
+reads like the marker but is not exactly that form is `manual` too
+(`marker-malformed`). Step 6 of the rehearsal (§3.1) tells you when a
+migration needs it.
+
 The classifier reads the pending files from the plan record that
 `migrate-d1.mjs --dry-run` prints before its prose plan, in this form:
 `[migrate-d1] plan-json {…}`. The record is version 1 and carries:
@@ -551,10 +564,18 @@ node scripts/release-window-rehearsal.mjs --base origin/main --out /tmp/release-
    also be equal, and both ledgers must hold the same files and checksums. The
    expected answers are `HEALTHY` in `scripts/lib/releaseWindow.mjs`; a pull
    request that changes one on purpose accepts the old and new answer there.
-5. A migration the rollback classifier calls `manual`, or any release whose
+5. A migration the rollback classifier calls `manual` for its statements, or any release whose
    step 3 differed, must name its forward fix in the file
    (`-- forward-fix: <path>.sql`, a SQL file in the repository or another
    pending migration), and step 4 runs it.
+
+6. **Rollback (D10472).** The candidate Worker writes rows through its own
+   routes. Then both Workers answer the same requests on that database, and the
+   previous Worker must read those rows as the candidate does. If it misreads
+   one, the report names the request, the rollback is manual, and the step
+   fails until a pending migration says so (`-- rollback: manual <reason>`,
+   §3). A difference that was there before the write is listed and does not
+   fail. Skipped when no migration is pending.
 
 Durable Object migrations are reported **not rehearsed**, with the reason
 (they need workerd with Durable Objects bound), and do not fail the run. The

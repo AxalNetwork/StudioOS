@@ -5,7 +5,7 @@
 // here as the one synthetic statement.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync, mkdtempSync, writeFileSync, rmSync } from 'node:fs';
+import { readFileSync, readdirSync, mkdtempSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
@@ -18,6 +18,7 @@ import {
   classifyRelease,
   classifyStatement,
   pendingFromPlan,
+  rollbackMarkers,
   planFromLog,
   previousVersion,
   productionConfig,
@@ -507,4 +508,35 @@ test('the release step lists the prior tables from the baseline and the files th
   const src = readFileSync(path.join(ROOT, 'scripts', 'release-rollback-class.mjs'), 'utf8');
   assert.match(src, /priorTables: plan == null \? null : priorTables\(plan\)/);
   assert.match(src, /schema_baseline\.sql/);
+});
+
+// ── D10472: what a migration says about its own rollback ───────────────────
+
+const NULLABLE = 'ALTER TABLE projects ADD COLUMN retired_at_10472 TEXT;\n';
+const marked = (header) => classifyMigrations([{ name: 'fixture.sql', sql: `${header}\n${NULLABLE}` }], { priorTables: ['projects'] });
+
+test('D10472: `-- rollback: manual <reason>` makes an additive release manual, with the reason, file and line', () => {
+  const m = marked('-- Adds a retirement time.\n-- rollback: manual the previous Worker lists retired projects');
+  assert.deepEqual(m.reasons, [{ rule: 'declared-manual', file: 'fixture.sql', line: 2, text: `${MANUAL_RULES['declared-manual']}: the previous Worker lists retired projects` }]);
+  assert.deepEqual(m.additive.map((x) => x.kind), ['add-column'], 'the statement itself is still read');
+  const r = classifyRelease({ plan: ['fixture.sql'], migrations: [{ name: 'fixture.sql', sql: `-- rollback: manual it does\n${NULLABLE}` }], candidate: { migrationTags: [], bindings: [] }, deployed: { bindings: [] }, deployedTag: null, previous: { id: 'v', split: false }, priorTables: ['projects'] });
+  assert.equal(r.class, 'manual');
+  assert.match(renderSummary(r), /`declared-manual` \| fixture\.sql:1 \| .*: it does/);
+});
+
+test('D10472: a marker that is not the one form is manual, never "no marker"', () => {
+  for (const line of [
+    '-- rollback: manual', '-- rollback: manual   ', '-- rollback: manual <reason>', '-- rollback: manual -', '-- rollback:manual no space',
+    '-- rollback: auto it is fine', '-- rollback: additive', '-- rollback:', '-- rollback manual no colon', '-- Rollback: manual capital',
+    '-- roll-back: manual hyphen', '--- rollback: manual three dashes', '-- rollback = manual equals', '/* rollback: manual block */', '-- rollback: MANUAL shouted',
+  ]) assert.deepEqual(marked(line).reasons.map((x) => [x.rule, x.line]), [['marker-malformed', 1]], line);
+});
+
+test('D10472: no marker keeps today\'s result, prose about a rollback is not a marker, and no shipped file holds a malformed one', () => {
+  for (const line of ['', '-- rollback classifier calls this file manual.', '--     rollback (production points at an older deployment', '-- A rollback: see DEPLOY.md', '-- The column is nullable; rollback: manual is for files that need it.']) {
+    assert.deepEqual(marked(line).reasons, [], line);
+  }
+  const dir = path.join(ROOT, 'cloudflare-worker', 'sql', 'migrations');
+  const bad = readdirSync(dir).filter((n) => n.endsWith('.sql')).flatMap((n) => rollbackMarkers(readFileSync(path.join(dir, n), 'utf8')).filter((m) => m.rule === 'marker-malformed').map((m) => `${n}:${m.line}`));
+  assert.deepEqual(bad, [], 'write it as `-- rollback: manual <reason>` (DEPLOY.md §3)');
 });

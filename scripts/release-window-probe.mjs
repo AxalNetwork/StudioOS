@@ -10,7 +10,7 @@
 //
 //   node --experimental-strip-types --no-warnings \
 //     --import <worker>/test/_ts-loader.mjs scripts/release-window-probe.mjs \
-//     --worker <worker> --db <file.sqlite> --mode seed|probe
+//     --worker <worker> --db <file.sqlite> --mode seed|probe|write
 //
 //   seed   writes the synthetic fixture (FIXTURE below) into the database: an
 //          account on a paid plan with a TOTP sign-in, a free account with an
@@ -20,6 +20,15 @@
 //   probe  asks the Worker the fixed questions and prints one JSON
 //          object: each probe's normalised answer. Nothing time- or
 //          token-dependent is kept, so two runs over the same data compare equal.
+//   write  (D10472) has the Worker write through its own routes: the owner
+//          creates two ventures and moves one to the trash. The rehearsal runs
+//          it with the CANDIDATE Worker, then asks both Workers the same
+//          questions, so the base Worker is read against rows only the
+//          candidate wrote. A feature that writes a new state adds its write
+//          to `write()` and the question that reads it to `probe()`
+//          and `HEALTHY`. `--sql
+//          <file>` runs statements afterwards: a test's stand-in for a write
+//          that no route of this tree makes yet.
 //
 // The hashed asset is not a D1 row: the Worker answers `/assets/*` from its
 // ASSETS binding before any D1 work (index.ts, Task #37). The fixture asset
@@ -29,6 +38,7 @@
 // Every value here is synthetic (`*.invalid` addresses, a fixture-only signing
 // key and TOTP secret). No network: no binding here reaches outside the process.
 import { createHmac, createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { pathToFileURL } from 'node:url';
 import { join } from 'node:path';
@@ -117,11 +127,8 @@ async function seed(worker, db) {
   return { seeded: ['account with an entitlement', 'access grant', 'project', 'TOTP sign-in', 'hashed asset (ASSETS binding)'] };
 }
 
-/**
- * The fixed questions. Each answer keeps only what must not change across a migration. `HEALTHY` in
- * lib/releaseWindow.mjs lists every probe an answer set must hold, and what each must answer (D10469).
- */
-async function probe(worker, db) {
+/** A sender of requests to one Worker over one database. */
+async function sender(worker, db) {
   const { default: app } = await import(pathToFileURL(join(worker, 'src/index.ts')).href);
   const ctx = { waitUntil() {}, passThroughOnException() {} };
   const env = () => ({ DB: d1Over(db), JWT_SECRET, ENVIRONMENT: 'development', RATE_LIMITS: memKV(), TOKENS: memKV(), ASSETS: assetsStub() });
@@ -137,6 +144,31 @@ async function probe(worker, db) {
     try { json = JSON.parse(text); } catch { /* not JSON */ }
     return { status: res.status, type: (res.headers.get('content-type') || '').split(';')[0], text, json };
   };
+  return send;
+}
+
+/** D10472: rows this Worker writes through its own routes. A refused write throws: nothing would have been rehearsed. */
+async function write(worker, db) {
+  const send = await sender(worker, db);
+  const { owner } = FIXTURE;
+  const ids = [];
+  for (const name of ['Written by the candidate', 'Written and trashed by the candidate']) {
+    const made = await send('/api/projects', { method: 'POST', who: owner.id, body: { name } });
+    const id = made.json?.id ?? made.json?.project?.id ?? null;
+    if (made.status >= 300 || id == null) throw new Error(`POST /api/projects answered ${made.status}: ${made.text.slice(0, 200)}`);
+    ids.push(id);
+  }
+  const trashed = await send(`/api/projects/${ids[1]}`, { method: 'DELETE', who: owner.id });
+  if (trashed.status >= 300) throw new Error(`DELETE /api/projects/:id answered ${trashed.status}: ${trashed.text.slice(0, 200)}`);
+  return { wrote: ['a venture', 'a venture in the trash'], ids };
+}
+
+/**
+ * The fixed questions. Each answer keeps only what must not change across a migration. `HEALTHY` in
+ * lib/releaseWindow.mjs lists every probe an answer set must hold, and what each must answer (D10469).
+ */
+async function probe(worker, db) {
+  const send = await sender(worker, db);
   const { owner, member, outsider, project, asset, missingAsset } = FIXTURE;
   const out = {};
 
@@ -157,6 +189,11 @@ async function probe(worker, db) {
   const refused = await send(`/api/projects/${project.id}`, { who: outsider.id });
   out['grant:outsider'] = { status: refused.status };
 
+  // What the owner's venture list holds: the question a retired or trashed row answers wrongly to a Worker that does not know its state.
+  const list = await send('/api/projects', { who: owner.id });
+  const rows = Array.isArray(list.json) ? list.json : (list.json?.projects ?? null);
+  out['list:projects'] = { status: list.status, rows: rows && rows.map((p) => `${p.id} ${p.name}`).sort() };
+
   const hit = await send(asset.path);
   out['asset:hashed'] = { status: hit.status, type: hit.type, body_sha256: sha(hit.text) };
   const miss = await send(missingAsset);
@@ -168,8 +205,8 @@ async function main() {
   const worker = arg('--worker');
   const file = arg('--db');
   const mode = arg('--mode');
-  if (!worker || !file || !['seed', 'probe'].includes(mode)) {
-    console.error('usage: release-window-probe.mjs --worker <cloudflare-worker dir> --db <file.sqlite> --mode seed|probe');
+  if (!worker || !file || !['seed', 'probe', 'write'].includes(mode)) {
+    console.error('usage: release-window-probe.mjs --worker <cloudflare-worker dir> --db <file.sqlite> --mode seed|probe|write [--sql <file>]');
     process.exit(2);
   }
   const db = new DatabaseSync(file, { enableForeignKeyConstraints: false, enableDoubleQuotedStringLiterals: true });
@@ -177,7 +214,8 @@ async function main() {
   const log = console.log;
   console.log = console.info = console.warn = console.debug = (...a) => process.stderr.write(`${a.join(' ')}\n`);
   try {
-    const result = mode === 'seed' ? await seed(worker, db) : await probe(worker, db);
+    const result = await { seed, probe, write }[mode](worker, db);
+    if (mode === 'write' && arg('--sql')) db.exec(readFileSync(arg('--sql'), 'utf8'));
     log(`@@probe ${JSON.stringify(result)}`);
   } finally { db.close(); }
 }

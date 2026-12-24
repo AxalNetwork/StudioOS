@@ -172,7 +172,7 @@ test('the deploy rehearses the recorded live interval before any migration, read
 test('an answer set is judged against every probe: a wrong answer and a missing one are both named (D10469)', () => {
   assert.ok(Object.isFrozen(HEALTHY));
   const right = { 'sign-in': { status: 200 }, 'sign-in:me': { status: 200, id: 1 }, 'entitlement:paid': { status: 200, passed_gate: true },
-    'entitlement:free': { status: 402 }, 'grant:member': { status: 200, name: 'x' }, 'grant:outsider': { status: 403 },
+    'entitlement:free': { status: 402 }, 'grant:member': { status: 200, name: 'x' }, 'grant:outsider': { status: 403 }, 'list:projects': { status: 200, rows: ['x'] },
     'asset:hashed': { status: 200 }, 'asset:missing': { status: 404 } };
   assert.deepEqual(unhealthyAnswers(right), []);
   const { 'grant:member': gone, ...rest } = right;
