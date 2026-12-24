@@ -47,6 +47,3 @@ Built so far: `frontend/src/pages/research/study/sections/ScopeAndQuestions.jsx`
 `sections/CustomersAndDemand.jsx` and `sections/EntryAndRisks.jsx` (D7732) read the
 linked venture through `researchStudyVenture.js`; their pure readings are
 `studyVentureRead.js`.
-`MarketEstimates.jsx` (D10626 part 3) is the study's market estimates inside Size and scenarios: the list, the calculation
-sheet, its forms (`EstimateForms.jsx`) and the comparison drawer (`EstimateDrawer.jsx`). `estimateModel.js` holds its words;
-every figure is the Worker's, through `frontend/src/lib/api/marketEstimates.js`.
