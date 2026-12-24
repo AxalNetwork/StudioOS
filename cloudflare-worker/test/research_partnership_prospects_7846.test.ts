@@ -356,6 +356,45 @@ test('overlap: the caller’s own analyses only, how it matched, and unknown is 
   }
 });
 
+test('overlap: more analyses than are read is unknown, never none; exactly the limit still answers', async () => {
+  const f = fixture();
+  try {
+    const p = (await create(f, { company_uid: 'co-alder', objective: 'integration' })).body.prospect;
+    const overlap = async () => (await call(f, OWNER, 'GET', `/${p.uid}`)).body.overlap;
+    f.db.exec(`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 100)
+      INSERT INTO competitor_analyses(id,user_id,title,subject_uid,updated_at) SELECT 'an-' || i, ${OWNER}, 'Newer', NULL, '2026-12-02 00:00:00' FROM n`);
+    assert.equal((await overlap()).state, 'no_link_found');
+    f.db.exec(`INSERT INTO competitor_analyses(id,user_id,title,subject_uid,updated_at) VALUES ('an-old',${OWNER},'About Alder','co-alder','2026-12-01 00:00:00')`);
+    const o = await overlap();
+    assert.deepEqual([o.state, o.matches], ['unknown', []]);
+    assert.match(o.reason, /more than 100 saved analyses/);
+    // A match among the ones that were read is still a match.
+    f.db.exec(`UPDATE competitor_analyses SET subject_uid = 'co-alder' WHERE id = 'an-1'`);
+    assert.deepEqual((await overlap()).matches.map((m: any) => m.analysis_id), ['an-1']);
+  } finally {
+    f.db.close();
+  }
+});
+
+test('the link limit counts only links this prospect holds as removed', async () => {
+  const f = fixture();
+  try {
+    const urls = (tag: string, n: number) => Array.from({ length: n }, (_, i) => `https://alder.example/${tag}-${i}`);
+    const p = (await create(f, { company_uid: 'co-alder', objective: 'referral', links: urls('a', 20) })).body.prospect;
+    const other = (await create(f, { company_uid: 'co-alder', objective: 'integration', links: urls('o', 1) })).body.prospect;
+    const patch = (body: object) => call(f, OWNER, 'PATCH', `/${p.uid}`, { version: 1, ...body });
+    const own = p.links[0].id;
+    for (const [links_remove, add] of [[Array.from({ length: 20 }, (_, i) => 900000 + i), 20], [[other.links[0].id], 1], [[own, own], 2]] as [number[], number][]) {
+      const r = await patch({ links_remove, links_add: urls('b', add) });
+      assert.deepEqual([r.status, r.body.error], [422, 'too_many_links'], JSON.stringify(links_remove.slice(0, 2)));
+    }
+    const ok = await patch({ links_remove: [own], links_add: urls('c', 1) });
+    assert.deepEqual([ok.status, ok.body.prospect.links.length], [200, 20]);
+  } finally {
+    f.db.close();
+  }
+});
+
 test('list is paged and the caller’s own; another account’s prospect, an admin’s included, is not found everywhere', async () => {
   const f = fixture();
   try {
