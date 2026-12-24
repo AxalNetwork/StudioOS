@@ -11,7 +11,12 @@ import { Landmark } from 'lucide-react';
 export const FORMATION_ROW = Object.freeze({ label: 'Formation', to: '/partner/formation', icon: Landmark, match: ['/partner/formation'] });
 
 // Loaded only for a partner account: every signed-in page draws the sidebar, and few of them need this client.
-const readFirm = () => import('../../../lib/api/partnerFormation').then((m) => m.partnerFormationApi.firm());
+// The read is not chained onto the import: Vite counts a `.then` there as part of loading the chunk, so a refused read,
+// which is every partner's answer while the workspace is off, was reported as a page that failed to load.
+const readFirm = async () => {
+  const client = await import('../../../lib/api/partnerFormation');
+  return client.partnerFormationApi.firm();
+};
 const answered = new Map();
 export const holdsPartner = (user) => String(user?.role || '').toLowerCase() === 'partner' || (Array.isArray(user?.licences) && user.licences.includes('partner'));
 
