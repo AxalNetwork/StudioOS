@@ -60,17 +60,10 @@ export function ReleaseBadge({ tag = builtRelease(), className = '' }) {
   );
 }
 
-/**
- * #9037: the accessible name of a link wrapping the logo home. It must contain what the logo shows (WCAG 2.5.3, axe
- * `label-content-name-mismatch`): "Axal VC" and, where the release badge is drawn, its label ("Axal VC alpha home").
- */
-export function logoHomeName({ showRelease = false, tag = builtRelease() } = {}) {
-  const label = showRelease ? releaseBadge(tag)?.label : null;
-  return label ? `Axal VC ${label} home` : 'Axal VC home';
-}
-
 const SIZE = {
   sm: { icon: 'h-7 w-7', text: 'text-sm' },
+  // D7005: the public header and footer. 17px, growing with the reader's text size but never past the phone header.
+  site: { icon: 'h-7 w-7', text: 'text-[min(1.0625rem,4.9vw)] whitespace-nowrap' },
   md: { icon: 'h-8 w-8', text: 'text-base' },
   lg: { icon: 'h-9 w-9', text: 'text-lg' },
   xl: { icon: 'h-10 w-10', text: 'text-xl' },

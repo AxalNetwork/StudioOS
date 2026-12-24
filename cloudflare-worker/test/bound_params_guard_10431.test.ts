@@ -14,7 +14,7 @@ import { mkdirSync, mkdtempSync, writeFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { D1_MAX_BOUND_PARAMS, JSON_LIST_IN, boundChunks, jsonList } from '../src/util/boundParams.ts';
-import { compare, inventory, sitesIn } from '../../scripts/check-bound-params.mjs';
+import { compare, inventory, readRecord, sitesIn } from '../../scripts/check-bound-params.mjs';
 
 function fixture() {
   const db = new DatabaseSync(':memory:');
@@ -95,5 +95,18 @@ test('on fixture source the guard fails a new uncapped list and passes the same 
     writeFileSync(file, "const a = ids.map(() => '?');\nconst b = more.map(() => '?');\n");
     assert.equal(compare(inventory(root), { 'routes/fixture.ts': [{ site: 'ids' }] }).grown.length, 1);
     assert.equal(compare(inventory(root), { 'routes/fixture.ts': [{ site: 'ids' }, { site: 'more' }, { site: 'x' }] }).shrunk.length, 1);
+  } finally { rmSync(root, { recursive: true, force: true }); }
+});
+
+test('the record is read once: absent is empty, and anything else unreadable stops the guard', () => {
+  const root = mkdtempSync(join(tmpdir(), 'bound-record-10431-'));
+  try {
+    const path = join(root, 'record.json');
+    assert.deepEqual(readRecord(path), { files: {} });
+    writeFileSync(path, '{"files":{"a.ts":[]}}');
+    assert.deepEqual(readRecord(path), { files: { 'a.ts': [] } });
+    writeFileSync(path, '{"files":');
+    assert.throws(() => readRecord(path), SyntaxError, 'a cut-off record is never read as empty');
+    assert.throws(() => readRecord(root), /EISDIR/);
   } finally { rmSync(root, { recursive: true, force: true }); }
 });

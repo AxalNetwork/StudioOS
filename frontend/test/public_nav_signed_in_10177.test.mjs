@@ -7,7 +7,8 @@
  *   - signed in (an account remembered) → "Open workspace →" to /dashboard, also while `/me` re-checks it;
  *   - the account still being read with no remembered user (`?magic=ok`, the email link's bootstrap) → neither,
  *     then the answer decides.
- * Nothing else in the header changes: the doors, Network, LP login and the burger are the same in every state.
+ * D7005 (#7005): "Sign in" is drawn only for a signed-out visitor, because `/login` ends a signed-in one's session.
+ * Nothing else in the header changes: the doors, Network, Pricing and the menu button are the same in every state.
  */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -51,7 +52,8 @@ async function mount({ remembered = null, search = '', me = async () => remember
 }
 
 const describe = (w) => w.primary().map((n) => [Object.entries(n).find(([k]) => k.startsWith('__reactProps$'))[1].href]);
-const label = (w) => w.primary().map((n) => (n.childNodes?.length ? n.childNodes.map((c) => c.textContent || '').join('') : n.textContent || ''));
+const words = (n) => (n.childNodes?.length ? n.childNodes.map(words).join('') : n.textContent || '');
+const label = (w) => w.primary().map(words);
 
 test('a signed-out visitor keeps "Create account →" to /register', async () => {
   const w = await mount();
@@ -86,7 +88,7 @@ test('while the account is read with nothing remembered, the header shows neithe
     try {
       assert.equal(w.calls(), 1, 'the email link forces one /me');
       assert.deepEqual(label(w), [], `${outcome}: no primary button while /me is open`);
-      assert.doesNotMatch(w.text(), /Create account|Open workspace/);
+      assert.doesNotMatch(w.text(), /Create account|Open workspace|Sign in/);
       await act(async () => answer());
       await w.settle();
       assert.deepEqual(label(w), [outcome === 'member' ? 'Open workspace →' : 'Create account →'], `${outcome}: the answer decides`);
@@ -94,14 +96,15 @@ test('while the account is read with nothing remembered, the header shows neithe
   }
 });
 
-test('nothing else in the header changes between the states', async () => {
+test('only "Sign in" leaves the header for a member; nothing else changes between the states', async () => {
   const out = await mount(); await out.settle();
   const signedOut = out.rest(); await out.close();
   const inn = await mount({ remembered: MEMBER }); await inn.settle();
   const signedIn = inn.rest(); await inn.close();
-  assert.ok(signedOut.some((r) => r.includes(SITE_ACTIONS.lpLogin)), 'LP login is part of what is compared');
+  assert.ok(signedOut.some((r) => r === `A:${SITE_ACTIONS.signIn}:Sign in`), 'Sign in is part of what is compared');
   assert.ok(signedOut.some((r) => /^BUTTON:.*Network/.test(r)), 'the Network trigger is part of what is compared');
-  assert.deepEqual(signedIn, signedOut);
+  assert.ok(!signedIn.some((r) => r.includes(SITE_ACTIONS.signIn)), 'a member is never offered /login, which would sign them out');
+  assert.deepEqual(signedIn, signedOut.filter((r) => r !== `A:${SITE_ACTIONS.signIn}:Sign in`));
 });
 
 test('primaryAction: a remembered user wins over a pending read; a pending read with no user shows nothing', () => {

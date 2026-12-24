@@ -1023,7 +1023,7 @@ async function main() {
       }
     }
 
-    const routes = routesForHost(base);
+    const routes = routesForHost();
     const assetSink = new Set();
     // D10272: the walk starts from the build just shipped. The HTML's own
     // entries join it only when no current manifest was given.

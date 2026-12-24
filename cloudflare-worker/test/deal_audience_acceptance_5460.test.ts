@@ -24,8 +24,8 @@ import { mount as packageMount } from '../src/routes/admin_deal_package.ts';
 import { AUTH_ERROR_STATUSES } from '../src/util/authErrors.ts';
 
 const JWT_SECRET = 'unit-test-jwt-secret-0123456789-abcdef';
-const AUTHOR = 1, REVIEWER = 6, SUPER = 7, PARTNER = 2;
-const IVY = 20, IAN = 21, UNA = 22;
+const AUTHOR = 1, REVIEWER = 6, SUPER = 7;
+const IVY = 20;
 const ROLE: Record<number, string> = { 1: 'admin', 6: 'admin', 7: 'admin', 2: 'partner', 20: 'investor', 21: 'investor', 22: 'investor', 30: 'founder' };
 const CO = 70, PROJ = 10;
 const BASE = {

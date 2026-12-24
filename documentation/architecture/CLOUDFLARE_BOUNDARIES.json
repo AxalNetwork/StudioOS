@@ -516,8 +516,6 @@
     "queue-consumer.ts",
     "mcp/oauth.ts",
     "mcp/grants.ts",
-    "services/programUsage.ts",
-    "services/usageReport.ts",
     "routes/licence.ts",
     "routes/vercel_webhook.ts"
    ]
