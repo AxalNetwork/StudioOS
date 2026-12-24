@@ -25,19 +25,11 @@ import { activeSupportSession } from '../../../lib/supportSession.js';
 import { DataState, StateChip } from '../../../ui/Honesty';
 import { PhoneSheet } from '../../../ui/phone/PhoneSheet.jsx';
 import { usePhoneWidth } from '../../../ui/phone/usePhoneWidth.js';
-import { CARD, DT, H2, MUTED, PRIMARY, SECONDARY, TEXT_BTN } from './StudyParts.jsx';
+import { CARD, DT, FOCUS, H2, MUTED, NOTICE, PRIMARY, SECONDARY, TAG, TAGS, TEXT_BTN } from './StudyParts.jsx';
 import { studyHref } from './studyModel.js';
 import { candidatesView, reviewersView, rowAfterRemove } from './studyReportRead.js';
 
-const NOTICE = 'flex flex-col items-start gap-2 rounded-lg border border-axal-hairline bg-axal-ground px-3 py-2.5 text-[12.5px] text-axal-ink dark:border-gray-700 dark:bg-gray-950 dark:text-gray-200';
-const TAG = 'inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full border px-2 py-px text-[11px] font-bold';
-const TAGS = {
-  plain: 'border-axal-hairline bg-axal-ground text-axal-ink dark:border-gray-700 dark:bg-gray-800 dark:text-gray-100',
-  ok: 'border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950 dark:text-emerald-200',
-  change: 'border-amber-300 bg-amber-50 text-amber-800 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-200',
-};
 const DANGER = 'inline-flex min-h-[44px] items-center justify-center rounded-lg bg-red-700 px-4 text-[12.5px] font-bold text-white hover:bg-red-800 aria-disabled:opacity-50 sm:min-h-[32px]';
-const FOCUS = 'rounded-md focus:outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet-600';
 
 /** One read that keeps what it last showed while it is taken again. `put` is the answer of a write, newer than any read running. */
 function useRead(fn) {

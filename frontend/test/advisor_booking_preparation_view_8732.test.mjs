@@ -1,14 +1,14 @@
 /**
  * D8732 part 3 (#8732) — the drawer's preparation states for a booked advisor
- * session, from the read #10083 adds (D10083). Synthetic sessions only. Run:
+ * session, from the route's `{ booking_id, preparation }` (D10083). Synthetic sessions only. Run:
  *   node --test frontend/test/advisor_booking_preparation_view_8732.test.mjs
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { preparationView } from '../src/pages/advisor/bookingPreparationView.js';
 
-const ok = (body) => ({ status: 'ok', body });
-const FOUNDER = 'Ada Founder';
+const ok = (preparation, booking_id = 60) => ({ status: 'ok', body: { booking_id, preparation } });
+const FOUNDER = { id: 60, founder: 'Ada Founder', status: 'confirmed' };
 
 test('loading and a missing read draw a skeleton, never a state', () => {
   assert.deepEqual(preparationView({ status: 'loading' }, FOUNDER), { state: 'loading' });
@@ -78,5 +78,20 @@ test('an unknown shape is unreadable, not a guess', () => {
 });
 
 test('a blank founder name reads "The founder"', () => {
-  assert.equal(preparationView(ok({ state: 'not_recorded' }), '  ').line, 'The founder has not added questions or material for this session.');
+  assert.equal(preparationView(ok({ state: 'not_recorded' }), { id: 60, founder: '  ' }).line, 'The founder has not added questions or material for this session.');
+});
+
+test('an answer for another booking, or without its envelope, is unreadable', () => {
+  const prep = { state: 'recorded', questions: 'How do we price it?', materials: [] };
+  assert.equal(preparationView(ok(prep, 60), FOUNDER).state, 'recorded');
+  assert.equal(preparationView(ok(prep, 61), FOUNDER).state, 'unreadable');
+  assert.equal(preparationView({ status: 'ok', body: prep }, FOUNDER).state, 'unreadable', 'the bare preparation is not the route\'s answer');
+  assert.equal(preparationView({ status: 'ok', body: { booking_id: 60, ...prep } }, FOUNDER).state, 'unreadable', 'its state is read inside `preparation` only');
+  assert.equal(preparationView({ status: 'ok', body: null }, FOUNDER).state, 'unreadable');
+});
+
+test('only a completed session says its preparation no longer changes', () => {
+  const prep = { state: 'recorded', questions: 'How do we price it?', materials: [] };
+  assert.equal(preparationView(ok(prep), { ...FOUNDER, status: 'completed' }).endedLine, 'This session is completed, so its preparation no longer changes.');
+  for (const status of ['pending', 'confirmed', undefined]) assert.equal(preparationView(ok(prep), { ...FOUNDER, status }).endedLine, null, String(status));
 });
