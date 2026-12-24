@@ -11,6 +11,7 @@ old "advisor" name, the copy does not (see `PersonalAdvisor.jsx`'s header).
 | `AdvisorProgressWidget.jsx` | The question widget's Proposed, Pending and Completed buckets, from `/advisor/queue` and `/advisor/answered`. |
 | `AdvisorFilledBanner.jsx` | The page banner naming the fields Eadwyn filled on this page, with Review. |
 | `EadwynPanels.jsx` | The chat's Tasks and My tickets tabs. |
+| `PacketTasks.jsx` | The Tasks tab's decision packets: those the member reviews, and one task's detail with its receipt. It reads only; the decision is made on the packet's page (D10613). |
 | `eadwynPhone.jsx` | The phone pieces (D701), importable by a Node test. |
 | `transcriptPieces.jsx` | D9288: the unreadable notice with Retry and the tool-turn preview, importable by a Node test. |
 | `sendState.jsx` | D9287: Sending… or Not sent under the member's own line, with a Retry that names that line's key (#9397 review B), importable by a Node test. |

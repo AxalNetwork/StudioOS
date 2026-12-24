@@ -159,6 +159,14 @@ for (const width of [1440, 390]) {
     await good(b, '[data-testid="packet-page"]', phone);
     await shoot(b, `accepted-${width}`);
 
+    // The same decision is B's task in Eadwyn's Tasks tab (part 3): its receipt and the earlier return, not A's note.
+    await b.goto('/studio?tab=tasks');
+    await b.waitForURL(/project_id=/);
+    await b.getByRole('button', { name: new RegExp(`Review ${TITLE}`) }).click();
+    await expect(b.getByTestId('packet-task-receipt')).toContainText('Accepted version 2');
+    await expect(b.getByTestId('packet-task-earlier')).toContainText('Returned one item on version 1: Sample Fund B');
+    expect(await b.getByTestId('packet-task').innerText()).not.toContain(NOTE);
+
     // C reads the summary, with no note, no reason and no way to decide.
     const r = await signedIn(browser, c.c, width);
     await r.goto('/research/reviews');

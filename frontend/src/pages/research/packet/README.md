@@ -16,6 +16,10 @@ No route is minted here. A packet opens by `?packet=` on two pages that exist:
   `&view=recipient` are the reviewer's other two views.
 - the study's Report and monitoring section: the producer's list and desk.
 
+Eadwyn's Tasks tab also lists the packets a member reviews and shows each
+one's receipt (`frontend/src/components/advisor/PacketTasks.jsx`). It reads the
+reviewer's own routes and never decides.
+
 ## The rules for changing it
 
 - The producer's notes are drawn by the desk alone. Never pass them, or a

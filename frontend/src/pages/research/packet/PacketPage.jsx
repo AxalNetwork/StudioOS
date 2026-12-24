@@ -15,25 +15,11 @@ import { usePhoneWidth } from '../../../ui/phone/usePhoneWidth.js';
 import { CARD, FOCUS, H2, MUTED, NOTICE, PRIMARY, SECONDARY, TAG, TAGS } from '../study/StudyParts.jsx';
 import DecisionSheet from './DecisionSheet.jsx';
 import { BODY, DecisionLines, EYEBROW, Evidence, H1, Loading, NAME, OtherItems, Receipt, RecipientSummary, Stages } from './PacketParts.jsx';
+import { useRead } from './useRead.js';
 import { CHANGE_WORDS, KIND_WORDS, changedWords, day, decisionLine, itemName, lockOf, packetView, receiptCode, reviewHref, stamp, workWords } from './packetRead.js';
 
 const LIST = '/research/reviews';
 const DANGER = 'flex flex-col items-start gap-2 rounded-lg border border-red-300 bg-red-50 px-3 py-2.5 text-[12.5px] text-red-900 dark:border-red-800 dark:bg-red-950 dark:text-red-100';
-
-/** One read with its own sequence, so an answer for an earlier choice is never drawn. */
-export function useRead(fn) {
-  const [read, setRead] = useState({ status: 'loading' });
-  const seq = useRef(0);
-  const run = useCallback(async () => {
-    const id = ++seq.current;
-    setRead({ status: 'loading' });
-    let next;
-    try { next = { status: 'ok', value: await fn() }; } catch (error) { next = { status: 'failed', error }; }
-    if (seq.current === id) setRead(next);
-  }, [fn]);
-  useEffect(() => { run(); return () => { seq.current += 1; }; }, [run]);
-  return [read, run, setRead];
-}
 
 function Crumb({ packet, here }) {
   const link = 'font-bold text-violet-700 hover:underline dark:text-violet-300';

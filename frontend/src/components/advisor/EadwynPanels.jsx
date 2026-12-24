@@ -13,6 +13,7 @@ import {
 import { dayText, storedDate } from '../../pages/founder/studioPhoneModel.js';
 import { teamRoomsApi } from '../../lib/api/teamRooms.js';
 import { Unreadable } from '../../ui/Honesty.jsx';
+import PacketTasks from './PacketTasks.jsx';
 import { aloneOnTeam, emptyTeamSentence, roomListState, roomRead, roomRowLine, roomTitle } from './teamsModel.js';
 
 /**
@@ -22,8 +23,9 @@ import { aloneOnTeam, emptyTeamSentence, roomListState, roomRead, roomRowLine, r
  *
  *   Conversation  the chat itself on a phone; beside the chat, the rail it
  *                 always had (the interview's sections and queue)
- *   Tasks         the approved community tasks for the member's persona and
- *                 their own suggestions, with each one's state (D545)
+ *   Tasks         the decision packets waiting on the member as reviewer
+ *                 (`PacketTasks.jsx`, D10613), the approved community tasks for
+ *                 their persona and their own suggestions, with each one's state (D545)
  *   My tickets    the credit balance, and each ticket's bounty or review
  *
  * Each panel owns its reads, and a failed read says so: never "No tasks yet"
@@ -434,6 +436,7 @@ export function TasksPanel({ onSuggest, onStart, variant, workScope = null }) {
   const [list, reload] = useRead(() => communityTasksApi.list());
   const [rewards] = useRead(() => communityTasksApi.rewards());
   const [older, setOlder] = useState({ rows: [], next: null });
+  const [packet, setPacket] = useState(null);
   useEffect(() => { if (list.status === 'loading') setOlder({ rows: [], next: null }); }, [list.status]);
   const onOlder = (before) => {
     communityTasksApi.list(before).then(
@@ -442,18 +445,23 @@ export function TasksPanel({ onSuggest, onStart, variant, workScope = null }) {
     );
   };
   return (
-    <TasksPanelView
-      list={list}
-      rewards={rewards}
-      older={older.rows}
-      olderNext={older.next}
-      onSuggest={onSuggest}
-      onStart={onStart}
-      onRetry={reload}
-      onOlder={onOlder}
-      variant={variant}
-      assignHref={assignWorkHref(workScope)}
-    />
+    <>
+      <PacketTasks open={packet} onOpen={setPacket} phone={variant === 'phone'} />
+      {packet ? null : (
+        <TasksPanelView
+          list={list}
+          rewards={rewards}
+          older={older.rows}
+          olderNext={older.next}
+          onSuggest={onSuggest}
+          onStart={onStart}
+          onRetry={reload}
+          onOlder={onOlder}
+          variant={variant}
+          assignHref={assignWorkHref(workScope)}
+        />
+      )}
+    </>
   );
 }
 

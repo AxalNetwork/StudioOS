@@ -8,7 +8,8 @@ import { researchPacketsApi } from '../../../lib/api/researchPackets.js';
 import { DataState } from '../../../ui/Honesty';
 import { CARD, H2, MUTED, SECONDARY } from '../study/StudyParts.jsx';
 import StudyReviewList from '../study/StudyReviewList.jsx';
-import PacketPage, { useRead } from './PacketPage.jsx';
+import PacketPage from './PacketPage.jsx';
+import { useRead } from './useRead.js';
 import { Loading, NAME } from './PacketParts.jsx';
 import { PACKET_PARAM, day, namingView, reviewHref } from './packetRead.js';
 
