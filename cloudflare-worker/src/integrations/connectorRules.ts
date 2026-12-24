@@ -1,5 +1,5 @@
 import type { ProviderDescriptor } from './registry';
-import { CONNECTOR_METADATA } from './registry';
+import { CONNECTOR_METADATA, getProviderImpl } from './registry';
 
 /** The granted scopes the descriptor never asked for. Scope names are public, never secrets. */
 export function extraScopes(desc: ProviderDescriptor, granted: readonly string[]): string[] {
@@ -13,6 +13,12 @@ export function hasScopeOverreach(desc: ProviderDescriptor, granted: readonly st
   return granted.some((scope) => !requested.has(desc.key === 'carta' ? scope : scope.toLowerCase()));
 }
 
+/**
+ * What `PATCH /:uid/config` may save. The two settings every connector has are
+ * checked here. Any other key belongs to the provider, whose `validateConfig`
+ * names the ones it takes; a provider without one takes none, so the values its
+ * connection was made with change only by connecting again.
+ */
 export function validateConnectorSettings(
   providerKey: string,
   patch: Record<string, unknown>,
@@ -35,6 +41,9 @@ export function validateConnectorSettings(
     }
     settings.send_modes = raw;
     delete providerPatch.send_modes;
+  }
+  if (Object.keys(providerPatch).length && !getProviderImpl(providerKey)?.validateConfig) {
+    return { ok: false, error: 'unknown_config_key' };
   }
   return { ok: true, settings, providerPatch };
 }
