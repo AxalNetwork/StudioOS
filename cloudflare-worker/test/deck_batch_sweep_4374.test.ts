@@ -39,6 +39,7 @@ function world() {
   f.db.exec(M('716_deck_area_batches.sql'));
   f.db.exec(M('752_deck_area_batches_seen.sql'));
   f.db.exec(M('202611022120_deck_batch_runtime.sql'));
+  f.db.exec(M('202612251850_11108_deck_step_call_key.sql'));
   f.db.exec(M('202611040743_deck_batch_stop_reason.sql'));
   setFixtureAllowance(f.db, 0);
   f.db.prepare('INSERT INTO ai_topup_accounts(user_id, balance_microusd) VALUES (?, ?)').run(USER, 50_000_000);
@@ -85,6 +86,19 @@ test('1. a stuck run is swept: steps end by rebuild\'s rule, the run stops timed
     // The deck is free again: a new run is admitted.
     const again = await r.rt.admit({ deckId: 50, projectId: P, userId: USER, cls: 'areas', idemKey: 'sweep-after-1', lines: lines(1) });
     assert.equal(again.ok, true, JSON.stringify(again));
+  } finally { f.db.close(); }
+});
+
+test('1b. a guard check recorded for a call the provider refused is no answer: the step is stopped, not done (#11108)', async () => {
+  // Mutation checked: the lookup without `guard_for IS NULL` → the step reads done with nothing drafted.
+  const f = world();
+  try {
+    const r = await stuckRun(f);
+    f.db.prepare("UPDATE ai_usage_logs SET guard_for = 'input' WHERE record_ref = ?").run(stepRecordRef(r.uid, 1));
+    const out = await sweepStuckBatches({ DB: f.DB } as any);
+    assert.deepEqual([out.steps_done, out.steps_stopped], [0, 2]);
+    const s = f.db.prepare('SELECT state, error_code FROM deck_area_batch_steps WHERE batch_uid = ? AND seq = 1').get(r.uid) as any;
+    assert.deepEqual([s.state, s.error_code], ['stopped', 'timed_out']);
   } finally { f.db.close(); }
 });
 

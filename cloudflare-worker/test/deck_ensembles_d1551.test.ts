@@ -100,6 +100,8 @@ test('2. resolveAfter turns each line\'s offsets into the run\'s sequence number
 const M716 = readFileSync('cloudflare-worker/sql/migrations/716_deck_area_batches.sql', 'utf8');
 const M752 = readFileSync('cloudflare-worker/sql/migrations/752_deck_area_batches_seen.sql', 'utf8');
 const RUNTIME_COLUMN = readFileSync('cloudflare-worker/sql/migrations/202611022120_deck_batch_runtime.sql', 'utf8');
+// D11108 part 3: the provider call a step has out, which the executor and `rebuild` read.
+const CALL_KEY = readFileSync('cloudflare-worker/sql/migrations/202612251850_11108_deck_step_call_key.sql', 'utf8');
 const HOLD_COLUMNS = ['525_ai_reservation_idempotency.sql', '632_ai_hold_context.sql'].map((n) => readFileSync(`cloudflare-worker/sql/migrations/${n}`, 'utf8')).join('\n');
 const USER = 7, DECK = 50, P = 5;
 
@@ -108,7 +110,7 @@ function world() {
   f.db.exec(HOLD_COLUMNS);
   f.db.exec('CREATE TABLE IF NOT EXISTS pitch_decks (id INTEGER PRIMARY KEY, project_id INTEGER, version INTEGER, slides TEXT, title TEXT, is_current INTEGER)');
   f.db.exec(`INSERT INTO pitch_decks (id, project_id, version, slides, title, is_current) VALUES (${DECK}, ${P}, 1, '[]', 'Synthetic', 1)`);
-  f.db.exec(M716); f.db.exec(M752); f.db.exec(RUNTIME_COLUMN);
+  f.db.exec(M716); f.db.exec(M752); f.db.exec(RUNTIME_COLUMN); f.db.exec(CALL_KEY);
   setFixtureAllowance(f.db, 0);
   f.db.prepare('INSERT INTO ai_topup_accounts(user_id,balance_microusd) VALUES(?,?)').run(USER, 50_000_000);
   return f;

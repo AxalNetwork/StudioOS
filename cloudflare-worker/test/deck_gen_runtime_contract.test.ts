@@ -32,6 +32,8 @@ const M716 = readFileSync('cloudflare-worker/sql/migrations/716_deck_area_batche
 const M752 = readFileSync('cloudflare-worker/sql/migrations/752_deck_area_batches_seen.sql', 'utf8');
 // D1536: which runtime drives a run.
 const RUNTIME_COLUMN = readFileSync('cloudflare-worker/sql/migrations/202611022120_deck_batch_runtime.sql', 'utf8');
+// D11108 part 3: the provider call a step has out, which the executor and `rebuild` read.
+const CALL_KEY = readFileSync('cloudflare-worker/sql/migrations/202612251850_11108_deck_step_call_key.sql', 'utf8');
 // The hold's Idempotency-Key (D844) and context (D1278), which the budget fixture predates.
 const HOLD_COLUMNS = ['525_ai_reservation_idempotency.sql', '632_ai_hold_context.sql'].map((n) => readFileSync(`cloudflare-worker/sql/migrations/${n}`, 'utf8')).join('\n');
 const USER = 7, DECK = 50, P = 5;
@@ -45,7 +47,7 @@ function world() {
   f.db.exec(M716);
   f.db.exec(M716); // applies twice
   f.db.exec(M752);
-  f.db.exec(RUNTIME_COLUMN);
+  f.db.exec(RUNTIME_COLUMN); f.db.exec(CALL_KEY);
   // Every charge draws on tokens, so a charge is the change in the balance.
   setFixtureAllowance(f.db, 0);
   f.db.prepare('INSERT INTO ai_topup_accounts(user_id,balance_microusd) VALUES(?,?)').run(USER, 50_000_000);

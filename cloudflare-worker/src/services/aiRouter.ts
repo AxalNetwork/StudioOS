@@ -1487,7 +1487,7 @@ export async function recordUsage(env: Env, who: UsageWho, usage: UsageMeta, ref
  * D10617: whether a failed call may still have run. A 4xx is the provider's refusal, a missing model never ran and 0 means
  * there was nothing to call; a timeout, any other 5xx or no status leaves the result unknown.
  */
-const resultUnknown = (r: { ok: boolean; status?: number; code?: number | null; error?: string }): boolean =>
+export const resultUnknown = (r: { ok: boolean; status?: number; code?: number | null; error?: string }): boolean =>
   !r.ok && r.code !== 5035 && !meansUnavailable(r) && r.status !== 0 && !(r.status != null && r.status >= 400 && r.status < 500 && r.status !== 408);
 
 interface ProviderResult {

@@ -35,6 +35,7 @@ function world() {
   // D1600 (#4235, migration 752): admit writes parent_batch_uid, so the fixture needs it.
   f.db.exec(MIG('752_deck_area_batches_seen.sql'));
   f.db.exec(MIG('202611022120_deck_batch_runtime.sql'));
+  f.db.exec(MIG('202612251850_11108_deck_step_call_key.sql'));
   setFixtureAllowance(f.db, 0);
   f.db.prepare('INSERT INTO ai_topup_accounts(user_id,balance_microusd) VALUES(?,?)').run(USER, 50_000_000);
   return f;

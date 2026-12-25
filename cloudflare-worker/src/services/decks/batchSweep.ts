@@ -72,7 +72,7 @@ export async function sweepStuckBatches(env: Env, now = new Date()): Promise<Swe
     for (const s of steps) {
       const row = s.state === 'running' && b.reservation_uid
         ? await env.DB.prepare(
-          'SELECT id, model, (SELECT COALESCE(SUM(charged_microusd), 0) FROM ai_usage_logs WHERE reservation_uid = ?1 AND record_ref = ?2) AS charged FROM ai_usage_logs WHERE reservation_uid = ?1 AND record_ref = ?2 AND refusal IS NULL ORDER BY id DESC LIMIT 1',
+          'SELECT id, model, (SELECT COALESCE(SUM(charged_microusd), 0) FROM ai_usage_logs WHERE reservation_uid = ?1 AND record_ref = ?2) AS charged FROM ai_usage_logs WHERE reservation_uid = ?1 AND record_ref = ?2 AND refusal IS NULL AND guard_for IS NULL ORDER BY id DESC LIMIT 1',
         ).bind(b.reservation_uid, stepRecordRef(b.uid, s.seq)).first<{ id: number; model: string | null; charged: number }>()
         : null;
       if (row) {

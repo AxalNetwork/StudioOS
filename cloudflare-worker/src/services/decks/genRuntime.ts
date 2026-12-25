@@ -31,8 +31,10 @@
  *
  * CRASH SAFE. Every step's state is in D1 (migration 716). A step that is `done`
  * is never run again. `rebuild` restores a run whose driver died: a step left
- * `running` is `done` if its usage row exists (the charge happened), else back
- * to `waiting` (nothing was charged). Then `startBatch` resumes it.
+ * `running` is `done` if its usage row exists (the charge happened); `failed`
+ * (`outcome_unknown`, D11108 part 3) if a provider call of its was out, because
+ * the provider may have run it; else back to `waiting` (nothing was sent). Then
+ * `startBatch` resumes it.
  *
  * RETRY (D1600, #3879). A run admitted with `parentBatchUid` retries the failed
  * areas of that family (`services/decks/batchFollowUp.ts`). It is written only
@@ -88,7 +90,13 @@ export type StepRow = {
   task: string | null; model: string | null; state: StepState; quote_microusd: number; charged_microusd: number;
   model_used: string | null; fallback_used: number; usage_log_id: number | null; error_code: string | null;
   started_at: string | null; ended_at: string | null; input: string | null; result: string | null;
+  /** D11108 part 3: the key of the provider call that is out; null when none is. */
+  call_key?: string | null;
 };
+/** D11108 part 3: a provider call was sent and its answer never came back. Only a person's retry sends the step again. */
+export const OUTCOME_UNKNOWN = 'outcome_unknown';
+/** D11108 part 3: another driver has this step's call out, or the step ended meanwhile. This driver writes nothing about it. */
+export const STEP_SUPERSEDED = 'step_superseded';
 export type BatchRow = {
   uid: string; deck_id: number; project_id: number; class: RunClass; state: BatchState; quote_uid: string | null;
   quote_microusd: number; reservation_uid: string | null; charged_microusd: number; idem_key: string; created_by: number;
@@ -268,6 +276,7 @@ export class D1GenRuntime implements DeckGenRuntime {
       let r: StepResult;
       try { r = await this.execute({ ...step, state: 'running' }, { batch: b, parentHold: parent }); }
       catch { r = { ok: false, charged_microusd: 0, error_code: 'step_threw' }; }
+      if (!r.ok && r.error_code === STEP_SUPERSEDED) continue; // the driver whose call is out ends the step
       // Never more than the step's line: the quote stays the settled maximum.
       const charged = Math.min(Math.max(0, Math.ceil(Number(r.charged_microusd) || 0)), Number(step.quote_microusd));
       await this.env.DB.prepare(
@@ -346,14 +355,22 @@ export class D1GenRuntime implements DeckGenRuntime {
     for (const s of (await this.steps(uid)).filter((x) => x.state === 'running')) {
       const row = b.reservation_uid
         ? await this.env.DB.prepare(// The answered row says the step ran; what it charged is every row under its ref (a busy retry's included).
-          'SELECT id, model, fallback_used, (SELECT COALESCE(SUM(charged_microusd), 0) FROM ai_usage_logs WHERE reservation_uid = ?1 AND record_ref = ?2) AS charged_microusd FROM ai_usage_logs WHERE reservation_uid = ?1 AND record_ref = ?2 AND refusal IS NULL ORDER BY id DESC LIMIT 1')
+          // D11108 part 3: a guard check's row (`guard_for`) is not an answer: it is written for a call the provider refused too.
+          'SELECT id, model, fallback_used, (SELECT COALESCE(SUM(charged_microusd), 0) FROM ai_usage_logs WHERE reservation_uid = ?1 AND record_ref = ?2) AS charged_microusd FROM ai_usage_logs WHERE reservation_uid = ?1 AND record_ref = ?2 AND refusal IS NULL AND guard_for IS NULL ORDER BY id DESC LIMIT 1')
           .bind(b.reservation_uid, stepRecordRef(uid, s.seq)).first<any>()
         : null;
       if (row) {
         await this.env.DB.prepare(`UPDATE deck_area_batch_steps SET state = 'done', charged_microusd = ?3, model_used = ?4, fallback_used = ?5, usage_log_id = ?6, ended_at = ?7 WHERE batch_uid = ?1 AND seq = ?2 AND state = 'running'`)
           .bind(uid, s.seq, Math.min(Number(row.charged_microusd || 0), Number(s.quote_microusd)), row.model ?? s.model, Number(row.fallback_used) ? 1 : 0, Number(row.id), nowSql()).run();
       } else {
-        await this.env.DB.prepare(`UPDATE deck_area_batch_steps SET state = 'waiting', started_at = NULL WHERE batch_uid = ?1 AND seq = ?2 AND state = 'running'`).bind(uid, s.seq).run();
+        // D11108 part 3: the marker is read in the write itself, so a call that leaves meanwhile is not missed.
+        await this.env.DB.prepare(
+          `UPDATE deck_area_batch_steps SET state = CASE WHEN call_key IS NULL THEN 'waiting' ELSE 'failed' END,
+              started_at = CASE WHEN call_key IS NULL THEN NULL ELSE started_at END,
+              error_code = CASE WHEN call_key IS NULL THEN error_code ELSE ?3 END,
+              ended_at = CASE WHEN call_key IS NULL THEN NULL ELSE ?4 END
+            WHERE batch_uid = ?1 AND seq = ?2 AND state = 'running'`,
+        ).bind(uid, s.seq, OUTCOME_UNKNOWN, nowSql()).run();
       }
     }
     return this.status(uid);

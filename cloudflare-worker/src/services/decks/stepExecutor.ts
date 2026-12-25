@@ -17,6 +17,12 @@
  *      fallback; then the step fails `model_busy`. Each try runs under its own
  *      Idempotency-Key and the step's one record ref (4.), so a retry never
  *      settles a hold of its own: the run charges the step once, when it lands.
+ *      D11108 part 3: a new key is minted only after the provider is KNOWN to
+ *      have refused the last one. A call whose answer never came (a timeout, a
+ *      500, no status) may have run: the step stops as `outcome_unknown`, with
+ *      no retry and no other model, until the founder retries the area. The key
+ *      is on the step's row (`call_key`) while the call is out, so a restart
+ *      does not send it again either, and two drivers send it once.
  *   4. What the step charged is what its usage rows say (`charged_microusd`
  *      summed by `record_ref` under the parent); the run clamps it to the
  *      step's line of the quote.
@@ -24,10 +30,11 @@
  * A step with no task (a check the Worker does itself) runs no model and is free.
  */
 import type { Env } from '../../types';
-import { run as aiRun, type RunOptions, type RunResult } from '../aiRouter';
+import { resultUnknown, run as aiRun, type RunOptions, type RunResult } from '../aiRouter';
+import { admissionOn } from '../aiAdmission';
 import { ELEMENT_ROUTES, GRID_PAGE } from './elementModels';
 import { MAX_AREA_RETRIES, MAX_BUSY_RETRIES, backoffMs, governorFor, isBusy, waitForSlot, type GovernorClient } from './aiGovernor';
-import { stepRecordRef, type StepExecutor, type StepRow } from './genRuntime';
+import { OUTCOME_UNKNOWN, STEP_SUPERSEDED, stepRecordRef, type StepExecutor, type StepResult, type StepRow } from './genRuntime';
 import { pipelineStep } from './imageDraw';
 import { afterOf, refineMessages, wordsOf } from './ensembles';
 import { judgeArea } from './judge';
@@ -78,13 +85,43 @@ async function chargedFor(env: Env, parentUid: string | null, ref: string): Prom
   return Number(row?.n || 0);
 }
 
+/**
+ * D11108 part 3: whether a failed run left a call unanswered. A 503 is a "busy" answer here (D1600) and may be retried,
+ * except while the admission ledger is on: it keeps the room of every 5xx, so nothing may follow one (D10617 §6).
+ */
+const unanswered = (env: Env, r: RunResult): boolean =>
+  !r.ok && (r.attempts ?? []).some((a) => a.called && resultUnknown(a) && (!isBusy(a) || (admissionOn(env) && a.code !== 3040)));
+
+/**
+ * D11108 part 3: runs `call` with its key on the step's row, so at most one call of a step is out at a time. The claim is
+ * one conditional write: it takes the row only while this driver's own last key, or none, is on it. The key comes off when
+ * the provider is known to have refused; it stays on after an answer and after silence. `lost.yes` says another driver has
+ * the step's call out, or the step has ended: nothing was sent, and this driver must not end the step.
+ */
+function claimed(env: Env, step: StepRow, run: NonNullable<ExecutorDeps['run']>, lost: { yes: boolean }) {
+  let mine = '';
+  return async (opts: RunOptions): Promise<RunResult> => {
+    const key = String(opts.idempotencyKey);
+    const took = await env.DB.prepare(
+      `UPDATE deck_area_batch_steps SET call_key = ?3 WHERE batch_uid = ?1 AND seq = ?2 AND state = 'running' AND (call_key IS NULL OR call_key = ?4)`,
+    ).bind(step.batch_uid, step.seq, key, mine).run();
+    if (!Number(took?.meta?.changes)) { lost.yes = true; throw new Error(STEP_SUPERSEDED); }
+    mine = key;
+    const r = await run(env, opts);
+    if (!r.ok && !unanswered(env, r) && !(r.refusal === 'step_replayed' && r.replayedStatus !== 'refunded')) {
+      await env.DB.prepare('UPDATE deck_area_batch_steps SET call_key = NULL WHERE batch_uid = ?1 AND seq = ?2 AND call_key = ?3')
+        .bind(step.batch_uid, step.seq, key).run();
+    }
+    return r;
+  };
+}
+
 const sleepReal = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
 export function stepExecutor(env: Env, deps: ExecutorDeps = {}): StepExecutor {
-  const run = deps.run ?? aiRun;
   const sleep = deps.sleep ?? sleepReal;
   const random = deps.random ?? Math.random;
-  return async (step, ctx) => {
+  const execute = async (step: StepRow, ctx: Parameters<StepExecutor>[1], run: ReturnType<typeof claimed>): Promise<StepResult> => {
     if (!step.task) return { ok: true, charged_microusd: 0, model_used: null };
     const account = Number(ctx.batch.created_by);
     const ref = stepRecordRef(step.batch_uid, step.seq);
@@ -125,7 +162,7 @@ export function stepExecutor(env: Env, deps: ExecutorDeps = {}): StepExecutor {
           perJudgeMicrousd: Number(step.quote_microusd), budgetMicrousd: Number(step.quote_microusd),
           decide: async (q) => {
             // The same `run` as every other step, so the judge is metered, idempotent and under the parent hold.
-            const r = await run(env, {
+            const r = await run({
               task: 'module_decision' as RunOptions['task'], userId: account, model: q.model, surface: AI_SURFACE.raisePitch,
               rail: { page: GRID_PAGE, option, record: ref }, parentHold: ctx.parentHold ?? undefined,
               idempotencyKey: `${ref}:judge`, executionId: step.batch_uid,
@@ -165,7 +202,7 @@ export function stepExecutor(env: Env, deps: ExecutorDeps = {}): StepExecutor {
           // D1512 (#3764): the area's variant, and the ask the stored proposal answers.
           variant: Number(input.variant) || 0,
           store: input.store && typeof input.store === 'object' ? input.store as any : null,
-          run: (o) => run(env, { ...o, userId: account, parentHold: ctx.parentHold ?? undefined, idempotencyKey: `${ref}:p${n++}`, executionId: step.batch_uid, rail: { page: GRID_PAGE, option, record: ref } }),
+          run: (o) => run({ ...o, userId: account, parentHold: ctx.parentHold ?? undefined, idempotencyKey: `${ref}:p${n++}`, executionId: step.batch_uid, rail: { page: GRID_PAGE, option, record: ref } }),
         });
         const charged = await chargedFor(env, parentUid, ref);
         if (!r.ok) return { ok: false, charged_microusd: charged, error_code: r.code };
@@ -186,8 +223,9 @@ export function stepExecutor(env: Env, deps: ExecutorDeps = {}): StepExecutor {
       for (let i = 0; i < candidates.length; i++) {
         const model = candidates[i];
         let busy = false;
+        let replayed = false;
         for (let attempt = 0; attempt <= MAX_BUSY_RETRIES; attempt++) {
-          const r = await run(env, {
+          const r = await run({
             ...passed,
             task: step.task as RunOptions['task'],
             userId: account,
@@ -205,6 +243,10 @@ export function stepExecutor(env: Env, deps: ExecutorDeps = {}): StepExecutor {
             };
           }
           last = r;
+          // D11108 part 3: this key's call is on the ledger. Known to have used nothing: the next key may ask. Else it may have run.
+          if (r.refusal === 'step_replayed' && r.replayedStatus === 'refunded') { replayed = true; continue; }
+          if (r.refusal === 'step_replayed' || unanswered(env, r)) return { ok: false, charged_microusd: await chargedFor(env, parentUid, ref), error_code: OUTCOME_UNKNOWN, fallback_used: fellBack };
+          replayed = false;
           busy = (r.attempts ?? []).some((a) => a.called && isBusy(a));
           if (!busy) break;
           if (attempt >= MAX_BUSY_RETRIES || retries >= MAX_AREA_RETRIES) break;
@@ -215,12 +257,21 @@ export function stepExecutor(env: Env, deps: ExecutorDeps = {}): StepExecutor {
         }
         if (busy && retries >= MAX_AREA_RETRIES) { exhausted = true; break; }
         // A refusal that is not a model's (guard, input, allowance) ends the step; a busy or failed model falls back.
-        if (!busy && last && last.refusal !== 'all_models_failed') break;
+        if (!busy && !replayed && last && last.refusal !== 'all_models_failed') break;
         fellBack = true;
       }
     } finally {
       await gov.release(lease.id).catch(() => {});
     }
     return { ok: false, charged_microusd: await chargedFor(env, parentUid, ref), error_code: exhausted ? 'model_busy' : (last?.refusal ?? 'step_failed'), fallback_used: fellBack };
+  };
+  return async (step, ctx) => {
+    const lost = { yes: false };
+    try {
+      return await execute(step, ctx, claimed(env, step, deps.run ?? aiRun, lost));
+    } catch (e) {
+      if (lost.yes) return { ok: false, charged_microusd: 0, error_code: STEP_SUPERSEDED };
+      throw e;
+    }
   };
 }

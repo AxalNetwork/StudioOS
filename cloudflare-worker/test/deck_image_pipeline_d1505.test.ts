@@ -37,6 +37,7 @@ import { d1Over } from './_d1_sqlite.mjs';
 import { withGuard } from './_guard_stub.mjs';
 import { PIPELINE_PNG, pipelineAI, type PipelineAnswers } from './_pipeline_ai.ts';
 import { loadSchema } from './_schema_once.mjs';
+import { runningStep } from './_deck_step_row.ts';
 import { AUTH_ERROR_STATUSES } from '../src/util/authErrors.ts';
 
 const JWT_SECRET = 'synthetic-d1505-only-not-a-real-credential'.repeat(2);
@@ -290,7 +291,7 @@ test('the one-click run\'s image step runs the pipeline under its parent hold: o
       });
       const step: any = { batch_uid: '00000000-0000-4000-8000-0000000000aa', seq: 3, card_uid: 'card-9', area_id: 'a1', element: 'image', kind: 'image', task: 'deck_image', model: null, input: JSON.stringify({ text: 'A calm desk.' }) };
       const ctx: any = { batch: { created_by: 2, uid: 'r', project_id: 1 }, parentHold: { uid: 'hold-1505', userId: 2 } };
-      return { go: () => x(step, ctx), seen };
+      return { go: () => x(runningStep(f.db, step), ctx), seen };
     };
     const once = drive(['YES', 'NO']);
     const r = await once.go();
@@ -307,6 +308,46 @@ test('the one-click run\'s image step runs the pipeline under its parent hold: o
     assert.equal(no.error_code, 'text_in_image');
     assert.equal(twice.seen.filter((o) => o.task === 'deck_image').length, 2, 'one redraw, not more');
     assert.equal(twice.seen.filter((o) => o.task === 'image_alt_text').length, 0, 'nothing unchecked was described or placed');
+  } finally { f.close(); }
+});
+
+test('D11108 part 3: a prompt expansion that never answered does not stop the draw; a draw that never answered is not drawn again', async () => {
+  // Mutation checked: every later call of an image step refused after a silent one → the first case draws nothing.
+  const f = await fixture();
+  try {
+    const governor = { acquire: async () => ({ ok: true, lease: { id: 'lease-11108' } } as any), release: async () => {} };
+    const silent = (model: string) => ({ ok: false, refusal: 'all_models_failed', usage: {}, attempts: [{ model, ok: false, called: true }] });
+    const step: any = { batch_uid: '00000000-0000-4000-8000-000000011108', seq: 0, card_uid: 'card-9', area_id: 'a1', element: 'image', kind: 'image', task: 'deck_image', model: null, input: JSON.stringify({ text: 'A calm desk.' }) };
+    const ctx: any = { batch: { created_by: 2, uid: 'r', project_id: 1 }, parentHold: { uid: 'hold-11108', userId: 2 } };
+    for (const lost of ['expand', 'draw']) {
+      const seen: string[] = [];
+      const x = stepExecutor(f.env, { governor, sleep: async () => {}, run: (async (_e: any, o: RunOptions) => {
+        seen.push(String(o.task));
+        if (o.task === 'deck_image') return lost === 'draw' ? silent('draw') : { ok: true, image: { bytes: Uint8Array.from(Buffer.from(PIPELINE_PNG, 'base64')), mime: 'image/png', width: 1, height: 1 }, usageLogId: null, usage: { model: '@cf/black-forest-labs/flux-1-schnell' } };
+        if (seen.length === 1 && lost === 'expand') return silent('expand');
+        if (/illustration, in /.test(String(o.text))) return ok('YES');
+        if (o.task === 'image_alt_text') return ok('A desk.');
+        return ok('NO');
+      }) as any });
+      const r = await x(runningStep(f.db, step), ctx);
+      assert.equal(r.ok, lost === 'expand', JSON.stringify(r));
+      assert.equal(seen.filter((t) => t === 'deck_image').length, 1, lost);
+    }
+  } finally { f.close(); }
+});
+
+test('D11108 part 3: another driver takes the step while its alt text waits, so this one ends nothing', async () => {
+  // Mutation checked: the claim without its key condition → `ok` from a driver that no longer holds the step.
+  const f = await fixture();
+  try {
+    const step: any = { batch_uid: '00000000-0000-4000-8000-000000011109', seq: 0, card_uid: 'card-9', area_id: 'a1', element: 'image', kind: 'image', task: 'deck_image', model: null, input: JSON.stringify({ text: 'A calm desk.' }) };
+    const x = stepExecutor(f.env, { governor: { acquire: async () => ({ ok: true, lease: { id: 'l' } } as any), release: async () => {} }, sleep: async () => {}, run: (async (_e: any, o: RunOptions) => {
+      if (o.task !== 'deck_image') return ok('NO');
+      f.db.prepare("UPDATE deck_area_batch_steps SET call_key = 'another-driver' WHERE batch_uid = ?").run(step.batch_uid);
+      return { ok: true, image: { bytes: Uint8Array.from(Buffer.from(PIPELINE_PNG, 'base64')), mime: 'image/png', width: 1, height: 1 }, usageLogId: null, usage: { model: '@cf/black-forest-labs/flux-1-schnell' } };
+    }) as any });
+    const r = await x(runningStep(f.db, step), { batch: { created_by: 2, uid: 'r', project_id: 1 }, parentHold: { uid: 'hold-11109', userId: 2 } } as any);
+    assert.deepEqual([r.ok, r.error_code], [false, 'step_superseded']);
   } finally { f.close(); }
 });
 
@@ -330,7 +371,7 @@ test('D1512: an area run\'s image step keeps what it drew as a proposed deck ima
       batch_uid: '00000000-0000-4000-8000-0000000015aa', seq: 1, card_uid: 'card-9', area_id: 'a1', element: 'illustration', kind: 'image', task: 'deck_image', model: null,
       input: JSON.stringify({ text: 'A calm desk.', variant: 1, store: { card: 0, ask: { description: 'A calm desk', style: 'flat', aspect: '16:9', use: 'content' } } }),
     };
-    const r = await x(step, { batch: { created_by: 2, uid: 'r', project_id: 1, deck_id: null }, parentHold: { uid: 'hold-1512', userId: 2 } } as any);
+    const r = await x(runningStep(f.db, step), { batch: { created_by: 2, uid: 'r', project_id: 1, deck_id: null }, parentHold: { uid: 'hold-1512', userId: 2 } } as any);
     assert.equal(r.ok, true, JSON.stringify(r));
     const v: any = r.variant;
     assert.equal(v.variant_index, 2, 'variant 1 draws at seeds 2 and 3');
@@ -340,7 +381,7 @@ test('D1512: an area run\'s image step keeps what it drew as a proposed deck ima
     assert.deepEqual([row.state, row.use, row.variant_index, row.card_uid], ['proposed', 'content', 2, 'card-9']);
     assert.ok(f.r2.get(row.r2_key), 'the bytes are in R2');
     // A step that asks for no store still returns no bytes: its image is null, never the drawn image.
-    const bare = await x({ ...step, seq: 2, input: JSON.stringify({ text: 'A calm desk.' }) }, { batch: { created_by: 2, uid: 'r', project_id: 1, deck_id: null }, parentHold: { uid: 'hold-1512', userId: 2 } } as any);
+    const bare = await x(runningStep(f.db, { ...step, seq: 2, input: JSON.stringify({ text: 'A calm desk.' }) }), { batch: { created_by: 2, uid: 'r', project_id: 1, deck_id: null }, parentHold: { uid: 'hold-1512', userId: 2 } } as any);
     assert.equal(bare.ok, true);
     assert.equal((bare.variant as any).image, null);
     assert.ok(JSON.stringify(bare.variant).length < 4000);

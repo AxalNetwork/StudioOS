@@ -42,6 +42,7 @@ function world() {
   f.db.exec(M('716_deck_area_batches.sql'));
   f.db.exec(M('752_deck_area_batches_seen.sql'));
   f.db.exec(M('202611022120_deck_batch_runtime.sql'));
+  f.db.exec(M('202612251850_11108_deck_step_call_key.sql'));
   f.db.exec(M('202611040743_deck_batch_stop_reason.sql'));
   setFixtureAllowance(f.db, 0);
   f.db.prepare("INSERT INTO users(id,email,name,role,is_super_admin) VALUES(?,?,?,?,0)").run(PLAIN_ADMIN, 'plain@example.invalid', 'Plain Admin', 'admin');

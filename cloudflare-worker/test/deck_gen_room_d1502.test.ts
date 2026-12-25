@@ -36,6 +36,7 @@ import { withThrownResponses } from '../src/util/thrownResponse.ts';
 import { contractErrors } from '../src/contracts/validate.ts';
 import { CONTRACTS } from '../src/contracts/index.ts';
 import { loadSchema } from './_schema_once.mjs';
+import { runningStep } from './_deck_step_row.ts';
 
 const BATCH_SCHEMA = JSON.parse(readFileSync(`cloudflare-worker/src/contracts/${CONTRACTS.batch.schema}`, 'utf8'));
 
@@ -134,7 +135,7 @@ test('2. a busy model backs off with jitter and retries, then falls back in the 
     };
     const x = stepExecutor(env, { run: run as any, sleep: async (ms) => { sleeps.push(ms); }, random: () => 0.5, governor, onBusy: (_s, attempt) => { busy.push(attempt); } });
     const ctx: any = { batch: { created_by: FOUNDER, uid: 'r' }, parentHold: { uid: 'hold-1', userId: FOUNDER } };
-    const r = await x(stepOf({ model: primary, element: el }), ctx);
+    const r = await x(runningStep(db, stepOf({ model: primary, element: el })), ctx);
     assert.equal(r.ok, true);
     assert.deepEqual(calls, [primary, primary, primary, route.chain.find((m) => m !== primary)], 'retried twice, then the same tier');
     assert.equal(MAX_BUSY_RETRIES, 2);
@@ -146,7 +147,7 @@ test('2. a busy model backs off with jitter and retries, then falls back in the 
     // A guard block is not the model's: no retry, no fallback.
     calls.length = 0;
     const blocked = stepExecutor(env, { run: (async (_e: any, o: any) => { calls.push(o.model); return { ok: false, refusal: 'guard_blocked', usage: {}, attempts: [] }; }) as any, sleep: async () => {}, governor });
-    const rb = await blocked(stepOf({ model: primary, element: el }), ctx);
+    const rb = await blocked(runningStep(db, stepOf({ model: primary, element: el })), ctx);
     assert.deepEqual([rb.ok, rb.error_code, calls.length], [false, 'guard_blocked', 1]);
     // A step with no task runs no model and is free.
     assert.deepEqual(await blocked(stepOf({ task: null }), ctx), { ok: true, charged_microusd: 0, model_used: null });
