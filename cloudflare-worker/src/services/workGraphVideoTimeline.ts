@@ -14,6 +14,8 @@
  *              canonical statement of the timeline, the render settings and each source's digest, rights, consent and
  *              origin. Same inputs, same digest, so a retried render has one name (`renderKey`). `approveCut` is a
  *              person's, and reads the rights again at that moment.
+ *   MASTER     `masterInputs` lists what a finished render is recorded as made from, so #5585 refuses to publish it once
+ *              the cut or any take in it is replaced.
  *
  * Rights are read from what the take recorded, never from the caller. The statement itself is returned, not stored: the
  * revision holds its digest, and no store of it is chosen here (D5584).
@@ -36,7 +38,8 @@ export const TRACK_KINDS = {
 } as const satisfies Record<string, readonly AssetKind[]>;
 export type TrackKind = keyof typeof TRACK_KINDS;
 
-export const TIMELINE_LIMITS = Object.freeze({ tracks: 32, shots: 500, frames: 24 * 60 * 60 * 120 });
+/** One pin fewer than #5581 holds: a master names the cut as well as every take in it. */
+export const TIMELINE_LIMITS = Object.freeze({ tracks: 32, shots: 500, takes: WORK_GRAPH_LIMITS.maxDependencies - 1, frames: 24 * 60 * 60 * 120 });
 
 export interface Timebase { num: number; den: number }
 export interface TakePin { assetUid: string; revisionUid: string; digest: string }
@@ -110,7 +113,7 @@ export function checkTimeline(t: Timeline): Checked {
   const placed = [...t.shots].sort(byPlace);
   for (let i = 1; i < placed.length; i += 1) if (meets(placed[i - 1], placed[i])) return no('overlap', placed[i - 1].id, placed[i].id);
   // #5581 holds at most this many pins on one revision.
-  if (takes.size > WORK_GRAPH_LIMITS.maxDependencies) return no('too_many_takes', String(takes.size));
+  if (takes.size > TIMELINE_LIMITS.takes) return no('too_many_takes', String(takes.size));
   return { ok: true };
 }
 
@@ -422,4 +425,13 @@ export async function approveCut(env: Db, ctx: ValidationContext, input: {
   const now = await pinned(env, ctx, parsed.timeline, parsed.use, 'publish'); if (!now.ok) return now;
   return advanceHead(env, ctx, { assetUid: input.cutAssetUid, expectedRevisionUid: input.expectedRevisionUid, revisionUid: input.revisionUid, actor: input.by,
     approval: { ref: input.approvalRef, contentDigest: digest, reviewer: input.by, decidedAt: WORK_GRAPH_DEPS.now().toISOString() }, idempotencyKey: input.idempotencyKey });
+}
+
+/**
+ * The inputs a finished master must be recorded with: the cut and every take in it. A release (#5585) looks one step
+ * back from what it pins, so a master that named only its cut would still publish after one of its takes was replaced.
+ */
+export function masterInputs(cut: { cutAssetUid: string; revisionUid: string; statement: string }): { kind: 'derived'; assetUid: string; revisionUid: string }[] {
+  const { sources } = JSON.parse(cut.statement) as CutStatement;
+  return [{ assetUid: cut.cutAssetUid, revisionUid: cut.revisionUid }, ...sources.map((s) => ({ assetUid: s.asset, revisionUid: s.revision }))].map((i) => ({ kind: 'derived' as const, ...i }));
 }

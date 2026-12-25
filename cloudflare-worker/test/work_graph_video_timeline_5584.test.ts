@@ -16,8 +16,9 @@ import { WORK_GRAPH_DEPS, advanceHead, createRevision, tombstoneRevision } from 
 import { sha256Hex, type Actor, type Scope, type ValidationContext } from '../src/services/workGraphContracts.ts';
 import type { MediaProvenance } from '../src/services/workGraphMedia.ts';
 import { recordMaster, registerMediaAsset } from '../src/services/workGraphVariants.ts';
+import { attestComponent, cutManifest, decideRelease, publishRelease, registerReleaseLine, type ReleaseContext } from '../src/services/workGraphReleases.ts';
 import {
-  approveCut, checkTimeline, composeCut, mergeTimelines, orderTimeline, recordTake, registerShotAsset, renderKey, resolveTimeline, selectTake,
+  approveCut, checkTimeline, composeCut, masterInputs, mergeTimelines, orderTimeline, recordTake, registerShotAsset, renderKey, resolveTimeline, selectTake,
   type Shot, type Timeline,
 } from '../src/services/workGraphVideoTimeline.ts';
 
@@ -54,7 +55,7 @@ test('a timeline is whole frames on known tracks: touching shots pass, one share
     cut([], { timebase: { num: 24, den: 0 } }), cut([], { timebase: { num: 23.976, den: 1 } }), cut([], { tracks: [{ id: 'v1', kind: 'toString' as any }] }), cut([shot('s1', 0, 5, { take: { assetUid: 'a', revisionUid: 'r', digest: 'ABC' } })]), null])
     assert.equal(code(bad), 'malformed', JSON.stringify(bad));
   const many = (k: number) => cut(Array.from({ length: k }, (_, i) => shot(`s${i}`, i, i + 1)));
-  assert.equal(code(many(64)), 'ok'); assert.equal(code(many(65)), 'too_many_takes', '#5581 pins at most 64');
+  assert.equal(code(many(63)), 'ok'); assert.equal(code(many(64)), 'too_many_takes', '#5581 pins at most 64: a master names 63 takes and their cut');
   assert.deepEqual(orderTimeline(cut([shot('b', 50, 60), shot('a', 0, 10)])), orderTimeline(cut([shot('a', 0, 10), shot('b', 50, 60)])));
 });
 
@@ -259,4 +260,27 @@ test('captions and D5583 images are takes too, each with its own rights', async 
   const t = cut([place(v, 's1', 0, 100), place(words, 'cc1', 0, 900, { trackId: 'cc' }), place({ assetUid: image.assetUid, revisionUid: logo.revisionUid, digest: hex(5) }, 'logo', 0, 900, { trackId: 'g1' })], { tracks });
   const made: any = w.ok(await w.compose(c, t)); assert.equal(JSON.parse(made.statement).sources.length, 3); w.ok(await w.approve(c, made));
   assert.equal((await registerShotAsset(w.env, CTX, { scope: SCOPE, kind: 'image' as any, accessClass: 'confidential', actor: PERSON, idempotencyKey: 'no' }) as any).code, 'kind_mismatch', 'images stay D5583’s');
+});
+
+test('#5585 publishes a finished master, and refuses it once its cut or any take in it is replaced', async () => {
+  // Synthetic brand owner 41 attests and approves; author 31 may not approve their own release.
+  const OWNER: Actor = { kind: 'person', userId: 41 }, REL: ReleaseContext = { scope: { ...SCOPE, projectId: null }, authorities: new Map([[41, ['brand_owner']]]) };
+  const run = async (inputs: (cut: any) => any[], change?: 'take' | 'cut') => {
+    const w = await world(), a = await w.ready('video', hex(1)), b = await w.ready('video', hex(2)), c = await w.asset('composite'), t = cut([place(a, 's1', 0, 100), place(b, 's2', 100, 200)]);
+    const made: any = w.ok(await w.compose(c, t)); w.ok(await w.approve(c, made));
+    const m = await w.asset('video'), digest = hex(9);
+    const master: any = w.ok(await createRevision(w.env, CTX, { assetUid: m, parents: [], digest, byteLength: 10, mediaProfile: 'video/mp4', source: { store: 'r2_object', locator: 'FILES', id: 'synthetic/master', revision: digest },
+      author: PERSON, idempotencyKey: 'master', dependencies: inputs({ cutAssetUid: c, revisionUid: made.revisionUid, statement: made.statement }) }) as any);
+    w.ok(await advanceHead(w.env, CTX, { assetUid: m, expectedRevisionUid: null, revisionUid: master.revisionUid, actor: PERSON, idempotencyKey: 'master-ok', approval: { ref: 'inbox:3', contentDigest: digest, reviewer: OWNER, decidedAt: clock.toISOString() } }) as any);
+    const line: any = w.ok(await registerReleaseLine(w.env, REL, { scope: SCOPE, audience: 'investors', actor: PERSON, idempotencyKey: 'line' }) as any);
+    const man: any = w.ok(await cutManifest(w.env, REL, { lineAssetUid: line.lineAssetUid, components: [{ assetUid: m, revisionUid: master.revisionUid, digest, role: 'video_master' }], partial: false, author: PERSON, idempotencyKey: 'man' }) as any);
+    for (const requirement of ['brand_rights', 'claims_review'] as const) w.ok(await attestComponent(w.env, REL, { revisionUid: master.revisionUid, digest, requirement, evidenceRef: `ev:${requirement}`, authority: 'brand_owner', actor: OWNER, idempotencyKey: `att-${requirement}` }) as any);
+    w.ok(await decideRelease(w.env, REL, { manifestUid: man.manifestUid, digest: man.digest, audience: 'investors', purpose: 'publish', profile: 'marketing', authority: 'brand_owner', decision: 'approve', reviewer: OWNER, approvalRef: 'approvals:1', citations: [], disclosureRef: 'disclosure:1', rightsRef: 'rights:1', idempotencyKey: 'dec' }) as any);
+    if (change === 'take') { const next: any = w.ok(await w.take(a.assetUid, hex(4), { parent: a.revisionUid })); w.ok(await w.select(a.assetUid, next.revisionUid, a.revisionUid)); }
+    if (change === 'cut') { const next: any = w.ok(await w.compose(c, { ...t, durationFrames: 900 }, { parent: made.revisionUid })); w.ok(await w.approve(c, next, { expected: made.revisionUid })); }
+    return publishRelease(w.env, REL, { lineAssetUid: line.lineAssetUid, manifestUid: man.manifestUid, expectedManifestUid: null, effects: [], actor: PERSON, idempotencyKey: 'pub' });
+  };
+  assert.equal(code(await run(masterInputs)), 'ok'); assert.equal(code(await run(masterInputs, 'cut')), 'rebuild_required'); assert.equal(code(await run(masterInputs, 'take')), 'rebuild_required');
+  // Why the takes are named too: with the cut alone, the replaced take goes unseen.
+  assert.equal(code(await run((x) => masterInputs(x).slice(0, 1), 'take')), 'ok');
 });
