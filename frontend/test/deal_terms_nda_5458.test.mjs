@@ -11,7 +11,7 @@ import { createElement as h } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { MemoryRouter } from 'react-router-dom';
 import { AFTER_NDA, AFTER_NDA_WHY, financialStrip, termsAtGlance } from '../src/pages/deal/dealFrameModel.js';
-import { commitAction, proposedTerms } from '../src/pages/deal/dealWorkModel.js';
+import { commitAction, proposedTerms, roundLines } from '../src/pages/deal/dealWorkModel.js';
 import { FinancialStrip } from '../src/pages/deal/DealFrame.jsx';
 import DealFreePlan from '../src/components/deals/DealFreePlan.jsx';
 import { AskCell } from '../src/pages/investor/dealflow/FlowCells.jsx';
@@ -53,4 +53,10 @@ test('the Free plan card and the deal flow say it too', () => {
   const flow = (item) => flowRows('mine', { flow: { items: [{ deal_id: 1, venture: '[Harbor Ledger]', ask: null, stage: 'sourcing', ...item }] }, deals: [] })[0];
   assert.match(html(h(AskCell, { row: flow({ nda_required: true }) })), />Ask after the NDA</);
   assert.match(html(h(AskCell, { row: flow({}) })), />Ask not recorded</);
+});
+
+test('the round says its totals wait for the NDA, never that nothing is committed', () => {
+  const held = { investors: null, confirmed_total: null, pending_total: null, currency: 'USD', nda_required: true };
+  assert.deepEqual(roundLines({ status: 'ready', data: held }, HELD), { state: 'withheld', why: AFTER_NDA_WHY });
+  assert.equal(roundLines({ status: 'ready', data: { investors: 0, confirmed_total: 0, pending_total: 0, currency: 'USD' } }, BARE).state, 'ready');
 });

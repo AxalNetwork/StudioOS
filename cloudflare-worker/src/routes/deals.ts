@@ -14,7 +14,7 @@ import { openConditionsOnDeal } from './ic';
 import { STARTUP_NOT_PUBLIC_STATUSES } from '../services/startupProfileVisibility';
 import { activeCompanyFor } from '../middleware/activeCompany';
 import { selectJwt, requireAuth, requireRole, requireApprovedKyc, requireAdmin, canAccessFounderResource } from '../auth';
-import { dealsUnlistedTo, teaserRow, termsWithheldFrom } from '../services/dealDiscovery';
+import { allTermsWithheldFrom, dealsUnlistedTo, teaserRow, termsWithheldFrom } from '../services/dealDiscovery';
 import { dealHiddenFrom, editorialKeys, hiddenDealIds, hiddenJson, preparationManagesDeal, PREPARATION_MANAGED_TERMS, readReleasedTerms, withoutHidden } from '../services/dealPreparation';
 import { assertAdminAct } from '../services/fundAdminAccess';
 import { isPassReason, passReasonLabel, PASS_REASON_KEYS, PASS_REASON_UNRECORDED } from '../services/dealPassTaxonomy';
@@ -198,15 +198,19 @@ deals.get('/funnel', async (c) => {
   if (!isPrivilegedRole(user)) return c.json({ stages: [], total: 0 });
   // D5454: counted over the same population the caller's list shows.
   const hidden = hiddenJson(await dealsUnlistedTo(c.env, user));
+  // D5458 part 7: a deal whose terms wait for the venture's NDA is counted, and adds nothing to a stage's amounts.
+  const withheld = hiddenJson(await allTermsWithheldFrom(c.env, user));
   const sql = getSQL(c.env);
   const rows = await sql`
     SELECT d.status AS stage,
            COUNT(*) AS count,
-           COALESCE(SUM(COALESCE(d.target_raise, d.amount, 0)), 0) AS total_target,
-           COALESCE(SUM((SELECT COALESCE(SUM(cm.amount), 0) FROM commitments cm WHERE cm.deal_id = d.id AND cm.status = 'confirmed')), 0) AS total_committed,
+           COALESCE(SUM(CASE WHEN w.value IS NULL THEN COALESCE(d.target_raise, d.amount, 0) ELSE 0 END), 0) AS total_target,
+           COALESCE(SUM(CASE WHEN w.value IS NULL THEN (SELECT COALESCE(SUM(cm.amount), 0) FROM commitments cm WHERE cm.deal_id = d.id AND cm.status = 'confirmed') ELSE 0 END), 0) AS total_committed,
+           COUNT(w.value) AS terms_withheld,
            SUM(CASE WHEN d.created_at >= datetime('now', '-7 days') THEN 1 ELSE 0 END) AS added_7d
     FROM deals d
     LEFT JOIN projects p ON p.id = d.project_id
+    LEFT JOIN json_each(${withheld}) w ON CAST(w.value AS INTEGER) = d.id
     WHERE (p.id IS NULL OR p.deleted_at IS NULL)
       AND d.id NOT IN (SELECT CAST(value AS INTEGER) FROM json_each(${hidden}))
     GROUP BY d.status`;
@@ -220,6 +224,7 @@ deals.get('/funnel', async (c) => {
       count: Number(r.count || 0),
       total_target: Number(r.total_target || 0),
       total_committed: Number(r.total_committed || 0),
+      terms_withheld: Number(r.terms_withheld || 0),
       added_7d: Number(r.added_7d || 0),
     };
   });
@@ -1252,16 +1257,17 @@ deals.post('/:id/commitments', async (c) => {
   const amount = Number(data.amount);
   if (!Number.isFinite(amount) || amount <= 0) return c.json({ detail: 'Commitment amount must be positive' }, 400);
   const db = c.env.DB;
-  const deal = await db.prepare('SELECT id, status, minimum_check FROM deals WHERE id = ?').bind(id).first<any>();
+  const deal = await db.prepare('SELECT d.id, d.status, d.minimum_check, p.founder_id FROM deals d LEFT JOIN projects p ON p.id = d.project_id WHERE d.id = ?').bind(id).first<any>();
   if (!deal) return c.json({ error: 'Deal not found' }, 404);
   if (deal.status !== 'active') return c.json({ detail: 'Deal is not open for commitments' }, 409);
-  if (amount < Number(deal.minimum_check || 0)) return c.json({ detail: 'Amount is below the deal minimum' }, 400);
   const firm = await transferFirm(c, user);
   if ('refuse' in firm) return firm.refuse;
   const companyId = firm.companyId;
   const invited = await db.prepare(`SELECT 1 FROM deal_invitations WHERE deal_id = ? AND investor_user_id = ?
     AND (company_id IS ? OR company_id IS NULL) LIMIT 1`).bind(id, user.id, companyId).first();
   if (!invited) return c.json({ detail: 'You must be invited to this deal before committing capital' }, 403);
+  // After the invitation: the minimum is a term, and only an investor on the deal is told it.
+  if (amount < Number(deal.minimum_check || 0)) return c.json({ detail: 'Amount is below the deal minimum' }, 400);
   const confirmed = await db.prepare(`SELECT id FROM commitments WHERE deal_id = ? AND investor_user_id = ?
     AND company_id IS ? AND status = 'confirmed' LIMIT 1`).bind(id, user.id, companyId).first();
   if (confirmed) return c.json({ detail: 'Withdraw the confirmed commitment before replacing it' }, 409);
@@ -1289,8 +1295,11 @@ deals.post('/:id/commitments', async (c) => {
   if (!results[0].meta?.changes && !results[1].meta?.changes) return c.json({ detail: 'Deal or commitment changed; refresh before retrying' }, 409);
   const saved = await db.prepare(`SELECT uid, route_preference FROM commitments WHERE deal_id = ? AND investor_user_id = ? AND company_id IS ? AND status = 'pending' ORDER BY id LIMIT 1`).bind(id, user.id, companyId).first<any>();
   await logDealRoomAction(c.env, user, 'deal_commitment_pending', id, { company_id: companyId, commitment_uid: saved?.uid ?? null });
+  const committed = { ok: true, uid: saved?.uid, route_preference: saved?.route_preference ?? null };
+  // D5458 part 7: the round's total is a term, so it waits for the venture's NDA here too.
+  if ((await termsWithheldFrom(c.env, user, [{ id, founder_id: deal.founder_id }])).has(id)) return c.json({ ...committed, capital_committed: null, nda_required: true });
   const total = await db.prepare(`SELECT COALESCE(SUM(amount), 0) AS total FROM commitments WHERE deal_id = ? AND status = 'confirmed'`).bind(id).first<any>();
-  return c.json({ ok: true, uid: saved?.uid, route_preference: saved?.route_preference ?? null, capital_committed: total?.total ?? 0 });
+  return c.json({ ...committed, capital_committed: total?.total ?? 0 });
 });
 
 /** D6195: the route preferences an investor may record (the closing line's routes are the studio's, D1205). */

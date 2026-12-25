@@ -144,7 +144,13 @@ function operationStatement(env: Env, actorId: number, action: ReleaseAction, ui
     case 'approved_at_lock':
       return env.DB.prepare(`INSERT INTO deal_release_operations (scope_code, actor_user_id, action, target_uid, op_key, payload_sha256, outcome_json, created_at)
         SELECT ?, ?, ?, ?, ?, ?, ?, ? FROM deal_preparations WHERE uid = ? AND scope_code = ?
-          AND preparation_state = 'approved' AND approved_revision_id = ? AND lock_version = ? AND deal_id IS ? AND released_revision_id IS ?`).bind(...head, ...condBinds);
+          AND preparation_state = 'approved' AND approved_revision_id = ? AND lock_version = ? AND deal_id IS ? AND released_revision_id IS ?
+          AND EXISTS (SELECT 1 FROM users a JOIN super_admins s ON s.user_id = a.id WHERE a.id = ? AND a.role = 'admin' AND a.is_active = 1)
+          AND EXISTS (SELECT 1 FROM users v WHERE v.id = ? AND v.role = 'admin' AND v.is_active = 1)
+          AND EXISTS (SELECT 1 FROM projects j JOIN company_profiles co ON co.id = j.company_id
+                WHERE j.id = ? AND j.company_id = ? AND j.deleted_at IS NULL AND co.archived_at IS NULL)
+          AND NOT EXISTS (SELECT 1 FROM json_each(?) t LEFT JOIN users u ON u.id = CAST(t.value AS INTEGER) WHERE u.id IS NULL OR u.is_active <> 1)`)
+        .bind(...head, ...condBinds);
     case 'live_release':
       return env.DB.prepare(`INSERT INTO deal_release_operations (scope_code, actor_user_id, action, target_uid, op_key, payload_sha256, outcome_json, created_at)
         SELECT ?, ?, ?, ?, ?, ?, ?, ? FROM deal_preparations WHERE uid = ? AND scope_code = ?
@@ -461,7 +467,9 @@ export async function publishRelease(env: Env, actor: User, uid: string, input: 
   await ensureAdminAuditLogTable(env);
   const stmts: any[] = [
     operationStatement(env, actorId, 'publish', uid, key, digest, outcome, at,
-      'approved_at_lock', [Number(rev.id), Number(prep.lock_version), prep.deal_id ?? null, prep.released_revision_id ?? null]),
+      // The people and the issuer are read again inside the write: what the checks above saw may have changed since.
+      'approved_at_lock', [Number(rev.id), Number(prep.lock_version), prep.deal_id ?? null, prep.released_revision_id ?? null,
+        actorId, Number(approval.actor_user_id), Number(rev.project_id), Number(rev.company_id), JSON.stringify(id.manifest.audience?.recipients ?? [])]),
   ];
   if (dealUid) {
     stmts.push(env.DB.prepare(
@@ -502,7 +510,8 @@ export async function publishRelease(env: Env, actor: User, uid: string, input: 
     const released = await env.DB.prepare('SELECT uid FROM deal_preparation_releases WHERE preparation_id = ? AND revision_id = ?')
       .bind(Number(prep.id), Number(rev.id)).first<{ uid: string }>();
     if (released) return refuse(409, 'revision_already_released', { release_uid: released.uid });
-    if (Number(now.lock_version) === Number(prep.lock_version)) return refuse(503, 'action_outcome_unknown');
+    // The preparation is as it was read, so the write refused on a person or the issuer. Publishing again says which.
+    if (Number(now.lock_version) === Number(prep.lock_version)) return refuse(409, 'release_not_ready', { blocking: ['changed_while_publishing'] });
     return STATE_REFUSAL(now);
   });
 }

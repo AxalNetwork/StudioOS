@@ -17,6 +17,7 @@
  *   L12 a firm's shared deal flow names an invited release only to its seats that are on it
  *   L13 the latest release's audience decides
  *   L14 an investor's own flow keeps a deal they added
+ *   L15 the round's totals, a stage's amounts and the answer to a commitment withhold them too
  *   L7  the D5454 reader inventory accepts `dealDiscovery` as the guard only while it is guarded itself
  *
  *   node --experimental-strip-types --no-warnings --import ./cloudflare-worker/test/_ts-loader.mjs \
@@ -38,6 +39,7 @@ import deals from '../src/routes/deals.ts';
 import dealCase from '../src/routes/deal_case.ts';
 import dealFlow from '../src/routes/deal_flow.ts';
 import closingOverview from '../src/routes/deal_closing_overview.ts';
+import dealWorkroom from '../src/routes/deal_workroom.ts';
 import dealViews from '../src/routes/deal_views.ts';
 import { TERMS_WITHHELD } from '../src/services/dealDiscovery.ts';
 import { buildDealSummary } from '../src/services/dealSummary.ts';
@@ -125,6 +127,7 @@ const app = (() => {
   a.route('/api/deals', dealCase as any);
   a.route('/api/deals', closingOverview as any);
   a.route('/api/deals', dealViews as any);
+  a.route('/api/deals', dealWorkroom as any);
   a.route('/api/deals', deals as any);
   a.route('/api/deal-flow', dealFlow as any);
   a.onError((err: any, c) => c.json({ detail: err.message }, (AUTH_ERROR_STATUSES[err?.message ?? ''] ?? 500) as any));
@@ -360,6 +363,32 @@ test('L13 · when a deal was released more than once, the audience of the latest
     copy('deal_preparation_releases', first.id, { uid: `rel-later-${n}`, audience, revision_id: revision });
     assert.equal((await call(env(db), IAN, `/api/deals/${dealId}`)).body.target_raise, target, `the latest release is ${audience}`);
   }
+});
+
+test('L15 · the round, a stage\'s amounts and the answer to a commitment send no total before the NDA', async () => {
+  const db = freshDb();
+  const { dealId } = await released(db);
+  onProfessional(db);
+  const e = env(db);
+  const active = async (who: number) => { const r = await call(e, who, '/api/deals/funnel'); return r.body.stages.find((s: any) => s.stage === 'active'); };
+  const round = async (who: number) => (await call(e, who, `/api/deals/${dealId}/round`)).body;
+  assert.deepEqual(await round(IAN), { investors: null, confirmed_total: null, pending_total: null, currency: 'USD', nda_required: true });
+  assert.deepEqual(await round(IVY), { investors: 1, confirmed_total: 50000, pending_total: 0, currency: 'USD' });
+  const amounts = (s: any) => [s.count, s.total_target, s.total_committed, s.terms_withheld];
+  assert.deepEqual(amounts(await active(IAN)), [1, 0, 0, 1], 'counted, with its amounts left out');
+  for (const who of [IVY, SUPER, PARTNER]) assert.deepEqual(amounts(await active(who)), [1, 1000000, 50000, 0], String(who));
+  db.exec("INSERT INTO deals (id, project_id, status, target_raise) VALUES (900, 10, 'active', 5)");
+  assert.deepEqual(amounts(await active(IAN)), [2, 5, 0, 1], 'another deal in the stage still adds up');
+  db.exec(`UPDATE users SET kyc_status = 'approved' WHERE id IN (${IAN}, ${IVY})`);
+  const said = async (who: number) => { const r = await call(e, who, `/api/deals/${dealId}/commitments`, 'POST', { amount: 30000 }); assert.equal(r.status, 200, JSON.stringify(r.body)); return [r.body.capital_committed, r.body.nda_required]; };
+  assert.deepEqual(await said(IAN), [null, true]);
+  assert.deepEqual(await said(IVY), [50000, undefined]);
+  // The minimum is a term too: an investor who is not on the deal is refused the same way for any amount.
+  db.exec(`UPDATE users SET kyc_status = 'approved' WHERE id = ${UNA}`);
+  const refusals = [];
+  for (const amount of [1, 900000]) { const r = await call(e, UNA, `/api/deals/${dealId}/commitments`, 'POST', { amount }); refusals.push([r.status, r.body.detail]); }
+  assert.deepEqual(refusals[0], refusals[1]);
+  assert.equal(refusals[0][0], 403);
 });
 
 test('L7 · the reader inventory accepts dealDiscovery for the guard only while dealDiscovery is itself guarded', () => {

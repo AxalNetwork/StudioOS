@@ -426,6 +426,31 @@ test('AC5 · a reviewer who loses authority, a moved issuer or an ineligible rec
   }
 });
 
+test('AC5 · a person or the issuer that changes after the checks and before the write publishes nothing', async () => {
+  const cases: Array<[string, string]> = [
+    ['reviewer', `UPDATE users SET is_active = 0 WHERE id = ${REVIEWER}`], ['publisher', `UPDATE users SET role = 'partner' WHERE id = ${SUPER}`],
+    ['publisher no longer a Super Admin', `DELETE FROM super_admins WHERE user_id = ${SUPER}`],
+    ['issuer', `UPDATE projects SET company_id = ${CO_OTHER} WHERE id = ${PROJ}`], ['project', `UPDATE projects SET deleted_at = '2026-12-04' WHERE id = ${PROJ}`],
+    ['company', `UPDATE company_profiles SET archived_at = '2026-12-04' WHERE id = (SELECT company_id FROM projects WHERE id = ${PROJ})`],
+    ['recipient', `UPDATE users SET is_active = 0 WHERE id = ${IAN}`],
+  ];
+  for (const [label, change] of cases) {
+    const db = freshDb();
+    try {
+      const uid = await preparation(db);
+      await submit(db, uid);
+      await approve(db, uid);
+      const base = env(db).DB;
+      let changed = false;
+      const late = { DB: { ...base, batch: async (list: any[]) => { if (!changed) { changed = true; db.exec(change); } return base.batch(list); } } };
+      const out: any = await publish(db, uid, SUPER, { envExtra: late });
+      assert.equal(changed, true, label);
+      assert.deepEqual([out.status, out.code, out.extra?.blocking], [409, 'release_not_ready', ['changed_while_publishing']], `${label}: ${JSON.stringify(out)}`);
+      assert.deepEqual(releaseWrites(db), NO_RELEASE, label);
+    } finally { db.close(); }
+  }
+});
+
 test('AC5 · a recipient without the investor licence blocks until it is back; a granted licence counts; an unreadable licence never passes', async () => {
   const db = freshDb();
   try {

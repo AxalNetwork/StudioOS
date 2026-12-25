@@ -84,6 +84,17 @@ export async function termsWithheldFrom(env: Env, user: User, deals: readonly De
   return termsWithheldFromInvestor(env, Number(user.id), deals.filter((d) => !isDealOwner(user, d.founder_id)));
 }
 
+/** Every deal whose terms are withheld from this reader, for a figure that adds terms up over many deals. */
+export async function allTermsWithheldFrom(env: Env, user: User): Promise<Set<number>> {
+  if (isDealStaff(user)) return new Set();
+  const invited = await invitedReleaseDealIds(env);
+  if (!invited.size) return new Set();
+  const rows = (await env.DB.prepare(
+    'SELECT d.id, p.founder_id FROM deals d LEFT JOIN projects p ON p.id = d.project_id WHERE d.id IN (SELECT CAST(value AS INTEGER) FROM json_each(?))',
+  ).bind(JSON.stringify([...invited])).all<DealRef>()).results || [];
+  return termsWithheldFrom(env, user, rows);
+}
+
 /**
  * The deals released to an invited audience (ended releases included) that this caller is not on. A firm's shared deal
  * flow asks it: one seat's invitation is not an invitation of the whole firm.

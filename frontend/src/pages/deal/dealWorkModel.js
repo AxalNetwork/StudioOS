@@ -543,6 +543,7 @@ export function roundLines(read, deal) {
   if (!read || read.status === 'loading') return { state: 'loading' };
   if (read.status === 'unreadable') return { state: 'unreadable' };
   const r = read.data || {};
+  if (r.nda_required === true) return { state: 'withheld', why: AFTER_NDA_WHY };
   const cur = r.currency || deal?.currency || 'USD';
   const n = Number(r.investors);
   const target = roundAsk(deal) ?? NaN;

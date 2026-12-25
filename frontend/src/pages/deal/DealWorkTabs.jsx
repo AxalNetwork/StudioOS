@@ -665,6 +665,7 @@ export function DealCommitment({ deal, user, onChangeAmount, onShare }) {
         <Card title="Round" testId="deal-round">
           {r.state === 'loading' && <Reading />}
           {r.state === 'unreadable' && <Unreadable what="The round" claim="That is not a claim that nobody has committed." onRetry={reloadRound} />}
+          {r.state === 'withheld' && <p className={`m-0 ${SUB}`} data-testid="deal-round-withheld">{r.why}</p>}
           {r.state === 'ready' && (
             <>
               <p className="m-0 font-mono text-[15px] font-bold text-axal-ink dark:text-gray-100" data-testid="deal-round-total">{r.confirmed}</p>
