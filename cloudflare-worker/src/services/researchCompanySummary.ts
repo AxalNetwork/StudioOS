@@ -19,6 +19,7 @@
  * `readCompanySummary(env)` is the exported read for #7830 and #7834; `GET /api/research/company-summary` answers it.
  */
 import type { Env } from '../types';
+import { COMPANY_MAPPING_RULES_VERSION } from './researchCompanyClassification';
 import { loadOverrides, mapCompanyCountry, type Overrides } from './researchTaxonomy';
 import { COUNTED_COMPANIES, REACHABLE_COMPANIES } from './researchCompanyRead';
 import { COVERAGE_FIELDS } from './researchCompanyDirectory';
@@ -91,8 +92,10 @@ export async function computeCompanySummary(env: Env): Promise<StoredSummary> {
     optional(() => env.DB.prepare(`SELECT c.source_name AS source_name, p.publisher AS publisher, COUNT(*) AS n FROM ${COUNTED_COMPANIES} c
       LEFT JOIN research_company_publishers p ON p.source_name = c.source_name GROUP BY c.source_name ORDER BY n DESC, c.source_name`).all<Record<string, any>>()),
     optional(() => env.DB.prepare(evidenceSql).all<{ kind: string; n: number }>()),
+    // `no_mapping_row` is every company with no current mapping: none stored, or one stored under older rules (D7821's needs_recompute).
     optional(() => env.DB.prepare(`SELECT COALESCE(m.state, 'no_mapping_row') AS state, m.market_slug AS slug, COUNT(*) AS n FROM ${COUNTED_COMPANIES} c
-      LEFT JOIN research_company_mapping m ON m.company_uid = c.uid GROUP BY 1, 2 ORDER BY 1, 2`).all<{ state: string; slug: string | null; n: number }>()),
+      LEFT JOIN research_company_mapping m ON m.company_uid = c.uid
+       AND m.rules_version = ? || ':' || COALESCE((SELECT revision FROM research_company_mapping_revision WHERE id = 1), 0) GROUP BY 1, 2 ORDER BY 1, 2`).bind(COMPANY_MAPPING_RULES_VERSION).all<{ state: string; slug: string | null; n: number }>()),
     env.DB.prepare('SELECT MAX(reviewed_on) AS on_ FROM research_company_review_history').first<{ on_: string | null }>(),
   ]);
   const states: Record<string, number> = {};

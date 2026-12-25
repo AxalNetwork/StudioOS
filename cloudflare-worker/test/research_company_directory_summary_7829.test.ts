@@ -24,7 +24,7 @@ import { listCompanies, parseCompanyQuery } from '../src/services/researchCompan
 import {
   CATALOGUE_BASIS, computeCompanySummary, loadCompanySummary, readCompanySummary, recomputeCompanySummary,
 } from '../src/services/researchCompanySummary.ts';
-import { recomputeCompanyClassifications } from '../src/services/researchCompanyClassification.ts';
+import { readCompanyClassification, recomputeCompanyClassifications, writeCompanySectorOverride } from '../src/services/researchCompanyClassification.ts';
 
 const SECRET = 'unit-company-summary-7829-0123456789abcdef';
 const ACCOUNTS: Record<string, { id: number; role: string }> = {
@@ -249,6 +249,25 @@ test('mapping shares: a counted company with no mapping row is not yet considere
     no_label: (st.no_label ?? 0) / 3,
     pinned_unmapped_by_hand: (st.pinned_unmapped_by_hand ?? 0) / 3,
   });
+});
+
+test('mapping states: a row stored under older rules is counted as having no current mapping, as the read function reads it', async () => {
+  const { db, env } = fixture();
+  await recomputeCompanyClassifications(env, '', 100);
+  const before: any = await readCompanySummary(env);
+  assert.equal(before.mapping.states.no_mapping_row ?? 0, 0);
+  assert.ok(before.mapping.markets.length > 0, 'the fixture has a mapped company');
+  db.exec("INSERT OR IGNORE INTO research_market_directory (slug, name, company_count, source_name, source_boundary, as_of) VALUES ('synthetic-market', 'Synthetic', 0, 'Synthetic', 'Synthetic', '2026-12-03')");
+  assert.equal(await writeCompanySectorOverride(env, 953, 'financial services', 'synthetic-market', 'Synthetic reason'), true);
+  const stale: any = await readCompanySummary(env);
+  assert.deepEqual(stale.mapping.states, { no_mapping_row: stale.counted });
+  assert.deepEqual(stale.mapping.markets, [], 'no market is counted from rules that no longer hold');
+  assert.equal(stale.information_types.tracked_market_state, 0);
+  for (const uid of ['co-a1', 'co-a2', 'co-a3']) assert.equal((await readCompanyClassification(env, uid)).state, 'needs_recompute', uid);
+  await recomputeCompanyClassifications(env, '', 100);
+  const after: any = await readCompanySummary(env);
+  assert.equal(after.mapping.states.no_mapping_row ?? 0, 0);
+  assert.equal(after.mapping.markets.find((m: any) => m.slug === 'synthetic-market')?.count, 1);
 });
 
 test('mapping shares cover every counted company: a company with no label or code has its own share (D7821 no_label)', async () => {
