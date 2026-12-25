@@ -1,12 +1,13 @@
 /** D7733 · RST-21/22. Drafts hold entered inputs. Only Worker replies supply figures and formula words. */
 import React, { useEffect, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { marketSizingApi } from '../../../../lib/api/marketSizing.js';
 import { researchStudyRefsApi } from '../../../../lib/api/researchStudyRefs.js';
 import { formatMinor, majorToMinor } from '../../../../lib/money.js';
 import { DataState, StateChip } from '../../../../ui/Honesty.jsx';
 import { CARD, H2, INPUT, MUTED, PRIMARY, SECONDARY } from '../StudyParts.jsx';
 import { studyHref, ventureCase } from '../studyModel.js';
+import MarketEstimates from '../MarketEstimates.jsx';
 
 const FIELDS = {
   population: ['Eligible accounts', 'accounts'],
@@ -376,7 +377,15 @@ function SizingSheet({ projectUid, data, venture, archived }) {
   </div>;
 }
 
-export default function SizeAndScenarios({ projectUid, data, retry, archived }) {
+/** D10626 part 3 (#10626): the study's market estimates, which need no venture, then its venture's sizing versions. An open estimate has the page. */
+export default function SizeAndScenarios(props) {
+  const [q] = useSearchParams();
+  const estimates = props.data?.study ? <MarketEstimates projectUid={props.projectUid} archived={props.archived} /> : null;
+  if (estimates && q.get('estimate')) return estimates;
+  return <div className="grid min-w-0 gap-4">{estimates}<VentureSizing {...props} /></div>;
+}
+
+function VentureSizing({ projectUid, data, retry, archived }) {
   const venture = ventureCase(data?.venture);
   if (venture.state === 'no_access') return <DataState state="refused" what="The linked venture" />;
   if (venture.state === 'unreadable') return <DataState state="unavailable" what="The linked venture" onRetry={retry} />;

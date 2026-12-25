@@ -165,12 +165,14 @@ const panel = (s) => renderedText(at('/spinout-lab/brief', h(LabAvailabilityPane
 
 test('availability open: the cohort as read, in its zone, and Apply names it', () => {
   const s = labPanelState({ status: 'ok', data: OPEN });
-  assert.deepEqual([s.state, s.name, s.starts, s.applyBy, s.closesAt, s.city, s.places], ['open', 'December 2026', '1 Dec 2026', '24 Nov 2026', '23:59', 'New York', 12]);
+  assert.deepEqual([s.state, s.name, s.starts, s.applyBy, s.closesAt, s.city, s.places], ['open', 'December 2026', 'December 1, 2026', 'November 24, 2026', '23:59', 'New York', 12]);
   const t = panel(s);
-  assert.match(t, /Cohort December 2026 Starts 1 Dec 2026 Apply by 24 Nov 2026 Places 12/);
+  assert.match(t, /Cohort December 2026 Starts December 1, 2026 Apply by November 24, 2026 Places 12/);
   assert.match(t, /Applications close at 23:59 New York time\./);
   assert.match(t, /Apply to December 2026 →/);
   assert.equal(applyLabel(s), 'Apply to December 2026 →');
+  assert.equal(labPanelState({ status: 'ok', data: { ...OPEN, zone: 'Asia/Tokyo' } }).applyBy, 'November 25, 2026', 'the zone the read names');
+  assert.equal(labPanelState({ status: 'ok', data: { ...OPEN, zone: null } }).applyBy, null, 'no zone: Not recorded, never a guessed one');
 });
 
 test('availability closed: no Apply anywhere on the page, and the label stays "By application"', () => {

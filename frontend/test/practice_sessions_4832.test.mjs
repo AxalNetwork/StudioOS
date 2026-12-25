@@ -357,7 +357,7 @@ test('a failed hours read is Unavailable on its three tiles, keeps the sessions,
     assert.ok(m.byTestId('session-card-1'), 'the sessions read answered, so its cards stay');
     assert.match(tile(m, 'Weekly cap'), /^4/, 'the rules read answered, so the cap stays');
     fail = false;
-    await m.press(/^(Try again|Retry)$/);
+    await m.press(/^Read your hours again$/);
     assert.match(tile(m, 'Open slots'), /^1/);
     assert.match(tile(m, 'Booked'), /^0/, 'a read that answered none is a real zero');
     assert.ok(m.byTestId('slot-pr4-7'));
@@ -413,4 +413,18 @@ test('a late answer for a window the advisor has left never replaces the chosen 
       assert.ok(!m.byTestId('slot-pr4-8'));
     } finally { await m.close(); }
   }
+});
+
+test('#8677: when the sessions and the hours both fail, each button names what it reads again, and reads only that', async () => {
+  const down = { bookings: true, slots: true }, asked = { bookings: 0, slots: 0 };
+  const read = (key, ok) => () => { asked[key] += 1; return down[key] ? json({ detail: 'boom' }, 500) : json(ok); };
+  const m = await mount(base({ '/api/advisors/me/bookings': read('bookings', { items: [] }), '/api/advisors/me/slots': read('slots', { items: [SLOT] }) }));
+  try {
+    const named = () => m.all().filter((n) => n.tagName === 'BUTTON').map((n) => m.text(n).trim()).filter((t) => /again/i.test(t));
+    assert.deepEqual(named(), ['Read your sessions again', 'Read your hours again']);
+    down.slots = false; const before = asked.bookings;
+    await m.press(/^Read your hours again$/);
+    assert.match(tile(m, 'Open slots'), /^1/);
+    assert.deepEqual([named(), asked.bookings], [['Read your sessions again'], before]);
+  } finally { await m.close(); }
 });

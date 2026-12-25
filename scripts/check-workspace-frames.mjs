@@ -195,22 +195,10 @@ const KNOWN_FAILED_READ_DEFECTS = new Map([
   // text (case and spacing aside), or, for an empty claim only, a phrase it contains. A new zero in a known region
   // changes its text, and a finding no entry matches fails as usual; an entry no finding matches fails too, so it comes
   // off when the page is fixed (`ratchetKnown`).
-  ['advisor /practice/earnings', { issue: 10345, findings: [
-    // The Card's text starts with the month ("Note for December 2026"), so the empty claim is named by its phrase.
-    { claim: 'empty', includes: 'No runs of this yet, so there is no average to quote.' },
-  ] }],
   ['partner /network/relationships', { issue: 10341, findings: [
     { claim: 'zero', text: 'Contacts 0 across 0 organizations' },
     { claim: 'zero', text: 'Unassigned 0 no one at the firm owns these' },
     { claim: 'zero', text: 'Platform-sourced 0 read-only to the firm' },
-  ] }],
-  ['partner /network/introductions', { issue: 10342, findings: [
-    { claim: 'zero', text: 'Made 0 outcome recorded' },
-    { claim: 'zero', text: 'At a gate 0 cannot advance without consent' },
-    { claim: 'zero', text: 'Declined 0 terminal, not re-asked' },
-    { claim: 'zero', text: 'With economics 0 referral fee stated on the row' },
-    { claim: 'empty', text: 'No introductions yet Complete your profile and values assessment so the matching engine can curate '
-      + 'the right people for you — then check back, or search now.' },
   ] }],
 ]);
 // An exemption with no tracking issue, or a malformed one, fails every run rather than quietly matching nothing.

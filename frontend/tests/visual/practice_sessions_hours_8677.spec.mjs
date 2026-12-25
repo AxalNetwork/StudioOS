@@ -1,7 +1,7 @@
 /**
  * D8677 part 6 (#8677): Practice Sessions when only the hours read fails, in the built Advisor shell at 1440 and 390,
  * light and dark, with synthetic Worker responses. The three hours tiles say Unavailable, the sessions and the weekly
- * cap stay, and Try again, reached by keyboard, brings the counts back.
+ * cap stay, and Read your hours again, reached by keyboard, brings the counts back.
  *
  *   cd frontend && npx playwright test -c tests/visual/playwright.config.mjs practice_sessions_hours_8677
  */
@@ -70,7 +70,7 @@ for (const width of [1440, 390]) {
       await capture('hours-unavailable');
       const before = state.bookingReads;
       state.failHours = false;
-      const retry = hours.getByRole('button', { name: /^(Try again|Retry)$/ });
+      const retry = hours.getByRole('button', { name: 'Read your hours again', exact: true });
       await retry.focus();
       await expect(retry).toBeFocused();
       await page.keyboard.press('Enter');

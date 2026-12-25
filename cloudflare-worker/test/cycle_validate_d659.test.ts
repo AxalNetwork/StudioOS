@@ -52,6 +52,7 @@ function fixture() {
   db.exec(MIG440);
   applyAcceptRetryKeys(db); // D5352
   // D690 (#1692): the tracked list and Experiments' links read 460's stores.
+  db.exec(sqlOf('202612230755_7836_competitor_candidate_identity_leads.sql')); // D7836: a candidate's stored identity, and leads
   db.exec(sqlOf('460_validate_record_stores.sql'));
   db.exec(sqlOf('202611220319_6007_segment_primary_profile.sql')); // D6007: the primary ICP and profile columns
   // D693 (#1704): Verdict is the seventh card, over migration 464's decisions.

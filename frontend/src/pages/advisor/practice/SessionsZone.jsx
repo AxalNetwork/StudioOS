@@ -468,7 +468,7 @@ export default function SessionsZone() {
         </div>
         <SaveNote note={billingNotice} />
         <div className="mt-3">
-          <ZoneBody loading={bookings.loading} error={bookings.error} onRetry={loadBookings} isEmpty={false}>
+          <ZoneBody loading={bookings.loading} error={bookings.error} onRetry={loadBookings} retryLabel="Read your sessions again" isEmpty={false}>
             <SessionLifecyclePanel bookings={bookings.items} loading={bookings.loading} onChanged={loadBookings}
               tab={tab} now={now} renderOpen={renderOpen} />
           </ZoneBody>
@@ -520,7 +520,7 @@ export default function SessionsZone() {
         <PublishAvailabilityCard open={publishOpen} onToggle={() => setPublishOpen((v) => !v)}
           onPublished={() => loadSlots(view)} />
 
-        <ZoneBody loading={slots.loading} error={slots.error} onRetry={() => loadSlots(view)}
+        <ZoneBody loading={slots.loading} error={slots.error} onRetry={() => loadSlots(view)} retryLabel="Read your hours again"
           isEmpty={!slots.loading && !slots.error && days.length === 0}
           empty={<NothingYet
             title="No slots in this window"

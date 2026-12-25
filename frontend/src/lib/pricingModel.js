@@ -12,6 +12,7 @@
 import { useViewMode } from '../contexts/ViewModeContext';
 import { planKeyOfSpec, registerPathFor } from './planIntent';
 import { LICENCE_PRICE_UNIT } from './pricingEntitlements.js';
+import { aiAllowanceText } from './aiFunding.js';
 
 /** The switch's tabs, in the canvas's order: `key` is `?for=`, `family` the plans' family (`aiCredits.planOf`). */
 export const PRICING_TABS = Object.freeze([
@@ -123,6 +124,12 @@ export function priceOf(plan, interval) {
 /** D4652: disclose both billing intervals from the same catalogue record.
  * Missing price/allowance data is unknown, not zero. Never synthesize a price.
  */
+/** Each interval's monthly allowance as money, or null where the catalogue does not offer or state it. */
+export function allowanceByInterval(month, year) {
+  const money = (p) => (Number.isSafeInteger(p?.allowance_microusd) && p.allowance_microusd >= 0 ? usd(Math.floor(p.allowance_microusd / 10_000)) : null);
+  return { monthly: money(month), yearly: money(year) };
+}
+
 export function planIntervalAllowance(plan) {
   const monthly = priceOf(plan, 'month');
   const yearly = priceOf(plan, 'year');
@@ -239,6 +246,8 @@ export function planCards(read, specs, { billing = 'monthly', held = null, signe
     const card = {
       id: spec.id, name: spec.name, kick: spec.kick || '', tag: spec.tag, highlight: !!spec.highlight, current,
       allowanceComparison: planIntervalAllowance(plan),
+      // D4652 part 2: each interval's monthly allowance on its own, for "What pays for your first AI run?".
+      allowance: allowanceByInterval(month, year), free: !!spec.free, custom: !!spec.custom,
       lead: i > 0 ? `Everything in ${specs[i - 1].name}, plus:` : '',
       limits: spec.feats.filter(isLimit), feats: spec.feats.filter((line) => !isLimit(line)), offered, price: null, unit: '', note: '', yearlyMissing: false,
       button: { label: '', to: null, disabled: false },
@@ -261,7 +270,7 @@ export function planCards(read, specs, { billing = 'monthly', held = null, signe
         if (yearly) { card.yearlyMissing = true; card.note = 'Yearly not offered yet'; }
       }
       card.unit = `/ month ${LICENCE_PRICE_UNIT}`;
-      if (shown.allowance_microusd > 0) (limited ? card.limits : card.feats).push(`${usd(Math.floor(shown.allowance_microusd / 10_000))} of AI tokens a month`);
+      if (shown.allowance_microusd > 0) (limited ? card.limits : card.feats).push(aiAllowanceText(usd(Math.floor(shown.allowance_microusd / 10_000))));
     }
     if (current) card.button = { label: 'Current plan', to: null, disabled: true };
     else if (!offered) card.button = { label: 'Not offered yet', to: null, disabled: true };
