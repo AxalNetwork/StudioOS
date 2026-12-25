@@ -44,6 +44,8 @@ export { reencryptRefreshToken as reencryptRefreshTokenExport };
 async function loadRefreshToken(
   env: Env, table: 'google_oauth_tokens' | 'microsoft_oauth_tokens', userId: number,
 ): Promise<{ raw: string; wasPlaintext: boolean } | null> {
+  // D11104: refused before the token is read, so a paused provider's grant is never opened.
+  await assertProviderRunning(env, table === 'google_oauth_tokens' ? 'google_calendar' : 'microsoft_365');
   const sql = getSQL(env);
   const rows = await sql.unsafe(
     `SELECT refresh_token FROM ${table} WHERE user_id = ?`, [userId],
