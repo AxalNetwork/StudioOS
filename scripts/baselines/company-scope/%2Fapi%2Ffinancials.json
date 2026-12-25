@@ -8,6 +8,12 @@
   "GET /api/financials/:projectId/export.xlsx": {
     "kind": "target"
   },
+  "GET /api/financials/:projectId/export/download": {
+    "kind": "target"
+  },
+  "GET /api/financials/:projectId/export/preview": {
+    "kind": "target"
+  },
   "POST /api/financials/:projectId/recompute": {
     "kind": "target"
   },

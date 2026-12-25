@@ -1,6 +1,7 @@
 /**
  * D1020 (#2857; Cap table part 5 of #2432) — the recorded register per venture:
- * its reads, its CSV, its PDF snapshot and the audit row every export writes.
+ * its reads, its PDF snapshot and the audit row every export writes. Its CSV is
+ * `capTableExport.ts` (D10628).
  *
  * WHAT "RECORDED" MEANS HERE. `cap_table_holders`, `cap_table_securities`,
  * `cap_table_option_pools` and `cap_table_vesting`: what a founder entered or a
@@ -116,22 +117,24 @@ export type RegisterRead = { holders: HolderRow[]; securities: SecurityRow[]; fu
 
 export type RegisterScope = { kind: 'venture'; projectId: number } | { kind: 'account'; userId: number };
 
+/** The register's shape of one venture's record: `holders` keeps the order of `record.by_holder` (D10628's export reads both). */
+export function registerFromRecord(record: Awaited<ReturnType<typeof readRecord>>): RegisterRead {
+  const h = record.by_holder as { available: boolean; reason: string | null; rows?: Array<{ holder_id: number | null; name: string; shares: number; options: number }> };
+  const cls = record.by_class as { available: boolean; reason: string | null; rows?: Array<{ uid: string; name: string; kind: string; authorized_shares: number | null; issued: number | null }> };
+  if ((!h.available && h.reason !== 'nothing_recorded') || (!cls.available && cls.reason !== 'nothing_recorded')) throw new RecordError(409, 'record_unavailable', 'The recorded balances cannot be calculated. Resolve the record before exporting.');
+  return {
+    holders: (h.rows || []).map(row => ({ id: row.holder_id, name: row.name, email: null, security_type: null, shares: row.shares, options: row.options, ownership_pct: null, source: 'record', updated_at: null })),
+    fully_diluted: record.fully_diluted.available ? num(record.fully_diluted.shares) : null,
+    fully_diluted_reason: typeof record.fully_diluted.sentence === 'string' ? record.fully_diluted.sentence : null,
+    securities: (cls.rows || []).map(row => ({ id: row.uid, name: row.name, share_class: row.kind, shares_authorized: row.authorized_shares, shares_issued: row.issued, source: 'record', updated_at: null })),
+  };
+}
+
 /** The holders and securities of one venture, or of one account. */
 export async function readRegister(env: Env, scope: RegisterScope): Promise<RegisterRead> {
   // D1130: venture exports and Carta's record read the same issuance ledger as Overview.
   // Account-level connector imports remain a separate, explicitly unassigned register.
-  if (scope.kind === 'venture') {
-    const record = await readRecord(env, scope.projectId);
-    const h = record.by_holder as { available: boolean; reason: string | null; rows?: Array<{ holder_id: number | null; name: string; shares: number; options: number }> };
-    const cls = record.by_class as { available: boolean; reason: string | null; rows?: Array<{ uid: string; name: string; kind: string; authorized_shares: number | null; issued: number | null }> };
-    if ((!h.available && h.reason !== 'nothing_recorded') || (!cls.available && cls.reason !== 'nothing_recorded')) throw new RecordError(409, 'record_unavailable', 'The recorded balances cannot be calculated. Resolve the record before exporting.');
-    return {
-      holders: (h.rows || []).map(row => ({ id: row.holder_id, name: row.name, email: null, security_type: null, shares: row.shares, options: row.options, ownership_pct: null, source: 'record', updated_at: null })),
-      fully_diluted: record.fully_diluted.available ? num(record.fully_diluted.shares) : null,
-      fully_diluted_reason: typeof record.fully_diluted.sentence === 'string' ? record.fully_diluted.sentence : null,
-      securities: (cls.rows || []).map(row => ({ id: row.uid, name: row.name, share_class: row.kind, shares_authorized: row.authorized_shares, shares_issued: row.issued, source: 'record', updated_at: null })),
-    };
-  }
+  if (scope.kind === 'venture') return registerFromRecord(await readRecord(env, scope.projectId));
   const holders = await env.DB.prepare(
     `SELECT id, name, email, security_type, shares, ownership_pct, source, updated_at
        FROM cap_table_holders WHERE user_id = ? ORDER BY shares DESC, name ASC LIMIT 500`,
@@ -240,33 +243,6 @@ export function csvCell(v: unknown): string {
   let s = String(v);
   if (/^[=+\-@\t\r]/.test(s) && !/^-?\d+(\.\d+)?$/.test(s)) s = `'${s}`;
   return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
-}
-
-const pctText = (p: number | null) => (p == null ? null : p.toFixed(4));
-
-/**
- * The recorded register as CSV. A missing figure is an empty cell, never 0.
- * `withEmail` is false for a reader who may not see holders' addresses.
- */
-export function registerCsv(register: RegisterRead, asOf: string, withEmail: boolean): string {
-  const out: string[] = [];
-  const w = (...cells: unknown[]) => out.push(cells.map(csvCell).join(','));
-  const owned = withOwnership(register.holders, register.fully_diluted);
-  w('Cap table, as recorded', `As of ${asOf}`);
-  w('');
-  w('Holders');
-  const recorded = 'fully_diluted' in register;
-  w('Holder', ...(withEmail ? ['Email'] : []), 'Security type', 'Shares', ...(recorded ? ['Options', 'Ownership % (fully diluted)'] : ['Ownership %']), 'Source');
-  for (const h of owned.holders) {
-    w(h.name, ...(withEmail ? [h.email] : []), h.security_type, h.shares, ...(recorded ? [h.options] : []), pctText(h.ownership_pct), sourceWord(h.source));
-  }
-  w('Total shares', ...(withEmail ? [''] : []), '', owned.total_shares);
-  w('');
-  if (recorded) w('Fully diluted shares', register.fully_diluted, register.fully_diluted_reason);
-  w('Securities');
-  w('Security', 'Class', 'Authorized', 'Issued', 'Source');
-  for (const s of register.securities) w(s.name, s.share_class, num(s.shares_authorized), num(s.shares_issued), sourceWord(s.source));
-  return out.join('\r\n') + '\r\n';
 }
 
 const NOT_RECORDED = 'Not recorded';
