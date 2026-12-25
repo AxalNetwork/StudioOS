@@ -19,8 +19,8 @@
  *   PATCH  /project/:id/work/labels/:uid           manage
  *   DELETE /project/:id/work/labels/:uid           manage
  *   GET    /project/:id/work/milestones            read
- *   POST   /project/:id/work/milestones            manage    { title, description?, due_on? }
- *   PATCH  /project/:id/work/milestones/:uid       manage    (and state open/closed)
+ *   POST   /project/:id/work/milestones            manage    { title, description?, due_on?, owner?, outcome_metric?, acceptance_condition? }
+ *   PATCH  /project/:id/work/milestones/:uid       manage    (and state open/closed, expected_revision?)
  *   DELETE /project/:id/work/milestones/:uid       manage
  */
 import { Hono } from 'hono';
@@ -35,7 +35,7 @@ import { workCards, WorkRefusal, type WorkRunReader } from '../services/agents/w
 import { recordedWorkRuns } from '../services/agents/workRuns';
 import {
   acceptDraft, addComment, createLabel, createMilestone, deleteComment, deleteLabel, deleteMilestone, discardDraft, editComment,
-  listDrafts, listLabels, listMilestones, reviewTask, setTaskLabels, setTaskMilestone, taskByNumber, timeline, updateLabel, updateMilestone,
+  listDrafts, listLabels, listMilestones, MilestoneChanged, reviewTask, setTaskLabels, setTaskMilestone, taskByNumber, timeline, updateLabel, updateMilestone,
   type Publish,
 } from '../services/agents/workItems';
 
@@ -51,6 +51,7 @@ export function workItemRoutes(enabled: (env: Env) => boolean, publish: Publish 
     return b as Record<string, any>;
   }
   function failure(c: C, e: unknown) {
+    if (e instanceof MilestoneChanged) return refuse(c, e.status as any, { code: e.code, message: e.sentence, extra: { milestone: e.milestone } });
     if (e instanceof WorkRefusal) return refuse(c, e.status as any, { code: e.code, message: e.sentence, extra: e.blockers ? { blockers: e.blockers } : undefined });
     return mapError(c, e);
   }
