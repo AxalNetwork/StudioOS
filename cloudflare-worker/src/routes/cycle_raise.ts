@@ -1740,7 +1740,10 @@ cycleRaise.delete('/google/facts/:id', async (c) => {
   if (id == null) return c.json({ detail: 'File not found' }, 404);
   const own = await googleOwner(c, s);
   if (own instanceof Response) return own;
-  if (!(await deleteRaiseGoogleCopy(c.env, { integrationId: own.integration.id, projectId: s.projectId, id, user: s.user }))) return c.json({ detail: 'File not found' }, 404);
+  const out = await deleteRaiseGoogleCopy(c.env, { integrationId: own.integration.id, projectId: s.projectId, id, user: s.user });
+  if (out === 'not_found') return c.json({ detail: 'File not found' }, 404);
+  if (out === 'held') return c.json({ code: 'file_on_hold', detail: 'This file is on hold, so it can’t be deleted.' }, 409);
+  if (out === 'incomplete') return c.json({ code: 'delete_incomplete', detail: 'The file is out of the room, but its deletion is not finished. It is in Trash and will be tried again.' }, 503);
   return c.json({ ok: true });
 });
 
