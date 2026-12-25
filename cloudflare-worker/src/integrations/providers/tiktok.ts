@@ -85,7 +85,8 @@ const provider: ProviderImpl = {
     if (typeof token === 'string') await revokeTikTokToken(await appCredentials(env), token);
   },
   async disconnect(c, _user, row) {
-    await revokeTikTokToken(await appCredentials(c.env), await tiktokAccessToken(c.env, row));
+    // D11104: no credentials means HQ has TikTok switched off (routes/integrations.ts). Nothing is sent; the rest still goes.
+    if (row.credentials_enc) await revokeTikTokToken(await appCredentials(c.env), await tiktokAccessToken(c.env, row));
     // D5863 (owner decision E): once TikTok has revoked the grant, the connection's Grow facts, their ledger rows and
     // its venture link go with it. A failed revoke throws first, and the route then deletes nothing.
     await purgeTikTokConnection(c.env, row.id);

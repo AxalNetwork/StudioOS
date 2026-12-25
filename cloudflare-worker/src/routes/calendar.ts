@@ -64,6 +64,7 @@ export { preflightOAuthSecrets };
 import { encryptString } from '../services/cryptoBox';
 import { bindingKey, runSchemaBootstrap } from '../util/schemaBootstrap';
 import { refuse } from '../util/refusal';
+import { providerPaused } from '../services/providerPause';
 import { parseReturn, returnFromNonce, returnTag } from '../util/oauthReturn';
 
 const calendar = new Hono<{ Bindings: Env }>();
@@ -1474,7 +1475,8 @@ export async function revokeAndDisconnectGoogle(
   options: { preserveCalendarSync?: boolean; preserveGoogleIdentity?: boolean } = {},
 ): Promise<void> {
   const token = await loadRefreshTokenExport(env, 'google_oauth_tokens', userId);
-  if (token) {
+  // D11104: while HQ has Google switched off nothing is sent there, so the grant is only deleted here.
+  if (token && !(await providerPaused(env, 'google_calendar'))) {
     try {
       await revokeGoogleOAuthGrant(token.raw, fetcher);
     } catch (cause: any) {

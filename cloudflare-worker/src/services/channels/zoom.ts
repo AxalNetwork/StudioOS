@@ -69,6 +69,7 @@ import {
 import { loadSession } from '../interviewSessions';
 import { enqueueChannelJob, registerChannelJob, registerChannelSweep } from './jobs';
 import { providerAvailable } from './connections';
+import { assertProviderRunning, pausedSentence, providerPaused } from '../providerPause';
 import {
   MEETING_ERRORS, MeetingProviderError, cancelRef, destinationSession, dueRefs, importMeetingRef, markEnded, meetingImportHandler, refByExternal, setRefStatus, touchRef, withinCallSlot,
   type ImportOutcome, type MeetingErrorCode, type MeetingRef, type TranscriptFetch, type TranscriptFetcher,
@@ -139,6 +140,7 @@ interface ZoomTokenResponse {
 /** Token headers and body must both finish before the 30-second refresh lease. */
 const TOKEN_DEADLINE_MS = 10_000;
 async function tokenRequest(env: Env, params: Record<string, string>): Promise<ZoomTokenResponse> {
+  await assertProviderRunning(env, 'zoom'); // D11104
   try {
     return await withDeadline((async () => {
       const res = await fetch(`${ZOOM_AUTH}/oauth/token`, {
@@ -602,6 +604,8 @@ export async function handleZoomWebhook(env: Env, rawBody: string, headers: Head
   if (verdict !== 'ok') {
     return { status: 401, body: { error: `signature_${verdict}`, message: 'The request is not signed by Zoom.' } };
   }
+  // D11104: refused while HQ has Zoom switched off; a 503 lets Zoom send it again later.
+  if (await providerPaused(env, 'zoom')) return { status: 503, body: { error: 'provider_paused', message: pausedSentence('Zoom') } };
   let event: { event?: unknown; event_id?: unknown; event_ts?: unknown;
     payload?: { plainToken?: unknown; client_id?: unknown; user_id?: unknown; account_id?: unknown;
       object?: { id?: unknown; uuid?: unknown } } };

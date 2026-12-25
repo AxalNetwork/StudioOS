@@ -1,6 +1,7 @@
 import type { Env } from '../types';
 import type { IntegrationRow } from './registry';
 import { scheduledSyncDue } from './connectorRules';
+import { providerPaused } from '../services/providerPause';
 
 /** These providers write into project-backed stores; other connections are personal. */
 export function writesProjectData(providerKey: string): boolean {
@@ -39,5 +40,6 @@ export async function projectEnabled(env: Env, integrationId: number, projectId:
 
 export async function scheduledConnectorEnabled(env: Env, row: IntegrationRow): Promise<boolean> {
   if (!scheduledSyncDue(row.config_json, row.last_synced_at)) return false;
+  if (await providerPaused(env, row.provider_key)) return false; // D11104: skipped, never marked failed
   return !writesProjectData(row.provider_key) || (await enabledCompanyIds(env, row.id)).length > 0;
 }

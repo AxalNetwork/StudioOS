@@ -18,6 +18,7 @@
  * any other failure is `unreachable`. Nothing a provider says is passed on.
  */
 import { fetchWithTimeout } from '../../../util/fetchWithTimeout';
+import { pausedSentence, providerPaused } from '../../providerPause';
 import type { Env } from '../../../types';
 import { buildMime, b64url, bytesB64 } from './mime';
 import { AdapterError, type Creds, type MailAdapter, type OAuthCreds, type Outgoing, type ThreadMessage } from './types';
@@ -75,6 +76,8 @@ type Token = { access_token: string; refresh_token?: string; scope?: string; id_
 
 async function token(env: Env, p: OAuthProvider, body: Record<string, string>): Promise<Token> {
   const c = need(env, p);
+  // D11104: a mailbox is the same provider as the calendar, so HQ's switch on it stops sending and reading mail too.
+  if (await providerPaused(env, p === 'outlook' ? 'microsoft_365' : 'google_calendar')) throw new AdapterError('unreachable', pausedSentence(NAME[p]));
   const url = p === 'outlook' ? `${MS_AUTHORITY}/${msTenant(env)}/oauth2/v2.0/token` : GOOGLE_TOKEN;
   let res: Response;
   try {

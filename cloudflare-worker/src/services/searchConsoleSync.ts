@@ -11,6 +11,7 @@
 import { providerFetch } from '../util/fetchWithTimeout';
 import type { Env, User } from '../types';
 import { canAccessProject } from './projectAccess';
+import { ProviderPausedError } from './providerPause';
 import {
   PROVIDER_TIMEZONE, TOP_ROWS_NOTE, UNITS, addDays, pacificDate, validDay, weekStartOf, weekStartsBetween, weekTotals,
   type DayRow,
@@ -107,7 +108,11 @@ async function call(ctx: Ctx, method: 'GET' | 'POST', url: string, body?: unknow
     ctx.requests++;
     if (!ctx.token) {
       try { ctx.token = await ctx.deps.accessToken(ctx.env, ctx.userId); }
-      catch (e) { throw e instanceof SearchConsoleError ? e : new SearchConsoleError('grant_revoked'); }
+      catch (e) {
+        // D11104: HQ paused Google Search Console; the member's grant is fine.
+        if (e instanceof ProviderPausedError) throw new SearchConsoleError('google_unavailable');
+        throw e instanceof SearchConsoleError ? e : new SearchConsoleError('grant_revoked');
+      }
     }
     let res: Response | null = null;
     try {

@@ -18,6 +18,7 @@
  */
 import type { Env } from '../types';
 import { encryptString, decryptString } from './cryptoBox';
+import { assertProviderRunning } from './providerPause';
 import { callbackBase, stripTrailingSlashes } from '../util/url';
 
 const GOOGLE_AUTH_URL = 'https://accounts.google.com/o/oauth2/v2/auth';
@@ -286,6 +287,7 @@ export async function exchangeSheetsCode(env: Env, code: string): Promise<any> {
     redirect_uri: googleSheetsRedirectUri(env),
     grant_type: 'authorization_code',
   });
+  await assertProviderRunning(env, 'google_calendar'); // D11104
   const r = await fetchWithTimeout(GOOGLE_TOKEN_URL, {
     method: 'POST', body, headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
   });
@@ -306,6 +308,7 @@ export async function refreshSheetsAccessToken(env: Env, refreshToken: string): 
     client_secret: googleSheetsClientSecret(env)!,
     grant_type: 'refresh_token',
   });
+  await assertProviderRunning(env, 'google_calendar'); // D11104
   const r = await fetchWithTimeout(GOOGLE_TOKEN_URL, {
     method: 'POST', body, headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
   });

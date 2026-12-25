@@ -14,7 +14,8 @@
  * deployment set, and it can never switch a capability on. Charging, tax and
  * the queue therefore stay changeable only by a deployment somebody reviewed.
  *
- * ONE SWITCH TODAY. OPERATOR_SWITCH_KEYS is the list the route admits; a key
+ * TWO FAMILIES. Eadwyn's kill, in OPERATOR_SWITCH_KEYS, and one per connected
+ * provider (`provider_off:<key>`, D11104). The route admits both; a key
  * outside it is refused before anything is written, which is why the table
  * itself carries no CHECK on the key (migration 283 says why).
  *
@@ -52,6 +53,8 @@ import { readEmergencySwitch, writeEmergencySwitch } from './emergencySwitches';
 /** The switches an operator may throw. Each one needs a reader that obeys it. */
 export const OPERATOR_SWITCH_KEYS = ['eadwyn_off'] as const;
 export type OperatorSwitchKey = typeof OPERATOR_SWITCH_KEYS[number];
+/** D11104: one switch per connected provider (services/providerPause.ts). The route checks that the provider exists. */
+export type ProviderSwitchKey = `provider_off:${string}`;
 
 export function isOperatorSwitchKey(key: string): key is OperatorSwitchKey {
   return (OPERATOR_SWITCH_KEYS as readonly string[]).includes(key);
@@ -70,6 +73,11 @@ export const OPERATOR_SWITCH_REACH =
   'A switch thrown here stops Eadwyn on HQ\'s own deployment. A branch runs on its own database, '
   + 'where no operator switch is set, so a branch\'s Eadwyn keeps answering — pushing a switch to '
   + 'the branches is not built.';
+
+/** D11104: the same limit, said for a provider's switch. */
+export const PROVIDER_SWITCH_REACH =
+  'A switch thrown here stops the provider on HQ\'s own deployment. A branch runs on its own database, where no '
+  + 'operator switch is set, so a branch\'s connections keep working. Nothing is revoked at the provider.';
 
 /** The least a throw or a release must say about why. It is stored with the row and the audit entry. */
 export const SWITCH_REASON_MIN = 10;
@@ -191,7 +199,7 @@ export interface OperatorSwitchWrite { changed: boolean; recorded: boolean; mirr
 
 export async function setOperatorSwitch(
   env: Env,
-  key: OperatorSwitchKey,
+  key: OperatorSwitchKey | ProviderSwitchKey,
   thrown: boolean,
   reason: string,
   actorUserId: number,

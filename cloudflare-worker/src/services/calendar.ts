@@ -22,6 +22,7 @@ import { isSuperAdmin } from '../auth';
 import { branchOf } from '../util/branch';
 import { branchBindings } from './branches';
 import { encryptString, decryptString } from './cryptoBox';
+import { assertProviderRunning } from './providerPause';
 import { hostedEvents, staleMyEventCopies, ticketEvents, placeOf } from './calendar/myEvents';
 import { investorMeetingEvents } from './calendar/investorMeetings';
 import { describeItems, type CalendarItem } from './calendar/items';
@@ -345,6 +346,7 @@ async function fetchWithTimeout(
 
 export async function exchangeGoogleCode(env: Env, code: string): Promise<any> {
   if (!googleOAuthAvailable(env)) throw new Error('google_oauth_unavailable');
+  await assertProviderRunning(env, 'google_calendar');
   const body = new URLSearchParams({
     code,
     client_id: googleCalClientId(env)!,
@@ -367,6 +369,7 @@ export async function exchangeGoogleCode(env: Env, code: string): Promise<any> {
 
 export async function refreshGoogleAccessToken(env: Env, refreshToken: string): Promise<string> {
   if (!googleOAuthAvailable(env)) throw new Error('google_oauth_unavailable');
+  await assertProviderRunning(env, 'google_calendar'); // D11104: every Google read and write starts from a token made here
   const body = new URLSearchParams({
     refresh_token: refreshToken,
     client_id: googleCalClientId(env)!,
@@ -397,6 +400,7 @@ export async function fetchGoogleUserinfo(accessToken: string): Promise<any> {
 
 export async function exchangeMicrosoftCode(env: Env, code: string): Promise<any> {
   if (!microsoftOAuthAvailable(env)) throw new Error('microsoft_oauth_unavailable');
+  await assertProviderRunning(env, 'microsoft_365');
   const body = new URLSearchParams({
     code,
     client_id: microsoftCalClientId(env)!,
@@ -425,6 +429,7 @@ async function refreshMicrosoftTokens(
   env: Env, refreshToken: string,
 ): Promise<{ accessToken: string; refreshToken: string | null }> {
   if (!microsoftOAuthAvailable(env)) throw new Error('microsoft_oauth_unavailable');
+  await assertProviderRunning(env, 'microsoft_365');
   const body = new URLSearchParams({
     refresh_token: refreshToken,
     client_id: microsoftCalClientId(env)!,
