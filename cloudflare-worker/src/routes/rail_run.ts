@@ -362,7 +362,11 @@ export function railRunRoutes(deps: { run?: Runner; quote?: Quoter; controls?: r
     const finish = () => new Response(events.join(''), { headers: { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-store' } });
     const spaceView = { scope: space.scope, id: space.id, name: space.name };
     events.push(sse('meta', { model: used.model ?? null, hold_microusd: Number(used.hold_microusd ?? 0), quote: uid, space: spaceView }));
-    const result = await runModel(c.env, { ...runInput, idempotencyKey: `rail-quote:${uid}` });
+    const result = await runModel(c.env, {
+      ...runInput, idempotencyKey: `rail-quote:${uid}`,
+      // The hold and the charge never pass the price the member was shown, whatever changed since (D1540).
+      pinMicrousd: Number(used.hold_microusd ?? 0),
+    });
     if (result.guard) events.push(sse('guard', { input: result.guard.input, output: result.guard.output }));
     if (!result.ok) {
       const v = runRefusalView(result) ?? { status: 503 as const, code: result.refusal || 'model_unavailable', message: CONTROL_SENTENCES.model_unavailable };
@@ -389,11 +393,12 @@ export function railRunRoutes(deps: { run?: Runner; quote?: Quoter; controls?: r
         proposals.push({ uid: p.uid, record: used.record_ref, ...payload });
       }
     }
+    // The run's own row and its safety checks' (D763): together, what the hold settled at.
     let charged: number | null = null;
     if (usageLogId) {
       const env = c.env as Env;
-      const u = await env.DB.prepare('SELECT charged_microusd FROM ai_usage_logs WHERE id = ? AND user_id = ?')
-        .bind(usageLogId, user.id).first<{ charged_microusd: number | null }>().catch(() => null);
+      const u = await env.DB.prepare('SELECT SUM(charged_microusd) AS charged_microusd FROM ai_usage_logs WHERE (id = ? OR guard_for = ?) AND user_id = ?')
+        .bind(usageLogId, usageLogId, user.id).first<{ charged_microusd: number | null }>().catch(() => null);
       charged = u?.charged_microusd ?? null;
     }
     let budget: unknown = null;

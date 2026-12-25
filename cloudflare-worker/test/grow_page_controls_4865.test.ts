@@ -14,6 +14,7 @@ import { Hono } from 'hono';
 import { SignJWT } from 'jose';
 import { migratedDatabase, removeMigratedDatabases } from './_storage_schema.ts';
 import { d1Over } from './_d1_sqlite.mjs';
+import { withGuard } from './_guard_stub.mjs';
 import { railRunRoutes } from '../src/routes/rail_run.ts';
 import proposalRoutes from '../src/routes/ai_rail_proposals.ts';
 import { GROW_PAGE, figuresIn, figuresKnown } from '../src/services/growPageControls.ts';
@@ -27,7 +28,7 @@ test.after(() => { test.mock.timers.reset(); removeMigratedDatabases(); });
 const CHANNELS = 'summarise:channels';
 const PRICING = 'draft:pricing_test';
 
-function fixture(opts: { output?: string; realQuote?: boolean; duringRun?: (db: any) => void } = {}) {
+function fixture(opts: { output?: string; realQuote?: boolean; model?: (model: string) => any; duringRun?: (db: any) => void } = {}) {
   const db = migratedDatabase();
   db.exec(`
     INSERT INTO founders(id,name,email) VALUES (101,'Synthetic Ada','ada@example.invalid'),(102,'Synthetic Bo','bo@example.invalid');
@@ -38,11 +39,11 @@ function fixture(opts: { output?: string; realQuote?: boolean; duringRun?: (db: 
   const calls = { run: [] as any[], quote: [] as any[] };
   const quote = async (_env: any, input: any) => { calls.quote.push(input); return { ok: true, model: '@cf/meta/llama-3.1-8b-instruct-fp8', hold_microusd: 1200 }; };
   const run = async (_env: any, input: any) => { calls.run.push(input); opts.duringRun?.(db); return { ok: true, output: opts.output ?? 'Synthetic answer.', usageLogId: null, usage: { model: 'synthetic' } }; };
-  const env: any = { JWT_SECRET: SECRET, ENVIRONMENT: 'development', DB: d1Over(db), AI: { run: async () => { throw new Error('no model call in tests'); } } };
+  const env: any = { JWT_SECRET: SECRET, ENVIRONMENT: 'development', DB: d1Over(db), AI: withGuard({ run: opts.model ?? (async () => { throw new Error('no model call in tests'); }) }) };
   const app = new Hono<any>();
   app.onError((e: any, c: any) => c.json({ detail: e.message }, e.status ?? 500));
   app.route('/api/ai/rail/proposals', proposalRoutes);
-  app.route('/api/ai/rail', railRunRoutes({ run: run as any, ...(opts.realQuote ? {} : { quote: quote as any }) }));
+  app.route('/api/ai/rail', railRunRoutes({ ...(opts.model ? {} : { run: run as any }), ...(opts.realQuote ? {} : { quote: quote as any }) }));
   const call = async (who: number, path: string, body?: unknown, headers: Record<string, string> = {}) => {
     const jwt = await new SignJWT({ user_id: who, role: 'founder' }).setProtectedHeader({ alg: 'HS256' }).setIssuedAt().setExpirationTime('1h').sign(new TextEncoder().encode(SECRET));
     const r = await app.request(path, { method: body ? 'POST' : 'GET', headers: { Authorization: `Bearer ${jwt}`, 'Content-Type': 'application/json', ...headers }, ...(body ? { body: JSON.stringify(body) } : {}) }, env);
@@ -67,7 +68,7 @@ function fixture(opts: { output?: string; realQuote?: boolean; duringRun?: (db: 
     db.prepare("INSERT INTO product_feedback(uid,project_id,body,source,theme,from_name,from_email,created_at) VALUES (?,?,'Private words.',?,?,'Synthetic Person','person@example.invalid',?)").run(uid, project, source, theme, at);
   const proposals = () => db.prepare('SELECT * FROM ai_rail_proposals ORDER BY id').all() as any[];
   const quotes = () => Number((db.prepare('SELECT COUNT(*) AS n FROM ai_rail_quotes').get() as any).n);
-  return { db, call, calls, quoteFor, runFor, channel, note, proposals, quotes };
+  return { env, db, call, calls, quoteFor, runFor, channel, note, proposals, quotes };
 }
 const material = (input: any) => input.messages.map((m: any) => m.content).join('\n');
 
@@ -198,4 +199,28 @@ test('the real quoter prices both controls on the Grow page', async () => {
     assert.equal(q.status, 200, `${control}: ${q.text}`);
     assert.ok(q.body.quote.model && q.body.quote.hold_microusd > 0, control);
   }
+});
+
+test('a month, a day, a size word or a percentage does not make an invented figure one of the records\'', async () => {
+  const f = fixture({ output: 'Newsletter brought 12 customers.' });
+  f.channel(1, 41, 'Newsletter', 12000, 2); f.channel(2, 41, 'Podcast', 500);
+  const q = await f.quoteFor(CHANNELS);
+  const r = await f.runFor(CHANNELS, q.body.quote.uid);
+  assert.deepEqual([r.done.proposals, r.done.dropped[0]?.why], [[], 'unreadable_answer'], 'December is not twelve customers');
+  const facts = 'Month: 2026-12\nR7: opened on 2026-12-11\nCustomers: 2. Discount: 20%. Cap: $8,000,000.00. Terms: "closing 12 October 2026"';
+  for (const bad of ['12 customers', '11 opened it', '7 of them', '$2 million', '$12m', '2% of spend', 'a 20 customer list', 'on 12 November']) assert.equal(figuresKnown(bad, facts), false, bad);
+  for (const good of ['2 customers in December 2026', 'on 2026-12-11', 'on 11 December', 'Dec. 11, 2026', '20 percent off', 'an $8 million cap', 'an $8M cap', 'by October 12']) assert.equal(figuresKnown(good, facts), true, good);
+});
+
+test('the run holds no more than the price shown, and says all it charged: its own and its safety checks\'', async () => {
+  const f = fixture({ realQuote: true, model: async () => ({ response: 'Newsletter brought 2 customers.', usage: { prompt_tokens: 300, completion_tokens: 20 } }) });
+  f.db.exec('INSERT INTO ai_topup_accounts(user_id,balance_microusd) VALUES (11,5000000)');
+  f.channel(1, 41, 'Newsletter', 12000, 2); f.channel(2, 41, 'Podcast', 500);
+  const q = await f.quoteFor(CHANNELS);
+  for (let i = 3; i < 20; i += 1) f.channel(i, 41, `Channel ${i} ${'long '.repeat(14)}`, 100);
+  const r = await f.runFor(CHANNELS, q.body.quote.uid);
+  assert.equal(r.done.proposals.length, 1, r.text);
+  const held = f.db.prepare('SELECT included_microusd + topup_microusd AS held, actual_included_microusd + actual_topup_microusd AS charged FROM ai_budget_reservations').get() as any;
+  assert.ok(held.held <= q.body.quote.hold_microusd, `held ${held.held}, shown ${q.body.quote.hold_microusd}`);
+  assert.equal(r.done.charged_microusd, held.charged);
 });
