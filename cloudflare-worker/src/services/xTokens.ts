@@ -25,7 +25,7 @@ export async function refreshStoredXAccessToken(env: Env, app: XAppCredentials, 
   }
 
   // X rotates refresh tokens on use. Serialize callers per account, and
-  // re-read D1 on both sides of the KV lease so a loser uses the winner's pair.
+  // re-read D1 on both sides of the lease so a loser uses the winner's pair.
   const lease = await acquireRefreshLease(env, 'x', String(account.id));
   try {
     if (!lease.acquired) {

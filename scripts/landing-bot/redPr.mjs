@@ -148,6 +148,8 @@ export function triggerGate(pr, ctx = {}) {
   if (runProblems.length) return skip(...runProblems);
   const last = typeof ctx.lastPushAt === 'number' ? ctx.lastPushAt : null;
   if (last === null || !Number.isSafeInteger(ctx.now) || ctx.now - last < QUIET_MINUTES * 60_000) return skip(`the last push is under ${QUIET_MINUTES} minutes old`);
+  // D5622 part 3: an open incident starts nothing. The plan refuses it too, but only after the dispatch took a runner.
+  if (ctx.breakers?.open !== false) return skip(...(ctx.breakers?.reasons?.length ? ctx.breakers.reasons : ['the breakers could not be read']));
   const verdict = trustedVerdict(ctx);
   if (verdict !== 'pr_failure') return skip(`main's ciClassify reads this failure as ${verdict}, not pr_failure`);
   return { decision: 'dispatch', reasons: [], verdict };
@@ -261,6 +263,27 @@ async function newestRunFor(gh, headSha) {
   } catch { return null; }
 }
 
+/**
+ * D5622 part 3: why the failure a plan answers no longer stands, or null. The model takes minutes, and CI can be
+ * re-run, or run again when a draft is made ready, on the very same head. A repair is only for a failure that is
+ * still the newest word of CI on that head and still reads as the pull request's own.
+ */
+export async function staleFailure(gh, plan, repo) {
+  if (!prNumber(plan?.ciRun) || !prNumber(plan?.ciAttempt)) return 'the plan does not name the CI run it answers';
+  let runs = null;
+  try { runs = (await gh.get(`actions/workflows/ci.yml/runs?event=pull_request&head_sha=${plan.head}&per_page=20`)).workflow_runs; } catch { /* null */ }
+  if (!Array.isArray(runs)) return 'the CI runs on its head could not be read';
+  // Run ids only grow. Any status counts: a newer run still going may be about to pass.
+  if (runs.some((r) => r?.id > plan.ciRun)) return 'CI ran again on its head';
+  const ci = await readCi(gh, plan.ciRun);
+  if (!ci.run) return 'the CI run it answers could not be read';
+  if (ci.run.run_attempt !== plan.ciAttempt) return 'the CI run it answers was re-run';
+  const problems = ciRunProblems(ci.run, { repo, headSha: plan.head });
+  if (problems.length) return problems.join('; ');
+  const verdict = trustedVerdict(ci);
+  return verdict === 'pr_failure' ? null : `the failure now reads as ${verdict}, not pr_failure`;
+}
+
 /** When the head was pushed, as late as the record allows: the head commit's date or the CI run's creation. */
 function lastPushAt(commits, run) {
   const head = Array.isArray(commits) ? commits.at(-1) : null;
@@ -292,7 +315,8 @@ export async function triggerStage(env, { gh = client({ repo: env.GITHUB_REPOSIT
   } catch { return finish(skip('the pull request could not be read')); }
   let headCommit = null;
   try { headCommit = await gh.get(`commits/${ci.run.head_sha}`); } catch { /* null: the quiet rule refuses */ }
-  const d = triggerGate(pr, { env, repo, now, lastPushAt: lastPushAt(headCommit ? [headCommit] : null, ci.run), run: ci.run, jobs: ci.jobs, mainRun: ci.mainRun, mainJobs: ci.mainJobs });
+  const breakers = pr ? await readBreakers(gh, env) : null;
+  const d = triggerGate(pr, { env, repo, now, breakers, lastPushAt: lastPushAt(headCommit ? [headCommit] : null, ci.run), run: ci.run, jobs: ci.jobs, mainRun: ci.mainRun, mainJobs: ci.mainJobs });
   return finish(d, d.decision === 'dispatch' ? { pr: pr.number, head: pr.head.sha, run: ci.run.id } : { pr: pr?.number ?? null });
 }
 
@@ -341,7 +365,7 @@ export async function planStage(env, {
     attemptRuns: reservations(await artifactsNamed(gh, attemptArtifact(n)), { exceptRunId: runId, pr: n }),
     reserved: reservations(await artifactsNamed(gh, dayArtifact(day)), { exceptRunId: runId }),
   };
-  const plan = { ...base, head, ref: pr.head?.ref, ciRun: ci.run?.id ?? null };
+  const plan = { ...base, head, ref: pr.head?.ref, ciRun: ci.run?.id ?? null, ciAttempt: ci.run?.run_attempt ?? null };
   const g = gate(pr, ctx);
   if (g.decision !== 'repair') return finish({ ...plan, ...g });
 
@@ -405,7 +429,7 @@ export async function applyStage(env, {
     if (!lim.maxFiles || !lim.maxLines) return 'the red-PR repair limits are not set';
     if (names(now.labels).includes(LABELS.off)) return `it is labelled ${LABELS.off}`;
     if ((await readBreakers(gh, env)).open) return 'a breaker is open';
-    return null;
+    return staleFailure(gh, plan, env.GITHUB_REPOSITORY);
   };
   const quiet = (why) => { summary(`- #${plan.pr}: not pushed, ${why}`); return { outcome: 'skipped', why }; };
   // A head that moved is the session's push: nothing is committed on top of what it did not see, and nothing is labelled.

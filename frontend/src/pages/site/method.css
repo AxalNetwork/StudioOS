@@ -258,25 +258,25 @@
 
 /* ---------- Intelligence (Eadwyn) ---------- */
 .ax-i { overflow-x: clip; }
-.ax-i-sec { padding-top: 72px; padding-bottom: 72px; }
+/* `relative` keeps the words above the Research section's image and veil. */
+.ax-i-sec { position: relative; padding-top: 72px; padding-bottom: 72px; }
 .ax-site .ax-i-h2 { margin: 12px 0 0; font-size: 36px; line-height: 1.1; font-weight: 700; letter-spacing: -.03em; max-width: 760px; text-wrap: balance; }
 
 .ax-i-hero { position: relative; overflow: hidden; background: #1a1328; color: #fff; }
 .ax-i-hero-img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: center 40%; }
-.ax-i-hero-veil {
-  position: absolute; inset: 0;
-  background: radial-gradient(ellipse 60% 70% at 50% 48%, rgba(20,14,34,.72) 0%, rgba(20,14,34,.5) 55%, rgba(20,14,34,.35) 100%),
-    linear-gradient(180deg, rgba(20,14,34,.35) 0%, rgba(20,14,34,.15) 40%, rgba(20,14,34,.6) 100%);
-}
-.ax-i-hero-body { padding-top: 120px; padding-bottom: 110px; display: flex; flex-direction: column; align-items: center; text-align: center; gap: 20px; }
-.ax-i-word { font-weight: 700; font-size: 19px; letter-spacing: -.02em; text-shadow: 0 1px 12px rgba(0,0,0,.45); }
-.ax-i-mark { width: 124px; height: 124px; image-rendering: pixelated; filter: drop-shadow(0 6px 24px rgba(0,0,0,.45)); }
-.ax-site .ax-i-h1 { font-size: 76px; line-height: 1; font-weight: 700; letter-spacing: -.035em; text-shadow: 0 2px 24px rgba(0,0,0,.5); }
-.ax-i-hero-copy { margin: 4px 0 0; max-width: 680px; font-size: 19px; line-height: 1.55; color: rgba(255,255,255,.94); text-shadow: 0 1px 14px rgba(0,0,0,.55); }
-.ax-i-ctas { justify-content: center; margin-top: 8px; }
+.ax-i-hero-veil { position: absolute; inset: 0; background: linear-gradient(90deg, rgba(26,19,40,.9) 0%, rgba(26,19,40,.6) 55%, rgba(26,19,40,.15) 100%); }
+.ax-i-hero-body { position: relative; min-height: 520px; padding-top: 64px; padding-bottom: 64px; display: flex; flex-direction: column; justify-content: center; align-items: flex-start; gap: 18px; }
+.ax-site .ax-i-h1 { font-size: 52px; line-height: 1; font-weight: 800; letter-spacing: -.045em; max-width: 720px; }
+.ax-i-hero-copy { margin: 0; max-width: 560px; font-size: 17px; line-height: 1.55; color: #e9e5f2; }
+.ax-i-ctas { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 22px; margin-top: 6px; }
+.ax-site .ax-i-jump { display: inline-flex; align-items: center; min-height: 44px; font-size: 14.5px; font-weight: 700; color: var(--ax-lilac); }
+.ax-site .ax-i-jump:hover { text-decoration: underline; }
+.ax-site .ax-i-hero :focus-visible, .ax-site .ax-i-research :focus-visible { outline-color: var(--ax-lilac); }
 
 .ax-i-band { background: var(--ax-wash); border-top: 1px solid var(--ax-line); border-bottom: 1px solid var(--ax-line); }
-.ax-i-tablebox { margin-top: 32px; max-width: 860px; }
+.ax-i-band, .ax-i-research { scroll-margin-top: var(--ax-nav-h); }
+.ax-i-tablebox { margin-top: 20px; }
+.ax-i-fine { margin: 16px 0 0; font-size: 13px; color: var(--ax-muted); }
 /* A long model id wraps or, at worst, scrolls inside this box; the page does not. */
 .ax-i-tablewrap { overflow-x: auto; max-width: 100%; background: #fff; border: 1px solid #e8e6ee; border-radius: 16px; }
 .ax-i-table { width: 100%; border-collapse: collapse; font-size: 14px; line-height: 1.5; }
@@ -305,17 +305,13 @@
 .ax-i-card-go:focus-visible { outline: 2px solid #c4b5fd; outline-offset: 3px; border-radius: 6px; }
 .ax-i-note { margin: 20px 0 0; font-size: 13.5px; color: rgba(255,255,255,.6); }
 
-.ax-i-close { padding-top: 64px; padding-bottom: 80px; text-align: center; display: flex; flex-direction: column; align-items: center; gap: 14px; }
-.ax-i-mark-sm { width: 44px; height: 44px; image-rendering: pixelated; }
-.ax-site .ax-i-close-t { max-width: 640px; font-size: 24px; line-height: 1.35; font-weight: 500; letter-spacing: -.02em; margin-bottom: 8px; }
-
 @media (max-width: 760px) {
   .ax-i-cards { grid-template-columns: minmax(0,1fr); }
 }
 @media (max-width: 640px) {
-  .ax-site .ax-i-h1 { font-size: 48px; }
+  .ax-site .ax-i-h1 { font-size: 36px; }
   .ax-site .ax-i-h2, .ax-site .ax-i-research .ax-i-h2 { font-size: 30px; }
-  .ax-i-hero-body { padding-top: 80px; padding-bottom: 72px; }
+  .ax-i-hero-body { min-height: 0; padding-top: 56px; padding-bottom: 56px; }
+  .ax-i-ctas .ax-btn { width: 100%; }
   .ax-i-table tbody th, .ax-i-table tbody td, .ax-i-table thead th { padding-left: 14px; padding-right: 14px; }
-  .ax-site .ax-i-close-t { font-size: 20px; }
 }
