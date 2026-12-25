@@ -71,7 +71,7 @@ test('provider uncertainty: never sent again by any number of ticks', async () =
 });
 test('a resting effect is not run because a sibling is due', async () => {
   const f = await fixture(); mode = 'refuse'; await fulfilOrder(f.env, 'MRD-1');
-  f.db.exec("UPDATE order_effects SET state='failed', attempts=6, updated_at=datetime('now') WHERE effect='receipt_email'");
+  f.db.exec("UPDATE order_effects SET state='failed', attempts=6, updated_at=datetime('now','-300 minutes') WHERE effect='receipt_email'");
   f.db.exec("UPDATE order_effects SET state='failed', attempts=1, updated_at=datetime('now','-11 minutes') WHERE effect='invoice_number'");
   await tick(f); assert.equal(f.eff('invoice_number'), 'done/2'); assert.equal(f.eff('receipt_email'), 'failed/6');
 });
