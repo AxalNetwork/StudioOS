@@ -209,14 +209,6 @@ const KNOWN_FAILED_READ_DEFECTS = new Map([
     { claim: 'zero', text: 'Unassigned 0 no one at the firm owns these' },
     { claim: 'zero', text: 'Platform-sourced 0 read-only to the firm' },
   ] }],
-  ['partner /network/introductions', { issue: 10342, findings: [
-    { claim: 'zero', text: 'Made 0 outcome recorded' },
-    { claim: 'zero', text: 'At a gate 0 cannot advance without consent' },
-    { claim: 'zero', text: 'Declined 0 terminal, not re-asked' },
-    { claim: 'zero', text: 'With economics 0 referral fee stated on the row' },
-    { claim: 'empty', text: 'No introductions yet Complete your profile and values assessment so the matching engine can curate '
-      + 'the right people for you — then check back, or search now.' },
-  ] }],
 ]);
 // An exemption with no tracking issue, or a malformed one, fails every run rather than quietly matching nothing.
 for (const problem of knownDefectProblems(KNOWN_FAILED_READ_DEFECTS)) failures.push(`KNOWN_FAILED_READ_DEFECTS: ${problem}`);
