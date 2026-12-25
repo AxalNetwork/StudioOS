@@ -36,8 +36,8 @@ const pct4 = (n: number) => Math.round(n * 10_000) / 10_000;
 const NEW_ROUND = 'This round', NEW_MONEY = `${NEW_ROUND} Investors`;
 
 /**
- * Founders' own total: their shares, options and converted instruments, only when every holder of shares or options on
- * the record says what kind of holder they are. Two holders of one name and different kinds cannot be told apart.
+ * Founders' own total: their shares, options and converted instruments, only when every holder in it says on the record
+ * what kind of holder they are. Two holders of one name and different kinds cannot be told apart.
  */
 function foundersOf(record: RecordRead, holders: HolderShare[]): Group {
   const kinds = new Map<string, string | null>();
@@ -46,7 +46,7 @@ function foundersOf(record: RecordRead, holders: HolderShare[]): Group {
     kinds.set(name, kinds.has(name) && kinds.get(name) !== kind ? null : kind);
   }
   const own = holders.filter((h) => h.type !== 'option_pool' && h.holder !== NEW_MONEY);
-  if (own.some((h) => h.type !== 'safe' && !kinds.get(h.holder))) return { pct: null, reason: 'Whether each holder is a founder is not recorded on the cap table.' };
+  if (own.some((h) => !kinds.get(h.holder))) return { pct: null, reason: 'Whether each holder is a founder is not recorded on the cap table.' };
   return { pct: pct4(own.filter((h) => kinds.get(h.holder) === 'founder').reduce((n, h) => n + h.pct, 0)), reason: null };
 }
 const holdingOf = (record: RecordRead, ledger: { holder: string; type: string; shares: number; pct?: number }[]): Holding => {

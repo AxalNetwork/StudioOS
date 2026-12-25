@@ -27,16 +27,16 @@ export const TERM_WORDS: Record<TermName, string> = {
 export type Instrument = { uid: string; name: string; kind: 'safe' | 'note'; linked: boolean; adjusted: boolean; holder_kind: string | null; values: Record<string, string | null>; terms: readonly TermName[] };
 const text = (v: unknown): string | null => (v === null || v === undefined || v === '' ? null : String(v));
 
-/** The recorded SAFEs and notes no recorded conversion has converted, each term as the cap table holds it now. */
-export function outstanding(record: RecordRead): Instrument[] {
+/** Every recorded SAFE and note, each term as the cap table holds it now, and whether a recorded conversion has converted it. */
+function recorded(record: RecordRead): (Instrument & { converted: boolean })[] {
   const rows = (record.issuances as { rows: any[] }).rows.filter((r) => r.status === 'recorded' && r.related_uid);
   const converted = new Set(rows.filter((r) => r.kind === 'conversion').map((r) => r.related_uid));
   const adjusted = new Set(rows.filter((r) => r.kind !== 'conversion').map((r) => r.related_uid));
-  return (record.instruments as { rows: any[] }).rows.filter((r) => !converted.has(r.uid)).map((r) => {
+  return (record.instruments as { rows: any[] }).rows.map((r) => {
     const t = r.terms ?? {};
     const linked = r.safe_issuance_uid != null;
     return {
-      uid: String(r.uid), name: String(r.holder?.name ?? '').trim(), kind: r.kind === 'note' ? 'note' as const : 'safe' as const, linked, adjusted: adjusted.has(r.uid), holder_kind: r.holder_kind ?? null,
+      converted: converted.has(r.uid), uid: String(r.uid), name: String(r.holder?.name ?? '').trim(), kind: r.kind === 'note' ? 'note' as const : 'safe' as const, linked, adjusted: adjusted.has(r.uid), holder_kind: r.holder_kind ?? null,
       terms: r.kind === 'note' ? NOTE_TERMS : SAFE_TERMS,
       values: {
         // The cap table's own rule: a typed row with no currency predates the venture's currency and is USD.
@@ -47,6 +47,9 @@ export function outstanding(record: RecordRead): Instrument[] {
     };
   });
 }
+
+/** Those that no recorded conversion has converted. */
+export const outstanding = (record: RecordRead): Instrument[] => recorded(record).filter((i) => !i.converted);
 
 const SAID = ['recorded', 'none', 'not_verified', 'unreadable'] as const;
 type Said = typeof SAID[number];
@@ -159,26 +162,29 @@ function betterTerms(later: Instrument, own: Instrument): boolean {
 /**
  * What stops the figure because of a most favoured nation term. The engine reports MFN against SAFE caps and applies
  * none of it, so an instrument whose MFN is live or not known may stand beside a later instrument only when that one
- * offers nothing better. Which one is later needs both issue dates; without them there is no order. Two of one day
- * have no order either, so better terms there count as later.
+ * offers nothing better, whatever their order. Which one is later needs both issue dates; without them better terms
+ * count as later. Two of one day have no order either, so better terms there count as later too.
+ *
+ * A later instrument that has already converted still counts: its holder's terms were given. A revision holds no term
+ * states for it, so its terms and date are the cap table's own, and one with neither a cap nor a discount on record
+ * is not known to be worse.
  */
 export function mfnMissing(record: RecordRead, rows: TermRow[]): Missing[] {
-  const by = at(rows), list = outstanding(record);
+  const by = at(rows), all = recorded(record);
   const row = (i: Instrument, term: TermName) => by.get(`${i.uid} ${term}`);
-  const date = (i: Instrument) => (stateNow(i, 'issued_on', row(i, 'issued_on')) === 'recorded' ? i.values.issued_on : null);
+  const dateState = (i: Instrument & { converted: boolean }): MissingState => (i.converted ? (i.values.issued_on ? 'recorded' : 'not_recorded') : stateNow(i, 'issued_on', row(i, 'issued_on')));
+  const date = (i: Instrument & { converted: boolean }) => (dateState(i) === 'recorded' ? i.values.issued_on : null);
+  const unknown = (i: Instrument & { converted: boolean }) => i.converted && i.values.cap === null && i.values.discount === null;
   const out = new Map<string, Missing>();
   const add = (m: Missing) => out.set(`${m.instrument_uid} ${m.term}`, m);
-  for (const own of list) {
+  for (const own of all.filter((i) => !i.converted)) {
     const state = stateNow(own, 'mfn', row(own, 'mfn'));
     if (state === 'recorded' && own.values.mfn !== 'yes') continue;
-    for (const other of list) {
-      if (other === own) continue;
+    for (const other of all) {
+      if (other === own || !(betterTerms(other, own) || unknown(other))) continue;
       const undated = [own, other].filter((i) => !date(i));
-      if (!undated.length && (date(other)! < date(own)! || !betterTerms(other, own))) continue;
-      for (const i of undated) {
-        const s = stateNow(i, 'issued_on', row(i, 'issued_on'));
-        add(missing(i, 'issued_on', TERM_WORDS.issued_on, s));
-      }
+      if (!undated.length && date(other)! < date(own)!) continue;
+      for (const i of undated) add(missing(i, 'issued_on', TERM_WORDS.issued_on, dateState(i)));
       add(missing(own, 'mfn', TERM_WORDS.mfn, state === 'recorded' ? 'applies' : state));
     }
   }

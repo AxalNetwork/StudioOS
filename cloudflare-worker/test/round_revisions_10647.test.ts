@@ -160,7 +160,7 @@ test('an instrument recorded after the revision, and an unknown MFN beside a lat
   let a = (await latest(w.env)).ownership.after;
   assert.equal(a.figures, null);
   assert.deepEqual(a.missing.filter((m: any) => m.instrument_uid !== 'safe-3').map((m: any) => [m.instrument_uid, m.term, m.state]), [['safe-1', 'mfn', 'not_recorded']]);
-  assert.deepEqual(a.missing.filter((m: any) => m.instrument_uid === 'safe-3').map((m: any) => [m.term, m.state]), ['amount', 'currency', 'cap', 'discount', 'basis', 'issued_on', 'mfn'].map((t) => [t, 'not_in_revision']));
+  assert.deepEqual(a.missing.filter((m: any) => m.instrument_uid === 'safe-3').map((m: any) => [m.term, m.state]), ['amount', 'currency', 'cap', 'discount', 'basis', 'issued_on'].map((t) => [t, 'not_in_revision']), 'its own MFN could take nothing better from safe-1');
   await save(w.env, 2, { price_per_share_micros: 1_200_000 });
   a = (await latest(w.env)).ownership.after;
   assert.deepEqual([a.figures, a.missing.map((m: any) => [m.instrument_uid, m.term])], [null, [['safe-1', 'mfn']]]);
@@ -176,6 +176,14 @@ test('the founders’ total is withheld when a holder’s kind is not recorded',
   assert.equal(f.founders.pct, null);
   assert.match(f.founders.reason, /not recorded/);
   assert.equal(f.holders.find((h: any) => h.holder === 'Founder A').pct, 44);
+});
+
+test('a SAFE holder whose kind is not recorded withholds the founders’ total after the round', async () => {
+  const w = world(); w.db.exec("UPDATE cap_table_holders SET kind = NULL WHERE id = (SELECT holder_id FROM cap_table_issuances WHERE uid = 'safe-1')");
+  await save(w.env, 0, { ...TERMS, instruments: [{ instrument_uid: 'safe-1', terms: { discount: 'none' } }] });
+  const f = (await latest(w.env)).ownership.after.figures;
+  assert.equal(f.founders.pct, null);
+  assert.match(f.founders.reason, /not recorded/);
 });
 
 // ───────────────────────────────────────────────────────────── versions
@@ -536,8 +544,9 @@ test('a scenario that leaves an instrument out of the round has no figure', asyn
 
 test('an MFN that is live or not known stops the figure beside a later better term or an undated instrument', async () => {
   const later = { uid: 'safe-2', holder_name: 'Later', issued_on: '2026-01-10' };
-  const why = async (o: { mfn?: number | null; date?: null; say?: string; other?: object; own?: string }) => {
+  const why = async (o: { mfn?: number | null; date?: null; say?: string; other?: object; own?: string; converted?: true }) => {
     const w = world(); instrument(w.db, { ...later, ...o.other });
+    if (o.converted) w.db.exec(`INSERT INTO cap_table_issuances (uid, project_id, kind, holder_id, class_id, shares, related_issuance_id, source, status, origin) SELECT 'conv', 50, 'conversion', 4, 1, 100000, id, 'typed', 'recorded', 'owner' FROM cap_table_issuances WHERE uid = 'safe-2'`);
     if ('mfn' in o) set(w.db, 'safe-1', `mfn = ${o.mfn}`);
     if (o.own) set(w.db, 'safe-1', o.own);
     if (o.date === null) set(w.db, 'safe-1', 'issued_on = NULL');
@@ -560,8 +569,18 @@ test('an MFN that is live or not known stops the figure beside a later better te
   assert.deepEqual(await why({ mfn: 1, other: { ...cap, issued_on: '2025-01-10' } }), [], 'better, but earlier');
   assert.deepEqual(await why({ mfn: 1, other: { ...cap, issued_on: '2025-06-01' } }), ['safe-1 mfn applies'], 'one day gives no order');
   // With no date on either side there is no order, whichever was entered first.
-  assert.deepEqual(await why({ mfn: 1, date: null }), ['safe-1 issued_on not_recorded', 'safe-1 mfn applies']);
-  assert.deepEqual(await why({ mfn: 1, other: { issued_on: null } }), ['safe-2 issued_on not_recorded', 'safe-1 mfn applies']);
+  assert.deepEqual(await why({ mfn: 1, date: null, other: cap }), ['safe-1 issued_on not_recorded', 'safe-1 mfn applies']);
+  assert.deepEqual(await why({ mfn: 1, other: { ...cap, issued_on: null } }), ['safe-2 issued_on not_recorded', 'safe-1 mfn applies']);
+  // Terms that are no better give it nothing to take, whatever the order.
+  assert.deepEqual(await why({ mfn: 1, date: null }), []);
+  assert.deepEqual(await why({ mfn: 1, other: { issued_on: null } }), []);
+  // A later instrument that has already converted gave its terms all the same.
+  assert.deepEqual(await why({ mfn: 1, other: cap, converted: true }), ['safe-1 mfn applies']);
+  assert.deepEqual(await why({ mfn: 1, converted: true }), [], 'converted, and no better');
+  assert.deepEqual(await why({ mfn: 1, other: { ...cap, issued_on: '2025-01-10' }, converted: true }), [], 'converted and better, but earlier');
+  assert.deepEqual(await why({ mfn: 1, other: { ...cap, issued_on: null }, converted: true }), ['safe-2 issued_on not_recorded', 'safe-1 mfn applies']);
+  assert.deepEqual(await why({ mfn: 1, other: { cap_cents: null, discount_bps: null }, converted: true }), ['safe-1 mfn applies'], 'converted on terms nobody recorded');
+  assert.deepEqual(await why({ mfn: 0, other: { ...cap, mfn: 1 }, converted: true }), [], 'a converted instrument’s own MFN is spent');
   assert.deepEqual(await why({ mfn: 0, date: null, other: { issued_on: null } }), [], 'with no MFN the order does not matter');
 });
 
