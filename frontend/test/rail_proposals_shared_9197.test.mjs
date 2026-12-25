@@ -93,3 +93,26 @@ test('a member switch while a read is in flight never reuses it: each member get
   assert.deepEqual(await first, { proposals: [{ uid: 'for-7' }] });
   assert.deepEqual(await second, { proposals: [{ uid: 'for-8' }] });
 });
+
+for (const lost of [false, true]) {
+  test(`a read made after a decide ${lost ? 'whose answer was lost' : 'has answered'} does not join one that left before it`, async (t) => {
+    t.after(installDocument());
+    const release = [];
+    t.mock.method(globalThis, 'fetch', (path, options) => {
+      if ((options?.method ?? 'GET') === 'POST') return lost ? Promise.reject(new TypeError('Failed to fetch')) : Promise.resolve(json({ proposal: { uid: 'p2', status: 'accepted' } }));
+      const n = release.length + 1;
+      return new Promise((resolve) => release.push(() => resolve(json({ proposals: [{ uid: `read-${n}` }] }))));
+    });
+    const page = 'Founder · Network';
+    const before = railProposalsApi.list({ page, status: 'proposed' });
+    const decide = railProposalsApi.decide('p2', 'accept');
+    if (lost) await assert.rejects(decide); else await decide;
+    const after = railProposalsApi.list({ page, status: 'proposed' });
+    const again = railProposalsApi.list({ page, status: 'proposed' });
+    assert.equal(release.length, 2, 'the older read is not reused, and the newer one is shared');
+    release.forEach((go) => go());
+    assert.deepEqual(await before, { proposals: [{ uid: 'read-1' }] });
+    assert.deepEqual(await after, { proposals: [{ uid: 'read-2' }] });
+    assert.equal(await again, await after);
+  });
+}
