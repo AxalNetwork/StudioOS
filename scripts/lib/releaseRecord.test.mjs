@@ -45,6 +45,7 @@ test('each of the six outcomes is produced, and a run still moving is not classi
     ['superseded', 'older_than_production', [admission(), unrun('skipped')], 'stale'],
     ['admission_failed', 'admission_failure', [admission('failure'), unrun('skipped')]],
     ['admission_failed', 'admission_cancelled', [admission('cancelled'), unrun('skipped')]],
+    ['superseded', 'cancelled_before_admission', [admission('cancelled', { runner_id: 0, steps: [] }), unrun('skipped')]],
     ['verified_awaiting_execution', 'awaiting_approval', [admission(), waiting('waiting')]],
     ['verified_awaiting_execution', 'awaiting_runner', [admission(), waiting('queued')]],
     ['verified_then_cancelled', 'no_publisher_execution', [admission(), unrun('cancelled')]],

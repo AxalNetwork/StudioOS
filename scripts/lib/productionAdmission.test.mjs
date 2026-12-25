@@ -454,6 +454,29 @@ test('D10041: only --wait-for-decision waits 240 minutes, inside the admission j
   assert.match(script, /const deadline = Date\.now\(\) \+ waitFor\(mode\);/);
 });
 
+// D7887 part 2 (#7887): a waiting candidate polls on a hosted runner, so one pushed candidate waits at a time.
+test('D7887 part 2: pushed candidates share one admission waiter that is never cancelled; a dispatch stands apart', () => {
+  const admission = workflow('cloudflare-worker-deploy').split('\n  admission:\n')[1].split('\n  deploy:\n')[0];
+  // Read as text: the release rehearsal runs this file without the root packages, so no YAML parser is there.
+  const jobText = name => workflow('cloudflare-worker-deploy').split(`\n  ${name}:\n`)[1].split(/\n  [\w-]+:\n/)[0];
+  const lock = name => Object.fromEntries(jobText(name).split('\n    concurrency:\n')[1].split(/\n {0,4}\S/)[0]
+    .split('\n').filter(line => line.trim() && !line.trim().startsWith('#')).map(line => line.trim().match(/^([\w-]+): (.+)$/).slice(1)));
+  // The running waiter is never cancelled: replacing it on each merge would starve the release (D8932, D10041).
+  assert.deepEqual(Object.keys(lock('admission')).sort(), ['cancel-in-progress', 'group'], 'no `queue: max`: the newest pending candidate replaces the older one');
+  assert.equal(lock('admission')['cancel-in-progress'], 'false');
+  const expression = lock('admission').group.match(/^\$\{\{ (.+) \}\}$/)[1];
+  const group = (event_name, run_id) => new Function('github', 'format', `return ${expression}`)({ event_name, run_id }, (text, value) => text.replace('{0}', value));
+  assert.equal(group('push', 1), group('push', 2), 'two pushes share one waiter');
+  assert.notEqual(group('workflow_dispatch', 3), group('push', 3), 'a dispatch does not queue behind a push');
+  assert.notEqual(group('workflow_dispatch', 3), group('workflow_dispatch', 4), 'nor behind another dispatch');
+  // Admission stays outside the production lock and the rollback lock.
+  for (const name of ['deploy', 'rollback', 'branches']) assert.notEqual(group('push', 1), lock(name).group);
+  // A cancelled admission has no decision, so nothing after it can start.
+  assert.match(jobText('deploy'), /^    needs: admission$/m);
+  assert.match(jobText('deploy'), /^    if: needs\.admission\.outputs\.decision == 'verified'$/m);
+  assert.doesNotMatch(admission, /always\(\)/);
+});
+
 // D10041 (#10041): the polling loop over time. A fake clock advances one minute per poll (the real one-minute
 // delay is replaced), and each phase's API answers take over at its start minute. Times are minutes from start.
 async function pollingCLI(t, { mode = '--wait-for-decision', phases }) {
