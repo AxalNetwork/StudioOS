@@ -21,14 +21,20 @@
  * their verdicts (RST-26) are `StudyReviewers.jsx`, under the version list; the live assembly is not a version, so it
  * has none.
  *
+ * The study's decision packets (D10613) are listed under the report, on both tabs (`../../packet/`).
+ *
  * Not built yet (the rest of #7735): the part bodies in full.
  */
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { researchStudyReportsApi } from '../../../../lib/api/researchStudyReports.js';
 import { DataState } from '../../../../ui/Honesty';
 import StudyReportView from '../StudyReportView.jsx';
 import StudyNeedsReview from '../StudyNeedsReview.jsx';
 import StudyReviewers from '../StudyReviewers.jsx';
+import PacketDesk from '../../packet/PacketDesk.jsx';
+import StudyPackets from '../../packet/StudyPackets.jsx';
+import { PACKET_PARAM } from '../../packet/packetRead.js';
 import { CARD, H2, MUTED, PRIMARY, SECONDARY, TEXT_BTN } from '../StudyParts.jsx';
 import { EXPORT_FILES, exportScope, readFor, takeLabel, versionsView } from '../studyReportRead.js';
 
@@ -160,7 +166,7 @@ function Export({ projectUid, scope }) {
 
 const TABS = ['report', 'review'];
 
-export default function ReportAndMonitoring({ projectUid, data, archived }) {
+function Report({ projectUid, data, archived }) {
   const [versionsRead, runVersions] = useRead();
   const [reportRead, runReport] = useRead();
   const [selected, setSelected] = useState(null);
@@ -250,6 +256,13 @@ export default function ReportAndMonitoring({ projectUid, data, archived }) {
           )}
         </aside>
       </div>
+      <StudyPackets projectUid={projectUid} archived={archived} />
     </div>
   );
+}
+
+/** `?packet=` opens one decision packet's desk in the section's place (D10613); without it, the report. */
+export default function ReportAndMonitoring(props) {
+  const packet = useSearchParams()[0].get(PACKET_PARAM);
+  return packet ? <PacketDesk key={packet} projectUid={props.projectUid} uid={packet} archived={props.archived} /> : <Report {...props} />;
 }

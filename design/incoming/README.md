@@ -3088,6 +3088,10 @@ Ten canvases drawn from the roadmap issues' Claude Design prompts between 2026-1
 - **`research-fund-field-review/`**: FND-I18 (`Main.dc.html`) with `FND-I19` to `FND-I22` (each with a `-dark` copy), `FND-I23`, `FND-I23B`, `FND-I24` and `FND-I25`. Field review in the Research Funds source import console, extending `Research Funds Source Import Console`: raw and parsed values, hold reasons and rights by destination, a one-column correction with impact preview, a restricted source with hidden raw values and withdrawal, and a partial batch with retry of held fields only (#10622, D10622).
 - **`fund-identity-review/`**: IDR-01 (`Main.dc.html`) with `IDR-02` to `IDR-12`. The identity reviewer's side-by-side comparison of a manager, a fund vehicle and an organization on `/research/funds` and `/network/organizations`, with reversible verdicts, a preview, Undo, dated roles, suspended linking and the founder's view of reviewed relationships only (#10623, D10623).
 
+## Landed 2026-12-24 — HQ Analytics: Follow-up answers (#10615)
+
+- **`hq-analytics-follow-up-answers/`**: HQA-12 (`Main.dc.html`) with `HQA-13` to `HQA-18`. A Super Admin page under Analytics that records whether each founder account came back (yes, no or unknown), one account's answers, states, phone and dark, and the button that opens it from Accepted work. It extends HQA-01 to HQA-11 (#10615, D10615 part 4). Not built.
+
 ## Landed 2026-11-16 — Research v2: Companies, Markets and Funds (#7031–#7046)
 
 Fifteen board sets from the owner's Claude Design canvas "Axal VC – platform design", drawn on 2026-11-16 from the Research briefs, each as a page plus its boards. They extend Research v2 (`Research v2 Page.dc.html`) and the Platform States vocabulary (D5129).

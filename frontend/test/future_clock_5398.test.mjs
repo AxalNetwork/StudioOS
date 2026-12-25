@@ -104,7 +104,7 @@ test('clockReport passes only when JavaScript, SQLite and a clean-env shell all 
 test('the nightly job preloads libfaketime, proves the clock moved, then runs the part', () => {
   const wf = read('.github/workflows/github-alerts.yml');
   const job = wf.slice(wf.indexOf('  future-clock-part:'), wf.indexOf('  future-clock:\n'));
-  assert.match(job, /apt-get install -y -qq age faketime/);
+  assert.match(job, /- name: Install age and libfaketime\n\s+env:\n\s+UNVERIFIED: \$\{\{ matrix\.part \}\}\n\s+run: bash scripts\/ci\/apt-install\.sh age faketime\n/);
   assert.match(job, /FAKETIME: '\+7d'/);
   assert.match(job, /FAKETIME_DONT_FAKE_MONOTONIC: '1'/, 'test timers keep the real monotonic clock');
   assert.match(job, /export LD_PRELOAD=\/usr\/lib\/x86_64-linux-gnu\/faketime\/libfaketime\.so\.1/);

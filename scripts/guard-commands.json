@@ -230,6 +230,14 @@
     ]
   },
   {
+    "id": "staging-shadow-check",
+    "command": [
+      "node",
+      "scripts/staging-shadow.mjs",
+      "check"
+    ]
+  },
+  {
     "id": "check-ai-gateways",
     "command": [
       "node",

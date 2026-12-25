@@ -54,7 +54,8 @@ const room = (slug: string): Room => ({ id: CHANNELS[slug], name: slug, is_chann
   is_archived: false, is_shared: false, is_ext_shared: false, is_pending_ext_shared: false });
 
 function fixture(t: TestContext) {
-  const { DB, db } = makeD1(['202611141540_5979_section_incident_outbox.sql', '202612051032_5987_section_incident_recovery.sql']
+  const { DB, db } = makeD1(['202611141540_5979_section_incident_outbox.sql', '202612051032_5987_section_incident_recovery.sql',
+    '202612231540_5679_section_incident_version_order.sql']
     .map(name => readFileSync(new URL(`../sql/migrations/${name}`, import.meta.url), 'utf8')).join('\n'));
   t.after(() => db.close());
   const env = { DB, SLACK_BOT_TOKEN: 'fixture-token', AXAL_SECTION_SLACK_TEAM_ID: team,
