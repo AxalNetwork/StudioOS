@@ -401,13 +401,13 @@
     },
     {
      "file": "services/mercuryPersonal.ts",
-     "line": 165,
+     "line": 166,
      "call": "personalPolicy(",
      "in": "personalConnection"
     },
     {
      "file": "services/mercuryPersonal.ts",
-     "line": 168,
+     "line": 169,
      "call": "user_id = ?",
      "in": "personalConnection"
     },
@@ -437,13 +437,13 @@
     },
     {
      "file": "routes/cycle_raise.ts",
-     "line": 1610,
+     "line": 1611,
      "call": "mercuryOwner(",
      "in": "post /mercury/sync"
     },
     {
      "file": "routes/cycle_raise.ts",
-     "line": 1630,
+     "line": 1631,
      "call": "mercuryOwner(",
      "in": "post /mercury/proposals/:id/accept"
     },
@@ -564,13 +564,13 @@
     },
     {
      "file": "routes/cycle_raise.ts",
-     "line": 1616,
+     "line": 1617,
      "call": "log(",
      "in": "post /mercury/sync"
     },
     {
      "file": "services/mercury/raiseFeeds.ts",
-     "line": 732,
+     "line": 734,
      "call": "log(",
      "in": "acceptStatement"
     },
