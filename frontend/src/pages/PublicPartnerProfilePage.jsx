@@ -104,7 +104,7 @@ export function MembersOnlyCard({ name, slug }) {
         <span><b className="text-gray-900 dark:text-gray-100">Members only</b> · Sign in or create an account to see the full profile.</span>
       </p>
       <div className="flex flex-wrap gap-2.5">
-        <Link to={`/login?next=${next}`} className="inline-flex min-h-[44px] items-center rounded-lg border border-gray-300 bg-white px-4 text-[13px] font-bold text-gray-900 hover:bg-gray-50 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-100">Sign in</Link>
+        <Link to={`/login?next=${next}`} className="inline-flex min-h-[44px] items-center rounded-lg border border-gray-300 bg-white px-4 text-[13px] font-bold text-gray-900 hover:bg-gray-50 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-100 dark:hover:bg-gray-800">Sign in</Link>
         <Link to="/register" className="inline-flex min-h-[44px] items-center rounded-lg bg-violet-700 px-4 text-[13px] font-bold text-white hover:bg-violet-800">Create account →</Link>
       </div>
     </section>
