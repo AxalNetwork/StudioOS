@@ -20,20 +20,6 @@
         "bound": "CARD_ACTIONS, a subset of HISTORY_ACTIONS"
       }
     ],
-    "routes/contacts.ts": [
-      {
-        "site": "scope",
-        "class": "reachable",
-        "why": "every project the user owns",
-        "fix": "follow-up issue (D10431 stop rule)"
-      },
-      {
-        "site": "scope",
-        "class": "reachable",
-        "why": "every project the user owns",
-        "fix": "follow-up issue (D10431 stop rule)"
-      }
-    ],
     "routes/cycle_build.ts": [
       {
         "site": "chunk",
