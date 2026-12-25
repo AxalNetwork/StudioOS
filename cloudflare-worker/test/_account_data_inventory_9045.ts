@@ -662,6 +662,8 @@ const D1_TABLES: ReadonlyArray<readonly [string, string, Group]> = [
   ['network_directory_review_decisions', 'actor_user_id', 'audit'],
   ['network_intro_contact_attempts', 'operator_user_id', 'personal'],
   ['network_intro_events', 'actor_user_id', 'audit'],
+  ['network_intro_notice_deliveries', 'user_id', 'personal'],
+  ['network_intro_notice_switch', 'updated_by', 'audit'],
   ['network_intro_policies', 'created_by', 'personal'],
   ['network_intro_provisional_targets', 'reviewed_by created_by', 'personal'],
   ['network_intro_readiness', 'user_id reviewer_user_id', 'personal'],
