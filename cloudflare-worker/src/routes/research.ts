@@ -44,6 +44,7 @@ import { LETTER_INSTRUCTION_FULL, LP_SUMMARY_INSTRUCTION, holdToMaterial, letter
 import { COMPANY_INSTRUCTION, FOUNDING_INSTRUCTION, companyMaterial, foundingMaterial } from '../services/buildRecordDrafts';
 import { NARRATIVE_FIX_INSTRUCTION, finishNarrativeFix, narrativeFixMaterial, narrativeMismatch, parseFixScope } from '../services/narrativeFix';
 import type { Env } from '../types';
+import { draftClosed } from '../services/partnerFirmAccess';
 import { authCookieDomainAttr, hydrateSuperAdmin, isSuperAdmin, requireAuth, requireSuperAdmin } from '../auth';
 import { Jobs } from '../models/jobs';
 import { mintDownloadToken } from '../services/signedDownload';
@@ -3948,6 +3949,9 @@ research.post('/drafts', async (c) => {
   const surface = String(body?.surface || '');
   const spec = DRAFT_SURFACES[surface];
   if (!spec) return c.json({ detail: 'unknown_surface' }, 400);
+  // D10640 part 12: a draft reads what the page reads, so it is closed to the same people.
+  const closed = await draftClosed(c.env, user, surface);
+  if (closed) return refuse(c, 403, { code: 'function_denied', message: closed });
   const scope = String(body?.scope_key || '');
   // THE PAGE THE BAND SITS ON, recorded as the run's `surface` (D404, D510).
   // It is the app path, not the draft key above: `ai_usage_logs.surface` is

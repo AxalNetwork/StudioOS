@@ -24,7 +24,8 @@
  * milestone of a cancelled engagement. A due date SQLite cannot read as a day
  * is left out by `date()` rather than guessed at.
  */
-import type { Env } from '../../types';
+import type { Env, User } from '../../types';
+import { firmMaySee } from '../partnerFirmAccess';
 import type { CalendarEvent } from '../calendar';
 import { dayItem } from './raiseDates';
 
@@ -96,6 +97,9 @@ export async function contactTaskEvents(env: Env, userId: number, from: string, 
 
 /** An open milestone of an engagement the member's partner profile delivers. */
 export async function engagementMilestoneEvents(env: Env, userId: number, from: string, to: string): Promise<CalendarEvent[]> {
+  // D10640 part 12: Delivery's milestones are not part of every function in the firm.
+  const me = await env.DB.prepare('SELECT id, role, partner_id FROM users WHERE id = ?').bind(userId).first<User>();
+  if (!me || !(await firmMaySee(env, me, 'work'))) return [];
   const rows = results(await env.DB.prepare(
     `SELECT m.id, m.uid, m.title, date(m.due_at) AS day, e.project_id
        FROM engagement_milestones m

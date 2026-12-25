@@ -34,8 +34,8 @@ export const FROZEN = [
   {
     // D925: all partner administration writes freeze, including termination.
     row: 'Partner invitations',
-    note: 'Creating, resending and revoking invitations, activating or terminating deals, changing firm links and directory decisions are frozen. Invitations, agreements and deals remain readable.',
-    gatedIn: ['admin_partners.ts'],
+    note: 'Creating, resending and revoking invitations, activating or terminating deals, changing firm links, choosing a firm’s main account and directory decisions are frozen. Invitations, agreements and deals remain readable.',
+    gatedIn: ['admin_partners.ts', 'partner_firm_access.ts'],
   },
   {
     // D260 — "Every queue frozen" was never true: Approvals has eleven lanes

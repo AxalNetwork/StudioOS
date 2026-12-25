@@ -192,6 +192,13 @@ test('the real Worker: routes an earlier reader misread are read right, and ever
 });
 
 
+test('D10640: a middleware that only narrows is neither a gate nor an ownership check', () => {
+  const rows = new Map(inventory(ROOT).map((r) => [`${r.method} ${r.path}`, r]));
+  // Mutation checked: `firmLimits` read like any other middleware → the public link reads as optional_auth and the review below disappears.
+  assert.equal(rows.get('GET /api/partner/offers/proof-consents/:token/claim').review, 'no_gate_found');
+  assert.equal(rows.get('PUT /api/partner/delivery/engagements/:engagementId/health').review, 'record_without_ownership_check');
+});
+
 test('D5613: split review entries retain verification and fail on missing or obsolete evidence', () => {
   const root = mkdtempSync(join(tmpdir(), 'split-auth-'));
   try {

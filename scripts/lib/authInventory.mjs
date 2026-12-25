@@ -272,6 +272,12 @@ function expand(file, name, depth) {
 
 export const REACH_DEPTH = 3;
 
+/**
+ * Router middleware that only takes away from what a route already allows: it passes a caller who is signed out, and one
+ * it knows nothing about, straight on. It is no gate and no ownership check, so the route's own are what is read (D10640).
+ */
+const NARROWS_ONLY = /[,(]\s*firmLimits\(/;
+
 // ── The route table ─────────────────────────────────────────────────────────
 
 const defaultExportIdent = (src) => (src.match(/export\s+default\s+(\w+)/) || [])[1] || null;
@@ -307,6 +313,7 @@ export function routeTable(root) {
     for (const m of matchAfterWord(src, ident, /\s*\.\s*use\(/y)) {
       const open = m.index + m[0].length - 1;
       const call = src.slice(open, closeOf(src, open));
+      if (NARROWS_ONLY.test(call)) continue;
       const pat = /^\(\s*['"`]([^'"`]*)['"`]/.exec(call)?.[1] ?? null;
       uses.push({ pattern: pat, text: reach(call, src, file, REACH_DEPTH) });
     }

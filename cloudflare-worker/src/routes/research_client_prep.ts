@@ -31,6 +31,7 @@
  */
 import { Hono } from 'hono';
 import type { Env } from '../types';
+import { firmMaySee } from '../services/partnerFirmAccess';
 import { requireAuth } from '../auth';
 import {
   catalogPriceCents, proposalName, readingIsStale, readingSummary, readingsSummary, type SummaryRow,
@@ -244,7 +245,8 @@ research.get('/market-readings/:uid', async (c) => {
   // Proposals the caller can attach to: quotes their partner record owns.
   // A licence with no partner profile has none, and an admin does not see
   // every firm's quotes from this page.
-  const proposals = user.partner_id
+  const mayPropose = await firmMaySee(c.env, user, 'unsigned');
+  const proposals = user.partner_id && mayPropose
     ? await c.env.DB.prepare(
       `SELECT q.id AS id, q.status AS status, n.title AS need_title
          FROM quotes q
@@ -260,7 +262,7 @@ research.get('/market-readings/:uid', async (c) => {
       offering_uid: row.offering_uid ?? null,
       catalog_price_cents: catalogPriceCents(row.price_cents, row.price_usd),
     },
-    attachments: (attached.results || []).map((a) => ({
+    attachments: (mayPropose ? attached.results || [] : []).map((a) => ({
       uid: a.uid,
       quote_id: a.quote_id,
       created_at: a.created_at,
@@ -544,7 +546,7 @@ research.post('/attachments', async (c) => {
   // writes. `provider_user_id` is not a column on the live `quotes` table
   // (schema_baseline plus the later ALTERs), so a predicate on it matches
   // nothing and the insert never runs.
-  if (!user.partner_id) return c.json({ detail: 'not_found' }, 404);
+  if (!user.partner_id || !(await firmMaySee(c.env, user, 'unsigned'))) return c.json({ detail: 'not_found' }, 404);
   const quote = await c.env.DB.prepare(
     `SELECT id FROM quotes WHERE id = ? AND partner_id = ?`
   ).bind(quoteId, user.partner_id).first<{ id: number }>();
