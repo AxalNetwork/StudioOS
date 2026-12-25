@@ -37,9 +37,9 @@ export function ConfirmDialog({ title, testId, lines, action, danger, run, fallb
 }
 
 /** A. Record a section's verdict. A verdict other than N/A needs the reviewer's signed NDA on file (the Worker answers 412 without one). */
-export function VerdictDialog({ uid, section, ndaOnFile, onClose, onDone }) {
+export function VerdictDialog({ uid, section, ndaOnFile, notesDraft = '', onClose, onDone }) {
   const [verdict, setVerdict] = useState(section.verdict || '');
-  const [notes, setNotes] = useState(section.reviewer_notes || '');
+  const [notes, setNotes] = useState([section.reviewer_notes, notesDraft].filter(Boolean).join('\n\n')); // D6885: a drafted note goes below what is recorded
   const [file, setFile] = useState(null);
   const [onFile, setOnFile] = useState(ndaOnFile);
   const { busy, error, setError, send } = useCaseSend();
@@ -274,14 +274,15 @@ export function WidenDialog({ uid, depth, onClose, onDone }) {
 }
 
 /** DDL6b. Compose a request to the subject. */
-export function ComposeDialog({ uid, data, onClose, onDone }) {
-  const [f, setF] = useState({ title: '', details: '', sectionId: '', due: '' });
+/** `initial` prefills the form (D6885: a draft of Eadwyn's); `onSent` hears what was sent, once it was. */
+export function ComposeDialog({ uid, data, initial = null, onSent = null, onClose, onDone }) {
+  const [f, setF] = useState({ title: '', details: '', sectionId: '', due: '', ...(initial || {}) });
   const set = (k) => (e) => setF((x) => ({ ...x, [k]: e.target.value }));
   const { busy, error, setError, send } = useCaseSend();
   const submit = () => {
     const r = composeBody(f, today());
     if (r.error) { setError(r.error); return; }
-    send(async () => { await dd.createRequest(uid, r.body); onDone('The request is sent to the subject.'); }, 'The request could not be sent.');
+    send(async () => { await dd.createRequest(uid, r.body); onSent?.(r.body); onDone('The request is sent to the subject.'); }, 'The request could not be sent.');
   };
   return (
     <Dialog title={`Request from ${data.case.subject_label}`} sub="The subject is told in the bell and by email, and answers in their own requests page." testId="dd-compose" onClose={onClose} onSubmit={submit} action="Send request" busy={busy}>

@@ -16,9 +16,10 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Settings } from 'lucide-react';
 import { railProposalsApi } from '../lib/api/railProposals.js';
 import { useEscapeClose } from '../components/useEscapeClose';
-import { RAIL_NONE_WAITING, RAIL_STATE_COPY, proposalRow, waitingList } from './railShell.js';
+import { RAIL_NONE_WAITING, RAIL_STATE_COPY, oncePerRun, proposalRow, waitingList, watchRailProposals } from './railShell.js';
 
-export function useRailProposals(page) {
+/** D6885: `once` lists one row per run, for a page whose runs file one proposal per line. */
+export function useRailProposals(page, { once = false } = {}) {
   const [reading, setReading] = useState({ loading: !!page, list: [], error: false });
   const load = useCallback(() => {
     if (!page) {
@@ -37,7 +38,8 @@ export function useRailProposals(page) {
     return () => { live = false; };
   }, [page]);
   useEffect(() => load(), [load]);
-  return { ...reading, reload: load };
+  useEffect(() => watchRailProposals(load), [load]);
+  return { ...reading, list: once ? oncePerRun(reading.list) : reading.list, reload: load };
 }
 
 export function RailStateBlock({ state, onRetry }) {

@@ -8,6 +8,7 @@ import Lightbox from '../ui/Lightbox';
 import { Unreadable } from '../ui/Honesty';
 import { HOME_PATH } from './raise/dataroom/dataRoomModel';
 import { ventureSearch } from './cycles/ventureQuery';
+import DdHelpAnswer from './duediligence/DdHelpAnswer.jsx';
 import { answerBody, dueOf, fileChoices, fmtDay, requestChips, requestWord } from './duediligence/ddReviewModel';
 
 // Build queue #128 — the subject-facing half of the DD request list. This is
@@ -75,12 +76,14 @@ function FilePicker({ projectUid, roomHref, readRoom, onPick, onClose }) {
   );
 }
 
-function RequestCard({ req, today, onRespond, readRoom }) {
+function RequestCard({ req, today, onRespond, attach, readRoom }) {
   const [open, setOpen] = useState(false);
   const [note, setNote] = useState(req.response_note || '');
   const [url, setUrl] = useState(req.response_url || '');
   const [file, setFile] = useState(null);
   const [picking, setPicking] = useState(false);
+  // D6885: the files kept from Eadwyn's proposal. The route takes one file a call, so each goes on its own.
+  const [more, setMore] = useState([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   // A subject may amend an answer until the team marks it reviewed.
@@ -92,11 +95,22 @@ function RequestCard({ req, today, onRespond, readRoom }) {
 
   const submit = async (e) => {
     e?.preventDefault?.();
-    const out = answerBody({ note, url, fileUid: file?.uid });
+    const extra = more.filter((f) => f.uid !== file?.uid);
+    // With files alone, the last one carries the answer, so the page is told once.
+    const last = file || (!note.trim() && !url.trim() ? extra[extra.length - 1] : null);
+    const out = answerBody({ note, url, fileUid: last?.uid });
     if (out.error) { setError(out.error); return; }
     setBusy(true); setError('');
-    try { await onRespond(out.body); setOpen(false); setFile(null); }
-    catch (err) { setError(err?.message || 'The answer could not be sent.'); }
+    let left = extra.filter((f) => f.uid !== last?.uid);
+    try {
+      while (left.length) { await attach({ file_uid: left[0].uid }); left = left.slice(1); }
+      await onRespond(out.body); setOpen(false); setFile(null); setMore([]);
+    } catch (err) {
+      const sent = extra.length - left.length - (last && !file ? 1 : 0);
+      // What reached the team is not sent again: only what is left stays on the form.
+      setMore(last && !file ? [...left, last] : left);
+      setError(`${sent > 0 ? `${sent} of ${extra.length} files reached the team; the rest of your answer did not. ` : ''}${err?.message || 'The answer could not be sent.'}`);
+    }
     finally { setBusy(false); }
   };
 
@@ -162,6 +176,15 @@ function RequestCard({ req, today, onRespond, readRoom }) {
               ) : <span className={`text-[12px] ${MUTED}`} data-testid={`dd-request-no-room-${req.id}`}>A data-room file answers a request made of a startup. Paste a link instead.</span>}
             </div>
           </div>
+          {more.length > 0 && (
+            <ul className="m-0 flex list-none flex-col gap-1 p-0" aria-label="Files going with this answer" data-testid={`dd-request-more-${req.id}`}>
+              {more.map((f) => (
+                <li key={f.uid} className="flex min-h-[44px] items-center gap-2 text-sm text-gray-900 dark:text-gray-100"><FileText size={14} aria-hidden="true" />{f.name}
+                  <button type="button" aria-label={`Remove ${f.name}`} className="ml-auto min-h-[44px] text-[12.5px] font-semibold text-violet-700 dark:text-violet-300" onClick={() => setMore((x) => x.filter((y) => y.uid !== f.uid))}>Remove</button></li>
+              ))}
+            </ul>
+          )}
+          {req.project_uid ? <DdHelpAnswer requestId={req.id} note={note} onUse={(a) => { setNote(a.note); setMore(a.files); setError(''); }} /> : null}
           {error && <p role="alert" className="m-0 text-[12.5px] text-red-700 dark:text-red-300" data-testid={`dd-request-error-${req.id}`}>{error}</p>}
           <div className="flex justify-end gap-2 max-sm:*:flex-1">
             <button type="button" onClick={() => { setOpen(false); setError(''); }} className={BTN}>Cancel</button>
@@ -226,6 +249,7 @@ export default function DueDiligenceRequestsPage({ load = dd.myRequests, respond
       <div className="space-y-2.5">
         {shown.map((r) => (
           <RequestCard key={r.id} req={r} today={today} readRoom={readRoom}
+            attach={(body) => respond(r.id, body)}
             onRespond={async (body) => {
               await respond(r.id, body);
               setNotice('Your answer is sent. The team sees it on the case.');

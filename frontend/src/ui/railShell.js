@@ -66,6 +66,29 @@ export function waitingList(proposals) {
 }
 
 /**
+ * D6885: a page that ran or decided a proposal sends this window event, and the rail beside it reads again.
+ * An event and not an import: a page importing this file makes it a chunk of its own, which every page's
+ * preload list in the shell's entry chunk would then name (check-bundle-budget).
+ */
+export const RAIL_PROPOSALS_CHANGED = 'studioos:rail-proposals-changed';
+export function watchRailProposals(read) {
+  const on = () => { read(); };
+  window.addEventListener(RAIL_PROPOSALS_CHANGED, on);
+  return () => window.removeEventListener(RAIL_PROPOSALS_CHANGED, on);
+}
+
+/** D6885: the first row of each run, by record and option; a row with no run id stands alone. */
+export function oncePerRun(list) {
+  const seen = new Set();
+  return (Array.isArray(list) ? list : []).filter((p) => {
+    const run = p?.usage_log_id == null ? p?.uid : `${p.rail_option}|${p.record_ref}|${p.usage_log_id}`;
+    if (seen.has(run)) return false;
+    seen.add(run);
+    return true;
+  });
+}
+
+/**
  * The spine's badge and the heading's count: a number only while the read answered. Unknown is null, so
  * a failed read never draws "0 waiting".
  */

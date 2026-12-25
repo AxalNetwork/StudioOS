@@ -200,6 +200,30 @@ test('founder answers use their addressed request and matched own-room passages 
   assert.equal((await w.call(7,'dd:answer_from_room',{ request_id: 2 })).status, 404);
 });
 
+test('D6885: a founder answers by the request alone; nothing they read back names the case', async t => {
+  const w = await world(); t.after(w.close);
+  w.output(draft(['request:1','passage:0']));
+  const mine = await w.call(7,'dd:answer_from_room',{ request_id: 1, case_uid: undefined });
+  assert.equal(mine.body.proposals.length, 1, mine.raw);
+  assert.equal(mine.body.proposals[0].citations[1].file_name, 'Assignment');
+  assert.doesNotMatch(mine.raw, /own-case/);
+  assert.deepEqual({ ...w.db.prepare('SELECT record_ref FROM ai_rail_proposals').get() }, { record_ref: 'dd_request:1' });
+  // Someone else's request, and one that does not exist, read the same.
+  const [other, none] = [await w.call(8,'dd:answer_from_room',{ request_id: 1, case_uid: undefined }), await w.call(7,'dd:answer_from_room',{ request_id: 999, case_uid: undefined })];
+  assert.deepEqual([other.status, other.body.code], [404, 'dd_request_missing']);
+  assert.deepEqual([none.status, none.body], [other.status, other.body]);
+  assert.equal((await w.call(7,'dd:answer_from_room',{ case_uid: undefined })).status, 400);
+  // Every other option still needs its case.
+  for (const option of DD_OPTIONS.filter(o => o !== 'dd:answer_from_room')) assert.equal((await w.call(1, option, { case_uid: undefined, request_id: 1, section_id: 1 })).status, 400, option);
+  assert.equal(w.seen.length, 1);
+});
+
+test('D6885: a section reading carries its section, so it is never taken for the case summary', async t => {
+  const w = await world(); t.after(w.close);
+  assert.equal((await w.call(5, 'dd:summary', { section_id: 1 })).body.proposals[0].section_id, 1);
+  assert.equal('section_id' in (await w.call(2, 'dd:summary')).body.proposals[0], false);
+});
+
 test('an untouched case has no model call, fabricated risk or token hold', async t => {
   const w = await world(); t.after(w.close);
   w.db.exec('DELETE FROM dd_findings; DELETE FROM dd_case_memos; DELETE FROM dd_requests; UPDATE dd_sections SET reviewer_notes_enc=NULL,verdict=NULL,status=\'pending\'; UPDATE dd_checklist_items SET note_enc=NULL,status=\'pending\'');
