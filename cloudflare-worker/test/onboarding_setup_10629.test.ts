@@ -15,6 +15,9 @@ import { SignJWT } from 'jose';
 
 import onboarding from '../src/routes/onboarding.ts';
 import setup, { mount } from '../src/routes/onboarding_setup.ts';
+import adminExploring from '../src/routes/admin_exploring.ts';
+import { memberShell } from '../src/services/memberShell.ts';
+import { briefStarted } from '../../frontend/src/lib/onboarding.js';
 import { SCHEMA_OPTIONS, loadSchema } from './_schema_once.mjs';
 import { d1Over } from './_d1_sqlite.mjs';
 import { AUTH_ERROR_STATUSES } from '../src/util/authErrors.ts';
@@ -378,4 +381,43 @@ test('a stale tab cannot overwrite a newer draft, and a page that names no revis
   assert.equal((await save(env, FRAN, 'founder', { company_name: 'Three' })).status, 200);
   assert.equal((await save(env, FRAN, 'founder', {}, { revision: -1 })).status, 400);
   assert.equal((await call(env, FRAN, '/progress?flow=advisor')).status, 400);
+});
+
+test('a role assigned after another role’s setup opens that role’s own answers, never the other role’s', async () => {
+  const { db, env } = fixture();
+  // Eve first set up as a founder, then as an investor, and Axal assigns founder once the agreement is signed.
+  await call(env, EVE, '/licence', 'POST', { licence: 'founder', accepted_terms: true });
+  await save(env, EVE, 'founder', { company_name: 'Kept' });
+  await call(env, EVE, '/licence', 'POST', { licence: 'investor', accepted_terms: true });
+  await save(env, EVE, 'investor', { investor_type: 'axal_lp', accreditation_status: 'accredited' });
+  db.prepare("INSERT INTO esign_envelopes (id, envelope_uuid, user_id, document_type, document_title, document_body, body_sha256, status, created_by) VALUES (900, 'env-eve', ?, 'membership', 'Membership', 'x', 'x', 'completed', 40)").run(EVE);
+  db.prepare("INSERT INTO user_role_review (user_id, binding_envelope_id) VALUES (?, 900) ON CONFLICT(user_id) DO UPDATE SET binding_envelope_id = 900").run(EVE);
+  const token = await new SignJWT({ user_id: ROOT, role: 'admin' }).setProtectedHeader({ alg: 'HS256' }).setIssuedAt().setExpirationTime('1h').sign(new TextEncoder().encode(JWT_SECRET));
+  const hq = new Hono<any>(); hq.route('/x', adminExploring);
+  const r = await hq.request(`/x/users/${EVE}/assign-role`, { method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: '{"role":"founder"}' }, env);
+  assert.equal(r.status, 200, await r.text());
+  const founder = (await call(env, EVE, '/progress?flow=founder')).body;
+  assert.deepEqual(founder.data, { company_name: 'Kept' });
+  assert.deepEqual((await call(env, EVE, '/progress?flow=investor')).body.data, { investor_type: 'axal_lp', accreditation_status: 'accredited' });
+  assert.deepEqual((await call(env, EVE, '/progress')).body.data, { company_name: 'Kept' });
+});
+
+test('a member who finished the older chat setup is not sent back to start again', async () => {
+  const { db, env } = fixture();
+  db.prepare("INSERT INTO onboarding_progress (user_id, flow, step, total_steps, completed_at) VALUES (?, 'chat', 0, 0, '2026-03-01 09:00:00')").run(FRAN);
+  const s = await read(env, FRAN);
+  assert.equal(check(s, 'required_answers').state, 'done');
+  assert.equal(s.first_task.key, 'open_validate');
+  // It says nothing about a second licence they have not set up.
+  db.prepare("INSERT INTO account_licences (user_id, licence, source, granted_by) VALUES (?, 'partner', 'test', ?)").run(FRAN, ROOT);
+  assert.equal(check(await read(env, FRAN, '?context=partner'), 'required_answers').state, 'needs_you');
+});
+
+test('a brief saved before its first answer has been started, so the founder is not sent back into it', async () => {
+  const { db, env } = fixture();
+  db.prepare("INSERT INTO onboarding_progress (user_id, flow, step, data) VALUES (?, 'founder', 0, '{}')").run(FRAN);
+  const begun = async () => [(await memberShell(env, FRAN, 'founder')).progress?.started, briefStarted((await call(env, FRAN, '/progress')).body)];
+  assert.deepEqual(await begun(), [false, false], 'choosing the licence is not starting the brief');
+  assert.equal((await call(env, FRAN, '/progress', 'PUT', { flow: 'founder', step: 0, total_steps: 3, data: {}, revision: 0 })).status, 200);
+  assert.deepEqual(await begun(), [true, true]);
 });

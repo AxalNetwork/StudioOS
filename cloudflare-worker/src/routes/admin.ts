@@ -20,6 +20,7 @@ import { assignFounderPublicId, assignPartnerPublicId, ensurePublicIdColumns } f
 // INTO the 'exploring' holding state (e.g. demoting a partner back for
 // re-review). ensureExploringSchema guarantees the CHECK admits the value.
 import { ensureExploringSchema } from '../services/exploringSchema';
+import { openRoleSetup } from '../services/onboardingDrafts';
 // Task #102 — admin Spin-Out Lab participants endpoint derives week/tool
 // unlocks from the shared milestone catalog (single source of truth).
 import { MILESTONES as SPINOUT_MILESTONES, unlockedFeaturesThrough } from '../services/spinoutLabCatalog';
@@ -2047,15 +2048,7 @@ admin.patch('/users/:userId/role', async (c) => {
     } catch (e) { console.error('[admin/role-override] review stamp failed', (e as Error).message); }
     if (role === 'founder' || role === 'investor') {
       try {
-        await c.env.DB.prepare(
-          `INSERT INTO onboarding_progress (user_id, flow, step, total_steps, completed_at, updated_at)
-           VALUES (?, ?, 0, 0, NULL, datetime('now'))
-           ON CONFLICT(user_id) DO UPDATE SET
-             flow = excluded.flow,
-             step = 0,
-             completed_at = NULL,
-             updated_at = datetime('now')`,
-        ).bind(userId, role).run();
+        await c.env.DB.batch(openRoleSetup(c.env, userId, role));
       } catch (e) { console.error('[admin/role-override] onboarding reset failed', (e as Error).message); }
     }
   }

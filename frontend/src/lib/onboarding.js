@@ -35,7 +35,7 @@ export const ONBOARDING_SAVED_EVENT = 'axal:onboarding-saved';
  * longer the only page they may open. Nobody else: an exploring account's Studio opens after its review.
  */
 export const briefStarted = (progress) => progress?.flow === 'founder' && !progress.completed_at
-  && (progress.started === true || Number(progress.step) > 0 || Object.keys(progress.data || {}).length > 0);
+  && (progress.started === true || Number(progress.step) > 0 || Number(progress.total_steps) > 0 || Object.keys(progress.data || {}).length > 0);
 
 /** A stored UTC stamp as the member's own date and time, or "an earlier visit" when it cannot be read. */
 export function savedAtWords(stamp) {

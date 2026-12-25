@@ -17,12 +17,13 @@ async function preferences(env: Env, userId: number) {
 
 async function onboarding(env: Env, userId: number, role: string) {
   const row = await env.DB.prepare(
-    `SELECT flow, completed_at, (COALESCE(step, 0) > 0 OR COALESCE(data, '{}') NOT IN ('', '{}')) AS started FROM onboarding_progress WHERE user_id = ?`)
+    `SELECT flow, completed_at, (COALESCE(step, 0) > 0 OR COALESCE(total_steps, 0) > 0 OR COALESCE(data, '{}') NOT IN ('', '{}')) AS started FROM onboarding_progress WHERE user_id = ?`)
     .bind(userId).first<{ flow: string; completed_at: string | null; started: number }>();
   if (!row || (role === 'admin' && row.flow === 'chat' && !row.completed_at)) {
     return { flow: null, completed_at: null };
   }
-  // `started` (D10629 part 3) says answers are saved, never what they are.
+  // `started` (D10629 part 3) says setup was begun, never what the answers are. Only a save writes a step count, so an
+  // empty brief saved for later has begun and a licence just chosen has not.
   return { flow: row.flow, completed_at: row.completed_at, started: !!row.started };
 }
 

@@ -326,7 +326,7 @@ export default function OnboardingWizard({ flow, steps, onFinish, finishLabel = 
             <button type="button" disabled={busy} onClick={async () => {
               if (pressLock.current) return;
               pressLock.current = true; setBusy(true);
-              try { if (await persist(0, {})) { setValues({}); setStepIdx(0); setReturnToReview(false); setConfirmRestart(false); } }
+              try { if (await persist(0, {})) { setValues({}); setStepIdx(0); setReturnToReview(false); setConfirmRestart(false); setRestoredAt(null); } }
               finally { pressLock.current = false; setBusy(false); }
             }}>Confirm start over</button><button type="button" disabled={busy} onClick={() => setConfirmRestart(false)}>Keep my answers</button>
           </div></> : <button type="button" disabled={busy} onClick={() => setConfirmRestart(true)}>Start over</button>}

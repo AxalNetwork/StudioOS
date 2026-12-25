@@ -349,7 +349,7 @@ test('D249: the role override takes demote\'s bar, tells the person, and the car
   assert.ok(ov.length > 0, 'the override\'s own writes are gone');
   assert.match(ov, /^  if \(isOverride\) \{\s*try \{\s*await ensureExploringSchema\(c\.env\);\s*await c\.env\.DB\.prepare\(\s*`INSERT INTO user_role_review/,
     'the override no longer stamps user_role_review');
-  assert.match(ov, /if \(role === 'founder' \|\| role === 'investor'\) \{\s*try \{\s*await c\.env\.DB\.prepare\(\s*`INSERT INTO onboarding_progress/,
+  assert.match(ov, /if \(role === 'founder' \|\| role === 'investor'\) \{\s*try \{\s*await c\.env\.DB\.batch\(openRoleSetup\(c\.env, userId, role\)\);/,
     'the override no longer starts a founder\'s or investor\'s onboarding, which the card says it does');
 });
 

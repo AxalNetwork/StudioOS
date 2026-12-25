@@ -25,6 +25,7 @@ import { logAdminAction } from '../services/adminAudit';
 import { createAndSendEnvelope, templateBodyRefusal } from './esign';
 import { refuse } from '../util/refusal';
 import { ensureExploringSchema } from '../services/exploringSchema';
+import { openRoleSetup } from '../services/onboardingDrafts';
 import { clampLimit } from '../util/pagination';
 
 const adminExploring = new Hono<{ Bindings: Env }>();
@@ -276,15 +277,7 @@ adminExploring.post('/users/:id/assign-role', async (c) => {
   // and completed_at IS NULL. The chat gate cannot re-engage (flow!='chat').
   if (role === 'founder' || role === 'investor') {
     try {
-      await c.env.DB.prepare(
-        `INSERT INTO onboarding_progress (user_id, flow, step, total_steps, completed_at, updated_at)
-         VALUES (?, ?, 0, 0, NULL, datetime('now'))
-         ON CONFLICT(user_id) DO UPDATE SET
-           flow = excluded.flow,
-           step = 0,
-           completed_at = NULL,
-           updated_at = datetime('now')`
-      ).bind(target.id, role).run();
+      await c.env.DB.batch(openRoleSetup(c.env, target.id, role));
     } catch (e) { console.error('[admin_exploring] onboarding_progress reset failed', e); }
   }
 
