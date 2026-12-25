@@ -1,0 +1,20 @@
+/**
+ * D10647 part 2 (#10647): a raise round's numbered revisions, readiness gaps and scenario comparison, on
+ * cloudflare-worker/src/routes/round_revisions.ts at /api/round-revisions/:projectId. No screen calls it yet.
+ */
+import { request } from '../api.js';
+
+const c = encodeURIComponent;
+const at = (project, path = '') => `/round-revisions/${c(project)}${path}`;
+const send = (method, url, body) => request(url, { method, body: JSON.stringify(body) });
+
+export const roundRevisionsApi = {
+  overview: (project) => request(at(project)),
+  compare: (project, a, b) => request(at(project, `/compare?a=${c(a)}&b=${c(b)}`)),
+  revision: (project, uid) => request(at(project, `/revisions/${c(uid)}`)),
+  save: (project, body) => send('POST', at(project, '/revisions'), body),
+  returnTo: (project, uid, body) => send('POST', at(project, `/revisions/${c(uid)}/return`), body),
+  review: (project, uid, body) => send('POST', at(project, `/revisions/${c(uid)}/review`), body),
+  addGap: (project, uid, body) => send('POST', at(project, `/revisions/${c(uid)}/gaps`), body),
+  updateGap: (project, uid, body) => send('PATCH', at(project, `/gaps/${c(uid)}`), body),
+};

@@ -60,6 +60,11 @@ adapters and the venture-guarded store. See its README.
 unrestricted operating cash over those statements: the cash bridge, versioned
 assumptions, scenarios and the board pack's revision. See its README.
 
+`roundRevisions/` (D10647 part 2, #10647) keeps a raise round's numbered
+revisions, its readiness gaps, the state of each instrument's terms and the
+comparison of two scenarios. A missing term gives no dilution figure. See its
+README.
+
 `bankAccountHistory.ts` (D1182, #3111) reads the masked reveal ledger and
 bank-account/Mercury audit history. It uses a successful read audit as its route
 gate, validates bound filters, pins append-only source ids for insertion-stable
