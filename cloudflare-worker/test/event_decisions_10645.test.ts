@@ -251,7 +251,7 @@ test('the 30-day review judges research and commerce apart; no eligible meeting 
   for (const o of ['Missed', 'Held', 'Won', 'Still open']) f[o] = (await w.ok(ANA, 'POST', `/briefs/${uid}/followups`, { organisation: o, purpose: 'p', permitted_use: 'u', ...DUE })).followup.uid;
   await w.ok(ANA, 'POST', `/followups/${f.Missed}/close`, { status: 'missed' });
   r = await read();
-  assert.deepEqual([r.commercial.eligible, r.commercial.rate, r.commercial.reason], [0, null, 'no_eligible_meetings'], 'a missed or open one is not eligible');
+  assert.deepEqual([r.commercial.eligible, r.commercial.rate, r.commercial.reason], [0, null, 'result_not_recorded'], 'a missed or open one is not eligible, and an open one is not a meeting that was not held');
   await w.ok(ANA, 'POST', `/followups/${f.Held}/close`, { status: 'no_outcome' });
   assert.deepEqual([(await read()).commercial.rate, (await read()).commercial.reason], [0, null], 'a held meeting with nothing is a measured 0');
   await w.ok(ANA, 'POST', `/followups/${f.Won}/close`, { status: 'outcome', outcome: '[Signed]' });
@@ -289,4 +289,174 @@ test('nothing outside this feature reads a private note, and a failed read says 
   const r = await w.call(ANA, 'GET', '/briefs');
   assert.deepEqual([r.status, r.body.error], [503, 'event_decisions_unreadable']);
   assert.doesNotMatch(JSON.stringify(r.body.message), /synthetic secret/);
+});
+
+test('a public event its host cancels reads as cancelled, though cancelling also takes it off the public feed', async () => {
+  const w = world();
+  w.db.exec("UPDATE events SET approved_at = '2026-11-01T00:00:00.000Z' WHERE id = 501");
+  const { brief } = await w.ok(ANA, 'POST', '/briefs', { event_id: OPEN, primary_question: '[Q]' });
+  // Exactly what POST /api/events/:id/cancel writes.
+  assert.match(readFileSync(new URL('../src/routes/events.ts', import.meta.url), 'utf8'), /UPDATE events SET status = 'cancelled', admin_published = 0,/);
+  w.db.exec("UPDATE events SET status = 'cancelled', admin_published = 0 WHERE id = 501");
+  const read = (await w.ok(ANA, 'GET', `/briefs/${brief.uid}`)).brief;
+  assert.deepEqual([read.date.state, read.reminder.reason], ['cancelled', 'event_cancelled']);
+  await w.refused(ANA, 'POST', `/briefs/${brief.uid}/decision`, { choice: 'in_person', expected_revision: 1 }, 409, 'event_cancelled');
+});
+
+test('a support session acting as the member reads and changes nothing here', async () => {
+  const w = world();
+  const { uid } = await decided(w);
+  const n = await note(w, uid, { kind: 'observation', body: '[private words]' });
+  const token = await new SignJWT({ user_id: ANA, impersonated_by: ROOT }).setProtectedHeader({ alg: 'HS256' }).setIssuedAt().setExpirationTime('1h').sign(new TextEncoder().encode(SECRET));
+  const app = new Hono<any>(); app.route('/e', router);
+  for (const [method, path] of [['GET', '/briefs'], ['GET', `/briefs/${uid}`], ['GET', '/shared?project_id=81'], ['POST', `/notes/${n.uid}/share`], ['DELETE', `/notes/${n.uid}`]]) {
+    const r = await app.request('/e' + path, { method, headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' }, ...(method === 'POST' ? { body: '{"project_id":81}' } : {}) }, w.env);
+    const said = await r.text();
+    assert.equal(r.status, 403, `${method} ${path}: ${said}`);
+    assert.match(said, /support_session_refused/); assert.doesNotMatch(said, /private words/);
+  }
+});
+
+test('a merged name stays merged: typed again it is the same organisation, with the same one follow-up', async () => {
+  const w = world();
+  const { uid } = await decided(w);
+  const at = `/briefs/${uid}/followups`, f = { purpose: 'p', permitted_use: 'u', ...DUE };
+  await w.ok(ANA, 'POST', at, { organisation: 'OpX', ...f });
+  await w.ok(ANA, 'POST', `/briefs/${uid}/merge`, { from: 'OpX', into: 'Operator X' });
+  await w.refused(ANA, 'POST', at, { organisation: 'OpX', ...f }, 409, 'followup_exists');
+  await note(w, uid, { kind: 'badge_scan', organisation: 'Opx Ltd' });
+  await w.ok(ANA, 'POST', `/briefs/${uid}/merge`, { from: 'Operator X', into: 'Operator Holdings' });
+  await w.refused(ANA, 'POST', at, { organisation: 'OpX', ...f }, 409, 'followup_exists');
+  await w.refused(ANA, 'POST', `/briefs/${uid}/merge`, { from: 'Operator Holdings', into: 'OpX' }, 409, 'same_organisation');
+  const b = (await w.ok(ANA, 'GET', `/briefs/${uid}`)).brief;
+  assert.deepEqual([b.organisations.map((o: any) => o.key), b.followups.length], [['operator holdings'], 1]);
+});
+
+test('names that differ only by a vowel sign or a voicing mark are two organisations', () => {
+  for (const [a, b] of [['मीरा', 'मारा'], ['ガス', 'カス'], ['กา', 'กี']]) assert.notEqual(orgKey(a), orgKey(b), `${a} / ${b}`);
+  assert.equal(orgKey('Müller GmbH'), orgKey('muller'));
+});
+
+test('the day the review opens is the day where the event is', async () => {
+  const w = world();
+  const user = { id: ANA, role: 'founder' } as any;
+  const opens = async (starts_at: string, ends_at: string, timezone: string) => { const b = await decided(w, { starts_at, ends_at, timezone }); return (await review(w.env, user, b.uid, async () => [], Date.parse('2026-10-20T00:00:00Z')) as any).opens_on; };
+  assert.equal(await opens('2026-10-09T01:00:00+09:00', '2026-10-09T05:00:00+09:00', 'Asia/Tokyo'), '2026-11-08');
+  assert.equal(await opens('2026-10-08T09:00:00-07:00', '2026-10-08T18:00:00-07:00', 'America/Los_Angeles'), '2026-11-07');
+});
+
+test('a merge never discards an open follow-up or a result: with a closed one on either side, nothing changes', async () => {
+  const w = world();
+  const { uid } = await decided(w);
+  const f = { purpose: 'p', permitted_use: 'u', ...DUE };
+  const add = (organisation: string) => w.ok(ANA, 'POST', `/briefs/${uid}/followups`, { organisation, ...f }).then((r) => r.followup);
+  await add('Aa'); const b = await add('Bb');
+  await note(w, uid, { kind: 'observation', body: '[n]', organisation: 'Aa' });
+  await w.ok(ANA, 'POST', `/followups/${b.uid}/close`, { status: 'outcome', outcome: '[Signed]' });
+  const rows = () => JSON.stringify([w.db.prepare('SELECT org_key, status, outcome FROM event_followups ORDER BY id').all(), w.db.prepare('SELECT org_key FROM event_notes').all(), w.db.prepare('SELECT aliases_json FROM event_briefs').all()]);
+  const before = rows();
+  const into = await w.refused(ANA, 'POST', `/briefs/${uid}/merge`, { from: 'Aa', into: 'Bb' }, 409, 'followup_has_result');
+  const back = await w.refused(ANA, 'POST', `/briefs/${uid}/merge`, { from: 'Bb', into: 'Aa' }, 409, 'followup_has_result');
+  for (const r of [into, back]) { assert.match(r.message, /^“?Bb”? already has a recorded result/); assert.doesNotMatch(r.message, /other way round/); }
+  assert.equal(rows(), before);
+});
+
+test('a note stays with the question it answered when the questions change, and a question with notes is not taken off', async () => {
+  const w = world();
+  const { brief } = await w.ok(ANA, 'POST', '/briefs', { title: '[x]', primary_question: '[P]', secondary_questions: ['[A]', '[B]'] });
+  const at = `/briefs/${brief.uid}`;
+  await note(w, brief.uid, { kind: 'observation', body: '[on P]', question: 0 });
+  const onA = await note(w, brief.uid, { kind: 'observation', body: '[on A]', question: 1 });
+  await note(w, brief.uid, { kind: 'observation', body: '[on B]', question: 2 });
+  await note(w, brief.uid, { kind: 'observation', body: '[on none]' });
+  let revision = 1;
+  const put = async (body: object) => { const b = (await w.ok(ANA, 'PUT', at, { ...body, expected_revision: revision })).brief; revision = b.revision; return b; };
+  // Which question's words each note sits under.
+  const under = (b: any) => Object.fromEntries(b.notes.map((n: any) => [n.body, b.questions.find((q: any) => q.index === n.question)?.text ?? null]));
+  const same = { '[on P]': '[P]', '[on A]': '[A]', '[on B]': '[B]', '[on none]': null };
+  // Taking [A] off would leave its note counted under [B].
+  const said = await w.refused(ANA, 'PUT', at, { secondary_questions: ['[B]'], title: '[y]', expected_revision: 1 }, 409, 'question_has_notes');
+  assert.match(said.message, /\[A\]/);
+  await w.refused(ANA, 'PUT', at, { secondary_questions: ['[B]', '[C]'], expected_revision: 1 }, 409, 'question_has_notes');
+  await w.refused(ANA, 'PUT', at, { primary_question: null, expected_revision: 1 }, 409, 'question_has_notes');
+  let b = (await w.ok(ANA, 'GET', at)).brief;
+  assert.deepEqual([b.title, b.revision, under(b)], ['[x]', 1, same], 'a refused save changes nothing');
+  // In another order, each note follows its question.
+  b = await put({ primary_question: '[B]', secondary_questions: ['[P]', '[A]'] });
+  assert.deepEqual([under(b), b.notes_per_question.map((q: any) => q.count)], [same, [1, 1, 1]]);
+  // Reworded in place, a question keeps its notes.
+  b = await put({ secondary_questions: ['[P, reworded]', '[A]'] });
+  assert.deepEqual(under(b), { ...same, '[on P]': '[P, reworded]' });
+  // A question with no notes comes off, and the one after it keeps its own.
+  b = await put({ secondary_questions: ['[P, reworded]', '[A]'], title: '[z]' });
+  await w.ok(ANA, 'DELETE', `/notes/${onA.uid}`);
+  b = await put({ primary_question: '[P, reworded]', secondary_questions: ['[A]', '[B]'] });
+  b = await put({ secondary_questions: ['[B]'] });
+  assert.deepEqual([under(b), b.notes_per_question.map((q: any) => q.count)], [{ '[on P]': '[P, reworded]', '[on B]': '[B]', '[on none]': null }, [1, 1]]);
+  // The primary question is its own field, so it can be reworded while another comes off.
+  b = await put({ secondary_questions: ['[B]', '[C]'] });
+  b = await put({ primary_question: '[P, again]', secondary_questions: ['[B]'] });
+  assert.deepEqual(under(b), { '[on P]': '[P, again]', '[on B]': '[B]', '[on none]': null });
+  // A save on an old revision moves no note.
+  await w.refused(ANA, 'PUT', at, { primary_question: '[B]', secondary_questions: ['[P, again]'], expected_revision: 1 }, 409, 'brief_changed');
+  assert.equal(under((await w.ok(ANA, 'GET', at)).brief)['[on B]'], '[B]');
+});
+
+test('a save overtaken between its read and its write moves no note, and a note written in between is never put under another question', async () => {
+  const w = world();
+  const { brief } = await w.ok(ANA, 'POST', '/briefs', { title: '[x]', primary_question: '[P]', secondary_questions: ['[A]', '[B]'] });
+  await note(w, brief.uid, { kind: 'observation', body: '[on B]', question: 2 });
+  const between = (sql: string) => { const db = w.env.DB; w.env.DB = { ...db, prepare: db.prepare.bind(db), batch: (s: any) => { w.env.DB = db; w.db.exec(sql); return db.batch(s); } }; };
+  const at = () => Object.fromEntries((w.db.prepare('SELECT body, question FROM event_notes').all() as any[]).map((n) => [n.body, n.question]));
+  between('UPDATE event_briefs SET revision = 2');
+  await w.refused(ANA, 'PUT', `/briefs/${brief.uid}`, { secondary_questions: ['[B]'], expected_revision: 1 }, 409, 'brief_changed');
+  assert.deepEqual(at(), { '[on B]': 2 });
+  between(`INSERT INTO event_notes (uid, brief_id, user_id, kind, body, question, happened_at, timezone) SELECT 'late', id, user_id, 'observation', '[on A]', 1, '2026-10-08 09:00:00', 'UTC' FROM event_briefs`);
+  await w.ok(ANA, 'PUT', `/briefs/${brief.uid}`, { secondary_questions: ['[B]'], expected_revision: 2 });
+  assert.deepEqual(at(), { '[on B]': 1, '[on A]': null });
+});
+
+test('two questions in the same words are two questions: neither takes the other’s notes', async () => {
+  const w = world();
+  const { brief } = await w.ok(ANA, 'POST', '/briefs', { title: '[x]', primary_question: '[P]', secondary_questions: ['[A]', '[same]'] });
+  await note(w, brief.uid, { kind: 'observation', body: '[on A]', question: 1 });
+  await note(w, brief.uid, { kind: 'observation', body: '[on same]', question: 2 });
+  // [A] is reworded into the words the next one already has.
+  const b = (await w.ok(ANA, 'PUT', `/briefs/${brief.uid}`, { secondary_questions: ['[same]', '[same]'], expected_revision: 1 })).brief;
+  assert.deepEqual(b.notes.map((n: any) => [n.body, n.question]), [['[on A]', 1], ['[on same]', 2]]);
+});
+
+test('with one question taken off and the other reworded, which one is left is not guessed; another brief’s notes never move', async () => {
+  const w = world();
+  const three = { primary_question: '[P]', secondary_questions: ['[A]', '[B]'] };
+  const { brief } = await w.ok(ANA, 'POST', '/briefs', { title: '[x]', ...three });
+  const other = (await w.ok(ANA, 'POST', '/briefs', { title: '[other]', ...three })).brief;
+  const n = await note(w, brief.uid, { kind: 'observation', body: '[on A]', question: 1 });
+  await note(w, other.uid, { kind: 'observation', body: '[on the other’s B]', question: 2 });
+  await w.refused(ANA, 'PUT', `/briefs/${brief.uid}`, { secondary_questions: ['[B, reworded]'], expected_revision: 1 }, 409, 'question_has_notes');
+  await w.ok(ANA, 'DELETE', `/notes/${n.uid}`);
+  await w.ok(ANA, 'PUT', `/briefs/${brief.uid}`, { secondary_questions: ['[B]'], expected_revision: 1 });
+  assert.deepEqual((await w.ok(ANA, 'GET', `/briefs/${other.uid}`)).brief.notes.map((x: any) => x.question), [2]);
+});
+
+test('with every follow-up missed there was no meeting; the reason says so only then', async () => {
+  const w = world();
+  const { uid } = await decided(w);
+  const one = (await w.ok(ANA, 'POST', `/briefs/${uid}/followups`, { organisation: 'X', purpose: 'p', permitted_use: 'u', ...DUE })).followup;
+  const reason = async () => (await w.ok(ANA, 'GET', `/briefs/${uid}/review`)).review.commercial.reason;
+  assert.equal(await reason(), 'result_not_recorded');
+  await w.ok(ANA, 'POST', `/followups/${one.uid}/close`, { status: 'missed' });
+  assert.equal(await reason(), 'no_eligible_meetings');
+});
+
+test('a day that does not exist is refused as a field, wherever a date is typed, and never moved to another day', async () => {
+  const w = world();
+  for (const date_read_on of ['2026-13-01', '2026-02-30', '2026-00-10']) await w.refused(ANA, 'POST', '/briefs', { title: 'x', date_read_on }, 400, 'invalid_field');
+  for (const starts_at of ['2026-02-30T09:00:00Z', '2026-02-29T09:00:00+01:00', '2026-04-31T09:00:00Z', '2026-13-01T09:00:00Z']) await w.refused(ANA, 'POST', '/briefs', { title: 'x', starts_at, timezone: 'UTC' }, 400, 'invalid_field');
+  const { uid } = await decided(w);
+  await w.refused(ANA, 'POST', `/briefs/${uid}/notes`, { kind: 'observation', body: 'x', happened_at: '2026-02-30T09:00:00Z', timezone: 'UTC' }, 400, 'invalid_field');
+  await w.refused(ANA, 'POST', `/briefs/${uid}/followups`, { organisation: 'X', purpose: 'p', permitted_use: 'u', due_at: '2027-02-30T09:00:00Z', timezone: 'UTC' }, 400, 'invalid_field');
+  // The day is the one written, not the one it is in UTC; a leap day exists.
+  const b = (await w.ok(ANA, 'POST', '/briefs', { title: 'x', starts_at: '2028-02-29T00:30:00+02:00', timezone: 'Europe/Helsinki' })).brief;
+  assert.equal(b.date.starts_at, '2028-02-28 22:30:00');
 });

@@ -94,8 +94,32 @@ test('the queue: one row per organisation; a scan with no permission is blocked'
 test('a rate nobody could measure is not 0', () => {
   assert.deepEqual(m.commercialOf({ rate: 0, confirmed: 0, eligible: 2 }), { count: '0 of 2', reason: null });
   assert.equal(m.commercialOf({ rate: null, reason: 'no_followups' }).count, null);
+  const waits = m.commercialOf({ rate: null, reason: 'result_not_recorded' });
+  assert.equal(waits.count, null); assert.match(waits.reason, /no result recorded yet/); assert.doesNotMatch(waits.reason, /none was held/);
+  assert.match(m.commercialOf({ rate: null, reason: 'no_eligible_meetings' }).reason, /none was held/);
   assert.match(m.reviewClosed({ state: 'not_yet', opens_on: '2027-02-11' }), /11 Feb 2027/);
   assert.equal(m.reviewClosed({ state: 'open' }), null);
+});
+
+test('a brief changed elsewhere: what was typed here stays, the rest is the saved one, and what both changed is named', () => {
+  const was = m.formOf(brief(), 'UTC');
+  const saved = m.formOf(brief({ place: 'Porto', alternative: 'Two calls', currency: 'USD', access: { confidence: 'high', reason: null } }), 'UTC');
+  const typed = { ...was, primary: 'Mine?', access: 'low' };
+  const { form, both } = m.rebaseForm(typed, was, saved);
+  assert.deepEqual([form.primary, form.place, form.alternative, form.currency, form.access], ['Mine?', 'Porto', 'Two calls', 'USD', 'low']);
+  assert.deepEqual(both, ['the access']);
+  assert.deepEqual(Object.keys(form).sort(), Object.keys(saved).sort(), 'every field is in it');
+  // A cost is read with its currency and a time with its zone, so neither is mixed with the saved one.
+  const cost = m.rebaseForm({ ...was, options: { ...was.options, remote: { ...was.options.remote, money: '5' } } }, was, saved);
+  assert.deepEqual([cost.form.currency, cost.form.options.remote.money, cost.both], ['EUR', '5', ['the costs']]);
+  const moved = m.formOf(brief({ date: { ...brief().date, timezone: 'Asia/Tokyo' } }), 'UTC');
+  const time = m.rebaseForm({ ...was, starts: '2027-01-12T08:00' }, was, moved);
+  assert.deepEqual([time.form.timezone, time.form.starts, time.both], ['Europe/Lisbon', '2027-01-12T08:00', ['the date']]);
+  // Once it is decided only a typed date can still be saved, so nothing else typed is left to block it.
+  const late = m.rebaseForm({ ...typed, starts: '2027-01-13T09:00' }, was, saved, true);
+  assert.deepEqual([late.form.primary, late.form.access, late.form.starts, late.both], [saved.primary, 'high', '2027-01-13T09:00', []]);
+  assert.equal(m.againWords(false, ['the date', 'the costs']), 'Read again. What you typed is kept, and the rest is the saved brief. The date and the costs changed in both places: yours is on screen and replaces the saved one when you save.');
+  assert.deepEqual(m.rebaseForm(saved, was, saved).both, [], 'the same change twice is no clash');
 });
 
 // ───────────────────────────────────────────────────────────── the screens
@@ -159,6 +183,60 @@ test('EVD-02: a refusal stays on the sheet, and says when only the decision fail
   } finally { await ui.unmount(); }
 });
 
+const stale = () => Object.assign(new Error('This brief was changed since you opened it. Nothing was saved. Read it again.'), { status: 409, code: 'brief_changed' });
+test('EVD-02: a brief changed elsewhere can be read again from the refusal, and what was typed is kept', async () => {
+  let reads = 0, refusing = true;
+  const s = stub({ brief: () => { reads += 1; return { brief: reads === 1 ? brief() : brief({ revision: 7, place: 'Porto' }) }; }, update: () => (refusing ? stale() : { brief: brief({ revision: 8 }) }) });
+  const ui = await show(h(EventBriefSheet, { target: { uid: 'b1' }, api: s.api, onClose() {}, onSaved() {} }));
+  try {
+    await ui.press('event-choice-remote'); await ui.type('event-sheet-primary', 'Mine?'); await ui.press('event-sheet-save');
+    assert.match(textOf(ui.all('event-sheet-refusal')[0]), /Read it again\./);
+    assert.equal(reads, 1);
+    await ui.press('event-sheet-reread');
+    assert.equal(reads, 2);
+    assert.equal(ui.all('event-sheet-refusal').length, 0); assert.equal(ui.all('event-sheet-reread').length, 0);
+    const said = ui.all('event-sheet-again')[0];
+    assert.match(textOf(said), /Read again\. What you typed is kept/); assert.equal(propsOf(said).role, 'status'); assert.ok(document.activeElement === said, 'focus is not lost with the button');
+    assert.equal(propsOf(ui.all('event-sheet-primary')[0]).value, 'Mine?');
+    assert.equal(propsOf(ui.all('event-choice-remote')[0]).checked, true);
+    refusing = false;
+    await ui.press('event-sheet-save');
+    const [, , body] = s.of('update').at(-1);
+    assert.deepEqual([body.expected_revision, body.primary_question, body.place], [7, 'Mine?', 'Porto']);
+    assert.equal(ui.all('event-sheet-again').length, 0, 'a save ends the notice');
+  } finally { await ui.unmount(); }
+});
+
+test('EVD-02: only a brief changed elsewhere offers to read it again; a decided one offers it for its date', async () => {
+  const s = stub({ brief: { brief: brief() }, update: () => new Error('The connection was lost.') });
+  const ui = await show(h(EventBriefSheet, { target: { uid: 'b1' }, api: s.api, onClose() {}, onSaved() {} }));
+  try { await ui.press('event-sheet-save'); assert.equal(ui.all('event-sheet-refusal').length, 1); assert.equal(ui.all('event-sheet-reread').length, 0); } finally { await ui.unmount(); }
+  let reads = 0;
+  const d = stub({ brief: () => { reads += 1; return { brief: { ...declined, revision: 3 + reads } }; }, update: stale });
+  const done = await show(h(EventBriefSheet, { target: { uid: 'b3' }, api: d.api, onClose() {}, onSaved() {} }));
+  try {
+    await done.press('event-sheet-save-date'); await done.press('event-sheet-reread');
+    assert.equal(reads, 2); assert.match(textOf(done.all('event-sheet-again')[0]), /What you typed is kept/, 'it was decided before, so that is not news');
+  } finally { await done.unmount(); }
+});
+
+test('EVD-02: read again, a brief decided elsewhere says so; a decision overtaken by a change says it was read again', async () => {
+  let reads = 0;
+  const s = stub({ brief: () => { reads += 1; return { brief: reads === 1 ? brief() : { ...declined, uid: 'b1', revision: 9 } }; }, update: stale });
+  const ui = await show(h(EventBriefSheet, { target: { uid: 'b1' }, api: s.api, onClose() {}, onSaved() {} }));
+  try {
+    await ui.type('event-sheet-primary', 'Mine?'); await ui.press('event-sheet-save'); await ui.press('event-sheet-reread');
+    assert.match(textOf(ui.all('event-sheet-again')[0]), /decision was recorded elsewhere, so only the date can change/);
+  } finally { await ui.unmount(); }
+  const o = stub({ brief: { brief: brief() }, decide: stale });
+  const over = await show(h(EventBriefSheet, { target: { uid: 'b1' }, api: o.api, onClose() {}, onSaved() {} }));
+  try {
+    await over.press('event-choice-host'); await over.press('event-sheet-decide');
+    assert.match(textOf(over.all('event-sheet-refusal')[0]), /Your draft was saved\. The decision was not: the brief was then changed elsewhere\. The newest version is on screen/);
+    assert.equal(over.all('event-sheet-reread').length, 0);
+  } finally { await over.unmount(); }
+});
+
 test('EVD-02: a new brief for a StudioOS event names the event and sends no date; a decided one has no fields', async () => {
   const s = stub(), saved = [];
   const ui = await show(h(EventBriefSheet, { target: { uid: null, eventId: 7 }, event: { id: 7, title: 'Example workshop' }, api: s.api, onClose() {}, onSaved: (...a) => saved.push(a) }));
@@ -206,6 +284,35 @@ test('EVD-13: a note is private unless Share is on, and a next step needs how an
   } finally { await ui.unmount(); }
 });
 
+test('ventures that could not be read are said, with a Retry, wherever sharing would be; a note is never shared in name only', async () => {
+  let retried = 0;
+  const failed = { status: 'error', data: null, reload: () => { retried += 1; } };
+  const s = stub(), el = (view, more) => after(view, s, { ventures: [], venturesRead: failed, ...more });
+  const ui = await show(el('notes'));
+  try {
+    assert.match(textOf(ui.all('event-ventures-unread')[0]), /Your ventures could not be read/);
+    await ui.press(ui.button('Retry')); assert.equal(retried, 1);
+    await ui.press('event-add-note');
+    assert.equal(ui.all('event-ventures-unread').length, 2, 'in the note’s own dialog too');
+    // They are read while the dialog is open: ticking Share then shares.
+    await ui.render(h(Routes, { location: '/my/events' }, h(Route, { path: '*', element: el('notes', { ventures: [{ id: 5, name: 'Example Labs' }], venturesRead: { status: 'ready', reload() {} } }) })));
+    assert.equal(ui.all('event-ventures-unread').length, 0);
+    await ui.type('event-note-body', 'Seen'); await ui.type('event-note-share', true); await ui.press('event-note-dialog-save');
+    assert.deepEqual(s.of('shareNote')[0].slice(1), ['n9', 5]);
+  } finally { await ui.unmount(); }
+  const queue = await show(el('followups'));
+  try {
+    assert.equal(queue.all('event-ventures-unread').length, 1); assert.ok(!queue.text().includes('Example Cofounder'));
+    await queue.render(h(Routes, { location: '/my/events' }, h(Route, { path: '*', element: el('followups', { ventures: [{ id: 5, name: 'Example Labs' }], venturesRead: { status: 'ready', reload() {} } }) })));
+    await queue.settle();
+    assert.ok(queue.text().includes('Example Cofounder'), 'the team can own one once it is read');
+  } finally { await queue.unmount(); }
+  const none = await show(after('notes', s, { ventures: [], venturesRead: { status: 'ready', reload() {} } }));
+  try { await none.press('event-add-note'); assert.equal(none.all('event-ventures-unread').length, 0, 'having no venture is not a failed read'); } finally { await none.unmount(); }
+  const past = await show(h(PastBriefs, { read: { status: 'ready', data: { briefs: [] } }, api: s.api, ventures: [], venturesRead: failed, now: NOW, onDone() {} }));
+  try { assert.equal(past.all('event-ventures-unread').length, 1); assert.equal(past.all('event-shared').length, 0); } finally { await past.unmount(); }
+});
+
 test('EVD-14: a badge keeps the organisation and the time, and nothing about the person', async () => {
   const s = stub(), ui = await show(after('notes', s));
   try {
@@ -242,6 +349,8 @@ test('EVD-05: outcomes and answers apart; nothing called accepted; no eligible m
   } finally { await a.unmount(); }
   const b = await show(after('review', stub({ review: open({ eligible: 0, confirmed: 0, rate: null, reason: 'no_followups' }) })));
   try { assert.match(textOf(b.all('event-review-commercial')[0]), /Rate unmeasured.*no follow-up was recorded/); assert.doesNotMatch(textOf(b.all('event-review-commercial')[0]), /0 of 0|0%/); } finally { await b.unmount(); }
+  const w = await show(after('review', stub({ review: open({ eligible: 0, confirmed: 0, rate: null, reason: 'result_not_recorded', meetings: [{ uid: 'f1', organisation: 'Operator X', status: 'open', outcome: null, eligible: false }] }) })));
+  try { assert.match(textOf(w.all('event-review-commercial')[0]), /Rate unmeasured.*no result recorded yet/); assert.doesNotMatch(w.text(), /none was held/); } finally { await w.unmount(); }
   const c = await show(after('review', stub({ review: { review: { state: 'not_yet', opens_on: '2027-02-11' } } })));
   try { assert.match(c.text(), /opens on 11 Feb 2027/); assert.equal(c.all('event-review').length, 0); } finally { await c.unmount(); }
 });

@@ -119,6 +119,29 @@ export function formOf(b, zone) {
       money: o.money_minor == null ? '' : (b?.currency ? toMajorString(o.money_minor, b.currency) : String(o.money_minor)) ?? '', days: o.days == null ? '' : String(o.days), resolves: o.resolves ?? '', access: o.access ?? '', note: o.note ?? '' }]; })),
   };
 }
+// What is kept or taken whole: a cost is read with its currency, and a time with its zone and its source.
+const TOGETHER = [
+  ['the event', ['title', 'place']], ['the questions', ['primary', 'secondary']], ['the access', ['access', 'access_reason']], ['the rights', ['rights', 'rights_source']], ['the alternative', ['alternative']],
+  ['the date', ['source', 'url', 'read_on', 'starts', 'ends', 'timezone', 'announced_for', 'cancelled']], ['the costs', ['currency', 'options']],
+];
+/**
+ * The brief was saved elsewhere while it was open here: what was typed since `was` stays, the rest is `saved`, and `both`
+ * names what each changed. Once it is `decided` only the date can still be saved, so only a typed date stays.
+ */
+export function rebaseForm(typed, was, saved, decided = false) {
+  const form = {}, both = [];
+  for (const [name, keys] of TOGETHER) {
+    const [t, w, s] = [typed, was, saved].map((f) => JSON.stringify(keys.map((k) => f[k])));
+    const mine = t !== w && !(decided && name !== 'the date');
+    for (const k of keys) form[k] = (mine ? typed : saved)[k];
+    if (mine && s !== w && t !== s) both.push(name);
+  }
+  return { form, both };
+}
+/** What reading it again did, before anything more is saved. `justDecided`: it was still open here. */
+export function againWords(justDecided, both) {
+  return `Read again. ${justDecided ? 'The decision was recorded elsewhere, so only the date can change.' : 'What you typed is kept, and the rest is the saved brief.'}${both.length ? ` ${both.join(' and ').replace(/^t/, 'T')} changed in both places: yours is on screen and replaces the saved one when you save.` : ''}`;
+}
 const orNull = (s) => (String(s ?? '').trim() || null);
 /** The body a save sends, or `{ error }` in words. A linked event's date is the event's, so it is never sent. */
 export function bodyOf(f, linked) {
@@ -204,7 +227,7 @@ export function permittedFor(brief, key) {
   const n = [...(brief?.notes ?? [])].reverse().find((x) => x.org_key === key && x.permission);
   return n ? `${n.permission.how}, for ${n.permission.for}` : '';
 }
-export const RATE_REASON = { no_eligible_meetings: 'No eligible meetings: none was held.', no_followups: 'No eligible meetings: no follow-up was recorded.' };
+export const RATE_REASON = { no_eligible_meetings: 'No eligible meetings: none was held.', result_not_recorded: 'No eligible meetings yet: a follow-up has no result recorded yet.', no_followups: 'No eligible meetings: no follow-up was recorded.' };
 /** Confirmed of eligible, or null with its reason. A missed meeting is not eligible. */
 export function commercialOf(x) {
   if (!x || x.rate == null) return { count: null, reason: RATE_REASON[x?.reason] ?? 'No eligible meetings.' };

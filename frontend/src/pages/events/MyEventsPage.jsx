@@ -4,7 +4,7 @@
 // D1037 (#2878): on a phone, MEV18 (MyEventsPhone.jsx) in place of D700's A7m.
 // D1035 (#2876): the ticket and hosted-event drawers open over their tab at
 // /my/events/ticket/[id] and /my/events/hosting/[id] (MyEventsDrawers.jsx).
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { Plus } from 'lucide-react';
 import { eventsApi } from '../../lib/eventsApi';
@@ -193,10 +193,14 @@ export default function MyEventsPage() {
   // D10645 part 3: a brief is a sheet over Upcoming; its notes, follow-ups and review sit under the event in Past.
   const at = briefAt(location.pathname, location.search);
   const say = (line) => { if (line) showToast({ kind: 'ok', msg: line }); };
+  // A new brief gets its own address on its first save. The sheet stays the same one, so what it was saying (a decision that
+  // was not recorded) and the choice made are not lost with the address.
+  const started = useRef(null);
+  const sheetKey = !at ? '' : at.uid ? (started.current?.uid === at.uid ? started.current.key : at.uid) : `new-${at.eventId ?? ''}`;
   const briefEl = at && !at.view ? (
-    <React.Suspense fallback={null}><EventBriefSheet key={at.uid ?? `new-${at.eventId ?? ''}`} target={at} event={attending.find((t) => t.id === at.eventId) ?? null} api={eventDecisionsApi} phone={phone}
+    <React.Suspense fallback={null}><EventBriefSheet key={sheetKey} target={at} event={attending.find((t) => t.id === at.eventId) ?? null} api={eventDecisionsApi} phone={phone}
       onClose={() => navigate(tabHref({ path: '' }))}
-      onSaved={(b, line, stay) => { briefs.reload(); say(line); if (!stay) navigate(b.decision?.choice === 'decline' ? tabHref({ path: '' }) : viewHref(b.uid)); else if (!at.uid) navigate(`/my/events?brief=${encodeURIComponent(b.uid)}`, { replace: true }); }} /></React.Suspense>
+      onSaved={(b, line, stay) => { briefs.reload(); say(line); if (!stay) navigate(b.decision?.choice === 'decline' ? tabHref({ path: '' }) : viewHref(b.uid)); else if (!at.uid) { started.current = { uid: b.uid, key: sheetKey }; navigate(`/my/events?brief=${encodeURIComponent(b.uid)}`, { replace: true }); } }} /></React.Suspense>
   ) : null;
   const drawers = <>{drawerEl}{briefEl}</>;
 
@@ -241,7 +245,7 @@ export default function MyEventsPage() {
   );
   const decide = <DecideCard read={briefs} tickets={loadError ? [] : splitTickets(attending, now).upcoming} now={now} />;
   const body = at?.view ? (
-      <React.Suspense fallback={<Reading />}><EventAfter key={at.uid} uid={at.uid} view={at.view} api={eventDecisionsApi} members={teamsApi.listProjectMembers} ventures={ventures} briefs={briefs.data?.briefs ?? []} me={user} phone={phone} now={now} onDone={() => briefs.reload()} /></React.Suspense>
+      <React.Suspense fallback={<Reading />}><EventAfter key={at.uid} uid={at.uid} view={at.view} api={eventDecisionsApi} members={teamsApi.listProjectMembers} ventures={ventures} venturesRead={ventureRead} briefs={briefs.data?.briefs ?? []} me={user} phone={phone} now={now} onDone={() => briefs.reload()} /></React.Suspense>
     ) : tab === 'discover' ? (
       <DiscoverTabFull api={api} held={held} invitations={invites} suggested={tips} suggestionsRead={suggested} now={now}
         recommended={(fallback) => <RecommendedRow read={recommended} act={RECOMMEND_ACT} explorer={explorer} layout="grid" fallback={fallback} />}
@@ -256,7 +260,7 @@ export default function MyEventsPage() {
       <HostingTab hosting={hosting} now={now} admin={String(user?.role || '').toLowerCase() === 'admin'} onDone={(line) => { load(); showToast({ kind: 'ok', msg: line }); }}
         onCopy={(path) => copyLink(path, showToast)} onCancel={(e) => navigate(hostedPath(e.id))} onCheckIn={phone ? setChecking : null} />
     ) : tab === 'past' ? (
-      <><PastBriefs read={briefs} api={eventDecisionsApi} ventures={ventures} now={now} onDone={say} /><PastTabFull past={past} hosting={explorer ? [] : hosting} now={now} onOlder={readOlder} older={older} onRetry={load} /></>
+      <><PastBriefs read={briefs} api={eventDecisionsApi} ventures={ventures} venturesRead={ventureRead} now={now} onDone={say} /><PastTabFull past={past} hosting={explorer ? [] : hosting} now={now} onOlder={readOlder} older={older} onRetry={load} /></>
     ) : phone ? (
       <div className="flex flex-col gap-3">{decide}<PhoneUpcoming attending={attending} hosting={explorer ? [] : hosting} invitations={invites} explorer={explorer} now={now} api={api}
         recommended={recommended} recommendAct={RECOMMEND_ACT}

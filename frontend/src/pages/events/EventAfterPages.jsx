@@ -7,7 +7,7 @@ import { Unreadable, actionGhost, actionPrimary } from '../../ui';
 import { CARD, viewerZone } from './MyEventsCard';
 import { eventLocalInput } from './eventTimeModel';
 import { EndDialog } from './EventBriefCard';
-import { EYEBROW, FIELD, INK, KindTag, LINK, Labelled, MUTED, NotRecorded, OnlyYou, SaveDialog, StateChip, useOwn } from './EventBriefParts';
+import { EYEBROW, FIELD, INK, KindTag, LINK, Labelled, MUTED, NotRecorded, OnlyYou, SaveDialog, StateChip, VenturesUnread, useOwn } from './EventBriefParts';
 import {
   FOLLOW_STATUS, KINDS, QUESTION_NAMES, briefHref, choiceLabel, clockWords, commercialOf, dayWords, daysWords, decisionChip, groupsOf, instantIn, kindOf, moneyWords, noteLine, permittedFor, queueOf, reviewClosed, viewHref, whenWords,
 } from './eventBriefModel';
@@ -15,9 +15,11 @@ import {
 const zoneOf = (brief) => brief?.date?.timezone || viewerZone() || 'UTC';
 const count = (n) => `${n} ${n === 1 ? 'note' : 'notes'}`;
 
-function NoteDialog({ brief, start = 'observation', organisation = '', ventures, api, now, onClose, onDone }) {
+function NoteDialog({ brief, start = 'observation', organisation = '', ventures, venturesRead, api, now, onClose, onDone }) {
   const zone = zoneOf(brief);
-  const [f, set] = useState({ kind: start, body: '', organisation, question: '', at: eventLocalInput(new Date(now).toISOString(), zone), how: '', for: '', share: false, venture: String(ventures[0]?.id ?? '') });
+  const [f, set] = useState({ kind: start, body: '', organisation, question: '', at: eventLocalInput(new Date(now).toISOString(), zone), how: '', for: '', share: false, venture: '' });
+  // Read when it is used: the ventures can arrive while this is open.
+  const venture = f.venture || String(ventures[0]?.id ?? '');
   const put = (k) => (e) => set((x) => ({ ...x, [k]: e.target.value }));
   const kind = kindOf(f.kind), needsOrg = f.kind !== 'observation';
   const hold = !f.body.trim() ? 'Write the note first.' : needsOrg && !f.organisation.trim() ? 'Name the organisation.' : f.kind === 'next_step' && (!f.how.trim() || !f.for.trim()) ? 'Say how they agreed and what for.' : null;
@@ -28,8 +30,8 @@ function NoteDialog({ brief, start = 'observation', organisation = '', ventures,
       kind: f.kind, body: f.body.trim(), happened_at: at, timezone: zone, ...(f.organisation.trim() ? { organisation: f.organisation.trim() } : {}), ...(f.question === '' ? {} : { question: Number(f.question) }),
       ...(f.kind === 'next_step' ? { permitted_how: f.how.trim(), permitted_for: f.for.trim() } : {}),
     });
-    if (f.share && f.venture) {
-      try { await api.shareNote(note.uid, Number(f.venture)); } catch (e) { onDone(`Note saved, private to you. It was not shared: ${e?.message || 'the share could not be saved.'}`); return; }
+    if (f.share && venture) {
+      try { await api.shareNote(note.uid, Number(venture)); } catch (e) { onDone(`Note saved, private to you. It was not shared: ${e?.message || 'the share could not be saved.'}`); return; }
       onDone('Note saved and shared with your team.'); return;
     }
     onDone('Note saved. Private to you.');
@@ -57,9 +59,9 @@ function NoteDialog({ brief, start = 'observation', organisation = '', ventures,
         <div className="flex flex-col gap-1.5">
           <label className={`flex items-center gap-2 text-[13px] font-bold ${INK}`}><input type="checkbox" checked={f.share} onChange={(e) => set((x) => ({ ...x, share: e.target.checked }))} data-testid="event-note-share" />Share with your team</label>
           <span className={`text-[12.5px] ${MUTED}`}>{f.share ? 'On. You can take it back at any time.' : 'Off. The note stays yours until you turn this on.'}</span>
-          {f.share && ventures.length > 1 ? <select aria-label="Venture" value={f.venture} onChange={put('venture')} className={FIELD}>{ventures.map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}</select> : null}
+          {f.share && ventures.length > 1 ? <select aria-label="Venture" value={venture} onChange={put('venture')} className={FIELD}>{ventures.map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}</select> : null}
         </div>
-      ) : null}
+      ) : <VenturesUnread read={venturesRead} />}
     </SaveDialog>
   );
 }
@@ -153,11 +155,12 @@ function FollowForm({ brief, ventures, me, api, members, onDone }) {
   const free = queueOf(brief).filter((r) => !r.follow);
   const first = free[0];
   const zone = zoneOf(brief);
-  const [f, set] = useState({ org: first?.name ?? '', owner: '', venture: String(ventures[0]?.id ?? ''), purpose: '', use: first ? permittedFor(brief, first.key) : '', due: '' });
+  const [f, set] = useState({ org: first?.name ?? '', owner: '', venture: '', purpose: '', use: first ? permittedFor(brief, first.key) : '', due: '' });
   const [busy, setBusy] = useState(false);
   const [refusal, setRefusal] = useState('');
   const put = (k) => (e) => set((x) => ({ ...x, [k]: e.target.value }));
-  const team = useOwn(() => (f.venture ? members(Number(f.venture)) : { members: [] }), f.venture);
+  const venture = f.venture || String(ventures[0]?.id ?? '');
+  const team = useOwn(() => (venture ? members(Number(venture)) : { members: [] }), venture);
   const others = (team.data?.members ?? []).filter((m) => Number(m.user_id) !== Number(me?.id) && m.role !== 'advisor');
   const hold = !f.org.trim() ? 'Name the organisation first.' : !f.purpose.trim() || !f.use.trim() ? BLOCKED : !f.due ? 'Say when it is due.' : null;
   const save = async (e) => {
@@ -167,7 +170,7 @@ function FollowForm({ brief, ventures, me, api, members, onDone }) {
     if (!due) { setRefusal(`That time does not exist in ${zone}.`); return; }
     setBusy(true); setRefusal('');
     try {
-      await api.addFollowup(brief.uid, { organisation: f.org.trim(), purpose: f.purpose.trim(), permitted_use: f.use.trim(), due_at: due, timezone: zone, ...(f.owner ? { owner_user_id: Number(f.owner), project_id: Number(f.venture) } : {}) });
+      await api.addFollowup(brief.uid, { organisation: f.org.trim(), purpose: f.purpose.trim(), permitted_use: f.use.trim(), due_at: due, timezone: zone, ...(f.owner ? { owner_user_id: Number(f.owner), project_id: Number(venture) } : {}) });
       onDone(`Follow-up saved for ${f.org.trim()}. Nothing is sent to them.`);
     } catch (err) { setRefusal(err?.message || 'The follow-up could not be saved. Nothing changed.'); setBusy(false); }
   };
@@ -175,7 +178,7 @@ function FollowForm({ brief, ventures, me, api, members, onDone }) {
     <form className={`${CARD} flex flex-col gap-3 p-4`} onSubmit={save} data-testid="event-follow-form">
       <h3 className={`m-0 text-[14.5px] font-extrabold ${INK}`}>{f.org ? `Follow-up for ${f.org}` : 'New follow-up'}</h3>
       <Labelled label="Organisation">{(id) => <><input id={id} list={`${id}-l`} maxLength={200} value={f.org} onChange={(e) => { const org = e.target.value, row = free.find((r) => r.name === org); set((x) => ({ ...x, org, use: x.use || (row ? permittedFor(brief, row.key) : '') })); }} className={FIELD} data-testid="event-follow-org" /><datalist id={`${id}-l`}>{free.map((r) => <option key={r.key} value={r.name} />)}</datalist></>}</Labelled>
-      {ventures.length > 1 ? <Labelled label="Venture" hint="Whose team can own it">{(id) => <select id={id} value={f.venture} onChange={(e) => set((x) => ({ ...x, venture: e.target.value, owner: '' }))} className={FIELD}>{ventures.map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}</select>}</Labelled> : null}
+      {ventures.length > 1 ? <Labelled label="Venture" hint="Whose team can own it">{(id) => <select id={id} value={venture} onChange={(e) => set((x) => ({ ...x, venture: e.target.value, owner: '' }))} className={FIELD}>{ventures.map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}</select>}</Labelled> : null}
       <Labelled label="Owner">{(id) => <select id={id} value={f.owner} onChange={put('owner')} className={FIELD}><option value="">You</option>{others.map((m) => <option key={m.user_id} value={m.user_id}>{m.name || 'Name not recorded'}</option>)}</select>}</Labelled>
       {team.status === 'error' ? <p className={`m-0 text-[12.5px] ${MUTED}`}>Your team could not be read, so only you can be the owner now.</p> : null}
       <Labelled label="Purpose">{(id) => <textarea id={id} rows={2} maxLength={300} placeholder="What is this follow-up for?" value={f.purpose} onChange={put('purpose')} className={FIELD} data-testid="event-follow-purpose" />}</Labelled>
@@ -266,7 +269,7 @@ function Review({ read, brief, others }) {
 }
 
 const HEADS = { notes: 'Field notes', followups: 'Follow-ups', review: '30-day review' };
-export default function EventAfter({ uid, view, api, members, ventures = [], briefs = [], me = null, phone = false, now = Date.now(), onDone }) {
+export default function EventAfter({ uid, view, api, members, ventures = [], venturesRead = null, briefs = [], me = null, phone = false, now = Date.now(), onDone }) {
   const read = useOwn(() => api.brief(uid), uid);
   const review = useOwn(() => (view === 'review' ? api.review(uid) : { review: null }), `${uid}:${view}`);
   const [open, setOpen] = useState(null);
@@ -298,6 +301,7 @@ export default function EventAfter({ uid, view, api, members, ventures = [], bri
         </div>
       </div>
       <p role="status" className={said ? `m-0 rounded-[10px] border border-violet-200 bg-violet-50 px-3.5 py-2 text-[13px] dark:border-violet-800 dark:bg-violet-950/40 ${INK}` : 'sr-only'} data-testid="event-after-said">{said}</p>
+      {view !== 'review' && venturesRead?.status === 'error' ? <div className={`${CARD} p-4`}><VenturesUnread read={venturesRead} /></div> : null}
       {view === 'notes' && brief.questions?.[0]?.index === 0 ? <section className={`${CARD} p-3.5`}><span className={EYEBROW}>You came to answer</span><p className={`m-0 mt-1 text-[13.5px] ${INK}`}>{brief.questions[0].text}</p></section> : null}
       {view === 'notes' ? <Notes brief={brief} ventures={ventures} onOpen={(kind, more) => setOpen({ kind, ...more })} onAct={act} />
         : view === 'followups' ? <Followups brief={brief} ventures={ventures} me={me} api={api} members={members} phone={phone} onEnd={(f) => setOpen({ kind: 'end', follow: f })} onDone={done} />
@@ -308,7 +312,7 @@ export default function EventAfter({ uid, view, api, members, ventures = [], bri
           <button type="button" className={`${actionGhost} justify-center`} onClick={() => setOpen({ kind: 'badge' })}>Record a badge</button>
         </div>
       ) : null}
-      {open?.kind === 'note' ? <NoteDialog brief={brief} start={open.start} organisation={open.organisation} ventures={ventures} api={api} now={now} onClose={() => setOpen(null)} onDone={done} /> : null}
+      {open?.kind === 'note' ? <NoteDialog brief={brief} start={open.start} organisation={open.organisation} ventures={ventures} venturesRead={venturesRead} api={api} now={now} onClose={() => setOpen(null)} onDone={done} /> : null}
       {open?.kind === 'badge' ? <BadgeDialog brief={brief} api={api} now={now} onClose={() => setOpen(null)} onDone={done} /> : null}
       {open?.kind === 'share' ? <ShareDialog note={open.note} ventures={ventures} api={api} onClose={() => setOpen(null)} onDone={done} /> : null}
       {open?.kind === 'merge' ? <MergeDialog brief={brief} api={api} onClose={() => setOpen(null)} onDone={done} /> : null}

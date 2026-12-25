@@ -8,7 +8,7 @@ import { CURRENCY_CODES } from '../../lib/money';
 import { viewerZone } from './MyEventsCard';
 import { EYEBROW, FIELD, HELD, INK, LINK, Labelled, MUTED, NotRecorded, OnlyYou, StateChip, useOwn } from './EventBriefParts';
 import {
-  CHOICES, LEVELS, RESOLVES, bodyOf, choiceLabel, dateBodyOf, dateChip, daysWords, decisionChip, decisionHold, formOf, moneyWords, viewHref, whenWords,
+  CHOICES, LEVELS, RESOLVES, againWords, bodyOf, choiceLabel, dateBodyOf, dateChip, daysWords, decisionChip, decisionHold, formOf, moneyWords, rebaseForm, viewHref, whenWords,
 } from './eventBriefModel';
 
 const BOX = 'flex min-w-0 flex-col gap-2 rounded-[10px] border border-axal-hairline p-3.5 dark:border-gray-800';
@@ -159,43 +159,61 @@ export default function EventBriefSheet({ target, event = null, api, phone = fal
   const [choice, setChoice] = useState('');
   const [busy, setBusy] = useState('');
   const [refusal, setRefusal] = useState('');
+  // Saved elsewhere since it was opened: it can be read again, and what was typed since `was` is kept.
+  const [stale, setStale] = useState(false);
+  const [again, setAgain] = useState('');
+  const keep = useRef(false), was = useRef(null), said = useRef(null);
   const loaded = useRef('');
   const tag = read.status === 'ready' ? `${brief?.uid ?? 'new'}:${brief?.revision ?? 0}` : '';
   useEffect(() => {
     if (!tag || loaded.current === tag) return;
     loaded.current = tag;
-    set({ ...formOf(brief, viewerZone()), ...(brief ? {} : { title: event?.title ?? '' }) });
+    const saved = { ...formOf(brief, viewerZone()), ...(brief ? {} : { title: event?.title ?? '' }) };
+    if (keep.current) {
+      const { form, both } = rebaseForm(f, was.current.form, saved, !!brief?.decision);
+      set(form); setStale(false); setRefusal(''); setAgain(againWords(!!brief?.decision && !was.current.decided, both));
+    } else set(saved);
+    keep.current = false; was.current = { form: saved, decided: !!brief?.decision };
   }, [tag]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (again) said.current?.focus?.(); }, [again]); // the button that was pressed is gone
+  const readAgain = () => { keep.current = true; read.reload(); };
+  const begin = (what) => { setBusy(what); setRefusal(''); setStale(false); setAgain(''); };
+  const refuse = (e, words) => { setStale(e?.code === 'brief_changed'); setRefusal(e?.message || words); };
   const title = brief?.title || event?.title || f.title || 'an event elsewhere';
   const decided = !!brief?.decision, hold = decisionHold(f, choice);
   const write = async (then) => {
     const made = bodyOf(linked ? { ...f, title: f.title || title } : f, linked);
     if (made.error) { setRefusal(made.error); return; }
-    setBusy(then); setRefusal('');
+    begin(then);
     try {
       let saved = brief
         ? (await api.update(brief.uid, { ...made.body, expected_revision: brief.revision })).brief
         : (await api.create({ ...made.body, ...(target.eventId ? { event_id: target.eventId } : {}) })).brief;
       if (then === 'decide') {
         try { saved = (await api.decide(saved.uid, { choice, expected_revision: saved.revision })).brief; }
-        catch (e) { onSaved(saved, null, true); read.reload(); setRefusal(`Your draft was saved. The decision was not: ${e?.message || 'it could not be recorded.'}`); setBusy(''); return; }
+        catch (e) { onSaved(saved, null, true); read.reload(); setRefusal(`Your draft was saved. The decision was not: ${e?.code === 'brief_changed' ? 'the brief was then changed elsewhere. The newest version is on screen, so check it and record the decision again.' : e?.message || 'it could not be recorded.'}`); setBusy(''); return; }
         onSaved(saved, `Decision recorded: ${choiceLabel(choice).toLowerCase()}. Only you can see it.`, false);
       } else { onSaved(saved, 'Draft saved. Only you can see it.', true); read.reload(); }
       setBusy('');
-    } catch (e) { setRefusal(e?.message || 'The brief could not be saved. Nothing changed.'); setBusy(''); }
+    } catch (e) { refuse(e, 'The brief could not be saved. Nothing changed.'); setBusy(''); }
   };
   const saveDate = async () => {
     const made = dateBodyOf(f);
     if (made.error) { setRefusal(made.error); return; }
-    setBusy('date'); setRefusal('');
+    begin('date');
     try { onSaved((await api.update(brief.uid, { ...made.body, expected_revision: brief.revision })).brief, 'Date saved.', true); read.reload(); }
-    catch (e) { setRefusal(e?.message || 'The date could not be saved. Nothing changed.'); } finally { setBusy(''); }
+    catch (e) { refuse(e, 'The date could not be saved. Nothing changed.'); } finally { setBusy(''); }
   };
+  const outcome = (<>
+    {refusal ? <p role="alert" className="m-0 text-[12.5px] text-red-700 dark:text-red-300" data-testid="event-sheet-refusal">{refusal}</p> : null}
+    {stale ? <div><button type="button" className={actionGhost} onClick={readAgain} disabled={!!busy} data-testid="event-sheet-reread">Read it again and keep what I typed</button></div> : null}
+    {again ? <p role="status" tabIndex={-1} ref={said} className={`m-0 text-[12.5px] ${INK}`} data-testid="event-sheet-again">{again}</p> : null}
+  </>);
   const footer = read.status !== 'ready' ? null : decided ? (
     <div className="flex flex-wrap justify-end gap-2"><button type="button" className={actionGhost} onClick={onClose}>Close</button>{brief.decision.choice === 'decline' ? null : <Link className={actionPrimary} to={viewHref(brief.uid)}>Field notes</Link>}</div>
   ) : (
     <div className="flex flex-col gap-2">
-      {refusal ? <p role="alert" className="m-0 text-[12.5px] text-red-700 dark:text-red-300" data-testid="event-sheet-refusal">{refusal}</p> : null}
+      {outcome}
       {hold ? <p id="event-decide-hold" className={`m-0 text-[12.5px] ${MUTED}`} data-testid="event-sheet-hold">{hold}</p> : null}
       <div className="flex flex-wrap items-center justify-end gap-2">
         <span className={`text-[12.5px] ${MUTED}`}>Your choice: <b className={INK}>{choice ? choiceLabel(choice) : 'none yet'}</b></span>
@@ -210,7 +228,7 @@ export default function EventBriefSheet({ target, event = null, api, phone = fal
         <p className={`m-0 flex flex-wrap items-center gap-2 text-[12.5px] ${MUTED}`}><OnlyYou /> Private. Kept apart from the public listing and every shared directory.</p>
         {read.status === 'loading' ? <p role="status" className={`m-0 text-[13px] ${MUTED}`}>Reading the brief…</p>
           : read.status === 'error' ? (read.error?.status === 404 ? <p className={`m-0 text-[13px] ${INK}`} data-testid="event-sheet-missing">That brief is not one of yours, or it was removed.</p> : <Unreadable what="This brief" claim="Nothing is known to be lost." onRetry={read.reload} />)
-            : decided ? <><DateBox brief={brief} linked={linked} f={f} set={set} onSave={saveDate} busy={busy === 'date'} />{refusal ? <p role="alert" className="m-0 text-[12.5px] text-red-700 dark:text-red-300">{refusal}</p> : null}<Decided brief={brief} /></>
+            : decided ? <><DateBox brief={brief} linked={linked} f={f} set={set} onSave={saveDate} busy={busy === 'date'} />{outcome}<Decided brief={brief} /></>
               : <Form f={f} set={set} brief={brief} linked={linked} choice={choice} setChoice={setChoice} phone={phone} />}
       </div>
     </Sheet>

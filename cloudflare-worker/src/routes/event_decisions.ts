@@ -37,6 +37,8 @@ const r = new Hono<{ Bindings: Env }>();
 async function run(c: Ctx, work: (x: Call) => Promise<object>, status: 200 | 201 = 200) {
   const user = await requireAuth(c);
   c.header('Cache-Control', 'private, no-store');
+  // An admin gets "not found" here, so one acting as the member must not read or change these either.
+  if (user.support_session) return refuse(c, 403, { code: 'support_session_refused', message: 'A support session cannot open this member’s private event records.' });
   try {
     return c.json(await work({ env: c.env, user, uid: c.req.param('uid') ?? '', see: (events) => visibleEventIds(c.env, events, user), now: Date.now() }), status);
   } catch (e) {

@@ -5,7 +5,7 @@ import { Link } from 'react-router-dom';
 import { Unreadable, actionGhost, actionPrimary } from '../../ui';
 import { CARD } from './MyEventsCard';
 import { dateBlock } from './myEventsModel';
-import { FIELD, HELD, INK, KindTag, LINK, Labelled, MUTED, OnlyYou, SaveDialog, StateChip, useOwn } from './EventBriefParts';
+import { FIELD, HELD, INK, KindTag, LINK, Labelled, MUTED, OnlyYou, SaveDialog, StateChip, VenturesUnread, useOwn } from './EventBriefParts';
 import { briefHref, briefRows, clockWords, dateChip, dayWords, decisionChip, newBriefHref, pastBriefs, reminderHold, viewHref, whenWords, withoutBrief } from './eventBriefModel';
 
 function Tile({ brief }) {
@@ -89,7 +89,7 @@ export function EndDialog({ follow, api, onClose, onDone }) {
 }
 
 /** What a member's team put in front of them: notes shared with a venture, and follow-ups they were given. */
-function FromTheTeam({ api, ventures, onDone }) {
+function FromTheTeam({ api, ventures, venturesRead, onDone }) {
   const [venture, setVenture] = useState('');
   const [ending, setEnding] = useState(null);
   const given = useOwn(() => api.followups(), 'given');
@@ -109,7 +109,7 @@ function FromTheTeam({ api, ventures, onDone }) {
           ))}</ul>
         </section>
       ) : null}
-      {ventures.length ? (
+      {venturesRead?.status === 'error' ? <div className={`${CARD} p-4`}><VenturesUnread read={venturesRead} /></div> : ventures.length ? (
         <section className={`${CARD} p-4`} data-testid="event-shared">
           <div className="flex flex-wrap items-center justify-between gap-2"><h2 className={`m-0 text-[15px] font-extrabold ${INK}`}>Field notes your team shared</h2>
             {ventures.length > 1 ? <select aria-label="Venture" value={picked} onChange={(e) => setVenture(e.target.value)} className={`${FIELD} !w-auto`}>{ventures.map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}</select> : null}</div>
@@ -128,7 +128,7 @@ function FromTheTeam({ api, ventures, onDone }) {
   );
 }
 
-export function PastBriefs({ read, api, ventures = [], now = Date.now(), onDone }) {
+export function PastBriefs({ read, api, ventures = [], venturesRead = null, now = Date.now(), onDone }) {
   const rows = pastBriefs(read.data?.briefs, now);
   return (
     <div className="mb-3.5 flex flex-col gap-3.5" data-testid="event-past-briefs">
@@ -143,7 +143,7 @@ export function PastBriefs({ read, api, ventures = [], now = Date.now(), onDone 
           ))}</ul>
         </section>
       ) : null}
-      <FromTheTeam api={api} ventures={ventures} onDone={onDone} />
+      <FromTheTeam api={api} ventures={ventures} venturesRead={venturesRead} onDone={onDone} />
     </div>
   );
 }

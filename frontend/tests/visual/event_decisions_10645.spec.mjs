@@ -1,7 +1,7 @@
 /**
  * #10645 part 3 (D10645-p3, boards EVD-01 to EVD-22): the event decision on My events, as a founder at 1440 and 390, light and
  * dark: Upcoming, the brief, field notes, the follow-up queue and the 30-day review. Axe finds no fault, nothing runs past the
- * screen, and on a phone no control is under 44px. Every name is made up; every API answer is a fixture.
+ * screen, and on a phone no control is under 44px. Then what a failed save or read leaves on those screens. Every name is made up; every API answer is a fixture.
  */
 import { test, expect } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
@@ -35,11 +35,13 @@ const REVIEW = {
   decision: { choice: 'in_person', decided_at: '2026-08-14 09:00:00', planned: { money_minor: 77000, currency: 'EUR', days: 2.5 }, spent: null },
 };
 
-async function open(page, request, { width, theme, at }) {
+async function open(page, request, { width, theme, at, answer = () => null }) {
   const m = await prepare(page, request);
   await page.setViewportSize({ width, height: 900 });
   await page.route('**/api/**', async (route) => {
     const p = new URL(route.request().url()).pathname, json = (body) => route.fulfill({ json: body });
+    const own = answer(p, route.request().method());
+    if (own) return route.fulfill(own);
     if (p === '/api/auth/me') return json({ ...m.user, role: 'founder' });
     if (p === '/api/onboarding/progress') return json({ flow: 'founder', completed_at: '2026-10-01' });
     if (p === '/api/settings/appearance') return json({ theme });
@@ -60,6 +62,17 @@ const SCREENS = [
   ['upcoming', '/my/events', 'event-decide-card'], ['brief', '/my/events?brief=next', 'event-brief-sheet'], ['past', '/my/events/past', 'event-past-briefs'],
   ['notes', '/my/events/past?brief=past', 'event-after-notes'], ['followups', '/my/events/past?brief=past&view=followups', 'event-after-followups'], ['review', '/my/events/past?brief=past&view=review', 'event-after-review'],
 ];
+/** Axe finds no fault, nothing runs past the screen, and on a phone no control is under 44px. */
+async function sound(page, el, id, name, width) {
+  const axe = await new AxeBuilder({ page }).include(`[data-testid="${id}"]`).analyze();
+  expect.soft(axe.violations.map((v) => `${name} ${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(' | ')}`)).toEqual([]);
+  expect.soft(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), name).toBeLessThanOrEqual(0);
+  if (width < 768) for (const b of await el.locator('button:visible, a:visible, select:visible').all()) {
+    if (await b.evaluate((n) => n.tagName === 'A' && getComputedStyle(n).display === 'inline')) continue;
+    expect.soft((await b.boundingBox()).height, `${name}: ${await b.textContent()}`).toBeGreaterThanOrEqual(44);
+  }
+}
+const no = (status, code, message) => ({ status, json: { error: code, code, message, detail: message } });
 for (const theme of ['light', 'dark']) for (const width of [1440, 390]) {
   test(`the event decision at ${width}px, ${theme}`, async ({ page, request }, testInfo) => {
     for (const [name, at, id] of SCREENS) {
@@ -70,13 +83,64 @@ for (const theme of ['light', 'dark']) for (const width of [1440, 390]) {
       if (name === 'review') await expect(page.getByTestId('event-review')).toBeVisible();
       if (name !== 'brief') await el.scrollIntoViewIfNeeded();
       await page.screenshot({ path: testInfo.outputPath(`${name}-${width}-${theme}.png`), fullPage: true });
-      const axe = await new AxeBuilder({ page }).include(`[data-testid="${id}"]`).analyze();
-      expect.soft(axe.violations.map((v) => `${name} ${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(' | ')}`)).toEqual([]);
-      expect.soft(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), name).toBeLessThanOrEqual(0);
-      if (width < 768) for (const b of await el.locator('button:visible, a:visible, select:visible').all()) {
-        if (await b.evaluate((n) => n.tagName === 'A' && getComputedStyle(n).display === 'inline')) continue;
-        expect.soft((await b.boundingBox()).height, `${name}: ${await b.textContent()}`).toBeGreaterThanOrEqual(44);
-      }
+      await sound(page, el, id, name, width);
+    }
+  });
+
+  test(`a new brief whose decision fails keeps the reason and the choice at ${width}px, ${theme}`, async ({ page, request }, testInfo) => {
+    const made = { ...NEXT, uid: 'made', title: 'Example new fair', revision: 1, notes: [], followups: [], organisations: [], notes_per_question: [] };
+    await open(page, request, { width, theme, at: '/my/events?brief=new', answer: (p, method) => (p === '/api/event-decisions/briefs' && method === 'POST' ? { status: 201, json: { brief: made } }
+      : p === '/api/event-decisions/briefs/made' ? { json: { brief: made } }
+        : p === '/api/event-decisions/briefs/made/decision' ? no(503, 'event_decisions_unreadable', 'Your event records could not be reached. Nothing was saved. Try again in a moment.') : null) });
+    await page.getByTestId('event-sheet-title').fill('Example new fair');
+    await page.getByTestId('event-sheet-primary').fill('Do operators lose money to sensor downtime?');
+    await page.getByTestId('event-choice-remote').check();
+    await page.getByTestId('event-sheet-decide').click();
+    await expect(page).toHaveURL(/brief=made/);
+    await expect(page.getByTestId('event-sheet-refusal')).toContainText('Your draft was saved. The decision was not:');
+    await expect(page.getByTestId('event-choice-remote')).toBeChecked();
+    await page.screenshot({ path: testInfo.outputPath(`decision-failed-${width}-${theme}.png`), fullPage: true });
+    await sound(page, page.getByTestId('event-brief-sheet'), 'event-brief-sheet', 'decision failed', width);
+  });
+
+  test(`a brief changed elsewhere is read again with what was typed kept at ${width}px, ${theme}`, async ({ page, request }, testInfo) => {
+    let moved = false;
+    const more = { notes: [], followups: [], organisations: [], notes_per_question: [] };
+    await open(page, request, { width, theme, at: '/my/events?brief=next', answer: (p, method) => {
+      if (p !== '/api/event-decisions/briefs/next') return null;
+      if (method === 'PUT') { moved = true; return no(409, 'brief_changed', 'This brief was changed since you opened it. Nothing was saved. Read it again.'); }
+      return { json: { brief: { ...NEXT, ...more, ...(moved ? { revision: 3, alternative: 'Two buyer calls' } : {}) } } };
+    } });
+    await expect(page.getByTestId('event-sheet-primary')).toHaveValue(/sensor downtime/);
+    await page.getByTestId('event-sheet-primary').fill('What did downtime cost last year?');
+    await page.getByTestId('event-sheet-save').click();
+    await expect(page.getByTestId('event-sheet-refusal')).toContainText('Read it again.');
+    await page.screenshot({ path: testInfo.outputPath(`changed-${width}-${theme}.png`), fullPage: true });
+    await sound(page, page.getByTestId('event-brief-sheet'), 'event-brief-sheet', 'changed elsewhere', width);
+    await page.getByTestId('event-sheet-reread').click();
+    await expect(page.getByTestId('event-sheet-again')).toBeFocused();
+    await expect(page.getByTestId('event-sheet-refusal')).toHaveCount(0);
+    await expect(page.getByTestId('event-sheet-primary')).toHaveValue('What did downtime cost last year?');
+    await expect(page.getByTestId('event-sheet-alternative')).toHaveValue('Two buyer calls');
+    await page.screenshot({ path: testInfo.outputPath(`read-again-${width}-${theme}.png`), fullPage: true });
+    await sound(page, page.getByTestId('event-brief-sheet'), 'event-brief-sheet', 'read again', width);
+  });
+
+  test(`ventures that could not be read are said, with a Retry, at ${width}px, ${theme}`, async ({ page, request }, testInfo) => {
+    let down = true;
+    const answer = (p) => (p === '/api/projects' && down ? no(500, 'server_error', 'Something went wrong.') : null);
+    for (const [name, at, id] of SCREENS.filter(([n]) => ['past', 'notes', 'followups'].includes(n))) {
+      down = true;
+      await open(page, request, { width, theme, at, answer });
+      const el = page.getByTestId(id), unread = el.getByTestId('event-ventures-unread');
+      await expect(unread).toContainText('Your ventures could not be read');
+      await page.screenshot({ path: testInfo.outputPath(`ventures-unread-${name}-${width}-${theme}.png`), fullPage: true });
+      await sound(page, el, id, `ventures unread, ${name}`, width);
+      down = false;
+      await unread.getByRole('button', { name: 'Retry' }).click();
+      await expect(unread).toHaveCount(0);
+      if (name === 'notes') await expect(el.getByRole('button', { name: 'Share with your team' }).first()).toBeVisible();
+      if (name === 'past') await expect(page.getByTestId('event-shared')).toBeVisible();
     }
   });
 }

@@ -9,6 +9,7 @@
 --   event_followups   one per organisation and brief: owner, purpose and permitted use are all required.
 --
 -- `org_key` is the organisation's name without case, punctuation or legal form, so its spellings are one organisation.
+-- `aliases_json` on a brief keeps which key was merged into which, so a merged name does not become a second one.
 -- Deleting the venture a note was shared with ends the share and keeps the author's note.
 CREATE TABLE IF NOT EXISTS event_briefs (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -35,6 +36,7 @@ CREATE TABLE IF NOT EXISTS event_briefs (
   alternative TEXT,
   currency TEXT,
   options_json TEXT NOT NULL DEFAULT '{}',
+  aliases_json TEXT NOT NULL DEFAULT '{}',
   choice TEXT CHECK (choice IN ('in_person', 'remote', 'host', 'decline')),
   decided_at TEXT,
   revision INTEGER NOT NULL DEFAULT 1 CHECK (revision >= 1),
