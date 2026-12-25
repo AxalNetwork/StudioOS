@@ -9,18 +9,19 @@
 
 /* D6063 (#6063, PS-09): on a phone every Pitch control is at least 44px, on the pages and in the sheets they open.
    One rule here, so a new button cannot miss it. A link inside a sentence stays inline, and a slide is a picture of the
-   deck: its own links keep the deck's size. */
+   deck: its own links keep the deck's size. The rule only ever raises a height: a button that asks for more keeps it, and a
+   text box is left out, since two lines are already taller. */
 @media (max-width: 639.98px) {
-  .pitch-page-frame :is(button, a, select, summary, [role="tab"]):not([data-aspect] *),
-  body:has(.pitch-page-frame) [role="dialog"] :is(button, a, select, summary, [role="tab"]):not([data-aspect] *) {
+  .pitch-page-frame :is(button, a, select, summary, [role="tab"]):not([data-aspect] *, [class*="min-h-[48px]"]),
+  body:has(.pitch-page-frame) [role="dialog"] :is(button, a, select, summary, [role="tab"]):not([data-aspect] *, [class*="min-h-[48px]"]) {
     min-height: 44px;
     align-content: center;
   }
   /* Width only for icon buttons, which carry a name: on a button with words in a row it would let the words be squeezed. */
   .pitch-page-frame :is(button, a)[aria-label]:not([data-aspect] *),
   body:has(.pitch-page-frame) [role="dialog"] :is(button, a)[aria-label]:not([data-aspect] *) { min-width: 44px; }
-  .pitch-page-frame :is(input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"]), textarea, label:has(> :is([type="checkbox"], [type="radio"]))),
-  body:has(.pitch-page-frame) [role="dialog"] :is(input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"]), textarea, label:has(> :is([type="checkbox"], [type="radio"]))) {
+  .pitch-page-frame :is(input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"]), label:has(> :is([type="checkbox"], [type="radio"]))),
+  body:has(.pitch-page-frame) [role="dialog"] :is(input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"]), label:has(> :is([type="checkbox"], [type="radio"]))) {
     min-height: 44px;
   }
 }
