@@ -601,9 +601,11 @@ test('the notification matrix reads its own route, says when it cannot, and puts
   assert.match(notify, /export type NotifyChannel = 'in_app' \| 'email' \| 'slack';/);
 });
 
-test('Account keeps its shared body frame without an AI rail, as requested by the owner', () => {
+test('Account keeps its shared body frame without an AI rail, as requested by the owner; Portfolio › Archived alone has a reduced one', () => {
   const page = read('frontend/src/pages/SettingsPage.jsx');
-  assert.match(page, /<RailFrame>/);
+  // D9829 (#9829): the owner confirmed the reduced rail for that one tab on 4 December. It draws only while the tab says it is open, and never on a phone.
+  assert.equal((page.match(/<RailFrame\b/g) || []).length, 1);
+  assert.match(page, /<RailFrame rail=\{archivedRail && safeActive === 'companies' && !phone \? <ArchivedRail proposal=\{archivedRail\.proposal\} \/> : null\}>/);
   assert.doesNotMatch(page, /<WorkerRail\b/);
   assert.doesNotMatch(page, /grid-cols-\[minmax\(0,1fr\)_var\(--fwr-track/, 'no reserved rail column');
 });

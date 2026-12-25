@@ -42,6 +42,15 @@ export class RepoControl extends DurableObject<Env> {
       lastReconcile: await this.ctx.storage.get('last-reconcile') ?? null,
       counts: this.ctx.storage.sql.exec('SELECT kind, COUNT(*) AS count FROM audit GROUP BY kind').toArray() };
   }
+  /** D5580 part 9: the stored lease of each named issue and this Worker's clock. Writes nothing: no lease, counter or audit row. */
+  async leases(issues: number[]) {
+    const claims = [];
+    for (const issue of issues) {
+      const state = await this.ctx.storage.get<LeaseState>(`lease:${issue}`) ?? { counter: 0, lease: null };
+      claims.push({ issue, counter: state.counter, lease: state.lease });
+    }
+    return { at: Date.now(), claims };
+  }
   async claim(issue: number, input: LeaseInput) {
     if (!Number.isSafeInteger(issue) || issue <= 0) throw new Error('invalid issue');
     return this.ordered(async () => {

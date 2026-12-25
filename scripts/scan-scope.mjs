@@ -136,13 +136,19 @@ export async function prepareState({ scanner, repo, runId, runUrl, current, read
     facts: { scanner, baseline: state.baseline, runUrl, counts: ruleCounts(state.open) } };
 }
 
+/** How many completed main runs the proof looks back over: a cancelled run can leave no artifact. */
+export const ARTIFACT_PROOF_RUNS = 10;
 export async function verifyArtifactRead(env = process.env, readApi = api, fetcher = fetch) {
   const { repo } = context(env);
-  const runs = await readApi(`repos/${repo}/actions/workflows/ci.yml/runs?branch=main&event=push&status=completed&per_page=1`);
-  const run = runs.workflow_runs?.[0];
-  if (!Number.isSafeInteger(run?.id)) throw new Error('No prior main CI run for artifact-read proof');
-  const inventory = await readApi(`repos/${repo}/actions/runs/${run.id}/artifacts?per_page=100`);
-  const artifact = inventory.artifacts?.find(item => !item.expired && Number.isSafeInteger(item.id));
+  const runs = await readApi(`repos/${repo}/actions/workflows/ci.yml/runs?branch=main&event=push&status=completed&per_page=${ARTIFACT_PROOF_RUNS}`);
+  const prior = (runs.workflow_runs || []).filter(run => Number.isSafeInteger(run?.id)).slice(0, ARTIFACT_PROOF_RUNS);
+  if (!prior.length) throw new Error('No prior main CI run for artifact-read proof');
+  let artifact;
+  for (const run of prior) {
+    const inventory = await readApi(`repos/${repo}/actions/runs/${run.id}/artifacts?per_page=100`);
+    artifact = inventory.artifacts?.find(item => !item.expired && Number.isSafeInteger(item.id));
+    if (artifact) break;
+  }
   if (!artifact) throw new Error('No retained main artifact for artifact-read proof');
   const response = await fetcher(`https://api.github.com/repos/${repo}/actions/artifacts/${artifact.id}/zip`, {
     headers: { authorization: `Bearer ${env.GH_TOKEN}`, accept: 'application/vnd.github+json', 'x-github-api-version': '2022-11-28' }, redirect: 'manual',
