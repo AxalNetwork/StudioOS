@@ -10,6 +10,8 @@ import {
 import ZoneToolbar from '../../workspaces/ZoneToolbar';
 import ZoneDraft from '../../workspaces/ZoneDraft';
 import { Instrument, PairNote, SourceLegend } from '../../workspaces/canvasKit';
+import { useAuth } from '../../hooks/useAuthSync';
+import { isSuperAdminUser } from '../../lib/shellRole';
 import { useRailOption, useRailPage } from '../../ui/railCrumbs';
 import { railOptionFor } from '../../lib/railOptions';
 import { createRecordGate } from './recordGate.js';
@@ -180,6 +182,7 @@ const ZONE_FILE = 'pages/research/LibraryZone.jsx';
  * the documents on screen so "export this view" has a view.
  */
 export default function LibraryZone({ zoneActions, zoneFilters, role = 'founder' }) {
+  const { user } = useAuth() || {};
   const [state, setState] = useState({ loading: true, error: '', payload: null });
   // The zone header row's view, owned here because only this page has the rows.
   // `zoneFiltersByRole` decides WHICH views this licence is offered; the
@@ -858,6 +861,14 @@ export default function LibraryZone({ zoneActions, zoneFilters, role = 'founder'
         />
       </ZoneBody>
 
+      {/* D10614 part 4 (owner answer 1A): the reviewer's list is reached from here, by a Super Admin only. */}
+      {isSuperAdminUser(user) ? (
+        <Card className="p-4" data-testid="research-corrections-door">
+          <h3 className="text-[13px] font-extrabold text-axal-ink dark:text-gray-100">Corrections <span className="text-[11px] font-semibold text-gray-600 dark:text-gray-400">· Super admin only</span></h3>
+          <p className="mt-1 text-[12.5px] text-gray-700 dark:text-gray-300">Sources members asked a reviewer to look at, because one changed, was withdrawn or has no version recorded.</p>
+          <Link to="/research/library/corrections" className="mt-1 inline-flex min-h-[44px] items-center text-[13px] font-semibold text-axal-violet dark:text-violet-300">Open corrections →</Link>
+        </Card>
+      ) : null}
       {/* WAS "Nobody can send you a document yet", AND THAT IS NO LONGER TRUE.
           The panel said a founder could not share a document with a reader
           because "the product has that mechanism for investors and no

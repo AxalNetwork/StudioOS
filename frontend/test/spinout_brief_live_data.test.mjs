@@ -210,7 +210,7 @@ test('the cohort deadline is formatted in Delaware time', () => {
   // actually applied, and separately that the copy helper has not gone around
   // it with a bare toLocaleDateString.
   const fmt = LIB.slice(LIB.indexOf('export function cohortDateLabel'));
-  assert.match(fmt.slice(0, 700), /timeZone: COHORT_TZ/);
+  assert.match(fmt.slice(0, 700), /zone = COHORT_TZ\)[\s\S]*timeZone: zone \}/, 'Delaware unless a read names its zone');
   const fn = LIB.slice(LIB.indexOf('export function openCohortCopy'));
   assert.doesNotMatch(fn.slice(0, 700), /toLocaleDateString/,
     'openCohortCopy formatted a date itself instead of going through cohortDateLabel');

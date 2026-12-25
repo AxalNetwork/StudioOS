@@ -10,6 +10,7 @@ import cycleRecords from '../src/routes/cycle_records.ts';
 import { d1Over } from './_d1_sqlite.mjs';
 import { tableFromBaseline, stripForeignKeys, addColumnsFrom } from './_baseline.mjs';
 import { JWT_SECRET, token } from './_esign_harness.ts';
+import { applyDataRoomHolds } from './_data_room_hold_tables.mjs';
 
 const baseline = readFileSync('cloudflare-worker/sql/schema_baseline.sql', 'utf8');
 const migration = (name: string) => readFileSync('cloudflare-worker/sql/migrations/' + name, 'utf8');
@@ -26,6 +27,7 @@ function fixture() {
   for (const t of ['users','projects','company_profiles','user_company_links','data_room_files','data_room_folders','data_room_grants','data_room_access_log','raise_prospects','pairwise_ndas','activity_logs','admin_audit_log','dd_cases','dd_requests','project_members']) {
     db.exec(stripForeignKeys(tableFromBaseline(baseline, t)));
   }
+  applyDataRoomHolds(db); // D10619
   db.exec(migration('594_data_room_grant_folders.sql'));
   addColumnsFrom(db, migration('442_raise_cycle_stores.sql'), 'data_room_files');
   addColumnsFrom(db, migration('463_raise_record_stores.sql'), 'data_room_files');

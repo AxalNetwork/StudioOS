@@ -220,7 +220,7 @@ test('8080: the sync script builds its body from the real manifests and refuses 
   assert.ok(body.body.manifests.length >= 6);
   assert.ok(parseSync(body.body).ok, 'what the script posts, the route accepts');
   const coord = body.body.manifests.find((m: any) => m.name === 'coordinator');
-  assert.deepEqual(Object.keys(coord).sort(), ['capabilities', 'identity', 'kind', 'manifest_sha', 'models', 'name', 'owner', 'runner_pool', 'status']);
+  assert.deepEqual(Object.keys(coord).sort(), ['capabilities', 'identity', 'kind', 'limits', 'manifest_sha', 'models', 'name', 'owner', 'runner_pool', 'status']);
   assert.match(entryFor('name: x\n').manifest_sha, /^[0-9a-f]{64}$/);
   const dir = mkdtempSync(join(tmpdir(), 'agents-'));
   writeFileSync(join(dir, 'bad.agent.yml'), 'name: bad\n');

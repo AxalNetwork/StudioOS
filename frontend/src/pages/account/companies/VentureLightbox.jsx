@@ -4,7 +4,7 @@ import { Unreadable, actionGhost, actionPrimary } from '../../../ui';
 import Sheet from '../../../ui/Sheet.jsx';
 import { teamsApi } from '../../../lib/api/teams';
 import { NOT_RECORDED } from '../../../lib/absence.js';
-import { day, seatWord, ventureTeam } from './companiesModel';
+import { TAB_PATHS, day, seatWord, ventureTeam } from './companiesModel';
 import {
   ActionDialog, LeaveVentureDialog, MoveVentureDialog, RemoveMemberDialog, TransferVentureDialog, TrashDialog,
 } from './LifecycleDialogs';
@@ -49,8 +49,8 @@ export default function VentureLightbox({ venture, companies, meId, onClose, onC
   // The row's seat is the account read's; the members read decides once it is in.
   const owner = read.status === 'ready' ? team.owner : venture.owner;
   const me = team.members.find((m) => m.you) || null;
-  const done = (msg, { close = false } = {}) => {
-    setDialog(null); onChanged(msg);
+  const done = (msg, { close = false, link = null } = {}) => {
+    setDialog(null); onChanged(msg, { link });
     if (close) onClose(); else reread();
   };
 
@@ -132,7 +132,7 @@ export default function VentureLightbox({ venture, companies, meId, onClose, onC
         <TransferVentureDialog venture={venture} cofounders={team.cofounders} onClose={() => setDialog(null)}
           onDone={(out) => done(`${out?.to || 'The co-founder'} now owns ${venture.name}. You stay on as Co-founder.`)} />
       ) : null}
-      {dialog === 'trash' ? <TrashDialog venture={venture} onClose={() => setDialog(null)} onDone={() => done(`${venture.name} is in the trash.`, { close: true })} /> : null}
+      {dialog === 'trash' ? <TrashDialog venture={venture} onClose={() => setDialog(null)} onDone={() => done(`${venture.name} is in the trash. Restore it from Archived.`, { close: true, link: { to: TAB_PATHS.archived, label: 'Open Archived' } })} /> : null}
       {dialog === 'leave' ? <LeaveVentureDialog venture={venture} me={me} onClose={() => setDialog(null)} onDone={() => done(`You left ${venture.name}.`, { close: true })} /> : null}
       {dialog?.remove ? (
         <RemoveMemberDialog venture={venture} member={dialog.remove} onClose={() => setDialog(null)} onDone={() => done(`${dialog.remove.name} is off the team.`)} />
