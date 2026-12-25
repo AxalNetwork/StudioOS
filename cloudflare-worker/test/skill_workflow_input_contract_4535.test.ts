@@ -19,6 +19,7 @@ import {
 const hex = (c: string) => c.repeat(32);
 const COMPANY = 41;
 const ALL = [...new Set(FIRST_TEN.flatMap((s) => s.needs.map((n) => `${n.read.split('.')[0]}.read`)))].filter((t) => !t.startsWith('manual'));
+const READS = [...new Set(FIRST_TEN.flatMap((s) => s.needs.map((n) => n.read)))];
 const uidOf = (slug: string) => { const i = FIRST_TEN.findIndex((s) => s.slug === slug); return hex((i < 0 ? 15 : i).toString(16)); };
 
 const skill = (slug: string, over: Partial<SkillFact> = {}): SkillFact => ({
@@ -28,7 +29,7 @@ const skill = (slug: string, over: Partial<SkillFact> = {}): SkillFact => ({
 });
 const ctx = (...skills: SkillFact[]): ValidationContext => ({
   scope: { company_id: COMPANY, project_id: null }, skills: Object.fromEntries(skills.map((s) => [s.uid, s])),
-  agents: { ceo: { uid: 'agent-1', role_key: 'ceo', company_id: COMPANY, status: 'active', grants: ALL, pins: {}, model: 'm' } },
+  agents: { ceo: { uid: 'agent-1', role_key: 'ceo', company_id: COMPANY, status: 'active', grants: ALL, reads: READS, pins: {}, model: 'm' } },
 });
 
 const base = startupAssessment({ market_research: hex('0'), financial_analysis: hex('0'), product_assessment: hex('0'), legal_compliance_review: hex('0') }, { uid: hex('a') });
@@ -62,6 +63,14 @@ test('a required read the node does not use is refused with its need, read key a
     [{ path: 'nodes[0]', node: 'only', need: 'monthly burn for the last three months', read: 'grow.burn', expects: 'typed_record' }]);
   // Every unmet need is named, not only the first. The agent holds both tools: what counts is what this node uses.
   assert.deepEqual(unmet(wf('cash-runway-snapshot', []), c).map((r: any) => r.read), ['mercury.balances', 'grow.burn']);
+});
+
+test('a read the rule book does not grant covers nothing, whatever tools the node uses', () => {
+  const c = ctx(skill('cash-runway-snapshot'));
+  c.agents.ceo.reads = ['mercury.balances'];
+  assert.deepEqual(unmet(wf('cash-runway-snapshot', ['mercury.read', 'grow.read']), c).map((r: any) => r.read), ['grow.burn']);
+  delete c.agents.ceo.reads;
+  assert.equal(unmet(wf('cash-runway-snapshot', ['mercury.read', 'grow.read']), c).length, 2, 'a context that never said grants none');
 });
 
 test('a granted read covers a need only where a built reader gives that kind of evidence', () => {
@@ -114,6 +123,11 @@ test('an evidence tag has a closed shape', () => {
   assert.deepEqual(paths({ ...POLICY, note: 'x' }), ['$.input_schema[2].evidence.note']);
   assert.deepEqual(paths({ read: 'Not a key', expects: 'manual_evidence' }), ['$.input_schema[2].evidence.read']);
   assert.deepEqual(paths({ read: POLICY.read, expects: 'anything' }), ['$.input_schema[2].evidence.expects']);
+  // A flag or a bare number holds no record, document or policy, so neither can carry one.
+  for (const type of ['boolean', 'number'] as const) {
+    const v = validateWorkflow(withPolicy({ type }, { type }), ctx(RISK));
+    assert.deepEqual(!v.ok && v.refusals.map((r) => r.path), ['$.input_schema[2].evidence', 'nodes[0].inputs[2].evidence'], type);
+  }
 });
 
 test('a skill with no recorded contract is named as not checked, on its node and in the reply', () => {
