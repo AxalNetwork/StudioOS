@@ -37,6 +37,10 @@ integrations.post('/:uid/push', async (c) => {
   const row = await loadRow(c.env, c.req.param('uid'), c.get('user').id);
 });
 `;
+const READER = `import { decryptCredentials } from '../integrations/secrets';
+export const LIMIT = 5;
+export async function readerFor(env: Env, r: Row) { return decryptCredentials(env, r.uid, r.enc); }
+`;
 const row = () => ({
   status: 'reviewed', scope: 'user',
   credential: [{ file: 'integrations/providers/sample.ts', line: 5, call: 'decryptCredentials(', in: 'token' }],
@@ -71,7 +75,7 @@ test('a complete ledger passes, and a support module outside the rule needs no r
   assert.match(r.out, /2 modules, 2 reviewed \(1 handle nothing\), 0 unreviewed/);
 });
 
-test('a module with no ledger row is refused by name: a provider, a nested one, a sign-in module and one that only decrypts', (t) => {
+test('a module with no ledger row is refused by name, at any depth and whatever form its import takes', (t) => {
   for (const [path, text] of [
     ['providers/planted.ts', 'export const x = 1;\n'],
     ['providers/sample/part.ts', 'export const x = 1;\n'],
@@ -79,10 +83,53 @@ test('a module with no ledger row is refused by name: a provider, a nested one, 
     ['plantedMcp.ts', 'export const x = 1;\n'],
     ['plantedHelper.ts', 'export const f = (env, r) => decryptCredentials(env, r.uid, r.enc);\n'],
     ['plantedCaller.ts', "import { read } from './providers/sample';\nexport const f = read;\n"],
+    ['planted/client.ts', 'export const f = (env, r) => decryptCredentials(env, r.uid, r.enc);\n'],
+    ['mappings/planted.ts', "export const f = () => fetch('/x');\n"],
+    ['planted/caller.ts', "import { read } from '../providers/sample';\nexport const f = read;\n"],
+    ['plantedRename.ts', "import { decryptCredentials as open } from './secrets';\nexport const f = (env, r) => open(env, r.uid, r.enc);\n"],
+    ['plantedHandOn.ts', "import { decryptCredentials } from './secrets';\nexport const f = (run) => run(decryptCredentials);\n"],
+    ['plantedRegister.ts', 'registerProvider({ key: 1 });\n'],
+    ['plantedAdapter.ts', 'registerConnectorAdapter({ key: 1 });\n'],
+    ['plantedLazy.ts', "export const f = () => import('./providers/sample');\n"],
+    ['plantedBarrel.ts', "export * from './providers/sample';\n"],
+    ['plantedNamed.ts', "export { read } from './providers/sample';\n"],
+    ['plantedService.ts', "import { readerFor } from '../services/reader';\nexport const f = readerFor;\n"],
+    ['plantedServiceAll.ts', "import * as reader from '../services/reader';\nexport const f = reader;\n"],
   ]) {
     const w = tree(t);
+    w.src('services/reader.ts', READER);
     w.src(`integrations/${path}`, text);
     w.refuses(new RegExp(`${path.replaceAll('.', '\\.')}: no ledger row`));
+  }
+});
+
+test('a module that uses none of these needs no row, wherever it is', (t) => {
+  const w = tree(t);
+  w.src('services/reader.ts', READER);
+  w.src('integrations/mappings/stages.ts', "export const STAGES = { won: 'Won' };\n");
+  w.src('integrations/limits.ts', "import { LIMIT } from '../services/reader';\nexport const MAX = LIMIT;\n");
+  w.src('integrations/registry.ts', 'export function registerProvider(impl: unknown): void {}\nexport const asset = (c) => c.fetch;\n');
+  w.src('index.ts', '// registerProvider( runs when each provider is imported.\nexport const x = 1;\n');
+  const r = w.run();
+  assert.equal(r.status, 0, r.out);
+});
+
+test('a provider registered elsewhere in the Worker needs a row, named by its path from integrations/', (t) => {
+  for (const text of ['registerProvider({ key: 1 });\n', "import { registerProvider as add } from '../../integrations/registry';\nadd({ key: 1 });\n"]) {
+    const w = tree(t);
+    w.src('services/channels/planted.ts', text);
+    w.refuses(/\.\.\/services\/channels\/planted\.ts: no ledger row/);
+    w.ledger({ ...w.sound, '../services/channels/planted.ts': { status: 'unreviewed' } });
+    const r = w.run();
+    assert.equal(r.status, 0, r.out);
+  }
+});
+
+test('a script the inventory cannot read is refused', (t) => {
+  for (const path of ['providers/planted.js', 'providers/planted.mts', 'planted/view.tsx', 'planted.cjs']) {
+    const w = tree(t);
+    w.src(`integrations/${path}`, 'export const x = 1;\n');
+    w.refuses(new RegExp(`${path.replaceAll('.', '\\.')}: the inventory reads \\.ts modules only`));
   }
 });
 
@@ -120,8 +167,10 @@ test('a reviewed row covers every decryption and every host in its module', (t) 
   w.src('integrations/providers/sample.ts', `${PROVIDER}export const again = async (env, r) => decryptCredentials(env, r.uid, r.enc);\n`);
   w.refuses(/decrypts a credential at line 9, in again, that the row does not cite/);
   w = tree(t);
-  w.src('integrations/providers/sample.ts', `${PROVIDER}const MORE = 'https://uploads.sample-provider.com/v2';\n`);
-  w.refuses(/names uploads\.sample-provider\.com, which is in neither hosts nor links/);
+  for (const scheme of ['https', 'http', 'wss']) {
+    w.src('integrations/providers/sample.ts', `${PROVIDER}const MORE = '${scheme}://uploads.sample-provider.com/v2';\n`);
+    w.refuses(/names uploads\.sample-provider\.com, which is in neither hosts nor links/);
+  }
   for (const host of ['staging.internal', '10.0.0.1', 'sample.workers.dev']) {
     w = tree(t);
     w.ledger({ ...w.sound, 'providers/sample.ts': { ...row(), hosts: ['api.sample-provider.com', host] } });
@@ -130,6 +179,65 @@ test('a reviewed row covers every decryption and every host in its module', (t) 
   w = tree(t);
   w.ledger({ ...w.sound, 'providers/sample.ts': { ...row(), credential: 'none' } });
   w.refuses(/says it holds no credential, but it decrypts one/);
+});
+
+test('a reviewed row covers a decryption under another name, and refuses one it cannot cite', (t) => {
+  const w = tree(t);
+  const renamed = PROVIDER.replace('{ decryptCredentials }', '{ decryptCredentials as open }').replace('await decryptCredentials(', 'await open(');
+  w.src('integrations/providers/sample.ts', renamed);
+  let r = w.run();
+  assert.equal(r.status, 0, r.out);
+  w.src('integrations/providers/sample.ts', `${renamed}export const again = async (env, r) => open(env, r.uid, r.enc);\n`);
+  w.refuses(/decrypts a credential at line 9, in again, that the row does not cite/);
+  w.src('integrations/providers/sample.ts', `${PROVIDER}export const open = decryptCredentials;\n`);
+  w.refuses(/names decryptCredentials at line 9 without calling it/);
+});
+
+test('a reviewed module that builds a host when it runs says so in its row', (t) => {
+  const w = tree(t);
+  const hosts = (more) => w.ledger({ ...w.sound, 'providers/sample.ts': { ...row(), hosts: ['api.sample-provider.com', ...more] } });
+  for (const text of ['const at = (h) => `https://${h}/v1`;\n', "const at = (h) => 'https://' + h;\n"]) {
+    w.src('integrations/providers/sample.ts', PROVIDER + text);
+    hosts([]);
+    w.refuses(/builds a host at line 9/);
+    for (const named of ['member-supplied', '*.sample-provider.com']) {
+      hosts([named]);
+      const r = w.run();
+      assert.equal(r.status, 0, r.out);
+    }
+  }
+  // Reading an address is not building one.
+  hosts([]);
+  w.src('integrations/providers/sample.ts', `${PROVIDER}export const safe = (u) => u.startsWith('https://');\n`);
+  const r = w.run();
+  assert.equal(r.status, 0, r.out);
+});
+
+test('a row that holds a credential cites the places that decrypt every connection, and an owner filter can be cited', (t) => {
+  const w = tree(t);
+  w.src('routes/integrations.ts', `${ROUTE}const listMine = async (c) => {
+  const rows = await sql\`SELECT * FROM integrations WHERE user_id = \${c.get('user').id}\`;
+  return rows.map((r) => decryptCredentials(c.env, r.uid, r.enc));
+};
+`);
+  w.src('services/columnCipherRewrap.ts', 'export async function rewrapColumn(env, r) {\n  return decryptColumn(env, r.uid, r.enc);\n}\n');
+  const list = { file: 'routes/integrations.ts', line: 14, call: 'decryptCredentials(', in: 'listMine' };
+  const rewrap = { file: 'services/columnCipherRewrap.ts', line: 2, call: 'decryptColumn(', in: 'rewrapColumn' };
+  const save = (more, filter = 13) => {
+    const r = row();
+    r.credential.push(...more);
+    r.check.push({ file: 'routes/integrations.ts', line: filter, call: 'user_id = ${', in: 'listMine' });
+    w.ledger({ ...w.sound, 'providers/sample.ts': r });
+  };
+  save([rewrap]);
+  w.refuses(/does not cite listMine in routes\/integrations\.ts/);
+  save([list]);
+  w.refuses(/does not cite rewrapColumn in services\/columnCipherRewrap\.ts/);
+  save([list, rewrap], 14);
+  w.refuses(/check routes\/integrations\.ts:14 does not hold user_id = \$\{ in listMine/);
+  save([list, rewrap]);
+  const r = w.run();
+  assert.equal(r.status, 0, r.out);
 });
 
 test('an unreviewed row passes and says nothing but its status', (t) => {
@@ -149,6 +257,9 @@ test('"handles nothing" is proved, not taken on trust', (t) => {
     'export async function f(env) { return env.X; }\n',
     "export const f = () => fetch('/x');\n",
     'registerProvider({ key: 1 });\n',
+    'export const f = (e, r) => decryptCredentials(e, r.uid, r.enc);\n',
+    "export { read } from './providers/sample';\n",
+    "export const f = () => import('./labels');\n",
   ]) {
     const w = tree(t);
     w.src('integrations/sampleFeeds.ts', text);

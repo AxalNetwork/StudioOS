@@ -1,6 +1,9 @@
 {
  "about": "D10507 (#10507): one row per integration module, read by scripts/build-connector-inventory.mjs. This file is public: an unreviewed row says nothing but its status, and a finding goes to the owner privately (SECURITY.md).",
  "modules": {
+  "../services/channels/zoom.ts": {
+   "status": "unreviewed"
+  },
   "autopush.ts": {
    "status": "reviewed",
    "scope": "company",
@@ -34,6 +37,18 @@
      "line": 189,
      "call": "decryptCredentials(",
      "in": "refreshAndPersist"
+    },
+    {
+     "file": "routes/integrations.ts",
+     "line": 407,
+     "call": "decryptCredentials(",
+     "in": "listMine"
+    },
+    {
+     "file": "services/columnCipherRewrap.ts",
+     "line": 99,
+     "call": "decryptColumn(",
+     "in": "rewrapColumn"
     }
    ],
    "check": [
@@ -60,6 +75,18 @@
      "line": 358,
      "call": "refuseHiddenDeal(",
      "in": "pushOne"
+    },
+    {
+     "file": "routes/integrations.ts",
+     "line": 383,
+     "call": "user_id = ${",
+     "in": "listMine"
+    },
+    {
+     "file": "routes/admin_column_cipher.ts",
+     "line": 52,
+     "call": "requireSuperAdminWriteBar(",
+     "in": "post /rewrap"
     }
    ],
    "hosts": [],
@@ -70,6 +97,12 @@
      "line": 110,
      "call": "INSERT INTO integration_logs",
      "in": "runPushInternal"
+    },
+    {
+     "file": "routes/admin_column_cipher.ts",
+     "line": 66,
+     "call": "logAdminAction(",
+     "in": "post /rewrap"
     }
    ]
   },
@@ -166,6 +199,18 @@
      "line": 979,
      "call": "decryptCredentials(",
      "in": "mcpCredentialsOf"
+    },
+    {
+     "file": "routes/integrations.ts",
+     "line": 407,
+     "call": "decryptCredentials(",
+     "in": "listMine"
+    },
+    {
+     "file": "services/columnCipherRewrap.ts",
+     "line": 99,
+     "call": "decryptColumn(",
+     "in": "rewrapColumn"
     }
    ],
    "check": [
@@ -192,6 +237,18 @@
      "line": 242,
      "call": "signInRefusal(",
      "in": "createMcpOauthRouter.get /:key/callback"
+    },
+    {
+     "file": "routes/integrations.ts",
+     "line": 383,
+     "call": "user_id = ${",
+     "in": "listMine"
+    },
+    {
+     "file": "routes/admin_column_cipher.ts",
+     "line": 52,
+     "call": "requireSuperAdminWriteBar(",
+     "in": "post /rewrap"
     }
    ],
    "hosts": [],
@@ -214,6 +271,12 @@
      "line": 303,
      "call": "activity(",
      "in": "createMcpOauthRouter.get /:key/callback"
+    },
+    {
+     "file": "routes/admin_column_cipher.ts",
+     "line": 66,
+     "call": "logAdminAction(",
+     "in": "post /rewrap"
     }
    ]
   },
@@ -285,6 +348,12 @@
      "line": 52,
      "call": "requireSuperAdminWriteBar(",
      "in": "post /rewrap"
+    },
+    {
+     "file": "routes/integrations.ts",
+     "line": 383,
+     "call": "user_id = ${",
+     "in": "listMine"
     }
    ],
    "hosts": [
@@ -372,6 +441,12 @@
      "line": 407,
      "call": "decryptCredentials(",
      "in": "listMine"
+    },
+    {
+     "file": "services/columnCipherRewrap.ts",
+     "line": 99,
+     "call": "decryptColumn(",
+     "in": "rewrapColumn"
     }
    ],
    "check": [
@@ -470,6 +545,18 @@
      "line": 863,
      "call": "user_id = ?",
      "in": "syncGrowFromMercury"
+    },
+    {
+     "file": "routes/integrations.ts",
+     "line": 383,
+     "call": "user_id = ${",
+     "in": "listMine"
+    },
+    {
+     "file": "routes/admin_column_cipher.ts",
+     "line": 52,
+     "call": "requireSuperAdminWriteBar(",
+     "in": "post /rewrap"
     }
    ],
    "hosts": [
@@ -579,6 +666,12 @@
      "line": 889,
      "call": "logGrowWrite(",
      "in": "post /mercury/sync"
+    },
+    {
+     "file": "routes/admin_column_cipher.ts",
+     "line": 66,
+     "call": "logAdminAction(",
+     "in": "post /rewrap"
     }
    ]
   },
