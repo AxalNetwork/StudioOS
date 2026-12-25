@@ -45,7 +45,7 @@ const REFUSALS: Record<string, string> = {
 const said = (c: C, status: 400 | 403 | 404 | 409, code: string) => refuse(c, status, { code, message: REFUSALS[code] });
 
 /** The venture this person may read, and its company when they are a member of it. */
-async function scope(c: C, user: User, raw: unknown): Promise<{ company: Company | null } | Response> {
+export async function scope(c: C, user: User, raw: unknown): Promise<{ company: Company | null } | Response> {
   const id = Number(raw);
   if (!Number.isSafeInteger(id) || id <= 0) return said(c, 400, 'project_required');
   const p = await c.env.DB.prepare('SELECT id, founder_id, company_id FROM projects WHERE id = ? AND deleted_at IS NULL')

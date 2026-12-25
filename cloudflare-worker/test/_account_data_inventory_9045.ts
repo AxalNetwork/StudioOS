@@ -869,6 +869,7 @@ const D1_TABLES: ReadonlyArray<readonly [string, string, Group]> = [
   ['review_cases', 'sender_user_id', 'workspace'],
   ['roadmap_okrs', 'owner_user_id created_by', 'workspace'],
   ['roadmap_votes', 'user_id', 'personal'],
+  ['role_requests', 'submitted_by updated_by created_by approver_b approver_a', 'workspace'],
   ['round_call_exports', 'exported_by', 'personal'],
   ['round_call_questions', 'investor_user_id answered_by', 'personal'],
   ['round_call_recipients', 'investor_user_id', 'personal'],
