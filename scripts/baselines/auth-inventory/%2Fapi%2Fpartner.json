@@ -108,15 +108,15 @@
     "review": "record_without_ownership_check",
     "kind": "unclassified",
     "state": "verified",
-    "test": "cloudflare-worker/test/partner_service_comparisons_10654.test.ts",
-    "note": "The caller's firm is read from their own account (users.partner_id); the comparison is read only WHERE uid = ? AND partner_id = that firm, and everything else by the comparison's own id. Another firm's partner gets 404 naming nothing; a founder 403; a partner with no firm 400; no credentials or a disabled account 401."
+    "test": "cloudflare-worker/test/authz_partner_d4570.test.ts",
+    "note": "The caller's firm is read from their own account (users.partner_id); the comparison is read only WHERE uid = ? AND partner_id = that firm, and everything else by the comparison's own id. Another firm's partner gets 404 naming nothing; a founder, investor or advisor 403; a partner with no firm 400; no credentials or a disabled account 401."
   },
   "GET /api/partner/service-comparisons/:uid/preview": {
     "review": "record_without_ownership_check",
     "kind": "unclassified",
     "state": "verified",
-    "test": "cloudflare-worker/test/partner_service_comparisons_10654.test.ts",
-    "note": "The caller's firm is read from their own account (users.partner_id); the comparison is read only WHERE uid = ? AND partner_id = that firm, and everything else by the comparison's own id. Another firm's partner gets 404 naming nothing; a founder 403; a partner with no firm 400; no credentials or a disabled account 401. The answer holds no cost, verdict, margin or ceiling."
+    "test": "cloudflare-worker/test/authz_partner_d4570.test.ts",
+    "note": "The caller's firm is read from their own account (users.partner_id); the comparison is read only WHERE uid = ? AND partner_id = that firm, and everything else by the comparison's own id. Another firm's partner gets 404 naming nothing; a founder, investor or advisor 403; a partner with no firm 400; no credentials or a disabled account 401. The answer holds no cost, verdict, margin or ceiling."
   },
   "GET /api/partner/testing/programmes/:uid/applicants": {
     "review": "record_without_ownership_check",
@@ -262,22 +262,22 @@
     "review": "record_without_ownership_check",
     "kind": "unclassified",
     "state": "verified",
-    "test": "cloudflare-worker/test/partner_service_comparisons_10654.test.ts",
-    "note": "The caller's firm is read from their own account (users.partner_id); the comparison is read only WHERE uid = ? AND partner_id = that firm, and everything else by the comparison's own id. Another firm's partner gets 404 naming nothing; a founder 403; a partner with no firm 400; no credentials or a disabled account 401. A support session gets 403. No refusal writes a row. Only the approver named on the request approves or refuses it."
+    "test": "cloudflare-worker/test/authz_partner_d4570.test.ts",
+    "note": "The caller's firm is read from their own account (users.partner_id); the comparison is read only WHERE uid = ? AND partner_id = that firm, and everything else by the comparison's own id. Another firm's partner gets 404 naming nothing; a founder, investor or advisor 403; a partner with no firm 400; no credentials or a disabled account 401. A support session gets 403. No refusal writes a row. Only the approver named on the request approves or refuses it."
   },
   "POST /api/partner/service-comparisons/:uid/progress": {
     "review": "record_without_ownership_check",
     "kind": "unclassified",
     "state": "verified",
-    "test": "cloudflare-worker/test/partner_service_comparisons_10654.test.ts",
-    "note": "The caller's firm is read from their own account (users.partner_id); the comparison is read only WHERE uid = ? AND partner_id = that firm, and everything else by the comparison's own id. Another firm's partner gets 404 naming nothing; a founder 403; a partner with no firm 400; no credentials or a disabled account 401. A support session gets 403. No refusal writes a row."
+    "test": "cloudflare-worker/test/authz_partner_d4570.test.ts",
+    "note": "The caller's firm is read from their own account (users.partner_id); the comparison is read only WHERE uid = ? AND partner_id = that firm, and everything else by the comparison's own id. Another firm's partner gets 404 naming nothing; a founder, investor or advisor 403; a partner with no firm 400; no credentials or a disabled account 401. A support session gets 403. No refusal writes a row."
   },
   "POST /api/partner/service-comparisons/:uid/versions": {
     "review": "record_without_ownership_check",
     "kind": "unclassified",
     "state": "verified",
-    "test": "cloudflare-worker/test/partner_service_comparisons_10654.test.ts",
-    "note": "The caller's firm is read from their own account (users.partner_id); the comparison is read only WHERE uid = ? AND partner_id = that firm, and everything else by the comparison's own id. Another firm's partner gets 404 naming nothing; a founder 403; a partner with no firm 400; no credentials or a disabled account 401. A support session gets 403. No refusal writes a row."
+    "test": "cloudflare-worker/test/authz_partner_d4570.test.ts",
+    "note": "The caller's firm is read from their own account (users.partner_id); the comparison is read only WHERE uid = ? AND partner_id = that firm, and everything else by the comparison's own id. Another firm's partner gets 404 naming nothing; a founder, investor or advisor 403; a partner with no firm 400; no credentials or a disabled account 401. A support session gets 403. No refusal writes a row."
   },
   "POST /api/partner/testing/applications/:uid/decline": {
     "review": "record_without_ownership_check",

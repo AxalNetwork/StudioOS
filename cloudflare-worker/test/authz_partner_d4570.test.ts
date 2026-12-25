@@ -1,9 +1,9 @@
 /**
- * #4570 slice 9 (S1 of #4554): the 43 `/api/partner` ledger routes, through the mounted routers on the full schema:
- * `/api/partner/delivery` (partner_delivery.ts), `/api/partner/offers` (partner_offers.ts) and `/api/partner/testing`
- * (testing.ts). Every record here belongs to firm A (partner 1): an engagement with a milestone, blocker, deliverable,
- * seat, hours row and status report, an attribution surface, a proof item with a pending consent, a fit rule, and a
- * product-testing programme with an application.
+ * #4570 slice 9 (S1 of #4554): the 48 `/api/partner` ledger routes, through the mounted routers on the full schema:
+ * `/api/partner/delivery` (partner_delivery.ts), `/api/partner/offers` (partner_offers.ts), `/api/partner/testing`
+ * (testing.ts) and `/api/partner/service-comparisons` (partner_service_comparisons.ts, #10654). Every record here belongs to firm A (partner 1): an engagement with a milestone, blocker, deliverable,
+ * seat, hours row and status report, an attribution surface, a proof item with a pending consent, a fit rule, a
+ * product-testing programme with an application, and a service comparison with a signed pilot.
  *
  * The firm is read from the caller's own account (`users.partner_id`), never from the request. Another firm's
  * partner gets 404 naming nothing; a founder, investor or advisor gets 403; a partner account with no firm is
@@ -18,7 +18,7 @@
  *     --test cloudflare-worker/test/authz_partner_d4570.test.ts
  *
  * From cloudflare-worker/test/README.md (moved by #6472): `authz_partner_d4570.test.ts` (#4570,
- * D4570 part 9) asks the 43 `/api/partner` ledger routes (delivery, offers and product testing)
+ * D4570 part 9) asks the 48 `/api/partner` ledger routes (delivery, offers, product testing and comparisons)
  * through the mounted routers on the full schema. Another firm's partner gets 404, a founder,
  * investor or advisor 403, an account with no firm 400, no credentials or a disabled account 401,
  * with nothing named and no row or file changed; the firm's own partner then passes every gate. An
@@ -35,6 +35,7 @@ import { loadSchema } from './_schema_once.mjs';
 import partnerDelivery from '../src/routes/partner_delivery.ts';
 import partnerOffers from '../src/routes/partner_offers.ts';
 import { partnerTesting } from '../src/routes/testing.ts';
+import partnerComparisons from '../src/routes/partner_service_comparisons.ts';
 import { mapError } from '../src/routes/_t13t14t15_helpers.ts';
 
 const realFetch = globalThis.fetch;
@@ -74,7 +75,20 @@ const ddl = (() => {
 const TABLES = ['engagements', 'engagement_milestones', 'engagement_blockers', 'engagement_deliverables', 'engagement_seats',
   'engagement_status_reports', 'engagement_status_report_amendments', 'engagement_hours', 'engagement_sources', 'engagement_reviews',
   'partner_surfaces', 'partner_proof_items', 'partner_proof_consents', 'partner_proof_consent_codes', 'partner_proof_consent_events',
-  'partner_fit_rules', 'testing_programmes', 'testing_applications', 'testing_events', 'activity_logs'];
+  'partner_fit_rules', 'testing_programmes', 'testing_applications', 'testing_events',
+  'service_comparisons', 'service_comparison_versions', 'service_comparison_costs', 'service_comparison_events', 'service_comparison_sales',
+  'service_comparison_progress', 'activity_logs'];
+
+// A service comparison with an overlap, so its owner can preview it: every figure is made up.
+const CMP = 'a'.repeat(32), DAY = '2026-11-01';
+const usd = (cents: number) => ({ cents, currency: 'USD', source: 'Wombat interview', date: DAY });
+const hrs = (hours: number) => ({ hours, source: 'Wombat interview', date: DAY });
+const COMPARISON = {
+  inputs: { case_count: { cases: 12, window: '12 months', source: 'Wombat interview', date: DAY }, hourly_value: usd(9000), narrow: null, second_purchase: null,
+    full: { baseline_hours: hrs(10), setup_hours: hrs(24), external_cash_now: usd(15000), external_cash_assisted: usd(0), one_time_cash: usd(120000),
+      retained: [{ step: 'Read the draft', who: null, ...hrs(3) }] } },
+  costs: { full: { delivery: usd(22000), acquisition_losses: usd(6000), infrastructure: usd(2500), support: usd(4000), follow_up: usd(3500) }, narrow: null },
+};
 
 function fixture() {
   const db = new DatabaseSync(':memory:', { enableForeignKeyConstraints: false, enableDoubleQuotedStringLiterals: true });
@@ -105,7 +119,11 @@ function fixture() {
     INSERT INTO partner_fit_rules(id,uid,partner_id,kind,statement,is_active) VALUES (20,'fra',1,'sector_declined','Wombat fit rule',1);
     INSERT INTO testing_programmes(id,uid,owner_kind,owner_partner_id,created_by,product_name,summary,places,status)
       VALUES (21,'tpa','partner',1,${A_PARTNER},'Wombat app','Wombat summary',5,'draft'),(22,'tpo','partner',1,${A_PARTNER},'Wombat open app','Wombat',5,'open');
-    INSERT INTO testing_applications(id,uid,programme_id,user_id,status) VALUES (23,'taa',22,${FOUNDER},'applied');`);
+    INSERT INTO testing_applications(id,uid,programme_id,user_id,status) VALUES (23,'taa',22,${FOUNDER},'applied');
+    INSERT INTO service_comparisons(id,uid,partner_id,service_name,buyer_name,created_by) VALUES (24,'${CMP}',1,'Wombat review','Wombat Client',${A_PARTNER});
+    INSERT INTO service_comparison_versions(id,uid,comparison_id,version,currency,inputs_json,saved_by) VALUES (25,'version-a',24,1,'USD','${JSON.stringify(COMPARISON.inputs)}',${A_PARTNER});
+    INSERT INTO service_comparison_costs(version_id,costs_json) VALUES (25,'${JSON.stringify(COMPARISON.costs)}');
+    INSERT INTO service_comparison_sales(id,comparison_id,version_id,engagement_id,kind,linked_by) VALUES (26,24,25,901,'pilot',${A_PARTNER});`);
   const objects = new Map<string, Uint8Array>();
   const FILES = {
     async put(key: string, bytes: Uint8Array) { objects.set(key, bytes); return {}; },
@@ -116,7 +134,8 @@ function fixture() {
   const app = new Hono()
     .route('/api/partner/delivery', partnerDelivery)
     .route('/api/partner/offers', partnerOffers)
-    .route('/api/partner/testing', partnerTesting);
+    .route('/api/partner/testing', partnerTesting)
+    .route('/api/partner/service-comparisons', partnerComparisons);
   app.onError((e, c) => (e instanceof Response ? e : mapError(c as any, e)));
   const call = async (who: number | null, method: string, path: string, body?: unknown) => {
     const form = body instanceof FormData;
@@ -140,8 +159,8 @@ function fixture() {
 
 const named = (r: { text: string }) => LEAKS.filter((l) => r.text.includes(l));
 
-const D = '/api/partner/delivery', O = '/api/partner/offers', T = '/api/partner/testing';
-/** The 40 firm-owned ledger routes, each on a record of firm A, with a body its owner could send. */
+const D = '/api/partner/delivery', O = '/api/partner/offers', T = '/api/partner/testing', S = '/api/partner/service-comparisons';
+/** The 45 firm-owned ledger routes, each on a record of firm A, with a body its owner could send. */
 export const OWNED: [string, string, unknown?][] = [
   ['DELETE', `${D}/blockers/12`],
   ['DELETE', `${D}/deliverables/13`],
@@ -158,6 +177,8 @@ export const OWNED: [string, string, unknown?][] = [
   ['GET', `${D}/engagements/901/report-draft/2026-11`],
   ['GET', `${D}/engagements/901/reviews`],
   ['GET', `${T}/programmes/tpo/applicants`],
+  ['GET', `${S}/${CMP}`],
+  ['GET', `${S}/${CMP}/preview`],
   ['PATCH', `${D}/blockers/12`, { summary: 'Changed', revision: 1 }],
   ['PATCH', `${D}/deliverables/13`, { title: 'Changed', revision: 1 }],
   ['PATCH', `${D}/milestones/11`, { title: 'Changed', revision: 1 }],
@@ -178,6 +199,9 @@ export const OWNED: [string, string, unknown?][] = [
   ['POST', `${T}/applications/taa/decline`],
   ['POST', `${T}/applications/taa/pick`],
   ['POST', `${T}/programmes/tpa/submit`],
+  ['POST', `${S}/${CMP}/decisions`, { action: 'decline', version: 1, request_id: 'request-0001', reason: 'No longer offered.' }],
+  ['POST', `${S}/${CMP}/progress`, { delivered_cases: 4, measured_cases: 0, source: 'Client log', as_of: DAY }],
+  ['POST', `${S}/${CMP}/versions`, { ...COMPARISON, service_name: 'Changed', buyer_name: 'Changed', currency: 'USD', expected_version: 1 }],
   ['PUT', `${D}/engagements/901/health`, { satisfaction: 4 }],
   ['PUT', `${D}/engagements/901/hours/${A_STAFF}/2026-11`, { hours: 3, revision: 1 }],
   ['PUT', `${D}/engagements/901/status-reports/2026-11`, { shipped: 'x', next_up: 'y', revision: 1 }],
@@ -203,7 +227,8 @@ const ledgerKey = (m: string, p: string) => `${m} ${p
   .replace(/\/(blockers|deliverables|milestones|status-reports|fit-rules|proof|surfaces|seats)\/\d+/g, '/$1/:id')
   .replace('/engagements/901', '/engagements/:engagementId').replace(`/hours/${A_STAFF}/2026-11`, '/hours/:personId/:period')
   .replace('/report-draft/2026-11', '/report-draft/:period')
-  .replace('/consents/19', '/consents/:consentId').replace(/\/(programmes|applications)\/[a-z]+/, '/$1/:uid')}`;
+  .replace('/consents/19', '/consents/:consentId').replace(/\/(programmes|applications)\/[a-z]+/, '/$1/:uid')
+  .replace(`/${CMP}`, '/:uid')}`;
 
 test('#4570 slice 9: the suite covers every /api/partner route in the ledger, and each is verified by it', async () => {
   const { readFileSync } = await import('node:fs');
