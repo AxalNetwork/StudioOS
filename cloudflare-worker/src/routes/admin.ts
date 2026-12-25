@@ -23,7 +23,7 @@ import { ensureExploringSchema } from '../services/exploringSchema';
 // Task #102 — admin Spin-Out Lab participants endpoint derives week/tool
 // unlocks from the shared milestone catalog (single source of truth).
 import { MILESTONES as SPINOUT_MILESTONES, unlockedFeaturesThrough } from '../services/spinoutLabCatalog';
-import { bindingKey } from '../util/schemaBootstrap';
+import { bindingKey, runSchemaGroups } from '../util/schemaBootstrap';
 import { refuse } from '../util/refusal';
 import { branchOf } from '../util/branch';
 import { HQ_ONLY_MESSAGE } from '../services/insightsScope';
@@ -32,10 +32,10 @@ import { AccountsReadError, listAccounts, narrowed, parseAccountsQuery } from '.
 const admin = new Hono<{ Bindings: Env }>();
 
 // Lazy schema migration — adds the columns the admin profile UI relies on
-// without breaking older databases. Idempotent and cheap (CF wraps the
-// PRAGMA-style ALTER in IF NOT EXISTS semantics for column adds via try/catch).
+// without breaking older databases. Idempotent and cheap: the columns are read
+// once and only a missing one is added.
 const PROFILE_SCHEMA_MIGRATED = new WeakMap<object, boolean>();
-async function ensureProfileColumns(env: Env): Promise<void> {
+export async function ensureProfileColumns(env: Env): Promise<void> {
   if (PROFILE_SCHEMA_MIGRATED.get(bindingKey(env))) return;
   const stmts = [
     `ALTER TABLE users ADD COLUMN admin_notes TEXT`,
@@ -45,10 +45,7 @@ async function ensureProfileColumns(env: Env): Promise<void> {
     // in /api/legal/esign/sign/:token). Null/missing = normal flow.
     `ALTER TABLE users ADD COLUMN access_level TEXT`,
   ];
-  for (const s of stmts) {
-    try { await env.DB.prepare(s).run(); } catch {} // duplicate-column errors are expected
-  }
-  PROFILE_SCHEMA_MIGRATED.set(bindingKey(env), true);
+  if (await runSchemaGroups(env, 'admin profile', stmts.map((s) => [s]))) PROFILE_SCHEMA_MIGRATED.set(bindingKey(env), true);
 }
 
 admin.get('/users', async (c) => {
@@ -465,55 +462,33 @@ admin.get('/users/:user_id/profile', async (c) => {
 // Task #1 (DB), per-conversation profile-view rows with first-class
 // columns viewed_user_id / conversation_id / viewed_at).
 //
-// The lazy bootstrap below is PRAGMA-guarded so it stays idempotent:
+// The lazy bootstrap below reads the columns first so it stays idempotent:
 // CREATE TABLE / INDEX use IF NOT EXISTS, and each ADD COLUMN is only
-// emitted when the column is genuinely missing from PRAGMA
-// table_info(). Safe to call on every request, on a fresh DB, and on
+// emitted when the column is genuinely missing. Safe to call on every request, on a fresh DB, and on
 // a DB that already has the canonical schema.
 const ADMIN_AUDIT_LOG_TABLE_READY = new WeakMap<object, boolean>();
 export async function ensureAdminAuditLogTable(env: Env): Promise<void> {
   if (ADMIN_AUDIT_LOG_TABLE_READY.get(bindingKey(env))) return;
-  try {
-    await env.DB.exec(
-      "CREATE TABLE IF NOT EXISTS admin_audit_log (id INTEGER PRIMARY KEY AUTOINCREMENT, admin_user_id INTEGER NOT NULL REFERENCES users(id), action TEXT NOT NULL, report_type TEXT, format TEXT, filters_json TEXT, storage_key TEXT, download_url TEXT, exported_at TEXT NOT NULL DEFAULT (datetime('now')), viewed_user_id INTEGER, conversation_id INTEGER, viewed_at TEXT)",
-    );
-    await env.DB.exec(
-      'CREATE INDEX IF NOT EXISTS idx_admin_audit_user_ts ON admin_audit_log(admin_user_id, exported_at DESC)',
-    );
+  const stmts = [
+    `CREATE TABLE IF NOT EXISTS admin_audit_log (id INTEGER PRIMARY KEY AUTOINCREMENT, admin_user_id INTEGER NOT NULL REFERENCES users(id), action TEXT NOT NULL, report_type TEXT, format TEXT, filters_json TEXT, storage_key TEXT, download_url TEXT, exported_at TEXT NOT NULL DEFAULT (datetime('now')), viewed_user_id INTEGER, conversation_id INTEGER, viewed_at TEXT)`,
+    `CREATE INDEX IF NOT EXISTS idx_admin_audit_user_ts ON admin_audit_log(admin_user_id, exported_at DESC)`,
     // Migrations 003 and 036 and the baseline all declare this one; it came
     // here from `routes/monitoring_analytics.ts` in D192, when that router's
     // own narrow CREATE for this table was deleted. It backs the `action`
     // filter on the governance and analytics audit reads.
-    await env.DB.exec(
-      'CREATE INDEX IF NOT EXISTS idx_admin_audit_action_ts ON admin_audit_log(action, exported_at DESC)',
-    );
-    // PRAGMA-guarded ADD COLUMN for the three Task #1 (DB) columns —
-    // needed when the table already existed from an earlier migration
-    // without these columns.
-    let cols = new Set<string>();
-    try {
-      const info: any = await env.DB.prepare(`PRAGMA table_info(admin_audit_log)`).all();
-      for (const r of (info?.results || []) as Array<{ name: string }>) cols.add(r.name);
-    } catch {}
-    const adds: Array<[string, string]> = [
-      ['viewed_user_id', `ALTER TABLE admin_audit_log ADD COLUMN viewed_user_id INTEGER`],
-      ['conversation_id', `ALTER TABLE admin_audit_log ADD COLUMN conversation_id INTEGER`],
-      ['viewed_at', `ALTER TABLE admin_audit_log ADD COLUMN viewed_at TEXT`],
-      // Migration 178. Seven admin routers probe for this column with
-      // auditHasActor() and write a hashed admin email when it is present;
-      // until 178 it existed nowhere, so that branch never ran.
-      ['actor', `ALTER TABLE admin_audit_log ADD COLUMN actor TEXT`],
-    ];
-    for (const [name, sql] of adds) {
-      if (!cols.has(name)) { try { await env.DB.exec(sql); } catch {} }
-    }
-    try {
-      await env.DB.exec(
-        'CREATE INDEX IF NOT EXISTS idx_admin_audit_viewed_user ON admin_audit_log(viewed_user_id, viewed_at DESC)',
-      );
-    } catch {}
-  } catch {}
-  ADMIN_AUDIT_LOG_TABLE_READY.set(bindingKey(env), true);
+    `CREATE INDEX IF NOT EXISTS idx_admin_audit_action_ts ON admin_audit_log(action, exported_at DESC)`,
+    // The three Task #1 (DB) columns, for a table that already existed from an
+    // earlier migration without them.
+    `ALTER TABLE admin_audit_log ADD COLUMN viewed_user_id INTEGER`,
+    `ALTER TABLE admin_audit_log ADD COLUMN conversation_id INTEGER`,
+    `ALTER TABLE admin_audit_log ADD COLUMN viewed_at TEXT`,
+    // Migration 178. Seven admin routers probe for this column with
+    // auditHasActor() and write a hashed admin email when it is present;
+    // until 178 it existed nowhere, so that branch never ran.
+    `ALTER TABLE admin_audit_log ADD COLUMN actor TEXT`,
+    `CREATE INDEX IF NOT EXISTS idx_admin_audit_viewed_user ON admin_audit_log(viewed_user_id, viewed_at DESC)`,
+  ];
+  if (await runSchemaGroups(env, 'admin audit log', stmts.map((s) => [s]))) ADMIN_AUDIT_LOG_TABLE_READY.set(bindingKey(env), true);
 }
 
 // Task #1 (DB) — dedicated profile-view audit trail with first-class
@@ -595,18 +570,10 @@ async function auditConversationView(
 // logged and the request continues — the audit row is the authoritative
 // trail; the inbox row is courtesy.
 const ADMIN_SUPPRESS_COL_READY = new WeakMap<object, boolean>();
-async function ensureAdminViewSuppressColumn(env: Env): Promise<void> {
+export async function ensureAdminViewSuppressColumn(env: Env): Promise<void> {
   if (ADMIN_SUPPRESS_COL_READY.get(bindingKey(env))) return;
-  try {
-    const info: any = await env.DB.prepare(`PRAGMA table_info(users)`).all();
-    const have = new Set((info?.results || []).map((r: any) => r.name));
-    if (!have.has('admin_view_suppressed')) {
-      try { await env.DB.exec(`ALTER TABLE users ADD COLUMN admin_view_suppressed INTEGER DEFAULT 0`); }
-      catch { /* duplicate-column race */ }
-    }
+  if (await runSchemaGroups(env, 'admin/notify', [[`ALTER TABLE users ADD COLUMN admin_view_suppressed INTEGER DEFAULT 0`]])) {
     ADMIN_SUPPRESS_COL_READY.set(bindingKey(env), true);
-  } catch (e) {
-    console.warn('[admin/notify] ensureAdminViewSuppressColumn failed', (e as Error).message);
   }
 }
 

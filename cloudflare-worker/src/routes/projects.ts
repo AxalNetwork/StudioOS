@@ -45,7 +45,7 @@ import { reportPrivateError } from '../util/errorPrivacy';
 import { MARKET_FIGURES, MARKET_PROVENANCE_REFUSALS, MarketProvenanceError, recordMarketFigures, resolveMarketProvenance, type MarketFigureKey, type MarketProvenance } from '../services/marketFigures';
 import { logAdminAction } from '../services/adminAudit';
 import { checkSlug, slugHolder, generateSlug } from '../services/slugs';
-import { bindingKey } from '../util/schemaBootstrap';
+import { bindingKey, runSchemaGroups } from '../util/schemaBootstrap';
 import { findableBy, keepFindable } from '../services/investorFindable';
 import { ndaChoiceInput } from '../services/dataRoomNda';
 import { companyCreateDenial, companyWriteDenial, denialBody, isSupportSession } from '../services/companyAccess';
@@ -76,40 +76,38 @@ projects.use('*', async (c, next) => {
 // columns on `projects`. Mirrors the pattern used by Task #14's
 // `ensureDiscoveryValidationRatingColumns()` — migration 076 is the canonical
 // apply path, but on a cold D1 isolate where the migration hasn't been
-// applied yet (or on dev SQLite) we add the columns ourselves via ALTER and
-// swallow the duplicate-column error so subsequent reads/writes succeed.
+// applied yet (or on dev SQLite) we add the missing columns ourselves so
+// subsequent reads/writes succeed.
 // Keyed per-DB via a WeakMap so reload-during-dev re-runs cleanly.
+
+/** Adds each column that is missing, once per database. A failure is logged and tried again on the next call (#5343). */
+async function addColumnsOnce(env: Env, ready: WeakMap<object, true>, label: string, stmts: readonly string[]): Promise<void> {
+  const key = bindingKey(env);
+  if (ready.has(key)) return;
+  if (await runSchemaGroups(env, label, stmts.map((s) => [s]))) ready.set(key, true);
+}
+
 const _dataRoomReady = new WeakMap<object, true>();
 export async function ensureProjectDataRoomColumns(env: Env): Promise<void> {
-  const db = env.DB as unknown as object;
-  if (_dataRoomReady.has(db)) return;
-  try {
-    await env.DB.exec(`ALTER TABLE projects ADD COLUMN data_room_url TEXT`);
-  } catch (_e) { /* duplicate column on re-run is fine */ }
-  try {
-    await env.DB.exec(`ALTER TABLE projects ADD COLUMN data_room_nda_required INTEGER NOT NULL DEFAULT 0`);
-  } catch (_e) { /* duplicate column on re-run is fine */ }
-  _dataRoomReady.set(db, true);
+  await addColumnsOnce(env, _dataRoomReady, 'project data room', [
+    `ALTER TABLE projects ADD COLUMN data_room_url TEXT`,
+    `ALTER TABLE projects ADD COLUMN data_room_nda_required INTEGER NOT NULL DEFAULT 0`,
+  ]);
 }
 
 // Task #2 — lazy bootstrap for the structured revenue-proof columns
 // surfaced on the Spin-Out Demo Day's Validation slide. Additive +
-// idempotent (duplicate-column errors swallowed). Same WeakMap pattern
+// idempotent. Same WeakMap pattern
 // as ensureProjectDataRoomColumns above so reload-during-dev re-runs
-// cleanly without spamming PRAGMA.
+// cleanly.
 const _revenueProofReady = new WeakMap<object, true>();
 export async function ensureProjectRevenueProofColumns(env: Env): Promise<void> {
-  const db = env.DB as unknown as object;
-  if (_revenueProofReady.has(db)) return;
-  for (const ddl of [
+  await addColumnsOnce(env, _revenueProofReady, 'project revenue proof', [
     `ALTER TABLE projects ADD COLUMN mrr REAL`,
     `ALTER TABLE projects ADD COLUMN paying_customers INTEGER`,
     `ALTER TABLE projects ADD COLUMN first_payment_date TEXT`,
     `ALTER TABLE projects ADD COLUMN paid_pilot_status TEXT`,
-  ]) {
-    try { await env.DB.exec(ddl); } catch (_e) { /* duplicate column on re-run is fine */ }
-  }
-  _revenueProofReady.set(db, true);
+  ]);
 }
 
 // Task #31 — lazy bootstrap for the Product demo source columns on
@@ -119,18 +117,13 @@ export async function ensureProjectRevenueProofColumns(env: Env): Promise<void> 
 // idempotent; same WeakMap pattern as the helpers above.
 const _productDemoReady = new WeakMap<object, true>();
 export async function ensureProjectProductDemoColumns(env: Env): Promise<void> {
-  const db = env.DB as unknown as object;
-  if (_productDemoReady.has(db)) return;
-  for (const ddl of [
+  await addColumnsOnce(env, _productDemoReady, 'project product demo', [
     `ALTER TABLE projects ADD COLUMN product_demo_video_url TEXT`,
     `ALTER TABLE projects ADD COLUMN product_demo_live_url TEXT`,
     `ALTER TABLE projects ADD COLUMN product_demo_caption TEXT`,
     `ALTER TABLE projects ADD COLUMN product_demo_screenshot_url TEXT`,
     `ALTER TABLE projects ADD COLUMN website TEXT`,
-  ]) {
-    try { await env.DB.exec(ddl); } catch (_e) { /* duplicate column on re-run is fine */ }
-  }
-  _productDemoReady.set(db, true);
+  ]);
 }
 
 // Use of Funds planning metadata (JSON) — lazy bootstrap for
@@ -139,10 +132,7 @@ export async function ensureProjectProductDemoColumns(env: Env): Promise<void> {
 // Additive + idempotent; same WeakMap pattern as the helpers above.
 const _uofMetaReady = new WeakMap<object, true>();
 export async function ensureProjectUofMetaColumn(env: Env): Promise<void> {
-  const db = env.DB as unknown as object;
-  if (_uofMetaReady.has(db)) return;
-  try { await env.DB.exec(`ALTER TABLE projects ADD COLUMN use_of_funds_meta TEXT`); } catch (_e) { /* duplicate column on re-run is fine */ }
-  _uofMetaReady.set(db, true);
+  await addColumnsOnce(env, _uofMetaReady, 'project use of funds', [`ALTER TABLE projects ADD COLUMN use_of_funds_meta TEXT`]);
 }
 
 // Validate + canonicalize the Use of Funds planning metadata blob. Accepts an
@@ -169,10 +159,7 @@ export function normalizeUofMeta(raw: unknown): { value?: string | null; error?:
 // same WeakMap pattern as ensureProjectUofMetaColumn above.
 const _incMetaReady = new WeakMap<object, true>();
 export async function ensureProjectIncMetaColumn(env: Env): Promise<void> {
-  const db = env.DB as unknown as object;
-  if (_incMetaReady.has(db)) return;
-  try { await env.DB.exec(`ALTER TABLE projects ADD COLUMN incorporation_meta TEXT`); } catch (_e) { /* duplicate column on re-run is fine */ }
-  _incMetaReady.set(db, true);
+  await addColumnsOnce(env, _incMetaReady, 'project incorporation', [`ALTER TABLE projects ADD COLUMN incorporation_meta TEXT`]);
 }
 
 // Validate + canonicalize the Incorporate workspace state blob. Same contract
@@ -197,10 +184,7 @@ export function normalizeIncMeta(raw: unknown): { value?: string | null; error?:
 // path; same WeakMap pattern as ensureProjectUofMetaColumn above.
 const _cfDecisionReady = new WeakMap<object, true>();
 export async function ensureProjectCofounderDecisionColumn(env: Env): Promise<void> {
-  const db = env.DB as unknown as object;
-  if (_cfDecisionReady.has(db)) return;
-  try { await env.DB.exec(`ALTER TABLE projects ADD COLUMN cofounder_decision_meta TEXT`); } catch (_e) { /* duplicate column on re-run is fine */ }
-  _cfDecisionReady.set(db, true);
+  await addColumnsOnce(env, _cfDecisionReady, 'project co-founder decision', [`ALTER TABLE projects ADD COLUMN cofounder_decision_meta TEXT`]);
 }
 
 // Validate + canonicalize the co-founder decision blob. Same contract as
@@ -226,10 +210,7 @@ export function normalizeCofounderDecisionMeta(raw: unknown): { value?: string |
 // cached per binding, never in a module-level boolean.
 const _icpDefinitionReady = new WeakMap<object, true>();
 export async function ensureProjectIcpDefinitionColumn(env: Env): Promise<void> {
-  const key = bindingKey(env);
-  if (_icpDefinitionReady.has(key)) return;
-  try { await env.DB.exec(`ALTER TABLE projects ADD COLUMN icp_definition_meta TEXT`); } catch (_e) { /* duplicate column on re-run is fine */ }
-  _icpDefinitionReady.set(key, true);
+  await addColumnsOnce(env, _icpDefinitionReady, 'project ICP definition', [`ALTER TABLE projects ADD COLUMN icp_definition_meta TEXT`]);
 }
 
 /**
@@ -337,11 +318,7 @@ export function normalizeIcpDefinitionMeta(
 // at D1's ALTER-rewrite limit, so a plain ADD COLUMN is fine here.
 const _founderCompanyReady = new WeakMap<object, true>();
 export async function ensureFounderCompanyColumn(env: Env): Promise<void> {
-  const db = env.DB as unknown as object;
-  if (_founderCompanyReady.has(db)) return;
-  try { await env.DB.exec(`ALTER TABLE founders ADD COLUMN company TEXT`); }
-  catch (_e) { /* duplicate column on re-run is fine */ }
-  _founderCompanyReady.set(db, true);
+  await addColumnsOnce(env, _founderCompanyReady, 'founder company', [`ALTER TABLE founders ADD COLUMN company TEXT`]);
 }
 
 async function listProjectsHandler(c: any) {

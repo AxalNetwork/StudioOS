@@ -31,7 +31,7 @@ import { type RenderableDeck } from '../services/decks/render';
 import { NO_NOTES as NO_SPEAKER_NOTES, NO_SOURCES as NO_SOURCES_RECORDED, aiCards, sourceLines } from '../services/decks/offlineHtml';
 import { stripTrailingSlashes } from '../util/url';
 import { BRAND_FONTS, brandKitPick, deckBrandKitFor } from '../services/decks/brandKit';
-import { bindingKey } from '../util/schemaBootstrap';
+import { bindingKey, runSchemaGroups } from '../util/schemaBootstrap';
 import { applyExportImageCopies, checkedExportImageCopies, copyExternalImages, copyRefusalMessage, type ExportImageCopies } from '../services/decks/imageCopy';
 import { refuse } from '../util/refusal';
 import { DECK_PAGE_LOAD_MS, MAX_DECK_PDF_BYTES, renderUrl, type RenderFailure } from '../services/browserRun';
@@ -154,94 +154,58 @@ export async function ensureSchema(env: Env): Promise<void> {
      )`,
     `CREATE INDEX IF NOT EXISTS idx_deck_share_views_deck ON deck_share_views(deck_id, created_at)`,
     `CREATE INDEX IF NOT EXISTS idx_deck_share_views_tok ON deck_share_views(share_token_id)`,
-  ];
-  for (const s of stmts) {
-    try { await env.DB.prepare(s).run(); } catch (e: any) { console.error('decks schema:', e?.message); }
-  }
-  // Lazy column bootstrap for older deployments where the share token
-  // table predates Task #53. D1 has no ADD COLUMN IF NOT EXISTS; we
-  // probe with PRAGMA and ALTER on demand.
-  try {
-    const cols = await env.DB.prepare(`PRAGMA table_info(pitch_deck_share_tokens)`).all<any>();
-    const have = new Set(((cols.results || []) as any[]).map((r) => String(r.name)));
-    if (!have.has('view_limit')) {
-      try { await env.DB.prepare(`ALTER TABLE pitch_deck_share_tokens ADD COLUMN view_limit INTEGER DEFAULT 1`).run(); } catch {}
-    }
-    if (!have.has('view_count')) {
-      try { await env.DB.prepare(`ALTER TABLE pitch_deck_share_tokens ADD COLUMN view_count INTEGER NOT NULL DEFAULT 0`).run(); } catch {}
-    }
-    if (!have.has('last_viewed_at')) {
-      try { await env.DB.prepare(`ALTER TABLE pitch_deck_share_tokens ADD COLUMN last_viewed_at TEXT`).run(); } catch {}
-    }
+    // The share token table's later columns, for a table that predates them. Each is added only where it is missing.
+    `ALTER TABLE pitch_deck_share_tokens ADD COLUMN view_limit INTEGER DEFAULT 1`,
+    `ALTER TABLE pitch_deck_share_tokens ADD COLUMN view_count INTEGER NOT NULL DEFAULT 0`,
+    `ALTER TABLE pitch_deck_share_tokens ADD COLUMN last_viewed_at TEXT`,
     // Migration 248 — task #196. Until this column existed a share link could
     // not be withdrawn: four ways to run out on its own and no way for its
     // owner to end it.
-    if (!have.has('revoked_at')) {
-      try { await env.DB.prepare(`ALTER TABLE pitch_deck_share_tokens ADD COLUMN revoked_at TEXT`).run(); } catch {}
-    }
+    `ALTER TABLE pitch_deck_share_tokens ADD COLUMN revoked_at TEXT`,
     // Migration 463 — D691: the investor a link was made for and its two
     // settings. Both settings default to 1, so an older link behaves as before.
-    const add463: Array<[string, string]> = [
-      ['prospect_id', `ALTER TABLE pitch_deck_share_tokens ADD COLUMN prospect_id INTEGER REFERENCES raise_prospects(id) ON DELETE SET NULL`],
-      ['investor_label', `ALTER TABLE pitch_deck_share_tokens ADD COLUMN investor_label TEXT`],
-      ['allow_download', `ALTER TABLE pitch_deck_share_tokens ADD COLUMN allow_download INTEGER NOT NULL DEFAULT 1 CHECK (allow_download IN (0, 1))`],
-      ['allow_forwarding', `ALTER TABLE pitch_deck_share_tokens ADD COLUMN allow_forwarding INTEGER NOT NULL DEFAULT 1 CHECK (allow_forwarding IN (0, 1))`],
-      ['bound_viewer_hash', `ALTER TABLE pitch_deck_share_tokens ADD COLUMN bound_viewer_hash TEXT`],
-      // Migration 567 — D902: the NDA gate and what the link includes.
-      ['nda_required', `ALTER TABLE pitch_deck_share_tokens ADD COLUMN nda_required INTEGER NOT NULL DEFAULT 0 CHECK (nda_required IN (0, 1))`],
-      ['include_json', `ALTER TABLE pitch_deck_share_tokens ADD COLUMN include_json TEXT`],
-      // Migration 738 — D1565: the variant a link opens and its recipient watermark.
-      ['variant_id', `ALTER TABLE pitch_deck_share_tokens ADD COLUMN variant_id INTEGER REFERENCES deck_variants(id) ON DELETE SET NULL`],
-      ['watermark_text', `ALTER TABLE pitch_deck_share_tokens ADD COLUMN watermark_text TEXT`],
-    ];
-    for (const [col, ddl] of add463) {
-      if (!have.has(col)) {
-        try { await env.DB.prepare(ddl).run(); } catch {}
-      }
-    }
-  } catch {}
+    `ALTER TABLE pitch_deck_share_tokens ADD COLUMN prospect_id INTEGER REFERENCES raise_prospects(id) ON DELETE SET NULL`,
+    `ALTER TABLE pitch_deck_share_tokens ADD COLUMN investor_label TEXT`,
+    `ALTER TABLE pitch_deck_share_tokens ADD COLUMN allow_download INTEGER NOT NULL DEFAULT 1 CHECK (allow_download IN (0, 1))`,
+    `ALTER TABLE pitch_deck_share_tokens ADD COLUMN allow_forwarding INTEGER NOT NULL DEFAULT 1 CHECK (allow_forwarding IN (0, 1))`,
+    `ALTER TABLE pitch_deck_share_tokens ADD COLUMN bound_viewer_hash TEXT`,
+    // Migration 567 — D902: the NDA gate and what the link includes.
+    `ALTER TABLE pitch_deck_share_tokens ADD COLUMN nda_required INTEGER NOT NULL DEFAULT 0 CHECK (nda_required IN (0, 1))`,
+    `ALTER TABLE pitch_deck_share_tokens ADD COLUMN include_json TEXT`,
+    // Migration 738 — D1565: the variant a link opens and its recipient watermark.
+    `ALTER TABLE pitch_deck_share_tokens ADD COLUMN variant_id INTEGER REFERENCES deck_variants(id) ON DELETE SET NULL`,
+    `ALTER TABLE pitch_deck_share_tokens ADD COLUMN watermark_text TEXT`,
+  ];
+  const ready = await runSchemaGroups(env, 'decks', stmts.map((s) => [s]));
   // Migration 539 — D898: what a version records about itself, for the editor.
   await ensureDeckVersionColumns(env);
   // Migration 542 — D897: a New deck proposal's outline and kept cards.
   await ensureProposalOutlineColumns(env);
   // Migration 730 — D1539: the card blobs and each version's card hashes.
-  await ensureCardBlobSchema(env);
-  MIGRATED.set(bindingKey(env), true);
+  const cards = await ensureCardBlobSchema(env);
+  if (ready && cards) MIGRATED.set(bindingKey(env), true);
 }
 
 // Task #14 — lazy bootstrap of the projects columns added by migration
-// 069. D1 has no `ADD COLUMN IF NOT EXISTS`; we probe PRAGMA and ALTER
-// on demand so autofill works in any environment regardless of whether
+// 069. D1 has no `ADD COLUMN IF NOT EXISTS`; we read the columns and add
+// what is missing so autofill works in any environment regardless of whether
 // `wrangler d1 execute … 069_deck_autofill_fields.sql` has run.
 // Mirrors `ensureAdvisorWeekColumn` / `ensureCalendarOAuthSchema`.
-let _projectAutofillCols = false;
-async function ensureProjectAutofillColumns(env: Env): Promise<void> {
-  if (_projectAutofillCols) return;
-  try {
-    const cols = await env.DB.prepare(`PRAGMA table_info(projects)`).all<any>();
-    const have = new Set(((cols.results || []) as any[]).map((r) => String(r.name)));
-    const adds: Array<[string, string]> = [
-      ['tagline', 'TEXT'],
-      ['logo_url', 'TEXT'],
-      ['som', 'REAL'],
-      ['cac', 'REAL'],
-      ['gross_margin_pct', 'REAL'],
-      ['contact_email', 'TEXT'],
-      ['vision', 'TEXT'],
-      ['traction_summary', 'TEXT'],
-    ];
-    for (const [name, type] of adds) {
-      if (have.has(name)) continue;
-      try { await env.DB.prepare(`ALTER TABLE projects ADD COLUMN ${name} ${type}`).run(); }
-      catch (e: any) {
-        // `too many columns on sqlite_altertab` would block here; surface
-        // it once so we know to move to a side table (see users-table
-        // pattern in user_google_links from migration 065).
-        console.error('[decks] ensureProjectAutofillColumns:', name, e?.message);
-      }
-    }
-  } catch {}
-  _projectAutofillCols = true;
+const PROJECT_AUTOFILL_READY = new WeakMap<object, true>();
+export async function ensureProjectAutofillColumns(env: Env): Promise<void> {
+  if (PROJECT_AUTOFILL_READY.has(bindingKey(env))) return;
+  const stmts = [
+    `ALTER TABLE projects ADD COLUMN tagline TEXT`,
+    `ALTER TABLE projects ADD COLUMN logo_url TEXT`,
+    `ALTER TABLE projects ADD COLUMN som REAL`,
+    `ALTER TABLE projects ADD COLUMN cac REAL`,
+    `ALTER TABLE projects ADD COLUMN gross_margin_pct REAL`,
+    `ALTER TABLE projects ADD COLUMN contact_email TEXT`,
+    `ALTER TABLE projects ADD COLUMN vision TEXT`,
+    `ALTER TABLE projects ADD COLUMN traction_summary TEXT`,
+  ];
+  // A full table is reported by `runSchemaBootstrap`, which names the column and the side-table remedy.
+  if (await runSchemaGroups(env, 'deck autofill', stmts.map((s) => [s]))) PROJECT_AUTOFILL_READY.set(bindingKey(env), true);
 }
 
 // Task #53 — best-effort hashing of viewer identifiers. Stored
