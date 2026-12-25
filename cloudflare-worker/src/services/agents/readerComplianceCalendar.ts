@@ -3,17 +3,22 @@
  * run. The rows and the rule are `compliance/companyTasks.ts` `listTasks`, read as the agent's sponsor: a seat on the
  * company (or HQ), and a task about a project only when the sponsor can open that project. No second rule is written here.
  *
- * The company is the scope's own (a company agent) or the one the project belongs to (a project agent). It answers an
+ * A company agent reads all of its company's obligations. A project agent reads only those about its own project (the
+ * owner's answer of 2026-12-25): people who can open the project's runs may hold no seat on the company. The filter runs
+ * before anything is chosen or counted, and `scope_note` says that company-wide ones are not included. It answers an
  * obligation's uid, title, type, due date, status and jurisdiction. Never its description, assignee, comments, linked
  * work or a numeric id. It reports what is recorded, and says nothing about what the law requires. A project with no
- * company, or a sponsor with no seat, is `withheld`; a failed query throws.
+ * company, or a sponsor with no seat or who cannot open the project, is `withheld`; a failed query throws.
  */
 import type { Env } from '../../types';
+import { canAccessProject } from '../projectAccess';
 import { ComplianceRefusal, listTasks, type TaskDto } from '../compliance/companyTasks';
 import { coverageOf, sponsorOf, withheld, type ReadContext } from './reads';
 import { loadScope } from './teams';
 
 export const OBLIGATION_LIMIT = 24;
+/** What a project agent's answer leaves out, so an empty list does not read as "nothing due". */
+export const PROJECT_SCOPE_NOTE = 'Only obligations about this project. Company-wide obligations are not included.';
 const cut = (v: string | null, n: number) => (v == null ? null : String(v).slice(0, n));
 
 /** The recorded due day, or null when what is recorded is not a real calendar date. Never guessed. */
@@ -58,13 +63,17 @@ export async function complianceCalendar(env: Env, c: ReadContext) {
     if (e instanceof ComplianceRefusal && e.status === 403) return withheld(e.sentence);
     throw e;
   }
-  const records = chosen(read.tasks).map(({ t, due }) => ({
+  const project = c.scope.kind === 'project' ? c.scope : null;
+  if (project && !(await canAccessProject(env, sponsor, project))) return withheld('The sponsor cannot open this project, so its obligations are not read.');
+  const tasks = project ? read.tasks.filter((t) => t.project?.id === project.id) : read.tasks;
+  const records = chosen(tasks).map(({ t, due }) => ({
     ref: `obligation:${t.uid}`, title: cut(t.title, 160), type: t.type, due, status: t.status, jurisdiction: cut(t.jurisdiction, 64),
     ...(due === null ? { missing: ['due'] } : {}),
   }));
   return {
-    records, coverage: coverageOf(records.length, read.truncated ? null : read.tasks.length),
+    records, coverage: coverageOf(records.length, read.truncated ? null : tasks.length),
     as_of: new Date().toISOString().slice(0, 10), source: 'compliance_events',
+    ...(project ? { scope_note: PROJECT_SCOPE_NOTE } : {}),
     ...(records.some((r) => r.due === null) ? { missing_fields: ['due'] } : {}),
   };
 }

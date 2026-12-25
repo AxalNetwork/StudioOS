@@ -8,7 +8,7 @@
 import test, { after } from 'node:test';
 import assert from 'node:assert/strict';
 import { isWithheld, READ_MAX, readOne, type ReadContext } from '../src/services/agents/reads.ts';
-import { dueDay, OBLIGATION_LIMIT } from '../src/services/agents/readerComplianceCalendar.ts';
+import { dueDay, OBLIGATION_LIMIT, PROJECT_SCOPE_NOTE } from '../src/services/agents/readerComplianceCalendar.ts';
 import { LIST_CAP } from '../src/services/compliance/companyTasks.ts';
 import { preflight } from '../src/services/agents/skillInputs.ts';
 import { d1Over } from './_d1_sqlite.mjs';
@@ -45,24 +45,49 @@ function fixture() {
 const uid = (id: number) => `obligation:ob${String(id).padStart(30, '0')}`;
 const refs = (r: any) => r.data.records.map((x: any) => x.ref);
 
-test('one company’s obligations, by due date, with no private field and nothing of another company', async () => {
+test('one company’s obligations, by due date, with no private field and nothing of another company', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: Date.parse('2026-12-24T23:30:00Z') });
   const f = fixture();
   try {
     f.add(11, { due: '2027-04-15', type: 'franchise_tax', title: 'Synthetic tax' });
     f.add(12, { due: '2027-01-31', where: 'Unspecified', status: 'completed' });
     f.add(21, { company: 2, title: 'Synthetic other company duty' });
-    for (const scope of ['c1', 'p1'] as const) {
-      const r = await f.read(2, scope);
-      assert.equal(r.untrusted, true);
-      assert.deepEqual(r.data.records, [
-        { ref: uid(12), title: 'Synthetic duty 12', type: 'Filing', due: '2027-01-31', status: 'done', jurisdiction: null },
-        { ref: uid(11), title: 'Synthetic tax', type: 'Payment', due: '2027-04-15', status: 'due', jurisdiction: 'Delaware' },
-      ], scope);
-      assert.deepEqual(r.data.coverage, { returned: 2, total: 2, omitted: 0, complete: true });
-      assert.equal(r.data.as_of, new Date().toISOString().slice(0, 10));
-      assert.ok(!('missing_fields' in r.data));
-      const text = JSON.stringify(r);
-      for (const s of ['example.invalid', 'private description', 'Synthetic member', 'other company']) assert.ok(!text.includes(s), `the read carries ${s}`);
+    const r = await f.read();
+    assert.equal(r.untrusted, true);
+    assert.deepEqual(r.data.records, [
+      { ref: uid(12), title: 'Synthetic duty 12', type: 'Filing', due: '2027-01-31', status: 'done', jurisdiction: null },
+      { ref: uid(11), title: 'Synthetic tax', type: 'Payment', due: '2027-04-15', status: 'due', jurisdiction: 'Delaware' },
+    ]);
+    assert.deepEqual(r.data.coverage, { returned: 2, total: 2, omitted: 0, complete: true });
+    assert.equal(r.data.as_of, '2026-12-24');
+    assert.ok(!('missing_fields' in r.data));
+    const text = JSON.stringify(r);
+    for (const s of ['example.invalid', 'private description', 'Synthetic member', 'other company']) assert.ok(!text.includes(s), `the read carries ${s}`);
+  } finally { f.close(); }
+});
+
+test('of its own project’s, a sibling project’s and company-wide obligations, a project agent gets only the first', async () => {
+  const f = fixture();
+  try {
+    f.db.exec("INSERT INTO projects(id,name,founder_id,company_id) VALUES (7,'Synthetic sibling',100,1)");
+    f.add(12, { project: 7, title: 'Synthetic sibling duty' }); f.add(13, { title: 'Synthetic company-wide duty' });
+    const none = await f.read(2, 'p1');
+    assert.deepEqual([none.data.records, none.data.coverage], [[], { returned: 0, total: 0, omitted: 0, complete: true }]);
+    assert.equal(none.data.scope_note, PROJECT_SCOPE_NOTE, 'an empty list says what it leaves out');
+    assert.match(PROJECT_SCOPE_NOTE, /Company-wide obligations are not included/);
+
+    f.add(11, { project: 1, title: 'Synthetic own duty' });
+    const own = await f.read(2, 'p1');
+    assert.deepEqual(refs(own), [uid(11)]);
+    assert.deepEqual(own.data.coverage, { returned: 1, total: 1, omitted: 0, complete: true });
+    assert.equal(own.data.scope_note, PROJECT_SCOPE_NOTE);
+    for (const s of ['sibling', 'company-wide duty']) assert.ok(!JSON.stringify(own).includes(s), `the read carries ${s}`);
+
+    // The company's agent reads all three, also when it works on one project.
+    for (const ctx of [f.ctx(2, 'c1'), { ...f.ctx(2, 'c1'), projectId: 1 }]) {
+      const all: any = await readOne(f.env, KEY, ctx);
+      assert.deepEqual(refs(all).sort(), [uid(11), uid(12), uid(13)]);
+      assert.ok(!('scope_note' in all.data));
     }
   } finally { f.close(); }
 });
@@ -91,11 +116,11 @@ test('nothing recorded is a complete empty list; a failed query throws', async (
   } finally { f.close(); }
 });
 
-test('withheld, with none of the rows: no seat, an inactive or missing sponsor, a project with no company', async () => {
+test('withheld, with none of the rows: no seat, an inactive or missing sponsor, a project with no company or one the sponsor cannot open', async () => {
   const f = fixture();
   try {
     f.add(11); f.add(21, { company: 2 });
-    for (const [sponsor, scope] of [[3, 'c1'], [3, 'p1'], [2, 'c2'], [6, 'c1'], [999, 'c1'], [2, 'p3']] as const) {
+    for (const [sponsor, scope] of [[3, 'c1'], [3, 'p1'], [2, 'c2'], [6, 'c1'], [999, 'c1'], [2, 'p3'], [4, 'p1']] as const) {
       const r = await f.read(sponsor, scope);
       assert.ok(isWithheld(r.data), `${sponsor} on ${scope}`);
       assert.deepEqual(Object.keys(r.data).sort(), ['reason', 'withheld']);
@@ -135,12 +160,17 @@ test('past the service’s own cap the total is unknown, never the number read',
   try {
     f.db.exec('BEGIN'); for (let i = 0; i <= LIST_CAP; i++) f.add(1000 + i); f.db.exec('COMMIT');
     assert.deepEqual((await f.read()).data.coverage, { returned: OBLIGATION_LIMIT, total: null, omitted: null, complete: false });
+    // The cap is applied before a project agent's filter, so its own obligations may lie past it: unknown, not none.
+    const own = (await f.read(2, 'p1')).data;
+    assert.deepEqual([own.records, own.coverage], [[], { returned: 0, total: null, omitted: null, complete: false }]);
   } finally { f.close(); }
 });
 
 test('the board brief’s compliance dates are available through the real reader, and empty when none are recorded', async () => {
   const f = fixture();
   try {
+    const p: any = await preflight(f.env, 'board-meeting-brief', f.ctx(2, 'p1'));
+    assert.equal(p.inputs.find((i: any) => i.read === KEY).note, `Nothing is recorded. ${PROJECT_SCOPE_NOTE}`, 'the brief’s limit does not read as nothing due');
     const status = async () => {
       const p: any = await preflight(f.env, 'board-meeting-brief', f.ctx());
       return p.inputs.find((i: any) => i.read === KEY).status;
