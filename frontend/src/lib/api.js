@@ -4119,7 +4119,8 @@ export const api = {
   // pages/components can reuse it via the api surface). → { publishable_key }.
   paymentsConfig: () => request('/payments/config'),
   // Create/refresh ONE combined PaymentIntent for a cart of one-time items.
-  // Body: { items:[{price_id, quantity}], promo_code?, billing_country?, nonce? }
+  // Body: { items:[{price_id, quantity}], promo_code?, billing_country?, nonce?,
+  //     billing_name?, billing_company?, billing_vat_number? } (D10438: the invoice's buyer)
   // → { client_secret, payment_intent_id, order_ref, currency, subtotal,
   //     discount_cents, vat_cents, total, free, items:[...] }.
   createOrderIntent: (body) =>
