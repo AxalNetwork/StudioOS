@@ -367,6 +367,7 @@ const D1_TABLES: ReadonlyArray<readonly [string, Keyed, HardDelete]> = [
   ['reporting_reminder_settings', 'p', 'refuses'],
   ['research_brief_notes', 'p', 'cascade'],
   ['research_funds', 'p', 'set_null'],
+  ['research_packets', 'r', 'research'],
   ['research_project_answers', 'r', 'research'],
   ['research_project_attachments', 'r', 'research'],
   ['research_project_briefs', 'r', 'research'],
@@ -389,6 +390,7 @@ const D1_TABLES: ReadonlyArray<readonly [string, Keyed, HardDelete]> = [
   ['research_study_refs', 'r', 'research'],
   ['research_study_segments', 'r', 'research'],
   ['revenue_entries', 'p', 'cascade'],
+  ['review_cases', 'p', 'cascade'], // #10633: a review case's venture; its revisions, events and result go with it
   ['revenue_movements', 'p', 'cascade'],
   ['ritual_runs', 'p', 'left'],
   ['ritual_templates', 'p', 'left'],
