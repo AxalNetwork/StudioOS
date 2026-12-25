@@ -314,6 +314,19 @@ test('#10438 a cart edit carries the typed identity in its own request, and text
   assert.equal(w.pending[2].body.items[0].quantity, 2);
 }));
 
+test('#10438 a save still waiting when the cart is edited is dropped: the edit’s own request carries the text', cartOf(ONE, async (w) => {
+  await w.answer();
+  await w.type(COMPANY, 'First');
+  await w.blur(COMPANY);
+  await w.type(COMPANY, 'Second');
+  await w.blur(COMPANY);
+  await w.click('+');
+  assert.equal(w.pending.length, 3);
+  assert.deepEqual(identityOf(w), ['Second', undefined]);
+  await w.answer(1);
+  assert.equal(w.pending.length, 3, 'nothing more is sent for the cart that was edited');
+}));
+
 test('#10438 a free order is issued by its quote: it takes what was typed, then stops offering the inputs', cartOf({ items: [['price_A', 2]], promo: 'FIX15' }, async (w) => {
   await w.answer();
   await w.type(COMPANY, 'Fixture GmbH');
