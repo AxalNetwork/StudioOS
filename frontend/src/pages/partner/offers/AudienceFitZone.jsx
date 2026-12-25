@@ -293,7 +293,7 @@ function FitRulesTable({ rows, onEdit }) {
  * rule with no sentence says so instead of getting one invented for it.
  */
 function PassReasons({ rules, onClose }) {
-  const [copied, setCopied] = useState(null);
+  const [copied, setCopied] = useState({ id: null, ok: null });
   async function copy(r, text) {
     let ok = false;
     try { await navigator.clipboard.writeText(text); ok = true; } catch { /* said below: the sentence is on screen to select */ }
@@ -341,8 +341,8 @@ function PassReasons({ rules, onClose }) {
                           aria-label={`Copy the reason for ${subject}`}>
                           Copy
                         </button>
-                        <span role="status" className={`text-[13px] ${copied?.ok === false ? 'text-red-700 dark:text-red-300' : 'text-emerald-700 dark:text-emerald-300'}`}>
-                          {copied?.id === r.id ? (copied.ok ? '✓ Copied' : '✕ Not copied. Select the sentence and copy it.') : ''}
+                        <span role="status" className={`text-[13px] ${copied.ok === false ? 'text-red-700 dark:text-red-300' : 'text-emerald-700 dark:text-emerald-300'}`}>
+                          {copied.id === r.id ? (copied.ok ? '✓ Copied' : '✕ Not copied. Select the sentence and copy it.') : ''}
                         </span>
                       </div>
                     </>
