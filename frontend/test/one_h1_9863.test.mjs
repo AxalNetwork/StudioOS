@@ -20,7 +20,8 @@ import { DeckH1, DeckHeadingsContext, Editable } from '../src/decks/DeckBase.tsx
 
 const h = React.createElement;
 const src = (p) => readFileSync(new URL(`../src/${p}`, import.meta.url), 'utf8');
-const count = (html, tag) => (html.match(new RegExp(`<${tag}[\\s>]`, 'g')) || []).length;
+const OPENING = { h1: /<h1[\s>]/g, main: /<main[\s>]/g };
+const count = (html, tag) => [...html.matchAll(OPENING[tag])].length;
 
 test('the founder workspace frame draws no <h1> and no <main> around a page that heads itself', () => {
   const html = renderToStaticMarkup(h(FounderWorkspacePage, { page: 'validate' }, h('h1', null, 'Marketplace')));

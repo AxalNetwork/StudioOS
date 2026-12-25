@@ -6,6 +6,7 @@ import {
   DEPLOY_JOB, DEPLOY_WORKFLOW, FOLLOW_UP_GRACE_MS, FOLLOW_UP_JOBS, PUBLISH_STEP, RELEASE_MAX_AGE_MS, followUpsPending, readReleaseEvidence, releaseHealth,
   releaseWorkflowResult, runPublished,
 } from './releaseHealth.mjs';
+import { RECORD_JOBS } from './releaseRecord.mjs';
 import { APPROVAL_GRACE_MS, OPS_REASONS, opsScheduleHealth } from './opsScheduleHealth.mjs';
 import { safeHealthFacts } from '../health-alert-episodes.mjs';
 import { message } from './githubAlerts.mjs';
@@ -18,13 +19,18 @@ const run = (id, createdAt, patch = {}) => ({
   id, head_branch: 'main', event: 'push', head_sha: sha(id), created_at: iso(createdAt), run_started_at: iso(createdAt),
   status: 'completed', conclusion: 'success', ...patch,
 });
-const steps = (publish) => [
+// D10489: the age is the publish step's own end, so a fixture run published is given one.
+const steps = (publish, end = NOW - 2 * H) => [
   { name: 'Apply pending D1 migrations', conclusion: publish === 'migrations' ? 'failure' : 'success' },
-  { name: PUBLISH_STEP, conclusion: publish === true ? 'success' : 'skipped' },
+  { name: PUBLISH_STEP, conclusion: publish === true ? 'success' : 'skipped', completed_at: iso(end) },
 ];
 const job = (conclusion, patch = {}) => ({ name: DEPLOY_JOB, status: 'completed', conclusion, ...patch });
 const admission = { name: 'Verify the exact main candidate', status: 'completed', conclusion: 'success' };
-const published = [admission, job('success', { steps: steps(true) })];
+const smoke = (conclusion = 'success', patch = {}) => ({ name: FOLLOW_UP_JOBS['spa-smoke'], status: 'completed', conclusion, created_at: iso(NOW),
+  steps: [{ name: RECORD_JOBS.smoke.step, conclusion }], ...patch });
+/** Published `hoursAgo`, with its required follow-up verified. */
+const publishedAgo = (hoursAgo) => [admission, job('success', { steps: steps(true, NOW - hoursAgo * H) }), smoke()];
+const published = publishedAgo(5);
 const skipped = [admission, job('skipped', { steps: [] })];
 const cancelled = [admission, job('cancelled', { steps: [] })];
 const migrationFailed = [admission, job('failure', { steps: steps('migrations') })];
@@ -44,17 +50,17 @@ test('a recent publish is healthy', () => {
   // Mutations checked: RELEASE_MAX_AGE_MS compared with >= (still healthy at 23 h); the age read from created_at of the newest run.
   assert.equal(RELEASE_MAX_AGE_MS, 24 * H, '#9050 starts the bound at 24 hours');
   const runs = [run(3, NOW - 2 * H), run(2, NOW - 23 * H)];
-  const s = releaseHealth({ runs, jobsByRun: { 3: skipped, 2: published }, main: { sha: sha(3), at: iso(NOW - 2 * H) }, now: NOW });
-  assert.deepEqual(s, { active: false, ageHours: 23, lastPublishedSha: sha(2), waitingApproval: false, followUpPending: [], reasons: [] });
+  const s = releaseHealth({ runs, jobsByRun: { 3: skipped, 2: publishedAgo(23) }, main: { sha: sha(3), at: iso(NOW - 2 * H) }, now: NOW });
+  assert.deepEqual(s, { active: false, ageHours: 23, lastPublishedSha: sha(2), waitingApproval: false, followUpPending: [], verified: true, unmet: [], awaitingFollowUps: false, reasons: [] });
 });
 
 test('only skipped and cancelled deploys for more than 24 h, with newer main commits, is release_stale', () => {
   // Mutations checked: the tip decided by commit time (the queue-built commit read as older); the reason dropped;
   // release_stale left out of OPS_REASONS; no listed publish read as unknown.
   const runs = [run(9, NOW - 1 * H), run(8, NOW - 10 * H), run(7, NOW - 20 * H, { conclusion: 'cancelled' }), run(6, NOW - 30 * H)];
-  const jobsByRun = { 9: skipped, 8: skipped, 7: cancelled, 6: published };
+  const jobsByRun = { 9: skipped, 8: skipped, 7: cancelled, 6: publishedAgo(30) };
   const s = releaseHealth({ runs, jobsByRun, main: { sha: sha(9), at: iso(NOW - 1 * H) }, now: NOW });
-  assert.deepEqual(s, { active: true, ageHours: 30, lastPublishedSha: sha(6), waitingApproval: false, followUpPending: [], reasons: ['release_stale'] });
+  assert.deepEqual(s, { active: true, ageHours: 30, lastPublishedSha: sha(6), waitingApproval: false, followUpPending: [], verified: true, unmet: [], awaitingFollowUps: false, reasons: ['release_stale'] });
   // A merge-queue commit built before the published run started still waits to ship: the SHA decides, not its time.
   assert.equal(releaseHealth({ runs, jobsByRun, main: { sha: sha(9), at: iso(NOW - 31 * H) }, now: NOW }).active, true);
   assert.ok(OPS_REASONS.includes('release_stale'));
@@ -68,7 +74,7 @@ test('only skipped and cancelled deploys for more than 24 h, with newer main com
 test('an old publish with no newer main commit is healthy: nothing to ship', () => {
   // Mutations checked: the tip test dropped (an old release with the published commit at the tip read as stale).
   const runs = [run(5, NOW - 40 * H)];
-  const s = releaseHealth({ runs, jobsByRun: { 5: published }, main: { sha: sha(5), at: iso(NOW - 41 * H) }, now: NOW });
+  const s = releaseHealth({ runs, jobsByRun: { 5: publishedAgo(40) }, main: { sha: sha(5), at: iso(NOW - 41 * H) }, now: NOW });
   assert.deepEqual([s.active, s.reasons, s.ageHours], [false, [], 40]);
 });
 
@@ -77,7 +83,7 @@ test('a deploy waiting on approval for more than an hour is approval_pending', (
   const runs = [run(4, NOW - 3 * H, { status: 'waiting', conclusion: null }), run(3, NOW - 5 * H)];
   const waitingJob = [admission, job(null, { status: 'waiting', created_at: iso(NOW - APPROVAL_GRACE_MS - 60_000) })];
   const s = releaseHealth({ runs, jobsByRun: { 4: waitingJob, 3: published }, main: { sha: sha(4), at: iso(NOW - 3 * H) }, now: NOW });
-  assert.deepEqual(s, { active: false, ageHours: 5, lastPublishedSha: sha(3), waitingApproval: true, followUpPending: [], reasons: ['approval_pending'] });
+  assert.deepEqual(s, { active: false, ageHours: 5, lastPublishedSha: sha(3), waitingApproval: true, followUpPending: [], verified: true, unmet: [], awaitingFollowUps: false, reasons: ['approval_pending'] });
   const ops = opsScheduleHealth([releaseWorkflowResult(s)]);
   assert.deepEqual([ops.active, ops.reasons], [true, ['approval_pending']]);
   const fresh = [admission, job(null, { status: 'waiting', created_at: iso(NOW - 30 * 60_000) })];
@@ -91,7 +97,7 @@ test('an unreadable listing is null and keeps the open alert open', () => {
   const runs = [run(2, NOW - 2 * H), run(1, NOW - 30 * H)];
   assert.equal(releaseHealth({ runs, jobsByRun: { 2: null }, main: { sha: sha(2), at: iso(NOW - 2 * H) }, now: NOW }).active, null,
     'jobs that could not be read are not a skipped publish');
-  assert.equal(releaseHealth({ runs, jobsByRun: { 2: skipped, 1: published }, main: null, now: NOW }).active, null,
+  assert.equal(releaseHealth({ runs, jobsByRun: { 2: skipped, 1: publishedAgo(30) }, main: null, now: NOW }).active, null,
     'an old publish with an unreadable main tip cannot say whether anything waits');
   const ops = opsScheduleHealth([{ workflow: 'backup-d1.yml', readable: true, reasons: [], ageHours: 3 }, releaseWorkflowResult(releaseHealth({ runs: null, now: NOW }))]);
   assert.equal(ops.active, null, 'no observation, never a recovery');
@@ -141,24 +147,27 @@ test('D10488: a published run with a follow-up pending past the grace is release
     assert.ok(yml.includes(`\n  ${key}:\n    name: ${name}\n`), `the deploy workflow names job ${key} "${name}"`);
   }
   const runs = [run(3, NOW - 5 * H)];
-  const jobs = [admission, job('success', { steps: steps(true) }),
-    followUp('spa-smoke', 'completed', NOW - 4 * H), followUp('schema-drift', 'queued', NOW - 4 * H), followUp('branches', 'waiting', NOW - 2 * H)];
+  const jobs = [admission, job('success', { steps: steps(true, NOW - 5 * H) }),
+    smoke(), followUp('schema-drift', 'queued', NOW - 4 * H), followUp('branches', 'waiting', NOW - 2 * H)];
   const s = releaseHealth({ runs, jobsByRun: { 3: jobs }, main: { sha: sha(3), at: iso(NOW - 5 * H) }, now: NOW });
   assert.deepEqual(s, { active: true, ageHours: 5, lastPublishedSha: sha(3), waitingApproval: false, followUpPending: ['schema-drift'],
+    verified: false, unmet: ['schema', 'branches'].map((key) => ({ key, status: 'unavailable', reason: 'not_finished' })), awaitingFollowUps: false,
     reasons: ['release_followup_pending'] });
   assert.ok(OPS_REASONS.includes('release_followup_pending'));
   const ops = opsScheduleHealth([{ workflow: 'backup-d1.yml', readable: true, reasons: [], ageHours: 3 }, releaseWorkflowResult(s)]);
   assert.deepEqual([ops.active, ops.reasons, ops.workflows], [true, ['release_followup_pending'], [DEPLOY_WORKFLOW]]);
   // With release_stale too: one alert, both reasons.
   const old = [run(2, NOW - 30 * H)];
-  const both = releaseHealth({ runs: old, jobsByRun: { 2: [...published, followUp('rollback', 'pending', NOW - 29 * H)] }, main: { sha: sha(9), at: iso(NOW) }, now: NOW });
+  const both = releaseHealth({ runs: old, jobsByRun: { 2: [...publishedAgo(30), followUp('rollback', 'pending', NOW - 29 * H)] }, main: { sha: sha(9), at: iso(NOW) }, now: NOW });
   assert.deepEqual([both.active, both.reasons, both.followUpPending], [true, ['release_stale', 'release_followup_pending'], ['rollback']]);
 });
 
 test('D10488: under the grace, or with every follow-up started or finished, nothing is pending', () => {
   const at = (jobs) => releaseHealth({ runs: [run(3, NOW - 5 * H)], jobsByRun: { 3: [...published, ...jobs] }, main: { sha: sha(3), at: iso(NOW) }, now: NOW });
-  assert.deepEqual([at([followUp('schema-drift', 'queued', NOW - 2 * H)]).active, at([followUp('schema-drift', 'queued', NOW - 2 * H)]).reasons], [false, []]);
-  assert.deepEqual(at(Object.keys(FOLLOW_UP_JOBS).map((key) => ({ ...followUp(key, 'completed', NOW - 4 * H), conclusion: 'success' }))).reasons, []);
+  // D10489: not pending long enough to alert, and not verified either, so the answer is open rather than healthy.
+  assert.deepEqual([at([followUp('schema-drift', 'queued', NOW - 2 * H)]).active, at([followUp('schema-drift', 'queued', NOW - 2 * H)]).reasons], [null, []]);
+  const done = at(Object.keys(FOLLOW_UP_JOBS).map((key) => ({ ...followUp(key, 'completed', NOW - 4 * H), conclusion: 'success' })));
+  assert.deepEqual([done.active, done.reasons], [false, []]);
   assert.deepEqual(at([followUp('spa-smoke', 'in_progress', NOW - 4 * H)]).reasons, [], 'a running follow-up has started');
   assert.deepEqual(followUpsPending(null, NOW), [], 'unread jobs name nothing');
   // A follow-up of a run that did not publish is not this check: its job never had a release to follow.
@@ -173,4 +182,52 @@ test('D10488: the alert names the follow-up reason beside release_stale', () => 
   assert.match(text, /release_followup_pending/);
   assert.match(text, /follow-up job .*has not started/);
   assert.doesNotMatch(message('ops-schedules', 'open', { opsReasons: ['release_stale'] }), /follow-up job/);
+});
+
+// D10489 (#10489): healthy is published AND verified.
+const healthOf = (jobs, main = { sha: sha(3), at: iso(NOW) }) => releaseHealth({ runs: [run(3, NOW - 9 * H)], jobsByRun: { 3: jobs }, main, now: NOW });
+
+test('D10489: a published release with a requirement missing, pending or unavailable is not verified, and names it', () => {
+  const [, deployed] = published;
+  const noPrevious = { ...deployed, steps: [...deployed.steps, { name: 'Say when retention restarted', conclusion: 'success' }] };
+  const cases = [
+    [[admission, deployed], { key: 'smoke', status: 'unavailable', reason: 'missing' }],
+    [[...published, followUp('schema-drift', 'queued', NOW - H)], { key: 'schema', status: 'unavailable', reason: 'not_finished' }],
+    [[admission, noPrevious, smoke()], { key: 'smoke', status: 'unavailable', reason: 'previous_build_unavailable' }],
+  ];
+  for (const [jobs, unmet] of cases) {
+    const s = healthOf(jobs);
+    assert.deepEqual([s.verified, s.unmet, s.active, s.awaitingFollowUps, s.reasons], [false, [unmet], null, true, []], unmet.reason);
+    // The reporter's other checks all passing does not clear it: no read here says the alert may close.
+    const ops = opsScheduleHealth([{ workflow: 'backup-d1.yml', readable: true, reasons: [], ageHours: 3 }, releaseWorkflowResult(s)]);
+    assert.equal(ops.active, null);
+    assert.equal(releaseWorkflowResult(s).awaiting, true);
+  }
+  const fine = healthOf(published);
+  assert.deepEqual([fine.verified, fine.unmet, fine.active, releaseWorkflowResult(fine).awaiting], [true, [], false, false]);
+});
+
+test('D10489: a required follow-up that failed opens the alert as release_unverified', () => {
+  const s = healthOf([admission, published[1], smoke('failure')]);
+  assert.deepEqual([s.active, s.reasons, s.verified], [true, ['release_unverified'], false]);
+  assert.ok(OPS_REASONS.includes('release_unverified'));
+  assert.deepEqual(opsScheduleHealth([releaseWorkflowResult(s)]).reasons, ['release_unverified']);
+  assert.match(message('ops-schedules', 'open', safeHealthFacts({ opsReasons: s.reasons, opsWorkflows: [DEPLOY_WORKFLOW] })), /release_unverified/);
+});
+
+test('D10489: the age is the publish step’s end, not the run’s start, and unknown when that is not recorded', () => {
+  assert.equal(healthOf(published).ageHours, 5, 'the run started nine hours ago and published five hours ago');
+  const old = releaseHealth({ runs: [run(3, NOW - 30 * H)], jobsByRun: { 3: published }, main: { sha: sha(9), at: iso(NOW) }, now: NOW });
+  assert.deepEqual([old.active, old.reasons], [false, []], 'a run that waited a day for approval published recently');
+  const unstamped = healthOf([admission, job('success', { steps: [{ name: PUBLISH_STEP, conclusion: 'success' }] }), smoke()]);
+  assert.deepEqual([unstamped.active, unstamped.ageHours, unstamped.awaitingFollowUps], [null, null, false]);
+});
+
+test('D10489: only a read that failed turns the reporter red, not a release still awaiting its follow-ups', () => {
+  const unreadJobs = healthOf(null);
+  assert.deepEqual([unreadJobs.active, releaseWorkflowResult(unreadJobs).awaiting], [null, false]);
+  const unreadTip = releaseHealth({ runs: [run(3, NOW - 40 * H)], jobsByRun: { 3: [admission, publishedAgo(30)[1]] }, main: null, now: NOW });
+  assert.deepEqual([unreadTip.active, unreadTip.verified, releaseWorkflowResult(unreadTip).awaiting], [null, false, false], 'the tip was not read, whatever else is unmet');
+  const reporter = readFileSync(new URL('../github-alerts.mjs', import.meta.url), 'utf8');
+  assert.match(reporter, /if \(state\.active === null && results\.some\(\(r\) => !r\.readable && !r\.awaiting\)\) process\.exitCode = 1;/);
 });

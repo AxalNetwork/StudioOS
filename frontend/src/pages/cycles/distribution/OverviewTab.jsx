@@ -1,4 +1,4 @@
-/** D4485 (#4485): DS1 Overview, with independently unreadable data and retained legacy tools. D4493: This week's STEP items. */
+/** D4485 (#4485): DS1 Overview, with independently unreadable data. D4493: This week's STEP items. D6106 (#6106): DS1 alone, then GR-07's channel summary; the old module body is on the tabs. */
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { cyclesWrite } from '../../../lib/api/cycles.js';
@@ -6,7 +6,8 @@ import { api } from '../../../lib/api.js';
 import Skeleton from '../../../components/Skeleton.jsx';
 import { Card, Chip, Pill, ProgressBar, SourceChip } from './DistributionParts.jsx';
 import { distributionPath } from './distributionModel.js';
-import { budgetView, KPI_LABELS, metricView, resultsLine, sourceChips, UNREADABLE_NOTE, weekColumns } from './overviewModel.js';
+import ChannelSummary from './ChannelSummary.jsx';
+import { budgetShare, budgetView, KPI_LABELS, monthName, metricView, resultsLine, sourceChips, UNREADABLE_NOTE, weekColumns } from './overviewModel.js';
 import './overview.css';
 import './distributionStates.css';
 import { distributionKpis } from './distributionStates.js';
@@ -25,7 +26,7 @@ export function OverviewSkeleton() {
   const keys=distributionKpis(width)??Object.keys(KPI_LABELS);
   return <div className="ds-overview" role="status" aria-label="Loading Distribution overview"><div className="ds-overview-kpis">{keys.map((key) => <Card key={key}><Skeleton h={12} w="65%" /><Skeleton h={22} className="mt-3" /></Card>)}</div><div className="ds-overview-columns"><Skeleton.Card /><Skeleton.Card /></div></div>;
 }
-const sub = { leads: 'UTM-tagged sign-ups · this month', replies: 'Across channels · this month', cost_per_lead: 'This month’s spend ÷ leads' };
+const sub = { leads: 'UTM-tagged sign-ups', replies: 'Inbound replies on your contacts', cost_per_lead: 'This month’s spend ÷ leads' };
 export function OverviewView({ data, loading = false, onRetry, search = '', projectId, onAdd, additions = {}, today, steps = null }) {
   const {width}=useDistributionLayout();
   const controls=useDistributionState();
@@ -35,6 +36,7 @@ export function OverviewView({ data, loading = false, onRetry, search = '', proj
   const campaigns = data?.campaigns;
   const replies = data?.update_asks;
   const channels = data?.channels;
+  const month = monthName(data?.month);
   return <div className="ds-overview" data-testid="distribution-overview">
     <div className="ds-overview-kpis">{keys.map((key) => {
       const label=KPI_LABELS[key];
@@ -44,7 +46,10 @@ export function OverviewView({ data, loading = false, onRetry, search = '', proj
         {view.state === 'unreadable' ? <Failed onRetry={onRetry} /> : <><div className={view.state === 'recorded' ? 'ds-overview-value' : 'ds-not-recorded'}>{view.label}</div>
           {view.reason && <p className="ds-overview-sub">{view.reason}</p>}
           {sub[key] && <p className="ds-overview-sub">{sub[key]}</p>}
-          {key === 'spend_vs_budget' && <p className="ds-overview-sub">{metric?.budget_cents == null ? 'Budget · Not recorded' : `of ${new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 }).format(metric.budget_cents / 100)}`}</p>}
+          {key === 'spend_vs_budget' && <p className="ds-overview-sub">{metric?.budget_cents == null ? 'Budget · Not recorded' : `of ${new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 }).format(metric.budget_cents / 100)} budget`}</p>}
+          {key === 'spend_vs_budget' && budgetShare(metric) != null && <ProgressBar value={budgetShare(metric)} label="Budget spent, percent" />}
+          {/* D4485: spend runs over each active campaign's own window, so it never says a month. */}
+          {key === 'spend_vs_budget' ? <p className="ds-overview-sub">Active campaigns, their own dates</p> : month && <p className="ds-overview-period">This month · {month}</p>}
           <div className="ds-overview-chips">{view.chips.map((chip) => <SourceChip key={chip.source} source={chip.source} />)}</div></>}
       </Card>;
     })}</div>
@@ -81,7 +86,7 @@ export function OverviewView({ data, loading = false, onRetry, search = '', proj
     </aside></div>
   </div>;
 }
-export default function OverviewTab({ projectId, search = '', refresh, children, read = cyclesWrite.grow.distributionOverview, create = api.contactCreate }) {
+export default function OverviewTab({ projectId, search = '', refresh, summary = null, read = cyclesWrite.grow.distributionOverview, create = api.contactCreate }) {
   const [attempt, setAttempt] = useState(0);
   const [reading, setReading] = useState({ key: null, data: null, loading: true });
   const [additions, setAdditions] = useState({});
@@ -100,5 +105,5 @@ export default function OverviewTab({ projectId, search = '', refresh, children,
     } catch { setAdditions((state) => ({ ...state, [reply.uid]: 'error' })); }
   };
   const steps = useDueSteps(projectId, { version: attempt });
-  return <><OverviewView steps={steps} data={reading.data} loading={reading.key !== key || reading.loading} projectId={projectId} search={search} onRetry={() => setAttempt((n) => n + 1)} onAdd={add} additions={additions} />{children}</>;
+  return <><OverviewView steps={steps} data={reading.data} loading={reading.key !== key || reading.loading} projectId={projectId} search={search} onRetry={() => setAttempt((n) => n + 1)} onAdd={add} additions={additions} />{summary && <ChannelSummary {...summary} />}</>;
 }

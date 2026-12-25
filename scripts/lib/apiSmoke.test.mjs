@@ -38,8 +38,8 @@ test('D10274: the D722 field rules are unchanged', () => {
   assert.deepEqual(googleConfigVerdict(200, json, JSON.stringify({ configured: false, popup: true, client_id: 'nope' })).problems,
     ['`popup` is on while `configured` is not', '`client_id` is not shaped like a Google web client ID while `popup` is on']);
   const leaked = googleConfigVerdict(200, json, JSON.stringify({ configured: true, popup: false, client_id: id }));
-  assert.deepEqual(leaked.problems, ['`client_id` is handed out while `popup` is off']);
-  assert.ok(!JSON.stringify(leaked).includes(id), 'the client ID is never echoed');
+  assert.deepEqual(leaked, { ok: false, problems: ['`client_id` is handed out while `popup` is off'] },
+    'the whole verdict: the client ID is never echoed');
 });
 
 test('D10274: a JSON 404 names the status, not the missing fields; HTML and broken JSON are named', () => {

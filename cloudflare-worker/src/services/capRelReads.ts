@@ -352,8 +352,11 @@ const norm = (s: unknown) => String(s ?? '').trim().toLowerCase().replace(/\s+/g
  * The fund directory for this venture: each fund's Fit, the caller's own
  * connections who work there, and whether the venture tracks it; plus the
  * count of verified investors whose published focus fits.
+ *
+ * D10481: `uids` asks for those funds alone, still through this read, so a
+ * fund the directory does not serve is simply not in the answer.
  */
-export async function matchRead(env: Env, a: { projectId: number; callerUserId: number; get: (k: string) => string | undefined }) {
+export async function matchRead(env: Env, a: { projectId: number; callerUserId: number; get: (k: string) => string | undefined; uids?: string[] }) {
   let q: DirectoryQuery;
   try {
     q = parseDirectoryQuery(a.get);
@@ -391,6 +394,7 @@ export async function matchRead(env: Env, a: { projectId: number; callerUserId: 
   // the rows below and passes their uids, so `total`, paging and the facets
   // count exactly the funds that will show a warm path.
   if (warmQ === '1') q.uid_in = await servedFundUidsByNameKey(env, new Set(atCompany.keys()));
+  if (a.uids) q.uid_in = q.uid_in ? a.uids.filter((u) => q.uid_in!.includes(u)) : a.uids;
 
   const dir = await listDirectory(env, q);
   const uids = dir.items.map((f) => String(f.uid));
