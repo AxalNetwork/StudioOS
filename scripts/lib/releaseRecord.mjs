@@ -134,7 +134,8 @@ function unpublishedOutcome(jobs, decision) {
   // early looks the same; either way nothing was judged, and its commits ship with a newer candidate.
   if (admission.conclusion === 'cancelled' && !hasExecuted(admission)) return ['superseded', 'cancelled_before_admission'];
   if (admission.conclusion !== 'success') return ['admission_failed', `admission_${admission.conclusion || 'unknown'}`];
-  if (decision === 'superseded') return ['superseded', 'too_far_behind_main'];
+  // Too far behind the tip (D8932), or behind a newer verified commit (D10491): the decision alone does not say which.
+  if (decision === 'superseded') return ['superseded', 'newer_commit_on_main'];
   if (decision === 'stale') return ['superseded', 'older_than_production'];
   const deploy = newest(jobs, DEPLOY_JOB);
   // The deploy job starts only on a `verified` decision, so a skipped or absent one with no decision read says nothing.

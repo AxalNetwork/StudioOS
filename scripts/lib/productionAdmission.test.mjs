@@ -12,7 +12,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { ADMISSION_WAIT_MS, CHECK_WAIT_MS, MAX_BEHIND_COMMITS, MAX_BEHIND_MS, PRE_VERSION_ROUTE, VERSION_READ_ATTEMPTS, VERSION_READ_RETRY_MS, VERSION_READ_USER_AGENT,
+import { ADMISSION_WAIT_MS, CHECK_WAIT_MS, MAX_BEHIND_COMMITS, MAX_BEHIND_MS, MAX_NEWER_READS, PRE_VERSION_ROUTE, VERSION_READ_ATTEMPTS, VERSION_READ_RETRY_MS, VERSION_READ_USER_AGENT,
   VERSION_ROUTE_COMMIT,
   servesNoVersionRoute, verifyCandidate, waitFor }
   from '../verify-production-candidate.mjs';
@@ -36,8 +36,16 @@ const contexts = {
   'gitleaks.yml': ['scan'],
 };
 
+// D10491: the `by` commits after `candidate` on main, newest first. Each is `main`, or a filler SHA by its place.
+const lineOf = (main, by) => Array.from({ length: by }, (_, i) => i === 0 ? main : (i + 0xd000).toString(16).padStart(40, '0'));
+
+/**
+ * `newer` maps a place on that line (0 is the tip) to its runs: 'verified', or { file, run, job } to change one
+ * workflow's run or its first job. A place it does not name has no CI run yet. Its release run is in progress unless
+ * `released` gives another (null for none).
+ */
 function actions({ candidate = a, main = candidate, runChange = {}, jobChange = {}, missing = false, missingJob = false, olderRun = false, onRead,
-  compares = {} } = {}) {
+  compares = {}, newer = {}, released = {} } = {}) {
   const files = Object.keys(contexts);
   // A newer main is, by default, further ahead than the D8932 bound allows.
   const known = { [`${main}...${candidate}`]: comparison(main, candidate, { by: 31 }), ...compares };
@@ -45,6 +53,11 @@ function actions({ candidate = a, main = candidate, runChange = {}, jobChange = 
     onRead?.(path);
     if (path.endsWith('/git/ref/heads/main')) return { ref: 'refs/heads/main', object: { type: 'commit', sha: main } };
     const [, compared] = /\/compare\/([0-9a-f]{40}\.\.\.[0-9a-f]{40})$/.exec(path) ?? [];
+    if (compared === `${candidate}...${main}` && !(compared in known)) {
+      const by = known[`${main}...${candidate}`].behind_by, line = lineOf(main, by);
+      return { status: 'ahead', ahead_by: by, behind_by: 0, base_commit: { sha: candidate },
+        commits: line.map((sha, i) => ({ sha, parents: [{ sha: line[i + 1] ?? candidate }] })).reverse() };
+    }
     if (compared) {
       if (known[compared] == null) throw new Error('GitHub verification request failed (404).');
       return known[compared];
@@ -52,6 +65,18 @@ function actions({ candidate = a, main = candidate, runChange = {}, jobChange = 
     const runPath = /\/workflows\/([^/]+)\/runs\?(.*)$/.exec(path);
     if (runPath) {
       const [, file, query] = runPath;
+      if (file === 'cloudflare-worker-deploy.yml') {
+        const line = lineOf(main, known[`${main}...${candidate}`].behind_by);
+        return { workflow_runs: Object.keys(newer).filter(at => released[at] !== null)
+          .map(at => ({ head_sha: line[at], status: 'in_progress', conclusion: null, ...released[at] })) };
+      }
+      const asked = new URLSearchParams(query).get('head_sha');
+      if (asked !== candidate) {
+        const line = lineOf(main, known[`${main}...${candidate}`].behind_by);
+        return { workflow_runs: Object.entries(newer).filter(([at]) => asked === null || line[at] === asked).map(([at, change]) => ({
+          id: 1000 * (Number(at) + 1) + files.indexOf(file) + 11, path: `.github/workflows/${file}`, head_sha: line[at], head_branch: 'main', event: 'push',
+          head_repository: { full_name: repo }, repository: { full_name: repo }, run_attempt: 2, status: 'completed', ...(change.file === file ? change.run : {}) })) };
+      }
       if (new URLSearchParams(query).get('head_sha') !== candidate) throw new Error('Unexpected candidate');
       if (file === 'ci.yml' && missing) return { workflow_runs: [] };
       const run = { id: files.indexOf(file) + 11, path: `.github/workflows/${file}`, head_sha: candidate, head_branch: 'main',
@@ -61,6 +86,11 @@ function actions({ candidate = a, main = candidate, runChange = {}, jobChange = 
     const [, rawId, rawAttempt] = /\/actions\/runs\/(\d+)\/attempts\/(\d+)\/jobs\?/.exec(path) ?? [];
     const id = Number(rawId), attempt = Number(rawAttempt);
     if (attempt !== 2) throw new Error('Expected current attempt');
+    if (id >= 1000) {
+      const at = Math.floor(id / 1000) - 1, file = files[id % 1000 - 11], sha = lineOf(main, known[`${main}...${candidate}`].behind_by)[at];
+      return { jobs: contexts[file].map((name, i) => ({ id: id * 10 + i, name, run_id: id, run_attempt: 2, head_sha: sha, head_branch: 'main',
+        status: 'completed', conclusion: 'success', ...(i === 0 && newer[at].file === file ? newer[at].job : {}) })) };
+    }
     return { jobs: contexts[files[id - 11]].map((name, i) => ({ id: id * 10 + i, name, run_id: id, run_attempt: 2,
       head_sha: candidate, head_branch: 'main', status: 'completed', conclusion: 'success', ...(id === 11 && i === 0 ? jobChange : {}) })).filter((_, i) => !(missingJob && id === 11 && i === 0)) };
   };
@@ -130,7 +160,7 @@ async function admissionCLI(t, { mode = '--wait-for-decision', stage = 'initial'
     }, async () => {
       const last = versionReplies?.at(-1) ?? versionReply;
       return last && servesNoVersionRoute(last.status, last.body) ? PRE_VERSION_ROUTE : deployed;
-    });
+    }, { standDown: mode === '--wait-for-decision' });
   }
   // Exhaust the wait budget on the first API read. Missing fixture entries
   // simulate an unavailable API, without contacting GitHub or sleeping in CI.
@@ -488,7 +518,8 @@ async function pollingCLI(t, { mode = '--wait-for-decision', phases }) {
   const timeline = {};
   for (const { from, fixture, deployed } of phases) {
     const replies = {};
-    await verifyCandidate(a, async path => (replies['https://api.github.com' + path] = await actions(fixture)(path)), async () => deployed);
+    await verifyCandidate(a, async path => (replies['https://api.github.com' + path] = await actions(fixture)(path)), async () => deployed,
+      { standDown: mode === '--wait-for-decision' });
     if (deployed) replies['https://axal.vc/api/public/version'] = { sha: deployed, version_id: null, built_at: null, missing: [] };
     for (const [url, body] of Object.entries(replies)) (timeline[url] ??= []).push([from * 60_000, body]);
   }
@@ -515,7 +546,7 @@ async function pollingCLI(t, { mode = '--wait-for-decision', phases }) {
   const [, polls, minutes] = /polls (\d+) minutes ([\d.]+)/.exec(result.stderr) ?? [];
   // Minutes are whole: the deployed-version read's one-second retries also advance the fake clock.
   const report = JSON.parse(result.stdout.split('\n').find(line => line.startsWith('{')));
-  return { code: result.status, status: report.status, output: readFileSync(output, 'utf8'), polls: Number(polls), minutes: Math.floor(Number(minutes)) };
+  return { code: result.status, status: report.status, report, stdout: result.stdout, summary: readFileSync(summary, 'utf8'), output: readFileSync(output, 'utf8'), polls: Number(polls), minutes: Math.floor(Number(minutes)) };
 }
 const pending = { jobChange: { status: 'in_progress', conclusion: null } };
 
@@ -553,4 +584,112 @@ test('D10041: a candidate superseded or made stale while it waits is skipped, ne
     { from: 90, fixture: { ...behind, ...pending }, deployed: c },
     { from: 100, fixture: behind, deployed: c }] });
   assert.deepEqual([stale.status, stale.code, stale.output, stale.minutes], ['stale', 0, 'decision=stale\n', 90]);
+});
+
+// D10491 (#10491): while an older candidate waits, a newer main commit with its six checks makes it stand down.
+const older = (newer, extra = {}) => ({ main: b, compares: near(), newer, ...extra });
+const standDown = (fixture, deployed = c, onRead) => verifyCandidate(a, actions({ ...fixture, onRead }), async () => deployed, { standDown: true });
+const [tip, second, third] = lineOf(b, 3);
+
+test('D10491: of two verified candidates the newer ships and the older stands down, whichever is judged first', async () => {
+  const newest = () => verifyCandidate(b, actions({ candidate: b }), async () => c, { standDown: true });
+  const oldest = () => standDown(older({ 0: 'verified' }));
+  for (const order of [[newest, oldest], [oldest, newest]]) {
+    const reports = {};
+    for (const judge of order) { const report = await judge(); reports[report.candidate] = report; }
+    assert.equal(reports[b].status, 'verified');
+    assert.deepEqual(reports[a], { candidate: a, status: 'superseded', main: b, behind_by: 3, superseded_by: b });
+  }
+});
+
+test('D10491: any verified commit ahead counts, and the newest one is named', async () => {
+  assert.equal((await standDown(older({ 2: 'verified' }))).superseded_by, third);
+  assert.equal((await standDown(older({ 1: 'verified', 2: 'verified' }))).superseded_by, second);
+  assert.equal((await standDown(older({ 0: { file: 'ci.yml', job: { conclusion: 'failure' } }, 1: 'verified' }))).superseded_by, second);
+  assert.equal(tip, b);
+});
+
+test('D10491: a newer commit short of any one of the six checks leaves the older candidate as it was', async () => {
+  const files = Object.keys(contexts);
+  const short = [{}, ...files.flatMap(file => [{ status: 'in_progress', conclusion: null }, { conclusion: 'failure' }, { conclusion: 'cancelled' }, { head_sha: c }]
+    .map(job => ({ 0: { file, job } }))), ...files.map(file => ({ 0: { file, run: { conclusion: 'cancelled' } } })),
+  { 0: { file: 'ci.yml', run: { event: 'workflow_dispatch' } } }, { 0: { file: 'gitleaks.yml', run: { head_repository: { full_name: 'Example/StudioOS' } } } }];
+  for (const newer of short) assert.equal((await standDown(older(newer))).status, 'verified', JSON.stringify(newer));
+  assert.equal((await standDown(older({}, { missing: true }))).status, 'waiting');
+});
+
+test('D10491: a newer commit whose release run ended, or never started, replaces nothing', async () => {
+  // D7887 part 2 lets one candidate wait and cancels the one it replaces: that commit can be green and never ship.
+  const ended = conclusion => ({ status: 'completed', conclusion });
+  for (const run of [null, ...['cancelled', 'failure', 'success', 'skipped'].map(ended)]) {
+    assert.equal((await standDown(older({ 0: 'verified' }, { released: { 0: run } }))).status, 'verified', JSON.stringify(run));
+  }
+  for (const status of ['queued', 'pending', 'waiting', 'in_progress']) {
+    assert.equal((await standDown(older({ 0: 'verified' }, { released: { 0: { status } } }))).superseded_by, b, status);
+  }
+  const both = older({ 0: 'verified', 1: 'verified' }, { released: { 0: ended('cancelled') } });
+  assert.equal((await standDown(both)).superseded_by, second, 'the next one that can still ship');
+  const get = actions(older({ 0: 'verified' }));
+  await assert.rejects(verifyCandidate(a, async path => (/worker-deploy\.yml/.test(path) ? {} : get(path)), async () => c, { standDown: true }), /unreadable/);
+});
+
+test('D10491: an unreadable listing of the newer commits neither stands down nor admits', async () => {
+  const good = { status: 'ahead', ahead_by: 3, behind_by: 0, base_commit: { sha: a }, commits: lineOf(b, 3).map((sha, i, line) => ({ sha, parents: [{ sha: line[i + 1] ?? a }] })) };
+  const key = `${a}...${b}`, compares = reply => near({ [key]: reply });
+  assert.equal((await standDown(older({ 0: 'verified' }, { compares: compares(good) }))).status, 'superseded', 'the control reply is readable');
+  for (const reply of [null, { ...good, status: 'diverged' }, { ...good, behind_by: 1 }, { ...good, ahead_by: 2 }, { ...good, commits: undefined },
+    { ...good, commits: good.commits.slice(1) }, { ...good, commits: good.commits.map(x => ({ sha: x.sha })) },
+    { ...good, commits: good.commits.map(x => ({ ...x, parents: [{ sha: b }] })) }]) {
+    await assert.rejects(standDown(older({ 0: 'verified' }, { compares: compares(reply) })), /unreadable|failed/, JSON.stringify(reply));
+  }
+  const get = actions(older({ 0: 'verified' }));
+  const noRuns = async path => /ci\.yml\/runs\?event/.test(path) ? {} : get(path);
+  await assert.rejects(verifyCandidate(a, noRuns, async () => c, { standDown: true }), /unreadable/);
+});
+
+test('D10491: one round spends at most MAX_NEWER_READS on the newer commits, and running out decides nothing', async () => {
+  assert.equal(MAX_NEWER_READS, 13);
+  const count = async (newer, by) => {
+    const reads = [];
+    const report = await standDown({ main: b, newer, compares: near({ [`${b}...${a}`]: comparison(b, a, { by, hours: 1 }) }) }, c, path => reads.push(path));
+    const own = path => path.includes(`head_sha=${a}`) || /\/runs\/1[123]\//.test(path) || path.endsWith('/main') || path.endsWith(`...${a}`);
+    return [report.status, reads.filter(path => !own(path)).length];
+  };
+  const red = { file: 'ci.yml', job: { conclusion: 'failure' } };
+  const reds = n => Object.fromEntries(Array.from({ length: n }, (_, i) => [i, red]));
+  assert.deepEqual(await count({ 0: 'verified' }, 1), ['superseded', 8]);
+  // Two listings and one read for each commit whose CI is red, then six for the verified one: the most that fits.
+  assert.deepEqual(await count({ ...reds(5), 5: 'verified' }, 6), ['superseded', 13]);
+  assert.deepEqual(await count({ ...reds(6), 6: 'verified' }, 7), ['verified', 9]);
+  assert.deepEqual(await count(reds(20), 30), ['verified', 13]);
+});
+
+test('D10491: only the waiting admission stands down; a lock recheck and --wait judge the candidate alone', async t => {
+  const fixture = older({ 0: 'verified' });
+  const first = await admissionCLI(t, { fixture, deployed: c });
+  assert.deepEqual([first.code, first.output], [0, 'decision=superseded\n']);
+  assert.ok(first.summary.includes(`\`${a}\` was superseded by \`${b}\``) && first.summary.includes('all six required checks'));
+  assert.ok(first.stdout.includes(`::notice title=StudioOS release outcome v1::superseded initial 31 2 ${a} ${b}\n`));
+  // The marker and the summary name the commit that replaced it, which is not always the tip.
+  const middle = await admissionCLI(t, { fixture: older({ 2: 'verified' }), deployed: c });
+  assert.ok(middle.stdout.includes(`superseded initial 31 2 ${a} ${third}\n`) && middle.summary.includes(`\`${third}\``));
+  for (const mode of ['--once', '--wait']) {
+    const result = await admissionCLI(t, { mode, stage: 'production-lock', fixture, deployed: c });
+    assert.deepEqual([JSON.parse(result.stdout).status, result.code, result.output], ['verified', 0, ''], mode);
+  }
+  // Production's own order still wins: a candidate older than what is served is stale, not superseded.
+  const stale = await standDown(older({ 0: 'verified' }, { compares: near({ [`${c}...${a}`]: comparison(c, a, { status: 'behind' }) }) }));
+  assert.equal(stale.status, 'stale');
+});
+
+test('D10491: a waiting older candidate ends at the first poll after the newer one verifies', async t => {
+  const result = await pollingCLI(t, { phases: [
+    { from: 0, fixture: older({ 0: { file: 'ci.yml', job: { status: 'in_progress', conclusion: null } } }, pending), deployed: c },
+    { from: 45, fixture: older({ 0: 'verified' }, pending), deployed: c }] });
+  assert.deepEqual([result.status, result.code, result.output, result.minutes, result.report.superseded_by], ['superseded', 0, 'decision=superseded\n', 45, b]);
+  // Nothing newer verifies: it waits for its own checks and ships, as before.
+  const alone = await pollingCLI(t, { phases: [
+    { from: 0, fixture: older({ 0: { file: 'ci.yml', job: { conclusion: 'failure' } } }, pending), deployed: c },
+    { from: 60, fixture: older({ 0: { file: 'ci.yml', job: { conclusion: 'failure' } } }), deployed: c }] });
+  assert.deepEqual([alone.status, alone.output, alone.minutes], ['verified', 'decision=verified\n', 60]);
 });
