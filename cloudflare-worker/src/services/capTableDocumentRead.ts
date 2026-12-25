@@ -19,6 +19,7 @@
  * no key to land in.
  */
 import { liveFiles } from './dataRoomTrash';
+import { mayServe } from './dataRoomProcessing';
 import type { Env } from '../types';
 import { convertToMarkdown, run as aiRun, type RunResult } from './aiRouter';
 import { AI_SURFACE } from './aiSurfaces';
@@ -158,9 +159,10 @@ async function documentPages(env: Env, file: { r2_key: string; name: string; con
   if (!obj) throw new RecordError(404, 'unknown_document', 'That document’s file is no longer in the data room.');
   const bytes = await obj.arrayBuffer();
   if (bytes.byteLength > MAX_FILE_BYTES) throw new RecordError(413, 'too_large', 'That document is larger than Eadwyn reads.');
+  // The converter needs the ending to know the type; it gets a neutral name, never the member's (D10619).
   // #3937 (D1478 task 3, part 2): the conversion is metered like a run (`convertToMarkdown`).
   const out = await convertToMarkdown(env, { userId, surface: AI_SURFACE.raiseCapTable, rail: rail as any },
-    [{ name: file.name, blob: new Blob([bytes], { type: file.content_type || 'application/pdf' }) }],
+    [{ name: `document${/\.[a-z0-9]{1,5}$/i.exec(file.name)?.[0].toLowerCase() ?? ''}`, blob: new Blob([bytes], { type: file.content_type || 'application/pdf' }) }],
     { conversionOptions: { pdf: { metadata: false } } });
   if (!out.ok) {
     if (out.refusal === 'ai_paused') throw new RecordError(403, 'ai_paused', out.error);
@@ -183,7 +185,8 @@ export async function readDocumentTerms(env: Env, projectId: number, userId: num
   if (!m) throw new RecordError(400, 'bad_document_ref', 'Pick a document from the venture’s data room (data_room_files:<id>).', { field: 'document_ref' });
   const file = await env.DB.prepare(`SELECT id, name, r2_key, content_type FROM data_room_files WHERE id = ? AND project_id = ?${await liveFiles(env.DB)}`)
     .bind(Number(m[1]), projectId).first<{ id: number; name: string; r2_key: string; content_type: string | null }>();
-  if (!file) throw new RecordError(400, 'unknown_document', 'That document is not this venture’s.', { field: 'document_ref' });
+  // D10619: a file on hold or erased is not read, and answers as one that is not there.
+  if (!file || !(await mayServe(env, projectId, file.id, file.r2_key))) throw new RecordError(400, 'unknown_document', 'That document is not this venture’s.', { field: 'document_ref' });
   const pages = await documentPages(env, file, userId, rail);
   if (!pages.length) throw new RecordError(422, 'nothing_to_read', 'Eadwyn found no text in that document.');
 

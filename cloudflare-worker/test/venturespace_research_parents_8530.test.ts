@@ -27,16 +27,20 @@ const d1 = () => VENTURE_SPACE_STORES.filter((s) => s.kind === 'd1_table' && s.n
 function insertSynthetic(db: Db, table: string, projectId: number, n: number) {
   const cols = db.prepare('SELECT name, type, "notnull" AS nn, dflt_value AS d, pk FROM pragma_table_info(?)').all(table) as any[];
   const sql = String((db.prepare("SELECT sql FROM sqlite_master WHERE name = ?").get(table) as any).sql);
+  // Each column's own CHECK: the first value of an IN list, and the JSON type it asks for.
+  const firstOf = new Map<string, string>();
+  for (const m of sql.matchAll(/\b(\w+)\b[^,]*?CHECK\s*\(\s*(\w+)\s+IN\s*\(\s*'([^']+)'/gi)) if (!firstOf.has(m[2])) firstOf.set(m[2], m[3]);
+  const jsonType = new Map([...sql.matchAll(/json_type\(\s*(\w+)\s*\)\s*=\s*'(\w+)'/g)].map((m) => [m[1], m[2]]));
   // Where a table's CHECK ties two nullable columns together, the fixture names one (n keeps rows distinct).
   const OVERRIDES: Record<string, Record<string, unknown>> = {
     research_study_links: { question_id: n + 1 },
+    research_market_estimates: { currency: 'EUR' },
   };
   const values: Record<string, unknown> = { project_id: projectId, ...(OVERRIDES[table] ?? {}) };
   for (const c of cols) {
     if (c.name in values || c.pk === 1 || !c.nn || c.d != null) continue;
-    const inList = sql.match(new RegExp(`\\b${c.name}\\b[^,]*?CHECK\\s*\\(\\s*${c.name}\\s+IN\\s*\\(\\s*'([^']+)'`, 'i'));
-    if (inList) values[c.name] = inList[1];
-    else if (/_json$/.test(c.name)) values[c.name] = /array|\[/.test(sql.match(new RegExp(`json_type\\(\\s*${c.name}\\s*\\)\\s*=\\s*'(\\w+)'`))?.[1] ?? '') ? '[]' : '{}';
+    if (firstOf.has(c.name)) values[c.name] = firstOf.get(c.name);
+    else if (/_json$/.test(c.name)) values[c.name] = jsonType.get(c.name) === 'array' ? '[]' : '{}';
     else if (/INT|REAL|NUM/i.test(c.type)) values[c.name] = (n % 30) + 1;
     else values[c.name] = `syn-${table}-${c.name}-${n}`.padEnd(32, 'x').slice(0, 48);
   }

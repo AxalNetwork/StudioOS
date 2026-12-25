@@ -123,10 +123,11 @@ test('an unreadable calendar says so with Try again; nothing is drawn without th
   try { assert.equal(w.text(), ''); } finally { await w.unmount(); }
 });
 
-test('the wiring: the card and From Notion on Distribution, From Notion on Product improvement; dialogs in-page, dark mode', () => {
+test('the wiring: From Notion on Distribution’s Calendar tab, From Notion on Product improvement; dialogs in-page, dark mode', () => {
   const route = cycleRouteText();
-  assert.match(route, /<CalendarWeek projectId=\{ctx\.projectId\} \/>/);
-  assert.match(route, /<FromNotion section="grow" projectId=\{ctx\.projectId\} module="distribution" \/>/);
+  // D6106 (#6106): the week card is DS1's own This week, and From Notion is on the Calendar, whose plans it feeds.
+  assert.doesNotMatch(route, /<CalendarWeek\b|module="distribution"/, 'the module entry draws neither');
+  assert.match(read('frontend/src/pages/cycles/distribution/CalendarTab.jsx'), /<FromNotion key=\{props\.projectId\} section="grow" projectId=\{props\.projectId\} module="distribution" \/>/);
   // D1608 (#3731): PostHog's part sits beside From Notion on Product improvement.
   // D6098 (#6098): the theme rename/merge part reads the module's data. D6865 (#6865): the counts, weight and
   // Close the loop part came first; D6865 part 2 (#6891) moved it into the Feedback tab's own page (`homes`),
