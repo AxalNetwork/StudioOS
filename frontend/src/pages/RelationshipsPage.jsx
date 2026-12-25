@@ -5,6 +5,7 @@ import { api } from '../lib/api';
 import ZoneToolbar from '../workspaces/ZoneToolbar';
 import ZoneDraft from '../workspaces/ZoneDraft';
 import { Instrument, NotRecorded, SourceLegend } from '../workspaces/canvasKit';
+import { DataState } from '../ui/Honesty.jsx';
 import { useRailPage } from '../ui/railCrumbs';
 import { railOptionFor } from '../lib/railOptions';
 
@@ -82,7 +83,7 @@ const NARROW = {
 export function RelationshipsPanel({ zoneActions, zoneFilters = null, role = 'partner' }) {
   // D779: the band's key on this profile's board (D772's lookup), where the inventory names one.
   const railPage = useRailPage()?.page ?? null;
-  const [state, setState] = useState({ loading: true, error: '', items: [], owners: [] });
+  const [state, setState] = useState({ loading: true, error: '', unread: null, items: [], owners: [] });
   const [filter, setFilter] = useState('unassigned');
   const [busy, setBusy] = useState(false);
   const [logging, setLogging] = useState(null);
@@ -98,14 +99,16 @@ export function RelationshipsPanel({ zoneActions, zoneFilters = null, role = 'pa
     setState((c) => ({ ...c, loading: true, error: '' }));
     const [book, owners] = await Promise.allSettled([api.partnerBook(), api.partnerBookOwners()]);
     if (book.status !== 'fulfilled') {
+      // #10341: an unread book is not an empty one, so nothing below may count it.
       setState({
-        loading: false, items: [], owners: [],
-        error: book.reason?.message || 'Your book could not be read.',
+        loading: false, items: [], owners: [], error: '',
+        unread: { reason: book.reason?.message || '' },
       });
       return;
     }
     setState({
       loading: false,
+      unread: null,
       error: owners.status === 'fulfilled' ? '' : 'The firm roster could not be read, so ownership cannot be changed here.',
       items: book.value?.items || [],
       owners: owners.status === 'fulfilled' ? (owners.value?.items || []) : [],
@@ -180,7 +183,7 @@ export function RelationshipsPanel({ zoneActions, zoneFilters = null, role = 'pa
     assignOwner: {
       onClick: () => setAssigning(true),
       disabled: rows.length === 0 || state.owners.length === 0,
-      title: state.owners.length === 0
+      title: state.unread ? 'your book could not be read, so there is nothing to assign' : state.owners.length === 0
         ? 'the firm roster could not be read, so there is nobody to assign to'
         : (orphans.length === 0
           ? 'every contact has an owner — this reassigns them'
@@ -189,7 +192,9 @@ export function RelationshipsPanel({ zoneActions, zoneFilters = null, role = 'pa
     logInteraction: {
       onClick: () => setLogging(visible[0]?.uid || rows[0]?.uid || null),
       disabled: rows.length === 0,
-      title: 'record a touch against a contact, dated when it happened',
+      title: state.unread
+        ? 'your book could not be read, so there is no contact to log against'
+        : 'record a touch against a contact, dated when it happened',
     },
   };
 
@@ -221,9 +226,9 @@ export function RelationshipsPanel({ zoneActions, zoneFilters = null, role = 'pa
       {/* THE ARTBOARD'S FOUR TILES. Three count rows; the fourth is the one it
           refuses to compute, and says why. */}
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Tile label="Contacts" value={rows.length} note={`across ${orgs.size} organization${orgs.size === 1 ? '' : 's'}`} />
-        <Tile label="Unassigned" value={orphans.length} note="no one at the firm owns these" />
-        <Tile label="Platform-sourced" value={platform.length} note="read-only to the firm" />
+        <Tile label="Contacts" unread={!!state.unread} value={rows.length} note={`across ${orgs.size} organization${orgs.size === 1 ? '' : 's'}`} />
+        <Tile label="Unassigned" unread={!!state.unread} value={orphans.length} note="no one at the firm owns these" />
+        <Tile label="Platform-sourced" unread={!!state.unread} value={platform.length} note="read-only to the firm" />
         <Tile
           label="Firm-wide warmth score"
           nr
@@ -244,7 +249,11 @@ export function RelationshipsPanel({ zoneActions, zoneFilters = null, role = 'pa
         />
       )}
 
-      {rows.length === 0 ? (
+      {state.unread ? (
+        <DataState state="unavailable" size="block" what="Your book" announce="always"
+          claim="That is not a sign that it is empty." reason={state.unread.reason}
+          onRetry={load} retryLabel="Try again" data-testid="relationship-book-unreadable" />
+      ) : rows.length === 0 ? (
         <p className="py-12 text-center text-sm text-gray-500">
           Your book is empty. Nothing is inferred from your other records — a contact is here
           because someone put it here, or because it arrived through the platform.
@@ -514,16 +523,18 @@ function LogModal({ uid, busy, onClose, onSave }) {
   );
 }
 
-function Tile({ label, value, note, nr = false }) {
+function Tile({ label, value, note, nr = false, unread = false }) {
   return (
     <div className="rounded-[10px] border border-axal-hairline bg-white p-3 dark:border-gray-800 dark:bg-gray-900">
       <div className="text-[10px] font-extrabold uppercase tracking-[.09em] text-gray-600 dark:text-gray-300">{label}</div>
       <div className="mt-1.5">
-        {nr ? <NotRecorded /> : (
+        {nr ? <NotRecorded /> : unread ? (
+          <DataState state="unavailable" claim="Not counted: your book could not be read." />
+        ) : (
           <span className="font-mono text-[16px] font-extrabold tracking-tight text-axal-ink dark:text-gray-100">{value}</span>
         )}
       </div>
-      <div className="mt-1 text-[10px] leading-snug text-gray-600 dark:text-gray-400">{note}</div>
+      {!unread && <div className="mt-1 text-[10px] leading-snug text-gray-600 dark:text-gray-400">{note}</div>}
     </div>
   );
 }
