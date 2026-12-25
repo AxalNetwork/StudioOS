@@ -3,7 +3,8 @@
 # outside copy and a synthetic-only outside-preview restore proof.
 """D6653: encrypted independent file copies, metadata heartbeats, synthetic-only outside-store drills and the restore.
 
-`restore` is run by an operator, never by a workflow, when the production account's own copy is gone. It applies the
+`check` reads a whole snapshot and writes nothing. `restore` is run when the production account's own copy is gone. An
+operator runs both, never a workflow. Each applies the
 D6654 suppression ledger exactly as `file-recovery.py restore` does and writes to a fresh private directory.
 
 Credentials are role-scoped to child processes. No key, member content, bucket,
@@ -207,6 +208,14 @@ def restore_copy(reader, run_id, target, decrypt, ledger):
             'ledger_keys': len(ledger), 'ledger_newest_erasure_at': newest.isoformat() if newest else None}
 
 
+def check_copy(reader, run_id, decrypt, ledger):
+    """Read a whole snapshot in the outside copy and write nothing: `check` in file-recovery.py (D6653 part 3)."""
+    if not isinstance(ledger, recovery.SuppressionLedger):
+        raise ValueError('The complete suppression ledger is required (#6654).')
+    manifest = outside_manifest(reader, run_id, decrypt)
+    return {'source': 'independent', **recovery.check(OutsideArchive(reader, decrypt), manifest, ledger, run_id)}
+
+
 def sqlite_ledger(path):
     """The ledger from a local SQLite copy of D1, opened read-only: a missing file or table refuses the restore."""
     connection = sqlite3.connect(Path(path).resolve().as_uri() + '?mode=ro', uri=True)
@@ -216,18 +225,20 @@ def sqlite_ledger(path):
         connection.close()
 
 
-def restore_main(argv, env):
+def restore_main(argv, env, check_only=False):
     """Restore one snapshot from the outside copy into a fresh private directory. Run by an operator, not a workflow."""
-    parser = argparse.ArgumentParser(prog='file-recovery-independent.py restore', description=restore_main.__doc__)
+    parser = argparse.ArgumentParser(prog='file-recovery-independent.py ' + ('check' if check_only else 'restore'),
+                                     description=check_copy.__doc__ if check_only else restore_main.__doc__)
     parser.add_argument('--run-id', required=True, help='The snapshot to restore')
-    parser.add_argument('--target', required=True, help='A fresh private directory; files are named by key hash')
+    if not check_only:
+        parser.add_argument('--target', required=True, help='A fresh private directory; files are named by key hash')
     parser.add_argument('--identity', required=True, help='The age key file, on this machine only for the run')
     source = parser.add_mutually_exclusive_group(required=True)
     source.add_argument('--ledger-sqlite', help='A local SQLite file built from the recovered D1 backup')
     source.add_argument('--d1-database-id', help='The recovered D1 database, when Cloudflare can be reached')
     args = parser.parse_args(argv)
     if env.get('GITHUB_ACTIONS') == 'true':
-        raise ValueError('A live restore is never run in a workflow.')
+        raise ValueError('A live snapshot is never read in a workflow.')
     # The ledger first, as in file-recovery.py: nothing is read from the outside copy until it is complete.
     if args.ledger_sqlite:
         ledger = sqlite_ledger(args.ledger_sqlite)
@@ -235,9 +246,15 @@ def restore_main(argv, env):
         ledger = recovery.load_ledger(recovery.d1_query(env.get('CLOUDFLARE_ACCOUNT_ID', ''), args.d1_database_id,
                                                         env.get('CLOUDFLARE_API_TOKEN', '')))
     endpoint, bucket, region = independent_config(env)
+    reader = Store(endpoint, bucket, region, 'restore', env)
+
+    def decrypt(data):
+        return age(data, identity=args.identity)
+    if check_only:
+        recovery.report_check(check_copy(reader, args.run_id, decrypt, ledger))
+        return
     try:
-        result = restore_copy(Store(endpoint, bucket, region, 'restore', env), args.run_id, args.target,
-                              lambda data: age(data, identity=args.identity), ledger)
+        result = restore_copy(reader, args.run_id, args.target, decrypt, ledger)
     except recovery.RestoreIncomplete as stopped:
         print(json.dumps({'outcome': 'incomplete', 'source': 'independent', **stopped.receipt}))
         raise
@@ -291,6 +308,9 @@ def load_receipt(path):
 def main():
     if sys.argv[1:2] == ['restore']:
         restore_main(sys.argv[2:], os.environ)
+        return
+    if sys.argv[1:2] == ['check']:
+        restore_main(sys.argv[2:], os.environ, check_only=True)
         return
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('mode', choices=['copy', 'heartbeat', 'read-heartbeat', 'drill'])
