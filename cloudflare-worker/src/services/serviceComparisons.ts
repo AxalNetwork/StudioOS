@@ -7,6 +7,7 @@
  * The buyer preview is built from `buyerVersion`, whose query does not join the cost table.
  */
 import type { Env } from '../types';
+import { toCents } from './engagementInvoices';
 import { evaluate, type AllCosts, type Inputs } from './serviceQualification';
 
 export const EVENT_KINDS = ['requested', 'withdrawn', 'approved', 'refused', 'declined'] as const;
@@ -93,17 +94,23 @@ export const approversFor = (env: Env, partnerId: number, askerId: number) => ro
 
 export type NewVersion = { currency: string; inputs: Inputs; costs: AllCosts };
 
-export async function createComparison(env: Env, partnerId: number, userId: number, names: { service_name: string; buyer_name: string }, v: NewVersion): Promise<string> {
+/** The new comparison with its first version, or null, with nothing written, when this person already used the request id. */
+export async function createComparison(env: Env, partnerId: number, userId: number, names: { service_name: string; buyer_name: string }, v: NewVersion,
+  request: { id: string; sha256: string }): Promise<string | null> {
   const uid = newUid(), versionUid = newUid();
-  await env.DB.batch([
-    env.DB.prepare('INSERT INTO service_comparisons (uid, partner_id, service_name, buyer_name, created_by) VALUES (?, ?, ?, ?, ?)')
-      .bind(uid, partnerId, names.service_name, names.buyer_name, userId),
+  const r = await env.DB.batch([
+    env.DB.prepare(`INSERT INTO service_comparisons (uid, partner_id, service_name, buyer_name, created_by, request_id, request_sha256) VALUES (?, ?, ?, ?, ?, ?, ?)
+      ON CONFLICT (created_by, request_id) DO NOTHING`).bind(uid, partnerId, names.service_name, names.buyer_name, userId, request.id, request.sha256),
     env.DB.prepare(`INSERT INTO service_comparison_versions (uid, comparison_id, version, currency, inputs_json, saved_by)
       SELECT ?, id, 1, ?, ?, ? FROM service_comparisons WHERE uid = ?`).bind(versionUid, v.currency, JSON.stringify(v.inputs), userId, uid),
     costsInsert(env, versionUid, v.costs),
   ]);
-  return uid;
+  return wrote(r[0]) ? uid : null;
 }
+/** The comparison this person created with this request id, for a replay. */
+export const comparisonByRequest = (env: Env, creatorId: number, requestId: string) => env.DB.prepare(
+  'SELECT uid, request_sha256 FROM service_comparisons WHERE created_by = ? AND request_id = ?',
+).bind(creatorId, requestId).first<{ uid: string; request_sha256: string }>();
 const costsInsert = (env: Env, versionUid: string, costs: AllCosts) => env.DB.prepare(
   'INSERT INTO service_comparison_costs (version_id, costs_json) SELECT id, ? FROM service_comparison_versions WHERE uid = ?').bind(JSON.stringify(costs), versionUid);
 
@@ -143,69 +150,95 @@ export const eventByRequest = (env: Env, actorId: number, requestId: string) => 
 
 /* ------------------------------------------------------------------ the commercial record */
 
-export type SaleRow = { id: number; kind: 'pilot' | 'repeat'; version: number; engagement_id: number; founder_id: number; accepted_at: string; delivered_at: string | null;
+export type SaleRow = { id: number; kind: 'pilot' | 'repeat'; version: number; engagement_id: number; founder_id: number; client: string | null; accepted_at: string;
+  /** `accepted_at` in one form, for comparing. */
+  accepted_order: string; signed_price: number; delivered_at: string | null;
   engagement_status: string; approved_price_cents: number | null; cases: number | null; currency: string; invoice_status: string | null; invoice_total_cents: number | null;
   invoice_currency: string | null; paid_at: string | null; linked_at: string };
 
-export const salesOf = (env: Env, comparisonId: number) => rows<SaleRow>(env.DB.prepare(`SELECT s.id, s.kind, v.version, s.engagement_id, g.founder_id, g.created_at AS accepted_at,
-    g.delivered_at, g.status AS engagement_status, v.currency, json_extract(v.inputs_json, '$.case_count.cases') AS cases,
+export const salesOf = (env: Env, comparisonId: number) => rows<SaleRow>(env.DB.prepare(`SELECT s.id, s.kind, v.version, s.engagement_id, g.founder_id, f.name AS client, g.created_at AS accepted_at,
+    datetime(g.created_at) AS accepted_order, g.price AS signed_price, g.delivered_at, g.status AS engagement_status, v.currency, json_extract(v.inputs_json, '$.case_count.cases') AS cases,
     (SELECT price_cents FROM service_comparison_events WHERE version_id = v.id AND kind = 'approved' ORDER BY id DESC LIMIT 1) AS approved_price_cents,
     i.status AS invoice_status, i.total_cents AS invoice_total_cents, i.currency AS invoice_currency, i.paid_at, s.linked_at
   FROM service_comparison_sales s JOIN service_comparison_versions v ON v.id = s.version_id JOIN engagements g ON g.id = s.engagement_id
-  LEFT JOIN engagement_invoices i ON i.engagement_id = g.id
+  LEFT JOIN founders f ON f.id = g.founder_id LEFT JOIN engagement_invoices i ON i.engagement_id = g.id
  WHERE s.comparison_id = ? ORDER BY s.id`).bind(comparisonId));
 
+/** The pilot that counts: the live one, or the last cancelled one while nothing has replaced it. */
+export function pilotOf(sales: SaleRow[]): SaleRow | undefined {
+  const pilots = sales.filter((s) => s.kind === 'pilot');
+  return pilots.filter((s) => s.engagement_status !== 'cancelled').at(-1) ?? pilots.at(-1);
+}
+
 export type ProgressRow = { delivered_cases: number; measured_cases: number; hours_released_per_case: number | null; source: string; as_of: string; recorded_at: string };
+/** Totals so far, so the newest day counts, whichever order the records were typed in. */
 export const latestProgress = (env: Env, saleId: number) => env.DB.prepare(`SELECT delivered_cases, measured_cases, hours_released_per_case, source, as_of, recorded_at
-  FROM service_comparison_progress WHERE sale_id = ? ORDER BY id DESC LIMIT 1`).bind(saleId).first<ProgressRow>();
+  FROM service_comparison_progress WHERE sale_id = ? ORDER BY as_of DESC, id DESC LIMIT 1`).bind(saleId).first<ProgressRow>();
 
 /**
- * Links an engagement. The pilot needs the version's newest decision to be an approval. A repeat needs a pilot already
- * recorded for the same buyer and an engagement accepted after it. False when one of those does not hold.
+ * Links an engagement. The version's newest decision has to be an approval, and the buyer has to have accepted the
+ * engagement at or after it: an acceptance older than the approval was of something else. A comparison has one live
+ * pilot, so a cancelled one can be replaced. A repeat needs a live pilot of the same buyer and a later engagement.
+ * False when one of those does not hold.
  */
 export async function linkSale(env: Env, w: { comparisonId: number; versionId: number; engagementId: number; partnerId: number; kind: 'pilot' | 'repeat'; userId: number }): Promise<boolean> {
   return wrote(await env.DB.prepare(`INSERT INTO service_comparison_sales (comparison_id, version_id, engagement_id, kind, linked_by)
     SELECT ?1, ?2, g.id, ?4, ?5 FROM engagements g
      WHERE g.id = ?3 AND g.partner_id = ?6 AND g.status <> 'cancelled'
        AND NOT EXISTS (SELECT 1 FROM service_comparison_sales WHERE engagement_id = g.id)
-       AND (SELECT kind FROM service_comparison_events WHERE version_id = ?2 ORDER BY id DESC LIMIT 1) = 'approved'
-       AND CASE ?4 WHEN 'pilot' THEN NOT EXISTS (SELECT 1 FROM service_comparison_sales WHERE comparison_id = ?1 AND kind = 'pilot')
+       AND EXISTS (SELECT 1 FROM service_comparison_events a WHERE a.id = (SELECT MAX(id) FROM service_comparison_events WHERE version_id = ?2)
+         AND a.kind = 'approved' AND datetime(g.created_at) >= datetime(a.recorded_at))
+       AND CASE ?4 WHEN 'pilot' THEN NOT EXISTS (SELECT 1 FROM service_comparison_sales s JOIN engagements p ON p.id = s.engagement_id
+           WHERE s.comparison_id = ?1 AND s.kind = 'pilot' AND p.status <> 'cancelled')
          ELSE EXISTS (SELECT 1 FROM service_comparison_sales s JOIN engagements p ON p.id = s.engagement_id
-           WHERE s.comparison_id = ?1 AND s.kind = 'pilot' AND p.founder_id = g.founder_id AND datetime(g.created_at) > datetime(p.created_at)) END`)
+           WHERE s.comparison_id = ?1 AND s.kind = 'pilot' AND p.status <> 'cancelled' AND p.founder_id = g.founder_id AND datetime(g.created_at) > datetime(p.created_at)) END`)
     .bind(w.comparisonId, w.versionId, w.engagementId, w.kind, w.userId, w.partnerId).run());
 }
 
-export const recordProgress = (env: Env, saleId: number, userId: number, p: Omit<ProgressRow, 'recorded_at'>) => env.DB.prepare(`INSERT INTO service_comparison_progress
-  (sale_id, delivered_cases, measured_cases, hours_released_per_case, source, as_of, recorded_by) VALUES (?, ?, ?, ?, ?, ?, ?)`)
-  .bind(saleId, p.delivered_cases, p.measured_cases, p.hours_released_per_case, p.source, p.as_of, userId).run();
+/** False, with nothing written, when the pilot's engagement is cancelled. */
+export const recordProgress = async (env: Env, saleId: number, userId: number, p: Omit<ProgressRow, 'recorded_at'>) => wrote(await env.DB.prepare(`INSERT INTO service_comparison_progress
+  (sale_id, delivered_cases, measured_cases, hours_released_per_case, source, as_of, recorded_by)
+  SELECT s.id, ?2, ?3, ?4, ?5, ?6, ?7 FROM service_comparison_sales s JOIN engagements g ON g.id = s.engagement_id WHERE s.id = ?1 AND g.status <> 'cancelled'`)
+  .bind(saleId, p.delivered_cases, p.measured_cases, p.hours_released_per_case, p.source, p.as_of, userId).run());
 
 /** The firm's comparisons that have a sale, for Deliverables. */
 export const comparisonsWithSales = (env: Env, partnerId: number, limit: number) => rows<ComparisonRow>(env.DB.prepare(`SELECT id, uid, partner_id, service_name, buyer_name, created_at
   FROM service_comparisons c WHERE partner_id = ? AND EXISTS (SELECT 1 FROM service_comparison_sales WHERE comparison_id = c.id) ORDER BY id DESC LIMIT ?`).bind(partnerId, limit));
 
+/** `engagements.price` is dollars and has no currency of its own; its invoice is issued in the same. */
+const ENGAGEMENT_CURRENCY = 'USD';
+
 /**
  * Four records that never stand in for each other. A signed pilot is not cash, delivered work is not cash, and only a
- * repeat purchase is evidence of recurring demand. Cash is what an invoice says was paid; an unpaid one is outstanding.
+ * repeat purchase after a live pilot is evidence of recurring demand. The signed amount is the engagement's own price; the
+ * price a colleague approved is returned beside it and never in its place. Cash is what an invoice says was paid; an unpaid one is outstanding.
  */
 export function commercialRecord(sales: SaleRow[], progress: ProgressRow | null, second: Inputs['second_purchase']) {
-  const pilot = sales.find((s) => s.kind === 'pilot');
+  const pilot = pilotOf(sales);
   if (!pilot) return null;
+  const cancelled = pilot.engagement_status === 'cancelled';
   const none = { state: 'not_recorded' as const };
-  const repeats = sales.filter((s) => s.kind === 'repeat' && s.engagement_status !== 'cancelled');
-  const perCase = pilot.approved_price_cents, cases = pilot.cases;
+  const repeats = cancelled ? [] : sales.filter((s) => s.kind === 'repeat' && s.engagement_status !== 'cancelled' && s.founder_id === pilot.founder_id && s.accepted_order > pilot.accepted_order)
+    .sort((a, b) => (a.accepted_order < b.accepted_order ? -1 : 1));
+  const perCase = pilot.approved_price_cents, cases = pilot.cases, signed = toCents(pilot.signed_price);
+  const approved = perCase === null || cases === null ? null : perCase * cases;
   const paid = pilot.invoice_status === 'paid', open = pilot.invoice_status === 'issued';
   const target = second && second.hours_per_case !== null && second.cases !== null ? { hours: second.hours_per_case, cases: second.cases } : null;
   const measured = progress && progress.measured_cases > 0 ? { cases: progress.measured_cases, hours_per_case: progress.hours_released_per_case!, as_of: progress.as_of, source: progress.source } : null;
   return {
     engagement_id: Number(pilot.engagement_id), version: Number(pilot.version), currency: pilot.currency,
-    signed_pilot: { state: pilot.engagement_status === 'cancelled' ? 'cancelled' as const : 'signed' as const, at: pilot.accepted_at, cases,
-      price_per_case_cents: perCase, total_cents: perCase === null || cases === null ? null : perCase * cases },
+    signed_pilot: { state: cancelled ? 'cancelled' as const : 'signed' as const, at: pilot.accepted_at, client: pilot.client, total_cents: signed, currency: ENGAGEMENT_CURRENCY,
+      cases, approved_per_case_cents: perCase, approved_total_cents: approved,
+      /** Null when the two cannot be compared: nothing approved, or a comparison in another currency. */
+      differs_from_approved: approved === null || pilot.currency !== ENGAGEMENT_CURRENCY ? null : signed !== approved },
     delivered_work: progress || pilot.delivered_at ? { state: pilot.delivered_at ? 'delivered' as const : 'in_progress' as const, at: pilot.delivered_at,
       cases_delivered: progress?.delivered_cases ?? null, cases, as_of: progress?.as_of ?? null, source: progress?.source ?? null } : none,
     collected_cash: paid ? { state: 'collected' as const, cents: pilot.invoice_total_cents, outstanding_cents: 0, currency: pilot.invoice_currency, at: pilot.paid_at }
-      : open ? { state: 'outstanding' as const, cents: 0, outstanding_cents: pilot.invoice_total_cents, currency: pilot.invoice_currency, at: null } : none,
+      : open ? { state: 'outstanding' as const, cents: 0, outstanding_cents: pilot.invoice_total_cents, currency: pilot.invoice_currency, at: null }
+        // A voided invoice is not cash, and it is not the absence of an invoice either.
+        : pilot.invoice_status === 'void' ? { state: 'void' as const } : none,
     repeat_purchase: repeats.length ? { state: 'recorded' as const, count: repeats.length, first_at: repeats[0].accepted_at } : none,
-    /** Recurring only from a repeat purchase on. A pilot never is. */
+    /** Recurring only from a repeat purchase on. A pilot never is, and nothing follows a cancelled one. */
     recurring_from: repeats[0]?.accepted_at ?? null,
     second_purchase: second ? { criterion: second.criterion, target, measured,
       met: target && measured ? measured.cases >= target.cases && measured.hours_per_case >= target.hours : null,

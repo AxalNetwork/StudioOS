@@ -133,7 +133,10 @@ export function evaluate(inputs: Inputs, costs: AllCosts, currency: string): Eva
 export function atCaseCounts(inputs: Inputs, costs: AllCosts, currency: string, counts: number[]) {
   return counts.map((cases) => {
     const e = evaluate({ ...inputs, case_count: { ...inputs.case_count, cases } }, costs, currency);
-    return { cases, verdict: e.verdict, hours_released_per_case: e.figures?.hours_released_per_case ?? null, ceiling_cents: e.figures?.ceiling_cents ?? null, room: e.room };
+    // The figures of the scope that gave the verdict, as in the list.
+    const shown = e.verdict === 'narrow_scope' ? e.narrow! : e;
+    return { cases, verdict: e.verdict, scope_label: e.verdict === 'narrow_scope' ? e.narrow!.label : null,
+      hours_released_per_case: shown.figures?.hours_released_per_case ?? null, ceiling_cents: shown.figures?.ceiling_cents ?? null, room: shown.room };
   });
 }
 

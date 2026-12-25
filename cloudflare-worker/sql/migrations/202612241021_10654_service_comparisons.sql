@@ -4,7 +4,9 @@
 -- It is frozen: changing any input saves the next version, and nothing decided on an earlier one carries over.
 -- COSTS are the firm's own full cost and sit in their own table, which the buyer preview's query never reads.
 -- EVENTS are the decisions on a version, append-only: asked for approval, withdrawn, approved, refused, declined.
--- SALES link an approved version to an engagement the buyer accepted: one pilot, then any repeat purchases. What was
+-- SALES link an approved version to an engagement the buyer accepted: one live pilot, then any repeat purchases. A
+-- cancelled pilot stays and can be replaced, so "one live pilot" depends on the engagement's status and is checked by the
+-- INSERT in services/serviceComparisons.ts, not by an index. What was
 -- invoiced and paid stays in `engagement_invoices` and is read from there; nothing here holds money received.
 -- PROGRESS is what the firm says it delivered and measured on a pilot, append-only, each with its source and date.
 --
@@ -17,7 +19,11 @@ CREATE TABLE IF NOT EXISTS service_comparisons (
   service_name TEXT NOT NULL CHECK (length(service_name) BETWEEN 1 AND 200),
   buyer_name TEXT NOT NULL CHECK (length(buyer_name) BETWEEN 1 AND 200),
   created_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
-  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  request_id TEXT CHECK (request_id IS NULL OR length(request_id) BETWEEN 8 AND 64),
+  request_sha256 TEXT CHECK (request_sha256 IS NULL OR length(request_sha256) = 64),
+  CHECK ((request_id IS NULL) = (request_sha256 IS NULL)),
+  UNIQUE (created_by, request_id)
 );
 CREATE INDEX IF NOT EXISTS idx_service_comparisons_partner ON service_comparisons(partner_id, id);
 
@@ -74,7 +80,6 @@ CREATE TABLE IF NOT EXISTS service_comparison_sales (
   linked_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
   linked_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
-CREATE UNIQUE INDEX IF NOT EXISTS uq_service_comparison_sales_pilot ON service_comparison_sales(comparison_id) WHERE kind = 'pilot';
 CREATE INDEX IF NOT EXISTS idx_service_comparison_sales_comparison ON service_comparison_sales(comparison_id, id);
 
 CREATE TABLE IF NOT EXISTS service_comparison_progress (

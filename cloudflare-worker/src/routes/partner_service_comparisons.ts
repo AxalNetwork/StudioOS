@@ -28,8 +28,8 @@ import { refuse } from '../util/refusal';
 import type { RouteMount } from '../util/routeRegistry';
 import { atCaseCounts, buyerPreview, CASH_INPUTS, COST_LINES, evaluate, HOUR_INPUTS, type AllCosts, type Costs, type Hours, type Inputs, type Money, type Scope } from '../services/serviceQualification';
 import {
-  approversFor, buyerVersion, commercialRecord, comparisonByUid, comparisonsWithSales, costsOf, createComparison, eventByRequest, eventsOf, latestProgress, linkSale,
-  listFor, recordEvent, recordProgress, salesOf, saveVersion, sha256Hex, stateAfter, versionsOf, type ComparisonRow, type EventRow, type NewVersion,
+  approversFor, buyerVersion, commercialRecord, comparisonByRequest, comparisonByUid, comparisonsWithSales, costsOf, createComparison, eventByRequest, eventsOf, latestProgress, linkSale,
+  listFor, pilotOf, recordEvent, recordProgress, salesOf, saveVersion, sha256Hex, stateAfter, versionsOf, type ComparisonRow, type EventRow, type NewVersion,
 } from '../services/serviceComparisons';
 
 type Ctx = Context<{ Bindings: Env }>;
@@ -141,6 +141,11 @@ const firm = (write: boolean, run: Handler) => async (c: Ctx) => {
     return mapError(c, e);
   }
 };
+/** The caller's id for one press, so a resend of it is the same request. */
+function requestId(b: Body): string {
+  if (typeof b.request_id !== 'string' || !REQUEST_RE.test(b.request_id)) throw new Invalid('The request id is missing.');
+  return b.request_id;
+}
 const read = async (c: Ctx): Promise<Body> => object(await readJsonObjectOrNull(c), 'The request');
 const comparisonOf = (c: Ctx, partnerId: number) => { const uid = c.req.param('uid') ?? ''; return UID_RE.test(uid) ? comparisonByUid(c.env, partnerId, uid) : null; };
 const missing = (c: Ctx) => refuse(c, 404, { code: 'comparison_not_found', message: 'Your firm has no such comparison.' });
@@ -163,7 +168,7 @@ async function firmView(c: Ctx, user: User, cmp: ComparisonRow, want: number | n
   const on = events.find((e) => Number(e.version) === Number(v.version));
   const state = stateAfter(on?.kind);
   const counts = [...new Set([4, 8, 10, 16, ...(n && n > 0 ? [n] : []), ...(tried ? [tried] : [])])].sort((a, b) => a - b);
-  const pilot = sales.find((s) => s.kind === 'pilot');
+  const pilot = pilotOf(sales);
   const head = Number(versions[0].version);
   return {
     uid: cmp.uid, service_name: cmp.service_name, buyer_name: cmp.buyer_name, latest_version: head,
@@ -203,7 +208,7 @@ app.get('/commercial', firm(false, async (c, { partnerId }) => {
   const list = await comparisonsWithSales(c.env, partnerId, LIMITS.records + 1);
   const records = await Promise.all(list.slice(0, LIMITS.records).map(async (cmp) => {
     const [sales, versions] = await Promise.all([salesOf(c.env, cmp.id), versionsOf(c.env, cmp.id)]);
-    const pilot = sales.find((s) => s.kind === 'pilot');
+    const pilot = pilotOf(sales);
     if (!pilot) return null;
     const second = versions.find((v) => Number(v.version) === Number(pilot.version))?.inputs.second_purchase ?? null;
     return { uid: cmp.uid, service_name: cmp.service_name, buyer_name: cmp.buyer_name, ...commercialRecord(sales, await latestProgress(c.env, pilot.id), second) };
@@ -214,7 +219,14 @@ app.get('/commercial', firm(false, async (c, { partnerId }) => {
 app.post('/', firm(true, async (c, { user, partnerId }) => {
   const b = await read(c);
   const names = { service_name: named(b.service_name, LIMITS.name, 'The service'), buyer_name: named(b.buyer_name, LIMITS.name, 'The buyer') };
-  const uid = await createComparison(c.env, partnerId, user.id, names, versionInput(b));
+  const request = requestId(b), v = versionInput(b);
+  const sha = await sha256Hex(JSON.stringify([partnerId, names, v]));
+  const uid = await createComparison(c.env, partnerId, user.id, names, v, { id: request, sha256: sha });
+  if (!uid) {
+    const before = await comparisonByRequest(c.env, user.id, request);
+    if (before?.request_sha256 !== sha) return refuse(c, 409, { code: 'request_id_reused', message: 'This request id was already used for a different comparison.' });
+    return c.json(await firmView(c, user, (await comparisonByUid(c.env, partnerId, before.uid))!, null));
+  }
   await logActorAct(c.env, user, 'service_comparison_created', { comparison: uid, partner_id: partnerId });
   return c.json(await firmView(c, user, (await comparisonByUid(c.env, partnerId, uid))!, null), 201);
 }));
@@ -272,7 +284,7 @@ app.post('/:uid/decisions', firm(true, async (c, { user, partnerId }) => {
   const b = await read(c);
   if (typeof b.action !== 'string' || !Object.hasOwn(ACTIONS, b.action)) throw new Invalid('Choose request, withdraw, approve, refuse or decline.');
   const kind = ACTIONS[b.action as keyof typeof ACTIONS];
-  if (typeof b.request_id !== 'string' || !REQUEST_RE.test(b.request_id)) throw new Invalid('The request id is missing.');
+  const request = requestId(b);
   const version = whole(b.version, 1, LIMITS.versions, 'The version');
   const price = kind === 'requested' ? whole(b.price_cents, 0, LIMITS.cents, 'The price per case, in cents,') : null;
   const reason = kind === 'refused' || kind === 'declined' ? named(b.reason, LIMITS.reason, 'The reason') : null;
@@ -282,7 +294,7 @@ app.post('/:uid/decisions', firm(true, async (c, { user, partnerId }) => {
   // The hash covers the comparison, so a replay is always of this one.
   const sha = await sha256Hex(JSON.stringify([cmp.uid, kind, version, price, reason, approver]));
   const replay = async () => {
-    const before = await eventByRequest(c.env, user.id, b.request_id as string);
+    const before = await eventByRequest(c.env, user.id, request);
     if (!before) return null;
     return before.request_sha256 === sha ? c.json(await firmView(c, user, cmp, version))
       : refuse(c, 409, { code: 'request_id_reused', message: 'This request id was already used for a different decision.' });
@@ -311,7 +323,7 @@ app.post('/:uid/decisions', firm(true, async (c, { user, partnerId }) => {
   }
   const recorded = await recordEvent(c.env, { comparisonId: cmp.id, latest: Number(v.version), lastEventId: Number(events[0]?.id ?? 0) }, { versionId: v.id, kind,
     price_cents: kind === 'approved' ? on!.price_cents : price, reason, approver_user_id: kind === 'requested' ? approver : on?.approver_user_id ?? null,
-    actor_user_id: user.id, request_id: b.request_id, request_sha256: sha });
+    actor_user_id: user.id, request_id: request, request_sha256: sha });
   // The same request arriving twice at once: the second writes nothing and answers as a replay.
   if (!recorded) return await replay() ?? changed(c);
   await logActorAct(c.env, user, `service_comparison_${kind}`, { comparison: cmp.uid, version });
@@ -330,8 +342,8 @@ app.post('/:uid/sales', firm(true, async (c, { user, partnerId }) => {
   if (!v) return noVersion(c);
   if (!(await linkSale(c.env, { comparisonId: cmp.id, versionId: v.id, engagementId: Number(engagement.id), partnerId, kind: b.kind, userId: user.id }))) {
     return refuse(c, 409, { code: 'sale_not_linked', message: b.kind === 'pilot'
-      ? 'A pilot needs an approved version and an engagement that is live and not linked already. A comparison has one pilot.'
-      : 'A repeat purchase needs an approved version, a pilot already recorded, and a later live engagement with the same buyer.' });
+      ? 'A pilot needs an approved version and a live engagement that the buyer accepted after that approval and that is not linked already. A comparison has one live pilot.'
+      : 'A repeat purchase needs an approved version, a pilot that is not cancelled, and a later live engagement with the same buyer, accepted after that approval.' });
   }
   await logActorAct(c.env, user, `service_comparison_${b.kind}_linked`, { comparison: cmp.uid, version, engagement_id: engagementId });
   return c.json(await firmView(c, user, cmp, version), 201);
@@ -349,9 +361,12 @@ app.post('/:uid/progress', firm(true, async (c, { user, partnerId }) => {
   if ((measured > 0) !== (perCase !== null)) throw new Invalid('Send the hours released per case when, and only when, cases were measured.');
   const source = named(b.source, LIMITS.source, 'The source'), asOf = day(b.as_of, 'This record');
   if (!asOf) throw new Invalid('The date is missing.');
-  const pilot = (await salesOf(c.env, cmp.id)).find((s) => s.kind === 'pilot');
+  const pilot = pilotOf(await salesOf(c.env, cmp.id));
   if (!pilot) return refuse(c, 409, { code: 'no_pilot', message: 'Record the signed pilot first.' });
-  await recordProgress(c.env, pilot.id, user.id, { delivered_cases: delivered, measured_cases: measured, hours_released_per_case: perCase, source, as_of: asOf });
+  if (pilot.cases !== null && delivered > pilot.cases) return refuse(c, 409, { code: 'more_than_pilot', message: `This pilot covers ${pilot.cases} ${pilot.cases === 1 ? 'case' : 'cases'}, so no more than that can be recorded as delivered.` });
+  if (!(await recordProgress(c.env, pilot.id, user.id, { delivered_cases: delivered, measured_cases: measured, hours_released_per_case: perCase, source, as_of: asOf }))) {
+    return refuse(c, 409, { code: 'pilot_cancelled', message: 'This pilot was cancelled, so no work can be recorded on it.' });
+  }
   await logActorAct(c.env, user, 'service_comparison_progress_recorded', { comparison: cmp.uid, delivered_cases: delivered, measured_cases: measured });
   return c.json(await firmView(c, user, cmp, Number(pilot.version)), 201);
 }));
