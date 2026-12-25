@@ -156,6 +156,13 @@ function tiny(name, defaultSql, order = [1, 2], n = String) {
   return out;
 }
 
+test('the column query never asks D1 to describe its own tables, which D1 refuses', () => {
+  const db = new DatabaseSync(':memory:');
+  db.exec('CREATE TABLE users(id INTEGER); CREATE TABLE "_cf_KV"(key TEXT); CREATE TABLE xcf_ours(id INTEGER);');
+  assert.deepEqual([...tableColumns(db.prepare(TABLE_COLUMNS_QUERY).all()).keys()], ['users', 'xcf_ours']);
+  db.close();
+});
+
 test('a restore that changed one stored value is reported by table name, with no row content', () => {
   const a = tiny('Alpha', "'A  B'");
   const cmp = compareRestore(a, tiny('Beta', "'A  B'"));

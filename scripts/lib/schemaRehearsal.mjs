@@ -162,9 +162,12 @@ export const countMap = (rows) => new Map((rows || []).flatMap((r) => Object.ent
 /** The rows of one table read at a time. A larger table takes more reads, never a skipped check. */
 export const VALUE_PAGE_ROWS = 5000;
 
-/** Every table's columns, in one query however many tables there are. */
+/**
+ * Every table's columns, in one query however many tables there are. D1's own `_cf_` tables are left out in the query itself:
+ * D1 refuses to describe one (SQLITE_AUTH), and that refusal fails the whole read.
+ */
 export const TABLE_COLUMNS_QUERY = `SELECT m.name AS "table", p.name AS "column" FROM sqlite_master m JOIN pragma_table_xinfo(m.name) p
-  WHERE m.type = 'table' AND p.hidden <> 1 ORDER BY m.name, p.cid`.replace(/\s+/g, ' ');
+  WHERE m.type = 'table' AND m.name NOT GLOB '_cf_*' AND p.hidden <> 1 ORDER BY m.name, p.cid`.replace(/\s+/g, ' ');
 
 /** Its rows as table -> its column names, in order. */
 export function tableColumns(rows) {
