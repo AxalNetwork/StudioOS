@@ -25,7 +25,7 @@ import { readiness } from './releaseModel.js';
 import { diffRows, reusedLine } from './skillLifecycleModel.js';
 import { NOT_RECORDED } from './aiAgentsModel.js';
 import {
-  REASON_MAX, RESTORE_REASON_ERROR, RESTORE_RULE, reasonState, restoreRefusal, restoredFrom, restoredLines,
+  REASON_MAX, RESTORE_REASON_ERROR, RESTORE_RULE, editedAt, lastEdit, reasonState, restoreRefusal, restoredFrom, restoredLines,
   timelineNotes, timelineRow, unpublishedEdits, versionRows,
 } from './restoreModel.js';
 
@@ -74,7 +74,7 @@ export function PublishedVersions({ skill, versions, pins, onRestore, restoredLi
       ) : <>
         {edits === true ? (
           <p className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-[12.5px] text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200" data-testid="restore-unpublished">
-            <strong>The draft has edits that were never published.</strong> {skill.updated_by?.name ? `${skill.updated_by.name} last edited it.` : 'Who last edited it is not recorded.'} When is not recorded.
+            <strong>The draft has edits that were never published.</strong> {lastEdit(skill)}
           </p>
         ) : null}
         {restoredLine ? <p className={MUTED} data-testid="restore-from-line">{restoredLine}</p> : null}
@@ -193,9 +193,10 @@ export function RestoreDialog({ skill, versions, initialVersion, onClose, onRest
     } finally { setBusy(false); }
   };
 
+  // Two dialogs, not one redrawn: each key mounts its own, so focus moves into it and Tab stays there.
   if (confirm) {
     return (
-      <Lightbox label="The draft has edits that were never published" title="The draft has edits that were never published" sub="The server answered draft_has_changes"
+      <Lightbox key="discard" label="The draft has edits that were never published" title="The draft has edits that were never published" sub="The server answered draft_has_changes"
         onClose={() => setConfirm(false)} width={560} phone="sheet" testId="restore-discard"
         footer={<div className="flex flex-wrap justify-end gap-2">
           <button type="button" className={BTN} disabled={busy} onClick={() => setConfirm(false)}>Keep my draft</button>
@@ -205,7 +206,7 @@ export function RestoreDialog({ skill, versions, initialVersion, onClose, onRest
           <p>Restoring v{version} replaces them. They are kept in the audit log, not in the draft.</p>
           <dl className="grid grid-cols-[minmax(0,9rem)_1fr] gap-x-3 gap-y-1 text-[12.5px]">
             <dt className="font-semibold">Last edited by</dt><dd>{skill.updated_by?.name || NOT_RECORDED}</dd>
-            <dt className="font-semibold">Last edited at</dt><dd className={MUTED}>{NOT_RECORDED} · stored, not served yet</dd>
+            <dt className="font-semibold">Last edited at</dt><dd>{editedAt(skill) ?? NOT_RECORDED}</dd>
           </dl>
           <div><p className="text-[12.5px] font-semibold">Your reason · read only</p><p className="mt-1 whitespace-pre-wrap rounded-lg border border-axal-hairline bg-gray-50 px-2.5 py-1.5 dark:border-gray-700 dark:bg-gray-800">{reason}</p></div>
           {failed ? <p role="alert" className="text-[12.5px] text-red-700 dark:text-red-300">The restore didn’t go through. Nothing changed. Your reason is kept.</p> : null}
@@ -215,7 +216,7 @@ export function RestoreDialog({ skill, versions, initialVersion, onClose, onRest
   }
 
   return (
-    <Lightbox label={`Restore ${skill.name} as the draft`} title={`Restore ${skill.name} v${version} as the draft`} sub="Copies a published version into the draft. Publishes nothing."
+    <Lightbox key="restore" label={`Restore ${skill.name} as the draft`} title={`Restore ${skill.name} v${version} as the draft`} sub="Copies a published version into the draft. Publishes nothing."
       onClose={onClose} width={640} phone="sheet" testId="restore-dialog"
       footer={<div className="flex flex-wrap justify-end gap-2">
         <button type="button" className={BTN} disabled={busy} onClick={onClose}>Cancel</button>

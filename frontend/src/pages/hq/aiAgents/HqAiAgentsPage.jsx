@@ -554,7 +554,8 @@ export function Editor({ view, viewerUid }) {
   const data = result.data;
   const row = data ? skillRow(data.skill) : null;
   const show = value => value == null ? 'Not recorded' : typeof value === 'object' ? JSON.stringify(value, null, 2) : String(value);
-  return <div className="space-y-3" data-testid="ai-agents-skill-editor">
+  // D4537 part 5: on a phone every button of the page, and of the forms it borrows from Team, is a 44px target.
+  return <div className="space-y-3 max-sm:[&_button]:min-h-[44px] max-sm:[&_button]:min-w-[44px]" data-testid="ai-agents-skill-editor">
     <Link to="/hq/ai-agents/skills" className="text-[12.5px] font-semibold text-axal-violet dark:text-violet-300">‹ {FROM_AXAL_VC}</Link>
     {result.loading && <p role="status">Reading skill details…</p>}
     {result.error && !result.refused && <p role="alert">The skill details could not be read. This is not a claim that it has no versions. <button className={BTN} onClick={() => setAttempt(n => n + 1)}>Try again</button></p>}

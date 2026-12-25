@@ -29,6 +29,20 @@ export function unpublishedEdits(skill, versions) {
   return recorded !== skill.draft_hash;
 }
 
+/** When the draft was last edited, as the Worker's UTC time to the minute; null when it was not sent. */
+export function editedAt(skill) {
+  const m = /^(\d{4}-\d{2}-\d{2})[ T](\d{2}:\d{2})/.exec(skill?.updated_at ?? '');
+  return m ? `${m[1]} ${m[2]} UTC` : null;
+}
+
+/** Who last edited the draft and when; whichever half is missing is said, never guessed. */
+export function lastEdit(skill) {
+  const who = name(skill?.updated_by);
+  const at = editedAt(skill);
+  if (who) return at ? `${who} last edited it on ${at}.` : `${who} last edited it. When is not recorded.`;
+  return at ? `It was last edited on ${at}. Who edited it is not recorded.` : 'Who last edited it, and when, is not recorded.';
+}
+
 /** The publish record mark: recorded, not in the audit log, or the log could not be read (null). */
 export function publishRecord(audited) {
   if (audited === true) return { kind: 'ok', text: 'Publish recorded' };
