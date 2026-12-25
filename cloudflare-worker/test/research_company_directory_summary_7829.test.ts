@@ -24,7 +24,7 @@ import { listCompanies, parseCompanyQuery } from '../src/services/researchCompan
 import {
   CATALOGUE_BASIS, computeCompanySummary, loadCompanySummary, readCompanySummary, recomputeCompanySummary,
 } from '../src/services/researchCompanySummary.ts';
-import { readCompanyClassification, recomputeCompanyClassifications, writeCompanySectorOverride } from '../src/services/researchCompanyClassification.ts';
+import { COMPANY_MAPPING_RULES_VERSION, readCompanyClassification, recomputeCompanyClassifications, writeCompanySectorOverride } from '../src/services/researchCompanyClassification.ts';
 
 const SECRET = 'unit-company-summary-7829-0123456789abcdef';
 const ACCOUNTS: Record<string, { id: number; role: string }> = {
@@ -268,6 +268,17 @@ test('mapping states: a row stored under older rules is counted as having no cur
   const after: any = await readCompanySummary(env);
   assert.equal(after.mapping.states.no_mapping_row ?? 0, 0);
   assert.equal(after.mapping.markets.find((m: any) => m.slug === 'synthetic-market')?.count, 1);
+});
+
+test('a summary stored by code with other mapping rules is computed again: the rules version is part of its marker', async () => {
+  const { db, env } = fixture();
+  await recomputeCompanyClassifications(env, '', 100);
+  assert.equal((await loadCompanySummary(env)).status, 'computed');
+  assert.equal((await loadCompanySummary(env)).status, 'current');
+  // As a deploy whose code maps by a new version finds it: no row moved, and the stored marker names the old version.
+  db.exec(`UPDATE research_company_directory_summary SET mapping_marker = replace(mapping_marker, '${COMPANY_MAPPING_RULES_VERSION}', 'D7821.0')`);
+  assert.equal((await loadCompanySummary(env)).status, 'computed');
+  assert.equal((await loadCompanySummary(env)).status, 'current');
 });
 
 test('mapping shares cover every counted company: a company with no label or code has its own share (D7821 no_label)', async () => {

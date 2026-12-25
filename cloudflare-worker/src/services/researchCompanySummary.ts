@@ -7,7 +7,8 @@
  * summary records what it was computed from and each read compares three markers, each a keyed read:
  *   review     MAX(id) of research_company_review_history;
  *   mapping    research_company_mapping_revision.revision and the row's `mapping_writes`, which the migration's
- *              triggers move on every stored mapping row written (a recompute leaves the revision as it was);
+ *              triggers move on every stored mapping row written (a recompute leaves the revision as it was),
+ *              after the rules version this code maps by;
  *   migration  MAX(rowid) of schema_migrations.
  * A stale summary is recomputed by the one read that takes the lease (`computing_since`); a concurrent read answers
  * from the stored summary and says it is being recomputed. A row written by a direct batch, with no migration
@@ -138,6 +139,12 @@ const STORE_SQL = `UPDATE research_company_directory_summary SET body = ?, revie
 const sqlNow = () => new Date().toISOString().replace('T', ' ').slice(0, 19);
 const num = (v: unknown) => (v == null ? null : Number(v));
 
+/** What the summary would be computed from now. The rules version is code, so a deploy that changes it moves no row. */
+const markersNow = (row: Record<string, any> | null): Markers => ({
+  review: num(row?.review_now), migration: num(row?.migration_now),
+  mapping: row?.mapping_now == null ? null : `${COMPANY_MAPPING_RULES_VERSION}:${row.mapping_now}`,
+});
+
 /** Take the lease, compute, store. Null when another read holds the lease or the summary is already current. */
 async function claimAndCompute(env: Env, now: Markers, force: boolean): Promise<{ summary: StoredSummary; computed_at: string } | null> {
   const at = sqlNow();
@@ -165,7 +172,7 @@ export async function loadCompanySummary(env: Env): Promise<LoadedSummary> {
     if (!missingTable(e)) throw e;
     return { summary: await computeCompanySummary(env), status: 'computed_unstored', computed_at: null, computed_from: null };
   }
-  const now: Markers = { review: num(row?.review_now), mapping: row?.mapping_now ?? null, migration: num(row?.migration_now) };
+  const now: Markers = markersNow(row);
   const stored = row?.body ? (JSON.parse(row.body) as StoredSummary) : null;
   const storedFrom: Markers = { review: num(row?.review_marker), mapping: row?.mapping_marker ?? null, migration: num(row?.migration_marker) };
   if (stored && storedFrom.review === now.review && storedFrom.mapping === now.mapping && storedFrom.migration === now.migration) {
@@ -181,7 +188,7 @@ export async function loadCompanySummary(env: Env): Promise<LoadedSummary> {
 /** The admin recompute: computes and stores now, whatever the markers say. Null when a recompute is already running. */
 export async function recomputeCompanySummary(env: Env) {
   const row = await env.DB.prepare(MARKERS_SQL).first<Record<string, any>>();
-  const now: Markers = { review: num(row?.review_now), mapping: row?.mapping_now ?? null, migration: num(row?.migration_now) };
+  const now: Markers = markersNow(row);
   const fresh = await claimAndCompute(env, now, true);
   return fresh ? { status: 'recomputed' as const, computed_at: fresh.computed_at, computed_from: now } : null;
 }
