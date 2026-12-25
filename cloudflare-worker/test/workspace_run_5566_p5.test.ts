@@ -41,7 +41,8 @@ async function fixture() {
   const w = world(); w.agent(AGENT); w.task(201, AGENT); w.task(202, AGENT);
   w.db.prepare("INSERT INTO swarm_provider_caps (provider, max_running) VALUES ('cloudflare', 1)").run();
   w.db.prepare("INSERT INTO swarm_provider_caps (provider, region, max_running) VALUES ('cloudflare', 'weur', 1)").run();
-  const T0 = Date.now(), env = w.env, stores = new Map<string, ReturnType<typeof fakeStorage>>();
+  const T0 = Date.now(); // clock-ok: relative
+  const env = w.env, stores = new Map<string, ReturnType<typeof fakeStorage>>();
   const storage = (name: string) => { if (!stores.has(name)) stores.set(name, fakeStorage()); return stores.get(name)!; };
   const f = { now: T0, materialized: 0, starts: 0, destroyed: 0, destroyFails: false, hostCalls: [] as string[], down: 0, bundle: true, admissionDown: false,
     images: IMAGE, onSleep: null as null | ((name: string) => unknown), failed: null as unknown };
