@@ -88,6 +88,9 @@ test('a module with no ledger row is refused by name, at any depth and whatever 
     ['planted/caller.ts', "import { read } from '../providers/sample';\nexport const f = read;\n"],
     ['plantedRename.ts', "import { decryptCredentials as open } from './secrets';\nexport const f = (env, r) => open(env, r.uid, r.enc);\n"],
     ['plantedHandOn.ts', "import { decryptCredentials } from './secrets';\nexport const f = (run) => run(decryptCredentials);\n"],
+    ['plantedLazyRename.ts', "export const f = async (env, r) => { const { decryptCredentials: d } = await import('./secrets'); return d(env, r.uid, r.enc); };\n"],
+    ['plantedSpaceRename.ts', "import * as box from './secrets';\nconst { decryptCredentials: d } = box;\nexport const f = (env, r) => d(env, r.uid, r.enc);\n"],
+    ['plantedCipher.ts', 'export const f = (key, iv, bytes) => crypto.subtle.decrypt({ name: "AES-GCM", iv }, key, bytes);\n'],
     ['plantedRegister.ts', 'registerProvider({ key: 1 });\n'],
     ['plantedAdapter.ts', 'registerConnectorAdapter({ key: 1 });\n'],
     ['plantedLazy.ts', "export const f = () => import('./providers/sample');\n"],
@@ -191,12 +194,20 @@ test('a reviewed row covers a decryption under another name, and refuses one it 
   w.refuses(/decrypts a credential at line 9, in again, that the row does not cite/);
   w.src('integrations/providers/sample.ts', `${PROVIDER}export const open = decryptCredentials;\n`);
   w.refuses(/names decryptCredentials at line 9 without calling it/);
+  const lazy = (names, call) => `${PROVIDER}export const lazy = async (env, r) => { const { ${names} } = await import('../secrets'); return ${call}(env, r.uid, r.enc); };\n`;
+  for (const text of [lazy('decryptCredentials: d', 'd'), lazy('decryptCredentials', 'decryptCredentials')]) {
+    w.src('integrations/providers/sample.ts', text);
+    const { out } = w.run();
+    assert.match(out, /decrypts a credential at line 9, in lazy, that the row does not cite/);
+    assert.doesNotMatch(out, /without calling it/);
+  }
 });
 
 test('a reviewed module that builds a host when it runs says so in its row', (t) => {
   const w = tree(t);
   const hosts = (more) => w.ledger({ ...w.sound, 'providers/sample.ts': { ...row(), hosts: ['api.sample-provider.com', ...more] } });
-  for (const text of ['const at = (h) => `https://${h}/v1`;\n', "const at = (h) => 'https://' + h;\n"]) {
+  for (const text of ['const at = (h) => `https://${h}/v1`;\n', "const at = (h) => 'https://' + h;\n",
+    'const at = (h) => `https://api.${h}.com/v1`;\n', "const at = (h) => 'https://api.' + h + '/v1';\n"]) {
     w.src('integrations/providers/sample.ts', PROVIDER + text);
     hosts([]);
     w.refuses(/builds a host at line 9/);
@@ -206,8 +217,20 @@ test('a reviewed module that builds a host when it runs says so in its row', (t)
       assert.equal(r.status, 0, r.out);
     }
   }
-  // Reading an address is not building one.
+  // A whole host is named, whatever follows it, and is not built.
   hosts([]);
+  for (const text of ["const at = 'https://u@api.other-provider.com/x';\n", "const at = 'https://api.other-provider.com#x';\n"]) {
+    w.src('integrations/providers/sample.ts', PROVIDER + text);
+    w.refuses(/names api\.other-provider\.com, which is in neither hosts nor links/);
+  }
+  w.src('integrations/providers/sample.ts', `${PROVIDER}const at = 'http://203.0.113.4/x';\n`);
+  w.refuses(/names 203\.0\.113\.4, which is in neither hosts nor links/);
+  for (const text of ['const at = (p) => `https://api.sample-provider.com${p}`;\n', 'const at = (p) => `https://api.sample-provider.com:${p}/x`;\n']) {
+    w.src('integrations/providers/sample.ts', PROVIDER + text);
+    const whole = w.run();
+    assert.equal(whole.status, 0, whole.out);
+  }
+  // Reading an address is not building one.
   w.src('integrations/providers/sample.ts', `${PROVIDER}export const safe = (u) => u.startsWith('https://');\n`);
   const r = w.run();
   assert.equal(r.status, 0, r.out);

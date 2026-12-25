@@ -44,7 +44,7 @@ const LEDGER = 'scripts/connector-inventory-ledger.json';
 
 export const SCOPES = ['user', 'company', 'project'];
 /** The decrypt functions: secrets.ts's exports, and the cipher it is built on. */
-export const DECRYPTS = ['decryptCredentials', 'decryptWebhookSecret', 'decryptChannelCredentials', 'decryptColumn'];
+export const DECRYPTS = ['decryptCredentials', 'decryptWebhookSecret', 'decryptChannelCredentials', 'decryptColumn', 'subtle.decrypt'];
 /** What sends a request. `providerFetch` is the shared bounded one. */
 const REQUESTS = ['fetch', 'providerFetch'];
 /** What makes a module a provider. */
@@ -99,6 +99,18 @@ export function readSource(text) {
     }
     if (!n.specifiers.length) imports.push({ from: n.source.value, name: '' });
   }
+  // `const { name: local } = …` renames as an import does, whether it takes from an `import()` or from `import * as x`.
+  const declared = new Set();
+  const patterns = (n) => {
+    if (n.type === 'ObjectPattern') for (const x of n.properties) {
+      const local = x.value?.type === 'AssignmentPattern' ? x.value.left : x.value;
+      if (local?.type !== 'Identifier' || x.computed || !FOLLOWED.includes(nameOf(x.key))) continue;
+      declared.add(x.key); declared.add(local);
+      if (nameOf(x.key) !== local.name) exported.set(local.name, nameOf(x.key));
+    }
+    for (const v of Object.values(n)) for (const child of Array.isArray(v) ? v : [v]) if (child && typeof child.type === 'string') patterns(child);
+  };
+  patterns(tree);
   const callees = new Set();
   let pure = true;
   const visit = (n, names, parent) => {
@@ -108,7 +120,8 @@ export function readSource(text) {
       const at = n.callee.type === 'MemberExpression' ? n.callee.property : n.callee;
       if (at.type === 'Identifier') {
         callees.add(at);
-        const as = n.callee === at ? exported.get(at.name) : undefined;
+        const cipher = at.name === 'decrypt' && n.callee !== at && nameOf(n.callee.object.property ?? n.callee.object) === 'subtle';
+        const as = cipher ? 'subtle.decrypt' : n.callee === at ? exported.get(at.name) : undefined;
         calls.push({ call: `${at.name}(`, ...(as ? { as: `${as}(` } : {}), line: at.loc.start.line, in: within });
       }
     } else if (n.type === 'TemplateElement') {
@@ -121,7 +134,7 @@ export function readSource(text) {
       const property = parent?.type === 'MemberExpression' && parent.property === n && !parent.computed;
       const key = parent?.type === 'Property' && parent.key === n && parent.value !== n && !parent.computed;
       const own = parent?.type === 'FunctionDeclaration' && parent.id === n;
-      if (FOLLOWED.includes(name) && !callees.has(n) && !key && !own && !(property && name === 'fetch')) refs.push({ name, line: n.loc.start.line, in: within });
+      if (FOLLOWED.includes(name) && !callees.has(n) && !declared.has(n) && !key && !own && !(property && name === 'fetch')) refs.push({ name, line: n.loc.start.line, in: within });
     }
     if (n.type === 'ImportDeclaration') return;
     if (n.type === 'ExportAllDeclaration') imports.push({ from: n.source.value, name: null });
@@ -185,9 +198,12 @@ function places(source, call) {
   return call.endsWith('(') ? source.calls.filter((c) => c.call === call || c.as === call) : source.strings.filter((s) => s.text.includes(call));
 }
 
-const hostsIn = (source) => new Set(source.strings.flatMap((s) => [...s.text.matchAll(/\b(?:https?|wss?):\/\/([a-z0-9][a-z0-9.-]*\.[a-z]{2,})(?=[/'"`?:$]|$)/gi)].map((m) => m[1].toLowerCase())));
-/** An address whose host is put together when it runs. */
-const builtHosts = (source) => source.strings.filter((s) => /\b(?:https?|wss?):\/\/\$\{/i.test(s.text));
+const SCHEME = String.raw`\b(?:https?|wss?):\/\/`;
+const HOST = String.raw`(?:[a-z0-9][a-z0-9.-]*\.[a-z]{2,}|\d{1,3}(?:\.\d{1,3}){3})`;
+/** Every address's whole host, after any `user@` and before a port, path, query, fragment or interpolation. */
+const hostsIn = (source) => new Set(source.strings.flatMap((s) => [...s.text.matchAll(new RegExp(`${SCHEME}(?:[^/\\s@$]*@)?(${HOST})(?=[/'"\`?#:$]|$)`, 'gi'))].map((m) => m[1].toLowerCase())));
+/** An address with any part of its host put together when it runs; a whole host with only its port or path built is not one. */
+const builtHosts = (source) => source.strings.filter((s) => new RegExp(`${SCHEME}(?!${HOST}:?\\$\\{)[^/\\s'"\`?#]*\\$\\{`, 'i').test(s.text));
 const PUBLIC_HOST = /^(\*\.)?([a-z0-9-]+\.)+[a-z]{2,}$/;
 const OWN_HOST = /(^|\.)axal\.vc$|\.workers\.dev$|\.(internal|local|localhost|test|example)$|^example\.com$/;
 
