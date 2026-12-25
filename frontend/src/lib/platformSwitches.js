@@ -23,6 +23,9 @@ export const SWITCH_TONE = {
   unreadable: 'bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300',
 };
 
+/** D11104: the provider a `provider_off:<key>` switch stops, by its name; null for any other switch. */
+export const switchProvider = (sw) => (String(sw?.key || '').startsWith('provider_off:') ? String(sw.label || '').replace(/ off$/, '') : null);
+
 /** What sets a switch, in the words both pages print. */
 export function setByLabel(setBy) {
   if (setBy === 'runtime') return 'set at runtime';

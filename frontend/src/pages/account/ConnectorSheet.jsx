@@ -16,7 +16,7 @@ import { isSuperAdminUser } from '../../lib/shellRole';
 import { disconnect, startFirstParty, useConnectFlow } from './useConnectFlow';
 import {
   TIER_LABEL, agoLabel, authKind, buildCatalogue, companiesLabel, connectionStatus,
-  disconnectNote, feedsLabel, flowBanner, lastSyncLabel, moduleLabel,
+  disconnectNote, feedsLabel, flowBanner, lastSyncLabel, moduleLabel, pausedNote,
   coreSystemOffer, isPersonalMercury,
   FREE_KEEPS_CONNECTORS, connectorPagePath, patOnly,
 } from './connectorsModel';
@@ -530,7 +530,9 @@ export function ConnectorPanel({ p, view, setView, ret = {}, onChanged, onClose,
     footer = backBtn;
   } else if (view === 'detail' && conn) {
     sub = `by ${p.by || name} · ${status.label}${p.verified ? ' · Verified by Axal' : ''}${conn.external_account_name ? ` · ${conn.external_account_name}` : ''}`;
-    if (status.why && personalMercury) {
+    if (pausedNote(conn)) {
+      banner = <Banner tone="neutral" data-testid="connector-paused">{pausedNote(conn)}</Banner>;
+    } else if (status.why && personalMercury) {
       // Decision 8: the attention words and the fix; never "sync", never the raw `last_error`.
       banner = <Banner tone="warn" data-testid="connector-attention">{`${status.why}. ${MEMBER_REPLACE}`}</Banner>;
     } else if (status.why) {
@@ -553,7 +555,7 @@ export function ConnectorPanel({ p, view, setView, ret = {}, onChanged, onClose,
           <Group label="Sync">
             <Row a="How often" b={syncFrequencyLabel(conn)} />
             <Row a="Last sync" b={syncNote || lastSyncLabel(conn)}
-              action={conn.uid && !p.legacy_only ? <button type="button" className={BTN.link} disabled={syncing} onClick={syncNow} data-testid="button-sync-now">{syncing ? 'Syncing…' : 'Sync now'}</button> : null} />
+              action={conn.uid && !p.legacy_only && !pausedNote(conn) ? <button type="button" className={BTN.link} disabled={syncing} onClick={syncNow} data-testid="button-sync-now">{syncing ? 'Syncing…' : 'Sync now'}</button> : null} />
           </Group>
         )}
         {p.legacy_only ? <Banner tone="neutral">{p.legacy_notice}</Banner> : <SettingsGroup p={p} onTool={setTool} onReplace={() => go('key')} />}

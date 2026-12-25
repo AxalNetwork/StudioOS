@@ -143,6 +143,8 @@ export function firstPartyConnection(key, status) {
     last_synced_at: status.last_synced_at || null,
     // D5810: Microsoft refusing Axal's saved grant (D1209's `connection_refused`) is a sign-in to renew.
     last_error: key === 'microsoft' && status.sync_error === 'connection_refused' ? 'revoked' : null,
+    paused_by_axal: status.paused_by_axal === true,
+    paused_message: status.paused_message || null,
   };
 }
 
@@ -224,9 +226,15 @@ export function buildCatalogue({ providers = [], items = [], waitlist = [], firs
   return out;
 }
 
-/** Why a connection needs attention, in the canvas's words; '' when it does not. */
+/** D11104: HQ switched this provider off for every customer. Nothing is wrong with the member's connection. */
+export const pausedByAxal = (conn) => conn?.paused_by_axal === true;
+
+/** The Worker's sentence for a paused connection; '' when it is not paused. */
+export const pausedNote = (conn) => (pausedByAxal(conn) ? conn.paused_message || 'Axal has paused this service for every customer.' : '');
+
+/** Why a connection needs attention, in the canvas's words; '' when it does not. Paused by Axal is never the member's to fix. */
 export function attentionReason(conn) {
-  if (!conn) return '';
+  if (!conn || pausedByAxal(conn)) return '';
   const e = String(conn.last_error || '');
   // Decision 9: a member's Mercury says what is wrong with its token, never "sync".
   if (isMercuryConn(conn)) return e || (conn.status && conn.status !== 'active' && conn.status !== 'paused') ? personalAttention(e) : '';
@@ -244,6 +252,7 @@ export function attentionReason(conn) {
 export function connectionStatus(conn, p, { syncing = false } = {}) {
   if (!conn) return null;
   if (syncing) return { label: 'Syncing', tone: 'info', why: '' };
+  if (pausedByAxal(conn)) return { label: 'Paused by Axal', tone: 'neutral', why: '' };
   const why = attentionReason(conn);
   if (why) return { label: 'Needs attention', tone: 'warn', why };
   if (conn.status === 'paused') return { label: 'Paused', tone: 'neutral', why: '' };
@@ -736,6 +745,11 @@ export const SHARED_DISCONNECT = 'This disconnects your Microsoft connection, wh
 
 /** What a disconnect does, said before the click; a member's Mercury in their role's words (D752). */
 export function disconnectNote(p, role = null) {
+  // D11104: the provider is not told while it is paused, so the member has to remove Axal there.
+  if (pausedByAxal(p?.connection)) {
+    const name = p.display_name || 'the service';
+    return `${disconnectNote({ ...p, connection: { ...p.connection, paused_by_axal: false } }, role)} Axal has paused ${name}, so ${name} is not told: remove Axal in your ${name} settings too.`;
+  }
   if (isPersonalMercury(p)) return memberDisconnectNote(role);
   if (p?.first_party) {
     if (p.key === 'google') return 'Calendar and Gmail access stop, and "Continue with Google" sign-in is unlinked. Events already in StudioOS stay.';
@@ -1136,6 +1150,7 @@ export function toolRow(p, ctx = null) {
     return { state: s, pill: ['Failing', 'danger'], detail: `${why} · last good sync ${lastSyncLabel(p.connection)}`,
       action, actionLabel: action === 'reconnect' ? 'Reconnect' : action === 'retry' ? 'Try again' : null };
   }
+  if (pausedByAxal(p.connection)) return { state: s, pill: ['Paused by Axal', 'neutral'], detail: pausedNote(p.connection), action: 'disconnect', actionLabel: 'Disconnect' };
   if (s === 'connected') {
     const synced = isPersonalMercury(p) ? ` · ${PERSONAL_LAST_SYNC.toLowerCase()}` : p.connection.last_synced_at ? ` · synced ${lastSyncLabel(p.connection)}` : ' · last sync not recorded';
     return { state: s, pill: ['Connected', 'ok'], detail: `${feeds ? `Feeds ${feeds}` : (p.capabilities || []).slice(0, 2).join(', ')}${synced}`, action: 'disconnect', actionLabel: 'Disconnect' };

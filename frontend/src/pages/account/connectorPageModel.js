@@ -9,7 +9,7 @@
  * unknown keys.
  */
 import {
-  REGISTRY_ALIAS, TIER_LABEL, authKind, cardAction, categoryOf, connectionStatus, connectorPagePath, flowBanner, isMcpSignIn, isPersonalMercury, mcpSignInLabel, mcpSignInTooltip, oauthReturn, patOnly,
+  REGISTRY_ALIAS, TIER_LABEL, authKind, cardAction, categoryOf, connectionStatus, pausedByAxal, connectorPagePath, flowBanner, isMcpSignIn, isPersonalMercury, mcpSignInLabel, mcpSignInTooltip, oauthReturn, patOnly,
 } from './connectorsModel.js';
 import { MCP_SIGN_IN } from './mercuryModel.js';
 import { channelEntry, isChannelKey } from './channelPageModel.js';
@@ -137,7 +137,8 @@ export function pageAction(p, { view = 'idle' } = {}) {
 export function manageItems(p) {
   const conn = p?.connection;
   if (!conn) return [];
-  if (p.legacy_only) return [{ id: 'disconnect', label: 'Disconnect' }];
+  // D11104: while Axal has the provider paused, only leaving works.
+  if (p.legacy_only || pausedByAxal(conn)) return [{ id: 'disconnect', label: 'Disconnect' }];
   const attention = !!connectionStatus(conn, p).why;
   const items = [];
   if (conn.uid) items.push({ id: 'sync', label: 'Sync now' });
