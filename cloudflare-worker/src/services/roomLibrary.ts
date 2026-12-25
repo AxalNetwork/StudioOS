@@ -144,10 +144,11 @@ export async function reconcileRoomRefs(env: Env, userId: number): Promise<numbe
       const out = await roomFileLapse(env, { projectId: ref.project_id, userId: ref.owner_user_id, grantId: ref.grant_id, fileId: ref.file_id });
       if (out.reason) { await lapseRef(env, ref, out.reason, now); lapsed += 1; continue; }
       if (out.file.r2_key !== ref.r2_key) {
-        // The founder replaced the file: follow it, and index what the room holds now.
+        // The founder replaced the file: follow it, and index what the room holds now. The old count stays: a delete that
+        // failed is hidden here, and the next index run, or a withdrawal, must still be able to name those entries.
         await deleteChunkedEntity(env, 'research_doc', ref.document_id, ref.chunk_count);
         await env.DB.prepare(
-          `UPDATE research_documents SET r2_key = ?, content_type = ?, index_state = 'pending', index_note = NULL, chunk_count = NULL, updated_at = ? WHERE id = ?`,
+          `UPDATE research_documents SET r2_key = ?, content_type = ?, index_state = 'pending', index_note = NULL, updated_at = ? WHERE id = ?`,
         ).bind(out.file.r2_key, out.file.content_type, now, ref.document_id).run();
         try { await Jobs.enqueue(env, 'embed_entity', { type: 'research_doc', id: ref.document_id }); } catch { /* #5350's sweep re-queues a pending row */ }
       }
