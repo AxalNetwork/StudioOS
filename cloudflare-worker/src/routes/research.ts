@@ -110,6 +110,7 @@ import { investorRoomRequests, type InvestorRoomRequest } from '../services/data
 import { suffixAmount } from '../../../frontend/src/lib/money.js';
 import { putRecordOrThrow } from '../services/recordStore';
 import { eraseRecordObjects } from '../services/recordErasure';
+import { commitmentBasis, commitmentColumns, commitmentMajor, type CommitmentColumns } from '../services/prospectCommitment';
 
 const research = new Hono<{ Bindings: Env }>();
 research.route('/collections', researchCollections);
@@ -3450,9 +3451,10 @@ const DRAFT_SURFACES: Record<string, {
       const pid = await founderProject(c, userId, scope);
       if (pid == null) return [];
       const round = await c.env.DB.prepare(
-        `SELECT name, target_amount, pre_money, pro_rata_reserved, close_date, created_at
+        `SELECT name, target_amount, pre_money, pro_rata_reserved, close_date, created_at, currency
            FROM raise_rounds WHERE project_id = ? AND status = 'active'`
       ).bind(pid).first<{
+        currency: string | null;
         name: string | null; target_amount: number | null; pre_money: number | null;
         pro_rata_reserved: number | null; close_date: string | null; created_at: string | null;
       }>();
@@ -3465,11 +3467,20 @@ const DRAFT_SURFACES: Record<string, {
           + `close ${round.close_date || 'NOT RECORDED'}`);
       }
       const allocs = await c.env.DB.prepare(
-        `SELECT COALESCE(commit_status, 'signed') AS state, COUNT(*) AS n, COALESCE(SUM(amount), 0) AS total
-           FROM raise_prospects WHERE project_id = ? AND stage = 'committed' AND amount IS NOT NULL
-          GROUP BY COALESCE(commit_status, 'signed')`
-      ).bind(pid).all<{ state: string; n: number; total: number }>();
-      for (const a of (allocs.results || [])) {
+        `SELECT commit_status, ${commitmentColumns()}
+           FROM raise_prospects WHERE project_id = ? AND stage = 'committed'`
+      ).bind(pid).all<{ commit_status: string | null } & CommitmentColumns>();
+      // D6076: the saved commitment, or the check where none was saved, named apart. Another currency is never added in.
+      const groups = new Map<string, { state: string; n: number; total: number }>();
+      for (const p of (allocs.results || [])) {
+        const amount = commitmentMajor(p, round?.currency || 'USD');
+        if (amount == null) continue;
+        const state = commitmentBasis(p) === 'check' ? `${p.commit_status ?? 'signed'}, by the indicative check with no commitment amount recorded` : p.commit_status ?? 'status not recorded';
+        const g = groups.get(state) ?? { state, n: 0, total: 0 };
+        g.n += 1; g.total += amount;
+        groups.set(state, g);
+      }
+      for (const a of [...groups.values()].sort((x, y) => x.state.localeCompare(y.state))) {
         lines.push(`Committed as ${a.state}: ${a.n} allocation${a.n === 1 ? '' : 's'} totalling ${a.total}`);
       }
       const scenario = await c.env.DB.prepare(

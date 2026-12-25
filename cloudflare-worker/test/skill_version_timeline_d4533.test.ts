@@ -279,3 +279,17 @@ test('D4533 part 5: at most 200 rows, newest first; an unreadable audit log leav
 //     each source reading only TIMELINE_MAX rows (one source one past the cap read as whole) → test 5.
 //   - the release note, the replacement or the source version dropped → tests 2, 3; a person's email read as the name → tests 2, 3.
 //   - `timeline` not answered by GET /:uid → tests 2–5; GET /:uid without `requireSuperAdmin` → test 4.
+
+test('D4537 part 5: GET /:uid answers when the draft was last edited, beside who edited it; declaring models is not an edit', async () => {
+  const w = world();
+  const uid = await newSkill(w);
+  const read = async () => (await call(w, SUPER, 'GET', `${HQ}/${uid}`)).body.skill;
+  w.db.prepare("UPDATE agent_skills SET updated_at = '2026-01-02 03:04:05' WHERE uid = ?").run(uid);
+  assert.equal((await read()).updated_at, '2026-01-02 03:04:05');
+  assert.equal((await call(w, SUPER, 'PUT', `${HQ}/${uid}/models`, { models: null, reason: 'Back to the default models.' })).status, 200);
+  assert.equal((await read()).updated_at, '2026-01-02 03:04:05', 'the required models are not the definition');
+  assert.equal((await call(w, SUPER2, 'PATCH', `/api/teams/skills/${uid}`, draft({ name: 'Edited by Rex' }))).status, 200);
+  const after = await read();
+  assert.ok(after.updated_at > '2026-01-02 03:04:05', 'an edit moves the time');
+  assert.deepEqual(after.updated_by, { uid: 'u-super2', name: 'Rex Reviewer' }, 'and the person with it');
+});

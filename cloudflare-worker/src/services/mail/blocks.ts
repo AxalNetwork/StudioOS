@@ -78,6 +78,8 @@ async function raiseStatus(env: Env, user: User, project: ProjectRef): Promise<B
   const target = r.round?.target_cents ? money(r.round.target_cents, r.currency) : null;
   const lines = [!total ? 'Committed amount: not recorded' : target ? `Committed: ${total} of a ${target} target` : `Committed: ${total}`,
     `${counted.length} ${counted.length === 1 ? 'investor' : 'investors'} committed`];
+  // D6076: a total that rests on indicative checks says how much of it does.
+  if (r.totals.counted_from_check_cents > 0) lines.push(`Counted from indicative checks, no commitment amount recorded: ${money(r.totals.counted_from_check_cents, r.currency)}`);
   if (r.round?.name) lines.unshift(`Round: ${r.round.name}`);
   if (r.round?.close_date) lines.push(`Target close: ${r.round.close_date}`);
   return { kind: 'raise_status', text: lines.join('\n'),

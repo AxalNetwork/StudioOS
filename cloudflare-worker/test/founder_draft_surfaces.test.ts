@@ -1,4 +1,5 @@
 import { UOF_OPTIONS, UOF_PAGE } from '../src/services/useOfFunds/eadwyn.ts';
+import { addCommitmentColumns } from './_commitment_columns.mjs';
 import { GUIDE_OPTION, GUIDE_PAGE } from '../src/services/interviewGuide.ts';
 import {AI_LOG_SCHEMA,AI_BUDGET_MIGRATION} from './_ai_budget_fixture.mjs';
 import {d1Over} from './_d1_sqlite.mjs';
@@ -112,7 +113,8 @@ function freshDb() {
       id INTEGER PRIMARY KEY AUTOINCREMENT, uid TEXT NOT NULL UNIQUE, project_id INTEGER NOT NULL,
       name TEXT, target_amount REAL, close_date TEXT, status TEXT NOT NULL DEFAULT 'active',
       notes TEXT, created_at TEXT NOT NULL DEFAULT (datetime('now')),
-      updated_at TEXT NOT NULL DEFAULT (datetime('now')), pro_rata_reserved REAL, pre_money REAL
+      updated_at TEXT NOT NULL DEFAULT (datetime('now')), pro_rata_reserved REAL, pre_money REAL,
+      currency TEXT NOT NULL DEFAULT 'USD'
     );
     CREATE TABLE raise_prospects (
       id INTEGER PRIMARY KEY AUTOINCREMENT, uid TEXT NOT NULL UNIQUE, project_id INTEGER NOT NULL,
@@ -203,6 +205,7 @@ function freshDb() {
       accepted_at TEXT, created_at TEXT NOT NULL DEFAULT (datetime('now'))
     );
   `);
+  addCommitmentColumns(db); // D6076
   for (const who of [MINE, THEIRS, SOLO]) {
     db.prepare('INSERT INTO users (id, role, founder_id) VALUES (?, ?, ?)').run(who.user, 'founder', who.founder_id);
     db.prepare('INSERT INTO founders (id, name) VALUES (?, ?)').run(who.founder_id, `Founder ${who.user}`);
