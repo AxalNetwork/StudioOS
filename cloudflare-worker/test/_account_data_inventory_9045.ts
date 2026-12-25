@@ -251,6 +251,7 @@ const D1_TABLES: ReadonlyArray<readonly [string, string, Group]> = [
   ['company_eins', 'recorded_by', 'records'],
   ['company_filing_suggestion_dismissals', 'dismissed_by', 'workspace'],
   ['company_function_coverage', 'updated_by', 'workspace'],
+  ['company_function_deferrals', 'decided_by', 'workspace'],
   ['company_headcount_plan', 'updated_by', 'workspace'],
   ['company_invitations', 'invited_by_user_id accepted_by_user_id email', 'communications'],
   ['company_kyb_records', 'started_by_user_id', 'records'],

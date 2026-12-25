@@ -154,6 +154,7 @@ const D1_TABLES: ReadonlyArray<readonly [string, Keyed, HardDelete]> = [
   ['company_filing_suggestion_dismissals', 'p', 'cascade'],
   ['company_financials', 'c', 'company'],
   ['company_function_coverage', 'c', 'company'],
+  ['company_function_deferrals', 'c', 'company'],
   ['company_funding_rounds', 'c', 'company'],
   ['company_headcount_plan', 'c', 'company'],
   ['company_invitations', 'c', 'company'],
