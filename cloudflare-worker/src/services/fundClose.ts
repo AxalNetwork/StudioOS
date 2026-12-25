@@ -15,8 +15,9 @@
  * THE HOLD RULE. A figure that is missing, unmatched or different is held: its
  * line says why, it names an owner, and the calculation it feeds is null, not
  * zero. One entity is one currency; nothing here adds two entities together.
- * The carry rule is the owner's open decision (#10399), so a distribution that
- * needs a carry split is always held; this file picks no rule.
+ * Carry is cumulative across the whole fund (D10399), but the fund's hurdle and
+ * its treatment of executed events are not confirmed there, so a distribution
+ * that needs a carry split is always held; this file picks no rule.
  */
 import type { Env } from '../types';
 import { allocate, issuedFeePeriod, packLps, quarterPeriod, type Line, type Period } from './fundReportBuild';
@@ -158,6 +159,7 @@ async function readEvents(env: Env, fundId: number): Promise<CloseEvent[]> {
 const bps = (ratio: number | null) => (ratio === null ? null : Math.sign(ratio) * Math.round(Math.abs(ratio) * 10_000));
 const missing = (reason: string): Line => ({ cents: null, reason });
 export const HELD_PRICE = 'Held: a position has no price at the period end.';
+const HELD_UNRECONCILED = 'Held: the fund team has not reconciled this figure yet.';
 
 export type EntityClose = Awaited<ReturnType<typeof readEntity>>;
 
@@ -292,7 +294,7 @@ async function readEntity(env: Env, entity: Entity, period: PeriodRow, earlier: 
   const distributed = sumOf(paid); const paidEvents = new Set(paid.map((d) => (d.event === null ? `line:${d.id}` : `event:${d.event}`))).size;
   compare('distributions', 'distributions', 'Distributions', distributed, { count: paidEvents, ...(undated.length ? { heldBy: 'undated_distribution' as const } : {}) });
 
-  // 9. The waterfall rule (#10399, the owner's open decision). Any proceeds not paid to LPs in full, and any
+  // 9. The waterfall rule (D10399: the hurdle and the executed events are not confirmed). Any proceeds not paid to LPs in full, and any
   //    proposed line, need a carry split, so they are held. Nothing here computes or approves one.
   const executions = await rows<{ id: number; proceeds: number; event: number | null; paid: number }>(env,
     `SELECT e.id, e.proceeds_cents AS proceeds, e.liquidity_event_id AS event,
@@ -349,7 +351,8 @@ async function readEntity(env: Env, entity: Entity, period: PeriodRow, earlier: 
     ...earlier.filter((e) => e.entity).map((e) => ({ label: e.label, end: e.end, balances: e.entity.balances as Balances, highWater: e.entity.high_water as HighWater }))]);
   if (passes.some((p) => p.changed.length || p.distributions !== paidEvents)) hold('replay', 'replay_difference', 'replay', {});
 
-  const statements = await readStatements(env, entity, period, { nav, pricedNav, heldAtCost, navHeld, fee, priced: priced.length, positions: positions.length });
+  const statements = await readStatements(env, entity, period, { nav, pricedNav, heldAtCost, fee, priced: priced.length, positions: positions.length,
+    held: heldKeys, unpriced: unpriced.length > 0, foreign: foreign.length ? [...new Set(foreign.map((p) => p.currency ?? 'another currency'))].sort().join(', ') : null });
   const calculations = Object.fromEntries(Object.entries({
     called: performance.paid_in_cents, received, cost, nav, distributed, dpi: close.dpi_bps, rvpi: close.rvpi_bps, tvpi: close.tvpi_bps, xirr: close.xirr_bps,
     reserves: reserved, fees: fee ? whole(fee.net_cents) : null, ledger: debit, units: null, carry_split: null,
@@ -373,10 +376,12 @@ export type LpStatement = Awaited<ReturnType<typeof readStatements>>[number];
  * Each LP's own allocation, by commitment (`allocate`, summing to the fund's
  * figure exactly). It carries that LP's lines only: no fund total, no share
  * percentage, no other LP, no bank line and no exception owner, so nothing in
- * it can be taken from a total to find another LP's part.
+ * it can be taken from a total to find another LP's part. A calculation the
+ * checklist holds is held here too: null, and named in `held`.
  */
 async function readStatements(env: Env, entity: Entity, period: PeriodRow, f: {
-  nav: number | null; pricedNav: number | null; heldAtCost: number | null; navHeld: boolean; priced: number; positions: number;
+  nav: number | null; pricedNav: number | null; heldAtCost: number | null; priced: number; positions: number;
+  held: ReadonlySet<string>; unpriced: boolean; foreign: string | null;
   fee: Awaited<ReturnType<typeof issuedFeePeriod>>;
 }) {
   const end = period.period_end;
@@ -397,22 +402,29 @@ async function readStatements(env: Env, entity: Entity, period: PeriodRow, f: {
     return whole(kept?.owed_cents);
   };
   const shareOf = (cents: number | null, reason: string) => allocate(cents === null ? missing(reason) : { cents }, lps);
-  const navShares = shareOf(f.navHeld ? f.pricedNav : f.nav, f.positions ? HELD_PRICE : 'Not recorded: no position is held at the period end.');
-  const heldShares = shareOf(f.heldAtCost, 'Not recorded: the cost of a position with no price is not recorded.');
+  // Why the NAV share is held. Another currency comes first: neither the priced part nor the cost can then be added up.
+  const navHeld = f.foreign ? 'currency_mixed' as const : f.unpriced ? 'missing_price' as const : f.positions && f.held.has('lp_nav_share') ? 'not_reconciled' as const : null;
+  const foreign = `Held: a position is recorded in ${f.foreign}, and this statement is in ${entity.currency}.`;
+  const navShares = navHeld === 'currency_mixed' ? shareOf(null, foreign) : navHeld === 'not_reconciled' ? shareOf(null, HELD_UNRECONCILED)
+    : shareOf(navHeld ? f.pricedNav : f.nav, f.positions ? HELD_PRICE : 'Not recorded: no position is held at the period end.');
+  const heldShares = navHeld === 'currency_mixed' ? shareOf(null, foreign) : shareOf(f.heldAtCost, 'Not recorded: the cost of a position with no price is not recorded.');
+  const held = [...['called', 'distributed', 'dpi', 'tvpi', 'fees'].filter((key) => f.held.has(key) || (key === 'tvpi' && navHeld)), ...(navHeld ? ['nav'] : [])];
+  const isHeld = (key: string) => held.includes(key);
   return lps.map((lp) => {
     const commitment = whole(majorToMinor(Number(lp.commitment_amount), entity.currency));
     const calledCents = total(called.filter((c) => Number(c.lp) === lp.id).map(owed));
     const distributed = whole(Number(paid.find((d) => Number(d.lp) === lp.id)?.cents ?? 0));
-    const navShare = navShares.get(lp.id)!; const complete = !f.navHeld && navShare.cents !== null;
+    const navShare = navShares.get(lp.id)!; const complete = !navHeld && navShare.cents !== null;
     const over = (value: number | null) => (value === null || calledCents <= 0 ? null : bps(value / calledCents));
     return {
       schema: 'fund_close_statement/1', fund: { id: entity.id, name: entity.name }, lp: { id: lp.id, name: lp.name ?? null },
       period: { label: period.period, start: period.period_start, end }, currency: entity.currency,
-      commitment_cents: whole(commitment), called_cents: calledCents, uncalled_cents: Math.max(0, commitment - calledCents), distributed_cents: distributed,
-      management_fee: f.fee?.lines.has(lp.id) ? { cents: f.fee.lines.get(lp.id)! } as Line : missing('Not recorded: no issued management fee line for this period.'),
-      nav_share: navShare, nav_complete: complete, priced: f.priced, positions: f.positions,
-      held_share: f.navHeld ? heldShares.get(lp.id)! : null,
-      tvpi_bps: complete ? over(navShare.cents! + distributed) : null, dpi_bps: over(distributed),
+      commitment_cents: whole(commitment), called_cents: isHeld('called') ? null : calledCents, uncalled_cents: isHeld('called') ? null : Math.max(0, commitment - calledCents),
+      distributed_cents: isHeld('distributed') ? null : distributed, held,
+      management_fee: isHeld('fees') ? missing(HELD_UNRECONCILED) : f.fee?.lines.has(lp.id) ? { cents: f.fee.lines.get(lp.id)! } as Line : missing('Not recorded: no issued management fee line for this period.'),
+      nav_share: navShare, nav_complete: complete, nav_held: navHeld, priced: f.priced, positions: f.positions,
+      held_share: navHeld === 'missing_price' || navHeld === 'currency_mixed' ? heldShares.get(lp.id)! : null,
+      tvpi_bps: complete && !isHeld('tvpi') ? over(navShare.cents! + distributed) : null, dpi_bps: isHeld('dpi') ? null : over(distributed),
     };
   });
 }

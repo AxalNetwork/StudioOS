@@ -54,7 +54,7 @@ test('the checklist names each held item, its amount in its own currency and its
   try {
     const rows = m.byId('close-hold').map(m.words);
     for (const want of [/Cindermoor Labs: no price at 31 Dec 2024 · \$250,000\.00 at cost, outside NAV.*missing price.*Invented Partner/, /Alderbank Robotics: the recorded shares and the custodian’s count differ by 500.*Invented Fund Administrator/,
-      /\$200,000\.00 on bank line bank-604 matches no recorded receipt.*Invented Fund Administrator/, /Follow-on reserve for Eskerfield Energy: amount not recorded/, /Carry split of \$180,000\.00 · the carry policy is an open owner decision \(#10399\)/]) {
+      /\$200,000\.00 on bank line bank-604 matches no recorded receipt.*Invented Fund Administrator/, /Follow-on reserve for Eskerfield Energy: amount not recorded/, /Carry split of \$180,000\.00 · the fund’s hurdle and its treatment of executed events are not confirmed \(D10399\)/]) {
       assert.ok(rows.some((r) => want.test(r)), `${want} in ${rows.join('\n')}`);
     }
     for (const label of ['Close Q4 2024', 'Issue LP statements']) {
@@ -83,6 +83,11 @@ test('the reconciliation shows one entity and one currency at a time, moved by t
     assert.deepEqual(radios().map((n) => m.props(n)['aria-checked']), [false, true]);
     assert.match(m.text(), /Showing Invented Golden Parallel \(EUR\), EUR\./); assert.match(m.text(), /€480,000\.00/); assert.doesNotMatch(m.text(), /\$/);
   } finally { await m.unmount(); }
+});
+
+test('a held carry split names what is not confirmed, never the carry policy the owner has decided', async () => {
+  const m = await mount(clientOf(await prepare(world({ waterfall: true }))), 'reconciliation');
+  try { assert.match(m.words(m.byId('close-line-waterfall')[0]), /Held: the fund’s hurdle and its treatment of executed events are not confirmed \(D10399\)/); assert.doesNotMatch(m.text(), /#10399|open owner decision/); } finally { await m.unmount(); }
 });
 
 test('an owner is saved with a note; a refused save keeps the choice and offers Retry, and changed records ask for a refresh', async () => {
@@ -160,6 +165,29 @@ test('an LP provisional statement marks the held lines; an account with none see
   assert.equal(await show(async () => ({ statements: [] })), '');
   assert.match(await show(async () => { throw new Error('x'); }), /Unavailable.*Your period statements could not be read/);
   assert.equal(await show(async () => { throw Object.assign(new Error('x'), { status: 403 }); }), '');
+});
+
+test('a line the checklist holds reads Held on the LP statement, with no figure and no wrong reason', async () => {
+  // `‖` is where the mounted text wraps a tag; the words are what is asserted.
+  const show = async (w) => { const m = await mountContracts(React.createElement(MyCloseStatements, { load: clientOf(w, LP_A).myStatements }), '/x'); await settled(); const t = m.text().replaceAll('‖', ''); await m.unmount(); return t; };
+  const undated = await prepare(world());
+  undated.db.exec("INSERT INTO fund_distributions (id, fund_id, lp_id, amount_cents, distribution_type, status, distributed_at, created_at) VALUES (900, 10, 30, 9000000, 'exit_proceeds', 'paid', NULL, '2024-12-01 00:00:00')");
+  const paid = await show(undated);
+  assert.match(paid, /not issued · figures held/); assert.match(paid, /The lines marked Held are waiting on the fund team’s reconciliation\. A held figure is not zero\./);
+  assert.match(paid, /Distributed to 31 Dec 2024Held · not reconciled/); assert.match(paid, /TVPIHeldDPIHeld/); assert.match(paid, /NAV share\$1,007,000\.30/);
+  assert.doesNotMatch(paid, /270,000|0\.3000|1\.4189|nothing called|no price/);
+
+  const differs = async (kind) => { const w = await prepare(world()); const last = w.db.prepare('SELECT MAX(id) AS id FROM fund_close_records WHERE fund_id = ? AND kind = ?').get(FUND, kind).id;
+    assert.equal((await w.request(`/${FUND}/records`, GP, 'POST', { uid: `other-${kind}`, entity_id: FUND, period_end: END, kind, value: 1, currency: 'USD', source: 'Invented working', supersedes_id: last })).status, 201); return show(w); };
+  assert.match(await differs('calls_issued'), /Called to 31 Dec 2024Held · not reconciledUncalled · Commitment − CalledHeld · not reconciledDistributed to 31 Dec 2024\$270,000\.00/);
+  assert.match(await differs('fees'), /Management fee for the period · your shareHeldthe fund team has not reconciled this figure yet\./);
+  const nav = await differs('nav');
+  assert.match(nav, /NAV shareHeldthe fund team has not reconciled this figure yet\./); assert.match(nav, /TVPIHeld · needs NAV/); assert.doesNotMatch(nav, /Held amount|no price|priced positions/);
+
+  const euro = await prepare(world()); euro.db.exec(`UPDATE portfolio_positions SET currency = 'EUR' WHERE id = ${POS.dunlowe}`);
+  const foreign = await show(euro);
+  assert.match(foreign, /Held amount · your shareHelda position is recorded in EUR, and this statement is in USD\. ?Held · another currency/);
+  assert.doesNotMatch(foreign, /missing price|no price|until the price|\$0\.00/);
 });
 
 test('a fund that is not a rehearsal says so, a failed read shows no figure, and an LP on a GP tab is pointed at its own statements', async () => {

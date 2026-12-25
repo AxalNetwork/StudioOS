@@ -159,7 +159,7 @@ export async function prepare(w: World) {
   if (h.waterfall) proposeCarry(w.db);
   return w;
 }
-/** A proposed distribution that needs a carry split: the open owner decision (#10399). */
+/** A proposed distribution that needs a carry split: its hurdle is not confirmed (D10399). */
 export function proposeCarry(db: any) {
   db.exec(`INSERT INTO fund_distribution_executions (id, uid, fund_id, request_fingerprint, proceeds_cents, liquidity_event_id, executed_by, executed_at) VALUES (50, 'execution-50', ${FUND}, 'fp-50', 18000000, 50, ${GP}, '2024-12-15 08:00:00');
     INSERT INTO fund_distributions (id, fund_id, lp_id, amount_cents, distribution_type, source_liquidity_event_id, status, created_at) VALUES (750, ${FUND}, ${LP_ROW_A}, 10800000, 'profit_share', 50, 'pending', '2024-12-15 08:00:00'), (751, ${FUND}, ${LP_ROW_B}, 7200000, 'profit_share', 50, 'pending', '2024-12-15 08:00:00');`);

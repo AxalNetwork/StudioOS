@@ -279,7 +279,7 @@ test('a rewritten earlier distribution is held as a retroactive change', async (
 });
 
 // ── Who reads what ───────────────────────────────────────────────────────────
-const LP_KEYS = ['called_cents', 'commitment_cents', 'currency', 'distributed_cents', 'dpi_bps', 'fund', 'held_share', 'lp', 'management_fee', 'nav_complete', 'nav_share', 'period', 'positions', 'priced', 'schema', 'tvpi_bps', 'uncalled_cents'];
+const LP_KEYS = ['called_cents', 'commitment_cents', 'currency', 'distributed_cents', 'dpi_bps', 'fund', 'held', 'held_share', 'lp', 'management_fee', 'nav_complete', 'nav_held', 'nav_share', 'period', 'positions', 'priced', 'schema', 'tvpi_bps', 'uncalled_cents'];
 
 test('an LP reads only its own allocation, and nothing it reads carries a fund total, another LP, an owner or an approval', async () => {
   const w = await prepare(world(ALL_HELD));
@@ -402,10 +402,10 @@ test('an independent record is kept once per event id and once per subject', asy
 
 // ── The boundary with live reports ───────────────────────────────────────────
 const TOLD = ['notifications_inbox', 'fund_report_notice_delivery', 'fund_report_lp_delivery'];
-async function liveRequest(w: World, url: string, who: number, body?: unknown) {
+async function liveRequest(w: World, url: string, who: number, body?: unknown, method = body ? 'POST' : 'GET') {
   const { SignJWT } = await import('jose');
   const token = await new SignJWT({ user_id: who }).setProtectedHeader({ alg: 'HS256' }).setIssuedAt().setExpirationTime('1h').sign(new TextEncoder().encode(w.env.JWT_SECRET));
-  const res = await funds.request(url, { method: body ? 'POST' : 'GET', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` }, ...(body ? { body: JSON.stringify(body) } : {}) }, w.env);
+  const res = await funds.request(url, { method, headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` }, ...(body ? { body: JSON.stringify(body) } : {}) }, w.env);
   return { status: res.status, body: await res.json() as any };
 }
 
@@ -492,4 +492,110 @@ test('a carry split stays held whatever else is resolved', async () => {
   const body = await read(w);
   assert.deepEqual(body.holds.filter((h: any) => h.item === 'waterfall').map((h: any) => [h.kind, h.amount_minor]), [['rule_not_approved', 2]]);
   assert.equal(calc(body, 'carry_split').value, null);
+});
+
+// ── What the checklist holds, the LP statement holds ─────────────────────────
+const UNDATED = `INSERT INTO fund_distributions (id, fund_id, lp_id, amount_cents, distribution_type, status, distributed_at, created_at) VALUES (900, ${FUND}, ${LP_ROW_A}, 9000000, 'exit_proceeds', 'paid', NULL, '2024-12-01 00:00:00')`;
+const other = (kind: string, value: number) => (w: World) => record(w, { uid: `other-${kind}`, kind, value, supersedes_id: live(w, kind) });
+type Shown = [called: number | null, uncalled: number | null, distributed: number | null, dpi: number | null, tvpi: number | null, fee: number | null, nav: number | null];
+const LP_HOLDS: Array<{ name: string; hold: (w: World) => unknown; held: string[]; shown: Shown }> = [
+  { name: 'a paid distribution with no date', hold: (w) => w.db.exec(UNDATED), held: ['distributed', 'dpi', 'tvpi'], shown: [90_000_000, 30_000_000, null, null, null, 600_000, 100_700_030] },
+  { name: 'an independent calls total that differs', hold: other('calls_issued', 1), held: ['called', 'dpi', 'tvpi'], shown: [null, null, 27_000_000, null, null, 600_000, 100_700_030] },
+  { name: 'an independent distributions total that differs', hold: other('distributions', 1), held: ['distributed', 'dpi', 'tvpi'], shown: [90_000_000, 30_000_000, null, null, null, 600_000, 100_700_030] },
+  { name: 'an independent fee total that differs', hold: other('fees', 1), held: ['fees'], shown: [90_000_000, 30_000_000, 27_000_000, 3000, 14_189, null, 100_700_030] },
+  { name: 'an independent NAV that differs', hold: other('nav', 1), held: ['tvpi', 'nav'], shown: [90_000_000, 30_000_000, 27_000_000, 3000, null, 600_000, null] },
+];
+for (const c of LP_HOLDS) {
+  test(`${c.name} is held on the LP statement as it is on the checklist`, async () => {
+    const w = await prepare(world());
+    assert.deepEqual((await mine(w, LP_A))[0].statement.held, [], 'nothing is held before');
+    await c.hold(w); const body = await read(w); const { statement: s } = (await mine(w, LP_A))[0];
+    assert.deepEqual(s.held, c.held);
+    assert.deepEqual([s.called_cents, s.uncalled_cents, s.distributed_cents, s.dpi_bps, s.tvpi_bps, s.management_fee.cents, s.nav_share.cents], c.shown);
+    for (const key of c.held) assert.deepEqual([calc(body, key).state, calc(body, key).value], ['held', null], key);
+    for (const line_ of [s.management_fee, s.nav_share]) if (line_.cents === null) assert.match(line_.reason, /^Held: /);
+    assert.equal(s.nav_complete, !c.held.includes('nav')); assert.equal(s.held_share, null);
+  });
+}
+
+test('a position in another currency holds the LP NAV for that reason, never as a missing price or a held amount of zero', async () => {
+  const w = await prepare(world());
+  w.db.exec(`UPDATE portfolio_positions SET currency = 'EUR' WHERE id = ${POS.dunlowe}`);
+  const { statement: s } = (await mine(w, LP_A))[0];
+  const reason = 'Held: a position is recorded in EUR, and this statement is in USD.';
+  assert.deepEqual([s.nav_share, s.held_share, s.nav_held, s.nav_complete, s.tvpi_bps], [{ cents: null, reason }, { cents: null, reason }, 'currency_mixed', false, null]);
+  assert.deepEqual(s.held, ['tvpi', 'nav']);
+  assert.deepEqual([s.priced, s.positions], [6, 6]);
+  const unpriced = await prepare(world({ price: true })); const { statement: p } = (await mine(unpriced, LP_A))[0];
+  assert.deepEqual([p.nav_held, p.held_share.cents, p.held], ['missing_price', 15_000_000, ['tvpi', 'nav']]);
+});
+
+// ── One correction in force ──────────────────────────────────────────────────
+/** Two drafts correcting Q4 2024, both closed and approved. */
+async function twoCorrections() {
+  const { w } = await corrected(); period(w.db, 102, 'Q4 2024 second correction', PERIOD);
+  const digest: Record<number, string> = {};
+  for (const id of [101, 102]) {
+    digest[id] = (await read(w, id)).digest;
+    assert.equal((await w.request(path('/close', id), GP, 'POST', { digest: digest[id] })).status, 201);
+    assert.equal((await w.request(path('/approve', id), REVIEWER, 'POST', { digest: digest[id] })).status, 200);
+  }
+  return { w, issue: async (id: number) => { const r = await w.request(path('/issue', id), GP, 'POST', { digest: (await read(w, id)).digest }); return [r.status, r.body.error ?? null]; } };
+}
+const states = async (w: World) => (await mine(w, LP_A)).filter((s: any) => s.state !== 'provisional').map((s: any) => [s.period_id, s.state]);
+
+test('one issued correction per period: a second is refused at every step, and correcting the correction is not', async () => {
+  const { w, issue } = await twoCorrections();
+  assert.deepEqual(await issue(101), [200, null]);
+  assert.deepEqual(await issue(102), [409, 'already_corrected']);
+  period(w.db, 103, 'Q4 2024 third correction', PERIOD);
+  const { digest } = await read(w, 103);
+  assert.equal((await w.request(path('/close', 103), GP, 'POST', { digest })).body.error, 'already_corrected');
+  assert.equal(count(w, 'fund_period_closes', 'report_period_id = 103'), 0);
+  assert.deepEqual(await states(w), [[101, 'current'], [100, 'superseded']]);
+  // The next correction names the version in force.
+  period(w.db, 104, 'Q4 2024 correction, corrected', 101);
+  for (const r of await closeAndIssue(w, 104, true)) assert.ok(r.status < 300, JSON.stringify(r.body));
+  assert.deepEqual(await states(w), [[104, 'current'], [101, 'superseded'], [100, 'superseded']]);
+});
+
+test('an approval of a second correction is refused once the first is issued', async () => {
+  const { w } = await corrected(); period(w.db, 102, 'Q4 2024 second correction', PERIOD);
+  const { digest } = await read(w, 102);
+  assert.equal((await w.request(path('/close', 102), GP, 'POST', { digest })).status, 201);
+  for (const r of await closeAndIssue(w, 101, true)) assert.ok(r.status < 300, JSON.stringify(r.body));
+  const again = await w.request(path('/approve', 102), REVIEWER, 'POST', { digest: (await read(w, 102)).digest });
+  assert.deepEqual([again.status, again.body.error], [409, 'already_corrected']);
+});
+
+test('two corrections issued at once: the one whose write lands second changes nothing', async () => {
+  const { w, issue } = await twoCorrections();
+  // The other issue lands after this one has passed every read and before its own write.
+  const batch = w.env.DB.batch; let first: unknown = null;
+  w.env.DB.batch = async (statements: unknown[]) => {
+    if (!first) { first = 'landing'; first = await issue(101); }
+    return batch.call(w.env.DB, statements);
+  };
+  const second = await issue(102); w.env.DB.batch = batch;
+  assert.deepEqual([first, second], [[200, null], [409, 'already_corrected']]);
+  assert.deepEqual(await states(w), [[101, 'current'], [100, 'superseded']]);
+  assert.equal(count(w, 'fund_close_statements', 'report_period_id = 102'), 0);
+  assert.equal(count(w, 'activity_logs', "action = 'fund_close_statements_issued' AND json_extract(details, '$.period_id') = 102"), 0);
+  assert.equal(w.db.prepare('SELECT status FROM fund_report_periods WHERE id = 102').get()!.status, 'draft');
+});
+
+// ── Deleting a draft ─────────────────────────────────────────────────────────
+test('a draft with an exception owner or a close on file says why it cannot be deleted, and one with neither is deleted', async () => {
+  const drop = (w: World) => liveRequest(w, `/${FUND}/report-periods/${PERIOD}`, GP, { revision: `write-${PERIOD}` }, 'DELETE');
+  const kept = 'This draft has a named exception owner or a saved close on file, so it is kept and cannot be deleted.';
+  for (const on of ['owner', 'close', 'nothing']) {
+    const w = await prepare(world(on === 'owner' ? { price: true } : {})); const body = await read(w);
+    if (on === 'owner') assert.equal((await w.request(path('/owner'), GP, 'PUT', { digest: body.digest, key: body.holds[0].key, role: 'gp' })).status, 200);
+    if (on === 'close') assert.equal((await w.request(path('/close'), GP, 'POST', { digest: body.digest })).status, 201);
+    w.db.exec('PRAGMA foreign_keys = ON'); // As D1 runs; the seed is written without it.
+    const res = await drop(w);
+    assert.deepEqual([res.status, res.body.message ?? null], on === 'nothing' ? [200, null] : [409, kept], on);
+    assert.equal(count(w, 'fund_report_periods', `id = ${PERIOD}`), on === 'nothing' ? 0 : 1);
+    assert.equal(count(w, 'activity_logs', "action = 'fund_report_draft_deleted'"), on === 'nothing' ? 1 : 0);
+  }
 });
