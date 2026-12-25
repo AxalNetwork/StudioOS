@@ -506,7 +506,7 @@ function onQueue(f: any) {
   const deliver = async () => {
     for (const body of sent.splice(0)) {
       let state = 'none';
-      await queueConsumer({ queue: 'q', messages: [{ id: 'm', body, attempts: 1, timestamp: new Date(), ack() { state = 'ack'; }, retry() { state = 'retry'; } }] } as any, f.env, {} as any);
+      await queueConsumer({ queue: 'q', messages: [{ id: 'm', body, attempts: 1, timestamp: new Date('2026-12-01T12:00:00Z'), ack() { state = 'ack'; }, retry() { state = 'retry'; } }] } as any, f.env, {} as any);
       assert.equal(state, 'ack');
     }
   };
