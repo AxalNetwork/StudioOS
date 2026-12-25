@@ -16,9 +16,13 @@
  *   · an unreadable commitment has no link and is never "no commitment", on
  *     the card or at the destination; unreadable quotas are never 0 used.
  *
- * Not held here: where Studio is scrolled to after Back. The canvas (SIV-4,
- * step 4) asks for the card in view; the page comes back at its top
- * (`components/ScrollToTop.jsx`), a defect this spec found and does not hide.
+ * KNOWN DEFECT, so a green run is not all of the canvas. After Back, SIV-4 step 4
+ * asks for the Funds card in view, and SIV-9 (phone) for the card that was left;
+ * Studio comes back at its top with the card below the fold.
+ * `components/ScrollToTop.jsx` scrolls there on every path change, and without it
+ * the page still opens at its top, because the cards are drawn after Back.
+ * Each "known defect" case is expected to fail at its last line only, so the run
+ * turns red once the page is fixed; then delete `test.fail(...)` and this note.
  *
  * Every read is answered here; the page is the built SPA that `server.ts`
  * serves. Every name and figure is made up. No screenshot is taken or compared.
@@ -171,6 +175,17 @@ for (const [name, viewport] of [['desk', DESK], ['phone', PHONE]]) {
           await follow(page, viewport, OPENS.plans);
           await back(page, OPENS.plans, way);
         }
+      });
+    }
+
+    for (const [card, to] of name === 'phone' ? [['Funds', OPENS.commitment], ['Usage & quota', OPENS.plans]] : [['Funds', OPENS.commitment]]) {
+      test(`known defect: Back does not bring the ${card} card back into view`, async ({ page, request }) => {
+        await openStudio(page, request, viewport, LP);
+        await follow(page, viewport, to);
+        await back(page, to, ways.at(-1));
+        // Everything above must pass; only the line below is expected to fail.
+        test.fail(true, '#8731: after Back, Studio is at its top and the card is below the fold');
+        await expect(tile(page, to.card)).toBeInViewport({ timeout: 5_000 });
       });
     }
 
