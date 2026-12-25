@@ -267,6 +267,7 @@ const D1_TABLES: ReadonlyArray<readonly [string, Keyed, HardDelete]> = [
   ['hypothesis_evidence_links', 'p', 'cascade'],
   ['hypothesis_experiments', 'p', 'cascade'],
   ['hypothesis_verdict_history', 'p', 'left'],
+  ['hypothesis_versions', 'p', 'cascade'],
   ['ic_decisions', 'pc', 'refuses'],
   ['incorporations', 'pc', 'left'],
   ['integration_companies', 'c', 'company'],
