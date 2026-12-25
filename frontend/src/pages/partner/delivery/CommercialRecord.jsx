@@ -62,7 +62,11 @@ export default function CommercialRecord({ api = serviceComparisonsApi }) {
   const [open, setOpen] = useState(null);
   const load = useCallback(() => {
     setState((s) => ({ ...s, error: null }));
-    api.commercial().then((data) => setState({ data, error: null }), (e) => setState({ data: null, error: zoneReadError(e), noFirm: isNoPartnerProfile(e?.message) }));
+    api.commercial().then((data) => {
+      // An answer without the list is a failed read: this section must never take the deliverables below it down.
+      if (!Array.isArray(data?.records)) throw new Error('The answer was not a commercial record.');
+      setState({ data, error: null });
+    }).catch((e) => setState({ data: null, error: zoneReadError(e), noFirm: isNoPartnerProfile(e?.message) }));
   }, [api]);
   useEffect(() => { load(); }, [load]);
   const done = () => { setOpen(null); load(); };

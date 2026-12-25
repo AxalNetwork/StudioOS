@@ -317,3 +317,11 @@ test('no pilot draws nothing, and a failed read claims nothing', async (t) => {
   const m = await mount(t, h(CommercialRecord, { api: { commercial: async () => { throw refused(500, 'internal', 'x'); } } }));
   assert.match(m.text(), /says nothing about what was signed or paid/);
 });
+
+test('commercial record: an answer without the list is a failed read, and never takes the deliverables below it down', async (t) => {
+  for (const answer of [[], {}, null]) {
+    const m = await mount(t, h('div', null, h(CommercialRecord, { api: { commercial: async () => answer } }), h('p', null, 'The deliverables log')));
+    assert.match(m.text(), /The commercial record could not be read.*Retry/, JSON.stringify(answer));
+    assert.match(m.text(), /The deliverables log/);
+  }
+});
