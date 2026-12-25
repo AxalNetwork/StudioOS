@@ -10,7 +10,7 @@ import {
   RangePills, KpiTile, NotRecordedCard, ApprovalAgeList, rangeLabel, signed,
 } from '../../components/AnalyticsParts';
 import { Card, RailFrame, WorkerRail, Unrecorded, Unreadable } from '../../ui';
-import AcceptedWork from './AcceptedWork.jsx';
+import AcceptedWork from './AcceptedWork';
 import AnalyticsTabs from './AnalyticsTabs.jsx';
 
 /**

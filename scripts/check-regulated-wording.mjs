@@ -101,6 +101,8 @@ export const SURFACES = [
   ['prompt', 'cloudflare-worker/src/services/agents/skillCompareProposals.ts', 'D8827: the Compare with Axal proposals systemPrompt'],
   ['copy', 'frontend/src/pages/hq/aiAgents/SkillRestoreProposals.jsx', 'D4537 part 6: Eadwyn\'s restore proposals on an Axal skill — the version, the reason, unavailable state'],
   ['copy', 'frontend/src/pages/team/SkillProposals.jsx', 'D8827: Eadwyn\'s rail on Compare with Axal — summary, proposals, unavailable state'],
+  ['copy', 'frontend/src/pages/hq/FollowUpAccount.jsx', 'HQ › Follow-up answers: Eadwyn\'s draft question to a founder (D10615)'],
+  ['prompt', 'cloudflare-worker/src/services/followUpAnswers.ts', 'D10615: the follow-up question systemPrompt'],
   ['copy', 'frontend/src/pages/advisor/expertise/ProfileDraftParts.jsx', 'Expertise › Profile: the ◇ Draft with Eadwyn control and its reason (D9816)'],
   ['copy', 'frontend/src/pages/cycles/VerdictEvidencePanel.jsx', 'the Read the evidence task card on Record a decision'],
   ['copy', 'frontend/src/pages/cycles/FeedbackTab.jsx', 'Grow › Feedback: Eadwyn\'s theme placements and their review (D6865 part 2)'],
