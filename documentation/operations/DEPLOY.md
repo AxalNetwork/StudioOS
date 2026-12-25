@@ -545,7 +545,10 @@ node scripts/release-window-rehearsal.mjs --base origin/main --out /tmp/release-
    sign-in, a free account holding an access grant to a project, an outsider,
    and a hashed SPA asset in the ASSETS stub.
 2. The candidate's pending migrations, planned and recorded as `migrate-d1.mjs`
-   does, each file as one transaction (§4c).
+   does, each file as one transaction (§4c). Then the foreign keys (D10470): the
+   step fails when the files leave a row that breaks one which none broke
+   before, or when the seeded writes fail on a relationship the files add or
+   change. Rows broken before the release are listed and do not fail it.
 3. **Publish stopped.** The base commit's Worker answers a fixed set of
    requests on the migrated database (sign-in and `/api/auth/me`, the paid
    and free answers of the plan gate, the granted and refused project read,
@@ -557,7 +560,9 @@ node scripts/release-window-rehearsal.mjs --base origin/main --out /tmp/release-
    (D10471). The retry is the runner's own, adoption included (§4 (e)), and
    the report gives every file one outcome: `converges` (nothing changed),
    `adopted` (its columns were already present), `refused` (it failed and
-   rolled back, §4 (g)) or `changed`, the only one that fails. Then the candidate Worker
+   rolled back, §4 (g)), `changed` (it altered schema or rows) or
+   `inconclusive` (a table could not be read, so nothing shows its rows are as
+   they were, D10470). The last two fail. Then the candidate Worker
    must give the expected answer to every request of step 3, on that database
    and on a clean build of the candidate schema (D10469). A wrong or missing
    answer fails, even when both databases give the same one. The two sets must

@@ -14,10 +14,11 @@
 // the step it guards is switched off in lib/releaseWindow.mjs.
 import test, { after, before } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { DatabaseSync } from 'node:sqlite';
 import { checksum, listMigrationFiles } from './lib/migrationPlan.mjs';
 import { HEALTHY, durableObjectTags, forwardFixesOf, prepareBase, rehearse, renderReport, rollbackMisreads, runProbe } from './lib/releaseWindow.mjs';
 
@@ -198,6 +199,87 @@ test('a probe missing from the candidate answers fails, whether one set lacks it
   }
 });
 
+// ── D10470: relationships, and rows that cannot be compared ──
+
+const ORPHAN = '209912312305_10470_fixture_orphan.sql';
+const RELATE = '209912312306_10470_fixture_new_relationship.sql';
+const PLAIN = { name: ADDITIVE, sql: 'ALTER TABLE projects ADD COLUMN rehearsal_note_10470 TEXT;\n' };
+
+/** The prepared base with `sql` run on its seeded file, foreign keys off. */
+function baseWith(sql) {
+  const dir = mkdtempSync(join(scratch, 'base-')); const out = { ...base };
+  for (const k of ['seeded', 'unseeded']) { out[k] = join(dir, `${k}.sqlite`); copyFileSync(base[k], out[k]); }
+  const db = new DatabaseSync(out.seeded, { enableForeignKeyConstraints: false });
+  try { db.exec(sql); } finally { db.close(); }
+  return out;
+}
+
+/** This Worker, except that one request (GET /api/funds) first tries a write its foreign keys refuse, and hides that it failed. */
+function swallowingWorker(on = 'GET /api/funds') {
+  const dir = mkdtempSync(join(scratch, 'worker-'));
+  const real = (path) => JSON.stringify(pathToFileURL(join(WORKER, path)).href);
+  mkdirSync(join(dir, 'src/services'), { recursive: true });
+  writeFileSync(join(dir, 'src/index.ts'), `import app from ${real('src/index.ts')};
+export default { fetch: async (req: any, env: any, ctx: any) => { if (req.method + ' ' + new URL(req.url).pathname === '${on}') await env.DB.prepare("INSERT INTO projects (name, founder_id) VALUES ('x', ?)").bind(424242).run().catch(() => null); return app.fetch(req, env, ctx); } };
+`);
+  writeFileSync(join(dir, 'src/services/columnCipher.ts'), `export * from ${real('src/services/columnCipher.ts')};\n`);
+  return dir;
+}
+
+test('a migration that leaves a child row with no parent fails step 2, naming both tables (D10470)', () => {
+  const r = rehearseWith([{ name: ORPHAN, sql: `INSERT OR IGNORE INTO projects (id, name, founder_id) VALUES (424242, 'private-value', 424242);\n` }]);
+  assert.deepEqual([r.verdict, r.first_failure.step], ['fail', '2']);
+  assert.match(r.first_failure.reason, /leave rows that break a foreign key: projects -> founders: 1$/);
+  assert.deepEqual(r.steps['2'].foreign_keys, { pre_existing: [], introduced: [{ relationship: 'projects -> founders', count: 1 }], changed_tables: [] });
+  assert.match(renderReport(r), /\| projects -> founders \| 1 \| broken by this release \|/);
+  assert.doesNotMatch(JSON.stringify(r) + renderReport(r), /private-value|424242/, 'names and counts only');
+});
+
+test('a new relationship that the seeded writes break fails step 2, though every row there now is sound (D10470)', () => {
+  const sql = `CREATE TABLE rehearsal_allowed_10470 (id INTEGER PRIMARY KEY);
+INSERT INTO rehearsal_allowed_10470 SELECT id FROM users;
+CREATE TABLE auth_totp_10470 AS SELECT * FROM auth_totp;
+DROP TABLE auth_totp;
+CREATE TABLE auth_totp (user_id INTEGER PRIMARY KEY REFERENCES rehearsal_allowed_10470(id), secret_ct TEXT NOT NULL, recovery_hashes TEXT, last_step INTEGER, created_at TEXT, updated_at TEXT);
+INSERT INTO auth_totp (user_id, secret_ct, recovery_hashes) SELECT user_id, secret_ct, recovery_hashes FROM auth_totp_10470;
+DROP TABLE auth_totp_10470;\n`;
+  const r = rehearseWith([{ name: RELATE, sql }]);
+  assert.deepEqual([r.verdict, r.first_failure.step], ['fail', '2']);
+  assert.match(r.first_failure.reason, /the seeded writes fail once auth_totp changes its foreign keys: refused on auth_totp$/);
+  assert.deepEqual([r.steps['2'].foreign_keys.introduced, r.steps['2'].foreign_keys.changed_tables, r.steps['2'].foreign_keys.seeded_writes], [[], ['auth_totp'], 'refused']);
+  assert.match(renderReport(r), /The seeded writes, run again: refused\./);
+});
+
+test('a sound new relationship passes, and a row broken before the release is reported without failing it (D10470)', () => {
+  const sound = rehearseWith([{ name: RELATE, sql: 'CREATE TABLE IF NOT EXISTS rehearsal_child_10470 (user_id INTEGER REFERENCES users(id));\n' }]);
+  assert.equal(sound.verdict, 'pass', JSON.stringify(sound.first_failure));
+  assert.deepEqual(sound.steps['2'].foreign_keys, { pre_existing: [], introduced: [], changed_tables: ['rehearsal_child_10470'], seeded_writes: 'accepted' });
+  const old = rehearseWith([PLAIN], {}, { preparedBase: baseWith("INSERT INTO projects (id, name, founder_id) VALUES (424242, 'x', 424242)") });
+  assert.equal(old.verdict, 'pass', JSON.stringify(old.first_failure));
+  assert.deepEqual(old.steps['2'].foreign_keys, { pre_existing: [{ relationship: 'projects -> founders', count: 1 }], introduced: [], changed_tables: [] });
+  assert.match(renderReport(old), /\| projects -> founders \| 1 \| broken before this release \|/);
+});
+
+test('a write the foreign keys refuse is seen even when the Worker hides it (D10470)', () => {
+  const quiet = swallowingWorker();
+  const after = rehearseWith([PLAIN], {}, { candidateWorker: quiet });
+  assert.deepEqual([after.first_failure.step, after.steps['4'].refused_writes], ['4', ['projects']]);
+  assert.match(after.first_failure.reason, /foreign keys refuse the candidate Worker's writes to projects/);
+  const window = rehearseWith([PLAIN], {}, { baseWorker: quiet });
+  assert.deepEqual([window.first_failure.step, window.steps['3'].differences], ['3', [{ probe: 'foreign keys', before: [], after: ['projects'] }]]);
+  const known = rehearseWith([PLAIN], {}, { baseWorker: quiet, candidateWorker: quiet, preparedBase: { ...base, refused: ['projects'] } });
+  assert.equal(known.verdict, 'pass', 'refused before this release too');
+  assert.match(known.notes.join(' '), /already refuse the base Worker's writes to projects/);
+});
+
+test('a table neither side can read is inconclusive and fails step 4, never equal (D10470)', () => {
+  const r = rehearseWith([PLAIN], {}, { preparedBase: baseWith('CREATE TABLE rehearsal_dark_10470 (n INTEGER); INSERT INTO rehearsal_dark_10470 VALUES (-9223372036854775807 - 1); ALTER TABLE rehearsal_dark_10470 ADD COLUMN v INTEGER GENERATED ALWAYS AS (abs(n)) VIRTUAL') });
+  assert.deepEqual([r.verdict, r.first_failure.step], ['fail', '4']);
+  assert.match(r.first_failure.reason, /inconclusive: .* because rehearsal_dark_10470 could not be read/);
+  assert.deepEqual(r.steps['4'].replay.map((x) => [x.outcome, x.unreadable]), [['inconclusive', ['rehearsal_dark_10470']]]);
+  assert.match(renderReport(r), /\| inconclusive \| could not read rehearsal_dark_10470 \|/);
+});
+
 test('Durable Object migrations are reported "not rehearsed", with the reason, and do not fail the run', () => {
   const toml = (tags) => tags.map((t) => `[[env.production.migrations]]\ntag = "${t}"\nnew_sqlite_classes = ["X"]\n`).join('\n');
   assert.deepEqual(durableObjectTags(toml(['v1']), toml(['v1'])), []);
@@ -282,6 +364,12 @@ test('a column the previous Worker cannot misread stays auto-additive, and both 
   assert.match(seen.find((x) => x !== seededRow), /^\d+ Written by the candidate$/);
 });
 let seen;
+
+test('a refused write the candidate hides while it writes fails step 6 (D10470, D10472)', () => {
+  const r = rehearseWith([PLAIN], {}, { candidateWorker: swallowingWorker('POST /api/projects') });
+  assert.deepEqual([r.first_failure?.step, r.steps['4'].refused_writes], ['6', []]);
+  assert.match(r.first_failure.reason, /foreign keys refuse the candidate Worker's writes to projects, so the rollback was not rehearsed$/);
+});
 
 test('with no pending migration there is nothing a rollback could misread by schema: step 6 says it did not run', () => {
   const r = rehearseWith([]);

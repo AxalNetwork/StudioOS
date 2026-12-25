@@ -11,7 +11,7 @@ import { DatabaseSync } from 'node:sqlite';
 
 import {
   rehearsalNames, createdDatabaseId, rehearsalConfig, schemaMap, stripSqlComments, rowCountQueries, countMap, compareRestore, FIXTURE_TABLES,
-  normaliseDdl, valueQuery, valueDigest, VALUE_ROW_CAP,
+  normaliseDdl, valueQuery, TABLE_COLUMNS_QUERY, tableColumns, tableValues, VALUE_PAGE_ROWS,
 } from './schemaRehearsal.mjs';
 import { resolveTarget } from './migrationTargets.mjs';
 import { seedStatements, toSqlFile } from './agentSyntheticFixtures.mjs';
@@ -141,15 +141,16 @@ test('a restore that lost a row, an object or a column is reported, and a faithf
 
 // ── values and quoted defaults (finding 90, 2026-12-13 CI research) ────────
 
-function tiny(name, defaultSql, order = [1, 2]) {
+const readValues = (db) => { const columns = tableColumns(db.prepare(TABLE_COLUMNS_QUERY).all()); return new Map([['users', tableValues((sql) => db.prepare(sql).all(), 'users', columns.get('users'), db.prepare('SELECT COUNT(*) n FROM users').get().n)]]); };
+function tiny(name, defaultSql, order = [1, 2], n = String) {
   const db = new DatabaseSync(':memory:');
   db.exec(`CREATE TABLE users(id INTEGER PRIMARY KEY, name TEXT DEFAULT ${defaultSql}, n);`);
-  for (const id of order) db.prepare('INSERT INTO users VALUES (?, ?, ?)').run(id, id === 1 ? name : 'Other', id);
+  for (const id of order) db.exec(`INSERT INTO users VALUES (${id}, '${id === 1 ? name : 'Other'}', ${n(id)})`);
   const rows = db.prepare("SELECT type, name, sql FROM sqlite_master WHERE type = 'table'").all();
   const out = {
     schema: schemaMap(rows),
     counts: countMap(rowCountQueries(['users']).flatMap((q) => db.prepare(q).all())),
-    values: new Map([['users', valueDigest(db.prepare(valueQuery('users')).all())]]),
+    values: readValues(db),
   };
   db.close();
   return out;
@@ -174,9 +175,10 @@ test('a quoted default that lost a space is a schema difference; layout outside 
 test('the same rows in another order compare equal, and a type change does not', () => {
   const a = tiny('Alpha', "'A  B'", [1, 2]);
   assert.equal(compareRestore(a, tiny('Alpha', "'A  B'", [2, 1])).ok, true);
-  assert.notEqual(valueDigest([{ id: 1, n: 1 }]).digest, valueDigest([{ id: 1, n: '1' }]).digest);
-  assert.notEqual(valueDigest([{ id: 1, n: null }]).digest, valueDigest([{ id: 1, n: 'null' }]).digest);
-  assert.equal(valueDigest([{ a: 1, b: 2 }, { a: 3, b: 4 }]).digest, valueDigest([{ b: 4, a: 3 }, { b: 2, a: 1 }]).digest);
+  // D10470: by storage class, and exact above 2^53.
+  const as = (n) => tiny('Alpha', "'A  B'", [1, 2], n);
+  for (const n of [(id) => `'${id}'`, (id) => `${id}.0`, () => 'NULL']) assert.deepEqual(compareRestore(a, as(n)).valueDiffers, ['users']);
+  assert.deepEqual(compareRestore(as(() => '9007199254740992'), as(() => '9007199254740993')).valueDiffers, ['users']);
 });
 
 test('a table with values on one side only differs, and a side without values is compared as before', () => {
@@ -186,11 +188,41 @@ test('a table with values on one side only differs, and a side without values is
   assert.equal(compareRestore(none, none).ok, true);
 });
 
+test('a table a side could not read is inconclusive, never equal, even when neither could read it (D10470)', () => {
+  const a = tiny('Alpha', "'x'"); const dark = { ...a, values: new Map([['users', { unreadable: true }]]) };
+  for (const [x, y] of [[dark, dark], [a, dark], [dark, a]]) {
+    const cmp = compareRestore(x, y);
+    assert.deepEqual([cmp.ok, cmp.unreadable, cmp.valueDiffers], [false, ['users'], []]);
+  }
+  assert.deepEqual(compareRestore(a, a).unreadable, []);
+});
+
+test('a table larger than one page is read whole, and one changed row on its last page is seen (D10470)', () => {
+  const big = (n, change = null) => {
+    const db = new DatabaseSync(':memory:');
+    db.exec(`CREATE TABLE t (id INTEGER PRIMARY KEY, v TEXT);
+      WITH RECURSIVE s(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM s WHERE i < ${n}) INSERT INTO t SELECT i, 'row ' || i FROM s`);
+    if (change) db.exec(`UPDATE t SET v = 'changed' WHERE id = ${change}`);
+    const reads = [];
+    return { reads, values: (count = n) => tableValues((sql) => { reads.push(sql); return db.prepare(sql).all(); }, 't', ['id', 'v'], count) };
+  };
+  const n = 2 * VALUE_PAGE_ROWS;
+  const a = big(n);
+  assert.equal(a.values().rows, n);
+  assert.equal(a.reads.length, 3, 'a full last page is followed by one more read');
+  assert.deepEqual(big(n).values(), big(n).values());
+  assert.notEqual(big(n, 9999).values().digest, big(n).values().digest);
+  assert.deepEqual(a.values(n + 1), { unreadable: true }, 'fewer rows than were counted');
+  assert.deepEqual(a.values(n - 1), { unreadable: true }, 'more rows than were counted');
+  let page = 0;
+  assert.deepEqual(tableValues(() => { page += 1; if (page === 2) throw new Error('D1_ERROR'); return new Array(VALUE_PAGE_ROWS).fill({ id: 'integer:1' }); }, 't', ['id'], n), { unreadable: true }, 'a failed later page');
+});
+
 test('the value query refuses an odd table name and reads one row past the cap; the run compares every table that holds rows', () => {
   assert.throws(() => valueQuery('a"; DROP TABLE x; --'), /plain identifier/);
-  assert.equal(valueQuery('users'), `SELECT * FROM "users" LIMIT ${VALUE_ROW_CAP + 1}`);
+  assert.ok(valueQuery('users', ['id', 'n'], 2).endsWith(` FROM "users" ORDER BY 1, 2 LIMIT ${VALUE_PAGE_ROWS} OFFSET ${2 * VALUE_PAGE_ROWS}`));
   const src = readFileSync('scripts/schema-rehearsal.mjs', 'utf8');
-  assert.match(src, /values\.set\(t, valueDigest\(got\)\)/);
-  assert.match(src, /got\.length > VALUE_ROW_CAP\) throw/);
+  assert.match(src, /values\.set\(t, tableValues\(\(sql\) => query\(side, sql\), t, columns\.get\(t\), counts\.get\(t\)\)\)/);
   assert.match(src, /value_differs: cmp\.valueDiffers/);
+  assert.match(src, /unreadable: cmp\.unreadable/);
 });
