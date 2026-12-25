@@ -309,6 +309,8 @@ test('New company says the clash under the field and sends nothing', async () =>
     assert.ok(v.prop('new-company-confirm', 'disabled'));
     await v.change('new-company-name', 'Saltmarsh');
     assert.ok(!v.has('new-company-clash'));
+    assert.ok(v.prop('new-company-confirm', 'disabled'), 'it still needs a first project (#5454)');
+    await v.change('new-company-first-project-name', 'Tidewater');
     assert.ok(!v.prop('new-company-confirm', 'disabled'));
   } finally { await v.close(); }
 });

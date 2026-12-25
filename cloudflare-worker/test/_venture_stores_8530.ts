@@ -27,6 +27,8 @@ import { eraseAccountAgents } from '../src/agents/erasure.ts';
 import type { LifecycleEvent, Store } from '../src/services/ventureSpaceDataInventory.ts';
 
 export const VENTURE = 1, CONTROL = 10;
+/** A company keeps at least one project (#5454), so the venture under test is never its company's only one. */
+export const SIBLING = 20;
 export const HOME = 1, CONTROL_COMPANY = 2, DESTINATION = 3;
 export const OWNER = 2, ADMIN = 3, CONTROL_OWNER = 4;
 const FOUNDER = 100, CONTROL_FOUNDER = 200;
@@ -199,7 +201,9 @@ export function buildWorld(stores: readonly Store[], withhold: ReadonlySet<strin
       (${CONTROL_OWNER}, 'founder', 'Control owner', 'control-owner-8530@example.invalid', ${CONTROL_FOUNDER}, 1);
     INSERT INTO company_profiles (id, uid, company_name) VALUES (${HOME}, 'co-home', 'Home'), (${CONTROL_COMPANY}, 'co-control', 'Control'), (${DESTINATION}, 'co-destination', 'Destination');
     INSERT INTO user_company_links (uid, company_id, user_id, role_in_company, is_primary_admin) VALUES ('l-8530-destination', ${DESTINATION}, ${OWNER}, 'Admin', 1);
-    INSERT INTO projects (id, uid, name, founder_id, company_id) VALUES (${VENTURE}, 'p-venture', 'Synthetic venture', ${FOUNDER}, ${HOME}), (${CONTROL}, 'p-control', 'Control venture', ${CONTROL_FOUNDER}, ${CONTROL_COMPANY});`);
+    INSERT INTO projects (id, uid, name, founder_id, company_id) VALUES (${VENTURE}, 'p-venture', 'Synthetic venture', ${FOUNDER}, ${HOME}), (${SIBLING}, 'p-sibling', 'Sibling venture', ${FOUNDER}, ${HOME}), (${CONTROL}, 'p-control', 'Control venture', ${CONTROL_FOUNDER}, ${CONTROL_COMPANY});
+    UPDATE users SET subscription_tier = 'studio' WHERE id = ${OWNER}; -- two live ventures need a paid plan
+  `);
   const rows: World['rows'] = new Map();
   const keys: World['keys'] = new Map();
   const objects = new Map<string, string>();
