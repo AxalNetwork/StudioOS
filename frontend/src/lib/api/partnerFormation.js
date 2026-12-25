@@ -1,4 +1,4 @@
-/** D6711 (#6711): a partner firm's formation offers, its answer to one, its cases, one case read, and (part 2) its case writes, firm and notices (`/api/partner/formation`). */
+/** D6711 (#6711): a partner firm's formation offers, its answer to one, its cases, one case read, and (part 2) its case writes, firm and notices, and (part 5) its evidence files (`/api/partner/formation`). */
 import { request } from '../api.js';
 
 const offer = (uid, answer, body) =>
@@ -19,6 +19,15 @@ export const partnerFormationApi = {
   createFiling: (uid, body) => request(`/partner/formation/cases/${c(uid)}/filings`, { method: 'POST', body: JSON.stringify(body || {}) }),
   setFilingPack: (uid, filingUid, body) => request(`/partner/formation/cases/${c(uid)}/filings/${c(filingUid)}/pack`, { method: 'POST', body: JSON.stringify(body || {}) }),
   filingEvent: (uid, filingUid, body) => request(`/partner/formation/cases/${c(uid)}/filings/${c(filingUid)}/events`, { method: 'POST', body: JSON.stringify(body || {}) }),
+  // Part 5 (D6711-p5). A PDF of at most 10 MB; `notIdentityDocument` is the member's own statement, never assumed.
+  uploadEvidence: (uid, { file, documentClass, filingUid, notIdentityDocument }) => {
+    const fd = new FormData();
+    fd.append('file', file);
+    fd.append('class', documentClass);
+    if (filingUid) fd.append('filing_uid', filingUid);
+    if (notIdentityDocument === true) fd.append('not_identity_document', 'true');
+    return request(`/partner/formation/cases/${c(uid)}/evidence`, { method: 'POST', body: fd });
+  },
   firm: () => request('/partner/formation/firm'),
   notices: () => request('/partner/formation/notices'),
   acknowledgeNotice: (uid, note) =>

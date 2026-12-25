@@ -31,8 +31,8 @@
  * FORMATION_PARTNER_ACCESS_ENABLED is "true", and on a branch. No real partner
  * is given access before #5511's launch wording is approved.
  *
- * NOT HERE. Evidence upload (D6711-p2 § Left). Rules: services/formationPartnerActions.ts
- * and services/formationPartnerWrites.ts.
+ * Evidence upload is routes/partner_formation_evidence.ts (D6711-p5).
+ * Rules: services/formationPartnerActions.ts and services/formationPartnerWrites.ts.
  */
 import { Hono, type Context } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
