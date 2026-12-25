@@ -31,6 +31,8 @@
  *   timeline, comment, editComment, deleteComment, review, setLabels, setMilestone, drafts, acceptDraft, discardDraft,
  *   labels, createLabel, updateLabel, deleteLabel, milestones, createMilestone, updateMilestone, deleteMilestone
  *                                      W7  #3993  item timeline, reviews, labels, milestones and drafts (#4418)
+ *   milestoneHistory, milestoneEvidence, recordEvidence, withdrawEvidence
+ *                                          #10636 a milestone's revisions, and evidence bound to one of them
  *   assignable, myTasks                W8   #3994   the Team picker (this Team's people and agents) and My tasks
  */
 import { workApi } from '../../lib/api/work.js';
@@ -72,7 +74,11 @@ export const workAdapter = {
   milestones: (projectId) => through(() => workApi.milestones(projectId), WORK_OFF),
   createMilestone: (projectId, body) => through(() => workApi.createMilestone(projectId, body), WORK_OFF),
   updateMilestone: (projectId, uid, body) => through(() => workApi.updateMilestone(projectId, uid, body), WORK_OFF),
-  deleteMilestone: (projectId, uid) => through(() => workApi.deleteMilestone(projectId, uid), WORK_OFF),
+  deleteMilestone: (projectId, uid, body) => through(() => workApi.deleteMilestone(projectId, uid, body), WORK_OFF),
+  milestoneHistory: (projectId, uid) => through(() => workApi.milestoneHistory(projectId, uid), WORK_OFF),
+  milestoneEvidence: (projectId) => through(() => workApi.milestoneEvidence(projectId), WORK_OFF),
+  recordEvidence: (projectId, uid, body) => through(() => workApi.recordEvidence(projectId, uid, body), WORK_OFF),
+  withdrawEvidence: (projectId, uid, evidence, body) => through(() => workApi.withdrawEvidence(projectId, uid, evidence, body), WORK_OFF),
 
   board: (projectId, opts) => through(() => workApi.board(projectId, opts), WORK_OFF),
   item: (uid) => through(async () => (await workApi.item(uid))?.task ?? null, WORK_OFF),
@@ -132,6 +138,10 @@ export const WORK_SEAM = Object.freeze({
   createMilestone: '#3993',
   updateMilestone: '#3993',
   deleteMilestone: '#3993',
+  milestoneHistory: '#10636',
+  milestoneEvidence: '#10636',
+  recordEvidence: '#10636',
+  withdrawEvidence: '#10636',
 
   board: '#3969', item: '#3969', move: '#3969', assign: '#3969', create: '#3969',
   burnup: '#3970', run: '#3971', retry: '#3971', feed: '#3971', workload: '#3972', schedule: '#3972', agentSessions: '#3972',

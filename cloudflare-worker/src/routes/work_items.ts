@@ -19,9 +19,13 @@
  *   PATCH  /project/:id/work/labels/:uid           manage
  *   DELETE /project/:id/work/labels/:uid           manage
  *   GET    /project/:id/work/milestones            read
- *   POST   /project/:id/work/milestones            manage    { title, description?, due_on?, owner?, outcome_metric?, acceptance_condition? }
+ *   POST   /project/:id/work/milestones            manage    { title, description?, due_on?, owner?, outcome_metric?, acceptance_condition?, reason? }
  *   PATCH  /project/:id/work/milestones/:uid       manage    (and state open/closed, expected_revision?)
- *   DELETE /project/:id/work/milestones/:uid       manage
+ *   DELETE /project/:id/work/milestones/:uid       manage    { expected_revision?, reason? } (the body is optional)
+ *   GET    /project/:id/work/milestones/:uid/history                      read
+ *   GET    /project/:id/work/milestone-evidence                           read
+ *   POST   /project/:id/work/milestones/:uid/evidence                     manage    { expected_revision, kind, ref }
+ *   POST   /project/:id/work/milestones/:uid/evidence/:evidence/withdraw  manage    { reason }
  */
 import { Hono } from 'hono';
 import type { Context } from 'hono';
@@ -38,6 +42,8 @@ import {
   listDrafts, listLabels, listMilestones, MilestoneChanged, reviewTask, setTaskLabels, setTaskMilestone, taskByNumber, timeline, updateLabel, updateMilestone,
   type Publish,
 } from '../services/agents/workItems';
+
+import { milestoneEvidence, milestoneHistory, recordEvidence, withdrawEvidence } from '../services/agents/milestoneEvidence';
 
 type C = Context<{ Bindings: Env }>;
 type Project = Extract<Scope, { kind: 'project' }>;
@@ -147,7 +153,23 @@ export function workItemRoutes(enabled: (env: Env) => boolean, publish: Publish 
   }));
   router.delete('/project/:id/work/milestones/:uid', handle(async (c) => {
     const { s, user } = await project(c);
-    return c.json(await deleteMilestone(c.env, s, c.req.param('uid') ?? '', user));
+    return c.json(await deleteMilestone(c.env, s, c.req.param('uid') ?? '', (await c.req.text()).trim() ? await body(c) : {}, user));
+  }));
+  router.get('/project/:id/work/milestones/:uid/history', handle(async (c) => {
+    const { s, user } = await project(c);
+    return c.json(await milestoneHistory(c.env, s, c.req.param('uid') ?? '', user));
+  }));
+  router.get('/project/:id/work/milestone-evidence', handle(async (c) => {
+    const { s, user } = await project(c);
+    return c.json(await milestoneEvidence(c.env, s, user));
+  }));
+  router.post('/project/:id/work/milestones/:uid/evidence', handle(async (c) => {
+    const { s, user } = await project(c);
+    return c.json({ evidence: await recordEvidence(c.env, s, c.req.param('uid') ?? '', await body(c), user) }, 201);
+  }));
+  router.post('/project/:id/work/milestones/:uid/evidence/:evidence/withdraw', handle(async (c) => {
+    const { s, user } = await project(c);
+    return c.json({ evidence: await withdrawEvidence(c.env, s, c.req.param('uid') ?? '', c.req.param('evidence') ?? '', await body(c), user) });
   }));
 
   // A company has no Work: its W7 paths answer 404, never a company read.

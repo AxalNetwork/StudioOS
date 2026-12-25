@@ -40,6 +40,11 @@ const routes = [
  ['updateLabel',[7,'x/y',{name:'two'}],'PATCH','/project/7/work/labels/x%2Fy'],['deleteLabel',[7,'x/y'],'DELETE','/project/7/work/labels/x%2Fy'],
  ['milestones',[7],'GET','/project/7/work/milestones'],['createMilestone',[7,{name:'one'}],'POST','/project/7/work/milestones'],
  ['updateMilestone',[7,'x/y',{name:'two'}],'PATCH','/project/7/work/milestones/x%2Fy'],['deleteMilestone',[7,'x/y'],'DELETE','/project/7/work/milestones/x%2Fy'],
+ // #10636: a delete held to the revision read, a milestone's revisions, and evidence bound to one.
+ ['deleteMilestone',[7,'x/y',{expected_revision:2}],'DELETE','/project/7/work/milestones/x%2Fy'],
+ ['milestoneHistory',[7,'x/y'],'GET','/project/7/work/milestones/x%2Fy/history'],['milestoneEvidence',[7],'GET','/project/7/work/milestone-evidence'],
+ ['recordEvidence',[7,'x/y',{kind:'release'}],'POST','/project/7/work/milestones/x%2Fy/evidence'],
+ ['withdrawEvidence',[7,'x/y','e/1',{reason:'no'}],'POST','/project/7/work/milestones/x%2Fy/evidence/e%2F1/withdraw'],
 ];
 test('every W7 client and adapter uses its HTTP route, body and engine-off block',async()=>{
  const restore=installDocument(), previous=globalThis.fetch; const calls=[]; let off=false;
