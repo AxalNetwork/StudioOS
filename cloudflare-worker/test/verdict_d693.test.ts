@@ -11,6 +11,7 @@
  * `decisionRecords` before they join the module lists. Every venture and
  * person below is made up.
  */
+import { addHypothesisVersions } from './_hypothesis_versions_schema.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
@@ -75,6 +76,7 @@ function fixture({ fk = false }: { fk?: boolean } = {}) {
   // real evidence reader's `hypothesis_evidence_links` and the Pivot's
   // createHypothesis columns. Applied once: its ALTERs cannot run twice.
   db.exec(sqlOf('460_validate_record_stores.sql'));
+  addHypothesisVersions(db);
   // D4586: the methodology a decision was counted under, and the links that did not count.
   db.exec(sqlOf('202611091102_validate_decision_methodology.sql'));
   const u = db.prepare('INSERT INTO users (id, role, name, email, is_active, founder_id, spinout_lab_active) VALUES (?, ?, ?, ?, 1, ?, ?)');

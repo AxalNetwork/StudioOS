@@ -28,6 +28,7 @@
  * guarded on the interview's `pains_json` as the batch's caller read it.
  */
 import type { Env } from '../types';
+import { hypothesisVersionStatement, versionedHypothesisWrite } from '../services/hypothesisVersions';
 import { normPhrase } from '../services/painGroups';
 
 /** The longest phrase the product stores. Mirrors `progress.ts`'s own cap. */
@@ -71,13 +72,18 @@ export async function insertHypothesis(
     const existing = await env.DB.prepare('SELECT id, code FROM hypotheses WHERE project_id = ? AND source_proposal_id = ?')
       .bind(projectId, proposalId).first<{ id: number; code: string }>();
     if (existing) {
-      await env.DB.prepare("UPDATE hypotheses SET claim = ?, updated_at = datetime('now') WHERE id = ?").bind(claim, existing.id).run();
+      await env.DB.batch(versionedHypothesisWrite(env, { projectId, hypothesisId: Number(existing.id), userId },
+        env.DB.prepare("UPDATE hypotheses SET claim = ?, updated_at = datetime('now') WHERE id = ?").bind(claim, existing.id)));
       return { id: Number(existing.id), code: String(existing.code), claim };
     }
   }
-  const row = await insertHypothesisStatement(env, { projectId, claim, userId, sourceProposalId: proposalId })
-    .first<{ id: number; code: string }>();
-  return { id: Number(row?.id || 0), code: String(row?.code || ''), claim };
+  const [written] = await env.DB.batch<{ id: number; code: string }>([
+    insertHypothesisStatement(env, { projectId, claim, userId, sourceProposalId: proposalId }),
+    hypothesisVersionStatement(env, { projectId, hypothesisId: null, userId, saved: true }),
+  ]);
+  const row = written?.results?.[0];
+  if (!row) throw new Error('The hypothesis was not written');
+  return { id: Number(row.id), code: String(row.code), claim };
 }
 
 export type NewHypothesis = {
@@ -88,6 +94,8 @@ export type NewHypothesis = {
   disproof?: string | null;
   deadline?: string | null;
   ownerUserId?: number | null;
+  targetSegmentId?: number | null;
+  windowStart?: string | null;
   /**
    * D4627 (#4627): the `validate_proposals` row whose accept is creating this
    * hypothesis, or null for every other caller (the manual `POST /hypotheses`
@@ -109,7 +117,8 @@ export type NewHypothesis = {
  * stays a plain INSERT either way, never an upsert; see that function for why.
  */
 export function insertHypothesisStatement(env: Env, h: NewHypothesis) {
-  const plain = h.successBar == null && h.disproof == null && h.deadline == null && h.ownerUserId == null;
+  const plain = h.successBar == null && h.disproof == null && h.deadline == null && h.ownerUserId == null
+    && h.targetSegmentId == null && h.windowStart == null;
   const sourceProposalId = Number.isSafeInteger(h.sourceProposalId) && Number(h.sourceProposalId)! > 0
     ? Number(h.sourceProposalId) : null;
   if (plain && sourceProposalId == null) {
@@ -131,14 +140,14 @@ export function insertHypothesisStatement(env: Env, h: NewHypothesis) {
     ).bind(h.projectId, h.claim, h.projectId, h.userId, sourceProposalId, h.projectId);
   }
   return env.DB.prepare(
-    `INSERT INTO hypotheses (project_id, code, claim, sort_order, created_by, success_bar, disproof, deadline, owner_user_id)
+    `INSERT INTO hypotheses (project_id, code, claim, sort_order, created_by, success_bar, disproof, deadline, owner_user_id, target_segment_id, window_start)
      SELECT ?, 'H' || (COALESCE(MAX(CAST(substr(code, 2) AS INTEGER)), 0) + 1), ?,
-            (SELECT COALESCE(MAX(sort_order), 0) + 1 FROM hypotheses WHERE project_id = ?), ?, ?, ?, ?, ?
+            (SELECT COALESCE(MAX(sort_order), 0) + 1 FROM hypotheses WHERE project_id = ?), ?, ?, ?, ?, ?, ?, ?
        FROM hypotheses WHERE project_id = ? AND code GLOB 'H*'
      RETURNING id, code`,
   ).bind(
     h.projectId, h.claim, h.projectId, h.userId, h.successBar ?? null, h.disproof ?? null, h.deadline ?? null,
-    h.ownerUserId ?? null, h.projectId,
+    h.ownerUserId ?? null, h.targetSegmentId ?? null, h.windowStart ?? null, h.projectId,
   );
 }
 
@@ -164,6 +173,7 @@ export function insertHypothesisWithLinksStatements(env: Env, h: NewHypothesis, 
        ON CONFLICT(hypothesis_id, pain_group_id, direction) DO NOTHING`,
     ).bind(h.projectId, links.direction, gid, h.projectId));
   }
+  out.push(hypothesisVersionStatement(env, { projectId: h.projectId, hypothesisId: null, userId: h.userId, saved: true }));
   return out;
 }
 

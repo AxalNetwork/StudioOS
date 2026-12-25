@@ -496,6 +496,7 @@ const D1_TABLES: ReadonlyArray<readonly [string, string, Group]> = [
   ['hypotheses', 'owner_user_id created_by', 'workspace'],
   ['hypothesis_evidence_links', 'created_by', 'workspace'],
   ['hypothesis_experiments', 'created_by', 'workspace'],
+  ['hypothesis_versions', 'owner_user_id saved_by', 'workspace'],
   ['ic_conditions', 'owner_user_id resolved_by created_by', 'records'],
   ['ic_decision_versions', 'closed_by amended_by', 'records'],
   ['ic_decision_voters', 'user_id added_by', 'records'],

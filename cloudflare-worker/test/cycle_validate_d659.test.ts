@@ -10,6 +10,7 @@
  *   · old two-level severities read correctly under three levels;
  *   · a Lab venture's read gives the Lab page's own figures.
  */
+import { addHypothesisVersions } from './_hypothesis_versions_schema.mjs';
 import { MODULES as VALIDATE_MODULES } from '../src/services/cycleValidate.ts';
 import { applyAcceptRetryKeys } from './_accept_retry_keys.mjs';
 import { test } from 'node:test';
@@ -57,6 +58,7 @@ function fixture() {
   db.exec(sqlOf('202611220319_6007_segment_primary_profile.sql')); // D6007: the primary ICP and profile columns
   // D693 (#1704): Verdict is the seventh card, over migration 464's decisions.
   db.exec(sqlOf('464_verdict_decisions.sql'));
+  addHypothesisVersions(db);
   // D6011 (#6011): the market card reads each figure's source from `market_figures`.
   db.exec(sqlOf('202611150130_6011_market_figures.sql'));
   const u = db.prepare('INSERT INTO users (id, role, name, email, is_active, founder_id, spinout_lab_active) VALUES (?, ?, ?, ?, 1, ?, ?)');

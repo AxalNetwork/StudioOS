@@ -8,6 +8,7 @@
  *   node --experimental-strip-types --no-warnings --import ./cloudflare-worker/test/_ts-loader.mjs \
  *     --test cloudflare-worker/test/validate_module_reads_d757.test.ts
  */
+import { addHypothesisVersions } from './_hypothesis_versions_schema.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -69,6 +70,7 @@ function world() {
   db.exec(mig('460_validate_record_stores.sql'));
   db.exec(mig('202611220319_6007_segment_primary_profile.sql')); // D6007: the primary ICP and profile columns
   db.exec(mig('464_verdict_decisions.sql'));
+  addHypothesisVersions(db);
   for (const m of ['214_validate_proposals.sql', '246_fills_the_blanks_everywhere.sql', '438_interview_sessions.sql', '439_validate_proposals_structuring.sql', '446_interview_structure_receipts.sql',
     '447_assistant_interviews.sql', '452_record_session_setup.sql', '202611071550_session_setup_complete.sql', '453_interview_processing.sql']) db.exec(mig(m));
     applySessionTranslationColumns(db); // D857: migration 527's segment columns

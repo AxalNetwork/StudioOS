@@ -18,6 +18,7 @@
 //
 //   node --experimental-strip-types --no-warnings --import ./cloudflare-worker/test/_ts-loader.mjs \
 //     --test cloudflare-worker/test/fill_provenance_run_d777.test.ts
+import { addHypothesisVersions } from './_hypothesis_versions_schema.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
@@ -63,6 +64,7 @@ function world(opts: { before503?: boolean } = {}) {
   f.db.exec(`CREATE TABLE projects(id INTEGER PRIMARY KEY, name TEXT, founder_id INTEGER, company_id INTEGER);
              INSERT INTO projects(id,name,founder_id) VALUES(7,'Harbour',NULL);`);
   build(f.db, 'hypotheses');
+  addHypothesisVersions(f.db);
   // The cycle-write log the accept path appends to, as production has it.
   f.db.exec('DROP TABLE activity_logs');
   build(f.db, 'activity_logs');

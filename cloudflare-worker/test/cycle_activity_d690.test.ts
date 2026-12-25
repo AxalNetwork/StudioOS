@@ -1,3 +1,4 @@
+import { addHypothesisVersions } from './_hypothesis_versions_schema.mjs';
 import { test } from 'node:test';
 import { applyAcceptRetryKeys } from './_accept_retry_keys.mjs';
 import assert from 'node:assert/strict';
@@ -36,6 +37,7 @@ function fixture() {
   db.exec(migration('447_assistant_interviews.sql'));
   db.exec(migration('453_interview_processing.sql'));
   db.exec(migration('459_cycle_activity_convention.sql'));
+  addHypothesisVersions(db);
   db.exec("INSERT INTO users (id, role, name, email, founder_id) VALUES (10, 'founder', 'Fixture Founder', 'founder@example.test', 10)");
   db.exec("INSERT INTO projects (id, name, founder_id) VALUES (1, 'Fixture Venture', 10), (2, 'Other Venture', 10)");
   return { db, env: { DB: d1Over(db) } as any };
@@ -250,6 +252,7 @@ function wideFixture() {
   db.exec(migration('447_assistant_interviews.sql'));
   db.exec(migration('453_interview_processing.sql'));
   db.exec(migration('459_cycle_activity_convention.sql'));
+  addHypothesisVersions(db);
   db.exec("INSERT INTO users (id, role, name, email, founder_id, is_active) VALUES (10, 'founder', 'Fixture Founder', 'founder@example.test', 10, 1)");
   db.exec("INSERT INTO projects (id, name, founder_id) VALUES (1, 'Fixture Venture', 10), (2, 'Other Venture', 10)");
   const key = ['fixture', 'key', 'for', 'd690', 'tests'].join('-');

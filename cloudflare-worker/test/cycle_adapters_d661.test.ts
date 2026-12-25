@@ -1,3 +1,4 @@
+import { addHypothesisVersions } from './_hypothesis_versions_schema.mjs';
 import { raiseEvidenceTables } from './_raise_evidence_fixture.ts';
 import { applyAcceptRetryKeys } from './_accept_retry_keys.mjs';
 /**
@@ -67,6 +68,7 @@ function fixture() {
   db.exec(sqlOf('460_validate_record_stores.sql'));
   // D693 (#1704): Verdict, the seventh module, over migration 464's decisions.
   db.exec(sqlOf('464_verdict_decisions.sql'));
+  addHypothesisVersions(db);
   // D6011 (#6011): the market card reads each figure's source from `market_figures`.
   db.exec(sqlOf('202611150130_6011_market_figures.sql'));
   const u = db.prepare('INSERT INTO users (id, role, name, email, is_active, founder_id, spinout_lab_active) VALUES (?, ?, ?, ?, 1, ?, 0)');

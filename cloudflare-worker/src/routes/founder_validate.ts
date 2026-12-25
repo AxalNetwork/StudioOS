@@ -56,6 +56,7 @@ import {
 // `progress.ts`. Both callers still go through the one writer, which is the
 // point; only the caller moved.
 import { insertHypothesis, insertHypothesisLink, setInterviewIcpFit, upsertPainSeverity } from './_founder_validate_writes';
+import { versionedHypothesisWrite } from '../services/hypothesisVersions';
 import { FILL_KINDS, fillKind } from '../services/fills/registry';
 import { claimFills, ensureProposalRunColumn, recordFill } from '../services/fills/provenance';
 // `PROPOSAL_KINDS`, `TASK_FOR_KIND`, `TAG_PROMPT`, `DRAFT_PROMPT` and the two
@@ -357,9 +358,9 @@ founderValidate.patch('/hypotheses/:id', async (c) => {
   if (claim === null && retire === undefined) return json({ detail: 'Nothing to change' }, 400);
 
   if (claim !== null) {
-    await c.env.DB.prepare(
+    await c.env.DB.batch(versionedHypothesisWrite(c.env, { projectId: Number(owner.project_id), hypothesisId: id, userId: s.user.id }, c.env.DB.prepare(
       "UPDATE hypotheses SET claim = ?, updated_at = datetime('now') WHERE id = ?",
-    ).bind(claim, id).run();
+    ).bind(claim, id)));
   }
   if (retire !== undefined) {
     await c.env.DB.prepare(

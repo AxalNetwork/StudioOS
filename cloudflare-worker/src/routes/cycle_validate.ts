@@ -67,6 +67,7 @@ import {
   writeTheme, updateTheme, deleteTheme, updateSegment, addCompetitor, updateCompetitor, updateDemandSignal,
   createHypothesis, updateHypothesis, setPrimarySegment,
 } from '../services/validateWriters';
+import { hypothesisVersions } from '../services/hypothesisVersions';
 import { ownedRow } from '../services/records/owned';
 import { moduleSuggestions } from '../services/interviewSuggestions';
 import type { Store } from '../services/records/types';
@@ -661,6 +662,7 @@ cycleValidate.post('/hypotheses', async (c) => {
     return c.json(await createHypothesis(c.env, {
       projectId: s.projectId, userId: Number(s.user.id), claim: b.claim, success_bar: b.success_bar, disproof: b.disproof,
       pain_group_ids: b.pain_group_ids, direction: b.direction, owner_user_id: b.owner_user_id, deadline: b.deadline,
+      target_segment_id: b.target_segment_id, window_start: b.window_start,
     }), 201);
   } catch (e) { return writeFailed(c, e); }
 });
@@ -675,9 +677,18 @@ cycleValidate.patch('/hypotheses/:id', async (c) => {
     return c.json(await updateHypothesis(c.env, {
       projectId: s.projectId, userId: Number(s.user.id), hypothesisId: Number(id), claim: b.claim, success_bar: b.success_bar,
       disproof: b.disproof, deadline: b.deadline, sprint: b.sprint, owner_user_id: b.owner_user_id,
-      inconclusive: b.inconclusive, retired: b.retired,
+      inconclusive: b.inconclusive, retired: b.retired, target_segment_id: b.target_segment_id, window_start: b.window_start,
     }));
   } catch (e) { return writeFailed(c, e); }
+});
+
+// D10635 part 2 (#10635): what this hypothesis said at each save, and which saves came after a result.
+cycleValidate.get('/hypotheses/:id/versions', async (c) => {
+  const s = await scope(c, canReadBoard);
+  if (s instanceof Response) return s;
+  const id = await ownedParam(c, 'hypotheses', c.req.param('id'), s.projectId, 'Hypothesis');
+  if (id instanceof Response) return id;
+  return c.json(await hypothesisVersions(c.env, { projectId: s.projectId, hypothesisId: Number(id) }));
 });
 
 // D1082 (#2947): Build in Lovable — the draft, the check, the launch and LV4's

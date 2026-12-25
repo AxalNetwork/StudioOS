@@ -24,6 +24,7 @@
 import type { Env, User } from '../types';
 import { COMPETITOR_ADDED, logCycleWrite, logCycleWriteStatement } from './cycleActivity';
 import type { ModuleSlug } from './cycleValidate';
+import { resultSeenStatement, versionedHypothesisWrite } from './hypothesisVersions';
 import { RECORD_ID, ownedRow } from './records/owned';
 import { loadPainGroupModel, normPhrase, resolvePhrase, safeParseStrings, isPainSeverityLevel } from './painGroups';
 import { ownsVenture, type ProjectRef } from '../routes/_founder_validate_helpers';
@@ -677,9 +678,9 @@ export async function setHypothesisPlan(
   const inconclusive = input.inconclusive === undefined
     ? h.inconclusive_at
     : (input.inconclusive === true ? (h.inconclusive_at ?? new Date().toISOString()) : null);
-  await env.DB.prepare(
+  await env.DB.batch(versionedHypothesisWrite(env, input, env.DB.prepare(
     'UPDATE hypotheses SET sprint = ?, owner_user_id = ?, inconclusive_at = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND project_id = ?',
-  ).bind(sprint, owner, inconclusive, input.hypothesisId, input.projectId).run();
+  ).bind(sprint, owner, inconclusive, input.hypothesisId, input.projectId)));
   await recordActor(env, input.userId, input.projectId, 'experiments', input.hypothesisId, 'hypothesis_plan_set', `${h.code} plan updated`);
 }
 
@@ -1467,13 +1468,26 @@ const direction = (v: unknown, fallback = 'supports'): 'supports' | 'contradicts
   if (!(DIRECTIONS as readonly string[]).includes(d)) throw new WriterError(400, 'direction must be supports or contradicts');
   return d as 'supports' | 'contradicts';
 };
-const deadlineOf = (v: unknown): string | null | undefined => {
+const deadlineOf = (v: unknown, field = 'deadline'): string | null | undefined => {
   if (v === undefined) return undefined;
   if (v === null || v === '') return null;
   const d = isoDateOrNull(v);
-  if (!d) throw new WriterError(400, 'deadline must be YYYY-MM-DD');
+  if (!d) throw new WriterError(400, `${field} must be YYYY-MM-DD`);
   return d;
 };
+/** D10635 part 2: the observation window runs from its start to the deadline. */
+const checkWindow = (start: unknown, end: unknown): void => {
+  if (start && end && String(start) > String(end).slice(0, 10)) throw new WriterError(400, 'The observation window must start on or before the deadline');
+};
+/** D10635 part 2: the target segment, one of this venture's that is not archived; null for none. */
+async function targetSegment(env: Env, projectId: number, v: unknown): Promise<number | null> {
+  if (v === undefined || v === null || v === '') return null;
+  const id = intId(v);
+  const row = id == null ? null : await env.DB.prepare('SELECT id FROM customer_segments WHERE id = ? AND project_id = ? AND archived_at IS NULL')
+    .bind(id, projectId).first<{ id: number }>();
+  if (!row) throw new WriterError(404, 'Segment not found on this project');
+  return Number(row.id);
+}
 
 /**
  * New hypothesis: the claim, its bar and its disproof, its owner and deadline,
@@ -1482,7 +1496,7 @@ const deadlineOf = (v: unknown): string | null | undefined => {
  */
 export async function createHypothesis(
   env: Env,
-  input: { projectId: number; userId: number | null; claim: unknown; success_bar?: unknown; disproof?: unknown; pain_group_ids?: unknown; direction?: unknown; owner_user_id?: unknown; deadline?: unknown },
+  input: { projectId: number; userId: number | null; claim: unknown; success_bar?: unknown; disproof?: unknown; pain_group_ids?: unknown; direction?: unknown; owner_user_id?: unknown; deadline?: unknown; target_segment_id?: unknown; window_start?: unknown },
 ): Promise<{ id: number; code: string }> {
   const claim = trimOrNull(input.claim, 500);
   if (!claim) throw new WriterError(400, 'A hypothesis needs a claim');
@@ -1491,6 +1505,10 @@ export async function createHypothesis(
   for (const g of groups) if (!await ownedRow(env, 'pain_groups', g as number, input.projectId)) throw new WriterError(404, 'Theme not found on this project');
   const dir = direction(input.direction);
   const owner = input.owner_user_id === undefined ? null : await checkHypothesisOwner(env, input.projectId, input.owner_user_id);
+  const segment = await targetSegment(env, input.projectId, input.target_segment_id);
+  const deadline = deadlineOf(input.deadline) ?? null;
+  const windowStart = deadlineOf(input.window_start, 'window_start') ?? null;
+  checkWindow(windowStart, deadline);
   const extra = [logCycleWriteStatement(env, {
     projectId: input.projectId, userId: input.userId, cycle: 'validate', module: 'experiments',
     readback: { table: 'hypotheses', by: 'max' }, action: 'hypothesis_created', summary: 'Hypothesis created',
@@ -1503,7 +1521,7 @@ export async function createHypothesis(
   }
   const out = await insertHypothesisWithLinks(env, {
     projectId: input.projectId, claim, userId: input.userId, successBar: trimOrNull(input.success_bar, 500),
-    disproof: trimOrNull(input.disproof, 500), deadline: deadlineOf(input.deadline) ?? null, ownerUserId: owner,
+    disproof: trimOrNull(input.disproof, 500), deadline, ownerUserId: owner, targetSegmentId: segment, windowStart,
   }, { painGroupIds: groups as number[], direction: dir }, extra);
   return { id: out.id, code: out.code };
 }
@@ -1511,10 +1529,10 @@ export async function createHypothesis(
 /** Edit a claim. Omitted keys are kept; `retired` true retires it, false restores it. */
 export async function updateHypothesis(
   env: Env,
-  input: { projectId: number; userId: number | null; hypothesisId: number; claim?: unknown; success_bar?: unknown; disproof?: unknown; deadline?: unknown; sprint?: unknown; owner_user_id?: unknown; inconclusive?: unknown; retired?: unknown },
+  input: { projectId: number; userId: number | null; hypothesisId: number; claim?: unknown; success_bar?: unknown; disproof?: unknown; deadline?: unknown; sprint?: unknown; owner_user_id?: unknown; inconclusive?: unknown; retired?: unknown; target_segment_id?: unknown; window_start?: unknown },
 ): Promise<{ id: number }> {
   const h = await env.DB.prepare(
-    `SELECT id, code, claim, success_bar, disproof, deadline, sprint, owner_user_id, inconclusive_at, retired_at
+    `SELECT id, code, claim, success_bar, disproof, deadline, sprint, owner_user_id, inconclusive_at, retired_at, target_segment_id, window_start
        FROM hypotheses WHERE id = ? AND project_id = ?`,
   ).bind(input.hypothesisId, input.projectId).first<Record<string, string | number | null>>();
   if (!h) throw new WriterError(404, 'Hypothesis not found on this project');
@@ -1523,20 +1541,26 @@ export async function updateHypothesis(
   if (input.retired !== undefined && typeof input.retired !== 'boolean') throw new WriterError(400, 'retired must be true or false');
   if (input.inconclusive !== undefined && typeof input.inconclusive !== 'boolean') throw new WriterError(400, 'inconclusive must be true or false');
   const owner = input.owner_user_id === undefined ? h.owner_user_id : await checkHypothesisOwner(env, input.projectId, input.owner_user_id);
+  // The segment it already has may be sent back, archived since or not.
+  const segment = input.target_segment_id === undefined || (h.target_segment_id != null && intId(input.target_segment_id) === Number(h.target_segment_id)) ? h.target_segment_id : await targetSegment(env, input.projectId, input.target_segment_id);
   const deadline = deadlineOf(input.deadline);
+  const windowStart = deadlineOf(input.window_start, 'window_start');
+  if (deadline !== undefined || windowStart !== undefined) {
+    checkWindow(windowStart === undefined ? h.window_start : windowStart, deadline === undefined ? h.deadline : deadline);
+  }
   const now = new Date().toISOString();
   const retired = input.retired === undefined ? h.retired_at : (input.retired ? (h.retired_at ?? now) : null);
   const inconclusive = input.inconclusive === undefined ? h.inconclusive_at : (input.inconclusive ? (h.inconclusive_at ?? now) : null);
-  await env.DB.prepare(
+  await env.DB.batch(versionedHypothesisWrite(env, input, env.DB.prepare(
     `UPDATE hypotheses SET claim = ?, success_bar = ?, disproof = ?, deadline = ?, sprint = ?, owner_user_id = ?,
-            inconclusive_at = ?, retired_at = ?, updated_at = CURRENT_TIMESTAMP
+            inconclusive_at = ?, retired_at = ?, target_segment_id = ?, window_start = ?, updated_at = CURRENT_TIMESTAMP
       WHERE id = ? AND project_id = ?`,
   ).bind(
     claim, input.success_bar === undefined ? h.success_bar : trimOrNull(input.success_bar, 500),
     input.disproof === undefined ? h.disproof : trimOrNull(input.disproof, 500),
     deadline === undefined ? h.deadline : deadline, input.sprint === undefined ? h.sprint : trimOrNull(input.sprint, 80),
-    owner, inconclusive, retired, input.hypothesisId, input.projectId,
-  ).run();
+    owner, inconclusive, retired, segment, windowStart === undefined ? h.window_start : windowStart, input.hypothesisId, input.projectId,
+  )));
   const action = input.retired === true && !h.retired_at ? 'hypothesis_retired'
     : input.retired === false && h.retired_at ? 'hypothesis_restored' : 'hypothesis_edited';
   await recordActor(env, input.userId, input.projectId, 'experiments', input.hypothesisId, action,
@@ -1787,13 +1811,13 @@ export async function setExperimentStatus(
   const direction = input.result_direction === undefined ? (status === 'done' ? ex.result_direction ?? null : null) : trimOrNull(input.result_direction, 30);
   if (direction != null && !['supports', 'contradicts', 'inconclusive'].includes(direction)) throw new WriterError(400, 'Choose a valid result direction');
   if (direction && (status !== 'done' || !result)) throw new WriterError(400, 'A result direction needs a completed experiment with an observed result');
-  await env.DB.prepare(`UPDATE hypothesis_experiments SET status = ?, result = ?, result_direction = ?,
+  await env.DB.batch([resultSeenStatement(env, { projectId: input.projectId, hypothesisId: input.hypothesisId }), env.DB.prepare(`UPDATE hypothesis_experiments SET status = ?, result = ?, result_direction = ?,
     stopped_at = CASE WHEN ? = 'stopped' THEN COALESCE(stopped_at, datetime('now')) ELSE NULL END,
     result_recorded_at = CASE WHEN ? = 'done' AND ? IS NOT NULL THEN
       CASE WHEN result IS ? THEN COALESCE(result_recorded_at, datetime('now')) ELSE datetime('now') END ELSE NULL END,
     updated_at = datetime('now') WHERE id = ? AND project_id = ?`)
     .bind(status === 'stopped' ? 'planned' : status, result, status === 'done' ? direction : null,
-      status, status, result, result, ex.id, input.projectId).run();
+      status, status, result, result, ex.id, input.projectId)]);
   await recordActor(env, input.userId, input.projectId, 'experiments', input.hypothesisId, 'experiment_status_set', `${ex.code} experiment ${status}`);
 }
 

@@ -18,6 +18,8 @@
  * MANUAL writer produces from the same input — which is the only comparison that
  * actually proves "the same row".
  */
+import { addHypothesisVersions } from './_hypothesis_versions_schema.mjs';
+import { d1Over } from './_d1_sqlite.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
@@ -32,32 +34,6 @@ import { insertHypothesis, upsertPainAlias } from '../src/routes/_founder_valida
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const read = (p: string) => readFileSync(resolve(HERE, '..', p), 'utf8');
-
-function coerce(a: any[]): any[] {
-  return a.map((v) => (v === undefined ? null : v === true ? 1 : v === false ? 0 : v));
-}
-function makeD1(db: InstanceType<typeof DatabaseSync>) {
-  return {
-    prepare(sql: string) {
-      let b: any[] = [];
-      const api: any = {
-        bind: (...x: any[]) => { b = coerce(x); return api; },
-        async first(col?: string) {
-          const r = db.prepare(sql).get(...b) ?? null;
-          return col === undefined ? r : ((r as any)?.[col] ?? null);
-        },
-        async all() { return { results: db.prepare(sql).all(...b) }; },
-        async run() {
-          const r = db.prepare(sql).run(...b);
-          return { meta: { last_row_id: Number(r.lastInsertRowid), changes: Number(r.changes) } };
-        },
-      };
-      return api;
-    },
-    async exec(sql: string) { db.exec(sql); return { count: 0, duration: 0 }; },
-    async batch(x: any[]) { const out = []; for (const st of x || []) out.push(await st.run().catch(() => ({}))); return out; },
-  };
-}
 
 const SQL = resolve(HERE, '../sql');
 
@@ -133,6 +109,7 @@ function freshDb() {
     ${indexFromMigration('106_pain_groups', 'idx_pain_group_aliases_project_phrase')}
   `);
   db.exec('ALTER TABLE hypotheses ADD COLUMN created_by INTEGER');
+  addHypothesisVersions(db);
   db.prepare('INSERT INTO pain_groups (id, project_id, title) VALUES (?,?,?)').run(11, P, 'Onboarding drags');
   db.prepare('INSERT INTO pain_groups (id, project_id, title) VALUES (?,?,?)').run(12, OTHER_P, 'Theirs');
   seedCodeHistory(db);
@@ -173,7 +150,7 @@ function seedCodeHistory(db: InstanceType<typeof DatabaseSync>) {
   ins.run(P, 'H2', 'Procurement is the gate, not the budget', 3, null);
   ins.run(P, 'X9', 'A code somebody typed by hand', 4, null);
 }
-const env = (db: InstanceType<typeof DatabaseSync>) => ({ DB: makeD1(db) }) as any;
+const env = (db: InstanceType<typeof DatabaseSync>) => ({ DB: d1Over(db) }) as any;
 const ctx = (db: InstanceType<typeof DatabaseSync>, projectId = P) =>
   ({ env: env(db), user: { id: 3, role: 'founder' } as any, projectId });
 

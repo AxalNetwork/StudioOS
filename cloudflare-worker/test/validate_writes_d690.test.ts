@@ -17,6 +17,7 @@
  *   node --experimental-strip-types --no-warnings --import ./cloudflare-worker/test/_ts-loader.mjs \
  *     --test cloudflare-worker/test/validate_writes_d690.test.ts
  */
+import { addHypothesisVersions } from './_hypothesis_versions_schema.mjs';
 import { test } from 'node:test';
 import { applyAcceptRetryKeys } from './_accept_retry_keys.mjs';
 import assert from 'node:assert/strict';
@@ -82,6 +83,7 @@ function fixture(opts: { fk?: boolean } = {}) {
   db.exec(MIG460);
   db.exec(sqlOf('202611220319_6007_segment_primary_profile.sql')); // D6007: the primary ICP and profile columns
   db.exec(sqlOf('202611220320_6017_experiment_results.sql'));
+  addHypothesisVersions(db);
   db.exec(sqlOf('249_project_metrics.sql'));
   db.exec(sqlOf('228_research_company_directory.sql'));
   // D7823: the writer's lookup reads the served rows, which join the #7819 review ledger and project the columns 375

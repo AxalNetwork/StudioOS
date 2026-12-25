@@ -7,6 +7,7 @@
  *   node --experimental-strip-types --no-warnings --import ./cloudflare-worker/test/_ts-loader.mjs \
  *     --test cloudflare-worker/test/interview_findings_d757.test.ts
  */
+import { addHypothesisVersions } from './_hypothesis_versions_schema.mjs';
 import test from 'node:test';
 import { applyAcceptRetryKeys } from './_accept_retry_keys.mjs';
 import assert from 'node:assert/strict';
@@ -68,6 +69,7 @@ function world({ findings = true } = {}) {
   db.exec('ALTER TABLE mvp_features ADD COLUMN pain_group_id INTEGER REFERENCES pain_groups(id)');
   db.exec(mig('459_cycle_activity_convention.sql'));
   db.exec(mig('460_validate_record_stores.sql'));
+  addHypothesisVersions(db);
   for (const m of ['214_validate_proposals.sql', '246_fills_the_blanks_everywhere.sql', '438_interview_sessions.sql', '439_validate_proposals_structuring.sql', '446_interview_structure_receipts.sql',
     '447_assistant_interviews.sql', '452_record_session_setup.sql', '202611071550_session_setup_complete.sql', '453_interview_processing.sql']) db.exec(mig(m));
     applySessionTranslationColumns(db); // D857: migration 527's segment columns

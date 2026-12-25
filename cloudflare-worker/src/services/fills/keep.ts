@@ -26,6 +26,7 @@
 import type { Env } from '../../types';
 import { featureCreateStatements, mustHaveCreateStatements, createdId } from '../buildCreates';
 import { WriterError, createHypothesis, writeSegment, writeTheme } from '../validateWriters';
+import { versionedHypothesisWrite } from '../hypothesisVersions';
 import { decideRail, getRail } from '../railProposals';
 import { fieldsOf, offeredToEadwyn, type FillField } from './fields';
 import { neverFillReason } from './neverFill';
@@ -362,11 +363,13 @@ export async function undoFill(env: Env, userId: number, found: NonNullable<Awai
   const prior = fill.prior_value == null || fill.prior_value.trim() === '' ? null : fill.prior_value;
   if (prior == null && write.required) return { ok: false, status: 409, code: 'no_prior' };
   const value = prior == null ? null : write.int ? Number(prior) : prior;
+  // The row's write is guarded on the fill not being undone, so two undos racing write it once.
+  const change = write.scoped ? env.DB.prepare(write.write).bind(value, fill.target_row_id, fill.id) : env.DB.prepare(write.write).bind(value, fill.target_row_id, projectId, fill.id);
   const res = await env.DB.batch([
-    // The row's write is guarded on the fill not being undone, so two undos racing write it once.
-    write.scoped ? env.DB.prepare(write.write).bind(value, fill.target_row_id, fill.id) : env.DB.prepare(write.write).bind(value, fill.target_row_id, projectId, fill.id),
+    ...(fill.target_table === 'hypotheses' && projectId != null
+      ? versionedHypothesisWrite(env, { projectId, hypothesisId: fill.target_row_id, userId }, change) : [change]),
     env.DB.prepare('UPDATE fill_provenance SET undone_at = CURRENT_TIMESTAMP, undone_by = ? WHERE id = ? AND undone_at IS NULL').bind(userId, fill.id),
   ]);
-  if (!Number(res[1]?.meta?.changes)) return { ok: false, status: 409, code: 'already_undone' };
+  if (!Number(res.at(-1)?.meta?.changes)) return { ok: false, status: 409, code: 'already_undone' };
   return { ok: true, value };
 }

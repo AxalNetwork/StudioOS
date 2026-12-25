@@ -21,6 +21,7 @@
  *   node --experimental-strip-types --no-warnings --import ./cloudflare-worker/test/_ts-loader.mjs \
  *     --test cloudflare-worker/test/validate_accept_idempotent_d4627.test.ts
  */
+import { addHypothesisVersions } from './_hypothesis_versions_schema.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
@@ -58,6 +59,7 @@ function world() {
   db.exec(`CREATE TABLE projects (id INTEGER PRIMARY KEY, name TEXT, founder_id INTEGER, company_id INTEGER);
            INSERT INTO projects (id, name, founder_id) VALUES (7, 'Harbour', NULL);`);
   build(db, 'hypotheses');
+  addHypothesisVersions(db);
   // D4627 (#4627): the partial unique index `insertHypothesisStatement` upserts
   // against. `build()` only replays `ADD COLUMN` lines, never a `CREATE INDEX`,
   // so the fixture adds it by hand — the same way `fills_registry.test.ts`'s
@@ -107,6 +109,7 @@ async function accept(env: any, id: number) {
  */
 function flaky(DB: any, matches: (sql: string) => boolean, timesToFail = 1) {
   let left = timesToFail;
+  const wrapped = new Map<any, any>();
   return {
     prepare(sql: string) {
       const real = DB.prepare(sql);
@@ -117,9 +120,13 @@ function flaky(DB: any, matches: (sql: string) => boolean, timesToFail = 1) {
         first: async (c?: string) => { if (left > 0) { left -= 1; throw new Error('injected failure'); } return real.first(c); },
         run: async () => { if (left > 0) { left -= 1; throw new Error('injected failure'); } return real.run(); },
       };
-      return api; }; return make(real);
+      wrapped.set(api, real); return api; }; return make(real);
     },
-    batch: (stmts: any[]) => DB.batch(stmts),
+    // A batch is one transaction: a matching statement in it fails the whole of it, with nothing written.
+    batch: async (stmts: any[]) => {
+      if (left > 0 && stmts.some((x) => wrapped.has(x))) { left -= 1; throw new Error('injected failure'); }
+      return DB.batch(stmts.map((x) => wrapped.get(x) ?? x));
+    },
     exec: (sql: string) => DB.exec(sql),
   };
 }
