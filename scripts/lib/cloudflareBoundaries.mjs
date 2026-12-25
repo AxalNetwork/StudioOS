@@ -138,7 +138,9 @@ export function boundaryProblems(m, { decl, seen, files, routes = null, exists =
     for (const f of ['one_per', 'holds', 'authority', 'recovery']) if (blank(o[f])) out.push(`durable object: ${o.binding} has no ${f}`);
   }
   diff(out, 'durable object', m.durable_objects.map((o) => o.binding), decl.bindings.filter((b) => b.kind === 'durable_object').map((b) => b.name));
-  diff(out, 'durable object caller', uniq(m.durable_objects.flatMap((o) => o.callers)), seen.do_callers);
+  // An object nothing binds yet has its caller under `not_bound` (#5566); once bound, that row fails above.
+  const waiting = m.not_bound.filter((b) => b.kind === 'durable_object').map((b) => b.file);
+  diff(out, 'durable object caller', uniq([...m.durable_objects.flatMap((o) => o.callers), ...waiting]), seen.do_callers);
   diff(out, 'queue', m.queues.map((q) => q.queue), decl.queues);
   diff(out, 'job', m.queue_messages.filter((j) => j.handler === 'services/queueWorker.ts').map((j) => j.job), seen.jobs);
   for (const j of m.queue_messages) for (const f of ['carries', 'authority_at_run', 'repeat_safety']) if (blank(j[f])) out.push(`job: "${j.job}" has no ${f}`);
