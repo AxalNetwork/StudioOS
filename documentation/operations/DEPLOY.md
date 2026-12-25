@@ -822,6 +822,9 @@ Each production deploy leaves three things behind:
   `SMOKE_EXPECT_SHA` set, the served `sha` must equal it. Unset, it must be a
   commit sha at all. A host serving another build fails the smoke and names
   both shas.
+  With `SMOKE_EXPECT_VERSION_ID` set as well (D10499), each host must also name
+  a version id and a build time, and a host on the expected commit must name
+  exactly that id. Unset, both are printed and neither is judged.
 - **The record.** `scripts/deploy/record-deployment.mjs` writes one row to D1
   `deployments` through `POST /api/internal/deployments` and appends the same
   line to the run summary. The row holds the sha, the run id, the Worker

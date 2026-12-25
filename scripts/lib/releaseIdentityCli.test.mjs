@@ -45,7 +45,8 @@ globalThis.fetch = async (input, init = {}) => {
   appendFileSync(process.env.REQUEST_LOG, JSON.stringify({ url: String(input), auth, redirect: init.redirect ?? null }) + '\\n');
   if (p === '/api/public/version') {
     const list = serves[u.host] || [null]; const i = asked[u.host] = (asked[u.host] ?? -1) + 1; const sha = list[Math.min(i, list.length - 1)];
-    return sha ? Response.json({ sha }) : Response.json({}, { status: 503 });
+    const stamps = JSON.parse(process.env.STAMPS || '{}');
+    return sha ? Response.json({ sha, ...(stamps[u.host] || stamps['*']) }) : Response.json({}, { status: 503 });
   }
   if (p === '/api/health') return Response.json({ status: 'ok', app: 'StudioOS API', runtime: 'Cloudflare Workers' });
   if (p === '/api/health-detail') return auth ? Response.json({ connectors_oauth: { github: true } }) : Response.json({}, { status: 401 });
@@ -164,6 +165,59 @@ test('no request to any other host carries the release token, and the check says
   const strict = smoke(SHIPPED, { SMOKE_CONNECTORS_STRICT: '1' }, 'https://preview.example.test');
   assert.equal(strict.status, 1, 'strict mode still fails a check that was not made');
   assert.match(strict.rows.join(), /strict mode: not checked: the release token is sent to the production hosts only/);
+});
+
+// ── the published version id (D10499) ─────────────────────────────────────
+
+const VID = '3f0c7a52-1b7e-4a5d-9c11-0a2b3c4d5e6f';
+const OTHER = '99999999-9999-4999-8999-999999999999';
+const BUILT = '2026-12-23T10:00:00.000Z';
+const good = { version_id: VID, built_at: BUILT };
+const published = (stamps) => ({ SMOKE_EXPECT_VERSION_ID: VID, STAMPS: JSON.stringify(stamps) });
+
+test('D10499: each host is held to the published version on its own, with or without a release mode', () => {
+  for (const env of [release, { SMOKE_EXPECT_SHA: SHIPPED }]) {
+    const ok = smoke(SHIPPED, { ...env, ...published({ '*': good }) });
+    assert.equal(ok.status, 0, ok.out);
+    assert.equal((ok.out.match(new RegExp(`INFO  https://\\S+ reports version ${VID}, built ${BUILT} \\(held to the published version\\)`, 'g')) || []).length, 2);
+    for (const [bad, reason] of [[{ ...good, version_id: null }, /names no version_id$/], [{ ...good, built_at: null }, /names no built_at$/], [{ ...good, version_id: OTHER }, /is not the published version/]]) {
+      for (const [host, twin] of [['axal.vc', 'app.axal.vc'], ['app.axal.vc', 'axal.vc']]) {
+        const r = smoke(SHIPPED, { ...env, ...published({ [host]: bad, [twin]: good }) });
+        assert.equal(r.status, 1, r.out);
+        assert.equal(r.rows.length, 1, r.rows.join(' | '));
+        assert.match(r.rows[0], reason);
+        assert.ok(r.rows[0].includes(`https://${host}: `) && !r.rows[0].includes(`https://${twin}: `), r.rows[0]);
+      }
+    }
+  }
+});
+
+test('D10499: a newer release may name another version, and must still name one', () => {
+  const r = smoke(NEWER, { ...release, ...published({ '*': { ...good, version_id: OTHER } }) });
+  assert.equal(r.status, 0, r.out);
+  assert.equal(smoke(NEWER, { ...release, ...published({ '*': { ...good, version_id: null } }) }).status, 1);
+});
+
+test('D10499: with no published version the stamps are printed and change nothing', () => {
+  for (const env of [{}, { SMOKE_EXPECT_SHA: SHIPPED }, release, { ...release, SMOKE_EXPECT_VERSION_ID: '' }]) {
+    const r = smoke(SHIPPED, env);
+    assert.equal(r.status, 0, r.out);
+    assert.equal((r.out.match(/reports version none, built none \(not judged: no expected version id\)/g) || []).length, 2);
+  }
+});
+
+test('D10499: an id that cannot be compared fails as a local input, once, and is held against no host', () => {
+  for (const env of [{ ...release, SMOKE_EXPECT_VERSION_ID: 'latest' }, { SMOKE_EXPECT_VERSION_ID: VID }]) {
+    const r = smoke(SHIPPED, env);
+    assert.equal(r.status, 1, r.out);
+    assert.equal(r.rows.length, 1, r.rows.join(' | '));
+    assert.match(r.rows[0], /^\[local input\] published version — SMOKE_EXPECT_VERSION_ID/);
+  }
+});
+
+test('D10499: while the new version propagates the hosts are read again', () => {
+  const r = smoke([[OLD, SHIPPED], [SHIPPED]], { ...release, ...published({ '*': good }), SMOKE_RETRIES: '2' });
+  assert.equal(r.status, 0, r.out);
 });
 
 // ── production-expected-sha.mjs ────────────────────────────────────────────
