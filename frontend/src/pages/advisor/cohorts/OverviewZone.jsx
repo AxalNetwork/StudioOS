@@ -41,6 +41,8 @@ import {
  * founder, is a state of Cohort progress alone. The cohort, its calendar, the
  * guidance and the week record's own retry stay on screen around it. A read
  * still out says so; it is never "Not recorded" and never "could not be read".
+ * A figure whose read failed says Unavailable: "Not recorded" is only for an
+ * answer that holds no value.
  *
  * RECENT ACTIVITY IS GUIDANCE ONLY. What the guidance store records — what you
  * posted, what you answered, which founders acted on it — is shown. Founder
@@ -51,12 +53,14 @@ import {
 
 const TILE = 'text-[9px] font-extrabold uppercase tracking-[.09em] text-axal-faint';
 
-function Figure({ label, figure, note, waiting = false }) {
+function Figure({ label, figure, note, waiting = false, failed = false }) {
   return (
     <Card className="px-3 py-2.5">
       <div className={TILE}>{label}</div>
       {figure.value == null && waiting
         ? <div className="mt-1.5 text-[12px] text-axal-muted">Loading…</div>
+        : figure.value == null && failed
+        ? <div className="mt-1.5 text-[12px] text-axal-muted">Unavailable</div>
         : figure.value == null
         ? <div className="mt-1.5"><Unrecorded /></div>
         : <div className="mt-1 text-base font-extrabold tabular-nums tracking-tight">{figure.value}{figure.capped ? '+' : ''}</div>}
@@ -290,6 +294,7 @@ export default function OverviewZone() {
   const firstRead = (r) => r.loading && r.data == null;
   const noFounders = Boolean(list) && list.length === 0;
   const foundersWaiting = firstRead(roster) || (!noFounders && firstRead(weeks));
+  const down = (key) => failed.some((it) => it.key === key);
   const waiting = { founders: foundersWaiting, guidance: firstRead(guidance), calendar: firstRead(calendar) };
 
   return (
@@ -312,10 +317,10 @@ export default function OverviewZone() {
         )}
 
         <div className="grid grid-cols-2 gap-2.5 md:grid-cols-4" data-testid="overview-figures">
-          <Figure label="Founders visible" figure={figures.founders} waiting={firstRead(roster)} note={`in ${label}, read from the Lab`} />
-          <Figure label="Needing attention" figure={figures.attention} waiting={foundersWaiting} note="failed, in grace or at risk" />
-          <Figure label="Guidance awaiting response" figure={figures.questions} waiting={waiting.guidance} note="founder questions with no answer" />
-          <Figure label="Upcoming sessions" figure={figures.sessions} waiting={waiting.calendar} note="booked, next 7 days" />
+          <Figure label="Founders visible" figure={figures.founders} waiting={firstRead(roster)} failed={down('roster')} note={`in ${label}, read from the Lab`} />
+          <Figure label="Needing attention" figure={figures.attention} waiting={foundersWaiting} failed={down('roster') || down('weeks')} note="failed, in grace or at risk" />
+          <Figure label="Guidance awaiting response" figure={figures.questions} waiting={waiting.guidance} failed={down('guidance')} note="founder questions with no answer" />
+          <Figure label="Upcoming sessions" figure={figures.sessions} waiting={waiting.calendar} failed={down('calendar')} note="booked, next 7 days" />
         </div>
 
         <Card className="mt-4 p-4" aria-labelledby="ov-attention">

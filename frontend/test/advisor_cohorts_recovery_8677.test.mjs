@@ -19,6 +19,7 @@
  *       figures, calendar and guidance are drawn around them, and a waiting read is neither failed nor recorded as none
  *   C9  with no founder visible, a failed week record keeps its own named retry, and that retry reads only it
  *   C10 while nothing has answered yet, the attention list gives no count and no all-clear
+ *   C11 a figure whose read failed says Unavailable, and only that figure; a refused read says the same
  *
  *   node --import ./frontend/test/_deck-loader.mjs --test frontend/test/advisor_cohorts_recovery_8677.test.mjs
  */
@@ -291,6 +292,7 @@ test('C9 · with no founder visible, a failed week record keeps its own retry an
     assert.match(inside(w.box, 'ov-progress'), /No founders are visible to you/);
     assert.match(inside(w.box, 'ov-progress'), /Week record could not be read\./);
     assert.doesNotMatch(inside(w.box, 'ov-attention'), /founders could not be read|Founder states need/, 'the roster did answer');
+    assert.match(text(byTestId(w.box, 'overview-figures')), /Needing attention0/, 'the figure agrees: nobody to need it');
     const before = { founders: w.count('founders'), calendar: w.count('calendar'), guidance: w.count('guidance') };
     down = false;
     await w.click('Retry week record');
@@ -315,4 +317,20 @@ test('C10 · a section whose sources are not read yet gives no count and no all-
     assert.match(inside(half.box, 'ov-progress'), /Loading November 2026…/);
     assert.doesNotMatch(text(half.box), /could not be read/);
   } finally { await half.close(); }
+});
+
+test('C11 · a figure whose read failed says Unavailable, and the others keep their numbers', async () => {
+  const LABELS = ['Founders visible', 'Needing attention', 'Guidance awaiting response', 'Upcoming sessions'];
+  const cases = { founders: [0, 1], weeks: [1], guidance: [2], calendar: [3] };
+  for (const status of [503, 403]) {
+    for (const [source, down] of Object.entries(cases)) {
+      const w = await world({ ...READABLE, guidance: () => question, [source]: () => { throw fail(status); } });
+      try {
+        const cards = byTestId(w.box, 'overview-figures').childNodes.map(text);
+        const unavailable = LABELS.map((label, i) => (cards.find((t) => t.startsWith(label)).startsWith(`${label}Unavailable`) ? i : null)).filter((i) => i != null);
+        assert.deepEqual(unavailable, down, `${source} ${status}`);
+        assert.doesNotMatch(cards.join(' '), /Not recorded|Loading/, `${source} ${status}`);
+      } finally { await w.close(); }
+    }
+  }
 });
