@@ -236,11 +236,11 @@ test('THE REDIRECT KEEPS OAUTH RETURNS WORKING: /integrations?… lands on its c
   assert.match(integrations, /c\.redirect\(returnQuery\(consumed\?\.extra, `oauth=ok&provider=\$\{encodeURIComponent\(provider\)\}`\)\)/);
   assert.match(integrations, /return `\$\{returnBase\(extra\)\}\?\$\{outcome\}\$\{venture\}`;/);
   // Every callback redirect (ok, provider error, company not linked,
-  // rolling out, scope overreach, a failed connect) goes through it.
+  // paused by Axal (D11104), rolling out, scope overreach, a failed connect) goes through it.
   const redirects = integrations.match(/c\.redirect\([^\n]*/g) || [];
-  assert.equal(redirects.length, 6, 'the six callback redirects');
+  assert.equal(redirects.length, 7, 'the seven callback redirects');
   for (const r of redirects) assert.match(r, /^c\.redirect\(returnQuery\(consumed\?\.extra, `oauth=(ok|error|rolling_out)&provider=\$\{encodeURIComponent\(provider\)\}/, r);
-  for (const reason of ['company_not_linked', 'scope_overreach']) {
+  for (const reason of ['company_not_linked', 'scope_overreach', 'provider_paused']) {
     assert.ok(redirects.some(r => r.includes(`&reason=${reason}\``)), `${reason} redirects through the destination`);
   }
   assert.ok(redirects.some(r => r.includes('`oauth=rolling_out&')), 'rolling_out redirects through the destination');

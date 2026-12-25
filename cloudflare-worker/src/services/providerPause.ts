@@ -47,6 +47,7 @@ export class ProviderPausedError extends Error {
 export async function providerPaused(env: Env, provider: string, opts: { now?: number } = {}): Promise<boolean> {
   const keys = switchesOver(provider).map(providerSwitchKey);
   for (const key of keys) if (emergencyThrown(await readEmergencySwitch(env, key, opts))) return true;
+  if (!bindingKey(env)) return false; // no database bound: no switch is stored
   const stored = await readOperatorSwitches(env, opts);
   return stored.readable && keys.some((key) => stored.rows.get(key)?.thrown === true);
 }
@@ -65,7 +66,7 @@ const UID_CACHE_MAX = 2000;
  */
 export async function assertConnectionRunning(env: Env, uid: string): Promise<void> {
   const binding = bindingKey(env);
-  if (!binding) return; // no database bound: no connection and no switch is stored
+  if (!binding) return; // no database bound: no connection is stored
   let known = providerByUid.get(binding);
   if (!known) { known = new Map(); providerByUid.set(binding, known); }
   let provider = known.get(uid);
