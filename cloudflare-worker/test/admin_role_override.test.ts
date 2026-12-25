@@ -117,6 +117,7 @@ function freshDb() {
   // D249 — the write bar reads user_sessions; the override writes one audit
   // row and restarts a founder's onboarding.
   for (const t of ['user_sessions', 'admin_audit_log', 'onboarding_progress']) db.exec(ddl(t));
+  db.exec(readFileSync(new URL('../sql/migrations/202612231426_10629_onboarding_role_drafts.sql', import.meta.url), 'utf8'));
   db.exec(`INSERT INTO user_sessions (jti, user_id, factor, created_at, last_step_up_at)
            VALUES ('totp-1', 1, 'totp', datetime('now'), datetime('now')),
                   ('stale-1', 1, 'totp', datetime('now', '-60 minutes'), datetime('now', '-60 minutes'))`);

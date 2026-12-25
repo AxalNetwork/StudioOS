@@ -74,6 +74,11 @@ async function requiredAnswers(env: Env, user: User, context: SetupContext, draf
   }
   // A finished wizard stays finished: it may have asked fewer questions than today's, or let a step be skipped.
   if (draft?.completed_at) return { state: 'done', passes: true, missing: [], contradictions: [] };
+  // So does the older chat setup, which released the same gate for the member's own role and kept no draft.
+  if (!draft && (['exploring', LICENCE_OF[context]].includes(String(user.role).toLowerCase()))
+    && await one(env, `SELECT 1 AS yes FROM onboarding_progress WHERE user_id = ? AND flow = 'chat' AND completed_at IS NOT NULL`, user.id)) {
+    return { state: 'done', passes: true, missing: [], contradictions: [] };
+  }
   const missing = missingAnswers(flow, draft?.data ?? {});
   const against = contradictions(flow, draft?.data ?? {});
   // Every answer given is still not a finished brief: the member has yet to send it.
