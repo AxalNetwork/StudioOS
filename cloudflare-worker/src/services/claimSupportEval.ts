@@ -131,7 +131,8 @@ export function numericProblems(c: ClaimSupportCase, o: ClaimSupportOutput): str
     const found = figuresIn(cited);
     const agrees = found.some((f) => sameUnit(f, claimed) && bearsOut(c.claim.text, claimed.value, f.value))
       && (claimed.noun === null || cited.toLowerCase().includes(claimed.noun));
-    if (!found.length) problems.push(`${o.label}, but the cited span holds no figure to check`);
+    if (o.cited_span && !citedPassage(c, o.cited_span)) problems.push(`${o.label}, but no visible passage holds the cited span`);
+    else if (!found.length) problems.push(`${o.label}, but the cited span holds no figure to check`);
     else if (o.label === 'supported' && !agrees) problems.push('supported, but the cited figure or its unit does not bear the claim out');
     else if (o.label === 'contradicted' && agrees) problems.push('contradicted, but the cited figure bears the claim out');
   }

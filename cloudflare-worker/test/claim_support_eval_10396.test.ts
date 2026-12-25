@@ -128,6 +128,7 @@ test('the numeric check recomputes from the cited passage, in its unit', () => {
   assert.equal(check('019', { cited_span: span('019', 0) }).length, 1, 'a contradiction that cites the figure agreeing with the claim');
   assert.equal(check('001', { cited_span: null }).length, 1, 'supported with no figure cited cannot be recomputed');
   assert.equal(check('002', { cited_span: '3,410' }).length, 1, 'a bare number is not a count of practices');
+  assert.deepEqual(check('001', { cited_span: `Invented sentence never in any source: ${the('001').claim.text}` }), ['supported, but no visible passage holds the cited span'], 'a quote nobody wrote proves nothing, whatever figure it repeats');
   assert.equal(numericProblems(the('005'), known('005')), null, 'a claim with no figure is not a numeric case');
 });
 
