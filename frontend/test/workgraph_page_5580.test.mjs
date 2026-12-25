@@ -11,7 +11,7 @@ import { MemoryRouter } from 'react-router-dom';
 
 import {
   TABS, tabOf, pageState, workOf, summary, countWords, pairGroups, hunkWords, mergeWords, checksWords, queueWords, baseWords,
-  claimOfPr, repoUrl, scanTime, ageWords, reviewWords, leaseWords, spanWords,
+  claimOfPr, repoUrl, scanTime, ageWords, reviewWords, leaseWords, spanWords, lifespanWords, integrationOwnerOf,
 } from '../src/pages/hq/workgraph/workgraphModel.js';
 import { Reasons, WorkGraphView } from '../src/pages/hq/workgraph/WorkGraphPage.jsx';
 import { CONSOLE_GROUPS } from '../src/pages/hq/platformOverviewModel.js';
@@ -122,7 +122,7 @@ test('WG-02 PR pairs: the risk-class legend, groups with Not recorded owners, co
   const t = text(render('pairs', pageState(READ)));
   assert.match(t, /A class is a risk signal, not a merge verdict\./);
   assert.match(t, /cloudflare-worker\/ · 2 pairs/);
-  assert.match(t, /integration owners not assigned yet/);
+  assert.match(t, /Integration owner Not recorded this scan carries no owner map/);
   assert.match(t, /Conflict: Yes/);
   assert.match(t, /Conflict: No/);
   assert.match(t, /Not checked/);
@@ -172,6 +172,30 @@ test('part 9: each lease state keeps its own word; not configured stays Not reco
   const withLease = (lease) => pageState({ ...READ, snapshot: { ...SNAP, workInFlight: { ...SNAP.workInFlight, intents: [intent(1, 'wait', { lease })] } } });
   assert.match(text(render('in-flight', withLease({ status: 'held', reason: 'why' }))), /Owner override and estimated lifespan read Not recorded on every row/);
   assert.match(text(render('in-flight', withLease({ status: 'not configured', reason: 'why' }))), /Lease, owner override and estimated lifespan read Not recorded on every row/);
+});
+
+test('part 10: the holder\'s estimate is shown as an estimate, and a claim without one says why', () => {
+  const given = { status: 'given', hours: 74, endsAt: '2026-11-18T10:00:00.000Z', past: false };
+  assert.deepEqual(lifespanWords(given), { tone: 'neutral', text: 'About 3 d 2 h', why: "to 18 Nov 10:00 UTC, by the holder's estimate" });
+  assert.deepEqual(lifespanWords({ ...given, past: true }), { tone: 'pending', text: 'About 3 d 2 h', why: "past the holder's estimate of 18 Nov 10:00 UTC; the claim still holds" });
+  assert.deepEqual([undefined, { status: 'not recorded', reason: 'x' }, { status: 'given' }, { status: 'given', hours: 0 }].map(lifespanWords), [null, null, null, null]);
+  const opened = (extra) => text(renderToStaticMarkup(React.createElement(Reasons, { i: intent(1, 'wait', extra), gh: null })));
+  assert.match(opened({ estimate: given }), /Estimated lifespan About 3 d 2 h to 18 Nov 10:00 UTC, by the holder's estimate/);
+  assert.match(opened({ estimate: { status: 'not recorded', reason: 'the holder gave no estimate' } }), /Estimated lifespan Not recorded the holder gave no estimate/);
+  assert.match(opened({}), /Estimated lifespan Not recorded this scan carries no estimate/, 'a scan from before part 10');
+  const foot = (extra) => text(render('in-flight', pageState({ ...READ, snapshot: { ...SNAP, workInFlight: { ...SNAP.workInFlight, intents: [intent(1, 'wait'), intent(2, 'wait', extra)] } } })));
+  assert.match(foot({ estimate: given }), /Lease and owner override read Not recorded on every row/);
+  assert.match(foot({ estimate: given, lease: { status: 'none' } }), /Owner override reads Not recorded on every row/);
+});
+
+test('part 10: a pair group names its folder\'s integration owner; an unassigned folder and an unread map say which', () => {
+  const pairs = (integrationOwners) => text(render('pairs', pageState({ ...READ, snapshot: { ...SNAP, integrationOwners } })));
+  const t = pairs({ status: 'read', folders: { 'cloudflare-worker': 'S10' } });
+  assert.match(t, /cloudflare-worker\/ · 2 pairs Integration owner S10 /);
+  assert.match(t, /frontend\/ · 1 pair Integration owner Not recorded no integration owner assigned to this folder/);
+  assert.match(pairs({ status: 'unreadable', reason: 'the integration-owner map could not be read', folders: {} }), /Integration owner Not recorded the integration-owner map could not be read/);
+  assert.deepEqual(integrationOwnerOf({ integrationOwners: { status: 'read', folders: {} } }, 'constructor'), { reason: 'no integration owner assigned to this folder' });
+  assert.deepEqual(integrationOwnerOf(null, 'scripts'), { reason: 'this scan carries no owner map' });
 });
 
 test('WG-04 and WG-05: empty, loading, none, unreadable, work not read, stale, partial and refused are each said', () => {

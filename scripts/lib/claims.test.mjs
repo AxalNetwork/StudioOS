@@ -5,8 +5,8 @@
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { claimRef, claimMessage, parseClaim, isExpired } from './claims.mjs';
-import { runClaim } from '../claim.mjs';
+import { claimRef, claimMessage, parseClaim, isExpired, MAX_ESTIMATE_HOURS } from './claims.mjs';
+import { main, runClaim } from '../claim.mjs';
 
 const at = '2026-11-11T00:00:00.000Z';
 const identity = { issue: 5617, slot: 's39', agent: 'Codex', session: '39', now: at, log() {} };
@@ -65,6 +65,27 @@ test('renew uses a child of the held commit and release verifies holder', async 
   assert.equal(await runClaim({ ...identity, ...f, command: 'renew', now: '2026-11-12T02:00:00Z' }), 3);
   assert.equal(await runClaim({ ...identity, ...f, command: 'release' }), 0);
   assert.equal(await runClaim({ ...identity, ...f, command: 'claim' }), 0);
+});
+test('D5580 part 10: an estimate is optional, bounded and kept by a renewal; it never expires a claim', async () => {
+  const bare = { issue: 5617, slot: 's39', agent: 'Codex', session: '39', at };
+  assert.equal('estimateHours' in parseClaim(claimMessage(bare)), false, 'none given, none written');
+  assert.equal(parseClaim(claimMessage({ ...bare, estimateHours: MAX_ESTIMATE_HOURS })).estimateHours, 2160);
+  for (const estimateHours of [0, -1, NaN, Infinity, MAX_ESTIMATE_HOURS + 1, '48', null]) assert.throws(() => claimMessage({ ...bare, estimateHours }), /invalid estimate/, String(estimateHours));
+  assert.equal(isExpired(parseClaim(claimMessage({ ...bare, estimateHours: 1 })), '2026-11-11T23:00:00Z'), false, 'past the estimate, inside the TTL');
+  assert.equal(isExpired(parseClaim(claimMessage({ ...bare, estimateHours: 90 })), '2026-11-12T00:00:00Z'), true, 'inside the estimate, past the TTL');
+
+  const f = fake();
+  const last = () => parseClaim(f.writes.filter(w => w.path === 'git/commits').at(-1).body.message).estimateHours;
+  await runClaim({ ...identity, ...f, command: 'claim', estimateHours: 48 });
+  assert.equal(last(), 48);
+  await runClaim({ ...identity, ...f, command: 'renew', now: '2026-11-11T01:00:00Z' });
+  assert.equal(last(), 48, 'a renewal without one keeps the last');
+  await runClaim({ ...identity, ...f, command: 'renew', now: '2026-11-11T02:00:00Z', estimateHours: 72 });
+  assert.equal(last(), 72, 'a renewal with one replaces it');
+  const wrote = f.writes.length;
+  await assert.rejects(runClaim({ ...identity, ...f, command: 'renew', now: '2026-11-11T03:00:00Z', estimateHours: 0 }), /invalid estimate/);
+  assert.equal(f.writes.length, wrote, 'a refused estimate writes nothing');
+  await assert.rejects(main(['claim', '5617', '--estimate-days', '2']), /invalid option/);
 });
 test('reap comments once across two runs and never deletes', async () => {
   const f = fake();
