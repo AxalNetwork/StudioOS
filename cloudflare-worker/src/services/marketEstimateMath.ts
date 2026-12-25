@@ -131,20 +131,21 @@ export function compareBenchmark(b: Benchmark) {
 
 // ─────────────────────────────────────────────────────────────── the report and its export
 
-export type Row = { metric: string; period: string | null; value: string | null; unit: string; result: Kind; source: string | null; read_on: string | null; tracked: number | null; compared: number | null };
+export type Row = { metric: string; period: string | null; value: string | null; unit: string; result: Kind; source: string | null; read_on: string | null; tracked: number | null; compared: number | null; excluded: number | null;
+  /** Peers in dispute on a comparison; 1 or 0 on an assumption; null on a calculated row. */ disputed: number | null };
 /** One list for the report and the file, so the two cannot disagree. A row with no value says why in `result`. */
 export function reportRows(inputs: Inputs, calc: Calculation, unit: string, benchmarks: ReturnType<typeof compareBenchmark>[]): Row[] {
-  const none = { tracked: null, compared: null };
+  const none = { tracked: null, compared: null, excluded: null, disputed: null };
   const last = inputs.periods.length - 1;
   return [
     ...inputs.terms.map((t): Row => {
       const r: Result = t.withdrawn_on ? missing('withdrawn') : t.values[last] === null ? missing('not_recorded') : resultOf(dec(t.values[last]!));
-      return { metric: t.label, period: inputs.periods[last], value: r.value, unit: t.unit, result: r.kind, source: t.source.label, read_on: t.withdrawn_on ?? t.read_on, ...none };
+      return { metric: t.label, period: inputs.periods[last], value: r.value, unit: t.unit, result: r.kind, source: t.source.label, read_on: t.withdrawn_on ?? t.read_on, ...none, disputed: t.disputed ? 1 : 0 };
     }),
     ...calc.periods.flatMap((p, i): Row[] => [
       { metric: 'Bottom-up estimate', period: p.period, value: p.bottom_up.value, unit, result: p.bottom_up.kind, source: null, read_on: null, ...none },
       { metric: 'Top-down total', period: p.period, value: p.top_down.value, unit, result: p.top_down.kind, source: inputs.top_down[i].source?.label ?? null, read_on: inputs.top_down[i].read_on, ...none },
     ]),
-    ...benchmarks.map((b): Row => ({ metric: `${b.metric} · median of compared peers`, period: b.terms.period, value: b.median.value, unit: b.unit, result: b.median.kind, source: null, read_on: null, tracked: b.counts.tracked, compared: b.counts.compared })),
+    ...benchmarks.map((b): Row => ({ metric: `${b.metric} · median of compared peers`, period: b.terms.period, value: b.median.value, unit: b.unit, result: b.median.kind, source: null, read_on: null, tracked: b.counts.tracked, compared: b.counts.compared, excluded: b.counts.excluded, disputed: b.counts.disputed })),
   ];
 }
