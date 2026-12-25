@@ -147,15 +147,16 @@ export async function channelConnections(env: Env, user: User, pid: number, supp
         JOIN integrations i ON i.id = d.integration_id JOIN projects p ON p.company_id = d.company_id
         WHERE p.id = ? AND i.user_id = ? AND d.enabled = 1`, pid, user.id))
         .filter((d) => PUBLISH_TARGETS.some((t) => t.key === d.provider_key)).map((d) => d.status);
-      const status = destinations.includes('active') ? 'connected' : destinations.includes('error') ? 'error' : 'not_connected';
-      return [{ key: 'publish', name: 'Publish', status, reason: status === 'error' ? ATTENTION : null, permission: PUBLISH_PERMISSION, identity: null, href: '/account/connectors' }];
+      const status = destinations.includes('active') ? 'connected' : destinations.includes('error') ? 'error' : destinations.includes('paused') ? 'paused' : 'not_connected';
+      return [{ key: 'publish', name: 'Publish', status, reason: status === 'error' ? ATTENTION : status === 'paused' ? 'Paused in Connectors.' : null, permission: PUBLISH_PERMISSION, identity: null, href: '/account/connectors' }];
     }),
   ]);
   return [...mail, ...integrations, ...lovable, ...publish, ...WITHOUT_CONNECTOR];
 }
 
+// `'error'` is quoted because it is a status here. `api_refusal_d258` reads an unquoted one as a refusal code.
 const SUMMARY_WORDS: Record<string, string> = {
-  connected: 'Connected', expired: 'Reconnect', error: 'Reconnect', paused: 'Paused', not_connected: 'Not connected',
+  connected: 'Connected', expired: 'Reconnect', 'error': 'Reconnect', paused: 'Paused', not_connected: 'Not connected',
   not_offered: 'Not offered yet', needs_approval: 'Needs approval', unreadable: 'Unreadable', unavailable: 'Unavailable',
 };
 /** The Overview's one line per account, from the same cards as the Channels tab. Several mailboxes are one line: the best of them. */

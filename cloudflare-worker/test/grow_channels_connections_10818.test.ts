@@ -92,6 +92,7 @@ test('Publish follows the caller\'s own enabled destination for this company', a
   const to = (company: number, enabled = 1, key = 'beehiiv') => `INSERT INTO publish_destinations VALUES (1, ${company}, '${key}', ${enabled})`;
   assert.equal(await status(to(70), [[1, 'beehiiv', 'active']]), 'connected');
   assert.equal(await status(to(70), [[1, 'beehiiv', 'error']]), 'error');
+  assert.equal(await status(to(70), [[1, 'beehiiv', 'paused']]), 'paused');
   assert.equal(await status(to(70), [[1, 'beehiiv', 'disconnected']]), 'not_connected');
   assert.equal(await status(to(80), [[1, 'beehiiv', 'active']]), 'not_connected');
   assert.equal(await status(to(70, 0), [[1, 'beehiiv', 'active']]), 'not_connected');
