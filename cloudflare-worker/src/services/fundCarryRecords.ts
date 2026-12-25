@@ -189,6 +189,19 @@ export type DistributionEvent = {
   notes: string | null;
 };
 
+/** Why a new Execute cannot run: its event is already distributed, or the fund cannot be split now. */
+export async function refuseNewEvent(env: Env, e: { fundId: number; carriedInterest: number | null | undefined; liquidityEventId: number | null; proceedsCents: number }): Promise<CarryRefusal | null> {
+  if (e.liquidityEventId !== null) {
+    const written = await alreadyWritten(env, e.fundId, e.liquidityEventId);
+    const receipts = written && written.proceedsCents === null ? (await env.DB.prepare(
+      `SELECT DISTINCT proceeds_cents FROM fund_distribution_executions WHERE fund_id = ? AND liquidity_event_id = ?`,
+    ).bind(e.fundId, e.liquidityEventId).all<{ proceeds_cents: number }>()).results : [];
+    const stated = written ? [written.proceedsCents, ...receipts.map((r) => Number(r.proceeds_cents))].filter((n) => n !== null) : [];
+    if (stated.some((n) => n !== e.proceedsCents)) return { code: 'event_already_distributed', message: 'This liquidity event was already distributed with different proceeds, so nothing was recorded.' };
+  }
+  return (await fundPosition(env, e.fundId, e.carriedInterest)).refusal;
+}
+
 /** One event's row and its entries. */
 function recordStatements(env: Env, fundId: number, source: 'executed' | 'rebuilt', x: RebuiltEvent) {
   return [

@@ -139,6 +139,14 @@ export type DistributionSplit = {
 /** An LP's contributed capital in whole cents. */
 export const contributedCents = (lp: DistributionLp): number => Math.round(Number(lp.invested_amount || 0) * 100);
 
+/** The rate on a profit, half a cent up, in whole numbers: as floats, 17.5% of 1.80 is a hair under 31.5 cents and loses one. */
+const RATE_SCALE = 1_000_000_000_000;
+const carryOn = (profitCents: number, rate: number): number => {
+  const scaled = Math.round(rate * RATE_SCALE);
+  if (!Number.isSafeInteger(profitCents) || !Number.isSafeInteger(scaled) || profitCents < 0 || scaled < 0) return Math.round(profitCents * rate);
+  return Number((BigInt(profitCents) * BigInt(scaled) * 2n + BigInt(RATE_SCALE)) / BigInt(RATE_SCALE * 2));
+};
+
 const total = (rows: readonly number[]): number => rows.reduce((s, n) => s + n, 0);
 
 export function splitDistribution(
@@ -163,7 +171,7 @@ export function splitDistribution(
   const proceedsToDate = proceedsBefore + grossCents;
   const returnedToDate = Math.min(proceedsToDate, contributed);
   const profitToDate = proceedsToDate - returnedToDate;
-  const carrySupported = Math.round(profitToDate * carryRate);
+  const carrySupported = carryOn(profitToDate, carryRate);
 
   // This event: capital still outstanding first, then profit, then the carry
   // the whole position supports beyond what was already withheld.

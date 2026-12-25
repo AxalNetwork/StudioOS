@@ -20,7 +20,7 @@ import { AUTH_ERROR_STATUSES } from '../util/authErrors';
 import { requireFundGp, requireFundCreator, fundManageScope } from '../services/fundGpAccess';
 import { assertFundAct, assertAdminAct, auditFundAct, type FundActKey } from '../services/fundAdminAccess';
 import { splitDistribution } from '../services/fundDistributionSplit';
-import { fundPosition } from '../services/fundCarryRecords';
+import { fundPosition, refuseNewEvent } from '../services/fundCarryRecords';
 import { IDEMPOTENCY_KEY_RE, receiptOf, recordExecution } from '../services/fundDistributionExecutions';
 import { Funds, LPs } from '../models/funds';
 import { Jobs } from '../models/jobs';
@@ -1776,7 +1776,7 @@ funds.post('/distributions/execute', async (c) => {
   const outcome = await recordExecution(c.env, {
     fundId, proceedsCents: proceeds, liquidityEventId: eventId, subsidiaryId,
     actorId: Number(user.id), idempotencyKey: key,
-  }, async () => (await fundPosition(c.env, fundId, gp.fund?.carried_interest)).refusal);
+  }, () => refuseNewEvent(c.env, { fundId, carriedInterest: gp.fund?.carried_interest, liquidityEventId: eventId, proceedsCents: proceeds }));
   // D10900: what the job would refuse is refused before an execution is recorded.
   if (outcome.kind === 'refused') return refuse(c, 409, outcome.refusal);
   if (outcome.kind === 'key_reused') {
