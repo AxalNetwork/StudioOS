@@ -10,6 +10,8 @@ import assert from 'node:assert/strict';
 import {
   ADMIN, FOUNDER, FOUNDER_B, FREE_FOUNDER, PARTNER, TODAY, addPerk, balance, claims, day, grant, harness,
 } from './_perks_harness.ts';
+import { usageEndsOn } from '../src/services/perkTerms.ts';
+import { livePerks } from '../src/services/programCatalogue.ts';
 
 const FULL = {
   regions: ['europe', 'uk_ireland'], plans: ['growth', 'studio'], stages: ['pre_seed', 'seed'],
@@ -22,7 +24,7 @@ const VENTURE = 100, OTHER_VENTURE = 101, FOREIGN = 200;
 function setup() {
   const h = harness();
   h.db.exec(`ALTER TABLE users ADD COLUMN founder_id INTEGER;
-    CREATE TABLE projects (id INTEGER PRIMARY KEY, founder_id INTEGER, company_id INTEGER, deleted_at TEXT);
+    CREATE TABLE projects (id INTEGER PRIMARY KEY, name TEXT, founder_id INTEGER, company_id INTEGER, deleted_at TEXT);
     CREATE TABLE company_profiles (id INTEGER PRIMARY KEY, stage TEXT, region_codes TEXT, international_presence TEXT);
     UPDATE users SET founder_id = id + 500 WHERE role = 'founder';
     INSERT INTO company_profiles (id, stage, region_codes) VALUES (1, 'seed', '["europe"]'), (2, 'seed', '["europe"]');
@@ -45,6 +47,11 @@ function setup() {
   const check = (q: string, who = FOUNDER) => h.call('GET', `/tools/eligibility?${q}`, who);
   return { ...h, record, verify, publish, claim, check };
 }
+/** What one claim's figures read, beside where its value comes from. */
+const figuresOf = async (h: ReturnType<typeof setup>, who = FOUNDER) => {
+  const [x] = (await h.call('GET', '/mine/value', who)).body.items;
+  return [x.nominal.cents, x.eligible.cents, x.value_basis];
+};
 const revisionOf = (db: any, uid: string) => db.prepare('SELECT updated_at FROM perks WHERE uid = ?').get(uid).updated_at;
 const result = (body: any, key: string) => body.items.find((i: any) => i.key === key).result;
 
@@ -126,9 +133,9 @@ test('an eligible venture claims, and the claim keeps the venture, the version a
   assert.deepEqual([e.body.eligible, e.body.nominal_cents, e.body.eligible_cents], [true, 250_000, 200_000], 'the cap is the eligible amount');
   const c = await h.claim();
   assert.equal(c.status, 201, JSON.stringify(c.body));
-  assert.deepEqual([c.body.project_id, c.body.terms_version, c.body.usage_ends_on], [VENTURE, 1, day(365)]);
+  assert.deepEqual([c.body.project_id, c.body.terms_version, c.body.usage_ends_on], [VENTURE, 1, day(364)]);
   const row = claims(h.db)[0];
-  assert.deepEqual([row.project_id, row.terms_version_id, row.usage_ends_on], [VENTURE, 1, day(365)]);
+  assert.deepEqual([row.project_id, row.terms_version_id, row.usage_ends_on], [VENTURE, 1, day(364)]);
 });
 
 test('the eligible amount is the stated value when that is lower, and the cap when no value is stated', async () => {
@@ -280,13 +287,64 @@ test('revised terms: an earlier claim keeps its version, a new one takes the new
   assert.deepEqual(h.db.prepare('SELECT version, status FROM perk_terms_versions ORDER BY version').all().map((x: any) => [x.version, x.status]),
     [[1, 'superseded'], [2, 'verified']]);
   const row = claims(h.db)[0];
-  assert.deepEqual([row.terms_version_id, row.usage_ends_on], [1, day(365)]);
+  assert.deepEqual([row.terms_version_id, row.usage_ends_on], [1, day(364)]);
   h.db.exec(`UPDATE users SET subscription_tier = 'growth' WHERE id = ${FREE_FOUNDER}`);
   const out = await h.claim(FREE_FOUNDER, { project_id: FOREIGN, exclusions_confirmed: true });
   assert.equal(out.body.error, 'not_eligible', 'the region v2 dropped');
   h.db.exec(`UPDATE company_profiles SET region_codes = '["uk_ireland"]' WHERE id = 2`);
   const got = await h.claim(FREE_FOUNDER, { project_id: FOREIGN, exclusions_confirmed: true });
-  assert.deepEqual([got.status, got.body.terms_version, got.body.usage_ends_on], [201, 2, day(180)]);
+  assert.deepEqual([got.status, got.body.terms_version, got.body.usage_ends_on], [201, 2, day(179)]);
+});
+
+test('the window counts the claim day, as PEV-03 draws it: 12 months from 2026-12-18 end on 2027-12-17', async () => {
+  assert.equal(usageEndsOn('2026-12-18', 365), '2027-12-17');
+  const h = setup();
+  await h.publish({ ...FULL, usage_window_days: 1 });
+  assert.equal((await h.claim()).body.usage_ends_on, TODAY, 'a window of one day is the claim day');
+});
+
+test('a claim keeps the stated value it was made with, whatever the listing says later', async () => {
+  const h = setup();
+  await h.publish();
+  assert.equal((await h.claim()).status, 201);
+  assert.deepEqual(await figuresOf(h), [250_000, 200_000, 'claim']);
+  const uid = claims(h.db)[0].uid;
+  const report = (used_cents: number) => h.call('POST', `/mine/${uid}/usage`, FOUNDER, { used_cents, used_from: TODAY, used_to: TODAY, avoided_cents: 'unknown', credits_expire_on: 'unknown' });
+  for (const value_cents of [100, null, 900_000]) {
+    const edit = await h.call('PATCH', '/partner/tools', PARTNER, { value_cents });
+    assert.equal(edit.status, 200, JSON.stringify(edit.body));
+    assert.equal(h.db.prepare("SELECT value_cents FROM perks WHERE uid = 'tools'").get().value_cents, value_cents);
+    assert.deepEqual(await figuresOf(h), [250_000, 200_000, 'claim'], `the listing now says ${value_cents}`);
+  }
+  await h.call('PATCH', '/partner/tools', PARTNER, { value_cents: 100 });
+  const sent = await report(200_000);
+  assert.equal(sent.status, 201, JSON.stringify(sent.body));
+  assert.equal((await h.call('GET', '/admin/use-reports', ADMIN)).body.items[0].eligible_cents, 200_000, 'the reviewer reads the claim’s own amount');
+});
+
+test('a claim made with no stated value does not take one the listing gains, and an older claim says its value is the listing’s', async () => {
+  const h = setup();
+  h.db.prepare('UPDATE perks SET value_cents = NULL').run();
+  assert.equal((await h.claim(FOUNDER, {})).status, 201);
+  h.db.prepare('UPDATE perks SET value_cents = 70000').run();
+  assert.deepEqual(await figuresOf(h), [null, null, 'claim']);
+  // As a claim made before the value was kept reads.
+  h.db.prepare('UPDATE perk_claims SET claimed_value_kept = 0').run();
+  assert.deepEqual(await figuresOf(h), [70_000, null, 'listing_now']);
+});
+
+test('the Programs count of live perks is the catalogue’s: an offer whose verified terms ended is in neither', async () => {
+  const h = setup();
+  addPerk(h.db, 'plain'); addPerk(h.db, 'drafted');
+  await h.publish(); await h.record(FULL, 'drafted');
+  const both = async () => {
+    return [(await h.call('GET', '/', FOUNDER)).body.items.length, (await livePerks(h.env as any, Date.parse(`${TODAY}T12:00:00Z`))).count];
+  };
+  assert.deepEqual(await both(), [3, 3]);
+  h.db.prepare("UPDATE perk_terms_versions SET valid_until = ? WHERE status = 'verified'").run(TODAY);
+  assert.deepEqual(await both(), [3, 3], 'the last day still counts');
+  h.db.prepare('UPDATE perk_terms_versions SET valid_until = ?').run(day(-1));
+  assert.deepEqual(await both(), [2, 2], 'a draft’s past date hides nothing');
 });
 
 test('terms verified or replaced while a claim is in flight stop that claim', async () => {

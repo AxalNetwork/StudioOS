@@ -74,7 +74,7 @@ import { offerPage, offerPageResult } from '../util/offerPages';
 import { AUTH_ERROR_STATUSES } from '../util/authErrors';
 import { logAdminAction } from '../services/adminAudit';
 import { perkClaimsCounts } from '../services/perkClaims';
-import { addDays, blockingItem, eligibilityItems, eligibilityRefusal, promotionBlock, publicTerms, ventureFacts, verifiedTerms, type TermsRow } from '../services/perkTerms';
+import { blockingItem, eligibilityItems, eligibilityRefusal, promotionBlock, publicTerms, usageEndsOn as lastDayOfUse, ventureFacts, verifiedTerms, type TermsRow } from '../services/perkTerms';
 import { canAccessProject } from '../services/projectAccess';
 import { perkCreditSummary } from '../services/perkCreditSummary';
 import { manualAdjust, ruleReason } from '../services/creditGrants';
@@ -1183,8 +1183,8 @@ r.post('/:uid/claim', async (c) => {
     const terms = await verifiedTerms(c.env, perk.id);
     const notEligible = terms ? await termsRefusal(c.env, perk.id, terms, venture, user, b?.exclusions_confirmed) : null;
     if (notEligible) return refuse(c, notEligible.status, notEligible);
-    // The version and the last day of use are kept on the claim, so later terms do not change one already made.
-    const usageEndsOn = terms?.usage_window_days ? addDays(today, terms.usage_window_days) : null;
+    // The version, the last day of use and the listing's stated value are kept on the claim, so a later edit does not change one already made.
+    const usageEndsOn = terms?.usage_window_days ? lastDayOfUse(today, terms.usage_window_days) : null;
 
     const claimUid = newUid();
     const now = nowIso();
@@ -1213,8 +1213,8 @@ r.post('/:uid/claim', async (c) => {
       c.env.DB.prepare(
         `INSERT INTO perk_claims (uid, perk_id, user_id, credits_spent, claimed_price_cents,
                                   kind_at_claim, code, redeem_url, status, expires_at, created_at,
-                                  project_id, terms_version_id, usage_ends_on)
-         SELECT ?,?,?,?,?,?,?,?, 'issued', ?, ?, ?, ?, ?
+                                  project_id, terms_version_id, usage_ends_on, claimed_value_cents, claimed_value_kept)
+         SELECT ?,?,?,?,?,?,?,?, 'issued', ?, ?, ?, ?, ?, ?, 1
           WHERE EXISTS (SELECT 1 FROM perks
                          WHERE id = ? AND status = 'live' AND (ends_at IS NULL OR ends_at >= ?))
             AND (? IS NULL OR (SELECT COUNT(*) FROM perk_claims WHERE perk_id = ?) < ?)
@@ -1224,7 +1224,7 @@ r.post('/:uid/claim', async (c) => {
                                            WHERE perk_id = ? AND project_id = ? AND status <> 'revoked'))`,
       ).bind(
         claimUid, perk.id, user.id, cost, perk.price_cents, perk.kind, code, perk.redeem_url, expiresAt, now,
-        venture?.id ?? null, terms?.id ?? null, usageEndsOn,
+        venture?.id ?? null, terms?.id ?? null, usageEndsOn, perk.value_cents ?? null,
         perk.id, today,
         perk.claim_cap, perk.id, perk.claim_cap,
         cost, user.id, cost,

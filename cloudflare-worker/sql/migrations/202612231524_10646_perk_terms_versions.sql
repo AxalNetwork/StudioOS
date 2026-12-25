@@ -8,6 +8,8 @@
 --
 -- `perk_claims` gains the venture, the terms version and the last day of the usage window. All three stay NULL on the
 -- claims made before this, and on a listing with no verified terms: nothing is backfilled or guessed.
+-- It also keeps the listing's stated value as it was at the claim, so editing the listing changes no claim already made.
+-- `claimed_value_kept` = 1 says it was kept (NULL is then "no value was stated"); 0 is a claim made before this.
 --
 -- No BEGIN/COMMIT: D1 applies a migration file as one batch.
 
@@ -42,5 +44,9 @@ ALTER TABLE perk_claims ADD COLUMN project_id INTEGER REFERENCES projects(id) ON
 ALTER TABLE perk_claims ADD COLUMN terms_version_id INTEGER REFERENCES perk_terms_versions(id) ON DELETE SET NULL;
 
 ALTER TABLE perk_claims ADD COLUMN usage_ends_on TEXT;
+
+ALTER TABLE perk_claims ADD COLUMN claimed_value_cents INTEGER;
+
+ALTER TABLE perk_claims ADD COLUMN claimed_value_kept INTEGER NOT NULL DEFAULT 0 CHECK (claimed_value_kept IN (0, 1));
 
 CREATE INDEX IF NOT EXISTS idx_perk_claims_venture ON perk_claims(perk_id, project_id);

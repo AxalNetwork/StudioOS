@@ -24,7 +24,7 @@ export type UseReport = {
   created_by_user_id: number | null; created_at: string; decided_at: string | null; decision_note: string | null;
 };
 
-/** The claim a report is about, with what bounds it. `cap_cents` is the terms version's own, NULL without terms. */
+/** The claim a report is about, with what bounds it. `cap_cents` is the terms version's own, NULL without terms; `value_cents` the stated value kept on the claim. */
 export type ClaimFacts = {
   id: number; uid: string; perk_id: number; user_id: number; project_id: number | null; status: string; created_at: string;
   usage_ends_on: string | null; terms_version_id: number | null; cap_cents: number | null; value_cents: number | null;

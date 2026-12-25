@@ -229,11 +229,14 @@ async function openRowsNotAdvisor(env: Env) {
   return n(r?.n);
 }
 
-/** Live listings not past their end date: `GET /api/perks/`'s rule, with no cap. */
-async function livePerks(env: Env, nowMs: number) {
+/** Live listings past neither their end date nor their verified provider terms (D10646): `GET /api/perks/`'s rule, with no cap. */
+export async function livePerks(env: Env, nowMs: number) {
+  const today = new Date(nowMs).toISOString().slice(0, 10);
   const r = await env.DB.prepare(
-    `SELECT COUNT(*) AS n FROM perks WHERE status = 'live' AND (ends_at IS NULL OR ends_at >= ?)`,
-  ).bind(new Date(nowMs).toISOString().slice(0, 10)).first<{ n: number }>();
+    `SELECT COUNT(*) AS n FROM perks p WHERE p.status = 'live' AND (p.ends_at IS NULL OR p.ends_at >= ?)
+        AND NOT EXISTS (SELECT 1 FROM perk_terms_versions t WHERE t.perk_id = p.id AND t.status = 'verified'
+                           AND datetime(t.valid_until) < datetime(?))`,
+  ).bind(today, today).first<{ n: number }>();
   return { count: n(r?.n) };
 }
 

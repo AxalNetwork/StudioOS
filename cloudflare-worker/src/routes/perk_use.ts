@@ -41,7 +41,8 @@ r.get('/mine/value', async (c) => {
     const user = await requireAuth(c);
     const claims = (await c.env.DB.prepare(
       `SELECT x.id, x.uid, x.perk_id, x.user_id, x.project_id, x.status, x.created_at, x.usage_ends_on, x.terms_version_id,
-              t.cap_cents, t.version AS terms_version, p.value_cents, p.uid AS perk_uid, p.offer, p.partner_name
+              t.cap_cents, t.version AS terms_version, x.claimed_value_kept,
+              CASE WHEN x.claimed_value_kept = 1 THEN x.claimed_value_cents ELSE p.value_cents END AS value_cents, p.uid AS perk_uid, p.offer, p.partner_name
          FROM perk_claims x JOIN perks p ON p.id = x.perk_id LEFT JOIN perk_terms_versions t ON t.id = x.terms_version_id
         WHERE x.user_id = ? AND x.status <> 'revoked' ORDER BY x.id DESC LIMIT ?`,
     ).bind(user.id, CLAIMS_SHOWN + 1).all<ClaimFacts & Record<string, any>>()).results || [];
@@ -58,7 +59,8 @@ r.get('/mine/value', async (c) => {
         return {
           claim_uid: x.uid, project_id: x.project_id, claimed_at: x.created_at, usage_ends_on: x.usage_ends_on,
           terms_version: x.terms_version ?? null, perk: { uid: x.perk_uid, offer: x.offer, partner_name: x.partner_name },
-          ...figures[i], disputed: waiting?.kind === 'correction',
+          // A claim keeps the value it was made with. One made before that was kept can only show the listing's current one.
+          value_basis: x.claimed_value_kept === 1 ? 'claim' : 'listing_now', ...figures[i], disputed: waiting?.kind === 'correction',
           verified: verified && publicReport(verified), waiting: waiting && publicReport(waiting),
         };
       }),
@@ -69,7 +71,8 @@ r.get('/mine/value', async (c) => {
 
 /** The caller's own claim with its terms, or null. Someone else's reads as absent. */
 const ownClaim = (env: Env, userId: number, uid: string) => env.DB.prepare(
-  `SELECT x.id, x.uid, x.perk_id, x.user_id, x.project_id, x.status, x.created_at, x.usage_ends_on, x.terms_version_id, t.cap_cents, p.value_cents
+  `SELECT x.id, x.uid, x.perk_id, x.user_id, x.project_id, x.status, x.created_at, x.usage_ends_on, x.terms_version_id, t.cap_cents,
+          CASE WHEN x.claimed_value_kept = 1 THEN x.claimed_value_cents ELSE p.value_cents END AS value_cents
      FROM perk_claims x JOIN perks p ON p.id = x.perk_id LEFT JOIN perk_terms_versions t ON t.id = x.terms_version_id
     WHERE x.uid = ? AND x.user_id = ?`,
 ).bind(uid, userId).first<ClaimFacts>();
@@ -154,7 +157,8 @@ r.get('/admin/use-reports', async (c) => {
     if (!page) return refuse(c, 400, { code: 'bad_page', message: 'Choose a page from 1.' });
     const rows = await c.env.DB.prepare(
       `SELECT u.*, x.uid AS claim_uid, x.status AS claim_status, x.redeemed_at, x.usage_ends_on, t.version AS terms_version, t.cap_cents,
-              p.uid AS perk_uid, p.offer, p.partner_name, p.value_cents, j.name AS venture_name,
+              p.uid AS perk_uid, p.offer, p.partner_name, j.name AS venture_name,
+              CASE WHEN x.claimed_value_kept = 1 THEN x.claimed_value_cents ELSE p.value_cents END AS value_cents,
               v.used_cents AS recorded_used, v.avoided_cents AS recorded_avoided, v.avoided_unknown AS recorded_unknown,
               EXISTS (SELECT 1 FROM perk_claims d WHERE d.perk_id = x.perk_id AND d.project_id = u.project_id AND d.id <> x.id AND d.status <> 'revoked') AS duplicate
          FROM perk_use_reports u JOIN perk_claims x ON x.id = u.claim_id JOIN perks p ON p.id = x.perk_id

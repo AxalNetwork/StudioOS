@@ -127,6 +127,6 @@ export function harness() {
     const res = await app.request(path, init, env);
     return { status: res.status, body: await res.json().catch(() => null) };
   };
-  return { db, hooks, call };
+  return { db, env, hooks, call };
 }
 

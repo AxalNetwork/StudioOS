@@ -89,6 +89,8 @@ export function addDays(day: string, days: number): string {
   d.setUTCDate(d.getUTCDate() + days);
   return d.toISOString().slice(0, 10);
 }
+/** The last day of a claim's usage window. The claim day is its first day, so a window of one day ends on it (PEV-03). */
+export const usageEndsOn = (claimDay: string, windowDays: number): string => addDays(claimDay, windowDays - 1);
 
 type Checked = { ok: true; values: Record<string, string | number | null> } | { ok: false; field: TermField; message: string };
 
