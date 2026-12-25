@@ -28,6 +28,7 @@
  */
 import { fetchWithTimeout } from '../util/fetchWithTimeout';
 import type { Env } from '../types';
+import { bindingKey, runSchemaGroups } from '../util/schemaBootstrap';
 
 /* ------------------------------------------------------------------ */
 /* Enums + pure mapping logic (unit-tested by string-slicing —        */
@@ -232,10 +233,12 @@ export function assigneeLoginFor(env: Env, assignedTo: string | null | undefined
 /* Schema drift guard + sync-event dedup store                        */
 /* ------------------------------------------------------------------ */
 
-/** Idempotent runtime migrations for prod D1 drift (mirrors sql/schema_baseline.sql). */
+const TICKET_SYNC_READY = new WeakMap<object, boolean>();
+
+/** Idempotent runtime migrations for prod D1 drift (mirrors sql/schema_baseline.sql). Remembered once it finishes. */
 export async function ensureTicketSyncSchema(env: Env): Promise<void> {
-  const db = env.DB;
-  const alters = [
+  if (TICKET_SYNC_READY.get(bindingKey(env))) return;
+  const stmts = [
     `ALTER TABLE tickets ADD COLUMN github_issue_number INTEGER`,
     `ALTER TABLE tickets ADD COLUMN github_issue_url TEXT`,
     `ALTER TABLE tickets ADD COLUMN type TEXT NOT NULL DEFAULT 'task'`,
@@ -255,12 +258,7 @@ export async function ensureTicketSyncSchema(env: Env): Promise<void> {
     `ALTER TABLE tickets ADD COLUMN github_sync_status TEXT`,
     `ALTER TABLE tickets ADD COLUMN github_sync_error TEXT`,
     `ALTER TABLE tickets ADD COLUMN github_sync_attempted_at TEXT`,
-  ];
-  for (const stmt of alters) {
-    try { await db.prepare(stmt).run(); } catch { /* column exists */ }
-  }
-  try {
-    await db.prepare(`CREATE TABLE IF NOT EXISTS ticket_sync_events (
+    `CREATE TABLE IF NOT EXISTS ticket_sync_events (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       ticket_id INTEGER,
       github_issue_number INTEGER,
@@ -268,14 +266,11 @@ export async function ensureTicketSyncSchema(env: Env): Promise<void> {
       event_key TEXT UNIQUE NOT NULL,
       payload_hash TEXT,
       created_at TEXT NOT NULL DEFAULT (datetime('now'))
-    )`).run();
-  } catch { /* ignore */ }
-  try {
+    )`,
     // Migration 273's index. Same stay-in-step rule as the columns above.
-    await db.prepare(
-      `CREATE INDEX IF NOT EXISTS idx_tickets_sync_status ON tickets(github_sync_status, created_at DESC)`,
-    ).run();
-  } catch { /* ignore */ }
+    `CREATE INDEX IF NOT EXISTS idx_tickets_sync_status ON tickets(github_sync_status, created_at DESC)`,
+  ];
+  if (await runSchemaGroups(env, 'ticket sync', stmts.map((s) => [s]))) TICKET_SYNC_READY.set(bindingKey(env), true);
 }
 
 /**

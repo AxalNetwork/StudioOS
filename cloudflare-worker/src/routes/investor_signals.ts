@@ -16,7 +16,7 @@ import type { Env, User } from '../types';
 import { requireAuth } from '../auth';
 import { getSQL } from '../db';
 import { hashEmail } from '../util/hashEmail';
-import { bindingKey } from '../util/schemaBootstrap';
+import { bindingKey, runSchemaGroups } from '../util/schemaBootstrap';
 
 export const investorProfile = new Hono<{ Bindings: Env }>();
 
@@ -93,73 +93,56 @@ const STOP_WORDS = new Set([
 ]);
 
 const MIGRATED = new WeakMap<object, boolean>();
-async function ensureSchema(env: Env): Promise<void> {
+export async function ensureInvestorSignalsSchema(env: Env): Promise<void> {
   if (MIGRATED.get(bindingKey(env))) return;
-  try {
-    await env.DB.prepare(
-      `CREATE TABLE IF NOT EXISTS investor_profiles (
-        user_id INTEGER PRIMARY KEY,
-        investor_type TEXT,
-        sectors_json TEXT NOT NULL DEFAULT '[]',
-        stages_json TEXT NOT NULL DEFAULT '[]',
-        geos_json TEXT NOT NULL DEFAULT '[]',
-        ticket_band TEXT,
-        ticket_min_usd INTEGER,
-        ticket_max_usd INTEGER,
-        thesis_text TEXT,
-        thesis_keywords_json TEXT NOT NULL DEFAULT '[]',
-        contribute_to_signals INTEGER NOT NULL DEFAULT 1,
-        anti_thesis_sectors_json TEXT NOT NULL DEFAULT '[]',
-        anti_thesis_stages_json TEXT NOT NULL DEFAULT '[]',
-        value_weights_json TEXT NOT NULL DEFAULT '{}',
-        accreditation_status TEXT,
-        country TEXT,
-        firm_name TEXT,
-        lp_intent TEXT,
-        lp_target_usd INTEGER,
-        notes TEXT,
-        completed_at TIMESTAMP,
-        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-      )`,
-    ).run();
-    await env.DB.prepare(
-      `CREATE INDEX IF NOT EXISTS idx_investor_profiles_contribute ON investor_profiles(contribute_to_signals)`,
-    ).run();
-    // Lazy-bootstrap: add columns for Task #16 if the table was created before
-    // migration 096. D1/SQLite ALTER TABLE ADD COLUMN errors harmlessly on
-    // duplicates; we catch and continue so the bootstrap is idempotent.
-    const bootstrapCols = [
-      `ALTER TABLE investor_profiles ADD COLUMN anti_thesis_sectors_json TEXT NOT NULL DEFAULT '[]'`,
-      `ALTER TABLE investor_profiles ADD COLUMN anti_thesis_stages_json TEXT NOT NULL DEFAULT '[]'`,
-      `ALTER TABLE investor_profiles ADD COLUMN value_weights_json TEXT NOT NULL DEFAULT '{}'`,
-      // Migration 140 — unify onboarding fields into the canonical store.
-      `ALTER TABLE investor_profiles ADD COLUMN accreditation_status TEXT`,
-      `ALTER TABLE investor_profiles ADD COLUMN country TEXT`,
-      `ALTER TABLE investor_profiles ADD COLUMN firm_name TEXT`,
-      `ALTER TABLE investor_profiles ADD COLUMN lp_intent TEXT`,
-      `ALTER TABLE investor_profiles ADD COLUMN lp_target_usd INTEGER`,
-      `ALTER TABLE investor_profiles ADD COLUMN notes TEXT`,
-    ];
-    for (const colSql of bootstrapCols) {
-      try { await env.DB.prepare(colSql).run(); } catch { /* already exists */ }
-    }
-    await env.DB.prepare(
-      `CREATE TABLE IF NOT EXISTS investor_signals_snapshots (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
-        computed_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-        period_start TIMESTAMP,
-        period_end TIMESTAMP,
-        n_total INTEGER NOT NULL DEFAULT 0,
-        payload_json TEXT NOT NULL
-      )`,
-    ).run();
-    await env.DB.prepare(
-      `CREATE INDEX IF NOT EXISTS idx_investor_signals_snapshots_computed_at ON investor_signals_snapshots(computed_at DESC)`,
-    ).run();
-    MIGRATED.set(bindingKey(env), true);
-  } catch (e) {
-    console.error('[investor_signals] migration failed', e);
-  }
+  const stmts = [
+    `CREATE TABLE IF NOT EXISTS investor_profiles (
+      user_id INTEGER PRIMARY KEY,
+      investor_type TEXT,
+      sectors_json TEXT NOT NULL DEFAULT '[]',
+      stages_json TEXT NOT NULL DEFAULT '[]',
+      geos_json TEXT NOT NULL DEFAULT '[]',
+      ticket_band TEXT,
+      ticket_min_usd INTEGER,
+      ticket_max_usd INTEGER,
+      thesis_text TEXT,
+      thesis_keywords_json TEXT NOT NULL DEFAULT '[]',
+      contribute_to_signals INTEGER NOT NULL DEFAULT 1,
+      anti_thesis_sectors_json TEXT NOT NULL DEFAULT '[]',
+      anti_thesis_stages_json TEXT NOT NULL DEFAULT '[]',
+      value_weights_json TEXT NOT NULL DEFAULT '{}',
+      accreditation_status TEXT,
+      country TEXT,
+      firm_name TEXT,
+      lp_intent TEXT,
+      lp_target_usd INTEGER,
+      notes TEXT,
+      completed_at TIMESTAMP,
+      updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+    )`,
+    `CREATE INDEX IF NOT EXISTS idx_investor_profiles_contribute ON investor_profiles(contribute_to_signals)`,
+    // Task #16, for a table created before migration 096.
+    `ALTER TABLE investor_profiles ADD COLUMN anti_thesis_sectors_json TEXT NOT NULL DEFAULT '[]'`,
+    `ALTER TABLE investor_profiles ADD COLUMN anti_thesis_stages_json TEXT NOT NULL DEFAULT '[]'`,
+    `ALTER TABLE investor_profiles ADD COLUMN value_weights_json TEXT NOT NULL DEFAULT '{}'`,
+    // Migration 140: the onboarding fields, in the canonical store.
+    `ALTER TABLE investor_profiles ADD COLUMN accreditation_status TEXT`,
+    `ALTER TABLE investor_profiles ADD COLUMN country TEXT`,
+    `ALTER TABLE investor_profiles ADD COLUMN firm_name TEXT`,
+    `ALTER TABLE investor_profiles ADD COLUMN lp_intent TEXT`,
+    `ALTER TABLE investor_profiles ADD COLUMN lp_target_usd INTEGER`,
+    `ALTER TABLE investor_profiles ADD COLUMN notes TEXT`,
+    `CREATE TABLE IF NOT EXISTS investor_signals_snapshots (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      computed_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+      period_start TIMESTAMP,
+      period_end TIMESTAMP,
+      n_total INTEGER NOT NULL DEFAULT 0,
+      payload_json TEXT NOT NULL
+    )`,
+    `CREATE INDEX IF NOT EXISTS idx_investor_signals_snapshots_computed_at ON investor_signals_snapshots(computed_at DESC)`,
+  ];
+  if (await runSchemaGroups(env, 'investor_signals', stmts.map((s) => [s]))) MIGRATED.set(bindingKey(env), true);
 }
 
 function asStrArr(v: unknown, allowed?: readonly string[]): string[] {
@@ -296,7 +279,7 @@ function shapeProfile(row: ProfileRow) {
 
 investorProfile.get('/me', async (c) => {
   const user = await requireAuth(c);
-  await ensureSchema(c.env);
+  await ensureInvestorSignalsSchema(c.env);
   const row = await c.env.DB.prepare(
     `SELECT * FROM investor_profiles WHERE user_id = ?`,
   ).bind(user.id).first<ProfileRow>();
@@ -384,7 +367,7 @@ export async function saveInvestorProfile(env: Env, user: User, body: ProfileUps
   // Evaluate it in the upsert so concurrent edits to different fields compose.
   const supplied = JSON.stringify(Object.fromEntries(Object.keys(body).map((key) => [key, true])));
 
-  await ensureSchema(env);
+  await ensureInvestorSignalsSchema(env);
   const [, profileWrite] = await env.DB.batch<ProfileRow>([
     env.DB.prepare(
       `WITH supplied_fields(flags) AS (VALUES (?))
@@ -453,7 +436,7 @@ export async function saveInvestorProfile(env: Env, user: User, body: ProfileUps
 
 investorProfile.post('/me/opt-out', async (c) => {
   const user = await requireAuth(c);
-  await ensureSchema(c.env);
+  await ensureInvestorSignalsSchema(c.env);
   await c.env.DB.prepare(
     `INSERT INTO investor_profiles (user_id, contribute_to_signals, updated_at)
      VALUES (?, 0, CURRENT_TIMESTAMP)

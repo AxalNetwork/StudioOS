@@ -3,7 +3,7 @@ import { Hono } from 'hono';
 import type { Env } from '../types';
 import { requireAuth } from '../auth';
 import { sendReferralInviteEmail } from '../services/email';
-import { bindingKey } from '../util/schemaBootstrap';
+import { bindingKey, runSchemaGroups } from '../util/schemaBootstrap';
 import { normalizeEmail } from '../util/accountEmail';
 
 const email = new Hono<{ Bindings: Env }>();
@@ -19,7 +19,7 @@ const REMINDER_COOLDOWN_HOURS = 24 * 7;
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
 const MIGRATED = new WeakMap<object, boolean>();
-async function ensureSchema(env: Env) {
+export async function ensureInviteSchema(env: Env) {
   if (MIGRATED.get(bindingKey(env))) return;
   const stmts = [
     `CREATE TABLE IF NOT EXISTS referral_invites (
@@ -41,9 +41,8 @@ async function ensureSchema(env: Env) {
     `CREATE INDEX IF NOT EXISTS idx_invites_recipient ON referral_invites(recipient_email)`,
     `CREATE INDEX IF NOT EXISTS idx_invites_sent_at ON referral_invites(sent_at)`,
     `CREATE INDEX IF NOT EXISTS idx_invites_signed_up_user ON referral_invites(signed_up_user_id)`,
-    // Lazy ALTERs for envs that already have the older table shape (pre-046).
-    // Each runs in its own try/catch — duplicate-column errors are expected
-    // and harmless once the column exists.
+    // For databases that already have the older table shape (pre-046). A column
+    // that is there is skipped, so an up-to-date database gets no ALTER.
     `ALTER TABLE referral_invites ADD COLUMN reminder_count INTEGER NOT NULL DEFAULT 0`,
     `ALTER TABLE referral_invites ADD COLUMN last_reminded_at TIMESTAMP`,
     // Task #10 — per-invite "joined" notification idempotency stamp.
@@ -51,10 +50,7 @@ async function ensureSchema(env: Env) {
     // envs that haven't run wrangler d1 execute still work.
     `ALTER TABLE referral_invites ADD COLUMN joined_notified_at TIMESTAMP`,
   ];
-  for (const s of stmts) {
-    try { await env.DB.prepare(s).run(); } catch {}
-  }
-  MIGRATED.set(bindingKey(env), true);
+  if (await runSchemaGroups(env, 'referral invites', stmts.map((s) => [s]))) MIGRATED.set(bindingKey(env), true);
 }
 
 // Task #4 — Backfill `signed_up_user_id` for any sent-but-unjoined invite
@@ -95,7 +91,7 @@ async function getSenderInfo(env: Env, userId: number): Promise<{ name: string; 
 
 email.post('/send-referral-invites', async (c) => {
   const user = await requireAuth(c);
-  await ensureSchema(c.env);
+  await ensureInviteSchema(c.env);
 
   let body: any;
   try { body = await c.req.json(); } catch { return c.json({ error: 'Invalid JSON body' }, 400); }
@@ -250,7 +246,7 @@ email.post('/send-referral-invites', async (c) => {
 // in `users` is upgraded to status='joined' before the read query.
 email.get('/invites', async (c) => {
   const user = await requireAuth(c);
-  await ensureSchema(c.env);
+  await ensureInviteSchema(c.env);
   await backfillJoinedStatus(c.env, user.id);
   const r: any = await c.env.DB.prepare(
     `SELECT i.id, i.recipient_email, i.recipient_name, i.status,
@@ -277,7 +273,7 @@ email.get('/invites', async (c) => {
 // records an activity_log row for support traceability.
 email.post('/invites/:id/remind', async (c) => {
   const user = await requireAuth(c);
-  await ensureSchema(c.env);
+  await ensureInviteSchema(c.env);
 
   const inviteId = parseInt(c.req.param('id'), 10);
   if (!Number.isFinite(inviteId) || inviteId <= 0) {
