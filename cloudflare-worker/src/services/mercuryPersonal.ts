@@ -47,6 +47,7 @@ import type { MercuryBankReader } from './mercury/reads';
 import { INTERNAL_KINDS, POSTED_STATUSES, VOID_STATUSES, toCents, type ParsedAccount, type ParsedTransaction } from './mercury/parse';
 import { branchOf, HQ_ONLY } from '../util/branch';
 import { refuse } from '../util/refusal';
+import { commitmentColumns, commitmentMajor, inOtherCurrency, type CommitmentColumns } from './prospectCommitment';
 
 type C = Context<{ Bindings: Env }>;
 
@@ -323,7 +324,7 @@ export interface MatchTarget {
   last_four: string | null;
   /** D752 decision 4: false when the target's dollars are not a whole, positive number of cents. */
   matchable: boolean;
-  unmatchable: 'amount_missing' | 'amount_not_whole_cents' | null;
+  unmatchable: 'amount_missing' | 'amount_not_whole_cents' | 'amount_other_currency' | null;
 }
 
 const day10 = (v: unknown) => String(v ?? '').slice(0, 10);
@@ -398,10 +399,10 @@ async function raiseTargets(env: Env, user: User, kind: 'raise_prospect' | 'deal
   if (user.founder_id == null) return [];
   // ?1 the caller's founder id, ?2 and ?3 the target's id (or null), ?4 1 when a matched target counts, ?5 the kind.
   const binds = [user.founder_id, id ?? null, id ?? null, includeMatched ? 1 : 0, kind];
-  type Row = { id: number; label_a: string | null; label_b: string | null; amount: unknown; state: string; created_at: string; project_name: string | null };
+  type Row = { id: number; label_a: string | null; label_b: string | null; amount: unknown; state: string; created_at: string; project_name: string | null } & CommitmentColumns;
   const rows = kind === 'raise_prospect'
     ? (await env.DB.prepare(
-      `SELECT t.id, t.name AS label_a, t.firm AS label_b, t.amount, t.stage AS state, t.created_at, p.name AS project_name
+      `SELECT t.id, t.name AS label_a, t.firm AS label_b, ${commitmentColumns('t')}, t.stage AS state, t.created_at, p.name AS project_name
          FROM raise_prospects t JOIN projects p ON p.id = t.project_id
         WHERE p.founder_id = ?1 AND t.stage = 'committed' AND (?2 IS NULL OR t.id = ?3)
           AND (?4 = 1 OR NOT EXISTS (SELECT 1 FROM mercury_personal_matches m WHERE m.target_kind = ?5 AND m.target_id = t.id AND m.state = 'confirmed'))
@@ -418,8 +419,11 @@ async function raiseTargets(env: Env, user: User, kind: 'raise_prospect' | 'deal
   const now = today();
   const floor = plusDays(now, -MAX_WINDOW_DAYS);
   return rows.map((r) => {
-    const cents = r.amount == null ? null : toCents(r.amount);
-    const unmatchable = r.amount == null ? 'amount_missing' as const : cents == null ? 'amount_not_whole_cents' as const : cents <= 0 ? 'amount_missing' as const : null;
+    // D6076: a prospect's figure is its saved commitment, or the check where none was saved. Mercury posts US dollars.
+    const other = kind === 'raise_prospect' && inOtherCurrency(r, 'USD');
+    const amount = kind === 'raise_prospect' && Number(r.commitment_revision ?? 0) > 0 ? commitmentMajor(r, 'USD') : r.amount;
+    const cents = amount == null ? null : toCents(amount);
+    const unmatchable = other ? 'amount_other_currency' as const : amount == null ? 'amount_missing' as const : cents == null ? 'amount_not_whole_cents' as const : cents <= 0 ? 'amount_missing' as const : null;
     const opened = plusDays(day10(r.created_at), -RAISE_BEFORE_DAYS);
     const who = r.label_a || r.label_b || (kind === 'raise_prospect' ? `Prospect ${r.id}` : `Commitment ${r.id}`);
     return {

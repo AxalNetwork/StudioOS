@@ -25,6 +25,8 @@ import { assertStorageRoom, noteStorageLanded } from '../services/storageRoom';
  *   GET    /live?project_id=             — one venture's holders and securities (none: the account's)
  *   PUT    /carta/venture                — the venture a founder's Carta connection is the record for
  *   GET    /register/{projectId}/export.csv — the recorded cap table as CSV, one audit row
+ *   GET    /register/{projectId}/export/preview  — D10628: what that CSV holds, before it is downloaded
+ *   GET    /register/{projectId}/export/download?preview= — D10628: the CSV and its manifest, refused if the preview is out of date
  *   POST   /register/{projectId}/snapshot   — a PDF "As of" snapshot into the data room, NDA, seen by nobody
  */
 import { Hono } from 'hono';
@@ -38,7 +40,7 @@ import type { Env } from '../types';
 import { requireAuth, isSuperAdmin } from '../auth';
 import { simulate, validateInputs, toCsv, type Inputs, type SimulateResult } from '../services/captable';
 import {
-  canReadProject, canWriteProject, canReadScenario, canWriteScenario, liveGrantFor,
+  canReadProject, canWriteProject, canReadScenario, canWriteScenario, liveGrantFor, advisorExportScope,
   CAPTABLE_SUPPORT_REASON_MIN, CAPTABLE_SUPPORT_REASON_MAX,
   type AccessUser, type AccessProject,
 } from '../services/captableAccess';
@@ -66,9 +68,12 @@ import { DOCUMENT_OPTION, DOCUMENT_PAGE, documentRecord, readDocumentTerms } fro
 import { railFor, refuseRun } from '../util/railContext';
 import { MODEL_SCENARIO_NAME, NO_PRICE_SENTENCE, inputsFrom, offerFromModel, priceOnRecord, startFromRecord } from '../services/capTableToday';
 import {
-  actorHash, auditStatement, csvCell, equityPlanBody, num, readEquityPlan, readRegister, registerCsv, snapshotPdf, withOwnership,
+  actorHash, auditStatement, csvCell, equityPlanBody, num, readEquityPlan, readRegister, snapshotPdf, withOwnership,
   type RegisterScope,
 } from '../services/capTableRegister';
+import { capTableExport, type CapTableExportScope } from '../services/capTableExport';
+import { csvResponse } from '../services/csv';
+import { PREVIEW_REFUSALS, checkPreview, downloadBody, previewBody, sealBelongsTo, type ExportAudience } from '../services/dataExport';
 import { putRecord } from '../services/recordStore';
 import { eraseRecordObjects } from '../services/recordErasure';
 
@@ -1208,12 +1213,15 @@ async function strangerTo(c: Ctx, user: any, proj: NonNullable<Awaited<ReturnTyp
 async function recordStanding(c: Ctx, user: Awaited<ReturnType<typeof requireAuth>>, proj: Awaited<ReturnType<typeof loadProject>>, projectId: number): Promise<RecordStanding> {
   const admin = user.role.toLowerCase() === 'admin';
   const founderOwns = holdsLicence(user, 'founder') && !!user.founder_id && user.founder_id === proj!.founder_id;
+  const readable = canReadProject(user, proj!);
+  const member = founderOwns || admin ? null : await getProjectMembershipRole(c.env, projectId, user.id);
   return {
-    readable: canReadProject(user, proj!),
+    readable,
+    exportWithheld: readable && member === 'advisor' && (await advisorExportScope(c.env, projectId, user.id)) === null,
     writable: canWriteProject(user, proj!),
     admin,
     superAdmin: isSuperAdmin(user),
-    owner: founderOwns || (!admin && (await getProjectMembershipRole(c.env, projectId, user.id)) === 'owner'),
+    owner: founderOwns || member === 'owner',
     plan: userMeetsTier(user, 'studio'),
   };
 }
@@ -1302,8 +1310,12 @@ captable.post('/record/:projectId/proposals/import', async (c) => {
  */
 captable.get('/record/:projectId/export.csv', async (c) => {
   let projectId: number;
-  try { projectId = await recordReader(c); } catch (e) { return recordError(c, e); }
   const user = await requireAuth(c);
+  try {
+    projectId = await recordReader(c);
+    // D10628: this file names every holder, so a level that withholds one allows no part of it.
+    if ((await exportScope(c, user, projectId)) !== 'full') return refuse(c, 403, EXPORT_NOT_SHARED);
+  } catch (e) { return recordError(c, e); }
   const asOf = today();
   let out: Awaited<ReturnType<typeof recordCsv>>;
   try {
@@ -1468,36 +1480,103 @@ function cartaVenture(configJson: string | null | undefined): number | null {
 const today = () => new Date().toISOString().slice(0, 10);
 
 /**
- * D1020 §5 — the recorded cap table of one venture as CSV. Read gate; a reader
- * who may not write gets no holder emails. One audit row, written before the
- * file is answered: no audit, no export.
+ * D10628 (#10628) — who may take the cap table out, and how much of it. The
+ * venture's read gate first (`ventureFor`); an advisor then exports at the
+ * level the founder set for them (`advisorExportScope`).
  */
-captable.get('/register/:projectId/export.csv', async (c) => {
+const EXPORT_NOT_SHARED = { code: 'export_not_shared', message: 'You can view this cap table but not export it. The venture\'s owner can change your access.' } as const;
+
+async function exportScope(c: Ctx, user: AuthUser, projectId: number): Promise<CapTableExportScope | null> {
+  return (await getProjectMembershipRole(c.env, projectId, user.id)) === 'advisor' ? advisorExportScope(c.env, projectId, user.id) : 'full';
+}
+
+/** The reader's access as facts, read from the tables now: never the request's cached answer. Null when there is none. */
+async function exportAccessNow(c: Ctx, user: AuthUser, projectId: number): Promise<{ scope: CapTableExportScope; withEmail: boolean } | null> {
+  const row = await loadProjectRow(c.env, projectId);
+  if (!row) return null;
+  const project = await computeProjectPermissions(c.env, user, row);
+  if (!canReadProject(user, project)) return null;
+  const owner = !isCompanyExempt(user, row);
+  const scope = owner ? 'full' : await exportScope(c, user, projectId);
+  return scope && { scope, withEmail: canWriteProject(user, project) };
+}
+
+const accessFacts = (a: { scope: CapTableExportScope; withEmail: boolean }) => `${a.scope}:${a.withEmail ? 'write' : 'read'}`;
+
+type Prepared = { refusal: Response } | { user: AuthUser; projectId: number; audience: ExportAudience; pkg: Awaited<ReturnType<typeof capTableExport>>; withEmail: boolean };
+
+/**
+ * The one way a cap table file or its preview is made: the gate, the package,
+ * then the access read again. Access that moved while the package was built
+ * refuses it, so nothing built for a wider reader is ever answered.
+ */
+async function prepareCapTableExport(c: Ctx, seal?: string): Promise<Prepared> {
   const user = await requireAuth(c) as AuthUser;
   const projectId = Number(c.req.param('projectId'));
-  if (!Number.isSafeInteger(projectId) || projectId <= 0) return c.json({ detail: 'Invalid project_id' }, 400);
-  let proj: ProjectRow;
-  try { proj = await ventureFor(c, projectId, user); } catch (e) { return asJsonError(c, e); }
-  const withEmail = canWriteProject(user, proj);
-  const asOf = today();
-  let csv: string;
+  if (!Number.isSafeInteger(projectId) || projectId <= 0) return { refusal: refuse(c, 400, { code: 'invalid_project', message: 'Invalid project_id' }) };
+  const lost = async () => (await sealBelongsTo(c.env, seal, 'cap_table', { userId: user.id, projectId })
+    ? refuse(c, PREVIEW_REFUSALS.access_lost.status, PREVIEW_REFUSALS.access_lost) : null);
+  try { await ventureFor(c, projectId, user); } catch (e) { return { refusal: (await lost()) ?? asJsonError(c, e) }; }
   try {
-    const register = await readRegister(c.env, { kind: 'venture', projectId });
-    csv = registerCsv(register, asOf, withEmail);
-    await auditStatement(c.env, user, await actorHash(user as { email?: string | null }), projectId, 'cap_table_register_exported', {
-      format: 'csv', as_of: asOf, holders: register.holders.length, securities: register.securities.length, emails: withEmail,
+    const access = await exportAccessNow(c, user, projectId);
+    if (!access) return { refusal: (await lost()) ?? refuse(c, 403, EXPORT_NOT_SHARED) };
+    const named = await c.env.DB.prepare('SELECT name FROM projects WHERE id = ?').bind(projectId).first<{ name: string | null }>();
+    const pkg = await capTableExport(c.env, { id: projectId, name: named?.name ?? null }, access);
+    const after = await exportAccessNow(c, user, projectId);
+    if (!after) return { refusal: refuse(c, PREVIEW_REFUSALS.access_lost.status, PREVIEW_REFUSALS.access_lost) };
+    if (accessFacts(after) !== accessFacts(access)) return { refusal: refuse(c, PREVIEW_REFUSALS.access_changed.status, PREVIEW_REFUSALS.access_changed) };
+    return { user, projectId, pkg, withEmail: access.withEmail, audience: { userId: user.id, projectId, access: accessFacts(access) } };
+  } catch (e) {
+    if (e instanceof RecordError) return { refusal: recordError(c, e) };
+    return { refusal: refuse(c, 500, { code: 'cap_register_export_failed', message: 'The cap table could not be exported. Nothing was downloaded; try again in a moment.', raw: e }) };
+  }
+}
+
+/** One audit row per file, before the file is answered: no audit, no export (D1020 §5). Null when written. */
+async function auditCapTableExport(c: Ctx, p: Exclude<Prepared, { refusal: Response }>, manifest: boolean): Promise<Response | null> {
+  try {
+    await auditStatement(c.env, p.user, await actorHash(p.user as { email?: string | null }), p.projectId, 'cap_table_register_exported', {
+      format: 'csv', as_of: p.pkg.asOf, holders: p.pkg.holders, securities: p.pkg.securities, withheld: p.pkg.withheld, emails: p.withEmail, manifest,
     }).run();
+    return null;
   } catch (e) {
     return refuse(c, 500, { code: 'cap_register_export_failed', message: 'The cap table could not be exported. Nothing was downloaded; try again in a moment.', raw: e });
   }
-  return new Response(csv, {
-    status: 200,
-    headers: {
-      'Content-Type': 'text/csv; charset=utf-8',
-      'Content-Disposition': `attachment; filename="cap-table-${projectId}-${asOf}.csv"`,
-      'Cache-Control': 'no-store',
-    },
-  });
+}
+
+/** D1020 §5 — the recorded cap table of one venture as CSV, from the same package the preview describes (D10628). */
+captable.get('/register/:projectId/export.csv', async (c) => {
+  const p = await prepareCapTableExport(c);
+  if ('refusal' in p) return p.refusal;
+  const unaudited = await auditCapTableExport(c, p, false);
+  if (unaudited) return unaudited;
+  return csvResponse(p.pkg.csv, p.pkg.description.file.name, { 'Cache-Control': 'no-store' });
+});
+
+/** D10628 — what that file holds, before it is downloaded. Reads only; no audit row, because no file leaves. */
+captable.get('/register/:projectId/export/preview', async (c) => {
+  const p = await prepareCapTableExport(c);
+  if ('refusal' in p) return p.refusal;
+  c.header('Cache-Control', 'no-store');
+  return c.json(await previewBody(c.env, p.pkg, p.audience));
+});
+
+/**
+ * D10628 — the CSV and its manifest in one answer. The access and the data are
+ * read again, and a preview that no longer matches either is refused before
+ * anything is audited or sent.
+ */
+captable.get('/register/:projectId/export/download', async (c) => {
+  const seal = c.req.query('preview');
+  const p = await prepareCapTableExport(c, seal);
+  if ('refusal' in p) return p.refusal;
+  const verdict = await checkPreview(c.env, seal, p.pkg, p.audience);
+  const no = verdict !== 'ok' ? PREVIEW_REFUSALS[verdict] : p.pkg.description.empty ? PREVIEW_REFUSALS.empty : null;
+  if (no) return refuse(c, no.status, no);
+  const unaudited = await auditCapTableExport(c, p, true);
+  if (unaudited) return unaudited;
+  c.header('Cache-Control', 'no-store');
+  return c.json(await downloadBody(p.pkg));
 });
 
 /**

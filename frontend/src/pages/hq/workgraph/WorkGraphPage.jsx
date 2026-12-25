@@ -6,7 +6,7 @@ import AdminBoardFrame from '../../admin/AdminBoardFrame';
 import {
   TABS, tabOf, ACTIONS, actionOf, RISK_CLASSES, riskClassOf, NOT_RECORDED, sourceLabel, scanTime, scanStamp, ageWords,
   pageState, workOf, summary, countWords, pairGroups, conflictWords, hunkWords, mergeWords, checksWords, queueWords, baseWords,
-  claimOfPr, repoUrl,
+  reviewWords, leaseWords, claimOfPr, repoUrl,
 } from './workgraphModel';
 
 /**
@@ -218,8 +218,10 @@ function Work({ i, gh }) {
   );
 }
 
-function Reasons({ i, gh }) {
+/** An open row: its reasons and the values beside them; exported for tests. */
+export function Reasons({ i, gh }) {
   const reasons = i?.recommendation?.reasons || [];
+  const lease = leaseWords(i?.lease);
   return (
     <div className="grid gap-3 md:grid-cols-2">
       <div>
@@ -234,7 +236,7 @@ function Reasons({ i, gh }) {
         </ol>
       </div>
       <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-[12px]">
-        <dt className="text-axal-muted dark:text-gray-400">Lease</dt><dd><NR reason={i?.lease?.reason || 'the lease is not readable by the scan yet'} /></dd>
+        <dt className="text-axal-muted dark:text-gray-400">Lease</dt><dd>{lease ? <Words w={lease} /> : <NR reason={i?.lease?.reason || 'the lease is not readable by the scan yet'} />}</dd>
         <dt className="text-axal-muted dark:text-gray-400">Owner override</dt><dd><NR reason={NOT_RECORDED.override} /></dd>
         <dt className="text-axal-muted dark:text-gray-400">Estimated lifespan</dt><dd><NR reason={NOT_RECORDED.lifespan} /></dd>
         <dt className="text-axal-muted dark:text-gray-400">Open</dt><dd><Ext href={gh && `${gh}/issues/${i.issue}`}>Issue #{i.issue} on GitHub</Ext></dd>
@@ -314,7 +316,7 @@ function InFlight({ work, scan, gh, atLeast }) {
         ))}
       </ul>
       <p className="border-t border-axal-hairline px-4 py-2 text-[11px] text-axal-muted dark:border-gray-800 dark:text-gray-400">
-        Lease, owner override and estimated lifespan read Not recorded on every row; open a row to see why.
+        {work.intents.some((i) => leaseWords(i?.lease)) ? 'Owner override' : 'Lease, owner override'} and estimated lifespan read Not recorded on every row; open a row to see why.
       </p>
     </section>
   );
@@ -401,7 +403,7 @@ function Pairs({ snapshot, scan, gh, atLeast }) {
 
 function Evidence({ snapshot, work, scan, gh, atLeast }) {
   const prs = Array.isArray(snapshot.prs) ? snapshot.prs : [];
-  const rows = prs.map((pr) => ({ pr, claim: claimOfPr(work, pr.number), cells: [mergeWords(pr.evidence?.merge), checksWords(pr.evidence?.checks), queueWords(pr.evidence?.queue), baseWords(pr.evidence?.baseAge)] }));
+  const rows = prs.map((pr) => ({ pr, claim: claimOfPr(work, pr.number), review: reviewWords(pr.evidence?.review), cells: [mergeWords(pr.evidence?.merge), checksWords(pr.evidence?.checks), queueWords(pr.evidence?.queue), baseWords(pr.evidence?.baseAge)] }));
   const heads = ['Merge status', 'Required checks', 'CI queue delay', 'Base'];
   return (
     <section className="rounded-xl border border-axal-hairline bg-white dark:border-gray-800 dark:bg-gray-900" aria-labelledby="ev-h">
@@ -414,14 +416,14 @@ function Evidence({ snapshot, work, scan, gh, atLeast }) {
           <table className="hidden w-full border-collapse md:table" data-testid="wg-ev-table">
             <thead><tr><th scope="col" className={HEAD}>PR</th>{heads.map((h) => <th key={h} scope="col" className={HEAD}>{h}</th>)}<th scope="col" className={HEAD}>Review delay</th></tr></thead>
             <tbody>
-              {rows.map(({ pr, claim, cells }) => (
+              {rows.map(({ pr, claim, review, cells }) => (
                 <tr key={pr.number}>
                   <td className={CELL}>
                     <Ext href={gh && `${gh}/pull/${pr.number}/checks`}>PR #{pr.number}</Ext>{pr.draft && <span className="ml-1 text-[11px] text-axal-muted dark:text-gray-400">Draft</span>}{pr.stale && <span className="ml-1 text-[11px] font-semibold text-amber-800 dark:text-amber-300">Stale</span>}
                     <span className={SMALL}>{(pr.paths || []).length} changed paths · {claim ? `claim #${claim}` : 'no claim'}</span>
                   </td>
                   {cells.map((w, n) => <td key={n} className={CELL}><Words w={w} /></td>)}
-                  <td className={CELL}><NR reason={NOT_RECORDED.reviewDelay} /></td>
+                  <td className={CELL}>{review ? <Words w={review} /> : <NR reason={NOT_RECORDED.reviewDelay} />}</td>
                 </tr>
               ))}
             </tbody>
@@ -434,7 +436,7 @@ function Evidence({ snapshot, work, scan, gh, atLeast }) {
               </li>
             ))}
           </ul>
-          <p className="border-t border-axal-hairline px-4 py-2 text-[11px] text-axal-muted dark:border-gray-800 dark:text-gray-400">Review delay reads Not recorded on every row: {NOT_RECORDED.reviewDelay}. Pending includes required checks that have not reported. Not measured and Unknown each carry the reason the read gave nothing.</p>
+          <p className="border-t border-axal-hairline px-4 py-2 text-[11px] text-axal-muted dark:border-gray-800 dark:text-gray-400">{rows.some((r) => r.review) ? 'Review delay is the time from asking for review to the first review by someone else.' : `Review delay reads Not recorded on every row: ${NOT_RECORDED.reviewDelay}.`} Pending includes required checks that have not reported. Not measured and Unknown each carry the reason the read gave nothing.</p>
         </>
       )}
     </section>

@@ -100,6 +100,7 @@ import { createReport, fieldErrorSentence, patchReport, readIfMatch, type FieldE
 import { activeGrant, projectNdaActive, logAccess } from './data_room';
 import { conclusionsOf } from '../services/citedConclusions';
 import { citedSources, servable } from '../services/citedPassages';
+import { answerReviews, requestsFor, type AnswerReviews, type ServedCitation } from '../services/researchReviewRequests';
 import { reconcileRoomRefs, roomFileStillThere, roomDto, roomRefsOf, type RoomRef } from '../services/roomLibrary';
 import { tierAdmits, investorCommitted, admittedCounts, grantFolderScope, folderInScope } from '../services/dataRoomAccess';
 import { investorHasDealRelationship } from '../services/dealAccess';
@@ -110,6 +111,7 @@ import { investorRoomRequests, type InvestorRoomRequest } from '../services/data
 import { suffixAmount } from '../../../frontend/src/lib/money.js';
 import { putRecordOrThrow } from '../services/recordStore';
 import { eraseRecordObjects } from '../services/recordErasure';
+import { commitmentBasis, commitmentColumns, commitmentMajor, type CommitmentColumns } from '../services/prospectCommitment';
 
 const research = new Hono<{ Bindings: Env }>();
 research.route('/collections', researchCollections);
@@ -699,8 +701,20 @@ function storedCitations(raw: string | null | undefined): Array<{ n?: number | n
  */
 async function answerDtos(env: Env, userId: number, rows: AskAnswerRow[]) {
   const cited = rows.map((r) => storedCitations(r.citations));
-  const sources = await citedSources(env, userId, cited.flat());
-  return rows.map((r, i) => answerDto(r, servable(cited[i], sources)));
+  const [sources, requests] = await Promise.all([citedSources(env, userId, cited.flat()), requestsFor(env, userId, rows.map((r) => r.id))]);
+  return rows.map((r, i) => {
+    const dto = answerDto(r, servable(cited[i], sources));
+    // D10614 part 4: which cited sources the member may ask a reviewer about, and what they already asked.
+    const reviews: AnswerReviews = answerReviews(env, dto.citations as ServedCitation[], requests && (requests.get(r.id) ?? []));
+    return { ...dto, reviews };
+  });
+}
+
+/** D10614 part 4: one of the caller's own answers as it is served now, with its row id. Null when it is not theirs. */
+export async function ownAnswer(env: Env, userId: number, uid: string) {
+  const row = await env.DB.prepare('SELECT * FROM research_ask_answers WHERE uid = ? AND owner_user_id = ?')
+    .bind(uid, userId).first<AskAnswerRow>();
+  return row && { id: row.id, item: (await answerDtos(env, userId, [row]))[0] };
 }
 
 const answerDto = (r: AskAnswerRow, citations: Array<{ n?: number | null }>) => ({
@@ -3438,9 +3452,10 @@ const DRAFT_SURFACES: Record<string, {
       const pid = await founderProject(c, userId, scope);
       if (pid == null) return [];
       const round = await c.env.DB.prepare(
-        `SELECT name, target_amount, pre_money, pro_rata_reserved, close_date, created_at
+        `SELECT name, target_amount, pre_money, pro_rata_reserved, close_date, created_at, currency
            FROM raise_rounds WHERE project_id = ? AND status = 'active'`
       ).bind(pid).first<{
+        currency: string | null;
         name: string | null; target_amount: number | null; pre_money: number | null;
         pro_rata_reserved: number | null; close_date: string | null; created_at: string | null;
       }>();
@@ -3453,11 +3468,20 @@ const DRAFT_SURFACES: Record<string, {
           + `close ${round.close_date || 'NOT RECORDED'}`);
       }
       const allocs = await c.env.DB.prepare(
-        `SELECT COALESCE(commit_status, 'signed') AS state, COUNT(*) AS n, COALESCE(SUM(amount), 0) AS total
-           FROM raise_prospects WHERE project_id = ? AND stage = 'committed' AND amount IS NOT NULL
-          GROUP BY COALESCE(commit_status, 'signed')`
-      ).bind(pid).all<{ state: string; n: number; total: number }>();
-      for (const a of (allocs.results || [])) {
+        `SELECT commit_status, ${commitmentColumns()}
+           FROM raise_prospects WHERE project_id = ? AND stage = 'committed'`
+      ).bind(pid).all<{ commit_status: string | null } & CommitmentColumns>();
+      // D6076: the saved commitment, or the check where none was saved, named apart. Another currency is never added in.
+      const groups = new Map<string, { state: string; n: number; total: number }>();
+      for (const p of (allocs.results || [])) {
+        const amount = commitmentMajor(p, round?.currency || 'USD');
+        if (amount == null) continue;
+        const state = commitmentBasis(p) === 'check' ? `${p.commit_status ?? 'signed'}, by the indicative check with no commitment amount recorded` : p.commit_status ?? 'status not recorded';
+        const g = groups.get(state) ?? { state, n: 0, total: 0 };
+        g.n += 1; g.total += amount;
+        groups.set(state, g);
+      }
+      for (const a of [...groups.values()].sort((x, y) => x.state.localeCompare(y.state))) {
         lines.push(`Committed as ${a.state}: ${a.n} allocation${a.n === 1 ? '' : 's'} totalling ${a.total}`);
       }
       const scenario = await c.env.DB.prepare(
