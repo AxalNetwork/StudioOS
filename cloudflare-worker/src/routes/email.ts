@@ -19,7 +19,7 @@ const REMINDER_COOLDOWN_HOURS = 24 * 7;
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
 const MIGRATED = new WeakMap<object, boolean>();
-export async function ensureInviteSchema(env: Env) {
+async function ensureSchema(env: Env) {
   if (MIGRATED.get(bindingKey(env))) return;
   const stmts = [
     `CREATE TABLE IF NOT EXISTS referral_invites (
@@ -52,6 +52,7 @@ export async function ensureInviteSchema(env: Env) {
   ];
   if (await runSchemaGroups(env, 'referral invites', stmts.map((s) => [s]))) MIGRATED.set(bindingKey(env), true);
 }
+export { ensureSchema as ensureInviteSchema };
 
 // Task #4 — Backfill `signed_up_user_id` for any sent-but-unjoined invite
 // whose recipient_email now matches a real users row. Runs once per call
@@ -91,7 +92,7 @@ async function getSenderInfo(env: Env, userId: number): Promise<{ name: string; 
 
 email.post('/send-referral-invites', async (c) => {
   const user = await requireAuth(c);
-  await ensureInviteSchema(c.env);
+  await ensureSchema(c.env);
 
   let body: any;
   try { body = await c.req.json(); } catch { return c.json({ error: 'Invalid JSON body' }, 400); }
@@ -246,7 +247,7 @@ email.post('/send-referral-invites', async (c) => {
 // in `users` is upgraded to status='joined' before the read query.
 email.get('/invites', async (c) => {
   const user = await requireAuth(c);
-  await ensureInviteSchema(c.env);
+  await ensureSchema(c.env);
   await backfillJoinedStatus(c.env, user.id);
   const r: any = await c.env.DB.prepare(
     `SELECT i.id, i.recipient_email, i.recipient_name, i.status,
@@ -273,7 +274,7 @@ email.get('/invites', async (c) => {
 // records an activity_log row for support traceability.
 email.post('/invites/:id/remind', async (c) => {
   const user = await requireAuth(c);
-  await ensureInviteSchema(c.env);
+  await ensureSchema(c.env);
 
   const inviteId = parseInt(c.req.param('id'), 10);
   if (!Number.isFinite(inviteId) || inviteId <= 0) {
