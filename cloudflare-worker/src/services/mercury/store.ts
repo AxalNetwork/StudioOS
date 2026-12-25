@@ -21,6 +21,7 @@
  */
 import type { Env, User } from '../../types';
 import { decryptColumn, encryptColumn } from '../columnCipher';
+import { assertProviderRunning } from '../providerPause';
 import { AXAL_ENTITIES, type AxalEntityKey } from '../legalDocFormat';
 import type { ParsedAccount, ParsedTransaction } from './parse';
 import { recordStatement, reversalCause } from '../capitalCallBankReversals';
@@ -62,7 +63,9 @@ export function encryptToken(env: Env, uid: string, token: string): Promise<stri
   return encryptColumn(env, TABLE, COLUMN, uid, token);
 }
 
-export function decryptToken(env: Env, row: Pick<ConnectionRow, 'uid' | 'credentials_enc'>): Promise<string | null> {
+/** Throws `ProviderPausedError` before the token is opened while HQ has Mercury switched off (D11104). */
+export async function decryptToken(env: Env, row: Pick<ConnectionRow, 'uid' | 'credentials_enc'>): Promise<string | null> {
+  await assertProviderRunning(env, 'mercury');
   return decryptColumn(env, TABLE, COLUMN, row.uid, row.credentials_enc);
 }
 
