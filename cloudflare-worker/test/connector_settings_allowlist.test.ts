@@ -10,6 +10,7 @@ import { Hono } from 'hono';
 import { SignJWT } from 'jose';
 import integrations from '../src/routes/integrations.ts';
 import '../src/integrations/providers/docusign.ts';
+import '../src/integrations/providers/github.ts';
 import '../src/integrations/providers/hubspot.ts';
 import { getProviderImpl } from '../src/integrations/registry.ts';
 import { d1Over } from './_d1_sqlite.mjs';
@@ -17,6 +18,7 @@ import { d1Over } from './_d1_sqlite.mjs';
 const JWT_SECRET = 'x'.repeat(64); // synthetic fixture key
 const DOCUSIGN = { account_id: 'acct-fixture', base_uri: 'https://demo.docusign.net', is_demo: true };
 const CUSTOM = { pattern: 'mcp', url: 'https://tools.example.test/mcp', hosts: ['tools.example.test'], approved: {} };
+const GITHUB = { login: 'fixture', repositories: ['acme/app'], installations: [7], project_id: 5 };
 
 function fixture() {
   const db = new DatabaseSync(':memory:');
@@ -45,6 +47,7 @@ function fixture() {
   add.run('ds1', 'docusign', JSON.stringify(DOCUSIGN));
   add.run('mcp1', 'custom:fixture', JSON.stringify(CUSTOM));
   add.run('hs1', 'hubspot', '{}');
+  add.run('gh1', 'github', JSON.stringify(GITHUB));
   return { db, env: { DB: d1Over(db), JWT_SECRET, ENVIRONMENT: 'development' } as any };
 }
 
@@ -99,5 +102,41 @@ test('a connector that declares its settings still takes them and refuses the re
   assert.deepEqual(stored(db, 'hs1'), { pipeline_id: 'p1' });
   assert.equal((await patch(env, 'hs1', { something_else: 'changed' })).status, 400);
   assert.deepEqual(stored(db, 'hs1'), { pipeline_id: 'p1' });
+  db.close();
+});
+
+test('GitHub takes the repository mark and the common settings, and refuses every other key', async () => {
+  const { db, env } = fixture();
+  // The mark's repository names are checked against the picked ones, so a refused key beside a good mark saves neither.
+  const mark = { synced_with: { 'acme/app': 'lovable' } };
+  // JSON.parse keeps `__proto__` as a key of its own, as the route's body parser does.
+  for (const body of [{ something_else: 'changed' }, { ...mark, something_else: 'changed' }, { sync_frequency: 'daily', something_else: 'changed' },
+    { login: 'changed' }, { project_id: 6 }, { constructor: 'changed' }, JSON.parse('{"__proto__":{"a":1}}')]) {
+    const r = await patch(env, 'gh1', body);
+    assert.equal(r.status, 400, JSON.stringify(body));
+    assert.equal(r.body.error, 'invalid_config');
+    assert.match(r.body.message, /^unknown_config_key: /);
+    assert.deepEqual(stored(db, 'gh1'), GITHUB, 'nothing saved');
+  }
+  // The repository choice keeps its own refusal, which names the route that saves it.
+  for (const key of ['repositories', 'installations']) {
+    assert.equal((await patch(env, 'gh1', { [key]: [] })).body.message, 'use_repositories_route');
+  }
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM integration_logs WHERE event_type = 'config_update'").get()?.n, 0);
+  assert.equal((await patch(env, 'gh1', { ...mark, sync_frequency: 'daily' })).status, 200);
+  assert.deepEqual(stored(db, 'gh1'), { ...GITHUB, ...mark, sync_frequency: 'daily' });
+  assert.equal((await patch(env, 'gh1', { sync_frequency: 'hourly' })).status, 200, 'a common setting alone');
+  db.close();
+});
+
+test('sync_frequency is one of the four words, never a list holding one', async () => {
+  const { db, env } = fixture();
+  for (const value of [['daily'], [['daily']], { toString: 'daily' }, null, 1, 'weekly']) {
+    const r = await patch(env, 'ds1', { sync_frequency: value });
+    assert.equal(r.status, 400, JSON.stringify(value));
+    assert.equal(r.body.error, 'invalid_sync_frequency');
+  }
+  assert.deepEqual(stored(db, 'ds1'), DOCUSIGN);
+  for (const value of ['live', 'hourly', 'daily', 'manual']) assert.equal((await patch(env, 'ds1', { sync_frequency: value })).status, 200);
   db.close();
 });

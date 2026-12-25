@@ -26,10 +26,11 @@ export function validateConnectorSettings(
   const providerPatch = { ...patch };
   const settings: Record<string, unknown> = {};
   if ('sync_frequency' in providerPatch) {
-    if (!['live', 'hourly', 'daily', 'manual'].includes(String(providerPatch.sync_frequency))) {
+    const frequency = providerPatch.sync_frequency;
+    if (typeof frequency !== 'string' || !['live', 'hourly', 'daily', 'manual'].includes(frequency)) {
       return { ok: false, error: 'invalid_sync_frequency' };
     }
-    settings.sync_frequency = providerPatch.sync_frequency;
+    settings.sync_frequency = frequency;
     delete providerPatch.sync_frequency;
   }
   if ('send_modes' in providerPatch) {

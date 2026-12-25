@@ -690,15 +690,15 @@ registerProvider({
   sync: (c, _user, row) => syncGithub(c.env, row),
   // The repository choice has its own route (`PUT /:uid/repositories`), which
   // re-reads the grant; a config patch may not set it around that check.
-  // D1084: `synced_with` marks a picked repository "Synced with Lovable".
+  // D1084: `synced_with` marks a picked repository "Synced with Lovable". It is the
+  // only setting a patch may save (D11030); the project comes with the repositories.
   validateConfig(patch, existing) {
     if ('repositories' in patch || 'installations' in patch) return { ok: false, error: 'use_repositories_route' };
-    if ('synced_with' in patch) {
-      const v = checkSyncedWith(patch.synced_with, existing);
-      if (!v.ok) return { ok: false, error: v.error };
-      return { ok: true, patch: { ...patch, synced_with: v.synced_with } };
-    }
-    return { ok: true, patch };
+    const unknown = Object.keys(patch).find((k) => k !== 'synced_with');
+    if (unknown !== undefined) return { ok: false, error: `unknown_config_key: ${unknown}` };
+    if (!('synced_with' in patch)) return { ok: true, patch: {} };
+    const v = checkSyncedWith(patch.synced_with, existing);
+    return v.ok ? { ok: true, patch: { synced_with: v.synced_with } } : { ok: false, error: v.error };
   },
 });
 
