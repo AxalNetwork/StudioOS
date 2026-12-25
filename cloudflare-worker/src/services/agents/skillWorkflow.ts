@@ -145,6 +145,8 @@ export type AgentFact = {
   uid: string; role_key: string; company_id: number | null; status: 'active' | 'paused' | 'removed';
   /** The sponsor's approved tools now (`grantsOf(tool_grants_json)`). */
   grants: string[];
+  /** The read keys the role's rule book in force grants. Missing reads as none: a run refuses such a read `not_granted`. */
+  reads?: readonly string[];
   /** skill uid → the version pinned in `agent_skill_links`. */
   pins: Record<string, number>;
   /** The model the agent is configured with, when known; the plan records it as REQUESTED, the run the actual. */
@@ -227,6 +229,7 @@ function fields(v: unknown, path: string, out: Refusal[], evidence = false): voi
     if (evidence && 'evidence' in f) {
       const e = f.evidence;
       if (!isObj(e)) out.push({ code: 'definition_invalid', path: `${p}.evidence` });
+      else if (f.type === 'number' || f.type === 'boolean') out.push({ code: 'definition_invalid', path: `${p}.evidence`, detail: { reason: 'type_carries_no_evidence' } });
       else {
         closed(e, ['read', 'expects'], `${p}.evidence`, out);
         if (typeof e.read !== 'string' || !READ_RE.test(e.read)) out.push({ code: 'definition_invalid', path: `${p}.evidence.read` });
@@ -429,14 +432,15 @@ const fieldOf = (fs: readonly Field[], name: string) => fs.find((f) => f.name ==
 
 /**
  * #4535 part 6: whether the definition covers one declared need, in one of two ways (the owner's A, 2026-12-10):
- *   - a granted read: the need's `<source>.read` tool is one of the tools this node uses (each already checked
- *     against the skill's version and the agent's grants), and a built reader gives the kind of evidence it needs; or
+ *   - a granted read: the company's rule book for the agent's role names the need's read key (a run refuses any other
+ *     as `not_granted`, `skillEvidence.ts`), its `<source>.read` tool is one of the tools this node uses (each already
+ *     checked against the skill's version and the agent's grants), and a built reader gives the evidence it needs; or
  *   - a mapped input: an input of the node tagged with this need, fed by a WORKFLOW input tagged the same. Another
  *     node's output never covers one. A required need takes a required input, so the evidence cannot be left out.
  * It reads the definition and the static matrix only: whether the records exist is the run's preflight, not this.
  */
-function covers(def: WorkflowDefinition, n: NodeDef, tools: readonly string[], need: InputNeed): boolean {
-  if (need.served && tools.includes(`${need.read.split('.')[0]}.read`)) return true;
+function covers(def: WorkflowDefinition, n: NodeDef, tools: readonly string[], reads: readonly string[], need: InputNeed): boolean {
+  if (need.served && reads.includes(need.read) && tools.includes(`${need.read.split('.')[0]}.read`)) return true;
   const carries = (f: Field | undefined) => !!f?.evidence && f.evidence.read === need.read && f.evidence.expects === need.expects && (f.required || !need.required);
   return n.inputs.some((f) => {
     const src = n.mapping[f.name];
@@ -472,12 +476,12 @@ export function validateWorkflow(input: unknown, ctx: ValidationContext): Valida
   const resolved: Record<string, Resolved> = {};
   const not_checked: NotChecked[] = []; const limits: InputLimit[] = [];
   /** The input contract of one skill reference that passed `checkSkill`. False when there is none to check. */
-  const contract = (n: NodeDef, ref: { skill_uid: string; tools: string[] }, path: string, fallback: boolean): boolean => {
+  const contract = (n: NodeDef, ref: { skill_uid: string; tools: string[] }, agent: AgentFact, path: string, fallback: boolean): boolean => {
     const needs = ctx.skills[ref.skill_uid].input_contract;
     const at = fallback ? { fallback: true as const } : {};
     if (!needs?.length) { not_checked.push({ check: 'skill_input_contract', node: n.key, ...at }); return false; }
     for (const need of needs) {
-      if (covers(def, n, ref.tools, need)) continue;
+      if (covers(def, n, ref.tools, agent.reads ?? [], need)) continue;
       const what = { need: need.field, read: need.read, expects: need.expects };
       if (need.required) out.push({ code: 'input_contract_unmet', path, node: n.key, detail: what });
       else limits.push({ node: n.key, ...what, ...at });
@@ -489,7 +493,7 @@ export function validateWorkflow(input: unknown, ctx: ValidationContext): Valida
     const primary = checkSkill(ctx, n, p, n.key);
     // A node refused before its contract was read is not checked either.
     if (!primary.ok) { out.push(primary.refusal); not_checked.push({ check: 'skill_input_contract', node: n.key }); return; }
-    let checked = contract(n, n, p, false);
+    let checked = contract(n, n, primary.agent, p, false);
     let fallback: Resolved['fallback'] = null;
     if (n.failure.on_failure === 'fallback') {
       const fb = n.failure.fallback;
@@ -502,7 +506,7 @@ export function validateWorkflow(input: unknown, ctx: ValidationContext): Valida
         const extra = f.version.tools.find((t) => !primary.version.tools.includes(t));
         if (extra) out.push({ code: 'fallback_widens_grants', path: `${p}.failure.fallback`, node: n.key, detail: { reason: 'skill_tool', tool: extra } });
         else {
-          checked = contract(n, fb, `${p}.failure.fallback`, true) && checked;
+          checked = contract(n, fb, f.agent, `${p}.failure.fallback`, true) && checked;
           fallback = { skill: { uid: fb.skill_uid, version: f.version.version, content_hash: f.version.content_hash }, agent_uid: f.agent.uid };
         }
       }
