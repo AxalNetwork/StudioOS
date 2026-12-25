@@ -14,9 +14,10 @@
  *
  * Worker: `POST /api/admin/ai-agents/skills/:uid/restore` (`adminHqSkillsApi.restore`), `GET /:uid/diff`,
  * `GET /:uid/pins`. A restore publishes nothing and moves no agent; the draft goes through the existing review,
- * evals and Publish gate. Eadwyn's proposals (SK-26, SK-27, SK-28) are not built: no route serves one.
+ * evals and Publish gate. Eadwyn's proposals for the version (SK-26) and the reason (SK-27) are
+ * `SkillRestoreProposals.jsx` (part 6); neither sends a restore.
  */
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Card } from '../../../ui';
 import Lightbox from '../../../ui/Lightbox.jsx';
 import { adminHqSkillsApi } from '../../../lib/api/adminHqSkills.js';
@@ -26,8 +27,9 @@ import { diffRows, reusedLine } from './skillLifecycleModel.js';
 import { NOT_RECORDED } from './aiAgentsModel.js';
 import {
   REASON_MAX, RESTORE_REASON_ERROR, RESTORE_RULE, editedAt, lastEdit, reasonState, restoreRefusal, restoredFrom, restoredLines,
-  timelineNotes, timelineRow, unpublishedEdits, versionRows,
+  stillSuggested, timelineNotes, timelineRow, unpublishedEdits, versionRows,
 } from './restoreModel.js';
+import { ReasonSuggestion, VersionProposal } from './SkillRestoreProposals.jsx';
 
 const H3 = 'text-[14px] font-bold text-axal-ink dark:text-gray-100';
 const MUTED = 'text-[12.5px] text-axal-muted dark:text-gray-400';
@@ -175,7 +177,11 @@ export function RestoreDialog({ skill, versions, initialVersion, onClose, onRest
   const [refusal, setRefusal] = useState(null);
   const [failed, setFailed] = useState(false);
   const [confirm, setConfirm] = useState(false);
+  // Every reason Eadwyn suggested here: none of them can be sent as written (owner Q2, A).
+  const [suggested, setSuggested] = useState([]);
+  const field = useRef(null);
   const r = reasonState(reason);
+  const unedited = stillSuggested(reason, suggested);
   const fieldError = (touched && !r.fits && r.length > 0) || refusal?.field;
 
   const send = async (discard) => {
@@ -220,8 +226,8 @@ export function RestoreDialog({ skill, versions, initialVersion, onClose, onRest
       onClose={onClose} width={640} phone="sheet" testId="restore-dialog"
       footer={<div className="flex flex-wrap justify-end gap-2">
         <button type="button" className={BTN} disabled={busy} onClick={onClose}>Cancel</button>
-        <button type="button" className={PRIMARY} disabled={busy || !r.fits} aria-busy={busy || undefined}
-          title={r.fits ? undefined : 'Write a reason of at least 10 characters'} onClick={() => send(false)} data-testid="restore-go">
+        <button type="button" className={PRIMARY} disabled={busy || !r.fits || unedited} aria-busy={busy || undefined}
+          title={!r.fits ? 'Write a reason of at least 10 characters' : unedited ? 'Change Eadwyn’s suggestion first' : undefined} onClick={() => send(false)} data-testid="restore-go">
           {busy ? 'Restoring…' : `Restore v${version} as draft`}
         </button>
       </div>}>
@@ -242,14 +248,16 @@ export function RestoreDialog({ skill, versions, initialVersion, onClose, onRest
         </section>
         <DiffBlock uid={skill.uid} version={version} />
         <label className={LABEL}>Reason · required, 10 to {REASON_MAX} characters · kept in the audit log
-          <textarea value={reason} rows={3} maxLength={REASON_MAX + 50} className={FIELD} placeholder={`Why go back to v${version}?`}
+          <textarea ref={field} value={reason} rows={3} maxLength={REASON_MAX + 50} className={FIELD} placeholder={`Why go back to v${version}?`}
             aria-invalid={fieldError ? true : undefined} aria-describedby={fieldError ? 'restore-reason-error' : undefined}
             onChange={(e) => { setReason(e.target.value); if (refusal?.field) setRefusal(null); }} onBlur={() => setTouched(true)} data-testid="restore-reason" />
         </label>
         <div className="flex justify-between text-[12px]">
-          {fieldError ? <span id="restore-reason-error" role="alert" className="text-red-700 dark:text-red-300">{RESTORE_REASON_ERROR}</span> : <span className={MUTED}>{r.hint}</span>}
+          {fieldError ? <span id="restore-reason-error" role="alert" className="text-red-700 dark:text-red-300">{RESTORE_REASON_ERROR}</span> : <span className={MUTED} data-testid="restore-hint">{unedited ? 'Eadwyn’s words. Change them before you restore: the reason is yours.' : r.hint}</span>}
           <span className={MUTED} aria-live="polite" data-testid="restore-count">{r.length} / {REASON_MAX}</span>
         </div>
+        <ReasonSuggestion key={version} skill={skill} version={version}
+          onUse={(text) => { setSuggested((all) => [...all, text]); setReason(text); if (refusal?.field) setRefusal(null); field.current?.focus?.(); }} />
         {refusal && !refusal.field ? <RefusalCard refusal={refusal} onReload={onReload} /> : null}
         {failed ? <p role="alert" className="text-[12.5px] text-red-700 dark:text-red-300" data-testid="restore-failed">The restore didn’t go through. Nothing changed. Your reason is kept.</p> : null}
       </div>
@@ -316,6 +324,9 @@ export default function SkillRestore({ data, restored, onRestored, reload }) {
   return <>
     {restored ? <Restored answer={restored} /> : null}
     <PublishedVersions skill={data.skill} versions={data.versions} pins={pins} onRestore={setOpen} restoredLine={restored ? null : restoredFrom(data.timeline)} />
+    {versionRows(data.skill, data.versions, pins).some((r) => r.canRestore) ? (
+      <VersionProposal key={`${data.skill.draft_hash}-${data.skill.version}`} skill={data.skill} onAccept={setOpen} onReload={reload} />
+    ) : null}
     {open != null ? (
       <RestoreDialog skill={data.skill} versions={data.versions} initialVersion={open} onClose={() => setOpen(null)} onReload={() => { setOpen(null); reload(); }}
         onRestored={(answer) => { setOpen(null); onRestored(answer); }} />

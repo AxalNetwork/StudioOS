@@ -61,6 +61,12 @@ async function open(page, request, { width = 1440, theme = 'light', sent = [] } 
     if (p === base) return json(DETAIL);
     if (p === `${base}/pins`) return json(PINS);
     if (p === `${base}/diff`) return json({ from: 'draft', to: 'v2', frontmatter: [], steps: [{ op: 'remove', text: '[Compare each with its average]' }] });
+    if (p === `${base}/restore/proposals`) {
+      const b = req.postDataJSON();
+      if (b.estimate) return json({ estimate: { hold_microusd: 4200, model: 'model-b' } });
+      return json({ basis: { draft_hash: HASH('d'), versions: b.kind === 'reason' ? [1] : [2, 1] }, receipt: { held_microusd: 4200, charged_microusd: 1100 },
+        proposal: b.kind === 'reason' ? { reason: '[Drops the comparison step added in v2.]' } : { version: 1, why: '[v1 has no comparison step.]' } });
+    }
     if (p === `${base}/restore`) { sent.push(req.postDataJSON()); return json({ error: 'draft_has_changes', message: 'The draft has changes.', draft_hash: HASH('d') }, 409); }
     if (p === '/api/teams/roles') return json({ roles: [] });
     return json({});
@@ -139,3 +145,35 @@ test('restore by keyboard: opened, escaped, filled, sent, and kept', async ({ pa
   expect(sent).toHaveLength(1);
   expect(sent[0].discard_draft).toBeUndefined();
 });
+
+for (const [width, theme] of [[1440, 'light'], [390, 'dark']]) {
+  test(`Eadwyn’s proposals at ${width}, ${theme}: a version, then words for the reason`, async ({ page, request }) => {
+    const sent = [];
+    await open(page, request, { width, theme, sent });
+    await page.getByTestId('restore-proposal-ask').click();
+    await page.getByTestId('restore-proposal-run').click();
+    const panel = page.getByTestId('restore-proposal');
+    await expect(panel.getByTestId('restore-proposal-card')).toContainText('v1 [v1 has no comparison step.]');
+    expect(await wide(page)).toBeLessThanOrEqual(width);
+    expect.soft(await serious(page, '[data-testid="restore-proposal"]')).toEqual([]);
+    if (width === 390) expect.soft(await small(panel)).toEqual([]);
+    if (process.env.SHOTS_DIR) await panel.screenshot({ path: `${process.env.SHOTS_DIR}/proposal-${theme}-${width}.png` });
+    await page.getByTestId('restore-proposal-accept').click();
+
+    const dialog = page.getByTestId('restore-dialog');
+    await expect(dialog.getByTestId('restore-version')).toHaveValue('1');
+    await dialog.getByTestId('restore-suggestion-ask').click();
+    await dialog.getByTestId('restore-suggestion-run').click();
+    await expect(dialog.getByTestId('restore-suggestion-card')).toBeVisible();
+    await expect(dialog.getByTestId('restore-reason')).toHaveValue('');
+    expect.soft(await serious(page, '[data-testid="restore-dialog"]')).toEqual([]);
+    if (width === 390) expect.soft(await small(dialog)).toEqual([]);
+    await dialog.getByTestId('restore-suggestion-use').click();
+    await expect(dialog.getByTestId('restore-reason')).toBeFocused();
+    await expect(dialog.getByTestId('restore-go')).toBeDisabled();
+    if (process.env.SHOTS_DIR) await page.screenshot({ path: `${process.env.SHOTS_DIR}/suggestion-${theme}-${width}.png` });
+    await page.keyboard.type(' It read twice.');
+    await expect(dialog.getByTestId('restore-go')).toBeEnabled();
+    expect(sent).toEqual([]);
+  });
+}
