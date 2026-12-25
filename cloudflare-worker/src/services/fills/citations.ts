@@ -63,6 +63,8 @@ export const MAX_QUOTE = 400;
  * judge prose.
  */
 export const MIN_QUOTE = 24;
+/** The index states whose passages Ask answers from (`routes/research.ts`); a fill cites from no other. */
+const ANSWERABLE: readonly string[] = ['indexed', 'partial'];
 
 const tidy = (s: unknown): string => String(s ?? '').replace(/\s+/g, ' ').trim();
 
@@ -94,7 +96,14 @@ export async function citeFromLibrary(
     console.error('[fills] citeFromLibrary:', (e as Error).message);
     return null;
   }
-  const best = (hits || []).filter((h) => Number(h.score) >= CITE_SCORE_FLOOR)[0];
+  // D10619: the document row decides, as it does for Ask: the member's own, still there, indexed, and the passage from
+  // its current index run. A vector left behind by a removed document cites nothing.
+  let best: (typeof hits)[number] | null = null;
+  for (const h of (hits || []).filter((x) => Number(x.score) >= CITE_SCORE_FLOOR)) {
+    const doc = await env.DB.prepare('SELECT index_state, indexed_at FROM research_documents WHERE id = ? AND owner_user_id = ?')
+      .bind(Number(h.entity_id), userId).first<{ index_state: string; indexed_at: string | null }>().catch(() => null);
+    if (doc && ANSWERABLE.includes(doc.index_state) && (h.revision == null || h.revision === doc.indexed_at)) { best = h; break; }
+  }
   if (!best) return null;
 
   const quote = tidy(best.snippet).slice(0, MAX_QUOTE);

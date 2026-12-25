@@ -3660,6 +3660,9 @@ export { DeckRemote } from './durable-objects/deck-remote';
 export { WorkGraphLease } from './durable-objects/work-graph-lease';
 // D5586 part 3 (#5586): #5570's admission coordinator, bound as WORKSPACE_ADMISSION.
 export { WorkspaceAdmission } from './durable-objects/workspace-admission';
+// D5566 part 3 (#5566): the coding host's private RPC entrypoint and its broker state. Exported and not bound: binding them is an owner action.
+export { WorkspaceBrokerEntrypoint } from './rpc';
+export { WorkspaceBrokerState } from './durable-objects/workspace-broker';
 
 // D1528 (#3847, #3742 E3): the agent engine's scope object and task Workflow,
 // named in wrangler.toml's [[durable_objects.bindings]] and [[workflows]].

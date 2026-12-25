@@ -286,6 +286,16 @@ test('the scan adds Work in flight to the summary and workInFlight to the v2 sna
   const snap = JSON.parse(written[0]);
   assert.equal(snap.schema, 'studioos-pr-overlap-snapshot/v2');
   assert.deepEqual(snap.workInFlight.intents.map(i => [i.issue, i.recommendation.action]), [[5580, 'proceed'], [5590, 'wait']]);
+  // Part 9: with nothing configured no lease is asked for, the advice above is unchanged and the section says so.
+  assert.equal(snap.workInFlight.leases.status, 'not configured');
+  assert.deepEqual(snap.workInFlight.intents.map(i => i.lease.status), ['not configured', 'not configured']);
+  assert.match(logs[0], /nothing is blocked\. #5618 leases not configured: MERGE&#95;CONTROL&#95;URL and MERGE&#95;CONTROL&#95;LEASE&#95;READ&#95;TOKEN not set, so Merge Control was not asked\./);
+  const asked = [];
+  const fenced = await report({ api, dryRun: true, now: NOW, log() {}, leasesFor: async issues => { asked.push(issues);
+    return { status: 'read', at: NOW, leases: new Map(issues.map(issue => [issue, { issue, counter: 2, lease: { holder: 'S03', fence: 2, expiresAt: NOW + 1 } }])) }; } });
+  assert.deepEqual(asked, [[5580, 5590]]);
+  assert.deepEqual(fenced.work.intents.map(i => [i.issue, i.lease.status]), [[5580, 'held'], [5590, 'fenced']]);
+  assert.ok(fenced.work.intents[1].recommendation.reasons.some(r => r.rule === 'holds the live #5618 lease (fence 2)'));
   const off = await report({ api, dryRun: true, now: NOW, log() {}, readClaims: false });
   assert.equal(off.work, null);
 });

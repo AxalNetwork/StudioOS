@@ -12,10 +12,11 @@ link list the nav, the burger menu and the footer read.
 | --- | --- | --- |
 | `DoorPage.jsx` | the four doors, `/for-founders`, `/for-investors`, `/for-service-partners`, `/for-advisors` | D676 |
 | `FirmPage.jsx` | `/about` | D677 |
-| `PlatformPage.jsx` | `/platform` | D677 |
+| `PlatformPage.jsx` | `/platform`, two demonstrations, then the tools as cards that do not link | D7010 |
+| `Demonstration.jsx` | the three-panel worked example `/platform` and `/intelligence` share, always labelled Demonstration | D7010 |
 | `AdministratorsPage.jsx` | `/administrators` | D677 |
 | `MethodologyPage.jsx` | `/methodology` | D678 |
-| `IntelligencePage.jsx` | `/intelligence`, from the public model read | D678 |
+| `IntelligencePage.jsx` | `/intelligence`, one worked example, Research, then the public model read | D678, D7010 |
 | `ResourcesPage.jsx` | `/resources`, the Network overview | D679 |
 | `LegalDocument.jsx` | the frame `/terms`, `/privacy` and `/risk-disclosures` share | D680 |
 | `NewsletterPage.jsx` | `/newsletter`, the signup with the six public topics (board W1) | D813 |
@@ -26,11 +27,11 @@ link list the nav, the burger menu and the footer read.
 | `trustCenterModel.js` | the trust center's tabs, addresses and facts, pure; each block's state on the store, the strip, the matrix and the change log in words; a never-published block keeps the page's lines, everything else Not recorded | D1072, D1077 |
 
 The Network section's other pages (Articles, the Directory, Events, Circles,
-Jobs) and Contact were rebuilt in their existing files under
+Jobs), Contact and Request a walkthrough (`/demo`, D7010) were rebuilt in their existing files under
 `frontend/src/pages/`; the legal pages keep theirs too.
 
 Each group's styles are one stylesheet here, imported by its pages:
-`doors.css`, `firm.css`, `method.css`, `network.css`, `network2.css` and
+`doors.css`, `firm.css`, `method.css`, `demonstration.css`, `demo.css`, `network.css`, `network2.css` and
 `contact.css`; the newsletter's is `frontend/src/components/site/newsletter.css`, beside the
 signup block `SitePage` draws above every footer (D813). The page copy is the owner's and lives in `frontend/src/lib/`
 (`siteDoors.js`, `siteFirm.js`, `siteMethod.js`, `siteIntelligence.js`,

@@ -3,8 +3,7 @@ import { Link, useNavigate } from "react-router-dom";
 import { Check, Loader2, ArrowLeft, Lock } from "lucide-react";
 import { useAuth } from "../hooks/useAuthSync";
 import { spinoutLab } from "../lib/api";
-import { resolveOpenCohort, useCohortPlaces, placesLabel, trackFromSearch } from "../lib/spinoutLab";
-import { LAB_TRACKS } from "../lib/spinoutLabArsenal";
+import { START_POINTS, resolveOpenCohort, useCohortPlaces, placesLabel, trackFromSearch } from "../lib/spinoutLab";
 import {
   APPLY_STEPS, ORIGIN_OPTIONS, TTO_OPTIONS, IP_OPTIONS, CONFIDENTIAL_NOTE, FIELD_LABEL,
   emptyBasics, emptyAnswers, missingOnStep, missingBasics, missingAnswers, answersPayload,
@@ -12,6 +11,7 @@ import {
   committedApplicant, recordedSince, submitFailureKind,
 } from "../lib/applicationLifecycle";
 import { ApplicationStatusScreen } from "../components/spinout/ApplicationStatus";
+import ApplyStageStrip from "../components/spinout/ApplyStageStrip";
 import LabPageShell from "../components/spinout/LabPageShell";
 import { Unreadable } from "../ui";
 
@@ -87,13 +87,13 @@ export function ApplyStep({ step, basics, answers, setBasics, setAnswers }) {
         <Field label="Company or working name">
           <input type="text" value={basics.company} onChange={(e) => b("company")(e.target.value)} placeholder="e.g. Northwind Labs" data-testid="apply-company" className={input} />
         </Field>
-        {/* D6989 (#6989): the starting point chosen on the Lab page arrives as `?track=` and is preselected here; it is stored with the application. */}
+        {/* D6989 (#6989): the starting point chosen on the Lab page arrives as `?track=` and is preselected here; it is stored with the application. The words are the Lab page's and the stage strip's (D7009 part 2). */}
         <div role="radiogroup" aria-label="Starting point" data-testid="apply-track">
           <div className={labelCls}>Starting point</div>
           <div className="flex flex-col gap-2">
-            {LAB_TRACKS.map((t) => (
-              <Choice key={t.id} on={basics.track === t.id} name={t.name} note={t.brief} testId={`apply-track-${t.id}`}
-                onClick={() => b("track")(basics.track === t.id ? "" : t.id)} />
+            {START_POINTS.map((p) => (
+              <Choice key={p.id} on={basics.track === p.id} name={p.title} note={p.copy} testId={`apply-track-${p.id}`}
+                onClick={() => b("track")(basics.track === p.id ? "" : p.id)} />
             ))}
           </div>
         </div>
@@ -464,6 +464,9 @@ export default function SpinoutLabApplyPage({ previewMode = null, onPreviewSubmi
         />
         </>
       ) : (
+        <>
+        {/* D7009 part 2 (WB-03): where this form sits in applying. Change sets the form's own starting point; nothing is sent until submit. */}
+        <ApplyStageStrip stage={3} read={places.record} track={basics.track} onTrack={(id) => setBasics((prev) => ({ ...prev, track: id }))} className="mb-6" />
         <div className="flex flex-wrap gap-6 items-start">
           {/* STEP RAIL */}
           <nav aria-label="Application steps" className="flex-[0_1_220px] min-w-[200px]" data-testid="apply-rail">
@@ -571,6 +574,7 @@ export default function SpinoutLabApplyPage({ previewMode = null, onPreviewSubmi
             </aside>
           ) : null}
         </div>
+        </>
       )}
     </LabPageShell>
   );
