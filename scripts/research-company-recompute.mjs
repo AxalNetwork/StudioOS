@@ -15,7 +15,8 @@
  *   RESEARCH_RECOMPUTE_COOKIE='<Cookie header of an admin session>' \
  *     node scripts/research-company-recompute.mjs --base https://<host> \
  *       [--confirm-production] [--after <uid> --rules-version <v>] [--limit 1..100]
- *   node scripts/research-company-recompute.mjs --dry-run
+ *       [--max-pages <n>] [--expect-rows <n>]
+ *   node scripts/research-company-recompute.mjs --dry-run [--base https://<host> …]
  *
  * - The admin session comes only from RESEARCH_RECOMPUTE_COOKIE. It is sent
  *   as the Cookie header, its `studioos_csrf*` value is mirrored into
@@ -24,6 +25,19 @@
  *   `--confirm-production`. Plain http is accepted for localhost only.
  * - `--dry-run` answers every page from an in-process stub of synthetic
  *   pages: nothing leaves the machine, and no cookie is needed or read.
+ *   With `--base` it also checks the target and prints it as `target`, so the
+ *   real command can be proved first; a refusal exits 2 as the real run would.
+ * - Every page must add up before its counts are kept: `state` and `method`
+ *   each sum to `processed`, `scheme` to at least that (a company with codes in
+ *   two schemes counts in each), no page exceeds the limit, the cursor only
+ *   moves forward, and the rules version does not change under a run.
+ * - `--max-pages` ends the run after that many pages with `page_limit` and the
+ *   cursor to resume from, for a small first run.
+ * - `counts_cover` is `whole_catalogue` only for a run that began at the start
+ *   and finished, `since_start` when such a run stopped, and `since_resume`
+ *   after `--after`. Only the first is a set of totals.
+ *   `--expect-rows` compares such a run's `processed` with the operator's own
+ *   count of company rows; `reconciled` is false, and the exit 1, when they differ.
  * - Output is one JSON object on stdout: `complete`, the summed `counts`,
  *   `pages`, `processed`, `restarts`, `rules_version`, `after`, and on a stop
  *   `stopped` (`status`, `code`, `at_after`). Exit 0 when complete, 1 when
@@ -38,12 +52,12 @@ const GROUPS = ['state', 'method', 'scheme'];
 const CODE_RE = /^[a-z0-9_]{1,64}$/;
 const TIMEOUT_MS = 30_000;
 
-const USAGE = `usage: ${COOKIE_ENV}=<cookie> node scripts/research-company-recompute.mjs --base https://<host> [--confirm-production] [--after <uid> --rules-version <v>] [--limit 1..100]
-       node scripts/research-company-recompute.mjs --dry-run`;
+const USAGE = `usage: ${COOKIE_ENV}=<cookie> node scripts/research-company-recompute.mjs --base https://<host> [--confirm-production] [--after <uid> --rules-version <v>] [--limit 1..100] [--max-pages <n>] [--expect-rows <n>]
+       node scripts/research-company-recompute.mjs --dry-run [--base https://<host> …]`;
 
 /** Parse argv into options, or `{ error }`. */
 export function parseArgs(argv) {
-  const opts = { base: null, confirmProduction: false, dryRun: false, after: '', rulesVersion: null, limit: 100, help: false };
+  const opts = { base: null, confirmProduction: false, dryRun: false, after: '', rulesVersion: null, limit: 100, maxPages: null, expectRows: null, help: false };
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i];
     const value = () => {
@@ -61,11 +75,16 @@ export function parseArgs(argv) {
       const v = Number(value());
       if (!Number.isInteger(v) || v < 1 || v > 100) return { error: '--limit must be an integer from 1 to 100' };
       opts.limit = v;
+    } else if (arg === '--max-pages' || arg === '--expect-rows') {
+      const raw = value();
+      if (!/^[1-9]\d{0,8}$/.test(raw ?? '')) return { error: `${arg} must be a whole number above zero` };
+      opts[arg === '--max-pages' ? 'maxPages' : 'expectRows'] = Number(raw);
     } else if (arg === '--help' || arg === '-h') opts.help = true;
     else return { error: `unknown option ${arg}` };
   }
   if (opts.after && !opts.rulesVersion) return { error: '--after resumes a run and needs the --rules-version that page returned' };
   if (opts.rulesVersion && !opts.after) return { error: '--rules-version is only used with --after' };
+  if (opts.expectRows && (opts.after || opts.maxPages)) return { error: '--expect-rows checks a whole run, so it cannot be used with --after or --max-pages' };
   if (opts.after.length > 200 || (opts.rulesVersion && opts.rulesVersion.length > 100)) return { error: '--after or --rules-version is too long' };
   if (!opts.dryRun && !opts.help && !opts.base) return { error: '--base is required (or use --dry-run)' };
   return opts;
@@ -109,6 +128,20 @@ export function isPage(body) {
     && !!body.counts && GROUPS.every((g) => isCountMap(body.counts[g]));
 }
 
+const sum = (m) => Object.values(m).reduce((t, n) => t + n, 0);
+/** True when `next` sorts after `cursor` the way the route's `ORDER BY uid` does: by UTF-8 bytes. */
+const advances = (next, cursor) => Buffer.compare(Buffer.from(next), Buffer.from(cursor)) > 0;
+
+/** Why a well-formed page cannot be counted, or null. `version` is the run's rules version, null on its first page. */
+export function pageProblem(page, { cursor, limit, version }) {
+  if (page.processed > limit) return 'page_over_limit';
+  if (sum(page.counts.state) !== page.processed || sum(page.counts.method) !== page.processed || sum(page.counts.scheme) < page.processed) return 'counts_do_not_add_up';
+  if (version !== null && page.rules_version !== version) return 'rules_version_changed';
+  // Only the last page may be empty, and then the cursor stays where it was.
+  if (page.processed === 0 ? (!page.done || page.after !== cursor) : !advances(page.after, cursor)) return 'no_progress';
+  return null;
+}
+
 function addCounts(total, page) {
   for (const g of GROUPS) {
     for (const [key, n] of Object.entries(page[g])) total[g][key] = (total[g][key] || 0) + n;
@@ -128,7 +161,7 @@ async function readCode(res) {
  * `cookie` is sent but never returned. Resolves to the summary object that
  * the CLI prints; it never throws for a server or network failure.
  */
-export async function runRecompute({ origin, cookie = '', fetchImpl = fetch, limit = 100, after = '', rulesVersion = null, maxRestarts = 1, timeoutMs = TIMEOUT_MS }) {
+export async function runRecompute({ origin, cookie = '', fetchImpl = fetch, limit = 100, after = '', rulesVersion = null, maxRestarts = 1, maxPages = null, expectRows = null, timeoutMs = TIMEOUT_MS }) {
   const headers = { accept: 'application/json', 'content-type': 'application/json' };
   if (cookie) {
     headers.cookie = cookie;
@@ -137,7 +170,7 @@ export async function runRecompute({ origin, cookie = '', fetchImpl = fetch, lim
   }
   let cursor = after, version = rulesVersion, counts = emptyCounts();
   let pages = 0, processed = 0, restarts = 0, resumedFrom = after || null;
-  const summary = (extra) => ({ complete: false, resumed_from: resumedFrom, pages, processed, restarts, rules_version: version, after: cursor, counts, ...extra });
+  const summary = (extra) => ({ complete: false, counts_cover: resumedFrom ? 'since_resume' : 'since_start', resumed_from: resumedFrom, pages, processed, restarts, rules_version: version, after: cursor, counts, ...extra });
   const stop = (status, code) => summary({ stopped: { status, code, at_after: cursor } });
 
   for (;;) {
@@ -167,13 +200,18 @@ export async function runRecompute({ origin, cookie = '', fetchImpl = fetch, lim
     let page;
     try { page = await res.json(); } catch { return stop(200, 'invalid_page_body'); }
     if (!isPage(page)) return stop(200, 'invalid_page_body');
-    if (!page.done && (page.processed === 0 || page.after === cursor)) return stop(200, 'no_progress');
+    const problem = pageProblem(page, { cursor, limit, version });
+    if (problem) return stop(200, problem);
     addCounts(counts, page.counts);
     pages += 1;
     processed += page.processed;
     cursor = page.after;
     version = page.rules_version;
-    if (page.done) return summary({ complete: true });
+    if (page.done) {
+      if (resumedFrom) return summary({ complete: true });
+      return summary({ complete: true, counts_cover: 'whole_catalogue', ...(expectRows === null ? {} : { expected_rows: expectRows, reconciled: processed === expectRows }) });
+    }
+    if (maxPages !== null && pages >= maxPages) return stop(null, 'page_limit');
   }
 }
 
@@ -197,19 +235,21 @@ async function main() {
   if (opts.error) { console.error(`research-company-recompute: ${opts.error}\n${USAGE}`); return 2; }
   if (opts.help) { console.log(USAGE); return 0; }
   let run;
+  const base = opts.base ? checkBase(opts.base, opts.confirmProduction) : null;
+  if (base?.error) { console.error(`research-company-recompute: ${base.error}`); return 2; }
   if (opts.dryRun) {
+    // The stub's pages are its own, so a real run's cursor and row count mean nothing to it.
     run = { origin: 'https://dry-run.invalid', fetchImpl: stubFetch() };
+    opts.after = ''; opts.rulesVersion = null; opts.limit = 100; opts.expectRows = null;
   } else {
-    const base = checkBase(opts.base, opts.confirmProduction);
-    if (base.error) { console.error(`research-company-recompute: ${base.error}`); return 2; }
     const cookie = String(process.env[COOKIE_ENV] || '');
     if (!cookie) { console.error(`research-company-recompute: set ${COOKIE_ENV} to an admin session's Cookie header`); return 2; }
     if (/[\r\n]/.test(cookie)) { console.error(`research-company-recompute: ${COOKIE_ENV} must be one header line`); return 2; }
     run = { origin: base.origin, cookie, fetchImpl: fetch };
   }
-  const result = await runRecompute({ ...run, limit: opts.limit, after: opts.after, rulesVersion: opts.rulesVersion });
-  console.log(JSON.stringify({ dry_run: opts.dryRun, ...result }, null, 2));
-  return result.complete ? 0 : 1;
+  const result = await runRecompute({ ...run, limit: opts.limit, after: opts.after, rulesVersion: opts.rulesVersion, maxPages: opts.maxPages, expectRows: opts.expectRows });
+  console.log(JSON.stringify({ dry_run: opts.dryRun, ...(opts.dryRun && base ? { target: { origin: base.origin, production: base.production } } : {}), ...result }, null, 2));
+  return result.complete && result.reconciled !== false ? 0 : 1;
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {

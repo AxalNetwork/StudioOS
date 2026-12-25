@@ -210,3 +210,89 @@ test('checkBase lets production through only with the confirmation, and keeps th
   assert.deepEqual(checkBase('https://staging.example.com', false), { origin: 'https://staging.example.com', production: false });
   assert.match(checkBase('https://axal.vc/api', true).error, /origin only/);
 });
+
+const counts = (n) => ({ state: { mapped: n }, method: { code: n }, scheme: { NACE: n } });
+
+test('a page whose figures cannot be right stops the run, and none of it is counted', async () => {
+  const good = page('c-0002', false, counts(2));
+  const cases = [
+    ['no_progress', page('c-0001', false, counts(2))], // the cursor went back: it would loop for ever
+    ['no_progress', page('c-0003', false, counts(0), 0)],
+    ['no_progress', page('c-0009', true, counts(0), 0)],
+    ['counts_do_not_add_up', page('c-0004', false, { ...counts(2), state: { mapped: 1 } })],
+    ['counts_do_not_add_up', page('c-0004', false, { ...counts(2), method: { code: 3 } })],
+    ['counts_do_not_add_up', page('c-0004', false, { ...counts(2), scheme: { NACE: 1 } })],
+    ['page_over_limit', page('c-0004', false, counts(3), 3)],
+    ['rules_version_changed', page('c-0004', false, counts(2), 2, 'D7821.1:5')],
+  ];
+  for (const [code, bad] of cases) {
+    const fake = await fakeRoute([good, bad, page('c-0010', true, counts(2))]);
+    try {
+      const r = await run(['--base', fake.base, '--limit', '2']);
+      assert.equal(r.code, 1, code);
+      assert.equal(fake.seen.length, 2, code);
+      assert.deepEqual(r.json.stopped, { status: 200, code, at_after: 'c-0002' });
+      assert.deepEqual([r.json.complete, r.json.processed, r.json.counts.state, r.json.counts_cover], [false, 2, { mapped: 2 }, 'since_start']);
+    } finally { await fake.close(); }
+  }
+});
+
+test('a company with codes in two schemes counts in each, and a cursor beyond ASCII still moves forward', async () => {
+  const fake = await fakeRoute([
+    page('\u{10000}', false, { ...counts(1), scheme: { NACE: 1, 'UK SIC': 1 } }, 1), // after U+FF5E by bytes, before it by JavaScript's order
+    page('\u{10001}', true, counts(1), 1),
+  ]);
+  try {
+    const r = await run(['--base', fake.base, '--after', '\uFF5E', '--rules-version', 'D7821.1:4']);
+    assert.equal(r.code, 0, r.stdout);
+    assert.deepEqual(r.json.counts.scheme, { NACE: 2, 'UK SIC': 1 });
+  } finally { await fake.close(); }
+});
+
+test('--max-pages ends a small first run with the cursor to resume from', async () => {
+  const fake = await fakeRoute([page('c-0002', false, counts(2)), page('c-0004', false, counts(2)), page('c-0006', true, counts(2))]);
+  try {
+    const r = await run(['--base', fake.base, '--max-pages', '2']);
+    assert.equal(r.code, 1);
+    assert.equal(fake.seen.length, 2);
+    assert.deepEqual(r.json.stopped, { status: null, code: 'page_limit', at_after: 'c-0004' });
+    assert.equal(r.json.processed, 4);
+  } finally { await fake.close(); }
+  const last = await fakeRoute([page('c-0002', true, counts(2))]);
+  try { assert.equal((await run(['--base', last.base, '--max-pages', '1'])).json.complete, true, 'the last page finishes the run, whatever the limit'); } finally { await last.close(); }
+});
+
+test('only a run from the start gives totals, and --expect-rows reconciles it', async () => {
+  const whole = () => fakeRoute([page('c-0002', false, counts(2)), page('c-0003', true, counts(1), 1)]);
+  for (const [expect, code, reconciled] of [['3', 0, true], ['4', 1, false]]) {
+    const fake = await whole();
+    try {
+      const r = await run(['--base', fake.base, '--expect-rows', expect]);
+      assert.deepEqual([r.code, r.json.complete, r.json.counts_cover, r.json.expected_rows, r.json.reconciled], [code, true, 'whole_catalogue', Number(expect), reconciled]);
+    } finally { await fake.close(); }
+  }
+  const rest = await fakeRoute([page('c-0003', true, counts(1), 1)]);
+  try {
+    const r = await run(['--base', rest.base, '--after', 'c-0002', '--rules-version', 'D7821.1:4']);
+    assert.deepEqual([r.code, r.json.complete, r.json.counts_cover, r.json.processed], [0, true, 'since_resume', 1]);
+  } finally { await rest.close(); }
+  for (const args of [['--expect-rows', '3', '--after', 'c', '--rules-version', 'v'], ['--expect-rows', '3', '--max-pages', '1'], ['--expect-rows', '0'], ['--expect-rows', '1e3'], ['--max-pages', '-1'], ['--max-pages']]) {
+    const r = await run(['--base', 'http://127.0.0.1:9', ...args], {});
+    assert.equal(r.code, 2, args.join(' '));
+    assert.match(r.stderr, /--expect-rows|--max-pages/);
+  }
+});
+
+test('a dry run checks the real target too, sends nothing to it and needs no cookie', async () => {
+  const refused = await run(['--dry-run', '--base', 'https://axal.vc'], {});
+  assert.deepEqual([refused.code, refused.stdout], [2, '']);
+  assert.match(refused.stderr, /is production: rerun with --confirm-production/);
+  const fake = await fakeRoute([]);
+  try {
+    const r = await run(['--dry-run', '--base', fake.base, '--expect-rows', '500'], {});
+    assert.equal(r.code, 0, r.stderr);
+    assert.deepEqual(r.json.target, { origin: fake.base, production: false });
+    assert.equal('reconciled' in r.json, false, 'the stub\u2019s three rows are never compared with a real count');
+    assert.equal(fake.seen.length, 0);
+  } finally { await fake.close(); }
+});
