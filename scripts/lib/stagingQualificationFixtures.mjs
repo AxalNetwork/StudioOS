@@ -10,6 +10,7 @@
  * `check-spa-live.mjs`, `check-baseline-drift.mjs`, `migrate-d1.mjs`). Every
  * knob breaks one thing, so a test can show the probe that catches it.
  */
+import { PHASES, buildRecord } from './stagingShadow.mjs';
 import { createHash } from 'node:crypto';
 
 export const SHA = 'a'.repeat(40);
@@ -18,12 +19,12 @@ export const VERSION_ID = '0123abcd-4567-89ab-cdef-0123456789ab';
 export const BASE = 'https://studioos-preview.axal-test.workers.dev';
 export const RUN = 'stg20261201';
 
-export const release = (over = {}) => ({
-  sha: SHA,
-  worker_version_id: VERSION_ID,
-  base_url: BASE,
-  d1_name: 'studioos-db-preview',
-  fixture_run: RUN,
+/** A release as #7148's own `buildRecord` writes it; `phases` and `deployLog` make the ones it calls failed. */
+export const release = (over = {}, { phases = {}, deployLog = `${BASE}\nCurrent Version ID: ${VERSION_ID}\n` } = {}) => ({
+  ...buildRecord({
+    sha: SHA, startedAt: '2026-12-01T10:00:00Z', finishedAt: '2026-12-01T10:06:00Z',
+    phases: { ...Object.fromEntries(PHASES.map((p) => [p, 'success'])), ...phases }, deployLog, fixtureRun: RUN,
+  }),
   ...over,
 });
 
@@ -52,7 +53,7 @@ function response(status, body = '', headers = {}, setCookies = []) {
 const SPA_PASS = '[spa-live] PASS  https://x/api/health (API reaches Worker, limiter EXEMPT)\n[spa-live] PASS  https://x/login (SPA shell + security headers)\n';
 const SPA_FAIL = '[spa-live] FAIL  https://x/login — missing security header x-frame-options (docs/_headers not applied)\n';
 const DRIFT_PASS = '✓ check-baseline-drift: baseline + 120 post-cutoff migration(s) reproduces production exactly (900 objects and 9000 columns).\n';
-const DRIFT_FAIL = '✖ check-baseline-drift: the committed baseline no longer matches production.\n\n  On production, absent from cloudflare-worker/sql/schema_baseline.sql (2):\n';
+const DRIFT_FAIL = '✖ check-baseline-drift: the committed baseline no longer matches production.\n\n  On production, absent from cloudflare-worker/sql/schema_baseline.sql (2):\n    table:a\n    table:b\n\n  Their DDL on production — the body of the migration that declares them,\n  if they are meant to exist (schema only, no rows):\n\n    CREATE TABLE a (name VARCHAR(255));\n\n  In cloudflare-worker/sql/schema_baseline.sql, absent from production (1):\n    index:c\n';
 const dryRun = (pending) => `\n[migrate-d1] preview: 903 migration(s), ${903 - pending} already applied, ${pending} pending (mode=apply).\n`;
 
 /**

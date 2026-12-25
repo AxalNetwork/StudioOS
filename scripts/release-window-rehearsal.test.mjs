@@ -19,7 +19,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { checksum, listMigrationFiles } from './lib/migrationPlan.mjs';
-import { durableObjectTags, forwardFixesOf, prepareBase, rehearse, renderReport } from './lib/releaseWindow.mjs';
+import { HEALTHY, durableObjectTags, forwardFixesOf, prepareBase, rehearse, renderReport, rollbackMisreads } from './lib/releaseWindow.mjs';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const WORKER = join(ROOT, 'cloudflare-worker');
@@ -38,14 +38,14 @@ before(() => {
 after(() => { if (scratch) rmSync(scratch, { recursive: true, force: true }); });
 
 /** One rehearsal whose candidate is this tree plus `fixtures` (`{ name, sql }`), forward fixes in `extra`. */
-function rehearseWith(fixtures, extra = {}) {
+function rehearseWith(fixtures, extra = {}, more = {}) {
   const dir = mkdtempSync(join(scratch, `case-${++caseNo}-`));
   for (const [path, sql] of Object.entries(extra)) writeFileSync(join(dir, path), sql);
   const candidateFiles = [...repoFiles, ...fixtures.map((f) => ({ ...f, path: null, checksum: checksum(f.sql) }))];
   try {
     return rehearse({
       workDir: dir, preparedBase: base, baseSha: 'base-fixture', candidateSha: 'candidate-fixture',
-      baseSqlDir: SQL, baseWorker: WORKER, candidateWorker: WORKER, candidateRoot: dir, candidateFiles,
+      baseSqlDir: SQL, baseWorker: WORKER, candidateWorker: WORKER, candidateRoot: dir, candidateFiles, ...more,
     });
   } finally { rmSync(dir, { recursive: true, force: true }); }
 }
@@ -173,4 +173,75 @@ test('the live interval: exactly the plan\'s pending files are applied, on the s
   const strange = run(['209912312399_10275_not_here.sql']);
   assert.deepEqual([strange.verdict, strange.first_failure.step], ['fail', '1']);
   assert.match(strange.first_failure.reason, /a pending file this candidate does not hold/);
+});
+
+// ── D10472: the rollback, against rows only the candidate wrote ────────────
+//
+// One tree plays both Workers here, so the fixture supplies what a second tree
+// would: the candidate's write to the new column, and the answer of a candidate
+// that knows it. Two different Workers are compared by release-rehearsal.yml.
+
+const RETIRE = '209912312305_10472_fixture_project_retirement.sql';
+const RETIRE_SQL = 'ALTER TABLE projects ADD COLUMN retired_at_10472 TEXT;\n';
+const seededRow = '853201 Release window rehearsal venture';
+const retiring = {
+  sql: "UPDATE projects SET retired_at_10472 = '2026-12-05 00:00:00' WHERE id = 853201;\n",
+  answers: (real) => ({ ...real, 'list:projects': { ...real['list:projects'], rows: real['list:projects'].rows.filter((x) => x !== seededRow) } }),
+};
+
+test('a retirement column the previous Worker does not filter on makes the rollback manual, naming the probe (step 6)', () => {
+  const r = rehearseWith([{ name: RETIRE, sql: RETIRE_SQL }], {}, { candidateFixture: retiring });
+  // Everything before the candidate writes says the release is safe.
+  assert.equal(r.classifier.class, 'auto-additive');
+  for (const step of ['1', '2', '3', '4', '5']) assert.equal(r.steps[step].ok, true, `step ${step}: ${r.steps[step].reason}`);
+  assert.equal(r.verdict, 'fail');
+  assert.equal(r.first_failure.step, '6');
+  assert.equal(r.rollback.class, 'manual');
+  assert.deepEqual(r.rollback.misread.map((m) => m.probe), ['list:projects']);
+  assert.ok(r.rollback.misread[0].base.rows.includes(seededRow) && !r.rollback.misread[0].candidate.rows.includes(seededRow));
+  assert.match(r.first_failure.reason, /rollback is manual.*list:projects.*-- rollback: manual <reason>/s);
+  assert.match(renderReport(r), /Rollback is manual: the previous Worker misreads\n\n- list:projects/);
+});
+
+test('the same release passes once the migration declares it, with the reason in the report and no forward fix asked', () => {
+  const r = rehearseWith([{ name: RETIRE, sql: `-- rollback: manual the previous Worker lists retired projects\n${RETIRE_SQL}` }], {}, { candidateFixture: retiring });
+  assert.equal(r.verdict, 'pass', JSON.stringify(r.first_failure));
+  assert.equal(r.classifier.class, 'manual');
+  assert.deepEqual(r.forward_fixes, []);
+  assert.deepEqual(r.rollback.misread.map((m) => m.probe), ['list:projects']);
+  assert.match(renderReport(r), /line 1: declared-manual \(.*the previous Worker lists retired projects\)/);
+});
+
+test('a column the previous Worker cannot misread stays auto-additive, and both Workers read the candidate\'s own rows alike', () => {
+  const r = rehearseWith([{ name: ADDITIVE, sql: 'ALTER TABLE projects ADD COLUMN rehearsal_note_8532 TEXT;\n' }], {}, {
+    candidateFixture: { sql: "UPDATE projects SET rehearsal_note_8532 = 'written by the candidate';\n", answers: (real) => { seen = real['list:projects'].rows; return real; } },
+  });
+  assert.equal(r.verdict, 'pass', JSON.stringify(r.first_failure));
+  assert.deepEqual([r.classifier.class, r.rollback.class, r.rollback.misread], ['auto-additive', 'auto-additive', []]);
+  // The candidate really wrote through its routes: one venture is listed, the trashed one is not.
+  assert.equal(seen.length, 2);
+  assert.match(seen.find((x) => x !== seededRow), /^\d+ Written by the candidate$/);
+});
+let seen;
+
+test('with no pending migration there is nothing a rollback could misread by schema: step 6 says it did not run', () => {
+  const r = rehearseWith([]);
+  assert.equal(r.verdict, 'pass', JSON.stringify(r.first_failure));
+  assert.deepEqual(r.steps['6'], { skipped: 'no pending migration', ok: true });
+  assert.equal(r.rollback, null);
+});
+
+test('a difference between the versions is not a misread unless the write changed it', () => {
+  const healthy = structuredClone(base.answers);
+  const other = { ...healthy, 'entitlement:free': { status: 402, error: 'reworded' } };
+  const before = { base: healthy, candidate: other };
+  assert.deepEqual(Object.keys(HEALTHY).filter((n) => !healthy[n]), []);
+  const same = rollbackMisreads(before, { base: healthy, candidate: other });
+  assert.deepEqual([same.misread, same.versions.map((v) => v.probe)], [[], ['entitlement:free']]);
+  // The candidate's answer moved with the write and the base Worker's did not.
+  const moved = { ...other, 'entitlement:free': { status: 200, error: null } };
+  assert.deepEqual(rollbackMisreads(before, { base: healthy, candidate: moved }).misread.map((m) => m.probe), ['entitlement:free']);
+  // Both Workers agree and both are broken: the health predicate still names it.
+  const broken = { ...healthy, 'sign-in:me': { status: 500, id: null, email: null } };
+  assert.deepEqual(rollbackMisreads({ base: healthy, candidate: healthy }, { base: broken, candidate: broken }).misread.map((m) => m.probe), ['sign-in:me']);
 });

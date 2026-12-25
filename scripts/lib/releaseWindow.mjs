@@ -28,7 +28,13 @@
 //   5. a migration the classifier calls `manual`, or any release whose step 3
 //      diverged, must name a forward fix (`-- forward-fix: <repo path>.sql` in
 //      the migration) that step 4 ran;
-//   6. the report names the base SHA, the candidate SHA and every pending file
+//   6. (D10472) the rollback: the CANDIDATE Worker writes rows through its own
+//      routes, then both Workers answer the probes on that database. The base
+//      Worker must read those rows as the candidate does; a probe it misreads
+//      makes the rollback manual, and a pending migration must say so
+//      (`-- rollback: manual <reason>`), because the release's own class comes
+//      from the migration's text and cannot see it;
+//   7. the report names the base SHA, the candidate SHA and every pending file
 //      with its checksum, so the release evidence can cite it.
 //
 // Durable Object migrations cannot run in this harness (node:sqlite and the
@@ -42,7 +48,7 @@
 // phase. What it does not model is recorded in D8532.md.
 
 import { spawnSync } from 'node:child_process';
-import { copyFileSync, existsSync, readFileSync, renameSync, rmSync } from 'node:fs';
+import { copyFileSync, existsSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { join, resolve } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
@@ -64,6 +70,7 @@ export const HEALTHY = Object.freeze({
   'entitlement:free': (a) => a.status === 402,
   'grant:member': (a) => a.status === 200 && a.name != null,
   'grant:outsider': (a) => a.status === 403 || a.status === 404,
+  'list:projects': (a) => a.status === 200 && Array.isArray(a.rows) && a.rows.length > 0,
   'asset:hashed': (a) => a.status === 200,
   'asset:missing': (a) => a.status === 404,
 });
@@ -269,14 +276,46 @@ export function compareAnswers(before, after) {
 }
 
 /**
+ * D10472: the probes the base Worker misreads once the candidate has written.
+ * `before` and `after` are `{ base, candidate }` answers on the migrated
+ * database, before and after the candidate's writes.
+ *
+ * The candidate's answer is the reference, not the base Worker's earlier one:
+ * a row the candidate retired was listed before and still is, so only the
+ * candidate's answer shows the misread. The two versions may also answer a
+ * probe differently by design, whoever wrote the rows. Such a difference is
+ * already there before the write and is unchanged by it, so it is returned
+ * under `versions` and is not a misread. Anything the write changed is one. A
+ * base answer that fails its health predicate is always one.
+ */
+export function rollbackMisreads(before, after) {
+  const same = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
+  const misread = [];
+  const versions = [];
+  for (const d of compareAnswers(after.candidate, after.base)) {
+    const row = { probe: d.probe, candidate: d.before, base: d.after };
+    const untouched = same(before.base?.[d.probe], after.base?.[d.probe]) && same(before.candidate?.[d.probe], after.candidate?.[d.probe]);
+    (untouched ? versions : misread).push(row);
+  }
+  for (const [probe, ok] of Object.entries(HEALTHY)) {
+    const base = after.base?.[probe] ?? null;
+    if ((!base || !ok(base)) && !misread.some((m) => m.probe === probe)) misread.push({ probe, candidate: after.candidate?.[probe] ?? null, base });
+  }
+  return { misread, versions };
+}
+
+/** Rules that speak of a rollback only: they ask for no forward fix (step 5), whose window has no candidate-written row. */
+const MARKER_RULES = new Set(['declared-manual', 'marker-malformed']);
+
+/**
  * Run the probe script against one Worker tree and one database file. The
  * Worker is loaded with its own tree's TypeScript loader when it has one.
  */
-export function runProbe({ worker, db, mode, loader = null, timeoutMs = 300_000 }) {
+export function runProbe({ worker, db, mode, sql = null, loader = null, timeoutMs = 300_000 }) {
   const own = join(worker, 'test', '_ts-loader.mjs');
   const hook = loader ?? (existsSync(own) ? own : fileURLToPath(new URL('../../cloudflare-worker/test/_ts-loader.mjs', import.meta.url)));
   const r = spawnSync(process.execPath, ['--experimental-strip-types', '--no-warnings', '--import', hook, PROBE_SCRIPT,
-    '--worker', worker, '--db', db, '--mode', mode], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, timeout: timeoutMs });
+    '--worker', worker, '--db', db, '--mode', mode, ...(sql ? ['--sql', sql] : [])], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, timeout: timeoutMs });
   const line = String(r.stdout ?? '').split('\n').find((l) => l.startsWith('@@probe '));
   if (r.status !== 0 || !line) {
     const said = `${r.error?.message ?? ''}\n${r.stderr ?? ''}`.trim().split('\n').slice(-12).join('\n');
@@ -322,13 +361,15 @@ export function prepareBase({ workDir, baseSqlDir, baseWorker, applied = null })
  *   baseSha, candidateSha                  for the report
  *   pending                                the exact files production has not applied, in order (D10275). Without it they are
  *                                          the candidate's files the base commit lacks
+ *   candidateFixture                       tests only, where one tree plays both Workers: `sql` that the candidate
+ *                                          "wrote", and `answers(real)`, what a candidate that knows that state says
  */
 export function rehearse(opts) {
   const { workDir, baseSqlDir, baseWorker, candidateWorker, candidateRoot, candidateFiles } = opts;
   const report = {
     issue: 8532, base_sha: opts.baseSha ?? null, candidate_sha: opts.candidateSha ?? null,
     migrations: [], classifier: null, steps: {}, durable_objects: durableObjectTags(opts.baseToml, opts.candidateToml),
-    forward_fixes: [], verdict: 'fail', first_failure: null, notes: [],
+    forward_fixes: [], rollback: null, verdict: 'fail', first_failure: null, notes: [],
   };
   const fail = (step, reason) => {
     report.steps[step] = { ...(report.steps[step] ?? {}), ok: false, reason };
@@ -366,7 +407,7 @@ export function rehearse(opts) {
     for (const f of base.files) for (const t of tablesIn(f.sql)) priorTables.add(t);
   } catch { priorTables = null; }
   const classified = classifyMigrations(pending.map((f) => ({ name: f.name, sql: f.sql })), { priorTables });
-  report.classifier = { class: classified.reasons.length ? 'manual' : pending.length ? 'auto-additive' : 'auto', reasons: classified.reasons.map((r) => ({ rule: r.rule, file: r.file, line: r.line })) };
+  report.classifier = { class: classified.reasons.length ? 'manual' : pending.length ? 'auto-additive' : 'auto', reasons: classified.reasons.map((r) => ({ rule: r.rule, file: r.file, line: r.line, ...(MARKER_RULES.has(r.rule) ? { text: r.text } : {}) })) };
   pass('1', { base_files: base.files.length, answers: base.answers });
 
   // Step 2: the candidate's pending migrations, with the ledger.
@@ -393,7 +434,7 @@ export function rehearse(opts) {
   if (changed.length) fail('4', `not idempotent: a retry that re-runs ${changed.map((r) => r.file).join(', ')} changes ${changed.flatMap((r) => r.changed).slice(0, 6).join(', ')}`);
 
   // Step 5: manual recovery needs a forward fix, which runs here.
-  const manualFiles = new Set(classified.reasons.map((r) => r.file));
+  const manualFiles = new Set(classified.reasons.filter((r) => !MARKER_RULES.has(r.rule)).map((r) => r.file));
   if (diverged.length) for (const f of pending) manualFiles.add(f.name);
   const pendingNames = new Set(pending.map((f) => f.name));
   const fixes = [];
@@ -436,12 +477,41 @@ export function rehearse(opts) {
       report.steps['4'].differences = apart;
       report.steps['4'].answers = after.result;
       report.steps['4'].vs_base_before = compareAnswers(before.result, after.result);
+      if (window.ok) rehearseRollback({ base: window.result, candidate: after.result });
       if (apart.length) fail('4', `the candidate Worker on the migrated database does not converge with a clean candidate build: ${apart.map((d) => d.probe).join(', ')}`);
     }
     if (!report.steps['4'].ledger_converges) fail('4', 'the migration ledger does not converge with a clean candidate build');
   }
   if (report.steps['4'].ok !== false) report.steps['4'].ok = true;
   return finish(report);
+
+  // Step 6: the candidate writes, then the previous Worker is put back on what it wrote.
+  function rehearseRollback(beforeWrite) {
+    if (!pending.length) { pass('6', { skipped: 'no pending migration' }); return; }
+    const fixture = opts.candidateFixture ?? null;
+    const sql = fixture?.sql ? join(workDir, 'candidate-write.sql') : null;
+    if (sql) writeFileSync(sql, fixture.sql);
+    const wrote = runProbe({ worker: candidateWorker, db: db('migrated'), mode: 'write', sql });
+    if (!wrote.ok) { fail('6', `the candidate Worker could not write, so the rollback was not rehearsed: ${wrote.error}`); return; }
+    // The probes write too (a sign-in), so each Worker reads its own copy.
+    const ask = (worker, name) => {
+      copyFileSync(db('migrated'), db(name));
+      try { return runProbe({ worker, db: db(name), mode: 'probe' }); } finally { rmSync(db(name), { force: true }); }
+    };
+    const candidate = ask(candidateWorker, 'rollback-candidate');
+    if (!candidate.ok) { fail('6', `the candidate Worker could not be probed after its writes: ${candidate.error}`); return; }
+    if (fixture?.answers) candidate.result = fixture.answers(candidate.result);
+    const previous = ask(baseWorker, 'rollback-base');
+    const { misread, versions } = previous.ok
+      ? rollbackMisreads(beforeWrite, { base: previous.result, candidate: candidate.result })
+      : { misread: [{ probe: '*', candidate: null, base: previous.error }], versions: [] };
+    const manual = misread.length > 0 || classified.reasons.length > 0;
+    report.rollback = { class: manual ? 'manual' : 'auto-additive', wrote: wrote.result.wrote, misread, version_differences: versions };
+    const probes = misread.map((m) => m.probe).join(', ');
+    if (misread.length && !classified.reasons.length) {
+      fail('6', `rollback is manual: the previous Worker misreads what the candidate wrote (${probes}), and no pending migration says so. Add \`-- rollback: manual <reason>\` to the migration that adds the state`);
+    } else pass('6', misread.length ? { detail: `rollback is manual, as the migrations say; the previous Worker misreads: ${probes}` } : {});
+  }
 
   function finish(r) {
     r.verdict = r.first_failure ? 'fail' : 'pass';
@@ -461,17 +531,20 @@ export function renderReport(r) {
     ...(r.migrations.length ? r.migrations.map((m) => `- \`${m.file}\` sha256 \`${m.checksum.slice(0, 16)}\``) : ['None.']), '',
     '### Steps', '', '| Step | Result | Detail |', '| --- | --- | --- |',
   ];
-  const names = { 1: 'base schema, seeded, base Worker answers', 2: 'apply pending migrations with the ledger', 3: 'publish stopped: base Worker on the migrated schema', 4: 'retry: ledger no-op, replay, candidate converges', 5: 'manual recovery has a rehearsed forward fix' };
-  for (const k of ['1', '2', '3', '4', '5']) {
+  const names = { 1: 'base schema, seeded, base Worker answers', 2: 'apply pending migrations with the ledger', 3: 'publish stopped: base Worker on the migrated schema', 4: 'retry: ledger no-op, replay, candidate converges', 5: 'manual recovery has a rehearsed forward fix', 6: 'rollback: base Worker on rows the candidate wrote' };
+  for (const k of ['1', '2', '3', '4', '5', '6']) {
     const s = r.steps[k];
-    lines.push(`| ${k}. ${names[k]} | ${s ? (s.ok ? 'pass' : 'FAIL') : 'not reached'} | ${cell(s?.reason ?? '')} |`);
+    lines.push(`| ${k}. ${names[k]} | ${s ? (s.ok ? 'pass' : 'FAIL') : 'not reached'} | ${cell(s?.reason ?? s?.detail ?? s?.skipped ?? '')} |`);
   }
   const replay = r.steps['4']?.replay ?? [];
   if (replay.length) lines.push('', '### Replay (lost ledger row)', '', ...replay.map((x) => `- \`${x.file}\`: ${x.outcome}${x.error ? ` (${cell(x.error).slice(0, 160)})` : ''}${x.changed ? ` (${x.changed.slice(0, 6).join(', ')})` : ''}`));
   const diffs = r.steps['3']?.differences ?? [];
   if (diffs.length) lines.push('', '### Step 3 differences', '', ...diffs.map((d) => `- ${d.probe}: before \`${cell(JSON.stringify(d.before))}\`, after \`${cell(JSON.stringify(d.after))}\``));
+  const answers = (d) => `- ${d.probe}: candidate \`${cell(JSON.stringify(d.candidate))}\`, previous Worker \`${cell(JSON.stringify(d.base))}\``;
+  if (r.rollback?.misread.length) lines.push('', '### Rollback is manual: the previous Worker misreads', '', ...r.rollback.misread.map(answers));
+  if (r.rollback?.version_differences.length) lines.push('', '### The two versions differ here with or without the candidate\'s rows', '', ...r.rollback.version_differences.map(answers));
   const reasons = r.classifier?.reasons ?? [];
-  if (reasons.length) lines.push('', '### Rollback classifier: manual', '', ...reasons.map((x) => `- \`${x.file}\` line ${x.line ?? '?'}: ${x.rule}`));
+  if (reasons.length) lines.push('', '### Rollback classifier: manual', '', ...reasons.map((x) => `- \`${x.file}\` line ${x.line ?? '?'}: ${x.rule}${x.text ? ` (${cell(x.text)})` : ''}`));
   if (r.forward_fixes.length) lines.push('', '### Forward fixes', '', ...r.forward_fixes.map((f) => `- \`${f.migration}\`: ${f.fix ? `\`${f.fix}\`` : 'none named'} (${f.status})`));
   lines.push('', '### Durable Object migrations', '', ...(r.durable_objects.length ? r.durable_objects.map((d) => `- \`${d.tag}\`: ${d.status}: ${d.reason}`) : ['None in this release.']));
   if (r.notes.length) lines.push('', '### Notes', '', ...r.notes.map((n) => `- ${cell(n)}`));

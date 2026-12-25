@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { currencyCode, toMajorString } from '../../../lib/money.js';
 import { Link, useNavigate } from 'react-router-dom';
-import { api as legacyApi } from '../../../lib/api';
+import ExportPreviewButton from '../../../components/ExportPreview.jsx';
 import { useOfFundsApi } from '../../../lib/api/useOfFunds';
 import { NOT_RECORDED, SECTIONS, TABS, money, sourceText, tabHref, uofViewer } from './useOfFundsModel';
 import {
@@ -143,7 +143,6 @@ export function Forecast({ projectId, search = '', api = useOfFundsApi }) {
   const read = useRead(() => api.forecast(projectId), projectId ? `forecast:${projectId}` : null);
   const [dialog, setDialog] = useState(false);
   const [view, setView] = useState({ cash: 'chart', rev: 'chart' });
-  const [exportError, setExportError] = useState('');
   const runway = TABS.find((t) => t.id === 'runway');
   const d = read.data;
   // D5074 part 6: the forecast read's map decides Edit drivers and Save forecast; no map draws neither.
@@ -151,10 +150,6 @@ export function Forecast({ projectId, search = '', api = useOfFundsApi }) {
   const gap = d ? forecastGap(d) : null;
   const series = d ? forecastSeries(d) : null;
   const sens = d ? sensitivityRows(d) : null;
-  const exportIt = async () => {
-    setExportError('');
-    try { await legacyApi.downloadFinancialModelXlsx(projectId); } catch (e) { setExportError(userFacingRaiseError(e, { fallback: 'The export could not be made. Save the forecast first.' })); }
-  };
   return (
     <div className="flex flex-col gap-3" data-testid="uof-forecast">
       <ForecastMovedNotice search={search} />
@@ -222,8 +217,9 @@ export function Forecast({ projectId, search = '', api = useOfFundsApi }) {
               )}
             </Card>
             <div className="flex flex-wrap items-center justify-end gap-2">
-              {exportError ? <span role="alert" className="mr-auto text-[12.5px] text-red-700 dark:text-red-300">{exportError}</span> : null}
-              <button type="button" className={BTN_GHOST} onClick={exportIt} disabled={d.exists === false} data-testid="uof-forecast-export">Export</button>
+              {/* D10628: Export… opens the preview; the CSV and its manifest leave from there. */}
+              <ExportPreviewButton key={projectId} name="Forecast" className={BTN_GHOST} testId="uof-forecast-export" refused={d.exists === false ? 'Save the forecast first. No financial model is saved yet.' : null} onRefreshPage={read.reload}
+                load={(o) => api.forecastExportPreview(projectId, o)} download={(preview, o) => api.forecastExportDownload(projectId, preview, o)} />
               {canEdit ? <button type="button" className={BTN} onClick={() => setDialog(true)} data-testid="uof-forecast-save">Save forecast</button> : null}
             </div>
             <p className={`m-0 text-[11.5px] ${MUTED}`}>The forecast is a model you set. It is not your runway today.</p>
