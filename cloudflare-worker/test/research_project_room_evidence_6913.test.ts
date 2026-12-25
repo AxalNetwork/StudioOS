@@ -27,7 +27,7 @@ import { loadSchema } from './_schema_once.mjs';
 const JWT_SECRET = 'unit-test-jwt-secret-d6913-project-evidence-0123456789';
 const FOUNDER = 1, HOLDER = 3, PEER = 4, ADMIN = 5;
 
-function fixture(holderExpires: string | null = '2027-01-12T00:00:00Z') {
+function fixture(holderExpires: string | null = '2099-01-12T00:00:00Z') {
   const db = new DatabaseSync(':memory:', { enableForeignKeyConstraints: false, enableDoubleQuotedStringLiterals: true });
   loadSchema(db);
   const u = db.prepare(`INSERT INTO users (id, role, founder_id, name, email, is_active, investor_tier, investor_subscription_status) VALUES (?, ?, ?, ?, ?, 1, ?, 'active')`);
@@ -108,7 +108,7 @@ async function evidence(db: DatabaseSync, userId: number, uid: string) {
 }
 
 test('a live room file in an investor’s project carries its room and the grant’s end; an upload carries none', async () => {
-  const db = fixture('2027-01-12T00:00:00Z');
+  const db = fixture('2099-01-12T00:00:00Z');
   const ref = await addFromRoom(db, 'f-open');
   const uid = await projectWith(db, HOLDER, [ref, 'own-upload']);
   const rows = await evidence(db, HOLDER, uid);
@@ -116,7 +116,7 @@ test('a live room file in an investor’s project carries its room and the grant
   assert.equal(room.room.project_name, 'Halverton');
   assert.equal(room.room.project_uid, 'p-room');
   assert.equal(room.room.lost_at, null);
-  assert.deepEqual(room.room.access, { until: '2027-01-12T00:00:00Z' });
+  assert.deepEqual(room.room.access, { until: '2099-01-12T00:00:00Z' });
   assert.equal(room.read_only, true);
   assert.equal(room.in_ask, true, 'a live, indexed room file is answerable');
   assert.equal(room.title, 'Cohort retention Q3');
