@@ -331,6 +331,11 @@ test('the AI band never runs on mount, and its surfaces are allow-listed', () =>
   assert.equal(cycleSrc.split('<ZoneDraft').length - 1, 1, 'CycleRoute mounts a band outside its drafts table');
   assert.match(cycleSrc, /<ZoneDraft key=\{`\$\{slug\}-\$\{draft\.surface\}`\} \{\.\.\.draft\}/);
   const fromCycles = CYCLES.flatMap((cycle) => cycleBands(cycleSrc, cycle).map(([, surface]) => surface));
+  // D6866 part 4: the closing workspace's three cards run through `POST /api/ai/rail/run` (D5918, `closingRail.ts`), not
+  // this route, so its allow-list holds none of them. Only the options that service declares are left out.
+  const closingRuns = new Set([...read('cloudflare-worker/src/services/closingRail.ts')
+    .matchAll(/^export const [A-Z_]+_OPTION = 'closing:([a-z-]+)';$/gm)].map((m) => `closing/${m[1]}`));
+  assert.equal(closingRuns.size, 3, 'the closing runs are no longer the three D5918 declares');
   const mounted = [...new Set([...files.flatMap((f) => {
     const src = codeOnly(read(f));
     return src.split('<ZoneDraft').slice(1)
@@ -340,7 +345,7 @@ test('the AI band never runs on mount, and its surfaces are allow-listed', () =>
   // D6888: a draft card that keeps nothing (the statement's cover note) is not a band and names its surface on its root.
   ...execFileSync('grep', ['-rhoE', 'data-draft-surface="[a-z/-]+"', 'frontend/src'], { encoding: 'utf8' })
     .split('\n').filter(Boolean).map((s) => s.slice('data-draft-surface="'.length, -1)),
-  ])].sort();
+  ])].filter((surface) => !closingRuns.has(surface)).sort();
   assert.ok(mounted.length >= 6, `expected the band to be mounted on the artboards; found ${mounted.length}`);
   assert.deepEqual(allowed, mounted,
     'the worker’s draft surfaces and the pages that mount a band have diverged: '

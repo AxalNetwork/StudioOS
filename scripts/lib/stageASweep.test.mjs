@@ -4,13 +4,18 @@
 //   3. a list that could not be read is never counted as zero left;
 //   4. the workflow: a receipt per run kept even on failure, an `if: always()` sweep in the same environment,
 //      a sweep-only dispatch for an earlier run, the harness pinned to `github.sha`, and the harness writes
-//      a receipt line for every kind it creates.
+//      a receipt line for every kind it creates;
+//   5. D10415: a kind is read only when its inventory is provably whole (paged to an empty page, or by exact
+//      name); a cut, repeated, unparseable or failed listing is unread, which counts as left.
 //
 //   node --test scripts/lib/stageASweep.test.mjs
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { RECEIPT_KINDS, isRunName, leftCount, parseReceipt, receiptLine, selectForSweep } from './stageASweep.mjs';
+import {
+  MAX_PAGES, RECEIPT_KINDS, expectedNames, howRead, isRunName, leftCount, lookupState, pagedInventory, parseReceipt, readInventory, receiptLine,
+  selectForSweep,
+} from './stageASweep.mjs';
 import { stageANames, stageASections, toCreate } from './stageARun.mjs';
 
 const RUN = 'a12345678';
@@ -120,6 +125,105 @@ test('left: zero only when every list was read and none of the run\'s names rema
   assert.deepEqual([one.left, one.still], [1, [`queue:studioos-agent-queue-s4594-${RUN}-dlq`]]);
   const unread = leftCount({ run: RUN, listed: { ...empty, bucket: undefined } });
   assert.deepEqual([unread.left, unread.unread], [1, ['bucket']], 'a list that could not be read is never zero');
+});
+
+/**
+ * A stand-in account behind `wrangler`: `have` is `runResources`' shape. Queues and buckets print one page of
+ * `page` rows only, as the tool does; `fail` maps a command prefix to the answer it gives instead.
+ */
+function account(have, { page = 20, perPage = 2, fail = {} } = {}) {
+  const calls = [];
+  const ok = (stdout) => ({ status: 0, stdout, stderr: '' });
+  const no = (stderr) => ({ status: 1, stdout: '', stderr });
+  const call = (argv) => {
+    const cmd = argv.join(' ');
+    calls.push(cmd);
+    for (const [prefix, answer] of Object.entries(fail)) if (cmd.startsWith(prefix)) return answer;
+    const name = argv.find((a) => a.startsWith('studioos-'));
+    if (cmd.startsWith('deployments list')) return have.worker.includes(name) ? ok('Created: x') : no('A request failed.\n  This Worker does not exist on your account. [code: 10007]');
+    if (cmd === 'd1 list --json') return ok(JSON.stringify(have.d1.map((x) => ({ name: x, uuid: 'u' }))));
+    if (cmd === 'kv namespace list') return ok(JSON.stringify(have.kv));
+    if (cmd === 'queues list') return ok(have.queue.slice(0, page).map((x) => `│ id │ ${x} │`).join('\n'));
+    if (cmd.startsWith('queues info')) return have.queue.includes(name) ? ok(`Queue Name: ${name}\nQueue ID: q`) : no(`Queue "${name}" does not exist.`);
+    if (cmd === 'r2 bucket list') return ok(have.bucket.slice(0, page).map((x) => `name: ${x}`).join('\n\n'));
+    if (cmd.startsWith('r2 bucket info')) return have.bucket.includes(name) ? ok(JSON.stringify({ name })) : no('A request failed.\n  The specified bucket does not exist. [code: 10006]');
+    if (cmd.startsWith('workflows list --json')) { const p = Number(argv.at(-1)); return ok(JSON.stringify(have.workflow.slice((p - 1) * perPage, p * perPage).map((x) => ({ name: x })))); }
+    throw new Error(`an unexpected command: ${cmd}`);
+  };
+  return { call, calls };
+}
+const EMPTY = { worker: [], d1: [], kv: [], queue: [], bucket: [], workflow: [] };
+const filler = (kind) => Array.from({ length: 45 }, (_, i) => `studioos-${kind}-other-${i}`);
+const read = (have, opts) => readInventory({ expected: expectedNames(TOML, RUN), call: account(have, opts).call });
+
+test('inventory: a run resource past the first page of any listing is still selected, and nothing else is', () => {
+  const mine = runResources(RUN);
+  const crowd = { ...EMPTY, queue: filler('q'), bucket: filler('b'), workflow: filler('w') };
+  const listed = read(merge(crowd, mine));
+  const { delete: del, unread } = selectForSweep({ run: RUN, listed });
+  assert.deepEqual(unread, []);
+  const want = Object.entries(mine).flatMap(([kind, xs]) => xs.map((x) => `${kind}:${kind === 'kv' ? x.title : x}`)).sort();
+  assert.deepEqual(del.map((d) => `${d.kind}:${d.name}`).sort(), want);
+  assert.deepEqual(howRead(listed), { worker: 'by name', d1: 'paged to the end', kv: 'paged to the end', queue: 'by name', bucket: 'by name', workflow: 'paged to the end' });
+  assert.equal(leftCount({ run: RUN, listed: read(crowd) }).left, 0, 'an account without the run reads as zero left');
+});
+
+test('inventory: pages are whole only when the last one is empty, none repeats and all were read', () => {
+  const full = ['a', 'b'];
+  assert.deepEqual([pagedInventory([full, ['c'], []]).complete, pagedInventory([[]]).complete], [true, true]);
+  for (const pages of [[full], [full, ['c']], [full, full, []], [full, null], [null], []]) assert.equal(pagedInventory(pages).complete, false, JSON.stringify(pages));
+  assert.equal(pagedInventory([full, null]).why, 'a page could not be read');
+  assert.equal(howRead({ workflow: pagedInventory([full]) }).workflow, 'unread: the last page read was not empty', 'the summary says why');
+  // A tool that ignores --page answers the same page for ever: unread, after two calls.
+  const same = account(EMPTY, { fail: { 'workflows list': { status: 0, stdout: '[{"name":"studioos-x"}]', stderr: '' } } });
+  assert.equal(readInventory({ expected: expectedNames(TOML, RUN), call: same.call }).workflow.complete, false);
+  assert.equal(same.calls.filter((c) => c.startsWith('workflows')).length, 2);
+  assert.equal(read({ ...EMPTY, workflow: Array.from({ length: MAX_PAGES * 2 }, (_, i) => `studioos-w-${i}`) }).workflow.complete, false, 'the page limit is not an end');
+});
+
+test('inventory: a listing that failed or cannot be parsed is unread, never zero left', () => {
+  const bad = { exit: { status: 1, stdout: '', stderr: 'Authentication error [code: 10000]' }, text: { status: 0, stdout: 'not json', stderr: '' }, object: { status: 0, stdout: '{}', stderr: '' }, shape: { status: 0, stdout: '[{"id":"x"}]', stderr: '' }, killed: { status: null, stdout: '', stderr: '' } };
+  for (const [kind, cmd] of [['d1', 'd1 list'], ['kv', 'kv namespace list'], ['workflow', 'workflows list']]) {
+    for (const [what, answer] of Object.entries(bad)) {
+      const after = leftCount({ run: RUN, listed: read(EMPTY, { fail: { [cmd]: answer } }) });
+      assert.deepEqual([after.left, after.unread], [1, [kind]], `${kind}: ${what}`);
+    }
+  }
+  for (const [kind, cmd] of [['queue', 'queues list'], ['bucket', 'r2 bucket list']]) assert.deepEqual(leftCount({ run: RUN, listed: read(EMPTY, { fail: { [cmd]: bad.exit } }) }).unread, [kind]);
+});
+
+test('inventory: only the tool\'s own "does not exist" is absent; any other lookup answer is unread', () => {
+  const name = `studioos-agent-queue-s4594-${RUN}`;
+  const no = (stderr, status = 1) => ({ status, stdout: '', stderr });
+  assert.equal(lookupState('queue', name, no(`Queue "${name}" does not exist. To create it, run: x`)), 'absent');
+  assert.equal(lookupState('worker', name, no('does not exist [code: 10007]')), 'absent');
+  assert.equal(lookupState('bucket', name, no('does not exist [code: 10006]')), 'absent');
+  for (const kind of ['queue', 'worker', 'bucket']) {
+    for (const r of [no('Authentication error [code: 10000]'), no('npx: wrangler not found', 127), no('The account does not exist'), no('[code: 10007] [code: 10006]', null), no(''), undefined]) assert.equal(lookupState(kind, name, r), 'unread', `${kind}: ${r?.stderr}`);
+  }
+  assert.equal(lookupState('queue', name, no(`Queue "${name}-dlq" does not exist.`)), 'unread', 'another queue\'s answer');
+  assert.equal(lookupState('queue', name, { status: 0, stdout: `Queue Name: ${name}-dlq`, stderr: '' }), 'unread', 'the name filter answered another queue');
+  assert.equal(lookupState('bucket', name, { status: 0, stdout: 'x', stderr: '' }), 'unread');
+  for (const [kind, cmd] of [['worker', 'deployments list'], ['queue', 'queues info'], ['bucket', 'r2 bucket info']]) assert.deepEqual(leftCount({ run: RUN, listed: read(EMPTY, { fail: { [cmd]: no('A request failed. [code: 7003]') } }) }).unread, [kind]);
+});
+
+test('inventory: what an incomplete read did find is deleted, and a shown name counts as present when its lookup failed', () => {
+  const mine = runResources(RUN);
+  const denied = { status: 1, stdout: '', stderr: 'Authentication error [code: 10000]' };
+  const shown = selectForSweep({ run: RUN, listed: read(mine, { fail: { 'r2 bucket info': denied } }) });
+  assert.deepEqual(shown.unread, []);
+  assert.deepEqual(shown.delete.filter((d) => d.kind === 'bucket').map((d) => d.name).sort(), [...mine.bucket].sort());
+  const cut = selectForSweep({ run: RUN, listed: { ...EMPTY, workflow: pagedInventory([mine.workflow]) } });
+  assert.deepEqual([cut.unread, cut.delete.map((d) => d.kind)], [['workflow'], mine.workflow.map(() => 'workflow')]);
+});
+
+test('inventory: a name only the receipt holds is looked up; one that is not the run\'s never is', () => {
+  const old = `studioos-retired-queue-s4594-${RUN}`;
+  const expected = expectedNames(TOML, RUN, [{ kind: 'queue', name: old }, { kind: 'queue', name: 'studioos-agent-queue' }]);
+  assert.ok(expected.queue.includes(old));
+  assert.equal(expected.queue.includes('studioos-agent-queue'), false);
+  const listed = readInventory({ expected, call: account({ ...EMPTY, queue: [...filler('q'), old] }).call });
+  assert.deepEqual(selectForSweep({ run: RUN, listed }).delete, [{ kind: 'queue', name: old }]);
 });
 
 const WF = readFileSync(new URL('../../.github/workflows/agent-stage-a.yml', import.meta.url), 'utf8');

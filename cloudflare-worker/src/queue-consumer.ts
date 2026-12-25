@@ -5,10 +5,16 @@
  * identical to the legacy D1 cron drain.
  *
  * Production-safety guards:
- *   1. Idempotency dedup — CF Queues is at-least-once. We KV-record each
- *      message's `idempotency_key` for 24h and ack-skip duplicates so a
- *      retry after a consumer crash (post-side-effects, pre-ack) does
- *      not double-charge LPs / double-bump fund ledgers / etc.
+ *   1. Idempotency dedup — CF Queues is at-least-once. Each delivery claims
+ *      its `idempotency_key` with one SQL insert into `job_idempotency`
+ *      (`claimDelivery`), so one of two concurrent deliveries runs the job.
+ *      A claim belongs to its delivery for 16 minutes (CLAIM_LEASE_SECONDS);
+ *      one older than that with no result is a delivery that died, and the
+ *      next delivery takes it over. The completion record (`result_json`) is
+ *      best-effort, so the claim is not a ledger of effects: a job can run
+ *      again after the lease, and each handler guards its own state. A key
+ *      claimed with a different payload digest is a conflict: acked, not run,
+ *      logged (D10434). Claim rows have no retention: nothing deletes them.
  *   2. AI budget enforcement — mirrors `MAX_AI_PER_DRAIN` from the cron
  *      drain. With max_batch_size=25 and AI workers being expensive,
  *      we cap concurrent AI work via a per-minute KV counter; over-budget
@@ -31,6 +37,7 @@
  * `studioos-job-queue-dlq`.
  */
 import type { Env, JobMessage } from './types';
+import { digestsConflict, recordKeyConflict } from './models/jobs';
 import { handleJob } from './services/queueWorker';
 import { FLOW_STEP_JOB, runFlowStep } from './services/flows';
 import { DECK_GEN_JOB, driveQueuedSlice } from './services/decks/queueRuntime';
@@ -61,7 +68,7 @@ export function retryDelaySeconds(attempts: number | undefined): number {
 /** D9172: injectable for tests; production reads the wall clock and runs `handleJob`. */
 export interface QueueConsumerDeps { now?: () => Date; handleJob?: typeof handleJob }
 
-async function meter(env: Env, jobType: string, status: 'completed' | 'failed' | 'deferred' | 'duplicate', latency: number) {
+async function meter(env: Env, jobType: string, status: 'completed' | 'failed' | 'deferred' | 'duplicate' | 'conflict', latency: number) {
   try {
     await env.DB.prepare(
       `INSERT INTO system_metrics (metric_name, value, labels) VALUES (?, ?, ?)`
@@ -104,7 +111,9 @@ export const CLAIM_LEASE_SECONDS = 16 * 60;
  * earlier delivery completed it (ack-skip). `in_flight`: an earlier delivery
  * holds a claim younger than the lease, so it may still be running; the
  * message comes back after the lease, when the claim is either done or taken
- * over (D8533).
+ * over (D8533). `conflict`: the key is claimed for a different payload, whatever
+ * state that claim is in (D10434). A claim or a message without a digest is
+ * never a conflict.
  *
  * Implementation note: previous code used `RATE_LIMITS.get` then `.put`,
  * which is NOT atomic — two concurrent CF Queue redeliveries of the same
@@ -120,20 +129,22 @@ export const CLAIM_LEASE_SECONDS = 16 * 60;
  * the lease: each handler's own state guards against a second effect (a
  * formation case not at `paid` does not move, a `sent` email is not resent).
  */
-async function claimDelivery(env: Env, idempotencyKey: string): Promise<'owned' | 'done' | 'in_flight'> {
+async function claimDelivery(env: Env, idempotencyKey: string, digest: string | null): Promise<'owned' | 'done' | 'in_flight' | 'conflict'> {
   if (!idempotencyKey) return 'owned'; // see queueConsumer — missing key short-circuits to ack.
   const r = await env.DB.prepare(
-    `INSERT OR IGNORE INTO job_idempotency (idempotency_key) VALUES (?)`,
-  ).bind(idempotencyKey).run();
+    `INSERT OR IGNORE INTO job_idempotency (idempotency_key, payload_digest) VALUES (?, ?)`,
+  ).bind(idempotencyKey, digest).run();
   // D1 exposes meta.changes for INSERT OR IGNORE — 1 means we owned the row.
   if ((r.meta?.changes ?? 0) > 0) return 'owned';
   const stale = await env.DB.prepare(
-    `UPDATE job_idempotency SET first_seen_at = datetime('now')
-      WHERE idempotency_key = ? AND result_json IS NULL AND datetime(first_seen_at) <= datetime('now', ?)`,
-  ).bind(idempotencyKey, `-${CLAIM_LEASE_SECONDS} seconds`).run();
+    `UPDATE job_idempotency SET first_seen_at = datetime('now'), payload_digest = COALESCE(payload_digest, ?1)
+      WHERE idempotency_key = ?2 AND result_json IS NULL AND datetime(first_seen_at) <= datetime('now', ?3)
+        AND (payload_digest IS NULL OR ?1 IS NULL OR payload_digest = ?1)`,
+  ).bind(digest, idempotencyKey, `-${CLAIM_LEASE_SECONDS} seconds`).run();
   if ((stale.meta?.changes ?? 0) > 0) return 'owned';
-  const row = await env.DB.prepare(`SELECT result_json FROM job_idempotency WHERE idempotency_key = ?`)
-    .bind(idempotencyKey).first<{ result_json: string | null }>();
+  const row = await env.DB.prepare(`SELECT result_json, payload_digest FROM job_idempotency WHERE idempotency_key = ?`)
+    .bind(idempotencyKey).first<{ result_json: string | null; payload_digest: string | null }>();
+  if (row && digestsConflict(row.payload_digest, digest)) return 'conflict';
   return row && row.result_json === null ? 'in_flight' : 'done';
 }
 
@@ -322,7 +333,14 @@ async function handleMessage(
   // Atomic dedup BEFORE side effects (SQL PRIMARY KEY race-free, unlike
   // the previous KV get-then-put). A throw here leaves no claim of this
   // delivery's to release: claimDelivery returns as soon as it owns one.
-  const claim = await claimDelivery(env, body.idempotency_key);
+  const claim = await claimDelivery(env, body.idempotency_key, body.payload_digest || null);
+  if (claim === 'conflict') {
+    // D10434: redelivering it would answer the same for ever, so it is acked and recorded.
+    await recordKeyConflict(env, 'queue-consumer', body.job_type);
+    message.ack();
+    await meter(env, body.job_type, 'conflict', Date.now() - t0);
+    return;
+  }
   if (claim === 'in_flight') {
     // D8533: an earlier delivery holds the claim and has not finished. Come
     // back once its lease has passed: the job is then done (ack-skip) or the
