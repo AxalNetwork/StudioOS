@@ -5,6 +5,7 @@
  * name, id and amount is invented.
  */
 import { readFileSync, readdirSync } from 'node:fs';
+import { addCommitmentColumns } from './_commitment_columns.mjs';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { DatabaseSync } from 'node:sqlite';
@@ -54,6 +55,7 @@ export async function growDb() {
            CREATE TABLE waitlist_signups (id INTEGER PRIMARY KEY, project_id INTEGER, email TEXT, audience TEXT, created_at TEXT DEFAULT (datetime('now')));
            CREATE TABLE spinout_lab_milestones (id INTEGER PRIMARY KEY, user_id INTEGER, week INTEGER, milestone_key TEXT, completed_at TEXT);`);
   for (const t of ['partners', 'raise_prospects', 'deals', 'commitments', 'entities', 'compliance_events']) db.exec(tableFromBaseline(baseline, t));
+  addCommitmentColumns(db); // D6076
   for (const p of ['034', '119', '127', '132', '326']) db.exec(ddl(p));
   db.exec(ddl('125')); db.exec(file('437')); db.exec(file('202611091055'));
   db.exec(file('311'));

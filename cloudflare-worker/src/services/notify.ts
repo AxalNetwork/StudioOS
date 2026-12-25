@@ -273,6 +273,80 @@ async function enqueueOutbox(env: Env, args: NotifyArgs, reason: 'digest' | 'qui
 }
 
 /**
+ * Tells a member's open pages and devices about an inbox row that already exists. Every failure is swallowed: the row
+ * is what was delivered. The caller decides about quiet hours. Exported for #10633, whose row is written in a batch
+ * with its delivery record.
+ *
+ * Realtime goes through the existing PipelineRoom DO 'overview' channel, which the bell already subscribes to. The
+ * DO's broadcast() filters `type:"notification"` frames to the recipient socket only — server-side authorization, NOT
+ * client-side filtering.
+ */
+export async function pushInboxRow(env: Env, row: { id: number | null; userId: number; type: string; title: string; body?: string | null; link?: string | null }): Promise<void> {
+  try {
+    const { notifyPipelineRoom } = await import('./realtime');
+    await notifyPipelineRoom(env, 'overview', {
+      type: 'notification',
+      user_id: row.userId,
+      notification: {
+        id: row.id,
+        type: row.type,
+        title: row.title,
+        body: row.body ?? null,
+        link: row.link ?? null,
+        read_at: null,
+        created_at: new Date().toISOString(),
+      },
+    });
+  } catch (e) { console.warn('[notify] realtime push failed', e); }
+
+  // D334/D335 built the /push/* routes and the RFC 8291 sender but
+  // never called either from here — a Codex review on that PR caught
+  // that "enabling push produces the setup test" (/push/test) "while
+  // every subsequent real notification is lost as soon as the
+  // browser has no active WebSocket." Fanned out alongside the
+  // realtime broadcast above (same quiet-hours skip, same
+  // best-effort swallow) rather than as its own channel in
+  // `notification_prefs` — a device either has push subscriptions or
+  // it doesn't, and the in-app row this block already gates on is
+  // the signal a push notification mirrors.
+  try {
+    const subs: any = await env.DB.prepare(
+      `SELECT id, endpoint, p256dh, auth FROM push_subscriptions WHERE user_id = ?`,
+    ).bind(row.userId).all();
+    const rows = (subs?.results || []) as Array<{ id: number; endpoint: string; p256dh: string; auth: string }>;
+    if (rows.length) {
+      // Codex review: this looped sequentially with no timeout —
+      // notify() is itself awaited by the business request handler
+      // that triggered it, so one slow push service multiplied by
+      // up to 20 subscriptions (the /push/subscribe cap) made that
+      // handler's latency cumulative, with no bound at all if a
+      // provider simply never responds. Threading a Worker
+      // ExecutionContext through notify() to truly background this
+      // past the response would touch every one of its call sites —
+      // out of scope for this fix — so instead each send races a
+      // fixed timeout (`sendWebPushBounded`, shared with /push/test's
+      // own fan-out) and all rows run concurrently rather than
+      // one-at-a-time: the wait is bounded by the timeout, not by
+      // (timeout × subscription count).
+      const { sendWebPushBounded } = await import('./webpush');
+      await Promise.all(rows.map(async (sub) => {
+        try {
+          const result = await sendWebPushBounded(env, sub, {
+            title: row.title,
+            body: row.body ?? '',
+            link: row.link ?? '/inbox',
+            type: row.type,
+          });
+          if (!result.ok && result.gone) {
+            await env.DB.prepare(`DELETE FROM push_subscriptions WHERE id = ?`).bind(sub.id).run();
+          }
+        } catch (e) { console.warn('[notify] web push send failed', e); }
+      }));
+    }
+  } catch (e) { console.warn('[notify] web push fan-out failed', e); }
+}
+
+/**
  * Best-effort fan-out. Returns the inbox row id on success, null otherwise.
  * Caller MUST not await this in a way that affects user-facing latency on
  * failure — wrap with try/catch at the call site as a defense-in-depth.
@@ -335,76 +409,11 @@ export async function notify(env: Env, args: NotifyArgs): Promise<number | null>
       ).run();
       rowId = Number(insert?.meta?.last_row_id || 0) || null;
 
-      // Real-time push: route through the existing PipelineRoom DO 'overview'
-      // channel, which the bell already subscribes to. The DO's broadcast()
-      // filters `type:"notification"` frames to the recipient socket only —
-      // server-side authorization, NOT client-side filtering.
-      // Skipped during quiet hours for non-critical messages — the row is
-      // already in the inbox so the bell will surface it on next focus.
-      const skipPush = quiet && !isCritical;
-      if (!skipPush) {
-        try {
-          const { notifyPipelineRoom } = await import('./realtime');
-          await notifyPipelineRoom(env, 'overview', {
-            type: 'notification',
-            user_id: args.userId,
-            notification: {
-              id: rowId,
-              type: args.type,
-              title: args.title,
-              body: args.body ?? null,
-              link: args.link ?? null,
-              read_at: null,
-              created_at: new Date().toISOString(),
-            },
-          });
-        } catch (e) { console.warn('[notify] realtime push failed', e); }
-
-        // D334/D335 built the /push/* routes and the RFC 8291 sender but
-        // never called either from here — a Codex review on that PR caught
-        // that "enabling push produces the setup test" (/push/test) "while
-        // every subsequent real notification is lost as soon as the
-        // browser has no active WebSocket." Fanned out alongside the
-        // realtime broadcast above (same quiet-hours skip, same
-        // best-effort swallow) rather than as its own channel in
-        // `notification_prefs` — a device either has push subscriptions or
-        // it doesn't, and the in-app row this block already gates on is
-        // the signal a push notification mirrors.
-        try {
-          const subs: any = await env.DB.prepare(
-            `SELECT id, endpoint, p256dh, auth FROM push_subscriptions WHERE user_id = ?`,
-          ).bind(args.userId).all();
-          const rows = (subs?.results || []) as Array<{ id: number; endpoint: string; p256dh: string; auth: string }>;
-          if (rows.length) {
-            // Codex review: this looped sequentially with no timeout —
-            // notify() is itself awaited by the business request handler
-            // that triggered it, so one slow push service multiplied by
-            // up to 20 subscriptions (the /push/subscribe cap) made that
-            // handler's latency cumulative, with no bound at all if a
-            // provider simply never responds. Threading a Worker
-            // ExecutionContext through notify() to truly background this
-            // past the response would touch every one of its call sites —
-            // out of scope for this fix — so instead each send races a
-            // fixed timeout (`sendWebPushBounded`, shared with /push/test's
-            // own fan-out) and all rows run concurrently rather than
-            // one-at-a-time: the wait is bounded by the timeout, not by
-            // (timeout × subscription count).
-            const { sendWebPushBounded } = await import('./webpush');
-            await Promise.all(rows.map(async (row) => {
-              try {
-                const result = await sendWebPushBounded(env, row, {
-                  title: args.title,
-                  body: args.body ?? '',
-                  link: args.link ?? '/inbox',
-                  type: args.type,
-                });
-                if (!result.ok && result.gone) {
-                  await env.DB.prepare(`DELETE FROM push_subscriptions WHERE id = ?`).bind(row.id).run();
-                }
-              } catch (e) { console.warn('[notify] web push send failed', e); }
-            }));
-          }
-        } catch (e) { console.warn('[notify] web push fan-out failed', e); }
+      // Realtime and web push (`pushInboxRow`). Skipped during quiet hours for
+      // non-critical messages — the row is already in the inbox, so the bell
+      // will surface it on next focus.
+      if (!(quiet && !isCritical)) {
+        await pushInboxRow(env, { id: rowId, userId: args.userId, type: args.type, title: args.title, body: args.body, link: args.link });
       }
     }
 

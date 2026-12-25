@@ -30,14 +30,14 @@ starting ads.
 | `DistributionAskIntent.jsx` | D4488: sources, quote before run, proposal preview and local form acceptance. |
 | `WaitingForYou.jsx` | D4488: venture-scoped header count, loading/empty/error states and individual or safe bulk decisions. |
 | `distributionAskModel.js` | D4488: labels, actual listed counts, exact safe kinds and recorded hold/charge copy. |
-| `InboxTab.jsx` | D4494: scoped reply threads, personal unread read, Needs-you row and the composer; only final confirmation sends. |
+| `InboxTab.jsx` | D4494: scoped reply threads, personal unread read, Needs-you row and the composer; only final confirmation sends. D10824: DS8 layout; the open thread’s waiting suggested reply above the composer; a support session is refused, apart from unreadable. |
 | `NewsletterTab.jsx` | D4495: the Newsletter tab's not-connected state only (Connect Beehiiv disabled, 'Not offered yet'; Opens, Clicks and Unsubscribes Not recorded); makes no request until the Beehiiv connector (#2407) exists. From Beehiiv, from the module read, is below it (D6106). |
 | `inboxModel.js` | D4494: recorded reply labels, local proposal text, Calendar link and existing mail confirmation/send boundary. |
 | `inbox.css` | D4494: DS8 thread columns, phone stacking and directional message bubbles using shared tokens. |
 | `ChannelsTab.jsx` | D4486, D10818: venture channel readings (results for this UTC month), existing Add/Edit forms and Ask, read-only connection cards, settings confirmation and existing tool doors, then `ChannelSources`. |
 | `channelsModel.js` | D4486: columns, category choices, independent state pills, UTC activity labels, safe settings actions and missing readings. |
-| `AdsTab.jsx` | D4490: budget planner, spend gaps, platform availability and creative drafts; mounted on the Ads tab by #4741, its own creatives Ask reusing #4488/#4512's quote/run/accept contract. |
-| `adsModel.js` | D4490: slider amounts, totals and monthly chart gaps. |
+| `AdsTab.jsx` | D4490, D10821: one budget table, one spend table and creative drafts with their proposals in place; mounted on the Ads tab by #4741, its own creatives Ask reusing #4488/#4512's quote/run/accept contract. |
+| `adsModel.js` | D4490, D10821: slider amounts, totals, spend months and cells, and which proposal belongs to a placement. |
 | `ads.css` | D4490: responsive Ads columns using the Distribution tokens. |
 | `CampaignDraftAsk.jsx` | Assets Ask with explicit formats and ad placements (D4488). |
 | `campaignAskModel.js` | Functional acceptance into local fields without changing manual money or dates (D4488). |
@@ -45,8 +45,8 @@ starting ads.
 | `PieceSheet.jsx` | D4489: plan details, time editing and explicit publishing entry. |
 | `PostPreview.jsx` | D4489: unscaled platform frames. |
 | `calendarModel.js` | D4489: Monday-first dates, overflow, status and platform widths. |
-| `ProspectsTab.jsx` | D4492: customer pipeline, import, quiet hours and hashed suppression management. Takes projectId, ventureName and the shell's canWrite. |
-| `ProspectSheet.jsx` | D4492: the individual contact email, recorded permissions and activity; explicit status/consent edits. |
+| `ProspectsTab.jsx` | D4492: customer pipeline, import, quiet hours and hashed suppression management. D10823: a card ends on its last recorded event. Takes projectId, ventureName and the shell's canWrite. |
+| `ProspectSheet.jsx` | D4492: the individual contact email, recorded permissions and activity; explicit status/consent edits. D10823: the step a sequence paused at, and Book a demo. |
 | `AddProspectSheet.jsx` | D4492: manual capture, proof and a blank-note Ask; none on consent. |
 | `prospectsModel.js` | D4492: seven stages, source labels, truthful counts and fixed refusal fallback. |
 | `ProspectConsentSummary.jsx` | D4492: Audience slot and reusable summary hook/Review reachable label for the wizard handoff. |
