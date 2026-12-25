@@ -4,8 +4,11 @@
  */
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { spawnSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { spawn, spawnSync } from 'node:child_process';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { createServer } from 'node:http';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import {
   EXIT_CODES, PROBE_BUDGET_MS, PROBE_HOSTS, PROBE_INTERVAL_MS, REQUEST_TIMEOUT_MS, START_OBJECTIVE_MS,
   overallOutcome, probeSummary, readAnswer, runProbe,
@@ -144,6 +147,36 @@ test('the script refuses to run without a commit, before any request', () => {
   const run = spawnSync(process.execPath, ['scripts/release-critical-probe.mjs', '/nonexistent'], { env: { ...process.env, GITHUB_SHA: '' }, encoding: 'utf8' });
   assert.equal(run.status, 3);
   assert.match(run.stderr, /usage/);
+});
+
+/** Loaded before the command: both hosts become the local server, its clock runs 1,000 times faster and the wait between rounds is short. */
+const LOCAL = `const { fetch, setTimeout: wait } = globalThis, limit = AbortSignal.timeout.bind(AbortSignal), clock = Date.now, zero = clock();
+globalThis.fetch = (url, init) => fetch(process.env.PROBE_TEST_ORIGIN + new URL(url).pathname, init);
+globalThis.setTimeout = (done, ms, ...rest) => wait(done, ms === ${PROBE_INTERVAL_MS} ? 10 : ms, ...rest);
+AbortSignal.timeout = (ms) => limit(ms / 50);
+Date.now = () => zero + (clock() - zero) * 1000;`;
+
+test('the command itself: its exit code, and it follows no redirect and waits for no silent host', async (t) => {
+  const json = (res, sha) => { res.setHeader('content-type', 'application/json'); res.end(serves(sha).body); };
+  const cases = [
+    ['the right commit', 0, (req, res) => json(res, GOOD)],
+    ['a wrong commit', 1, (req, res) => json(res, OLD)],
+    ['a redirect to a page with the right commit', 2, (req, res) => (req.url === '/moved' ? json(res, GOOD) : res.writeHead(302, { location: '/moved' }).end())],
+    ['a host that never answers', 2, () => {}],
+  ];
+  for (const [label, code, answer] of cases) {
+    const server = createServer(answer);
+    await new Promise((up) => { server.listen(0, '127.0.0.1', up); });
+    const dir = mkdtempSync(join(tmpdir(), 'release-probe-'));
+    t.after(() => { rmSync(dir, { recursive: true, force: true }); });
+    try {
+      const child = spawn(process.execPath, ['--import', `data:text/javascript,${encodeURIComponent(LOCAL)}`, 'scripts/release-critical-probe.mjs', dir], {
+        env: { ...process.env, GITHUB_SHA: GOOD, GITHUB_STEP_SUMMARY: '', PROBE_TEST_ORIGIN: `http://127.0.0.1:${server.address().port}` }, stdio: 'ignore', timeout: 20_000 });
+      const status = await new Promise((done) => { child.on('exit', done); });
+      assert.equal(status, code, label);
+      assert.equal(EXIT_CODES[JSON.parse(readFileSync(join(dir, 'critical-probe.json'), 'utf8')).outcome], code, `${label}: the evidence file agrees`);
+    } finally { server.closeAllConnections(); server.close(); }
+  }
 });
 
 // ── The workflow lines the owner lands (T2). Checked on the live file with them added; once landed, on the live file. ──
