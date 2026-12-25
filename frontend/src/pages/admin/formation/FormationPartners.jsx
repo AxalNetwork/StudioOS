@@ -24,11 +24,10 @@ import {
  * (`POST /`, any HQ admin); the firms come from Advisors & Partners'
  * directory list, the one read that carries a firm's reference.
  *
- * Props: `basePath` (the formation area's path; a row links to
- * `${basePath}/partners/:uid`). Every HQ admin reads and adds; the Worker
+ * A row links to `/admin/formation/partners/:uid`. Every HQ admin reads and adds; the Worker
  * refuses a branch.
  */
-export default function FormationPartners({ basePath = '/admin/formation' }) {
+export default function FormationPartners() {
   const phone = usePhoneWidth();
   const [tick, setTick] = useState(0);
   const [adding, setAdding] = useState(false);
@@ -48,16 +47,16 @@ export default function FormationPartners({ basePath = '/admin/formation' }) {
         actions={<button type="button" className={BTN_P} onClick={() => setAdding(true)} data-testid="formation-partners-add">Add a partner from a partner firm</button>}
       />
       <ReadState read={read} what="The formation partner registry" claim="This is not a claim that no partner is registered." onRetry={again} testId="formation-partners-read" />
-      {data ? <Directory data={data} phone={phone} basePath={basePath} /> : null}
+      {data ? <Directory data={data} phone={phone} /> : null}
       <p className={SUB}>
         Partners are HQ records, not accounts: a partner firm comes from Advisors &amp; Partners › Firms, and no partner signs in here.
       </p>
-      {adding ? <AddPartner registered={(data?.items || []).map((p) => p.partner?.uid)} onClose={() => setAdding(false)} onChanged={again} basePath={basePath} /> : null}
+      {adding ? <AddPartner registered={(data?.items || []).map((p) => p.partner?.uid)} onClose={() => setAdding(false)} onChanged={again} /> : null}
     </div>
   );
 }
 
-function Directory({ data, phone, basePath }) {
+function Directory({ data, phone }) {
   const { items, details } = data;
   const missing = details.filter((d) => !d).length;
   const single = missing ? null : singlePartnerForms(details);
@@ -77,7 +76,7 @@ function Directory({ data, phone, basePath }) {
       key: p.uid,
       testId: `formation-partner-row-${p.uid}`,
       cells: {
-        firm: <Link to={`${basePath}/partners/${encodeURIComponent(p.uid)}`} className="font-bold text-axal-violet hover:underline dark:text-violet-300">{partnerName(p)}</Link>,
+        firm: <Link to={`/admin/formation/partners/${encodeURIComponent(p.uid)}`} className="font-bold text-axal-violet hover:underline dark:text-violet-300">{partnerName(p)}</Link>,
         status: <Status map={PARTNER_STATUS} value={p.status} testId={`formation-partner-status-${p.uid}`} />,
         countries: !d ? unavailable : countries.length ? countries.map(countryName).join(' · ') : <StateChip kind="not_recorded" label="No coverage" />,
         services: !d ? unavailable : services.length ? services.map((s) => SERVICE_LABELS[s] || s).join(' · ') : <StateChip kind="not_recorded" label="No coverage" />,
@@ -89,7 +88,7 @@ function Directory({ data, phone, basePath }) {
             : <span className={MONO}>{dayText(expiry.on)}</span>,
         review: <Day text={dayText(p.next_review_on)} missing="No review date" />,
         cases: <StateChip kind="not_recorded" label="Not recorded" title="The partner registry read carries no case count." />,
-        open: <Link to={`${basePath}/partners/${encodeURIComponent(p.uid)}`} className="inline-flex min-h-[44px] items-center rounded-[8px] border border-axal-hairline px-3 text-[12.5px] font-semibold text-axal-ink dark:border-gray-700 dark:text-gray-100 lg:min-h-[30px]">Open</Link>,
+        open: <Link to={`/admin/formation/partners/${encodeURIComponent(p.uid)}`} className="inline-flex min-h-[44px] items-center rounded-[8px] border border-axal-hairline px-3 text-[12.5px] font-semibold text-axal-ink dark:border-gray-700 dark:text-gray-100 lg:min-h-[30px]">Open</Link>,
       },
     };
   });
@@ -120,7 +119,7 @@ function Directory({ data, phone, basePath }) {
 
 const Missing = () => <span className="font-semibold text-amber-800 dark:text-amber-300">▲ Missing</span>;
 
-function AddPartner({ registered, onClose, onChanged, basePath }) {
+function AddPartner({ registered, onClose, onChanged }) {
   const [pick, setPick] = useState('');
   const firms = useRead('formation-partner-firms', 0, () => api.adminListDirectoryPartners());
   const w = useWrite(onChanged, FORMATION_REFUSALS, refusalSentence);
@@ -129,7 +128,7 @@ function AddPartner({ registered, onClose, onChanged, basePath }) {
   return (
     <Dialog title="Add a partner from a partner firm" onClose={onClose} w={w} action="Add as a draft" disabled={!pick} testId="formation-partner-add"
       onAction={() => w.run(() => adminFormationPartnersApi.create({ partner_uid: pick }))}
-      done={w.reply?.uid ? <>{chosen?.name || 'The firm'} is a draft formation partner. <Link to={`${basePath}/partners/${encodeURIComponent(w.reply.uid)}`} className="underline">Open it</Link> to record its data agreement, licences and coverage.</> : null}>
+      done={w.reply?.uid ? <>{chosen?.name || 'The firm'} is a draft formation partner. <Link to={`/admin/formation/partners/${encodeURIComponent(w.reply.uid)}`} className="underline">Open it</Link> to record its data agreement, licences and coverage.</> : null}>
       <p className={SUB}>The firm is registered as a draft. A Super Admin verifies it once its contract, data agreement, licences and coverage are recorded.</p>
       {isFailed(firms)
         ? <Unreadable what="The partner firms" claim="This is not a claim that no firm exists." />

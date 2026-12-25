@@ -33,11 +33,11 @@ import {
  * pass or fail to HQ yet, so the gates cell says what the founder read
  * implies (`gatesKnown`); the PR lists it as a departure.
  *
- * Props: `viewer`, `basePath`. A form links to
- * `${basePath}/catalogue/:version/:formKey` (FormationFormEditor) and the
- * bar to `${basePath}/rules` (FormationRules).
+ * Props: `viewer`. A form links to
+ * `/admin/formation/catalogue/:version/:formKey` (FormationFormEditor) and the
+ * bar to `/admin/formation/rules` (FormationRules).
  */
-export default function FormationCatalogue({ viewer, basePath = '/admin/formation' }) {
+export default function FormationCatalogue({ viewer }) {
   const phone = usePhoneWidth();
   const sa = isSuperAdmin(viewer);
   const [tick, setTick] = useState(0);
@@ -52,19 +52,19 @@ export default function FormationCatalogue({ viewer, basePath = '/admin/formatio
   const places = useRead('formation-catalogue-restricted', tick, () => adminFormationCatalogueApi.restrictedPlaces());
 
   const openDraft = bar.open
-    ? <Link to={`${basePath}/rules`} className={BTN_P} data-testid="formation-catalogue-open-draft">Draft v{bar.open.version} · review and submit</Link>
+    ? <Link to="/admin/formation/rules" className={BTN_P} data-testid="formation-catalogue-open-draft">Draft v{bar.open.version} · review and submit</Link>
     : <button type="button" className={BTN_P} onClick={() => setSheet({ kind: 'draft' })} disabled={!bar.current} data-testid="formation-catalogue-start-draft">Start a draft</button>;
 
   return (
     <div className="flex flex-col gap-4" data-testid="formation-catalogue">
       <PageHead eye="Formation" title="Catalogue" testId="formation-catalogue-head"
         actions={<>{sa ? null : <Lock testId="formation-catalogue-readonly">Read only · pausing a form and restricted places are Super Admin only</Lock>}{openDraft}</>} />
-      <VersionBar read={versions} bar={bar} onRetry={again} basePath={basePath} />
+      <VersionBar read={versions} bar={bar} onRetry={again} />
       <section className={CARD} aria-label="Forms">
         <ReadState read={content} what="The catalogue’s forms" claim="This is not a claim that the catalogue has no form." onRetry={again} testId="formation-catalogue-forms-read" />
         {isFailed(published) ? <div className="px-4 pt-3"><Unreadable what="The founder-facing availability" claim="Each form’s state below is unknown, not withdrawn." onRetry={again} announce="after-action" /></div> : null}
         {dataOf(content) ? (
-          <FormsTable content={dataOf(content)} published={dataOf(published)} phone={phone} sa={sa} basePath={basePath}
+          <FormsTable content={dataOf(content)} published={dataOf(published)} phone={phone} sa={sa}
             onPause={(row, paused) => setSheet({ kind: 'pause', row, paused })} />
         ) : null}
       </section>
@@ -82,7 +82,7 @@ export default function FormationCatalogue({ viewer, basePath = '/admin/formatio
 
 const VERSION_STATUS = { draft: 'Draft', in_review: 'In review', published: 'Published', retired: 'Retired' };
 
-function VersionBar({ read, bar, onRetry, basePath }) {
+function VersionBar({ read, bar, onRetry }) {
   return (
     <div className="flex flex-wrap items-center justify-between gap-3 rounded-[12px] border border-axal-hairline bg-white px-4 py-3 dark:border-gray-700 dark:bg-gray-900" data-testid="formation-catalogue-bar">
       <ReadState read={read} what="The catalogue versions" claim="This is not a claim that no version is published." onRetry={onRetry} testId="formation-catalogue-bar-read" />
@@ -96,12 +96,12 @@ function VersionBar({ read, bar, onRetry, basePath }) {
             : <span className={SUB} data-testid="formation-catalogue-draft">No draft is open</span>}
         </div>
       ) : null}
-      <Link to={`${basePath}/rules`} className="text-[12.5px] font-bold text-axal-violet hover:underline dark:text-violet-300">Review and publish are on Rules</Link>
+      <Link to="/admin/formation/rules" className="text-[12.5px] font-bold text-axal-violet hover:underline dark:text-violet-300">Review and publish are on Rules</Link>
     </div>
   );
 }
 
-function FormsTable({ content, published, phone, sa, basePath, onPause }) {
+function FormsTable({ content, published, phone, sa, onPause }) {
   const v = content.version?.version;
   const draft = content.version?.status === 'draft';
   const rows = catalogueRows(content.content, published);
@@ -125,7 +125,7 @@ function FormsTable({ content, published, phone, sa, basePath, onPause }) {
         ),
         act: (
           <span className="flex flex-wrap gap-1.5">
-            {draft ? <Link to={`${basePath}/catalogue/${v}/${encodeURIComponent(r.key)}`} className={BTN} data-testid={`formation-catalogue-edit-${r.key}`}>Edit</Link> : null}
+            {draft ? <Link to={`/admin/formation/catalogue/${v}/${encodeURIComponent(r.key)}`} className={BTN} data-testid={`formation-catalogue-edit-${r.key}`}>Edit</Link> : null}
             {pausable ? (sa
               ? <>
                   <button type="button" className={BTN} onClick={() => onPause(r, true)} data-testid={`formation-catalogue-pause-${r.key}`}>Pause…</button>

@@ -15,9 +15,9 @@ import { CARD, EYE, H2, INPUT, MONO, Pill, SUB, TD, TH } from '../lab/labParts';
 
 export { CARD, EYE, H2, INPUT, MONO, Pill, SUB };
 
-export const BTN = 'inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-[8px] border border-axal-hairline bg-white px-3 text-[13px] font-semibold text-axal-ink hover:bg-axal-ground disabled:cursor-not-allowed disabled:opacity-55 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-100 dark:hover:bg-gray-800 lg:min-h-[34px]';
-export const BTN_P = 'inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-[8px] border border-axal-violet bg-axal-violet px-3 text-[13px] font-semibold text-white hover:bg-axal-violet-deep disabled:cursor-not-allowed disabled:opacity-55 dark:border-violet-500 dark:bg-violet-600 dark:hover:bg-violet-500 lg:min-h-[34px]';
-export const BTN_D = 'inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-[8px] border border-red-300 bg-white px-3 text-[13px] font-semibold text-red-700 hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-55 dark:border-red-800 dark:bg-gray-900 dark:text-red-300 dark:hover:bg-red-950/40 lg:min-h-[34px]';
+export const BTN = 'inline-flex lg:whitespace-nowrap min-h-[44px] items-center justify-center gap-1.5 rounded-[8px] border border-axal-hairline bg-white px-3 text-[13px] font-semibold text-axal-ink hover:bg-axal-ground disabled:cursor-not-allowed disabled:opacity-55 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-100 dark:hover:bg-gray-800 lg:min-h-[34px]';
+export const BTN_P = 'inline-flex lg:whitespace-nowrap min-h-[44px] items-center justify-center gap-1.5 rounded-[8px] border border-axal-violet bg-axal-violet px-3 text-[13px] font-semibold text-white hover:bg-axal-violet-deep disabled:cursor-not-allowed disabled:opacity-55 dark:border-violet-500 dark:bg-violet-600 dark:hover:bg-violet-500 lg:min-h-[34px]';
+export const BTN_D = 'inline-flex lg:whitespace-nowrap min-h-[44px] items-center justify-center gap-1.5 rounded-[8px] border border-red-300 bg-white px-3 text-[13px] font-semibold text-red-700 hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-55 dark:border-red-800 dark:bg-gray-900 dark:text-red-300 dark:hover:bg-red-950/40 lg:min-h-[34px]';
 
 /** "Formation › Partners › [Partner]". The last crumb is the page and is not a link. */
 export function Crumbs({ items, testId = 'formation-crumbs' }) {
@@ -159,7 +159,7 @@ export function Rows({ cols, rows, phone, caption, testId, empty }) {
       {caption ? <caption className="sr-only">{caption}</caption> : null}
       <thead>
         <tr className="border-b border-axal-hairline dark:border-gray-700">
-          {cols.map((c) => <th key={c.key} scope="col" className={TH}>{c.label}</th>)}
+          {cols.map((c) => <th key={c.key} scope="col" className={TH}>{c.label || <span className="sr-only">Action</span>}</th>)}
         </tr>
       </thead>
       <tbody>

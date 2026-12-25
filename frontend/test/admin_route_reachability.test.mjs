@@ -146,6 +146,11 @@ const srcOf = (file) => (existsSync(resolve(root, file)) ? readFileSync(resolve(
  * The door scanner
  * ------------------------------------------------------------------ */
 
+// D6702-p2 (#6702): two whole segments, each a value, after a literal base — a form of a catalogue version,
+// `/admin/formation/catalogue/${v}/${key}`. Read as `/…/${}/${}`, which only a `:a/:b` route matches, and taken out
+// of the text below, whose head alone (`/…/`) would name a route one segment short.
+const PAIR_LINK = /\bto=\{`(\/[^`$]*)\/\$\{[^}`]*\}\/\$\{[^}`]*\}`\}/g;
+
 /**
  * Navigation targets in one source file.
  *
@@ -158,9 +163,10 @@ function doorsIn(src) {
   const code = codeOnly(src);
   const redirects = [];
   for (const m of code.matchAll(/<Navigate\b[^>]*?to="(\/[^"]*)"/g)) redirects.push(m[1]);
-  const withoutNavigate = code.replace(/<Navigate\b[^>]*>/g, '');
+  const withoutNavigate = code.replace(/<Navigate\b[^>]*>/g, '').replace(PAIR_LINK, '');
 
   const doors = new Set();
+  for (const m of code.matchAll(PAIR_LINK)) doors.add(`${m[1]}/\${}/\${}`);
   const LITERALS = [
     /\bto="(\/[^"]*)"/g,
     /\bhref="(\/[^"]*)"/g,
@@ -289,6 +295,8 @@ const COMPOSED = new Map([
   // D6701 (#6701): the formation pages draw their tabs (Cases, Filings) from the shell beside them.
   ['frontend/src/pages/admin/formation/FormationQueue.jsx', ['frontend/src/pages/admin/formation/FormationShell.jsx']],
   ['frontend/src/pages/admin/formation/FormationFilings.jsx', ['frontend/src/pages/admin/formation/FormationShell.jsx']],
+  // D6702-p2 (#6702): one page file mounts the five editors, which hold the doors to a partner and to a form.
+  ['frontend/src/pages/admin/formation/FormationEditorPages.jsx', ['Shell', 'Partners', 'Partner', 'Catalogue', 'FormEditor', 'Rules'].map((n) => `frontend/src/pages/admin/formation/Formation${n}.jsx`)],
   // D5459-p1: the editor's queue and create form hold its record doors.
   ['frontend/src/pages/admin/deals/DealPreparationsPage.jsx', [
     'frontend/src/pages/admin/deals/PreparationQueue.jsx',
