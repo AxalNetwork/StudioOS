@@ -433,7 +433,11 @@ export async function matchRead(env: Env, a: { projectId: number; callerUserId: 
   if (warmQ === '1') q.uid_in = await servedFundUidsByNameKey(env, new Set(atCompany.keys()));
   if (a.uids) q.uid_in = q.uid_in ? a.uids.filter((u) => q.uid_in!.includes(u)) : a.uids;
 
-  const dir = await listDirectory(env, q);
+  const dir = await listDirectory(env, q).catch((e: unknown): never => {
+    // D10428: a name search too broad to answer whole is the caller's to narrow, as on the Funds pages.
+    if (e instanceof DirectoryQueryError) throw new MatchQueryError(e.field, e.reason);
+    throw e;
+  });
   const uids = dir.items.map((f) => String(f.uid));
   const tracked = new Map(uids.length ? (((await env.DB.prepare(
     `SELECT id, research_fund_uid FROM raise_prospects WHERE project_id = ? AND research_fund_uid IN (SELECT value FROM json_each(?))`,

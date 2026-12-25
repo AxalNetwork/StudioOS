@@ -225,6 +225,10 @@ export function orgNameCondition(viewer: OrgViewer | null | undefined, needle: s
   };
 }
 
+/** D10428: the organisation names `orgNameCondition` compares, `(uid, v)`, for the same viewer. */
+export const orgNameValues = (viewer: OrgViewer | null | undefined) => `SELECT ro.fund_uid AS uid, o.name AS v
+    FROM ${rowOrgs(admits(viewer))} ro JOIN research_organizations o ON o.id = ro.org_id`;
+
 /**
  * The served rows of the vehicles the row's managers manage: its own
  * vehicles when the row is a manager's, and its manager's vehicles (itself

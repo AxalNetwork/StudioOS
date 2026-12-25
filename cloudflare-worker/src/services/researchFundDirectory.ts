@@ -119,7 +119,7 @@
 import type { Env } from '../types';
 import { loadOverrides, mapFundFocus, mapFundHq } from './researchTaxonomy';
 import { fundProfile } from './researchFundProfile';
-import { likeNeedle } from '../util/likeSearch';
+import { NameSearchTooBroadError, matchedFields, resolveNameSearch, type NameSearch } from './researchFundNameSearch';
 import { SOURCE_WITHHELD_NOT_REVIEWED, servedSource } from './researchFundTermsGate';
 import {
   MANDATE_BASIS, MANDATE_UNAVAILABLE_BLOCK, MandateUnavailableError, chequeFacet, managerNameCondition, mandateAsked,
@@ -260,7 +260,9 @@ export function sizeBands(currency: SizeCurrency) {
 export class DirectoryQueryError extends Error {
   field: string;
   reason: string;
-  constructor(field: string, reason: string) { super(reason); this.field = field; this.reason = reason; }
+  /** D10428: a stable code, when the caller can act on it; most refusals name only their field. */
+  code: string | null;
+  constructor(field: string, reason: string, code: string | null = null) { super(reason); this.field = field; this.reason = reason; this.code = code; }
 }
 
 export interface DirectoryQuery extends MandateQuery {
@@ -500,6 +502,8 @@ interface Resolved {
    * identity store (D7825) can be read, and the 'manages' pairs literal when the organisation store can.
    */
   viewer?: OrgViewer | null; orgs?: boolean; names?: boolean; managed?: string | null;
+  /** D10428: the typed name, settled (researchFundNameSearch.ts); absent when none was typed. */
+  search?: NameSearch | null;
 }
 
 /**
@@ -510,10 +514,15 @@ interface Resolved {
 function conditions(q: DirectoryQuery, r: Resolved, omit: FacetKey | null = null) {
   const where: string[] = [];
   const binds: unknown[] = [];
-  if (q.q) {
+  if (r.search && r.search.like === null) {
+    // D10428: the term was too long for one pattern, so the funds that hold it whole were found first.
+    where.push(`uid IN (SELECT value FROM json_each(?))`);
+    binds.push(r.search.uids);
+  } else if (r.search) {
     // D7749: the name, or the name with its fund number (which holds the vehicle label on its own), or a
     // served manager_name statement. D9167: one capped needle for all three, so no pattern passes D1's 50 bytes.
-    const needle = likeNeedle(q.q, 0) ?? '%';
+    // D10428: the pattern is the folded term; the names it cannot read (a letter outside ASCII) are found by uid.
+    const needle = r.search.like!;
     const any = [`name LIKE ? ESCAPE '\\'`, `(name || ' ' || fund_number) LIKE ? ESCAPE '\\'`];
     binds.push(needle, needle);
     if (r.store) { const m = managerNameCondition(needle); any.push(m.sql); binds.push(...m.binds); }
@@ -522,6 +531,8 @@ function conditions(q: DirectoryQuery, r: Resolved, omit: FacetKey | null = null
     // to it. Matched only: the answer never carries a name from either store, so a match key is never returned.
     if (r.names) { any.push(IDENTITY_NAME_SQL); binds.push(needle); }
     if (r.orgs) { const o = orgNameCondition(r.viewer, needle); any.push(o.sql); binds.push(...o.binds); }
+    any.push(`uid IN (SELECT value FROM json_each(?))`);
+    binds.push(r.search.uids);
     where.push(`(${any.join(' OR ')})`);
   }
   if (q.hq_country && omit !== 'hq_country') {
@@ -603,6 +614,14 @@ async function identityReadable(env: Env): Promise<boolean> {
       (SELECT COUNT(*) FROM research_fund_directory_uid_moves WHERE 0) AS moves`).first();
     return true;
   } catch { return false; }
+}
+
+/** D10428: a search too broad to answer whole is the caller's to narrow (400), not a failed read. */
+function refuseBroadSearch(e: unknown): never {
+  if (e instanceof NameSearchTooBroadError) {
+    throw new DirectoryQueryError('q', 'Too many funds share the start of this name. Type a shorter or more distinctive part of it', 'search_too_broad');
+  }
+  throw e;
 }
 
 const whereClause = (where: string[]) => (where.length ? `WHERE ${where.join(' AND ')}` : '');
@@ -922,13 +941,15 @@ export async function listDirectory(env: Env, q: DirectoryQuery, viewer?: OrgVie
   // D7750: so is a reported sort or filter: answered from fund_date alone it would pass rows off as older.
   const reportedAsked = q.sort === 'reported' || q.sort === '-reported' || q.reported_from != null;
   if (!store && reportedAsked) throw new MandateUnavailableError();
-  const [hqRaw, focusRaw] = await Promise.all([
+  const nameStores = { served: SERVED_FUNDS, store, names, orgs, viewer };
+  const [search, hqRaw, focusRaw] = await Promise.all([
+    q.q ? resolveNameSearch(env, q.q, nameStores).catch(refuseBroadSearch) : null,
     q.hq_country && q.hq_country !== 'none' ? rawValuesMappingTo(env, 'hq', q.hq_country, overrides) : null,
     q.focus && q.focus !== 'none' ? rawValuesMappingTo(env, 'sector_focus', q.focus, overrides) : null,
   ]);
   const r: Resolved = {
     hq: hqRaw && JSON.stringify(hqRaw), focus: focusRaw && JSON.stringify(focusRaw), store,
-    viewer, orgs, names, managed: orgs ? managedPairs(viewer) : null,
+    viewer, orgs, names, managed: orgs ? managedPairs(viewer) : null, search,
   };
   const { where, binds } = conditions(q, r);
   const clause = whereClause(where);
@@ -954,7 +975,7 @@ export async function listDirectory(env: Env, q: DirectoryQuery, viewer?: OrgVie
   const rows: DirectoryRow[] = (page.results || []).map(({ rd_reported: _r, ...x }) => x);
   const mStage = matchesFor(q, r, 'stage'), mWhere = matchesFor(q, r, 'invests_in'), mCheque = matchesFor(q, r, 'cheque');
   const mOrg = matchesFor(q, r, 'org_type');
-  const [hq, focus, vintage, size, eif, eifo, kind, stageF, whereF, chequeF, mandates, orgF] = await Promise.all([
+  const [hq, focus, vintage, size, eif, eifo, kind, stageF, whereF, chequeF, mandates, orgF, matched] = await Promise.all([
     placeFacet(env, 'hq', q, r, overrides, labels.countries, 'HQ not recorded'),
     placeFacet(env, 'sector_focus', q, r, overrides, labels.markets, 'Focus not recorded'),
     vintageFacet(env, q, r),
@@ -967,6 +988,7 @@ export async function listDirectory(env: Env, q: DirectoryQuery, viewer?: OrgVie
     store ? chequeFacet(env, q, mCheque.sql, mCheque.binds, r.managed) : null,
     store ? readMandates(env, rows.map((x) => x.uid), r.managed) : null,
     orgs ? orgTypeFacet(env, viewer, mOrg) : null,
+    search ? matchedFields(env, search, rows.map((x) => x.uid), nameStores) : null,
   ]);
   // D7844: the store was readable a moment ago; a facet read that fails now says so, never zeros (D9758).
   const orgFacet = orgF ?? { status: 'unavailable' as const, reason: ORG_UNAVAILABLE, values: null, no_role: null };
@@ -975,6 +997,8 @@ export async function listDirectory(env: Env, q: DirectoryQuery, viewer?: OrgVie
     items: rows.map((row) => ({
       ...presentCited(row, reviews), mandate: mandates?.get(row.uid) ?? MANDATE_UNAVAILABLE_BLOCK,
       reported: reportedBlock(store, reportedOf.get(row.uid)),
+      // D10428: which kinds of name the search found this row by, never the name; absent when nothing was typed.
+      ...(matched ? { matched_by: matched.get(row.uid) ?? [] } : {}),
     })),
     total: Number(count?.n ?? 0),
     // D10427: `total`, `reported_undated` and `items` were read from one state; the facets and coverage were not.

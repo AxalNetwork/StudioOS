@@ -267,10 +267,10 @@ test('companies: a legal name finds the company', { todo: '#7833' }, async () =>
 test('companies: a term over 48 characters matches the whole term, not its first 48', { todo: 'no issue owns this for companies yet; #10428 owns it for funds' }, async () => {
   assert.deepEqual(await found(PATH.companies, `${LONG_COMPANY_PREFIX} Two`), ['long-two']);
 });
-test('funds: a term over 48 characters matches the whole term, not its first 48', { todo: '#10428' }, async () => {
+test('funds: a term over 48 characters matches the whole term, not its first 48', async () => {
   assert.deepEqual(await found(PATH.funds, `${LONG_FUND_PREFIX} Two`), ['f-long-two']);
 });
-test('funds: an unaccented term finds the accented name too', { todo: '#10428' }, async () => {
+test('funds: an unaccented term finds the accented name too', async () => {
   assert.deepEqual((await found(PATH.funds, 'evora')).sort(), ['f-accented', 'f-plain']);
 });
 test('funds: a size sort never ranks the funds with no size in the asked currency by their figure', { todo: 'no issue owns this yet' }, async () => {
