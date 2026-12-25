@@ -8,7 +8,7 @@
  */
 import type { Env, User } from '../types';
 import { dealAudience, dealAudiences, isDealOwner, isDealStaff } from './dealAccess';
-import { dealHiddenFrom, dealInvitedOnly, hiddenDealIds, invitedOnlyDealIds } from './dealPreparation';
+import { dealHiddenFrom, dealInvitedOnly, hiddenDealIds, invitedReleaseDealIds } from './dealPreparation';
 
 /** The deals this caller's list, and every count over that list, leaves out. */
 export async function dealsUnlistedTo(env: Env, user: User): Promise<Set<number>> {
@@ -65,14 +65,14 @@ export const TERMS_WITHHELD = 'Shown once your NDA with the venture is in force.
 type DealRef = { id: number; founder_id: number | null | undefined };
 
 /**
- * The deals whose terms are withheld from one investor: released to an invited audience, with no NDA in force between
- * them and the venture. For a reader that serves investors only and holds just their id; staff and the venture's own
+ * The deals whose terms are withheld from one investor: released to an invited audience (a release since withdrawn or
+ * archived included), with no NDA in force between them and the venture. For a reader that serves investors only and holds just their id; staff and the venture's own
  * founder are `termsWithheldFrom`'s to let through. A read that fails throws, so no caller sends terms past it.
  */
 export async function termsWithheldFromInvestor(env: Env, investorId: number, deals: readonly DealRef[]): Promise<Set<number>> {
   if (!deals.length) return new Set();
-  const invitedOnly = await invitedOnlyDealIds(env);
-  const gated = deals.filter((d) => invitedOnly.has(Number(d.id)));
+  const invited = await invitedReleaseDealIds(env);
+  const gated = deals.filter((d) => invited.has(Number(d.id)));
   if (!gated.length) return new Set();
   const cleared = await foundersWithNda(env, investorId, gated.map((d) => d.founder_id));
   return new Set(gated.filter((d) => !cleared.has(Number(d.founder_id))).map((d) => Number(d.id)));
@@ -82,4 +82,16 @@ export async function termsWithheldFromInvestor(env: Env, investorId: number, de
 export async function termsWithheldFrom(env: Env, user: User, deals: readonly DealRef[]): Promise<Set<number>> {
   if (isDealStaff(user)) return new Set();
   return termsWithheldFromInvestor(env, Number(user.id), deals.filter((d) => !isDealOwner(user, d.founder_id)));
+}
+
+/**
+ * The deals released to an invited audience (ended releases included) that this caller is not on. A firm's shared deal
+ * flow asks it: one seat's invitation is not an invitation of the whole firm.
+ */
+export async function invitedReleasesNotFor(env: Env, user: User, deals: readonly DealRef[]): Promise<Set<number>> {
+  if (!deals.length || isDealStaff(user)) return new Set();
+  const invited = await invitedReleaseDealIds(env);
+  const gated = deals.filter((d) => invited.has(Number(d.id)));
+  if (!gated.length) return new Set();
+  return new Set([...await dealAudiences(env, user, gated as DealRef[])].filter(([, audience]) => audience === 'none').map(([id]) => id));
 }

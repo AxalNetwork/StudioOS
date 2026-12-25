@@ -146,6 +146,8 @@ test('each part of a row keeps its own state', () => {
 test('investment and signatures are never guessed', () => {
   assert.equal(investmentOf({ capital_committed: 5, currency: null }).state, 'unrecorded');
   assert.equal(investmentOf({ capital_committed: 1500000, currency: 'JPY' }).text, '¥1,500,000');
+  // D5458 part 7: a withheld total is said to wait for the NDA, never to be none.
+  assert.match(investmentOf({ capital_committed: null, currency: 'USD', nda_required: true }).reason, /once your NDA with the venture is in force/);
   assert.deepEqual(outstandingOf([{ status: 'completed', recipient_count: 3, signed_count: 1 }]), { outstanding: 0, unrecorded: 0 });
   assert.deepEqual(outstandingOf([{ status: 'sent', recipient_count: 2, signed_count: 5 }]), { outstanding: 0, unrecorded: 0 });
   // No bare factor of 100 in the model: money.js converts.

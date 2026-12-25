@@ -115,6 +115,16 @@ const ONE_INVITED_ONLY_SQL = `SELECT 1 AS invited FROM deal_preparations p
   WHERE p.deal_id = ? AND p.released_revision_id IS NOT NULL AND p.publication_state IS 'published'
     AND NOT EXISTS (SELECT 1 FROM deal_preparation_releases r
       WHERE r.preparation_id = p.id AND r.state = 'published' AND r.audience = 'marketplace_teaser') LIMIT 1`;
+/**
+ * D5458 part 7: the deals whose latest release went to an invited audience, whether it is live or was withdrawn or
+ * archived. Ending a release never opens its terms to someone who could not read them while it was live.
+ */
+const INVITED_RELEASE_SQL = `SELECT p.deal_id FROM deal_preparations p
+  WHERE p.deal_id IS NOT NULL AND p.released_revision_id IS NOT NULL AND p.publication_state IN ('published', 'withdrawn', 'archived')
+    AND NOT EXISTS (SELECT 1 FROM deal_preparation_releases r
+      WHERE r.id = (SELECT MAX(last.id) FROM deal_preparation_releases last WHERE last.preparation_id = p.id)
+        AND r.audience = 'marketplace_teaser')
+  ORDER BY p.deal_id LIMIT ?`;
 const ONE_PREPARATION_SQL = 'SELECT origin, publication_state, released_revision_id FROM deal_preparations WHERE deal_id = ? LIMIT 1';
 
 /**
@@ -132,10 +142,14 @@ export function isMissingPreparationTable(err: unknown): boolean {
 const isMissingReleaseTable = (err: unknown) => /no such table:\s*deal_preparation_releases\b/i.test(String((err as any)?.message ?? err ?? ''));
 
 /** The deals released to an invited audience only. Bounded and failing closed as `hiddenDealIds` does. */
-export async function invitedOnlyDealIds(env: Env): Promise<Set<number>> {
+export const invitedOnlyDealIds = (env: Env) => boundedDealIds(env, INVITED_ONLY_SQL);
+/** The same, with the releases to an invited audience that have ended: whose terms wait for the venture's NDA. */
+export const invitedReleaseDealIds = (env: Env) => boundedDealIds(env, INVITED_RELEASE_SQL);
+
+async function boundedDealIds(env: Env, statement: string): Promise<Set<number>> {
   let rows: Array<{ deal_id: number }> = [];
   try {
-    rows = (await env.DB.prepare(INVITED_ONLY_SQL).bind(HIDDEN_SET_MAX + 1).all<{ deal_id: number }>()).results || [];
+    rows = (await env.DB.prepare(statement).bind(HIDDEN_SET_MAX + 1).all<{ deal_id: number }>()).results || [];
   } catch (err) {
     if (isMissingPreparationTable(err) || isMissingReleaseTable(err)) return new Set();
     throw err;

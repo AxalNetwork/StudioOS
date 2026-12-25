@@ -12,6 +12,11 @@
  *   L6  an audience that cannot be read, or a published preparation with no live release, is never listed openly
  *   L8  the deal page: the teaser before the venture's NDA, the terms with it
  *   L9  the same in their deal flow, the printed summary, a draft's sources, the calendar, the thesis fit and the investment case
+ *   L10 withdrawing or archiving a release does not open its terms
+ *   L11 a thesis match and the closing overview withhold them too
+ *   L12 a firm's shared deal flow names an invited release only to its seats that are on it
+ *   L13 the latest release's audience decides
+ *   L14 an investor's own flow keeps a deal they added
  *   L7  the D5454 reader inventory accepts `dealDiscovery` as the guard only while it is guarded itself
  *
  *   node --experimental-strip-types --no-warnings --import ./cloudflare-worker/test/_ts-loader.mjs \
@@ -32,6 +37,7 @@ import { d1Over } from './_d1_sqlite.mjs';
 import deals from '../src/routes/deals.ts';
 import dealCase from '../src/routes/deal_case.ts';
 import dealFlow from '../src/routes/deal_flow.ts';
+import closingOverview from '../src/routes/deal_closing_overview.ts';
 import dealViews from '../src/routes/deal_views.ts';
 import { TERMS_WITHHELD } from '../src/services/dealDiscovery.ts';
 import { buildDealSummary } from '../src/services/dealSummary.ts';
@@ -117,15 +123,16 @@ const dropReleaseTriggers = (db: DatabaseSync) => {
 const app = (() => {
   const a = new Hono<any>();
   a.route('/api/deals', dealCase as any);
+  a.route('/api/deals', closingOverview as any);
   a.route('/api/deals', dealViews as any);
   a.route('/api/deals', deals as any);
   a.route('/api/deal-flow', dealFlow as any);
   a.onError((err: any, c) => c.json({ detail: err.message }, (AUTH_ERROR_STATUSES[err?.message ?? ''] ?? 500) as any));
   return a;
 })();
-async function call(e: any, who: number, path: string, method = 'GET', body?: unknown) {
+async function call(e: any, who: number, path: string, method = 'GET', body?: unknown, firm?: number) {
   const token = await new SignJWT({ user_id: who }).setProtectedHeader({ alg: 'HS256' }).setIssuedAt().setExpirationTime('1h').sign(new TextEncoder().encode(JWT_SECRET));
-  const res = await app.request(path, { method, headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) }, e);
+  const res = await app.request(path, { method, headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json', ...(firm ? { 'X-Company-Id': String(firm) } : {}) }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) }, e);
   return { status: res.status, body: await res.json() as any };
 }
 const list = async (db: DatabaseSync, who: number, query = '') => {
@@ -276,6 +283,82 @@ test('L9 · every other place that says the terms withholds them too, and says i
       const ticket = fit.criteria.find((x: any) => x.key === 'ticket');
       assert.deepEqual([ticket.state, ticket.reason === TERMS_WITHHELD.replace('Shown', 'The minimum check is shown')], has ? ['outside', false] : ['not_recorded', true], where);
     }
+  }
+});
+
+test('L10 · a release that is withdrawn or archived keeps its terms from an investor without the NDA', async () => {
+  for (const action of ['withdraw', 'archive']) {
+    const db = freshDb();
+    const { uid, dealId } = await released(db);
+    onProfessional(db);
+    const ended: any = await endRelease(env(db), user(SUPER), uid, { action, reason: 'Synthetic reason', operation_key: key('w'), release_uid: String(row(db, 'SELECT uid AS u FROM deal_preparation_releases').u) }, deps());
+    assert.equal(ended.ok, true, JSON.stringify(ended));
+    for (const [who, target] of [[IAN, undefined], [IVY, 1000000]] as const) {
+      const page = (await call(env(db), who, `/api/deals/${dealId}`)).body;
+      const [listed] = await list(db, who);
+      assert.deepEqual([page.target_raise, page.minimum_check, listed.target_raise], [target, target && 25000, target], `${action} ${who}`);
+      assert.deepEqual([page.nda_required, listed.nda_required], target ? [undefined, undefined] : [true, true]);
+    }
+  }
+});
+
+test('L11 · a thesis match never rests on a withheld minimum check, and the closing overview withholds the total', async () => {
+  const db = freshDb();
+  const { dealId } = await released(db);
+  // Answered invitations leave the invitation source, so the round can come back as a thesis match.
+  db.exec("UPDATE deal_invitations SET status = 'interested'");
+  for (const who of [IVY, IAN]) {
+    db.prepare("INSERT INTO investor_profiles (user_id, sectors_json, ticket_min_usd, ticket_max_usd) VALUES (?, '[\"fintech\"]', 10000, 100000)").run(who);
+    const match = (await inbox(db, who)).items.find((i: any) => i.source === 'thesis' && i.deal_id === dealId);
+    assert.equal(!!match?.reasons.includes('ticket'), who === IVY, String(who));
+  }
+  db.prepare("UPDATE deals SET status = 'funded' WHERE id = ?").run(dealId);
+  const overview = async (who: number) => { const d = (await call(env(db), who, '/api/deals/closing-overview')).body.deals[0]; return [d.capital_committed, d.nda_required]; };
+  assert.deepEqual([await overview(IAN), await overview(IVY), await overview(FOUNDER), await overview(PARTNER)], [[null, true], [50000, undefined], [50000, undefined], [50000, undefined]]);
+});
+
+test('L12 · a firm\'s shared deal flow names an invited release only to its seats that are on it', async () => {
+  const db = freshDb();
+  const { dealId } = await released(db);
+  db.exec(`INSERT INTO company_profiles (id, uid, company_name) VALUES (90, 'co-90', 'Synthetic Firm');
+    INSERT INTO user_company_links (uid, user_id, company_id) VALUES ('l-1', ${IVY}, 90), ('l-2', ${UNA}, 90);
+    INSERT INTO pairwise_ndas (party_a_user_id, party_b_user_id, status) VALUES (${FOUNDER}, ${UNA}, 'active');
+    INSERT INTO deals (id, project_id, status) VALUES (900, ${PROJ}, 'active')`);
+  const firm = (who: number, path = '', method = 'GET', body?: unknown) => call(env(db), who, `/api/deal-flow${path}`, method, body, 90);
+  for (const id of [dealId, 900]) assert.equal((await firm(IVY, '', 'POST', { deal_id: id })).status, 201);
+  const seen = async (who: number) => (await firm(who)).body.items.map((i: any) => i.deal_id).sort();
+  assert.deepEqual([await seen(IVY), await seen(UNA)], [[dealId, 900].sort(), [900]]);
+  assert.deepEqual([(await firm(UNA)).body.by_stage.sourcing, (await firm(UNA, `/${dealId}/events`)).status, (await firm(IVY, `/${dealId}/events`)).status], [1, 404, 200]);
+  assert.equal((await firm(UNA, `/${dealId}/pass`, 'POST', { reason: 'early' })).status, 404);
+  assert.equal((await firm(IVY, `/${dealId}/pass`, 'POST', { reason: 'early', revisit: 'date', revisit_at: '2026-12-31' })).status, 200);
+  db.exec("UPDATE deal_flow_entries SET revisit_at = '2020-01-01'");
+  for (const [who, n] of [[IVY, 1], [UNA, 0]]) assert.deepEqual([(await firm(who, '/passes')).body.total, (await firm(who, '/inbox')).body.items.filter((i: any) => i.source === 'revisit').length], [n, n], String(who));
+});
+
+test('L14 · an investor\'s own flow keeps a deal they added, even when they are no longer on the release', async () => {
+  const db = freshDb();
+  const { dealId } = await released(db);
+  assert.equal((await call(env(db), IAN, '/api/deal-flow', 'POST', { deal_id: dealId })).status, 201);
+  db.prepare('DELETE FROM deal_invitations WHERE investor_user_id = ?').run(IAN);
+  const own = (await call(env(db), IAN, '/api/deal-flow')).body.items;
+  assert.deepEqual(own.map((i: any) => i.deal_id), [dealId]);
+});
+
+test('L13 · when a deal was released more than once, the audience of the latest release decides', async () => {
+  const db = freshDb();
+  const { uid, dealId } = await released(db);
+  onProfessional(db);
+  const ended: any = await endRelease(env(db), user(SUPER), uid, { action: 'withdraw', reason: 'Synthetic reason', operation_key: key('w'), release_uid: String(row(db, 'SELECT uid AS u FROM deal_preparation_releases').u) }, deps());
+  assert.equal(ended.ok, true, JSON.stringify(ended));
+  const copy = (table: string, id: number, over: Record<string, unknown>) => {
+    const { id: _id, ...rest } = row(db, `SELECT * FROM ${table} WHERE id = ?`, id); const next = { ...rest, ...over };
+    return Number(db.prepare(`INSERT INTO ${table} (${Object.keys(next).join(', ')}) VALUES (${Object.keys(next).map(() => '?').join(', ')})`).run(...Object.values(next) as any[]).lastInsertRowid);
+  };
+  const first = row(db, 'SELECT id, revision_id FROM deal_preparation_releases');
+  for (const [n, audience, target] of [[8, 'marketplace_teaser', 1000000], [9, 'invited', undefined]] as const) {
+    const revision = copy('deal_preparation_revisions', first.revision_id, { uid: `rev-later-${n}`, revision_no: n });
+    copy('deal_preparation_releases', first.id, { uid: `rel-later-${n}`, audience, revision_id: revision });
+    assert.equal((await call(env(db), IAN, `/api/deals/${dealId}`)).body.target_raise, target, `the latest release is ${audience}`);
   }
 });
 

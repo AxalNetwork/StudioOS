@@ -115,6 +115,8 @@ export function outstandingOf(envelopes) {
  * None confirmed, or no currency, is Not recorded, never $0.
  */
 export function investmentOf(deal) {
+  // D5458 part 7: before the venture's NDA the total is withheld, which is not a round with none confirmed.
+  if (deal?.nda_required === true) return figure('unrecorded', { reason: 'the total is shown once your NDA with the venture is in force' });
   const code = currencyCode(deal?.currency);
   const amount = Number(deal?.capital_committed);
   if (!code) return figure('unrecorded', { reason: 'the deal records no currency' });
