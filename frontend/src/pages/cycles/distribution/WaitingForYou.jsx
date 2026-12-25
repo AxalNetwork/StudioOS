@@ -41,7 +41,8 @@ function useWaiting(projectId,campaignUid,api) {
       const r = await api.proposals(projectId,campaignUid);
       if (!Array.isArray(r?.proposals)) throw new Error('Unreadable proposals');
       if (request === seq.current) setState({key,rows:campaignUid===null?r.proposals.filter(p=>p.payload?.campaign_uid==null):r.proposals,error:false});
-    } catch { if (request === seq.current) setState({key,rows:null,error:true}); }
+    // A failed reload keeps the rows already read for this venture: a card may hold an edit nobody has saved.
+    } catch { if (request === seq.current) setState(s=>({key,rows:s.key===key?s.rows:null,error:true})); }
   },[projectId,campaignUid,api,key]);
   useEffect(()=>{
     setState({key,rows:null,error:false}); reload();
@@ -82,7 +83,8 @@ export default function WaitingForYou({ projectId,campaignUid,onAccept,onClose,o
   }catch{if(scope.current===identity){setFailed(true);await reload();}}finally{if(scope.current===identity)setBusy(false);}};
   return <AskIntent exclusive label="Waiting for you" title="Waiting for you" eyebrow={waitingEyebrow(rows,error)} onClose={onClose} testId="distribution-waiting" footer={<><button className={PRIMARY} type="button" disabled={busy || !model.safe.length} onClick={all} data-testid="distribution-accept-safe">{rows === null ? 'Accept all safe' : `Accept all safe (${model.safe.length})`}</button><p className="text-xs text-axal-muted dark:text-gray-400">{SAFE_LINE}</p></>}>
     {outOfTokens ? <p role="status" className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900 dark:bg-amber-950 dark:text-amber-200">{WAITING_OUT} <a className="underline" href={ADD_TOKENS_PATH}>Add tokens</a></p> : null}
-    {error ? <p role="alert">Unreadable: proposals could not be read. <button className={BUTTON} onClick={reload}>Try again</button></p> : rows === null ? <div role="status" aria-label="Loading proposals" className="space-y-3">{[1,2,3].map(n=><div key={n} className="h-28 animate-pulse rounded-xl bg-axal-lavender dark:bg-gray-800"/>)}</div> : model.count ? <div className="space-y-3">{model.rows.map(p=><ProposalCard key={p.uid} proposal={p} busy={busy} onDecide={decide} way={acceptWay(p)} channelName={names[p.payload?.channel_uid]}/>)}</div> : <p>Nothing waits for you.</p>}
+    {error ? <p role="alert">{rows === null ? 'Unreadable: proposals could not be read.' : 'The list could not be refreshed. These are the proposals last read.'} <button className={BUTTON} onClick={reload}>Try again</button></p> : null}
+    {rows === null ? error ? null : <div role="status" aria-label="Loading proposals" className="space-y-3">{[1,2,3].map(n=><div key={n} className="h-28 animate-pulse rounded-xl bg-axal-lavender dark:bg-gray-800"/>)}</div> : model.count ? <div className="space-y-3">{model.rows.map(p=><ProposalCard key={p.uid} proposal={p} busy={busy} onDecide={decide} way={acceptWay(p)} channelName={names[p.payload?.channel_uid]}/>)}</div> : error ? null : <p>Nothing waits for you.</p>}
     {failed ? <p role="alert">Some proposals could not be accepted. Check the remaining rows and try again.</p> : null}
   </AskIntent>;
 }

@@ -35,7 +35,7 @@ export default function DistributionTabs({ tab = 'overview', search = '', action
   const ventureId=projectId??(raw&&/^[1-9]\d*$/.test(raw)?Number(raw):null);
   const reading=useAiBudget(), permission=useDistributionAccess(ventureId);
   const {phone,tablet}=useDistributionLayout();
-  const model=distributionStates({aiOff,budgetReading:reading,canWrite:permission.canWrite,permissionState:ventureId?permission.state:undefined,role:role??user?.role});
+  const model=distributionStates({aiOff,budgetReading:reading,canWrite:permission.canWrite,permissionState:ventureId?permission.state:loading?'loading':undefined,role:role??user?.role});
   const active = DISTRIBUTION_TABS.find((t)=>t.key===tab) || DISTRIBUTION_TABS[0];
   const move = (event,index) => {
     const last=DISTRIBUTION_TABS.length-1;

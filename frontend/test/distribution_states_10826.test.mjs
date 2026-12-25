@@ -160,3 +160,12 @@ test('the mounted header reads Reporting, Ask, New campaign; it retries a failed
     assert.doesNotMatch(text, /waiting|PRIVATE/, 'an unread count draws no chip');
   } finally { await m.unmount(); Object.assign(growDistributionAsk, { proposals: saved.proposals }); cyclesWrite.formOptions = saved.permission; Object.assign(aiBudgetApi, { mine: saved.mine, topUp: saved.topUp }); __resetEadwynPanelForTest(); }
 });
+
+test('while the ventures are still being read the page says nothing about write access', async () => {
+  // CycleRoute mounts the tabs with no venture and no `project_id` until its ventures read answers: every first load.
+  const m = await mountContracts(h(DistributionTabs, { search: '', projectId: null, loading: true, role: 'founder' }));
+  try {
+    await m.flush();
+    assert.doesNotMatch(m.text(), /could not be verified/, 'nothing has failed: nothing was asked yet');
+  } finally { await m.unmount(); }
+});
