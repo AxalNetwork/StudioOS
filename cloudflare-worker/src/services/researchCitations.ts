@@ -6,10 +6,12 @@
  *
  * WHAT THIS PROVES AND WHAT IT DOES NOT. A reference that names a supplied
  * source is a REFERENCE that resolves, nothing more: it does not show that the
- * passage supports the sentence it sits in. `claim_support` is therefore always
- * `not_verified`, and no surface may call a resolved reference "verified
- * support". A claim-level check needs its own contract and fixtures (#4613).
+ * passage supports the sentence it sits in. `claim_support` is `not_verified`
+ * unless the caller hands over the per-claim result of the separate check
+ * (D10453, `researchClaimSupport.ts`, off by default; the gate for switching it
+ * on is D10397). No surface may call a resolved reference "verified support".
  */
+import type { ClaimSupport } from './researchClaimSupport';
 
 export interface CitedSource { n?: number | null; [key: string]: unknown }
 
@@ -31,8 +33,8 @@ export interface ReferenceCheck {
   invalid: number[];
   /** Supplied sources the answer never cites, ascending. */
   uncited: number[];
-  /** Always: a resolved reference is not proof the passage supports the claim. */
-  claim_support: 'not_verified';
+  /** The per-claim check's result, or that none ran. A resolved reference never fills it. */
+  claim_support: ClaimSupport;
 }
 
 /** A range like [2-40] expands to at most this many numbers; past it, the ends alone count. */
@@ -61,11 +63,11 @@ export function citedNumbers(text: string | null | undefined): number[] {
 /** The number a stored citation carries, or its 1-based position when it was stored without one. */
 const numberOf = (c: CitedSource, i: number) => (Number.isInteger(c?.n) && (c.n as number) > 0 ? (c.n as number) : i + 1);
 
-export function referenceCheck(answer: string | null | undefined, citations: CitedSource[]): ReferenceCheck {
+export function referenceCheck(answer: string | null | undefined, citations: CitedSource[], claim_support: ClaimSupport = 'not_verified'): ReferenceCheck {
   const supplied = (Array.isArray(citations) ? citations : []).map(numberOf);
   const suppliedSet = new Set(supplied);
   if (!String(answer || '').trim()) {
-    return { status: 'no_answer', cited: [], invalid: [], uncited: [...suppliedSet].sort((a, b) => a - b), claim_support: 'not_verified' };
+    return { status: 'no_answer', cited: [], invalid: [], uncited: [...suppliedSet].sort((a, b) => a - b), claim_support };
   }
   const refs = citedNumbers(answer);
   const cited = refs.filter((n) => suppliedSet.has(n));
@@ -73,7 +75,7 @@ export function referenceCheck(answer: string | null | undefined, citations: Cit
   const citedSet = new Set(cited);
   const uncited = [...suppliedSet].filter((n) => !citedSet.has(n)).sort((a, b) => a - b);
   const status: ReferenceStatus = invalid.length ? 'invalid_refs' : cited.length ? 'resolved' : 'none_cited';
-  return { status, cited, invalid, uncited, claim_support: 'not_verified' };
+  return { status, cited, invalid, uncited, claim_support };
 }
 
 /**
