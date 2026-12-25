@@ -29,6 +29,7 @@ import { isWithheld, readOne, READERS, userAsCaller, type ReadContext } from './
 import { sha256Hex } from './agents/skillCaseIdentity';
 import { insertTask, taskByUid } from './agents/tasks';
 import { canManage, canRead, effectiveBook, scopeOfAgent, type AgentRow, type Scope } from './agents/teams';
+import { canAccessProject } from './projectAccess';
 import type { Space } from './eadwynSpace';
 import { agentReadiness } from './teamRoomAgents';
 import { MESSAGE_BODY_MAX, isRoomMember, readAudience, type Audience, type Cite, type RoomRow } from './teamRooms';
@@ -40,6 +41,7 @@ export const REQUEST_REFUSALS = Object.freeze({
   agent_ambiguous: 'More than one agent here has that name. Pick one from the list.',
   approver_not_allowed: 'Pick an approver who is in this room and is the agent\'s sponsor or a manager of this team.',
   action_not_allowed: 'That agent does not do this. Pick one of its own actions.',
+  request_key_reused: 'This was already sent with other words. Send it again as a new message.',
 });
 export type RequestRefusalCode = keyof typeof REQUEST_REFUSALS;
 
@@ -57,13 +59,19 @@ const noTable = (e: unknown) => /no such table: (?:main\.)?(?:team_room|scope_ta
 const list = (s: string | null | undefined): string[] => {
   try { const v = JSON.parse(s || '[]'); return Array.isArray(v) ? v.filter((x) => typeof x === 'string') : []; } catch { return []; }
 };
+/** The run a message starts, and the only one whose answer is posted: a run started by hand on the task has another uid. */
+const runUidOf = async (taskUid: string) => `wf-${(await sha256Hex(`team_room_message:${taskUid}`)).slice(0, 40)}`;
 const scopeRef = (space: Pick<Space, 'scope' | 'id'>): ScopeRef => ({ kind: space.scope, id: space.id });
 const nameOf = (a: Pick<AgentRow, 'first_name' | 'last_name' | 'persona_key'>) =>
   [a.first_name, a.last_name].filter(Boolean).join(' ') || personaOf(a.persona_key)?.name || 'Agent';
 
 // ── What a room's run may read (Q2) ─────────────────────────────────────────
 
-/** Read by everyone who is in the room at all: the venture's own page, the team list and its activity lines. */
+/**
+ * Read by everyone who is in the room at all: the venture's own page, the team list and its activity lines. In a
+ * company's room a run can be about one of its projects, and being in the company does not open a project: there, all
+ * but the team list also need every person in the room to be able to open that project.
+ */
 const OPEN_READS: ReadonlySet<string> = new Set([
   'project.summary', 'team.roster', 'validate.records', 'build.records', 'raise.records', 'grow.records',
 ]);
@@ -98,7 +106,9 @@ export async function roomReads(env: Env, scope: Scope, agent: AgentRow, keys: r
   const people = [...audience.people];
   const reads: string[] = [];
   const left_out: string[] = [];
+  const projectOpen = scope.kind !== 'company' || projectId == null || await everyoneOpensProject(env, scope, projectId, people);
   for (const key of keys) {
+    if (!projectOpen && key !== 'team.roster' && key !== 'company.profile') { left_out.push(key); continue; }
     let ok = people.length > 0 && (OPEN_READS.has(key) || (key === 'company.profile' && scope.kind === 'company'));
     if (!ok && people.length > 0 && people.length <= GATED_AUDIENCE_MAX) {
       if (key === 'company.profile') ok = await everyoneReadsCompany(env, scope, people);
@@ -107,6 +117,19 @@ export async function roomReads(env: Env, scope: Scope, agent: AgentRow, keys: r
     (ok ? reads : left_out).push(key);
   }
   return { reads, left_out };
+}
+
+/** Whether every person in the room can open this project of the company. A larger room, or one that cannot be checked, is a no. */
+async function everyoneOpensProject(env: Env, scope: Scope, projectId: number, people: number[]): Promise<boolean> {
+  if (!people.length || people.length > GATED_AUDIENCE_MAX) return false;
+  const p = await env.DB.prepare('SELECT id, founder_id, company_id FROM projects WHERE id = ? AND company_id = ?').bind(projectId, scope.id)
+    .first<{ id: number; founder_id: number | null; company_id: number | null }>();
+  if (!p) return false;
+  for (const id of people) {
+    const u = await userAsCaller(env, id);
+    if (!u || !(await canAccessProject(env, u as User, p))) return false;
+  }
+  return true;
 }
 
 async function everyoneReadsCompany(env: Env, scope: Scope, people: number[]): Promise<boolean> {
@@ -130,10 +153,11 @@ async function everyonePasses(env: Env, key: string, c: ReadContext, people: num
   return true;
 }
 
-/** The room request a task was made by, or null. Found by the task alone, so an edited task is still a room's. */
-export async function requestOfTask(env: Env, taskUid: string): Promise<{ id: number } | null> {
+/** The room request a task was made by, or null, and whether its message has since been deleted. Found by the task alone, so an edited task is still a room's. */
+export async function requestOfTask(env: Env, taskUid: string): Promise<{ id: number; withdrawn: number } | null> {
   try {
-    return await env.DB.prepare('SELECT id FROM team_room_agent_requests WHERE task_uid = ?').bind(taskUid).first<{ id: number }>();
+    return await env.DB.prepare(`SELECT q.id, m.deleted_at IS NOT NULL AS withdrawn FROM team_room_agent_requests q
+      JOIN team_room_messages m ON m.id = q.message_id WHERE q.task_uid = ?`).bind(taskUid).first<{ id: number; withdrawn: number }>();
   } catch (e) {
     if (noTable(e)) return null; // before the migration no room could ask anything
     throw e;
@@ -246,9 +270,9 @@ async function mentioned(env: Env, s: ScopeRef, v: string): Promise<AgentRow | '
 
 async function priorRequest(env: Env, i: Pick<AskInput, 'room' | 'userId'>, key: string) {
   return env.DB.prepare(
-    `SELECT r.*, m.uid AS message_uid, m.body AS message_body FROM team_room_agent_requests r JOIN team_room_messages m ON m.id = r.message_id
+    `SELECT r.*, m.uid AS message_uid, m.body AS message_body, m.deleted_at AS message_deleted_at FROM team_room_agent_requests r JOIN team_room_messages m ON m.id = r.message_id
       WHERE r.room_id = ? AND r.requested_by_user_id = ? AND r.request_key = ?`,
-  ).bind(i.room.id, i.userId, key).first<RequestRow & { message_uid: string; message_body: string }>();
+  ).bind(i.room.id, i.userId, key).first<RequestRow & { message_uid: string; message_body: string; message_deleted_at: string | null }>();
 }
 
 /**
@@ -262,7 +286,12 @@ export async function askInRoom(env: Env, i: AskInput, runtime: (env: Env) => Pr
   if (typeof i.requestKey !== 'string' || !KEY_RE.test(i.requestKey)) return no(400, 'request_key_required');
   const s = scopeRef(i.space);
   const before = await priorRequest(env, i, i.requestKey);
-  if (before) { await start(env, s, before.task_uid, before.message_body, i.userId, runtime); return { ok: true, messageUid: before.message_uid, created: false }; }
+  if (before) {
+    if (before.message_deleted_at) return { ok: true, messageUid: before.message_uid, created: false }; // withdrawn: nothing starts again
+    if (before.message_body !== i.text) return no(409, 'request_key_reused');
+    await start(env, s, before.task_uid, before.message_body, i.userId, runtime);
+    return { ok: true, messageUid: before.message_uid, created: false };
+  }
 
   const a = await mentioned(env, s, m.agent);
   if (a === 'ambiguous') return no(422, 'agent_ambiguous');
@@ -306,7 +335,7 @@ export async function askInRoom(env: Env, i: AskInput, runtime: (env: Env) => Pr
 async function start(env: Env, s: ScopeRef, taskUid: string, text: string, by: number, runtime: (env: Env) => Promise<AgentRuntime>): Promise<void> {
   const q = await env.DB.prepare('SELECT * FROM team_room_agent_requests WHERE task_uid = ?').bind(taskUid).first<RequestRow>();
   if (!q || q.refusal_code) return;
-  const runUid = `wf-${(await sha256Hex(`team_room_message:${taskUid}`)).slice(0, 40)}`;
+  const runUid = await runUidOf(taskUid);
   if (await runByUid(env, runUid)) return;
   const a = await env.DB.prepare('SELECT * FROM team_agents WHERE id = ?').bind(q.agent_id).first<AgentRow>();
   const scope = a && await scopeOfAgent(env, a);
@@ -346,14 +375,29 @@ async function refuseRequest(env: Env, requestId: number, taskUid: string, code:
   ]);
 }
 
+/**
+ * The asker deleted their message: its words leave the task they were copied to, a task not yet started is cancelled,
+ * and a run that has not read them yet ends (`buildContext`). Nothing is posted for it afterwards (`replyInRoom`).
+ */
+export async function withdrawRequest(env: Env, messageId: number): Promise<void> {
+  try {
+    await env.DB.prepare(`UPDATE scope_tasks SET title = 'Room request (message deleted)', detail = NULL,
+        status = CASE WHEN status = 'open' THEN 'cancelled' ELSE status END, updated_at = CURRENT_TIMESTAMP
+      WHERE uid = (SELECT task_uid FROM team_room_agent_requests WHERE message_id = ?)`).bind(messageId).run();
+  } catch (e) {
+    if (!noTable(e)) throw e;
+  }
+}
+
 // ── Deciding (Q1) ───────────────────────────────────────────────────────────
 
 export type RoomDecisionRefusal = { code: 'named_approver_only'; message: string; approver: { uid: string; name: string } | null };
 
 /**
  * Why `actorId` may not decide this proposal, or null. A proposal no room asked for is never refused here. Only the
- * named approver decides; when that person can no longer decide (they left the team, or lost the right), anyone the
- * queue lets decide may discard it, so it does not wait for ever, and nobody else may approve it.
+ * named approver decides, and only while they still may: being named is not enough once they left the team or lost the
+ * right, on whichever route they press. Then anyone who still reads the space and the route lets decide may discard it,
+ * so it does not wait for ever, and nobody may approve it.
  */
 export async function roomDecisionRefusal(env: Env, proposalUid: string, actorId: number, decision: 'accept' | 'edit' | 'discard'): Promise<RoomDecisionRefusal | null> {
   let r: { approver_user_id: number | null; agent_id: number | null; uid: string | null; name: string | null } | null;
@@ -368,11 +412,15 @@ export async function roomDecisionRefusal(env: Env, proposalUid: string, actorId
     if (noTable(e)) return null;
     throw e;
   }
-  if (!r || (r.approver_user_id != null && Number(r.approver_user_id) === Number(actorId))) return null;
+  if (!r) return null;
   const a = await env.DB.prepare('SELECT * FROM team_agents WHERE id = ?').bind(r.agent_id).first<AgentRow>();
   const scope = a && await scopeOfAgent(env, a);
   const able = !!a && !!scope && await mayApprove(env, scope, a, r.approver_user_id);
-  if (!able && decision === 'discard') return null;
+  if (able && Number(r.approver_user_id) === Number(actorId)) return null;
+  if (!able && decision === 'discard') {
+    const actor = await userAsCaller(env, Number(actorId)) as User | null;
+    if (!scope || (actor && await canRead(env, scope, actor))) return null;
+  }
   const who = r.uid ? { uid: r.uid, name: r.name ?? '' } : null;
   return {
     code: 'named_approver_only', approver: who,
@@ -400,13 +448,13 @@ const replyText = (payload: string | null): string => {
  * room, the words stay in Approvals and the room is told so.
  */
 export async function replyInRoom(env: Env, proposalUid: string): Promise<void> {
-  type Row = RequestRow & { status: string; payload_json: string; decided_payload_json: string | null; context_project_id: number | null; archived_at: string | null };
+  type Row = RequestRow & { run_uid: string; withdrawn: number; status: string; payload_json: string; decided_payload_json: string | null; context_project_id: number | null; archived_at: string | null };
   let q: Row | null;
   try {
     q = await env.DB.prepare(
-      `SELECT q.*, p.status, p.payload_json, p.decided_payload_json, t.context_project_id, room.archived_at
+      `SELECT q.*, r.uid AS run_uid, asked.deleted_at IS NOT NULL AS withdrawn, p.status, p.payload_json, p.decided_payload_json, r.context_project_id, room.archived_at
          FROM ai_rail_proposals p JOIN scope_tasks t ON t.id = p.task_id JOIN team_room_agent_requests q ON q.task_uid = t.uid
-         JOIN team_rooms room ON room.id = q.room_id
+         JOIN team_rooms room ON room.id = q.room_id JOIN team_room_messages asked ON asked.id = q.message_id
          JOIN agent_task_runs r ON r.task_id = t.id AND p.run_key = 'agent:' || r.uid
         WHERE p.uid = ? AND NOT EXISTS (SELECT 1 FROM agent_compute_run_requests c WHERE c.run_uid = r.uid) AND p.status IN ('accepted', 'edited')`,
     ).bind(proposalUid).first<Row>();
@@ -414,7 +462,7 @@ export async function replyInRoom(env: Env, proposalUid: string): Promise<void> 
     if (noTable(e)) return;
     throw e;
   }
-  if (!q || q.reply_message_id != null || q.archived_at) return;
+  if (!q || q.reply_message_id != null || q.archived_at || q.withdrawn || q.run_uid !== await runUidOf(q.task_uid)) return;
   const a = await env.DB.prepare('SELECT * FROM team_agents WHERE id = ?').bind(q.agent_id).first<AgentRow>();
   const scope = a && await scopeOfAgent(env, a);
   if (!a || !scope) return;
@@ -468,7 +516,7 @@ function stateOf(r: InfoRow): RequestState {
   return r.run_status ? 'ended' : 'starting';
 }
 
-/** For a page of messages (by row id): the request each asks, or the one it answers. */
+/** For a page of messages (by row id): the request each asks, or the one it answers. Its run is the task's first; a later one was started by hand. */
 export async function requestsOf(env: Env, messageIds: number[]): Promise<Map<number, RoomRequestInfo>> {
   const out = new Map<number, RoomRequestInfo>();
   if (!messageIds.length) return out;
@@ -485,8 +533,8 @@ export async function requestsOf(env: Env, messageIds: number[]): Promise<Map<nu
          LEFT JOIN users ru ON ru.id = q.requested_by_user_id
          LEFT JOIN users au ON au.id = q.approver_user_id
          LEFT JOIN scope_tasks t ON t.uid = q.task_uid
-         LEFT JOIN ai_rail_proposals p ON p.id = (SELECT MAX(x.id) FROM ai_rail_proposals x WHERE x.task_id = t.id AND x.rail_option <> 'propose:handoff')
-         LEFT JOIN agent_task_runs r ON r.id = (SELECT MAX(y.id) FROM agent_task_runs y WHERE y.task_id = t.id)
+         LEFT JOIN agent_task_runs r ON r.id = (SELECT MIN(y.id) FROM agent_task_runs y WHERE y.task_id = t.id)
+         LEFT JOIN ai_rail_proposals p ON p.id = (SELECT MAX(x.id) FROM ai_rail_proposals x WHERE x.run_key = 'agent:' || r.uid AND x.rail_option <> 'propose:handoff')
         WHERE q.message_id IN (SELECT value FROM json_each(?)) OR q.reply_message_id IN (SELECT value FROM json_each(?))`,
     ).bind(ids, ids).all<InfoRow>()).results ?? [];
   } catch (e) {

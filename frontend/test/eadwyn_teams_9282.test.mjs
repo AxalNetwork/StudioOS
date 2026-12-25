@@ -40,7 +40,7 @@ const AUD = { people: 3, agents: 1, line: '3 people, 1 agent' };
 test('1. the rooms listed are the open project\'s, then its company\'s; a standalone or another company\'s project lists its own only', () => {
   assert.deepEqual(teamSpaces(ATLAS, LABS).map((s) => s.key), ['project:41', 'company:901']);
   assert.deepEqual(teamSpaces(ATLAS, LABS)[0], { key: 'project:41', scope: 'project', id: 41, name: 'Synthetic Atlas' });
-  assert.deepEqual(teamSpaces(ATLAS, LABS)[1], { key: 'company:901', scope: 'company', id: 901, name: 'Synthetic Labs' });
+  assert.deepEqual(teamSpaces(ATLAS, LABS)[1], { key: 'company:901', scope: 'company', id: 901, name: 'Synthetic Labs', uid: 'co-a' });
   assert.deepEqual(teamSpaces(ATLAS, OTHER).map((s) => s.key), ['project:41'], 'another company\'s room is never listed under this project');
   assert.deepEqual(teamSpaces({ id: 42, name: 'Solo', company: null }, LABS).map((s) => s.key), ['project:42'], 'a standalone project has no company room');
   assert.deepEqual(teamSpaces(null, LABS).map((s) => s.key), ['company:901']);
@@ -117,7 +117,8 @@ test('4. the list: the rooms with their audience, each state said, and the empty
   const alone = roomListState([spaces[0]], { 'project:41': { state: 'ok', room: null, audience: { people: 1, agents: 0, line: '1 person, 0 agents' } } });
   const empty = inRouter(h(TeamRoomsList, { list: alone }));
   assert.match(textOf(empty), /No team room yet for Synthetic Atlas You are the only person on Synthetic Atlas’s team, and it has no agent\. Add people or an agent in Team, and the room opens for everyone on it\. Open Team ›/);
-  assert.match(empty, /href="\/team"/);
+  // D9283 part 3: the space's own Team page. `/team` is Axal's public team page.
+  assert.match(empty, /href="\/(projects\/\d+|account\/companies\/[\w-]+)\/settings\/team"/);
   assert.match(textOf(inRouter(h(TeamRoomsList, { list: { state: 'nospace' } }))), /Open a company or a project in the switcher/);
   assert.match(textOf(inRouter(h(TeamRoomsList, { list: { state: 'none' } }))), /not on the team of the company or project open now/);
 });

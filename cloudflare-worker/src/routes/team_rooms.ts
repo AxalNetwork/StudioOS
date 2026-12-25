@@ -22,7 +22,7 @@ import { refuse } from '../util/refusal';
 import { readJsonObjectOrNull } from '../util/jsonBody';
 import type { RouteMount } from '../util/routeRegistry';
 import { agentRuntime, type AgentRuntime } from '../agents/runtime';
-import { REQUEST_REFUSALS, askInRoom, requestsOf, roomAgents } from '../services/teamRoomRequests';
+import { REQUEST_REFUSALS, askInRoom, requestsOf, roomAgents, withdrawRequest } from '../services/teamRoomRequests';
 import { parseSpaceRef, publicSpace, resolveSpace, spaceColumns, spaceRefOfRow, type Space } from '../services/eadwynSpace';
 import {
   MESSAGE_BODY_MAX,
@@ -203,6 +203,7 @@ teamRooms.delete('/:uid/messages/:messageUid', async (c) => {
       "UPDATE team_room_messages SET body = '', cites_json = '[]', deleted_at = datetime('now') WHERE id = ? AND deleted_at IS NULL",
     ).bind(m.id).run();
   }
+  await withdrawRequest(c.env, m.id); // #9283: also after a delete that stopped before this line
   const audience = open.audience;
   return c.json({ deleted: true, audience: publicAudience(audience) });
 });

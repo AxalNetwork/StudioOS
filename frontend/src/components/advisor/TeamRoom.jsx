@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Bot, ChevronLeft, Send, Trash2 } from 'lucide-react';
+import { AtSign, Bot, ChevronLeft, Send, Trash2 } from 'lucide-react';
 import { teamRoomsApi } from '../../lib/api/teamRooms.js';
 import { teamAgentsApi } from '../../lib/api/teamAgents.js';
 import { reportError } from '../../lib/log';
@@ -9,8 +9,10 @@ import { agentName, pauseWords } from '../../pages/team/teamModel.js';
 import { storedDate } from '../../pages/founder/studioPhoneModel.js';
 import {
   agentStatusLine, aloneOnTeam, audienceBesideSend, authorView, draftAfterPost, emptyTeamSentence, messageTime,
-  roomRowLine, roomTitle, threadOrder,
+  roomRowLine, roomTitle, teamPageOf, threadOrder,
 } from './teamsModel.js';
+import { AskBar, MentionMenu, RequestLine } from './RoomAsk.jsx';
+import { anyLive, keyFor, matching, mentionAt, mentionOf, newAsk, replyLine, whyNot, withLatest, withMention } from './roomAskModel.js';
 
 /**
  * D9282 (#9282) — a team room in the Eadwyn chat column: the TEAM2 and TEAM3C boards of
@@ -26,10 +28,16 @@ import {
  * available. The draft is the caller's (`draft`, `onDraft`), kept per room, so switching space and coming back, or
  * going back to the chat on a phone, finds it unchanged; a refused post keeps it too.
  *
- * Not here (#9283): an @agent request, its proposal waiting for approval, and "requested by · approved by".
+ * D9283 part 3 (#9283): typing `@`, or the @ button, lists the room's agents. Picking one opens the bar that names what
+ * it is asked for and the one person who may approve the answer; Send waits for that name. The message then says what
+ * became of the request, and the agent's reply says who asked and who approved. While an answer is awaited the newest
+ * messages are read again every `ROOM_REFRESH_MS`. The approval itself is on Team › Approvals.
  */
 
 const BTN = 'inline-flex min-h-[44px] items-center gap-1 rounded-lg px-3 text-[13px] font-semibold text-axal-violet-deep hover:bg-violet-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 dark:text-violet-300 dark:hover:bg-violet-950/40';
+/** How often the room is read again while an answer is awaited. */
+export const ROOM_REFRESH_MS = 20000;
+
 const MUTED = 'text-[12px] text-gray-600 dark:text-gray-400';
 
 function PersonMark({ text, gone }) {
@@ -55,7 +63,7 @@ const AgentTag = () => (
 );
 
 /** One message: a person, an agent or Axal, by their mark and tag. */
-export function RoomMessage({ message, now, onDelete, deleting }) {
+export function RoomMessage({ message, now, onDelete, deleting, approvals = null }) {
   const who = authorView(message);
   const at = messageTime(storedDate(message.created_at), now);
   return (
@@ -75,6 +83,8 @@ export function RoomMessage({ message, now, onDelete, deleting }) {
             ? 'mt-1 rounded-lg border border-violet-200 bg-violet-50/60 px-3 py-2 text-gray-900 dark:border-violet-800 dark:bg-violet-950/30 dark:text-gray-100'
             : 'text-gray-800 dark:text-gray-200'}`}>{message.body}</p>
         )}
+        {replyLine(message) ? <p className={`m-0 mt-1 ${MUTED}`} data-testid="room-reply-names">{replyLine(message)}</p> : null}
+        <RequestLine message={message} approvals={approvals} />
       </div>
       {message.mine && !message.deleted && onDelete ? (
         <button type="button" onClick={() => onDelete(message)} disabled={deleting}
@@ -116,9 +126,39 @@ export function RoomRoster({ audience, agents }) {
 export function TeamRoomView({
   space, read, messages = [], olderNext = null, olderBusy = false, draft = '', onDraft, onSend, sending = false,
   sendError = null, onRetry, onOlder, onDelete, deleting = null, onBack, backLabel = 'Back to your chat', agents = null,
-  now = new Date(), phone = false,
+  now = new Date(), phone = false, askable = null, ask = null, onAsk, onNeedAgents,
 }) {
   const fieldId = useId();
+  const menuId = useId();
+  const box = useRef(null);
+  const [menu, setMenu] = useState(null); // { word, active } while the list is open
+  const options = menu && askable?.state === 'ok' ? matching(askable.agents, menu.word) : [];
+  const openMenu = (word) => { setMenu({ word, active: 0 }); onNeedAgents?.(); };
+  const typed = (e) => {
+    onDraft?.(e.target.value);
+    const m = ask ? null : mentionAt(e.target.value, e.target.selectionStart ?? undefined);
+    if (m) openMenu(m.word); else setMenu(null);
+  };
+  const pickAgent = (agent) => {
+    if (whyNot(agent)) return;
+    const next = withMention(draft, agent.name, box.current?.selectionStart ?? undefined);
+    onDraft?.(next.text);
+    onAsk?.(newAsk(agent));
+    setMenu(null);
+    setTimeout(() => { box.current?.focus?.(); box.current?.setSelectionRange?.(next.caret, next.caret); }, 0);
+  };
+  const menuKey = (e) => {
+    if (!menu) return false;
+    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); setMenu(null); return true; }
+    if (!options.length) return false;
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      setMenu((m) => ({ ...m, active: (m.active + (e.key === 'ArrowDown' ? 1 : options.length - 1)) % options.length }));
+      return true;
+    }
+    if (e.key === 'Enter' || e.key === 'Tab') { e.preventDefault(); pickAgent(options[Math.min(menu.active, options.length - 1)]); return true; }
+    return false;
+  };
   const title = roomTitle(space, read?.room);
   const audience = read?.audience || null;
   const back = onBack ? (
@@ -139,9 +179,10 @@ export function TeamRoomView({
 
   const canWrite = read?.state === 'ok' && !read?.room?.archived;
   const empty = read?.state === 'ok' && !messages.length;
+  const ready = canWrite && !sending && Boolean(String(draft || '').trim()) && (!ask || Boolean(mentionOf(ask)));
   const send = (e) => {
     e?.preventDefault?.();
-    if (!String(draft || '').trim() || sending || !canWrite) return;
+    if (!ready) return;
     onSend?.();
   };
 
@@ -170,7 +211,7 @@ export function TeamRoomView({
           <div className="flex flex-col gap-1.5 rounded-lg bg-gray-50 p-3 dark:bg-gray-800/60" data-testid="room-empty">
             <b className="text-[13px] text-gray-900 dark:text-gray-100">{aloneOnTeam(audience) ? `No one else on ${space?.name || 'this'} team yet` : 'No messages yet'}</b>
             <span className={MUTED}>{emptyTeamSentence(space, audience)}</span>
-            <Link to="/team" className="text-[13px] font-semibold text-axal-violet-deep underline-offset-2 hover:underline dark:text-violet-300">Open Team ›</Link>
+            {teamPageOf(space) ? <Link to={teamPageOf(space)} className="text-[13px] font-semibold text-axal-violet-deep underline-offset-2 hover:underline dark:text-violet-300">Open Team ›</Link> : null}
           </div>
         ) : (
           <>
@@ -180,7 +221,7 @@ export function TeamRoomView({
               </button>
             ) : null}
             <ol role="log" aria-live="polite" aria-label={`Messages in ${title}`} className="m-0 flex list-none flex-col gap-3 p-0" data-testid="room-thread">
-              {messages.map((m) => <RoomMessage key={m.uid} message={m} now={now} onDelete={onDelete} deleting={deleting === m.uid} />)}
+              {messages.map((m) => <RoomMessage key={m.uid} message={m} now={now} onDelete={onDelete} deleting={deleting === m.uid} approvals={teamPageOf(space, 'approvals')} />)}
             </ol>
           </>
         )}
@@ -189,12 +230,19 @@ export function TeamRoomView({
       <form onSubmit={send} className={`border-t border-gray-100 bg-white dark:border-gray-800 dark:bg-gray-950 ${phone ? 'px-[22px] pb-3 pt-2' : 'px-4 py-3'}`} data-testid="room-composer">
         {sendError ? <p role="alert" className="m-0 mb-2 text-[12.5px] text-red-700 dark:text-red-400">{sendError}</p> : null}
         {read?.room?.archived ? <p className={`m-0 mb-2 ${MUTED}`}>This room is archived, so nothing can be posted.</p> : null}
+        {menu ? <div className="mb-2"><MentionMenu id={menuId} list={askable} word={menu.word} active={menu.active} onPick={pickAgent} onRetry={() => onNeedAgents?.(true)} /></div> : null}
+        {ask ? <AskBar ask={ask} onChange={onAsk} onCancel={() => { onAsk?.(null); box.current?.focus?.(); }} /> : null}
         <label htmlFor={fieldId} className="sr-only">Message {title}</label>
         <textarea
           id={fieldId}
+          ref={box}
           value={draft}
-          onChange={(e) => onDraft?.(e.target.value)}
-          onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent?.isComposing) send(e); }}
+          onChange={typed}
+          onBlur={() => setMenu(null)}
+          aria-expanded={options.length ? true : undefined}
+          aria-controls={options.length ? menuId : undefined}
+          aria-activedescendant={options.length ? `${menuId}-${Math.min(menu.active, options.length - 1)}` : undefined}
+          onKeyDown={(e) => { if (menuKey(e)) return; if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent?.isComposing) send(e); }}
           rows={2}
           maxLength={4000}
           disabled={!canWrite}
@@ -204,7 +252,12 @@ export function TeamRoomView({
         />
         <div className="mt-2 flex items-center justify-between gap-2">
           <span className={`${MUTED} min-w-0 truncate`} data-testid="room-audience">{audienceBesideSend(space, audience)}</span>
-          <button type="submit" disabled={!canWrite || sending || !String(draft || '').trim()}
+          <button type="button" disabled={!canWrite || Boolean(ask)} aria-label="Ask an agent" title="Ask an agent" data-testid="room-ask"
+            onMouseDown={(e) => e.preventDefault()} onClick={() => { box.current?.focus?.(); if (menu) setMenu(null); else openMenu(''); }}
+            className="ml-auto inline-grid h-11 w-11 flex-shrink-0 place-items-center rounded-lg text-gray-600 hover:bg-gray-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 disabled:opacity-50 dark:text-gray-300 dark:hover:bg-gray-800">
+            <AtSign size={16} aria-hidden="true" />
+          </button>
+          <button type="submit" disabled={!ready} data-testid="room-send"
             className="inline-flex min-h-[44px] flex-shrink-0 items-center gap-1.5 rounded-lg bg-axal-violet px-4 text-[13px] font-semibold text-white hover:bg-axal-violet-deep disabled:opacity-50">
             <Send size={14} aria-hidden="true" />{sending ? 'Sending…' : 'Send'}
           </button>
@@ -224,6 +277,9 @@ export default function TeamRoom({ space, draft = '', onDraft, onBack, backLabel
   const [sendError, setSendError] = useState(null);
   const [deleting, setDeleting] = useState(null);
   const [agents, setAgents] = useState(null);
+  const [askable, setAskable] = useState(null);
+  const [ask, setAsk] = useState(null);
+  const kept = useRef(null); // the key of the request being sent, so a retry of the same words asks once
   const [n, setN] = useState(0);
   const alive = useRef(true);
   useEffect(() => () => { alive.current = false; }, []);
@@ -281,12 +337,16 @@ export default function TeamRoom({ space, draft = '', onDraft, onBack, backLabel
         const opened = await teamRoomsApi.open({ scope, id: sid });
         room = opened?.room || null;
       }
-      const r = await teamRoomsApi.post(room.uid, text);
+      const mention = ask ? mentionOf(ask) : null;
+      if (ask && !mention) return;
+      if (mention) kept.current = keyFor(kept.current, text, mention);
+      const r = await teamRoomsApi.post(room.uid, text, undefined, mention ? { mention, key: kept.current.key } : null);
       // Cleared before the unmount check: the draft is the chat's, kept per room, so a post that lands after Back or a
       // project switch still empties that room's box (else Send there posts it twice). Text typed meanwhile is kept.
       onDraft?.((cur) => draftAfterPost(cur, sent));
       if (!alive.current) return;
-      setPages((p) => [[r.message, ...(p[0] || [])], ...p.slice(1)]);
+      if (mention) { kept.current = null; setAsk((cur) => (cur === ask ? null : cur)); }
+      setPages((p) => [[r.message, ...(p[0] || []).filter((m) => m.uid !== r.message.uid)], ...p.slice(1)]);
       setRead((cur) => ({ ...cur, room, audience: r?.audience || cur.audience }));
     } catch (e) {
       if (!alive.current) return;
@@ -296,7 +356,45 @@ export default function TeamRoom({ space, draft = '', onDraft, onBack, backLabel
     } finally {
       if (alive.current) setSending(false);
     }
-  }, [draft, read.room, scope, sid, onDraft]);
+  }, [draft, read.room, scope, sid, onDraft, ask]);
+
+  // The menu's list, read when it is opened: readiness changes, so it is never kept from an earlier look.
+  const roomUid = read.room?.uid || null;
+  const listRead = useRef(0);
+  const onNeedAgents = useCallback(async (again = false) => {
+    if (!roomUid) { setAskable({ state: 'none' }); return; }
+    if (!again && listRead.current && Date.now() - listRead.current < 15000) return;
+    listRead.current = Date.now();
+    setAskable((cur) => (cur?.state === 'ok' ? cur : { state: 'loading' }));
+    try {
+      const r = await teamRoomsApi.agents(roomUid);
+      if (alive.current) setAskable({ state: 'ok', agents: Array.isArray(r?.agents) ? r.agents : [] });
+    } catch (e) {
+      listRead.current = 0;
+      if (!alive.current) return;
+      if (e?.status === 404) { setRead({ state: 'gone' }); return; }
+      setAskable({ state: 'unreadable' });
+    }
+  }, [roomUid]);
+
+  // While an answer is awaited, read the newest messages again. A failed read keeps what is shown and tries later.
+  const waiting = anyLive(pages.flat());
+  useEffect(() => {
+    if (!roomUid || !waiting) return undefined;
+    let live = true;
+    const t = setInterval(async () => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+      try {
+        const m = await teamRoomsApi.messages(roomUid);
+        if (!live) return;
+        setPages((p) => withLatest(p, m?.messages));
+        setRead((cur) => (cur.state === 'ok' ? { ...cur, audience: m?.audience || cur.audience } : cur));
+      } catch (e) {
+        if (live && e?.status === 404) setRead({ state: 'gone' });
+      }
+    }, ROOM_REFRESH_MS);
+    return () => { live = false; clearInterval(t); };
+  }, [roomUid, waiting]);
 
   const onOlder = useCallback(async () => {
     if (!read.room || !olderNext) return;
@@ -323,7 +421,7 @@ export default function TeamRoom({ space, draft = '', onDraft, onBack, backLabel
     try {
       await teamRoomsApi.deleteMessage(read.room.uid, message.uid);
       if (!alive.current) return;
-      setPages((p) => p.map((page) => page.map((m) => (m.uid === message.uid ? { ...m, body: null, deleted: true } : m))));
+      setPages((p) => p.map((page) => page.map((m) => (m.uid === message.uid ? { ...m, body: null, deleted: true, request: null } : m))));
     } catch (e) {
       if (!alive.current) return;
       if (e?.status === 404) { setRead({ state: 'gone' }); return; }
@@ -353,6 +451,10 @@ export default function TeamRoom({ space, draft = '', onDraft, onBack, backLabel
       backLabel={backLabel}
       agents={agents}
       phone={phone}
+      askable={askable}
+      ask={ask}
+      onAsk={setAsk}
+      onNeedAgents={onNeedAgents}
     />
   );
 }
