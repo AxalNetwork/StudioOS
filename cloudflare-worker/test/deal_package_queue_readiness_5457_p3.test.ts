@@ -73,20 +73,6 @@ const app = (() => {
   return a;
 })();
 
-/** A D1 over `db` whose statements matching `failOn` throw, as a lost or failed read does. */
-function failingD1(db: DatabaseSync, failOn: RegExp) {
-  const inner = d1Over(db) as any;
-  return {
-    ...inner,
-    prepare(sql: string) {
-      if (!failOn.test(sql)) return inner.prepare(sql);
-      const boom = async () => { throw new Error('synthetic read failure'); };
-      const api: any = { bind: () => api, all: boom, first: boom, run: boom };
-      return api;
-    },
-  };
-}
-
 async function call(DB: unknown, who: number, path: string) {
   const tok = await new SignJWT({ user_id: who, role: ROLE[who] }).setProtectedHeader({ alg: 'HS256' })
     .setIssuedAt().setExpirationTime('1h').sign(new TextEncoder().encode(JWT_SECRET));

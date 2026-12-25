@@ -15,6 +15,7 @@
  *   release_followup_pending
  *                        D10488: the newest release's follow-up job (smoke, rollback decision, schema check, branch
  *                        redeploys) has sat unstarted past FOLLOW_UP_GRACE_MS (`releaseHealth.mjs`);
+ *   release_unverified   D10489: a required follow-up of the newest release failed (`releaseHealth.mjs`);
  *   no_recent_success    D9052: the newest successful run of a watched job started longer ago than its `successWindow`
  *                        (none listed counts as older than every listed run). A job whose runs are created and then
  *                        cancelled is not healthy just because runs keep being created. For the backup the same check
@@ -37,7 +38,7 @@ export const APPROVAL_GRACE_MS = 60 * 60_000;
 export const BACKUP_MAX_AGE_MS = 26 * 60 * 60_000;
 export const QUEUED_GRACE_MS = 60 * 60_000;
 export const OPS_REASONS = Object.freeze(['approval_pending', 'backup_stale', 'schedule_missed', 'credentials_missing', 'release_stale',
-  'release_followup_pending', 'no_recent_success', 'queued_behind', 'backup_interval_exceeded', 'backup_rpo_warning', 'independent_copy_off']);
+  'release_followup_pending', 'release_unverified', 'no_recent_success', 'queued_behind', 'backup_interval_exceeded', 'backup_rpo_warning', 'independent_copy_off']);
 /** D10442: reasons shown on the alert but never opening it alone. */
 export const STANDING_REASONS = Object.freeze(['independent_copy_off']);
 /** D10442: the two backup-d1.yml steps that make and record the independent copy (D4558), by their names. */

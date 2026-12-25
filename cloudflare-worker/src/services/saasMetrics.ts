@@ -204,6 +204,11 @@ export function runwayMonths(cash: number | null, netBurn: number | null): numbe
  *                                  average net burn of the three full months
  *                                  before the read; its burn is dated the last
  *                                  day of the last of those months.
+ *   forward_three_month_average    a named variant (#10639): the same cash over
+ *                                  the average net burn an assumption revision
+ *                                  plans for the three months after it; its
+ *                                  burn is dated the last day of the third.
+ *                                  Modelled, and never shown as the default.
  *
  * The months are `runwayMonths` (one decimal; negative cash is 0; burn of zero
  * or less is null, "does not apply"). The figure is only as current as its
@@ -211,7 +216,7 @@ export function runwayMonths(cash: number | null, netBurn: number | null): numbe
  * `differs_from_latest_snapshot` is true when cash and burn were not recorded
  * on the same day; `dates` then names both.
  */
-export const RUNWAY_RULES = ['latest_cash_over_latest_burn', 'bank_three_month_average'] as const;
+export const RUNWAY_RULES = ['latest_cash_over_latest_burn', 'bank_three_month_average', 'forward_three_month_average'] as const;
 export type RunwayRule = typeof RUNWAY_RULES[number];
 export const RUNWAY_DEFAULT_RULE: RunwayRule = 'latest_cash_over_latest_burn';
 
@@ -239,7 +244,8 @@ export function runwayOf(cash: DatedFigure, burn: DatedFigure, rule: RunwayRule 
   const differs = !!cashAsOf && !!burnAsOf && cashAsOf !== burnAsOf;
   const months = runwayMonths(c, b);
   const reason = c === null ? 'needs_cash' : b === null ? 'needs_burn' : months === null ? 'not_burning' : null;
-  const variant = rule === 'bank_three_month_average' ? ' (the average of the last 3 full months)' : '';
+  const variant = rule === 'bank_three_month_average' ? ' (the average of the last 3 full months)'
+    : rule === 'forward_three_month_average' ? ' (the planned average of the next 3 months)' : '';
   const dates = differs
     ? `Runway uses cash as of ${cashAsOf} and burn${variant} as of ${burnAsOf}.`
     : `Runway uses cash and burn${variant} as of ${known[0] ?? 'a date not recorded'}.`;

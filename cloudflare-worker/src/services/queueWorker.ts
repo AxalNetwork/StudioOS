@@ -569,6 +569,12 @@ async function handle(env: Env, job: QueueJob): Promise<void> {
       await runEventCalendarCleanup(env, payload);
       return;
     }
+    case 'review_notice': {
+      // #10633 — the notice is checked again here; quiet hours end the job and a later sweep queues it again.
+      const { runReviewNoticeJob } = await import('./reviewCaseNotices');
+      await runReviewNoticeJob(env, payload);
+      return;
+    }
     case 'email_send': {
       // Task #2 (IB) — transactional email delivery. Payload is the
       // rendered envelope produced by services/email/send.ts (subject,
@@ -650,6 +656,12 @@ async function handle(env: Env, job: QueueJob): Promise<void> {
 export const AI_JOB_TYPES = new Set(['interview_output', 'ai_scoring', 'traction_review', 'liquidity_valuation', 'liquidity_matching', 'lpa_generation']);
 const MAX_AI_PER_DRAIN = 5;
 
+/**
+ * D10434: this drain takes no `job_idempotency` claim. A keyed job is one row
+ * (the unique index on `queue_jobs.idempotency_key`), and `Jobs.claimBatch`
+ * moves a row from pending to processing with one guarded UPDATE, so one drain
+ * runs it. A drain that dies leaves its row `processing`; nothing here re-runs it.
+ */
 export async function processQueueBatch(env: Env, batchSize = 10): Promise<{ processed: number; failed: number; deferred: number }> {
   const jobs = await Jobs.claimBatch(env, batchSize);
   let processed = 0, failed = 0, deferred = 0, aiUsed = 0;

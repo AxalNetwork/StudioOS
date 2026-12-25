@@ -96,5 +96,6 @@ does not break them.
 - `LicencePackageOffers.jsx`, `packageOfferModel.js` — D5026: L31/L32 immutable offer review, explicit HQ decisions and retained exact-operation retries; the existing offer client and server write bar remain authoritative.
 - `regionChangeModel.js` — D10092 (#10092): the rules for editing and retiring a named region (the displayed
   fingerprint on every change, a `409` as a kept change with the current record and an explicit reapply, the
-  read-back after a save, and the recorder and date or Not recorded). No sheet calls it yet: the L69 boards draw no
-  edit or retire sheet, so the screen waits for a canvas (D10092).
+  read-back after a save, and the recorder and date or Not recorded).
+- `RegionChangeSheets.jsx` — D10092 part 2 (#10092): the Edit and Retire sheets, opened from a row of the Named regions
+  picker (`ExclusivitySheets.jsx`), and the phone's read-only card of the regions an exclusivity names.
