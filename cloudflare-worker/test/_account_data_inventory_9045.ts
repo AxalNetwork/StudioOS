@@ -440,6 +440,7 @@ const D1_TABLES: ReadonlyArray<readonly [string, string, Group]> = [
   ['formation_steps', 'created_by', 'records'],
   ['founder_checkins', 'founder_user_id counterpart_user_id', 'workspace'],
   ['founder_contributions', 'created_by', 'workspace'],
+  ['founder_investor_briefs', 'saved_by', 'workspace'],
   ['founder_invites', 'inviter_user_id invitee_email', 'communications'],
   ['founder_risk_pulls', 'pulled_by', 'personal'],
   ['founders', 'email', 'personal'],

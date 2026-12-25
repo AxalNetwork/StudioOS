@@ -12,7 +12,7 @@ CREATE TABLE IF NOT EXISTS founder_investor_briefs (
   version INTEGER NOT NULL CHECK (version >= 1),
   -- { cheque, stage, invests_in, focus, role, exclusions }; null or [] is not recorded.
   body_json TEXT NOT NULL CHECK (json_valid(body_json)),
-  saved_by INTEGER NOT NULL,
+  saved_by INTEGER NOT NULL REFERENCES users(id),
   saved_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
   UNIQUE (project_id, version)
 );
