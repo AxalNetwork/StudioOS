@@ -115,6 +115,7 @@ The owner decided on 2026-12-15 (#10403, recorded in D10403): **export only.**
 | `POST /api/decks/imports` | import | upload | requireAuth | — | — | `cloudflare-worker/src/routes/deck_imports.ts` |
 | `POST /api/decks/templates/import` | import | upload | router middleware or a helper (see file) | — | — | `cloudflare-worker/src/routes/deck_layouts.ts` |
 | `POST /api/founder/validate/interviews/:id/meetings/:refUid/import` | import | upload | router middleware or a helper (see file) | — | — | `cloudflare-worker/src/routes/founder_validate_meetings.ts` |
+| `POST /api/grow/opportunities/import` | import | upload | router middleware or a helper (see file) | — | — | `cloudflare-worker/src/routes/grow_opportunities.ts` |
 | `POST /api/grow/prospects/import` | import | upload | router middleware or a helper (see file) | — | — | `cloudflare-worker/src/routes/grow_prospects.ts` |
 | `POST /api/metrics/:projectId/import-stripe` | import | upload | router middleware or a helper (see file) | — | — | `cloudflare-worker/src/routes/metrics.ts` |
 | `POST /api/progress/metrics/:projectId/import-csv` | import | upload | requireAuth | — | — | `cloudflare-worker/src/routes/progress.ts` |
