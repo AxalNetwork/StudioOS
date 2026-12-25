@@ -22,7 +22,7 @@ import comparisons, { mount as comparisonsMount } from '../src/routes/research_p
 import {
   AUDIT_ACTIONS, PROMOTION_LIMITS, PROMOTION_VOCABULARY, SAVED_UID, WITHDRAW_REASONS, catalogueUid, cellText, personProfile, recordRef,
 } from '../src/services/researchSourcePromotion.ts';
-import { recomputeFlags } from '../src/services/researchSourceRules.ts';
+import { recomputeFlags, setPublication } from '../src/services/researchSourceRules.ts';
 import { decideOne } from '../src/services/researchSourceMapping.ts';
 import { readFundStatements } from '../src/services/researchFundObservations.ts';
 import { membershipDigest, openRun, sealRun, writeChunk, type SourceRecordInput } from '../src/services/researchSourceRecords.ts';
@@ -673,8 +673,61 @@ test('withdraw is refused for a list holding a row, statement or fact from elsew
   beforeBatch(f, () => f.db.prepare(`UPDATE research_fund_sources SET verdict = 'not allowed' WHERE source_name = ?`).run(LIST));
   const raced = await withdraw(f);
   assert.deepEqual([raced.body.withdrawn, raced.body.written, audits(f, AUDIT_ACTIONS.withdrawn).length], [true, false, 0]);
-  f.db.exec('UPDATE research_source_publication SET source_name = NULL');
+  f.db.exec('UPDATE research_source_publication SET source_name = NULL; DELETE FROM research_source_promotion_origins');
   assert.equal((await withdraw(f)).body.error, 'no_list_name');
+});
+
+const nextList = (f: F) => f.db.prepare(`INSERT INTO research_fund_sources (source_name, title, publisher, published_url, terms_status, terms_quote, evidence_url, evidence, verdict, verdict_reason, reviewed_on)
+  VALUES ('Invented next list', 'Next', 'Invented publisher', 'https://list.example.org/next', 'found', 'q', 'https://terms.example.org', 'e', 'republish allowed', 'r', '2026-12-01')`).run();
+
+test('withdrawing a source whose list name changed hides what was promoted under the old name too', async () => {
+  const f = await fixture([rec('a', { cheque: '$1M' }), rec('b')]); await decide(f, 'a', 'manager'); await decide(f, 'b', 'manager');
+  const a = (await promote(f, ['a'])).body.records[0].uid;
+  nextList(f);
+  await setPublication(f.env, SUPER, { source_key: SRC, source_name: 'Invented next list' }, NOW);
+  const b = (await promote(f, ['b'])).body.records[0].uid;
+  const res = await withdraw(f, 'publisher_request');
+  assert.deepEqual([res.status, res.body], [200, { withdrawn: true, written: true, source_key: SRC, source_name: 'Invented next list', other_lists: [LIST] }]);
+  for (const uid of [a, b]) assert.equal((await member(f, `/api/research/fund-directory/${uid}`)).status, 410);
+  assert.deepEqual(audits(f, AUDIT_ACTIONS.withdrawn).map((x) => x.source_name), ['Invented next list', LIST]);
+  assert.equal((await withdraw(f)).body.written, false);
+});
+
+test('withdrawing still works when the list name was cleared, and is refused whole when the old list holds rows from elsewhere', async () => {
+  const f = await fixture([rec('a')]); await decide(f, 'a', 'manager');
+  const uid = (await promote(f, ['a'])).body.records[0].uid;
+  f.db.prepare('UPDATE research_source_publication SET source_name = NULL').run();
+  f.db.prepare(`INSERT INTO research_fund_directory (uid, name, source_name, source_url, as_of) VALUES ('stray', 'Stray', ?, 'x', 'x')`).run(LIST);
+  const before = dump(f);
+  assert.deepEqual([(await withdraw(f)).body.error, dump(f)], ['rows_outside_promotion', before]);
+  f.db.exec(`DELETE FROM research_fund_directory WHERE uid = 'stray'`);
+  assert.deepEqual([(await withdraw(f)).body.written, (await member(f, `/api/research/fund-directory/${uid}`)).status], [true, 410]);
+});
+
+test('an undo and a promotion together between the plan and the write are seen, though the row count and last rowid are the same', async () => {
+  const f = await fixture([rec('a'), rec('b'), rec('c', { name: 'Invented b Capital', website: null })]);
+  for (const id of ['a', 'b', 'c']) await decide(f, id, 'manager');
+  await promote(f, ['a']);
+  // Another tab undoes the newest entry and promotes the twin of the record this request is writing.
+  const real = f.DB.batch; let armed = true;
+  f.DB.batch = async (s: any[]) => {
+    if (armed) { armed = false; f.DB.batch = real; assert.equal((await undo(f, 'a')).status, 200); assert.equal((await promote(f, ['b'])).body.written, 1); }
+    return real.call(f.DB, s);
+  };
+  const res = await promote(f, ['c']);
+  assert.deepEqual([res.status, res.body.error], [409, 'state_changed']);
+  assert.equal(one(f, `SELECT COUNT(*) AS n FROM research_fund_directory WHERE name = 'Invented b Capital'`).n, 1);
+});
+
+test('the other shapes of a LinkedIn person page and a bracketed phone number are caught too', async () => {
+  const pages = ['https://www.linkedin.com/profile/view?id=12345', 'https://www.linkedin.com/mwlite/in/invented-person', 'https://www.linkedin.com//in/invented-person'];
+  const f = await fixture([...pages.map((website, i) => rec(`p${i}`, { website })), rec('ph', { hq: 'Call (555)010-4567' })]);
+  for (const id of ['p0', 'p1', 'p2', 'ph']) await decide(f, id, 'manager');
+  const res = await promote(f, ['p0', 'p1', 'p2', 'ph']);
+  for (const id of ['p0', 'p1', 'p2']) assert.equal(refusalOf(res.body, id), 'person_profile_link');
+  assert.deepEqual(res.body.records.find((x: any) => x.provider_record_id === 'ph').skipped.contact_shaped, ['hq']);
+  assert.equal(one(f, `SELECT COUNT(*) AS n FROM research_fund_directory WHERE hq LIKE '%555%' OR website LIKE '%linkedin%'`).n, 0);
+  assert.equal(personProfile('https://www.linkedin.com/company/profile-partners'), false);
 });
 
 test('preview pages hold 100 records and the counts cover them all', async () => {

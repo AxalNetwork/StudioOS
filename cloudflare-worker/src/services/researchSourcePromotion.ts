@@ -90,8 +90,10 @@ export async function catalogueUid(sourceKey: string, providerRecordId: string):
 export const recordRef = (sourceKey: string, providerRecordId: string) => `${sourceKey}/${providerRecordId}`;
 
 /** A link to one person's page. A record or cell carrying one says something about a person, not an organisation. */
-const PERSON_PROFILE = /(?:linkedin\.com\/(?:in|pub)\/|(?:facebook|fb)\.com\/(?:profile\.php|people\/)|(?:angel\.co|wellfound\.com)\/(?:u|p)\/|crunchbase\.com\/person\/|about\.me\/|medium\.com\/@)/i;
+const PERSON_PROFILE = /(?:linkedin\.com\/+(?:mwlite\/+)?(?:(?:in|pub)\/|profile\/view\b)|(?:facebook|fb)\.com\/(?:profile\.php|people\/)|(?:angel\.co|wellfound\.com)\/(?:u|p)\/|crunchbase\.com\/person\/|about\.me\/|medium\.com\/@)/i;
 export const personProfile = (text: string) => PERSON_PROFILE.test(text);
+/** A phone number with its area code in brackets and no space after it, which #7747's rule does not read. */
+const PHONE_BRACKETED = /(?:^|[^\w])\(\d{3}\)\d{3}[\s.-]?\d{4}(?!\w)/;
 const ORGANISATION_PAGE = /^(?:https?:\/\/)?(?:[a-z]{2,3}\.)?linkedin\.com\/(?:company|school|showcase)\/[^/?#\s]+/i;
 
 /* ------------------------------------------------------------------ SQL (constants) */
@@ -125,7 +127,9 @@ const OUTSIDE_STATEMENTS = `SELECT (SELECT COUNT(*) FROM research_fund_observati
       AND o.source_key || '/' || o.provider_record_id = s.source_record_ref))
   + (SELECT COUNT(*) FROM research_fund_vehicle_facts v WHERE v.source_name = ?1)`;
 
-const CATALOGUE_MARK = `(SELECT COUNT(*) || ':' || COALESCE(MAX(rowid), 0) FROM research_fund_directory)`;
+// The trail's newest id is part of the mark: removing the newest row and adding another gives the same count and rowid.
+const CATALOGUE_MARK = `((SELECT COUNT(*) || ':' || COALESCE(MAX(rowid), 0) FROM research_fund_directory) || ':'
+    || (SELECT COALESCE(MAX(id), 0) FROM research_source_promotion_events))`;
 const RULES_MARK = `(SELECT group_concat(x.k, char(30)) FROM (SELECT column_name || char(31) || class || char(31) || destination || char(31) || serve AS k
     FROM research_source_column_rules WHERE source_key = ?1 ORDER BY column_order, column_name) x)`;
 const PUBLICATION_MARK = `(SELECT p.source_name || char(31) || p.allowed_kinds_json || char(31) || s.verdict || char(31) || COALESCE(s.published_url, '')
@@ -135,6 +139,8 @@ export const SQL = Object.freeze({
   marks: `SELECT ${CATALOGUE_MARK} AS catalogue, ${RULES_MARK} AS rules, ${PUBLICATION_MARK} AS publication`,
   terms: `SELECT source_name, published_url, verdict FROM research_fund_sources WHERE source_name = ?1`,
   listNameOf: `SELECT source_name FROM research_source_publication WHERE source_key = ?1`,
+  // Every other list this source's standing promotions were written under: its list name can change after a promotion.
+  promotedLists: `SELECT DISTINCT source_name FROM research_source_promotion_origins WHERE source_key = ?1 ORDER BY source_name`,
   // Each stored version of a source's records, with the run that stated it last (for the capture date and the origin).
   versions: `SELECT r.id, r.stated_row_hash, r.captured_at, u.uid AS run_uid, u.started_at FROM research_source_records r
     JOIN research_source_runs u ON u.uid = COALESCE((SELECT rr.run_uid FROM research_source_run_records rr WHERE rr.source_key = r.source_key
@@ -196,10 +202,13 @@ export const SQL = Object.freeze({
   unmark: `UPDATE research_source_record_links SET promoted_uid = NULL, promoted_at = NULL, revision = revision + 1
     WHERE source_key = ?1 AND provider_record_id = ?2 AND promoted_uid = ?3`,
   outside: `SELECT (${OUTSIDE_ROWS}) AS outside_rows, (${OUTSIDE_STATEMENTS}) AS outside_statements`,
-  // Withdraw's first statement: NULL, and an aborted batch, when the list is already withdrawn or holds rows from elsewhere.
+  // Withdraw's first statement for a list: NULL, and an aborted batch, when the list is no longer this source's, is already
+  // withdrawn or holds rows from elsewhere.
   insertWithdrawn: `INSERT INTO research_source_promotion_events (event, source_key, source_name, reason_code, actor_user_id, at)
-    SELECT CASE WHEN (${OUTSIDE_ROWS}) + (${OUTSIDE_STATEMENTS}) = 0 AND EXISTS (SELECT 1 FROM research_source_publication p
-        JOIN research_fund_sources s ON s.source_name = p.source_name WHERE p.source_key = ?2 AND s.source_name = ?1 AND s.verdict <> 'not allowed')
+    SELECT CASE WHEN (${OUTSIDE_ROWS}) + (${OUTSIDE_STATEMENTS}) = 0
+        AND EXISTS (SELECT 1 FROM research_fund_sources s WHERE s.source_name = ?1 AND s.verdict <> 'not allowed')
+        AND (EXISTS (SELECT 1 FROM research_source_publication p WHERE p.source_key = ?2 AND p.source_name = ?1)
+          OR EXISTS (SELECT 1 FROM research_source_promotion_origins o WHERE o.source_key = ?2 AND o.source_name = ?1))
       THEN 'withdrawn' END, ?2, ?1, ?3, ?4, ?5`,
   setWithdrawn: `UPDATE research_fund_sources SET verdict = 'not allowed', verdict_reason = ?2, reviewed_on = ?3
     WHERE source_name = ?1 AND verdict <> 'not allowed'`,
@@ -303,7 +312,7 @@ function readCells(ctx: Context, recordId: number, cells: Map<string, unknown>) 
     const text = cellText(raw);
     if (text === null) { skip('not_text', c.column); continue; }
     if (!text.trim()) { skip('blank', c.column); continue; }
-    if (ctx.flagged.get(recordId)?.has(c.column) || contactShaped(raw) || contactShaped(text)) { skip('contact_shaped', c.column); continue; }
+    if (ctx.flagged.get(recordId)?.has(c.column) || contactShaped(raw) || contactShaped(text) || PHONE_BRACKETED.test(text)) { skip('contact_shaped', c.column); continue; }
     if (personProfile(text)) {
       if (c.destination === 'directory:website' || c.destination === 'directory:linkedin_page') personOnly = true;
       skip('person_profile_link', c.column); continue;
@@ -565,36 +574,46 @@ export async function undoPromotion(env: Env, actorId: number, body: Record<stri
   return { source_key: sourceKey, provider_record_id: id, uid: o.catalogue_uid, mode: o.mode, removed: { origin: 1, statements, row: o.mode === 'created' ? 1 : 0 } };
 }
 
-/** Set the source's list to 'not allowed'. Deletes nothing. Already withdrawn: answers so and writes nothing. */
+/** Set the source's list, and every list its standing promotions were written under, to 'not allowed'. Deletes nothing. Already withdrawn: answers so and writes nothing. */
 export async function withdrawSource(env: Env, actorId: number, body: Record<string, unknown>, now: Date) {
   const db = env.DB;
   const sourceKey = nameOf(body.source_key, 'source_key_invalid');
   const reason = body.reason_code;
   if (typeof reason !== 'string' || !Object.prototype.hasOwnProperty.call(WITHDRAW_REASONS, reason)) throw new PromotionRefusal(400, 'reason_invalid');
   const list = (await db.prepare(SQL.listNameOf).bind(sourceKey).first<{ source_name: string | null }>())?.source_name ?? null;
-  if (!list) throw new PromotionRefusal(422, 'no_list_name', { source: sourceKey });
-  /** Whether the list is already withdrawn; refuses when it holds rows from elsewhere. */
-  const standing = async (): Promise<boolean> => {
-    const terms = await db.prepare(SQL.terms).bind(list).first<{ verdict: string }>();
-    if (!terms) throw new PromotionRefusal(422, 'no_review', { source: sourceKey });
-    if (terms.verdict === 'not allowed') return true;
-    const out = await db.prepare(SQL.outside).bind(list).first<{ outside_rows: number; outside_statements: number }>();
-    const rows = Number(out?.outside_rows ?? 0); const statements = Number(out?.outside_statements ?? 0);
+  const promoted = (await db.prepare(SQL.promotedLists).bind(sourceKey).all<{ source_name: string }>()).results ?? [];
+  const others = promoted.map((p) => p.source_name).filter((name) => name !== list);
+  const lists = [...(list ? [list] : []), ...others];
+  if (!lists.length) throw new PromotionRefusal(422, 'no_list_name', { source: sourceKey });
+  /** The lists still shown; refuses when one of them holds rows from elsewhere. */
+  const standing = async (): Promise<string[]> => {
+    const shown: string[] = [];
+    let rows = 0; let statements = 0;
+    for (const name of lists) {
+      const terms = await db.prepare(SQL.terms).bind(name).first<{ verdict: string }>();
+      if (!terms) throw new PromotionRefusal(422, 'no_review', { source: sourceKey });
+      if (terms.verdict === 'not allowed') continue;
+      shown.push(name);
+      const out = await db.prepare(SQL.outside).bind(name).first<{ outside_rows: number; outside_statements: number }>();
+      rows += Number(out?.outside_rows ?? 0); statements += Number(out?.outside_statements ?? 0);
+    }
     if (rows + statements > 0) throw new PromotionRefusal(409, 'rows_outside_promotion', { source: sourceKey, rows, statements });
-    return false;
+    return shown;
   };
-  const answer = (written: boolean) => ({ withdrawn: true, written, source_key: sourceKey, source_name: list });
-  if (await standing()) return answer(false);
+  const answer = (written: boolean) => ({ withdrawn: true, written, source_key: sourceKey, source_name: lists[0],
+    ...(others.length ? { other_lists: lists.slice(1) } : {}) });
+  const shown = await standing();
+  if (!shown.length) return answer(false);
   const at = now.toISOString();
   try {
-    await db.batch([
-      db.prepare(SQL.insertWithdrawn).bind(list, sourceKey, reason, actorId, at),
-      db.prepare(SQL.setWithdrawn).bind(list, WITHDRAW_REASONS[reason], at.slice(0, 10)),
-      adminAuditStatement(env, actorId, AUDIT_ACTIONS.withdrawn, { source: sourceKey, source_name: list, reason_code: reason }),
-    ]);
+    await db.batch(shown.flatMap((name) => [
+      db.prepare(SQL.insertWithdrawn).bind(name, sourceKey, reason, actorId, at),
+      db.prepare(SQL.setWithdrawn).bind(name, WITHDRAW_REASONS[reason], at.slice(0, 10)),
+      adminAuditStatement(env, actorId, AUDIT_ACTIONS.withdrawn, { source: sourceKey, source_name: name, reason_code: reason }),
+    ]));
   } catch (e) {
     if (!isConstraint(e)) throw new PromotionRefusal(503, 'outcome_unknown');
-    if (await standing()) return answer(false);
+    if (!(await standing()).length) return answer(false);
     throw new PromotionRefusal(409, 'state_changed');
   }
   return answer(true);

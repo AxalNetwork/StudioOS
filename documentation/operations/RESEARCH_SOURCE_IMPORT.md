@@ -175,6 +175,8 @@ promotion needs its own written go (#7760).
    answers 410 `source_withdrawn`, and nothing is deleted. Undoing a withdrawal is a new terms review, not a route here.
    `rows_outside_promotion` means the list also holds rows that did not come through here; it is then withdrawn by
    migration, as before.
+   If the source's list name changed after a promotion, the earlier lists are withdrawn with it, all or none, and the
+   answer names them in `other_lists`.
 5. **History** (`GET /promotions/history?source=<key>&record=<id>`): who promoted, undid or withdrew, and when.
 
 The preview also lists records the source has restated since they were promoted (`restated_since_promotion`) and links
