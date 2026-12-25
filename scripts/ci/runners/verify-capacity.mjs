@@ -240,6 +240,14 @@ export function assessWorkerPilot(report, { planBytes, scripts, root, records = 
     if ([row.run_conclusion, row.job_conclusion, row.test_conclusion].some(c => c !== 'success')
         || report.logical_results?.find(r => r.logical_shard === part)?.observed_result !== 'success'
         || record.exitCode !== 0) reject('work_not_successful');
+    // D7888-p3: a self-hosted part counts only with trace evidence the D8010 contract accepts. Absent is never a pass.
+    if (profile === 'linux-x64') {
+      const trace = record.traceEvidence;
+      if (trace?.evidence !== 'available' || trace.acceptable !== true) reject('trace_evidence_unavailable');
+      // An answer that says acceptable while its own fields, or this record, say otherwise is not evidence either.
+      else if (trace.evidenceReason !== null || trace.testResult !== 'success' || trace.category !== 'success'
+          || trace.cleanupComplete !== true || trace.exitCode !== record.exitCode) reject('trace_evidence_contradictory');
+    }
     const start = stamp(row.test_started_at); const end = stamp(row.test_completed_at);
     if (start == null || end == null || end <= start) reject('test_interval_unavailable');
     else intervals.push({ part, profile, start, end });

@@ -9,10 +9,7 @@
  *     D7013 (#7013, the Public Site Firm, Team and Contact canvas, D6982) the
  *     Fund I band is gone too: the approved canvas draws none;
  *   - the Firm page links the team page, which moved to /team;
- *   - every Platform module links a route `App.jsx` already serves, and the
- *     counts in their copy are read from the code;
- *   - every data flow is a link the code makes, and the ones it does not make
- *     stay out;
+ *   - the Platform page is held by `platform_walkthrough_7010.test.mjs` (D7010);
  *   - the DNS table is the Worker's own records (`licenceDomain.ts`);
  *   - the three paths stay reachable logged out (`isPublicPath`).
  *
@@ -35,12 +32,8 @@ const FIRM_SRC = read('frontend/src/pages/site/FirmPage.jsx');
 const DATA_SRC = read('frontend/src/lib/siteFirm.js');
 
 const { default: FirmPage } = await import('../src/pages/site/FirmPage.jsx');
-const { default: PlatformPage } = await import('../src/pages/site/PlatformPage.jsx');
 const { default: AdministratorsPage } = await import('../src/pages/site/AdministratorsPage.jsx');
 const site = await import('../src/lib/siteFirm.js');
-const { DIMENSIONS } = await import('../src/lib/scoringViewModel.js');
-const { SLIDE_META } = await import('../src/lib/pitchDeckViewModel.js');
-const { numberWordCap } = await import('../src/lib/numberWords.js');
 const { isPublicPath } = await import('../src/lib/api.js');
 const worker = await import('../../cloudflare-worker/src/services/licenceDomain.ts');
 
@@ -93,59 +86,7 @@ test('Fund I: no band and no figure ships', () => {
   assert.equal(site.PHILOSOPHY[3].t, 'Access is not the moat — process is');
 });
 
-/* -------------------------------------------------------------- PLATFORM -- */
-
-test('Platform renders the layers, then the data flows', () => {
-  const html = render(PlatformPage);
-  assertOrder(html, ['fx-plat-h', 'fx-layers', 'fx-flows-h'], 'Platform');
-  const layers = [...html.matchAll(/<h2 class="fx-layer-t">([^<]+)<\/h2>/g)].map((m) => m[1].replace(/&amp;/g, '&'));
-  assert.deepEqual(layers, ['Founder intelligence', 'Evidence capture', 'Execution systems', 'Formation & capital']);
-});
-
-test('every Platform module links a route App.jsx already serves', () => {
-  const html = render(PlatformPage);
-  const mods = site.PLATFORM_LAYERS.flatMap((l) => l.mods);
-  assert.ok(mods.length >= 9, `the layers keep their modules (${mods.length})`);
-  for (const m of mods) {
-    assert.ok(m.to && routed(m.to), `${m.t} links ${m.to}, which App.jsx does not route — it would 404`);
-    const card = new RegExp(`<a[^>]*class="fx-mod"[^>]*href="${m.to}"|<a[^>]*href="${m.to}"[^>]*class="fx-mod"`);
-    assert.match(html, card, `the ${m.t} card is a link to ${m.to}`);
-  }
-  const cards = html.match(/class="fx-mod"/g) || [];
-  assert.equal(cards.length, mods.length, 'every module card is a link, and nothing else is drawn as one');
-});
-
-test('the counts in the module copy are read from the code', () => {
-  const html = text(render(PlatformPage));
-  assert.match(html, new RegExp(`Scoring Engine ${numberWordCap(DIMENSIONS.length)} weighted dimensions`));
-  assert.match(html, new RegExp(`Pitch Deck Builder ${numberWordCap(SLIDE_META.length)} slides generated`));
-  // What the canvas claimed and the code does not do stays out.
-  for (const claim of [/Nine weighted/, /evidence provenance/, /archetype blend/, /confidence bands/, /warm-intro routing/, /SAFE generation/, /measured rather than claimed/]) {
-    assert.doesNotMatch(html, claim, `${claim} is not true of the code`);
-  }
-  assert.doesNotMatch(code(DATA_SRC), /'Nine |'Eleven /, 'a count in the module copy is read, never typed');
-});
-
-test('every data flow is a link the code makes', () => {
-  const html = text(render(PlatformPage));
-  const trace = {
-    'Customer Discovery interviews': ['cloudflare-worker/src/services/decks/axalSpinoutDemoDay.ts', /const interviewQuotes = \(starred\.length > 0 \? starred : candidateQuotes\)/],
-    'Use of Funds allocation': ['cloudflare-worker/src/services/decks/spinoutDeckData.ts', /useLabel: 'USE OF FUNDS'/],
-    'Profiling skill gaps': ['cloudflare-worker/src/routes/advisors.ts', /skillComplementarity\(callerVectors\.skills/],
-  };
-  assert.deepEqual(site.DATA_FLOWS.map((d) => d.from), Object.keys(trace), 'only traced flows ship');
-  for (const d of site.DATA_FLOWS) {
-    const [file, link] = trace[d.from];
-    assert.match(read(file), link, `${d.from} → ${d.to}: the link is gone from ${file}; drop the flow`);
-    assert.ok(html.includes(d.from) && html.includes(d.to), `${d.from} → ${d.to} is drawn`);
-  }
-  assert.match(read('cloudflare-worker/src/routes/cofounder.ts'), /skillComplementarity\(viewerVectors\.skills/,
-    'co-founder matching also reads the profiling skill vectors');
-  // The flows nothing in the code makes stay out, and so do their sentences.
-  for (const untraced of [/83\(b\)/, /LP report/, /traction dimension/i, /scoring dimensions select/i]) {
-    assert.doesNotMatch(html, untraced, `${untraced} is not a link the code makes`);
-  }
-});
+/* The Platform page moved to the Public Site Platform canvas: `platform_walkthrough_7010.test.mjs` (D7010). */
 
 /* -------------------------------------------------------- ADMINISTRATORS -- */
 

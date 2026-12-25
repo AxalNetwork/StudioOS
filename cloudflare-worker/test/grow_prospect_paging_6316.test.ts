@@ -12,6 +12,9 @@ test('all 250 cards remain reachable once across ties, edits and independent sta
     CREATE TABLE projects(id INTEGER PRIMARY KEY);
     CREATE TABLE contacts(id INTEGER PRIMARY KEY,uid TEXT,project_id INTEGER,audience TEXT,status TEXT,updated_at TEXT,created_at TEXT,name TEXT,organization TEXT,source TEXT,utm_json TEXT);
     CREATE TABLE contact_tasks(contact_id INTEGER,due_date TEXT,done INTEGER);
+    CREATE TABLE outreach_sequences(id INTEGER PRIMARY KEY,project_id INTEGER);
+    CREATE TABLE outreach_enrolments(uid TEXT,sequence_id INTEGER,contact_id INTEGER);
+    CREATE TABLE mail_sent(id INTEGER PRIMARY KEY,person_ref TEXT,sent_at TEXT);
     CREATE TABLE contact_replies(contact_id INTEGER,direction TEXT,created_at TEXT);
     INSERT INTO projects VALUES(7),(8);`);
   db.exec(readFileSync(new URL('../sql/migrations/202611151923_6316_prospect_pages.sql',import.meta.url),'utf8'));
