@@ -57,6 +57,12 @@ export const MAX_TICKET = 2_000_000;
 const MAX_NOTE = 2_000;
 const MAX_PREFERENCES = PREFERENCE_AREAS.length;
 
+/**
+ * What an investor's profile may say they are. `axal_lp` is the LP relationship of onboarding's step 1 (D10629 part 5, owner's
+ * answer): it says they invest in Axal's fund, not what kind of investor they are, so the application still asks.
+ */
+export const INVESTOR_PROFILE_TYPES = ['angel', 'family_office', 'institutional', 'fund_gp', 'axal_lp'] as const;
+
 export function investorApplicationPrefill(profile: { investor_type: string | null; lp_target_usd: number | null; notes: string | null }) {
   const types: Record<string, InvestorType> = {
     angel: 'individual', family_office: 'family_office', institutional: 'institution', fund_gp: 'other',

@@ -135,3 +135,24 @@ for (const role of ['partner', 'advisor']) for (const [width, theme] of [[1440, 
     expect(await serious(page, '[data-testid="setup-resume"]')).toEqual([]);
   });
 }
+
+for (const [width, theme] of [[1440, 'light'], [1440, 'dark'], [390, 'light'], [390, 'dark']]) {
+  test(`investor ${width} ${theme}: step 1 asks how they work with Axal VC, and a card without a licence can still be chosen`, async ({ page, request }) => {
+    const of = (permission) => [200, { contexts: ['investor_lp', 'investor_fund'], setup: { ...SETUP, context: 'investor_lp', checks: [c('required_answers', 'needs_you', false, { missing: [] }), c('review', 'not_yet', false), permission, c('ai_budget', 'available', true, { remaining_microusd: 1500000 })] } }];
+    const user = { ...USER, role: 'investor', licences: ['investor'], founder_id: null }, blank = { flow: 'investor', step: 0, total_steps: 8, data: { _investor_onboarding_version: 2 }, revision: 1, completed_at: null };
+    await open(page, request, '/onboarding/investor', { width, theme, user, progress: [200, blank], draft: [200, blank], setup: of(c('permission', 'granted', true)) });
+    await page.route('**/api/onboarding/setup?context=investor_fund', (route) => route.fulfill({ json: of(c('permission', 'no_licence', false, { scope: 'plan' }))[1] }));
+    await page.reload();
+    const lp = page.getByTestId('investor-context-axal_lp'), fund = page.getByTestId('investor-context-fund_gp');
+    await expect(lp).toContainText('Not yet'); await expect(lp).toContainText('Read about the fund');
+    await expect(fund).toContainText('No licence available'); await expect(fund).toContainText('You can still choose this');
+    await lp.getByRole('radio').check();
+    await page.keyboard.press('ArrowDown');
+    await expect(fund.getByRole('radio')).toBeChecked();
+    await lp.click();
+    await expect(lp.getByRole('radio')).toBeChecked();
+    await shot(page, `investor-context-${width}-${theme}`);
+    await fits(page, width);
+    expect(await serious(page, '[data-testid="investor-context"]')).toEqual([]);
+  });
+}
