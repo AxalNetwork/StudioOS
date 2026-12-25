@@ -59,6 +59,17 @@ test('wrong repository, non-main refs and missing read credentials fail before n
   }
 });
 
+test('D10493: the monitoring environment is held to the same policy, at its own address, and no other name is accepted', async () => {
+  const asked = [];
+  const reader = (...pages) => async (url) => { asked.push(url); return Response.json(pages.shift()); };
+  await verifyProductionEnvironment(context, reader(environment, rules), 'production-monitoring');
+  assert.deepEqual(asked, [`${endpoint}-monitoring`, `${endpoint}-monitoring/deployment-branch-policies?per_page=100`]);
+  await assert.rejects(verifyProductionEnvironment(context, reader(environment, { ...rules, total_count: 2 }), 'production-monitoring'), /The production-monitoring environment must allow exactly/);
+  for (const name of ['', 'production-ops', 'preview', 'production/../preview']) {
+    await assert.rejects(verifyProductionEnvironment(context, () => assert.fail('unexpected request'), name), /does not cover that environment/);
+  }
+});
+
 test('each credentialed release job checks its policy before secrets, including a job-only rerun', () => {
   const workflow = readFileSync(new URL('../../.github/workflows/cloudflare-worker-deploy.yml', import.meta.url), 'utf8');
   const { jobs } = parse(workflow);
@@ -68,9 +79,11 @@ test('each credentialed release job checks its policy before secrets, including 
   for (const [name, job] of Object.entries(jobs)) {
     const firstSecret = job.steps.findIndex(step => JSON.stringify(step).includes('secrets.'));
     if (firstSecret < 0) continue;
-    assert.equal(job.environment, 'production', name);
+    // D10493: the schema comparison may use the read-only environment, and then verifies that one.
+    assert.ok(job.environment === 'production' || (name === 'schema-drift' && job.environment === 'production-monitoring'), name);
+    const verify = `node scripts/verify-production-environment.mjs${job.environment === 'production' ? '' : ` ${job.environment}`}`;
     assert.equal(job.permissions.actions, 'read', name);
-    const preflight = job.steps.slice(0, firstSecret).find(step => step.run === 'node scripts/verify-production-environment.mjs');
+    const preflight = job.steps.slice(0, firstSecret).find(step => step.run === verify);
     assert.ok(preflight, name);
     assert.equal(preflight.env.GH_TOKEN, '${{ github.token }}', name);
     assert.equal(preflight.if, undefined, name);

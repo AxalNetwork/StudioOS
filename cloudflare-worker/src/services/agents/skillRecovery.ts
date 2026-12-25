@@ -37,6 +37,10 @@ export const versionParts = (v: VersionRow): DraftParts => ({
   tags: parse(v.taxonomy_json, []), roles: parse(v.roles_json, []),
 });
 
+/** Whether today's rules still take a published version as the draft (`checkDraft`: tags, roles, tools). */
+export const checkVersion = async (env: Env, s: SkillRow, v: VersionRow) =>
+  checkDraft({ ...versionParts(v), slug: s.slug }, { taxonomy: await liveTaxonomy(env), roleKeys: ROLE_KEYS });
+
 export type RestoreOutcome =
   | { ok: true; from_version: number; current_version: number; next_version: number; definition_hash: string; discarded: boolean; freshness: ReleaseDecision }
   | { ok: false; status: number; code: string; message: string; extra?: Record<string, unknown> };
@@ -47,7 +51,7 @@ export async function restoreDraft(env: Env, s: SkillRow, admin: User, fromVersi
   const v = k != null && Number.isSafeInteger(Number(k)) ? await versionOf(env, s.id, Number(k)) : null;
   if (!v) return { ok: false, status: 400, code: 'version_unknown', message: 'Restore a version this skill published (v1, v2, …).' };
   // Today's rules: a tag, role or tool no longer accepted refuses the restore, and the draft is not touched.
-  const checked = checkDraft({ ...versionParts(v), slug: s.slug }, { taxonomy: await liveTaxonomy(env), roleKeys: ROLE_KEYS });
+  const checked = await checkVersion(env, s, v);
   if (!checked.ok) return { ok: false, status: 400, code: checked.code, message: `v${v.version} cannot be the draft as it was: ${checked.message}`, ...(checked.tool ? { extra: { tool: checked.tool } } : {}) };
   const d = checked.draft;
   const target: DraftParts = { name: d.name, purpose: d.purpose, steps: d.steps, tools: d.tools, output_kind: d.output_kind, tags: d.tags, roles: d.roles };

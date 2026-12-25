@@ -210,12 +210,16 @@ async function readRow(env: Env, key: string): Promise<{ state: string; reason: 
 export async function recordQueued(env: Env, ref: SendReference): Promise<DeliveryState | null> {
   const key = refKey(ref);
   try {
-    await env.DB.prepare(
-      `INSERT INTO email_send_refs (ref, flow, subject_kind, subject_id, attempt, state, tries)
-       VALUES (?, ?, ?, ?, ?, 'queued', 0)
-       ON CONFLICT(ref) DO NOTHING`,
-    ).bind(key, ref.flow, ref.subject.kind, String(ref.subject.id), String(ref.attempt)).run();
-    const row = await readRow(env, key);
+    // #8755: one batch, so the write and the read that answers it are one round trip and one transaction.
+    const [, read] = await env.DB.batch<{ state: string }>([
+      env.DB.prepare(
+        `INSERT INTO email_send_refs (ref, flow, subject_kind, subject_id, attempt, state, tries)
+         VALUES (?, ?, ?, ?, ?, 'queued', 0)
+         ON CONFLICT(ref) DO NOTHING`,
+      ).bind(key, ref.flow, ref.subject.kind, String(ref.subject.id), String(ref.attempt)),
+      env.DB.prepare('SELECT state FROM email_send_refs WHERE ref = ?').bind(key),
+    ]);
+    const row = read?.results?.[0];
     return row ? answered(row.state) : null;
   } catch (e: any) {
     console.error('[email/contract] ledger unavailable at enqueue', e?.name || 'Error');
