@@ -90,6 +90,16 @@ export async function canManage(env: Env, s: Scope, user: User, opts: { agentRos
 }
 
 /**
+ * D10503 (#10503): the one rule for whether `user` may stand behind an agent of scope `s`, at every step of a run:
+ * choosing a sponsor (`sponsor.ts`), admission (`agentRun.ts`), the engine's preflight (`agents/loop.ts`) and compute
+ * authorization (`computeBridge.ts`). It is the manage right, never the read right, and never a support session's.
+ * Pass the active `users` row; null is a refusal.
+ */
+export async function maySponsor(env: Env, s: Scope, user: User | null): Promise<boolean> {
+  return !!user && !user.support_session && canManage(env, s, user);
+}
+
+/**
  * D1614 W8 (#3994): true when the user holds a seat on this scope's Team — a
  * project's accepted `project_members` or its founder-owner, a company's
  * `user_company_links`. Not the read gate: an admin reads from HQ without a seat.

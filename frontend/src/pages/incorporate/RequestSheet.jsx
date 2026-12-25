@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { BTN_PRIMARY, BTN_SECONDARY, BTN_TEXT, FIELD } from '../team/teamUi.jsx';
-import { askerName, daysLeft, day, longDay } from './caseTrackerModel.js';
+import { askerName, daysLeft, day, longDay, sheetTabStop } from './caseTrackerModel.js';
 
 /**
  * D6709 (#6709, INC20A, INC20C, INC24E) — a request asked of the founder, as
@@ -32,7 +32,7 @@ export function Pill({ tone = 'nr', glyph = '○', children, testId }) {
 /**
  * The sheet: focus moves to its title, Esc closes it and focus returns to
  * the trigger. A side sheet from the right on a desktop; a bottom sheet with
- * a grab handle on a phone, where Tab stays inside it.
+ * a grab handle on a phone. Tab and Shift+Tab stay inside it on both.
  */
 export function TrackerSheet({ phone = false, eyebrow, title, meta, onClose, footer, children, testId, width = 560 }) {
   const titleRef = useRef(null);
@@ -42,17 +42,15 @@ export function TrackerSheet({ phone = false, eyebrow, title, meta, onClose, foo
     titleRef.current?.focus?.();
     const onKey = (e) => {
       if (e.key === 'Escape') { e.preventDefault?.(); onClose(); return; }
-      if (phone && e.key === 'Tab' && boxRef.current) {
+      if (e.key === 'Tab' && boxRef.current) {
         const items = [...boxRef.current.querySelectorAll('button, textarea, select, input, a[href]')].filter((n) => !n.disabled);
-        if (!items.length) return;
-        const first = items[0]; const last = items[items.length - 1];
-        if (e.shiftKey && globalThis.document.activeElement === first) { e.preventDefault(); last.focus(); }
-        else if (!e.shiftKey && globalThis.document.activeElement === last) { e.preventDefault(); first.focus(); }
+        const stop = sheetTabStop(items, globalThis.document.activeElement, e.shiftKey);
+        if (stop) { e.preventDefault(); stop.focus(); }
       }
     };
     globalThis.document?.addEventListener?.('keydown', onKey);
     return () => { globalThis.document?.removeEventListener?.('keydown', onKey); trigger?.focus?.(); };
-  }, [onClose, phone]);
+  }, [onClose]);
   const frame = phone
     ? 'fixed inset-x-0 bottom-0 max-h-[85vh] rounded-t-2xl'
     : 'fixed inset-y-0 right-0 w-full rounded-l-2xl';

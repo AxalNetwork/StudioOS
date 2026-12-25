@@ -183,8 +183,13 @@ export interface SyncResult {
   repositories?: string[];
   /** D8774: the venture this sync read, for a provider that feeds one (GitHub); kept on its log row. */
   project_id?: number;
+  /** D9927: what this connection has in that venture's Build now that the sync has ended; kept on its log row. */
+  in_build?: InBuild | null;
   external_id?: string | null;
 }
+
+/** D9927: items a connection landed in one venture whose rows are still there, and the logins read for it. */
+export interface InBuild { issues: number; pull_requests: number; releases: number; contributors: number }
 
 export interface PushResult {
   summary: string;

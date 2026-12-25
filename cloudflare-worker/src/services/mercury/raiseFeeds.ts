@@ -47,6 +47,7 @@ import { INTERNAL_KINDS, POSTED_STATUSES, VOID_STATUSES } from './parse';
 import type { CashflowMonth, MercuryReads } from './reads';
 import { putRecordOrThrow } from '../recordStore';
 import { eraseRecordObjects } from '../recordErasure';
+import { commitmentColumns, commitmentMajor, type CommitmentColumns } from '../prospectCommitment';
 
 // ───────────────────────────────────────────────────────────── the reads
 
@@ -358,9 +359,10 @@ export async function syncRaise(env: Env, integrationId: number, projectId: numb
       `SELECT source_ref AS id FROM revenue_entries WHERE source = 'mercury' AND source_ref IN (SELECT value FROM json_each(?))
        UNION SELECT mercury_transaction_id AS id FROM mercury_personal_matches WHERE state = 'confirmed' AND mercury_transaction_id IN (SELECT value FROM json_each(?))`,
     ).bind(JSON.stringify(ids), JSON.stringify(ids)).all<{ id: string }>()).results || []).map((r) => r.id)) : new Set<string>();
-    const prospects = (await env.DB.prepare(
-      'SELECT id, name, firm, amount, stage FROM raise_prospects WHERE project_id = ?',
-    ).bind(projectId).all<ProspectRow>()).results || [];
+    // D6076: a credit is compared with what the investor committed, or their check where no commitment was saved.
+    const prospects = ((await env.DB.prepare(
+      `SELECT id, name, firm, ${commitmentColumns()}, stage FROM raise_prospects WHERE project_id = ?`,
+    ).bind(projectId).all<ProspectRow & CommitmentColumns>()).results || []).map((p) => ({ ...p, amount: commitmentMajor(p, 'USD') }));
     const stmts = credits.filter((l) => !taken.has(l.id)).map((l) => {
       const p = matchProspect(l.counterparty, l.amount_cents, prospects);
       return proposeStmt(env, integrationId, projectId, 'investor_credit', l.id, {
@@ -757,8 +759,14 @@ async function acceptCredit(env: Env, a: { integrationId: number; projectId: num
     created = true;
   } else {
     // The prospect commits at this amount, then the match is recorded (the D752 trigger withdraws a match on a change, so it goes first).
-    await env.DB.prepare(`UPDATE raise_prospects SET stage = 'committed', amount = ?, updated_at = datetime('now') WHERE id = ? AND project_id = ?`)
-      .bind(cents / 100, prospectId, a.projectId).run();
+    // D6076: where a commitment was saved it takes the credit's figure and the check is left alone; elsewhere the row is written as before.
+    await env.DB.prepare(`UPDATE raise_prospects SET stage = 'committed',
+          amount = CASE WHEN commitment_revision > 0 THEN amount ELSE ? END,
+          commitment_minor = CASE WHEN commitment_revision > 0 THEN ? END,
+          commitment_currency = CASE WHEN commitment_revision > 0 THEN 'USD' END,
+          commitment_revision = CASE WHEN commitment_revision > 0 THEN commitment_revision + 1 ELSE 0 END,
+          updated_at = datetime('now') WHERE id = ? AND project_id = ?`)
+      .bind(cents / 100, cents, prospectId, a.projectId).run();
   }
   const uid = crypto.randomUUID();
   await env.DB.batch([

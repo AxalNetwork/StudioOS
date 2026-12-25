@@ -47,6 +47,13 @@ jobs:
     # D10041: ADMISSION_WAIT_MS (240 minutes) in scripts/verify-production-candidate.mjs, plus a nominal 15
     # minutes for setup, the shadow provenance step (up to 5) and a polling round in flight at the deadline.
     timeout-minutes: 255
+    # D7887 part 2 (#7887): one candidate waits on a runner. The first keeps waiting (never cancelled, so a
+    # stream of merges cannot starve the release), the newest one queues behind it without a runner, and GitHub
+    # cancels the one it replaces, whose commits ship with the newer candidate. A dispatch has its own group:
+    # it neither waits behind a push nor replaces one.
+    concurrency:
+      group: ${{ github.event_name == 'push' && 'studioos-release-admission' || format('studioos-release-admission-{0}', github.run_id) }}
+      cancel-in-progress: false
     outputs:
       decision: ${{ steps.candidate.outputs.decision }}
     permissions:

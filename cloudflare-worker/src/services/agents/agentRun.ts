@@ -102,7 +102,7 @@ import { proposeRail, railByRunKey, type RailProposal } from '../railProposals';
 import { moduleOf, optionsIn, type ModuleDef, type Rules } from './catalogue';
 import { agentDisclaimerText, disclaimerKeyForRole } from './disclaimers';
 import { personaOf } from './personas';
-import { canManage, effectiveBook, logEvent, monthSpend, scopeOfAgent, type AgentRow, type Scope, type Spend } from './teams';
+import { effectiveBook, logEvent, maySponsor, monthSpend, scopeOfAgent, type AgentRow, type Scope, type Spend } from './teams';
 import { cleanReads, grantsOf, readTools, type ToolDeps } from './agentTools';
 import { skillForRun, tagUsage } from './skillEval';
 import { skillEngineOf, skillTextForRun, type RunSkillDeps, type RunSkillText } from './skillRuntime';
@@ -293,7 +293,7 @@ async function check(env: Env, input: AgentRunInput): Promise<Checked> {
   const s = await scopeOfAgent(env, a);
   if (!s) return no(404, 'not_found', 'There is no such agent.');
   const sponsor = await sponsorOf(env, a);
-  if (!sponsor || !(await canManage(env, s, sponsor))) {
+  if (!sponsor || !(await maySponsor(env, s, sponsor))) {
     await pause(env, a, 'sponsor_left');
     return no(403, 'sponsor_lost_access', 'The person who added this agent can no longer manage this team, so it is paused. An editor can choose a new sponsor.');
   }
