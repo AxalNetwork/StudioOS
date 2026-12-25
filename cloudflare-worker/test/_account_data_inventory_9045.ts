@@ -892,6 +892,7 @@ const D1_TABLES: ReadonlyArray<readonly [string, string, Group]> = [
   ['spinout_week_reached', 'user_id', 'personal'],
   ['stage_norms', 'entered_by', 'workspace'],
   ['stage_transition_log', 'user_id admin_user_id', 'audit'],
+  ['stripe_customer_branches', 'proposed_by_user_id decided_by_user_id', 'records'],
   ['stripe_mode_cutovers', 'actor_user_id', 'records'],
   ['studio_layouts', 'user_id', 'personal'],
   ['subsidiary_statement_actions', 'actor_user_id', 'personal'],
