@@ -8,11 +8,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import React, { act } from 'react';
-import { mountContracts } from './_contracts_dom.mjs';
+import { createRoot } from 'react-dom/client';
+import { MemoryRouter } from 'react-router-dom';
+import { installDocument, mountContracts } from './_contracts_dom.mjs';
 import { atCaseCounts, buyerPreview, evaluate } from '../../cloudflare-worker/src/services/serviceQualification.ts';
 import QualifySection from '../src/pages/partner/offers/QualifySection.jsx';
 import ComparisonView from '../src/pages/partner/offers/ComparisonView.jsx';
 import ComparisonForm from '../src/pages/partner/offers/ComparisonForm.jsx';
+import { LinkSaleForm } from '../src/pages/partner/offers/SaleForms.jsx';
 import CommercialRecord from '../src/pages/partner/delivery/CommercialRecord.jsx';
 import { blankDraft, bodyFrom, draftFrom, faultText, formulaText, refusalText, requestIds, verdictOf, withCurrency } from '../src/pages/partner/offers/qualifyModel.js';
 
@@ -119,6 +122,7 @@ test('a retry of one decision keeps its request id, and a changed one gets anoth
 
 test('only a listed refusal’s own sentence is shown', () => {
   assert.equal(refusalText(refused(409, 'comparison_changed', 'It changed.')), 'It changed.');
+  for (const code of ['pilot_cancelled', 'more_than_pilot']) assert.equal(refusalText(refused(409, code, 'Why not.')), 'Why not.', code);
   assert.equal(refusalText(refused(500, 'internal', 'SQLITE stack')), null);
 });
 
@@ -194,6 +198,26 @@ test('the case stepper asks the Worker for a count it has no answer for, and nev
   assert.match(m.part('qualify-cases'), /Enter a whole number of 1 or more/);
 });
 
+const small = (setup = 0) => [inputs({ full: scope({ baseline_hours: hrs(6) }), narrow: { ...scope({ setup_hours: hrs(setup), one_time_cash: usd(0) }), label: 'Numbers only' } }), { full: lines(), narrow: lines([10000, 0, 0, 0, 0]) }];
+
+test('for a narrow scope the case counts show the smaller scope by name, with its own ceiling', async (t) => {
+  const m = await open(t, { get: async () => view({}, ...small()) });
+  await m.fill('Cases (N)', '4');
+  assert.match(m.part('qualify-cases'), /At 4 cases: buyer ceiling \$780 per case, 7 h released. Narrow scope, Numbers only · \$100–\$780\./);
+  assert.match(m.part('qualify-cases'), /47 h\$780◐ Narrow scope · Numbers only/);
+  assert.doesNotMatch(m.part('qualify-cases'), /−\$/, 'the full scope\'s loss is not shown beside this verdict');
+});
+
+test('a case count with no recommendation says so, with a dash for each figure', async (t) => {
+  // The full scope works at 12 cases and not at 4, where the unfinished smaller scope would be needed.
+  const [{ narrow }, costs] = small(null);
+  const m = await open(t, { get: async () => view({}, inputs({ narrow }), costs) });
+  await m.fill('Cases (N)', '4');
+  assert.match(m.part('qualify-cases'), /At 4 cases: no recommendation. Finish the smaller scope’s inputs\./);
+  assert.match(m.part('qualify-cases'), /4—Not worked out—Not worked out⊘ No recommendation/);
+  assert.match(m.part('qualify-cases'), /12 · saved5 h\$500✓ Overlap/);
+});
+
 test('a request for approval needs a price inside the room and a colleague, and goes out once', async (t) => {
   const sent = [];
   const m = await open(t, { get: async () => view(), decide: async (_u, b) => { sent.push(b); if (sent.length === 1) throw refused(500, 'internal', 'x'); return view({ state: 'requested', price_cents: 48000, approver: '[Approver]' }); } }, { step: 'decide' });
@@ -244,6 +268,65 @@ test('no approval is offered without a room, on an earlier version, or in a firm
   assert.match(alone.part('qualify-decision'), /no other active member/);
 });
 
+test('a blocked choice keeps its place in the tab order, reads its reason and cannot be chosen', async (t) => {
+  const m = await open(t, { get: async () => view({}, inputs(), { full: lines([90000, 0, 0, 0, 0]), narrow: null }) }, { step: 'decide' });
+  const radio = (value) => m.props(m.nodes().find((n) => n.tagName === 'INPUT' && m.props(n)?.value === value));
+  const ask = radio('request');
+  assert.deepEqual([ask['aria-disabled'], ask.disabled, ask.checked], [true, undefined, false]);
+  assert.match(textOf(m.nodes().find((n) => m.props(n)?.id === ask['aria-describedby'])), /^Not available: this version has no price/);
+  await act(async () => { ask.onChange({}); });
+  assert.deepEqual([radio('request').checked, radio('decline').checked, radio('decline')['aria-disabled']], [false, true, undefined]);
+});
+
+test('focus goes to the new panel when the pressed control is gone, and nowhere on the first read', async (t) => {
+  if (close) await close();
+  const restore = installDocument('', { focus: true });
+  const container = document.createElement('div'); document.body.appendChild(container);
+  document.activeElement = document.body;
+  const root = createRoot(container);
+  t.after(async () => { await act(async () => root.unmount()); restore(); });
+  const nodes = () => { const walk = (n) => [n, ...(n.childNodes || []).flatMap(walk)]; return walk(container); };
+  const propsOf = (n) => Object.entries(n).find(([k]) => k.startsWith('__reactProps$'))?.[1];
+  const button = (label) => nodes().find((n) => n.tagName === 'BUTTON' && textOf(n) === label);
+  const settle = () => act(async () => { await new Promise((r) => setTimeout(r, 0)); });
+  const waiting = { state: 'requested', price_cents: 48000, approver: '[Approver]' };
+  const api = { get: async () => view(waiting), approvers: async () => ({ approvers: [] }), decide: async () => view() };
+  const draw = (step) => act(async () => { root.render(h(MemoryRouter, null, h(ComparisonView, { api, uid: 'c1', version: null, step, go() {} }))); });
+  const focused = () => (document.activeElement === document.body ? 'body' : textOf(document.activeElement));
+  await draw(null); await settle();
+  assert.equal(focused(), 'body', 'opening the page moves nothing');
+  button('Decide on this version').focus();
+  await draw('decide');
+  assert.equal(focused(), 'Decision on v2');
+  button('Withdraw request').focus();
+  await act(async () => { propsOf(button('Withdraw request')).onClick({}); }); await settle();
+  assert.equal(focused(), 'Decision on v2', 'the panel was drawn again');
+  assert.equal(document.activeElement.isConnected, true);
+  button('Buyer preview').focus();
+  await draw(null);
+  assert.equal(focused(), 'Buyer preview', 'a control that is still there keeps the focus');
+  await draw('decide');
+  button('Request approval').focus();
+  await draw(null);
+  assert.equal(focused(), '[Board-pack review] for [Client A]');
+});
+
+/** The commercial part of a version's own page. */
+const sold = (over = {}, pilot = {}) => ({ state: 'approved', price_cents: 48000, commercial: { version: 2, signed_pilot: { state: 'signed', at: '2026-11-06 09:00:00', ...pilot }, replaced_pilots: [], ...over } });
+const has = (m, label) => m.nodes().some((n) => n.tagName === 'BUTTON' && textOf(n) === label);
+
+test('a cancelled pilot says so in the version record, and a new one can be recorded', async (t) => {
+  const live = await open(t, { get: async () => view(sold()) }, { step: 'decide' });
+  assert.match(live.part('qualify-record'), /Signed pilot Nov 6, 2026(?! Cancelled)/);
+  assert.equal(has(live, 'Record the signed pilot'), false);
+  const gone = await open(t, { get: async () => view(sold({}, { state: 'cancelled' })) }, { step: 'decide' });
+  assert.match(gone.part('qualify-record'), /Signed pilot Nov 6, 2026 Cancelled/);
+  assert.equal(has(gone, 'Record the signed pilot'), true);
+  const replaced = await open(t, { get: async () => view(sold({ replaced_pilots: [{ version: 2, at: '2026-11-06 09:00:00' }, { version: 1, at: '2026-10-30 09:00:00' }] }, { at: '2026-12-01 09:00:00' })) }, { step: 'decide' });
+  assert.match(replaced.part('qualify-record'), /Signed pilot Nov 6, 2026 CancelledSigned pilot Dec 1, 2026(?! Cancelled)/);
+  assert.doesNotMatch(replaced.part('qualify-record'), /Oct 30/, 'a pilot of another version is not this one\'s');
+});
+
 test('the buyer preview draws the preview read alone: no cost, margin, verdict or ceiling', async (t) => {
   const v = view();
   const m = await open(t, { get: async () => v, preview: async () => preview(v) }, { step: 'preview' });
@@ -286,19 +369,62 @@ test('the full form does not send while a field cannot be read', async (t) => {
   assert.equal(sent[0].inputs.case_count.cases, null);
 });
 
+test('a retried create is the same request, and a changed one is another', async (t) => {
+  const sent = [];
+  const m = await mount(t, h(ComparisonForm, { api: { create: async (b) => { sent.push(b); throw refused(503, 'internal', 'x'); } }, onSaved() {}, onCancel() {} }));
+  await m.fill('Service', 'S'); await m.fill('Buyer', 'B');
+  await m.submit(); await m.submit();
+  await m.fill('Buyer', 'C');
+  await m.submit();
+  assert.match(sent[0].request_id, /^[A-Za-z0-9_-]{8,64}$/);
+  assert.deepEqual([sent[1].request_id === sent[0].request_id, sent[2].request_id === sent[0].request_id], [true, false]);
+});
+
+test('a saved comparison moved to another currency warns that the numbers did not change', async (t) => {
+  const m = await mount(t, h(ComparisonForm, { view: view(), api: {}, onSaved() {}, onCancel() {} }));
+  assert.doesNotMatch(m.text(), /now read as/);
+  await m.fill('Currency of this comparison', 'EUR');
+  assert.match(m.text(), /amounts saved in USD now read as EUR, with the same numbers, sources and dates. Check each one/);
+  const fresh = await mount(t, h(ComparisonForm, { api: {}, onSaved() {}, onCancel() {} }));
+  await fresh.fill('Currency of this comparison', 'EUR');
+  assert.doesNotMatch(fresh.text(), /now read as/, 'a new form has saved nothing yet');
+});
+
 /* ------------------------------------------------------------------ the commercial record */
 
 const none = { state: 'not_recorded' };
 const record = (over = {}) => ({ uid: 'c1', service_name: '[Board-pack review]', buyer_name: '[Client A]', engagement_id: 9, version: 2, currency: 'USD',
-  signed_pilot: { state: 'signed', at: '2026-11-06 09:00:00', cases: 12, price_per_case_cents: 48000, total_cents: 576000 }, delivered_work: none, collected_cash: none, repeat_purchase: none, recurring_from: null,
+  signed_pilot: { state: 'signed', at: '2026-11-06 09:00:00', client: '[Client A]', total_cents: 576000, currency: 'USD', cases: 12, approved_per_case_cents: 48000, approved_total_cents: 576000, differs_from_approved: false },
+  replaced_pilots: [], delivered_work: none, collected_cash: none, repeat_purchase: none, recurring_from: null,
   second_purchase: { criterion: 'At least 4 h released per case.', target: { hours: 4, cases: 10 }, measured: null, met: null, cases_to_go: 10 }, buyer_acceptance: none, ...over });
 const records = (t, r) => mount(t, h(CommercialRecord, { api: { commercial: async () => ({ records: r ? [r] : [], truncated: false }) } }));
 
 test('a signed pilot is not delivered work, cash, a repeat purchase or recurring revenue', async (t) => {
   const m = await records(t, record());
-  assert.match(m.part('commercial-signed'), /\$5,760Signed12 cases × \$480/);
+  assert.match(m.part('commercial-signed'), /\$5,760SignedSigned Nov 6, 2026 · \[Client A\]Approved: 12 cases × \$480 = \$5,760. The signed amount is the same/);
   for (const id of ['commercial-delivered', 'commercial-cash', 'commercial-repeat']) { assert.match(m.part(id), /Not recorded/, id); assert.doesNotMatch(m.part(id), /\$|\b0\b/, id); }
   assert.match(m.text(), /A pilot is not recurring revenue/);
+});
+
+test('the signed amount is the engagement\'s, with the approved price beside it and any difference said', async (t) => {
+  const signed = (over) => record({ signed_pilot: { ...record().signed_pilot, ...over } });
+  const m = await records(t, signed({ total_cents: 300000, differs_from_approved: true }));
+  assert.match(m.part('commercial-signed'), /Signed pilot\$3,000Signed.*Approved: 12 cases × \$480 = \$5,760. The signed amount is different/);
+  const eur = await records(t, { ...signed({ total_cents: 300000, differs_from_approved: null }), currency: 'EUR' });
+  assert.match(eur.part('commercial-signed'), /Signed pilot\$3,000Signed.*Approved: 12 cases × €480 = €5,760. In another currency, so not compared/);
+});
+
+test('a voided invoice is not "no invoice", and a cancelled pilot is not waiting for a second purchase', async (t) => {
+  const m = await records(t, record({ collected_cash: { state: 'void' }, signed_pilot: { ...record().signed_pilot, state: 'cancelled' } }));
+  assert.match(m.part('commercial-cash'), /Not recorded.*The invoice was voided/);
+  assert.doesNotMatch(m.part('commercial-cash'), /No invoice|\$/);
+  assert.match(m.part('commercial-repeat'), /The pilot was cancelled, so no purchase repeats it/);
+  assert.match((await records(t, record())).part('commercial-cash'), /No invoice on this engagement/);
+});
+
+test('a repeat purchase says which version it is recorded against', async (t) => {
+  const m = await mount(t, h(LinkSaleForm, { api: {}, uid: 'c1', version: 3, kind: 'repeat', readBoard: async () => ({ items: [{ engagement_id: 4, client: '[Client A]' }] }), onDone() {}, onCancel() {} }));
+  assert.match(m.text(), /It is recorded against v3 of the comparison/);
 });
 
 test('each record moves alone: work under way, an unpaid invoice, then a repeat purchase', async (t) => {

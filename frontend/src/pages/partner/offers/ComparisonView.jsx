@@ -86,7 +86,7 @@ function CasesCard({ api, view, phone }) {
   }, [api, cases, row, view.uid, view.version, again]);
   const step = (by) => setTyped(String(Math.max(1, (cases ?? saved) + by)));
   const cur = view.currency;
-  const word = (r) => verdictOf({ verdict: r.verdict, room: r.room }, cur);
+  const word = (r) => verdictOf(r, cur);
   const round = `${offerGhostButtonClass} min-h-[44px] min-w-[44px]`;
   return (
     <QCard title="Comparable case count" data-testid="qualify-cases">
@@ -101,16 +101,17 @@ function CasesCard({ api, view, phone }) {
       </div>
       <p id="qualify-cases-note" role="status" className="text-[13px]">
         {cases === null ? 'Enter a whole number of 1 or more.'
+          : row && row.ceiling_cents == null ? <>At {cases} cases: <b>no recommendation</b>. Finish the smaller scope’s inputs.</>
           : row ? <>At {cases} cases: <b>buyer ceiling {money(row.ceiling_cents, cur)}</b> per case, {hours(row.hours_released_per_case)} released. {word(row).word}{word(row).detail ? `, ${word(row).detail}` : ''}.</>
             : failed ? null : 'Working it out.'}
       </p>
       {failed && <Unreadable what={`The figure at ${cases} cases`} claim="The saved comparison is unchanged." onRetry={() => setAgain((n) => n + 1)} />}
-      {phone ? <Lines rows={rows.map((r) => [`N = ${r.cases}${r.cases === saved ? ' · saved' : ''}`, money(r.ceiling_cents, cur), `${hours(r.hours_released_per_case)} released · ${word(r).word}`, r.cases === saved])} /> : (
+      {phone ? <Lines rows={rows.map((r) => [`N = ${r.cases}${r.cases === saved ? ' · saved' : ''}`, money(r.ceiling_cents, cur) ?? <Dash />, r.ceiling_cents == null ? word(r).word : `${hours(r.hours_released_per_case)} released · ${word(r).word}${r.scope_label ? ` · ${r.scope_label}` : ''}`, r.cases === saved])} /> : (
         <table className="w-full border-collapse text-[13px] tabular-nums">
           <thead><tr>{['N', 'Hours released / case', 'Buyer ceiling / case', 'Verdict'].map((t) => <th key={t} scope="col" className={TH}>{t}</th>)}</tr></thead>
           <tbody>{rows.map((r) => (
             <tr key={r.cases} className={r.cases === cases ? 'bg-gray-50 font-semibold dark:bg-gray-800/60' : ''}>
-              <th scope="row" className={`${TD} text-left`}>{r.cases}{r.cases === saved ? ' · saved' : ''}</th><td className={TD}>{hours(r.hours_released_per_case)}</td><td className={TD}>{money(r.ceiling_cents, cur)}</td>
+              <th scope="row" className={`${TD} text-left`}>{r.cases}{r.cases === saved ? ' · saved' : ''}</th><td className={TD}>{hours(r.hours_released_per_case) ?? <Dash />}</td><td className={TD}>{money(r.ceiling_cents, cur) ?? <Dash />}</td>
               <td className={TD}><span aria-hidden="true">{word(r).mark} </span>{word(r).word}{word(r).detail ? ` · ${word(r).detail}` : ''}</td>
             </tr>
           ))}</tbody>
@@ -157,6 +158,7 @@ export default function ComparisonView({ api, uid, version, step, go }) {
   const [saved, setSaved] = useState('');
   const phone = usePhoneWidth();
   const asked = useRef(0);
+  const pageHeading = useRef(null), decisionHeading = useRef(null), read = useRef(false);
   const load = useCallback(() => {
     const mine = ++asked.current;
     setState((s) => ({ ...s, error: null, gone: false }));
@@ -164,6 +166,14 @@ export default function ComparisonView({ api, uid, version, step, go }) {
       (e) => { if (mine === asked.current) setState({ view: null, gone: e?.status === 404, error: zoneReadError(e) }); });
   }, [api, uid, version]);
   useEffect(() => { load(); }, [load]);
+  // A press can remove the control that was pressed. Focus then goes to the heading of what took its place, never to the
+  // top of the document. The first read moves nothing.
+  useEffect(() => {
+    if (!state.view) return;
+    const at = document.activeElement;
+    if (read.current && (!at || at === document.body || at.isConnected === false)) (decisionHeading.current || pageHeading.current)?.focus?.();
+    read.current = true;
+  }, [state.view, step, form]);
 
   const crumb = <Link to="/offers/testing" className="inline-flex min-h-[44px] items-center text-[13px] font-semibold text-amber-800 underline dark:text-amber-300">‹ All comparisons</Link>;
   if (state.gone) return <div>{crumb}<p role="alert" className="text-[14px]">This comparison is not in your firm’s records, or that version does not exist.</p></div>;
@@ -183,7 +193,7 @@ export default function ComparisonView({ api, uid, version, step, go }) {
     <div className="space-y-4" data-testid="qualify-comparison">
       <div>
         {crumb}
-        <h2 className="text-[20px] font-extrabold text-axal-ink dark:text-gray-100">{v.service_name} for {v.buyer_name}</h2>
+        <h2 ref={pageHeading} tabIndex={-1} className="text-[20px] font-extrabold outline-none text-axal-ink dark:text-gray-100">{v.service_name} for {v.buyer_name}</h2>
         <p className={MUTED}>Comparison v{v.version} · saved {day(v.saved_at)}{v.saved_by ? ` by ${v.saved_by}` : ''} · {cur} · {stateText(v.state)}</p>
       </div>
       <div className="flex flex-wrap items-end gap-3">
@@ -205,7 +215,7 @@ export default function ComparisonView({ api, uid, version, step, go }) {
       {!latest && <Notice>You are reading v{v.version}. The current version is v{v.latest_version}.</Notice>}
 
       {step === 'preview' && <BuyerPreview api={api} uid={uid} version={v.version} onBack={() => go({ step: null })} />}
-      {step === 'decide' && <ComparisonDecision key={`${v.version}-${v.state}`} api={api} view={v} onChanged={show} onRevise={revise} onReload={() => { setState({ view: null, error: null, gone: false }); if (version) go({ version: null }); else load(); }} />}
+      {step === 'decide' && <ComparisonDecision key={`${v.version}-${v.state}`} headingRef={decisionHeading} api={api} view={v} onChanged={show} onRevise={revise} onReload={() => { setState({ view: null, error: null, gone: false }); if (version) go({ version: null }); else load(); }} />}
       {step !== 'preview' && step !== 'decide' && (
         <>
           {blocked && (

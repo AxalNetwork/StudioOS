@@ -30,16 +30,17 @@ function Record({ r, onOpen }) {
     <QCard title={`${r.service_name} for ${r.buyer_name}`} data-testid="commercial-record"
       aside={<Link className="inline-flex min-h-[44px] items-center text-[13px] font-semibold text-amber-800 underline dark:text-amber-300" to={`/offers/testing?comparison=${encodeURIComponent(r.uid)}&version=${r.version}`}>Comparison v{r.version}</Link>}>
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        <Tile testId="commercial-signed" label="Signed pilot" value={s.total_cents == null ? null : m(s.total_cents)} note={`${s.cases} cases × ${m(s.price_per_case_cents)} · signed ${day(s.at)}`}
+        <Tile testId="commercial-signed" label="Signed pilot" value={m(s.total_cents, s.currency)} note={<>Signed {day(s.at)}{s.client ? ` · ${s.client}` : ''}
+            {s.approved_total_cents != null && <span className="block">Approved: {s.cases} cases × {m(s.approved_per_case_cents)} = {m(s.approved_total_cents)}. {s.differs_from_approved === null ? 'In another currency, so not compared.' : s.differs_from_approved ? 'The signed amount is different.' : 'The signed amount is the same.'}</span>}</>}
           chip={s.state === 'cancelled' ? <Pill tone="neutral">Cancelled</Pill> : <Pill tone="ok">Signed</Pill>} />
         <Tile testId="commercial-delivered" label="Delivered work" value={d.cases_delivered == null ? null : `${d.cases_delivered} of ${d.cases} cases`}
           chip={d.state === 'not_recorded' ? <Unrecorded /> : <Pill tone={d.state === 'delivered' ? 'ok' : 'info'}>{d.state === 'delivered' ? 'Delivered' : 'In progress'}</Pill>}
           note={d.as_of ? `As of ${day(d.as_of)} · ${d.source}` : d.at ? `Delivered ${day(d.at)} · case count not recorded` : null} />
         <Tile testId="commercial-cash" label="Collected cash" value={m(c.cents, c.currency)}
-          chip={c.state === 'not_recorded' ? <Unrecorded /> : c.state === 'collected' ? <Pill tone="ok">Paid</Pill> : <Pill tone="warn">{m(c.outstanding_cents, c.currency)} outstanding</Pill>}
-          note={c.state === 'collected' ? `Invoice paid ${day(c.at)}` : c.state === 'outstanding' ? 'Invoiced, not yet paid' : 'No invoice on this engagement.'} />
+          chip={c.state === 'not_recorded' || c.state === 'void' ? <Unrecorded /> : c.state === 'collected' ? <Pill tone="ok">Paid</Pill> : <Pill tone="warn">{m(c.outstanding_cents, c.currency)} outstanding</Pill>}
+          note={c.state === 'collected' ? `Invoice paid ${day(c.at)}` : c.state === 'outstanding' ? 'Invoiced, not yet paid' : c.state === 'void' ? 'The invoice was voided.' : 'No invoice on this engagement.'} />
         <Tile testId="commercial-repeat" label="Repeat purchase" value={again.state === 'recorded' ? again.count : null}
-          chip={again.state === 'recorded' ? <Pill tone="ok">Recorded</Pill> : <Unrecorded />} note={again.state === 'recorded' ? `First ${day(again.first_at)}` : 'No second purchase yet'} />
+          chip={again.state === 'recorded' ? <Pill tone="ok">Recorded</Pill> : <Unrecorded />} note={again.state === 'recorded' ? `First ${day(again.first_at)}` : s.state === 'cancelled' ? 'The pilot was cancelled, so no purchase repeats it.' : 'No second purchase yet'} />
       </div>
       <p className="text-[13px]">{r.recurring_from ? `Counts as recurring from ${day(r.recurring_from)}, the first repeat purchase. The pilot itself does not.` : 'A pilot is not recurring revenue. This counts as recurring only once a repeat purchase is recorded, and only from that purchase on.'}</p>
       {next && (

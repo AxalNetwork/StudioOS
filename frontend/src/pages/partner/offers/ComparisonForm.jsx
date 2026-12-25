@@ -7,7 +7,7 @@ import React, { useMemo, useState } from 'react';
 import { CURRENCY_CODES } from '../../../lib/money.js';
 import { OfferField, offerButtonClass, offerGhostButtonClass, offerInputClass } from '../kit';
 import { writeFailureText } from './useGuardedWrite';
-import { blankDraft, blankNarrow, blankStep, bodyFrom, CASH_INPUTS, COST_LINES, draftFrom, HOUR_INPUTS, refusalText, withCurrency } from './qualifyModel';
+import { blankDraft, blankNarrow, blankStep, bodyFrom, CASH_INPUTS, COST_LINES, draftFrom, HOUR_INPUTS, refusalText, requestIds, withCurrency } from './qualifyModel';
 import { MUTED } from './qualifyParts';
 
 const GROUP = 'min-w-0 space-y-3 rounded-lg border border-axal-hairline p-3 dark:border-gray-700';
@@ -25,6 +25,7 @@ export default function ComparisonForm({ view = null, only = null, api, onSaved,
   const [tried, setTried] = useState(false);
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(null);
+  const [idFor] = useState(() => requestIds());
   const { body, errors } = useMemo(() => bodyFrom(draft), [draft]);
   const shown = tried ? errors : {};
   const next = view ? view.latest_version + 1 : 1;
@@ -39,7 +40,7 @@ export default function ComparisonForm({ view = null, only = null, api, onSaved,
     setFailed(null);
     try {
       const { service_name, buyer_name, ...version } = body;
-      onSaved(view ? await api.saveVersion(view.uid, { ...version, expected_version: view.latest_version }) : await api.create(body));
+      onSaved(view ? await api.saveVersion(view.uid, { ...version, expected_version: view.latest_version }) : await api.create({ ...body, request_id: idFor(body) }));
     } catch (err) {
       setFailed(refusalText(err) || writeFailureText(err));
       setBusy(false);
@@ -124,7 +125,7 @@ export default function ComparisonForm({ view = null, only = null, api, onSaved,
               <OfferField label="Buyer" error={shown.buyer_name}>{input(['buyer_name'], { maxLength: 200 })}</OfferField>
             </div>
           )}
-          <OfferField label="Currency of this comparison" hint="Every amount must be in it. StudioOS doesn’t convert currencies.">
+          <OfferField label="Currency of this comparison" hint={`Every amount must be in it. StudioOS doesn’t convert currencies.${view && draft.currency !== view.currency ? ` The amounts saved in ${view.currency} now read as ${draft.currency}, with the same numbers, sources and dates. Check each one before you save.` : ''}`}>
             <Currency value={draft.currency} onChange={(e) => { const v = e.target.value; setDraft((d) => withCurrency(d, v)); }} />
           </OfferField>
           <fieldset className={GROUP}>

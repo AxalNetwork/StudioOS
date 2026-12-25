@@ -51,7 +51,7 @@ export function LinkSaleForm({ api, uid, version, kind, onDone, onCancel, readBo
   if (!state.list.length) return <p className="text-[14px]">No live engagements yet. One starts when a client accepts your proposal.</p>;
   return (
     <form className="space-y-4" noValidate onSubmit={(e) => { e.preventDefault(); setMissing(!id); if (id) send(() => api.linkSale(uid, { kind, version, engagement_id: Number(id) })); }}>
-      <p className={MUTED}>{kind === 'pilot' ? 'Choose the engagement the client accepted for this pilot. Its invoice is where collected cash is read from.' : 'Choose the later engagement the same buyer accepted. The service counts as recurring from that purchase on.'}</p>
+      <p className={MUTED}>{kind === 'pilot' ? 'Choose the engagement the client accepted for this pilot, after the price was approved. Its invoice is where collected cash is read from.' : `Choose the later engagement the same buyer accepted. The service counts as recurring from that purchase on. It is recorded against v${version} of the comparison.`}</p>
       <OfferField label="Engagement" error={missing ? 'Choose an engagement.' : null}>
         <select className={offerInputClass} value={id} onChange={(e) => setId(e.target.value)}>
           <option value="">Choose one</option>

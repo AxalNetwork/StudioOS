@@ -16,7 +16,7 @@ const hrs = (hours) => ({ hours, source: 'Sample interview', date: DAY });
 const scope = (over = {}) => ({ baseline_hours: hrs(10), setup_hours: hrs(24), external_cash_now: usd(15000), external_cash_assisted: usd(0), one_time_cash: usd(120000),
   retained: [{ step: 'Read the draft', who: 'Reviewer', ...hrs(2) }, { step: 'Sign off', who: 'Approver', ...hrs(1) }], ...over });
 const costs = (c) => ({ delivery: usd(c, { source: COST_MARK }), acquisition_losses: usd(6000), infrastructure: usd(2500), support: usd(4000), follow_up: usd(3500) });
-const body = (service_name, over = {}, c = 22000, cases = 12) => ({ service_name, buyer_name: 'Sample Buyer', currency: 'USD', costs: { full: costs(c), narrow: null },
+const body = (service_name, over = {}, c = 22000, cases = 12) => ({ request_id: crypto.randomUUID(), service_name, buyer_name: 'Sample Buyer', currency: 'USD', costs: { full: costs(c), narrow: null },
   inputs: { case_count: { cases, window: '12 months', source: 'Sample interview', date: DAY }, hourly_value: usd(9000), full: scope(over), narrow: null, second_purchase: { criterion: 'At least 4 h released per case across 10 cases.', hours_per_case: 4, cases: 10 } } });
 const API = '/api/partner/service-comparisons';
 
@@ -118,7 +118,8 @@ for (const width of [1440, 390]) for (const theme of ['light', 'dark']) {
     await expect(page.getByTestId('qualify-ceiling')).toContainText('$590 per case');
 
     // QV-05: ask a colleague. Outside the room is refused before it is sent.
-    await page.getByRole('button', { name: 'Decide', exact: true }).click();
+    await page.getByRole('button', { name: 'Decide on this version' }).click();
+    await expect(page.getByRole('heading', { name: 'Decision on v3' })).toBeFocused();
     await page.getByLabel(/Proposed price per case/).fill('600');
     await page.getByRole('button', { name: 'Request approval' }).click();
     await expect(page.getByTestId('qualify-decision')).toContainText('Choose a price inside the room, $380–$590');
@@ -127,6 +128,7 @@ for (const width of [1440, 390]) for (const theme of ['light', 'dark']) {
     await good('decide', 'qualify-comparison');
     await page.getByRole('button', { name: 'Request approval' }).click();
     await expect(page.getByTestId('qualify-decision')).toContainText('v3 is locked while it waits');
+    await expect(page.getByRole('heading', { name: 'Decision on v3' })).toBeFocused();
     await expect(page.getByRole('button', { name: 'Withdraw request' })).toBeVisible();
     await expect(page.getByRole('button', { name: /^Approve/ })).toHaveCount(0);
     await good('waiting', 'qualify-comparison');
@@ -155,6 +157,8 @@ for (const width of [1440, 390]) for (const theme of ['light', 'dark']) {
     for (const secret of [COST_MARK, '$380', '$590', 'Overlap']) await expect(preview).not.toContainText(secret);
     for (const secret of [COST_MARK, '38000', '59000', 'verdict', 'overlap', 'cost_cents']) expect(wire).not.toContain(secret);
     await good('preview', 'qualify-comparison');
+    await page.getByRole('button', { name: 'Back to comparison' }).click();
+    await expect(page.getByRole('heading', { name: 'Sample pack review for Sample Buyer', level: 2 })).toBeFocused();
 
     // QV-07: the signed pilot, then Delivery, where nothing else is claimed.
     await page.getByRole('button', { name: 'Decide', exact: true }).click();
@@ -162,7 +166,8 @@ for (const width of [1440, 390]) for (const theme of ['light', 'dark']) {
     await page.getByLabel('Engagement').selectOption({ label: client });
     await page.getByRole('dialog').getByRole('button', { name: 'Record signed pilot' }).click();
     await page.getByRole('link', { name: 'See the pilot in Delivery' }).click();
-    await expect(page.getByTestId('commercial-signed')).toContainText('$5,760');
+    await expect(page.getByTestId('commercial-signed')).toContainText('$5,400');
+    await expect(page.getByTestId('commercial-signed')).toContainText('Approved: 12 cases × $480 = $5,760. The signed amount is different.');
     for (const id of ['commercial-delivered', 'commercial-cash', 'commercial-repeat']) await expect(page.getByTestId(id)).toContainText('Not recorded');
     await page.getByRole('button', { name: 'Record cases delivered' }).click();
     const dialog = page.getByRole('dialog');
@@ -181,6 +186,18 @@ for (const width of [1440, 390]) for (const theme of ['light', 'dark']) {
     await page.goto(`/offers/testing?comparison=${small.uid}`);
     await expect(page.getByTestId('qualify-verdict-card')).toContainText('Narrow scope · Numbers only');
     await good('narrow', 'qualify-comparison');
+
+    // QV-30: a blocked choice takes the focus, reads its reason and is not chosen.
+    await page.goto('/offers/testing');
+    await page.getByRole('link', { name: /Open: Sample data-room preparation/ }).click();
+    await page.getByRole('button', { name: 'Decide on this version' }).click();
+    const blocked = page.getByRole('radio', { name: /Seek approval/ });
+    await page.getByRole('radio', { name: /Decline/ }).focus();
+    await page.keyboard.press('ArrowUp');
+    await expect(blocked).toBeFocused();
+    await expect(blocked).toHaveAccessibleDescription(/no price that suits both sides/);
+    await expect(blocked).not.toBeChecked();
+    await expect(page.getByRole('radio', { name: /Decline/ })).toBeChecked();
     await context.close();
   });
 }

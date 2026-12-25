@@ -2,11 +2,11 @@
  * D10654 part 3 (#10654, QV-05 and QV-14): decide on one version. Ask a named colleague to approve a price inside the
  * room, withdraw the request, answer one made of you, or decline with a reason. A waiting request locks the version.
  */
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useId, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Unreadable, Unrecorded } from '../../../ui/Honesty';
 import { parseMinor, toMajorString } from '../../../lib/money.js';
-import { OfferField, SlideOver, offerButtonClass, offerDangerButtonClass, offerGhostButtonClass, offerInputClass } from '../kit';
+import { OfferField, Pill, SlideOver, offerButtonClass, offerDangerButtonClass, offerGhostButtonClass, offerInputClass } from '../kit';
 import { LinkSaleForm, NotSaved, useSend } from './SaleForms';
 import { zoneReadError } from './useGuardedWrite';
 import { day, eventText, money, requestIds, roomText } from './qualifyModel';
@@ -14,7 +14,7 @@ import { MUTED, Notice, QCard } from './qualifyParts';
 
 export const priceRoom = (v) => (v.evaluation.verdict === 'narrow_scope' ? v.evaluation.narrow.room : v.evaluation.room);
 
-export default function ComparisonDecision({ api, view, onChanged, onRevise, onReload }) {
+export default function ComparisonDecision({ api, view, onChanged, onRevise, onReload, headingRef }) {
   const { currency: cur, version, state } = view;
   const room = priceRoom(view), latest = version === view.latest_version;
   const [choice, setChoice] = useState(room ? 'request' : 'decline');
@@ -24,6 +24,7 @@ export default function ComparisonDecision({ api, view, onChanged, onRevise, onR
   const [errors, setErrors] = useState({});
   const [people, setPeople] = useState({ list: null, error: null });
   const [linking, setLinking] = useState(false);
+  const blockedId = useId();
   const [idFor] = useState(() => requestIds());
   const { busy, failed, send } = useSend(onChanged);
   const asks = latest && state === 'open' && !!room;
@@ -54,19 +55,23 @@ export default function ComparisonDecision({ api, view, onChanged, onRevise, onR
   }
   const refuse = () => { setErrors(reason.trim() ? {} : { reason: 'Say why, so the firm can revise it.' }); if (reason.trim()) decide({ action: 'refuse', reason: reason.trim() }); };
   const reasonField = (label) => <OfferField label={label} error={errors.reason}><textarea className={offerInputClass} rows={3} maxLength={2000} value={reason} onChange={(e) => { setReason(e.target.value); fixed('reason'); }} /></OfferField>;
-  const radio = (value, title, says, disabled) => (
+  /** A blocked choice stays in the tab order and reads its reason; it just cannot be chosen. */
+  const radio = (value, title, says, blocked) => (
     <label className={`flex min-h-[44px] items-start gap-3 rounded-lg border p-3 ${choice === value ? 'border-2 border-amber-700 dark:border-amber-500' : 'border-axal-hairline dark:border-gray-700'}`}>
-      <input type="radio" name="qualify-decision" className="mt-1" value={value} checked={choice === value} disabled={disabled} onChange={() => { setChoice(value); setErrors({}); }} />
-      <span className="text-[13px]"><b className="block text-[14px]">{title}</b>{says}</span>
+      <input type="radio" name="qualify-decision" className="mt-1" value={value} checked={choice === value} aria-disabled={blocked || undefined} aria-describedby={blocked ? blockedId : undefined} onChange={() => { if (blocked) return; setChoice(value); setErrors({}); }} />
+      <span className="text-[13px]"><b className="block text-[14px]">{title}</b><span id={blocked ? blockedId : undefined}>{says}</span></span>
     </label>
   );
   const revise = latest && <button type="button" className={offerGhostButtonClass} onClick={onRevise}>Revise scope</button>;
   const mine = view.history.filter((e) => e.version === version).reverse();
-  const pilot = view.commercial?.version === version ? view.commercial : null;
+  const pilot = view.commercial?.version === version ? view.commercial.signed_pilot : null;
+  // Every pilot signed on this version: the ones a later pilot replaced, then the one that counts.
+  const pilots = [...(view.commercial?.replaced_pilots || []).filter((p) => p.version === version).map((p) => ({ at: p.at, state: 'cancelled' })), ...(pilot ? [pilot] : [])];
+  const needsPilot = !view.commercial || view.commercial.signed_pilot.state === 'cancelled';
 
   return (
     <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
-      <QCard title={`Decision on v${version}`} data-testid="qualify-decision">
+      <QCard headingRef={headingRef} title={`Decision on v${version}`} data-testid="qualify-decision">
         {!latest && <Notice>v{version} is an earlier version. Decisions are made on v{view.latest_version}.</Notice>}
         {state === 'requested' && (
           <>
@@ -129,10 +134,10 @@ export default function ComparisonDecision({ api, view, onChanged, onRevise, onR
             <li key={e.uid}><b>{eventText(e)}{e.price_cents != null ? ` · ${money(e.price_cents, cur)}` : ''}</b> <span className={MUTED}>{day(e.at)} · {e.by}</span>{e.reason && <span className="block">{e.reason}</span>}</li>
           ))}
           <li>Buyer acceptance of v{version} <Unrecorded reason="A buyer’s acceptance cannot be recorded against a comparison yet." reasonVisible /></li>
-          <li>Signed pilot {pilot ? <b>{day(pilot.signed_pilot.at)}</b> : <Unrecorded />}</li>
+          {pilots.length ? pilots.map((p, i) => <li key={i}>Signed pilot <b>{day(p.at)}</b>{p.state === 'cancelled' && <> <Pill tone="neutral">Cancelled</Pill></>}</li>) : <li>Signed pilot <Unrecorded /></li>}
         </ol>
         <p className={MUTED}>Approval, buyer acceptance and the signed pilot are separate records. None of them is revenue until Delivery records collected cash.</p>
-        {state === 'approved' && !view.commercial && <button type="button" className={offerGhostButtonClass} aria-haspopup="dialog" onClick={() => setLinking(true)}>Record the signed pilot</button>}
+        {state === 'approved' && needsPilot && <button type="button" className={offerGhostButtonClass} aria-haspopup="dialog" onClick={() => setLinking(true)}>Record the signed pilot</button>}
         {view.commercial && <Link to="/delivery/deliverables" className={offerGhostButtonClass}>See the pilot in Delivery</Link>}
       </QCard>
       <SlideOver open={linking} onClose={() => setLinking(false)} title="Record the signed pilot">

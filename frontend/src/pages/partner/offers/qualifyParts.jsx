@@ -10,12 +10,13 @@ export const MUTED = 'text-[13px] text-gray-600 dark:text-gray-400';
 export const TH = `${EYEBROW} px-3 py-2 text-left align-bottom`;
 export const TD = 'border-t border-axal-hairline px-3 py-2.5 align-middle dark:border-gray-800';
 
-export function QCard({ title, aside, children, className = '', ...rest }) {
+/** `headingRef` is for a card that takes the focus when the control that opened it is gone. */
+export function QCard({ title, headingRef, aside, children, className = '', ...rest }) {
   const id = useId();
   return (
     <section aria-labelledby={id} className={`min-w-0 space-y-3 rounded-xl border border-axal-hairline bg-white p-4 text-axal-ink dark:border-gray-800 dark:bg-gray-900 dark:text-gray-100 ${className}`} {...rest}>
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 id={id} className="text-[15px] font-extrabold">{title}</h3>
+        <h3 id={id} ref={headingRef} tabIndex={headingRef ? -1 : undefined} className="text-[15px] font-extrabold outline-none">{title}</h3>
         {aside}
       </div>
       {children}

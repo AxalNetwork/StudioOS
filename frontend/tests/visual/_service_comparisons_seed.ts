@@ -1,6 +1,7 @@
 /**
  * D10654 part 3 (#10654): what `server.ts` seeds for `service_comparisons_10654.spec.mjs`: for each width and theme its own
- * partner firm of two people, a founder client, and an accepted engagement between them. The comparisons themselves are
+ * partner firm of two people, a founder client, and an engagement between them. It is accepted after the run approves a
+ * price, because an earlier acceptance is refused, and at another amount, so the two are told apart. The comparisons themselves are
  * made through the screens and the real routes. Every person, firm and figure is made up.
  */
 import { createJWT } from '../../../cloudflare-worker/src/auth.ts';
@@ -15,7 +16,7 @@ export async function seedServiceComparisons(db: any, env: any) {
     db.prepare("INSERT INTO founders (id, name, email) VALUES (?, ?, ?)").run(founder, `Sample Client ${n}`, `sample-client-${n}@example.invalid`);
     db.prepare("INSERT INTO projects (id, uid, name, founder_id, stage, created_at) VALUES (?, ?, ?, ?, 'seed', '2026-09-01 09:00:00')").run(project, `sc-venture-${n}`, `Sample Venture ${n}`, founder);
     db.prepare(`INSERT INTO engagements (id, uid, need_id, quote_id, partner_id, founder_id, project_id, price, status, created_at)
-      VALUES (?, ?, 1, ?, ?, ?, ?, 5760, 'accepted', '2026-11-06 09:00:00')`).run(base + 7, `sc-engagement-${n}`, base + 8, firm, founder, project);
+      VALUES (?, ?, 1, ?, ?, ?, ?, 5400, 'accepted', datetime('now', '+1 hour'))`).run(base + 7, `sc-engagement-${n}`, base + 8, firm, founder, project);
     const account = async (id: number, name: string) => {
       const email = `sc-${id}@example.invalid`;
       db.prepare("INSERT INTO users (id, uid, role, name, email, is_active, partner_id, subscription_tier, created_at) VALUES (?, ?, 'partner', ?, ?, 1, ?, 'studio', '2026-09-01 09:00:00')").run(id, `sc-user-${id}`, name, email, firm);

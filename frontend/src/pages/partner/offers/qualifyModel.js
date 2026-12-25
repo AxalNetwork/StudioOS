@@ -56,7 +56,7 @@ export const eventText = (e) => EVENT_WORDS[e.kind] || e.kind;
 
 /** What a refused or failed write says. The Worker's own sentence only for a code listed here. */
 const OWN_WORDS = ['invalid_input', 'comparison_changed', 'version_locked', 'nothing_waiting', 'already_decided', 'not_the_approver', 'cannot_approve_own', 'approver_not_in_firm',
-  'no_verdict_to_approve', 'price_outside_room', 'sale_not_linked', 'no_pilot', 'support_read_only', 'nothing_to_offer', 'too_many_versions', 'request_id_reused'];
+  'no_verdict_to_approve', 'price_outside_room', 'sale_not_linked', 'no_pilot', 'pilot_cancelled', 'more_than_pilot', 'support_read_only', 'nothing_to_offer', 'too_many_versions', 'request_id_reused'];
 export const refusalText = (e) => {
   const code = e?.data?.error || e?.code;
   const says = e?.data?.message || e?.message;
