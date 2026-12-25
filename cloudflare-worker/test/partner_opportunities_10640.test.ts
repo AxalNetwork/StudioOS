@@ -7,6 +7,7 @@ import { SignJWT } from 'jose';
 import router, { mount } from '../src/routes/partner_opportunities.ts';
 import partnerPipeline from '../src/routes/partner_pipeline.ts';
 import partnerDelivery from '../src/routes/partner_delivery.ts';
+import needs from '../src/routes/needs.ts';
 import { answerDispute, handOff, partnerOpportunityList, PAGE, recordDispute, saveOpportunity } from '../src/services/partnerOpportunities.ts';
 import { d1Over } from './_d1_sqlite.mjs';
 import { SCHEMA_OPTIONS, loadSchema } from './_schema_once.mjs';
@@ -16,7 +17,7 @@ const PRIYA = 1, TOMAS = 2, GONE = 3, THEIRS = 4, FOUNDER = 5;
 const LARCH = 101, OSTRANDER = 102, QUILLON = 103, FERRO = 104, LOST = 105;
 const NOW = new Date('2026-12-18T09:40:00Z');
 const FIRM = { partnerId: 1, companyId: null }; const USER = { id: PRIYA, email: 'p@example.test' } as any;
-const app = new Hono<any>().route(mount.path, router).route('/api/partner/pipeline', partnerPipeline).route('/api/partner/delivery', partnerDelivery);
+const app = new Hono<any>().route(mount.path, router).route('/api/partner/pipeline', partnerPipeline).route('/api/partner/delivery', partnerDelivery).route('/api/needs', needs);
 const pristine = new DatabaseSync(':memory:', SCHEMA_OPTIONS);
 loadSchema(pristine);
 pristine.exec(`PRAGMA foreign_keys = ON;
@@ -89,6 +90,40 @@ test('an open lead becomes one opportunity when someone takes it, and never two'
   assert.deepEqual((await f.list()).items.map((o) => o.need_id), [OSTRANDER, LARCH], 'so does a need the client closed, and a withdrawn proposal');
   const closed = async (need: number) => (await f.call(PRIYA, 'GET', `/${need}`)).body.closed;
   assert.deepEqual([await closed(QUILLON), await closed(FERRO)], ['The client closed this need.', 'This proposal was withdrawn. Its record is on Proposals.']);
+});
+
+test('a client who deletes a need takes nothing from the firm’s record of signed work', async () => {
+  const f = fixture();
+  await f.save(LARCH); await f.hand();
+  f.sql(`INSERT INTO engagement_invoices (uid, engagement_id, invoice_number, status, total_cents, currency, issued_at, due_at) VALUES ('i1', 901, 'K-1', 'issued', 1200000, 'usd', '2026-12-16', '2027-01-15')`);
+  const before = (await f.call(PRIYA, 'GET', `/${LARCH}`)).body, kept = f.get(`SELECT * FROM partner_opportunities WHERE need_id = ${LARCH}`);
+  await f.save(QUILLON);
+  f.sql(`UPDATE founder_needs SET founder_id = 10 WHERE id IN (${QUILLON}, ${FERRO})`);
+  for (const need of [LARCH, QUILLON, FERRO]) assert.equal((await f.call(FOUNDER, 'DELETE', `/${need}`, undefined, '/api/needs')).status, 200);
+
+  assert.deepEqual(f.get(`SELECT * FROM partner_opportunities WHERE need_id = ${LARCH}`), kept);
+  const after = await f.call(PRIYA, 'GET', `/${LARCH}`);
+  assert.equal(after.status, 200);
+  assert.deepEqual(after.body.opportunity, { ...before.opportunity, title: 'A need the client deleted' }, 'the owner, the hand-off, the client and the unpaid invoice are all still there');
+  assert.deepEqual([after.body.opportunity.collection.state, after.body.opportunity.collection.total_cents, after.body.deliverables.length, after.body.closed], ['invoiced', 1_200_000, 2, null]);
+  assert.equal((await saveOpportunity(f.env, FIRM, USER, LARCH, { revision: 2, next_action: 'Chase the invoice' }, NOW)).opportunity.next_action, 'Chase the invoice');
+  assert.deepEqual((await f.list()).items.map((o) => o.need_id).sort(), [LARCH, OSTRANDER], 'nothing was signed on the other two, so nothing is left to work');
+  for (const need of [QUILLON, FERRO]) assert.equal((await f.call(PRIYA, 'GET', `/${need}`)).body.closed, 'The client deleted this need.');
+  await assert.rejects(f.save(FERRO), refused(409, { code: 'opportunity_closed' }));
+  assert.equal((await f.call(THEIRS, 'GET', `/${LARCH}`)).status, 404, 'another firm still reads nothing of it');
+  assert.equal((await f.call(PRIYA, 'GET', '/99999')).status, 404, 'a need that never was is no opportunity');
+});
+
+test('a need in review still takes proposals, so its lead stays workable', async () => {
+  const f = fixture();
+  await f.save(QUILLON);
+  f.sql(`UPDATE founder_needs SET status = 'in_review' WHERE id = ${QUILLON}`);
+  assert.equal((await f.row(QUILLON)).need_open, true);
+  const d = (await f.save(QUILLON, { revision: 1, next_action: 'Send the proposal' }));
+  assert.deepEqual([d.closed, d.opportunity.next_action], [null, 'Send the proposal']);
+  const g = fixture();
+  g.sql(`UPDATE founder_needs SET status = 'in_review' WHERE id = ${QUILLON}`);
+  assert.equal((await g.save(QUILLON)).opportunity.revision, 1, 'and it can be taken while in review');
 });
 
 test('it is qualified only while the owner, criterion, next action and date are all there, and keeps its first day', async () => {
@@ -280,7 +315,7 @@ test('the routes save, hand off, record a dispute and its answer, and a failed r
   assert.match((await f.call(PRIYA, 'GET', `/${LOST}`)).body.closed, /lost/);
   const again = await f.call(PRIYA, 'PUT', `/${LARCH}`, { revision: 1 });
   assert.deepEqual([again.status, again.body.code, again.body.field], [409, 'opportunity_changed', 'revision']);
-  f.env.DB.prepare = ((p) => (s: string) => { if (/FROM founder_needs/.test(s)) throw new Error('D1 is down'); return p(s); })(f.env.DB.prepare.bind(f.env.DB));
+  f.env.DB.prepare = ((p) => (s: string) => { if (/JOIN founder_needs/.test(s)) throw new Error('D1 is down'); return p(s); })(f.env.DB.prepare.bind(f.env.DB));
   const down = await f.call(PRIYA, 'GET', '');
   assert.deepEqual([down.status, down.body], [503, { detail: 'Opportunities could not be read. Try again.' }]);
 });

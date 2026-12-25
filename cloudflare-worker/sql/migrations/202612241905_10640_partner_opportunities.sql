@@ -2,12 +2,14 @@
 --
 -- One firm and one founder need make one opportunity, the same pair `quotes` is unique on, so a need matched again stays
 -- one row. Proposal, invoice and retainer state is read from quotes, engagement_invoices and partner_retainers, never copied.
+-- `need_id` has no foreign key, as in quotes and engagements: a client who deletes their need must not take the firm's record
+-- of signed work with it. A need's id is never used again (AUTOINCREMENT).
 -- Grep first (D689 D-t): neither table, and neither column, exists in schema_baseline.sql or any migration. Additive.
 CREATE TABLE IF NOT EXISTS partner_opportunities (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   uid TEXT NOT NULL UNIQUE,
   partner_id INTEGER NOT NULL REFERENCES partners(id) ON DELETE CASCADE,
-  need_id INTEGER NOT NULL REFERENCES founder_needs(id) ON DELETE CASCADE,
+  need_id INTEGER NOT NULL,
   owner_user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
   buyer_criterion TEXT CHECK (buyer_criterion IS NULL OR length(buyer_criterion) BETWEEN 1 AND 500),
   next_action TEXT CHECK (next_action IS NULL OR length(next_action) BETWEEN 1 AND 300),
