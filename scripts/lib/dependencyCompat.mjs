@@ -99,6 +99,13 @@ const changed = (before, after) => {
   return moves;
 };
 
+/** A package kept at its version whose recorded address, hash, install script or anything else is different. */
+const otherwiseChanged = (before, after) => [...after].some(([key, to]) => {
+  const from = before.get(key);
+  return from !== undefined && from.version === to.version && from.rest !== to.rest;
+});
+const versions = (entries) => new Map([...entries].map(([key, e]) => [key, e.version]));
+
 function npmManifest(before, after) {
   const read = (text) => {
     const json = JSON.parse(text), deps = new Map();
@@ -113,9 +120,10 @@ function npmLock(before, after) {
   const read = (text) => {
     const json = JSON.parse(text);
     if (!json.packages) throw new Error('no packages table');
-    return new Map(Object.entries(json.packages).filter(([at]) => at !== '').map(([at, p]) => [at, String(p.version ?? p.resolved ?? 'link')]));
+    return new Map(Object.entries(json.packages).filter(([at]) => at !== '').map(([at, p]) => [at, { version: String(p.version ?? p.resolved ?? 'link'), rest: JSON.stringify(p) }]));
   };
-  return { moves: changed(read(before), read(after)).map(({ key, from, to }) => ({ name: key.slice(key.lastIndexOf('node_modules/') + 13), from, to, direct: false })), other: false };
+  const a = read(before), b = read(after);
+  return { moves: changed(versions(a), versions(b)).map(({ key, from, to }) => ({ name: key.slice(key.lastIndexOf('node_modules/') + 13), from, to, direct: false })), other: otherwiseChanged(a, b) };
 }
 
 function uvLock(before, after) {
@@ -124,29 +132,33 @@ function uvLock(before, after) {
     for (const block of text.split('[[package]]').slice(1)) {
       const name = /^name = "([^"]+)"$/m.exec(block)?.[1], version = /^version = "([^"]+)"$/m.exec(block)?.[1];
       if (!name) throw new Error('a package with no name');
-      found.set(name, `${found.has(name) ? `${found.get(name)} and ` : ''}${version ?? 'none'}`);
+      const was = found.get(name);
+      found.set(name, { version: `${was ? `${was.version} and ` : ''}${version ?? 'none'}`, rest: `${was?.rest ?? ''}${block.trim()}\n` });
     }
     if (!found.size) throw new Error('no packages');
     return found;
   };
-  return { moves: changed(read(before), read(after)).map(({ key, from, to }) => ({ name: key, from, to, direct: false })), other: false };
+  const a = read(before), b = read(after);
+  return { moves: changed(versions(a), versions(b)).map(({ key, from, to }) => ({ name: key, from, to, direct: false })), other: otherwiseChanged(a, b) };
 }
 
 /** requirements.txt and pyproject.toml: one requirement per line. Anything else that changed is `other`. */
 function pythonLines(before, after) {
   const read = (text) => {
     const deps = new Map(), rest = [];
+    let last = null;
     for (const raw of text.split('\n')) {
       const line = raw.trim().replace(/^"|",?$/g, '').replace(/\s*\\$/, '');
       const m = /^([A-Za-z0-9][\w.-]*(?:\[[\w,-]+\])?)\s*(==|>=|~=)\s*([^\s;,]+)(.*)$/.exec(line);
-      if (m) deps.set(`${m[1].toLowerCase()}${m[4].replace(/--hash=\S+/g, '').trim()}`, { name: m[1], v: m[3] });
+      if (m) { last = { name: m[1], version: m[3], hashes: [] }; deps.set(`${m[1].toLowerCase()}${m[4].replace(/--hash=\S+/g, '').trim()}`, last); }
       else if (line && !line.startsWith('#') && !line.startsWith('--hash=')) rest.push(line);
+      if (last && !line.startsWith('#')) last.hashes.push(...(line.match(/--hash=\S+/g) ?? []));
     }
+    for (const d of deps.values()) d.rest = d.hashes.sort().join(' ');
     return { deps, rest: rest.join('\n') };
   };
   const a = read(before), b = read(after);
-  const flat = (x) => new Map([...x.deps].map(([k, d]) => [k, d.v]));
-  return { moves: changed(flat(a), flat(b)).map(({ key, from, to }) => ({ name: (b.deps.get(key) ?? a.deps.get(key)).name, from, to, direct: true })), other: a.rest !== b.rest };
+  return { moves: changed(versions(a.deps), versions(b.deps)).map(({ key, from, to }) => ({ name: (b.deps.get(key) ?? a.deps.get(key)).name, from, to, direct: true })), other: a.rest !== b.rest || otherwiseChanged(a.deps, b.deps) };
 }
 
 /** Every package that moved between two versions of a manifest, and whether anything else in it changed. */

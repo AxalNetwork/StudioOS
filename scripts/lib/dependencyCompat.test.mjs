@@ -45,6 +45,27 @@ test('every manifest and every contract path named in the map exists in the repo
   }
 });
 
+test('a package kept at its version with a new address, hash, install script or source is broad, beside a small move too', () => {
+  const at = { version: '1.1.0', resolved: 'https://registry.npmjs.org/a/-/a-1.1.0.tgz', integrity: 'sha512-aa' };
+  const uv = (extra) => `[[package]]\nname = "a"\nversion = "1.1.0"\n${extra}`;
+  const small = [{ version: '1.1.0' }, { version: '1.2.0' }];
+  const npm = (change) => plan({ 'cloudflare-worker/package-lock.json': [lock({ 'node_modules/a': at, 'node_modules/b': small[0] }), lock({ 'node_modules/a': { ...at, ...change }, 'node_modules/b': small[1] })] });
+  const cases = {
+    address: npm({ resolved: 'https://example.invalid/a.tgz' }), integrity: npm({ integrity: 'sha512-bb' }), 'install script': npm({ hasInstallScript: true }),
+    'uv hash': plan({ 'uv.lock': [uv('sdist = { hash = "sha256:aa" }\n'), uv('sdist = { hash = "sha256:bb" }\n')] }),
+    'python hash on the line': plan({ 'requirements.txt': ['a==1.1.0 --hash=sha256:aa\n', 'a==1.1.0 --hash=sha256:bb\n'] }),
+    'python hash on its own line': plan({ 'requirements.txt': ['a==1.1.0 \\\n    --hash=sha256:aa \\\n    --hash=sha256:cc\n', 'a==1.1.0 \\\n    --hash=sha256:aa \\\n    --hash=sha256:bb\n'] }),
+  };
+  for (const [name, p] of Object.entries(cases)) {
+    assert.equal(p.result, 'broad', name);
+    assert.match(p.reasons.join(), /something other than a dependency version changed/, name);
+    assert.deepEqual(p.contracts, [], name);
+  }
+  assert.equal(npm({}).result, 'mapped', 'only the other package moved');
+  const same = (a, b) => plan({ 'requirements.txt': [a, b] });
+  assert.equal(same('a==1.1.0 --hash=sha256:aa --hash=sha256:bb\nb==1.1.0\n', 'a==1.1.0 --hash=sha256:bb --hash=sha256:aa\nb==1.2.0\n').result, 'mapped', 'the order of hashes is not a change');
+});
+
 test('an unknown manifest, a major, a pre-1.0 minor, an action pin and a base image are each broad, with no contract', () => {
   const small = ['^1.1.0', '^1.2.0'];
   const cases = {
