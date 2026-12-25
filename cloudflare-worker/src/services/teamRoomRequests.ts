@@ -52,7 +52,8 @@ type RequestRow = {
   reads_json: string; left_out_json: string; reply_message_id: number | null; created_at: string;
 };
 
-const noTable = (e: unknown) => /no such table: team_room/i.test(String((e as Error)?.message ?? e));
+/** A database from before this table, or from before agents had tasks at all, holds no request. Any other failure is thrown. */
+const noTable = (e: unknown) => /no such table: (?:main\.)?(?:team_room|scope_tasks)/i.test(String((e as Error)?.message ?? e));
 const list = (s: string | null | undefined): string[] => {
   try { const v = JSON.parse(s || '[]'); return Array.isArray(v) ? v.filter((x) => typeof x === 'string') : []; } catch { return []; }
 };
@@ -149,7 +150,7 @@ export async function recordRoomReads(env: Env, requestId: number, r: RoomReads)
 
 /** The prompt's own line for what a room's run may not read; '' when nothing was left out. */
 export const roomPromptLine = (r: RoomReads) => (r.left_out.length
-  ? `This was asked in a shared team room. Not read, because not everyone there may open it: ${words(r.left_out)}. Do not guess at it.`
+  ? `This was asked in a shared team room. Not read, because it is not known to be open to everyone there: ${words(r.left_out)}. Do not guess at it.`
   : 'This was asked in a shared team room.');
 
 // ── Who can be asked, and who may approve (Q1) ──────────────────────────────

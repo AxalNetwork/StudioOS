@@ -199,7 +199,7 @@ test('the run reads only what everyone in the room may open, says what was left 
     const shut = await work(w);
     assert.doesNotMatch(shut.prompt, /read:cap_table\.read/);
     assert.match(shut.prompt, /read:project\.summary/);
-    assert.match(shut.prompt, /not everyone there may open it: the cap table\./);
+    assert.match(shut.prompt, /not known to be open to everyone there: the cap table\./);
     assert.deepEqual([askRow(w).reads_json, askRow(w).left_out_json], ['["project.summary","team.roster"]', '["cap_table.read"]']);
     // The same agent, asked outside the room, reads as it always did.
     w.db.exec("UPDATE agent_task_runs SET status = 'done'");
@@ -279,7 +279,7 @@ test('a discarded answer posts nothing; when the approver has left, a manager ma
   const { w, room } = await setup();
   try {
     w.agent(60, 'ceo');
-    await ask(w, room, 60);
+    await ask(w, room, 60, { key: 'declined-1' });
     const run = await work(w);
     w.db.exec(`UPDATE users SET founder_id = NULL WHERE id = ${MEMBER}`);
     const yes = await decide(w, SPONSOR, run.proposal);
@@ -288,6 +288,10 @@ test('a discarded answer posts nothing; when the approver has left, a manager ma
     assert.equal((await decide(w, SPONSOR, run.proposal, 'discard')).status, 200);
     await after(run.d, run.uid, { status: 'discarded' });
     assert.deepEqual((await messages(w, room)).map((m) => [m.author.kind, m.request?.state]), [['human', 'declined']]);
+    // The task is open again; the old send, repeated, does not run it again.
+    assert.equal((w.db.prepare('SELECT status FROM scope_tasks').get() as any).status, 'open');
+    await ask(w, room, 60, { key: 'declined-1' });
+    assert.equal(n(w, 'agent_task_runs'), 1);
   } finally { w.close(); }
 });
 
@@ -331,5 +335,21 @@ test('an erased person is unlinked from what they asked and approve, and an open
     assert.equal(m.request.requested_by, 'Former member');
     assert.equal((await decide(w, MEMBER, run.proposal)).status, 403);
     assert.equal((await decide(w, MEMBER, run.proposal, 'discard')).status, 200);
+  } finally { w.close(); }
+});
+
+test('the answer reaches the room with the engine off, and the run\'s last step posts one the press could not', async () => {
+  const { w, room } = await setup();
+  try {
+    w.agent(60, 'ceo');
+    await ask(w, room, 60);
+    const run = await work(w);
+    w.env.AGENT_ENGINE = 'off';
+    assert.equal((await decide(w, MEMBER, run.proposal)).status, 200);
+    assert.equal((await messages(w, room)).length, 2);
+    w.env.AGENT_ENGINE = 'on';
+    w.db.exec("UPDATE team_room_agent_requests SET reply_message_id = NULL; DELETE FROM team_room_messages WHERE author_kind = 'agent'");
+    await after(run.d, run.uid, { status: 'accepted' });
+    assert.equal((await messages(w, room)).length, 2);
   } finally { w.close(); }
 });
