@@ -32,6 +32,7 @@ import {
 } from '../services/dueDiligence';
 import { encryptBytes, decryptBytes } from '../services/cryptoBox';
 import { DOWNLOAD_TTL_MS, REMINDER_GAP_MS, dueDateOf, markRequestAnsweredByFile, tokenHash } from '../services/ddRequests';
+import { dropUnsentVersion, freezeMemo, markVersionSent, MEMO_FIELDS, memoExtras, parseItems, readVersion, saveMemo } from '../services/ddMemo';
 import { createIcRecordForCase, icRecordForCase, caseSentToIc } from './ic';
 import { assertStorageRoom, noteStorageLanded } from '../services/storageRoom';
 import { putRecord } from '../services/recordStore';
@@ -2045,7 +2046,6 @@ dd.get('/documents/dl/:token', async (c) => {
 // only which fields changed.
 
 const LEAD_ROLES = new Set(['admin', 'partner', 'investor']);
-const MEMO_FIELDS = ['summary', 'verified', 'on_trust', 'conditions'] as const;
 export const MEMO_MAX = 8000;
 const REASON_MAX = 2000;
 
@@ -2264,7 +2264,24 @@ dd.get('/cases/:uid/memo', async (c) => {
   if (!row) return c.json({ memo: null });
   const memo: Record<string, unknown> = { updated_at: row.updated_at, updated_by_name: row.updated_by_name ?? null };
   for (const f of MEMO_FIELDS) memo[f] = await decField(c.env, 'dd_case_memos', f, Number(row.id), row[`${f}_enc`]);
-  return c.json({ memo });
+  memo.unreadable = MEMO_FIELDS.filter((f) => row[`${f}_enc`] && memo[f] == null);
+  // D10650 part 2: the assumptions and missing answers, and the versions that went to committee.
+  const sent = await caseSentToIc(c.env, Number(cs.id));
+  if (sent) await markVersionSent(c.env, Number(cs.id));
+  const extras = await memoExtras(c.env, Number(cs.id), row, sent);
+  return c.json({ memo: { ...memo, ...extras.memo }, versions: extras.versions, committee: extras.committee });
+});
+
+// D10650 part 2: the memo as one committee was given it. The same readers as the working memo.
+dd.get('/cases/:uid/memo/versions/:version', async (c) => {
+  const user = await requireDdReader(c);
+  const cs = await getCaseByUid(c.env, c.req.param('uid'));
+  if (!cs) return c.json({ error: 'Case not found' }, 404);
+  if (user.role !== 'admin' && !leadsOrOpened(user, cs)) return c.json({ error: 'Forbidden' }, 403);
+  const n = c.req.param('version');
+  const version = /^[1-9]\d{0,5}$/.test(n) ? await readVersion(c.env, Number(cs.id), Number(n)) : null;
+  if (!version) return c.json({ error: 'This case has no such memo version.', code: 'memo_version_not_found' }, 404);
+  return c.json({ version });
 });
 
 dd.put('/cases/:uid/memo', async (c) => {
@@ -2281,22 +2298,23 @@ dd.put('/cases/:uid/memo', async (c) => {
     if (v.length > MEMO_MAX) return c.json({ error: `Each part of the memo is at most ${MEMO_MAX} characters.` }, 400);
     values[f] = v || null;
   }
+  const lists = await parseItems(c.env, cs, body);
+  if (!lists.ok) return c.json({ error: lists.error, code: lists.code }, lists.status);
   await c.env.DB.prepare(`INSERT OR IGNORE INTO dd_case_memos (uid, case_id) VALUES (?, ?)`).bind(genUid(), caseId).run();
-  const row = await c.env.DB.prepare('SELECT id FROM dd_case_memos WHERE case_id = ?').bind(caseId).first<{ id: number }>();
+  const row = await c.env.DB.prepare('SELECT id, save_uid FROM dd_case_memos WHERE case_id = ?').bind(caseId).first<{ id: number; save_uid: string | null }>();
   if (!row) return c.json({ error: 'The memo could not be saved. Try again.' }, 503);
   const memoId = Number(row.id);
-  const enc = {
-    summary: await encField(c.env, 'dd_case_memos', 'summary', memoId, values.summary),
-    verified: await encField(c.env, 'dd_case_memos', 'verified', memoId, values.verified),
-    on_trust: await encField(c.env, 'dd_case_memos', 'on_trust', memoId, values.on_trust),
-    conditions: await encField(c.env, 'dd_case_memos', 'conditions', memoId, values.conditions),
-  };
-  await c.env.DB.prepare(
-    `UPDATE dd_case_memos SET summary_enc = ?, verified_enc = ?, on_trust_enc = ?, conditions_enc = ?, updated_by = ?, updated_at = datetime('now')
-      WHERE id = ?`,
-  ).bind(enc.summary, enc.verified, enc.on_trust, enc.conditions, user.id, memoId).run();
-  await audit(c.env, caseId, user, 'memo_saved', { type: 'dd_case_memo', id: memoId }, { parts: MEMO_FIELDS.filter((f) => values[f] != null) });
-  return c.json({ ok: true, memo: { ...values, updated_by_name: null } });
+  // D10650 part 2: a page that says which save it read is refused when the memo has moved on.
+  const readRevision = body.revision === undefined ? row.save_uid : body.revision === null ? null : String(body.revision);
+  const saved = await saveMemo(c.env, { caseId, memoId, userId: user.id, readRevision, parts: values as any, items: lists.items });
+  if (!saved.ok) return c.json({ error: saved.error, code: saved.code }, saved.status);
+  await audit(c.env, caseId, user, 'memo_saved', { type: 'dd_case_memo', id: memoId }, {
+    parts: MEMO_FIELDS.filter((f) => values[f] != null),
+    ...(lists.items.assumption ? { assumptions: lists.items.assumption.length, material: lists.items.assumption.filter((a) => a.material).length } : {}),
+    ...(lists.items.missing_answer ? { missing_answers: lists.items.missing_answer.length } : {}),
+  });
+  const { memo: extra } = await memoExtras(c.env, caseId, { save_uid: saved.revision }, false);
+  return c.json({ ok: true, memo: { ...values, updated_by_name: null, ...extra } });
 });
 
 /** Who may list and re-download reports: who may generate one (`POST /cases/:uid/report`). */
@@ -2353,16 +2371,27 @@ dd.post('/cases/:uid/ic', async (c) => {
     return c.json({ error: 'Record Proceed or Proceed with conditions before sending the case to IC.' }, 409);
   }
   const caseId = Number(cs.id);
-  if (await caseSentToIc(c.env, caseId)) return c.json({ error: 'This case is already with IC.', code: 'already_sent' }, 409);
+  if (await caseSentToIc(c.env, caseId)) {
+    await markVersionSent(c.env, caseId);
+    return c.json({ error: 'This case is already with IC.', code: 'already_sent' }, 409);
+  }
+  // D10650 part 2: the memo is copied before the record is made, so the committee's version is the memo as it was sent.
+  const frozen = await freezeMemo(c.env, caseId, user.id);
+  if (!frozen.ok) return c.json({ error: frozen.error, code: frozen.code }, frozen.status);
   const out = await createIcRecordForCase(c, user as any, {
     title: `Investment decision: ${String(cs.subject_label)}`,
     projectId: cs.subject_type === 'project' ? Number(cs.subject_id) : null,
     dealId: cs.deal_id == null ? null : Number(cs.deal_id),
     ddCaseId: caseId,
   });
-  if (!out.ok) return c.json({ error: out.error }, out.status);
-  await audit(c.env, caseId, user, 'sent_to_ic', { type: 'dd_case', id: caseId });
-  return c.json({ ok: true, ic_record: { uid: out.uid, status: out.status } }, 201);
+  if (!out.ok) {
+    if (frozen.uid) await dropUnsentVersion(c.env, frozen.uid);
+    return c.json({ error: out.error }, out.status);
+  }
+  // The record is made. If this step fails, the next read of the memo finishes it (`markVersionSent`).
+  const version = frozen.uid ? await markVersionSent(c.env, caseId).catch(() => null) : null;
+  await audit(c.env, caseId, user, 'sent_to_ic', { type: 'dd_case', id: caseId }, { memo_version: version });
+  return c.json({ ok: true, ic_record: { uid: out.uid, status: out.status }, memo_version: version }, 201);
 });
 
 // ---------- D1249 (#3264): the overview, My reviews, search, the team, templates ----------

@@ -37,6 +37,7 @@ function world() {
   for (const t of TABLES) db.exec(stripForeignKeys(tableFromBaseline(baseline, t)));
   db.exec(read('../sql/migrations/339_dd_section_signoff.sql'));
   db.exec(read('../sql/migrations/620_dd_case_lifecycle.sql'));
+  db.exec(read('../sql/migrations/202612252015_10650_dd_memo_versions.sql'));
   db.exec(read('../sql/migrations/302_push_subscriptions.sql'));
   // D1249: the router also reads migration 623's template store.
   db.exec(read('../sql/migrations/623_dd_team_templates.sql'));

@@ -48,7 +48,7 @@ const REASON = 'Synthetic reason: the IP assignment is a condition.';
 function world(opts: { browser?: boolean } = { browser: true }) {
   const { DB, db } = makeD1('');
   for (const t of TABLES) db.exec(stripForeignKeys(tableFromBaseline(baseline, t)));
-  for (const m of ['339_dd_section_signoff', '620_dd_case_lifecycle', '302_push_subscriptions', '623_dd_team_templates', '621_dd_flag_workflow', '622_dd_documents_due_reminders']) {
+  for (const m of ['339_dd_section_signoff', '620_dd_case_lifecycle', '202612252015_10650_dd_memo_versions', '302_push_subscriptions', '623_dd_team_templates', '621_dd_flag_workflow', '622_dd_documents_due_reminders']) {
     db.exec(read(`../sql/migrations/${m}.sql`));
   }
   const u = db.prepare('INSERT INTO users (id, email, name, role, is_active) VALUES (?, ?, ?, ?, 1)');
