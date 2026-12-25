@@ -58,13 +58,14 @@ test('a member reads their own runs only, whatever else the request names', asyn
   for (const bad of [0, -1, 1.5, NaN, undefined]) await assert.rejects(recentRailRuns(w.env, bad as any, { page: PAGE }), TypeError);
 });
 
-test('a page lists its own runs and proposals, and a missing or invalid page is refused', async () => {
+test('a page lists its own runs, each with every proposal it left, and a missing or invalid page is refused', async () => {
   const w = world();
   const here = w.run();
   w.run({ page: OTHER }); w.run({ page: null });
-  w.propose(here, { page: OTHER });
+  const elsewhere = w.propose(here, { page: OTHER }), beside = w.propose(here);
   const r = await w.read(ANA, { page: ` ${PAGE} ` });
-  assert.deepEqual([r.page, r.runs.map((x) => x.id), r.runs[0].proposals, r.runs[0].proposals_total], [PAGE, [here], [], 0]);
+  assert.deepEqual([r.page, r.runs.map((x) => x.id), r.runs[0].proposals.map((p) => p.uid), r.runs[0].proposals_total], [PAGE, [here], [beside, elsewhere], 2],
+    'a proposal recorded under another page name still belongs to its run');
   for (const page of [undefined, null, '', '   ', 7, 'a\nb', '<b>', 'x'.repeat(161)]) {
     const no: any = await recentRailRuns(w.env, ANA, { page });
     assert.deepEqual([no.ok, no.status, no.code], [false, 400, 'invalid_page'], JSON.stringify(page));

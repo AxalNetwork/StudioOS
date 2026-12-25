@@ -88,6 +88,7 @@ export async function recentRailRuns(env: Pick<Env, 'DB'>, userId: number, q: Ra
     ).bind(userId, page, at, id, limit + 1).all<UsageRow>();
     const { rows, hasMore } = trimPage(read.results, limit);
 
+    // By run, not by page: "Word the plan" records its run under one page's name and its proposal under another's.
     const proposed = new Map<number, ProposalRow[]>();
     if (rows.length) {
       const found = await env.DB.prepare(
@@ -96,9 +97,9 @@ export async function recentRailRuns(env: Pick<Env, 'DB'>, userId: number, q: Ra
                   ROW_NUMBER() OVER (PARTITION BY usage_log_id ORDER BY id DESC) AS place,
                   COUNT(*) OVER (PARTITION BY usage_log_id) AS total
              FROM ai_rail_proposals
-            WHERE user_id = ? AND rail_page = ? AND usage_log_id IN (SELECT value FROM json_each(?)))
+            WHERE user_id = ? AND usage_log_id IN (SELECT value FROM json_each(?)))
           WHERE place <= ? ORDER BY id DESC`,
-      ).bind(userId, page, JSON.stringify(rows.map((r) => r.id)), RUN_PROPOSALS_MAX).all<ProposalRow>();
+      ).bind(userId, JSON.stringify(rows.map((r) => r.id)), RUN_PROPOSALS_MAX).all<ProposalRow>();
       for (const p of found.results) proposed.set(p.usage_log_id, [...(proposed.get(p.usage_log_id) ?? []), p]);
     }
 
