@@ -929,6 +929,7 @@ const D1_TABLES: ReadonlyArray<readonly [string, string, Group]> = [
   ['team_allowlists', 'updated_by', 'personal'],
   ['team_members', 'social_email', 'personal'],
   ['team_rulebooks', 'created_by', 'workspace'],
+  ['team_room_agent_requests', 'requested_by_user_id approver_user_id', 'workspace'],
   ['team_room_messages', 'author_user_id', 'workspace'],
   ['team_rooms', 'created_by', 'workspace'],
   ['telegram_business_connections', 'telegram_user_id user_id', 'communications'],
@@ -1057,6 +1058,8 @@ const ERASURE: Record<string, ErasureAnswer> = {
   scope_tasks: { is: 'unspecified', question: 'Q5', today: 'changed' },
   agent_duties: { is: 'unspecified', question: 'Q5', today: 'changed' },
   // D9281: the person's room messages are kept for the room, with the name they posted under cleared ("Former member").
+  // D9283-p2: the request stays with its message; the asker's and the approver's ids are cleared.
+  team_room_agent_requests: { is: 'changed', by: 'eraseAccountAgents (eraseRoomAuthorship: the ids of the asker and the approver are cleared)' },
   team_room_messages: { is: 'changed', by: 'eraseAccountAgents (eraseRoomAuthorship: the author name on the person\'s room messages is cleared)' },
 };
 

@@ -64,6 +64,7 @@ import { companyAgentProject, effectiveBook, logEvent, maySponsor, scopeOfAgent,
 import type { Rules } from '../services/agents/catalogue';
 import { handoffBlockFor, handsOffTo, parseHandoff, proposeHandoff } from '../services/agents/handoffs';
 import { sessionBlock, sessionSkill } from '../services/agents/sessions';
+import { recordRoomReads, replyInRoom, requestOfTask, roomPromptLine, roomReads, type RoomReads } from '../services/teamRoomRequests';
 import {
   dailyLimitReached, laneLimitIn, markRun, moveTask, pauseAgent, runByUid, runsToday, scopeOfRow, scopeSettings, stepsOf, tellTeam,
   type PauseReason, type RunRow, type RunStep,
@@ -167,6 +168,8 @@ export async function load(d: LoopDeps, uid: string): Promise<StepOut> {
 export type Built = {
   ok: true; prompt: string; reads: string[]; notes: number; omitted: string[];
   scope: Scope; rules: Rules; projectId: number | null; bound: string[]; document: string | null; fund: string | null;
+  /** #9283 part 2: a run asked for in a team room, with what everyone there may open; null for any other run. */
+  room: { requestId: number; cut: RoomReads } | null;
 } | { ok: false; status: string; refusal: string; summary: string; pause?: PauseReason };
 type Refused = Extract<Built, { ok: false }>;
 type Cleared = { ok: true; s: Scope; projectId: number | null; rules: Rules; reads: string[] };
@@ -237,6 +240,10 @@ export async function buildContext(d: LoopDeps, l: Loaded): Promise<Built> {
   const c = await preflight(d, l);
   if (!c.ok) return c;
   const { s, projectId, rules } = c;
+  // #9283 part 2: a run asked for in a team room reads only what every person in the room may open, checked now.
+  const asked = await requestOfTask(d.env, l.task.uid);
+  const room = asked ? { requestId: asked.id, cut: await roomReads(d.env, s, l.agent, c.reads, projectId, d.readers) } : null;
+  const keys = room ? room.cut.reads : c.reads;
   // #3957: a scheduled session's skill, record and instruction: the member's words are data, never the prompt's own lines.
   // Read first: D4667-p3's document comes from it, and the book's reads need it.
   const session = await sessionBlock(d.env, l.task);
@@ -248,7 +255,7 @@ export async function buildContext(d: LoopDeps, l: Loaded): Promise<Built> {
   const rc: ReadContext = { scope: s, agent: l.agent, projectId, document, fund, runUid: l.run.uid };
   // D7076: none of these depends on another, so they run together; the book's reads a few at a time (`readAll`).
   const [results, notesRes, goal, handTo, handoff] = await Promise.all([
-    readAll(d.env, c.reads, rc, d.readers),
+    readAll(d.env, keys, rc, d.readers),
     d.env.DB.prepare(
       `SELECT kind, body, created_at FROM agent_memory_notes
         WHERE agent_id = ? AND scope_kind = ? AND IFNULL(company_id, 0) = ? AND IFNULL(project_id, 0) = ?
@@ -266,13 +273,14 @@ export async function buildContext(d: LoopDeps, l: Loaded): Promise<Built> {
     handsOffTo(d.env, l.agent),
     handoffBlockFor(d.env, l.task),
   ]);
-  const reads = c.reads.map((key, i) => ({ key, block: `<agent_data source="read:${key}" trust="data">${inert(results[i])}</agent_data>` }));
+  const reads = keys.map((key, i) => ({ key, block: `<agent_data source="read:${key}" trust="data">${inert(results[i])}</agent_data>` }));
   const notes = notesRes.results ?? [];
   const head = [
     `Task: ${l.task.title}`,
     l.task.detail ? `Detail: ${l.task.detail}` : '',
     goal ? `Goal: ${goal.title}${goal.why ? ` (why: ${goal.why})` : ''}` : '',
     l.task.source_kind === 'one_next_thing' && l.task.source_ref ? `One next thing: ${l.task.source_ref}` : '',
+    room ? roomPromptLine(room.cut) : '',
     handTo.length ? `If part of this belongs to another role, end your answer with one line {"handoff":{"to_role":"<role>","title":"<the task for them>","why":"<why>","note":"<what they need to know>"}}. Roles you may hand off to: ${handTo.join(', ')}. A person decides it. To ask for a planner or a reviewer rather than a worker, add "role":"planner" or "role":"reviewer"; a reviewer also names the run it reviews, "reviews":"<run uid>", and is never that run's author (D8081).` : '',
   ].filter(Boolean).join('\n');
   const blocks = [
@@ -290,7 +298,7 @@ export async function buildContext(d: LoopDeps, l: Loaded): Promise<Built> {
     else omitted.push(names[i]);
   });
   if (omitted.length) prompt += `\nLeft out for length: ${omitted.join(', ')}.`;
-  return { ok: true, prompt, reads: c.reads, notes: notes.length, omitted, scope: s, rules, projectId, bound: c.reads.filter((k) => !omitted.includes(k)), document, fund };
+  return { ok: true, prompt, reads: keys, notes: notes.length, omitted, scope: s, rules, projectId, bound: keys.filter((k) => !omitted.includes(k)), document, fund, room };
 }
 
 /** What a build read and left out, the run's own line (`runActivity.sourcesOf` reads it). Never the prompt. */
@@ -345,6 +353,8 @@ export async function runStep(d: LoopDeps, uid: string): Promise<StepOut> {
     if (b.pause) await pauseAgent(d.env, l.agent.id, b.pause, d.now());
     return end(d, l, 'run', b.status, b.refusal, b.summary);
   }
+  // Before the model call: the room's reply names what was left out and is held back if one of these reads closes.
+  if (b.room) await recordRoomReads(d.env, b.room.requestId, b.room.cut);
   // D7076: the one full build's line; a retried step keeps the line its first attempt wrote.
   if (!stepsOf(l.run).some((e) => e.name === 'run' && e.summary.startsWith('Read '))) await markRun(d.env, uid, 'run', { status: 'done', summary: readLine(b) });
   if (await computeRunRequested(d.env, uid)) {
@@ -515,6 +525,10 @@ export async function after(d: LoopDeps, uid: string, decision: Decision | null)
           summary: `${agentLabel(l.agent)} (${l.agent.role_key}) finished "${l.task.title.slice(0, 200)}"; a person ${decision.status} its proposal.`,
         } as CycleWrite);
       } catch { console.warn('[agents] cycle_activity_failed'); }
+    }
+    // #9283 part 2: a room's request is answered in its room. Once: the decision's own press posts it first.
+    if (l.run.proposal_uid) {
+      try { await replyInRoom(d.env, l.run.proposal_uid); } catch { console.warn('[rooms] reply_failed'); }
     }
   } else {
     // Attempts + 1; the third discard leaves the task for a person. Conditional on the count read, so a retry adds nothing.

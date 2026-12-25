@@ -20,8 +20,10 @@
 import { Hono } from 'hono';
 import type { Env } from '../types';
 import { requireAuth } from '../auth';
+import { refuse } from '../util/refusal';
+import { roomDecisionRefusal } from '../services/teamRoomRequests';
 import { neverFillMessage } from '../services/fills/neverFill';
-import { NeverFillRefusal, decideRail, listRail, type RailDecision, type RailProposalStatus } from '../services/railProposals';
+import { NeverFillRefusal, decideRail, getRail, listRail, type RailDecision, type RailProposalStatus } from '../services/railProposals';
 
 const r = new Hono<{ Bindings: Env }>();
 
@@ -61,6 +63,9 @@ r.post('/:uid/decide', async (c) => {
     }
     throw e;
   }
+  // #9283 part 2: the sponsor's own proposal can still belong to the approver named in a team room.
+  const named = decided ? null : await roomDecisionRefusal(c.env, c.req.param('uid'), user.id, decision);
+  if (named && await getRail(c.env, user.id, c.req.param('uid'))) return refuse(c, 403, { code: named.code, message: named.message });
   if (!decided) return c.json({ error: 'not_open', message: 'That proposal is not yours, or it has already been decided.' }, 409);
   return c.json({ proposal: decided });
 });
