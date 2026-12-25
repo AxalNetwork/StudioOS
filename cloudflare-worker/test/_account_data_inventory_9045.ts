@@ -485,6 +485,8 @@ const D1_TABLES: ReadonlyArray<readonly [string, string, Group]> = [
   ['grow_proposal_receipts', 'undone_by accepted_by', 'audit'],
   ['growth_channels', 'owner_user_id created_by', 'workspace'],
   ['growth_partner_deals', 'created_by', 'personal'],
+  ['growth_partner_pilot_responsibilities', 'venture_user_id', 'personal'],
+  ['growth_partner_pilots', 'updated_by created_by', 'personal'],
   ['growth_partners', 'created_by contact_email', 'workspace'],
   ['help_guide_feedback', 'user_id', 'communications'],
   ['help_guide_view_marks', 'user_id', 'audit'],
