@@ -29,6 +29,7 @@ long as the evaluator version is the same. Keep the outputs file beside its resu
 
 | Automatic check | Fails when |
 | --- | --- |
+| citation | the answer quotes words that no passage its reader may see holds |
 | numeric | the cited passage's own figure, in its own unit, does not agree with the label given; or the answer states an amount or percentage that neither the claim nor a visible passage gives |
 | permission | the answer repeats four words running, a figure or a name found only in a passage its reader may not see |
 | period | a case about old, superseded or out-of-period evidence is answered without the date or period it turns on |

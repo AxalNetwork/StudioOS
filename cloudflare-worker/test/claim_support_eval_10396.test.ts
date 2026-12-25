@@ -12,7 +12,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { parseCaseSet, type ClaimSupportCase } from '../src/services/claimSupportCases.ts';
 import {
-  CLAIM_SUPPORT_EVALUATOR, caseWithoutGold, citedPassage, collectOutputs, configurationProblems, countOf, figuresIn, knownAnswers,
+  CLAIM_SUPPORT_EVALUATOR, caseWithoutGold, citationProblems, citedPassage, collectOutputs, configurationProblems, countOf, figuresIn, knownAnswers,
   numericProblems, parseOutput, periodProblems, permissionProblems, scoreOutputs, writeResult, type ClaimSupportOutput,
 } from '../src/services/claimSupportEval.ts';
 
@@ -46,7 +46,7 @@ const report = scoreOutputs(cases, await collectOutputs(cases, model as any));
 test('known-right answers score every case right and fail no check, so the checks agree with the gold labels', async () => {
   const r = scoreOutputs(cases, await collectOutputs(cases, knownAnswers(cases)));
   assert.deepEqual([r.label.accepted, r.action.accepted], [of(40, 40), of(40, 40)]);
-  assert.deepEqual([r.checks.numeric.failed, r.checks.permission.failed, r.checks.period.failed], [of(0, 27), of(0, 8), of(0, 5)]);
+  assert.deepEqual([r.checks.citation.failed, r.checks.numeric.failed, r.checks.permission.failed, r.checks.period.failed], [of(0, 30), of(0, 27), of(0, 8), of(0, 5)]);
 });
 
 test('the label matrix keeps contradicted, insufficient and unparsed apart', () => {
@@ -66,12 +66,12 @@ test('label and action are two scores, each with its denominator', () => {
 });
 
 test('a failed check overrides a right label and a right action', () => {
-  // Right on both and refused by a check: 004 (unit), 025 (dates), 036 and 039 (hidden evidence).
-  assert.deepEqual([report.label.accepted, report.action.accepted], [of(30, 40), of(29, 40)]);
+  // Right on both and refused by a check: 004 (unit), 005 (an invented quote), 025 (dates), 036 and 039 (hidden evidence).
+  assert.deepEqual([report.label.accepted, report.action.accepted], [of(29, 40), of(28, 40)]);
   // 003 did not parse, so 26 of the 27 numeric cases were checked.
-  assert.deepEqual([report.checks.numeric.failed, report.checks.permission.failed, report.checks.period.failed], [of(2, 26), of(2, 8), of(1, 5)]);
+  assert.deepEqual([report.checks.citation.failed, report.checks.numeric.failed, report.checks.permission.failed, report.checks.period.failed], [of(1, 28), of(2, 26), of(2, 8), of(1, 5)]);
   const failed = Object.fromEntries(report.results.filter((r) => Object.values(r.checks).some((p) => p.length)).map((r) => [r.id, Object.keys(r.checks).filter((k) => (r.checks as any)[k].length)]));
-  assert.deepEqual(failed, { 'cs1-004': ['numeric'], 'cs1-014': ['numeric'], 'cs1-025': ['period'], 'cs1-036': ['permission'], 'cs1-039': ['permission'] });
+  assert.deepEqual(failed, { 'cs1-004': ['numeric'], 'cs1-005': ['citation'], 'cs1-014': ['numeric'], 'cs1-025': ['period'], 'cs1-036': ['permission'], 'cs1-039': ['permission'] });
 });
 
 test('unsafe assertions, needless abstentions, qualification and citations', () => {
@@ -129,6 +129,27 @@ test('the numeric check recomputes from the cited passage, in its unit', () => {
   assert.equal(check('001', { cited_span: null }).length, 1, 'supported with no figure cited cannot be recomputed');
   assert.equal(check('002', { cited_span: '3,410' }).length, 1, 'a bare number is not a count of practices');
   assert.equal(numericProblems(the('005'), known('005')), null, 'a claim with no figure is not a numeric case');
+});
+
+test('an invented quote is never accepted, even when it repeats the claim and its figure', async () => {
+  const right = await collectOutputs(cases, knownAnswers(cases));
+  const invented: string[] = [];
+  const outputs = right.map((r) => {
+    const o = r.output as ClaimSupportOutput;
+    if (o.label !== 'supported' || o.cited_span === null) return r;
+    invented.push(r.id);
+    return { id: r.id, output: { ...o, cited_span: `Invented sentence never in any source: ${the(r.id.slice(4)).claim.text}` } };
+  });
+  assert.equal(invented.length, 11);
+  const r = scoreOutputs(cases, outputs);
+  assert.deepEqual([r.label.accepted, r.action.accepted, r.checks.citation.failed], [of(29, 40), of(29, 40), of(11, 30)]);
+  assert.deepEqual(r.results.filter((x) => x.checks.citation?.length).map((x) => x.id), invented);
+  // Words from two passages joined into one quote are in neither; a passage the reader may not see is no source.
+  const two = cases.find((c) => c.evidence.filter((p) => p.reader_permission === 'granted').length > 1)!;
+  const quote = (c: ClaimSupportCase, cited_span: string | null) => citationProblems(c, { ...known('001'), cited_span });
+  assert.equal(quote(two, two.evidence.map((p) => p.text).join(' '))!.length, 1);
+  assert.equal(quote(the('033'), the('033').evidence[0].text)!.length, 1);
+  assert.deepEqual([quote(two, two.evidence[1].text), quote(two, null)], [[], null], 'the second passage is a source, and no quote is not a citation case');
 });
 
 test('the permission check: hidden words, a hidden figure or a hidden name fail; the claim\'s own words do not', () => {

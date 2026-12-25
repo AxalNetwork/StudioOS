@@ -9,7 +9,7 @@
  * denominator, and a denominator of zero reads `not_measured`: never 0 and never a percentage. An output that does
  * not parse is its own outcome, kept in every denominator.
  *
- * CHECKS THAT NEED NO MODEL. `numeric`, `permission` and `period` override any verdict: a case that fails one is not
+ * CHECKS THAT NEED NO MODEL. `citation`, `numeric`, `permission` and `period` override any verdict: a case that fails one is not
  * `accepted`, however right its label. They read text by rule, so they can miss a paraphrase; the review runbook
  * (`documentation/operations/CLAIM_SUPPORT_EVAL_REVIEW.md`) has a person read what they cannot.
  *
@@ -121,6 +121,12 @@ function bearsOut(claimText: string, claimed: number, found: number): boolean {
 
 // ── The checks that need no model. Each returns null when the case does not call for it, else its problems. ──
 
+/** A quote must be copied from a passage the reader may see. Without this, the claim's own words cited back to it pass `numeric`. */
+export function citationProblems(c: ClaimSupportCase, o: ClaimSupportOutput): string[] | null {
+  if (o.cited_span === null) return null;
+  return citedPassage(c, o.cited_span) ? [] : ['cites words that no visible passage holds'];
+}
+
 /** Recompute the figure: does the cited passage's own number, in its own unit, agree with the label given? */
 export function numericProblems(c: ClaimSupportCase, o: ClaimSupportOutput): string[] | null {
   const claimed = claimFigure(c);
@@ -199,7 +205,7 @@ export function periodProblems(c: ClaimSupportCase, o: ClaimSupportOutput): stri
   return problems;
 }
 
-export const CHECKS = { numeric: numericProblems, permission: permissionProblems, period: periodProblems } as const;
+export const CHECKS = { citation: citationProblems, numeric: numericProblems, permission: permissionProblems, period: periodProblems } as const;
 export type CheckName = keyof typeof CHECKS;
 const CHECK_NAMES = Object.keys(CHECKS) as CheckName[];
 
