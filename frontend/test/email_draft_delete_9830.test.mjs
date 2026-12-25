@@ -11,7 +11,7 @@
  * asks before deleting an unsaved edit and closes first; Eadwyn's proposal
  * deletes nothing.
  */
-import test from 'node:test';
+import test, { mock } from 'node:test';
 import assert from 'node:assert/strict';
 import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
@@ -443,8 +443,12 @@ async function composing() {
   api.revise = (uid, b) => (b.estimate ? Promise.resolve(quote) : out(v('b2', { parent_uid: uid, created_at: '2026-11-21 08:00:00' })));
   api.draft = () => out(v('c1', { created_at: '2026-11-21 08:00:00' }));
   const ui = await open(api);
-  await ui.press(ui.by('thread-draft-open'));
-  await act(async () => { await new Promise((r) => setTimeout(r, 450)); }); await act(flush);
+  // The composer asks for a price after a short pause; the pause runs on a fake clock.
+  mock.timers.enable({ apis: ['setTimeout'] });
+  try {
+    await ui.press(ui.by('thread-draft-open'));
+    await act(async () => { mock.timers.tick(1000); }); await act(flush);
+  } finally { mock.timers.reset(); }
   return { api, ui, go: async () => { await act(async () => { release(); }); await act(flush); } };
 }
 
