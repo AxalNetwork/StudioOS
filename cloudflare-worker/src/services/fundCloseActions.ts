@@ -184,6 +184,15 @@ export async function assignOwner(env: Env, actorId: number, fund: any, entities
   return { key: held.key, role: choice.role, name: choice.name };
 }
 
+/** One correction of a period is ever in force: refuse this draft once an issued period corrects the same one. The issuing write asks again. */
+async function refuseSecondCorrection(env: Env, period: PeriodRow) {
+  const corrects = correctsOf(period);
+  if (corrects === null) return;
+  const issued = await env.DB.prepare(`SELECT id FROM fund_report_periods WHERE fund_id = ? AND status = 'issued'
+     AND CASE WHEN json_valid(notes) THEN json_extract(notes, '$._receipt.corrects_period_id') END = ? LIMIT 1`).bind(period.fund_id, corrects).first();
+  if (issued) throw refuseWith(409, 'already_corrected', 'Another correction of this period is already issued. Record a correction of that one instead.');
+}
+
 /** Freeze the reconciled period. Closing the same records twice is one close. */
 export async function closePeriod(env: Env, actorId: number, fund: any, entities: Entity[], period: PeriodRow, body: any) {
   const now = await fresh(env, entities, period, body?.digest);
@@ -192,6 +201,7 @@ export async function closePeriod(env: Env, actorId: number, fund: any, entities
   if (corrects !== null) {
     const source = await latestClose(env, corrects);
     if (source?.status !== 'issued') throw refuseWith(409, 'corrected_not_issued', 'The period this one corrects was not issued from a close.');
+    await refuseSecondCorrection(env, period);
   }
   const last = await latestClose(env, period.id);
   if (last && last.figures_sha256 === now.digest) return { ...(await closeView(env, last))!, created: false };
@@ -237,6 +247,7 @@ export async function approveClose(env: Env, actorId: number, fund: any, entitie
   refuseHeld(now.holds);
   const close = await latestClose(env, period.id);
   if (!close || close.figures_sha256 !== now.digest) throw refuseWith(409, 'not_closed', 'Close the period on its current records before it is approved.');
+  await refuseSecondCorrection(env, period);
   if (close.approved_by !== null) throw refuseWith(409, 'already_approved', 'This close is already approved.');
   if ((await preparers(env, entities, period, close)).has(actorId)) {
     throw refuseWith(403, 'preparer_cannot_approve', 'You prepared part of this close. Another Axal admin has to approve it.');
@@ -270,8 +281,10 @@ export async function issueClose(env: Env, actorId: number, fund: any, entities:
     env.DB.prepare(`UPDATE fund_period_closes SET status = 'issued', issued_by = ?, issued_at = ?
        WHERE id = ? AND status = 'closed' AND figures_sha256 = ? AND (? IS NULL OR approved_by IS NOT NULL)
          AND NOT EXISTS (SELECT 1 FROM fund_period_closes n WHERE n.report_period_id = fund_period_closes.report_period_id AND n.revision > fund_period_closes.revision)
-         AND EXISTS (SELECT 1 FROM fund_report_periods p WHERE p.id = fund_period_closes.report_period_id AND p.status = 'draft' AND p.notes IS ?)`)
-      .bind(actorId, at, close.id, now.digest, corrects, period.notes),
+         AND EXISTS (SELECT 1 FROM fund_report_periods p WHERE p.id = fund_period_closes.report_period_id AND p.status = 'draft' AND p.notes IS ?)
+         AND NOT EXISTS (SELECT 1 FROM fund_report_periods q WHERE q.fund_id = ? AND q.status = 'issued'
+           AND CASE WHEN json_valid(q.notes) THEN json_extract(q.notes, '$._receipt.corrects_period_id') END = ?)`)
+      .bind(actorId, at, close.id, now.digest, corrects, period.notes, period.fund_id, corrects),
     audit(env, actorId, 'fund_close_statements_issued', { fund_id: fund.id, period_id: period.id, revision: close.revision, corrects_period_id: corrects, statements: statements.length, digest: now.digest }),
     ...inserts,
     env.DB.prepare(`UPDATE fund_report_periods SET status = 'issued', issued_at = ?, issued_by = ?, updated_at = datetime('now')
@@ -279,7 +292,10 @@ export async function issueClose(env: Env, actorId: number, fund: any, entities:
       .bind(at, actorId, period.id, close.id, at),
   ]);
   if (results.some((r) => r.success !== true)) throw new Error('Fund close write failed');
-  if (Number(results[0].meta.changes) !== 1) throw refuseWith(409, 'checklist_changed', 'The close changed while it was being issued. Refresh, then try again.');
+  if (Number(results[0].meta.changes) !== 1) {
+    await refuseSecondCorrection(env, period);
+    throw refuseWith(409, 'checklist_changed', 'The close changed while it was being issued. Refresh, then try again.');
+  }
   return { ...(await closeView(env, await latestClose(env, period.id)))!, statements: statements.length };
 }
 

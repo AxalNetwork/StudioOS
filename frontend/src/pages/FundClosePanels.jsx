@@ -7,7 +7,7 @@ import { useCloseRead } from '../hooks/useCloseRead.js';
 import CloseStatements, { CompareTable } from './investor/fund/CloseStatements.jsx';
 import { CloseTag } from './investor/fund/CloseTag.jsx';
 import {
-  HISTORY_LABELS, HOLD_LABELS, ITEM_LABELS, METRIC_LABELS, NOT_RECORDED, closeBlocked, day, holdSentence, issueBlocked, itemSentences, metricValue, money, multiple,
+  CARRY_UNCONFIRMED, HISTORY_LABELS, HOLD_LABELS, ITEM_LABELS, METRIC_LABELS, NOT_RECORDED, closeBlocked, day, holdSentence, issueBlocked, itemSentences, metricValue, money, multiple,
   signedMoney, stamp, stopsOf,
 } from '../lib/fundCloseModel.js';
 import './fundClose.css';
@@ -216,7 +216,7 @@ function Reconciliation({ checklist, reload, refreshing, say }) {
     <section className="fc-card" aria-labelledby="fc-rc"><h2 id="fc-rc">Cash and holdings · {cur}</h2>
       <table className="fc-table fc-lines"><thead><tr>{['Line', 'Platform', 'Independent', 'Minor units', 'Difference', 'State', 'Owner'].map((h) => <th key={h} scope="col">{h}</th>)}</tr></thead><tbody>
         {entity.lines.map((l) => <tr key={l.key} data-testid={`close-line-${l.key}`}><th scope="row">{l.label}{l.detail && <span className="fc-mu fc-block">{l.detail}</span>}</th>
-          {l.item === 'waterfall' ? <td colSpan={4} className="fc-n" data-label="Compared">{l.count ? 'Held: the carry policy is an open owner decision (#10399)' : 'No carry split is needed'}</td> : <>
+          {l.item === 'waterfall' ? <td colSpan={4} className="fc-n" data-label="Compared">{l.count ? `Held: ${CARRY_UNCONFIRMED}` : 'No carry split is needed'}</td> : <>
             <td className="fc-n" data-label="Platform">{show(l, l.platform)}</td><td className="fc-n" data-label="Independent">{show(l, l.independent)}</td>
             <td className="fc-n fc-mu" data-label="Minor units">{l.unit !== 'minor' ? 'Not money' : l.platform === null ? NOT_RECORDED : l.platform.toLocaleString('en-US')}</td>
             <td className="fc-n" data-label="Difference">{l.difference === null ? 'Not compared' : show(l, l.difference)}</td></>}

@@ -37,6 +37,9 @@ export const stopsOf = (hold) => [...hold.holds.map((key) => STOPS[key] ?? key),
 
 export const metricValue = (metric, value, currency) => (metric.unit === 'minor' ? money(value, currency) : metric.key === 'xirr_bps' ? bpsPercent(value) : multiple(value));
 
+/** D10399 settled the carry rule on 2026-12-15 (cumulative, whole fund). These two terms still await confirmation, so a split stays held. */
+export const CARRY_UNCONFIRMED = 'the fund’s hurdle and its treatment of executed events are not confirmed (D10399)';
+
 /** One sentence for a held item: the subject, the amount in its own currency, and what is wrong. */
 export function holdSentence(hold, end) {
   const amount = money(hold.amount_minor, hold.currency); const who = hold.subject;
@@ -46,7 +49,7 @@ export function holdSentence(hold, end) {
     case 'custody_difference': return `${who}: the recorded shares and the custodian’s count differ by ${units(hold.units)}`;
     case 'custody_unrecorded': return `${who}: a share count is not recorded on one side`;
     case 'unknown_reserve': return who ? `Follow-on reserve for ${who}: amount not recorded` : 'No reserve is recorded, and no reserve of zero either';
-    case 'rule_not_approved': return `Carry split of ${amount} · the carry policy is an open owner decision (#10399)`;
+    case 'rule_not_approved': return `Carry split of ${amount} · ${CARRY_UNCONFIRMED}`;
     case 'no_independent': return `${METRIC_LABELS[who] ?? who}: no independent figure is recorded to compare`;
     case 'difference': return `${who}: the two figures differ by ${amount}`;
     case 'not_recorded': return `${who}: the platform has no figure for this period`;
