@@ -5,6 +5,7 @@ import React, { act } from 'react';
 import SizeAndScenarios from '../src/pages/research/study/sections/SizeAndScenarios.jsx';
 import { marketSizingApi } from '../src/lib/api/marketSizing.js';
 import { researchStudyRefsApi } from '../src/lib/api/researchStudyRefs.js';
+import { marketEstimatesApi } from '../src/lib/api/marketEstimates.js';
 import { cycleValidateApi } from '../src/lib/api/cycleValidate.js';
 import { mountContracts } from './_contracts_dom.mjs';
 
@@ -35,6 +36,7 @@ async function mount(t, options = {}) {
   t.mock.method(cycleValidateApi, 'marketReadiness', async id => {
     calls.source.push(id); return options.readiness ? options.readiness() : { sources: [{ id: 31, title: 'Industry directory' }] };
   });
+  t.mock.method(marketEstimatesApi, 'list', async () => ({ estimates: [] })); // D10626: the same section lists the study's estimates
   t.mock.method(marketSizingApi, 'versions', async () => ({ versions: [version] }));
   t.mock.method(marketSizingApi, 'version', async (id, uid) => { calls.version.push([id, uid]); return { version }; });
   t.mock.method(marketSizingApi, 'preview', async (id, body) => {

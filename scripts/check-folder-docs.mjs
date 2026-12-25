@@ -132,6 +132,7 @@ const DOCUMENTED = new Map([
   ['scripts',                         'build, deploy and the CI guards'],
   ['scripts/baselines/sql-prepare',   'one reviewed SQL-prepare ledger file per Worker source file'],
   ['scripts/baselines/auth-inventory','one authorization review ledger per route family'],
+  ['scripts/baselines/ai-components', 'one ledger of recorded AI component manifests per task (D10621)'],
   ['scripts/baselines/company-scope', 'one company-scope ledger per route family (D8526)'],
   ['scripts/ci',                      'CI evidence, provider boundaries and verified tool acquisition'],
   ['scripts/ci/runners',              'Runner bootstrap, supervisor lifecycle, execution boundaries, export and recovery evidence'],
@@ -161,6 +162,7 @@ const DOCUMENTED = new Map([
   ['documentation/architecture/route-map/canvases/part-5', 'one route-map canvas row per file (D4102)'],
   ['documentation/audits',            'dated snapshots — true on their date only'],
   ['documentation/operations',        'runbooks — the steps to ship, check and recover production'],
+  ['documentation/product',           'positioning, claims, pricing research and pilot studies'],
   ['documentation/skill-drafts/D4526', 'newly authored HQ skill package staged outside deployment'],
   ['documentation/skill-drafts/D4526/cases', 'synthetic evaluation cases for the staged HQ package'],
   // Nested folders heavy enough to be opaque from their parent alone.
@@ -190,6 +192,7 @@ const DOCUMENTED = new Map([
   ['frontend/src/pages/subsidiary/licence',   'the Licences page\'s tabs, the Administrator\'s own licence (D800, D804, D988)'],
   ['frontend/src/pages/admin/kyc',            'KYC & KYB under Approvals (D1228): People\'s case (D1233), Businesses and a business\'s case (D1234), their dialogs and models'],
   ['frontend/src/pages/admin/lab',            'the Spin-Out Lab\'s admin page under Programs (D937)'],
+  ['frontend/src/pages/admin/formation',      'HQ\'s formation console under Programs (D6701) and its partner, catalogue and rules editors (D6702)'],
   ['frontend/src/pages/admin/fundAdmin',      'the fund administration console (D714) and, since D880, Axal VC\'s own Mercury connections'],
   ['frontend/src/pages/admin/segments',       'Persona segments under Accounts (D997)'],
   ['frontend/src/pages/admin/profiles',       'Partner profiles under Approvals (D989)'],

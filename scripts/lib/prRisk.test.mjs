@@ -1,9 +1,9 @@
 // D5580 (#5580 part 1): hunk risk classes, the four evidence fields, scan determinism and the baseline snapshot.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { annotate, baseAge, comparableBases, criticalReason, dedupe, hunkRisk, isStale, mergeStatus, parseHunks, queueDelay, requiredChecks, requiredFromRules, snapshot, spansTouch } from './prRisk.mjs';
+import { annotate, baseAge, comparableBases, criticalReason, dedupe, hunkRisk, isStale, mergeStatus, parseHunks, queueDelay, requiredChecks, requiredFromRules, reviewDelay, snapshot, spansTouch } from './prRisk.mjs';
 import { clusters, evidenceText, pairs, render, summary } from './prOverlap.mjs';
-import { makeApi, main, report } from '../pr-overlap.mjs';
+import { makeApi, main, readReviews, report } from '../pr-overlap.mjs';
 
 const BASE = 'a'.repeat(40), OTHER = 'b'.repeat(40);
 const sha = n => String(n).padStart(40, 'c');
@@ -212,8 +212,11 @@ test('the scan drops vanished and closed PRs, dedupes, marks a moved head stale 
   assert.match(logs.join('\n'), /### Work in flight \(partial\)\n\nUnreadable: claim refs unreadable\./);
   assert.deepEqual(snap.prs.map(p => [p.number, p.stale]), [[5523, false], [5553, false], [5562, false], [5563, false], [9003, true]]);
   assert.deepEqual(snap.prs.find(p => p.number === 9003).evidence.queue, { status: 'not measured', reason: 'not read', maxMinutes: null });
+  // Part 9: this fixture serves no timeline, so review delay is unmeasured with its reason, never 0.
+  assert.deepEqual(snap.prs[0].evidence.review, { status: 'not measured', reason: 'PR timeline unreadable', since: null, delayMinutes: null, waitingMinutes: null });
+  assert.deepEqual(snap.prs.find(p => p.number === 9003).evidence.review.reason, 'not read');
   assert.deepEqual(snap.prs[0].paths, [DELIVERY]);
-  assert.deepEqual(Object.keys(snap.prs[0].evidence).sort(), ['baseAge', 'checks', 'merge', 'queue']);
+  assert.deepEqual(Object.keys(snap.prs[0].evidence).sort(), ['baseAge', 'checks', 'merge', 'queue', 'review']);
   const clash = snap.pairs.find(p => p.a === 5563 && p.b === 5523);
   assert.deepEqual(clash.paths[0].hunks.ranges, [{ a: { start: 120, end: 122 }, b: { start: 121, end: 125 } }]);
   assert.equal(clash.textualConflict, 'not checked');
@@ -256,4 +259,97 @@ test('the hourly workflow uploads the dated snapshot as a 30-day artifact with a
   assert.match(source, /stamp="\$\(date -u \+%Y%m%dT%H%MZ\)"/);
   assert.match(source, /uses: actions\/upload-artifact@[a-f0-9]{40} # v7\.0\.2\n {8}with:\n {10}name: pr-overlap-snapshot-\$\{\{ env\.PR_OVERLAP_STAMP \}\}\n {10}path: \$\{\{ runner\.temp \}\}\/pr-overlap\/\n {10}retention-days: 30\n/);
   assert.doesNotMatch(source, /git (?:add|commit|push)/);
+});
+
+// ── Part 9: review delay ──
+const NOW9 = Date.parse('2026-11-13T12:00:00Z');
+const at9 = hhmm => `2026-11-13T${hhmm}:00Z`;
+const asked = (extra = {}) => ({ number: 1, draft: false, user: { login: 'author' }, created_at: at9('01:00'), ...extra });
+const ready = hhmm => ({ event: 'ready_for_review', created_at: at9(hhmm) });
+const drafted = hhmm => ({ event: 'convert_to_draft', created_at: at9(hhmm) });
+const reviewed = (hhmm, extra = {}) => ({ event: 'reviewed', submitted_at: at9(hhmm), state: 'commented', author_association: 'COLLABORATOR', user: { login: 'reviewer', type: 'User' }, ...extra });
+
+test('review delay runs from the last ready_for_review, or creation, to the first review after it', () => {
+  assert.deepEqual(reviewDelay(asked(), [ready('08:00'), reviewed('10:30'), reviewed('09:15')], NOW9),
+    { status: 'reviewed', since: '2026-11-13T08:00:00.000Z', delayMinutes: 75, waitingMinutes: null });
+  assert.equal(reviewDelay(asked(), [reviewed('02:00')], NOW9).delayMinutes, 60, 'opened ready: the clock starts at creation');
+  assert.deepEqual(reviewDelay(asked(), [ready('08:00')], NOW9), { status: 'waiting', since: '2026-11-13T08:00:00.000Z', delayMinutes: null, waitingMinutes: 240 });
+  const again = reviewDelay(asked(), [ready('03:00'), reviewed('04:00'), drafted('05:00'), ready('11:00')], NOW9);
+  assert.deepEqual([again.status, again.waitingMinutes], ['waiting', 60], 'a review before the last request does not answer it');
+  assert.equal(reviewDelay(asked(), [ready('11:00'), drafted('05:00')], NOW9).status, 'waiting', 'ordered by time, not by position');
+  assert.equal(reviewDelay(asked(), [reviewed('01:00')], NOW9).delayMinutes, 0, 'a measured zero is allowed');
+});
+
+test('review delay counts only a person with write standing other than the author', () => {
+  for (const [name, extra] of Object.entries({
+    author: { user: { login: 'Author', type: 'User' } }, bot: { user: { login: 'scanner[bot]', type: 'Bot' } }, outsider: { author_association: 'NONE' }, ghost: { user: null },
+  })) assert.equal(reviewDelay(asked(), [ready('08:00'), reviewed('09:00', extra)], NOW9).status, 'waiting', name);
+  assert.equal(reviewDelay(asked({ user: null }), [reviewed('09:00')], NOW9).status, 'not measured', 'an unknown author could be the reviewer');
+});
+
+test('an unread, undated or contradictory review delay has a reason and no number; a draft is not waiting', () => {
+  const blank = { since: null, delayMinutes: null, waitingMinutes: null };
+  assert.deepEqual(reviewDelay(asked({ draft: true }), [ready('08:00')], NOW9), { status: 'not waiting', reason: 'draft: review not asked for yet', ...blank });
+  assert.equal(reviewDelay(asked({ detail: { draft: true } }), [], NOW9).status, 'not waiting', 'the later detail read wins');
+  for (const [pr, events, reason] of [
+    [asked(), null, 'PR timeline unreadable'], [asked(), [drafted('08:00')], 'draft state changed during the scan'], [asked(), [{ event: 'ready_for_review' }], 'a draft change has no time'],
+    [asked({ created_at: undefined }), [], 'the time review was asked for is not recorded'], [asked({ created_at: at9('13:00') }), [], 'the time review was asked for is not recorded'],
+  ]) assert.deepEqual(reviewDelay(pr, events, NOW9), { status: 'not measured', reason, ...blank });
+});
+
+test('review delay stays apart from CI, checks and conflicts, and the comment line does not change while a wait runs', () => {
+  const line = now => evidenceText({ number: 1, evidence: { review: reviewDelay(asked(), [ready('08:00')], now) } });
+  assert.match(line(NOW9), /merge vs base: unknown · required checks: unknown \(not read\) · CI queue: not measured \(not read\) · base: unknown \(not read\) · review: none yet, waiting since 2026-11-13T08:00:00\.000Z$/);
+  assert.equal(line(NOW9), line(NOW9 + 3600000));
+  assert.match(evidenceText({ number: 1, evidence: { review: { status: 'not measured', reason: '<b>@x' } } }), /review: not measured \(&lt;b&gt;&#64;x\)$/);
+  assert.match(evidenceText({ number: 1, evidence: { review: reviewDelay(asked(), [ready('08:00'), reviewed('08:30')], NOW9) } }), /review: first review after 30 min$/);
+});
+
+/** Timeline fixture: `pages[number]` is that PR's list of pages; `left` is what the request cap still allows. */
+function timelineApi(pages, left = Infinity) {
+  const calls = [];
+  const api = async (method, path) => {
+    calls.push(`${method} ${path}`); left--;
+    const m = /^issues\/(\d+)\/timeline\?per_page=100&page=(\d+)$/.exec(path);
+    const page = pages[m[1]]?.[Number(m[2]) - 1];
+    if (!page) throw new Error('500');
+    return page;
+  };
+  api.left = () => left;
+  return { api, calls };
+}
+const measured = (number, extra = {}) => asked({ number, evidence: {}, ...extra });
+
+test('readReviews reads whole timelines oldest PR first, and asks nothing for a draft or an unread PR', async () => {
+  const filler = Array.from({ length: 100 }, () => ({ event: 'committed' }));
+  const { api, calls } = timelineApi({ 3: [filler, [ready('08:00'), reviewed('09:00')]], 5: [[]], 6: [filler, filler, filler, filler] });
+  const prs = [measured(6), measured(5), measured(3), measured(4, { draft: true }), asked({ number: 2, stale: true }), measured(7)];
+  assert.deepEqual(await readReviews(api, prs, { now: NOW9 }), []);
+  const by = Object.fromEntries(prs.map(p => [p.number, p.evidence?.review]));
+  assert.equal(by[3].delayMinutes, 60);
+  assert.equal(by[5].status, 'waiting');
+  assert.deepEqual([by[6].status, by[6].reason, by[6].waitingMinutes], ['not measured', 'more than 300 timeline events', null]);
+  assert.equal(by[4].status, 'not waiting');
+  assert.equal(by[2], undefined);
+  assert.equal(by[7].reason, 'PR timeline unreadable');
+  assert.deepEqual(calls.map(c => /issues\/(\d+)/.exec(c)[1]), ['3', '3', '5', '6', '6', '6', '7']);
+});
+
+test('readReviews spends only what the scan left above the comments\' reserve, and says how many it missed', async () => {
+  const pages = { 1: [[]], 2: [[]], 3: [[]] }, prs = () => [measured(1), measured(2), measured(3)];
+  const tight = timelineApi(pages, 40), list = prs();
+  assert.deepEqual(await readReviews(tight.api, list, { now: NOW9 }), ['review delay not read for 1 PR(s): review read budget reached']);
+  assert.equal(tight.api.left(), 38, 'two requests a PR and 32 more stay for the comments');
+  assert.deepEqual(list.map(p => p.evidence.review.status), ['waiting', 'waiting', 'not measured']);
+  assert.equal(list[2].evidence.review.reason, 'review read budget reached');
+  const capped = timelineApi(pages);
+  assert.equal((await readReviews(capped.api, prs(), { now: NOW9, maxRequests: 1 })).length, 1);
+  assert.equal(capped.calls.length, 1);
+});
+
+test('makeApi reports what both of its caps leave', async () => {
+  const api = makeApi('example/repo', { maxRequests: 10, minRemaining: 100, exec: () => 'HTTP/2 200\nx-ratelimit-remaining: 105\n\n[]' });
+  assert.equal(api.left(), 10);
+  await api('GET', 'pulls');
+  assert.equal(api.left(), 5, 'the rate-limit floor is nearer than the request cap');
 });
