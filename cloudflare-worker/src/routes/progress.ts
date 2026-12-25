@@ -34,6 +34,7 @@ import { holdsLicence } from '../services/accountLicences';
  */
 import { logAdminAction } from '../services/adminAudit';
 import { logCycleWrite, logCycleWriteStatement } from '../services/cycleActivity';
+import { keyResultsProgress } from '../services/roadmapKeyResults';
 import { Hono } from 'hono';
 import type { Context } from 'hono';
 import { projectInActiveCompany } from '../services/tenancyScope';
@@ -1208,22 +1209,8 @@ function normalizeKeyResults(raw: unknown): KeyResult[] {
 
 function serializeOkr(r: OkrRow) {
   const krs = safeJsonParseArray<Partial<KeyResult>>(r.key_results_json);
-  // Compute aggregate progress as the average of (current/target) ratios,
-  // clamped to [0, 1]. Mirrors backend.app.api.routes.progress._serialize_okr.
-  let progress: number | null = null;
-  if (krs.length > 0) {
-    const ratios: number[] = [];
-    for (const kr of krs) {
-      const tgt = typeof kr.target === 'number' ? kr.target : null;
-      const cur = typeof kr.current === 'number' ? kr.current : null;
-      if (tgt != null && tgt !== 0 && cur != null) {
-        ratios.push(Math.max(0, Math.min(1, cur / tgt)));
-      }
-    }
-    if (ratios.length > 0) {
-      progress = Math.round((ratios.reduce((a, b) => a + b, 0) / ratios.length) * 1000) / 1000;
-    }
-  }
+  // The one average (D8776 part 6): `/build/roadmap` reads the same figure.
+  const { progress } = keyResultsProgress(krs);
   return {
     id: r.id,
     project_id: r.project_id,

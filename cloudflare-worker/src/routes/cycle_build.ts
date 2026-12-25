@@ -29,6 +29,8 @@ import { isProjectAgent, mayOwn } from '../services/buildOwners';
 import { hasRecords } from '../services/records/index';
 import { ownedRow } from '../services/records/owned';
 import { MVP_VALUES, MVP_EFFORTS, MVP_STATUSES, deleteRoadmapItem, moveRoadmapItem, roadmapCreateChecks } from './progress';
+import { FED_REFUSAL, KEY_RESULTS_CHANGED, keyResultsSource, keyResultsToken, keyResultsView, mergeKeyResults, storedKeyResults, writeKeyResults } from '../services/roadmapKeyResults';
+import { refusalBody } from '../util/refusal';
 import { isKpiKey, CUSTOM_PREFIX } from '../services/growKpis';
 import { SYSTEM_STATE_LABEL, SYSTEM_STATE_ORDER, systemNeedsReconnect, systemStateOf } from '../services/systemsState';
 import { connectionAction, connectionWhy, notConnectedTools, systemsPart, systemsWithoutCompany, toolSyncLines, withLastFailures } from '../services/operatingSystemsView';
@@ -2191,6 +2193,7 @@ async function patchRoadmap(c: WriteCall, ctx: WriteCtx): Promise<Response> {
   if (!existing) return c.json({ detail: 'Roadmap item not found' }, 404);
   const body = await jsonBody(c); if (!body) return c.json({ detail: 'Body required' }, 400);
   const has = (key: string) => Object.hasOwn(body, key);
+  if (has('key_results')) return patchKeyResults(c, ctx, id!, body);
   const title = has('title') ? text(body.title) : existing.objective;
   const column = has('column') ? body.column : undefined;
   const ownerId = has('owner_user_id') ? (body.owner_user_id == null ? null : positiveId(body.owner_user_id)) : existing.owner_user_id;
@@ -2225,6 +2228,36 @@ async function patchRoadmap(c: WriteCall, ctx: WriteCtx): Promise<Response> {
       userId: ctx.user.id, kanbanStatus: column, sortOrder: await columnEnd(c.env, ctx.project.id, column) });
   }
   return c.json({ ok: true, id });
+}
+/**
+ * D8776 part 6 (#8776, BLR09): an item's key results, `{ key_results: [{ position, text, target, unit }],
+ * key_results_token }` as `GET /api/founder/roadmap/:projectId` gave them. It is a write of its own: the body
+ * carries nothing else, so a 409 never leaves half of it stored. `services/roadmapKeyResults.ts` holds the rules.
+ */
+async function patchKeyResults(c: WriteCall, ctx: WriteCtx, id: number, body: Record<string, unknown>): Promise<Response> {
+  const refuse = (status: number, code: string, message: string, extra: Record<string, unknown> = {}) => c.json(refusalBody({ code, message, extra }), status);
+  if (Object.keys(body).some(key => key !== 'key_results' && key !== 'key_results_token')) return refuse(400, 'key_results_alone', 'Save key results on their own, without other fields.');
+  if (typeof body.key_results_token !== 'string' || !body.key_results_token) return refuse(400, 'key_results_token_required', 'Reload the key results before you save them.');
+  const row = await c.env.DB.prepare('SELECT key_results_json FROM roadmap_okrs WHERE id = ? AND project_id = ?').bind(id, ctx.project.id).first<{ key_results_json: string | null }>();
+  if (!row) return refuse(404, 'roadmap_item_not_found', 'Roadmap item not found');
+  const source = await keyResultsSource(c.env, id);
+  if (source) return refuse(409, 'key_results_fed', FED_REFUSAL[source], { source });
+  const before = row.key_results_json ?? null;
+  if (body.key_results_token !== await keyResultsToken(before)) return refuse(409, 'key_results_changed', KEY_RESULTS_CHANGED);
+  const stored = storedKeyResults(before);
+  if (!stored) return refuse(409, 'key_results_unreadable', 'The stored key results could not be read, so nothing was saved over them.');
+  const out = mergeKeyResults(stored, body.key_results);
+  if ('refusal' in out) {
+    const { code, message, ...where } = out.refusal;
+    return refuse(400, code, message, where);
+  }
+  const after = JSON.stringify(out.merged);
+  // Nothing changed: nothing is written, and the activity log records no change.
+  if (after === JSON.stringify(stored)) return c.json({ ok: true, id, ...await keyResultsView(before, null) });
+  if (!await writeKeyResults(c.env, { projectId: ctx.project.id, itemId: id, before, after })) return refuse(409, 'key_results_changed', KEY_RESULTS_CHANGED);
+  // Logged after the write, not in a batch with it: a batch would log a change the conditional UPDATE refused.
+  await logged(c.env, ctx.project.id, ctx.user.id, 'product-roadmap', id, 'build_roadmap_details_changed', 'Key results changed').run();
+  return c.json({ ok: true, id, ...await keyResultsView(after, null) });
 }
 
 // D690 (#1695 decision 6): a founder is a holder the cap-table code writes.
