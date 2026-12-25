@@ -12,7 +12,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { PLAN_JSON_MARK } from './migrationPlan.mjs';
-import { appliedInProduction, intervalChanges, liveInterval, renderLiveWindow } from './releaseWindow.mjs';
+import { HEALTHY, appliedInProduction, intervalChanges, liveInterval, renderLiveWindow, unhealthyAnswers } from './releaseWindow.mjs';
 
 const LIVE = '11111111-1111-4111-8111-111111111111';
 const OLDER = '22222222-2222-4222-8222-222222222222';
@@ -168,3 +168,16 @@ test('the deploy rehearses the recorded live interval before any migration, read
     assert.match(recheck, /migrate-d1\.mjs --remote --dry-run/);
     assert.match(recheck, /release-window-live\.mjs recheck/);
   });
+
+test('an answer set is judged against every probe: a wrong answer and a missing one are both named (D10469)', () => {
+  assert.ok(Object.isFrozen(HEALTHY));
+  const right = { 'sign-in': { status: 200 }, 'sign-in:me': { status: 200, id: 1 }, 'entitlement:paid': { status: 200, passed_gate: true },
+    'entitlement:free': { status: 402 }, 'grant:member': { status: 200, name: 'x' }, 'grant:outsider': { status: 403 },
+    'asset:hashed': { status: 200 }, 'asset:missing': { status: 404 } };
+  assert.deepEqual(unhealthyAnswers(right), []);
+  const { 'grant:member': gone, ...rest } = right;
+  assert.deepEqual(unhealthyAnswers({ ...rest, 'grant:outsider': { status: 200 } }),
+    [{ probe: 'grant:member', reason: 'missing', answer: null }, { probe: 'grant:outsider', reason: 'unhealthy', answer: { status: 200 } }]);
+  assert.deepEqual(unhealthyAnswers({ ...right, 'new:probe': { status: 200 } }), [{ probe: 'new:probe', reason: 'unlisted', answer: { status: 200 } }]);
+  assert.deepEqual(unhealthyAnswers(null).map((u) => u.reason), Object.keys(HEALTHY).map(() => 'missing'));
+});

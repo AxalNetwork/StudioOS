@@ -45,7 +45,6 @@
 
 import { spawnSync } from 'node:child_process';
 import { copyFileSync, existsSync, readFileSync, renameSync, rmSync } from 'node:fs';
-import { createHash } from 'node:crypto';
 import { join, resolve } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { fileURLToPath } from 'node:url';
@@ -54,13 +53,19 @@ import {
   listMigrationFiles, migrationNumber, planActions,
 } from './migrationPlan.mjs';
 import { splitStatements } from '../dr-drill-split.mjs';
+import { sameEvidence, tableEvidence } from './rowEvidence.mjs';
 import { withPresentColumnAdoption } from './migrationAdopt.mjs';
 import { classifyMigrations, planFromLog, previousVersion, productionConfig, tablesIn } from './rollbackClass.mjs';
 
 export const DB_OPTIONS = Object.freeze({ enableForeignKeyConstraints: false, enableDoubleQuotedStringLiterals: true });
 const PROBE_SCRIPT = fileURLToPath(new URL('../release-window-probe.mjs', import.meta.url));
 
-/** What the base Worker must answer on its own schema before anything else is worth comparing. */
+/**
+ * What each probe (release-window-probe.mjs) must answer, from the base Worker on its own schema and from the candidate
+ * Worker on both of its databases. This is also the only list of the probes every answer set must hold (D10469): a new
+ * probe adds its line here. A pull request that changes one of these answers on purpose changes its line. The base
+ * Worker still gives the old answer, so the line accepts both for that release.
+ */
 export const HEALTHY = Object.freeze({
   'sign-in': (a) => a.status === 200,
   'sign-in:me': (a) => a.status === 200 && a.id != null,
@@ -205,26 +210,62 @@ export function applyPending(file, candidateFiles) {
   } finally { db.close(); }
 }
 
-/** Every object's SQL and every table's rows, hashed per object. */
+/** Every object's SQL and the evidence of every table's rows (`rowEvidence.mjs`). */
 export function fingerprint(db) {
   const out = new Map();
   const objects = db.prepare("SELECT type, name, sql FROM sqlite_schema WHERE name NOT LIKE 'sqlite_%' ORDER BY type, name").all();
-  for (const o of objects) {
-    const h = createHash('sha256').update(String(o.sql ?? ''));
-    if (o.type === 'table') {
-      let rows;
-      try { rows = db.prepare(`SELECT * FROM "${String(o.name).replace(/"/g, '""')}"`).all(); } catch { rows = null; }
-      const lines = rows == null ? ['<unreadable>'] : rows.map((r) => JSON.stringify(r, (_k, v) => (typeof v === 'bigint' ? String(v) : v))).sort();
-      for (const line of lines) h.update('\0').update(line);
-    }
-    out.set(`${o.type} ${o.name}`, h.digest('hex'));
-  }
+  for (const o of objects) out.set(`${o.type} ${o.name}`, { sql: String(o.sql ?? ''), rows: o.type === 'table' ? tableEvidence(db, o.name) : null });
   return out;
 }
 
+/** The objects not shown to be the same. A table neither side could read is one of them (`unreadableIn`). */
 export function fingerprintDiff(a, b) {
-  const keys = new Set([...a.keys(), ...b.keys()]);
-  return [...keys].filter((k) => a.get(k) !== b.get(k)).sort();
+  const same = (x, y) => !!x && !!y && x.sql === y.sql && (x.rows === null ? y.rows === null : sameEvidence(x.rows, y.rows));
+  return [...new Set([...a.keys(), ...b.keys()])].filter((k) => !same(a.get(k), b.get(k))).sort();
+}
+
+/** The tables at least one of two fingerprints could not read: nothing is known about their rows. */
+export function unreadableIn(a, b) {
+  return [...new Set([...a, ...b].filter(([, o]) => o.rows?.unreadable).map(([k]) => k.replace(/^table /, '')))].sort();
+}
+
+// ── relationships (D10470) ──
+
+const named = (db, pragma, table) => db.prepare(`PRAGMA ${pragma}("${String(table).replace(/"/g, '""')}")`).all();
+
+/**
+ * The relationships a database holds and the rows that break them, as names and counts only. `keys` is each table's
+ * declared foreign keys; `broken` counts, for each `child -> parent`, the rows with no parent. A relationship SQLite
+ * cannot check at all is counted once, as `(mismatch)` when the parent has no matching key and `(no such table)` when
+ * there is no parent table: D1 refuses writes to it even while it holds no row.
+ */
+export function relationships(db) {
+  const keys = new Map(); const broken = new Map();
+  const tables = db.prepare("SELECT name FROM sqlite_schema WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name").all().map((r) => r.name);
+  const known = new Set(tables.map((t) => t.toLowerCase()));
+  for (const t of tables) {
+    const list = named(db, 'foreign_key_list', t);
+    if (!list.length) continue;
+    // Without `id`: SQLite numbers the keys by their place in the table's text, which a rebuild may change.
+    keys.set(t, JSON.stringify(list.map(({ table, from, to, on_update, on_delete, match, seq }) => [table, seq, from, to, on_update, on_delete, match].join(' ')).sort()));
+    const count = (parent, n = 1) => { const k = `${t} -> ${parent}`; broken.set(k, (broken.get(k) ?? 0) + n); };
+    for (const parent of new Set(list.map((k) => k.table))) if (!known.has(parent.toLowerCase())) count(`${parent} (no such table)`);
+    try { for (const r of named(db, 'foreign_key_check', t)) count(r.parent); } catch (e) {
+      count(`${/referencing "([^"]+)"/.exec(String(e?.message))?.[1] ?? 'unknown'} (mismatch)`);
+    }
+  }
+  return { keys, broken };
+}
+
+const asRows = (map) => [...map].map(([relationship, count]) => ({ relationship, count }));
+
+/** What the pending files did to the relationships: rows broken before them, rows broken by them, and the tables whose keys changed. */
+export function relationshipChanges(before, after) {
+  const added = new Map([...after.broken].map(([k, n]) => [k, n - (before.broken.get(k) ?? 0)]).filter(([, n]) => n > 0));
+  return {
+    pre_existing: asRows(before.broken), introduced: asRows(added),
+    changed_tables: [...new Set([...before.keys.keys(), ...after.keys.keys()])].filter((t) => before.keys.get(t) !== after.keys.get(t)).sort(),
+  };
 }
 
 const oneLine = (sql) => String(sql).replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/--[^\n]*/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 160);
@@ -263,11 +304,14 @@ function retryOnce(db, file, candidateFiles) {
   });
   const { failure } = applyPlan([next], { exec, record: (f) => recordLedger(db, f) });
   // The ledger row the retry writes is the point of it, not a change.
-  const changed = fingerprintDiff(before, fingerprint(db)).filter((k) => k !== `table ${LEDGER_TABLE}`);
+  const after = fingerprint(db);
+  const unreadable = unreadableIn(before, after);
+  const changed = fingerprintDiff(before, after).filter((k) => k !== `table ${LEDGER_TABLE}` && !unreadable.includes(k.replace(/^table /, '')));
   const columns = exec.adopted.flatMap((a) => a.columns);
   const row = { file: file.name, outcome: columns.length ? 'adopted' : 'converges' };
   if (columns.length) row.columns = columns;
   if (failure) Object.assign(row, { outcome: 'refused', statement: refusedStatement(db, batch), error: String(failure.error?.message ?? failure.error) });
+  if (unreadable.length) Object.assign(row, { outcome: 'inconclusive', unreadable });
   if (changed.length) Object.assign(row, { outcome: 'changed', changed });
   return row;
 }
@@ -282,7 +326,8 @@ function retryOnce(db, file, candidateFiles) {
  *   converges  the SQL ran again and changed nothing; the row is written
  *   adopted    the runner adopted the file's present columns (D8936), changing nothing; the row is written
  *   refused    the retry failed and rolled back; the runner stops here (DEPLOY.md §4)
- *   changed    the second application altered schema or rows. The only outcome that fails the step
+ *   changed    the second application altered schema or rows. It fails the step
+ *   inconclusive  a table could not be read, so nothing shows the retry left its rows alone (D10470). It fails the step
  */
 export function replayAtPrefix(dbFile, candidateFiles) {
   const db = open(dbFile);
@@ -319,6 +364,21 @@ export function durableObjectTags(baseToml, candidateToml) {
   }));
 }
 
+/**
+ * D10469: the probes an answer set gets wrong, `[{ probe, reason, answer }]`: `missing` when the set has no
+ * answer, `unhealthy` when the answer is not the expected one, `unlisted` when `HEALTHY` does not say what is expected.
+ */
+export function unhealthyAnswers(answers) {
+  const unlisted = Object.keys(answers ?? {}).filter((probe) => !Object.hasOwn(HEALTHY, probe))
+    .map((probe) => ({ probe, reason: 'unlisted', answer: answers[probe] }));
+  return Object.entries(HEALTHY).flatMap(([probe, ok]) => {
+    const answer = answers?.[probe] ?? null;
+    if (answer === null) return [{ probe, reason: 'missing', answer }];
+    return ok(answer) ? [] : [{ probe, reason: 'unhealthy', answer }];
+  }).concat(unlisted);
+}
+const namesOf = (rows) => rows.map((u) => (u.reason === 'unhealthy' ? u.probe : `${u.probe} ${u.reason}`)).join(', ');
+
 /** Probe answers that differ, `[{ probe, before, after }]`. */
 export function compareAnswers(before, after) {
   const names = new Set([...Object.keys(before ?? {}), ...Object.keys(after ?? {})]);
@@ -335,12 +395,15 @@ export function runProbe({ worker, db, mode, loader = null, timeoutMs = 300_000 
   const hook = loader ?? (existsSync(own) ? own : fileURLToPath(new URL('../../cloudflare-worker/test/_ts-loader.mjs', import.meta.url)));
   const r = spawnSync(process.execPath, ['--experimental-strip-types', '--no-warnings', '--import', hook, PROBE_SCRIPT,
     '--worker', worker, '--db', db, '--mode', mode], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, timeout: timeoutMs });
-  const line = String(r.stdout ?? '').split('\n').find((l) => l.startsWith('@@probe '));
+  const marked = (mark) => String(r.stdout ?? '').split('\n').find((l) => l.startsWith(mark))?.slice(mark.length);
+  const line = marked('@@probe ');
+  // The tables whose write the foreign keys refused, whether or not the Worker said so (D10470).
+  const refused = JSON.parse(marked('@@refused ') ?? '[]');
   if (r.status !== 0 || !line) {
     const said = `${r.error?.message ?? ''}\n${r.stderr ?? ''}`.trim().split('\n').slice(-12).join('\n');
-    return { ok: false, error: `probe ${mode} exited ${r.status}: ${said}` };
+    return { ok: false, refused, error: `probe ${mode} exited ${r.status}: ${said}` };
   }
-  return { ok: true, result: JSON.parse(line.slice('@@probe '.length)) };
+  return { ok: true, refused, result: JSON.parse(line) };
 }
 
 /**
@@ -362,11 +425,11 @@ export function prepareBase({ workDir, baseSqlDir, baseWorker, applied = null })
   const answers = runProbe({ worker: baseWorker, db: probeCopy, mode: 'probe' });
   rmSync(probeCopy, { force: true });
   if (!answers.ok) return { ok: false, error: answers.error };
-  const unhealthy = Object.entries(HEALTHY).filter(([n, ok]) => !answers.result[n] || !ok(answers.result[n])).map(([n]) => n);
+  const unhealthy = unhealthyAnswers(answers.result);
   if (unhealthy.length) {
-    return { ok: false, answers: answers.result, error: `the base Worker on the base schema does not answer as expected (${unhealthy.join(', ')}), so nothing after it can be compared` };
+    return { ok: false, answers: answers.result, error: `the base Worker on the base schema does not answer as expected (${namesOf(unhealthy)}), so nothing after it can be compared` };
   }
-  return { ok: true, files, unseeded, seeded, answers: answers.result };
+  return { ok: true, files, unseeded, seeded, answers: answers.result, refused: [...new Set([...seed.refused, ...answers.refused])].sort() };
 }
 
 /**
@@ -378,6 +441,7 @@ export function prepareBase({ workDir, baseSqlDir, baseWorker, applied = null })
  *   candidateFiles                         `listMigrationFiles` of the candidate's migrations
  *   candidateRoot, candidateWorker, candidateToml
  *   baseSha, candidateSha                  for the report
+ *   probe                                  tests only: stands in for `runProbe` in step 4
  *   pending                                the exact files production has not applied, in order (D10275). Without it they are
  *                                          the candidate's files the base commit lacks
  */
@@ -394,6 +458,7 @@ export function rehearse(opts) {
   };
   const pass = (step, extra = {}) => { report.steps[step] = { ...(report.steps[step] ?? {}), ...extra, ok: true }; };
   const db = (name) => join(workDir, `${name}.sqlite`);
+  const ask = opts.probe ?? runProbe;
 
   // Step 1: the base schema, its ledger, and the synthetic data.
   let applied0 = null;
@@ -431,14 +496,36 @@ export function rehearse(opts) {
   copyFileSync(db('migrated'), db('prefix'));
 
   // Step 2: the candidate's pending migrations, with the ledger.
+  const readRelationships = () => { const d = open(db('migrated')); try { return relationships(d); } finally { d.close(); } };
+  const related = readRelationships();
+  // Kept unseeded, for the seeded writes again when a relationship changes.
+  copyFileSync(db('reference'), db('relations'));
   const applied = applyPending(db('migrated'), candidateFiles);
   if (applied.drift.length) report.notes.push(`checksum drift (edited after the base applied them; the runner will not re-run them): ${applied.drift.join(', ')}`);
   if (applied.failure) { fail('2', `migration ${applied.failure.file} failed (${applied.failure.phase}): ${applied.failure.error}`); return finish(report); }
   pass('2', { applied: applied.applied });
 
+  // Step 2, continued: the rows and the relationships the pending files leave behind (D10470).
+  const keys = relationshipChanges(related, readRelationships());
+  report.steps['2'].foreign_keys = keys;
+  if (base.refused?.length) report.notes.push(`foreign keys already refuse the base Worker's writes to ${base.refused.join(', ')} before this release`);
+  const newly = (r) => r.refused.filter((t) => !(base.refused ?? []).includes(t));
+  if (keys.introduced.length) fail('2', `the pending migrations leave rows that break a foreign key: ${keys.introduced.map((x) => `${x.relationship}: ${x.count}`).join(', ')}`);
+  if (keys.changed_tables.length) {
+    // The seeded writes again, by the Worker that is live, on the new relationships.
+    applyPending(db('relations'), candidateFiles);
+    const again = runProbe({ worker: baseWorker, db: db('relations'), mode: 'seed' });
+    keys.seeded_writes = again.ok && !newly(again).length ? 'accepted' : 'refused';
+    if (keys.seeded_writes === 'refused') {
+      fail('2', `the seeded writes fail once ${keys.changed_tables.join(', ')} changes its foreign keys: ${newly(again).length ? `refused on ${newly(again).join(', ')}` : again.error}`);
+    }
+  }
+  rmSync(db('relations'), { force: true });
+
   // Step 3: publication stopped; the base Worker on the migrated schema.
   const window = runProbe({ worker: baseWorker, db: db('migrated'), mode: 'probe' });
   const diverged = window.ok ? compareAnswers(before.result, window.result) : [{ probe: '*', before: null, after: window.error }];
+  if (newly(window).length) diverged.push({ probe: 'foreign keys', before: base.refused ?? [], after: window.refused });
   if (diverged.length) fail('3', 'the base Worker answers differently on the migrated schema: the release needs manual recovery');
   else pass('3');
   report.steps['3'].differences = diverged;
@@ -449,6 +536,8 @@ export function rehearse(opts) {
   rmSync(db('prefix'), { force: true });
   report.steps['4'] = { ledger_retry_planned: retry.planned, replay };
   if (retry.planned.length || retry.failure) fail('4', `the ledger-driven retry was not a no-op: planned ${retry.planned.join(', ') || 'nothing'}${retry.failure ? `, failed on ${retry.failure.file}` : ''}`);
+  const blind = replay.filter((r) => r.unreadable);
+  if (blind.length) fail('4', `inconclusive: a retry of ${blind.map((r) => r.file).join(', ')} could not be compared, because ${[...new Set(blind.flatMap((r) => r.unreadable))].join(', ')} could not be read`);
   const changed = replay.filter((r) => r.outcome === 'changed');
   if (changed.length) fail('4', `not idempotent: a retry of ${changed.map((r) => r.file).join(', ')} with its ledger row lost changes ${changed.flatMap((r) => r.changed).slice(0, 6).join(', ')}`);
 
@@ -486,16 +575,27 @@ export function rehearse(opts) {
   else {
     if (fixSql.length) { const r = open(db('reference')); try { for (const sql of fixSql) execAsOneTransaction(r, sql); } finally { r.close(); } }
     const refSeed = runProbe({ worker: candidateWorker, db: db('reference'), mode: 'seed' });
-    const refAnswers = refSeed.ok ? runProbe({ worker: candidateWorker, db: db('reference'), mode: 'probe' }) : refSeed;
-    const after = runProbe({ worker: candidateWorker, db: db('migrated'), mode: 'probe' });
+    const refAnswers = refSeed.ok ? ask({ worker: candidateWorker, db: db('reference'), mode: 'probe' }) : refSeed;
+    const after = ask({ worker: candidateWorker, db: db('migrated'), mode: 'probe' });
     const ledgers = [db('migrated'), db('reference')].map((p) => { const d = open(p); try { return JSON.stringify([...readLedger(d)].sort()); } finally { d.close(); } });
     report.steps['4'].ledger_converges = ledgers[0] === ledgers[1];
     if (!refAnswers.ok || !after.ok) fail('4', `the candidate Worker could not be probed: ${refAnswers.error ?? after.error}`);
     else {
+      // Judged before they are compared: two databases that give the same wrong answer, or none, compare equal.
+      const unhealthy = [['clean candidate build', refAnswers], ['migrated database', after]]
+        .flatMap(([database, answers]) => unhealthyAnswers(answers.result).map((u) => ({ database, ...u })));
+      report.steps['4'].unhealthy = unhealthy;
+      if (unhealthy.length) {
+        const on = [...new Set(unhealthy.map((u) => u.database))].map((d) => `on the ${d}: ${namesOf(unhealthy.filter((u) => u.database === d))}`);
+        fail('4', `the candidate Worker does not answer as expected ${on.join('; ')}`);
+      }
       const apart = compareAnswers(refAnswers.result, after.result);
       report.steps['4'].differences = apart;
       report.steps['4'].answers = after.result;
       report.steps['4'].vs_base_before = compareAnswers(before.result, after.result);
+      const kept = [...new Set([refSeed, refAnswers, after].flatMap((x) => newly({ refused: x.refused ?? [] })))].sort();
+      report.steps['4'].refused_writes = kept;
+      if (kept.length) fail('4', `foreign keys refuse the candidate Worker's writes to ${kept.join(', ')}`);
       if (apart.length) fail('4', `the candidate Worker on the migrated database does not converge with a clean candidate build: ${apart.map((d) => d.probe).join(', ')}`);
     }
     if (!report.steps['4'].ledger_converges) fail('4', 'the migration ledger does not converge with a clean candidate build');
@@ -510,7 +610,7 @@ export function rehearse(opts) {
 }
 const cell = (v) => String(v ?? '').replace(/\\/g, '\\\\').replace(/\|/g, '\\|').replace(/\r?\n/g, ' ');
 
-const replayDetail = (x) => (x.changed ? `${x.changed.slice(0, 6).join(', ')}${x.columns ? ` (columns adopted: ${x.columns.join(', ')})` : ''}`
+const replayDetail = (x) => (x.unreadable && !x.changed ? `could not read ${x.unreadable.join(', ')}` : x.changed ? `${x.changed.slice(0, 6).join(', ')}${x.columns ? ` (columns adopted: ${x.columns.join(', ')})` : ''}`
   : x.outcome === 'refused' ? `${x.statement ? `at \`${x.statement}\`: ` : ''}${String(x.error).split('\n')[0].slice(0, 160)}`
     : x.columns ? `columns already present: ${x.columns.join(', ')}` : '');
 
@@ -530,11 +630,19 @@ export function renderReport(r) {
     const s = r.steps[k];
     lines.push(`| ${k}. ${names[k]} | ${s ? (s.ok ? 'pass' : 'FAIL') : 'not reached'} | ${cell(s?.reason ?? '')} |`);
   }
+  const keys = r.steps['2']?.foreign_keys;
+  if (keys) {
+    const rows = [...keys.introduced.map((x) => [x, 'broken by this release']), ...keys.pre_existing.map((x) => [x, 'broken before this release'])];
+    lines.push('', '### Foreign keys, before and after the pending migrations (step 2)', '', ...(rows.length ? ['| Relationship | Rows | Found |', '| --- | --- | --- |', ...rows.map(([x, says]) => `| ${cell(x.relationship)} | ${x.count} | ${says} |`)] : ['No row breaks a foreign key.']));
+    if (keys.changed_tables.length) lines.push('', `Tables whose foreign keys change: ${keys.changed_tables.join(', ')}. The seeded writes, run again: ${keys.seeded_writes}.`);
+  }
   const replay = r.steps['4']?.replay ?? [];
   if (replay.length) lines.push('', '### Retry with the ledger row lost, at each file\'s own point in the run', '', '| File | Outcome | Detail |', '| --- | --- | --- |', ...replay.map((x) => `| \`${x.file}\` | ${x.outcome} | ${cell(replayDetail(x))} |`));
   if (replay.some((x) => x.outcome === 'refused')) lines.push('', 'A `refused` file stops the retry, with nothing changed. Follow DEPLOY.md §4 (g).');
   const diffs = r.steps['3']?.differences ?? [];
   if (diffs.length) lines.push('', '### Step 3 differences', '', ...diffs.map((d) => `- ${d.probe}: before \`${cell(JSON.stringify(d.before))}\`, after \`${cell(JSON.stringify(d.after))}\``));
+  const wrong = r.steps['4']?.unhealthy ?? [];
+  if (wrong.length) lines.push('', '### Wrong answers from the candidate Worker', '', '| Database | Probe | Answer |', '| --- | --- | --- |', ...wrong.map((u) => `| ${u.database} | ${u.probe} | ${u.reason === 'missing' ? 'missing' : `\`${cell(JSON.stringify(u.answer))}\``} |`));
   const reasons = r.classifier?.reasons ?? [];
   if (reasons.length) lines.push('', '### Rollback classifier: manual', '', ...reasons.map((x) => `- \`${x.file}\` line ${x.line ?? '?'}: ${x.rule}`));
   if (r.forward_fixes.length) lines.push('', '### Forward fixes', '', ...r.forward_fixes.map((f) => `- \`${f.migration}\`: ${f.fix ? `\`${f.fix}\`` : 'none named'} (${f.status})`));

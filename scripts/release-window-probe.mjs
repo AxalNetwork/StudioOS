@@ -17,7 +17,7 @@
 //          access grant to a project, an outsider, and that project. The TOTP
 //          secret is encrypted with THAT Worker's own column cipher, so the
 //          stored row is the one production's Worker would have written.
-//   probe  asks the Worker the fixed questions (PROBES) and prints one JSON
+//   probe  asks the Worker the fixed questions and prints one JSON
 //          object: each probe's normalised answer. Nothing time- or
 //          token-dependent is kept, so two runs over the same data compare equal.
 //
@@ -97,6 +97,26 @@ function assetsStub() {
   };
 }
 
+/**
+ * The database as the Worker sees it, noting each write its foreign keys refuse (D10470). A Worker may swallow a failed
+ * write and still answer 200, so the answers alone do not show one. Only the table's name is kept, never a value.
+ */
+export function notingRefusals(db, refused) {
+  const note = (sql) => (e) => {
+    if (/FOREIGN KEY constraint failed|foreign key mismatch/i.test(String(e?.message))) refused.add(/\b(?:INTO|UPDATE(?:\s+OR\s+\w+)?|FROM)\s+"?(\w+)/i.exec(sql)?.[1] ?? 'unknown');
+    throw e;
+  };
+  const watch = (target, sql) => new Proxy(target, {
+    get(t, key) {
+      const v = Reflect.get(t, key, t);
+      if (typeof v !== 'function') return v;
+      if (key === 'prepare') return (text) => { try { return watch(t.prepare(text), text); } catch (e) { return note(text)(e); } };
+      return (...args) => { try { return v.apply(t, args); } catch (e) { return note(key === 'exec' ? args[0] : sql ?? '')(e); } };
+    },
+  });
+  return watch(db, null);
+}
+
 const sha = (text) => createHash('sha256').update(text).digest('hex').slice(0, 16);
 
 async function seed(worker, db) {
@@ -117,11 +137,10 @@ async function seed(worker, db) {
   return { seeded: ['account with an entitlement', 'access grant', 'project', 'TOTP sign-in', 'hashed asset (ASSETS binding)'] };
 }
 
-/** The fixed questions. Each answer keeps only what must not change across a migration. */
-export const PROBES = Object.freeze([
-  'sign-in', 'sign-in:me', 'entitlement:paid', 'entitlement:free', 'grant:member', 'grant:outsider', 'asset:hashed', 'asset:missing',
-]);
-
+/**
+ * The fixed questions. Each answer keeps only what must not change across a migration. `HEALTHY` in
+ * lib/releaseWindow.mjs lists every probe an answer set must hold, and what each must answer (D10469).
+ */
 async function probe(worker, db) {
   const { default: app } = await import(pathToFileURL(join(worker, 'src/index.ts')).href);
   const ctx = { waitUntil() {}, passThroughOnException() {} };
@@ -173,14 +192,21 @@ async function main() {
     console.error('usage: release-window-probe.mjs --worker <cloudflare-worker dir> --db <file.sqlite> --mode seed|probe');
     process.exit(2);
   }
-  const db = new DatabaseSync(file, { enableForeignKeyConstraints: false, enableDoubleQuotedStringLiterals: true });
+  // Enforced, as D1 enforces them (D10470).
+  const real = new DatabaseSync(file, { enableForeignKeyConstraints: true, enableDoubleQuotedStringLiterals: true });
+  const refused = new Set();
+  const db = notingRefusals(real, refused);
   // The Worker logs freely; keep stdout for the one JSON line the driver reads.
   const log = console.log;
   console.log = console.info = console.warn = console.debug = (...a) => process.stderr.write(`${a.join(' ')}\n`);
   try {
     const result = mode === 'seed' ? await seed(worker, db) : await probe(worker, db);
+    log(`@@refused ${JSON.stringify([...refused].sort())}`);
     log(`@@probe ${JSON.stringify(result)}`);
-  } finally { db.close(); }
+  } catch (e) {
+    log(`@@refused ${JSON.stringify([...refused].sort())}`);
+    throw e;
+  } finally { real.close(); }
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1]).href) {
