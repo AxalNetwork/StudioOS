@@ -10,9 +10,13 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
+import { SignJWT } from 'jose';
 import { d1Over } from './_d1_sqlite.mjs';
 import { SCHEMA_OPTIONS, loadSchema } from './_schema_once.mjs';
 import { CronTaskLog } from '../src/util/cronHistory.ts';
+import infra from '../src/routes/infra.ts';
+import { queueConsumer } from '../src/queue-consumer.ts';
+import { HARNESS_ADMIN_ID, HARNESS_JWT_SECRET, seedHarnessAdmin } from './_queue_scenarios.ts';
 import { JOB_CLAIM_DELETE, JOB_CLAIM_RETENTION_DAYS, pruneJobClaims, runJobClaimPrune } from '../src/services/jobClaimPrune.ts';
 import { runLogPrune } from '../src/services/logRetention.ts';
 import { NON_CLAIM_KEY_PATTERNS } from '../src/services/unresolvedOperations.ts';
@@ -50,6 +54,48 @@ test('an unfinished claim is kept whatever its age, and so is a once-only marker
   w.claim('finished', daysAgo(400));
   assert.equal((await pruneJobClaims(w.env, { now: NOW })).deleted, 1);
   assert.deepEqual(w.keys(), ['unfinished', ...markers.flatMap((m) => [m, `${m}:held`])]);
+});
+
+/** The admin route, the queue and the consumer: what an operator's repeated capital call really does to the fund. */
+function operator(t: any) {
+  const w = world();
+  for (const k of ['warn', 'error', 'info', 'log'] as const) t.mock.method(console, k, () => {});
+  seedHarnessAdmin(w.db);
+  w.db.exec("INSERT INTO vc_funds (id, name, deployed_capital) VALUES (1, 'Fund', 0)");
+  const sent: any[] = [];
+  const env: any = { ...w.env, JWT_SECRET: HARNESS_JWT_SECRET, ENVIRONMENT: 'development', USE_CF_QUEUE: 'true', JOB_QUEUE: { send: async (b: any) => { sent.push(JSON.parse(JSON.stringify(b))); } } };
+  const send = async (key = 'q4-call') => {
+    const token = await new SignJWT({ user_id: HARNESS_ADMIN_ID, role: 'admin' }).setProtectedHeader({ alg: 'HS256' }).setIssuedAt().setExpirationTime('1h').sign(new TextEncoder().encode(HARNESS_JWT_SECRET));
+    const res = await infra.request('/enqueue', { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` },
+      body: JSON.stringify({ job_type: 'capital_call', payload: { fund_id: 1, amount: 500 }, idempotency_key: key }) }, env);
+    await queueConsumer({ queue: 'studioos-job-queue', messages: sent.splice(0).map((body, i) => ({ id: `m${i}`, body, attempts: 1, timestamp: new Date(0), ack: () => {}, retry: () => {} })) } as any, env, {} as any);
+    return await res.json() as any;
+  };
+  const age = () => w.db.exec("UPDATE job_idempotency SET first_seen_at = '2026-11-01 00:00:00'");
+  return { ...w, env, send, age, deployed: () => (w.db.prepare('SELECT deployed_capital AS n FROM vc_funds WHERE id = 1').get() as any).n };
+}
+
+test('an operator’s own key still stops a second capital call after the prune', async (t) => {
+  const w = operator(t);
+  assert.equal((await w.send()).idempotency_key, 'q4-call', 'the operator is told the key they typed');
+  assert.deepEqual([w.deployed(), w.keys()], [500, ['operator:q4-call']]);
+  w.age(); w.claim('finished', daysAgo(40));
+  assert.equal((await pruneJobClaims(w.env, { now: NOW })).deleted, 1);
+  await w.send();
+  assert.equal(w.deployed(), 500);
+  await w.send('another');
+  assert.equal(w.deployed(), 1000, 'a new key is a new call');
+});
+
+test('a key already used without the mark still stops a second run', async (t) => {
+  const w = operator(t);
+  w.claim('q4-call', daysAgo(3));
+  await w.send();
+  assert.deepEqual([w.deployed(), w.keys()], [0, ['q4-call']]);
+  const d1 = operator(t); delete d1.env.USE_CF_QUEUE; delete d1.env.JOB_QUEUE;
+  d1.db.exec("INSERT INTO queue_jobs (job_type, payload, status, idempotency_key) VALUES ('capital_call', '{}', 'completed', 'q4-call')");
+  await d1.send();
+  assert.equal((d1.db.prepare('SELECT COUNT(*) AS n FROM queue_jobs').get() as any).n, 1);
 });
 
 test('a run stops at its bound and the next run deletes the rest', async () => {

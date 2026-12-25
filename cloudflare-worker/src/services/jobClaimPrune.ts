@@ -11,8 +11,11 @@
  *   - A once-only marker (`NON_CLAIM_KEY_PATTERNS`, services/unresolvedOperations.ts). Markers never get a result, so
  *     the first rule already keeps them; they are excluded by name too, so a marker that is given one is still kept.
  *
- * AFTER THE PRUNE a job sent again under the same key runs again. No producer relies on the claim for longer than the
- * window: a key is either fresh per request, or the handler checks its own row first (D10898 lists them).
+ *   - A job an operator sent (`OPERATOR_KEY_PREFIX`). A person may type the same key again months later, and their key
+ *     is all that stops a second `capital_call`.
+ *
+ * AFTER THE PRUNE a job sent again under the same key runs again. No other producer relies on the claim for longer than
+ * the window: a key is either fresh per request, or the handler checks its own row first (D10898 lists them).
  *
  * It is separate from the log prune (services/logRetention.ts) because these rows are evidence, not logs: the manual
  * `POST /api/monitoring/cleanup` does not touch them. The batch size, the cap, the cutoff's format and the two-term
@@ -23,13 +26,15 @@ import { LOG_PRUNE_BATCH_ROWS, LOG_PRUNE_MAX_BATCHES, logCutoff, type LogPruneTa
 import { NON_CLAIM_KEY_PATTERNS } from './unresolvedOperations';
 
 export const JOB_CLAIM_RETENTION_DAYS = 30;
+/** What `POST /api/infra/enqueue` puts before the key an operator typed (routes/infra.ts). */
+export const OPERATOR_KEY_PREFIX = 'operator:';
 export const JOB_CLAIM_PRUNE_TASK = 'job claim prune';
 
 /** One batch, found through `idx_job_idem_first_seen`. Exported so a test can read its query plan. */
 export const JOB_CLAIM_DELETE = `DELETE FROM job_idempotency WHERE rowid IN (
   SELECT rowid FROM job_idempotency
    WHERE first_seen_at < ?1 AND datetime(first_seen_at) < datetime(?1) AND result_json IS NOT NULL
-     AND idempotency_key NOT LIKE ?2 AND idempotency_key NOT LIKE ?3
+     AND idempotency_key NOT LIKE ?2 AND idempotency_key NOT LIKE ?3 AND idempotency_key NOT LIKE '${OPERATOR_KEY_PREFIX}%'
    LIMIT ?4)`;
 
 export interface JobClaimPrune {

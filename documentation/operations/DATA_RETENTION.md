@@ -82,7 +82,7 @@ D10393 (#10393). The keys and receipts that say whether a business operation ran
 
 | Table | Holds | Kept | Pruned by | Personal data |
 |---|---|---|---|---|
-| `job_idempotency` | one claim per queue-job delivery key: when it was first seen, and its result once finished | finished rows (`result_json` set): 30 days by `first_seen_at`; unfinished rows: until resolved | `runJobClaimPrune` (daily at 03:00, `cloudflare-worker/src/services/jobClaimPrune.ts`, D10898): finished rows only, in bounded batches. The consumer also deletes the claim of a delivery that failed | no user id; a key may embed a record id (`incorp_packet:<id>`) |
+| `job_idempotency` | one claim per queue-job delivery key: when it was first seen, and its result once finished | finished rows (`result_json` set): 30 days by `first_seen_at`; unfinished rows: until resolved; an operator's rows (`operator:<key>`): kept | `runJobClaimPrune` (daily at 03:00, `cloudflare-worker/src/services/jobClaimPrune.ts`, D10898): finished rows only, in bounded batches. The consumer also deletes the claim of a delivery that failed | no user id; a key may embed a record id (`incorp_packet:<id>`) |
 | `queue_jobs` | D1-transport jobs: type, payload, status, attempts | completed and failed rows: 7 days by `created_at` | `Jobs.cleanup` (daily, `cloudflare-worker/src/models/jobs.ts`) | a payload may name a person (a member id) |
 | `connector_flow_runs`, `connector_flow_steps` | each connector flow run and step: status, outcome, key, quote and charge | with the run; no time limit | nothing | yes: `user_id` on the run |
 | `publish_sends` | each publication: key, envelope, status, provider id, retraction | with the send; no time limit | nothing | yes: `confirmed_by`, `retracted_by` |
