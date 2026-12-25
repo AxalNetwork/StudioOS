@@ -100,6 +100,7 @@ Network is not in this list: its scoped export is #10555.
 | `GET /api/fund-reporting/drafts/:uid/export` | report | CSV | router middleware or a helper (see file) | — | unsupported | `cloudflare-worker/src/routes/fund_reporting.ts` |
 | `GET /api/monitoring/analytics/audit/export.csv` | report | CSV | requireSuperAdmin | cap 10000 | unsupported | `cloudflare-worker/src/routes/monitoring_analytics.ts` |
 | `POST /api/monitoring/analytics/export` | report | CSV | requireAdmin | — | unsupported | `cloudflare-worker/src/routes/monitoring_analytics.ts` |
+| `POST /api/research/company-export` | report | CSV | requireAuth | cap 1000; formula-safe cells | unsupported | `cloudflare-worker/src/routes/research_company_export.ts` |
 | `GET /api/research/market-data/export.csv` | report | CSV | requireAuth | — | unsupported | `cloudflare-worker/src/routes/research_market_data.ts` |
 | `GET /api/research/observations/export.csv` | report | CSV | requireAuth | — | unsupported | `cloudflare-worker/src/routes/research_observations.ts` |
 | `GET /api/round-calls/:uid/export.csv` | report | CSV | requireCallMember | — | unsupported | `cloudflare-worker/src/routes/round_call_follow_through.ts` |
