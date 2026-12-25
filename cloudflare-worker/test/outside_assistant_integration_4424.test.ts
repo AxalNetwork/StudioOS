@@ -107,7 +107,10 @@ test('completed OAuth binds one actual provider grant and lists only the current
   assert.ok(names.includes('list_companies')); assert.ok(names.includes('team.propose'));
   assert.ok(names.includes('get_validate_context'));
   assert.equal(names.includes('submit_interview'),false); assert.equal(names.includes('get_build_progress'),false);
+  // D10539: only a missing scope or connection is coded. A tool the role may not use, or only a team may, answers as an unknown name does.
+  assert.equal(available.denied.has('submit_interview'),false); assert.equal(available.denied.get('get_build_progress')?.code,'refused');
   const ordinary=await listedTools(w.env,{...c.props,outsideBindingUid:undefined},['team:propose'],c.binding.grant_id);
+  assert.equal(ordinary.denied.has('team.propose'),false); assert.ok(ordinary.denied.has('list_companies'));
   assert.equal(ordinary.tools.length,0); w.db.close();
 });
 
