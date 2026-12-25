@@ -103,6 +103,10 @@ test('the signed-in account decides the Super Admin controls: a plain admin read
   try { assert.match(plain.all(), /Super Admin only/); assert.ok(!plain.props('formation-partner-suspend').onClick); } finally { await plain.close(); }
   const sa = await mounted('/admin/formation/partners/pa', SUPER);
   try { assert.ok(sa.props('formation-partner-suspend').onClick); } finally { await sa.close(); }
+  // The rules page is handed the account too: without it, Publish is refused as "Super Admin only" to everyone.
+  const publish = async (user) => { const v = await mounted('/admin/formation/rules', user); try { return v.all(); } finally { await v.close(); } };
+  assert.match(await publish(PLAIN), /Super Admin only/);
+  assert.doesNotMatch(await publish(SUPER), /Super Admin only/);
   const readOnly = await mounted('/admin/formation/catalogue', PLAIN);
   try { assert.ok(readOnly.has('formation-catalogue-readonly')); } finally { await readOnly.close(); }
   const own = await mounted('/admin/formation/catalogue', SUPER);

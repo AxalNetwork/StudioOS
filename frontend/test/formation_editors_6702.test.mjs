@@ -18,14 +18,14 @@ import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { MemoryRouter } from 'react-router-dom';
 import { installDocument } from './_contracts_dom.mjs';
-import { partner, A, A_PLAIN, B, D, REVIEW_IN, answerFor } from './_formationEditorsFixture.mjs';
+import { partner, A, A_PLAIN, B, CONTENT, D, REVIEW_IN, answerFor } from './_formationEditorsFixture.mjs';
 import FormationPartners from '../src/pages/admin/formation/FormationPartners.jsx';
 import FormationPartner from '../src/pages/admin/formation/FormationPartner.jsx';
 import FormationCatalogue from '../src/pages/admin/formation/FormationCatalogue.jsx';
 import FormationFormEditor from '../src/pages/admin/formation/FormationFormEditor.jsx';
 import FormationRules from '../src/pages/admin/formation/FormationRules.jsx';
 import {
-  factSaveProblem, feeSaveProblem, gatesKnown, minorFrom, moneyText, publishBlock, signOffs, singlePartnerForms, suspendImpact, verifyBlock,
+  catalogueFoot, catalogueRows, factSaveProblem, impactSentence, feeSaveProblem, gatesKnown, minorFrom, moneyText, publishBlock, signOffs, singlePartnerForms, suspendImpact, verifyBlock,
 } from '../src/pages/admin/formation/formationEditorsModel.js';
 
 const h = React.createElement;
@@ -350,5 +350,148 @@ test('the five components stand alone: default exports, no route of their own, n
     const src = read(`frontend/src/pages/admin/formation/${f}.jsx`);
     assert.match(src, new RegExp(`export default function ${f}\\(`));
     assert.doesNotMatch(src, /<Route\b|useParams\(|routes\/formation/, `${f} reads its own route`);
+  }
+});
+
+// ── what the second read of #11117 found ────────────────────────────────────
+
+test('a partner whose licence for the country has expired, or whose agreement is unsigned, keeps no form orderable', () => {
+  const expired = { ...B, credentials: B.credentials.map((c) => ({ ...c, current: false })) };
+  const elsewhere = { ...B, credentials: B.credentials.filter((c) => c.country !== 'GB') };
+  const unsigned = { ...B, data_terms: { ...B.data_terms, dpa_signed_on: null } };
+  for (const other of [expired, elsewhere, unsigned]) {
+    const impact = suspendImpact(A, [other]);
+    assert.ok(impact.offline.some((f) => f.form_key === 'uk_ltd'), 'uk_ltd goes offline with A');
+    assert.deepEqual(impact.stays, []);
+  }
+  // A partner that makes nothing orderable takes nothing offline, and no other partner is claimed.
+  const none = suspendImpact(D, [A, B]);
+  assert.match(impactSentence(none, 'Ending'), /^Ending this partner takes no form offline: it makes no form orderable today\.$/);
+  assert.match(impactSentence(suspendImpact(B, [{ ...A, coverage: [...A.coverage, ...B.coverage], credentials: [...A.credentials, ...B.credentials] }])), /every form it covers has another verified partner/);
+});
+
+test('HQI-06: switching coverage sends the opposite value and reads the partner again', async () => {
+  let on = true;
+  const v = await mounted(h(FormationPartner, { uid: 'pa', viewer: ADMIN, today: TODAY }), { handle: handler({
+    '/coverage/a1': { method: 'PATCH', answer: (_, o) => { on = JSON.parse(o.body).on; return response({ ok: true }); } },
+    '/partners/pa': { method: 'GET', answer: () => response({ ...A, coverage: A.coverage.map((c) => (c.uid === 'a1' ? { ...c, on } : c)) }) },
+  }) });
+  try {
+    assert.match(v.textOf('formation-partner-coverage-toggle-a1'), /On/);
+    await v.click('formation-partner-coverage-toggle-a1');
+    assert.equal(v.textOf('formation-partner-coverage-toggle-a1'), 'Off', 'the button still reads On');
+    await v.click('formation-partner-coverage-toggle-a1');
+    assert.match(v.textOf('formation-partner-coverage-toggle-a1'), /On/);
+    assert.deepEqual(writes(v).map((w) => w.body), [{ on: false }, { on: true }]);
+  } finally { await v.close(); }
+});
+
+test('HQI-06: the data agreement sends only the terms that changed, and nothing when none did', async () => {
+  const kept = { ...A, data_terms: { ...A.data_terms, retention_terms: '6 years', deletion_contact: 'Sample contact' } };
+  const v = await mounted(h(FormationPartner, { uid: 'pa', viewer: ADMIN, today: TODAY }), { handle: handler({ '/partners/pa': { method: 'GET', answer: () => response(kept) } }) });
+  try {
+    await v.click('formation-partner-dpa-edit');
+    assert.equal(v.props('formation-partner-dpa-sheet-go').disabled, true, 'Save works with nothing changed');
+    await v.type('formation-partner-dpa-retention', '7 years');
+    await v.type('formation-partner-dpa-deletion', '');
+    await v.click('formation-partner-dpa-sheet-go');
+    assert.deepEqual(writes(v).map((w) => w.body), [{ retention_terms: '7 years', deletion_contact: null }]);
+  } finally { await v.close(); }
+});
+
+test('HQI-08: a save names a new checker only when the day or the source changed', async () => {
+  const v = await mounted(h(FormationFormEditor, { version: 4, formKey: 'sg_pte' }));
+  const save = async (id, value) => {
+    await v.click('formation-editor-fact-edit-min_directors');
+    await v.type(id, value);
+    await v.type('formation-editor-fact-reason', 'Registry guidance changed.');
+    await v.click('formation-editor-fact-sheet-go');
+    await v.click('formation-editor-fact-sheet-done');
+    return writes(v).at(-1).body.fields;
+  };
+  try {
+    assert.deepEqual(await save('formation-editor-fact-value', '2'), { value: '2', status: 'recorded', blocking: 1, source_id: 1 });
+    assert.equal((await save('formation-editor-fact-checked', '2026-11-18')).checked_on, '2026-11-18');
+  } finally { await v.close(); }
+  const two = await mounted(h(FormationFormEditor, { version: 4, formKey: 'sg_pte' }), { handle: handler({ '/catalogue/sources': { answer: () => response({ sources: [{ id: 1, title: 'One' }, { id: 2, title: 'Two' }] }) } }) });
+  try {
+    await two.click('formation-editor-fact-edit-min_directors');
+    await two.type('formation-editor-fact-source', '2');
+    await two.type('formation-editor-fact-reason', 'Read from the statute.');
+    await two.click('formation-editor-fact-sheet-go');
+    assert.deepEqual([writes(two)[0].body.fields.source_id, writes(two)[0].body.fields.checked_on], [2, '2026-10-01']);
+  } finally { await two.close(); }
+});
+
+test('HQI-08: a fee line keeps its checker unless the day or the source changed', async () => {
+  const content = CONTENT(4, 'draft');
+  content.content = { ...content.content, fees: content.content.fees.map((x) => ({ ...x, amount_cents: 31500, source_id: 1, checked_on: '2026-10-01', checked_by: 8 })) };
+  const v = await mounted(h(FormationFormEditor, { version: 4, formKey: 'sg_pte' }), { handle: handler({ '/catalogue/versions/4': { answer: (url) => response(/\/4$/.test(url) ? content : answerFor(url)) } }) });
+  try {
+    await v.click('formation-editor-fee-edit-gov_fee');
+    await v.type('formation-editor-fee-amount', '320.00');
+    await v.type('formation-editor-fee-reason', 'The registry raised its fee.');
+    await v.click('formation-editor-fee-sheet-go');
+    assert.deepEqual(writes(v)[0].body.fields, { amount_cents: 32000, source_id: 1 });
+  } finally { await v.close(); }
+});
+
+test('HQI-11D: after a conflict, Cancel reads the row again, so the next save carries the new revision', async () => {
+  let saved = false;
+  const v = await mounted(h(FormationFormEditor, { version: 4, formKey: 'sg_pte' }), { handle: handler({
+    '/drafts/4/facts': { method: 'PUT', answer: (_, o) => {
+      if (JSON.parse(o.body).revision === 'r-new') return response({ ok: true });
+      saved = true;
+      return response({ error: { code: 'revision_conflict', message: 'The row changed since you read it.' } }, 409);
+    } },
+    '/catalogue/versions/4': { answer: (url) => {
+      if (!/\/4$/.test(url)) return response(answerFor(url));
+      const c = CONTENT(4, 'draft');
+      return response(saved ? { ...c, content: { ...c.content, facts: c.content.facts.map((x) => (x.fact_key === 'min_directors' ? { ...x, value: '3', revision: 'r-new' } : x)) } } : c);
+    } },
+  }) });
+  try {
+    await v.click('formation-editor-fact-edit-min_directors');
+    await v.type('formation-editor-fact-value', '2');
+    await v.type('formation-editor-fact-reason', 'Registry guidance changed.');
+    await v.click('formation-editor-fact-sheet-go');
+    assert.match(v.textOf('formation-editor-fact-sheet-refusal'), /open the row again/);
+    await v.click('formation-editor-fact-sheet-cancel');
+    assert.match(v.textOf('formation-editor-fact-min_directors'), /3/);
+    await v.click('formation-editor-fact-edit-min_directors');
+    await v.type('formation-editor-fact-reason', 'Checked against the new row.');
+    await v.click('formation-editor-fact-sheet-go');
+    assert.equal(writes(v).at(-1).body.revision, 'r-new');
+  } finally { await v.close(); }
+});
+
+test('HQI-07: when availability cannot be read, no form is called unpublished and nothing is counted', async () => {
+  const v = await mounted(h(FormationCatalogue, { viewer: ADMIN }), { handle: handler({ '/api/formation/catalogue': { answer: () => response({}, 500) } }) });
+  try {
+    assert.equal(v.textOf('formation-catalogue-state-uk_ltd'), 'Unavailable');
+    assert.match(v.textOf('formation-catalogue-gates-uk_ltd'), /Not known until availability reads/);
+    assert.match(v.textOf('formation-catalogue-foot'), /3 forms in 3 countries · how many are orderable is not known/);
+    assert.doesNotMatch(v.textOf('formation-catalogue-table'), /Not published|in v4 only/);
+  } finally { await v.close(); }
+  // Read, and the form is not in the published version: that is known.
+  const rows = catalogueRows(CONTENT(4, 'draft').content, { forms: [] });
+  assert.match(catalogueFoot(rows), /0 orderable/);
+  assert.equal(gatesKnown(rows.find((r) => r.key === 'uk_ltd')).kind, 'unread');
+});
+
+test('HQI-08: an unknown version is said to be unknown; a failed read still offers Retry; no source is not an offer to add one', async () => {
+  const at = (status, body) => ({ handle: handler({ '/catalogue/versions/9': { answer: () => response(body, status) } }) });
+  const none = await mounted(h(FormationFormEditor, { version: 9, formKey: 'sg_pte' }), at(404, { error: 'version_not_found', message: 'There is no catalogue version with that number.' }));
+  try { assert.match(none.textOf('formation-editor-no-version'), /No catalogue version is numbered 9/); assert.ok(!none.has('formation-editor-read-unreadable')); } finally { await none.close(); }
+  const down = await mounted(h(FormationFormEditor, { version: 9, formKey: 'sg_pte' }), at(500, { error: 'server_error' }));
+  try { assert.ok(!down.has('formation-editor-no-version')); assert.ok(down.has('formation-editor-read-unreadable')); } finally { await down.close(); }
+  const bare = await mounted(h(FormationFormEditor, { version: 4, formKey: 'sg_pte' }), { handle: handler({ '/catalogue/sources': { answer: () => response({ sources: [] }) } }) });
+  try { await bare.click('formation-editor-fact-edit-min_directors'); assert.match(bare.textOf('formation-editor-fact-source'), /No source is recorded/); } finally { await bare.close(); }
+});
+
+test('HQI-05: with no partner firm at all, Add a partner says so; with every firm registered, it says that', async () => {
+  for (const [partners, said] of [[[], /No partner firm is recorded/], [[{ uid: 'firm-pa', name: 'Sample Partner A' }], /Every firm is already registered/]]) {
+    const v = await mounted(h(FormationPartners), { handle: handler({ '/admin/partners/directory': { answer: () => response({ partners }) } }) });
+    try { await v.click('formation-partners-add'); assert.match(v.textOf('formation-partner-add-pick'), said); } finally { await v.close(); }
   }
 });

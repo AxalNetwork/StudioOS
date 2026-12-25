@@ -4,7 +4,7 @@ import { adminFormationCatalogueApi } from '../../../lib/api/adminFormationCatal
 import { formationCatalogueApi } from '../../../lib/api/formationCatalogue.js';
 import { StateChip, Unreadable, usePhoneWidth } from '../../../ui';
 import { Dialog, ReadState, useRead, useWrite } from '../lab/labParts';
-import { dataOf, isFailed } from '../lab/labDesksModel';
+import { dataOf, isFailed, isLoading } from '../lab/labDesksModel';
 import {
   BTN, BTN_P, Blocked, CARD, Card, Choice, Input, Lock, MONO, PageHead, Pill, ReasonField, Rows, SUB, Status,
 } from './formationEditorParts';
@@ -64,7 +64,7 @@ export default function FormationCatalogue({ viewer }) {
         <ReadState read={content} what="The catalogue’s forms" claim="This is not a claim that the catalogue has no form." onRetry={again} testId="formation-catalogue-forms-read" />
         {isFailed(published) ? <div className="px-4 pt-3"><Unreadable what="The founder-facing availability" claim="Each form’s state below is unknown, not withdrawn." onRetry={again} announce="after-action" /></div> : null}
         {dataOf(content) ? (
-          <FormsTable content={dataOf(content)} published={dataOf(published)} phone={phone} sa={sa}
+          <FormsTable content={dataOf(content)} published={dataOf(published)} reading={isLoading(published)} phone={phone} sa={sa}
             onPause={(row, paused) => setSheet({ kind: 'pause', row, paused })} />
         ) : null}
       </section>
@@ -101,7 +101,7 @@ function VersionBar({ read, bar, onRetry }) {
   );
 }
 
-function FormsTable({ content, published, phone, sa, onPause }) {
+function FormsTable({ content, published, reading, phone, sa, onPause }) {
   const v = content.version?.version;
   const draft = content.version?.status === 'draft';
   const rows = catalogueRows(content.content, published);
@@ -113,10 +113,12 @@ function FormsTable({ content, published, phone, sa, onPause }) {
       key: r.key, testId: `formation-catalogue-row-${r.key}`,
       cells: {
         country: phone ? `${countryName(r.country)} · ${r.label}` : countryName(r.country),
-        form: phone ? null : <span><b>{r.label}</b><small className={`${SUB} block font-mono`}>{r.key}{r.availability ? '' : ` · in v${v} only`}</small></span>,
+        form: phone ? null : <span><b>{r.label}</b><small className={`${SUB} block font-mono`}>{r.key}{r.availability || !r.availability_read ? '' : ` · in v${v} only`}</small></span>,
         state: r.availability
           ? <Status map={AVAILABILITY} value={r.availability} testId={`formation-catalogue-state-${r.key}`} />
-          : <StateChip kind="not_applicable" label={`Not published · ${OFFER_MODE[r.offer_mode] || r.offer_mode} in v${v}`} data-testid={`formation-catalogue-state-${r.key}`} />,
+          : !r.availability_read
+            ? (reading ? <span className={SUB} data-testid={`formation-catalogue-state-${r.key}`}>Reading…</span> : <StateChip kind="unavailable" label="Unavailable" data-testid={`formation-catalogue-state-${r.key}`} />)
+            : <StateChip kind="not_applicable" label={`Not published · ${OFFER_MODE[r.offer_mode] || r.offer_mode} in v${v}`} data-testid={`formation-catalogue-state-${r.key}`} />,
         gates: (
           <span className="inline-flex flex-wrap items-center gap-1.5" data-testid={`formation-catalogue-gates-${r.key}`}>
             {g.kind === 'legacy' ? <Pill tone="muted">Legacy gate</Pill> : null}

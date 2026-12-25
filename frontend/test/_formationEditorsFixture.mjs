@@ -5,19 +5,20 @@
 
 // ── sample partners ─────────────────────────────────────────────────────────
 export const cover = (uid, country, form_key, on = true, prices = []) => ({ uid, country, form_key, service: 'formation', target_hours: null, priority: 1, on, switched: null, prices });
+const licence = (uid, country) => ({ uid, country, licence_type: 'AML supervision', licence_number: 'L-000', regulator: 'Sample supervisor', valid_until: '2027-06-30', current: true, evidence_document_id: 4, checked: { by: 7, on: '2026-09-04' } });
 export const partner = (uid, name, over = {}) => ({
   uid, partner: { uid: `firm-${uid}`, name, company: null }, status: 'verified', deal_id: 11,
   verification: { by: 7, at: '2026-09-04 10:00:00', what_was_checked: 'contract, data agreement, licences', next_review_on: '2027-03-01' },
   next_review_on: '2027-03-01',
   data_terms: { data_role: 'processor', dpa_document_id: 3, dpa_signed_on: '2026-09-02', transfer_mechanism: null, retention_terms: null, deletion_contact: null, restricted_places: [] },
   status_change: null,
-  credentials: [{ uid: `${uid}-c1`, country: 'GB', licence_type: 'AML supervision', licence_number: 'L-000', regulator: 'Sample supervisor', valid_until: '2027-06-30', current: true, evidence_document_id: 4, checked: { by: 7, on: '2026-09-04' } }],
+  credentials: [licence(`${uid}-c1`, 'GB')],
   coverage: [], members: [], cost_visible: false, created_at: '2026-09-01', updated_at: '2026-09-04', ...over,
 });
 export const PRICE = { uid: 'pr1', founder_price_minor: 45000, currency: 'GBP', cadence: 'one_time', effective_from: '2026-09-01', effective_to: null, created_at: '2026-09-01' };
-export const A = partner('pa', 'Sample Partner A', { coverage: [cover('a1', 'GB', 'uk_ltd', true, [{ ...PRICE, cost_minor: 30000 }]), cover('a2', 'GB', 'uk_llp'), cover('a3', 'IE', 'ie_ltd')], cost_visible: true });
+export const A = partner('pa', 'Sample Partner A', { credentials: [licence('pa-c1', 'GB'), licence('pa-c2', 'IE')], coverage: [cover('a1', 'GB', 'uk_ltd', true, [{ ...PRICE, cost_minor: 30000 }]), cover('a2', 'GB', 'uk_llp'), cover('a3', 'IE', 'ie_ltd')], cost_visible: true });
 export const A_PLAIN = { ...A, cost_visible: false, coverage: A.coverage.map((c) => ({ ...c, prices: c.prices.map(({ cost_minor, ...rest }) => rest) })) };
-export const B = partner('pb', 'Sample Partner B', { coverage: [cover('b1', 'GB', 'uk_ltd'), cover('b2', 'SG', 'sg_pte')] });
+export const B = partner('pb', 'Sample Partner B', { credentials: [licence('pb-c1', 'GB'), licence('pb-c2', 'SG')], coverage: [cover('b1', 'GB', 'uk_ltd'), cover('b2', 'SG', 'sg_pte')] });
 export const D = partner('pd', 'Sample Partner D', {
   status: 'draft', verification: null, deal_id: 12,
   data_terms: { data_role: null, dpa_document_id: null, dpa_signed_on: null, transfer_mechanism: null, retention_terms: null, deletion_contact: null, restricted_places: [] },

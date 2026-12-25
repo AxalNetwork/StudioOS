@@ -92,7 +92,7 @@ export const FORMATION_REFUSALS = Object.freeze({
   partner_not_verified: 'Only a verified partner can be suspended.',
   partner_ended: 'This partner has ended, so its record no longer changes.',
   partner_changed: 'The partner changed while you were working on it. Read it again; nothing changed.',
-  revision_conflict: 'Someone saved this row after you opened it. Read it again; nothing was saved.',
+  revision_conflict: 'Someone saved this row after you opened it. Nothing was saved. Close this and open the row again to see their change.',
   fact_unsourced: 'A fact cannot be saved as Recorded without a source and a checked date. Add both, or save it as Provisional.',
   fee_unsourced: 'A fee amount needs a source and a checked date. Leave the amount empty until then.',
   version_not_draft: 'This version is no longer a draft, so it cannot be edited. Nothing was saved.',
@@ -173,13 +173,16 @@ export function nextLicenceExpiry(credentials = []) {
 
 const formOf = (v) => `${v.country}·${v.form_key}`;
 
-/** Every country · form a verified partner covers for formation with the row on, and the partners that do. */
+/** The Worker's gate on a partner's licence: a current one for the form's country. */
+const licensedIn = (p, country) => (p.credentials || []).some((c) => c.country === country && c.current);
+
+/** Every country · form a verified, signed and licensed partner covers for formation with the row on, and the partners that do. */
 export function formationCover(details = []) {
   const by = new Map();
   for (const p of details) {
     if (!p || p.status !== 'verified') continue;
     for (const v of p.coverage || []) {
-      if (v.service !== 'formation' || !v.on) continue;
+      if (v.service !== 'formation' || !v.on || !p.data_terms?.dpa_signed_on || !licensedIn(p, v.country)) continue;
       const k = formOf(v);
       if (!by.has(k)) by.set(k, { country: v.country, form_key: v.form_key, partners: [] });
       const row = by.get(k);
@@ -216,6 +219,7 @@ export const formLabel = (f) => `${countryName(f.country)} ${f.form_key}`;
 
 /** "This takes 2 forms offline at once: …" — the line Suspend names before it confirms. */
 export function impactSentence(impact, verb = 'Suspending') {
+  if (!impact.offline.length && !impact.stays.length) return `${verb} this partner takes no form offline: it makes no form orderable today.`;
   if (!impact.offline.length) return `${verb} this partner takes no form offline: every form it covers has another verified partner.`;
   const n = impact.offline.length;
   return `This takes ${n} form${n === 1 ? '' : 's'} offline at once: ${impact.offline.map(formLabel).join(', ')}, where this partner is the only eligible partner.`;
@@ -275,7 +279,7 @@ export function catalogueRows(content, published = null) {
   return forms.map((f) => ({
     key: f.form_key, label: f.label, country: f.country, subdivision: f.subdivision ?? null,
     offer_mode: f.offer_mode, legacy: f.legacy_gate != null && f.legacy_gate !== '' && f.legacy_gate !== '0',
-    availability: avail.get(f.form_key) ?? null,
+    availability: avail.get(f.form_key) ?? null, availability_read: published != null,
   })).sort((a, b) => (`${a.country}${a.label}` < `${b.country}${b.label}` ? -1 : 1));
 }
 
@@ -291,13 +295,16 @@ export function gatesKnown(row) {
   if (row.availability === 'orderable') return { kind: 'all', text: 'All seven gates met' };
   if (row.offer_mode === 'orderable' && row.availability) return { kind: 'some_failed', text: 'A gate is not met · which one is not read here' };
   if (row.offer_mode && row.offer_mode !== 'orderable') return { kind: 'mode', text: `Offer mode is ${OFFER_MODE[row.offer_mode] || row.offer_mode}` };
+  if (row.availability_read === false) return { kind: 'unknown', text: 'Not known until availability reads' };
   return { kind: 'unread', text: 'Not published in the current version' };
 }
 
 export const catalogueFoot = (rows) => {
   const countries = new Set(rows.map((r) => r.country)).size;
   const count = (a) => rows.filter((r) => r.availability === a).length;
-  return `${rows.length} form${rows.length === 1 ? '' : 's'} in ${countries} countr${countries === 1 ? 'y' : 'ies'} · ${count('orderable')} orderable, ${count('guided')} guided, ${count('information_only')} information only`;
+  const forms = `${rows.length} form${rows.length === 1 ? '' : 's'} in ${countries} countr${countries === 1 ? 'y' : 'ies'}`;
+  if (rows.some((r) => r.availability_read === false)) return `${forms} · how many are orderable is not known`;
+  return `${forms} · ${count('orderable')} orderable, ${count('guided')} guided, ${count('information_only')} information only`;
 };
 
 /** A fact's save, checked as the Worker will: Recorded needs a value, a source and a checked date. */

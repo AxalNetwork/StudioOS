@@ -45,6 +45,14 @@ export default function FormationFormEditor({ version, formKey }) {
   const review = useRead(`formation-editor-review:${version}`, tick, () => formationReviewsApi.version(version));
   const data = dataOf(read);
   const crumbs = [{ label: 'Programs', to: '/admin/programs' }, { label: 'Formation', to: '/admin/formation' }, { label: 'Catalogue', to: '/admin/formation/catalogue' }, { label: `v${version} · ${formKey}` }];
+  if (!data && isFailed(read) && read.error?.code === 'version_not_found') {
+    return (
+      <div className="flex flex-col gap-4" data-testid="formation-editor">
+        <Crumbs items={crumbs} />
+        <p className={SUB} data-testid="formation-editor-no-version">No catalogue version is numbered {version}.</p>
+      </div>
+    );
+  }
   if (!data) {
     return (
       <div className="flex flex-col gap-4" data-testid="formation-editor">
@@ -210,6 +218,15 @@ function Templates({ data, formKey, country, review, onRetry }) {
   );
 }
 
+/**
+ * The day a row was checked, only when this save sets it: the Worker records whoever sends the day as the person who
+ * checked. A new source is a new check, so it sends the day too.
+ */
+const checkedField = (f, row) => (f.checked_on === (row?.checked_on || '') && f.source_id === (row?.source_id != null ? String(row.source_id) : '')
+  ? {} : { checked_on: f.checked_on || null });
+
+const sourcePlaceholder = (sources) => (sources.length ? 'Choose a source…' : 'No source is recorded');
+
 const KEY_RE = /^[a-z0-9_]{1,64}$/;
 
 function FactSheet({ version, formKey, row, sources, onClose, onChanged }) {
@@ -223,7 +240,7 @@ function FactSheet({ version, formKey, row, sources, onClose, onChanged }) {
   const ready = KEY_RE.test(f.fact_key) && !problem && !reasonProblem(f.reason);
   const fields = {
     value: f.value === '' ? null : f.value, status: f.status, blocking: f.blocking ? 1 : 0,
-    source_id: f.source_id ? Number(f.source_id) : null, checked_on: f.checked_on || null,
+    source_id: f.source_id ? Number(f.source_id) : null, ...checkedField(f, row),
   };
   return (
     <Dialog title={row ? `Edit ${row.fact_key}` : 'Add a fact'} sub={`Draft v${version} · ${formKey}`} onClose={onClose} w={w} action="Save change"
@@ -233,7 +250,7 @@ function FactSheet({ version, formKey, row, sources, onClose, onChanged }) {
       {row ? null : <Input label="Fact key · lower case and underscores" value={f.fact_key} onChange={set('fact_key')} testId="formation-editor-fact-key" />}
       <Input label="Value" value={f.value} onChange={set('value')} testId="formation-editor-fact-value" />
       <Choice label="State" value={f.status} onChange={set('status')} options={FACT_STATUSES.map((s) => ({ value: s, label: FACT_STATUS[s].label }))} testId="formation-editor-fact-status" />
-      <Choice label="Source" value={f.source_id} onChange={set('source_id')} placeholder="Add a source…" options={sources.map((s) => ({ value: String(s.id), label: s.title }))} testId="formation-editor-fact-source" />
+      <Choice label="Source" value={f.source_id} onChange={set('source_id')} placeholder={sourcePlaceholder(sources)} options={sources.map((s) => ({ value: String(s.id), label: s.title }))} testId="formation-editor-fact-source" />
       <Input label="Checked on" type="date" value={f.checked_on} onChange={set('checked_on')} testId="formation-editor-fact-checked" />
       <label className="flex min-h-[44px] items-center gap-2 text-[13px] text-axal-ink dark:text-gray-100">
         <input type="checkbox" checked={f.blocking} onChange={(e) => set('blocking')(e.target.checked)} data-testid="formation-editor-fact-blocking" /> Blocks ordering when it is not fresh
@@ -256,12 +273,12 @@ function FeeSheet({ version, formKey, row, sources, onClose, onChanged }) {
     <Dialog title={`Edit ${row.label}`} sub={`Draft v${version} · ${formKey} · ${row.currency}`} onClose={onClose} w={w} action="Save change" disabled={!ready} testId="formation-editor-fee-sheet"
       onAction={() => w.run(() => adminFormationCatalogueApi.saveRow(version, 'fees', {
         key: { form_key: formKey, line_key: row.line_key },
-        fields: { amount_cents: minor, source_id: f.source_id ? Number(f.source_id) : null, checked_on: f.checked_on || null },
+        fields: { amount_cents: minor, source_id: f.source_id ? Number(f.source_id) : null, ...checkedField(f, row) },
         revision: row.revision, reason: f.reason.trim(),
       }))}
       done="The fee line is saved in the draft.">
       <Input label={`Amount · ${row.currency} · empty when not recorded`} inputMode="decimal" value={f.amount} onChange={set('amount')} testId="formation-editor-fee-amount" />
-      <Choice label="Source" value={f.source_id} onChange={set('source_id')} placeholder="Add a source…" options={sources.map((s) => ({ value: String(s.id), label: s.title }))} testId="formation-editor-fee-source" />
+      <Choice label="Source" value={f.source_id} onChange={set('source_id')} placeholder={sourcePlaceholder(sources)} options={sources.map((s) => ({ value: String(s.id), label: s.title }))} testId="formation-editor-fee-source" />
       <Input label="Checked on" type="date" value={f.checked_on} onChange={set('checked_on')} testId="formation-editor-fee-checked" />
       {problem ? <p role="alert" className="m-0 text-[12.5px] font-semibold text-red-700 dark:text-red-300" data-testid="formation-editor-fee-problem">✕ {problem}</p> : null}
       <ReasonField value={f.reason} onChange={set('reason')} testId="formation-editor-fee-reason" />

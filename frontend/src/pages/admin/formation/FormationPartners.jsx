@@ -123,7 +123,8 @@ function AddPartner({ registered, onClose, onChanged }) {
   const [pick, setPick] = useState('');
   const firms = useRead('formation-partner-firms', 0, () => api.adminListDirectoryPartners());
   const w = useWrite(onChanged, FORMATION_REFUSALS, refusalSentence);
-  const list = (dataOf(firms)?.partners || []).filter((f) => f.uid && !registered.includes(f.uid));
+  const firmsRead = dataOf(firms)?.partners || [];
+  const list = firmsRead.filter((f) => f.uid && !registered.includes(f.uid));
   const chosen = list.find((f) => f.uid === pick);
   return (
     <Dialog title="Add a partner from a partner firm" onClose={onClose} w={w} action="Add as a draft" disabled={!pick} testId="formation-partner-add"
@@ -133,7 +134,7 @@ function AddPartner({ registered, onClose, onChanged }) {
       {isFailed(firms)
         ? <Unreadable what="The partner firms" claim="This is not a claim that no firm exists." />
         : <Choice label="Partner firm · nothing is preselected" value={pick} onChange={setPick} testId="formation-partner-add-pick"
-            placeholder={dataOf(firms) ? (list.length ? 'Choose a firm…' : 'Every firm is already registered') : 'Reading the firms…'}
+            placeholder={dataOf(firms) ? (list.length ? 'Choose a firm…' : firmsRead.length ? 'Every firm is already registered' : 'No partner firm is recorded') : 'Reading the firms…'}
             options={list.map((f) => ({ value: f.uid, label: f.company ? `${f.name} · ${f.company}` : f.name }))} />}
     </Dialog>
   );

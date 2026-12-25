@@ -160,15 +160,17 @@ function DataAgreement({ p, writable, onChanged }) {
 
 function DataAgreementSheet({ p, onClose, onChanged }) {
   const d = p.data_terms || {};
-  const [f, setF] = useState({
+  const [opened] = useState({
     dpa_signed_on: d.dpa_signed_on || '', data_role: d.data_role || '', transfer_mechanism: d.transfer_mechanism || '',
     retention_terms: d.retention_terms || '', deletion_contact: d.deletion_contact || '',
   });
+  const [f, setF] = useState(opened);
   const set = (k) => (val) => setF((x) => ({ ...x, [k]: val }));
   const w = useWrite(onChanged, FORMATION_REFUSALS, refusalSentence);
-  const body = Object.fromEntries(Object.entries(f).map(([k, val]) => [k, val === '' ? null : val]));
+  // Only what changed here: the Worker keeps the rest, so a term another admin saved meanwhile stays.
+  const body = Object.fromEntries(Object.entries(f).filter(([k, val]) => val !== opened[k]).map(([k, val]) => [k, val === '' ? null : val]));
   return (
-    <Dialog title={`Data agreement · ${partnerName(p)}`} onClose={onClose} w={w} action="Save" testId="formation-partner-dpa-sheet"
+    <Dialog title={`Data agreement · ${partnerName(p)}`} onClose={onClose} w={w} action="Save" disabled={!Object.keys(body).length} testId="formation-partner-dpa-sheet"
       onAction={() => w.run(() => adminFormationPartnersApi.updateDataTerms(p.uid, body))} done="The data agreement is saved.">
       <Input label="Signed on" type="date" value={f.dpa_signed_on} onChange={set('dpa_signed_on')} testId="formation-partner-dpa-signed" help="Verify needs this date." />
       <Choice label="Role" value={f.data_role} onChange={set('data_role')} options={Object.entries(DATA_ROLES).map(([value, label]) => ({ value, label }))} testId="formation-partner-dpa-role" />
@@ -241,7 +243,7 @@ function Coverage({ p, viewer, phone, today, writable, onChanged }) {
         service: SERVICE_LABELS[c.service] || c.service,
         on: writable
           ? <button type="button" className={BTN} aria-pressed={c.on} disabled={toggle.busy} data-testid={`formation-partner-coverage-toggle-${c.uid}`}
-              onClick={() => toggle.run(() => adminFormationPartnersApi.updateCoverage(p.uid, c.uid, { on: !c.on }))}>{c.on ? '✓ On' : 'Off'}</button>
+              onClick={() => toggle.run(() => adminFormationPartnersApi.updateCoverage(p.uid, c.uid, { on: !c.on }).then((r) => { onChanged(); return r; }))}>{c.on ? '✓ On' : 'Off'}</button>
           : (c.on ? '✓ On' : 'Off'),
         price: price ? <span className={MONO}>{moneyText(price.founder_price_minor, price.currency)} · {CADENCES[price.cadence] || price.cadence}</span> : <StateChip kind="not_recorded" label="Price not set" />,
         cost: !showCost
