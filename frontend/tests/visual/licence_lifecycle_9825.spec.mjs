@@ -19,7 +19,7 @@ const region = { id: 'SAMPLE-NORTH', name: 'Sample North', kind: 'subnational', 
 const evidence = process.env.LICENCE_LIFECYCLE_EVIDENCE_DIR;
 if (evidence) mkdirSync(evidence, { recursive: true });
 
-async function install(page, { theme = 'light', status = 'active', termless = false, refuseRead = false, stale = false, overlap = false, invalidTransition = false } = {}) {
+async function install(page, { theme = 'light', status = 'active', termless = false, refuseRead = false, stale = false, overlap = false, invalidTransition = false, rereadFails = false } = {}) {
   const seen = { status: [], renew: [], open: [], add: [], reads: 0 };
   const terms = termless ? [] : [earlier];
   const history = [];
@@ -51,6 +51,7 @@ async function install(page, { theme = 'light', status = 'active', termless = fa
     });
     if (path === `/api/admin/accounts/${accountId}/user-licences`) {
       seen.reads += 1;
+      if (rereadFails && seen.renew.length) return json({ error: 'licences_unreadable', message: 'Licences could not be read. Please retry.' }, 503);
       return refuseRead ? json({ error: 'forbidden', message: 'This account cannot perform this operation.' }, 403) : json({ user_id: accountId, licences: [{ ...licence, terms }], history, actions });
     }
     if (path === `/api/admin/user-licences/${userUid}/status` && request.method() === 'POST') {
@@ -185,6 +186,8 @@ test('L63 and L65 End is final and a stale reply preserves the draft until an ex
   await save.click();
   await expect(sheet).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'More', exact: true })).toHaveCount(0);
+  // More is gone with the last action, so the focus lands on what was saved, not on the page.
+  await expect(page.getByText(/^Terminated\. Recorded in History/)).toBeFocused();
   expect(seen.status[1].expected_revision).toBe(5);
 });
 
@@ -214,6 +217,20 @@ test('L64 overlap belongs to the start date and the reason stays in the sheet', 
   expect(seen.renew[1]).toEqual({ expected_revision: 4, starts_on: '2027-07-01', ends_on: null, agreement_version: null, renewal_terms: {}, reason: 'An explicitly recorded term' });
 });
 
+test('L65 a saved renewal whose re-read fails takes Renew away and keeps the focus on what was saved', async ({ page }) => {
+  await install(page, { rereadFails: true });
+  await page.goto(userPath);
+  await page.getByRole('button', { name: 'Renew…', exact: true }).click();
+  const sheet = page.getByTestId('user-licence-lifecycle-sheet');
+  await sheet.getByLabel('Next term start (required)').fill('2027-07-01');
+  await sheet.getByRole('textbox', { name: /Reason/ }).fill('A second recorded term');
+  await sheet.getByRole('button', { name: 'Record term 2' }).click();
+  await expect(sheet).toHaveCount(0);
+  await expect(page.getByTestId('user-licence-terms')).not.toContainText('No term is recorded');
+  await expect(page.getByRole('button', { name: 'Renew…', exact: true })).toHaveCount(0);
+  await expect(page.getByText(/^Term 2 recorded\./)).toBeFocused();
+});
+
 test('L66–L67 an absent term and a refused account read are distinct', async ({ page }) => {
   const seen = await install(page, { refuseRead: true });
   await page.goto(userPath);
@@ -230,7 +247,15 @@ test('L66 a backfilled licence can record its first term through Renew', async (
   const terms = page.getByTestId('user-licence-terms');
   await expect(terms).toContainText('No term is recorded');
   await terms.getByRole('button', { name: 'Record a term…' }).click();
-  await expect(page.getByTestId('user-licence-lifecycle-sheet').getByRole('button', { name: 'Record term 1' })).toBeVisible();
+  const sheet = page.getByTestId('user-licence-lifecycle-sheet');
+  await sheet.getByLabel('Next term start (required)').fill('2027-07-01');
+  await sheet.getByRole('textbox', { name: /Reason/ }).fill('The first recorded term');
+  await sheet.getByRole('button', { name: 'Record term 1' }).click();
+  await expect(sheet).toHaveCount(0);
+  await expect(terms).toContainText('The first recorded term');
+  // The Terms card's own button is gone once a term exists.
+  await expect(terms.getByRole('button', { name: 'Record a term…' })).toHaveCount(0);
+  await expect(page.getByText(/^Term 1 recorded\./)).toBeFocused();
 });
 
 test('L65 an invalid transition becomes unavailable on the latest revision', async ({ page }) => {
