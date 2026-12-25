@@ -131,6 +131,7 @@ function stub(source) {
   return source
     .replace(/import \{ eventsApi \} from [^;]+;/, `const eventsApi = globalThis.${key}.api;`)
     .replace(/import \{ eventsPublic \} from [^;]+;/, `const eventsPublic = globalThis.${key}.publicApi;`)
+    .replace(/import \{ eventDecisionsApi \} from [^;]+;/, 'const eventDecisionsApi = { briefs: async () => ({ briefs: [] }), followups: async () => ({ followups: [] }) };')
     .replace(/import \{ useAuth \} from [^;]+;/, `const useAuth = () => ({ user: globalThis.${key}.user });`)
     .replace(/import \{ useToast \} from [^;]+;/, `const useToast = () => globalThis.${key}.toast;`)
     // #4738: the recommendation reads are their own tests'; here they answer "not available", so the Suggested card is what the page draws.
