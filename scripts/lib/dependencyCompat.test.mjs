@@ -79,13 +79,44 @@ test('small moves stay mapped, and a pull request with no manifest is neither', 
   assert.deepEqual(['package.json', 'a/requirements-dev.txt', 'b/Dockerfile.dev', 'action.yml', 'src/a.ts', 'my-package.json'].map(manifestKind), ['manifest', 'manifest', 'image', 'action', null, null]);
 });
 
-test('hashes and comments are not moves, and every repository manifest of a family can be read', () => {
+test('a moved package’s new hashes and a comment are not another change, and every repository manifest of a family can be read', () => {
   assert.deepEqual(packageMoves('requirements.txt', 'A==1.0 \\\n    --hash=sha256:aa\n    # via b\n', '# new note\nA==1.1 \\\n    --hash=sha256:bb\n'), { moves: [{ name: 'A', from: '1.0', to: '1.1', direct: true }], other: false });
   for (const path of FAMILIES.flatMap((f) => f.files)) {
     const now = readFileSync(join(ROOT, path), 'utf8');
     assert.deepEqual(packageMoves(path, now, now), { moves: [], other: false }, path);
   }
   assert.throws(() => packageMoves('poetry.lock', '', ''), /no reader/);
+});
+
+test('a package that keeps its version but not its source, hash or install script is broad', () => {
+  const npm = 'cloudflare-worker/package-lock.json';
+  const p = { version: '1.0.0', resolved: 'https://registry.example.invalid/a.tgz', integrity: 'sha512-aa' };
+  const at = (a, rest = {}) => lock({ 'node_modules/a': a, ...rest });
+  const uv = (o = {}) => `[[package]]\nname = "a"\nversion = "1.0.0"\nsource = { registry = "https://${o.from ?? 'one'}.example.invalid/simple" }\ndependencies = [\n    { name = "${o.dep ?? 'b'}" },\n]\nsdist = { url = "https://files.example.invalid/${o.file ?? 'a'}.tar.gz", hash = "sha256:${o.hash ?? 'aa'}", size = 1 }\n`;
+  const pins = (...h) => `a==1.0.0 \\\n${h.map((x) => `    --hash=sha256:${x}`).join(' \\\n')}\n`;
+  const broad = {
+    resolved: [npm, at(p), at({ ...p, resolved: 'https://other.example.invalid/a.tgz' })],
+    integrity: [npm, at(p), at({ ...p, integrity: 'sha512-bb' })],
+    'integrity dropped': [npm, at(p), at({ version: p.version, resolved: p.resolved })],
+    'install script': [npm, at(p), at({ ...p, hasInstallScript: true })],
+    'beside a small move': [npm, at(p, { 'node_modules/b': { version: '1.0.0' } }), at({ ...p, integrity: 'sha512-bb' }, { 'node_modules/b': { version: '1.0.1' } })],
+    'python hash': ['requirements.txt', pins('aa', 'bb'), pins('aa', 'cc')],
+    'python hash on the pin’s line': ['requirements.txt', 'a==1.0.0 --hash=sha256:aa\n', 'a==1.0.0 --hash=sha256:bb\n'],
+    'python hash added': ['requirements.txt', pins('aa'), pins('aa', 'bb')],
+    'uv source': ['uv.lock', uv(), uv({ from: 'two' })], 'uv file': ['uv.lock', uv(), uv({ file: 'z' })], 'uv hash': ['uv.lock', uv(), uv({ hash: 'bb' })],
+  };
+  for (const [name, [path, before, after]] of Object.entries(broad)) {
+    const got = plan({ [path]: [before, after] });
+    assert.deepEqual([got.result, got.contracts.length], ['broad', 0], name);
+    assert.match(got.reasons[0], /something other than a dependency version changed/, name);
+  }
+  const mapped = {
+    'npm flags follow the tree': [npm, at({ ...p, dev: true, peer: true }), at({ ...p, optional: true, devOptional: true, libc: ['glibc'] })],
+    'npm field order': [npm, at(p), at({ integrity: p.integrity, resolved: p.resolved, version: p.version })],
+    'uv dependencies': ['uv.lock', uv(), uv({ dep: 'c' })], 'python hash order': ['requirements.txt', pins('aa', 'bb'), pins('bb', 'aa')],
+    'a moved package': [npm, at(p), at({ version: '1.0.1', resolved: 'https://registry.example.invalid/a2.tgz', integrity: 'sha512-bb' })],
+  };
+  for (const [name, [path, before, after]] of Object.entries(mapped)) assert.equal(plan({ [path]: [before, after] }).result, 'mapped', name);
 });
 
 test('nothing passes unless every chosen contract ran and passed', () => {

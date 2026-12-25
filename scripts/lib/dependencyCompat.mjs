@@ -109,44 +109,64 @@ function npmManifest(before, after) {
   return { moves: changed(a.deps, b.deps).map(({ key, from, to }) => ({ name: key.slice(key.indexOf(':') + 1), from, to, direct: true })), other: a.rest !== b.rest };
 }
 
+/** Whether a package kept its version but not what is recorded about it: its source, its hash, an install script. */
+const altered = (versions, detail) => [...versions[0]].some(([key, v]) => versions[1].get(key) === v && detail[0].get(key) !== detail[1].get(key));
+
+// npm recomputes these from the tree (or, for `libc`, by its own version) when another package moves. Any other field counts.
+const NPM_DERIVED = new Set(['dev', 'devOptional', 'optional', 'peer', 'libc']);
+
 function npmLock(before, after) {
   const read = (text) => {
     const json = JSON.parse(text);
     if (!json.packages) throw new Error('no packages table');
-    return new Map(Object.entries(json.packages).filter(([at]) => at !== '').map(([at, p]) => [at, String(p.version ?? p.resolved ?? 'link')]));
+    const packages = Object.entries(json.packages).filter(([at]) => at !== '');
+    return {
+      versions: new Map(packages.map(([at, p]) => [at, String(p.version ?? p.resolved ?? 'link')])),
+      detail: new Map(packages.map(([at, p]) => [at, JSON.stringify(Object.keys(p).filter((k) => !NPM_DERIVED.has(k)).sort().map((k) => [k, p[k]]))])),
+    };
   };
-  return { moves: changed(read(before), read(after)).map(({ key, from, to }) => ({ name: key.slice(key.lastIndexOf('node_modules/') + 13), from, to, direct: false })), other: false };
+  const a = read(before), b = read(after);
+  return { moves: changed(a.versions, b.versions).map(({ key, from, to }) => ({ name: key.slice(key.lastIndexOf('node_modules/') + 13), from, to, direct: false })),
+    other: altered([a.versions, b.versions], [a.detail, b.detail]) };
 }
 
 function uvLock(before, after) {
   const read = (text) => {
-    const found = new Map();
+    const found = new Map(), detail = new Map();
     for (const block of text.split('[[package]]').slice(1)) {
       const name = /^name = "([^"]+)"$/m.exec(block)?.[1], version = /^version = "([^"]+)"$/m.exec(block)?.[1];
       if (!name) throw new Error('a package with no name');
       found.set(name, `${found.has(name) ? `${found.get(name)} and ` : ''}${version ?? 'none'}`);
+      // Where it comes from and what it hashes to. Its `dependencies` follow another package's move.
+      detail.set(name, `${detail.get(name) ?? ''}${(block.match(/^source = .*$|\b(?:url|hash) = "[^"]*"/gm) ?? []).join('\n')}\n`);
     }
     if (!found.size) throw new Error('no packages');
-    return found;
+    return { versions: found, detail };
   };
-  return { moves: changed(read(before), read(after)).map(({ key, from, to }) => ({ name: key, from, to, direct: false })), other: false };
+  const a = read(before), b = read(after);
+  return { moves: changed(a.versions, b.versions).map(({ key, from, to }) => ({ name: key, from, to, direct: false })), other: altered([a.versions, b.versions], [a.detail, b.detail]) };
 }
 
-/** requirements.txt and pyproject.toml: one requirement per line. Anything else that changed is `other`. */
+/** requirements.txt and pyproject.toml: one requirement per line, its hashes with it. Anything else that changed is `other`. */
 function pythonLines(before, after) {
   const read = (text) => {
     const deps = new Map(), rest = [];
+    let last = null;
     for (const raw of text.split('\n')) {
       const line = raw.trim().replace(/^"|",?$/g, '').replace(/\s*\\$/, '');
       const m = /^([A-Za-z0-9][\w.-]*(?:\[[\w,-]+\])?)\s*(==|>=|~=)\s*([^\s;,]+)(.*)$/.exec(line);
-      if (m) deps.set(`${m[1].toLowerCase()}${m[4].replace(/--hash=\S+/g, '').trim()}`, { name: m[1], v: m[3] });
-      else if (line && !line.startsWith('#') && !line.startsWith('--hash=')) rest.push(line);
+      const hashes = line.startsWith('#') ? [] : line.match(/--hash=\S+/g) ?? [];
+      if (m) deps.set(`${m[1].toLowerCase()}${m[4].replace(/--hash=\S+/g, '').trim()}`, last = { name: m[1], v: m[3], hashes });
+      else if (last && line.startsWith('--hash=')) last.hashes.push(...hashes);
+      else if (line && !line.startsWith('#')) rest.push(line);
     }
     return { deps, rest: rest.join('\n') };
   };
   const a = read(before), b = read(after);
   const flat = (x) => new Map([...x.deps].map(([k, d]) => [k, d.v]));
-  return { moves: changed(flat(a), flat(b)).map(({ key, from, to }) => ({ name: (b.deps.get(key) ?? a.deps.get(key)).name, from, to, direct: true })), other: a.rest !== b.rest };
+  const hashes = (x) => new Map([...x.deps].map(([k, d]) => [k, d.hashes.sort().join(' ')]));
+  return { moves: changed(flat(a), flat(b)).map(({ key, from, to }) => ({ name: (b.deps.get(key) ?? a.deps.get(key)).name, from, to, direct: true })),
+    other: a.rest !== b.rest || altered([flat(a), flat(b)], [hashes(a), hashes(b)]) };
 }
 
 /** Every package that moved between two versions of a manifest, and whether anything else in it changed. */
@@ -177,7 +197,7 @@ export function planCompat({ files, read }) {
     if (before == null || after == null) { reasons.push(`${path}: the manifest was ${before == null ? 'added' : 'removed'}`); continue; }
     let found;
     try { found = packageMoves(path, before, after); } catch (e) { reasons.push(`${path}: could not be read (${e.message})`); continue; }
-    if (found.other) reasons.push(`${path}: something other than a dependency version changed`);
+    if (found.other) reasons.push(`${path}: something other than a dependency version changed (a source, a hash, an install script or a setting)`);
     for (const move of found.moves) {
       moves.push({ path, ...move });
       // A new or dropped transitive package comes with its parent's move, which the contracts load. A direct one is a change of design.
