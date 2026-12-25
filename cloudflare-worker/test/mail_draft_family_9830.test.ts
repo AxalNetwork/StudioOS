@@ -40,6 +40,29 @@ test('the backfill records a draft only where every link to its first version is
   for (const [uid, , , , family] of rows) assert.equal(got.get(uid), family, uid);
 });
 
+test('the forward fix gives versions an older Worker saved their family, changes no recorded one, and runs twice', () => {
+  const db = new DatabaseSync(':memory:');
+  db.exec('CREATE TABLE mail_drafts (id INTEGER PRIMARY KEY, uid TEXT NOT NULL UNIQUE, user_id INTEGER NOT NULL, person_ref TEXT NOT NULL, parent_uid TEXT)');
+  db.exec(readFileSync(`${DIR}/${FILE}`, 'utf8'));
+  const rows: Array<[string, number, string, string | null, string | null, string | null]> = [
+    ['r', 1, 'p:1', null, 'r', 'r'], ['r2', 1, 'p:1', 'r', null, 'r'], ['r3', 1, 'p:1', 'r2', null, 'r'], // revised while the release was stopped
+    ['new', 1, 'p:1', null, null, 'new'],
+    ['left', 1, 'p:1', null, 'gone', 'gone'], ['left2', 1, 'p:1', 'left', null, 'gone'], // its first version was deleted: the recorded family stands
+    ['cut', 1, 'p:1', 'gone2', 'gone2', 'gone2'], ['cut2', 1, 'p:1', 'cut', null, 'gone2'],
+    ['lost', 1, 'p:1', 'nowhere', null, null], ['theirs', 2, 'p:1', 'r', null, null], ['moved', 1, 'p:2', 'r', null, null],
+  ];
+  const add = db.prepare('INSERT INTO mail_drafts (uid, user_id, person_ref, parent_uid, family_uid) VALUES (?, ?, ?, ?, ?)');
+  for (const [uid, user, person, parent, family] of [...rows].reverse()) add.run(uid, user, person, parent, family);
+  db.exec('DROP INDEX idx_mail_drafts_family');
+  const fix = readFileSync(`cloudflare-worker/sql/forward-fixes/${FILE.replace(/\.sql$/, '.fix.sql')}`, 'utf8');
+  for (const run of ['first', 'second']) {
+    db.exec(fix);
+    const got = new Map(db.prepare('SELECT uid, family_uid FROM mail_drafts').all().map((r: any) => [r.uid, r.family_uid]));
+    for (const [uid, , , , , family] of rows) assert.equal(got.get(uid), family, `${run}: ${uid}`);
+    assert.ok(db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'index' AND name = 'idx_mail_drafts_family'").get(), run);
+  }
+});
+
 const SECRET = 'synthetic-9830-only-not-a-real-credential'.repeat(2);
 async function world() {
   const db = new DatabaseSync(':memory:', SCHEMA_OPTIONS);

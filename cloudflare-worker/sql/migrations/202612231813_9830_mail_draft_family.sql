@@ -10,6 +10,9 @@
 --
 -- Additive: one nullable column and one index. A version written by the Worker before this one keeps working: a NULL
 -- on a version with no parent is its own family (`familyOf` in services/mail/drafts.ts).
+--
+-- The backfill makes this a manual recovery (D8532); its rehearsed fix runs it again for versions saved since:
+-- forward-fix: cloudflare-worker/sql/forward-fixes/202612231813_9830_mail_draft_family.fix.sql
 ALTER TABLE mail_drafts ADD COLUMN family_uid TEXT;
 
 WITH RECURSIVE tree(uid, family, user_id, person_ref) AS (
