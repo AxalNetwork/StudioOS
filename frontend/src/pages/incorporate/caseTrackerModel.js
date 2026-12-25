@@ -223,9 +223,9 @@ export function caseState(view) {
       text: 'Axal VC is reviewing a refund of the Axal VC service fee. Fees billed by your formation partner are theirs to refund. Nothing needed from you.' };
   }
   if (closed?.reason === 'cancelled') {
-    const filed = Array.isArray(kase.filings) && kase.filings.length > 0;
+    const none = Array.isArray(kase.filings) && kase.filings.length === 0; // a read without the list proves nothing
     return { key: 'cancelled', tone: 'ro', glyph: '⊘', pill: 'Cancelled', head: 'Cancelled', stopped: 'Cancelled',
-      text: `Recorded by Axal VC${on ? ` on ${on}` : ''}.${filed ? '' : ' Nothing was filed.'} Your answers stay saved.` };
+      text: `Recorded by Axal VC${on ? ` on ${on}` : ''}.${none ? ' Nothing was filed.' : ''} Your answers stay saved.` };
   }
   if (closed?.reason === 'rejected') {
     const reason = typeof closed.recorded_reason === 'string' && closed.recorded_reason.trim() ? closed.recorded_reason.trim() : null;
@@ -264,7 +264,8 @@ export function filingRows(view) {
         : f.state === 'rejected' ? { tone: 'ur', glyph: '✕', word: 'Rejected' }
           : f.state === 'accepted_unconfirmed' ? { tone: 'pr', glyph: '◷', word: 'Accepted · Axal VC is confirming' }
           : f.state === 'withdrawn' ? { tone: 'ro', glyph: '⊘', word: 'Withdrawn' }
-          : f.state === 'submitted' ? { tone: 'pr', glyph: '◷', word: 'With the registry' } : null,
+          : f.state === 'submitted' ? { tone: 'pr', glyph: '◷', word: 'With the registry' }
+          : !f.state && view.case.held ? { tone: 'pr', glyph: '◷', word: 'With Axal' } : null, // a held case's outcome is withheld, not unrecorded
     question: f.state === 'registry_query' && typeof f.query === 'string' && f.query.trim() ? f.query.trim() : null,
     questionOn: day(f.query_on),
   }));

@@ -19,7 +19,7 @@ interface FilingFacts {
   certificate_uid: string | null; query_on: string | null; query_note: string | null;
 }
 export interface FounderFiling {
-  uid: string; registry: string | null; reference: string | null; submitted_on: string | null; state: string;
+  uid: string; registry: string | null; reference: string | null; submitted_on: string | null; state?: string;
   query?: string; query_on?: string;
 }
 export interface FounderFacts {
@@ -39,16 +39,23 @@ const FILINGS_SQL = `SELECT f.uid, f.kind, f.state, f.authority_name, f.referenc
   FROM formation_filings f
   LEFT JOIN formation_filing_events q ON q.id = (SELECT MAX(e.id) FROM formation_filing_events e WHERE e.filing_id = f.id AND e.to_state = 'queried')
   WHERE f.case_id = ? ORDER BY f.id DESC`;
+// The company the case's order registered, in formationState.ts's order: the project can move to another company later.
 const COMPANY_SQL = `SELECT uid, legal_name FROM company_profiles
-  WHERE id = COALESCE(?, (SELECT company_id FROM projects WHERE id = ?)) AND archived_at IS NULL`;
+  WHERE id = COALESCE(
+    (SELECT COALESCE(i.company_id, i.subject_company_id) FROM formation_case_orders o JOIN incorporations i ON i.id = o.incorporation_id
+      WHERE o.case_id = ? ORDER BY o.id DESC LIMIT 1),
+    ?, (SELECT company_id FROM projects WHERE id = ?)) AND archived_at IS NULL`;
 
-/** One filing as the founder reads it; null for one that has not been submitted. */
-function founderFiling(f: FilingFacts, registered: boolean): FounderFiling | null {
+/** One filing as the founder reads it; null for one that has not been submitted. While the case is held, no
+ *  filing carries its outcome: withholding only a rejection would say it by the gap. */
+function founderFiling(f: FilingFacts, registered: boolean, held: boolean): FounderFiling | null {
   if (!f.submitted_on) return null;
   const queried = f.state === 'queried';
+  const sent = { uid: f.uid, registry: f.authority_name, reference: f.reference, submitted_on: f.submitted_on };
+  if (held && !registered) return sent;
   // A partner records an acceptance before HQ confirms it; until then the case is not registered.
   const state = queried ? 'registry_query' : f.state === 'accepted' && f.kind === 'incorporation' && !registered ? 'accepted_unconfirmed' : f.state;
-  return { uid: f.uid, registry: f.authority_name, reference: f.reference, submitted_on: f.submitted_on, state,
+  return { ...sent, state,
     ...(queried && f.query_note ? { query: f.query_note } : {}), ...(queried && f.query_on ? { query_on: f.query_on } : {}) };
 }
 
@@ -75,7 +82,7 @@ export async function founderCaseFacts(env: Env, c: FounderCase): Promise<Founde
   const registered = REGISTERED.has(c.stage);
   const [filings, company, stage] = await Promise.all([
     env.DB.prepare(FILINGS_SQL).bind(c.id).all<FilingFacts>(),
-    registered ? env.DB.prepare(COMPANY_SQL).bind(c.company_id, c.project_id).first<{ uid: string; legal_name: string | null }>() : null,
+    registered ? env.DB.prepare(COMPANY_SQL).bind(c.id, c.company_id, c.project_id).first<{ uid: string; legal_name: string | null }>() : null,
     registered ? env.DB.prepare("SELECT evidence_json FROM formation_case_stages WHERE case_id = ? AND stage = 'registered' ORDER BY id DESC LIMIT 1")
       .bind(c.id).first<{ evidence_json: string | null }>() : null,
   ]);
@@ -86,7 +93,7 @@ export async function founderCaseFacts(env: Env, c: FounderCase): Promise<Founde
   const after = packItems(stage?.evidence_json);
   return {
     ...(closed ? { closed } : {}),
-    filings: rows.map((f) => founderFiling(f, registered)).filter((f) => f !== null),
+    filings: rows.map((f) => founderFiling(f, registered, !!c.hold_reason)).filter((f) => f !== null),
     ...(accepted ? { registration: {
       registry: accepted.authority_name, number: accepted.registration_number, registry_date: accepted.decided_on,
       certificate_document_uid: accepted.certificate_uid, legal_name: company?.legal_name ?? null, company_uid: company?.uid ?? null,

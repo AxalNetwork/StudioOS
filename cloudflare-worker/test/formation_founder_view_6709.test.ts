@@ -7,6 +7,7 @@ import { openSchema } from './_schema_once.mjs';
 import { d1Over } from './_d1_sqlite.mjs';
 import router from '../src/routes/formation_cases.ts';
 import { transition } from '../src/services/formationCase.ts';
+import { projectMoveStatements } from '../src/services/projectMove.ts';
 import { filingRows, caseState, registrationFacts, afterRegistration } from '../../frontend/src/pages/incorporate/caseTrackerModel.js';
 
 const SECRET = 'synthetic-founder-view-6709-only'.repeat(2);
@@ -112,7 +113,13 @@ test('a held case says only that it is held, even with a rejected filing', async
     const { view, text } = await f.read();
     assert.deepEqual([view.case.held, 'closed' in view.case, 'hold_reason' in view.case], [true, false, false]);
     assert.equal(caseState(view)!.key, 'held');
-    assert.doesNotMatch(text, /INTERNAL-REASON/);
+    assert.deepEqual(view.case.filings, [{ uid: 'filing-1', registry: 'Synthetic Registry', reference: 'REF-1', submitted_on: '2026-12-01' }]);
+    assert.equal(filingRows(view)![0].outcome!.word, 'With Axal');
+    assert.doesNotMatch(text, /INTERNAL-REASON|rejected|name is taken/);
+    f.db.exec("UPDATE formation_filings SET state = 'submitted' WHERE id = 1");
+    assert.equal((await f.read()).text, text, 'a held case’s filings read the same whatever the registry decided');
+    f.db.exec('UPDATE formation_cases SET hold_reason = NULL WHERE id = 1');
+    assert.equal((await f.read()).view.case.filings[0].state, 'submitted');
   } finally { f.close(); }
 });
 
@@ -141,6 +148,25 @@ test('an acceptance waits for HQ, then registration carries the record, the comp
     assert.doesNotMatch(text, /partner|handoff_owner/);
     f.db.exec("UPDATE formation_case_stages SET evidence_json = NULL WHERE case_id = 1");
     assert.equal('after_registration' in (await f.read()).view.case, false, 'no recorded pack is "Not recorded", not an empty pack');
+  } finally { f.close(); }
+});
+
+test('the registered company stays the one on the case’s order after the project moves to another company', async () => {
+  const f = fixture('registered');
+  try {
+    f.db.exec(`INSERT INTO company_profiles (id, uid, company_name, legal_name) VALUES (11, 'company-other', 'Other', 'Unrelated Holdings Ltd');
+      INSERT INTO incorporations (id, user_id, project_id, jurisdiction_id, company_name, amount_cents, currency, status, company_id) VALUES (5, 10, 10, 'uk_ltd', 'Working name', 40000, 'usd', 'filed', 10);
+      INSERT INTO formation_case_orders (case_id, incorporation_id) VALUES (1, 5);`);
+    f.filing(1, { state: 'accepted', decided_on: '2026-12-10', registration_number: 'SYN-1', certificate_document_id: 70 });
+    const company = async () => { const r = (await f.read()).view.case.registration; return [r.legal_name, r.company_uid, r.number]; };
+    assert.deepEqual(await company(), ['Synthetic Recorded Ltd', 'company-6709', 'SYN-1']);
+    await f.env.DB.batch(projectMoveStatements(f.env, { projectId: 10, from: 10, to: 11, actorUserId: 10 }));
+    assert.equal(f.db.prepare('SELECT company_id FROM projects WHERE id = 10').get().company_id, 11, 'the project moved');
+    assert.deepEqual(await company(), ['Synthetic Recorded Ltd', 'company-6709', 'SYN-1']);
+    f.db.exec('UPDATE incorporations SET company_id = NULL, subject_company_id = 10 WHERE id = 5');
+    assert.equal((await company())[0], 'Synthetic Recorded Ltd', 'an order for an existing company names its subject');
+    f.db.exec('DELETE FROM formation_case_orders');
+    assert.equal((await company())[0], 'Unrelated Holdings Ltd', 'with no order, the project’s company');
   } finally { f.close(); }
 });
 
