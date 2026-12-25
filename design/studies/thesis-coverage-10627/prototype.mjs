@@ -206,6 +206,14 @@ ${slot.views.map((v, i) => (v.status !== 'run' ? '' : `<fieldset class="four"><l
   };
 }
 
-const route = () => { if (session) return; ({ '#cases-a': () => review('A'), '#cases-b': () => review('B'), '#states': states }[location.hash] || setup)(); };
+const route = () => {
+  if (session) return;
+  switch (location.hash) {
+    case '#cases-a': review('A'); break;
+    case '#cases-b': review('B'); break;
+    case '#states': states(); break;
+    default: setup();
+  }
+};
 addEventListener('hashchange', route);
 route();

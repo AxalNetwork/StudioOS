@@ -86,7 +86,6 @@ test('empty conversion stays empty, with no coverage claim', () => {
 
 const MIGRATION = readFileSync(new URL('../sql/migrations/213_research_library.sql', import.meta.url), 'utf8');
 const VERSIONS = readFileSync(new URL('../sql/migrations/202612230359_10614_research_document_versions.sql', import.meta.url), 'utf8');
-const coerce = (a: any[]) => a.map((v) => (v === undefined ? null : v === true ? 1 : v === false ? 0 : v));
 
 function libraryEnv(body: string) {
   const db = new DatabaseSync(':memory:');
