@@ -197,11 +197,12 @@ const LINKS_SQL = {
 
 /**
  * What a followed merged-away reference was (D9071 part 6): the UTC day of its own merge, never a later merge of the
- * entry it went into, and its old name only when members could already see it before that merge.
+ * entry it went into, and its old name only when members could already see it before that merge: published then, and
+ * not withdrawn (the VISIBLE rule; the merge archives the entry, so its own publication status no longer answers).
  */
 async function mergedFrom(env: Env, uid: string) {
   const m = await env.DB.prepare(
-    `SELECT m.created_at, CASE WHEN m.from_publication_status = 'published' THEN e.display_name END AS name
+    `SELECT m.created_at, CASE WHEN m.from_publication_status = 'published' AND e.verification_status <> 'withdrawn' THEN e.display_name END AS name
        FROM network_directory_merges m JOIN network_directory_entries e ON e.uid = m.from_uid WHERE m.from_uid = ?`,
   ).bind(uid).first<{ created_at: string; name: string | null }>();
   return m ? { uid, name: m.name ?? null, merged_on: m.created_at.slice(0, 10) } : null;
