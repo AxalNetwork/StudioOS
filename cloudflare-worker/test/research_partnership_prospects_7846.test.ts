@@ -13,6 +13,7 @@ import { SignJWT } from 'jose';
 import { loadSchema, SCHEMA_OPTIONS } from './_schema_once.mjs';
 import { d1Over } from './_d1_sqlite.mjs';
 import prospects, { mount } from '../src/routes/research_partnership_prospects.ts';
+import { identityForRead } from '../src/services/competitorDirectoryLink.ts';
 import {
   PROSPECT_LIMITS, NOT_RECORDED, WITHHELD_NOT_AUTHOR, exportCells, parsePatch, readOwn, updateProspect,
 } from '../src/services/researchPartnershipProspects.ts';
@@ -351,6 +352,39 @@ test('overlap: the caller’s own analyses only, how it matched, and unknown is 
     assert.deepEqual(unknown.matches, []);
     f.env.DB.prepare = (sql: string) => (/FROM competitor_analyses/.test(sql) ? (() => { throw new Error('read failed'); })() : realPrepare(sql));
     assert.equal((await call(f, OWNER, 'GET', `/${p.uid}`)).body.overlap.state, 'unknown');
+  } finally {
+    f.db.close();
+  }
+});
+
+test('overlap: a stored competitor link decides as the Competitors page reads it; an unresolved one is never matched by name', async () => {
+  const f = fixture();
+  try {
+    const read = async (uid: string) => {
+      const p = (await create(f, { company_uid: uid, objective: 'integration' })).body.prospect;
+      return async () => (await call(f, OWNER, 'GET', `/${p.uid}`)).body.overlap;
+    };
+    const alder = await read('co-alder'), birch = await read('co-birch');
+    f.db.exec(`INSERT INTO competitor_analyses(id,user_id,title) VALUES ('an-linked',${OWNER},'Brand names')`);
+    const add = f.db.prepare('INSERT INTO competitor_candidates(id,analysis_id,name,domain,directory_uid,directory_resolution) VALUES (?,?,?,?,?,?)');
+    add.run('c1', 'an-linked', 'AlderBrand', null, 'co-alder', 'member');
+    add.run('c2', 'an-linked', 'Synthetic Birch Labs', null, null, 'unresolved');
+    // What the Competitors page says of the same rows.
+    const page = await identityForRead(f.env.DB, f.db.prepare('SELECT * FROM competitor_candidates ORDER BY id').all() as any[]);
+    assert.deepEqual(page.rows.map((r) => [r.directory_uid, r.directory_state]), [['co-alder', 'linked'], [null, 'none']]);
+
+    const linked = await alder();
+    assert.equal(linked.state, 'possible_overlap');
+    assert.deepEqual(linked.matches, [{ analysis_id: 'an-linked', analysis_title: 'Brand names', role: 'competitor',
+      matched_by: 'stored_link', matched_by_label: 'A competitor in your analysis is linked to this directory record' }]);
+    assert.deepEqual([(await birch()).state, (await birch()).matches], ['no_link_found', []]);
+
+    // The stored link's record cannot be read: unknown, never none.
+    const realPrepare = f.env.DB.prepare.bind(f.env.DB);
+    f.env.DB.prepare = (sql: string) => (/FROM research_record_domains/.test(sql) ? (() => { throw new Error('read failed'); })() : realPrepare(sql));
+    const failed = await alder();
+    assert.deepEqual([failed.state, failed.matches], ['unknown', []]);
+    assert.match(failed.reason, /directory could not be read/);
   } finally {
     f.db.close();
   }
