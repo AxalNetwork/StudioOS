@@ -2333,7 +2333,9 @@ export async function run(env: Env, input: RunOptions): Promise<RunResult> {
   // D765: a member's rail context is what the log row records.
   const opts: RunOptions = input.rail
     ? { ...input, railPage: input.rail.page, railOption: input.rail.option ?? undefined, recordRef: input.rail.record ?? undefined }
-    : input;
+    : { ...input };
+  // D8522: read now. A streamed run writes its rows as its reader finishes, when the request's context is gone.
+  opts.requestId ??= currentRequestId() ?? undefined;
   const route = ROUTE[opts.task];
   const startedAt = Date.now();
 

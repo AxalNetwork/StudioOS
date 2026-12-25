@@ -7,9 +7,11 @@ import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
 import { Hono } from 'hono';
 import { observabilityMiddleware } from '../src/middleware/observability.ts';
-import { recordUsage, type UsageMeta } from '../src/services/aiRouter.ts';
+import { __resetForTest, recordUsage, run, type UsageMeta } from '../src/services/aiRouter.ts';
+import { LIVE_SURFACE, relayLive } from '../src/services/liveTranscription.ts';
 import { loadTokenAnomalies } from '../src/services/tokenAnomalies.ts';
 import { currentRequestId, requestIdOf, withRequestId } from '../src/util/requestContext.ts';
+import { withGuard } from './_guard_stub.mjs';
 import { d1Over } from './_d1_sqlite.mjs';
 import { loadSchema } from './_schema_once.mjs';
 
@@ -62,6 +64,70 @@ test('an id the caller gives wins; no header, a header that is not a ray, or no 
   assert.deepEqual(ids(db), {
     '/own': 'given', '/none': 'not reported', '/none/later': 'not reported', '/bad': 'not reported', '/bad/later': 'not reported', '/cron': 'not reported',
   });
+});
+
+test('a streamed run’s rows name the request that started it, though its reader finishes after the response', async () => {
+  __resetForTest();
+  const f = fixture();
+  try {
+    f.db.exec("INSERT INTO users (id, email, name, role) VALUES (2, 'reader@example.invalid', 'Synthetic reader', 'founder'); INSERT INTO ai_topup_accounts (user_id, balance_microusd) VALUES (2, 5000000)");
+    const enc = new TextEncoder();
+    const lines = ['data: {"response":"Hello"}\n\n', 'data: [DONE]\n\n'];
+    const AI = withGuard({ run: async () => { let i = 0; return new ReadableStream({ pull(c) { if (i < lines.length) c.enqueue(enc.encode(lines[i++])); else c.close(); } }); } });
+    const env: any = { ...f.env, AI };
+    const a = new Hono<any>();
+    a.use('/api/*', async (c, next) => { c.set('currentUser', null); await next(); }, observabilityMiddleware({ random: () => 1 }));
+    a.get('/api/stream', async (c) => {
+      // Frozen: a caller may reuse its options for the next request, so the id is never written into them.
+      const r = await run(env, Object.freeze({ task: 'advisor_turn', userId: 2, text: 'hi', stream: true, surface: '/stream', ...(c.req.query('id') ? { requestId: c.req.query('id') } : {}) }) as any);
+      assert.ok(r.ok && r.stream, JSON.stringify(r));
+      return new Response(r.stream);
+    });
+    const ctx = { waitUntil() {}, passThroughOnException() {} } as any;
+    // The run's first text is ready before anyone reads. The read that takes it asks for the rest, outside the request.
+    const readLater = async (r: Response) => {
+      for (let i = 0; i < 10; i++) await tick();
+      const reader = r.body!.getReader();
+      assert.equal(currentRequestId(), null);
+      while (!(await reader.read()).done);
+    };
+    const written = () => f.db.prepare("SELECT request_id, SUM(task = 'safety') AS guard, SUM(task <> 'safety') AS runs FROM ai_usage_logs GROUP BY request_id").all().map((r: any) => ({ ...r }));
+    const res = await a.request('/api/stream', { headers: { 'cf-ray': RAY_A } }, env, ctx);
+    assert.deepEqual(written(), [], 'nothing is settled before the reader finishes');
+    await readLater(res);
+    const [rows] = written();
+    assert.equal(rows.request_id, RAY_A);
+    assert.equal(rows.runs, 1); assert.ok(rows.guard > 0, 'its guard rows too');
+    assert.equal(written().length, 1);
+    await readLater(await a.request('/api/stream?id=given', { headers: { 'cf-ray': RAY_B } }, env, ctx));
+    assert.deepEqual(written().map((r: any) => r.request_id).sort(), [RAY_A, 'given'].sort(), 'an id the caller gives still wins');
+  } finally { f.db.close(); }
+});
+
+test('a live stream settled from a socket’s close names the request that opened it', async () => {
+  const { db, env } = fixture();
+  class Socket {
+    on: Record<string, ((ev: any) => void)[]> = {};
+    accept() {} send() {} close() {}
+    addEventListener(type: string, fn: (ev: any) => void) { (this.on[type] ??= []).push(fn); }
+  }
+  const upstream = new Socket(), g: any = globalThis, saved = { pair: g.WebSocketPair, Response: g.Response };
+  // Node's Response refuses status 101; the relay's own answer is not under test.
+  g.WebSocketPair = class { 0 = new Socket(); 1 = new Socket(); };
+  g.Response = class { };
+  const pending: Promise<unknown>[] = [];
+  const owner = {
+    model: '@cf/deepgram/nova-3', language: null, surface: LIVE_SURFACE, userId: 1, onSegment() {},
+    settle: async () => { await tick(); await recordUsage(env, { userId: 1, surface: '/live' }, META, null); },
+  };
+  try {
+    await withRequestId(RAY_A, async () => { await tick(); await relayLive({ ...env, AI: { run: async () => ({ webSocket: upstream }) } }, { waitUntil: (p) => { pending.push(p); } }, owner, {} as any); });
+  } finally { g.WebSocketPair = saved.pair; g.Response = saved.Response; }
+  // The close arrives while another request is being served, or none.
+  withRequestId(RAY_B, () => upstream.on.close.forEach((fn) => fn({})));
+  assert.equal(pending.length, 1);
+  await Promise.all(pending);
+  assert.deepEqual(ids(db), { '/live': RAY_A });
 });
 
 test('only a ray is an id, and a context without one does not show the outer one’s', () => {
