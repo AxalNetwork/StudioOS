@@ -27,6 +27,9 @@ for (const width of [1440, 390]) for (const theme of ['light', 'dark']) {
   test(`the packet task at ${width}px in ${theme}`, async ({ browser, request }) => {
     const phone = width === 390;
     const { b } = (await (await request.get('/__visual/manifest')).json()).venturespace.find((x) => x.scenario === 'packet' && x.width === width);
+    // Every case of one width is the same account on one server, so the product tour is already seen in each, whichever runs first.
+    const seen = await request.post('/api/onboarding/meta', { headers: { Authorization: `Bearer ${b.token}` }, data: { tour_seen: true } });
+    expect(seen.ok()).toBe(true);
     const context = await browser.newContext({ viewport: { width, height: 900 }, baseURL: test.info().project.use.baseURL, serviceWorkers: 'block', reducedMotion: 'reduce', locale: 'en-US', timezoneId: 'UTC' });
     await context.addInitScript(({ token, user, version }) => {
       localStorage.setItem('token', token); localStorage.setItem('user', JSON.stringify(user));
@@ -52,7 +55,6 @@ for (const width of [1440, 390]) for (const theme of ['light', 'dark']) {
     await page.goto('/studio?tab=tasks');
     // The Studio draws its tabs again when it adds the venture to the address.
     await page.waitForURL(/project_id=/);
-    await page.getByRole('button', { name: 'Skip tour' }).click();
     await expect(page.getByTestId('packet-tasks-unavailable')).toContainText('not the same as none naming you');
     await expect(page.getByTestId('eadwyn-tasks-panel')).toBeVisible();
     if (theme === 'dark') await expect(page.locator('html')).toHaveClass(/dark/);

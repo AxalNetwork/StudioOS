@@ -160,6 +160,9 @@ for (const width of [1440, 390]) {
     await shoot(b, `accepted-${width}`);
 
     // The same decision is B's task in Eadwyn's Tasks tab (part 3): its receipt and the earlier return, not A's note.
+    // B's first Studio visit would open the product tour over it, unless another spec on this server had already closed it.
+    const seen = await request.post('/api/onboarding/meta', { headers: { Authorization: `Bearer ${c.b.token}` }, data: { tour_seen: true } });
+    expect(seen.ok()).toBe(true);
     await b.goto('/studio?tab=tasks');
     await b.waitForURL(/project_id=/);
     await b.getByRole('button', { name: new RegExp(`Review ${TITLE}`) }).click();
