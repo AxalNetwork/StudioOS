@@ -11,7 +11,7 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import AskedToReview from '../src/pages/research/packet/PacketsNamingMe.jsx';
 import { researchPacketsApi } from '../src/lib/api/researchPackets.js';
 import { researchStudyReviewsApi } from '../src/lib/api/researchStudyReviews.js';
-import { REASON_MAX, bodyOf, changedWords, decisionLine, formOf, lockOf, namingView, namingWords, packetView, previewOf, receiptCode, stageRows, stamp, workWords } from '../src/pages/research/packet/packetRead.js';
+import { REASON_MAX, bodyOf, changedWords, decisionLine, formOf, lockOf, namingView, namingWords, packetView, previewOf, receiptCode, stageRows, stamp, timeOf, workWords } from '../src/pages/research/packet/packetRead.js';
 import { installDocument } from './_contracts_dom.mjs';
 
 const SERVICE = readFileSync(new URL('../../cloudflare-worker/src/services/researchPackets.ts', import.meta.url), 'utf8');
@@ -156,4 +156,15 @@ test('the recipient’s page offers no decision, and a summary that cannot be re
   assert.equal(p.byTid('packet-accept'), null);
   assert.match(p.text('packet-not-reviewer'), /Only Reviewer R can decide/);
   assert.match(p.text('packet-summary-unavailable'), /not a sign it is empty/);
+});
+
+test('the reviewer\'s minutes go with the decision when written, and nothing goes when blank (D10615)', async (t) => {
+  assert.deepEqual([timeOf(''), timeOf('  '), timeOf(' 25 '), timeOf('0')], [{}, {}, { review_minutes: 25 }, { review_minutes: 0 }]);
+  assert.deepEqual([timeOf('half an hour'), timeOf('-5'), timeOf('1.5')], [{ review_minutes: 'half an hour' }, { review_minutes: '-5' }, { review_minutes: '1.5' }], 'sent as written, so the Worker refuses it');
+  const p = await mount(t, '/research/reviews?packet=p1', { decide: () => { throw refusal(400, 'review_minutes_invalid'); } });
+  await p.press('packet-accept');
+  await act(async () => { p.propsOf(p.byTid('packet-minutes')).onChange({ target: { value: '25' } }); });
+  await p.press('packet-accept');
+  assert.deepEqual(p.calls.decide.map((b) => b.review_minutes), [undefined, 25]);
+  assert.equal('review_minutes' in p.calls.decide[0], false);
 });

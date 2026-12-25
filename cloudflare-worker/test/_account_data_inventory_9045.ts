@@ -477,6 +477,7 @@ const D1_TABLES: ReadonlyArray<readonly [string, string, Group]> = [
   ['help_guide_view_marks', 'user_id', 'audit'],
   ['help_search_miss_marks', 'user_id', 'audit'],
   ['hq_account_moves', 'branch_user_id actor_user_id target_email', 'personal'],
+  ['hq_account_follow_ups', 'account_user_id recorded_by', 'personal'],
   ['hq_escalations', 'raised_by_branch_user_id answered_by_user_id', 'personal'],
   ['hq_stage_norms', 'updated_by created_by retired_by', 'personal'],
   ['hq_support_sla_tiers', 'updated_by', 'personal'],

@@ -51,6 +51,10 @@ import {
   weekAxis, weeklyKpi,
 } from '../services/activeAccounts';
 import { loadActiveAccountsByBranchWeek } from '../services/analyticsReports';
+import { logAdminAction } from '../services/adminAudit';
+import { readJsonObject } from '../util/jsonBody';
+import { acceptedWork, parseCutoff } from '../services/acceptedWork';
+import { isAnswer, recordFollowUp } from '../services/acceptedWorkRecords';
 import {
   APPROVAL_AGE_NOT_RECORDED, DECISION_WINDOW_DAYS, hqEscalationSpans, medianHours, medianOfHours,
   referralAges, type ReferralAges,
@@ -864,6 +868,18 @@ async function registryForAnalytics(env: Env): Promise<
 r.get('/analytics', async (c) => {
   await requireSuperAdmin(c);
   const env = c.env;
+  // D10615: `view=accepted-work` answers the Accepted work tab from D1's dated verdicts and reads nothing else, so
+  // either view still works when the other's store is down. `cutoff` is a UTC day, `cohorts` one or two week ids.
+  if (c.req.query('view') === 'accepted-work') {
+    const nowMs = Date.now();
+    const cutoff = parseCutoff(c.req.query('cutoff'), nowMs);
+    if (cutoff === null) return c.json({ error: 'bad_cutoff', message: 'cutoff must be a UTC day (YYYY-MM-DD), today or earlier.' }, 400);
+    const cohorts = [...new Set((c.req.query('cohorts') || '').split(',').filter(Boolean))];
+    if (cohorts.length > 2) return c.json({ error: 'bad_cohorts', message: 'Compare one or two cohorts.' }, 400);
+    const read = await acceptedWork(env, cutoff, nowMs, cohorts);
+    if (!read) return c.json({ error: 'bad_cohorts', message: 'This snapshot holds no such cohort. Choose one from its list.' }, 400);
+    return c.json({ view: 'accepted-work', accepted_work: read });
+  }
   const range = parseAnalyticsRange(c.req.query('range'));
   if (!range) {
     return c.json({
@@ -976,6 +992,26 @@ r.get('/analytics', async (c) => {
     not_recorded: HQ_ANALYTICS_NOT_RECORDED,
     foot: 'Aggregates, never records.',
   });
+});
+
+/**
+ * D10615 part 3: POST /api/admin/hq/analytics/follow-ups `{ account_user_id, answer: yes | no | unknown }`. Did this
+ * founder's account come back? Super Admin only. The answer is appended; the read shows counts and never the account.
+ */
+r.post('/analytics/follow-ups', async (c) => {
+  const user = await requireSuperAdmin(c);
+  if (user.support_session) return c.json({ error: 'support_read_only', message: 'Support sessions cannot record a follow-up answer.' }, 403);
+  const body = await readJsonObject<{ account_user_id?: unknown; answer?: unknown }>(c);
+  if (body instanceof Response) return body;
+  const account = body.account_user_id;
+  if (!Number.isSafeInteger(account) || Number(account) < 1 || !isAnswer(body.answer)) {
+    return c.json({ error: 'follow_up_invalid', message: 'Send the account id and an answer: yes, no or unknown.' }, 400);
+  }
+  const result = await recordFollowUp(c.env, Number(account), body.answer, user.id, Date.now());
+  if (result === 'missing') return c.json({ error: 'follow_up_account_not_found', message: 'No founder account with a request for review has that id.' }, 404);
+  if (result === 'early') return c.json({ error: 'follow_up_too_early', message: 'Follow-up starts 14 days after the account\'s first request.' }, 409);
+  if (result === 'recorded') await logAdminAction(c.env, user.id, user.email || '', 'hq_account_follow_up_recorded', { account_user_id: Number(account), answer: body.answer });
+  return c.json({ recorded: result === 'recorded', answer: body.answer }, result === 'recorded' ? 201 : 200);
 });
 
 // GET /api/admin/hq/funds
