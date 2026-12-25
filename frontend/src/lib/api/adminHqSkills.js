@@ -36,6 +36,9 @@
 //                                                    next_version, definition_hash, discarded, freshness }; publishes nothing, moves no pin;
 //                                                    400 reason_required | version_unknown | checkDraft codes { tool? };
 //                                                    409 retired | already_restored | draft_has_changes { draft_hash }
+//   POST /admin/ai-agents/skills/:uid/restore/proposals   D4537 part 6 (routes/admin_hq_skill_restore_proposals.ts):
+//                                                    { kind: version | reason, from_version? } with { estimate: true } → { estimate, basis },
+//                                                    or with { quote } → { basis, proposal: { version, why } | { reason }, receipt }; writes nothing
 //   POST /admin/ai-agents/skills/bulk                { action: publish|retire|evals, uids, reason, replacement_uid?, models? }
 //                                                    → { action, results: [{ uid, ok, code?, message? }] }, each item on its own
 import { request } from '../api.js';
@@ -64,6 +67,7 @@ export const adminHqSkillsApi = {
   runEvals: (uid, models) => send(`/${enc(uid)}/evals`, 'POST', models ? { models } : {}),
   restore: (uid, { fromVersion, reason, discardDraft = false } = {}) =>
     send(`/${enc(uid)}/restore`, 'POST', { from_version: fromVersion, reason, ...(discardDraft ? { discard_draft: true } : {}) }),
+  restoreProposals: (uid, body) => send(`/${enc(uid)}/restore/proposals`, 'POST', body),
   retire: (uid, replacementUid, reason) => send(`/${enc(uid)}/retire`, 'POST', { replacement_uid: replacementUid, reason }),
   bulk: (action, uids, { reason, replacementUid, models } = {}) => send('/bulk', 'POST', { action, uids, reason, replacement_uid: replacementUid, models }),
 };

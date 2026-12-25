@@ -7,6 +7,9 @@
  *   C  has no access to any of it.
  *
  * `review` is D7736's (`study_review_7736.spec.mjs`): A owns a study linked to the venture and B reviews it.
+ * `packet` is D10613's (`research_packet_10613.spec.mjs`): the same, with C a co-founder too.
+ * `review_case` is D10633's (`review_cases_10633.spec.mjs`): the same three people, A's study with four funds, one open
+ * diligence request on the venture, and one open Office Hours follow-up of A's.
  *
  * Each account finished onboarding, so the app's wizard gate lets it in. Sessions are minted by the Worker's own
  * `createJWT`, without a `jti`, so no `user_sessions` row is needed. Every person, company and file is made up.
@@ -17,7 +20,7 @@
  */
 import { createJWT } from '../../../cloudflare-worker/src/auth.ts';
 
-export const VENTURESPACE_SCENARIOS = ['revoke', 'late', 'archive', 'move', 'switch', 'back', 'review'] as const;
+export const VENTURESPACE_SCENARIOS = ['revoke', 'late', 'archive', 'move', 'switch', 'back', 'review', 'packet', 'review_case'] as const;
 export const VENTURESPACE_WIDTHS = [1440, 390] as const;
 
 type Account = { token: string; user: Record<string, unknown> };
@@ -59,9 +62,13 @@ export async function seedVentureSpace(db: any, env: any): Promise<VentureSpaceC
         .run(projectId, projectUid, projectName, founderIds.a, north.id);
       db.prepare("INSERT INTO project_members (project_id, user_id, role, status, accepted_at) VALUES (?, ?, 'owner', 'accepted', '2026-09-01 09:00:00')").run(projectId, ids.a);
       db.prepare("INSERT INTO project_members (project_id, user_id, role, status, accepted_at) VALUES (?, ?, 'cofounder', 'accepted', '2026-09-02 09:00:00')").run(projectId, ids.b);
+      // D10613: a packet names a reviewer and a recipient, so C is a co-founder in that scenario alone.
+      // D10633: so is C there, for the reviewer a case is reassigned to.
+      if (scenario === 'packet' || scenario === 'review_case') db.prepare("INSERT INTO project_members (project_id, user_id, role, status, accepted_at) VALUES (?, ?, 'cofounder', 'accepted', '2026-09-02 09:00:00')").run(projectId, ids.c);
       const fileUid = `vs-file-${n}`;
       db.prepare("INSERT INTO data_room_files (uid, project_id, name, r2_key, visibility) VALUES (?, ?, 'Made-up plan.pdf', ?, 'open')")
         .run(fileUid, projectId, `data-room/${projectUid}/plan.pdf`);
+      if (scenario === 'review_case') seedReviewCase(db, { base, projectId, name: projectName, a: ids.a, studyUid: `rc-study-${width}` });
       const account = async (k: 'a' | 'b' | 'c'): Promise<Account> => ({
         // No `jti`: a jti binds the token to a `user_sessions` row, which this seed has no need to write.
         token: await createJWT(env, ids[k], email(k), 'founder'),
@@ -71,4 +78,23 @@ export async function seedVentureSpace(db: any, env: any): Promise<VentureSpaceC
     }
   }
   return out;
+}
+
+/** D10633: what A sends for review. Funds A, B and D are shortlisted; the spec changes them by the page's own routes. */
+function seedReviewCase(db: any, v: { base: number; projectId: number; name: string; a: number; studyUid: string }) {
+  const { base, a } = v;
+  db.prepare("INSERT INTO research_projects (id, uid, owner_user_id, title, question, objective, created_by) VALUES (?, ?, ?, 'Made-up seed investors', 'Which investors first?', 'Pick who to approach', ?)").run(base, v.studyUid, a, a);
+  db.prepare("INSERT INTO research_studies (project_id, owner_user_id, product, venture_project_id, created_by) VALUES (?, ?, 'Made-up sensors', ?, ?)").run(base, a, v.projectId, a);
+  const funds: Array<[string, string, string]> = [['a', 'Leads seed rounds in the made-up sector', 'shortlisted'], ['b', 'Stated thesis fits', 'shortlisted'], ['c', 'First cheque fits the round', 'considering'], ['d', 'Backed two made-up peers', 'shortlisted']];
+  funds.forEach(([letter, reason, status], i) => {
+    const id = base * 10 + i;
+    db.prepare("INSERT INTO research_project_subjects (id, project_id, owner_user_id, kind, directory_uid, name, created_by) VALUES (?, ?, ?, 'fund', ?, ?, ?)").run(id, base, a, `rc-fund-${letter}`, `Made-up Fund ${letter.toUpperCase()}`, a);
+    db.prepare("INSERT INTO research_project_subject_notes (subject_id, rationale, private_note, status) VALUES (?, ?, 'Made-up note for the owner alone', ?)").run(id, reason, status);
+  });
+  db.prepare("INSERT INTO dd_cases (id, uid, subject_type, subject_id, subject_label, owner_user_id) VALUES (?, ?, 'project', ?, ?, ?)").run(base, `rc-dd-${base}`, v.projectId, v.name, a);
+  db.prepare("INSERT INTO dd_requests (id, case_id, title, details, created_by_user_id) VALUES (?, ?, 'Made-up customer contracts', 'Made-up request details', ?)").run(base, base, a);
+  db.prepare("INSERT INTO partners (id, name, email) VALUES (?, 'Made-up partner firm', ?)").run(base, `rc-partner-${base}@example.invalid`);
+  db.prepare("INSERT INTO partner_office_hour_slots (id, uid, partner_id, starts_at, ends_at) VALUES (?, ?, ?, '2026-10-16T10:00:00Z', '2026-10-16T10:30:00Z')").run(base, `rc-slot-${base}`, base);
+  db.prepare("INSERT INTO partner_bookings (id, uid, slot_id, partner_id, founder_user_id, status) VALUES (?, ?, ?, ?, ?, 'completed')").run(base, `rc-booking-${base}`, base, base, a);
+  db.prepare("INSERT INTO partner_booking_action_items (id, booking_id, title, created_by_user_id, created_by_role) VALUES (?, ?, 'Have a co-founder check the shortlist', ?, 'founder')").run(base, base, a);
 }
