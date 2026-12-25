@@ -12,6 +12,7 @@ import { SignJWT } from 'jose';
 import { d1Over } from './_d1_sqlite.mjs';
 import { SCHEMA_OPTIONS, loadSchema } from './_schema_once.mjs';
 import { AUTH_ERROR_STATUSES } from '../src/util/authErrors.ts';
+import { encodeCursor } from '../src/util/keyset.ts';
 import { mount } from '../src/routes/admin_operation_cases.ts';
 import { CaseRefusal, changeCase, openCase, readCase } from '../src/services/operationCases.ts';
 
@@ -176,6 +177,16 @@ at('competing reviews at the same moment: one settles, the others are kept as no
   assert.equal(count(db, 'operation_case_receipts'), 1);
 });
 
+at('a receipt goes to its own case, and two different ones at the same moment store one', async () => {
+  const { db, env } = fixture();
+  await open(env, 'ord-1');
+  const { uid } = await open(env, 'ord-2');
+  const outs = await Promise.allSettled(['ent_aaaa', 'ent_bbbb'].map((receipt_ref) => changeCase(env, SUE, uid, 'receipt_recorded', receipt(1, { receipt_ref, operation_key: 'ord-2' }), new Date())));
+  assert.deepEqual(outs.map((o) => o.status).sort(), ['fulfilled', 'rejected']);
+  assert.equal(count(db, 'operation_case_receipts'), 1);
+  assert.equal((await readCase(env, uid, new Date())).receipts.length, 1);
+});
+
 at('a receipt that lands between the read and the save makes the outcome stale', async () => {
   const { db, env } = fixture();
   const { uid } = await open(env);
@@ -196,7 +207,7 @@ at('only permitted codes and dated references are stored', async () => {
   const cases: Array<[string, object, string]> = [
     ['outcome', settle(1, { reason_code: 'evidence_not_available' }), 'reason_code_invalid'], ['escalations', raise(1, { reason_code: 'the customer Mia called' }), 'reason_code_invalid'],
     ['evidence-requests', ask(1, { reason_code: undefined }), 'reason_code_invalid'], ['escalations', raise(1, { reference: 'mia@example.test' }), 'reference_invalid'],
-    ['escalations', raise(1, { reference: 'EVR-1 and a note' }), 'reference_invalid'], ['escalations', raise(1, { dated: undefined }), 'date_invalid'], ['escalations', raise(1, { dated: '2026-12-26' }), 'date_invalid'],
+    ['escalations', raise(1, { reference: 'EVR-1 and a note' }), 'reference_invalid'], ['escalations', raise(1, { reference: 'mia@example.test-1' }), 'reference_invalid'], ['escalations', raise(1, { dated: undefined }), 'date_invalid'], ['escalations', raise(1, { dated: '2026-12-26' }), 'date_invalid'],
     ['escalations', raise(1, { dated: '2026-02-30' }), 'date_invalid'], ['evidence-requests', ask(1, { source: 'member' }), 'receipt_source_invalid'], ['receipts', receipt(1, { source: 'member' }), 'receipt_source_invalid'],
     ['receipts', receipt(1, { shows: 'maybe' }), 'receipt_shows_invalid'], ['receipts', receipt(1, { receipt_ref: 'mia@example.test' }), 'receipt_ref_invalid'], ['outcome', settle(1, { outcome: 'resent' }), 'outcome_invalid'],
     ['outcome', settle(1, { based_on: undefined }), 'based_on_required'], ['outcome', settle(1, { based_on: 0 }), 'based_on_required'],
@@ -237,7 +248,7 @@ at('the saved place gets past a record that stays stuck, per operator, and survi
   await call(env, 'PUT', '/queue/cursor', { cursor: second.next_cursor });
   assert.equal((await call(env, 'GET', '/queue')).body.saved_cursor, second.next_cursor);
   assert.equal((await call(env, 'GET', '/queue', undefined, SAM)).body.saved_cursor, null);
-  for (const bad of ['zzz', 'WzEsMl0']) { assert.equal((await call(env, 'PUT', '/queue/cursor', { cursor: bad })).body.error, 'invalid_cursor'); assert.equal((await call(env, 'GET', '/queue?cursor=' + bad)).body.error, 'invalid_cursor'); }
+  for (const bad of ['zzz', 'WzEsMl0', encodeCursor(['2026-12-20 00:00:00', 5])]) { assert.equal((await call(env, 'PUT', '/queue/cursor', { cursor: bad })).body.error, 'invalid_cursor'); assert.equal((await call(env, 'GET', '/queue?cursor=' + bad)).body.error, 'invalid_cursor'); }
   await call(env, 'PUT', '/queue/cursor', { cursor: null });
   assert.equal((await call(env, 'GET', '/queue')).body.saved_cursor, null);
 });
