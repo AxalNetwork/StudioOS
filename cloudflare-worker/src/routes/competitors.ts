@@ -34,6 +34,7 @@ import {
   type Lead,
   type AnalysisOutput,
 } from '../services/competitorAnalysis';
+import { contextForRun, contextLines, contextWithoutRecord, fillFromContext, storedContext, type RunContext } from '../services/competitorRunContext';
 import { fetchPage } from '../services/webFetch';
 import { identityForRead, readRecords, hostOf, type DirectoryRecord } from '../services/competitorDirectoryLink';
 import { refuse } from '../util/refusal';
@@ -133,6 +134,7 @@ function forViewer<T extends Record<string, unknown> | null>(user: Parameters<ty
  * D7836: what a stored identity put in an answer beyond the keys above, for an account the Companies rule does not
  * admit: a site that came from a record is left out (`site_origin: 'withheld'`), a lead says only that a typed site
  * would resolve it, and the subject saved in the inputs and the output keeps its name without its uid and site.
+ * D7837: the context copy keeps the member's own fields without the record it names.
  */
 function withoutRecordFacts(body: Record<string, unknown>): Record<string, unknown> {
   type Row = Record<string, unknown>;
@@ -147,6 +149,7 @@ function withoutRecordFacts(body: Record<string, unknown>): Record<string, unkno
   if (body.leads) out.leads = over(body.leads, lead);
   const inputs = body.inputs as Row | undefined;
   if (inputs?.subject) out.inputs = { ...inputs, subject: named(inputs.subject) };
+  if (body.context) out.context = contextWithoutRecord(body.context as RunContext);
   const output = body.output as Row | undefined;
   if (Array.isArray(output?.excluded)) out.output = { ...output, excluded: output.excluded.map(named) };
   return out;
@@ -406,6 +409,8 @@ async function loadAnalysis(env: Env, userId: number, id: string): Promise<Recor
     output_edited: !!(outRows[0] || {}).edited,
     // D7175: the subject company, and the evidence the stored rows support.
     subject_uid: a.subject_uid ?? null,
+    // D7837: the copy of the saved context the run used; null when it used none.
+    context: storedContext(a.context_json),
     evidence: a.status === 'complete'
       ? evidenceOf({ candidates, sources, output: safeParse((outRows[0] || {}).output_json, {}) as { findings?: Array<{ source_ids?: unknown }> } })
       : null,
@@ -672,7 +677,12 @@ async function buildProposal(
 
 // ---------------------------------------------------------------------------
 // POST /api/competitors/analyze — create + run a new analysis.
-// body: { project_id?, mode?, ...inputs, title? }
+// body: { project_id?, mode?, ...inputs, title?, subject_uid?, context_id?, context_version? }
+//
+// D7837: `context_id` is one of the caller's saved contexts. It fills what was
+// not typed, and its id, version and fields are kept with the analysis. With
+// `context_version`, a context saved again since answers 409 with the current
+// version; without it, the run records the version it read.
 // ---------------------------------------------------------------------------
 competitors.post('/analyze', async (c) => {
   const user = await requireAuth(c);
@@ -683,6 +693,13 @@ competitors.post('/analyze', async (c) => {
   let inputs = coerceInputs(body);
   let mode = body.mode === 'startup' ? 'startup' : 'custom';
   let projectId: number | null = null;
+  const named = await contextForRun(c.env, user.id, body);
+  if ('refusal' in named) {
+    const { status, ...refusal } = named.refusal;
+    return refuse(c, status, refusal);
+  }
+  const context = named.context;
+  inputs = fillFromContext(inputs, context);
 
   if (body.project_id != null && body.project_id !== '') {
     const pid = Number(body.project_id);
@@ -731,7 +748,10 @@ competitors.post('/analyze', async (c) => {
   // (so a re-run keeps it out of the candidates) and on its own column.
   // D7824 (Q2 A): a directory subject is for an account the Companies rule admits; anyone else runs on typed names.
   if (body.subject_uid != null && body.subject_uid !== '' && !admitsCompanies(user)) return refuseCompanies(c);
-  const found = await subjectFor(c.env, body.subject_uid);
+  // D7837: with no subject sent, the record the context names is the subject, under the same rule.
+  const subjectUid = body.subject_uid != null && body.subject_uid !== '' ? body.subject_uid
+    : admitsCompanies(user) ? context?.fields.directory_record_uid : null;
+  const found = await subjectFor(c.env, subjectUid);
   if ('refusal' in found) {
     return c.json({ error: found.refusal.error, message: found.refusal.message }, found.refusal.status);
   }
@@ -739,8 +759,8 @@ competitors.post('/analyze', async (c) => {
 
   const id = crypto.randomUUID();
   const title = (typeof body.title === 'string' && body.title.trim()) || inputs.market.slice(0, 80);
-  await sql`INSERT INTO competitor_analyses (id, user_id, project_id, mode, title, inputs_json, status, created_at, updated_at)
-    VALUES (${id}, ${user.id}, ${projectId}, ${mode}, ${title}, ${JSON.stringify(inputs)}, 'running', ${nowIso()}, ${nowIso()})`;
+  await sql`INSERT INTO competitor_analyses (id, user_id, project_id, mode, title, inputs_json, status, created_at, updated_at, context_json)
+    VALUES (${id}, ${user.id}, ${projectId}, ${mode}, ${title}, ${JSON.stringify(inputs)}, 'running', ${nowIso()}, ${nowIso()}, ${context ? JSON.stringify(context) : null})`;
   if (found.subject) await sql`UPDATE competitor_analyses SET subject_uid = ${found.subject.uid} WHERE id = ${id}`;
 
   try {
@@ -1105,7 +1125,9 @@ competitors.post('/:id/rerun', async (c) => {
   const body = (await c.req.json().catch(() => ({}))) as Record<string, unknown>;
 
   const stored = safeParse(analysis.inputs_json, {}) as AnalysisInputs;
-  const inputs: AnalysisInputs = body.inputs && typeof body.inputs === 'object' ? { ...stored, ...coerceInputs(body.inputs as Record<string, unknown>) } : stored;
+  // D7837: a blank the member sends is filled from the copy the first run kept, never from the context as it is now.
+  const inputs: AnalysisInputs = body.inputs && typeof body.inputs === 'object'
+    ? fillFromContext({ ...stored, ...coerceInputs(body.inputs as Record<string, unknown>) }, storedContext(analysis.context_json)) : stored;
   const version = Number((await c.env.DB.prepare('SELECT version FROM competitor_analysis_outputs WHERE analysis_id = ?')
     .bind(id).first<{ version: number }>())?.version ?? 1) || 1;
 
@@ -1360,7 +1382,10 @@ competitors.get('/:id/export', async (c) => {
   const admitted = admitsCompanies(user);
   const subject: ExportSubject = admitted ? await exportSubject(c.env, full) : (full.subject_uid ? WITHHELD_SUBJECT : null);
   if (format === 'md' || format === 'markdown') {
-    const md = renderMarkdown(admitted ? full : (forViewer(user, full) as Record<string, unknown>), subject);
+    const recordUid = (full.context as RunContext | null)?.fields.directory_record_uid;
+    const contextRecord: ExportSubject = !recordUid ? null : !admitted ? WITHHELD_SUBJECT
+      : subject?.uid === recordUid ? subject : await exportRecord(c.env, recordUid);
+    const md = renderMarkdown(admitted ? full : (forViewer(user, full) as Record<string, unknown>), subject, contextRecord);
     return new Response(md, { headers: { 'content-type': 'text/markdown; charset=utf-8', ...versionHeader } });
   }
   if (!admitted) {
@@ -1392,6 +1417,8 @@ async function recordAtVersion(
   // D7836: a kept copy's directory records are checked against the rows served now, and a copy from before leads has none.
   const record: Record<string, unknown> = { ...(await withIdentity(env, snap)), id: current.id, version: n };
   if (!('subject_uid' in snap)) record.subject_uid = current.subject_uid ?? null;
+  // D7837: the context is fixed for an analysis, as its subject is.
+  record.context = current.context ?? null;
   if (!('evidence' in snap)) {
     record.evidence = snap.status === 'complete'
       ? evidenceOf({
@@ -1414,7 +1441,12 @@ type ExportSubject = {
 const WITHHELD_SUBJECT: ExportSubject = { uid: '', name: null, website: null, website_verified_at: null, read: 'withheld' };
 
 async function exportSubject(env: Env, full: Record<string, unknown>): Promise<ExportSubject> {
-  const uid = typeof full.subject_uid === 'string' && full.subject_uid ? full.subject_uid : null;
+  return exportRecord(env, full.subject_uid);
+}
+
+/** A directory record an export names: the subject, or the one its context names (D7837). */
+async function exportRecord(env: Env, raw: unknown): Promise<ExportSubject> {
+  const uid = typeof raw === 'string' && raw ? raw : null;
   if (!uid) return null;
   try {
     const { state, row, reason } = await readSubjectRow(env, uid);
@@ -1432,19 +1464,20 @@ const EVIDENCE_WORDS: Record<string, string> = {
   no_candidates: 'No candidates', unavailable: 'Sources unavailable',
 };
 
+/** A directory record in an export's words: withheld, withdrawn, gone, unreadable, or its name, id and site. */
+function recordWords(subject: NonNullable<ExportSubject>): string {
+  if (subject.read === 'withheld') return 'withheld · Companies is open to Founder and Advisor licences';
+  if (subject.read === 'withdrawn') return `${subject.uid} · the company record has been withdrawn from the directory · ${subject.reason}`;
+  if (subject.read === 'not_found' || subject.read === 'unreadable') return `${subject.uid} · the company record ${subject.read === 'not_found' ? 'is not in the directory' : 'could not be read'}`;
+  const site = subject.website
+    ? `${hostOf(subject.website) || subject.website} · website ${subject.website_verified_at ? `verified ${String(subject.website_verified_at).slice(0, 10)}` : 'not verified'}`
+    : 'website not recorded';
+  return `${subject.name} (${subject.uid}) · ${site}${subject.read === 'held' ? ` · held · ${subject.reason}` : ''}`;
+}
+
 /** D7175: the Subject and Evidence lines at the head of the Markdown export. */
 export function subjectAndEvidenceLines(subject: ExportSubject, evidence: Evidence | null, status: unknown): string[] {
-  const lines: string[] = [];
-  if (!subject) lines.push('Subject: None · custom market');
-  else if (subject.read === 'withheld') lines.push('Subject: withheld · Companies is open to Founder and Advisor licences');
-  else if (subject.read === 'withdrawn') lines.push(`Subject: ${subject.uid} · the company record has been withdrawn from the directory · ${subject.reason}`);
-  else if (subject.read === 'not_found' || subject.read === 'unreadable') lines.push(`Subject: ${subject.uid} · the company record ${subject.read === 'not_found' ? 'is not in the directory' : 'could not be read'}`);
-  else {
-    const site = subject.website
-      ? `${hostOf(subject.website) || subject.website} · website ${subject.website_verified_at ? `verified ${String(subject.website_verified_at).slice(0, 10)}` : 'not verified'}`
-      : 'website not recorded';
-    lines.push(`Subject: ${subject.name} (${subject.uid}) · ${site}${subject.read === 'held' ? ` · held · ${subject.reason}` : ''}`);
-  }
+  const lines: string[] = [`Subject: ${subject ? recordWords(subject) : 'None · custom market'}`];
   if (!evidence) lines.push(`Evidence: Not recorded · the run is ${String(status || 'not complete')}`);
   else {
     const counts = evidence.status === 'insufficient' || evidence.status === 'no_candidates'
@@ -1461,7 +1494,7 @@ const RESOLVED_WORDS: Record<string, string> = {
   member: 'picked by you', matched_on_read: 'matched on read',
 };
 
-function renderMarkdown(a: Record<string, unknown>, subject: ExportSubject = null): string {
+function renderMarkdown(a: Record<string, unknown>, subject: ExportSubject = null, contextRecord: ExportSubject = null): string {
   const out = (a.output || {}) as Partial<AnalysisOutput>;
   const cands = (a.candidates || []) as Array<Record<string, unknown>>;
   const inputs = (a.inputs || {}) as AnalysisInputs;
@@ -1479,6 +1512,8 @@ function renderMarkdown(a: Record<string, unknown>, subject: ExportSubject = nul
   lines.push(`_Generated ${a.updated_at || ''} · mode: ${a.mode} · depth: ${inputs.depth || 'quick'}_`);
   lines.push('');
   lines.push(...subjectAndEvidenceLines(subject, evidence, a.status));
+  // D7837: a run with no context prints no context line.
+  lines.push(...contextLines(a.context as RunContext | null, contextRecord && recordWords(contextRecord)));
   lines.push('');
   if (evidence?.status === 'insufficient') {
     lines.push((a.leads as unknown[] | undefined)?.length ? 'This run read no sources, and every name it found is a lead.' : 'This run found no companies and read no sources.');
