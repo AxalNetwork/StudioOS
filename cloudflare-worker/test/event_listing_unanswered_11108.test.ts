@@ -39,9 +39,10 @@ type Listing = { id: string; status: string; url: string; name: any; start: any;
 type Fault = 'lost' | 'never' | number | (() => Promise<void> | void) | 'no-id';
 
 /** An Eventbrite that keeps what it was sent. `faults` are taken in order per kind of call; after them it behaves. */
-function eventbrite(faults: Partial<Record<'create' | 'publish' | 'list', Fault[]>> = {}) {
+function eventbrite(faults: Partial<Record<'create' | 'publish' | 'list' | 'update', Fault[]>> = {}) {
   const listings: Listing[] = [];
   const took = { create: 0, publish: 0, list: 0, update: 0, cancel: 0 };
+  const sold: string[] = [];
   const lists: { more?: boolean; paged?: boolean } = {};
   const real = globalThis.fetch;
   const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
@@ -64,7 +65,7 @@ function eventbrite(faults: Partial<Record<'create' | 'publish' | 'list', Fault[
       out = lists.paged && !second ? json({ events: [], pagination: { has_more_items: true, continuation: 'page-2' } }) : json({ events: listings, pagination: { has_more_items: !!lists.more } });
     } else {
       const l = listings.find((x) => x.id === one![1])!;
-      if (kind === 'publish') { if (l.status !== 'draft') return json({ error: 'ALREADY_PUBLISHED_OR_DELETED' }, 400); l.status = 'live'; }
+      if (kind === 'publish') { if (l.status !== 'draft') return json({ error: 'ALREADY_PUBLISHED_OR_DELETED' }, 400); l.status = 'live'; sold.push(l.name.html); }
       if (kind === 'cancel') l.status = 'canceled';
       if (kind === 'update') Object.assign(l, JSON.parse(init.body).event);
       out = json(l);
@@ -73,7 +74,7 @@ function eventbrite(faults: Partial<Record<'create' | 'publish' | 'list', Fault[
     if (fault === 'lost') throw new DOMException('timed out', 'TimeoutError');
     return out;
   }) as any;
-  return { listings, took, lists, live: () => listings.filter((l) => l.status === 'live').length, restore: () => { globalThis.fetch = real; } };
+  return { listings, took, lists, sold, live: () => listings.filter((l) => l.status === 'live').length, restore: () => { globalThis.fetch = real; } };
 }
 
 async function world(channel = 'eventbrite') {
@@ -129,16 +130,30 @@ test('1. publishing fails after the draft is made: the retry puts the same draft
   }
 });
 
-test('1b. an edit made between the draft and its sale reaches the listing', async () => {
-  // Mutation checked: the row marked in sync with the edited content → no update is queued.
-  const w = await world(); const eb = eventbrite({ publish: [503] });
+test('1b. an edit made between the draft and its sale is on the draft before it goes on sale', async () => {
+  // Mutation checked: the update left out → the old title goes on sale; its result not stored → a second update.
+  const w = await world(); const eb = eventbrite({ publish: [503, 503] });
   try {
     await w.deliver();
     w.db.prepare("UPDATE events SET title = 'Founders night' WHERE id = ?").run(EVENT);
+    assert.equal(await w.deliver(), true);
+    assert.deepEqual([eb.listings[0].name.html, eb.live(), eb.took.update], ['Founders night', 0, 1]);
     await w.deliver();
-    assert.deepEqual([w.row().status, w.row().sync_state], ['posted', 'pending']);
-    assert.deepEqual(await w.drain(), ['update']);
-    assert.deepEqual([w.row().sync_state, eb.listings[0].name.html, eb.listings.length], ['in_sync', 'Founders night', 1]);
+    // The third run is the last one, so nothing here waits for a person.
+    assert.deepEqual([w.row().status, w.row().sync_state, eb.sold, eb.took.update, eb.listings.length], ['posted', 'in_sync', ['Founders night'], 1, 1]);
+    assert.deepEqual(await w.drain(), []);
+  } finally { eb.restore(); w.db.close(); }
+});
+
+test('1c. the draft cannot be brought up to date: it stays off sale, and the retry does both', async () => {
+  const w = await world(); const eb = eventbrite({ publish: [503], update: [503] });
+  try {
+    await w.deliver();
+    w.db.prepare("UPDATE events SET title = 'Founders night' WHERE id = ?").run(EVENT);
+    assert.equal(await w.deliver(), true);
+    assert.deepEqual([w.row().status, eb.live(), eb.took.publish], ['pending', 0, 1]);
+    await w.deliver();
+    assert.deepEqual([w.row().status, eb.sold, eb.took.create], ['posted', ['Founders night'], 1]);
   } finally { eb.restore(); w.db.close(); }
 });
 
@@ -263,6 +278,18 @@ test('6a. the listing is on a later page of the channel\'s list: found, not made
     await w.retry();
     assert.deepEqual([w.row().status, w.row().external_id, eb.took.list, eb.took.create], ['posted', '9001', 2, 1]);
   } finally { eb.restore(); w.db.close(); }
+});
+
+test('6a2. a channel with no draft step: the listing found there is brought up to date by an update', async () => {
+  const w = await world('luma');
+  const luma = fakeAdapter('luma', { create: async () => { throw new ChannelError('No answer.'); }, find: async () => ({ external_id: 'ext-kept', external_url: null }) });
+  try {
+    await w.deliver();
+    await w.retry();
+    assert.deepEqual([w.row().status, w.row().sync_state, w.row().external_id], ['posted', 'pending', 'ext-kept']);
+    assert.deepEqual(await w.drain(), ['update']);
+    assert.deepEqual([w.row().sync_state, luma.calls.map((c) => [c.op, c.external_id])], ['in_sync', [['update', 'ext-kept']]]);
+  } finally { clearSyndicationChannelsForTest(); w.db.close(); }
 });
 
 test('6b. Retry finds none in a complete read: the event is listed once', async () => {

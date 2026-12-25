@@ -194,7 +194,7 @@ async function post(env: Env, adapter: SyndicationAdapter, row: Row, input: List
       throw new Unconfirmed(run, err);
     }
     externalId = String(made.external_id).slice(0, 200);
-    // An adopted listing says what the event said back then, so it is brought up to date after it is on sale.
+    // An adopted listing says what the event said back then, so it is brought up to date before it goes on sale.
     pushed = adopted ? null : hash;
     // Only the run whose create is out stores its answer. One that was given up on while it was still working is
     // the proof the row was missing, so it takes its row back.
@@ -217,13 +217,19 @@ async function post(env: Env, adapter: SyndicationAdapter, row: Row, input: List
     }
   }
   if (adapter.goLive) {
+    // The event was edited since this draft was made, or the listing was adopted: it says the new thing before it is on sale.
+    if (pushed !== hash && adapter.updates) {
+      await adapter.update(env, { ...input, external_id: String(externalId) });
+      await env.DB.prepare("UPDATE event_syndications SET pushed_hash = ? WHERE id = ? AND status = 'pending' AND external_id = ?").bind(hash, row.id, externalId).run();
+      pushed = hash;
+    }
     const going = await env.DB.prepare(
       "UPDATE event_syndications SET post_state = 'publishing', updated_at = datetime('now') WHERE id = ? AND status = 'pending' AND external_id = ? AND post_state IN ('created', 'publishing')",
     ).bind(row.id, externalId).run();
     if (!Number(going.meta?.changes ?? 0)) return;
     await adapter.goLive(env, { ...input, external_id: String(externalId) });
   }
-  // An edit made between the create and now is not on the listing yet, so it is sent as any later edit is.
+  // On a channel with no draft step, an adopted listing is brought up to date as any later edit is.
   const stale = pushed !== hash && adapter.updates;
   const posted = await env.DB.prepare(
     `UPDATE event_syndications SET status = 'posted', post_state = NULL, sync_state = CASE WHEN ? THEN 'pending' WHEN pushed_hash = ? THEN 'in_sync' ELSE 'unsupported' END,
