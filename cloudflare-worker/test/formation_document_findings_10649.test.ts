@@ -132,5 +132,5 @@ test('who: the case owner and a Super Admin; nobody else reads or writes, and a 
 test('a finding is never edited or deleted, and the store itself refuses a confirmation without a digest', async () => {
   const { db, env } = fixture(); await send(env, 'signed', 'issuer', 'pending', SIGNED);
   assert.throws(() => db.exec("UPDATE formation_document_findings SET finding = 'confirmed'"), /never edited/); assert.throws(() => db.exec('DELETE FROM formation_document_findings'), /never deleted/);
-  assert.throws(() => db.exec("INSERT INTO formation_document_findings (uid, case_id, case_document_id, part, finding, note, recorded_by) VALUES ('x', 1, 1, 'issuer', 'confirmed', 'n', 1)"), /CHECK/);
+  assert.throws(() => db.exec("INSERT INTO formation_document_findings (uid, case_id, case_document_id, part, finding, note, recorded_by_user_id) VALUES ('x', 1, 1, 'issuer', 'confirmed', 'n', 1)"), /CHECK/);
 });

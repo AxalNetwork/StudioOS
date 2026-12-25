@@ -11,7 +11,7 @@ CREATE TABLE IF NOT EXISTS formation_document_findings (
   -- The bytes the reviewer read. NULL when the case holds no digest for them, and then nothing can be confirmed.
   sha256            TEXT CHECK (sha256 IS NULL OR (length(sha256) = 64 AND sha256 NOT GLOB '*[^0-9a-f]*')),
   note              TEXT NOT NULL,
-  recorded_by       INTEGER NOT NULL,
+  recorded_by_user_id INTEGER NOT NULL,
   created_at        TEXT NOT NULL DEFAULT (datetime('now')),
   CHECK ((part IN ('authority', 'permitted_purpose')) = (purpose IS NOT NULL)),
   CHECK (finding <> 'confirmed' OR sha256 IS NOT NULL)

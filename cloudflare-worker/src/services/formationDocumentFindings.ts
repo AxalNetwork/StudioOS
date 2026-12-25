@@ -61,8 +61,8 @@ export async function documentQualification(env: Env, caseId: number, docUid: st
   if (!doc) return null;
   const now = await bytesNow(doc);
   const history = (await env.DB.prepare(
-    `SELECT f.uid, f.part, f.purpose, f.finding, f.sha256, f.note, f.recorded_by, u.name AS recorded_by_name, f.created_at
-       FROM formation_document_findings f LEFT JOIN users u ON u.id = f.recorded_by WHERE f.case_document_id = ? ORDER BY f.id DESC`,
+    `SELECT f.uid, f.part, f.purpose, f.finding, f.sha256, f.note, f.recorded_by_user_id AS recorded_by, u.name AS recorded_by_name, f.created_at
+       FROM formation_document_findings f LEFT JOIN users u ON u.id = f.recorded_by_user_id WHERE f.case_document_id = ? ORDER BY f.id DESC`,
   ).bind(doc.id).all<FindingRow>()).results || [];
   const key = (p: string | null) => (p ?? '').toLowerCase();
   const stateOf = (part: Part, purpose: string | null): PartState => {
@@ -120,11 +120,11 @@ export async function recordDocumentFinding(
   }
   const uid = `fdf_${crypto.randomUUID()}`;
   const wrote = await env.DB.prepare(
-    `INSERT INTO formation_document_findings (uid, case_id, case_document_id, part, purpose, finding, sha256, note, recorded_by)
+    `INSERT INTO formation_document_findings (uid, case_id, case_document_id, part, purpose, finding, sha256, note, recorded_by_user_id)
      SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9
       WHERE NOT EXISTS (SELECT 1 FROM formation_document_findings f
         WHERE f.id = (SELECT MAX(x.id) FROM formation_document_findings x WHERE x.case_document_id = ?3 AND x.part = ?4 AND lower(x.purpose) IS lower(?5))
-          AND f.finding = ?6 AND f.sha256 IS ?7 AND f.note = ?8 AND f.recorded_by = ?9)`,
+          AND f.finding = ?6 AND f.sha256 IS ?7 AND f.note = ?8 AND f.recorded_by_user_id = ?9)`,
   ).bind(uid, input.caseId, doc.id, part, forPurpose ? purpose : null, body.finding, now.sha256, note, input.userId).run();
   if (wrote.meta?.changes) return { ok: true, uid, created: true };
   const kept = await env.DB.prepare(
