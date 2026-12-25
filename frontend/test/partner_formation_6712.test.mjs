@@ -74,6 +74,7 @@ test('each refusal reads as itself, and only an unknown failure as unreadable', 
     assert.deepEqual([m.writeProblem(e).unknown, m.writeProblem(e).text], [true, m.NO_ANSWER]);
   }
   assert.equal(m.writeProblem({ status: 404, message: 'Gone.' }).gone, true);
+  assert.equal(m.writeProblem({ status: 403, message: 'Not shared.' }).gone, true);
   assert.equal(m.isWithheld([]), false);
   assert.equal(m.isWithheld({ withheld: 'consent_required', count: 2 }), true);
 });
@@ -129,4 +130,15 @@ test('both notice kinds the table allows have their own words', () => {
   const kinds = [...sql.match(/kind TEXT NOT NULL CHECK \(kind IN \(([^)]*request'[^)]*)\)/)[1].matchAll(/'(\w+)'/g)].map((x) => x[1]);
   assert.deepEqual(kinds, ['deletion_request', 'return_request']);
   for (const k of kinds) assert.match(src('pages/partner/formation/FormationWorkspace.jsx'), new RegExp(`${k}: \\['Axal asked`));
+});
+
+test('no appointee on the case is not said to have consented', () => {
+  const check = m.submitGate(F, K, G({ appointees: { total: 0, without_consent: 0 } })).checks[1];
+  assert.deepEqual([check.ok, check.word], [true, 'No appointee is recorded on this case']);
+});
+
+test('the fact the flag sheet gives as its example is one the catalogue records', () => {
+  const example = src('pages/partner/formation/CaseFile.jsx').match(/fact sheet, for example ([^".]+)\./)[1];
+  const seed = readFileSync(new URL('../../cloudflare-worker/sql/migrations/202611161600_6690_formation_catalogue_seed_v1.sql', import.meta.url), 'utf8');
+  assert.ok(seed.includes(`'${example.toLowerCase().replaceAll(' ', '_')}'`), example);
 });
