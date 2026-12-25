@@ -192,9 +192,6 @@ export async function createPilot(env: Env, pid: number, user: Pick<User, 'id'>,
   return { uid, revision: 1 };
 }
 
-/** What a change asks of the pilot inside each statement: the revision it was opened at, on a partner that has not ended. Binds the id, then the revision. */
-const OPEN_AT = "p.id = ? AND p.revision = ? AND EXISTS (SELECT 1 FROM growth_partners g WHERE g.id = p.partner_id AND g.stage <> 'ended')";
-
 /** Change the draft from the revision it was opened at. An older one, or an ended partner, is refused and nothing is written. */
 export async function updatePilot(env: Env, pid: number, user: Pick<User, 'id'>, partnerUid: string, b: Body) {
   const partner = await partnerOf(env, pid, partnerUid);
@@ -208,15 +205,17 @@ export async function updatePilot(env: Env, pid: number, user: Pick<User, 'id'>,
   const rows = await responsibilities(env, pid, b.responsibilities);
   if (!Object.keys(f).length && !rows) throw new PilotRefused(400, 'nothing_to_change', 'Nothing in this save changes the draft.');
   const next = { ...was, ...f };
-  // One transaction: each statement asks OPEN_AT, and the pilot itself moves on last, so a stale save writes no part.
+  // One transaction: each statement asks for the revision and a partner that has not ended,
+  // and the pilot itself moves on last, so a refused save writes no part.
   const results = await env.DB.batch([
     ...(rows ? [
-      env.DB.prepare(`DELETE FROM growth_partner_pilot_responsibilities WHERE pilot_id = (SELECT p.id FROM growth_partner_pilots p WHERE ${OPEN_AT})`).bind(was.id, revision),
-      insertRows(env, rows, `WHERE ${OPEN_AT}`, was.id, revision),
+      env.DB.prepare(`DELETE FROM growth_partner_pilot_responsibilities WHERE pilot_id = (SELECT p.id FROM growth_partner_pilots p
+        WHERE p.id = ? AND p.revision = ? AND EXISTS (SELECT 1 FROM growth_partners g WHERE g.id = p.partner_id AND g.stage <> 'ended'))`).bind(was.id, revision),
+      insertRows(env, rows, `WHERE p.id = ? AND p.revision = ? AND EXISTS (SELECT 1 FROM growth_partners g WHERE g.id = p.partner_id AND g.stage <> 'ended')`, was.id, revision),
     ] : []),
     env.DB.prepare(`UPDATE growth_partner_pilots AS p SET exchange_type = ?, scope = ?, cohort = ?, accepted_work_rule = ?, right_read_pilot = ?, right_status_reports = ?, right_contact_referred = ?,
         right_use_name = ?, partner_capacity_teams = ?, venture_review_minutes = ?, baseline = ?, baseline_read_on = ?, follow_up_days = ?, updated_by = ?, updated_at = datetime('now'), revision = revision + 1
-      WHERE ${OPEN_AT}`).bind(...COLUMNS.map((k) => next[k] ?? null), user.id, was.id, revision),
+      WHERE p.id = ? AND p.revision = ? AND EXISTS (SELECT 1 FROM growth_partners g WHERE g.id = p.partner_id AND g.stage <> 'ended')`).bind(...COLUMNS.map((k) => next[k] ?? null), user.id, was.id, revision),
   ]);
   if (!results[results.length - 1].meta?.changes) throw (await partnerOf(env, pid, partnerUid)).stage === 'ended' ? ENDED() : STALE();
   await logGrowWrite(env, pid, user.id, { module: 'partner-network', entityId: partnerUid, action: 'grow_partner_pilot_changed', summary: 'Pilot draft changed' });
