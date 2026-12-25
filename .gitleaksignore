@@ -432,3 +432,9 @@ aa93c1460f0e57235ad41f1def1096d5eeabe7ab:data/research-companies/company-facts-f
 # commit uses a low-entropy key, so no later commit carries it. Scoped to the
 # one finding, as D334's entry is.
 b5626d8d43c7106dcac03846c1f4b8bddaec4fd3:cloudflare-worker/test/queue_delivery_rows_10225.test.ts:generic-api-key:34
+# #10616: not a secret. The agent receipt test's first commit named its made-up
+# argument text SECRET_ARG, which the generic-api-key rule read as a credential
+# by name and entropy. The test asserts that this text never reaches a receipt;
+# the next commit uses a low-entropy value, so no later commit carries it.
+# Scoped to the one finding, as D334's entry is.
+3ef62bf0ccb3234ee23c80aef7732ccddadc467e:cloudflare-worker/test/agent_action_authority_10616.test.ts:generic-api-key:34
