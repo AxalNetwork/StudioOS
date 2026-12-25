@@ -20,6 +20,7 @@ import Sheet from '../../../ui/Sheet.jsx';
 import { useGuardedWrite, scopedNote, zoneNote, WriteNote, zoneReadError } from './useGuardedWrite';
 import { fitView } from '../../../lib/fitRuleView.js';
 import { FIT_KINDS, FIT_STRENGTHS, fitRuleRow, fitSheetCopy } from './fitRules.js';
+import { FirmLimitLine } from '../FirmLimits.jsx';
 
 /**
  * Offers · Audience fit — `/offers/audience-fit`.
@@ -452,7 +453,7 @@ export default function PartnerAudienceFitZone() {
         loading={state.loading}
         error={unlinked ? null : state.error}
         onRetry={reload}
-        notice={unlinked ? <NoPartnerProfile /> : null}
+        notice={unlinked ? <NoPartnerProfile /> : <FirmLimitLine limited={state.data?.limited} part="scope" />}
         isEmpty={unlinked || (items.length === 0)}
         empty={(
           /* OF-10: an empty state names the commercial outcome and offers one action. */

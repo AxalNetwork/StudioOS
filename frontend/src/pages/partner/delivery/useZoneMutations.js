@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { firmClosed } from '../../../lib/firmLimits.js';
 
 /**
  * #4698 (Delivery audit 4/6) — the two things every Delivery zone needs from
@@ -48,7 +49,7 @@ export function useZoneRead(fetcher, failure, deps = []) {
     } catch (e) {
       if (mine !== seq.current) return { ok: false, stale: true };
       const text = e?.message || message.current;
-      setState((s) => (s.data
+      setState((s) => (s.data && !firmClosed(text)
         ? { ...s, refreshing: false, refreshError: text }
         : { loading: false, error: text, data: null, refreshing: false, refreshError: '' }));
       return { ok: false, error: e };

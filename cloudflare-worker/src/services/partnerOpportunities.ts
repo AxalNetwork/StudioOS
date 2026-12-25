@@ -13,7 +13,7 @@ import { calendarDay } from './growKpis';
 import { happened, words } from './growOpportunityDelivery';
 import { limitItem, type Access } from './growOpportunityAccess';
 import { Refused } from './growWriters';
-import { maySee, notYours } from './partnerFirmAccess';
+import { limitedOf, maySee, notYours } from './partnerFirmAccess';
 
 type Body = Record<string, unknown>;
 type Row = Record<string, any>;
@@ -228,7 +228,7 @@ export async function partnerOpportunityDetail(env: Env, firm: Firm, needId: num
     opportunity: shown(r, now.toISOString().slice(0, 10), a), read_at: now.toISOString(), people, closed,
     need: work ? r.description ?? null : null, scope_text: work ? r.quote_deliverables ?? null : null,
     versions: all ? history : maySee(a, 'signed') ? history.slice(-1).map((v) => ({ ...v, change: null })) : [],
-    ...(a?.sees ? { limited: { functions: a.functions, reason: notYours(a) } } : {}),
+    ...(a?.sees ? { limited: limitedOf(a) } : {}),
     deliverables: await deliveryRows(env, deliverables, a),
     handoff: a?.sees && !a.edits.includes('scope') ? notYours(a) : handoffBlock(r)?.sentence ?? null,
   };
@@ -238,7 +238,7 @@ export async function partnerOpportunityDetail(env: Env, firm: Firm, needId: num
 export async function partnerDeliveryFacts(env: Env, firm: Firm, raw: string | undefined) {
   const ids = String(raw ?? '').split(',').filter(Boolean).map(Number);
   if (!ids.length || ids.length > 300 || ids.some((n) => !Number.isSafeInteger(n) || n <= 0)) throw new Refused(400, 'Name between 1 and 300 deliverables', 'ids');
-  return { items: await deliveryRows(env, await deliverableRows(env, firm, { ids }), firm.access) };
+  return { items: await deliveryRows(env, await deliverableRows(env, firm, { ids }), firm.access), ...(firm.access?.sees ? { limited: limitedOf(firm.access) } : {}) };
 }
 
 const optional = (v: unknown, max: number, field: string, name: string) => (v == null || v === '' ? null : words(v, max, field, name));

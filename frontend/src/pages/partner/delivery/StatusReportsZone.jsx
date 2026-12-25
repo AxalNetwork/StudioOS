@@ -22,6 +22,7 @@ import ZoneDraft from '../../../workspaces/ZoneDraft';
 import { FillFormBar, useScopedFill } from '../../../ui/useScopedFill.jsx';
 import { SCOPED_FORMS } from '../../../lib/fillScoped.js';
 import { Eyebrow, Instrument, NotRecorded } from '../../../workspaces/canvasKit';
+import { FirmLimitLine } from '../FirmLimits.jsx';
 
 /**
  * Delivery · Status reports — `/delivery/status-reports`.
@@ -667,7 +668,7 @@ export default function PartnerStatusReportsZone() {
       loading={state.loading}
       error={unlinked ? null : state.error}
       onRetry={load}
-      notice={unlinked ? <NoPartnerProfile /> : null}
+      notice={unlinked ? <NoPartnerProfile /> : <FirmLimitLine limited={state.data?.limited} part="deliverables" />}
       isEmpty={unlinked || (items.length === 0 && !composing)}
       empty={(
         <div className="space-y-3">

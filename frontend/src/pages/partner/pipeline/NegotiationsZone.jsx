@@ -23,6 +23,7 @@ import {
   ZoneBody, NothingYet, StatedLimit, ZoneHeading, Unrecorded, Pill,
   SaveNote, NoPartnerProfile, isNoPartnerProfile, ghostButtonClass, moneyDollars,
 } from '../kit';
+import { FirmLimitLine } from '../FirmLimits.jsx';
 
 /**
  * Pipeline · Negotiations — `/pipeline/negotiations`, boards PP05 (the board),
@@ -433,7 +434,7 @@ function NegotiationsForCompany({ company, oversight }) {
       loading={state.loading}
       error={unlinked ? null : state.error}
       onRetry={load}
-      notice={<>{unlinked ? <NoPartnerProfile /> : null}<PipelineReadStatus state={state} onRetry={load} /></>}
+      notice={<>{unlinked ? <NoPartnerProfile /> : <FirmLimitLine limited={state.data?.limited} part="scope" />}<PipelineReadStatus state={state} onRetry={load} /></>}
       isEmpty={unlinked || (items.length === 0 && !hasLimits)}
       empty={(
         <NothingYet

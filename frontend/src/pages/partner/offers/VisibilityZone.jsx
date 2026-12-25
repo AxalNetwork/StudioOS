@@ -17,6 +17,7 @@ import ZoneToolbar from '../../../workspaces/ZoneToolbar';
 import ZoneDraft from '../../../workspaces/ZoneDraft';
 import { FOOT, TREND_WHY, captionOf, missingSource, sourceRows } from './visibilityModel';
 import { useGuardedWrite, scopedNote, zoneNote, WriteNote, zoneReadError } from './useGuardedWrite';
+import { FirmLimitLine } from '../FirmLimits.jsx';
 
 /**
  * Offers · Visibility — `/offers/visibility`.
@@ -355,7 +356,7 @@ export default function PartnerVisibilityZone() {
         loading={state.loading}
         error={unlinked ? null : state.error}
         onRetry={reload}
-        notice={unlinked ? <NoPartnerProfile /> : null}
+        notice={unlinked ? <NoPartnerProfile /> : <FirmLimitLine limited={state.data?.limited} part="scope" />}
         isEmpty={unlinked || (items.length === 0)}
         empty={(
           <OfferEmpty

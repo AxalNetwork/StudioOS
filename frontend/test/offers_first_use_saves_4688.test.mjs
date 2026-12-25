@@ -262,7 +262,7 @@ for (const [name, cfg] of Object.entries(ZONES)) {
 // ---- mutation check: break the source, a journey must fail -------------------
 
 const HOOK_MUTATIONS = {
-  'raw failure text leaks': [['text: writeFailureText(e, failed)', 'text: e?.message || failed']],
+  'raw failure text leaks': [['writeFailureText(e, failed)', '(e?.message || failed)']],
   'server errors are mistaken for field validation': [['if (status === 400 || status === 422)', 'if (status === 400 || status === 422 || status >= 500)']],
   'helper swallows the error': [['await write();', 'await write().catch(() => {});']],
   'success cleanup runs on failure': [['      setBusy(false);\n      return { ok: false };', '      onSaved?.();\n      setBusy(false);\n      return { ok: false };']],

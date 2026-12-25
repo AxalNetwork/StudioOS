@@ -17,6 +17,7 @@ import { Eyebrow, NotRecorded } from '../../../workspaces/canvasKit';
 import {
   ZoneBody, NothingYet, StatedLimit, ZoneHeading, Section, moneyDollars,
 } from '../kit';
+import { FirmLimitLine } from '../FirmLimits.jsx';
 
 /**
  * Pipeline · Analytics — the `p5` artboard, and the block it stopped refusing.
@@ -194,7 +195,7 @@ export default function PartnerPipelineAnalyticsZone() {
         what="Pipeline analytics"
         loading={state.loading}
         error={state.error}
-        notice={<PipelineReadStatus state={read} onRetry={load} />}
+        notice={<><FirmLimitLine limited={state.data?.limited} /><PipelineReadStatus state={read} onRetry={load} /></>}
         onRetry={load}
         isEmpty={!p || !hasQuotes}
         empty={(

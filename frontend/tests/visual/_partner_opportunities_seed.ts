@@ -6,7 +6,9 @@
  */
 import { createJWT } from '../../../cloudflare-worker/src/auth.ts';
 
-const TAGS = ['1440-light', '1440-dark', '390-light', '390-dark'];
+const VIEWS = ['1440-light', '1440-dark', '390-light', '390-dark'];
+/** `firm-*`: the same firm again for `partner_firm_functions_10640.spec.mjs`, whose main account HQ chooses. */
+const TAGS = [...VIEWS, ...VIEWS.map((v) => `firm-${v}`)];
 
 export async function seedPartnerOpportunities(db: any, env: any) {
   const firms: Record<string, unknown> = {};
@@ -15,7 +17,7 @@ export async function seedPartnerOpportunities(db: any, env: any) {
     const run = (sql: string, ...args: unknown[]) => db.prepare(sql).run(...args);
     run("INSERT INTO partners (id, uid, name, email, status) VALUES (?, ?, 'Kestrel Made-up Partners', ?, 'active')", P, `po-p-${i}`, `firm-${tag}@example.invalid`);
     for (const [n, name] of ['Priya Made-up', 'Tomas Made-up'].entries()) run("INSERT INTO users (id, uid, role, name, email, is_active, partner_id, kyc_status, created_at) VALUES (?, ?, 'partner', ?, ?, 1, ?, 'approved', '2026-09-01 09:00:00')", at + n, `po-u-${at + n}`, name, n ? `colleague-${tag}@example.invalid` : email, P);
-    run("INSERT INTO onboarding_progress (user_id, flow, step, total_steps, completed_at) VALUES (?, 'partner', 3, 3, '2026-09-01 09:00:00')", at);
+    for (const id of [at, at + 1]) run("INSERT INTO onboarding_progress (user_id, flow, step, total_steps, completed_at) VALUES (?, 'partner', 3, 3, '2026-09-01 09:00:00')", id);
     for (const [n, name] of ['Larchmont Made-up', 'Ostrander Made-up', `Quillon ${tag}`].entries()) {
       const id = at + n;
       run('INSERT INTO founders (id, name, email) VALUES (?, ?, ?)', id, name, `client-${id}@example.invalid`);
@@ -27,7 +29,8 @@ export async function seedPartnerOpportunities(db: any, env: any) {
     }
     run("INSERT INTO engagement_deliverables (id, uid, engagement_id, title, version, sent_at) VALUES (?, ?, ?, 'Forecast model', 'v2', '2026-10-12')", at, `po-d-${at}`, at + 1);
     run("INSERT INTO engagement_invoices (uid, invoice_number, engagement_id, total_cents, issued_at, due_at) VALUES (?, ?, ?, 900000, '2026-10-12T10:00:00Z', '2026-11-12')", `po-i-${at}`, `PO-${at}`, at + 1);
-    firms[tag] = { token: await createJWT(env, at, email, 'partner'), user: { id: at, role: 'partner', name: 'Priya Made-up', email, partner_id: P, kyc_status: 'approved' }, signed: at, sent: at + 1, lead: at + 2, engagement: `po-e-${at}`, deliverable: at };
+    const mate = `colleague-${tag}@example.invalid`;
+    firms[tag] = { firm: P, colleague: { token: await createJWT(env, at + 1, mate, 'partner'), user: { id: at + 1, role: 'partner', name: 'Tomas Made-up', email: mate, partner_id: P, kyc_status: 'approved' } }, token: await createJWT(env, at, email, 'partner'), user: { id: at, role: 'partner', name: 'Priya Made-up', email, partner_id: P, kyc_status: 'approved' }, signed: at, sent: at + 1, lead: at + 2, engagement: `po-e-${at}`, deliverable: at };
   }
   return firms;
 }

@@ -201,7 +201,7 @@ test('D395: the section draws each row with only its own steps, and nothing for 
   assert.match(renderedText(rowsHtml[2]), /Invoice INV-7 · issued/);
   assert.equal(renderToStaticMarkup(React.createElement(EngagementLifecycle, { rows: [] })), '');
   const board = codeOnly(raw('frontend/src/pages/partner/delivery/BoardZone.jsx'));
-  assert.match(board, /<EngagementLifecycle rows=\{items\} onChanged=\{load\} \/>/,
+  assert.match(board, /<EngagementLifecycle rows=\{items\} onChanged=\{load\} limited=\{d\?\.limited\} \/>/,
     'the board does not mount the lifecycle over its own rows');
 });
 

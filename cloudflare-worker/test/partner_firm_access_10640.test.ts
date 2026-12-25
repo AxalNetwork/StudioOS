@@ -131,7 +131,7 @@ test('no read gives a delivery person a price, a retainer, an invoice or a lead'
     '/api/partner/delivery/engagements/902/reviews', '/api/partner/delivery/health', '/api/partner/delivery/people', '/api/partner/delivery/status-reports', '/api/partner/offers/proof',
     '/api/partner/opportunities', '/api/partner/opportunities/102', '/api/partner/opportunities/deliverables?ids=21'].sort());
   const e = await f.call(TOMAS, 'GET', '/api/engagements/902');
-  assert.deepEqual([e.body.price, e.body.invoice_id, e.body.delivery_notes, e.body.limited], [null, null, 'Rough week', { functions: ['delivery'], reason: 'Not part of what you do in this firm (delivery).' }]);
+  assert.deepEqual([e.body.price, e.body.invoice_id, e.body.delivery_notes, e.body.limited], [null, null, 'Rough week', { functions: ['delivery'], reason: 'Not part of what you do in this firm (delivery).', can: ['deliverables', 'recovery', 'review'], hidden: ['prices', 'renewals', 'invoices', 'client contacts'] }]);
 });
 
 test('support reads prices and renewals but no invoice; finance reads what was signed and collected, and nothing of the work', async () => {
@@ -330,7 +330,7 @@ test('if the functions cannot be read, the page is not shown', async () => {
 test('a hidden value is null at any depth, and a new amount column starts hidden', () => {
   const a = { sees: null, functions: ['delivery'], edits: [], can_grant: false, owner_user_id: null, ...limitsOf(['delivery']) } as any;
   assert.deepEqual(maskFor(a, { items: [{ title: 'x', new_fee_cents: 5, monthly_amount: 3, renews_at: 'd', client_email: 'c@example.test', retained_hours: 40, nested: { price: 1 } }] }),
-    { items: [{ title: 'x', new_fee_cents: null, monthly_amount: null, renews_at: null, client_email: null, retained_hours: 40, nested: { price: null } }], limited: { functions: ['delivery'], reason: 'Not part of what you do in this firm (delivery).' } });
+    { items: [{ title: 'x', new_fee_cents: null, monthly_amount: null, renews_at: null, client_email: null, retained_hours: 40, nested: { price: null } }], limited: { functions: ['delivery'], reason: 'Not part of what you do in this firm (delivery).', can: ['deliverables', 'recovery', 'review'], hidden: ['prices', 'renewals', 'invoices', 'client contacts'] } });
   assert.deepEqual(maskFor({ ...a, sees: null }, { price: 1 }), { price: 1 });
   assert.ok(firmRoutes);
 });

@@ -190,8 +190,11 @@ export function kindCounts(all) {
 /** The reads that did not answer, and so the kinds that could not be read. */
 export const FEED_READS = { board: 'the delivery board', retainers: 'retainers', capacity: 'capacity' };
 export function unreadFeedReads(reads) {
-  return Object.keys(FEED_READS).filter((key) => !reads?.[key]);
+  return Object.keys(FEED_READS).filter((key) => !reads?.[key] && !reads?.refused?.[key]);
 }
+/** D10640: the reads, and so the kinds, that are not part of this person's function in the firm. */
+export const refusedKinds = (reads) => FEED_KINDS.filter((k) => refusedFeedReads(reads).includes(k.read)).map((k) => k.key);
+export const refusedFeedReads = (reads) => Object.keys(FEED_READS).filter((key) => reads?.refused?.[key]);
 export function unreadKinds(reads) {
   const down = unreadFeedReads(reads);
   return FEED_KINDS.filter((k) => down.includes(k.read)).map((k) => k.key);
@@ -210,7 +213,7 @@ export function unreadSubject(reads) {
 
 /** "N of 3 reads", for the module note when at least one read failed. */
 export function partialNote(reads) {
-  const down = unreadFeedReads(reads).length;
+  const down = unreadFeedReads(reads).length + refusedFeedReads(reads).length;
   return down ? `Partial · ${3 - down} of 3 reads` : null;
 }
 

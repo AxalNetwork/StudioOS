@@ -56,6 +56,12 @@ export function maySee(a: Access, area: Area): boolean {
 /** The same answer for a reader outside the firm's own routers: mail, calendar, a proposal picker, a bank match. */
 export const firmMaySee = async (env: Env, user: User, area: Area): Promise<boolean> => maySee(await firmAccess(env, user), area);
 
+/** What a page says to a limited person: why, which parts they can change, and which values are hidden. */
+export const limitedOf = (a: Access) => ({
+  functions: a.functions, reason: notYours(a), can: a.edits,
+  hidden: [a.sees?.price === 'denied' ? 'prices' : a.sees?.price === 'signed' ? 'unsigned prices' : null, a.sees?.renewal === 'denied' && 'renewals',
+    a.sees?.collection === 'denied' && 'invoices', a.sees?.contact === 'denied' && 'client contacts'].filter(Boolean) as string[],
+});
 export const notYours = (a: Access) => `Not part of what you do in this firm (${a.functions.join(', ')}).`;
 
 /** Which area an Eadwyn draft reads. A page of the firm that is not listed is closed to a limited person. */
@@ -155,7 +161,7 @@ export function maskFor(a: Access, body: unknown): unknown {
     return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, hidden.some((re) => re.test(k)) ? null : walk(x)]));
   };
   const out = walk(body);
-  return Array.isArray(out) ? out : { ...out as object, limited: { functions: a.functions, reason: notYours(a) } };
+  return Array.isArray(out) ? out : { ...out as object, limited: limitedOf(a) };
 }
 
 /** Someone who is also the founder on this record reads their own side of it, which the firm's functions do not limit. */

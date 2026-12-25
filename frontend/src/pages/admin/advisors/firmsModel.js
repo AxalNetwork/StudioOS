@@ -309,3 +309,14 @@ export function accountChoices(linksData, needle) {
 
 /** A row's end date in the canvas's amber when it ends within 30 days. */
 export const endsSoonSub = (deal) => (deal.soon ? 'within 30 days' : null);
+
+/** D10640 (#10640) — the drawer's Main account: one line saying who it is and why, and the accounts HQ can choose from (null when the firm's own email settles it). */
+export function mainAccountView(d) {
+  const label = (a) => a.name || `Unnamed account ${a.user_id}`;
+  const main = d.accounts.find((a) => a.user_id === d.main_user_id);
+  if (d.settled_by === 'firm_email') return { line: `${label(main || { user_id: d.main_user_id })}, because this account has the firm’s own email.`, options: null };
+  return {
+    line: main ? `${label(main)}, chosen by Axal HQ.` : d.accounts.length ? 'Nobody yet. No active account has the firm’s own email, so nobody in the firm can set who does what.' : 'Nobody yet. Attach an account first.',
+    options: d.accounts.length ? [{ value: '', label: 'Nobody' }, ...d.accounts.map((a) => ({ value: String(a.user_id), label: label(a) }))] : null,
+  };
+}

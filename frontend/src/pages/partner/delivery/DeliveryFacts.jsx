@@ -5,6 +5,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { partnerOpportunitiesApi as api } from '../../../lib/api/partnerOpportunities.js';
+import { firmCan } from '../../../lib/firmLimits.js';
 import GrowOpportunityForm from '../../founder/GrowOpportunityForm.jsx';
 import { BODY, MUTED, PLAIN } from '../../founder/GrowOpportunityParts.jsx';
 import { answerForm, disputeForm, factView } from '../pipeline/partnerOpportunitiesModel.js';
@@ -24,7 +25,7 @@ export function useDeliveryFacts(rows, stamp) {
       const pages = [];
       for (let at = 0; at < all.length; at += FACTS_PAGE) pages.push(await api.deliveryFacts(all.slice(at, at + FACTS_PAGE)));
       if (!pages.every((p) => Array.isArray(p?.items))) throw new Error('The answer holds no list'); // Unavailable, not none.
-      if (mine === turn.current) setState({ facts: Object.fromEntries(pages.flatMap((p) => p.items).map((f) => [f.deliverable_id, f])), failed: false });
+      if (mine === turn.current) setState({ facts: Object.fromEntries(pages.flatMap((p) => p.items).map((f) => [f.deliverable_id, f])), limited: pages[0]?.limited ?? null, failed: false });
     } catch { if (mine === turn.current) setState((s) => ({ ...s, failed: true })); }
   }, [ids]);
   useEffect(() => { load(); return () => { turn.current += 1; }; }, [load, stamp]);
@@ -36,7 +37,7 @@ export function FactsUnavailable({ onRetry }) {
   return <div role="alert" data-testid="delivery-facts-unavailable" className={`flex flex-wrap items-center gap-3 ${BODY}`}><span>Due dates, who delivers and client disputes could not be read. This does not mean there are none.</span><button type="button" className={PLAIN} onClick={onRetry}>Try again</button></div>;
 }
 
-export function DeliveryFact({ fact, title, onSaved }) {
+export function DeliveryFact({ fact, title, onSaved, limited = null }) {
   const [form, setForm] = useState(null);
   const [said, setSaid] = useState('');
   const status = useRef(null);
@@ -50,7 +51,7 @@ export function DeliveryFact({ fact, title, onSaved }) {
     <p ref={status} role="status" tabIndex={-1} className={said ? `${BODY} font-bold outline-none` : 'sr-only'}>{said}</p>
     {form ? <GrowOpportunityForm form={form.shape} testId="dispute-form" onCancel={() => { setForm(null); setSaid('Nothing was changed.'); }} onReload={async () => { setForm(null); await onSaved(null); }}
       onSave={async (values) => { const f = await form.save(form.shape.body(values)); setForm(null); setSaid(form.shape.done); onSaved(f); }} />
-      : v.step && <div><button type="button" className={PLAIN} aria-label={`${v.step === 'answer' ? 'Record how you put it right' : 'Client disputed'}: ${title}`} onClick={start}>{v.step === 'answer' ? 'Record how you put it right' : 'Client disputed'}</button></div>}
+      : v.step && firmCan(limited, 'recovery') && <div><button type="button" className={PLAIN} aria-label={`${v.step === 'answer' ? 'Record how you put it right' : 'Client disputed'}: ${title}`} onClick={start}>{v.step === 'answer' ? 'Record how you put it right' : 'Client disputed'}</button></div>}
     {v.past.length > 0 && <details><summary className={`min-h-[24px] cursor-pointer font-bold ${MUTED}`}>Answered disputes · {v.past.length}</summary><ol className="m-0 mt-1 grid list-none gap-1 p-0">{v.past.map((x) => <li key={x.uid} className={MUTED}><b>{x.on}</b> · {x.reason} <b>{x.answered}</b> · {x.answer}{x.by && `, ${x.by}`}</li>)}</ol></details>}
   </div>;
 }
