@@ -1,0 +1,881 @@
+{
+ "note": "Every place the Worker takes in a file (#11103). class: covered = refused for the pilot before the bytes are read; exempt = why says why not; open = the holder decides. venture: where the venture is known before the body is read.",
+ "routes": [
+  {
+   "at": "routes/data_room.ts",
+   "handler": "POST /:projectUid/files",
+   "reads": "base64",
+   "class": "covered",
+   "who": "member",
+   "venture": "path",
+   "why": "A file into the venture data room."
+  },
+  {
+   "at": "routes/cycle_records.ts",
+   "handler": "fn perform",
+   "reads": "form",
+   "class": "covered",
+   "who": "member",
+   "venture": "query",
+   "why": "Record actions that take a file: replace a data-room file, Build proof, demand evidence, board minutes."
+  },
+  {
+   "at": "routes/company_documents.ts",
+   "handler": "POST /company/:uid/documents",
+   "reads": "form",
+   "class": "covered",
+   "who": "member",
+   "venture": "record",
+   "why": "A company document. The venture is reached through the company."
+  },
+  {
+   "at": "routes/company.ts",
+   "handler": "POST /company/:uid/logo",
+   "reads": "form",
+   "class": "covered",
+   "who": "member",
+   "venture": "record",
+   "why": "A company logo."
+  },
+  {
+   "at": "routes/company.ts",
+   "handler": "POST /company/:uid/settings",
+   "reads": "form",
+   "class": "covered",
+   "who": "member",
+   "venture": "record",
+   "why": "Company settings sent with a logo."
+  },
+  {
+   "at": "routes/brand.ts",
+   "handler": "POST /logo/upload",
+   "reads": "form",
+   "class": "covered",
+   "who": "member",
+   "venture": "none",
+   "why": "A brand logo. The request names no venture."
+  },
+  {
+   "at": "routes/deck_images.ts",
+   "handler": "POST /:id/images/upload",
+   "reads": "form",
+   "class": "covered",
+   "who": "member",
+   "venture": "record",
+   "why": "An image for a deck."
+  },
+  {
+   "at": "routes/deck_imports.ts",
+   "handler": "POST /imports",
+   "reads": "form",
+   "class": "covered",
+   "who": "member",
+   "venture": "query",
+   "why": "A deck file (DOCX, PDF, PPTX) to import."
+  },
+  {
+   "at": "routes/deck_layouts.ts",
+   "handler": "POST /templates/import",
+   "reads": "form",
+   "class": "covered",
+   "who": "member",
+   "venture": "query",
+   "why": "A PPTX template, as a form."
+  },
+  {
+   "at": "routes/deck_layouts.ts",
+   "handler": "POST /templates/import",
+   "reads": "raw",
+   "class": "covered",
+   "who": "member",
+   "venture": "query",
+   "why": "A PPTX template, as a raw body."
+  },
+  {
+   "at": "routes/deck_media.ts",
+   "handler": "POST /:id{[0-9]+}/videos/upload",
+   "reads": "form",
+   "class": "covered",
+   "who": "member",
+   "venture": "record",
+   "why": "A deck video."
+  },
+  {
+   "at": "routes/deck_recordings.ts",
+   "handler": "POST /:id{[0-9]+}/recordings",
+   "reads": "form",
+   "class": "covered",
+   "who": "member",
+   "venture": "record",
+   "why": "A deck walkthrough take."
+  },
+  {
+   "at": "routes/deck_rehearsals.ts",
+   "handler": "POST /:id{[0-9]+}/rehearsals",
+   "reads": "form",
+   "class": "covered",
+   "who": "member",
+   "venture": "record",
+   "why": "A rehearsal recording."
+  },
+  {
+   "at": "routes/deck_reviewer.ts",
+   "handler": "POST /upload",
+   "reads": "form",
+   "class": "covered",
+   "who": "member",
+   "venture": "body",
+   "why": "A deck to review. The venture is a form field."
+  },
+  {
+   "at": "routes/imports.ts",
+   "handler": "POST /deck",
+   "reads": "form",
+   "class": "covered",
+   "who": "member",
+   "venture": "body",
+   "why": "A deck to import. The venture is a form field."
+  },
+  {
+   "at": "routes/founder_validate.ts",
+   "handler": "POST /interviews/:id/recording",
+   "reads": "form",
+   "class": "covered",
+   "who": "member",
+   "venture": "record",
+   "why": "An interview recording."
+  },
+  {
+   "at": "routes/founder_validate_sessions.ts",
+   "handler": "PUT /sessions/:id/chunks/:seq",
+   "reads": "raw",
+   "class": "covered",
+   "who": "member",
+   "venture": "record",
+   "why": "A chunk of a call recorded in the browser."
+  },
+  {
+   "at": "routes/grow_sequences.ts",
+   "handler": "fn handle",
+   "reads": "form",
+   "class": "covered",
+   "who": "member",
+   "venture": "query",
+   "why": "A creative for a Grow sequence."
+  },
+  {
+   "at": "routes/legal_83b.ts",
+   "handler": "POST /83b/trackers/:id/receipt",
+   "reads": "form",
+   "class": "covered",
+   "who": "member",
+   "venture": "record",
+   "why": "An 83(b) mailing receipt."
+  },
+  {
+   "at": "routes/reporting_reports.ts",
+   "handler": "POST /reports/:uid/documents",
+   "reads": "base64",
+   "class": "covered",
+   "who": "member",
+   "venture": "record",
+   "why": "A statement attached to an investor report."
+  },
+  {
+   "at": "routes/dd.ts",
+   "handler": "POST /cases/:uid/sections/:sectionId/nda",
+   "reads": "form",
+   "class": "covered",
+   "who": "member",
+   "venture": "record",
+   "why": "A signed NDA for a diligence section."
+  },
+  {
+   "at": "routes/dd.ts",
+   "handler": "POST /cases/:uid/items/:itemId/evidence",
+   "reads": "form",
+   "class": "covered",
+   "who": "member",
+   "venture": "record",
+   "why": "Diligence evidence."
+  },
+  {
+   "at": "routes/mark_requests.ts",
+   "handler": "fn readAsk",
+   "reads": "form",
+   "class": "covered",
+   "who": "member",
+   "venture": "body",
+   "why": "Evidence for a mark request. The venture is a form field."
+  },
+  {
+   "at": "routes/advisors_deliverables.ts",
+   "handler": "fn readIncoming",
+   "reads": "form",
+   "class": "covered",
+   "who": "member",
+   "venture": "record",
+   "why": "A deliverable version from an advisor to a venture."
+  },
+  {
+   "at": "routes/events.ts",
+   "handler": "POST /:id/cover/upload",
+   "reads": "form",
+   "class": "covered",
+   "who": "member",
+   "venture": "record",
+   "why": "An event cover."
+  },
+  {
+   "at": "routes/agent_compute.ts",
+   "handler": "PUT /requests/:uid/inputs/:name",
+   "reads": "stream",
+   "class": "covered",
+   "who": "member",
+   "venture": "record",
+   "why": "An input file for a compute request."
+  },
+  {
+   "at": "routes/settings.ts",
+   "handler": "POST /profile/linkedin-import/apply",
+   "reads": "base64",
+   "class": "covered",
+   "who": "provider",
+   "venture": "none",
+   "why": "A profile photo fetched from LinkedIn. The rest of the import must still apply."
+  },
+  {
+   "at": "routes/research.ts",
+   "handler": "POST /documents",
+   "reads": "form",
+   "class": "covered",
+   "who": "member",
+   "venture": "none",
+   "why": "A document in the member's own research library."
+  },
+  {
+   "at": "routes/kyc.ts",
+   "handler": "POST /submit",
+   "reads": "base64",
+   "class": "covered",
+   "who": "member",
+   "venture": "none",
+   "why": "An identity document."
+  },
+  {
+   "at": "routes/settings.ts",
+   "handler": "POST /headshot",
+   "reads": "base64",
+   "class": "covered",
+   "who": "member",
+   "venture": "none",
+   "why": "A profile photo."
+  },
+  {
+   "at": "routes/trust_accreditation.ts",
+   "handler": "POST /evidence",
+   "reads": "form",
+   "class": "covered",
+   "who": "member",
+   "venture": "none",
+   "why": "An accreditation letter."
+  },
+  {
+   "at": "routes/influencer_payouts.ts",
+   "handler": "POST /me/tax-form",
+   "reads": "base64",
+   "class": "covered",
+   "who": "member",
+   "venture": "none",
+   "why": "A tax form."
+  },
+  {
+   "at": "routes/wellbeing_expert_review.ts",
+   "handler": "PUT /experts/me/credentials/files",
+   "reads": "stream",
+   "class": "covered",
+   "who": "member",
+   "venture": "none",
+   "why": "A credential file."
+  },
+  {
+   "at": "routes/contact_imports.ts",
+   "handler": "POST /import/linkedin-csv",
+   "reads": "form",
+   "class": "covered",
+   "who": "member",
+   "venture": "none",
+   "why": "A contacts CSV. It is parsed; the file is not kept."
+  },
+  {
+   "at": "routes/advisor.ts",
+   "handler": "POST /transcribe",
+   "reads": "base64",
+   "class": "covered",
+   "who": "member",
+   "venture": "none",
+   "why": "A voice note. It is transcribed; the audio is not kept."
+  },
+  {
+   "at": "routes/testing.ts",
+   "handler": "fn uploadLogo",
+   "reads": "form",
+   "class": "covered",
+   "who": "member",
+   "venture": "record",
+   "why": "A testing programme logo, from a partner or HQ."
+  },
+  {
+   "at": "routes/jobs_public.ts",
+   "handler": "POST /jobs/:slug/apply",
+   "reads": "base64",
+   "class": "covered",
+   "who": "outside",
+   "venture": "record",
+   "why": "A job applicant's CV. The applicant has no account."
+  },
+  {
+   "at": "routes/esign.ts",
+   "handler": "POST /sign/:token",
+   "reads": "base64",
+   "class": "open",
+   "who": "outside",
+   "venture": "record",
+   "why": "A drawn signature (PNG). The signer may have no account, and refusing it stops the signing of agreements."
+  },
+  {
+   "at": "routes/admin_contracts.ts",
+   "handler": "POST /:uid/evidence",
+   "reads": "form",
+   "class": "exempt",
+   "who": "operator",
+   "venture": "none",
+   "why": "Axal staff only, never a pilot member."
+  },
+  {
+   "at": "routes/admin_governance.ts",
+   "handler": "POST /documents/:uid/versions",
+   "reads": "form",
+   "class": "exempt",
+   "who": "operator",
+   "venture": "none",
+   "why": "Axal staff only, never a pilot member."
+  },
+  {
+   "at": "routes/admin_licences_brand.ts",
+   "handler": "POST /:uid/brand/mark",
+   "reads": "form",
+   "class": "exempt",
+   "who": "operator",
+   "venture": "none",
+   "why": "Axal staff only, never a pilot member."
+  },
+  {
+   "at": "routes/admin_network_profiles.ts",
+   "handler": "POST /:id/photo",
+   "reads": "base64",
+   "class": "exempt",
+   "who": "operator",
+   "venture": "none",
+   "why": "Axal staff only, never a pilot member."
+  },
+  {
+   "at": "routes/admin_team.ts",
+   "handler": "POST /:id/photo",
+   "reads": "base64",
+   "class": "exempt",
+   "who": "operator",
+   "venture": "none",
+   "why": "Axal staff only, never a pilot member."
+  },
+  {
+   "at": "routes/admin_telegram.ts",
+   "handler": "POST /posts/:id/media",
+   "reads": "base64",
+   "class": "exempt",
+   "who": "operator",
+   "venture": "none",
+   "why": "Axal staff only, never a pilot member."
+  },
+  {
+   "at": "routes/admin_trust_center.ts",
+   "handler": "POST /reports",
+   "reads": "raw",
+   "class": "exempt",
+   "who": "operator",
+   "venture": "none",
+   "why": "Axal staff only, never a pilot member."
+  },
+  {
+   "at": "routes/admin_x.ts",
+   "handler": "POST /posts/:id/media",
+   "reads": "base64",
+   "class": "exempt",
+   "who": "operator",
+   "venture": "none",
+   "why": "Axal staff only, never a pilot member."
+  },
+  {
+   "at": "routes/articles.ts",
+   "handler": "POST /:id/cover",
+   "reads": "base64",
+   "class": "exempt",
+   "who": "operator",
+   "venture": "none",
+   "why": "Axal staff only, never a pilot member."
+  },
+  {
+   "at": "routes/articles.ts",
+   "handler": "POST /:id/image",
+   "reads": "base64",
+   "class": "exempt",
+   "who": "operator",
+   "venture": "none",
+   "why": "Axal staff only, never a pilot member."
+  },
+  {
+   "at": "routes/news.ts",
+   "handler": "POST /:id/cover",
+   "reads": "base64",
+   "class": "exempt",
+   "who": "operator",
+   "venture": "none",
+   "why": "Axal staff only, never a pilot member."
+  },
+  {
+   "at": "routes/learning_video.ts",
+   "handler": "PUT /items/:uid/video/uploads/part",
+   "reads": "raw",
+   "class": "exempt",
+   "who": "operator",
+   "venture": "none",
+   "why": "Axal staff only, never a pilot member."
+  },
+  {
+   "at": "routes/wellbeing.ts",
+   "handler": "PUT /resources/:id/file",
+   "reads": "raw",
+   "class": "exempt",
+   "who": "operator",
+   "venture": "none",
+   "why": "Axal staff only, never a pilot member."
+  },
+  {
+   "at": "routes/closings.ts",
+   "handler": "POST /:uid/lines/:lineUid/bank-confirmation",
+   "reads": "form",
+   "class": "open",
+   "who": "operator",
+   "venture": "record",
+   "why": "An Admin attaches a bank confirmation to a venture's closing. The person is staff, the venture may be in the pilot."
+  },
+  {
+   "at": "routes/kyb_admin.ts",
+   "handler": "POST /:id/documents",
+   "reads": "base64",
+   "class": "open",
+   "who": "operator",
+   "venture": "none",
+   "why": "Staff attach a member's business document to a verification."
+  },
+  {
+   "at": "routes/network_directory.ts",
+   "handler": "fn uploadBody",
+   "reads": "stream",
+   "class": "exempt",
+   "who": "operator",
+   "venture": "none",
+   "why": "A directory import. The body is JSON rows, not a file."
+  },
+  {
+   "at": "routes/meeting_bot_callbacks.ts",
+   "handler": "PUT /:uid/chunks/:seq",
+   "reads": "stream",
+   "class": "covered",
+   "who": "provider",
+   "venture": "record",
+   "why": "Call audio from Axal's own meeting bot, for a venture's interview."
+  },
+  {
+   "at": "routes/meeting_bot_callbacks.ts",
+   "handler": "POST /diagnostics/:id/meet-credentials",
+   "reads": "stream",
+   "class": "exempt",
+   "who": "provider",
+   "venture": "none",
+   "why": "Signed JSON from the meeting bot. No file."
+  },
+  {
+   "at": "routes/meeting_bot_callbacks.ts",
+   "handler": "POST /:uid/meet-credentials",
+   "reads": "stream",
+   "class": "exempt",
+   "who": "provider",
+   "venture": "none",
+   "why": "Signed JSON from the meeting bot. No file."
+  },
+  {
+   "at": "routes/meeting_bot_callbacks.ts",
+   "handler": "POST /:uid/zoom-credentials",
+   "reads": "stream",
+   "class": "exempt",
+   "who": "provider",
+   "venture": "none",
+   "why": "Signed JSON from the meeting bot. No file."
+  },
+  {
+   "at": "routes/meeting_bot_callbacks.ts",
+   "handler": "POST /:uid/events",
+   "reads": "stream",
+   "class": "exempt",
+   "who": "provider",
+   "venture": "none",
+   "why": "Signed JSON from the meeting bot. No file."
+  },
+  {
+   "at": "routes/meeting_bot_callbacks.ts",
+   "handler": "POST /diagnostics/:id/:kind",
+   "reads": "stream",
+   "class": "exempt",
+   "who": "provider",
+   "venture": "none",
+   "why": "A signed diagnosis from the meeting bot, with a screenshot of the bot's own browser."
+  },
+  {
+   "at": "routes/channels.ts",
+   "handler": "fn cappedBody",
+   "reads": "stream",
+   "class": "exempt",
+   "who": "provider",
+   "venture": "none",
+   "why": "A signed messaging webhook. A file it names is fetched by the service below."
+  },
+  {
+   "at": "routes/founder_validate_meetings.ts",
+   "handler": "POST /zoom/webhook",
+   "reads": "stream",
+   "class": "exempt",
+   "who": "provider",
+   "venture": "none",
+   "why": "A signed Zoom webhook. A recording it names is fetched by the service below."
+  },
+  {
+   "at": "routes/github.ts",
+   "handler": "POST /webhook",
+   "reads": "raw",
+   "class": "exempt",
+   "who": "provider",
+   "venture": "none",
+   "why": "A signed GitHub webhook. No file."
+  },
+  {
+   "at": "routes/auth_apple.ts",
+   "handler": "POST /callback",
+   "reads": "form",
+   "class": "exempt",
+   "who": "provider",
+   "venture": "none",
+   "why": "Sign-in form fields. No file."
+  },
+  {
+   "at": "routes/meta_data_deletion.ts",
+   "handler": "POST /",
+   "reads": "form",
+   "class": "exempt",
+   "who": "provider",
+   "venture": "none",
+   "why": "A signed deletion request. No file."
+  },
+  {
+   "at": "routes/lovable_signups.ts",
+   "handler": "POST /:token",
+   "reads": "stream",
+   "class": "exempt",
+   "who": "outside",
+   "venture": "none",
+   "why": "Sign-up form fields. No file."
+  },
+  {
+   "at": "routes/testing_mail.ts",
+   "handler": "fn page",
+   "reads": "form",
+   "class": "exempt",
+   "who": "outside",
+   "venture": "none",
+   "why": "An unsubscribe form. No file."
+  },
+  {
+   "at": "routes/metrics.ts",
+   "handler": "fn relay",
+   "reads": "stream",
+   "class": "exempt",
+   "who": "internal",
+   "venture": "none",
+   "why": "Passes a request to another route of this Worker. That route checks."
+  },
+  {
+   "at": "routes/agent_compute.ts",
+   "handler": "POST /internal/:action",
+   "reads": "stream",
+   "class": "exempt",
+   "who": "internal",
+   "venture": "none",
+   "why": "Signed calls from the compute host."
+  },
+  {
+   "at": "routes/agent_compute.ts",
+   "handler": "POST /tasks/:id/requests",
+   "reads": "stream",
+   "class": "exempt",
+   "who": "member",
+   "venture": "none",
+   "why": "JSON only. The files come through the inputs route."
+  }
+ ],
+ "provider_files": [
+  {
+   "at": "services/google/raise.ts",
+   "function": "copyFile",
+   "class": "covered",
+   "venture": "argument",
+   "why": "A Google Drive file copied into the venture data room. Refuse before files.export or alt=media."
+  },
+  {
+   "at": "services/channels/zoom.ts",
+   "function": "audioTranscript",
+   "class": "covered",
+   "venture": "record",
+   "why": "A Zoom call's audio, stored as chunks. Refuse before downloadRecording."
+  },
+  {
+   "at": "services/channels/telegram.ts",
+   "function": "fetchTelegramVoice",
+   "class": "covered",
+   "venture": "record",
+   "why": "A voice note sent to a connected channel. Refuse before getFile."
+  },
+  {
+   "at": "services/channels/whatsapp.ts",
+   "function": "fetchWhatsAppMedia",
+   "class": "covered",
+   "venture": "record",
+   "why": "A voice note sent to a connected channel. Refuse before the media lookup."
+  },
+  {
+   "at": "services/channels/whatsapp.ts",
+   "function": "fetchAxalMedia",
+   "class": "covered",
+   "venture": "none",
+   "why": "A voice note sent to Axal's own number. Refuse before the media lookup."
+  },
+  {
+   "at": "services/channels/zoom.ts",
+   "function": "downloadTranscript",
+   "class": "open",
+   "venture": "record",
+   "why": "A transcript, read as text and never stored as a file."
+  },
+  {
+   "at": "routes/deck_images.ts",
+   "function": "POST /:id/images/import",
+   "class": "covered",
+   "venture": "record",
+   "why": "A deck image fetched from an address the member gives."
+  },
+  {
+   "at": "services/decks/imageCopy.ts",
+   "function": "copyExternalImages",
+   "class": "covered",
+   "venture": "argument",
+   "why": "Outside images on a deck, copied into Axal storage. The deck itself must still save."
+  },
+  {
+   "at": "integrations/providers/docusign.ts",
+   "function": "pullAndStoreSignedPdf",
+   "class": "open",
+   "venture": "record",
+   "why": "A signed agreement from DocuSign. Axal sent the paper; refusing it would lose the executed copy."
+  },
+  {
+   "at": "services/mercury/raiseFeeds.ts",
+   "function": "acceptStatement",
+   "class": "open",
+   "venture": "record",
+   "why": "A bank statement PDF from Mercury."
+  },
+  {
+   "at": "services/mercury/investorFeeds.ts",
+   "function": "acceptProposal",
+   "class": "open",
+   "venture": "none",
+   "why": "A bank statement PDF from Mercury."
+  }
+ ],
+ "not_uploads": [
+  {
+   "at": "routes/admin_network_profiles.ts",
+   "handler": "fn bytesFromBase64",
+   "why": "Helper of the photo route."
+  },
+  {
+   "at": "routes/admin_statements.ts",
+   "handler": "fn readPickerCursor",
+   "why": "A page cursor."
+  },
+  {
+   "at": "routes/admin_team.ts",
+   "handler": "fn bytesFromBase64",
+   "why": "Helper of the photo route."
+  },
+  {
+   "at": "routes/admin_telegram.ts",
+   "handler": "fn bytesFromBase64",
+   "why": "Helper of the media route."
+  },
+  {
+   "at": "routes/admin_x.ts",
+   "handler": "fn bytesFromBase64",
+   "why": "Helper of the media route."
+  },
+  {
+   "at": "routes/articles.ts",
+   "handler": "fn bytesFromBase64",
+   "why": "Helper of the cover and image routes."
+  },
+  {
+   "at": "routes/auth_apple.ts",
+   "handler": "fn b64urlDecode",
+   "why": "A token."
+  },
+  {
+   "at": "routes/auth_google.ts",
+   "handler": "fn b64urlDecode",
+   "why": "A token."
+  },
+  {
+   "at": "routes/decks.ts",
+   "handler": "fn b64urlDecode",
+   "why": "A token."
+  },
+  {
+   "at": "routes/kyc.ts",
+   "handler": "GET /admin/:userId/document",
+   "why": "Reads a stored file."
+  },
+  {
+   "at": "routes/meta_data_deletion.ts",
+   "handler": "fn decode",
+   "why": "A signed request."
+  },
+  {
+   "at": "routes/news.ts",
+   "handler": "fn bytesFromBase64",
+   "why": "Helper of the cover route."
+  },
+  {
+   "at": "routes/position_activity.ts",
+   "handler": "fn decodeCursor",
+   "why": "A page cursor."
+  },
+  {
+   "at": "routes/admin_slack.ts",
+   "handler": "POST /sections/:slug/test",
+   "reads": "stream",
+   "why": "Refuses any body."
+  }
+ ],
+ "writers": [
+  {
+   "at": "services/r2.ts",
+   "why": "Shared writers; their callers are listed above."
+  },
+  {
+   "at": "services/recordStore.ts",
+   "why": "The shared record writer."
+  },
+  {
+   "at": "services/eventCovers.ts",
+   "why": "Writer behind the event cover route."
+  },
+  {
+   "at": "services/closings.ts",
+   "why": "Writer behind the bank confirmation route."
+  },
+  {
+   "at": "services/interviewSessions.ts",
+   "why": "Writer behind the interview chunk routes and the Zoom audio."
+  },
+  {
+   "at": "services/validateWriters.ts",
+   "why": "Writer behind the record action."
+  },
+  {
+   "at": "services/growWriters.ts",
+   "why": "Writer behind the record action."
+  },
+  {
+   "at": "services/records/build.ts",
+   "why": "Writer behind the record action."
+  },
+  {
+   "at": "services/agents/computeBridge.ts",
+   "why": "Writer behind the compute input route, and results made by Axal's compute host."
+  },
+  {
+   "at": "services/testingLogo.ts",
+   "why": "Writer behind the testing logo route."
+  },
+  {
+   "at": "services/workGraphReleaseDistribution.ts",
+   "why": "Pages made by Axal."
+  },
+  {
+   "at": "services/decks/cardAudio.ts",
+   "why": "Speech made by a model."
+  },
+  {
+   "at": "services/decks/imageDraw.ts",
+   "why": "Images drawn by a model."
+  },
+  {
+   "at": "services/fundNoticeStore.ts",
+   "why": "Notices rendered by Axal."
+  },
+  {
+   "at": "services/articleCovers.ts",
+   "why": "Covers drawn or chosen by staff."
+  },
+  {
+   "at": "services/coverDraws.ts",
+   "why": "Covers drawn by a model."
+  },
+  {
+   "at": "services/backup.ts",
+   "why": "Database backups."
+  },
+  {
+   "at": "services/researchPackets.ts",
+   "why": "JSON summaries made by Axal."
+  },
+  {
+   "at": "routes/article_assist.ts",
+   "why": "Images drawn by a model."
+  },
+  {
+   "at": "routes/captable.ts",
+   "why": "A cap table PDF rendered by Axal."
+  },
+  {
+   "at": "routes/cycle_use_of_funds.ts",
+   "why": "A use-of-funds PDF rendered by Axal."
+  },
+  {
+   "at": "routes/company_creation_handoffs.ts",
+   "why": "Copies of papers already stored by Axal."
+  },
+  {
+   "at": "routes/deck_image_edits.ts",
+   "why": "Edits of images already stored by Axal."
+  }
+ ]
+}
