@@ -397,3 +397,20 @@ test('reading the same window again, after a block, keeps its counts on screen',
     assert.match(tile(m, 'Open slots'), /^2/);
   } finally { await m.close(); }
 });
+
+test('a late answer for a window the advisor has left never replaces the chosen window’s hours', async () => {
+  for (const late of [() => json({ items: [SLOT, { ...SLOT, id: 8 }] }), () => json({ detail: 'boom' }, 500)]) {
+    const held = [];
+    const m = await mount(base({ '/api/advisors/me/slots': () => new Promise((r) => { held.push(r); }) }));
+    try {
+      await m.press(/^Month$/);
+      assert.equal(held.length, 2, 'two weeks is still out when Month is asked for');
+      held[1](json({ items: [SLOT] })); await m.settle();
+      assert.match(tile(m, 'Open slots'), /^1/);
+      held[0](late()); await m.settle();
+      assert.match(tile(m, 'Open slots'), /^1/, 'Month was answered, so its count stays');
+      assert.ok(m.byTestId('slot-pr4-7'));
+      assert.ok(!m.byTestId('slot-pr4-8'));
+    } finally { await m.close(); }
+  }
+});

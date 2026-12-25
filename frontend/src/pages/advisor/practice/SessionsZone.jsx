@@ -160,7 +160,11 @@ export default function SessionsZone() {
   const [shareNote, setShareNote] = useState(null);
   const [publishOpen, setPublishOpen] = useState(false);
 
+  // The latest hours read. A reply for a window the advisor has left is dropped, so it can neither replace the chosen
+  // window's hours nor leave its tiles on Reading… with nothing in flight (#8677).
+  const slotsRead = useRef(0);
   const loadSlots = useCallback(async (forView) => {
+    const mine = ++slotsRead.current;
     setSlots((c) => ({ ...c, loading: true, error: '' }));
     try {
       const days = forView === 'month' ? VIEW_DAYS.month
@@ -169,8 +173,10 @@ export default function SessionsZone() {
             : VIEW_DAYS.two_weeks;
       // #4702: the past view reads the window that just ended, not the one ahead.
       const res = await api.listMyAdvisorSlots({ days, from: windowFrom(forView, days) });
+      if (mine !== slotsRead.current) return;
       setSlots({ loading: false, error: '', items: Array.isArray(res?.items) ? res.items : [], truncated: res?.truncated === true, view: forView });
     } catch (e) {
+      if (mine !== slotsRead.current) return;
       setSlots({ loading: false, error: zoneError(e, e?.message || 'Your calendar could not be read.', 'practice'), items: [], view: null });
     }
   }, []);
