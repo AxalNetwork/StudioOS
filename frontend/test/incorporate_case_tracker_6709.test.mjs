@@ -148,7 +148,7 @@ test('a rejection quotes the recorded reason, stops the registry step, and hides
   assert.doesNotMatch(html, /tracker-needs/, 'a closed case asks nothing');
   const bare = text(raw(kase('submitted', { closed: { reason: 'rejected', at: '2026-11-22' } })));
   assert.match(bare, /Reason: ○ Not recorded/, 'no reason recorded is said, never invented');
-  const cancelled = text(raw(kase('preparing', { closed: { reason: 'cancelled', at: '2026-11-16' } })));
+  const cancelled = text(raw(kase('preparing', { filings: [], closed: { reason: 'cancelled', at: '2026-11-16' } })));
   assert.match(cancelled, /⊘ Cancelled Cancelled Recorded by Axal VC on 16 Nov 2026\. Nothing was filed\. Your answers stay saved\./);
   assert.match(text(raw(kase('preparing', { closed: { reason: 'not_taken' } }))), /We cannot take this case\. Contact Axal\. No reason is shown on this screen\./);
   assert.match(text(raw(kase('submitted', { closed: { reason: 'rejected', refund_review: true } }))), /Refund under review/);
@@ -161,6 +161,31 @@ test('a held case shows only “We are checking your details”, never why', () 
   assert.match(draw(view), /We are checking your details The case is with Axal VC\. Nothing needed from you\./, 'with nothing open, nothing is needed');
   assert.doesNotMatch(t, /SECRET-LIST-HIT|restricted|sanction/i);
   assert.match(t, /Proof of address/, 'open requests stay answerable while the case is checked');
+});
+
+test('a rejected case still open for another attempt keeps what it asks; a closed one hides it', () => {
+  const rejected = (extra) => draw(kase('submitted', { closed: { reason: 'rejected', at: '2026-12-08', recorded_reason: 'The name is taken', ...extra } }), { requests: [REQ.proof] });
+  assert.match(rejected({ case_open: true }), /The name is taken.*Proof of address · Founder A/);
+  assert.doesNotMatch(rejected({}), /Proof of address · Founder A/);
+});
+
+test('a cancelled case says nothing was filed only when no filing is recorded', () => {
+  const cancelled = (filings) => draw(kase('submitted', { filings, closed: { reason: 'cancelled', at: '2026-12-08' } }));
+  assert.match(cancelled([]), /Nothing was filed\./);
+  const unread = cancelled(undefined);
+  assert.doesNotMatch(unread, /Nothing was filed/, 'a read without the filings list proves nothing');
+  assert.match(unread, /Your answers stay saved\./);
+  const filed = cancelled([{ uid: 'f1', registry: 'Fixture Registry', state: 'withdrawn', submitted_on: '2026-12-01' }]);
+  assert.doesNotMatch(filed, /Nothing was filed/);
+  assert.match(filed, /⊘ Withdrawn/);
+});
+
+test('Tab and Shift+Tab stay inside an open sheet, from its title and from both ends', () => {
+  const [a, b, c] = ['a', 'b', 'c'];
+  const title = 'title';
+  assert.deepEqual([[title, false], [a, false], [c, false], [title, true], [a, true], [c, true]].map(([at, back]) => model.sheetTabStop([a, b, c], at, back)),
+    [a, null, a, c, c, null]);
+  assert.equal(model.sheetTabStop([], title, false), null);
 });
 
 // ---------------------------------------------------------------- durations

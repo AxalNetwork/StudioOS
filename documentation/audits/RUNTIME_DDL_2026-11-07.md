@@ -84,3 +84,10 @@ Ten service bootstraps whose failure path was already settled move onto
 `runSchemaBootstrap`; the guard baseline drops from 304 to 266 statements, in 30
 files instead of 40. The files, the two kept back (`referralCommissions.ts`,
 `sanctions.ts`) and why are in `documentation/architecture/decisions/D5343-p5.md`.
+
+### #5343 batch 6 — eleven service bootstraps
+
+Eleven more service bootstraps move, each table's statements on its own through
+`runSchemaGroups`; the guard baseline drops from 266 to 159 statements, in 19
+files instead of 30. The files, and the ones left with why, are in
+`documentation/architecture/decisions/D5343-p6.md`.

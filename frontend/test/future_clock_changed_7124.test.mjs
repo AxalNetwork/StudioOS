@@ -312,9 +312,17 @@ test('the step runs in ci.yml\'s rest part on non-draft pull requests only, and 
   assert.match(step, /FUTURE_CLOCK_BASE: \$\{\{ github\.event\.pull_request\.base\.sha \}\}/);
   const list = step.indexOf('node scripts/future-clock-changed.mjs --list');
   const exit = step.indexOf('if [ -z "$files" ]; then exit 0; fi');
-  const install = step.indexOf('apt-get install -y -qq faketime');
   const runIt = step.lastIndexOf('node scripts/future-clock-changed.mjs');
-  assert.ok(list > 0 && list < exit && exit < install && install < runIt, 'list, then install only when a test changed, then run');
+  assert.ok(list > 0 && list < exit && exit < runIt, 'list, then run only when a test changed');
+  // D7124 part 3: the install is its own step, just before, under the same condition and the same list.
+  const setupAt = suite.lastIndexOf('- name: Install libfaketime\n', at);
+  const setup = suite.slice(setupAt, at);
+  assert.ok(setupAt > suite.indexOf('node scripts/test-drift-parts.mjs ${{ matrix.part }}'), 'only after the part ran');
+  assert.equal(setup.match(/- name: /g).length, 1, 'nothing between the install and the run');
+  assert.equal(/ if: (.+)\n/.exec(setup)[1], / if: (.+)\n/.exec(step)[1], 'installed exactly when the step runs');
+  const order = ['files=$(node scripts/future-clock-changed.mjs --list) || exit 0', 'if [ -z "$files" ]; then exit 0; fi', 'UNVERIFIED="$files" bash scripts/ci/apt-install.sh faketime'].map((l) => setup.indexOf(l));
+  assert.ok(order[0] > 0 && order[0] < order[1] && order[1] < order[2], 'installed only for a changed test, whose names it carries');
+  assert.doesNotMatch(setup, /continue-on-error/);
   assert.doesNotMatch(step, /continue-on-error|\|\| true/);
   assert.match(step, /FUTURE_CLOCK_DEFERRALS: \$\{\{ runner\.temp \}\}\/future-clock-deferrals\.json/);
   const upload = suite.slice(suite.indexOf('- name: Upload changed-test clock deferrals (D10235)'));

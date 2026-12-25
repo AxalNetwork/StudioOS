@@ -343,6 +343,49 @@ test('#1906 defect (a): a founder\'s deleted item is never re-created and no lon
   } finally { gh.restore(); }
 });
 
+test('#9927 a sync records what the venture holds from GitHub, not what the run read', async () => {
+  const w = world();
+  if (!w.one("SELECT name FROM sqlite_master WHERE name = 'github_contributors'")) w.db.exec(readFileSync('cloudflare-worker/sql/migrations/502_github_team_company.sql', 'utf8'));
+  const repo = appRepo();
+  const gh = fakeGithub({ repos: { 'acme/app': repo, 'acme/web': { issues: [], pulls: [], releases: [] } } });
+  const kept = () => JSON.parse(w.one("SELECT payload_json FROM integration_logs WHERE event_type = 'sync' ORDER BY id DESC LIMIT 1").payload_json);
+  try {
+    const uid = await connected(w, { 'acme/app': repo });
+    await call(w.env, 'POST', `/api/integrations/${uid}/sync`, {});
+    assert.deepEqual([kept().project_id, kept().in_build], [100, { issues: 2, pull_requests: 4, releases: 1, contributors: 0 }]);
+
+    const id = rowOf(w).id;
+    w.db.exec("INSERT INTO projects VALUES (200, 10, NULL); INSERT INTO integrations (uid, user_id, provider_key) VALUES ('other', 2, 'github')");
+    const other = w.one("SELECT id FROM integrations WHERE uid = 'other'").id;
+    const person = w.db.prepare('INSERT INTO github_contributors (integration_id, project_id, repository, login, commits_90d) VALUES (?, ?, ?, ?, 1)');
+    person.run(id, 100, 'acme/app', 'sample-a'); person.run(id, 100, 'acme/site', 'sample-a'); person.run(id, 100, 'acme/app', 'sample-b'); // one person on two repositories is one
+    person.run(id, 200, 'acme/other', 'sample-c'); person.run(other, 100, 'acme/app', 'sample-d'); // another venture's, another connection's
+    const fed = w.db.prepare("INSERT INTO connector_fed_items (integration_id, project_id, module, kind, external_id, local_table, local_id) VALUES (?, ?, 'product_roadmap', ?, ?, 'roadmap_okrs', 1)");
+    fed.run(id, 200, 'issue', 'issue:acme/other#1'); fed.run(other, 100, 'issue', 'issue:acme/app#1'); fed.run(id, 100, 'stack', 'stack:acme/app');
+    w.db.exec("DELETE FROM roadmap_okrs WHERE objective = 'Fix login'");
+    await call(w.env, 'POST', `/api/integrations/${uid}/sync`, {});
+    assert.deepEqual(kept().in_build, { issues: 1, pull_requests: 4, releases: 1, contributors: 2 }, 'the item deleted in Build no longer counts');
+
+    // GitHub lists nothing from a repository that is no longer chosen, so no sync clears its deleted items' links. They
+    // are not counted all the same, and what is still in Build is.
+    w.db.exec("SAVEPOINT unchosen; DELETE FROM roadmap_okrs; DELETE FROM roadmap_releases; DELETE FROM mvp_features WHERE id <> (SELECT MIN(id) FROM mvp_features)");
+    const elsewhere = await syncGithub(w.env, { ...w.one('SELECT * FROM integrations WHERE id = ?', id), config_json: JSON.stringify({ project_id: 100, repositories: ['acme/web'] }) });
+    assert.deepEqual([elsewhere.in_build?.issues, elsewhere.in_build?.pull_requests, elsewhere.in_build?.releases], [0, 1, 0]);
+    w.db.exec('ROLLBACK TO unchosen; RELEASE unchosen');
+
+    // A run that stops part way still names everything the venture holds.
+    const part = await syncGithub(w.env, w.one('SELECT * FROM integrations WHERE id = ?', id), 17);
+    assert.equal(part.counts?.partial, true);
+    assert.deepEqual([part.counts?.issues, part.in_build], [0, { issues: 1, pull_requests: 4, releases: 1, contributors: 2 }]);
+
+    // A count that cannot be read leaves the sync standing and records nothing, never 0.
+    w.db.exec('DROP TABLE github_contributors');
+    const r = await call(w.env, 'POST', `/api/integrations/${uid}/sync`, {});
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    assert.equal('in_build' in kept(), false);
+  } finally { gh.restore(); }
+});
+
 const fullRepo = (name: string, pages: number): Repo => ({
   issues: Array.from({ length: pages * 100 }, (_, i) => issue(i + 1, `${name}#${i + 1}`)),
   pulls: [], releases: [],

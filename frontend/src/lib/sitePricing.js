@@ -15,6 +15,7 @@
  * AI tokens are never "credits" (D785 D-c): "credits" only ever means Perks.
  */
 import { SITE_ACTIONS } from './siteLinks';
+import { FUNDING_LINE, RESET_LINE } from './aiFunding.js';
 
 /** The Models tab's groups in the canvas's order: the Worker's `MODEL_GROUPS` (services/ai/publicModels.ts), which a test holds equal. */
 export const MODEL_GROUPS = Object.freeze([
@@ -230,7 +231,7 @@ export const FAQ = Object.freeze([
   ['When does my subscription renew or stop?', 'Check the renewal date, amount and interval in the checkout quote and Account → Billing. Where available, you can schedule cancellation for the end of the paid period in Account → Billing. The effective Terms also describe written cancellation before renewal; if the account control is unavailable, contact Axal VC in writing in time. Confirm the recorded cancellation outcome.'],
   ['What if I downgrade, cancel or a payment fails?', 'Check the effective licence status in Account → Billing. Paid-only features may stop at the applicable period end or after a payment failure; existing documents, invitations and shared links remain subject to their own access rules. Do not assume continued access or deletion until the relevant records and terms are verified.'],
   ['What currency and taxes will I pay?', 'The current checkout quote displays the billing currency, charge and any applicable taxes for the selected product and location. A plan card is not a tax assessment. Platform fees are separate from separately contracted investment or fund fees.'],
-  ['What about AI allowance resets and tokens?', 'Included monthly allowance is not a purchased token balance: it resets on the 1st of the calendar month and does not roll over. Purchased AI tokens do not expire. If an AI run or top-up has an unknown outcome, review Account → Usage and transaction history before repeating it.'],
+  ['What about AI allowance resets and tokens?', `Included monthly allowance is not a purchased token balance. Free has none to reset. ${RESET_LINE} Purchased AI tokens do not expire. If an AI run or top-up has an unknown outcome, review Account → Usage and transaction history before repeating it.`],
 ]);
 
 /** The Investor tab's three questions, asked first. */
@@ -242,5 +243,6 @@ export const FAQ_INVESTOR = Object.freeze([
 
 export const CLOSING = Object.freeze({
   title: 'Start free. Pay for the cycles you are in.',
-  line: 'Every plan includes AI. Top up only when you need more.',
+  // D4652 part 2: the one funding sentence, never "Every plan includes AI" against Free's no-allowance rule.
+  line: FUNDING_LINE,
 });

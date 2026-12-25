@@ -131,10 +131,53 @@ export function diffRows(diff) {
 /** The versions a diff can compare: every published version and the draft. */
 export const diffChoices = (versions = []) => [...versions.map((v) => `v${v.version}`), 'draft'];
 
-/** The evaluation summary as a line. Nothing run reads "Not recorded", never "0 of 0". */
+/**
+ * The evaluation summary as a line. Nothing run reads "Not recorded", never "0 of 0".
+ *
+ * D4537 part 3: "below the bar" is said only when every required run has a result. With a run missing the bar is not
+ * decided: the line counts what passed and what is not evaluated, and none evaluated is not a failure either.
+ */
 export function evalLine(evals) {
   if (!evals || !Number.isFinite(evals.total) || evals.total === 0) return NOT_RECORDED;
+  const missing = Number.isFinite(evals.not_evaluated) ? evals.not_evaluated : 0;
+  if (missing >= evals.total) return `Not evaluated: none of the ${evals.total} required runs has a result`;
+  if (missing > 0) return `Partly evaluated: ${evals.pass} of ${evals.total} passed, ${missing} not evaluated yet`;
   return `${evals.pass} of ${evals.total} passed${evals.meets_bar ? ', at or above the bar' : ', below the bar'}`;
+}
+
+/**
+ * D4537 part 4 (SK-03): the words for a cell of the golden case × model matrix. Only `pass` counts to the bar.
+ * `not_run` is a run that was asked for and gave no answer; `not_evaluated` is a required run with no result.
+ */
+export const CELL_WORDS = Object.freeze({ pass: 'Pass', fail: 'Fail', not_run: 'Not run', not_evaluated: 'Not evaluated' });
+
+const runAt = (at) => (typeof at === 'string' && at ? `${at.replace('T', ' ').slice(0, 16)} UTC` : null);
+const plural = (n, one) => `${n} ${one}${n === 1 ? '' : 's'}`;
+
+/**
+ * The Worker's evaluation as the matrix SK-03 draws: a row per golden case and a cell per required model, matched by
+ * the model's name, never by position. A model the case has no entry for is not evaluated, and a result this page does
+ * not know reads "Not recorded": neither is ever a pass. Null when the Worker sent no matrix.
+ */
+export function evalMatrix(evals) {
+  if (!Array.isArray(evals?.cases) || !Array.isArray(evals.models)) return null;
+  const rows = evals.cases.map((c) => {
+    const cells = evals.models.map((model) => {
+      const hit = (c.results ?? []).find((r) => r.model === model);
+      const state = hit ? hit.result : 'not_evaluated';
+      const known = Object.hasOwn(CELL_WORDS, state);
+      return { model, state: known ? state : 'unknown', label: known ? CELL_WORDS[state] : NOT_RECORDED, detail: hit?.detail || null, at: runAt(hit?.run_at) };
+    });
+    // The evidence: why each run that did not pass did not, then when the case last ran.
+    const problems = cells.filter((x) => x.state === 'fail' || x.state === 'not_run')
+      .map((x) => ({ model: x.model, text: x.detail ?? 'The reason is not recorded.' }));
+    const last = cells.reduce((a, x) => (x.at && (!a || x.at > a) ? x.at : a), null);
+    return { uid: c.uid, name: c.name, cells, problems, last };
+  });
+  return {
+    models: evals.models, rows,
+    line: `${plural(rows.length, 'case')} × ${plural(evals.models.length, 'model')} · last run ${runAt(evals.last_run) ?? NOT_RECORDED}`,
+  };
 }
 
 // ─── Publishing and release notes (D4533, B1) ───────────────────────────────

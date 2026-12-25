@@ -29,6 +29,20 @@ export function unpublishedEdits(skill, versions) {
   return recorded !== skill.draft_hash;
 }
 
+/** When the draft was last edited, as the Worker's UTC time to the minute; null when it was not sent. */
+export function editedAt(skill) {
+  const m = /^(\d{4}-\d{2}-\d{2})[ T](\d{2}:\d{2})/.exec(skill?.updated_at ?? '');
+  return m ? `${m[1]} ${m[2]} UTC` : null;
+}
+
+/** Who last edited the draft and when; whichever half is missing is said, never guessed. */
+export function lastEdit(skill) {
+  const who = name(skill?.updated_by);
+  const at = editedAt(skill);
+  if (who) return at ? `${who} last edited it on ${at}.` : `${who} last edited it. When is not recorded.`;
+  return at ? `It was last edited on ${at}. Who edited it is not recorded.` : 'Who last edited it, and when, is not recorded.';
+}
+
 /** The publish record mark: recorded, not in the audit log, or the log could not be read (null). */
 export function publishRecord(audited) {
   if (audited === true) return { kind: 'ok', text: 'Publish recorded' };
@@ -165,4 +179,22 @@ export function timelineNotes(timeline) {
   if (kinds.length) notes.push(`${kinds.map((k) => KIND_WORDS[k] ?? k).join(', ')} couldn’t be read, so the history may be missing them.`);
   if (timeline.truncated) notes.push('Only the newest entries are shown.');
   return { unreadable: false, notes };
+}
+
+/** A reason as the Worker stores it: one space between words. */
+const plain = (text) => String(text ?? '').replace(/\s+/g, ' ').trim();
+
+/** SK-27, owner Q2 (A): Eadwyn's words are not a reason until the person changes them. */
+export function stillSuggested(reason, suggestions) {
+  const mine = plain(reason);
+  return !!mine && (suggestions ?? []).some((s) => plain(s) === mine);
+}
+
+/** Whether a proposal was made on the draft the page shows now; false when either hash is missing. */
+export const proposalIsCurrent = (answer, skill) => !!skill?.draft_hash && answer?.basis?.draft_hash === skill.draft_hash;
+
+/** Which versions the proposal read, in words: "Read the draft, v3, v2 and v1." */
+export function readLine(basis) {
+  const parts = ['the draft', ...(Array.isArray(basis?.versions) ? basis.versions : []).map((v) => `v${v}`)];
+  return `Read ${parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}` : parts[0]}.`;
 }
