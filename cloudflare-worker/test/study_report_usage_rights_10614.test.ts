@@ -130,6 +130,24 @@ test('a payback computed from a withheld revenue per account is withheld, and on
   }
 });
 
+test('acknowledging a newer sizing changes no report already issued, whichever of the two rests on a barred source', async (t) => {
+  for (const oldBarred of [true, false]) {
+    const f = fixture(t, estimates(oldBarred ? { 'base|accounts': { obs: 1 } } : {}));
+    // Another venture's version 1, on the barred source: it says nothing about this report.
+    f.db.exec(`INSERT INTO projects(id,uid,name,founder_id) VALUES(82,'venture-b','B',3);
+      INSERT INTO market_sizing_versions(id,uid,project_id,version_number,formula_version,tam,sam,som,som_limit,horizon_months) VALUES
+        (2,'sizing-two',81,2,2,5,4,3,'capacity',24),(3,'sizing-other',82,1,2,5,4,3,'capacity',24);
+      INSERT INTO market_sizing_input_estimates (id,version_id,scenario,input_key,estimate_no,used,value,original_value,unit,source_kind,note,observation_id)
+        VALUES (60,3,'base','acv',1,1,9,9,'unit','observation','n',1);
+      INSERT INTO market_sizing_input_estimates (id,version_id,scenario,input_key,estimate_no,used,value,original_value,unit,source_kind,note,observation_id)
+        VALUES (50,2,'base','accounts',1,1,1222,1222,'unit','${oldBarred ? 'assumption' : 'observation'}','n',${oldBarred ? 'NULL' : 1})`);
+    const parts = await f.take(); f.right('world-bank', 0);
+    // What `POST /:uid/study/refs/:refUid/acknowledge` writes when it re-pins.
+    f.db.exec("UPDATE research_study_refs SET source_key = 'sizing-two', pinned_version = '2' WHERE uid = 'ref-sizing'");
+    assert.deepEqual(has(await f.files(parts), 1222, ...BASE_TOTALS), oldBarred ? [] : [1222, ...BASE_TOTALS]);
+  }
+});
+
 test('stored inputs or an observation that are gone cannot be shown to allow export, so they are withheld', async (t) => {
   const f = fixture(t, estimates({ 'base|accounts': { conversion: 999 } }));
   const parts = await f.take();

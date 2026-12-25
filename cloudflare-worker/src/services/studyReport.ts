@@ -446,13 +446,15 @@ export type ExportRights = {
 export async function exportRights(env: Env, parts: readonly StoredPart[]): Promise<ExportRights> {
   const itemsOf = (part: StudyReportPart) => ((parts.find((p) => p.part === part)?.body.items as Data[] | undefined) ?? []).filter((i) => i.state === 'ok');
   const atIssue: Record<string, unknown> = Object.assign({}, ...parts.map((p) => p.body.export_at_issue ?? {}));
-  const sizingUids = itemsOf('sizing').map((v) => String(v.ref_uid));
+  const frozen = itemsOf('sizing').map((v) => ({ uid: String(v.ref_uid), n: Number(v.version_number) }));
+  const sizingUids = frozen.map((v) => v.uid);
+  // The version is the one this report froze. The reference's `source_key` moves when its owner acknowledges a newer one.
   // An input's own observation, and the one its currency conversion or price adjustment used. The rows are append-only.
   const used = sizingUids.length ? await all<Data>(env.DB.prepare(`SELECT r.uid AS ref_uid, v.id AS version_id, e.scenario, e.input_key,
       e.observation_id, e.conversion_json, e.adjustment_json
-    FROM research_study_refs r LEFT JOIN market_sizing_versions v ON v.uid = r.source_key
-    LEFT JOIN market_sizing_input_estimates e ON e.version_id = v.id AND e.used = 1
-    WHERE r.kind = 'sizing_version' AND r.uid IN (SELECT value FROM json_each(?))`).bind(JSON.stringify(sizingUids))) : [];
+    FROM json_each(?) f JOIN research_study_refs r ON r.uid = json_extract(f.value, '$.uid') AND r.kind = 'sizing_version'
+    LEFT JOIN market_sizing_versions v ON v.project_id = r.venture_project_id AND v.version_number = json_extract(f.value, '$.n')
+    LEFT JOIN market_sizing_input_estimates e ON e.version_id = v.id AND e.used = 1`).bind(JSON.stringify(frozen))) : [];
   const observationIds = [...new Set(used.flatMap((e) => observationIdsOf(e)))];
   const sourceOf = new Map((observationIds.length ? await all<{ id: number; source_id: string }>(env.DB.prepare(
     'SELECT id, source_id FROM research_market_observations WHERE id IN (SELECT value FROM json_each(?))').bind(JSON.stringify(observationIds))) : [])
