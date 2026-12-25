@@ -65,11 +65,12 @@ ___________________________
 Limited Partner`;
 }
 
-export async function aiGenerateLPA(env: Env, ctx: LPAContext): Promise<string> {
+export async function aiGenerateLPA(env: Env, ctx: LPAContext, op?: string): Promise<string> {
   const fallback = deterministicTemplate(ctx);
   const prompt = `Polish this LPA into a clean, professional, English legal document. Keep all numbers exactly. Return the body only.\n\n${fallback}`;
   try {
     const resp: any = await systemRun(env, {
+      op,
       task: 'system_legal',
       messages: [
         { role: 'system', content: 'You are a venture-fund paralegal. Output a well-structured LPA body (no markdown fences, no preamble).' },

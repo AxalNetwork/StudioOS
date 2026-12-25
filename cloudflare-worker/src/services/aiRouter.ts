@@ -342,6 +342,11 @@ export interface RunOptions {
   idempotencyKey?: string;
   executionId?: string;
   /**
+   * D11108 part 4: nothing is sent after a call whose result is not known: no other model, and not the same one again
+   * past the gateway. A run under a capacity reservation (D10617) already works this way.
+   */
+  stopWhenUnknown?: boolean;
+  /**
    * D1502 (#3753, deck v2 A3a): a step of a deck generation run, under the
    * run's ONE parent hold (`services/decks/genRuntime.ts`, `reserveBatch`). The
    * step takes no hold of its own and settles nothing: its usage row names the
@@ -1487,7 +1492,7 @@ export async function recordUsage(env: Env, who: UsageWho, usage: UsageMeta, ref
  * D10617: whether a failed call may still have run. A 4xx is the provider's refusal, a missing model never ran and 0 means
  * there was nothing to call; a timeout, any other 5xx or no status leaves the result unknown.
  */
-const resultUnknown = (r: { ok: boolean; status?: number; code?: number | null; error?: string }): boolean =>
+export const resultUnknown = (r: { ok: boolean; status?: number; code?: number | null; error?: string }): boolean =>
   !r.ok && r.code !== 5035 && !meansUnavailable(r) && r.status !== 0 && !(r.status != null && r.status >= 400 && r.status < 500 && r.status !== 408);
 
 interface ProviderResult {
@@ -2769,7 +2774,7 @@ export async function run(env: Env, input: RunOptions): Promise<RunResult> {
   const callWaiCalled = async (model: string): Promise<ProviderResult> => {
     const first = await callWaiRaw(model, false);
     // D10617: the gateway may have passed the call on, so a call with an unknown result is not sent again.
-    if (first.ok || !gatewayRouted || (admitted && resultUnknown(first))) return first;
+    if (first.ok || !gatewayRouted || ((admitted || opts.stopWhenUnknown) && resultUnknown(first))) return first;
     const retry = await callWaiRaw(model, true);
     if (retry.ok) {
       console.warn('[AI_ROUTER] advisor gateway bypassed after failure', {
@@ -2802,7 +2807,7 @@ export async function run(env: Env, input: RunOptions): Promise<RunResult> {
   if (!attempt.ok && chain.length) {
     for (const sibling of chain) {
       // D10617: under a reservation, nothing is sent after a call whose result is not known.
-      if (admitted && attempts.some((x) => x.called && resultUnknown(x))) break;
+      if ((admitted || opts.stopWhenUnknown) && attempts.some((x) => x.called && resultUnknown(x))) break;
       const next = await callWai(sibling);
       if (next.ok) {
         attempt = next;

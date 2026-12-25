@@ -393,6 +393,7 @@ async function handleMessage(
     started_at: new Date().toISOString(),
     completed_at: null,
     dead_at: null,
+    idempotency_key: body.idempotency_key, // D11108 part 4: the handler's name for this job, on every delivery
   });
   message.ack();
   owned.claim = false; // done: a later throw (the metric) must not release a finished job's claim

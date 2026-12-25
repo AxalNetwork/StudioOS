@@ -64,6 +64,9 @@ async function handle(env: Env, job: QueueJob): Promise<void> {
       return; // ack-skip — re-running won't help.
     }
   }
+  // D11108 part 4 (#11108): one job, one key, on every delivery. The Cloudflare consumer passes the message's key (its
+  // `id` is always 0); a D1 job is its row.
+  const op = job.idempotency_key ? `${job.job_type}:${job.idempotency_key}` : job.id ? `${job.job_type}:d1:${job.id}` : undefined;
   switch (job.job_type) {
     case 'dataroom_extract':
       await extractDataroomFile(env, payload, job.id);
@@ -77,7 +80,7 @@ async function handle(env: Env, job: QueueJob): Promise<void> {
       // can never reach. The previous INSERT named five columns that do not
       // exist and swallowed the error, so no row was ever written; correcting
       // the names would have started mixing the two instruments instead.
-      const result = await aiScoreDeal(env, payload);
+      const result = await aiScoreDeal(env, payload, op);
       try {
         await env.DB.prepare(
           `INSERT INTO ai_score_drafts (project_id, market_0_25, team_0_20, product_0_15, capital_0_15, total_0_75, rationale, model)
@@ -105,7 +108,7 @@ async function handle(env: Env, job: QueueJob): Promise<void> {
       if (!projectId) throw new Error('missing project_id');
       const rows = await recentSnapshots(env, projectId);
       const snapshots = metricPointsFrom(rows);
-      const result = await aiTractionReview(env, { project_id: projectId, snapshots });
+      const result = await aiTractionReview(env, { project_id: projectId, snapshots }, op);
       // NOTHING TO ANNOTATE IS NOT A FAILURE. A venture whose metrics nobody has
       // entered has no snapshot to carry a review, and throwing here would put
       // the job back to `pending` to fail again on every retry for as long as the
@@ -203,7 +206,7 @@ async function handle(env: Env, job: QueueJob): Promise<void> {
         stage: sub?.stage,
         total_score: lastScore?.total_score,
         momentum: momentum ?? undefined,
-      });
+      }, op);
       await Listings.updateValuation(env, listingId, result.valuation_cents);
       return;
     }
@@ -239,7 +242,7 @@ async function handle(env: Env, job: QueueJob): Promise<void> {
         shares: listing.shares,
         asking_price_cents: listing.asking_price_cents,
         ai_valuation_cents: listing.ai_valuation_cents,
-      }, candidates, 5);
+      }, candidates, 5, op);
       await Matches.insertMany(env, listing.id, matches);
       if (matches.length) await Listings.markMatched(env, listing.id);
       return;
@@ -266,7 +269,7 @@ async function handle(env: Env, job: QueueJob): Promise<void> {
         fund_size_cents: fund.fund_size_cents ?? 0,
         carried_interest: fund.carried_interest ?? 0.20,
         management_fee: fund.management_fee ?? 0.02,
-      });
+      }, op);
       // Store in legal_documents under fund_id (deal_id=0 sentinel for fund-level docs).
       const doc: any = await env.DB.prepare(
         `INSERT INTO legal_documents (deal_id, fund_id, type, status, content, generated_by, version)

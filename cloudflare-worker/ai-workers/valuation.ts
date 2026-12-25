@@ -11,7 +11,7 @@
  *   2. Use deterministic features (sector overlap, capital availability) and
  *      ask the AI for a one-line explanation per top match.
  */
-import { systemRun } from './systemRun';
+import { systemRun, SystemCallUnconfirmed } from './systemRun';
 import type { Env } from '../src/types';
 
 const MIN_VALUATION_CENTS = 25_000_00;          // $25k
@@ -47,7 +47,7 @@ function clampCents(n: any): number {
   return Math.max(MIN_VALUATION_CENTS, Math.min(MAX_VALUATION_CENTS, Math.round(x)));
 }
 
-export async function aiValueAsset(env: Env, ctx: ValuationContext): Promise<ValuationResult> {
+export async function aiValueAsset(env: Env, ctx: ValuationContext, op?: string): Promise<ValuationResult> {
   const prompt = `You are an early-stage venture analyst. Estimate fair-value for this spin-out.
 Return STRICT JSON: {"valuation_usd": number, "confidence": "low"|"medium"|"high", "rationale": "<=240 chars"}.
 
@@ -62,6 +62,7 @@ Notes: ${ctx.notes ?? ''}`;
   let parsed: any = {};
   try {
     const resp: any = await systemRun(env, {
+      op,
       messages: [
         { role: 'system', content: 'Strict JSON output only. Pick a realistic $ figure based on inputs.' },
         { role: 'user', content: prompt },
@@ -69,7 +70,8 @@ Notes: ${ctx.notes ?? ''}`;
       max_tokens: 250,
     });
     parsed = safeJson(resp?.response ?? '');
-  } catch (e) { console.error('aiValueAsset failed', e); }
+  } catch (e) { if (e instanceof SystemCallUnconfirmed) throw e; // no answer is not a valuation
+    console.error('aiValueAsset failed', e); }
 
   const valuationUsd = Number(parsed.valuation_usd ?? 0);
   // If model returned dollars, convert to cents. Cap to plausible band.
@@ -130,6 +132,7 @@ export async function aiMatchBuyers(
   listing: ListingForMatch,
   candidates: BuyerCandidate[],
   topN = 5,
+  op?: string,
 ): Promise<BuyerMatch[]> {
   const ranked = candidates
     .map(b => ({ b, s: deterministicScore(listing, b) }))
@@ -169,6 +172,7 @@ ${list}`;
   const explanations: Record<number, string> = {};
   try {
     const resp: any = await systemRun(env, {
+      op,
       messages: [
         { role: 'system', content: 'Strict JSON only.' },
         { role: 'user', content: prompt },

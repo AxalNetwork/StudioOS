@@ -2,7 +2,7 @@
  * AI deal-flow scoring. Pure prompt → JSON.
  * Falls back to a deterministic stub if env.AI is unavailable.
  */
-import { systemRun } from './systemRun';
+import { systemRun, SystemCallUnconfirmed } from './systemRun';
 import type { Env } from '../src/types';
 
 export interface ScoringInput {
@@ -39,10 +39,11 @@ function safeParse(text: string): Partial<ScoringOutput> {
   try { return JSON.parse(m[0]); } catch { return {}; }
 }
 
-export async function aiScoreDeal(env: Env, input: ScoringInput): Promise<ScoringOutput> {
+export async function aiScoreDeal(env: Env, input: ScoringInput, op?: string): Promise<ScoringOutput> {
   let parsed: Partial<ScoringOutput> = {};
   try {
     const resp: any = await systemRun(env, {
+      op,
       messages: [
         { role: 'system', content: 'Output strict JSON. No markdown.' },
         { role: 'user', content: SCORING_PROMPT(input) },
@@ -51,6 +52,7 @@ export async function aiScoreDeal(env: Env, input: ScoringInput): Promise<Scorin
     });
     parsed = safeParse(resp?.response ?? '');
   } catch (e) {
+    if (e instanceof SystemCallUnconfirmed) throw e; // no answer is not a score
     console.error('aiScoreDeal failed', e);
   }
   const market = clamp(parsed.market ?? 12, 0, 25);

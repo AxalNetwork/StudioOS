@@ -47,6 +47,8 @@ import { withGuard } from './_guard_stub.mjs';
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(HERE, '../..');
 const BASELINE = readFileSync(resolve(HERE, '../sql/schema_baseline.sql'), 'utf8');
+// D11108 part 4: the record of a job's one model call.
+const SYSTEM_CALLS = readFileSync(resolve(HERE, '../sql/migrations/202612251930_11108_system_ai_calls.sql'), 'utf8');
 
 const PROJECT = 7701;
 
@@ -110,6 +112,7 @@ function freshDb() {
     'score_snapshots', 'secondary_listings']) {
     db.exec(tableFromBaseline(t));
   }
+  db.exec(SYSTEM_CALLS);
   db.prepare('INSERT INTO projects (id, founder_id, name) VALUES (?,?,?)').run(PROJECT, 1, 'Ours');
   return db;
 }
