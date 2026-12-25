@@ -11,6 +11,8 @@ import { CARD, MUTED, OpportunityCards, OpportunityTable, PLAIN } from '../../fo
 import { isNoPartnerProfile } from '../kit';
 import { rowOf } from './partnerOpportunitiesModel.js';
 
+const itemsOf = (d) => (Array.isArray(d?.items) ? d.items : []);
+
 /** `turn` changes after a write elsewhere on the page, and reads the list again without blanking it. */
 export default function PartnerOpportunities({ turn = 0, onOpen }) {
   const [read, setRead] = useState({ data: null, at: null, busy: true, error: null });
@@ -22,8 +24,8 @@ export default function PartnerOpportunities({ turn = 0, onOpen }) {
     try {
       const page = await partnerOpportunitiesApi.list(more?.next_offset ?? 0);
       if (now !== mine.current) return;
-      const held = new Set((more?.items || []).map((o) => o.need_id));
-      setRead({ data: more ? { ...page, items: [...more.items, ...page.items.filter((o) => !held.has(o.need_id))] } : page, at: new Date(), busy: false, error: null });
+      const held = new Set(itemsOf(more).map((o) => o.need_id));
+      setRead({ data: more ? { ...page, items: [...itemsOf(more), ...itemsOf(page).filter((o) => !held.has(o.need_id))] } : page, at: new Date(), busy: false, error: null });
     } catch (e) {
       if (now === mine.current) setRead((r) => ({ ...r, busy: false, error: { none: isNoPartnerProfile(e?.message), why: e?.status >= 400 && e.status < 500 ? e.message : null } }));
     }
@@ -33,7 +35,7 @@ export default function PartnerOpportunities({ turn = 0, onOpen }) {
   const { data, error } = read;
   // The page already says there is no partner profile.
   if (!data && error?.none) return null;
-  const rows = (data?.items || []).map(rowOf);
+  const rows = itemsOf(data).map(rowOf);
   return <section className="mb-6 grid gap-3" aria-labelledby="partner-opportunities-title" data-testid="partner-opportunities">
     <div><h2 id="partner-opportunities-title" className="m-0 text-[16px] font-extrabold text-axal-ink dark:text-gray-100">Opportunities{data ? ` · ${rows.length}${data.next_offset != null ? '+' : ''}` : ''}</h2>
       <p className={`m-0 ${MUTED}`}>By next action date. A signed proposal never counts as collected or recurring.</p></div>

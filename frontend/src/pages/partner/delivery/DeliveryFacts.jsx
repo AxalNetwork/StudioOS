@@ -23,6 +23,7 @@ export function useDeliveryFacts(rows, stamp) {
     try {
       const pages = [];
       for (let at = 0; at < all.length; at += FACTS_PAGE) pages.push(await api.deliveryFacts(all.slice(at, at + FACTS_PAGE)));
+      if (!pages.every((p) => Array.isArray(p?.items))) throw new Error('The answer holds no list'); // Unavailable, not none.
       if (mine === turn.current) setState({ facts: Object.fromEntries(pages.flatMap((p) => p.items).map((f) => [f.deliverable_id, f])), failed: false });
     } catch { if (mine === turn.current) setState((s) => ({ ...s, failed: true })); }
   }, [ids]);
