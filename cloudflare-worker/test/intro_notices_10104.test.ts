@@ -32,7 +32,8 @@ function fixture(on = true) {
     UPDATE network_intro_staff_grants SET revoked_by = ${SUPER}, revoked_at = datetime('now') WHERE user_id = ${REVOKED};
     INSERT INTO network_directory_sources(uid,name,url) VALUES ('src-10104','Synthetic source','https://directory.example.test');
     INSERT INTO network_directory_entries(uid,kind,source_uid,source_external_id,display_name,publication_status,observed_at,linked_user_id,link_verified_by,link_verified_at) VALUES
-      ('p-10104','person','src-10104','r1','Ada Example','published','2026-11-01 00:00:00',${TARGET_OP},${SUPER},'2026-11-01 00:00:00');
+      ('p-10104','person','src-10104','r1','Ada Example','published','2026-11-01 00:00:00',${TARGET_OP},${SUPER},'2026-11-01 00:00:00'),
+      ('p-10104-b','person','src-10104','r2','Ben Example','published','2026-11-01 00:00:00',NULL,NULL,NULL);
     UPDATE network_intro_notice_switch SET enabled = ${on ? 1 : 0};
     PRAGMA foreign_keys=ON;`);
   for (const who of [SUPER, ADMIN])
@@ -122,7 +123,13 @@ test('an operator-only event tells the operator and never the requester', async 
     ok(await call(f, 'POST', '/operator/contact-attempts/ica-10104/reconcile', { delivery_state: 'delivered' }, OP));
     assert.deepEqual(told(f), [`contact_reconciled/operator/${OP}`]);
     // Naming the recipient on an organisation-only or provisional request is the operator's note as well.
-    f.db.exec(`INSERT INTO network_intro_provisional_targets (uid, created_by, display_name) VALUES ('pt-10104', ${MEMBER}, 'Synthetic named person')`);
+    f.db.exec(`INSERT INTO network_intro_provisional_targets (uid, created_by, display_name) VALUES ('pt-10104', ${MEMBER}, 'Synthetic named person'), ('pt-10104-b', ${MEMBER}, 'Synthetic second person')`);
+    const plain = ok(await call(f, 'POST', '', { idempotency_key: 'key-10104-plain', target_provisional_uid: 'pt-10104-b', purpose: 'Synthetic purpose', shareable_brief: 'Synthetic brief' }, MEMBER)).request.uid;
+    await step(f, plain, '/:uid/submit', {}, MEMBER);
+    await step(f, plain, '/operator/requests/:uid/assign');
+    clear(f);
+    await step(f, plain, '/operator/requests/:uid/recipient', { entry_uid: 'p-10104-b' });
+    assert.deepEqual(told(f), [`recipient_identified/operator/${OP}`]);
     const second = ok(await call(f, 'POST', '', { idempotency_key: 'key-10104-provisional', target_provisional_uid: 'pt-10104', purpose: 'Synthetic purpose', shareable_brief: 'Synthetic brief' }, MEMBER)).request.uid;
     clear(f);
     await step(f, second, '/:uid/submit', {}, MEMBER);
@@ -175,6 +182,12 @@ test('a failed delivery never fails the request, records nothing, and is made go
     const by = (u: string) => inbox(f).filter((r) => JSON.parse(r.payload).request_uid === u).length;
     assert.deepEqual([by(uid), by(other)], [3, 3], 'another request’s write delivers what was left behind');
     assert.ok(!told(f).some((t) => t.startsWith('assigned/')));
+    // More left behind than one call looks at: this request's own event still goes first.
+    const old = f.db.prepare("INSERT INTO network_intro_events (request_uid, actor_role, event_type, visibility) VALUES (?, 'operator', 'moved_closed', 'operator')");
+    for (let i = 0; i < 60; i++) old.run(uid);
+    clear(f);
+    await step(f, other, '/:uid/withdraw', {}, MEMBER);
+    assert.ok(told(f).includes(`withdrawn/requester/${MEMBER}`));
     // A store that cannot be read at all still lets the request through.
     f.db.exec('DROP TABLE network_intro_notice_deliveries');
     await step(f, uid, '/operator/requests/:uid/assign');
