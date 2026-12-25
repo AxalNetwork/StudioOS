@@ -5,7 +5,8 @@
  * The predicates are read from the source, so a new site is covered without an edit
  * here. Each runs with 150 values and with none, against an INTEGER, a TEXT and an
  * untyped column, with the list sent as numbers and as text: SQLite compares by
- * column affinity, and a wrong one would drop rows without an error.
+ * column affinity, and a wrong one would drop rows without an error. The last test
+ * keeps a tenant's scope, an order, a page and a count over a list of 5,000.
  *
  *   node --experimental-strip-types --no-warnings --import ./cloudflare-worker/test/_ts-loader.mjs --test cloudflare-worker/test/bound_params_equivalence_10431.test.ts
  */
@@ -84,7 +85,9 @@ for (const { file, expr, not } of distinct) {
       // The list holds what the expression itself makes of the first rows, so it matches them.
       const keys = (db.prepare(`SELECT ${lhs} AS k FROM t ORDER BY id LIMIT ${MANY}`).all() as { k: string | number }[]).map((r) => r.k);
       const digits = Array.from({ length: MANY }, (_, i) => i + 1);
-      const lists: (string | number)[][] = [keys, digits, digits.map(String), []];
+      // Each value twice and out of order: a repeated id must not repeat, drop or reorder a row.
+      const twice = [...keys].reverse().flatMap((k) => [k, k]);
+      const lists: (string | number)[][] = [keys, twice, digits, digits.map(String), []];
       for (const list of lists) {
         const plain = db.prepare(`SELECT id FROM t WHERE ${lhs} ${not ? 'NOT ' : ''}IN (${list.map(() => '?').join(', ')}) ORDER BY id`).all(...list);
         const bound = db.prepare(`SELECT id FROM t WHERE ${lhs} ${not ? 'NOT ' : ''}${LIST} ORDER BY id`).all(jsonList(list));
@@ -96,3 +99,38 @@ for (const { file, expr, not } of distinct) {
     }
   });
 }
+
+test('scope, order, pages, counts and changes over 5,000 repeated ids are those of the plain list', () => {
+  const db = new DatabaseSync(':memory:');
+  db.exec('CREATE TABLE t (id INTEGER PRIMARY KEY, owner INTEGER, score INTEGER, seen INTEGER DEFAULT 0)');
+  const add = db.prepare('INSERT INTO t (id, owner, score) VALUES (?, ?, ?)');
+  db.exec('BEGIN');
+  for (let i = 1; i <= 12_000; i++) add.run(i, i % 3, (i * 7919) % 101);
+  db.exec('COMMIT');
+  // Out of order, each 100th id twice, and ids no row has.
+  const ids = Array.from({ length: 5_000 }, (_, i) => ((i * 4_801) % 10_000) + 5_000);
+  for (let i = 0; i < 50; i++) ids.push(ids[i * 100]);
+  const plainList = `IN (${ids.map(() => '?').join(', ')})`;
+  const both = (sql: string, ...rest: number[]) => {
+    const bound = db.prepare(sql.replace('LIST', LIST)).all(1, jsonList(ids), ...rest) as any[];
+    assert.deepEqual(bound, db.prepare(sql.replace('LIST', plainList)).all(1, ...ids, ...rest), sql);
+    return bound;
+  };
+  const whole = both('SELECT id, owner, score FROM t WHERE owner = ? AND id LIST ORDER BY score DESC, id');
+  assert.ok(whole.length > 500 && whole.every((r) => r.owner === 1), 'one owner’s rows only');
+  assert.equal(new Set(whole.map((r) => r.id)).size, whole.length, 'no row twice');
+  const pages: any[] = [];
+  for (let at = 0; ; at += 97) {
+    const page = both('SELECT id, owner, score FROM t WHERE owner = ? AND id LIST ORDER BY score DESC, id LIMIT 97 OFFSET ?', at);
+    if (!page.length) break;
+    pages.push(...page);
+  }
+  assert.deepEqual(pages, whole, 'the pages add up to the whole, in order');
+  assert.equal(both('SELECT COUNT(*) AS n FROM t WHERE owner = ? AND id LIST')[0].n, whole.length);
+  both('SELECT score, COUNT(*) AS n FROM t WHERE owner = ? AND id LIST GROUP BY score ORDER BY score');
+  both('SELECT id FROM t WHERE owner = ? AND id NOT LIST ORDER BY id');
+  const changed = db.prepare(`UPDATE t SET seen = seen + 1 WHERE owner = ? AND id ${LIST}`).run(1, jsonList(ids));
+  assert.equal(Number(changed.changes), whole.length);
+  assert.deepEqual(db.prepare('SELECT MAX(seen) AS most, SUM(owner <> 1 AND seen) AS others FROM t').get(), Object.assign(Object.create(null), { most: 1, others: 0 }), 'a repeated id changes its row once, and no other owner’s');
+  db.close();
+});
