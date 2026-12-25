@@ -65,6 +65,7 @@ const UID_CACHE_MAX = 2000;
  */
 export async function assertConnectionRunning(env: Env, uid: string): Promise<void> {
   const binding = bindingKey(env);
+  if (!binding) return; // no database bound: no connection and no switch is stored
   let known = providerByUid.get(binding);
   if (!known) { known = new Map(); providerByUid.set(binding, known); }
   let provider = known.get(uid);

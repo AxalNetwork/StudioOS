@@ -433,7 +433,7 @@ test('9. disconnect revokes at the provider, then the row is deleted', async () 
   // The integrations router runs it before its DELETE, for a provider without its own disconnect.
   const src = readFileSync('cloudflare-worker/src/routes/integrations.ts', 'utf8');
   const handler = src.slice(src.indexOf("integrations.delete('/:uid'"), src.indexOf('// ───', src.indexOf("integrations.delete('/:uid'")));
-  assert.match(handler, /if \(impl\?\.disconnect\) \{[\s\S]*\} else \{[\s\S]*await mcpDisconnect\(c\.env, row\)/);
+  assert.match(handler, /if \(impl\?\.disconnect\) \{[\s\S]*\} else \{[\s\S]*await mcpDisconnect\(c\.env, leaving\)/);
   assert.ok(handler.indexOf('mcpDisconnect(') < handler.indexOf('DELETE FROM integrations WHERE id'), 'revoked before the delete');
 });
 

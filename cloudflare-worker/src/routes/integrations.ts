@@ -867,18 +867,23 @@ integrations.delete('/:uid', async (c) => {
   const row = await loadRow(c.env, uid, user.id);
   if (!row) return c.json({ error: 'not_found' }, 404);
 
+  // D11104: a member can always leave. While HQ has the provider off, its disconnect runs with no credentials: it
+  // clears what Axal holds and sends nothing, and the answer says the provider was not told.
+  const paused = await providerPaused(c.env, row.provider_key);
+  const name = getDescriptor(row.provider_key)?.display_name ?? row.provider_key;
+  const done = () => c.json(paused
+    ? { ok: true, provider_told: false, message: `Disconnected from Axal. Axal has paused ${name}, so ${name} was not told: remove Axal in your ${name} settings too.` }
+    : { ok: true });
+
   if (row.provider_key === 'google_workspace') {
     try { await revokeAndDisconnectGoogle(c.env, user.id); }
     catch { return c.json({ error: 'google_revocation_failed' }, 503); }
-    return c.json({ ok: true });
+    return done();
   }
   if (row.provider_key === 'facebook' && (await selectJwt(c))?.payload.impersonated_by) {
     return c.json({ error: 'support_session_refused' }, 403);
   }
 
-  // D11104: a member can always leave. While HQ has the provider off, its disconnect runs with no credentials: it
-  // clears what Axal holds and sends nothing, and the answer says the provider was not told.
-  const paused = await providerPaused(c.env, row.provider_key);
   const leaving: IntegrationRow = paused ? { ...row, credentials_enc: null } : row;
   const impl = getProviderImpl(row.provider_key);
   if (impl?.disconnect) {
@@ -903,10 +908,7 @@ integrations.delete('/:uid', async (c) => {
     direction: 'internal', event_type: 'disconnect', status: 'ok',
     response_summary: paused ? 'Connection removed. The provider was not told, because Axal has it paused.' : 'Connection removed.',
   });
-  const name = getDescriptor(row.provider_key)?.display_name ?? row.provider_key;
-  return c.json(paused
-    ? { ok: true, provider_told: false, message: `Disconnected from Axal. Axal has paused ${name}, so ${name} was not told: remove Axal in your ${name} settings too.` }
-    : { ok: true });
+  return done();
 });
 
 // ───────────────────────────────────────────────────────────────────── sync
