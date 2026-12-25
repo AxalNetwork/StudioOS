@@ -36,12 +36,18 @@ function tabCount(read, value) {
   return value === null ? { kind: 'dash', tip: 'The count was not on the read' } : { kind: 'num', value };
 }
 
-function Tabs({ cases, filings }) {
+function Tabs({ cases, filings, bar }) {
   // A page that already holds one of the two reads passes it; the other is read here, on its own.
   const casesRead = useRead('formation-tab-cases', 0, () => (cases ? {} : adminFormationCasesApi.list({ limit: 1 })));
   const filingsRead = useRead('formation-tab-filings', 0, () => (filings ? {} : adminFormationCasesApi.filings()));
   const c = cases || casesRead;
   const f = filings || filingsRead;
+  // Five tabs are wider than a phone: bring the open one into the bar, again when a count changes the widths, and
+  // without moving the page. `bar` is empty where AdminPageHeader draws the tabs.
+  useEffect(() => {
+    const open = bar.current?.querySelector?.('[aria-current="page"]');
+    if (open) bar.current.scrollLeft = open.offsetLeft - bar.current.offsetLeft;
+  }, [bar, c, f]);
   const lists = OPEN_FILINGS.map((s) => dataOf(f)?.by_state?.[s]);
   const open = lists.every(Array.isArray) ? lists.reduce((n, l) => n + l.length, 0) : null;
   return (
@@ -70,13 +76,8 @@ export function FormationRefused({ branch = false }) {
 export const useBranchRefusal = () => Boolean(branchOfUser(useAuth()?.user));
 
 export default function FormationShell({ actions = null, cases = null, filings = null, heading = true, record = false, children }) {
-  const tabs = <Tabs cases={cases} filings={filings} />;
   const bar = useRef(null);
-  // Five tabs are wider than a phone: bring the open one into the bar, without moving the page.
-  useEffect(() => {
-    const open = bar.current?.querySelector?.('[aria-current="page"]');
-    if (open) bar.current.scrollLeft = open.offsetLeft - bar.current.offsetLeft;
-  }, []);
+  const tabs = <Tabs cases={cases} filings={filings} bar={bar} />;
   return (
     <div className={PAGE} data-testid="formation-shell">
       {heading

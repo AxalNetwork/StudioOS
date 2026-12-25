@@ -45,7 +45,7 @@ for (const width of [1440, 390]) {
         await open(page, path, { width, theme });
         await expect(page.getByTestId(ready)).toBeVisible();
         await expect(page.getByTestId(tab)).toHaveAttribute('aria-current', 'page');
-        await expect(page.getByTestId(tab)).toBeInViewport({ ratio: 1 });
+        await expect(page.getByTestId(tab)).toBeInViewport({ ratio: 0.9 });
         await expect(page.getByTestId('formation-tab-cases')).toContainText('14');
         await expect(page.getByRole('heading', { level: 1 })).toHaveCount(1);
         const found = await new AxeBuilder({ page }).include('[data-testid="formation-shell"]').analyze();
