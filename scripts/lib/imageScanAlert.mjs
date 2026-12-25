@@ -9,6 +9,8 @@ const AUTHORS = new Set(['github-actions[bot]', 'guillaumelauzier']);
 const SEVERITIES = ['CRITICAL', 'HIGH', 'MEDIUM', 'LOW', 'UNKNOWN'];
 const BLOCKING = new Set(['CRITICAL', 'HIGH']);
 const MAX_ROWS = 200;
+// GitHub refuses an issue over 65,536 characters. This leaves room for the text around the table.
+const MAX_TABLE = 60_000;
 export const LABELS = ['ci', 'deps', 'slot:S01', 'state:ready', 'priority:high'];
 
 /**
@@ -66,6 +68,17 @@ export function readReport(image, raw) {
 }
 
 const rowOf = f => `| \`${f.pkg}\` | \`${f.installed}\` | ${f.fixed ? `\`${f.fixed}\`` : 'none yet'} | \`${f.id}\` |`;
+/** The rows the issue lists: the first ones, up to the row limit and the size limit. */
+function shownRows(findings) {
+  const rows = [];
+  let size = 0;
+  for (const row of findings.slice(0, MAX_ROWS).map(rowOf)) {
+    size += row.length + 1;
+    if (size > MAX_TABLE) break;
+    rows.push(row);
+  }
+  return rows;
+}
 export const markerOf = image => `<!-- studioos-image-scan:v1 ${image} -->`;
 
 /** The image's own open issue: a trusted author's, opening with the image's marker. The oldest one wins. */
@@ -77,12 +90,12 @@ export function issueFor(image, issues) {
 
 function bodyOf(image, findings, runUrl) {
   const { title, policy, source, gate } = IMAGES[image];
-  const shown = findings.slice(0, MAX_ROWS);
+  const shown = shownRows(findings);
   return [
     markerOf(image),
     `The weekly scan of the ${title.toLowerCase()} built from \`main\` found ${findings.length} blocking finding${findings.length === 1 ? '' : 's'}. ` +
       `This image is blocked by ${policy}, the same rule as \`${gate}\`.`,
-    ['| Package | Installed | Fixed in | Advisory |', '| --- | --- | --- | --- |', ...shown.map(rowOf)].join('\n'),
+    ['| Package | Installed | Fixed in | Advisory |', '| --- | --- | --- | --- |', ...shown].join('\n'),
     ...(findings.length > shown.length ? [`${findings.length - shown.length} more are in the run's report.`] : []),
     `**Next:** raise the package or the base image in \`${source}\`. The scan closes this issue when the image is clean.`,
     `[Latest scan](${runUrl}). Each scan rewrites this text, so keep notes in comments.`,
@@ -99,7 +112,7 @@ export function decide(image, scan, issue, runUrl) {
   if (!scan.findings.length) return issue ? { action: 'close', number: issue.number, comment: `The [latest scan](${runUrl}) found nothing that blocks this image.` } : { action: 'none' };
   const body = bodyOf(image, scan.findings, runUrl);
   if (!issue) return { action: 'open', title: `[image scan] ${title} has blocking vulnerabilities`, body, labels: LABELS };
-  const added = scan.findings.slice(0, MAX_ROWS).map(rowOf).filter(row => !issue.body.includes(row));
+  const added = shownRows(scan.findings).filter(row => !issue.body.includes(row));
   return {
     action: 'update', number: issue.number, body, added: added.length,
     comment: added.length ? `The [latest scan](${runUrl}) lists ${added.length} finding${added.length === 1 ? '' : 's'} this issue did not have.` : null,

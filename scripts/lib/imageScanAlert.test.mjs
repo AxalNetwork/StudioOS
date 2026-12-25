@@ -123,6 +123,16 @@ test('package text cannot leave its table cell, and a long list is cut with a co
   assert.equal(decide(COMPUTE, scan(COMPUTE, many), { number: 1, body: act.body }, URL_).comment, null);
 });
 
+test('rows with every field at its longest still fit in one GitHub issue, and the count says how many are left out', () => {
+  const long = 'v'.repeat(300);
+  const many = Array.from({ length: 200 }, (_, i) => vuln(`CVE-${1000 + i}-${long}`, { PkgName: long, InstalledVersion: long, FixedVersion: long }));
+  const act = decide(COMPUTE, scan(COMPUTE, many), null, URL_);
+  assert.ok(act.body.length < 65_536, `${act.body.length} characters`);
+  const listed = act.body.split('\n').filter(l => l.startsWith('| `')).length;
+  assert.ok(listed > 100); assert.ok(act.body.includes(`${200 - listed} more are in the run's report.`));
+  assert.equal(decide(COMPUTE, scan(COMPUTE, many), { number: 1, body: act.body }, URL_).comment, null, 'a row left out is not announced as new');
+});
+
 test('the issue list is read to its end, and a list that cannot be read opens nothing', async () => {
   const filler = Array.from({ length: 100 }, (_, i) => ({ number: i + 1, state: 'open', user: { login: 'someone' }, body: '' }));
   const own = { number: 500, state: 'open', user: { login: 'github-actions[bot]' }, body: markerOf(BOT) };
