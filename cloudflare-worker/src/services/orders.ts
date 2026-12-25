@@ -160,7 +160,8 @@ export async function ensureOrdersSchema(env: Env): Promise<void> {
       label        TEXT,
       quantity     INTEGER NOT NULL DEFAULT 1,
       activated_at TEXT NOT NULL DEFAULT (datetime('now')),
-      expires_at   TEXT
+      expires_at   TEXT,
+      revoked_at   TEXT
     )`,
     `CREATE INDEX IF NOT EXISTS idx_user_products_user ON user_products(user_id)`,
     `CREATE INDEX IF NOT EXISTS idx_user_products_order ON user_products(order_ref)`,
@@ -599,6 +600,8 @@ export async function fulfilOrder(env: Env, orderRef: string): Promise<Order | n
   // that was since removed.
   // D755 §6: a token pack is a balance, not a licence, so its line grants no
   // row; the payment webhook alone credits it.
+  // D10440: a payment event that arrives after the order's full refund or lost
+  // dispute records the payment, and its grant is written already removed.
   const { isTokenPackPrice } = await import('./aiCredits');
   if (row.status !== 'paid') {
     const grants: D1PreparedStatement[] = [];
@@ -608,8 +611,9 @@ export async function fulfilOrder(env: Env, orderRef: string): Promise<Order | n
       grants.push(
         env.DB.prepare(
           `INSERT OR IGNORE INTO user_products
-             (id, user_id, order_ref, product_id, price_id, kind, label, quantity)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+             (id, user_id, order_ref, product_id, price_id, kind, label, quantity, revoked_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, 
+             CASE WHEN EXISTS (SELECT 1 FROM order_reversals r WHERE r.order_ref = ? AND r.state IN ('full', 'lost')) THEN datetime('now') END)`,
         ).bind(
           upId,
           row.user_id,
@@ -619,6 +623,7 @@ export async function fulfilOrder(env: Env, orderRef: string): Promise<Order | n
           line.kind,
           line.name,
           line.quantity,
+          orderRef,
         ),
       );
     }
@@ -884,4 +889,75 @@ export async function renderOrderInvoicePdf(env: Env, orderRef: string): Promise
     author: AXAL_ENTITIES.management.name,
   });
   return bytes;
+}
+
+// ---------------------------------------------------------------------------
+// Refunds and disputes (D10440).
+// ---------------------------------------------------------------------------
+// D10440 (#10440): what a refund or a dispute does to a one-time cart order's licences.
+//
+// The owner's rule: a full refund or a lost dispute removes the licence for good. An open dispute leaves it until it
+// is decided. A partial refund keeps it, and only the amount is recorded.
+//
+// ORDER DOES NOT MATTER. Each refunded charge and each dispute is one row that only moves forward (`partial` to `full`,
+// `open` to `won` or `lost`), so a repeat or a late event cannot undo a later one. The transaction that writes a grant
+// (`fulfilOrder`) and the one that writes a reversal both look for a full refund or a lost dispute, so whichever comes
+// second marks the grant removed.
+//
+// Called only from the verified Stripe webhook (`routes/billing.ts`). Token packs are a balance, not a licence, and stay
+// with `aiCreditReversals.ts`.
+
+const refOf = (v: unknown, prefixes: readonly string[]) =>
+  typeof v === 'string' && /^[a-z]{2}_[A-Za-z0-9]+$/.test(v) && prefixes.includes(v.slice(0, 2)) ? v : null;
+const cents = (v: unknown) => (typeof v === 'number' && Number.isSafeInteger(v) && v >= 0 ? v : null);
+
+/** The cart order a charge or dispute paid for, or null when it is another payment's. */
+async function orderFor(env: Env, paymentIntent: unknown): Promise<string | null> {
+  const pi = typeof paymentIntent === 'string' ? paymentIntent : (paymentIntent as { id?: unknown } | null)?.id;
+  if (typeof pi !== 'string' || !pi) return null;
+  const row = await getOrderRowByPi(env, pi);
+  if (!row) return null;
+  // The local webhook may accept an unsigned event. It cannot remove a licence.
+  if (!env.STRIPE_WEBHOOK_SECRET) throw new Error('order reversal webhook is not configured');
+  return row.order_ref;
+}
+
+async function record(env: Env, orderRef: string, kind: 'refund' | 'dispute', sourceRef: string, state: string, amount: number): Promise<void> {
+  await env.DB.batch([
+    env.DB.prepare(
+      `INSERT INTO order_reversals (order_ref, source_ref, kind, state, amount_cents) VALUES (?, ?, ?, ?, ?)
+       ON CONFLICT (order_ref, source_ref) DO UPDATE SET
+         state = CASE WHEN excluded.state IN ('full', 'lost') OR (excluded.state = 'won' AND order_reversals.state = 'open')
+                      THEN excluded.state ELSE order_reversals.state END,
+         amount_cents = MAX(order_reversals.amount_cents, excluded.amount_cents), updated_at = datetime('now')`,
+    ).bind(orderRef, sourceRef, kind, state, amount),
+    env.DB.prepare(`UPDATE user_products SET revoked_at = datetime('now') WHERE order_ref = ? AND revoked_at IS NULL
+        AND EXISTS (SELECT 1 FROM order_reversals r WHERE r.order_ref = user_products.order_ref AND r.state IN ('full', 'lost'))`)
+      .bind(orderRef),
+  ]);
+}
+
+/** `charge.refunded`. `amount_refunded` is the running total, so a second partial refund moves the same row. True when a cart order paid it. */
+export async function recordOrderRefund(env: Env, charge: any): Promise<boolean> {
+  const orderRef = await orderFor(env, charge?.payment_intent);
+  if (!orderRef) return false;
+  const id = refOf(charge?.id, ['ch', 'py']);
+  const total = cents(charge?.amount);
+  const refunded = cents(charge?.amount_refunded);
+  if (!id || !total || refunded === null) throw new Error('order refund unreadable');
+  if (refunded > 0) await record(env, orderRef, 'refund', id, refunded >= total ? 'full' : 'partial', refunded);
+  return true;
+}
+
+/** `charge.dispute.created` and `charge.dispute.closed`. A warning that closed is a dispute won. True when a cart order paid it. */
+export async function recordOrderDispute(env: Env, dispute: any): Promise<boolean> {
+  const orderRef = await orderFor(env, dispute?.payment_intent);
+  if (!orderRef) return false;
+  const id = refOf(dispute?.id, ['dp', 'du']);
+  const amount = cents(dispute?.amount);
+  const status = dispute?.status;
+  if (!id || amount === null || typeof status !== 'string') throw new Error('order dispute unreadable');
+  const state = status === 'lost' ? 'lost' : status === 'won' || status === 'warning_closed' ? 'won' : 'open';
+  await record(env, orderRef, 'dispute', id, state, amount);
+  return true;
 }
