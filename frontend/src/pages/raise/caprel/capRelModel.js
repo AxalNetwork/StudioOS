@@ -16,7 +16,7 @@
  * Activity each draw their own read, whose rules are `capRelTabsModel.js`.
  */
 
-import { currencyCode, formatMinorOrCount, majorToMinor, parseMinor } from '../../../lib/money.js';
+import { currencyCode, formatMinorOrCount, majorToMinor, parseMinor, toMajorString } from '../../../lib/money.js';
 import { ventureRef, ventureSearch } from '../../cycles/ventureQuery.js';
 
 export const SLUG = 'capital-relationships';
@@ -113,13 +113,10 @@ export const asksStatus = (from, to) => to === 'committed' && from !== 'committe
 
 /**
  * The body the one writer takes for a move (`PATCH /cycles/raise/prospects/:id`).
- * Onto Committed it carries the status the founder chose, or null: "Status
- * not recorded", which is stored as such and never counted.
+ * Onto Committed with nothing said of the commitment, it is "Status not
+ * recorded", which is stored as such and never counted.
  */
-export function moveBody(to, status) {
-  if (to === 'committed') return { stage: 'committed', commit_status: STATUS_OPTIONS.some((o) => o.value === status) ? status : null };
-  return { stage: to };
-}
+export const moveBody = (to) => (to === 'committed' ? { stage: 'committed', commit_status: null } : { stage: to });
 
 /** What a move dialog says it changes. */
 export function moveSentence(names, from, to) {
@@ -135,6 +132,64 @@ export const amountText = (amount, currency = 'USD') => (num(amount) == null ? n
 export const centsText = (cents, currency = 'USD') => (num(cents) == null ? null : MONEY(num(cents), currency));
 
 const day = (v) => (v ? String(v).slice(0, 10) : null);
+
+/**
+ * D6076 (#6076): what a committed investor committed, by the Worker's rule (`services/prospectCommitment.ts`). Once a
+ * commitment is saved it is the figure, and null when it was saved blank. Until then the figure is the indicative
+ * check, and `basis` says so.
+ */
+export function commitmentOf(p) {
+  if (Number(p?.commitment_revision) > 0) {
+    return { basis: 'commitment', text: centsText(p.commitment_minor, p.commitment_currency || 'USD') };
+  }
+  return { basis: 'check', text: amountText(p?.amount, p?.currency || 'USD') };
+}
+
+/** The same in the card's words. A check is never shown as a commitment. */
+export function commitmentText(p) {
+  const c = commitmentOf(p);
+  if (!c.text) return 'Amount not recorded';
+  return c.basis === 'commitment' ? c.text : `${c.text} check · commitment not recorded`;
+}
+
+/** CRL6's choices. "Received outside Axal" is stored and shown as Wired: Received is a bank credit Mercury matched. */
+export const COMMITMENT_CHOICES = [
+  { value: 'soft', label: 'Soft', hint: 'An amount you typed. It is not counted as committed.' },
+  { value: 'signed', label: 'Signed outside Axal', hint: 'Attach the signed document. It counts as Signed.' },
+  { value: 'wired', label: 'Received outside Axal', hint: 'Give the date the money arrived. It counts as Wired.' },
+  { value: '', label: NO_STATUS, hint: 'Not counted until you set how sure it is.' },
+];
+
+/** The form for one card. An empty currency follows the round's. */
+export const commitmentForm = (p) => ({
+  amount: Number(p?.commitment_revision) > 0 && p.commitment_minor != null ? toMajorString(p.commitment_minor, p.commitment_currency) ?? '' : '',
+  currency: Number(p?.commitment_revision) > 0 && p.commitment_minor != null ? p.commitment_currency : '',
+  status: STATUS_OPTIONS.some((o) => o.value === p?.commit_status) ? p.commit_status : '',
+  file: p?.commitment_file_id == null ? '' : String(p.commitment_file_id),
+  received_on: day(p?.commitment_received_on) || '',
+});
+
+const AMOUNT_WHY = {
+  negative: 'An amount cannot be negative.', range: 'That amount is too large to record.', format: 'Type the amount as a number, such as 250000.',
+};
+
+/** The body a commitment save sends, or the one thing left to fix. A blank amount is null, never 0. */
+export function commitmentBody(f, token) {
+  const text = String(f.amount ?? '').trim();
+  const read = text === '' ? null : parseMinor(text, f.currency);
+  if (read && !read.ok) return { error: read.reason === 'decimals' ? `${f.currency} does not have that many decimals.` : AMOUNT_WHY[read.reason] || AMOUNT_WHY.format };
+  if (read && read.minor === 0) return { error: 'Type an amount above zero, or leave it blank.' };
+  const backed = f.status === 'signed' || f.status === 'wired';
+  if (f.status === 'signed' && !f.file) return { error: 'Attach the signed document from your data room.' };
+  if (f.status === 'wired' && !f.received_on) return { error: 'Give the date the money arrived.' };
+  return {
+    error: '',
+    body: {
+      commit_status: f.status || null, commitment_minor: read ? read.minor : null, commitment_currency: read ? f.currency : null,
+      signed_file_id: backed && f.file ? Number(f.file) : null, received_on: f.status === 'wired' ? f.received_on : null, expected_commitment: token,
+    },
+  };
+}
 
 /**
  * Overview (CRL1) from the prospects: the pipeline by stage, who is in
