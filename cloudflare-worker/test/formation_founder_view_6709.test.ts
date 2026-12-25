@@ -155,6 +155,7 @@ test('the registered company stays the one on the case’s order after the proje
   const f = fixture('registered');
   try {
     f.db.exec(`INSERT INTO company_profiles (id, uid, company_name, legal_name) VALUES (11, 'company-other', 'Other', 'Unrelated Holdings Ltd');
+      INSERT INTO projects (id, uid, name, founder_id, company_id) VALUES (12, 'project-second', 'Second project', 10, 10); -- a company keeps one (#5454)
       INSERT INTO incorporations (id, user_id, project_id, jurisdiction_id, company_name, amount_cents, currency, status, company_id) VALUES (5, 10, 10, 'uk_ltd', 'Working name', 40000, 'usd', 'filed', 10);
       INSERT INTO formation_case_orders (case_id, incorporation_id) VALUES (1, 5);`);
     f.filing(1, { state: 'accepted', decided_on: '2026-12-10', registration_number: 'SYN-1', certificate_document_id: 70 });
