@@ -286,6 +286,9 @@ const CONSOLE_PAGES = 'frontend/src/pages/admin/ConsolePages.jsx';
 // D995 retired PartnerProfilesConsole: Partner profiles draws its own record,
 // and D1005 retired PersonasConsole: Persona segments draws its own Move dialog.
 const COMPOSED = new Map([
+  // D6701 (#6701): the formation pages draw their tabs (Cases, Filings) from the shell beside them.
+  ['frontend/src/pages/admin/formation/FormationQueue.jsx', ['frontend/src/pages/admin/formation/FormationShell.jsx']],
+  ['frontend/src/pages/admin/formation/FormationFilings.jsx', ['frontend/src/pages/admin/formation/FormationShell.jsx']],
   // D5459-p1: the editor's queue and create form hold its record doors.
   ['frontend/src/pages/admin/deals/DealPreparationsPage.jsx', [
     'frontend/src/pages/admin/deals/PreparationQueue.jsx',

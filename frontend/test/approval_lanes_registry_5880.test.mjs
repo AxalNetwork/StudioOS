@@ -57,8 +57,7 @@ const LABEL_PAIRS = {
 /** Lanes with no page to open, each drawn as plain words by its door. */
 const NO_DOOR = {
   // D5885 gave Best-Fit its board (/admin/approvals/best-fit).
-  // D6698: HQ has no formation case page yet; the lane is where cases are read and assigned.
-  formation_cases: 'Read and assign here',
+  // D6701 gave formation cases their queue (/admin/formation), so no lane is without a door.
 };
 
 /** The page's view of every lane: key, label, group and scope. */

@@ -1,5 +1,6 @@
 {
   "col @ routes/contacts.ts": 3,
+  "commitmentColumns() @ routes/contacts.ts": 1,
   "decl @ routes/contacts.ts": 3,
   "keyset @ routes/contacts.ts": 1,
   "where @ routes/contacts.ts": 2
