@@ -11,9 +11,9 @@ import { MemoryRouter } from 'react-router-dom';
 
 import {
   TABS, tabOf, pageState, workOf, summary, countWords, pairGroups, hunkWords, mergeWords, checksWords, queueWords, baseWords,
-  claimOfPr, repoUrl, scanTime, ageWords,
+  claimOfPr, repoUrl, scanTime, ageWords, reviewWords, leaseWords, spanWords,
 } from '../src/pages/hq/workgraph/workgraphModel.js';
-import { WorkGraphView } from '../src/pages/hq/workgraph/WorkGraphPage.jsx';
+import { Reasons, WorkGraphView } from '../src/pages/hq/workgraph/WorkGraphPage.jsx';
 import { CONSOLE_GROUPS } from '../src/pages/hq/platformOverviewModel.js';
 
 const src = (p) => readFileSync(new URL(`../src/${p}`, import.meta.url), 'utf8');
@@ -138,8 +138,40 @@ test('WG-03 PR evidence: four separate readings with their reasons, review delay
   assert.match(t, /GitHub has not computed mergeability/);
   assert.match(t, /no CI run on this head/);
   assert.match(t, /compare unreadable/);
-  assert.match(t, /review delay is not measured yet/);
+  assert.match(t, /Review delay reads Not recorded on every row: this scan did not measure review delay\./, 'a scan from before part 9');
   assert.match(t, /claim #1/);
+});
+
+test('part 9: the review delay cell says what the scan measured, and an unmeasured delay is never a number', () => {
+  const since = '2026-11-16T09:21:00.000Z';
+  assert.deepEqual([0, 42, 60, 310, 1440, 4440].map(spanWords), ['0 min', '42 min', '1 h', '5 h 10 min', '1 d', '3 d 2 h']);
+  assert.deepEqual([null, undefined, -1, NaN].map(spanWords), [null, null, null, null]);
+  assert.deepEqual(reviewWords({ status: 'reviewed', since, delayMinutes: 42 }), { tone: 'neutral', text: 'First review after 42 min', why: 'asked for 16 Nov 09:21 UTC' });
+  assert.deepEqual(reviewWords({ status: 'waiting', since, delayMinutes: null, waitingMinutes: 310 }), { tone: 'neutral', text: 'Waiting 5 h 10 min', why: 'no review yet; asked for 16 Nov 09:21 UTC' });
+  assert.deepEqual(reviewWords({ status: 'not waiting', reason: 'draft: review not asked for yet' }), { tone: 'neutral', text: 'Not waiting', why: 'draft: review not asked for yet' });
+  assert.deepEqual(reviewWords({ status: 'not measured', reason: 'PR timeline unreadable', delayMinutes: null }), { tone: 'unknown', text: 'Not measured', why: 'PR timeline unreadable' });
+  assert.equal(reviewWords({ status: 'reviewed', delayMinutes: null }).text, 'Not measured', 'a reviewed row with no number is not 0');
+  assert.equal(reviewWords(undefined), null);
+  const prs = SNAP.prs.map((p, n) => ({ ...p, evidence: { ...p.evidence, review: n ? { status: 'not measured', reason: 'PR timeline unreadable' } : { status: 'waiting', since, waitingMinutes: 310 } } }));
+  const t = text(render('evidence', pageState({ ...READ, snapshot: { ...SNAP, prs } })));
+  assert.match(t, /Waiting 5 h 10 min/);
+  assert.match(t, /Not measured PR timeline unreadable/);
+  assert.doesNotMatch(t, /Review delay reads Not recorded/);
+});
+
+test('part 9: each lease state keeps its own word; not configured stays Not recorded with the scan\'s reason', () => {
+  const l = (status, extra = {}) => leaseWords({ status, reason: 'why', ...extra });
+  const live = { fence: 7, expiresAt: '2026-11-16T18:00:00.000Z' };
+  assert.deepEqual(['held', 'fenced', 'expired', 'none', 'unreadable'].map((s) => l(s).text), ['Held', 'Fenced', 'Expired', 'None held', 'Unreadable']);
+  assert.equal(l('held', live).why, 'why · fence 7 · expires 16 Nov 18:00 UTC');
+  assert.equal(l('expired', live).why, 'why · fence 7 · expired 16 Nov 18:00 UTC');
+  assert.deepEqual([l('not configured'), l('not read'), leaseWords(undefined)], [null, null, null]);
+  const opened = (lease) => text(renderToStaticMarkup(React.createElement(Reasons, { i: intent(1, 'wait', { lease }), gh: null })));
+  assert.match(opened({ status: 'fenced', reason: 'S07 holds the live lease' }), /Lease Fenced S07 holds the live lease Owner override/);
+  assert.match(opened({ status: 'not configured', reason: 'Merge Control was not asked' }), /Lease Not recorded Merge Control was not asked Owner override/);
+  const withLease = (lease) => pageState({ ...READ, snapshot: { ...SNAP, workInFlight: { ...SNAP.workInFlight, intents: [intent(1, 'wait', { lease })] } } });
+  assert.match(text(render('in-flight', withLease({ status: 'held', reason: 'why' }))), /Owner override and estimated lifespan read Not recorded on every row/);
+  assert.match(text(render('in-flight', withLease({ status: 'not configured', reason: 'why' }))), /Lease, owner override and estimated lifespan read Not recorded on every row/);
 });
 
 test('WG-04 and WG-05: empty, loading, none, unreadable, work not read, stale, partial and refused are each said', () => {

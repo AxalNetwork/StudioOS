@@ -256,6 +256,9 @@ const D1_TABLES: ReadonlyArray<readonly [string, Keyed, HardDelete]> = [
   ['google_workspace_files', 'p', 'left'],
   ['google_workspace_proposals', 'p', 'left'],
   ['grow_campaigns', 'p', 'cascade'],
+  ['grow_opportunities', 'p', 'cascade'],
+  ['grow_opportunity_invoices', 'p', 'cascade'],
+  ['grow_opportunity_keys', 'p', 'cascade'],
   ['grow_proposal_receipts', 'p', 'cascade'],
   ['grow_prospect_pages', 'p', 'cascade'],
   ['growth_channels', 'p', 'cascade'],
@@ -383,6 +386,7 @@ const D1_TABLES: ReadonlyArray<readonly [string, Keyed, HardDelete]> = [
   ['research_project_subjects', 'r', 'research'],
   ['research_room_refs', 'p', 'refuses'],
   ['research_studies', 'r', 'research'], // its venture_project_id is ON DELETE SET NULL: a study linked to a deleted venture stays, unlinked
+  ['research_market_estimates', 'r', 'research'],
   ['research_study_alternative_links', 'r', 'research'],
   ['research_study_alternatives', 'r', 'research'],
   ['research_study_decisions', 'r', 'research'],
