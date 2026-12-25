@@ -128,6 +128,21 @@ try {
   assert.notEqual(bomb.exit, 0);
   console.log('PASS traversal, malformed bundle, symlink tree and compressed disk bomb refuse without artifacts');
 
+  // Trees a job itself builds: every one is refused, and none hangs the reader.
+  const f = "const f=require('node:fs');";
+  for (const [label, code, expected] of [
+    ['planted-link', `${f}f.symlinkSync('/etc/passwd','src/planted')`, 'unsafe_tree'],
+    ['swapped-directory', `${f}f.rmSync('src',{recursive:true});f.symlinkSync('/etc','src')`, 'unsafe_tree'],
+    ['fifo', "require('node:child_process').execFileSync('mkfifo',['src/pipe'])", 'unsafe_tree'],
+    ['nested-git', `${f}f.mkdirSync('src/.git')`, 'unsafe_tree'],
+    ['deleted-outside-scope', `${f}f.rmSync('outside.txt')`, 'scope_violation'],
+    ['output-flood', "for(;;)console.log('x'.repeat(9999))", 'output_limit'],
+  ]) {
+    const refused = await runCase(label, fixture, [['node', '-e', code]]);
+    assert.equal(refused.code, expected, label); assert.notEqual(refused.exit, 0); assert.equal(refused.changed, undefined);
+  }
+  console.log('PASS links, a FIFO, a nested .git, a deletion outside the scope and an output flood made by the job are refused');
+
   const timedOut = await runCase('timeout', fixture, [['node', '-e', 'while(true){}']], { max_duration_s: 2 });
   assert.equal(timedOut.code, 'timeout'); assert.notEqual(timedOut.exit, 0);
   assert.equal((await runCase('cancelled', fixture, [['node', '-e', 'while(true){}']], {}, true)).cancelled, true);
