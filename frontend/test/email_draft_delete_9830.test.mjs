@@ -87,7 +87,7 @@ function familyOf(store, uid) {
   if (!one) return Promise.reject(Object.assign(new Error('Draft not found.'), { status: 404, code: 'not_found' }));
   const all = one.family_uid ? store.filter((d) => d.family_uid === one.family_uid) : [one];
   return Promise.resolve({ family_uid: one.family_uid ?? null, complete: true, versions: [...all].sort((x, y) => x.created_at.localeCompare(y.created_at))
-    .map((d) => ({ uid: d.uid, created_at: d.created_at, edited: Boolean(d.edit), cost: d.cost, has_sources: d.sources.length > 0 })) });
+    .map((d) => ({ uid: d.uid, created_at: d.created_at, edited: Boolean(d.edit), edit_revision: d.edit?.revision ?? 0, cost: d.cost, has_sources: d.sources.length > 0 })) });
 }
 const removes = (api) => api.calls.filter(([n]) => n === 'remove').map(([, uid]) => uid);
 const notFound = () => Object.assign(new Error('Draft not found.'), { status: 404, code: 'not_found' });
@@ -415,5 +415,67 @@ test('p2: a version with no record goes alone, says so, and leaves its neighbour
     assert.equal(api.calls.some(([n]) => n === 'draftFamily'), false);
     assert.equal(ui.textOf('draft-toast'), 'Version deleted.');
     assert.equal(ui.all('thread-draft').length, 1);
+  } finally { await ui.close(); }
+});
+
+test('p2: an edit saved again in another tab, on a version already edited, is shown before anything is deleted', async () => {
+  const api = stub(); const ui = await open(api);
+  try {
+    await deleteRow(ui);
+    api.drop('a3');
+    api.add(v('a3', { parent_uid: 'a2', created_at: '2026-10-11 10:00:00', edit: { to: '[sia@example.test]', subject: '[Intro]', body: '[Later words]', revision: 2, at: '2026-10-13 10:30:00' } }));
+    let focused = 0; ui.by('draft-delete-cancel').focus = () => { focused += 1; };
+    await ui.press(ui.by('draft-delete-submit'));
+    assert.deepEqual(removes(api), []);
+    assert.equal(focused, 1, 'focus goes to Cancel, not to the page body');
+    assert.match(ui.textOf('draft-delete-changed'), /Nothing was deleted/);
+    await ui.press(ui.by('draft-delete-submit'));
+    assert.deepEqual(removes(api), ['a1', 'a2', 'a3']);
+  } finally { await ui.close(); }
+});
+
+const walkAll = (n) => [n, ...(n.childNodes || []).flatMap(walkAll)];
+/** The composer over [Follow-up], with one run that answers when `go()` is called. */
+async function composing() {
+  const api = stub({ drafts: [...FUP], sent: page([]) }); let release;
+  const quote = { estimate: { hold_microusd: 1, model: 'm', quote: 'q', expires_at: '2099-01-01T00:00:00Z' } };
+  const out = (made) => new Promise((r) => { release = () => { api.add(made); r({ draft: made }); }; });
+  api.revise = (uid, b) => (b.estimate ? Promise.resolve(quote) : out(v('b2', { parent_uid: uid, created_at: '2026-11-21 08:00:00' })));
+  api.draft = () => out(v('c1', { created_at: '2026-11-21 08:00:00' }));
+  const ui = await open(api);
+  await ui.press(ui.by('thread-draft-open'));
+  await act(async () => { await new Promise((r) => setTimeout(r, 450)); }); await act(flush);
+  return { api, ui, go: async () => { await act(async () => { release(); }); await act(flush); } };
+}
+
+test('p2: while Eadwyn is still writing a version the composer does not delete, so none is left behind after "Draft deleted."', async () => {
+  const { api, ui, go } = await composing();
+  try {
+    await ui.press(ui.by('compose-shorter'));
+    await ui.press(ui.by('compose-actions-button'));
+    assert.equal(ui.props(ui.by('compose-menu-delete'))['aria-disabled'], true);
+    await ui.press(ui.by('compose-menu-delete'));
+    assert.equal(ui.by('draft-delete-confirm'), undefined);
+    await go();
+    await ui.press(ui.by('compose-menu-delete') ?? ui.by('compose-actions-button'));
+    if (!ui.by('draft-delete-confirm')) await ui.press(ui.by('compose-menu-delete'));
+    await ui.press(ui.by('draft-delete-submit'));
+    assert.deepEqual(removes(api), ['b1', 'b2']);
+    assert.deepEqual((await api.drafts()).drafts, []);
+  } finally { await ui.close(); }
+});
+
+test('p2: a regenerated draft is a separate draft, and the composer\'s confirm says the other version stays', async () => {
+  const { api, ui, go } = await composing();
+  try {
+    await ui.press(walkAll(ui.by('compose-draft-view')).find((n) => ui.props(n).onClick && /^Regenerate/.test(ui.textN(n))));
+    await go();
+    assert.match(ui.textOf('compose-draft-view'), /version 2 of 2/);
+    await ui.press(ui.by('compose-actions-button'));
+    await ui.press(ui.by('compose-menu-delete'));
+    assert.equal(ui.textOf('draft-delete-goes'), 'Its one version.');
+    assert.match(ui.textOf('draft-delete-stays'), /The other version in this window is a separate draft and stays\./);
+    await ui.press(ui.by('draft-delete-submit'));
+    assert.deepEqual(removes(api), ['c1']);
   } finally { await ui.close(); }
 });

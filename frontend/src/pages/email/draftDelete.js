@@ -83,6 +83,8 @@ export async function wholeDraft(api, group) {
     const charged = versions.map((v) => v.cost?.charged_microusd).filter((c) => c != null && Number.isFinite(Number(c)));
     return { state: 'ready', group: {
       ...group, uids: versions.map((v) => v.uid), count: versions.length, edited: versions.some((v) => v.edited === true),
+      // What the confirm showed, to compare at the press: each version and the revision of its saved edit.
+      seen: versions.map((v) => `${v.uid}:${Number(v.edit_revision ?? 0)}`).join(),
       sources: versions.some((v) => v.has_sources === true),
       cost: charged.length ? { micro: charged.reduce((a, c) => a + Number(c), 0), missing: versions.length - charged.length } : null,
     } };
@@ -133,8 +135,9 @@ const versionsWord = (n) => `${n} ${n === 1 ? 'version' : 'versions'}`;
 /**
  * The confirm (EM12): its title, what goes, what stays, and the closing line. `loose` is how many other versions to
  * this person do not say which draft they belong to. A version that does not say so itself is only ever deleted alone.
+ * `apart` is how many versions in the composer are drafts of their own (Regenerate starts a new draft): they stay.
  */
-export function confirmOf(group, sent, { loose = 0 } = {}) {
+export function confirmOf(group, sent, { loose = 0, apart = 0 } = {}) {
   const n = group?.count ?? 0;
   const alone = group?.known === false;
   const goes = alone ? `This one version${group.edited ? ', including your edits' : ''}.` : n === 1
@@ -143,6 +146,7 @@ export function confirmOf(group, sent, { loose = 0 } = {}) {
   const stays = [];
   if (alone) stays.push('Which draft it belongs to is not recorded, so any other version stays, listed on its own.');
   else if (loose) stays.push(`${loose === 1 ? 'One other version' : `${loose} other versions`} to this person ${loose === 1 ? 'does' : 'do'} not record which draft ${loose === 1 ? 'it belongs' : 'they belong'} to. ${loose === 1 ? 'It stays' : 'They stay'}, listed on ${loose === 1 ? 'its' : 'their'} own.`);
+  if (apart) stays.push(apart === 1 ? 'The other version in this window is a separate draft and stays.' : `The other ${versionsWord(apart)} in this window are separate drafts and stay.`);
   const s = sent?.state;
   if (s === 'sent') stays.push(s && sent.at ? `The email you sent on ${sent.at} stays in your sent log.` : 'The email you sent stays in your sent log.');
   else if (s === 'unreadable') stays.push('Whether it was sent could not be read. Mail you sent stays in your sent log either way.');

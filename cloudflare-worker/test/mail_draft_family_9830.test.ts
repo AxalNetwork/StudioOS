@@ -74,6 +74,9 @@ test('a draft keeps its identity as its first and middle versions go, for a bran
     const r = await w.call('GET', `/drafts/${id(left)}/family`);
     assert.deepEqual([r.body.family_uid, r.body.complete, uids(r)], [id('a1'), true, [id('a3'), id('a4')]]);
   }
+  // The revision of a saved edit is named, so a second save between the confirm and the press can be seen.
+  w.db.prepare('UPDATE mail_drafts SET edit_revision = 2 WHERE uid = ?').run(id('a4'));
+  assert.deepEqual((await w.call('GET', `/drafts/${id('a3')}/family`)).body.versions.map((v: any) => [v.edited, v.edit_revision]), [[false, 0], [true, 2]]);
   const list = await w.call('GET', `/drafts?person=${encodeURIComponent(PERSON)}`);
   assert.deepEqual(list.body.drafts.map((d: any) => d.family_uid), [id('b1'), id('a1'), id('a1')]);
   assert.equal(list.body.more, false);

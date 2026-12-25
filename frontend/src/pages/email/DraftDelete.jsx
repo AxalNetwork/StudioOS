@@ -26,7 +26,7 @@ import { BODY, BTN, DANGER, EYEBROW, MUTED, PRIMARY } from './emailParts.jsx';
 const ITEM = 'flex min-h-[36px] w-full items-center gap-2 rounded-axal-sm px-3 text-left text-[13px] font-semibold outline-none focus-visible:ring-2 focus-visible:ring-axal-violet max-sm:min-h-[48px]';
 const TRASH = <svg aria-hidden="true" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6"><path d="M3 4.5h10M6.5 4.5V3h3v1.5M4.5 4.5l.6 8.5h5.8l.6-8.5" /></svg>;
 
-/** ⋯ and its menu. `items`: `[{ key, label, onSelect, danger?, testId }]`; a danger item sits after a divider. */
+/** ⋯ and its menu. `items`: `[{ key, label, onSelect, danger?, disabled?, testId }]`; a danger item sits after a divider. */
 export function DraftMenu({ label, items, testId, buttonRef }) {
   const [open, setOpen] = useState(false);
   const own = useRef(null);
@@ -55,9 +55,9 @@ export function DraftMenu({ label, items, testId, buttonRef }) {
         <span className={`px-3 pb-1 pt-1 sm:hidden ${EYEBROW}`}>{label}</span>
         {items.map((it, i) => <span key={it.key} className="contents">
           {it.danger && i > 0 && <span role="separator" className="my-0.5 h-px bg-axal-hairline dark:bg-gray-700" />}
-          <button type="button" role="menuitem" tabIndex={-1} data-testid={it.testId}
-            className={`${ITEM} ${it.danger ? 'text-red-700 hover:bg-red-50 dark:text-red-300 dark:hover:bg-red-950/30' : 'text-axal-ink hover:bg-axal-ground dark:text-gray-100 dark:hover:bg-gray-800'}`}
-            onClick={() => { close(false); it.onSelect?.(); }}>{it.danger && TRASH}{it.label}</button>
+          <button type="button" role="menuitem" tabIndex={-1} data-testid={it.testId} aria-disabled={it.disabled || undefined}
+            className={`${ITEM} ${it.disabled ? 'cursor-not-allowed text-axal-muted dark:text-gray-400' : it.danger ? 'text-red-700 hover:bg-red-50 dark:text-red-300 dark:hover:bg-red-950/30' : 'text-axal-ink hover:bg-axal-ground dark:text-gray-100 dark:hover:bg-gray-800'}`}
+            onClick={() => { if (it.disabled) return; close(false); it.onSelect?.(); }}>{it.danger && TRASH}{it.label}</button>
         </span>)}
       </div>
     </>}
@@ -79,11 +79,12 @@ const GLYPH = { partial: '◐', failed: '!', unread: '!', already: 'i' };
  * and asks again. A read that fails deletes nothing. A version whose draft is
  * not recorded (`known: false`) is deleted alone, with no such read.
  * `sentFor(group)` is its `sentOf`, `loose` the count `confirmOf` takes. `unsaved` is true when the composer holds an edit not saved yet.
+ * `siblings` is every version uid the composer holds; the ones of another draft are named as staying.
  * `onDeleted()` runs once every version is gone; `onClosed(outcome|null)`
  * when it closes otherwise (Cancel, Close after a part or an already-gone
  * answer), so the page can read the drafts again.
  */
-export function DeleteConfirm({ group: row, sentFor, loose = 0, api, unsaved = false, returnFocusTo, onDeleted, onClosed }) {
+export function DeleteConfirm({ group: row, sentFor, loose = 0, siblings = null, api, unsaved = false, returnFocusTo, onDeleted, onClosed }) {
   const [busy, setBusy] = useState(false);
   const [tally, setTally] = useState(null);
   // `reading`, `ready` (with the group to delete), `changed` (ready, but not what was shown), `gone` or `refused`.
@@ -98,7 +99,7 @@ export function DeleteConfirm({ group: row, sentFor, loose = 0, api, unsaved = f
   const group = read.group ?? row;
   const cancel = useRef(null);
   const retry = useRef(null);
-  const words = confirmOf(group, sentFor(group), { loose });
+  const words = confirmOf(group, sentFor(group), { loose, apart: (siblings ?? []).filter((uid) => !group.uids.includes(uid)).length });
   const outcome = tally ? deleteOutcome({ ...tally, alone: !row.known }) : null;
   const ready = read.state === 'ready' || read.state === 'changed';
   const shown = outcome && outcome.kind !== 'deleted' ? outcome
@@ -106,6 +107,8 @@ export function DeleteConfirm({ group: row, sentFor, loose = 0, api, unsaved = f
       : read.state === 'refused' ? { kind: 'unread', line: read.line } : null;
 
   useEffect(() => { if (['partial', 'failed', 'unread'].includes(shown?.kind)) retry.current?.focus?.(); else if (shown) cancel.current?.focus?.(); }, [shown?.kind, shown?.line]);
+  // The press that found a change disabled its own button, so focus goes to Cancel, the choice that deletes nothing.
+  useEffect(() => { if (read.state === 'changed') cancel.current?.focus?.(); }, [read]);
 
   const run = async () => {
     if (busy) return;
@@ -114,7 +117,7 @@ export function DeleteConfirm({ group: row, sentFor, loose = 0, api, unsaved = f
     setBusy(true);
     if (row.known && !tally) {
       const now = await wholeDraft(api, row);
-      const same = now.state === 'ready' && now.group.uids.join() === group.uids.join() && now.group.edited === group.edited;
+      const same = now.state === 'ready' && now.group.seen === group.seen;
       if (!same) {
         if (alive.current) { setRead(now.state === 'ready' ? { ...now, state: 'changed' } : now); setBusy(false); }
         return;

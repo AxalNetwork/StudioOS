@@ -238,15 +238,15 @@ function Person({ refId, api, account, shares, sharesRead, params, onCloseCompos
   const groups = draftGroups(Array.isArray(drafts) ? drafts : []);
   const proposal = proposalOff ? null : sentProposal(groups, sentRead, sent);
   // Open the confirm for a whole draft; `queue` holds the next ones from Eadwyn's "Review in turn".
-  const askDelete = (group, opener, { unsaved = false, composer = false, queue = [] } = {}) => {
-    if (group) setDel({ group, unsaved, composer, opener, queue });
+  const askDelete = (group, opener, { unsaved = false, composer = false, siblings = null, queue = [] } = {}) => {
+    if (group) setDel({ group, unsaved, composer, siblings, opener, queue });
   };
   const loose = groups.filter((g) => !g.known).length;
   const fromComposer = ({ versions, at, unsaved, opener }) => {
     const known = Array.isArray(drafts) ? drafts : [];
     const fresh = versions.filter((v) => !known.some((d) => d.uid === v.uid));
     // The list is newest first; the composer's own are oldest first. The version on screen says which draft it is.
-    askDelete(groupWith([...[...fresh].reverse(), ...known], at), opener, { unsaved, composer: true });
+    askDelete(groupWith([...[...fresh].reverse(), ...known], at), opener, { unsaved, composer: true, siblings: versions.map((v) => v.uid) });
   };
   const next = (d) => {
     const [first, ...rest] = d.queue;
@@ -301,7 +301,7 @@ function Person({ refId, api, account, shares, sharesRead, params, onCloseCompos
 
     {composing && !blocked && <ComposeSheet key={resume?.versions?.[resume.at]?.uid ?? 'new'} pack={pack} refs={refs} to={to} account={account} from={params.get('from')} api={api} resume={resume}
       onClose={closeComposer} onSent={() => { setComposing(false); setResume(null); readSent(); readDrafts(); onSent(); }} onDelete={fromComposer} />}
-    {del && <DeleteConfirm key={`delete-${del.group.key}`} group={del.group} sentFor={(g) => sentOf(g, sentRead, sent)} loose={loose} api={api} unsaved={del.unsaved}
+    {del && <DeleteConfirm key={`delete-${del.group.key}`} group={del.group} sentFor={(g) => sentOf(g, sentRead, sent)} loose={loose} siblings={del.siblings} api={api} unsaved={del.unsaved}
       returnFocusTo={del.opener} onDeleted={deleted} onClosed={closedDelete} />}
     <DraftToast text={toast} onDone={clearToast} />
   </>;

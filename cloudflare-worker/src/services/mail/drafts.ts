@@ -231,7 +231,7 @@ export async function draftFamily(env: Env, user: User, uid: string) {
     family_uid: row.family ?? null,
     complete: found.length <= FAMILY_MAX,
     versions: found.slice(0, FAMILY_MAX).map((r) => ({
-      uid: r.uid, created_at: r.created_at, edited: Number(r.edit_revision ?? 0) > 0,
+      uid: r.uid, created_at: r.created_at, edited: Number(r.edit_revision ?? 0) > 0, edit_revision: Number(r.edit_revision ?? 0),
       cost: { charged_microusd: r.cost_micro_usd == null ? null : Number(r.cost_micro_usd) }, has_sources: json(r.refs_json).length > 0,
     })),
   };
