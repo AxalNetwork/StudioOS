@@ -118,6 +118,12 @@ test('only the people who work the venture’s raise can read or write; everyone
   assert.equal(count(), 1);
   assert.equal((await call(env, 'GET', `/${PROJECT}`, null)).status, 401);
   assert.equal((await call(env, 'GET', `/${OTHER}`, FOUNDER)).status, 404);
+  // Each venture's versions are its own, though both have a v1.
+  await call(env, 'POST', `/${OTHER}`, STRANGER, { base_version: 0, stage: 'growth' });
+  for (const [who, project, stage] of [[FOUNDER, PROJECT, 'seed'], [STRANGER, OTHER, 'growth']] as const) {
+    assert.equal((await call(env, 'GET', `/${project}/versions/1`, who)).body.brief.stage, stage);
+    assert.equal((await call(env, 'GET', `/${project}`, who)).body.versions.length, 1);
+  }
 });
 
 test('a value outside the platform’s vocabulary is refused and names its field', async () => {

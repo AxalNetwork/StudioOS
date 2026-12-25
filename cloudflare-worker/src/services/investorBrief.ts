@@ -113,14 +113,13 @@ export function directoryQuery(b: Brief, picks: Picks = {}): { query: Record<str
 // ─────────────────────────────────────────────────────────────── versions
 
 type Row = { uid: string; version: number; body_json: string; saved_by: number; saved_at: string };
-const COLS = 'uid, version, body_json, saved_by, saved_at';
 const meta = (r: Pick<Row, 'uid' | 'version' | 'saved_at' | 'saved_by'>, me: number) => ({ uid: r.uid, version: r.version, saved_at: r.saved_at, saved_by_you: r.saved_by === me });
 const view = (r: Row, me: number, picks?: Picks) => {
   const brief = JSON.parse(r.body_json) as Brief;
   return { ...meta(r, me), brief, not_recorded: FIELDS.filter((f) => brief[f] == null || (Array.isArray(brief[f]) && !(brief[f] as string[]).length)), directory: directoryQuery(brief, picks) };
 };
 const latestRow = (env: Env, projectId: number) =>
-  env.DB.prepare(`SELECT ${COLS} FROM founder_investor_briefs WHERE project_id = ? ORDER BY version DESC LIMIT 1`).bind(projectId).first<Row>();
+  env.DB.prepare(`SELECT uid, version, body_json, saved_by, saved_at FROM founder_investor_briefs WHERE project_id = ? ORDER BY version DESC LIMIT 1`).bind(projectId).first<Row>();
 
 /** The current version with the directory query made from it, and the versions before it. */
 export async function currentBrief(env: Env, projectId: number, me: number, picks: Picks) {
@@ -134,7 +133,7 @@ export async function currentBrief(env: Env, projectId: number, me: number, pick
 }
 
 export async function briefVersion(env: Env, projectId: number, version: number, me: number, picks: Picks = {}) {
-  const r = await env.DB.prepare(`SELECT ${COLS} FROM founder_investor_briefs WHERE project_id = ? AND version = ?`).bind(projectId, version).first<Row>();
+  const r = await env.DB.prepare(`SELECT uid, version, body_json, saved_by, saved_at FROM founder_investor_briefs WHERE project_id = ? AND version = ?`).bind(projectId, version).first<Row>();
   if (!r) throw new BriefError(404, 'version_not_found', 'That version is not on this venture.');
   return view(r, me, picks);
 }
@@ -179,6 +178,6 @@ export async function saveBrief(env: Env, projectId: number, user: Pick<User, 'i
     throw new BriefError(409, 'brief_changed', `The investor brief is now at v${now?.version ?? 0}. Nothing was saved. Read it, then save again.`, { version: now?.version ?? 0 });
   }
   // Its own row, by uid: someone may have saved the next version since.
-  const mine = await env.DB.prepare(`SELECT ${COLS} FROM founder_investor_briefs WHERE uid = ?`).bind(uid).first<Row>();
+  const mine = await env.DB.prepare(`SELECT uid, version, body_json, saved_by, saved_at FROM founder_investor_briefs WHERE uid = ?`).bind(uid).first<Row>();
   return { state: 'created' as const, ...view(mine!, me) };
 }
