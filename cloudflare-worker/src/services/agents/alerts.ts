@@ -7,7 +7,7 @@
  *   alert                          to              once per
  *   an agent at 80% of its cap     sponsor + team  agent, UTC month
  *   an agent at 100% of its cap    sponsor + team  agent, UTC month
- *   either of those two (D11105)   HQ              agent, UTC month, in a window of its own
+ *   either of those two (D11105)   HQ              agent, UTC month; its once is a D1 row (`agent_cap_hq_notices`), not KV
  *   a task blocked after 3 tries   sponsor + team  task
  *   an approval waiting 3 days     sponsor + team  proposal
  *   DLQ arrivals (agent runs)      HQ ops          new rows (a high-water mark)
@@ -75,6 +75,18 @@ export async function tellHq(env: Env, n: { type: string; title: string; body: s
 const nameOf = (a: Pick<AgentRow, 'first_name' | 'last_name' | 'role_key'>) =>
   [a.first_name, a.last_name].filter(Boolean).join(' ') || a.role_key;
 
+/**
+ * D11105: HQ's once for a cap notice, one D1 row per agent, threshold and month. KV cannot hold it: two sweeps can both
+ * read a KV key as absent, and a KV outage would tell HQ every five minutes. The spend is read from D1 too, so this
+ * can only fail when there was nothing to alert on. A row that cannot be written tells nobody.
+ */
+async function claimHqNotice(env: Env, agentId: number, threshold: number, month: string): Promise<boolean> {
+  try {
+    const r = await env.DB.prepare('INSERT OR IGNORE INTO agent_cap_hq_notices (agent_id, threshold, month) VALUES (?, ?, ?)').bind(agentId, threshold, month).run();
+    return Number(r.meta?.changes) === 1;
+  } catch { console.warn('[agents] alert_cap_hq_unclaimed'); return false; }
+}
+
 export type AlertDeps = { tellTeam: typeof tellTeam; tellHq: typeof tellHq };
 const DEFAULT_DEPS: AlertDeps = { tellTeam, tellHq };
 export type AlertCounts = { cap_80: number; cap_100: number; blocked: number; waiting: number; dlq: number; gateway_70: number };
@@ -111,8 +123,7 @@ async function capAlerts(env: Env, now: Date, d: AlertDeps, out: AlertCounts) {
               : { type: 'agent_cap_near', title: `${nameOf(a)} is near its monthly cap`, body: `${nameOf(a)} has spent ${t}% of its monthly cap.` });
           } catch { console.warn('[agents] alert_cap_team_failed'); }
         }
-        const hqKey = `agents:alert:hq_cap${t}:${window}`;
-        if (await firstInWindow(env, hqKey, 40 * DAY)) {
+        if (await claimHqNotice(env, Number(a.id), t, monthKey(now))) {
           sent += 1;
           let told = 0;
           try {
@@ -124,7 +135,9 @@ async function capAlerts(env: Env, now: Date, d: AlertDeps, out: AlertCounts) {
             });
           } catch { console.warn('[agents] alert_cap_hq_failed'); }
           // Nobody at HQ heard it: the window opens again, so the next sweep tries once more.
-          if (!told) try { await env.RATE_LIMITS.delete(hqKey); } catch { /* it lapses with the month */ }
+          if (!told) try {
+            await env.DB.prepare('DELETE FROM agent_cap_hq_notices WHERE agent_id = ? AND threshold = ? AND month = ?').bind(a.id, t, monthKey(now)).run();
+          } catch { console.warn('[agents] alert_cap_hq_unreleased'); }
         }
       }
       if (sent >= ALERTS_PER_SWEEP) return;

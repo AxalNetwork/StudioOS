@@ -108,3 +108,32 @@ test('an agent after more than one page of others is still reached, over as many
     assert.ok(e.team.includes(`agent_cap_near:${1000 + total - 1}`));
   } finally { w.close(); }
 });
+
+test('HQ hears once with KV down on every sweep, and once from sweeps that run at the same moment', async () => {
+  const w = world();
+  try {
+    w.agent(AGENT);
+    spend(w, AGENT, CAP);
+    const down = async () => { throw new Error('kv'); };
+    const env = { ...w.env, RATE_LIMITS: { get: down, put: down, delete: down } } as any;
+    const e = ears();
+    await Promise.all([1, 2, 3, 4].map(() => sweepAgentAlerts(env, NOW, e.deps)));
+    await sweepAgentAlerts(env, NOW, e.deps);
+    assert.deepEqual(e.hq.map((n) => n.type).sort(), ['agents_cap_near', 'agents_cap_reached']);
+    const rows = w.db.prepare('SELECT agent_id, threshold, month FROM agent_cap_hq_notices ORDER BY threshold').all().map((r: any) => ({ ...r }));
+    assert.deepEqual(rows, [{ agent_id: AGENT, threshold: 80, month: '2030-03' }, { agent_id: AGENT, threshold: 100, month: '2030-03' }]);
+    assert.throws(() => w.db.exec(`INSERT INTO agent_cap_hq_notices (agent_id, threshold, month) VALUES (${AGENT}, 90, '2030-03')`), /CHECK/);
+  } finally { w.close(); }
+});
+
+test('a receipt that cannot be written tells HQ nothing and leaves the team alone', async () => {
+  const w = world();
+  try {
+    w.agent(AGENT);
+    spend(w, AGENT, CAP * 0.85);
+    w.db.exec('DROP TABLE agent_cap_hq_notices');
+    const e = ears();
+    await sweepAgentAlerts(w.env, NOW, e.deps);
+    assert.deepEqual([e.team, e.hq], [[`agent_cap_near:${AGENT}`], []]);
+  } finally { w.close(); }
+});
