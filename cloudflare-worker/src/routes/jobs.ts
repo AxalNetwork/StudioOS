@@ -19,7 +19,8 @@ import { Hono } from 'hono';
 import type { Env, User } from '../types';
 import { requireAuth } from '../auth';
 import { authRefusal } from '../util/authErrors';
-import { ensureJobBoardSchema } from '../services/jobBoardSchema';
+import { ensureJobBoardSchema, JOB_BOARD_NOT_READY } from '../services/jobBoardSchema';
+import { refuse } from '../util/refusal';
 import {
   canManagePosting,
   closePosting,
@@ -35,13 +36,18 @@ import { mintDownloadToken } from '../services/signedDownload';
 
 const jobs = new Hono<{ Bindings: Env }>();
 
+/** The signed-in caller, or the answer to send. The schema is asked about only
+ * after sign-in, so an anonymous request gets its 401 and reaches no database. */
 async function auth(c: any): Promise<User | Response> {
+  let user: User;
   try {
-    return await requireAuth(c);
+    user = await requireAuth(c);
   } catch (err) {
     // D9192: the shared unauthenticated body; 403/423 keep their status.
     return authRefusal(c, err);
   }
+  if (!(await ensureJobBoardSchema(c.env))) return refuse(c, 503, JOB_BOARD_NOT_READY);
+  return user;
 }
 
 const canManage = canManagePosting;
@@ -69,11 +75,6 @@ async function validateProjectId(
   if (!allowed) return c.json({ error: 'forbidden' }, 403);
   return null;
 }
-
-jobs.use('*', async (c, next) => {
-  await ensureJobBoardSchema(c.env);
-  await next();
-});
 
 // ── GET / — the caller's own postings ──────────────────────────────────────
 jobs.get('/', async (c) => {

@@ -1,7 +1,9 @@
 // D10487 (#10487): the publish reconcile verdicts, the reads the CLI makes, and the shape of the proposed deploy job.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { DatabaseSync } from 'node:sqlite';
 import { parse } from 'yaml';
+import { LEDGER_DDL, dryRunPlanLines } from './migrationPlan.mjs';
 import { VERDICTS, classifyPublishLog, reconcilePublish, reconcileSummary } from './publishReconcile.mjs';
 import { readDeployments, readHosts, readLedger } from '../reconcile-publish.mjs';
 
@@ -14,16 +16,24 @@ const RECORDED = [dep(V_OLD, '2026-12-14T10:00:00Z')];
 const PLAN = '[migrate-d1] Plan:\n  skip  0001_init.sql\n  apply 202612150101_10487_a.sql\n  apply 202612150102_10487_b.sql\n';
 const host = (h, sha, vid) => ({ host: h, ok: true, sha, version_id: vid });
 
+// D10498: the CLI's own SQL, run on the ledger table the migration runner creates, so a wrong column fails here.
+function ledgerQuery(files, sql) {
+  const db = new DatabaseSync(':memory:');
+  db.exec(LEDGER_DDL);
+  for (const f of files) db.prepare("INSERT INTO schema_migrations (filename, checksum) VALUES (?, 'x')").run(f);
+  return db.prepare(sql).all();
+}
+
 // A fake provider: every call is logged; a write is anything that is not a read.
 function fakeProvider({ deployments, ledger, deploymentsFail = false, ledgerFail = false } = {}) {
   const calls = [];
   const runner = (cmd, args) => {
     calls.push([cmd, ...args].join(' '));
     if (args.includes('deployments')) return deploymentsFail ? null : JSON.stringify(deployments);
-    if (args.includes('d1')) return ledgerFail ? null : JSON.stringify([{ success: true, results: ledger.map((name) => ({ name })) }]);
+    if (args.includes('d1')) return ledgerFail ? null : JSON.stringify([{ success: true, results: ledgerQuery(ledger, args[args.indexOf('--command') + 1]) }]);
     return null;
   };
-  const writes = () => calls.filter((c) => !/ deployments list .*--json$/.test(c) && !/ d1 execute .*--command SELECT name FROM schema_migrations$/.test(c));
+  const writes = () => calls.filter((c) => !/ deployments list .*--json$/.test(c) && !/ d1 execute .*--command SELECT filename FROM schema_migrations$/.test(c));
   return { runner, calls, writes };
 }
 
@@ -101,6 +111,22 @@ test('an unreadable ledger or plan, when the Worker did not change, is unknown',
   assert.equal((await reconcileWith(q, { plan: null })).verdict, 'unknown');
 });
 
+test('the plan a dry run prints today is read, adopt rows included (D10498)', async () => {
+  const action = (a, name) => ({ action: a, file: { name, number: 1, checksum: 'c' } });
+  const [a, b] = ['202612150101_10487_a.sql', '202612150102_10487_b.sql'];
+  const plan = ['7 already applied, 2 pending (mode=apply).', '', ...dryRunPlanLines({
+    actions: [action('skip', '0001_init.sql'), action('apply', a), action('apply', b)],
+    predictions: new Map([[a, { action: 'adopt', columns: ['c'] }], [b, { action: 'apply' }]]),
+    candidate: SHA, database: 'studioos-db', generatedAt: '2026-12-15T10:00:00.000Z',
+  })].join('\n');
+  const hosts = [host('https://axal.vc', OLD_SHA, V_OLD)];
+  const none = await reconcileWith(fakeProvider({ deployments: RECORDED, ledger: ['0001_init.sql'] }), { plan, hosts });
+  assert.equal(none.verdict, 'not_published');
+  const one = await reconcileWith(fakeProvider({ deployments: RECORDED, ledger: ['0001_init.sql', a] }), { plan, hosts });
+  assert.equal(one.verdict, 'migrations_applied_only');
+  assert.equal(one.pendingApplied, 1);
+});
+
 test('a host serving another commit, or another version id, beside a new live version is unknown', () => {
   const current = [...RECORDED, dep(V_NEW, '2026-12-15T10:00:00Z')];
   const base = { intendedSha: SHA, recorded: RECORDED, current, plan: PLAN, ledger: [] };
@@ -171,10 +197,11 @@ test('the CLI reads the ledger with one SELECT and the deployments with one list
   assert.deepEqual(readLedger(p.runner), ['x.sql']);
   assert.ok(Array.isArray(readDeployments(p.runner)));
   assert.equal(p.calls.length, 2);
-  assert.match(p.calls[0], / d1 execute studioos-db .* --remote --json --command SELECT name FROM schema_migrations$/);
+  assert.match(p.calls[0], / d1 execute studioos-db .* --remote --json --command SELECT filename FROM schema_migrations$/);
   assert.match(p.calls[1], / deployments list .* --env production --json$/);
   assert.equal(readLedger(() => JSON.stringify([{ success: false, results: [] }])), null);
   assert.equal(readLedger(() => 'not json'), null);
+  assert.equal(readLedger(() => JSON.stringify([{ success: true, results: [{ name: 'x.sql' }] }])), null, 'a ledger of another shape is unread, not empty');
 });
 
 // ── The proposed deploy job (T2: the owner lands it; this is a fixture copy) ──

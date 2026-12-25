@@ -5,13 +5,14 @@ import { decField, blockingSectionsWithOpenSevereFlags } from './dueDiligence';
 import { UNTRUSTED_RULE, untrustedBlock, withoutUnrecordedLinks } from './ai/untrusted';
 import { MAX_PASSAGES_PER_FILE, type Hit } from './dataRoomSearch';
 import { liveFiles } from './dataRoomTrash';
+import { usableFiles, type Coverage } from './dataRoomProcessing';
 
 export const DD_PAGE = 'Due diligence';
 export const DD_OPTIONS = ['dd:summary', 'dd:request_drafts', 'dd:memo_draft', 'dd:section_summary', 'dd:answer_from_room'] as const;
 export type DdOption = typeof DD_OPTIONS[number];
 export type DdInput = { option: DdOption; case_uid: string; section_id?: number; request_id?: number; mode?: 'summary' | 'verdict_note'; text?: string };
 type Row = Record<string, any>;
-type Source = { id: string; kind: string; text: string; file_uid?: string; passage?: string };
+type Source = { id: string; kind: string; text: string; file_uid?: string; passage?: string; coverage?: Coverage };
 export class DdRunRefusal extends Error {
   readonly status: 400 | 403 | 404 | 409 | 412 | 503;
   readonly code: string;
@@ -117,12 +118,13 @@ export async function ddContext(env: Env, scope: DdScope, input: DdInput, hits?:
   if (scope.request) {
     raw.push({ id: `request:${scope.request.id}`, kind: 'request', text: JSON.stringify({ title: scope.request.title, details: scope.request.details, answer: input.text ?? scope.request.response_note }) });
     for (const [index, hit] of (hits ?? []).entries()) {
-      const passages = (await env.DB.prepare(`SELECT f.uid, f.name, p.text AS passage_text FROM data_room_files f JOIN data_room_passages p ON p.file_id = f.id AND p.project_id = f.project_id WHERE f.uid = ? AND f.project_id = ?${await liveFiles(env.DB, 'f')} ORDER BY p.seq LIMIT ?`).bind(hit.file_uid, scope.projectId, MAX_PASSAGES_PER_FILE).all<Row>()).results;
+      const passages = (await env.DB.prepare(`SELECT f.id, f.uid, f.name, p.text AS passage_text FROM data_room_files f JOIN data_room_passages p ON p.file_id = f.id AND p.project_id = f.project_id WHERE f.uid = ? AND f.project_id = ?${await liveFiles(env.DB, 'f')} ORDER BY p.seq LIMIT ?`).bind(hit.file_uid, scope.projectId, MAX_PASSAGES_PER_FILE).all<Row>()).results;
       // Search slices JS strings (UTF-16); SQLite substr counts code points.
       // Use the same slice for an exact recheck, including astral characters.
       const file = passages.find(p => String(p.passage_text).slice(0, 320) === hit.snippet);
-      if (!file) continue;
-      raw.push({ id: `passage:${index}`, kind: 'passage', text: `${file.name}: ${hit.snippet}`, file_uid: String(file.uid), passage: hit.snippet });
+      // D10619: nor from a file put on hold or erased since the search.
+      if (!file || !(await usableFiles(env, Number(scope.projectId), [Number(file.id)])).size) continue;
+      raw.push({ id: `passage:${index}`, kind: 'passage', text: `${file.name}: ${hit.snippet}`, file_uid: String(file.uid), passage: hit.snippet, ...(hit.coverage ? { coverage: hit.coverage } : {}) });
     }
   } else {
     const items = (await env.DB.prepare('SELECT id, section_id, title, status, severity, note_enc FROM dd_checklist_items WHERE case_id = ? AND (? IS NULL OR section_id = ?) ORDER BY id LIMIT 1001').bind(cs.id, scope.sectionId, scope.sectionId).all<Row>()).results;
@@ -179,7 +181,7 @@ export function ddMessages(ctx: DdContext, input: DdInput) {
     'dd:request_drafts': 'Draft one founder-safe request for each target item. Cite that item alone. Do not disclose internal flags, severity, reviewers, verdicts, risk or case notes.',
     'dd:memo_draft': `Draft exactly the four memo parts summary, verified, on_trust, conditions from recorded evidence. Each text has at most ${MEMO_MAX} characters. Do not choose a decision.`,
     'dd:section_summary': input.mode === 'verdict_note' ? 'Draft a neutral evidence note for this section. Suggest no verdict, decision or course of action.' : 'Summarise only this section, with a source citation for each line; suggest no verdict.',
-    'dd:answer_from_room': 'Propose a founder answer using only the addressed request and matched room passages. Cite at least one passage per draft. Do not send it or attach files.',
+    'dd:answer_from_room': 'Propose a founder answer using only the addressed request and matched room passages. Cite at least one passage per draft. A passage whose coverage is not "complete" comes from a file that was only partly read: never write that the file says nothing else on the matter. Do not send it or attach files.',
   };
   // Requests never see internal encrypted flag detail, even in a model asked to write safe copy.
   const records = input.option === 'dd:request_drafts' ? ctx.sources.filter(s => ctx.targets.includes(s.id)) : ctx.sources;
@@ -215,7 +217,7 @@ export function ddDrafts(output: unknown, ctx: DdContext, input: DdInput) {
     const text = withoutUnrecordedLinks(ctx.scrub(d.text), ctx.sources.map(s => s.text));
     if (!text || text.length > MEMO_MAX) return [];
     if (input.mode === 'verdict_note' && /\b(pass|fail|warn|proceed|approve|reject|verdict|recommend|advi[cs]e)\b/i.test(text)) return [];
-    drafts.push({ type: input.option, text, citations: sources.map(s => ({ source: s.id, ...(s.file_uid ? { file_uid: s.file_uid, passage: s.passage } : {}) })), visibility: 'private',
+    drafts.push({ type: input.option, text, citations: sources.map(s => ({ source: s.id, ...(s.file_uid ? { file_uid: s.file_uid, passage: s.passage, ...(s.coverage ? { coverage: s.coverage } : {}) } : {}) })), visibility: 'private',
       ...(input.option === 'dd:memo_draft' ? { part: d.part, characters: text.length, max_characters: MEMO_MAX, base_revision: ctx.revision } : {}),
       ...(input.option === 'dd:section_summary' ? { section_id: input.section_id, mode: input.mode ?? 'summary' } : {}),
       ...(input.option === 'dd:answer_from_room' ? { request_id: input.request_id } : {}) });

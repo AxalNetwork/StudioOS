@@ -23,6 +23,13 @@
  * `provisioning` IS kept. A branch that has been provisioned is still marked
  * `provisioning` until someone flips it to `live`, and nothing does that yet
  * (filed in D253), so filtering on `live` alone would redeploy nothing.
+ *
+ * D10493 (#10493) — three outcomes that cannot be confused. Codes on stdout
+ * and exit 0: these branches. Nothing on stdout, a line on stderr and exit 0:
+ * the registry was read and lists none. Exit 1 and one `branch registry
+ * unreadable: …` line: the folder or a file in it could not be read, which says
+ * nothing about whether a branch exists. An optional argument names another
+ * registry folder, for the tests.
  */
 import { readdirSync, readFileSync } from 'node:fs';
 import { join, dirname, resolve } from 'node:path';
@@ -42,15 +49,29 @@ export function deployableBranches(entries) {
     .sort();
 }
 
+/** Every registry file of `dir`, parsed. Throws one named error when the folder or any file cannot be read. */
+export function readRegistry(dir) {
+  const fail = (what) => { throw new Error(`branch registry unreadable: ${what}`); };
+  let files;
+  try { files = readdirSync(dir).filter((f) => f.endsWith('.json')); } catch (e) { fail(`the folder (${e.code ?? 'error'})`); }
+  return files.map((file) => {
+    let text;
+    try { text = readFileSync(join(dir, file), 'utf8'); } catch (e) { fail(`${file} (${e.code ?? 'error'})`); }
+    let entry = null;
+    try { entry = JSON.parse(text); } catch { /* an entry that does not parse is refused below */ }
+    // Not a branch to skip: check-branch-config would already have refused it.
+    if (typeof entry?.status !== 'string') fail(`${file} is not a JSON entry with a status`);
+    return { file, entry };
+  });
+}
+
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const dir = join(dirname(fileURLToPath(import.meta.url)), '..', 'infra', 'branches');
-  const entries = readdirSync(dir)
-    .filter((f) => f.endsWith('.json'))
-    .map((file) => {
-      // A registry file that does not parse is a failure, not a branch to skip:
-      // check-branch-config would already have refused it.
-      const entry = JSON.parse(readFileSync(join(dir, file), 'utf8'));
-      return { file, entry };
-    });
-  for (const code of deployableBranches(entries)) console.log(code);
+  try {
+    const codes = deployableBranches(readRegistry(process.argv[2] ?? join(dirname(fileURLToPath(import.meta.url)), '..', 'infra', 'branches')));
+    for (const code of codes) console.log(code);
+    if (!codes.length) console.error('branch registry read: no provisioning or live branch');
+  } catch (error) {
+    console.error(`::error title=Branch registry::${error.message}`);
+    process.exitCode = 1;
+  }
 }
