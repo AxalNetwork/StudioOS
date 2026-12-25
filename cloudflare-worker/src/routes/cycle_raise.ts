@@ -216,7 +216,7 @@ import { narrativeCan, narrativeCapabilities, narrativeStanding } from '../servi
 import { capRelCan, capRelCapabilities, capRelStanding, type CapRelCapabilities } from '../services/capRelCapabilities';
 import { addTypedEvidence, createPackLink, createReadinessLink, createPackPdf, createReadinessPdf, listPackLinks, revokePackLink, EvidenceShareError } from '../services/raiseEvidenceShare';
 import { createStatusLink, createStatusPdf, statusBody, type StatusDeps } from '../services/raiseStatusPage';
-import { RaiseEvidenceError, raiseEvidenceContext, readRaiseEvidence, acceptItem as acceptEvidenceItem, dismissItem as dismissEvidenceItem, decideMany as decideEvidenceMany, setSharing as setEvidenceSharing, linkClaim as linkEvidenceClaim, previewEvidence, type RaiseEvidenceContext } from '../services/raiseEvidence';
+import { RaiseEvidenceError, raiseEvidenceContext, readRaiseEvidence, acceptItem as acceptEvidenceItem, dismissItem as dismissEvidenceItem, decideMany as decideEvidenceMany, setSharing as setEvidenceSharing, linkClaim as linkEvidenceClaim, previewEvidence, previewEvidenceForGrant, type RaiseEvidenceContext } from '../services/raiseEvidence';
 
 const cycleRaise = new Hono<{ Bindings: Env }>();
 cycleRaise.route('/use-of-funds', useOfFunds);
@@ -1780,6 +1780,12 @@ cycleRaise.get('/evidence', async c => {
 // D1266 (#3289): See as an investor (VR11). The founder's own preview of the investor's projection, never logged as an open.
 cycleRaise.get('/evidence/preview', async c => {
   try { const ctx = await evidenceScope(c, true); if (ctx instanceof Response) return ctx;
+    // D10648 part 2 (#10648): `grant` names one investor; their NDA is read, so a query that also sends one is refused.
+    const grant = c.req.query('grant');
+    if (grant !== undefined) {
+      if (!/^[A-Za-z0-9_-]{1,64}$/.test(grant) || c.req.query('nda') !== undefined) throw new RaiseEvidenceError('invalid', 400);
+      return c.json(await previewEvidenceForGrant(ctx, grant));
+    }
     const nda = c.req.query('nda') ?? '0'; if (nda !== '0' && nda !== '1') throw new RaiseEvidenceError('invalid', 400);
     return c.json(await previewEvidence(ctx, nda === '1')); }
   catch (error) { return evidenceFailure(c, error); }

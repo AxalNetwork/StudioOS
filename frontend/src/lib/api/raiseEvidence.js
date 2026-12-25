@@ -19,6 +19,8 @@ export const raiseEvidenceApi = {
   clearNote: (projectId, claimId) => request(`/cycles/raise/evidence/claims/${encodeURIComponent(claimId)}/note?${query(projectId)}`, { method: 'DELETE' }),
   // D1266 (#3289): See as an investor — the investor's projection before or after the NDA, never logged as an open.
   preview: (projectId, nda) => request(`/cycles/raise/evidence/preview?${new URLSearchParams({ project: String(projectId), nda: nda ? '1' : '0' })}`),
+  // D10648 part 2 (#10648): the same for one named investor, by a grant of this venture. `{ open: false, reason }` when they read nothing.
+  previewFor: (projectId, grantUid) => request(`/cycles/raise/evidence/preview?${new URLSearchParams({ project: String(projectId), grant: String(grantUid) })}`),
   // D1265 (#3288): the investor's read — coverage before the NDA, shared items after it.
   shared: (projectUid) => request(`/data-room/shared/${encodeURIComponent(projectUid)}/evidence`),
   forDeal: (dealId) => request(`/deals/${encodeURIComponent(dealId)}/evidence`),

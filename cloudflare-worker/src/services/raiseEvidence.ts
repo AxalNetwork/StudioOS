@@ -464,7 +464,7 @@ export type EvidenceAudienceVia='data_room'|'round_call'|'invited';
 export type EvidenceAudience={investorUserId:number;via:EvidenceAudienceVia[];grantId:number|null;folders:FolderScope;committed:boolean};
 /** An investor in the raise (#2430 owner question 3): a data-room grant, a round-call recipient or an invited investor.
  *  An advisor grant has no evidence scope to read (no such column; this part has no migration), so it admits no one. */
-export async function evidenceAudience(env:Env,projectId:number,investorUserId:number):Promise<EvidenceAudience|null>{
+export async function evidenceAudience(env:Env,projectId:number,investorUserId:number,throwOnError=false):Promise<EvidenceAudience|null>{
   const row=await env.DB.prepare(`SELECT
       (SELECT g.id FROM data_room_grants g WHERE g.project_id=p.id AND g.investor_user_id=u.id AND g.status='active'
         AND (g.expires_at IS NULL OR datetime(g.expires_at)>datetime('now')) ORDER BY g.id LIMIT 1) AS grant_id,
@@ -481,7 +481,7 @@ export async function evidenceAudience(env:Env,projectId:number,investorUserId:n
   if(!via.length)return null;
   const grantId=row.grant_id==null?null:Number(row.grant_id);
   // No grant opens no folder: an empty scope, so tierAdmits refuses every file.
-  return {investorUserId,via,grantId,folders:grantId==null?new Set<number>():await grantFolderScope(env,grantId),committed:await investorCommitted(env,projectId,investorUserId)};
+  return {investorUserId,via,grantId,folders:grantId==null?new Set<number>():await grantFolderScope(env,grantId,throwOnError),committed:await investorCommitted(env,projectId,investorUserId,throwOnError)};
 }
 /** The NDA the room uses. D4631 part 2: the shared rule (services/dealAccess.ts), the same one the data room and the deal read. */
 export async function evidenceNda(env:Env,projectId:number,investorUserId:number):Promise<boolean>{
@@ -665,6 +665,20 @@ export async function previewEvidence(ctx:RaiseEvidenceContext,nda:boolean){
     WHERE g.project_id=? AND g.status='active' AND (g.expires_at IS NULL OR datetime(g.expires_at)>datetime('now'))`).bind(ctx.projectId).first<{grants:number;ndas:number}>());
   return {...view,preview:true,preview_as:PREVIEW_AS,
     audience:audience?{state:'recorded',data_room:Number(audience.grants)||0,nda_signed:Number(audience.ndas)||0}:{state:'unreadable',data_room:null,nda_signed:null,reason:'Who can see this could not be read. Try again.'}};
+}
+
+/** D10648 part 2 (#10648): the same preview for one named investor, by a grant of this venture. The audience, folders,
+ *  commitment and NDA are that investor's own as recorded now, never the caller's word for them. A scope or
+ *  commitment that cannot be read fails the preview, where the investor's own read only opens less. An ended grant is not the
+ *  whole answer: an investor on a sent round call or an invited one still reads, so `via` says how. Never logged as an open. */
+export async function previewEvidenceForGrant(ctx:RaiseEvidenceContext,grantUid:string){
+  founderOnly(ctx);
+  const grant=await ctx.env.DB.prepare('SELECT investor_user_id FROM data_room_grants WHERE uid=? AND project_id=?').bind(grantUid,ctx.projectId).first<{investor_user_id:number}>();
+  if(!grant)throw new RaiseEvidenceError('not_found',404);
+  const investor=Number(grant.investor_user_id),aud=await evidenceAudience(ctx.env,ctx.projectId,investor,true);
+  if(!aud)return {preview:true as const,grant_uid:grantUid,open:false as const,reason:'This investor can read none of this venture’s evidence now: the grant has ended or the account is closed.'};
+  const view=await sharedView(ctx.env,ctx.projectId,aud,await evidenceNda(ctx.env,ctx.projectId,investor));
+  return {...view,preview:true as const,grant_uid:grantUid,open:true as const,via:aud.via,all_folders:aud.folders===null,committed:aud.committed};
 }
 
 /**
