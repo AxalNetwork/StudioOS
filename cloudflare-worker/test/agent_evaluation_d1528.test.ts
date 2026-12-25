@@ -165,7 +165,7 @@ test('alerts: cap 80% and 100%, a blocked task, a waiting approval, DLQ arrivals
     };
     const first = await sweepAgentAlerts(w.env, NOW, deps);
     assert.deepEqual(first, { cap_80: 1, cap_100: 0, blocked: 1, waiting: 1, dlq: 1, gateway_70: 1 });
-    assert.deepEqual(told.sort(), ['agent_approval_waiting:50', 'agent_cap_near:50', 'agent_task_blocked:50', 'agents_dlq', 'agents_gateway_near'].sort());
+    assert.deepEqual(told.sort(), ['agent_approval_waiting:50', 'agent_cap_near:50', 'agent_task_blocked:50', 'agents_cap_near', 'agents_dlq', 'agents_gateway_near'].sort());
     told.length = 0;
     assert.deepEqual(await sweepAgentAlerts(w.env, NOW, deps), { cap_80: 0, cap_100: 0, blocked: 0, waiting: 0, dlq: 0, gateway_70: 0 }, 'nothing twice in its window');
     assert.deepEqual(told, []);

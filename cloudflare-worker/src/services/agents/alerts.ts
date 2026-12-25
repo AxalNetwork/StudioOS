@@ -7,6 +7,7 @@
  *   alert                          to              once per
  *   an agent at 80% of its cap     sponsor + team  agent, UTC month
  *   an agent at 100% of its cap    sponsor + team  agent, UTC month
+ *   either of those two (D11105)   HQ              agent, UTC month, in a window of its own
  *   a task blocked after 3 tries   sponsor + team  task
  *   an approval waiting 3 days     sponsor + team  proposal
  *   DLQ arrivals (agent runs)      HQ ops          new rows (a high-water mark)
@@ -78,27 +79,57 @@ export type AlertDeps = { tellTeam: typeof tellTeam; tellHq: typeof tellHq };
 const DEFAULT_DEPS: AlertDeps = { tellTeam, tellHq };
 export type AlertCounts = { cap_80: number; cap_100: number; blocked: number; waiting: number; dlq: number; gateway_70: number };
 
-/** Caps: each agent with a cap and this month's known spend at or past a threshold, once a month per threshold. */
+/**
+ * Caps: each agent with a cap and this month's known spend at or past a threshold, once a month per threshold,
+ * to its team and to HQ (D11105). The two windows are separate, so neither side's failure costs the other its notice.
+ * Every agent past 80% is reached: pages go on by id until ALERTS_PER_SWEEP notices are out or no agent is left.
+ */
 async function capAlerts(env: Env, now: Date, d: AlertDeps, out: AlertCounts) {
-  const rows = (await env.DB.prepare(
-    `SELECT a.*, COUNT(l.id) AS runs,
-            SUM(CASE WHEN l.charged_microusd IS NOT NULL THEN l.charged_microusd END) AS charged,
-            SUM(CASE WHEN l.charged_microusd IS NULL THEN 1 ELSE 0 END) AS unknown
-       FROM team_agents a JOIN ai_usage_logs l ON l.agent_id = a.id AND l.created_at >= ?
-      WHERE a.status != 'removed' AND a.monthly_cap_microusd > 0
-      GROUP BY a.id ORDER BY a.id LIMIT ?`,
-  ).bind(monthStart(now), ALERTS_PER_SWEEP).all<AgentRow & { runs: number; charged: number | null; unknown: number | null }>()).results ?? [];
-  for (const a of rows) {
-    if (Number(a.unknown) > 0 || !Number(a.runs)) continue;
-    const pct = (Number(a.charged) / Number(a.monthly_cap_microusd)) * 100;
-    for (const t of CAP_THRESHOLDS) {
-      if (pct < t) continue;
-      if (!(await firstInWindow(env, `agents:alert:cap${t}:${a.id}:${monthKey(now)}`, 40 * DAY))) continue;
-      await d.tellTeam(env, a, t === 100
-        ? { type: 'agent_cap_reached', title: `${nameOf(a)} reached its monthly cap`, body: `${nameOf(a)} has spent its whole monthly cap. It will not run again this month unless an editor raises the cap.` }
-        : { type: 'agent_cap_near', title: `${nameOf(a)} is near its monthly cap`, body: `${nameOf(a)} has spent ${t}% of its monthly cap.` });
-      if (t === 100) out.cap_100 += 1; else out.cap_80 += 1;
+  let after = 0;
+  let sent = 0;
+  for (;;) {
+    const rows = (await env.DB.prepare(
+      `SELECT a.*, SUM(l.charged_microusd) AS charged
+         FROM team_agents a JOIN ai_usage_logs l ON l.agent_id = a.id AND l.created_at >= ?
+        WHERE a.status != 'removed' AND a.monthly_cap_microusd > 0 AND a.id > ?
+        GROUP BY a.id
+       HAVING COUNT(*) = COUNT(l.charged_microusd) AND SUM(l.charged_microusd) * 100.0 >= a.monthly_cap_microusd * ?
+        ORDER BY a.id LIMIT ?`,
+    ).bind(monthStart(now), after, CAP_THRESHOLDS[0], ALERTS_PER_SWEEP).all<AgentRow & { charged: number }>()).results ?? [];
+    for (const a of rows) {
+      after = Number(a.id);
+      const pct = (Number(a.charged) / Number(a.monthly_cap_microusd)) * 100;
+      for (const t of CAP_THRESHOLDS) {
+        if (pct < t) continue;
+        const window = `${a.id}:${monthKey(now)}`;
+        if (await firstInWindow(env, `agents:alert:cap${t}:${window}`, 40 * DAY)) {
+          sent += 1;
+          if (t === 100) out.cap_100 += 1; else out.cap_80 += 1;
+          try {
+            await d.tellTeam(env, a, t === 100
+              ? { type: 'agent_cap_reached', title: `${nameOf(a)} reached its monthly cap`, body: `${nameOf(a)} has spent its whole monthly cap. It will not run again this month unless an editor raises the cap.` }
+              : { type: 'agent_cap_near', title: `${nameOf(a)} is near its monthly cap`, body: `${nameOf(a)} has spent ${t}% of its monthly cap.` });
+          } catch { console.warn('[agents] alert_cap_team_failed'); }
+        }
+        const hqKey = `agents:alert:hq_cap${t}:${window}`;
+        if (await firstInWindow(env, hqKey, 40 * DAY)) {
+          sent += 1;
+          let told = 0;
+          try {
+            told = await d.tellHq(env, {
+              type: t === 100 ? 'agents_cap_reached' : 'agents_cap_near',
+              title: t === 100 ? `${nameOf(a)} reached its monthly cap` : `${nameOf(a)} is near its monthly cap`,
+              body: `An AI agent on a ${a.scope_kind === 'company' ? 'company' : 'project'} team has spent ${t === 100 ? 'its whole' : `${t}% of its`} monthly cap. Its sponsor and team are told separately.`,
+              link: '/hq/ai-agents/operations',
+            });
+          } catch { console.warn('[agents] alert_cap_hq_failed'); }
+          // Nobody at HQ heard it: the window opens again, so the next sweep tries once more.
+          if (!told) try { await env.RATE_LIMITS.delete(hqKey); } catch { /* it lapses with the month */ }
+        }
+      }
+      if (sent >= ALERTS_PER_SWEEP) return;
     }
+    if (rows.length < ALERTS_PER_SWEEP) return;
   }
 }
 
