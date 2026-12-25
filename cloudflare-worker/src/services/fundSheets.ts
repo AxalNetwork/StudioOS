@@ -18,7 +18,7 @@
  */
 import type { Env } from '../types';
 import { encryptString, decryptString } from './cryptoBox';
-import { assertProviderRunning } from './providerPause';
+import { assertProviderRunning, pausedSentence, providerPaused } from './providerPause';
 import { callbackBase, stripTrailingSlashes } from '../util/url';
 
 const GOOGLE_AUTH_URL = 'https://accounts.google.com/o/oauth2/v2/auth';
@@ -998,6 +998,8 @@ export function findTab(tabs: SheetTab[], gid: number): SheetTab {
 }
 
 async function accessTokenFor(env: Env, userId: number): Promise<{ token: string; google_email: string | null }> {
+  // D11104: refused before the token is opened.
+  if (await providerPaused(env, 'google_calendar')) throw new SheetSyncError('provider_paused', 503, pausedSentence('Google'));
   const tok = await loadSheetsToken(env, userId);
   if (!tok) throw new SheetSyncError('not_connected', 409, 'Connect a Google account first.');
   const access = await refreshSheetsAccessToken(env, tok.refresh_token);

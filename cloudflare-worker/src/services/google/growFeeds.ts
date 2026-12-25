@@ -27,6 +27,7 @@
  * event only its id, its title without the tag and its date are kept: never
  * its description, place or attendees.
  */
+import { ProviderPausedError } from '../providerPause';
 import { providerFetch } from '../../util/fetchWithTimeout';
 import type { Env } from '../../types';
 import { loadRefreshTokenExport, reencryptRefreshTokenExport, refreshGoogleAccessToken } from '../calendar';
@@ -342,7 +343,10 @@ export async function readCalendar(env: Env, userId: number, today: string, fetc
     if (!stored?.raw) throw new WorkspaceError('google_not_connected', 409);
     token = await refreshGoogleAccessToken(env, stored.raw);
     if (stored.wasPlaintext) await reencryptRefreshTokenExport(env, 'google_oauth_tokens', userId, stored.raw);
-  } catch (e) { throw e instanceof WorkspaceError ? e : new WorkspaceError('calendar_reconnect', 409); }
+  } catch (e) {
+    if (e instanceof ProviderPausedError) throw new WorkspaceError('calendar_unreadable'); // D11104: nothing for the member to reconnect
+    throw e instanceof WorkspaceError ? e : new WorkspaceError('calendar_reconnect', 409);
+  }
   const from = Date.parse(`${today}T00:00:00Z`);
   const events: CalendarEvent[] = [];
   let pageToken = '';

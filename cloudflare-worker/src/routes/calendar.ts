@@ -64,7 +64,7 @@ export { preflightOAuthSecrets };
 import { encryptString } from '../services/cryptoBox';
 import { bindingKey, runSchemaBootstrap } from '../util/schemaBootstrap';
 import { refuse } from '../util/refusal';
-import { pausedSentence, providerPaused } from '../services/providerPause';
+import { pausedSentence, ProviderPausedError, providerPaused } from '../services/providerPause';
 import { parseReturn, returnFromNonce, returnTag } from '../util/oauthReturn';
 
 const calendar = new Hono<{ Bindings: Env }>();
@@ -1399,10 +1399,25 @@ async function syncErrorFields(env: Env, userId: number, provider: SyncProvider,
 }
 
 /** Write what a full sync left: a refused copy, a refused connection, or a clean run. */
+/** D11104: HQ has this provider switched off. 503 with our sentence, and nothing stored against the member's connection. */
+const CALENDAR_SWITCH = { google: ['google_calendar', 'Google'], microsoft: ['microsoft_365', 'Microsoft 365'] } as const;
+async function pausedRefusal(c: any, provider: SyncProvider): Promise<Response | null> {
+  const [key, name] = CALENDAR_SWITCH[provider];
+  return await providerPaused(c.env, key) ? refuse(c, 503, { code: 'provider_paused', message: pausedSentence(name) }) : null;
+}
+/** The same, for a disconnect that asked for the copies to go first: they cannot be reached now, but the connection can still go. */
+async function pausedCopies(c: any, provider: SyncProvider): Promise<Response | null> {
+  const [key, name] = CALENDAR_SWITCH[provider];
+  return await providerPaused(c.env, key) ? refuse(c, 503, {
+    code: 'provider_paused',
+    message: `Axal has paused ${name} for every customer, so the copies cannot be removed now. Disconnect and keep the copies, or try again once Axal turns ${name} back on.`,
+  }) : null;
+}
+
 async function settleSync(env: Env, userId: number, provider: SyncProvider,
   outcome: { failed: number } | { error: any }): Promise<void> {
   if ('error' in outcome) {
-    if (outcome.error?.message === 'not_connected') return;
+    if (outcome.error?.message === 'not_connected' || outcome.error instanceof ProviderPausedError) return;
     await recordSyncError(env, userId, provider,
       outcome.error?.code === 'connection_refused' ? 'connection_refused' : 'sync_failed');
   } else if (outcome.failed > 0) {
@@ -1481,9 +1496,9 @@ export async function revokeAndDisconnectGoogle(
   env: Env, userId: number, fetcher: typeof fetch = providerFetch,
   options: { preserveCalendarSync?: boolean; preserveGoogleIdentity?: boolean } = {},
 ): Promise<void> {
-  const token = await loadRefreshTokenExport(env, 'google_oauth_tokens', userId);
-  // D11104: while HQ has Google switched off nothing is sent there, so the grant is only deleted here.
-  if (token && !(await providerPaused(env, 'google_calendar'))) {
+  // D11104: while HQ has Google switched off its grant is not opened and nothing is sent there: it is only deleted here.
+  const token = await providerPaused(env, 'google_calendar') ? null : await loadRefreshTokenExport(env, 'google_oauth_tokens', userId);
+  if (token) {
     try {
       await revokeGoogleOAuthGrant(token.raw, fetcher);
     } catch (cause: any) {
@@ -1728,6 +1743,8 @@ export function meetScopesOnConnect(env: Env, explicitMeetConsent: boolean): boo
 
 async function startGoogleOAuth(c: any, meetTranscripts = false) {
   const user = await requireAuth(c);
+  const paused = await pausedRefusal(c, 'google');
+  if (paused) return paused;
   // Task #1 — pass the Axal user's email as `login_hint` so Google's
   // account chooser pre-selects the matching row. Falls through as
   // undefined if the JWT somehow lacks an email (older sessions).
@@ -2098,6 +2115,8 @@ async function disconnectGoogle(c: any) {
   const user = await requireAuth(c);
   await ensureCalendarOAuthSchema(c.env);
   const removeCopies = await wantsCopiesRemoved(c);
+  const paused = removeCopies ? await pausedCopies(c, 'google') : null;
+  if (paused) return paused;
   if (removeCopies && !(await removeProviderCopies(c.env, user.id, 'google')).ok) {
     return c.json({ error: COPIES_NOT_REMOVED }, 502);
   }
@@ -2123,6 +2142,8 @@ calendar.post('/google/sync', safe('g_sync', 'Google sync failed', async (c) => 
   if (!googleOAuthAvailable(c.env)) {
     return c.json({ detail: 'Google OAuth not configured on server' }, 503);
   }
+  const paused = await pausedRefusal(c, 'google');
+  if (paused) return paused;
   const url = new URL(c.req.url);
   const fromQ = url.searchParams.get('from');
   const toQ = url.searchParams.get('to');
@@ -2164,6 +2185,8 @@ calendar.get('/microsoft/status', safe('m_status', 'Could not load Microsoft sta
 
 async function startMicrosoftOAuth(c: any) {
   const user = await requireAuth(c);
+  const paused = await pausedRefusal(c, 'microsoft');
+  if (paused) return paused;
   // Parity with startGoogleOAuth — let the Integrations page hand-off
   // remember its origin across the Microsoft round-trip via the same
   // short-lived, scoped cookie; Build's return rides in the signed nonce too (#1597).
@@ -2253,6 +2276,8 @@ async function disconnectMicrosoft(c: any) {
   const user = await requireAuth(c);
   await ensureCalendarOAuthSchema(c.env);
   const removeCopies = await wantsCopiesRemoved(c);
+  const paused = removeCopies ? await pausedCopies(c, 'microsoft') : null;
+  if (paused) return paused;
   if (removeCopies && !(await removeProviderCopies(c.env, user.id, 'microsoft')).ok) {
     return c.json({ error: COPIES_NOT_REMOVED }, 502);
   }
@@ -2271,6 +2296,8 @@ calendar.post('/microsoft/sync', safe('m_sync', 'Microsoft sync failed', async (
   if (!microsoftOAuthAvailable(c.env)) {
     return c.json({ detail: 'Microsoft OAuth not configured on server' }, 503);
   }
+  const paused = await pausedRefusal(c, 'microsoft');
+  if (paused) return paused;
   const url = new URL(c.req.url);
   const fromQ = url.searchParams.get('from');
   const toQ = url.searchParams.get('to');

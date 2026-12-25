@@ -85,6 +85,7 @@ export const MEETING_ERRORS = {
   meet_reconnect: 'Google no longer accepts Axal’s access. Reconnect Google in Account › Connectors, then retry.',
   meet_api_disabled: 'Reading Google Meet transcripts is not turned on for Axal yet, so this transcript cannot be fetched.',
   meet_unreachable: 'Google Meet did not answer. Try again in a minute.',
+  meet_paused: 'Axal has paused Google for every customer. Nothing is wrong with your connection. Try again once Axal turns it back on.',
   meet_create_failed: 'Google Calendar could not create the call. Try again in a minute.',
   meet_link_unavailable: 'Google Calendar created the event but gave it no Meet link. Check that Google Meet is on for your account, then try again.',
   meet_fetch_failed: 'Google Meet refused the request for this call’s transcript. Try again later.',

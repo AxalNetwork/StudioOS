@@ -27,7 +27,7 @@ fails.
 | Member action | `POST /api/founder/validate/meetings/instant` (Record a session) | `routes/founder_validate_meetings.ts` |
 | Join link accepted | `https` on `teams.microsoft.com`, `teams.live.com` or `teams.cloud.microsoft` only | `teamsJoinUrl` |
 | No-link path | an event with no join link is deleted again (`DELETE /me/events/{id}`), and the member gets `teams_personal_account` | `createTeamsMeeting` |
-| Refusals | `teams_not_connected` (409), `teams_reconnect` (refresh 400/401, or Graph 401/403), `teams_personal_account` (409), `teams_create_failed` (502), `teams_unreachable` (429, 5xx or timeout; 503) | `TEAMS_ERRORS` |
+| Refusals | `teams_not_connected` (409), `teams_reconnect` (refresh 400/401, or Graph 401/403), `teams_personal_account` (409), `teams_create_failed` (502), `teams_unreachable` (429, 5xx or timeout; 503), `teams_paused` (HQ has Microsoft 365 switched off, D11104; 503) | `TEAMS_ERRORS` |
 | Disconnect | deletes the member's `microsoft_oauth_tokens` row; Microsoft has no per-grant revoke call here | `disconnectMicrosoft` |
 
 **Callbacks per environment.** Each is derived from the environment's own
@@ -156,6 +156,7 @@ no customer data. Record only environment, result and counts (§5).
 | `AADSTS700016` | client id not in the tenant the authority names | fix `MICROSOFT_TENANT_ID` or the supported account types |
 | `teams_personal_account` for a work account | no Teams licence, or Teams disabled for the user | license the organizer or create the meeting in Teams |
 | `teams_unreachable` | Graph throttled or down | retry later; nothing to change |
+| `teams_paused` | HQ has Microsoft 365 switched off (HQ · Platform → Switches, D11104) | release the switch; the member has nothing to change |
 
 ## 5. Evidence log
 

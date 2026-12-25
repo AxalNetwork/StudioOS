@@ -15,6 +15,7 @@
  * underlying booking. Callers wrap with `c.executionCtx.waitUntil(...)`
  * so the booking response returns immediately and sync happens after.
  */
+import { assertProviderRunning, providerPaused } from '../providerPause';
 import type { Env } from '../../types';
 import { getSQL } from '../../db';
 import type { CalendarEvent } from '../calendar';
@@ -41,6 +42,14 @@ type Provider = 'google' | 'microsoft';
 const JOB_LEASE = 120_000;
 const MAX_ATTEMPTS = 6;
 const RETRY_BASE_MINUTES = 5;
+/** D11104: how often a copy looks again while HQ has its provider switched off. */
+const PAUSED_RETRY_MINUTES = 15;
+/** D11104: the HQ switch over each provider's grant. */
+const SWITCH_OF = { google: 'google_calendar', microsoft: 'microsoft_365' } as const;
+const HAS_GRANT = {
+  google_oauth_tokens: "SELECT refresh_token FROM google_oauth_tokens WHERE user_id = ? AND refresh_token <> ''",
+  microsoft_oauth_tokens: "SELECT refresh_token FROM microsoft_oauth_tokens WHERE user_id = ? AND refresh_token <> ''",
+} as const;
 const GOOGLE_USAGE_LIMIT_RETRY_BASE_MINUTES = 60;
 type CopyJob = {
   user_id: number; provider: Provider; source_kind: AxalKind; source_id: number;
@@ -86,12 +95,13 @@ async function attendeeUserIds(env: Env, ev: CalendarEvent): Promise<number[]> {
  *   preference_unreadable  the setting could not be read: no NEW copy is made
  *   disconnected           the member has no token for this provider
  *   connection_refused     the saved connection would not refresh
+ *   provider_paused        HQ has the provider switched off (D11104); the copy waits, and nothing is stored against the member
  *   write_refused          the provider did not accept the write
  *   copied                 the copy was made or updated
  */
 export type CopyOutcome =
   | 'copied' | 'existing_copy' | 'not_selected' | 'preference_unreadable'
-  | 'disconnected' | 'connection_refused' | 'write_refused';
+  | 'disconnected' | 'connection_refused' | 'write_refused' | 'provider_paused';
 
 /** What one create hook did, per member and provider: outcomes only, never a title, an address or a body. */
 export type SyncReport = Array<{ userId: number; provider: 'google' | 'microsoft'; outcome: CopyOutcome }>;
@@ -136,6 +146,8 @@ async function pushOneUserOneProvider(
   failure?: (state: 'pending' | 'parked' | 'refused', retryBaseMinutes?: number) => void,
   stillCurrent?: () => Promise<boolean>,
 ): Promise<CopyOutcome> {
+  // D11104: HQ's switch is not the member's error: no sync error, and the job waits (runCopyJob keeps its attempts).
+  if (await providerPaused(env, SWITCH_OF[provider])) { failure?.('pending'); return 'provider_paused'; }
   const tokTable = provider === 'google' ? 'google_oauth_tokens' : 'microsoft_oauth_tokens';
   const tok = await loadRefreshToken(env, tokTable, userId);
   if (!tok) { failure?.('parked'); return 'disconnected'; }
@@ -274,17 +286,20 @@ async function runCopyJob(env: Env, key: Pick<CopyJob, 'user_id' | 'provider' | 
   } catch {
     console.warn('[calendar/sync] copy_job_failed');
   }
-  if (state === 'pending' && job.attempts >= MAX_ATTEMPTS) state = 'refused';
-  const next = now + Math.min(6 * 60, retryBaseMinutes * 2 ** Math.min(job.attempts - 1, 7)) * 60_000;
+  // D11104: a pause costs no attempt, so a copy made while a provider is off is still made once it is back on.
+  const paused = outcome === 'provider_paused';
+  if (state === 'pending' && !paused && job.attempts >= MAX_ATTEMPTS) state = 'refused';
+  const next = now + (paused ? PAUSED_RETRY_MINUTES : Math.min(6 * 60, retryBaseMinutes * 2 ** Math.min(job.attempts - 1, 7))) * 60_000;
   const current = await env.DB.prepare(`
     UPDATE calendar_copy_jobs SET
       state = CASE WHEN generation = ? AND state = 'pending' THEN ? ELSE state END,
       outcome_code = CASE WHEN generation = ? AND state = 'pending' THEN ? ELSE outcome_code END,
       next_attempt_at = CASE WHEN generation = ? AND state = 'pending' THEN ? ELSE next_attempt_at END,
+      attempts = CASE WHEN generation = ? AND ? = 1 THEN MAX(attempts - 1, 0) ELSE attempts END,
       updated_at = ?, lease_until = NULL
     WHERE ? = user_id AND provider = ? AND source_kind = ? AND source_id = ? AND lease_until = ?
     RETURNING state
-  `).bind(job.generation, state, job.generation, outcome, job.generation, next, now, ...args, lease).first<{ state: string }>();
+  `).bind(job.generation, state, job.generation, outcome, job.generation, next, job.generation, paused ? 1 : 0, now, ...args, lease).first<{ state: string }>();
   if (outcome === 'copied' || outcome === 'existing_copy') {
     const latest = current ?? await env.DB.prepare(`
       SELECT state FROM calendar_copy_jobs WHERE ? = user_id AND provider = ? AND source_kind = ? AND source_id = ?
@@ -364,7 +379,8 @@ export async function onAxalSessionCreated(env: Env, ev: CalendarEvent, update =
         return;
       }
       const table = provider === 'google' ? 'google_oauth_tokens' : 'microsoft_oauth_tokens';
-      if (!await loadRefreshToken(env, table, uid)) {
+      // D11104: whether a grant is stored, without opening it: a paused provider's copy is still queued.
+      if (!await env.DB.prepare(HAS_GRANT[table]).bind(uid).first()) {
         report.push({ userId: uid, provider, outcome: 'disconnected' });
         return;
       }
@@ -418,6 +434,15 @@ export async function onAxalSessionCancelled(
     // can finish the job; otherwise a transient 5xx would permanently
     // orphan the external event with no mapping back to Axal.
     await Promise.all(rows.map(async (r) => {
+      // D11104: the copy cannot be reached while HQ has the provider off. The mapping stays, marked as not deleted.
+      if (await providerPaused(env, SWITCH_OF[r.provider as Provider])) {
+        await sql`
+          UPDATE calendar_sync_records SET last_error = ${'calendar_delete_failed'}
+          WHERE user_id = ${r.user_id} AND provider = ${r.provider}
+            AND source_kind = ${kind} AND source_id = ${sourceId}
+        `;
+        return;
+      }
       const tokTable = r.provider === 'google' ? 'google_oauth_tokens' : 'microsoft_oauth_tokens';
       const tok = await loadRefreshToken(env, tokTable, r.user_id);
       // No refresh token = user disconnected. D1209: a disconnect now keeps
@@ -545,6 +570,7 @@ export async function pushOneEventForUser(
 export async function removeProviderCopies(
   env: Env, userId: number, provider: 'google' | 'microsoft',
 ): Promise<{ ok: boolean; removed: number }> {
+  await assertProviderRunning(env, SWITCH_OF[provider]); // D11104: the route says so; nothing is stored as an error
   const sql = getSQL(env);
   const rows = await sql`
     SELECT source_kind, source_id, external_event_id FROM calendar_sync_records
