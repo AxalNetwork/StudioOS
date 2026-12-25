@@ -430,6 +430,7 @@ const D1_TABLES: ReadonlyArray<readonly [string, string, Group]> = [
   ['formation_case_stages', 'owner_user_id', 'records'],
   ['formation_case_suggestions', 'created_by', 'records'],
   ['formation_cases', 'user_id hq_owner_user_id', 'records'],
+  ['formation_document_findings', 'recorded_by', 'records'],
   ['formation_counsel_admissions', 'user_id', 'records'],
   ['formation_partner_coverage', 'created_by switched_by', 'records'],
   ['formation_partner_credentials', 'created_by checked_by', 'records'],
