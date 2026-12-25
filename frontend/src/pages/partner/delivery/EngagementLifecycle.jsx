@@ -3,6 +3,7 @@ import { api } from '../../../lib/api';
 import {
   Section, Field, SaveNote, inputClass, buttonClass, ghostButtonClass, formatDay,
 } from '../kit';
+import { firmCan, firmHides } from '../../../lib/firmLimits.js';
 
 /**
  * Delivery · Board — the engagement lifecycle and the invoice ledger (D395).
@@ -57,9 +58,10 @@ export function lifecycleStepsFor(status) {
  * invoice, or nothing yet. An invoiced row with no number on it says so rather
  * than printing a blank where the number goes.
  */
-export function ledgerLine(row) {
+export function ledgerLine(row, limited) {
   if (row.status === 'invoiced') {
     const when = row.invoiced_at ? formatDay(row.invoiced_at) : null;
+    if (firmHides(limited, 'invoices')) return 'Invoice issued. Its number and date are not shown to you.';
     const num = row.invoice_id ? `Invoice ${row.invoice_id}` : 'Invoice issued, no number recorded';
     return when ? `${num} · issued ${when}` : num;
   }
@@ -81,13 +83,16 @@ export function runStep(client, step, id, text) {
   throw new Error(`Unknown step: ${step}`);
 }
 
-function LifecycleRow({ row, client, onChanged }) {
+/** The part of a function each step belongs to (COR-20). */
+const STEP_PART = { start: 'deliverables', deliver: 'deliverables', invoice: 'collection', cancel: 'scope' };
+
+function LifecycleRow({ row, client, onChanged, limited }) {
   const [open, setOpen] = useState(null); // 'deliver' | 'cancel' | null
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState(null);
-  const steps = lifecycleStepsFor(row.status);
-  const ledger = ledgerLine(row);
+  const steps = lifecycleStepsFor(row.status).filter((s) => firmCan(limited, STEP_PART[s]));
+  const ledger = ledgerLine(row, limited);
 
   const go = async (step) => {
     setBusy(true); setNote(null);
@@ -161,7 +166,7 @@ function LifecycleRow({ row, client, onChanged }) {
  * is always a row the board drew; `client` is injectable for tests and defaults
  * to the api client.
  */
-export default function EngagementLifecycle({ rows, client = api, onChanged }) {
+export default function EngagementLifecycle({ rows, client = api, onChanged, limited = null }) {
   const list = Array.isArray(rows) ? rows : [];
   if (list.length === 0) return null;
   const awaiting = list.filter((r) => r.status === 'delivered' || r.status === 'reviewed').length;
@@ -174,7 +179,7 @@ export default function EngagementLifecycle({ rows, client = api, onChanged }) {
       </p>
       <ul className="space-y-2">
         {list.map((r) => (
-          <LifecycleRow key={r.engagement_id} row={r} client={client} onChanged={onChanged} />
+          <LifecycleRow key={r.engagement_id} row={r} client={client} onChanged={onChanged} limited={limited} />
         ))}
       </ul>
     </Section>

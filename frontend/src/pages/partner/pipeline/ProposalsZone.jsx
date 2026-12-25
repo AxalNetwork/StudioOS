@@ -24,6 +24,7 @@ import { Pill } from '../../../ui';
 import { useAuth } from '../../../hooks/useAuthSync';
 import { isSuperAdminUser } from '../../../lib/shellRole';
 import { Eyebrow, Instrument, NotRecorded } from '../../../workspaces/canvasKit';
+import { FirmLimitLine } from '../FirmLimits.jsx';
 
 // D5582 part 7 (WG-15C): loaded only for a Super Admin, so the partner's page carries none of it.
 const ConfirmStrip = lazy(() => import('../../hq/workgraph/drafting/DraftingPage').then((m) => ({ default: m.ConfirmStrip })));
@@ -481,7 +482,7 @@ export default function PartnerProposalsZone() {
         loading={state.loading}
         error={unlinked ? null : state.error}
         onRetry={load}
-        notice={<>{unlinked ? <NoPartnerProfile /> : null}<PipelineReadStatus state={state} onRetry={load} /></>}
+        notice={<>{unlinked ? <NoPartnerProfile /> : <FirmLimitLine limited={state.data?.limited} part="scope" />}<PipelineReadStatus state={state} onRetry={load} /></>}
         isEmpty={unlinked || (items.length === 0)}
         empty={(
           <NothingYet

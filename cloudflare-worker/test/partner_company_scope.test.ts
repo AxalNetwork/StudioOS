@@ -37,6 +37,7 @@ import { SignJWT } from 'jose';
 import services from '../src/routes/services.ts';
 import { needs as needsRouter, quotesRouter, engagementsRouter } from '../src/routes/needs.ts';
 import comarketing from '../src/routes/comarketing.ts';
+import { PARTNER_FIRM_SQL } from './_partner_firm_schema.ts';
 
 const JWT_SECRET = 'unit-test-jwt-secret-0123456789-abcdef';
 
@@ -90,6 +91,7 @@ function freshDb() {
     enableDoubleQuotedStringLiterals: true,
   });
   db.exec(`
+    ${PARTNER_FIRM_SQL}
     CREATE TABLE users (
       id INTEGER PRIMARY KEY, role TEXT NOT NULL, founder_id INTEGER, partner_id INTEGER,
       is_active INTEGER NOT NULL DEFAULT 1, jwt_min_iat INTEGER, name TEXT, email TEXT

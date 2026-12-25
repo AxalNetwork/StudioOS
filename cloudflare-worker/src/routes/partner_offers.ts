@@ -56,7 +56,10 @@ import {
 } from './_partner_workspace_helpers';
 import { WON_MEASURE_BASIS } from '../services/serviceMeasures';
 
+import { OFFERS, firmLimits } from '../services/partnerFirmAccess';
+
 const partnerOffers = new Hono<{ Bindings: Env }>();
+partnerOffers.use('*', firmLimits('/api/partner/offers', OFFERS));
 
 async function actingPartner(c: any): Promise<{ user: User; partnerId: number }> {
   const user = (await requireAuth(c)) as User;

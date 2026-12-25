@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { api } from '../../../lib/api';
 import { partnerDeliveryHistoryApi } from '../../../lib/api/partnerDeliveryHistory';
 import {
@@ -20,6 +20,8 @@ import { useMutations, useZoneRead, signature, failureNote, stated } from './use
 import { DeliveryNote } from './deliveryEdits';
 import { EngagementFocusBar, focusEngagementId, focusLabel, matchesFocus, useEngagementFocus } from './engagementFocus';
 import { HistoryPager, useMorePages } from './historyPages';
+import { DeliveryFact, FactsUnavailable, useDeliveryFacts } from './DeliveryFacts.jsx';
+import { FirmLimitLine } from '../FirmLimits.jsx';
 
 /**
  * Delivery · Deliverables — `/delivery/deliverables`.
@@ -47,6 +49,9 @@ import { HistoryPager, useMorePages } from './historyPages';
  * or Never opened; one sent before, or with no link, still reads "Read status
  * unavailable" and says which.
  */
+
+/** "3" reads v3; "v2", "final" and "rev C" are shown as they were typed. */
+export const versionLabel = (version) => (version ? (/^\d/.test(version) ? `v${version}` : version) : undefined);
 
 function OpenedState({ row, readsUnavailable = false }) {
   if (!row.sent_at) return <span className="text-axal-faint">Not sent yet</span>;
@@ -112,7 +117,7 @@ export function changesSentFields(row, draft) {
   return ['title', 'version', 'link_url', 'sent_at'].some((k) => v(row?.[k]) !== v(draft?.[k]));
 }
 
-function DeliverableRow({ row, readsUnavailable = false, saving, deleting, onSave, onDelete, note }) {
+function DeliverableRow({ row, fact, onFact, limited, readsUnavailable = false, saving, deleting, onSave, onDelete, note }) {
   const [edit, setEdit] = useState(false);
   const [draft, setDraft] = useState(row);
   const [reason, setReason] = useState('');
@@ -136,6 +141,7 @@ function DeliverableRow({ row, readsUnavailable = false, saving, deleting, onSav
             <span className="text-[13px] font-extrabold tracking-tight">{row.title}</span>
             {row.version && <Pill tone="neutral">{row.version}</Pill>}
             <OpenedState row={row} readsUnavailable={readsUnavailable} />
+            {fact?.state === 'disputed' && <Pill tone="danger">Disputed</Pill>}
           </div>
           <div className="mt-0.5 flex flex-wrap items-center gap-x-3 text-[11.5px] text-axal-faint">
             <span>{row.founder_name || row.need_title || row.engagement_uid}</span>
@@ -155,6 +161,7 @@ function DeliverableRow({ row, readsUnavailable = false, saving, deleting, onSav
           {edit ? 'Cancel' : 'Edit'}
         </button>
       </div>
+      <DeliveryFact fact={fact} title={row.title} onSaved={onFact} limited={limited} />
 
       {edit && (
         <div className="mt-3 rounded-lg border border-axal-hairline bg-axal-ground p-3 dark:border-gray-700">
@@ -192,9 +199,7 @@ function DeliverableRow({ row, readsUnavailable = false, saving, deleting, onSav
           */}
           <p className="mt-2 text-[11.5px] leading-relaxed text-axal-faint">
             There is no control here for “opened” or “signed off”. Those are the
-            client’s to set, and this product has no surface where they can —
-            so every sent item reads unopened, and that reflects us rather than
-            them.
+            client’s to set.
           </p>
           <div className="mt-3 flex flex-wrap gap-2">
             {/* aria-disabled, not disabled, while a request is out: a disabled
@@ -259,7 +264,9 @@ export default function PartnerDeliverablesZone() {
     data: read.data?.data ?? null,
     engagements: read.data?.engagements ?? null,
   };
-  const [view, setView] = useState('never_opened');
+  // #10640: a hand-off links here with `?view=all`, because what it added is not sent yet.
+  const [params] = useSearchParams();
+  const [view, setView] = useState(params.get('view') === 'all' ? 'all' : 'never_opened');
   const [note, setNote] = useState(null);
   const [adding, setAdding] = useState(false);
   const EMPTY_ITEM = { engagement_id: '', title: '', version: '', link_url: '', sent_at: '' };
@@ -307,6 +314,7 @@ export default function PartnerDeliverablesZone() {
   const focus = useEngagementFocus();
   const allItems = Array.isArray(more?.items) ? more.items : [];
   const items = allItems.filter((r) => matchesFocus(r, focus.key));
+  const facts = useDeliveryFacts(allItems, read.data);
   const engagements = state.engagements || [];
   const focusId = focusEngagementId([engagements, allItems], focus.key);
   useEffect(() => {
@@ -467,7 +475,7 @@ export default function PartnerDeliverablesZone() {
       loading={state.loading}
       error={unlinked ? null : state.error}
       onRetry={load}
-      notice={unlinked ? <NoPartnerProfile /> : null}
+      notice={unlinked ? <NoPartnerProfile /> : <FirmLimitLine limited={state.data?.limited} part="deliverables" />}
       isEmpty={unlinked || (items.length === 0)}
       empty={(
         <div className="space-y-4">
@@ -557,7 +565,7 @@ export default function PartnerDeliverablesZone() {
               rowClass: isUnopened ? 'bg-red-50/40 dark:bg-red-950/10' : '',
               cells: [
                 row.founder_name ? { text: row.founder_name } : { nr: true },
-                { text: row.title, sub: row.version ? `v${row.version}` : undefined },
+                { text: row.title, sub: versionLabel(row.version) },
                 row.sent_at ? { text: formatDay(row.sent_at) } : { nr: true },
                 // AGE IS SINCE SENDING, and it is the number the row is sorted
                 // by. An unsent draft has no age, which is not the same as an
@@ -572,6 +580,8 @@ export default function PartnerDeliverablesZone() {
                 // the client ignored it.
                 row.signed_off_at
                   ? { pill: 'Signed off', pillTone: 'ok' }
+                  : facts.facts[row.id]?.state === 'disputed'
+                  ? { pill: 'Disputed', pillTone: 'danger' }
                   : (row.opened_at
                     ? { pill: 'Opened', pillTone: 'info' }
                     : (row.sent_at
@@ -607,10 +617,13 @@ export default function PartnerDeliverablesZone() {
 
         <Section title="Log">
           <div>
+            {facts.failed && <FactsUnavailable onRetry={facts.load} />}
             {ordered.map((row) => (
               <DeliverableRow
                 key={row.id}
                 row={row}
+                fact={facts.facts[row.id]}
+                onFact={(f) => (f ? facts.put(f) : facts.load())} limited={facts.limited}
                 readsUnavailable={readsUnavailable}
                 saving={isPending(`save:${row.id}`)}
                 deleting={isPending(`delete:${row.id}`)}

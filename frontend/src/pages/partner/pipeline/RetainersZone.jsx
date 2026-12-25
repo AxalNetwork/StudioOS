@@ -24,6 +24,7 @@ import {
   isNoPartnerProfile, inputClass, buttonClass, ghostButtonClass,
   moneyCents, dollarsToCents, formatDay,
 } from '../kit';
+import { FirmLimitLine } from '../FirmLimits.jsx';
 
 /**
  * Pipeline · Retainers — `/pipeline/retainers`.
@@ -592,7 +593,7 @@ export default function PartnerRetainersZone() {
       loading={state.loading}
       error={unlinked ? null : state.error}
       onRetry={load}
-      notice={<>{unlinked ? <NoPartnerProfile /> : null}<PipelineReadStatus state={state} onRetry={load} /></>}
+      notice={<>{unlinked ? <NoPartnerProfile /> : <FirmLimitLine limited={state.data?.limited} part="renewal" />}<PipelineReadStatus state={state} onRetry={load} /></>}
       isEmpty={unlinked || (items.length === 0)}
       empty={(
         <NothingYet

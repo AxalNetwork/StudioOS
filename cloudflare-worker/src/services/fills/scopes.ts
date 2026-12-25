@@ -65,6 +65,7 @@ import { statusReportAccess } from '../statusReportAccess';
  * by the same rule. Every statement is literal; every value is bound.
  */
 import type { Env, User } from '../../types';
+import { firmAccess, maySee } from '../partnerFirmAccess';
 import { inSupportBook, myPerk, offeringOwned, supportBookIds } from '../profileWriteGates';
 import { noteFirm, visibleDeal } from '../dealNotes';
 import { mayApplyTo } from '../testing';
@@ -147,10 +148,12 @@ export const RECORD_SCOPES: Readonly<Record<string, RecordScope>> = Object.freez
           : await env.DB.prepare('SELECT partner_id, founder_id FROM engagements WHERE id = ?').bind(parentId).first<{ partner_id: number; founder_id: number | null }>();
       // #4673: the one status-report policy (services/statusReportAccess.ts). The client founder
       // reads a report only once it is sent; an unsent report is the firm's draft.
-      return statusReportAccess(row, engagement, {
-        partnerId: await myPartnerId(env, user),
-        founderId: (user as any).founder_id ?? null,
-      });
+      const partnerId = await myPartnerId(env, user);
+      const access = statusReportAccess(row, engagement, { partnerId, founderId: (user as any).founder_id ?? null });
+      if (partnerId == null || Number(engagement?.partner_id) !== partnerId) return access;
+      // D10640 part 12: within the firm, a report is Delivery's to read and to write.
+      const firm = await firmAccess(env, { ...user, partner_id: partnerId } as User);
+      return firm.sees ? { read: access.read && maySee(firm, 'work'), write: access.write && firm.edits.includes('deliverables') } : access;
     },
   },
   // #4046 (B2): /events/new. A new event hangs under its host, the caller (`POST /api/events` makes the caller

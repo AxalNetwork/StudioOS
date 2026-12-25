@@ -69,7 +69,10 @@ import {
   outsideCompany, requireOwnEngagement, requireOwnQuote, requirePartnerRole, retainerProjection, utilisationFor,
 } from './_partner_workspace_helpers';
 
+import { PIPELINE, firmLimits } from '../services/partnerFirmAccess';
+
 const partnerPipeline = new Hono<{ Bindings: Env }>();
+partnerPipeline.use('*', firmLimits('/api/partner/pipeline', PIPELINE));
 
 partnerPipeline.get('/activity', async (c) => {
   try {

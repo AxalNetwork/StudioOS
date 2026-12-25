@@ -6,6 +6,7 @@ import { Hono } from 'hono';
 import { SignJWT } from 'jose';
 import { d1Over } from './_d1_sqlite.mjs';
 import { AUTH_ERROR_STATUSES } from '../src/util/authErrors.ts';
+import { PARTNER_FIRM_SQL } from './_partner_firm_schema.ts';
 export const mig = (n: string) => readFileSync(`cloudflare-worker/sql/migrations/${n}`, 'utf8');
 const baseline = readFileSync('cloudflare-worker/sql/schema_baseline.sql', 'utf8');
 export function ddl(db: any, name: string) {
@@ -15,7 +16,7 @@ export function ddl(db: any, name: string) {
 /** `migrate`: true applies 477 and D752's 490; '477' stops after 477 (490's own migration test); false applies neither. */
 export function fixture(migrate: boolean | '477' = true) {
   const db = new DatabaseSync(':memory:', { enableForeignKeyConstraints: false, enableDoubleQuotedStringLiterals: true });
-  for (const t of ['users', 'super_admins', 'user_sessions', 'activity_logs', 'admin_audit_log', 'raise_prospects', 'deals', 'commitments', 'deal_invitations']) ddl(db, t);
+  for (const t of ['users', 'super_admins', 'user_sessions', 'activity_logs', 'admin_audit_log', 'raise_prospects', 'deals', 'commitments', 'deal_invitations', 'partners']) ddl(db, t);
   addCommitmentColumns(db); // D6076
   db.exec(`CREATE TABLE projects (id INTEGER PRIMARY KEY, name TEXT, founder_id INTEGER, company_id INTEGER);
     CREATE TABLE documents (id INTEGER PRIMARY KEY, project_id INTEGER);
@@ -33,6 +34,7 @@ export function fixture(migrate: boolean | '477' = true) {
       (1, 'fresh', 'totp', datetime('now')), (1, 'stale', 'totp', datetime('now', '-2 days')),
       (2, 'plain-totp', 'totp', datetime('now', '-2 days')), (2, 'plain-password', 'password', datetime('now'));
   `);
+  db.exec(PARTNER_FIRM_SQL);
   for (const m of ['028_partner_deals.sql', '311_revenue_entries.sql', '400_revenue_stripe_charge_index.sql']) db.exec(mig(m));
   db.exec("INSERT INTO partner_deals (id,user_id,deal_type,proposal_json,status) VALUES (1,20,'custom','{}','active'), (2,21,'custom','{}','active'), (3,20,'custom','{}','proposed')");
   if (migrate) db.exec(mig('477_mercury_personal.sql'));

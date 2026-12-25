@@ -38,6 +38,7 @@ import { fileURLToPath } from 'node:url';
 
 import partnerOffers from '../src/routes/partner_offers.ts';
 import { proofConsentMailer } from '../src/services/partnerProofConsent.ts';
+import { PARTNER_FIRM_SQL } from './_partner_firm_schema.ts';
 
 // D4672: answering needs a code mailed to the client. The mailer is swapped so
 // a test reads the code it would have sent; nothing leaves the process.
@@ -97,6 +98,7 @@ function freshDb() {
     enableDoubleQuotedStringLiterals: true,
   });
   db.exec(`
+    ${PARTNER_FIRM_SQL}
     CREATE TABLE users (
       id INTEGER PRIMARY KEY, role TEXT NOT NULL, partner_id INTEGER,
       is_active INTEGER NOT NULL DEFAULT 1, jwt_min_iat INTEGER, name TEXT, email TEXT

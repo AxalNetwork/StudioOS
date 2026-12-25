@@ -330,6 +330,6 @@ test('AdvisorStudioHome builds Today from all three reads, keeps the calendar an
 
 test('usePartnerHome keeps the reads that answered and asks again only for the others', () => {
   const home = src('../src/pages/partner/PartnerHomeP2.jsx');
-  assert.match(home, /const wanted = have \? Object\.keys\(READS\)\.filter\(\(key\) => !have\[key\]\) : Object\.keys\(READS\);/);
+  assert.match(home, /const wanted = have \? Object\.keys\(READS\)\.filter\(\(key\) => !have\[key\] && !have\.refused\?\.\[key\]\) : Object\.keys\(READS\);/);
   assert.match(home, /kept\.current = reads;/);
 });

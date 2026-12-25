@@ -128,7 +128,8 @@ test('AP6 drawer blocks, and every dialog says what it changes', () => {
 
 // ---------------------------------------------------------------- mounted
 
-function worker({ list = (q, json) => json(LIST), firm = (json) => json(FIRM), writes = {} } = {}) {
+const MAIN = { partner_id: 100, main_user_id: 11, settled_by: 'firm_email', accounts: [{ user_id: 11, name: 'Pia Example' }] };
+function worker({ list = (q, json) => json(LIST), firm = (json) => json(FIRM), main = (json) => json(MAIN), writes = {} } = {}) {
   const seen = [];
   const json = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
   globalThis.fetch = async (url, init = {}) => {
@@ -145,6 +146,7 @@ function worker({ list = (q, json) => json(LIST), firm = (json) => json(FIRM), w
     }
     if (p === '/api/admin/partners/firms') return list(u.searchParams, json);
     if (/^\/api\/admin\/partners\/firms\/\d+$/.test(p)) return firm(json);
+    if (/^\/api\/admin\/partners\/firms\/\d+\/main-account$/.test(p)) return main(json, method, init.body ? JSON.parse(init.body) : null);
     if (p === '/api/admin/partners/links') return json(LINKS);
     return json({});
   };
