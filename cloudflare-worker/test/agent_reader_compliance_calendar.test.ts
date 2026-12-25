@@ -45,7 +45,8 @@ function fixture() {
 const uid = (id: number) => `obligation:ob${String(id).padStart(30, '0')}`;
 const refs = (r: any) => r.data.records.map((x: any) => x.ref);
 
-test('one company’s obligations, by due date, with no private field and nothing of another company', async () => {
+test('one company’s obligations, by due date, with no private field and nothing of another company', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: new Date('2026-12-25T23:59:59Z') });
   const f = fixture();
   try {
     f.add(11, { due: '2027-04-15', type: 'franchise_tax', title: 'Synthetic tax' });
@@ -59,7 +60,7 @@ test('one company’s obligations, by due date, with no private field and nothin
         { ref: uid(11), title: 'Synthetic tax', type: 'Payment', due: '2027-04-15', status: 'due', jurisdiction: 'Delaware' },
       ]);
       assert.deepEqual(r.data.coverage, { returned: 2, total: 2, omitted: 0, complete: true });
-      assert.equal(r.data.as_of, new Date().toISOString().slice(0, 10));
+      assert.equal(r.data.as_of, '2026-12-25');
       assert.ok(!('missing_fields' in r.data));
       const text = JSON.stringify(r);
       for (const s of ['example.invalid', 'private description', 'Synthetic member', 'other company']) assert.ok(!text.includes(s), `the read carries ${s}`);
