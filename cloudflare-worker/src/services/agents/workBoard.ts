@@ -196,6 +196,7 @@ const eventStmt = (env: Env, id: number, actor: WorkActor, kind: string, detail:
   `INSERT INTO scope_task_events (task_id, actor_user_id, actor_agent_id, kind, detail_json)
    SELECT id, ?, ?, ?, ? FROM scope_tasks WHERE id = ? AND work_change_uid = ?`,
 ).bind(actor.user?.id ?? null, actor.agentId ?? null, kind, JSON.stringify(detail), id, change);
+const noHolder = () => new WorkRefusal(409, 'needs_new_holder', 'The person who had this task left the team. Give it to someone before it goes on.');
 const changed = () => { throw new WorkRefusal(409, 'task_changed', 'This task changed. Read it again before retrying.'); };
 
 /** Writes and their audit commit together. The revision protects against stale concurrent edits. */
@@ -211,6 +212,9 @@ export async function updateWorkTask(env: Env, t: WorkTask, b: Record<string, an
   const reassigned = 'assignee' in b;
   const starting = n.board_column === 'ready' || n.board_column === 'in_progress' || ('assignee' in b && n.assignee_kind === 'agent');
   const moved = columnOf(t) !== n.board_column;
+  // D10630 part 3: work whose holder left the team waits for a new one. An editor can still close it or send it back.
+  const resuming = moved && !reassigned && ['ready', 'in_progress', 'in_review'].includes(n.board_column!);
+  if (resuming && t.needs_reassignment) throw noHolder();
   const statements = [env.DB.prepare(
     `UPDATE scope_tasks SET title = ?, detail = ?, body = ?, type = ?, parent_task_id = ?, goal_id = ?, module = ?, option = ?, kind = ?,
       assignee_kind = ?, assignee_user_id = ?, assignee_agent_id = ?, status = ?, blocked_reason = ?, priority = ?, due_at = ?,
@@ -219,13 +223,14 @@ export async function updateWorkTask(env: Env, t: WorkTask, b: Record<string, an
       scheduled_start = ?, scheduled_end = ?,
       work_version = work_version + 1, work_change_uid = ?, updated_at = CURRENT_TIMESTAMP
       WHERE id = ? AND work_version = ? AND (? = 0 OR NOT EXISTS (SELECT 1 FROM scope_task_deps d JOIN scope_tasks b ON b.id = d.depends_on_task_id WHERE d.task_id = scope_tasks.id AND NOT (b.status = 'done' AND (b.close_reason = 'completed' OR b.close_reason IS NULL))))
+        AND (? = 0 OR needs_reassignment = 0)
         AND NOT EXISTS (WITH parents(id) AS (SELECT ? WHERE ? IS NOT NULL UNION
           SELECT p.parent_task_id FROM scope_tasks p JOIN parents ON p.id = parents.id WHERE p.parent_task_id IS NOT NULL LIMIT 201)
           SELECT 1 FROM parents WHERE id = scope_tasks.id OR (SELECT COUNT(*) FROM parents) > 200)`,
   ).bind(n.title,n.detail,n.body,n.type,n.parent_task_id,n.goal_id,n.module,n.option,n.kind,n.assignee_kind,n.assignee_user_id,n.assignee_agent_id,
     n.status,n.blocked_reason,n.priority,n.due_at,n.source_kind,n.source_ref,n.board_column,n.estimate_points,n.position,n.labels_json,n.close_reason,n.duplicate_of,
     reassigned ? 1 : 0,n.scheduled_start ?? null,n.scheduled_end ?? null,
-    change,t.id,t.work_version,starting ? 1 : 0,n.parent_task_id,n.parent_task_id),
+    change,t.id,t.work_version,starting ? 1 : 0,resuming ? 1 : 0,n.parent_task_id,n.parent_task_id),
   eventStmt(env,t.id,actor,moved ? 'moved' : 'updated',{ change,from:columnOf(t),to:n.board_column,from_status:t.status,to_status:n.status,close_reason:n.close_reason,fields:Object.keys(b) },change)];
   // D1614 W7 (#3993): labels named here become the project's labels and links, in this batch.
   if ('labels' in b || 'labels_json' in b) statements.push(...labelSyncStatements(env,t.uid,t.project_id!,JSON.parse(n.labels_json),change));
@@ -247,7 +252,9 @@ export async function updateWorkTask(env: Env, t: WorkTask, b: Record<string, an
   }
   const result = await env.DB.batch(statements);
   if (!result[0]?.meta?.changes) {
-    const bs = await blockersOf(env,t.id); if (starting && bs.length) blocked(bs); changed();
+    const bs = await blockersOf(env,t.id); if (starting && bs.length) blocked(bs);
+    if (resuming && ((await taskByUid(env,t.uid)) as WorkTask | null)?.needs_reassignment) throw noHolder();
+    changed();
   }
   if (completing && n.close_reason === 'completed') {
     const recipients = await env.DB.prepare(
