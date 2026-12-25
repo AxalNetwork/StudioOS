@@ -12,7 +12,9 @@ import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
 import { SCHEMA_OPTIONS, loadSchema } from './_schema_once.mjs';
 import { d1Over } from './_d1_sqlite.mjs';
+import { SignJWT } from 'jose';
 import billing from '../src/routes/billing.ts';
+import orders from '../src/routes/orders.ts';
 import { summarizeUnresolved } from '../src/services/unresolvedOperations.ts';
 
 const NOW = Date.UTC(2030, 0, 15, 12);
@@ -155,4 +157,48 @@ test('a refund of a payment no cart order made writes nothing here', async () =>
   assert.equal((await w.send('charge.refunded', { ...EVENTS.full[1], payment_intent: 'pi_elsewhere' })).status, 200);
   assert.equal((await w.send('charge.refunded', { ...EVENTS.full[1], payment_intent: null })).status, 200);
   assert.deepEqual(w.reversals(), []);
+});
+
+test('two checkouts of one order: only a refund or lost dispute of the payment that paid removes the licences', async () => {
+  const w = world();
+  const meta = { metadata: { kind: 'cart_order', order_ref: 'MRD-1', user_id: '2' } };
+  const reversal = (pi: string) => ['charge.refunded', { ...EVENTS.full[1], ...meta, id: `ch_${pi.slice(3)}`, payment_intent: pi }] as const;
+  const lost = (pi: string) => ['charge.dispute.closed', { ...dispute('lost'), payment_intent: pi }] as const;
+  // The checkout was opened twice, so the pending order names `pi_newer`. The buyer completed the first one, PI.
+  const again = () => { w.reset(); w.db.exec("UPDATE orders SET payment_intent_id = 'pi_newer' WHERE order_ref = 'MRD-1'"); };
+  for (const [name, events, licences] of [
+    ['paid, then refunded', [EVENTS.paid, reversal(PI)], REMOVED],
+    ['refund first', [reversal(PI), EVENTS.paid], REMOVED],
+    ['paid, then lost', [EVENTS.paid, lost(PI)], REMOVED],
+    ['duplicate refunded after', [EVENTS.paid, reversal('pi_newer')], KEPT],
+    ['duplicate refunded before', [reversal('pi_newer'), EVENTS.paid], KEPT],
+    ['duplicate lost before', [lost('pi_newer'), EVENTS.paid], KEPT],
+    ['duplicate, then the one that paid', [reversal('pi_newer'), EVENTS.paid, reversal(PI)], REMOVED],
+  ] as const) {
+    again();
+    for (const e of events) assert.equal((await w.send(...e)).status, 200, name);
+    assert.deepEqual([w.licences(), w.status()], [licences, 'paid'], name);
+    assert.equal((w.db.prepare("SELECT payment_intent_id AS pi FROM orders WHERE order_ref = 'MRD-1'").get() as any).pi, PI, name);
+  }
+  // Another product's charge metadata never names a cart order.
+  again();
+  await w.send('charge.refunded', { ...reversal(PI)[1], metadata: { kind: 'other', order_ref: 'MRD-1' } });
+  assert.deepEqual(w.reversals(), []);
+});
+
+test('the checkout page confirming the first payment names it on the order too', async () => {
+  const w = world();
+  w.db.exec("UPDATE orders SET payment_intent_id = 'pi_newer' WHERE order_ref = 'MRD-1'");
+  const JWT_SECRET = 'fixture-secret-fixture-secret-fixture';
+  const token = await new SignJWT({ user_id: 2 }).setProtectedHeader({ alg: 'HS256' }).setIssuedAt().setExpirationTime('1h').sign(new TextEncoder().encode(JWT_SECRET));
+  const before = globalThis.fetch;
+  globalThis.fetch = (async (url: any) => (String(url?.url ?? url).endsWith(`/payment_intents/${PI}`)
+    ? Response.json({ id: PI, status: 'succeeded', metadata: { kind: 'cart_order', order_ref: 'MRD-1', user_id: '2' } }) : new Response('{}', { status: 500 }))) as any;
+  try {
+    const res = await orders.request('/confirm', { method: 'POST', headers: { Authorization: `Bearer ${token}`, 'content-type': 'application/json' }, body: JSON.stringify({ payment_intent_id: PI }) }, { ...w.env, JWT_SECRET });
+    assert.equal(res.status, 200, await res.clone().text());
+  } finally { globalThis.fetch = before; }
+  assert.deepEqual([w.licences(), w.status()], [KEPT, 'paid']);
+  await w.send(...EVENTS.full);
+  assert.deepEqual(w.licences(), REMOVED);
 });

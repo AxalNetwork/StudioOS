@@ -2239,7 +2239,7 @@ async function handleStripeEvent(
         const orderRef = (meta.order_ref || '').trim();
         if (!orderRef) return;
         const { fulfilOrder } = await import('../services/orders');
-        await fulfilOrder(env, orderRef);
+        await fulfilOrder(env, orderRef, typeof obj.id === 'string' ? obj.id : null);
         return;
       }
       // Task #6 — embedded-terminal incorporation fee. The invoice's PI carries
