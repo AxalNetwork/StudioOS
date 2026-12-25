@@ -376,7 +376,12 @@ export function importRows(parsed, choices = {}) {
       const cur = currencyCode(row.currency);
       const exact = cur ? parseMinor(c.read.value, cur) : { ok: true };
       if (!exact.ok) { problems.push({ row: n + 1, column, value: c.text, reason: `${exact.message} Left blank` }); continue; }
+      // D10474 part 2: a commitment is an amount above zero (#6076), so 0 is "none", not a figure.
+      if (c.k === 'commitment' && /^[0.]+$/.test(c.read.value)) { problems.push({ row: n + 1, column, value: c.text, reason: 'A commitment is an amount above zero; left blank' }); continue; }
       row[c.k] = c.read.value;
+    }
+    if (row.commitment && String(row.stage || '').toLowerCase() !== 'committed') {
+      problems.push({ row: n + 1, column: parsed[0][money.commitment], value: row.commitment, reason: 'Only a committed investor has a commitment, so this row will be skipped. Set its Stage to Committed' });
     }
     return row;
   });
@@ -387,13 +392,13 @@ export const chunks = (rows, size = IMPORT_CHUNK) => Array.from({ length: Math.c
 
 /** The writer's answers for each chunk, as one: the skipped rows renumbered to the file's own rows. */
 export function mergeImport(answers, size = IMPORT_CHUNK) {
-  let created = 0; let total = 0; const skipped = [];
+  let created = 0; let total = 0; let commitments = 0; const skipped = [];
   answers.forEach((a, i) => {
     if (a?.failed) { skipped.push(...Array.from({ length: a.count }, (_, j) => ({ row: i * size + j + 1, reason: a.reason || 'This part of the file could not be sent' }))); total += a.count; return; }
-    created += Number(a?.created) || 0; total += Number(a?.total) || 0;
+    created += Number(a?.created) || 0; commitments += Number(a?.commitments) || 0; total += Number(a?.total) || 0;
     for (const s of a?.skipped || []) skipped.push({ row: i * size + Number(s.row), reason: s.reason });
   });
-  return { created, total, skipped };
+  return { created, commitments, total, skipped };
 }
 
 /**

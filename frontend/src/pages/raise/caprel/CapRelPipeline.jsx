@@ -282,6 +282,11 @@ export function ImportDialog({ projectId, onClose, onDone }) {
       {result ? (
         <div className="flex flex-col gap-2" data-testid="caprel-import-result">
           <p className={`m-0 text-[13px] font-semibold ${INK}`}>{result.created} of {result.total} added.</p>
+          {result.commitments ? (
+            <p className={`m-0 text-[12.5px] ${INK}`} data-testid="caprel-import-commitments">
+              {result.commitments} {result.commitments === 1 ? 'commitment is' : 'commitments are'} on Commitments as Status not recorded, and not counted until you say how sure {result.commitments === 1 ? 'it is' : 'each one is'}.
+            </p>
+          ) : null}
           {result.skipped.length ? (
             <ul className="m-0 flex list-none flex-col gap-1 p-0" data-testid="caprel-import-skipped">
               {result.skipped.map((s) => <li key={s.row} className="text-[12.5px] text-amber-800 dark:text-amber-300">Row {s.row}: {s.reason}</li>)}

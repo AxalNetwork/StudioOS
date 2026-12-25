@@ -562,6 +562,8 @@ export async function createProspect(
   projectId: number,
   input: { name?: unknown; email?: unknown; firm?: unknown; amount?: unknown; stage?: unknown; notes?: unknown; commit_status?: unknown; check_minor?: number; currency?: string },
   auditUserId?: number,
+  // D10474 part 2: apart from `input`, which the Contacts routes fill from the request body, so no request sets it.
+  commitment?: { minor: number; currency: string } | null,
 ): Promise<{ prospect: any } | 'duplicate' | 'invalid'> {
   const name = input.name ? String(input.name).trim().slice(0, 200) : null;
   const email = input.email ? String(input.email).trim().toLowerCase() : null;
@@ -576,6 +578,8 @@ export async function createProspect(
   if (input.check_minor != null && (checkExp == null || !Number.isSafeInteger(input.check_minor) || input.check_minor < 0)) return 'invalid';
   const typedCurrency = input.currency != null ? (exponentOf(input.currency) != null ? String(input.currency) : null) : null;
   if (input.currency != null && typedCurrency == null) return 'invalid';
+  // D10474 part 2: an imported commitment, in the columns #6076 added. It is never the check, and only a committed investor has one.
+  if (commitment && (input.stage !== 'committed' || exponentOf(commitment.currency) == null || !Number.isSafeInteger(commitment.minor) || commitment.minor <= 0)) return 'invalid';
   const amount = checkExp != null ? Number(input.check_minor) / 10 ** checkExp : normAmount(input.amount);
   const stage = typeof input.stage === 'string' && RAISE_STAGES.includes(input.stage) ? input.stage : 'to_contact';
 
@@ -598,18 +602,22 @@ export async function createProspect(
     ).bind(uid, projectId, null, name, email, firm, stage, amount, typedCurrency, notes, commitStatus, nowIso(), nowIso());
   // D10474: migration 607's insert trigger copies `amount * 100` into `amount_cents`, which is wrong for a currency
   // without two decimals; the exact minor units are written after it, in the same batch.
-  const cents = checkExp != null
+  const typed = checkExp != null
     ? [env.DB.prepare('UPDATE raise_prospects SET amount_cents = ? WHERE uid = ? AND project_id = ?').bind(input.check_minor, uid, projectId)]
     : [];
+  if (commitment) {
+    typed.push(env.DB.prepare('UPDATE raise_prospects SET commitment_minor = ?, commitment_currency = ?, commitment_revision = commitment_revision + 1 WHERE uid = ? AND project_id = ?')
+      .bind(commitment.minor, commitment.currency, uid, projectId));
+  }
   // D1191: the legacy writer's new actor audit cannot fail after committing
   // its prospect. Other callers keep their existing writer-specific audit.
   let res;
-  if (auditUserId == null) res = cents.length ? (await env.DB.batch([insert, ...cents]))[0] : await insert.run();
+  if (auditUserId == null) res = typed.length ? (await env.DB.batch([insert, ...typed]))[0] : await insert.run();
   else {
     try {
       [res] = await env.DB.batch([
         insert,
-        ...cents,
+        ...typed,
         env.DB.prepare("INSERT INTO activity_logs (project_id, user_id, entity_type, entity_id, action, details, actor) SELECT ?, ?, 'raise.capital-relationships', CAST(id AS TEXT), 'prospect_created', 'Investor prospect added', ? FROM raise_prospects WHERE uid = ? AND project_id = ?")
           .bind(projectId, auditUserId, `user:${auditUserId}`, uid, projectId),
       ]);

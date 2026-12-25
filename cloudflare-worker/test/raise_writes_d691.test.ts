@@ -1543,7 +1543,7 @@ test('D1192: Import adds at most 50 rows a request through createProspect, logs 
     { name: 'Kite Partner Fund', stage: 'meeting' },
   ] });
   assert.equal(res.status, 200, res.raw);
-  assert.deepEqual(res.body, { created: 2, total: 5, skipped: [
+  assert.deepEqual(res.body, { created: 2, commitments: 0, total: 5, skipped: [
     { row: 2, reason: 'The stage is not one of the pipeline’s' },
     { row: 3, reason: 'A name or a valid email is required' },
     { row: 4, reason: 'Already in the pipeline' },

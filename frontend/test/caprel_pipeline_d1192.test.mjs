@@ -156,7 +156,7 @@ test('Import: every data row is kept for the writer to judge, the columns are ma
   const rows = importRows(parseCsv(`name\n${Array.from({ length: 51 }, (_, i) => `F${i}`).join('\n')}\n`)).rows;
   assert.deepEqual(chunks(rows).map((c) => c.length), [IMPORT_CHUNK, 1]);
   assert.deepEqual(mergeImport([{ created: 49, total: 50, skipped: [{ row: 7, reason: 'Already in the pipeline' }] }, { created: 0, total: 1, skipped: [{ row: 1, reason: 'A name or a valid email is required' }] }]), {
-    created: 49, total: 51, skipped: [{ row: 7, reason: 'Already in the pipeline' }, { row: 51, reason: 'A name or a valid email is required' }],
+    created: 49, commitments: 0, total: 51, skipped: [{ row: 7, reason: 'Already in the pipeline' }, { row: 51, reason: 'A name or a valid email is required' }],
   });
   assert.deepEqual(mergeImport([{ failed: true, count: 2, reason: 'Network' }]).skipped, [{ row: 1, reason: 'Network' }, { row: 2, reason: 'Network' }], 'a chunk that failed is reported row by row');
 });

@@ -5,7 +5,7 @@
 //   node --import ./frontend/test/_deck-loader.mjs --test frontend/test/caprel_import_amounts.test.mjs
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { importRows, parseCsv, readMoneyCell } from '../src/pages/raise/caprel/capRelModel.js';
+import { importRows, mergeImport, parseCsv, readMoneyCell } from '../src/pages/raise/caprel/capRelModel.js';
 
 const read = (csv, choices) => importRows(parseCsv(csv), choices);
 
@@ -49,4 +49,27 @@ test('two columns for one destination are a choice, not first-wins', () => {
   assert.deepEqual(p.rows, []);
   assert.deepEqual(p.needsMapping.map((q) => [q.heading, q.reason]), [['Check size', 'duplicate'], ['Check', 'duplicate']]);
   assert.deepEqual(read('Name,Check size,Check\nKite,100,200\n', { 1: 'ignore' }).rows[0].check, '200');
+});
+
+test('part 2: the preview says which commitments will not be stored, before Import is pressed', () => {
+  const p = read('Name,Stage,Commitment,Currency\nKite,Committed,50000,EUR\nJuno,Diligence,40000,EUR\nLark,,30000,EUR\nMoss,committed,0,EUR\nNash,Committed,0.00,EUR\n');
+  assert.deepEqual(p.rows.map((r) => r.commitment), ['50000', '40000', '30000', undefined, undefined]);
+  assert.deepEqual(p.problems.map((x) => x.row), [2, 3, 4, 5]);
+  assert.match(p.problems[0].reason, /Only a committed investor has a commitment, so this row will be skipped/);
+  assert.match(p.problems[2].reason, /above zero; left blank/);
+  assert.deepEqual(read('Name,Stage,Commitment,Currency\nKite,committed,5,EUR\nJuno,COMMITTED,5,EUR\n').problems, [], 'the stage is read as the writer reads it, whatever its case');
+  assert.deepEqual(read('Name,Stage,Check\nKite,Diligence,0\n').problems, [], 'a check has neither rule');
+});
+
+test('part 2: a check and a commitment in different currencies are never stored as one; the one that disagrees is blank', () => {
+  const a = read('Name,Stage,Check,Commitment\nKite,Committed,$25000,€50000\n');
+  const b = read('Name,Stage,Commitment,Check\nKite,Committed,€50000,$25000\n');
+  assert.deepEqual(a.rows, b.rows);
+  assert.deepEqual([a.rows[0].check, a.rows[0].commitment, a.rows[0].currency], ['25000', undefined, 'USD']);
+  assert.match(a.problems[0].reason, /EUR disagrees with the row's currency USD; left blank/);
+});
+
+test('part 2: the finished import adds up the commitments of every part, and a failed part adds none', () => {
+  const r = mergeImport([{ created: 50, commitments: 3, total: 50, skipped: [] }, { failed: true, count: 2, reason: 'x' }, { created: 1, total: 1, skipped: [] }]);
+  assert.deepEqual([r.created, r.commitments, r.total, r.skipped.map((s) => s.row)], [51, 3, 53, [51, 52]]);
 });

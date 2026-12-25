@@ -671,15 +671,22 @@ export { addLegacyProspect, updateLegacyProspect, promoteLegacyInvestor } from '
  * minor units; `currency` is a three-letter ISO 4217 code, and a row that names
  * a bad one is skipped. A row that names none takes the venture's currency, the
  * active round's (#2457 Q5), and USD only where there is no round, as every
- * amount was before. A `commitment` is never written to the check: commitment
- * storage is #6076's, so until it lands a row carrying one is skipped with its
- * number and why, and can be imported again then. A bare `amount` (a page from
- * before the split) is skipped too: it does not say which of the two it is.
+ * amount was before. A bare `amount` (a page from before the split) is skipped:
+ * it does not say which of the two it is.
+ *
+ * D10474 part 2: a `commitment` is stored through #6076's rules
+ * (`commitmentFields`), in its own columns and never in the check. Only a
+ * committed investor has one, so a row at any other stage is skipped whole
+ * rather than moved or stripped of its figure. It arrives with no status, which
+ * no total counts. A row whose name and firm are already there is skipped even
+ * with no email to match on, so importing a file twice never lists the same
+ * commitment twice.
  */
 export const IMPORT_MAX_ROWS = 50;
 export const IMPORT_SKIP = {
   amount: 'This row came from an older Import that read Amount as one figure. Reload the page and import the file again, choosing whether Amount is an indicative check or a commitment',
-  commitment: 'Commitments cannot be imported yet, so this row was not added. Import it again once commitments can be recorded, or add the investor without the commitment',
+  commitment: 'The commitment is not an amount above zero in the row\u2019s currency',
+  stage: 'Only a committed investor has a commitment. Set this row\u2019s Stage to Committed, or leave the commitment out',
   currency: 'The currency is not a three-letter currency code, such as USD, EUR or GBP',
   check: 'The indicative check is not an amount in the row\u2019s currency',
 } as const;
@@ -688,6 +695,7 @@ export async function importProspects(env: Env, a: { projectId: number; userId: 
   if (!Array.isArray(a.rows) || a.rows.length === 0) throw new WriterError(400, 'rows is required');
   if (a.rows.length > IMPORT_MAX_ROWS) throw new WriterError(400, `Import at most ${IMPORT_MAX_ROWS} rows a request`);
   let created = 0;
+  let commitments = 0;
   const skipped: { row: number; reason: string }[] = [];
   let ventureCurrency: string | null = null;
   const roundCurrency = async () => {
@@ -701,7 +709,7 @@ export async function importProspects(env: Env, a: { projectId: number; userId: 
     const stage = r.stage == null || r.stage === '' ? 'to_contact' : word(r.stage) === 'identified' ? 'to_contact' : word(r.stage);
     if (!RAISE_STAGES.includes(stage)) { skipped.push({ row: i + 1, reason: 'The stage is not one of the pipeline\u2019s' }); continue; }
     if (filled(r.amount)) { skipped.push({ row: i + 1, reason: IMPORT_SKIP.amount }); continue; }
-    if (filled(r.commitment)) { skipped.push({ row: i + 1, reason: IMPORT_SKIP.commitment }); continue; }
+    if (filled(r.commitment) && stage !== 'committed') { skipped.push({ row: i + 1, reason: IMPORT_SKIP.stage }); continue; }
     const named = filled(r.currency) ? currencyCode(String(r.currency).trim().toUpperCase()) : null;
     if (filled(r.currency) && !named) { skipped.push({ row: i + 1, reason: IMPORT_SKIP.currency }); continue; }
     let check: { check_minor: number; currency: string } | Record<string, never> = {};
@@ -711,13 +719,27 @@ export async function importProspects(env: Env, a: { projectId: number; userId: 
       if (!read?.ok) { skipped.push({ row: i + 1, reason: `${IMPORT_SKIP.check} (${currency})` }); continue; }
       check = { check_minor: read.minor, currency };
     }
-    const out = await createProspect(env, a.projectId, { name: r.name, email: r.email, firm: r.firm, stage, notes: r.notes, ...(named ? { currency: named } : {}), ...check });
+    let commitment: { minor: number; currency: string } | null = null;
+    if (filled(r.commitment)) {
+      const currency = named ?? await roundCurrency();
+      const read = typeof r.commitment === 'string' || typeof r.commitment === 'number' ? parseMinor(String(r.commitment), currency) : null;
+      if (!read?.ok || read.minor <= 0) { skipped.push({ row: i + 1, reason: `${IMPORT_SKIP.commitment} (${currency})` }); continue; }
+      const { params: [minor, code] } = await commitmentFields(env, a.projectId, { commit_status: null, commitment_minor: read.minor, commitment_currency: currency });
+      commitment = { minor: minor as number, currency: code as string };
+      if (!filled(r.email) && filled(r.name) && await env.DB.prepare(
+        `SELECT id FROM raise_prospects WHERE project_id = ? AND LOWER(TRIM(name)) = LOWER(?) AND LOWER(TRIM(COALESCE(firm, ''))) = LOWER(?) LIMIT 1`,
+      ).bind(a.projectId, String(r.name).trim().slice(0, 200), String(r.firm ?? '').trim().slice(0, 200)).first()) {
+        skipped.push({ row: i + 1, reason: 'Already in the pipeline' }); continue;
+      }
+    }
+    const out = await createProspect(env, a.projectId, { name: r.name, email: r.email, firm: r.firm, stage, notes: r.notes, ...(named ? { currency: named } : {}), ...check }, undefined, commitment);
     if (out === 'invalid') { skipped.push({ row: i + 1, reason: 'A name or a valid email is required' }); continue; }
     if (out === 'duplicate') { skipped.push({ row: i + 1, reason: 'Already in the pipeline' }); continue; }
     created += 1;
-    await logRaise(env, a.userId, a.projectId, 'capital-relationships', Number(out.prospect.id), 'prospect_created', `Investor imported at ${STAGE_TEXT[stage]}`);
+    if (commitment) commitments += 1;
+    await logRaise(env, a.userId, a.projectId, 'capital-relationships', Number(out.prospect.id), 'prospect_created', `Investor imported at ${STAGE_TEXT[stage]}${commitment ? ', commitment amount recorded' : ''}`);
   }
-  return { created, skipped, total: a.rows.length };
+  return { created, commitments, skipped, total: a.rows.length };
 }
 
 /** The statuses a committed prospect takes (CRL6); `contacts.ts` stores the same three. */
