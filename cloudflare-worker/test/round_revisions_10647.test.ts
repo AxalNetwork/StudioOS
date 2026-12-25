@@ -106,10 +106,11 @@ test('a partly specified instrument gives no figure, no range and the list of wh
   await save(w.env, 0, { ...TERMS, instruments: [{ instrument_uid: 'safe-1', terms: { discount: 'none' } }, { instrument_uid: 'safe-2', terms: { source: 'unreadable', discount: 'not_verified' } }] });
   const r = await latest(w.env), a = r.ownership.after;
   assert.deepEqual([a.state, a.figures], ['not_definitive', null]);
-  assert.deepEqual(a.missing.map((m: any) => [m.instrument_uid, m.term, m.state]), [['safe-2', 'cap', 'not_recorded'], ['safe-2', 'discount', 'not_verified'], ['safe-2', 'basis', 'not_recorded']]);
+  assert.deepEqual(a.missing.map((m: any) => [m.instrument_uid, m.term, m.state]), [['safe-2', 'cap', 'not_recorded'], ['safe-2', 'discount', 'not_verified'], ['safe-2', 'basis', 'not_recorded'],
+    ['safe-2', 'issued_on', 'not_recorded'], ['safe-2', 'mfn', 'not_recorded']], 'its MFN is unknown and, undated, so is which SAFE came first');
   assert.match(a.missing[0].sentence, /Valuation cap is not recorded/);
   const s2 = r.instruments.items.find((i: any) => i.instrument_uid === 'safe-2');
-  assert.deepEqual(Object.fromEntries(s2.terms.map((t: any) => [t.term, t.state])), { amount: 'recorded', currency: 'recorded', cap: 'not_recorded', discount: 'not_verified', basis: 'not_recorded', mfn: 'not_recorded', source: 'unreadable' });
+  assert.deepEqual(Object.fromEntries(s2.terms.map((t: any) => [t.term, t.state])), { amount: 'recorded', currency: 'recorded', cap: 'not_recorded', discount: 'not_verified', basis: 'not_recorded', mfn: 'not_recorded', issued_on: 'not_recorded', source: 'unreadable' });
   assert.equal(JSON.stringify(a).match(/"pct"/), null, 'no percentage anywhere in the answer');
   assert.equal(r.ownership.before.figures.founders.pct, 80, 'today is still shown');
 });
@@ -158,7 +159,8 @@ test('an instrument recorded after the revision, and an unknown MFN beside a lat
     VALUES ('safe-3', 50, 'safe', 'Later', 10000000, 'USD', 400000000, 1000, 'pre_money', 0, '2026-06-01', 'typed', 'recorded', 'owner')`);
   let a = (await latest(w.env)).ownership.after;
   assert.equal(a.figures, null);
-  assert.ok(a.missing.every((m: any) => m.instrument_uid === 'safe-3' && m.state === 'not_in_revision'));
+  assert.deepEqual(a.missing.filter((m: any) => m.instrument_uid !== 'safe-3').map((m: any) => [m.instrument_uid, m.term, m.state]), [['safe-1', 'mfn', 'not_recorded']]);
+  assert.deepEqual(a.missing.filter((m: any) => m.instrument_uid === 'safe-3').map((m: any) => [m.term, m.state]), ['amount', 'currency', 'cap', 'discount', 'basis', 'issued_on', 'mfn'].map((t) => [t, 'not_in_revision']));
   await save(w.env, 2, { price_per_share_micros: 1_200_000 });
   a = (await latest(w.env)).ownership.after;
   assert.deepEqual([a.figures, a.missing.map((m: any) => [m.instrument_uid, m.term])], [null, [['safe-1', 'mfn']]]);
@@ -231,7 +233,7 @@ test('one of two writers wins, the other is told the number, and a repeated requ
   const stale = await call(w.env, 'POST', `/${P}/revisions`, FAY, { price_per_share_micros: 900_000, expected_revision: 1, request_key: key() });
   assert.deepEqual([stale.status, stale.body.current_revision], [409, 3], 'an old copy is refused even when its terms happen to match');
   assert.equal(count(w.db, 'raise_round_revisions'), 3);
-  assert.equal(count(w.db, 'raise_round_term_states'), 21, 'three revisions of one SAFE’s seven terms');
+  assert.equal(count(w.db, 'raise_round_term_states'), 24, 'three revisions of one SAFE’s eight terms');
 });
 
 test('a revision or a gap written between another caller’s check and their write is not overwritten', async () => {
@@ -245,7 +247,7 @@ test('a revision or a gap written between another caller’s check and their wri
   assert.deepEqual([gapNow.status, gapNow.body.error, gapNow.body.current_version], [409, 'gap_changed', 2]);
   const late = await call(between(() => save(w.env, 1, { price_per_share_micros: 1_000_000 })), 'POST', `/${P}/revisions`, FAY, { price_per_share_micros: 7, expected_revision: 1, request_key: key() });
   assert.deepEqual([late.status, late.body.error, late.body.current_revision], [409, 'revision_changed', 2]);
-  assert.deepEqual([count(w.db, 'raise_round_revisions'), count(w.db, 'raise_round_gaps'), count(w.db, 'raise_round_term_states')], [2, 2, 14], 'nothing of the loser’s is stored');
+  assert.deepEqual([count(w.db, 'raise_round_revisions'), count(w.db, 'raise_round_gaps'), count(w.db, 'raise_round_term_states')], [2, 2, 16], 'nothing of the loser’s is stored');
   assert.equal((await latest(w.env)).gaps.items[0].state, 'in_progress');
 });
 
@@ -499,6 +501,179 @@ test('post-money caps that promise the whole company give no figure', async () =
   const a = (await latest(w.env)).ownership.after;
   assert.deepEqual([a.state, a.figures], ['not_definitive', null]);
   assert.match(a.reason, /promise the whole company/);
+});
+
+// ───────────────────────────────────────────────────────────── no figure over an unknown input
+
+const NO_DISCOUNT = [{ instrument_uid: 'safe-1', terms: { discount: 'none' } }];
+const scenario = (db: DatabaseSync, uid: string, round: object, safes?: unknown) => db.prepare('INSERT INTO cap_table_scenarios (uid, owner_user_id, project_id, name, inputs_json, is_variant) VALUES (?, 1, 50, ?, ?, 1)')
+  .run(uid, uid, JSON.stringify({ founders: [{ name: 'X', shares: 1 }], rounds: [{ name: 'Seed', pre_money: 12_000_000, investment: 3_000_000, ...round }], ...(safes === undefined ? {} : { safes }) }));
+const compared = async (env: any, uid: string, ref: string) => (await call(env, 'GET', `/${P}/compare?a=revision:${uid}&b=scenario:${ref}`)).body;
+const instrument = (db: DatabaseSync, o: Record<string, unknown>) => {
+  const v: Record<string, unknown> = { project_id: P, kind: 'safe', amount_cents: 25_000_000, currency: 'USD', cap_cents: 900_000_000, discount_bps: 0, basis: 'pre_money', mfn: 0, issued_on: '2026-01-10', source: 'typed', status: 'recorded', origin: 'owner', ...o };
+  db.prepare(`INSERT INTO cap_table_issuances (${Object.keys(v).join(', ')}) VALUES (${Object.keys(v).map(() => '?').join(', ')})`).run(...Object.values(v) as any[]);
+};
+const set = (db: DatabaseSync, uid: string, sql: string) => db.exec(`UPDATE cap_table_issuances SET ${sql} WHERE uid = '${uid}'`);
+const after = async (env: any) => (await latest(env)).ownership.after;
+
+test('a scenario that leaves an instrument out of the round has no figure', async () => {
+  const w = world(); instrument(w.db, { uid: 'safe-2', holder_name: 'Angel Two' });
+  const r = await save(w.env, 0, { ...TERMS, instruments: NO_DISCOUNT });
+  const two = { name: 'Angel Two', amount: 250_000, cap: 9_000_000 }, one = { name: 'Angel S', amount: 500_000, cap: 8_000_000 };
+  const cases: [string, unknown, string[]][] = [['held', [{ ...one, converts: false }, two], ['safe-1']], ['unnamed', [{ ...one, converts: false }], ['safe-1', 'safe-2']], ['stranger', [{ ...two, name: 'Gone', converts: false }, one], ['safe-2']],
+    ['twice', [{ ...one, converts: false }, one, two], ['safe-1']]];
+  for (const [ref, safes, left] of cases) {
+    scenario(w.db, ref, {}, safes);
+    const c = await compared(w.env, r.uid, ref);
+    assert.deepEqual([c.b.state, c.b.figures, c.difference, c.b.missing.map((m: any) => m.instrument_uid)], ['not_definitive', null, null, left], ref);
+    assert.ok(c.b.missing.every((m: any) => m.term === 'instrument' && m.state === 'not_converted'), ref);
+  }
+  scenario(w.db, 'all', {}, [one, two]); scenario(w.db, 'silent', {});
+  for (const ref of ['all', 'silent']) assert.equal((await compared(w.env, r.uid, ref)).b.figures.converted.length, 2, ref);
+  scenario(w.db, 'broken', {}, 'none');
+  assert.equal((await compared(w.env, r.uid, 'broken')).b.figures, null);
+});
+
+test('an MFN that is live or not known stops the figure beside a later better term or an undated instrument', async () => {
+  const later = { uid: 'safe-2', holder_name: 'Later', issued_on: '2026-01-10' };
+  const why = async (o: { mfn?: number | null; date?: null; say?: string; other?: object; own?: string }) => {
+    const w = world(); instrument(w.db, { ...later, ...o.other });
+    if ('mfn' in o) set(w.db, 'safe-1', `mfn = ${o.mfn}`);
+    if (o.own) set(w.db, 'safe-1', o.own);
+    if (o.date === null) set(w.db, 'safe-1', 'issued_on = NULL');
+    await save(w.env, 0, { ...TERMS, instruments: [{ instrument_uid: 'safe-1', terms: { discount: 'none', ...(o.say ? { mfn: o.say } : {}) } }] });
+    const a = await after(w.env);
+    assert.equal(a.figures === null, a.state === 'not_definitive');
+    return a.missing.map((m: any) => `${m.instrument_uid} ${m.term} ${m.state}`);
+  };
+  const cap = { cap_cents: 700_000_000 }, off = { discount_bps: 1000 };
+  // The founder’s word on the term, not only the cap table’s value.
+  for (const say of ['not_verified', 'unreadable']) assert.deepEqual(await why({ say, other: cap }), [`safe-1 mfn ${say}`]);
+  assert.deepEqual(await why({ other: cap }), [], 'a recorded No is a No');
+  assert.deepEqual(await why({ mfn: null, say: 'none', other: cap }), [], 'recorded as having no MFN');
+  // A better discount, cap basis or interest is a better term too.
+  assert.deepEqual(await why({ mfn: 1, other: off }), ['safe-1 mfn applies']);
+  assert.deepEqual(await why({ mfn: null, other: off }), ['safe-1 mfn not_recorded']);
+  assert.deepEqual(await why({ mfn: 1, other: { basis: 'post_money' } }), ['safe-1 mfn applies'], 'a post-money cap promises more than a higher pre-money one');
+  assert.deepEqual(await why({ mfn: 1, other: { kind: 'note', interest_bps: 500 } }), ['safe-1 mfn applies']);
+  assert.deepEqual(await why({ mfn: 1 }), [], 'later, and no better in anything');
+  assert.deepEqual(await why({ mfn: 1, other: { ...cap, issued_on: '2025-01-10' } }), [], 'better, but earlier');
+  assert.deepEqual(await why({ mfn: 1, other: { ...cap, issued_on: '2025-06-01' } }), ['safe-1 mfn applies'], 'one day gives no order');
+  // With no date on either side there is no order, whichever was entered first.
+  assert.deepEqual(await why({ mfn: 1, date: null }), ['safe-1 issued_on not_recorded', 'safe-1 mfn applies']);
+  assert.deepEqual(await why({ mfn: 1, other: { issued_on: null } }), ['safe-2 issued_on not_recorded', 'safe-1 mfn applies']);
+  assert.deepEqual(await why({ mfn: 0, date: null, other: { issued_on: null } }), [], 'with no MFN the order does not matter');
+});
+
+test('one round compares as no difference, whatever a scenario calls it', async () => {
+  const w = world(); const r = await save(w.env, 0, { ...TERMS, pool_top_up_shares: 0, instruments: NO_DISCOUNT });
+  scenario(w.db, 'same', { name: 'Seed' });
+  const c = await compared(w.env, r.uid, 'same');
+  assert.deepEqual(c.a.figures, c.b.figures);
+  assert.ok(c.difference.holders.length === 6 && c.difference.holders.every((h: any) => h.shares === 0 && h.pct === 0), JSON.stringify(c.difference.holders));
+});
+
+test('a value that is not a number, or not an exact one, gives no figure', async () => {
+  const w = world(); const r = await save(w.env, 0, { ...TERMS, instruments: NO_DISCOUNT });
+  const bad: object[] = [{ pre_money: 'abc' }, { investment: 'abc' }, { investment: null }, { post_round_pool_pct: 'ten' }, { conversion_date: 'soon' }, { pre_money: 1e300 }, { investment: 1e15 }, { pre_money: 9e13 }, { investment: 0.001 }];
+  for (const [i, o] of bad.entries()) {
+    scenario(w.db, `bad-${i}`, o);
+    const c = await compared(w.env, r.uid, `bad-${i}`);
+    assert.deepEqual([c.b.state, c.b.figures, c.difference], ['not_definitive', null, null], JSON.stringify(o)); assert.ok(c.b.reason);
+  }
+  scenario(w.db, 'typed', { pre_money: '12000000', post_round_pool_pct: 10 });
+  assert.equal((await compared(w.env, r.uid, 'typed')).b.figures.new_money_minor, 300_000_000);
+  // The most shares and the highest price a revision accepts: more money than can be counted exactly.
+  set(w.db, 'f-a', 'shares = 90000000000');
+  await save(w.env, 1, { price_per_share_micros: 1_000_000_000_000 });
+  assert.equal((await after(w.env)).figures, null);
+  // A price above the whole target buys no share.
+  set(w.db, 'f-a', 'shares = 4400000');
+  await save(w.env, 2, { target_minor: 100, price_per_share_micros: 5_000_000 });
+  assert.equal((await after(w.env)).figures, null);
+});
+
+test('an instrument issued after the round closes does not convert in it', async () => {
+  const w = world(); instrument(w.db, { uid: 'note-1', kind: 'note', holder_name: 'Lender', interest_bps: 800, issued_on: '2027-03-01' });
+  await save(w.env, 0, { ...TERMS, instruments: NO_DISCOUNT });
+  let a = await after(w.env);
+  assert.deepEqual([a.figures, a.missing.map((m: any) => [m.instrument_uid, m.term, m.state])], [null, [['note-1', 'issued_on', 'after_close']]]);
+  assert.match(a.missing[0].sentence, /after this round’s close date/);
+  await save(w.env, 1, { close_on: '2028-02-29' });
+  a = await after(w.env);
+  // 365 days at 8%: 250,000 + 20,000, at $9M over 10,000,000 shares.
+  assert.deepEqual([a.state, a.figures.converted.find((c: any) => c.holder === 'Lender').shares], ['definitive', 300_000]);
+});
+
+test('a SAFE with a cap and a discount converts at the lower of the two prices', async () => {
+  // Cap: $8M / 10,000,000 = $0.80. A 20% discount is $0.96 on a $1.20 round (the cap is lower) and $0.72 on a $0.90 one.
+  for (const [price, shares, fresh] of [[1_200_000, 625_000, 2_500_000], [900_000, 694_444, 3_333_333]] as const) {
+    const w = world(); set(w.db, 'safe-1', 'discount_bps = 2000');
+    await save(w.env, 0, { ...TERMS, price_per_share_micros: price, pool_top_up_shares: 0 });
+    const f = (await after(w.env)).figures;
+    assert.deepEqual([f.converted[0].shares, f.new_shares, f.fully_diluted_shares], [shares, fresh, 10_000_000 + shares + fresh], String(price));
+  }
+  // Post-money: $500k at an $8M cap is 6.25% before the new money, 666,667 shares; the $0.96 discount price would give 520,833.
+  const w = world(); set(w.db, 'safe-1', "discount_bps = 2000, basis = 'post_money'");
+  await save(w.env, 0, { ...TERMS, pool_top_up_shares: 0 });
+  assert.equal((await after(w.env)).figures.converted[0].shares, 666_667);
+});
+
+test('the founders’ total counts everything they hold, and a pool that is not recorded is not 0', async () => {
+  const w = world(); w.db.exec("INSERT INTO cap_table_issuances (uid, project_id, kind, holder_id, class_id, shares, issued_on, source, status, origin) VALUES ('g-1', 50, 'grant', 1, 2, 500000, '2025-02-01', 'typed', 'recorded', 'owner')");
+  await save(w.env, 0, TERMS);
+  const before = async () => (await latest(w.env)).ownership.before.figures;
+  assert.deepEqual([(await before()).founders.pct, (await before()).pool_pct], [85, 5], '8,000,000 shares and 500,000 options');
+  // Two people of one name are one row to the engine: a founder and an investor cannot be told apart there.
+  w.db.exec("UPDATE cap_table_holders SET name = 'Founder A' WHERE id = 3");
+  assert.equal((await before()).founders.pct, null);
+  w.db.exec("DELETE FROM cap_table_issuances WHERE uid = 'g-1'; DELETE FROM cap_table_share_classes WHERE id = 2");
+  assert.equal((await before()).pool_pct, null);
+});
+
+test('a gap about an instrument that has since converted stays done, and can still be closed', async () => {
+  const w = world(); const r = await save(w.env, 0, { ...TERMS, instruments: NO_DISCOUNT });
+  const about = { about: 'instrument', instrument_uid: 'safe-1', evidence_ref: 'data_room_files:10' };
+  assert.equal((await gap(w.env, r.uid, { ...about, term: 'cap', state: 'done' })).status, 200);
+  assert.equal((await gap(w.env, r.uid, { ...about, term: 'mfn' })).status, 200);
+  w.db.exec("INSERT INTO cap_table_issuances (uid, project_id, kind, holder_id, class_id, shares, related_issuance_id, source, status, origin) SELECT 'conv', 50, 'conversion', 4, 1, 625000, id, 'typed', 'recorded', 'owner' FROM cap_table_issuances WHERE uid = 'safe-1'");
+  await save(w.env, 1, {});
+  const [done, open] = (await latest(w.env)).gaps.items;
+  assert.deepEqual([done.state, done.evidence?.ref, open.state], ['done', 'data_room_files:10', 'open']);
+  assert.equal((await call(w.env, 'PATCH', `/${P}/gaps/${open.uid}`, FAY, { expected_version: 1, state: 'done' })).status, 200);
+});
+
+test('a gap whose evidence has gone can be assigned and dated, and not marked done again without it', async () => {
+  const w = world(); const r = await save(w.env, 0, TERMS);
+  const g = (await gap(w.env, r.uid, { state: 'done', evidence_ref: 'data_room_files:10' })).body;
+  w.db.exec('DELETE FROM data_room_files WHERE id = 10');
+  const patch = (v: number, o: object) => call(w.env, 'PATCH', `/${P}/gaps/${g.uid}`, FAY, { expected_version: v, ...o });
+  assert.equal((await patch(1, { assignee_user_id: CID, due_on: '2027-01-12' })).status, 200);
+  const v = (await latest(w.env)).gaps.items[0];
+  assert.deepEqual([v.state, v.assignee.user_id, v.due_on], ['open', CID, '2027-01-12']);
+  assert.deepEqual([(await patch(2, { state: 'done' })).status, (await patch(2, { state: 'done' })).body.error], [400, 'unknown_document']);
+  assert.equal((await patch(2, { state: 'done', evidence_ref: 'data_room_files:9' })).status, 200);
+});
+
+test('cash says why no planned costs were taken from it', async () => {
+  const w = world(); await books(w); await save(w.env, 0, TERMS);
+  assert.match((await latest(w.env)).cash.after_plan_reason, /are not recorded/);
+  plan(w.db, 'eur');
+  assert.match((await latest(w.env)).cash.after_plan_reason, /another currency/);
+  const cash = (await call(failing(w.env, 'uof_scenarios'), 'GET', `/${P}`)).body.latest.cash;
+  assert.deepEqual([cash.state, cash.after_plan_minor], ['recorded', null]); assert.match(cash.after_plan_reason, /could not be read/);
+});
+
+test('a matched bank credit is read end to end: this owner’s, confirmed, once', async () => {
+  const w = world();
+  w.db.exec("INSERT INTO raise_prospects (id, uid, project_id, name, stage, commit_status, commitment_minor, commitment_currency, commitment_revision, updated_at) VALUES (1, 'p1', 50, 'Wired and matched', 'committed', 'wired', 40000000, 'USD', 1, '2026-11-02'), (2, 'p2', 50, 'Matched only', 'contacted', NULL, NULL, NULL, 0, '2026-11-02'), (3, 'p3', 50, 'Someone else’s match', 'committed', 'signed', 10000000, 'USD', 1, '2026-11-02'), (4, 'p4', 50, 'Suggested', 'committed', 'signed', 5000000, 'USD', 1, '2026-11-02'), (5, 'p5', 51, 'Their investor', 'committed', 'signed', 900000000, 'USD', 1, '2026-11-02')");
+  mercury(w.db, 1, 39_000_000, '2026-12-01'); mercury(w.db, 2, 2_500_000, '2026-12-03'); mercury(w.db, 3, 10_000_000, '2026-12-04'); mercury(w.db, 4, 5_000_000, '2026-12-05'); mercury(w.db, 5, 900_000_000, '2026-12-06');
+  w.db.exec(`UPDATE mercury_personal_matches SET user_id = ${CID} WHERE target_id = 3; UPDATE mercury_personal_matches SET state = 'withdrawn' WHERE target_id = 4`);
+  await save(w.env, 0, TERMS);
+  const [usd, ...rest] = (await latest(w.env)).commitments.currencies;
+  assert.equal(rest.length, 0);
+  assert.deepEqual([usd.received.minor, usd.received.investors, usd.received.latest_on], [41_500_000, 2, '2026-12-03'], 'the bank’s amount, not the typed wire');
+  assert.deepEqual([usd.signed.minor, usd.signed.investors], [40_000_000 + 2_500_000 + 10_000_000 + 5_000_000, 4]);
 });
 
 // ───────────────────────────────────────────────────────────── who

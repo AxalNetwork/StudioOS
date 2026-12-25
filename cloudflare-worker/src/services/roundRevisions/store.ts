@@ -144,10 +144,10 @@ async function append(env: Env, s: Scope, body: Record<string, unknown>, from: R
           FROM raise_round_revisions r, json_each(?) j WHERE r.uid = ?`).bind(JSON.stringify(rows), uid),
   ];
   if (latest) {
-    // Each gap goes on with the round. A done one whose part changed, or whose term is missing again, opens and gives up its evidence, which was for the old terms.
+    // Each gap goes on with the round. A done one whose part changed, or whose outstanding instrument's term is missing again, opens and gives up its evidence, which was for the old terms.
     statements.push(env.DB.prepare(`WITH prior AS (
           SELECT g.*, g.state = 'done' AND (g.about IN (SELECT value FROM json_each(?))
-              OR (g.term IS NOT NULL AND NOT EXISTS (SELECT 1 FROM raise_round_term_states t WHERE t.revision_id = n.id AND t.instrument_uid = g.instrument_uid AND t.term = g.term AND t.state = 'recorded'))) AS reopens,
+              OR (g.term IS NOT NULL AND EXISTS (SELECT 1 FROM raise_round_term_states o WHERE o.revision_id = n.id AND o.instrument_uid = g.instrument_uid) AND NOT EXISTS (SELECT 1 FROM raise_round_term_states t WHERE t.revision_id = n.id AND t.instrument_uid = g.instrument_uid AND t.term = g.term AND t.state = 'recorded'))) AS reopens,
             n.id AS next_id
           FROM raise_round_gaps g JOIN raise_round_revisions n ON n.uid = ? WHERE g.revision_id = ?)
         INSERT INTO raise_round_gaps (uid, project_id, revision_id, carried_from_id, label, about, holds_up, instrument_uid, term, evidence_ref, assignee_user_id, due_on, state, created_by_user_id, updated_by_user_id)
@@ -243,8 +243,8 @@ async function gapFields(env: Env, s: Scope, body: Record<string, unknown>, was:
     if (ref !== null && (typeof ref !== 'string' || !REF.test(ref))) throw invalid('Evidence is data_room_files:<id> or legal_documents:<id>.', 'evidence_ref');
     out.evidence_ref = ref as string | null;
   }
-  // Checked again whenever a gap is done, so a document that has since left the data room is not evidence.
-  if (out.evidence_ref && (body.evidence_ref !== undefined || out.state === 'done') && !(await evidenceThere(env, s.projectId, [out.evidence_ref])).has(out.evidence_ref)) {
+  // Checked when it is attached and when the gap is marked done. Assigning or dating a gap whose document has gone still works: it reads as open.
+  if (out.evidence_ref && (body.evidence_ref !== undefined || body.state === 'done') && !(await evidenceThere(env, s.projectId, [out.evidence_ref])).has(out.evidence_ref)) {
     throw new RoundRefusal(400, 'unknown_document', 'That document is not one of this venture’s.', { field: 'evidence_ref' });
   }
   if (out.state === 'done' && !out.evidence_ref) throw new RoundRefusal(409, 'evidence_required', 'Attach the evidence first. A gap is never marked done without it.');
@@ -258,11 +258,15 @@ async function gapFields(env: Env, s: Scope, body: Record<string, unknown>, was:
   }
   return out;
 }
-/** A gap that waits for a term is done only once the term is recorded on its revision and on the cap table. */
+/**
+ * A gap that waits for a term is done only once the term is recorded on its revision and on the cap table. An
+ * instrument that has converted or was voided is no longer outstanding, so nothing waits for its terms.
+ */
 async function termRecorded(env: Env, s: Scope, g: Pick<GapRow, 'revision_id' | 'instrument_uid' | 'term'>) {
   const [record, rows] = await Promise.all([recordFor(env, s.projectId), termRows(env, s.projectId, g.revision_id)]);
   const i = outstanding(record).find((x) => x.uid === g.instrument_uid);
-  const state = i && stateNow(i, g.term as TermName, rows.find((r) => r.instrument_uid === g.instrument_uid && r.term === g.term));
+  if (!i) return;
+  const state = stateNow(i, g.term as TermName, rows.find((r) => r.instrument_uid === g.instrument_uid && r.term === g.term));
   if (state !== 'recorded') throw new RoundRefusal(409, 'term_missing', 'Record the term on the cap table and save a new revision first. Done is never set over a missing term.', { term: g.term });
 }
 const GAP_FIELDS = ['label', 'holds_up', 'evidence_ref', 'assignee_user_id', 'due_on', 'state'];
@@ -314,7 +318,7 @@ export async function updateGap(env: Env, s: Scope, uid: string, body: Record<st
   const changed = (now: number) => new RoundRefusal(409, 'gap_changed', 'Someone changed this gap since you opened it. Nothing of yours was saved. Read it, then make your change again.', { current_version: now });
   if (g.version !== body.expected_version) throw changed(g.version);
   const f = await gapFields(env, s, body, g);
-  if (f.state === 'done' && g.term !== null) await termRecorded(env, s, g);
+  if (body.state === 'done' && g.term !== null) await termRecorded(env, s, g);
   const [upd] = await env.DB.batch([
     env.DB.prepare(`UPDATE raise_round_gaps SET label = ?, holds_up = ?, evidence_ref = ?, assignee_user_id = ?, due_on = ?, state = ?, version = version + 1, updated_by_user_id = ?, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
         WHERE id = ? AND project_id = ? AND version = ? AND EXISTS (${LATEST})`)

@@ -14,8 +14,8 @@ export type RecordRead = Awaited<ReturnType<typeof readRecord>>;
 export type TermState = 'recorded' | 'not_recorded' | 'not_verified' | 'unreadable';
 export type TermRow = { instrument_uid: string; term: string; state: TermState; none: number; value: string | null };
 
-const SAFE_TERMS = ['amount', 'currency', 'cap', 'discount', 'basis', 'mfn', 'source'] as const;
-const NOTE_TERMS = [...SAFE_TERMS, 'interest', 'issued_on', 'maturity'] as const;
+const SAFE_TERMS = ['amount', 'currency', 'cap', 'discount', 'basis', 'mfn', 'issued_on', 'source'] as const;
+const NOTE_TERMS = [...SAFE_TERMS, 'interest', 'maturity'] as const;
 export type TermName = typeof NOTE_TERMS[number];
 /** The terms an instrument may be recorded as not having. */
 const MAY_HAVE_NONE: readonly string[] = ['cap', 'discount', 'mfn', 'interest'];
@@ -24,7 +24,7 @@ export const TERM_WORDS: Record<TermName, string> = {
   source: 'Source document', interest: 'Interest', issued_on: 'Issue date', maturity: 'Maturity',
 };
 
-export type Instrument = { uid: string; name: string; kind: 'safe' | 'note'; linked: boolean; adjusted: boolean; values: Record<string, string | null>; terms: readonly TermName[] };
+export type Instrument = { uid: string; name: string; kind: 'safe' | 'note'; linked: boolean; adjusted: boolean; holder_kind: string | null; values: Record<string, string | null>; terms: readonly TermName[] };
 const text = (v: unknown): string | null => (v === null || v === undefined || v === '' ? null : String(v));
 
 /** The recorded SAFEs and notes no recorded conversion has converted, each term as the cap table holds it now. */
@@ -36,7 +36,7 @@ export function outstanding(record: RecordRead): Instrument[] {
     const t = r.terms ?? {};
     const linked = r.safe_issuance_uid != null;
     return {
-      uid: String(r.uid), name: String(r.holder?.name ?? '').trim(), kind: r.kind === 'note' ? 'note' as const : 'safe' as const, linked, adjusted: adjusted.has(r.uid),
+      uid: String(r.uid), name: String(r.holder?.name ?? '').trim(), kind: r.kind === 'note' ? 'note' as const : 'safe' as const, linked, adjusted: adjusted.has(r.uid), holder_kind: r.holder_kind ?? null,
       terms: r.kind === 'note' ? NOTE_TERMS : SAFE_TERMS,
       values: {
         // The cap table's own rule: a typed row with no currency predates the venture's currency and is USD.
@@ -95,12 +95,13 @@ export function snapshot(record: RecordRead, said: unknown, before: TermRow[]): 
   }));
 }
 
-export type MissingState = TermState | 'changed_since' | 'not_in_revision' | 'other_currency' | 'adjusted' | 'applies';
+export type MissingState = TermState | 'changed_since' | 'not_in_revision' | 'other_currency' | 'adjusted' | 'applies' | 'not_converted' | 'after_close';
 export type Missing = { instrument_uid: string | null; name: string | null; term: string; state: MissingState; sentence: string };
 const SENTENCE: Record<MissingState, string> = {
   recorded: '', not_recorded: 'is not recorded', not_verified: 'is not verified', unreadable: 'could not be read from its source',
   changed_since: 'has changed on the cap table since this revision. Save a new revision', not_in_revision: 'was recorded after this revision. Save a new revision',
-  other_currency: 'is in another currency than the cap table', adjusted: 'was cancelled or corrected on the cap table', applies: 'lets it take a later SAFE’s better cap, which the calculation does not apply',
+  other_currency: 'is in another currency than the cap table', adjusted: 'was cancelled or corrected on the cap table', applies: 'lets it take a later instrument’s better terms, which the calculation does not apply',
+  not_converted: 'does not convert in this scenario, so what it will take is not in the round', after_close: 'is after this round’s close date, so it cannot convert in it',
 };
 export const missing = (i: Pick<Instrument, 'uid' | 'name'> | null, term: string, word: string, state: MissingState): Missing => ({
   instrument_uid: i?.uid ?? null, name: i?.name ?? null, term, state, sentence: `${word} ${SENTENCE[state]}.`,
@@ -146,4 +147,40 @@ export function missingTerms(record: RecordRead, rows: TermRow[]): Missing[] {
     if (!out.length && i.values.currency !== record.currency.code) out.push(missing(i, 'currency', TERM_WORDS.currency, 'other_currency'));
     return out;
   });
+}
+
+/** Whether `later`'s terms are ones an MFN holder could want over their own. A post-money cap is worth more than the same pre-money one. */
+function betterTerms(later: Instrument, own: Instrument): boolean {
+  const n = (i: Instrument, term: TermName) => Number(i.values[term] ?? 0);
+  const cap = n(later, 'cap') > 0 && (!n(own, 'cap') || n(later, 'cap') < n(own, 'cap') || (later.values.basis === 'post_money' && own.values.basis === 'pre_money'));
+  return cap || n(later, 'discount') > n(own, 'discount') || (later.kind === 'note' && n(later, 'interest') > n(own, 'interest'));
+}
+
+/**
+ * What stops the figure because of a most favoured nation term. The engine reports MFN against SAFE caps and applies
+ * none of it, so an instrument whose MFN is live or not known may stand beside a later instrument only when that one
+ * offers nothing better. Which one is later needs both issue dates; without them there is no order. Two of one day
+ * have no order either, so better terms there count as later.
+ */
+export function mfnMissing(record: RecordRead, rows: TermRow[]): Missing[] {
+  const by = at(rows), list = outstanding(record);
+  const row = (i: Instrument, term: TermName) => by.get(`${i.uid} ${term}`);
+  const date = (i: Instrument) => (stateNow(i, 'issued_on', row(i, 'issued_on')) === 'recorded' ? i.values.issued_on : null);
+  const out = new Map<string, Missing>();
+  const add = (m: Missing) => out.set(`${m.instrument_uid} ${m.term}`, m);
+  for (const own of list) {
+    const state = stateNow(own, 'mfn', row(own, 'mfn'));
+    if (state === 'recorded' && own.values.mfn !== 'yes') continue;
+    for (const other of list) {
+      if (other === own) continue;
+      const undated = [own, other].filter((i) => !date(i));
+      if (!undated.length && (date(other)! < date(own)! || !betterTerms(other, own))) continue;
+      for (const i of undated) {
+        const s = stateNow(i, 'issued_on', row(i, 'issued_on'));
+        add(missing(i, 'issued_on', TERM_WORDS.issued_on, s));
+      }
+      add(missing(own, 'mfn', TERM_WORDS.mfn, state === 'recorded' ? 'applies' : state));
+    }
+  }
+  return [...out.values()];
 }

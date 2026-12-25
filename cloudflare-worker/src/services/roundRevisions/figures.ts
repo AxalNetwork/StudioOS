@@ -60,10 +60,12 @@ export async function cashOf(env: Env, s: Scope, t: Terms, uses: Awaited<ReturnT
   if (own.length > 1) return none('several_ledgers', 'More than one company’s cash is imported in this currency. Each is listed and none is added to another.');
   if (own[0].unrestricted_minor === null) return none(own[0].state === 'unreadable' ? 'unreadable' : 'not_recorded', own[0].reason ?? 'The latest closing balance is not recorded.');
   const cost = uses.state === 'recorded' ? (uses as Uses).total_minor : null;
+  const why = uses.state === 'unreadable' ? 'The Use of funds plan could not be read, so what is left after the planned costs is not known.'
+    : uses.state === 'other_currency' ? 'The planned costs are in another currency, so they are not taken from it.' : 'The planned costs are not recorded, so none are taken from it.';
   return {
     state: 'recorded' as const, reason: null, ledgers, opening: own[0],
     after_plan_minor: cost === null ? null : own[0].unrestricted_minor + t.target_minor - cost,
-    after_plan_reason: cost === null ? 'There are no planned costs in this currency to take from it.' : null,
+    after_plan_reason: cost === null ? why : null,
   };
 }
 
