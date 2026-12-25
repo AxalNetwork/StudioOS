@@ -49,6 +49,7 @@ import {
   upsertAccounts, type ConnectionRow,
 } from '../services/mercury/store';
 import { syncConnection } from '../services/mercury/sync';
+import { providerPaused } from '../services/providerPause';
 import { confirmMatch, ledgerSides, proposeManual, rejectMatch, type MatchDeps } from '../services/mercury/match';
 import { markNotOurs, withdrawNotOurs } from '../services/mercury/notOurs';
 import { BALANCE_RANGES, balanceSeries, monthlyFlows, type BalanceRange } from '../services/mercury/charts';
@@ -107,6 +108,14 @@ function waitUntil(c: C, work: Promise<unknown>): void {
   catch { work.catch(() => {}); }
 }
 
+/** D11104: the provider switch covers Axal's own accounts too. Disconnecting stays open: it sends Mercury nothing. */
+async function pausedRefusal(c: C): Promise<Response | null> {
+  return await providerPaused(c.env, 'mercury') ? c.json({
+    code: 'provider_paused',
+    detail: 'Mercury is switched off on HQ · Platform. Nothing is sent to Mercury until it is turned back on, and the connections are kept.',
+  }, 503) : null;
+}
+
 const day = (v: unknown) => (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : null);
 
 export function createAdminMercury(opts: AdminMercuryOptions = {}) {
@@ -139,6 +148,7 @@ export function createAdminMercury(opts: AdminMercuryOptions = {}) {
     if (body.confirm_read_only !== true) {
       return c.json({ code: 'confirm_read_only_required', detail: 'Confirm that this token is read-only. A read-write token is never accepted.' }, 400);
     }
+    const paused = await pausedRefusal(c); if (paused) return paused;
     const registry = await registryRows(c.env);
     let accounts; let orgName: string | null;
     try {
@@ -189,6 +199,7 @@ export function createAdminMercury(opts: AdminMercuryOptions = {}) {
     const entity = await entityParam(c); if (entity instanceof Response) return entity;
     const live = await liveConnection(c.env, entity);
     if (!live) return c.json({ code: 'not_connected', detail: 'This entity has no Mercury connection.' }, 404);
+    const paused = await pausedRefusal(c); if (paused) return paused;
     const last = live.last_sync_requested_at ? Date.parse(`${live.last_sync_requested_at.replace(' ', 'T')}Z`) : NaN;
     const wait = Number.isFinite(last) ? Math.ceil((last + SYNC_NOW_MINUTES * 60_000 - Date.now()) / 1000) : 0;
     if (wait > 0) {

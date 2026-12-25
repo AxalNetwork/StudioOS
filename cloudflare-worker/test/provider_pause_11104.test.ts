@@ -307,6 +307,18 @@ test('throwing and releasing: a Super Admin, a reason, the revision, and one aud
   for (const a of audits()) assert.match(JSON.stringify(a), /provider_off:hubspot/);
 });
 
+test('two operators at once: one throw and one release take effect, each with one audit row', async () => {
+  const w = await world();
+  const count = (action: string) => (w.db.prepare('SELECT COUNT(*) n FROM admin_audit_log WHERE action = ?').get(action) as any).n;
+  const throws = await Promise.all([1, 2, 3].map(() => flip(w, 'hubspot', { action: 'throw', reason: REASON })));
+  assert.deepEqual(throws.map((r) => r.status).sort(), [200, 409, 409], JSON.stringify(throws.map((r) => r.body)));
+  assert.deepEqual([await providerPaused(w.env, 'hubspot'), count('platform_switch_thrown')], [true, 1]);
+  const releases = await Promise.all([1, 2, 3].map(() => flip(w, 'hubspot', { action: 'release', reason: REASON, revision: 1 })));
+  assert.deepEqual(releases.map((r) => r.status).sort(), [200, 409, 409], JSON.stringify(releases.map((r) => r.body)));
+  w.env.DB = d1(w.db, w.state);
+  assert.deepEqual([await providerPaused(w.env, 'hubspot'), count('platform_switch_released')], [false, 1]);
+});
+
 test('the store in D1 alone holds a throw, and a throw in KV holds with D1 down', async () => {
   const w = await world();
   w.db.prepare("INSERT INTO platform_switches (switch_key, thrown, reason, set_at, revision) VALUES ('provider_off:slack', 1, 'x', datetime('now'), 1)").run();
