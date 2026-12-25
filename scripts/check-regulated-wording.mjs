@@ -61,6 +61,8 @@ export const SURFACES = [
   ['copy', 'frontend/src/ui/EadwynControls.jsx', 'the "with Eadwyn" control, its run panel and the proposal block (D9834 part 2)'],
   ['copy', 'frontend/src/pages/founder/callEadwynModel.js', 'Calls follow-through\'s three controls: labels, refusals and what Keep does (D7512)'],
   ['copy', 'frontend/src/pages/founder/CallEadwyn.jsx', 'Calls follow-through\'s proposal, its editor and its source rows (D7512)'],
+  ['copy', 'frontend/src/pages/incorporate/caseEadwynModel.js', 'the case tracker\'s read-out control: what it reads, its refusals (D10958)'],
+  ['copy', 'frontend/src/pages/incorporate/CaseEadwyn.jsx', 'the case tracker\'s read-out, its editor and the kept note (D10958)'],
   ['copy', 'frontend/src/pages/docs/v2/HelpEadwyn.jsx', 'Help\'s cited answer and its ticket draft (D7514)'],
   // D698 — the rail's phone panel and the page's own Eadwyn button.
   ['copy', 'frontend/src/ui/EadwynPanel.jsx', 'the Eadwyn AI panel on a phone, and the button that opens it'],

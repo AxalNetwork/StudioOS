@@ -20,6 +20,7 @@ import type { RunOptions } from '../aiRouter';
 import { GROW_CONTROLS } from '../growPageControls';
 import { CALL_CONTROLS } from '../callPageControls';
 import { HELP_CONTROLS } from '../helpPageControls';
+import { FORMATION_CONTROLS } from '../formationPageControls';
 
 /** A control's key: the rail option grammar's `<verb>:<object>`. */
 export const CONTROL_KEY_RE = /^[a-z]{1,24}:[a-z0-9_-]{1,60}$/;
@@ -60,7 +61,7 @@ export interface PageControl {
 }
 
 /** Surface issues add their controls here. */
-export const PAGE_CONTROLS: readonly PageControl[] = Object.freeze([...GROW_CONTROLS, ...CALL_CONTROLS, ...HELP_CONTROLS]);
+export const PAGE_CONTROLS: readonly PageControl[] = Object.freeze([...GROW_CONTROLS, ...CALL_CONTROLS, ...HELP_CONTROLS, ...FORMATION_CONTROLS]);
 
 /** The control registered for this page and key, or null. Pages match without regard to case, as the matrix does. */
 export function controlFor(controls: readonly PageControl[], page: unknown, key: unknown): PageControl | null {
