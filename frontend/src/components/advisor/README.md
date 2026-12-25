@@ -11,6 +11,11 @@ old "advisor" name, the copy does not (see `PersonalAdvisor.jsx`'s header).
 | `AdvisorProgressWidget.jsx` | The question widget's Proposed, Pending and Completed buckets, from `/advisor/queue` and `/advisor/answered`. |
 | `AdvisorFilledBanner.jsx` | The page banner naming the fields Eadwyn filled on this page, with Review. |
 | `EadwynPanels.jsx` | The chat's Tasks and My tickets tabs. |
+| `RecordSession.jsx` | D9280: the Record step: title, what it is, consent, this device or the notetaker. Loads when Record is pressed. |
+| `SessionCard.jsx` | D9280: a recording in the thread, from recording to its summary, findings and Build from this, and a finding's receipt. |
+| `sessionCardModel.js` | D9280: their pure rules: the setup call, where a recording stands, the findings, what Accept all sends and what Build from this fills. |
+| `useChatRecordings.js` | D9280: the open project's recordings, read once and again after a reload. |
+| `threadWithCards.js` | D9280: where each card sits among the messages. Eager, so it stays apart from the model above. |
 | `eadwynPhone.jsx` | The phone pieces (D701), importable by a Node test. |
 | `transcriptPieces.jsx` | D9288: the unreadable notice with Retry and the tool-turn preview, importable by a Node test. |
 | `sendState.jsx` | D9287: Sending… or Not sent under the member's own line, with a Retry that names that line's key (#9397 review B), importable by a Node test. |
