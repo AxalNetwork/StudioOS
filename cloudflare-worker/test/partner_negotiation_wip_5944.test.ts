@@ -38,9 +38,9 @@ test('negotiation lane limits are advisory and isolated to the editing firm', as
         return query;
       },
       // D9819: the limit write and its attribution go in one batch.
-      async batch(queries: Array<{ run(): Promise<unknown> }>) {
+      async batch(queries: Array<{ all(): Promise<unknown> }>) {
         db.exec('BEGIN');
-        try { const out = []; for (const q of queries) out.push(await q.run()); db.exec('COMMIT'); return out; }
+        try { const out = []; for (const q of queries) out.push(await q.all()); db.exec('COMMIT'); return out; }
         catch (e) { db.exec('ROLLBACK'); throw e; }
       },
     },

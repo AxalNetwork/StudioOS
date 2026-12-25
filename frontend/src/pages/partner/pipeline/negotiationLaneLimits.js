@@ -43,6 +43,21 @@ export function parseLaneLimit(input) {
   return /^[0-9]+$/.test(input.trim()) && Number.isSafeInteger(value) ? value : undefined;
 }
 
+/**
+ * #9817 (PP-10 B): one line per lane of Eadwyn's suggestion, in the board's order. `fill` is the number Accept puts
+ * in the sheet: none when Eadwyn suggested no limit, or the limit the lane has now.
+ */
+export function limitDraftLines(payload, lanes) {
+  return lanes.flatMap(({ key, name, limit }) => {
+    const said = payload?.lanes?.[key];
+    if (!said) return [];
+    const to = readLaneLimit(said, 'suggested_limit') ?? null;
+    const now = limit == null ? 'no limit' : String(limit);
+    const same = to === null || to === limit;
+    return [{ key, name, reason: said.reason, fill: same ? null : to, text: to === null ? 'No suggestion' : same ? `Keep ${now}` : `${now} → ${to}` }];
+  });
+}
+
 export function laneLimitChange(receipt) {
   if (typeof receipt?.set_at !== 'string' || !Number.isFinite(Date.parse(receipt.set_at))) return null;
   return { set_at: receipt.set_at, set_by_name: receipt.set_by_name ?? null };

@@ -44,7 +44,7 @@ function setup() {
     return { status: response.status, body: await response.json() as any };
   }
   const changeRows = () => db.prepare('SELECT partner_id, stage, set_by_user_id, set_at FROM partner_negotiation_wip_limit_changes ORDER BY partner_id, stage').all() as any[];
-  return { db, request, changeRows };
+  return { db, env, request, changeRows };
 }
 
 const put = (stage: string) => `/negotiations/wip-limits/${stage}`;
@@ -162,4 +162,22 @@ test('moves never consult a limit, and a move leaves the limit\'s attribution al
   read = (await request(80)).body;
   assert.equal(read.items[0].negotiation.stage, 'terms');
   assert.equal(read.wip_limit_changes.terms.set_by_name, '[Editor Two]', 'the move by Editor One did not take the attribution');
+});
+
+test('#9817: the receipt names the editor of this save when a colleague saves the same lane straight after', async () => {
+  const { db, env, request } = setup();
+  await request(83, 'PUT', put('legal'), { limit: 1 });
+  const batch = env.DB.batch.bind(env.DB);
+  env.DB.batch = (async (statements: any) => {
+    const result = await batch(statements);
+    db.exec("UPDATE partner_negotiation_wip_limit_changes SET set_by_user_id = 83, set_at = '2030-01-01T00:00:00Z'");
+    return result;
+  }) as any;
+  for (const limit of [3, null]) {
+    const saved = await request(80, 'PUT', put('terms'), { limit });
+    assert.deepEqual([saved.status, saved.body.stage, saved.body.limit, saved.body.set_by_name], [200, 'terms', limit, '[Editor One]']);
+    assert.match(saved.body.set_at, ISO);
+    assert.notEqual(saved.body.set_at, '2030-01-01T00:00:00Z');
+  }
+  assert.equal((await request(80)).body.wip_limit_changes.terms.set_by_name, '[Editor Two]', 'the list says who saved last');
 });

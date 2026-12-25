@@ -241,6 +241,7 @@ const EXPECTED: Record<string, string[]> = {
   'services/vectorize.ts': ['AI_SURFACE.searchIndex'],
   // D766 (#2094) PR 1 — member presses moved into the router.
   'routes/legalcap.ts': ['AI_SURFACE.legalCapital'],
+  'routes/partner_limit_drafts.ts': ['AI_SURFACE.partnerNegotiations'], // #9817: suggested lane limits
   'routes/pipeline.ts': ['AI_SURFACE.pipeline'],
   'routes/networkfx.ts': ['AI_SURFACE.networkEffects'],
   'services/updateShare.ts': ['AI_SURFACE.growUpdate'],

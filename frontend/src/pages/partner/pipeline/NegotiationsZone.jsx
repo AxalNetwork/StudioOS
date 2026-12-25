@@ -1,4 +1,4 @@
-import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../../../lib/api';
 import { partnerNegotiationsApi } from '../../../lib/api/partnerNegotiations';
@@ -12,11 +12,13 @@ import NegotiationTermsSheet, {
 } from './NegotiationTermsSheet';
 import OpportunitySheet from './OpportunitySheet';
 import LaneLimitsSheet from './LaneLimitsSheet';
+import { DraftLimits, LimitProposal, NO_LIMIT_DRAFT } from './LimitDraft';
 import { laneLimitChange, laneLimitChoice, laneLimitSummary, readLaneLimit } from './negotiationLaneLimits';
 import { partnerZoneActions } from '../../../workspaces/partnerZoneActions';
 import { partnerZoneFilters } from '../../../workspaces/partnerZoneFilters';
 import ZoneToolbar from '../../../workspaces/ZoneToolbar';
 import ZoneDraft from '../../../workspaces/ZoneDraft';
+import { useEadwynRun } from '../../../ui/EadwynControls';
 import { usePhoneWidth } from '../../../ui/phone/usePhoneWidth.js';
 import { Eyebrow, NotRecorded } from '../../../workspaces/canvasKit';
 import {
@@ -273,6 +275,38 @@ function NegotiationsForCompany({ company, oversight }) {
   const [limitsOpen, setLimitsOpen] = useState(false);
   const [limitsReadOnly, setLimitsReadOnly] = useState(false);
   const [limitReceipts, setLimitReceipts] = useState({ source: null, byLane: {} });
+  // #9817: Eadwyn's open suggestion on the board, and the numbers accepted from it that nobody has saved yet.
+  const [limitProposal, setLimitProposal] = useState(null);
+  const [limitFills, setLimitFills] = useState({});
+  const [draftNote, setDraftNote] = useState('');
+  const proposalRef = useRef(null);
+  const landed = useRef(false);
+  const limitDraft = useEadwynRun({
+    quote: useCallback(() => { setDraftNote(''); return partnerNegotiationsApi.limitDraftQuote(); }, []),
+    run: useCallback((quote) => partnerNegotiationsApi.limitDraftRun(quote), []),
+  });
+  useEffect(() => {
+    let live = true;
+    // A read that fails shows no suggestion: the board and its limits do not need one.
+    partnerNegotiationsApi.limitDraft().then((p) => { if (live && p) setLimitProposal(p); }, () => {});
+    return () => { live = false; };
+  }, []);
+  useEffect(() => {
+    if (limitDraft.state.step !== 'landed') return;
+    const { proposal } = limitDraft.state;
+    limitDraft.decided();
+    if (!proposal) { setDraftNote(NO_LIMIT_DRAFT); return; }
+    landed.current = true;
+    setLimitProposal(proposal);
+    setLimitsOpen(false);
+  }, [limitDraft]);
+  // The suggestion lands on the board, so the focus goes to it once the sheet that asked for it is gone.
+  useEffect(() => {
+    if (!landed.current || limitsOpen || !limitProposal) return undefined;
+    landed.current = false;
+    const timer = setTimeout(() => proposalRef.current?.focus?.(), 0);
+    return () => clearTimeout(timer);
+  }, [limitsOpen, limitProposal]);
   const phone = usePhoneWidth();
   const [phoneStage, setPhoneStage] = useState(null);
   // The sheet holds a quote id, not a row: the row is re-read from the latest
@@ -391,6 +425,7 @@ function NegotiationsForCompany({ company, oversight }) {
       }
     }, 'Lane limit saved.', 'lane-limits');
     if (error) throw error;
+    if (ok) setLimitFills(({ [stage]: _saved, ...rest }) => rest);
     return ok ? 'saved' : null;
   };
 
@@ -483,6 +518,11 @@ function NegotiationsForCompany({ company, oversight }) {
           />
         </div>
 
+        {limitProposal && hasLimits && (
+          <LimitProposal key={limitProposal?.uid} proposal={limitProposal} lanes={lanes} blockRef={proposalRef}
+            onFill={(fills) => { setLimitFills(fills); setLimitsOpen(true); }}
+            onDecided={() => setLimitProposal(null)} />
+        )}
         {hasLimits && lanes.every((lane) => lane.limit === null) && (
           <p className="text-sm text-axal-muted">Set lane limits to see when a lane is over.</p>
         )}
@@ -601,7 +641,9 @@ function NegotiationsForCompany({ company, oversight }) {
       </div>
     </ZoneBody>
       {limitsOpen && (
-        <LaneLimitsSheet lanes={lanes} busy={busy} readOnly={limitsReadOnly}
+        <LaneLimitsSheet lanes={lanes} busy={busy} readOnly={limitsReadOnly} fills={limitFills}
+          drafter={<DraftLimits controller={limitDraft} note={draftNote}
+            off={!company && complete && open.length === 0 ? 'no open negotiation to read' : null} />}
           onReadOnly={() => setLimitsReadOnly(true)} onSave={saveLimit} onClose={() => setLimitsOpen(false)} />
       )}
       {sheetRow && (

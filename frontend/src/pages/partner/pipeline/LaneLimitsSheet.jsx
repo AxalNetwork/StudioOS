@@ -6,9 +6,9 @@ import { laneLimitAttribution, parseLaneLimit } from './negotiationLaneLimits';
 const INVALID = 'Use a whole number, 0 or more, or Clear for no limit.';
 const button = `${ghostButtonClass} min-h-[44px] disabled:opacity-50`;
 
-function LimitRow({ lane, limit, change, count, locked, readOnly, saving, onSave }) {
+function LimitRow({ lane, limit, change, count, fill, locked, readOnly, saving, onSave }) {
   const { key, name } = lane;
-  const [draft, setDraft] = useState(null);
+  const [draft, setDraft] = useState(fill == null ? null : String(fill));
   const [status, setStatus] = useState(null);
   const current = limit == null ? '' : String(limit);
   const input = draft ?? current;
@@ -93,13 +93,16 @@ function LimitRow({ lane, limit, change, count, locked, readOnly, saving, onSave
         </p>
       )}
       <div role="status" className="col-span-2 text-xs text-axal-muted">
-        {saving ? 'Saving…' : status?.kind === 'saved' ? 'Saved' : draft != null && !status ? 'Not saved yet' : null}
+        {saving ? 'Saving…' : status?.kind === 'saved' ? 'Saved' : draft == null || status ? null
+          : draft !== String(fill) ? 'Not saved yet'
+            : `Not saved yet · filled from Eadwyn’s proposal. ${limit == null ? 'There is no limit now.' : `The limit is still ${limit}.`}`}
       </div>
     </form>
   );
 }
 
-export default function LaneLimitsSheet({ lanes, busy, readOnly, onReadOnly, onSave, onClose }) {
+/** `fills`: numbers accepted from Eadwyn's proposal, by lane, not saved yet. `drafter`: the control that asks for one. */
+export default function LaneLimitsSheet({ lanes, busy, readOnly, fills = {}, drafter = null, onReadOnly, onSave, onClose }) {
   const request = useRef(false);
   const [saving, setSaving] = useState(null);
 
@@ -129,6 +132,7 @@ export default function LaneLimitsSheet({ lanes, busy, readOnly, onReadOnly, onS
         <p className="text-sm text-axal-muted">
           Limits are a guide. Moving a deal into a full lane is still allowed. Each lane saves on its own.
         </p>
+        {!readOnly && drafter}
         {readOnly && (
           <p role="alert" className="rounded-lg border border-axal-hairline p-3 text-sm">
             Only partner accounts on this firm can change lane limits. Ask your firm’s admin.
@@ -136,7 +140,7 @@ export default function LaneLimitsSheet({ lanes, busy, readOnly, onReadOnly, onS
         )}
         {lanes.map((lane) => (
           <LimitRow key={lane.key} lane={lane} limit={lane.limit} change={lane.change}
-            count={lane.count} locked={busy || saving != null || readOnly}
+            count={lane.count} fill={fills[lane.key]} locked={busy || saving != null || readOnly}
             readOnly={readOnly} saving={saving === lane.key} onSave={save} />
         ))}
         <p className="text-xs text-axal-muted">The firm’s limits apply to every company in the switcher.</p>
