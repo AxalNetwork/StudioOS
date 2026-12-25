@@ -3,7 +3,9 @@
  * run. The rows and the rule are `compliance/companyTasks.ts` `listTasks`, read as the agent's sponsor: a seat on the
  * company (or HQ), and a task about a project only when the sponsor can open that project. No second rule is written here.
  *
- * The company is the scope's own (a company agent) or the one the project belongs to (a project agent). It answers an
+ * A company agent gets every obligation of its company its sponsor may read. A project agent gets only the ones about
+ * its own project (the owner's answer B of 2026-12-25): anyone who can open the project can open its runs, with or
+ * without a seat on the company. The answer then says so, so an empty list never reads as "nothing due". It answers an
  * obligation's uid, title, type, due date, status and jurisdiction. Never its description, assignee, comments, linked
  * work or a numeric id. It reports what is recorded, and says nothing about what the law requires. A project with no
  * company, or a sponsor with no seat, is `withheld`; a failed query throws.
@@ -14,6 +16,8 @@ import { coverageOf, sponsorOf, withheld, type ReadContext } from './reads';
 import { loadScope } from './teams';
 
 export const OBLIGATION_LIMIT = 24;
+/** What a project agent's answer leaves out. Always said, with no count: the count would itself be about the company. */
+export const PROJECT_ONLY = 'Only obligations about this project are listed. The company’s other obligations are not included.';
 const cut = (v: string | null, n: number) => (v == null ? null : String(v).slice(0, n));
 
 /** The recorded due day, or null when what is recorded is not a real calendar date. Never guessed. */
@@ -58,13 +62,16 @@ export async function complianceCalendar(env: Env, c: ReadContext) {
     if (e instanceof ComplianceRefusal && e.status === 403) return withheld(e.sentence);
     throw e;
   }
-  const records = chosen(read.tasks).map(({ t, due }) => ({
+  const project = c.scope.kind === 'project' ? c.scope.id : null;
+  const tasks = project === null ? read.tasks : read.tasks.filter((t) => t.project?.id === project);
+  const records = chosen(tasks).map(({ t, due }) => ({
     ref: `obligation:${t.uid}`, title: cut(t.title, 160), type: t.type, due, status: t.status, jurisdiction: cut(t.jurisdiction, 64),
     ...(due === null ? { missing: ['due'] } : {}),
   }));
   return {
-    records, coverage: coverageOf(records.length, read.truncated ? null : read.tasks.length),
+    records, coverage: coverageOf(records.length, read.truncated ? null : tasks.length),
     as_of: new Date().toISOString().slice(0, 10), source: 'compliance_events',
+    ...(project === null ? {} : { not_included: PROJECT_ONLY }),
     ...(records.some((r) => r.due === null) ? { missing_fields: ['due'] } : {}),
   };
 }

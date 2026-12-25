@@ -8,7 +8,7 @@
 import test, { after } from 'node:test';
 import assert from 'node:assert/strict';
 import { isWithheld, READ_MAX, readOne, type ReadContext } from '../src/services/agents/reads.ts';
-import { dueDay, OBLIGATION_LIMIT } from '../src/services/agents/readerComplianceCalendar.ts';
+import { dueDay, OBLIGATION_LIMIT, PROJECT_ONLY } from '../src/services/agents/readerComplianceCalendar.ts';
 import { LIST_CAP } from '../src/services/compliance/companyTasks.ts';
 import { preflight } from '../src/services/agents/skillInputs.ts';
 import { d1Over } from './_d1_sqlite.mjs';
@@ -28,7 +28,7 @@ function fixture() {
   co.run(1, 'c'.repeat(32), 'Synthetic One'); co.run(2, 'd'.repeat(32), 'Synthetic Two');
   const seat = db.prepare("INSERT INTO user_company_links(uid, user_id, company_id, role_in_company, is_primary_admin) VALUES (lower(hex(randomblob(16))), ?, ?, ?, 0)");
   seat.run(2, 1, 'Founder'); seat.run(4, 1, 'Member'); seat.run(6, 1, 'Member'); seat.run(3, 2, 'Founder');
-  db.exec("INSERT INTO projects(id,name,founder_id,company_id) VALUES (1,'Synthetic venture',100,1),(3,'Standalone',100,NULL),(5,'Other venture',300,2)");
+  db.exec("INSERT INTO projects(id,name,founder_id,company_id) VALUES (1,'Synthetic venture',100,1),(2,'Synthetic second venture',100,1),(3,'Standalone',100,NULL),(5,'Other venture',300,2)");
   const row = db.prepare(`INSERT INTO compliance_events(id, uid, company_id, project_id, jurisdiction, event_type, title, description, due_date, completion_status, assignee_kind, assignee_user_id)
     VALUES (?, ?, ?, ?, ?, ?, ?, 'Synthetic private description', ?, ?, 'person', 2)`);
   const add = (id: number, o: { company?: number; project?: number | null; where?: string; type?: string; title?: string; due?: string; status?: string } = {}) => row.run(
@@ -51,13 +51,13 @@ test('one company’s obligations, by due date, with no private field and nothin
     f.add(11, { due: '2027-04-15', type: 'franchise_tax', title: 'Synthetic tax' });
     f.add(12, { due: '2027-01-31', where: 'Unspecified', status: 'completed' });
     f.add(21, { company: 2, title: 'Synthetic other company duty' });
-    for (const scope of ['c1', 'p1'] as const) {
-      const r = await f.read(2, scope);
+    {
+      const r = await f.read();
       assert.equal(r.untrusted, true);
       assert.deepEqual(r.data.records, [
         { ref: uid(12), title: 'Synthetic duty 12', type: 'Filing', due: '2027-01-31', status: 'done', jurisdiction: null },
         { ref: uid(11), title: 'Synthetic tax', type: 'Payment', due: '2027-04-15', status: 'due', jurisdiction: 'Delaware' },
-      ], scope);
+      ]);
       assert.deepEqual(r.data.coverage, { returned: 2, total: 2, omitted: 0, complete: true });
       assert.equal(r.data.as_of, new Date().toISOString().slice(0, 10));
       assert.ok(!('missing_fields' in r.data));
@@ -127,6 +127,24 @@ test('over the limit, open obligations are kept before done ones, and the covera
     assert.equal(refs(r)[0], uid(102), 'the two oldest done are the ones left out');
     assert.deepEqual(r.data.coverage, { returned: OBLIGATION_LIMIT, total: OBLIGATION_LIMIT + 2, omitted: 2, complete: false });
     assert.ok(!r.truncated && JSON.stringify(r.data).length <= READ_MAX, 'the limit fits one read');
+  } finally { f.close(); }
+});
+
+test('a project agent gets only its own project’s obligations, and says the company’s are left out', async () => {
+  const f = fixture();
+  try {
+    f.add(11, { title: 'Synthetic company duty' }); f.add(13, { project: 2, title: 'Synthetic second duty' });
+    const none = (await f.read(2, 'p1')).data;
+    assert.deepEqual([none.records, none.coverage], [[], { returned: 0, total: 0, omitted: 0, complete: true }]);
+    assert.equal(none.not_included, PROJECT_ONLY, 'an empty list still says what it leaves out');
+    f.add(12, { project: 1, title: 'Synthetic project duty' });
+    const r = await f.read(2, 'p1');
+    assert.deepEqual(refs(r), [uid(12)]);
+    assert.deepEqual(r.data.coverage, { returned: 1, total: 1, omitted: 0, complete: true });
+    assert.doesNotMatch(JSON.stringify(r), /company duty|second duty/);
+    const company = await f.read(2, 'c1');
+    assert.deepEqual(refs(company).sort(), [uid(11), uid(12), uid(13)], 'the company agent still reads them all');
+    assert.ok(!('not_included' in company.data));
   } finally { f.close(); }
 });
 
