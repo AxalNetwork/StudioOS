@@ -141,7 +141,8 @@ at('an outcome needs an independent receipt for this order, and settles once', a
 at('not granted is an outcome of its own, from a receipt that shows it', async () => {
   const { env } = fixture();
   const { uid } = await open(env);
-  await call(env, 'POST', `/${uid}/receipts`, receipt(1, { shows: 'not_granted' }));
+  const only = await call(env, 'POST', `/${uid}/receipts`, receipt(1, { shows: 'not_granted' }));
+  assert.deepEqual(only.body.case.stages[3], { stage: 'provider_confirmed', state: 'unknown', at: null }, 'an independent receipt is not the provider’s');
   assert.equal((await call(env, 'POST', `/${uid}/outcome`, settle(2))).body.error, 'receipts_disagree');
   assert.equal((await call(env, 'POST', `/${uid}/outcome`, settle(2, { outcome: 'not_granted' }))).body.case.outcome, 'not_granted');
 });
