@@ -122,6 +122,11 @@ const resultOf = (d: any): ListingResult => ({
   external_url: typeof d?.url === 'string' && d.url.startsWith('https://') ? d.url : null,
 });
 
+/** The statuses an Eventbrite event reads once it is published. */
+const LIVE = ['live', 'started', 'ended', 'completed'];
+/** The pages of events `find` reads before it says it cannot tell. */
+const FIND_PAGES = 20;
+
 export const eventbriteAdapter: SyndicationAdapter = Object.freeze({
   key: 'eventbrite',
   capability: 'creates_events',
@@ -169,10 +174,52 @@ export const eventbriteAdapter: SyndicationAdapter = Object.freeze({
     const token = tokenOf(input);
     const { event } = eventbriteBody(input);
     const made = await call(`/organizations/${orgOf(input)}/events/`, { method: 'POST', token, body: { event } });
-    const id = idOf(String(made?.id ?? ''));
-    // A draft is invisible on Eventbrite; going live is Eventbrite's own endpoint, not Axal's publishing (D1319).
-    await call(`/events/${id}/publish/`, { method: 'POST', token });
+    // It said yes and named no event: the draft may exist, so this is no refusal (#11108 part 5).
+    if (!/^\d{1,30}$/.test(String(made?.id ?? ''))) throw new ChannelError('Eventbrite answered without an event id.', 502);
     return resultOf(made);
+  },
+
+  // A draft is invisible on Eventbrite; going live is Eventbrite's own endpoint, not Axal's publishing (D1319).
+  async goLive(_env: Env, input: ListingInput & { external_id: string }): Promise<void> {
+    const token = tokenOf(input);
+    const id = idOf(input.external_id);
+    try {
+      await call(`/events/${id}/publish/`, { method: 'POST', token });
+    } catch (err) {
+      // Eventbrite refuses to publish an event that is already live, which is what an earlier call whose answer was lost leaves.
+      if (!(err instanceof ChannelError) || err.unanswered || err.status === 429) throw err;
+      const now = await call(`/events/${id}/`, { method: 'GET', token }).catch(() => null);
+      if (!LIVE.includes(String(now?.status))) throw err;
+    }
+  },
+
+  async find(_env: Env, input: ListingInput): Promise<ListingResult | null> {
+    const token = tokenOf(input);
+    const event = eventbriteBody(input).event as { start: { utc: string }; name: { html: string } };
+    const link = escapeHtml(input.link);
+    const found: any[] = [];
+    let twin = false;
+    let next = '';
+    for (let page = 0; ; page++) {
+      if (page === FIND_PAGES) throw new ChannelError('Eventbrite holds too many events to check for this one.', 502);
+      const d = await call(`/organizations/${orgOf(input)}/events/?status=all&order_by=created_desc&expand=external_ticketing${next}`, { method: 'GET', token });
+      if (!Array.isArray(d?.events)) throw new ChannelError('Eventbrite returned an unreadable list of events.', 502);
+      for (const e of d.events) {
+        if (['canceled', 'deleted'].includes(String(e?.status))) continue;
+        const said = `${e?.external_ticketing?.external_url ?? ''} ${e?.description?.html ?? ''}`;
+        if (said.includes(input.link) || said.includes(link)) found.push(e);
+        // The same start and title with no Axal link in sight may be this listing, so it is no proof there is none.
+        else if (e?.start?.utc === event.start.utc && [event.name.html, input.overrides.title || input.event.title].includes(e?.name?.html ?? e?.name?.text)) twin = true;
+      }
+      if (d?.pagination?.has_more_items === false) break;
+      const more = d?.pagination?.continuation;
+      if (typeof more !== 'string' || !more) throw new ChannelError('Eventbrite returned only part of its events.', 502);
+      next = `&continuation=${encodeURIComponent(more)}`;
+    }
+    if (found.length > 1 || (twin && !found.length)) throw new ChannelError('Eventbrite holds more than one event that may be this listing. Remove the extra one there.', 409);
+    if (!found.length) return null;
+    idOf(String(found[0]?.id ?? ''));
+    return resultOf(found[0]);
   },
 
   async update(_env: Env, input: ListingInput & { external_id: string }): Promise<ListingResult> {

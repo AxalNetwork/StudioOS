@@ -70,7 +70,18 @@ export type SyndicationAdapter = {
   exchangeCode?: (env: Env, code: string, redirectUri: string) => Promise<{
     external_account_id: string; display_name: string; credentials: Record<string, unknown>; scopes?: string[]; expires_at?: string | null;
   }>;
+  /**
+   * Makes the listing, in one call. On a channel with `goLive` it is a draft until that runs; on any other it is live.
+   * It throws a `ChannelError` whose `unanswered` is true when the channel may have made the listing (#11108 part 5).
+   */
   create: (env: Env, input: ListingInput) => Promise<ListingResult>;
+  /** Puts the draft `create` made on sale. Repeating it on a listing that is already live changes nothing. */
+  goLive?: (env: Env, input: ListingInput & { external_id: string }) => Promise<void>;
+  /**
+   * Reads whether the channel already holds this event's listing: the listing, or null when a complete read shows
+   * none. It throws when the read cannot tell. It creates nothing.
+   */
+  find?: (env: Env, input: ListingInput) => Promise<ListingResult | null>;
   update: (env: Env, input: ListingInput & { external_id: string }) => Promise<ListingResult>;
   cancel: (env: Env, input: ListingInput & { external_id: string }) => Promise<void>;
   listGuests?: (env: Env, input: ListingInput & { external_id: string }) => Promise<Array<{ name: string | null; email: string }>>;

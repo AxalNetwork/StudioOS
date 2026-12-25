@@ -23,7 +23,7 @@ import { canManage } from './events';
 import { DEFAULT_TEXT_LIMIT, DEFAULT_TITLE_LIMIT, syndicationChannel } from '../services/eventSyndication/channels';
 import { eligibility, eventEligibility, readSettings, type SyndicationSettings } from '../services/eventSyndication/eligibility';
 import { contentHash, listingEvent, listingLink } from '../services/eventSyndication/content';
-import { enqueueSyndication } from '../services/eventSyndication/hooks';
+import { enqueueSyndication, takeDown } from '../services/eventSyndication/hooks';
 import { logSyndication } from '../services/eventSyndication/jobs';
 
 const eventSyndication = new Hono<{ Bindings: Env }>();
@@ -177,11 +177,14 @@ eventSyndication.put('/:id/syndication', async (c) => {
       if (!was || !ON_STATES.includes(was.status)) {
         await logSyndication(c.env, { account_id: p.account.id, event_id: m.event.id, channel: p.account.channel, action: 'select', outcome: 'ok', actor_user_id: m.user.id });
       }
-      if (row && row.status === 'pending' && (!was || was.status !== 'pending')) await enqueueSyndication(c.env, row.uid, 'post', hash);
+      if (row && row.status === 'pending' && (!was || was.status !== 'pending')) await enqueueSyndication(c.env, row.uid, 'post', was ? `${hash}:again:${Date.now()}` : hash);
     } else {
       const gone = await c.env.DB.prepare(
-        "DELETE FROM event_syndications WHERE event_id = ? AND account_id = ? AND status != 'posted' RETURNING id",
-      ).bind(m.event.id, p.account.id).first();
+        "DELETE FROM event_syndications WHERE event_id = ? AND account_id = ? AND status != 'posted' AND post_state IS NULL RETURNING id",
+      ).bind(m.event.id, p.account.id).first()
+        // #11108 part 5: a row with a call out, a draft made or an unconfirmed listing is the only record of it, so it is
+        // closed and kept. Ticking the channel again picks up there instead of listing the event twice.
+        ?? await takeOff(c.env, m.event.id, p.account.id);
       if (gone) await logSyndication(c.env, { account_id: p.account.id, event_id: m.event.id, channel: p.account.channel, action: 'unselect', outcome: 'ok', actor_user_id: m.user.id });
     }
   }
@@ -206,6 +209,16 @@ eventSyndication.post('/:id/syndication/preview', async (c) => {
   });
   return c.json({ channel: account.channel, capability: adapter.capability, ...view });
 });
+
+/** Close a listing whose channel may already hold it. One that may be on sale is taken down. */
+async function takeOff(env: Env, eventId: number, accountId: number): Promise<{ id: number } | null> {
+  const row = await env.DB.prepare(
+    `UPDATE event_syndications SET status = 'withdrawn', updated_at = datetime('now')
+      WHERE event_id = ? AND account_id = ? AND status NOT IN ('posted', 'withdrawn') AND post_state IS NOT NULL RETURNING id, uid, channel, post_state`,
+  ).bind(eventId, accountId).first<{ id: number; uid: string; channel: string; post_state: string }>();
+  if (row?.post_state === 'publishing') await takeDown(env, row, 'withdraw');
+  return row;
+}
 
 async function ownRow(c: any, eventId: number): Promise<any> {
   return (c.env as Env).DB.prepare(

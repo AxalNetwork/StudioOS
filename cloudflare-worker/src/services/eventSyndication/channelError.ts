@@ -7,6 +7,11 @@
 export class ChannelError extends Error {
   status: number | null;
   retryAfter: string | null;
+  /**
+   * #11108 part 5: no answer says what the platform did. It never answered, or it answered with a fault of its own
+   * (408 or 5xx) after taking the request. Any other status is a refusal: nothing was done, so the call may be repeated.
+   */
+  get unanswered(): boolean { return this.status == null || this.status === 408 || this.status >= 500; }
   constructor(message: string, status: number | null = null, retryAfter: string | null = null) {
     super(message);
     this.status = status;

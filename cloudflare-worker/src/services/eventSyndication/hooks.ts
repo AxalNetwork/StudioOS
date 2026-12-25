@@ -76,10 +76,26 @@ export async function onEventEdited(env: Env, event: Record<string, any>): Promi
   });
 }
 
+/**
+ * #11108 part 5: a listing that is, or may be, out there on a row that says otherwise. The row is `posted` again and
+ * its removal queued, or `unsupported` on a channel that cannot remove one.
+ */
+export async function takeDown(env: Env, row: { id: number; uid: string; channel: string }, kind: 'cancel' | 'withdraw'): Promise<void> {
+  const can = !!syndicationChannel(row.channel)?.cancels;
+  await env.DB.prepare(
+    `UPDATE event_syndications SET status = 'posted', post_state = NULL, sync_state = ?, attempts = 0, posted_at = COALESCE(posted_at, datetime('now')), updated_at = datetime('now')
+      WHERE id = ? AND status != 'posted' AND post_state = 'publishing'`,
+  ).bind(can ? 'pending' : 'unsupported', row.id).run();
+  if (can) await enqueueSyndication(env, row.uid, kind, `out:${Date.now()}`);
+}
+
 async function closeListings(env: Env, eventId: number, kind: 'cancel' | 'withdraw'): Promise<void> {
   await runHook(env, kind, eventId, async () => {
     const closed = kind === 'cancel' ? 'cancelled' : 'withdrawn';
-    // Not yet posted: nothing is out there to remove.
+    // On its way on sale: the call may have landed, so it is taken down like a posted one (#11108 part 5).
+    await env.DB.prepare("UPDATE event_syndications SET status = 'posted', post_state = NULL, posted_at = datetime('now') WHERE event_id = ? AND status IN ('pending', 'failed') AND post_state = 'publishing'")
+      .bind(eventId).run();
+    // Not yet posted: nothing is on sale to remove. A create still out is handled by its own run when it answers.
     await env.DB.prepare(
       `UPDATE event_syndications SET status = ?, sync_state = NULL, updated_at = datetime('now')
         WHERE event_id = ? AND status IN ('selected', 'pending', 'failed', 'skipped')`,

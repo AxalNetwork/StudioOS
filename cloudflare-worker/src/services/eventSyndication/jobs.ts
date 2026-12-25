@@ -10,21 +10,34 @@
  *
  * Every status guard is in the UPDATE, so a repeated message, or two at once,
  * calls the adapter once: a row already `posted` takes no second `post`.
+ *
+ * ONE LISTING PER ROW (#11108 part 5, D11108-p5). Before `create` is called the row says so (`post_state`
+ * 'creating', under this run's `post_run`), and its answer is stored before anything else is done with it, so:
+ *   · a later step that fails (publishing, a write) is retried on the listing that exists, never as a new one;
+ *   · a second delivery that finds a create out sends nothing. It waits, and once `CREATE_LOST_MS` has gone by the
+ *     run that sent it is taken as dead and the outcome as unknown;
+ *   · an unknown outcome is never created again by itself. The row is `failed` with its reason, and a person's Retry
+ *     first reads the channel (`find`): a listing there is adopted, and only a complete read that shows none lets a
+ *     new create go out.
+ * A refusal the channel answered with is still retried as before.
  */
 import type { Env } from '../../types';
 import { decryptChannelCredentials } from '../../integrations/secrets';
-import { CHANNEL_NAMES, ChannelError, isChannelKey, syndicationChannel, type ListingInput, type SyndicationAdapter } from './channels';
+import { CHANNEL_NAMES, ChannelError, isChannelKey, syndicationChannel, type ListingInput, type ListingResult, type SyndicationAdapter } from './channels';
 import { contentHash, listingEvent, listingLink } from './content';
 import { eligibility, readSettings } from './eligibility';
-import type { SyndicationAction } from './hooks';
+import { enqueueSyndication, takeDown, type SyndicationAction } from './hooks';
 
 /** The runs a listing gets before it is `failed`: the queue's `max_retries` (3). */
 export const MAX_ATTEMPTS = 3;
+/** A create with no stored answer after this long was sent by a run that died: an adapter gives up well before. */
+export const CREATE_LOST_MS = 120_000;
 const DETAIL_MAX = 500;
 
 type Row = {
   id: number; uid: string; event_id: number; account_id: number; channel: string; status: string; sync_state: string | null;
   overrides_json: string; external_id: string | null; attempts: number; content_hash: string | null;
+  post_state: 'creating' | 'created' | 'publishing' | 'unknown' | null; post_run: string | null; post_started_at: string | null; pushed_hash: string | null;
 };
 type Account = { id: number; uid: string; status: string; owner_kind: string; owner_user_id: number | null; external_account_id: string; display_name: string; credentials_enc: string | null };
 
@@ -70,7 +83,7 @@ function overridesOf(json: string): ListingInput['overrides'] {
 const httpsOrNull = (u: unknown) => (typeof u === 'string' && /^https:\/\//i.test(u) ? u.slice(0, 2000) : null);
 
 /** The job. Payload: `{ syndication_uid, action }`. */
-export async function runSyndicationJob(env: Env, payload: { syndication_uid?: string; action?: string }): Promise<void> {
+export async function runSyndicationJob(env: Env, payload: { syndication_uid?: string; action?: string }, now: () => Date = () => new Date()): Promise<void> {
   const action = payload?.action as SyndicationAction;
   if (!payload?.syndication_uid || !['post', 'update', 'cancel', 'withdraw'].includes(action)) return;
   const row = await env.DB.prepare('SELECT * FROM event_syndications WHERE uid = ?').bind(payload.syndication_uid).first<Row>();
@@ -95,6 +108,8 @@ export async function runSyndicationJob(env: Env, payload: { syndication_uid?: s
     const settings = await readSettings(env);
     const ok = account ? eligibility(event as any, account, host?.role ?? null, settings) : { ok: false as const, reason: 'Account expired' as const };
     if (!ok.ok) {
+      // A publish that was sent may have put the listing on sale: take it down rather than forget it.
+      if (row.post_state === 'publishing') { await takeDown(env, row, 'withdraw'); return; }
       await env.DB.prepare("UPDATE event_syndications SET status = 'skipped', skip_reason = ?, updated_at = datetime('now') WHERE id = ? AND status = 'pending'")
         .bind(ok.reason, row.id).run();
       await logSyndication(env, { ...base, action: 'skip', outcome: 'skipped', detail: ok.reason });
@@ -118,8 +133,14 @@ export async function runSyndicationJob(env: Env, payload: { syndication_uid?: s
     account: { external_account_id: account.external_account_id, display_name: account.display_name },
   };
   try {
-    await perform(env, adapter, action, row, input, base, event);
+    if (action === 'post') await post(env, adapter, row, input, base, await contentHash(event), now());
+    else await perform(env, adapter, action, row, input, base, event);
   } catch (err) {
+    if (err instanceof Unconfirmed) {
+      await markUnknown(env, row, base, err.run, reasonOf(err.cause, row.channel, credentials));
+      return; // retrying cannot answer it; a person's Retry reads the channel first
+    }
+    if (err instanceof StillOut) throw new Error('event_syndication post is still out'); // the queue comes back later
     const { detail, status } = reasonOf(err, row.channel, credentials);
     const last = row.attempts + 1 >= MAX_ATTEMPTS;
     await fail(env, row, base, action, detail, status, last);
@@ -127,19 +148,108 @@ export async function runSyndicationJob(env: Env, payload: { syndication_uid?: s
   }
 }
 
+type Base = { syndication_id: number; account_id: number; event_id: number; channel: string };
+
+/** A create was sent and nothing says what became of it. */
+class Unconfirmed extends Error {
+  run: string | null;
+  constructor(run: string | null, cause: unknown) { super('unconfirmed', { cause }); this.run = run; }
+}
+/** Another delivery has the create out. */
+class StillOut extends Error {}
+
+const channelName = (channel: string) => (isChannelKey(channel) ? CHANNEL_NAMES[channel] : channel);
+const unknownSentence = (channel: string) => `${channelName(channel)} did not confirm this listing, so it may already exist there. Nothing more was sent. Retry checks ${channelName(channel)} for it first.`;
+
+/** Create (or adopt) the listing, store its id, then put it on sale. Each step picks up where a dead run stopped. */
+async function post(env: Env, adapter: SyndicationAdapter, row: Row, input: ListingInput, base: Base, hash: string, now: Date): Promise<void> {
+  let externalId = row.external_id;
+  let pushed = row.pushed_hash;
+  if (row.post_state !== 'created' && row.post_state !== 'publishing') {
+    if (row.post_state === 'creating') {
+      if (now.getTime() - Date.parse(String(row.post_started_at)) < CREATE_LOST_MS) throw new StillOut();
+      throw new Unconfirmed(row.post_run, new Error(unknownSentence(row.channel)));
+    }
+    let made: ListingResult | null = null;
+    if (row.post_state === 'unknown') {
+      if (!adapter.find) throw new Unconfirmed(null, new Error(`${channelName(row.channel)} cannot be checked from here, so nothing was sent. Look for the listing there.`));
+      try { made = await adapter.find(env, input); } catch (err) { throw new Unconfirmed(null, err); }
+    }
+    const adopted = !!made;
+    const run = crypto.randomUUID();
+    const claimed = await env.DB.prepare(
+      `UPDATE event_syndications SET post_state = 'creating', post_run = ?, post_started_at = ?, external_id = NULL, external_url = NULL, updated_at = datetime('now')
+        WHERE id = ? AND status = 'pending' AND post_state IS ?`,
+    ).bind(run, now.toISOString(), row.id, row.post_state).run();
+    if (!Number(claimed.meta?.changes ?? 0)) return; // another delivery took it, or the listing was closed
+    try {
+      made ??= await adapter.create(env, input);
+      if (!made.external_id) throw new ChannelError(`${channelName(row.channel)} answered without a listing id.`, 502);
+    } catch (err) {
+      if (err instanceof ChannelError && !err.unanswered) {
+        // Refused: nothing was made, so the next try may create.
+        await env.DB.prepare("UPDATE event_syndications SET post_state = NULL, post_run = NULL, post_started_at = NULL WHERE id = ? AND post_run = ?").bind(row.id, run).run();
+        throw err;
+      }
+      throw new Unconfirmed(run, err);
+    }
+    externalId = String(made.external_id).slice(0, 200);
+    // An adopted listing says what the event said back then, so it is brought up to date after it is on sale.
+    pushed = adopted ? null : hash;
+    // Only the run whose create is out stores its answer. One that was given up on while it was still working is
+    // the proof the row was missing, so it takes its row back.
+    let after: { status: string } | null;
+    try {
+      after = await env.DB.prepare(
+        `UPDATE event_syndications SET post_state = ?, post_run = NULL, post_started_at = NULL, external_id = ?, external_url = ?, pushed_hash = ?,
+            status = CASE WHEN status = 'failed' THEN 'pending' ELSE status END, last_error = NULL, updated_at = datetime('now')
+          WHERE id = ? AND post_run = ? RETURNING status`,
+      ).bind(adapter.goLive ? 'created' : 'publishing', externalId, httpsOrNull(made.external_url), pushed, row.id, run).first<{ status: string }>();
+    } catch (err) { throw new Unconfirmed(run, err); }
+    if (!after) {
+      await logSyndication(env, { ...base, action: 'post', outcome: 'failed', detail: `An earlier try also made listing ${externalId} on ${channelName(row.channel)}. Remove it there.` });
+      return;
+    }
+    if (after.status !== 'pending') {
+      // The event was cancelled or the listing taken off while the create was out. A draft is on sale nowhere.
+      if (!adapter.goLive) await takeDown(env, row, after.status === 'cancelled' ? 'cancel' : 'withdraw');
+      return;
+    }
+  }
+  if (adapter.goLive) {
+    const going = await env.DB.prepare(
+      "UPDATE event_syndications SET post_state = 'publishing', updated_at = datetime('now') WHERE id = ? AND status = 'pending' AND external_id = ? AND post_state IN ('created', 'publishing')",
+    ).bind(row.id, externalId).run();
+    if (!Number(going.meta?.changes ?? 0)) return;
+    await adapter.goLive(env, { ...input, external_id: String(externalId) });
+  }
+  // An edit made between the create and now is not on the listing yet, so it is sent as any later edit is.
+  const stale = pushed !== hash && adapter.updates;
+  const posted = await env.DB.prepare(
+    `UPDATE event_syndications SET status = 'posted', post_state = NULL, sync_state = CASE WHEN ? THEN 'pending' WHEN pushed_hash = ? THEN 'in_sync' ELSE 'unsupported' END,
+        content_hash = ?, last_error = NULL, attempts = attempts + 1, posted_at = datetime('now'), updated_at = datetime('now')
+      WHERE id = ? AND status = 'pending' AND external_id = ? AND post_state = 'publishing'`,
+  ).bind(stale ? 1 : 0, hash, hash, row.id, externalId).run();
+  if (!Number(posted.meta?.changes ?? 0)) return;
+  await logSyndication(env, { ...base, action: 'post', outcome: 'ok' });
+  if (stale) await enqueueSyndication(env, row.uid, 'update', hash);
+}
+
+/** The create went out and is unconfirmed: the row is `failed` and nothing re-creates it by itself. */
+async function markUnknown(env: Env, row: Row, base: Base, run: string | null, why: { detail: string; status: number | null }): Promise<void> {
+  const name = channelName(row.channel);
+  const detail = (why.detail.startsWith(name) && why.detail.includes('may already exist') ? why.detail : `${unknownSentence(row.channel)} (${why.detail})`).slice(0, DETAIL_MAX);
+  // `run` null is a check that could not tell: the row already reads unknown and holds no run.
+  const kept = await env.DB.prepare(
+    `UPDATE event_syndications SET post_state = 'unknown', status = CASE WHEN status = 'pending' THEN 'failed' ELSE status END, last_error = ?, attempts = attempts + 1, updated_at = datetime('now')
+      WHERE id = ? AND post_run IS ? AND post_state IN ('creating', 'unknown')`,
+  ).bind(detail, row.id, run ?? row.post_run).run();
+  if (Number(kept.meta?.changes ?? 0)) await logSyndication(env, { ...base, action: 'post', outcome: 'failed', http_status: why.status, detail });
+}
+
 async function perform(env: Env, adapter: SyndicationAdapter, action: SyndicationAction, row: Row, input: ListingInput,
   base: { syndication_id: number; account_id: number; event_id: number; channel: string }, event: Record<string, any>): Promise<void> {
   const hash = await contentHash(event);
-  if (action === 'post') {
-    const r = await adapter.create(env, input);
-    await env.DB.prepare(
-      `UPDATE event_syndications SET status = 'posted', sync_state = 'in_sync', external_id = ?, external_url = ?, pushed_hash = ?,
-          content_hash = ?, last_error = NULL, attempts = attempts + 1, posted_at = datetime('now'), updated_at = datetime('now')
-        WHERE id = ? AND status = 'pending'`,
-    ).bind(String(r.external_id).slice(0, 200), httpsOrNull(r.external_url), hash, hash, row.id).run();
-    await logSyndication(env, { ...base, action: 'post', outcome: 'ok' });
-    return;
-  }
   const withId = { ...input, external_id: String(row.external_id ?? '') };
   if (action === 'update') {
     const r = await adapter.update(env, withId);
@@ -183,8 +293,12 @@ async function fail(env: Env, row: Row, base: { syndication_id: number; account_
 export async function markSyndicationDead(env: Env, payload: { syndication_uid?: string; action?: string }): Promise<void> {
   if (!payload?.syndication_uid) return;
   if (payload.action === 'post') {
-    await env.DB.prepare("UPDATE event_syndications SET status = 'failed', updated_at = datetime('now') WHERE uid = ? AND status = 'pending'")
-      .bind(payload.syndication_uid).run();
+    // A create still out when the retries end is unconfirmed, not failed clean (#11108 part 5).
+    const row = await env.DB.prepare('SELECT channel FROM event_syndications WHERE uid = ?').bind(payload.syndication_uid).first<{ channel: string }>();
+    await env.DB.prepare(
+      `UPDATE event_syndications SET status = 'failed', last_error = CASE WHEN post_state = 'creating' THEN ? ELSE last_error END,
+          post_state = CASE WHEN post_state = 'creating' THEN 'unknown' ELSE post_state END, updated_at = datetime('now') WHERE uid = ? AND status = 'pending'`,
+    ).bind(unknownSentence(String(row?.channel ?? '')), payload.syndication_uid).run();
   } else {
     await env.DB.prepare("UPDATE event_syndications SET sync_state = 'failed', updated_at = datetime('now') WHERE uid = ? AND status = 'posted' AND sync_state = 'pending'")
       .bind(payload.syndication_uid).run();

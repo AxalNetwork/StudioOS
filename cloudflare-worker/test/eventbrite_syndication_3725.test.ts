@@ -78,6 +78,7 @@ test('create: an externally ticketed draft linking to Axal, then Eventbrite\'s o
   const m = mockEventbrite({ 'POST /organizations/555/events/': { body: { id: '9001', url: 'https://www.eventbrite.com/e/9001' } }, 'POST /events/9001/publish/': { body: { published: true } } });
   try {
     const r = await eb.create(ON, input());
+    await eb.goLive!(ON, { ...input(), external_id: r.external_id });
     assert.deepEqual(r, { external_id: '9001', external_url: 'https://www.eventbrite.com/e/9001' });
     assert.deepEqual(m.calls.map((c) => [c.method, new URL(c.url).pathname]), [['POST', '/v3/organizations/555/events/'], ['POST', '/v3/events/9001/publish/']]);
     const e = m.calls[0].body.event;
