@@ -17,7 +17,7 @@
 //     provider code (10013), the one the publish step already retries;
 //   - this module never applies, retries or names a migration step.
 
-import { pendingFromPlan, previousVersion } from './rollbackClass.mjs';
+import { planFromLog, previousVersion } from './rollbackClass.mjs';
 
 export const VERDICTS = Object.freeze(['published', 'not_published', 'migrations_applied_only', 'unknown']);
 /** The one provider code the publish step retries (cloudflare-worker-deploy.yml). */
@@ -65,7 +65,7 @@ const verdict = (v, why, extra = {}) => ({
  * @param current     `wrangler deployments list --json` now, parsed, or null when unreadable
  * @param hosts       [{ host, ok, sha, version_id }] from /api/public/version, or [] when not read
  * @param plan        the migration-plan.log text the job recorded before migrating, or null
- * @param ledger      the names in `schema_migrations` now, or null when unreadable
+ * @param ledger      the filenames in `schema_migrations` now, or null when unreadable
  * @param publishLog  the publish step's log (deploy.log), or null when the job left none
  * @returns { verdict, versionId, retry, why, publishError, previousVersionId, liveVersionId, pendingApplied }
  */
@@ -104,7 +104,8 @@ export function reconcilePublish({ intendedSha, recorded, current, hosts = [], p
     return verdict('published', 'the version recorded before publishing already serves this commit', { ...ctx, versionId: live.id, hostsConfirmed: true });
   }
   if (!Array.isArray(ledger)) return verdict('unknown', 'the migration ledger could not be read', ctx);
-  const pending = pendingFromPlan(plan);
+  // The plan is the marked JSON record since D10467; `planFromLog` reads it, and the older prose.
+  const { pending } = planFromLog(plan);
   if (pending === null) return verdict('unknown', 'the recorded migration plan could not be read', ctx);
   const inLedger = new Set(ledger.map(String));
   const applied = pending.filter((f) => inLedger.has(f));
