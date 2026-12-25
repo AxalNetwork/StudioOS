@@ -184,17 +184,32 @@ test('D10490: any doubt about what production serves makes the baseline unknown,
   }
 });
 
-test('D10490: the last published commit comes from the release record, one jobs read at a time from the newest run', async () => {
+test('D10490: the last published commit comes from the release record, read from the newest run', async () => {
   const f = releaseRepo();
   const asked = [];
   const baseline = await servedBaseline({ candidate: f.candidate, cwd: f.dir, ...reads({ asked }) });
   assert.equal(baseline.sha, f.served);
-  assert.deepEqual(asked.slice(1).map((path) => /runs\/(\d+)/.exec(path)[1]), ['3', '2', '1']);
+  assert.deepEqual(asked.slice(1).map((path) => /runs\/(\d+)/.exec(path)[1]), ['3', '2', '1', '4']);
   const file = readFileSync(join(ROOT, 'scripts/ci/agent-provenance.mjs'), 'utf8');
   assert.match(file, /import\('\.\.\/lib\/releaseRecord\.mjs'\)/);
   assert.doesNotMatch(file, /Deploy to Cloudflare Worker|build and deploy studioos Worker|status=success/, 'no second derivation of a published run');
   // The pull-request check runs a copy of this one file, so nothing beside it may load with it.
   assert.doesNotMatch(file, /^import .* from '\.{1,2}\//m);
+});
+
+test('D10490: more than a page of runs that published nothing does not hide the last publish', async () => {
+  const f = releaseRepo();
+  // Newest first, as GitHub lists them: 111 runs after the one that published, as on 2026-12-25.
+  const newer = Array.from({ length: 111 }, (_, i) => ({ id: 1000 - i, head_branch: 'main', head_sha: f.candidate, conclusion: 'cancelled', created_at: new Date(Date.UTC(2026, 11, 22) - i * 60_000).toISOString() }));
+  const all = [...newer, { id: 1, head_branch: 'main', head_sha: f.served, conclusion: 'success', created_at: '2026-12-20T10:00:00Z' }];
+  const { readVersion } = reads();
+  const get = async (path) => {
+    const id = /^\/actions\/runs\/(\d+)\/jobs\?/.exec(path)?.[1];
+    if (id) return { total_count: 2, jobs: id === '1' ? published : notPublished };
+    const page = Number(/[?&]page=(\d+)/.exec(path)?.[1] ?? 1);
+    return { workflow_runs: all.slice((page - 1) * 100, page * 100) };
+  };
+  assert.deepEqual(await servedBaseline({ candidate: f.candidate, cwd: f.dir, readVersion, get }), { state: 'served', sha: f.served, reason: null });
 });
 
 test('D10490: a bad flag, a thrown read and an unwritable inventory still exit 0', async (t) => {

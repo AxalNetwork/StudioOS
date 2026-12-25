@@ -427,8 +427,13 @@ export function shadowMain(argv, { cwd = process.cwd(), log = console.log, resol
 
 export const PRODUCTION_HOSTS = Object.freeze(['axal.vc', 'app.axal.vc']);
 const DEPLOY_RUNS = '/actions/workflows/cloudflare-worker-deploy.yml/runs?branch=main&per_page=100';
-/** The most runs whose jobs are read to find the last publish. */
-export const MAX_RUN_READS = 60;
+/**
+ * How far back the last publish is looked for. Every push to main starts a run, so days without a publish leave more
+ * than a hundred newer ones (111 on 2026-12-25). Pages of 100, jobs read a few at a time, and a time limit.
+ */
+export const MAX_RUN_PAGES = 5;
+const JOB_READS_AT_ONCE = 10;
+const BASELINE_READ_MS = 60_000;
 
 /**
  * Where the range starts: `{ state: 'served', sha }`, or `{ state: 'unknown', sha: null, reason }`.
@@ -452,23 +457,29 @@ export async function servedBaseline({ candidate, readVersion, get, cwd = proces
     const [sha] = served;
     const ancestry = spawnSync('git', ['merge-base', '--is-ancestor', sha, candidate], { cwd, stdio: 'ignore' });
     if (ancestry.status !== 0) return unknown(`the served commit ${sha.slice(0, 12)} is not an ancestor of the candidate`);
-    let runs = null;
-    try { runs = (await get(DEPLOY_RUNS))?.workflow_runs; } catch { /* unreadable */ }
-    if (!Array.isArray(runs)) return unknown('the deploy runs could not be read');
     // Read jobs from the newest run back, until the resolver has its answer.
-    const jobsByRun = {};
-    const queue = [...runs].sort((x, y) => Date.parse(y?.created_at) - Date.parse(x?.created_at)).slice(0, MAX_RUN_READS);
-    let last = lastPublished({ runs, jobsByRun });
-    for (const run of queue) {
-      if (last.state !== 'unreadable') break;
-      let jobs = null;
+    const started = Date.now();
+    const runs = [], jobsByRun = {};
+    const readJobs = async (run) => {
       try {
         const body = await get(`/actions/runs/${run.id}/jobs?filter=all&per_page=100`);
-        if (Array.isArray(body?.jobs) && body.total_count === body.jobs.length) ({ jobs } = body);
+        if (Array.isArray(body?.jobs) && body.total_count === body.jobs.length) jobsByRun[run.id] = body.jobs;
       } catch { /* unreadable */ }
-      if (jobs === null) break;
-      jobsByRun[run.id] = jobs;
-      last = lastPublished({ runs, jobsByRun });
+    };
+    let last = { state: 'unreadable' };
+    for (let page = 1; page <= MAX_RUN_PAGES; page += 1) {
+      let rows = null;
+      try { rows = (await get(`${DEPLOY_RUNS}${page > 1 ? `&page=${page}` : ''}`))?.workflow_runs; } catch { /* unreadable */ }
+      if (!Array.isArray(rows)) return unknown('the deploy runs could not be read');
+      runs.push(...rows);
+      const queue = rows.filter((run) => !(run.id in jobsByRun)).sort((x, y) => Date.parse(y?.created_at) - Date.parse(x?.created_at));
+      for (let i = 0; i < queue.length; i += JOB_READS_AT_ONCE) {
+        if (Date.now() - started > BASELINE_READ_MS) return unknown('the last published run was not found within the time limit');
+        await Promise.all(queue.slice(i, i + JOB_READS_AT_ONCE).map(readJobs));
+        last = lastPublished({ runs, jobsByRun });
+        if (last.state === 'found' || queue.slice(i, i + JOB_READS_AT_ONCE).some((run) => !(run.id in jobsByRun))) break;
+      }
+      if (last.state !== 'none' || rows.length < 100) break;
     }
     if (last.state !== 'found') return unknown(last.state === 'none' ? 'no recent deploy run published' : 'the last published run could not be read');
     if (last.sha !== sha) return unknown(`production serves ${sha.slice(0, 12)}, but the last published run is ${String(last.sha).slice(0, 12)}`);
