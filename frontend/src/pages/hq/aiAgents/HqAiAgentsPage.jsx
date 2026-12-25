@@ -12,6 +12,7 @@ import { adminAiAgentsApi } from '../../../lib/api/adminAiAgents';
 import { AgentRadar } from '../../team/SkillParts';
 import { radarVector } from '../../team/skillsModel';
 import { DefinitionEditor } from './DefinitionEditor.jsx';
+import SkillEvalMatrix from './SkillEvalMatrix.jsx';
 import SkillPins from './SkillPins.jsx';
 import SkillRestore from './SkillRestore.jsx';
 import WorkflowRuns from './WorkflowRuns.jsx';
@@ -574,7 +575,9 @@ export function Editor({ view, viewerUid }) {
         <h3 className={H2}>Output kind</h3><p className={MUTED}>{show(data.skill.output_kind)}</p>
       </Card>
       {definitionEditable(data.skill.status) ? <DefinitionEditor skill={data.skill} onSaved={() => setAttempt(n => n + 1)} /> : null}
-      {[['Golden cases', data.cases], ['Evaluation results', data.evals], ['Review', data.review], ...(data.retired ? [['Retirement', data.retired]] : [])].map(([title, value]) => <Card key={title} className="space-y-2 px-4 py-4">
+      {/* D4537 part 4 (SK-03, SK-14 B): each golden case on each required model (replaces the raw evaluation record). */}
+      <SkillEvalMatrix evals={data.evals} />
+      {[['Golden cases', data.cases], ['Review', data.review], ...(data.retired ? [['Retirement', data.retired]] : [])].map(([title, value]) => <Card key={title} className="space-y-2 px-4 py-4">
         <h3 className={H2}>{title}</h3>
         <div className={MUTED}><SkillRecord value={value} /></div>
       </Card>)}
