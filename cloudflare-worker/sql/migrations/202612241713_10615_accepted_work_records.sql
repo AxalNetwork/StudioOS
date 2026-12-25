@@ -6,6 +6,7 @@
 -- Deleting the account removes its follow-ups; the counts already stored keep the total.
 -- REVIEW_MINUTES is the reviewer's own time on a decision. NULL means they wrote none, which is never read as zero.
 -- Only services/acceptedWorkRecords.ts (and researchPackets.ts for the minutes) reads or writes these.
+-- forward-fix: cloudflare-worker/sql/forward-fixes/202612241713_10615_accepted_work_records.fix.sql
 CREATE TABLE IF NOT EXISTS hq_accepted_work_snapshots (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   cutoff TEXT NOT NULL CHECK (length(cutoff) = 10),
