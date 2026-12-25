@@ -102,7 +102,6 @@ async function shot(page, name, el = null) {
   await page.screenshot({ path: `${SHOTS}/${name}.png`, fullPage: false });
 }
 
-const focused = (page) => page.evaluate(() => document.activeElement?.getAttribute('data-testid') || document.activeElement?.textContent?.trim() || '');
 const insideConfirm = (page) => page.evaluate(() => Boolean(document.activeElement?.closest('[data-testid="draft-delete-confirm"]')));
 const introRow = (page) => page.getByTestId('thread-draft').filter({ hasText: 'Intro' });
 

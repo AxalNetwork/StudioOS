@@ -6,6 +6,7 @@
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { renderedText } from './_renderedText.mjs';
 import { readFileSync } from 'node:fs';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
@@ -15,7 +16,7 @@ const { TransfersView } = await import('../src/components/deals/DealTransfersTab
 const { STATES } = await import('../src/components/deals/dealRoomCopy.js');
 const h = React.createElement;
 const html = (state) => renderToStaticMarkup(h(MemoryRouter, null, h(TransfersView, { dealId: 1, state, onRetry() {}, canRecord: false })));
-const text = (s) => s.replace(/<[^>]+>/g, '').replace(/&#x27;|&#39;/g, "'");
+const text = renderedText;
 
 test('the deal room\'s Transfers tab: an empty own-scope read says no wire is recorded for you, not for the round', () => {
   const own = text(html({ loading: false, error: false, rows: [], own: true }));

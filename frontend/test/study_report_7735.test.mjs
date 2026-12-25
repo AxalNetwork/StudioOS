@@ -82,7 +82,7 @@ test('the twelve parts keep the Worker’s order and read each state as the Work
     ['sizing', 'not_recorded', 'No sizing version referenced', null, 0],
     ['alternatives', 'recorded', null, 2, 0],
     ['customer_evidence', 'recorded', null, 1, 3],
-    ['entry_plan', 'withheld', 'you can no longer read the linked venture', null, 0],
+    ['entry_plan', 'withheld', 'you cannot read this part of the linked venture', null, 0],
     ['brief', 'recorded', null, null, 0],
     ['completeness', 'recorded', null, null, 0],
     ['needs_review', 'recorded', null, 1, 0],
@@ -172,7 +172,7 @@ test('on screen: the live assembly, the versions with number, date and author, a
   assert.match(m.text('report-version-1'), /1.*2 Nov 2026/);
   assert.equal(m.text('report-take'), 'Take version 3');
   assert.match(m.text('report-part-decision'), /Not recorded/);
-  assert.match(m.text('report-part-entry_plan'), /Withheld: you can no longer read the linked venture/);
+  assert.match(m.text('report-part-entry_plan'), /Withheld: you cannot read this part of the linked venture/);
   assert.match(m.text('report-part-customer_evidence'), /1 item · 3 withheld/);
   // The live assembly exports the newest version; only a numbered version downloads.
   assert.equal(m.text('report-export').startsWith('Export version 2'), true);
@@ -753,9 +753,9 @@ test('one version, both files: the card, the filenames and the version agree', a
   await m.press('report-download-csv');
   const n = /^Export version (\d+)/.exec(m.text('report-export'))[1];
   assert.equal(n, '1');
-  assert.match(m.text('report-download-saved-md'), new RegExp(`-v${n}\\.md$`));
-  assert.match(m.text('report-download-saved-csv'), new RegExp(`-v${n}-evidence\\.csv$`));
-  assert.match(m.text('report-eyebrow'), new RegExp(`Version ${n} · frozen`));
+  assert.ok(m.text('report-download-saved-md').endsWith(`-v${n}.md`), m.text('report-download-saved-md'));
+  assert.ok(m.text('report-download-saved-csv').endsWith(`-v${n}-evidence.csv`), m.text('report-download-saved-csv'));
+  assert.ok(m.text('report-eyebrow').includes(`Version ${n} · frozen`), m.text('report-eyebrow'));
 });
 
 test('Retry after a failure repeats the same file type on the same version, whatever the other file did', async (t) => {

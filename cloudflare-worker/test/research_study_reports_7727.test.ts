@@ -392,9 +392,9 @@ test('partial customer evidence is printed as partial: an unreadable interview i
   assert.equal(unread.length, 1);
   assert.equal(unread[0][1], 1);
   const md = (await f.call('report/versions/1/export.md')).text;
-  assert.match(md, new RegExp(`Not included: 1 reference ${String(unread[0][0]).replace(/_/g, ' ')}\\\\\\.`));
+  assert.ok(md.includes(`Not included: 1 reference ${String(unread[0][0]).replace(/_/g, ' ')}\\.`), md);
   const csv = (await f.call('report/versions/1/evidence.csv')).text;
-  assert.match(csv, new RegExp(`customer_evidence,,unread_references,,${unread[0][0]},,1,`));
+  assert.ok(csv.includes(`customer_evidence,,unread_references,,${unread[0][0]},,1,`), csv);
   noPrivate(md + csv);
 });
 

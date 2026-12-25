@@ -64,8 +64,36 @@ export function stepReason(step,draft) {
     if(!datesValid(draft)||(draft.channels||[]).some(c=>!datesValid(c))) return 'Fix the dates first';
     if(Number.isNaN(centsInput(draft.budget))||(draft.channels||[]).some(c=>Number.isNaN(centsInput(c.amount)))) return 'Use a valid budget amount';
   }
+  if(step===4) {
+    const waiting=(draft.channels||[]).filter(c=>assetState(draft,c.uid)==='undecided').length;
+    if(waiting) return `Continue waits until each channel has a piece or is skipped: ${waiting} ${waiting===1?'channel':'channels'} not decided.`;
+  }
   return null;
 }
+/** Ad creatives placed for one channel, as [key, creative]. */
+export const channelCreatives = (draft,uid) => Object.entries(draft.creatives||{}).filter(([,c])=>c.channel_uid===uid);
+export const channelLinks = (draft,uid) => (draft.links||[]).filter(l=>(l.channel?.uid??l.channel_uid)===uid);
+/** D10819: a channel is decided by its own text, its own linked piece or a skip; an open proposal decides nothing. */
+export function assetState(draft,uid) {
+  if(String(draft.assets?.[uid]||'').trim()||channelCreatives(draft,uid).some(([,c])=>String(c.text||'').trim())) return 'piece';
+  return channelLinks(draft,uid).length?'linked':draft.skipped?.[uid]?'skipped':'undecided';
+}
+/** Saved only when every text of this channel is the text the last save sent. */
+export const assetSaved = (draft,uid) => (draft.assets?.[uid]||'')===(draft.savedText?.assets?.[uid]||'')&&channelCreatives(draft,uid).every(([key,c])=>draft.savedText?.creatives?.[key]?.text===c.text);
+/** Open form proposals of one channel; money, dates and other campaigns never match. */
+export const channelProposals = (rows,uid) => (rows||[]).filter(p=>p.status==='proposed'&&p.payload?.target==='form'&&p.payload.channel_uid===uid);
+/** MK1: the campaign rows of Needs you. A paused plan over budget is two facts; neither is said to cause the other. */
+export const campaignNeeds = rows => (rows||[]).flatMap(c=>[!c.utm_campaign&&{tag:'UTM',uid:c.uid,text:`${c.name} has no UTM tag, so its leads are not counted.`,action:'Add a UTM tag',step:'channels'},
+  c.status==='paused'&&c.budget_used_pct>=100&&{tag:'BUDGET',uid:c.uid,text:`${c.name} is paused and its budget was reached.`,action:'Change the budget',step:'budget'}].filter(Boolean));
+export const datesReversed = row => Boolean(row.starts_on&&row.ends_on&&row.ends_on<row.starts_on);
+export const DATES_REVERSED = 'The end date is before the start date.';
+/** MK3: what one channel cost, and whether Mercury or a person recorded it. */
+export function channelSpend(c) {
+  if(c.spend_cents==null) return String(c.spend_reason||'').startsWith('Unreadable')?'Unreadable':'Not recorded';
+  const source={mercury:'Mercury',manual:'Manual',mixed:'Mercury and Manual'}[c.spend_source];
+  return `${money(c.spend_cents)} · ${source||'source Not recorded'}`;
+}
+export const plannedBudget = (cents,type) => `${money(cents)}${cents==null?'':type==='daily'?' a day':type==='lifetime'?' lifetime':''}`;
 export const firstReason = draft => [0,1,2,3].map(step=>stepReason(step,draft)).find(Boolean)||null;
 export const draftSaveReason = draft => stepReason(0,draft)||stepReason(3,draft)||(draft.utm_conflict?'Choose another UTM tag':null)||(['icp','segment'].includes(draft.audience_kind)&&!draft.segment_id?'Pick an audience, or No segment':null);
 /** The create route itself assigns Draft; sending status on POST is refused. */
@@ -74,7 +102,7 @@ export function campaignBody(draft) {
     utm_campaign:draft.utm_campaign||null,audience_kind:draft.audience_kind||null,segment_id:['icp','segment'].includes(draft.audience_kind)?Number(draft.segment_id):null,channel_uids:(draft.channels||[]).map(c=>c.uid)};
 }
 export const campaignPath = (uid='',search='') => `/grow/distribution/campaigns${uid?`/${encodeURIComponent(uid)}`:''}${search?(String(search).startsWith('?')?'':'?')+search:''}`;
-export function emptyDraft() { return {name:'',goal:'',audience_kind:'',segment_id:'',utm_campaign:'',utm_typed:false,budget:'',starts_on:'',ends_on:'',channels:[],assets:{},creatives:{},links:[]}; }
+export function emptyDraft() { return {name:'',goal:'',audience_kind:'',segment_id:'',utm_campaign:'',utm_typed:false,budget:'',starts_on:'',ends_on:'',channels:[],assets:{},creatives:{},skipped:{},links:[]}; }
 export function fromCampaign(row) {
   return {...emptyDraft(),...row,budget:row.budget_cents==null?'':String(row.budget_cents/100),segment_id:row.segment?.id??'',utm_campaign:row.utm_campaign||'',utm_typed:true,
     channels:(row.channels||[]).map(c=>({...c,amount:c.planned_budget_cents==null?'':String(c.planned_budget_cents/100)})),links:row.linked_items||[]};

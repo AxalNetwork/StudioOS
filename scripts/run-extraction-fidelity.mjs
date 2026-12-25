@@ -90,12 +90,15 @@ export function validateManifest(manifest, hashes = null) {
 // ---------------------------------------------------------------------------------------------------------------------
 // The scorer: converted markdown plus a manifest entry, five dimensions counted separately
 
-/** Text as compared: NFC, markdown escapes and emphasis removed, HTML entities decoded, whitespace collapsed. */
+const ENTITIES = { nbsp: ' ', amp: '&', lt: '<', gt: '>' };
+
+/** Text as compared: NFC, markdown escapes and emphasis removed, HTML entities decoded once (`&amp;lt;` is the
+ * text `&lt;`, not `<`), whitespace collapsed. */
 export function normalise(s) {
   return String(s ?? '').normalize('NFC')
     .replace(/\\([\\`*_{}[\]()#+\-.!|<>~])/g, '$1')
     .replace(/[*`]/g, '')
-    .replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>')
+    .replace(/&(nbsp|amp|lt|gt);/g, (_, name) => ENTITIES[name])
     .replace(/\s+/g, ' ')
     .trim();
 }

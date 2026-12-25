@@ -6,12 +6,20 @@ import { growCalendar } from '../../../lib/api/growCalendar';
 import { cyclesWrite } from '../../../lib/api/cycles';
 import { destinationRows } from '../publish/publishModel';
 import { publishApi } from '../../../lib/api/publish';
+import FromNotion from '../FromNotion';
+import { useLandOnPart } from './distributionAnchors.js';
 import { PieceDialog, DeleteDialog } from '../ContentCalendar';
 import { dayKey, monthGrid, weekGrid, dayPieces, pieceStatus } from './calendarModel';
 import PieceSheet from './PieceSheet';
 import PostPreview from './PostPreview';
 
-export default function CalendarTab({ projectId, api = growCalendar, aiOff = false }) {
+/** D6106 (#6106): the calendar, then From Notion, moved here from the old Overview body (DS13): its pieces are plans. */
+export default function CalendarTab(props) {
+  useLandOnPart('calendar');
+  return <><Calendar {...props} /><FromNotion key={props.projectId} section="grow" projectId={props.projectId} module="distribution" /></>;
+}
+
+function Calendar({ projectId, api = growCalendar, aiOff = false }) {
   const compact = usePhoneWidth('(max-width: 1023px)');
   const [options, setOptions] = useState({ state: 'loading', channels: [], campaigns: [] });
   const { channels, campaigns } = options;
@@ -62,19 +70,5 @@ export default function CalendarTab({ projectId, api = growCalendar, aiOff = fal
     {(dialog?.kind === 'add' || dialog?.kind === 'edit') && <PieceDialog item={dialog.item} channels={channels} onClose={() => setDialog(null)} onSave={(b) => (dialog.item ? cyclesWrite.grow.contentUpdate(projectId, dialog.item.uid, b) : cyclesWrite.grow.content(projectId, b)).then(done)} />}
     {selected && read.canEdit && <button onClick={() => setDialog({ kind: 'delete', item: selected })}>Delete piece</button>}
     {dialog?.kind === 'delete' && <DeleteDialog item={dialog.item} onClose={() => setDialog(null)} onConfirm={() => cyclesWrite.grow.contentDelete(projectId, dialog.item.uid).then(done)} />}
-  </section>;
-}
-
-/** D4489 — Overview reads the same calendar API, bounded to this week. */
-export function CalendarWeek({ projectId, api = growCalendar }) {
-  const [read, setRead] = useState({ state: 'loading', pieces: [] });
-  const [revision, setRevision] = useState(0);
-  useEffect(() => { let live = true; const days = weekGrid(new Date());
-    setRead({ state: 'loading', pieces: [] });
-    api.pieces(projectId, { from: dayKey(days[0]), to: dayKey(days[6]) }).then(r => { if (live) setRead({ state: 'ready', pieces: r.pieces || [] }); }).catch(() => { if (live) setRead({ state: 'error', pieces: [] }); });
-    return () => { live = false; }; }, [api, projectId, revision]);
-  return <section className="rounded-xl border bg-white p-4 dark:border-gray-700 dark:bg-gray-900" aria-label="This week"><h2>This week</h2>
-    {read.state === 'loading' ? <p role="status">Loading planned pieces…</p> : read.state === 'error' ? <p>Unreadable: this week could not be read. <button onClick={() => setRevision(n => n + 1)}>Try again</button></p> : !read.pieces.length ? <p>Nothing planned this week.</p> : <ul>{read.pieces.map(p => <li key={p.uid}>{p.planned_on} · {p.title} · {pieceStatus(p).label}</li>)}</ul>}
-    <a className="inline-flex min-h-[44px] items-center" href={`/grow/distribution/calendar?project_id=${encodeURIComponent(projectId)}`}>Open Calendar</a>
   </section>;
 }

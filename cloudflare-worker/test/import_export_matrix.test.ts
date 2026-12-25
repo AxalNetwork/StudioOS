@@ -18,7 +18,10 @@ const MATRIX = join(ROOT, 'documentation/architecture/IMPORT_EXPORT_MATRIX.md');
 /** The CSV helpers in `services/csv.ts`; a handler that calls one, or an exporter built on one, answers a CSV. */
 const HELPERS = ['csvResponse', 'toCsv', 'toSafeCsv', 'csvRow'];
 const HANDLER = /\b([A-Za-z_$][\w$]*)\.(get|post|put|patch|delete|all)\(\s*(['"`])([^'"`]*)\3/g;
-const callsAny = (names: Iterable<string>) => new RegExp(`\\b(${[...names].join('|')})\\(`);
+const callsAny = (names: Iterable<string>) => {
+  const wanted = new Set(names);
+  return { test: (text: string) => [...text.matchAll(/\b(\w+)\(/g)].some((m) => wanted.has(m[1])) };
+};
 
 type Found = { file: string; method: string; path: string };
 

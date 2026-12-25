@@ -21,7 +21,7 @@ Every way data leaves or enters StudioOS as a file, and what each one is. Decisi
 - calls an exported function whose own body calls one, in `services/` or a `routes/_*.ts` helper, or
 - is a `POST` or `PUT` whose path names an import.
 
-The test fails when such a handler has no row here, or when a row names a file or handler that no longer exists. "Gate seen in the handler" and "Seen in the handler" (row caps, formula-safe cells) are read from the handler's own text. A gate in the router's middleware, or cell escaping inside a service, is not shown there. For example, `services/capTableRegister.ts` escapes every register cell. Each exporter's header comment gives its full scope.
+The test fails when such a handler has no row here, or when a row names a file or handler that no longer exists. "Gate seen in the handler" and "Seen in the handler" (row caps, formula-safe cells) are read from the handler's own text. A gate in the router's middleware, or cell escaping inside a service, is not shown there. For example, `services/capTableExport.ts` escapes every cap table cell (D10628). Each exporter's header comment gives its full scope.
 
 ## What a member can take out (D10403)
 
@@ -45,6 +45,17 @@ The owner decided on 2026-12-15 (#10403, recorded in D10403): **export only.**
 | `GET /api/financials/:projectId/export.csv` | interchange | CSV | requireAuth | formula-safe cells | unsupported | `cloudflare-worker/src/routes/financials.ts` |
 
 `GET /api/financials/:projectId/export.xlsx` answered CSV under an `.xlsx` name until D10554 (#10554). It now answers a 308 redirect to `export.csv`, carries no data, and is kept for one release.
+
+## Previewed downloads of the interchange files
+
+Not further exports: these answer the same bytes as the two CSV routes above, with a manifest beside them (D10628 part 2). The page shows `GET …/export/preview` first, which holds no file. The download answers one JSON body with both files, and refuses a preview that no longer matches the reader's access or the data. Kinds, units, counts, totals and known losses are in the manifest (version 1, `services/dataExport.ts`).
+
+| Route | Kind | Format | Gate seen in the handler | Seen in the handler | Re-import | File |
+|---|---|---|---|---|---|---|
+| `GET /api/captable/register/:projectId/export/download` | previewed interchange | CSV and manifest | requireAuth, then the venture's read gate and the advisor's level | formula-safe cells | unsupported | `cloudflare-worker/src/routes/captable.ts` |
+| `GET /api/financials/:projectId/export/download` | previewed interchange | CSV and manifest | requireAuth ensureCanView | formula-safe cells | unsupported | `cloudflare-worker/src/routes/financials.ts` |
+
+Network is not in this list: its scoped export is #10555.
 
 ## The leaving member's export
 
@@ -91,6 +102,7 @@ The owner decided on 2026-12-15 (#10403, recorded in D10403): **export only.**
 | `GET /api/research/market-data/export.csv` | report | CSV | requireAuth | — | unsupported | `cloudflare-worker/src/routes/research_market_data.ts` |
 | `GET /api/research/observations/export.csv` | report | CSV | requireAuth | — | unsupported | `cloudflare-worker/src/routes/research_observations.ts` |
 | `GET /api/round-calls/:uid/export.csv` | report | CSV | requireCallMember | — | unsupported | `cloudflare-worker/src/routes/round_call_follow_through.ts` |
+| `GET /api/runway-bridge/:projectId/packs/:eventId/:meetingOn/export.csv` | report | CSV | router middleware or a helper (see file) | — | unsupported | `cloudflare-worker/src/routes/runway_bridge.ts` |
 
 ## Import templates
 

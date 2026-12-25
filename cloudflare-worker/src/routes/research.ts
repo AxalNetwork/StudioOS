@@ -97,6 +97,9 @@ import { createReport, fieldErrorSentence, patchReport, readIfMatch, type FieldE
 // NDA check and the access log live in ONE place, and the D124 expiry tests
 // read their SQL from there.
 import { activeGrant, projectNdaActive, logAccess } from './data_room';
+import { conclusionsOf } from '../services/citedConclusions';
+import { citedSources, servable } from '../services/citedPassages';
+import { answerReviews, requestsFor, type AnswerReviews, type ServedCitation } from '../services/researchReviewRequests';
 import { reconcileRoomRefs, roomFileStillThere, roomDto, roomRefsOf, type RoomRef } from '../services/roomLibrary';
 import { tierAdmits, investorCommitted, admittedCounts, grantFolderScope, folderInScope } from '../services/dataRoomAccess';
 import { investorHasDealRelationship } from '../services/dealAccess';
@@ -107,6 +110,7 @@ import { investorRoomRequests, type InvestorRoomRequest } from '../services/data
 import { suffixAmount } from '../../../frontend/src/lib/money.js';
 import { putRecordOrThrow } from '../services/recordStore';
 import { eraseRecordObjects } from '../services/recordErasure';
+import { commitmentBasis, commitmentColumns, commitmentMajor, type CommitmentColumns } from '../services/prospectCommitment';
 
 const research = new Hono<{ Bindings: Env }>();
 research.route('/collections', researchCollections);
@@ -683,14 +687,36 @@ interface AskAnswerRow {
 }
 
 /** The stored citations JSON as an array; a malformed value is no citations. */
-function storedCitations(raw: string | null | undefined): Array<{ n?: number | null }> {
+function storedCitations(raw: string | null | undefined): Array<{ n?: number | null; document_uid?: unknown; passage?: unknown }> {
   try {
     const parsed = JSON.parse(raw || '[]');
     return Array.isArray(parsed) ? parsed.filter((x) => x && typeof x === 'object') : [];
   } catch { return []; }
 }
 
-const answerDto = (r: AskAnswerRow) => ({
+/**
+ * D10614 part 1: stored answers as they may be served now. Each cited passage is checked against its source on every
+ * read; one whose source can no longer be read goes out without its words, with the reason.
+ */
+async function answerDtos(env: Env, userId: number, rows: AskAnswerRow[]) {
+  const cited = rows.map((r) => storedCitations(r.citations));
+  const [sources, requests] = await Promise.all([citedSources(env, userId, cited.flat()), requestsFor(env, userId, rows.map((r) => r.id))]);
+  return rows.map((r, i) => {
+    const dto = answerDto(r, servable(cited[i], sources));
+    // D10614 part 4: which cited sources the member may ask a reviewer about, and what they already asked.
+    const reviews: AnswerReviews = answerReviews(env, dto.citations as ServedCitation[], requests && (requests.get(r.id) ?? []));
+    return { ...dto, reviews };
+  });
+}
+
+/** D10614 part 4: one of the caller's own answers as it is served now, with its row id. Null when it is not theirs. */
+export async function ownAnswer(env: Env, userId: number, uid: string) {
+  const row = await env.DB.prepare('SELECT * FROM research_ask_answers WHERE uid = ? AND owner_user_id = ?')
+    .bind(uid, userId).first<AskAnswerRow>();
+  return row && { id: row.id, item: (await answerDtos(env, userId, [row]))[0] };
+}
+
+const answerDto = (r: AskAnswerRow, citations: Array<{ n?: number | null }>) => ({
   uid: r.uid,
   question: r.question,
   answer: r.answer,
@@ -702,9 +728,11 @@ const answerDto = (r: AskAnswerRow) => ({
   // is still worth reading, and an exception here would take the session with it.
   // D4613: each citation says whether the answer cites it, so retrieved
   // context and cited support are told apart on every read, old rows included.
-  citations: markCited(r.answer, storedCitations(r.citations)),
+  citations: markCited(r.answer, citations),
   // D4613: the answer's bracketed references checked against its own sources.
-  reference_check: referenceCheck(r.answer, storedCitations(r.citations)),
+  reference_check: referenceCheck(r.answer, citations),
+  // D10614 part 3: which statements rest on a source that changed or can no longer be read.
+  conclusions: conclusionsOf(r.answer, citations),
   model: r.model,
   prompt_tokens: r.prompt_tokens,
   completion_tokens: r.completion_tokens,
@@ -1013,7 +1041,7 @@ research.get('/ask/sessions', async (c) => {
   // the store, so the session scope's page is reversed for display. Every other
   // scope is a log and stays newest-first, as it was.
   const page = scopeOrder === 'asc' ? [...read.rows].reverse() : read.rows;
-  const items = page.map(answerDto);
+  const items = await answerDtos(c.env, user.id, page);
   return c.json({
     scope,
     session: session ? { uid: session.uid, created_at: session.created_at, last_asked_at: session.last_asked_at } : null,
@@ -1069,7 +1097,7 @@ research.patch('/ask/answers/:uid', async (c) => {
   const row = await c.env.DB.prepare(
     'SELECT * FROM research_ask_answers WHERE uid = ? AND owner_user_id = ?'
   ).bind(uid, user.id).first<AskAnswerRow>();
-  return c.json({ item: row ? answerDto(row) : null });
+  return c.json({ item: row ? (await answerDtos(c.env, user.id, [row]))[0] : null });
 });
 
 /**
@@ -1110,7 +1138,7 @@ research.post('/ask/history/restore', async (c) => {
  * the model reads (the whole chunk, or the preview of a vector written before
  * the chunk was stored whole).
  */
-export interface EligiblePassage { hit: SearchHit; document_uid: string; revision: string | null; text: string; full: boolean }
+export interface EligiblePassage { hit: SearchHit; document_uid: string; revision: string | null; text: string; full: boolean; data_room: boolean; version: number | null }
 
 /** What the reranker reads of each passage, and the model's whole source budget. */
 export const RANK_CONTEXT_CHARS = 2000;
@@ -1124,20 +1152,23 @@ export const ASK_CONTEXT_BUDGET = 16000;
  * them, reading its preview; it gains its whole passage on its next re-index.
  */
 export async function eligiblePassages(env: Env, userId: number, hits: SearchHit[]): Promise<EligiblePassage[]> {
-  const docs = new Map<number, { uid: string; index_state: string; indexed_at: string | null } | null>();
+  type Doc = { uid: string; index_state: string; indexed_at: string | null; data_room: number; version: number | null };
+  const docs = new Map<number, Doc | null>();
   const out: EligiblePassage[] = [];
   for (const hit of hits) {
     if (!docs.has(hit.entity_id)) {
       const row = await env.DB.prepare(
-        'SELECT uid, index_state, indexed_at FROM research_documents WHERE id = ? AND owner_user_id = ?'
-      ).bind(hit.entity_id, userId).first<{ uid: string; index_state: string; indexed_at: string | null }>();
+        `SELECT uid, index_state, indexed_at, EXISTS (SELECT 1 FROM research_room_refs r WHERE r.document_id = d.id) AS data_room,
+                (SELECT MAX(v.version_no) FROM research_document_versions v WHERE v.document_id = d.id) AS version
+           FROM research_documents d WHERE id = ? AND owner_user_id = ?`
+      ).bind(hit.entity_id, userId).first<Doc>();
       docs.set(hit.entity_id, row ?? null);
     }
     const doc = docs.get(hit.entity_id);
     if (!doc || !ANSWERABLE_STATES.includes(doc.index_state)) continue;
     if (hit.revision != null && hit.revision !== doc.indexed_at) continue;
     const full = typeof hit.passage === 'string' && hit.passage.length > 0;
-    out.push({ hit, document_uid: doc.uid, revision: hit.revision ?? null, text: full ? hit.passage! : hit.snippet, full });
+    out.push({ hit, document_uid: doc.uid, revision: hit.revision ?? null, text: full ? hit.passage! : hit.snippet, full, data_room: Number(doc.data_room) === 1, version: doc.version ?? null });
   }
   return out;
 }
@@ -1178,6 +1209,10 @@ export function citationOf(p: EligiblePassage, documentUid: string) {
     // D3701: the passage itself. Null, not '', when the index gave no text.
     passage: text ? text.slice(0, CITATION_PASSAGE_CHARS) : null,
     passage_truncated: text.length > CITATION_PASSAGE_CHARS,
+    // D10614: whether the document was a data-room file when it was read. Nothing else says so once it leaves the Library.
+    data_room: p.data_room,
+    // D10614 part 2: the content version read (`research_document_versions`). Null when the document has none yet.
+    version: p.version,
   };
 }
 
@@ -3416,9 +3451,10 @@ const DRAFT_SURFACES: Record<string, {
       const pid = await founderProject(c, userId, scope);
       if (pid == null) return [];
       const round = await c.env.DB.prepare(
-        `SELECT name, target_amount, pre_money, pro_rata_reserved, close_date, created_at
+        `SELECT name, target_amount, pre_money, pro_rata_reserved, close_date, created_at, currency
            FROM raise_rounds WHERE project_id = ? AND status = 'active'`
       ).bind(pid).first<{
+        currency: string | null;
         name: string | null; target_amount: number | null; pre_money: number | null;
         pro_rata_reserved: number | null; close_date: string | null; created_at: string | null;
       }>();
@@ -3431,11 +3467,20 @@ const DRAFT_SURFACES: Record<string, {
           + `close ${round.close_date || 'NOT RECORDED'}`);
       }
       const allocs = await c.env.DB.prepare(
-        `SELECT COALESCE(commit_status, 'signed') AS state, COUNT(*) AS n, COALESCE(SUM(amount), 0) AS total
-           FROM raise_prospects WHERE project_id = ? AND stage = 'committed' AND amount IS NOT NULL
-          GROUP BY COALESCE(commit_status, 'signed')`
-      ).bind(pid).all<{ state: string; n: number; total: number }>();
-      for (const a of (allocs.results || [])) {
+        `SELECT commit_status, ${commitmentColumns()}
+           FROM raise_prospects WHERE project_id = ? AND stage = 'committed'`
+      ).bind(pid).all<{ commit_status: string | null } & CommitmentColumns>();
+      // D6076: the saved commitment, or the check where none was saved, named apart. Another currency is never added in.
+      const groups = new Map<string, { state: string; n: number; total: number }>();
+      for (const p of (allocs.results || [])) {
+        const amount = commitmentMajor(p, round?.currency || 'USD');
+        if (amount == null) continue;
+        const state = commitmentBasis(p) === 'check' ? `${p.commit_status ?? 'signed'}, by the indicative check with no commitment amount recorded` : p.commit_status ?? 'status not recorded';
+        const g = groups.get(state) ?? { state, n: 0, total: 0 };
+        g.n += 1; g.total += amount;
+        groups.set(state, g);
+      }
+      for (const a of [...groups.values()].sort((x, y) => x.state.localeCompare(y.state))) {
         lines.push(`Committed as ${a.state}: ${a.n} allocation${a.n === 1 ? '' : 's'} totalling ${a.total}`);
       }
       const scenario = await c.env.DB.prepare(

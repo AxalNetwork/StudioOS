@@ -39,6 +39,7 @@ import { Hono } from 'hono';
 import type { Env } from '../types';
 import { requireAuth } from '../auth';
 import { logAdminAction } from '../services/adminAudit';
+import { citedSources, servable, type WithheldReason } from '../services/citedPassages';
 import { markCited } from '../services/researchCitations';
 import { citableSource, projectAttachmentCopies, type AttachedCopy } from '../services/researchProjectAttachments';
 import type { RouteMount } from '../util/routeRegistry';
@@ -56,12 +57,14 @@ const DECISIONS = { accept: 'accepted', edit: 'edited', discard: 'discarded' } a
 const ANSWERABLE_STATES = ['indexed', 'partial'];
 
 interface AnswerRow { id: number; uid: string; question: string; answer: string | null; reason: string; citations: string; created_at: string }
-interface StoredCite { n?: unknown; title?: unknown; document_uid?: unknown; passage?: unknown; page?: unknown; [key: string]: unknown }
+interface StoredCite { n?: unknown; title?: unknown; document_uid?: unknown; passage?: unknown; page?: unknown; withheld?: unknown; [key: string]: unknown }
 interface DocRow { id: number; uid: string; title: string; index_state: string; source_year: number | null }
 interface CitationIn {
   document_id: number | null; document_uid: string | null; title: string; passage: string | null; page: number | null; answer_id: number | null;
   // D7817: a source of an attached copy, frozen as the copy recorded it.
   attachment_id?: number | null; source_key?: string | null; source_url?: string | null; retrieved_at?: string | null;
+  // D10614: why the passage is not served now. Read only; it is never written with the citation.
+  withheld?: { reason: WithheldReason } | null;
 }
 
 const newUid = () => crypto.randomUUID().replace(/-/g, '');
@@ -75,7 +78,10 @@ export function storedCites(raw: string | null | undefined): StoredCite[] {
   } catch { return []; }
 }
 
-/** The project's Ask answers: linked one by one, or in a linked session. */
+/**
+ * The project's Ask answers: linked one by one, or in a linked session. D10614 part 1: a passage whose source can no
+ * longer be read is taken out here, so no page shows it and no new finding copies it.
+ */
 async function projectAnswers(env: Env, projectId: number, userId: number) {
   const rows = await env.DB.prepare(
     `SELECT a.id, a.uid, a.question, a.answer, a.reason, a.citations, a.created_at
@@ -85,7 +91,10 @@ async function projectAnswers(env: Env, projectId: number, userId: number) {
              OR a.session_id IN (SELECT session_id FROM research_project_sessions WHERE project_id = ?))
       ORDER BY a.id DESC LIMIT 500`
   ).bind(userId, projectId, projectId).all<AnswerRow>();
-  return rows.results || [];
+  const answers = rows.results || [];
+  const cited = answers.map((a) => storedCites(a.citations));
+  const sources = await citedSources(env, userId, cited.flat());
+  return answers.map((a, i) => ({ ...a, citations: JSON.stringify(servable(cited[i], sources)) }));
 }
 
 /** The project's evidence by document uid: linked directly or through a collection. */
@@ -161,6 +170,7 @@ export function resolveCitations(
       const uid = typeof found?.document_uid === 'string' ? found.document_uid : '';
       const doc = uid ? evidence.get(uid) : undefined;
       if (!found || !doc) return { error: 'citation_not_in_project' };
+      if (uncheckable(found)) return { error: 'source_unreadable' };
       cite = {
         document_id: doc.id, document_uid: doc.uid,
         title: typeof found.title === 'string' && found.title ? found.title : doc.title,
@@ -180,6 +190,9 @@ export function resolveCitations(
   }
   return { citations: out };
 }
+
+/** The check on this citation's source failed. Writing it now would record a passage as missing that may not be. */
+const uncheckable = (c: { withheld?: unknown }) => (c.withheld as { reason?: string } | null | undefined)?.reason === 'unreadable';
 
 /** A fetched source of an attached copy, as a frozen citation: link, title and retrieval date, no passage. */
 function attachmentCitation(attached: AttachedCopy, source: NonNullable<ReturnType<typeof citableSource>>): CitationIn {
@@ -208,6 +221,7 @@ export function answerCitations(answer: AnswerRow, owned: Map<string, DocRow>): 
         passage: typeof c.passage === 'string' && c.passage ? c.passage : null,
         page: Number.isInteger(c.page) ? (c.page as number) : null,
         answer_id: answer.id,
+        withheld: (c.withheld as CitationIn['withheld']) ?? null,
       };
     });
 }
@@ -231,6 +245,7 @@ function citationDto(
   c: {
     n: number; document_uid: string | null; title: string; passage: string | null; page: number | null; available?: number | null; answer_uid?: string | null;
     source_key?: string | null; source_url?: string | null; retrieved_at?: string | null; attachment_uid?: string | null;
+    withheld?: { reason: WithheldReason } | null;
   },
   owned: Map<string, DocRow>,
   evidence: Map<string, DocRow>,
@@ -247,6 +262,8 @@ function citationDto(
     document_uid: c.document_uid,
     title: c.title,
     passage: c.passage,
+    // D10614, additive: why the recorded passage is not shown. Absent when it is, or when none was recorded.
+    ...(c.withheld ? { withheld: c.withheld } : {}),
     page: c.page,
     answer_uid: c.answer_uid ?? null,
     // `removed`: the document is gone, so only the recorded passage remains.
@@ -289,7 +306,7 @@ findings.get('/:uid/findings', async (c) => {
   }>();
   const cites = await c.env.DB.prepare(
     `SELECT fc.finding_id, fc.n, fc.document_uid, fc.title, fc.passage, fc.page,
-            (fc.document_id IS NOT NULL) AS available, a.uid AS answer_uid,
+            (fc.document_id IS NOT NULL) AS available, a.uid AS answer_uid, a.citations AS answer_citations,
             fc.source_key, fc.source_url, fc.retrieved_at, att.uid AS attachment_uid
        FROM research_project_finding_citations fc
        JOIN research_project_findings f ON f.id = fc.finding_id
@@ -298,7 +315,7 @@ findings.get('/:uid/findings', async (c) => {
       WHERE f.project_id = ? AND f.owner_user_id = ?
       ORDER BY fc.finding_id, fc.n`
   ).bind(user.id, user.id, project.id, user.id).all<{
-    finding_id: number; n: number; document_uid: string | null; title: string; passage: string | null; page: number | null; available: number; answer_uid: string | null;
+    finding_id: number; n: number; document_uid: string | null; title: string; passage: string | null; page: number | null; available: number; answer_uid: string | null; answer_citations: string | null;
     source_key: string | null; source_url: string | null; retrieved_at: string | null; attachment_uid: string | null;
   }>();
   const answers = await projectAnswers(c.env, project.id, user.id);
@@ -311,8 +328,15 @@ findings.get('/:uid/findings', async (c) => {
   ].filter((u): u is string => typeof u === 'string' && Boolean(u));
   const owned = await ownedDocuments(c.env, user.id, referenced);
 
+  // D10614 part 1: a finding's own copy of a passage follows the same rule. Whether its document was a data-room file
+  // is what the answer it was copied from recorded.
+  const kept = (cites.results || []).map(({ answer_citations, ...r }) => ({
+    ...r, data_room: storedCites(answer_citations).find((x) => x.document_uid === r.document_uid)?.data_room,
+  }));
+  const servableCites = servable<(typeof kept)[number] & { withheld?: { reason: WithheldReason } }>(kept, await citedSources(c.env, user.id, kept));
+
   const byFinding = new Map<number, ReturnType<typeof citationDto>[]>();
-  for (const r of cites.results || []) {
+  for (const r of servableCites) {
     const list = byFinding.get(r.finding_id) || [];
     list.push(citationDto(r, owned, evidence));
     byFinding.set(r.finding_id, list);
@@ -370,7 +394,7 @@ findings.post('/:uid/findings', async (c) => {
   const answers = await projectAnswers(c.env, project.id, user.id);
   const evidence = await projectEvidence(c.env, project.id, user.id);
   const resolved = resolveCitations(body.citations, answers, evidence, await attachmentsFor(c.env, project.id, user.id, body.citations));
-  if (resolved.error) return c.json({ detail: resolved.error }, 400);
+  if (resolved.error) return c.json({ detail: resolved.error }, resolved.error === 'source_unreadable' ? 503 : 400);
   const citations = resolved.citations || [];
   // A source fact stands on a recorded passage; a conclusion may stand alone.
   if (body.kind === 'source_fact' && !citations.some((x) => x.passage)) return c.json({ detail: 'passage_required' }, 400);
@@ -407,7 +431,7 @@ findings.patch('/:uid/findings/:findingUid', async (c) => {
   if (body.citations !== undefined) {
     const resolved = resolveCitations(body.citations, await projectAnswers(c.env, project.id, user.id), await projectEvidence(c.env, project.id, user.id),
       await attachmentsFor(c.env, project.id, user.id, body.citations));
-    if (resolved.error) return c.json({ detail: resolved.error }, 400);
+    if (resolved.error) return c.json({ detail: resolved.error }, resolved.error === 'source_unreadable' ? 503 : 400);
     citations = resolved.citations;
   }
   await c.env.DB.prepare(
@@ -459,6 +483,7 @@ findings.post('/:uid/interpretations/:answerUid', async (c) => {
     if (typed.value === proposed) return c.json({ detail: 'text_unchanged' }, 400);
     text = typed.value!;
   }
+  if (storedCites(answer.citations).some(uncheckable)) return c.json({ detail: 'source_unreadable' }, 503);
   const state = DECISIONS[decision];
   const existing = await c.env.DB.prepare(
     "SELECT id, uid FROM research_project_findings WHERE project_id = ? AND answer_id = ? AND kind = 'interpretation' AND owner_user_id = ?"

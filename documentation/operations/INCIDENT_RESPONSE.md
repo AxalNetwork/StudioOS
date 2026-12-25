@@ -80,6 +80,8 @@ what the cause is.
    - Open Cloudflare dashboard → D1 → studioos-db → Metrics.
 5. **Freeze deploys.** Comment "🛑 deploy freeze" in `#engineering`.
    No merges until the IC says otherwise.
+   **To stop agents or Eadwyn**, use the halt or the emergency switch, and wait
+   for it to reach everywhere: see [How fast a stop takes hold](#how-fast-a-stop-takes-hold).
 6. **Mitigation > diagnosis.** If a deploy in the last 4 h likely
    caused it, **roll back first**, investigate second.
    ```bash
@@ -95,6 +97,23 @@ what the cause is.
     exposed, start the [Regulator Timelines](#regulator-notification-timelines)
     process immediately — the 72-hour GDPR clock starts at *awareness*,
     not at *confirmation*.
+
+---
+
+## How fast a stop takes hold
+
+Both stops below live in Workers KV, which can take about 60 seconds to show a
+write in other locations (D10436, classes RL-E and T-D). Cloudflare gives that as
+the usual figure, not a maximum. Wait, then check, before you say it has stopped.
+
+| Stop | How | Reaches everywhere in |
+|------|-----|-----------------------|
+| All agent runs | The halt: `POST /api/admin/agents/halt`, or the KV key ([AGENT_ENGINE_GO_LIVE.md](AGENT_ENGINE_GO_LIVE.md) § Halt and breaker recovery) | About 60 seconds. Each run then stops at its next step |
+| Eadwyn | The emergency switch: `POST /api/admin/platform/switches/eadwyn_off` with `action: "throw"` and a reason (Super Admin) | About 30 seconds while D1 answers, because each running copy of the Worker keeps its last reading that long. With D1 down only the KV copy decides: about 60 seconds, plus those 30 |
+
+A 202 `thrown_unrecorded` answer means the switch is thrown in KV only. Throw it
+again once D1 answers, so that the audit row exists. Releasing either stop is
+late in the same way.
 
 ---
 

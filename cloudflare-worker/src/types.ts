@@ -427,6 +427,11 @@ export interface Env {
    * answers 404 `partner_formation_off`. Off until #5511's launch wording for partner access is approved.
    */
   FORMATION_PARTNER_ACCESS_ENABLED?: string;
+  /**
+   * D9023 (#9023, #5569): only `on` lets the unmounted agent publisher act; anything else, unset included, refuses every
+   * publish. Off by default: turning it on is the owner's call, and nothing calls the publisher yet.
+   */
+  AGENT_PUBLISHER?: string;
   /** D1496 (#3840): `true` turns on team agents (`/api/teams`); anything else answers 404 `team_agents_off`. */
   TEAM_AGENTS_ENABLED?: string;
   /** D1529 (#3845, #3742 E1): anything but `off` (with TEAM_AGENTS_ENABLED) turns on goals and tasks; `off` answers 404 `agent_engine_off`. */
@@ -831,6 +836,8 @@ export interface JobMessage {
   job_type: string;
   payload: any;
   idempotency_key: string;
+  /** D10434: digest of the job type and payload; absent on a message sent before it existed. */
+  payload_digest?: string;
 }
 
 export interface User {
