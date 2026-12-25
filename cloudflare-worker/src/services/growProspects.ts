@@ -51,6 +51,24 @@ async function campaign(env: Env, pid: number, uid: unknown) {
   if (!row) throw new ProspectsRefused(404, 'No such campaign.', 'campaign');
   return row;
 }
+export type SentStep = { step: number; at: string };
+/** D10823: the sequence steps the sent log records for these contacts, newest first. The step and its time only: never the address, the mailbox or the text. */
+export async function sentSteps(env: Env, pid: number, contactIds: number[]): Promise<Map<number, SentStep[]>> {
+  const out = new Map<number, SentStep[]>();
+  if (!contactIds.length) return out;
+  // Both bounds name one enrolment's steps, so idx_mail_sent_person answers each enrolment with one range.
+  const rows = await env.DB.prepare(`SELECT e.contact_id,s.person_ref,s.sent_at FROM outreach_enrolments e
+    JOIN outreach_sequences q ON q.id=e.sequence_id JOIN contacts c ON c.id=e.contact_id
+    JOIN mail_sent s ON s.person_ref>='sequence:'||e.uid||':' AND s.person_ref<'sequence:'||e.uid||';'
+    WHERE q.project_id=? AND c.project_id=q.project_id AND e.contact_id IN (SELECT value FROM json_each(?)) AND s.sent_at IS NOT NULL
+    ORDER BY s.sent_at DESC,s.id DESC`).bind(pid,JSON.stringify(contactIds)).all<{contact_id:number;person_ref:string;sent_at:string}>();
+  for (const row of rows.results||[]) {
+    const step=Number(row.person_ref.split(':')[2]);
+    if (!Number.isInteger(step)||step<1) continue;
+    const list=out.get(row.contact_id)||[]; list.push({step,at:row.sent_at}); out.set(row.contact_id,list);
+  }
+  return out;
+}
 // D6316: freeze only membership and ordering, never private contact content. Pages
 // use the captured timestamp/id keyset, so intervening edits cannot hide a card.
 type ProspectCursor = { snapshot: string; status: string; at: string; id: number };
@@ -102,8 +120,9 @@ export async function prospectPipeline(env: Env, pid: number, filter: {source?: 
         AND (? IS NULL OR i.sort_at<? OR (i.sort_at=? AND i.contact_id<?))
       ORDER BY i.sort_at DESC,i.contact_id DESC LIMIT ?`).bind(snapshot,status,pid,cursor?.at??null,cursor?.at??null,cursor?.at??null,cursor?.id??0,per+1).all<any>();
     const page = (rows.results||[]).slice(0,per);
+    const sent = await sentSteps(env,pid,page.map(r=>r.id));
     const cards = page.map(r=>({uid:r.uid,name:safeCardText(r.name,120),company:safeCardText(r.organization),title:null,
-      source:sourceOf(r.source),status,utm:utmOf(r.utm_json),due_date:typeof r.due_date==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(r.due_date)?r.due_date:null,replied_at:r.replied_at,created_at:r.created_at,updated_at:r.updated_at}));
+      source:sourceOf(r.source),status,utm:utmOf(r.utm_json),due_date:typeof r.due_date==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(r.due_date)?r.due_date:null,replied_at:r.replied_at,step_sent:sent.get(r.id)?.[0]??null,created_at:r.created_at,updated_at:r.updated_at}));
     const count = Number(totals.results?.find(r=>r.status===status)?.n || 0);
     const last = page.at(-1);
     const remaining = last ? await env.DB.prepare(`SELECT COUNT(*) AS n FROM grow_prospect_page_items i JOIN contacts c ON c.id=i.contact_id
@@ -171,13 +190,14 @@ export async function setProspectStatus(env:Env,pid:number,user:User,uid:string,
 }
 export async function prospectDetail(env:Env,pid:number,uid:string) {
   const row=await prospect(env,pid,uid);
-  const [consents,replies,tasks]=await Promise.all([
+  const [consents,replies,tasks,sent]=await Promise.all([
     env.DB.prepare('SELECT channel,basis,proof,recorded_at FROM contact_marketing_consents WHERE contact_id=? ORDER BY channel').bind(row.id).all(),
     env.DB.prepare('SELECT direction,created_at FROM contact_replies WHERE contact_id=? ORDER BY created_at DESC,id DESC LIMIT 100').bind(row.id).all(),
     env.DB.prepare('SELECT title,due_date,done,created_at FROM contact_tasks WHERE contact_id=? ORDER BY created_at DESC,id DESC LIMIT 100').bind(row.id).all(),
+    sentSteps(env,pid,[row.id]),
   ]);
   return {uid:row.uid,name:row.name,company:row.organization,title:null,country:row.country??null,email:row.email,source:sourceOf(row.source),status:row.status,utm:utmOf(row.utm_json),note:row.message,
-    created_at:row.created_at,consents:consents.results||[],replies:replies.results||[],tasks:tasks.results||[],sequence:null,sequence_reason:'Not recorded: no outreach sequence is linked.'};
+    created_at:row.created_at,consents:consents.results||[],replies:replies.results||[],tasks:tasks.results||[],steps_sent:sent.get(row.id)||[]};
 }
 export async function suppressionHash(env:Env,pid:number,address:string) {
   return indexHmac(env,'venture_suppressions','address_hash',`${pid}:${prospectEmail(address)}`);

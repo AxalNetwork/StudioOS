@@ -2,6 +2,7 @@ import { toMajorString } from '../../../lib/money.js';
 import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Card, Lightbox, Pill } from '../../../ui';
+import { DataState } from '../../../ui/Honesty.jsx';
 import { api } from '../../../lib/api';
 import {
   SaveNote, StatedLimit, Unrecorded, ZoneHeading, buttonClass, ghostButtonClass, inputClass, isLicenceSentence,
@@ -183,7 +184,7 @@ export default function EarningsZone() {
     return periodWindow('this_month', now);
   }, [view, custom.from, custom.until]);
 
-  const { spend } = useAiSpend({ enabled: true });
+  const { spend, spendError, loading: spendLoading, reload: reloadSpend } = useAiSpend({ enabled: true });
 
   const loadLedger = useCallback(async (w) => {
     const t = ledgerTicket.current.begin();
@@ -267,8 +268,11 @@ export default function EarningsZone() {
     const rows = spend?.by_task || [];
     const row = rows.find((r) => r.task === 'workspace_explain');
     if (!row || !row.calls) return null;
-    return { cost: Number(row.cost_usd) / Number(row.calls), calls: Number(row.calls) };
+    return { cost: Number(row.spend_usd) / Number(row.calls), calls: Number(row.calls) };
   }, [spend]);
+  // #10345: "no runs" is a claim only a read that answered can make. The request can fail, and a report that
+  // arrived can still say its task split was not read (false too whenever the totals were not).
+  const spendUnread = !!spendError || spend?.by_task_recorded === false;
 
   const stale = noteIsStale(note, totals);
 
@@ -752,14 +756,18 @@ export default function EarningsZone() {
           )}
           <SaveNote note={saveNote} testid="earnings-note-status" />
           {window_.key && (
-            <p className="mt-2 text-[10.5px] leading-relaxed text-axal-faint" id={`${noteId}-cost`}>
+            <div className="mt-2 text-[10.5px] leading-relaxed text-axal-faint" id={`${noteId}-cost`}>
               Draft it asks Eadwyn for a first version from the figures above as summary lines, never the
               records behind them, so no client&rsquo;s name reaches the model. Nothing is saved until you
               save it.{' '}
               {observedRun
                 ? `≈ ${formatCost(observedRun.cost)} · your average over ${observedRun.calls} run${observedRun.calls === 1 ? '' : 's'}.`
-                : 'No runs of this yet, so there is no average to quote.'}
-            </p>
+                : spendUnread ? (
+                  <DataState state="unavailable" as="span" what="Your average for this"
+                    claim="That is not a sign that you have never run it."
+                    onRetry={reloadSpend} retryLabel="Try again" data-testid="draft-average-unreadable" />
+                ) : !spendLoading && 'No runs of this yet, so there is no average to quote.'}
+            </div>
           )}
         </Card>
 
