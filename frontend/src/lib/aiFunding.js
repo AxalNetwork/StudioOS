@@ -7,6 +7,7 @@
  * Purchased AI tokens are a separate balance (D785) and never expire. No amount is typed here: amounts come from the
  * catalogue the page read, and an amount it cannot read is "Not recorded", never $0.
  */
+import { NOT_RECORDED } from './absence.js';
 
 export const FREE_FUNDING = 'Free includes no AI allowance: AI runs there use AI tokens you buy.';
 export const PAID_FUNDING = 'Eligible paid plans include a monthly AI allowance, used before your tokens.';
@@ -14,7 +15,6 @@ export const PAID_FUNDING = 'Eligible paid plans include a monthly AI allowance,
 export const FUNDING_LINE = `${FREE_FUNDING} ${PAID_FUNDING}`;
 export const RESET_LINE = 'A plan that starts mid-month gets that month’s allowance. Allowances reset at 00:00 UTC on the 1st, whatever your renewal date, and do not carry over.';
 export const FIRST_RUN_Q = 'What pays for your first AI run?';
-export const NOT_RECORDED = 'Not recorded';
 
 /** "$5 monthly AI allowance": the allowance is never called a token balance (D785). */
 export const aiAllowanceText = (amount) => `${amount} monthly AI allowance`;
