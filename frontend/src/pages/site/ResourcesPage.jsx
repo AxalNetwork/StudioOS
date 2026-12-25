@@ -7,7 +7,7 @@ import { CIRCLE_TYPE_LABEL } from '../../data/network';
 import { HUB_LOADERS, useLiveList, dateParts, listRead, sectorLabel, words } from '../../lib/siteResources';
 import { jobGeo } from '../../lib/siteNetwork2';
 import { placesFromRecord, useCohortRecord } from '../../lib/spinoutLab';
-import { PROGRAMS_EMPTY, PROGRAMS_UNAVAILABLE, hasOpenCohort } from '../../components/site/LabProgramCard';
+import { PROGRAM_CLOSED, PROGRAM_UNAVAILABLE, hasOpenCohort } from '../../components/site/LabProgramCard';
 import { Unrecorded } from '../../ui/Honesty';
 
 /**
@@ -174,7 +174,7 @@ export function ResourcesBody({ members, events, articles, sectors, circles, job
   const labOpen = hasOpenCohort(cohort);
   const labStatus = cohort?.status || 'loading';
   const quiet = [
-    ...(labStatus === 'ok' && !labOpen ? [{ id: 'ax-hub-lab', title: 'Spin-Out Lab', none: PROGRAMS_EMPTY, next: LAB_LINK }] : []),
+    ...(labStatus === 'ok' && !labOpen ? [{ id: 'ax-hub-lab', title: 'Spin-Out Lab', none: `Applications are closed. ${PROGRAM_CLOSED}`, next: LAB_LINK }] : []),
     ...of('empty'),
   ];
   return (
@@ -208,7 +208,7 @@ export function ResourcesBody({ members, events, articles, sectors, circles, job
             <SectionCard id="ax-hub-lab" title="Spin-Out Lab">
               {labStatus === 'loading'
                 ? <ListLoading label="Loading the open cohort…" />
-                : <ListUnavailable claim={PROGRAMS_UNAVAILABLE} onRetry={cohort.retry} data-testid="lab-program-unavailable" />}
+                : <ListUnavailable claim={PROGRAM_UNAVAILABLE} onRetry={cohort.retry} data-testid="lab-program-unavailable" />}
             </SectionCard>
           )}
           {waiting.map((b) => (

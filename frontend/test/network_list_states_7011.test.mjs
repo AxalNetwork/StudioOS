@@ -233,8 +233,8 @@ test('hub: the open cohort is drawn from its record, blank and unreadable facts 
   assert.equal(blank.split('Not recorded').length - 1, 3, 'start, deadline and places');
   assert.match(text({ status: 'ok', cohort: { ...OPEN.cohort, places: null, placesUnreadable: true } }), /places unavailable/);
   const failed = text({ status: 'error', retry() {} });
-  assert.match(failed, /Unavailable\. We could not load the open cohort\./);
-  assert.doesNotMatch(failed, /No programme is open/);
+  assert.match(failed, /Unavailable\. We could not load the cohort dates\. This is not a statement that applications are closed\./);
+  assert.doesNotMatch(failed, /Applications are closed\.|applications open/);
 });
 
 test('Directory: a card is a name, a company and a specialization, and a blank one is Not recorded', async () => {

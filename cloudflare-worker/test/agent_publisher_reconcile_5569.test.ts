@@ -47,13 +47,14 @@ async function fixture(t: TestContext) {
     db.exec(sql); db.exec(sql);
   }
   db.exec(readFileSync(new URL('../sql/migrations/202611271849_8966_agent_publish_reconcile.sql', import.meta.url), 'utf8'));
+  db.exec(readFileSync(new URL('../sql/migrations/202612221340_9023_venture_git_allowed_paths.sql', import.meta.url), 'utf8'));
   // D8071: the broker reads the agent's PR budget; the tables the budget migration alters stand in as stubs.
   db.exec('CREATE TABLE team_agents(id INTEGER PRIMARY KEY); CREATE TABLE scope_tasks(id INTEGER PRIMARY KEY); ' +
     'CREATE TABLE agent_scope_settings(id INTEGER PRIMARY KEY); CREATE TABLE ai_agent_policy(id INTEGER PRIMARY KEY);');
   db.exec(readFileSync(new URL('../sql/migrations/202611221909_8071_agent_budgets.sql', import.meta.url), 'utf8'));
   const uid = db.prepare(`INSERT INTO venture_git_installations(tenant_id,company_id,project_id,app_id,installation_id,
-    repository_id,repository_full_name,base_ref,approved_at,approved_by_user_id)
-    VALUES(1,2,3,20,30,40,'venture/example','refs/heads/main','2026-11-19',5) RETURNING uid`).get()!.uid as string;
+    repository_id,repository_full_name,base_ref,approved_at,approved_by_user_id,allowed_paths_json)
+    VALUES(1,2,3,20,30,40,'venture/example','refs/heads/main','2026-11-19',5,'["src/"]') RETURNING uid`).get()!.uid as string;
   const intent: PublishIntent = {
     version: 1, ...SCOPE, installation_uid: uid, repository_full_name: 'venture/example',
     target_ref: 'refs/heads/main', base_sha: BASE, patch_digest: await sha256(PATCH),
@@ -167,7 +168,7 @@ async function fixture(t: TestContext) {
   return {
     DB, db, uid, intent, github, transport, ports, targets, seed, row, evidenceOf,
     at(ms: number) { now = ms; },
-    publish: (custom: Partial<PublishIntent> = {}) => executeAgentPublication({ DB }, SCOPE, { ...intent, ...custom }, CANDIDATE, 'on', broker),
+    publish: (custom: Partial<PublishIntent> = {}) => executeAgentPublication({ DB, AGENT_PUBLISHER: 'on' }, SCOPE, { ...intent, ...custom }, CANDIDATE, broker),
     reconcile: (limit?: number) => reconcileAgentPublications({ DB }, ports, { limit }),
   };
 }

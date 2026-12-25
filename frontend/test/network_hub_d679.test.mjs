@@ -105,7 +105,7 @@ test('the hub draws its rows from the lists it is handed, links each block, and 
   const noCohort = { status: 'ok', cohort: { open: false, name: null } };
   const empty = render(React.createElement(hub.ResourcesBody, { members: [], events: [], articles: [], sectors: [], circles: [], jobs: [], cohort: noCohort }));
   for (const line of [
-    'No one is listed in the directory yet.', 'No events are scheduled right now.', 'No programme is open for applications right now.', 'No articles are published yet.',
+    'No one is listed in the directory yet.', 'No events are scheduled right now.', 'Applications are closed. The next cohort date is not set yet.', 'No articles are published yet.',
     'No circles are published yet.', 'No roles are open right now.',
   ]) assert.ok(empty.includes(line), `the empty sentence "${line}" is drawn`);
 

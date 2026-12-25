@@ -39,15 +39,20 @@
 .ax-n2-input[type='date'] { flex: 0 1 160px; }
 
 /* ---------- Program cards ---------- */
-.ax-n2-program { border-color: #e8e6ee; border-radius: 16px; padding: 26px 28px; display: flex; flex-direction: column; }
-.ax-n2-program > .ax-chip { align-self: flex-start; }
-.ax-n2-program-t { font-size: 19px; font-weight: 800; letter-spacing: -.02em; margin-top: 14px !important; }
-.ax-n2-program-d { font-size: 13.5px; color: var(--ax-body); line-height: 1.62; margin: 8px 0 0; }
-.ax-n2-facts { display: flex; flex-direction: column; gap: 7px; margin: 16px 0 0; padding: 14px 0 0; border-top: 1px solid var(--ax-line); }
-.ax-n2-facts > div { display: flex; justify-content: space-between; gap: 10px; font-size: 12.5px; }
-.ax-n2-facts dt { color: var(--ax-muted); }
-.ax-n2-facts dd { margin: 0; color: var(--ax-ink); font-weight: 600; text-align: right; }
-.ax-n2-program-cta { margin-top: 16px; padding: 10px 0; border-radius: 9px; font-size: 12.5px; font-weight: 700; width: 100%; }
+/* D7009 part 2 (WB-04): one full-width card on /events and in the Resources hub's panel, to the canvas's `.psl-pc`. */
+.ax-n2-program { padding: 22px 26px; display: flex; align-items: center; justify-content: space-between; gap: 20px 28px; flex-wrap: wrap; }
+.ax-n2-program-b { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; max-width: 820px; min-width: 0; }
+.ax-site .ax-n2-program-t { font-size: 21px; font-weight: 800; letter-spacing: -.022em; line-height: 1.25; }
+.ax-n2-program-d { font-size: 14.5px; color: var(--ax-body); line-height: 1.6; margin: 0; }
+.ax-n2-program-f { font-size: 13.5px; color: var(--ax-ink-2); line-height: 1.6; margin: 0; }
+.ax-n2-program-a { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
+.ax-n2-program-a .ax-btn { min-height: 44px; }
+.ax-n2-program-a .ax-n2-textlink { display: inline-flex; align-items: center; min-height: 44px; }
+/* Open and closed are words with a glyph and a border of their own, never colour alone. */
+.ax-n2-oc { display: inline-flex; align-items: center; gap: 6px; font-size: 10.5px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; border-radius: 99px; padding: 4px 11px; border: 1px solid var(--ax-line-3); }
+.ax-n2-oc i { font-style: normal; font-size: 9px; }
+.ax-n2-oc.is-open { color: #047857; background: #e9f8f1; border-color: #bfe8d6; }
+.ax-n2-oc.is-closed { color: var(--ax-muted); background: #fff; border-style: dashed; }
 
 /* ---------- Rows (events, jobs) ---------- */
 .ax-n2-list { border: 1px solid #e8e6ee; border-radius: 16px; overflow: hidden; background: #fff; list-style: none; margin: 0; padding: 0; }

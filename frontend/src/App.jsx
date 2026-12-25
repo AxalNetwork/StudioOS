@@ -667,6 +667,14 @@ export function ProductsRedirect() {
 
 
 
+// D7009 part 2 (WB-03): a signed-out visitor at /spinout-lab/apply signs up first and comes back to it. The address,
+// with its `?track=` starting point, rides as `next`, which RegisterPage keeps through the email link.
+function SpinoutApplySignUp() {
+  const loc = useLocation();
+  const next = encodeURIComponent(`/spinout-lab/apply${loc.search}`);
+  return <Navigate to={{ pathname: '/register', search: `?lane=founder&product=spinout-lab&next=${next}` }} replace />;
+}
+
 function DashboardRedirect() {
   const loc = useLocation();
   return <Navigate to={{ pathname: '/studio', search: loc.search, hash: loc.hash }} replace />;
@@ -2961,7 +2969,7 @@ function AppInner() {
       {/* Cohort application form — signed-in founders only (contact info
           comes from the account); logged-out visitors are sent to register
           with the spinout-lab product intent. */}
-      <Route path="/spinout-lab/apply" element={user ? authOnly(<SpinoutLabApplyPage />) : <Navigate to="/register?lane=founder&product=spinout-lab" replace />} />
+      <Route path="/spinout-lab/apply" element={user ? authOnly(<SpinoutLabApplyPage />) : <SpinoutApplySignUp />} />
       {/* Printable Program Brief — deliberately rendered OUTSIDE the app
           shell (even when logged in) so "Save as PDF" prints a clean
           brochure with no sidebar/nav. Public: it's marketing collateral. */}

@@ -949,19 +949,16 @@ export async function recordPaidRedemption(
   args: { promoId: string; userId: number; paymentIntentId: string; detail?: RedemptionDetail },
 ): Promise<void> {
   await ensurePromoSchema(env);
-  const ins = await env.DB.prepare(
-    `INSERT OR IGNORE INTO promo_redemptions (promo_id, user_id, payment_intent_id)
-     VALUES (?, ?, ?)`,
-  )
-    .bind(args.promoId, args.userId, args.paymentIntentId)
-    .run();
-  if ((ins.meta?.changes ?? 0) === 1) {
-    await env.DB.prepare(
-      'UPDATE promo_codes SET times_redeemed = times_redeemed + 1 WHERE id = ?',
-    )
-      .bind(args.promoId)
-      .run();
-  }
+  // D10430: one transaction, so a failed count takes the row back with it and a
+  // retry counts it. `changes()` is 0 when the row was already there.
+  await env.DB.batch([
+    env.DB.prepare(
+      `INSERT OR IGNORE INTO promo_redemptions (promo_id, user_id, payment_intent_id)
+       VALUES (?, ?, ?)`,
+    ).bind(args.promoId, args.userId, args.paymentIntentId),
+    env.DB.prepare('UPDATE promo_codes SET times_redeemed = times_redeemed + 1 WHERE id = ? AND changes() = 1')
+      .bind(args.promoId),
+  ]);
   await recordDetail(env, args.paymentIntentId, args.detail);
 }
 
