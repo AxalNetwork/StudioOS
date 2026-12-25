@@ -5,6 +5,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { Hono } from 'hono';
 import { SignJWT } from 'jose';
 import router, { mount } from '../src/routes/grow_partner_pilots.ts';
+import { rememberGrowProposal, undoGrowProposal } from '../src/services/growProposalReceipts.ts';
 import { withThrownResponses } from '../src/util/thrownResponse.ts';
 import { d1Over } from './_d1_sqlite.mjs';
 import { SCHEMA_OPTIONS, loadSchema } from './_schema_once.mjs';
@@ -51,6 +52,10 @@ const FULL = {
   baseline: 'Direct delivery, last 8 teams, same brief', baseline_read_on: '2026-12-10', follow_up_days: 30,
   responsibilities: [{ work: 'Refer and qualify', venture_user_id: FOUNDER, partner_person: 'Lee Lead', deliverable: 'Referral list' }, { work: 'Review the brief', venture_user_id: COFOUNDER }],
 };
+/** Partner 1 as a Mercury proposal the founder accepted. */
+const ACCEPTED = `INSERT INTO integrations (id, uid, user_id, provider_key, auth_type) VALUES (41, 'mi-41', 1, 'mercury', 'oauth_mcp');
+  INSERT INTO mercury_partner_proposals (id, integration_id, project_id, partner_uid, partner_company, paid_cents, payments, since, as_of, state, growth_partner_id, decided_by)
+    VALUES (21, 41, 7, 'payee-a', 'Harbour Agency', 1000, 1, '2026-12-01', '2026-12-10', 'accepted', 1, 1);`;
 const ALL_FIELDS = ['exchange_type', 'scope', 'cohort', 'accepted_work_rule', 'responsibilities', 'rights.read_pilot', 'rights.status_reports', 'rights.contact_referred', 'rights.use_name',
   'partner_capacity_teams', 'venture_review_minutes', 'baseline', 'baseline_read_on', 'follow_up_days'];
 
@@ -169,6 +174,38 @@ test('a partner has one pilot, even when two people start it at once; an ended p
   assert.equal(g.count('growth_partner_pilots'), 0);
 });
 
+test('a partner that ends between a change’s read and its write keeps its pilot as it was, responsibility rows included', async () => {
+  const f = fixture(); await f.call(FOUNDER, 'POST', '/pta', { project: 7, ...FULL });
+  const stored = () => [f.db.prepare('SELECT * FROM growth_partner_pilots').all(), f.db.prepare('SELECT * FROM growth_partner_pilot_responsibilities ORDER BY id').all()];
+  const before = stored();
+  f.before(() => f.db.exec("UPDATE growth_partners SET stage = 'ended' WHERE id = 1"));
+  const r = await f.call(FOUNDER, 'PATCH', '/pta', { project: 7, revision: 1, cohort: '4 teams', responsibilities: [{ work: 'Late row', partner_person: 'Lee Lead' }] });
+  assert.deepEqual([r.status, r.body.error], [409, 'partner_ended']);
+  assert.deepEqual(stored(), before);
+  assert.equal(f.db.prepare("SELECT COUNT(*) AS n FROM activity_logs WHERE action = 'grow_partner_pilot_changed'").get()!.n, 0);
+});
+
+test('undoing the Mercury acceptance that created the partner is refused once a pilot is drafted on it, and the draft survives', async () => {
+  const f = fixture();
+  f.db.exec(ACCEPTED);
+  const receipt = await rememberGrowProposal(f.env, 7, FOUNDER, 'mercury', 21, 'partner', 'pta', true);
+  assert.equal((await f.call(COFOUNDER, 'POST', '/pta', { project: 7, ...FULL })).status, 201);
+  await assert.rejects(() => undoGrowProposal(f.env, 7, FOUNDER, receipt.uid), { status: 409 });
+  assert.deepEqual([f.count('growth_partner_pilots'), f.count('growth_partner_pilot_responsibilities')], [1, 2]);
+  assert.equal((await f.read()).pilot.cohort, '8 teams');
+  assert.equal(f.db.prepare('SELECT state FROM mercury_partner_proposals').get()!.state, 'accepted');
+  f.db.exec('DELETE FROM growth_partner_pilots');
+  assert.deepEqual(await undoGrowProposal(f.env, 7, FOUNDER, receipt.uid), { ok: true }, 'the draft was the only thing in the way');
+  assert.equal(f.db.prepare("SELECT COUNT(*) AS n FROM growth_partners WHERE uid = 'pta'").get()!.n, 0);
+  // A receipt that only linked a partner already on the venture deletes nothing, so a draft does not block it.
+  const g = fixture();
+  g.db.exec(ACCEPTED);
+  const linked = await rememberGrowProposal(g.env, 7, FOUNDER, 'mercury', 21, 'partner', 'pta', false);
+  await g.call(FOUNDER, 'POST', '/pta', { project: 7, ...FULL });
+  assert.deepEqual(await undoGrowProposal(g.env, 7, FOUNDER, linked.uid), { ok: true });
+  assert.equal((await g.read()).pilot.cohort, '8 teams');
+});
+
 test('only the venture’s people read it, only its writers change it, and nobody else learns anything', async () => {
   const f = fixture(); await f.call(FOUNDER, 'POST', '/pta', { project: 7, ...FULL });
   const writes: Array<[string, string, Record<string, unknown>]> = [['POST', '/pta', {}], ['PATCH', '/pta', { revision: 1, cohort: 'x' }], ['POST', '/pta/activate', {}]];
@@ -198,8 +235,20 @@ test('only the venture’s people read it, only its writers change it, and nobod
 
 test('a failed read says it could not be read; removing the partner removes its draft; a departed person leaves the row', async () => {
   const f = fixture(); await f.call(FOUNDER, 'POST', '/pta', { project: 7, ...FULL });
+  assert.deepEqual((await f.read()).pilot.not_recorded, {});
   f.db.exec('DELETE FROM project_members WHERE user_id = 2; DELETE FROM users WHERE id = 2');
-  assert.deepEqual((await f.read()).pilot.responsibilities[1].venture_person, null);
+  // The row stays, but it names nobody now, so the part is not complete on the read or in the refusal.
+  const { pilot } = await f.read();
+  assert.deepEqual([pilot.responsibilities.length, pilot.responsibilities[1].venture_person, pilot.responsibilities[1].partner_person], [2, null, null]);
+  assert.deepEqual(pilot.not_recorded, { responsibilities: 'Not recorded' });
+  const gap = [{ part: 'responsibilities', missing: ['responsibilities'] }];
+  assert.deepEqual(pilot.activation.not_recorded, gap);
+  assert.deepEqual((await f.call(FOUNDER, 'POST', '/pta/activate', { project: 7 })).body.not_recorded, gap);
+  // An advisor is told of the gap as well, though the partner's people are hidden from them.
+  assert.deepEqual((await f.read(ADVISOR)).pilot.not_recorded, { responsibilities: 'Not recorded' });
+  // A row that names only the partner's person is complete.
+  assert.equal((await f.call(FOUNDER, 'PATCH', '/pta', { project: 7, revision: 1, responsibilities: [{ work: 'Refer', partner_person: 'Lee Lead' }] })).status, 200);
+  assert.deepEqual([(await f.read()).pilot.not_recorded, (await f.call(FOUNDER, 'POST', '/pta/activate', { project: 7 })).body.not_recorded], [{}, []]);
   f.db.exec('DELETE FROM growth_partners WHERE id = 1');
   assert.deepEqual([f.count('growth_partner_pilots'), f.count('growth_partner_pilot_responsibilities')], [0, 0]);
   f.db.exec('DROP TABLE growth_partner_pilot_responsibilities; DROP TABLE growth_partner_pilots');

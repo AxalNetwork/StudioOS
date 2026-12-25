@@ -14,7 +14,7 @@ function fixture(){
   CREATE TABLE compliance_events(id INTEGER PRIMARY KEY,project_id INTEGER,title TEXT);
   CREATE TABLE product_feedback(id INTEGER PRIMARY KEY,uid TEXT,project_id INTEGER,body TEXT);
   CREATE TABLE growth_channels(id INTEGER PRIMARY KEY,uid TEXT,project_id INTEGER,name TEXT);
-  CREATE TABLE partner_revenue(partner_id INTEGER);CREATE TABLE growth_partner_deals(partner_id INTEGER);
+  CREATE TABLE partner_revenue(partner_id INTEGER);CREATE TABLE growth_partner_deals(partner_id INTEGER);CREATE TABLE growth_partner_pilots(partner_id INTEGER);
   CREATE TABLE channel_spend(channel_id INTEGER);CREATE TABLE grow_campaign_channels(channel_id INTEGER);
   CREATE TABLE integrations(id INTEGER PRIMARY KEY,user_id INTEGER);INSERT INTO integrations VALUES(41,1),(42,1);
   CREATE TABLE connector_fed_items(integration_id INTEGER,project_id INTEGER,external_id TEXT,local_table TEXT,local_id INTEGER);
@@ -113,7 +113,8 @@ test('mounted Mercury accept returns its receipt; the source-specific undo enfor
   assert.match(receipt.href,/\/grow\/partner-network\/.+\?project_id=7$/);
   // The compact legacy fixture intentionally has no other source connector.
   // Empty shapes let SQLite prepare the conditional cross-source batch.
-  db.exec(`CREATE TABLE google_workspace_proposals(id INTEGER,project_id INTEGER,status TEXT,integration_id INTEGER,payload_json TEXT,decided_by INTEGER,decided_at TEXT);
+  db.exec(`CREATE TABLE growth_partner_pilots(partner_id INTEGER);
+   CREATE TABLE google_workspace_proposals(id INTEGER,project_id INTEGER,status TEXT,integration_id INTEGER,payload_json TEXT,decided_by INTEGER,decided_at TEXT);
    CREATE TABLE posthog_proposals(id INTEGER,project_id INTEGER,status TEXT,target_ref TEXT,decided_by INTEGER,decided_at TEXT);
    CREATE TABLE beehiiv_publication_links(id INTEGER,project_id INTEGER,channel_state TEXT,growth_channel_id INTEGER,decided_by INTEGER,decided_at TEXT);`);
   const path=`/api/cycles/grow/mercury/partner-proposals/${proposal.id}/undo`;

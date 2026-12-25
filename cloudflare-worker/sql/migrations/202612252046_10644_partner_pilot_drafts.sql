@@ -7,7 +7,8 @@
 -- `right_*` says what the pilot would allow the partner. It grants nothing. There is no money here.
 --
 -- Grep first: neither table exists in schema_baseline.sql or any migration. Additive.
--- Only services/growPartnerPilots.ts reads or writes these tables.
+-- Only services/growPartnerPilots.ts writes these tables. The Grow proposal undo (services/growProposalReceipts.ts) also
+-- reads growth_partner_pilots, because its delete of a partner would cascade to the draft.
 CREATE TABLE IF NOT EXISTS growth_partner_pilots (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   uid TEXT NOT NULL UNIQUE CHECK (length(uid) BETWEEN 8 AND 64),

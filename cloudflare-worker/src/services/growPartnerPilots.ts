@@ -110,19 +110,23 @@ async function partnerOf(env: Env, pid: number, uid: string): Promise<Partner> {
 }
 const pilotOf = (env: Env, partnerId: number) => env.DB.prepare('SELECT * FROM growth_partner_pilots WHERE partner_id = ?').bind(partnerId).first<PilotRow>();
 
+type Named = Pick<Responsibility, 'venture_user_id' | 'partner_person'>;
+/** The responsibility table is recorded when it has a row and every row still names someone: a departed person's row stays, naming nobody. */
+const responsibilitiesRecorded = (rows: Named[]) => rows.length > 0 && rows.every((r) => r.venture_user_id != null || r.partner_person != null);
+
 /** The six parts of PPD-02, and what each still needs. */
-function missingParts(p: PilotRow, rows: number): Array<{ part: string; missing: string[] }> {
+function missingParts(p: PilotRow, rows: Named[]): Array<{ part: string; missing: string[] }> {
   const blank = (...ks: Column[]) => ks.filter((k) => p[k] == null);
   return [
     { part: 'exchange_brief', missing: blank('exchange_type', 'scope', 'cohort', 'accepted_work_rule') },
-    { part: 'responsibilities', missing: rows ? [] : ['responsibilities'] },
+    { part: 'responsibilities', missing: responsibilitiesRecorded(rows) ? [] : ['responsibilities'] },
     { part: 'rights', missing: RIGHT_KEYS.filter((k) => p[RIGHTS[k]] == null).map((k) => `rights.${k}`) },
     { part: 'capacity', missing: blank('partner_capacity_teams', 'venture_review_minutes') },
     { part: 'baseline', missing: blank('baseline', 'baseline_read_on') },
     { part: 'follow_up', missing: blank('follow_up_days') },
   ].filter((x) => x.missing.length);
 }
-const blocked = (p: PilotRow, rows: number) => ({ allowed: false as const, ...PARTNER_CONFIRMATION, not_recorded: missingParts(p, rows) });
+const blocked = (p: PilotRow, rows: Named[]) => ({ allowed: false as const, ...PARTNER_CONFIRMATION, not_recorded: missingParts(p, rows) });
 
 /** The draft and why it cannot be active. A blank field is null with "Not recorded". The partner's people are named to the venture's writers only, as on the partner's own record. */
 export async function readPilot(env: Env, pid: number, partnerUid: string, canWrite: boolean) {
@@ -135,7 +139,7 @@ export async function readPilot(env: Env, pid: number, partnerUid: string, canWr
     .bind(p.id).all<Responsibility & { venture_name: string | null }>()).results ?? [];
   const { id: _id, ...rest } = p;
   const fields = Object.fromEntries(COLUMNS.filter((k) => !k.startsWith('right_')).map((k) => [k, rest[k]]));
-  const not_recorded = Object.fromEntries(missingParts(p, rows.length).flatMap((x) => x.missing).map((k) => [k, 'Not recorded']));
+  const not_recorded = Object.fromEntries(missingParts(p, rows).flatMap((x) => x.missing).map((k) => [k, 'Not recorded']));
   return {
     ...head,
     pilot: {
@@ -149,7 +153,7 @@ export async function readPilot(env: Env, pid: number, partnerUid: string, canWr
         venture_person: r.venture_user_id == null ? null : { user_id: r.venture_user_id, name: r.venture_name && !r.venture_name.includes('@') ? r.venture_name : null },
         ...(canWrite ? { partner_person: r.partner_person } : { partner_person_hidden: r.partner_person != null }),
       })),
-      not_recorded, activation: blocked(p, rows.length), created_at: p.created_at, updated_at: p.updated_at,
+      not_recorded, activation: blocked(p, rows), created_at: p.created_at, updated_at: p.updated_at,
     },
   };
 }
@@ -188,7 +192,10 @@ export async function createPilot(env: Env, pid: number, user: Pick<User, 'id'>,
   return { uid, revision: 1 };
 }
 
-/** Change the draft from the revision it was opened at. An older one is refused and nothing is written. */
+/** What a change asks of the pilot inside each statement: the revision it was opened at, on a partner that has not ended. Binds the id, then the revision. */
+const OPEN_AT = "p.id = ? AND p.revision = ? AND EXISTS (SELECT 1 FROM growth_partners g WHERE g.id = p.partner_id AND g.stage <> 'ended')";
+
+/** Change the draft from the revision it was opened at. An older one, or an ended partner, is refused and nothing is written. */
 export async function updatePilot(env: Env, pid: number, user: Pick<User, 'id'>, partnerUid: string, b: Body) {
   const partner = await partnerOf(env, pid, partnerUid);
   const was = await pilotOf(env, partner.id);
@@ -201,17 +208,17 @@ export async function updatePilot(env: Env, pid: number, user: Pick<User, 'id'>,
   const rows = await responsibilities(env, pid, b.responsibilities);
   if (!Object.keys(f).length && !rows) throw new PilotRefused(400, 'nothing_to_change', 'Nothing in this save changes the draft.');
   const next = { ...was, ...f };
-  // One transaction: each statement asks for the revision, and the pilot itself moves on last, so a stale save writes no part.
+  // One transaction: each statement asks OPEN_AT, and the pilot itself moves on last, so a stale save writes no part.
   const results = await env.DB.batch([
     ...(rows ? [
-      env.DB.prepare('DELETE FROM growth_partner_pilot_responsibilities WHERE pilot_id = (SELECT id FROM growth_partner_pilots WHERE id = ? AND revision = ?)').bind(was.id, revision),
-      insertRows(env, rows, 'WHERE p.id = ? AND p.revision = ?', was.id, revision),
+      env.DB.prepare(`DELETE FROM growth_partner_pilot_responsibilities WHERE pilot_id = (SELECT p.id FROM growth_partner_pilots p WHERE ${OPEN_AT})`).bind(was.id, revision),
+      insertRows(env, rows, `WHERE ${OPEN_AT}`, was.id, revision),
     ] : []),
-    env.DB.prepare(`UPDATE growth_partner_pilots SET exchange_type = ?, scope = ?, cohort = ?, accepted_work_rule = ?, right_read_pilot = ?, right_status_reports = ?, right_contact_referred = ?,
+    env.DB.prepare(`UPDATE growth_partner_pilots AS p SET exchange_type = ?, scope = ?, cohort = ?, accepted_work_rule = ?, right_read_pilot = ?, right_status_reports = ?, right_contact_referred = ?,
         right_use_name = ?, partner_capacity_teams = ?, venture_review_minutes = ?, baseline = ?, baseline_read_on = ?, follow_up_days = ?, updated_by = ?, updated_at = datetime('now'), revision = revision + 1
-      WHERE id = ? AND revision = ?`).bind(...COLUMNS.map((k) => next[k] ?? null), user.id, was.id, revision),
+      WHERE ${OPEN_AT}`).bind(...COLUMNS.map((k) => next[k] ?? null), user.id, was.id, revision),
   ]);
-  if (!results[results.length - 1].meta?.changes) throw STALE();
+  if (!results[results.length - 1].meta?.changes) throw (await partnerOf(env, pid, partnerUid)).stage === 'ended' ? ENDED() : STALE();
   await logGrowWrite(env, pid, user.id, { module: 'partner-network', entityId: partnerUid, action: 'grow_partner_pilot_changed', summary: 'Pilot draft changed' });
   return { uid: was.uid, revision: revision + 1 };
 }
@@ -221,7 +228,7 @@ export async function activatePilot(env: Env, pid: number, partnerUid: string): 
   const partner = await partnerOf(env, pid, partnerUid);
   const p = await pilotOf(env, partner.id);
   if (!p) throw new PilotRefused(404, 'pilot_not_found', 'This partner has no pilot draft yet.');
-  const n = await env.DB.prepare('SELECT COUNT(*) AS n FROM growth_partner_pilot_responsibilities WHERE pilot_id = ?').bind(p.id).first<{ n: number }>();
-  const { code, message, not_recorded } = blocked(p, Number(n?.n ?? 0));
+  const rows = (await env.DB.prepare('SELECT venture_user_id, partner_person FROM growth_partner_pilot_responsibilities WHERE pilot_id = ?').bind(p.id).all<Named>()).results ?? [];
+  const { code, message, not_recorded } = blocked(p, rows);
   throw new PilotRefused(409, code, message, { not_recorded });
 }
