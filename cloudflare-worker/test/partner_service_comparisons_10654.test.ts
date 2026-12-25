@@ -370,11 +370,12 @@ test('nothing repeats a cancelled pilot, and a new engagement replaces it as the
   await f.ok(f.sell(uid, 'repeat', 2), 201);
   f.db.exec("UPDATE engagements SET status = 'cancelled' WHERE id = 1");
   const r = await f.record();
-  assert.deepEqual([r.engagement_id, r.signed_pilot.state, r.repeat_purchase, r.recurring_from], [1, 'cancelled', { state: 'not_recorded' }, null]);
+  assert.deepEqual([r.engagement_id, r.signed_pilot.state, r.repeat_purchase, r.recurring_from, r.replaced_pilots], [1, 'cancelled', { state: 'not_recorded' }, null, []]);
   assert.deepEqual(code(await f.sell(uid, 'repeat', 3)), [409, 'sale_not_linked']);
   await f.ok(f.sell(uid, 'pilot', 3), 201);
   const n = await f.record();
   assert.deepEqual([n.engagement_id, n.signed_pilot.state, n.repeat_purchase, n.recurring_from], [3, 'signed', { state: 'not_recorded' }, null], 'a purchase from before the new pilot does not repeat it');
+  assert.deepEqual(n.replaced_pilots, [{ version: 1, at: '2026-11-06 09:00:00', client: '[Client A]' }], 'the cancelled one is still told');
   assert.deepEqual(code(await f.sell(uid, 'pilot', 4)), [409, 'sale_not_linked'], 'one live pilot');
   await f.ok(f.report(uid, 2, '2026-12-05'), 201);
   assert.equal((await f.record()).delivered_work.cases_delivered, 2, 'progress is on the pilot that counts');

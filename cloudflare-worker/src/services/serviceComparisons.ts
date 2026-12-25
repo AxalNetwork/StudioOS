@@ -231,6 +231,8 @@ export function commercialRecord(sales: SaleRow[], progress: ProgressRow | null,
       cases, approved_per_case_cents: perCase, approved_total_cents: approved,
       /** Null when the two cannot be compared: nothing approved, or a comparison in another currency. */
       differs_from_approved: approved === null || pilot.currency !== ENGAGEMENT_CURRENCY ? null : signed !== approved },
+    /** Cancelled pilots a later one took the place of. */
+    replaced_pilots: sales.filter((s) => s.kind === 'pilot' && s.id !== pilot.id).map((s) => ({ version: Number(s.version), at: s.accepted_at, client: s.client })),
     delivered_work: progress || pilot.delivered_at ? { state: pilot.delivered_at ? 'delivered' as const : 'in_progress' as const, at: pilot.delivered_at,
       cases_delivered: progress?.delivered_cases ?? null, cases, as_of: progress?.as_of ?? null, source: progress?.source ?? null } : none,
     collected_cash: paid ? { state: 'collected' as const, cents: pilot.invoice_total_cents, outstanding_cents: 0, currency: pilot.invoice_currency, at: pilot.paid_at }
