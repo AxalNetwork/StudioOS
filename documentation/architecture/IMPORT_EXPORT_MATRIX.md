@@ -31,7 +31,7 @@ The owner decided on 2026-12-15 (#10403, recorded in D10403): **export only.**
 | --- | --- | --- |
 | Cap table | Supported interchange (CSV/XLSX) | The record and register exports below answer CSV. There is no XLSX yet. |
 | Financials | Supported interchange (CSV/XLSX) | `export.csv` answers CSV under a `.csv` name; `export.xlsx` redirects there for one release (#10554, D10554). There is no XLSX yet. |
-| Network | Supported interchange (CSV/XLSX) | No Worker route exports it. Which data "Network" means is the owner's question on #10555. |
+| Network | Supported interchange (CSV only) | The member's own contacts, LinkedIn imports included, by the owner's answer on #10555 (D10555). No XLSX. |
 | Fund reporting, data room, research, events, account and AI usage, and every other export | Reports only | Columns, caps and format may change. |
 | Re-import | Not promised | No export and import pair is a supported round trip (see Re-import above). |
 | A member who leaves | A full export | `GET /api/settings/data-export`, below. Whether it is complete is #4675 and D9045's open questions. |
@@ -42,6 +42,7 @@ The owner decided on 2026-12-15 (#10403, recorded in D10403): **export only.**
 |---|---|---|---|---|---|---|
 | `GET /api/captable/record/:projectId/export.csv` | interchange | CSV | requireAuth | formula-safe cells | unsupported | `cloudflare-worker/src/routes/captable.ts` |
 | `GET /api/captable/register/:projectId/export.csv` | interchange | CSV | requireAuth canWriteProject | — | unsupported | `cloudflare-worker/src/routes/captable.ts` |
+| `GET /api/contacts/book/export.csv` | interchange | CSV | router middleware or a helper (see file) | formula-safe cells; refuses over 20,000 rows (in the service) | unsupported | `cloudflare-worker/src/routes/contact_imports.ts` |
 | `GET /api/financials/:projectId/export.csv` | interchange | CSV | requireAuth | formula-safe cells | unsupported | `cloudflare-worker/src/routes/financials.ts` |
 
 `GET /api/financials/:projectId/export.xlsx` answered CSV under an `.xlsx` name until D10554 (#10554). It now answers a 308 redirect to `export.csv`, carries no data, and is kept for one release.
@@ -99,6 +100,7 @@ Network is not in this list: its scoped export is #10555.
 | `GET /api/fund-reporting/drafts/:uid/export` | report | CSV | router middleware or a helper (see file) | — | unsupported | `cloudflare-worker/src/routes/fund_reporting.ts` |
 | `GET /api/monitoring/analytics/audit/export.csv` | report | CSV | requireSuperAdmin | cap 10000 | unsupported | `cloudflare-worker/src/routes/monitoring_analytics.ts` |
 | `POST /api/monitoring/analytics/export` | report | CSV | requireAdmin | — | unsupported | `cloudflare-worker/src/routes/monitoring_analytics.ts` |
+| `POST /api/research/company-export` | report | CSV | requireAuth | cap 1000; formula-safe cells | unsupported | `cloudflare-worker/src/routes/research_company_export.ts` |
 | `GET /api/research/market-data/export.csv` | report | CSV | requireAuth | — | unsupported | `cloudflare-worker/src/routes/research_market_data.ts` |
 | `GET /api/research/observations/export.csv` | report | CSV | requireAuth | — | unsupported | `cloudflare-worker/src/routes/research_observations.ts` |
 | `GET /api/round-calls/:uid/export.csv` | report | CSV | requireCallMember | — | unsupported | `cloudflare-worker/src/routes/round_call_follow_through.ts` |
@@ -126,6 +128,7 @@ Network is not in this list: its scoped export is #10555.
 | `POST /api/decks/imports` | import | upload | requireAuth | — | — | `cloudflare-worker/src/routes/deck_imports.ts` |
 | `POST /api/decks/templates/import` | import | upload | router middleware or a helper (see file) | — | — | `cloudflare-worker/src/routes/deck_layouts.ts` |
 | `POST /api/founder/validate/interviews/:id/meetings/:refUid/import` | import | upload | router middleware or a helper (see file) | — | — | `cloudflare-worker/src/routes/founder_validate_meetings.ts` |
+| `POST /api/grow/opportunities/import` | import | upload | router middleware or a helper (see file) | — | — | `cloudflare-worker/src/routes/grow_opportunities.ts` |
 | `POST /api/grow/prospects/import` | import | upload | router middleware or a helper (see file) | — | — | `cloudflare-worker/src/routes/grow_prospects.ts` |
 | `POST /api/metrics/:projectId/import-stripe` | import | upload | router middleware or a helper (see file) | — | — | `cloudflare-worker/src/routes/metrics.ts` |
 | `POST /api/progress/metrics/:projectId/import-csv` | import | upload | requireAuth | — | — | `cloudflare-worker/src/routes/progress.ts` |
