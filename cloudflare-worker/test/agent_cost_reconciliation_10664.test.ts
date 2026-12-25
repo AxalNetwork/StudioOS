@@ -6,7 +6,9 @@
  *    figure when a later revision is recorded;
  *  · a missing rate, or usage that was not recorded, withholds the cost per accepted result and says why;
  *  · charge, provider cost and people's time stay apart; what no table holds reads "not recorded", never 0;
- *  · the table refuses a stale, concurrent, backdated or overlapping revision, and any update or delete;
+ *  · a failed run as the engine leaves it (no cost row named), an erased run and a failed call withhold the figure;
+ *  · the table refuses a stale, concurrent, backdated or overlapping revision, and any update or delete, and lets a gap
+ *    be filled and a revision that has not started be superseded;
  *  · Super Admin only, one owner a read, nothing written.
  *
  *   node --experimental-strip-types --no-warnings --import ./cloudflare-worker/test/_ts-loader.mjs \
@@ -20,6 +22,9 @@ import { migratedDatabase, removeMigratedDatabases } from './_storage_schema.ts'
 import { d1Over } from './_d1_sqlite.mjs';
 import reconciliation, { mount } from '../src/routes/admin_agent_cost_reconciliation.ts';
 import { MAX_ROWS, priceRow, rateAt, type PricedUsageRow, type RateRevision } from '../src/services/agents/costReconciliation.ts';
+import { recordUsage } from '../src/services/aiRouter.ts';
+import { parseChat } from '../src/services/ai/shapes.ts';
+import { eraseAgentData } from '../src/services/agents/memory.ts';
 import { AUTH_ERROR_STATUSES } from '../src/util/authErrors.ts';
 
 test.after(() => removeMigratedDatabases());
@@ -59,7 +64,8 @@ function proposal(db: Db, runId: number, taskId: number, status: string, decided
 }
 
 /**
- * Three November tasks. Task 1 ran in the last second of November (1000 in, 100 out) with one guard check (10 in) that
+ * Three November tasks. The failed run here names its cost row, which the engine never writes: the case with none is its
+ * own test below. Task 1 ran in the last second of November (1000 in, 100 out) with one guard check (10 in) that
  * names no agent. Task 2 failed in November (200, 10) and was retried in the first second of December (1000, 100).
  * Task 3 ran on 2 December (500, 0) and was discarded.
  */
@@ -109,10 +115,10 @@ test('a rate that changes at month end prices each row once, at the rate of its 
   const w = world();
   const b = await ok(w);
   assert.deepEqual([b.cohort, b.accepted_results, b.attempts], [
-    { created_from: '2026-11-01 00:00:00', created_before: '2026-12-01 00:00:00', tasks: 3 }, 2, { total: 4, first: 3, retries: 1 }]);
+    { created_from: '2026-11-01 00:00:00', created_before: '2026-12-01 00:00:00', tasks: 3 }, 2, { total: 4, first: 3, retries: 1, history_erased: 0 }]);
   // November: 1000 + 3×100 + 10 + 200 + 3×10. December: 2×1000 + 3×100 + 2×500.
   assert.deepEqual(b.provider_cost.inference.whole_cohort, cost(1540 + 3300, 2420));
-  assert.deepEqual(b.provider_cost.inference.accepted_only, cost(1540 + 2300, 1920), 'the failed attempt stays; the discarded task does not');
+  assert.deepEqual(b.provider_cost.inference.accepted_only, cost(1540 + 2300, 1920), 'a failed attempt that names its cost row stays; the discarded task does not');
   assert.deepEqual(b.provider_cost.inference.rows, { rows: 5, priced: 5, no_charge: 0, rate_missing: 0, usage_not_recorded: 0, partial: false, priced_microusd: 4840 });
   assert.deepEqual(b.provider_cost.inference.rate_revisions.map((r: any) => [r.unit, r.revision, r.rows]), [['tokens_in', 1, 3], ['tokens_in', 2, 2], ['tokens_out', 1, 3]]);
   assert.deepEqual(b.provider_cost.inference.missing_rates, []);
@@ -211,6 +217,80 @@ test('one owner a read: another project\'s rows never enter, and a mixed record 
   }
 });
 
+test('a failed run as the engine leaves it names no cost row, so charge and provider cost are withheld', async () => {
+  const w = world();
+  // `loop.ts` passes the usage row to `markRun` only when the run succeeded, and a failed run writes no proposal.
+  w.db.exec('UPDATE agent_task_runs SET usage_log_id = NULL WHERE id = 21');
+  const b = await ok(w);
+  const i = b.provider_cost.inference;
+  for (const c of [i.whole_cohort, i.accepted_only, b.customer_charge.whole_cohort, b.customer_charge.accepted_only, i.stored_estimate.whole_cohort]) assert.deepEqual(c, off('cost_row_missing'));
+  assert.deepEqual([b.attempts.total, b.coverage.whole_cohort.cost_row_missing], [4, 1]);
+  assert.deepEqual([b.unallocated.rows, b.unallocated.priced_microusd, i.rows.rows], [1, 230, 4], 'its cost row is unallocated');
+});
+
+test('an answered engine run records its tokens unsplit, so no rate gives a figure', async () => {
+  for (const rates of [[], [IN_1, IN_2, OUT_1]]) {
+    const w = world(rates);
+    w.db.exec(`UPDATE ai_usage_logs SET units_json = '{"provider":"p","via":"ai_gateway","billing":"byok","slot":1,"alias":"a","usage_reported":true}' WHERE id IN (11, 21, 22, 31)`);
+    const i = (await ok(w)).provider_cost.inference;
+    // The guard check of run 11 is still priced by tokens; its missing rate is not the reason.
+    assert.deepEqual([i.whole_cohort, i.rows.usage_not_recorded, i.rows.rate_missing], [off('usage_not_recorded'), 4, rates.length ? 0 : 1]);
+  }
+});
+
+test('erased run history never turns a figure into a smaller one', async () => {
+  const w = world();
+  // As `agentRun.ts` writes it, a proposal names its cost row, so the accepted runs' rows stay tied after the erasure.
+  w.db.exec("UPDATE ai_rail_proposals SET usage_log_id = CAST(substr(uid, 6) AS INTEGER)");
+  assert.deepEqual((await ok(w)).provider_cost.inference.whole_cohort, cost(4840, 2420));
+  await eraseAgentData(w.env, { scope: { kind: 'project', id: PROJECT } });
+  assert.equal((w.db.prepare('SELECT COUNT(*) AS n FROM agent_task_runs').get() as any).n, 0);
+  const b = await ok(w);
+  const i = b.provider_cost.inference;
+  for (const c of [i.whole_cohort, i.accepted_only, b.customer_charge.whole_cohort, i.stored_estimate.accepted_only]) assert.deepEqual(c, off('cost_row_missing'));
+  assert.deepEqual(b.attempts, { total: 0, first: 0, retries: 0, history_erased: 3 });
+  assert.deepEqual([b.coverage.whole_cohort.cost_row_missing, b.unallocated.rows], [3, 1]);
+  // Only the discarded task's run is gone: the accepted tasks' figure stands.
+  const part = world();
+  part.db.exec("UPDATE ai_rail_proposals SET usage_log_id = 31 WHERE uid = 'prop-31'; DELETE FROM agent_task_runs WHERE id = 31");
+  const p = await ok(part);
+  assert.deepEqual([p.provider_cost.inference.whole_cohort, p.provider_cost.inference.accepted_only, p.attempts.history_erased], [off('cost_row_missing'), cost(3840, 1920), 1]);
+  // A handoff's proposal is keyed `agent:ho-<run uid>`; that run is here.
+  const handoff = world();
+  handoff.db.exec("UPDATE ai_rail_proposals SET run_key = 'agent:ho-run-31' WHERE uid = 'prop-31'");
+  assert.equal((await ok(handoff)).attempts.history_erased, 0);
+});
+
+/** One row through the router's own recorder; returns its id. */
+async function recorded(w: ReturnType<typeof world>, tokens: [number, number], refusal: string | null, units: Record<string, unknown>, charged: number | null = 0) {
+  const id = await recordUsage(w.env, { userId: FOUNDER, agentId: AGENT } as any, { task: 'agent_run', model: MODEL, latency_ms: 1, prompt_tokens: tokens[0], completion_tokens: tokens[1], est_cost_usd: 0, fallback_used: false, cached: false, safety_score: null } as any, refusal as any, { charged, units } as any);
+  w.db.prepare("UPDATE ai_usage_logs SET created_at = '2026-12-05 00:00:00' WHERE id = ?").run(id);
+  return id!;
+}
+
+test('a failed call the router recorded may have been billed, so it is not counted as free', async () => {
+  const w = world();
+  const id = await recorded(w, [0, 0], 'all_models_failed', { tokens_in: 0, tokens_out: 0 });
+  const stray = (await ok(w)).unallocated;
+  assert.deepEqual([stray.rows, stray.no_charge, stray.usage_not_recorded, stray.partial, stray.priced_microusd], [1, 0, 1, true, null]);
+  run(w.db, 23, 2, 3, 'failed', id, '2026-12-01 00:00:10');
+  const b = await ok(w);
+  assert.deepEqual([b.provider_cost.inference.whole_cohort, b.provider_cost.inference.accepted_only], [off('usage_not_recorded'), off('usage_not_recorded')]);
+  // An account's row says when it was not billed.
+  const told = world();
+  await recorded(told, [0, 0], 'all_models_failed', { provider: 'p', billed: 'no' });
+  assert.deepEqual([(await ok(told)).unallocated.no_charge, (await ok(told)).unallocated.partial], [1, false]);
+});
+
+test('known limit: tokens the router estimated are recorded, and priced, as reported ones', async () => {
+  const w = world();
+  const { units } = parseChat({ response: 'x'.repeat(20) } as any, { kind: 'chat' } as any, [{ role: 'user', content: 'y'.repeat(400) }] as any);
+  assert.deepEqual(units, { tokens_in: 100, tokens_out: 5 }, 'no usage in the answer: characters / 4');
+  const id = await recorded(w, [units.tokens_in!, units.tokens_out!], null, units as any);
+  assert.equal((w.db.prepare('SELECT tokens_reported AS n FROM ai_usage_logs WHERE id = ?').get(id) as any).n, 1);
+  assert.equal((await ok(w)).unallocated.priced_microusd, 2 * 100 + 3 * 5);
+});
+
 const R = (o: Partial<RateRevision>): RateRevision => ({ subject: MODEL, unit: 'tokens_in', revision: 1, price_microusd: 1, per_units: 1, effective_from: '2026-10-01 00:00:00', effective_to: null, ...o });
 const U = (o: Partial<PricedUsageRow>): PricedUsageRow => ({
   id: 1, charged_microusd: 0, est_cost_usd: 0.5, cached: 0, refusal: null, prompt_tokens: 100, completion_tokens: 0, reservation_uid: null,
@@ -228,7 +308,8 @@ test('one row: what is free, what is priced, and what the platform cannot say', 
   assert.equal(at({ cached: 1 }, []), 'free', 'a cached answer needs no rate');
   assert.equal(at({ refusal: 'daily_limit', prompt_tokens: 0, units_json: null }, []), 'free', 'refused before a provider answered');
   for (const o of [
-    { refusal: 'all_models_failed', prompt_tokens: 0, units_json: '{"billed":"maybe"}' }, { refusal: 'guard_blocked_output', prompt_tokens: 0, units_json: null },
+    { refusal: 'all_models_failed', prompt_tokens: 0, units_json: '{"billed":"maybe"}' }, { refusal: 'all_models_failed', prompt_tokens: 0, units_json: null },
+    { refusal: 'misconfigured', prompt_tokens: 0, charged_microusd: null, units_json: '{"tokens_in":0}' }, { refusal: 'guard_blocked_output', prompt_tokens: 0, units_json: null },
     { refusal: 'guard_unavailable', prompt_tokens: 0, units_json: '{"guard":"output"}' }, { refusal: 'x', prompt_tokens: 0, units_json: '{' },
     { units_json: '{"provider":"p","billing":"byok","usage_reported":true}' }, { units_json: null }, { units_json: '{' }, { tokens_reported: 0 }, { prompt_tokens: 0 },
     { units_json: '{"tokens_in":100,"audio_minutes":2}' }, { units_json: '{"tokens_in":100,"tokens_cached":101}' }, { used_at: null },
@@ -253,14 +334,16 @@ test('the revision in force: its start is in, its end is out, and a gap falls ba
   const at = (t: string) => rateAt([c, a, b], t)?.revision ?? null;
   assert.deepEqual(['2026-09-30 23:59:59', '2026-10-01 00:00:00', '2026-10-31 23:59:59', '2026-11-01 00:00:00', '2026-12-01 00:00:00', '2026-12-31 23:59:59', '2027-01-01 00:00:00', '2027-02-01 00:00:00'].map(at),
     [null, 1, 1, null, 2, 2, 3, null]);
+  const again = R({ revision: 4, effective_from: '2027-01-01 00:00:00' });
+  assert.deepEqual([[c, again], [again, c]].map((l) => rateAt(l, '2027-02-01 00:00:00')?.revision), [4, 4], 'of two with one start, the later revision');
 });
 
 test('the rate table: a stale, concurrent, backdated or overlapping revision is refused, and nothing is rewritten', () => {
   const db = world([IN_1]).db;
   const refused = (r: Rate, why: RegExp, verb?: string) => assert.throws(() => addRate(db, r, verb), why, JSON.stringify(r));
   refused(['tokens_in', 3, 2, '2026-12-01 00:00:00', null], /not the next revision/);
-  refused(['tokens_in', 2, 2, '2026-10-01 00:00:00', null], /not after the last revision's start/);
-  refused(['tokens_in', 2, 2, '2026-11-30 23:59:59', null], /overlaps the last revision/);
+  refused(['tokens_in', 2, 2, '2026-10-01 00:00:00', null], /a revision already started then/);
+  refused(['tokens_in', 2, 2, '2026-11-30 23:59:59', null], /overlaps a revision with a stated end/);
   // Two writers both read revision 1 and write revision 2: the second is refused, even as a replace.
   addRate(db, IN_2);
   refused(['tokens_in', 2, 7, '2026-12-05 00:00:00', null], /not the next revision/);
@@ -277,6 +360,40 @@ test('the rate table: a stale, concurrent, backdated or overlapping revision is 
   assert.throws(() => db.exec('DELETE FROM agent_cost_rates'), /never deleted/);
   const rows = db.prepare("SELECT revision, price_microusd FROM agent_cost_rates WHERE unit = 'tokens_in' ORDER BY revision").all().map((r: any) => [r.revision, r.price_microusd]);
   assert.deepEqual(rows, [[1, 1], [2, 2], [3, 7]]);
+});
+
+test('the rate table: time no revision covers is filled later, between two revisions and before the first', async () => {
+  const gap = world([['tokens_in', 1, 1, '2026-10-01 00:00:00', '2026-11-01 00:00:00'], ['tokens_in', 2, 2, '2026-12-01 00:00:00', null], OUT_1]);
+  const refused = (r: Rate, why: RegExp) => assert.throws(() => addRate(gap.db, r), why, JSON.stringify(r));
+  assert.deepEqual((await ok(gap)).provider_cost.inference.whole_cohort, off('rate_missing'));
+  refused(['tokens_in', 3, 1, '2026-10-31 23:59:59', '2026-12-01 00:00:00'], /overlaps a revision with a stated end/);
+  refused(['tokens_in', 3, 1, '2026-11-01 00:00:00', '2026-12-01 00:00:01'], /state an end no later than the next/);
+  refused(['tokens_in', 3, 1, '2026-11-01 00:00:00', null], /state an end no later than the next/);
+  addRate(gap.db, ['tokens_in', 3, 1, '2026-11-01 00:00:00', '2026-12-01 00:00:00']);
+  assert.deepEqual((await ok(gap)).provider_cost.inference.whole_cohort, cost(4840, 2420), 'December keeps revision 2');
+  refused(['tokens_in', 4, 9, '2026-11-15 00:00:00', '2026-12-01 00:00:00'], /overlaps a revision with a stated end/);
+  // The first revision recorded starts in December: November is before it.
+  const first = world([['tokens_in', 1, 2, '2026-12-01 00:00:00', null], OUT_1]);
+  addRate(first.db, ['tokens_in', 2, 1, '2026-10-01 00:00:00', '2026-12-01 00:00:00']);
+  assert.deepEqual((await ok(first)).provider_cost.inference.whole_cohort, cost(4840, 2420));
+});
+
+test('the rate table: a revision that has not started is superseded, so a mistyped start locks nothing', async () => {
+  const w = world([['tokens_in', 1, 7, '2062-10-01 00:00:00', null], OUT_1]);
+  assert.deepEqual((await ok(w)).provider_cost.inference.whole_cohort, off('rate_missing'));
+  addRate(w.db, ['tokens_in', 2, 1, '2026-10-01 00:00:00', '2026-12-01 00:00:00']);
+  addRate(w.db, ['tokens_in', 3, 2, '2026-12-01 00:00:00', null]);
+  assert.deepEqual((await ok(w)).provider_cost.inference.whole_cohort, cost(4840, 2420));
+  // Later changes still go in, and the mistyped one is replaced at its own start.
+  addRate(w.db, ['tokens_in', 4, 3, '2050-01-01 00:00:00', null]);
+  addRate(w.db, ['tokens_in', 5, 3, '2062-10-01 00:00:00', null]);
+  const all = w.db.prepare("SELECT * FROM agent_cost_rates WHERE unit = 'tokens_in' ORDER BY revision").all() as unknown as RateRevision[];
+  assert.deepEqual(['2026-11-30 23:59:59', '2026-12-01 00:00:00', '2055-01-01 00:00:00', '2070-01-01 00:00:00'].map((t) => rateAt(all, t)?.revision), [2, 3, 4, 5]);
+  // What has elapsed under an open revision keeps its price, whatever starts later.
+  assert.throws(() => addRate(w.db, ['tokens_in', 6, 9, '2026-12-02 00:00:00', '2026-12-03 00:00:00']), /the open revision has priced that time/);
+  // Replaced at one start by a revision with an end: the later of the two is the one in force there.
+  addRate(w.db, ['tokens_in', 6, 3, '2062-10-01 00:00:00', '2063-01-01 00:00:00']);
+  assert.throws(() => addRate(w.db, ['tokens_in', 7, 3, '2062-12-01 00:00:00', null]), /overlaps a revision with a stated end/);
 });
 
 test('the rate table: a malformed rate is refused', () => {

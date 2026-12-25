@@ -10,7 +10,15 @@
  *
  * THE RATE THAT APPLIES is the latest revision that started at or before the row's own time, and only if that time is
  * before its end. A period no revision covers has no rate: an older revision is never carried forward, and the row is
- * counted, not priced. One such row withholds the cost per accepted result. So does usage the platform did not record.
+ * counted, not priced. One such row withholds the cost per accepted result. So does usage the platform did not record:
+ * a failed call is read as such unless its row says it was not billed.
+ *
+ * AN ESTIMATE THIS READ CANNOT SEE: when a provider reports no usage the router counts characters / 4 (`ai/shapes.ts`)
+ * and the row still says `tokens_reported = 1`, so those tokens are priced like reported ones. The recorder has to say
+ * which they are; `aiRouter.ts` is another change's (#10974).
+ *
+ * ERASED RUNS: a task whose proposal names a run that is gone had attempts nothing can count now, so its costs are read
+ * as missing. A task whose erased runs left no proposal cannot be told apart; its rows are `unallocated`.
  *
  * `est_cost_usd`, the router's own estimate at the time of the call, is served as a total and never as a ratio: it is
  * not a dated, reviewed rate.
@@ -20,7 +28,7 @@
  */
 import type { Env } from '../../types';
 import { cohortCost, providerMicro, type CohortCostInput, type CostReason, type CostUsageRow, type ReservationRow, type UnitCost } from './cohortCost';
-import { groupTaskEvidence, type AgentRow, type EvalResultRow, type EventRow, type EvidenceInput, type EvidenceScope, type ProposalRow, type RunRow, type TaskRow, type UsageRow } from './taskEvidence';
+import { groupTaskEvidence, type AgentRow, type EvalResultRow, type EventRow, type EvidenceInput, type EvidenceScope, type ProposalRow, type RunRow, type TaskEvidence, type TaskRow, type UsageRow } from './taskEvidence';
 
 /** The most rows of one kind a read takes. Past it the read is refused: a cut read would print a smaller cost. */
 export const MAX_ROWS = 3000;
@@ -44,10 +52,10 @@ export type RowPrice =
 export type ReconciliationReason = Exclude<CostReason, 'provider_cost_not_recorded'> | 'rate_missing' | 'usage_not_recorded';
 export type DatedCost = Extract<UnitCost, { available: true }> | { available: false; reason: ReconciliationReason };
 
-/** The revision in force at `at`, or null. `revisions` are one subject and unit's. */
+/** The revision in force at `at`, or null: the latest start, and of two with one start the later revision. `revisions` are one subject and unit's. */
 export function rateAt(revisions: RateRevision[], at: string): RateRevision | null {
   let last: RateRevision | null = null;
-  for (const r of revisions) if (r.effective_from <= at && (!last || r.effective_from > last.effective_from)) last = r;
+  for (const r of revisions) if (r.effective_from <= at && (!last || r.effective_from > last.effective_from || (r.effective_from === last.effective_from && r.revision > last.revision))) last = r;
   return last && (last.effective_to == null || at < last.effective_to) ? last : null;
 }
 
@@ -67,10 +75,17 @@ function tokensOf(r: PricedUsageRow): Record<TokenUnit, number> | null {
   return Object.values(out).every((x) => Number.isSafeInteger(x) && x >= 0) ? out : null;
 }
 
-/** Whether a refused row with no tokens may still have been billed: the recorder writes 0 tokens for both of these. */
+/**
+ * Whether a refused row with no tokens may still have been billed: the recorder writes 0 tokens for each of these. The
+ * router's row for a failed call does not say whether it was refused or timed out, and only a timeout may be billed.
+ * A charge of NULL is a settlement that failed, which can follow such a call too.
+ */
 function maybeBilled(r: PricedUsageRow): boolean {
-  if (r.refusal === 'guard_blocked_output') return true;
-  try { const u = JSON.parse(r.units_json ?? 'null'); return u?.billed === 'maybe' || u?.guard === 'output'; } catch { return true; }
+  if (r.refusal === 'guard_blocked_output' || r.charged_microusd == null) return true;
+  try {
+    const u = JSON.parse(r.units_json ?? 'null');
+    return r.refusal === 'all_models_failed' ? u?.billed !== 'no' : u?.billed === 'maybe' || u?.guard === 'output';
+  } catch { return true; }
 }
 
 /** One usage row at the rates in force when it was used, rounded once to a whole micro-dollar. */
@@ -150,6 +165,8 @@ async function readRows(env: Env, q: CohortQuery): Promise<Rows> {
 }
 
 const KEPT = new Set(['accepted', 'edited']);
+/** The uid of the run a proposal was written by (`agent:<uid>`, or `agent:ho-<uid>` for a handoff), or null. */
+const runOf = (runKey: string | null) => /^agent:(?:ho-)?(.+)$/.exec(runKey ?? '')?.[1] ?? null;
 const notRecorded = (reason: string) => ({ recorded: false as const, reason });
 
 /** The rows' prices added up: `microusd` is of the priced rows only, and `partial` says when there are others. */
@@ -187,7 +204,17 @@ export async function costReconciliation(env: Env, q: CohortQuery) {
   for (const r of rows.rates) { const k = `${r.subject}\n${r.unit}`; revisions.set(k, [...(revisions.get(k) ?? []), r]); }
   const prices = new Map(rows.usage.map((u) => [u.id, priceRow(u, revisions)]));
 
-  const base: Omit<CohortCostInput, 'usage'> = { taskIds, evidence, reservations: rows.reservations, proposals, evalResults: rows.evals };
+  // Erasing an agent's history deletes its runs and keeps its proposals and cost rows. A failed attempt then has no link
+  // left, so each run a proposal names and the read does not hold stands as an attempt whose cost is missing.
+  const runUids = new Set(rows.runs.map((r) => r.uid));
+  const runKeyOf = new Map(proposals.map((p) => [p.uid, p.run_key]));
+  const goneRuns = (g: TaskEvidence) => [...new Set([g.proposal?.uid, ...g.other_proposals].map((u) => runOf(runKeyOf.get(u ?? '') ?? null)))]
+    .filter((uid): uid is string => uid != null && !runUids.has(uid));
+  const costed = { ...evidence, parents: evidence.parents.map((g) => ({
+    ...g, attempts: [...g.attempts, ...goneRuns(g).map((uid) => ({ uid, attempt: 0, status: 'erased', refusal: null, usage_log_id: null }))],
+  })) };
+
+  const base: Omit<CohortCostInput, 'usage'> = { taskIds, evidence: costed, reservations: rows.reservations, proposals, evalResults: rows.evals };
   const stored = cohortCost({ ...base, usage: rows.usage });
   // The same cohort with each row's provider cost taken from its dated rate, so every rule of `cohortCost` still holds.
   // `cached` is how that function reads a 0 as recorded.
@@ -204,7 +231,8 @@ export async function costReconciliation(env: Env, q: CohortQuery) {
   const datedCost = (cost: UnitCost, gs: typeof groups): DatedCost => {
     if (cost.available) return cost;
     if (cost.reason !== 'provider_cost_not_recorded') return { available: false, reason: cost.reason };
-    return { available: false, reason: rowsOf(gs).some((r) => prices.get(r.id)!.state === 'rate_missing') ? 'rate_missing' : 'usage_not_recorded' };
+    // Usage first: recording a rate would not give the figure.
+    return { available: false, reason: rowsOf(gs).some((r) => prices.get(r.id)!.state === 'usage_not_recorded') ? 'usage_not_recorded' : 'rate_missing' };
   };
   // A total, with its ratio left out.
   const totalOnly = (cost: UnitCost) => (cost.available ? { available: true as const, total_microusd: cost.total_microusd } : cost);
@@ -236,7 +264,8 @@ export async function costReconciliation(env: Env, q: CohortQuery) {
     accepted_results: accepted.length,
     /** Tasks accepted at or after the cutoff and not before it: they join a later read. */
     accepted_after_cutoff: groups.filter((g) => !accepted.includes(g) && [g.proposal?.uid, ...g.other_proposals].some((u) => u != null && late.has(u))).length,
-    attempts: { total: attempts, first: attempts - retries, retries },
+    /** `history_erased`: tasks with a run that is gone, whose attempts are not in these counts. */
+    attempts: { total: attempts, first: attempts - retries, retries, history_erased: groups.filter((g) => goneRuns(g).length > 0).length },
     customer_charge: { whole_cohort: stored.whole_cohort.customer_debit, accepted_only: stored.accepted_only.customer_debit },
     provider_cost: {
       // Every component of the cost. Six of the seven have no recorded use, so there is no such figure yet.
