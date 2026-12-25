@@ -63,7 +63,7 @@ function Newsletter({projectId,part,publish,loading=false,reload,api=publishApi,
   return <div className="grid min-w-0 grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_300px]" data-testid="distribution-newsletter">
     {card ? <section id="from-beehiiv" className="flex min-w-0 scroll-mt-4 flex-col items-start gap-2.5 rounded-xl border-[1.5px] border-dashed border-gray-300 bg-white p-5 text-sm text-axal-ink dark:border-gray-600 dark:bg-gray-900 dark:text-gray-100 sm:p-7 lg:col-span-2" aria-labelledby="newsletter-connect-title" data-testid="newsletter-not-connected">
       {card==='unread' ? <DataState state="unavailable" what={NEWSLETTER_COPY.unread} onRetry={reload}/> : <StateChip kind="not_recorded" label="Not connected"/>}
-      <h2 id="newsletter-connect-title" className="text-[17px] font-extrabold">{NEWSLETTER_COPY.connectTitle}</h2>
+      <h2 id="newsletter-connect-title" className="text-[17px] font-extrabold">{card==='unread' ? 'Your newsletter' : NEWSLETTER_COPY.connectTitle}</h2>
       <p className={MUTED}>{NEWSLETTER_COPY.body}</p>
       {card==='connect' && <Link className={CONNECT_BUTTON} to={CONNECT_HREF}>{NEWSLETTER_COPY.connect}</Link>}
       {card==='reader' && <p>{NEWSLETTER_COPY.reader}</p>}

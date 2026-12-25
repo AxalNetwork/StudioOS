@@ -62,7 +62,7 @@ test('an unread connection is not called missing, and a reader is told who can c
   let retried=0;const m=await mountContracts(h(NewsletterTab,{projectId:7,part:unlinked(value),sources,reload(){retried++;}}));
   try{
    assert.match(m.text(),/Unavailable/);assert.match(m.text(),/Your Beehiiv connection could not be read/);
-   assert.doesNotMatch(m.text(),/Not connected/);assert.ok(!m.nodes().some(n=>m.props(n)?.href==='/account/connectors/beehiiv'));
+   assert.doesNotMatch(m.text(),/Not connected|Connect Beehiiv/);assert.ok(!m.nodes().some(n=>m.props(n)?.href==='/account/connectors/beehiiv'));
    await act(async()=>m.props(button(m,'Retry')).onClick());assert.equal(retried,1);
   }finally{await m.unmount();}
  }
