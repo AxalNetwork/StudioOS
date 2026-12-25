@@ -159,6 +159,8 @@ export interface SendReference {
   subject: { kind: SubjectKind; id: number | string };
   /** Which issuance of the subject's link this is. Stable across retries of that issuance. */
   attempt: number | string;
+  /** D11035: do not send when the ledger cannot be written. For a caller that tries again on a schedule, where an unrecorded send would be a second email. */
+  needsLedger?: true;
 }
 
 export interface DeliveryResult {
@@ -266,6 +268,7 @@ export async function deliverWithReference(
       ).bind(key, ref.flow, ref.subject.kind, String(ref.subject.id), String(ref.attempt)).first();
       claimed = !!won;
     } catch (e: any) {
+      if (ref.needsLedger) return { ref: key, state: 'refused', reason: 'ledger_unavailable', reconciled: false };
       console.error('[email/contract] ledger unavailable, sending unreconciled', e?.name || 'Error');
       ledger = false;
     }
