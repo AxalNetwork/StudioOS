@@ -21,7 +21,9 @@ export const SECTIONS_MAX = 30, QUESTIONS_MAX = 30, PACKS_LISTED = 100;
 type Status = 400 | 404 | 409;
 export class BoardPackRefusal extends Error {
   status: Status; code: string;
-  constructor(status: Status, code: string, message: string) { super(message); this.status = status; this.code = code; }
+  /** What the member reads. Always a sentence written here, never an exception's text. */
+  sentence: string;
+  constructor(status: Status, code: string, sentence: string) { super(sentence); this.status = status; this.code = code; this.sentence = sentence; }
 }
 const no = (status: Status, code: string, message: string): never => { throw new BoardPackRefusal(status, code, message); };
 

@@ -154,6 +154,7 @@ day('a pack that does not hold together is refused and nothing is written', asyn
   ] as const) {
     const r = await put(env, { ...BODY, ...change });
     assert.deepEqual([r.status, r.body.error], [400, code]);
+    assert.match(r.body.message, /^[A-Z].*\.$/);
   }
   assert.deepEqual([n(db, 'packs'), n(db, 'sections'), n(db, 'logs')], [0, 0, 0]);
   assert.equal((await put(env, { ...BODY, sections: [section('custom', 'One'), section('custom', 'Two')] })).status, 200, 'custom sections repeat');

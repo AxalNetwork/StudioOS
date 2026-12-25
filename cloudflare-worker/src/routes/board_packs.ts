@@ -41,7 +41,7 @@ async function answer(c: Ctx, run: (v: { scope: Scope; editor: boolean }) => Pro
   const v = await venture(c);
   if (!v) return refuse(c, 404, { code: 'project_not_found', message: 'Not found.' });
   try { return await run(v); } catch (e) {
-    if (e instanceof BoardPackRefusal) return refuse(c, e.status, { code: e.code, message: e.message });
+    if (e instanceof BoardPackRefusal) return refuse(c, e.status, { code: e.code, message: e.sentence });
     return refuse(c, 503, { code: 'board_pack_unreadable', message: 'The board pack could not be reached. Try again in a moment.', raw: e });
   }
 }
