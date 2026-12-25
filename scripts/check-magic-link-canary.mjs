@@ -29,7 +29,8 @@ const unobserved = (detail) => ({ code: 2, title: 'Incomplete observation', deta
 const failed = (detail) => ({ code: 1, title: 'Application check failed', detail });
 
 // #8755: the Worker records how long each awaited step of the start took. Only these names, as whole milliseconds,
-// are reported; anything else in the receipt's `phases` is ignored.
+// are reported; anything else in the receipt's `phases` is ignored. D8755: `schema` overlaps `rate_ip`, and
+// `name_read` overlaps `token_insert`, so each of those two figures is what was still left to wait for.
 export const START_STEPS = ['schema', 'rate_ip', 'rate_email', 'token_insert', 'name_read', 'send', 'retire'];
 export function startSteps(phases) {
   if (!phases || typeof phases !== 'object') return '';

@@ -10,7 +10,7 @@ import { readFileSync } from 'node:fs';
 function client(name, exported) {
   const calls = [];
   const source = readFileSync(new URL(`../src/lib/api/${name}.js`, import.meta.url), 'utf8')
-    .replace(/import \{ request \} from '\.\.\/api\.js';/, '')
+    .replace(/import \{ (?:api, )?request \} from '\.\.\/api\.js';/, '')
     .replace(`export const ${exported}`, `const ${exported}`);
   const api = Function('request', `${source}; return ${exported};`)((...args) => { calls.push(args); });
   return { api, calls };

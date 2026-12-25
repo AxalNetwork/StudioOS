@@ -158,7 +158,7 @@ import { followUpsDue, openObjections } from '../services/raiseNextActions';
 import { CYCLE, QUESTION, MODULES, CARD_FOR, RECORDS_FOR, INVESTOR_TYPE_LABEL, FIGURE_LABEL, figures, nonCapitalFigures, nextSteps, connectors, capTablePlan, ownerRoomFileCount, cards, callsHistory, narrativeHome, recordQuery, type Ctx, type RoomFileCount, type FigureKey, type ModuleSlug } from '../services/raiseCycle';
 import {
   WriterError, scoreReadinessItem, rescoreReadiness, saveNarrativeVersion, updateNarrativeVersion, createDeckLink, updateDeckLink,
-  addCapHolder, updateCapHolder, addProspect, updateProspect, setFileChecklistItem, setProspectNextStep,
+  addCapHolder, updateCapHolder, addProspect, updateProspect, CommitmentChanged, setFileChecklistItem, setProspectNextStep,
   importProspects, runCheck,
 } from '../services/raiseWriters';
 import { hasRecords } from '../services/records';
@@ -349,6 +349,7 @@ const CHANGED_SINCE_OPEN = 'This was changed somewhere else after you opened it.
 function writeFailed(c: any, e: unknown) {
   // D5069: a write made from a read that is no longer the record's.
   if (e instanceof ChangedSinceOpen) return c.json({ error: 'changed_since_open', message: CHANGED_SINCE_OPEN, current_revision: e.currentRevision }, 409);
+  if (e instanceof CommitmentChanged) return c.json({ error: 'changed_since_open', message: CHANGED_SINCE_OPEN, current_revision: e.current }, 409);
   if (e instanceof WriterError) return c.json({ detail: e.sentence }, e.status as any);
   // The plan gate's refusal (`ensureTier`), with its upgrade body.
   if (e instanceof Response) return e;
@@ -1739,7 +1740,10 @@ cycleRaise.delete('/google/facts/:id', async (c) => {
   if (id == null) return c.json({ detail: 'File not found' }, 404);
   const own = await googleOwner(c, s);
   if (own instanceof Response) return own;
-  if (!(await deleteRaiseGoogleCopy(c.env, { integrationId: own.integration.id, projectId: s.projectId, id, user: s.user }))) return c.json({ detail: 'File not found' }, 404);
+  const out = await deleteRaiseGoogleCopy(c.env, { integrationId: own.integration.id, projectId: s.projectId, id, user: s.user });
+  if (out === 'not_found') return c.json({ detail: 'File not found' }, 404);
+  if (out === 'held') return c.json({ code: 'file_on_hold', detail: 'This file is on hold, so it can’t be deleted.' }, 409);
+  if (out === 'incomplete') return c.json({ code: 'delete_incomplete', detail: 'The file is out of the room, but its deletion is not finished. It is in Trash and will be tried again.' }, 503);
   return c.json({ ok: true });
 });
 

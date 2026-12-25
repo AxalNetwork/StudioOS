@@ -51,6 +51,7 @@ function fixture() {
   db.exec('ALTER TABLE projects ADD COLUMN icp_definition_meta TEXT');
   db.exec(sqlOf('255_hypothesis_verdict_history.sql'));
   db.exec(sqlOf('311_revenue_entries.sql').replace(/REFERENCES documents\(id\)/, ''));
+  db.exec(sqlOf('202612230755_7836_competitor_candidate_identity_leads.sql')); // D7836: a candidate's stored identity, and leads
   db.exec(sqlOf('440_validate_cycle_stores.sql'));
   db.exec(sqlOf('202611220319_6007_segment_primary_profile.sql')); // D6007: the primary ICP columns the segment readers select.
   applyAcceptRetryKeys(db); // D5352
