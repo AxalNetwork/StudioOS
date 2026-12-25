@@ -23,12 +23,37 @@ node scripts/build-generated.mjs                 # once, as before any Worker te
 node scripts/qualification/role-matrix.mjs       # the matrix, as Markdown, on stdout
 node scripts/qualification/role-matrix.mjs --json matrix.json --md matrix.md
 node scripts/qualification/role-matrix.mjs --phone phone.json   # merge 390 px browser results
+node scripts/qualification/role-matrix.mjs --strict --phone phone.json   # the acceptance gate
 ```
 
 It takes about 20 seconds. The exit code is 0 when no row failed, 1 when a row
 failed, and 2 when the run was refused or could not start. A row that is only
 **incomplete** does not fail the run, for example when a step has no product
 route or the 390 px check was not run.
+
+A row with a failed step is **failed**, whatever its other steps hold. A
+failure is never recorded as incomplete.
+
+## Strict mode (D10244)
+
+`--strict` prints the same matrix, then a verdict. It exits 1 unless all of
+these hold, and prints every one that does not:
+
+- the six rows (`admin`, `founder`, `investor`, `advisor`, `partner` and
+  `pending`) are there once each, each run as the role itself;
+- all 30 API steps pass;
+- the pending row records a 403 refusal from while its membership was under
+  review;
+- the app and Worker source are committed, so the result names a real commit;
+- no request left the process;
+- `--phone` holds all six rows and no others, each passing, and names this
+  run's `commit`, `app`, `worker` and `fixture`, and its `browser`. The browser
+  run writes those fields.
+
+The phone file names the source it ran against, not the age of `docs/`. Run
+`npm run build` on the same commit first. Strict mode is not wired into CI:
+that is the owner's step under #8688. A strict pass is **local** evidence. It
+does not show that a hosted or production deployment behaves the same.
 
 ## What one row records
 
