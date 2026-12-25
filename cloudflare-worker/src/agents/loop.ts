@@ -60,7 +60,7 @@ import { moduleOf } from '../services/agents/catalogue';
 import { logCycleWrite, type CycleWrite } from '../services/cycleActivity';
 import { readAll, READERS, type ReadContext } from '../services/agents/reads';
 import { depsOf, isReady, taskEvent, type TaskRow } from '../services/agents/tasks';
-import { canRead, companyAgentProject, effectiveBook, logEvent, scopeOfAgent, type AgentRow, type Scope } from '../services/agents/teams';
+import { companyAgentProject, effectiveBook, logEvent, maySponsor, scopeOfAgent, type AgentRow, type Scope } from '../services/agents/teams';
 import type { Rules } from '../services/agents/catalogue';
 import { handoffBlockFor, handsOffTo, parseHandoff, proposeHandoff } from '../services/agents/handoffs';
 import { sessionBlock, sessionSkill } from '../services/agents/sessions';
@@ -188,8 +188,8 @@ async function preflight(d: LoopDeps, l: Loaded): Promise<Cleared | Refused> {
       : { ok: false, status: 'refused', refusal: 'scope_gone', summary: 'The team is gone.' };
   }
   const sponsor = await sponsorOf(d.env, l.agent);
-  if (!sponsor || !(await canRead(d.env, s, sponsor))) {
-    return { ok: false, status: 'refused', refusal: 'sponsor_lost_access', summary: 'The sponsor can no longer see this team.', pause: 'sponsor_left' };
+  if (!sponsor || !(await maySponsor(d.env, s, sponsor))) {
+    return { ok: false, status: 'refused', refusal: 'sponsor_lost_access', summary: 'The sponsor can no longer manage this team.', pause: 'sponsor_left' };
   }
   if (s.kind === 'project') {
     // #3850 (E6): checked again here, so a run admitted before a move ends at this step too.

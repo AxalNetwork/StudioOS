@@ -103,9 +103,9 @@ export const SHORTCUTS = [
   {
     name: 'record', label: 'Record a session', handler: 'record', scope: 'project',
     href: '/validate/record', roles: ['admin', 'founder'], labRoles: true, coverage: 'navigable',
-    preview: 'Opens the Record a session lightbox; nothing records until Start.',
-    writer: 'The recording routes the lightbox calls at Start (#9280 extends them).',
-    errors: 'The lightbox says what failed and offers Try again; nothing was recorded.',
+    preview: 'Opens the Record step here; nothing records until Start.',
+    writer: 'The recording routes the step calls at Start (D9279, D9280).',
+    errors: 'The step says what failed; nothing was recorded.',
   },
   {
     name: 'task', label: 'Suggest a task', handler: 'task', scope: 'none',

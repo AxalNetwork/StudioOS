@@ -7,7 +7,7 @@
 //   <evidence>/migration-plan.log         the pending migrations before migrating
 //   --log <file>                          the publish step's log (deploy.log), if any
 //   wrangler deployments list --json      the deployments now
-//   SELECT name FROM schema_migrations    the ledger now (wrangler d1 execute, read only)
+//   SELECT filename FROM schema_migrations    the ledger now (wrangler d1 execute, read only)
 //   GET <host>/api/public/version         each host's sha and version_id
 //
 // and writes reconcile.json into the evidence directory, `verdict`, `published`
@@ -16,7 +16,7 @@
 // Rules in lib/publishReconcile.mjs.
 //
 // Usage: node scripts/reconcile-publish.mjs <evidence-dir> [--log deploy.log]
-//          [--sha <commit>] [--host https://axal.vc] [--host https://app.axal.vc]
+//          [--sha <commit>, required outside Actions] [--host https://axal.vc] [--host https://app.axal.vc]
 
 import { spawnSync } from 'node:child_process';
 import { appendFileSync, readFileSync, writeFileSync } from 'node:fs';
@@ -54,11 +54,12 @@ export function readDeployments(runner = run) {
 
 export function readLedger(runner = run) {
   const out = json(runner('npx', [...WRANGLER, 'd1', 'execute', 'studioos-db', '--config', '../wrangler.toml', '--remote', '--json',
-    '--command', 'SELECT name FROM schema_migrations']));
+    '--command', 'SELECT filename FROM schema_migrations']));
   const first = Array.isArray(out) ? out[0] : out;
   const rows = first?.results;
   if (!Array.isArray(rows) || first?.success === false) return null;
-  return rows.map((r) => r?.name).filter((n) => typeof n === 'string');
+  // A row without a filename is a ledger of another shape: unread, never "nothing applied".
+  return rows.every((r) => typeof r?.filename === 'string') ? rows.map((r) => r.filename) : null;
 }
 
 export async function readHosts(hosts, fetcher = fetch) {

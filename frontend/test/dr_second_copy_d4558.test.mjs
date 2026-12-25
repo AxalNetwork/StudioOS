@@ -184,7 +184,10 @@ test('D10260 upload: an earlier manifest that names other bytes than the stored 
 
 test('D10261 upload: an interrupted monthly upload never blocks a later day; daily and monthly outcomes are reported apart', () => {
   const w = world();
-  const month = w.m.exported_at.slice(0, 7);
+  // Last month, so that its first days are past on every date: the drill refuses a backup from the future (#7124).
+  const last = new Date(w.m.exported_at);
+  last.setUTCDate(0);
+  const month = last.toISOString().slice(0, 7);
   const dayOne = { ...w.m, exported_at: `${month}-01T02:00:00Z` };
   writeFileSync(join(w.dir, 'manifest.json'), JSON.stringify(dayOne));
   // The fourth put is the monthly manifest: the month's pair is left half written, under object lock.

@@ -28,7 +28,7 @@ test('empty and failed reads are different, with no fabricated channel connectio
     await m.flush();
     assert.match(m.text(), new RegExp(INBOX_EMPTY.replace('.', '\\.')));
     assert.ok(m.text().includes(INBOX_EMPTY_NOTE));
-    assert.match(m.text(), /LinkedIn · Not connected.*WhatsApp · Not connected/);
+    assert.match(m.text(), /Other channels\s*LinkedIn\s*Not connected\s*WhatsApp\s*Not connected/);
     assert.deepEqual(counts, [0]);
   } finally { await m.unmount(); }
   const failed = await mountContracts(h(InboxTab, { projectId: 7, api: { list: async () => { throw new Error('Synthetic private provider response'); } } }));
@@ -57,7 +57,7 @@ test('Accept puts the actual reply in the composer and sends only after the fina
 test('Discard never fills or sends; non-reply proposals cannot become replies', async () => {
   const api = { confirmSend: async () => { throw new Error('must not send'); } };
   const m = await mountContracts(h(ReplyComposer, { projectId: 7, detail: DETAIL, proposal: PROPOSAL, api }));
-  try { await m.click('Discard'); assert.equal(m.props(m.nodes().find((n) => n.tagName === 'TEXTAREA')).value, ''); assert.doesNotMatch(m.text(), /Suggested reply/); } finally { await m.unmount(); }
+  try { await m.click('Discard'); assert.equal(m.props(m.nodes().find((n) => n.tagName === 'TEXTAREA')).value, ''); assert.doesNotMatch(m.text(), /suggested reply/i); } finally { await m.unmount(); }
   assert.equal(acceptedReply({ payload: { kind: 'ad_creative', text: 'wrong kind' } }), null);
   assert.equal(acceptedReply({ payload: { kind: 'reply', text: 'original' }, decided_payload: { kind: 'reply', text: 'edited' } }), 'edited');
 });

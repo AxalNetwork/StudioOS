@@ -14,7 +14,7 @@ import { withGuard } from './_guard_stub.mjs';
 import { __resetForTest } from '../src/services/aiRouter.ts';
 import { TASK_TEXT_JOBS, RAIL_OPTION_JOBS } from '../src/services/ai/textJobs.ts';
 import { proposeRail, decideRail } from '../src/services/railProposals.ts';
-import { DISTRIBUTION_PAGE, DISTRIBUTION_OPTION } from '../src/services/distributionDrafts.ts';
+import { DISTRIBUTION_PAGE, DISTRIBUTION_OPTION, validDistributionPayload } from '../src/services/distributionDrafts.ts';
 
 test.after(removeMigratedDatabases);
 const SECRET = 'synthetic-4488'.repeat(8);
@@ -235,6 +235,13 @@ test('D4494: mounted quote/run reads the caller-scoped selected thread and never
   assert.match(f.prompts.join(' '),/Selected synthetic Thursday question/);
   assert.doesNotMatch(f.prompts.join(' '),/FOREIGN THREAD MUST NOT APPEAR|reply@example.test/);
   assert.equal(result.body.proposals[0].payload.kind,'reply');
+  // D10824: the stored proposal names its prospect, so the open thread can offer it after a reload.
+  assert.equal(result.body.proposals[0].payload.contact_uid,'reply-contact');
+  const listed = (await f.call('GET','/proposals?project=1')).body.proposals;
+  assert.deepEqual(listed.map((p: any)=>p.payload.contact_uid),['reply-contact']);
+  for (const payload of [{kind:'post',contact_uid:'reply-contact',target:'form'},{kind:'reply',contact_uid:'bad uid!',target:'form'},{kind:'reply',contact_uid:'reply-contact',target:'campaign',campaign_uid:'campaign-one'}])
+    assert.equal(validDistributionPayload({version:1,project:1,campaign_uid:null,sources:[],text:'Synthetic',...payload}),false,JSON.stringify(payload));
+  assert.equal(validDistributionPayload({version:1,project:1,campaign_uid:null,sources:[],text:'Synthetic',kind:'reply',target:'form'}),true,'a reply stored before D10824 is still readable');
   assert.equal(f.count('mail_sent'),0);
   assert.equal((await f.call('POST','/quote',{...input,contact_uid:'other-contact'})).status,404);
 });
