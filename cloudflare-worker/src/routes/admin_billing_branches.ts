@@ -41,6 +41,7 @@ export const MESSAGES: Readonly<Record<string, string>> = Object.freeze({
   binding_not_found: 'No customer binding has that id.',
   binding_not_open: 'That binding is no longer in the state you saw. Nothing was changed; reload it.',
   overlaps_owner: 'Another branch is already the verified owner in that period. Nothing was changed; use a transfer instead.',
+  payments_kept_at_hq: 'HQ already recorded payments from this customer since that date, and they were not sent to the branch. Nothing was changed; reject this proposal and propose a start after the last of them.',
   same_branch: 'That branch already owns the customer. Nothing was changed.',
 });
 const send = (c: Context<{ Bindings: Env }>, out: Pick<BindingRefusal, 'status'> & { code: string }) => refuse(c, out.status, { code: out.code, message: MESSAGES[out.code] });

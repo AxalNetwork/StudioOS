@@ -13,6 +13,8 @@
  *   F6  a branch that is unbound, unprovisioned or failing keeps its events queued, and holds nobody else's
  *   F7  the branch refuses a changed body, another branch's message, another branch's key, an old one and a malformed one
  *   F8  a missing amount stays missing, and a branch that joined mid-quarter reports `incomplete`, never a whole figure
+ *   F10 a refund or dispute whose sale HQ kept stays at HQ
+ *   F11 a quarter is whole only when HQ confirms every invoice was delivered
  *   R1  the registry: one owner at a time, proposals route nothing, overlaps and stale decisions are refused, history is kept
  *   R2  the routes: Super Admin with a fresh step-up only; the view names the switch and the faults; HQ only
  *
@@ -29,9 +31,10 @@ import billing from '../src/routes/billing.ts';
 import { mount } from '../src/routes/admin_billing_branches.ts';
 import { AUTH_ERROR_STATUSES } from '../src/util/authErrors.ts';
 import { decideBinding, endBinding, proposeBinding, transferBinding } from '../src/services/billingBranches.ts';
-import { branchForwardSecret, deliverStripeForwards, recordForwardedStripeEvent, signForBranch } from '../src/services/billingForward.ts';
+import { branchForwardSecret, deliverStripeForwards, forwardedSales, recordForwardedStripeEvent, signForBranch } from '../src/services/billingForward.ts';
 import { deriveBranchSecret } from '../../scripts/billing-forward-secret.mjs';
 import { branchRevenueSummary } from '../src/rpc/branchOps.ts';
+import { sha256Hex } from '../src/rpc/secret.ts';
 
 const JWT_SECRET = 'unit-test-jwt-secret-0123456789-abcdef';
 const KEY = 'synthetic-forward-key-not-a-secret';
@@ -70,7 +73,9 @@ async function world(over: Record<string, unknown> = {}) {
       ('lic-fr', 'fr', 'fr.example.test', 'w-fr', 'd-fr', 'live'), ('lic-ae', 'ae', 'ae.example.test', 'w-ae', 'd-ae', 'live');`);
   // Account 5 is somebody else in each database, so an HQ account id must never travel.
   fr.exec("INSERT INTO users (id, role, name, email, is_active, stripe_customer_id) VALUES (5, 'founder', 'Not The Payer', 'five@example.test', 1, NULL), (6, 'founder', 'Fleur Payer', 'fleur@example.test', 1, 'cus_fleur')");
-  const branchEnv = async (db: DatabaseSync, code: string) => ({ DB: d1Over(db), BRANCH_CODE: code, BILLING_FORWARD_SECRET: await branchForwardSecret(KEY, code) }) as any;
+  for (const code of ['fr', 'ae']) hq.prepare('UPDATE licence_deployments SET rpc_secret_hash = ? WHERE code = ?').run(await sha256Hex(`rpc-${code}`), code);
+  const hqBinding = { forwardedSales: (...a: [string, string, string, string]) => forwardedSales(env, ...a) };
+  const branchEnv = async (db: DatabaseSync, code: string) => ({ DB: d1Over(db), BRANCH_CODE: code, BILLING_FORWARD_SECRET: await branchForwardSecret(KEY, code), RPC_SECRET: `rpc-${code}`, HQ: hqBinding }) as any;
   const frEnv = await branchEnv(fr, 'fr'), aeEnv = await branchEnv(ae, 'ae');
   const stub = (e: any) => ({ recordForwardedStripeEvent: (m: any) => recordForwardedStripeEvent(e, m, clock.now) });
   const clock = { now: T0 };
@@ -338,12 +343,96 @@ test('R1 · one owner at a time: overlaps, stale decisions and bad input are ref
     await webhook(w, 'invoice.paid', invoice('after', 'cus_fleur'), T0 + HOUR);
     assert.equal(queue(w).length, 0);
     assert.equal(((await decideBinding(w.env, back.uid, 'verify', SUPER, T0 + HOUR)) as any).code, 'overlaps_owner', 'an ended owner still holds its period');
-    const again = await proposeBinding(w.env, { customer_ref: 'cus_fleur', branch_code: 'ae', source: 'operator', effective_from: '2026-12-01T11:00:00Z', reason: 'Joined.', actor_user_id: SUPER }, T0 + HOUR) as any;
-    assert.equal(((await decideBinding(w.env, again.uid, 'verify', SUPER, T0 + HOUR)) as any).state, 'live', 'from the moment it ended it is free');
+    const again = await proposeBinding(w.env, { customer_ref: 'cus_fleur', branch_code: 'ae', source: 'operator', effective_from: '2026-12-01T11:00:01Z', reason: 'Joined.', actor_user_id: SUPER }, T0 + HOUR + 1000) as any;
+    assert.equal(((await decideBinding(w.env, again.uid, 'verify', SUPER, T0 + HOUR + 1000)) as any).state, 'live', 'after the last payment HQ kept it is free');
     for (const sql of ["UPDATE stripe_customer_branches SET branch_code = 'ae' WHERE state = 'ended'", "UPDATE stripe_customer_branches SET effective_from = '2020-01-01T00:00:00Z' WHERE state = 'live'",
       "UPDATE stripe_customer_branches SET state = 'live', effective_to = NULL WHERE state = 'ended'", 'DELETE FROM stripe_customer_branches']) assert.throws(() => w.hq.exec(sql), /kept|keeps its owner/, sql);
     assert.deepEqual((w.hq.prepare("SELECT action FROM admin_audit_log ORDER BY id").all() as any[]).map((r) => r.action), ['billing_branch_verified', 'billing_branch_rejected', 'billing_branch_transferred', 'billing_branch_ended', 'billing_branch_verified']);
     assert.equal(((await proposeBinding(w.frEnv, { customer_ref: 'cus_x', branch_code: 'fr', source: 'operator', effective_from: '2026-11-01T00:00:00Z', reason: 'x', actor_user_id: 1 }, T0)) as any).code, 'not_hq');
+  } finally { w.close(); }
+});
+
+test('R3 · a start date that covers a payment HQ kept is refused, so no sale goes missing from a figure called complete', async () => {
+  const w = await world();
+  try {
+    await webhook(w, 'invoice.paid', invoice('kept', 'cus_fleur'), T0 - HOUR);
+    const propose = (from: string) => proposeBinding(w.env, { customer_ref: 'cus_fleur', branch_code: 'fr', source: 'backfill', effective_from: from, reason: 'Synthetic.', actor_user_id: SUPER }, T0) as Promise<any>;
+    const early = await propose('2026-11-01T00:00:00Z');
+    assert.equal(((await decideBinding(w.env, early.uid, 'verify', SUPER, T0)) as any).code, 'payments_kept_at_hq');
+    assert.equal(((await decideBinding(w.env, early.uid, 'reject', SUPER, T0)) as any).state, 'rejected');
+    // From after it the link stands, and the kept payment's refund stays beside its sale at HQ.
+    const later = await propose('2026-12-01T09:00:01Z');
+    assert.equal(((await decideBinding(w.env, later.uid, 'verify', SUPER, T0)) as any).state, 'live');
+    await webhook(w, 'charge.refunded', charge('kept', 'cus_fleur', T0 - HOUR, { amount_refunded: 900 }), T0, { previous_attributes: { amount_refunded: 0 } });
+    assert.equal(queue(w).length, 0);
+  } finally { w.close(); }
+});
+
+test('F9 · a dispute on HQ\'s own guest payment, which names no customer, is not left waiting for a person', async () => {
+  const w = await world();
+  try {
+    await webhook(w, 'charge.succeeded', charge('guest', null, T0), T0);
+    await webhook(w, 'charge.dispute.created', { id: 'dp_3', object: 'dispute', charge: 'ch_guest', amount: 4900, currency: 'eur', status: 'needs_response' }, T0 + HOUR);
+    assert.equal(queue(w).length, 0);
+  } finally { w.close(); }
+});
+
+test('F10 · switched on after a sale, its refund and dispute stay at HQ beside it', async () => {
+  const w = await world({ BILLING_EVENT_FORWARDING: undefined });
+  try {
+    await own(w, 'cus_fleur', 'fr');
+    await webhook(w, 'charge.succeeded', charge('kept', 'cus_fleur', T0), T0);
+    // Only the invoice id links this sale to its refund.
+    await webhook(w, 'invoice.paid', invoice('only', 'cus_fleur', { charge: null, payment_intent: null }), T0);
+    w.env.BILLING_EVENT_FORWARDING = 'on';
+    for (const n of ['kept', 'only']) await webhook(w, 'charge.refunded', charge(n, 'cus_fleur', T0, { amount_refunded: 4900 }), T0 + HOUR, { previous_attributes: { amount_refunded: 0 } });
+    await webhook(w, 'charge.dispute.created', { id: 'dp_4', object: 'dispute', charge: 'ch_kept', amount: 4900, currency: 'eur', status: 'needs_response' }, T0 + HOUR);
+    assert.deepEqual(queue(w).map((q) => [q.event_type, q.state]), []);
+    // A sale after the switch still goes, and its refund with it.
+    await webhook(w, 'charge.succeeded', charge('sent', 'cus_fleur', T0 + HOUR), T0 + HOUR);
+    await webhook(w, 'charge.refunded', charge('sent', 'cus_fleur', T0 + HOUR, { amount_refunded: 100 }), T0 + 2 * HOUR, { previous_attributes: { amount_refunded: 0 } });
+    assert.deepEqual(queue(w).map((q) => [q.event_type, q.branch_code]), [['charge.succeeded', 'fr'], ['charge.refunded', 'fr']]);
+  } finally { w.close(); }
+});
+
+test('F11 · a branch calls a quarter whole only when HQ confirms it delivered every invoice', async () => {
+  const w = await world();
+  try {
+    const subs = async (e: any = w.frEnv) => (await branchRevenueSummary(e, '2026-Q4')).streams.find((s: any) => s.stream === 'subscriptions') as any;
+    // The forwarded rows are aged as F8 does, and made live as production's are.
+    const sale = async (n: string, cus = 'cus_fleur') => { await webhook(w, 'invoice.paid', { ...invoice(n, cus) }, T0); w.hq.exec("UPDATE stripe_event_forwards SET body = replace(body, '\"livemode\":false', '\"livemode\":true')"); };
+    // The ledger's writer puts its own triggers back, so they are dropped each time rows are aged.
+    const open = 'DROP TRIGGER IF EXISTS trg_financial_events_immutable; DROP TRIGGER IF EXISTS trg_financial_events_kept; ';
+    const settle = () => { w.hq.exec(`${open}UPDATE financial_events SET livemode = 1`); w.fr.exec(`${open}UPDATE financial_events SET recorded_at = '2026-09-30T23:59:59Z'`); };
+    await own(w, 'cus_fleur', 'fr');
+    await own(w, 'cus_amir', 'ae');
+    await sale('a'); await sweep(w); await sale('hq', 'cus_hq'); await sale('ae', 'cus_amir'); settle();
+    assert.deepEqual([(await subs()).state, (await subs()).gross_cents], ['complete', 4900], 'another branch\'s queued sale and HQ\'s own are not this branch\'s gap');
+    await sale('b'); settle();
+    const queued = await subs();
+    assert.deepEqual([queued.state, queued.gross_cents, queued.reason], ['incomplete', 4900, 'HQ has not delivered 1 subscription invoice of this period to this branch (D9747).']);
+    await sweep(w, T0 + HOUR); settle();
+    assert.equal((await subs()).state, 'complete');
+    // Switched off for one sale and on again: that sale never arrives, and the quarter says so.
+    w.env.BILLING_EVENT_FORWARDING = undefined;
+    await sale('c'); await sale('ae2', 'cus_amir'); settle();
+    w.env.BILLING_EVENT_FORWARDING = 'on';
+    await sale('d'); await sweep(w, T0 + 2 * HOUR); settle();
+    assert.deepEqual([(await subs()).state, (await subs()).gross_cents], ['incomplete', 14700]);
+    assert.match((await subs()).reason, /not delivered 1 subscription invoice /, 'another branch\'s missed sale is not counted here');
+    w.hq.exec("DELETE FROM financial_events WHERE object_ref = 'in_c'");
+    assert.equal((await subs()).state, 'complete');
+    // No answer is not a yes.
+    const silent = { forwardedSales: async () => { throw new Error('down'); } };
+    for (const over of [{ HQ: undefined }, { HQ: silent }, { HQ: { forwardedSales: async () => ({ covered: true }) } }, { RPC_SECRET: '' }, { RPC_SECRET: 'rpc-ae' }]) {
+      const s = await subs({ ...w.frEnv, ...over });
+      assert.deepEqual([s.state, s.gross_cents], ['incomplete', 14700], JSON.stringify(over));
+      assert.match(s.reason, /HQ did not confirm/);
+    }
+    await assert.rejects(forwardedSales(w.env, 'fr', 'rpc-ae', '2026-10-01', '2027-01-01'), /wrong secret/);
+    await assert.rejects(forwardedSales(w.env, 'fr', 'rpc-fr', '2026-10-02', '2027-01-01'), /takes a quarter/);
+    w.hq.exec("DROP TRIGGER trg_financial_event_coverage_immutable; UPDATE financial_event_coverage SET coverage_starts_at = '2026-11-10T00:00:00Z'");
+    assert.equal((await subs()).state, 'incomplete', 'HQ\'s own ledger began inside the quarter');
   } finally { w.close(); }
 });
 

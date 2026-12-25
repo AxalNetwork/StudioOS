@@ -231,6 +231,8 @@ export const RPC_SURFACE: { hqCallsBranch: RpcSide; branchCallsHq: RpcSide } = {
       // D5949 — a branch's promo issued and spend, on the 05:10 run (promoIssuedReport.ts).
       m('reportPromoIssued', true, true),
       m('reportProgramUsage', true, true),
+      // D9747 — a branch asks whether HQ delivered every sale of a quarter (billingForward.ts). A count.
+      m('forwardedSales', true, true),
     ],
   },
 };

@@ -52,6 +52,7 @@ import { notifyRequestAnswer } from '../services/escalationAnswerNotice';
 import { countsOnly, insightsParams, type InsightsLoader } from '../services/insightsScope';
 import { programsParams, type ProgramsLoader } from '../services/programCatalogue';
 import { subscriptionRevenue } from '../services/subscriptionRevenue';
+import { forwardingGap } from '../services/billingForward';
 import {
   aiPeriodGaps, aiReportLine, licenceAiPeriod, runLicenceUid, type LicenceAiPeriod,
 } from '../services/aiLicenceAttribution';
@@ -791,10 +792,14 @@ async function subscriptionStream(
 ): Promise<StreamReport> {
   const out = await ledgerSubscriptionStream(env, period, bounds, readAt);
   // D9747: a branch with no webhook of its own holds only what HQ forwarded, and its ledger's coverage row dates the
-  // migration, not the first forward. A period that began before the first forwarded event may be missing sales.
+  // migration, not the first forward. A period that began before the first forwarded event may be missing sales, and
+  // so may any other until HQ confirms it delivered them all.
   if (out.state !== 'complete' || String(env.STRIPE_WEBHOOK_SECRET ?? '').trim()) return out;
   const first = await env.DB.prepare("SELECT MIN(recorded_at) AS at FROM financial_events WHERE source = 'stripe'").first<{ at: string | null }>();
-  if (!first?.at || Date.parse(first.at) <= Date.parse(bounds[0])) return out;
+  if (!first?.at || Date.parse(first.at) <= Date.parse(bounds[0])) {
+    const gap = await forwardingGap(env, bounds[0].slice(0, 10), bounds[1].slice(0, 10));
+    return gap ? { ...out, state: 'incomplete', reason: gap } : out;
+  }
   return { ...out, state: 'incomplete', reason: `HQ forwarded the first Stripe event to this branch on ${first.at}, so sales earlier in ${period} may be missing (D9747).` };
 }
 

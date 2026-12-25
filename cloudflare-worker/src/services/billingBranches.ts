@@ -27,7 +27,7 @@ export type Binding = {
 export type BindingRefusal = {
   ok: false; status: 400 | 404 | 409;
   code: 'not_hq' | 'invalid_customer' | 'invalid_branch' | 'unknown_branch' | 'invalid_source' | 'invalid_date' | 'reason_required'
-    | 'already_proposed' | 'binding_not_found' | 'binding_not_open' | 'overlaps_owner' | 'same_branch';
+    | 'already_proposed' | 'binding_not_found' | 'binding_not_open' | 'overlaps_owner' | 'payments_kept_at_hq' | 'same_branch';
 };
 const refuse = (status: BindingRefusal['status'], code: BindingRefusal['code']): BindingRefusal => ({ ok: false, status, code });
 
@@ -73,7 +73,10 @@ export async function proposeBinding(env: Env, input: {
   return Number(res.meta?.changes ?? 0) === 1 ? { ok: true, uid } : refuse(409, 'already_proposed');
 }
 
-/** A Super Admin's decision on a proposal. Verifying needs a period no other verified owner covers. */
+/**
+ * A Super Admin's decision on a proposal. Verifying needs a period no other verified owner covers and in which HQ kept no
+ * payment of the customer's: nothing sends such a payment later, so the branch would report the period without it.
+ */
 export async function decideBinding(env: Env, uid: string, decision: 'verify' | 'reject', actorUserId: number, now = Date.now()):
   Promise<{ ok: true; uid: string; state: 'live' | 'rejected' } | BindingRefusal> {
   if (branchOf(env)) return refuse(400, 'not_hq');
@@ -83,19 +86,25 @@ export async function decideBinding(env: Env, uid: string, decision: 'verify' | 
   const state = decision === 'verify' ? 'live' as const : 'rejected' as const;
   await ensureAdminAuditLogTable(env);
   const [moved] = await env.DB.batch([
-    // The overlap check is in the write, so two verifications in flight cannot both land.
+    // The checks are in the write, so two verifications in flight, or a payment arriving now, cannot slip past them.
     env.DB.prepare(
       `UPDATE stripe_customer_branches SET state = ?, decided_by_user_id = ?, decided_at = ?
-        WHERE uid = ? AND state = 'proposed' AND (? = 'rejected' OR NOT EXISTS (
+        WHERE uid = ? AND state = 'proposed' AND (? = 'rejected' OR (NOT EXISTS (
           SELECT 1 FROM stripe_customer_branches o WHERE o.customer_ref = ? AND o.state IN ('live', 'ended')
-             AND (o.effective_to IS NULL OR o.effective_to > ?)))`,
-    ).bind(state, actorUserId, utcSecond(now), uid, state, row.customer_ref, row.effective_from),
+             AND (o.effective_to IS NULL OR o.effective_to > ?)) AND NOT EXISTS (
+          SELECT 1 FROM financial_events e WHERE e.source = 'stripe' AND e.kind IN ('invoice', 'charge', 'payment')
+             AND e.customer_ref = ? AND e.occurred_at >= ? AND NOT EXISTS (SELECT 1 FROM stripe_event_forwards f WHERE f.event_id = e.source_event_id))))`,
+    ).bind(state, actorUserId, utcSecond(now), uid, state, row.customer_ref, row.effective_from, row.customer_ref, row.effective_from),
     adminAuditStatement(env, actorUserId, decision === 'verify' ? 'billing_branch_verified' : 'billing_branch_rejected',
       { binding_uid: uid, branch_code: row.branch_code }, { onlyIfChanged: true }),
   ]);
   if (Number(moved.meta?.changes ?? 0) === 1) return { ok: true, uid, state };
   const after = await bindingByUid(env, uid);
-  return refuse(409, after?.state === 'proposed' ? 'overlaps_owner' : 'binding_not_open');
+  if (after?.state !== 'proposed') return refuse(409, 'binding_not_open');
+  const owned = await env.DB.prepare(
+    `SELECT 1 AS x FROM stripe_customer_branches WHERE customer_ref = ? AND state IN ('live', 'ended') AND (effective_to IS NULL OR effective_to > ?)`,
+  ).bind(row.customer_ref, row.effective_from).first();
+  return refuse(409, owned ? 'overlaps_owner' : 'payments_kept_at_hq');
 }
 
 /** Moves a customer to another branch from now on. The old row keeps its events; the new one is live at once. */
