@@ -100,6 +100,7 @@ export const SURFACES = [
   // D6862: Eadwyn's read of a decision's evidence, its system message and its task card.
   ['prompt', 'cloudflare-worker/src/services/verdictSummary.ts', 'the evidence read systemPrompt'],
   ['prompt', 'cloudflare-worker/src/services/agents/skillCompareProposals.ts', 'D8827: the Compare with Axal proposals systemPrompt'],
+  ['copy', 'frontend/src/pages/hq/aiAgents/SkillRestoreProposals.jsx', 'D4537 part 6: Eadwyn\'s restore proposals on an Axal skill — the version, the reason, unavailable state'],
   ['copy', 'frontend/src/pages/team/SkillProposals.jsx', 'D8827: Eadwyn\'s rail on Compare with Axal — summary, proposals, unavailable state'],
   ['copy', 'frontend/src/pages/advisor/expertise/ProfileDraftParts.jsx', 'Expertise › Profile: the ◇ Draft with Eadwyn control and its reason (D9816)'],
   ['copy', 'frontend/src/pages/cycles/VerdictEvidencePanel.jsx', 'the Read the evidence task card on Record a decision'],

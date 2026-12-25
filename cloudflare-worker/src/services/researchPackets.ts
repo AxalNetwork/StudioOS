@@ -126,11 +126,12 @@ export const versionDto = (v: VersionRow) => ({ version: Number(v.version), froz
   question: v.question ?? null, recipient_name: v.recipient_user_id == null ? null : v.recipient_name || `User ${v.recipient_user_id}`, rubric: parseList(v.rubric_json) });
 
 const SHOWN = ['kind', 'title', 'body', 'source_label', 'source_date', 'gap', 'owner_user_id', 'due_on'] as const;
-/** Two versions item by item, by key: what stayed, changed (and which fields), left or arrived. */
-export function compareItems<T extends PacketItem>(before: T[], after: T[]) {
+/** Two versions item by item, by key: what stayed, changed (and which fields), left or arrived. `shown` names the fields compared. */
+export function compareItems<T extends { key: string }>(before: T[], after: T[], shown: readonly string[] = SHOWN) {
   const was = new Map(before.map((i) => [i.key, i]));
   const is = new Map(after.map((i) => [i.key, i]));
-  const fields = (a: T, b: T) => SHOWN.filter((f) => (a[f] ?? null) !== (b[f] ?? null));
+  const at = (i: T, f: string) => (i as Record<string, unknown>)[f] ?? null;
+  const fields = (a: T, b: T) => shown.filter((f) => at(a, f) !== at(b, f));
   return {
     before: before.map((i) => { const n = is.get(i.key); return { ...i, change: !n ? 'removed' : fields(i, n).length ? 'changed' : 'unchanged' }; }),
     after: after.map((i) => { const o = was.get(i.key); const changed = o ? fields(o, i) : []; return { ...i, change: !o ? 'added' : changed.length ? 'changed' : 'unchanged', fields: changed }; }),
@@ -286,3 +287,24 @@ export async function recordDecision(env: Env, a: { uid: string; packetId: numbe
       a.ventureId, a.reviewerId, d.version, a.packetId, d.kind, d.item_key, d.item_key).run();
   return r.meta.changes > 0;
 }
+
+/**
+ * One row per frozen version and each decision on it, for the accounts whose first version was frozen in
+ * [from, to). `services/acceptedWork.ts` counts them (#10615). It names no title, reason or person: ids only.
+ */
+export type PacketFact = { packet_id: number; account_id: number; account_role: string; version: number; frozen_at: string;
+  decision_kind: DecisionKind | null; decided_at: string | null; reopened_at: string | null };
+export const packetFactsBetween = (env: Env, from: string, to: string) => rows<PacketFact>(env.DB.prepare(`WITH firsts AS (
+    SELECT p.owner_user_id AS account_id FROM research_packet_versions v
+      JOIN research_packets k ON k.id = v.packet_id JOIN research_projects p ON p.id = k.project_id
+     GROUP BY p.owner_user_id HAVING datetime(MIN(v.frozen_at)) >= datetime(?1) AND datetime(MIN(v.frozen_at)) < datetime(?2))
+  SELECT k.id AS packet_id, p.owner_user_id AS account_id, u.role AS account_role, v.version, v.frozen_at,
+         d.kind AS decision_kind, d.recorded_at AS decided_at, o.reopened_at
+    FROM firsts f JOIN research_projects p ON p.owner_user_id = f.account_id
+    JOIN users u ON u.id = f.account_id
+    JOIN research_packets k ON k.project_id = p.id
+    JOIN research_packet_versions v ON v.packet_id = k.id
+    LEFT JOIN research_packet_decisions d ON d.version_id = v.id
+    LEFT JOIN research_packet_reopenings o ON o.decision_id = d.id
+   WHERE datetime(v.frozen_at) < datetime(?2)
+   ORDER BY k.id, v.version, d.id`).bind(from, to));

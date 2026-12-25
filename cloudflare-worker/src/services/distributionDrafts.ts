@@ -175,8 +175,10 @@ export function validSequenceValues(v: unknown): v is { name: string; steps: { s
 }
 type DraftPayload = Record<string, unknown> & { version: number; project: number; campaign_uid: string | null; target: 'form' | 'campaign'; kind: DraftKind; text?: string; values?: Record<string, unknown> };
 export function validDistributionPayload(v: unknown): v is DraftPayload {
-  if (!object(v) || !only(v, ['version', 'project', 'campaign_uid', 'target', 'kind', 'channel_uid', 'placement', 'creative_field', 'text', 'values', 'sources', 'piece_uid']) || v.version !== 1 || !Number.isSafeInteger(v.project) || Number(v.project) < 1 || v.kind === 'repurpose' || !DRAFT_KINDS.includes(v.kind as DraftKind) || !['form', 'campaign'].includes(String(v.target))) return false;
+  if (!object(v) || !only(v, ['version', 'project', 'campaign_uid', 'target', 'kind', 'channel_uid', 'placement', 'creative_field', 'text', 'values', 'sources', 'piece_uid', 'contact_uid']) || v.version !== 1 || !Number.isSafeInteger(v.project) || Number(v.project) < 1 || v.kind === 'repurpose' || !DRAFT_KINDS.includes(v.kind as DraftKind) || !['form', 'campaign'].includes(String(v.target))) return false;
   if (v.piece_uid !== undefined && (typeof v.piece_uid !== 'string' || !ID.test(v.piece_uid) || v.kind !== 'post' || v.target !== 'form' || v.campaign_uid !== null || !v.channel_uid)) return false;
+  // D10824: a reply names the prospect it answers, so only that prospect's thread offers it.
+  if (v.contact_uid !== undefined && (typeof v.contact_uid !== 'string' || !ID.test(v.contact_uid) || v.kind !== 'reply' || v.target !== 'form')) return false;
   if (v.campaign_uid !== null && (typeof v.campaign_uid !== 'string' || !ID.test(v.campaign_uid))) return false;
   if (v.target === 'campaign' && !v.campaign_uid) return false;
   if (v.channel_uid !== undefined && (typeof v.channel_uid !== 'string' || !ID.test(v.channel_uid))) return false;
@@ -194,7 +196,7 @@ export async function storeDistributionDrafts(env: Env, user: User, input: Distr
   for (const draft of drafts) {
     const data = { ...draft };
     const field = data.field; delete data.field; delete data.context;
-    const payload = { ...data, ...(field ? { creative_field: field } : {}), ...(input.piece_uid ? { piece_uid: input.piece_uid } : {}), version: 1, project: input.project, campaign_uid: input.campaign_uid, target: input.target, sources };
+    const payload = { ...data, ...(field ? { creative_field: field } : {}), ...(input.piece_uid ? { piece_uid: input.piece_uid } : {}), ...(input.contact_uid ? { contact_uid: input.contact_uid } : {}), version: 1, project: input.project, campaign_uid: input.campaign_uid, target: input.target, sources };
     if (!validDistributionPayload(payload)) return reject(503, 'draft_unreadable', 'Eadwyn’s draft could not be read. Try again.');
     proposals.push(await proposeRail(env, { userId: user.id, page: DISTRIBUTION_PAGE, option: DISTRIBUTION_OPTION, record: record(input.project), kind: 'draft', payload, model, usageLogId }));
   }
