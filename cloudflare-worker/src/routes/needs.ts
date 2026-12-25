@@ -6,6 +6,7 @@
  * Engagement transitions: accepted → in_progress → delivered → reviewed → invoiced
  * (cancelled is terminal from any non-terminal state).
  */
+import { ENGAGEMENTS, NEEDS, QUOTES, firmLimits } from '../services/partnerFirmAccess';
 import { matchFor } from '../services/mercuryPersonal';
 import { Hono } from 'hono';
 import { activeCompanyFor } from '../middleware/activeCompany';
@@ -108,6 +109,7 @@ function engagementDto(e: Engagement): any { return { ...e }; }
 // /api/needs
 // ---------------------------------------------------------------------------
 const needs = new Hono<{ Bindings: Env }>();
+needs.use('*', firmLimits('/api/needs', NEEDS));
 
 function isNeedOwner(n: Need, u: User): boolean {
   return isFounder(u) && !!u.founder_id && u.founder_id === n.founder_id;
@@ -309,6 +311,7 @@ needs.get('/:id/quotes', async (c) => {
 // /api/quotes
 // ---------------------------------------------------------------------------
 const quotesRouter = new Hono<{ Bindings: Env }>();
+quotesRouter.use('*', firmLimits('/api/quotes', QUOTES));
 
 quotesRouter.get('/me', async (c) => {
   try {
@@ -656,6 +659,7 @@ quotesRouter.post('/:id/withdraw', (c) => quoteTransition(c, 'withdraw'));
 // /api/engagements
 // ---------------------------------------------------------------------------
 const engagementsRouter = new Hono<{ Bindings: Env }>();
+engagementsRouter.use('*', firmLimits('/api/engagements', ENGAGEMENTS));
 
 /**
  * May this caller see this engagement, under the company they are acting for?

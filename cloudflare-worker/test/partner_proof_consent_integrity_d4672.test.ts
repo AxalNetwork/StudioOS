@@ -17,6 +17,7 @@ import partnerOffers from '../src/routes/partner_offers.ts';
 import { proofConsentMailer, proofConsentState } from '../src/services/partnerProofConsent.ts';
 import { redactPath } from '../src/util/pathRedaction.ts';
 import { observabilityMiddleware } from '../src/middleware/observability.ts';
+import { PARTNER_FIRM_SQL } from './_partner_firm_schema.ts';
 
 const mailed: { to: string; code: string }[] = [];
 proofConsentMailer.send = async (_env: any, to: string, _firm: string, code: string) => { mailed.push({ to, code }); return true; };
@@ -49,6 +50,7 @@ function makeD1(db: InstanceType<typeof DatabaseSync>) {
 function freshDb() {
   const db = new DatabaseSync(':memory:', { enableForeignKeyConstraints: false, enableDoubleQuotedStringLiterals: true });
   db.exec(`
+    ${PARTNER_FIRM_SQL}
     CREATE TABLE users (id INTEGER PRIMARY KEY, role TEXT NOT NULL, partner_id INTEGER,
       is_active INTEGER NOT NULL DEFAULT 1, jwt_min_iat INTEGER, name TEXT, email TEXT);
     CREATE TABLE partners (id INTEGER PRIMARY KEY, uid TEXT, name TEXT NOT NULL, company TEXT, email TEXT, status TEXT DEFAULT 'active');

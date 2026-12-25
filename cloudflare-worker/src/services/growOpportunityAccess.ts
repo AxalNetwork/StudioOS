@@ -10,7 +10,7 @@ export const FUNCTIONS = ['sales', 'delivery', 'support', 'finance'] as const;
 export type OpportunityFunction = (typeof FUNCTIONS)[number];
 /** What a write changes. */
 export type Part = 'next_action' | 'scope' | 'deliverables' | 'recovery' | 'collection' | 'renewal' | 'review';
-type Sees = {
+export type Sees = {
   next_action: 'denied' | 'read'; contact: 'denied' | 'read'; price: 'denied' | 'signed' | 'read'; deliverables: 'acceptance' | 'read';
   collection: 'denied' | 'totals' | 'read'; renewal: 'denied' | 'read';
 };
@@ -24,6 +24,15 @@ const MATRIX: Record<OpportunityFunction, Sees & { edits: Part[] }> = {
 const ORDER = ['denied', 'acceptance', 'totals', 'signed', 'read'];
 const EVERY: Part[] = ['next_action', 'scope', 'deliverables', 'recovery', 'collection', 'renewal', 'review'];
 
+/** What a set of functions gives together: for each state, the most any one of them gives. */
+export function limitsOf(held: OpportunityFunction[]): { sees: Sees; edits: Part[] } {
+  const best = <K extends keyof Sees>(k: K) => held.map((f) => MATRIX[f][k]).sort((a, b) => ORDER.indexOf(b) - ORDER.indexOf(a))[0] as Sees[K];
+  return {
+    edits: EVERY.filter((p) => held.some((f) => MATRIX[f].edits.includes(p))),
+    sees: { next_action: best('next_action'), contact: best('contact'), price: best('price'), deliverables: best('deliverables'), collection: best('collection'), renewal: best('renewal') },
+  };
+}
+
 export type Access = {
   /** Set when a grant limits this person: they get exactly what their functions give. Null is the venture's own access. */
   sees: Sees | null; functions: OpportunityFunction[]; edits: Part[]; can_grant: boolean; owner_user_id: number | null;
@@ -36,11 +45,7 @@ function accessOf(r: AccessRow, userId: number, canWrite: boolean): Access {
   const held = leads ? [] : FUNCTIONS.filter((f) => (JSON.parse(r.functions) as string[]).includes(f));
   const base = { functions: held, can_grant: leads, owner_user_id: r.owner_user_id };
   if (!held.length) return { ...base, sees: null, edits: canWrite ? EVERY : [] };
-  const best = <K extends keyof Sees>(k: K) => held.map((f) => MATRIX[f][k]).sort((a, b) => ORDER.indexOf(b) - ORDER.indexOf(a))[0] as Sees[K];
-  return {
-    ...base, edits: EVERY.filter((p) => held.some((f) => MATRIX[f].edits.includes(p))),
-    sees: { next_action: best('next_action'), contact: best('contact'), price: best('price'), deliverables: best('deliverables'), collection: best('collection'), renewal: best('renewal') },
-  };
+  return { ...base, ...limitsOf(held) };
 }
 
 export async function accessToAll(env: Env, user: User, ids: number[], canWrite: boolean): Promise<Map<number, Access>> {

@@ -7,11 +7,13 @@ import { activeCompanyFor } from '../middleware/activeCompany';
 import { readJsonObject } from '../util/jsonBody';
 import { Refused } from '../services/growWriters';
 import { answerDispute, handOff, partnerDeliveryFacts, partnerOpportunityDetail, partnerOpportunityList, recordDispute, saveOpportunity, type Firm } from '../services/partnerOpportunities';
+import { OPPORTUNITIES, firmAccess, firmLimits } from '../services/partnerFirmAccess';
 import { isAdmin, requirePartnerProfile } from './_t13t14t15_helpers';
 
 type C = Context<{ Bindings: Env }>;
 type Handler = (c: C, firm: Firm, user: User, b: Record<string, unknown>) => Promise<object>;
 const router = new Hono<{ Bindings: Env }>();
+router.use('*', firmLimits('/api/partner/opportunities', OPPORTUNITIES, false));
 
 /** The caller's own firm, narrowed to the company they work in, as Pipeline and Delivery read it. */
 const handle = (write: boolean, fn: Handler, created = false) => async (c: C) => {
@@ -20,7 +22,7 @@ const handle = (write: boolean, fn: Handler, created = false) => async (c: C) =>
     const partner = await requirePartnerProfile(c.env, user);
     const b = write ? await readJsonObject(c) : {};
     if (b instanceof Response) return b;
-    const firm = { partnerId: Number(partner.id), companyId: isAdmin(user) ? null : await activeCompanyFor(c, user) };
+    const firm = { partnerId: Number(partner.id), companyId: isAdmin(user) ? null : await activeCompanyFor(c, user), access: await firmAccess(c.env, user) };
     return c.json(await fn(c, firm, user, b), created ? 201 : 200);
   } catch (e) {
     if (e instanceof Refused) return c.json({ detail: e.sentence, ...(e.field ? { field: e.field } : {}), ...(e.extra ?? {}) }, e.status as 400);

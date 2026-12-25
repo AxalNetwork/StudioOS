@@ -38,6 +38,7 @@
  */
 import type { Context } from 'hono';
 import type { Env, User } from '../types';
+import { firmMaySee } from './partnerFirmAccess';
 import type { IntegrationRow } from '../integrations/registry';
 import { entityAccountRefusal, isSupportSession, namesAxalEntity, readOnlyRefusal } from '../integrations/providers/mercury';
 import { MercuryClientError } from './mercury/client';
@@ -341,6 +342,7 @@ export async function ownTargets(env: Env, user: User, kind: PersonalMatchTarget
   // for all), ?4 1 when a matched target counts, ?5 the kind.
   const binds = [user.id, id ?? null, id ?? null, includeMatched ? 1 : 0, kind];
   if (kind === 'engagement_invoice') {
+    if (!(await firmMaySee(env, user, 'invoice'))) return [];
     const rows = (await env.DB.prepare(
       `SELECT t.id, t.invoice_number, t.total_cents, t.status, t.issued_at FROM engagement_invoices t
         WHERE t.partner_user_id = ?1 AND t.status IN ('issued', 'paid') AND upper(t.currency) = 'USD' AND t.total_cents > 0 AND (?2 IS NULL OR t.id = ?3)

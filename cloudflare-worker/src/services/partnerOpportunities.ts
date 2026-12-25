@@ -11,12 +11,14 @@ import { logActorAct } from './actorLog';
 import { toCents } from './engagementInvoices';
 import { calendarDay } from './growKpis';
 import { happened, words } from './growOpportunityDelivery';
+import { limitItem, type Access } from './growOpportunityAccess';
 import { Refused } from './growWriters';
+import { maySee, notYours } from './partnerFirmAccess';
 
 type Body = Record<string, unknown>;
 type Row = Record<string, any>;
 /** Who is asking: the firm, and the company they are working in (null reads every company of the firm). */
-export type Firm = { partnerId: number; companyId: number | null };
+export type Firm = { partnerId: number; companyId: number | null; access?: Access };
 
 export const PAGE = 100;
 export const HANDOFF_MAX = 50;
@@ -27,6 +29,9 @@ const personName = (v: unknown): string | null => (typeof v === 'string' && v.tr
 const isUnique = (e: unknown) => /unique/i.test(String((e as Error)?.message));
 const changed = (what: string) => new Refused(409, `Someone changed this ${what} after you opened it. Nothing was saved. Reload to see the current one.`, 'revision', { code: `${what}_changed` });
 const noSuch = () => new Refused(404, 'No such opportunity');
+
+/** Which opportunities reach this person: every one, those a client signed, or those Delivery already has (COR-20). */
+const reach = (a?: Access) => (!a || maySee(a, 'unsigned') ? 'all' : maySee(a, 'signed') ? 'signed' : 'handed_off');
 
 /**
  * Every fact the five states need: for one need, or for every live opportunity of the firm (a need it quoted on or keeps a
@@ -62,8 +67,9 @@ async function facts(env: Env, firm: Firm, needId: number | null, offset = 0): P
     AND (?2 IS NOT NULL OR ((?3 IS NULL OR q.company_id IS NULL OR q.company_id = ?3)
       AND (q.id IS NULL OR q.status IN ('submitted', 'accepted'))
       AND (q.id IS NOT NULL OR (n.status = 'open' AND NOT EXISTS (SELECT 1 FROM partner_lead_passes p WHERE p.need_id = n.id AND p.partner_id = ?1)))))
+    AND (?6 = 'all' OR (q.status = 'accepted' AND (?6 = 'signed' OR o.handed_off_at IS NOT NULL OR EXISTS (SELECT 1 FROM engagement_deliverables d WHERE d.engagement_id = e.id))))
   ORDER BY o.next_action_on IS NULL, o.next_action_on, n.id DESC LIMIT ?4 OFFSET ?5`)
-    .bind(firm.partnerId, needId, firm.companyId, PAGE + 1, offset).all<Row>();
+    .bind(firm.partnerId, needId, firm.companyId, PAGE + 1, offset, reach(firm.access)).all<Row>();
   return rows.results ?? [];
 }
 
@@ -124,6 +130,14 @@ function dto(r: Row, today: string) {
   };
 }
 
+/** One opportunity as this person's functions show it. A denied state says why, and is never a 0. */
+function shown(r: Row, today: string, a?: Access) {
+  const o = dto(r, today);
+  if (!a?.sees) return o;
+  const { missing: _m, contact: _c, contact_reason: _r, lost_reason: _l, ...kept } = limitItem<Row>({ ...o, missing: [] }, a);
+  return { ...kept, ...(a.sees.next_action === 'denied' ? { buyer_criterion: null } : {}) } as unknown as typeof o;
+}
+
 /** Why an opportunity is no longer worked here, or null. A lost bid is on Proposals and a pass is on Leads, each with its reason. */
 function closedReason(r: Row): string | null {
   if (r.quote_status === 'rejected') return 'This proposal was lost. Its record is on Proposals.';
@@ -139,7 +153,7 @@ export async function partnerOpportunityList(env: Env, firm: Firm, q: { offset?:
   if (!Number.isSafeInteger(offset) || offset < 0) throw new Refused(400, 'That page link is no longer valid. Start again from the first page.', 'offset');
   const all = await facts(env, firm, null, offset);
   const today = now.toISOString().slice(0, 10);
-  return { items: all.slice(0, PAGE).map((r) => dto(r, today)), next_offset: all.length > PAGE ? offset + PAGE : null, read_at: now.toISOString(), people: await firmPeople(env, firm.partnerId) };
+  return { items: all.slice(0, PAGE).map((r) => shown(r, today, firm.access)), next_offset: all.length > PAGE ? offset + PAGE : null, read_at: now.toISOString(), people: await firmPeople(env, firm.partnerId) };
 }
 
 /** The one read of a single opportunity, and its access rule: the firm's own quote or record, or a need still open to it. */
@@ -179,18 +193,20 @@ async function deliverableRows(env: Env, firm: Firm, by: { engagement: number } 
 }
 
 /** What the opportunity adds to each deliverable: when it is due, who delivers it, and what the client disputed. */
-async function deliveryRows(env: Env, rows: Row[]) {
+async function deliveryRows(env: Env, rows: Row[], a?: Access) {
   const found = rows.length ? await env.DB.prepare(`SELECT x.*, ru.name AS recorded_by_name, au.name AS answered_by_name FROM engagement_deliverable_disputes x
       LEFT JOIN users ru ON ru.id = x.recorded_by LEFT JOIN users au ON au.id = x.answered_by
       WHERE x.deliverable_id IN (SELECT value FROM json_each(?)) ORDER BY x.id`).bind(JSON.stringify(rows.map((d) => Number(d.id)))).all<Row>() : { results: [] as Row[] };
+  // Finance reads whether the client accepted it, and nothing about the work.
+  const acceptance = !!a && !maySee(a, 'work');
   return rows.map((d) => {
     const disputes = (found.results ?? []).filter((x) => Number(x.deliverable_id) === Number(d.id)).map(disputeDto);
     const open = disputes.some((x) => x.answered_on == null);
     return {
       deliverable_id: Number(d.id), need_id: Number(d.need_id), opportunity_uid: d.opportunity_uid ?? null,
       title: d.title, version: d.version ?? null, sent_on: day(d.sent_at), signed_off_on: day(d.signed_off_at),
-      due_on: d.due_on ?? null, delivers: d.delivers_user_id == null ? null : { user_id: Number(d.delivers_user_id), name: personName(d.delivers_name) },
-      state: d.signed_off_at ? 'signed_off' : open ? 'disputed' : d.sent_at ? 'sent' : 'not_sent', disputes,
+      due_on: acceptance ? null : d.due_on ?? null, delivers: acceptance || d.delivers_user_id == null ? null : { user_id: Number(d.delivers_user_id), name: personName(d.delivers_name) },
+      state: d.signed_off_at ? 'signed_off' : open ? 'disputed' : d.sent_at ? 'sent' : 'not_sent', disputes: acceptance ? [] : disputes,
     };
   });
 }
@@ -204,12 +220,17 @@ export async function partnerOpportunityDetail(env: Env, firm: Firm, needId: num
     firmPeople(env, firm.partnerId),
   ]);
   const closed = closedReason(r);
+  const a = firm.access;
+  // The price history is every version's price and what changed. Finance reads only the version that was signed, without its scope.
+  const history = (versions.results ?? []).map((v) => ({ version: Number(v.version), change: v.change_summary, price_cents: v.price_cents == null ? null : Number(v.price_cents), on: day(v.created_at) }));
+  const all = !a || maySee(a, 'unsigned'), work = !a || maySee(a, 'work');
   return {
-    opportunity: dto(r, now.toISOString().slice(0, 10)), read_at: now.toISOString(), people, closed,
-    need: r.description ?? null, scope_text: r.quote_deliverables ?? null,
-    versions: (versions.results ?? []).map((v) => ({ version: Number(v.version), change: v.change_summary, price_cents: v.price_cents == null ? null : Number(v.price_cents), on: day(v.created_at) })),
-    deliverables: await deliveryRows(env, deliverables),
-    handoff: handoffBlock(r)?.sentence ?? null,
+    opportunity: shown(r, now.toISOString().slice(0, 10), a), read_at: now.toISOString(), people, closed,
+    need: work ? r.description ?? null : null, scope_text: work ? r.quote_deliverables ?? null : null,
+    versions: all ? history : maySee(a, 'signed') ? history.slice(-1).map((v) => ({ ...v, change: null })) : [],
+    ...(a?.sees ? { limited: { functions: a.functions, reason: notYours(a) } } : {}),
+    deliverables: await deliveryRows(env, deliverables, a),
+    handoff: a?.sees && !a.edits.includes('scope') ? notYours(a) : handoffBlock(r)?.sentence ?? null,
   };
 }
 
@@ -217,7 +238,7 @@ export async function partnerOpportunityDetail(env: Env, firm: Firm, needId: num
 export async function partnerDeliveryFacts(env: Env, firm: Firm, raw: string | undefined) {
   const ids = String(raw ?? '').split(',').filter(Boolean).map(Number);
   if (!ids.length || ids.length > 300 || ids.some((n) => !Number.isSafeInteger(n) || n <= 0)) throw new Refused(400, 'Name between 1 and 300 deliverables', 'ids');
-  return { items: await deliveryRows(env, await deliverableRows(env, firm, { ids })) };
+  return { items: await deliveryRows(env, await deliverableRows(env, firm, { ids }), firm.access) };
 }
 
 const optional = (v: unknown, max: number, field: string, name: string) => (v == null || v === '' ? null : words(v, max, field, name));
