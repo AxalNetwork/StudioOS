@@ -137,3 +137,18 @@ test('a receipt that cannot be written tells HQ nothing and leaves the team alon
     assert.deepEqual([e.team, e.hq], [[`agent_cap_near:${AGENT}`], []]);
   } finally { w.close(); }
 });
+
+test('a failed 100% notice is tried again without repeating the 80% one', async () => {
+  const w = world();
+  try {
+    w.agent(AGENT);
+    spend(w, AGENT, CAP * 0.85);
+    const first = ears();
+    await sweepAgentAlerts(w.env, NOW, first.deps);
+    spend(w, AGENT, CAP * 0.2);
+    await sweepAgentAlerts(w.env, NOW, ears({ hq: () => 0 }).deps);
+    const back = ears();
+    await sweepAgentAlerts(w.env, NOW, back.deps);
+    assert.deepEqual([first.hq.map((n) => n.type), back.hq.map((n) => n.type)], [['agents_cap_near'], ['agents_cap_reached']]);
+  } finally { w.close(); }
+});
