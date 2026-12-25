@@ -98,5 +98,6 @@ test('the column is declared by migration 308 and bootstrapped per binding', () 
   assert.match(MIGRATION, /^ALTER TABLE projects ADD COLUMN icp_definition_meta TEXT;$/m);
   assert.doesNotMatch(MIGRATION, /\bBEGIN\b|\bCOMMIT\b/);
   assert.match(ROUTE, /const _icpDefinitionReady = new WeakMap<object, true>\(\);/);
-  assert.match(ROUTE, /const key = bindingKey\(env\);\s+if \(_icpDefinitionReady\.has\(key\)\) return;/);
+  assert.match(ROUTE, /addColumnsOnce\(env, _icpDefinitionReady, 'project ICP definition', \[`ALTER TABLE projects ADD COLUMN icp_definition_meta TEXT`\]\)/);
+  assert.match(ROUTE, /const key = bindingKey\(env\);\s+if \(ready\.has\(key\)\) return;/);
 });

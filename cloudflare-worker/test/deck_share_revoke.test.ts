@@ -361,11 +361,12 @@ test('a database built fresh has the same columns as one upgraded by 248', () =>
     'ensureSchema and the migration story disagree about this table');
   assert.ok(cols(fresh).includes('revoked_at'));
 
-  // And the lazy PRAGMA bootstrap covers it too — that is the path for a
-  // deployment whose table exists but predates the migration.
-  const boot = ROUTE.slice(ROUTE.indexOf('PRAGMA table_info(pitch_deck_share_tokens)'));
-  assert.match(boot, /if \(!have\.has\('revoked_at'\)\) \{/,
-    'the lazy column bootstrap does not add revoked_at');
+  // And the column bootstrap covers it too — that is the path for a deployment
+  // whose table exists but predates the migration. `runtime_ddl_5343_batch10`
+  // runs it on such a table.
+  const boot = ROUTE.slice(ROUTE.indexOf('export async function ensureSchema('), ROUTE.indexOf("runSchemaGroups(env, 'decks'"));
+  assert.match(boot, /`ALTER TABLE pitch_deck_share_tokens ADD COLUMN revoked_at TEXT`/,
+    'the column bootstrap does not add revoked_at');
 });
 
 test('the engagement panel is told which links were withdrawn', () => {
