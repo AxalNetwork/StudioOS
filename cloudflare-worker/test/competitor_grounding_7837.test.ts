@@ -92,10 +92,10 @@ const head = (md: string) => md.slice(0, md.indexOf('\n## '));
 
 test('a run with a context keeps its id, version and fields, and fills what was not typed', async () => {
   const db = world();
-  context(db, 'ctx-1');
-  const r = await call(db, 'POST', '/analyze', { context_id: 'ctx-1', context_version: 3, problem: 'Typed problem' });
+  context(db, 'context-one');
+  const r = await call(db, 'POST', '/analyze', { context_id: 'context-one', context_version: 3, problem: 'Typed problem' });
   assert.equal(r.status, 200, r.text);
-  assert.deepEqual(r.body.context, { uid: 'ctx-1', version: 3, market_name: 'Clinic software', fields: FIELDS });
+  assert.deepEqual(r.body.context, { uid: 'context-one', version: 3, market_name: 'Clinic software', fields: FIELDS });
   const i = r.body.inputs;
   assert.deepEqual([i.market, i.target_customer, i.geography, i.problem], ['Clinic software', 'Practice manager; Small clinics', 'PT, DE', 'Typed problem']);
   assert.match(prompts.join(' '), /Practice manager/);
@@ -107,21 +107,21 @@ test('a run with a context keeps its id, version and fields, and fills what was 
 
 test('a typed subject stands over the context\'s; a product fills the market when the context has none', async () => {
   const db = world();
-  context(db, 'ctx-1');
-  context(db, 'ctx-2', ME, { directory_record_uid: null, product: 'Clinic diary', market_slug: null });
-  assert.equal((await call(db, 'POST', '/analyze', { context_id: 'ctx-1', subject_uid: 'co-other' })).body.subject_uid, 'co-other');
-  const p = await call(db, 'POST', '/analyze', { context_id: 'ctx-2' });
+  context(db, 'context-one');
+  context(db, 'context-two', ME, { directory_record_uid: null, product: 'Clinic diary', market_slug: null });
+  assert.equal((await call(db, 'POST', '/analyze', { context_id: 'context-one', subject_uid: 'co-other' })).body.subject_uid, 'co-other');
+  const p = await call(db, 'POST', '/analyze', { context_id: 'context-two' });
   assert.deepEqual([p.body.inputs.market, p.body.subject_uid, p.body.context.market_name], ['Clinic diary', null, null]);
 });
 
 test('an unusable context is refused before anything is run or stored', async () => {
   const db = world();
-  context(db, 'ctx-1');
-  context(db, 'ctx-theirs', OTHER);
+  context(db, 'context-one');
+  context(db, 'context-theirs', OTHER);
   const cases: Array<[Record<string, unknown>, number, string]> = [
-    [{ context_id: 'ctx-theirs' }, 404, 'context_not_found'], [{ context_id: 'ctx-none' }, 404, 'context_not_found'], [{ context_id: 7 }, 404, 'context_not_found'],
-    [{ context_id: 'ctx-1', context_version: 2 }, 409, 'context_changed'], [{ context_id: 'ctx-1', context_version: '3' }, 400, 'invalid_context_version'],
-    [{ context_id: 'ctx-1', context_version: 0 }, 400, 'invalid_context_version'], [{ context_version: 3 }, 400, 'context_id_required'],
+    [{ context_id: 'context-theirs' }, 404, 'context_not_found'], [{ context_id: 'context-none' }, 404, 'context_not_found'], [{ context_id: 7 }, 404, 'context_not_found'],
+    [{ context_id: 'context-one', context_version: 2 }, 409, 'context_changed'], [{ context_id: 'context-one', context_version: '3' }, 400, 'invalid_context_version'],
+    [{ context_id: 'context-one', context_version: 0 }, 400, 'invalid_context_version'], [{ context_version: 3 }, 400, 'context_id_required'],
   ];
   const answers = [];
   for (const [body, status, code] of cases) {
@@ -132,7 +132,7 @@ test('an unusable context is refused before anything is run or stored', async ()
   assert.deepEqual(answers[0].body, answers[1].body, "another member's context can be told from none");
   assert.equal(answers[3].body.current_version, 3);
   failSql = 'FROM research_competitive_contexts';
-  const down = await call(db, 'POST', '/analyze', { market: 'Clinics', context_id: 'ctx-1' });
+  const down = await call(db, 'POST', '/analyze', { market: 'Clinics', context_id: 'context-one' });
   assert.deepEqual([down.status, down.body.error], [503, 'context_unavailable']);
   assert.doesNotMatch(down.text, /no_such_table/);
   assert.deepEqual([n(db), prompts.length], [0, 0]);
@@ -140,8 +140,8 @@ test('an unusable context is refused before anything is run or stored', async ()
 
 test('without a version the run records the one it read; an edit or a delete afterwards changes nothing', async () => {
   const db = world();
-  context(db, 'ctx-1');
-  const { body: a } = await call(db, 'POST', '/analyze', { context_id: 'ctx-1' });
+  context(db, 'context-one');
+  const { body: a } = await call(db, 'POST', '/analyze', { context_id: 'context-one' });
   assert.equal(a.context.version, 3);
   db.exec("UPDATE research_competitive_contexts SET version = 4, buyer = 'Someone else', market_slug = NULL");
   prompts = [];
@@ -159,8 +159,8 @@ test('without a version the run records the one it read; an edit or a delete aft
 
 test('the read and both exports name the context, for the current version and an earlier one', async () => {
   const db = world();
-  context(db, 'ctx-1');
-  const { body: a } = await call(db, 'POST', '/analyze', { context_id: 'ctx-1' });
+  context(db, 'context-one');
+  const { body: a } = await call(db, 'POST', '/analyze', { context_id: 'context-one' });
   const saved = await call(db, 'PATCH', `/${a.id}`, { title: 'Second title' }, ME, { 'If-Match': '1' });
   assert.equal(saved.body.version, 2);
   // A copy kept before contexts were recorded has no key; the analysis still names its context.
@@ -168,12 +168,12 @@ test('the read and both exports name the context, for the current version and an
   for (const v of ['', '&version=1']) {
     assert.deepEqual((await call(db, 'GET', `/${a.id}/export?format=json${v}`)).body.context, a.context);
     const md = head((await call(db, 'GET', `/${a.id}/export?format=md${v}`)).text);
-    assert.ok(md.includes(['Context: Clinic scheduling (ctx-1) · version 3', '- Company record: Halden Grid (co-subject) · halden.example · website not verified',
+    assert.ok(md.includes(['Context: Clinic scheduling (context-one) · version 3', '- Company record: Halden Grid (co-subject) · halden.example · website not verified',
       '- Buyer: Practice manager', '- Customer segment: Small clinics', '- Customer problem: No-shows leave gaps', '- Use case: Rebook a cancelled slot',
       '- Customer countries: PT, DE', '- Business model: Subscription', '- Purpose: Enter Germany', '- Market: Clinic software', '- Criteria: Pricing model, Product'].join('\n')), md);
   }
   // The record is read again at export, and is not the subject's when they differ.
-  const { body: b } = await call(db, 'POST', '/analyze', { context_id: 'ctx-1', subject_uid: 'co-other' });
+  const { body: b } = await call(db, 'POST', '/analyze', { context_id: 'context-one', subject_uid: 'co-other' });
   db.exec("INSERT INTO research_company_reviews (uid, status, reason_code, reviewer, reviewed_on) VALUES ('co-subject', 'withdrawn', 'source_withdrawn', 1, '2026-12-02 09:00:00')");
   const md = head((await call(db, 'GET', `/${b.id}/export?format=md`)).text);
   assert.match(md, /Subject: Quillon/);
@@ -183,8 +183,8 @@ test('the read and both exports name the context, for the current version and an
 
 test('an account the Companies rule does not admit runs on the context without its record', async () => {
   const db = world();
-  context(db, 'ctx-inv', INVESTOR);
-  const r = await call(db, 'POST', '/analyze', { context_id: 'ctx-inv' }, INVESTOR);
+  context(db, 'context-inv', INVESTOR);
+  const r = await call(db, 'POST', '/analyze', { context_id: 'context-inv' }, INVESTOR);
   assert.equal(r.status, 200, r.text);
   assert.equal((db.prepare('SELECT subject_uid FROM competitor_analyses').get() as any).subject_uid, null);
   assert.deepEqual([r.body.context.fields.directory_record_uid, r.body.context.directory_record, r.body.context.fields.buyer], [null, 'withheld', 'Practice manager']);
