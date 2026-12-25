@@ -27,7 +27,8 @@ const costLines = (cents = [22000, 6000, 2500, 4000, 3500], over = {}): any => (
   infrastructure: usd(cents[2]), support: usd(cents[3]), follow_up: usd(cents[4]), ...over });
 const inputs = (over = {}): any => ({ case_count: { cases: 12, window: '12 months', source: 'Interview', date: DAY }, hourly_value: usd(9000), full: scope(), narrow: null,
   second_purchase: { criterion: 'At least 4.0 h released per case across 10 cases.', hours_per_case: 4, cases: 10 }, ...over });
-const body = (i: any = {}, costs: any = { full: costLines(), narrow: null }) => ({ service_name: '[Board-pack review]', buyer_name: '[Client A]', currency: 'USD', inputs: inputs(i), costs });
+let created = 0;
+const body = (i: any = {}, costs: any = { full: costLines(), narrow: null }) => ({ request_id: `create-${String(++created).padStart(4, '0')}`, service_name: '[Board-pack review]', buyer_name: '[Client A]', currency: 'USD', inputs: inputs(i), costs });
 /** A full scope that costs more than it is worth, and a named smaller one that does not. */
 const NARROW = [{ full: scope({ baseline_hours: hrs(6) }), narrow: { ...scope({ setup_hours: hrs(0), one_time_cash: usd(0) }), label: 'Numbers only' } },
   { full: costLines(), narrow: costLines([10000, 0, 0, 0, 0]) }] as const;
@@ -46,6 +47,13 @@ test('the worked example: $500 a case at twelve cases, with time and cash apart'
 test('other case counts move the ceiling and the verdict, and a loss is negative', () => {
   assert.deepEqual(atCaseCounts(inputs(), { full: costLines(), narrow: null }, 'USD', [4, 8, 10, 12, 16]).map((r) => [r.cases, r.hours_released_per_case, r.ceiling_cents, r.verdict]),
     [[4, 1, -6000, 'no_viable_overlap'], [8, 4, 36000, 'no_viable_overlap'], [10, 4.6, 44400, 'overlap'], [12, 5, 50000, 'overlap'], [16, 5.5, 57000, 'overlap']]);
+});
+
+test('for a narrow scope the case counts give the smaller scope\'s figures, as the list does', () => {
+  const [i, k] = NARROW;
+  // The full scope alone is viable at no count here; the smaller one is at every count, with nothing to spread.
+  assert.deepEqual(atCaseCounts(inputs(i), k as any, 'USD', [4, 12]).map((r) => [r.verdict, r.scope_label, r.hours_released_per_case, r.ceiling_cents, r.room]),
+    [4, 12].map(() => ['narrow_scope', 'Numbers only', 7, 78000, { from_cents: 10000, to_cents: 78000 }]));
 });
 
 test('a ceiling that is not a whole cent rounds down, on both sides of zero, and time and cash still add up to it', () => {
@@ -111,8 +119,8 @@ function fixture(t: any) {
       (803,'c@example.test','[Colleague]','partner',51,NULL,1),(804,'o@example.test','[Other firm]','partner',52,NULL,1),(805,'f@example.test','[Client]','founder',NULL,61,1),
       (806,'g@example.test','[Gone]','partner',51,NULL,0),(807,'n@example.test','[No firm]','partner',NULL,NULL,1);
     INSERT INTO projects(id,uid,name,founder_id) VALUES(71,'venture-a','A',61);`);
-  const engagement = (id: number, founder = 61, partner = 51, at = '2026-11-06 09:00:00', status = 'accepted') => db.exec(`INSERT INTO engagements(id,uid,need_id,quote_id,partner_id,founder_id,project_id,price,status,created_at)
-    VALUES(${id},'eng-${id}',1,${id},${partner},${founder},71,5760,'${status}','${at}')`);
+  const engagement = (id: number, founder = 61, partner = 51, at = '2026-11-06 09:00:00', status = 'accepted', price = 5760) => db.exec(`INSERT INTO engagements(id,uid,need_id,quote_id,partner_id,founder_id,project_id,price,status,created_at)
+    VALUES(${id},'eng-${id}',1,${id},${partner},${founder},71,${price},'${status}','${at}')`);
   const env: any = { DB: d1Over(db), JWT_SECRET: SECRET, ENVIRONMENT: 'development' };
   async function req(path: string, opts: { method?: string; body?: any; who?: number; support?: boolean; company?: number } = {}) {
     const token = await new SignJWT({ user_id: opts.who ?? SELLER, role: 'partner', ...(opts.support ? { impersonated_by: 9000 } : {}) })
@@ -127,10 +135,23 @@ function fixture(t: any) {
   let seq = 0;
   const decide = (uid: string, action: string, over: any = {}, who = SELLER) => req(`/${uid}/decisions`, { who, body: { action, version: 1, request_id: `request-${String(++seq).padStart(4, '0')}`, ...over } });
   const ask = (uid: string, over: any = {}) => decide(uid, 'request', { price_cents: 48000, approver_user_id: APPROVER, ...over });
-  const approved = async (i: any = {}, k?: any) => { const uid = await create(i, k); await ok(ask(uid), 201); await ok(decide(uid, 'approve', {}, APPROVER), 201); return uid; };
+  /** Puts a version's decisions on a fixed day, before the engagements above. They are append-only, so the trigger is lifted for it. */
+  const decidedOn = (uid: string, version: number, at: string) => {
+    const { sql } = db.prepare("SELECT sql FROM sqlite_master WHERE name = 'service_comparison_events_append_only'").get() as any;
+    db.exec('DROP TRIGGER service_comparison_events_append_only');
+    db.prepare(`UPDATE service_comparison_events SET recorded_at = ? WHERE version_id = (SELECT v.id FROM service_comparison_versions v JOIN service_comparisons c ON c.id = v.comparison_id WHERE c.uid = ? AND v.version = ?)`).run(at, uid, version);
+    db.exec(sql);
+  };
+  const approve = async (uid: string, version = 1, at = '2026-11-05 12:00:00') => {
+    await ok(ask(uid, { version }), 201); await ok(decide(uid, 'approve', { version }, APPROVER), 201); decidedOn(uid, version, at);
+  };
+  const approved = async (i: any = {}, k?: any) => { const uid = await create(i, k); await approve(uid); return uid; };
+  const sell = (uid: string, kind: string, engagement_id: number, version = 1) => req(`/${uid}/sales`, { body: { kind, version, engagement_id } });
+  const report = (uid: string, delivered_cases: number, as_of: string) => req(`/${uid}/progress`, { body: { delivered_cases, measured_cases: 0, source: 'Case log', as_of } });
+  const record = async () => (await ok(req('/commercial'))).records[0];
   const revise = (uid: string, expected = 1, i: any = {}) => req(`/${uid}/versions`, { body: { ...body(i), expected_version: expected } });
   const count = (table: string) => Number((db.prepare(`SELECT COUNT(*) AS n FROM ${table}`).get() as any).n);
-  return { db, env, req, ok, create, decide, ask, approved, revise, engagement, count };
+  return { db, env, req, ok, create, decide, ask, approve, approved, revise, engagement, sell, report, record, count };
 }
 const code = (r: { status: number; body: any }) => [r.status, r.body.error];
 
@@ -141,7 +162,7 @@ test('a comparison is stored as sent, and the list, the page and the case counts
   assert.deepEqual(v.at_case_counts.map((r: any) => r.cases), [4, 8, 10, 12, 16]);
   const tried = await f.ok(f.req(`/${uid}?version=1&cases=20`));
   assert.deepEqual([tried.at_case_counts.at(-1), tried.evaluation, tried.inputs.case_count.cases],
-    [{ cases: 20, verdict: 'overlap', hours_released_per_case: 5.8, ceiling_cents: 61200, room: { from_cents: 38000, to_cents: 61200 } }, v.evaluation, 12]);
+    [{ cases: 20, verdict: 'overlap', scope_label: null, hours_released_per_case: 5.8, ceiling_cents: 61200, room: { from_cents: 38000, to_cents: 61200 } }, v.evaluation, 12]);
   for (const cases of ['0', '-1', '1.5', 'x', '1000001']) assert.deepEqual(code(await f.req(`/${uid}?cases=${cases}`)), [400, 'invalid_input']);
   const [row] = (await f.ok(f.req('/'))).comparisons;
   assert.deepEqual([row.uid, row.version, row.cases, row.verdict, row.ceiling_cents, row.full_cost_cents, row.room, row.state], [uid, 1, 12, 'overlap', 50000, 38000, v.evaluation.room, 'open']);
@@ -283,7 +304,8 @@ test('a pilot, delivered work, cash and a repeat purchase are four records', asy
   assert.deepEqual(code(await f.req(`/${uid}/progress`, { body: { delivered_cases: 1, measured_cases: 0, source: 'Log', as_of: DAY } })), [409, 'no_pilot']);
   assert.deepEqual(code(await sell({ kind: 'repeat', engagement_id: 2 })), [409, 'sale_not_linked']);
   let r = (await f.ok(sell({ kind: 'pilot', engagement_id: 1 }), 201)).commercial;
-  assert.deepEqual(r.signed_pilot, { state: 'signed', at: '2026-11-06 09:00:00', cases: 12, price_per_case_cents: 48000, total_cents: 576000 });
+  assert.deepEqual(r.signed_pilot, { state: 'signed', at: '2026-11-06 09:00:00', client: '[Client A]', total_cents: 576000, currency: 'USD',
+    cases: 12, approved_per_case_cents: 48000, approved_total_cents: 576000, differs_from_approved: false });
   const none = { state: 'not_recorded' };
   assert.deepEqual([r.delivered_work, r.collected_cash, r.repeat_purchase, r.recurring_from, r.buyer_acceptance], [none, none, none, null, none]);
 
@@ -296,7 +318,7 @@ test('a pilot, delivered work, cash and a repeat purchase are four records', asy
   f.db.exec("UPDATE engagement_invoices SET status = 'paid', paid_at = '2026-12-18'");
   assert.deepEqual(await cash(), { state: 'collected', cents: 576000, outstanding_cents: 0, currency: 'USD', at: '2026-12-18' });
   f.db.exec("UPDATE engagement_invoices SET status = 'void'");
-  assert.deepEqual(await cash(), none);
+  assert.deepEqual(await cash(), { state: 'void' }, 'neither cash nor the absence of an invoice');
 
   const progress = (over: any) => f.req(`/${uid}/progress`, { body: { delivered_cases: 10, measured_cases: 10, hours_released_per_case: 3.99, source: 'Case log', as_of: '2026-12-20', ...over } });
   for (const over of [{ measured_cases: 11 }, { measured_cases: 0 }, { hours_released_per_case: null }, { source: '' }, { as_of: null }]) assert.deepEqual(code(await progress(over)), [400, 'invalid_input']);
@@ -313,11 +335,111 @@ test('a pilot, delivered work, cash and a repeat purchase are four records', asy
   assert.deepEqual((await f.ok(f.req('/commercial', { who: OTHER_FIRM }))).records, []);
 });
 
+test('the signed amount is the engagement\'s own price, beside the approved one', async (t) => {
+  const f = fixture(t), uid = await f.approved();
+  f.engagement(1, 61, 51, '2026-11-06 09:00:00', 'accepted', 2999.99);
+  const s = (await f.ok(f.sell(uid, 'pilot', 1), 201)).commercial.signed_pilot;
+  assert.deepEqual([s.total_cents, s.currency, s.approved_per_case_cents, s.approved_total_cents, s.differs_from_approved], [299999, 'USD', 48000, 576000, true]);
+  // An engagement is priced in dollars, so an approval in euros is shown and not compared.
+  const eur = (v: any): any => JSON.parse(JSON.stringify(v).replaceAll('"USD"', '"EUR"'));
+  const other = (await f.ok(f.req('/', { body: eur(body()) }), 201)).uid;
+  await f.approve(other); f.engagement(2);
+  const e = (await f.ok(f.sell(other, 'pilot', 2), 201)).commercial;
+  assert.deepEqual([e.currency, e.signed_pilot.currency, e.signed_pilot.total_cents, e.signed_pilot.approved_total_cents, e.signed_pilot.differs_from_approved], ['EUR', 'USD', 576000, 576000, null]);
+});
+
+test('an engagement accepted before the version was approved is refused, as a pilot and as a repeat', async (t) => {
+  const f = fixture(t), uid = await f.approved();
+  f.engagement(1, 61, 51, '2026-11-05 11:59:59');
+  // The same day, before noon and after it, in the form the acceptance route writes.
+  f.engagement(2, 61, 51, '2026-11-05T11:59:59.000Z'); f.engagement(3, 61, 51, '2026-11-05T12:00:00.000Z');
+  for (const id of [1, 2]) assert.deepEqual(code(await f.sell(uid, 'pilot', id)), [409, 'sale_not_linked'], `engagement ${id}`);
+  await f.ok(f.revise(uid), 201);
+  await f.approve(uid, 2, '2026-11-20 12:00:00');
+  assert.deepEqual(code(await f.sell(uid, 'pilot', 3, 2)), [409, 'sale_not_linked'], 'accepted for v1, not for v2');
+  await f.ok(f.sell(uid, 'pilot', 3), 201);
+  f.engagement(4, 61, 51, '2026-11-10 09:00:00'); f.engagement(5, 61, 51, '2026-11-21 09:00:00');
+  assert.deepEqual(code(await f.sell(uid, 'repeat', 4, 2)), [409, 'sale_not_linked'], 'a repeat of v2 from before v2');
+  assert.equal((await f.ok(f.sell(uid, 'repeat', 5, 2), 201)).commercial.repeat_purchase.count, 1);
+});
+
+test('nothing repeats a cancelled pilot, and a new engagement replaces it as the pilot', async (t) => {
+  const f = fixture(t), uid = await f.approved();
+  f.engagement(1); f.engagement(2, 61, 51, '2026-11-20 09:00:00'); f.engagement(3, 61, 51, '2026-12-01 09:00:00'); f.engagement(4, 61, 51, '2026-12-10 09:00:00');
+  await f.ok(f.sell(uid, 'pilot', 1), 201);
+  await f.ok(f.sell(uid, 'repeat', 2), 201);
+  f.db.exec("UPDATE engagements SET status = 'cancelled' WHERE id = 1");
+  const r = await f.record();
+  assert.deepEqual([r.engagement_id, r.signed_pilot.state, r.repeat_purchase, r.recurring_from], [1, 'cancelled', { state: 'not_recorded' }, null]);
+  assert.deepEqual(code(await f.sell(uid, 'repeat', 3)), [409, 'sale_not_linked']);
+  await f.ok(f.sell(uid, 'pilot', 3), 201);
+  const n = await f.record();
+  assert.deepEqual([n.engagement_id, n.signed_pilot.state, n.repeat_purchase, n.recurring_from], [3, 'signed', { state: 'not_recorded' }, null], 'a purchase from before the new pilot does not repeat it');
+  assert.deepEqual(code(await f.sell(uid, 'pilot', 4)), [409, 'sale_not_linked'], 'one live pilot');
+  await f.ok(f.report(uid, 2, '2026-12-05'), 201);
+  assert.equal((await f.record()).delivered_work.cases_delivered, 2, 'progress is on the pilot that counts');
+  assert.equal((await f.ok(f.sell(uid, 'repeat', 4), 201)).commercial.recurring_from, '2026-12-10 09:00:00');
+  f.db.exec("UPDATE engagements SET status = 'cancelled' WHERE id = 3");
+  assert.deepEqual([(await f.record()).engagement_id, (await f.record()).recurring_from], [3, null], 'the last cancelled pilot is the one shown');
+});
+
+test('a purchase by the first buyer does not repeat a replacement pilot of another', async (t) => {
+  const f = fixture(t), uid = await f.approved();
+  f.engagement(1); f.engagement(2, 61, 51, '2026-12-10 09:00:00'); f.engagement(3, 62, 51, '2026-12-01 09:00:00');
+  await f.ok(f.sell(uid, 'pilot', 1), 201);
+  await f.ok(f.sell(uid, 'repeat', 2), 201);
+  f.db.exec("UPDATE engagements SET status = 'cancelled' WHERE id = 1");
+  await f.ok(f.sell(uid, 'pilot', 3), 201);
+  const r = await f.record();
+  assert.deepEqual([r.signed_pilot.client, r.repeat_purchase, r.recurring_from], ['[Client B]', { state: 'not_recorded' }, null]);
+});
+
+test('recurring starts at the earliest repeat purchase, whichever was linked first', async (t) => {
+  const f = fixture(t), uid = await f.approved();
+  // Later on the pilot's own day, in the other form a time is stored in.
+  f.engagement(1, 61, 51, '2026-11-06T09:00:00.000Z'); f.engagement(2, 61, 51, '2026-12-10 09:00:00'); f.engagement(3, 61, 51, '2026-11-06 10:00:00');
+  for (const [kind, id] of [['pilot', 1], ['repeat', 2], ['repeat', 3]] as const) await f.ok(f.sell(uid, kind, id), 201);
+  const r = await f.record();
+  assert.deepEqual([r.repeat_purchase.count, r.recurring_from], [2, '2026-11-06 10:00:00']);
+});
+
+test('progress never goes back in time, past the pilot, or onto a cancelled one', async (t) => {
+  const f = fixture(t), uid = await f.approved();
+  f.engagement(1);
+  await f.ok(f.sell(uid, 'pilot', 1), 201);
+  await f.ok(f.report(uid, 8, '2026-12-16'), 201);
+  const older = (await f.ok(f.report(uid, 3, '2026-11-10'), 201)).commercial.delivered_work;
+  assert.deepEqual([older.cases_delivered, older.as_of, f.count('service_comparison_progress')], [8, '2026-12-16', 2], 'kept, and not the total so far');
+  assert.equal((await f.ok(f.report(uid, 7, '2026-12-16'), 201)).commercial.delivered_work.cases_delivered, 7, 'a correction of the same day');
+  const over = await f.report(uid, 13, '2026-12-17');
+  assert.deepEqual(code(over), [409, 'more_than_pilot']);
+  assert.match(over.body.message, /covers 12 cases/);
+  await f.ok(f.report(uid, 12, '2026-12-17'), 201);
+  f.db.exec("UPDATE engagements SET status = 'cancelled' WHERE id = 1");
+  assert.deepEqual(code(await f.report(uid, 12, '2026-12-18')), [409, 'pilot_cancelled']);
+  assert.equal(f.count('service_comparison_progress'), 4);
+});
+
+test('sending one create twice makes one comparison, and its request id is not reused', async (t) => {
+  const f = fixture(t), sent = { ...body(), request_id: 'create-same' };
+  const first = await f.ok(f.req('/', { body: sent }), 201);
+  assert.equal((await f.ok(f.req('/', { body: sent }), 200)).uid, first.uid);
+  assert.deepEqual([f.count('service_comparisons'), f.count('service_comparison_versions'), f.count('service_comparison_costs')], [1, 1, 1]);
+  assert.deepEqual(code(await f.req('/', { body: { ...sent, buyer_name: '[Client B]' } })), [409, 'request_id_reused']);
+  const theirs = await f.ok(f.req('/', { body: sent, who: COLLEAGUE }), 201);
+  assert.notEqual(theirs.uid, first.uid, 'an id is one person\'s');
+  assert.equal((await f.ok(f.req('/', { body: sent, who: COLLEAGUE }))).uid, theirs.uid);
+  for (const request_id of [undefined, 'short', 'has a space']) assert.deepEqual(code(await f.req('/', { body: { ...sent, request_id } })), [400, 'invalid_input']);
+  assert.equal(f.count('service_comparisons'), 2);
+});
+
 test('a sale needs an approved version and a live engagement of this firm', async (t) => {
   const f = fixture(t), open = await f.create(), uid = await f.approved();
   f.engagement(1); f.engagement(4, 61, 52); f.engagement(5, 61, 51, '2026-11-06 09:00:00', 'cancelled');
   const sell = (id: number, on = uid) => f.req(`/${on}/sales`, { body: { kind: 'pilot', version: 1, engagement_id: id } });
   assert.deepEqual(code(await sell(1, open)), [409, 'sale_not_linked']);
+  await f.ok(f.ask(open), 201);
+  assert.deepEqual(code(await sell(1, open)), [409, 'sale_not_linked'], 'asked for, not approved');
   assert.equal((await sell(4)).status, 404);
   assert.deepEqual(code(await sell(5)), [409, 'sale_not_linked']);
   // An engagement of another company than the one selected is not there.
