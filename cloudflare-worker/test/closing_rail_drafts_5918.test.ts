@@ -64,6 +64,8 @@ test('R2 · owner/due: one proposal per item from its current values; invalid or
     assert.equal(first.status, 200, JSON.stringify(first.body));
     const p = first.body.proposals[0];
     assert.deepEqual([p.item_uid, p.owner_user_id, p.due_date], ['it-11', LEAD, '2026-12-18']);
+    // D6866 part 4: the name travels beside the id, so the screen can say who.
+    assert.equal(p.owner_name, (w.db.prepare('SELECT name FROM users WHERE id = ?').get(LEAD) as any).name);
     assert.deepEqual(p.basis, { owner_user_id: null, owner_label: null, due_date: null }, 'made from the item as it stands');
     assert.deepEqual(w.item('it-11'), { owner_user_id: null, owner_label: null, due_date: null }, 'a proposal writes nothing into the item');
     const candidates = JSON.parse(w.seen[0].messages[1].content.replace(/^[\s\S]*?(\{[\s\S]*\})[\s\S]*$/, '$1')).candidates.map((x: any) => x.id);

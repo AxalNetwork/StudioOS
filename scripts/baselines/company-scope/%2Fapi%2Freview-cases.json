@@ -1,0 +1,8 @@
+{
+  "GET /api/review-cases/source": {
+    "kind": "filter"
+  },
+  "POST /api/review-cases": {
+    "kind": "target"
+  }
+}
