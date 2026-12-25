@@ -402,3 +402,47 @@ test('a condition’s owner round-trips through create, /:uid and /commit-room',
   assert.equal(rc.owner_user_id, MEMBER_C);
   assert.equal(rc.owner_label, 'Founder');
 });
+
+// ── D10798 part 2 (owner, 2026-12-25): a member who is no longer eligible ──
+const loses: Record<string, (db: any, id: number) => void> = {
+  'left the firm': (db, id) => db.prepare('DELETE FROM user_company_links WHERE user_id = ?').run(id),
+  // They still hold the Partner licence, so the committee is open to them; with no licence left it is not.
+  'lost the Investor licence': (db, id) => { db.prepare("INSERT INTO account_licences (user_id, licence, source) VALUES (?, 'partner', 'test')").run(id); db.prepare("INSERT INTO licences (uid, licence_ref, licence_family, licence_type, holder_type, holder_id, status, created_at) VALUES (?, ?, 'user', 'investor', 'user', ?, 'suspended', '2026-12-01')").run(`lic-${id}`, `L-${id}`, String(id)); },
+};
+const ballots = (db: any) => db.prepare('SELECT user_id, vote, rationale, created_at FROM ic_votes ORDER BY user_id').all();
+for (const [why, lose] of Object.entries(loses)) {
+  test(`a roster member who ${why}: the recorded vote stands, and they cannot change it, recuse or cast a first one (D10798)`, async () => {
+    const db = freshDb();
+    assert.equal((await call(db, author, `/${DEC}/roster`, { method: 'PUT', body: { user_ids: [COLLEAGUE, MEMBER_C] } })).status, 200);
+    assert.equal((await vote(db, colleague, DEC, 'yes')).status, 200);
+    const before = ballots(db); lose(db, COLLEAGUE); lose(db, MEMBER_C);
+    for (const v of ['no', 'yes', 'abstain', 'recused']) {
+      const res = await vote(db, colleague, DEC, v);
+      assert.deepEqual([res.status, res.body.error], [403, 'voter_no_longer_eligible'], v);
+      assert.ok([403, 404].includes((await vote(db, as(MEMBER_C), DEC, v)).status), `${v}: a first vote`);
+    }
+    assert.deepEqual(ballots(db), before, 'nothing was written or changed');
+    const roster = (await call(db, author, `/${DEC}/roster`)).body;
+    assert.equal(roster.roster.members.find((m: any) => m.user_id === COLLEAGUE).vote, 'yes', 'the vote still counts');
+    // Eligible again: the member votes as anyone on the roster does.
+    db.exec("UPDATE licences SET status = 'active', revision = revision + 1 WHERE uid LIKE 'lic-%'"); db.prepare("INSERT OR IGNORE INTO user_company_links (uid, company_id, user_id) VALUES ('back', ?, ?)").run(FIRM, COLLEAGUE);
+    assert.equal((await vote(db, colleague, DEC, 'no')).status, 200);
+  });
+}
+test('a member who could not vote is not asked to: the list of decisions waiting on them leaves it out (D10798)', async () => {
+  const waiting = async (db: any, who: Who) => { const r = await call(db, who, '/commit-room'); assert.equal(r.status, 200); return r.body.mine_to_vote.rows.map((x: any) => x.uid); };
+  // The Admin sees every decision, so only this rule can leave it out once they are out of the firm.
+  for (const [who, lose] of [[as(MEMBER_C), loses['lost the Investor licence']], [admin, loses['left the firm']]] as const) {
+    const db = freshDb();
+    db.prepare("INSERT INTO user_company_links (uid, company_id, user_id) VALUES ('ada', ?, ?)").run(FIRM, ADMIN); db.prepare("INSERT INTO account_licences (user_id, licence, source) VALUES (?, 'investor', 'test')").run(ADMIN);
+    assert.equal((await call(db, author, `/${DEC}/roster`, { method: 'PUT', body: { user_ids: [ADMIN, MEMBER_C] } })).status, 200);
+    assert.deepEqual(await waiting(db, who), [DEC]); lose(db, who.user); assert.deepEqual(await waiting(db, who), []);
+  }
+});
+test('a decision with no roster, and a decided one, answer as before for a member who lost the licence (D10798)', async () => {
+  const db = freshDb(); await call(db, author, `/${DEC}/roster`, { method: 'PUT', body: { user_ids: [COLLEAGUE, MEMBER_C] } });
+  loses['lost the Investor licence'](db, COLLEAGUE);
+  assert.equal((await vote(db, colleague, LEGACY, 'yes')).status, 200);
+  db.prepare("UPDATE ic_decisions SET status = 'decided' WHERE uid = ?").run(DEC);
+  assert.equal((await vote(db, colleague, DEC, 'yes')).body.error, 'voting_closed');
+});

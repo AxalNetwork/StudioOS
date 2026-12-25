@@ -333,14 +333,17 @@ async function scopedDecisionCount(env: Env, user: User): Promise<number> {
  * list's summary for a decision on both, and reads the detail of the rest.
  */
 async function decisionsToVote(env: Env, user: User, limit = 100): Promise<{ total: number; rows: DecisionRow[] }> {
+  // D10798 part 2: a member the vote route would refuse as no longer eligible is not asked for a vote.
+  if (!(await heldLicences(env.DB, { id: Number(user.id), role: user.role })).includes('investor')) return { total: 0, rows: [] };
   const scope = icDecisionScope(user);
   const where = `${scope.sql} AND d.status IS NOT 'decided'
+    AND (d.company_id IS NULL OR EXISTS (SELECT 1 FROM user_company_links ucl WHERE ucl.user_id = ? AND ucl.company_id = d.company_id))
     AND EXISTS (SELECT 1 FROM ic_decision_voters dv WHERE dv.ic_decision_id = d.id AND dv.user_id = ?)
     AND NOT EXISTS (SELECT 1 FROM ic_votes mv WHERE mv.ic_decision_id = d.id AND mv.user_id = ?)`;
   const rows = await env.DB.prepare(
     `SELECT d.*, COUNT(*) OVER () AS to_vote_total FROM ic_decisions d WHERE ${where}
       ORDER BY d.updated_at DESC, d.id DESC LIMIT ?`
-  ).bind(...scope.binds, user.id, user.id, Math.max(1, Math.min(500, Math.trunc(limit))))
+  ).bind(...scope.binds, user.id, user.id, user.id, Math.max(1, Math.min(500, Math.trunc(limit))))
     .all<DecisionRow & { to_vote_total: number }>();
   const found = (rows.results || []) as Array<DecisionRow & { to_vote_total: number }>;
   const total = found.length ? Number(found[0].to_vote_total) : 0;
@@ -1355,6 +1358,14 @@ r.post('/:uid/vote', async (c) => {
       message: 'Voting is closed because this decision has been recorded. No later vote or recusal is recorded.',
     }, 409);
     if (d.status === 'decided') return votingClosed();
+    // D10798 part 2 (owner, 2026-12-25): picked is not enough, the member must still be eligible now. What they already
+    // recorded stands, but they cannot change it, recuse, or cast a first vote.
+    if (roster.length && d.company_id != null && !(await eligibleVoters(c.env, Number(d.company_id), [Number(user.id)])).size) {
+      return c.json({
+        error: 'voter_no_longer_eligible',
+        message: 'You can no longer vote on this decision, because voters must be in the firm and hold the Investor licence. A vote you already recorded stands.',
+      }, 403);
+    }
     const rationale = body.rationale ? String(body.rationale).slice(0, 2000) : null;
     if (vote === 'recused' && !rationale?.trim()) {
       return c.json({
