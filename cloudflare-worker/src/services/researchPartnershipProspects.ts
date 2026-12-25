@@ -9,7 +9,7 @@
  */
 import type { Env } from '../types';
 import { REACHABLE_COMPANIES } from './researchCompanyRead';
-import { hostOf, linkCandidatesToDirectory } from './competitorDirectoryLink';
+import { hostOf, identityForRead } from './competitorDirectoryLink';
 
 export const PROSPECT_OBJECTIVES = Object.freeze([
   'integration',
@@ -374,7 +374,8 @@ export const SQL = Object.freeze({
     FROM json_each(?) q LEFT JOIN ${REACHABLE_COMPANIES} d ON d.uid = q.value
     LEFT JOIN research_company_reviews r ON r.uid = q.value`,
   ownAnalyses: `SELECT id, title, subject_uid FROM competitor_analyses WHERE user_id = ? ORDER BY updated_at DESC LIMIT ?`,
-  ownCandidates: `SELECT c.id, c.analysis_id, c.name, c.domain, c.url FROM competitor_candidates c
+  ownCandidates: `SELECT c.id, c.analysis_id, c.name, c.domain, c.url,
+    c.directory_uid, c.directory_resolution, c.site_origin FROM competitor_candidates c
     WHERE c.analysis_id IN (SELECT value FROM json_each(?)) ORDER BY c.analysis_id, c.position, c.id LIMIT ?`,
 });
 
@@ -621,14 +622,14 @@ export async function updateProspect(
 }
 
 // ---------------------------------------------------------------------------
-// The detail read's overlap line (D593's link rule, imported)
+// The detail read's overlap line (the Competitors page's own link rule, D7836, imported)
 // ---------------------------------------------------------------------------
 
 export type OverlapMatch = {
   analysis_id: string;
   analysis_title: string | null;
   role: 'subject' | 'competitor';
-  matched_by: 'directory_record' | 'website' | 'name';
+  matched_by: 'directory_record' | 'stored_link' | 'website' | 'name';
   matched_by_label: string;
 };
 export type OverlapRead =
@@ -638,6 +639,7 @@ export type OverlapRead =
 
 const MATCHED_BY_LABELS = {
   directory_record: 'Your analysis is about this directory record',
+  stored_link: 'A competitor in your analysis is linked to this directory record',
   website: 'A competitor in your analysis has this company’s website',
   name: 'A competitor in your analysis has this company’s name',
 } as const;
@@ -650,9 +652,10 @@ const unknownOverlap = (reason: string): OverlapRead => ({
 });
 
 /**
- * Whether one of the caller's own saved analyses links to this company: as its subject, or a candidate the
- * directory link rule (competitorDirectoryLink, D593) settles to this uid. A failed or partial read is unknown,
- * never 'none'.
+ * Whether one of the caller's own saved analyses links to this company: as its subject, or by a competitor whose
+ * directory record is this one, read with `identityForRead` (D7836) as the Competitors page reads it. So a stored
+ * link counts whatever the competitor is called, and one stored as unresolved is not matched by its name. A row
+ * stored before D7836 is still matched on the read. A failed or partial read is unknown, never 'none'.
  */
 export async function readOverlap(
   env: Pick<Env, 'DB'>,
@@ -661,7 +664,7 @@ export async function readOverlap(
 ): Promise<OverlapRead> {
   let analyses: { id: string; title: string | null; subject_uid: string | null }[];
   let moreAnalyses = false;
-  let candidates: { id: string; analysis_id: string; name: string; domain: string | null; url: string | null }[];
+  let candidates: { id: string; analysis_id: string; name: string; domain: string | null; url: string | null; directory_uid: string | null; directory_resolution: string | null; site_origin: string | null }[];
   try {
     analyses = ((await env.DB.prepare(SQL.ownAnalyses).bind(ownerId, PROSPECT_LIMITS.overlapAnalyses + 1).all()).results || []) as any[];
     moreAnalyses = analyses.length > PROSPECT_LIMITS.overlapAnalyses;
@@ -680,21 +683,19 @@ export async function readOverlap(
     .map((a) => ({ analysis_id: a.id, analysis_title: a.title ?? null, role: 'subject', matched_by: 'directory_record', matched_by_label: MATCHED_BY_LABELS.directory_record }));
   const truncated = candidates.length > PROSPECT_LIMITS.overlapCandidates;
   const checked = candidates.slice(0, PROSPECT_LIMITS.overlapCandidates);
-  const linked = await linkCandidatesToDirectory(env.DB as D1Database, checked);
-  if (linked.status === 'unreadable') {
-    if (matches.length) return { state: 'possible_overlap', label: 'Possible competitive overlap', matches };
-    return unknownOverlap('The directory could not be read to link your analyses’ competitors.');
-  }
+  const linked = await identityForRead(env.DB as D1Database, checked);
   const companyHost = hostOf(company.website);
   const seen = new Set(matches.map((m) => m.analysis_id));
-  for (const c of checked) {
-    if (linked.byId.get(String(c.id)) !== company.uid || seen.has(c.analysis_id)) continue;
+  for (const c of linked.rows) {
+    if (c.directory_uid !== company.uid || seen.has(c.analysis_id)) continue;
     seen.add(c.analysis_id);
     const host = hostOf(c.domain) || hostOf(c.url);
-    const by = host && companyHost && host === companyHost ? 'website' : 'name';
+    const by = c.directory_state === 'linked' ? 'stored_link' : host && companyHost && host === companyHost ? 'website' : 'name';
     matches.push({ analysis_id: c.analysis_id, analysis_title: titles.get(c.analysis_id) ?? null, role: 'competitor', matched_by: by, matched_by_label: MATCHED_BY_LABELS[by] });
   }
   if (matches.length) return { state: 'possible_overlap', label: 'Possible competitive overlap', matches };
+  if (linked.status === 'unreadable')
+    return unknownOverlap('The directory could not be read to link your analyses’ competitors.');
   if (moreAnalyses)
     return unknownOverlap(`You have more than ${PROSPECT_LIMITS.overlapAnalyses} saved analyses; only the newest were checked.`);
   if (truncated)
