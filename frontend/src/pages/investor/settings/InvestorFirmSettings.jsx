@@ -32,7 +32,7 @@ const GEOS = ['North America', 'Europe', 'LATAM', 'APAC', 'MENA', 'Africa'];
 const TICKETS = ['<$10k', '$10k-$50k', '$50k-$250k', '$250k-$1M', '$1M+'];
 const TYPES = [
   ['angel', 'Angel investor'], ['family_office', 'Family office'],
-  ['institutional', 'Institutional LP'], ['fund_gp', 'Fund GP'],
+  ['institutional', 'Institutional LP'], ['fund_gp', 'Fund manager'], ['axal_lp', 'LP relationship'],
 ];
 const WEIGHTS = [
   ['mission_driven', 'Mission-driven founders'], ['technical_depth', 'Technical depth'],
