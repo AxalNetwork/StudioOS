@@ -1,4 +1,5 @@
 import { request } from '../api.js';
+import { shellRead } from '../shellRead.js';
 
 /** D7118 (#7118): Wellness reflections, the member's own (wellbeing_reflections.ts).
  * today(tz)                    -> { today, timezone, day|week|month: { period_start, period_end, reflection|null } }
@@ -17,7 +18,7 @@ import { request } from '../api.js';
  */
 const q = encodeURIComponent;
 export const wellbeingReflectionsApi = {
-  today: (tz) => request(`/wellbeing/reflections/today?tz=${q(tz || 'UTC')}`),
+  today: (tz) => shellRead(() => request(`/wellbeing/reflections/today?tz=${q(tz || 'UTC')}`)),
   history: (cadence, limit = 30) => request(`/wellbeing/reflections?cadence=${q(cadence)}&limit=${q(limit)}`),
   earlier: (limit = 30) => request(`/wellbeing/reflections/earlier?limit=${q(limit)}`),
   monthSummary: (month) => request(`/wellbeing/reflections/months/${q(month)}/summary`),

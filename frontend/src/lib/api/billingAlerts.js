@@ -1,4 +1,5 @@
 import { request } from '../api.js';
+import { shellRead } from '../shellRead.js';
 
 /**
  * D1052 (#2903): the member's billing alerts, /api/billing (billing.ts).
@@ -9,7 +10,7 @@ import { request } from '../api.js';
  */
 // D1133: keep one validated nonce per open card form and reuse it on retries.
 export const billingAlertsApi = {
-  list: () => request('/billing/alerts'),
+  list: () => shellRead(() => request('/billing/alerts')),
   pay: (id) => request(`/billing/alerts/${encodeURIComponent(id)}/pay`, { method: 'POST' }),
   updateCard: (id, nonce) => request(`/billing/alerts/${encodeURIComponent(id)}/update-card`, { method: 'POST', body: JSON.stringify({ nonce }) }),
   confirm: (id) => request(`/billing/alerts/${encodeURIComponent(id)}/confirm`, { method: 'POST' }),

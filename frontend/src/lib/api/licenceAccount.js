@@ -3,6 +3,7 @@
 // statement. Worker: routes/licence.ts (/api/licence/mine/*), scoped to the
 // caller's own licence. Nothing here returns a full account number.
 import { request, refusalError } from '../api.js';
+import { shellRead } from '../shellRead.js';
 
 const enc = encodeURIComponent;
 
@@ -35,7 +36,7 @@ export const licenceAccountApi = {
   // Issued, paid and void statements, each period's usage report (`usage`), and the masked `payment` or its refusal.
   statements: () => request('/licence/mine/statements'),
   // The Summary's "Needs you" list and the sidebar count, in order, each item with its link.
-  needs: () => request('/licence/mine/needs'),
+  needs: () => shellRead(() => request('/licence/mine/needs')),
   // "Send now": a branch's own usage push. HQ answers 501 usage_branch_only.
   sendUsage: () => request('/licence/mine/usage/send', { method: 'POST' }),
   // A request to HQ (an escalation); it never writes the statement's disputed amount.

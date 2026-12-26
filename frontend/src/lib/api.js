@@ -9,6 +9,7 @@ import { readAllPages } from './pagedRead.js';
 import { sessionEndedRedirectAfter401 } from './pendingNext.js';
 import { reportSessionOutcome } from './sessionEnd.js';
 import { advisorAnswerBody } from './api/advisor.js';
+import { shellRead } from './shellRead.js';
 
 // D527 — API domain modules. A new API domain goes in its own file,
 // lib/api/<domain>.js, so unrelated features stop colliding in this file.
@@ -618,6 +619,22 @@ export function sharedRead(name, run) {
   return read;
 }
 
+/**
+ * D10505: STOP A SECOND SEND THAT NOW BELONGS TO SOMEONE ELSE.
+ *
+ * `request()` builds its headers once. Before it sends again (after a 429, or
+ * after a step-up) the member may have signed out, or moved to another company.
+ * The second send would still name the earlier one, so it is not made. The
+ * caller gets the `AbortError` a cancelled read gets.
+ */
+function identityChanged() {
+  return new DOMException('Request identity changed', 'AbortError');
+}
+function companyChanged() {
+  return Object.assign(new DOMException('Active company changed', 'AbortError'), { companyChanged: true });
+}
+const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+
 // Only replay GETs with a usable Retry-After. Bound the wait so a long rate
 // window cannot keep the page loading indefinitely.
 function rateLimitDelay(response, method) {
@@ -657,6 +674,7 @@ export async function request(path, options = {}, rateLimitRetried = false) {
     const isFormData = typeof FormData !== 'undefined' && options.body instanceof FormData;
     const authHeaders = getAuthHeaders();
     const csrfHeader = getCsrfHeader(options.method);
+    const memberHeader = getIdentityHeader();
     const companyHeader = getActiveCompanyHeader();
     // D765: the rail's page (and option), so the Worker records and switches each run by it.
     const railHeader = railPageHeaders();
@@ -691,9 +709,8 @@ export async function request(path, options = {}, rateLimitRetried = false) {
       // entire retry, including the wait.
       void res.body?.cancel().catch(() => {});
       await waitForRateLimit(delay, deadline.signal);
-      if (JSON.stringify(authHeaders) !== JSON.stringify(getAuthHeaders())) {
-        throw new DOMException('Request identity changed', 'AbortError');
-      }
+      if (!same(authHeaders, getAuthHeaders())) throw identityChanged();
+      if (!same(companyHeader, getActiveCompanyHeader())) throw companyChanged();
       rateLimitRetried = true;
       res = await send();
     }
@@ -855,6 +872,10 @@ export async function request(path, options = {}, rateLimitRetried = false) {
         } catch {
           throw e; // user cancelled — surface the original 403
         }
+        // D10505: a write confirmed for one member or company is never sent for another. The member
+        // is compared without the token, which a support session may renew while the prompt is open.
+        if (!same(memberHeader, getIdentityHeader())) throw identityChanged();
+        if (!same(companyHeader, getActiveCompanyHeader())) throw companyChanged();
         // The modal wait happens above, so this attempt is armed fresh by the
         // recursive call rather than inheriting a clock already part-spent.
         deadline.cleanup();
@@ -5578,6 +5599,13 @@ export const api = {
       request(`/research/diligence/${encodeURIComponent(grantUid)}/files/${encodeURIComponent(fileUid)}`),
   },
 };
+
+// D10505: the reads the shell makes. See `shellRead`.
+for (const name of ['getMe', 'listMyCompanies', 'notificationsUnreadCount', 'listNotifications', 'myLicence',
+  'getAppearanceSettings', 'getExplainersDismissed', 'getMyPersonas', 'onboardingGetProgress']) {
+  const read = api[name];
+  api[name] = (...args) => shellRead(() => read(...args));
+}
 
 // Task #3 — Due Diligence module. Admin/partner/investor/advisor only;
 // founders are blocked at the worker level (any 403 surfaces directly).

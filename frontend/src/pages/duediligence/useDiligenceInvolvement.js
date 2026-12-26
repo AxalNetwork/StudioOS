@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { shellRead } from '../../lib/shellRead.js';
 import { ddDeskApi } from '../../lib/api/ddDesk';
 import { DILIGENCE_ROLES } from '../../sidebarConfig';
 
@@ -6,7 +7,7 @@ import { DILIGENCE_ROLES } from '../../sidebarConfig';
  * their first case or when the list fails. Partners/advisors retain their
  * involvement rule. Cached answers are scoped to the account and role. */
 const answered = new Map();
-const readOne = () => ddDeskApi.cases({ page_size: 1 });
+const readOne = () => shellRead(() => ddDeskApi.cases({ page_size: 1 }));
 
 export function useDiligenceInvolvement(user, role, load = readOne) {
   const id = user?.id ?? null;
