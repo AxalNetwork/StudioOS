@@ -18,6 +18,7 @@ import { SignJWT } from 'jose';
 
 import { mount } from '../src/routes/grow_claims.ts';
 import { CLAIM_CHANNELS, EVIDENCE_CLASSES, SYNTHETIC_LABEL } from '../src/services/growClaims.ts';
+import { hardDeleteProject } from '../src/services/projectTrash.ts';
 import { d1Over, onStatements } from './_d1_sqlite.mjs';
 import { SCHEMA_OPTIONS, loadSchema } from './_schema_once.mjs';
 
@@ -353,7 +354,8 @@ test('nothing served says approved, no log holds the words, and a deleted ventur
   assert.doesNotMatch(JSON.stringify(rest), /approved/i);
   assert.deepEqual(w.audits().map((a) => a.action), ['grow_claim_created', 'grow_claim_evidence_attached', 'grow_claim_placement_added', 'grow_claim_correction_recorded', 'grow_claim_withdrawn']);
   assert.doesNotMatch(JSON.stringify(w.audits()), /Secret|pilot/i);
-  w.db.exec('DELETE FROM grow_campaigns WHERE id = 1');
+  await hardDeleteProject(w.env, 7);
+  assert.equal(w.db.prepare('SELECT 1 FROM projects WHERE id = 7').get(), undefined);
   for (const table of ['grow_campaign_claims', 'grow_campaign_claim_revisions', 'grow_campaign_claim_evidence', 'grow_campaign_claim_placements', 'grow_campaign_placement_revisions', 'grow_campaign_claim_corrections']) assert.equal(w.count(table), 0, table);
 });
 
