@@ -248,6 +248,20 @@ async function transientRefusal(env: Env, ref: string): Promise<boolean> {
   }
 }
 
+/**
+ * The setup token shares `users.verification_token` with the emailed link, so
+ * it is stored in a form no emailed link's bare hash can equal: the two
+ * routes that take a link refuse a setup token, and /setup-totp refuses a
+ * link. Its issue time lets a sign-out-everywhere (`users.jwt_min_iat`) end
+ * it, as it ends every session opened before.
+ */
+const storedSetupToken = async (raw: string, issuedAt: number) => `setup:${issuedAt}:${await hashToken(raw)}`;
+
+async function setupTokenStands(stored: string | null, raw: string, floor: number): Promise<boolean> {
+  const issuedAt = Number(/^setup:(\d+):/.exec(stored ?? '')?.[1]);
+  return issuedAt > 0 && issuedAt >= floor && stored === await storedSetupToken(raw, issuedAt);
+}
+
 async function sendVerification(env: Env, email: string, name: string, userId: number): Promise<{ sent: boolean; verificationUrl: string; tokenStored: boolean }> {
   const rawToken = generateToken();
   const tokenHash = await hashToken(rawToken);
@@ -638,10 +652,13 @@ auth.post('/confirm-verify-email', safe('confirm-verify-email', 'Could not confi
   if (Number(user.is_active ?? 1) === 0) { await sql.end(); return c.json({ error: 'Account is inactive' }, 403); }
 
   const setupToken = generateToken();
-  const setupHash = await hashToken(setupToken);
+  const setupStored = await storedSetupToken(setupToken, Math.floor(Date.now() / 1000));
   const setupExpires = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString();
 
-  await sql`UPDATE users SET email_verified = true, verification_token = ${setupHash}, verification_token_expires = ${setupExpires} WHERE id = ${user.id}`;
+  // One statement spends the link.
+  const claimed = await sql`UPDATE users SET email_verified = true, verification_token = ${setupStored}, verification_token_expires = ${setupExpires}
+    WHERE id = ${user.id} AND verification_token = ${tokenHash} RETURNING id`;
+  if (claimed.length === 0) { await sql.end(); return c.json({ error: 'Invalid or expired verification link.' }, 400); }
   // T22.1 — PII redaction: drop name/email from details; actor stores hash.
   const verifEmailHash = await hashEmail(user.email);
   await sql`INSERT INTO activity_logs (action, details, actor, user_id) VALUES ('email_verified', ${`email verified (email_hash=${verifEmailHash})`}, ${verifEmailHash}, ${user.id})`;
@@ -703,8 +720,7 @@ auth.post('/setup-totp', safe('setup-totp', 'Could not set up authenticator. Ple
   const user = users[0];
   if (!user.email_verified) { await sql.end(); return c.json({ error: 'Email not verified.' }, 403); }
 
-  const tokenHash = await hashToken(token);
-  if (user.verification_token !== tokenHash) { await sql.end(); return c.json({ error: 'Invalid setup token.' }, 403); }
+  if (!(await setupTokenStands(user.verification_token, String(token), Number(user.jwt_min_iat ?? 0)))) { await sql.end(); return c.json({ error: 'Invalid setup token.' }, 403); }
   if (user.verification_token_expires && new Date() > new Date(user.verification_token_expires)) {
     await sql.end(); return c.json({ error: 'Setup token expired.' }, 403);
   }
