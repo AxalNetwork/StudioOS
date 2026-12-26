@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { accountLicencesApi } from '../../../lib/api/accountLicences.js';
-import { grantedLabel, sourceLabel } from '../../account/licencesModel.js';
+import { grantedLabel, licencesView, sourceLabel, withheldLabel } from '../../account/licencesModel.js';
 
 /**
  * D4473 (#4473) — the account drawer's "Licences" block (`/admin/accounts/all/:id`, Profile tab).
@@ -27,13 +27,13 @@ export function refusalWords(error) {
 }
 
 export default function AccountLicencesBlock({ userId }) {
-  const [state, setState] = useState({ status: 'loading', held: [], addable: [] });
+  const [state, setState] = useState({ status: 'loading', held: [], withheld: [], addable: [] });
   const [busy, setBusy] = useState('');
   const [note, setNote] = useState(null);
 
   const load = useCallback(() => accountLicencesApi.forAccount(userId)
-    .then((body) => setState({ status: 'ready', held: body?.held || [], addable: body?.addable || [] }))
-    .catch(() => setState({ status: 'error', held: [], addable: [] })), [userId]);
+    .then((body) => setState({ status: 'ready', ...licencesView(body) }))
+    .catch(() => setState({ status: 'error', held: [], withheld: [], addable: [] })), [userId]);
   useEffect(() => { load(); }, [load]);
 
   const change = async (licence, kind) => {
@@ -68,6 +68,12 @@ export default function AccountLicencesBlock({ userId }) {
                     Revoke
                   </button>
                 )}
+              </li>
+            ))}
+            {state.withheld.map((row) => (
+              <li key={row.licence} data-testid={`drawer-withheld-${row.licence}`}>
+                <b className="font-semibold text-gray-900 dark:text-gray-100">{row.label || row.licence}</b>
+                {` · Primary · ${withheldLabel(row.status)}, so not held`}
               </li>
             ))}
           </ul>

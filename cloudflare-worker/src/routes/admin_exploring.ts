@@ -22,6 +22,7 @@ import type { Env } from '../types';
 import { requireAdmin } from '../auth';
 import { getSQL } from '../db';
 import { logAdminAction } from '../services/adminAudit';
+import { changePrimaryRole } from '../services/accountLicences';
 import { createAndSendEnvelope, templateBodyRefusal } from './esign';
 import { refuse } from '../util/refusal';
 import { ensureExploringSchema } from '../services/exploringSchema';
@@ -254,7 +255,8 @@ adminExploring.post('/users/:id/assign-role', async (c) => {
   }
 
   try {
-    await c.env.DB.prepare(`UPDATE users SET role = ? WHERE id = ?`).bind(role, target.id).run();
+    // D11267: with the licence the new role names, in one batch.
+    await changePrimaryRole(c.env.DB, { userId: target.id, role, actorId: admin.id, source: 'exploring_assign_role' });
   } catch (e) {
     console.error('[admin_exploring] role assignment failed', e);
     return c.json({ error: 'Role update failed' }, 500);
