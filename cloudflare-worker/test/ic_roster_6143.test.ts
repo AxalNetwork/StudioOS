@@ -316,6 +316,24 @@ for (const [what, lose] of LOSES_ELIGIBILITY) for (const cast of ['yes', 'recuse
   });
 }
 
+test('a vote cast while a save is checking eligibility keeps its member on the roster (D10798)', async () => {
+  const db = freshDb();
+  assert.equal((await call(db, author, `/${DEC}/roster`, { method: 'PUT', body: { user_ids: [AUTHOR, MEMBER_C] } })).status, 200);
+  const real = db.prepare.bind(db);
+  let landed = false;
+  (db as any).prepare = (sql: string) => {
+    if (!landed && sql.includes('json_each')) {
+      landed = true;
+      real("INSERT INTO ic_votes (ic_decision_id, user_id, vote, rationale) SELECT id, ?, 'yes', 'Reason.' FROM ic_decisions WHERE uid = ?").run(MEMBER_C, DEC);
+    }
+    return real(sql);
+  };
+  const r = await call(db, author, `/${DEC}/roster`, { method: 'PUT', body: { user_ids: [AUTHOR] } });
+  assert.equal(landed, true);
+  assert.deepEqual(rosterRows(db, DEC), [AUTHOR, MEMBER_C]);
+  assert.deepEqual([r.body.roster.voted, r.body.roster.off_roster], [1, 0]);
+});
+
 test('a first roster keeps an earlier voter who is no longer eligible (D10798)', async () => {
   const db = freshDb();
   assert.equal((await vote(db, colleague, DEC, 'no')).status, 200);

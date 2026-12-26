@@ -1593,16 +1593,20 @@ r.put('/:uid/roster', async (c) => {
     const at = nowIso();
     const stmts = [
       ...current.filter((m) => !wanted.has(Number(m.user_id))).map((m) => c.env.DB.prepare(
-        'DELETE FROM ic_decision_voters WHERE ic_decision_id = ? AND user_id = ?'
-      ).bind(d.id, m.user_id)),
+        // The votes were read before the eligibility checks, so a vote cast since then keeps its member here too.
+        `DELETE FROM ic_decision_voters WHERE ic_decision_id = ? AND user_id = ?
+            AND NOT EXISTS (SELECT 1 FROM ic_votes v WHERE v.ic_decision_id = ? AND v.user_id = ?)`
+      ).bind(d.id, m.user_id, d.id, m.user_id)),
       ...checked.ids.filter((n) => !have.has(n)).map((n) => c.env.DB.prepare(
         'INSERT OR IGNORE INTO ic_decision_voters (ic_decision_id, user_id, added_by, added_at) VALUES (?, ?, ?, ?)'
       ).bind(d.id, n, user.id, at)),
     ];
     if (stmts.length) await c.env.DB.batch(stmts);
     const saved = await loadVoters(c.env, d.id);
+    const cast = await c.env.DB.prepare('SELECT user_id, vote FROM ic_votes WHERE ic_decision_id = ?')
+      .bind(d.id).all<{ user_id: number; vote: string }>();
     return c.json({
-      roster: rosterSummary(saved, voteRows),
+      roster: rosterSummary(saved, (cast.results || []) as Array<{ user_id: number; vote: string }>),
       may_edit: true,
       no_longer_eligible: await noLongerEligible(c.env, Number(d.company_id), saved),
       ...candidateFields(await rosterCandidates(c.env, Number(d.company_id))),
