@@ -50,3 +50,7 @@
 .dark .fb-wp-tag.is-blocked{border-color:#7f2d3b;background:#321218;color:#fda4af}
 .dark .fb-wp-tag.is-in_progress,.dark .fb-wp-tag.is-not_started{border-color:#92400e;background:#2b1d0a;color:#fcd34d}
 .dark .fb-wp-blocked{color:#fda4af}
+.fb-wp-review{margin:0;padding:16px 20px}
+.fb-wp-review a:not(.fb-wp-button){color:#5b21b6;font-weight:600;text-decoration:underline;text-underline-offset:2px}
+.dark .fb-wp-review a:not(.fb-wp-button){color:#c4b5fd}
+@media(max-width:1023px){.fb-wp-review a:not(.fb-wp-button){display:inline-flex;align-items:center;min-height:44px}}

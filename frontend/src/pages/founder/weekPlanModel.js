@@ -96,3 +96,12 @@ export function milestoneShown(milestones, chosen) {
   const open = (milestones || []).filter((m) => m.state === 'open');
   return { open, shown: open.find((m) => m.uid === chosen) || open[0] || null };
 }
+
+/** This week's releases, the last one before it, and how many carry no publish date. The Worker sends the newest first. */
+export function releasesOf(source, week) {
+  const dated = (source?.items || []).map((x) => ({ ...x, day: (x.detail?.published_at || '').slice(0, 10) })), all = dated.filter((x) => x.day);
+  const inWeek = all.filter((x) => x.day >= week.start && x.day <= week.end), before = all.filter((x) => x.day < week.start);
+  // The read is cut at its newest records. When all of them are from this week or later, more of this week's may be behind the cut.
+  const cut = source?.more && !before.length && dated.length === all.length;
+  return { week: inWeek, last: before[0] || null, undated: dated.length - all.length, count: `${cut ? 'At least ' : ''}${inWeek.length} ${inWeek.length === 1 ? 'release' : 'releases'}` };
+}

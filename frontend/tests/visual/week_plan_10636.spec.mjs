@@ -54,13 +54,14 @@ async function open(page, { width, theme = 'light', answer = () => null }) {
   await page.goto('/build/this-week?project_id=7');
 }
 const AREA = '[data-testid="build-week-plan"]';
-async function good(page, phone) {
-  const found = await new AxeBuilder({ page }).include(AREA).analyze();
+async function good(page, phone, area = AREA) {
+  const found = await new AxeBuilder({ page }).include(area).analyze();
   expect(found.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target).join(' ')}`)).toEqual([]);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
-  if (phone) for (const el of await page.locator(`${AREA} :is(button, select, a):visible`).all()) expect(Math.round((await el.boundingBox()).height), await el.evaluate((n) => n.outerHTML.slice(0, 160))).toBeGreaterThanOrEqual(44);
+  if (phone) for (const el of await page.locator(`${area} :is(button, select, a):visible`).all()) expect(Math.round((await el.boundingBox()).height), await el.evaluate((n) => n.outerHTML.slice(0, 160))).toBeGreaterThanOrEqual(44);
 }
 
+const release = (tag, day) => ({ ref: tag, detail: { repository: 'sample/venture-app', tag, published_at: `${day}T10:00:00Z`, url: `https://example.test/${tag}`, prerelease: false } });
 for (const width of [1440, 390]) for (const theme of ['light', 'dark']) {
   const phone = width === 390;
   test(`the week's plan at ${width}px in ${theme}`, async ({ page }) => {
@@ -98,5 +99,17 @@ for (const width of [1440, 390]) for (const theme of ['light', 'dark']) {
     await good(page, phone);
     bad = false; await plan.getByRole('button', { name: 'Retry' }).press('Enter');
     await expect(plan).toContainText('Five customer calls');
+  });
+
+  test(`the technology review at ${width}px in ${theme}`, async ({ page }) => {
+    await open(page, { width, theme, answer: (at) => (at.endsWith('/milestone-evidence') ? { json: { ...evidence, sources: { ...evidence.sources, releases: { state: 'connected', items: [release('v1.4.0', start), release('v1.3.0', before)], more: false } } } } : null) });
+    const opener = page.getByRole('button', { name: 'Technology review' }); await opener.focus(); await page.keyboard.press('Enter');
+    const sheet = page.getByRole('dialog', { name: 'Technology review' });
+    await expect(sheet.getByTestId('review-releases')).toContainText('1 release'); await expect(sheet.getByRole('link', { name: 'Release v1.4.0' })).toHaveAttribute('href', 'https://example.test/v1.4.0');
+    await expect(sheet).toContainText('No build results are kept for a venture yet.');
+    // Tab stays in the sheet, and Escape gives focus back to the button that opened it.
+    for (let i = 0; i < 6; i += 1) { await page.keyboard.press('Tab'); expect(await sheet.evaluate((n) => n.contains(document.activeElement) || !!document.activeElement.closest('[data-sheet-keep]'))).toBe(true); }
+    await good(page, phone, '[data-testid="technology-review"]'); await page.screenshot({ path: test.info().outputPath(`review-${width}-${theme}.png`) });
+    await page.keyboard.press('Escape'); await expect(sheet).toHaveCount(0); await expect(opener).toBeFocused();
   });
 }

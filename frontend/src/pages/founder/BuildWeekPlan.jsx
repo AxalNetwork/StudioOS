@@ -1,23 +1,14 @@
 // D10636 part 4 (#10636, BWR-01, BWR-05 to BWR-07): the week against one milestone, its capacity, its plan and what is
 // unfinished. Every figure comes from the project's Work. A figure nobody records says so, and nothing here is saved.
-import React, { useCallback, useEffect, useId, useState } from 'react';
+import React, { useCallback, useId, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Unreadable, Unrecorded, usePhoneWidth } from '../../ui';
 import { workAdapter } from '../work/workAdapter.js';
 import { dayWords, personWords } from '../work/milestoneModel.js';
 import { STATUS, agentWords, blockerWords, capacityOf, countWords, deliveryWords, estimateWords, isUnfinished, milestoneShown, overWords, personCapacityWords, planOf, weekOf } from './weekPlanModel.js';
+import TechnologyReview from './TechnologyReview';
+import { useWorkRead } from './useWorkRead.js';
 import './buildWeekPlan.css';
-
-const refused = (e) => e?.status === 403 || (e?.status === 404 && (e.code || e.data?.error) === 'not_found');
-/** One read on its own, so a failed one costs its own card and not the page. */
-function useRead(call) {
-  const [read, setRead] = useState({ status: 'loading' });
-  const load = useCallback(async () => {
-    try { const r = await call(); return r.available ? { status: 'ready', data: r.data } : { status: 'off' }; } catch (e) { return { status: refused(e) ? 'denied' : 'error' }; }
-  }, [call]);
-  useEffect(() => { let live = true; setRead({ status: 'loading' }); load().then((r) => { if (live) setRead(r); }); return () => { live = false; }; }, [load]);
-  return [read, async () => { setRead({ status: 'loading' }); setRead(await load()); }];
-}
 
 const Tag = ({ status }) => <span className={`fb-wp-tag is-${status}`}><span aria-hidden="true">{STATUS[status].glyph}</span>{STATUS[status].word}</span>;
 const Muted = ({ children }) => <span className="fb-wp-muted">{children}</span>;
@@ -98,16 +89,18 @@ function Actuals({ plan, projectId }) {
 
 export default function BuildWeekPlan({ projectId, adapter = workAdapter, now }) {
   const phone = usePhoneWidth(), id = useId();
-  const [chosen, setChosen] = useState(null);
-  const [board, retryBoard] = useRead(useCallback(() => adapter.board(projectId), [adapter, projectId]));
-  const [milestones, retryMilestones] = useRead(useCallback(() => adapter.milestoneEvidence(projectId), [adapter, projectId]));
-  const [workload, retryWorkload] = useRead(useCallback(() => adapter.workload(projectId, { weeks: 1 }), [adapter, projectId]));
+  const [chosen, setChosen] = useState(null), [reviewing, setReviewing] = useState(false);
+  const [board, retryBoard] = useWorkRead(useCallback(() => adapter.board(projectId), [adapter, projectId]));
+  const [milestones, retryMilestones] = useWorkRead(useCallback(() => adapter.milestoneEvidence(projectId), [adapter, projectId]));
+  const [workload, retryWorkload] = useWorkRead(useCallback(() => adapter.workload(projectId, { weeks: 1 }), [adapter, projectId]));
   // Work being off, or closed to this person, is one fact about all three reads, so it is said once.
   const all = [board, milestones, workload], is = (status) => all.some((r) => r.status === status);
   if (is('off') || is('denied')) return <section className="fb-wp-card" data-testid="build-week-plan"><h2>The plan</h2><p>{is('off') ? 'The weekly plan is part of Work, which is not switched on yet.' : 'Only this startup’s team can read its weekly plan. Ask its founder for a place on the team.'}</p></section>;
   const plan = board.status === 'ready' ? planOf(board.data?.items, weekOf(now)) : null;
   const { shown } = milestoneShown(milestones.data?.milestones, chosen);
   return <div className="fb-wp" data-testid="build-week-plan">
+    <div className="fb-wp-actions"><button type="button" className="fb-wp-button" onClick={() => setReviewing(true)}>Technology review</button></div>
+    {reviewing ? <TechnologyReview projectId={projectId} adapter={adapter} now={now} onClose={() => setReviewing(false)} /> : null}
     <Milestone read={milestones} onRetry={retryMilestones} projectId={projectId} chosen={chosen} onChoose={setChosen} />
     <Capacity read={workload} onRetry={retryWorkload} waiting={(plan?.planned || []).filter((r) => r.status === 'blocked' && r.card.blockers?.length)} />
     <section className="fb-wp-card" aria-labelledby={id} aria-busy={board.status === 'loading'} data-testid="week-plan">

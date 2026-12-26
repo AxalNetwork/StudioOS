@@ -2,11 +2,12 @@
 // capacity may be totalled, and what every missing or failed read says. Every record is made up.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import React from 'react';
+import React, { act } from 'react';
 import { readFileSync } from 'node:fs';
 import { mountContracts } from './_contracts_dom.mjs';
 import BuildWeekPlan from '../src/pages/founder/BuildWeekPlan.jsx';
-import { agentWords, blockerWords, capacityOf, countWords, deliveryWords, milestoneShown, overWords, personCapacityWords, plannedDay, planOf, statusOf, weekOf } from '../src/pages/founder/weekPlanModel.js';
+import TechnologyReview from '../src/pages/founder/TechnologyReview.jsx';
+import { agentWords, blockerWords, capacityOf, countWords, deliveryWords, milestoneShown, overWords, personCapacityWords, plannedDay, planOf, releasesOf, statusOf, weekOf } from '../src/pages/founder/weekPlanModel.js';
 
 const h = React.createElement;
 const yes = (data) => Promise.resolve({ available: true, data });
@@ -142,3 +143,39 @@ test('This week mounts the plan for the selected startup, outside the roadmap re
   assert.match(page, /\{selectedProject && status !== 'empty' && <BuildWeekPlan key=\{selectedProject\.id\} projectId=\{selectedProject\.id\} \/>\}/);
   assert.match(page, /const \{ start, end \} = weekOf\(\)/);
 });
+
+// ── Part 5: the technology review (BWR-04) ──
+const release = (tag, published_at, over = {}) => ({ ref: tag, detail: { repository: 'sample/app', tag, published_at, url: `https://example.test/${tag}`, prerelease: false, ...over } });
+const reviewed = (releases, over = {}) => ({ milestoneEvidence: () => yes({ can_edit: true, milestones: [], sources: { releases: { state: 'connected', items: [], more: false, ...releases }, reviewed_work: { items: [], more: false } } }), ...over });
+async function review(adapter, fn) {
+  const m = await mountContracts(h(TechnologyReview, { projectId: 7, adapter, now: NOW, onClose() {} })); await m.flush();
+  try { await fn(m); } finally { await m.unmount(); }
+}
+test('releases are counted by the day they were published, and a cut read never claims a total', () => {
+  const of = (items, more = false) => releasesOf({ items, more }, WEEK);
+  const all = of([release('v4', '2026-12-28T00:00:00Z'), release('v3', '2026-12-27T23:00:00Z'), release('v2', '2026-12-21T00:00:00Z'), release('v1', '2026-12-20T23:59:00Z'), release('v0', '2026-12-01T00:00:00Z'), release('x', null)]);
+  assert.deepEqual([all.week.map((r) => r.ref), all.last.ref, all.undated, all.count], [['v3', 'v2'], 'v1', 1, '2 releases']);
+  assert.equal(of([release('v2', '2026-12-22')], true).count, 'At least 1 release');
+  assert.equal(of([release('v2', '2026-12-22'), release('v1', '2026-12-02')], true).count, '1 release', 'an older one in the read proves the week is whole');
+  assert.equal(of([release('v2', '2026-12-22'), release('x', null)], true).count, '1 release', 'undated ones sort last, so the dated ones are all here');
+  assert.deepEqual([of([]).count, of([]).last], ['0 releases', null]);
+});
+test('the review shows this venture\'s releases, and never claims a build', () => review(reviewed({ items: [release('v2', '2026-12-22T10:00:00Z'), release('v1', '2026-12-02T10:00:00Z'), release('v0', null)] }), async (m) => {
+  assert.match(m.text(), /Connected\. Only this venture’s own repository/); assert.match(m.text(), /Builds this week.*Not recorded.*No build results are kept/);
+  assert.match(m.text(), /1 releaseRelease v2 · sample\/app · published 22 Dec 2026The last one before this week:Release v1/); assert.match(m.text(), /No publish date is recorded for 1 release, so no week counts it\./);
+}));
+test('a repository that is not connected, failing or unread each say so, and none reads as zero releases', async () => {
+  await review(reviewed({ state: 'not_connected' }), async (m) => { assert.match(m.text(), /not connected\. Nothing from another project is shown.*Connect repository access/); assert.match(m.text(), /Unavailable until the repository is connected/); assert.doesNotMatch(m.text(), /0 releases/); });
+  await review(reviewed({ state: 'not_connected', items: [release('v2', '2026-12-22')] }), async (m) => assert.match(m.text(), /Release v2.*read while the repository was connected\. A newer release may be missing/));
+  await review(reviewed({ state: 'failing' }), async (m) => assert.match(m.text(), /last sync failed.*A newer release may be missing.*0 releases/));
+  await review(reviewed({ state: 'unreadable' }), async (m) => { assert.match(m.text(), /not a sign that nothing was released/); assert.doesNotMatch(m.text(), /0 releases|not connected/); });
+  let bad = true; const good = reviewed({}).milestoneEvidence;
+  await review({ milestoneEvidence: () => (bad ? fails(500)() : good()) }, async (m) => { assert.match(m.text(), /not a sign that nothing was released/); bad = false; await m.click('Retry'); await m.flush(); assert.match(m.text(), /0 releases/); });
+  await review({ milestoneEvidence: fails(403, 'not_member') }, async (m) => assert.match(m.text(), /Only this startup’s team/));
+  await review({ milestoneEvidence: () => Promise.resolve({ available: false }) }, async (m) => assert.match(m.text(), /not switched on yet/));
+});
+test('This week opens the review and closes it', () => open(adapterOf(reviewed({})), async (v) => {
+  assert.equal(v.at('technology-review'), undefined); await v.click('Technology review'); await v.flush();
+  assert.match(v.says('technology-review'), /Connected/);
+  const close = v.nodes().find((n) => n.tagName === 'BUTTON' && /^close/i.test(v.props(n)?.['aria-label'] || '')); await act(async () => v.props(close).onClick({})); assert.equal(v.at('technology-review'), undefined);
+}));
