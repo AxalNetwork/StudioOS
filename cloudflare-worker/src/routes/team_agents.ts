@@ -657,8 +657,7 @@ router.put('/agents/:uid/sponsor', async (c) => {
          updated_at = CURRENT_TIMESTAMP
        WHERE id = ? AND sponsor_user_id = ? AND status <> 'removed'`,
     ).bind(target.id, grants.length ? '[]' : a.tool_grants_json, a.id, a.sponsor_user_id),
-    ...endRunsStatements(c.env, a.id, 'EXISTS (SELECT 1 FROM team_agents x WHERE x.id = ? AND x.sponsor_user_id = ? AND x.assignment_revision = ?)',
-      [a.id, target.id, (a as Assigned).assignment_revision + 1])]);
+    ...endRunsStatements(c.env, a.id, { sponsor: target.id, revision: (a as Assigned).assignment_revision + 1, decision: null })]);
     if (!u.meta?.changes) return say(c, 409, 'sponsor_changed_meanwhile', 'Someone changed this agent a moment ago. Reload it and try again.');
     await forgetRuns(c.env, a, ended);
     await logEvent(c.env, a.id, user.id, 'sponsor_changed', {

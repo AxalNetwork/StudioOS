@@ -481,6 +481,14 @@ test('a run still going ends with the sponsor it was charged to, and its task op
   before(w, () => w.db.prepare('UPDATE team_agents SET monthly_cap_microusd = 1000 WHERE id = 1').run());
   is(await accept(w, uid), 409, 'revision_stale');
   assert.equal(live(), 'runningin_progress');
+  // Two accepts at once: the loser leaves a run the new sponsor has already started.
+  const w2 = world(); const own = task(w2, 't-own', { status: 'in_progress' }), twice = (await ask(w2)).body.request.uid;
+  before(w2, async () => {
+    assert.equal((await accept(w2, twice)).status, 200);
+    w2.db.prepare("INSERT INTO agent_task_runs (uid, agent_id, task_id, attempt, status) VALUES ('run-own', 1, ?, 1, 'running')").run(own);
+  });
+  is(await accept(w2, twice), 409, 'not_open');
+  assert.deepEqual([(w2.db.prepare("SELECT status FROM agent_task_runs WHERE uid = 'run-own'").get() as any).status, (w2.db.prepare('SELECT status FROM scope_tasks WHERE id = ?').get(own) as any).status], ['running', 'in_progress']);
   // A rival gave it to Lee, or to Nia by way of Lee: this change lost, so it ends nothing.
   for (const rival of [[LEE], [EVE, LEE, NIA]]) {
     w.db.prepare('UPDATE team_agents SET sponsor_user_id = ? WHERE id = 1').run(EVE);
@@ -536,7 +544,10 @@ test('a task draft or a plan made for the old sponsor cannot be accepted by its 
   const seen = await setup(); move(seen);
   assert.deepEqual([await draftCode(seen), await planCode(seen), tasks(seen)], ['approval_stale', 'approval_stale', 0]);
   assert.equal((await discardDraft(seen.w.env, seen.s, seen.d, { reason: 'Old' }, seen.eve)).status, 'discarded');
-  // The sponsor changes as the claim is executed, after the check.
+  const back = await setup(); // the first sponsor again, after someone else
+  back.w.db.prepare("INSERT INTO team_agent_events (agent_id, actor_user_id, kind, created_at) VALUES (7, ?, 'sponsor_changed', datetime('now', '+1 minute'))").run(EVE);
+  assert.deepEqual([await draftCode(back), await planCode(back), tasks(back)], ['approval_stale', 'approval_stale', 0]);
+  // The sponsor changes as the claim is executed.
   for (const code of [draftCode, planCode]) {
     const x = await setup(); let done = false;
     const fire = (sql: string) => { if (!done && /UPDATE ai_rail_proposals SET status = \?/.test(sql)) { done = true; move(x); } };

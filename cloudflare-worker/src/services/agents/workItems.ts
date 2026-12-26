@@ -31,7 +31,7 @@
 import type { Env, User } from '../../types';
 import { newUid } from '../../routes/_t13t14t15_helpers';
 import { notify, type NotifyArgs } from '../notify';
-import { agentProposalStale, proposeRail, STALE_WORDS, STILL_SPONSORED } from '../railProposals';
+import { agentProposalStale, proposeRail, STALE_WORDS } from '../railProposals';
 import { canManage, canRead, type Scope } from './teams';
 import { columnOf, createWorkTask, updateWorkTask, WorkRefusal, WORK_TYPES, type WorkTask } from './workBoard';
 
@@ -393,7 +393,10 @@ export async function acceptDraft(env: Env, scope: Project, uid: string, user: U
   const edited = fields && (['title','body','type','module'] as const).some((key) => fields[key] !== task[key]);
   const claim = await env.DB.prepare(
     `UPDATE ai_rail_proposals SET status = ?, decided_by_user_id = ?, decided_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP, decided_payload_json = ?
-     WHERE uid = ? AND rail_option = ? AND record_ref = ? AND status = 'proposed' AND ${STILL_SPONSORED}`,
+     WHERE uid = ? AND rail_option = ? AND record_ref = ? AND status = 'proposed'
+       AND NOT EXISTS (SELECT 1 FROM team_agents a WHERE a.id = ai_rail_proposals.agent_id AND a.sponsor_user_id <> ai_rail_proposals.user_id)
+       AND NOT EXISTS (SELECT 1 FROM team_agent_events e WHERE e.agent_id = ai_rail_proposals.agent_id AND e.kind = 'sponsor_changed'
+         AND datetime(e.created_at) > datetime(ai_rail_proposals.created_at))`,
   ).bind(edited ? 'edited' : 'accepted', Number(user.id), fields ? JSON.stringify({ create_task: fields }) : null, uid, DRAFT_OPTION, draftRecord(scope.id)).run();
   if (!claim.meta?.changes) {
     if (await agentProposalStale(env, uid)) throw new WorkRefusal(409, 'approval_stale', STALE_WORDS);

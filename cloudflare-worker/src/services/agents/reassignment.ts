@@ -56,22 +56,28 @@ const authzRevision = async (env: Env, userId: number) =>
 
 /**
  * For the batch that changes `agentId`'s sponsor: its unfinished runs end and their tasks open again, the column with
- * them as `moveTask` does. `won` is the SQL that is true only when this batch made the change. The last statement
- * returns the runs it ended, for `forgetRuns`.
+ * them as `moveTask` does. They act only once the agent is with `to.sponsor` at `to.revision` and, for an accept, only when
+ * the request carries this batch's `to.decision`: a change that lost ends nothing. The last statement returns the runs
+ * it ended, for `forgetRuns`.
  */
-export function endRunsStatements(env: Env, agentId: number, won: string, binds: unknown[]): D1PreparedStatement[] {
+export function endRunsStatements(env: Env, agentId: number, to: { sponsor: number; revision: number; decision: string | null }): D1PreparedStatement[] {
+  const won = [agentId, to.sponsor, to.revision, to.decision, to.decision] as const;
   return [
     env.DB.prepare(
       `UPDATE scope_tasks SET status = 'open', board_column = CASE WHEN board_column IS NULL THEN NULL ELSE 'ready' END,
               close_reason = NULL, blocked_reason = NULL, updated_at = CURRENT_TIMESTAMP
-        WHERE status = 'in_progress' AND id IN (SELECT task_id FROM agent_task_runs WHERE agent_id = ? AND status IN ('admitted', 'running')) AND ${won}`,
-    ).bind(agentId, ...binds),
+        WHERE status = 'in_progress' AND id IN (SELECT task_id FROM agent_task_runs WHERE agent_id = ? AND status IN ('admitted', 'running'))
+          AND EXISTS (SELECT 1 FROM team_agents a WHERE a.id = ? AND a.sponsor_user_id = ? AND a.assignment_revision = ?)
+          AND (? IS NULL OR EXISTS (SELECT 1 FROM agent_reassignments x WHERE x.decision_uid = ? AND x.status = 'accepted'))`,
+    ).bind(agentId, ...won),
     env.DB.prepare(
       `UPDATE agent_task_runs SET status = 'cancelled', refusal = 'sponsor_changed', ended_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP,
               steps_json = json_insert(steps_json, '$[#]', json_object('name', COALESCE(step, 'load'), 'at', CURRENT_TIMESTAMP, 'status', 'refused', 'summary', 'The agent’s sponsor changed.'))
-        WHERE agent_id = ? AND status IN ('admitted', 'running') AND ${won}
+        WHERE agent_id = ? AND status IN ('admitted', 'running')
+          AND EXISTS (SELECT 1 FROM team_agents a WHERE a.id = ? AND a.sponsor_user_id = ? AND a.assignment_revision = ?)
+          AND (? IS NULL OR EXISTS (SELECT 1 FROM agent_reassignments x WHERE x.decision_uid = ? AND x.status = 'accepted'))
         RETURNING uid`,
-    ).bind(agentId, ...binds),
+    ).bind(agentId, ...won),
   ];
 }
 /** The ended runs leave the live board, and any compute job of theirs stops. Best effort: the runs have ended either way. */
@@ -245,7 +251,7 @@ export async function acceptReassignment(env: Env, user: User, uid: string, o: {
               updated_at = CURRENT_TIMESTAMP
         WHERE id = ? AND assignment_revision = ? AND ${mine}`,
     ).bind(user.id, o.cap, resumes ? 1 : 0, resumes ? 1 : 0, agent.id, o.revision, uid, decision),
-    ...endRunsStatements(env, agent.id, mine, [uid, decision]),
+    ...endRunsStatements(env, agent.id, { sponsor: user.id, revision: o.revision + 1, decision }),
     event('sponsor_changed', { from: names, to: { uid: user.uid, name: user.name }, reason: row.reason, reassignment: uid, ...(row.tools_dropped ? { tools_dropped: row.tools_dropped } : {}) }),
     ...(o.cap === agent.monthly_cap_microusd ? [] : [event('cap_changed', { from_microusd: agent.monthly_cap_microusd, to_microusd: o.cap })]),
     ...(resumes ? [event('resumed', { reason: 'sponsor_changed' })] : []),
