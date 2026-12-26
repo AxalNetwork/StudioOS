@@ -46,6 +46,7 @@ import { Hono } from 'hono';
 import type { Env, User } from '../types';
 import { requireAuth, selectJwt } from '../auth';
 import { isDealOwner } from '../services/dealAccess';
+import { dealHiddenFrom } from '../services/dealPreparation';
 import { heldLicences } from '../services/accountLicences';
 import { refuse } from '../util/refusal';
 import { context as investorDealContext } from './deal_context';
@@ -127,6 +128,8 @@ async function founderDeal(c: any): Promise<{ user: User; deal: { id: number; pr
   ).bind(Number(raw)).first<{ id: number; project_id: number; founder_id: number | null }>();
   // D4631 part 2: the deal audience policy's `owner` (services/dealAccess.ts), or the admin.
   if (!deal || !(user.role === 'admin' || isDealOwner(user, deal.founder_id))) return refuse(c, 404, { code: 'deal_not_found', message: 'Deal not found.' });
+  // D5454: this router is mounted ahead of `deals`, whose guard therefore never runs for it.
+  if (await dealHiddenFrom(c.env, Number(deal.id), 'transactional')) return refuse(c, 404, { code: 'deal_not_found', message: 'Deal not found.' });
   return { user, deal };
 }
 
