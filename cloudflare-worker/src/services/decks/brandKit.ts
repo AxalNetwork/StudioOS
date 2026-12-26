@@ -99,6 +99,9 @@ export function applyBrand(theme: Record<string, any> | null, landing: PaletteKi
   const out: Record<string, any> = { ...(theme ?? {}), kind: 'brand' };
   // D8770-p5 (#8770): applying the kit is a choice of theme, so the template the last one came from is no longer said.
   delete out.origin;
+  // D8770-p6: nor is its palette drawn. Every surface draws a kept palette before the theme's kind, so it would hide the brand's.
+  delete out.colours;
+  delete out.chart;
   if (kit.fonts) out.fonts = { ...kit.fonts }; else delete out.fonts;
   out.chrome = { ...(theme?.chrome ?? {}), logo_corner: true };
   const art = artDirectionOf(kit, theme?.art_direction);

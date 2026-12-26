@@ -10,6 +10,7 @@ import { SignJWT } from 'jose';
 import deckTemplates, { __resetSeedForTest } from '../src/routes/deck_templates.ts';
 import decks, { sanitizeImageUrl } from '../src/routes/decks.ts';
 import deckNew from '../src/routes/deck_new.ts';
+import deckBrandKit from '../src/routes/deck_brand_kit.ts';
 import { contentHash, sanitizeTheme } from '../src/services/decks/slideModel.ts';
 import { ensureProjectMembershipSchema } from '../src/services/projectAccess.ts';
 import { d1Over } from './_d1_sqlite.mjs';
@@ -34,7 +35,7 @@ async function world(locks: string[] = []) {
   for (const part of locks) db.prepare('INSERT INTO deck_brand_locks (project_id, part, locked_by) VALUES (1, ?, 2)').run(part);
   const env: any = { DB: d1Over(db), JWT_SECRET, ENVIRONMENT: 'development' };
   await ensureProjectMembershipSchema(env);
-  const app = new Hono<any>().route('/api/decks', deckTemplates).route('/api/decks', deckNew).route('/api/decks', decks);
+  const app = new Hono<any>().route('/api/decks', deckTemplates).route('/api/decks', deckNew).route('/api/decks', deckBrandKit).route('/api/decks', decks);
   app.onError((err, c) => c.json({ detail: err.message }, (AUTH_ERROR_STATUSES[err.message] || 500) as any));
   const jwt = await new SignJWT({ user_id: 2 }).setProtectedHeader({ alg: 'HS256' }).setIssuedAt().setExpirationTime('1h').sign(new TextEncoder().encode(JWT_SECRET));
   const call = async (method: string, path: string, body?: unknown) => {
@@ -65,6 +66,19 @@ test('each of the 24 templates keeps its colours, chart colours and faces throug
     assert.deepEqual(deck.theme.fonts, { display: t.theme.fonts.display, body: t.theme.fonts.body }, `${t.name}: fonts`);
     assert.ok(contrast(deck.theme.colours.accent_ink, deck.theme.colours.accent) >= 4.5, `${t.name}: words on the accent read`);
   }
+});
+
+test('applying the brand kit to a kept template draws the brand, not the template', async () => {
+  const w = await world();
+  await w.call('GET', '/api/decks/templates');
+  w.db.prepare("INSERT INTO deck_brand_kits (project_id, display_font, body_font, palette_json) VALUES (1, 'Merriweather', 'Work Sans', ?)")
+    .run(JSON.stringify({ ground: '#ffffff', ink: '#111111', accent: '#5b21b6' }));
+  const { deck } = await w.keep(LIBRARY[0].uid);
+  assert.ok(themeColoursOf(deck.theme), 'the template is drawn first');
+  const r = await w.call('POST', `/api/decks/${deck.id}/apply-brand`);
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  assert.deepEqual([r.body.deck.theme.kind, r.body.deck.theme.fonts], ['brand', { display: 'Merriweather', body: 'Work Sans' }]);
+  assert.deepEqual([r.body.deck.theme.colours, r.body.deck.theme.chart], [undefined, undefined]);
 });
 
 test('a locked palette or font pair keeps the version\'s, and the other part still comes from the template', async () => {
