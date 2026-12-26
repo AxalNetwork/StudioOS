@@ -38,7 +38,7 @@ function fixture(withTriggers = true) {
   const db = new DatabaseSync(':memory:', { enableForeignKeyConstraints: false, enableDoubleQuotedStringLiterals: true });
   // #5654: install the production decision CHECK used by profile/logo batches.
   db.exec(tableFromBaseline(readFileSync(new URL('../sql/migrations/202611071200_program_grant_revisions.sql', import.meta.url), 'utf8'), 'decision_guard'));
-  for (const t of ['users', 'projects', 'company_profiles', 'user_company_links', 'activity_logs', 'incorporations']) db.exec(tableFromBaseline(BASELINE, t));
+  for (const t of ['users', 'founders', 'deals', 'projects', 'company_profiles', 'user_company_links', 'activity_logs', 'incorporations']) db.exec(tableFromBaseline(BASELINE, t));
   for (const m of ['597_company_archive_and_events.sql', '685_company_legal_record_and_slugs.sql', '757_company_default_currency.sql', '202611031619_company_logo_change_event.sql', '202611072255_company_profile_version.sql', '202611072325_company_region_codes.sql']) db.exec(mig(m));
   if (withTriggers) db.exec(mig(TRIGGERS));
   db.prepare('INSERT INTO users (id, role, name, email, is_active) VALUES (?, ?, ?, ?, 1)').run(ADA, 'founder', 'Ada Made-up', 'ada@example.test');
@@ -123,7 +123,7 @@ test('create takes the same contract; a logo link is refused and a new company s
   assert.deepEqual([link.status, link.body.code], [400, 'logo_url_not_writable']);
   assert.equal(await call(db, 'POST', '/api/company/create', undefined, 'null').then((r) => r.status), 400, 'a null body is a 400, not a 500');
   assert.equal((db.prepare("SELECT COUNT(*) n FROM company_profiles WHERE company_name = 'Southwind'").get() as any).n, 0, 'nothing was created');
-  const ok = await call(db, 'POST', '/api/company/create', { company_name: 'Southwind', stage: 'seed', website: 'southwind.example', employee_count: '8', international_presence: 'EU, eu, US' });
+  const ok = await call(db, 'POST', '/api/company/create', { company_name: 'Southwind', first_project: { name: 'Southwind One' }, stage: 'seed', website: 'southwind.example', employee_count: '8', international_presence: 'EU, eu, US' });
   assert.equal(ok.status, 200, ok.text);
   const made = db.prepare("SELECT stage, website, employee_count, international_presence, logo_url FROM company_profiles WHERE company_name = 'Southwind'").get() as any;
   assert.deepEqual({ ...made }, { stage: 'seed', website: 'https://southwind.example', employee_count: 8, international_presence: 'EU, US', logo_url: null });

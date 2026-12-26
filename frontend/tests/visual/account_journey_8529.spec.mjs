@@ -76,7 +76,7 @@ for (const width of [1440, 390]) {
       }
 
       // 1. A creates a company, a project inside it and a standalone project.
-      const created = await asA(A.context, j, 'POST', '/api/company/create', { company_name: `Journey Company ${width}` });
+      const created = await asA(A.context, j, 'POST', '/api/company/create', { company_name: `Journey Company ${width}`, first_project: { name: `Journey First ${width}` } });
       const company = created.company ?? created;
       expect(company.id ?? company.company_id, JSON.stringify(created)).toBeTruthy();
       const companyId = Number(company.id ?? company.company_id);

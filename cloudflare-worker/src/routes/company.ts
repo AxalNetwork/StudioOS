@@ -30,6 +30,9 @@ import {
 import { membershipEvent } from '../services/companyMembershipEvents';
 import { seatEndedStatements } from '../services/compliance/companyTasks';
 import { checkSlug, slugHolder, generateSlug } from '../services/slugs';
+import { planFirstProject, readFirstProject } from '../services/companyProjectRule';
+import { isStale } from '../services/projectMove';
+import { getSQL } from '../db';
 import { legalPatch, MESSAGES as LEGAL_MESSAGES } from './company_legal';
 import { currencyCode, CURRENCY_INVALID_MESSAGE } from '../services/currencies';
 import { VOCAB_MESSAGES, checkRegionCodes, regionsOf } from '../services/companyProfileVocab';
@@ -342,7 +345,17 @@ r.post('/company/create', async (c) => {
     }
     const l = legal.sets;
     const uid = newUid();
-    const ins = await c.env.DB.prepare(
+    // D5454 part 7: a company has a project from its first moment, written in the same batch.
+    const first = readFirstProject(body.first_project);
+    if ('code' in first) return refuse(c, 400, { ...first, extra: { field: 'first_project' } });
+    const plan = await planFirstProject(c, user, first.choice, uid, await isSupportSession(c), async () => {
+      const { resolveFounderIdForCreate } = await import('./projects');
+      const sql = getSQL(c.env);
+      try { return await resolveFounderIdForCreate(user as any, {}, sql); } finally { await sql.end(); }
+    });
+    if (plan instanceof Response) return plan;
+    const at = nowIso();
+    const statements = [c.env.DB.prepare(
       `INSERT INTO company_profiles
          (uid, company_name, stage, revenue_range, employee_count, current_products,
           international_presence, expansion_goals, logo_url, website, linkedin_url, description,
@@ -355,18 +368,28 @@ r.post('/company/create', async (c) => {
            g.expansion_goals ?? null,
            // A new company starts with no logo; it is uploaded through POST /company/:uid/logo.
            null, g.website ?? null, g.linkedin_url ?? null,
-           g.description ?? null, nowIso(), nowIso(),
+           g.description ?? null, at, at,
            slug, l.legal_name ?? null, l.legal_form ?? null, l.jurisdiction ?? null,
-           l.registration_number ?? null, l.incorporation_date ?? null).run();
-    const newId = (ins as any).meta?.last_row_id as number;
-    await c.env.DB.batch([
+           l.registration_number ?? null, l.incorporation_date ?? null),
       c.env.DB.prepare(
         `INSERT INTO user_company_links (uid, company_id, user_id, role_in_company, is_primary_admin, created_at)
-         VALUES (?, ?, ?, 'Admin', 1, ?)`
-      ).bind(newUid(), newId, user.id, nowIso()),
-      membershipEvent(c.env, { kind: 'join', companyId: newId, actorUserId: user.id, targetUserId: user.id, after: { role_in_company: 'Admin', is_primary_admin: true } }),
-    ]);
-    const company = await c.env.DB.prepare('SELECT * FROM company_profiles WHERE id = ?').bind(newId).first<Company>();
+         SELECT ?, cp.id, ?, 'Admin', 1, ? FROM company_profiles cp WHERE cp.uid = ?`
+      ).bind(newUid(), user.id, at, uid),
+      c.env.DB.prepare(
+        `INSERT INTO company_membership_events (company_id, project_id, actor_user_id, target_user_id, kind, before_json, after_json)
+         SELECT cp.id, NULL, ?, ?, 'join', NULL, '{"role_in_company":"Admin","is_primary_admin":true}' FROM company_profiles cp WHERE cp.uid = ?`
+      ).bind(user.id, user.id, uid),
+      ...plan.statements,
+    ];
+    let results: D1Result[];
+    try {
+      results = await c.env.DB.batch(statements);
+    } catch (e) {
+      if (isStale(e)) return refuse(c, 409, { code: 'conflict', message: 'That project changed while you were saving. Nothing was created: reload and try again.' });
+      throw e;
+    }
+    await plan.committed(results);
+    const company = await c.env.DB.prepare('SELECT * FROM company_profiles WHERE uid = ?').bind(uid).first<Company>();
     return c.json(await detailDto(c.env, company!, user, await isSupportSession(c)));
   } catch (e) { return mapError(c, e); }
 });

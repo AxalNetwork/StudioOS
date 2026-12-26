@@ -10,6 +10,7 @@ import { recordStageEvent } from '../services/dealStageHistory';
 import { requireAuth, requireRole, generateToken } from '../auth';
 import { resolveActiveCompany, ACTIVE_COMPANY_HEADER } from '../middleware/activeCompany';
 import { membershipEvent } from '../services/companyMembershipEvents';
+import { COMPANY_KEEPS_ONE, isLastProject, LAST_PROJECT } from '../services/companyProjectRule';
 import {
   canAccessProject,
   getProjectMembershipRole,
@@ -1158,6 +1159,12 @@ projects.delete('/:id', async (c) => {
     return c.json({ detail: 'Forbidden: hard delete is admin-only' }, 403);
   }
 
+  // D5454 part 7: a company's only live project is not deleted, by its owner or an admin. One already in the trash may go.
+  if (!project.deleted_at && (await isLastProject(c.env, id))) {
+    await sql.end();
+    return refuse(c, 409, LAST_PROJECT);
+  }
+
   if (hard) {
     // The service performs the explicit, atomic cascade and durable image purge.
     const { hardDeleteProject } = await import('../services/projectTrash');
@@ -1179,8 +1186,10 @@ projects.delete('/:id', async (c) => {
     await sql.end();
     return c.json({ ok: true, soft: true, already_trashed: true });
   }
-  await sql`UPDATE projects SET deleted_at = CURRENT_TIMESTAMP WHERE id = ${id}`;
   await sql.end();
+  // The rule again inside the write, so two deletes at once cannot empty the company.
+  const trashed = await c.env.DB.prepare(`UPDATE projects SET deleted_at = CURRENT_TIMESTAMP WHERE id = ? AND deleted_at IS NULL AND ${COMPANY_KEEPS_ONE}`).bind(id).run();
+  if (!trashed.meta.changes && (await isLastProject(c.env, id))) return refuse(c, 409, LAST_PROJECT);
   return c.json({ ok: true, soft: true });
 });
 

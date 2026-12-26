@@ -34,6 +34,7 @@ import {
 import { accountPathFor } from '../src/pages/account/accountPhone.js';
 import { scopeFor, entryLabels } from '../src/lib/settingsScope.js';
 import { getActiveProject, resetActiveProjectForTests, selectProject, setActiveProject } from '../src/lib/activeProject.js';
+import FirstProjectField from '../src/ui/FirstProject.jsx';
 import { PROJECTS_UNREAD, selectionLabel, setReadState, switcherProjects } from '../src/ui/CompanySwitcher.jsx';
 
 const h = React.createElement;
@@ -68,7 +69,7 @@ const SWITCHER = {
     { uid: 'nl', name: '[Northwind Labs Inc.]', slug: 'northwind-labs', path: '/c/northwind-labs', projects: ok([{ id: 1, name: '[Atlas Pilot]', path: '/c/northwind-labs/p/atlas-pilot' }]) },
     { uid: 'hr', name: '[Harbor Robotics GmbH]', slug: null, path: '/c/hr', projects: ok([]) },
   ],
-  standalone: ok([{ id: 2, name: '[Lantern]', path: '/p/lantern' }]),
+  standalone: ok([{ id: 2, name: '[Lantern]', path: '/p/lantern', my_seat: 'owner' }]),
   elsewhere: ok([{ id: 3, name: '[Orbit Freight]', path: '/c/c99/p/3', company_name: 'Orbit Co' }]),
 };
 const COMPANY = { uid: 'nl', company_name: '[Northwind Labs Inc.]', website: 'northwind.example', logo_url: null, archived_at: null, members: [
@@ -300,32 +301,78 @@ test('PF1m and PF4b: New ▾ opens Company or Project; New project sends its com
   } finally { await v.close(); }
 });
 
-test('PF4a: only the name is required (owner Q2); filled legal fields go on the create, then the tax ID and the address', async () => {
+test('PF4a: only the name and a first project are required (owner Q2, #5454); filled legal fields go on the create, then the tax ID and the address', async () => {
   const v = await mount('founder');
   try {
     await v.click('portfolio-new');
     await v.click('portfolio-new-company');
     assert.equal(v.prop('new-company-confirm', 'disabled'), true);
     await v.change('new-company-name', 'Newco');
-    assert.equal(v.prop('new-company-confirm', 'disabled'), false, 'the name alone is enough');
+    assert.equal(v.prop('new-company-confirm', 'disabled'), true, 'a company needs its first project');
+    await v.change('new-company-first-project-name', 'Tidewater');
+    assert.equal(v.prop('new-company-confirm', 'disabled'), false, 'the name and a project are enough');
     await v.change('new-company-form', 'gmbh');
     await v.change('new-company-tax-id', 'DE123456789');
     await v.click('new-company-confirm');
     const w = v.writes();
     assert.equal(w[0].call, 'POST /api/company/create');
     // The address made from the name is only shown: the Worker makes it (unique) when none is sent.
-    assert.deepEqual(w[0].body, { legal_form: 'gmbh', company_name: 'Newco' });
+    assert.deepEqual(w[0].body, { legal_form: 'gmbh', company_name: 'Newco', first_project: { name: 'Tidewater' } });
     assert.equal(w[1].call, 'PUT /api/company/c9/tax-id');
     assert.match(v.of('companies-done'), /Newco is created and active on this device/);
   } finally { await v.close(); }
 });
 
-test('PF4: a name alone creates even when the address made from it is held; a typed address is sent; an address without its country is said', async () => {
+test('#5454: the first project is one of your own standalone projects or a new one; a list that failed is said, and a form opened again starts with no answer', async () => {
+  const seated = { id: 4, name: '[Seated Only]', path: '/p/seated', my_seat: 'editor' };
+  let v = await mount('founder', { handle: worker({ 'GET /api/account/switcher': () => response({ ...SWITCHER, standalone: ok([...SWITCHER.standalone.value, seated]) }) }) });
+  try {
+    await v.click('portfolio-new');
+    await v.click('portfolio-new-company');
+    await v.change('new-company-name', 'Newco');
+    assert.match(v.of('new-company-first-project-pick'), /New project.*\[Lantern\]/);
+    assert.doesNotMatch(v.of('new-company-first-project-pick'), /Seated Only/, 'its owner decides which company holds it');
+    await v.change('new-company-first-project-pick', '2');
+    assert.match(v.of('new-company-first-project'), /Its data room access ends/);
+    assert.equal(v.has('new-company-first-project-name'), false);
+    await v.click('new-company-confirm');
+    assert.deepEqual(v.writes()[0].body, { company_name: 'Newco', first_project: { id: 2 } });
+  } finally { await v.close(); }
+  v = await mount('founder', { handle: worker({ 'GET /api/account/switcher': () => response({ error: 'x' }, 503) }) });
+  try {
+    await v.click('portfolio-new');
+    await v.click('portfolio-new-company');
+    await v.change('new-company-name', 'Newco');
+    assert.match(v.of('new-company-first-project'), /could not be read\. You can still name a new one\./);
+    assert.equal(v.has('new-company-first-project-pick'), false);
+    await v.change('new-company-first-project-name', '   ');
+    assert.equal(v.prop('new-company-confirm', 'disabled'), true, 'spaces are not a name');
+    await v.change('new-company-first-project-name', 'Tidewater');
+    assert.equal(v.prop('new-company-confirm', 'disabled'), false);
+  } finally { await v.close(); }
+  const said = []; const field = (key) => h(FirstProjectField, { key, id: 'f', onChange: (x) => said.push(x) });
+  v = await mount('founder', { element: field('a') });
+  try { assert.deepEqual(said, [null]); } finally { await v.close(); }
+});
+
+test('#5454: every form that creates a company sends its first project and will not submit without one', () => {
+  const settings = read('frontend/src/pages/CompanySettingsPage.jsx');
+  assert.equal((settings.match(/if \(!first\) \{ flash\('Name its first project', 'error'\); return; \}/g) || []).length, 2);
+  assert.equal((settings.match(/api\.createCompany\(\{ company_name, first_project: first \}\)/g) || []).length, 2);
+  const switcher = read('frontend/src/ui/CompanySwitcher.jsx');
+  assert.match(switcher, /if \(!name \|\| !firstProject \|\| saving\) return;/);
+  assert.match(switcher, /create\(name, \{ first_project: firstProject \}\)/);
+  const creators = readdirSync('frontend/src', { recursive: true }).filter((f) => /\.jsx?$/.test(f) && /createCompany\(/.test(read(`frontend/src/${f}`)));
+  assert.deepEqual(creators.sort(), ['pages/CompanySettingsPage.jsx', 'ui/CompanySwitcher.jsx'], 'CreateSheets goes through the switcher\'s create()');
+});
+
+test('PF4: a name and a first project create even when the address made from it is held; a typed address is sent; an address without its country is said', async () => {
   let v = await mount('founder', { handle: worker({ 'POST /api/company/create': (init) => (JSON.parse(init.body).slug ? response({ code: 'slug_taken', message: 'Another company holds that address. Choose another.' }, 409) : response({ id: 9, uid: 'c9', company_name: 'Newco' })) }) });
   try {
     await v.click('portfolio-new');
     await v.click('portfolio-new-company');
     await v.change('new-company-name', 'Newco');
+    await v.change('new-company-first-project-name', 'Tidewater');
     await v.click('new-company-confirm');
     assert.equal(v.writes()[0].body.slug, undefined);
     assert.match(v.of('companies-done'), /Newco is created/);
@@ -335,6 +382,7 @@ test('PF4: a name alone creates even when the address made from it is held; a ty
     await v.click('portfolio-new');
     await v.click('portfolio-new-company');
     await v.change('new-company-name', 'Newco');
+    await v.change('new-company-first-project-name', 'Tidewater');
     await v.change('new-company-slug', 'newco-labs');
     await v.click('new-company-confirm');
     assert.equal(v.writes()[0].body.slug, 'newco-labs');

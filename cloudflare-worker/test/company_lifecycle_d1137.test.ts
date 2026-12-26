@@ -45,7 +45,7 @@ function fixture() {
   addComplianceStore(db); // D1614 (#3976): a seat's removal flags its compliance tasks in the same batch.
   // #5654: install the production decision CHECK used by profile/logo batches.
   db.exec(tableFromBaseline(readFileSync(new URL('../sql/migrations/202611071200_program_grant_revisions.sql', import.meta.url), 'utf8'), 'decision_guard'));
-  for (const t of ['users', 'founders', 'projects', 'company_profiles', 'user_company_links', 'activity_logs', 'incorporations']) db.exec(tableFromBaseline(BASELINE, t));
+  for (const t of ['users', 'founders', 'projects', 'deals', 'company_profiles', 'user_company_links', 'activity_logs', 'incorporations']) db.exec(tableFromBaseline(BASELINE, t));
   db.exec(M597);
   db.exec(M685); // D1415: projects.slug, which a move checks
   db.exec(M4963);
@@ -66,6 +66,8 @@ function fixture() {
   l.run('l-3', SOUTH, ADA, 'Admin', 1, '2026-01-03');
   l.run('l-4', WEST, DEE, 'Admin', 1, '2026-01-04');
   db.prepare('INSERT INTO projects (id, name, founder_id, company_id) VALUES (?, ?, ?, ?)').run(VENTURE, 'Made-up venture', 101, NORTH);
+  // D5454 part 7: a company keeps one project, so each holds another beside the venture that moves.
+  for (const [id, co] of [[90, NORTH], [91, SOUTH]]) db.prepare("INSERT INTO projects (id, name, founder_id, company_id) VALUES (?, 'Stays', 101, ?)").run(id, co);
   return db;
 }
 
@@ -299,7 +301,7 @@ test('#3850: an owner-seat transfer pauses the venture\'s agents the old owner s
 test('every company membership route writes its event: join, rename, role change, removal and leave', async () => {
   // Mutations checked: removal recorded as a leave (and the other way round); a title-only edit recorded as a role change.
   const db = fixture(); const env = envOf(db);
-  const created = await call(db, env, DEE, 'POST', '/api/company/create', { company_name: 'Eastwind' });
+  const created = await call(db, env, DEE, 'POST', '/api/company/create', { company_name: 'Eastwind', first_project: { name: 'Eastwind One' } });
   assert.equal(created.status, 200, JSON.stringify(created.body));
   const east = Number(created.body.id);
   assert.equal((await call(db, env, ADA, 'PATCH', '/api/company/co-north', { company_name: 'Northwind Labs' })).status, 200);

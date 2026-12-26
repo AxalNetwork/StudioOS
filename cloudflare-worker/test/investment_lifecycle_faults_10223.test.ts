@@ -275,7 +275,7 @@ type Event = {
 
 const companyId = (w: World) => w.one(`SELECT cp.id FROM company_profiles cp JOIN user_company_links l ON l.company_id = cp.id
   WHERE l.user_id = ? ORDER BY cp.id LIMIT 1`, FOUNDER)?.id ?? null;
-const projectId = (w: World) => w.one('SELECT id FROM projects WHERE founder_id = ? ORDER BY id LIMIT 1', FOUNDER_ID)?.id ?? null;
+const projectId = (w: World) => w.one("SELECT id FROM projects WHERE founder_id = ? AND name = 'Fixture Lifecycle venture' ORDER BY id LIMIT 1", FOUNDER_ID)?.id ?? null;
 const dealId = (w: World) => w.one('SELECT id FROM deals WHERE project_id IS ? ORDER BY id LIMIT 1', projectId(w))?.id ?? null;
 const decisionUid = (w: World) => w.one('SELECT uid FROM ic_decisions WHERE deal_id IS ? ORDER BY id LIMIT 1', dealId(w))?.uid ?? null;
 const closingUid = (w: World) => w.one('SELECT uid FROM closings WHERE deal_id IS ? ORDER BY id LIMIT 1', dealId(w))?.uid ?? null;
@@ -300,7 +300,7 @@ const dealStatus = (w: World) => w.one('SELECT status FROM deals WHERE id IS ?',
 
 const EVENTS: Event[] = [
   { name: 'company.create', stage: '1 company onboarding', ok: [200],
-    run: (w) => w.call(FOUNDER, 'POST', '/api/company/create', { company_name: COMPANY_NAME }) },
+    run: (w) => w.call(FOUNDER, 'POST', '/api/company/create', { company_name: COMPANY_NAME, first_project: { name: 'Fixture first project' } }) },
   // The bridge from a company to an investable venture is a project; its creation is not one of the
   // issue's ten stages, so the fixture links it (one row, no write under test).
   { name: 'fixture.project', stage: 'fixture', ok: [200],
@@ -702,8 +702,6 @@ type Gap = {
   problems?: RegExp;
 };
 const KNOWN: Record<string, Gap> = {
-  'company.create': { fields: ['companies_named'],
-    reason: 'not atomic: interrupted between the company_profiles insert and the link batch, the retry finds no linked name and creates a second company, leaving an unlinked one (company.ts:345 then :362)' },
   'deal.create': { fields: ['deals'],
     reason: 'no duplicate guard: a retried POST /api/deals creates another deal (dealTransitions.ts createDeal takes no key)' },
   'commitment.create': { fields: ['audit'],
@@ -792,9 +790,9 @@ test('the clean journey: one of everything, each stage reconciled to the last', 
   assert.equal(b.audit, ['activity:capital_call_issued=1', 'activity:capital_call_notice=2', 'activity:capital_call_receipt_recorded=2',
     'activity:deal_commitment_pending=1', 'activity:distribution_marked_paid=2', 'activity:distribution_triggered=1',
     'activity:fund_admin.closing.evidence=1', 'activity:fund_admin.distribution.execute=1', 'activity:fund_admin.distribution.mark_paid=2',
-    'activity:fund_ledger_account_recorded=4', 'activity:fund_ledger_entry_posted=3', 'activity:fund_ledger_line_reconciled=5', 'activity:fund_ledger_period_recorded=1',
+    'activity:fund_ledger_account_recorded=4', 'activity:fund_ledger_entry_posted=3', 'activity:fund_ledger_line_reconciled=5', 'activity:fund_ledger_period_recorded=1', 'activity:project_created=1',
     'admin:fund_admin.closing.evidence=1', 'admin:fund_admin.distribution.execute=1', 'admin:fund_admin.distribution.mark_paid=2'].join(' '),
-    'one audit row per transition: the call, a notice per investor, a receipt per line, the commitment, the evidence, the execution, a payment per line, the books set up, an entry each, a reconcile per bank line');
+    'one audit row per transition: the company\'s first project, the call, a notice per investor, a receipt per line, the commitment, the evidence, the execution, a payment per line, the books set up, an entry each, a reconcile per bank line');
   for (const e of EVENTS.filter((x) => x.stage !== 'fixture')) assert.ok(clean.writes[e.name].length > 0, `${e.name} made no durable write`);
 });
 
