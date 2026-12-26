@@ -100,10 +100,12 @@ test('the LP page and unresolved audience expose no GP zone navigation', () => {
     gp: { name: null, title: null, entity: null, email: null }, providers: { fund_admin: null, auditor: null, legal_counsel: null, custodian: null, valuation_policy: null } }, totals: { committed_cents: 0, invested_cents: null }, periods: [], lpa: null };
   for (const reading of [{ loading: false, data, reload() {} }, { loading: true, data: null, reload() {} }]) {
     const html = render(React.createElement(FundPage, { reading }));
-    assert.doesNotMatch(html, /aria-label="Fund sections"/);
+    assert.doesNotMatch(html, /aria-label="(My fund|Fund) sections"/);
+    assert.match(html, /data-testid="link-workspace-crumb"[^>]*>Fund<\/a>/, 'D8683: a fund they do not run is not "My fund"');
     assert.doesNotMatch(html, /href="\/funds\/(lps|calls|ledger|reporting)(?:\?|")/);
   }
   const gp = render(React.createElement(FundPage, { reading: { loading: false, data: { ...data, can_manage: true }, reload() {} } }));
-  assert.match(gp, /aria-label="Fund sections"/);
+  assert.match(gp, /aria-label="My fund sections"/);
+  assert.match(gp, /data-testid="link-workspace-crumb"[^>]*>My fund<\/a>/);
   assert.match(gp, /href="\/funds\/lps/);
 });
