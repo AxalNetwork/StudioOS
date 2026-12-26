@@ -104,6 +104,20 @@ test('each agent and task cap halts with budget_exhausted, naming the cap, used 
     assert.deepEqual(await reserve(w.env, run({ attempt: 2 }), { tokens: 1 }, 'run', NOW), { ok: false, code: 'budget_exhausted', cap: 'task_retries', used: 1, limit: 0 },
       'the task\'s own cap wins over the agent\'s');
 
+    // D7072: only this task's earlier runs that a team's pause refused are left out of the count.
+    const past = (uid: string, task: number, attempt: number, status: string, refusal: string | null) => w.db.prepare(
+      'INSERT INTO agent_task_runs (uid, agent_id, task_id, attempt, status, refusal) VALUES (?, ?, ?, ?, ?, ?)').run(uid, AGENT, task, attempt, status, refusal);
+    const third = () => reserve(w.env, run({ attempt: 3 }), { tokens: 1 }, 'run', NOW);
+    const retried = (used: number) => ({ ok: false, code: 'budget_exhausted', cap: 'task_retries', used, limit: 0 });
+    past('d7072-1', 200, 1, 'refused', 'scope_paused');
+    past('d7072-other', 201, 1, 'refused', 'scope_paused');
+    past('d7072-later', 200, 4, 'refused', 'scope_paused');
+    assert.deepEqual(await third(), retried(1), 'another task\'s pause and a later run\'s do not count for this one');
+    past('d7072-2', 200, 2, 'refused', 'skill_not_ready');
+    assert.deepEqual(await third(), retried(1), 'a run refused for another reason still uses a retry');
+    w.db.exec("UPDATE agent_task_runs SET refusal = 'scope_paused' WHERE uid = 'd7072-2'");
+    assert.deepEqual(await third(), { ok: true }, 'two pauses use no retry');
+    w.db.exec("DELETE FROM agent_task_runs WHERE uid LIKE 'd7072-%'");
     w.db.exec('UPDATE scope_tasks SET budget_retries_cap = NULL, budget_tokens_cap = 500 WHERE id = 200');
     w.db.prepare(`INSERT INTO agent_budget_settlements (settle_key, agent_id, task_id, period_key, tokens, ms, applied) VALUES ('run:earlier-run-1:run', ?, 200, ?, 450, 0, 1)`).run(AGENT, month);
     assert.deepEqual(await reserve(w.env, run({ uid: 'run-budget-0002' }), { tokens: 100 }, 'run', NOW), { ok: false, code: 'budget_exhausted', cap: 'task_tokens', used: 450, limit: 500 });

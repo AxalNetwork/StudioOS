@@ -7,8 +7,8 @@
 //   · the server mints a new workflow's uid and fills the owner; a definition naming another owner is refused;
 //   · validation reads the run company's agents, pins and grants and the skills' published versions, refuses a
 //     cycle, a revoked grant, a suspended version, an unqualified version (#4535 part 5: no D4533 manifest, on an
-//     exact pin, the agent's pin or a fallback) and another company's skill, names the check it cannot make
-//     (`skill_input_contract`), and writes nothing;
+//     exact pin, the agent's pin or a fallback) and another company's skill, names the nodes whose skill input
+//     contract it cannot check (#4535 part 6), and writes nothing;
 //   · no publish, run or cancel route exists.
 //
 // Real SQLite with the migrations the routes read. Every name, uid and email is made up.
@@ -238,8 +238,11 @@ test('validation reads the run company\'s facts, refuses what would not run, and
   assert.equal(ok.body.resolved.market_research.agent_uid, hex('a'));
   assert.equal(ok.body.resolved.market_research.skill.version, 1);
   assert.equal(ok.body.run_company, 'co-uid-1');
-  // #4535 part 5: the qualified version is checked now, so the reply no longer lists it as unchecked.
-  assert.deepEqual(ok.body.not_checked, ['skill_input_contract']);
+  // #4535 part 6: only the nodes whose skill has no recorded input contract are listed. The legal node's is checked.
+  assert.deepEqual(ok.body.not_checked, ['market_research', 'financial_analysis', 'product_assessment'].map((node) => ({ check: 'skill_input_contract', node })));
+  assert.deepEqual(ok.body.limits, []);
+  assert.equal(ok.body.resolved.legal_compliance_review.not_checked, null);
+  assert.equal(ok.body.resolved.market_research.not_checked, 'skill_input_contract');
 
   // An HQ workflow names the company whose agents would run it.
   assert.deepEqual([(await call(w, SUPER, 'POST', `/${uid}/validate`)).body.error], ['run_company_required']);

@@ -3,6 +3,8 @@ import ZoneNav from './ZoneNav';
 import { bucketForPath } from './shellConfig';
 import { ZonePrimary, ZonePrimaryTarget } from './ZoneActions';
 import ProfileHeaderAsk from './ProfileHeaderAsk';
+import { useLocation } from 'react-router-dom';
+import { FundCrossLine, FundCrumb } from './FundOwnership';
 
 /**
  * D1424 (#3700) — the zone header for the investor pages that draw their own
@@ -51,13 +53,19 @@ export default function ZoneHeader({
 }) {
   const bucket = bucketPath ? bucketForPath(role, bucketPath) : null;
   const i6 = family === 'i6';
+  // D8683 (#8683): "My fund ‹ LPs" goes back to My fund on the chosen fund. A reader without the add-on
+  // (`nav` false: an LP on Fund performance) keeps the plain "Fund" crumb: it is not a fund they run.
+  const fund = new URLSearchParams(useLocation().search).get('fund');
   return (
     <>
       <header className={i6 ? 'i6-header' : 'i4-heading'} data-testid="zone-header">
         <div>
-          {i6 && crumb && bucket ? <div className="i6-breadcrumb">{bucket.label} <span>‹</span> <b>{crumb}</b></div> : null}
+          {i6 && crumb && bucket ? (nav
+            ? <FundCrumb label={bucket.label} to={fund ? `${bucket.prefix}?fund=${encodeURIComponent(fund)}` : bucket.prefix} current={crumb} separator="‹" />
+            : <div className="i6-breadcrumb">Fund <span>‹</span> <b>{crumb}</b></div>) : null}
           <h1>{title}</h1>
           {intro ? <p>{intro}</p> : null}
+          {i6 && nav ? <FundCrossLine from="own" /> : null}
         </div>
         <ZoneHeaderTools role={role} primary={primary}>{refresh}</ZoneHeaderTools>
       </header>

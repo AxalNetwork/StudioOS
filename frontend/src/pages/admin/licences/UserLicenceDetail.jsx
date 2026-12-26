@@ -348,13 +348,15 @@ export function UserLicenceView({ uid }) {
     retry();
     refresh().catch(() => {});
   };
+  // `aria-disabled`, not `disabled`: a saved sheet returns the focus here while the licence is read again, and a
+  // disabled button would drop it to the page (#9825, L65). `open` does nothing until that read is ready.
   const header = (
     <AdminPageHeader
       crumb={{ label: 'Licences', to: '/admin/licences?family=all', current: o?.licence_ref || uid }}
       title={o ? `${o.holder?.name || 'Holder not recorded'} · ${o.licence_type_label} licence` : 'User licence'}
       pills={[{ label: 'HQ only', tone: 'hq' }, ...(record ? [{ label: `Access held · ${record.access_held ? 'Yes' : 'No'}`, tone: 'held' }] : [])]}
       line={o ? `${o.licence_ref} · user licence · ${heldBy(o)} · ${statusWord(o.status)}` : 'One user licence: its programs, agreement and history.'}
-      actions={primary && <button type="button" className={`${primaryBtn} min-h-11`} disabled={lifecycleRead.state !== 'ready'} onClick={() => open(primary)}>{actionLabel(primary)}</button>}
+      actions={primary && <button type="button" className={`${primaryBtn} min-h-11 aria-disabled:opacity-60`} aria-disabled={lifecycleRead.state !== 'ready' || undefined} onClick={() => open(primary)}>{actionLabel(primary)}</button>}
       more={actions.length ? actions.map((key) => <HeaderMenuItem key={key} onSelect={() => open(key)} data-testid={`user-licence-action-${key}`}>{actionLabel(key)}</HeaderMenuItem>) : null}
       data-testid="user-licence-header"
     />

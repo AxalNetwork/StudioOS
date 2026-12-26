@@ -11,11 +11,14 @@
  * node:sqlite, or the owner's `wrangler d1 execute --file` against the
  * throwaway preview database, after the isolation preflight passes).
  *
- * WHAT MARKS A ROW SYNTHETIC. Every row carries the run id in its uid
- * (`syn-<run>-…`) and every person an address at `synthetic.invalid` (RFC 2606:
- * it can never be delivered). Cleanup selects by those marks only, so it can
- * never touch a row it did not make. A run id is 6–20 lowercase letters and
- * digits: no wildcard, quote or space can reach a LIKE pattern.
+ * WHAT MARKS A ROW SYNTHETIC. Every uid starts with the run's mark, 20 hex
+ * digits of the run id's SHA-256 (`runMark`), and every person has an address
+ * `syn-<run>-…@synthetic.invalid` (RFC 2606: it can never be delivered).
+ * Cleanup selects by those marks only: 80 bits, so no random uid shares one by
+ * chance. The uids are 32 hex because the routes a hosted run calls look an
+ * agent, a task and a skill up by exactly that form (D4594 part 5). A run id is
+ * 6–20 lowercase letters and digits: no wildcard, quote or space can reach a
+ * LIKE pattern.
  *
  * CEILINGS (#4566 §4). At most 10 tenants, 3 agents a tenant, 5 tasks an
  * agent, and synthetic money in integer microusd: a $1.00 monthly cap per
@@ -30,6 +33,8 @@
  * them. A hosted preview's real teardown is deleting its throwaway database
  * (the runbook, documentation/operations/AGENT_EXECUTION_VALIDATION.md).
  */
+
+import { createHash } from 'node:crypto';
 
 export const RUN_ID_RE = /^[a-z0-9]{6,20}$/;
 export const SYNTHETIC_DOMAIN = 'synthetic.invalid';
@@ -48,8 +53,15 @@ export function runId(raw) {
   return id;
 }
 
-const uid = (run, part) => `syn-${run}-${part}`;
-const email = (run, part) => `${uid(run, part)}@${SYNTHETIC_DOMAIN}`;
+const hexOf = (text, digits) => createHash('sha256').update(text).digest('hex').slice(0, digits);
+/** The 20 hex digits every uid of a run starts with. */
+export const runMark = (run) => hexOf(`stage-a-run:${runId(run)}`, 20);
+/** A synthetic row's uid: 32 hex, the run's mark and then its part's. */
+export const syntheticUid = (run, part) => `${runMark(run)}${hexOf(`stage-a-part:${part}`, 12)}`;
+/** A synthetic person's address, which still names the run. */
+export const syntheticEmail = (run, part) => `syn-${runId(run)}-${part}@${SYNTHETIC_DOMAIN}`;
+const uid = syntheticUid;
+const email = syntheticEmail;
 
 /** The plan a seed makes, after its ceilings: `{ run, tenants: [{ t, agents: [{ a, tasks: [k...] }] }] }`. */
 export function plan({ run, tenants = 1, agentsPerTenant = 1, tasksPerAgent = 1 } = {}) {
@@ -102,7 +114,7 @@ export function seedStatements(opts) {
 }
 
 /** The run's marks as SQL fragments; `run` has passed `RUN_ID_RE`, so it carries no wildcard. */
-const marks = (run) => ({ uidLike: `syn-${runId(run)}-%`, emailLike: `syn-${runId(run)}-%@${SYNTHETIC_DOMAIN}` });
+const marks = (run) => ({ uidLike: `${runMark(run)}%`, emailLike: `syn-${runId(run)}-%@${SYNTHETIC_DOMAIN}` });
 const USERS = '(SELECT id FROM users WHERE email LIKE ?)';
 const PROJECTS = '(SELECT id FROM projects WHERE uid LIKE ?)';
 const AGENTS = '(SELECT id FROM team_agents WHERE uid LIKE ?)';

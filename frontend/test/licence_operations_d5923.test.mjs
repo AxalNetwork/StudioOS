@@ -230,7 +230,7 @@ test('each group fails on its own with Try again, and a failed read is never non
     const before = a.calls.filter(([, p]) => p.endsWith('/notices')).length;
     const requestsBefore = a.calls.filter(([, p]) => p.endsWith('/requests')).length;
     a.fail.notices = false;
-    await v.click(v.nodes().find((n) => v.props(n)['aria-label'] === 'Try reading the compliance notices again'));
+    await v.click(v.nodes().find((n) => v.props(n)['aria-label'] === 'Try again: read the compliance notices'));
     assert.equal(a.calls.filter(([, p]) => p.endsWith('/notices')).length, before + 1);
     assert.equal(a.calls.filter(([, p]) => p.endsWith('/requests')).length, requestsBefore, 'only compliance is read again');
     assert.match(v.textOf('licence-compliance-state'), /1 outstanding/, 'and it recovers');
@@ -246,7 +246,7 @@ test('each group fails on its own with Try again, and a failed read is never non
     assert.match(v.textOf('licence-compliance-state'), /1 outstanding/, 'compliance still reads');
     const noticesBefore = b.calls.filter(([, p]) => p.endsWith('/notices')).length;
     b.fail.requests = false;
-    await v.click(v.nodes().find((n) => v.props(n)['aria-label'] === 'Try reading the studio requests again'));
+    await v.click(v.nodes().find((n) => v.props(n)['aria-label'] === 'Try again: read the studio requests'));
     assert.ok(v.has('studio-requests-table'), 'Try again reads the requests again');
     assert.equal(b.calls.filter(([, p]) => p.endsWith('/notices')).length, noticesBefore, 'only the requests are read again');
   } finally { await v.close(); }
@@ -326,7 +326,7 @@ test('L13: a failed invoice read is unknown, not none, and Try again reads it ag
     assert.match(m.text('fee-invoices-unreadable'), /unknown — not none.*Try again/);
     assert.equal(m.by('fee-invoices-empty'), undefined, 'a failed read is never "no invoice"');
     fail = false;
-    await m.click(m.nodes().find((n) => m.props(n)['aria-label'] === 'Try reading the invoices again'));
+    await m.click(m.nodes().find((n) => m.props(n)['aria-label'] === 'Try again: read the invoices'));
     assert.equal(calls, 2);
     assert.ok(m.by('fee-invoices-empty'));
   } finally { await m.close(); }
