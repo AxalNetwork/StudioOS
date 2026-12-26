@@ -16,7 +16,7 @@
 // bulk decide. An edit that names a field Eadwyn never fills is refused here,
 // before it is sent, with the registry's sentence; the Worker refuses it too,
 // and also refuses keeping a stored proposal whose field the client cannot see.
-import { request } from '../api.js';
+import { request, sharedRead } from '../api.js';
 import { neverFillMessage, neverFillReason } from '../neverFill.js';
 
 const enc = encodeURIComponent;
@@ -38,7 +38,9 @@ export const railProposalsApi = {
     if (record) q.set('record', record);
     if (run != null) q.set('run', String(run));
     if (status) q.set('status', status);
-    return request(`/ai/rail/proposals?${q}`);
+    // D9197: the worker rail and the Ask panel's "N waiting" ask for the same page at once on a load; they share
+    // one request while it is in flight. Nothing is kept once it settles, so a read after a decide is fresh.
+    return sharedRead(`rail:proposals?${q}`, () => request(`/ai/rail/proposals?${q}`));
   },
   decide: (uid, decision, payload) => {
     const field = decision !== 'discard' ? payload?.field : undefined;
