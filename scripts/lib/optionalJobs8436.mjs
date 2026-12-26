@@ -3,7 +3,7 @@
  * (with `visual-2`), `og-tags` and `dev-backend`. Each answer is "run" unless every changed path is
  * known not to be one of that job's inputs, and every case this module cannot decide is "run".
  *
- * Shadow only: nothing in a workflow reads this to skip a job yet (the `if:` change is #8436 part 2).
+ * ci.yml's `optional` job reads it from the base revision and skips a job only on `skip` (D8436-p2).
  *
  * The inputs were read from the jobs themselves (main, 2026-12-13), not from folder names:
  *   - visual / visual-2: `npm run build` (frontend/, scripts/build-*.mjs and scripts/lib/, the generated
@@ -15,7 +15,8 @@
  *   - og-tags: the same build, then scripts/prerender-og.mjs, generate-og-images.mjs and
  *     validate-og-tags.mjs, so the same inputs.
  *   - dev-backend: setup-python 3.11, `pip install -r requirements.txt`, an import of backend.app.main
- *     and two backend/tests files. Its inputs are backend/ and the Python manifests.
+ *     and two backend/tests files. Its inputs are backend/, the Python manifests and the two Worker
+ *     files test_company_fields_d4962.py reads. Those two are inputs of the web jobs as well.
  * The paths that are inputs of none of the three were each checked: documentation/, design/,
  * brandtemplates/ and spin-out-lab-pipeline/ appear only in comments; root-level Markdown is imported
  * by nothing; a Worker or script *.test.* file is imported by no build and no visual server.
@@ -27,7 +28,9 @@ export const FILE_CAP = 3000;
 
 const NONE_ROOTS = ['documentation/', 'design/', 'brandtemplates/', 'spin-out-lab-pipeline/'];
 const PYTHON_FILES = new Set(['requirements.txt', 'pyproject.toml', 'uv.lock', '.python-version']);
-const RUN_ALL = [/^\.github\/workflows\/ci\.yml$/, /^\.github\/actions\//, /^scripts\/lib\/optionalJobs8436\.mjs$/];
+/** Files outside backend/ that dev-backend's own tests open; the module's test holds this list to what they read. */
+const PYTHON_READS = new Set(['cloudflare-worker/src/services/companyProfileFields.ts', 'cloudflare-worker/test/fixtures/company_field_cases.json']);
+const RUN_ALL = [/^\.github\/workflows\/ci\.yml$/, /^\.github\/actions\//, /^scripts\/lib\/optionalJobs8436\.mjs$/, /^scripts\/ci\/optional-jobs\.mjs$/];
 
 const python = path => path.startsWith('backend/') || (path.startsWith('tests/') && path.endsWith('.py')) || PYTHON_FILES.has(path);
 const inputOfNone = path => NONE_ROOTS.some(root => path.startsWith(root))
@@ -59,7 +62,7 @@ export function decide(rows, expected) {
   const cause = {};
   const web = paths.find(path => !python(path) && !inputOfNone(path));
   if (web) cause.visual = cause['og-tags'] = web;
-  const py = paths.find(python);
+  const py = paths.find(path => python(path) || PYTHON_READS.has(path));
   if (py) cause['dev-backend'] = py;
   return { jobs: Object.fromEntries(OPTIONAL_JOBS.map(job => [job, job in cause])), reason: 'decided', cause };
 }

@@ -87,6 +87,9 @@ const SKIPS_IN_QUEUE = Object.freeze([
   // D5398: the failure classifier runs only after a PR's suite failed; it is a pull_request-only job, so never in the queue.
   "failure() && github.event_name == 'pull_request'",
   "always() && github.event_name == 'pull_request'",
+  // D8436 part 2: the optional-jobs plan runs on a ready pull request, and the jobs it can skip never run in the queue.
+  "github.event_name == 'pull_request' && !github.event.pull_request.draft",
+  ...['visual', 'og-tags', 'dev-backend'].map((job) => `\${{ !cancelled() && github.event_name != 'merge_group' && (github.event_name != 'pull_request' || !github.event.pull_request.draft && needs.optional.outputs.${job} != 'skip') }}`),
   // D7108 part 2: `plan` feeds the full-suite check but is skipped in the
   // queue, where each suite part plans for itself; the gate requires that skip.
   PLAN_IF,
