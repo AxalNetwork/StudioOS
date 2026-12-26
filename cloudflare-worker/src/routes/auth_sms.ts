@@ -44,6 +44,7 @@ import {
 import { isGcipConfigured, getRecaptchaSiteKey, sendVerificationCode, signInWithPhoneNumber, deleteGcipPhone } from '../services/gcip';
 import { withDeadline } from '../util/deadline';
 import { refuse } from '../util/refusal';
+import { memberCredentialOnly } from '../util/supportSession';
 import { gcipSentence } from '../services/gcip';
 import { claimLpRowsAtSignIn } from '../services/lpClaim';
 import { normalizeEmail } from '../util/accountEmail';
@@ -121,7 +122,7 @@ sms.get('/factors', async (c) => {
 
 // -------- enrollment (authenticated) ----------------------------------------
 
-sms.post('/sms/start-enrollment', async (c) => {
+sms.post('/sms/start-enrollment', memberCredentialOnly, async (c) => {
   if (!(await isGcipConfigured(c.env))) return enrollmentUnavailable(c);
   const user = await requireAuth(c);
   const body = await c.req.json().catch(() => ({} as any));
@@ -155,7 +156,7 @@ sms.post('/sms/start-enrollment', async (c) => {
   return c.json({ session_info: r.sessionInfo, last4: phone.slice(-4), resend_after_s: 60, expires_in_s: 600 });
 });
 
-sms.post('/sms/confirm-enrollment', async (c) => {
+sms.post('/sms/confirm-enrollment', memberCredentialOnly, async (c) => {
   if (!(await isGcipConfigured(c.env))) return enrollmentUnavailable(c);
   const user = await requireAuth(c);
   const body = await c.req.json().catch(() => ({} as any));
@@ -191,7 +192,7 @@ sms.post('/sms/confirm-enrollment', async (c) => {
   return c.json({ ok: true, last4: v.phoneNumber.slice(-4), country });
 });
 
-sms.post('/sms/disable', async (c) => {
+sms.post('/sms/disable', memberCredentialOnly, async (c) => {
   const user = await requireAuth(c);
   // Refuse to remove the user's only factor.
   if (!(await hasTotpConfigured(c.env, user.id))) {

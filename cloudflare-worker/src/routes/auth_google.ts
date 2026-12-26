@@ -119,6 +119,8 @@ import { getSQL } from '../db';
 import {
   createJWT,
   getCurrentUser,
+  isSupportToken,
+  selectJwt,
   setAuthCookies,
   generateCsrfToken,
   authCookieDomainAttr,
@@ -133,6 +135,7 @@ import { verifyGoogleIdToken, googleIsAuthoritative } from '../services/googleId
 import { recordSecurityEvent } from '../services/securityEvents';
 import { claimLpRowsAtSignIn } from '../services/lpClaim';
 import { isProductionEnv } from '../util/paymentMode';
+import { refuse } from '../util/refusal';
 
 // Google's token endpoint gets ten seconds. The catch below already returns
 // null on a network failure; without a signal a hung connection never reaches
@@ -353,6 +356,13 @@ authGoogle.get('/start', async (c) => {
 
   let uid: number | undefined;
   if (action === 'link') {
+    // Linked from the member's own sign-in only (util/supportSession.ts).
+    if (isSupportToken((await selectJwt(c))?.payload)) {
+      return refuse(c, 403, {
+        code: 'support_session_refused',
+        message: 'A support session cannot change how a member signs in. Nothing was changed.',
+      });
+    }
     const user = await getCurrentUser(c);
     if (!user) return c.json({ error: 'Sign in first to link a Google account.' }, 401);
     uid = user.id;
@@ -791,9 +801,11 @@ authGoogle.get('/callback', async (c) => {
     if (state.action === 'link') {
       const uid = state.uid;
       if (!uid) return callbackError(c.env, 'missing_uid', 'link');
-      const me = await sql`SELECT id, email, email_verified FROM users WHERE id = ${uid}` as any[];
+      const me = await sql`SELECT id, email, email_verified, is_active FROM users WHERE id = ${uid}` as any[];
       if (!me.length) return callbackError(c.env, 'user_gone', 'link');
       const meRow = me[0];
+      // Deactivated while Google's page was open: link nothing.
+      if (Number(meRow.is_active ?? 1) === 0) return callbackError(c.env, 'account_inactive', 'link');
       const meLink = await sql`SELECT google_sub FROM user_google_links WHERE user_id = ${uid}` as any[];
       if (meLink.length) {
         // L1

@@ -163,6 +163,18 @@ export async function createJWT(
     .sign(getSecretKey(env));
 }
 
+/**
+ * Whether a session token belongs to a support session, on either host.
+ *
+ * An HQ support session names its operator in `impersonated_by`. A branch's
+ * does not, deliberately (`redeemSupportCode`, rpc/branchOps.ts: an HQ id means
+ * nothing in a branch's database), but both mints bind the token to its
+ * `impersonation_sessions` row in `sid`, and no ordinary sign-in sets one.
+ */
+export function isSupportToken(payload: Pick<JWTPayload, 'impersonated_by' | 'sid'> | null | undefined): boolean {
+  return !!payload && (!!payload.impersonated_by || (payload.sid !== undefined && payload.sid !== null));
+}
+
 export async function decodeJWT(env: Env, token: string): Promise<JWTPayload> {
   const { payload } = await jwtVerify(token, getSecretKey(env), { algorithms: [JWT_ALGORITHM] });
   return payload as unknown as JWTPayload;

@@ -72,6 +72,7 @@ import { stripTrailingSlashes } from '../util/url';
 import { notify } from '../services/notify';
 import { withDeadline } from '../util/deadline';
 import { refuse } from '../util/refusal';
+import { memberCredentialOnly } from '../util/supportSession';
 import { gcipSentence } from '../services/gcip';
 import { claimLpRowsAtSignIn } from '../services/lpClaim';
 import { normalizeEmail } from '../util/accountEmail';
@@ -782,7 +783,7 @@ recover.post('/trusted-contact/start', async (c) => {
   return c.json({ ok: true });
 });
 
-recover.post('/trusted-contact/attest', async (c) => {
+recover.post('/trusted-contact/attest', memberCredentialOnly, async (c) => {
   const contact = await requireAuth(c);
   const body = await readJson(c);
   const ticketId = Number(body?.ticket_id || 0);
@@ -1123,7 +1124,7 @@ recover.get('/trusted-contacts', async (c) => {
   return c.json({ contacts: rows });
 });
 
-recover.post('/trusted-contacts', async (c) => {
+recover.post('/trusted-contacts', memberCredentialOnly, async (c) => {
   const user = await requireAuth(c);
   const body = await readJson(c);
   const email = normalizeEmail(body?.contact_email);
@@ -1163,7 +1164,7 @@ recover.post('/trusted-contacts', async (c) => {
   return c.json({ ok: true, status: contactStatus });
 });
 
-recover.delete('/trusted-contacts/:id', async (c) => {
+recover.delete('/trusted-contacts/:id', memberCredentialOnly, async (c) => {
   const user = await requireAuth(c);
   const id = Number(c.req.param('id') || 0);
   if (!id) return c.json({ error: 'invalid' }, 400);
