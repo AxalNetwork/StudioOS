@@ -10,6 +10,9 @@
 // D10427: `snapshot` is true when `total` and `items` were read from one state
 // of the directory, and false with no filter, where `total` is the stored
 // summary's. The facets and coverage are always separate reads.
+// D7830: each item carries `review_status` ('not_recorded' or 'admitted') and
+// `review_reason`, with the names and values `get` uses. A held record is
+// never in the list; it still opens by `get`, which says 'held'.
 import { request } from '../api.js';
 
 const qs = (params = {}) => {

@@ -131,7 +131,7 @@ export const SECTOR_NONE = 'none';
 const LIST_COLUMNS = `uid, name, website, country, founded_year, sector, source_name,
   source_url, source_license, as_of, funding_total, funding_currency, last_funding_amount,
   last_funding_currency, last_funding_date, last_funding_type, employee_count, employee_growth_pct,
-  employee_as_of`;
+  employee_as_of, review_status, reason AS review_reason`; // D7830: the two review fields, named as the profile names them.
 
 /**
  * What the whole directory records, before any filter: how many rows carry
