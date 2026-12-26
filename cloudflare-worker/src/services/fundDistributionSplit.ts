@@ -268,6 +268,7 @@ function carryEntries(e: {
 
 export type CarryRefusal = { code: string; message: string };
 
+export const EVENT_ALREADY_DISTRIBUTED: CarryRefusal = { code: 'event_already_distributed', message: 'This liquidity event was already distributed, or is being distributed, with different proceeds, so nothing was recorded.' };
 export const INVESTOR_MISSING: CarryRefusal = { code: 'recorded_investor_missing', message: 'An investor in the fund’s earlier distributions is no longer committed or active. How their record is settled has not been decided, so nothing was recorded.' };
 
 /**

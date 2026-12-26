@@ -13,7 +13,7 @@
 import type { Env } from '../types';
 import { Distributions } from '../models/distributions';
 import {
-  DEFAULT_CARRY_RATE, DISTRIBUTION_LPS_SQL, HURDLE_NOT_CONFIRMED, INVESTOR_MISSING, apportion, assertWithinDistributable, carryRecordRefusal, contributedCents, splitDistribution,
+  DEFAULT_CARRY_RATE, DISTRIBUTION_LPS_SQL, EVENT_ALREADY_DISTRIBUTED, HURDLE_NOT_CONFIRMED, INVESTOR_MISSING, apportion, assertWithinDistributable, carryRecordRefusal, contributedCents, splitDistribution,
   type CarryRefusal, type DistributionLp, type FundCarryRecords, type LpCarryEntry,
 } from './fundDistributionSplit';
 
@@ -197,7 +197,7 @@ export async function refuseNewEvent(env: Env, e: { fundId: number; carriedInter
       `SELECT DISTINCT proceeds_cents FROM fund_distribution_executions WHERE fund_id = ? AND liquidity_event_id = ?`,
     ).bind(e.fundId, e.liquidityEventId).all<{ proceeds_cents: number }>()).results : [];
     const stated = written ? [written.proceedsCents, ...receipts.map((r) => Number(r.proceeds_cents))].filter((n) => n !== null) : [];
-    if (stated.some((n) => n !== e.proceedsCents)) return { code: 'event_already_distributed', message: 'This liquidity event was already distributed with different proceeds, so nothing was recorded.' };
+    if (stated.some((n) => n !== e.proceedsCents)) return EVENT_ALREADY_DISTRIBUTED;
   }
   return (await fundPosition(env, e.fundId, e.carriedInterest)).refusal;
 }

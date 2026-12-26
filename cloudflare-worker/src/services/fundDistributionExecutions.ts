@@ -15,7 +15,7 @@
  * subsidiary or person) is refused, never replayed.
  */
 import type { Env } from '../types';
-import type { CarryRefusal } from './fundDistributionSplit';
+import { EVENT_ALREADY_DISTRIBUTED, type CarryRefusal } from './fundDistributionSplit';
 
 export type ExecutionRequest = {
   fundId: number;
@@ -116,6 +116,11 @@ function settle(existing: ExecutionRow, fingerprint: string): ExecuteOutcome {
  * request's row. The caller has already passed every gate. D10900: `refusal`
  * says why the fund cannot be split now; it is asked only for a new execution,
  * so a retry still gets its receipt whatever has changed since.
+ *
+ * D10900: `refusal` cannot see an execution whose job has not run yet, so the
+ * insert itself refuses a named event that another execution is still to pay,
+ * or that was paid meanwhile, with other proceeds. A job that died or wrote
+ * nothing is not in the way: the amount can then be corrected.
  */
 export async function recordExecution(env: Env, r: ExecutionRequest, refusal: () => Promise<CarryRefusal | null>): Promise<ExecuteOutcome> {
   const fingerprint = executionFingerprint(r);
@@ -130,7 +135,12 @@ export async function recordExecution(env: Env, r: ExecutionRequest, refusal: ()
     env.DB.prepare(
       `INSERT INTO fund_distribution_executions
          (uid, fund_id, idempotency_key, request_fingerprint, proceeds_cents, subsidiary_id, liquidity_event_id, executed_by)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+       SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8
+        WHERE NOT EXISTS (
+          SELECT 1 FROM fund_distribution_executions x JOIN queue_jobs j ON j.id = x.job_id
+           WHERE x.fund_id = ?2 AND x.liquidity_event_id = ?7 AND x.proceeds_cents <> ?5 AND j.status IN ('pending', 'processing'))
+          AND NOT EXISTS (
+          SELECT 1 FROM fund_carry_events e WHERE e.fund_id = ?2 AND e.liquidity_event_id = ?7 AND e.proceeds_cents <> ?5)`,
     ).bind(uid, r.fundId, r.idempotencyKey, fingerprint, r.proceedsCents, r.subsidiaryId, r.liquidityEventId, r.actorId),
   ];
   if (r.liquidityEventId == null) {
@@ -160,7 +170,13 @@ export async function recordExecution(env: Env, r: ExecutionRequest, refusal: ()
     ).bind(uid),
   );
   try {
-    await env.DB.batch(stmts);
+    // Every later statement reads this row by its uid, so a refused insert starts no job.
+    const [inserted] = await env.DB.batch(stmts);
+    if (!inserted.meta.changes) {
+      // The same key may have been recorded between the first read and here.
+      const existing = r.idempotencyKey ? await executionByKey(env, r.idempotencyKey) : null;
+      return existing ? settle(existing, fingerprint) : { kind: 'refused', refusal: EVENT_ALREADY_DISTRIBUTED };
+    }
   } catch (e) {
     // The batch rolled back. A concurrent request with the same key that
     // committed first is the one case to answer from the store; anything
