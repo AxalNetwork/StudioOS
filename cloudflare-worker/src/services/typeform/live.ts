@@ -21,11 +21,13 @@ import { typeformSession } from '../../integrations/providers/typeform';
 import { TypeformError } from '../../integrations/typeformOAuth';
 import { TypeformReadError, type FetchLike } from './api';
 import { TypeformSessionBusy, type ImportDeps } from './importer';
+import { ProviderPausedError } from '../providerPause';
 
 const noRedirect: FetchLike = (url, init) => fetchWithTimeout(url, { ...init, redirect: 'error' });
 
 /** The grant failure as the importer stores it. Exported for the test. */
 export function sessionFailure(e: unknown): Error {
+  if (e instanceof ProviderPausedError) return e; // D11104: the grant stands; the import must not record it as revoked
   if (e instanceof TypeformError) {
     if (e.code === 'typeform_refresh_busy') return new TypeformSessionBusy();
     if (e.code === 'typeform_token_failed' || e.code === 'typeform_token_invalid') return new TypeformReadError('unreadable');

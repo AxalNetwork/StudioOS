@@ -30,6 +30,7 @@ import { renderLegalPdf } from '../services/legalPaperRender';
 import { buildLegalDocx, docxFilename, DOCX_CONTENT_TYPE } from '../services/legalDocx';
 import { fileRowStatement, newFileUid } from '../services/legalDocumentFiles';
 import { refuse } from '../util/refusal';
+import { ProviderPausedError } from '../services/providerPause';
 import { logAdminAction } from '../services/adminAudit';
 import { checksOf, recordOf, sendRefusal } from '../services/crossBorder';
 import { signedCopyOf, sniffDocument } from '../services/governance';
@@ -254,6 +255,7 @@ export function envelopeHandler(operation: 'preview' | 'send', given?: Record<st
       const { signing_url: _signingUrl, ...outcome } = result;
       return c.json({ ...outcome, template_version: prepared.template.version });
     } catch (e) {
+      if (e instanceof ProviderPausedError) throw e; // D11104: refused before DocuSign was asked, so nothing was sent
       const message = (e as Error).message || '';
       if (message.startsWith('docusign_not_connected')) return c.json({ error: 'docusign_not_connected' }, 412);
       if (message.startsWith('docusign_')) return c.json({ error: 'docusign_send_failed' }, 502);
