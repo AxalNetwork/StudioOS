@@ -184,6 +184,10 @@ test('a replaced file reads as changed; evidence that is gone, revoked or unread
 
   w.db.exec("UPDATE data_room_grants SET status = 'revoked'");
   assert.deepEqual(await state(room, COFOUNDER), ['evidence_unavailable', 'revoked', null], 'asked on every read');
+  assert.equal((await w.claim(room, COFOUNDER)).evidence.title, 'Partner pilot', 'the person who attached it still sees which one it was');
+  const hidden = await w.claim(room, OWNER);
+  assert.equal(hidden.evidence.title, null); assert.match(hidden.evidence.title_reason, /^Not shown/);
+  assert.doesNotMatch(JSON.stringify(hidden), /Partner pilot/, 'a file’s name does not outlive the access behind it');
   assert.equal((await w.attach(own, { document_uid: 'room-doc' }, COFOUNDER)).body.reason, 'revoked');
   w.db.exec("UPDATE data_room_grants SET status = 'active'");
   assert.equal((await state(room))[0], 'draft', 'and nothing was stored');

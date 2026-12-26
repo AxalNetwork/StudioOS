@@ -142,10 +142,13 @@ export function evidenceView(e: Evidence, reader: number, sources: CitedSources 
   const cited = { document_uid: e.document_uid, version: e.document_version };
   const gone = e.document_uid !== null && sources !== null && !sources.has(e.document_uid);
   const unavailable = e.document_uid === null ? null : gone ? 'removed_from_library' : withheldReason(cited, sources);
-  const title = e.document_uid === null ? null : titles?.get(e.document_uid) ?? null;
+  const held = e.document_uid === null ? null : titles?.get(e.document_uid) ?? null;
+  // A room file's name must not outlive the access behind it for the rest of the venture.
+  const hidden = held !== null && unavailable !== null && e.attached_by !== reader;
+  const title = hidden ? null : held;
   return {
     uid: e.uid, class: e.evidence_class, synthetic: e.evidence_class === SYNTHETIC,
-    title, title_reason: title !== null ? null : e.document_uid === null ? 'Not recorded: no document is attached.' : titles ? 'Not recorded: the document is no longer in the Library.' : 'Unreadable: the document could not be read.',
+    title, title_reason: title !== null ? null : hidden ? 'Not shown: this document cannot be read now.' : e.document_uid === null ? 'Not recorded: no document is attached.' : titles ? 'Not recorded: the document is no longer in the Library.' : 'Unreadable: the document could not be read.',
     version: e.document_version, version_reason: e.document_version === null ? 'Not recorded: the document had no recorded version when it was attached.' : null,
     valid_until: e.valid_until, valid_until_reason: e.valid_until === null ? 'Not recorded: no end date was given.' : null,
     lapsed: e.valid_until !== null && e.valid_until < day,
