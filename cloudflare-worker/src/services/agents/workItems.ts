@@ -32,10 +32,10 @@ import type { Env, User } from '../../types';
 import { newUid } from '../../routes/_t13t14t15_helpers';
 import { notify, type NotifyArgs } from '../notify';
 import { proposeRail } from '../railProposals';
-import { canManage, canRead, type Scope } from './teams';
+import { canManage, canRead, onTeam, type Scope } from './teams';
 import { columnOf, createWorkTask, updateWorkTask, WorkRefusal, WORK_TYPES, type WorkTask } from './workBoard';
 
-type Project = Extract<Scope, { kind: 'project' }>;
+export type Project = Extract<Scope, { kind: 'project' }>;
 export type Publish = (env: Env, args: NotifyArgs) => Promise<unknown>;
 const bad = (code: string, message: string): never => { throw new WorkRefusal(400, code, message); };
 const missing = (what = 'task'): never => { throw new WorkRefusal(404, 'not_found', `There is no such ${what} in this project.`); };
@@ -290,7 +290,7 @@ export async function deleteComment(env: Env, scope: Project, uid: string, user:
 
 // ─────────────────────────────────────────────────────────────── review
 
-async function manager(env: Env, scope: Project, user: User, what: string) {
+export async function manager(env: Env, scope: Project, user: User, what: string) {
   if (!(await canRead(env, scope, user))) missing();
   if (!(await canManage(env, scope, user))) throw new WorkRefusal(403, 'not_manager', `Only a project editor can ${what}.`);
 }
@@ -515,22 +515,44 @@ export async function setTaskLabels(env: Env, scope: Project, t: WorkTask, b: Re
 
 // ─────────────────────────────────────────────────────────────── milestones
 
-type MilestoneRow = { id: number; uid: string; title: string; description: string | null; due_on: string | null; state: string; closed_at: string | null; open_count?: number; closed_count?: number };
-const milestoneDto = (m: MilestoneRow) => ({ uid: m.uid, title: m.title, description: m.description, due_on: m.due_on, state: m.state, closed_at: m.closed_at,
+export type MilestoneRow = {
+  id: number; uid: string; title: string; description: string | null; due_on: string | null; state: string; closed_at: string | null;
+  owner_user_id: number | null; owner_uid: string | null; owner_name: string | null; outcome_metric: string | null; acceptance_condition: string | null; revision: number;
+  open_count?: number; closed_count?: number;
+};
+// D10636 part 2: an owner, outcome metric or acceptance condition nobody recorded is null.
+export const milestoneDto = (m: MilestoneRow) => ({ uid: m.uid, title: m.title, description: m.description, due_on: m.due_on, state: m.state, closed_at: m.closed_at,
+  // An owner whose account is gone still reads as somebody, never as nobody.
+  owner: m.owner_user_id == null ? null : { kind: 'person' as const, uid: m.owner_uid, name: m.owner_name },
+  outcome_metric: m.outcome_metric, acceptance_condition: m.acceptance_condition, revision: m.revision,
   ...(m.open_count !== undefined ? { open: m.open_count ?? 0, closed: m.closed_count ?? 0 } : {}) });
+/** The milestone moved past the revision the caller read. It carries the milestone as it stands now. */
+export class MilestoneChanged extends WorkRefusal {
+  milestone: ReturnType<typeof milestoneDto>;
+  constructor(m: MilestoneRow) {
+    super(409, 'milestone_changed', 'This milestone changed. Read it again before saving.');
+    this.milestone = milestoneDto(m);
+  }
+}
 export async function listMilestones(env: Env, scope: Project, user: User) {
   if (!(await canRead(env, scope, user))) missing();
   return ((await env.DB.prepare(
-    `SELECT m.*, SUM(CASE WHEN t.id IS NOT NULL AND t.status NOT IN ('done','cancelled') THEN 1 ELSE 0 END) AS open_count,
+    `SELECT m.*, u.uid AS owner_uid, u.name AS owner_name, SUM(CASE WHEN t.id IS NOT NULL AND t.status NOT IN ('done','cancelled') THEN 1 ELSE 0 END) AS open_count,
        SUM(CASE WHEN t.status IN ('done','cancelled') THEN 1 ELSE 0 END) AS closed_count
-     FROM task_milestones m LEFT JOIN scope_tasks t ON t.milestone_id = m.id
+     FROM task_milestones m LEFT JOIN scope_tasks t ON t.milestone_id = m.id LEFT JOIN users u ON u.id = m.owner_user_id
      WHERE m.project_id = ? GROUP BY m.id ORDER BY m.state DESC, m.due_on IS NULL, m.due_on, m.title COLLATE NOCASE`,
   ).bind(scope.id).all<MilestoneRow>()).results ?? []).map(milestoneDto);
 }
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
-function milestoneWrite(b: Record<string, any>, partial: boolean) {
-  const out: { title?: string; description?: string | null; due_on?: string | null; state?: 'open' | 'closed' } = {};
-  if (!partial || 'title' in b) {
+/** 31 February parses, as 3 March, so a day must also come back as it was typed. */
+const realDay = (day: string) => {
+  const at = DATE_RE.test(day) ? Date.parse(`${day}T00:00:00Z`) : NaN;
+  return !Number.isNaN(at) && new Date(at).toISOString().slice(0, 10) === day;
+};
+type MilestoneWrite = Partial<Pick<MilestoneRow, 'title' | 'description' | 'due_on' | 'owner_user_id' | 'outcome_metric' | 'acceptance_condition'>> & { state?: 'open' | 'closed' };
+async function milestoneWrite(env: Env, scope: Project, b: Record<string, any>, current: MilestoneRow | null): Promise<MilestoneWrite> {
+  const out: MilestoneWrite = {};
+  if (!current || 'title' in b) {
     const title = typeof b.title === 'string' ? b.title.trim() : '';
     if (!title || title.length > 120) bad('invalid_milestone', 'A milestone’s title is 1 to 120 characters.');
     out.title = title;
@@ -540,45 +562,113 @@ function milestoneWrite(b: Record<string, any>, partial: boolean) {
     out.description = b.description;
   }
   if ('due_on' in b) {
-    if (b.due_on !== null && (typeof b.due_on !== 'string' || !DATE_RE.test(b.due_on) || Number.isNaN(Date.parse(`${b.due_on}T00:00:00Z`)))) bad('invalid_milestone', 'A due date is YYYY-MM-DD.');
+    if (b.due_on !== null && (typeof b.due_on !== 'string' || !realDay(b.due_on))) bad('invalid_milestone', 'A due date is a real day, YYYY-MM-DD.');
     out.due_on = b.due_on;
   }
+  for (const [key, max, sentence] of [
+    ['outcome_metric', 300, 'An outcome metric is at most 300 characters.'],
+    ['acceptance_condition', 2000, 'An acceptance condition is at most 2,000 characters.'],
+  ] as const) {
+    if (!(key in b)) continue;
+    if (b[key] !== null && (typeof b[key] !== 'string' || b[key].trim().length > max)) bad('invalid_milestone', sentence);
+    out[key] = b[key]?.trim() || null;
+  }
   if ('state' in b) { if (b.state !== 'open' && b.state !== 'closed') bad('invalid_milestone', 'A milestone is open or closed.'); out.state = b.state; }
+  if ('owner' in b) {
+    if (b.owner !== null && typeof b.owner !== 'string') bad('invalid_milestone', 'An owner is a person’s uid, or null.');
+    // An owner who has since left the team stays named until someone changes it.
+    if (b.owner === null) out.owner_user_id = null;
+    else if (b.owner !== current?.owner_uid) {
+      const u = await env.DB.prepare('SELECT id FROM users WHERE uid = ? AND is_active = 1').bind(b.owner).first<{ id: number }>();
+      if (!u || !(await onTeam(env, scope, u.id))) throw new WorkRefusal(422, 'owner_not_member', 'Only a person on this team can own a milestone.');
+      out.owner_user_id = u.id;
+    }
+  }
   return out;
 }
-async function milestoneIn(env: Env, scope: Project, uid: string) {
-  const m = await env.DB.prepare('SELECT * FROM task_milestones WHERE uid = ? AND project_id = ?').bind(uid, scope.id).first<MilestoneRow>();
+export async function milestoneIn(env: Env, scope: Project, uid: string) {
+  const m = await env.DB.prepare('SELECT m.*, u.uid AS owner_uid, u.name AS owner_name FROM task_milestones m LEFT JOIN users u ON u.id = m.owner_user_id WHERE m.uid = ? AND m.project_id = ?')
+    .bind(uid, scope.id).first<MilestoneRow>();
   return m ?? missing('milestone');
+}
+/**
+ * One history row: the milestone as it stands at this point of the batch, under its own revision. It writes nothing
+ * when that revision already has its row, so an edit that lost a race adds none.
+ */
+export const recordMilestone = (env: Env, uid: string, kind: 'found' | 'created' | 'changed' | 'deleted', actorId: number | null, reason: string | null = null) => env.DB.prepare(
+  `INSERT INTO task_milestone_revisions (milestone_uid, project_id, revision, kind, title, description, due_on, owner_user_id, outcome_metric, acceptance_condition, state, closed_at, reason, actor_user_id)
+   SELECT m.uid, m.project_id, m.revision, ?, m.title, m.description, m.due_on, m.owner_user_id, m.outcome_metric, m.acceptance_condition, m.state, m.closed_at, ?, ?
+   FROM task_milestones m WHERE m.uid = ? AND NOT EXISTS (SELECT 1 FROM task_milestone_revisions r WHERE r.milestone_uid = m.uid AND r.revision = m.revision)`,
+).bind(kind, reason, actorId, uid);
+/** Why a person made a change, in their words; null when they gave none. */
+export function reasonIn(b: Record<string, any>): string | null {
+  if (b.reason === undefined || b.reason === null) return null;
+  if (typeof b.reason !== 'string' || b.reason.trim().length > 500) bad('invalid_reason', 'A reason is at most 500 characters.');
+  return b.reason.trim() || null;
+}
+/** The revision a caller says it read must be the one that stands. */
+export function heldTo(m: MilestoneRow, b: Record<string, any>) {
+  if (!('expected_revision' in b)) return;
+  if (!Number.isSafeInteger(b.expected_revision) || b.expected_revision < 1) bad('invalid_milestone', 'expected_revision is the revision you read, a whole number.');
+  if (b.expected_revision !== m.revision) throw new MilestoneChanged(m);
 }
 export async function createMilestone(env: Env, scope: Project, b: Record<string, any>, user: User) {
   await manager(env, scope, user, 'change milestones');
-  const w = milestoneWrite(b, false), uid = newUid();
+  const w = await milestoneWrite(env, scope, b, null), uid = newUid(), reason = reasonIn(b);
   if (w.state === 'closed') bad('invalid_milestone', 'A new milestone is open.');
   try {
-    await env.DB.prepare('INSERT INTO task_milestones (uid, project_id, title, description, due_on, created_by_user_id) VALUES (?, ?, ?, ?, ?, ?)')
-      .bind(uid, scope.id, w.title!, w.description ?? null, w.due_on ?? null, Number(user.id)).run();
+    await env.DB.batch([
+      env.DB.prepare('INSERT INTO task_milestones (uid, project_id, title, description, due_on, owner_user_id, outcome_metric, acceptance_condition, created_by_user_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
+        .bind(uid, scope.id, w.title!, w.description ?? null, w.due_on ?? null, w.owner_user_id ?? null, w.outcome_metric ?? null, w.acceptance_condition ?? null, Number(user.id)),
+      recordMilestone(env, uid, 'created', Number(user.id), reason),
+    ]);
   } catch (e) { if (duplicateName(e)) throw new WorkRefusal(409, 'milestone_exists', 'This project already has a milestone with that title.'); throw e; }
-  return milestoneDto((await env.DB.prepare('SELECT * FROM task_milestones WHERE uid = ?').bind(uid).first<MilestoneRow>())!);
+  return milestoneDto(await milestoneIn(env, scope, uid));
 }
+const trimmed = (v: unknown) => (typeof v === 'string' ? v.trim() : v) || null;
+/**
+ * Change a milestone and record it, together or not at all. `expected_revision` is the revision the caller read; an
+ * older one is refused with the milestone as it stands. A caller that sends none is held to the revision this request
+ * reads, as before revisions existed. An edit that changes only outer spaces is not a change.
+ */
 export async function updateMilestone(env: Env, scope: Project, uid: string, b: Record<string, any>, user: User) {
   await manager(env, scope, user, 'change milestones');
-  const m = await milestoneIn(env, scope, uid), w = milestoneWrite(b, true);
-  const state = w.state ?? m.state;
-  try {
-    await env.DB.prepare(
-      `UPDATE task_milestones SET title = ?, description = ?, due_on = ?, state = ?,
-         closed_at = CASE WHEN ? = 'closed' THEN COALESCE(closed_at, CURRENT_TIMESTAMP) ELSE NULL END WHERE id = ?`,
-    ).bind(w.title ?? m.title, 'description' in w ? w.description ?? null : m.description, 'due_on' in w ? w.due_on ?? null : m.due_on, state, state, m.id).run();
-  } catch (e) { if (duplicateName(e)) throw new WorkRefusal(409, 'milestone_exists', 'This project already has a milestone with that title.'); throw e; }
-  return milestoneDto((await env.DB.prepare('SELECT * FROM task_milestones WHERE id = ?').bind(m.id).first<MilestoneRow>())!);
-}
-export async function deleteMilestone(env: Env, scope: Project, uid: string, user: User) {
-  await manager(env, scope, user, 'change milestones');
   const m = await milestoneIn(env, scope, uid);
-  await env.DB.batch([
-    env.DB.prepare('UPDATE scope_tasks SET milestone_id = NULL, work_version = work_version + 1, updated_at = CURRENT_TIMESTAMP WHERE milestone_id = ?').bind(m.id),
-    env.DB.prepare('DELETE FROM task_milestones WHERE id = ?').bind(m.id),
+  heldTo(m, b);
+  const w = await milestoneWrite(env, scope, b, m), reason = reasonIn(b);
+  const changed = Object.fromEntries(Object.entries(w).filter(([k, v]) => trimmed(v) !== trimmed(m[k as keyof MilestoneWrite])));
+  if (!Object.keys(changed).length) return milestoneDto(m);
+  const n: MilestoneRow = { ...m, ...changed };
+  let r: D1Result[];
+  try {
+    r = await env.DB.batch([
+      recordMilestone(env, m.uid, 'found', null),
+      env.DB.prepare(
+        `UPDATE task_milestones SET title = ?, description = ?, due_on = ?, owner_user_id = ?, outcome_metric = ?, acceptance_condition = ?, state = ?,
+           closed_at = CASE WHEN ? = 'closed' THEN COALESCE(closed_at, CURRENT_TIMESTAMP) ELSE NULL END, revision = revision + 1 WHERE id = ? AND revision = ?`,
+      ).bind(n.title, n.description, n.due_on, n.owner_user_id, n.outcome_metric, n.acceptance_condition, n.state, n.state, m.id, m.revision),
+      recordMilestone(env, m.uid, 'changed', Number(user.id), reason),
+    ]);
+  } catch (e) { if (duplicateName(e)) throw new WorkRefusal(409, 'milestone_exists', 'This project already has a milestone with that title.'); throw e; }
+  const now = await milestoneIn(env, scope, uid);
+  if (!r[1]?.meta?.changes) throw new MilestoneChanged(now);
+  return milestoneDto(now);
+}
+/** Delete a milestone. Its history stays, ending in a `deleted` row with its last values. */
+export async function deleteMilestone(env: Env, scope: Project, uid: string, b: Record<string, any>, user: User) {
+  await manager(env, scope, user, 'change milestones');
+  const m = await milestoneIn(env, scope, uid), reason = reasonIn(b);
+  heldTo(m, b);
+  // Nothing goes unless this delete's own row was written, so an edit that lands in between is never deleted unseen.
+  const deleted = 'EXISTS (SELECT 1 FROM task_milestone_revisions WHERE milestone_uid = ? AND revision = ? AND kind = \'deleted\')';
+  const r = await env.DB.batch([
+    recordMilestone(env, m.uid, 'found', null),
+    env.DB.prepare('UPDATE task_milestones SET revision = revision + 1 WHERE id = ? AND revision = ?').bind(m.id, m.revision),
+    recordMilestone(env, m.uid, 'deleted', Number(user.id), reason),
+    env.DB.prepare(`UPDATE scope_tasks SET milestone_id = NULL, work_version = work_version + 1, updated_at = CURRENT_TIMESTAMP WHERE milestone_id = ? AND ${deleted}`).bind(m.id, m.uid, m.revision + 1),
+    env.DB.prepare(`DELETE FROM task_milestones WHERE id = ? AND ${deleted}`).bind(m.id, m.uid, m.revision + 1),
   ]);
+  if (!r[1]?.meta?.changes) throw new MilestoneChanged(await milestoneIn(env, scope, uid));
   return { uid, deleted: true };
 }
 /** Set or clear the task's milestone, with a `milestone` event; guarded by the task's revision. */

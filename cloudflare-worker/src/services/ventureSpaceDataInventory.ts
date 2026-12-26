@@ -438,6 +438,8 @@ const D1_TABLES: ReadonlyArray<readonly [string, Keyed, HardDelete]> = [
   ['swarm_venture_policies', 'c', 'company'],
   ['task_comments', 'p', 'refuses'],
   ['task_labels', 'p', 'refuses'],
+  ['task_milestone_evidence', 'p', 'cascade'], // D10636 part 3: evidence goes with the revisions it is bound to
+  ['task_milestone_revisions', 'p', 'cascade'], // D10636 part 2: a milestone's history outlives it and goes with the venture
   ['task_milestones', 'p', 'refuses'],
   ['team_agents', 'pc', 'refuses'],
   ['team_rooms', 'pc', 'cascade'], // D9281: a project room's project_id is ON DELETE CASCADE, its messages with it
