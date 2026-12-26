@@ -7,6 +7,7 @@
  *      on that row and never the response's text; an unsaved date is asked about before it is thrown away; a saved
  *      offer that leaves the list hands focus to the sentence that says it was saved.
  *   3. Claim: the done step takes focus; the plan an upgrade needs is still offered.
+ *   4. The catalogue: its search, its category list and both booking fields are found by their label.
  *
  *   node --import ./frontend/test/_deck-loader.mjs --test frontend/test/offers_dialogs_4836.test.mjs
  */
@@ -16,6 +17,7 @@ import { readFileSync } from 'node:fs';
 import React, { act } from 'react';
 import { mount, nodeWithId, tabbables } from './_offers_dialog_dom.mjs';
 import { stubApi, httpError } from './_offers_4688.mjs';
+import { BrowseTab } from '../src/pages/ServiceCatalogPage.jsx';
 import PerksPage from '../src/pages/PerksPage.jsx';
 import AudienceFitZone from '../src/pages/partner/offers/AudienceFitZone.jsx';
 
@@ -235,6 +237,40 @@ test('Pass reasons: a named dialog that says when a reason was not copied', asyn
     assert.equal(v.byTestId('pass-reasons'), undefined);
     assert.ok(document.activeElement === opener);
   } finally { if (nav) Object.defineProperty(globalThis, 'navigator', nav); await v.unmount(); restore(); }
+});
+
+/** The name a screen reader reads for a control: its `aria-label`, else the text of the label around it. */
+function nameOf(v, node) {
+  const own = v.props(node)['aria-label'];
+  if (own) return own;
+  let n = node.parentNode;
+  while (n && n.tagName !== 'LABEL') n = n.parentNode;
+  return n ? v.textOf(n.childNodes[0]).trim() : '';
+}
+const byName = (v, name) => v.nodes().filter((n) => ['INPUT', 'SELECT', 'TEXTAREA'].includes(n.tagName) && nameOf(v, n) === name);
+
+test('Catalogue: the search, the category list and both booking fields are found by their label, and send what was entered', async () => {
+  const sent = [];
+  const restore = stubApi({
+    listServiceOfferings: async (q) => { sent.push(q); return { items: [{ id: 7, title: 'Synthetic review', partner_name: 'Synthetic firm', category: 'legal', summary: 'A synthetic summary.', price_cents: 5000, is_active: true }], page: 1, page_size: 50, total: 1 }; },
+    listProjects: async () => [{ id: 3, name: 'Synthetic venture' }, { id: 4, name: 'Second venture' }],
+    engageServiceOffering: async (id, body) => { sent.push([id, body]); return { engagement_id: 1, status: 'requested' }; },
+  });
+  const v = await mount(h(BrowseTab, { user: { role: 'founder' }, isFounder: true }));
+  try {
+    await later(v);
+    const one = (name, tag) => { const found = byName(v, name); assert.deepEqual(found.map((n) => n.tagName), [tag], name); return found[0]; };
+    await enter(v, one('Search the catalogue', 'INPUT'), 'review');
+    await enter(v, one('Category', 'SELECT'), 'legal');
+    await press(v, v.button('Apply'));
+    assert.deepEqual(sent.at(-1), { category: 'legal', q: 'review', page: 1 });
+    await press(v, v.nodes().find((n) => n.tagName === 'BUTTON' && v.textOf(n).includes('Synthetic review')));
+    await enter(v, one('Charge to project', 'SELECT'), '4');
+    await enter(v, one('Notes for the partner (optional)', 'TEXTAREA'), 'A synthetic note');
+    assert.equal(v.nodes().some((n) => n.tagName === 'LABEL' && v.textOf(n).includes('Description')), false, 'a label is only for a control');
+    await press(v, v.nodes().find((n) => n.tagName === 'BUTTON' && v.textOf(n).includes('Book this offering')));
+    assert.deepEqual(sent.at(-1), [7, { project_id: 4, notes: 'A synthetic note' }]);
+  } finally { await v.unmount(); restore(); }
 });
 
 test('no Offers page draws its own overlay', () => {
