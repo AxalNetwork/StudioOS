@@ -1,8 +1,7 @@
 /**
- * D10629 (#10629): the setup checklist and one role's saved draft, on cloudflare-worker/src/routes/onboarding_setup.ts
- * and onboarding.ts at /api/onboarding.
+ * D10629 (#10629): the setup checklist, on cloudflare-worker/src/routes/onboarding_setup.ts at /api/onboarding.
  *   setup({context, venture})  GET /onboarding/setup → { setup, contexts }
- *   draft(flow)                GET /onboarding/progress?flow= → that role's saved answers, step and revision
+ * The wizard reads a role's saved draft through `api.onboardingGetProgress(flow)`.
  */
 import { request } from '../api.js';
 
@@ -14,5 +13,4 @@ export const onboardingSetupApi = {
     const query = q.toString();
     return request(`/onboarding/setup${query ? `?${query}` : ''}`);
   },
-  draft: (flow) => request(`/onboarding/progress?flow=${encodeURIComponent(flow)}`),
 };

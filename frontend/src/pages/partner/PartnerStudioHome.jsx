@@ -11,6 +11,7 @@ import StudioModules from '../studio/StudioModules';
 import { CustomiseButton, StudioFixedLock } from '../studio/StudioParts';
 import { PURPOSE } from '../studio/studioLayoutModel';
 import { useStudioLayout } from '../studio/useStudioLayout';
+import { StudioSetup } from '../studio/SetupResume';
 import './partnerStudioHome.css';
 
 /**
@@ -95,6 +96,8 @@ export default function PartnerStudioHome({
         <Link to="/account" data-testid="link-partner-settings">Partner settings <ArrowUpRight size={12} /></Link>
       </div>
       {feedJump && <FeedJumpLink reads={reads} />}
+
+      <StudioSetup context="partner" />
 
       <section className={`partner-assistant ${dim}`} data-testid="module-eadwyn">
         {assistantAvailable ? <StudioInterview persona="partner" disablePersistedFullscreen onAvailabilityChange={setAssistantAvailable} />

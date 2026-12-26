@@ -51,6 +51,8 @@ import StudioPhone, { StudioConversations } from './StudioPhone';
 import { usePhoneWidth } from '../../ui/phone/usePhoneWidth.js';
 import { STUDIO_PATH, STUDIO_TICKET_PATH, searchWithTab, studioTabOf, ticketTypeOf, withProjectId } from './studioPhoneModel';
 import { useStudioLayout } from '../studio/useStudioLayout';
+import SetupResume, { useSetup } from '../studio/SetupResume';
+import { setupLeads } from '../studio/setupModel';
 import { getActiveProject, useActiveProject } from '../../lib/activeProject';
 import { cyclesPlaced } from '../studio/studioLayoutModel';
 import './founderStudioHome.css';
@@ -112,6 +114,9 @@ export default function FounderStudioHome({ user, embedded = false }) {
     navigate({ pathname, search: `?${params.toString()}` }, { replace: true });
   }, [pickedId]); // eslint-disable-line react-hooks/exhaustive-deps -- only a new pick writes
 
+  // D10629 part 3: the setup checklist, asked once the page knows its venture (or that there is none to name).
+  const setup = useSetup({ context: 'founder', venture: reads.project === undefined ? undefined : resolvedId });
+
   const again = () => setRetry((n) => n + 1);
   // A tab change stays on the path it is on, so an open ticket form stays open.
   const onTab = (next) => navigate({ pathname, search: searchWithTab(search, next) }, { replace: true });
@@ -134,7 +139,7 @@ export default function FounderStudioHome({ user, embedded = false }) {
   // D8729: Eadwyn's row opens itself when the address names one of its tabs or the ticket form.
   const body = (inPhone) => (
     <FounderStudioBody user={user} reads={reads} onRetry={again} studio={studio} cycles={cycles.reads} onRetryCycle={cycles.retry} search={venture && reads.project?.id ? `?project_id=${reads.project.id}` : ''} advisorAvailable={advisorAvailable} profileCard={<ProfileFitSection compact />} phone={inPhone}
-      level={embedded ? 'h2' : 'h1'} eadwynOpen={tab !== 'conversation' || Boolean(ticket)}>
+      setup={<SetupResume read={setup} phone={inPhone} />} setupLeads={setupLeads(setup.setup)} level={embedded ? 'h2' : 'h1'} eadwynOpen={tab !== 'conversation' || Boolean(ticket)}>
       {chat}
     </FounderStudioBody>
   );

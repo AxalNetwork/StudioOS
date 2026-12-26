@@ -492,8 +492,10 @@ export async function embedAndUpsertById(env: Env, type: EntityType, id: number)
     try { sectors = JSON.parse(row.sectors_json || '[]'); } catch { /* noop */ }
     try { stages = JSON.parse(row.stages_json || '[]'); } catch { /* noop */ }
     try { geos = JSON.parse(row.geos_json || '[]'); } catch { /* noop */ }
+    // D10629 part 5: a relationship with Axal's own fund is the member's business, so it is never searchable or shown.
+    const investorType = row.investor_type === 'axal_lp' ? null : row.investor_type;
     const text = [
-      row.name, row.investor_type, row.thesis_text,
+      row.name, investorType, row.thesis_text,
       sectors.join(' '), stages.join(' '), geos.join(' '),
     ].filter(Boolean).join('\n');
     if (!env.VECTORIZE) return false;
@@ -507,7 +509,7 @@ export async function embedAndUpsertById(env: Env, type: EntityType, id: number)
           type, entity_id: id,
           title: String(row.name || `Investor #${id}`).slice(0, 200),
           url: `/network?investor=${id}`,
-          snippet: `${row.investor_type || 'Investor'} • ${sectors.slice(0, 2).join(', ') || 'multi-sector'} • ${stages.slice(0, 2).join('/') || 'any stage'}`,
+          snippet: `${investorType || 'Investor'} • ${sectors.slice(0, 2).join(', ') || 'multi-sector'} • ${stages.slice(0, 2).join('/') || 'any stage'}`,
           sector: sectors[0] || '',
           stage: stages[0] || '',
           geo: geos[0] || '',

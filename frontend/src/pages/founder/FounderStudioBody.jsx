@@ -61,7 +61,7 @@ function TileTaskLink({ next, href, ventureId, venture, slugKey }) {
 /** The founder's Studio over a set of reads and a layout. Exported so each state renders in a test. */
 export default function FounderStudioBody({
   user, reads, onRetry, studio, cycles = {}, onRetryCycle, search = '', advisorAvailable = null, children = null, profileCard = null, phone = false,
-  level = 'h1', eadwynOpen = false,
+  level = 'h1', eadwynOpen = false, setup = null, setupLeads = false,
 }) {
   const header = useMemo(() => headerOf({ user, project: reads.project, lab: reads.lab }), [user, reads.project, reads.lab]);
   const summary = summaryOf(reads);
@@ -101,8 +101,10 @@ export default function FounderStudioBody({
       <VentureHeader head={head} header={header} ventures={ventures} currentId={ventureId} phone={phone} level={level} headingRef={headingRef}
         customise={!phone && head.kind !== 'unavailable' ? <CustomiseButton studio={studio} /> : null} />
 
-      {head.kind === 'venture' && <NextCard next={next} venture={head.title} ventureId={ventureId} phone={phone} onRetry={retryCycles} onOpenEadwyn={openEadwyn} onAddModules={addModules} dim={dim} />}
-      {head.kind === 'first' && <FirstVentureCard phone={phone} onOpenEadwyn={openEadwyn} dim={dim} />}
+      {setup}
+      {/* D10629 (ROS-01): while the brief is unfinished its resume card holds the page's one main task. */}
+      {head.kind === 'venture' && !setupLeads && <NextCard next={next} venture={head.title} ventureId={ventureId} phone={phone} onRetry={retryCycles} onOpenEadwyn={openEadwyn} onAddModules={addModules} dim={dim} />}
+      {head.kind === 'first' && !setupLeads && <FirstVentureCard phone={phone} onOpenEadwyn={openEadwyn} dim={dim} />}
       {head.kind === 'choose' && <VentureChooser ventures={ventures} dim={dim} />}
       {head.kind === 'unreadable' && <VenturesUnreadable onRetry={onRetry} dim={dim} />}
       {isUnavailableProject(reads.project) && <ProjectUnavailable ventures={ventures} />}
