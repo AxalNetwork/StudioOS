@@ -6,6 +6,16 @@ export const FUND_SECTION_HASHES = [
   '#my-notices', '#subscription-booklet', '#history', '#cohorts',
 ];
 
+const SECTION_LABELS = {
+  '#my-commitment': 'My commitment', '#documents': 'Documents', '#reports': 'Reports', '#fund': 'Fund and terms',
+  '#apply': 'Apply and onboarding', '#history': 'History', '#cohorts': 'Cohorts',
+};
+
+/** D8683: the section an address names, in this row's own words, for the page's crumb. */
+export function fundSectionLabel(hash) {
+  return SECTION_LABELS[String(hash || '').startsWith('#cohorts/') ? '#cohorts' : hash] || 'Overview';
+}
+
 /**
  * `onboardingFirst` (D6130 part 2): an applicant's links put Apply and
  * onboarding before Fund and terms, in the order the page draws the sections.

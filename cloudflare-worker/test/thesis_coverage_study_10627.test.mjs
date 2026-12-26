@@ -87,7 +87,7 @@ const EVERY = ['match', 'outside', 'not_recorded', 'not_set'].flatMap((a, _, all
     facts: { sector: a === 'not_recorded' ? null : 'Robotics', stage: b === 'not_recorded' ? null : 'Seed', regions: c === 'not_recorded' ? null : ['Europe'],
       minimumCheck: d === 'not_recorded' ? null : d === 'outside' ? 2000000 : 500000, currency: 'USD' } } };
 }))));
-const words = (html, word) => (text(html).match(new RegExp(`\\b${word}\\b`, 'g')) || []).length;
+const words = (html, pattern) => (text(html).match(pattern) || []).length;
 
 test('#10627 variant B: over all 256 state combinations, what is drawn and what is spoken carry the same count, and only four matches read as four', () => {
   assert.equal(EVERY.length, 256);
@@ -100,9 +100,9 @@ test('#10627 variant B: over all 256 state combinations, what is drawn and what 
     for (const [name, said] of [['spoken', spoken], ['drawn', text(`<p ${drawn}`)]]) {
       assert.deepEqual(said.match(/\d of 4 criteria recorded/g), [`${known} of 4 criteria recorded`], `${name}: ${at}`);
     }
-    assert.equal(words(spoken, 'matches'), matches, `spoken: ${at}`);
-    assert.equal(words(open, 'Matches'), matches, `drawn, open: ${at}`);
-    assert.equal(words(open, 'Not recorded'), want.filter((s) => s === 'not_recorded').length, at);
+    assert.equal(words(spoken, /\bmatches\b/g), matches, `spoken: ${at}`);
+    assert.equal(words(open, /\bMatches\b/g), matches, `drawn, open: ${at}`);
+    assert.equal(words(open, /\bNot recorded\b/g), want.filter((s) => s === 'not_recorded').length, at);
     if (matches < 4) assert.ok(/not recorded|not set|is outside/.test(spoken) && (known < 4 || /\d outside/.test(text(`<p ${drawn}`))), `an unmatched criterion is always named: ${at}`);
     if (known === 1 && matches === 1) { ones += 1; assert.equal(v.figure, 100, 'the figure alone is the same as four matches: this is why the count is there'); }
   }

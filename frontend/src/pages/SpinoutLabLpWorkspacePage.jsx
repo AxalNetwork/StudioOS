@@ -6,6 +6,7 @@ import { Link, useLocation } from 'react-router-dom';
 import { api, spinoutLab } from '../lib/api';
 import { trustAccreditationApi } from '../lib/api/trustAccreditation';
 import { accreditationState } from './trust/memberTrustModel';
+import { refreshFundStanding } from '../hooks/useFundStanding';
 import { lpAccessState, lpHasReports, SPINOUT_FUND_SLUG, fundTerms, LP_STATES } from '../lib/spinoutFundModel';
 import { PROFILE_CHIP, standingWords, EXTERNAL_DOCS, LBL, Chip } from './investor/fund/FundWorkspaceSupport';
 import { programFigures, fundFigures } from '../lib/spinoutFundFigures';
@@ -307,7 +308,7 @@ export default function SpinoutLabLpWorkspacePage({ embedded = false }) {
         applicationLoaded={applicationLoaded}
         application={application}
         prefill={applicationPrefill}
-        setApplication={setApplication}
+        setApplication={(saved) => { setApplication(saved); refreshFundStanding(); }}
         derived={derived}
         proofOn={proofOn}
         openProof={openProof}

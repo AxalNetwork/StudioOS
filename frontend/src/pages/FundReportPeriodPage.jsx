@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import WorkspaceShell from '../workspaces/WorkspaceShell';
+import { fundBucketLabel } from '../lib/fundStandingModel';
 import WorkerRail from '../ui/WorkerRail';
 import { api } from '../lib/api';
 import { parseStamp } from '../ui/parseStamp.js';
@@ -26,7 +27,7 @@ export default function FundReportPeriodPage({ role = 'investor', reading: suppl
   const reading = supplied || resource;
   const data = !reading.loading && !reading.error && readableFund(reading.data) && readablePeriod(reading.data.period) ? reading.data : null;
   const denied = data && !data.can_manage && data.period.status !== 'issued';
-  return <div className="fd-surface"><WorkspaceShell role={role} activeSlug="reporting" title={data?.period.period ? `Quarterly report · ${data.period.period}` : 'New reporting period'}
+  return <div className="fd-surface"><WorkspaceShell role={role} activeSlug="reporting" bucketLabel={fundBucketLabel(data)} title={data?.period.period ? `Quarterly report · ${data.period.period}` : 'New reporting period'}
     scope={data?.fund.name} scopeHref={data ? `/funds/${data.fund.id}` : undefined}
     intro="The fund’s quarterly letter, developments, outlook and subsequent events."
     rail={<WorkerRail role="investor" workspace="Fund reporting" stance="GP-authored reporting" coverage={data ? ['Recorded reporting period'] : []}
