@@ -726,13 +726,8 @@ export async function importProspects(env: Env, a: { projectId: number; userId: 
       if (!read?.ok || read.minor <= 0) { skipped.push({ row: i + 1, reason: `${IMPORT_SKIP.commitment} (${currency})` }); continue; }
       const { params: [minor, code] } = await commitmentFields(env, a.projectId, { commit_status: null, commitment_minor: read.minor, commitment_currency: currency });
       commitment = { minor: minor as number, currency: code as string };
-      if (!filled(r.email) && filled(r.name) && await env.DB.prepare(
-        `SELECT id FROM raise_prospects WHERE project_id = ? AND LOWER(TRIM(name)) = LOWER(?) AND LOWER(TRIM(COALESCE(firm, ''))) = LOWER(?) LIMIT 1`,
-      ).bind(a.projectId, String(r.name).trim().slice(0, 200), String(r.firm ?? '').trim().slice(0, 200)).first()) {
-        skipped.push({ row: i + 1, reason: 'Already in the pipeline' }); continue;
-      }
     }
-    const out = await createProspect(env, a.projectId, { name: r.name, email: r.email, firm: r.firm, stage, notes: r.notes, ...(named ? { currency: named } : {}), ...check }, undefined, commitment);
+    const out = await createProspect(env, a.projectId, { name: r.name, email: r.email, firm: r.firm, stage, notes: r.notes, ...(named ? { currency: named } : {}), ...check }, undefined, commitment, true);
     if (out === 'invalid') { skipped.push({ row: i + 1, reason: 'A name or a valid email is required' }); continue; }
     if (out === 'duplicate') { skipped.push({ row: i + 1, reason: 'Already in the pipeline' }); continue; }
     created += 1;

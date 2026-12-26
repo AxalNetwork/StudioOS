@@ -215,3 +215,92 @@ test('part 2: an imported commitment is listed as Status not recorded and never 
   const after = db.prepare('SELECT commitment_minor, commitment_revision, commit_status, amount_cents FROM raise_prospects').get();
   assert.deepEqual({ ...after as object }, { commitment_minor: 6000, commitment_revision: 2, commit_status: 'soft', amount_cents: 1000 });
 });
+
+test('D10474: the same investor twice adds one row, with or without a commitment or an email, one after the other or at once', async () => {
+  const count = (db: DatabaseSync) => Number((db.prepare('SELECT COUNT(*) AS n FROM raise_prospects').get() as any).n);
+  const cases = [
+    { name: 'Fixture Kite', firm: 'Kite Fund', check: '5', currency: 'EUR' },
+    { name: 'Fixture Kite' },
+    { name: 'Fixture Kite', email: 'kite@example.test', check: '5', currency: 'EUR' },
+    { name: 'Fixture Kite', firm: 'Kite Fund', stage: 'Committed', commitment: '5', currency: 'EUR' },
+  ];
+  for (const row of cases) {
+    const twice = fixture();
+    const send = (env: any, rows: unknown[]) => importProspects(env, { projectId: P, userId: FOUNDER, rows });
+    assert.deepEqual(await send(twice.env, [row, row]).then((o) => [o.created, o.skipped]), [1, [{ row: 2, reason: 'Already in the pipeline' }]]);
+    assert.equal((await send(twice.env, [row])).created, 0, 'the file again');
+    const both = fixture();
+    const out = await Promise.all([send(both.env, [row]), send(both.env, [row])]);
+    assert.deepEqual([count(twice.db), count(both.db), out[0].created + out[1].created], [1, 1, 1], JSON.stringify(row));
+  }
+  const other = fixture();
+  await importProspects(other.env, { projectId: P, userId: FOUNDER, rows: [{ name: 'Fixture Kite', firm: 'Kite Fund' }, { name: 'Fixture Kite', firm: 'Another Fund' }, { name: 'Fixture Juno', firm: 'Kite Fund' }] });
+  assert.equal(count(other.db), 3, 'another firm, or another name, is another investor');
+});
+
+const names = (db: DatabaseSync) => (db.prepare('SELECT name FROM raise_prospects ORDER BY id').all() as { name: string }[]).map((r) => r.name);
+
+test('D10474: an email cell of spaces is no email, so two investors with one are two, and the same one twice is one', async () => {
+  const { db, env } = fixture();
+  const rows = [{ name: 'Fixture Kite', firm: 'Kite Fund', email: '  ' }, { name: 'Fixture Juno', firm: 'Juno Fund', email: ' ' }, { name: 'Fixture Kite', firm: 'Kite Fund' }];
+  const out = await importProspects(env, { projectId: P, userId: FOUNDER, rows });
+  assert.deepEqual([names(db), out.skipped], [['Fixture Kite', 'Fixture Juno'], [{ row: 3, reason: 'Already in the pipeline' }]]);
+  assert.equal((db.prepare('SELECT COUNT(*) AS n FROM raise_prospects WHERE email IS NOT NULL').get() as any).n, 0, 'stored as no email, not as a blank one');
+  // A row an older writer left with a blank email is not every later investor's duplicate.
+  db.exec(`INSERT INTO raise_prospects (uid, project_id, name, email, stage) VALUES ('old-1', ${P}, 'Fixture Older', '', 'to_contact')`);
+  assert.equal((await importProspects(env, { projectId: P, userId: FOUNDER, rows: [{ name: 'Fixture New', email: ' ' }] })).created, 1);
+});
+
+test('D10474: an investor already there is matched whatever their case, spaces, stage or email, and is left exactly as it was', async () => {
+  const { db, env } = fixture();
+  db.exec(`INSERT INTO raise_prospects (uid, project_id, name, email, firm, stage, amount_cents, currency, commitment_minor, commitment_currency, commit_status, commitment_revision) VALUES
+    ('old-1', ${P}, 'Fixture Kite', 'kite@example.invalid', 'Kite Fund', 'committed', 900, 'EUR', 5000, 'EUR', 'soft', 1),
+    ('old-2', ${P}, 'Fixture Solo', NULL, NULL, 'passed', NULL, 'USD', NULL, NULL, NULL, 0)`);
+  db.exec(`INSERT INTO projects (id, uid, name) VALUES (102, 'p-102', 'Another Venture')`);
+  const before = db.prepare('SELECT * FROM raise_prospects ORDER BY id').all();
+  const rows = [{ name: ' fixture KITE ', firm: 'kite fund', check: '1', currency: 'USD' }, { name: 'Fixture Solo', firm: '' },
+    { name: 'Someone Else', email: 'KITE@example.invalid' }];
+  const out = await importProspects(env, { projectId: P, userId: FOUNDER, rows });
+  assert.deepEqual([out.created, out.skipped.map((s) => s.reason)], [0, Array(3).fill('Already in the pipeline')]);
+  assert.deepEqual(db.prepare('SELECT * FROM raise_prospects ORDER BY id').all(), before);
+  assert.equal((await importProspects(env, { projectId: 102, userId: FOUNDER, rows })).created, 3, 'another venture’s pipeline is its own');
+});
+
+test('D10474: a full fifty-row file sent three times at once lands once, with one contact, one record and one amount an investor', async () => {
+  const { db, env } = fixture();
+  const rows = Array.from({ length: 50 }, (_, i) => ({ name: `Fixture ${i}`, firm: `Firm ${i % 7}`, ...(i % 2 ? { email: `f${i}@example.invalid` } : {}),
+    ...(i % 3 ? {} : { stage: 'Committed', commitment: '10', currency: 'JPY' }), ...(i % 5 ? {} : { check: '7', currency: 'JPY' }) }));
+  const outs = await Promise.all([1, 2, 3].map(() => importProspects(env, { projectId: P, userId: FOUNDER, rows })));
+  const n = (sql: string) => Number((db.prepare(sql).get() as any).n);
+  assert.equal(outs.reduce((s, o) => s + o.created, 0), 50);
+  assert.equal(outs.reduce((s, o) => s + o.commitments, 0), 17, 'a commitment is counted by the import that stored it');
+  assert.ok(outs.every((o) => o.created + o.skipped.length === 50 && o.skipped.every((s) => s.reason === 'Already in the pipeline')));
+  assert.deepEqual([n('SELECT COUNT(*) AS n FROM raise_prospects'), n('SELECT COUNT(commitment_minor) AS n FROM raise_prospects'), n('SELECT COUNT(amount_cents) AS n FROM raise_prospects')], [50, 17, 10]);
+  assert.equal(n("SELECT COUNT(*) AS n FROM contacts"), 25, 'one contact an email');
+  assert.equal(n("SELECT COUNT(*) AS n FROM raise_prospects WHERE commit_status IS NOT NULL"), 0, 'no commitment arrives as accepted or signed');
+});
+
+test('D10474: the largest exact amount imports in every currency’s decimals, and one unit more is refused, not rounded', async () => {
+  const max = String(Number.MAX_SAFE_INTEGER);
+  for (const [currency, dec] of [['USD', 2], ['EUR', 2], ['GBP', 2], ['JPY', 0], ['KRW', 0], ['KWD', 3]] as const) {
+    const major = (minor: string) => (dec ? `${minor.slice(0, -dec)}.${minor.slice(-dec)}` : minor);
+    const over = major(String(BigInt(max) + 1n));
+    const { db, env } = fixture();
+    const out = await importProspects(env, { projectId: P, userId: FOUNDER, rows: [
+      { name: 'Fixture Most', stage: 'Committed', check: major(max), commitment: major(max), currency },
+      { name: 'Fixture Over A', check: over, currency }, { name: 'Fixture Over B', stage: 'Committed', commitment: over, currency }] });
+    const row = db.prepare('SELECT CAST(amount_cents AS TEXT) AS a, CAST(commitment_minor AS TEXT) AS c, currency, commitment_currency FROM raise_prospects').all().map((r) => ({ ...r }));
+    assert.deepEqual([row, out.skipped.map((s) => s.row)], [[{ a: max, c: max, currency, commitment_currency: currency }], [2, 3]], currency);
+  }
+});
+
+test('D10474: name and firm are only asked of an imported row with no email', async () => {
+  const { db, env } = fixture();
+  const kite = { name: 'Fixture Kite', firm: 'Kite Fund' };
+  const out = await importProspects(env, { projectId: P, userId: FOUNDER, rows: [
+    { ...kite, email: 'one@example.invalid' }, { ...kite, email: 'two@example.invalid' }, kite, { name: 'fixture kite ', firm: 'KITE FUND', currency: 'EUR' }, { name: ' FIXTURE kite', firm: ' kite fund' }] });
+  assert.deepEqual([out.created, out.skipped.map((s) => s.row)], [2, [3, 4, 5]], 'two emails are two people; a row with none is one already here');
+  const added = await createProspect(env, P, kite);
+  assert.ok(typeof added === 'object', 'adding one by hand keeps its own rule');
+  assert.equal(names(db).length, 3);
+});

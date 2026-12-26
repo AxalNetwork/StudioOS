@@ -564,9 +564,12 @@ export async function createProspect(
   auditUserId?: number,
   // D10474 part 2: apart from `input`, which the Contacts routes fill from the request body, so no request sets it.
   commitment?: { minor: number; currency: string } | null,
+  /** D10474: the CSV import. A row with no email is the same investor as one here with its name and firm. */
+  importing = false,
 ): Promise<{ prospect: any } | 'duplicate' | 'invalid'> {
   const name = input.name ? String(input.name).trim().slice(0, 200) : null;
-  const email = input.email ? String(input.email).trim().toLowerCase() : null;
+  // An email of only spaces is no email. Kept as '' it would match every other row that has none.
+  const email = (input.email ? String(input.email).trim().toLowerCase() : '') || null;
   if (email && !EMAIL_RE.test(email)) return 'invalid';
   if (!name && !email) return 'invalid';
   const firm = input.firm ? String(input.firm).trim().slice(0, 200) : null;
@@ -588,18 +591,24 @@ export async function createProspect(
       .bind(projectId, email).first<{ id: number }>();
     if (dup) return 'duplicate';
   }
+  // The same question again inside the insert, so two requests at once (a double click, a retry) add one row between them.
+  const sameInvestor = [projectId, email, importing && !email ? 1 : 0, name, firm ?? ''];
 
   const uid = newUid();
   const commitStatus = stage === 'committed' && COMMIT_STATUSES.includes(String(input.commit_status)) ? String(input.commit_status) : null;
   const insert = typedCurrency == null
     ? env.DB.prepare(
       `INSERT INTO raise_prospects (uid, project_id, contact_id, name, email, firm, stage, amount, notes, commit_status, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    ).bind(uid, projectId, null, name, email, firm, stage, amount, notes, commitStatus, nowIso(), nowIso())
+       SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
+       WHERE NOT EXISTS (SELECT 1 FROM raise_prospects WHERE project_id = ? AND (email = ?
+         OR (? = 1 AND LOWER(TRIM(name)) = LOWER(?) AND LOWER(TRIM(COALESCE(firm, ''))) = LOWER(?))))`,
+    ).bind(uid, projectId, null, name, email, firm, stage, amount, notes, commitStatus, nowIso(), nowIso(), ...sameInvestor)
     : env.DB.prepare(
       `INSERT INTO raise_prospects (uid, project_id, contact_id, name, email, firm, stage, amount, currency, notes, commit_status, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    ).bind(uid, projectId, null, name, email, firm, stage, amount, typedCurrency, notes, commitStatus, nowIso(), nowIso());
+       SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
+       WHERE NOT EXISTS (SELECT 1 FROM raise_prospects WHERE project_id = ? AND (email = ?
+         OR (? = 1 AND LOWER(TRIM(name)) = LOWER(?) AND LOWER(TRIM(COALESCE(firm, ''))) = LOWER(?))))`,
+    ).bind(uid, projectId, null, name, email, firm, stage, amount, typedCurrency, notes, commitStatus, nowIso(), nowIso(), ...sameInvestor);
   // D10474: migration 607's insert trigger copies `amount * 100` into `amount_cents`, which is wrong for a currency
   // without two decimals; the exact minor units are written after it, in the same batch.
   const typed = checkExp != null
@@ -623,6 +632,7 @@ export async function createProspect(
       ]);
     } catch { throw new CapitalAccessError(503, 'capital_write_unavailable', 'The investor could not be saved. Try again.'); }
   }
+  if (res?.meta?.changes === 0) return 'duplicate';
   const prospectId = lastInsertId(res);
   let contactId: number | null = null;
 
