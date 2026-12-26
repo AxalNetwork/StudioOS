@@ -1,5 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { NETWORK_SOURCES } from '../src/lib/api/networkOverview.js';
+import { NETWORK_PATHS } from './_network_sources.mjs';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { codeOnly } from './_codeOnly.mjs';
@@ -23,13 +25,9 @@ test('A6 normalizes both relationship envelopes and reads only approved endpoint
   assert.match(desk, /normalizeRelationships = \(value\) => listFrom\(value, 'items'\)/);
   assert.match(desk, /value !== null && value !== undefined && value !== ''/);
   // #5310 (D5310): the NW1 overview's reads, each its own source so one failure never blanks the page.
-  for (const call of ["contactsBookApi.book('', 1)", 'contactsBookApi.followUpsDue(3)', 'relationshipsApi.summary()',
-    "relationshipsApi.introRequests({ status: 'pending' })", "relationshipsApi.introRequests({ status: 'accepted' })",
-    "relationshipsApi.introRequests({ status: 'made' })", "api.introPropositions({ status: 'pending' })", 'api.contactsList()',
-    // D5310-p5: the recorded-events read (D6557) behind Recent network activity.
-    'relationshipsApi.activity(ACTIVITY_LIMIT)']) {
-    assert.ok(desk.includes(call), call);
-  }
+  // D11056 (#11056): they are one request, for exactly these; the Worker's own list gives each its address.
+  assert.deepEqual(NETWORK_SOURCES, Object.keys(NETWORK_PATHS));
+  assert.match(desk, /networkOverviewApi\.read\(keys, /);
   // NW1's curated matches accept and decline (one credit, gated on a read balance); nothing else writes.
   assert.ok(!/contactGet|createRelationship|updateRelationship|logActivity|requestIntro\(/.test(desk));
   assert.match(desk, /disabled=\{!gate\.enabled \|\| busy === m\.uid\}/, 'Accept is not gated on the read balance');
@@ -69,7 +67,7 @@ test('A6 reads the zone’s own cold definition, and needs attention is overdue 
     assert.ok(!/> 60\b/.test(src), `${file} carries its own copy of the cold window`);
   }
   // #5310 (owner answer B1 on #4799): the overview's attention list is overdue follow-ups, not going cold.
-  assert.match(desk, /followUps: \(\) => contactsBookApi\.followUpsDue\(3\)/);
+  assert.equal(NETWORK_PATHS.followUps, '/api/contacts/book/follow-ups-due?limit=3');
   assert.match(desk, /attentionRows\(records\.followUps\)/);
   // ORGANIZATIONS ARE THE RECORDED FIELD, never an email domain.
   assert.match(read('frontend/src/lib/networkBook.js'), /row\?\.organization \|\| row\?\.company \|\| row\?\.firm/);
