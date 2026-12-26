@@ -4,11 +4,13 @@
  *
  *   GET /api/admin/formation/cases                  the queue: `view` (VIEWS), `country`, `partner`, `route`,
  *                                                   `track`, `limit`, `offset`; legacy and v2 cases in one list,
- *                                                   legacy rows marked; ages, clocks and bands; no people, no documents
+ *                                                   legacy rows marked; ages, clocks and bands; the company, project and partner
+ *                                                   firm by name (D11177); no people, no documents
  *   GET /api/admin/formation/cases/:uid             one case: stages, filings, requests, fee lines, timeline,
  *                                                   choice record; people, documents and answers only for its
  *                                                   assigned HQ owner and Super Admins (counts for any other admin),
- *                                                   and each such read is written to formation_case_access_log
+ *                                                   and each such read is written to formation_case_access_log;
+ *                                                   D11177: `participants` (directors and owners) the same way
  *   GET /api/admin/formation/filings                every filing by state, with days since it was submitted
  *   GET  /api/admin/formation/cases/:uid/eligible-partners  D6710: firms covering the case's form and a service, each
  *                                                   with why it may not be offered, ranked (services/formationAssignments.ts)
@@ -31,8 +33,8 @@ import { SERVICES } from '../services/formationPartners';
 import { HQ_ACTIONS, writeHqCase } from '../services/formationHqActions';
 import { STAGES } from '../services/formationCase';
 import {
-  QUEUE_READ_CAP, ROUTES, TRACKS, VIEWS, bandOf, daysSince, inView, partyClocks, queueRow,
-  readCaseByUid, readQueueCases, readWaiting, type View,
+  QUEUE_READ_CAP, ROUTES, TRACKS, VIEWS, bandOf, daysSince, inView, namesOf, namesUnreadable, partyClocks, queueRow,
+  readCaseByUid, readCaseNames, readQueueCases, readWaiting, type View,
 } from '../services/formationQueue';
 
 type Ctx = Context<{ Bindings: Env }>;
@@ -75,11 +77,14 @@ cases.get('/', async (c) => {
       && (partner == null || Number(r.partner_id) === partner));
     const counts = Object.fromEntries(VIEWS.map((v) => [v, filtered.filter(({ r, clocks }) => inView(v, r, clocks)).length]));
     const inThis = filtered.filter(({ r, clocks }) => inView(view as View, r, clocks));
+    const shown = inThis.slice(offset, offset + limit);
+    const names = await readCaseNames(c.env, shown.map(({ r }) => Number(r.id)));
     return c.json({
       view, filters: { country: country || null, route: route || null, track: track || null, partner },
       total: inThis.length, limit, offset,
       views: counts,
-      items: inThis.slice(offset, offset + limit).map(({ r, clocks }) => queueRow(r, clocks, Number(user.id), now)),
+      items: shown.map(({ r, clocks }) => queueRow(r, clocks, Number(user.id), now, names)),
+      names_unreadable: namesUnreadable(names),
       truncated, read_cap: QUEUE_READ_CAP,
       read_at: new Date(now).toISOString(),
     });
@@ -103,7 +108,7 @@ cases.get('/:uid', async (c) => {
   const full = seesPrivate(user, row.hq_owner_user_id);
   try {
     const db = c.env.DB;
-    const [stages, fl, rq, ev, docs, answers, waiting, order, fees, people] = await Promise.all([
+    const [stages, fl, rq, ev, docs, answers, waiting, order, fees, people, names, participantCount] = await Promise.all([
       db.prepare('SELECT stage, responsible_role, owner_user_id, completed_by, completed_at, created_at FROM formation_case_stages WHERE case_id = ? ORDER BY id').bind(id).all<any>(),
       db.prepare(`SELECT uid, kind, authority_name, submitted_by_party, reference, submitted_on, state, decided_on, rejection_reason,
                          registration_number, attempt, recorded_after_the_fact, created_at, updated_at
@@ -122,6 +127,8 @@ cases.get('/:uid', async (c) => {
         .bind(row.catalogue_version_id ?? -1, row.catalogue_version_id ?? -1, row.form_key ?? '').all<any>(),
       db.prepare(`SELECT u.id, u.name, u.email, CASE WHEN u.id = ? THEN 'founder' ELSE 'hq_owner' END AS role
                     FROM users u WHERE u.id IN (?, ?)`).bind(row.user_id, row.user_id, row.hq_owner_user_id ?? -1).all<any>(),
+      readCaseNames(c.env, [id]),
+      db.prepare('SELECT count(*) AS n FROM formation_case_people WHERE case_id = ? AND removed_at IS NULL').bind(id).first<{ n: number }>(),
     ]);
 
     const recorded = new Map((stages.results || []).map((s: any) => [s.stage, s]));
@@ -143,19 +150,30 @@ cases.get('/:uid', async (c) => {
       s.provider_lists,s.matches,s.screened_at,s.decided_at,s.decided_by,s.decision,s.hq_reason
       FROM formation_case_screenings s JOIN formation_case_people p ON p.id=s.person_id
       WHERE p.case_id=? ORDER BY s.id DESC`).bind(id).all() : null;
+    // D11177: read after that audit too. The birth date, nationality, residence, notice email and
+    // verification reference are not selected, because the screen does not need them.
+    const participants = full ? await db.prepare(`SELECT p.uid, p.name, p.is_entity, p.ownership_bps, p.verification_state, p.consent_to_act_at,
+        (SELECT json_group_array(role) FROM (SELECT r.role FROM formation_case_person_roles r WHERE r.person_id = p.id ORDER BY r.role)) AS roles
+        FROM formation_case_people p WHERE p.case_id = ? AND p.removed_at IS NULL ORDER BY p.id`).bind(id).all<any>() : null;
     const peopleRows = people.results || [];
     const age = daysSince(row.created_at, now);
     return c.json({
       case: {
-        ...queueRow(row, clocks, Number(user.id), now),
+        ...queueRow(row, clocks, Number(user.id), now, names),
         project_id: row.project_id, company_id: row.company_id, structure_gate: row.structure_gate,
         catalogue_version_id: row.catalogue_version_id, revision: row.revision, hold_reason: row.hold_reason,
       },
+      names_unreadable: namesUnreadable(names),
       access: full ? 'full' : 'counts',
       ...(screenings ? { screenings: screenings.results } : {}),
       people: full
         ? peopleRows.map((p: any) => ({ role: p.role, user_id: Number(p.id), name: p.name ?? null, email: p.role === 'founder' ? (p.email ?? null) : null }))
         : { count: peopleRows.length },
+      participants: participants
+        ? (participants.results || []).map((p: any) => ({
+          uid: p.uid, name: p.name, is_entity: Number(p.is_entity) === 1, roles: JSON.parse(p.roles), ownership_bps: Number(p.ownership_bps),
+          verification_state: p.verification_state, consent_to_act_at: p.consent_to_act_at ?? null }))
+        : { count: Number(participantCount?.n ?? 0) },
       // The recorded stages (D6686 part 2): eight from paid; the stages before them keep no record.
       stages: STAGES.map((s) => {
         const r: any = recorded.get(s);
@@ -300,17 +318,18 @@ filings.get('/', async (c) => {
     const now = Date.now();
     const r = await c.env.DB.prepare(
       `SELECT f.uid, f.kind, f.state, f.authority_name, f.submitted_by_party, f.reference, f.submitted_on, f.decided_on,
-              f.attempt, f.recorded_after_the_fact, f.updated_at, c.uid AS case_uid, c.track, c.stage AS case_stage
+              f.attempt, f.recorded_after_the_fact, f.updated_at, c.id AS case_id, c.uid AS case_uid, c.partner_id, c.track, c.stage AS case_stage
          FROM formation_filings f JOIN formation_cases c ON c.id = f.case_id
         WHERE (? = '' OR f.state = ?)
         ORDER BY f.submitted_on IS NULL, f.submitted_on, f.id`,
     ).bind(state, state).all<any>();
-    const rows = (r.results || []).map((f: any) => {
+    const names = await readCaseNames(c.env, [...new Set((r.results || []).map((f: any) => Number(f.case_id)))]);
+    const rows = (r.results || []).map(({ case_id, ...f }: any) => {
       const days = f.submitted_on ? daysSince(f.submitted_on, now) : null;
-      return { ...f, legacy: f.track === 'legacy_v1', days_since_submitted: days, age_band: bandOf(days) };
+      return { ...f, ...namesOf(names, Number(case_id)), legacy: f.track === 'legacy_v1', days_since_submitted: days, age_band: bandOf(days) };
     });
     const by_state = Object.fromEntries(FILING_STATES.map((s) => [s, rows.filter((f: any) => f.state === s)]));
-    return c.json({ state: state || null, total: rows.length, by_state, read_at: new Date(now).toISOString() });
+    return c.json({ state: state || null, total: rows.length, by_state, names_unreadable: namesUnreadable(names), read_at: new Date(now).toISOString() });
   } catch (e) {
     return refuse(c, 503, { code: 'formation_filings_unreadable', message: 'The filings could not be read. Try again in a moment.', raw: e });
   }

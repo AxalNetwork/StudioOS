@@ -8,8 +8,9 @@
  *
  * WHAT IS READ (services/formationQueue.ts, routes/admin_formation_cases.ts):
  * the queue row carries the case's reference, form, stage, party clocks and
- * whether it has an HQ owner. It carries no company, project or person name,
- * so those cells say Not recorded, never a guess. Counts and ages are the
+ * whether it has an HQ owner. Since D11177 it also carries the names of its
+ * company, project and partner firm, and never a person's; a name that is not
+ * there says whether it is not recorded or could not be read. Counts and ages are the
  * Worker's; nothing here counts what it did not read.
  *
  * The Worker decides every action. `caseActions`, `eventChoices` and
@@ -205,6 +206,32 @@ export function showing(reply) {
 export function filterChoices(values, chosen) {
   return [...new Set([...values, chosen].filter((v) => v !== null && v !== undefined && v !== '').map(String))].sort();
 }
+
+/**
+ * D11177: one of a case's names (`project`, `company` or `partner`): the name,
+ * or whether its absence is unrecorded or unread (`names_unreadable`).
+ */
+export function caseName(row, kind, unreadable) {
+  const name = row?.[`${kind}_name`];
+  if (name) return { name };
+  return { state: (unreadable || []).includes(kind) ? 'unavailable' : 'not_recorded' };
+}
+
+/** The firm on a case, with its number beside the name; the number alone when no firm name was read. */
+export function partnerText(row) {
+  if (row?.partner_id == null) return null;
+  return row.partner_name ? `${row.partner_name} · Partner #${row.partner_id}` : `Partner #${row.partner_id}`;
+}
+
+export const VERIFICATION = Object.freeze({
+  verified: { label: 'Verified', tone: 'green', glyph: '✓' },
+  pending: { label: 'Pending', tone: 'amber', glyph: '◷' },
+  failed: { label: 'Failed', tone: 'red', glyph: '▲' },
+  unverified: { label: 'Not verified', tone: 'muted', glyph: '○' },
+});
+
+/** Hundredths of a percent as a percentage: 0 is a recorded 0%, and a value that was not read is null. */
+export const shareText = (bps) => (Number.isInteger(bps) ? `${bps / 100}%` : null);
 
 /** A form's name from the published catalogue; its key when the catalogue has no such form or was not read. */
 export function formName(row, forms) {
@@ -457,7 +484,7 @@ export function filingAge(f) {
  * ------------------------------------------------------------------ */
 
 /** The case's name: the order's company name when the read has one. */
-export const caseTitle = (data) => data?.fee_lines?.order?.company_name || null;
+export const caseTitle = (data) => data?.case?.company_name || data?.fee_lines?.order?.company_name || null;
 
 /** Names the read gave, by user number: the founder, the HQ owner, and HQ's admins when they were read. */
 export function nameOf(id, data, reviewers, viewer) {

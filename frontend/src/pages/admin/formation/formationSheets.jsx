@@ -10,7 +10,7 @@ import { BTN, BTN_D, BTN_P, Choice, EYE, INPUT, Input, MONO, ReasonField, SUB } 
 import { dayText, moneyText } from './formationEditorsModel';
 import {
   DOCUMENT_CLASSES, FILING_KINDS, FILING_STATES, OFFLINE, PARTNER_CHECKS, REFUSALS, REQUEST_KINDS, VISIBLE_TO, caseTitle, checkedLine, confirmPending, eventBody, eventChoices,
-  eventProblem, factsProblem, matchLines, partyLabel, saveProblem, stageLine, words,
+  eventProblem, factsProblem, matchLines, partnerText, partyLabel, saveProblem, stageLine, words,
 } from './formationConsoleModel';
 
 /**
@@ -262,7 +262,7 @@ export function OfferSheet({ data, mode = 'offer', ...rest }) {
       send={() => (move ? casesApi.reassign(k.uid, body) : casesApi.offer(k.uid, body))}
       review={move ? (
         <Facts rows={[
-          ['From', k.partner_id == null ? 'The partner with the open offer' : `Partner #${k.partner_id}`], ['To', chosen?.name], ['Case', stageLine(k).top],
+          ['From', k.partner_id == null ? 'The partner with the open offer' : partnerText(k)], ['To', chosen?.name], ['Case', stageLine(k).top],
           ['What will happen', 'The previous partner loses access when you confirm. What it recorded stays on the timeline. The new partner gets an offer.'],
           ['What is recorded', `Your name, the time and your reason: ${reason.trim()}`],
         ]} />
@@ -326,7 +326,7 @@ export function RecordSheet({ data, ...rest }) {
     <Sheet {...rest} testId="formation-record" title="Record for the partner" eye={eyeOf(data)} action={`Record ${chosen}`} blocked={blocked}
       send={() => casesApi.recordFilingEvent(k.uid, eventBody(f, filing, k))}
       done={f.event === 'accepted' ? 'Recorded. HQ still confirms the registration before anything is written to a company.' : 'Recorded on the filing and the timeline, with your name.'}>
-      <p className="m-0 rounded-[9px] border border-axal-lavender-edge bg-axal-lavender px-3 py-2 text-[13px] font-bold text-axal-ink dark:border-violet-800 dark:bg-violet-950/40 dark:text-gray-100">Recorded by Axal for Partner #{k.partner_id}</p>
+      <p className="m-0 rounded-[9px] border border-axal-lavender-edge bg-axal-lavender px-3 py-2 text-[13px] font-bold text-axal-ink dark:border-violet-800 dark:bg-violet-950/40 dark:text-gray-100">Recorded by Axal for {partnerText(k)}</p>
       {filings.length > 1 ? (
         <Choice label="Filing" value={f.filing} onChange={set('filing')} testId="formation-record-filing"
           options={filings.map((x) => ({ value: x.uid, label: `${FILING_KINDS[x.kind] || words(x.kind)} · attempt ${x.attempt} · ${FILING_STATES[x.state]?.label}` }))} />
