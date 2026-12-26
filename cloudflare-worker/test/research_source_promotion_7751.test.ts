@@ -64,17 +64,17 @@ const inputOf = (r: Rec, tag = ''): SourceRecordInput => ({ source_key: SRC, pro
   captured_at: '2026-12-01T08:00:00Z', cells: Object.entries(r).filter(([k]) => k !== 'id') as any });
 
 let n = 0;
-async function stage(f: { DB: any; env: any }, rows: Rec[], tag = '') {
+async function stage(f: { DB: any; env: any }, rows: Rec[], tag = '', at = NOW) {
   const records = rows.map((r) => inputOf(r, tag));
   const columns = Object.keys(COLUMNS);
   const manifest = { sources: [{ source_key: SRC, columns, expected_records: records.length, expected_cells: records.length * columns.length, digest: await membershipDigest(records) }] };
   const columnClasses = { [SRC]: Object.fromEntries(Object.entries(COLUMNS).map(([k, [role, , cls]]) => [k, { class: cls ?? 'fact', ...(role ? { role } : {}) }])) };
   const run = await openRun(f.DB, { idempotencyKey: `synthetic-7751-${n}-${tag || 'first'}`, actorUserId: SUPER, payloadSha256: 'a'.repeat(64), hashRecipeId: null,
-    manifest: manifest as any, columnClasses: columnClasses as any, now: NOW });
-  const chunk = await writeChunk(f.DB, f.env, { runUid: run.run_uid, chunkIndex: 0, records, now: NOW } as any);
+    manifest: manifest as any, columnClasses: columnClasses as any, now: at });
+  const chunk = await writeChunk(f.DB, f.env, { runUid: run.run_uid, chunkIndex: 0, records, now: at } as any);
   assert.equal(chunk.refused.length, 0, JSON.stringify(chunk.refused));
-  await sealRun(f.DB, run.run_uid, NOW);
-  await recomputeFlags(f.env, SUPER, { source_key: SRC }, NOW);
+  await sealRun(f.DB, run.run_uid, at);
+  await recomputeFlags(f.env, SUPER, { source_key: SRC }, at);
   return run.run_uid;
 }
 
@@ -433,6 +433,51 @@ test('a link decided differently after its statements were written is listed for
   assert.deepEqual((await preview(f)).redecided_since_promotion, [{ provider_record_id: 'l1', uid: 'standing-one' }]);
   assert.equal((await undo(f, 'l1')).status, 200);
   assert.equal(one(f, 'SELECT COUNT(*) AS n FROM research_fund_observations').n, 0);
+});
+
+test('a record the source changed after it was decided is flagged in the preview, still promoted at its new values, and cleared by a decision made since', async () => {
+  const later = (h: number) => new Date(NOW.getTime() + h * 3_600_000);
+  const f = await fixture([rec('c1', { hq: 'First' }), rec('l1', { cheque: '$1M' }), rec('same'), rec('undecided'), rec('no')]);
+  await decide(f, 'c1', 'manager'); await linkTo(f, 'l1'); await decide(f, 'same', 'manager'); await decide(f, 'no', 'manager', 'reject', { reason: 'out_of_scope' });
+  assert.deepEqual((await preview(f)).changed_since_review, []);
+  // The same day, an hour on: every record but one is stated differently.
+  await stage(f, [rec('c1', { hq: 'Second' }), rec('l1', { cheque: '$2M' }), rec('undecided', { hq: 'x' }), rec('no', { hq: 'x' })], '-2', later(1));
+  const before = dump(f); const p = await preview(f);
+  assert.deepEqual(p.changed_since_review, [{ provider_record_id: 'c1', action: 'create' }, { provider_record_id: 'l1', action: 'link' }]);
+  assert.equal(dump(f), before);
+  assert.ok(!JSON.stringify(p).includes('Second'));
+  // The same decision again changes nothing, so it does not clear the flag. One with a new note does.
+  const again = (note?: string) => decideOne(f.DB, f.env, SUPER, { source_key: SRC, provider_record_id: 'c1', kind: 'manager', decision: 'create', ...(note ? { note } : {}) } as any, later(2));
+  await again(); assert.equal((await preview(f)).changed_since_review.length, 2);
+  await again('Read again after the change.');
+  assert.deepEqual((await preview(f)).changed_since_review, [{ provider_record_id: 'l1', action: 'link' }]);
+  // Flagged, not refused; once promoted it is no longer waiting on a review.
+  const r = await promote(f, ['c1', 'l1']);
+  assert.deepEqual([r.body.counts.create, r.body.counts.link, row(f, r.body.records.find((x: any) => x.provider_record_id === 'c1').uid).hq], [1, 1, 'Second']);
+  assert.deepEqual((await preview(f)).changed_since_review, []);
+});
+
+test('a record that went back to the version it was decided on is not flagged; one decided while its import was still running is', async () => {
+  const later = (h: number) => new Date(NOW.getTime() + h * 3_600_000);
+  const f = await fixture([rec('r1', { hq: 'First' })]); await decide(f, 'r1', 'manager');
+  await stage(f, [rec('r1', { hq: 'Second' })], '-2', later(1));
+  assert.equal((await preview(f)).changed_since_review.length, 1);
+  // Stated as at first again. The run has its own key; the record's hash is the first one.
+  f.db.prepare(`INSERT INTO research_source_runs (uid, idempotency_key, payload_sha256, manifest_json, status, started_at, verified_at)
+    VALUES ('run-back', 'synthetic-run-back', ?, '{}', 'complete', ?, ?)`).run('b'.repeat(64), later(3).toISOString(), later(5).toISOString());
+  f.db.prepare(`INSERT INTO research_source_run_records (run_uid, source_key, provider_record_id, stated_row_hash, outcome, chunk_index) VALUES ('run-back', ?, 'r1', 'h-r1', 'unchanged', 0)`).run(SRC);
+  assert.deepEqual((await preview(f)).changed_since_review, []);
+  // Decided at hour 4, between that run's start and its end: what the person saw was the version before it.
+  await decideOne(f.DB, f.env, SUPER, { source_key: SRC, provider_record_id: 'r1', kind: 'manager', decision: 'create', note: 'Read mid-run.' } as any, later(4));
+  assert.deepEqual((await preview(f)).changed_since_review, [{ provider_record_id: 'r1', action: 'create' }]);
+  // A run whose outcome was never verified has no end, so its start counts. A row it refused was never a version.
+  f.db.exec("UPDATE research_source_runs SET status = 'uncertain', verified_at = NULL WHERE uid = 'run-back'");
+  assert.deepEqual((await preview(f)).changed_since_review, []);
+  f.db.exec(`INSERT INTO research_source_runs (uid, idempotency_key, payload_sha256, manifest_json, status, started_at)
+      SELECT 'run-refused', 'synthetic-run-refused', payload_sha256, '{}', 'uncertain', started_at FROM research_source_runs WHERE uid = 'run-back';
+    INSERT INTO research_source_run_records (run_uid, source_key, provider_record_id, stated_row_hash, outcome, refusal_code, chunk_index)
+      SELECT 'run-refused', source_key, provider_record_id, 'h-refused', 'refused', 'invented', 0 FROM research_source_run_records WHERE run_uid = 'run-back'`);
+  assert.deepEqual((await preview(f)).changed_since_review, []);
 });
 
 /* ------------------------------------------------------------------ once, whole, or not at all */

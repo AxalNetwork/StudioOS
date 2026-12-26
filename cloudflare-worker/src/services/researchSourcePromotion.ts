@@ -146,6 +146,11 @@ export const SQL = Object.freeze({
     JOIN research_source_runs u ON u.uid = COALESCE((SELECT rr.run_uid FROM research_source_run_records rr WHERE rr.source_key = r.source_key
       AND rr.provider_record_id = r.provider_record_id AND rr.stated_row_hash = r.stated_row_hash AND rr.outcome <> 'refused'
       ORDER BY rr.rowid DESC LIMIT 1), r.first_run_uid) WHERE r.source_key = ?1`,
+  // The version each record's decision rests on: the last one a run had finished stating when it was decided. NULL when none had.
+  decidedOn: `SELECT l.provider_record_id, (SELECT rr.stated_row_hash FROM research_source_run_records rr JOIN research_source_runs u ON u.uid = rr.run_uid
+      WHERE rr.source_key = l.source_key AND rr.provider_record_id = l.provider_record_id AND rr.outcome <> 'refused'
+        AND datetime(COALESCE(u.verified_at, u.started_at)) <= datetime(l.decided_at) ORDER BY rr.rowid DESC LIMIT 1) AS stated_row_hash
+    FROM research_source_record_links l WHERE l.source_key = ?1`,
   flags: `SELECT f.record_id, f.column_name, f.flag_code FROM research_source_flags f JOIN research_source_records r ON r.id = f.record_id
     WHERE r.source_key = ?1 AND f.flag_code IN (?2, ?3)`,
   // Every catalogue row, withheld ones included: a hidden row with the same name still means a person should look.
@@ -418,6 +423,10 @@ export async function previewPromotion(env: Env, sourceKey: unknown, offsetIn: u
   for (const id of [...ctx.current.keys()].sort()) planned.push(await planRecord(ctx, id));
   const page = planned.slice(offset, offset + PROMOTION_LIMITS.PREVIEW_PAGE);
   const hashNow = (id: string) => ctx.versions.get(ctx.current.get(id)?.id ?? -1)?.stated_row_hash;
+  // Would be written now, at values its decision was not made on. Shown for a person to look at; it stops nothing.
+  const decidedOn = new Map((await env.DB.prepare(SQL.decidedOn).bind(ctx.sourceKey).all<{ provider_record_id: string; stated_row_hash: string | null }>()).results
+    ?.map((r) => [r.provider_record_id, r.stated_row_hash]));
+  const changed = planned.filter((p) => (p.action === 'create' || p.action === 'link') && decidedOn.get(p.provider_record_id) !== hashNow(p.provider_record_id));
   const standing = [...ctx.origins.values()];
   const restated = standing.filter((o) => ctx.current.has(o.provider_record_id) && hashNow(o.provider_record_id) !== o.row_hash);
   // A link carries no mark, so its decision can change after its statements were written. A person should undo it.
@@ -426,6 +435,7 @@ export async function previewPromotion(env: Env, sourceKey: unknown, offsetIn: u
     writes: 'none', source_key: ctx.sourceKey, source_name: ctx.listName, total: planned.length, offset,
     next_offset: offset + PROMOTION_LIMITS.PREVIEW_PAGE < planned.length ? offset + PROMOTION_LIMITS.PREVIEW_PAGE : null,
     ...tally(planned), records: page.map(describe),
+    changed_since_review: changed.map((p) => ({ provider_record_id: p.provider_record_id, action: p.action })),
     restated_since_promotion: restated.map((o) => ({ provider_record_id: o.provider_record_id, uid: o.catalogue_uid })),
     redecided_since_promotion: redecided.map((o) => ({ provider_record_id: o.provider_record_id, uid: o.catalogue_uid })),
   };

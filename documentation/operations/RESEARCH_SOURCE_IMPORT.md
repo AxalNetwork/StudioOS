@@ -156,6 +156,9 @@ promotion needs its own written go (#7760).
    list name (`no_list_name`), its list has no review (`no_review`) or a forbidding one (`verdict_not_allowed`), the
    review has no published address (`no_published_address`), or a current version has not been read by the current flag
    rules (`flags_stale`: recompute first).
+   `changed_since_review` names each record the source changed after it was decided. Read those again before promoting:
+   nothing stops them, and they are written at their new values. To clear one, decide it again with a new note; the same
+   decision with the same note counts as no change.
 2. **Promote** (`POST /promotions` with `source_key`, `provider_record_ids`, 1 to 20 of them, and an
    `idempotency_key`). All in one step or not at all. A refused record writes nothing and does not stop the others.
    `state_changed` means something moved since the plan and nothing was written: preview again. `outcome_unknown` means
