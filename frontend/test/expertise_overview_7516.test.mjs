@@ -88,7 +88,8 @@ test('Publication reads the whole-list counts: services published, articles publ
   const c = cellOf(allReady({ services: ok({ ...SERVICES, counts: { ...SERVICES.counts, live: 3 } }) }), 'publication');
   assert.equal(c.value.word, 'Profile listed');
   assert.equal(c.value.fact, '2 services published · 6 articles published');
-  assert.match(c.value.sub, /Proof is private to you/);
+  // #4823: a published claim is on the public profile (#5315), so the cell no longer says none is.
+  assert.doesNotMatch(c.value.sub, /private/);
   assert.deepEqual(c.value.action, { label: 'Preview public profile ↗', to: '/advisors/adv-7516' });
   const unlisted = cellOf(allReady({ profile: ok({ ...PROFILE, is_active: false }) }), 'publication');
   assert.equal(unlisted.value.word, 'Profile not listed');

@@ -360,7 +360,7 @@ test('D4813: the Super Admin preview shows the structure and no founder data', (
   assert.match(provider, /if \(preview\) return undefined;/, 'preview reads nothing');
   const routes = codeOnly(read('frontend/src/workspaces/advisor/AdvisorBucketRoutes.jsx'));
   assert.match(routes, /<CohortWorkspaceProvider preview=\{preview\}>/);
-  assert.match(routes, /\{preview && <AdvisorPreviewNotice \/>\}/, 'the notice with Impersonate stays');
+  assert.match(routes, /\{preview && !\(prefix === '\/expertise' && isRoot\) && <AdvisorPreviewNotice \/>\}/, 'the notice with Impersonate stays');
 });
 
 test('D4813: status is a word and a shape', () => {
