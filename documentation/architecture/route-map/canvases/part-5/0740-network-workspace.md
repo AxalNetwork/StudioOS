@@ -6,5 +6,5 @@ backend:
 - `intro_requests.ts` (`/readiness`, `/provisional-targets`, `/`, `/:uid`, `/:uid/submit`, `/:uid/withdraw`, D9068; `/operator/queue`, `/operator/requests/:uid` with assign, move, recipient and contact-attempts, the contact-attempt reconcile, `/operator/readiness`, D9069)
 - `introductions.ts` (`/propositions`, accept, decline)
 - `network_directory.ts` (`GET /api/network/directory/entries`, `/entries/:uid`, `/entries/:uid/overlay`, D9025; `/organizations/people-counts`, D9071)
-- `network_directory_book_links.ts` (`/api/network/directory/book-links`, `/contacts`, `/people/:uid`, `/:bookKind/:recordId`, D11297)
+- `network_directory_book_links.ts` (`/api/network/directory/book-links`: the list, `/api/network/directory/book-links/contacts`, `/api/network/directory/book-links/people/:uid`, and removing a link; D11297)
 - `relationships.ts` (`/summary`, `/intro-requests`, `/who-knows`, `/activity`)
