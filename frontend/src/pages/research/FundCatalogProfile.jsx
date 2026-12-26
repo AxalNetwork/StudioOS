@@ -5,9 +5,11 @@ import { Card } from '../../ui';
 import { api } from '../../lib/api';
 import { researchFundsApi } from '../../lib/api/researchFunds.js';
 import { researchMyFundsApi } from '../../lib/api/researchMyFunds.js';
+import { researchOrganizationsApi } from '../../lib/api/researchOrganizations.js';
 import WorkspaceShell from '../../workspaces/WorkspaceShell';
 import { NotRecorded, SourceCard, UnreadableBadge } from './FundDirectory';
 import { FieldList, FieldValue, PastStatements, SourceChip, SourceDatesCard, SourcesButton, StateChip, StatementsSheet, VehicleHistory } from './FundProvenance.jsx';
+import { managerOrganization, organizationPath } from './organizationRead.js';
 import ResearchActions from './ResearchActions.jsx';
 import { createRecordGate, recordKey, sameRecord } from './recordGate.js';
 import { canAddToResearch } from './researchComparisons.js';
@@ -63,6 +65,11 @@ import {
  * and "Atlas AI" normalise to the same letters, and the name match opened one
  * dossier for both vehicles. The page asks the Worker for the one entry linked
  * to this vehicle (`?catalogue_uid=`), whatever page of My funds holds it.
+ *
+ * D7855 (#7855, RCF-03): a vehicle's "Managed by" line links to its manager's
+ * organization once the organization read names that manager. While that read
+ * is loading, has failed or names nobody the line is text, and the profile
+ * never waits for it. The manager's own fund record is not read here.
  */
 
 /** The page's state after a failed read. A 410 keeps the removed list and why (D597). */
@@ -76,6 +83,24 @@ const GHOST = 'inline-flex items-center gap-1 rounded-lg border border-axal-hair
 const DT = 'text-[10px] font-extrabold uppercase tracking-[.08em] text-axal-faint dark:text-gray-400';
 const FAINT = 'text-[11.5px] text-axal-faint dark:text-gray-400';
 const safeHref = (u) => (typeof u === 'string' && /^https?:\/\//i.test(u.trim()) ? u.trim() : null);
+
+/** The manager named by a vehicle's "Managed by" line, or null when the line names none. */
+export const managedByName = (item) => {
+  const m = item?.proposed?.manager_name;
+  return kindOf(item).vehicle && m?.status === 'recorded' && typeof m.value === 'string' ? m.value : null;
+};
+
+/** The line under the name (`recordLine`), its manager a link once `manager.link` says which organization it is. */
+function ManagerLine({ item, manager }) {
+  const line = recordLine(item);
+  const name = managedByName(item);
+  const lead = `Managed by ${name}`;
+  if (!manager?.link || !name || !line.startsWith(lead)) return <span>{line}</span>;
+  return (
+    <span>Managed by <Link to={organizationPath(manager.link.uid)} state={manager.linkState} data-testid="fund-manager-link"
+      className="font-bold text-axal-violet underline max-sm:inline-flex max-sm:min-h-[44px] max-sm:items-center dark:text-violet-300">{name}<span aria-hidden="true"> →</span></Link>{line.slice(lead.length)}</span>
+  );
+}
 
 /** Save to shortlist, or Open dossier → once the founder's row for this vehicle exists. */
 function SaveAction({ list, onAdd, adding }) {
@@ -100,7 +125,7 @@ function SaveAction({ list, onAdd, adding }) {
  * shortlist read, { loading, error, existing }; `back` is where Back to
  * results goes.
  */
-export function FundCatalogView({ fund, list = { loading: false, error: null, existing: null }, onAdd = null, adding = false, notice = null, onRetry = () => {}, research = null, backTo = null, back: backHref = null }) {
+export function FundCatalogView({ fund, list = { loading: false, error: null, existing: null }, onAdd = null, adding = false, notice = null, onRetry = () => {}, research = null, backTo = null, back: backHref = null, managerOrg = null }) {
   // D7757 (FND-P16, FND-P22): one field's statements in the shared Sheet; focus returns to its "N sources" button.
   const [openKey, setOpenKey] = useState(null);
   const buttons = useRef({});
@@ -223,10 +248,16 @@ export function FundCatalogView({ fund, list = { loading: false, error: null, ex
           <div className="text-[10px] font-extrabold uppercase tracking-[.1em] text-axal-faint dark:text-gray-400" data-testid="fund-record-kind">{kind.eyebrow} · public directory</div>
           <h1 className="mt-1 text-2xl font-extrabold tracking-tight text-axal-ink dark:text-gray-100">{item.name}</h1>
           <p className="mt-1 flex flex-wrap items-center gap-2 text-[12.5px] text-axal-muted dark:text-gray-400">
-            <span>{recordLine(item)}</span>
+            <ManagerLine item={item} manager={managerOrg} />
             {manager.state === 'recorded' && manager.statements.length === 1 ? <SourceChip provenance={manager.statements[0].provenance} /> : null}
             {manager.state === 'recorded' && manager.statements.length > 1
               ? <SourcesButton ref={(el) => { refs.current.manager_name = el; }} row={manager} onOpen={openStatements} /> : null}
+            {managerOrg?.state === 'unavailable' ? <StateChip kind="un">Organization link unavailable</StateChip> : null}
+            {managerOrg ? (
+              <span role="status" className={managerOrg.state === 'loading' ? FAINT : 'sr-only'}>
+                {managerOrg.state === 'loading' ? 'Checking the organization record…' : managerOrg.link ? 'Organization link ready' : ''}
+              </span>
+            ) : null}
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -378,6 +409,20 @@ export default function FundCatalogProfile({ role = 'founder' }) {
     return () => { alive = false; };
   }, [uid, loadedKey]);
 
+  // D7855 (RCF-03): the organization that manages this vehicle, asked only when the line names a manager.
+  const managerName = current && fund.data ? managedByName(fund.data.item) : null;
+  const [managerOrg, setManagerOrg] = useState(null);
+  useEffect(() => {
+    setManagerOrg(null);
+    if (!uid || !managerName) return undefined;
+    let alive = true;
+    setManagerOrg({ state: 'loading', link: null });
+    researchOrganizationsApi.ofRecord('fund', uid)
+      .then((r) => { if (alive) setManagerOrg({ state: 'ok', link: managerOrganization(r?.organization, managerName) }); })
+      .catch(() => { if (alive) setManagerOrg({ state: 'unavailable', link: null }); });
+    return () => { alive = false; };
+  }, [uid, managerName, loadedKey]);
+
   // D7167 (FND-P07 B): re-read before Save, Add and Compare; a 410 clears the page.
   const checkFund = async (key, fresh) => {
     const target = JSON.parse(key)[0];
@@ -438,6 +483,7 @@ export default function FundCatalogProfile({ role = 'founder' }) {
       activeSlug="funds"
     >
       <FundCatalogView fund={current ? fund : { loading: true }} list={list} onAdd={add} adding={adding && inFlight.current?.key === routeKey} notice={current ? notice : null} onRetry={load} backTo={backTo}
+        managerOrg={current && managerOrg ? { ...managerOrg, linkState: { back: location.pathname, label: fund.data?.item?.name, from: location.state } } : null}
         research={canAddToResearch(role) ? (item) => (
           <ResearchActions kind="fund" item={{ uid: item.uid || id, name: item.name }} addLabel={ACTIONS.add} compareLabel={ACTIONS.compare} beforeOpen={reread} />
         ) : null} />
