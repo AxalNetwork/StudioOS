@@ -175,6 +175,25 @@ test('submitting checks today: the responsibility is still a gap, and both appro
   assert.equal(made(await f.act(r, 'submit')).status, 'submitted');
 });
 
+test('an approver must be able to open the venture, when a draft is saved and when it is sent', async () => {
+  const f = fixture();
+  // Edits the company, but is on another founder's profile and is not a member of this venture.
+  f.db.exec(`INSERT INTO user_company_links (uid, company_id, user_id, role_in_company) VALUES ('l8', 1, ${STRANGER}, 'Admin')`);
+  assert.equal((await f.call('GET', '?project=10', STRANGER)).status, 404);
+  refused(await f.create({ approver_b: STRANGER }), 400, 'approvers_unavailable');
+  assert.equal(f.rows().length, 0);
+  const r = made(await f.create());
+  refused(await f.act(r, '', { approver_b: STRANGER }), 400, 'approvers_unavailable');
+  // A member of the venture may be named, and is checked again on the day it is sent.
+  f.db.exec(`INSERT INTO project_members (project_id, user_id, role, status) VALUES (10, ${STRANGER}, 'cofounder', 'accepted')`);
+  const named = made(await f.act(r, '', { approver_b: STRANGER }));
+  f.db.exec(`DELETE FROM project_members WHERE user_id = ${STRANGER}`);
+  refused(await f.act(named, 'submit'), 409, 'approvers_unavailable');
+  assert.equal(f.rows()[0].status, 'draft');
+  f.db.exec(`INSERT INTO project_members (project_id, user_id, role, status) VALUES (10, ${STRANGER}, 'cofounder', 'accepted')`);
+  assert.equal(made(await f.act(named, 'submit')).status, 'submitted');
+});
+
 test('members read, editors write; nobody else does either, and one venture never sees another\'s', async () => {
   const f = fixture();
   const r = made(await f.create());

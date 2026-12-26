@@ -50,7 +50,7 @@ const REFUSALS: Record<string, string> = {
   currency_invalid: 'Choose the budget\'s currency.',
   dates_invalid: 'Choose real dates, with the end after the start.',
   approvers_invalid: 'Choose two different people to approve this.',
-  approvers_unavailable: 'Each approver must be someone who can act for this company.',
+  approvers_unavailable: 'Each approver must be someone who can act for this company and open this venture.',
 };
 const said = (c: C, r: Refusal) => refuse(c, r.status, { code: r.error, message: REFUSALS[r.error], extra: { ...(r.missing ? { missing: r.missing } : {}), ...(r.uid ? { uid: r.uid } : {}) } });
 const none = (error: string): Refusal => ({ ok: false, status: 409, error });

@@ -15,6 +15,7 @@
 import type { Env, User } from '../types';
 import { companyWriteDenial } from './companyAccess';
 import { isCurrency } from './formationPartners';
+import { canAccessProject } from './projectAccess';
 import { calendarDay } from './talentGaps';
 
 export const KINDS = ['staff', 'contractor', 'advisor', 'ai'] as const;
@@ -108,12 +109,15 @@ const requests = async (env: Env, projectId: number, uid: string | null) => ((aw
 export const listRoleRequests = (env: Env, projectId: number) => requests(env, projectId, null);
 export const readRoleRequest = async (env: Env, projectId: number, uid: string) => (await requests(env, projectId, uid))[0] ?? null;
 
-/** Both named approvers can act for this company today. */
-async function approversOk(env: Env, companyId: number, d: Draft): Promise<boolean> {
+/** Both named approvers can act for this company today, and can open the venture the request is on. */
+async function approversOk(env: Env, companyId: number, projectId: number, d: Draft): Promise<boolean> {
+  if (d.approver_a == null && d.approver_b == null) return true;
+  const venture = await env.DB.prepare('SELECT id, founder_id FROM projects WHERE id = ?').bind(projectId).first<{ id: number; founder_id: number | null }>();
+  if (!venture) return false;
   for (const id of [d.approver_a, d.approver_b]) {
     if (id == null) continue;
     const u = await env.DB.prepare('SELECT * FROM users WHERE id = ? AND is_active = 1').bind(id).first<User>();
-    if (!u || await companyWriteDenial(env, { id: companyId }, u, false)) return false;
+    if (!u || await companyWriteDenial(env, { id: companyId }, u, false) || !(await canAccessProject(env, u, venture))) return false;
   }
   return true;
 }
@@ -126,7 +130,7 @@ export async function createRoleRequest(env: Env, companyId: number, projectId: 
   if (!name) return no(400, 'function_required');
   const d = draftOf(body);
   if (typeof d === 'string') return no(400, d);
-  if (!(await approversOk(env, companyId, d))) return no(400, 'approvers_unavailable');
+  if (!(await approversOk(env, companyId, projectId, d))) return no(400, 'approvers_unavailable');
   const uid = crypto.randomUUID();
   const wrote = await env.DB.prepare(
     `INSERT INTO role_requests (uid, project_id, function_name, kind, outcome, rubric, budget_from_minor, budget_to_minor, currency, start_on, end_on,
@@ -153,7 +157,7 @@ export async function saveRoleRequest(env: Env, companyId: number, projectId: nu
   if (revision == null) return no(400, 'revision_required');
   const d = draftOf(body);
   if (typeof d === 'string') return no(400, d);
-  if (!(await approversOk(env, companyId, d))) return no(400, 'approvers_unavailable');
+  if (!(await approversOk(env, companyId, projectId, d))) return no(400, 'approvers_unavailable');
   const wrote = await env.DB.prepare(
     `UPDATE role_requests SET kind = ?, outcome = ?, rubric = ?, budget_from_minor = ?, budget_to_minor = ?, currency = ?, start_on = ?, end_on = ?,
         approver_a = ?, approver_b = ?, revision = revision + 1, updated_by = ?, updated_at = datetime('now')
@@ -176,7 +180,7 @@ export async function submitRoleRequest(env: Env, companyId: number, projectId: 
   }
   if (now.revision !== revision || now.status !== 'draft') return why(env, projectId, uid, revision);
   if (now.missing.length) return no(409, 'request_incomplete', { missing: now.missing });
-  if (!(await approversOk(env, companyId, now as unknown as Draft))) return no(409, 'approvers_unavailable');
+  if (!(await approversOk(env, companyId, projectId, now as unknown as Draft))) return no(409, 'approvers_unavailable');
   const wrote = await env.DB.prepare(
     `UPDATE role_requests SET status = 'submitted', revision = revision + 1, submitted_by = ?, submitted_at = datetime('now'), updated_by = ?, updated_at = datetime('now')
       WHERE uid = ? AND project_id = ? AND status = 'draft' AND revision = ?
