@@ -30,13 +30,16 @@ export function buildClassificationCrosswalk(reviewed){
 // D7822: register crosswalk files (the European activity classification and the national schemes derived from it)
 // ---------------------------------------------------------------------------
 
-const DAY=/^\d{4}-\d{2}-\d{2}$/;
+/** A real calendar day as YYYY-MM-DD: 2026-02-30 has the shape but is no day. */
+const isDay=v=>{const d=typeof v==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(v)?new Date(v+'T00:00:00Z'):null;return !!d&&!Number.isNaN(d.getTime())&&d.toISOString().slice(0,10)===v;};
 const SLUG=/^[a-z0-9][a-z0-9-]{0,63}$/;
 const text=(v,max=500)=>typeof v==='string'&&v.trim()!==''&&v.length<=max&&!/[\r\n]/.test(v);
+/** A code, scheme or version, which is compared as written: a space around it would never equal the register's own. */
+const exact=(v,max)=>text(v,max)&&v===v.trim();
 const key=(...parts)=>JSON.stringify(parts);
 
 /** Whether a crosswalk file carries a review: without a review date and a reviewer its lines are only proposed. */
-export const isReviewed=file=>DAY.test(String(file?.reviewed_on??''))&&text(file?.reviewer,200);
+export const isReviewed=file=>isDay(file?.reviewed_on)&&text(file?.reviewer,200);
 
 /**
  * The seed for one register crosswalk file. Every line names a scheme and version the file lists with its publisher and
@@ -49,7 +52,7 @@ export function buildRegisterCrosswalk(file,name='register crosswalk'){
  if(!isReviewed(file))throw Error(name+': proposed lines have no review date and reviewer, so no seed is written');
  const schemes=new Map();
  for(const s of file.schemes??[]){
-  if(!text(s?.scheme,40)||!text(s?.scheme_version,40)||!text(s?.publisher,200)||!text(s?.licence,80)||!text(s?.source_url,500)||!DAY.test(String(s?.retrieved_on??'')))throw Error(name+': each scheme names its version, publisher, licence, source and retrieval day');
+  if(!exact(s?.scheme,40)||!exact(s?.scheme_version,40)||!text(s?.publisher,200)||!text(s?.licence,80)||!text(s?.source_url,500)||!isDay(s?.retrieved_on))throw Error(name+': each scheme names its version, publisher, licence, source and retrieval day');
   if(schemes.has(key(s.scheme,s.scheme_version)))throw Error(name+': scheme listed twice: '+s.scheme+' '+s.scheme_version);
   schemes.set(key(s.scheme,s.scheme_version),s);
  }
@@ -58,7 +61,7 @@ export function buildRegisterCrosswalk(file,name='register crosswalk'){
  const lines=file.lines.map(l=>{
   const where=`${l?.scheme} ${l?.scheme_version} ${l?.code}`;
   if(!schemes.has(key(l?.scheme,l?.scheme_version)))throw Error(name+': line names a scheme the file does not list: '+where);
-  if(!text(l.code,20)||!text(l.title,500)||!['exact','prefix'].includes(l.match_kind))throw Error(name+': line needs the code as published, its title and exact or prefix: '+where);
+  if(!exact(l.code,20)||!text(l.title,500)||!['exact','prefix'].includes(l.match_kind))throw Error(name+': line needs the code as published, its title and exact or prefix: '+where);
   if(seen.has(key(l.scheme,l.scheme_version,l.code,l.match_kind)))throw Error(name+': line listed twice: '+where);
   seen.add(key(l.scheme,l.scheme_version,l.code,l.match_kind));
   if(!text(l.reason,300))throw Error(name+': line needs a one-line reason: '+where);
@@ -68,7 +71,7 @@ export function buildRegisterCrosswalk(file,name='register crosswalk'){
   let normalized=[l.scheme,l.scheme_version,l.code,l.title];
   if(l.parent!=null){
    const p=l.parent;
-   if(!text(p.scheme,40)||!text(p.scheme_version,40)||!text(p.code,20)||!text(p.title,500))throw Error(name+': a parent names its scheme, version, code and title: '+where);
+   if(!exact(p.scheme,40)||!exact(p.scheme_version,40)||!exact(p.code,20)||!text(p.title,500))throw Error(name+': a parent names its scheme, version, code and title: '+where);
    if(p.scheme===l.scheme&&p.scheme_version===l.scheme_version)throw Error(name+': a line cannot be its own parent: '+where);
    normalized=[p.scheme,p.scheme_version,p.code,p.title];
   }
