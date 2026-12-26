@@ -13,7 +13,7 @@ import {
 import { dayText, storedDate } from '../../pages/founder/studioPhoneModel.js';
 import { teamRoomsApi } from '../../lib/api/teamRooms.js';
 import { Unreadable } from '../../ui/Honesty.jsx';
-import { aloneOnTeam, emptyTeamSentence, roomListState, roomRead, roomRowLine, roomTitle } from './teamsModel.js';
+import { aloneOnTeam, emptyTeamSentence, roomListState, roomRead, roomRowLine, roomTitle, teamPageOf } from './teamsModel.js';
 
 /**
  * D606 (#1108) — the Eadwyn chat's panel, the Eadwyn Tickets canvas's T2 and
@@ -630,7 +630,7 @@ export function TeamRoomsList({ list, openRoom = null, onOpenRoom, onRetry }) {
         <div key={r.space.key} className="flex flex-col gap-1 rounded-[10px] bg-gray-50 p-3 dark:bg-gray-800/60" data-testid="teams-room-empty" data-space={r.space.key}>
           <b className="text-[13px] text-gray-900 dark:text-gray-100">No team room yet for {r.space.name || (r.space.scope === 'company' ? 'this company' : 'this project')}</b>
           <span className="text-[12px] text-gray-600 dark:text-gray-400">{emptyTeamSentence(r.space, r.audience)}</span>
-          <Link to="/team" className="self-start py-1 text-[13px] font-semibold text-axal-violet-deep underline-offset-2 hover:underline dark:text-violet-300">Open Team ›</Link>
+          {teamPageOf(r.space) ? <Link to={teamPageOf(r.space)} className="self-start py-1 text-[13px] font-semibold text-axal-violet-deep underline-offset-2 hover:underline dark:text-violet-300">Open Team ›</Link> : null}
         </div>
       ) : (
         <TeamsRow key={r.space.key} icon={ROOM_ICON} title={roomTitle(r.space, r.room)}

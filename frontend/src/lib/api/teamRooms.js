@@ -16,10 +16,14 @@ export const teamRoomsApi = {
   }),
   // The history, newest first; pass the previous page's `next_before` for the page before it.
   messages: (roomUid, before) => request(`/team-rooms/${enc(roomUid)}/messages${before ? `?before=${enc(before)}` : ''}`),
-  post: (roomUid, body, cites) => request(`/team-rooms/${enc(roomUid)}/messages`, {
+  // #9283: with `ask`, `{ mention: { agent, approver, module, option }, key }`, the message asks that agent. The same
+  // key sent again finds the first message, so a retry never asks twice.
+  post: (roomUid, body, cites, ask = null) => request(`/team-rooms/${enc(roomUid)}/messages`, {
     method: 'POST',
-    body: JSON.stringify({ body, ...(cites ? { cites } : {}) }),
+    body: JSON.stringify({ body, ...(cites ? { cites } : {}), ...(ask ? { mention: ask.mention, request_key: ask.key } : {}) }),
   }),
+  // Who can be asked here: this room's agents, whether each is ready and why not, what each does, and who may approve.
+  agents: (roomUid) => request(`/team-rooms/${enc(roomUid)}/agents`),
   // Delete your own message: its place and author stay, its text goes.
   deleteMessage: (roomUid, messageUid) => request(`/team-rooms/${enc(roomUid)}/messages/${enc(messageUid)}`, { method: 'DELETE' }),
 };

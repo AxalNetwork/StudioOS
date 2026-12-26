@@ -10,6 +10,7 @@
  * its audience. A 404 means the member is not on that team now, which is also what a former member gets: the room
  * leaves the list. Any other failure is "could not be read" and is never drawn as an empty list or an empty room.
  */
+import { companyTeamPath, projectTeamPath } from '../../lib/settingsScope.js';
 
 const positive = (v) => {
   const n = Number(v);
@@ -29,7 +30,7 @@ export function teamSpaces(project, company) {
   const projectId = positive(project?.id);
   const companyId = positive(company?.id);
   const companySpace = () => ({
-    key: `company:${companyId}`, scope: 'company', id: companyId, name: String(company?.company_name || '').trim() || null,
+    key: `company:${companyId}`, scope: 'company', id: companyId, name: String(company?.company_name || '').trim() || null, uid: company?.uid || null,
   });
   if (projectId) {
     out.push({ key: `project:${projectId}`, scope: 'project', id: projectId, name: String(project?.name || '').trim() || null });
@@ -40,6 +41,16 @@ export function teamSpaces(project, company) {
     out.push(companySpace());
   }
   return out;
+}
+
+/**
+ * The space's own Team page, at a tab when one is named. Never `/team`: that is Axal's public "Meet the team" page.
+ * Null when the space cannot be addressed, and then no link is drawn.
+ */
+export function teamPageOf(space, tab = null) {
+  const path = space?.scope === 'project' && positive(space.id) ? projectTeamPath(space.id)
+    : space?.scope === 'company' && space.uid ? companyTeamPath(space.uid) : null;
+  return path && (tab ? `${path}?tab=${tab}` : path);
 }
 
 /** The space the chat is in now: the project when one is open, else the company. */

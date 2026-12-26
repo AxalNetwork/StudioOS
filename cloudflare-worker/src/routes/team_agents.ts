@@ -59,7 +59,7 @@ import { agentBudgetView, haltedRuns } from '../services/agentBudgets';
 import { Hono } from 'hono';
 import type { Context } from 'hono';
 import type { Env, User } from '../types';
-import { requireAuth } from '../auth';
+import { onSupportSession, requireAuth } from '../auth';
 import { refuse } from '../util/refusal';
 import { agentQuote, agentRun, type AgentRefusal } from '../services/agents/agentRun';
 import { checkGrants, grantsView } from '../services/agents/agentTools';
@@ -382,7 +382,7 @@ router.post('/queue/:proposalUid/decide', async (c) => {
     const payload = b?.payload && typeof b.payload === 'object' && !Array.isArray(b.payload) ? b.payload : null;
     if (decision === 'edit' && !payload) return say(c, 400, 'payload_required', 'Send your edited version.');
     try {
-      const r = await queueDecide(c.env, user, c.req.param('proposalUid'), decision, payload);
+      const r = await queueDecide(c.env, user, c.req.param('proposalUid'), decision, payload, () => onSupportSession(c, user.id));
       return r.ok ? c.json({ item: r.item }) : queueAnswer(c, r);
     } catch (e) {
       if (e instanceof NeverFillRefusal) return say(c, 422, 'never_fill', neverFillMessage(e.field), { field: e.field, discarded: e.discarded });
