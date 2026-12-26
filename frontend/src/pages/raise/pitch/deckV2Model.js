@@ -297,18 +297,28 @@ export const READ_ONLY_LINE = 'Read only';
  * deck differs from its version, with `clock` its "14:32":
  *   pending, saving   "Saving…"
  *   synced            "✓ All changes saved", titled "Saved to your draft at 14:32…"
- *   offline           "Offline · N changes saved on this device" (pd9p)
+ *   offline           "Offline · N changes saved on this device" (pd9p), or "NOT saved" when the browser kept no copy
  *   conflict          "● Card changed elsewhere" (pd9q opens under the header)
- *   error, off, none  "● Unsaved changes", titled with the reason
+ *   error             "● Couldn't save N changes", titled with the reason (#6058)
+ *   off, none         "● Unsaved changes", titled with the reason
+ * #6058: a save that is offline, refused or in conflict is said even when the cards are back to the version's own (an
+ * Undo the Worker has not heard): never "✓ Saved" over a save that failed.
  */
 export function saveChip({ dirty, readOnly, when, version = null, sync = null }) {
   if (readOnly) return { text: version == null ? READ_ONLY_LINE : `${READ_ONLY_LINE} · v${version}`, title: 'You can read this deck. Changes are the founder’s.', save: false };
+  const st = sync?.state;
+  const n = Number(sync?.queued) || 0;
+  const changes = `${n} ${n === 1 ? 'change' : 'changes'}`;
+  if (n && st === 'offline') {
+    return sync.device === 'saved'
+      ? { text: `Offline · ${changes} saved on this device`, title: "They'll sync when you're back. Typing still works.", save: Boolean(dirty), warn: true }
+      : { text: `Offline · ${changes} NOT saved`, title: "This browser kept no copy. Keep this tab open until you're back online.", save: Boolean(dirty), warn: true };
+  }
+  if (n && st === 'error') return { text: `● Couldn't save ${changes}`, title: sync.reason || 'Your changes could not be saved.', save: Boolean(dirty), warn: true };
+  if (st === 'conflict') return { text: CONFLICT_CHIP, title: 'Another tab or member saved this card first. Choose which version to keep.', save: Boolean(dirty), warn: true };
   if (dirty) {
-    const st = sync?.state;
     if (st === 'pending' || st === 'saving') return { text: SAVING, title: 'Saving your changes to this version’s draft.', save: true, calm: true };
     if (st === 'synced') return { text: ALL_SAVED, title: sync.clock ? `Saved to your draft at ${sync.clock}. Save version makes them a version.` : 'Saved to your draft. Save version makes them a version.', save: true, calm: true };
-    if (st === 'offline') return { text: `Offline · ${sync.queued} ${sync.queued === 1 ? 'change' : 'changes'} saved on this device`, title: "They'll sync when you're back. Typing still works.", save: true, warn: true };
-    if (st === 'conflict') return { text: CONFLICT_CHIP, title: 'Another tab or member saved this card first. Choose which version to keep.', save: true, warn: true };
     return { text: UNSAVED, title: sync?.reason || 'Nothing is saved until you save a version.', save: true };
   }
   const at = /^Saved · (.+)$/.exec(String(when || ''))?.[1];

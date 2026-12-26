@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import Sheet from '../../../ui/Sheet.jsx';
 import { BOUND_NEVER, findIn } from './gridOps';
-import { CONFLICT_LINE, DEVICE_FAILED, HELD_LINE, SYNCED, TYPING_WORKS, offlineLine, restoreLine } from './deckAutosave';
+import { CONFLICT_LINE, DEVICE_FAILED, HELD_LINE, SYNCED, TYPING_WORKS, failedLine, offlineLine, restoreLine } from './deckAutosave';
 import { STILL_CHARGED } from './deckV2Model';
 import { cardTitle } from './editorModel';
 
@@ -10,12 +10,17 @@ import { cardTitle } from './editorModel';
  * by the editor above its stage:
  *
  *   RestoreBanner     pd9q's inset: "Restore unsaved changes from [14:32]?"
- *                     with Discard and Restore. The time is the device copy's,
+ *                     with Compare, Discard and Restore. #6058: it names what
+ *                     would come back, and Compare shows both sides of each
+ *                     card that differs. The time is the device copy's,
  *                     or the Worker draft's `updated_at`; a time that cannot
  *                     be read is left out, never 00:00
  *   SyncLine          pd9p: "Offline · [3] changes saved on this device.
  *                     They'll sync when you're back." with "Typing still
- *                     works.", then "Synced" once they reached the Worker
+ *                     works.", then "Synced" once they reached the Worker.
+ *                     #6058: a refused save says how many, where they are kept
+ *                     and offers Try again
+ *   ReadOnlyLine      #6058 (PS-03 E): a viewer who cannot edit is told so
  *   ConflictView      pd9q: "Your version" and "Their version" of the card
  *                     (the 409's `server`), Keep mine, Keep theirs and "Copy
  *                     mine to a new card"
@@ -37,19 +42,44 @@ const INK = 'text-axal-ink dark:text-gray-100';
 const EYE = 'font-mono text-[10px] font-bold uppercase tracking-[.07em] text-axal-muted dark:text-gray-400';
 const FIELD = 'w-full rounded-[9px] border border-axal-hairline bg-white px-3 py-2 text-[13px] text-axal-ink dark:border-gray-700 dark:bg-gray-950 dark:text-gray-100';
 const AMBER = 'flex flex-wrap items-center gap-2 rounded-[10px] border border-amber-300 bg-amber-50 px-3 py-2 text-[12.5px] text-amber-900 dark:border-amber-700 dark:bg-amber-950/40 dark:text-amber-200';
-const LAV = 'flex flex-wrap items-center gap-2 rounded-[10px] border border-axal-lavender-edge bg-axal-lavender px-3 py-2 text-[12.5px] text-axal-ink dark:border-violet-800 dark:bg-violet-950/40 dark:text-gray-100';
+const RED = 'flex flex-wrap items-center gap-2 rounded-[10px] border border-red-300 bg-red-50 px-3 py-2 text-[12.5px] text-red-900 dark:border-red-800 dark:bg-red-950/40 dark:text-red-200';
 
-export function RestoreBanner({ at, busy = false, onRestore, onDiscard }) {
+/** `compare` is `draftCompare`'s: what the unsaved copy holds. Compare opens both sides of each card, before any choice. */
+export function RestoreBanner({ at, from = 'device', compare = null, busy = false, onRestore, onDiscard }) {
+  const [open, setOpen] = useState(false);
+  const cards = compare?.cards || [];
   return (
-    <div className={LAV} role="region" aria-label="Unsaved changes" data-testid="pitch-restore">
-      <span className="flex-1 font-bold" data-testid="pitch-restore-line">{restoreLine(at)}</span>
-      <button type="button" className={GHOST} disabled={busy} onClick={onDiscard} data-testid="pitch-restore-discard">Discard</button>
-      <button type="button" className={PRIMARY} disabled={busy} onClick={onRestore} data-testid="pitch-restore-run">Restore</button>
+    <div className="flex flex-col gap-2.5 rounded-[10px] border border-axal-lavender-edge bg-axal-lavender px-3 py-2 text-[12.5px] text-axal-ink dark:border-violet-800 dark:bg-violet-950/40 dark:text-gray-100"
+      role="region" aria-label="Unsaved changes" data-testid="pitch-restore">
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="min-w-[200px] flex-1">
+          <b data-testid="pitch-restore-line">{restoreLine(at)}</b>
+          {compare?.line ? <span className="block" data-testid="pitch-restore-what">{from === 'device' ? 'On this device' : 'In your draft'}: {compare.line}. Restoring makes them your draft again; no version or shared link changes.</span> : null}
+        </span>
+        {compare ? <button type="button" className={GHOST} aria-expanded={open} onClick={() => setOpen((v) => !v)} data-testid="pitch-restore-compare">{open ? 'Hide comparison' : 'Compare'}</button> : null}
+        <button type="button" className={GHOST} disabled={busy} onClick={onDiscard} data-testid="pitch-restore-discard">Discard</button>
+        <button type="button" className={PRIMARY} disabled={busy} onClick={onRestore} data-testid="pitch-restore-run">Restore</button>
+      </div>
+      {open ? (
+        <div className="flex max-h-[320px] flex-col gap-2.5 overflow-y-auto" role="group" aria-label="Saved version and unsaved changes" tabIndex={0} data-testid="pitch-restore-both">
+          {cards.length ? cards.map((c) => (
+            <div key={c.key} className="grid gap-2 sm:grid-cols-2" data-testid={`pitch-restore-card-${c.at + 1}`}>
+              {[['Saved version', c.saved, 'Not in the saved version.'], ['Unsaved changes', c.draft, 'Removed.']].map(([side, card, none]) => (
+                <div key={side} className="flex min-w-0 flex-col gap-1.5 break-words rounded-[10px] border border-axal-hairline bg-white p-2.5 dark:border-gray-700 dark:bg-gray-900">
+                  <span className={EYE}>{side}</span>
+                  <CardWords card={card} index={c.at} none={none} />
+                </div>
+              ))}
+              {c.kind === 'changed' && same(wordsOf(c.saved, c.at), wordsOf(c.draft, c.at)) ? <span className={`${MUTED} sm:col-span-2`}>Card {c.at + 1} has the same words. Its layout, figures or design changed.</span> : null}
+            </div>
+          )) : <span className={MUTED}>Every card is the same.</span>}
+        </div>
+      ) : null}
     </div>
   );
 }
 
-export function SyncLine({ sync }) {
+export function SyncLine({ sync, onRetry = null }) {
   if (sync?.state === 'held') return <div className={AMBER} role="status" data-testid="pitch-sync-held"><span className="font-bold">{HELD_LINE}</span></div>;
   if (sync?.state === 'conflict') return <div className={AMBER} role="status" data-testid="pitch-sync-conflict"><span className="font-bold">{CONFLICT_LINE}</span></div>;
   if (sync?.state === 'offline') {
@@ -60,18 +90,33 @@ export function SyncLine({ sync }) {
       </div>
     );
   }
+  if (sync?.state === 'error') {
+    return (
+      <div className={RED} role="alert" data-testid="pitch-sync-error">
+        <span className="flex-1"><b>{failedLine(sync.queued, sync.device)}</b> {sync.reason}</span>
+        {onRetry ? <button type="button" className={GHOST} onClick={onRetry} data-testid="pitch-sync-retry">Try again</button> : null}
+      </div>
+    );
+  }
   if (sync?.device === 'failed' && sync.state !== 'synced' && sync.state !== 'idle') {
     return <div className={AMBER} role="status" data-testid="pitch-sync-device-failed"><span className="font-bold">{DEVICE_FAILED}</span></div>;
   }
   if (sync?.state === 'synced' && sync.recovered) return <span className={MUTED} role="status" data-testid="pitch-sync-synced">{SYNCED}</span>;
-  if (sync?.state === 'error') return <span className={MUTED} role="status" data-testid="pitch-sync-error">{sync.reason} Your changes are kept on this device.</span>;
   return null;
 }
 
+const linesOf = (card) => (card?.blocks || []).filter((b) => b.kind === 'text' && String(b.text || '').trim()).map((b) => String(b.text).trim());
+const wordsOf = (card, index) => [cardTitle(card, index), linesOf(card), card?.notes || ''];
+const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+
+export function ReadOnlyLine() {
+  return <div className={AMBER} role="note" data-testid="pitch-read-only"><span><b>You can view this deck.</b> Only the venture’s founders can change it.</span></div>;
+}
+
 /** A card, as the conflict board lists it: its title and the words of its blocks. */
-function CardWords({ card, index }) {
-  if (!card) return <span className={MUTED}>The draft no longer holds this card.</span>;
-  const lines = (card.blocks || []).filter((b) => b.kind === 'text' && String(b.text || '').trim()).map((b) => String(b.text).trim());
+function CardWords({ card, index, none = 'The draft no longer holds this card.' }) {
+  if (!card) return <span className={MUTED}>{none}</span>;
+  const lines = linesOf(card);
   return (
     <span className="flex flex-col gap-1">
       <span className={`text-[13px] font-bold ${INK}`}>{cardTitle(card, index)}</span>
