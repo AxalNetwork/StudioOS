@@ -465,7 +465,7 @@ export async function propose(d: LoopDeps, uid: string): Promise<StepOut> {
     await tellTeam(d.env, l.agent, {
       type: 'agent_proposal',
       title: 'An agent proposal is waiting',
-      body: `A proposal for "${l.task.title.slice(0, 120)}" is waiting for your decision.`,
+      body: `A proposal for ${await taskLabel(d.env, l.task, 120)} is waiting for your decision.`,
       // D9602 part 7: the title is the task's, so only people who can open the run's and the task's project hear it.
       about: [l.run.context_project_id, l.task.context_project_id],
     });
@@ -485,6 +485,13 @@ export async function propose(d: LoopDeps, uid: string): Promise<StepOut> {
   } catch { console.warn('[agents] refill_failed'); }
   return { go: true };
 }
+
+/**
+ * The task as a note, a notice or an activity line names it. A room request's title is the start of the message that
+ * asked, and those copies would outlive a deleted message (#9283), so they never carry it.
+ */
+const taskLabel = async (env: Env, t: { uid: string; title: string }, max: number): Promise<string> =>
+  (await requestOfTask(env, t.uid) ? 'a request from the team room' : `"${t.title.slice(0, max)}"`);
 
 // ── after ───────────────────────────────────────────────────────────────────
 
@@ -506,7 +513,8 @@ export async function after(d: LoopDeps, uid: string, decision: Decision | null)
     const moved = await moveTask(d.env, l.task.id, 'done', ['waiting_decision', 'blocked']);
     if (moved) await taskEvent(d.env, l.task.id, null, 'status', { to: 'done', decision: decision.status });
     const [companyId, projectId] = scope.kind === 'company' ? [scope.id, null] : [null, scope.id];
-    const body = `Decision: a person ${decision.status} the proposal for "${l.task.title.slice(0, 200)}" (${l.task.option}).`;
+    const label = await taskLabel(d.env, l.task, 200);
+    const body = `Decision: a person ${decision.status} the proposal for ${label} (${l.task.option}).`;
     await d.env.DB.prepare(
       `INSERT OR IGNORE INTO agent_memory_notes (uid, agent_id, scope_kind, company_id, project_id, kind, body, run_id)
        VALUES (?, ?, ?, ?, ?, 'decision', ?, ?)`,
@@ -525,7 +533,7 @@ export async function after(d: LoopDeps, uid: string, decision: Decision | null)
         // The catalogue's module keys are the cycles' own slugs (catalogue.ts), so this names a real module.
         await logCycleWrite(d.env, {
           projectId: cycleProject, userId: null, cycle: m.cycle, module: m.key, entityId: null, action: 'agent_task_done',
-          summary: `${agentLabel(l.agent)} (${l.agent.role_key}) finished "${l.task.title.slice(0, 200)}"; a person ${decision.status} its proposal.`,
+          summary: `${agentLabel(l.agent)} (${l.agent.role_key}) finished ${label}; a person ${decision.status} its proposal.`,
         } as CycleWrite);
       } catch { console.warn('[agents] cycle_activity_failed'); }
     }

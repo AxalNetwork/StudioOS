@@ -19,9 +19,9 @@
  */
 import { Hono } from 'hono';
 import type { Env } from '../types';
-import { requireAuth } from '../auth';
+import { onSupportSession, requireAuth } from '../auth';
 import { refuse } from '../util/refusal';
-import { roomDecisionRefusal } from '../services/teamRoomRequests';
+import { SUPPORT_REFUSAL, askedInRoom, roomDecisionRefusal } from '../services/teamRoomRequests';
 import { neverFillMessage } from '../services/fills/neverFill';
 import { NeverFillRefusal, decideRail, getRail, listRail, type RailDecision, type RailProposalStatus } from '../services/railProposals';
 
@@ -54,6 +54,8 @@ r.post('/:uid/decide', async (c) => {
   if (!DECISIONS.includes(decision)) return c.json({ error: 'invalid_decision' }, 400);
   const payload = body?.payload && typeof body.payload === 'object' && !Array.isArray(body.payload) ? body.payload : null;
   if (decision === 'edit' && !payload) return c.json({ error: 'payload_required' }, 400);
+  if (await askedInRoom(c.env, c.req.param('uid')) && await getRail(c.env, user.id, c.req.param('uid'))
+    && await onSupportSession(c, user.id)) return refuse(c, 403, SUPPORT_REFUSAL);
   let decided;
   try {
     decided = await decideRail(c.env, user.id, c.req.param('uid'), decision, payload);

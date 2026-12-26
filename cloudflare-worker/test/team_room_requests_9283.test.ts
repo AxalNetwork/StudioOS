@@ -42,8 +42,8 @@ async function setup(o: Parameters<typeof world>[0] = {}) {
   return { w, room: r.body.room.uid as string };
 }
 
-async function call(w: World, who: number, method: string, path: string, body?: unknown) {
-  const jwt = await new SignJWT({ user_id: who }).setProtectedHeader({ alg: 'HS256' }).setIssuedAt().setExpirationTime('1h')
+async function call(w: World, who: number, method: string, path: string, body?: unknown, claims: object = {}) {
+  const jwt = await new SignJWT({ user_id: who, ...claims }).setProtectedHeader({ alg: 'HS256' }).setIssuedAt().setExpirationTime('1h')
     .sign(new TextEncoder().encode(w.env.JWT_SECRET));
   const a = new Hono();
   a.onError((e: any, c) => c.json({ detail: String(e?.message) }, (AUTH_ERROR_STATUSES as any)[e?.message] ?? 500));
@@ -468,5 +468,86 @@ test('deleting the message cancels a task that its declined answer left open', a
     assert.equal(status(), 'open');
     await call(w, HELPER, 'DELETE', `/api/team-rooms/${room}/messages/${sent.body.message.uid}`);
     assert.equal(status(), 'cancelled');
+  } finally { w.close(); }
+});
+
+test('a support session, HQ\'s or a branch\'s, neither writes in the room nor decides what it asked for', async () => {
+  const { w, room } = await setup();
+  try {
+    w.agent(60, 'ceo');
+    await ask(w, room, 60, { approver: 'u-sponsor' }); // the sponsor is named, so both routes would let them decide
+    const run = await work(w);
+    w.db.prepare("INSERT INTO user_sessions (user_id, jti, factor, assurance_level) VALUES (?, 'jti-branch', 'hq_support', 'hq_support')").run(SPONSOR);
+    w.db.prepare("INSERT INTO user_sessions (user_id, jti, factor, assurance_level) VALUES (?, 'jti-own', 'password', 'password')").run(SPONSOR);
+    const status = () => (w.db.prepare('SELECT status FROM ai_rail_proposals WHERE uid = ?').get(run.proposal) as any).status;
+    const before = n(w, 'team_room_messages');
+    for (const claims of [{ impersonated_by: ADVISOR }, { jti: 'jti-branch' }]) {
+      const say = await call(w, SPONSOR, 'POST', `/api/team-rooms/${room}/messages`, { body: 'Hello' }, claims);
+      assert.deepEqual([say.status, say.body.error], [403, 'support_session_refused']);
+      for (const decision of ['accept', 'discard']) {
+        for (const path of [`/api/teams/queue/${run.proposal}/decide`, `/api/ai/rail/proposals/${run.proposal}/decide`]) {
+          const r = await call(w, SPONSOR, 'POST', path, { decision }, claims);
+          assert.deepEqual([r.status, r.body.error], [403, 'support_session_refused'], path);
+        }
+      }
+      // Someone else's proposal is still told apart from none by nothing.
+      assert.equal((await call(w, HELPER, 'POST', `/api/ai/rail/proposals/${run.proposal}/decide`, { decision: 'accept' }, { impersonated_by: ADVISOR })).status, 409);
+    }
+    assert.deepEqual([status(), n(w, 'team_room_messages')], ['proposed', before]);
+    // The member's own session still may, and a proposal no room asked for is not this rule's.
+    assert.equal((await call(w, SPONSOR, 'POST', `/api/teams/queue/${run.proposal}/decide`, { decision: 'accept' }, { jti: 'jti-own' })).status, 200);
+    w.db.exec("UPDATE ai_rail_proposals SET status = 'proposed'; DELETE FROM team_room_agent_requests;");
+    assert.equal((await call(w, SPONSOR, 'POST', `/api/teams/queue/${run.proposal}/decide`, { decision: 'accept' }, { jti: 'jti-branch' })).status, 200);
+  } finally { w.close(); }
+});
+
+test('the words of a request are copied to no note, notice or activity line, so deleting the message removes them', async () => {
+  const { w, room } = await setup();
+  try {
+    w.agent(60, 'ceo');
+    const sent = await ask(w, room, 60, { text: 'Quokka budget slip.', more: { module: 'product-roadmap' } }); // a module whose cycle keeps an activity line
+    const run = await work(w);
+    assert.equal((await decide(w, MEMBER, run.proposal)).status, 200);
+    await after(run.d, run.uid, { status: 'accepted' });
+    const note = (w.db.prepare("SELECT body FROM agent_memory_notes WHERE kind = 'decision'").get() as any).body;
+    assert.match(note, /^Decision: a person accepted the proposal for a request from the team room \(/);
+    assert.match(JSON.stringify(w.db.prepare('SELECT * FROM activity_logs').all()), /finished a request from the team room; a person accepted/);
+    await call(w, HELPER, 'DELETE', `/api/team-rooms/${room}/messages/${sent.body.message.uid}`);
+    const tables = (w.db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'").all() as any[]).map((t) => t.name);
+    const kept = tables.filter((t) => JSON.stringify(w.db.prepare(`SELECT * FROM "${t}"`).all(), (_k, v) => (typeof v === 'bigint' ? String(v) : v)).includes('Quokka'));
+    assert.deepEqual(kept, [], 'the deleted words are still stored');
+  } finally { w.close(); }
+});
+
+test('a key sent again for another agent, approver or action is refused; the same request by name or by default is not', async () => {
+  const { w, room } = await setup();
+  try {
+    w.agent(60, 'ceo'); w.agent(67, 'cmo');
+    const key = 'one-key-2';
+    const first = await ask(w, room, 60, { key });
+    const q = askRow(w);
+    for (const o of [{ agent: 67 }, { approver: 'u-sponsor' }, { approver: 'u-nobody' }, { more: { module: 'cap-table' } }, { more: { module: q.module, option: 'draft:other' } }]) {
+      const { agent = 60, ...rest } = o as any;
+      const r = await ask(w, room, agent, { key, ...rest });
+      assert.deepEqual([r.status, r.body.error], [409, 'request_key_reused'], JSON.stringify(o));
+    }
+    for (const [agent, more] of [[60, {}], ['@agent60', {}], [60, { module: q.module, option: q.option }]] as const) {
+      const r = await ask(w, room, agent, { key, more });
+      assert.deepEqual([r.status, r.body.message.uid], [200, first.body.message.uid]);
+    }
+    // Two sends racing under one key: the second looks before the first is stored, so the unique key is what stops it.
+    const real = w.env.DB, prepare = real.prepare.bind(real);
+    const raced = async (o: object) => {
+      let hidden = false;
+      w.env.DB = new Proxy(real, { get: (t: any, k) => {
+        if (k !== 'prepare') return typeof t[k] === 'function' ? t[k].bind(t) : t[k];
+        return (sql: string) => (!hidden && /r\.request_key = \?/.test(sql) ? (hidden = true, { bind: () => ({ first: async () => null }) }) : prepare(sql));
+      } });
+      try { const r = await ask(w, room, 60, { key, ...o }); assert.ok(hidden); return r; } finally { w.env.DB = real; }
+    };
+    const other = await raced({ text: 'Other words.' });
+    assert.deepEqual([other.status, other.body.error], [409, 'request_key_reused']);
+    assert.equal((await raced({})).body.message.uid, first.body.message.uid);
+    assert.equal(n(w, 'team_room_messages'), 1);
   } finally { w.close(); }
 });
