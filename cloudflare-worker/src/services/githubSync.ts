@@ -492,6 +492,11 @@ export async function fetchIssue(env: Env, issueNumber: number): Promise<GhResul
   return ghFetch(env, `/issues/${issueNumber}`, { method: 'GET' });
 }
 
+/** D5681 part 2: one page (100) of the repository's issues with every one of `labels`, open and closed, oldest first. */
+export async function fetchIssuesPage(env: Env, labels: readonly string[], page: number): Promise<GhResult> {
+  return ghFetch(env, `/issues?state=all&labels=${encodeURIComponent(labels.join(','))}&sort=created&direction=asc&per_page=100&page=${page}`, { method: 'GET' });
+}
+
 export async function fetchComments(env: Env, issueNumber: number): Promise<GhResult> {
   return ghFetch(env, `/issues/${issueNumber}/comments?per_page=50`, { method: 'GET' });
 }

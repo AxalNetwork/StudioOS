@@ -6,7 +6,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { execFileSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
 import { githubApi } from './claim.mjs';
-import { cases, countMilestone, filedCount, issueDraft, issueKeyInput, milestoneReceipt, milestoneComment } from './lib/sectionIncidentIssue.mjs';
+import { cases, countMilestone, filedCount, issueDraft, issueLabels, issueKeyInput, milestoneReceipt, milestoneComment } from './lib/sectionIncidentIssue.mjs';
 
 const repo = 'AxalNetwork/StudioOS';
 const orchestrationOwner = 'guillaumelauzier';
@@ -14,6 +14,10 @@ const exampleEpisode = '00000000-0000-4000-8000-000000000000';
 // The fixed cases live with the shared public template (D5984); re-exported for
 // scripts/lib/sectionDraftGate.mjs (D5985), which imports them from here.
 export { cases };
+
+const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+/** The id the Worker's producer gives an episode (D5980). The marker is made from it, so the operator files with the same one. */
+const workerEpisode = /^request-[0-9a-f]{24}-\d{8}$/;
 
 export function prepare(input) {
   const fields = ['case', 'episode', 'count', 'revision', 'source', 'classification'];
@@ -23,10 +27,10 @@ export function prepare(input) {
   const ordinary = knownSource && input.classification === 'ordinary-ui-regression';
   const spec = cases.get(input.case);
   if (!ordinary || !spec) throw new Error('Ineligible evidence or reproduction case');
-  if (typeof input.episode !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(input.episode)
+  if (typeof input.episode !== 'string' || !(uuid.test(input.episode) || workerEpisode.test(input.episode))
     || typeof input.revision !== 'string' || !/^[0-9a-f]{40}$/.test(input.revision)
     || !Number.isSafeInteger(input.count) || input.count < 1 || input.count > 1000000)
-    throw new Error('Invalid episode UUID, source revision or cumulative count');
+    throw new Error('Invalid episode id, source revision or cumulative count');
   const key = createHash('sha256').update(issueKeyInput(repo, input.case, input.episode)).digest('hex');
   const draft = issueDraft({ repo, caseId: input.case, key, count: input.count, revision: input.revision });
   return { key, marker: draft.marker, spec, revision: input.revision, count: input.count,
@@ -67,7 +71,13 @@ async function findInHistory(api, path, matches) {
   return null; // incomplete history
 }
 
-export async function triage({ input, db, api, actor, owner, linkIssue, workOrder = false, queueForSlot = false }) {
+/** D5681-p2: once production's committed vars let the Worker file section bugs, it is the one that files. */
+export function workerFiles(toml) {
+  const production = /^\[env\.production\.vars\]$([\s\S]*?)(?=^\[|(?![\s\S]))/m.exec(toml)?.[1] ?? '';
+  return /^\s*AXAL_SECTION_INCIDENT_GITHUB\s*=\s*"enabled"/m.test(production);
+}
+
+export async function triage({ input, db, api, actor, owner, linkIssue, workOrder = false, queueForSlot = false, workerIsAuthority = false }) {
   const plan = prepare(input);
   if (input.source !== 'operator-reproduced' || input.episode === exampleEpisode) throw new Error('Offline examples cannot be applied');
   if (!validLogin(actor)) throw new Error('An authenticated operator GitHub login is required');
@@ -88,6 +98,13 @@ export async function triage({ input, db, api, actor, owner, linkIssue, workOrde
   if (row && !sameIssue(issue, row, plan)) throw new Error('Stored issue identity does not match; review privately');
   if (issue?.state === 'closed') return { state: 'closed-needs-recovery-verification', issue: issue.number };
 
+  if (!row) {
+    if (workerIsAuthority) return { state: 'worker-files-section-bugs' };
+    // The Worker files with this same marker from its own ledger, so the repository's history is asked, not only ours.
+    const filed = await findInHistory(api, 'issues?state=all&labels=' + encodeURIComponent(issueLabels.join(',')),
+      x => !x.pull_request && x.body?.split('\n').includes(plan.marker));
+    if (filed !== false) return { state: 'already-filed-or-incomplete-history', marker: plan.marker };
+  }
   const assigned = await eligibleOwner(api, owner);
   if (!row) {
     if (queueForSlot && !assigned) throw new Error('Queue authorization requires a verified assignee and slot mapping');
@@ -202,7 +219,8 @@ export async function main(args) {
   const owners = JSON.parse(process.env.SECTION_TRIAGE_OWNERS || '{}');
   const actor = execFileSync('gh', ['api', 'user', '--jq', '.login'], { encoding: 'utf8' }).trim();
   const db = openLedger(process.env.SECTION_TRIAGE_LEDGER);
-  try { return await triage({ input, api: githubApi(repo), db, actor, owner: owners[plan.spec.section], linkIssue, workOrder: flags.includes('--work-order'), queueForSlot: flags.includes('--queue-for-slot') }); }
+  try { return await triage({ input, api: githubApi(repo), db, actor, owner: owners[plan.spec.section], linkIssue,
+    workerIsAuthority: workerFiles(readFileSync(new URL('../wrangler.toml', import.meta.url), 'utf8')), workOrder: flags.includes('--work-order'), queueForSlot: flags.includes('--queue-for-slot') }); }
   finally { db.close(); }
 }
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

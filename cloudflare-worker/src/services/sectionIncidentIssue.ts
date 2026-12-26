@@ -1,9 +1,9 @@
 /** D5984 (#5984): link a persisted section incident episode to one scrubbed GitHub bug; the Slack thread stays on the row. */
 import type { Env } from '../types';
 import { branchOf } from '../util/branch';
-import { addComment, createIssue, fetchComments, fetchIssue, githubConfigured, sha256Hex, type GhResult } from './githubSync';
+import { addComment, createIssue, fetchComments, fetchIssue, fetchIssuesPage, githubConfigured, sha256Hex, type GhResult } from './githubSync';
 import {
-  cases, countMilestone, issueDraft, issueKeyInput, milestoneComment, milestoneReceipt, recoveryComment, recoveryReceipt,
+  cases, countMilestone, filedCount, issueDraft, issueKeyInput, issueLabels, issueMarker, milestoneComment, milestoneReceipt, recoveryComment, recoveryReceipt,
 } from '../../../scripts/lib/sectionIncidentIssue.mjs';
 
 export const eligibleClassification = 'ordinary-ui-regression';
@@ -41,7 +41,7 @@ type Row = {
 export type IssueLink = {
   state: 'unconfigured' | 'not_found' | 'restricted' | 'ineligible' | 'classification_conflict' | 'deferred'
     | 'filed' | 'linked' | 'count_posted' | 'filing_uncertain' | 'filing_blocked' | 'count_delivery_uncertain'
-    | 'rate_limited' | 'validation_rejected' | 'rejected' | 'recovery_noted' | 'recovery_note_uncertain';
+    | 'lookup_unavailable' | 'rate_limited' | 'validation_rejected' | 'rejected' | 'recovery_noted' | 'recovery_note_uncertain';
   issue?: number;
 };
 
@@ -183,6 +183,34 @@ async function advance(env: Env, row: Row, instant: number): Promise<IssueLink> 
   if (row.occurrence_total < 1) return { state: 'deferred' };
   const draft = issueDraft({ repo, caseId: row.incident_case!, key, count: row.occurrence_total,
     revision: row.version && /^[0-9a-f]{40}$/.test(row.version) ? row.version : null });
+  // D5681-p2: the operator CLI files with the same marker from its own ledger. An issue that already carries it is
+  // this episode's, so it is linked; history that cannot be read in full files nothing.
+  const filed = await findFiled(env, key);
+  if (!filed.ok) {
+    await env.DB.prepare(`UPDATE section_incident_outbox SET github_reason = 'lookup_unavailable', github_next_at = ?
+      WHERE episode_id = ? AND github_state IS NULL`).bind(instant + rateLimitDelay, row.episode_id).run();
+    // The scheduled pass stops at a rate limit, so the next episodes do not read the same history again.
+    return { state: filed.limited ? 'rate_limited' : 'lookup_unavailable' };
+  }
+  if (filed.issue) {
+    // The operator may have posted the count already, on the body or as a comment. It is not posted twice.
+    const bucket = countMilestone(row.occurrence_total);
+    let recorded = filedCount(filed.issue.body);
+    if (!(recorded >= bucket)) {
+      const comments = await fetchComments(env, filed.issue.number);
+      if (!comments.ok || !Array.isArray(comments.data)) {
+        await env.DB.prepare(`UPDATE section_incident_outbox SET github_reason = 'lookup_unavailable', github_next_at = ?
+          WHERE episode_id = ? AND github_state IS NULL`).bind(instant + rateLimitDelay, row.episode_id).run();
+        return { state: comments.status === 429 ? 'rate_limited' : 'lookup_unavailable' };
+      }
+      const receipt = milestoneReceipt(key, bucket);
+      if (comments.data.some((c: { body?: unknown }) => typeof c?.body === 'string' && c.body.split('\n').includes(receipt))) recorded = bucket;
+    }
+    await env.DB.prepare(`UPDATE section_incident_outbox SET github_state = 'linked', github_issue = ?, github_milestone = ?,
+      github_reason = NULL WHERE episode_id = ? AND github_state IS NULL`)
+      .bind(filed.issue.number, Number.isSafeInteger(recorded) && recorded > 0 ? recorded : 1, row.episode_id).run();
+    return { state: 'linked', issue: filed.issue.number };
+  }
   const owner = sectionOwners[draft.spec.section];
   // The durable intent, before the create call. Any unresolved intent blocks every new filing.
   const intent = await env.DB.prepare(`UPDATE section_incident_outbox
@@ -215,6 +243,24 @@ async function advance(env: Env, row: Row, instant: number): Promise<IssueLink> 
   await env.DB.prepare(`UPDATE section_incident_outbox SET github_reason = 'create_unconfirmed'
     WHERE episode_id = ? AND github_state = 'filing'`).bind(row.episode_id).run();
   return { state: 'filing_uncertain' };
+}
+
+const lookupPages = 10;
+
+/** The one issue in the repository's history that carries this episode's marker. Two of them, or an unread page, is not an answer. */
+async function findFiled(env: Env, key: string): Promise<{ ok: true; issue: { number: number; body: string } | null } | { ok: false; limited?: boolean }> {
+  const marker = issueMarker(key);
+  const found: { number: number; body: string }[] = [];
+  for (let page = 1; page <= lookupPages; page++) {
+    const result = await fetchIssuesPage(env, issueLabels, page);
+    if (!result.ok || !Array.isArray(result.data)) return { ok: false, limited: result.status === 429 };
+    for (const issue of result.data) {
+      if (!issue?.pull_request && Number.isSafeInteger(issue?.number) && issue.number > 0
+          && typeof issue.body === 'string' && issue.body.split('\n').includes(marker)) found.push(issue);
+    }
+    if (result.data.length < 100) return found.length > 1 ? { ok: false } : { ok: true, issue: found[0] ?? null };
+  }
+  return { ok: false };
 }
 
 async function publishCount(env: Env, row: Row, key: string, instant: number): Promise<IssueLink> {
