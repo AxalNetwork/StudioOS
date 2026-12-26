@@ -13,21 +13,12 @@ import { arch, cpus, platform } from 'node:os';
 import { performance } from 'node:perf_hooks';
 import { join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { assetsManifest, packageInventory, parseBundle } from './lib/workerPackage.mjs';
 
 const workerDir = fileURLToPath(new URL('../cloudflare-worker/', import.meta.url));
 const requireWorker = createRequire(new URL('../cloudflare-worker/package.json', import.meta.url));
 const runs = 3;
 export const maxActiveMs = 800;
-
-async function parseBundle(bytes) {
-  const firstNewline = bytes.indexOf(10);
-  const boundary = bytes.subarray(2, firstNewline).toString().trim();
-  if (firstNewline < 3 || bytes.subarray(0, 2).toString() !== '--' || !/^[\w-]{1,70}$/.test(boundary)) {
-    throw new Error('Expected a Wrangler --outfile multipart bundle.');
-  }
-  const form = await new Response(bytes, { headers: { 'Content-Type': `multipart/form-data; boundary=${boundary}` } }).formData();
-  return { form, metadata: JSON.parse(form.get('metadata')) };
-}
 
 export async function bundleIdentity(bytes, candidate) {
   const { form, metadata } = await parseBundle(bytes);
@@ -42,6 +33,8 @@ export async function bundleIdentity(bytes, candidate) {
     entry: metadata.main_module,
     compatibilityDate: metadata.compatibility_date,
     compatibilityFlags: metadata.compatibility_flags,
+    // D10277: what the whole-file hash cannot say, because that hash also covers the random multipart boundary.
+    inventory: await packageInventory({ form, metadata }),
   };
 }
 
@@ -173,6 +166,8 @@ async function main(candidate, bundle, output) {
   try {
     const artifact = resolve(bundle);
     report.bundle = await bundleIdentity(readFileSync(artifact), candidate);
+    // D10277: the assets this package was built with, to compare with what the publish step uploads.
+    report.assets = assetsManifest(resolve(workerDir, '../docs'));
     report.wrangler = JSON.parse(readFileSync(join(workerDir, 'node_modules/wrangler/package.json'), 'utf8')).version;
     // The probe uses the pinned local workerd and a loopback inspector.
     const env = { PATH: process.env.PATH, TMPDIR: process.env.TMPDIR, NO_COLOR: '1' };
