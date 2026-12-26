@@ -352,6 +352,9 @@ export function registerProvider(impl: ProviderImpl): void {
   PROVIDER_IMPLS.set(impl.key, impl);
 }
 
+/** Every provider with code behind it (D11104 lists a switch for each). */
+export const registeredProviderKeys = (): string[] => [...PROVIDER_IMPLS.keys()];
+
 export function getProviderImpl(key: string): ProviderImpl | null {
   return PROVIDER_IMPLS.get(key) ?? null;
 }

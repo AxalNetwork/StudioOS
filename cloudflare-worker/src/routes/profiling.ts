@@ -12,6 +12,7 @@ import { AI_SURFACE } from '../services/aiSurfaces';
 import { ensureExploringSchema, upsertSuggestedRole } from '../services/exploringSchema';
 import { railFor } from '../util/railContext';
 import { refuse } from '../util/refusal';
+import { ProviderPausedError, pausedSentence } from '../services/providerPause';
 import { normalizeEmail } from '../util/accountEmail';
 import {
   type MemberNotice, type Verdict, recordCapture, recordDecision, rejectReasonProblem, tellMember,
@@ -686,6 +687,7 @@ profiling.post('/admin/:email/verify', async (c) => {
     } catch (e: any) {
       const refusal = templateBodyRefusal(e, 'admin');
       if (refusal) esignRefusal = { code: refusal.code, message: refusal.message };
+      else if (e instanceof ProviderPausedError) esignRefusal = { code: e.code, message: pausedSentence('DocuSign') }; // D11104
       else console.error('[profiling/verify] eSign envelope creation failed', e?.message || e);
     }
   }

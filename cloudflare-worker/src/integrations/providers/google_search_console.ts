@@ -128,7 +128,7 @@ const provider: ProviderImpl = {
     if (typeof token === 'string') await revokeSearchConsoleToken(token);
   },
   async disconnect(c, _user, row) {
-    const token = await grantToken(c.env, row);
+    const token = row.credentials_enc ? await grantToken(c.env, row) : null; // D11104: null while HQ has it switched off
     if (token) await revokeSearchConsoleToken(token);
     // The member's selections go with their connection (D5840's table, which the sync reads); nothing else at Google is touched.
     await c.env.DB.prepare('DELETE FROM search_console_selections WHERE user_id = ?').bind(row.user_id).run();

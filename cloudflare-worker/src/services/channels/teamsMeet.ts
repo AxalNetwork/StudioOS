@@ -12,6 +12,7 @@
  * No token, event id or Microsoft text leaves this file: the caller gets a
  * join link or one of our own codes.
  */
+import { ProviderPausedError } from '../providerPause';
 import type { Env } from '../../types';
 import {
   loadRefreshTokenExport, microsoftOAuthAvailable, refreshMicrosoftAccessTokenFor,
@@ -26,10 +27,11 @@ export const TEAMS_ERRORS = {
   teams_personal_account: 'This Microsoft account cannot create Teams meetings from Axal: that needs a work or school Microsoft 365 account. Create the meeting in Microsoft Teams and paste its link.',
   teams_create_failed: 'Microsoft did not create the Teams meeting. Create it in Microsoft Teams and paste its link.',
   teams_unreachable: 'Microsoft did not answer. Try again in a minute.',
+  teams_paused: 'Axal has paused Microsoft 365 for every customer. Nothing is wrong with your connection. Create the meeting in Microsoft Teams and paste its link.',
 } as const;
 export type TeamsErrorCode = keyof typeof TEAMS_ERRORS;
 const STATUS: Record<TeamsErrorCode, number> = {
-  teams_not_connected: 409, teams_reconnect: 409, teams_personal_account: 409, teams_create_failed: 502, teams_unreachable: 503,
+  teams_not_connected: 409, teams_reconnect: 409, teams_personal_account: 409, teams_create_failed: 502, teams_unreachable: 503, teams_paused: 503,
 };
 
 export class TeamsMeetingError extends Error {
@@ -57,7 +59,9 @@ export async function microsoftConnected(env: Env, userId: number): Promise<bool
 }
 
 async function accessToken(env: Env, userId: number): Promise<string> {
-  const tok = await loadRefreshTokenExport(env, 'microsoft_oauth_tokens', userId);
+  let tok: Awaited<ReturnType<typeof loadRefreshTokenExport>>;
+  try { tok = await loadRefreshTokenExport(env, 'microsoft_oauth_tokens', userId); }
+  catch (e) { throw e instanceof ProviderPausedError ? new TeamsMeetingError('teams_paused') : e; } // D11104
   if (!tok) throw new TeamsMeetingError('teams_not_connected');
   let token: string;
   try {

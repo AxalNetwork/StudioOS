@@ -87,6 +87,7 @@ import {
   type PushPreview,
 } from '../integrations/registry';
 import { ensureRole, logEvent, pushScopeRefusal } from './integrations';
+import { ProviderPausedError, pausedSentence, providerPaused } from '../services/providerPause';
 import { CONNECTOR_READERS } from '../services/eadwynReaders';
 import { eadwynToolInfo, runEadwynToolCalls, type EadwynContext } from '../services/eadwynTools';
 import { DECK_PAGE } from '../services/decks/eadwynDeckTools';
@@ -1184,6 +1185,9 @@ eadwyn.post('/actions/:uid/confirm', async (c) => {
   if (!proposal || !(await targetAllowed(c.env, user, space, proposal))) {
     return refuse(c, 403, { code: 'target_not_allowed', message: 'That record is no longer yours to update in this company or project, so nothing was sent.' });
   }
+  // D11104: refused before the claim, so the member can still send this card once the provider is back on.
+  const paused = pausedSentence(desc?.display_name ?? row.provider_key);
+  if (await providerPaused(c.env, row.provider_key)) return refuse(c, 503, { code: 'provider_paused', message: paused, extra: { provider_key: row.provider_key } });
   const now = await previewFor(c.env, row, proposal);
   if (!now || canonicalContent(now) !== canonicalContent(envelope.content)) return contentChanged(c);
 
@@ -1200,15 +1204,17 @@ eadwyn.post('/actions/:uid/confirm', async (c) => {
   try {
     out = await impl.push(c as Context<{ Bindings: Env }>, user, row, payload);
   } catch (e) {
+    const off = e instanceof ProviderPausedError; // D11104: switched off after the check above
     const msg = (e as Error).message || 'push failed';
     await c.env.DB.prepare(
       'UPDATE eadwyn_pending_actions SET status = \'failed\', result_summary = ?, decided_at = CURRENT_TIMESTAMP WHERE id = ?',
-    ).bind('Not sent: the connector refused the update.', action.id).run();
+    ).bind(off ? 'Not sent: Axal had paused this connector.' : 'Not sent: the connector refused the update.', action.id).run();
     await logEvent(c.env, {
       integration_id: row.id, user_id: user.id, provider_key: row.provider_key,
       direction: 'outbound', event_type: 'eadwyn_send', status: 'error',
       request_summary: `Sent from Eadwyn: ${action.target_label}`, response_summary: msg, payload,
     });
+    if (off) return refuse(c, 503, { code: 'provider_paused', message: paused, extra: { provider_key: row.provider_key } });
     return refuse(c, 502, { code: 'push_failed', message: 'The update could not be sent to the connected account. Check the connection and try again.', raw: msg, audience: 'owner' });
   }
   // The push happened. Nothing below may record it as failed: a write that

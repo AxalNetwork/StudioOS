@@ -12,7 +12,7 @@ import {
 import Lightbox from '../../ui/Lightbox';
 import { useConnectFlow } from './useConnectFlow';
 import { RequestSheet, useMovedNotice } from './AccountConnectors';
-import { connectionStatus, disconnectNote, isPersonalMercury, keysHref, lastSyncLabel, moduleLabel, stripReturn } from './connectorsModel';
+import { connectionStatus, disconnectNote, isPersonalMercury, keysHref, lastSyncLabel, moduleLabel, pausedNote, stripReturn } from './connectorsModel';
 import {
   DETAIL_MISSING, backHrefFor, bodyDetailsRows, detailsRows, headerTagline, keyHelpOf, keyPath, manageItems, modeLabel, pageAction,
   pageChoices, pageEntry, pageNotice, pageLanding, pageTitle, toolGroups,
@@ -360,11 +360,12 @@ function YourConnection({ p, flow, role = null, onChanged, repositories = false,
           <div className="text-[10.5px] font-bold uppercase tracking-axal-label text-axal-muted dark:text-gray-400">Last sync</div>
           <div data-testid="connector-page-last-sync">{flow.syncNote || lastSyncLabel(conn)}</div>
         </div>
-        {conn.uid && !p.legacy_only && p.key !== 'facebook' && (
+        {conn.uid && !p.legacy_only && !pausedNote(conn) && p.key !== 'facebook' && (
           <button type="button" className={`${BTN.ghost} sm:ml-auto`} disabled={flow.syncing} onClick={flow.syncNow} data-testid="connector-page-sync">
             {flow.syncing ? 'Syncing…' : 'Sync now'}
           </button>
         )}
+        {pausedNote(conn) && <p className="w-full text-[12.5px] text-axal-muted dark:text-gray-400" data-testid="connector-page-paused">{pausedNote(conn)}</p>}
         {status.why && <p className="w-full text-[12.5px] text-amber-800 dark:text-amber-200" data-testid="connector-page-attention">{mercury ? `${status.why}. ${MEMBER_REPLACE}` : `${status.why}.`}</p>}
       </div>
       {/* The provider's own section goes here: GitHub's repositories (F4, #1957), Mercury (F5, below), the channel cards (C1). */}

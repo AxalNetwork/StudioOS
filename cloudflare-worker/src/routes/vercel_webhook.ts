@@ -25,6 +25,8 @@ import type { Env } from '../types';
 import type { IntegrationRow } from '../integrations/registry';
 import { clearVercelRows, syncVercel } from '../integrations/providers/vercel';
 import { logEvent } from './integrations';
+import { pausedSentence, providerPaused } from '../services/providerPause';
+import { refuse } from '../util/refusal';
 
 const vercelWebhook = new Hono<{ Bindings: Env }>();
 
@@ -75,6 +77,8 @@ vercelWebhook.post('/', async (c) => {
   if (body.length > MAX_BODY) return notFound(c);
   if (!sameDigest(await vercelSignature(creds.secret, body), signature.toLowerCase())) return notFound(c);
 
+  // D11104: refused while HQ has Vercel switched off; a 503 lets Vercel send it again later.
+  if (await providerPaused(c.env, 'vercel')) return refuse(c, 503, { code: 'provider_paused', message: pausedSentence('Vercel') });
   let event: any;
   try { event = JSON.parse(body); } catch { return notFound(c); }
   const configuration = configurationOf(event);

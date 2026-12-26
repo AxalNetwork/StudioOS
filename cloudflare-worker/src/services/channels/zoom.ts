@@ -69,8 +69,9 @@ import {
 import { loadSession } from '../interviewSessions';
 import { enqueueChannelJob, registerChannelJob, registerChannelSweep } from './jobs';
 import { providerAvailable } from './connections';
+import { assertProviderRunning, ProviderPausedError, pausedSentence, providerPaused } from '../providerPause';
 import {
-  MEETING_ERRORS, MeetingProviderError, cancelRef, destinationSession, dueRefs, importMeetingRef, markEnded, meetingImportHandler, refByExternal, setRefStatus, touchRef, withinCallSlot,
+  MEETING_ERRORS, MeetingProviderError, PAUSED_CODES, cancelRef, destinationSession, dueRefs, importMeetingRef, markEnded, meetingImportHandler, refByExternal, setRefStatus, touchRef, withinCallSlot,
   type ImportOutcome, type MeetingErrorCode, type MeetingRef, type TranscriptFetch, type TranscriptFetcher,
 } from './meetings';
 import type { ImportedSegment } from './types';
@@ -139,6 +140,7 @@ interface ZoomTokenResponse {
 /** Token headers and body must both finish before the 30-second refresh lease. */
 const TOKEN_DEADLINE_MS = 10_000;
 async function tokenRequest(env: Env, params: Record<string, string>): Promise<ZoomTokenResponse> {
+  await assertProviderRunning(env, 'zoom'); // D11104
   try {
     return await withDeadline((async () => {
       const res = await fetch(`${ZOOM_AUTH}/oauth/token`, {
@@ -346,6 +348,11 @@ function withoutLease(creds: CredentialBlob): CredentialBlob {
  * newer pair, that pair is used instead.
  */
 async function accessToken(env: Env, conn: ZoomConnection): Promise<string> {
+  try { return await openAccessToken(env, conn); }
+  catch (e) { throw e instanceof ProviderPausedError ? new MeetingProviderError('zoom_paused', true) : e; } // D11104
+}
+
+async function openAccessToken(env: Env, conn: ZoomConnection): Promise<string> {
   const first = await decryptCredentials(env, conn.uid, conn.credentials_enc);
   if (!first) throw new MeetingProviderError('zoom_reconnect', false);
   const live = liveToken(first);
@@ -602,6 +609,8 @@ export async function handleZoomWebhook(env: Env, rawBody: string, headers: Head
   if (verdict !== 'ok') {
     return { status: 401, body: { error: `signature_${verdict}`, message: 'The request is not signed by Zoom.' } };
   }
+  // D11104: refused while HQ has Zoom switched off; a 503 lets Zoom send it again later.
+  if (await providerPaused(env, 'zoom')) return { status: 503, body: { error: 'provider_paused', message: pausedSentence('Zoom') } };
   let event: { event?: unknown; event_id?: unknown; event_ts?: unknown;
     payload?: { plainToken?: unknown; client_id?: unknown; user_id?: unknown; account_id?: unknown;
       object?: { id?: unknown; uuid?: unknown } } };
@@ -1133,6 +1142,7 @@ export async function importZoomRef(env: Env, ref: MeetingRef, hint: Record<stri
       catch (e) {
         if (!(e instanceof MeetingProviderError)) throw e;
         if (ref.status !== 'imported') return importMeetingRef(env, ref, async () => ({ kind: 'error', code: e.code, retryable: e.retryable }));
+        if (PAUSED_CODES.has(e.code)) return { status: 'waiting', code: e.code, retryable: true, segments: 0 }; // D11104
         // An already-imported first part stays intact, while a missing grant is visible on the call.
         await env.DB.prepare("UPDATE interview_channel_refs SET last_error = ?, updated_at = datetime('now') WHERE id = ? AND status <> 'cancelled'")
           .bind(MEETING_ERRORS[e.code], ref.id).run();

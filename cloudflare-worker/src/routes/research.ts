@@ -1,4 +1,5 @@
 import { liveFiles } from '../services/dataRoomTrash';
+import { pausedSentence, providerPaused } from '../services/providerPause';
 import { heldLicences } from '../services/accountLicences';
 import { decodeCursor, encodeCursor, listLimit, trimPage } from '../util/keyset';
 /**
@@ -4569,6 +4570,7 @@ research.post('/funds/sheet/connect', async (c) => {
       },
     }, 503);
   }
+  if (await providerPaused(c.env, 'google_calendar')) return refuse(c, 503, { code: 'provider_paused', message: pausedSentence('Google') }); // D11104
   const loginHint = user?.email ? String(user.email).toLowerCase().trim() : undefined;
   const { state, binding } = await makeSheetsState(c.env, user.id);
   const url = buildSheetsAuthUrl(c.env, state, loginHint);
