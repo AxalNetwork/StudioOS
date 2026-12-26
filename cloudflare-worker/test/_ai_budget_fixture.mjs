@@ -24,7 +24,9 @@ export const AI_BUDGET_MIGRATION=readFileSync(new URL('../sql/migrations/419_ai_
  +readFileSync(new URL('../sql/migrations/097_stripe_products.sql',import.meta.url),'utf8')
  +readFileSync(new URL('../sql/migrations/691_stripe_mode_stamps.sql',import.meta.url),'utf8')
  // D10430: an order's payment writes its effect records in the same batch.
- +readFileSync(new URL('../sql/migrations/202612231503_10430_order_effect_receipts.sql',import.meta.url),'utf8');
+ +readFileSync(new URL('../sql/migrations/202612231503_10430_order_effect_receipts.sql',import.meta.url),'utf8')
+ // D10440: a grant reads the order's reversals. The bootstrap makes `user_products` with its marker, so only the new table is taken.
+ +readFileSync(new URL('../sql/migrations/202612251923_10440_order_reversals.sql',import.meta.url),'utf8').split('ALTER TABLE')[0];
 export const AI_USERS_SCHEMA=`CREATE TABLE users(id INTEGER PRIMARY KEY,email TEXT,name TEXT,role TEXT,is_active INTEGER DEFAULT 1,
  subscription_tier TEXT DEFAULT 'free',subscription_status TEXT DEFAULT 'active',subscription_renews_at TEXT,
  investor_tier TEXT DEFAULT 'free',investor_subscription_status TEXT DEFAULT 'free',investor_subscription_renews_at TEXT,is_super_admin INTEGER DEFAULT 0);
