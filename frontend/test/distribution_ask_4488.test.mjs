@@ -83,9 +83,53 @@ test('unreadable waiting never invents a count, empty says nothing waits; token 
   let f=apiFor([]);let ui=await mount(h(WaitingForYou,{projectId:1,api:f.api}));
   try{assert.match(ui.text(),/Nothing waits for you\./);}finally{await ui.close();}
   f=apiFor([],{proposals:async()=>{throw Error('PRIVATE provider');}});ui=await mount(h(WaitingForYou,{projectId:1,api:f.api}));
-  try{assert.match(ui.text(),/Not recorded/);assert.doesNotMatch(ui.text(),/0 PROPOSALS|Accept all safe \(0\)|PRIVATE provider/);}finally{await ui.close();}
+  try{assert.match(ui.text(),/DISTRIBUTION · UNREADABLE/);assert.doesNotMatch(ui.text(),/Not recorded|0 PROPOSALS|Accept all safe \(0\)|PRIVATE provider/);}finally{await ui.close();}
   f=apiFor([],{run:async()=>{throw {status:402,message:'PRIVATE provider'};}});ui=await mount(h(DistributionAskIntent,{projectId:1,api:f.api}));
   try{await ui.click('Ask Eadwyn to draft for each channel');assert.match(ui.text(),/included AI allowance and top-up balance cannot cover this run/);assert.match(ui.text(),/You can still write the post and the email yourself/);assert.match(ui.text(),/Add tokens/);assert.doesNotMatch(ui.text(),/PRIVATE provider/);}finally{await ui.close();}
+});
+
+test('a lost connection keeps the rows and the text being edited, for one decision and for all safe ones',async()=>{
+  for (const press of ['Accept edit','Accept all safe (1)']) {
+    let down=false;
+    const lost=async()=>{throw Error('PRIVATE offline');};
+    const rows=[p('post'),p('answer','reply')];
+    const f=apiFor(rows,{proposals:async()=>{if(down)throw Error('PRIVATE offline');return {proposals:rows};},decide:lost,acceptSafe:lost});
+    const ui=await mount(h(WaitingForYou,{projectId:1,api:f.api}));
+    try {
+      const card=()=>ui.all().find(n=>props(n)['data-testid']==='distribution-proposal-answer');
+      const edit=walk(card()).find(n=>n.tagName==='BUTTON'&&txt(n)==='Edit');
+      await act(async()=>props(edit).onClick());await ui.settle();
+      const box=()=>card()&&walk(card()).find(n=>n.tagName==='TEXTAREA');
+      await act(async()=>props(box()).onChange({target:{value:'Typed by the founder'}}));await ui.settle();
+      down=true;await ui.click(press);
+      assert.equal(props(box())?.value,'Typed by the founder',press);
+      assert.match(ui.text(),/The list could not be refreshed\. These are the proposals last read\./);
+      assert.match(ui.text(),/Some proposals could not be accepted/);
+      assert.doesNotMatch(ui.text(),/PRIVATE|Nothing waits for you/);
+      down=false;await ui.click('Try again');
+      assert.equal(props(box())?.value,'Typed by the founder','a later refresh keeps it too');
+      assert.doesNotMatch(ui.text(),/could not be refreshed/);
+    } finally {await ui.close();}
+  }
+});
+
+test('an empty list that cannot be refreshed no longer says nothing waits, and another venture starts with no rows',async()=>{
+  let down=false;
+  const api=apiFor([],{proposals:async id=>{if(down)throw Error('offline');return {proposals:id===1?[]:[p('two')]};},decide:async()=>{throw Error('offline');}}).api;
+  const ui=await mount(h(WaitingForYou,{projectId:2,api}));
+  try {
+    assert.match(ui.text(),/1 PROPOSAL/);
+    down=true;await ui.render(h(WaitingForYou,{projectId:1,api}));
+    assert.match(ui.text(),/UNREADABLE/);assert.doesNotMatch(ui.text(),/Synthetic shipment copy|Nothing waits/);
+    down=false;await ui.click('Try again');
+    assert.match(ui.text(),/Nothing waits for you\./);
+    // Another part of the page says the proposals changed, and this read of them fails.
+    let changed;window.addEventListener=(name,fn)=>{if(name==='distribution-proposals-changed')changed=fn;};
+    await ui.render(h(WaitingForYou,{projectId:1,campaignUid:'campaign-one',api}));
+    assert.match(ui.text(),/Nothing waits for you\./);
+    down=true;await act(async()=>changed({detail:{project:1}}));await ui.settle();
+    assert.match(ui.text(),/The list could not be refreshed/);assert.doesNotMatch(ui.text(),/Nothing waits/);
+  } finally {await ui.close();}
 });
 
 test('Distribution rail row points to its actual run control, and exclusive panel has no conversation or composer',async()=>{
