@@ -1,5 +1,5 @@
 /**
- * D677 (#1551) — the Firm, Platform and Administrators pages, built to the
+ * D677 (#1551) — the Firm, Platform and Administrators pages, first built to the
  * owner's canvas `design/canvases/integrated/Axal VC Website.dc.html` (FIRM,
  * PLATFORM, ADMINISTRATORS).
  *
@@ -10,6 +10,7 @@
  *     Fund I band is gone too: the approved canvas draws none;
  *   - the Firm page links the team page, which moved to /team;
  *   - the Platform page is held by `platform_walkthrough_7010.test.mjs` (D7010);
+ *   - the Administrators page follows AXW-05, AXW-07 and AXW-10 (D7008, #7008);
  *   - the DNS table is the Worker's own records (`licenceDomain.ts`);
  *   - the three paths stay reachable logged out (`isPublicPath`).
  *
@@ -90,22 +91,28 @@ test('Fund I: no band and no figure ships', () => {
 
 /* -------------------------------------------------------- ADMINISTRATORS -- */
 
-test('Administrators renders the canvas sections in order', () => {
+test('Administrators renders the canvas sections in order (AXW-05, D7008)', () => {
   const html = render(AdministratorsPage);
-  assertOrder(html, ['fx-adm-h', 'admin-console', 'fx-console-h', 'fx-settings', 'fx-licence-h', 'fx-faq-h', 'fx-adm-close-h'], 'Administrators');
-  const places = [...html.matchAll(/<div class="fx-place-n">(\d\d)<\/div>/g)].map((m) => m[1]);
-  assert.deepEqual(places, ['01', '02', '03', '04', '05', '06', '07', '08'], 'the console\'s eight places, in order');
-  assert.match(html, /<div class="fx-sketch" aria-hidden="true">/, 'the Studio sketch is decorative, as in the canvas');
-  assert.equal((html.match(/class="fx-licence"/g) || []).length, 2, 'two kinds of licence');
-  assert.equal((html.match(/class="fx-q"/g) || []).length, site.ADMIN_FAQ.length);
+  assertOrder(html, ['fx-adm-h', 'fx-adm-who-h', 'admin-console', 'fx-console-h', 'fx-adm-keeps-h', 'fx-adm-steps-h', 'fx-dns-h'], 'Administrators');
+  assert.match(html, /<h1[^>]*>Run StudioOS for the founders in your territory, from one console\.<\/h1>/);
+  const list = (cls) => [...html.split(`<ol class="${cls}">`)[1].split('</ol>')[0].matchAll(/<h3>([^<]+)<\/h3>/g)].map((m) => m[1]);
+  assert.deepEqual(list('fx-adm-places'), ['Studio', 'Accounts', 'Approvals', 'Programs', 'Community', 'Contracts', 'Insights', 'Settings']);
+  assert.deepEqual(list('fx-adm-places fx-adm-steps'), ['Send an enquiry', 'Axal VC replies to discuss terms', 'Set up your console']);
+  assert.match(text(html), /Licence terms are agreed with Axal VC, not listed\./);
 });
 
 test('the licence buttons go to the contact topic and the console', () => {
   const html = render(AdministratorsPage);
-  const requests = html.match(/<a[^>]*href="\/contact\?topic=licence"[^>]*>Request a licence<\/a>/g) || [];
+  const requests = html.match(/<a[^>]*href="\/contact\?topic=licence"[^>]*>Request a licence →<\/a>/g) || [];
   assert.equal(requests.length, 2, '"Request a licence" opens the contact page on the licence topic, twice');
   assert.match(html, /<a[^>]*href="#admin-console"[^>]*>See the console<\/a>/);
   assert.match(html, /<section id="admin-console"/, 'the console is the anchor\'s target');
+});
+
+test('the enquiry carries a program key only when it is one, and no other address changes', () => {
+  assert.equal(site.LICENCE_REQUEST_PATH, '/contact?topic=licence');
+  assert.equal(site.studioLicenceEnquiryPath('ai-native-venture'), '/contact?topic=licence&program=ai-native-venture');
+  assert.equal(site.studioLicenceEnquiryPath('x&topic=invest'), '/contact?topic=licence');
 });
 
 test('the DNS table is the records the Worker asks for and checks', () => {
@@ -126,15 +133,18 @@ test('the DNS table is the records the Worker asks for and checks', () => {
     // A plain substring: the host is data, not a pattern.
     assert.ok(html.includes(`<td>${rec.type}</td><td>${row.host}</td><td>${row.value}`), `the ${rec.type} row is drawn`);
   }
-  assert.match(html, /Two records\. Your nameservers stay where they are\./);
+  // The phone's cards carry the same rows.
+  for (const row of site.DNS_RECORDS) assert.ok(html.includes(`<h3>${row.type}</h3><dl><dt>Host</dt><dd>${row.host}</dd><dt>Value</dt><dd>${row.value}`), `the ${row.type} card is drawn`);
+  assert.match(html, /<details class="fx-dns-box"><summary><h2 id="fx-dns-h">Technical setup<\/h2><\/summary>/, 'closed until it is opened');
 });
 
-test('Settings and the questions claim only what the console does', () => {
+test('Administrators claims only what the console does, and leaves a white label its own brand', () => {
   const html = text(render(AdministratorsPage));
   assert.doesNotMatch(html, /powered-by/i, 'no powered-by setting exists');
-  assert.doesNotMatch(html, /sets its own mark/, 'Super Admin captures the mark and colours at issue');
-  assert.doesNotMatch(html, /KYB, and conflicts/, 'the Contracts place holds no KYB or conflict record');
-  assert.deepEqual(site.ADMIN_SETTINGS_CHIPS, ['Hostname']);
+  assert.doesNotMatch(html, /mark|colours/, 'Super Admin captures the mark and colours at issue');
+  assert.doesNotMatch(html, /KYB/, 'the Contracts place holds no KYB or conflict record');
+  assert.doesNotMatch(html, /brand rules/, 'the canvas\'s line is not true of a white label');
+  assert.match(html, /The Axal VC brand\. A white label’s brand is its own\./);
 });
 
 /* ------------------------------------------------------------ THE PATHS -- */

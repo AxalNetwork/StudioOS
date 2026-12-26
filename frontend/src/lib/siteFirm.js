@@ -1,13 +1,14 @@
 /**
  * The owner's copy for the Firm, Platform and Administrators pages (D677,
  * #1551), from the logic script of `design/canvases/integrated/Axal VC
- * Website.dc.html` (`philosophy`, `criteria`, `adminBlocks`, `adminLicences`, `adminFaq`).
+ * Website.dc.html` (`philosophy`, `criteria`).
  *
  * The wording is the canvas's. Where the canvas says something the code does
  * not do, the claim is dropped, not reworded, and the drop is listed in
  * `documentation/architecture/decisions/D677.md`. The scoring engine's
- * dimensions are counted from the code (`DIMENSIONS`), never typed. The Firm
- * and Platform pages have since moved to newer canvases (D7013, D7010).
+ * dimensions are counted from the code (`DIMENSIONS`), never typed. The Firm,
+ * Platform and Administrators pages have since moved to newer canvases (D7013,
+ * D7010, D7008).
  * `firm_platform_admin_d677.test.mjs` pins all of it.
  */
 import { DIMENSIONS } from './scoringViewModel';
@@ -184,29 +185,42 @@ export const PLATFORM_LAYERS = [
 /* -------------------------------------------------------- ADMINISTRATORS -- */
 
 /**
- * The console's places 02–07; 01 Studio and 08 Settings are drawn on their
- * own. Contracts drops "KYB, and conflicts": the Contracts place lists
- * agreements (e-sign envelopes, signed documents, NDAs, partner deals) and
- * holds no KYB or conflict record.
+ * The Administrators page, `/administrators`: boards AXW-05, AXW-07 (the
+ * opened Technical setup) and AXW-10 (390) of the Public Site Audiences canvas
+ * (D6978), built by #7008 (D7008). A claim the platform does not keep is left
+ * out: Contracts holds no KYB or conflict record, and Settings binds the
+ * hostname only (`DomainWizard`, D449).
  */
+export const ADMIN_HERO = {
+  eyebrow: 'For territory operators',
+  title: 'Run StudioOS for the founders in your territory, from one console.',
+  copy: 'StudioOS is Axal VC’s founder workspace. Licence terms are agreed with Axal VC, not listed.',
+};
+
+/** The console's eight places, in the order the console lists them. */
 export const ADMIN_BLOCKS = [
-  { n: '02', t: 'Accounts', d: 'Every founder, investor, partner, and advisor account in the territory, in one list.' },
-  { n: '03', t: 'Approvals', d: 'Applications, listings, and introductions that wait for a human decision.' },
-  { n: '04', t: 'Programs', d: 'Spin-Out Lab cohorts and territory programs, scheduled and tracked.' },
-  { n: '05', t: 'Community', d: 'Members, events, and the directory that make up the territory.' },
-  { n: '06', t: 'Contracts', d: 'Agreements, each with the record behind it.' },
-  { n: '07', t: 'Insights', d: 'What the territory is doing, as recorded in the console.' },
-];
+  { t: 'Studio', d: 'The work in front of the administrator.' },
+  { t: 'Accounts', d: 'Every account in the territory, in one list.' },
+  { t: 'Approvals', d: 'What waits for a human decision.' },
+  { t: 'Programs', d: 'Spin-Out Lab cohorts and territory programmes.' },
+  { t: 'Community', d: 'Members, events and the directory.' },
+  { t: 'Contracts', d: 'Agreements, each with the record behind it.' },
+  { t: 'Insights', d: 'What the territory is doing, as recorded in the console.' },
+  { t: 'Settings', d: 'The territory binds its own hostname.' },
+].map((b, i) => ({ ...b, n: String(i + 1).padStart(2, '0') }));
 
 /**
- * Settings. The canvas has the territory set "its own mark, colours, and
- * powered-by". The administrator binds the hostname (`DomainWizard`, D449);
- * the mark and colours are captured by Super Admin when the licence is issued
- * (`routes/admin_licences.ts`, D198, the branch-side editor is filed, not
- * built), and no powered-by setting exists. So only the hostname stays.
+ * What stays with Axal VC. The canvas says "The brand rules", which holds for
+ * an Axal VC subsidiary only: a white label's brand is its own, and Axal VC
+ * does not approve it (D198).
  */
-export const ADMIN_SETTINGS_COPY = 'The territory binds its own hostname. Axal VC does not approve a white-label’s brand.';
-export const ADMIN_SETTINGS_CHIPS = ['Hostname'];
+export const ADMIN_KEEPS = [
+  'The platform',
+  'The Axal VC brand. A white label’s brand is its own.',
+  'The super-admin controls',
+];
+
+export const ADMIN_STEPS = ['Send an enquiry', 'Axal VC replies to discuss terms', 'Set up your console'];
 
 /**
  * The two records a white-label publishes, as the Worker asks for them and
@@ -218,20 +232,7 @@ export const ADMIN_SETTINGS_CHIPS = ['Hostname'];
 export const DNS_EXAMPLE_HOST = 'app.yourterritory.com';
 export const DNS_RECORDS = [
   { type: 'CNAME', host: DNS_EXAMPLE_HOST, value: 'cname.os.axal.vc' },
-  { type: 'TXT', host: `_axal-challenge.${DNS_EXAMPLE_HOST}`, value: 'axal-verify=', token: 'your licence’s token' },
-];
-
-export const ADMIN_LICENCES = [
-  { t: 'Axal VC subsidiary', rows: [{ k: 'Console', v: 'Same console' }, { k: 'Platform', v: 'Supervised' }, { k: 'Brand', v: 'Axal VC' }] },
-  { t: 'White-label', rows: [{ k: 'Console', v: 'Same console' }, { k: 'Platform', v: 'Supervised' }, { k: 'Brand', v: 'Unsupervised: your own' }] },
-];
-
-/** Question two drops the mark, colours and powered-by, as Settings does. */
-export const ADMIN_FAQ = [
-  { q: 'Is a white-label a different product?', a: 'No. It is a kind of licence on the same console. An Axal subsidiary is platform-supervised; a white-label is platform-supervised and brand-unsupervised.' },
-  { q: 'Who approves our brand?', a: 'You do. The territory binds its own hostname. Axal does not approve a white-label’s brand.' },
-  { q: 'What does a licence cost?', a: 'Licence fee and revenue share are agreed with Axal. Nothing is listed or sold self-serve.' },
-  { q: 'Is Super Admin offered here?', a: 'No. Super Admin stays on axal.vc and app.axal.vc.' },
+  { type: 'TXT', host: `_axal-challenge.${DNS_EXAMPLE_HOST}`, value: 'axal-verify=', token: '[your licence’s token]' },
 ];
 
 /** Where "Request a licence" goes. */
