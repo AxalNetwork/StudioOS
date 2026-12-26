@@ -2414,6 +2414,17 @@ const studioos = {
             taskFailed('calendar delete retry', e instanceof Error ? e.message : 'error');
           }
         }
+        // D11035 (#11035): a paid order's missing effects (promo record, invoice number, receipt) run again. NOT GATED ON
+        // `hqCadences`: an order sits on the deployment that sold it. No payment, refund or grant is made here.
+        if (now.getUTCMinutes() % 5 === 3) {
+          try {
+            const { EFFECT_RETRY, retryMissingOrderEffects } = await import('./services/orders');
+            const r = await retryMissingOrderEffects(env, EFFECT_RETRY.tick);
+            if (r.tried) cronSummary.push(`order effect retries tried=${r.tried} complete=${r.complete} partial=${r.partial.length}`);
+          } catch (e) {
+            taskFailed('order effect retry', e instanceof Error ? e.message : 'error');
+          }
+        }
         if (now.getUTCMinutes() % 5 === 2) {
           try {
             const { retryCalendarCopies } = await import('./services/calendar/sync');
