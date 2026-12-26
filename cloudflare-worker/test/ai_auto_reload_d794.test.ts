@@ -591,7 +591,9 @@ test('over the queue: two stops inside one second do not use up the next settlem
     f.db.prepare("INSERT INTO member_ai_pauses(user_id,paused_by,reason) VALUES(2,1,'Synthetic pause for this test')").run();
     f.db.exec("UPDATE ai_topup_accounts SET balance_microusd = 5000000 WHERE user_id = 2");
     const { queueAutoReloadIfDue } = await import('../src/services/aiAutoReloadDue.ts');
-    for (let i = 0; i < 3; i++) { await queueAutoReloadIfDue(f.env, 2); await q.deliver(); await new Promise((r) => setTimeout(r, 5)); }
+    // The next settlement falls in a later millisecond than the stop, by the clock that stamps it.
+    const sameMs = f.db.prepare("SELECT 1 FROM member_ai_auto_reload WHERE user_id = 2 AND last_attempt_at = strftime('%Y-%m-%d %H:%M:%f', 'now')");
+    for (let i = 0; i < 3; i++) { await queueAutoReloadIfDue(f.env, 2); await q.deliver(); while (sameMs.get()); }
     f.db.exec('DELETE FROM member_ai_pauses');
     await queueAutoReloadIfDue(f.env, 2); await q.deliver();
     assert.equal(settings(f).last_outcome, 'charged');
