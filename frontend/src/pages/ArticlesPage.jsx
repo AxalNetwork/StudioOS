@@ -7,11 +7,13 @@ import SitePage from '../components/site/SitePage';
 import NetworkSubNav from '../components/site/NetworkSubNav';
 import { FilterPills, EmptyNote } from '../components/site/SiteBlocks';
 import { titleCase } from '../lib/absence';
-import { articleFilterOptions, articleMeta, initials, sectorLabel, tintFor } from '../lib/siteResources';
+import { articleFilterOptions, articleMeta, dateParts, initials, sectorLabel, tintFor } from '../lib/siteResources';
 import {
   CHIP_KEYS, articleListHint, articleListMessage, articleListState, filterPhrase, focusAfterChipRemoval, offersShowAll, showsFilters,
 } from '../lib/articleListState';
+import { sectorHasArticle, splitFeatured } from '../lib/articleReading';
 import './site/network.css';
+import './site/articles.css';
 
 /**
  * Articles — the public reading surface (D679, #1553), drawn to the canvas's
@@ -20,7 +22,9 @@ import './site/network.css';
  *
  * The pills are the live article taxonomy (`GET /api/articles/sectors`), the
  * field each article carries as `sector`; the canvas's categories are
- * examples. Search, the author-role filter, the featured strip and pagination
+ * examples. A sector no published article carries has no pill, and the one
+ * featured essay is not repeated under Latest (D7012, boards WS-04 and WS-08).
+ * Search, the author-role filter, the featured strip and pagination
  * are the page's own behaviour, kept. Authoring (drafts, the editor, "My
  * Articles") lives in the writing workspace at /articles/draft.
  *
@@ -148,14 +152,13 @@ export function AppliedFilters({ state, onRemove, onShowAll }) {
 }
 
 /** One card: category, date and read time, title, excerpt, author, Read →. */
-export function ArticleCard({ a, category, categoryIsKey = false, featured = false }) {
+export function ArticleCard({ a, category, categoryIsKey = false }) {
   const meta = articleMeta(a);
   const excerpt = a.excerpt || a.subtitle;
   return (
     <article className="ax-card ax-art-card">
       <div className="ax-art-body">
         <div className="ax-art-top">
-          {featured && <span className="ax-chip ax-chip-amber">Featured</span>}
           {category && <span className={`ax-chip${categoryIsKey ? ' ax-art-key' : ''}`}>{category}</span>}
           {meta && <span className="ax-mono ax-art-date">{meta}</span>}
         </div>
@@ -177,11 +180,32 @@ export function ArticleCard({ a, category, categoryIsKey = false, featured = fal
   );
 }
 
+/** WS-04: the one featured essay, with its cover when it has one. */
+export function FeaturedEssay({ a, category, categoryIsKey = false }) {
+  const [noCover, setNoCover] = useState(false);
+  const date = dateParts(a.published_at, 'UTC')?.long;
+  return (
+    <article className="ax-card ax-art-card ax-art-feat" data-testid="articles-featured">
+      {a.cover_url && !noCover && <img className="ax-art-feat-img" src={a.cover_url} alt="" onError={() => setNoCover(true)} />}
+      <div className="ax-art-feat-b">
+        {category && <span className={`ax-chip${categoryIsKey ? ' ax-art-key' : ''}`}>{category}</span>}
+        <h3 className="ax-art-feat-t ax-art-t"><Link to={`/articles/${a.slug}`}>{a.title}</Link></h3>
+        <p className="ax-art-feat-m">
+          {a.author && (a.author_user_id ? <Link to={`/authors/${a.author_user_id}`} className="ax-art-author">{a.author}</Link> : <span>{a.author}</span>)}
+          {a.author && date && ' · '}
+          {date && <span className="ax-mono">{date}</span>}
+        </p>
+        <span className="ax-art-read ax-art-feat-r" aria-hidden="true">Read the essay →</span>
+      </div>
+    </article>
+  );
+}
+
 // The public feed of everyone's published articles, with search, the live
 // sector pills, the author-role filter, a featured strip and pagination.
 function BrowseArticles() {
   const [items, setItems] = useState([]);
-  const [featuredItems, setFeaturedItems] = useState([]);
+  const [featuredItem, setFeaturedItem] = useState(null);
   const [total, setTotal] = useState(0);
   const [sectors, setSectors] = useState([]);
   // WS-15D: the sectors read can fail on its own; All stays and the list still works.
@@ -235,10 +259,12 @@ function BrowseArticles() {
   // so the editorial picks don't compete with the user's intent.
   const showFeatured = page === 0 && !debouncedQ && !sector && !role;
   useEffect(() => {
-    if (!showFeatured) { setFeaturedItems([]); return; }
-    api.list({ featured: 1, limit: 3 })
-      .then((r) => setFeaturedItems((r.items || []).slice(0, 3)))
-      .catch(() => setFeaturedItems([]));
+    if (!showFeatured) { setFeaturedItem(null); return undefined; }
+    let alive = true;
+    api.list({ featured: 1, limit: 1 })
+      .then((r) => { if (alive) setFeaturedItem(r.items?.[0] ?? null); })
+      .catch((e) => { reportError('Articles:featured', e); if (alive) setFeaturedItem(null); });
+    return () => { alive = false; };
   }, [showFeatured]);
 
   const loadSectors = useCallback(() => {
@@ -251,12 +277,14 @@ function BrowseArticles() {
   useEffect(() => { load(); }, [load]);
 
   const totalPages = useMemo(() => Math.max(1, Math.ceil(total / PAGE_SIZE)), [total]);
-  const pills = useMemo(() => articleFilterOptions(sectors), [sectors]);
+  // WS-04: only sectors with a published article; the one in use keeps its pill.
+  const pills = useMemo(() => articleFilterOptions(sectors).filter((o) => o.value === sector || sectorHasArticle(sectors, o.value)), [sectors, sector]);
   const category = (key) => sectorLabel(sectors, key);
   // WS-15D: a sector key the taxonomy does not list shows the key itself, once the taxonomy has been read.
   const unknownKey = (key) => Boolean(key) && sectors.length > 0 && !sectors.some((s) => s && s.key === key);
   const cardCategory = (key) => (unknownKey(key) ? key : category(key));
-  const featuredShown = showFeatured && featuredItems.length > 0;
+  const { featured, latest } = splitFeatured(showFeatured ? featuredItem : null, items);
+  const featuredShown = Boolean(featured);
   const listState = articleListState({ loading, failed, items, total, sector, role, q: debouncedQ, sectors, roles: ROLE_FILTERS });
 
   const focusAll = () => {
@@ -296,6 +324,8 @@ function BrowseArticles() {
   }, [pendingFocus]);
 
   const filtersShown = showsFilters(listState);
+  // The heading goes with the rows: when the featured essay is the only one, there is no Latest.
+  const latestTitled = featuredShown && (listState.kind !== 'list' || latest.length > 0);
 
   return (
     <>
@@ -338,19 +368,17 @@ function BrowseArticles() {
       {featuredShown && filtersShown && (
         <section aria-labelledby="ax-art-featured-h">
           <h2 id="ax-art-featured-h" className="ax-lbl-q ax-nw-panel-k ax-art-k">Featured</h2>
-          <div className="ax-art-grid">
-            {featuredItems.map((a) => <ArticleCard key={`f-${a.id}`} a={a} category={cardCategory(a.sector)} categoryIsKey={unknownKey(a.sector)} featured />)}
-          </div>
+          <FeaturedEssay a={featured} category={cardCategory(featured.sector)} categoryIsKey={unknownKey(featured.sector)} />
         </section>
       )}
 
-      <section aria-labelledby={featuredShown ? 'ax-art-latest-h' : undefined}>
-        {featuredShown && <h2 id="ax-art-latest-h" className="ax-lbl-q ax-nw-panel-k ax-art-k">Latest</h2>}
+      <section aria-labelledby={latestTitled ? 'ax-art-latest-h' : undefined}>
+        {latestTitled && <h2 id="ax-art-latest-h" className="ax-lbl-q ax-nw-panel-k ax-art-k">Latest</h2>}
         <ArticleListStatus state={listState} onShowAll={showAll} onRetry={load} />
         {listState.kind === 'list' && (
           <>
-            <div className="ax-art-grid">
-              {items.map((a) => <ArticleCard key={a.id} a={a} category={cardCategory(a.sector)} categoryIsKey={unknownKey(a.sector)} />)}
+            <div className="ax-art-grid ax-art-latest">
+              {latest.map((a) => <ArticleCard key={a.id} a={a} category={cardCategory(a.sector)} categoryIsKey={unknownKey(a.sector)} />)}
             </div>
             {totalPages > 1 && (
               <div className="ax-nw-pager">

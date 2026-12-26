@@ -213,8 +213,23 @@ async function cachePut(c: any, body: any, ttl: number = CACHE_TTL_SECONDS): Pro
 // PUBLIC
 // ---------------------------------------------------------------------------
 
+// D7012 (#7012): each sector carries how many published articles it has, so the public list offers only sectors that
+// lead somewhere. The taxonomy itself is static: when the count cannot be read the sectors still answer, without
+// `published`, and a reader must treat that as not known, never as none.
 articles.get('/sectors', async (c) => {
-  return c.json({ sectors: SECTORS });
+  const cached = await cacheLookup(c);
+  if (cached) return cached;
+  try {
+    await ensureNewsSchema(c.env);
+    const r = await c.env.DB.prepare(
+      "SELECT sector, COUNT(*) AS n FROM articles WHERE status = 'published' AND sector IS NOT NULL GROUP BY sector",
+    ).all<{ sector: string; n: number }>();
+    const counts = new Map((r.results || []).map((x) => [x.sector, Number(x.n)]));
+    return cachePut(c, { sectors: SECTORS.map((s) => ({ ...s, published: counts.get(s.key) ?? 0 })) }, LIST_CACHE_TTL_SECONDS);
+  } catch (e) {
+    console.error('articles: the published counts by sector could not be read', e);
+    return c.json({ sectors: SECTORS });
+  }
 });
 
 articles.get('/', async (c) => {
