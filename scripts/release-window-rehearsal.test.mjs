@@ -147,6 +147,34 @@ test('Durable Object migrations are reported "not rehearsed", with the reason, a
   assert.match(added[0].reason, /workerd/);
 });
 
+test('the live interval: exactly the plan\'s pending files are applied, on the schema production really has (D10275)', () => {
+  // Two fixture migrations production has not applied, and one it has (a release that migrated, then failed to publish).
+  const AHEAD = '209912312305_10275_fixture_already_applied.sql';
+  const fixtures = [
+    { name: AHEAD, sql: 'CREATE TABLE fixture_10275_ahead (id INTEGER PRIMARY KEY);' },
+    { name: '209912312306_10275_fixture_first.sql', sql: 'ALTER TABLE fixture_10275_ahead ADD COLUMN first TEXT;' },
+    { name: '209912312307_10275_fixture_second.sql', sql: 'ALTER TABLE fixture_10275_ahead ADD COLUMN second TEXT;' },
+  ].map((f) => ({ ...f, path: null, checksum: checksum(f.sql) }));
+  const waiting = fixtures.slice(1).map((f) => f.name);
+  const run = (pending) => {
+    const dir = mkdtempSync(join(scratch, `case-${++caseNo}-`));
+    try {
+      return rehearse({ workDir: dir, baseSha: 'live-fixture', candidateSha: 'candidate-fixture', pending, baseSqlDir: SQL, baseWorker: WORKER,
+        candidateWorker: WORKER, candidateRoot: dir, candidateFiles: [...repoFiles, ...fixtures] });
+    } finally { rmSync(dir, { recursive: true, force: true }); }
+  };
+  const live = run(waiting);
+  assert.equal(live.verdict, 'pass', JSON.stringify(live.first_failure));
+  assert.deepEqual(live.migrations.map((m) => m.file), waiting, 'both pending files, in order, and not the applied one');
+  assert.deepEqual(live.steps['2'].applied, waiting);
+  assert.deepEqual(live.steps['3'].differences, [], 'the live Worker was probed on the migrated schema');
+  assert.match(live.notes.join(' '), new RegExp(`newer than the live Worker's commit.*${AHEAD}`));
+  assert.deepEqual(run([]).migrations, [], 'nothing pending is nothing to rehearse');
+  const strange = run(['209912312399_10275_not_here.sql']);
+  assert.deepEqual([strange.verdict, strange.first_failure.step], ['fail', '1']);
+  assert.match(strange.first_failure.reason, /a pending file this candidate does not hold/);
+});
+
 // ── D10472: the rollback, against rows only the candidate wrote ────────────
 //
 // One tree plays both Workers here, so the fixture supplies what a second tree
