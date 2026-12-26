@@ -10,6 +10,7 @@ import { Link } from 'react-router-dom';
 import { DataState } from '../../../ui';
 import { reportError } from '../../../lib/log';
 import { accreditationWord, fundRelation, kycWord } from './firmSettingsModel.js';
+import { licencesView, withheldLabel } from '../../account/licencesModel.js';
 import { seatDate, seatState } from '../../ColleagueSeatsPanel.jsx';
 
 /** One read: `{ kind: 'loading' | 'ok' | 'failed', data, error }`, with retry. `report(error)` names its own scope (check-frontend-logging). */
@@ -87,12 +88,12 @@ export function IdentityBlock({ client, profileRead }) {
 }
 
 export function LicencesBlock({ read, retry }) {
-  const held = read.kind === 'ok' && Array.isArray(read.data?.held) ? read.data.held : [];
+  const { held, withheld } = licencesView(read.kind === 'ok' ? read.data : null);
   return (
     <Block id="firm-status-licences" title="Licences" link={{ to: '/account/licences', label: 'Account › Licences' }}>
       {read.kind === 'loading' ? <Skeleton rows={2} />
         : read.kind === 'failed' ? <Failed what="Your licences" claim="That is not a claim you hold none." onRetry={retry} />
-          : held.length === 0 ? <DataState state="none">No licence is recorded.</DataState>
+          : held.length + withheld.length === 0 ? <DataState state="none">No licence is recorded.</DataState>
             : (
               <ul className="space-y-1.5 text-sm">
                 {held.map((row) => (
@@ -100,6 +101,11 @@ export function LicencesBlock({ read, retry }) {
                     <b className="font-semibold text-gray-900 dark:text-gray-100">{row.label || row.licence}</b>
                     <span className="text-gray-700 dark:text-gray-300">Plan: {row.plan?.name || NR}</span>
                     {row.is_primary ? <small className="text-gray-500 dark:text-gray-400">primary</small> : null}
+                  </li>
+                ))}
+                {withheld.map((row) => (
+                  <li key={row.licence} className="text-gray-700 dark:text-gray-300">
+                    <b className="font-semibold text-gray-900 dark:text-gray-100">{row.label || row.licence}</b> · {withheldLabel(row.status)}, not in force
                   </li>
                 ))}
               </ul>

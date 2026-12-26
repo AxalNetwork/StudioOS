@@ -1985,7 +1985,9 @@ admin.patch('/users/:userId/role', async (c) => {
   }
 
   if (role === 'exploring') await ensureExploringSchema(c.env);
-  await sql`UPDATE users SET role = ${role} WHERE id = ${userId}`;
+  // D11267: with the licence the new role names, in one batch.
+  const { changePrimaryRole } = await import('../services/accountLicences');
+  await changePrimaryRole(c.env.DB, { userId, role, actorId: adminUser.id, source: 'admin_role_change' });
 
   // Task #9 follow-up — moving a user INTO 'exploring' resets any stale
   // assignment state from a prior review cycle so they reappear in the
