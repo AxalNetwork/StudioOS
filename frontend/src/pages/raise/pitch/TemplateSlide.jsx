@@ -35,28 +35,16 @@ import { boxOf, ratioOf } from './gridModel';
 import { EMPTY_CARD, cardOf, chartLabel } from './presentExportModel';
 import {
   EXAMPLE_UNAVAILABLE, EXAMPLE_UNAVAILABLE_LINE, IN_BLANK, KEYS_LINE, OPEN_FULL, READ_SLIDE, RUNS_PAST, TOO_SMALL, VIEWS, VIEW_GROUP,
-  PHONE_HINT, chartPlan, chromeLines, decorArtSrc, decorPlan, fontsHref, layoutSize, overflowing, phoneHeading, readSlide, toneColour, tooSmall, withMedia,
+  PHONE_HINT, chartPlan, chromeLines, decorArtSrc, decorPlan, layoutSize, overflowing, phoneHeading, readSlide, toneColour, tooSmall, withMedia,
 } from './templatePreviewModel';
 import { usePhoneWidth } from '../../../ui/phone/usePhoneWidth.js';
+import { useThemeFonts } from './useThemeFonts';
 import { EXAMPLE_BADGE, EXAMPLE_COMPANY, EXAMPLE_NOTE } from './templateExamples';
 
 const SMALL = 'text-[11.5px] text-axal-muted dark:text-gray-400';
 const GHOST = 'inline-flex min-h-[32px] max-sm:min-h-[44px] items-center justify-center gap-1.5 whitespace-nowrap rounded-[8px] border border-axal-hairline bg-white px-2.5 text-[12px] font-bold text-axal-ink hover:bg-axal-ground disabled:cursor-not-allowed disabled:opacity-50 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-100 dark:hover:bg-gray-800';
 
-const loaded = new Set();
-/** The theme's faces, from Google Fonts (each under an open licence), once per page. */
-export function useThemeFonts(theme) {
-  const href = fontsHref(theme);
-  useEffect(() => {
-    if (!href || loaded.has(href) || typeof document === 'undefined' || !document.head) return;
-    loaded.add(href);
-    const link = document.createElement('link');
-    link.rel = 'stylesheet';
-    link.href = href;
-    link.setAttribute('data-template-fonts', '');
-    document.head.appendChild(link);
-  }, [href]);
-}
+export { useThemeFonts };
 
 /** The width the element is drawn at, followed as it changes. */
 function useWidth(ref, initial) {

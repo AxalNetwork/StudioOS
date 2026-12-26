@@ -5,6 +5,8 @@ import { deckAreasApi } from '../../../lib/api/deckAreas';
 import { reportError } from '../../../lib/log';
 import { BlockGrid, gridBlocks } from './BlockGrid';
 import { cardColours } from './editorModel';
+import { faceTheme } from './deckFace';
+import { useThemeFonts } from './useThemeFonts';
 import { refusalOf } from './newDeckModel';
 import { EDIT_PATH, STUDIO_PATH } from './pitchStudioModel';
 import {
@@ -62,6 +64,7 @@ export default function RunReview({ q = '', deckId, batchUid, versions = [], tes
 
   const cards = useMemo(() => proposedCards(read.deck?.slides, read.proposals), [read.deck, read.proposals]);
   const colours = cardColours(read.deck?.theme ?? null, null);
+  useThemeFonts(faceTheme(read.deck?.theme));
   const base = (versions || []).find((v) => v && (v.is_current || v.current) && String(v.id) !== String(deckId)) || null;
   const waiting = waitingCount(read.proposals);
 
@@ -114,7 +117,7 @@ export default function RunReview({ q = '', deckId, batchUid, versions = [], tes
           const blocks = gridBlocks(c);
           return (
             <li key={c.uid || i} className="flex min-w-0 flex-col gap-1">
-              <div className="relative aspect-video overflow-hidden rounded-[6px] border border-axal-hairline dark:border-gray-700" style={{ background: colours.bg, color: colours.ink }} aria-hidden="true">
+              <div className="relative aspect-video overflow-hidden rounded-[6px] border border-axal-hairline dark:border-gray-700" style={{ background: colours.bg, color: colours.ink, fontFamily: colours.body }} aria-hidden="true">
                 {blocks.length ? <BlockGrid blocks={blocks} colours={colours} testId={`${testId}-blocks-${i}`} /> : (
                   <span className="absolute inset-0 flex items-center justify-center p-2 text-center text-[12px] font-bold">{c.title}</span>
                 )}

@@ -61,7 +61,7 @@ export async function deckFor(c: any, user: User): Promise<Deck | Response> {
   const aspect: DeckAspect = theme?.aspect === '4:3' ? '4:3' : '16:9';
   let contrastAa: boolean | null = null;
   try {
-    const colours = theme?.tokens?.colours ?? themeTokens(theme?.kind ?? 'brand').tokens.colours;
+    const colours = theme?.colours ?? theme?.tokens?.colours ?? themeTokens(theme?.kind ?? 'brand').tokens.colours;
     contrastAa = contrast(String(colours.ink), String(colours.ground)) >= BODY_CONTRAST;
   } catch { contrastAa = null; }
   return { deckId: d.deckId, projectId: d.projectId, cards: Array.isArray(cards) ? cards : [], aspect, voice: theme?.voice ?? null, contrastAa };

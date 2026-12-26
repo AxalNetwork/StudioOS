@@ -473,7 +473,7 @@ export default function GridStage({
 
       <div ref={faceRef}
         className="relative w-full select-none overflow-hidden rounded-[12px] border border-axal-hairline shadow-sm dark:border-gray-700"
-        style={{ aspectRatio: ratioOf(aspect), background: bg, color: colours.ink, backgroundImage: bgImage ? `url("${bgImage}")` : undefined, backgroundSize: 'cover' }}
+        style={{ aspectRatio: ratioOf(aspect), background: bg, color: colours.ink, fontFamily: colours.body, backgroundImage: bgImage ? `url("${bgImage}")` : undefined, backgroundSize: 'cover' }}
         role={areas ? 'group' : undefined} aria-label={areas ? `Card ${index + 1} on the Grid` : undefined}
         onKeyDown={keys} onKeyUp={keyUp}
         onPointerDown={(e) => { if (e.target === faceRef.current) down(e); }}

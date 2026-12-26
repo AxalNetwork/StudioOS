@@ -13,6 +13,7 @@
 import { NOT_RECORDED } from '../../../lib/absence.js';
 import { fieldBlocks, renderableFields } from './presentExportModel.js';
 import { statusChanges } from './cardStatusModel.js';
+import { keptFace } from './deckFace.js';
 
 export { NOT_RECORDED };
 
@@ -414,8 +415,10 @@ export const THEME_COLOURS = Object.freeze({
 /** The themes drawn light on dark, as the Worker's DARK_THEMES. */
 export const isDarkTheme = (kind) => kind === 'neutral_dark' || kind === 'ocean';
 
-/** The colours the centre card draws with: the brand kit, or a named theme, or neutral light when the kit is missing. */
+/** The colours the centre card draws with: a template's kept palette and faces (D8770-p6), or the brand kit, or a named theme, or neutral light when the kit is missing. */
 export function cardColours(theme, kit) {
+  const kept = keptFace(theme);
+  if (kept) return kept;
   if (theme?.kind === 'neutral_dark') return { bg: '#111827', ink: '#f9fafb', accent: '#a78bfa', muted: '#9ca3af' };
   if (THEME_COLOURS[theme?.kind]) return { ...THEME_COLOURS[theme.kind] };
   const light = { bg: '#ffffff', ink: '#0f2a3d', accent: '#6d28d9', muted: '#6b7280' };

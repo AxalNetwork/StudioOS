@@ -78,7 +78,7 @@ export default function PreflightOverlay({ overlay, card, theme, kit }) {
         <div ref={wrap} className="min-w-[280px] flex-1" style={{ maxWidth: 960 }}>
           {css ? <style>{css}</style> : null}
           <div aria-hidden="true" style={{ position: 'relative', width, height: size.height * k, overflow: 'visible' }}>
-            <div ref={page} style={{ position: 'absolute', left: 0, top: 0, width: size.width, height: size.height, transform: `scale(${k})`, transformOrigin: 'top left', background: bg, color: colours.ink, borderRadius: px(6), boxShadow: '0 10px 30px rgba(24,24,27,.10)' }}>
+            <div ref={page} style={{ position: 'absolute', left: 0, top: 0, width: size.width, height: size.height, transform: `scale(${k})`, transformOrigin: 'top left', background: bg, color: colours.ink, fontFamily: colours.body, borderRadius: px(6), boxShadow: '0 10px 30px rgba(24,24,27,.10)' }}>
               {clip ? (
                 <div data-pf-ghost={uid} style={{ position: 'absolute', inset: 0 }} data-testid="pitch-preflight-ghost">
                   <BlockGrid blocks={[target]} colours={colours} live size="print" aspect={aspect} testId="pitch-preflight-ghost-grid" />

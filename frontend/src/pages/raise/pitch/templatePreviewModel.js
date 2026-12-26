@@ -35,6 +35,7 @@
  */
 import { FRAME, SLIDE_SIZES, aspectOf, boxOf } from './gridModel';
 import { EXAMPLE_AS_OF, EXAMPLE_COMPANY, cardKeyOf, exampleFor } from './templateExamples';
+import { HEX, fontsHref, stack, themeFonts } from './deckFace.js';
 
 export const VIEWS = Object.freeze({ example: 'Example', blank: 'Blank structure' });
 /** Owner Q1, option A (D8770): the preview opens on the Example. */
@@ -74,37 +75,15 @@ export function tooSmall(width, aspect = '16:9') {
   return Number.isFinite(w) && w > 0 && effectiveHeading(w, aspect) < READABLE_PX;
 }
 
+export { fontsHref, themeFonts };
+
 // ── The template's face ────────────────────────────────────────────────────
 
-const HEX = /^#[0-9a-f]{6}$/i;
-const FAMILY = /^[A-Za-z0-9 ]{1,40}$/;
-const SERIF = new Set(['Lora', 'Fraunces', 'Newsreader', 'Playfair Display', 'Source Serif 4', 'Libre Caslon Text', 'Literata', 'Cormorant Garamond']);
-const MONO = new Set(['Roboto Mono', 'IBM Plex Mono', 'JetBrains Mono']);
-/** The store's own fallbacks (`templateLibrary.FALLBACK_FONTS`) when a theme names none. */
-const FALLBACKS = { display: 'Space Grotesk', body: 'Inter', mono: 'Roboto Mono' };
 /** Present's face (`PitchPresent.FACE_COLOURS`), for a card whose theme gives no colours. */
 const PLAIN = { ground: '#fbfaf7', ink: '#0f2a3d', accent: '#6d28d9', muted: '#64748b', hairline: '#e5e7eb' };
 const PLAIN_CHART = ['#1F4E79', '#B04A22', '#2F6B3E', '#6B3F8F', '#7A5C12', '#9B2C4A'];
 
-const family = (v) => (FAMILY.test(str(v)) ? str(v) : null);
 const colour = (v, fallback) => (HEX.test(str(v)) ? str(v) : fallback);
-const generic = (f) => (SERIF.has(f) ? 'serif' : MONO.has(f) ? 'monospace' : 'sans-serif');
-/** A CSS stack: the theme's face, then its fallback, then the generic family of the theme's face. */
-function stack(face, fallback) {
-  const list = [face, fallback].filter(Boolean);
-  const unique = [...new Set(list)];
-  return [...unique.map((f) => `"${f}"`), generic(face || fallback)].join(', ');
-}
-
-/** The faces a theme names: display, body and mono, each a known-safe family name or the fallback. */
-export function themeFonts(theme) {
-  const f = theme && typeof theme === 'object' && theme.fonts && typeof theme.fonts === 'object' ? theme.fonts : {};
-  const fb = theme?.fallback_fonts && typeof theme.fallback_fonts === 'object' ? theme.fallback_fonts : {};
-  const out = {};
-  for (const role of ['display', 'body', 'mono']) out[role] = { face: family(f[role]), fallback: family(fb[role]) || FALLBACKS[role] };
-  return out;
-}
-
 /**
  * The card's colours and faces from the store's theme (`templateLibrary.compose`'s
  * `colours`, `chart` and `fonts`). The object is `BlockView`'s `colours`
@@ -118,6 +97,7 @@ export function previewFace(theme) {
     bg: colour(c.ground, PLAIN.ground),
     ink: colour(c.ink, PLAIN.ink),
     accent: colour(c.accent, PLAIN.accent),
+    accent_ink: colour(c.accent_ink, '#ffffff'),
     muted: colour(c.muted, PLAIN.muted),
     hairline: colour(c.hairline, PLAIN.hairline),
     chart: chart.length ? chart : PLAIN_CHART,
@@ -128,19 +108,6 @@ export function previewFace(theme) {
     // D8770 part 3: the template's chrome travels with its face, so every preview card draws it.
     chrome: templateChrome(theme),
   };
-}
-
-/**
- * The Google Fonts stylesheet for the theme's faces (each under an open
- * licence, `templateLibrary.FONT_LICENCES`), or null when it names none.
- * Only plain family names pass `themeFonts`, so nothing else reaches the URL.
- */
-export function fontsHref(theme) {
-  const fonts = themeFonts(theme);
-  const names = [...new Set(['display', 'body', 'mono'].map((r) => fonts[r].face).filter(Boolean))];
-  if (!names.length) return null;
-  const q = names.map((n) => `family=${n.replace(/ /g, '+')}:wght@400;500;700`).join('&');
-  return `https://fonts.googleapis.com/css2?${q}&display=swap`;
 }
 
 /** "Lora · Inter · IBM Plex Mono", for the aside's "what the template sets". */

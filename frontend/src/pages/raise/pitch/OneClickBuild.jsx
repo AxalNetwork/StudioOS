@@ -15,6 +15,8 @@ import { cardTitles, narrativePrice, runReviewHref } from './buildRunModel';
 import { BlockGrid, gridBlocks } from './BlockGrid';
 import { ACCEPT_ALL, DISCARD, HOLD, NOT_ON } from './deckV2Model';
 import { THEME_LABELS, cardColours } from './editorModel';
+import { faceTheme } from './deckFace';
+import { useThemeFonts } from './useThemeFonts';
 import { placeImage } from './imageModel';
 import {
   DISCARD_SENTENCE, FAST_TITLE, KEEP_ONE, KEPT_LINE, NEW_PATH, NOT_ON_STUDIOOS, PRICE_RETRY, PROPOSAL_LINE, RELOAD_LATEST, STALE_GONE, TITLES_ONLY_LINE, aiTokens,
@@ -377,6 +379,7 @@ export function ProposalReview({ projectId, q = '', proposal: given, items = [],
   const pick = themePick(baseTheme, kit);
   const theme = picked ? { kind: picked, background: null } : pick?.theme || null;
   const colours = cardColours(theme, kit.data?.kit);
+  useThemeFonts(faceTheme(theme));
   const out = leftOut(cards, ticks, locked);
   const choices = themeChoices(kit, baseTheme);
   const willWrite = themeToWrite(theme, baseTheme) != null;
@@ -503,7 +506,7 @@ export function ProposalReview({ projectId, q = '', proposal: given, items = [],
           const blocks = gridBlocks(c.slide);
           return (
             <li key={c.index} className={`${CARD} flex flex-col gap-2 p-2.5 ${on ? '' : 'opacity-60'}`} data-testid={`pitch-review-card-${c.index}`}>
-              <div className="relative aspect-video overflow-hidden rounded-[6px] border border-axal-hairline dark:border-gray-700" style={{ background: colours.bg, color: colours.ink }} aria-hidden="true">
+              <div className="relative aspect-video overflow-hidden rounded-[6px] border border-axal-hairline dark:border-gray-700" style={{ background: colours.bg, color: colours.ink, fontFamily: colours.body }} aria-hidden="true">
                 {blocks.length ? <BlockGrid blocks={blocks} colours={colours} testId={`pitch-review-blocks-${c.index}`} /> : (
                   <span className="absolute inset-0 flex items-center justify-center p-3 text-center text-[13px] font-bold">{c.title}</span>
                 )}

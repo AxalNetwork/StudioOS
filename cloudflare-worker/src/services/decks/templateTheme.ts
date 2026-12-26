@@ -3,7 +3,7 @@
  *
  * The template's theme applies, but a part of the venture's brand kit that is locked (D1572) wins:
  *   - fonts locked   → the version's own font pair stays (the template's fonts are not applied);
- *   - palette locked → the version's theme kind and background stay (so the brand colours draw);
+ *   - palette locked → the version's theme kind, background and kept palette stay (so the brand colours draw);
  *   - logo locked    → the version's logo-corner setting stays.
  * Each part kept is returned with its line, so the page can list them. A proposal with no template
  * theme (every other fill) keeps the version's theme, as D898 does. Pure: no database, no I/O.
@@ -25,9 +25,12 @@ export function themeForKeep(template: Theme, base: Theme, locks: BrandLocks): {
     if (base?.fonts) out.fonts = base.fonts; else delete out.fonts;
     keep('fonts');
   }
-  if (locks.palette && !(same(template.kind, base?.kind ?? 'brand') && same(template.background, base?.background ?? null))) {
+  if (locks.palette && !(same(template.kind, base?.kind ?? 'brand') && same(template.background, base?.background ?? null)
+    && same(template.colours, base?.colours) && same(template.chart, base?.chart))) {
     out.kind = base?.kind ?? 'brand';
     out.background = base?.background ?? null;
+    // D8770-p6: the kept palette goes with them.
+    for (const k of ['colours', 'chart']) { if (base?.[k]) out[k] = base[k]; else delete out[k]; }
     keep('palette');
   }
   const corner = (t: Theme) => t?.chrome?.logo_corner === true;

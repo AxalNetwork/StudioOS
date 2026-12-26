@@ -67,7 +67,7 @@ async function deckFor(c: any, user: User): Promise<Deck | Response> {
   const theme = themeOfRow(row);
   let contrastAa: boolean | null = null;
   try {
-    const colours = theme?.tokens?.colours ?? themeTokens(theme?.kind ?? 'brand').tokens.colours;
+    const colours = theme?.colours ?? theme?.tokens?.colours ?? themeTokens(theme?.kind ?? 'brand').tokens.colours;
     contrastAa = contrast(String(colours.ink), String(colours.ground)) >= BODY_CONTRAST;
   } catch { contrastAa = null; }
   return {

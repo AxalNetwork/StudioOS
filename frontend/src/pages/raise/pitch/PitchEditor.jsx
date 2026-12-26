@@ -1,6 +1,8 @@
 import React, { createContext, useContext, useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { ArrowDown, ArrowUp, RefreshCw } from 'lucide-react';
+import { faceTheme } from './deckFace';
+import { useThemeFonts } from './useThemeFonts';
 import { api } from '../../../lib/api';
 import { deckEditorApi } from '../../../lib/api/deckEditor';
 import { deckSourcesApi } from '../../../lib/api/deckSources';
@@ -475,6 +477,7 @@ function Editor({ project, deck, model, kit, refresh, sources, charts, versions,
   // D8772 (PTF04): the finding the founder left the check from, and the order it was listed in, so Back focuses it (or the next).
   const [returnTo, setReturnTo] = useState(null);
   const colours = cardColours(theme, kitData);
+  useThemeFonts(faceTheme(theme));
   // D903: a background's overlay is in the brand ink, never the dark theme's light text colour.
   const ink = isDarkTheme(theme?.kind) ? undefined : colours.ink;
   const items = sources.data?.items || [];

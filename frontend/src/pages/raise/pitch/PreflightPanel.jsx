@@ -3,6 +3,8 @@ import { ChevronLeft, ChevronRight } from 'lucide-react';
 import Sheet from '../../../ui/Sheet.jsx';
 import { BlockGrid } from './BlockGrid';
 import { cardColours } from './editorModel';
+import { faceTheme } from './deckFace';
+import { useThemeFonts } from './useThemeFonts';
 import { SLIDE_SIZES, aspectOf } from './gridModel';
 import { measureBlocks } from './preflightMeasure';
 import { deckAssistApi } from '../../../lib/api/deckAssist';
@@ -459,6 +461,7 @@ export function PreflightMeasure({ card, index, theme, kit, onMeasured }) {
   const aspect = aspectOf(theme?.aspect);
   const size = SLIDE_SIZES[aspect] || { width: 1920, height: 1080 };
   const colours = cardColours(theme, kit);
+  useThemeFonts(faceTheme(theme));
   const blocks = Array.isArray(card?.blocks) ? card.blocks : [];
   useEffect(() => {
     let live = true;
@@ -480,7 +483,7 @@ export function PreflightMeasure({ card, index, theme, kit, onMeasured }) {
   }, [index]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <div aria-hidden="true" inert style={{ position: 'fixed', left: -40000, top: 0, width: size.width, height: size.height, visibility: 'hidden', pointerEvents: 'none', overflow: 'hidden' }} data-testid="pitch-preflight-measure">
-      <div ref={box} style={{ position: 'relative', width: '100%', height: '100%', background: card?.background?.color || colours.bg, color: colours.ink }}>
+      <div ref={box} style={{ position: 'relative', width: '100%', height: '100%', background: card?.background?.color || colours.bg, color: colours.ink, fontFamily: colours.body }}>
         <BlockGrid blocks={blocks} colours={colours} live size="print" aspect={aspect} testId="pitch-preflight-measure-grid" />
       </div>
     </div>

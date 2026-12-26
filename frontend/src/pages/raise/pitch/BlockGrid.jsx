@@ -184,8 +184,8 @@ export function BlockView({ block: b, colours, live = false, sources = false, si
   if (b.kind === 'button') {
     // D1545: a call to action. On a share link, a press is counted (`onButton`); the link opens either way.
     const face = (
-      <span className={`inline-flex items-center justify-center rounded-[8px] px-3 py-1 ${para} font-bold ${b.style === 'secondary' ? '' : 'text-white'}`}
-        style={b.style === 'secondary' ? { border: `2px solid ${colours.accent}`, color: colours.accent } : { background: colours.accent }} data-testid="deck-block-button">{b.label || 'Open'}</span>
+      <span className={`inline-flex items-center justify-center rounded-[8px] px-3 py-1 ${para} font-bold`}
+        style={b.style === 'secondary' ? { border: `2px solid ${colours.accent}`, color: colours.accent } : { background: colours.accent, color: colours.accent_ink || '#ffffff' }} data-testid="deck-block-button">{b.label || 'Open'}</span>
     );
     return live && b.url ? <a href={b.url} target="_blank" rel="noopener noreferrer" className="no-underline" style={{ color: 'inherit' }} onClick={() => { if (onButton) onButton(b); }}>{face}</a> : face;
   }
@@ -193,7 +193,7 @@ export function BlockView({ block: b, colours, live = false, sources = false, si
     const label = b.label || (b.kind === 'audio' ? 'Audio clip' : 'Open');
     const face = b.kind === 'audio'
       ? <span className={`flex items-center gap-1 ${para}`}><span aria-hidden="true">▶</span>{label}</span>
-      : <span className={`inline-flex rounded-[8px] px-2 py-1 ${para} font-bold text-white`} style={{ background: colours.accent }}>{label}</span>;
+      : <span className={`inline-flex rounded-[8px] px-2 py-1 ${para} font-bold`} style={{ background: colours.accent, color: colours.accent_ink || '#ffffff' }}>{label}</span>;
     return live && b.url ? <a href={b.url} target="_blank" rel="noopener noreferrer" className="no-underline" style={{ color: 'inherit' }}>{face}</a> : face;
   }
   // D903 §11 (#3660): a typed diagram draws itself, in every format the print page feeds; any other graphic is its name.

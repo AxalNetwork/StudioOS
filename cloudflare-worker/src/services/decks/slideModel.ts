@@ -54,7 +54,7 @@
  */
 import { sanitizeBinding } from './binding';
 import { sanitizeArtDirection } from './artDirection';
-import { fontPairOf } from './brandFonts';
+import { themeFontsOf } from './brandFonts';
 import { cellText, tableLines } from './tableCells';
 
 export { cellText, tableLines };
@@ -543,6 +543,25 @@ export function chromeOf(v: any): { page_number: boolean; footer_text: string | 
   return out.page_number || out.footer_text || out.logo_corner || out.confidential ? out : null;
 }
 
+/**
+ * D8770-p6 (#8770): the palette a template gave the theme, under the library's own names. The six colours a card is drawn
+ * in are kept together or not at all; `accent_ink` (words on the accent) and the chart colours only when each is a hex.
+ */
+const PALETTE_KEYS = ['ground', 'surface', 'ink', 'muted', 'hairline', 'accent'] as const;
+export type ThemeColours = Record<typeof PALETTE_KEYS[number], string> & { accent_ink?: string };
+const CHART_MAX = 12;
+const hex6 = (v: unknown): string | null => (typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v) ? v.toLowerCase() : null);
+export function themeColoursOf(v: any): { colours: ThemeColours; chart?: string[] } | null {
+  const c = v?.colours;
+  if (!c || typeof c !== 'object') return null;
+  const kept = PALETTE_KEYS.map((k) => [k, hex6(c[k])] as const);
+  if (kept.some(([, x]) => !x)) return null;
+  const accentInk = hex6(c.accent_ink);
+  const colours = { ...Object.fromEntries(kept), ...(accentInk ? { accent_ink: accentInk } : {}) } as ThemeColours;
+  const chart = Array.isArray(v.chart) && v.chart.length && v.chart.length <= CHART_MAX ? v.chart.map(hex6) : [];
+  return { colours, ...(chart.length && chart.every(Boolean) ? { chart: chart as string[] } : {}) };
+}
+
 /** D8770-p5 (#8770): the template a kept theme came from. Said in the editor's Theme sheet; never drawn on a card. */
 export type ThemeOrigin = { template_uid: string; name: string; kept_at: string };
 const TEMPLATE_UID = /^tpl_[A-Za-z0-9_-]{1,80}$/;
@@ -581,8 +600,11 @@ export function sanitizeTheme(v: any, url: UrlGuard): Record<string, unknown> & 
   const art = sanitizeArtDirection(v.art_direction);
   if (art) out.art_direction = art;
   // D1562 (#3809): the brand kit's font pair, two Google Fonts under the OFL; kept only when set.
-  const fonts = fontPairOf(v.fonts);
+  // D8770-p6: a template's own faces are kept too.
+  const fonts = themeFontsOf(v.fonts);
   if (fonts) out.fonts = fonts;
+  // D8770-p6 (#8770): the template's palette, kept only when whole, so a theme without one hashes and reads as it did.
+  Object.assign(out, themeColoursOf(v) ?? {});
   if (typeof v.lang === 'string' && LANG.test(v.lang)) out.lang = v.lang;
   const dir = oneOf(v.dir, DIRS);
   if (dir) out.dir = dir;
