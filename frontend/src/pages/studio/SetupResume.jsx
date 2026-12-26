@@ -3,12 +3,14 @@
  *
  * `SetupResume` is the Studio card: the first thing they can do now, every outstanding check with its own state, and
  * whether a reviewer has looked at their work. It is drawn only while setup is open or could not be read. `SetupAside`
- * is the short list beside the onboarding form of what is not part of it. Both read the one Worker checklist.
+ * is the short list beside the onboarding form of what is not part of it. Part 6: `SetupNote` is what Eadwyn says about
+ * it, above the thread. All read the one Worker checklist.
  */
 import React, { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { onboardingSetupApi } from '../../lib/api/onboardingSetup';
 import { savedAtWords } from '../../lib/onboarding';
+import { setupNote } from '../../../../cloudflare-worker/src/services/advisor/setupNote.ts';
 import { chipOf, draftLine, outcomeText, outcomeTitle, setupOpen, setupRows, setupTitle } from './setupModel';
 
 const TONE = {
@@ -86,6 +88,19 @@ export default function SetupResume({ read, phone = false }) {
         <div className="min-w-0 flex-1 basis-60"><b className="text-[13.5px]">{outcomeTitle(setup.context)}</b><p className={MUTED}>{outcomeText(setup.first_outcome, setup.context)}</p></div>
         <Chip state={setup.first_outcome.state} />
       </div>
+    </section>
+  );
+}
+
+/** ROS-01's Eadwyn panel: the same words his `readSetup` tool answers with, over the read the page already made. */
+export function SetupNote({ read }) {
+  if (read.status !== 'unreadable' && !setupOpen(read.setup)) return null;
+  const { lines, next } = read.status === 'unreadable' ? { lines: ['I couldn’t read your setup, so I can’t say what comes next.'], next: null } : setupNote(read.setup);
+  return (
+    <section aria-labelledby="setup-note" data-testid="setup-note" className={`mb-3 rounded-xl border px-4 py-3 text-[13px] leading-relaxed ${TONE.info}`}>
+      <h3 id="setup-note" className="text-[11.5px] font-extrabold">Eadwyn · same checklist as the page</h3>
+      {lines.map((line) => <p key={line} className="mt-1">{line}</p>)}
+      {next && <Link to={next.route} className={`${QUIET} mt-2`} data-testid="setup-note-task">{next.label}</Link>}
     </section>
   );
 }

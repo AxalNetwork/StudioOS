@@ -105,6 +105,7 @@ export function toolPreviewModel(view) {
         })),
       };
     }
+    if (Array.isArray(r.lines)) return { kind: 'lines', lines: r.lines.map(String) };
     if (r.page) return { kind: 'page', page: r.page };
     if (r.gated) return { kind: 'gated', feature: r.feature, tier: r.required_tier };
   }
@@ -123,6 +124,7 @@ export function toolReceiptText(view) {
     const more = p.total - names.length;
     return `Found ${p.total}: ${names.join(', ')}${more > 0 ? ` and ${more} more` : ''}.`;
   }
+  if (p?.kind === 'lines') return p.lines.join(' ');
   if (p?.kind === 'page') return `Opening ${p.page}.`;
   if (p?.kind === 'gated') return `${p.feature} requires the ${p.tier} tier.`;
   return view?.cta?.primary?.label || null;
