@@ -75,11 +75,11 @@ test('words: D7831 records the three scope wordings and both file names', () => 
   assert.ok(decision.includes('companies-selection-<n>-companies-<day>.csv') && decision.includes('companies-filtered-<n>-rows-<day>.csv'));
 });
 
-test('columns: fourteen headings, one per field; four are not on list rows', () => {
+test('columns: fourteen headings, one per field; three are not on list rows', () => {
   assert.equal(EXPORT_COLUMNS.length, 14);
   assert.equal(new Set(HEAD).size, 14);
   assert.equal(HEAD[0], 'Record uid', 'the uid stays first so rows can be matched');
   const fields = EXPORT_COLUMNS.map((c) => c.field);
   assert.equal(new Set(fields).size, fields.length, 'no field twice');
-  assert.deepEqual(EXPORT_COLUMNS.filter((c) => c.served !== 'list').map((c) => c.heading), ['Legal name', 'Website state', 'Tracked market', 'Review status']);
+  assert.deepEqual(EXPORT_COLUMNS.filter((c) => c.served !== 'list').map((c) => c.heading), ['Legal name', 'Website state', 'Tracked market']);
 });
