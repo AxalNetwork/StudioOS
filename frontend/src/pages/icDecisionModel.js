@@ -111,6 +111,7 @@ export const AMEND_REFUSALS = {
   amendment_decision_invalid: 'An amendment names the new decision: invest, pass or defer. Nothing was changed.',
   amendment_needed: 'This decision has been recorded. It goes back to voting only when it is amended. Nothing was changed.',
   amendment_conflict: 'This decision changed while you were amending it. Read it again: nothing was changed.',
+  decision_changed: 'This decision was recorded or amended while you were saving. Read it again: nothing was changed.',
   meeting_link_needs_decision: 'A meeting is stored with a decision when it is recorded. Record the decision first.',
   meeting_not_for_deal: 'Pick a meeting of this decision’s deal that was not cancelled.',
   meeting_already_linked: 'This decision already has the meeting it was taken in. A stored meeting is not replaced.',

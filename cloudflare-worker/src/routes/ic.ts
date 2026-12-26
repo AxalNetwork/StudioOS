@@ -1221,9 +1221,14 @@ r.put('/:uid', async (c) => {
         if (cs) ddCaseId = Number(cs.id);
       }
     }
-    await c.env.DB.prepare(
-      `UPDATE ic_decisions SET title=?, memo=?, terms_json=?, status=?, decision=?, outcome=?, decided_at=?, dd_case_id=?, updated_at=? WHERE id=?`
-    ).bind(title, memo, termsJson, status, decision, outcome, decidedAt, ddCaseId, nowIso(), d.id).run();
+    // The record was read at the top. If it has been recorded or amended since, this save would put the earlier status
+    // and decision back, so it writes nothing instead. A vote may move a draft to voting meanwhile; that is kept.
+    const written = await c.env.DB.prepare(
+      `UPDATE ic_decisions SET title=?, memo=?, terms_json=?, status=COALESCE(?, status), decision=?, outcome=?, decided_at=?, dd_case_id=?, updated_at=?
+        WHERE id=? AND (status = 'decided') = ? AND decision IS ?`
+    ).bind(title, memo, termsJson, status === d.status ? null : status, decision, outcome, decidedAt, ddCaseId, nowIso(),
+      d.id, d.status === 'decided' ? 1 : 0, d.decision).run();
+    if (!written.meta?.changes) return refuse(c, 409, { code: 'decision_changed', message: IC_REFUSALS.decision_changed });
     // The meeting is stored once and never replaced: a later meeting for the
     // deal, or a second link, leaves it as it was.
     const meetingToStore = named ?? (recording && d.deal_id != null ? await dealMeetingNow(c.env, Number(d.deal_id)) : null);
@@ -1247,6 +1252,7 @@ export const IC_REFUSALS = {
   amendment_decision_invalid: 'An amendment names the new decision: invest, pass or defer. Nothing was changed.',
   amendment_needed: 'This decision has been recorded. It goes back to voting only when it is amended. Nothing was changed.',
   amendment_conflict: 'This decision changed while you were amending it. Read it again: nothing was changed.',
+  decision_changed: 'This decision was recorded or amended while you were saving. Read it again: nothing was changed.',
   meeting_link_needs_decision: 'A meeting is stored with a decision when it is recorded. Record the decision first.',
   meeting_not_for_deal: 'Name a meeting of this decision’s deal that was not cancelled.',
   meeting_already_linked: 'This decision already has the meeting it was taken in. A stored meeting is not replaced.',

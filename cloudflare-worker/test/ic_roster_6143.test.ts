@@ -509,3 +509,44 @@ test('a recorded decision goes back to voting only by an amendment, not by a sta
   assert.deepEqual(statusOf(db), before);
   assert.equal((await call(db, author, `/${DEC}`, { method: 'PUT', body: { status: 'decided', outcome: 'open', title: 'Renamed' } })).status, 200, 'its other fields still save');
 });
+/** Sends `body` as the author, and runs `during` on the store just before the record's own write. */
+async function saveWhile(db: any, body: any, during: () => void) {
+  const e = env(db), prepare = e.DB.prepare;
+  let ran = false;
+  e.DB.prepare = (sql: string) => {
+    if (!ran && /^UPDATE ic_decisions SET title=/.test(sql.trim())) { ran = true; during(); }
+    return prepare.call(e.DB, sql);
+  };
+  const res = await ic.request(`/${DEC}`, { method: 'PUT', headers: { Authorization: `Bearer ${await token(AUTHOR, 'investor')}`, 'Content-Type': 'application/json' }, body: JSON.stringify(body) }, e);
+  assert.ok(ran, 'the save never reached its write');
+  return { status: res.status, body: (await res.json()) as any };
+}
+const recordIt = (db: any, decision: string) => () => db.prepare("UPDATE ic_decisions SET status = 'decided', decision = ?, decided_at = '2026-12-26T10:00:00Z' WHERE uid = ?").run(decision, DEC);
+test('a save that overlaps the recording does not take the decision back or replace it (D10798)', async () => {
+  for (const body of [{ memo: 'Later note' }, { status: 'voting' }, { status: 'draft' }, { decision: 'pass' }]) {
+    const db = freshDb(); await setRoster(db, author, [COLLEAGUE, MEMBER_C]);
+    const res = await saveWhile(db, body, recordIt(db, 'invest'));
+    assert.deepEqual([res.status, res.body.error], [409, 'decision_changed'], JSON.stringify(body));
+    assert.deepEqual({ ...statusOf(db) }, { status: 'decided', decision: 'invest', decided_at: '2026-12-26T10:00:00Z' }, JSON.stringify(body));
+    assert.equal((await setRoster(db, author, [COLLEAGUE])).body.error, 'roster_closed');
+  }
+});
+test('a save that overlaps an amendment does not record the old decision again (D10798)', async () => {
+  for (const next of ['pass', 'invest']) {
+    const db = freshDb(); recordIt(db, 'invest')();
+    const res = await saveWhile(db, { memo: 'Later note' }, () => db.prepare("UPDATE ic_decisions SET status = 'voting', decision = ?, decided_at = NULL WHERE uid = ?").run(next, DEC));
+    assert.deepEqual([res.status, res.body.error], [409, 'decision_changed'], next);
+    assert.deepEqual({ ...statusOf(db) }, { status: 'voting', decision: next, decided_at: null });
+  }
+});
+test('a save that overlaps an amendment and its recording keeps the new decision (D10798)', async () => {
+  const db = freshDb(); recordIt(db, 'invest')();
+  const res = await saveWhile(db, { memo: 'Later note' }, recordIt(db, 'pass'));
+  assert.deepEqual([res.status, res.body.error, statusOf(db).decision], [409, 'decision_changed', 'pass']);
+});
+test('a memo saved while the first vote opens voting is kept, and voting stays open (D10798)', async () => {
+  const db = freshDb(); db.prepare("UPDATE ic_decisions SET status = 'draft' WHERE uid = ?").run(DEC);
+  const res = await saveWhile(db, { memo: 'Later note' }, () => db.prepare("UPDATE ic_decisions SET status = 'voting' WHERE uid = ?").run(DEC));
+  assert.equal(res.status, 200);
+  assert.deepEqual({ ...(db.prepare('SELECT status, memo FROM ic_decisions WHERE uid = ?').get(DEC) as any) }, { status: 'voting', memo: 'Later note' });
+});
