@@ -50,6 +50,7 @@ import {
   PublishRefusal, canPublish, checkSend, confirmSend, markNotSent, markRemoved, previewFor, refused, releaseStrandedSends,
   retractSend, retrySend, sendView, type DestinationRow, type DraftRow, type SendRow,
 } from '../services/publishCore';
+import { ProviderPausedError } from '../services/providerPause';
 
 const publish = new Hono<{ Bindings: Env }>();
 
@@ -60,7 +61,9 @@ const handle = (fn: (c: any, ctx: Ctx) => Promise<Response>) => async (c: any) =
   try {
     return await fn(c, { user, support: await isSupportSession(c) });
   } catch (e) {
-    if (e instanceof PublishRefusal) return refuse(c, e.status, { code: e.code, message: e.sentence, audience: 'member' });
+    // D11104: reading a paused service's places is refused as paused, not as a failure.
+    const said = e instanceof ProviderPausedError ? refused('provider_paused') : e;
+    if (said instanceof PublishRefusal) return refuse(c, said.status, { code: said.code, message: said.sentence, audience: 'member' });
     console.error('[publish] request failed', (e as Error)?.name);
     return refuse(c, 500, { code: 'publish_failed', message: 'Publishing could not finish that request. Nothing was sent.', raw: e, audience: 'member' });
   }

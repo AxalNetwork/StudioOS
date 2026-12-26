@@ -77,6 +77,7 @@ import {
   decryptCredentials,
   type CredentialBlob,
 } from '../secrets';
+import { ProviderPausedError } from '../../services/providerPause';
 
 const PROVIDER_KEY = 'stripe';
 const STRIPE_API = 'https://api.stripe.com';
@@ -737,6 +738,7 @@ export async function listLedgerChargesForUser(env: Env, userId: number): Promis
     if (!creds?.access_token) return { ok: false, reason: 'not_connected', detail: 'credentials_missing' };
     token = String(creds.access_token);
   } catch (e) {
+    if (e instanceof ProviderPausedError) throw e; // D11104
     return { ok: false, reason: 'read_failed', detail: (e as Error).message?.slice(0, 300) || 'credentials unreadable' };
   }
   try {
