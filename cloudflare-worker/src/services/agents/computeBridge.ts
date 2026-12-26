@@ -7,7 +7,7 @@ import { createJob, artifactPrefix, computeEnabled, inputsRefusal, LIMITS, recor
 import { COMPUTE_INPUT_CAP, computeBody, computeOperations, computeTarget, computeUid, decodeComputeBase64, hostResult, type HostAdmission, type HostManifest } from './computeHost';
 import { executorEligibility, trustedWorkspaceSpec, type WorkspaceSpec } from './workspaceSpec';
 import type { GrantTarget, WorkspaceImageEvidence, WorkspaceObject, WorkspacePermit, WorkspaceProviderEvidence } from './workspaceSecurity';
-import { canManage, canRead, effectiveBook, scopeOfAgent, type AgentRow } from './teams';
+import { canManage, canRead, effectiveBook, maySponsor, scopeOfAgent, type AgentRow } from './teams';
 import { optionRowIn } from './agentRun';
 import { moduleOf } from './catalogue';
 import type { TaskRow } from './tasks';
@@ -212,7 +212,7 @@ export async function authorizeCompute(env: ComputeEnv, jobUid: string, raw: unk
       && scope.kind === job.scope_kind && scope.id === Number(job.scope_id)
       && (scope.kind !== 'project' || run.admitted_company_id === admission.spec.company_id)
       && (scope.kind === 'company' ? scope.id : scope.company_id) === admission.spec.company_id
-      && await canRead(env, scope, user) && !await haltedAll(env) && !['off', 'paused'].includes(await engineMode(env))
+      && await maySponsor(env, scope, user) && !await haltedAll(env) && !['off', 'paused'].includes(await engineMode(env))
       // D9597: and the agent still holds the capability the job was dispatched under. Unreadable policy: refused.
       && (await requireCapability(env, agent, 'cloud.read')).ok;
   }

@@ -259,9 +259,9 @@ test('the calls go to the Worker’s mounted routes; both modules mount the part
   for (const route of ["r.post('/x/sync'", "r.delete('/x/facts/:id'"]) assert.ok(worker.includes(route), route);
   const route = cycleRouteText();
   assert.match(route, /<GrowFromX slug=\{slug\} part=\{data\?\.parts\?\.from_x\}/);
-  for (const [slug] of SLUGS) {
-    const f = route.indexOf(`fromFacebook('${slug}', data, ctx)`);
-    assert.ok(f >= 0 && route.indexOf(`fromX('${slug}', data, ctx)`) > f, `${slug}: From X after From Facebook`);
-  }
-  assert.equal(route.match(/fromX\('/g).length, 2);
+  const f = route.indexOf("fromFacebook('revenue-and-traction', data, ctx)");
+  assert.ok(f >= 0 && route.indexOf("fromX('revenue-and-traction', data, ctx)") > f, 'Revenue and traction: From X after From Facebook');
+  assert.equal(route.match(/fromX\('/g).length, 1);
+  // D6106 (#6106): Distribution's is on the Channels tab, after From Facebook there too.
+  assert.match(readFileSync(new URL('../src/pages/cycles/distribution/ChannelSources.jsx', import.meta.url), 'utf8'), /'from_facebook', GrowFromFacebook\],\s*\['from-x', 'From X', 'from_x', GrowFromX\]/);
 });

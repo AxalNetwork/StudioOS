@@ -1,5 +1,5 @@
 import ResponsiveRecords, { RecordLabel } from './ResponsiveRecords.jsx';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { capitalRelationshipsApi } from '../../../lib/api/capitalRelationships';
 import { Unreadable } from '../../../ui';
@@ -8,9 +8,12 @@ import { applyRank } from '../../../lib/rankByFit';
 import { AddDialog } from './CapRelPipeline';
 import { DraftDialog } from './CapRelOutreach';
 import { tabHref, TABS } from './capRelModel';
-import { FIT_FILTERS, FIT_WORDS, MATCH_PAGE, MATCH_SORTS, chequeApart, fundSize, mandateLines, matchQuery, pageLine, verifiedLine } from './capRelTabsModel';
+import { FIT_FILTERS, MATCH_PAGE, MATCH_SORTS, chequeApart, fundSize, mandateLines, matchQuery, pageLine, verifiedLine } from './capRelTabsModel';
 import { userFacingRaiseError } from '../../../lib/raiseErrors.js';
 import { MATCH_FILTERS, useTabFilters } from './capRelUrlFilters';
+import { usePhoneWidth } from '../../../ui/phone/usePhoneWidth.js';
+import { FitMark, RankedBanner, RankedShortlist, ShortlistSheet } from './CapRelShortlist.jsx';
+import { FULL_LINE, barLine, countFailure, funds, listKey, pageOf, placesLine, rankedScopeLine, ranksLine, scopeOf, toggle } from './capRelShortlist.js';
 
 /**
  * D1193 (#3127, CRL7) — Match: the fund directory against this venture
@@ -30,6 +33,11 @@ import { MATCH_FILTERS, useTabFilters } from './capRelUrlFilters';
  * invests. Funds whose cheque cannot be compared are counted apart. When the
  * statements cannot be read those three filters are unavailable (503
  * `mandate_unavailable`) and the list is offered without them.
+ *
+ * D10481 part 2 (#10481, RKS-01 to RKS-15): funds are ticked on any page into a
+ * shortlist of up to 25, and Rank by fit says which funds and how many a press
+ * would rank before it is made: a free count the Worker reads (`dry_run`), and
+ * the press waits for it.
  */
 
 const CARD = 'rounded-xl border border-axal-hairline bg-white dark:border-gray-800 dark:bg-gray-900';
@@ -39,11 +47,6 @@ const FIELD = 'w-full rounded-lg border border-axal-hairline bg-white px-3 py-2 
 const LABEL = 'flex flex-col gap-1 text-[11px] font-bold uppercase tracking-wide text-axal-muted dark:text-gray-400';
 const BTN_S = 'inline-flex min-h-11 items-center focus-visible:outline-2 focus-visible:outline-violet-600 lg:min-h-[32px] justify-center rounded-lg border border-axal-hairline bg-white px-2.5 text-[12px] font-semibold text-axal-ink hover:bg-gray-50 disabled:opacity-50 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-100 dark:hover:bg-gray-800';
 const NO_MANDATE = { stage: '', invests_in: '', cheque: '', cheque_currency: '' };
-const FIT_TONE = {
-  fits: 'border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-900 dark:bg-emerald-950/40 dark:text-emerald-300',
-  outside: 'border-gray-200 bg-gray-50 text-gray-700 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-300',
-  unclear: 'border-amber-200 bg-amber-50 text-amber-800 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-300',
-};
 
 function Facet({ label, name, value, options = [], onChange, none = 'Any' }) {
   return (
@@ -108,7 +111,19 @@ export default function CapRelMatch({ projectId, search = '' }) {
   const [read, setRead] = useState({ status: 'loading', data: null, error: '' });
   const [adding, setAdding] = useState(null);
   const [asking, setAsking] = useState(null);
-  const [rank, setRank] = useState(null);
+  // D10481: the last press's answer with what it ranked; the ticks; the scope the member picked (null follows the ticks).
+  const [ranked, setRanked] = useState(null);
+  const [ticks, setTicks] = useState([]);
+  const [picked, setPicked] = useState(null);
+  const [full, setFull] = useState(false);
+  const [words, setWords] = useState('');
+  const [reviewing, setReviewing] = useState(false);
+  const [count, setCount] = useState(null);
+  const [recount, setRecount] = useState(0);
+  const [added, setAdded] = useState(() => new Set());
+  const [said, setSaid] = useState('');
+  const opener = useRef(null);
+  const phone = usePhoneWidth();
   useEffect(() => {
     let alive = true;
     setRead((r) => ({ status: 'loading', data: r.data, error: '' }));
@@ -122,10 +137,13 @@ export default function CapRelMatch({ projectId, search = '' }) {
       });
     return () => { alive = false; };
   }, [projectId, f, n]);
-  // A new read (filters, page, retry) is a new list: its order is the read's again.
-  useEffect(() => { setRank(null); }, [projectId, f, n]);
+  // Another page or filter set is another list: its order is the read's again. A re-read of the same list keeps a ranking the member paid for.
+  useEffect(() => { setRanked(null); }, [projectId, f]);
+  // A shortlist belongs to its venture.
+  useEffect(() => { setTicks([]); setPicked(null); setFull(false); setReviewing(false); setCount(null); setAdded(new Set()); setSaid(''); }, [projectId]);
   const set = (k, v, opts) => setF({ [k]: v }, opts);
   const d = read.data;
+  const rank = ranked?.scope === 'page' ? ranked.answer : null;
   const shown = applyRank(d?.items || [], (fund) => fund.uid, rank);
   const items = shown.list;
   const network = items.flatMap((fund) => (fund.warm_paths || []).map((w) => ({ ...w, fund: fund.name, fundRow: fund, prospectId: fund.in_pipeline?.prospect_id ?? null, key: `${fund.uid}:${w.name}` })));
@@ -133,8 +151,81 @@ export default function CapRelMatch({ projectId, search = '' }) {
   const mandateOff = d?.mandate_status === 'unavailable';
   const apart = chequeApart(d, f);
   const chequeFieldError = read.status === 'refused' && (read.field === 'cheque' || read.field === 'cheque_currency') ? read.error : '';
+
+  /* D10481: the scope, its free count, and the press ------------------------ */
+  const listAt = useMemo(() => listKey(matchQuery(f)), [f]);
+  const page = pageOf(f.offset);
+  const scope = scopeOf(picked, ticks);
+  const uids = useMemo(() => ticks.map((t) => t.uid), [ticks]);
+  const onPage = (d?.items || []).length;
+  const pageReady = read.status === 'ready' && onPage > 0;
+  const wanted = JSON.stringify([projectId, scope, scope === 'shortlist' ? uids : matchQuery(f), recount]);
+  const counts = scope === 'shortlist' ? uids.length > 0 : pageReady;
+  useEffect(() => {
+    // A re-read of the same page (a fund added to the pipeline) is the same scope: its count stands.
+    if (!counts || count?.key === wanted) return undefined;
+    let alive = true;
+    const settle = (r) => { if (alive) setCount((c) => ({ ...r, key: wanted, scope, was: r.status === 'counted' ? r.n : c?.was ?? null })); };
+    Promise.resolve().then(() => capitalRelationshipsApi.matchRankCount(projectId, scope === 'shortlist' ? {} : matchQuery(f), scope === 'shortlist' ? uids : null))
+      .then((a) => {
+        settle({ status: 'counted', n: a.candidates, top: a.top });
+        if (alive) setSaid(`${ranksLine(a.candidates, scope)}. Shows the top ${a.top}.`);
+      }).catch((e) => settle(countFailure(e)));
+    return () => { alive = false; };
+    // `wanted` is the scope, the ticks or the filters, and a retry.
+  }, [wanted, counts]);
+  const now = count?.key === wanted ? count : null;
+  const missing = now?.status === 'refused' ? now.missing : [];
+  const missingNames = ticks.filter((t) => missing.includes(t.uid)).map((t) => t.fund.name).join(', ');
+  const countView = (() => {
+    if (scope === 'shortlist' && !uids.length) return { status: 'empty', line: ranksLine(0, scope), detail: 'Tick funds on any page, or choose This page. A run with nothing to rank is never started or charged.' };
+    if (!now) {
+      return count?.scope === scope && count.was != null && scope === 'shortlist' && count.was !== uids.length
+        ? { status: 'changed', was: count.was, line: ranksLine(uids.length, scope), detail: 'While the new count is read the press waits, so it never charges for a count you have not seen.' }
+        : { status: 'counting', detail: 'Reading the count from the fund directory. Rank by fit waits for it. Nothing is charged.' };
+    }
+    if (now.status === 'counted') return { status: 'counted', line: ranksLine(now.n, scope), detail: `Shows the top ${now.top} · free count` };
+    if (now.status === 'refused') return { status: 'refused', line: `No count yet: remove ${missingNames} first`, detail: 'Rank by fit waits for a count it can show you.' };
+    if (now.status === 'denied') return { status: 'denied', line: now.message, detail: 'No count is read and no run can start. The funds and your ticks stay as they were.' };
+    return { status: 'unavailable', line: 'The count could not be read. Nothing was charged.', detail: 'Rank by fit waits for a count you can see. This is not a claim that no fund fits.' };
+  })();
+  const tick = (fund) => {
+    const next = toggle(ticks, fund, { page, key: listAt });
+    setFull(next.full);
+    if (next.full) { setSaid(FULL_LINE); return; }
+    setTicks(next.ticks);
+    const pages = new Set(next.ticks.map((t) => `${t.key}:${t.page}`)).size;
+    setSaid(`${fund.name} ${next.ticks.length > ticks.length ? 'ticked' : 'unticked'}. ${next.ticks.length} in your shortlist across ${pages} ${pages === 1 ? 'page' : 'pages'}.`);
+  };
+  const remove = (gone) => { setTicks((t) => t.filter((x) => !gone.includes(x.uid))); setFull(false); };
+  const clearTicks = () => { setTicks([]); setPicked(null); setFull(false); setSaid('Your shortlist is empty.'); };
+  const review = (e) => { opener.current = e?.currentTarget || null; setReviewing(true); };
+  const goPage = (offset) => {
+    setF({ offset });
+    if (ticks.length) setSaid(`Page ${pageOf(offset)}. The ${funds(ticks.length)} you ticked ${ticks.length === 1 ? 'is' : 'are'} kept.`);
+  };
+  const onRanked = (answer) => {
+    setRanked({ answer, scope, ticks, words: words.trim(), counted: now?.n });
+    setReviewing(false);
+    setSaid(`${rankedScopeLine(answer.candidates, scope)}. Ranked by fit: ${(answer.rows || []).length} of ${answer.candidates} first.`);
+  };
+  const places = placesLine(ticks, listAt);
+  const rankProps = {
+    onRanked, label: 'What kind of investor? (optional)', query: words, onQuery: setWords, count: countView, onRetryCount: () => setRecount((x) => x + 1),
+    scope: { value: scope, onChange: setPicked, options: [
+      { value: 'shortlist', label: 'Your shortlist', size: funds(ticks.length), detail: missing.length ? `${ticks.length} ticked, ${missing.length} refused` : places ? `Ticked ${places.startsWith('page') ? 'on ' : ''}${places}` : 'Nothing ticked yet' },
+      { value: 'page', label: 'This page', size: funds(onPage), detail: d ? `The funds shown, ${pageLine(f.offset, onPage, d.total)}` : null },
+    ] },
+  };
+  const press = (query) => (scope === 'shortlist'
+    ? capitalRelationshipsApi.matchRank(projectId, {}, query, uids)
+    : capitalRelationshipsApi.matchRank(projectId, matchQuery(f), query));
+  const isTracked = (fund) => !!fund.in_pipeline || added.has(String(fund.uid));
+  const tickedHere = (d?.items || []).filter((fund) => uids.includes(String(fund.uid))).length;
+  const result = ranked?.scope === 'shortlist' ? ranked : null;
   return (
     <div className="flex min-w-0 flex-col gap-4" data-testid="caprel-match">
+      <p className="sr-only" aria-live="polite" data-testid="caprel-match-said">{said}</p>
       <p className={`m-0 rounded-xl border border-violet-200 bg-axal-lavender px-4 py-2.5 text-[12.5px] ${INK} dark:border-violet-900 dark:bg-violet-950/30`}>
         Match reads each fund’s stated focus against your venture. It never shows another venture’s data.
       </p>
@@ -153,10 +244,12 @@ export default function CapRelMatch({ projectId, search = '' }) {
             <input type="checkbox" checked={f.warm} onChange={(e) => set('warm', e.target.checked)} data-testid="caprel-match-warm" /> Has a warm path
           </label>
           <p className={`m-0 text-[11.5px] ${MUTED}`}>Headquarters is where a fund is based. Invests in is what its sources state about where it invests; one is never read from the other.</p>
+          <p className={`m-0 text-[11.5px] ${MUTED}`}>Ticked funds stay ticked when you change page or filter.</p>
           {d?.fit_basis ? <p className={`m-0 text-[11.5px] ${MUTED}`}>{d.fit_basis}</p> : null}
         </aside>
         <div className="flex min-w-0 flex-col gap-4">
           <section className={`${CARD} flex min-w-0 flex-col`} data-testid="caprel-match-funds">
+            {result ? <RankedShortlist result={result} listAt={listAt} page={page} tracked={isTracked} onAdd={setAdding} onClear={() => setRanked(null)} /> : <>
             <div className="flex flex-wrap items-center gap-2 border-b border-axal-hairline px-4 py-3 dark:border-gray-800">
               <h3 className={`m-0 mr-auto text-[14px] font-extrabold ${INK}`}>From the fund directory</h3>
               <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); set('q', typed, { replace: true }); }}>
@@ -166,10 +259,23 @@ export default function CapRelMatch({ projectId, search = '' }) {
                 {MATCH_SORTS.map((o) => <option key={o.value} value={o.value}>Sort: {o.label}</option>)}
               </select>
             </div>
-            {d && (d.items || []).length > 1 ? (
+            {ranked ? (
+              <div className="flex flex-wrap items-center gap-2 border-b border-axal-hairline px-4 py-3 dark:border-gray-800">
+                <div className="mr-auto min-w-0"><RankedBanner result={ranked} placed={shown.ranked} /></div>
+                <button type="button" className={BTN_S} onClick={() => setRanked(null)} data-testid="caprel-match-usual">Usual order</button>
+              </div>
+            ) : null}
+            {!phone && d && onPage ? (
               <div className="border-b border-axal-hairline px-4 py-3 dark:border-gray-800">
-                <RankByFit run={(query) => capitalRelationshipsApi.matchRank(projectId, matchQuery(f), query)} onRanked={setRank}
-                  ranked={rank ? shown.ranked : null} total={items.length} label="What kind of investor? (optional)" testid="caprel-match-rank" />
+                <RankByFit run={(query) => press(query)} {...rankProps} testid="caprel-match-rank" />
+              </div>
+            ) : null}
+            {!phone && ticks.length ? (
+              <div className="flex flex-wrap items-center gap-2 border-b border-axal-hairline bg-axal-lavender px-4 py-2 text-[12.5px] dark:border-gray-800 dark:bg-violet-950/30" data-testid="caprel-match-selection">
+                <span className={`mr-auto ${INK}`}><strong>{tickedHere} ticked on this page</strong> · {ticks.length} in your shortlist{places ? `, ticked ${places.startsWith('page') ? 'on ' : ''}${places}` : ''}</span>
+                {full ? <span role="alert" className="font-semibold text-red-700 dark:text-red-300" data-testid="caprel-match-full">{FULL_LINE}</span> : null}
+                <span className="flex gap-2"><button type="button" className={BTN_S} onClick={review} data-testid="caprel-match-review">Review selection</button>
+                  <button type="button" className={BTN_S} onClick={clearTicks} data-testid="caprel-match-clear-ticks">Clear ticks</button></span>
               </div>
             ) : null}
             {d?.sector_reason ? <p className="m-0 px-4 pt-3 text-[12.5px] text-amber-800 dark:text-amber-300" data-testid="caprel-match-no-sector">{d.sector_reason}</p> : null}
@@ -199,25 +305,32 @@ export default function CapRelMatch({ projectId, search = '' }) {
             {d ? (
               <div>
                 <ResponsiveRecords>
-                  <table role="table" className="w-full min-w-[920px] border-collapse text-left text-[12.5px]">
+                  <table role="table" className="w-full min-w-[960px] border-collapse text-left text-[12.5px]">
                     <thead role="rowgroup"><tr role="row" className={`border-b border-axal-hairline text-[10.5px] font-extrabold uppercase tracking-wide ${MUTED} dark:border-gray-800`}>
-                      {['Fund · focus', 'Headquarters', 'What it states', 'Fund size', 'Fit', 'Warm path', ''].map((h) => <th role="columnheader" key={h} className="px-3 py-2 font-extrabold">{h}</th>)}
+                      {['Shortlist', 'Fund · focus', 'Headquarters', 'What it states', 'Fund size', 'Fit', 'Warm path', ''].map((h) => <th role="columnheader" key={h} className="px-3 py-2 font-extrabold">{h === 'Shortlist' ? <span className="sr-only">{h}</span> : h}</th>)}
                     </tr></thead>
                     <tbody role="rowgroup">
                       {items.map((fund) => (
-                        <tr role="row" key={fund.uid} className="border-b border-axal-hairline align-top last:border-0 dark:border-gray-800" data-testid="caprel-match-row">
+                        <tr role="row" key={fund.uid} className={`border-b border-axal-hairline align-top last:border-0 dark:border-gray-800 ${uids.includes(String(fund.uid)) ? 'bg-axal-lavender max-lg:border-violet-600 dark:bg-violet-950/30' : ''}`} data-testid="caprel-match-row">
+                          <td role="cell" className="px-3 py-2.5">
+                            <label className={`flex cursor-pointer items-center gap-2 text-[12.5px] font-semibold max-lg:min-h-11 ${INK}`}>
+                              <input type="checkbox" className="h-4 w-4 accent-violet-600 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet-600 max-lg:h-5 max-lg:w-5" checked={uids.includes(String(fund.uid))}
+                                onChange={() => tick(fund)} aria-label={`Tick ${fund.name}`} data-testid="caprel-match-tick" />
+                              <span aria-hidden="true" className="lg:hidden">{uids.includes(String(fund.uid)) ? 'In your shortlist' : 'Add to your shortlist'}</span>
+                            </label>
+                          </td>
                           <td role="cell" className="px-3 py-2.5"><RecordLabel>Fund</RecordLabel><div className={`font-bold ${INK}`}>{fund.name}</div><div className={MUTED}>Focus: {fund.sector_focus || 'Not recorded'}</div>
                             {shown.lineFor(fund) ? <div className="mt-1 text-[11.5px] text-violet-800 dark:text-violet-300" data-testid="caprel-match-rank-line">{shown.lineFor(fund)}</div> : null}</td>
                           <td role="cell" className={`px-3 py-2.5 ${INK}`}><RecordLabel>Headquarters</RecordLabel>{fund.hq || 'Not recorded'}</td>
                           <MandateCell mandate={fund.mandate} />
                           <td role="cell" className={`px-3 py-2.5 font-mono ${fund.fund_size_cents != null ? INK : MUTED}`} data-testid="caprel-match-size"><RecordLabel>Fund size</RecordLabel>{fundSize(fund)}</td>
                           <td role="cell" className="px-3 py-2.5"><RecordLabel>Fit</RecordLabel>
-                            <span className={`inline-block rounded-full border px-2 py-0.5 text-[11px] font-bold ${FIT_TONE[fund.fit?.code] || FIT_TONE.unclear}`} data-testid="caprel-match-fit">{fund.fit?.label || FIT_WORDS[fund.fit?.code] || 'Unclear'}</span>
+                            <FitMark fit={fund.fit} />
                             <div className={`mt-1 text-[11.5px] ${MUTED}`}>Their focus: {fund.fit?.their_focus || 'not recorded'}. Your sector: {fund.fit?.your_sector || 'not recorded'}.</div>
                           </td>
                           <td role="cell" className={`px-3 py-2.5 ${fund.warm_paths?.length ? INK : MUTED}`}><RecordLabel>Warm path</RecordLabel>{fund.warm_paths?.length ? fund.warm_paths.map((w) => w.sentence).join('; ') : '—'}</td>
                           <td role="cell" className="px-3 py-2.5 text-right">
-                            {fund.in_pipeline
+                            {isTracked(fund)
                               ? <span className={`text-[12px] font-semibold ${MUTED}`} data-testid="caprel-match-tracked">In your pipeline</span>
                               : <button type="button" className={BTN_S} onClick={() => setAdding(fund)} data-testid="caprel-match-add">Add to pipeline</button>}
                           </td>
@@ -233,9 +346,20 @@ export default function CapRelMatch({ projectId, search = '' }) {
               <div className="flex items-center justify-between gap-2 border-t border-axal-hairline px-4 py-2.5 text-[12px] dark:border-gray-800">
                 <span className={MUTED} data-testid="caprel-match-count">{pageLine(f.offset, items.length, d.total)}</span>
                 <span className="flex gap-2">
-                  <button type="button" className={BTN_S} disabled={f.offset === 0} onClick={() => setF({ offset: Math.max(0, f.offset - MATCH_PAGE) })}>Previous</button>
-                  <button type="button" className={BTN_S} disabled={f.offset + items.length >= d.total} onClick={() => setF({ offset: f.offset + MATCH_PAGE })} data-testid="caprel-match-next">Next</button>
+                  <button type="button" className={BTN_S} disabled={f.offset === 0} onClick={() => goPage(Math.max(0, f.offset - MATCH_PAGE))}>Previous</button>
+                  <button type="button" className={BTN_S} disabled={f.offset + items.length >= d.total} onClick={() => goPage(f.offset + MATCH_PAGE)} data-testid="caprel-match-next">Next</button>
                 </span>
+              </div>
+            ) : null}
+            </>}
+            {!phone && d && !onPage && ticks.length ? (
+              <p className={`m-0 border-t border-axal-hairline px-4 py-2.5 text-[12px] ${MUTED} dark:border-gray-800`} data-testid="caprel-match-nothing-to-rank">There is nothing on this page to rank. Your shortlist keeps its {funds(ticks.length)} and can still be reviewed.</p>
+            ) : null}
+            {phone && d && !result ? (
+              <div className="sticky bottom-0 z-10 flex flex-wrap items-center gap-2 rounded-b-xl border-t border-axal-hairline bg-white px-4 py-2.5 pb-[max(10px,env(safe-area-inset-bottom))] dark:border-gray-800 dark:bg-gray-900" data-testid="caprel-match-bar">
+                <span className="mr-auto min-w-0 text-[12.5px]"><strong className={`block ${INK}`}>{ticks.length} in your shortlist</strong><span className={MUTED}>{barLine(ticks, listAt, page)}</span></span>
+                <button type="button" onClick={review} data-testid="caprel-match-review" className="inline-flex min-h-11 items-center justify-center rounded-lg bg-violet-600 px-4 text-[13px] font-bold text-white hover:bg-violet-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet-600">Review and rank</button>
+                {full ? <span role="alert" className="w-full text-[12px] font-semibold text-red-700 dark:text-red-300" data-testid="caprel-match-full">{FULL_LINE}</span> : null}
               </div>
             ) : null}
           </section>
@@ -258,7 +382,8 @@ export default function CapRelMatch({ projectId, search = '' }) {
           </section>
         </div>
       </div>
-      {adding ? <AddDialog projectId={projectId} fund={adding} onClose={() => setAdding(null)} onDone={() => setN((x) => x + 1)} /> : null}
+      {reviewing ? <ShortlistSheet ticks={ticks} listAt={listAt} missing={missing} phone={phone} opener={opener} onRemove={remove} onClose={() => setReviewing(false)} rankProps={{ ...rankProps, run: press }} /> : null}
+      {adding ? <AddDialog projectId={projectId} fund={adding} onClose={() => setAdding(null)} onDone={() => { setAdded((x) => new Set(x).add(String(adding.uid))); setN((x) => x + 1); }} /> : null}
       {asking ? <DraftDialog projectId={projectId} purpose="intro" prospect={{ id: asking.prospectId, name: asking.fund }} via={asking.name} onClose={() => setAsking(null)} /> : null}
     </div>
   );

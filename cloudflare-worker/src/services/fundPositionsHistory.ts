@@ -29,7 +29,7 @@ async function all<T>(statement: D1PreparedStatement): Promise<T[]> {
 export async function readFundPositions(env: Env, fundId: number, today: string) {
   const rows = await all<any>(env.DB.prepare(
     `SELECT p.id, p.uid, p.project_id, pr.name AS company_name, p.round_name, p.invested_amount, p.position_date,
-            v.value_cents, v.valuation_date, v.source, v.recorded_by, u.name AS recorded_by_name
+            v.id AS valuation_id, v.uid AS valuation_uid, v.value_cents, v.valuation_date, v.source, v.recorded_by, u.name AS recorded_by_name
        FROM portfolio_positions p
        LEFT JOIN projects pr ON pr.id = p.project_id
        LEFT JOIN fund_position_valuations v ON v.id = ${positionMarkIdSql('p.id')}
@@ -47,6 +47,9 @@ export async function readFundPositions(env: Env, fundId: number, today: string)
       invested_amount: r.invested_amount ?? null,
       position_date: r.position_date ?? null,
       marked,
+      // D10720: which mark this is, so a reader can name the record its figure came from.
+      valuation_id: marked ? Number(r.valuation_id) : null,
+      valuation_uid: marked ? r.valuation_uid ?? null : null,
       value_cents: marked ? Number(r.value_cents) : null,
       valuation_date: marked ? r.valuation_date : null,
       source: marked ? r.source : null,

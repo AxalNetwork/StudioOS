@@ -48,6 +48,7 @@ import { aiAdminAuditStatement } from '../services/agents/adminAudit';
 import {
   PAUSE_WORD, areaModelsOf, capacityCeilingsOf, capsOf, guardrailCounts, readPolicy, readToolsOf, reasonProblem, type Policy, type Problem,
 } from '../services/agents/aiPolicy';
+import { beyondManifest, manifestOf } from '../services/agents/registryDeploy';
 import { modelById } from '../services/ai/catalogue';
 import { elasticCeilingTeams } from '../services/agents/engineLive';
 import { personaOf } from '../services/agents/personas';
@@ -215,7 +216,8 @@ const capabilityProblem = (c: any, p: { code: string; capability: string }) => p
 
 async function liveAgent(c: any, uid: unknown) {
   if (typeof uid !== 'string' || !/^[a-f0-9]{32}$/.test(uid)) return null;
-  return c.env.DB.prepare("SELECT id, uid FROM team_agents WHERE uid = ? AND status <> 'removed'").bind(uid).first() as Promise<{ id: number; uid: string } | null>;
+  return c.env.DB.prepare("SELECT id, uid, registry_name, registry_version FROM team_agents WHERE uid = ? AND status <> 'removed'").bind(uid)
+    .first() as Promise<{ id: number; uid: string; registry_name: string | null; registry_version: string | null } | null>;
 }
 
 r.get('/capabilities', async (c) => {
@@ -233,6 +235,10 @@ r.post('/capabilities/grant', async (c) => {
   const policy = await readCapabilityPolicy(c.env); if (!policy) return unreadable(c);
   const outside = policy.ceiling ? names.value.find((n) => !policy.ceiling!.includes(n)) : undefined;
   if (outside) return refuse(c, 403, { code: 'capability_not_offered', message: `The platform does not offer ${outside} to agents this month.`, extra: { capability: outside } });
+  // D8913: a copy deployed from the registry never holds more than its manifest names.
+  let manifest; try { manifest = await manifestOf(c.env, agent); } catch { return unreadable(c); }
+  const beyond = manifest ? beyondManifest(manifest, names.value) : null;
+  if (beyond) return refuse(c, 409, { code: 'beyond_manifest', message: `${beyond} is more than the manifest this agent was deployed from allows.`, extra: { capability: beyond } });
   const before = await liveGrants(c.env, agent.id);
   const added = names.value.filter((n) => !before.includes(n));
   if (!added.length) return c.json(await capabilityMatrix(c.env));
@@ -339,6 +345,12 @@ r.put('/budgets/agents/:uid', async (c) => {
   const before = { tokens_cap: cur.tokens_cap, minutes_cap: cur.minutes_cap, prs_per_day_cap: cur.prs_per_day_cap, retries_per_task_cap: cur.retries_per_task_cap };
   const next = agentCapsOf(b, before); if (!next.ok) return say(c, next.problem);
   const v = next.value;
+  // D8913: nor may its pull requests a day pass the manifest's.
+  let manifest; try { manifest = await manifestOf(c.env, agent); } catch { return budgetUnreadable(c); }
+  const prs = manifest?.limits?.prs;
+  if (prs != null && (v.prs_per_day_cap == null || v.prs_per_day_cap > prs)) {
+    return refuse(c, 409, { code: 'beyond_manifest', message: `The manifest this agent was deployed from allows at most ${prs} pull requests a day.`, extra: { limit: prs } });
+  }
   await write(c, Number(admin.id), 'policy.budget_agent', `agent:${agent.uid}`, before, v, b.reason, [
     c.env.DB.prepare(`INSERT INTO agent_budgets (agent_id, tokens_cap, minutes_cap, prs_per_day_cap, retries_per_task_cap, set_by, set_at)
         VALUES (?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)

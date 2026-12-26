@@ -12,7 +12,7 @@ the engine is down. The decision is
 | Switch | Where | Effect |
 | --- | --- | --- |
 | `AGENT_ENGINE` | `[vars]` and `[env.production.vars]` (and `[env.preview.vars]`) | `off`: every engine route answers 404 `agent_engine_off`; a run in flight ends at its next step (`engine_off`). `paused`: admissions stop (403 `engine_paused`); runs already admitted carry on and decisions still land. `canary`: only a platform admin's own start is admitted. `cohort`: platform admins plus HQ-listed users or scopes (D4423). `on`: everything. Needs `TEAM_AGENTS_ENABLED = "true"` too. |
-| `agents:halt` | KV `RATE_LIMITS` | Set: every run ends at its next step (`halted`) and nothing is admitted. The fastest stop; no deploy. |
+| `agents:halt` | KV `RATE_LIMITS` | Set: every run ends at its next step (`halted`) and nothing is admitted, once the key is visible there: about 60 seconds everywhere (D10436). The fastest stop; no deploy. |
 | `agents:paused` | KV `RATE_LIMITS` | The platform circuit breaker. A gateway limit sets it (`gateway_limit`); while it is set the engine reads `paused`. A person clears it. A model that was only out of capacity does not set it (`model_throttled`, D7073). |
 | A scope's pause | `PUT /api/teams/:scope/:id/engine` `{ paused: true }` | That scope admits nothing more; a resume rebuilds its object from D1. |
 | `AGENT_RUNTIME` | `[vars]` and `[env.production.vars]` | `do` (the default). `sdk` (#3852, E0: an evaluation) runs one Agents SDK `ScopeAgent` per scope through `AGENT_SCOPE_SDK`; without that binding, asking for it falls back to `do` and logs a warning. |
@@ -26,7 +26,9 @@ the engine is down. The decision is
    hears it. Without the route, set the key on the deployment (HQ shown; a
    branch uses its own namespace id):
    `npx wrangler kv key put --binding RATE_LIMITS --env production agents:halt "incident"`
-   Either way every run ends at its next step and nothing is admitted.
+   Either way every run ends at its next step and nothing is admitted, once the
+   halt is visible where the run is. That can take about 60 seconds (D10436);
+   `AGENT_ENGINE_GO_LIVE.md` § Halt and breaker recovery says what to check.
    Proposals already in the approvals queue stay there and can still be
    decided. `GET /api/admin/agents/halt` shows the state.
 2. To resume, send `{ "halted": false }`, or delete the key:
