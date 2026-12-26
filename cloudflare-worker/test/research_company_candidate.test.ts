@@ -53,5 +53,8 @@ test('crawling one site records sources and signals and puts the candidate field
   assert.doesNotMatch(body, /details_json/);
   assert.doesNotMatch(body, /relevance_score/);
   assert.match(crawl, /cand\.details = saved\.details/);
-  assert.match(crawl, /cand\.relevance_score = saved\.relevance_score/);
+  // D7837: a crawl works out no score, so there is none to put back.
+  const collect = crawl.slice(crawl.indexOf('export async function collectCandidateCrawl('), crawl.indexOf('export function positioningPrompt('));
+  assert.ok(collect.length > 200);
+  assert.doesNotMatch(collect, /relevance_score|scores/);
 });

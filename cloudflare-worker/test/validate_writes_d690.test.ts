@@ -75,6 +75,7 @@ function fixture(opts: { fk?: boolean } = {}) {
   db.exec(sqlOf('440_validate_cycle_stores.sql'));
   db.exec(sqlOf('202612230755_7836_competitor_candidate_identity_leads.sql')); // D7836: a candidate's stored identity, and leads
   db.exec(sqlOf('202611180053_7176_competitor_saved_versions.sql')); // D7176: competitor_sources.origin, saved versions
+  db.exec(sqlOf('202612261140_7837_competitor_run_grounding.sql')); // D7837: a candidate's class, and a page's hash
   applyAcceptRetryKeys(db); // D5352
   addColumnsFrom(db,sqlOf('605_member_file_sizes.sql'),'demand_signals');
   db.exec('ALTER TABLE mvp_features ADD COLUMN pain_group_id INTEGER REFERENCES pain_groups(id)');
