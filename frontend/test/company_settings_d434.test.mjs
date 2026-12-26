@@ -152,7 +152,7 @@ test('the Workspace card creates through the switcher\'s own rules and counts ho
   assert.match(CODE, /<WorkspaceCard row=\{row\} flash=\{flash\} \/>/, 'mounted on the settings page');
   const w = slice(CODE, 'function WorkspaceCard(', 'function DangerZoneCard(');
   assert.match(w, /const \{ companies, setCompanies, setCompany \} = useActiveCompany\(\);/);
-  assert.match(w, /api\.createCompany\(\{ company_name, first_project: first \}\)/);
+  assert.match(w, /api\.createCompany\(\{ company_name, \.\.\.\(asks && \{ first_project: first \}\) \}\)/);
   assert.match(w, /setCompanies\(\[\.\.\.\(companies \|\| \[\]\), created\]\);\s*setActiveCompanyId\(created\.id\);\s*setCompany\(created\);/,
     'append, persist, select — the one-writer rule the switcher keeps');
   assert.match(PAGE, /import \{ api, setActiveCompanyId \} from '\.\.\/lib\/api';/);

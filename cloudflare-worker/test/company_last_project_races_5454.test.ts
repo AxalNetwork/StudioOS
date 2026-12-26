@@ -81,3 +81,19 @@ test('a founder-licence holder with another primary role owns the first project,
   assert.equal((await call(env, DUAL, 'GET', `/api/projects/${p.id}`)).status, 200);
   assert.equal((await create('Dash')).status, 402);
 });
+
+test('a founder licence is what counts, whatever the primary role: asked, and the project is theirs to open and rename', async () => {
+  for (const role of ['founder', 'advisor', 'partner', 'investor']) for (const record of [106, null]) {
+    const db = fixture(); db.prepare('UPDATE users SET role = ?, founder_id = ? WHERE id = ?').run(role, record, DUAL);
+    const env = envOf(db); const at = `${role}, founder record ${record}`;
+    const none = await call(env, DUAL, 'POST', '/api/company/create', { company_name: 'Dot' });
+    assert.deepEqual([none.status, none.body.error], [400, 'first_project_required'], at);
+    const res = await call(env, DUAL, 'POST', '/api/company/create', { company_name: 'Dot', first_project: { name: 'Mine' } });
+    assert.equal(res.status, 200, `${at}: ${res.text}`);
+    const p = db.prepare('SELECT id, founder_id FROM projects WHERE company_id = ?').get(res.body.id) as any;
+    assert.equal(p.founder_id, 106, at);
+    assert.equal((await call(env, DUAL, 'GET', `/api/projects/${p.id}`)).status, 200, at);
+    assert.equal((await call(env, DUAL, 'PUT', `/api/projects/${p.id}`, { name: 'Renamed' })).status, 200, at);
+    assert.equal((await call(env, DUAL, 'DELETE', `/api/projects/${p.id}`)).body.error, 'last_project', at);
+  }
+});

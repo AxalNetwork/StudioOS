@@ -1,6 +1,8 @@
 /**
- * D5454 part 7 (#5454): a company always has at least one real project (the owner, 2026-11-10 and 2026-12-24).
+ * D5454 part 7 (#5454): a company always has at least one real project (the owner, 2026-11-10 and 2026-12-24), when
+ * the person creating it can own one (the owner, 2026-12-26). Partner and investor firms are created without.
  *
+ *   ownsProjects       whether this person can own a project: they hold the founder licence.
  *   planFirstProject   what `POST /company/create` writes beside the company, in the same batch: a new project, or a
  *                      standalone one the creator owns. Nothing is written when either cannot be.
  *   isLastProject      true for a company's only live project, which cannot be moved out or deleted.
@@ -34,6 +36,11 @@ export async function isLastProject(env: Pick<Env, 'DB'>, projectId: number): Pr
     .bind(projectId).first());
 }
 
+export const SUPPORT_CREATES_NOTHING = { code: 'support_read_only', message: 'A support session cannot create a company or a project.' } as const;
+
+/** Only a founder record owns a project, so a project made for anyone else would belong to nobody. */
+export const ownsProjects = (user: User): boolean => holdsLicence(user, 'founder');
+
 /** The body's `first_project`: `{ id }` of a standalone project, or `{ name }` of a new one. */
 export function readFirstProject(raw: unknown): { choice: Choice } | { code: string; message: string } {
   const p = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw as Record<string, unknown> : null;
@@ -59,7 +66,10 @@ export type FirstProjectPlan = {
 export async function planFirstProject(
   c: Ctx, user: User, choice: Choice, companyUid: string, support: boolean, founderIdFor: () => Promise<number | null>,
 ): Promise<FirstProjectPlan | Response> {
-  if (support) return refuse(c, 403, { code: 'support_read_only', message: 'A support session cannot create a company or a project.' });
+  if (support) return refuse(c, 403, SUPPORT_CREATES_NOTHING);
+  if (!('id' in choice) && !ownsProjects(user)) {
+    return refuse(c, 403, { code: 'first_project_needs_founder', message: 'Only a founder can own a project. Create the company without one.' });
+  }
   return 'id' in choice ? existingProject(c, user, choice.id, companyUid) : newProject(c, user, choice.name, companyUid, founderIdFor);
 }
 
@@ -79,7 +89,7 @@ async function existingProject(c: Ctx, user: User, id: number, companyUid: strin
 async function newProject(c: Ctx, user: User, name: string, companyUid: string, founderIdFor: () => Promise<number | null>): Promise<FirstProjectPlan | Response> {
   const env = c.env;
   // The same cap as `POST /projects`: Free holds one active project, wherever it sits.
-  if (holdsLicence(user, 'founder') && !userMeetsTier(user, 'growth')) {
+  if (!userMeetsTier(user, 'growth')) {
     await ensureTierSchema(env);
     const held = await env.DB.prepare(
       `SELECT COUNT(*) AS n FROM projects WHERE deleted_at IS NULL
@@ -87,8 +97,7 @@ async function newProject(c: Ctx, user: User, name: string, companyUid: string, 
     ).bind(user.founder_id ?? null, user.email).first<{ n: number }>();
     if (Number(held?.n ?? 0) >= FREE_TIER_LIMITS.projects) ensureTier(user, 'growth'); // throws the 402 the plans dialog opens on
   }
-  // The founder record the caller's founder licence reads by, whatever their primary role: the cap above counts by it.
-  const founderId = (holdsLicence(user, 'founder') ? user.founder_id : null) ?? await founderIdFor();
+  const founderId = await founderIdFor();
   // A new company holds no address yet, so only a reserved or empty word needs another.
   const base = slugify(name);
   const slug = checkSlug(base).ok ? base : await generateSlug(env, 'project', name, null);

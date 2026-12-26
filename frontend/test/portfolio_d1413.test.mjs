@@ -35,6 +35,7 @@ import { accountPathFor } from '../src/pages/account/accountPhone.js';
 import { scopeFor, entryLabels } from '../src/lib/settingsScope.js';
 import { getActiveProject, resetActiveProjectForTests, selectProject, setActiveProject } from '../src/lib/activeProject.js';
 import FirstProjectField from '../src/ui/FirstProject.jsx';
+import { ownsProjects } from '../src/lib/activeRole.js';
 import { PROJECTS_UNREAD, selectionLabel, setReadState, switcherProjects } from '../src/ui/CompanySwitcher.jsx';
 
 const h = React.createElement;
@@ -355,13 +356,29 @@ test('#5454: the first project is one of your own standalone projects or a new o
   try { assert.deepEqual(said, [null]); } finally { await v.close(); }
 });
 
+test('#5454: someone who cannot own a project makes a company with its name alone', async () => {
+  for (const role of ['partner', 'investor', 'advisor']) {
+    const v = await mount(role, { handle: worker({ 'POST /api/company/create': () => response({ id: 9, uid: 'c9', company_name: 'Newco' }) }) });
+    try {
+      await v.click('portfolio-new');
+      await v.click('portfolio-new-company');
+      assert.equal(v.has('new-company-first-project'), false, role);
+      assert.match(v.of('new-company-sheet'), /the name is required/);
+      await v.change('new-company-name', 'Newco');
+      await v.click('new-company-confirm');
+      assert.deepEqual(v.writes()[0].body, { company_name: 'Newco' });
+    } finally { await v.close(); }
+  }
+  assert.deepEqual([{ role: 'founder' }, { role: 'advisor', licences: ['advisor', 'founder'] }, { role: 'founder', licences: ['advisor'] }, { role: 'admin' }, { role: 'exploring', licences: [] }, null].map(ownsProjects), [true, true, false, false, false, false]);
+});
+
 test('#5454: every form that creates a company sends its first project and will not submit without one', () => {
   const settings = read('frontend/src/pages/CompanySettingsPage.jsx');
-  assert.equal((settings.match(/if \(!first\) \{ flash\('Name its first project', 'error'\); return; \}/g) || []).length, 2);
-  assert.equal((settings.match(/api\.createCompany\(\{ company_name, first_project: first \}\)/g) || []).length, 2);
+  assert.equal((settings.match(/if \(asks && !first\) \{ flash\('Name its first project', 'error'\); return; \}/g) || []).length, 2);
+  assert.equal((settings.match(/api\.createCompany\(\{ company_name, \.\.\.\(asks && \{ first_project: first \}\) \}\)/g) || []).length, 2);
   const switcher = read('frontend/src/ui/CompanySwitcher.jsx');
-  assert.match(switcher, /if \(!name \|\| !firstProject \|\| saving\) return;/);
-  assert.match(switcher, /create\(name, \{ first_project: firstProject \}\)/);
+  assert.match(switcher, /if \(!name \|\| \(asksProject && !firstProject\) \|\| saving\) return;/);
+  assert.match(switcher, /create\(name, asksProject \? \{ first_project: firstProject \} : \{\}\)/);
   const creators = readdirSync('frontend/src', { recursive: true }).filter((f) => /\.jsx?$/.test(f) && /createCompany\(/.test(read(`frontend/src/${f}`)));
   assert.deepEqual(creators.sort(), ['pages/CompanySettingsPage.jsx', 'ui/CompanySwitcher.jsx'], 'CreateSheets goes through the switcher\'s create()');
 });

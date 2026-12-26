@@ -151,3 +151,27 @@ test('a support session creates neither a company nor a project', async () => {
   assert.ok(out instanceof Response);
   assert.deepEqual([out.status, ((await out.json()) as any).error], [403, 'support_read_only']);
 });
+
+// The owner, 2026-12-26 (question 28 on #1008): only people who can own a project are asked for one.
+for (const role of ['partner', 'investor', 'advisor', 'admin']) {
+  test(`${role}: the company is made with no project, and one nobody would own is refused`, async () => {
+    const db = fixture(); db.prepare('UPDATE users SET role = ? WHERE id = ?').run(role, CY); const env = envOf(db); const before = rows(db);
+    const named = await create(env, CY, { name: 'Orphan' });
+    assert.deepEqual([named.status, named.body.error], [403, 'first_project_needs_founder']);
+    assert.equal((await create(env, CY, { id: SOLO })).body.error, 'first_project_not_found');
+    assert.deepEqual(rows(db), before);
+    const res = await create(env, CY);
+    assert.equal(res.status, 200, res.text);
+    assert.equal(n(db, 'SELECT COUNT(*) AS n FROM projects WHERE company_id = ?', res.body.id), 0);
+    assert.equal(n(db, 'SELECT COUNT(*) AS n FROM user_company_links WHERE company_id = ? AND user_id = ? AND is_primary_admin = 1', res.body.id, CY), 1);
+  });
+}
+
+test('a support session acting for a partner makes no company, though none asks it for a project', async () => {
+  const db = fixture(); db.prepare("UPDATE users SET role = 'partner' WHERE id = ?").run(CY); const env = envOf(db); const before = rows(db);
+  const token = await new SignJWT({ user_id: CY, role: 'partner', impersonated_by: EVE }).setProtectedHeader({ alg: 'HS256' }).setIssuedAt().setExpirationTime('1h')
+    .sign(new TextEncoder().encode(env.JWT_SECRET));
+  const res = await call(env, CY, 'POST', '/api/company/create', { company_name: 'Tidewater' }, { Authorization: `Bearer ${token}` });
+  assert.deepEqual([res.status, res.body.error], [403, 'support_read_only']);
+  assert.deepEqual(rows(db), before);
+});

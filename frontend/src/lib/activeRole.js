@@ -31,6 +31,9 @@ export function resolveActiveRole({ user, realUser, viewMode, isImpersonating } 
 
 export default resolveActiveRole;
 
+/** D5454 part 7: whether this person can own a project, the Worker's rule (`ownsProjects`, companyProjectRule.ts). */
+export const ownsProjects = (user) => (Array.isArray(user?.licences) ? user.licences.includes('founder') : user?.role === 'founder');
+
 /**
  * D4473 (#4473) — the licences a session is browsing WITH, beside the role it
  * browses AS. `resolveActiveRole` keeps its meaning (the primary role, or the

@@ -6,6 +6,8 @@ import { BTN_PRIMARY, BTN_SECONDARY, BTN_TEXT, FIELD } from '../../team/teamUi.j
 import * as portfolio from './portfolioAdapter.js';
 import { LEGAL_FORMS, nameClash, slugCheckLine, slugFrom, slugPrefix } from './companiesModel';
 import { INK, MUTED } from './portfolioUi.jsx';
+import { useAuth } from '../../../hooks/useAuthSync';
+import { ownsProjects } from '../../../lib/activeRole.js';
 import FirstProjectField from '../../../ui/FirstProject.jsx';
 
 /**
@@ -91,11 +93,12 @@ export function NewCompanySheet({ create, companies = [], onClose, onDone }) {
   const clash = nameClash(name, companies);
   const slug = slugTouched ? f.slug : slugFrom(name);
   const [first, setFirst] = useState(null);
-  const ready = name.length > 0 && name.length <= 200 && !clash && !!first && !busy;
+  const asks = ownsProjects(useAuth().user);
+  const ready = name.length > 0 && name.length <= 200 && !clash && (!asks || !!first) && !busy;
   const go = async () => {
     if (!ready) return;
     setBusy(true); setRefusal('');
-    const extra = { first_project: first };
+    const extra = asks ? { first_project: first } : {};
     for (const k of ['legal_name', 'legal_form', 'jurisdiction', 'registration_number', 'incorporation_date']) if (f[k].trim()) extra[k] = f[k].trim();
     // Only an address the member typed is sent: one made from the name is the
     // Worker's to make (and to make unique), so a name alone always creates.
@@ -125,7 +128,7 @@ export function NewCompanySheet({ create, companies = [], onClose, onDone }) {
     onDone(created, failed);
   };
   return (
-    <Sheet title="New company" sub="A legal entity · the name and a first project are required" width={560} onClose={() => { if (!busy) onClose(); }} testId="new-company-sheet"
+    <Sheet title="New company" sub={`A legal entity · the name ${asks ? 'and a first project are' : 'is'} required`} width={560} onClose={() => { if (!busy) onClose(); }} testId="new-company-sheet"
       footer={(
         <div className="flex justify-end gap-2">
           <button type="button" className={BTN_SECONDARY} onClick={onClose} disabled={busy}>Cancel</button>
@@ -138,7 +141,7 @@ export function NewCompanySheet({ create, companies = [], onClose, onDone }) {
           <input id="nc-name" className={FIELD} value={f.name} maxLength={200} onChange={set('name')} data-testid="new-company-name" />
         </Field>
         {clash ? <p role="alert" className={ERR} data-testid="new-company-clash">You already have a company called {clash}.</p> : null}
-        <FirstProjectField onChange={setFirst} id="new-company-first-project" className={FIELD} labelClass={LABEL} disabled={busy} />
+        {asks && <FirstProjectField onChange={setFirst} id="new-company-first-project" className={FIELD} labelClass={LABEL} disabled={busy} />}
         <Field label="Legal name" id="nc-legal" help="As it appears on the certificate of incorporation.">
           <input id="nc-legal" className={FIELD} value={f.legal_name} onChange={set('legal_name')} data-testid="new-company-legal-name" />
         </Field>

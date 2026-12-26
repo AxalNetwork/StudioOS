@@ -2,6 +2,7 @@ import FirstProjectField from '../ui/FirstProject.jsx';
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { useActiveCompany, useUpdateCompanyDetails } from '../contexts/ActiveCompanyContext';
 import { useAuth } from '../hooks/useAuthSync';
+import { ownsProjects } from '../lib/activeRole.js';
 import PartnerFirmProfileCard from './partner/PartnerFirmProfileCard';
 import { api, setActiveCompanyId } from '../lib/api';
 import { teamsApi } from '../lib/api/teams';
@@ -311,15 +312,16 @@ function CompanyOnRamp({ flash, toast }) {
   const { setCompany } = useActiveCompany();
   const [name, setName] = useState('');
   const [first, setFirst] = useState(null);
+  const asks = ownsProjects(useAuth().user);
   const [busy, setBusy] = useState(false);
 
   const create = async () => {
     const company_name = name.trim();
     if (!company_name) { flash('Enter a company name', 'error'); return; }
-    if (!first) { flash('Name its first project', 'error'); return; }
+    if (asks && !first) { flash('Name its first project', 'error'); return; }
     setBusy(true);
     try {
-      const created = await api.createCompany({ company_name, first_project: first });
+      const created = await api.createCompany({ company_name, ...(asks && { first_project: first }) });
       setCompany(created);
       flash('Company created');
     } catch (e) {
@@ -354,7 +356,7 @@ function CompanyOnRamp({ flash, toast }) {
             disabled={busy}
             className={inputCls}
           />
-          <FirstProjectField onChange={setFirst} id="onramp-first-project" className={inputCls} disabled={busy} />
+          {asks && <FirstProjectField onChange={setFirst} id="onramp-first-project" className={inputCls} disabled={busy} />}
           <button
             onClick={create}
             disabled={busy}
@@ -709,6 +711,7 @@ function WorkspaceCard({ row, flash }) {
   const [creating, setCreating] = useState(false);
   const [name, setName] = useState('');
   const [first, setFirst] = useState(null);
+  const asks = ownsProjects(useAuth().user);
   const [busy, setBusy] = useState(false);
   const short = row?.company_name || 'this company';
   const count = Array.isArray(companies) ? companies.length : 0;
@@ -716,10 +719,10 @@ function WorkspaceCard({ row, flash }) {
   const create = async () => {
     const company_name = name.trim();
     if (!company_name) { flash('Enter a company name', 'error'); return; }
-    if (!first) { flash('Name its first project', 'error'); return; }
+    if (asks && !first) { flash('Name its first project', 'error'); return; }
     setBusy(true);
     try {
-      const created = await api.createCompany({ company_name, first_project: first });
+      const created = await api.createCompany({ company_name, ...(asks && { first_project: first }) });
       setCompanies([...(companies || []), created]);
       setActiveCompanyId(created.id);
       setCompany(created);
@@ -755,7 +758,7 @@ function WorkspaceCard({ row, flash }) {
           <input aria-label="Company name" value={name} onChange={(e) => setName(e.target.value)}
             onKeyDown={(e) => { if (e.key === 'Enter') create(); }}
             placeholder="Company name" disabled={busy} className={inputCls} />
-          <FirstProjectField onChange={setFirst} id="workspace-first-project" className={inputCls} disabled={busy} />
+          {asks && <FirstProjectField onChange={setFirst} id="workspace-first-project" className={inputCls} disabled={busy} />}
           <button type="button" onClick={create} disabled={busy}
             className="self-start px-4 py-2 rounded-lg bg-violet-600 text-white text-sm font-medium hover:bg-violet-700 disabled:opacity-50 whitespace-nowrap">
             {busy ? 'Creating…' : 'Create and switch'}

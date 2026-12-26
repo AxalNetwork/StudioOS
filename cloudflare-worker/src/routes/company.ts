@@ -30,7 +30,7 @@ import {
 import { membershipEvent } from '../services/companyMembershipEvents';
 import { seatEndedStatements } from '../services/compliance/companyTasks';
 import { checkSlug, slugHolder, generateSlug } from '../services/slugs';
-import { planFirstProject, readFirstProject } from '../services/companyProjectRule';
+import { type FirstProjectPlan, ownsProjects, planFirstProject, readFirstProject, SUPPORT_CREATES_NOTHING } from '../services/companyProjectRule';
 import { isStale } from '../services/projectMove';
 import { getSQL } from '../db';
 import { legalPatch, MESSAGES as LEGAL_MESSAGES } from './company_legal';
@@ -345,15 +345,22 @@ r.post('/company/create', async (c) => {
     }
     const l = legal.sets;
     const uid = newUid();
-    // D5454 part 7: a company has a project from its first moment, written in the same batch.
-    const first = readFirstProject(body.first_project);
-    if ('code' in first) return refuse(c, 400, { ...first, extra: { field: 'first_project' } });
-    const plan = await planFirstProject(c, user, first.choice, uid, await isSupportSession(c), async () => {
-      const { resolveFounderIdForCreate } = await import('./projects');
-      const sql = getSQL(c.env);
-      try { return await resolveFounderIdForCreate(user as any, {}, sql); } finally { await sql.end(); }
-    });
-    if (plan instanceof Response) return plan;
+    // D5454 part 7: a founder's company has a project from its first moment, written in the same batch. Someone who
+    // cannot own a project is not asked for one.
+    const support = await isSupportSession(c);
+    let plan: FirstProjectPlan | null = null;
+    if (body.first_project != null || ownsProjects(user)) {
+      const first = readFirstProject(body.first_project);
+      if ('code' in first) return refuse(c, 400, { ...first, extra: { field: 'first_project' } });
+      const planned = await planFirstProject(c, user, first.choice, uid, support, async () => {
+        const { resolveFounderIdForCreate } = await import('./projects');
+        const sql = getSQL(c.env);
+        // By the founder licence, whatever their primary role is: that is what they will open the project with.
+        try { return await resolveFounderIdForCreate({ ...user, role: 'founder' } as any, {}, sql); } finally { await sql.end(); }
+      });
+      if (planned instanceof Response) return planned;
+      plan = planned;
+    } else if (support) return refuse(c, 403, SUPPORT_CREATES_NOTHING);
     const at = nowIso();
     const statements = [c.env.DB.prepare(
       `INSERT INTO company_profiles
@@ -379,7 +386,7 @@ r.post('/company/create', async (c) => {
         `INSERT INTO company_membership_events (company_id, project_id, actor_user_id, target_user_id, kind, before_json, after_json)
          SELECT cp.id, NULL, ?, ?, 'join', NULL, '{"role_in_company":"Admin","is_primary_admin":true}' FROM company_profiles cp WHERE cp.uid = ?`
       ).bind(user.id, user.id, uid),
-      ...plan.statements,
+      ...(plan?.statements ?? []),
     ];
     let results: D1Result[];
     try {
@@ -388,7 +395,7 @@ r.post('/company/create', async (c) => {
       if (isStale(e)) return refuse(c, 409, { code: 'conflict', message: 'That project changed while you were saving. Nothing was created: reload and try again.' });
       throw e;
     }
-    await plan.committed(results);
+    await plan?.committed(results);
     const company = await c.env.DB.prepare('SELECT * FROM company_profiles WHERE uid = ?').bind(uid).first<Company>();
     return c.json(await detailDto(c.env, company!, user, await isSupportSession(c)));
   } catch (e) { return mapError(c, e); }
