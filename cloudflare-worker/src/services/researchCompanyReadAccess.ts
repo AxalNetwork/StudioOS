@@ -158,6 +158,8 @@ export const COMPANY_PROJECTIONS: readonly CompanyProjection[] = Object.freeze([
   { key: 'analysis_copy', rule: 'companies_fields', file: 'routes/research_project_attachments.ts', routes: ['POST /api/research/projects/:uid/attachments (an analysis copy names its subject)'] },
   { key: 'project_comparisons_company', rule: 'companies_fields', file: 'routes/research_project_comparisons.ts', routes: ['GET /api/research/projects/:uid/comparisons', 'POST /api/research/projects/:uid/subjects', 'POST /api/research/projects/:uid/comparisons', 'POST /api/research/projects/with-comparison', 'POST /api/research/projects/:uid/comparisons/:comparisonUid/members'] },
   { key: 'project_comparisons_fund', rule: 'funds', file: 'routes/research_project_comparisons.ts', routes: ['the same routes, fund kind'] },
+  { key: 'comparison_table_company', rule: 'companies_fields', file: 'services/researchComparisonTable.ts', routes: ['GET /api/research/projects/:uid/comparisons/:comparisonUid/table (company kind, D7841)'] },
+  { key: 'comparison_table_fund', rule: 'funds', file: 'services/researchComparisonTable.ts', routes: ['the same route, fund kind (D7841)'] },
   { key: 'validate_competitor_picker', rule: 'companies_fields', file: 'services/records/validate.ts', routes: ['the Validate competitor picker (its directory list)', 'the competitor record’s Research › Companies link'] },
   { key: 'validate_competitor_writer', rule: 'companies_fields', file: 'routes/cycle_validate.ts', routes: ['POST the Validate competitor writer with a directory_uid'] },
   { key: 'sector_pages', rule: 'sector', file: 'routes/research_sectors.ts', routes: ['GET /api/research/sectors', 'GET /api/research/sectors/:slug'] },

@@ -19,6 +19,7 @@ import research from '../src/routes/research.ts';
 import researchSectors from '../src/routes/research_sectors.ts';
 import competitors from '../src/routes/competitors.ts';
 import comparisons from '../src/routes/research_project_comparisons.ts';
+import comparisonCriteria from '../src/routes/research_project_comparison_criteria.ts';
 import projects from '../src/routes/research_projects.ts';
 import competitorPrices from '../src/routes/competitor_prices.ts';
 import attachments from '../src/routes/research_project_attachments.ts';
@@ -80,7 +81,7 @@ function fixture() {
 
 const app = new Hono<any>()
   .route('/api/research', research).route('/api/research', researchSectors)
-  .route('/api/research/projects', comparisons).route('/api/research/projects', attachments).route('/api/research/projects', projects)
+  .route('/api/research/projects', comparisons).route('/api/research/projects', comparisonCriteria).route('/api/research/projects', attachments).route('/api/research/projects', projects)
   .route('/api/competitors', competitors).route('/api/competitor-prices', competitorPrices)
   .route('/api/cycle/validate', cycleValidate);
 app.onError((error, c) => c.json({ detail: error.message }, error.message === 'Unauthorized' ? 401 : 500));
@@ -281,6 +282,14 @@ test('project comparisons: each kind follows its rule; saved subjects keep their
       .run(set, subject, ACCOUNTS[who].id);
     const again = await call(env, 'GET', `/api/research/projects/${project}/comparisons`, who);
     const member = again.body.comparisons.find((k: any) => k.uid === `cmp-${ACCOUNTS[who].id}`).members[0];
+    // D7841: one comparison's table follows the same rule, and says so when it leaves the values out.
+    const table = await call(env, 'GET', `/api/research/projects/${project}/comparisons/cmp-${ACCOUNTS[who].id}/table`, who);
+    assert.equal(table.status, 200, who);
+    if (COMPANIES.has(who)) assert.deepEqual([table.body.directory, table.body.members[0].values], ['ok', member.values], who);
+    else {
+      assert.deepEqual([table.body.directory, table.body.members[0].name, table.body.members[0].withheld], ['withheld', 'Served Robotics (saved)', ['values', 'review_status']], who);
+      assert.equal('values' in table.body.members[0], false, who);
+    }
     if (COMPANIES.has(who)) {
       assert.ok(member.values, `${who}: values`);
     } else {

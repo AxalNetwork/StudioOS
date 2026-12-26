@@ -249,7 +249,7 @@ function statementCell(field: ProposedField, fs: FieldStatements, reviews: Map<s
 const text = (v: unknown): string | null => (typeof v === 'string' && v.trim() !== '' ? v.trim() : null);
 
 /** D7748: one fund's vehicle facts and statements from the comparison's one read; both `null` when that read failed. */
-function fundStatementsOf(all: Map<string, FundStatements> | null, uid: string): [Map<ProposedField, FactRow> | null, FundStatements | null] {
+export function fundStatementsOf(all: Map<string, FundStatements> | null, uid: string): [Map<ProposedField, FactRow> | null, FundStatements | null] {
   if (!all) return [null, null];
   const st = all.get(uid) ?? { current: [], past: [] };
   return [factsOf(st), st];
@@ -297,7 +297,7 @@ export const admitsKind = (user: KindViewer, kind: Kind) => (kind === 'company' 
 const refuseKind = (c: Context<any>, kind: Kind) => (kind === 'company' ? refuseCompanies(c) : refuseFunds(c));
 
 /** The uids still held in the fund directory but no longer served (a list taken down). */
-async function withdrawnFunds(env: Env, uids: string[]): Promise<Set<string>> {
+export async function withdrawnFunds(env: Env, uids: string[]): Promise<Set<string>> {
   if (!uids.length) return new Set();
   const rows = await env.DB.prepare('SELECT uid FROM research_fund_directory WHERE uid IN (SELECT value FROM json_each(?))')
     .bind(JSON.stringify(uids)).all<{ uid: string }>();
@@ -305,7 +305,7 @@ async function withdrawnFunds(env: Env, uids: string[]): Promise<Set<string>> {
 }
 
 /** D7823: the company uids the review ledger withdrew or excluded, so the served rows leave them out. */
-async function withdrawnCompanies(env: Env, uids: string[]): Promise<Set<string>> {
+export async function withdrawnCompanies(env: Env, uids: string[]): Promise<Set<string>> {
   if (!uids.length) return new Set();
   const rows = await env.DB.prepare(
     `SELECT uid FROM research_company_reviews WHERE status IN ('withdrawn', 'excluded') AND uid IN (SELECT value FROM json_each(?))`,
