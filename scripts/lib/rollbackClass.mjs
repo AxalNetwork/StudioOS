@@ -25,7 +25,8 @@
 //                  counts as created here only when it is proven absent
 //                  before: `CREATE TABLE IF NOT EXISTS` on a table that
 //                  exists, or might, proves nothing.
-//   manual         anything else. Unknown is manual: a statement this module
+//   manual         a pending migration says so (`-- rollback: manual <reason>`,
+//                  D10472), or anything else. Unknown is manual: a statement this module
 //                  does not recognise, a plan it cannot read, or a deployed
 //                  state it could not observe is never treated as safe.
 //
@@ -40,6 +41,8 @@ export const CLASSES = Object.freeze(['auto', 'auto-additive', 'manual']);
 
 // Each rule that makes a release `manual`, with the reason a person reads.
 export const MANUAL_RULES = Object.freeze({
+  'declared-manual': 'the migration declares its release manual to roll back',
+  'marker-malformed': 'a rollback marker that is not `-- rollback: manual <reason>` (unknown is manual)',
   'drop': 'a drop: the previous Worker still reads what this removes',
   'rename': 'a rename: the previous Worker still uses the old name',
   'not-null-no-default': 'a NOT NULL column with no default: the previous Worker inserts rows without it',
@@ -133,6 +136,26 @@ export function sqlStatements(sql) {
     buf += ch;
   }
   push();
+  return out;
+}
+
+/**
+ * D10472 (#10472): what a migration says about its own rollback. The one form is
+ * a comment line of its own, `-- rollback: manual <reason>`. Returns
+ * `[{ rule, line, reason }]`; a line that reads like a marker and is not that
+ * form is `marker-malformed`, so a typing slip never reads as "no marker".
+ * There is no marker that makes a release safer. Prose that only begins with
+ * the word rollback is not one.
+ */
+export function rollbackMarkers(sql) {
+  const out = [];
+  String(sql ?? '').split(/\r?\n/).forEach((text, i) => {
+    if (!/^\s*(?:--|\/\*)[\s*-]*roll[\s_-]?back\s*(?:[:=]|(?:manual|auto|auto-additive|safe|none)\b)/i.test(text)) return;
+    const reason = /^--\s*rollback:\s+manual\s+(\S.*)$/.exec(text.trim())?.[1].trim();
+    // `<reason>` copied from the documentation says nothing.
+    if (reason && /[a-z0-9]/i.test(reason) && !/^<[^>]*>$/.test(reason)) out.push({ rule: 'declared-manual', line: i + 1, reason });
+    else out.push({ rule: 'marker-malformed', line: i + 1, reason: null });
+  });
   return out;
 }
 
@@ -295,6 +318,9 @@ export function classifyMigrations(files, { priorTables = null } = {}) {
     if (typeof f.sql !== 'string') {
       reasons.push({ rule: 'migration-unreadable', file: f.name, line: null, text: MANUAL_RULES['migration-unreadable'] });
       continue;
+    }
+    for (const mark of rollbackMarkers(f.sql)) {
+      reasons.push({ rule: mark.rule, file: f.name, line: mark.line, text: mark.reason ? `${MANUAL_RULES[mark.rule]}: ${mark.reason}` : MANUAL_RULES[mark.rule] });
     }
     for (const st of sqlStatements(f.sql)) {
       const v = classifyStatement(st.text, created, added, prior);

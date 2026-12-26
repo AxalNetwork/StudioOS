@@ -124,7 +124,7 @@ export default function FundHistoryPage({ today }) {
   return (
     <main className="fo-page" data-testid="fund-history-page">
       <header className="fo-page-head">
-        <div className="fo-crumb"><Link to={fundZoneHref('/funds', fundId)} data-testid="link-history-overview">Fund ‹ Overview</Link> ‹ <b>Quarterly history</b></div>
+        <div className="fo-crumb"><Link to={fundZoneHref('/funds', fundId)} data-testid="link-history-overview">My fund ‹ Overview</Link> ‹ <b>Quarterly history</b></div>
         <div className="fo-head-row">
           <div>
             <h1>Quarterly history</h1>

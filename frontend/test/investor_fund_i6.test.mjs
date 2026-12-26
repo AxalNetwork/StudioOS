@@ -10,7 +10,7 @@ const app = read('frontend/src/App.jsx');
 
 test('I6 renders the requested institutional fund surfaces', () => {
   for (const copy of [
-    'Run my fund',
+    '<h1>My fund</h1>',
     'LP registry',
     'Capital calls &amp; distributions',
     'Fund accounting',

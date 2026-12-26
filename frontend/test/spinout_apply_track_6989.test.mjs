@@ -10,7 +10,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { LAB_APPLY_HREF, LAB_APPLY_HREF_SIGNED_IN, LAB_TRACK_IDS, labApplyHref, trackFromSearch } from '../src/lib/spinoutLab.js';
+import { LAB_APPLY_HREF, LAB_APPLY_HREF_SIGNED_IN, LAB_TRACK_IDS, START_POINTS, labApplyHref, trackFromSearch } from '../src/lib/spinoutLab.js';
 import { LAB_TRACKS } from '../src/lib/spinoutLabArsenal.js';
 import { LANE_COPY, MEMBERSHIP_STEPS, SPINOUT_LAB_SIGNUP, registerHeading } from '../src/lib/registerCopy.js';
 import { sanitizeNextPath } from '../src/lib/pendingNext.js';
@@ -94,7 +94,8 @@ test('6989: the application preselects the carried starting point, and none when
   const html = step1({ track: 'fit' });
   assert.ok(pressed(html, 'fit'));
   assert.ok(!pressed(html, 'form') && !pressed(html, 'line'));
-  for (const t of LAB_TRACKS) assert.ok(html.includes(`>${t.name}<`), t.name);
+  for (const p of START_POINTS) assert.ok(html.includes(`>${p.title}<`) && html.includes(`>${p.copy}<`), p.title);
+  for (const t of LAB_TRACKS) assert.ok(!html.includes(`>${t.name}<`), `${t.name}: the form uses the Lab page's words, not the app's (D7009 part 2)`);
   const none = step1({ track: '' });
   assert.ok(LAB_TRACKS.every((t) => !pressed(none, t.id)), 'nothing is chosen for the applicant');
 });

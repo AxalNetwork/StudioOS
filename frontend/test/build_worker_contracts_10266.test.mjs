@@ -66,6 +66,8 @@ test('verdict: zero tests, skips, todos and a failed run each fail; a clean run 
   assert.deepEqual(verdict([f], {}, 0), [`${f} ran no test`]);
   assert.deepEqual(verdict([f], row(3, { skipped: 1 }), 0), [`${f} skipped 1 test(s)`]);
   assert.deepEqual(verdict([f], row(3, { todo: 2 }), 0), [`${f} left 2 test(s) as todo`]);
+  assert.deepEqual(verdict([f], row(0, { skippedSuites: 1 }), 0), [`${f} ran no test`, `${f} skipped 1 suite(s)`]);
+  assert.deepEqual(verdict([f], row(1, { todoSuites: 2 }), 0), [`${f} left 2 suite(s) as todo`]);
   assert.deepEqual(verdict([f], row(3), 1), ['node --test exited 1']);
   assert.deepEqual(verdict([], {}, 0), ['no test file was named']);
 });
@@ -80,6 +82,9 @@ test('the workflow\'s own step commands fail for a missing, empty, skipping or f
   const empty = fixture('empty.test.ts', 'export {};\n');
   const skipped = fixture('skip.test.mjs', "import test from 'node:test';\ntest('ran', () => {});\ntest('skipped', t => t.skip());\n");
   const todo = fixture('todo.test.mjs', "import test from 'node:test';\ntest('ran', () => {});\ntest.todo('later');\n");
+  // #11071: a passing sibling must not hide a directive on the suite itself.
+  const skippedSuite = fixture('skip-suite.test.mjs', "import test from 'node:test';\ntest('ran', () => {});\ntest.describe.skip('group', () => { test.it('inside', () => {}); });\n");
+  const todoSuite = fixture('todo-suite.test.mjs', "import test from 'node:test';\ntest('ran', () => {});\ntest.describe.todo('later', () => {});\n");
   const failing = fixture('fail.test.mjs', "import test from 'node:test';\ntest('red', () => { throw new Error('red'); });\n");
   const crashing = fixture('crash.test.ts', "import 'no-such-package-10266';\n");
   const gone = join(dir, 'gone.test.ts');
@@ -94,6 +99,12 @@ test('the workflow\'s own step commands fail for a missing, empty, skipping or f
     const lines = ok.stdout.split('\n');
     assert.ok(lines.includes(`discovered: 2 file(s): ${good}, ${good2}`), ok.stdout);
     assert.ok(lines.includes(`executed: 3 test(s): ${good} 2, ${good2} 1`), ok.stdout);
+    for (const [file, reason] of [[skippedSuite, 'skipped 1 suite(s)'], [todoSuite, 'left 1 suite(s) as todo']]) {
+      const res = run(command, [good, file]);
+      assert.equal(res.status, 1, res.stdout + res.stderr);
+      assert.ok(res.stdout.split('\n').includes(`executed: 3 test(s): ${good} 2, ${file} 1`), res.stdout);
+      assert.ok(res.stderr.split('\n').includes(`::error::${file} ${reason}`), res.stderr);
+    }
     for (const [label, files] of [['one expected file missing', [good, gone]], ['both expected files missing', [gone, gone.replace('gone', 'gone2')]],
       ['a file with no test', [empty]], ['a skipped test', [skipped]], ['a todo test', [todo]], ['a failing test', [failing]],
       ['a file that cannot load', [crashing]], ['no file named', []]]) {
