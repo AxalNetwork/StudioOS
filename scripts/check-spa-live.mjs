@@ -538,13 +538,13 @@ async function checkAsset(base, ref, quiet = false, attempts = RETRIES) {
   return lastErr;
 }
 
-async function fetchOnce(url, extraHeaders = {}) {
+async function fetchOnce(url, extraHeaders = {}, redirect = extraHeaders.Authorization ? 'error' : 'follow') {
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), TIMEOUT_MS);
   try {
     const res = await fetch(url, {
       // D10206: a request that carries the release token never follows a redirect to another host.
-      redirect: extraHeaders.Authorization ? 'error' : 'follow',
+      redirect,
       signal: ctrl.signal,
       headers: { 'User-Agent': 'axal-spa-smoke/1.0', ...extraHeaders },
     });
@@ -727,7 +727,8 @@ async function checkServedVersion(base, expected = process.env.SMOKE_EXPECT_SHA 
   let verdict = { ok: false, sha: null, reason: 'not checked' };
   for (let attempt = 1; attempt <= attempts; attempt++) {
     try {
-      const { status, body } = await fetchOnce(url);
+      // D10206: a host that redirects to the other one serves no release of its own, so its redirect is the answer.
+      const { status, body } = await fetchOnce(url, {}, RELEASE_MODE ? 'manual' : 'follow');
       verdict = { ...versionVerdict(status, body, expected), stamp: servedStamp(body) };
       const bad = verdict.ok ? stampReasons([{ host: base, ...verdict }]) : null;
       if (bad) Object.assign(verdict, { ok: false, reason: bad });

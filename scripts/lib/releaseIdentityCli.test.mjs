@@ -44,6 +44,10 @@ globalThis.fetch = async (input, init = {}) => {
   const u = new URL(input), p = u.pathname, auth = (init.headers || {}).Authorization || null;
   appendFileSync(process.env.REQUEST_LOG, JSON.stringify({ url: String(input), auth, redirect: init.redirect ?? null }) + '\\n');
   if (p === '/api/public/version') {
+    // As fetch does: a followed redirect answers with the body of the host it leads to.
+    const to = JSON.parse(process.env.REDIRECTS || '{}')[u.host];
+    if (to && init.redirect === 'manual') return new Response('', { status: 302, headers: { location: 'https://' + to + p } });
+    if (to) return globalThis.fetch('https://' + to + p, init);
     const list = serves[u.host] || [null]; const i = asked[u.host] = (asked[u.host] ?? -1) + 1; const sha = list[Math.min(i, list.length - 1)];
     const stamps = JSON.parse(process.env.STAMPS || '{}');
     return sha ? Response.json({ sha, ...(stamps[u.host] || stamps['*']) }) : Response.json({}, { status: 503 });
@@ -129,6 +133,16 @@ test('a missing expectation, an unknown mode or a missing host fails as a local 
     assert.equal(r.status, 1, r.out);
     assert.equal(r.rows.length, 1, r.rows.join(' | '));
     assert.match(r.rows[0], /^\[local input\] served release — /);
+  }
+});
+
+test('a host that only redirects to the other one is not a second host serving the release', () => {
+  for (const [from, to] of [['app.axal.vc', 'axal.vc'], ['axal.vc', 'app.axal.vc']]) {
+    for (const env of [release, monitor]) {
+      const r = smoke(SHIPPED, { ...env, REDIRECTS: JSON.stringify({ [from]: to }) });
+      assert.equal(r.status, 1, r.out);
+      assert.deepEqual(r.rows, [`served release — https://${from} named no commit: HTTP 302 (expected 200)`]);
+    }
   }
 });
 
