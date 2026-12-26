@@ -7,7 +7,7 @@
     "node": ">=22"
   },
   "dependencies": {
-    "@anthropic-ai/sdk": "1.15.0",
+    "@anthropic-ai/sdk": "1.18.0",
     "@google/genai": "3.7.0",
     "openai": "7.62.0"
   }
