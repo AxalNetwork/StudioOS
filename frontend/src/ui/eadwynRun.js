@@ -15,6 +15,8 @@
  *   landed        the proposal, in the card: Keep, Edit, Discard
  *   refused       out of tokens, at the control: Top up
  *   run_failed    the run did not finish; nothing was kept. Retry
+ *   answered      the page's own words in place of a price or a proposal (ERL-20: not enough recorded). The
+ *                 surface's `quote` or `run` rejects with `{ answered }` and draws it; the control can be pressed again
  *
  * REFUSALS (ERL-11). Out of tokens comes from the Worker (`tokenRefusal`, `lib/aiTokens.js`) and offers Top
  * up. No licence and not allowed for this role are known before the press: the surface passes them, the
@@ -35,9 +37,9 @@ export const RUN_COPY = Object.freeze({
   proposed: 'proposed, not kept',
 });
 
-export const RUN_STEPS = Object.freeze(['idle', 'quoting', 'confirm', 'quote_failed', 'running', 'landed', 'refused', 'run_failed']);
+export const RUN_STEPS = Object.freeze(['idle', 'quoting', 'confirm', 'quote_failed', 'running', 'landed', 'refused', 'run_failed', 'answered']);
 
-export const initialRun = Object.freeze({ step: 'idle', quote: null, proposal: null, refusal: null });
+export const initialRun = Object.freeze({ step: 'idle', quote: null, proposal: null, refusal: null, answer: null });
 
 /**
  * One reducer for every control. An event that does not belong to the current step changes nothing, so a
@@ -47,12 +49,13 @@ export function runReducer(state, event) {
   const s = state || initialRun;
   switch (event?.type) {
     case 'press':
-      return s.step === 'idle' || s.step === 'run_failed' || s.step === 'quote_failed' ? { ...initialRun, step: 'quoting' } : s;
+      return s.step === 'idle' || s.step === 'run_failed' || s.step === 'quote_failed' || s.step === 'answered' ? { ...initialRun, step: 'quoting' } : s;
     case 'quoted':
       if (s.step !== 'quoting') return s;
       return validQuote(event.quote) ? { ...s, step: 'confirm', quote: event.quote } : { ...s, step: 'quote_failed' };
     case 'quote_error':
       if (s.step !== 'quoting') return s;
+      if (event.error?.answered) return { ...initialRun, step: 'answered', answer: event.error.answered };
       return tokenRefusal(event.error) ? { ...initialRun, step: 'refused', refusal: 'tokens' } : { ...s, step: 'quote_failed' };
     case 'cancel':
       return s.step === 'confirm' || s.step === 'quote_failed' || s.step === 'refused' ? initialRun : s;
@@ -62,6 +65,7 @@ export function runReducer(state, event) {
       return s.step === 'running' ? { ...s, step: 'landed', proposal: event.proposal ?? null } : s;
     case 'run_error':
       if (s.step !== 'running') return s;
+      if (event.error?.answered) return { ...initialRun, step: 'answered', answer: event.error.answered };
       return tokenRefusal(event.error) ? { ...initialRun, step: 'refused', refusal: 'tokens' } : { ...s, step: 'run_failed' };
     case 'decided':
       return s.step === 'landed' ? initialRun : s;

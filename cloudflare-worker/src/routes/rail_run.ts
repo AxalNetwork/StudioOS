@@ -53,13 +53,13 @@ import { Hono } from 'hono';
 import type { Env, User } from '../types';
 import { requireAuth, selectJwt } from '../auth';
 import { canAccessProject } from '../services/projectAccess';
-import { run as aiRun, quoteRun, type RunOptions, type RunResult } from '../services/aiRouter';
+import { assistOff, run as aiRun, quoteRun, type RunOptions, type RunResult } from '../services/aiRouter';
 import { loadAiBudget } from '../services/aiBudget';
 import { proposeRail } from '../services/railProposals';
 import { FORM_TEXT_JOBS, fieldsOf, type FillField } from '../services/fills/fields';
 import { MAX_RUN_ROWS, fieldsToAsk, formMessages, gatherForm, gatherScoped, parseFields, parseRows, type Dropped } from '../services/fills/formRun';
 import { isExplorer, parentKey, scopeOf } from '../services/fills/scopes';
-import { runRefusalView } from '../util/railContext';
+import { railFor, refuseAssistOff, runRefusalView } from '../util/railContext';
 import { HINT_DEPS, HintRefused } from '../services/ai/themeHints';
 import { SEGMENT_FORM, SEGMENT_JOB, segmentHints, segmentSection, type Interviewee } from '../services/ai/segmentHints';
 import { activeCompanyFor } from '../middleware/activeCompany';
@@ -270,6 +270,12 @@ export function railRunRoutes(deps: { run?: Runner; quote?: Quoter; controls?: r
     return space;
   }
 
+  /**
+   * D4865: whether the member turned Eadwyn off where they pressed. The rail's switch is stored under the rail's
+   * workspace (`X-Rail-Page`, D765), not the control's matrix page, which `run()` checks: both must be on.
+   */
+  const controlOff = (c: any, user: User, control: PageControl) => assistOff(c.env, Number(user.id), railFor(c, { page: control.page }).page);
+
   /** D9835: what a control's run is asked, from the record it read. */
   const controlRunInput = (user: User, control: PageControl, space: Space, record: { type: string; id: number; row: Record<string, unknown> }, model: string | undefined): RunOptions => {
     const { messages, guardText } = control.messages(record, space);
@@ -288,12 +294,15 @@ export function railRunRoutes(deps: { run?: Runner; quote?: Quoter; controls?: r
     const control = controlFor(controls, body?.page, body?.control);
     if (!control) return refusal(c, 404, { code: 'unknown_control', message: CONTROL_SENTENCES.unknown_control });
     if ((await selectJwt(c))?.payload?.impersonated_by) return refusal(c, 403, { code: 'support_session_refused', message: CONTROL_SENTENCES.support_session_refused });
+    if (await controlOff(c, user, control)) return refuseAssistOff(c);
     const space = await controlSpace(c, user, control, body?.space);
     if (space instanceof Response) return space;
     const recordId = body?.record == null ? null : Number(body.record);
     if (recordId !== null && (!Number.isSafeInteger(recordId) || recordId <= 0)) return refusal(c, 404, { code: 'record_not_found', message: CONTROL_SENTENCES.record_not_found });
-    const record = await control.read(c.env, space, recordId);
+    const record = await control.read(c.env, space, recordId, user);
     if (!record) return refusal(c, 404, { code: 'record_not_found', message: CONTROL_SENTENCES.record_not_found });
+    const short = control.short?.(record);
+    if (short) return refusal(c, 409, { code: 'evidence_short', message: short });
     const q = await quote(c.env, controlRunInput(user, control, space, record, typeof body?.model === 'string' && body.model ? body.model : undefined));
     if (!q.ok) {
       const v = runRefusalView(q) ?? { status: 503 as const, code: q.refusal || 'model_unavailable', message: CONTROL_SENTENCES.model_unavailable };
@@ -330,6 +339,7 @@ export function railRunRoutes(deps: { run?: Runner; quote?: Quoter; controls?: r
     if (!asked) return refusal(c, 400, { code: 'space_invalid', message: CONTROL_SENTENCES.space_invalid });
     const uid = typeof body?.quote === 'string' ? body.quote : '';
     if (!uid) return refusal(c, 409, { code: 'quote_required', message: CONTROL_SENTENCES.quote_required });
+    if (await controlOff(c, user, control)) return refuseAssistOff(c);
     const used = await c.env.DB.prepare(
       `UPDATE ai_rail_quotes SET used_at = datetime('now')
         WHERE uid = ? AND user_id = ? AND rail_page = ? AND control_key = ? AND used_at IS NULL AND datetime(expires_at) > datetime('now')
@@ -342,8 +352,10 @@ export function railRunRoutes(deps: { run?: Runner; quote?: Quoter; controls?: r
     const space = await controlSpace(c, user, control, quoted, true);
     if (space instanceof Response) return space;
     const recordId = Number(String(used.record_ref).split(':').pop());
-    const before = await control.read(c.env, space, recordId);
+    const before = await control.read(c.env, space, recordId, user);
     if (!before || `${before.type}:${before.id}` !== used.record_ref) return refusal(c, 404, { code: 'record_not_found', message: CONTROL_SENTENCES.record_not_found });
+    const short = control.short?.(before);
+    if (short) return refusal(c, 409, { code: 'evidence_short', message: short });
     const runInput = controlRunInput(user, control, space, before, used.model ?? undefined);
 
     const events: string[] = [];
@@ -359,14 +371,14 @@ export function railRunRoutes(deps: { run?: Runner; quote?: Quoter; controls?: r
       return finish();
     }
     const usageLogId = result.usageLogId ?? null;
-    const after = await control.read(c.env, space, recordId);
+    const after = await control.read(c.env, space, recordId, user);
     const proposals: Array<Record<string, unknown>> = [];
     let dropped: Array<{ field: string; why: string }> = [];
     if (!after || recordDigest(after.row) !== recordDigest(before.row)) {
       // A record someone changed while the run read it: nothing is proposed over the new value.
       dropped = [{ field: '', why: 'record_changed' }];
     } else {
-      const payload = control.parse(String(result.output ?? ''));
+      const payload = control.parse(String(result.output ?? ''), before);
       if (!payload) dropped = [{ field: '', why: 'unreadable_answer' }];
       else {
         const p = await proposeRail(c.env, {

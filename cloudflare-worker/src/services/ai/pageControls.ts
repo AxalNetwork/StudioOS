@@ -6,17 +6,21 @@
  * `control:<key>`), the spaces it works in (D9277: a company or a project), how it finds and reads its record inside
  * that space, what it asks the model, and how it reads the answer into a proposal's payload.
  *
- * `PAGE_CONTROLS` is empty on purpose. Each surface issue registers its own control here (D5130.md:39 maps them);
- * this file and `routes/rail_run.ts` only give them one contract. Until then the routes answer `unknown_control`
- * for every press, and the tests register a fixture through `railRunRoutes({ controls })`.
+ * Each surface issue registers its own controls in `PAGE_CONTROLS` (D5130.md:39 maps them); this file and
+ * `routes/rail_run.ts` only give them one contract. Grow's two came first (D4865), then Calls' three (D7512), then Help's two (D7514). A press with no control
+ * registered answers `unknown_control`, and the tests register fixtures through `railRunRoutes({ controls })`.
  *
  * THE RECORD BELONGS TO THE SPACE. `read` is given the space the member was just found to be in, and must bind it:
  * a project control reads a row `WHERE project_id = space.projectId`, a company control a row of `space.companyId`.
  * A record of another project or company is therefore "not found", never read.
  */
-import type { Env } from '../../types';
+import type { Env, User } from '../../types';
 import type { Space, SpaceKind } from '../eadwynSpace';
 import type { RunOptions } from '../aiRouter';
+import { GROW_CONTROLS } from '../growPageControls';
+import { CALL_CONTROLS } from '../callPageControls';
+import { HELP_CONTROLS } from '../helpPageControls';
+import { FORMATION_CONTROLS } from '../formationPageControls';
 
 /** A control's key: the rail option grammar's `<verb>:<object>`. */
 export const CONTROL_KEY_RE = /^[a-z]{1,24}:[a-z0-9_-]{1,60}$/;
@@ -38,18 +42,26 @@ export interface PageControl {
   /** The router task the run is priced and run as. */
   task: RunOptions['task'];
   scopes: readonly SpaceKind[];
-  /** The record in this space, or null when it is not there (another space's record reads as missing). */
-  read(env: Env, space: Space, recordId: number | null): Promise<ControlRecord | null>;
+  /**
+   * The record in this space, or null when it is not there (another space's record reads as missing). `user` is the
+   * member who pressed, for a record with a rule of its own on who may act on it (D7512); refused reads as missing.
+   */
+  read(env: Env, space: Space, recordId: number | null, user: User): Promise<ControlRecord | null>;
+  /**
+   * D4865 (ERL-20): why the record holds too little to run on, in a sentence for the member, or null when it is
+   * enough. Asked before a price is read and again before the run: a short record is never priced and never run.
+   */
+  short?(record: ControlRecord): string | null;
   /** What the model is told, from the record alone. */
   messages(record: ControlRecord, space: Space): { messages: NonNullable<RunOptions['messages']>; guardText: string };
-  /** The model's answer as a proposal payload, or null when it is not one. */
-  parse(output: string): Record<string, unknown> | null;
+  /** The model's answer as a proposal payload, or null when it is not one the record supports. */
+  parse(output: string, record: ControlRecord): Record<string, unknown> | null;
   /** The longest answer the run asks for. */
   maxTokens?: number;
 }
 
 /** Surface issues add their controls here. */
-export const PAGE_CONTROLS: readonly PageControl[] = Object.freeze([]);
+export const PAGE_CONTROLS: readonly PageControl[] = Object.freeze([...GROW_CONTROLS, ...CALL_CONTROLS, ...HELP_CONTROLS, ...FORMATION_CONTROLS]);
 
 /** The control registered for this page and key, or null. Pages match without regard to case, as the matrix does. */
 export function controlFor(controls: readonly PageControl[], page: unknown, key: unknown): PageControl | null {

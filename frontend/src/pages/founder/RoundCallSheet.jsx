@@ -8,6 +8,8 @@ import { reportError } from '../../lib/log';
 import { callHref } from '../raise/calls/callsModel';
 import Lightbox from '../../ui/Lightbox';
 import ActionSheet, { primary, ghost } from '../../ui/ActionSheet';
+import CallEadwyn from './CallEadwyn';
+import { CALL_CONTROLS } from './callEadwynModel';
 import { useCallRead, CallReadState, callButton, callInput, moneyCents, dollarsToCents, callDate } from './roundCallParts';
 import {
   NOT_RECORDED, SOURCE_FILTERS, SOURCE_ON, SOURCE_OWNER_ONLY, SOURCE_REMATCH, SOURCE_TODAY, SOURCE_WHY, sourceChip, sourceFooter, sourceRows, sourceTicks,
@@ -328,6 +330,7 @@ function RoundCallFlow({projectId,onClose,initialCall}) {
     retrySource:()=>setSourceRun(n=>n+1),
     requestCounsel:()=>run(async()=>{await roundCallsApi.requestCounsel(uid,page.call.revision);setCleared(false);setPage(await roundCallsApi.page(uid));}),retryMatches:()=>setMatchRun(n=>n+1),
     includeMatches:value=>{touched.current=true;setIncludeMatches(value);},
+    leaveOut:ids=>{touched.current=true;setChosen(values=>values.filter(value=>!ids.includes(value)));},
     choose:id=>{touched.current=true;setChosen(values=>values.includes(id)?values.filter(value=>value!==id):[...values,id]);}};
   const ready=context.data&&resume.data;
   if(ready&&!resume.data.open)return <RoundCallSheetView state={{step,fields,context:context.data,chosen,includeMatches,matches,invites,inviting,page,source,sourceId,canSet,busy,error,outcome,uid,editing,choosing,note,projectId,dismissed,acks,cleared,saved:savedDraft,wording:wording?.uid===uid&&wording?.projectId===projectId?wording:null}} on={on} onClose={onClose}/>;
@@ -499,10 +502,13 @@ function SourceAudience({s,on}) {
   if(src?.error)return <Unreadable what="The closed call’s investors" claim="Nothing is ticked from it until it can be read." onRetry={on.retrySource} size="block"/>;
   if(!src?.data)return <section className={card} aria-label="The closed call’s investors" role="status" data-testid="call-source-loading"><p className="text-sm">Reading the closed call’s investors…</p>
     {[70,55,62].map(w=><span key={w} className="block h-3 rounded bg-gray-100 dark:bg-gray-800" style={{width:`${w}%`}}/>)}</section>;
-  const d=src.data,rows=sourceRows(d,filter),closed=shortDate(d.source?.closed_at);
+  const d=src.data,rows=sourceRows(d,filter),closed=shortDate(d.source?.closed_at),callId=s.page?.call?.id;
+  // D7512 (RAC20C): only an investor ticked now can be proposed out, and keeping it only unticks them.
+  const ticked=new Map((d.rows||[]).filter(r=>r.prospect_id!=null&&s.chosen.includes(r.prospect_id)).map(r=>[r.prospect_id,r.name||'Name not recorded']));
   return <section className={card} aria-label={'From '+d.source.name} data-testid="call-source-audience">
     <div><h3 className="font-semibold">{`From ${d.source.name}${closed?`, closed ${closed}`:''}`}</h3>
       <p className="text-xs text-axal-muted">Its chosen investors, ticked when still verified on Axal and in your pipeline. {SOURCE_REMATCH}</p></div>
+    {s.canSet!==false&&callId&&(d.rows||[]).length?<CallEadwyn key={callId} control={CALL_CONTROLS.leaveOut} projectId={s.projectId} callId={callId} live={ticked} onKeep={on.leaveOut}/>:null}
     <div role="group" aria-label="Filter past recipients" className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1">{SOURCE_FILTERS.map(([key,label])=>{const n=sourceChip(d,key);
       return <button key={key} type="button" aria-pressed={filter===key} className={`${filter===key?primary:ghost} shrink-0 whitespace-nowrap`} onClick={()=>setFilter(key)} data-testid={'call-source-chip-'+key}>{`${label} ${n==null?NOT_RECORDED:n}`}</button>;})}</div>
     {rows.length?<ul className="divide-y divide-axal-hairline border-y border-axal-hairline dark:divide-gray-700 dark:border-gray-700" aria-label={'Chosen on '+d.source.name}>
@@ -645,7 +651,7 @@ export function RoundCallSheetView({state:s,on,onClose}) {
       :<button type="button" className={primary} disabled={s.busy||!sendable} onClick={on.send}>Send the call</button>}</>;
   return <ActionSheet eyebrow={`New call · step ${s.step+1} of 5`} title={ROUND_CALL_STEPS[s.step]} titleId={CALL_SHEET.titleId} sub={CALL_SHEET.sub} testId={CALL_SHEET.testId}
     onClose={onClose} steps={ROUND_CALL_STEPS} step={s.step} banner={s.error?{tone:'error',text:s.error}:null} footer={footer}>
-    {s.outcome?<SendResult s={s}/>:<fieldset disabled={s.busy} className="space-y-3">
+    {s.outcome?<SendResult s={s}/>:<fieldset disabled={s.busy} className="min-w-0 space-y-3">
       {s.step===0&&<RoundStep s={s} on={on}/>}
       {s.step===1&&<MaterialsStep s={s} on={on}/>}
       {s.step===2&&<AudienceStep s={s} on={on}/>}
