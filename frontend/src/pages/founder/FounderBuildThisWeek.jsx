@@ -9,6 +9,9 @@ import ZoneToolbar from '../../workspaces/ZoneToolbar';
 import { founderZoneActions } from '../../workspaces/founderZoneActions';
 import { founderZoneFilters } from '../../workspaces/founderZoneFilters';
 import { LensLink } from '../../workspaces/lens';
+import { dayWords } from '../work/milestoneModel.js';
+import BuildWeekPlan from './BuildWeekPlan';
+import { weekOf } from './weekPlanModel.js';
 
 
 const formatProgress = (item) => {
@@ -18,14 +21,8 @@ const formatProgress = (item) => {
   return item.current !== null && item.current !== undefined ? `${item.current}${item.unit ? ` ${item.unit}` : ''}` : 'Progress not recorded';
 };
 
-const weekRange = () => {
-  const start = new Date();
-  start.setDate(start.getDate() - ((start.getDay() + 6) % 7));
-  const end = new Date(start);
-  end.setDate(start.getDate() + 6);
-  const format = (value) => new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric' }).format(value);
-  return `${format(start)}–${format(end)}`;
-};
+// The Worker's week, so the heading, the plan and the commitment history name the same seven days.
+const weekRange = () => { const { start, end } = weekOf(); return `${dayWords(start)} to ${dayWords(end)}`; };
 
 function commitmentState(item) {
   if (item.current === null || item.current === undefined || item.current === '') return ['Not recorded', 'neutral'];
@@ -132,7 +129,7 @@ export default function FounderBuildThisWeek() {
           <header className="fb-week-header">
             <div className="fb-week-crumb"><Link to="/build" data-testid="link-week-back"><ArrowLeft size={13} /> Build</Link><span>/</span><strong>This week</strong></div>
             <div className="fb-week-title-row">
-              <div><h1>This week · {weekRange()}</h1><p className="fb-week-subtitle">Current commitments read from the selected startup's roadmap.</p></div>
+              <div><h1>This week · {weekRange()}</h1><p className="fb-week-subtitle">Plan the week against one milestone, then review what was delivered and what is unfinished.</p></div>
             </div>
             <nav className="fb-week-zone-nav" aria-label="Build sections">
               <LensLink to={`/build/this-week${selectedId ? `?project_id=${selectedId}` : ''}`} className="is-active" data-testid="link-week-zone">This week</LensLink>
@@ -150,6 +147,7 @@ export default function FounderBuildThisWeek() {
           {status === 'error' && <div className="fb-week-alert" role="alert" data-testid="status-week-error"><AlertCircle size={16} /><span>{error}</span><button type="button" onClick={load} data-testid="button-retry-week"><RefreshCw size={13} /> Retry</button></div>}
           {status === 'loading' && <WeekSkeleton />}
           {status === 'empty' && <EmptyWeek />}
+          {selectedProject && status !== 'empty' && <BuildWeekPlan key={selectedProject.id} projectId={selectedProject.id} />}
           {status === 'ready' && selectedProject && (
             <>
               <div className="fb-week-context"><div><span className="fb-week-label">Selected startup</span><strong data-testid="text-week-project">{text(selectedProject.name)}</strong><span>{text(selectedProject.sector, 'Sector not recorded')}</span></div><div className="fb-week-context-right"><span className="fb-week-label">Source</span><strong>Roadmap · Now</strong><span>Stored objective and key results</span></div></div>
