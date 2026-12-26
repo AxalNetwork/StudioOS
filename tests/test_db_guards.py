@@ -12,16 +12,22 @@ import importlib
 
 import pytest
 from sqlalchemy import insert
-from sqlmodel import Session
+from sqlmodel import Session, SQLModel
 
 importlib.import_module("backend.app.main")  # side-effect: install guards
 from backend.app.database import engine
 from backend.app.models.entities import Entity, EntityType, LPInvestor
 
 
+@pytest.fixture(scope="module", autouse=True)
+def _tables():
+    # The app creates its tables when it starts, which importing it does not do.
+    SQLModel.metadata.create_all(engine)
+
+
 def test_orm_insert_non_vc_fund_entity_is_allowed():
     with Session(engine) as s:
-        e = Entity(name="Allowed Entity", entity_type=EntityType.LP)
+        e = Entity(name="Allowed Entity", entity_type=EntityType.SUBSIDIARY)
         s.add(e)
         s.commit()
         assert e.id is not None

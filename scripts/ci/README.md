@@ -6,6 +6,9 @@ They do not change production application state.
 
 | File | Purpose |
 | --- | --- |
+| `backend_pytest_report.py` | Reconcile the eleven dev-backend pytest files, phase evidence and JUnit without treating setup errors as passing calls (#10239). |
+| `backend_pytest_report_test.py` | Synthetic pass, failure and incomplete-evidence regressions for the pytest audit. |
+| `backend_pytest_xml_test.py` | Valid JUnit, malformed XML, DTD, entity-expansion and external-entity regressions for the hash-pinned safe parser (#10239). |
 | `download-test-timings.sh` | Load timing evidence only from an eligible main artifact. |
 | `apt-install.sh` | Install Ubuntu packages with three attempts; when the mirror fails, say so and name the tests left unverified (D7124). |
 | `install-age-linux.sh` | Install the pinned and verified age CLI used by encryption tests. |

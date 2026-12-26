@@ -189,6 +189,33 @@ function matchTokens(text, dir, tests) {
   return hit;
 }
 
+/** #10239: full-file pytest runs only. Selective/collection-only runs earn no credit. */
+export function pytestCollect(command, dir, tests) {
+  const run = /^\s*(?:python(?:3(?:\.\d+)?)?\s+-m\s+pytest|pytest)\s+(.+)$/.exec(String(command).trim());
+  if (!run) return null;
+  const words = run[1].trim().split(/\s+/);
+  const paths = [];
+  for (let i = 0; i < words.length; i++) {
+    const word = words[i].replace(/^['"]|['"]$/g, '');
+    // Only harmless reporting/plugin switches are supported. Unknown options fail closed.
+    if (/^(?:-q|-v|-vv|--strict-config|--strict-markers)$/.test(word)) continue;
+    if (/^--(?:junitxml|audit-report)=\S+$/.test(word)) continue;
+    if (['--junitxml', '--audit-report', '-p'].includes(word)) { if (!words[++i]) return new Set(); continue; }
+    if (word.startsWith('-') || word.includes('::') || /[\$`]/.test(word)) return new Set();
+    paths.push(word);
+  }
+  const hit = new Set();
+  for (const token of paths) {
+    const path = repoPath(dir, token);
+    if (path == null) continue;
+    for (const file of tests) {
+      if (!/(?:^test_.*|.*_test)\.py$/.test(posix.basename(file))) continue;
+      if (file === path || path === '.' || file.startsWith(`${path.replace(/\/$/, '')}/`)) hit.add(file);
+    }
+  }
+  return hit;
+}
+
 /** Playwright's own config default names, in its lookup order. */
 const PW_CONFIGS = ['playwright.config.ts', 'playwright.config.js', 'playwright.config.mjs', 'playwright.config.cjs', 'playwright.config.mts', 'playwright.config.cts'];
 
@@ -386,6 +413,10 @@ function collectCommand(ctx, command, dir, depth) {
     if (run.kind === 'paths') {
       const own = run.text ?? (() => { const words = programWords(part); return runnerText(words, runnerOf(words)); })();
       const text = withoutRedirects(run.xargs ? [...parts.slice(0, k), own].join(' ') : own);
+      // #10239: a full-file pytest run is credited by pytestCollect, which refuses a selective run.
+      // Read the original command: runnerText drops `-m pytest` because `-m` is a pytest value option.
+      const pytestHit = pytestCollect(withoutRedirects(part), dir, tests);
+      if (pytestHit !== null) { for (const f of pytestHit) hit.add(f); return; }
       for (const f of matchTokens(text, dir, tests)) hit.add(f);
       return;
     }

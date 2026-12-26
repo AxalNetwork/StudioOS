@@ -133,9 +133,9 @@ class User(SQLModel, table=True):
     is_active: bool = True
     email_verified: bool = False
     verification_token: Optional[str] = None
-    verification_token_expires: Optional[datetime] = None
+    verification_token_expires: Optional[NaiveDatetime] = None
     admin_notes: Optional[str] = None
-    last_active_at: Optional[datetime] = None
+    last_active_at: Optional[NaiveDatetime] = None
     # Task #55 — opaque public handle used at /u/<handle>. Backfilled
     # by ensure_user_handle_column on first boot; uniqueness enforced
     # by a functional unique index on LOWER(handle).
@@ -146,7 +146,7 @@ class User(SQLModel, table=True):
     access_level: Optional[str] = None
     referrer_partner_id: Optional[int] = Field(default=None, foreign_key="partners.id", index=True)
     referrer_code_used: Optional[str] = None
-    referral_attributed_at: Optional[datetime] = None
+    referral_attributed_at: Optional[NaiveDatetime] = None
     # LinkedIn identity attached via "Sign in with LinkedIn" on the Refer &
     # Earn page. `linkedin_sub` is the OIDC subject claim — stable per
     # LinkedIn account. Email/name are denormalized for convenience and may
@@ -154,13 +154,13 @@ class User(SQLModel, table=True):
     linkedin_sub: Optional[str] = None
     linkedin_email: Optional[str] = None
     linkedin_name: Optional[str] = None
-    linkedin_connected_at: Optional[datetime] = None
+    linkedin_connected_at: Optional[NaiveDatetime] = None
     # Spin-Out Lab — dev-parity mirror of the Worker's columns (see
     # cloudflare-worker/src/routes/spinout_lab.ts). 1/0 ints to match the
     # Worker's D1 shape and the frontend's `user.spinout_lab_active === 1`.
     spinout_lab_active: Optional[int] = Field(default=0)
     spinout_lab_week: Optional[int] = Field(default=0)
-    spinout_lab_started_at: Optional[datetime] = None
+    spinout_lab_started_at: Optional[NaiveDatetime] = None
     is_incorporated: Optional[int] = Field(default=0)
     # Task #7 — cohort admission (mirrors Worker migration 154).
     spinout_lab_admitted: Optional[int] = Field(default=0)
@@ -193,9 +193,9 @@ class Deal(SQLModel, table=True):
     website: Optional[str] = None
     description: Optional[str] = None
     lead_partner_id: Optional[int] = Field(default=None, foreign_key="users.id")
-    stage_changed_at: Optional[datetime] = None
-    created_at: datetime = Field(default_factory=datetime.utcnow)
-    updated_at: datetime = Field(default_factory=datetime.utcnow)
+    stage_changed_at: Optional[NaiveDatetime] = None
+    created_at: NaiveDatetime = Field(default_factory=datetime.utcnow)
+    updated_at: NaiveDatetime = Field(default_factory=datetime.utcnow)
 
 
 class ActivityLog(SQLModel, table=True):
@@ -220,8 +220,8 @@ class Entity(SQLModel, table=True):
     jurisdiction: Optional[str] = None
     incorporation_date: Optional[date] = None
     status: str = "active"
-    created_at: datetime = Field(default_factory=datetime.utcnow)
-    updated_at: datetime = Field(default_factory=datetime.utcnow)
+    created_at: NaiveDatetime = Field(default_factory=datetime.utcnow)
+    updated_at: NaiveDatetime = Field(default_factory=datetime.utcnow)
 
 
 class Founder(SQLModel, table=True):
@@ -234,7 +234,7 @@ class Founder(SQLModel, table=True):
     domain_expertise: Optional[str] = None
     experience_years: int = 0
     bio: Optional[str] = None
-    created_at: datetime = Field(default_factory=datetime.utcnow)
+    created_at: NaiveDatetime = Field(default_factory=datetime.utcnow)
 
 
 class Project(SQLModel, table=True):
@@ -294,8 +294,8 @@ class Project(SQLModel, table=True):
     website: Optional[str] = None
     # Growth & Expansion Track — Task 2: 'spin_out' (default) | 'growth_sprint'
     track_type: str = Field(default="spin_out", index=True)
-    created_at: datetime = Field(default_factory=datetime.utcnow)
-    updated_at: datetime = Field(default_factory=datetime.utcnow)
+    created_at: NaiveDatetime = Field(default_factory=datetime.utcnow)
+    updated_at: NaiveDatetime = Field(default_factory=datetime.utcnow)
 
 
 class ScoreSnapshot(SQLModel, table=True):
@@ -330,7 +330,7 @@ class ScoreSnapshot(SQLModel, table=True):
     ai_adjustment: float = 0
     ai_notes: Optional[str] = None
     scored_by: Optional[str] = None
-    created_at: datetime = Field(default_factory=datetime.utcnow)
+    created_at: NaiveDatetime = Field(default_factory=datetime.utcnow)
     # --- Epic 5: anti-cheat columns (parity with Cloudflare D1 schema) ---
     # `is_sandbox=True` means a founder Practice run: never visible to LPs/
     # partners, never counted toward the 7-day official cooldown.
@@ -350,10 +350,10 @@ class ScoreSnapshot(SQLModel, table=True):
     admin_review_status: str = Field(default="auto_approved", index=True)
     admin_review_notes: Optional[str] = None
     admin_reviewed_by: Optional[int] = None
-    admin_reviewed_at: Optional[datetime] = None
+    admin_reviewed_at: Optional[NaiveDatetime] = None
     # Until this UTC timestamp, no new official run for this project is
     # accepted (founder must use sandbox or wait). NULL = no lock.
-    locked_until: Optional[datetime] = Field(default=None, index=True)
+    locked_until: Optional[NaiveDatetime] = Field(default=None, index=True)
 
 
 class Document(SQLModel, table=True):
@@ -378,12 +378,12 @@ class Document(SQLModel, table=True):
     # blobs or rendered signature images — see services/signatures.py for the
     # rationale (data minimisation: only what's needed for legal proof).
     signed_by: Optional[str] = None
-    signed_at: Optional[datetime] = None
+    signed_at: Optional[NaiveDatetime] = None
     # `signed_ip` is captured purely as legal-proof evidence and is admin-only
     # — it is *never* exposed via founder/partner-facing DTOs.
     signed_ip: Optional[str] = None
-    created_at: datetime = Field(default_factory=datetime.utcnow)
-    updated_at: datetime = Field(default_factory=datetime.utcnow)
+    created_at: NaiveDatetime = Field(default_factory=datetime.utcnow)
+    updated_at: NaiveDatetime = Field(default_factory=datetime.utcnow)
 
 
 class DealMemo(SQLModel, table=True):
@@ -415,7 +415,7 @@ class DealMemo(SQLModel, table=True):
     terms_equity: Optional[str] = None
     terms_structure: Optional[str] = None
     key_insight: Optional[str] = None
-    created_at: datetime = Field(default_factory=datetime.utcnow)
+    created_at: NaiveDatetime = Field(default_factory=datetime.utcnow)
 
 
 class Partner(SQLModel, table=True):
@@ -430,7 +430,7 @@ class Partner(SQLModel, table=True):
     referrals_count: int = 0
     status: str = "active"
     accepting_intros: int = 1
-    created_at: datetime = Field(default_factory=datetime.utcnow)
+    created_at: NaiveDatetime = Field(default_factory=datetime.utcnow)
     # Task #36 — Service provider marketplace (additive; migration adds columns to legacy rows).
     headline: Optional[str] = None              # e.g. "Fractional CFO for late-seed SaaS"
     bio: Optional[str] = None
@@ -442,7 +442,7 @@ class Partner(SQLModel, table=True):
     capacity_status: str = Field(default="available", index=True)  # available | limited | unavailable
     response_time_hours: Optional[int] = None   # typical first-response SLA
     kyb_status: str = Field(default="unverified", index=True)      # unverified | pending | verified | rejected
-    kyb_verified_at: Optional[datetime] = None
+    kyb_verified_at: Optional[NaiveDatetime] = None
     # Task #58 — Trust layer hardening: Sumsub KYB extension fields. Provider
     # is "sumsub" when an applicant has been created against the live SDK,
     # "mock" when the deterministic fallback ran (no SUMSUB_APP_TOKEN set).
@@ -458,7 +458,7 @@ class Partner(SQLModel, table=True):
     stripe_account_id: Optional[str] = Field(default=None, index=True)
     stripe_charges_enabled: bool = Field(default=False)
     stripe_payouts_enabled: bool = Field(default=False)
-    stripe_onboarded_at: Optional[datetime] = None
+    stripe_onboarded_at: Optional[NaiveDatetime] = None
     # Task #53 — Public directory + ranking.
     # `slug` is the SEO-friendly identifier used in /partners/{slug}
     # public URLs. Backfilled from `name` + uid suffix on first migration
@@ -469,7 +469,7 @@ class Partner(SQLModel, table=True):
     # algorithmic ranking. `featured_tier` distinguishes paid (e.g.
     # "platinum"/"gold") from purely algorithmic boosts ("editor").
     featured: bool = Field(default=False, index=True)
-    featured_until: Optional[datetime] = None
+    featured_until: Optional[NaiveDatetime] = None
     featured_tier: Optional[str] = None  # platinum | gold | editor | None
     # Office-hours booking guidance (partner-authored). Mirrors D1 migration
     # 160_partner_office_hours_guidance.sql. NULL = not published; the UI
@@ -478,7 +478,7 @@ class Partner(SQLModel, table=True):
     oh_stage_fit: Optional[str] = None
     oh_session_outcome: Optional[str] = None
     oh_bring_json: str = "[]"
-    oh_guidance_updated_at: Optional[datetime] = None
+    oh_guidance_updated_at: Optional[NaiveDatetime] = None
 
 
 @event.listens_for(Partner, "before_insert")
@@ -517,9 +517,9 @@ class CapTableScenario(SQLModel, table=True):
     name: str
     inputs_json: str            # canonical inputs (founders/safes/rounds/exit)
     result_json: Optional[str] = None   # cached engine output
-    computed_at: Optional[datetime] = None
-    created_at: datetime = Field(default_factory=datetime.utcnow)
-    updated_at: datetime = Field(default_factory=datetime.utcnow)
+    computed_at: Optional[NaiveDatetime] = None
+    created_at: NaiveDatetime = Field(default_factory=datetime.utcnow)
+    updated_at: NaiveDatetime = Field(default_factory=datetime.utcnow)
     # Task #29 — 0 = canonical (the project's one cap table, the only row the
     # deck + one-per-project upsert read), 1 = named draft variant for compare.
     is_variant: int = Field(default=0)
@@ -556,14 +556,14 @@ class FounderRiskProfile(SQLModel, table=True):
     # Provenance
     source_provider: Optional[str] = None      # "pitchbook" | "synthetic"
     source_integration_uid: Optional[str] = None
-    pulled_at: Optional[datetime] = None
+    pulled_at: Optional[NaiveDatetime] = None
     # Deterministic computed fields (lower = safer founder)
     risk_score: Optional[float] = None         # 0.0 - 100.0
     risk_band: Optional[str] = None            # low | medium | high
     score_breakdown_json: Optional[str] = None # weighting trace for the UI
-    computed_at: Optional[datetime] = None
-    created_at: datetime = Field(default_factory=datetime.utcnow)
-    updated_at: datetime = Field(default_factory=datetime.utcnow)
+    computed_at: Optional[NaiveDatetime] = None
+    created_at: NaiveDatetime = Field(default_factory=datetime.utcnow)
+    updated_at: NaiveDatetime = Field(default_factory=datetime.utcnow)
 
 
 # ---------------------------------------------------------------------------
@@ -582,30 +582,30 @@ class Reference(SQLModel, table=True):
     reference_role: Optional[str] = None         # e.g. "Former CTO", "Customer", "Investor"
     relationship: Optional[str] = None           # narrative — how they know the founder
     # Scheduling
-    scheduled_at: Optional[datetime] = None
+    scheduled_at: Optional[NaiveDatetime] = None
     # Consent — explicit, captured before any recording is uploaded.
     # `consent_text` snapshots the exact wording the reference agreed to so
     # we have an audit trail even if the policy text changes later.
     consent_given: bool = Field(default=False, index=True)
-    consent_given_at: Optional[datetime] = None
+    consent_given_at: Optional[NaiveDatetime] = None
     consent_text: Optional[str] = None
     consent_captured_by: Optional[int] = Field(default=None, foreign_key="users.id")
     # Recording (file-storage key, served via signed URL — never inline)
     recording_file_key: Optional[str] = None
     recording_size_bytes: Optional[int] = None
     recording_content_type: Optional[str] = None
-    recording_uploaded_at: Optional[datetime] = None
+    recording_uploaded_at: Optional[NaiveDatetime] = None
     # AI artefacts
     transcript: Optional[str] = None
-    transcribed_at: Optional[datetime] = None
+    transcribed_at: Optional[NaiveDatetime] = None
     summary_json: Optional[str] = None           # {summary, tags[], red_flags[], strengths[], quotes[]}
-    summarized_at: Optional[datetime] = None
+    summarized_at: Optional[NaiveDatetime] = None
     # Lifecycle: scheduled → recorded → transcribed → summarized | cancelled
     status: str = Field(default="scheduled", index=True)
     notes: Optional[str] = None
     created_by: Optional[int] = Field(default=None, foreign_key="users.id")
-    created_at: datetime = Field(default_factory=datetime.utcnow)
-    updated_at: datetime = Field(default_factory=datetime.utcnow)
+    created_at: NaiveDatetime = Field(default_factory=datetime.utcnow)
+    updated_at: NaiveDatetime = Field(default_factory=datetime.utcnow)
 
 
 class PartnerReview(SQLModel, table=True):
@@ -616,7 +616,7 @@ class PartnerReview(SQLModel, table=True):
     project_id: Optional[int] = Field(default=None, foreign_key="projects.id", index=True)
     rating: int = Field(ge=1, le=5)
     comment: Optional[str] = None
-    created_at: datetime = Field(default_factory=datetime.utcnow)
+    created_at: NaiveDatetime = Field(default_factory=datetime.utcnow)
 
 
 class MarketplaceInquiry(SQLModel, table=True):
@@ -628,8 +628,8 @@ class MarketplaceInquiry(SQLModel, table=True):
     project_id: Optional[int] = Field(default=None, foreign_key="projects.id", index=True)
     subject: str
     status: str = Field(default="open", index=True)  # open | closed
-    created_at: datetime = Field(default_factory=datetime.utcnow)
-    updated_at: datetime = Field(default_factory=datetime.utcnow)
+    created_at: NaiveDatetime = Field(default_factory=datetime.utcnow)
+    updated_at: NaiveDatetime = Field(default_factory=datetime.utcnow)
 
 
 class MarketplaceMessage(SQLModel, table=True):
@@ -638,7 +638,7 @@ class MarketplaceMessage(SQLModel, table=True):
     inquiry_id: int = Field(foreign_key="marketplace_inquiries.id", index=True)
     sender_user_id: int = Field(foreign_key="users.id", index=True)
     body: str
-    created_at: datetime = Field(default_factory=datetime.utcnow)
+    created_at: NaiveDatetime = Field(default_factory=datetime.utcnow)
 
 
 # ---------------------------------------------------------------------------
@@ -662,8 +662,8 @@ class FounderNeed(SQLModel, table=True):
     budget_max: Optional[float] = None
     timeline: Optional[str] = None  # free-form e.g. "2 weeks", "Q3"
     status: str = Field(default="open", index=True)  # open | in_review | closed | filled
-    created_at: datetime = Field(default_factory=datetime.utcnow)
-    updated_at: datetime = Field(default_factory=datetime.utcnow)
+    created_at: NaiveDatetime = Field(default_factory=datetime.utcnow)
+    updated_at: NaiveDatetime = Field(default_factory=datetime.utcnow)
 
 
 class RFP(SQLModel, table=True):
@@ -673,9 +673,9 @@ class RFP(SQLModel, table=True):
     need_id: int = Field(foreign_key="founder_needs.id", unique=True, index=True)
     scope_md: str
     deliverables_md: Optional[str] = None
-    deadline_at: Optional[datetime] = None
+    deadline_at: Optional[NaiveDatetime] = None
     status: str = Field(default="open", index=True)  # open | closed
-    created_at: datetime = Field(default_factory=datetime.utcnow)
+    created_at: NaiveDatetime = Field(default_factory=datetime.utcnow)
 
 
 class Quote(SQLModel, table=True):
@@ -693,8 +693,8 @@ class Quote(SQLModel, table=True):
     notes: Optional[str] = None
     # pending | accepted | rejected | withdrawn
     status: str = Field(default="pending", index=True)
-    created_at: datetime = Field(default_factory=datetime.utcnow)
-    updated_at: datetime = Field(default_factory=datetime.utcnow)
+    created_at: NaiveDatetime = Field(default_factory=datetime.utcnow)
+    updated_at: NaiveDatetime = Field(default_factory=datetime.utcnow)
 
 
 class InsightSubscription(SQLModel, table=True):
@@ -704,8 +704,8 @@ class InsightSubscription(SQLModel, table=True):
     user_id: int = Field(foreign_key="users.id", unique=True, index=True)
     frequency: str = Field(default="weekly")  # weekly only for now
     active: bool = Field(default=True)
-    subscribed_at: datetime = Field(default_factory=datetime.utcnow)
-    last_sent_at: Optional[datetime] = None
+    subscribed_at: NaiveDatetime = Field(default_factory=datetime.utcnow)
+    last_sent_at: Optional[NaiveDatetime] = None
 
 
 class InsightDigest(SQLModel, table=True):
@@ -713,10 +713,10 @@ class InsightDigest(SQLModel, table=True):
     can show subscribers their last issue."""
     __tablename__ = "insight_digests"
     id: Optional[int] = Field(default=None, primary_key=True)
-    week_start: datetime = Field(unique=True, index=True)
+    week_start: NaiveDatetime = Field(unique=True, index=True)
     body_md: str
     sent_count: int = 0
-    created_at: datetime = Field(default_factory=datetime.utcnow)
+    created_at: NaiveDatetime = Field(default_factory=datetime.utcnow)
 
 
 class Engagement(SQLModel, table=True):
@@ -750,12 +750,12 @@ class Engagement(SQLModel, table=True):
     sla_days: Optional[int] = None
     status: str = Field(default="accepted", index=True)
     # Lifecycle timestamps — populated as the state machine advances.
-    accepted_at: Optional[datetime] = Field(default_factory=datetime.utcnow)
-    started_at: Optional[datetime] = None
-    delivered_at: Optional[datetime] = None
-    reviewed_at: Optional[datetime] = None
-    invoiced_at: Optional[datetime] = None
-    cancelled_at: Optional[datetime] = None
+    accepted_at: Optional[NaiveDatetime] = Field(default_factory=datetime.utcnow)
+    started_at: Optional[NaiveDatetime] = None
+    delivered_at: Optional[NaiveDatetime] = None
+    reviewed_at: Optional[NaiveDatetime] = None
+    invoiced_at: Optional[NaiveDatetime] = None
+    cancelled_at: Optional[NaiveDatetime] = None
     delivery_notes: Optional[str] = None
     cancel_reason: Optional[str] = None
     # Stripe Connect invoicing — populated on POST /engagements/{id}/invoice.
@@ -764,8 +764,8 @@ class Engagement(SQLModel, table=True):
     stripe_payment_status: Optional[str] = None  # draft | open | paid | void | uncollectible
     amount_cents: Optional[int] = None
     invoice_simulated: bool = Field(default=False)
-    created_at: datetime = Field(default_factory=datetime.utcnow)
-    updated_at: datetime = Field(default_factory=datetime.utcnow)
+    created_at: NaiveDatetime = Field(default_factory=datetime.utcnow)
+    updated_at: NaiveDatetime = Field(default_factory=datetime.utcnow)
 
 
 class ServiceOffering(SQLModel, table=True):
@@ -786,8 +786,8 @@ class ServiceOffering(SQLModel, table=True):
     currency: str = Field(default="usd")
     sla_days: Optional[int] = None  # promised turnaround in calendar days
     listed: bool = Field(default=True, index=True)
-    created_at: datetime = Field(default_factory=datetime.utcnow)
-    updated_at: datetime = Field(default_factory=datetime.utcnow)
+    created_at: NaiveDatetime = Field(default_factory=datetime.utcnow)
+    updated_at: NaiveDatetime = Field(default_factory=datetime.utcnow)
 
 
 class EngagementReview(SQLModel, table=True):
@@ -805,7 +805,7 @@ class EngagementReview(SQLModel, table=True):
     reviewer_role: str = Field(index=True)  # founder | partner
     rating: int = Field(ge=1, le=5)
     comment: Optional[str] = None
-    created_at: datetime = Field(default_factory=datetime.utcnow)
+    created_at: NaiveDatetime = Field(default_factory=datetime.utcnow)
 
 
 class VCFund(SQLModel, table=True):
@@ -820,8 +820,8 @@ class VCFund(SQLModel, table=True):
     lp_count: int = 0
     status: str = "active"  # fundraising | active | closed | wound_down
     jurisdiction: Optional[str] = None
-    created_at: datetime = Field(default_factory=datetime.utcnow)
-    updated_at: datetime = Field(default_factory=datetime.utcnow)
+    created_at: NaiveDatetime = Field(default_factory=datetime.utcnow)
+    updated_at: NaiveDatetime = Field(default_factory=datetime.utcnow)
 
 
 class LimitedPartner(SQLModel, table=True):
@@ -838,8 +838,8 @@ class LimitedPartner(SQLModel, table=True):
     invested_amount: float = 0  # equivalent to legacy `called_capital`
     returns: float = 0
     status: str = "active"  # committed | active | redeemed
-    created_at: datetime = Field(default_factory=datetime.utcnow)
-    updated_at: datetime = Field(default_factory=datetime.utcnow)
+    created_at: NaiveDatetime = Field(default_factory=datetime.utcnow)
+    updated_at: NaiveDatetime = Field(default_factory=datetime.utcnow)
 
 
 class Investor(SQLModel, table=True):
@@ -868,7 +868,7 @@ class Investor(SQLModel, table=True):
     # `accreditation_status='verified'`, the investor earns the badge.
     accreditation_document_id: Optional[int] = Field(default=None, foreign_key="documents.id")
     accreditation_basis: Optional[str] = None     # income | net_worth | entity | knowledgeable_employee
-    accreditation_verified_at: Optional[datetime] = None
+    accreditation_verified_at: Optional[NaiveDatetime] = None
     accreditation_verified_by: Optional[int] = Field(default=None, foreign_key="users.id")
     # Task #12 — secure introductions. Admins can create investor profiles for
     # people not yet on the platform (user_id stays NULL). These columns carry
@@ -880,8 +880,8 @@ class Investor(SQLModel, table=True):
     headline: Optional[str] = None
     photo_url: Optional[str] = None
     contact_email: Optional[str] = None
-    created_at: datetime = Field(default_factory=datetime.utcnow)
-    updated_at: datetime = Field(default_factory=datetime.utcnow)
+    created_at: NaiveDatetime = Field(default_factory=datetime.utcnow)
+    updated_at: NaiveDatetime = Field(default_factory=datetime.utcnow)
 
 
 class NDAAcceptance(SQLModel, table=True):
@@ -896,12 +896,12 @@ class NDAAcceptance(SQLModel, table=True):
     role: str = Field(index=True)                  # founder | partner | investor
     document_id: Optional[int] = Field(default=None, foreign_key="documents.id")
     status: str = Field(default="pending", index=True)  # pending | signed | declined | revoked
-    signed_at: Optional[datetime] = None
+    signed_at: Optional[NaiveDatetime] = None
     signed_ip: Optional[str] = None
     signed_name: Optional[str] = None              # typed name capture for legal proof
-    revoked_at: Optional[datetime] = None
-    created_at: datetime = Field(default_factory=datetime.utcnow)
-    updated_at: datetime = Field(default_factory=datetime.utcnow)
+    revoked_at: Optional[NaiveDatetime] = None
+    created_at: NaiveDatetime = Field(default_factory=datetime.utcnow)
+    updated_at: NaiveDatetime = Field(default_factory=datetime.utcnow)
 
 
 class LPInvestor(SQLModel, table=True):
@@ -917,7 +917,7 @@ class LPInvestor(SQLModel, table=True):
     called_capital: float = 0
     fund_name: Optional[str] = None
     status: str = "active"
-    created_at: datetime = Field(default_factory=datetime.utcnow)
+    created_at: NaiveDatetime = Field(default_factory=datetime.utcnow)
 
 
 class CapitalCall(SQLModel, table=True):
@@ -935,7 +935,7 @@ class CapitalCall(SQLModel, table=True):
     status: str = "pending"
     due_date: Optional[date] = None
     paid_date: Optional[date] = None
-    created_at: datetime = Field(default_factory=datetime.utcnow)
+    created_at: NaiveDatetime = Field(default_factory=datetime.utcnow)
 
 
 class Ticket(SQLModel, table=True):
@@ -955,8 +955,8 @@ class Ticket(SQLModel, table=True):
     # configured; the webhook + pull-sync match tickets back by issue number.
     github_issue_number: Optional[int] = Field(default=None, index=True)
     github_issue_url: Optional[str] = None
-    created_at: datetime = Field(default_factory=datetime.utcnow)
-    updated_at: datetime = Field(default_factory=datetime.utcnow)
+    created_at: NaiveDatetime = Field(default_factory=datetime.utcnow)
+    updated_at: NaiveDatetime = Field(default_factory=datetime.utcnow)
 
 
 class AppSetting(SQLModel, table=True):
@@ -969,7 +969,7 @@ class AppSetting(SQLModel, table=True):
     key: str = Field(primary_key=True)
     value: Optional[str] = None
     is_secret: bool = Field(default=False)
-    updated_at: datetime = Field(default_factory=datetime.utcnow)
+    updated_at: NaiveDatetime = Field(default_factory=datetime.utcnow)
 
 
 class Integration(SQLModel, table=True):
@@ -987,10 +987,10 @@ class Integration(SQLModel, table=True):
     webhook_secret_encrypted: Optional[str] = None
     config_json: Optional[str] = None           # JSON-encoded extra settings
     status: str = Field(default="active", index=True)  # active | paused | error
-    last_synced_at: Optional[datetime] = None
+    last_synced_at: Optional[NaiveDatetime] = None
     last_error: Optional[str] = None
-    created_at: datetime = Field(default_factory=datetime.utcnow)
-    updated_at: datetime = Field(default_factory=datetime.utcnow)
+    created_at: NaiveDatetime = Field(default_factory=datetime.utcnow)
+    updated_at: NaiveDatetime = Field(default_factory=datetime.utcnow)
 
 
 class PipelineVote(SQLModel, table=True):
@@ -1011,8 +1011,8 @@ class PipelineVote(SQLModel, table=True):
     weight: int = Field(default=1)      # 3 = investor/admin, 2 = partner, 1 = founder
     comment: Optional[str] = None
     anonymous: bool = Field(default=False)
-    created_at: datetime = Field(default_factory=datetime.utcnow)
-    updated_at: datetime = Field(default_factory=datetime.utcnow)
+    created_at: NaiveDatetime = Field(default_factory=datetime.utcnow)
+    updated_at: NaiveDatetime = Field(default_factory=datetime.utcnow)
 
 
 class OnboardingMessage(SQLModel, table=True):
@@ -1028,7 +1028,7 @@ class OnboardingMessage(SQLModel, table=True):
     role: str = Field(index=True)              # "user" | "assistant" | "system"
     content: str
     extracted_persona: Optional[str] = None    # AI-extracted role guess at this turn
-    created_at: datetime = Field(default_factory=datetime.utcnow, index=True)
+    created_at: NaiveDatetime = Field(default_factory=datetime.utcnow, index=True)
 
 
 class IntegrationLog(SQLModel, table=True):
@@ -1040,7 +1040,7 @@ class IntegrationLog(SQLModel, table=True):
     status: str = Field(default="ok", index=True)  # ok | error
     payload_json: Optional[str] = None
     response_summary: Optional[str] = None
-    created_at: datetime = Field(default_factory=datetime.utcnow, index=True)
+    created_at: NaiveDatetime = Field(default_factory=datetime.utcnow, index=True)
 
 
 # ===========================================================================
@@ -1086,8 +1086,8 @@ class Country(SQLModel, table=True):
     region: Optional[str] = Field(default=None, index=True)  # e.g. "EMEA", "APAC", "LATAM"
     currency: Optional[str] = Field(default=None, max_length=3)  # ISO-4217
     market_insights: Optional[str] = None  # JSON: quick_facts, growth_rate, regulations, opportunities
-    created_at: datetime = Field(default_factory=datetime.utcnow)
-    updated_at: datetime = Field(default_factory=datetime.utcnow)
+    created_at: NaiveDatetime = Field(default_factory=datetime.utcnow)
+    updated_at: NaiveDatetime = Field(default_factory=datetime.utcnow)
 
 
 class CountryComplianceItem(SQLModel, table=True):
@@ -1098,7 +1098,7 @@ class CountryComplianceItem(SQLModel, table=True):
     item_text: str
     is_required: bool = Field(default=True)
     sort_order: int = Field(default=0)
-    created_at: datetime = Field(default_factory=datetime.utcnow)
+    created_at: NaiveDatetime = Field(default_factory=datetime.utcnow)
 
 
 class LocalPartner(SQLModel, table=True):
@@ -1112,8 +1112,8 @@ class LocalPartner(SQLModel, table=True):
     contact_info: Optional[str] = None     # JSON: { email, phone, website, linkedin }
     notes: Optional[str] = None
     status: str = Field(default="active", index=True)
-    created_at: datetime = Field(default_factory=datetime.utcnow)
-    updated_at: datetime = Field(default_factory=datetime.utcnow)
+    created_at: NaiveDatetime = Field(default_factory=datetime.utcnow)
+    updated_at: NaiveDatetime = Field(default_factory=datetime.utcnow)
 
 
 class JurisdictionTemplate(SQLModel, table=True):
@@ -1125,8 +1125,8 @@ class JurisdictionTemplate(SQLModel, table=True):
     title: str
     description: Optional[str] = None
     file_key: Optional[str] = None          # R2 object key (uploaded later)
-    created_at: datetime = Field(default_factory=datetime.utcnow)
-    updated_at: datetime = Field(default_factory=datetime.utcnow)
+    created_at: NaiveDatetime = Field(default_factory=datetime.utcnow)
+    updated_at: NaiveDatetime = Field(default_factory=datetime.utcnow)
 
 
 class GrowthSprint(SQLModel, table=True):
@@ -1148,8 +1148,8 @@ class GrowthSprint(SQLModel, table=True):
     new_product_ideas: Optional[str] = None  # JSON
     partner_needs: Optional[str] = None      # JSON
     notes: Optional[str] = None
-    created_at: datetime = Field(default_factory=datetime.utcnow)
-    updated_at: datetime = Field(default_factory=datetime.utcnow)
+    created_at: NaiveDatetime = Field(default_factory=datetime.utcnow)
+    updated_at: NaiveDatetime = Field(default_factory=datetime.utcnow)
 
 
 class Notification(SQLModel, table=True):
@@ -1171,8 +1171,8 @@ class Notification(SQLModel, table=True):
     link: Optional[str] = None                  # in-app deep link
     payload: Optional[str] = None               # JSON blob
     channel: str = Field(default="in_app", index=True)  # csv: in_app,email,slack
-    read_at: Optional[datetime] = Field(default=None, index=True)
-    created_at: datetime = Field(default_factory=datetime.utcnow, index=True)
+    read_at: Optional[NaiveDatetime] = Field(default=None, index=True)
+    created_at: NaiveDatetime = Field(default_factory=datetime.utcnow, index=True)
 
 
 class Section83bTracker(SQLModel, table=True):
@@ -1196,13 +1196,13 @@ class Section83bTracker(SQLModel, table=True):
     taxpayer_name: str
     grant_date: date
     deadline_date: date = Field(index=True)  # grant_date + 30 days
-    mailed_at: Optional[datetime] = None
+    mailed_at: Optional[NaiveDatetime] = None
     receipt_doc_id: Optional[int] = Field(default=None, foreign_key="documents.id")
     election_doc_id: Optional[int] = Field(default=None, foreign_key="documents.id")
     status: str = Field(default="pending", index=True)  # pending | mailed | confirmed | missed
     notes: Optional[str] = None
-    created_at: datetime = Field(default_factory=datetime.utcnow)
-    updated_at: datetime = Field(default_factory=datetime.utcnow)
+    created_at: NaiveDatetime = Field(default_factory=datetime.utcnow)
+    updated_at: NaiveDatetime = Field(default_factory=datetime.utcnow)
 
 
 class ComplianceEvent(SQLModel, table=True):
@@ -1225,14 +1225,14 @@ class ComplianceEvent(SQLModel, table=True):
     description: Optional[str] = None
     due_date: date = Field(index=True)
     completion_status: str = Field(default="pending", index=True)  # pending | completed | snoozed
-    completed_at: Optional[datetime] = None
+    completed_at: Optional[NaiveDatetime] = None
     completed_by_user_id: Optional[int] = Field(default=None, foreign_key="users.id")
     recurrence: str = Field(default="annual")           # annual | quarterly | monthly | one_time
     source: str = Field(default="auto")                 # auto | manual
     reminders_sent_json: str = Field(default="[]")      # ["T-30","T-14","T-7","T-1"]
     created_by_user_id: Optional[int] = Field(default=None, foreign_key="users.id")
-    created_at: datetime = Field(default_factory=datetime.utcnow)
-    updated_at: datetime = Field(default_factory=datetime.utcnow)
+    created_at: NaiveDatetime = Field(default_factory=datetime.utcnow)
+    updated_at: NaiveDatetime = Field(default_factory=datetime.utcnow)
 
 
 class WellbeingCheckin(SQLModel, table=True):
@@ -1269,7 +1269,7 @@ class WellbeingCheckin(SQLModel, table=True):
     decisions_enc: str
     energy_enc: str
     notes_enc: Optional[str] = None
-    created_at: datetime = Field(default_factory=datetime.utcnow, index=True)
+    created_at: NaiveDatetime = Field(default_factory=datetime.utcnow, index=True)
 
 
 class WellbeingResource(SQLModel, table=True):
@@ -1287,8 +1287,8 @@ class WellbeingResource(SQLModel, table=True):
     is_free: bool = Field(default=False)
     sort_order: int = Field(default=100)
     created_by_user_id: Optional[int] = Field(default=None, foreign_key="users.id")
-    created_at: datetime = Field(default_factory=datetime.utcnow)
-    updated_at: datetime = Field(default_factory=datetime.utcnow)
+    created_at: NaiveDatetime = Field(default_factory=datetime.utcnow)
+    updated_at: NaiveDatetime = Field(default_factory=datetime.utcnow)
 
 
 class UserCompanyLink(SQLModel, table=True):
@@ -1313,8 +1313,8 @@ class FinancialModel(SQLModel, table=True):
     sensitivity_json: str = Field(default="{}")
     capital_recompute_json: Optional[str] = None
     updated_by: Optional[int] = Field(default=None, foreign_key="users.id")
-    created_at: datetime = Field(default_factory=datetime.utcnow)
-    updated_at: datetime = Field(default_factory=datetime.utcnow)
+    created_at: NaiveDatetime = Field(default_factory=datetime.utcnow)
+    updated_at: NaiveDatetime = Field(default_factory=datetime.utcnow)
 
 
 # ---------------------------------------------------------------------------
@@ -1340,8 +1340,8 @@ class Interview(SQLModel, table=True):
     validation_rating: Optional[int] = None   # 0-5, solution-fit (not ICP fit)
     validation_comment: Optional[str] = None
     created_by: Optional[int] = Field(default=None, foreign_key="users.id")
-    created_at: datetime = Field(default_factory=datetime.utcnow)
-    updated_at: datetime = Field(default_factory=datetime.utcnow)
+    created_at: NaiveDatetime = Field(default_factory=datetime.utcnow)
+    updated_at: NaiveDatetime = Field(default_factory=datetime.utcnow)
 
 
 class PainGroup(SQLModel, table=True):
@@ -1353,8 +1353,8 @@ class PainGroup(SQLModel, table=True):
     project_id: int = Field(foreign_key="projects.id", index=True)
     title: str
     sort_order: int = 0
-    created_at: datetime = Field(default_factory=datetime.utcnow)
-    updated_at: datetime = Field(default_factory=datetime.utcnow)
+    created_at: NaiveDatetime = Field(default_factory=datetime.utcnow)
+    updated_at: NaiveDatetime = Field(default_factory=datetime.utcnow)
 
 
 class PainGroupAlias(SQLModel, table=True):
@@ -1370,8 +1370,8 @@ class PainGroupAlias(SQLModel, table=True):
     group_id: int = Field(foreign_key="pain_groups.id", index=True)
     phrase_norm: str = Field(index=True)
     display_phrase: str
-    created_at: datetime = Field(default_factory=datetime.utcnow)
-    updated_at: datetime = Field(default_factory=datetime.utcnow)
+    created_at: NaiveDatetime = Field(default_factory=datetime.utcnow)
+    updated_at: NaiveDatetime = Field(default_factory=datetime.utcnow)
 
 
 class OKR(SQLModel, table=True):
@@ -1385,8 +1385,8 @@ class OKR(SQLModel, table=True):
     quarter: Optional[str] = None        # e.g. "2026-Q2"
     sort_order: int = 0
     created_by: Optional[int] = Field(default=None, foreign_key="users.id")
-    created_at: datetime = Field(default_factory=datetime.utcnow)
-    updated_at: datetime = Field(default_factory=datetime.utcnow)
+    created_at: NaiveDatetime = Field(default_factory=datetime.utcnow)
+    updated_at: NaiveDatetime = Field(default_factory=datetime.utcnow)
 
 
 class MvpFeature(SQLModel, table=True):
@@ -1409,8 +1409,8 @@ class MvpFeature(SQLModel, table=True):
     delivery_status: str = "Backlog"  # Backlog | In Progress | Review | Done | Blocked
     sort_order: int = 0
     created_by: Optional[int] = Field(default=None, foreign_key="users.id")
-    created_at: datetime = Field(default_factory=datetime.utcnow)
-    updated_at: datetime = Field(default_factory=datetime.utcnow)
+    created_at: NaiveDatetime = Field(default_factory=datetime.utcnow)
+    updated_at: NaiveDatetime = Field(default_factory=datetime.utcnow)
 
 
 class MetricsSnapshot(SQLModel, table=True):
@@ -1428,7 +1428,7 @@ class MetricsSnapshot(SQLModel, table=True):
     source: str = Field(default="manual", index=True)  # manual | stripe
     notes: Optional[str] = None
     created_by: Optional[int] = Field(default=None, foreign_key="users.id")
-    created_at: datetime = Field(default_factory=datetime.utcnow)
+    created_at: NaiveDatetime = Field(default_factory=datetime.utcnow)
 
 
 # ---------------------------------------------------------------------------
@@ -1461,8 +1461,8 @@ class Advisor(SQLModel, table=True):
     calcom_username: Optional[str] = None
     calcom_event_type_id: Optional[int] = None
     status: str = Field(default="active", index=True)  # active | paused | suspended
-    created_at: datetime = Field(default_factory=datetime.utcnow)
-    updated_at: datetime = Field(default_factory=datetime.utcnow)
+    created_at: NaiveDatetime = Field(default_factory=datetime.utcnow)
+    updated_at: NaiveDatetime = Field(default_factory=datetime.utcnow)
 
 
 class OfficeHourSlot(SQLModel, table=True):
@@ -1477,7 +1477,7 @@ class OfficeHourSlot(SQLModel, table=True):
     id: Optional[int] = Field(default=None, primary_key=True)
     uid: str = Field(default_factory=lambda: str(uuid.uuid4()), unique=True, index=True)
     advisor_id: int = Field(foreign_key="advisors.id", index=True)
-    start_at: datetime = Field(index=True)
+    start_at: NaiveDatetime = Field(index=True)
     duration_min: int = 30
     capacity: int = 1                          # > 1 ⇒ group office hours
     location_kind: str = "video"               # video | phone | in_person
@@ -1485,8 +1485,8 @@ class OfficeHourSlot(SQLModel, table=True):
     notes: Optional[str] = None                # advisor-facing prep notes
     status: str = Field(default="open", index=True)  # open | cancelled
     calcom_event_id: Optional[str] = None      # mirror id when Cal.com is wired
-    created_at: datetime = Field(default_factory=datetime.utcnow)
-    updated_at: datetime = Field(default_factory=datetime.utcnow)
+    created_at: NaiveDatetime = Field(default_factory=datetime.utcnow)
+    updated_at: NaiveDatetime = Field(default_factory=datetime.utcnow)
 
 
 class AdvisorBooking(SQLModel, table=True):
@@ -1505,18 +1505,18 @@ class AdvisorBooking(SQLModel, table=True):
     project_id: Optional[int] = Field(default=None, foreign_key="projects.id", index=True)
     topic: str
     questions: Optional[str] = None            # what the mentee wants to discuss
-    scheduled_start: datetime
-    scheduled_end: datetime
+    scheduled_start: NaiveDatetime
+    scheduled_end: NaiveDatetime
     status: str = Field(default="requested", index=True)  # requested|confirmed|completed|cancelled|no_show
     cancelled_by_user_id: Optional[int] = Field(default=None, foreign_key="users.id")
     cancel_reason: Optional[str] = None
-    confirmed_at: Optional[datetime] = None
-    completed_at: Optional[datetime] = None
-    cancelled_at: Optional[datetime] = None
+    confirmed_at: Optional[NaiveDatetime] = None
+    completed_at: Optional[NaiveDatetime] = None
+    cancelled_at: Optional[NaiveDatetime] = None
     meeting_uri: Optional[str] = None          # snapshotted from slot at booking time
     calcom_booking_id: Optional[str] = None
-    created_at: datetime = Field(default_factory=datetime.utcnow)
-    updated_at: datetime = Field(default_factory=datetime.utcnow)
+    created_at: NaiveDatetime = Field(default_factory=datetime.utcnow)
+    updated_at: NaiveDatetime = Field(default_factory=datetime.utcnow)
 
 
 class AdvisorReview(SQLModel, table=True):
@@ -1535,7 +1535,7 @@ class AdvisorReview(SQLModel, table=True):
     reviewer_role: str = Field(index=True)     # 'advisor' (about mentee) | 'mentee' (about advisor)
     rating: int = Field(ge=1, le=5)
     comment: Optional[str] = None
-    created_at: datetime = Field(default_factory=datetime.utcnow)
+    created_at: NaiveDatetime = Field(default_factory=datetime.utcnow)
 
     __table_args__ = (
         UniqueConstraint("booking_id", "reviewer_role", name="uq_advisor_reviews_booking_role"),
@@ -1554,17 +1554,17 @@ class IcMeeting(SQLModel, table=True):
     uid: str = Field(default_factory=lambda: str(uuid.uuid4()), unique=True, index=True)
     title: str
     agenda: Optional[str] = None
-    start_at: datetime = Field(index=True)
+    start_at: NaiveDatetime = Field(index=True)
     duration_min: int = Field(default=60, ge=10, le=600)
     deal_id: Optional[int] = Field(default=None, foreign_key="deals.id", index=True)
     organizer_user_id: int = Field(foreign_key="users.id", index=True)
     location_kind: str = Field(default="video")  # video | phone | in_person
     location_uri: Optional[str] = None
     status: str = Field(default="scheduled", index=True)  # scheduled | cancelled | completed
-    cancelled_at: Optional[datetime] = None
+    cancelled_at: Optional[NaiveDatetime] = None
     cancel_reason: Optional[str] = None
-    created_at: datetime = Field(default_factory=datetime.utcnow)
-    updated_at: datetime = Field(default_factory=datetime.utcnow)
+    created_at: NaiveDatetime = Field(default_factory=datetime.utcnow)
+    updated_at: NaiveDatetime = Field(default_factory=datetime.utcnow)
 
 
 class IcMeetingAttendee(SQLModel, table=True):
@@ -1574,7 +1574,7 @@ class IcMeetingAttendee(SQLModel, table=True):
     meeting_id: int = Field(foreign_key="ic_meetings.id", index=True)
     user_id: int = Field(foreign_key="users.id", index=True)
     rsvp: str = Field(default="invited")  # invited | accepted | declined | tentative
-    created_at: datetime = Field(default_factory=datetime.utcnow)
+    created_at: NaiveDatetime = Field(default_factory=datetime.utcnow)
 
     __table_args__ = (
         UniqueConstraint("meeting_id", "user_id", name="uq_ic_attendees_meeting_user"),
@@ -1593,14 +1593,14 @@ class FounderCheckin(SQLModel, table=True):
     project_id: Optional[int] = Field(default=None, foreign_key="projects.id", index=True)
     title: str
     notes: Optional[str] = None
-    start_at: datetime = Field(index=True)
+    start_at: NaiveDatetime = Field(index=True)
     duration_min: int = Field(default=30, ge=10, le=240)
     location_kind: str = Field(default="video")
     location_uri: Optional[str] = None
     status: str = Field(default="scheduled", index=True)  # scheduled | cancelled | completed
-    cancelled_at: Optional[datetime] = None
-    created_at: datetime = Field(default_factory=datetime.utcnow)
-    updated_at: datetime = Field(default_factory=datetime.utcnow)
+    cancelled_at: Optional[NaiveDatetime] = None
+    created_at: NaiveDatetime = Field(default_factory=datetime.utcnow)
+    updated_at: NaiveDatetime = Field(default_factory=datetime.utcnow)
 
 
 class GoogleOAuthToken(SQLModel, table=True):
@@ -1617,9 +1617,9 @@ class GoogleOAuthToken(SQLModel, table=True):
     refresh_token: str
     scope: str = Field(default="")
     google_email: Optional[str] = None
-    last_synced_at: Optional[datetime] = None
-    created_at: datetime = Field(default_factory=datetime.utcnow)
-    updated_at: datetime = Field(default_factory=datetime.utcnow)
+    last_synced_at: Optional[NaiveDatetime] = None
+    created_at: NaiveDatetime = Field(default_factory=datetime.utcnow)
+    updated_at: NaiveDatetime = Field(default_factory=datetime.utcnow)
 
 
 class CalendarSyncRecord(SQLModel, table=True):
@@ -1634,7 +1634,7 @@ class CalendarSyncRecord(SQLModel, table=True):
     source_kind: str = Field(index=True)        # advisor_booking | ic_meeting | founder_checkin
     source_id: int = Field(index=True)
     google_event_id: str
-    last_synced_at: datetime = Field(default_factory=datetime.utcnow)
+    last_synced_at: NaiveDatetime = Field(default_factory=datetime.utcnow)
 
     __table_args__ = (
         UniqueConstraint("user_id", "source_kind", "source_id", name="uq_cal_sync_user_source"),
@@ -1676,8 +1676,8 @@ class CofounderProfile(SQLModel, table=True):
     bio: Optional[str] = Field(default=None, max_length=2000)
     looking_for: Optional[str] = Field(default=None, max_length=400)
     listed: bool = Field(default=True, index=True)
-    created_at: datetime = Field(default_factory=datetime.utcnow)
-    updated_at: datetime = Field(default_factory=datetime.utcnow)
+    created_at: NaiveDatetime = Field(default_factory=datetime.utcnow)
+    updated_at: NaiveDatetime = Field(default_factory=datetime.utcnow)
 
 
 class CofounderInterest(SQLModel, table=True):
@@ -1689,8 +1689,8 @@ class CofounderInterest(SQLModel, table=True):
     to_user_id: int = Field(foreign_key="users.id", index=True)
     message: Optional[str] = Field(default=None, max_length=500)
     status: str = Field(default="sent", index=True)  # sent | withdrawn
-    created_at: datetime = Field(default_factory=datetime.utcnow)
-    updated_at: datetime = Field(default_factory=datetime.utcnow)
+    created_at: NaiveDatetime = Field(default_factory=datetime.utcnow)
+    updated_at: NaiveDatetime = Field(default_factory=datetime.utcnow)
 
     __table_args__ = (
         UniqueConstraint("from_user_id", "to_user_id", name="uq_cofounder_interest_pair"),
@@ -1712,17 +1712,17 @@ class CofounderConnection(SQLModel, table=True):
     user_b_id: int = Field(foreign_key="users.id", index=True)
     nda_doc_a_id: Optional[int] = Field(default=None, foreign_key="documents.id")
     nda_doc_b_id: Optional[int] = Field(default=None, foreign_key="documents.id")
-    nda_signed_at_a: Optional[datetime] = None
-    nda_signed_at_b: Optional[datetime] = None
+    nda_signed_at_a: Optional[NaiveDatetime] = None
+    nda_signed_at_b: Optional[NaiveDatetime] = None
     nda_signed_ip_a: Optional[str] = None
     nda_signed_ip_b: Optional[str] = None
     nda_signed_name_a: Optional[str] = None
     nda_signed_name_b: Optional[str] = None
     status: str = Field(default="pending_nda", index=True)  # pending_nda | active | closed
-    closed_at: Optional[datetime] = None
+    closed_at: Optional[NaiveDatetime] = None
     closed_reason: Optional[str] = None
-    created_at: datetime = Field(default_factory=datetime.utcnow)
-    updated_at: datetime = Field(default_factory=datetime.utcnow)
+    created_at: NaiveDatetime = Field(default_factory=datetime.utcnow)
+    updated_at: NaiveDatetime = Field(default_factory=datetime.utcnow)
 
     __table_args__ = (
         UniqueConstraint("user_a_id", "user_b_id", name="uq_cofounder_conn_pair"),
@@ -1777,17 +1777,17 @@ class NetworkIntroduction(SQLModel, table=True):
     # Single-use tokenized review link for off-platform recipients. We store
     # only the SHA-256 hash, never the raw token (same pattern as references).
     invite_token_hash: Optional[str] = Field(default=None, index=True)
-    invite_token_expires: Optional[datetime] = None
-    invite_used_at: Optional[datetime] = None
+    invite_token_expires: Optional[NaiveDatetime] = None
+    invite_used_at: Optional[NaiveDatetime] = None
     email_sent: bool = Field(default=False)
-    email_sent_at: Optional[datetime] = None
-    viewed_at: Optional[datetime] = None
-    accepted_at: Optional[datetime] = None
-    declined_at: Optional[datetime] = None
-    connected_at: Optional[datetime] = None
-    expired_at: Optional[datetime] = None
-    created_at: datetime = Field(default_factory=datetime.utcnow, index=True)
-    updated_at: datetime = Field(default_factory=datetime.utcnow)
+    email_sent_at: Optional[NaiveDatetime] = None
+    viewed_at: Optional[NaiveDatetime] = None
+    accepted_at: Optional[NaiveDatetime] = None
+    declined_at: Optional[NaiveDatetime] = None
+    connected_at: Optional[NaiveDatetime] = None
+    expired_at: Optional[NaiveDatetime] = None
+    created_at: NaiveDatetime = Field(default_factory=datetime.utcnow, index=True)
+    updated_at: NaiveDatetime = Field(default_factory=datetime.utcnow)
 
 
 class NetworkIntroMessage(SQLModel, table=True):
@@ -1800,7 +1800,7 @@ class NetworkIntroMessage(SQLModel, table=True):
     introduction_id: int = Field(foreign_key="network_introductions.id", index=True)
     sender_user_id: int = Field(foreign_key="users.id", index=True)
     body: str
-    created_at: datetime = Field(default_factory=datetime.utcnow, index=True)
+    created_at: NaiveDatetime = Field(default_factory=datetime.utcnow, index=True)
 
 
 # ---------------------------------------------------------------------------
@@ -1832,7 +1832,7 @@ class PortfolioHealthSnapshot(SQLModel, table=True):
     sentiment_delta: Optional[float] = None   # signal: founder check-in cadence/notes proxy
     components_json: str = "{}"               # {runway:{score,signal,...}, ...}
     reasons_json: str = "[]"                  # ["Runway under 6 months", ...]
-    created_at: datetime = Field(default_factory=datetime.utcnow, index=True)
+    created_at: NaiveDatetime = Field(default_factory=datetime.utcnow, index=True)
 
     __table_args__ = (
         UniqueConstraint("project_id", "snapshot_date", name="uq_portfolio_health_day"),
@@ -1867,10 +1867,10 @@ class WatchlistItem(SQLModel, table=True):
     # watching | converted (-> deal created) | passed_on (declined to pursue) | archived
     status: str = Field(default="watching", index=True)
     converted_deal_id: Optional[int] = Field(default=None, foreign_key="deals.id")
-    converted_at: Optional[datetime] = None
+    converted_at: Optional[NaiveDatetime] = None
     passed_reason: Optional[str] = None        # why we walked away (anti-portfolio fuel)
-    created_at: datetime = Field(default_factory=datetime.utcnow)
-    updated_at: datetime = Field(default_factory=datetime.utcnow)
+    created_at: NaiveDatetime = Field(default_factory=datetime.utcnow)
+    updated_at: NaiveDatetime = Field(default_factory=datetime.utcnow)
 
     __table_args__ = (
         UniqueConstraint("owner_user_id", "project_id", name="uq_watchlist_owner_project"),
@@ -1902,14 +1902,14 @@ class DecisionJournalEntry(SQLModel, table=True):
     expected_multiple: Optional[float] = None  # e.g. 10.0 for 10x
     expected_timeline_months: Optional[int] = None
     tags_json: str = Field(default="[]")
-    decided_at: datetime = Field(default_factory=datetime.utcnow, index=True)
+    decided_at: NaiveDatetime = Field(default_factory=datetime.utcnow, index=True)
     # pending | hit | miss | partial | inconclusive
     outcome_status: str = Field(default="pending", index=True)
     outcome_notes: Optional[str] = None
     outcome_actual_multiple: Optional[float] = None
-    outcome_recorded_at: Optional[datetime] = None
-    created_at: datetime = Field(default_factory=datetime.utcnow)
-    updated_at: datetime = Field(default_factory=datetime.utcnow)
+    outcome_recorded_at: Optional[NaiveDatetime] = None
+    created_at: NaiveDatetime = Field(default_factory=datetime.utcnow)
+    updated_at: NaiveDatetime = Field(default_factory=datetime.utcnow)
 
 
 # ===========================================================================
@@ -1928,15 +1928,15 @@ class PartnerOfficeHourSlot(SQLModel, table=True):
     uid: str = Field(default_factory=lambda: str(uuid.uuid4()), unique=True, index=True)
     partner_id: int = Field(foreign_key="partners.id", index=True)
     title: Optional[str] = None                # short label, e.g. "GTM 1:1"
-    start_at: datetime = Field(index=True)
+    start_at: NaiveDatetime = Field(index=True)
     duration_min: int = 30
     capacity: int = 1                          # > 1 ⇒ group office hours
     location_kind: str = "video"               # video | phone | in_person
     location_uri: Optional[str] = None
     notes: Optional[str] = None
     status: str = Field(default="open", index=True)  # open | cancelled
-    created_at: datetime = Field(default_factory=datetime.utcnow)
-    updated_at: datetime = Field(default_factory=datetime.utcnow)
+    created_at: NaiveDatetime = Field(default_factory=datetime.utcnow)
+    updated_at: NaiveDatetime = Field(default_factory=datetime.utcnow)
 
 
 class PartnerBooking(SQLModel, table=True):
@@ -1951,17 +1951,17 @@ class PartnerBooking(SQLModel, table=True):
     project_id: Optional[int] = Field(default=None, foreign_key="projects.id", index=True)
     topic: str
     questions: Optional[str] = None
-    scheduled_start: datetime
-    scheduled_end: datetime
+    scheduled_start: NaiveDatetime
+    scheduled_end: NaiveDatetime
     status: str = Field(default="requested", index=True)  # requested|confirmed|completed|cancelled|no_show
     cancelled_by_user_id: Optional[int] = Field(default=None, foreign_key="users.id")
     cancel_reason: Optional[str] = None
-    confirmed_at: Optional[datetime] = None
-    completed_at: Optional[datetime] = None
-    cancelled_at: Optional[datetime] = None
+    confirmed_at: Optional[NaiveDatetime] = None
+    completed_at: Optional[NaiveDatetime] = None
+    cancelled_at: Optional[NaiveDatetime] = None
     meeting_uri: Optional[str] = None
-    created_at: datetime = Field(default_factory=datetime.utcnow)
-    updated_at: datetime = Field(default_factory=datetime.utcnow)
+    created_at: NaiveDatetime = Field(default_factory=datetime.utcnow)
+    updated_at: NaiveDatetime = Field(default_factory=datetime.utcnow)
 
 
 class CoMarketingPitch(SQLModel, table=True):
@@ -1986,7 +1986,7 @@ class CoMarketingPitch(SQLModel, table=True):
     title: str
     summary: str
     asset_type: str = Field(default="webinar", index=True)  # webinar | blog | podcast | event | newsletter | other
-    proposed_date: Optional[datetime] = None
+    proposed_date: Optional[NaiveDatetime] = None
     target_audience: Optional[str] = None
     distribution_channels: Optional[str] = None    # free-text: "LinkedIn, X, partner newsletter"
     co_branding_notes: Optional[str] = None
@@ -1994,15 +1994,15 @@ class CoMarketingPitch(SQLModel, table=True):
     status: str = Field(default="proposed", index=True)
     review_notes: Optional[str] = None             # admin feedback (visible to partner)
     reviewed_by_user_id: Optional[int] = Field(default=None, foreign_key="users.id")
-    reviewed_at: Optional[datetime] = None
-    published_at: Optional[datetime] = None
+    reviewed_at: Optional[NaiveDatetime] = None
+    published_at: Optional[NaiveDatetime] = None
     published_url: Optional[str] = None            # public URL once live
     # Attribution code — short, URL-safe, unique. Generated lazily on first
     # approval; reused on subsequent re-publishes to keep historical UTM
     # parameters stable.
     attribution_code: Optional[str] = Field(default=None, unique=True, index=True)
-    created_at: datetime = Field(default_factory=datetime.utcnow)
-    updated_at: datetime = Field(default_factory=datetime.utcnow)
+    created_at: NaiveDatetime = Field(default_factory=datetime.utcnow)
+    updated_at: NaiveDatetime = Field(default_factory=datetime.utcnow)
 
 
 class CoMarketingAttribution(SQLModel, table=True):
@@ -2026,7 +2026,7 @@ class CoMarketingAttribution(SQLModel, table=True):
     referrer: Optional[str] = None
     landing_path: Optional[str] = None
     notes: Optional[str] = None
-    created_at: datetime = Field(default_factory=datetime.utcnow, index=True)
+    created_at: NaiveDatetime = Field(default_factory=datetime.utcnow, index=True)
 
 
 # ---------------------------------------------------------------------------
@@ -2051,8 +2051,8 @@ class FundReserveAllocation(SQLModel, table=True):
     target_ownership_pct: Optional[float] = None  # 0-100
     confidence: str = Field(default="medium")  # low | medium | high
     notes: Optional[str] = None
-    created_at: datetime = Field(default_factory=datetime.utcnow)
-    updated_at: datetime = Field(default_factory=datetime.utcnow)
+    created_at: NaiveDatetime = Field(default_factory=datetime.utcnow)
+    updated_at: NaiveDatetime = Field(default_factory=datetime.utcnow)
 
 
 class FundScenario(SQLModel, table=True):
@@ -2072,8 +2072,8 @@ class FundScenario(SQLModel, table=True):
     inputs_json: str = "{}"
     result_json: str = "{}"
     created_by_user_id: int = Field(foreign_key="users.id", index=True)
-    created_at: datetime = Field(default_factory=datetime.utcnow, index=True)
-    updated_at: datetime = Field(default_factory=datetime.utcnow)
+    created_at: NaiveDatetime = Field(default_factory=datetime.utcnow, index=True)
+    updated_at: NaiveDatetime = Field(default_factory=datetime.utcnow)
 
 
 # Task #11 — Incorporation Stripe Checkout (FastAPI parity)
@@ -2091,9 +2091,9 @@ class Incorporation(SQLModel, table=True):
     stripe_session_id: Optional[str] = Field(default=None, unique=True)
     stripe_payment_intent: Optional[str] = None
     status: str = Field(default="pending_payment")  # pending_payment -> paid -> packet_processing -> packet_ready|failed
-    created_at: datetime = Field(default_factory=datetime.utcnow)
-    updated_at: datetime = Field(default_factory=datetime.utcnow)
-    paid_at: Optional[datetime] = None
+    created_at: NaiveDatetime = Field(default_factory=datetime.utcnow)
+    updated_at: NaiveDatetime = Field(default_factory=datetime.utcnow)
+    paid_at: Optional[NaiveDatetime] = None
 
 
 # ---------------------------------------------------------------------------
@@ -2135,5 +2135,5 @@ class Organization(SQLModel, table=True):
     additional_focus: Optional[str] = None
     yearly_raised_json: str = "{}"             # {"2024":"€ 60m", ...} (Euro file)
     source: str = Field(default="euro_vc", index=True)  # euro_vc | deep_tech | both
-    created_at: datetime = Field(default_factory=datetime.utcnow)
-    updated_at: datetime = Field(default_factory=datetime.utcnow)
+    created_at: NaiveDatetime = Field(default_factory=datetime.utcnow)
+    updated_at: NaiveDatetime = Field(default_factory=datetime.utcnow)
