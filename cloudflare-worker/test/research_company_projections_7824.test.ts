@@ -79,8 +79,17 @@ function routeReads(routeAbs: string, services: Set<string>): string[] {
   return why;
 }
 
+/**
+ * D7831 (#7831): the export of a selection registers its decision here, because that issue does not edit the module.
+ * It is held to the checks below exactly as a line of `COMPANY_PROJECTIONS` is.
+ */
+const REGISTERED_HERE: typeof COMPANY_PROJECTIONS = [
+  { key: 'directory_export', rule: 'companies', file: 'routes/research_company_export.ts', routes: ['POST /api/research/company-export'] },
+];
+
 const registered = new Set([
   ...COMPANY_PROJECTIONS.map((p) => p.file),
+  ...REGISTERED_HERE.map((p) => p.file),
   ...Object.keys(NOT_PROJECTIONS).map((k) => k.split('#')[0]),
 ]);
 
@@ -125,7 +134,7 @@ test('the reading services are the ones the register expects, so a new one is se
 });
 
 test('a registered file that exists applies its rule; one that does not exist yet does not fail', () => {
-  for (const p of COMPANY_PROJECTIONS) {
+  for (const p of [...COMPANY_PROJECTIONS, ...REGISTERED_HERE]) {
     if (!existsSync(resolve(SRC, p.file))) continue;
     const text = read(p.file);
     if (p.appliedBy) continue; // Applied by a later issue (#7834): listed here, not edited.
@@ -166,4 +175,11 @@ test('D7829: the breakdown read and its admin recompute are registered, each wit
   assert.equal(summary?.file, 'routes/research_company_summary.ts');
   assert.match(summary?.routes.join(' ') ?? '', /GET \/api\/research\/company-summary .*D7829/);
   assert.match(NOT_PROJECTIONS['routes/research_company_summary.ts#recompute'], /^POST \/api\/research\/company-summary\/recompute: admin only \(requireAdmin\).*D7829/);
+});
+
+test('D7831: the selection export is registered once, under the directory list’s rule, and its file is on main', () => {
+  assert.deepEqual(REGISTERED_HERE.map((p) => [p.key, p.rule]), [['directory_export', 'companies']]);
+  assert.ok(existsSync(resolve(SRC, REGISTERED_HERE[0].file)));
+  assert.equal(COMPANY_PROJECTIONS.some((p) => p.key === 'directory_export' || p.file === REGISTERED_HERE[0].file), false, 'named in one place');
+  assert.ok(routeReads(resolve(SRC, REGISTERED_HERE[0].file), readingServices()).length, 'the scan sees that it returns directory data');
 });

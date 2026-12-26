@@ -328,10 +328,10 @@ async function candidateOf(env: Env, owner: number, table: CandidateTable, id: n
 }
 
 export class ReviewRefusal extends Error {
-  readonly status: 400 | 404 | 409;
-  readonly code: 'not_found' | 'decided' | 'cannot_merge' | 'invalid_filter';
+  readonly status: 400 | 404 | 409 | 413;
+  readonly code: 'not_found' | 'decided' | 'cannot_merge' | 'invalid_filter' | 'export_too_large';
   readonly sentence: string;
-  constructor(status: 400 | 404 | 409, code: 'not_found' | 'decided' | 'cannot_merge' | 'invalid_filter', sentence: string) {
+  constructor(status: 400 | 404 | 409 | 413, code: 'not_found' | 'decided' | 'cannot_merge' | 'invalid_filter' | 'export_too_large', sentence: string) {
     super(code);
     this.name = 'ReviewRefusal';
     this.status = status; this.code = code; this.sentence = sentence;
@@ -396,16 +396,21 @@ export async function ownContact(env: Env, owner: number, id: number) {
  * binds the owner.
  */
 export const BOOK_PAGE = 50;
-export async function bookOf(env: Env, owner: number, q: string, page: number, filters: { source?: string; follow_up?: string } = {}) {
+export type BookFilters = { source?: string; follow_up?: string };
+/** The bound values a search and its filters give the two statements below; an unknown filter is refused. */
+function bookArgs(owner: number, q: string, filters: BookFilters): unknown[] {
   if ((filters.source !== undefined && !['linkedin_csv', 'csv', 'typed'].includes(filters.source)) ||
       (filters.follow_up !== undefined && filters.follow_up !== 'open')) {
     throw new ReviewRefusal(400, 'invalid_filter', 'Choose a recorded source or open follow-ups.');
   }
-  const filterArgs = [filters.source ?? null, owner, filters.source ?? null, filters.follow_up ?? null, owner, filters.follow_up ?? null];
   const term = q.trim().toLowerCase().slice(0, 100);
   const like = likeNeedle(term, 0)!;
-  const offset = Math.max(0, page - 1) * BOOK_PAGE;
-  const rows = (await env.DB.prepare(
+  return [owner, term, like, like, filters.source ?? null, owner, filters.source ?? null, filters.follow_up ?? null, owner, filters.follow_up ?? null];
+}
+
+/** The one read of the book's rows: a page of the list, and the whole export (D10555). */
+async function bookRows(env: Env, owner: number, q: string, filters: BookFilters, limit: number, offset: number): Promise<any[]> {
+  return (await env.DB.prepare(
     `SELECT n.id, n.name, n.email, n.company, n.title, n.linkedin_url, n.connected_on, n.created_at,
             (SELECT GROUP_CONCAT(DISTINCT s.source) FROM contact_sources s WHERE s.owner_user_id = ? AND s.contact_table = 'network_connections' AND s.contact_id = n.id) AS sources,
             (SELECT COUNT(*) FROM network_contact_notes x WHERE x.owner_user_id = ? AND x.contact_id = n.id) AS notes,
@@ -420,12 +425,16 @@ export async function bookOf(env: Env, owner: number, q: string, page: number, f
       AND (? IS NULL OR EXISTS (SELECT 1 FROM contact_sources s WHERE s.owner_user_id = ? AND s.contact_table = 'network_connections' AND s.contact_id = n.id AND s.source = ?))
       AND (? IS NULL OR EXISTS (SELECT 1 FROM network_contact_tasks t WHERE t.owner_user_id = ? AND t.contact_id = n.id AND t.done_at IS NULL AND ? = 'open'))
       ORDER BY n.name COLLATE NOCASE, n.id LIMIT ? OFFSET ?`,
-  ).bind(owner, owner, owner, owner, owner, owner, owner, owner, term, like, like, ...filterArgs, BOOK_PAGE, offset).all<any>()).results || [];
+  ).bind(owner, owner, owner, owner, owner, owner, owner, ...bookArgs(owner, q, filters), limit, offset).all<any>()).results || [];
+}
+
+export async function bookOf(env: Env, owner: number, q: string, page: number, filters: BookFilters = {}) {
+  const rows = await bookRows(env, owner, q, filters, BOOK_PAGE, Math.max(0, page - 1) * BOOK_PAGE);
   const total = await env.DB.prepare(
     `SELECT COUNT(*) AS n FROM network_connections n
       WHERE n.user_id = ? AND (? = '' OR lower(n.name) LIKE ? ESCAPE '\\' OR lower(COALESCE(n.company, '')) LIKE ? ESCAPE '\\') AND (? IS NULL OR EXISTS (SELECT 1 FROM contact_sources s WHERE s.owner_user_id = ? AND s.contact_table = 'network_connections' AND s.contact_id = n.id AND s.source = ?))
       AND (? IS NULL OR EXISTS (SELECT 1 FROM network_contact_tasks t WHERE t.owner_user_id = ? AND t.contact_id = n.id AND t.done_at IS NULL AND ? = 'open'))`,
-  ).bind(owner, term, like, like, ...filterArgs).first<{ n: number }>();
+  ).bind(...bookArgs(owner, q, filters)).first<{ n: number }>();
   return {
     total: Number(total?.n ?? 0), page: Math.max(1, page), page_size: BOOK_PAGE,
     contacts: rows.map((r) => ({
@@ -439,6 +448,24 @@ export async function bookOf(env: Env, owner: number, q: string, page: number, f
       last_note_at: r.last_note_at ?? null, last_done_at: r.last_done_at ?? null,
     })),
   };
+}
+
+/** One export file holds at most this many contacts; a larger book is refused, never cut short. */
+export const BOOK_EXPORT_MAX = 20_000;
+export const BOOK_EXPORT_HEADER = ['Name', 'Email', 'Company', 'Title', 'LinkedIn URL', 'Connected on', 'Added at (UTC)', 'Sources', 'Notes', 'Open follow-ups', 'Next follow-up due'] as const;
+/**
+ * D10555 (#10555): the member's own book as CSV cells, by the list's own read and in its order.
+ * An empty cell was never recorded; a 0 is a count. Note text and follow-up titles are not in the file.
+ */
+export async function bookExportRows(env: Env, owner: number, q: string, filters: BookFilters = {}, max = BOOK_EXPORT_MAX): Promise<unknown[][]> {
+  const rows = await bookRows(env, owner, q, filters, max + 1, 0);
+  if (rows.length > max) {
+    throw new ReviewRefusal(413, 'export_too_large', `One file holds up to ${max.toLocaleString('en-US')} contacts. Search or filter your contacts, then export again.`);
+  }
+  return rows.map((r) => [
+    r.name, r.email, r.company, r.title, r.linkedin_url, r.connected_on, r.created_at,
+    r.sources ? String(r.sources).split(',').sort().join('; ') : null, Number(r.notes), Number(r.open_tasks), r.next_due_on,
+  ]);
 }
 
 /**

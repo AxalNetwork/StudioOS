@@ -19,6 +19,7 @@ they share lives here, so a tool page and its admin preview draw the same thing.
 | `LabIntro.jsx` | The programme introduction on the signed-in `/spinout-lab` overview. |
 | `LabPublic.jsx` | The signed-out `/spinout-lab` page, built to the Public Site Spin-Out Lab canvas (D7009, #6979): hero and cohort card in every state, starting points, weeks, tools, the promise box, graduates and the apply band. |
 | `labPublic.css` | That page's styles, on the site kit's tokens (`../site/site.css`), with its 1060px and 640px breakpoints. |
+| `ApplyStageStrip.jsx` | The context line and five stages above the form on `/register` (a Lab sign-up only) and `/spinout-lab/apply` (D7009 part 2, #6979 boards WB-03 and WB-06), with the starting point the applicant can change. |
 | `labIntroStyles.js` | The token pairs the introduction's two surfaces share, light and dark. |
 | `ApplicationStatus.jsx` | The application status screen on `/spinout-lab/apply` and its short card on `/spinout-lab` (D384), both read from `/state`'s `applicant` block. |
 
