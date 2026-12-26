@@ -186,6 +186,8 @@ test('a date, an outcome and a link are each held to the whole recorded one', as
   // Request 1 is due 21 Nov 2026: its number is a known figure, and "1 Nov 2026" is still not a recorded day.
   assert.equal(await kept('Being prepared, due 21 Nov 2026.', 'Your ID', '2026-11-21'), 1);
   assert.equal(await kept('Being prepared, due 1 Nov 2026.', 'Your ID', '2026-11-21'), 0);
+  // A title that holds "21 Nov 2026" comes before the day itself, 1 Nov 2026, which is still found.
+  assert.equal(await kept('Being prepared, due 1 Nov 2026.', 'Your ID from 21 Nov 2026', '2026-11-01'), 1);
   for (const o of ['was refused', 'was declined', 'was denied', 'was withdrawn', 'has stopped', 'was terminated', 'has failed', 'is closed']) assert.equal(await kept(`Being prepared. The case ${o}.`), 0, o);
   const title = 'See https://example.invalid/form, then reply';
   assert.equal(await kept('Being prepared. Open https://example.invalid/form.', title), 1);

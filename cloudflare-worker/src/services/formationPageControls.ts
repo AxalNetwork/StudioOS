@@ -107,7 +107,13 @@ const ONLY_AS_RECORDED: readonly RegExp[] = [
 /** The web addresses in a text, whole and without the punctuation that follows one. */
 const links = (text: string) => (text.match(/(?:https?:\/\/|www\.)[^\s"'<>]*/gi) ?? []).map((l) => l.replace(/[.,;:!?)\]\u201d\u2019]+$/, ''));
 /** Whether the facts say `words` as whole words: "1 Nov 2026" is not in "21 Nov 2026", nor "Nov 20" in "Nov 2026". */
-const saidIn = (facts: string, words: string) => new RegExp(`(?<!\\w)${words.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?!\\w)`, 'i').test(facts);
+const saidIn = (facts: string, words: string) => {
+  const text = facts.toLowerCase(), find = words.toLowerCase();
+  for (let at = text.indexOf(find); at >= 0; at = text.indexOf(find, at + 1)) {
+    if (!/\w/.test(text.charAt(at - 1)) && !/\w/.test(text.charAt(at + find.length))) return true;
+  }
+  return false;
+};
 
 const COUNTS = ['one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten'];
 /** The text with its counts as digits, so "two requests" is held to the facts as "2 requests" is. */
