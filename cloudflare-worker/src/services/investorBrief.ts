@@ -73,7 +73,7 @@ export function readBrief(b: Record<string, unknown>): Brief {
   }
   const invests_in = [...new Set(list(b.invests_in, 'invests_in', LIST_MAX)
     .map((x) => (vocabulary({ invests_in: x }, 'invests_in').invests_in as { term: string }).term))].sort();
-  const focus = list(b.focus, 'focus', LIST_MAX).map((x) => x.toLowerCase()).sort();
+  const focus = [...new Set(list(b.focus, 'focus', LIST_MAX).map((x) => x.toLowerCase()))].sort();
   if (b.role != null && !(ROLES as readonly unknown[]).includes(b.role)) throw bad('role', 'Choose lead, follow or either.');
   const exclusions = list(b.exclusions, 'exclusions', EXCLUSIONS_MAX);
   if (exclusions.some((x) => x.length > EXCLUSION_CHARS)) throw bad('exclusions', `Keep each exclusion to ${EXCLUSION_CHARS} characters.`);

@@ -96,6 +96,12 @@ test('a save over a version someone replaced is refused and names the current on
   for (const base_version of [undefined, -1, '2', 1.5]) assert.equal((await call(env, 'POST', `/${PROJECT}`, FOUNDER, { base_version, stage: 'seed' })).body.error, 'base_version_required');
 });
 
+test('one market written two ways is one market, so the directory still filters by it', () => {
+  const b = readBrief({ focus: ['Fintech', 'fintech', ' FINTECH '] });
+  assert.deepEqual(b.focus, ['fintech']);
+  assert.deepEqual(directoryQuery(b), { query: { focus: 'fintech' }, not_applied: [] });
+});
+
 test('a saved version cannot be changed, and a deleted venture’s brief cannot be read', async () => {
   const { env, db, count } = world();
   await call(env, 'POST', `/${PROJECT}`, FOUNDER, { base_version: 0, stage: 'seed' });
