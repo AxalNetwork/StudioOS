@@ -162,6 +162,33 @@ export function moveRow(rows, from, to) {
   next.splice(to, 0, row);
   return next;
 }
+/** The Worker's stage orders, as the outline offers them: rows it can read, else none. */
+export const stageOrders = (ctx) => (Array.isArray(ctx?.stage_orders) ? ctx.stage_orders : [])
+  .filter((s) => s && s.id && s.label && Array.isArray(s.order) && s.order.length);
+
+/** The venture's stage among those orders, or null: a stage is never guessed. The brief calls Series B+ `later`. */
+export function stageOf(ctx) {
+  const id = ctx?.inferred?.stage === 'later' ? 'series_b_plus' : ctx?.inferred?.stage;
+  return stageOrders(ctx).some((s) => s.id === id) ? id : null;
+}
+
+/**
+ * #6065: the outline in a stage's reading order, by the rule `reorderForStage` (deckActions.ts) uses on a saved deck.
+ * Every row is kept with its edits and none is added; a card the stage does not name moves with the card before it, and
+ * two rows of one card keep their order. The same array back means the outline was already in order.
+ */
+export function rowsForStage(rows, order) {
+  const rank = new Map((order || []).map((card, i) => [card, i]));
+  const groups = [];
+  rows.forEach((r) => {
+    if (rank.has(r.card)) groups.push({ rank: rank.get(r.card), rows: [r] });
+    else if (groups.length) groups[groups.length - 1].rows.push(r);
+    else groups.push({ rank: -1, rows: [r] });
+  });
+  const next = [...groups].sort((a, b) => a.rank - b.rank).flatMap((g) => g.rows);
+  return next.every((r, i) => r === rows[i]) ? rows : next;
+}
+
 export const removeRow = (rows, i) => rows.filter((_, j) => j !== i);
 export const editRow = (rows, i, patch) => rows.map((r, j) => (j === i ? { ...r, ...patch } : r));
 
