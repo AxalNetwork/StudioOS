@@ -41,12 +41,12 @@ export const riskClassOf = (key) => RISK_CLASSES.find((r) => r.key === key) || n
 
 /**
  * Values no store holds yet: each reads Not recorded with this reason. `reviewDelay` is for a scan taken before
- * D5580 part 9 measured it.
+ * D5580 part 9 measured it; `lifespan` and `integrationOwner` for one taken before part 10.
  */
 export const NOT_RECORDED = {
   override: 'no override store yet',
-  lifespan: 'claims record only a TTL',
-  integrationOwner: 'integration owners not assigned yet',
+  lifespan: 'this scan carries no estimate',
+  integrationOwner: 'this scan carries no owner map',
   reviewDelay: 'this scan did not measure review delay',
 };
 
@@ -223,6 +223,23 @@ export function leaseWords(l) {
     case 'unreadable': return { tone: 'unknown', text: 'Unreadable', why };
     default: return null;
   }
+}
+
+/** The holder's estimate of the work's lifespan (D5580 part 10), or null when none was given: the page then reads Not recorded. */
+export function lifespanWords(e) {
+  const span = e?.status === 'given' && e.hours > 0 ? spanWords(e.hours * 60) : null;
+  if (!span) return null;
+  const end = scanStamp(e.endsAt);
+  return { tone: e.past ? 'pending' : 'neutral', text: `About ${span}`, why: end && (e.past ? `past the holder's estimate of ${end}; the claim still holds` : `to ${end}, by the holder's estimate`) };
+}
+
+/** The integration owner of one top folder (D5580 part 10): `{ slot }`, or `{ reason }` for Not recorded. */
+export function integrationOwnerOf(snapshot, folder) {
+  const map = snapshot?.integrationOwners;
+  if (!map || typeof map !== 'object') return { reason: NOT_RECORDED.integrationOwner };
+  if (map.status !== 'read') return { reason: map.reason || NOT_RECORDED.integrationOwner };
+  const slot = map.folders?.[folder];
+  return typeof slot === 'string' && slot ? { slot } : { reason: 'no integration owner assigned to this folder' };
 }
 
 /** The claim a PR belongs to, if any intent lists it. */

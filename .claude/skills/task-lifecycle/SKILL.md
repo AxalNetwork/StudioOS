@@ -78,6 +78,9 @@ the start and keep them for the whole task.
    | 4 | GitHub returned 403 on one of its calls: usually the ref write, but it can be the first read of the ref (a rate limit), so the ref may be held | Run `node scripts/claim.mjs show <issue>` first. Only if it prints `null`, claim by label and write it in STATUS `blockers:`: `Claimed by label: the claim/<issue> ref write returned 403 (claim.mjs exit 4).` If it prints a holder, treat it as exit 3; if `show` fails too, wait and retry |
    | 1 | Bad option or network error; it prints the message | Fix the command and run it again |
 
+   Add `--estimate-hours <n>` if you can say how long the task will take, from
+   claim to done (D5580 part 10). It is optional and never expires the claim.
+
    `node scripts/claim.mjs show <issue>` prints the current holder, or `null`.
    With exit 4 you hold no ref, so there is nothing to renew or release later.
 5. **Mark it started.** Swap `state:ready` for `state:in-progress` and post
