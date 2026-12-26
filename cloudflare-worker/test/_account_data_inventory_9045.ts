@@ -827,6 +827,7 @@ const D1_TABLES: ReadonlyArray<readonly [string, string, Group]> = [
   ['research_packet_reviewers', 'reviewer_user_id named_by', 'workspace'],
   ['research_packet_versions', 'recipient_user_id frozen_by', 'workspace'],
   ['research_packets', 'recipient_user_id created_by', 'workspace'],
+  ['research_partnership_prospects', 'owner_user_id', 'personal'],
   ['research_project_answers', 'created_by', 'workspace'],
   ['research_project_attachments', 'owner_user_id attached_by', 'workspace'],
   ['research_project_collections', 'created_by', 'workspace'],

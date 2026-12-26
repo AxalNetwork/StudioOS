@@ -278,5 +278,26 @@
     "state": "verified",
     "test": "cloudflare-worker/test/authz_research_d4570.test.ts",
     "note": "The fund is read WHERE uid = ? AND owner_user_id = the caller before createReport writes under the caller's id, so another member's dossier gets the same 404 a missing one gets and nothing is written; no credentials or a disabled owner get 401."
+  },
+  "GET /api/research/partnership-prospects/:uid": {
+    "review": "record_without_ownership_check",
+    "kind": "unclassified",
+    "state": "verified",
+    "test": "cloudflare-worker/test/research_partnership_prospects_7846.test.ts",
+    "note": "A member's own partnership prospect (D7846, Q1 A): read and written only WHERE uid = ? AND owner_user_id = the caller, so another account, an admin and the Super Admin get the same 404 a missing prospect gets and nothing changes; the Companies rule refuses first; a support session cannot write; no credentials get 401."
+  },
+  "PATCH /api/research/partnership-prospects/:uid": {
+    "review": "record_without_ownership_check",
+    "kind": "unclassified",
+    "state": "verified",
+    "test": "cloudflare-worker/test/research_partnership_prospects_7846.test.ts",
+    "note": "A member's own partnership prospect (D7846, Q1 A): read and written only WHERE uid = ? AND owner_user_id = the caller, so another account, an admin and the Super Admin get the same 404 a missing prospect gets and nothing changes; the Companies rule refuses first; a support session cannot write; no credentials get 401."
+  },
+  "POST /api/research/partnership-prospects/:uid/close": {
+    "review": "record_without_ownership_check",
+    "kind": "unclassified",
+    "state": "verified",
+    "test": "cloudflare-worker/test/research_partnership_prospects_7846.test.ts",
+    "note": "A member's own partnership prospect (D7846, Q1 A): read and written only WHERE uid = ? AND owner_user_id = the caller, so another account, an admin and the Super Admin get the same 404 a missing prospect gets and nothing changes; the Companies rule refuses first; a support session cannot write; no credentials get 401."
   }
 }

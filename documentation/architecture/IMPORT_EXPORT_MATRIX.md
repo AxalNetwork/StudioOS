@@ -103,6 +103,7 @@ Network is not in this list: its scoped export is #10555.
 | `POST /api/research/company-export` | report | CSV | requireAuth | cap 1000; formula-safe cells | unsupported | `cloudflare-worker/src/routes/research_company_export.ts` |
 | `GET /api/research/market-data/export.csv` | report | CSV | requireAuth | — | unsupported | `cloudflare-worker/src/routes/research_market_data.ts` |
 | `GET /api/research/observations/export.csv` | report | CSV | requireAuth | — | unsupported | `cloudflare-worker/src/routes/research_observations.ts` |
+| `GET /api/research/partnership-prospects/export` | report | CSV | requireAuth | cap 1000, formula-safe cells | unsupported | `cloudflare-worker/src/routes/research_partnership_prospects.ts` |
 | `GET /api/round-calls/:uid/export.csv` | report | CSV | requireCallMember | — | unsupported | `cloudflare-worker/src/routes/round_call_follow_through.ts` |
 | `GET /api/runway-bridge/:projectId/packs/:eventId/:meetingOn/export.csv` | report | CSV | router middleware or a helper (see file) | — | unsupported | `cloudflare-worker/src/routes/runway_bridge.ts` |
 
