@@ -108,6 +108,10 @@ export default defineConfig({
               /[\\/](react|react-dom|react-router|react-router-dom|scheduler)[\\/]/.test(id)) {
             return 'react-vendor';
           }
+          // D7006 (#7006): the workspace menu's table. The bundler gave it a chunk of its own only while the old
+          // front page counted modules from it; without that it folds into the entry and puts it over
+          // scripts/check-bundle-budget.mjs. Named here, it stays apart.
+          if (/[\\/]src[\\/]workspaces[\\/]shellConfig\.js$/.test(id)) return 'shellConfig';
           // #6985 (owner's answer B): the plan catalogue stays its own chunk.
           // Once DoorPage stopped importing plansPricing.js, Rolldown folded
           // lib/sitePricing.js (13 KiB raw) into the entry, which imports it

@@ -67,8 +67,7 @@ test('every Research zone counted is one the workspace renders live', () => {
 
 test('the page types no module number', () => {
   const src = read('frontend/src/pages/LandingPage.jsx').replace(/\/\*[\s\S]*?\*\//g, '');
-  assert.match(src, /PLATFORM_MODULE_COUNT/);
-  assert.doesNotMatch(src, new RegExp(`\\b${PLATFORM_MODULE_COUNT}\\b`), 'the count is derived, never written down');
+  assert.doesNotMatch(src, new RegExp(`\\b${PLATFORM_MODULE_COUNT}\\b`), 'the count is derived, never written down (D7006: the front page draws no count)');
 });
 
 test('D2319: the module count uses live tools instead of retired shell aliases', () => {
