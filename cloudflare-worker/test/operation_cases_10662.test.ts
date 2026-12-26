@@ -140,12 +140,41 @@ at('an outcome needs an independent receipt for this order, and settles once', a
 });
 
 at('not granted is an outcome of its own, from a receipt that shows it', async () => {
-  const { env } = fixture();
+  const { db, env } = fixture();
   const { uid } = await open(env);
+  grant(db, 'ord-2'); // another order's access says nothing about this one
   const only = await call(env, 'POST', `/${uid}/receipts`, receipt(1, { shows: 'not_granted' }));
   assert.deepEqual(only.body.case.stages[3], { stage: 'provider_confirmed', state: 'unknown', at: null }, 'an independent receipt is not the provider’s');
   assert.equal((await call(env, 'POST', `/${uid}/outcome`, settle(2))).body.error, 'receipts_disagree');
   assert.equal((await call(env, 'POST', `/${uid}/outcome`, settle(2, { outcome: 'not_granted' }))).body.case.outcome, 'not_granted');
+});
+
+at('an order granted while its case is open cannot settle as not granted, for one line or two', async () => {
+  const { db, env } = fixture();
+  db.prepare("UPDATE orders SET items_json = ? WHERE order_ref = 'ord-1'").run(JSON.stringify([item('price_a'), item('price_b')]));
+  const { uid } = await open(env);
+  await call(env, 'POST', `/${uid}/receipts`, receipt(1, { shows: 'not_granted' }));
+  grant(db, 'ord-1');
+  const no = await call(env, 'POST', `/${uid}/outcome`, settle(2, { outcome: 'not_granted' }));
+  assert.deepEqual([no.status, no.body.error], [409, 'grant_recorded']);
+  const c = (await call(env, 'GET', '/' + uid)).body.case;
+  assert.deepEqual([c.revision, c.outcome, c.history.length], [2, null, 2]);
+  assert.equal((await call(env, 'POST', `/${uid}/escalations`, raise(2))).body.case.state, 'escalated', 'the way out');
+});
+
+at('a grant that lands between the check and the save is caught, and is not reported as a moved revision', async () => {
+  for (const alsoMoved of [false, true]) {
+    const { db, env } = fixture();
+    const { uid } = await open(env);
+    await changeCase(env, SUE, uid, 'receipt_recorded', receipt(1, { shows: 'not_granted' }), new Date());
+    const real = env.DB; let landed = false;
+    const racing = { ...env, DB: { prepare: (q: string) => real.prepare(q), batch: async (list: any[]) => {
+      if (!landed) { landed = true; grant(db, 'ord-1'); if (alsoMoved) await changeCase(env, SAM, uid, 'escalated', raise(2), new Date()); }
+      return real.batch(list);
+    } } };
+    await assert.rejects(changeCase(racing, SUE, uid, 'outcome_recorded', settle(2, { outcome: 'not_granted' }), new Date()), (e: any) => e.code === (alsoMoved ? 'revision_conflict' : 'grant_recorded'));
+    assert.equal((await readCase(env, uid, new Date())).outcome, null);
+  }
 });
 
 at('a stale change applies nothing, is kept as not applied, and is answered with the current case', async () => {

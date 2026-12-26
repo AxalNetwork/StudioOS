@@ -119,6 +119,9 @@ export async function openCase(env: Env, userId: number, input: Record<string, u
   return { opened: Number(ins.meta?.changes ?? 0) === 1, case: await readCase(env, (await has())!.uid, now) };
 }
 
+/** The order was granted while its case was open, for example by a late webhook. The case's revision does not show that. */
+const grantRecorded = () => no(409, 'grant_recorded', 'This order has access recorded for at least one of its lines, so it cannot settle as Not granted. Escalate the case if a receipt says otherwise.');
+
 const dayIn = (v: unknown, now: Date): string => (isDay(v) && v <= now.toISOString().slice(0, 10) ? v : no(400, 'date_invalid', 'Give the day it is dated, today or earlier.'));
 
 /** One change to a case, against the revision its author read. */
@@ -169,7 +172,8 @@ export async function changeCase(env: Env, userId: number, uid: string, action: 
   const outcome = action === 'outcome_recorded' ? detail : null, escalated = action === 'escalated' ? at : null;
   const batch = [
     env.DB.prepare(`UPDATE operation_cases SET revision = revision + 1, save_uid = ?1, outcome = COALESCE(?2, outcome), settled_at = CASE WHEN ?2 IS NOT NULL THEN ?3 ELSE settled_at END,
-          escalated_at = CASE WHEN ?2 IS NOT NULL THEN NULL ELSE COALESCE(?4, escalated_at) END WHERE id = ?5 AND revision = ?6`).bind(save, outcome, at, escalated, c.id, based),
+          escalated_at = CASE WHEN ?2 IS NOT NULL THEN NULL ELSE COALESCE(?4, escalated_at) END
+        WHERE id = ?5 AND revision = ?6 AND (?2 IS NOT 'not_granted' OR NOT EXISTS (SELECT 1 FROM user_products p WHERE p.order_ref = operation_cases.source_id))`).bind(save, outcome, at, escalated, c.id, based),
     env.DB.prepare(`INSERT INTO operation_case_events (case_id, revision, based_on, action, detail, reason_code, reference, dated, actor_user_id, at)
         SELECT id, revision, ?, ?, ?, ?, ?, ?, ?, ? FROM operation_cases WHERE save_uid = ?`).bind(based, action, detail, code, reference, dated, userId, at, save),
   ];
@@ -178,7 +182,11 @@ export async function changeCase(env: Env, userId: number, uid: string, action: 
         SELECT id, ?, ?, ?, ?, ?, ? FROM operation_cases WHERE save_uid = ?`).bind(receipt.source, receipt.receipt_ref, receipt.shows, dated, userId, at, save));
   }
   const [first] = await env.DB.batch(batch);
-  if (!Number(first.meta?.changes ?? 0)) return stale();
+  if (!Number(first.meta?.changes ?? 0)) {
+    // The revision is the one the author read, so what stopped it is a grant for this order.
+    if (outcome === 'not_granted' && (await rowOf(env, uid)).revision === based) grantRecorded();
+    return stale();
+  }
   return { duplicate: false, case: await readCase(env, uid, now) };
 }
 
