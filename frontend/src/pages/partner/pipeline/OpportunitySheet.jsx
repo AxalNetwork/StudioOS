@@ -21,8 +21,11 @@
  * the sheet, with Try again.
  *
  * WHO OPENS IT (#9110, D9110). Leads' Draft proposal (`needId`); Open opportunity in the Proposals, Negotiations
- * and Retainers sheets (`quoteId`, `quoteId`, `engagementId`), which closes that sheet first; and a Recent movement
- * or All movement row on `/pipeline` (`needId`, on Activity).
+ * and Retainers sheets (`quoteId`, `quoteId`, `engagementId`), which closes that sheet first; a Recent movement
+ * or All movement row on `/pipeline` (`needId`, on Activity); and a row of Leads' opportunities (`needId`, #10640).
+ *
+ * OVERVIEW STARTS WITH THE WORK (#10640): who owns it, what happens next, five dated states and the hand-off to
+ * Delivery (`OpportunityWork`). A zone's own editor, such as a lead's draft, comes before it.
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Sheet } from '../../../ui';
@@ -33,6 +36,7 @@ import { NotRecorded } from '../../../workspaces/canvasKit';
 import { Pill, buttonClass, formatDay, moneyCents, moneyDollars } from '../kit';
 import { usePipelineZone } from './usePipelineZone';
 import { activityRows } from './commandCentre';
+import OpportunityWork from './OpportunityWork.jsx';
 
 export const OPPORTUNITY_TABS = Object.freeze(['Overview', 'Activity', 'Fit', 'Proposal', 'Terms', 'Engagement']);
 export const LOAD_FAILED = 'This opportunity could not be read.';
@@ -206,7 +210,7 @@ export function opportunityTabs(r) {
 /** Recorded events only, in the feed's order: the words are Recent movement's (`commandCentre.js`, D4838 part 9). */
 export { activityRows };
 
-const h3 = 'mb-1.5 text-[11px] font-extrabold uppercase tracking-[.07em] text-axal-faint';
+const h3 = 'mb-1.5 text-[11px] font-extrabold uppercase tracking-[.07em] text-axal-muted dark:text-gray-400';
 const muted = 'text-[12.5px] text-axal-muted dark:text-gray-400';
 
 function KV({ rows }) {
@@ -214,7 +218,7 @@ function KV({ rows }) {
     <dl className="grid grid-cols-[132px_minmax(0,1fr)] gap-x-3 gap-y-2 text-[12.5px]">
       {rows.filter(Boolean).map(([k, v]) => (
         <React.Fragment key={k}>
-          <dt className="text-axal-faint">{k}</dt>
+          <dt className="text-axal-muted dark:text-gray-400">{k}</dt>
           <dd className="min-w-0">{v ?? <NotRecorded />}</dd>
         </React.Fragment>
       ))}
@@ -242,7 +246,7 @@ function Tracker({ steps }) {
           className={`rounded-full border px-2.5 py-0.5 ${s.current
             ? 'border-amber-700 bg-amber-700 text-white'
             : s.done ? 'border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-900 dark:bg-emerald-950/40 dark:text-emerald-200'
-              : 'border-axal-hairline text-axal-faint dark:border-gray-700'}`}>
+              : 'border-axal-hairline text-axal-muted dark:text-gray-400 dark:border-gray-700'}`}>
           {s.done ? `✓ ${s.label}` : s.label}
         </li>
       ))}
@@ -285,11 +289,11 @@ function Activity({ activity, onRetry }) {
       <ul className="grid gap-1 text-[12.5px]" data-testid="opportunity-activity">
         {rows.map((e) => (
           <li key={e.key} className="grid grid-cols-[96px_minmax(0,1fr)] gap-2 border-b border-dashed border-axal-hairline py-1.5 dark:border-gray-800">
-            <span className="font-mono text-[11.5px] text-axal-faint">{formatDay(e.at)}</span>{e.text}
+            <span className="font-mono text-[11.5px] text-axal-muted dark:text-gray-400">{formatDay(e.at)}</span>{e.text}
           </li>
         ))}
       </ul>
-      <p className="text-[11.5px] text-axal-faint">Only recorded events are listed. A negotiation keeps its latest move only, so earlier moves are not here.</p>
+      <p className="text-[11.5px] text-axal-muted dark:text-gray-400">Only recorded events are listed. A negotiation keeps its latest move only, so earlier moves are not here.</p>
     </div>
   );
 }
@@ -334,13 +338,13 @@ function Proposal({ p }) {
           <ul className="grid gap-1 text-[12.5px]">
             {p.versions.map((v) => (
               <li key={v.id}><b className="mr-2">v{v.version}</b>{v.change_summary}
-                {v.price_cents != null && <span className="ml-2 text-axal-faint">{moneyCents(v.price_cents)}</span>}
-                <span className="ml-2 text-axal-faint">{formatDay(v.created_at)}</span></li>
+                {v.price_cents != null && <span className="ml-2 text-axal-muted dark:text-gray-400">{moneyCents(v.price_cents)}</span>}
+                <span className="ml-2 text-axal-muted dark:text-gray-400">{formatDay(v.created_at)}</span></li>
             ))}
           </ul>
         </section>
       )}
-      <p className="text-[11.5px] text-axal-faint">Opened reads Not recorded: nothing records that a client opened a proposal.</p>
+      <p className="text-[11.5px] text-axal-muted dark:text-gray-400">Opened reads Not recorded: nothing records that a client opened a proposal.</p>
     </div>
   );
 }
@@ -360,7 +364,7 @@ function Terms({ row }) {
       ]} />
       {terms.length ? (
         <table className="w-full text-left text-[12px]">
-          <thead className="text-axal-faint"><tr><th className="py-1 font-semibold">Term</th><th className="font-semibold">We</th><th className="font-semibold">They</th><th className="font-semibold">Current</th></tr></thead>
+          <thead className="text-axal-muted dark:text-gray-400"><tr><th className="py-1 font-semibold">Term</th><th className="font-semibold">We</th><th className="font-semibold">They</th><th className="font-semibold">Current</th></tr></thead>
           <tbody>
             {terms.map((t) => (
               <tr key={t.id} className="border-t border-axal-hairline dark:border-gray-800">
@@ -404,10 +408,11 @@ function Engagement({ row }) {
  * @param {string} [props.initialTab]
  * @param {any} [props.refreshKey]  change it after a write elsewhere: a background refresh, nothing unmounts
  * @param {Record<string, React.ReactNode>} [props.editors]  a zone's editor for a tab, drawn under its record
+ * @param {() => void} [props.onChanged]  called after the owner, next action or hand-off is saved
  * @param {object} [props.sources]  the reads, for a test
  */
 export default function OpportunitySheet({
-  opportunity = {}, onClose, title: hint, initialTab = 'Overview', refreshKey, editors = {}, sources = OPPORTUNITY_SOURCES,
+  opportunity = {}, onClose, title: hint, initialTab = 'Overview', refreshKey, editors = {}, onChanged, sources = OPPORTUNITY_SOURCES,
 }) {
   const { needId, quoteId, engagementId } = opportunity;
   const key = `${needId ?? ''}:${quoteId ?? ''}:${engagementId ?? ''}`;
@@ -448,6 +453,8 @@ export default function OpportunitySheet({
   let sub = 'Reading this opportunity…';
   if (!state.loading) sub = r?.exists ? (stageLine(r) || '') : '';
 
+  const work = r?.needId != null && shown === 'Overview' ? <OpportunityWork key={r.needId} needId={r.needId} onChanged={onChanged} /> : null;
+
   let body;
   if (state.loading) {
     body = (
@@ -469,7 +476,7 @@ export default function OpportunitySheet({
           <Tracker steps={stageTrack(r)} />
           <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1 text-[12.5px]">
             <b className="font-mono" data-testid="opportunity-value">{opportunityValue(r) ?? <NotRecorded />}</b>
-            <span className="text-axal-faint" data-testid="opportunity-source">{opportunitySource(r) ?? <NotRecorded />}</span>
+            <span className="text-axal-muted dark:text-gray-400" data-testid="opportunity-source">{opportunitySource(r) ?? <NotRecorded />}</span>
           </div>
         </div>
         {r.unreadable.length > 0 && (
@@ -482,12 +489,13 @@ export default function OpportunitySheet({
               ref={(el) => { tabRefs.current[t] = el; }} onClick={() => setTab(t)}
               className={`-mb-px min-h-[44px] border-b-2 px-0.5 text-[12.5px] font-semibold sm:min-h-0 sm:pb-2 ${shown === t
                 ? 'border-amber-700 text-axal-ink dark:text-white'
-                : 'border-transparent text-axal-faint hover:text-axal-ink dark:hover:text-white'}`}>
+                : 'border-transparent text-axal-muted dark:text-gray-400 hover:text-axal-ink dark:hover:text-white'}`}>
               {t}
             </button>
           ))}
         </div>
         <div role="tabpanel" aria-label={shown} data-testid={`opportunity-tab-${shown.toLowerCase()}`} className="grid gap-3">
+          {!editors.Overview && work}
           {shown === 'Overview' && <Overview r={r} />}
           {shown === 'Activity' && <Activity activity={data.activity} onRetry={retry} />}
           {shown === 'Fit' && <Fit lead={r.lead} />}
@@ -495,6 +503,7 @@ export default function OpportunitySheet({
           {shown === 'Terms' && <Terms row={r.negotiation} />}
           {shown === 'Engagement' && <Engagement row={r.retainer} />}
           {editors[shown] || null}
+          {editors.Overview && work}
         </div>
       </div>
     );
