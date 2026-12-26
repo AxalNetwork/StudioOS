@@ -154,8 +154,10 @@ node --experimental-strip-types --no-warnings --import ./cloudflare-worker/test/
   scripts/mixed-workload.mjs --out mixed.json
 ```
 
-It takes a little over a minute. It runs four cases: the searches alone, everything at once, everything with the
-import paced, and everything with the approvals list started from the team's agents. `--case all_at_once` runs one,
+It takes a few minutes. It runs six cases: the searches alone, everything at once, everything with the import paced,
+everything with the approvals list started from the team's agents, and the first two again with the other team's
+history inserted first (`_history_first`). By default that history is the newest, which is the list's worst case.
+Run a case three times before you compare p95 figures: single runs differ by half. `--case all_at_once` runs one,
 and `--set approvals=20,historyRows=50000` changes the size, up to a ceiling it refuses to pass.
 
 | Field | Means |
@@ -163,6 +165,7 @@ and `--set approvals=20,historyRows=50000` changes the size, up to a ceiling it 
 | `checks` | what had to hold, and what was seen; one failure makes the case `incomplete` and the exit code 1 |
 | `classes.X.queue_age` | how long that kind of work waited for the database, on the virtual clock |
 | `database.used_by` | the share of the shared window each kind of work held the database |
+| `history_passed` | how many of the other team's rows are newer than the searching team's: all of them, or 0 with the history first |
 | `mitigation` | the approvals page for a searching team and for the team with the history, each way |
 | `not measured` | what only a hosted run can say: Worker CPU, rows read, hosted queue age and cost |
 

@@ -64,6 +64,14 @@ test('starting the list from the agents gives each team the same page and no sca
   assert.equal(agentFirst('SELECT 1'), 'SELECT 1');
 });
 
+test('either insertion order completes, and the report says how much history the list passes', async () => {
+  const r = await mixedWorkload({ ...SMALL, only: ['search'], historyFirst: true });
+  assert.deepEqual([r.outcome, failed(r)], ['complete', []]);
+  assert.deepEqual([small.history_first, small.history_passed], [false, 1000], 'by default all of it: the worst case');
+  assert.deepEqual([r.history_first, r.history_passed], [true, 0]);
+  assert.equal(r.workload.historyRows, 1000);
+});
+
 test('a broken run is reported, not dropped: a stopped import, a corrupt file, and a run out of time', async () => {
   const stopped = await mixedWorkload({ ...SMALL, only: ['import'], fault: { importStopsAfter: 2 } });
   assert.deepEqual([stopped.outcome, failed(stopped)], ['incomplete', ['the import is whole and sealed']]);

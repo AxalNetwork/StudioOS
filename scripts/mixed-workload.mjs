@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 /**
- * #10665 (D10665): the mixed founder and AI workload, rehearsed locally. It runs the workload four ways (the searches
- * alone, everything at once, everything with the import paced, and everything with the approvals list started from
- * the team's agents) and writes aggregates.
+ * #10665 (D10665): the mixed founder and AI workload, rehearsed locally. It runs the workload six ways (the searches
+ * alone, everything at once, everything with the import paced, everything with the approvals list started from the
+ * team's agents, and the first two again with the other team's history inserted first) and writes aggregates.
  *
  *   node --experimental-strip-types --no-warnings --import ./cloudflare-worker/test/_ts-loader.mjs \
  *     scripts/mixed-workload.mjs --out mixed.json
@@ -10,7 +10,7 @@
  *
  * LOCAL AND SIMULATED. Harness: `cloudflare-worker/test/_mixed_workload_10665.ts`; runbook:
  * `documentation/operations/D1_BENCHMARK.md` §5. It reaches no hosted database, queue, bucket or model, and it dispatches
- * nothing. Times are a local file's: they compare the four cases with each other and are never a D1 figure.
+ * nothing. Times are a local file's: they compare the six cases with each other and are never a D1 figure.
  *
  * It exits 1 when a case is incomplete and names each check that failed. A case that failed stays in the report.
  */
@@ -19,7 +19,8 @@ import { execFileSync } from 'node:child_process';
 import { CEILING, EVIDENCE_LABEL, ISSUE_WORKLOAD, mixedWorkload } from '../cloudflare-worker/test/_mixed_workload_10665.ts';
 import { removeMigratedDatabases } from '../cloudflare-worker/test/_storage_schema.ts';
 
-const CASES = { searches_alone: { only: ['search'] }, all_at_once: {}, import_paced: { chunkPauseMs: 250 }, agent_first: { agentFirst: true } };
+const CASES = { searches_alone: { only: ['search'] }, all_at_once: {}, import_paced: { chunkPauseMs: 250 }, agent_first: { agentFirst: true },
+  searches_alone_history_first: { only: ['search'], historyFirst: true }, all_at_once_history_first: { historyFirst: true } };
 const args = process.argv.slice(2);
 const value = (n) => { const i = args.indexOf(n); return i >= 0 ? args[i + 1] : null; };
 const die = (m) => { console.error(`✗ mixed-workload: ${m}`); process.exit(2); };

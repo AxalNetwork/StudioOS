@@ -58,6 +58,9 @@ export type Options = Partial<Workload> & {
   maxVirtualMs?: number;
   /** Runs the approvals list from the scope's agents instead of from every proposal (`agentFirst`). */
   agentFirst?: boolean;
+  /** Inserts the other team's history before the searching teams' rows. By default it goes in last, which is the list's worst
+   *  case: it reads newest first and stops when a page is full, so it passes all of that history on the way. */
+  historyFirst?: boolean;
   /** Only these classes run; the default is all. */
   only?: readonly Cls[];
   /** Faults a test injects, to prove a broken run stays visible. */
@@ -398,10 +401,12 @@ export async function mixedWorkload(o: Options = {}) {
     const wakes = new Map<string, (p: unknown) => void>();
     w.env.AGENT_TASK = { get: async (id: string) => ({ sendEvent: async (ev: { payload: unknown }) => { wakes.get(id)?.(ev.payload); } }) };
     w.db.exec('BEGIN');
-    for (const t of w.tenants.slice(0, p.searchTenants)) for (let i = 0; i < p.tenantRows; i++) proposal(w, t, `list-${t.i}-${i}`);
+    const teams = () => { for (const t of w.tenants.slice(0, p.searchTenants)) for (let i = 0; i < p.tenantRows; i++) proposal(w, t, `list-${t.i}-${i}`); };
+    if (!o.historyFirst) teams();
     const busy = w.tenants[HISTORY_TENANT];
     if (p.historyRows) w.db.prepare(`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < ?) INSERT INTO ai_rail_proposals (uid, user_id, kind, rail_page, rail_option, payload_json, status, agent_id)
       SELECT 'history-' || i, ?, 'draft', 'Founder · Build', 'synthetic:list', '{}', 'accepted', ? FROM n`).run(p.historyRows, busy.userId, busy.agents[0].id);
+    if (o.historyFirst) teams();
     w.db.exec('COMMIT');
 
     const eng = new Engine(w, o.clock ?? 'measured', o.maxVirtualMs ?? 600_000);
@@ -439,6 +444,8 @@ export async function mixedWorkload(o: Options = {}) {
     facts.approvalsDone = parked.filter((x) => n("SELECT COUNT(*) AS n FROM agent_task_runs WHERE uid = ? AND status = 'done'", x.uid) === 1).length;
     facts.chargedTwice = n("SELECT COUNT(*) AS n FROM (SELECT reservation_uid FROM ai_credit_ledger WHERE kind = 'spend' AND reservation_uid IS NOT NULL GROUP BY reservation_uid HAVING COUNT(*) > 1)");
 
+    // How much of the other team's history is newer than the first searching team's seeded rows: what its list passes to reach them.
+    const passed = n("SELECT COUNT(*) AS n FROM ai_rail_proposals WHERE uid LIKE 'history-%' AND id > (SELECT COALESCE(MAX(id), 0) FROM ai_rail_proposals WHERE uid LIKE ?)", `list-${w.tenants[0].i}-%`);
     const list = checks(facts), busyD1 = eng.ops.filter((x) => x.on === 'd1');
     // The window the import and the searches share: later the database is idle, waiting on people and retries.
     const shared = eng.ops.filter((x) => x.cls === 'search' || x.cls === 'import'), until = Math.max(1, ...shared.map((x) => x.end));
@@ -454,7 +461,7 @@ export async function mixedWorkload(o: Options = {}) {
     const used = Object.fromEntries(CLASSES.filter(on).map((c) => [c, share(c)])) as Record<Cls, number>;
     const total = round(Object.values(used).reduce((s, x) => s + x, 0), 3), most = (Object.keys(used) as Cls[]).sort((a, b) => used[b] - used[a])[0];
     return {
-      class: 'simulated' as const, label: EVIDENCE_LABEL, clock: o.clock ?? 'measured', agent_first: o.agentFirst === true, workload: p, ran,
+      class: 'simulated' as const, label: EVIDENCE_LABEL, clock: o.clock ?? 'measured', agent_first: o.agentFirst === true, history_first: o.historyFirst === true, history_passed: passed, workload: p, ran,
       outcome: list.every((c) => c.ok) ? 'complete' as const : 'incomplete' as const, checks: list, classes,
       fairness: on('search') ? { p95_by_tenant: p95.map((x) => round(x)), worst_over_median: round(Math.max(...p95) / (pct(p95, 50) || 1)) } : null,
       back_pressure: { most_at_once: lease.peak, most_for_one_tenant: lease.peakTenant, waits: lease.refused },
