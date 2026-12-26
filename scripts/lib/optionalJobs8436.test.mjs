@@ -100,12 +100,36 @@ test('the inputs this module names are the ones the jobs read today', () => {
   assert.match(server, /from '\.\.\/\.\.\/\.\.\/cloudflare-worker\/test\/_[\w]+\.(ts|mjs)'/);
   assert.match(server, /cloudflare-worker\/test\/fixtures\//);
   assert.match(vite, /'@assets': path\.resolve\(__dirname, '\.\.\/attached_assets'\)/);
-  // dev-backend: requirements.txt and backend/ only.
+  // dev-backend: requirements.txt, backend/ and what its tests open outside backend/ (next test).
   const dev = ci.slice(ci.indexOf('\n  dev-backend:\n'), ci.indexOf('\n  ', ci.indexOf('\n  dev-backend:\n') + 20) + 2000);
   assert.match(dev, /pip install --require-hashes -r requirements\.txt/);
   assert.match(dev, /backend\.app\.main/);
   assert.deepEqual(OPTIONAL_JOBS, ['visual', 'og-tags', 'dev-backend']);
   for (const job of ['visual', 'visual-2', 'og-tags', 'dev-backend']) assert.match(ci, new RegExp(`\\n  ${job}:\\n`), job);
+});
+
+test('every file dev-backend\'s tests open outside backend/ runs it, and still runs the web jobs', () => {
+  const ci = readFileSync(new URL('../../.github/workflows/ci.yml', import.meta.url), 'utf8');
+  const run = parse(ci).jobs['dev-backend'].steps.map(step => step.run || '').join('\n');
+  const tests = [...new Set(run.match(/backend\/tests\/\w+\.py/g))];
+  assert.equal(tests.length, 2, 'dev-backend runs another set of tests: read what they open');
+  const opened = [];
+  for (const file of tests) {
+    const source = readFileSync(new URL(`../../${file}`, import.meta.url), 'utf8');
+    const literal = [...source.matchAll(/ROOT \/ "([^"]+)"/g)].map(m => m[1]);
+    // Each use of the repository root is one literal path, so none is built where this cannot see it.
+    assert.equal((source.match(/\bROOT\b/g) || []).length, literal.length ? literal.length + 1 : 0, `${file} uses ROOT another way`);
+    if (!literal.length) assert.doesNotMatch(source, /parents\[|cloudflare-worker|frontend\/|scripts\//, `${file} reaches outside backend/`);
+    opened.push(...literal.filter(path => !path.startsWith('backend/')));
+  }
+  assert.deepEqual(opened.sort(), ['cloudflare-worker/src/services/companyProfileFields.ts', 'cloudflare-worker/test/fixtures/company_field_cases.json']);
+  for (const path of opened) {
+    const r = decide(rows(path), 1);
+    assert.deepEqual(r.jobs, ALL, path);
+    assert.equal(r.cause['dev-backend'], path);
+    assert.deepEqual(jobs([{ filename: 'documentation/moved.md', previous_filename: path }]), ALL, `${path} moved away`);
+  }
+  assert.deepEqual(jobs(rows('cloudflare-worker/src/services/companyProfile.ts')), WEB, 'a neighbour is not an input');
 });
 
 /* ── D8436-p2: ci.yml reads the decision. ── */

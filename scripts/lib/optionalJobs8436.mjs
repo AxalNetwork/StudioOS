@@ -15,7 +15,8 @@
  *   - og-tags: the same build, then scripts/prerender-og.mjs, generate-og-images.mjs and
  *     validate-og-tags.mjs, so the same inputs.
  *   - dev-backend: setup-python 3.11, `pip install -r requirements.txt`, an import of backend.app.main
- *     and two backend/tests files. Its inputs are backend/ and the Python manifests.
+ *     and two backend/tests files. Its inputs are backend/, the Python manifests and the two Worker
+ *     files test_company_fields_d4962.py reads. Those two are inputs of the web jobs as well.
  * The paths that are inputs of none of the three were each checked: documentation/, design/,
  * brandtemplates/ and spin-out-lab-pipeline/ appear only in comments; root-level Markdown is imported
  * by nothing; a Worker or script *.test.* file is imported by no build and no visual server.
@@ -27,6 +28,8 @@ export const FILE_CAP = 3000;
 
 const NONE_ROOTS = ['documentation/', 'design/', 'brandtemplates/', 'spin-out-lab-pipeline/'];
 const PYTHON_FILES = new Set(['requirements.txt', 'pyproject.toml', 'uv.lock', '.python-version']);
+/** Files outside backend/ that dev-backend's own tests open; the module's test holds this list to what they read. */
+const PYTHON_READS = new Set(['cloudflare-worker/src/services/companyProfileFields.ts', 'cloudflare-worker/test/fixtures/company_field_cases.json']);
 const RUN_ALL = [/^\.github\/workflows\/ci\.yml$/, /^\.github\/actions\//, /^scripts\/lib\/optionalJobs8436\.mjs$/, /^scripts\/ci\/optional-jobs\.mjs$/];
 
 const python = path => path.startsWith('backend/') || (path.startsWith('tests/') && path.endsWith('.py')) || PYTHON_FILES.has(path);
@@ -59,7 +62,7 @@ export function decide(rows, expected) {
   const cause = {};
   const web = paths.find(path => !python(path) && !inputOfNone(path));
   if (web) cause.visual = cause['og-tags'] = web;
-  const py = paths.find(python);
+  const py = paths.find(path => python(path) || PYTHON_READS.has(path));
   if (py) cause['dev-backend'] = py;
   return { jobs: Object.fromEntries(OPTIONAL_JOBS.map(job => [job, job in cause])), reason: 'decided', cause };
 }
