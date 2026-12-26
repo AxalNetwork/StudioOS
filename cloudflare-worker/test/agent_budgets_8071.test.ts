@@ -237,6 +237,25 @@ test('the loop: a run within its cap settles its usage once, even when the run s
   } finally { w.close(); }
 });
 
+test('the loop: a run held after the model answered counts what it used, once, and saves nothing', async () => {
+  // Mutation checked: the settle call for a refusal removed from runStep → the month stays at 0.
+  const w = setup();
+  try {
+    caps(w, AGENT, { tokens: 1_000_000 });
+    const a = await admit(w);
+    const id = Number(w.db.prepare(`INSERT INTO ai_usage_logs (user_id, task, model, prompt_tokens, completion_tokens, latency_ms, charged_microusd, agent_id)
+      VALUES (?, 'rail_numbers', ?, 40, 10, 2000, 10, ?)`).run(SPONSOR, MODEL, AGENT).lastInsertRowid);
+    const held: ReturnType<typeof fakeAgentRun>['fn'] = async () => ({ ok: false, status: 409, code: 'authority_changed', message: 'held', usageLogId: id });
+    const h = harness();
+    h.opts.crashBeforeSave = 'run';
+    await assert.rejects(runTaskLoop(a.run.uid, h.step, { ...loopDeps(w, held), now: () => NOW }), (e) => h.isCrash(e));
+    await runTaskLoop(a.run.uid, h.step, { ...loopDeps(w, held), now: () => NOW });
+    assert.deepEqual([runRow(w, a.run.uid).status, runRow(w, a.run.uid).refusal], ['refused', 'authority_changed']);
+    assert.deepEqual({ ...usage(w) }, { tokens_used: 50, ms_used: 2000, prs_opened: 0 });
+    assert.equal((w.db.prepare('SELECT COUNT(*) AS n FROM agent_budget_settlements').get() as any).n, 1);
+  } finally { w.close(); }
+});
+
 test('the loop: a run step that already proposed is not halted on its replay, even at the cap', async () => {
   // Mutation checked: the proposal guard around reserve removed → the replay halts and strands the proposal.
   const w = setup();

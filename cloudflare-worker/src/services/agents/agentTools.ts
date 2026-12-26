@@ -26,7 +26,8 @@
  *
  * Never logged: a tool's arguments or its result. Each read tried leaves one receipt (D10616, `actionReceipts.ts`).
  */
-import { agentMcpAuthority } from './allowlists';
+import { agentMcpAuthority, allowlistRefusal } from './allowlists';
+import { planOk } from './modelOffers';
 import type { Env, User } from '../../types';
 import type { IntegrationRow } from '../../integrations/registry';
 import { CustomMcpError, callCustomTool, configOf, customMcpEnabled, customRowFor, grantableTools, isConnectionUid, type CustomDeps } from '../../integrations/customMcp';
@@ -34,7 +35,7 @@ import { MAX_TOOL_CALLS_PER_TURN, toolResultsForModel, type EadwynToolResult } f
 import { meteredCall } from '../metering';
 import { jsonBytes, MCP_ARGS_MAX_BYTES } from '../../integrations/mcpArgs';
 import { policyRevision, recordReceipt, type Decision, type ReceiptStage } from './actionReceipts';
-import { canManage, scopeOfAgent, type AgentRow } from './teams';
+import { maySponsor, scopeOfAgent, type AgentRow } from './teams';
 
 export const MAX_TOOL_READS = MAX_TOOL_CALLS_PER_TURN;
 export const TOOL_RESULT_MAX = 8 * 1024;
@@ -232,7 +233,7 @@ export async function readTools(env: Env, a: Pick<AgentRow, 'uid' | 'sponsor_use
     let now = admitted[i];
     let sent = false;
     const recheck = async () => {
-      now = await standing(env, a, r);
+      try { now = await standing(env, a, r); } catch { throw new ReadHeld(now, 'authority_unreadable'); }
       const lost = lostSince(now, admitted[i].pin);
       if (lost) throw new ReadHeld(now, lost);
     };
@@ -253,6 +254,7 @@ export async function readTools(env: Env, a: Pick<AgentRow, 'uid' | 'sponsor_use
       const row = now.row ?? admitted[i].row!;
       if (e instanceof ReadHeld) {
         await receipt(n, r.tool, now, 'hold', e.code, e.code === 'tool_definition_changed' || e.code === 'tool_disconnected' ? 'definition' : 'authority');
+        if (e.code === 'authority_unreadable') return no(409, e.code, 'What this agent may do could not be checked, so the run stopped. Try again shortly.');
         return now.refusal ?? { ok: false, disconnected: serverOf(r.integration_uid, row) };
       }
       // A schema changed at the server since it was pinned, or the sign-in was refused: the server is disconnected for this agent.
@@ -287,20 +289,28 @@ export async function sponsorLine(env: Env, id: number): Promise<{ id: number; e
 
 /**
  * D10616: whether an agent's finished work may still be saved, read again after the model answered. The work is held when
- * the agent was removed, its sponsor changed or can no longer manage the team, or a tool the work was read through was
- * withdrawn meanwhile. An agent paused meanwhile still has its answer kept for a person, as before (D4572).
+ * the agent was removed, its sponsor changed, left the plan or can no longer manage the team, the company or project no
+ * longer allows its model or tools, or a tool the work was read through was withdrawn or disconnected meanwhile. An agent paused meanwhile still has its answer kept for a person, as before (D4572).
  */
 export async function workHeld(env: Env, a: Pick<AgentRow, 'id' | 'uid' | 'sponsor_user_id'>, reads: readonly Pick<ToolRead, 'integration_uid' | 'tool'>[], runUid: string): Promise<No | null> {
   const row = await env.DB.prepare('SELECT * FROM team_agents WHERE id = ?').bind(a.id).first<AgentRow>();
   const scope = row && row.status !== 'removed' ? await scopeOfAgent(env, row) : null;
   const user = await env.DB.prepare('SELECT * FROM users WHERE id = ? AND is_active = 1').bind(a.sponsor_user_id).first<User>();
   const grants = row ? grantsOf(row.tool_grants_json) : [];
-  const code = !row || !scope ? 'agent_removed'
+  const lost = async (r: Pick<ToolRead, 'integration_uid' | 'tool'>) => {
+    const conn = await customRowFor(env, a.sponsor_user_id, r.integration_uid);
+    const offer = conn ? grantableTools(conn) : null;
+    return !offer?.connected || !offer.tools.includes(r.tool);
+  };
+  let code = !row || !scope ? 'agent_removed'
     : row.sponsor_user_id !== a.sponsor_user_id ? 'sponsor_changed'
-      : !user || !(await canManage(env, scope, user)) ? 'sponsor_lost_access'
-        : reads.some((r) => !grants.some((g) => g.integration_uid === r.integration_uid && g.tool === r.tool)) ? 'tool_not_granted' : null;
+      : !user || !(await maySponsor(env, scope, user)) ? 'sponsor_lost_access'
+        : !planOk(user) ? 'plan_required'
+          : reads.some((r) => !grants.some((g) => g.integration_uid === r.integration_uid && g.tool === r.tool)) ? 'tool_not_granted'
+            : (await allowlistRefusal(env, scope, row.model_id, [...reads]))?.code ?? null;
+  for (const r of code ? [] : reads) if (await lost(r)) { code = 'tool_disconnected'; break; }
   await recordReceipt(env, { id: a.sponsor_user_id, email: user?.email ?? null }, {
-    decision: code ? 'hold' : 'allow', code: code ?? 'proposal_saved', stage: 'effect', surface: 'agent', tool: null, tool_revision: null,
+    decision: code ? 'hold' : 'allow', code: code ?? 'save_allowed', stage: 'effect', surface: 'agent', tool: null, tool_revision: null,
     policy_revision: await policyRevision({ agent: a.uid, status: row?.status ?? null, scope: scope ? `${scope.kind}:${scope.id}` : null, grants }),
     correlation_id: runUid, step: null, agent_uid: a.uid,
   });

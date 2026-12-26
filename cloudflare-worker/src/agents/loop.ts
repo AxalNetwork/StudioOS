@@ -400,6 +400,8 @@ export async function runStep(d: LoopDeps, uid: string): Promise<StepOut> {
       { usageLogId: r.usageLogId, proposalUid: r.proposal.uid });
     return { go: true, proposal_uid: r.proposal.uid };
   }
+  // D10616: the model answered and the work was held. What it used counts here too, once per step.
+  if (r.usageLogId) await settleBudget(d.env, budgetRunOf(l), r.usageLogId, 'run', d.now());
   if (r.code === 'step_lost') return end(d, l, 'run', 'step_lost', 'step_lost', 'This step ran before; what it wrote was not saved. Nothing more was charged.');
   if (r.code === 'gateway_limit') {
     // The platform circuit breaker: the engine reads `paused` until a person clears it.

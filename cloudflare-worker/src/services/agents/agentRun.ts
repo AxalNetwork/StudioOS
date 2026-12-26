@@ -143,7 +143,8 @@ export type AgentRunInput = {
   readiness?: Pick<RunEvidence, 'slug' | 'limits'> | null;
 };
 
-export type AgentRefusal = { ok: false; status: number; code: string; message: string; extra?: Record<string, unknown> };
+/** `usageLogId`: the model answered and its answer was not kept, so the caller still counts what it used against the agent's budget. */
+export type AgentRefusal = { ok: false; status: number; code: string; message: string; extra?: Record<string, unknown>; usageLogId?: number | null };
 /** #3846: a retried step whose hold was taken but whose proposal never landed. Nothing more was charged. */
 export type AgentStepLost = AgentRefusal & { code: 'step_lost'; holdStatus: string; runKey: string };
 export type AgentRunResult =
@@ -555,7 +556,7 @@ export async function agentRun(env: Env, input: AgentRunInput): Promise<AgentRun
   if (skill) await tagUsage(env, usageLogId, skill.skill.id, skill.version.version);
   // D10616: the model took its time; what the agent may do is read again before anything is saved.
   const late = await workHeld(env, a, shaped.reads, runUid);
-  if (late) return refused(env, a, late, input, skill?.ok ? skill.version.version : null);
+  if (late) return { ...await refused(env, a, late, input, skill?.ok ? skill.version.version : null), usageLogId };
   let proposal: RailProposal;
   try {
     proposal = await proposeRail(env, {
@@ -636,7 +637,7 @@ async function accountRun(env: Env, a: AgentRow, input: AgentRunInput, c: Extrac
   if (ctx.skill?.ok) await tagUsage(env, r.usageLogId, ctx.skill.skill.id, ctx.skill.version.version);
   // D10616: read again before anything is saved, as on the router's path.
   const late = await workHeld(env, a, ctx.shaped.reads, ctx.runUid);
-  if (late) return refused(env, a, late, input, ctx.skill?.ok ? ctx.skill.version.version : null);
+  if (late) return { ...await refused(env, a, late, input, ctx.skill?.ok ? ctx.skill.version.version : null), usageLogId: r.usageLogId };
   let proposal: RailProposal;
   try {
     proposal = await proposeRail(env, {

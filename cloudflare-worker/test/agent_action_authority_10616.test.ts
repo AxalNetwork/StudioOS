@@ -1,7 +1,7 @@
 /**
  * #10616 (D10616): an agent's and an assistant's action is bound to the authority that stands when it takes effect.
  *
- * TWENTY-FOUR POLICY FIXTURES over fake connectors, in six groups: identity, scope, consent, tool version, output and
+ * TWENTY-SIX POLICY FIXTURES over fake connectors, in six groups: identity, scope, consent, tool version, output and
  * limits. Built-in tools run through the real `callTool` and the server's own `tools/call` gate; custom tools run
  * through the real connect, approve, `readTools` and `callCustomTool` over the in-process fake MCP server
  * (`_mcp_fake.mjs`). Each fixture states, step by step, the receipt every attempt leaves and what reached the tool.
@@ -27,6 +27,7 @@ import { RECEIPT_ACTION, policyRevision, receiptOf } from '../src/services/agent
 import { callTool, createServer, type McpTool } from '../src/mcp/server.ts';
 import { GRANT_CALLS_PER_MINUTE } from '../src/mcp/grants.ts';
 import { METERING_POLICY } from '../src/services/metering.ts';
+import { loadCohorts, loadOverview, loadUser, loadUsers, parseRange } from '../src/services/analyticsReports.ts';
 
 after(removeMigratedDatabases);
 
@@ -199,6 +200,12 @@ const read = (c: C, reads: any[]) => quiet(() => readTools(c.w.env, c.agent, rea
 const setGrants = (c: C, tools: string[]) => c.w.db.prepare('UPDATE team_agents SET tool_grants_json = ? WHERE id = ?').run(JSON.stringify(tools.map((tool) => ({ integration_uid: c.uid, tool }))), AGENT);
 const once = (f: () => void | Promise<void>) => { let done = false; return async () => { if (!done) { done = true; await f(); } }; };
 
+/** From here on, the sponsor an authority check reads cannot be read. Everything else still answers. */
+const unreadable = (c: C) => {
+  const prepare = c.w.env.DB.prepare.bind(c.w.env.DB);
+  c.w.env.DB.prepare = (sql: string) => { if (sql.startsWith('SELECT * FROM users WHERE id = ? AND is_active = 1')) throw new Error('D1_ERROR'); return prepare(sql); };
+};
+
 type Custom = { name: string; group: string; act: (c: C) => Promise<any>; calls: string[]; receipts: string[]; outcome: string };
 const CUSTOM: Custom[] = [
   { name: 'positive control: two granted, approved reads', group: 'consent', calls: ['lookup', 'count'], receipts: ['1:allow:effect:sent', '2:allow:effect:sent'], outcome: 'ok',
@@ -213,6 +220,10 @@ const CUSTOM: Custom[] = [
     act: (c) => { c.server.onList = once(() => { setGrants(c, []); }); return read(c, [lookup(c)]); } },
   { name: 'an approval withdrawn during the first read holds the second', group: 'consent', calls: ['lookup'], receipts: ['1:allow:effect:sent', '2:hold:definition:tool_disconnected'], outcome: 'disconnected',
     act: (c) => { c.server.onCall = once(async () => { await unapproveCustomTool(c.w.env, await c.row(), 'count'); }); return read(c, [lookup(c), count(c)]); } },
+  { name: 'authority that cannot be read before the second read ends the run', group: 'consent', calls: ['lookup'], receipts: ['1:allow:effect:sent', '2:hold:authority:authority_unreadable'], outcome: 'authority_unreadable',
+    act: (c) => { c.server.onCall = once(() => { unreadable(c); }); return read(c, [lookup(c), count(c)]); } },
+  { name: 'authority that cannot be read while the session was opening: the call is never sent', group: 'consent', calls: [], receipts: ['1:hold:authority:authority_unreadable'], outcome: 'authority_unreadable',
+    act: (c) => { c.server.onList = once(() => { unreadable(c); }); return read(c, [lookup(c)]); } },
   { name: 'the company’s allowed tools, which its project inherits, narrowed while the session was opening', group: 'scope', calls: [], receipts: ['1:hold:authority:tool_not_allowed'], outcome: 'tool_not_allowed',
     act: (c) => { c.server.onList = once(() => {
       c.w.db.prepare("INSERT INTO team_allowlists (scope_kind, scope_id, tool_grants_json, updated_by) VALUES ('company', ?, ?, ?)").run(COMPANY, JSON.stringify([{ integration_uid: c.uid, tool: 'count' }]), SPONSOR);
@@ -317,27 +328,29 @@ test('a read the agent was never given is refused before anything else', () => {
 
 // ═══ The model's own wait: before the proposal is saved ══════════════════════
 
-const LATE: Array<[string, (w: World) => void, string | null]> = [
+const LATE: Array<[string, (c: C) => void | Promise<void>, string | null]> = [
   ['nothing changed', () => {}, null],
-  ['paused meanwhile: the answer is kept for a person', (w) => { w.db.prepare("UPDATE team_agents SET status = 'paused' WHERE id = ?").run(AGENT); }, null],
-  ['a tool it read was withdrawn', (w) => { w.db.prepare("UPDATE team_agents SET tool_grants_json = '[]' WHERE id = ?").run(AGENT); }, 'tool_not_granted'],
-  ['another sponsor', (w) => { w.db.prepare('UPDATE team_agents SET sponsor_user_id = ? WHERE id = ?').run(STRANGER, AGENT); }, 'sponsor_changed'],
-  ['the sponsor lost the project', (w) => { w.db.prepare('UPDATE projects SET founder_id = 102 WHERE id = ?').run(PROJECT); }, 'sponsor_lost_access'],
-  ['the agent was removed', (w) => { w.db.prepare("UPDATE team_agents SET status = 'removed' WHERE id = ?").run(AGENT); }, 'agent_removed'],
+  ['paused meanwhile: the answer is kept for a person', (c) => { c.w.db.prepare("UPDATE team_agents SET status = 'paused' WHERE id = ?").run(AGENT); }, null],
+  ['a tool it read was withdrawn', (c) => setGrants(c, []), 'tool_not_granted'],
+  ['another sponsor', (c) => { c.w.db.prepare('UPDATE team_agents SET sponsor_user_id = ? WHERE id = ?').run(STRANGER, AGENT); }, 'sponsor_changed'],
+  ['the sponsor lost the project', (c) => { c.w.db.prepare('UPDATE projects SET founder_id = 102 WHERE id = ?').run(PROJECT); }, 'sponsor_lost_access'],
+  ['the agent was removed', (c) => { c.w.db.prepare("UPDATE team_agents SET status = 'removed' WHERE id = ?").run(AGENT); }, 'agent_removed'],
+  ['the sponsor left the plan', (c) => { c.w.db.prepare("UPDATE users SET subscription_tier = 'free' WHERE id = ?").run(SPONSOR); }, 'plan_required'],
+  ['the approval of a tool it read was withdrawn', async (c) => { await unapproveCustomTool(c.w.env, await c.row(), 'lookup'); }, 'tool_disconnected'],
+  ['the company no longer allows the tool', (c) => { c.w.db.prepare("INSERT INTO team_allowlists (scope_kind, scope_id, tool_grants_json, updated_by) VALUES ('company', ?, '[]', ?)").run(COMPANY, SPONSOR); }, 'tool_not_allowed'],
+  ['the company no longer allows the model', (c) => { c.w.db.prepare("INSERT INTO team_allowlists (scope_kind, scope_id, model_ids_json, updated_by) VALUES ('company', ?, '[]', ?)").run(COMPANY, SPONSOR); }, 'model_not_allowed'],
 ];
 test('finished work is saved only while the agent’s authority stands', async () => {
   // Mutation checked: each clause of `workHeld`'s code removed in turn → its row answers null.
   for (const [label, change, want] of LATE) {
-    const w = world();
+    const c = await connected();
     try {
-      w.agent(AGENT);
-      w.db.prepare('UPDATE team_agents SET tool_grants_json = ? WHERE id = ?').run(JSON.stringify([{ integration_uid: hex(1, 'd'), tool: 'lookup' }]), AGENT);
-      const a = w.db.prepare('SELECT * FROM team_agents WHERE id = ?').get(AGENT) as any;
-      change(w);
-      const held = await workHeld(w.env, a, [{ integration_uid: hex(1, 'd'), tool: 'lookup' }], RUN);
+      await change(c);
+      const held = await workHeld(c.w.env, c.agent, [{ integration_uid: c.uid, tool: 'lookup' }], RUN);
       assert.equal((held as any)?.extra?.reason ?? null, want, label);
-      assert.deepEqual(told(w), [want ? `-:hold:effect:${want}` : '-:allow:effect:proposal_saved'], label);
-    } finally { w.close(); }
+      const lines = told(c.w);
+      assert.deepEqual(lines, [want ? `-:hold:effect:${want}` : '-:allow:effect:save_allowed'], label);
+    } finally { c.w.close(); }
   }
 });
 
@@ -359,9 +372,11 @@ test('a whole run: a sponsor who loses the project while the model works gets no
       const r: any = await quiet(() => agentRun(w.env, { agent, module: MODULE, option: OPTION, prompt: 'Draft the plan.', runUid: RUN }));
       assert.equal(r.ok, !lose, JSON.stringify(r).slice(0, 300));
       if (lose) assert.deepEqual([r.status, r.code, r.extra.reason], [409, 'authority_changed', 'sponsor_lost_access']);
+      const used = w.db.prepare('SELECT id FROM ai_usage_logs WHERE charged_microusd > 0 ORDER BY id LIMIT 1').get() as any;
+      assert.equal(r.usageLogId, used.id, 'the call it was charged for is named, so its budget can count it');
       assert.equal((w.db.prepare('SELECT COUNT(*) AS n FROM ai_rail_proposals').get() as any).n, lose ? 0 : 1);
       assert.ok((w.db.prepare('SELECT SUM(charged_microusd) AS c FROM ai_usage_logs').get() as any).c > 0, 'the run was charged');
-      assert.deepEqual(told(w), [lose ? '-:hold:effect:sponsor_lost_access' : '-:allow:effect:proposal_saved']);
+      assert.deepEqual(told(w), [lose ? '-:hold:effect:sponsor_lost_access' : '-:allow:effect:save_allowed']);
     } finally { w.close(); }
   }
 });
@@ -378,4 +393,25 @@ test('the send hook is asked once, after the session and the arguments, and a th
     await callCustomTool(c.w.env, row, 'lookup', { id: 'a' }, { ...c.deps.custom, beforeSend: async () => { asked += 1; } });
     assert.deepEqual([asked, c.fake.toolCalls()], [2, ['lookup']]);
   } finally { c.w.close(); }
+});
+
+test('a receipt is the platform’s record, not the member’s activity', async () => {
+  // Mutation checked: `action_receipt` counted again in each of the six reads, one at a time.
+  const w = world();
+  try {
+    const seen = async () => {
+      const o: any = await loadOverview(w.env, parseRange(null, null), null, { forceLive: true });
+      const c: any = await loadCohorts(w.env, 'month', 'retention');
+      const u: any = await loadUsers(w.env, { limit: 100, offset: 0 } as any);
+      const one: any = await loadUser(w.env, SPONSOR);
+      return JSON.stringify([o, c, u, one], (k, v) => (k === 'generated_at' ? undefined : v));
+    };
+    const add = (action: string) => w.db.prepare("INSERT INTO activity_logs (user_id, action, details, created_at) VALUES (?, ?, '{}', datetime('now','-1 minute'))").run(SPONSOR, action);
+    w.db.prepare('DELETE FROM activity_logs').run();
+    const before = await quiet(seen);
+    add(RECEIPT_ACTION);
+    assert.equal(await quiet(seen), before, 'a receipt moves no count');
+    add('project_updated');
+    assert.notEqual(await quiet(seen), before, 'the member’s own act does');
+  } finally { w.close(); }
 });
