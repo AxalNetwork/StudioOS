@@ -138,3 +138,24 @@ export async function runSchemaBootstrap(env: Env, stmts: readonly string[]): Pr
     }
   }
 }
+
+/**
+ * Run several independent groups of statements, usually one per table, each
+ * through `runSchemaBootstrap`. A group that fails is logged under `label` and
+ * the others still run, so one table's trouble does not keep another's columns
+ * from being added. True only when every group finished: a caller marks the
+ * binding ready on true and on nothing else, so a failure is tried again
+ * instead of being remembered as a complete schema (#5343).
+ */
+export async function runSchemaGroups(env: Env, label: string, groups: readonly (readonly string[])[]): Promise<boolean> {
+  let ok = true;
+  for (const stmts of groups) {
+    try {
+      await runSchemaBootstrap(env, stmts);
+    } catch (e) {
+      ok = false;
+      console.error(`[${label}] schema not ready:`, (e as Error).message);
+    }
+  }
+  return ok;
+}

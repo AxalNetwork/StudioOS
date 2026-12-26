@@ -667,6 +667,14 @@ export function ProductsRedirect() {
 
 
 
+// D7009 part 2 (WB-03): a signed-out visitor at /spinout-lab/apply signs up first and comes back to it. The address,
+// with its `?track=` starting point, rides as `next`, which RegisterPage keeps through the email link.
+function SpinoutApplySignUp() {
+  const loc = useLocation();
+  const next = encodeURIComponent(`/spinout-lab/apply${loc.search}`);
+  return <Navigate to={{ pathname: '/register', search: `?lane=founder&product=spinout-lab&next=${next}` }} replace />;
+}
+
 function DashboardRedirect() {
   const loc = useLocation();
   return <Navigate to={{ pathname: '/studio', search: loc.search, hash: loc.hash }} replace />;
@@ -1002,6 +1010,11 @@ function UserDropdown({ user, onLogout }) {
           <Link to="/my/events" onClick={() => setOpen(false)} aria-current={eventsCurrent ? 'page' : undefined}
             className="flex items-center justify-between px-4 py-2 text-sm text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors" role="menuitem">
             Events {eventsCurrent ? <span className="text-[11px] font-bold text-axal-violet" data-testid="account-events-current">Current</span> : null}
+          </Link>
+          {/* D7736 (#7736, RST-27): report versions a teammate named this member on. Any licence may be named, so it is for everyone. */}
+          <Link to="/research/reviews" onClick={() => setOpen(false)} aria-current={/^\/research\/reviews(\/|$)/.test(accountPath) ? 'page' : undefined}
+            className="flex items-center px-4 py-2 text-sm text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors" role="menuitem">
+            Asked to review
           </Link>
           {/* D562 — "Learning" replaces "Articles" (the owner, epic #1157).
               Articles live inside Learning now: its Articles tab lists them,
@@ -2956,7 +2969,7 @@ function AppInner() {
       {/* Cohort application form — signed-in founders only (contact info
           comes from the account); logged-out visitors are sent to register
           with the spinout-lab product intent. */}
-      <Route path="/spinout-lab/apply" element={user ? authOnly(<SpinoutLabApplyPage />) : <Navigate to="/register?lane=founder&product=spinout-lab" replace />} />
+      <Route path="/spinout-lab/apply" element={user ? authOnly(<SpinoutLabApplyPage />) : <SpinoutApplySignUp />} />
       {/* Printable Program Brief — deliberately rendered OUTSIDE the app
           shell (even when logged in) so "Save as PDF" prints a clean
           brochure with no sidebar/nav. Public: it's marketing collateral. */}

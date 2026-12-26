@@ -152,6 +152,21 @@ export function withheldPassage(answeredAt) {
 }
 
 /**
+ * D10614 part 1: why the Worker sent a citation without its passage, in words, or null when it did not withhold it.
+ * The reasons are `WITHHELD_REASONS` in cloudflare-worker/src/services/citedPassages.ts.
+ */
+const WITHHELD_WORDS = {
+  removed_from_library: 'This data-room file is no longer in your Library.',
+  source_unconfirmed: 'The document is no longer in your Library, and this answer did not record whether it came from a data room.',
+  unreadable: 'We could not check whether you can still read this source. Reload to try again.',
+};
+export function withheldWhy(ct) {
+  const reason = ct?.withheld?.reason;
+  if (!reason) return null;
+  return WITHHELD_WORDS[reason] || 'The data room no longer gives you this file.';
+}
+
+/**
  * D6913 part 4 (Eadwyn's proposal, RS-14 rail): the room's files Eadwyn may propose. Only a file open to every invited
  * investor (`visibility === 'open'`) is ever named; a file behind an NDA is never proposed, even to an investor whose
  * NDA lets them open it. Nothing is proposed while the room's Library read is not ready, or when the founder has not

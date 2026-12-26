@@ -244,6 +244,7 @@ function wideFixture() {
   db.exec('CREATE UNIQUE INDEX idx_pain_group_aliases_project_phrase ON pain_group_aliases (project_id, phrase_norm)');
   db.exec(migration('438_interview_sessions.sql'));
   applySessionTranslationColumns(db); // D857: migration 527's segment columns
+  db.exec(migration('202612230755_7836_competitor_candidate_identity_leads.sql')); // D7836: a candidate's stored identity, and leads
   db.exec(migration('440_validate_cycle_stores.sql'));
   applyAcceptRetryKeys(db); // D5352
   db.exec(migration('447_assistant_interviews.sql'));

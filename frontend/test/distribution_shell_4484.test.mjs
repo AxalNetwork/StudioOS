@@ -17,6 +17,7 @@ import { MODULES } from '../src/pages/cycles/modules.js';
 import { isCyclePath } from '../src/pages/cycles/cyclePaths.js';
 import DistributionTabs, { DistributionAsk } from '../src/pages/cycles/distribution/DistributionTabs.jsx';
 import { Card, KpiCard, NotRecorded, SourceChip, ProposalBlock, HoldLine, ComingSoon } from '../src/pages/cycles/distribution/DistributionParts.jsx';
+import { CHANNEL_DOORS } from '../src/pages/cycles/distribution/channelsModel.js';
 import { DISTRIBUTION_PAGE, DISTRIBUTION_TABS, distributionAskState } from '../src/pages/cycles/distribution/distributionModel.js';
 import HeaderAsk from '../src/ui/HeaderAsk.jsx';
 import { useAskRail, __resetEadwynPanelForTest } from '../src/ui/eadwynPanel.js';
@@ -101,7 +102,7 @@ test('shared parts preserve unknowns and proposals decide only on a press',async
 });
 
 
-test('the mounted Overview keeps its tool doors without the moved channel table; the mounted Newsletter tab reads its Beehiiv part, without campaign reads',async()=>{
+test('the mounted Overview draws no old module body; Channels holds its tool doors; the mounted Newsletter tab reads its Beehiiv part, without campaign reads',async()=>{
  const original=globalThis.fetch;const paths=[];
  globalThis.fetch=async(url)=>{
   const path=String(url);paths.push(path);
@@ -110,7 +111,9 @@ test('the mounted Overview keeps its tool doors without the moved channel table;
  };
  try{
   const m=await mountContracts(h(AuthProvider,null,h(RailPageProvider,{role:'founder'},h(CycleRoute,{cycle:'grow',slug:'distribution'}))),'/grow/distribution?project_id=7',{id:1,role:'founder'});
-  try{await m.flush();assert.doesNotMatch(m.text(),/Synthetic existing channel/);assert.equal(m.nodes().some(n=>m.props(n)?.['data-testid']==='cycle-records'),false);assert.match(m.text(),/Open landing-page builder/);assert.match(m.text(),/Open launch calendar/);assert.equal(m.nodes().filter(n=>m.props(n)?.['data-testid']==='distribution-ask').length,1);}finally{await m.unmount();}
+  try{await m.flush();assert.equal(m.nodes().some(n=>/^cycle-(records|module)/.test(m.props(n)?.['data-testid']||'')),false);assert.doesNotMatch(m.text(),/Open landing-page builder|Open launch calendar/);assert.equal(m.nodes().filter(n=>m.props(n)?.['data-testid']==='distribution-ask').length,1);}finally{await m.unmount();}
+  // D6106 (#6106): the two doors the old body drew are Channels' own.
+  assert.deepEqual(['/grow/launch','/build/brand'].filter(href=>!CHANNEL_DOORS.some(d=>d.href===href)),[]);
   paths.length=0;
   // #4741 mounted Ads (#4510); #4777 then mounted Newsletter (D4495), so every tab now has a screen.
   // D8820: Newsletter now consumes the existing module read for Beehiiv aggregates and publish permissions; it still never reads campaigns.

@@ -17,14 +17,16 @@ import { railPressHeaders } from '../../lib/railPage.js';
 import { RETRIEVAL_UNAVAILABLE } from './askOutcome.js';
 import {
   ASK_STATES, CITATION_AVAILABILITY, HISTORY_TABS, answerWithCitations, answerabilityOf, askStateOf,
-  citationAvailability, indexStateOf, tokensRefusal, splitCitations, referenceNote, REFERENCE_LIMIT,
+  citationAvailability, sourceVersionNote, indexStateOf, tokensRefusal, splitCitations, referenceNote, REFERENCE_LIMIT,
 } from './researchStates.js';
 import { openAddTokens } from '../../lib/aiTokens.js';
 import Sheet from '../../ui/Sheet.jsx';
 import AddToResearch from './AddToResearch.jsx';
+import AnswerConclusions from './AnswerConclusions.jsx';
+import ReviewRequests from './ReviewRequests.jsx';
 import { canAddToResearch } from './researchComparisons.js';
 import { usePhoneWidth } from '../../ui/phone/usePhoneWidth.js';
-import { citationRoom, withheldPassage } from './roomLibraryModel.js';
+import { citationRoom, withheldPassage, withheldWhy } from './roomLibraryModel.js';
 import { CitationRoomFacts, OpenInRoom } from './RoomLibrary.jsx';
 
 const mark = (s) => <><span aria-hidden="true">{s.glyph}</span> {s.label}</>;
@@ -273,6 +275,11 @@ export default function AskZone({ zoneActions, zoneFilters, role = 'founder' }) 
     } finally { setLoadingOlder(false); }
   };
 
+  // D10614 part 4: the request just sent, shown under its answer without reading the thread again.
+  const showReviews = (uid, reviews) => setThread((c) => (c.payload ? {
+    ...c, payload: { ...c.payload, items: (c.payload.items || []).map((x) => (x.uid === uid ? { ...x, reviews } : x)) },
+  } : c));
+
   useEffect(() => { loadLib(); }, [loadLib]);
   // The scope is what changes the READ. A narrowing chip must not refetch —
   // clicking `Cited` on a long history and watching the page reload it is the
@@ -383,9 +390,6 @@ export default function AskZone({ zoneActions, zoneFilters, role = 'founder' }) 
   // D3701 RS-07C: only a library read that succeeded can show that a cited
   // document is gone. Null while it loads or when it failed.
   const libraryUids = useMemo(() => (payload ? new Set(items.map((d) => d.uid)) : null), [payload, items]);
-  // D4613: each listed document's current index run, so a citation can say its
-  // document was re-indexed after the answer read it.
-  const libraryRevisions = useMemo(() => (payload ? new Map(items.map((d) => [d.uid, d.indexed_at || null])) : null), [payload, items]);
 
   const all = useMemo(() => thread.payload?.items || [], [thread.payload]);
   const visible = useMemo(() => (NARROW[view] ? all.filter(NARROW[view]) : all), [all, view]);
@@ -706,6 +710,9 @@ export default function AskZone({ zoneActions, zoneFilters, role = 'founder' }) 
                 )}
               </p>
 
+              {t.reason === 'answered' ? <AnswerConclusions answer={t} busy={busy} onAskAgain={() => setQuestion(t.question)} /> : null}
+              <ReviewRequests answer={t} onSent={(reviews) => showReviews(t.uid, reviews)} />
+
               <div className="mt-2.5 flex flex-wrap items-center gap-2">
                 {(t.citations || []).length ? (
                   // D3701 RS-07: Sources used, each with its exact passage and
@@ -747,7 +754,7 @@ export default function AskZone({ zoneActions, zoneFilters, role = 'founder' }) 
                           ) : (
                             <ol className="mt-1.5 space-y-1.5">
                               {g.items.map(({ ct, i }) => {
-                                const avail = CITATION_AVAILABILITY[citationAvailability(ct, libraryUids, libraryRevisions)];
+                                const avail = CITATION_AVAILABILITY[citationAvailability(ct, libraryUids)];
                                 // D6913 part 3 (RS-15): a room file says which room it came from; once the room no longer
                                 // reaches it, it says why, and its passage is no longer shown.
                                 const room = citationRoom(ct, items);
@@ -773,9 +780,9 @@ export default function AskZone({ zoneActions, zoneFilters, role = 'founder' }) 
                                         Open passage<span className="sr-only">{` [${ct.n || i + 1}] ${(room?.nameless ? room.title : ct.title) || 'Untitled document'}`}</span>
                                       </button>
                                     </div>
-                                    {room?.lost ? (
+                                    {room?.lost || withheldWhy(ct) ? (
                                       <p className="mt-1 text-[10.5px] text-gray-700 dark:text-gray-300" data-testid={`ask-passage-withheld-${t.uid}-${i}`}>
-                                        {room.reasonWords} {withheldPassage(t.created_at)}
+                                        {room?.lost ? room.reasonWords : withheldWhy(ct)} {withheldPassage(t.created_at)}
                                       </p>
                                     ) : ct.passage ? (
                                       <blockquote className="mt-1.5 border-l-2 border-violet-500 pl-2 text-[11.5px] leading-relaxed text-gray-700 dark:text-gray-300" data-testid={`ask-passage-${t.uid}-${i}`}>
@@ -895,7 +902,7 @@ export default function AskZone({ zoneActions, zoneFilters, role = 'founder' }) 
 
       {openCite ? (() => {
         const ct = openCite.t.citations?.[openCite.i] || {};
-        const availKey = citationAvailability(ct, libraryUids, libraryRevisions);
+        const availKey = citationAvailability(ct, libraryUids);
         const avail = CITATION_AVAILABILITY[availKey];
         const room = citationRoom(ct, items);
         return (
@@ -913,15 +920,17 @@ export default function AskZone({ zoneActions, zoneFilters, role = 'founder' }) 
             )}
             {avail ? <Pill tone={avail.tone} className="mt-2 !text-[10px]"><span aria-hidden="true">{avail.glyph}</span> {avail.label}</Pill> : null}
             <CitationRoomFacts room={room} answeredAt={openCite.t.created_at} />
-            {room?.lost ? null : ct.passage ? (
+            {room?.lost ? null : withheldWhy(ct) ? (
+              <p className="mt-3 text-[12px] text-gray-700 dark:text-gray-300" data-testid="ask-source-sheet-withheld">{withheldWhy(ct)} {withheldPassage(openCite.t.created_at)}</p>
+            ) : ct.passage ? (
               <blockquote className="mt-3 border-l-2 border-violet-500 pl-3 text-[13px] leading-relaxed text-gray-800 dark:text-gray-200" data-testid="ask-source-sheet-passage">
                 {ct.passage}{ct.passage_truncated ? '…' : ''}
               </blockquote>
             ) : <p className="mt-3 text-[12px] text-gray-600 dark:text-gray-400">Passage not recorded for this answer.</p>}
-            {availKey === 'changed' && !room?.lost ? (
-              <p className="mt-2 text-[11.5px] text-gray-700 dark:text-gray-300" data-testid="ask-source-sheet-changed">The document was indexed again after this answer. The passage above is the version the answer read; the document may now say something else.</p>
+            {sourceVersionNote(ct) && availKey !== 'gone' && !room?.lost && !withheldWhy(ct) ? (
+              <p className="mt-2 text-[11.5px] text-gray-700 dark:text-gray-300" data-testid="ask-source-sheet-changed">{sourceVersionNote(ct)}</p>
             ) : null}
-            {availKey === 'gone' ? (
+            {availKey === 'gone' && !withheldWhy(ct) ? (
               <p className="mt-2 text-[11.5px] text-gray-700 dark:text-gray-300" data-testid="ask-source-sheet-gone">The document is no longer in your library, so only the passage recorded with this answer remains.</p>
             ) : null}
             <OpenInRoom room={room} />

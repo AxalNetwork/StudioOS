@@ -9,18 +9,22 @@
  * The sync is idempotent. Each manifest version is upserted by (name, version). Every other version of a posted
  * name, and every version of a name the post no longer carries, is marked superseded. The drift table is replaced
  * whole, so it always says what the last sync saw. Drift is read only where the platform records the running agent:
- *   - a `venture` manifest against its live `team_agents` copies, bound by `role_key = name` until the deploy flow
- *     (part 2) records the registry entry on the copy;
+ *   - a manifest against its live `team_agents` copies: the ones deployed from it (D8913, `registry_name`) and, for a
+ *     `venture` manifest, one whose `role_key` is its name;
  *   - `status`: the manifest's status against each copy's status;
  *   - `capabilities`: a copy's live `agent_capabilities` grants (#8070) that the manifest does not name;
  *   - budgets: #8071's tables are not on main, so they are not compared and the answer says so.
- * A `platform` manifest has no D1 copy, so its drift is "not compared", never "none".
+ * A `platform` manifest nobody deployed has no D1 copy, so its drift is "not compared", never "none".
+ *
+ * D8913 (#8913): each entry may carry the manifest's `limits`; `none` is null. An older script sends none, and that
+ * version's limits stay unrecorded, so it cannot be offered to teams.
  */
 import { Hono } from 'hono';
 import type { Env } from '../types';
 import type { RouteMount } from '../util/routeRegistry';
 import { refuse } from '../util/refusal';
 import { constantTimeEqual } from '../rpc/secret';
+import { LIMIT_KEYS, type Limits } from '../services/agents/registryDeploy';
 
 export const MAX_BYTES = 256 * 1024;
 export const MAX_MANIFESTS = 200;
@@ -45,6 +49,7 @@ export type ManifestEntry = {
   manifest_sha: string;
   capabilities: string[];
   models: string[];
+  limits?: Limits | null;
 };
 export type SyncInput = { commit: string; manifests: ManifestEntry[] };
 type Invalid = { ok: false; code: string; message: string };
@@ -54,6 +59,14 @@ export const versionOf = (sha: string) => sha.slice(0, 12);
 
 const strings = (v: unknown, re: RegExp, max: number): string[] | null =>
   Array.isArray(v) && v.length <= max && v.every((s) => typeof s === 'string' && re.test(s)) ? [...new Set(v as string[])].sort() : null;
+
+/** The manifest's five limits: whole numbers, or null where it says `none`. Undefined when the shape is wrong. */
+function limitsOf(v: unknown): Limits | null | undefined {
+  if (v === undefined || v === null) return null;
+  if (typeof v !== 'object' || Array.isArray(v) || Object.keys(v).length !== LIMIT_KEYS.length) return undefined;
+  const o = v as Record<string, unknown>;
+  return LIMIT_KEYS.every((k) => k in o && (o[k] === null || (Number.isSafeInteger(o[k]) && (o[k] as number) >= 0))) ? (o as Limits) : undefined;
+}
 
 /** Validate a sync body. Pure; the script builds the same shape (`scripts/deploy/sync-agent-registry.mjs`). */
 export function parseSync(body: unknown): { ok: true; value: SyncInput } | Invalid {
@@ -85,28 +98,29 @@ export function parseSync(body: unknown): { ok: true; value: SyncInput } | Inval
     if (!capabilities) return bad(`${at}.capabilities`, 'is not a list of capability names');
     const models = strings(m.models ?? [], MODEL, 50);
     if (!models) return bad(`${at}.models`, 'is not a list of model keys');
+    const limits = limitsOf(m.limits);
+    if (limits === undefined) return bad(`${at}.limits`, 'is not the five manifest limits');
     manifests.push({
       name: m.name, kind: m.kind as ManifestEntry['kind'], owner: m.owner, identity: m.identity,
       runner_pool: m.runner_pool as ManifestEntry['runner_pool'], status: m.status as ManifestEntry['status'],
-      manifest_sha: sha, capabilities, models,
+      manifest_sha: sha, capabilities, models, limits,
     });
   }
   return { ok: true, value: { commit, manifests } };
 }
 
-export type RuntimeCopy = { uid: string; role_key: string; status: string; grants: string[] };
+export type RuntimeCopy = { uid: string; role_key: string; registry_name?: string | null; status: string; grants: string[] };
 export type DriftRow = { name: string; field: 'status' | 'capabilities'; manifest_value: string; runtime_value: string; agent_uid: string };
 
 /** A copy's status that agrees with each manifest status. A retired manifest should have no copy at all. */
 const AGREES: Record<ManifestEntry['status'], string[]> = { live: ['active'], paused: ['paused'], retired: [] };
 
-/** Where a venture manifest and its running copies disagree. Pure. Platform manifests are never compared here. */
+/** Where a manifest and its running copies disagree. Pure. A platform manifest is compared only with copies deployed from it (D8913). */
 export function driftFor(manifests: ManifestEntry[], copies: RuntimeCopy[]): DriftRow[] {
   const out: DriftRow[] = [];
   for (const m of manifests) {
-    if (m.kind !== 'venture') continue;
     const allowed = (cap: string) => m.capabilities.some((c) => c === cap || (c.endsWith('.*') && cap.startsWith(c.slice(0, -1))));
-    for (const copy of copies.filter((c) => c.role_key === m.name).sort((a, b) => (a.uid < b.uid ? -1 : 1))) {
+    for (const copy of copies.filter((c) => (c.registry_name ?? (m.kind === 'venture' ? c.role_key : null)) === m.name).sort((a, b) => (a.uid < b.uid ? -1 : 1))) {
       if (!AGREES[m.status].includes(copy.status)) {
         out.push({ name: m.name, field: 'status', manifest_value: m.status, runtime_value: copy.status, agent_uid: copy.uid });
       }
@@ -119,19 +133,19 @@ export function driftFor(manifests: ManifestEntry[], copies: RuntimeCopy[]): Dri
   return out;
 }
 
-/** The running copies of the posted venture manifests: live team agents bound by role_key, with their live grants. */
+/** The running copies of the posted manifests: live team agents deployed from one, or bound by role_key, with their live grants. */
 export async function readCopies(db: D1Database, names: string[]): Promise<RuntimeCopy[]> {
   if (!names.length) return [];
   const rows = await db.prepare(
-    `SELECT t.uid, t.role_key, t.status, c.capability
+    `SELECT t.uid, t.role_key, t.registry_name, t.status, c.capability
        FROM team_agents t
        LEFT JOIN agent_capabilities c ON c.agent_id = t.id AND c.revoked_at IS NULL
-      WHERE t.status != 'removed' AND t.role_key IN (SELECT value FROM json_each(?))
+      WHERE t.status != 'removed' AND COALESCE(t.registry_name, t.role_key) IN (SELECT value FROM json_each(?))
       ORDER BY t.uid, c.capability`,
-  ).bind(JSON.stringify(names)).all<{ uid: string; role_key: string; status: string; capability: string | null }>();
+  ).bind(JSON.stringify(names)).all<{ uid: string; role_key: string; registry_name: string | null; status: string; capability: string | null }>();
   const by = new Map<string, RuntimeCopy>();
   for (const r of rows.results ?? []) {
-    const copy = by.get(r.uid) ?? { uid: r.uid, role_key: r.role_key, status: r.status, grants: [] };
+    const copy = by.get(r.uid) ?? { uid: r.uid, role_key: r.role_key, registry_name: r.registry_name, status: r.status, grants: [] };
     if (r.capability) copy.grants.push(r.capability);
     by.set(r.uid, copy);
   }
@@ -145,17 +159,16 @@ export async function applySync(db: D1Database, input: SyncInput) {
     `SELECT name, version FROM agent_registry WHERE superseded_at IS NULL`,
   ).all<{ name: string; version: string }>();
   const current = new Map((before.results ?? []).map((r) => [r.name, r.version]));
-  const ventureNames = input.manifests.filter((m) => m.kind === 'venture').map((m) => m.name);
-  const drift = driftFor(input.manifests, await readCopies(db, ventureNames));
+  const drift = driftFor(input.manifests, await readCopies(db, names));
   const stmts = [
     ...input.manifests.map((m) => db.prepare(
-      `INSERT INTO agent_registry (name, version, kind, owner, identity, runner_pool, status, manifest_sha, manifest_commit, capabilities_json, models_json)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `INSERT INTO agent_registry (name, version, kind, owner, identity, runner_pool, status, manifest_sha, manifest_commit, capabilities_json, models_json, limits_json)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT(name, version) DO UPDATE SET
          status = excluded.status, owner = excluded.owner, identity = excluded.identity, runner_pool = excluded.runner_pool,
-         manifest_commit = excluded.manifest_commit, synced_at = CURRENT_TIMESTAMP, superseded_at = NULL`,
+         manifest_commit = excluded.manifest_commit, limits_json = COALESCE(excluded.limits_json, limits_json), synced_at = CURRENT_TIMESTAMP, superseded_at = NULL`,
     ).bind(m.name, versionOf(m.manifest_sha), m.kind, m.owner, m.identity, m.runner_pool, m.status, m.manifest_sha, input.commit,
-      JSON.stringify(m.capabilities), JSON.stringify(m.models))),
+      JSON.stringify(m.capabilities), JSON.stringify(m.models), m.limits ? JSON.stringify(m.limits) : null)),
     ...input.manifests.map((m) => db.prepare(
       `UPDATE agent_registry SET superseded_at = CURRENT_TIMESTAMP WHERE name = ? AND version != ? AND superseded_at IS NULL`,
     ).bind(m.name, versionOf(m.manifest_sha))),

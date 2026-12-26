@@ -15,3 +15,10 @@ confirmation/send flow (`mailApi`) ever sends; nothing here sends on its own.
 
 Client: `frontend/src/lib/api/growInbox.js` (`growInboxApi`). Sending a reply
 uses the existing mail API, never a route here.
+
+D10824 (#10824) lays the tab out to DS8 and MK8b. A reply draft now stores the
+prospect it answers (`contact_uid` in the proposal, written by
+`POST /api/grow/distribution/ask/run`), so an open thread shows its waiting
+suggestion above the composer; Accept or Edit records the decision and fills
+the composer, and only Send with its confirmation sends. A support session's
+403 (`support_session_refused`) has its own state.

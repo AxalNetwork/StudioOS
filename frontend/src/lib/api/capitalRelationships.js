@@ -14,8 +14,11 @@ import { request } from '../api.js';
 //                    → the fund directory's answer, each fund with { fit, warm_paths, in_pipeline, mandate };
 //                      verified_investors: { count }, never names. D10475: a mandate filter over fund statements
 //                      that cannot be read is a 503 `mandate_unavailable`; a cheque amount without its currency is a 400.
-//   matchRank(p, q, query?)  POST …/match/rank?project=&<the match filters> { query? }   #3938 RA11, the member's press:
-//                    → { job, steps: { retrieved, ranked, written }, rows: [{ uid, position, line }] }; a null line is none given.
+//   matchRank(p, q, query?, uids?)  POST …/match/rank?project=&<the match filters> { query?, uids? }   #3938 RA11, the member's press:
+//                    → { job, scope, candidates, top, steps: { retrieved, ranked, written }, rows: [{ uid, position, line }] }; a null line is none given.
+//                    D10481: `uids` (up to 25) ranks the member's shortlist instead of the page; one the directory does not serve
+//                    is a 400 { field: 'uids', uids: [the ones refused] } and nothing runs.
+//   matchRankCount(p, q, uids?)  the same address with { dry_run: true } → { scope: 'page' | 'shortlist', candidates, top }; free, no run.
 // D1193 (#3127) — part 5: Outreach, Activity and Eadwyn's proposals (`services/capRelTabs.ts`).
 //   activity(p, q)        GET  …/activity?project=&q=&kind=&investor=&page=   → { items, total, page, page_size, kinds, not_here }
 //   materials(p)          GET  …/materials?project=   → { items: [{ prospect_id, name, deck, data_room, call }], basis }
@@ -44,8 +47,11 @@ export const capitalRelationshipsApi = {
   supportReads: (projectId, page = 1) => request(`/cycles/raise/capital-relationships/support-reads?${project(projectId)}&page=${encodeURIComponent(String(page))}`),
   commitments: (projectId) => request(`/cycles/raise/capital-relationships/commitments?${project(projectId)}`),
   match: (projectId, q) => request(`/cycles/raise/capital-relationships/match?${project(projectId)}${matchQuery(q)}`),
-  matchRank: (projectId, q = {}, query = '') => request(`/cycles/raise/capital-relationships/match/rank?${project(projectId)}${matchQuery(q)}`, {
-    method: 'POST', body: JSON.stringify(query ? { query } : {}),
+  matchRank: (projectId, q = {}, query = '', uids = null) => request(`/cycles/raise/capital-relationships/match/rank?${project(projectId)}${matchQuery(q)}`, {
+    method: 'POST', body: JSON.stringify({ ...(query ? { query } : {}), ...(uids ? { uids } : {}) }),
+  }),
+  matchRankCount: (projectId, q = {}, uids = null) => request(`/cycles/raise/capital-relationships/match/rank?${project(projectId)}${matchQuery(q)}`, {
+    method: 'POST', body: JSON.stringify({ dry_run: true, ...(uids ? { uids } : {}) }),
   }),
   activity: (projectId, q = {}) => request(`/cycles/raise/capital-relationships/activity?${project(projectId)}${pick(q, ACTIVITY_KEYS)}`),
   materials: (projectId) => request(`/cycles/raise/capital-relationships/materials?${project(projectId)}`),

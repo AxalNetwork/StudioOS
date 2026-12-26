@@ -240,6 +240,8 @@ function OrdersDesk({ now, scope }) {
         <Select label="Jurisdiction" value={jurisdiction} onChange={set(setJurisdiction)} testId="lab-orders-jurisdiction"
           options={[{ value: '', label: 'Jurisdiction: any' }, ...places.map(([k, w]) => ({ value: k, label: `Jurisdiction: ${w}` }))]} />
         <Select label="Sort" value={sort} onChange={set(setSort)} testId="lab-orders-sort" options={ORDER_SORTS.map((s) => ({ value: s.key, label: `Sort: ${s.label}` }))} />
+        {/* D6701 (#6701, HQI-10): HQ's queue of formation cases. This read carries no case reference, so the link opens the queue, not one case. */}
+        <Link to="/admin/formation" className="inline-flex min-h-[36px] items-center text-[12.5px] font-semibold text-axal-violet-deep hover:underline dark:text-violet-300" data-testid="lab-orders-open-formation">Open in Formation</Link>
       </div>
       <ReadState read={read} what="The formation orders" claim="No order is shown as waiting while they cannot be read." onRetry={reload} testId="lab-orders-read" />
       {hasRows(read) ? (
