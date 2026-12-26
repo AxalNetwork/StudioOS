@@ -923,6 +923,7 @@ const D1_TABLES: ReadonlyArray<readonly [string, string, Group]> = [
   ['task_comments', 'author_user_id', 'communications'],
   ['task_labels', 'created_by_user_id', 'workspace'],
   ['task_milestones', 'created_by_user_id', 'workspace'],
+  ['task_offers', 'to_user_id from_user_id offered_by', 'workspace'],
   ['team_agent_events', 'actor_user_id', 'audit'],
   ['team_agent_mcp_bindings', 'sponsor_user_id', 'personal'],
   ['team_agents', 'sponsor_user_id created_by', 'workspace'],
