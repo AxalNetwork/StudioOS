@@ -87,7 +87,8 @@ async function newProject(c: Ctx, user: User, name: string, companyUid: string, 
     ).bind(user.founder_id ?? null, user.email).first<{ n: number }>();
     if (Number(held?.n ?? 0) >= FREE_TIER_LIMITS.projects) ensureTier(user, 'growth'); // throws the 402 the plans dialog opens on
   }
-  const founderId = await founderIdFor();
+  // The founder record the caller's founder licence reads by, whatever their primary role: the cap above counts by it.
+  const founderId = (holdsLicence(user, 'founder') ? user.founder_id : null) ?? await founderIdFor();
   // A new company holds no address yet, so only a reserved or empty word needs another.
   const base = slugify(name);
   const slug = checkSlug(base).ok ? base : await generateSlug(env, 'project', name, null);

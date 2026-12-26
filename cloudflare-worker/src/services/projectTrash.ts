@@ -80,11 +80,12 @@ interface CleanupSchema {
   columns: Map<string, boolean>;
 }
 
-export async function hardDeleteProject(env: Env, projectId: number): Promise<void> {
-  return hardDeleteWithSchema(env, projectId);
+/** `companyKeepsOne`: a person's delete, refused (it throws, nothing removed) for a company's only live project (D5454 part 7). */
+export async function hardDeleteProject(env: Env, projectId: number, opts: { companyKeepsOne?: boolean } = {}): Promise<void> {
+  return hardDeleteWithSchema(env, projectId, undefined, opts.companyKeepsOne);
 }
 
-async function hardDeleteWithSchema(env: Env, projectId: number, discovered?: CleanupSchema): Promise<void> {
+async function hardDeleteWithSchema(env: Env, projectId: number, discovered?: CleanupSchema, companyKeepsOne = false): Promise<void> {
   if (!Number.isSafeInteger(projectId) || projectId <= 0) throw new Error('Invalid project id');
   // D1528 (#3847): the project's agent runs end and its scope object is emptied, before its rows go.
   try {
@@ -100,6 +101,11 @@ async function hardDeleteWithSchema(env: Env, projectId: number, discovered?: Cl
   const { present } = schema;
   const statements: D1PreparedStatement[] = [];
   const add = (sql: string) => statements.push(env.DB.prepare(sql).bind(projectId));
+  // First, so nothing goes with it, and in the same transaction as the delete: two at once leave one project behind.
+  // `json()` over a marker that is not JSON aborts the batch, as `projectMove.ts` does.
+  if (companyKeepsOne) statements.push(env.DB.prepare(`SELECT CASE WHEN EXISTS (SELECT 1 FROM projects p WHERE p.id = ? AND p.deleted_at IS NULL AND p.company_id IS NOT NULL
+      AND NOT EXISTS (SELECT 1 FROM projects other WHERE other.company_id = p.company_id AND other.id <> p.id AND other.deleted_at IS NULL))
+    THEN json(?) ELSE 1 END AS allowed`).bind(projectId, 'last_project'));
   // Keep the existing receipt and audit retention rules. Missing optional
   // tables are harmless; permission, constraint and storage errors are not.
   if (present.has('capital_calls') && present.has('capital_call_receipts')) {
