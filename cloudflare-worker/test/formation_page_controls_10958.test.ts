@@ -175,6 +175,24 @@ test('an answer that adds anything to the record is not kept', async () => {
   }
 });
 
+test('a date, an outcome and a link are each held to the whole recorded one', async () => {
+  const kept = async (output: string, title = 'Your ID', due = '2026-11-20') => {
+    const f = fixture({ output, set: `UPDATE formation_case_requests SET title = '${title}', due_on = '${due}' WHERE uid = 'r1'` });
+    return (await f.press()).done.proposals.length;
+  };
+  // The case records 20 Nov 2026 and 12 Nov 2026.
+  assert.equal(await kept('Being prepared, due 20 Nov 2026.'), 1);
+  for (const d of ['0 Nov 2026', '2 Nov 2026', 'Nov 20']) assert.equal(await kept(`Being prepared, due ${d}.`), 0, d);
+  // Request 1 is due 21 Nov 2026: its number is a known figure, and "1 Nov 2026" is still not a recorded day.
+  assert.equal(await kept('Being prepared, due 21 Nov 2026.', 'Your ID', '2026-11-21'), 1);
+  assert.equal(await kept('Being prepared, due 1 Nov 2026.', 'Your ID', '2026-11-21'), 0);
+  for (const o of ['was refused', 'was declined', 'was denied', 'was withdrawn', 'has stopped', 'was terminated', 'has failed', 'is closed']) assert.equal(await kept(`Being prepared. The case ${o}.`), 0, o);
+  const title = 'See https://example.invalid/form, then reply';
+  assert.equal(await kept('Being prepared. Open https://example.invalid/form.', title), 1);
+  for (const l of ['https://example.invalid/pay', 'https://example.invalid', 'https://example.invalid/form/2', 'http://example.invalid/form', 'www.example.invalid'])
+    assert.equal(await kept(`Being prepared. Open ${l}.`, title), 0, l);
+});
+
 test('\u201cwaiting for you\u201d is kept only when something is', async () => {
   const set = "UPDATE formation_case_requests SET kind = 'identity' WHERE uid = 'r1'";
   assert.equal((await fixture({ set, output: 'Being prepared, waiting for you.' }).press()).done.proposals.length, 0);

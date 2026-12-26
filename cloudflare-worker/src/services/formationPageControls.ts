@@ -99,11 +99,15 @@ const ONLY_AS_RECORDED: readonly RegExp[] = [
   // who has it
   /\b(?:with (?:your formation partner|the registry|the formation desk|counsel|axal(?: vc)?)|waiting for you|nothing (?:is )?(?:needed|required|to do))\b/gi,
   // how it ended
-  /\b(?:rejected|cancelled|accepted|approved|on hold|refund(?:ed)?)\b/gi,
+  /\b(?:rejected|cancelled|accepted|approved|refused|declined|denied|withdrawn|stopped|terminated|failed|closed|on hold|refund(?:ed)?)\b/gi,
   // advice and law
   /\b(?:should|must|need to|have to|recommend\w*|advis\w*|suggest\w*|legal\w*|laws?|lawyers?|tax\w*|liab\w*|complian\w*|penalt\w*)\b/gi,
-  /https?:\/\/|www\./gi,
 ];
+
+/** The web addresses in a text, whole and without the punctuation that follows one. */
+const links = (text: string) => (text.match(/(?:https?:\/\/|www\.)[^\s"'<>]*/gi) ?? []).map((l) => l.replace(/[.,;:!?)\]\u201d\u2019]+$/, ''));
+/** Whether the facts say `words` as whole words: "1 Nov 2026" is not in "21 Nov 2026", nor "Nov 20" in "Nov 2026". */
+const saidIn = (facts: string, words: string) => new RegExp(`(?<!\\w)${words.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?!\\w)`, 'i').test(facts);
 
 const COUNTS = ['one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten'];
 /** The text with its counts as digits, so "two requests" is held to the facts as "2 requests" is. */
@@ -112,13 +116,14 @@ const inDigits = (text: string) => text.replace(new RegExp(`\\b(?:${COUNTS.join(
 export function parseReadout(output: string, record: ControlRecord): Record<string, unknown> | null {
   const value = output.trim();
   const facts = caseFacts(record);
-  const recorded = facts.toLowerCase();
   const counted = inDigits(value);
   if (!value || value.length > MAX_READOUT_CHARS || !figuresKnown(counted, facts)) return null;
   // "3 requests" is a figure the facts carry when a date is 3 Nov, so a count of requests is held to the counts.
   for (const [, n] of counted.matchAll(/(\d+) (?:\w+ )?requests?\b/gi)) if (![record.row.open_total, record.row.waiting_total].includes(Number(n))) return null;
   if (!value.toLowerCase().includes(String(record.row.step).toLowerCase())) return null;
-  for (const re of ONLY_AS_RECORDED) for (const m of value.match(re) ?? []) if (!recorded.includes(m.toLowerCase())) return null;
+  for (const re of ONLY_AS_RECORDED) for (const m of value.match(re) ?? []) if (!saidIn(facts, m)) return null;
+  const known = links(facts);
+  if (links(value).some((l) => !known.includes(l))) return null;
   return { title: 'Where your case is', value };
 }
 
