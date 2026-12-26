@@ -193,6 +193,14 @@ async function settled(env: DbEnv, key: string): Promise<boolean> {
   return !!(await env.DB.prepare('SELECT 1 AS ok FROM agent_budget_settlements WHERE settle_key = ?').bind(key).first());
 }
 
+/** D7072: this task's earlier runs that a team's pause refused. They did no work, so they use up no retry. */
+async function pausedAttempts(env: DbEnv, run: Pick<BudgetRun, 'task_id' | 'attempt'>): Promise<number> {
+  const r = await env.DB.prepare(
+    "SELECT COUNT(*) AS n FROM agent_task_runs WHERE task_id = ? AND attempt < ? AND status = 'refused' AND refusal = 'scope_paused'",
+  ).bind(run.task_id, run.attempt).first<{ n: number }>();
+  return Number(r?.n ?? 0);
+}
+
 /** Before a model call: may this run spend `estimate`? */
 export async function reserve(env: DbEnv, run: BudgetRun, estimate: Estimate, step = 'run', now = new Date()): Promise<Verdict> {
   let stage: CapKind | null = null;
@@ -200,9 +208,9 @@ export async function reserve(env: DbEnv, run: BudgetRun, estimate: Estimate, st
     if (await settled(env, settleKey(run.uid, step))) return { ok: true };
     const [caps, month, task] = await Promise.all([agentCaps(env, run.agent_id), usageOf(env, run.agent_id, monthKey(now)), taskBudget(env, run.task_id)]);
     const minutes = estimate.minutes ?? 0;
-    const retries = Math.max(0, Number(run.attempt) - 1);
     stage = 'retries';
     const retryCap = task.retries_cap ?? caps.retries_per_task_cap;
+    const retries = retryCap == null ? 0 : Math.max(0, Number(run.attempt) - 1 - await pausedAttempts(env, run));
     if (retryCap != null && retries > retryCap) return exhausted(task.retries_cap != null ? 'task_retries' : 'retries', retries, retryCap);
     stage = 'tokens';
     if (caps.tokens_cap != null && over(month.tokens, estimate.tokens, caps.tokens_cap)) return exhausted('tokens', month.tokens, caps.tokens_cap);

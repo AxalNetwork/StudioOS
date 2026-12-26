@@ -197,17 +197,9 @@ export async function recordPaidIncorporation(
     obj.payment_intent ?? null, amountCents || null, currency || null, incorporationId,
   ).run();
 
-  // Only enqueue if the row actually transitioned from pending_payment -> paid.
-  if ((r.meta?.changes ?? 0) > 0) {
-    await openCaseForPaidOrder(env, incorporationId);
-    await enqueueJob(env, 'incorporation_packet_start', {
-      incorporation_id: incorporationId,
-    }, {
-      idempotency_key: `incorp_packet:${incorporationId}`,
-    });
-    // D585: payment is the moment a Lab founder's formation milestone is
-    // recorded (the owner's answer A). Never throws; a replay records nothing.
-    await syncIncorporationMilestoneForOrder(env, incorporationId);
+  if ((r.meta?.changes ?? 0) > 0
+    || await isPaidByThisPayment(env, incorporationId, { sessionId: obj.id, paymentIntent: obj.payment_intent })) {
+    await advancePaidOrder(env, incorporationId);
   }
 }
 
@@ -272,8 +264,9 @@ export async function attachIncorporationPaymentIntent(
  * Mark an incorporation order paid from a `payment_intent.succeeded` event and
  * advance the filing workflow. The PI carries `metadata.incorporation_id` (set
  * when the order endpoint stamped the invoice's PaymentIntent). Idempotent: the
- * UPDATE only fires on the pending→paid transition, so a re-delivered webhook
- * is a no-op and the packet job is enqueued exactly once.
+ * UPDATE only fires on the pending→paid transition. A re-delivered webhook
+ * queues the packet job again, under the same key, only while the order is
+ * still at `paid` (#9856); the filing starts once.
  */
 export async function recordPaidIncorporationFromPaymentIntent(
   env: Env,
@@ -308,15 +301,46 @@ export async function recordPaidIncorporationFromPaymentIntent(
     obj.id ?? null, amountCents || null, currency || null, incorporationId,
   ).run();
 
-  if ((r.meta?.changes ?? 0) > 0) {
-    await openCaseForPaidOrder(env, incorporationId);
-    await enqueueJob(env, 'incorporation_packet_start', {
-      incorporation_id: incorporationId,
-    }, {
-      idempotency_key: `incorp_packet:${incorporationId}`,
-    });
-    await syncIncorporationMilestoneForOrder(env, incorporationId);
+  if ((r.meta?.changes ?? 0) > 0
+    || await isPaidByThisPayment(env, incorporationId, { paymentIntent: obj.id })) {
+    await advancePaidOrder(env, incorporationId);
   }
+}
+
+/**
+ * #9856: is the order still at `paid`, and paid by the payment this delivery
+ * reports? Then an earlier delivery recorded the payment but may have failed to
+ * queue the packet, and Stripe is retrying it. Once the packet starts, the
+ * order leaves `paid` and this is false. Another payment never matches.
+ */
+async function isPaidByThisPayment(
+  env: Env,
+  incorporationId: number,
+  payment: { sessionId?: string; paymentIntent?: string },
+): Promise<boolean> {
+  const row = await env.DB.prepare(
+    `SELECT 1 AS x FROM incorporations
+      WHERE id = ? AND status = 'paid' AND (stripe_session_id = ? OR stripe_payment_intent = ?)`,
+  ).bind(incorporationId, payment.sessionId ?? null, payment.paymentIntent ?? null).first();
+  return !!row;
+}
+
+/**
+ * The steps that follow a recorded payment. Each is safe to repeat: the case
+ * opens once, the packet job has a stable key and `startIncorporationPacket`
+ * moves only a case still at `paid`, and the milestone is recorded once. A
+ * failed enqueue throws, so the webhook answers 503 and Stripe sends it again.
+ */
+async function advancePaidOrder(env: Env, incorporationId: number): Promise<void> {
+  await openCaseForPaidOrder(env, incorporationId);
+  await enqueueJob(env, 'incorporation_packet_start', {
+    incorporation_id: incorporationId,
+  }, {
+    idempotency_key: `incorp_packet:${incorporationId}`,
+  });
+  // D585: payment is the moment a Lab founder's formation milestone is
+  // recorded (the owner's answer A). Never throws; a replay records nothing.
+  await syncIncorporationMilestoneForOrder(env, incorporationId);
 }
 
 /**

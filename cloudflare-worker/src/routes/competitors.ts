@@ -15,7 +15,7 @@ import { requireAuth } from '../auth';
 import { railFor } from '../util/railContext';
 import { canAccessProject } from '../services/projectAccess';
 import { ensureCompetitorSchema } from '../services/competitorSchema';
-import { insertManualCandidate } from './_competitor_writes';
+import { CandidateRefused, insertManualCandidate } from './_competitor_writes';
 import {
   COMPANIES_OPTIONS,
   COMPANIES_PAGE,
@@ -25,15 +25,17 @@ import {
   sourceKind,
   evidenceOf,
   isSubjectMatch,
+  LEAD_NEEDS,
   type AnalysisInputs,
   type AnalysisSubject,
   type Evidence,
   type AnalysisResult,
   type Candidate,
+  type Lead,
   type AnalysisOutput,
 } from '../services/competitorAnalysis';
 import { fetchPage } from '../services/webFetch';
-import { linkCandidatesToDirectory, hostOf } from '../services/competitorDirectoryLink';
+import { identityForRead, readRecords, hostOf, type DirectoryRecord } from '../services/competitorDirectoryLink';
 import { refuse } from '../util/refusal';
 import { COMPANY_REVIEW_REASONS, NO_COMPANY_REVIEW, REACHABLE_COMPANIES } from '../services/researchCompanyRead';
 import { admitsCompanies, companyFieldsFor, refuseCompanies } from '../services/researchCompanyReadAccess';
@@ -119,9 +121,35 @@ function subjectRead(uid: string, x: Record<string, any> | undefined): SubjectRe
  * admit keeps opening its own analyses with what it saved, and gets none of these: no directory link on a candidate,
  * no subject uid, and no fresh subject name or state. Each is left out and named in `withheld`.
  */
-export const ANALYSIS_DIRECTORY_KEYS = ['directory_uid', 'directory_match', 'subject_uid', 'subject_name', 'subject_state', 'subject_names'] as const;
+export const ANALYSIS_DIRECTORY_KEYS = ['directory_uid', 'directory_match', 'subject_uid', 'subject_name', 'subject_state', 'subject_names',
+  // D7836: a row's stored identity.
+  'directory_state', 'directory_resolution', 'site_state'] as const;
 function forViewer<T extends Record<string, unknown> | null>(user: Parameters<typeof admitsCompanies>[0], body: T): T {
-  return body === null ? body : (companyFieldsFor(user, body as Record<string, unknown>, ANALYSIS_DIRECTORY_KEYS) as T);
+  if (body === null || admitsCompanies(user)) return body;
+  return companyFieldsFor(user, withoutRecordFacts(body), ANALYSIS_DIRECTORY_KEYS) as T;
+}
+
+/**
+ * D7836: what a stored identity put in an answer beyond the keys above, for an account the Companies rule does not
+ * admit: a site that came from a record is left out (`site_origin: 'withheld'`), a lead says only that a typed site
+ * would resolve it, and the subject saved in the inputs and the output keeps its name without its uid and site.
+ */
+function withoutRecordFacts(body: Record<string, unknown>): Record<string, unknown> {
+  type Row = Record<string, unknown>;
+  const site = (row: Row): Row => (['record', 'reviewed_domain'].includes(String(row.site_origin)) ? { ...row, domain: null, url: null, site_origin: 'withheld' } : row);
+  const lead = (row: Row): Row => ({ ...row, state: 'unresolved', needs: 'site', needs_text: LEAD_NEEDS.site });
+  // A read carries a list; a rerun proposal carries what it would add and remove.
+  const over = (v: unknown, f: (row: Row) => Row): unknown => (Array.isArray(v) ? v.map(f)
+    : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, over(x, f)])) : v);
+  const named = (x: unknown): unknown => (x && typeof x === 'object' ? { ...x, uid: null, domain: null } : x);
+  const out: Row = { ...body };
+  if (body.candidates) out.candidates = over(body.candidates, site);
+  if (body.leads) out.leads = over(body.leads, lead);
+  const inputs = body.inputs as Row | undefined;
+  if (inputs?.subject) out.inputs = { ...inputs, subject: named(inputs.subject) };
+  const output = body.output as Row | undefined;
+  if (Array.isArray(output?.excluded)) out.output = { ...output, excluded: output.excluded.map(named) };
+  return out;
 }
 
 /** Reads these uids' subjects in one statement. Errors propagate: each caller says `unreadable`. */
@@ -273,6 +301,7 @@ export async function persistResult(env: Env, analysisId: string, result: Analys
   const stmts = [
     db.prepare('DELETE FROM competitor_candidates WHERE analysis_id = ? AND id NOT IN (SELECT value FROM json_each(?))')
       .bind(analysisId, JSON.stringify([...keep])),
+    db.prepare('DELETE FROM competitor_leads WHERE analysis_id = ?').bind(analysisId),
     db.prepare("DELETE FROM competitor_sources WHERE analysis_id = ? AND origin <> 'manual'").bind(analysisId),
     signalsHaveProject
       ? db.prepare('DELETE FROM competitor_signals WHERE analysis_id = ? AND project_id IS NULL').bind(analysisId)
@@ -280,16 +309,21 @@ export async function persistResult(env: Env, analysisId: string, result: Analys
   ];
   for (const c of result.candidates) {
     stmts.push(db.prepare(
-      `INSERT INTO competitor_candidates (id, analysis_id, name, domain, url, category, relevance_score, scores_json, summary, details_json, origin, position)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `INSERT INTO competitor_candidates (id, analysis_id, name, domain, url, category, relevance_score, scores_json, summary, details_json, origin, position, directory_uid, directory_resolution, site_origin)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT(id) DO UPDATE SET name = excluded.name, domain = excluded.domain, url = excluded.url, category = excluded.category,
          relevance_score = excluded.relevance_score, scores_json = excluded.scores_json, summary = excluded.summary,
-         details_json = excluded.details_json, origin = excluded.origin, position = excluded.position`,
+         details_json = excluded.details_json, origin = excluded.origin, position = excluded.position,
+         directory_uid = excluded.directory_uid, directory_resolution = excluded.directory_resolution, site_origin = excluded.site_origin`,
     ).bind(
       idOf.get(c.id), analysisId, c.name, c.domain ?? null, c.url ?? null, c.category, c.relevance_score,
       JSON.stringify(c.scores), c.summary ?? null, JSON.stringify(c.details), c.origin, c.position,
+      c.directory_uid ?? null, c.directory_resolution ?? null, c.site_origin ?? null,
     ));
   }
+  // D7836: a name is a competitor or a lead, never both. One the venture still tracks as a competitor stays that.
+  const keptNames = new Set([...keep].map((id) => nameOfId.get(id)));
+  for (const lead of result.leads || []) if (!keptNames.has(norm(lead.name))) stmts.push(leadInsert(db, analysisId, lead));
   // D7175 records a read that failed as a row too (its status says so); a run
   // fetched or tried it, so it is 'fetched' (D7176) and the next run replaces it.
   for (const src of result.sources) {
@@ -311,6 +345,37 @@ export async function persistResult(env: Env, analysisId: string, result: Analys
   await db.batch(stmts);
 }
 
+/** D7836: one lead row. */
+function leadInsert(db: Env['DB'], analysisId: string, l: Lead): D1PreparedStatement {
+  return db.prepare(`INSERT INTO competitor_leads (id, analysis_id, name, state, directory_uid, directory_resolution, needs, suggested_domain, category, origin, position)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+    .bind(l.id, analysisId, l.name, l.state, l.directory_uid ?? null, l.directory_resolution ?? null, l.needs, l.suggested_domain ?? null, l.category, l.origin, l.position);
+}
+
+/** D7836: a lead as every answer carries it, with what would resolve it in words. */
+function leadShape(l: Record<string, unknown>): Record<string, unknown> {
+  return {
+    id: l.id, name: l.name, state: l.state, directory_uid: l.directory_uid ?? null, directory_resolution: l.directory_resolution ?? null,
+    needs: l.needs, needs_text: LEAD_NEEDS[l.needs as keyof typeof LEAD_NEEDS] ?? null,
+    suggested_domain: l.suggested_domain ?? null, category: l.category, origin: l.origin, position: l.position,
+  };
+}
+
+/** D7836: the identity lines of an answer's candidates and leads, checked against the served rows now. */
+async function withIdentity(env: Env, record: Record<string, unknown>): Promise<Record<string, unknown>> {
+  const list = (v: unknown) => (Array.isArray(v) ? v as Array<Record<string, unknown>> : []);
+  const candidates = await identityForRead(env.DB, list(record.candidates));
+  // A lead is always a row this change wrote, so it is never matched on read.
+  const leads = await identityForRead(env.DB, list(record.leads).map((l) => ({ ...l, directory_resolution: l.directory_resolution ?? 'unresolved' })));
+  return {
+    ...record,
+    candidates: candidates.rows,
+    // A lead has no site to check, only a suggestion nobody confirmed.
+    leads: leads.rows.map(({ site_origin: _origin, site_state: _state, ...l }) => l),
+    directory_match: candidates.status === 'unreadable' || leads.status === 'unreadable' ? 'unreadable' : 'read',
+  };
+}
+
 async function loadAnalysis(env: Env, userId: number, id: string): Promise<Record<string, unknown> | null> {
   const sql = getSQL(env);
   const rows = await sql`SELECT * FROM competitor_analyses WHERE id = ${id} AND user_id = ${userId}`;
@@ -320,10 +385,10 @@ async function loadAnalysis(env: Env, userId: number, id: string): Promise<Recor
   const sources = await sql`SELECT * FROM competitor_sources WHERE analysis_id = ${id}`;
   const signals = await sql`SELECT * FROM competitor_signals WHERE analysis_id = ${id}`;
   const outRows = await sql`SELECT * FROM competitor_analysis_outputs WHERE analysis_id = ${id}`;
-  // D593: each competitor's directory profile, when exactly one matches it
-  // (services/competitorDirectoryLink.ts). Read, never stored.
-  const directory = await linkCandidatesToDirectory(env.DB, candidates);
-  return {
+  const leads = await sql`SELECT * FROM competitor_leads WHERE analysis_id = ${id} ORDER BY position ASC, created_at ASC`;
+  // D7836: each competitor's directory record is the one stored on its row, checked against the served rows; a row
+  // stored before D7836 is matched here, as D593 did (services/competitorDirectoryLink.ts).
+  return withIdentity(env, {
     id: a.id,
     project_id: a.project_id,
     mode: a.mode,
@@ -333,8 +398,8 @@ async function loadAnalysis(env: Env, userId: number, id: string): Promise<Recor
     inputs: safeParse(a.inputs_json, {}),
     created_at: a.created_at,
     updated_at: a.updated_at,
-    candidates: candidates.map((row) => ({ ...mapCandidate(row), directory_uid: directory.byId.get(String(row.id)) ?? null })),
-    directory_match: directory.status,
+    candidates: candidates.map((row) => ({ ...mapCandidate(row), directory_uid: row.directory_uid ?? null, directory_resolution: row.directory_resolution ?? null, site_origin: row.site_origin ?? null })),
+    leads: leads.map(leadShape),
     sources,
     signals,
     output: safeParse((outRows[0] || {}).output_json, {}),
@@ -347,7 +412,7 @@ async function loadAnalysis(env: Env, userId: number, id: string): Promise<Recor
     // D7176: the saved version and which generated sections the person edited, and when.
     version: Number((outRows[0] || {}).version ?? 1) || 1,
     sections_edited: safeParse((outRows[0] || {}).sections_edited_json, {}),
-  };
+  });
 }
 
 function mapCandidate(c: Record<string, unknown>): Record<string, unknown> {
@@ -553,7 +618,7 @@ async function buildProposal(
 ): Promise<Record<string, unknown>> {
   const db = env.DB;
   const norm = (n: unknown) => String(n ?? '').trim().toLowerCase().slice(0, 120);
-  const stored = (await db.prepare('SELECT id, name, domain, url, category, relevance_score, summary, origin FROM competitor_candidates WHERE analysis_id = ? ORDER BY position ASC')
+  const stored = (await db.prepare('SELECT id, name, domain, url, category, relevance_score, summary, origin, site_origin FROM competitor_candidates WHERE analysis_id = ? ORDER BY position ASC')
     .bind(analysisId).all<Record<string, unknown>>()).results || [];
   const storedNames = new Set(stored.map((c) => norm(c.name)));
   const found = new Set(result.candidates.map((c) => norm(c.name)));
@@ -563,6 +628,12 @@ async function buildProposal(
   const now = (safeParse(out?.output_json, {}) || {}) as Record<string, unknown>;
   const edited = (safeParse(out?.sections_edited_json, {}) || {}) as Record<string, string>;
   const proposed = result.output as unknown as Record<string, unknown>;
+  // D7836: a stored competitor this run could only name is still a proposed removal; the review says it is a lead now.
+  const leadNames = new Set((result.leads || []).map((l) => norm(l.name)));
+  const removable = (c: Record<string, unknown>) => c.origin !== 'manual' && !found.has(norm(c.name)) && !keep.has(String(c.id));
+  const staying = new Set(stored.filter((c) => !removable(c)).map((c) => norm(c.name)));
+  const storedLeads = (await db.prepare('SELECT name FROM competitor_leads WHERE analysis_id = ?').bind(analysisId).all<{ name: string }>()).results || [];
+  const isLead = new Set(storedLeads.map((l) => norm(l.name)));
   const sourcesOf = (cid: string) => result.sources.filter((s) => s.candidate_id === cid).length;
   const manualSources = (await db.prepare("SELECT url FROM competitor_sources WHERE analysis_id = ? AND origin = 'manual'")
     .bind(analysisId).all<{ url: string }>()).results || [];
@@ -573,11 +644,16 @@ async function buildProposal(
       add: result.candidates.filter((c) => !storedNames.has(norm(c.name))).map((c) => ({
         id: c.id, name: c.name, domain: c.domain ?? null, url: c.url ?? null, category: c.category,
         relevance_score: c.relevance_score ?? null, summary: c.summary ?? '', origin: c.origin, sources: sourcesOf(c.id),
+        directory_uid: c.directory_uid ?? null, directory_resolution: c.directory_resolution ?? null, site_origin: c.site_origin ?? null,
+        site_state: !c.url ? null : c.site_origin === 'reviewed_domain' ? 'verified' : 'not_verified',
       })),
-      remove: stored.filter((c) => c.origin !== 'manual' && !found.has(norm(c.name)) && !keep.has(String(c.id))).map((c) => ({
-        id: c.id, name: c.name, domain: c.domain ?? null, category: c.category, origin: c.origin,
+      remove: stored.filter(removable).map((c) => ({
+        id: c.id, name: c.name, domain: c.domain ?? null, category: c.category, origin: c.origin, site_origin: c.site_origin ?? null,
+        lead_now: leadNames.has(norm(c.name)),
       })),
     },
+    // D7836: the names this run could not resolve or read, apart from the candidates; `add_leads` takes the ticked ones.
+    leads: { add: (result.leads || []).filter((l) => !staying.has(norm(l.name)) && !isLead.has(norm(l.name))).map((l) => leadShape(l as unknown as Record<string, unknown>)) },
     output: Object.fromEntries(PROPOSABLE_FIELDS.map((f) => [f, {
       now: fieldValue(now, f),
       proposed: fieldValue(proposed, f),
@@ -670,7 +746,7 @@ competitors.post('/analyze', async (c) => {
   try {
     // D778 part 9: the press's page and option win; the record is the analysis this route made.
     const rail = railFor(c, { page: COMPANIES_PAGE, option: COMPANIES_OPTIONS.analyze }, analysisRecord(id));
-    const result = await runCompetitorAnalysis(c.env, user.id, id, inputs, rail);
+    const result = await runCompetitorAnalysis(c.env, user.id, id, inputs, rail, { directory: admitsCompanies(user) });
     // D7175 part 2 (RS-13 B3): the save is the run's last step, with its time.
     if (Array.isArray(result.output.run_steps)) result.output.run_steps.push({ step: 'saved', at: nowIso() });
     await persistResult(c.env, id, result);
@@ -767,6 +843,13 @@ competitors.patch('/:id', async (c) => {
 });
 
 // POST /api/competitors/:id/candidates — add a manual competitor.
+// body { name, url?, category?, summary?, crawl? }, or, to resolve a lead (D7836),
+// { lead_id, directory_uid | url, name?, category?, summary?, crawl? }.
+//
+// A lead becomes a competitor on the member's word, with its id kept: the
+// record they picked, or the site they typed. The directory is read for a
+// picked record only after the Companies rule admits the account, so a refused
+// account learns nothing about the uid it sent.
 competitors.post('/:id/candidates', async (c) => {
   const user = await requireAuth(c);
   await ensureCompetitorSchema(c.env);
@@ -776,7 +859,21 @@ competitors.post('/:id/candidates', async (c) => {
   const analysis = rows[0];
   if (!analysis) return c.json({ error: 'not_found' }, 404);
   const body = (await c.req.json().catch(() => ({}))) as Record<string, unknown>;
-  if (!body.name || typeof body.name !== 'string') return c.json({ error: 'name_required' }, 400);
+  const picked = body.directory_uid != null && body.directory_uid !== '' ? String(body.directory_uid) : null;
+  const typedUrl = typeof body.url === 'string' && body.url.trim() ? body.url : null;
+  let lead: { id: string; name: string; category: string } | null = null;
+  if (body.lead_id != null && body.lead_id !== '') {
+    lead = await c.env.DB.prepare('SELECT id, name, category FROM competitor_leads WHERE id = ? AND analysis_id = ?')
+      .bind(String(body.lead_id), id).first<{ id: string; name: string; category: string }>();
+    if (!lead) return refuse(c, 404, { code: 'lead_not_found', message: 'This name is not a lead in that analysis.' });
+    if (!picked && !typedUrl) return refuse(c, 400, { code: 'lead_needs_record_or_site', message: 'Pick the company, or type its site. The name is still a lead.' });
+    if (picked && typedUrl) return refuse(c, 400, { code: 'lead_record_or_site', message: 'Pick the company or type its site, not both. The name is still a lead.' });
+    if (typedUrl && !hostOf(typedUrl)) return refuse(c, 400, { code: 'site_invalid', message: 'That is not a site address. The name is still a lead.' });
+  } else if (picked) {
+    return refuse(c, 400, { code: 'lead_required', message: 'A company is picked for a lead. Name the lead it resolves.' });
+  }
+  const name = typeof body.name === 'string' && body.name.trim() ? body.name : lead?.name;
+  if (!name) return c.json({ error: 'name_required' }, 400);
 
   // THE INSERT LIVES IN `_competitor_writes.ts` NOW, and this route is the reason
   // it had to move: `services/fills/registry.ts` requires that an accepted
@@ -786,16 +883,56 @@ competitors.post('/:id/candidates', async (c) => {
   // (`position`, and the `edited = 1` that stops a re-run deleting manual rows).
   const inputs = safeParse(analysis.inputs_json, {}) as AnalysisInputs;
   // D7175: self-match protection on the hand-typed row too.
-  if (isSubjectMatch(inputs.subject, { name: body.name, url: body.url })) {
-    return c.json({ error: 'subject_not_candidate', message: 'The subject of this analysis cannot be its own competitor.' }, 400);
+  const isSubject = () => c.json({ error: 'subject_not_candidate', message: 'The subject of this analysis cannot be its own competitor.' }, 400);
+  if (isSubjectMatch(inputs.subject, { name, url: body.url })) return isSubject();
+  let record: DirectoryRecord | undefined;
+  if (picked) {
+    if (!admitsCompanies(user)) return refuseCompanies(c);
+    if (picked === inputs.subject?.uid || picked === analysis.subject_uid) return isSubject();
+    try {
+      record = (await readRecords(c.env.DB, [picked])).get(picked);
+    } catch (e) {
+      return refuse(c, 503, { code: 'directory_unavailable', message: 'The company record could not be read. Nothing was stored; the name is still a lead.', raw: e });
+    }
+    if (!record) return refuse(c, 404, { code: 'company_not_found', message: 'That company is not in the directory. The name is still a lead.' });
   }
-  await insertManualCandidate(c.env, user.id, id, inputs, {
-    name: body.name,
-    url: typeof body.url === 'string' ? body.url : undefined,
-    category: typeof body.category === 'string' ? body.category : undefined,
-    summary: typeof body.summary === 'string' ? body.summary : undefined,
-    crawl: !!body.crawl,
-  }, railFor(c, { page: COMPANIES_PAGE, option: COMPANIES_OPTIONS.candidate }, analysisRecord(id)));
+  try {
+    await insertManualCandidate(c.env, user.id, id, inputs, {
+      name,
+      url: typeof body.url === 'string' ? body.url : undefined,
+      category: typeof body.category === 'string' ? body.category : lead?.category,
+      summary: typeof body.summary === 'string' ? body.summary : undefined,
+      crawl: !!body.crawl,
+      leadId: lead?.id ?? null,
+      record,
+      refuseSubject: admitsCompanies(user),
+    }, railFor(c, { page: COMPANIES_PAGE, option: COMPANIES_OPTIONS.candidate }, analysisRecord(id)));
+  } catch (e) {
+    if (e instanceof CandidateRefused && e.code === 'subject_not_candidate') return isSubject();
+    if (e instanceof CandidateRefused) return refuse(c, 409, { code: 'lead_gone', message: 'This lead was resolved or removed since you opened it. Nothing was stored.' });
+    return refuse(c, 503, { code: 'save_failed', message: lead ? 'Save failed. Nothing was stored; the name is still a lead.' : 'Save failed. Nothing was stored.', raw: e });
+  }
+  const full = await loadAnalysis(c.env, user.id, id);
+  return c.json(forViewer(user, full));
+});
+
+// DELETE /api/competitors/:id/leads/:leadId — remove a lead (D7836), and the
+// failed reads stored for it.
+competitors.delete('/:id/leads/:leadId', async (c) => {
+  const user = await requireAuth(c);
+  await ensureCompetitorSchema(c.env);
+  const id = c.req.param('id');
+  const leadId = c.req.param('leadId');
+  const db = c.env.DB;
+  const owned = await db.prepare('SELECT id FROM competitor_analyses WHERE id = ? AND user_id = ?').bind(id, user.id).first();
+  if (!owned) return refuse(c, 404, { code: 'not_found', message: 'This analysis is not on your list.' });
+  // The sources go first, while the lead still says they are a lead's and not a competitor's.
+  const done = await db.batch([
+    db.prepare('DELETE FROM competitor_sources WHERE analysis_id = ? AND candidate_id = ? AND EXISTS (SELECT 1 FROM competitor_leads WHERE id = ? AND analysis_id = ?)').bind(id, leadId, leadId, id),
+    db.prepare('UPDATE competitor_analyses SET edited = 1, updated_at = ? WHERE id = ? AND EXISTS (SELECT 1 FROM competitor_leads WHERE id = ? AND analysis_id = ?)').bind(nowIso(), id, leadId, id),
+    db.prepare('DELETE FROM competitor_leads WHERE id = ? AND analysis_id = ?').bind(leadId, id),
+  ]);
+  if (!Number(done[2]?.meta?.changes ?? 0)) return refuse(c, 404, { code: 'lead_not_found', message: 'This name is not a lead in that analysis.' });
   const full = await loadAnalysis(c.env, user.id, id);
   return c.json(forViewer(user, full));
 });
@@ -862,7 +999,7 @@ competitors.post('/:id/candidates/:cid/sources', async (c) => {
   const sql = getSQL(c.env);
   const owned = await sql`SELECT id FROM competitor_analyses WHERE id = ${id} AND user_id = ${user.id}`;
   if (!owned[0]) return c.json({ error: 'This analysis is not on your list.' }, 404);
-  const rows = await sql`SELECT id, name FROM competitor_candidates WHERE analysis_id = ${id} AND id = ${cid}`;
+  const rows = await sql`SELECT id, name, domain, url, site_origin FROM competitor_candidates WHERE analysis_id = ${id} AND id = ${cid}`;
   const cand = rows[0];
   if (!cand) return c.json({ error: 'This company is not in that analysis.' }, 404);
   const body = (await c.req.json().catch(() => ({}))) as Record<string, unknown>;
@@ -871,6 +1008,11 @@ competitors.post('/:id/candidates/:cid/sources', async (c) => {
   const page = await fetchPage(c.env, body.url, { userId: user.id });
   if (!page.ok || !(page.text || page.title)) {
     return c.json({ error: page.error || 'That URL did not return a page.' }, 422);
+  }
+  // D7836 (Q1 A): a page the member typed on the site an earlier run stored confirms that site is this company's.
+  const site = hostOf(cand.domain) || hostOf(cand.url);
+  if (cand.site_origin == null && site && hostOf(body.url) === site) {
+    await sql`UPDATE competitor_candidates SET site_origin = 'member' WHERE analysis_id = ${id} AND id = ${cid} AND site_origin IS NULL`;
   }
   const existing = await sql`SELECT id FROM competitor_sources WHERE analysis_id = ${id} AND candidate_id = ${cid} AND url = ${page.url}`;
   if (!existing[0]) {
@@ -885,6 +1027,12 @@ competitors.post('/:id/candidates/:cid/sources', async (c) => {
 
 // POST /api/competitors/:id/candidates/:cid/crawl — the site already on the
 // row. Absent when the row has no URL. Records sources and signals only.
+//
+// D7836 (Q1 A): a site an earlier run stored has no recorded origin, and it may
+// have been built from the name, so it is not read until the member confirms
+// it: `?confirm_site=1` here, or one of its pages added as a source. A
+// site that came from a directory record is read only while that record is
+// served, and only for an account the Companies rule admits.
 competitors.post('/:id/candidates/:cid/crawl', async (c) => {
   const user = await requireAuth(c);
   await ensureCompetitorSchema(c.env);
@@ -899,6 +1047,14 @@ competitors.post('/:id/candidates/:cid/crawl', async (c) => {
   if (!row) return c.json({ error: 'This company is not in that analysis.' }, 404);
   const cand = mapCandidate(row) as unknown as Candidate;
   if (!cand.url) return c.json({ error: 'There is no URL to crawl. Nothing here will invent one.' }, 400);
+  if (row.site_origin === 'record' || row.site_origin === 'reviewed_domain') {
+    if (!admitsCompanies(user)) return refuseCompanies(c);
+    const uid = String(row.directory_uid ?? '');
+    if (!(await readRecords(c.env.DB, [uid])).has(uid)) return refuse(c, 409, { code: 'record_not_available', message: 'This site came from a company record that is no longer available, so it is not read.' });
+  } else if (row.site_origin == null) {
+    if (c.req.query('confirm_site') !== '1') return refuse(c, 409, { code: 'site_not_confirmed', message: 'An earlier run stored this site, and nobody has confirmed it is this company’s. Add one of its pages as a source to confirm it, then read the site.' });
+    await sql`UPDATE competitor_candidates SET site_origin = 'member' WHERE analysis_id = ${id} AND id = ${cid} AND site_origin IS NULL`;
+  }
 
   const inputs = safeParse(analysis.inputs_json, {}) as AnalysisInputs;
   const depth = inputs.depth === 'deep' ? 'deep' : 'quick';
@@ -955,7 +1111,7 @@ competitors.post('/:id/rerun', async (c) => {
 
   try {
     const rail = railFor(c, { page: COMPANIES_PAGE, option: COMPANIES_OPTIONS.again }, analysisRecord(id));
-    const result = await runCompetitorAnalysis(c.env, user.id, id, inputs, rail);
+    const result = await runCompetitorAnalysis(c.env, user.id, id, inputs, rail, { directory: admitsCompanies(user) });
     const proposalId = crypto.randomUUID();
     const projectId = analysis.project_id == null ? null : Number(analysis.project_id);
     const proposal = await buildProposal(c.env, id, projectId, version, proposalId, result);
@@ -966,7 +1122,7 @@ competitors.post('/:id/rerun', async (c) => {
          base_version = excluded.base_version, inputs_json = excluded.inputs_json, result_json = excluded.result_json,
          created_at = excluded.created_at`,
     ).bind(id, proposalId, user.id, version, JSON.stringify(inputs), JSON.stringify(result), nowIso()).run();
-    return c.json(proposal);
+    return c.json(forViewer(user, proposal));
   } catch (e) {
     return refuse(c, 503, {
       code: 'rerun_failed',
@@ -979,7 +1135,7 @@ competitors.post('/:id/rerun', async (c) => {
 
 // POST /api/competitors/:id/rerun/apply — take the ticked changes of the
 // latest rerun proposal. Header `If-Match: <base_version>`;
-// body { proposal_id, add: [candidate ids], remove: [candidate ids], output: [field names] }.
+// body { proposal_id, add: [candidate ids], remove: [candidate ids], add_leads: [lead ids], output: [field names] }.
 //
 // D7176: only the ticked additions, removals and rewrites are written, and
 // they are written as one new saved version. A proposal made against an older
@@ -987,6 +1143,10 @@ competitors.post('/:id/rerun', async (c) => {
 // Notes and the conclusion are not fields this route takes; a competitor
 // added by hand, or one carrying a source attached by hand, cannot be removed
 // here; an accepted rewrite clears that section's edited date.
+//
+// D7836: an accepted competitor whose name was a lead takes that lead's id and
+// the lead goes, in the same batch. A lead is added only when it is ticked, and
+// not beside a competitor of its name.
 competitors.post('/:id/rerun/apply', async (c) => {
   const user = await requireAuth(c);
   await ensureCompetitorSchema(c.env);
@@ -1016,6 +1176,7 @@ competitors.post('/:id/rerun/apply', async (c) => {
   const ids = (v: unknown) => new Set(Array.isArray(v) ? v.filter((x) => typeof x === 'string') as string[] : []);
   const addIds = ids(body.add);
   const removeIds = ids(body.remove);
+  const leadIds = ids(body.add_leads);
   const fields = [...ids(body.output)].filter((f) => (PROPOSABLE_FIELDS as readonly string[]).includes(f));
   const result = safeParse(pending.result_json, null) as AnalysisResult | null;
   if (!result) return refuse(c, 409, { code: 'proposal_gone', message: 'This review could not be read back. Nothing was written; run discovery again to review.' });
@@ -1027,6 +1188,8 @@ competitors.post('/:id/rerun/apply', async (c) => {
     const stored = (await db.prepare('SELECT id, name, origin FROM competitor_candidates WHERE analysis_id = ?')
       .bind(id).all<{ id: string; name: string; origin: string }>()).results || [];
     const storedNames = new Set(stored.map((r) => norm(r.name)));
+    const leadsNow = new Map(((await db.prepare('SELECT id, name FROM competitor_leads WHERE analysis_id = ? ORDER BY position DESC')
+      .bind(id).all<{ id: string; name: string }>()).results || []).map((l) => [norm(l.name), l.id]));
     const keep = await protectedCandidateIds(db, id, analysis.project_id ?? null);
     const pos = await db.prepare('SELECT COALESCE(MAX(position), -1) AS maxpos FROM competitor_candidates WHERE analysis_id = ?')
       .bind(id).first<{ maxpos: number }>();
@@ -1036,20 +1199,28 @@ competitors.post('/:id/rerun/apply', async (c) => {
     const added: string[] = [];
     for (const cand of result.candidates) {
       if (!addIds.has(cand.id) || storedNames.has(norm(cand.name))) continue;
-      added.push(cand.id);
+      const wasLead = leadsNow.get(norm(cand.name));
+      const cid = wasLead ?? cand.id;
+      if (wasLead) {
+        // The page read now replaces the reads that failed while it was a lead.
+        stmts.push(db.prepare("DELETE FROM competitor_sources WHERE analysis_id = ? AND candidate_id = ? AND origin <> 'manual'").bind(id, wasLead));
+        stmts.push(db.prepare('DELETE FROM competitor_leads WHERE analysis_id = ? AND id = ?').bind(id, wasLead));
+      }
+      added.push(cid);
       stmts.push(db.prepare(
-        `INSERT INTO competitor_candidates (id, analysis_id, name, domain, url, category, relevance_score, scores_json, summary, details_json, origin, position)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      ).bind(cand.id, id, cand.name, cand.domain ?? null, cand.url ?? null, cand.category, cand.relevance_score,
-        JSON.stringify(cand.scores || {}), cand.summary ?? null, JSON.stringify(cand.details || {}), cand.origin, next++));
+        `INSERT INTO competitor_candidates (id, analysis_id, name, domain, url, category, relevance_score, scores_json, summary, details_json, origin, position, directory_uid, directory_resolution, site_origin)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      ).bind(cid, id, cand.name, cand.domain ?? null, cand.url ?? null, cand.category, cand.relevance_score,
+        JSON.stringify(cand.scores || {}), cand.summary ?? null, JSON.stringify(cand.details || {}), cand.origin, next++,
+        cand.directory_uid ?? null, cand.directory_resolution ?? null, cand.site_origin ?? null));
       for (const src of result.sources.filter((s) => s.candidate_id === cand.id)) {
         stmts.push(db.prepare(
           "INSERT INTO competitor_sources (id, analysis_id, candidate_id, url, kind, title, status, fetched_at, origin) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'fetched')",
-        ).bind(src.id, id, cand.id, src.url, src.kind, src.title ?? null, src.status, src.fetched_at ?? null));
+        ).bind(src.id, id, cid, src.url, src.kind, src.title ?? null, src.status, src.fetched_at ?? null));
       }
       for (const g of result.signals.filter((s) => s.candidate_id === cand.id)) {
         stmts.push(db.prepare('INSERT INTO competitor_signals (id, analysis_id, candidate_id, signal_type, label, detail) VALUES (?, ?, ?, ?, ?, ?)')
-          .bind(g.id, id, cand.id, g.signal_type, g.label ?? null, g.detail ?? null));
+          .bind(g.id, id, cid, g.signal_type, g.label ?? null, g.detail ?? null));
       }
     }
     const removed: string[] = [];
@@ -1059,6 +1230,17 @@ competitors.post('/:id/rerun/apply', async (c) => {
       stmts.push(db.prepare('DELETE FROM competitor_candidates WHERE analysis_id = ? AND id = ?').bind(id, row.id));
       stmts.push(db.prepare("DELETE FROM competitor_sources WHERE analysis_id = ? AND candidate_id = ? AND origin <> 'manual'").bind(id, row.id));
       stmts.push(db.prepare('DELETE FROM competitor_signals WHERE analysis_id = ? AND candidate_id = ? AND project_id IS NULL').bind(id, row.id));
+    }
+    const names = new Set([...stored.filter((r) => !removed.includes(r.id)).map((r) => norm(r.name)), ...result.candidates.filter((x) => addIds.has(x.id)).map((x) => norm(x.name))]);
+    let leadsAdded = 0;
+    for (const lead of result.leads || []) {
+      if (!leadIds.has(lead.id) || names.has(norm(lead.name)) || leadsNow.has(norm(lead.name))) continue;
+      stmts.push(leadInsert(db, id, { ...lead, position: leadsNow.size + leadsAdded++ }));
+      for (const src of result.sources.filter((s) => s.candidate_id === lead.id)) {
+        stmts.push(db.prepare(
+          "INSERT INTO competitor_sources (id, analysis_id, candidate_id, url, kind, title, status, fetched_at, origin) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'fetched')",
+        ).bind(src.id, id, lead.id, src.url, src.kind, src.title ?? null, src.status, src.fetched_at ?? null));
+      }
     }
     const outRow = await db.prepare('SELECT output_json, sections_edited_json FROM competitor_analysis_outputs WHERE analysis_id = ?')
       .bind(id).first<{ output_json: string | null; sections_edited_json: string | null }>();
@@ -1076,7 +1258,7 @@ competitors.post('/:id/rerun/apply', async (c) => {
     stmts.push(db.prepare('DELETE FROM competitor_rerun_proposals WHERE analysis_id = ?').bind(id));
     await db.batch(stmts);
     const full = await loadAnalysis(c.env, user.id, id);
-    return c.json(forViewer(user, { ...full, applied: { added: added.length, removed: removed.length, rewritten: fields.length, version: claim.version } }));
+    return c.json(forViewer(user, { ...full, applied: { added: added.length, removed: removed.length, ...(leadIds.size ? { leads_added: leadsAdded } : {}), rewritten: fields.length, version: claim.version } }));
   } catch (e) {
     await releaseVersion(c.env, id, claim.version);
     return refuse(c, 503, {
@@ -1207,7 +1389,8 @@ async function recordAtVersion(
   // D7175: the subject is fixed for an analysis, so a copy kept before the
   // subject was recorded on it names the current one; its evidence is that
   // copy's own, worked out from its rows when the copy does not carry it.
-  const record: Record<string, unknown> = { ...snap, id: current.id, version: n };
+  // D7836: a kept copy's directory records are checked against the rows served now, and a copy from before leads has none.
+  const record: Record<string, unknown> = { ...(await withIdentity(env, snap)), id: current.id, version: n };
   if (!('subject_uid' in snap)) record.subject_uid = current.subject_uid ?? null;
   if (!('evidence' in snap)) {
     record.evidence = snap.status === 'complete'
@@ -1272,6 +1455,12 @@ export function subjectAndEvidenceLines(subject: ExportSubject, evidence: Eviden
   return lines;
 }
 
+/** D7836: how a competitor's company record was found, as the Markdown export says it. */
+const RESOLVED_WORDS: Record<string, string> = {
+  identifier: 'matched by its identifier', reviewed_domain: 'matched by its reviewed site', match_key: 'matched by name', name: 'matched by name',
+  member: 'picked by you', matched_on_read: 'matched on read',
+};
+
 function renderMarkdown(a: Record<string, unknown>, subject: ExportSubject = null): string {
   const out = (a.output || {}) as Partial<AnalysisOutput>;
   const cands = (a.candidates || []) as Array<Record<string, unknown>>;
@@ -1292,7 +1481,7 @@ function renderMarkdown(a: Record<string, unknown>, subject: ExportSubject = nul
   lines.push(...subjectAndEvidenceLines(subject, evidence, a.status));
   lines.push('');
   if (evidence?.status === 'insufficient') {
-    lines.push('This run found no companies and read no sources.');
+    lines.push((a.leads as unknown[] | undefined)?.length ? 'This run read no sources, and every name it found is a lead.' : 'This run found no companies and read no sources.');
     lines.push('No market gaps, classifications or wedge are stated.');
     lines.push('');
   }
@@ -1322,11 +1511,19 @@ function renderMarkdown(a: Record<string, unknown>, subject: ExportSubject = nul
   for (const c of cands) {
     const details = (c.details || {}) as Record<string, unknown>;
     lines.push(`### ${c.name} (${c.category}, relevance ${c.relevance_score})`);
-    if (c.url) lines.push(`- URL: ${c.url}`);
+    if (c.url) lines.push(`- URL: ${c.url}${c.site_state === 'verified' ? ' (site verified)' : c.site_state === 'not_verified' ? ' (site not verified)' : ''}`);
+    if (c.directory_state === 'no_longer_available') lines.push('- Company record: no longer available');
+    else if (c.directory_uid) lines.push(`- Company record: ${c.directory_uid} (${RESOLVED_WORDS[c.directory_state === 'matched_on_read' ? 'matched_on_read' : String(c.directory_resolution)] ?? 'matched'})`);
     if (c.summary) lines.push(`- ${c.summary}`);
     if (Array.isArray(details.features) && details.features.length) lines.push(`- Features: ${(details.features as string[]).join(', ')}`);
     if (Array.isArray(details.pricing) && details.pricing.length) lines.push(`- Pricing: ${(details.pricing as string[]).join(', ')}`);
     if (details.positioning) lines.push(`- Positioning: ${details.positioning}`);
+    lines.push('');
+  }
+  const leads = (a.leads || []) as Array<Record<string, unknown>>;
+  if (leads.length) {
+    lines.push('## Leads (not competitors)');
+    for (const l of leads) lines.push(`- ${l.name}: ${l.needs_text}${l.suggested_domain ? ` Suggested site, not read: ${l.suggested_domain}` : ''}`);
     lines.push('');
   }
   if (out.feature_comparison?.features?.length) {
