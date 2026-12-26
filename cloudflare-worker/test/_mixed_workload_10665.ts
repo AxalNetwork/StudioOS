@@ -58,6 +58,8 @@ export type Options = Partial<Workload> & {
   maxVirtualMs?: number;
   /** Runs the approvals list from the scope's agents instead of from every proposal (`agentFirst`). */
   agentFirst?: boolean;
+  /** Insert the other team's history before the searching teams' rows. The default puts it after them: newer, and the list's worst case. */
+  historyFirst?: boolean;
   /** Only these classes run; the default is all. */
   only?: readonly Cls[];
   /** Faults a test injects, to prove a broken run stays visible. */
@@ -398,10 +400,12 @@ export async function mixedWorkload(o: Options = {}) {
     const wakes = new Map<string, (p: unknown) => void>();
     w.env.AGENT_TASK = { get: async (id: string) => ({ sendEvent: async (ev: { payload: unknown }) => { wakes.get(id)?.(ev.payload); } }) };
     w.db.exec('BEGIN');
-    for (const t of w.tenants.slice(0, p.searchTenants)) for (let i = 0; i < p.tenantRows; i++) proposal(w, t, `list-${t.i}-${i}`);
     const busy = w.tenants[HISTORY_TENANT];
+    const own = () => { for (const t of w.tenants.slice(0, p.searchTenants)) for (let i = 0; i < p.tenantRows; i++) proposal(w, t, `list-${t.i}-${i}`); };
+    if (!o.historyFirst) own();
     if (p.historyRows) w.db.prepare(`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < ?) INSERT INTO ai_rail_proposals (uid, user_id, kind, rail_page, rail_option, payload_json, status, agent_id)
       SELECT 'history-' || i, ?, 'draft', 'Founder · Build', 'synthetic:list', '{}', 'accepted', ? FROM n`).run(p.historyRows, busy.userId, busy.agents[0].id);
+    if (o.historyFirst) own();
     w.db.exec('COMMIT');
 
     const eng = new Engine(w, o.clock ?? 'measured', o.maxVirtualMs ?? 600_000);
@@ -454,7 +458,7 @@ export async function mixedWorkload(o: Options = {}) {
     const used = Object.fromEntries(CLASSES.filter(on).map((c) => [c, share(c)])) as Record<Cls, number>;
     const total = round(Object.values(used).reduce((s, x) => s + x, 0), 3), most = (Object.keys(used) as Cls[]).sort((a, b) => used[b] - used[a])[0];
     return {
-      class: 'simulated' as const, label: EVIDENCE_LABEL, clock: o.clock ?? 'measured', agent_first: o.agentFirst === true, workload: p, ran,
+      class: 'simulated' as const, label: EVIDENCE_LABEL, clock: o.clock ?? 'measured', agent_first: o.agentFirst === true, history: o.historyFirst ? 'oldest' as const : 'newest' as const, workload: p, ran,
       outcome: list.every((c) => c.ok) ? 'complete' as const : 'incomplete' as const, checks: list, classes,
       fairness: on('search') ? { p95_by_tenant: p95.map((x) => round(x)), worst_over_median: round(Math.max(...p95) / (pct(p95, 50) || 1)) } : null,
       back_pressure: { most_at_once: lease.peak, most_for_one_tenant: lease.peakTenant, waits: lease.refused },
@@ -472,7 +476,10 @@ async function readPlans(w: World, t: Tenant) {
   if (!sql) throw new Error('mixed: queueList issued no list statement');
   const plan = (s: string) => (w.db.prepare(`EXPLAIN QUERY PLAN ${s}`).all() as any[]).map((r) => String(r.detail)).filter((d) => /^(SCAN|SEARCH) [pa]\b|TEMP B-TREE/.test(d));
   const rows = Number((w.db.prepare('SELECT COUNT(*) AS n FROM ai_rail_proposals').get() as any).n);
-  return { rows, statement: 'services/agents/queue.ts queueList', on_main: plan(sql), agent_first: plan(agentFirst(sql)),
+  // The list reads newest first and stops at a full page, so what it passes on the way is every newer row of another team.
+  const ahead = Number((w.db.prepare(`SELECT COUNT(*) AS n FROM ai_rail_proposals WHERE id > (SELECT MAX(p.id) FROM ai_rail_proposals p
+    JOIN team_agents a ON a.id = p.agent_id WHERE a.project_id = ?)`).get(t.projectId) as any).n);
+  return { rows, rows_newer_than_its_own: ahead, statement: 'services/agents/queue.ts queueList', on_main: plan(sql), agent_first: plan(agentFirst(sql)),
     // Once queueList itself changes, the rewrite matches nothing and the two plans are one.
     rewrite_applies: agentFirst(sql) !== sql };
 }

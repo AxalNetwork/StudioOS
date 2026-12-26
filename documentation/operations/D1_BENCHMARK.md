@@ -158,11 +158,16 @@ It takes a little over a minute. It runs four cases: the searches alone, everyth
 import paced, and everything with the approvals list started from the team's agents. `--case all_at_once` runs one,
 and `--set approvals=20,historyRows=50000` changes the size, up to a ceiling it refuses to pass.
 
+`--history newest` (the default) makes the other team's 200,000 rows newer than the searching teams' own. That is the
+approvals list's worst case, because it reads newest first. `--history oldest` puts them behind. Report both, and more
+than one run of each: times move by a third between runs.
+
 | Field | Means |
 | --- | --- |
 | `checks` | what had to hold, and what was seen; one failure makes the case `incomplete` and the exit code 1 |
 | `classes.X.queue_age` | how long that kind of work waited for the database, on the virtual clock |
 | `database.used_by` | the share of the shared window each kind of work held the database |
+| `plan.rows_newer_than_its_own` | how many newer rows a searching team's first page has to pass |
 | `mitigation` | the approvals page for a searching team and for the team with the history, each way |
 | `not measured` | what only a hosted run can say: Worker CPU, rows read, hosted queue age and cost |
 

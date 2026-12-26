@@ -101,6 +101,15 @@ test('each check fails on the fault it names', () => {
   assert.deepEqual(new Set(table.map((t) => t[0])).size, small.checks.length, 'no check is untested');
 });
 
+test('the other team\'s history sits ahead of a searching team\'s rows, or behind them, and the report says which', async () => {
+  const other = await mixedWorkload({ ...SMALL, only: ['search'], historyFirst: true });
+  assert.deepEqual([failed(other), other.outcome, other.history, small.history], [[], 'complete', 'oldest', 'newest']);
+  const sixty = SMALL.tenantRows!, others = 4 * sixty;
+  assert.equal(other.plan.rows_newer_than_its_own, others, 'only the other searching teams\' rows are newer');
+  // The small run also parks approvals, and those are newer still.
+  assert.equal(small.plan.rows_newer_than_its_own, others + SMALL.historyRows! + SMALL.approvals!);
+});
+
 test('the rehearsal\'s retry cutoff is the agent queue\'s own, in both environments', () => {
   const toml = readFileSync(new URL('../../wrangler.toml', import.meta.url), 'utf8');
   const consumers = toml.split(/^\[\[/m).filter((b) => /queues\.consumers\]\]/.test(b) && /^queue\s*=\s*"studioos-agent-queue(-[a-z]+)?"/m.test(b) && !/^queue\s*=\s*"[^"]*dlq/m.test(b));

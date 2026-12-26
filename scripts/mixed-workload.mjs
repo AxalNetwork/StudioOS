@@ -7,6 +7,10 @@
  *   node --experimental-strip-types --no-warnings --import ./cloudflare-worker/test/_ts-loader.mjs \
  *     scripts/mixed-workload.mjs --out mixed.json
  *   … scripts/mixed-workload.mjs --case all_at_once --set approvals=20,historyRows=50000
+ *   … scripts/mixed-workload.mjs --history oldest
+ *
+ * `--history` says where the other team's 200,000 rows sit: `newest` (the default) is the approvals list's worst case,
+ * because it reads newest first; `oldest` puts them behind the searching teams' own rows. Report both.
  *
  * LOCAL AND SIMULATED. Harness: `cloudflare-worker/test/_mixed_workload_10665.ts`; runbook:
  * `documentation/operations/D1_BENCHMARK.md` §5. It reaches no hosted database, queue, bucket or model, and it dispatches
@@ -23,12 +27,14 @@ const CASES = { searches_alone: { only: ['search'] }, all_at_once: {}, import_pa
 const args = process.argv.slice(2);
 const value = (n) => { const i = args.indexOf(n); return i >= 0 ? args[i + 1] : null; };
 const die = (m) => { console.error(`✗ mixed-workload: ${m}`); process.exit(2); };
-const unknown = args.filter((a) => a.startsWith('--') && !['--out', '--case', '--set', '--clock'].includes(a));
+const unknown = args.filter((a) => a.startsWith('--') && !['--out', '--case', '--set', '--clock', '--history'].includes(a));
 if (unknown.length) die(`unknown option ${unknown.join(', ')}`);
 const names = value('--case') ? [value('--case')] : Object.keys(CASES);
 if (names.some((n) => !Object.hasOwn(CASES, n))) die(`--case is one of ${Object.keys(CASES).join(', ')}`);
 const clock = value('--clock') ?? 'measured';
 if (!['measured', 'counted'].includes(clock)) die('--clock is measured or counted');
+const history = value('--history') ?? 'newest';
+if (!['newest', 'oldest'].includes(history)) die('--history is newest or oldest');
 const set = {};
 for (const part of (value('--set') ?? '').split(',').filter(Boolean)) {
   const [k, v] = part.split('=');
@@ -38,13 +44,13 @@ for (const part of (value('--set') ?? '').split(',').filter(Boolean)) {
 }
 
 const commit = (() => { try { return execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim(); } catch { return null; } })();
-const report = { class: 'simulated', label: EVIDENCE_LABEL, issue: 10665, commit, node: process.version, clock, cases: {} };
+const report = { class: 'simulated', label: EVIDENCE_LABEL, issue: 10665, commit, node: process.version, clock, history, cases: {} };
 let bad = 0;
 try {
   for (const name of names) {
     let r;
     try {
-      const { facts, ...rest } = await mixedWorkload({ ...set, ...CASES[name], clock });
+      const { facts, ...rest } = await mixedWorkload({ ...set, ...CASES[name], clock, historyFirst: history === 'oldest' });
       r = { ...rest, unfinished: facts.unfinished };
     } catch (e) { r = { outcome: 'failed', error: String(e?.message ?? e).slice(0, 200) }; }
     report.cases[name] = r;
