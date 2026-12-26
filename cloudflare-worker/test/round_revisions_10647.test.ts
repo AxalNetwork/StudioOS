@@ -79,7 +79,7 @@ async function save(env: any, expected: number, terms: object, request_key = key
 const latest = async (env: any, who = FAY) => (await call(env, 'GET', `/${P}`, who)).body.latest;
 const gap = (env: any, uid: string, o: object = {}) => call(env, 'POST', `/${P}/revisions/${uid}/gaps`, FAY, { label: 'Board consent for the pool', holds_up: 'Closing', about: 'pool', request_key: key(), ...o });
 /** The database with every statement naming `table` failing. */
-const failing = (env: any, table: string) => ({ ...env, DB: new Proxy(env.DB, { get: (t, k) => (k === 'prepare' ? (sql: string) => { if (new RegExp(`\\b${table}\\b`).test(sql)) throw new Error('D1_ERROR: synthetic'); return t.prepare(sql); } : typeof t[k] === 'function' ? t[k].bind(t) : t[k]) }) });
+const failing = (env: any, table: string) => ({ ...env, DB: new Proxy(env.DB, { get: (t, k) => (k === 'prepare' ? (sql: string) => { if (sql.split(/\W+/).includes(table)) throw new Error('D1_ERROR: synthetic'); return t.prepare(sql); } : typeof t[k] === 'function' ? t[k].bind(t) : t[k]) }) });
 const count = (db: DatabaseSync, table: string) => Number((db.prepare(`SELECT COUNT(*) AS n FROM ${table}`).get() as any).n);
 
 // ───────────────────────────────────────────────────────────── reconciliation
