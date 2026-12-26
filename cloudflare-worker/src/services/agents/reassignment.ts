@@ -14,6 +14,9 @@
  * The new sponsor's access is read before the write, and the write also requires that their `agent_authz_revisions`
  * row has not moved since: a seat or role lost in between refuses the accept.
  *
+ * A RUN KEEPS ITS PAYER. One still going when the sponsor changes ends (`sponsor_changed`) in the same batch and its
+ * task opens again, so a retry never charges the new sponsor for work begun on the old one's tokens.
+ *
  * WHAT DOES NOT MOVE. A hold already taken stays with the person it was taken from. Tools on the old sponsor's own
  * servers are dropped. The old sponsor's drafts, sessions and private notes are not copied or named here. A proposal
  * made for the old sponsor can be discarded, never approved (`agentProposalStale`, `services/railProposals.ts`).
@@ -21,7 +24,8 @@
 import type { Env, User } from '../../types';
 import { newUid } from '../../routes/_t13t14t15_helpers';
 import { sponsorRefusal, type SponsorRefusal } from './sponsor';
-import { closedProjects, onTeam, scopeOfAgent, type AgentRow, type Scope } from './teams';
+import { closedProjects, monthSpend, onTeam, scopeOfAgent, type AgentRow, type Scope } from './teams';
+import { sessionSchedule, sessionTaskProject, type SessionRow } from './sessions';
 
 export const HANDOFF_PAUSE = 'handoff';
 export const IMPACT_TASKS_MAX = 200;
@@ -36,6 +40,7 @@ type TokensLeft = (env: Env, userId: number) => Promise<boolean | null>;
 
 const no = (status: number, code: string, message: string): Refused => ({ ok: false, status, code, message });
 const refusedBy = (r: SponsorRefusal): Refused => ({ ok: false, ...r });
+const SUPPORT = () => no(403, 'support_read_only', 'A support session can read this request and cannot answer it.');
 const STALE = () => no(409, 'revision_stale', 'This agent changed hands since you opened it. Reload it and try again.');
 const NOT_FOUND = () => no(404, 'not_found', 'There is no such request.');
 
@@ -50,42 +55,95 @@ const authzRevision = async (env: Env, userId: number) =>
   Number((await env.DB.prepare('SELECT revision FROM agent_authz_revisions WHERE member_id = ?').bind(userId).first<{ revision: number }>())?.revision ?? 1);
 
 /**
+ * For the batch that changes `agentId`'s sponsor: its unfinished runs end and their tasks open again, the column with
+ * them as `moveTask` does. `won` is the SQL that is true only when this batch made the change. The last statement
+ * returns the runs it ended, for `forgetRuns`.
+ */
+export function endRunsStatements(env: Env, agentId: number, won: string, binds: unknown[]): D1PreparedStatement[] {
+  return [
+    env.DB.prepare(
+      `UPDATE scope_tasks SET status = 'open', board_column = CASE WHEN board_column IS NULL THEN NULL ELSE 'ready' END,
+              close_reason = NULL, blocked_reason = NULL, updated_at = CURRENT_TIMESTAMP
+        WHERE status = 'in_progress' AND id IN (SELECT task_id FROM agent_task_runs WHERE agent_id = ? AND status IN ('admitted', 'running')) AND ${won}`,
+    ).bind(agentId, ...binds),
+    env.DB.prepare(
+      `UPDATE agent_task_runs SET status = 'cancelled', refusal = 'sponsor_changed', ended_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP,
+              steps_json = json_insert(steps_json, '$[#]', json_object('name', COALESCE(step, 'load'), 'at', CURRENT_TIMESTAMP, 'status', 'refused', 'summary', 'The agent’s sponsor changed.'))
+        WHERE agent_id = ? AND status IN ('admitted', 'running') AND ${won}
+        RETURNING uid`,
+    ).bind(agentId, ...binds),
+  ];
+}
+/** The ended runs leave the live board, and any compute job of theirs stops. Best effort: the runs have ended either way. */
+export async function forgetRuns(env: Env, a: AgentRow, ended: D1Result | undefined): Promise<void> {
+  for (const { uid } of (ended?.results ?? []) as { uid: string }[]) {
+    try {
+      const { scopeOfRow } = await import('../../agents/engine');
+      await (await import('../../agents/doRuntime')).trackRun(env, scopeOfRow(a), { run_uid: uid, agent_id: a.id, task_id: 0, status: 'cancelled' });
+      await (await import('./computeBridge')).cancelComputeRun(env, uid);
+    } catch { console.warn('[agents] sponsor_change_run_cleanup_failed'); }
+  }
+}
+
+/** The agent's active schedule: every slot is paid work the new sponsor takes on. The project is a company session's record's. */
+async function scheduleOf(env: Env, a: Assigned): Promise<{ row: SessionRow; project: number | null }[]> {
+  const rows = (await env.DB.prepare("SELECT * FROM agent_duties WHERE agent_id = ? AND status = 'active' ORDER BY id").bind(a.id).all<SessionRow>()).results ?? [];
+  return Promise.all(rows.map(async (row) => ({ row, project: await sessionTaskProject(env, row, { kind: a.scope_kind }) })));
+}
+
+/**
  * What a change of sponsor touches. Every open task the agent holds pauses with it; one with an undecided proposal
- * also needs a new approval. `viewer` never learns the title of a task about a project they cannot open: those are
- * counted in `hidden`. `to` marks the company tasks about a project the new sponsor cannot open.
+ * also needs a new approval, and one being worked on has its run ended. The active schedule goes on for the new sponsor.
+ * `viewer` never learns the title of a task or a schedule about a project they cannot open: those are counted in
+ * `hidden` and `duties_hidden`. `to` marks the work about a project the new sponsor cannot open.
  */
 export async function impactOf(env: Env, a: Assigned, viewer: User, to: User | null) {
-  const [tasks, approvals, held] = await Promise.all([
+  const [tasks, approvals, held, schedule, spend] = await Promise.all([
     env.DB.prepare(
       `SELECT t.uid, t.title, t.status, t.context_project_id,
-              EXISTS (SELECT 1 FROM ai_rail_proposals p WHERE p.agent_id = t.assignee_agent_id AND p.task_id = t.id AND p.status = 'proposed') AS waiting
+              EXISTS (SELECT 1 FROM ai_rail_proposals p WHERE p.agent_id = t.assignee_agent_id AND p.task_id = t.id AND p.status = 'proposed') AS waiting,
+              EXISTS (SELECT 1 FROM agent_task_runs r WHERE r.agent_id = t.assignee_agent_id AND r.task_id = t.id AND r.status IN ('admitted', 'running')) AS running
          FROM scope_tasks t
         WHERE t.assignee_kind = 'agent' AND t.assignee_agent_id = ? AND t.status NOT IN ('done', 'cancelled')
         ORDER BY t.id LIMIT ?`,
-    ).bind(a.id, IMPACT_TASKS_MAX + 1).all<{ uid: string; title: string; status: string; context_project_id: number | null; waiting: number }>(),
+    ).bind(a.id, IMPACT_TASKS_MAX + 1).all<{ uid: string; title: string; status: string; context_project_id: number | null; waiting: number; running: number }>(),
     env.DB.prepare("SELECT COUNT(*) AS n FROM ai_rail_proposals WHERE agent_id = ? AND status = 'proposed'").bind(a.id).first<{ n: number }>(),
     env.DB.prepare(
       `SELECT u.uid, u.name, SUM(h.included_microusd + h.topup_microusd) AS held
          FROM ai_budget_reservations h JOIN agent_task_runs r ON r.uid = h.execution_id JOIN users u ON u.id = h.user_id
         WHERE r.agent_id = ? AND h.status IN ('pending', 'review') GROUP BY h.user_id ORDER BY h.user_id`,
     ).bind(a.id).all<{ uid: string; name: string; held: number }>(),
+    scheduleOf(env, a),
+    monthSpend(env, a.id),
   ]);
   const all = tasks.results ?? [];
   const rows = all.slice(0, IMPACT_TASKS_MAX);
-  const about = rows.map((t) => t.context_project_id);
+  const about = [...rows.map((t) => t.context_project_id), ...schedule.map((d) => d.project)];
   const hidden = await closedProjects(env, viewer, about);
   const closedToNew = to ? await closedProjects(env, to, about) : new Set<number>();
   const shown = rows.filter((t) => t.context_project_id == null || !hidden.has(t.context_project_id));
+  const duties = schedule.filter((d) => d.project == null || !hidden.has(d.project));
+  const opens = (project: number | null) => (to ? project == null || !closedToNew.has(project) : null);
   return {
     revision: a.assignment_revision,
     tasks: shown.map((t) => ({
-      uid: t.uid, title: t.title, status: t.status, effect: t.waiting ? 'approval_stale' : 'pauses',
-      new_sponsor_can_open: to ? t.context_project_id == null || !closedToNew.has(t.context_project_id) : null,
+      uid: t.uid, title: t.title, status: t.status, effect: t.waiting ? 'approval_stale' : t.running ? 'run_ends' : 'pauses',
+      new_sponsor_can_open: opens(t.context_project_id),
     })),
     hidden: rows.length - shown.length,
     more: all.length > IMPACT_TASKS_MAX,
+    duties: duties.map(({ row, project }) => {
+      const at = sessionSchedule(row);
+      return {
+        uid: row.uid, title: row.title, cadence: at.cadence, weekday: at.weekday, day_of_month: at.day_of_month, time: at.local_time, zone: at.zone,
+        next_due_at: row.next_due_at, new_sponsor_can_open: opens(project),
+      };
+    }),
+    duties_hidden: schedule.length - duties.length,
     approvals_open: Number(approvals?.n ?? 0),
     held: (held.results ?? []).map((h) => ({ payer: { uid: h.uid, name: h.name }, held_microusd: Number(h.held) })),
+    // Counted against the cap the new sponsor accepts. Unreadable is `{ available: false }`, never 0.
+    month_spend: spend,
     tools_dropped: grantCount(a),
     not_shared: ['drafts', 'sessions', 'private_notes'],
   };
@@ -187,6 +245,7 @@ export async function acceptReassignment(env: Env, user: User, uid: string, o: {
               updated_at = CURRENT_TIMESTAMP
         WHERE id = ? AND assignment_revision = ? AND ${mine}`,
     ).bind(user.id, o.cap, resumes ? 1 : 0, resumes ? 1 : 0, agent.id, o.revision, uid, decision),
+    ...endRunsStatements(env, agent.id, mine, [uid, decision]),
     event('sponsor_changed', { from: names, to: { uid: user.uid, name: user.name }, reason: row.reason, reassignment: uid, ...(row.tools_dropped ? { tools_dropped: row.tools_dropped } : {}) }),
     ...(o.cap === agent.monthly_cap_microusd ? [] : [event('cap_changed', { from_microusd: agent.monthly_cap_microusd, to_microusd: o.cap })]),
     ...(resumes ? [event('resumed', { reason: 'sponsor_changed' })] : []),
@@ -195,6 +254,7 @@ export async function acceptReassignment(env: Env, user: User, uid: string, o: {
     const now = await rowByUid(env, uid);
     return now?.status === 'pending' ? STALE() : notOpen(now);
   }
+  await forgetRuns(env, agent, done[3]);
   return { ok: true, row: (await rowByUid(env, uid))! };
 }
 
@@ -202,6 +262,7 @@ export async function acceptReassignment(env: Env, user: User, uid: string, o: {
 export async function declineReassignment(env: Env, user: User, uid: string, reason: string): Promise<{ ok: true; row: ReassignmentRow } | Refused> {
   const got = await askedOf(env, user, uid);
   if (!got.ok) return got;
+  if (user.support_session) return SUPPORT();
   const u = await env.DB.prepare(
     "UPDATE agent_reassignments SET status = 'declined', decline_reason = ?, decided_at = CURRENT_TIMESTAMP WHERE uid = ? AND to_user_id = ? AND status = 'pending'",
   ).bind(reason, uid, user.id).run();

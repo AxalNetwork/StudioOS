@@ -256,10 +256,16 @@ export async function decideRail(env: Env, userId: number, uid: string, decision
   return decideRailAs(env, { ownerId: userId, deciderId: null }, uid, decision, edited);
 }
 
+export const STILL_SPONSORED = `NOT EXISTS (SELECT 1 FROM team_agents a WHERE a.id = ai_rail_proposals.agent_id AND a.sponsor_user_id <> ai_rail_proposals.user_id)
+          AND NOT EXISTS (SELECT 1 FROM team_agent_events e WHERE e.agent_id = ai_rail_proposals.agent_id AND e.kind = 'sponsor_changed'
+            AND datetime(e.created_at) > datetime(ai_rail_proposals.created_at))`;
+export const STALE_WORDS = 'This agent’s sponsor changed after it proposed this. Discard it and run the agent again for its new sponsor.';
+
 /**
  * D10630 part 2: whether an agent's proposal was made for a sponsor who has since been replaced. It was read and paid
  * for on their authority, so it can be discarded but not kept. The agent's events are asked too, for a sponsor who
- * left and came back. False for a proposal no team agent made.
+ * left and came back. False for a proposal no team agent made. `STILL_SPONSORED` is the same question, for the WHERE of
+ * every UPDATE that keeps one: a sponsor who changes after the read still stops the write.
  */
 export async function agentProposalStale(env: Env, uid: string): Promise<boolean> {
   return !!(await env.DB.prepare(
@@ -345,9 +351,7 @@ export async function decideRailAs(env: Env, who: { ownerId: number; deciderId: 
       `UPDATE ai_rail_proposals
           SET status = ?, decided_payload_json = ?, decided_at = CURRENT_TIMESTAMP, decided_by_user_id = COALESCE(?, decided_by_user_id), updated_at = CURRENT_TIMESTAMP
         WHERE uid = ? AND user_id = ? AND status = 'proposed'
-          AND NOT EXISTS (SELECT 1 FROM team_agents a WHERE a.id = ai_rail_proposals.agent_id AND a.sponsor_user_id <> ai_rail_proposals.user_id)
-          AND NOT EXISTS (SELECT 1 FROM team_agent_events e WHERE e.agent_id = ai_rail_proposals.agent_id AND e.kind = 'sponsor_changed'
-            AND datetime(e.created_at) > datetime(ai_rail_proposals.created_at))`,
+          AND ${STILL_SPONSORED}`,
     ).bind(status, kept, who.deciderId, uid, userId).run()
     : who.deciderId != null
     ? await env.DB.prepare(

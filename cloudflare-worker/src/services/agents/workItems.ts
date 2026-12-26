@@ -31,7 +31,7 @@
 import type { Env, User } from '../../types';
 import { newUid } from '../../routes/_t13t14t15_helpers';
 import { notify, type NotifyArgs } from '../notify';
-import { proposeRail } from '../railProposals';
+import { agentProposalStale, proposeRail, STALE_WORDS, STILL_SPONSORED } from '../railProposals';
 import { canManage, canRead, type Scope } from './teams';
 import { columnOf, createWorkTask, updateWorkTask, WorkRefusal, WORK_TYPES, type WorkTask } from './workBoard';
 
@@ -382,7 +382,7 @@ export async function listDrafts(env: Env, scope: Project, user: User) {
   return (await draftRows(env, scope)).map(draftDto);
 }
 
-/** Accept: the proposal is claimed once, then the task is created in Backlog naming its agent. A failed create frees the claim. */
+/** Accept: the proposal is claimed once, while its agent still has the sponsor it was drafted for (D10630 part 2), then the task is created in Backlog naming its agent. A failed create frees the claim. */
 export async function acceptDraft(env: Env, scope: Project, uid: string, user: User, edit?: Record<string, unknown>) {
   await manager(env, scope, user, 'accept a draft');
   const [row] = await draftRows(env, scope, uid);
@@ -393,9 +393,12 @@ export async function acceptDraft(env: Env, scope: Project, uid: string, user: U
   const edited = fields && (['title','body','type','module'] as const).some((key) => fields[key] !== task[key]);
   const claim = await env.DB.prepare(
     `UPDATE ai_rail_proposals SET status = ?, decided_by_user_id = ?, decided_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP, decided_payload_json = ?
-     WHERE uid = ? AND rail_option = ? AND record_ref = ? AND status = 'proposed'`,
+     WHERE uid = ? AND rail_option = ? AND record_ref = ? AND status = 'proposed' AND ${STILL_SPONSORED}`,
   ).bind(edited ? 'edited' : 'accepted', Number(user.id), fields ? JSON.stringify({ create_task: fields }) : null, uid, DRAFT_OPTION, draftRecord(scope.id)).run();
-  if (!claim.meta?.changes) throw new WorkRefusal(409, 'draft_decided', 'This draft was already accepted or discarded.');
+  if (!claim.meta?.changes) {
+    if (await agentProposalStale(env, uid)) throw new WorkRefusal(409, 'approval_stale', STALE_WORDS);
+    throw new WorkRefusal(409, 'draft_decided', 'This draft was already accepted or discarded.');
+  }
   try {
     return await createWorkTask(env, scope, { title: fields?.title ?? task.title, body: fields ? fields.body : task.body, type: fields?.type ?? task.type, ...((fields?.module ?? task.module) ? { module: fields?.module ?? task.module } : {}), column: 'backlog', source_ref: uid },
       user, { draftedByAgentId: row.agent_id });

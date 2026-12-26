@@ -28,7 +28,7 @@ import { chargedFor } from './agentRun';
 import { disclaimerKeyForRole } from './disclaimers';
 import { moduleOf } from './catalogue';
 import { personaDto, personaOf } from './personas';
-import { NeverFillRefusal, agentProposalStale, decideRailAs, type RailDecision, type RailProposal, type RailProposalStatus } from '../railProposals';
+import { NeverFillRefusal, agentProposalStale, STALE_WORDS, decideRailAs, type RailDecision, type RailProposal, type RailProposalStatus } from '../railProposals';
 import { canManage, canRead, closedProjects, logEvent, scopeCols, scopeOfAgent, type AgentRow, type Scope, type Spend } from './teams';
 
 export const QUEUE_PAGE = 25;
@@ -315,7 +315,7 @@ export async function queueDecide(env: Env, user: User, uid: string, decision: R
 
 /** D10630 part 2: made for a sponsor who has since been replaced. */
 function stale(): QueueRefusal {
-  return no(409, 'approval_stale', 'This agent’s sponsor changed after it proposed this. Discard it and run the agent again for its new sponsor.');
+  return no(409, 'approval_stale', STALE_WORDS);
 }
 
 /** 409 `not_open`, naming who decided it and when (or that the platform withdrew it). */

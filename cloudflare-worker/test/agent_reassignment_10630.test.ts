@@ -14,6 +14,8 @@ import reassignments from '../src/routes/agent_reassignments.ts';
 import teamAgents from '../src/routes/team_agents.ts';
 import { AUTH_ERROR_STATUSES } from '../src/util/authErrors.ts';
 import { decideRail, proposeRail } from '../src/services/railProposals.ts';
+import { acceptDraft, discardDraft, proposeTaskDraft } from '../src/services/agents/workItems.ts';
+import { acceptPlan } from '../src/services/agents/planner.ts';
 import { d1Over } from './_d1_sqlite.mjs';
 import { loadSchema } from './_schema_once.mjs';
 
@@ -61,8 +63,8 @@ function world() {
   return { db, env, DB };
 }
 type W = ReturnType<typeof world>;
-async function call(w: W, who: number, method: string, path: string, body?: unknown, alone = false) {
-  const jwt = await new SignJWT({ user_id: who }).setProtectedHeader({ alg: 'HS256' }).setIssuedAt().setExpirationTime('1h').sign(new TextEncoder().encode(w.env.JWT_SECRET));
+async function call(w: W, who: number, method: string, path: string, body?: unknown, alone = false, support = false) {
+  const jwt = await new SignJWT({ user_id: who, ...(support ? { impersonated_by: 1 } : {}) }).setProtectedHeader({ alg: 'HS256' }).setIssuedAt().setExpirationTime('1h').sign(new TextEncoder().encode(w.env.JWT_SECRET));
   const app = new Hono<any>();
   app.onError((e: any, c) => c.json({ detail: e?.message }, AUTH_ERROR_STATUSES[e?.message] ?? 500));
   // As the Worker mounts them: the older router first. `alone` is this router's own switch.
@@ -389,6 +391,160 @@ test('the impact names each open task, keeps closed projects closed, and leaves 
   assert.doesNotMatch(JSON.stringify(seen.body), /t-solo|Solo/, 'a project the new sponsor cannot open is counted, not named');
   await accept(w, uid);
   assert.deepEqual((w.db.prepare('SELECT uid, user_id FROM ai_budget_reservations ORDER BY uid').all() as any[]).map((h) => [h.uid, h.user_id]), [['h1', EVE], ['h2', EVE], ['h3', EVE]]);
+});
+
+test('a support session reads a request and cannot decline it for the member', async () => {
+  const w = world();
+  const uid = (await ask(w)).body.request.uid;
+  const decline = (support: boolean) => call(w, NIA, 'POST', `/reassignments/${uid}/decline`, { reason: 'Not now' }, false, support);
+  assert.equal((await call(w, NIA, 'GET', `/reassignments/${uid}`, undefined, false, true)).status, 200);
+  is(await decline(true), 403, 'support_read_only');
+  assert.deepEqual(statuses(w), ['pending']);
+  assert.equal((await decline(false)).status, 200);
+});
+
+test('an edit that read the agent before the accept is refused, and the accepted cap stands', async () => {
+  // The rival runs as the edit's own UPDATE is executed: after everything it read.
+  const racing = (w: W, change: () => unknown) => {
+    let done = false;
+    w.env.DB = new Proxy(w.DB, { get: (t, k) => (k === 'prepare'
+      ? (sql: string) => { const st = t.prepare(sql); return !/UPDATE team_agents SET status = \?, paused_reason = \?, monthly/.test(sql) ? st : {
+        bind: (...b: unknown[]) => ({ run: async () => { if (!done) { done = true; await change(); } return st.bind(...b).run(); } }) }; }
+      : typeof t[k] === 'function' ? t[k].bind(t) : t[k]) });
+    return () => done;
+  };
+  const edit = (w: W) => call(w, EVE, 'PATCH', `/agents/${AG(1)}`, { first_name: 'Vee' });
+  const w = world();
+  const uid = (await ask(w)).body.request.uid;
+  const landed = racing(w, async () => assert.equal((await accept(w, uid, { monthly_cap_microusd: 1_000_000 })).status, 200));
+  is(await edit(w), 409, 'agent_changed_meanwhile');
+  assert.ok(landed());
+  let a = agentRow(w);
+  assert.deepEqual([a.sponsor_user_id, a.monthly_cap_microusd, a.status, a.paused_reason, a.first_name], [NIA, 1_000_000, 'active', null, 'Vesta']);
+  // Each value it would write back is one it read, and so is the sponsor.
+  for (const set of ['monthly_cap_microusd = 1000', "status = 'paused'", "paused_reason = 'manual'", `sponsor_user_id = ${LEE}`]) {
+    const x = world();
+    racing(x, () => x.db.prepare(`UPDATE team_agents SET ${set} WHERE id = 1`).run());
+    is(await edit(x), 409, 'agent_changed_meanwhile');
+    assert.equal(agentRow(x).first_name, 'Vesta', set);
+  }
+  // A lost edit logs nothing; one with no rival is kept, on a paused agent too.
+  const y = world();
+  racing(y, () => y.db.prepare('UPDATE team_agents SET monthly_cap_microusd = 1000 WHERE id = 1').run());
+  is(await call(y, EVE, 'PATCH', `/agents/${AG(1)}`, { status: 'paused' }), 409, 'agent_changed_meanwhile');
+  assert.deepEqual(events(y), []);
+  y.env.DB = y.DB;
+  assert.equal((await call(y, EVE, 'PATCH', `/agents/${AG(1)}`, { status: 'paused' })).status, 200);
+  assert.equal((await edit(y)).status, 200);
+  a = agentRow(y);
+  assert.deepEqual([a.first_name, a.status, a.paused_reason], ['Vee', 'paused', 'manual']);
+});
+
+test('a run still going ends with the sponsor it was charged to, and its task opens again', async () => {
+  const ways: Record<string, (w: W) => Promise<unknown>> = {
+    accept: async (w) => assert.equal((await accept(w, (await ask(w)).body.request.uid)).status, 200),
+    direct: async (w) => assert.equal((await call(w, EVE, 'PUT', `/agents/${AG(1)}/sponsor`, { sponsor_uid: 'u-nia', reason: REASON })).status, 200),
+  };
+  for (const [what, change] of Object.entries(ways)) {
+    const w = world();
+    const ids = Object.fromEntries((['running', 'admitted', 'waiting_decision', 'done'] as const).map((s) => [s, task(w, `t-${s}`, { status: s === 'waiting_decision' || s === 'done' ? s : 'in_progress' })]));
+    const idle = task(w, 't-idle', { status: 'in_progress' }), ida = task(w, 't-ida', { agent: 3, status: 'in_progress' });
+    w.db.prepare("UPDATE scope_tasks SET scope_kind = 'project', company_id = NULL, project_id = 7, board_column = 'in_progress' WHERE id = ?").run(ids.running);
+    // Two lanes, so both live states are held at once.
+    const run = w.db.prepare("INSERT INTO agent_task_runs (uid, agent_id, task_id, attempt, status, lane, ended_at) VALUES (?, ?, ?, 1, ?, ?, ?)");
+    run.run('run-running', 1, ids.running, 'running', 0, null); run.run('run-admitted', 1, ids.admitted, 'admitted', 1, null);
+    run.run('run-waiting', 1, ids.waiting_decision, 'waiting_decision', 0, null); run.run('run-done', 1, ids.done, 'done', 0, '2026-01-01');
+    run.run('run-ida', 3, ida, 'running', 0, null);
+    if (what === 'accept') {
+      const seen = await call(w, EVE, 'GET', `/agents/${AG(1)}/reassignment`);
+      assert.deepEqual(seen.body.impact.tasks.map((t: any) => [t.uid, t.effect]),
+        [['t-running', 'run_ends'], ['t-admitted', 'run_ends'], ['t-waiting_decision', 'pauses'], ['t-idle', 'pauses']]);
+    }
+    const told: unknown[] = [];
+    w.env.AGENT_SCOPE = { idFromName: (n: string) => n, get: () => ({ fetch: async (r: Request) => { const b: any = await r.json(); told.push([new URL(r.url).pathname, b.run.run_uid, b.run.status]); return Response.json({ ok: true }); } }) };
+    await change(w);
+    assert.deepEqual(told, [['/track', 'run-running', 'cancelled'], ['/track', 'run-admitted', 'cancelled']], `${what}: the live board drops both`);
+    const runs = w.db.prepare('SELECT uid, status, refusal, ended_at IS NOT NULL AS ended, json_array_length(steps_json) AS lines FROM agent_task_runs ORDER BY id').all().map((r) => Object.values(r as object));
+    assert.deepEqual(runs, [
+      ['run-running', 'cancelled', 'sponsor_changed', 1, 1], ['run-admitted', 'cancelled', 'sponsor_changed', 1, 1],
+      ['run-waiting', 'waiting_decision', null, 0, 0], ['run-done', 'done', null, 1, 0], ['run-ida', 'running', null, 0, 0],
+    ], what);
+    const st = (id: number) => (w.db.prepare('SELECT status, board_column AS col FROM scope_tasks WHERE id = ?').get(id) as any);
+    assert.deepEqual([ids.running, ids.admitted, ids.waiting_decision, ids.done, idle, ida].map((id) => st(id).status), ['open', 'open', 'waiting_decision', 'done', 'in_progress', 'in_progress'], what);
+    assert.deepEqual([st(ids.running).col, st(ids.admitted).col], ['ready', null], what);
+  }
+  // A refused accept, and a direct change that lost, end nothing.
+  const w = world(); const t = task(w, 't-run', { status: 'in_progress' });
+  w.db.prepare("INSERT INTO agent_task_runs (uid, agent_id, task_id, attempt, status) VALUES ('run-1', 1, ?, 1, 'running')").run(t);
+  const live = () => (w.db.prepare("SELECT status FROM agent_task_runs WHERE uid = 'run-1'").get() as any).status + (w.db.prepare('SELECT status FROM scope_tasks WHERE id = ?').get(t) as any).status;
+  const uid = (await ask(w)).body.request.uid;
+  before(w, () => w.db.prepare('UPDATE team_agents SET monthly_cap_microusd = 1000 WHERE id = 1').run());
+  is(await accept(w, uid), 409, 'revision_stale');
+  assert.equal(live(), 'runningin_progress');
+  // A rival gave it to Lee, or to Nia by way of Lee: this change lost, so it ends nothing.
+  for (const rival of [[LEE], [EVE, LEE, NIA]]) {
+    w.db.prepare('UPDATE team_agents SET sponsor_user_id = ? WHERE id = 1').run(EVE);
+    before(w, () => { for (const id of rival) w.db.prepare('UPDATE team_agents SET sponsor_user_id = ? WHERE id = 1').run(id); });
+    is(await call(w, EVE, 'PUT', `/agents/${AG(1)}/sponsor`, { sponsor_uid: 'u-nia', reason: REASON }), 409, 'sponsor_changed_meanwhile');
+    assert.equal(live(), 'runningin_progress');
+  }
+});
+
+test('the preview shows the active schedule and the month’s spend, and only counts work on a project the reader cannot open', async () => {
+  const w = world();
+  w.db.prepare("INSERT INTO projects (id, name, founder_id, company_id) VALUES (7, 'Solo', ?, 1)").run(100 + EVE);
+  w.db.prepare("INSERT INTO pitch_decks (id, project_id, title, slides) VALUES (70, 7, 'Solo deck', '[]')").run();
+  const duty = w.db.prepare("INSERT INTO agent_duties (uid, agent_id, kind, template_key, title, cadence, weekday, hour_utc, minute_utc, zone, local_time, skill_id, skill_version, target_kind, target_id, next_due_at, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '2099-01-05 08:00:00', ?)");
+  duty.run('d-daily', 1, 'duty', 'cfo.a', 'Runway note', 'daily', null, 8, 0, null, null, null, null, null, null, 'active');
+  duty.run('d-deck', 1, 'session', null, 'Review · Solo deck', 'weekly', 1, 7, 30, 'Europe/Paris', '08:30', 1, 1, 'deck', '70', 'active');
+  duty.run('d-paused', 1, 'duty', 'cfo.b', 'Paused', 'daily', null, 8, 0, null, null, null, null, null, null, 'paused');
+  duty.run('d-ida', 3, 'duty', 'ceo.a', 'Ida’s', 'daily', null, 8, 0, null, null, null, null, null, null, 'active');
+  w.db.prepare("INSERT INTO ai_usage_logs (task, model, agent_id, charged_microusd) VALUES ('t', 'm', 1, 700), ('t', 'm', 1, 50), ('t', 'm', 3, 9000)").run();
+  const lead = await call(w, EVE, 'GET', `/agents/${AG(1)}/reassignment?to=u-nia`);
+  assert.equal(lead.status, 200, JSON.stringify(lead.body));
+  assert.deepEqual(lead.body.impact.duties.map((d: any) => [d.uid, d.title, d.cadence, d.weekday, d.time, d.zone, d.new_sponsor_can_open]),
+    [['d-daily', 'Runway note', 'daily', null, '08:00', 'UTC', true], ['d-deck', 'Review · Solo deck', 'weekly', 1, '08:30', 'Europe/Paris', false]]);
+  assert.deepEqual([lead.body.impact.duties_hidden, lead.body.impact.month_spend], [0, { available: true, value_microusd: 750 }]);
+  const uid = (await ask(w)).body.request.uid;
+  const seen = await call(w, NIA, 'GET', `/reassignments/${uid}`);
+  assert.deepEqual([seen.body.impact.duties.map((d: any) => d.uid), seen.body.impact.duties_hidden], [['d-daily'], 1]);
+  assert.doesNotMatch(JSON.stringify(seen.body), /d-deck|Solo/);
+  w.db.prepare('UPDATE ai_usage_logs SET charged_microusd = NULL WHERE agent_id = 1').run();
+  assert.deepEqual((await call(w, NIA, 'GET', `/reassignments/${uid}`)).body.impact.month_spend, { available: false }, 'an unknown spend is never 0');
+  w.db.exec('ALTER TABLE agent_duties RENAME TO gone');
+  is(await call(w, NIA, 'GET', `/reassignments/${uid}`), 503, 'impact_unreadable');
+});
+
+test('a task draft or a plan made for the old sponsor cannot be accepted by its own route either', async () => {
+  const setup = async () => {
+    const w = world();
+    w.db.prepare("INSERT INTO projects (id, name, founder_id) VALUES (7, 'Solo', ?)").run(100 + EVE);
+    w.db.prepare("INSERT INTO team_agents (id, uid, scope_kind, project_id, role_key, first_name, model_id, sponsor_user_id, monthly_cap_microusd, created_by) VALUES (7, ?, 'project', 7, 'cfo', 'Pia', 'm', ?, ?, ?)").run(AG(7), EVE, CAP, EVE);
+    w.db.prepare("INSERT INTO scope_goals (id, uid, scope_kind, project_id, title, created_by) VALUES (5, 'g-5', 'project', 7, 'Goal', ?)").run(EVE);
+    const eve = w.db.prepare('SELECT * FROM users WHERE id = ?').get(EVE) as any;
+    const s: any = { kind: 'project', id: 7, ref: '7', name: 'Solo', company_id: null, founder_id: 100 + EVE };
+    const plan = { items: [{ title: 'One', module: null, suggested_assignee: { person: null }, depends_on: [], due_in_days: null }], dropped: [] };
+    const p = (await proposeRail(w.env, { userId: EVE, page: '/team', option: 'propose:goal-plan', record: 'goal:g-5', kind: 'draft', payload: { goal: 'g-5', plan }, agentId: 7 } as any))!;
+    const goal = w.db.prepare('SELECT * FROM scope_goals WHERE id = 5').get() as any;
+    return { w, s, eve, d: await proposeTaskDraft(w.env, 7, { title: 'Reconcile' }), p, goal };
+  };
+  type X = Awaited<ReturnType<typeof setup>>;
+  const draftCode = (x: X) => acceptDraft(x.w.env, x.s, x.d, x.eve).then(() => 'ok', (e: any) => e.code ?? String(e));
+  const planCode = async (x: X) => { const r: any = await acceptPlan(x.w.env, x.s, x.goal, x.p.uid, {}, x.eve); return r.ok ? 'ok' : r.code; };
+  const tasks = (x: X) => (x.w.db.prepare('SELECT COUNT(*) AS n FROM scope_tasks').get() as any).n;
+  const move = (x: X) => { x.w.db.prepare('UPDATE team_agents SET sponsor_user_id = ? WHERE id = 7').run(NIA); };
+  const seen = await setup(); move(seen);
+  assert.deepEqual([await draftCode(seen), await planCode(seen), tasks(seen)], ['approval_stale', 'approval_stale', 0]);
+  assert.equal((await discardDraft(seen.w.env, seen.s, seen.d, { reason: 'Old' }, seen.eve)).status, 'discarded');
+  // The sponsor changes as the claim is executed, after the check.
+  for (const code of [draftCode, planCode]) {
+    const x = await setup(); let done = false;
+    const fire = (sql: string) => { if (!done && /UPDATE ai_rail_proposals SET status = \?/.test(sql)) { done = true; move(x); } };
+    x.w.env.DB = new Proxy(x.w.DB, { get: (t, k) => (k === 'prepare' ? (sql: string) => { fire(sql); return t.prepare(sql); } : typeof t[k] === 'function' ? t[k].bind(t) : t[k]) });
+    assert.deepEqual([await code(x), done, tasks(x)], ['approval_stale', true, 0]);
+  }
+  const fine = await setup();
+  assert.deepEqual([await draftCode(fine), await planCode(fine), tasks(fine)], ['ok', 'ok', 2]);
 });
 
 test('an impact that cannot be read says so, and never answers an empty list', async () => {
