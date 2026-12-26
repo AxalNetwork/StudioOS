@@ -73,7 +73,7 @@ export async function authenticateForUpgrade(c: any): Promise<{ id: number; emai
   try {
     const payload = await decodeJWT(c.env, token);
     const sql = getSQL(c.env);
-    const rows = await sql`SELECT id, email, role, is_active, kyc_status, jwt_min_iat, founder_id FROM users WHERE id = ${payload.user_id}`;
+    const rows = await sql`SELECT id, email, role, is_active, kyc_status, jwt_min_iat, founder_id, email_verified FROM users WHERE id = ${payload.user_id}`;
     await sql.end();
     if (!rows.length || !rows[0].is_active) return null;
     // D4669 — the same standing `getCurrentUser` asks for: the sign-out floor,

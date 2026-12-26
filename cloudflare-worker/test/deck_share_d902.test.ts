@@ -68,7 +68,7 @@ function fixture() {
   db.exec(sqlOf('567_deck_share_nda_include.sql')); // after 549's rebuild, as production runs them
   addColumnsFrom(db, stripForeignKeys(sqlOf('738_deck_variants_and_investor_links.sql')), 'pitch_deck_share_tokens'); // D1565: the variant and the recipient watermark
   db.exec(/CREATE TABLE IF NOT EXISTS deck_view_slides \([\s\S]*?\n\);/.exec(sqlOf('442_raise_cycle_stores.sql'))![0]);
-  const u = db.prepare('INSERT INTO users (id, role, name, email, is_active) VALUES (?, ?, ?, ?, 1)');
+  const u = db.prepare('INSERT INTO users (id, role, name, email, is_active, email_verified) VALUES (?, ?, ?, ?, 1, 1)');
   u.run(ADMIN, 'admin', 'Ada Admin', 'ada@example.test');
   u.run(VIEWER, 'investor', 'Ivo Viewer', 'ivo@example.test');
   u.run(FOUNDER, 'founder', 'Fay Founder', 'fay@example.test');
