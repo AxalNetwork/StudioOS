@@ -69,7 +69,11 @@ async function main() {
   try { writeFileSync(bundle, Buffer.from(job.bundle_b64, 'base64'), { flag: 'wx', mode: 0o400 }); }
   catch (e) { if (e && e.code === 'EEXIST') throw Object.assign(Error('workspace_not_empty'), { code: 'workspace_not_empty' }); throw e; }
   const deadline = Date.now() + job.max_duration_s * 1000;
-  await run(['git', '-c', 'core.hooksPath=/dev/null', 'clone', '--no-local', '--no-checkout', bundle, ROOT], '/workspace', deadline);
+  // The bundle holds the base commit without its history (D5566 part 4). Marking that commit as the history's start before
+  // the fetch lets Git check that everything else is there; a plain clone refuses a bundle whose parent commits are absent.
+  await run(['git', 'init', '-q', '--template=', '-b', 'base', ROOT], '/workspace', deadline);
+  writeFileSync(join(ROOT, '.git/shallow'), `${job.base_sha}\n`, { flag: 'wx' });
+  await run(['git', '-c', 'core.hooksPath=/dev/null', 'fetch', '-q', '--no-tags', '--no-write-fetch-head', bundle, 'HEAD'], ROOT, deadline);
   await run(['git', '-c', 'core.hooksPath=/dev/null', 'checkout', '--detach', job.base_sha], ROOT, deadline);
   const head = (await run(['git', 'rev-parse', 'HEAD'], ROOT, deadline)).trim();
   if (head !== job.base_sha) throw Object.assign(Error('sha_mismatch'), { code: 'sha_mismatch' });

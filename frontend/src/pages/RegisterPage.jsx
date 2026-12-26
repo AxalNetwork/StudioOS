@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { Suspense, lazy, useState, useEffect, useRef } from 'react';
 import { clearPendingPricingNext, destinationArea, storePendingNext, sanitizeNextPath } from '../lib/pendingNext';
 import { Link } from 'react-router-dom';
 import { Copy, Check, ChevronDown, Info, Mail, RefreshCw } from 'lucide-react';
@@ -17,6 +17,11 @@ import { RoleChip, RoleQuestion, useFocusRequest, useRegisterRole } from '../com
 import { useArrivalFocus } from '../hooks/useFocusRequest';
 
 const TURNSTILE_SITE_KEY = import.meta.env.VITE_TURNSTILE_SITE_KEY || '';
+
+// D7009 part 2 (WB-03): only a sign-up for the Lab loads the stage strip, so it stays off every first visit (this page
+// is in the entry chunk). If its file cannot load, the form still works: the strip is left out.
+const RegisterStageStrip = lazy(() => import('../components/spinout/ApplyStageStrip')
+  .then((m) => ({ default: m.RegisterStageStrip }), () => ({ default: () => null })));
 
 export default function RegisterPage() {
   useForcedLightTheme();
@@ -325,7 +330,12 @@ export default function RegisterPage() {
   };
 
   return (
-    <AuthShell platformNote="Create your account" backgroundSrc="/auth/login-background.webp">
+    <AuthShell platformNote="Create your account" backgroundSrc="/auth/login-background.webp"
+      top={forLab && role.step === 'form' ? (
+        <Suspense fallback={<div className="h-[142px] sm:h-[184px] rounded-[15px] border border-gray-200 bg-white dark:border-gray-800 dark:bg-gray-900" aria-hidden="true" />}>
+          <RegisterStageStrip stage={step === 1 ? 1 : 2} next={nextPath} />
+        </Suspense>
+      ) : null}>
       <AuthCard>
         <div className="flex items-center justify-center mb-6">
           <AxalLogo size="lg" />

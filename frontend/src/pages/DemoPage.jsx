@@ -1,170 +1,188 @@
 /**
- * Task #4 (ID) — Public /demo page.
+ * `/demo`, Request a walkthrough (D7010, #7010): boards SITE-03, SITE-03B,
+ * SITE-04, SITE-06 (390) and SITE-08 of the Public Site Platform canvas
+ * (D6980).
  *
- * Three audience CTAs: product demo, investor brief, partnership intro.
- * If `VITE_CALENDLY_URL` is set, embeds the Calendly inline widget;
- * otherwise renders a lightweight form that POSTs to
- * `/api/public/demo-request` (the worker stores the request, emails the
- * team and emails the lead an acknowledgement; D680).
+ * The visitor picks one of three subjects (`?topic=product|investor|
+ * partnership`) and asks for a time. The form posts to the existing
+ * `POST /api/public/demo-request`, which stores the request, emails the team
+ * and emails the sender an acknowledgement (D680). With `VITE_CALENDLY_URL`
+ * set, the scheduling provider's own calendar is embedded instead, and the
+ * form takes its place when the calendar does not load.
  */
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { ArrowLeft, Calendar, BarChart3, Handshake, CheckCircle, Loader2 } from 'lucide-react';
+import SitePage from '../components/site/SitePage';
 import { request } from '../lib/api';
-import { usePageMeta } from '../lib/seo';
-import useForcedLightTheme from '../hooks/useForcedLightTheme';
+import './site/demo.css';
 
-const TOPICS = [
-  { id: 'product', label: '30-min product demo', icon: Calendar, desc: 'Live walkthrough of the founder workspace and the admin pages.' },
-  { id: 'investor', label: 'Investor brief', icon: BarChart3, desc: 'How institutional investors use Axal VC for deal flow + LP reporting.' },
-  { id: 'partnership', label: 'Partnership intro', icon: Handshake, desc: 'For service providers, accelerators, and strategic partners.' },
+export const SUBJECTS = [
+  { id: 'product', label: 'Product walkthrough · 30 minutes', desc: 'For founders and teams who want to see StudioOS.' },
+  { id: 'investor', label: 'Investor conversation', desc: 'For investors and LPs who want to talk to the firm.' },
+  { id: 'partnership', label: 'Partnership enquiry', desc: 'For firms that want to work with Axal VC.' },
 ];
 
 const CALENDLY_URL = (typeof import.meta !== 'undefined' && import.meta.env && import.meta.env.VITE_CALENDLY_URL) || '';
 
-function CalendlyEmbed({ topic }) {
-  const url = `${CALENDLY_URL}?hide_event_type_details=0&primary_color=7c3aed&utm_source=demo_page&utm_content=${encodeURIComponent(topic)}`;
+/** How long the calendar has to load before the form takes its place. */
+export const CALENDAR_WAIT_MS = 12_000;
+
+const UNREACHED = 'We could not reach our server.';
+
+/** Why a request failed, for the line after "Your request was not sent.": a refusal's own sentence, else that we could not reach the server. */
+export function failureReason(err) {
+  const s = err?.status;
+  const said = typeof err?.message === 'string' ? err.message.trim() : '';
+  if (s === 429) return 'Too many requests were sent. Try again in a minute.';
+  if (s >= 400 && s < 500 && said) return `${said.charAt(0).toUpperCase()}${said.slice(1).replace(/[.\s]*$/, '.')}`;
+  if (s >= 500) return 'Our server could not record it.';
+  return UNREACHED;
+}
+
+/** The three subjects: radio buttons, so arrow keys move between them and Tab moves on to the form (SITE-08). */
+function Subjects({ topic, onPick, disabled }) {
   return (
-    <div className="rounded-2xl overflow-hidden border border-gray-200 bg-white dark:border-gray-800 dark:bg-gray-900" data-card>
-      <iframe
-        title="Schedule a demo"
-        src={url}
-        className="w-full"
-        style={{ minHeight: 720, border: 0 }}
-        loading="lazy"
-      />
+    <fieldset className="dm-subs" disabled={disabled}>
+      <legend className="ax-lbl-q">Subject</legend>
+      <div className="dm-subs-in">
+        {SUBJECTS.map((s) => (
+          <label key={s.id} className={`dm-sub${topic === s.id ? ' is-on' : ''}`}>
+            <input type="radio" name="subject" value={s.id} checked={topic === s.id} onChange={() => onPick(s.id)} />
+            <span className="dm-sub-x"><b>{s.label}</b><span>{s.desc}</span></span>
+          </label>
+        ))}
+      </div>
+    </fieldset>
+  );
+}
+
+function Notice({ tone, role, children }) {
+  const glyph = { bad: '!', ok: '✓', info: 'i' }[tone];
+  return (
+    <div className={`dm-note is-${tone}`} role={role}>
+      <span className="dm-note-i" aria-hidden="true">{glyph}</span>
+      <div>{children}</div>
     </div>
   );
 }
 
-function ContactForm({ topic }) {
-  const [name, setName] = useState('');
-  const [email, setEmail] = useState('');
-  const [company, setCompany] = useState('');
-  const [message, setMessage] = useState('');
-  const [submitting, setSubmitting] = useState(false);
-  const [success, setSuccess] = useState(false);
-  const [error, setError] = useState('');
+/** The provider's page. `onLost` is called once when it has not loaded in time, or the browser refused to frame it. */
+export function Calendar({ url, topic, onLost, waitMs = CALENDAR_WAIT_MS }) {
+  const loaded = useRef(false);
+  useEffect(() => {
+    const t = setTimeout(() => { if (!loaded.current) onLost(); }, waitMs);
+    const refused = (e) => { if (/^(frame|child)-src/.test(e.effectiveDirective || '')) onLost(); };
+    document.addEventListener('securitypolicyviolation', refused);
+    return () => { clearTimeout(t); document.removeEventListener('securitypolicyviolation', refused); };
+  }, [onLost, waitMs]);
+  const src = `${url}?hide_event_type_details=0&primary_color=6d28d9&utm_source=demo_page&utm_content=${encodeURIComponent(topic)}`;
+  return (
+    <section className="dm-card" aria-label="Calendar">
+      <iframe title="Choose a time" src={src} className="dm-cal" onLoad={() => { loaded.current = true; }} />
+      <p className="dm-fine">The calendar is the scheduling provider’s own page, shown inside this one.</p>
+    </section>
+  );
+}
+
+const EMPTY = { name: '', email: '', message: '' };
+
+export default function DemoPage({ calendarUrl = CALENDLY_URL }) {
+  const [search, setSearch] = useSearchParams();
+  const topic = SUBJECTS.find((t) => t.id === search.get('topic'))?.id || 'product';
+  const [calendarLost, setCalendarLost] = useState(false);
+  const [form, setForm] = useState(EMPTY);
+  const [status, setStatus] = useState({ state: 'idle' });
+  const sentRef = useRef(null);
+  const lose = useRef(() => setCalendarLost(true)).current;
+
+  const calendar = !!calendarUrl && !calendarLost;
+  const sending = status.state === 'sending';
+  const sent = status.state === 'sent';
+
+  // The button that had focus is gone once a request is sent, so focus goes to the line that says so.
+  useEffect(() => { if (sent) sentRef.current?.focus?.(); }, [sent]);
+
+  const pick = (id) => {
+    const next = new URLSearchParams(search);
+    next.set('topic', id);
+    setSearch(next, { replace: true });
+    if (sent) setStatus({ state: 'idle' }); // another subject is another request
+  };
+  const field = (k) => ({
+    value: form[k], readOnly: sending, onChange: (e) => setForm({ ...form, [k]: e.target.value }),
+  });
 
   async function submit(e) {
     e.preventDefault();
-    setSubmitting(true);
-    setError('');
+    if (sending) return;
+    setStatus({ state: 'sending' });
     try {
-      await request('/public/demo-request', {
-        method: 'POST',
-        body: JSON.stringify({ topic, name, email, company, message }),
-      });
-      setSuccess(true);
-    } catch (ex) {
-      setError(ex.message || 'Could not submit your request. Please try again or email hello@axal.vc.');
-    } finally {
-      setSubmitting(false);
+      const res = await request('/public/demo-request', { method: 'POST', body: JSON.stringify({ topic, ...form }) });
+      setForm(EMPTY);
+      setStatus({ state: 'sent', repeated: res?.deduped === true });
+    } catch (err) {
+      setStatus({ state: 'failed', reason: failureReason(err) });
     }
   }
 
-  if (success) {
-    return (
-      <div className="rounded-2xl border border-emerald-200 bg-emerald-50 p-8 text-center" data-card>
-        <CheckCircle className="mx-auto text-emerald-600 mb-3" size={36} aria-hidden="true" />
-        <h3 className="text-lg font-bold text-gray-900 mb-1 dark:text-gray-100">Thanks — we'll be in touch</h3>
-        <p className="text-sm text-gray-700 dark:text-gray-300">
-          We received your request and will follow up within one business day. A confirmation is on its way to {email}.
-        </p>
-      </div>
+  let panel;
+  if (calendar) {
+    panel = <Calendar url={calendarUrl} topic={topic} onLost={lose} />;
+  } else if (sent) {
+    panel = (
+      <section className="dm-card">
+        <Notice tone="ok" role="status">
+          <b ref={sentRef} tabIndex={-1} className="dm-sent">
+            {status.repeated ? 'We already have your request on this subject, so this one was not added.' : 'Thanks. We will reply by email to arrange a time.'}
+          </b>
+          {status.repeated && <> We will reply to the first one by email. To add something now, <Link to="/contact" className="ax-link">contact us</Link>.</>}
+        </Notice>
+        <button type="button" className="ax-link dm-again" onClick={() => setStatus({ state: 'idle' })}>Send another request</button>
+      </section>
+    );
+  } else {
+    panel = (
+      <form className="dm-card" onSubmit={submit} aria-busy={sending} aria-label={SUBJECTS.find((s) => s.id === topic).label}>
+        {calendarLost && status.state === 'idle' && (
+          <Notice tone="info" role="status">The calendar could not load, so request a time here and we will reply by email.</Notice>
+        )}
+        {status.state === 'failed' && (
+          <Notice tone="bad" role="alert"><b>Your request was not sent.</b> {status.reason} Your entries are still here.</Notice>
+        )}
+        <div className="dm-pair">
+          <div className="dm-f"><label htmlFor="dm-name">Name</label><input id="dm-name" className="dm-in" type="text" autoComplete="name" required maxLength={200} {...field('name')} /></div>
+          <div className="dm-f"><label htmlFor="dm-email">Email</label><input id="dm-email" className="dm-in" type="email" autoComplete="email" required maxLength={200} {...field('email')} /></div>
+        </div>
+        <div className="dm-f">
+          <label htmlFor="dm-message">A short message</label>
+          <textarea id="dm-message" className="dm-in" rows={4} maxLength={4000} aria-describedby="dm-hint" {...field('message')} />
+          <span id="dm-hint" className="dm-fine">What you would like to see, and when suits you.</span>
+        </div>
+        <div className="dm-row">
+          <button type="submit" className="ax-btn ax-btn-lg ax-btn-primary dm-send" aria-disabled={sending || undefined}>
+            {sending && <span className="dm-spin" aria-hidden="true" />}
+            {sending ? 'Sending…' : status.state === 'failed' ? 'Try again' : 'Request a time →'}
+          </button>
+          <Link to="/contact" className="ax-link dm-write">Prefer to write? Contact us</Link>
+        </div>
+      </form>
     );
   }
 
   return (
-    <form onSubmit={submit} className="rounded-2xl border border-gray-200 bg-white p-6 space-y-4 dark:border-gray-800 dark:bg-gray-900" data-card>
-      <div className="grid sm:grid-cols-2 gap-4">
-        <label className="block">
-          <span className="text-sm font-medium text-gray-700 dark:text-gray-300">Your name</span>
-          <input required value={name} onChange={(e) => setName(e.target.value)}
-            className="mt-1 w-full min-h-[44px] px-3 rounded-lg border border-gray-300 focus:border-violet-500 focus:ring-1 focus:ring-violet-500 dark:border-gray-700" />
-        </label>
-        <label className="block">
-          <span className="text-sm font-medium text-gray-700 dark:text-gray-300">Work email</span>
-          <input required type="email" value={email} onChange={(e) => setEmail(e.target.value)}
-            className="mt-1 w-full min-h-[44px] px-3 rounded-lg border border-gray-300 focus:border-violet-500 focus:ring-1 focus:ring-violet-500 dark:border-gray-700" />
-        </label>
-      </div>
-      <label className="block">
-        <span className="text-sm font-medium text-gray-700 dark:text-gray-300">Company / fund</span>
-        <input value={company} onChange={(e) => setCompany(e.target.value)}
-          className="mt-1 w-full min-h-[44px] px-3 rounded-lg border border-gray-300 focus:border-violet-500 focus:ring-1 focus:ring-violet-500 dark:border-gray-700" />
-      </label>
-      <label className="block">
-        <span className="text-sm font-medium text-gray-700 dark:text-gray-300">What would you like to cover?</span>
-        <textarea value={message} onChange={(e) => setMessage(e.target.value)} rows={4}
-          placeholder="Anything specific you'd like us to focus on…"
-          className="mt-1 w-full px-3 py-2 rounded-lg border border-gray-300 focus:border-violet-500 focus:ring-1 focus:ring-violet-500 dark:border-gray-700" />
-      </label>
-      {error && (
-        <div role="alert" className="text-sm rounded-lg bg-red-50 border border-red-200 text-red-700 px-3 py-2">{error}</div>
-      )}
-      <button type="submit" disabled={submitting}
-        className="inline-flex items-center justify-center gap-2 min-h-[44px] px-5 rounded-lg bg-violet-600 hover:bg-violet-700 disabled:opacity-60 text-white text-sm font-medium">
-        {submitting && <Loader2 className="animate-spin" size={16} aria-hidden="true" />}
-        {submitting ? 'Sending…' : 'Request a time'}
-      </button>
-      <p className="text-xs text-gray-500">
-        By submitting you agree to be contacted about your request. We never sell your data.
-      </p>
-    </form>
-  );
-}
-
-export default function DemoPage() {
-  // D9177 (#9177): a public page; a member's stored dark theme must not turn its light surfaces dark.
-  useForcedLightTheme();
-  const [search, setSearch] = useSearchParams();
-  const topic = TOPICS.find((t) => t.id === search.get('topic'))?.id || 'product';
-
-  usePageMeta({
-    title: 'Book a demo',
-    description: 'See Axal VC StudioOS live — pick a product demo, investor brief, or partnership intro.',
-    path: '/demo',
-  });
-
-  return (
-    <div className="min-h-screen bg-gradient-to-b from-violet-50/40 via-white to-white">
-      <div className="max-w-5xl mx-auto px-6 py-12">
-        <Link to="/" className="inline-flex items-center gap-2 text-violet-600 hover:text-violet-700 mb-8 min-h-[44px]">
-          <ArrowLeft size={16} aria-hidden="true" /> Back to Axal VC
-        </Link>
-
-        <header className="text-center max-w-2xl mx-auto mb-10">
-          <h1 className="text-4xl font-bold text-gray-900 mb-3 dark:text-gray-100">See it live</h1>
-          <p className="text-base text-gray-600">
-            Pick the conversation that fits — we'll meet you where you are.
-          </p>
-        </header>
-
-        <div role="tablist" aria-label="Demo topic" className="grid sm:grid-cols-3 gap-3 mb-8">
-          {TOPICS.map((t) => {
-            const Icon = t.icon;
-            const active = topic === t.id;
-            return (
-              <button
-                key={t.id}
-                role="tab"
-                aria-selected={active}
-                onClick={() => { search.set('topic', t.id); setSearch(search); }}
-                className={`text-left p-4 rounded-xl border transition-colors min-h-[44px] ${
-                  active ? 'border-violet-500 bg-violet-50 ring-1 ring-violet-500/30' : 'border-gray-200 bg-white hover:border-gray-300'
-                }`}
-              >
-                <Icon size={22} className={active ? 'text-violet-600' : 'text-gray-600'} aria-hidden="true" />
-                <div className="mt-2 font-semibold text-gray-900 dark:text-gray-100">{t.label}</div>
-                <div className="text-xs text-gray-600 mt-1">{t.desc}</div>
-              </button>
-            );
-          })}
+    <SitePage title="Request a walkthrough" path="/demo">
+      <div className="dm">
+        <div className="dm-w">
+          <header>
+            <div className="ax-lbl">Request a walkthrough</div>
+            <h1 className="ax-h1 ax-h1-page dm-h1">{calendar ? 'Book a walkthrough.' : 'Request a walkthrough.'}</h1>
+            <p className="dm-lede">{calendar ? 'Pick a subject, then a time that suits you.' : 'Pick a subject. We reply to arrange a time.'}</p>
+          </header>
+          <Subjects topic={topic} onPick={pick} disabled={sending} />
+          {panel}
+          {calendar && <Link to="/contact" className="ax-link dm-write">Prefer to write? Contact us</Link>}
         </div>
-
-        {CALENDLY_URL ? <CalendlyEmbed topic={topic} /> : <ContactForm topic={topic} />}
       </div>
-    </div>
+    </SitePage>
   );
 }

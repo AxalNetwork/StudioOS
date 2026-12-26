@@ -64,6 +64,7 @@ export const LEDGER = [
   { file: 'infra.ts', contains: "{ ok: false, detail: ", reason: 'Health-check bodies (200); out of scope and filed in D278.' },
   { file: 'integrations.ts', contains: "'integration_oauth_failed', JSON.stringify({ provider_key: provider, message:", reason: 'An audit-log row, not a response body.' },
   { file: 'runway_bridge.ts', contains: 'if (e instanceof RunwayRefusal) return refuse(c, e.status, { code: e.code, message: e.message });', reason: 'D10639: RunwayRefusal carries a sentence services/runwayBridge/ wrote, with its code; every other error takes the fixed sentence and `raw:`.' },
+  { file: 'research_study_estimates.ts', contains: 'if (e instanceof EstimateRefusal) return refuse(c, e.status, { code: e.code, message: e.message });', reason: 'D10626: EstimateRefusal carries a sentence services/marketEstimates.ts wrote, with its code; every other error takes the fixed sentence and `raw:`.' },
   { file: 'deck_image_edits.ts', contains: 'const refusal = (c: any, e: EditRefusal) => refuse(c, e.status, { code: e.code, message: e.message });', reason: 'D1544: EditRefusal carries a sentence services/decks/imageEdits.ts wrote, with its code; never provider or SQLite text.' },
   { file: 'testing.ts', contains: 'return c.json(refusalBody({ code: e.code, message: e.message }), e.status as any);', reason: 'D812: TestingRefusal carries a sentence services/testing.ts wrote, with its code; never provider or SQLite text.' },
 ];

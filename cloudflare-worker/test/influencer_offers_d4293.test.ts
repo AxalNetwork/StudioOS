@@ -78,7 +78,7 @@ function world(opts: { offerBudgetCents?: number | null } = {}) {
   const promo = db.prepare(`INSERT INTO promo_codes (id, code, code_normalized, coupon_id, percent_off, amount_off, currency, duration, duration_in_months, product_ids_json,
       max_redemptions, times_redeemed, active, expires_at, plan_keys_json, intervals_json, once_per_member, first_purchase_only, created_at, synced_at)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, '[]', NULL, 0, 1, ?, ?, ?, ?, 0, datetime('now'), datetime('now'))`);
-  promo.run('promo_jane20', 'JANE20', 'JANE20', 'cpn_20', 20, null, null, 'repeating', 3, '2027-01-01T00:00:00Z', '[]', null, 1);
+  promo.run('promo_jane20', 'JANE20', 'JANE20', 'cpn_20', 20, null, null, 'repeating', 3, '2099-01-01T00:00:00Z', '[]', null, 1);
   promo.run('promo_jane10', 'JANE10', 'JANE10', 'cpn_10', 10, null, null, 'once', null, null, '["tier:studio"]', null, 0);
   promo.run('promo_typed', 'TYPED5', 'TYPED5', 'cpn_5', 5, null, null, 'once', null, null, '[]', null, 0);
   promo.run('promo_eur', 'JANEEUR', 'JANEEUR', 'cpn_eur', null, 1000, 'eur', 'once', null, null, '[]', null, 0);
@@ -221,7 +221,7 @@ test('the offers read: plans, discount, who it is for, uses, discount given per 
     plans: 'Every plan', intervals: 'Monthly and yearly', discount: '20% off for 3 months', who_for: 'Once per member',
     uses: 2, discount_given: [{ currency: 'USD', cents: 4000 }], uses_without_recorded_discount: 0,
     budget: { cents: 10000, currency: 'USD' }, remaining_budget: { cents: 6000, currency: 'USD', budget_used: false },
-    ends_at: '2027-01-01T00:00:00Z',
+    ends_at: '2099-01-01T00:00:00Z',
   });
   assert.equal(by['off-studio'].status, 'paused');
   assert.deepEqual(by['off-studio'].plans, ['Raise + Grow']);
