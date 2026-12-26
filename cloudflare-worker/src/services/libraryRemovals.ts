@@ -18,22 +18,36 @@ export const EVIDENCE_LIMIT = 1000;
 export const REMOVAL_SWEEP_LIMIT = 20;
 /** Vectorize takes at most this many ids in one delete, and in one read. */
 const DELETE_BATCH = 100, READ_BATCH = 20;
+const newUid = () => crypto.randomUUID().replace(/-/g, '');
 
-/** The withdrawal's own row, for the batch that withdraws the document. Written once: the first withdrawal stands. */
+/**
+ * The withdrawal's own row, for the batch that withdraws the document. Written once: the first withdrawal stands. The
+ * count is the document's own at that moment when it is the larger: a file indexed since the caller read it is owed too.
+ */
 export function withdrawalStatement(env: Env, w: { documentId: number; chunkCount: number | null; reason: string; at: string }): D1PreparedStatement {
-  const count = Math.max(0, Number(w.chunkCount) || 0);
   return env.DB.prepare(
     `INSERT INTO research_library_removals (uid, document_id, document_uid, reason, withdrawn_at, chunk_count, index_confirmed_at)
-     VALUES (?, ?, (SELECT uid FROM research_documents WHERE id = ?), ?, ?, ?, ?)
-     ON CONFLICT (document_id) DO NOTHING`,
-  ).bind(crypto.randomUUID().replace(/-/g, ''), w.documentId, w.documentId, w.reason, w.at, count, count ? null : w.at);
+     SELECT ?1, id, uid, ?2, ?3, MAX(?4, COALESCE(chunk_count, 0)), CASE WHEN MAX(?4, COALESCE(chunk_count, 0)) = 0 THEN ?3 END
+       FROM research_documents WHERE id = ?5
+     ON CONFLICT DO NOTHING`,
+  ).bind(newUid(), w.reason, w.at, Math.max(0, Number(w.chunkCount) || 0), w.documentId);
 }
 
-/** An index run that was already going wrote entries after the withdrawal: they are owed too, however many there were. */
+/**
+ * An index run that was already going wrote entries after the withdrawal: they are owed too, however many there were. A
+ * file withdrawn before these records existed has none yet, so it gets one here.
+ */
 export async function owesMore(env: Env, documentId: number, chunkCount: number): Promise<void> {
-  await env.DB.prepare(
+  const owed = await env.DB.prepare(
     `UPDATE research_library_removals SET chunk_count = MAX(chunk_count, ?), index_confirmed_at = NULL WHERE document_id = ?`,
   ).bind(chunkCount, documentId).run();
+  if (Number(owed.meta?.changes ?? 0)) return;
+  await env.DB.prepare(
+    `INSERT INTO research_library_removals (uid, document_id, document_uid, reason, withdrawn_at, chunk_count)
+     SELECT ?, d.id, d.uid, r.lost_reason, r.lost_at, ? FROM research_documents d JOIN research_room_refs r ON r.document_id = d.id
+      WHERE d.id = ? AND r.lost_at IS NOT NULL
+     ON CONFLICT (document_id) DO UPDATE SET chunk_count = MAX(chunk_count, excluded.chunk_count), index_confirmed_at = NULL`,
+  ).bind(newUid(), chunkCount, documentId).run();
 }
 
 type Owed = { document_id: number; chunk_count: number };

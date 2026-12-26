@@ -5,7 +5,8 @@ month/week grid (`calendarModel.js`) over the existing content-piece store,
 with `PieceSheet.jsx` for plan details and time edits and `PostPreview.jsx`
 for unscaled platform frames. Plans only; publishing still uses the existing
 `PublishSheet`, and Notion-sourced pieces are edited in Notion. Overview's
-"This week" summary reads the same inclusive Monday–Sunday window.
+"This week" card covers the same inclusive Monday–Sunday window. From Notion
+(`#from-notion`) is below the grid since D6106 (#6106).
 
 | Route | Purpose |
 | --- | --- |

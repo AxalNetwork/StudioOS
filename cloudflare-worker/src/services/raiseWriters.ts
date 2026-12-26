@@ -36,7 +36,9 @@ import { shareIncludeFromBody } from './decks/shareInclude';
 import { withTimePerSlide } from './decks/slideAnalytics';
 import { approvalSentence, pendingApprovers } from './decks/deckApproval';
 import { createProspect, RAISE_STAGES } from '../routes/contacts';
-import { currencyCode, parseMinor } from '../../../frontend/src/lib/money.js';
+import { currencyCode, exponentOf, parseMinor } from '../../../frontend/src/lib/money.js';
+import { COMMITMENT_TOKEN_SQL, commitmentToken } from './prospectCommitment';
+import { liveFiles } from './dataRoomTrash';
 import {
   READINESS_ITEMS, READINESS_KEYS, INVESTOR_TYPES, INVESTOR_TYPE_LABEL, VERSION_MARKER_KEY, CHECKLIST_KEYS, FUND_SECTIONS,
   changedSinceScored, computeReadiness, checkInputs, consistencyCheck, type Mismatch,
@@ -721,6 +723,68 @@ export async function importProspects(env: Env, a: { projectId: number; userId: 
 /** The statuses a committed prospect takes (CRL6); `contacts.ts` stores the same three. */
 export const PROSPECT_COMMIT_STATUSES: readonly string[] = ['soft', 'signed', 'wired'];
 
+/** D6076: a commitment saved from a dialog opened before someone else changed the card. Nothing was written. */
+export class CommitmentChanged extends Error {
+  current: string;
+  constructor(current: string) { super('changed_since_open'); this.current = current; }
+}
+
+const COMMITMENT_FIELDS = ['commitment_minor', 'commitment_currency', 'signed_file_id', 'received_on'] as const;
+
+/**
+ * D6076 (#6076, CRL6): what an investor committed and what backs it. The dialog saves the set as one: the status, the
+ * amount in whole minor units with its currency (or null: "Amount not recorded", never 0), the signed document from
+ * this venture's data room, and the day the money arrived. A field left out is null. Signed needs its document and
+ * Wired its date, as the canvas asks; the other statuses take neither.
+ */
+async function commitmentFields(env: Env, projectId: number, b: Record<string, unknown>) {
+  if (!has(b, 'commit_status')) throw new WriterError(400, 'Say how sure the commitment is, or that its status is not recorded');
+  const status = b.commit_status == null || b.commit_status === '' ? null : word(b.commit_status);
+  const minor = b.commitment_minor ?? null;
+  if (minor != null && posInt(minor) == null) throw new WriterError(400, 'Type an amount above zero, or leave it blank');
+  const currency = minor == null ? null : String(b.commitment_currency ?? '');
+  if (currency != null && exponentOf(currency) == null) throw new WriterError(400, 'Choose the currency of the amount');
+  const fileId = b.signed_file_id ?? null;
+  if (fileId != null && status !== 'signed' && status !== 'wired') throw new WriterError(400, 'A signed document goes with Signed or Wired');
+  if (status === 'signed' && fileId == null) throw new WriterError(400, 'Attach the signed document from your data room');
+  if (fileId != null) {
+    const n = posInt(fileId);
+    const file = n == null ? null : await env.DB.prepare(`SELECT id FROM data_room_files WHERE id = ? AND project_id = ?${await liveFiles(env.DB)}`)
+      .bind(n, projectId).first();
+    if (!file) throw new WriterError(400, 'That file is not in this venture\u2019s data room');
+  }
+  const received = b.received_on == null || b.received_on === '' ? null : isoDateOrNull(b.received_on);
+  if (b.received_on != null && b.received_on !== '' && received == null) throw new WriterError(400, 'The date is not a date');
+  if (received != null && status !== 'wired') throw new WriterError(400, 'A received date goes with Wired');
+  if (status === 'wired' && received == null) throw new WriterError(400, 'Give the date the money arrived');
+  // A day ahead of UTC is still today somewhere.
+  if (received != null && received > new Date(Date.now() + 86_400_000).toISOString().slice(0, 10)) throw new WriterError(400, 'The money cannot have arrived on a later date');
+  return {
+    sets: ['commitment_minor = ?', 'commitment_currency = ?', 'commitment_file_id = ?', 'commitment_received_on = ?', 'commitment_revision = commitment_revision + 1'],
+    params: [minor, currency, fileId, received] as unknown[],
+  };
+}
+
+type CommitmentRow = {
+  stage: string; commit_status: string | null; amount_cents: number | null; commitment_minor: number | null; commitment_currency: string | null;
+  commitment_file_id: number | null; commitment_received_on: string | null; commitment_revision: number;
+};
+const commitmentRow = (env: Env, id: number, projectId: number) => env.DB.prepare(
+  `SELECT stage, commit_status, amount_cents, commitment_minor, commitment_currency, commitment_file_id, commitment_received_on, commitment_revision
+     FROM raise_prospects WHERE id = ? AND project_id = ?`,
+).bind(id, projectId).first<CommitmentRow>();
+
+/** What the save changed, one phrase each for Activity. The figure itself is not logged: a summary holds no amount. */
+function commitmentChanges(was: CommitmentRow, [minor, currency, fileId, received]: unknown[]): string[] {
+  const out: string[] = [];
+  if (was.commitment_minor !== minor || was.commitment_currency !== currency) {
+    out.push(minor == null ? 'commitment amount cleared' : was.commitment_minor == null ? 'commitment amount recorded' : 'commitment amount changed');
+  }
+  if (was.commitment_file_id !== fileId) out.push(fileId == null ? 'signed document removed' : was.commitment_file_id == null ? 'signed document attached' : 'signed document replaced');
+  if (was.commitment_received_on !== received) out.push(received == null ? 'received date cleared' : `received date ${received}`);
+  return out;
+}
+
 /** Edit investor: the same fields, each changed only when the body names it. */
 export async function updateProspect(env: Env, a: { projectId: number; userId: number; prospectId: number; body: Record<string, unknown> }) {
   const b = a.body;
@@ -759,6 +823,18 @@ export async function updateProspect(env: Env, a: { projectId: number; userId: n
   } else if (nextStage && nextStage !== 'committed') {
     sets.push('commit_status = ?'); params.push(null);
   }
+  // D6076: the commitment, saved as one set from the card the dialog was opened on.
+  let opened: string | null = null;
+  if (COMMITMENT_FIELDS.some((k) => has(b, k))) {
+    if (typeof b.expected_commitment !== 'string' || !b.expected_commitment) throw new WriterError(400, 'Open the investor again before saving a commitment');
+    const was = await commitmentRow(env, id, a.projectId);
+    if (!was) throw new WriterError(404, 'Prospect not found');
+    if (commitmentToken(was) !== b.expected_commitment) throw new CommitmentChanged(commitmentToken(was));
+    if ((nextStage ?? was.stage) !== 'committed') throw new WriterError(400, 'Only a committed investor has a commitment');
+    const c = await commitmentFields(env, a.projectId, b);
+    sets.push(...c.sets); params.push(...c.params); changed.push(...commitmentChanges(was, c.params));
+    opened = b.expected_commitment;
+  }
   if (has(b, 'notes')) { sets.push('notes = ?'); params.push(b.notes == null || b.notes === '' ? null : String(b.notes).slice(0, 4000)); changed.push('notes'); }
   if (has(b, 'email')) {
     const email = b.email == null || b.email === '' ? null : String(b.email).trim().toLowerCase();
@@ -771,8 +847,14 @@ export async function updateProspect(env: Env, a: { projectId: number; userId: n
     sets.push('email = ?'); params.push(email); changed.push('email');
   }
   if (!sets.length) throw new WriterError(400, 'Nothing to change');
-  await env.DB.prepare(`UPDATE raise_prospects SET ${sets.join(', ')}, updated_at = datetime('now') WHERE id = ? AND project_id = ?`)
-    .bind(...params, id, a.projectId).run();
+  const saved = await env.DB.prepare(`UPDATE raise_prospects SET ${sets.join(', ')}, updated_at = datetime('now') WHERE id = ? AND project_id = ?${opened == null ? '' : ` AND ${COMMITMENT_TOKEN_SQL} = ?`}`)
+    .bind(...params, id, a.projectId, ...(opened == null ? [] : [opened])).run();
+  if (opened != null && !Number(saved.meta?.changes ?? 0)) {
+    // Someone else's write landed between the check above and this one.
+    const now = await commitmentRow(env, id, a.projectId);
+    if (!now) throw new WriterError(404, 'Prospect not found');
+    throw new CommitmentChanged(commitmentToken(now));
+  }
   await logRaise(env, a.userId, a.projectId, 'capital-relationships', id, 'prospect_updated', `Investor edited: ${changed.join(', ')}`);
   return { ok: true as const, id };
 }

@@ -1,0 +1,5 @@
+| Research decision packet (`design/incoming/research-report-decision-packet/`) | founder (the producer owns the study); any signed-in account for the reviewer and the recipient | One frozen version of a study's findings that a named teammate accepts, returns or declines: the packet, Compare versions, Return one item, the recipient's summary and the producer's desk, each under `frontend/src/pages/research/packet/` | no route of its own: `/research/reviews?packet=…` (`&view=compare`, `&view=recipient`) and `/research/projects/:uid/study/report?packet=…` | {backend} | UPGRADE | Canvas landed 2026-12-22 (D10613, #10613, boards RST-36 to RST-46), approved by the owner on 2026-12-19. Built 2026-12-23 by #10613 (D10613 part 2): all boards but Eadwyn's task detail; the departures are listed in D10613-p2. Left: Eadwyn's task detail (RST-39, RST-46, RST-41 step 6). |
+
+backend:
+- `research_packets.ts` (the packet, its versions, decisions and the recipient's summary, D10613)
+- `research_study_reports.ts` (the report versions a packet draws on, D7727)

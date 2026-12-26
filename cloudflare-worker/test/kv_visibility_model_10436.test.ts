@@ -13,7 +13,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { memKV } from './_mem_kv.mjs';
 import { cachedR2, memR2 } from './_mem_r2.mjs';
-import { bumpActiveWS, getActiveWS } from '../src/services/realtime.ts';
+import { governorNamespace } from './_ai_governor_fixture.ts';
+import { bumpActiveWS, getActiveWS, getRealtimeStats } from '../src/services/realtime.ts';
 import { firstInWindow } from '../src/services/agents/alerts.ts';
 import { acquireRefreshLease } from '../src/integrations/refreshLease.ts';
 import { HALT_KEY, haltedAll } from '../src/agents/runtime.ts';
@@ -134,14 +135,24 @@ test('model: a failed put stores nothing, an unresolved one stores and still thr
 
 // ── one caller per class ────────────────────────────────────────────────────
 
-test('RL-B, EXPECTED FAILURE until #10557: two sockets opened in two places inside the window count as one, for good', async () => {
+test('RL-B: two sockets opened in two places inside the window count as one, for good, and the reader is told so (D10557)', async () => {
   const w = world();
   await bumpActiveWS(limits(w.here), 1);
   await bumpActiveWS(limits(w.there), 1);
   w.pass(DELAY);
-  assert.equal(await getActiveWS(limits(w.here)), 1, 'stale: two sockets are open');
+  assert.equal(await getActiveWS(limits(w.here)), 1, 'two sockets are open');
   w.pass(10 * DELAY);
-  assert.equal(await getActiveWS(limits(w.kv)), 1, 'it never corrects');
+  for (const env of [limits(w.kv), { ...limits(w.kv), PIPELINE_ROOM: {}, ONBOARDING_CHAT: {} }]) {
+    const stats = await getRealtimeStats(env);
+    assert.deepEqual([stats.active_ws, stats.active_ws_approximate], [1, true], 'it never corrects, and says it is approximate');
+    assert.match(stats.note, /active_ws is approximate/, 'with the rooms bound or not');
+  }
+});
+
+test('RL-B: a gauge that cannot be read is null, never zero', async () => {
+  const down = { get: async () => { throw new Error('synthetic'); } };
+  for (const env of [limits(down), {} as any]) assert.equal((await getRealtimeStats(env)).active_ws, null);
+  assert.equal(await getActiveWS(limits(memKV())), 0, 'no socket counted yet is a zero');
 });
 
 test('RL-C: a once-per-window marker lets one more through per place inside the window, then holds', async () => {
@@ -153,13 +164,17 @@ test('RL-C: a once-per-window marker lets one more through per place inside the 
   assert.equal(await firstInWindow(limits(w.there), 'k', 3600), false);
 });
 
-test('RL-D, EXPECTED FAILURE until #10556: two places inside the window both hold the refresh lease', async () => {
+test('RL-D (#10556): two places inside the window, and one of them holds the refresh lease', async () => {
   const w = world();
-  const a = await acquireRefreshLease(limits(w.here), 'calendly', 'conn_1');
-  const b = await acquireRefreshLease(limits(w.there), 'calendly', 'conn_1');
-  assert.deepEqual([a.acquired, b.acquired], [true, true], 'stale: one should wait');
-  const late = await acquireRefreshLease(limits(w.kv), 'calendly', 'conn_2');
-  assert.equal(late.acquired, false, 'and a reader that cannot see its own write holds nothing');
+  // The lease is in the Durable Object, which both places reach; the KV they also have is never asked.
+  const { ns } = governorNamespace();
+  const from = (kv: unknown) => ({ ...limits(kv), AI_GOVERNOR: ns });
+  const [a, b] = await Promise.all([acquireRefreshLease(from(w.here), 'calendly', 'conn_1'), acquireRefreshLease(from(w.there), 'calendly', 'conn_1')]);
+  assert.deepEqual([a.acquired, b.acquired], [true, false], 'current: the other waits');
+  assert.equal((await acquireRefreshLease(from(w.kv), 'calendly', 'conn_2')).acquired, true, 'and a reader that cannot see its own KV write can hold one');
+  await a.release();
+  assert.equal((await acquireRefreshLease(from(w.there), 'calendly', 'conn_1')).acquired, true, 'the release is seen at once');
+  assert.equal(w.kv._map.size, 0);
 });
 
 test('RL-E: a halt reaches another place after the delay, and so does lifting it', async () => {

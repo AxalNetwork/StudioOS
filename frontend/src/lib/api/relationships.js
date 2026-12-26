@@ -4,7 +4,7 @@ import { request } from '../api.js';
 // cloudflare-worker/src/routes/relationships.ts at /api/relationships (migration 653).
 //   sharing()                      GET  /relationships/sharing → { opted_in, teams: [{ key, kind, label, shared }] }
 //   setSharing(share)              PUT  /relationships/sharing { share } — every team I belong to
-//   setTeamSharing(key, share)     PUT  /relationships/sharing/teams/:key { share } — one team
+//   setTeamSharing(key, share)     PUT  /relationships/sharing/teams/:key { share, agents? } — one team
 //   whoKnows({ person|company|fund }) GET /relationships/who-knows → { query, people: [{ ref, teammate, team, person, how }] }
 //   whoKnowsRank(q, query)         POST /relationships/who-knows/rank?person=|company=|fund= { query }
 //                                  → { job: 'NE1', steps, rows: [{ ref, position, line }] } (#3938; a model run)
@@ -40,7 +40,8 @@ export const relationshipsApi = {
   summary: () => request('/relationships/summary'),
   sharing: () => request('/relationships/sharing'),
   setSharing: (share) => send('PUT', '/relationships/sharing', { share }),
-  setTeamSharing: (key, share) => send('PUT', `/relationships/sharing/teams/${id(key)}`, { share }),
+  // D10408: `agents` says the sharing card told the member that a venture team includes its AI agents. Only that card calls this.
+  setTeamSharing: (key, share) => send('PUT', `/relationships/sharing/teams/${id(key)}`, share ? { share, agents: true } : { share }),
   whoKnows: (q) => request(`/relationships/who-knows${askOf(q)}`),
   // #3938 NE1: ranks the people that same read answers; a model run, so the 30s default would abort it.
   whoKnowsRank: (q, query) => request(`/relationships/who-knows/rank${askOf(q)}`, { method: 'POST', timeoutMs: 60_000, body: JSON.stringify({ query }) }),

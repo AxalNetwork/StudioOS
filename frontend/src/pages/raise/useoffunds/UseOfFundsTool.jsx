@@ -18,6 +18,8 @@ import {
   useRead, usePlan,
 } from './UseOfFundsParts';
 import { Compare, Forecast, Scenarios } from './ScenariosForecast';
+import { RunwayForecast } from './RunwayForecast.jsx';
+import { RunwayCompared } from './RunwayCompared.jsx';
 import { CapTableLinkDialog, FoundersAfterCard, PaidForBy } from './CapTableLink';
 import { useUseOfFundsHome } from './useOfFundsRead.js';
 
@@ -898,9 +900,9 @@ export function UseOfFundsTabPage({ tab, sub = null, projectId, projectStatus = 
   else if (!projectId) body = <div className="h-24 animate-pulse rounded-xl bg-axal-ground dark:bg-gray-800" data-testid="uof-loading" />;
   else if (tab === 'allocation') body = <Allocation projectId={projectId} search={search} api={api} phone={phone} />;
   else if (tab === 'milestones') body = <Milestones projectId={projectId} search={search} api={api} />;
-  else if (tab === 'runway' && sub === 'forecast') body = <Forecast projectId={projectId} search={search} api={api} />;
+  else if (tab === 'runway' && sub === 'forecast') body = <><RunwayForecast projectId={projectId} search={search} /><Forecast projectId={projectId} search={search} api={api} /></>;
   else if (tab === 'runway') body = <Runway projectId={projectId} search={search} api={api} />;
-  else if (tab === 'scenarios' && sub === 'compare') body = <Compare projectId={projectId} search={search} api={api} />;
+  else if (tab === 'scenarios' && sub === 'compare') body = <><RunwayCompared projectId={projectId} search={search} /><Compare projectId={projectId} search={search} api={api} /></>;
   else if (tab === 'scenarios') body = <Scenarios projectId={projectId} search={search} api={api} />;
   else if (tab === 'actuals') body = <Actuals projectId={projectId} api={api} />;
   else body = <History projectId={projectId} api={api} />;

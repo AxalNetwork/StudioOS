@@ -25,6 +25,7 @@ files say how to act on it.
 | `D1_RECOVERY.md` | Recover D1 when the data is wrong and a Worker rollback will not help. |
 | `COUNTRY_CATALOGUE_RECONCILE.md` | Check every country figure in the licence-pricing catalogue against its history, repair the one value with no history row, build and send the import through the supported route, and read again (D7714). |
 | `SCHEMA_DRIFT.md` | What schema checks run before a deploy, what the post-deploy `schema-drift` job finds after it, and how a red result is escalated and corrected without silencing the check (#4591). |
+| `EDGE_INCIDENT_READINESS_10620.md` | See what protects the pilot's eight surfaces, which Cloudflare features each plan has, who decides in four rehearsed incidents, and what is still held or unverified (D10620). Its data is `EDGE_INCIDENT_READINESS_10620.json`. |
 | `INCIDENT_RESPONSE.md` | Respond to an incident: severities, response times and who is paged. |
 | `CLAUDE_REVIEW.md` | Run, tune and cost the advisory pull-request review on the Anthropic API. |
 | `FREE_SECURITY_7899.md` | Maintain free deterministic GitHub security controls, handle scanner findings through S21, and roll out Dependency Review safely through the merge queue. |

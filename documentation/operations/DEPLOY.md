@@ -777,14 +777,24 @@ this workflow's last 30 `main` runs and, newest first, each run's jobs until one
 published: its `Deploy to Cloudflare Worker` step concluded `success` (a job
 that failed at `Apply pending D1 migrations` did not). The check adds
 `release_stale` to the `[alert] scheduled production operations not running`
-issue when that run started more than 24 hours ago (`RELEASE_MAX_AGE_MS`) and the
+issue when that step finished more than 24 hours ago (`RELEASE_MAX_AGE_MS`) and the
 `main` tip is not the commit it published. The alert names that commit and its
-age. A deploy job waiting on the production environment's approval for more than
+age. A release whose live smoke failed adds `release_unverified` (D10489). One whose
+smoke is missing or could not check the previous build, or that still has an
+unfinished follow-up, opens nothing by itself, but keeps an open alert open. A deploy job waiting on the production environment's approval for more than
 an hour adds `approval_pending`. The reason clears on the first hourly read that
 finds a publish in the last 24 hours, or finds the published commit at the
 `main` tip. The issue closes once no scheduled operation has a reason left. If
 the check cannot read the listing, the jobs or the tip, an open alert stays open
 and the check fails visibly.
+
+**What one run came to (D10489, #10489).** `node scripts/release-record.mjs <run id>`,
+with `GITHUB_TOKEN` (`actions: read`) and `GITHUB_REPOSITORY` set, prints one record
+for a run of the deploy workflow: its outcome (`published`,
+`verified_awaiting_execution`, `verified_then_cancelled`, `rejected`,
+`admission_failed` or `superseded`), the time its publisher spent queued, and a
+separate status for publication, smoke, schema check, branch rollout and evidence.
+It only reads. What it cannot read is `unavailable`, never a pass or a failure.
 
 ### 5.1 A 401 from a token you minted is not a broken deploy
 

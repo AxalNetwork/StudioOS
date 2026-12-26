@@ -16,7 +16,7 @@ import research from '../src/routes/research.ts';
 import removals, { REMOVAL_REFUSALS } from '../src/routes/research_library_removals.ts';
 import { REMOVAL_SWEEP_LIMIT, sweepRemovals } from '../src/services/libraryRemovals.ts';
 import { sweepResearchIndex } from '../src/services/researchIndexSweep.ts';
-import { reconcileRoomRefs } from '../src/services/roomLibrary.ts';
+import { lapseRoom, reconcileRoomRefs } from '../src/services/roomLibrary.ts';
 import { embedAndUpsertById } from '../src/services/vectorize.ts';
 import { AUTH_ERROR_STATUSES } from '../src/util/authErrors.ts';
 import { d1Over, onStatements } from './_d1_sqlite.mjs';
@@ -154,6 +154,50 @@ test('an index run that finishes after the withdrawal leaves nothing behind, and
     assert.equal(await embedAndUpsertById(w.env, 'research_doc' as any, 901), false);
     assert.ok(w.row().chunk_count > 0);
     assert.deepEqual([w.index.ids.size > 0, w.row().index_confirmed_at === null], [mode === 'down', mode === 'down'], mode);
+  }
+});
+
+test('a file that was replaced while the index refused the delete still owes every old entry when it is withdrawn', async (t) => {
+  const w = world(t);
+  w.index.mode = 'down';
+  w.db.exec("UPDATE data_room_files SET r2_key = 'room/v2'");
+  assert.equal(await reconcileRoomRefs(w.env, HOLDER), 0);
+  assert.equal(await embedAndUpsertById(w.env, 'research_doc' as any, 901), true);
+  assert.equal(w.index.ids.size, 45, 'the new file is one passage, and 44 of the old ones are still there');
+  w.index.mode = 'ok';
+  await w.withdraw();
+  assert.deepEqual([w.row().chunk_count, !!w.row().index_confirmed_at, w.index.ids.size], [45, true, 0]);
+});
+
+test('a file indexed while the room is being closed is owed by its own count, not the one read before', async (t) => {
+  const w = world(t, null);
+  w.index.mode = 'late';
+  let done = false;
+  const DB = onStatements(w.env.DB, (sql: string) => {
+    if (done || !/INSERT INTO research_library_removals/.test(sql)) return;
+    done = true;
+    w.db.exec("UPDATE research_documents SET index_state = 'indexed', chunk_count = 3 WHERE id = 901");
+    for (let n = 0; n < 3; n++) w.index.ids.add(`research_doc:901:${n}`);
+  });
+  assert.equal(await lapseRoom({ ...w.env, DB }, 7, 'library_off'), 1);
+  assert.deepEqual([done, w.row().chunk_count, w.row().index_confirmed_at], [true, 3, null]);
+  w.index.mode = 'ok';
+  assert.deepEqual([await sweepRemovals(w.env), w.index.ids.size], [{ tried: 1, confirmed: 1 }, 0]);
+});
+
+test('a file withdrawn before these records existed gets one when an index run finishes after it', async (t) => {
+  for (const mode of ['ok', 'down'] as const) {
+    const w = world(t, null);
+    const read = w.env.FILES.get;
+    w.env.FILES.get = async (key: string) => {
+      await w.withdraw();
+      w.db.exec('DELETE FROM research_library_removals');
+      w.index.mode = mode;
+      return read(key);
+    };
+    assert.equal(await embedAndUpsertById(w.env, 'research_doc' as any, 901), false);
+    const { lost_at } = w.db.prepare('SELECT lost_at FROM research_room_refs').get() as any;
+    assert.deepEqual([w.row().reason, w.row().withdrawn_at, w.row().chunk_count > 0, w.index.ids.size > 0, w.row().index_confirmed_at === null], ['revoked', lost_at, true, mode === 'down', mode === 'down'], mode);
   }
 });
 
