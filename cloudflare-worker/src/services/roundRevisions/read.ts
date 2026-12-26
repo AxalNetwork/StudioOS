@@ -5,7 +5,7 @@
 import type { Env } from '../../types';
 import { readRecord } from '../capTableRecord';
 import { peopleOn, type Person } from './access';
-import { block, cashOf, commitmentsOf, usesOf, type Scope } from './figures';
+import { block, cashOf, commitmentsOf, usesOf, type Scope } from './position';
 import { instrumentsView, outstanding, type RecordRead, type TermRow } from './instruments';
 import { differenceOf, sideOf, todayOf, type Ask, type Side } from './ownership';
 import { RoundRefusal } from './refusal';

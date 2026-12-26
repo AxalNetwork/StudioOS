@@ -12,7 +12,7 @@ instrument's terms and the comparison of two scenarios (#10647). The decision is
 | `instruments.ts` | Each instrument's term states, and which ones stop a dilution figure. Pure. |
 | `ownership.ts` | Ownership before and after, through the cap table's `simulate`, and the difference of two sides. Pure. |
 | `money.ts` | Indicated, signed, received and withdrawn, one line per currency. Pure. |
-| `figures.ts` | Uses, cash and commitments, read from the stores that hold them. |
+| `position.ts` | Uses, cash and commitments, read from the stores that hold them. |
 | `store.ts` | The reads and writes of this feature's four tables. |
 | `read.ts` | The three reads the routes answer. |
 | `refusal.ts` | The one error these files throw. |

@@ -26,7 +26,7 @@ import type { RouteMount } from '../util/routeRegistry';
 import { capitalStaff } from '../services/capRelAccess';
 import { isSupportSession } from '../services/companyAccess';
 import { roundReach } from '../services/roundRevisions/access';
-import type { Scope } from '../services/roundRevisions/figures';
+import type { Scope } from '../services/roundRevisions/position';
 import { compareRead, overview, revisionRead } from '../services/roundRevisions/read';
 import { RoundRefusal } from '../services/roundRevisions/refusal';
 import { addGap, returnTo, saveRevision, setReview, updateGap } from '../services/roundRevisions/store';

@@ -14,7 +14,7 @@ import { liveFiles } from '../dataRoomTrash';
 import { isDay } from '../runwayBridge/dates';
 import { readRecord } from '../capTableRecord';
 import { peopleOn } from './access';
-import type { Scope } from './figures';
+import type { Scope } from './position';
 import { outstanding, snapshot, stateNow, type RecordRead, type TermName, type TermRow } from './instruments';
 import { RoundRefusal, invalid } from './refusal';
 import { TERM_FIELDS, changedParts, readTerms, words, type Terms } from './terms';
