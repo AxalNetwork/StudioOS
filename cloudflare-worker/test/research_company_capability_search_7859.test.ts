@@ -321,3 +321,13 @@ test('when the served count disagrees with the facts read, the answer is a 503, 
     f.db.close();
   }
 });
+
+test('D7824: the access register names every route this file mounts, the search included', async () => {
+  const { COMPANY_PROJECTIONS } = await import('../src/services/researchCompanyReadAccess.ts');
+  const { default: facts, mount } = await import('../src/routes/research_company_facts.ts');
+  const mounted = [...new Set(facts.routes.filter((r: any) => r.method !== 'ALL').map((r: any) => `${r.method} ${mount.path}${r.path}`))].sort();
+  const registered = COMPANY_PROJECTIONS.filter((p) => p.file === 'routes/research_company_facts.ts');
+  assert.ok(mounted.includes('GET /api/research/company-facts/search'));
+  assert.deepEqual(registered.flatMap((p) => p.routes).sort(), mounted);
+  assert.deepEqual([...new Set(registered.map((p) => p.rule))], ['companies']);
+});

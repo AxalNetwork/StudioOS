@@ -22,7 +22,8 @@ type Call = { method: string; path: string; body: any; raw: string };
 
 function fixture(t: TestContext, extra: Record<string, unknown> = {}) {
   const { DB, db } = makeD1(migration('202611141540_5979_section_incident_outbox.sql')
-    + migration('202611160958_5984_section_incident_issue.sql') + migration('202612051032_5987_section_incident_recovery.sql'));
+    + migration('202611160958_5984_section_incident_issue.sql') + migration('202612051032_5987_section_incident_recovery.sql')
+    + migration('202612231540_5679_section_incident_version_order.sql'));
   t.after(() => db.close());
   const env = { DB, GITHUB_ACCESS_TOKEN: 'fixture-token', GITHUB_REPO_OWNER: 'fixture-owner', GITHUB_REPO_NAME: 'fixture-repo',
     AXAL_SECTION_INCIDENT_GITHUB: 'enabled', ...extra } as unknown as Env;
@@ -58,10 +59,11 @@ function fixture(t: TestContext, extra: Record<string, unknown> = {}) {
     }
     throw new Error(`unexpected GitHub call ${call.method} ${path}`);
   });
+  // D10447: an operation has one episode, so each further episode here is its own operation.
   const occur = async (eventId: string, episodeId = 'episode-1') => {
     const tasks: Promise<unknown>[] = [];
     enqueueSectionIncident(env, { waitUntil: task => tasks.push(task) },
-      { episodeId, eventId, fingerprint, section, kind: 'occurrence' });
+      { episodeId, eventId, fingerprint: episodeId === 'episode-1' ? fingerprint : `${fingerprint}-${episodeId}`, section, kind: 'occurrence' });
     await Promise.all(tasks);
   };
   const row = (episodeId = 'episode-1') => db.prepare('SELECT * FROM section_incident_outbox WHERE episode_id = ?').get(episodeId) as any;

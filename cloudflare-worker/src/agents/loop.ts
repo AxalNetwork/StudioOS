@@ -60,7 +60,7 @@ import { moduleOf } from '../services/agents/catalogue';
 import { logCycleWrite, type CycleWrite } from '../services/cycleActivity';
 import { readAll, READERS, type ReadContext } from '../services/agents/reads';
 import { depsOf, isReady, taskEvent, type TaskRow } from '../services/agents/tasks';
-import { canRead, companyAgentProject, effectiveBook, logEvent, scopeOfAgent, type AgentRow, type Scope } from '../services/agents/teams';
+import { companyAgentProject, effectiveBook, logEvent, maySponsor, scopeOfAgent, type AgentRow, type Scope } from '../services/agents/teams';
 import type { Rules } from '../services/agents/catalogue';
 import { handoffBlockFor, handsOffTo, parseHandoff, proposeHandoff } from '../services/agents/handoffs';
 import { sessionBlock, sessionSkill } from '../services/agents/sessions';
@@ -187,8 +187,8 @@ async function preflight(d: LoopDeps, l: Loaded): Promise<Cleared | Refused> {
       : { ok: false, status: 'refused', refusal: 'scope_gone', summary: 'The team is gone.' };
   }
   const sponsor = await sponsorOf(d.env, l.agent);
-  if (!sponsor || !(await canRead(d.env, s, sponsor))) {
-    return { ok: false, status: 'refused', refusal: 'sponsor_lost_access', summary: 'The sponsor can no longer see this team.', pause: 'sponsor_left' };
+  if (!sponsor || !(await maySponsor(d.env, s, sponsor))) {
+    return { ok: false, status: 'refused', refusal: 'sponsor_lost_access', summary: 'The sponsor can no longer manage this team.', pause: 'sponsor_left' };
   }
   if (s.kind === 'project') {
     // #3850 (E6): checked again here, so a run admitted before a move ends at this step too.
@@ -245,7 +245,7 @@ export async function buildContext(d: LoopDeps, l: Loaded): Promise<Built> {
   const document = target?.kind === 'document' && typeof target.id === 'string' ? `data_room_file:${target.id}` : null;
   // D7701: the same selected fund binds context and the pre-charge readiness check.
   const fund = target?.kind === 'fund' && typeof target.id === 'string' ? `vc_fund:${target.id}` : null;
-  const rc: ReadContext = { scope: s, agent: l.agent, projectId, document, fund };
+  const rc: ReadContext = { scope: s, agent: l.agent, projectId, document, fund, runUid: l.run.uid };
   // D7076: none of these depends on another, so they run together; the book's reads a few at a time (`readAll`).
   const [results, notesRes, goal, handTo, handoff] = await Promise.all([
     readAll(d.env, c.reads, rc, d.readers),

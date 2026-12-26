@@ -1,8 +1,10 @@
 /**
  * D5532 part 2 (#5532): the production Worker never uploads source maps.
  *
- * Wrangler 4.x loads and uploads source maps whenever `upload_source_maps` is
- * unset; only an explicit `false` skips them. Cloudflare refuses a publish
+ * Through Wrangler 4.169, maps load whenever `upload_source_maps` is unset;
+ * only an explicit `false` skips them. Wrangler 4.173 loads them when the key
+ * is unset and Workers Observability is on, which this Worker enables, and
+ * still skips them for an explicit `false`. Cloudflare refuses a publish
  * whose maps exceed 15 MiB gzipped (code 10021), and every publish from
  * 2026-11-13 failed that way. This pins the key at the top level (which
  * `--env production` inherits) and forbids any section turning it back on.
@@ -33,19 +35,41 @@ test('D5532: no section of wrangler.toml turns source-map upload back on', () =>
 test('D5532: the installed Wrangler skips source maps only for an explicit false', () => {
   // The behaviour this config depends on, read from the pinned Wrangler itself.
   const cli = readFileSync(resolve(import.meta.dirname, '../node_modules/wrangler/wrangler-dist/cli.js'), 'utf8');
-  // Wrangler 4.166 moved this from a local constant to the returned object.
-  // Keep the strict false guard, independent of that packaging/local-name change.
-  const decision = cli.match(/(?:const sourceMaps =|sourceMaps:)\s*(uploadSourceMaps === false \? void 0 : loadSourceMaps)\(/);
-  assert.ok(decision, 'installed Wrangler must retain the explicit-false source-map guard');
   assert.match(cli, /uploadSourceMaps:\s*config\d*\.upload_source_maps,/);
-  for (const uploadSourceMaps of [false, undefined, true, null, 0, '']) {
+  const maps = { fixture: 'maps' };
+  // Wrangler 4.166–4.169: only an explicit false skips the load.
+  const legacy = cli.match(/(?:const sourceMaps =|sourceMaps:)\s*(uploadSourceMaps === false \? void 0 : loadSourceMaps)\(/);
+  if (legacy) {
+    for (const uploadSourceMaps of [false, undefined, true, null, 0, '']) {
+      let calls = 0;
+      const actual = runInNewContext(`${legacy[1]}()`, {
+        uploadSourceMaps,
+        loadSourceMaps: () => { calls++; return maps; },
+      });
+      assert.equal(calls, uploadSourceMaps === false ? 0 : 1);
+      assert.equal(actual, uploadSourceMaps === false ? undefined : maps);
+    }
+    return;
+  }
+  // Wrangler 4.173: explicit false still skips; an unset key follows observability.
+  const decision = cli.match(/function shouldUploadSourceMaps\(uploadSourceMaps, observability\) \{\s*return uploadSourceMaps \?\? isObservabilityEnabled\(observability\);\s*\}/);
+  const observabilityFn = cli.match(/function isObservabilityEnabled\(observability\) \{\s*return [^}]+\}/);
+  assert.ok(decision, 'installed Wrangler must retain the explicit-false source-map guard');
+  assert.ok(observabilityFn, 'installed Wrangler must retain the observability source-map default');
+  assert.match(cli, /sourceMaps:\s*shouldUploadSourceMaps\(uploadSourceMaps, observability\) \? loadSourceMaps\(/);
+  const enabled = { enabled: true };
+  for (const uploadSourceMaps of [false, undefined, true]) {
     let calls = 0;
-    const maps = { fixture: 'maps' };
-    const actual = runInNewContext(`${decision[1]}()`, {
-      uploadSourceMaps,
-      loadSourceMaps: () => { calls++; return maps; },
-    });
-    assert.equal(calls, uploadSourceMaps === false ? 0 : 1);
-    assert.equal(actual, uploadSourceMaps === false ? undefined : maps);
+    const actual = runInNewContext(
+      `${observabilityFn[0]}\n${decision[0]}\nshouldUploadSourceMaps(uploadSourceMaps, observability) ? loadSourceMaps() : undefined`,
+      {
+        uploadSourceMaps,
+        observability: enabled,
+        loadSourceMaps: () => { calls++; return maps; },
+      },
+    );
+    const loads = uploadSourceMaps !== false;
+    assert.equal(calls, loads ? 1 : 0);
+    assert.equal(actual, loads ? maps : undefined);
   }
 });

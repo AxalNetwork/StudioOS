@@ -68,7 +68,9 @@ test('export.csv answers text/csv under a .csv file name', async () => {
     assert.match(body, /^Month,Units,Revenue,Gross Profit,Marketing,Fixed Cost,Net,Cash$/m);
     assert.match(body, /^starting_cash,12345$/m);
     // The sensitivity headers are the route's own text, not typed: no apostrophe.
-    assert.match(body, /^Driver,-?\d+% \(runway mo\)|,\+\d+% \(runway mo\)/m);
+    const header = body.split('\n').find((line) => /^Driver,.*\(runway mo\)/.test(line)) ?? '';
+    assert.match(header, /^Driver(?:,[+-]\d+% \(runway mo\))+$/, 'every change column is a signed percentage');
+    assert.match(header, /,-\d+% /); assert.match(header, /,\+\d+% /);
     assert.doesNotMatch(body, /'\+\d+% \(runway mo\)/);
   } finally { db.close(); }
 });

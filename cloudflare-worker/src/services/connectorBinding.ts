@@ -15,7 +15,7 @@
  * latest sync failed, and otherwise after STALE_AFTER_HOURS without a good one.
  */
 import type { Env } from '../types';
-import { CONNECTOR_METADATA } from '../integrations/registry';
+import { CONNECTOR_METADATA, type InBuild } from '../integrations/registry';
 import { MODULE_LABELS } from '../integrations/moduleLabels';
 
 export const STALE_AFTER_HOURS = 24;
@@ -34,7 +34,7 @@ export type ProjectBinding = {
   effective: boolean;
   /** The modules a sync would feed, with no counts: what will feed after sync (BLS03). Empty unless the company scope holds. */
   feeds_after_sync: string[];
-  last_good_read: { at: string; source: string; repositories: string[] | null; partial: boolean } | null;
+  last_good_read: { at: string; source: string; repositories: string[] | null; partial: boolean; in_build?: InBuild } | null;
   stale: { since: string | null; hours: number | null } | null;
   reason: string;
 };
@@ -132,6 +132,14 @@ export function projectBinding(i: BindingInput): ProjectBinding {
 const readRepos = (payload: Record<string, unknown>, sees: boolean) =>
   sees && Array.isArray(payload.repositories) ? (payload.repositories as unknown[]).filter((r): r is string => typeof r === 'string') : null;
 
+/** D9927: the four figures a sync kept on its row, or nothing when it kept none or one is not a count. */
+function inBuildOf(v: unknown): { in_build?: InBuild } {
+  const o = (v && typeof v === 'object' ? v : {}) as Record<string, unknown>;
+  const n = [o.issues, o.pull_requests, o.releases, o.contributors];
+  if (!n.every((x): x is number => Number.isSafeInteger(x) && (x as number) >= 0)) return {};
+  return { in_build: { issues: n[0], pull_requests: n[1], releases: n[2], contributors: n[3] } };
+}
+
 /**
  * The last successful read of `projectId` by each connection: one statement.
  * A sync row names its venture (`project_id` on its payload, from D8774 on).
@@ -160,7 +168,7 @@ export async function lastGoodReads(env: Env, connections: { id: number; config_
     for (const r of rows) {
       const payload = configOf(r.payload_json);
       out.set(Number(r.integration_id), {
-        at: String(r.created_at), source: 'GitHub sync', repositories: readRepos(payload, sees(Number(r.integration_id))), partial: payload.partial === true,
+        at: String(r.created_at), source: 'GitHub sync', repositories: readRepos(payload, sees(Number(r.integration_id))), partial: payload.partial === true, ...inBuildOf(payload.in_build),
       });
     }
   } catch { /* no read is said rather than a guessed one */ }

@@ -41,6 +41,9 @@ function fixture() {
   loadSchema(db);
   db.exec(`INSERT INTO users (id, email, name, role) VALUES (${OWNER}, 'owner@example.test', 'Ola Owner', 'founder');
     INSERT INTO ai_topup_accounts (user_id, balance_microusd) VALUES (${OWNER}, 5000000);`);
+  // D7836: a run reads the site its directory record holds, so each company these runs name is a record.
+  const co = db.prepare("INSERT INTO research_company_directory (uid, name, website, source_name, source_url, as_of) VALUES (?, ?, ?, 'Fixture', 'https://source.example', '2026-11-01')");
+  for (const [uid, name, host] of [['co-1', 'Ledgerline', 'ledgerline.example'], ['co-2', 'Downco', 'down.example']]) co.run(uid, name, `https://${host}`);
   return db;
 }
 

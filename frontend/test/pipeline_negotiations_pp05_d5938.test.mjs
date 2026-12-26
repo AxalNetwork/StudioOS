@@ -329,3 +329,42 @@ test('on a phone the stages are one radio group over one list, not four lanes', 
     if (saved === undefined) delete globalThis.matchMedia; else globalThis.matchMedia = saved;
   }
 });
+
+// #9817, PP-14: the selector's "7/5 ▲", and the words a screen reader gets.
+async function phoneStages(options) {
+  const saved = globalThis.matchMedia;
+  globalThis.matchMedia = () => ({ matches: true, addEventListener() {}, removeEventListener() {} });
+  const { m, f, done } = await mount(options);
+  try {
+    if (options.chip) await f.press(f.buttons(options.chip)[0]);
+    const radios = f.all().filter((n) => m.props(n)?.role === 'radio' && n.parentNode && m.props(n.parentNode)?.['aria-label'] === 'Stage');
+    return radios.map((r) => [f.textOf(r).trim(), m.props(r)['aria-label']]);
+  } finally {
+    await done();
+    if (saved === undefined) delete globalThis.matchMedia; else globalThis.matchMedia = saved;
+  }
+}
+
+test('#9817 PP-14: each phone stage shows its count against the firm limit, marked over or full, whatever the chip', async () => {
+  const drawn = [
+    ['Scoping 0', 'Scoping, 0, no limit'],
+    ['Terms 2/1 ▲', 'Terms, 2 of 1, 1 over'],
+    ['Legal 1/1 ■', 'Legal, 1 of 1, full'],
+    ['Ready 0/0', 'Ready to sign, 0 of 0, no capacity'],
+  ];
+  assert.deepEqual(await phoneStages({ limits: LIMITS }), drawn);
+  assert.deepEqual(await phoneStages({ limits: LIMITS, chip: 'Awaiting you' }), drawn, 'the chip changed the count');
+});
+
+test('#9817 PP-14: a selected company, an unreadable limit and an unfinished read compare nothing on the phone', async () => {
+  const plain = [['Scoping 0', 'Scoping, 0'], ['Terms 2', 'Terms, 2'], ['Legal 1', 'Legal, 1'], ['Ready 0', 'Ready to sign, 0']];
+  assert.deepEqual(await phoneStages({ limits: LIMITS, company: { id: 7, company_name: 'Paper Birch' } }), plain);
+  assert.deepEqual((await phoneStages({ limits: { ...LIMITS, terms: 'x' } }))[1], plain[1]);
+  const partway = await phoneStages({
+    list: async (cursor, rows) => {
+      if (cursor) throw new Error('later page unavailable');
+      return { ...body(rows), wip_limits: LIMITS, next_cursor: 'remaining' };
+    },
+  });
+  assert.deepEqual(partway[1], ['Terms', 'Terms, count unavailable']);
+});

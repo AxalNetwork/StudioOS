@@ -6,6 +6,7 @@
  *   GET  /sharing                          my teams, and whether my relationships are shared with each
  *   PUT  /sharing                          { share } — the one opt-in, for every team I belong to
  *   PUT  /sharing/teams/:key               { share } — on or off for one of my teams
+ *        Both PUTs take `agents: true` when the page said a venture team includes its AI agents (D10408)
  *   GET  /who-knows?person=|company=|fund= the teammates who shared and know them, and how
  *   POST /who-knows/rank?person=|company=|fund= { query } — #3938 NE1: ranks exactly the people that
  *        read answers against what the member needs; each row is { ref, position, line }
@@ -105,7 +106,7 @@ relationships.get('/sharing', async (c) => {
 relationships.put('/sharing', async (c) => {
   const user = await member(c);
   if (user instanceof Response) return user;
-  try { return c.json(await setShare(c.env, user, '*', share(await body(c)))); } catch (e) { return failure(c, e); }
+  try { const b = await body(c); return c.json(await setShare(c.env, user, '*', share(b), b.agents === true)); } catch (e) { return failure(c, e); }
 });
 
 relationships.put('/sharing/teams/:key', async (c) => {
@@ -114,7 +115,8 @@ relationships.put('/sharing/teams/:key', async (c) => {
   try {
     const key = c.req.param('key');
     if (key === '*') throw new RelationshipRefusal(404, 'not_found', 'Not found.');
-    return c.json(await setShare(c.env, user, key, share(await body(c))));
+    const b = await body(c);
+    return c.json(await setShare(c.env, user, key, share(b), b.agents === true));
   } catch (e) { return failure(c, e); }
 });
 

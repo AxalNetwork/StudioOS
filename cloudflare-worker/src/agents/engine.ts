@@ -338,6 +338,8 @@ export type TaskMove = keyof typeof BOARD_FOR;
  * Move a task from one of `from` to `to`, keeping a project board's column in
  * step (a task with no column keeps none). Conditional on `from`, so a retried
  * step moves nothing twice. Returns whether it moved.
+ * D10661: a counted discard (`attemptsPlus`) never matches a task already left to a person (`needs_person`): that is
+ * the third discard's own result, so the step that wrote it would count it again when it is retried.
  */
 export async function moveTask(env: Env, taskId: number, to: TaskMove, from: readonly string[],
   o: { blockedReason?: string | null; attemptsPlus?: boolean; attemptsWere?: number } = {}): Promise<boolean> {
@@ -346,9 +348,10 @@ export async function moveTask(env: Env, taskId: number, to: TaskMove, from: rea
         SET status = ?, board_column = CASE WHEN board_column IS NULL THEN NULL ELSE ? END,
             close_reason = CASE WHEN board_column IS NOT NULL AND ? = 'done' THEN 'completed' ELSE NULL END,
             blocked_reason = ?, attempts = attempts + ?, updated_at = CURRENT_TIMESTAMP
-      WHERE id = ? AND status IN (SELECT value FROM json_each(?)) AND (? IS NULL OR attempts = ?)`,
+      WHERE id = ? AND status IN (SELECT value FROM json_each(?)) AND (? IS NULL OR attempts = ?)
+        AND (? = 0 OR status <> 'blocked' OR blocked_reason IS NOT 'needs_person')`,
   ).bind(to, BOARD_FOR[to], to, to === 'blocked' ? o.blockedReason ?? null : null, o.attemptsPlus ? 1 : 0,
-    taskId, JSON.stringify(from), o.attemptsWere ?? null, o.attemptsWere ?? null).run();
+    taskId, JSON.stringify(from), o.attemptsWere ?? null, o.attemptsWere ?? null, o.attemptsPlus ? 1 : 0).run();
   return !!r.meta?.changes;
 }
 
@@ -359,7 +362,11 @@ export async function runByUid(env: Env, uid: string): Promise<RunRow | null> {
   return env.DB.prepare('SELECT * FROM agent_task_runs WHERE uid = ?').bind(uid).first<RunRow>();
 }
 
-/** One step's line on the timeline. A summary is a short sentence or a code, never a prompt or an output. */
+/**
+ * One step's line on the timeline. A summary is a short sentence or a code, never a prompt or an output.
+ * D10661: an ended run keeps the state it ended in. A step that runs again after it (its result was lost, or the run was
+ * cancelled meanwhile) writes nothing here, so it can neither reopen the run nor add a second line.
+ */
 export async function markRun(env: Env, uid: string, step: RunStep, entry: Omit<StepEntry, 'name' | 'at'>,
   patch: { status?: string; refusal?: string | null; ended?: boolean; started?: boolean; usageLogId?: number | null; proposalUid?: string | null } = {}) {
   const line: StepEntry = { name: step, at: sqlNow(), ...entry, summary: entry.summary.slice(0, 200) };
@@ -371,7 +378,7 @@ export async function markRun(env: Env, uid: string, step: RunStep, entry: Omit<
             started_at = CASE WHEN ? AND started_at IS NULL THEN CURRENT_TIMESTAMP ELSE started_at END,
             ended_at = CASE WHEN ? THEN CURRENT_TIMESTAMP ELSE ended_at END,
             updated_at = CURRENT_TIMESTAMP
-      WHERE uid = ?`,
+      WHERE uid = ? AND ended_at IS NULL`,
   ).bind(step, JSON.stringify(line), patch.status ?? null, 'refusal' in patch ? 1 : 0, patch.refusal ?? null,
     patch.usageLogId ?? null, patch.proposalUid ?? null, patch.started ? 1 : 0, patch.ended ? 1 : 0, uid).run();
 }

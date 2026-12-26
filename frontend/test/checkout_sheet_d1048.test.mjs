@@ -46,7 +46,7 @@ const SPEC = { id: 'growth', name: 'Validate + Build', tag: 'Prove the idea, the
 
 test('a price from prices[], with its id; yearly as a monthly figure and the billed total; none for another currency', () => {
   const m = intervalPrice(GROWTH, 'monthly');
-  assert.deepEqual([m.priceId, m.line, m.subtotal, m.ai], ['price_2000_month', '$20 / month', '$20.00', '$5.00 of AI a month']);
+  assert.deepEqual([m.priceId, m.line, m.subtotal, m.ai], ['price_2000_month', '$20 / month', '$20.00', '$5.00 monthly AI allowance']);
   const y = intervalPrice(GROWTH, 'yearly');
   assert.deepEqual([y.priceId, y.line, y.subtotal], ['price_20400_year', '$17 / month, $204 billed yearly', '$204.00']);
   assert.equal(intervalPrice({ prices: [price(2000, 'month', { currency: 'eur' })] }, 'monthly'), null);
@@ -69,7 +69,7 @@ test('who pays here: staff, an Explorer, another profile, no price, a change on 
 test('Included: the AI allowance, storage as not read, the card\'s lines without its own AI line', () => {
   const lines = includedLines(GROWTH, SPEC, 'monthly');
   assert.deepEqual(lines.map((l) => [l.text, l.measured]), [
-    ['$5.00 of AI a month', true],
+    ['$5.00 monthly AI allowance', true],
     ['Storage per plan is #2449’s, not read here yet.', false],
     ['Unlimited startups', true],
   ]);
@@ -112,7 +112,7 @@ test('mounted on /pricing: Upgrade opens the sheet in place, quoted, no payment 
     await settle();
     assert.ok(byId('checkout-sheet'), 'the sheet is open');
     assert.equal(props(byId('checkout-sheet'))['aria-modal'], 'true');
-    assert.match(text(byId('checkout-summary')), /Founder.*Validate \+ Build.*\$20 \/ month.*\$5\.00 of AI a month.*not read here yet.*Subtotal\$20\.00.*Due today\$20\.00/s);
+    assert.match(text(byId('checkout-summary')), /Founder.*Validate \+ Build.*\$20 \/ month.*\$5\.00 monthly AI allowance.*not read here yet.*Subtotal\$20\.00.*Due today\$20\.00/s);
     // D1053 moved the sheet onto the quote: Continue and today's form are gone; opening quotes and starts nothing.
     assert.ok(byId('checkout-pay'), 'the one primary button');
     assert.ok(seen.some((u) => u.includes('/billing/checkout/quote')), 'the totals are quoted');
@@ -311,7 +311,7 @@ test('D1053 PAYX7–PAYX8: the status words, the slow line, and What you get now
   assert.match(statusView({ state: 'scheduled', change_at: '2026-11-21T00:00:00Z' }).title, /21 Nov 2026/);
   assert.match(statusView({ state: 'failed' }).line, /You were not charged/);
   const lines = whatYouGet({ ai_allowance_microusd: 5_000_000, storage_bytes: null, included: ['Unlimited startups', '$5.00 of AI tokens a month'], reasons: { storage_bytes: 'Not recorded: no figure is set.' } });
-  assert.deepEqual(lines.map((l) => [l.text, l.measured]), [['$5.00 of AI a month, starting today', true], ['Not recorded: no figure is set.', false], ['Unlimited startups', true]]);
+  assert.deepEqual(lines.map((l) => [l.text, l.measured]), [['$5.00 monthly AI allowance, starting today', true], ['Not recorded: no figure is set.', false], ['Unlimited startups', true]]);
   assert.equal(whatYouGet({ ai_allowance_microusd: null, reasons: {} })[0].text, 'AI allowance: Not recorded.');
   assert.deepEqual(whatYouGet(null), []);
 });
@@ -403,7 +403,7 @@ test('D1053 a new plan: the quote’s totals, Pay [$total], the card form, then 
     assert.ok(/^.{8,64}$/.test(start.nonce), 'a nonce the Worker accepts');
     assert.deepEqual(v.calls.find(([k]) => k === 'status'), ['status', 'sub_fake1']);
     assert.ok(v.has('checkout-after-active'));
-    assert.match(v.text('checkout-what-you-get'), /\$5\.00 of AI a month, starting today.*Not recorded: no figure is set\..*Unlimited startups/);
+    assert.match(v.text('checkout-what-you-get'), /\$5\.00 monthly AI allowance, starting today.*Not recorded: no figure is set\..*Unlimited startups/);
   } finally { await v.close(); }
 });
 

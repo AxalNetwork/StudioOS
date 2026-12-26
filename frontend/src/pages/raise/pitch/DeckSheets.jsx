@@ -7,7 +7,7 @@ import VersionCompare from './VersionCompare';
 import { Versions, useDeckChecks } from './DeckVersions';
 import { comparePair } from './compareModel';
 import { APPLY } from './deckV2Model';
-import { AUDIENCE_LABELS, KIT_FAILED, NOT_RECORDED, NO_KIT, THEME_LABELS } from './editorModel';
+import { AUDIENCE_LABELS, KIT_FAILED, NOT_RECORDED, NO_KIT, THEME_LABELS, themeOriginLines } from './editorModel';
 import { SLIDE_SIZES, STRUCTURES, aspectOf, placeOf, withAspect } from './gridModel';
 import { applyStructure, movedLine, recommendedLine } from './structureModel';
 import { LANGUAGES, langOf, languageLine, withLanguage } from './deckLanguage';
@@ -87,13 +87,25 @@ function Frame({ title, testId, onClose, children, width = 520 }) {
 
 export function ThemeSheet({ model, theme, audience, kit, readOnly, onTheme, onAudience, onApplyAll, onClose }) {
   const kitData = kit.status === 'ok' ? kit.data?.kit : null;
+  // D8770-p5 (#8770, PTP06): a theme kept from a template is its own row, and the one in use. Choosing another drops it.
+  const origin = themeOriginLines(theme);
+  const inUse = (k) => !origin && (theme?.kind || 'brand') === k;
   return (
     <Frame title="Theme" testId="pitch-sheet-theme" onClose={onClose}>
       {kit.status === 'error' ? <span className={MUTED} role="status">{KIT_FAILED}</span> : null}
       <div className="flex flex-col gap-1.5" role="radiogroup" aria-label="Theme" data-testid="pitch-editor-design">
+        {origin ? (
+          <label className={`flex min-h-[44px] items-center gap-2 rounded-[9px] border border-axal-violet px-3 py-1.5 text-[12.5px] dark:border-violet-500 ${INK}`}>
+            <input type="radio" name="theme" checked disabled={readOnly} readOnly data-testid="pitch-theme-template" />
+            <span className="flex min-w-0 flex-col">
+              <span className="break-words font-bold">{origin.label}</span>
+              <span className={MUTED}>{origin.from}</span>
+            </span>
+          </label>
+        ) : null}
         {model.themes.map((k) => (
-          <label key={k} className={`flex min-h-[44px] cursor-pointer items-center gap-2 rounded-[9px] border px-3 text-[12.5px] ${(theme?.kind || 'brand') === k ? 'border-axal-violet dark:border-violet-500' : 'border-axal-hairline dark:border-gray-700'} ${INK}`}>
-            <input type="radio" name="theme" checked={(theme?.kind || 'brand') === k} disabled={readOnly}
+          <label key={k} className={`flex min-h-[44px] cursor-pointer items-center gap-2 rounded-[9px] border px-3 text-[12.5px] ${inUse(k) ? 'border-axal-violet dark:border-violet-500' : 'border-axal-hairline dark:border-gray-700'} ${INK}`}>
+            <input type="radio" name="theme" checked={inUse(k)} disabled={readOnly}
               onChange={() => onTheme(keepSettings(withAspect(k === 'brand' && !theme?.background ? null : { kind: k, background: theme?.background ?? null }, theme?.aspect), theme))} data-testid={`pitch-theme-${k}`} />
             <span className="flex flex-col">
               <span className="font-bold">{THEME_LABELS[k]}{k === 'brand' && kitData?.name ? ` · ${kitData.name}` : ''}</span>

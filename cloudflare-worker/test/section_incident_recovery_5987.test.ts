@@ -29,10 +29,14 @@ const SWEEP_MIGRATION = '202612151207_10446_section_incident_recovery_sweep.sql'
 
 type Deploy = { id: string; created_on: string; source: string; versions: { version_id: string; percentage: number }[] };
 
+/** Evidence that answers for whichever operation is asked about. */
+const EVERY = 'every-operation';
+
 function fixture(t: TestContext) {
   const { DB, db } = makeD1(migration('202611121040_5673_cloudflare_source_receipts.sql')
     + migration('202611141540_5979_section_incident_outbox.sql') + migration('202611160958_5984_section_incident_issue.sql')
-    + migration(RECOVERY_MIGRATION) + migration(SWEEP_MIGRATION));
+    + migration(RECOVERY_MIGRATION) + migration(SWEEP_MIGRATION)
+    + migration('202612231540_5679_section_incident_version_order.sql'));
   t.after(() => db.close());
   t.mock.method(console, 'warn', () => {});
   const env = { DB, SLACK_BOT_TOKEN: 'fixture', AXAL_SECTION_SLACK_TEAM_ID: team,
@@ -110,11 +114,12 @@ function fixture(t: TestContext) {
   let onRead: (() => Promise<void>) | null = null;
   let reads = 0;
   let failOnRead: number | null = null;
-  const source = { latest: async (_fp: string) => {
+  const source = { latest: async (fp: string) => {
     reads += 1;
     if (failOnRead === reads) { failOnRead = null; throw new Error('evidence store down'); }
     if (onRead) { const hook = onRead; onRead = null; await hook(); }
     if (evidence instanceof Error) throw evidence;
+    if (evidence.state === 'healthy' && evidence.fingerprint === EVERY) return { ...evidence, fingerprint: fp };
     return evidence;
   } };
 
@@ -321,6 +326,26 @@ test('a recurrence before the recovery reply is sent drops that reply and posts 
   assert.equal(f.row().is_open, 1);
 });
 
+// D5679 part 3: the write of an occurrence can arrive after the recovery it preceded.
+test('a late occurrence from before the healthy evidence is counted and does not reopen; one since that evidence does', async t => {
+  const f = await opened(t);
+  f.deploy(10, { 2: 100 });
+  await f.observeDeploys(20);
+  f.healthy(22);
+  assert.equal((await f.decide(25)).state, 'recovered');
+  await f.drain(26);
+  assert.equal(recoveryPosts(f).length, 1);
+  await f.occur('late', 15);
+  assert.deepEqual([f.row().is_open, f.row().occurrence_total, f.row().opened_ms], [0, 2, at(0)]);
+  await f.drain(45);
+  assert.equal(f.posts.at(-1)!.text, 'Earlier occurrence reported after the recovery. Recorded occurrences: 2.');
+  // Observed after the evidence and before the decision: the recovery was wrong.
+  await f.occur('contradicts', 24);
+  assert.deepEqual([f.row().is_open, f.row().opened_ms], [1, at(24)]);
+  await f.drain(65);
+  assert.equal(f.posts.at(-1)!.text, 'Incident recurred. Recorded occurrences: 3.');
+});
+
 test('an occurrence written while the decision runs keeps the episode open', async t => {
   const f = await opened(t);
   f.deploy(10, { 2: 100 });
@@ -432,12 +457,12 @@ test('a cursor rewrite with the same active deployment still recovers', async t 
 
 test('the sweep reaches the twenty-first open episode, and an inserted episode does not skip it', async t => {
   const f = fixture(t);
-  for (let i = 1; i <= 21; i += 1) await f.occur(`open-${i}`, 0, `episode-${String(i).padStart(2, '0')}`);
+  for (let i = 1; i <= 21; i += 1) await f.occur(`open-${i}`, 0, `episode-${String(i).padStart(2, '0')}`, `operation-${i}`);
   assert.deepEqual(await f.pass(1), { recovered: 0, open: 0, unknown: 20, not_open: 0, not_found: 0, raced: 0 });
   let rows = f.rows();
   assert.equal(rows.filter(r => r.recovery_swept_ms != null).length, 20);
   assert.equal(rows.find(r => r.episode_id === 'episode-21')!.recovery_swept_ms, null);
-  await f.occur('open-new', 1, 'episode-new');
+  await f.occur('open-new', 1, 'episode-new', 'operation-new');
   assert.deepEqual(await f.pass(2), { recovered: 0, open: 0, unknown: 20, not_open: 0, not_found: 0, raced: 0 });
   rows = f.rows();
   assert.equal(rows.length, 22);
@@ -450,17 +475,17 @@ test('an evidence failure marks that episode visited and the next pass still rea
   const f = fixture(t);
   f.deploy(-60, { 1: 100 });
   await f.observeDeploys(-30);
-  for (let i = 1; i <= 5; i += 1) await f.occur(`evidence-${i}`, 0, `episode-${String(i).padStart(2, '0')}`);
+  for (let i = 1; i <= 5; i += 1) await f.occur(`evidence-${i}`, 0, `episode-${String(i).padStart(2, '0')}`, `operation-${i}`);
   f.deploy(10, { 2: 100 });
   await f.observeDeploys(20);
-  f.healthy(22);
+  f.healthy(22, EVERY);
   f.failRead(3);
   assert.deepEqual(await f.pass(25), { recovered: 4, open: 0, unknown: 1, not_open: 0, not_found: 0, raced: 0 });
   let rows = f.rows();
   assert.equal(rows.filter(r => r.recovery_swept_ms != null).length, 5);
   assert.equal(rows.find(r => r.episode_id === 'episode-03')!.is_open, 1);
   assert.deepEqual(JSON.parse(rows.find(r => r.episode_id === 'episode-03')!.recovery_check), { state: 'unknown', missing: ['evidence_unreadable'] });
-  f.healthy(23);
+  f.healthy(23, EVERY);
   assert.deepEqual(await f.pass(26), { recovered: 1, open: 0, unknown: 0, not_open: 0, not_found: 0, raced: 0 });
   rows = f.rows();
   assert.equal(rows.find(r => r.episode_id === 'episode-03')!.is_open, 0);

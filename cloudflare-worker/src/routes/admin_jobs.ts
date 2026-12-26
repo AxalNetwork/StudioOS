@@ -15,23 +15,24 @@ import { Hono } from 'hono';
 import type { Env } from '../types';
 import { requireAdmin, requireBranchNotSuspended } from '../auth';
 import { notify } from '../services/notify';
-import { ensureJobBoardSchema } from '../services/jobBoardSchema';
+import { ensureJobBoardSchema, JOB_BOARD_NOT_READY } from '../services/jobBoardSchema';
+import { refuse } from '../util/refusal';
 import { shapeJobPosting } from '../services/jobBoardCommon';
 
 const adminJobs = new Hono<{ Bindings: Env }>();
 
-adminJobs.use('*', async (c, next) => {
-  await ensureJobBoardSchema(c.env);
-  await next();
-});
-
+/** The admin caller, or the answer to send. The schema is asked about only after
+ * the admin check, so nobody else is told whether the job board is ready. */
 async function admin(c: any) {
+  let user;
   try {
-    return await requireAdmin(c);
+    user = await requireAdmin(c);
   } catch (e) {
     const msg = (e as Error)?.message;
     return c.json({ error: msg || 'Admin required' }, msg === 'Unauthorized' ? 401 : 403);
   }
+  if (!(await ensureJobBoardSchema(c.env))) return refuse(c, 503, JOB_BOARD_NOT_READY);
+  return user;
 }
 
 let _auditHasActor: boolean | null = null;
