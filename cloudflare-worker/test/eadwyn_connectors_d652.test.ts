@@ -18,6 +18,10 @@ import { readFileSync } from 'node:fs';
 import { aiBudgetFixture } from './_ai_budget_fixture.mjs';
 import { createJWT } from '../src/auth.ts';
 import { registerProvider } from '../src/integrations/registry.ts';
+import { d1Over } from './_d1_sqlite.mjs';
+import { memKV } from './_mem_kv.mjs';
+import { emergencyKey } from '../src/services/emergencySwitches.ts';
+import { ProviderPausedError, providerSwitchKey } from '../src/services/providerPause.ts';
 // The tables exactly as migration 444 creates them: the test reads the file.
 const EADWYN_SCHEMA_SQL = readFileSync(new URL('../sql/migrations/444_eadwyn_conversations.sql', import.meta.url), 'utf8');
 // D9277: and the space columns, from their own migration.
@@ -773,4 +777,40 @@ test('D763: an allowed question is checked once on its way in, and the answer on
     assert.equal(modelCalls.length, 1);
     assert.deepEqual(guardCalls, ['What is MRR?', '{"answer":"Nothing here records that.","send":null}'], 'a second input check, or an unchecked answer');
   } finally { db.close(); }
+});
+
+test('D11104: Send while HQ has the connector off keeps the card, and it goes out once the connector is back on', async () => {
+  // Mutations checked: the check after the claim (the card is `sending`); no check (sent while off).
+  const { env, db } = world({ reply: SEND_REPLY });
+  const conv = await startConversation(env);
+  await call(env, 'PUT', `/conversations/${conv}/connectors`, { keys: ['hubspot'] });
+  const shown = (await call(env, 'POST', `/conversations/${conv}/ask`, { question: 'Send Mine' })).json.action;
+  const status = () => db.prepare('SELECT status, decided_at FROM eadwyn_pending_actions WHERE uid = ?').get(shown.uid) as any;
+  const flip = (off: boolean) => {
+    env.TOKENS = memKV(); env.DB = d1Over(db);
+    if (off) env.TOKENS._map.set(emergencyKey(providerSwitchKey('hubspot')), { v: JSON.stringify({ thrown: true, revision: 1, set_at: '' }) });
+  };
+  pushes.length = 0;
+  flip(true);
+  const off = await call(env, 'POST', `/actions/${shown.uid}/confirm`);
+  assert.deepEqual([off.status, off.json.error, off.json.provider_key], [503, 'provider_paused', 'hubspot']);
+  assert.match(off.json.message, /^Axal has paused HubSpot .*Nothing is wrong with your connection/);
+  assert.deepEqual([status().status, status().decided_at, pushes.length], ['pending', null, 0]);
+  flip(false);
+  assert.equal((await call(env, 'POST', `/actions/${shown.uid}/confirm`)).status, 200);
+  assert.deepEqual([status().status, pushes.length], ['sent', 1]);
+});
+
+test('D11104: switched off between the check and the send, the answer says so and does not blame the connection', async () => {
+  const { env, db } = world({ reply: SEND_REPLY });
+  const conv = await startConversation(env);
+  await call(env, 'PUT', `/conversations/${conv}/connectors`, { keys: ['hubspot'] });
+  const shown = (await call(env, 'POST', `/conversations/${conv}/ask`, { question: 'Send Mine' })).json.action;
+  onPush = () => { throw new ProviderPausedError('hubspot'); };
+  try {
+    const r = await call(env, 'POST', `/actions/${shown.uid}/confirm`);
+    assert.deepEqual([r.status, r.json.error], [503, 'provider_paused']);
+  } finally { onPush = null; }
+  const row = db.prepare('SELECT status, result_summary FROM eadwyn_pending_actions WHERE uid = ?').get(shown.uid) as any;
+  assert.deepEqual([row.status, row.result_summary], ['failed', 'Not sent: Axal had paused this connector.']);
 });

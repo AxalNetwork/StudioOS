@@ -2089,7 +2089,7 @@ calendar.get('/google/callback', async (c) => {
     const msg = String(e?.message || e);
     if (workspaceCallback) console.warn('[CAL:workspace_callback]', 'failed');
     else console.error('[CAL:g_callback]', msg, e?.stack || '');
-    return failureRedirect(c.env, 'google', workspaceCallback ? 'workspace_unreadable' : bucketCallbackFailure(msg), returnTo);
+    return failureRedirect(c.env, 'google', e instanceof ProviderPausedError ? e.code : workspaceCallback ? 'workspace_unreadable' : bucketCallbackFailure(msg), returnTo);
   }
 });
 
@@ -2252,7 +2252,7 @@ calendar.get('/microsoft/callback', async (c) => {
   } catch (e: any) {
     const msg = String(e?.message || e);
     console.error('[CAL:m_callback]', msg, e?.stack || '');
-    return failureRedirect(c.env, 'microsoft', bucketCallbackFailure(msg), returnTo);
+    return failureRedirect(c.env, 'microsoft', e instanceof ProviderPausedError ? e.code : bucketCallbackFailure(msg), returnTo);
   }
 });
 

@@ -20,6 +20,9 @@ import { encryptCredentials } from '../src/integrations/secrets.ts';
 import { registerProvider } from '../src/integrations/registry.ts';
 import { registerPublishTarget } from '../src/integrations/publishTargets.ts';
 import { createAndSendEnvelope } from '../src/routes/esign.ts';
+import { vercelSignature } from '../src/routes/vercel_webhook.ts';
+import { CSRF_COOKIE } from '../src/routes/connector_mcp_oauth.ts';
+import { issueOauthState } from '../src/integrations/oauth.ts';
 import { createBeehiivDraft, previewDraft } from '../src/services/beehiiv/drafts.ts';
 import { syncAllTiktokIntegrations } from '../src/services/tiktok/daily.ts';
 import { emergencyKey } from '../src/services/emergencySwitches.ts';
@@ -225,4 +228,58 @@ test('DocuSign: a paused send is refused as paused, nothing is sent and no agree
   release(w, 'docusign');
   const on = await outbound(() => assert.rejects(send(), /^Error: docusign_/));
   assert.ok(on.sent.length > 0, 'the same send reaches DocuSign when it is on');
+});
+
+test('Notion: a paused search says who paused it', async () => {
+  const w = await world();
+  await connect(w, 'notion', FOUNDER, { auth: 'oauth_mcp', creds: { client_key: 'fixture-client' } });
+  const search = () => call(w, 'GET', `/api/connectors/notion/search?project=${PROJECT}&q=plan`);
+  pause(w, 'notion');
+  const off = await search();
+  assert.deepEqual([off.status, off.body.error, off.sent], [503, 'provider_paused', []]);
+  assert.match(off.body.detail, /^Axal has paused Notion .*Nothing is wrong with your connection/);
+  release(w, 'notion');
+  assert.ok((await search()).sent.length > 0, 'the same search reaches Notion when it is on');
+});
+
+test('a signed Vercel event is refused while Vercel is off, before it changes anything', async () => {
+  const w = await world();
+  const row = await connect(w, 'vercel');
+  Object.assign(w.env, { VERCEL_CLIENT_ID: 'fixture-id', VERCEL_CLIENT_SECRET: 'fixture-pass' });
+  w.db.prepare("INSERT INTO vercel_installations (configuration_id, integration_id, account_kind) VALUES ('icfg_1', ?, 'personal')").run(row.id);
+  const body = JSON.stringify({ type: 'integration-configuration.removed', payload: { configuration: { id: 'icfg_1' } } });
+  const send = async () => (await outbound(async () => (await worker.fetch(new Request('https://unit.test/api/connectors/webhook/vercel', {
+    method: 'POST', headers: { 'x-vercel-signature': await vercelSignature('fixture-pass', body) }, body,
+  }), w.env, ctx)).status)).out;
+  pause(w, 'vercel');
+  assert.equal(await send(), 503);
+  assert.equal(connection(w, 'vercel').status, 'active');
+  release(w, 'vercel');
+  assert.equal(await send(), 200);
+  assert.equal(connection(w, 'vercel').status, 'error', 'the same event is applied when Vercel is on');
+});
+
+test('coming back from a sign-in while the provider is off: the page is told, and no code is exchanged', async () => {
+  const w = await world();
+  Object.assign(w.env, { CALENDLY_CLIENT_ID: 'fixture-id', CALENDLY_CLIENT_SECRET: 'fixture-pass' });
+  const back = async (path: string, cookie = '') => {
+    const jwt = await new SignJWT({ user_id: FOUNDER, role: 'founder' }).setProtectedHeader({ alg: 'HS256' }).setIssuedAt().setExpirationTime('1h').sign(new TextEncoder().encode(JWT_SECRET));
+    const { out, sent } = await outbound(() => worker.fetch(new Request(`https://unit.test${path}`, { redirect: 'manual',
+      headers: { Authorization: `Bearer ${jwt}`, 'X-Company-Id': String(COMPANY), ...(cookie ? { Cookie: cookie } : {}) } }), w.env, ctx));
+    return { to: new URL(out.headers.get('location') ?? '/', 'https://app.example.test').searchParams, sent };
+  };
+  const oauth = async () => back(`/api/integrations/oauth/calendly/callback?code=c&state=${encodeURIComponent(await issueOauthState(w.env, FOUNDER, 'calendly', 'v', { company_id: COMPANY }))}`);
+  const csrf = 'synthetic-browser-value';
+  const digest = [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(csrf)))].map((b) => b.toString(16).padStart(2, '0')).join('');
+  const mcp = async () => back(`/api/integrations/mcp/notion/callback?code=c&state=${encodeURIComponent(await issueOauthState(w.env, FOUNDER, 'mcp_notion', 'v',
+    { csrf: digest, issuer: 'https://mcp.notion.com', resource: 'https://mcp.notion.com/mcp', client_key: 'k' }))}`, `${CSRF_COOKIE}=${csrf}`);
+  for (const [provider, go] of [['calendly', oauth], ['notion', mcp]] as const) {
+    pause(w, provider);
+    const off = await go();
+    assert.deepEqual([off.to.get('oauth'), off.to.get('provider'), off.to.get('reason'), off.sent], ['error', provider, 'provider_paused', []]);
+    release(w, provider);
+    const on = await go();
+    assert.notEqual(on.to.get('reason'), 'provider_paused');
+    assert.ok(on.sent.length > 0, `${provider}: the same return does call out when it is on (${on.to})`);
+  }
 });

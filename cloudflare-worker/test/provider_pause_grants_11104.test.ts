@@ -191,6 +191,23 @@ test('calendar routes: sign-in and sync are refused as paused, and disconnect wo
   }
 });
 
+test('coming back from Google or Microsoft while it is off: the page is told, no code is exchanged and the grant stays', async () => {
+  // Mutation checked: the pause left to the general failure word → the reason is `unknown:…`.
+  for (const [p, key] of SIDES) {
+    const w = await world();
+    const begun = await call(w, 'POST', `/api/calendar/${p}/start`);
+    const state = new URL(Object.values(begun.body).find((v) => /^https:/.test(String(v))) as string).searchParams.get('state')!;
+    const grant = () => ({ ...(w.db.prepare(`SELECT * FROM ${p}_oauth_tokens`).get() as any) });
+    const before = grant();
+    w.off(key);
+    let res!: Response;
+    const calls = await sent(async () => { res = await app.request(`/api/calendar/${p}/callback?code=c&state=${encodeURIComponent(state)}`, {}, w.env, { waitUntil: () => {}, passThroughOnException: () => {} } as any); });
+    const to = new URL(res.headers.get('location')!).searchParams;
+    assert.deepEqual([to.get(p), to.get('reason'), calls], ['error', 'provider_paused', []]);
+    assert.deepEqual(grant(), before);
+  }
+});
+
 test('mailboxes: sign-in, check and send are refused as paused; a disconnect revokes nothing and says so', async () => {
   for (const [, key, box] of SIDES) {
     const control = await world(); const live = await control.mail(box);
