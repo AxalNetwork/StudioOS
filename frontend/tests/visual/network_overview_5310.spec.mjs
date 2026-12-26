@@ -5,6 +5,7 @@
  */
 import { test, expect } from '@playwright/test';
 import { prepare } from './_editor.mjs';
+import { networkLines } from '../../test/_network_sources.mjs';
 test.setTimeout(60_000);
 
 const req = (o) => ({ uid: 'r1', status: 'pending', requester: { id: 5, name: 'Example Dev' }, teammate: { id: 6, name: 'Example Iris' }, person: { name: 'Example Lena' }, created_at: '2026-11-05 09:00:00', outcome: { label: 'Not recorded' }, ...o });
@@ -37,8 +38,11 @@ async function open(page, request, { width, mode, dark = false }) {
   // The member's saved appearance (SettingsContext reads it): dark for the dark boards (NW10).
   if (dark) await page.route(/\/api\/settings\/appearance/, (route) => route.fulfill({ status: 200, json: { theme: 'dark' } }));
   const table = reads(mode);
-  await page.route(/\/api\/(contacts\/book|relationships\/summary|relationships\/intro-requests|relationships\/activity|introductions\/propositions)/, (route) => {
+  await page.route(/\/api\/(network-overview\/sources|contacts\/book|relationships\/summary|relationships\/intro-requests|relationships\/activity|introductions\/propositions)/, async (route) => {
     if (mode === 'fail') return route.fulfill({ status: 503, json: { detail: 'Synthetic read failure' } });
+    // D11056: the overview's nine reads are one request, one line each.
+    const lines = await networkLines(route.request().url(), (path) => ({ status: 200, body: table.find(([re]) => re.test(path))?.[1] ?? { items: [] } }));
+    if (lines !== null) return route.fulfill({ status: 200, contentType: 'application/x-ndjson', body: lines });
     const hit = table.find(([re]) => re.test(route.request().url()));
     return hit ? route.fulfill({ status: 200, json: hit[1] }) : route.continue();
   });

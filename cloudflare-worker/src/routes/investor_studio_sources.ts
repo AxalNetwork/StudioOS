@@ -13,7 +13,6 @@
  * `investor_studio_sources_11055.test.ts` holds each line equal to the single route, asked through the whole Worker.
  */
 import { Hono } from 'hono';
-import type { Context } from 'hono';
 import type { Env } from '../types';
 import type { RouteMount } from '../util/routeRegistry';
 import { requireAuth } from '../auth';
@@ -22,7 +21,7 @@ import { requireInvestorTierExcept } from '../middleware/requireInvestorTier';
 import { recoveryCoolOff } from '../middleware/recoveryCoolOff';
 import { INVESTOR_PRO_PREFIXES, STUDIO_PREFIXES } from '../middleware/paywallPrefixes';
 import { authRefusal, edgeFallback } from '../util/authErrors';
-import { withThrownResponses } from '../util/thrownResponse';
+import { sourceReader, streamSources, type ReadPath, type SourceAnswer } from '../util/sourceStream';
 import positions from './positions';
 import calendar from './calendar';
 import funds from './funds';
@@ -71,19 +70,7 @@ export const SOURCES: Readonly<Record<string, string>> = {
   deals: '/api/deals/flow',
 };
 
-type Answer = { status: number; body: unknown };
-
-function reader(c: Context<App>) {
-  let ctx: ExecutionContext | undefined;
-  try { ctx = c.executionCtx as ExecutionContext; } catch { ctx = undefined; }
-  return async (path: string): Promise<Answer> => {
-    const request = new Request(new URL(path, c.req.url), { headers: c.req.raw.headers });
-    const res = await withThrownResponses(() => inner.fetch(request, c.env, ctx));
-    return { status: res.status, body: await res.json() };
-  };
-}
-
-async function readSource(read: (path: string) => Promise<Answer>, source: string): Promise<Answer> {
+async function readSource(read: ReadPath, source: string): Promise<SourceAnswer> {
   const first = await read(SOURCES[source]);
   if (source !== 'deals' || first.status !== 200) return first;
   const items = (first.body as { items?: Array<{ deal_id?: unknown; stage?: string }> } | null)?.items;
@@ -99,24 +86,8 @@ const r = new Hono<App>();
 
 r.get('/sources', async (c) => {
   try { await requireAuth(c); } catch (e) { return authRefusal(c, e); }
-  const read = reader(c);
-  const text = new TextEncoder();
-  let gone = false;
-  const stream = new ReadableStream<Uint8Array>({
-    async start(controller) {
-      await Promise.all(Object.keys(SOURCES).map(async (source) => {
-        let answer: Answer;
-        try { answer = await readSource(read, source); } catch (e) {
-          console.error('[investor-studio] source failed', source, e);
-          answer = { status: 500, body: { error: 'source_unavailable', message: 'Source unavailable' } };
-        }
-        if (!gone) controller.enqueue(text.encode(`${JSON.stringify({ source, ...answer })}\n`));
-      }));
-      if (!gone) controller.close();
-    },
-    cancel() { gone = true; },
-  });
-  return new Response(stream, { headers: { 'Content-Type': 'application/x-ndjson; charset=utf-8', 'Cache-Control': 'private, no-store' } });
+  const read = sourceReader(c, inner);
+  return streamSources('investor-studio', Object.keys(SOURCES), (source) => readSource(read, source));
 });
 
 export const mount: RouteMount = { path: '/api/investor-studio', router: r };
