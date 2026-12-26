@@ -161,7 +161,7 @@ export default function InvestorFundLPs() {
   const kycOutstanding = rows.filter((row) => ['pending', 'in_review', 'unverified'].includes(String(row.kyc_status || row.kyc || '').toLowerCase())).length;
 
   return <ZonePrimaryScope><div className="i6-fund ip1-fund-shell"><main className="i6-main ip1-fund-main" data-testid="investor-fund-lps">
-    <ZoneHeader family="i6" bucketPath="/funds" activeSlug="lps" crumb="LPs" title="LP registry" intro="Registry, KYC state, documents and comms log."
+    <ZoneHeader family="i6" bucketPath="/funds" activeSlug="lps" crumb="LPs" title="LP registry" intro={`${managed.fund?.name ? `The LPs of ${managed.fund.name}, the fund you run. ` : ''}Registry, KYC state, documents and comms log.`}
       refresh={<button className="i6-refresh" type="button" onClick={refresh} disabled={state.loading} aria-label="Refresh LP register"><RefreshCw size={14} className={state.loading ? 'i6-spin' : ''} /></button>} />
     <FundPicker funds={managed.funds} fund={managed.fund} onSelect={managed.select} />
     {/* The canvas's one row: `All LPs / Behind / KYC pending / By type` on the

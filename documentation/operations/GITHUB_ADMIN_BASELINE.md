@@ -53,10 +53,11 @@ added on 2026-11-23; the six the STATUS recorded are out of date). The disabled
 `Code Quality Copilot review for default branch` ruleset is listed because it
 exists. No `platform paths` ruleset exists yet (phase 2 waits on #8061), so its
 rows stay to be recorded and `rulesets.names` drifts, as it should, the day it
-is created. The queue's build concurrency (`5`), minimum group (`1`), wait to
-meet the minimum (`5` minutes) and status-check timeout (`90` minutes) were
-applied too, but the check does not read them yet, so they are recorded in
-D8060 rather than as rows here (a row the check cannot read fails the run).
+is created. The queue's build concurrency (`4`), minimum group (`1`), wait to
+meet the minimum (`5` minutes) and status-check timeout (`180` minutes) are the
+owner's choice of 2026-12-23. The check does not read them yet, so they are recorded
+in D5500-p2, which replaces D8060's `5` and `90`, rather than as rows here (a row
+the check cannot read fails the run).
 
 | Setting | Expected | Planned by the admin issue | Recorded by |
 | --- | --- | --- | --- |

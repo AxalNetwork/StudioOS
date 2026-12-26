@@ -209,6 +209,8 @@ test('L64 overlap belongs to the start date and the reason stays in the sheet', 
   await sheet.getByRole('button', { name: 'Record term 2' }).click();
   await expect(sheet).toHaveCount(0);
   await expect(page.getByTestId('user-licence-terms')).toContainText('An explicitly recorded term');
+  // The focus comes back to Renew… and stays there while the licence is read again, not to the page.
+  await expect(page.getByRole('button', { name: 'Renew…', exact: true })).toBeFocused();
   expect(seen.renew[1]).toEqual({ expected_revision: 4, starts_on: '2027-07-01', ends_on: null, agreement_version: null, renewal_terms: {}, reason: 'An explicitly recorded term' });
 });
 

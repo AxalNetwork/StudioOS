@@ -571,8 +571,11 @@ export const SIDEBAR_GROUPS = {
       // D563: the launcher's investor pages outside /portfolio lit it too;
       // Watchlist, Capital and Liquidity were removed (owner, 2026-10-20).
       { to: '/portfolio', icon: BriefcaseBusiness, label: 'Portfolio', match: ['/portfolio'] },
-      { to: '/spinout-lab/investor-workspace', icon: Landmark, label: 'Axal VC Fund' },
-      { to: '/funds', icon: Coins, label: 'Fund', match: ['/funds'], requiredInvestorTier: 'institutional' },
+      // D8683 (#8683): two rows, two owners. Axal VC runs the first; the member runs the second. `standing` makes
+      // the row say which, and the member's place in it, before it opens (`ui/FundStandingRow.jsx`); `short` is
+      // its word on the collapsed rail. The routes and the Institutional tier are unchanged.
+      { to: '/spinout-lab/investor-workspace', icon: Landmark, label: 'Axal VC Fund', short: 'Axal LP', standing: 'axal-lp' },
+      { to: '/funds', icon: Coins, label: 'My fund', match: ['/funds'], requiredInvestorTier: 'institutional', short: 'My fund', standing: 'own-fund' },
       { to: '/network', icon: Handshake, label: 'Network', match: ['/network', '/relationships', '/contacts'] },
       { to: '/research', icon: Telescope, label: 'Research', match: ['/research'] },
       { to: '/trust/me', icon: ShieldCheck, label: 'Trust' },

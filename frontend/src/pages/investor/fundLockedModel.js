@@ -33,6 +33,8 @@ export const LOCKED_ZONE_LABELS = Object.freeze({
   performance: 'Performance',
 });
 
+/** The row, the heading and the crumb share these words (D8683). */
+export const OWN_FUND_LABEL = 'My fund';
 export const TALK_TO_AXAL = 'Talk to Axal';
 // The Contact form's own intents (ContactPage.jsx INTENTS): an Institutional
 // agreement is an investing enquiry, as the Institutional plan door sends it
@@ -81,6 +83,7 @@ export function lockedCopy({ zone = 'overview', need = 'institutional' } = {}) {
   if (need === 'licence') {
     return {
       label,
+      section: 'Fund',
       kicker: 'Locked · Investor licence',
       title: `${label} is part of the Investor licence`,
       body: 'It reads the funds you hold an LP record in, and the funds you run as GP of record, with the Investor licence. Your other workspaces are unchanged.',
@@ -90,11 +93,13 @@ export function lockedCopy({ zone = 'overview', need = 'institutional' } = {}) {
       notes: [AVAILABILITY_NOTE],
     };
   }
+  // D8683 (#8683, LPV-5): on the overview the title names the row that opened it; a zone keeps its own name.
   return {
     label,
+    section: OWN_FUND_LABEL,
     kicker: 'Locked · Institutional add-on',
-    title: `${label} is part of the Institutional add-on`,
-    body: 'The Fund section runs your own fund’s back office. Your account is on a lower tier, so it is locked. Your investor tools and any LP seat you hold work as before.',
+    title: `${zone === 'overview' ? OWN_FUND_LABEL : label} is part of the Institutional add-on`,
+    body: 'My fund runs a fund you manage as GP, for your own LPs. Your account is on a lower tier, so it is locked. Your investor tools and any LP seat you hold work as before.',
     includedHeading: 'The Institutional add-on includes',
     included: includedCapabilities(),
     href: CONTACT_HREF.institutional,
