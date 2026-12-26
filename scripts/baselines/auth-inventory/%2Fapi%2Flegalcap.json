@@ -27,6 +27,7 @@
   "PATCH /api/legalcap/legal/docs/:id/sign": {
     "review": "record_without_ownership_check",
     "kind": "unclassified",
-    "state": "unreviewed"
+    "state": "verified",
+    "test": "cloudflare-worker/test/authz_needs_quotes_d4570.test.ts"
   }
 }
