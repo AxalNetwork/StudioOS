@@ -55,7 +55,7 @@ function CaseDialog({ uid, data, me, dialog, close, done }) {
       // Generate report: the Worker assembles it from the recorded sections and findings; no model writes it.
       return <ReportDialog {...common} generate={async () => { const r = await dd.generateReport(uid); return r; }} />;
     case 'widen': return <WidenDialog {...common} depth={cs.template_depth} />;
-    case 'compose': return <ComposeDialog {...common} data={data} initial={props.initial} onSent={props.onSent} />;
+    case 'compose': return <ComposeDialog {...common} data={data} initial={props.initial} draftUid={props.draftUid} onSent={props.onSent} />;
     case 'assign': return <AssignDialog {...common} data={data} sectionId={props.sectionId} />;
     case 'deal-context': return <DealContextDialog {...common} data={data} />;
     case 'bulk': return <BulkDialog {...common} data={data} kind={props.kind} itemIds={props.itemIds} />;

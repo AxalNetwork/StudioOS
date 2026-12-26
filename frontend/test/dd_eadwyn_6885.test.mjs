@@ -14,6 +14,7 @@
  *   node --import ./frontend/test/_deck-loader.mjs --test frontend/test/dd_eadwyn_6885.test.mjs
  */
 import test from 'node:test';
+import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
@@ -189,13 +190,25 @@ test('a request goes only on Send, once, as the member\'s own; one that failed i
     await m.press('Send: Bank statements');
     assert.match(m.text(), /was not sent\. The draft is kept and nothing reached the subject/); assert.ok(m.button('Send: Bank statements')); assert.equal(api.did('decide').length, 0);
     refuse = false; await m.press('Send: Bank statements');
-    assert.deepEqual(sent, [[UID, { title: 'Bank statements', details: 'Please share the statements.', section_id: 11 }]]);
-    assert.equal(m.button('Send: Bank statements'), undefined, 'a sent draft leaves even when marking it decided fails');
+    assert.deepEqual(sent, [[UID, { title: 'Bank statements', details: 'Please share the statements.', section_id: 11, draft_uid: 'r1' }]]);
+    assert.equal(m.button('Send: Bank statements'), undefined, 'a sent draft leaves the card');
+    assert.equal(api.did('decide').length, 0, 'the Worker marks it with the send');
     assert.deepEqual(told, ['The request is sent to the subject.']);
   } finally { await m.done(); }
 });
 
-test('Edit opens the compose form with the draft, and what was sent is recorded as edited', async () => {
+test('a draft another tab already sent leaves the card, and says nothing was sent again', async () => {
+  const told = []; const api = stub({ list: DRAFTS });
+  const createRequest = async () => { throw Object.assign(new Error('x'), { code: 'not_open' }); };
+  const m = await mount(h(RequestDrafts, { uid: UID, data: DATA(), open: () => {}, onSent: (l) => told.push(l), api, createRequest }));
+  try {
+    await m.press('Send: Bank statements');
+    assert.match(m.text(), /already sent or discarded\. Nothing was sent again/); assert.doesNotMatch(m.text(), /The draft is kept/);
+    assert.equal(m.button('Send: Bank statements'), undefined); assert.deepEqual(told, []);
+  } finally { await m.done(); }
+});
+
+test('Edit opens the compose form with the draft, and names it for the send', async () => {
   const opened = []; const api = stub({ list: DRAFTS });
   const m = await mount(h(RequestDrafts, { uid: UID, data: DATA(), open: (...a) => opened.push(a), api, createRequest: async () => assert.fail('Edit sends nothing') }));
   try {
@@ -203,10 +216,10 @@ test('Edit opens the compose form with the draft, and what was sent is recorded 
     assert.equal(opened[0][0], 'compose'); assert.deepEqual(opened[0][1].initial, { title: 'Bank statements', details: 'Please share the statements.', sectionId: '11' });
     assert.equal(api.did('decide').length, 0);
     let told = 0; const stop = watchRailProposals(() => { told += 1; });
-    await act(async () => opened[0][1].onSent({ details: 'My words.' })); await m.settle(); stop();
+    await act(async () => opened[0][1].onSent()); await m.settle(); stop();
     assert.equal(told, 1, 'the rail is told');
-    const [uid, decision, payload] = api.did('decide')[0];
-    assert.deepEqual([uid, decision, payload.text], ['r1', 'edit', 'My words.']);
+    assert.equal(opened[0][1].draftUid, 'r1'); assert.equal(api.did('decide').length, 0);
+    assert.equal(m.button('Edit: Bank statements'), undefined);
   } finally { await m.done(); }
 });
 
@@ -307,4 +320,11 @@ test('the compose form opens on the draft and tells it what was sent; the verdic
     assert.equal(value().find(([t]) => t === 'textarea')[1].value, 'Mine.\n\nDrafted.');
     assert.ok(value().filter(([, p]) => p.type === 'radio').every(([, p]) => p.checked === false));
   } finally { await v.done(); }
+});
+
+test('the case page hands the compose form the draft it was opened with', () => {
+  const page = readFileSync(new URL('../src/pages/AdminDueDiligenceCasePage.jsx', import.meta.url), 'utf8');
+  assert.match(page, /<ComposeDialog [^>]*draftUid=\{props\.draftUid\}/);
+  const form = readFileSync(new URL('../src/pages/duediligence/DdCaseDialogs.jsx', import.meta.url), 'utf8');
+  assert.match(form, /createRequest\(uid, draftUid \? \{ \.\.\.r\.body, draft_uid: draftUid \} : r\.body\)/);
 });

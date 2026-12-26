@@ -274,15 +274,15 @@ export function WidenDialog({ uid, depth, onClose, onDone }) {
 }
 
 /** DDL6b. Compose a request to the subject. */
-/** `initial` prefills the form (D6885: a draft of Eadwyn's); `onSent` hears what was sent, once it was. */
-export function ComposeDialog({ uid, data, initial = null, onSent = null, onClose, onDone }) {
+/** `initial` prefills the form from the draft `draftUid` (D6885), which the send names; `onSent` is called once it was sent. */
+export function ComposeDialog({ uid, data, initial = null, draftUid = null, onSent = null, onClose, onDone }) {
   const [f, setF] = useState({ title: '', details: '', sectionId: '', due: '', ...(initial || {}) });
   const set = (k) => (e) => setF((x) => ({ ...x, [k]: e.target.value }));
   const { busy, error, setError, send } = useCaseSend();
   const submit = () => {
     const r = composeBody(f, today());
     if (r.error) { setError(r.error); return; }
-    send(async () => { await dd.createRequest(uid, r.body); onSent?.(r.body); onDone('The request is sent to the subject.'); }, 'The request could not be sent.');
+    send(async () => { await dd.createRequest(uid, draftUid ? { ...r.body, draft_uid: draftUid } : r.body); onSent?.(); onDone('The request is sent to the subject.'); }, 'The request could not be sent.');
   };
   return (
     <Dialog title={`Request from ${data.case.subject_label}`} sub="The subject is told in the bell and by email, and answers in their own requests page." testId="dd-compose" onClose={onClose} onSubmit={submit} action="Send request" busy={busy}>

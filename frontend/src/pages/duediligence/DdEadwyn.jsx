@@ -78,19 +78,20 @@ export function RequestDrafts({ uid, data, open, onSent, api, createRequest = dd
   const [sending, setSending] = useState(null);
   const id = 'dd-eadwyn-requests';
   const drafts = ead.state === 'open' ? ead.rows.map((r) => ({ ...requestDraft(r, data), row: r })) : [];
-  // Sent is sent: the draft leaves the card even when marking it decided fails, so it cannot go twice.
-  const settle = (d, decision, payload) => { ead.drop([d.uid]); Promise.resolve((api || ead.api)?.decide?.(d.uid, decision, payload)).then(railProposalsChanged, () => {}); };
+  // The send names its draft, and the Worker marks it decided with the request: one draft goes once, from any tab.
+  const settle = (d) => { ead.drop([d.uid]); railProposalsChanged(); };
   const send = async (d) => {
     if (sending) return;
     const r = composeBody({ title: d.title, details: d.text, sectionId: d.sectionId }, today());
     if (r.error) { ead.setNote({ text: r.error }); return; }
     setSending(d.uid); ead.setNote(null);
-    try { await createRequest(uid, r.body); } catch (e) {
+    try { await createRequest(uid, { ...r.body, draft_uid: d.uid }); } catch (e) {
+      if (e?.code === 'not_open') { ead.setNote({ text: 'This draft was already sent or discarded. Nothing was sent again.' }); setSending(null); settle(d); return; }
       ead.setNote({ text: `The request was not sent. The draft is kept and nothing reached the subject. ${caseRefusal(e, '')}`.trim() }); setSending(null); return;
     }
-    setSending(null); settle(d, 'accept'); onSent?.('The request is sent to the subject.');
+    setSending(null); settle(d); onSent?.('The request is sent to the subject.');
   };
-  const edit = (d) => open('compose', { initial: { title: d.title, details: d.text, sectionId: d.sectionId }, onSent: (body) => settle(d, 'edit', { ...d.row, uid: undefined, text: body.details || d.text }) });
+  const edit = (d) => open('compose', { initial: { title: d.title, details: d.text, sectionId: d.sectionId }, draftUid: d.uid, onSent: () => settle(d) });
   return (
     <EadwynCard title="Request drafts" ead={ead} testId={id} run="Draft requests from pending and flagged items" again="Draft again" reads="Reads this case’s item titles only."
       foot="The subject sees the request’s words, never the case, a flag or a verdict." empty="Eadwyn can draft one request for each pending or flagged item, in words the subject can read.">

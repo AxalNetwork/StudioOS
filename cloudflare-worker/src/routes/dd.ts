@@ -1211,6 +1211,31 @@ export async function resolveSubjectUserId(env: Env, cs: Record<string, unknown>
   return Number.isFinite(id) && id > 0 ? id : null;
 }
 
+/**
+ * D6885: a request sent from one of Eadwyn's drafts. The request is written only while that draft is the sender's own,
+ * on this case and still waiting, and the same batch marks it accepted, or edited when its words changed. So one draft
+ * is one request, whichever tab sends it; no row means it was already decided.
+ */
+async function requestFromDraft(env: Env, r: { caseId: number; caseUid: string; userId: number; draftUid: string; sectionId: number | null; title: string; details: string | null; dueDate: string | null }): Promise<any[]> {
+  const draft = [r.draftUid, r.userId, `dd_case:${r.caseUid}`];
+  const [made] = await env.DB.batch<any>([
+    env.DB.prepare(
+      `INSERT INTO dd_requests (case_id, section_id, title, details, created_by_user_id, due_date)
+       SELECT ?, ?, ?, ?, ?, ?
+        WHERE EXISTS (SELECT 1 FROM ai_rail_proposals WHERE uid = ? AND user_id = ? AND record_ref = ? AND rail_option = 'dd:request_drafts' AND status = 'proposed')
+       RETURNING id, case_id, section_id, title, details, state, due_date, created_at`,
+    ).bind(r.caseId, r.sectionId, r.title, r.details, r.userId, r.dueDate, ...draft),
+    env.DB.prepare(
+      `UPDATE ai_rail_proposals
+          SET status = CASE WHEN json_extract(payload_json, '$.text') IS ? THEN 'accepted' ELSE 'edited' END,
+              decided_payload_json = CASE WHEN json_extract(payload_json, '$.text') IS ? THEN NULL ELSE json_set(payload_json, '$.text', ?) END,
+              decided_at = CURRENT_TIMESTAMP, decided_by_user_id = ?, updated_at = CURRENT_TIMESTAMP
+        WHERE uid = ? AND user_id = ? AND record_ref = ? AND rail_option = 'dd:request_drafts' AND status = 'proposed'`,
+    ).bind(r.details, r.details, r.details, r.userId, ...draft),
+  ]);
+  return made.results ?? [];
+}
+
 dd.post('/cases/:uid/requests', async (c) => {
   const cs = await getCaseByUid(c.env, c.req.param('uid'));
   if (!cs) return c.json({ error: 'Case not found' }, 404);
@@ -1238,11 +1263,15 @@ dd.post('/cases/:uid/requests', async (c) => {
       const secOwn: any[] = await sql`SELECT 1 FROM dd_sections WHERE id = ${sectionId} AND case_id = ${caseId} LIMIT 1`;
       if (secOwn.length === 0) return c.json({ error: 'Section does not belong to this case' }, 404);
     }
-    const inserted: any[] = await sql`
+    const draftUid = typeof body.draft_uid === 'string' ? body.draft_uid : null;
+    const inserted: any[] = draftUid !== null
+      ? await requestFromDraft(c.env, { caseId, caseUid: String(cs.uid), userId: user.id, draftUid, sectionId, title, details, dueDate })
+      : await sql`
       INSERT INTO dd_requests (case_id, section_id, title, details, created_by_user_id, due_date)
       VALUES (${caseId}, ${sectionId}, ${title}, ${details}, ${user.id}, ${dueDate})
       RETURNING id, case_id, section_id, title, details, state, due_date, created_at`;
     const row = inserted[0];
+    if (!row) return c.json({ error: 'This draft was already sent or discarded. Nothing was sent again.', code: 'not_open' }, 409);
     await audit(c.env, caseId, user, 'request_created', { type: 'dd_request', id: Number(row.id) }, { title, due_date: dueDate });
 
     const subjectUserId = await resolveSubjectUserId(c.env, cs);
