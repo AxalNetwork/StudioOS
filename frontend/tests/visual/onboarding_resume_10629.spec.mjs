@@ -57,6 +57,15 @@ for (const width of [1440, 390]) for (const theme of ['light', 'dark']) {
     const card = page.getByTestId('setup-resume');
     await expect(card).toContainText('Set up the company · step 3 of 3');
     await expect(card.locator('[data-check]')).toHaveCount(4);
+    // Part 6: Eadwyn says the same thing above his thread, with the same next step and no answer quoted.
+    if (width === 390) await page.getByTestId('studio-eadwyn-row').getByRole('button').click({ timeout: 5000 });
+    const note = page.getByTestId('setup-note');
+    await expect(note).toContainText('Next: Resume your brief.');
+    await expect(note).toContainText('your access ended on 10 Oct 2026. Its owner can renew it.');
+    await expect(note).not.toContainText('Revenue');
+    expect(await serious(page, '[data-testid="setup-note"]')).toEqual([]);
+    await fits(page, width); await shot(page, `note-${width}-${theme}`);
+    await expect(note.getByTestId('setup-note-task')).toHaveAttribute('href', '/onboarding/founder');
     await expect(page.getByTestId('studio-first-venture')).toHaveCount(0);
     await shot(page, `studio-${width}-${theme}`);
     await fits(page, width);
