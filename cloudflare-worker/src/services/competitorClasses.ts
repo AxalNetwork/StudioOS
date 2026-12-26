@@ -74,7 +74,7 @@ function numbered(companies: ReadCompany[]): { lines: string[]; sources: SourceR
   return { lines, sources };
 }
 
-export function classifyPrompt(inputs: AnalysisInputs, criteria: Criterion[], companies: ReadCompany[]): { system: string; user: string } {
+export function classifyPrompt(inputs: AnalysisInputs, criteria: Criterion[], companies: ReadCompany[], subjectText = ''): { system: string; user: string } {
   const system = withUntrustedRule(
     'You classify companies as competitors from pages of their own sites. "direct": the pages show the same kind of product for the same customer and problem. '
     + '"adjacent": the pages show an overlap with the product, the customer or the problem, and not all of them. "neither": the pages show neither. '
@@ -88,6 +88,7 @@ export function classifyPrompt(inputs: AnalysisInputs, criteria: Criterion[], co
     inputs.geography ? `Geography: ${inputs.geography}` : '',
     inputs.problem ? `Problem: ${inputs.problem}` : '',
     inputs.subject ? `Compared with: ${inputs.subject.name}` : '',
+    subjectText ? `Its own site, to compare with and never to cite:\n${untrustedBlock('web_page', subjectText)}` : '',
     `Criteria: ${criteria.map((c) => `${c.key} (${c.label}${c.wanted ? `: ${c.wanted}` : ''})`).join('; ') || 'none'}`,
     `Pages:\n${untrustedBlock('web_page', numbered(companies).lines.join('\n\n'))}`,
     'Return the JSON array now.',

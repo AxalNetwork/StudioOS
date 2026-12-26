@@ -123,7 +123,7 @@ function subjectRead(uid: string, x: Record<string, any> | undefined): SubjectRe
  * admit keeps opening its own analyses with what it saved, and gets none of these: no directory link on a candidate,
  * no subject uid, and no fresh subject name or state. Each is left out and named in `withheld`.
  */
-export const ANALYSIS_DIRECTORY_KEYS = ['directory_uid', 'directory_match', 'subject_uid', 'subject_name', 'subject_state', 'subject_names',
+export const ANALYSIS_DIRECTORY_KEYS = ['directory_uid', 'directory_match', 'subject_uid', 'subject_name', 'subject_state', 'subject_names', 'subject_sources',
   // D7836: a row's stored identity.
   'directory_state', 'directory_resolution', 'site_state'] as const;
 function forViewer<T extends Record<string, unknown> | null>(user: Parameters<typeof admitsCompanies>[0], body: T): T {
@@ -198,7 +198,7 @@ async function listEvidence(env: Env, rows: Array<Record<string, unknown>>): Pro
   const [cands, srcs, outs] = await Promise.all([
     env.DB.prepare('SELECT analysis_id, COUNT(*) AS n FROM competitor_candidates WHERE analysis_id IN (SELECT value FROM json_each(?)) GROUP BY analysis_id')
       .bind(list).all<{ analysis_id: string; n: number }>(),
-    env.DB.prepare('SELECT analysis_id, id, status FROM competitor_sources WHERE analysis_id IN (SELECT value FROM json_each(?))')
+    env.DB.prepare("SELECT analysis_id, id, status FROM competitor_sources WHERE origin <> 'subject' AND analysis_id IN (SELECT value FROM json_each(?))")
       .bind(list).all<{ analysis_id: string; id: string; status: number | null }>(),
     env.DB.prepare('SELECT analysis_id, output_json FROM competitor_analysis_outputs WHERE analysis_id IN (SELECT value FROM json_each(?))')
       .bind(list).all<{ analysis_id: string; output_json: string }>(),
@@ -337,6 +337,7 @@ export async function persistResult(env: Env, analysisId: string, result: Analys
   for (const src of result.sources) {
     stmts.push(db.prepare(INSERT_SOURCE_SQL).bind(src.id, analysisId, src.candidate_id ? (idOf.get(src.candidate_id) ?? src.candidate_id) : null, src.url, src.kind, src.title ?? null, src.status, src.fetched_at ?? null, src.content_hash ?? null));
   }
+  stmts.push(...subjectSourceStatements(db, analysisId, result.subject_sources));
   for (const g of result.signals) {
     const cid = g.candidate_id ? (idOf.get(g.candidate_id) ?? g.candidate_id) : null;
     if (switchedOff(cid, g.signal_type)) continue;
@@ -373,6 +374,12 @@ const memberEdit = (db: Env['DB'], analysisId: string, id: string, edit: { name?
     Number(edit.summary !== undefined), edit.summary ?? null, analysisId, id, version);
 
 const INSERT_SOURCE_SQL = "INSERT INTO competitor_sources (id, analysis_id, candidate_id, url, kind, title, status, fetched_at, origin, content_hash) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'fetched', ?)";
+
+/** D7837: the rows of the subject's own pages. */
+function subjectSourceStatements(db: Env['DB'], analysisId: string, sources: AnalysisResult['subject_sources']): D1PreparedStatement[] {
+  return (sources ?? []).map((s) => db.prepare("INSERT INTO competitor_sources (id, analysis_id, candidate_id, url, kind, title, status, fetched_at, origin, content_hash) VALUES (?, ?, NULL, ?, ?, ?, ?, ?, 'subject', ?)")
+    .bind(s.id, analysisId, s.url, s.kind, s.title ?? null, s.status, s.fetched_at ?? null, s.content_hash ?? null));
+}
 
 type LeadRow = { id: string; name: string; state: string; directory_uid: string | null };
 
@@ -413,7 +420,10 @@ async function loadAnalysis(env: Env, userId: number, id: string): Promise<Recor
   const a = rows[0];
   if (!a) return null;
   const candidates = await sql`SELECT * FROM competitor_candidates WHERE analysis_id = ${id} ORDER BY position ASC`;
-  const sources = await sql`SELECT * FROM competitor_sources WHERE analysis_id = ${id}`;
+  const stored = await sql`SELECT * FROM competitor_sources WHERE analysis_id = ${id}`;
+  // D7837: the subject's own pages are answered apart, so no count or evidence of the run includes them.
+  const sources = stored.filter((s) => s.origin !== 'subject');
+  const withoutHash = ({ content_hash: _hash, ...s }: Record<string, unknown>) => s;
   const signals = await sql`SELECT * FROM competitor_signals WHERE analysis_id = ${id}`;
   const outRows = await sql`SELECT * FROM competitor_analysis_outputs WHERE analysis_id = ${id}`;
   const leads = await sql`SELECT * FROM competitor_leads WHERE analysis_id = ${id} ORDER BY position ASC, created_at ASC`;
@@ -432,7 +442,8 @@ async function loadAnalysis(env: Env, userId: number, id: string): Promise<Recor
     updated_at: a.updated_at,
     candidates: candidates.map((row) => ({ ...mapCandidate(row), classification: readClass(row, storedClass(row), pages), directory_uid: row.directory_uid ?? null, directory_resolution: row.directory_resolution ?? null, site_origin: row.site_origin ?? null })),
     leads: leads.map(leadShape),
-    sources: sources.map(({ content_hash: _hash, ...s }) => s),
+    sources: sources.map(withoutHash),
+    subject_sources: stored.filter((s) => s.origin === 'subject').map(withoutHash),
     signals,
     output: safeParse((outRows[0] || {}).output_json, {}),
     output_edited: !!(outRows[0] || {}).edited,
@@ -706,6 +717,8 @@ async function buildProposal(
       changed: !sameValue(fieldValue(now, f), fieldValue(proposed, f)),
       edited_at: typeof edited[f] === 'string' ? edited[f] : null,
     }])),
+    // D7837: the subject's own pages this rerun read. They hold no text of the analysis, so applying it stores them.
+    subject_sources: result.subject_sources ?? [],
     // Not part of the review: the rerun never proposes a change to these.
     kept: {
       conclusion: typeof now.conclusion === 'string' && !!now.conclusion.trim(),
@@ -1344,6 +1357,10 @@ competitors.post('/:id/rerun/apply', async (c) => {
         stmts.push(db.prepare(INSERT_SOURCE_SQL).bind(src.id, id, lead.id, src.url, src.kind, src.title ?? null, src.status, src.fetched_at ?? null, src.content_hash ?? null));
       }
     }
+    // D7837: the subject's pages as this rerun read them; a rerun that read none keeps the stored ones.
+    if ((result.subject_sources ?? []).some((s) => Number(s.status) >= 200 && Number(s.status) < 400)) {
+      stmts.push(db.prepare("DELETE FROM competitor_sources WHERE analysis_id = ? AND origin = 'subject'").bind(id), ...subjectSourceStatements(db, id, result.subject_sources));
+    }
     const outRow = await db.prepare('SELECT output_json, sections_edited_json FROM competitor_analysis_outputs WHERE analysis_id = ?')
       .bind(id).first<{ output_json: string | null; sections_edited_json: string | null }>();
     const output = (safeParse(outRow?.output_json, {}) || {}) as Record<string, unknown>;
@@ -1390,8 +1407,9 @@ competitors.post('/:id/refresh', async (c) => {
     .bind(id, user.id).first<{ id: string }>();
   if (!analysis) return c.json({ error: 'not_found' }, 404);
   try {
-    const rows = (await db.prepare('SELECT id, url, origin FROM competitor_sources WHERE analysis_id = ? ORDER BY created_at, id')
-      .bind(id).all<{ id: string; url: string; origin: string | null }>()).results || [];
+    // D7837: the subject's pages come from its directory record, so they are read again only for an account that may see it.
+    const rows = (await db.prepare("SELECT id, url, origin FROM competitor_sources WHERE analysis_id = ? AND (origin <> 'subject' OR ?) ORDER BY created_at, id")
+      .bind(id, Number(admitsCompanies(user))).all<{ id: string; url: string; origin: string | null }>()).results || [];
     const at = nowIso();
     const stmts = [];
     const results: Array<{ id: string; url: string; ok: boolean; status: number | null }> = [];
@@ -1684,6 +1702,9 @@ function renderMarkdown(a: Record<string, unknown>, subject: ExportSubject = nul
   lines.push('## Sources');
   if (!fetched.length) lines.push('None.');
   for (const s of fetched) lines.push(`[${numberOf.get(String(s.id))}] ${s.url} · ${s.kind || 'page'} · fetched ${String(s.fetched_at || '').slice(0, 10)}`);
+  // D7837: apart from the numbered list, because no finding or class cites them.
+  const own = ((a.subject_sources || []) as Array<Record<string, unknown>>).filter((s) => Number(s.status) >= 200 && Number(s.status) < 400);
+  if (own.length) lines.push('', "## Pages of the subject's own site (compared with, not evidence)", ...own.map((s) => `- ${s.url} · ${s.kind || 'page'} · fetched ${String(s.fetched_at || '').slice(0, 10)}`));
   return lines.join('\n');
 }
 

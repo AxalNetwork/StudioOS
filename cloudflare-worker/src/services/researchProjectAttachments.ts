@@ -167,7 +167,8 @@ export async function readAnalysisVersion(
       'SELECT id, name, domain, url, category, summary FROM competitor_candidates WHERE analysis_id = ? ORDER BY position ASC',
     ).bind(analysisId).all();
     const sources = await env.DB.prepare(
-      'SELECT id, candidate_id, url, kind, title, status, fetched_at FROM competitor_sources WHERE analysis_id = ? ORDER BY rowid',
+      // D7837: the subject's own pages are not the analysis's evidence.
+      "SELECT id, candidate_id, url, kind, title, status, fetched_at FROM competitor_sources WHERE analysis_id = ? AND origin <> 'subject' ORDER BY rowid",
     ).bind(analysisId).all();
     return buildCopy({
       analysis_id: analysisId, version, title: analysis.title, saved_at: out?.updated_at || analysis.updated_at,

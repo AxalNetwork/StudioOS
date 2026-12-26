@@ -19,8 +19,9 @@ import { AI_SURFACE } from './aiSurfaces';
 import { untrustedBlock, withUntrustedRule, withoutUnrecordedLinks } from './ai/untrusted';
 import { fetchPage, pagesForDomain, normalizeUrl, type FetchedPage } from './webFetch';
 import { classesFromModel, classifyPrompt, contentHash, criteriaFor, supportedCount, type CompetitorClass, type ReadCompany, type StoredClass } from './competitorClasses';
+import { retrieveCandidates } from './competitorDiscovery';
 import type { RunContext } from './competitorRunContext';
-import { hostOf, nameKey, resolveNames, type DirectoryRecord, type NameResolution, type Resolution, type SiteOrigin } from './competitorDirectoryLink';
+import { hostOf, nameKey, readRecords, resolveNames, type DirectoryRecord, type NameResolution, type Resolution, type SiteOrigin } from './competitorDirectoryLink';
 
 /**
  * D778 part 9 (#2103): the fallback for these runs, for a client that sent no
@@ -218,6 +219,8 @@ export interface AnalysisResult {
   output: AnalysisOutput;
   /** D7836: the names that are not competitors. Absent on a result stored before it. */
   leads?: Lead[];
+  /** D7837: the subject's own pages. Never a candidate's, and in no count of the run. Absent on an earlier result. */
+  subject_sources?: SourceRecord[];
 }
 
 const MAX_CANDIDATES = 10;
@@ -343,13 +346,23 @@ function weightedRelevance(s: CandidateSubScores): number {
 
 interface RawCandidate {
   name: string;
+  /** D7837: the directory record a retrieved company is. A named one is settled on a record after this. */
+  record?: DirectoryRecord;
   domain?: string;
   known?: boolean;
   why?: string;
 }
 
-async function discoverCandidates(env: Env, userId: number, inputs: AnalysisInputs, rail: RailContext): Promise<RawCandidate[]> {
-  const known = splitList(inputs.known_competitors).map((name) => ({ name, known: true, why: 'Named by the founder as a known competitor.' }));
+/**
+ * D7837: the member's own names, then the directory's companies of the same tracked market, then names a model suggests
+ * for the places left. `directory` false is a member the Companies rule does not admit: their own names, and nothing else.
+ */
+async function discoverCandidates(env: Env, userId: number, inputs: AnalysisInputs, rail: RailContext, directory: boolean, context?: RunContext | null): Promise<RawCandidate[]> {
+  const known: RawCandidate[] = splitList(inputs.known_competitors).map((name) => ({ name, known: true, why: 'Named by the founder as a known competitor.' }));
+  if (!directory) return known.slice(0, MAX_CANDIDATES);
+  const retrieved = (await retrieveCandidates(env.DB, inputs, context, MAX_CANDIDATES - known.length))
+    .map(({ record, market }): RawCandidate => ({ name: record.name, record, why: `In the tracked market ${market} in the directory.` }));
+  if (known.length + retrieved.length >= MAX_CANDIDATES) return [...known, ...retrieved].slice(0, MAX_CANDIDATES);
   const system =
     'You are a startup competitive-intelligence analyst. Given a market, ICP, geography and problem, list the most relevant real companies competing in or adjacent to this space. Respond ONLY with a JSON array. Each item: {"name": string, "domain": string (best-guess primary domain, no protocol), "why": short reason}. Return at most 10 items. Do not invent obviously fake companies.';
   const user = [
@@ -369,8 +382,8 @@ async function discoverCandidates(env: Env, userId: number, inputs: AnalysisInpu
     .join('\n');
 
   const ai = (await runJson<RawCandidate[]>(env, userId, rail, system, user, 900)) || [];
-  const merged: RawCandidate[] = [...known];
-  const seen = new Set(known.map((k) => k.name.toLowerCase()));
+  const merged: RawCandidate[] = [...known, ...retrieved];
+  const seen = new Set(merged.map((k) => k.name.toLowerCase()));
   for (const c of Array.isArray(ai) ? ai : []) {
     if (!c || typeof c.name !== 'string') continue;
     const key = c.name.trim().toLowerCase();
@@ -450,6 +463,25 @@ async function enrichWithCrawl(
 }
 
 /**
+ * D7837: the subject's own site, read as a competitor's is: the site its directory record holds, through `fetchPage`.
+ * No model runs on it here. Its pages are the subject's sources and never a candidate's.
+ */
+async function readSubject(env: Env, userId: number, subjectUid: string, depth: 'quick' | 'deep'): Promise<{ sources: SourceRecord[]; text: string }> {
+  const site = (await readRecords(env.DB, [subjectUid]).catch(() => null))?.get(subjectUid)?.site;
+  const sources: SourceRecord[] = [];
+  const texts: string[] = [];
+  const targets = site ? pagesForDomain(site.url, depth).slice(0, depth === 'deep' ? 8 : 5) : [];
+  for (const url of targets) {
+    const page = await fetchPage(env, url, { userId });
+    if (page.ok && (page.text || page.title)) {
+      sources.push({ id: uid(), candidate_id: null, url: page.url, kind: sourceKind(page.url), title: page.title, status: page.status, fetched_at: page.fetched_at, content_hash: await contentHash(page) });
+      texts.push(`# ${page.title}\n${page.description}\n${page.text}`);
+    } else if (failedRead(url === targets[0], page)) sources.push(failedSource(null, url, page));
+  }
+  return { sources, text: texts.join('\n\n').slice(0, 4000) };
+}
+
+/**
  * D7175: which unanswered fetches are failed reads. The homepage always is: it
  * is the company's own site. A guessed path (/pricing, /about) that is not
  * there is not a failure, so only a timeout, a refused connection (0), a rate
@@ -464,7 +496,7 @@ export function failedRead(isHomepage: boolean, page: { ok: boolean; status: num
   return n === 0 || n === 429 || n >= 500;
 }
 
-function failedSource(candidateId: string, url: string, page: { status: number; fetched_at?: string }): SourceRecord {
+function failedSource(candidateId: string | null, url: string, page: { status: number; fetched_at?: string }): SourceRecord {
   return {
     id: uid(),
     candidate_id: candidateId,
@@ -749,10 +781,11 @@ export async function runCompetitorAnalysis(
   const steps: RunStep[] = [{ step: 'search', at: new Date().toISOString() }];
   // D7175: self-match protection: the subject is never its own competitor,
   // whether the model found it or it was typed as a known competitor.
-  const named = (await discoverCandidates(env, userId, inputs, rail))
+  const named = (await discoverCandidates(env, userId, inputs, rail, !!opts.directory, opts.context))
     .filter((r) => !isSubjectMatch(inputs.subject, { name: r.name, domain: r.domain }));
   // D7836: a name that settles on the subject's record is the subject too; two names of one record are one company.
-  const settled: NameResolution[] = opts.directory ? await resolveNames(env.DB, named.map((r) => ({ name: r.name }))) : named.map(() => ({ state: 'none' }));
+  const byName: NameResolution[] = opts.directory ? await resolveNames(env.DB, named.map((r) => ({ name: r.name }))) : named.map(() => ({ state: 'none' }));
+  const settled = named.map((r, i): NameResolution => (r.record ? { state: 'resolved', how: 'identifier', record: r.record } : byName[i]));
   const seenUids = new Set<string>();
   const raw = named.map((r, i) => ({ r, identity: settled[i] })).filter(({ identity }) => {
     if (identity.state !== 'resolved') return true;
@@ -803,7 +836,9 @@ export async function runCompetitorAnalysis(
   // Everything else a run returned is a lead.
   const readIds = new Set(sources.filter(sourceFetched).map((s) => s.candidate_id));
   const criteria = criteriaFor(inputs, opts.context);
-  const ask = read.length ? classifyPrompt(inputs, criteria, read) : null;
+  // D7837: what the companies are compared with. Never a page to cite, and never counted as evidence.
+  const subject = opts.directory && inputs.subject?.uid ? await readSubject(env, userId, inputs.subject.uid, depth) : { sources: [], text: '' };
+  const ask = read.length ? classifyPrompt(inputs, criteria, read, subject.text) : null;
   const classes = classesFromModel(ask && await runJson<unknown>(env, userId, rail, ask.system, ask.user, 1600), read, criteria);
   const candidates: Candidate[] = built.flatMap((c) => {
     const reached = classes.get(c.id);
@@ -843,7 +878,7 @@ export async function runCompetitorAnalysis(
     })
     .slice(0, 12);
 
-  return { candidates, sources, signals: signals.filter((s) => listed.has(s.candidate_id)), output, leads };
+  return { candidates, sources, signals: signals.filter((s) => listed.has(s.candidate_id)), output, leads, subject_sources: subject.sources };
 }
 
 function leadFrom(c: Omit<Candidate, 'category'>, identity: NameResolution, suggested: string | undefined, directory: boolean, read: boolean): Lead {

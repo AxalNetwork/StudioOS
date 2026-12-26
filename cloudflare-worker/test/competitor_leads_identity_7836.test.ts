@@ -213,7 +213,8 @@ test('a rerun: the subject is known by its record, after its name and site chang
   db.prepare("UPDATE research_company_directory SET name = 'Halden Renamed', website = 'https://renamed.example' WHERE uid = 'co-subject'").run();
   model.discovery = [{ name: 'Halden Renamed' }];
   const p = (await call(db, 'POST', `/${a.id}/rerun`, {})).body;
-  assert.deepEqual([p.candidates.add, p.leads.add, hosts()], [[], [], []]);
+  // D7837: its own site is read to compare with, at the address the directory has each time; it is still no candidate and no lead.
+  assert.deepEqual([p.candidates.add, p.leads.add, hosts()], [[], [], ['halden.example', 'renamed.example']]);
 });
 
 test('a run: a name that settles on the subject is excluded, and two names of one record are one company', async () => {
@@ -415,7 +416,7 @@ test('an account the Companies rule does not admit: no directory id, name or fac
   const db = world();
   review(db, 'co-ledger', 'ledgerline.example');
   const DIRECTORY = /co-(ledger|twin|down|subject)|ledgerline\.example|matched by|nothing_read|one_record/;
-  const a = await run(db, ['Ledgerline', 'Twin', 'Nobody Knows'], INVESTOR);
+  const a = await run(db, ['Suggested'], INVESTOR, { known_competitors: 'Ledgerline, Twin, Nobody Knows' });
   assert.deepEqual(a.candidates, []);
   assert.deepEqual(a.leads.map((l: any) => [l.state, l.needs]), Array(3).fill(['unresolved', 'site']), 'a listed name and an unlisted one read the same');
   assert.deepEqual(asked, []);

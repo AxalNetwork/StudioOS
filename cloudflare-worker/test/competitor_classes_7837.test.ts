@@ -16,6 +16,8 @@ import { d1Over } from './_d1_sqlite.mjs';
 import { withGuard } from './_guard_stub.mjs';
 import competitors, { persistResult } from '../src/routes/competitors.ts';
 import { isFramed } from '../src/services/ai/untrusted.ts';
+import { MARKET_ROWS, retrieveCandidates } from '../src/services/competitorDiscovery.ts';
+import { readAnalysisVersion } from '../src/services/researchProjectAttachments.ts';
 import { ensureCompetitorSchema } from '../src/services/competitorSchema.ts';
 import { classesFromModel, classifyPrompt, criteriaFor, readClass, type ReadCompany } from '../src/services/competitorClasses.ts';
 import { __setPublicResolverForTest } from '../src/services/webFetch.ts';
@@ -26,6 +28,7 @@ __setPublicResolverForTest(async () => ['93.184.216.34']);
 
 type Reply = { company: string; class: string; reasons?: unknown; criteria?: unknown };
 let discovered: unknown[] = [], replies: Reply[] | 'down' = [], calls: Array<{ system: string; user: string }> = [];
+let role = 'founder', fetched: string[] = [];
 let pageText: (url: string) => string = () => 'Scheduling for clinics.';
 
 function world(names: string[]) {
@@ -39,7 +42,7 @@ function world(names: string[]) {
     db.prepare("INSERT INTO research_company_directory (uid, name, website, source_name, source_url, as_of) VALUES (?, ?, ?, 'Fixture', 'https://source.example', '2026-12-01')").run(`co-${name.toLowerCase()}`, name, `https://${host}`);
   }
   discovered = names.map((name) => ({ name, category: 'direct', why: 'Said by the model.' }));
-  replies = []; calls = []; pageText = () => 'Scheduling for clinics.';
+  replies = []; calls = []; role = 'founder'; fetched = []; pageText = () => 'Scheduling for clinics.';
   return db;
 }
 const app = new Hono<any>().route('/api/competitors', competitors);
@@ -58,7 +61,7 @@ let answer: (own: number[], of: (name: string) => number[], name: string) => Omi
 const direct = (own: number[]) => ({ class: 'direct', reasons: [{ text: 'It books clinic visits.', sources: [own[0]] }], criteria: [{ key: 'market', sources: [own[0]] }] });
 
 async function call(db: DatabaseSync, method: string, path: string, body?: unknown, headers: Record<string, string> = {}) {
-  const token = await new SignJWT({ user_id: ME, role: 'founder' }).setProtectedHeader({ alg: 'HS256' }).setIssuedAt().setExpirationTime('1h').sign(new TextEncoder().encode(SECRET));
+  const token = await new SignJWT({ user_id: ME, role }).setProtectedHeader({ alg: 'HS256' }).setIssuedAt().setExpirationTime('1h').sign(new TextEncoder().encode(SECRET));
   const AI: any = withGuard({
     run: async (_m: string, input: any) => {
       const [system, user] = [0, 1].map((i) => String(input?.messages?.[i]?.content || ''));
@@ -76,6 +79,7 @@ async function call(db: DatabaseSync, method: string, path: string, body?: unkno
   const web = globalThis.fetch, saved = [console.warn, console.error];
   console.warn = () => {}; console.error = () => {};
   globalThis.fetch = (async (u: any) => {
+    fetched.push(String(u?.url ?? u));
     const text = pageText(String(u?.url ?? u));
     return text === 'down' ? new Response('', { status: 503 })
       : new Response(`<html><head><title>Page</title></head><body><p>${text}</p></body></html>`, { status: 200, headers: { 'content-type': 'text/html' } });
@@ -327,6 +331,94 @@ test('a refresh runs no model, and the read names the cited pages whose text cha
   assert.deepEqual((await changed()).sort(), [...cited].sort());
 });
 
+/* ---------------------------------------------------- the subject's own site */
+
+const withSubject = (names: string[]) => {
+  const db = world(names);
+  db.prepare("INSERT INTO research_company_directory (uid, name, website, source_name, source_url, as_of) VALUES ('co-subject', 'Halden', 'https://halden.example', 'Fixture', 'https://source.example', '2026-12-01')").run();
+  answer = direct;
+  return db;
+};
+const ofSubject = (rows: any[]) => rows.filter((s) => /halden\.example/.test(s.url));
+
+test('the subject\'s own site is read and compared with, and its pages are in no count, candidate or evidence of the run', async () => {
+  const db = withSubject(['Alpha']);
+  const plain = await analyze(db);
+  pageText = (u) => (/halden/.test(u) ? 'Rostering for nurses.' : 'Scheduling for clinics.');
+  const a = await analyze(db, { subject_uid: 'co-subject' });
+  assert.ok(a.subject_sources.length > 1);
+  assert.equal(ofSubject(a.subject_sources).length, a.subject_sources.length);
+  assert.deepEqual([...new Set(a.subject_sources.map((s: any) => `${s.candidate_id} ${s.origin} ${s.status}`))], ['null subject 200']);
+  assert.equal(a.subject_sources.some((s: any) => 'content_hash' in s), false);
+  assert.deepEqual([ofSubject(a.sources), plain.subject_sources], [[], []]);
+  assert.deepEqual([a.evidence, a.sources.length], [plain.evidence, plain.sources.length]);
+  const ask = calls.filter((c) => c.system.includes('You classify companies')).at(-1)!.user;
+  assert.match(ask, /Rostering for nurses/);
+  assert.ok(ask.indexOf('Rostering') < ask.indexOf('Company 1: Alpha'), 'apart from the numbered pages');
+  assert.doesNotMatch(calls.at(-1)!.user, /Rostering|halden\.example\//, 'the report is written from the competitors\' pages');
+  const listed = (await call(db, 'GET', '')).body.analyses.find((x: any) => x.id === a.id);
+  assert.deepEqual(listed.evidence, a.evidence);
+  const copy: any = await readAnalysisVersion({ DB: d1Over(db) } as any, ME, a.id, 1);
+  assert.deepEqual(ofSubject(copy.sources), []);
+  const md = (await call(db, 'GET', `/${a.id}/export?format=md`)).text;
+  assert.match(md, /## Pages of the subject's own site \(compared with, not evidence\)\n- https:\/\/halden\.example/);
+  assert.equal((md.match(/^\[\d+\]/gm) || []).length, a.sources.length);
+  assert.doesNotMatch((await call(db, 'GET', `/${plain.id}/export?format=md`)).text, /subject's own site/);
+});
+
+test('a subject site that does not answer is recorded as tried and moves nothing', async () => {
+  const db = withSubject(['Alpha']);
+  pageText = (u) => (/halden/.test(u) ? 'down' : 'Scheduling for clinics.');
+  const a = await analyze(db, { subject_uid: 'co-subject' });
+  assert.ok(a.subject_sources.length >= 1 && a.subject_sources.every((s: any) => s.status === 503));
+  assert.deepEqual([a.evidence.sources_failed, byName(a, 'Alpha').category], [0, 'direct']);
+  assert.doesNotMatch(calls.filter((c) => c.system.includes('You classify companies')).at(-1)!.user, /Its own site/);
+});
+
+test('a site a reviewer rejected is not read for the subject either', async () => {
+  const db = withSubject(['Alpha']);
+  db.prepare("INSERT INTO research_record_domains (record_kind, record_uid, host, review_state, reviewed_on, reviewer, proof_url) VALUES ('company', 'co-subject', 'halden.example', 'rejected', '2026-12-01', ?, 'https://proof.example')").run(ME);
+  const a = await analyze(db, { subject_uid: 'co-subject' });
+  assert.deepEqual([a.subject_sources, fetched.filter((u) => /halden/.test(u))], [[], []]);
+});
+
+test('a refresh reads the subject\'s pages again; an account Companies is closed to is neither told of them nor has them read', async () => {
+  const db = withSubject(['Alpha']);
+  const a = await analyze(db, { subject_uid: 'co-subject' });
+  const n = a.subject_sources.length;
+  fetched = [];
+  const r = (await call(db, 'POST', `/${a.id}/refresh`)).body;
+  assert.equal(fetched.filter((u) => /halden/.test(u)).length, n);
+  assert.deepEqual([r.subject_sources.length, r.refresh.checked], [n, n + a.sources.length]);
+  role = 'investor';
+  db.prepare("UPDATE users SET role = 'investor' WHERE id = ?").run(ME);
+  fetched = [];
+  const closed = await call(db, 'POST', `/${a.id}/refresh`);
+  assert.equal(closed.status, 200, closed.text);
+  assert.deepEqual([fetched.filter((u) => /halden/.test(u)), closed.body.refresh.checked], [[], a.sources.length]);
+  for (const path of ['', '/export?format=json', '/export?format=md']) assert.doesNotMatch((await call(db, 'GET', `/${a.id}${path}`)).text, /halden\.example/, path);
+  const read = (await call(db, 'GET', `/${a.id}`)).body;
+  assert.ok(!('subject_sources' in read) && read.withheld.includes('subject_sources'));
+});
+
+test('applying a rerun stores the subject\'s pages it read, and a rerun that read none keeps the ones before', async () => {
+  const db = withSubject(['Alpha']);
+  const a = await analyze(db, { subject_uid: 'co-subject' });
+  const rerun = async () => {
+    db.exec('DELETE FROM competitor_cached_fetches');
+    const p = (await call(db, 'POST', `/${a.id}/rerun`)).body;
+    const done = await call(db, 'POST', `/${a.id}/rerun/apply`, { proposal_id: p.proposal_id }, { 'If-Match': String(p.base_version) });
+    assert.equal(done.status, 200, done.text);
+    return [p.subject_sources, done.body.subject_sources].map((v) => v.map((s: any) => s.id).sort());
+  };
+  const before = a.subject_sources.map((s: any) => s.id).sort();
+  const [proposed, stored] = await rerun();
+  assert.deepEqual(stored, proposed);
+  assert.notDeepEqual(stored, before);
+  pageText = (u) => (/halden/.test(u) ? 'down' : 'Scheduling for clinics.');
+  assert.deepEqual((await rerun())[1], stored);
+});
+
 /* ------------------------------------------------------------ the pure parts */
 
 const page = (company: string, n: number, text = 'Text.') => ({ source: { id: `${company}-${n}`, candidate_id: company, url: `https://${company}.example/${n}`, kind: 'homepage', title: '', status: 200, fetched_at: '' }, text });
@@ -379,4 +471,105 @@ test('the bootstrap and the migrated tables are the same, and a lead stored befo
     assert.throws(() => add('invented', 'class'), /CHECK/);
     assert.throws(() => add('unresolved', 'invented'), /CHECK/);
   }
+});
+
+/* ------------------------------------------------- companies from the directory */
+
+/** Records mapped to a market of the seeded taxonomy, with nothing suggested by a model. */
+function market(names: string[], slug = 'agtech') {
+  const db = world(names);
+  discovered = [];
+  answer = direct;
+  for (const n of names) db.prepare("INSERT INTO research_company_mapping (company_uid, state, market_slug, method, proof, rules_version, mapped_on) VALUES (?, 'mapped', ?, 'code', '{}', 'test', '2026-12-01')").run(`co-${n.toLowerCase()}`, slug);
+  return db;
+}
+const review = (db: DatabaseSync, uid: string, status: string) => db.prepare('INSERT INTO research_company_reviews (uid, status, reason_code, reviewer, reviewed_on, withdrawn_on) VALUES (?, ?, ?, ?, ?, ?)')
+  .run(uid, status, status === 'held' ? 'quality_hold' : 'source_withdrawn', ME, '2026-12-02 09:00:00', null);
+const found = (a: any) => [...a.candidates, ...a.leads].map((x: any) => x.name).sort();
+
+test('with the model off, a run returns the market\'s directory companies and the member\'s own names', async () => {
+  const db = market(['Alpha', 'Bravo']);
+  replies = 'down';
+  const a = await analyze(db, { market: ' agtech ', known_competitors: 'My Rival' });
+  assert.deepEqual(found(a), ['Alpha', 'Bravo', 'My Rival']);
+  assert.deepEqual(a.leads.map((l: any) => [l.name, l.origin, l.state]), [['My Rival', 'known', 'unresolved'], ['Alpha', 'discovered', 'unclassified'], ['Bravo', 'discovered', 'unclassified']]);
+  replies = [];
+  const b = await analyze(db, { market: 'AgTech' });
+  assert.deepEqual([byName(b, 'Alpha').directory_uid, byName(b, 'Alpha').summary], ['co-alpha', 'In the tracked market AgTech in the directory.']);
+});
+
+test('a held or withdrawn record, an adviser, the subject, a record with no site and another market\'s are not offered', async () => {
+  const db = market(['Alpha', 'Held', 'Gone', 'Adviser', 'Nosite', 'Plainco']);
+  review(db, 'co-held', 'held');
+  review(db, 'co-gone', 'withdrawn');
+  db.exec("UPDATE research_company_directory SET website = '' WHERE uid = 'co-nosite'");
+  db.exec(`INSERT INTO research_organizations (id, uid, name) VALUES (9001, 'org-t1', 'Adviser'), (9002, 'org-t2', 'Plainco');
+    INSERT INTO research_organization_roles (organization_id, role, source_name, stated_on) VALUES (9001, 'registered_investment_adviser', 'Fixture', '2026-12-01'), (9002, 'operating_company', 'Fixture', '2026-12-01');
+    INSERT INTO research_organization_record_links (organization_id, record_type, record_uid, origin, state, confirmed_at) VALUES (9001, 'company', 'co-adviser', 'reviewed', 'confirmed', '2026-12-01'), (9002, 'company', 'co-plainco', 'reviewed', 'confirmed', '2026-12-01');
+    INSERT INTO research_company_directory (uid, name, website, source_name, source_url, as_of) VALUES ('co-other', 'Other', 'https://other.example', 'Fixture', 'https://source.example', '2026-12-01');
+    INSERT INTO research_company_mapping (company_uid, state, market_slug, method, proof, rules_version, mapped_on) VALUES ('co-other', 'mapped', 'biotech', 'code', '{}', 'test', '2026-12-01')`);
+  assert.deepEqual(found(await analyze(db, { market: 'AgTech' })), ['Alpha', 'Plainco']);
+  // A market nobody typed is the subject's own.
+  assert.deepEqual(found(await analyze(db, { market: 'Something else', subject_uid: 'co-alpha' })), ['Plainco']);
+  assert.deepEqual(found(await analyze(db, { market: 'Something else' })), []);
+});
+
+test('the saved context\'s market is used first, and a sourced fact for its customer countries comes first', async () => {
+  const names = ['Aa', 'Bb', 'Cc', 'Dd', 'Ee', 'Ff', 'Gg', 'Hh', 'Ii', 'Jj', 'Kk', 'Zz'];
+  const db = market(names);
+  const fact = (uid: string, country: string, state = 'found') => db.prepare(`INSERT INTO research_company_facts (company_uid, fact_key, attribute, value, statement_type, source_url, publisher, passage, market_country, retrieved_at, reviewed_at, reviewed_by, state, manifest_name)
+    VALUES (?, ?, 'markets_served', 'Served', 'company_statement', 'https://source.example', 'Fixture', 'Served.', ?, '2026-12-01', '2026-12-01', 'Fixture', ?, 'fixture')`).run(uid, `${uid}-${country}`, country, state);
+  fact('co-zz', 'PT');
+  fact('co-kk', 'FR');
+  fact('co-jj', 'PT', 'outdated');
+  db.prepare(`INSERT INTO research_competitive_contexts (uid, owner_user_id, name, product, buyer, customer_segment, customer_problem, use_case, customer_countries_json,
+    business_model, delivery_model, purpose, market_slug, criteria_json, version) VALUES ('context-one', ?, 'Fixture', 'Diary', 'Managers', 'Clinics', 'No-shows', 'Booking', '["PT"]', NULL, NULL, NULL, 'agtech', '["product"]', 1)`).run(ME);
+  const a = await analyze(db, { market: 'BioTech', context_id: 'context-one' });
+  assert.deepEqual(found(a), ['Aa', 'Bb', 'Cc', 'Dd', 'Ee', 'Ff', 'Gg', 'Hh', 'Ii', 'Zz']);
+  assert.deepEqual(a.candidates.map((c: any) => c.name).sort(), ['Aa', 'Bb', 'Cc', 'Dd', 'Ee', 'Zz'], 'the country fact also puts it among the six that are read');
+  assert.equal(calls.some((c) => c.system.includes('competitive-intelligence analyst')), false, 'no model is asked for names when there is no place left');
+});
+
+test('a company the member named is theirs, once, and a suggested name adds only what the directory did not give', async () => {
+  const db = market(['Alpha', 'Bravo']);
+  discovered = [{ name: 'bravo' }, { name: 'Unlisted' }];
+  const a = await analyze(db, { market: 'AgTech', known_competitors: 'Bravo' });
+  assert.deepEqual(a.candidates.map((c: any) => [c.name, c.origin]), [['Bravo', 'known'], ['Alpha', 'discovered']]);
+  assert.deepEqual(a.leads.map((l: any) => [l.name, l.state]), [['Unlisted', 'unresolved']]);
+  discovered = [{ name: 'alpha' }, ...Array.from({ length: 9 }, (_, i) => ({ name: `Other ${i}` }))];
+  const b = await analyze(db, { market: 'AgTech' });
+  assert.equal(b.candidates.length + b.leads.length, 10, 'a name the directory already gave takes no second place');
+});
+
+test('a member Companies is closed to runs on their own names only, and the directory is not read', async () => {
+  const db = market(['Alpha']);
+  db.prepare("UPDATE users SET role = 'investor' WHERE id = ?").run(ME);
+  role = 'investor';
+  discovered = [{ name: 'Suggested' }];
+  const a = await analyze(db, { market: 'AgTech', known_competitors: 'My Rival' });
+  assert.deepEqual(found(a), ['My Rival']);
+  assert.doesNotMatch(JSON.stringify(a), /co-alpha|alpha\.example|Suggested/);
+});
+
+test('retrieval is one bounded read on its index, and a store it cannot read leaves the member\'s names', async () => {
+  const db = market(['Alpha', 'Bravo', 'Cedar']);
+  const sql: Array<[string, unknown[]]> = [];
+  const d1: any = d1Over(db);
+  const watched: any = { prepare: (text: string) => { const st = d1.prepare(text); return { ...st, bind: (...b: unknown[]) => { sql.push([text, b]); return st.bind(...b); } }; } };
+  const got = await retrieveCandidates(watched, { market: 'AgTech' } as any, null, 2);
+  assert.deepEqual(got.map((g) => [g.record.uid, g.market]), [['co-alpha', 'AgTech'], ['co-bravo', 'AgTech']]);
+  const reads = sql.filter(([text]) => text.includes('research_company_mapping INDEXED BY'));
+  assert.equal(reads.length, 1);
+  assert.match(reads[0][0], new RegExp(`LIMIT ${MARKET_ROWS}\\b`));
+  const plan = (db.prepare(`EXPLAIN QUERY PLAN ${reads[0][0]}`).all(...(reads[0][1] as any[])) as any[]).map((r) => r.detail).join('\n');
+  assert.match(plan, /USING (COVERING )?INDEX idx_research_company_mapping_market/);
+  assert.doesNotMatch(plan, /SCAN (d|r|blocked|f|l|research_company_\w+)\b/, plan);
+  // More names than places asks for fewer than none, which SQLite would read as no limit.
+  assert.deepEqual([await retrieveCandidates(watched, { market: 'AgTech' } as any, null, 0), await retrieveCandidates(watched, { market: 'AgTech' } as any, null, -1)], [[], []]);
+  // The subject and a record with no site take no place.
+  db.exec("UPDATE research_company_directory SET website = '' WHERE uid = 'co-bravo'");
+  assert.deepEqual((await retrieveCandidates(watched, { market: 'AgTech', subject: { uid: 'co-alpha' } } as any, null, 1)).map((g) => g.record.uid), ['co-cedar']);
+  db.exec('DROP INDEX idx_research_company_mapping_market');
+  const warn = console.warn; console.warn = () => {};
+  try { assert.deepEqual(await retrieveCandidates(d1, { market: 'AgTech' } as any, null, 5), []); } finally { console.warn = warn; }
 });
