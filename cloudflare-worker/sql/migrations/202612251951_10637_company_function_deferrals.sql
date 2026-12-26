@@ -10,7 +10,8 @@
 --
 -- Append only by its one writer (services/talentGaps.ts): a new decision is a
 -- new row and the latest row is the current one, so earlier dates and reasons
--- stay on record.
+-- stay on record. A coverage save that no longer lists the function as 'gap' or
+-- 'thin' stamps closed_at, so a gap that opens again starts with no deferral.
 --
 -- Additive only. STANDS ALONE under the runner: no BEGIN/COMMIT.
 
@@ -25,6 +26,7 @@ CREATE TABLE IF NOT EXISTS company_function_deferrals (
   deferred_until TEXT NOT NULL CHECK (deferred_until GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'),
   reason         TEXT NOT NULL CHECK (length(trim(reason)) > 0),
   decided_by     INTEGER NOT NULL REFERENCES users(id),
-  decided_at     TEXT NOT NULL DEFAULT (datetime('now'))
+  decided_at     TEXT NOT NULL DEFAULT (datetime('now')),
+  closed_at      TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_company_function_deferrals_current ON company_function_deferrals(company_id, function_name, id);

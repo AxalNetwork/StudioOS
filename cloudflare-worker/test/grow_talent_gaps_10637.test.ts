@@ -102,6 +102,31 @@ test('a deferral keeps the gap listed and outlives a re-saved coverage list, wha
   refused(await f.defer({ replaces: d.uid }), 404, 'gap_not_found');
 });
 
+test('a deferral ends when its function is covered or taken off the list; a gap that opens again starts with none', async () => {
+  const cover = (f: ReturnType<typeof fixture>, rows: object[]) => f.call('PUT', '/company/co-a/team/coverage', LEAD, { rows });
+  const gap = { function_name: 'security REVIEW', state: 'gap' }, thin = { function_name: 'Onboarding', state: 'thin' };
+  for (const closing of [[{ ...gap, state: 'covered', owner_note: 'Person C' }, thin], [thin]]) {
+    const f = fixture();
+    f.db.exec(`INSERT INTO company_function_coverage (uid, company_id, function_name, state, updated_by) VALUES ('c1', 3, 'Security review', 'gap', ${LEAD})`);
+    ok(await f.defer());
+    ok(await f.defer({ project: 12 }));
+    ok(await f.defer({ function_name: 'Onboarding' }));
+    // From gap to thin is still the same open responsibility.
+    ok(await cover(f, [{ ...gap, state: 'thin' }, thin]));
+    assert.equal(ok(await f.read()).gaps.filter((g: any) => g.deferral).length, 2);
+    ok(await cover(f, closing));
+    ok(await cover(f, [gap, thin]));
+    const [again, other] = ok(await f.read()).gaps;
+    assert.deepEqual([again.function_name, again.deferral], ['security REVIEW', null]);
+    assert.equal(other.deferral.reason, 'After the pilot.', 'the gap that stayed open keeps its deferral');
+    assert.ok(ok(await f.read(LEAD, 12)).gaps[0].deferral, 'another company keeps its own');
+    // The old decision stays on record, and the reopened gap can be deferred afresh.
+    ok(await f.defer({ until: '2099-06-01', reason: 'New reason.' }));
+    assert.equal(ok(await f.read()).gaps[0].deferral.until, '2099-06-01');
+    assert.equal(f.rows(), 4);
+  }
+});
+
 test('two companies that name a function the same never see each other\'s deferral', async () => {
   const f = fixture();
   f.db.exec("UPDATE company_function_coverage SET function_name = 'Security review' WHERE uid = 'b1'");

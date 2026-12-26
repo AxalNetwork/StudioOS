@@ -14,6 +14,8 @@
  * A DEFERRAL is a row of `company_function_deferrals`: a day after today and a
  * reason. The latest row of a function is its current one; earlier ones stay.
  * It never changes coverage, and a function that is covered cannot be deferred.
+ * It ends when a coverage save covers the function or takes it off the list
+ * (`closeDeferrals`): a gap that opens again later is a new one nobody deferred.
  */
 import type { Env } from '../types';
 
@@ -37,7 +39,7 @@ export async function readTalentGaps(env: Env, companyId: number, now = new Date
             d.uid, d.deferred_until, d.reason, d.decided_at, u.name AS decided_by
        FROM company_function_coverage c
        LEFT JOIN company_function_deferrals d ON d.id = (
-         SELECT MAX(x.id) FROM company_function_deferrals x WHERE x.company_id = c.company_id AND x.function_name = c.function_name COLLATE NOCASE)
+         SELECT MAX(x.id) FROM company_function_deferrals x WHERE x.company_id = c.company_id AND x.function_name = c.function_name COLLATE NOCASE AND x.closed_at IS NULL)
        LEFT JOIN users u ON u.id = d.decided_by
       WHERE c.company_id = ? ORDER BY CASE c.state WHEN 'gap' THEN 0 ELSE 1 END, c.id`,
   ).bind(companyId).all<any>()).results || [];
@@ -54,6 +56,15 @@ export async function readTalentGaps(env: Env, companyId: number, now = new Date
       } : null,
     })),
   };
+}
+
+/** The last statement of a coverage save's batch: ends the deferral of every function that is no longer a gap. */
+export function closeDeferrals(env: Env, companyId: number, at: string): D1PreparedStatement {
+  return env.DB.prepare(
+    `UPDATE company_function_deferrals SET closed_at = ? WHERE company_id = ? AND closed_at IS NULL
+        AND NOT EXISTS (SELECT 1 FROM company_function_coverage c WHERE c.company_id = company_function_deferrals.company_id
+              AND c.function_name = company_function_deferrals.function_name COLLATE NOCASE AND c.state IN ('gap', 'thin'))`,
+  ).bind(at, companyId);
 }
 
 export type DeferRefusal = { ok: false; status: 400 | 404 | 409; error: string };
@@ -80,7 +91,7 @@ export async function deferGap(env: Env, companyId: number, userId: number, body
     `INSERT INTO company_function_deferrals (uid, company_id, function_name, coverage_state, deferred_until, reason, decided_by)
      SELECT lower(hex(randomblob(16))), c.company_id, c.function_name, c.state, ?, ?, ? FROM company_function_coverage c
       WHERE c.company_id = ? AND c.function_name = ? COLLATE NOCASE AND c.state IN ('gap', 'thin')
-        AND (SELECT d.uid FROM company_function_deferrals d WHERE d.company_id = c.company_id AND d.function_name = c.function_name COLLATE NOCASE
+        AND (SELECT d.uid FROM company_function_deferrals d WHERE d.company_id = c.company_id AND d.function_name = c.function_name COLLATE NOCASE AND d.closed_at IS NULL
               ORDER BY d.id DESC LIMIT 1) IS ?`,
   ).bind(until, reason, userId, companyId, name, replaces).run();
   if (Number(wrote.meta?.changes ?? 0) > 0) return { ok: true };
