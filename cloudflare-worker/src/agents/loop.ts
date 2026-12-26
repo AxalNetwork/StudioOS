@@ -51,6 +51,10 @@
  *
  * Refusals are answers (`{ go: false }`), never throws, so the Workflow does
  * not retry them; a throw is a transient error, retried 3 times.
+ *
+ * #11203: a step that throws on every attempt ends the run (`closeFailedStep`, one more step), so the run never stays
+ * `running` and holds its agent's lane: `failed` / `step_failed`, the task open again. A proposal already saved is kept
+ * and waits for its decision. If that closing step fails too, the sweep ends the run (`sweepLostRuns`).
  */
 import type { Env, User } from '../types';
 import { AGENT_MAX_TOKENS, agentRun as realAgentRun, PROMPT_MAX, refusalDetail, runKeyOf, type AgentRunInput, type AgentRunResult } from '../services/agents/agentRun';
@@ -70,6 +74,7 @@ import {
 } from './engine';
 import { dailyLimit, needsCeilings } from './capacity';
 import { BREAKER_KEY, autonomy, engineMode, haltedAll, type AgentRuntime, type ScopeRef } from './runtime';
+import { STEP_FAILED, reopenTaskOf, stopCompute } from './agentQueue';
 import { cancelComputeRun, computeProposal, computeRunRequested, dispatchCompute } from '../services/agents/computeBridge';
 import { reserve as reserveBudget, settle as settleBudget, verdictSummary, type BudgetRun } from '../services/agentBudgets';
 
@@ -568,39 +573,88 @@ const cleanDecision = (v: unknown): Decision | null => {
   return s === 'accepted' || s === 'edited' || s === 'discarded' ? { status: s } : null;
 };
 
-export async function runTaskLoop(uid: string, step: StepLike, d: LoopDeps): Promise<StepOut> {
-  const l = await step.do('load', STEP_CONFIG, () => load(d, uid));
-  if (!l.go) return l;
-  const c = await step.do('context', STEP_CONFIG, () => context(d, uid));
-  if (!c.go) return c;
-  if (c.compute === true) {
-    const launch = await step.do('compute-dispatch', STEP_CONFIG, async () => {
-      try { return { ok: true as const, ...await dispatchCompute(d.env, uid) }; }
-      catch (error) {
-        if (!(error instanceof Response)) throw error;
-        const failure = await error.json() as { code?: string };
-        if (error.status >= 500) throw Error(`compute_transient:${String(failure.code ?? 'unavailable').slice(0, 64)}`);
-        const current = await loaded(d.env, uid);
-        const out = current ? !['admitted', 'running'].includes(current.run.status) ? stop(current.run.status, current.run.refusal)
-          : await end(d, current, 'run', 'refused', String(failure.code ?? 'compute_refused').slice(0, 64), 'The compute request was refused.') : stop('gone', 'run_gone');
-        return { ok: false as const, out };
-      }
-    });
-    if (!launch.ok) return launch.out;
-    if (launch.waiting) {
-      try { await step.waitForEvent('compute-result', { type: 'compute', timeout: '6 minutes' }); }
-      catch {
-        // A committed callback whose event was lost is still a completed job.
-        const completed = await d.env.DB.prepare("SELECT 1 AS done FROM agent_compute_jobs WHERE run_uid = ? AND status IN ('succeeded','failed','timed_out','cancelled')")
-          .bind(uid).first();
-        if (!completed) await step.do('compute-timeout', STEP_CONFIG, () => cancelComputeRun(d.env, uid, true));
-      }
+/** Our own transient errors carry a code after the colon. Any other error's text may hold data, so it is never written. */
+const causeOf = (e: unknown) => /^(?:agent_run|compute)_transient:([a-z0-9_]{1,64})$/.exec(String((e as Error)?.message ?? ''))?.[1] ?? null;
+
+/**
+ * #11203: `step` threw on every attempt. End the run and free its agent; safe to repeat, and a run that ended another
+ * way meanwhile keeps that end. `go: true` only when a saved proposal still waits for its decision.
+ */
+export async function closeFailedStep(d: LoopDeps, uid: string, step: RunStep, cause: string | null): Promise<StepOut> {
+  const l = await loaded(d.env, uid);
+  if (!l) return stop('gone', 'run_gone');
+  const scope = scopeOfRow(l.agent);
+  if (step === 'propose' && l.run.proposal_uid && ['running', 'waiting_decision'].includes(l.run.status)) {
+    // The draft is paid for and in the queue: ending the run would drop its decision and draft the task again.
+    if (l.run.status === 'running') await markRun(d.env, uid, 'propose', { status: 'waiting', summary: 'Waiting for a person to decide.' }, { status: 'waiting_decision' });
+    if (await moveTask(d.env, l.task.id, 'waiting_decision', ['in_progress'])) await taskEvent(d.env, l.task.id, null, 'status', { from: 'in_progress', to: 'waiting_decision' });
+    await d.track(scope, { ...l.run, status: 'waiting_decision' });
+    return { go: true };
+  }
+  await stopCompute(d.env, uid);
+  const why = `This step failed on every attempt${cause ? ` (${cause})` : ''}.`;
+  await markRun(d.env, uid, step, { status: 'failed', summary: step === 'after' ? `${why} A person decides what happens to the task.` : `${why} The task is open again.` },
+    { status: 'failed', refusal: STEP_FAILED, ended: true });
+  const run = await runByUid(d.env, uid);
+  if (!run) return stop('gone', 'run_gone');
+  if (run.status !== 'failed' || run.refusal !== STEP_FAILED) return stop(run.status, run.refusal);
+  // A decided task is never opened to be done twice; some of the decision's effects may be written already.
+  if (step === 'after') await moveTask(d.env, l.task.id, 'blocked', ['waiting_decision'], { blockedReason: STEP_FAILED });
+  else await reopenTaskOf(d.env, run);
+  await d.track(scope, run);
+  return stop('failed', STEP_FAILED);
+}
+
+/** The compute job of a run that has one: dispatched, then waited for. An answer ends the run; null carries on to `run`. */
+async function computeStep(d: LoopDeps, uid: string, step: StepLike): Promise<StepOut | null> {
+  const launch = await step.do('compute-dispatch', STEP_CONFIG, async () => {
+    try { return { ok: true as const, ...await dispatchCompute(d.env, uid) }; }
+    catch (error) {
+      if (!(error instanceof Response)) throw error;
+      const failure = await error.json() as { code?: string };
+      if (error.status >= 500) throw Error(`compute_transient:${String(failure.code ?? 'unavailable').slice(0, 64)}`);
+      const current = await loaded(d.env, uid);
+      const out = current ? !['admitted', 'running'].includes(current.run.status) ? stop(current.run.status, current.run.refusal)
+        : await end(d, current, 'run', 'refused', String(failure.code ?? 'compute_refused').slice(0, 64), 'The compute request was refused.') : stop('gone', 'run_gone');
+      return { ok: false as const, out };
+    }
+  });
+  if (!launch.ok) return launch.out;
+  if (launch.waiting) {
+    try { await step.waitForEvent('compute-result', { type: 'compute', timeout: '6 minutes' }); }
+    catch {
+      // A committed callback whose event was lost is still a completed job.
+      const completed = await d.env.DB.prepare("SELECT 1 AS done FROM agent_compute_jobs WHERE run_uid = ? AND status IN ('succeeded','failed','timed_out','cancelled')")
+        .bind(uid).first();
+      if (!completed) await step.do('compute-timeout', STEP_CONFIG, () => cancelComputeRun(d.env, uid, true));
     }
   }
-  const r = await step.do('run', STEP_CONFIG, () => runStep(d, uid));
-  if (!r.go) return r;
-  const p = await step.do('propose', STEP_CONFIG, () => propose(d, uid));
-  if (!p.go) return p;
+  return null;
+}
+
+export async function runTaskLoop(uid: string, step: StepLike, d: LoopDeps): Promise<StepOut> {
+  const failed = (at: RunStep, e: unknown) => step.do('step-failed', STEP_CONFIG, () => closeFailedStep(d, uid, at, causeOf(e)));
+  let at: RunStep = 'load';
+  try {
+    const l = await step.do('load', STEP_CONFIG, () => load(d, uid));
+    if (!l.go) return l;
+    at = 'context';
+    const c = await step.do('context', STEP_CONFIG, () => context(d, uid));
+    if (!c.go) return c;
+    at = 'run';
+    if (c.compute === true) {
+      const out = await computeStep(d, uid, step);
+      if (out) return out;
+    }
+    const r = await step.do('run', STEP_CONFIG, () => runStep(d, uid));
+    if (!r.go) return r;
+    at = 'propose';
+    const p = await step.do('propose', STEP_CONFIG, () => propose(d, uid));
+    if (!p.go) return p;
+  } catch (e) {
+    const out = await failed(at, e);
+    if (!out.go) return out;
+  }
   let decision: Decision | null = null;
   try {
     const ev = await step.waitForEvent<Decision>('decision', { type: 'decision', timeout: DECISION_TIMEOUT });
@@ -608,7 +662,12 @@ export async function runTaskLoop(uid: string, step: StepLike, d: LoopDeps): Pro
   } catch {
     decision = null; // the 7 days ran out
   }
-  return step.do('after', STEP_CONFIG, () => after(d, uid, decision));
+  try {
+    return await step.do('after', STEP_CONFIG, () => after(d, uid, decision));
+  } catch (e) {
+    if (!decision) throw e; // nothing was decided: the run still waits, holds no lane, and a late decision is applied by `deliverDecision`
+    return failed('after', e);
+  }
 }
 
 export function defaultLoopDeps(env: Env): LoopDeps {
