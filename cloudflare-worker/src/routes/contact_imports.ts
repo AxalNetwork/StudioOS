@@ -10,6 +10,7 @@
  *   POST  /import/reviews/:uid/:decision        merge | keep | dismiss
  *   POST  /book                                      { name, company?, title?, linkedin_url?, email? }; never invites
  *   GET   /book[?q=&page=&source=&follow_up=]                         the member's own book, with each row's sources (D1352)
+ *   GET   /book/export.csv[?q=&source=&follow_up=]     the rows the list would show, all pages, as CSV (D10555)
  *   GET   /book/follow-ups-due[?limit=]                overdue open follow-ups, oldest due first, and their total (#5310)
  *   GET   /book/:id/notes, POST /book/:id/notes        { body }
  *   GET   /book/:id/tasks, POST /book/:id/tasks        { title, due_on? }
@@ -17,7 +18,7 @@
  *
  * WHO. Any signed-in member, on their own book only: every statement binds
  * their id, and a row of anyone else's reads as not found. A support session
- * may not import or decide for the member it is looking at.
+ * may not import, decide or export for the member it is looking at.
  */
 import { Hono } from 'hono';
 import type { Env, User } from '../types';
@@ -25,10 +26,11 @@ import { requireAuth } from '../auth';
 import { refuse } from '../util/refusal';
 import { isSupportSession } from '../integrations/providers/mercury';
 import {
-  MAX_CSV_BYTES, ReviewRefusal, addNote, addTask, bookOf, commitPlan, decideReview, followUpsDueOf, notesOf, ownContact, ownRecords, parseConnectionsCsv,
+  BOOK_EXPORT_HEADER, MAX_CSV_BYTES, ReviewRefusal, addNote, addTask, bookExportRows, bookOf, commitPlan, decideReview, followUpsDueOf, notesOf, ownContact, ownRecords, parseConnectionsCsv,
   pendingReviews, planRows, previewOf, setTaskDone, tasksOf,
 } from '../services/linkedinCsvImport';
 
+import { csvResponse, stamp, toSafeCsv } from '../services/csv';
 import { addTypedContact, typedContactInput } from '../services/typedContactBook';
 
 const r = new Hono<{ Bindings: Env }>();
@@ -100,6 +102,12 @@ r.post('/book', handle(async (c, ctx) => {
 r.get('/book', handle(async (c, ctx) => {
   const page = idOf(c.req.query('page')) ?? 1;
   return c.json(await bookOf(c.env, Number(ctx.user.id), String(c.req.query('q') ?? ''), page, { source: c.req.query('source'), follow_up: c.req.query('follow_up') }));
+}));
+// D10555 (#10555): the "Network" interchange file of D10403, by the owner's answer: the member's own contacts, CSV only.
+r.get('/book/export.csv', handle(async (c, ctx) => {
+  if (ctx.support) return no(c, 403, 'support_session', 'A support session cannot export this member’s contacts.');
+  const rows = await bookExportRows(c.env, Number(ctx.user.id), String(c.req.query('q') ?? ''), { source: c.req.query('source'), follow_up: c.req.query('follow_up') });
+  return csvResponse(toSafeCsv(BOOK_EXPORT_HEADER, rows), `my-contacts-${stamp()}.csv`, { 'Cache-Control': 'private, no-store', 'X-Export-Rows': String(rows.length) });
 }));
 // #5310 (NW1): the overview's "Needs attention" — overdue follow-ups only (owner answer B1).
 r.get('/book/follow-ups-due', handle(async (c, ctx) => c.json(await followUpsDueOf(c.env, Number(ctx.user.id), Number(c.req.query('limit') ?? 5)))));

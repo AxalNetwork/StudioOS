@@ -15,7 +15,7 @@
   },
   "dependencies": {
     "@cfworker/json-schema": "4.1.7",
-    "@cloudflare/workers-oauth-provider": "1.4.0",
+    "@cloudflare/workers-oauth-provider": "1.4.2",
     "@modelcontextprotocol/sdk": "1.32.2",
     "@simplewebauthn/server": "^14.1.0",
     "agents": "0.34.1",
@@ -30,11 +30,11 @@
     "zod": "4.6.7"
   },
   "devDependencies": {
-    "@cloudflare/workers-types": "^5.20261129.1",
+    "@cloudflare/workers-types": "^5.20261210.1",
     "@types/qrcode": "^1.5.5",
     "fast-check": "4.11.0",
     "typescript": "^7.0.2",
-    "wrangler": "^4.169.1"
+    "wrangler": "^4.173.1"
   },
   "overrides": {
     "miniflare": {

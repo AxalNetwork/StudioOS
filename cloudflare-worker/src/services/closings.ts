@@ -33,6 +33,7 @@ import { holdsLicence } from './accountLicences';
 import type { Env, User } from '../types';
 import { putRecordOrThrow } from './recordStore';
 import { sha256Hex, sniffLetter } from './accreditationEvidence';
+import { commitmentMinorSql, inOtherCurrency } from './prospectCommitment';
 
 export class ClosingRefusal extends Error {
   readonly status: number;
@@ -430,10 +431,12 @@ export async function addLine(env: Env, user: User, closingUid: string, body: an
     if (!(Number(c.amount_cents) > 0)) throw new ClosingRefusal(409, 'amount_not_recorded', 'This commitment has no amount recorded in cents, so it cannot be a line.');
     source = { commitment_id: Number(c.id), prospect_id: null, investor: c.investor_user_id ?? null, cents: Number(c.amount_cents) };
   } else if (body?.prospect_id != null) {
-    const pr = await env.DB.prepare('SELECT id, amount_cents FROM raise_prospects WHERE id = ? AND project_id = ?')
+    const pr = await env.DB.prepare(`SELECT id, ${commitmentMinorSql()} AS amount_cents, commitment_minor, commitment_currency, commitment_revision FROM raise_prospects WHERE id = ? AND project_id = ?`)
       .bind(Number(body.prospect_id), closing.project_id).first<any>();
     if (!pr) throw new ClosingRefusal(404, 'prospect_not_found', 'No Raise prospect of this venture has that id.');
     if (!(Number(pr.amount_cents) > 0)) throw new ClosingRefusal(409, 'amount_not_recorded', 'This prospect has no amount recorded in cents, so it cannot be a line.');
+    // D6076: a commitment saved in another currency is not a figure in the closing's.
+    if (inOtherCurrency(pr, closing.currency)) throw new ClosingRefusal(409, 'commitment_other_currency', 'This investor\u2019s commitment is in another currency than the closing, so it cannot be a line.');
     source = { commitment_id: null, prospect_id: Number(pr.id), investor: null, cents: Number(pr.amount_cents) };
   } else {
     throw new ClosingRefusal(400, 'line_source_required', 'A line is a commitment on this deal or a Raise prospect of this venture.');

@@ -227,12 +227,14 @@ test('the four calls go to the Worker\'s mounted routes, and both modules mount 
     assert.ok(worker.includes(route), route);
   }
   const route = cycleRouteText();
-  for (const slug of ['distribution', 'revenue-and-traction']) {
+  for (const slug of ['revenue-and-traction']) {
     const m = route.indexOf(`fromMercury('${slug}', data, ctx)`);
     const t = route.indexOf(`fromTiktok('${slug}', data, ctx)`);
     assert.ok(m >= 0 && t > m, `${slug}: From TikTok after From Mercury`);
   }
-  for (const slug of ['partner-network', 'team-expansion', 'durable-company-building', 'product-improvement']) {
+  // D6106 (#6106): Distribution's is on the Channels tab, after From Mercury there too.
+  assert.match(readFileSync(new URL('../src/pages/cycles/distribution/ChannelSources.jsx', import.meta.url), 'utf8'), /GrowFromMercury\],[^]*'from_tiktok', GrowFromTiktok\]/);
+  for (const slug of ['distribution', 'partner-network', 'team-expansion', 'durable-company-building', 'product-improvement']) {
     assert.ok(!route.includes(`fromTiktok('${slug}'`), `${slug} holds no TikTok figure`);
   }
 });

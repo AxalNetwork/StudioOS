@@ -47,8 +47,8 @@ export function HqDoor({ lane }) {
     case 'support': return <Link to="/admin/hq-support" className={LINK}>Support</Link>;
     case 'proposals': return <Link to="/admin/programs/proposals" className={LINK}>Programs › Proposals</Link>;
     case 'grants': return <Link to="/admin/licences/programs/requests" className={LINK}>Licences › Program access by licence › Requests</Link>;
-    // D6698: no HQ case page yet. Cases are read and assigned in this lane; case actions are recorded in Formation.
-    case 'formation_cases': return <span className={SUB}>Read and assign here</span>;
+    // D6701 (#6701): the formation queue, where a case's actions are taken.
+    case 'formation_cases': return <Link to="/admin/formation" className={LINK}>Programs › Formation</Link>;
     default: return <span className={SUB}>{lane.waits}</span>;
   }
 }

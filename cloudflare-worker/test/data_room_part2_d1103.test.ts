@@ -35,6 +35,7 @@ import { withGrantFolders } from './_data_room_scope.mjs';
 import dataRoom from '../src/routes/data_room.ts';
 import { tierAdmits, grantFolderScope, admittedCounts } from '../src/services/dataRoomAccess.ts';
 import { readableRoomFiles } from '../src/services/raiseEvidence.ts';
+import { applyDataRoomHolds } from './_data_room_hold_tables.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const BASELINE = readFileSync(resolve(ROOT, 'cloudflare-worker/sql/schema_baseline.sql'), 'utf8');
@@ -55,6 +56,7 @@ const inDays = (n: number) => iso(new Date(Date.now() + n * 86400_000));
 
 function freshDb() {
   const db = new DatabaseSync(':memory:');
+  applyDataRoomHolds(db); // D10619
   db.exec(`
     CREATE TABLE users (
       id INTEGER PRIMARY KEY, role TEXT NOT NULL, founder_id INTEGER,

@@ -64,7 +64,7 @@ import { structureForPaper } from '../../services/fundStructure';
 import { renderLegalPdf, type LegalRenderer } from '../../services/legalPaperRender';
 import { fileRowStatement, newFileUid } from '../../services/legalDocumentFiles';
 import type { AxalEntityKey, DocumentKind } from '../../services/legalDocFormat';
-import { acquireRefreshLease } from '../refreshLease';
+import { acquireLease, acquireRefreshLease } from '../refreshLease';
 import { putRecord } from '../../services/recordStore';
 
 const PROVIDER_KEY = 'docusign';
@@ -1026,12 +1026,13 @@ async function tearDownConnect(env: Env, row: IntegrationRow): Promise<void> {
  * postConnect doesn't break envelope dispatch — it just means the
  * legacy per-envelope flow takes over until provisioning is retried.
  *
- * Single-flight via a KV lease (mirrors `ensureWebhookSubscription` in
- * `providers/calendly.ts`) so two concurrent isolates handling racing
+ * Single-flight via a lease with one holder (D10556; mirrors
+ * `ensureWebhookSubscription` in `providers/calendly.ts`) so two concurrent isolates handling racing
  * OAuth callback retries don't both try to create the Connect
  * configuration. The loser bails immediately; the winner persists.
  */
-async function postConnect(c: Context<{ Bindings: Env }>, _user: User, row: IntegrationRow): Promise<void> {
+// Exported for refresh_lease_holder_10556.test.ts.
+export async function postConnect(c: Context<{ Bindings: Env }>, _user: User, row: IntegrationRow): Promise<void> {
   const appUrl = callbackBase(c.env);
   if (!appUrl.startsWith('http')) {
     console.warn('[docusign] postConnect skipped: APP_URL not set');
@@ -1049,28 +1050,12 @@ async function postConnect(c: Context<{ Bindings: Env }>, _user: User, row: Inte
     return; // already provisioned by a prior callback
   }
 
-  const lockKey = `docusign:connect_provision:${fresh.uid}`;
-  const holder = crypto.randomUUID();
-  let acquired = false;
-  let kvAvailable = true;
-  try {
-    const cur = await c.env.RATE_LIMITS.get(lockKey);
-    if (cur) {
-      // Another isolate is mid-provisioning — bail; it will persist.
-      return;
-    }
-    await c.env.RATE_LIMITS.put(lockKey, holder, { expirationTtl: 60 });
-    const verify = await c.env.RATE_LIMITS.get(lockKey);
-    acquired = verify === holder;
-  } catch {
-    // KV infrastructure unavailable — proceed best-effort WITHOUT a
-    // lock. The under-lock re-check below + provisionConnect's
-    // duplicate-config recovery (findExistingConnect) keep this safe
-    // even in the rare two-isolate race; better than silently leaving
-    // the integration unprovisioned.
-    kvAvailable = false;
-  }
-  if (kvAvailable && !acquired) return; // legitimately held by another isolate
+  // With no answer from the lease, proceed best-effort WITHOUT a lock. The
+  // under-lock re-check below + provisionConnect's duplicate-config recovery
+  // (findExistingConnect) keep this safe even in the rare two-isolate race;
+  // better than silently leaving the integration unprovisioned.
+  const { acquired, unavailable, release } = await acquireLease(c.env, `docusign:connect_provision:${fresh.uid}`);
+  if (!acquired && !unavailable) return; // legitimately held by another isolate; it will persist
 
   try {
     // Re-check under the lock — winner may have already persisted between
@@ -1182,7 +1167,7 @@ async function postConnect(c: Context<{ Bindings: Env }>, _user: User, row: Inte
       console.warn('[docusign] postConnect persist failed:', msg);
     }
   } finally {
-    try { if (acquired) await c.env.RATE_LIMITS.delete(lockKey); } catch {}
+    await release();
   }
 }
 
