@@ -21,7 +21,7 @@ const TONE = {
 const MUTED = 'text-[13px] leading-relaxed text-axal-muted dark:text-gray-400';
 const FOCUS = 'focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-600 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-gray-950';
 const PRIMARY = `inline-flex min-h-11 items-center justify-center rounded-lg bg-violet-700 px-4 text-[13.5px] font-bold text-white hover:bg-violet-800 dark:bg-violet-600 dark:hover:bg-violet-700 ${FOCUS}`;
-const QUIET = `inline-flex min-h-11 items-center justify-center rounded-lg border border-axal-hairline bg-white px-4 text-[13.5px] font-semibold text-axal-ink hover:bg-axal-ground dark:border-gray-700 dark:bg-gray-900 dark:text-gray-100 ${FOCUS}`;
+const QUIET = `inline-flex min-h-11 items-center justify-center rounded-lg border border-axal-hairline bg-white px-4 text-[13.5px] font-semibold text-axal-ink hover:bg-axal-ground dark:border-gray-700 dark:bg-gray-900 dark:text-gray-100 dark:hover:bg-gray-800 ${FOCUS}`;
 
 function Chip({ state }) {
   const { tone, glyph, word } = chipOf(state);
