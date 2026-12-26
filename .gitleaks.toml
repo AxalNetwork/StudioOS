@@ -89,6 +89,11 @@ regexes = [
   # builds it from joined words. Pinned to the exact value, as #9824 does, rather than
   # rewriting the PR branch's published history.
   '''^fixture-api-key-1$''',
+  # #7841: this exact literal signed only the in-test JWTs of
+  # research_comparison_criteria_7841.test.ts in the PR's first commit; the test now builds its
+  # seed from joined words. Anchored to the exact value, as #9824 is pinned, rather than
+  # rewriting the PR branch's published history.
+  '''^synthetic-comparison-criteria-7841-secret$''',
   # #10223: this exact literal was only the distribution confirmation key of
   # investment_lifecycle_faults_10223.test.ts in the PR's first commit (an
   # idempotency key on an in-memory D1, no secret). The test now builds its key
