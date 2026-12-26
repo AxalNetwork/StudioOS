@@ -16,6 +16,7 @@ import { ensureOrdersSchema } from '../src/services/orders.ts';
 import { recordAiTopupPurchase, creditAiTopupFromPayment } from '../src/services/aiTopups.ts';
 import { reserveAiBudget, settleAiReservation } from '../src/services/aiBudget.ts';
 import { ledgerBalance } from '../src/services/aiCredits.ts';
+import { queueConsumer } from '../src/queue-consumer.ts';
 import { runAutoReload, thresholdMicro, AUTO_RELOAD_LIMITS, DISABLED_WORDS } from '../src/services/aiAutoReload.ts';
 import budgetRoute from '../src/routes/ai_budget.ts';
 import billingRoute from '../src/routes/billing.ts';
@@ -495,4 +496,67 @@ test('D1133 auto-reload failure handling does not wait for checkout audit reads'
     }
     assert.equal(settings(f).enabled, 0); assert.equal(notices(f).length, 1); assert.equal(invoiceReads, 0);
   } finally { globalThis.fetch = original; f.db.close(); }
+});
+
+/** Production's transport: the message goes to the queue binding, and the real consumer dedupes it on its key. */
+function onQueue(f: any) {
+  const sent: any[] = [];
+  f.db.exec(stripForeignKeys(tableFromBaseline(BASELINE, 'job_idempotency')));
+  Object.assign(f.env, { USE_CF_QUEUE: 'true', JOB_QUEUE: { send: async (body: any) => { sent.push(body); } } });
+  const deliver = async () => {
+    for (const body of sent.splice(0)) {
+      let state = 'none';
+      await queueConsumer({ queue: 'q', messages: [{ id: 'm', body, attempts: 1, timestamp: new Date('2026-12-01T12:00:00Z'), ack() { state = 'ack'; }, retry() { state = 'retry'; } }] } as any, f.env, {} as any);
+      assert.equal(state, 'ack');
+    }
+  };
+  return { sent, deliver };
+}
+/** The clock's seconds part the attempts, as real settlements are apart. */
+const later = (f: any) => f.db.exec("UPDATE member_ai_auto_reload SET last_attempt_at = datetime(last_attempt_at, '-1 minute') WHERE last_attempt_at IS NOT NULL");
+
+test('over the queue: a reload that failed for a moment is tried again at the next settlement, and charges once', async () => {
+  const f = await world(); enable(f);
+  const q = onQueue(f);
+  let up = false;
+  const stripe = stripeStub({ confirm: () => (up
+    ? new Response(JSON.stringify({ id: 'pi_reload1', status: 'succeeded' }), { status: 200, headers: { 'content-type': 'application/json' } })
+    : new Response(JSON.stringify({ error: { message: 'down' } }), { status: 503, headers: { 'content-type': 'application/json' } })) });
+  try {
+    await spend(f, 10 * M); await q.deliver();
+    assert.deepEqual([settings(f).last_outcome, settings(f).last_crossing], ['error', null]);
+    later(f); up = true;
+    await spend(f, 1 * M); await q.deliver();
+    assert.equal(settings(f).last_outcome, 'charged', 'the retry ran');
+    const keys = new Set(stripe.creates().map((c) => c.key));
+    assert.equal(keys.size, 1, 'both attempts carry one Stripe key, so the card is charged once');
+  } finally { stripe.restore(); }
+});
+
+test('over the queue: after a decline, a member who turns auto-reload on again is charged at the next settlement', async () => {
+  const f = await world(); enable(f);
+  const q = onQueue(f);
+  let declined = true;
+  const stripe = stripeStub({ confirm: () => (declined
+    ? new Response(JSON.stringify({ error: { code: 'card_declined', message: 'declined' } }), { status: 402, headers: { 'content-type': 'application/json' } })
+    : new Response(JSON.stringify({ id: 'pi_reload2', status: 'succeeded' }), { status: 200, headers: { 'content-type': 'application/json' } })) });
+  try {
+    await spend(f, 10 * M); await q.deliver();
+    assert.equal(settings(f).enabled, 0);
+    later(f); declined = false; enable(f);
+    await spend(f, 1 * M); await q.deliver();
+    assert.equal(settings(f).last_outcome, 'charged');
+  } finally { stripe.restore(); }
+});
+
+test('over the queue: many settlements below the line before the job runs still charge once', async () => {
+  const f = await world(); enable(f);
+  const q = onQueue(f); const stripe = stripeStub();
+  try {
+    await spend(f, 8 * M); await spend(f, 1 * M); await spend(f, 1 * M);
+    assert.equal(new Set(q.sent.map((b) => b.idempotency_key)).size, 1, 'one crossing, one key');
+    await q.deliver();
+    await spend(f, 1 * M); await q.deliver();
+    assert.equal(stripe.creates().length, 1);
+  } finally { stripe.restore(); }
 });
