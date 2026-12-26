@@ -166,22 +166,26 @@ function betterTerms(later: Instrument, own: Instrument): boolean {
  * count as later. Two of one day have no order either, so better terms there count as later too.
  *
  * A later instrument that has already converted still counts: its holder's terms were given. A revision holds no term
- * states for it, so its terms and date are the cap table's own, and one with neither a cap nor a discount on record
- * is not known to be worse.
+ * states for it, so its terms and date are the cap table's own. One whose terms are too incomplete to compare, or in
+ * another currency, is not known to be worse.
  */
 export function mfnMissing(record: RecordRead, rows: TermRow[]): Missing[] {
   const by = at(rows), all = recorded(record);
   const row = (i: Instrument, term: TermName) => by.get(`${i.uid} ${term}`);
   const dateState = (i: Instrument & { converted: boolean }): MissingState => (i.converted ? (i.values.issued_on ? 'recorded' : 'not_recorded') : stateNow(i, 'issued_on', row(i, 'issued_on')));
   const date = (i: Instrument & { converted: boolean }) => (dateState(i) === 'recorded' ? i.values.issued_on : null);
-  const unknown = (i: Instrument & { converted: boolean }) => i.converted && i.values.cap === null && i.values.discount === null;
+  // An outstanding instrument's own gaps stop the figure by themselves; a converted one's can only be seen here.
+  const unknown = (i: Instrument & { converted: boolean }, own: Instrument) => i.converted && ((i.values.cap === null && i.values.discount === null)
+    || i.values.currency !== own.values.currency
+    || (i.values.cap !== null && i.values.basis === null && own.values.basis !== 'post_money')
+    || (i.kind === 'note' && i.values.interest === null));
   const out = new Map<string, Missing>();
   const add = (m: Missing) => out.set(`${m.instrument_uid} ${m.term}`, m);
   for (const own of all.filter((i) => !i.converted)) {
     const state = stateNow(own, 'mfn', row(own, 'mfn'));
     if (state === 'recorded' && own.values.mfn !== 'yes') continue;
     for (const other of all) {
-      if (other === own || !(betterTerms(other, own) || unknown(other))) continue;
+      if (other === own || !(betterTerms(other, own) || unknown(other, own))) continue;
       const undated = [own, other].filter((i) => !date(i));
       if (!undated.length && date(other)! < date(own)!) continue;
       for (const i of undated) add(missing(i, 'issued_on', TERM_WORDS.issued_on, dateState(i)));

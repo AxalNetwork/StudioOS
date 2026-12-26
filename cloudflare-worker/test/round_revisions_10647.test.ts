@@ -581,6 +581,12 @@ test('an MFN that is live or not known stops the figure beside a later better te
   assert.deepEqual(await why({ mfn: 1, other: { ...cap, issued_on: null }, converted: true }), ['safe-2 issued_on not_recorded', 'safe-1 mfn applies']);
   assert.deepEqual(await why({ mfn: 1, other: { cap_cents: null, discount_bps: null }, converted: true }), ['safe-1 mfn applies'], 'converted on terms nobody recorded');
   assert.deepEqual(await why({ mfn: 0, other: { ...cap, mfn: 1 }, converted: true }), [], 'a converted instrument’s own MFN is spent');
+  // Converted terms that cannot be compared are not known to be worse.
+  assert.deepEqual(await why({ mfn: 1, other: { basis: null }, converted: true }), ['safe-1 mfn applies'], 'its cap may be post-money');
+  assert.deepEqual(await why({ mfn: 1, own: "basis = 'post_money'", other: { basis: null }, converted: true }), [], 'a higher cap is no better than a post-money one, on either basis');
+  assert.deepEqual(await why({ mfn: 1, other: { currency: 'JPY', cap_cents: 85_000_000_000 }, converted: true }), ['safe-1 mfn applies'], 'another currency');
+  assert.deepEqual(await why({ mfn: 1, other: { kind: 'note', interest_bps: null }, converted: true }), ['safe-1 mfn applies'], 'interest nobody recorded');
+  assert.deepEqual(await why({ mfn: 1, other: { kind: 'note', interest_bps: 0 }, converted: true }), [], 'a note recorded with no interest');
   assert.deepEqual(await why({ mfn: 0, date: null, other: { issued_on: null } }), [], 'with no MFN the order does not matter');
 });
 
