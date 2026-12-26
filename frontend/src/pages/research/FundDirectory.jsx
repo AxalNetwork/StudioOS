@@ -11,6 +11,7 @@ import {
   queryFromSearch, recorded, removeFilter, restoredLine, searchFromQuery, showUnsized, showUnsizedLabel, sizeCompareLine, sizeCurrencyOptions,
   sizeExclusion, sortLabel, sortShort, toParams, unknownCurrencyLine, vehicleLabel, zeroHint,
   INVENTORY_SENTENCE, SEARCH_LABEL, ageCoverage, hasKind, introSubject, kindOptions, kindWord, reportedOf, reportedSortLine, sizeCellOf, vintageCellOf,
+  ORG_TYPE_ALL_NONE, ORG_TYPE_ANY, ORG_TYPE_LABEL, ORG_TYPE_NOTE, orgTypeState, orgTypeUnmappedLine, orgTypeWord,
 } from './fundDirectoryRead';
 import { FUNDS_FILTERS_DROPPED, consumeFundsReturn } from '../../lib/pendingNext.js';
 import { canAddToResearch } from './researchComparisons.js';
@@ -288,7 +289,7 @@ const nameList = (keys) => {
  * and say Unavailable with Retry.
  */
 function MandateFields({ idp, query, onQuery, facets, data, stacked, onRetry }) {
-  const box = stacked ? 'min-w-0 basis-full' : 'min-w-0 flex-1 basis-[180px]';
+  const box = stacked ? 'min-w-0 basis-full' : 'min-w-0 flex-1 basis-[180px] self-start';
   const tall = stacked ? ' min-h-[44px]' : '';
   const keys = ['stage', 'invests_in', 'cheque'];
   const state = Object.fromEntries(keys.map((k) => [k, mandateFilterState(data, k)]));
@@ -345,7 +346,7 @@ function MandateFields({ idp, query, onQuery, facets, data, stacked, onRetry }) 
         </div>
       )}
       {offered('cheque') && (
-        <fieldset className={`m-0 min-w-0 border-0 p-0 ${stacked ? 'basis-full' : 'flex-1 basis-[240px]'}`}>
+        <fieldset className={`m-0 min-w-0 border-0 p-0 ${stacked ? 'basis-full' : 'flex-1 basis-[240px] self-start'}`}>
           <legend className={LABEL}>Cheque · one currency at a time</legend>
           {stacked ? (
             currencies.length ? (
@@ -385,6 +386,48 @@ function MandateFields({ idp, query, onQuery, facets, data, stacked, onRetry }) 
 }
 
 /**
+ * D7856 part 2 (RCF-04, RCF-04B; D7844, D10112): Organisation type, D7844's `org_type`. Options, labels and counts
+ * are the answer's `facets.org_type` and the line under it its `facets_unmapped.org_type`; nothing is counted here.
+ * Labelled apart from Kind: it is a role of the organisation linked to the record, not the record's kind. When the
+ * answer says the organisation store could not be read (`org_status: 'unavailable'`), the control is drawn off and
+ * says why in visible text with Try again, never as an empty list; a role still in force stays named in it.
+ */
+function OrgTypeField({ idp, query, onQuery, data, stacked, box, tall, onRetry }) {
+  const o = orgTypeState(data, query.org_type);
+  if (o.state === 'absent') return null;
+  const id = `${idp}-org-type`;
+  const hint = `${id}-hint`;
+  const label = <label htmlFor={id} className={LABEL}>{ORG_TYPE_LABEL}<span className="font-normal"> · linked organisation</span></label>;
+  if (o.state === 'unavailable') {
+    return (
+      <div className={box} data-testid={`${idp}-org-type-unavailable`}>
+        {label}
+        <select id={id} className={`${SELECT}${tall}`} disabled value="" aria-describedby={hint}>
+          <option value="">{query.org_type ? orgTypeWord(query.org_type, data?.facets) : 'Unavailable'}</option>
+        </select>
+        <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[11px] text-axal-muted dark:text-gray-400">
+          <span id={hint}><StateChip kind="un" /> {o.reason} The list and the other filters still answer.</span>
+          <button type="button" className={`${GHOST}${tall}`} onClick={onRetry}>Try again</button>
+        </div>
+      </div>
+    );
+  }
+  const unmapped = orgTypeUnmappedLine(o.unmapped);
+  return (
+    <div className={box} data-testid={`${idp}-org-type`}>
+      {label}
+      <select id={id} className={`${SELECT}${tall}`} value={query.org_type} aria-describedby={hint} onChange={(e) => onQuery({ org_type: e.target.value })}>
+        <option value="">{ORG_TYPE_ANY}</option>
+        {facetOptions(o.options, '')}
+      </select>
+      <span id={hint} className={stacked ? 'mt-1 block text-[11px] text-axal-faint dark:text-gray-400' : 'sr-only'}>{ORG_TYPE_NOTE}</span>
+      {o.allNone ? <span className="mt-1 block text-[11px] text-axal-muted dark:text-gray-400" data-testid={`${idp}-org-type-all-none`}>{ORG_TYPE_ALL_NONE}</span> : null}
+      {unmapped ? <span className="mt-1 block text-[11px] text-axal-faint dark:text-gray-400" data-testid={`${idp}-org-type-unmapped`}>{unmapped}</span> : null}
+    </div>
+  );
+}
+
+/**
  * The five filters, from the facets the API answered. `idp` prefixes every id, so the desktop row and the phone's
  * sheet can both be in the page. `stacked` is the sheet's layout (RFD-03B): one filter a row, the size currency as
  * two radio buttons, EIF and EIFO as checkboxes with 44px targets.
@@ -393,7 +436,7 @@ function FilterFields({ idp, query, onQuery, facets, data, stacked = false, onRe
   const ccy = query.size_currency || 'EUR';
   // D7744: the currencies the answer lists (`size_currencies`), not a fixed pair.
   const currencies = sizeCurrencyOptions(data, ccy);
-  const box = stacked ? 'min-w-0 basis-full' : 'min-w-0 flex-1 basis-[200px]';
+  const box = stacked ? 'min-w-0 basis-full' : 'min-w-0 flex-1 basis-[200px] self-start';
   const tall = stacked ? ' min-h-[44px]' : '';
   const select = (id, label, value, key, any, list) => (
     <div className={box}>
@@ -417,11 +460,12 @@ function FilterFields({ idp, query, onQuery, facets, data, stacked = false, onRe
           </select>
         </div>
       )}
+      <OrgTypeField idp={idp} query={query} onQuery={onQuery} data={data} stacked={stacked} box={box} tall={tall} onRetry={onRetry} />
       {/* D7756 (RFD-08): Manager HQ says it is where the manager is based, beside Invests in. */}
       {select('hq', <>Manager HQ<span className="font-normal"> · where based</span></>, query.hq_country, 'hq_country', 'All HQs', facets?.hq_country)}
       {select('focus', 'Stated focus', query.focus, 'focus', 'Any focus', facets?.focus)}
       {/* D7166: the size filter works in one currency (the existing size_min and size_max, in millions). */}
-      <fieldset className={`m-0 min-w-0 border-0 p-0 ${stacked ? 'basis-full' : 'flex-1 basis-[260px]'}`}>
+      <fieldset className={`m-0 min-w-0 border-0 p-0 ${stacked ? 'basis-full' : 'flex-1 basis-[260px] self-start'}`}>
         <legend className={LABEL}>{stacked ? 'Size · one currency at a time' : `Size · ${ccy} only`}</legend>
         {stacked ? (
           <div className="mb-2 inline-flex rounded-lg border border-axal-hairline p-0.5 dark:border-gray-700" role="radiogroup" aria-label="Size currency">
@@ -604,8 +648,13 @@ export function MandateFacts({ item, data }) {
   return (
     <dl className="m-0 space-y-1.5" data-testid="fund-mandate">
       {m.facts.map((f) => (
-        <div key={f.key} className="min-w-0">
-          <dt className="text-[10px] font-extrabold uppercase tracking-[.08em] text-axal-faint">{f.label}</dt>
+        <div key={f.key} className="min-w-0" data-testid={f.stated_for === 'manager' ? 'fund-mandate-manager' : undefined}>
+          <dt className="text-[10px] font-extrabold uppercase tracking-[.08em] text-axal-faint">
+            {f.stated_for === 'manager' ? (
+              <span className="mb-0.5 mr-1 inline-block rounded border border-violet-200 bg-violet-50 px-1.5 py-px text-[10px] font-bold normal-case tracking-normal text-violet-800 dark:border-violet-800 dark:bg-violet-950/40 dark:text-violet-200">Stated for the manager</span>
+            ) : null}
+            {f.label}
+          </dt>
           <dd className="m-0 break-words text-[12px] text-axal-ink dark:text-gray-100">
             {f.state === 'not_recorded' ? <StateChip kind="nr" /> : (
               <>
@@ -614,6 +663,8 @@ export function MandateFacts({ item, data }) {
                 <span className="mt-0.5 flex flex-wrap items-center gap-1">
                   <SourceChip provenance={mandateProvenance(f.provenance, data?.sources)} />
                   {f.sources > 1 ? <span className="text-[10.5px] text-axal-faint dark:text-gray-400">{formatCount(f.sources)} sources</span> : null}
+                  {f.also ? <span className="text-[10.5px] text-axal-faint dark:text-gray-400">Also states this fact:</span> : null}
+                  {(f.also || []).map((p) => <SourceChip key={p.source_name} provenance={mandateProvenance(p, data?.sources)} />)}
                 </span>
               </>
             )}
