@@ -227,6 +227,26 @@ export function permittedFor(brief, key) {
   const n = [...(brief?.notes ?? [])].reverse().find((x) => x.org_key === key && x.permission);
   return n ? `${n.permission.how}, for ${n.permission.for}` : '';
 }
+/** What the packet's reviewer decided about the version a question is linked to (#10613). No link is Not recorded. */
+export function answerChip(a) {
+  switch (a?.state) {
+    case 'accepted': return { glyph: '✓', tone: 'good', label: `Accepted · ${dayWords(a.decided_at)}` };
+    case 'returned': return { glyph: '↺', tone: 'warn', label: `Returned, not accepted · ${dayWords(a.decided_at)}` };
+    case 'declined': return { glyph: '✕', tone: 'ink', label: `Declined, not accepted · ${dayWords(a.decided_at)}` };
+    case 'unavailable': return { glyph: '△', tone: 'warn', label: 'Packet unavailable' };
+    default: return { glyph: '◐', tone: 'muted', label: 'Linked, not decided yet' };
+  }
+}
+export function answerLine(a) {
+  if (!a) return null;
+  if (a.state === 'unavailable') return 'The study it came from is not yours now, so it is not counted.';
+  return `From ${a.title}, version ${a.version}${a.evidence ? ` · ${a.evidence}` : ''}${a.reviewer ? ` · decided by ${a.reviewer}` : ''}${a.latest_version > a.version ? `. Version ${a.latest_version} is newer` : ''}`;
+}
+/** Accepted of the questions on the brief, or null with its reason. Never 0 for a review nobody linked. */
+export function researchOf(x) {
+  if (x?.accepted == null) return { count: null, reason: x?.reason === 'answers_unavailable' ? 'No linked packet can be read now, so nothing is called accepted or refused.' : 'No question is linked to a decision packet yet, so none is called accepted or refused.' };
+  return { count: `${x.accepted} of ${x.questions.length}`, reason: x.questions.every((q) => q.answer) ? null : 'A question with no linked packet is not recorded. It is not refused.' };
+}
 export const RATE_REASON = { no_eligible_meetings: 'No eligible meetings: none was held.', result_not_recorded: 'No eligible meetings yet: a follow-up has no result recorded yet.', no_followups: 'No eligible meetings: no follow-up was recorded.' };
 /** Confirmed of eligible, or null with its reason. A missed meeting is not eligible. */
 export function commercialOf(x) {

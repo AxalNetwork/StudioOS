@@ -257,7 +257,7 @@ test('the 30-day review judges research and commerce apart; no eligible meeting 
   await w.ok(ANA, 'POST', `/followups/${f.Won}/close`, { status: 'outcome', outcome: '[Signed]' });
   r = await read();
   assert.deepEqual([r.commercial.confirmed, r.commercial.eligible, r.commercial.rate, r.commercial.scanned_only], [1, 2, 0.5, ['Scanned Co']]);
-  assert.equal(r.research.reason, 'review_not_available');
+  assert.deepEqual([r.research.reason, r.research.questions.map((q: any) => q.answer)], ['no_answer_linked', [null, null, null]], 'a question nobody linked is not recorded, never 0 accepted');
   assert.ok(!('score' in r));
 });
 
@@ -281,9 +281,9 @@ test('the review opens 30 days after the event ends, and says why when it cannot
 test('nothing outside this feature reads a private note, and a failed read says so', async () => {
   const dir = new URL('../src/', import.meta.url);
   const files = (readdirSync(dir, { recursive: true }) as string[]).filter((f) => f.endsWith('.ts'));
-  const readers = files.filter((f) => /\bevent_(notes|briefs|followups)\b/.test(readFileSync(new URL(f, dir), 'utf8')));
+  const readers = files.filter((f) => /\bevent_(notes|briefs|followups|answer_links)\b/.test(readFileSync(new URL(f, dir), 'utf8')));
   assert.deepEqual(readers.sort(), ['services/eventDecisions.ts'], 'a listing or a directory that named these tables would fail here');
-  assert.doesNotMatch(readFileSync(new URL('services/eventDecisions.ts', dir), 'utf8'), /(INSERT INTO|UPDATE|DELETE FROM) (?!event_(notes|briefs|followups)\b)\w+/);
+  assert.doesNotMatch(readFileSync(new URL('services/eventDecisions.ts', dir), 'utf8'), /(INSERT INTO|(?<!DO )UPDATE|DELETE FROM) (?!event_(notes|briefs|followups|answer_links)\b)\w+/);
   const w = world();
   w.env.DB = { ...w.env.DB, prepare(sql: string) { if (/FROM event_briefs/.test(sql)) throw new Error('D1_ERROR: synthetic secret'); return d1Over(w.db).prepare(sql); } };
   const r = await w.call(ANA, 'GET', '/briefs');
