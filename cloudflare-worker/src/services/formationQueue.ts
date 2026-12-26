@@ -15,6 +15,9 @@
  * the same for the case, the stage and each party's clock. No per-partner
  * target is applied: none is agreed (#6680), so the thresholds are one set.
  *
+ * NAMES (D11177). The queue, the board and a case name its company, project and
+ * partner firm, and never a person: `readCaseNames`.
+ *
  * PEOPLE AND DOCUMENTS. The queue carries neither. The case read carries the
  * founder's name and email, each request's asked-of person, the case's
  * documents and its recorded answers only for the case's assigned HQ owner and
@@ -130,8 +133,21 @@ export function inView(view: View, c: QueueCase, clocks: Clocks): boolean {
   }
 }
 
+export const NAME_KINDS = Object.freeze(['project', 'company', 'partner'] as const);
+export type NameKind = typeof NAME_KINDS[number];
+/** Each kind's names by case id; null when that read failed. A case missing from a map has no name recorded. */
+export type CaseNames = Record<NameKind, Map<number, string> | null>;
+
+export const namesOf = (names: CaseNames, caseId: number) => ({
+  project_name: names.project?.get(caseId) ?? null,
+  company_name: names.company?.get(caseId) ?? null,
+  partner_name: names.partner?.get(caseId) ?? null,
+});
+/** The kinds that could not be read, so a null of theirs is not "not recorded". */
+export const namesUnreadable = (names: CaseNames): NameKind[] => NAME_KINDS.filter((k) => names[k] === null);
+
 /** The queue row: no people, no documents. */
-export function queueRow(c: QueueCase, clocks: Clocks, viewerId: number, now: number) {
+export function queueRow(c: QueueCase, clocks: Clocks, viewerId: number, now: number, names: CaseNames) {
   const age = daysSince(c.created_at, now);
   const stageAge = daysSince(c.stage_entered_at, now);
   return {
@@ -147,6 +163,7 @@ export function queueRow(c: QueueCase, clocks: Clocks, viewerId: number, now: nu
     form_key: c.form_key,
     country: c.country,
     partner_id: c.partner_id,
+    ...namesOf(names, Number(c.id)),
     partner_offer_returned: Number(c.partner_offer_returned) === 1,
     assigned: c.hq_owner_user_id != null,
     mine: c.hq_owner_user_id != null && Number(c.hq_owner_user_id) === Number(viewerId),
@@ -194,6 +211,40 @@ export async function readWaiting(env: Env, caseIds: number[]): Promise<Map<numb
     out.set(Number(row.case_id), list);
   }
   return out;
+}
+
+/**
+ * D11177: what a case is called. The company is the one its latest order
+ * registered or is for, then the case's own (by legal name where it has one),
+ * then the name written on that order. The project's present company is
+ * not used, since the project can belong to another. The firm is `partners.company` only: `partners.name` is a
+ * person's name for a partner who signed up themselves.
+ */
+const NAME_SQL: Record<NameKind, string> = {
+  project: `SELECT c.id, p.name FROM formation_cases c JOIN projects p ON p.id = c.project_id
+    WHERE c.id IN (SELECT value FROM json_each(?))`,
+  company: `SELECT c.id, COALESCE(NULLIF(trim(k.legal_name), ''), k.company_name, i.company_name) AS name FROM formation_cases c
+    LEFT JOIN incorporations i ON i.id = (SELECT o.incorporation_id FROM formation_case_orders o WHERE o.case_id = c.id ORDER BY o.id DESC LIMIT 1)
+    LEFT JOIN company_profiles k ON k.id = COALESCE(i.company_id, i.subject_company_id, c.company_id)
+    WHERE c.id IN (SELECT value FROM json_each(?))`,
+  partner: `SELECT c.id, p.company AS name FROM formation_cases c JOIN partners p ON p.id = c.partner_id
+    WHERE c.id IN (SELECT value FROM json_each(?))`,
+};
+
+/** The three names of each case. Each kind is read alone, so one that fails never takes the cases with it. */
+export async function readCaseNames(env: Env, caseIds: number[]): Promise<CaseNames> {
+  const ids = JSON.stringify(caseIds);
+  const read = async (kind: NameKind) => {
+    try {
+      const r = await env.DB.prepare(NAME_SQL[kind]).bind(ids).all<{ id: number; name: string | null }>();
+      return new Map((r.results || []).filter((x) => x.name?.trim()).map((x) => [Number(x.id), String(x.name).trim()]));
+    } catch (e) {
+      console.warn(`[formation] the ${kind} names could not be read`, e instanceof Error ? e.message : String(e));
+      return null;
+    }
+  };
+  const [project, company, partner] = await Promise.all(NAME_KINDS.map(read));
+  return { project, company, partner };
 }
 
 export async function readCaseByUid(env: Env, uid: string) {

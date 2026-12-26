@@ -8,13 +8,13 @@ import { Chip, Pill, useRead } from '../lab/labParts';
 import { dataOf, isFailed, isLoading } from '../lab/labDesksModel';
 import { FormationRefused, PAGE, useBranchRefusal } from './FormationShell';
 import { BTN, BTN_P, CARD, EYE, MONO, Rows, SUB } from './formationEditorParts';
-import { Band, Block } from './formationConsoleParts';
+import { Band, Block, CaseName } from './formationConsoleParts';
 import { SHEETS } from './formationSheets';
 import { dayText, isSuperAdmin, moneyText } from './formationEditorsModel';
 import {
-  DOCUMENT_CLASSES, FILING_KINDS, FILING_STATES, INTENTS, REQUEST_KINDS, REQUEST_STATES, ROUTES, TRACKS, VISIBLE_TO,
+  DOCUMENT_CLASSES, FILING_KINDS, FILING_STATES, INTENTS, REQUEST_KINDS, REQUEST_STATES, ROUTES, TRACKS, VERIFICATION, VISIBLE_TO,
   activeParty, canAct, caseActions, caseTitle, countOf, countryText, daysText, eventLine, formName, incorporationFiling, isMissing,
-  isRefused, legacyFactsMissing, nameOf, newestFirst, openRequestsOf, openScreenings, partyLabel, stageGrid, stageLine, stampText,
+  isRefused, legacyFactsMissing, nameOf, newestFirst, openRequestsOf, openScreenings, partnerText, partyLabel, shareText, stageGrid, stageLine, stampText,
   waitingLine, words,
 } from './formationConsoleModel';
 
@@ -111,10 +111,11 @@ function Head({ data, viewer, superAdmin, phone, open, again, forms, stale }) {
   const assign = allowed.find((a) => a.key === 'assign');
   const owner = (Array.isArray(data.people) ? data.people : []).find((p) => p.role === 'hq_owner');
   const facts = [
+    ['Company', <CaseName key="c" row={k} kind="company" unreadable={data.names_unreadable} />], ['Project', <CaseName key="p" row={k} kind="project" unreadable={data.names_unreadable} />],
     ['Intent', INTENTS[k.intent] || words(k.intent)], ['Country', countryText(k.country)], ['Form', formName(k, forms)],
     ['Route', ROUTES[k.route]], ['Track', TRACKS[k.track]], ['Stage', `${s.top}${s.name ? ` · ${s.name}` : ''}`],
     ['HQ owner', k.mine ? 'You' : owner?.name || (k.assigned ? 'Assigned · name not shown to you' : 'Unassigned')],
-    ['Partner', k.legacy ? 'No partner · recorded by the formation desk' : k.partner_id != null ? `Partner #${k.partner_id}` : 'None yet'],
+    ['Partner', k.legacy ? 'No partner · recorded by the formation desk' : partnerText(k) || 'None yet'],
   ];
   const actions = phone ? (
     assign ? <button type="button" className={BTN_P} onClick={() => open('assign')} data-testid="formation-case-assign">{assign.label}</button> : null
@@ -228,7 +229,7 @@ function Responsibility({ data, viewer, again }) {
       <Block title="Partner" right={now('partner')} active={active === 'partner'} testId="formation-column-partner">
         {k.legacy ? <p className={LINE}>No partner · recorded by the formation desk</p> : (
           <>
-            <p className={LINE}><b>{k.partner_id != null ? `Partner #${k.partner_id}` : 'No partner yet'}</b></p>
+            <p className={LINE}><b>{partnerText(k) || 'No partner yet'}</b></p>
             {k.partner_id == null && k.partner_offer_returned ? <p className={LINE}>The last offer was declined or expired.</p> : null}
             {asks('partner')}{clock('partner')}
           </>
@@ -301,7 +302,8 @@ function Records(ctx) {
   const Panel = PANELS[tab];
   const t = TABS.find((x) => x.key === tab);
   const ok = tab === 'fees' ? Array.isArray(data.fee_lines?.catalogue) : tab === 'choice' ? data.choice !== undefined : countOf(data[t.part]) !== null;
-  const n = (x) => (x.key === 'fees' ? countOf(data.fee_lines?.catalogue) : x.part ? countOf(data[x.part]) : null);
+  // People and ownership is two lists that can hold the same person, so its tab gives no one count.
+  const n = (x) => (x.key === 'fees' ? countOf(data.fee_lines?.catalogue) : x.part && x.key !== 'people' ? countOf(data[x.part]) : null);
   return (
     <div className="flex flex-col gap-3">
       <div role="group" aria-label="What is recorded on this case" className="relative flex gap-2 overflow-x-auto pb-1 lg:flex-wrap" data-testid="formation-case-tabs">
@@ -342,14 +344,52 @@ const hidden = (n, one, many, which) => (
   </div>
 );
 
-function People({ data, phone }) {
-  if (!Array.isArray(data.people)) return hidden(countOf(data.people), 'person', 'people', 'people');
+function People({ data, phone, again }) {
+  if (!Array.isArray(data.people)) {
+    return <>{hidden(countOf(data.people), 'person', 'people', 'people')}{hidden(countOf(data.participants), 'director or owner', 'directors and owners', 'participants')}</>;
+  }
   return (
     <>
       <Rows phone={phone} caption="People" testId="formation-people" empty="No person is on this read." cols={[{ key: 'name', label: 'Person' }, { key: 'role', label: 'Role on the case' }]}
         rows={data.people.map((p) => ({ key: `${p.role}-${p.user_id}`, cells: { name: p.name || <StateChip kind="not_recorded" label="Name not recorded" />, role: p.role === 'founder' ? 'Founder' : 'HQ owner' } }))} />
-      <p className={NOTE}>The directors and owners the founder named, their shares, verification and consent to act are not on this read. No identity document is stored on a case.</p>
+      <Participants data={data} phone={phone} again={again} />
+      <p className={NOTE}>No identity document is stored on a case. Birth dates, nationalities and addresses are not sent to this page.</p>
     </>
+  );
+}
+
+const PARTICIPANT_COLS = [
+  { key: 'name', label: 'Director or owner' }, { key: 'roles', label: 'Roles' }, { key: 'share', label: 'Ownership' },
+  { key: 'verified', label: 'Verification' }, { key: 'consent', label: 'Consent to act' },
+];
+
+/** D11177: the directors and owners on the case. A reply without them is unavailable, which is not "none recorded". */
+function Participants({ data, phone, again }) {
+  const list = data.participants;
+  if (!Array.isArray(list)) {
+    return (
+      <div className="border-t border-axal-hairline px-4 py-3 dark:border-gray-700" data-testid="formation-participants-unavailable">
+        <DataState size="block" state="unavailable" what="The directors and owners" claim="This is not a claim that none is recorded." onRetry={again} retryLabel="Try again" />
+      </div>
+    );
+  }
+  return (
+    <div className="border-t border-axal-hairline dark:border-gray-700">
+      <Rows phone={phone} caption="Directors and owners" testId="formation-participants" empty="No director or owner is recorded on this case · a measured 0" cols={PARTICIPANT_COLS}
+        rows={list.map((p) => {
+          const v = VERIFICATION[p.verification_state];
+          return {
+            key: p.uid, testId: `formation-participant-${p.uid}`,
+            cells: {
+              name: <span className="flex flex-col"><span>{p.name || <StateChip kind="not_recorded" label="Name not recorded" />}</span><span className={SUB}>{p.is_entity ? 'Entity' : 'Person'}</span></span>,
+              roles: p.roles?.length ? p.roles.map((r, i) => (i ? words(r).toLowerCase() : words(r))).join(', ') : <StateChip kind="not_recorded" label="No role recorded" />,
+              share: shareText(p.ownership_bps) ? <span className={MONO}>{shareText(p.ownership_bps)}</span> : <StateChip kind="not_recorded" />,
+              verified: <Pill tone={v?.tone} glyph={v?.glyph}>{v?.label || words(p.verification_state) || 'Not recorded'}</Pill>,
+              consent: p.consent_to_act_at ? <span className={MONO}>{dayText(p.consent_to_act_at)}</span> : <StateChip kind="not_recorded" label="No consent recorded" />,
+            },
+          };
+        })} />
+    </div>
   );
 }
 

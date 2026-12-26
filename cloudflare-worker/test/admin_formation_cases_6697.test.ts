@@ -6,6 +6,8 @@
  *   - every people or documents read writes the access log;
  *   - list reads return no email;
  *   - a case waiting on the founder adds nothing to the partner's clock;
+ *   - D11177: the queue, board and case name the company, project and firm and no person; participants
+ *     go to the HQ owner and Super Admins after the access log is written, a count to anyone else;
  * plus the saved views, legacy rows marked, and the filings board.
  *
  *   node --experimental-strip-types --no-warnings --import ./cloudflare-worker/test/_ts-loader.mjs \
@@ -107,7 +109,7 @@ test('the queue returns no email, no name and no document, for any admin', async
       assert.equal(r.status, 200);
       const text = JSON.stringify(r.body);
       for (const secret of ['@', 'Fay', 'Lee', 'Owen', 'filing_pack', 'director']) assert.ok(!text.includes(secret), `${who} ${secret}`);
-      assert.deepEqual(Object.keys(r.body.items[0]).filter((k) => /email|name|user_id|document/.test(k)), []);
+      assert.deepEqual(Object.keys(r.body.items[0]).filter((k) => /email|name|user_id|document/.test(k)), ['project_name', 'company_name', 'partner_name']);
     }
     const filings = JSON.stringify((await get(env, '/api/admin/formation/filings', OTHER_ADMIN)).body);
     assert.ok(!filings.includes('@') && !filings.includes('Lee'), 'the filings board names no one');
@@ -249,4 +251,110 @@ test('the migration logs a new case and each change of waiting_on, and keeps the
   db.prepare("UPDATE formation_cases SET stage = 'chosen' WHERE id = 9").run();
   assert.equal(all(db, 'SELECT * FROM formation_case_waiting_log WHERE case_id = 9').length, 1, 'no change of party, no row');
   assert.throws(() => db.prepare('DELETE FROM formation_case_waiting_log').run(), /append only/);
+});
+
+// ── D11177: names and participants ──────────────────────────────────────────
+
+/** fc_a: a project, a company with a legal name, a firm whose own `name` is a person's. fc_late: the same firm only. fc_legacy: an order with a name. */
+function named() {
+  const f = fixture();
+  f.db.exec(`INSERT INTO partners (id, name, company, email, referral_code) VALUES (7, 'Pat Person', 'Synthetic Formation Firm', 'pat@example.invalid', 'SYN7');
+    INSERT INTO projects (id, name, founder_id) VALUES (41, 'Synthetic Project', 1001), (42, 'Ordered Project', 2002);
+    INSERT INTO company_profiles (id, uid, company_name, legal_name) VALUES (61, 'cp_61', 'Synthetic Trading Name', 'Synthetic Legal Name Ltd'), (62, 'cp_62', 'Another Company', NULL);
+    UPDATE projects SET company_id = 62 WHERE id = 41;
+    UPDATE formation_cases SET project_id = 41, company_id = 61 WHERE id = 1;
+    INSERT INTO incorporations (id, user_id, project_id, jurisdiction_id, company_name, amount_cents, status) VALUES (91, ${LEGACY_FOUNDER}, 42, 1, 'Synthetic Ordered Name Inc', 50000, 'paid');
+    INSERT INTO formation_case_orders (case_id, incorporation_id) VALUES (3, 91);
+    INSERT INTO formation_filings (uid, case_id, kind, state) VALUES ('ff2', 1, 'incorporation', 'prepared');`);
+  return f;
+}
+const NAMED = ['project_name', 'company_name', 'partner_name'] as const;
+const three = (x: any) => NAMED.map((k) => x[k]);
+/** The env with every statement matching `re` failing. */
+const failing = (env: any, re: RegExp) => ({ ...env, DB: { ...env.DB, batch: env.DB.batch?.bind(env.DB), exec: env.DB.exec?.bind(env.DB),
+  prepare: (sql: string) => { if (re.test(sql)) throw new Error('synthetic read failure'); return env.DB.prepare(sql); } } });
+
+test('D11177: the queue, the board and the case name the company, project and firm, and no person, for every admin', async () => {
+  const { env } = named();
+  const A = ['Synthetic Project', 'Synthetic Legal Name Ltd', 'Synthetic Formation Firm'];
+  for (const who of [SUPER, OWNER, OTHER_ADMIN]) {
+    const q = await get(env, '/api/admin/formation/cases', who);
+    const by = Object.fromEntries(q.body.items.map((i: any) => [i.uid, three(i)]));
+    assert.deepEqual(by, { fc_a: A, fc_late: [null, null, 'Synthetic Formation Firm'], fc_legacy: [null, 'Synthetic Ordered Name Inc', null] });
+    assert.deepEqual(q.body.names_unreadable, []);
+    const b = await get(env, '/api/admin/formation/filings', who);
+    assert.deepEqual([three(b.body.by_state.prepared[0]), three(b.body.by_state.submitted[0])], [A, [null, 'Synthetic Ordered Name Inc', null]]);
+    assert.equal('case_id' in b.body.by_state.prepared[0], false);
+    assert.deepEqual([b.body.by_state.prepared[0].partner_id, b.body.by_state.submitted[0].partner_id], [7, null]);
+    for (const text of [JSON.stringify(q.body), JSON.stringify(b.body)]) for (const s of ['Pat', 'Fay', 'Lee', 'Owen', '@', 'Another Company']) assert.ok(!text.includes(s), `${who} ${s}`);
+    assert.deepEqual(three((await get(env, '/api/admin/formation/cases/fc_a', who)).body.case), A);
+  }
+});
+
+test('D11177: a firm with no firm name, or a company with no legal name, is not given a person\'s name or a blank', async () => {
+  const { db, env } = named();
+  db.exec("UPDATE partners SET company = '  ' WHERE id = 7; UPDATE company_profiles SET legal_name = ' ' WHERE id = 61");
+  const a = (await get(env, '/api/admin/formation/cases', OTHER_ADMIN)).body.items.find((i: any) => i.uid === 'fc_a');
+  assert.deepEqual(three(a), ['Synthetic Project', 'Synthetic Trading Name', null]);
+  assert.equal(a.partner_id, 7);
+});
+
+test('D11177: a name that cannot be read is said, and never fails the queue, the board or the case', async () => {
+  const { env } = named();
+  for (const [kind, table, at] of [['project', 'JOIN projects', 0], ['company', 'JOIN company_profiles', 1], ['partner', 'JOIN partners', 2]] as const) {
+    const down = failing(env, new RegExp(table));
+    for (const path of ['/api/admin/formation/cases', '/api/admin/formation/filings', '/api/admin/formation/cases/fc_a']) {
+      const r = await get(down, path, OTHER_ADMIN);
+      assert.equal(r.status, 200, `${kind} ${path}`);
+      assert.deepEqual(r.body.names_unreadable, [kind], path);
+      const x = r.body.case ?? r.body.items?.find((i: any) => i.uid === 'fc_a') ?? r.body.by_state.prepared[0];
+      assert.deepEqual(three(x).map((v) => v === null), [0, 1, 2].map((i) => i === at), `${kind} ${path}`);
+    }
+  }
+});
+
+const PEOPLE = `INSERT INTO formation_case_people (id, uid, case_id, name, residence_country, nationality, date_of_birth, notice_email, ownership_bps, is_entity, verification_state, verification_reference, consent_to_act_at, removed_at) VALUES
+  (1, 'p1', 1, 'Dana Director', 'QX', 'QY', '1901-02-03', 'dana@notice.invalid', 6000, 0, 'verified', 'VREF-SECRET', '2026-11-19 10:00:00', NULL),
+  (2, 'p2', 1, 'Holding Entity', NULL, NULL, NULL, 'holding@notice.invalid', 0, 1, 'unverified', NULL, NULL, NULL),
+  (3, 'p3', 1, 'Rory Removed', NULL, NULL, NULL, NULL, 4000, 0, 'unverified', NULL, NULL, '2026-11-20 10:00:00'),
+  (4, 'p4', 2, 'Otto Elsewhere', NULL, NULL, NULL, NULL, 10000, 0, 'unverified', NULL, NULL, NULL);
+  INSERT INTO formation_case_person_roles (person_id, role) VALUES (1, 'shareholder'), (1, 'director'), (3, 'director'), (4, 'director');`;
+
+test('D11177: the owner and a Super Admin read the participants; another admin reads a count and no name', async () => {
+  const { db, env } = named();
+  db.exec(PEOPLE);
+  for (const who of [OWNER, SUPER]) {
+    const r = await get(env, '/api/admin/formation/cases/fc_a', who);
+    assert.deepEqual(r.body.participants, [
+      { uid: 'p1', name: 'Dana Director', is_entity: false, roles: ['director', 'shareholder'], ownership_bps: 6000, verification_state: 'verified', consent_to_act_at: '2026-11-19 10:00:00' },
+      { uid: 'p2', name: 'Holding Entity', is_entity: true, roles: [], ownership_bps: 0, verification_state: 'unverified', consent_to_act_at: null },
+    ]);
+    const text = JSON.stringify(r.body);
+    for (const s of ['1901', 'QX', 'QY', 'notice.invalid', 'VREF', 'Rory', 'Otto', 'date_of_birth', 'nationality', 'residence_country', 'notice_email', 'verification_reference']) assert.ok(!text.includes(s), s);
+  }
+  assert.equal(all(db, "SELECT * FROM formation_case_access_log WHERE what = 'people'").length, 2);
+  const other = await get(env, '/api/admin/formation/cases/fc_a', OTHER_ADMIN);
+  assert.deepEqual(other.body.participants, { count: 2 });
+  for (const s of ['Dana', 'Holding', 'Rory', '1901', 'VREF', 'notice.invalid']) assert.ok(!JSON.stringify(other.body).includes(s), s);
+  assert.equal(all(db, 'SELECT * FROM formation_case_access_log WHERE viewer_user_id = ' + OTHER_ADMIN).length, 0);
+});
+
+test('D11177: with no access-log row there is no participant, and a case with none reads as none', async () => {
+  const { db, env } = named();
+  assert.deepEqual((await get(env, '/api/admin/formation/cases/fc_a', OWNER)).body.participants, []);
+  assert.deepEqual((await get(env, '/api/admin/formation/cases/fc_a', OTHER_ADMIN)).body.participants, { count: 0 });
+  db.exec(PEOPLE);
+  // The log is written before the participants are read: the read sees this request's row.
+  let seen = -1;
+  const watch = { ...env, DB: { ...env.DB, batch: env.DB.batch.bind(env.DB), prepare: (sql: string) => {
+    if (/json_group_array\(role\)/.test(sql)) seen = all(db, 'SELECT * FROM formation_case_access_log').length;
+    return env.DB.prepare(sql);
+  } } };
+  const before = all(db, 'SELECT * FROM formation_case_access_log').length;
+  assert.equal((await get(watch, '/api/admin/formation/cases/fc_a', OWNER)).status, 200);
+  assert.ok(seen > before, 'the row is there first');
+  db.exec("CREATE TRIGGER synthetic_log_fails BEFORE INSERT ON formation_case_access_log BEGIN SELECT RAISE(ABORT, 'synthetic log failure'); END");
+  const r = await get(env, '/api/admin/formation/cases/fc_a', OWNER);
+  assert.equal(r.status, 503);
+  assert.ok(!JSON.stringify(r.body).includes('Dana') && !('participants' in r.body));
 });
