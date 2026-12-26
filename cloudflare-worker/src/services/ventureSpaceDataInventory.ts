@@ -246,6 +246,7 @@ const D1_TABLES: ReadonlyArray<readonly [string, Keyed, HardDelete]> = [
   ['formation_steps', 'p', 'cascade'],
   ['founder_checkins', 'p', 'cleanup'],
   ['founder_contributions', 'p', 'cascade'],
+  ['founder_investor_briefs', 'p', 'cascade'], // D10632 part 2: a venture's own brief goes with it
   ['founder_invites', 'p', 'left'],
   ['founder_needs', 'p', 'left'],
   ['fund_fee_offsets', 'p', 'refuses'],
