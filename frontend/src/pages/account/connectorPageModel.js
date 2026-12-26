@@ -180,7 +180,7 @@ export function keyHelpOf(connector, p) {
 }
 
 const NOTICE_TONE = {
-  cancelled: 'neutral', unconfigured: 'neutral', setup_unreadable: 'neutral', company: 'warn',
+  cancelled: 'neutral', unconfigured: 'neutral', setup_unreadable: 'neutral', paused: 'neutral', company: 'warn',
   refused: 'danger', overreach: 'danger', badkey: 'danger',
 };
 

@@ -23,7 +23,7 @@ import {
   toolGroups, toolState, yoursRows,
 } from '../src/pages/account/connectorsModel.js';
 import { ConnectorsView, AddMenu, RequestSheet } from '../src/pages/account/AccountConnectors.jsx';
-import { pageAction, pageEntry } from '../src/pages/account/connectorPageModel.js';
+import { pageAction, pageEntry, pageNotice } from '../src/pages/account/connectorPageModel.js';
 import { discoverFacets } from '../src/pages/account/discoverModel.js';
 import { ConnectorPanel, SheetFrame, openingView } from '../src/pages/account/ConnectorSheet.jsx';
 import { ConnectToolView } from '../src/pages/account/ConnectToolSheet.jsx';
@@ -662,4 +662,25 @@ test('D751: a connector Axal has no client for reads Not set up here, and a Supe
   assert.doesNotMatch(cal, /Continue to Calendly|Use a personal access token instead/);
   assert.doesNotMatch(panel('hubspot', 'key', { p: k('hubspot') }), /Connect with OAuth instead/);
   assert.match(panel('hubspot', 'key', { p: { ...byKey('hubspot'), connection: null } }), /Connect with OAuth instead/, 'with no `configured`, an unconnected HubSpot still offers it');
+});
+
+test('D11104: a sign-in or a key met by a paused provider says Axal paused it, never that the provider refused', () => {
+  const stripe = byKey('stripe');
+  const words = 'Axal has paused HubSpot for every customer. Nothing was connected. Try again once Axal turns it back on.';
+  assert.equal(flowBanner('paused', 'HubSpot', { reason: 'provider_paused' }), words);
+  for (const [search, key] of [['?oauth=error&provider=hubspot&reason=provider_paused', 'hubspot'], ['?google=error&reason=provider_paused', 'google'], ['?microsoft=error&reason=provider_paused', 'microsoft']]) {
+    const got = oauthReturn(search);
+    assert.deepEqual([got.key, got.view], [key, 'paused'], search);
+  }
+  // At the press: a key's 503 as well as a sign-in's.
+  assert.equal(connectFailure({ status: 503, code: 'provider_paused' }, stripe), 'paused');
+
+  const sheet = (extra = {}) => html(h(ConnectorPanel, { p: stripe, view: 'paused', setView() {}, onClose() {}, ...extra }));
+  const out = sheet();
+  assert.match(out, /data-testid="connector-paused"/);
+  assert.match(text(out), /Axal has paused Stripe for every customer/);
+  assert.match(out, />Try again<\/button>/);
+  assert.doesNotMatch(out, /refused|Ask your|provider_paused/);
+  assert.doesNotMatch(sheet({ blocked: true }), />Try again<\/button>/);
+  assert.deepEqual(pageNotice({ view: 'paused', name: 'HubSpot', message: 'Kept.' }), { kind: 'paused', tone: 'neutral', text: words });
 });

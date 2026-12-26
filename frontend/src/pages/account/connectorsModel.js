@@ -497,6 +497,7 @@ const GOOGLE_ERRORS = {
  *   ?oauth=error&provider=…&reason=scope_overreach → overreach (D650's scope check; `overreach` too)
  *   ?oauth=error&provider=…&reason=not_configured | <key>_oauth_unconfigured → unconfigured (D751)
  *   ?oauth=error&provider=…&reason=company_not_linked → company (D751)
+ *   ?oauth=error&provider=…&reason=provider_paused → paused (D11104; Google's and Microsoft's own returns too)
  *   ?oauth=error&provider=…&reason=…      → refused
  *   ?oauth=rolling_out&provider=…         → refused, "rolling out"
  *   ?google=connected | ?microsoft=connected | ?linkedin=connected → connected
@@ -526,6 +527,7 @@ export function oauthReturn(search) {
     // D751: Axal holds no client, or the company is gone. Neither is the provider refusing.
     if (isUnconfigured(reason)) return { key, view: 'unconfigured', reason, banner: '', strip };
     if (reason === 'company_not_linked') return { key, view: 'company', reason, banner: '', strip };
+    if (reason === 'provider_paused') return { key, view: 'paused', reason, banner: '', strip };
     return { key, view: 'refused', reason, banner: '', strip };
   }
   for (const key of ['google', 'microsoft']) {
@@ -544,6 +546,7 @@ export function oauthReturn(search) {
     if (CANCELLED.has(reason)) return { key, view: 'cancelled', reason, banner: '', strip };
     // `reason` comes from the address: only the map's own keys are called, so
     // `?reason=constructor` or `toString` cannot reach Object's methods.
+    if (reason === 'provider_paused') return { key, view: 'paused', reason, banner: '', strip };
     const words = key === 'google' && Object.hasOwn(GOOGLE_ERRORS, reason) ? GOOGLE_ERRORS[reason](ge) : '';
     return { key, view: 'refused', reason, banner: words, strip };
   }
@@ -702,6 +705,7 @@ export function adminKeysHref(data) {
  *   `company`          — `active_company_required`: the connector writes project data and no company is chosen (D751);
  *   `unconfigured`     — Axal holds no client for it (`isUnconfigured`, D751);
  *   `setup_unreadable` — Axal could not read whether it does (#1880's 503; a retry can work);
+ *   `paused`           — HQ switched the provider off (D11104);
  *   `badkey`           — a key the provider rejected;
  *   `refused`          — anything else, the provider's own refusal among them.
  * The overreach case arrives as the sign-in's return (`oauthReturn`), never here.
@@ -712,6 +716,7 @@ export function connectFailure(e, p) {
   if (code === 'active_company_required') return 'company';
   if (isUnconfigured(code)) return 'unconfigured';
   if (code === 'oauth_setup_unreadable') return 'setup_unreadable';
+  if (code === 'provider_paused') return 'paused';
   const kind = authKind(p);
   if ((kind === 'key' || kind === 'token_first') && (e?.status === 400 || code === 'connect_failed')) return 'badkey';
   return 'refused';
@@ -734,6 +739,7 @@ export function flowBanner(view, name, { reason = '', banner = '' } = {}) {
         : `${name} isn't set up on Axal yet, so it can't be connected. Nothing was sent to ${name}.`;
     case 'company': return `${name} connects for one company. Choose a company in the sidebar, then connect again. Nothing was connected.`;
     case 'setup_unreadable': return `Axal couldn't check whether ${name} is set up. Nothing was sent to ${name}. Try again in a minute.`;
+    case 'paused': return `Axal has paused ${name} for every customer. Nothing was connected. Try again once Axal turns it back on.`;
     case 'overreach': return 'This sign-in asked for more than StudioOS uses. Nothing was connected. Report it, or try again.';
     case 'pro': return null;
     default: return null;

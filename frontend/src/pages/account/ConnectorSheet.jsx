@@ -711,10 +711,10 @@ export function ConnectorPanel({ p, view, setView, ret = {}, onChanged, onClose,
       </>
     );
     footer = <>{backBtn}<button type="button" className={BTN.ghost} onClick={onClose}>Close</button></>;
-  } else if (view === 'setup_unreadable') {
-    // #1880's 503: the Worker's message is Axal's own sentence; a retry can work.
+  } else if (view === 'setup_unreadable' || view === 'paused') {
+    // #1880's 503: the Worker's message is Axal's own sentence; a retry can work. Paused by HQ (D11104) has its own words.
     title = `Connect ${name}`;
-    banner = <Banner tone="neutral" data-testid="connector-setup-unreadable">{message || flowBanner(view, name, ret)}</Banner>;
+    banner = <Banner tone="neutral" data-testid={view === 'paused' ? 'connector-paused' : 'connector-setup-unreadable'}>{(view === 'setup_unreadable' && message) || flowBanner(view, name, ret)}</Banner>;
     body = <Steps names={keySteps} at={1} />;
     footer = (
       <>
@@ -830,7 +830,7 @@ export function KeyFields({ p, flow, updating = false, keyHelp = null }) {
 }
 
 /** The flow's views that connect something: none of them may act for a company the member cannot connect for. */
-const CONNECT_VIEWS = new Set(['pre', 'signin', 'key', 'badkey', 'cancelled', 'refused', 'overreach', 'unconfigured', 'company', 'setup_unreadable']);
+const CONNECT_VIEWS = new Set(['pre', 'signin', 'key', 'badkey', 'cancelled', 'refused', 'overreach', 'unconfigured', 'company', 'setup_unreadable', 'paused']);
 
 /**
  * The view a click on a connector opens: its sheet when connected; #1879's
