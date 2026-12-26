@@ -1,4 +1,11 @@
 {
+  "DELETE /api/network/directory/book-links/:bookKind/:recordId": {
+    "review": "record_without_ownership_check",
+    "kind": "unclassified",
+    "state": "verified",
+    "test": "cloudflare-worker/test/network_directory_book_links_11297.test.ts",
+    "note": "D11297: deletes only WHERE owner_user_id = the caller, so another member or an admin removes nothing and is told only that they had no such link; a support session is refused 403; no credentials get 401."
+  },
   "DELETE /api/network/directory/entries/:uid/overlay": {
     "review": "record_without_ownership_check",
     "kind": "unclassified",

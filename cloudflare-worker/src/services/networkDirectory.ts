@@ -36,7 +36,7 @@ const refuse = (status: number, code: string, message: string, extra: Record<str
   new DirectoryRefusal(status, code, message, extra);
 
 /** The member-visible rule, in one place: published, and not withdrawn. */
-const VISIBLE = "e.publication_status = 'published' AND e.verification_status <> 'withdrawn'";
+export const VISIBLE = "e.publication_status = 'published' AND e.verification_status <> 'withdrawn'";
 
 const parseList = (v: unknown): string[] => {
   try { const a = JSON.parse(String(v ?? '[]')); return Array.isArray(a) ? a.filter(x => typeof x === 'string') : []; }
@@ -91,7 +91,7 @@ export function projectEntry(row: any) {
   };
 }
 
-const ENTRY_COLUMNS = `e.uid, e.kind, e.display_name, e.first_name, e.last_name, e.profile_url, e.website, e.geography,
+export const ENTRY_COLUMNS = `e.uid, e.kind, e.display_name, e.first_name, e.last_name, e.profile_url, e.website, e.geography,
   e.sectors_json, e.stages_json, e.source_categories_json, e.currently_investing, e.previous_investments_raw,
   e.verification_status, e.publication_status, e.observed_at, s.name AS source_name`;
 

@@ -12,7 +12,7 @@ export const MUTED = 'text-axal-muted dark:text-gray-400';
 export const CARD = 'rounded-2xl border border-axal-hairline bg-white p-4 dark:border-gray-800 dark:bg-gray-900 sm:p-5';
 const BTN = 'inline-flex min-h-[36px] items-center justify-center rounded-[9px] px-3 text-[12.5px] font-bold disabled:cursor-not-allowed disabled:opacity-50 max-md:min-h-[44px]';
 export const GHOST = `${BTN} border border-axal-hairline bg-white text-axal-ink hover:bg-axal-ground dark:border-gray-700 dark:bg-gray-900 dark:text-gray-100 dark:hover:bg-gray-800`;
-export const PRIMARY = `${BTN} bg-axal-violet text-white hover:bg-axal-violet-deep dark:bg-violet-500 dark:hover:bg-violet-400`;
+export const PRIMARY = `${BTN} bg-axal-violet text-white hover:bg-axal-violet-deep dark:bg-violet-600 dark:hover:bg-violet-700`;
 
 /** The search box. The term is applied on submit, so typing does not reset the page under the reader. */
 export function DirectorySearchForm({ q, onSearch, label, placeholder }) {

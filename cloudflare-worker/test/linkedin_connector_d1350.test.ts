@@ -47,6 +47,7 @@ function fixture() {
   insert.run(2, 'founder', 'Synthetic founder', 'synthetic-2@example.invalid');
   insert.run(3, 'founder', 'Synthetic other', 'synthetic-3@example.invalid');
   apply651(db);
+  db.exec(read('202611191414_7672_network_directory.sql')); // D11297: deleting a contact also removes its directory link.
   const kv = new Map<string, string>();
   const RATE_LIMITS = { get: async (k: string) => kv.get(k) ?? null, put: async (k: string, v: string) => { kv.set(k, v); }, delete: async (k: string) => { kv.delete(k); } };
   const env: any = { DB: d1Over(db), JWT_SECRET, ENVIRONMENT: 'development', RATE_LIMITS, LINKEDIN_CLIENT_ID: 'synthetic-client', LINKEDIN_CLIENT_SECRET: 'synthetic-secret', APP_URL: 'https://axal.vc' };

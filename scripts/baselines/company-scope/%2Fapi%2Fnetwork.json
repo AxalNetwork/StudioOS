@@ -1,0 +1,14 @@
+{
+  "GET /api/network/directory/book-links": {
+    "kind": "filter"
+  },
+  "GET /api/network/directory/book-links/contacts": {
+    "kind": "filter"
+  },
+  "GET /api/network/directory/book-links/people/:uid": {
+    "kind": "target"
+  },
+  "POST /api/network/directory/book-links": {
+    "kind": "target"
+  }
+}

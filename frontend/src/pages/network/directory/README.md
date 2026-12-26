@@ -10,6 +10,7 @@ Shared by Network › People (D9025, #9025) and the Organizations directory (#90
 | `PersonSheet.jsx` | The Person Sheet: one person by id, the shared profile with the sourced-not-verified line, and an optional organization context bar. |
 | `orgModel.js` | D9071: the organization words: people counts never an unknown 0, one row per distinct person, the status filter, and "Type not recorded" (a firm is never shown as a fund). |
 | `usePeopleCounts.js` | D9071: the Worker's distinct-person counts for the organizations on screen. |
+| `PersonBookLinks.jsx` | D11297: the viewer's own contacts linked to this person; one contact is chosen and confirmed at a time, and nothing is matched automatically. |
 | `PersonOverlay.jsx` | The viewer's own saved flag and private note; a support session is refused in plain words. |
 
 ## The rules for adding here

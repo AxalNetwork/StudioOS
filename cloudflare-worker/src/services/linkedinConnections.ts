@@ -133,6 +133,8 @@ export async function deleteLinkedinOnly(env: Env, owner: number): Promise<numbe
     const list = JSON.stringify(ids);
     await env.DB.batch([
       env.DB.prepare(`DELETE FROM contact_sources WHERE owner_user_id = ? AND contact_table = 'network_connections' AND contact_id IN (SELECT value FROM json_each(?))`).bind(owner, list),
+      // D11297: a deleted contact's private link to a directory person goes with it.
+      env.DB.prepare(`DELETE FROM network_directory_book_links WHERE owner_user_id = ? AND book_kind = 'network_connections' AND book_record_id IN (SELECT CAST(value AS TEXT) FROM json_each(?))`).bind(owner, list),
       env.DB.prepare('DELETE FROM network_connections WHERE user_id = ? AND id IN (SELECT value FROM json_each(?))').bind(owner, list),
     ]);
   }
