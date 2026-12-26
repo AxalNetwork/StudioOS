@@ -162,13 +162,29 @@ export async function saveMemo(env: Env, args: {
   return { ok: true, revision: save };
 }
 
+/** A hand-off that stopped before its record was made. A version's items go with it (ON DELETE CASCADE). */
+const dropAbandoned = (env: Env, caseId: number) => env.DB.prepare(
+  `DELETE FROM dd_memo_versions WHERE case_id = ? AND sent_at IS NULL AND datetime(frozen_at) <= datetime('now', ?)
+      AND NOT EXISTS (SELECT 1 FROM ic_decisions d WHERE d.dd_case_id = dd_memo_versions.case_id)`,
+).bind(caseId, `-${HANDOFF_SECONDS} seconds`);
+
+const pendingVersion = (env: Env, caseId: number) =>
+  env.DB.prepare('SELECT 1 AS x FROM dd_memo_versions WHERE case_id = ? AND sent_at IS NULL').bind(caseId).first();
+const alreadySending = () => refusal(409, 'already_sending', 'This case is being sent to IC. Reload it in a moment.');
+
+/** No memo to copy: an older hand-off's version must not be read later as the one this record was made from. */
+async function freezeNothing(env: Env, caseId: number): Promise<{ ok: true; uid: null } | MemoRefusal> {
+  await dropAbandoned(env, caseId).run();
+  return (await pendingVersion(env, caseId)) ? alreadySending() : { ok: true, uid: null };
+}
+
 /**
  * Copies the working memo into the next version, before the committee record is made. `uid` is null when there is no
  * memo to copy. A text that cannot be read stops the hand-off: the committee is never given a memo with a silent gap.
  */
 export async function freezeMemo(env: Env, caseId: number, userId: number): Promise<{ ok: true; uid: string | null } | MemoRefusal> {
   const memo = await env.DB.prepare('SELECT * FROM dd_case_memos WHERE case_id = ? LIMIT 1').bind(caseId).first<any>();
-  if (!memo) return { ok: true, uid: null };
+  if (!memo) return freezeNothing(env, caseId);
   const uid = newUid();
   const enc: Array<string | null> = [];
   for (const f of MEMO_FIELDS) {
@@ -180,12 +196,10 @@ export async function freezeMemo(env: Env, caseId: number, userId: number): Prom
   if (items.unreadable) return refusal(503, 'memo_unreadable', 'A part of the memo could not be read, so the case was not sent. Try again.');
   const all = [...items.assumptions.map((a) => ({ ...a, kind: 'assumption', owner: null as number | null, flag: a.material ? 1 : 0 })),
     ...items.missing_answers.map((m) => ({ ...m, kind: 'missing_answer', owner: m.owner_user_id, flag: 0 }))];
-  if (enc.every((v) => v === null) && !all.length) return { ok: true, uid: null };
+  if (enc.every((v) => v === null) && !all.length) return freezeNothing(env, caseId);
 
   const batch = [
-    // A version's items go with it (ON DELETE CASCADE).
-    env.DB.prepare(`DELETE FROM dd_memo_versions WHERE case_id = ? AND sent_at IS NULL AND datetime(frozen_at) <= datetime('now', ?)`)
-      .bind(caseId, `-${HANDOFF_SECONDS} seconds`),
+    dropAbandoned(env, caseId),
     env.DB.prepare(
       `INSERT INTO dd_memo_versions (uid, case_id, version_no, memo_save_uid, summary_enc, verified_enc, on_trust_enc, conditions_enc, frozen_by)
        SELECT ?, m.case_id, (SELECT COALESCE(MAX(version_no), 0) + 1 FROM dd_memo_versions WHERE case_id = m.case_id), m.save_uid, ?, ?, ?, ?, ?
@@ -206,8 +220,7 @@ export async function freezeMemo(env: Env, caseId: number, userId: number): Prom
   // Checked again here because another request may have finished since the caller looked.
   const sent = await env.DB.prepare('SELECT 1 AS x FROM ic_decisions WHERE dd_case_id = ? LIMIT 1').bind(caseId).first();
   if (sent) return refusal(409, 'already_sent', 'This case is already with IC.');
-  const pending = await env.DB.prepare('SELECT 1 AS x FROM dd_memo_versions WHERE case_id = ? AND sent_at IS NULL').bind(caseId).first();
-  return pending ? refusal(409, 'already_sending', 'This case is being sent to IC. Reload it in a moment.')
+  return (await pendingVersion(env, caseId)) ? alreadySending()
     : refusal(409, 'memo_changed', 'The memo was saved while you were sending the case. Reload it, then send it again.');
 }
 
@@ -218,14 +231,16 @@ export async function dropUnsentVersion(env: Env, uid: string): Promise<void> {
 
 /**
  * Ties the waiting version to the case's committee record. Safe to run again: a hand-off that stopped after the record
- * was made is finished by the next request to send, or by the next read of the memo.
+ * was made is finished by the next request to send, or by the next read of the memo. A record made after the hand-off
+ * was given up on, by a later hand-off or in IC itself, was not made from this version, so it never takes it.
  */
 export async function markVersionSent(env: Env, caseId: number): Promise<number | null> {
   const row = await env.DB.prepare(
-    `UPDATE dd_memo_versions SET sent_at = datetime('now'),
-            ic_decision_id = (SELECT MAX(d.id) FROM ic_decisions d WHERE d.dd_case_id = dd_memo_versions.case_id)
-      WHERE case_id = ? AND sent_at IS NULL AND EXISTS (SELECT 1 FROM ic_decisions d WHERE d.dd_case_id = dd_memo_versions.case_id)
+    `UPDATE dd_memo_versions SET sent_at = datetime('now'), ic_decision_id = made.id
+       FROM (SELECT v.id AS version_id, MIN(d.id) AS id FROM dd_memo_versions v JOIN ic_decisions d ON d.dd_case_id = v.case_id
+              WHERE v.case_id = ? AND v.sent_at IS NULL AND datetime(d.created_at) <= datetime(v.frozen_at, ?) GROUP BY v.id) made
+      WHERE dd_memo_versions.id = made.version_id AND dd_memo_versions.sent_at IS NULL
       RETURNING version_no`,
-  ).bind(caseId).first<{ version_no: number }>();
+  ).bind(caseId, `+${HANDOFF_SECONDS} seconds`).first<{ version_no: number }>();
   return row ? Number(row.version_no) : null;
 }

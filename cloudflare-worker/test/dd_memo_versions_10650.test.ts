@@ -247,6 +247,30 @@ test('a hand-off that stopped before the record waits, then is replaced', async 
   assert.equal(count(w, 'SELECT COUNT(*) AS n FROM dd_memo_items WHERE version_id IS NOT NULL'), 3);
 });
 
+test('a memo emptied after a hand-off stopped: the committee is not said to have the abandoned version', async () => {
+  const w = await withMemo();
+  const empty = { summary: '', verified: '', on_trust: '', conditions: '', assumptions: [], missing_answers: [] };
+  await freezeMemo(w.env, 1, LEAD);
+  await save(w, empty);
+  assert.equal((await send(w)).body.code, 'already_sending');
+  w.db.prepare(`UPDATE dd_memo_versions SET frozen_at = datetime('now', ?)`).run(`-${HANDOFF_SECONDS + 1} seconds`);
+  const sent = await send(w);
+  assert.deepEqual([sent.status, sent.body.memo_version], [201, null]);
+  const got = await load(w);
+  assert.deepEqual([got.committee, got.versions], [{ sent: true, version: null }, []]);
+  assert.equal(count(w, 'SELECT COUNT(*) AS n FROM dd_memo_versions'), 0);
+});
+
+test('a record made after the hand-off was given up on does not take its version', async () => {
+  const w = await withMemo();
+  await freezeMemo(w.env, 1, LEAD);
+  w.db.prepare(`UPDATE dd_memo_versions SET frozen_at = datetime('now', ?)`).run(`-${HANDOFF_SECONDS + 1} seconds`);
+  // As IC's own page writes it.
+  w.db.prepare(`INSERT INTO ic_decisions (uid, dd_case_id, title, status, created_by, created_at) VALUES ('ic-own', 1, 'T', 'draft', ?, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))`).run(LEAD);
+  assert.deepEqual((await load(w)).committee, { sent: true, version: null });
+  assert.equal((await version(w, 1)).status, 404);
+});
+
 test('a hand-off that stopped after the record is finished by the next read, or the next send', async () => {
   for (const finish of [load, send]) {
     const w = await withMemo();
@@ -257,6 +281,16 @@ test('a hand-off that stopped after the record is finished by the next read, or 
     assert.ok(row.sent_at); assert.ok(row.ic_decision_id);
     assert.equal((await load(w)).committee.version, 1);
   }
+});
+
+test('a later hand-off never removes the version a record was made from', async () => {
+  const w = await withMemo();
+  await freezeMemo(w.env, 1, LEAD);
+  w.db.exec(`INSERT INTO ic_decisions (uid, dd_case_id, title, status, created_by) VALUES ('ic-one', 1, 'T', 'draft', ${LEAD})`);
+  w.db.exec(`UPDATE dd_memo_versions SET frozen_at = datetime('now', '-1 hour'); UPDATE ic_decisions SET created_at = datetime('now', '-1 hour')`);
+  // It read the case before the record was made, and arrives here after it.
+  assert.equal((await freezeMemo(w.env, 1, LEAD) as any).code, 'already_sent');
+  assert.equal((await load(w)).committee.version, 1);
 });
 
 test('a refused committee record leaves no version; a sent one is never dropped', async () => {
