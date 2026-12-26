@@ -189,8 +189,12 @@ export class TeamsAdapter implements MeetingAdapter {
     return this.every(async () => {
       // Off the call's screen (it ended, the page is reloading) the pane is gone: that is not everyone leaving.
       if (!(await this.inCall())) return;
+      // #10242: the pane counts as open only once a row is seen (the bot's own row is always one). A click
+      // can be lost while the page re-renders, so until then each read clicks People again; after that it
+      // never clicks, since a second click would close the pane.
       if (!opened) {
         if (!(await has(this.page, TEAMS.rosterRow))) await this.page.click(TEAMS.rosterButton.selector);
+        if (!(await has(this.page, TEAMS.rosterRow))) return;
         opened = true;
       }
       const now = await this.readRoster();

@@ -192,3 +192,31 @@ test('5. leave is safe twice and after the call ended; the bot does not click wh
   assert.equal(page.closed, 1);
   assert.deepEqual(page.clicks, []);
 });
+
+test('6. #10242: a lost People click is tried again until a row shows, then never again (a second click would close the pane)', async () => {
+  // Mutation checked: the adapter marks the pane open after one click without a row → no roster event and one click.
+  class LosesFirstPeopleClick extends FakeTeamsPage {
+    lost = false;
+    override async click(selector: string): Promise<void> {
+      if (selector === TEAMS.rosterButton.selector && !this.lost) { this.lost = true; this.clicks.push(selector); return; }
+      return super.click(selector);
+    }
+  }
+  const clock = new FakeClock();
+  const cb = new StubCallback();
+  const page = new LosesFirstPeopleClick('launcher');
+  const adapter = new TeamsAdapter(page, { clock });
+  const stop = new AbortController();
+  const cfg: RunConfig = { runId: 'run_t6', platform: 'teams', meetingUrl: WORK, notice: NOTICE, limitMs: FREE_LIMIT_MS, deadlineAt: clock.now() + FREE_LIMIT_MS, budgetDeadlineAt: clock.now() + 120_000 };
+  const run = runBot(cfg, { adapter, transport: cb, clock, stop: stop.signal, log: () => {} });
+  await clock.advance(3000);
+  page.people([row('self', BOT_NAME, true), row('p1', 'Sam Founder')]);
+  page.show('in_call');
+  await clock.advance(5000);
+  assert.ok(page.lost, 'the first People click was lost');
+  assert.equal(page.clicks.filter((s) => s === TEAMS.rosterButton.selector).length, 2, 'clicked again once, then not after a row showed');
+  page.show('ended');
+  await clock.until(run);
+  const roster = cb.allEvents.filter((e) => e.type === 'roster');
+  assert.deepEqual(roster.at(-1)?.type === 'roster' && roster.at(-1)!.participants.map((p) => p.id), ['p1'], 'the roster was read');
+});
