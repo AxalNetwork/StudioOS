@@ -133,14 +133,14 @@ function fixture(envExtra: Record<string, unknown> = { FORMATION_PARTNER_ACCESS_
     noticed(FIRM_A);
     if (consents) { consent(FIRM_A, 'people'); consent(FIRM_A, 'documents'); }
   }
-  async function send(who: number, fields: Record<string, any> = {}, uid = 'fc') {
+  async function send(who: number, fields: Record<string, any> = {}, uid = 'fc', claims: Record<string, unknown> = {}) {
     const fd = new FormData();
     const all: Record<string, any> = { file: pdf(), class: 'evidence', not_identity_document: 'true', ...fields };
     for (const [k, v] of Object.entries(all)) if (v !== undefined) v instanceof File ? fd.append(k, v) : fd.append(k, String(v));
-    return raw('POST', `/cases/${uid}/evidence`, who, fd);
+    return raw('POST', `/cases/${uid}/evidence`, who, fd, claims);
   }
-  async function raw(method: string, path: string, who: number, body?: any) {
-    const auth = 'Bearer ' + await new SignJWT({ user_id: who }).setProtectedHeader({ alg: 'HS256' }).setIssuedAt().setExpirationTime('1h').sign(new TextEncoder().encode(SECRET));
+  async function raw(method: string, path: string, who: number, body?: any, claims: Record<string, unknown> = {}) {
+    const auth = 'Bearer ' + await new SignJWT({ user_id: who, ...claims }).setProtectedHeader({ alg: 'HS256' }).setIssuedAt().setExpirationTime('1h').sign(new TextEncoder().encode(SECRET));
     const res = await app.request('/api/partner/formation' + path, { method, headers: { Authorization: auth }, body }, env);
     const bytes = new Uint8Array(await res.arrayBuffer());
     const text = new TextDecoder().decode(bytes);
@@ -318,6 +318,74 @@ test('a write refused after the file is stored leaves no file; a committed one b
   assert.equal(f.keys().length, 1);
 });
 
+test('a file belongs to the firm it was uploaded for, not to a firm its uploader once worked at', async () => {
+  const f = fixture();
+  await f.accepted();
+  const forA = stored(await f.send(MEMBER_A));
+  // The case passes to firm B, and the same person now works there.
+  f.db.exec(`UPDATE formation_case_assignments SET state = 'withdrawn' WHERE case_id = 1;
+    UPDATE formation_cases SET partner_id = ${FIRM_B} WHERE id = 1;
+    INSERT INTO formation_case_assignments (uid, case_id, formation_partner_id, partner_id, service, state, offered_by, expires_at)
+      VALUES ('b-forms', 1, ${B}, ${FIRM_B}, 'formation', 'accepted', ${ADMIN}, '2099-01-01 00:00:00');
+    UPDATE formation_partner_members SET revoked_at = datetime('now') WHERE user_id = ${MEMBER_A};
+    INSERT INTO formation_partner_members (formation_partner_id, user_id, role) VALUES (${B}, ${MEMBER_A}, 'staff')`);
+  f.noticed(FIRM_B); f.consent(FIRM_B, 'people'); f.consent(FIRM_B, 'documents');
+  for (const who of [MEMBER_A, MEMBER_B]) refused(await f.raw('GET', `/cases/fc/evidence/${forA.uid}/file`, who), 404, 'evidence_not_found');
+  // The same bytes for firm B are B's own record, and B opens it.
+  const forB = stored(await f.send(MEMBER_A));
+  assert.notEqual(forB.uid, forA.uid);
+  assert.equal((await f.raw('GET', `/cases/fc/evidence/${forB.uid}/file`, MEMBER_B)).status, 200);
+  // The case returns to firm A: B's file, uploaded by A's former member, stays B's.
+  f.db.exec(`UPDATE formation_case_assignments SET state = 'withdrawn' WHERE uid = 'b-forms';
+    UPDATE formation_cases SET partner_id = ${FIRM_A} WHERE id = 1;
+    INSERT INTO formation_case_assignments (uid, case_id, formation_partner_id, partner_id, service, state, offered_by, expires_at)
+      VALUES ('a-again', 1, ${A}, ${FIRM_A}, 'formation', 'accepted', ${ADMIN}, '2099-01-01 00:00:00');
+    INSERT INTO formation_partner_members (formation_partner_id, user_id, role) VALUES (${A}, ${OUTSIDER}, 'staff')`);
+  f.noticed(FIRM_A);
+  assert.equal((await f.raw('GET', `/cases/fc/evidence/${forA.uid}/file`, OUTSIDER)).status, 200);
+  refused(await f.raw('GET', `/cases/fc/evidence/${forB.uid}/file`, OUTSIDER), 404, 'evidence_not_found');
+});
+
+test('a firm that holds only another service neither uploads nor opens, and is not told the founder refused', async () => {
+  const f = fixture();
+  await f.accepted();
+  const doc = stored(await f.send(MEMBER_A));
+  f.db.exec(`INSERT INTO formation_case_assignments (uid, case_id, formation_partner_id, partner_id, service, state, offered_by, expires_at)
+    VALUES ('b-agent', 1, ${B}, ${FIRM_B}, 'registered_agent', 'accepted', ${ADMIN}, '2099-01-01 00:00:00')`);
+  const before = rows(f);
+  refused(await f.send(MEMBER_B, { file: pdf('agent') }), 403, 'formation_firm_only');
+  refused(await f.raw('GET', `/cases/fc/evidence/${doc.uid}/file`, MEMBER_B), 403, 'formation_firm_only');
+  assert.deepEqual(rows(f), before);
+});
+
+test('an upload is lost when the member stops acting for the forming firm while the file is stored', async () => {
+  const left = `UPDATE formation_partner_members SET revoked_at = datetime('now') WHERE user_id = ${MEMBER_A} AND formation_partner_id = ${A};`;
+  const passed = `UPDATE formation_case_assignments SET state = 'withdrawn' WHERE case_id = 1 AND formation_partner_id = ${A};
+    UPDATE formation_cases SET partner_id = ${FIRM_B} WHERE id = 1; UPDATE formation_case_assignments SET service = 'formation' WHERE uid = 'b-agent';`;
+  // Only their membership ends, or the case also passes to the other firm they work for.
+  for (const during of [left, left + passed]) {
+    const f = fixture();
+    await f.accepted();
+    // The member also works for firm B, which holds another service, so they still reach the case.
+    f.db.exec(`INSERT INTO formation_case_assignments (uid, case_id, formation_partner_id, partner_id, service, state, offered_by, expires_at)
+        VALUES ('b-agent', 1, ${B}, ${FIRM_B}, 'registered_agent', 'accepted', ${ADMIN}, '2099-01-01 00:00:00');
+      INSERT INTO formation_partner_members (formation_partner_id, user_id, role) VALUES (${B}, ${MEMBER_A}, 'staff')`);
+    const before = rows(f);
+    const put = f.files.put.bind(f.files);
+    f.files.put = async (k: string, ...a: any[]) => { const r = await put(k, ...a); f.db.exec(during); return r; };
+    refused(await f.send(MEMBER_A), 409, 'case_moved');
+    assert.deepEqual(rows(f), before);
+  }
+});
+
+test('a support session cannot upload in the member\'s name', async () => {
+  const f = fixture();
+  await f.accepted();
+  const before = rows(f);
+  refused(await f.send(MEMBER_A, {}, 'fc', { impersonated_by: ADMIN }), 403, 'support_session');
+  assert.deepEqual(rows(f), before);
+});
+
 test('a read needs the documents consent, is logged before the bytes, and opens only the firm\'s own evidence', async () => {
   const f = fixture();
   await f.accepted(false);
@@ -348,18 +416,11 @@ test('a read needs the documents consent, is logged before the bytes, and opens 
   refused(await f.raw('GET', path, MEMBER_A), 404, 'evidence_not_found');
   f.db.exec(`UPDATE formation_case_documents SET case_id = 1, visible_to = 'hq_only' WHERE uid = '${doc.uid}'`);
   refused(await f.raw('GET', path, MEMBER_A), 404, 'evidence_not_found');
-  // A colleague's upload is the firm's, also after they left; another firm's upload is not.
+  // A colleague's upload is the firm's, also after they left.
   f.db.exec(`UPDATE formation_case_documents SET visible_to = 'hq_partner' WHERE uid = '${doc.uid}';
     INSERT INTO formation_partner_members (formation_partner_id, user_id, role, revoked_at) VALUES (${A}, ${OUTSIDER}, 'staff', datetime('now'));
     UPDATE documents SET uploaded_by = ${OUTSIDER} WHERE template_name = 'formation_partner_evidence'`);
   assert.equal((await f.raw('GET', path, MEMBER_A)).status, 200);
-  // Firm B holds another service of the case, and this member once worked there: B's file is still not theirs.
-  f.db.exec(`INSERT INTO formation_case_assignments (uid, case_id, formation_partner_id, partner_id, service, state, offered_by, expires_at)
-      VALUES ('b-service', 1, ${B}, ${FIRM_B}, 'registered_agent', 'accepted', ${ADMIN}, '2099-01-01 00:00:00');
-    INSERT INTO formation_partner_members (formation_partner_id, user_id, role, revoked_at) VALUES (${B}, ${MEMBER_A}, 'staff', datetime('now'))`);
-  f.db.exec(`UPDATE documents SET uploaded_by = ${MEMBER_B} WHERE template_name = 'formation_partner_evidence'`);
-  refused(await f.raw('GET', path, MEMBER_A), 404, 'evidence_not_found');
-  f.db.exec(`UPDATE documents SET uploaded_by = ${MEMBER_A} WHERE template_name = 'formation_partner_evidence'`);
   // The log cannot be written: no bytes, and the file is not even fetched.
   let fetched = 0;
   const get = f.files.get.bind(f.files);
