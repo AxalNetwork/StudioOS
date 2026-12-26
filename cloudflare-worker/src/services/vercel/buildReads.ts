@@ -82,7 +82,7 @@ const LIVE_WORDS: Record<string, string> = { live: 'Live', failing: 'Failing', b
  * When the figures were read, and whether Vercel's sign-in needs renewing (VC5's
  * Reconnect state). A project's name is the member's to read only.
  */
-function connectionOf(projects: any[], member: boolean) {
+export function connectionOf(projects: any[], member: boolean) {
   const synced = projects.map((p) => p.last_synced_at).filter(Boolean).sort();
   const failing = projects.find((p) => p.status === 'error');
   return {
@@ -133,6 +133,28 @@ export async function mvpVercel(env: Env, projectId: number, member: boolean) {
     }];
   });
   return { state: 'ok', live, must_haves: mustHaves, projects: projects.length, connection: connectionOf(projects, member), reason: null };
+}
+
+// D10413 (#10413): the newest deployments of the projects the connections bring now, and how many there are.
+const BROUGHT = `FROM vercel_deployments d
+  JOIN vercel_projects vp ON vp.integration_id = d.integration_id AND vp.project_id = d.project_id AND vp.vercel_project_id = d.vercel_project_id
+ WHERE d.project_id = ? AND d.integration_id IN (SELECT value FROM json_each(?))`;
+const RECENT = `SELECT d.deployment_id, vp.name, d.target, d.state, d.created_at, d.commit_sha, d.pr_number ${BROUGHT} ORDER BY d.created_at DESC, d.id DESC LIMIT ?`;
+const RECENT_TOTAL = `SELECT COUNT(*) AS n ${BROUGHT}`;
+
+/** What the agents' `vercel.deployments` reader answers from: the venture's Vercel projects on `integrationIds`, each one's newest production deployment, and the newest deployments of all. */
+export async function connectedDeployments(env: Env, projectId: number, integrationIds: number[], limit: number) {
+  const ids = JSON.stringify(integrationIds);
+  const [projects, latest, recent, total] = await Promise.all([
+    env.DB.prepare(PROJECTS).bind(projectId).all<any>(),
+    env.DB.prepare(LATEST_PRODUCTION).bind(projectId).all<any>(),
+    env.DB.prepare(RECENT).bind(projectId, ids, limit).all<any>(),
+    env.DB.prepare(RECENT_TOTAL).bind(projectId, ids).first<{ n: number }>(),
+  ]);
+  return {
+    projects: rows(projects).filter((p) => integrationIds.includes(Number(p.integration_id))),
+    latest: new Map(rows(latest).map((d) => [d.vercel_project_id, d])), recent: rows(recent), total: total ? Number(total.n) : null,
+  };
 }
 
 const WINDOW = `SELECT state, created_at, build_seconds, is_rollback, promoted_at FROM vercel_deployments

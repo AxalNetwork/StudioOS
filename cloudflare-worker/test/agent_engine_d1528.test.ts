@@ -475,11 +475,13 @@ test('reads reach the prompt only inside the untrusted wrapper; a read with no f
     assert.ok((await load(d, a.run.uid)).go);
     assert.deepEqual(await context(d, a.run.uid), { go: false, status: 'refused', refusal: 'read_unavailable' });
     assert.match(JSON.parse(runRow(w2, a.run.uid).steps_json).at(-1).summary, /grow\.records/);
-    // A role whose default book names a read not built (cto: github.repos) is refused too.
+    // So is a role whose default book names a read that is not there (cto: github.repos, taken out here).
+    const noRepos = { ...READERS };
+    delete noRepos['github.repos'];
     w2.agent(51, 'cto'); w2.task(201, 51);
     const b = await admit(w2, 51, 201);
     assert.ok(b.ok);
-    const built = await buildContext(loopDeps(w2, fakeAgentRun(w2).fn), {
+    const built = await buildContext(loopDeps(w2, fakeAgentRun(w2).fn, noRepos), {
       run: runRow(w2, b.run.uid), agent: agentRow(w2, 51), task: taskRow(w2, 201),
     });
     assert.deepEqual([built.ok, !built.ok && built.refusal], [false, 'read_unavailable']);

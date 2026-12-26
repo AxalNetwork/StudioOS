@@ -45,6 +45,7 @@ import { fundGpScope, projectOwnerScope } from '../tenancyScope';
 import { userMeetsInvestorTier } from '../../middleware/requireInvestorTier';
 import { readFundPerformance } from '../fundPerformance';
 import { positionMarkIdSql } from '../portfolioValuation';
+import { githubRepos, vercelDeployments } from './readerBuildConnections';
 import { complianceCalendar } from './readerComplianceCalendar';
 import { networkRelationships } from './readerNetworkRelationships';
 
@@ -713,6 +714,8 @@ export const READERS: Partial<Record<string, Reader>> = {
   'grow.records': (env, c) => cycleRecords(env, c, 'grow'),
   'network.relationships': networkRelationships,
   'compliance.calendar': complianceCalendar,
+  'github.repos': githubRepos,
+  'vercel.deployments': vercelDeployments,
 };
 
 export const readAvailable = (key: string) => typeof READERS[key] === 'function';
@@ -726,6 +729,7 @@ export const READER_PROVIDES: Readonly<Record<string, 'project_profile' | 'compa
   'mercury.balances': 'typed_record', 'stripe.revenue': 'typed_record', 'cap_table.read': 'typed_record',
   'grow.burn': 'typed_record', 'raise.pipeline': 'typed_record', 'validate.transcripts': 'typed_record', 'raise.diligence': 'typed_record',
   'grow.board_metrics': 'typed_record', 'data_room.index': 'document_text', 'fund.performance': 'typed_record', 'network.relationships': 'typed_record', 'compliance.calendar': 'typed_record',
+  'github.repos': 'typed_record', 'vercel.deployments': 'typed_record',
   'validate.records': 'activity_summaries', 'build.records': 'activity_summaries', 'raise.records': 'activity_summaries', 'grow.records': 'activity_summaries',
 });
 
