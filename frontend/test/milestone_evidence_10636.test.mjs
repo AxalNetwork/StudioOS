@@ -165,8 +165,9 @@ test('evidence is recorded against the revision on screen; a stale one is refuse
     await m.set('Reason for withdrawing', ' Wrong one '); await m.tap('Withdraw evidence');
     assert.deepEqual(a.calls[1], ['withdraw', 7, 'm1', 'e1', { reason: 'Wrong one' }]);
   });
-  const now = { ...M, revision: 5, acceptance_condition: 'Ten paid' }, b = adapterOf();
-  b.recordEvidence = b.write('record', () => Promise.reject(refusal(409, 'milestone_changed', { milestone: now })));
+  const now = { ...M, revision: 5, acceptance_condition: 'Ten paid' }; let moved = false; // the reads follow the milestone once it has moved
+  const b = adapterOf({ milestoneEvidence: () => yes(evidenceRead(moved ? { milestones: [{ ...now, revised_at: null, evidence: [] }] } : {})) });
+  b.recordEvidence = b.write('record', () => { moved = true; return Promise.reject(refusal(409, 'milestone_changed', { milestone: now })); });
   const n = await settings(b);
   await run(n, async () => {
     await n.press('Edit Ten teams'); await n.set('Evidence to record', 'reviewed_work:t-5'); await n.tap('Record evidence');
@@ -174,6 +175,25 @@ test('evidence is recorded against the revision on screen; a stale one is refuse
     await n.set('Milestone title', 'Typed'); await n.set('Evidence to record', 'reviewed_work:t-5'); await n.tap('Record evidence');
     assert.match(n.text(), /Nothing is saved yet/); assert.equal(n.value('Milestone title'), 'Typed');
   });
+});
+
+test('a newer revision’s evidence is never listed under the older one being edited', async () => {
+  const now = { ...M, revision: 3, acceptance_condition: 'Ten paid' };
+  const moved = { ...evidenceRead(), milestones: [{ ...now, revised_at: null, evidence: [{ ...RELEASE, revision: 3 }] }] };
+  const m = await settings(adapterOf({ milestoneEvidence: () => yes(moved) }));
+  await run(m, async () => {
+    await m.press('Edit Ten teams');
+    assert.match(m.text(), /now at revision 3\. You are editing revision 2, so its evidence is not shown/); assert.doesNotMatch(m.text(), /Release v1|Evidence for revision|None recorded/);
+    await m.tap('Read revision 3');
+    assert.equal(m.value('Acceptance condition'), 'Ten paid'); assert.match(m.text(), /Evidence for revision 3.*Release v1/); assert.doesNotMatch(m.text(), /nothing was recorded/);
+  });
+  const typed = await settings(adapterOf({ milestoneEvidence: () => yes(moved) }));
+  await run(typed, async () => {
+    await typed.press('Edit Ten teams'); await typed.set('Milestone title', 'Typed'); await typed.tap('Read revision 3');
+    assert.match(typed.text(), /Nothing is saved yet/); assert.equal(typed.value('Milestone title'), 'Typed');
+  });
+  const gone = await settings(adapterOf({ milestoneEvidence: () => yes(evidenceRead({ milestones: [] })) }));
+  await run(gone, async () => { await gone.press('Edit Ten teams'); assert.match(gone.text(), /no longer on the list/); assert.doesNotMatch(gone.text(), /None recorded/); });
 });
 
 test('a reader gets no controls; a failed read is not an empty list; an unread team leaves the owner as it is', async () => {

@@ -115,10 +115,11 @@ for (const width of [1440, 390]) for (const theme of ['light', 'dark']) {
 }
 
 for (const width of [1440, 390]) test(`evidence is recorded and withdrawn from the keyboard, at ${width}px`, async ({ page }) => {
-  let refuse = false, kept = [release];
+  let refuse = false, moved = false, kept = [release];
   const sent = await open(page, { width, path: SETTINGS, answer: (method, at) => {
-    if (at.endsWith('/milestone-evidence')) return { json: { ...evidence(), milestones: [row('m1', 'First ten paying team accounts', { evidence: kept })] } };
+    if (at.endsWith('/milestone-evidence')) return { json: { ...evidence(), milestones: [row('m1', 'First ten paying team accounts', { evidence: kept, ...(moved ? { revision: 4, evidence: [] } : {}) })] } };
     if (method !== 'POST') return null;
+    if (refuse) moved = true;
     if (refuse) return { status: 409, json: { error: 'milestone_changed', message: 'x', milestone: row('m1', 'First ten paying team accounts', { revision: 4, acceptance_condition: 'Ten paid' }) } };
     kept = at.endsWith('/withdraw') ? [] : [release, { ...release, uid: 'e2', kind: 'reviewed_work', ...work }];
     return { json: { evidence: release } };

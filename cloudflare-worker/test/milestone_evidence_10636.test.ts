@@ -31,8 +31,8 @@ function world() {
   return { db, DB, app, env: { DB, JWT_SECRET: secret, ENVIRONMENT: 'development', AGENT_ENGINE: 'on', TEAM_AGENTS_ENABLED: 'true' } };
 }
 type W = ReturnType<typeof world>;
-async function call(w: W, who: number, method: string, path = '', b?: unknown, project = 7) {
-  const token = await new SignJWT({ user_id: who }).setProtectedHeader({ alg: 'HS256' }).setIssuedAt().setExpirationTime('1h').sign(new TextEncoder().encode(secret));
+async function call(w: W, who: number, method: string, path = '', b?: unknown, project = 7, claims: Record<string, unknown> = {}) {
+  const token = await new SignJWT({ user_id: who, ...claims }).setProtectedHeader({ alg: 'HS256' }).setIssuedAt().setExpirationTime('1h').sign(new TextEncoder().encode(secret));
   const r = await w.app.request(`/api/teams/project/${project}/work/${path}`, { method, headers: { 'content-type': 'application/json', Authorization: `Bearer ${token}` }, body: b === undefined ? undefined : JSON.stringify(b) }, w.env);
   const text = await r.text();
   assert.doesNotMatch(text, /@example\.test|"[a-z_]*user_id"/, 'no email and no numeric user id');
@@ -195,6 +195,24 @@ test('only the team reads the history and the evidence; another venture reaches 
       assert.deepEqual([r.status, r.body.error], [403, 'not_manager']);
     assert.equal(all(w), before);
     assert.equal((await call(w, OWNER, 'GET', 'milestones/nobody/history')).status, 404);
+  } finally { w.db.close(); }
+});
+
+test('a support session reads milestones and writes nothing in the founder’s name', async () => {
+  const w = world();
+  try {
+    const m = await create(w);
+    release(w, 1, 7, 'v1');
+    const e = (await ok(record(w, m.uid, { expected_revision: 1, kind: 'release', ref: '1' }))).evidence;
+    const before = all(w), as = (method: string, path: string, b?: unknown) => call(w, OWNER, method, path, b, 7, { impersonated_by: 99 });
+    for (const [method, path, b] of [['POST', 'milestones', { title: 'Theirs' }], ['PATCH', `milestones/${m.uid}`, { title: 'Theirs' }], ['DELETE', `milestones/${m.uid}`],
+      ['POST', `milestones/${m.uid}/evidence`, { expected_revision: 1, kind: 'release', ref: '1' }], ['POST', `milestones/${m.uid}/evidence/${e.uid}/withdraw`, { reason: 'Theirs' }]] as const) {
+      const r = await as(method, path, b);
+      assert.deepEqual([r.status, r.body.error], [403, 'support_session_refused'], `${method} ${path}`);
+    }
+    assert.equal(all(w), before);
+    const seen = await ok(as('GET', 'milestone-evidence'));
+    assert.deepEqual([seen.can_edit, seen.milestones[0].evidence.length, (await as('GET', `milestones/${m.uid}/history`)).status], [false, 1, 200]);
   } finally { w.db.close(); }
 });
 

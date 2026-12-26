@@ -64,6 +64,10 @@ function Evidence({ projectId, row, adapter, onStale }) {
   if (read.status === 'off') return <p>{read.reason}</p>;
   if (read.status === 'error') return <Unreadable what="This milestone's evidence" claim="That is not a sign that none is recorded." onRetry={load} />;
   const mine = (read.data.milestones || []).find((m) => m.uid === row.uid), kept = mine?.evidence || [];
+  // What is recorded now belongs to the revision that stands, so it is never listed under an older one's heading.
+  if (!mine) return <p data-testid="milestone-evidence">This milestone is no longer on the list. Someone may have deleted it.</p>;
+  if (mine.revision !== row.revision) return <div data-testid="milestone-evidence" className="flex flex-wrap items-center gap-2 border-t border-gray-200 pt-3 dark:border-gray-800"><p role="alert" className="m-0">This milestone is now at revision {mine.revision}. You are editing revision {row.revision}, so its evidence is not shown here.</p>
+    <button type="button" className={PLAIN} onClick={() => onStale(mine, false)}>Read revision {mine.revision}</button></div>;
   const { releases, reviewed_work: work } = read.data.sources;
   const has = (kind, ref) => kept.some((e) => e.kind === kind && e.ref === ref);
   const options = [...releases.items.map((x) => ({ ...x, kind: 'release' })), ...work.items.map((x) => ({ ...x, kind: 'reviewed_work' }))].filter((x) => !has(x.kind, x.ref));
@@ -161,10 +165,10 @@ export default function MilestoneSettings({ projectId, canManage, adapter }) {
   const keepTheirs = async () => { if (busy) return; const uid = conflict.now.uid; setConflict(null); if (!conflict.deleting) reset(); setSaid('Their change was kept. Nothing of yours was saved.'); focusRow.current = uid; await load(); };
 
   /** Evidence held back by a newer revision: with nothing typed, that revision is simply read; otherwise the choice is asked. */
-  const evidenceStale = (now) => {
+  const evidenceStale = (now, tried = true) => {
     const mine = differences(form, base, names);
     if (mine.length) { stale(now, base, { mine }); return; }
-    choose(now); setError(`This milestone is now at revision ${now.revision}, so nothing was recorded. Read what it asks for now, then record the evidence again.`); load();
+    choose(now); if (tried) setError(`This milestone is now at revision ${now.revision}, so nothing was recorded. Read what it asks for now, then record the evidence again.`); load();
   };
 
   const owners = team || [], current = edit?.owner;
