@@ -437,3 +437,8 @@ b5626d8d43c7106dcac03846c1f4b8bddaec4fd3:cloudflare-worker/test/queue_delivery_r
 # that test's own tokens over an in-memory database. The file now builds it from words, so no later commit carries it.
 # Scoped to the one finding, as D334's entry is.
 5abdb35595ec210af28b48e92a8ac761b6f31173:cloudflare-worker/test/raise_commitment_6076.test.ts:generic-api-key:25
+
+# #10104: not a secret. The made-up idempotency key of a synthetic introduction request, in the notices test's second
+# commit, over an in-memory database. The file now builds it from words, so no later commit carries it.
+# Scoped to the one finding, as D334's entry is.
+790a7bc3e9f550a74d7c10b02c626dd04045b774:cloudflare-worker/test/intro_notices_10104.test.ts:generic-api-key:127

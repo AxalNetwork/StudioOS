@@ -63,9 +63,11 @@ function ready(f: F) {
   for (const key of ['professional_profile', 'capacity'])
     f.db.prepare(`INSERT INTO network_intro_readiness (user_id, requirement_key, value_json, status, reviewer_user_id, reviewed_at) VALUES (?, ?, '{"x":"y"}', 'approved', ?, datetime('now'))`).run(MEMBER, key, REVIEWER);
 }
+/** A made-up request key, built from words: a written-out one reads as a secret to the scanner. */
+const requestKey = (word: string | number) => ['key', '10104', word].join('-');
 let n = 0;
 async function draft(f: F) {
-  return ok(await call(f, 'POST', '', { idempotency_key: `key-10104-${++n}`, target_entry_uid: 'p-10104', purpose: 'Synthetic purpose', shareable_brief: 'Synthetic brief', private_notes: 'Synthetic private note' }, MEMBER)).request.uid as string;
+  return ok(await call(f, 'POST', '', { idempotency_key: requestKey(++n), target_entry_uid: 'p-10104', purpose: 'Synthetic purpose', shareable_brief: 'Synthetic brief', private_notes: 'Synthetic private note' }, MEMBER)).request.uid as string;
 }
 async function submitted(f: F) {
   ready(f);
@@ -124,13 +126,13 @@ test('an operator-only event tells the operator and never the requester', async 
     assert.deepEqual(told(f), [`contact_reconciled/operator/${OP}`]);
     // Naming the recipient on an organisation-only or provisional request is the operator's note as well.
     f.db.exec(`INSERT INTO network_intro_provisional_targets (uid, created_by, display_name) VALUES ('pt-10104', ${MEMBER}, 'Synthetic named person'), ('pt-10104-b', ${MEMBER}, 'Synthetic second person')`);
-    const plain = ok(await call(f, 'POST', '', { idempotency_key: 'key-10104-plain', target_provisional_uid: 'pt-10104-b', purpose: 'Synthetic purpose', shareable_brief: 'Synthetic brief' }, MEMBER)).request.uid;
+    const plain = ok(await call(f, 'POST', '', { idempotency_key: requestKey('plain'), target_provisional_uid: 'pt-10104-b', purpose: 'Synthetic purpose', shareable_brief: 'Synthetic brief' }, MEMBER)).request.uid;
     await step(f, plain, '/:uid/submit', {}, MEMBER);
     await step(f, plain, '/operator/requests/:uid/assign');
     clear(f);
     await step(f, plain, '/operator/requests/:uid/recipient', { entry_uid: 'p-10104-b' });
     assert.deepEqual(told(f), [`recipient_identified/operator/${OP}`]);
-    const second = ok(await call(f, 'POST', '', { idempotency_key: 'key-10104-provisional', target_provisional_uid: 'pt-10104', purpose: 'Synthetic purpose', shareable_brief: 'Synthetic brief' }, MEMBER)).request.uid;
+    const second = ok(await call(f, 'POST', '', { idempotency_key: requestKey('provisional'), target_provisional_uid: 'pt-10104', purpose: 'Synthetic purpose', shareable_brief: 'Synthetic brief' }, MEMBER)).request.uid;
     clear(f);
     await step(f, second, '/:uid/submit', {}, MEMBER);
     assert.deepEqual(told(f).filter((t) => t.includes('/operator/')), [OP, OP_2, TARGET_OP].map((u) => `submitted/operator/${u}`), 'nobody is the known target yet');
