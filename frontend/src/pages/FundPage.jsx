@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import WorkspaceShell from '../workspaces/WorkspaceShell';
+import { fundBucketLabel } from '../lib/fundStandingModel';
 import WorkerRail from '../ui/WorkerRail';
 import { api } from '../lib/api';
 import { readableFund, useFundReport } from '../hooks/useFundReport';
@@ -104,7 +105,7 @@ export default function FundPage({ role = 'investor', reading: supplied }) {
     try { await api.downloadFundLpa(page.fund.id); setDownload({ busy: false, error: null }); }
     catch (error) { setDownload({ busy: false, error: error?.status === 403 ? 'refused' : error?.status === 404 ? 'not_recorded' : 'unavailable' }); }
   };
-  return <div className="fd-surface"><WorkspaceShell role={role} activeSlug={null} sectionNav={page?.can_manage ? undefined : null} title={page?.fund.name || 'Fund page'}
+  return <div className="fd-surface"><WorkspaceShell role={role} activeSlug={null} bucketLabel={fundBucketLabel(page)} sectionNav={page?.can_manage ? undefined : null} title={page?.fund.name || 'Fund page'}
     intro="Recorded fund facts, the general partner of record and service providers."
     rail={<WorkerRail role="investor" workspace="Fund" stance="Recorded fund facts" coverage={page ? ['Fund record and live totals read'] : []}
       note="Missing providers are shown as Not recorded. Failed reads are Unavailable." />}>

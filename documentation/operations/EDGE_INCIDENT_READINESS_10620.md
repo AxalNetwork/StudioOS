@@ -35,7 +35,7 @@ Do not add findings, credentials, addresses or account ids here. A security find
 | **File intake** | An undeclared type is served as a plain download | Pass | `upload_type_checks_9190.test.ts` |
 |  | An image whose bytes do not match is refused | Pass | `upload_type_checks_9190.test.ts` |
 |  | A download link works once | Pass | `edge_and_download_controls_4571.test.ts` |
-|  | Whether the pilot accepts files with no malware scan, or scans them first | Held | the owner; privacy rules for files are #10619 |
+|  | Whether the pilot accepts files with no malware scan, or scans them first | Held | no uploads in the pilot until files are scanned (owner, 2026-12-24); the block is not built. Privacy rules for files are #10619 |
 | **API limits** | One address is stopped at its limit and no other bucket is touched | Pass | `auth_google_popup_d722.test.ts` |
 |  | A stalled counter still answers in time | Pass | `auth_path_bounded.test.mjs` |
 |  | Counters in KV are not exact; the detail is handled privately | Held | D10436, class RL-A |
@@ -214,11 +214,10 @@ step needs anyone to read or copy a credential.
 ## Rehearsal
 
 This was the mechanical half of a tabletop, run locally on 2026-12-22. The containment steps ran as tests on fictional
-records. No person took part. The other half is people walking through the same four events with
-[INCIDENT_RESPONSE.md](INCIDENT_RESPONSE.md) open. That has not happened.
+records. No person took part. On 2026-12-24 the owner walked through the same four events, answering what they would do
+first. What that changed is in [D10620 part 2](../architecture/decisions/D10620-p2.md). Nobody timed a real response.
 
-One finding covers all four events: the on-call table in INCIDENT_RESPONSE.md names nobody. The roles below need people
-before the pilot opens.
+One finding covers all four events: **the owner holds every role below, and there is no backup yet.**
 
 <!-- rehearsal:begin -->
 ### A staff account is taken over
@@ -240,6 +239,7 @@ Rowan, a fictional HQ admin at Example Ventures, reports a sign-in they did not 
 **Found:**
 
 - With one Super Admin, nobody else can contain that person's own account from inside the product. The fallback is the owner's Cloudflare access. Name a second person for it.
+- The playbook had no steps for a taken-over staff account, or for the owner's own account. It has them now.
 
 ### Automation spend runs away
 
@@ -260,6 +260,7 @@ An agent at the fictional Juniper Robotics retries a paid task all night.
 **Found:**
 
 - A stop is not instant. A halt can take about 60 seconds to reach every location (#10559), so spend can continue for that long.
+- An agent's 80% and 100% cap alerts go to its sponsor and team, not to HQ. The owner wants them at HQ before the pilot. Not built.
 
 ### A connected service is compromised
 
@@ -278,7 +279,7 @@ The fictional calendar provider used by Alder Labs says that its tokens leaked.
 
 **Found:**
 
-- The playbook has no step for suspending one provider for everyone. Today that is a release. Decide whether the pilot needs a switch.
+- Nothing suspends one provider for everyone. Today that is a release. The owner decided on 2026-12-24 that the pilot needs a switch. Not built.
 
 ### A data room may have been seen by the wrong firm
 
@@ -299,6 +300,8 @@ The founder of the fictional Willow Health shared a room with the wrong investor
 
 - A download link made before the revoke can still be used once for up to 5 minutes (D10612). Count that window when you say what was reachable.
 - Workers Logs last at most 7 days. Export what the case needs to the restricted channel on the first day.
+- Only the room's founder can revoke a grant. HQ cannot: it can deactivate the investor's whole account, or ask the founder.
+- General Counsel is to be appointed before the pilot.
 <!-- rehearsal:end -->
 
 ## Keeping it true

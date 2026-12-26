@@ -31,7 +31,7 @@
  */
 import type { Env } from '../../types';
 import type { Citation, FillClass, FillTarget } from './types';
-import { bindingKey } from '../../util/schemaBootstrap';
+import { bindingKey, runSchemaGroups, tableColumns } from '../../util/schemaBootstrap';
 import { neverFillMessage, neverFillReason } from './neverFill';
 
 export interface RecordFillInput {
@@ -89,9 +89,8 @@ const RAIL_SOURCE_COLUMNS: Readonly<Record<string, string>> = Object.freeze({
 export const RAIL_PROPOSAL_SOURCE_COLUMNS: readonly string[] = Object.freeze(Object.keys(RAIL_SOURCE_COLUMNS));
 export async function ensureFillProvenanceSchema(env: Env): Promise<void> {
   if (READY.get(bindingKey(env))) return;
-  try {
-    await env.DB.exec(
-      'CREATE TABLE IF NOT EXISTS fill_provenance ('
+  const ok = await runSchemaGroups(env, 'fills provenance', [[
+    'CREATE TABLE IF NOT EXISTS fill_provenance ('
       + 'id INTEGER PRIMARY KEY AUTOINCREMENT, '
       + 'target_table TEXT NOT NULL, '
       + 'target_row_id INTEGER NOT NULL, '
@@ -106,31 +105,20 @@ export async function ensureFillProvenanceSchema(env: Env): Promise<void> {
       + 'task TEXT, '
       + 'decided_by INTEGER REFERENCES users(id) ON DELETE SET NULL, '
       + "created_at TEXT NOT NULL DEFAULT (datetime('now')))",
-    );
-    await env.DB.exec(
-      'CREATE INDEX IF NOT EXISTS idx_fill_provenance_target '
+    'CREATE INDEX IF NOT EXISTS idx_fill_provenance_target '
       + 'ON fill_provenance (target_table, target_row_id, target_column)',
-    );
-    await env.DB.exec(
-      'CREATE INDEX IF NOT EXISTS idx_fill_provenance_proposal ON fill_provenance (proposal_id)',
-    );
+    'CREATE INDEX IF NOT EXISTS idx_fill_provenance_proposal ON fill_provenance (proposal_id)',
     // Migration 503's columns, on a table made before it (D235: 503 declares them).
-    const cols = await env.DB.prepare('PRAGMA table_info(fill_provenance)').all<{ name: string }>();
-    const have = new Set((cols.results ?? []).map((c) => c.name));
-    if (!have.has('target_row_ref')) await env.DB.exec('ALTER TABLE fill_provenance ADD COLUMN target_row_ref TEXT');
-    if (!have.has('ai_usage_log_id')) await env.DB.exec('ALTER TABLE fill_provenance ADD COLUMN ai_usage_log_id INTEGER');
-    await env.DB.exec('CREATE INDEX IF NOT EXISTS idx_fill_provenance_usage ON fill_provenance (ai_usage_log_id)');
+    'ALTER TABLE fill_provenance ADD COLUMN target_row_ref TEXT',
+    'ALTER TABLE fill_provenance ADD COLUMN ai_usage_log_id INTEGER',
+    'CREATE INDEX IF NOT EXISTS idx_fill_provenance_usage ON fill_provenance (ai_usage_log_id)',
     // Migration 518's column (D777 part 3), the same way.
-    if (!have.has('ai_proposal_id')) await env.DB.exec('ALTER TABLE fill_provenance ADD COLUMN ai_proposal_id INTEGER');
-    await env.DB.exec('CREATE INDEX IF NOT EXISTS idx_fill_provenance_rail_proposal ON fill_provenance (ai_proposal_id)');
+    'ALTER TABLE fill_provenance ADD COLUMN ai_proposal_id INTEGER',
+    'CREATE INDEX IF NOT EXISTS idx_fill_provenance_rail_proposal ON fill_provenance (ai_proposal_id)',
     // Migration 643's columns (D1325): where the value came from, and what it replaced.
-    for (const [name, ddl] of Object.entries(SOURCE_COLUMNS)) {
-      if (!have.has(name)) await env.DB.exec(ddl);
-    }
-    READY.set(bindingKey(env), true);
-  } catch (e) {
-    console.error('[fills] ensureFillProvenanceSchema:', (e as Error).message);
-  }
+    ...Object.values(SOURCE_COLUMNS),
+  ]]);
+  if (ok) READY.set(bindingKey(env), true);
 }
 
 /**
@@ -141,18 +129,9 @@ export async function ensureFillProvenanceSchema(env: Env): Promise<void> {
 const RAIL_READY = new WeakMap<object, boolean>();
 export async function ensureRailProposalSourceColumns(env: Env): Promise<void> {
   if (RAIL_READY.get(bindingKey(env))) return;
-  try {
-    const cols = await env.DB.prepare('PRAGMA table_info(ai_rail_proposals)').all<{ name: string }>();
-    const have = new Set((cols.results ?? []).map((c) => c.name));
-    if (have.size) {
-      for (const [name, ddl] of Object.entries(RAIL_SOURCE_COLUMNS)) {
-        if (!have.has(name)) await env.DB.exec(ddl);
-      }
-    }
-    RAIL_READY.set(bindingKey(env), true);
-  } catch (e) {
-    console.error('[fills] ensureRailProposalSourceColumns:', (e as Error).message);
-  }
+  if (!(await tableColumns(env, 'ai_rail_proposals')).size) return;
+  const ok = await runSchemaGroups(env, 'fills rail proposals', [Object.values(RAIL_SOURCE_COLUMNS)]);
+  if (ok) RAIL_READY.set(bindingKey(env), true);
 }
 
 /**
@@ -162,16 +141,9 @@ export async function ensureRailProposalSourceColumns(env: Env): Promise<void> {
 const PROPOSALS_READY = new WeakMap<object, boolean>();
 export async function ensureProposalRunColumn(env: Env): Promise<void> {
   if (PROPOSALS_READY.get(bindingKey(env))) return;
-  try {
-    const cols = await env.DB.prepare('PRAGMA table_info(validate_proposals)').all<{ name: string }>();
-    const have = new Set((cols.results ?? []).map((c) => c.name));
-    if (have.size && !have.has('ai_usage_log_id')) {
-      await env.DB.exec('ALTER TABLE validate_proposals ADD COLUMN ai_usage_log_id INTEGER');
-    }
-    PROPOSALS_READY.set(bindingKey(env), true);
-  } catch (e) {
-    console.error('[fills] ensureProposalRunColumn:', (e as Error).message);
-  }
+  if (!(await tableColumns(env, 'validate_proposals')).size) return;
+  const ok = await runSchemaGroups(env, 'fills validate proposals', [['ALTER TABLE validate_proposals ADD COLUMN ai_usage_log_id INTEGER']]);
+  if (ok) PROPOSALS_READY.set(bindingKey(env), true);
 }
 
 /**

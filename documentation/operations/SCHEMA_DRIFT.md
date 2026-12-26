@@ -59,6 +59,18 @@ or from a checkout without them. It runs:
 - on every push to `main`, so after every production deploy;
 - without `continue-on-error`, so a disagreement turns the workflow red.
 
+**What changes when the owner's workflow lines for D10493 land.** Until then the
+job runs in `production`, so it waits for that environment's reviewer.
+
+- It runs in `production-monitoring`, which has no reviewer and holds a token
+  that can only read D1 (D10404). It verifies that environment's own `main`-only
+  policy before it reads the token.
+- However it ends, it writes one line to the run summary and to the run's
+  `release-follow-up-schema-*` artifact: `Schema comparison: passed`,
+  `failed: …` or `not-run: …`. `not-run` means a step before the comparison
+  failed, so nothing was compared.
+- `failed` covers both exit codes below. The step log says which one it was.
+
 **What it compares.** It builds `schema_baseline.sql` plus every migration
 above `BASELINE_CUTOFF` in SQLite, the engine D1 uses. It then reads
 production's `sqlite_master` and reports, in both directions:

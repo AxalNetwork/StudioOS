@@ -43,8 +43,8 @@ const SCHEDULE_KEYS = LICENCE_TERM_FIELDS.map((f) => f.key);
 /** The board's response-time band (`listEscalations`): within it, due soon, or past it. */
 export const BAND = {
   ok: ['Within response time', 'text-gray-500'],
-  due_soon: ['Response due soon', 'text-amber-700'],
-  past: ['Past response time', 'text-red-700'],
+  due_soon: ['Response due soon', 'text-amber-700 dark:text-amber-300'],
+  past: ['Past response time', 'text-red-700 dark:text-red-300'],
 };
 const linkCls = 'rounded-md border border-gray-300 px-2 py-1 text-[11px] font-medium text-gray-700 hover:bg-gray-50 dark:border-gray-700 dark:text-gray-300';
 
@@ -120,18 +120,18 @@ export function RequestsPanelView({
   if (items === undefined) return <p className="text-xs text-gray-500">Loading…</p>;
   if (items === null) {
     return (
-      <p className="text-xs text-red-600" role="alert" data-testid="licence-requests-unreadable">
+      <p className="text-xs text-red-700 dark:text-red-300" role="alert" data-testid="licence-requests-unreadable">
         HQ&apos;s escalation board could not be read, so this licence&apos;s requests are unknown — not none.{' '}
         {onReload && <TryAgain what="the requests" onClick={onReload} />}
       </p>
     );
   }
-  const branchNote = branchReadable ? null : <p className="text-xs text-amber-700" data-testid="licence-requests-branch-unread">{BRANCH_UNREAD}</p>;
+  const branchNote = branchReadable ? null : <p className="text-xs text-amber-700 dark:text-amber-300" data-testid="licence-requests-branch-unread">{BRANCH_UNREAD}</p>;
   if (!items.length) {
     // Empty is only "none" when the server counted none and looked everywhere.
     if (total === 0 && branchReadable) return <p className="text-xs text-gray-500">No open requests from this licence&apos;s Administrator.</p>;
     if (total === 0) return <div className="space-y-1"><p className="text-xs text-gray-500">No open requests filed against this licence at HQ.</p>{branchNote}</div>;
-    return <p className="text-xs text-red-600" data-testid="licence-requests-partial">This licence&apos;s requests could not all be read, so they are unknown — not none.</p>;
+    return <p className="text-xs text-red-700 dark:text-red-300" data-testid="licence-requests-partial">This licence&apos;s requests could not all be read, so they are unknown — not none.</p>;
   }
   const shortOf = total !== null && items.length < total;
   return (

@@ -110,13 +110,16 @@ export default function WorkspaceShell({
   sectionNav,
   zoneRow = null,
   bucketPath,
+  bucketLabel,
   children,
 }) {
   const location = useLocation();
   // D6160 (#6160): a page of a bucket that lives at its own address names the
   // bucket's path here — `/round-calls` is a page of Deals (D6159 Q1) — so the
   // crumb reads "Deals ‹ Round calls" and the bucket's pills show, none lit.
-  const bucket = bucketForPath(role, bucketPath || location.pathname);
+  const found = bucketForPath(role, bucketPath || location.pathname);
+  // D8683 (#8683): a reader who does not run a fund reads its page under "Fund", never "My fund".
+  const bucket = found && bucketLabel ? { ...found, label: bucketLabel } : found;
   // READ, NEVER WRITTEN. `useContext` on a provider-less tree returns the
   // context's own default (`{ company: null, … }`), so a page rendered outside
   // `ProtectedLayout` — a test harness, a public route — gets no badge rather

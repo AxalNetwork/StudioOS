@@ -103,7 +103,8 @@ const EXPECT: Record<string, { read: number; caps?: Record<string, boolean> }> =
   member_owner: { read: 200, caps: { propose: true, import: true, record: true, correct: false, export: true, admin_reason_required: false, plan: true } },
   cofounder: { read: 200, caps: { propose: true, import: true, record: false, correct: false, export: true, admin_reason_required: false, plan: true } },
   no_plan: { read: 200, caps: { propose: true, import: true, record: false, correct: false, export: true, admin_reason_required: false, plan: false } },
-  advisor: { read: 200, caps: { propose: false, import: false, record: false, correct: false, export: true, admin_reason_required: false, plan: true } },
+  // D10628: an advisor exports nothing until the founder sets a level.
+  advisor: { read: 200, caps: { propose: false, import: false, record: false, correct: false, export: false, admin_reason_required: false, plan: true } },
 };
 const WHO: Record<string, number> = { owner: OWNER, member_owner: MEMBER_OWNER, cofounder: COFOUNDER, no_plan: FREE, advisor: ADVISOR };
 

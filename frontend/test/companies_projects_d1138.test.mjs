@@ -105,15 +105,15 @@ async function mount(role, { url = '/account/portfolio', handle = worker(), phon
 // ---------------------------------------------------------------- the model
 
 test('each profile\'s tabs, at their own addresses; an Explorer cannot create a company', () => {
-  assert.deepEqual(tabsFor(profileOf('founder')), ['companies', 'projects', 'invitations']);
-  assert.deepEqual(tabsFor(profileOf('investor')), ['companies', 'funds', 'invitations']);
-  assert.deepEqual(tabsFor(profileOf('partner')), ['companies', 'projects', 'invitations']);
-  assert.deepEqual(tabsFor(profileOf('advisor')), ['companies', 'engagements', 'invitations']);
-  assert.deepEqual(tabsFor(profileOf('exploring')), ['companies', 'invitations']);
+  assert.deepEqual(tabsFor(profileOf('founder')), ['companies', 'projects', 'invitations', 'archived']);
+  assert.deepEqual(tabsFor(profileOf('investor')), ['companies', 'funds', 'invitations', 'archived']);
+  assert.deepEqual(tabsFor(profileOf('partner')), ['companies', 'projects', 'invitations', 'archived']);
+  assert.deepEqual(tabsFor(profileOf('advisor')), ['companies', 'engagements', 'invitations', 'archived']);
+  assert.deepEqual(tabsFor(profileOf('exploring')), ['companies', 'invitations', 'archived']);
   assert.deepEqual([profileOf('admin'), profileOf('admin', true)], ['admin', 'hq']);
   assert.equal(canCreate('explorer'), false);
   assert.equal(canCreate('founder'), true);
-  for (const tab of ['companies', 'projects', 'funds', 'engagements', 'invitations']) {
+  for (const tab of ['companies', 'projects', 'funds', 'engagements', 'invitations', 'archived']) {
     const path = companiesPathFor(tab);
     assert.equal(companiesTabFor(path), tab);
     assert.equal(accountViewFor({ pathname: path }), 'companies');

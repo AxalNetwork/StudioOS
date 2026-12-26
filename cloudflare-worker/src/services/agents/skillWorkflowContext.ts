@@ -28,21 +28,25 @@
  * A company version has no manifest (D4533 §5: no HQ gate applies to it), so
  * it is unqualified here.
  *
- * Not checked, because the facts do not exist yet: per-skill typed input
- * contracts (§3). `content_hash` is null: a plan, which needs it, is not made
+ * INPUT CONTRACT (#4535 part 6): an HQ skill in the first-ten matrix
+ * (`FIRST_TEN`, #4667) carries its declared needs, each with whether a built
+ * reader gives that kind of evidence. The matrix is static: no reader is asked
+ * and `preflight` is never called. Every other skill, a company's skill with
+ * the same slug included, carries null and is reported as not checked.
+ *
+ * `content_hash` is null: a plan, which needs it, is not made
  * here.
  */
 import type { Env } from '../../types';
-import type { AgentFact, QualificationGap, SkillFact, SkillVersionFact, ValidationContext, WorkflowDefinition } from './skillWorkflow';
+import type { AgentFact, InputNeed, QualificationGap, SkillFact, SkillVersionFact, ValidationContext, WorkflowDefinition } from './skillWorkflow';
 import { meetsBar, parseEvidence } from './skillLifecycle';
+import { FIRST_TEN, satisfies } from './skillInputs';
 import { grantsOf } from './agentTools';
+import { READERS } from './reads';
 import { missingTools } from './skills';
 import { skillByUid, versionRoles, versionTools, type SkillRow } from './skillLinks';
 import { skillRunRefusal } from './skillModeration';
 import { requireCapability, toolCapability } from '../agentCapabilities';
-
-/** The checks this context cannot answer yet, named in every validation reply. */
-export const NOT_CHECKED = Object.freeze(['skill_input_contract'] as const);
 
 type VersionRow = { version: number; roles_json: string; allowed_tools_json: string; output_kind: string; evidence_json: string | null };
 
@@ -74,6 +78,13 @@ export function qualificationOf(evidenceJson: string | null | undefined, version
     || !meetsBar(pass, total)) return { qualified: false, gap: 'below_bar' };
   return { qualified: true, gap: null };
 }
+
+/** #4535 part 6: what the skill needs, from the static matrix, or null when it is not one of its skills. */
+export function inputContractOf(s: Pick<SkillRow, 'slug' | 'scope'>): InputNeed[] | null {
+  const m = s.scope === 'hq' ? FIRST_TEN.find((x) => x.slug === s.slug) : undefined;
+  return m ? m.needs.map((n) => ({ ...n, served: typeof READERS[n.read] === 'function' && satisfies(n) })) : null;
+}
+
 type AgentRow = { id: number; uid: string; role_key: string; status: 'active' | 'paused' | 'removed'; model_id: string; tool_grants_json: string };
 
 /** Every skill reference in a shape-checked definition: each node's skill and its fallback's. */
@@ -116,7 +127,7 @@ export async function workflowContext(env: Env, companyId: number, def: Workflow
         ...(({ qualified, gap }) => ({ qualified, qualification_gap: gap }))(qualificationOf(v.evidence_json, Number(v.version))),
       });
     }
-    skills[uid] = { uid: s.uid, slug: s.slug, scope: s.scope, company_id: s.company_id, status: s.status, readable: await readable(s), versions };
+    skills[uid] = { uid: s.uid, slug: s.slug, scope: s.scope, company_id: s.company_id, status: s.status, readable: await readable(s), versions, input_contract: inputContractOf(s) };
   }
 
   const agents: Record<string, AgentFact> = {};

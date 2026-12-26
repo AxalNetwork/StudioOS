@@ -59,6 +59,10 @@ test('a missing scope fails: a binding, a Durable Object, a job', () => {
   one((m) => { m.durable_objects[0].object_name = ' '; }, /has no scope \(object_name\)/);
   one((m) => { delete m.queue_messages[0].authority_at_run; }, /has no authority_at_run/);
   one(undefined, /durable object caller: "services\/new\.ts"/, { seen: { ...tree.seen, do_callers: [...tree.seen.do_callers, 'services/new.ts'] } });
+  // An unbound object's caller needs its `not_bound` row, of that kind, and the row goes once the object is bound.
+  one((m) => { m.not_bound = m.not_bound.filter((b) => b.name !== 'WORKSPACE_BROKER_STATE'); }, /durable object caller: "services\/agents\/workspaceBrokerEnv\.ts"/);
+  one((m) => { m.not_bound.find((b) => b.name === 'WORKSPACE_BROKER_STATE').kind = 'kv'; }, /durable object caller: "services\/agents\/workspaceBrokerEnv\.ts"/);
+  one(undefined, /not bound: WORKSPACE_BROKER_STATE is bound now/, { decl: { ...tree.decl, bindings: [...tree.decl.bindings, { kind: 'durable_object', name: 'WORKSPACE_BROKER_STATE' }] } });
 });
 
 test('a binding, host, queue, job or Workflow step that changes on one side only fails', () => {
