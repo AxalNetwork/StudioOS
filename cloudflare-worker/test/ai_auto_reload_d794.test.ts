@@ -84,6 +84,7 @@ function stripeStub(opts: { confirm?: () => Response | Promise<Response>; setupI
     if (method === 'POST' && url.pathname === '/v1/payment_intents') { n++; return json({ id: `pi_reload${n}`, status: 'requires_confirmation' }); }
     const confirm = /^\/v1\/payment_intents\/(pi_\w+)\/confirm$/.exec(url.pathname);
     if (method === 'POST' && confirm) return opts.confirm ? opts.confirm() : json({ id: confirm[1], status: 'succeeded' });
+    if (method === 'GET' && /^\/v1\/payment_intents\/pi_\w+$/.test(url.pathname)) return json({ id: url.pathname.split('/')[3], status: 'requires_payment_method' });
     if (method === 'POST' && url.pathname === '/v1/setup_intents') return json({ id: 'seti_new', client_secret: 'seti_new_secret_fixture' });
     if (method === 'GET' && /^\/v1\/setup_intents\/seti_\w+$/.test(url.pathname))
       return json({ status: 'succeeded', customer: 'cus_member2', usage: 'off_session', payment_method: 'pm_fromSetup', metadata: { user_id: '2', purpose: 'ai_auto_reload' }, ...opts.setupIntent });
@@ -357,10 +358,11 @@ test('a bank asking to authenticate turns it off; a Stripe outage leaves it on a
     f.db.prepare("UPDATE member_ai_auto_reload SET enabled=1, disabled_reason=NULL, updated_at=datetime('now','+1 minute') WHERE user_id=2").run();
     assert.equal(await runAutoReload(f.env, 2), 'error');
     assert.deepEqual([settings(f).enabled, settings(f).last_crossing, settings(f).last_outcome], [1, null, 'error'], 'the next settlement tries again');
+    const failedKey = s.creates()[0].key;
     s.restore();
     s = stripeStub();
     assert.equal(await runAutoReload(f.env, 2), 'charged');
-    assert.equal(s.creates()[0].key, s.calls[0].key, 'the retry reuses the same key, so Stripe answers the same payment');
+    assert.equal(s.creates()[0].key, failedKey, 'the retry reuses the same key, so Stripe answers the same payment');
   } finally { s.restore(); f.db.close(); }
 });
 
@@ -582,6 +584,12 @@ test('over the queue: a reload the spend limit keeps stopping is made once the l
   } finally { s.restore(); f.db.close(); }
 });
 
+/** Wait, on the database's own clock, until its next millisecond: no fixed sleep. */
+function nextMillisecond(f: any) {
+  const now = () => f.db.prepare("SELECT strftime('%Y-%m-%d %H:%M:%f', 'now') AS t").get().t;
+  const from = now(); while (now() === from) { /* under a millisecond */ }
+}
+
 test('over the queue: two stops inside one second do not use up the next settlement', async () => {
   // Mutation checked: whole-second `last_attempt_at` → the second stop leaves the key it ran under, and the reload never runs again.
   const f = await world(); enable(f);
@@ -591,9 +599,7 @@ test('over the queue: two stops inside one second do not use up the next settlem
     f.db.prepare("INSERT INTO member_ai_pauses(user_id,paused_by,reason) VALUES(2,1,'Synthetic pause for this test')").run();
     f.db.exec("UPDATE ai_topup_accounts SET balance_microusd = 5000000 WHERE user_id = 2");
     const { queueAutoReloadIfDue } = await import('../src/services/aiAutoReloadDue.ts');
-    // The next settlement falls in a later millisecond than the stop, by the clock that stamps it.
-    const sameMs = f.db.prepare("SELECT 1 FROM member_ai_auto_reload WHERE user_id = 2 AND last_attempt_at = strftime('%Y-%m-%d %H:%M:%f', 'now')");
-    for (let i = 0; i < 3; i++) { await queueAutoReloadIfDue(f.env, 2); await q.deliver(); while (sameMs.get()); }
+    for (let i = 0; i < 3; i++) { await queueAutoReloadIfDue(f.env, 2); await q.deliver(); nextMillisecond(f); }
     f.db.exec('DELETE FROM member_ai_pauses');
     await queueAutoReloadIfDue(f.env, 2); await q.deliver();
     assert.equal(settings(f).last_outcome, 'charged');
@@ -617,5 +623,149 @@ test('over the queue: an account stuck by the old key recovers, and a lost answe
     const before = balance(f), paid = f.db.prepare("SELECT payment_intent_id AS id, order_ref AS ref FROM ai_topup_purchases WHERE credited_at IS NULL ORDER BY rowid DESC LIMIT 1").get();
     for (let i = 0; i < 2; i++) await webhook(f, 'payment_intent.succeeded', { id: paid.id, status: 'succeeded', currency: 'usd', amount: 2500, amount_received: 2500, metadata: { kind: 'cart_order', order_ref: paid.ref, user_id: '2', auto_reload: '1' } });
     assert.equal(balance(f), before + 27.5 * M, 'two deliveries of the payment credit one pack');
+  } finally { s.restore(); f.db.close(); }
+});
+
+/**
+ * Stripe as it treats a key: the same key and parameters replay the first
+ * answer, the same key with other parameters is a 400 idempotency_error, and a
+ * request can be carried out although its answer never arrives (`lose`).
+ */
+function keyedStripe() {
+  const before = globalThis.fetch; const seen = new Map<string, { params: string; body: string }>();
+  const created: string[] = []; const confirmed = new Set<string>(); const lose = new Set<string>(); const busy = new Set<string>(); const state = new Map<string, string>();
+  const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
+  globalThis.fetch = (async (input: any, init: any) => {
+    const path = new URL(String(input)).pathname; const params = String(init?.body ?? ''); const key = init?.headers?.['Idempotency-Key'];
+    const step = path.endsWith('/confirm') ? 'confirm' : 'create';
+    if ((init?.method ?? 'GET') === 'GET') {
+      if (busy.delete('read')) return json({ error: { message: 'down' } }, 503);
+      const id = path.split('/')[3];
+      if (state.has(id)) return json({ id, status: state.get(id) });
+      return created.includes(id) ? json({ id, status: confirmed.has(id) ? 'succeeded' : 'requires_confirmation' }) : json({ error: { code: 'resource_missing' } }, 404);
+    }
+    assert.ok(key, 'every charge call carries a key');
+    if (busy.delete(step)) return json({ error: { message: 'in progress' } }, 409);
+    let hit = seen.get(key);
+    if (hit && hit.params !== params) return json({ error: { type: 'idempotency_error', message: 'Keys for idempotent requests can only be used with the same parameters' } }, 400);
+    if (!hit) {
+      const id = step === 'create' ? `pi_keyed${++n}` : path.split('/')[3];
+      if (step === 'create') created.push(id); else confirmed.add(id);
+      hit = { params, body: JSON.stringify({ id, status: step === 'create' ? 'requires_confirmation' : 'succeeded' }) };
+      seen.set(key, hit);
+    }
+    if (lose.delete(step)) throw new TypeError('network lost');
+    return new Response(hit.body, { status: 200, headers: { 'content-type': 'application/json' } });
+  }) as any;
+  return { created, confirmed, lose, busy, state, restore: () => { globalThis.fetch = before; } };
+}
+
+for (const step of ['create', 'confirm'] as const) {
+  test(`a lost answer to the ${step} is retried as the same request: one payment, and auto-reload stays on`, async () => {
+    const f = await world(); enable(f); const q = onQueue(f); const s = keyedStripe();
+    try {
+      s.lose.add(step);
+      await spend(f, 10 * M); await q.deliver();
+      assert.deepEqual([settings(f).enabled, settings(f).last_outcome, settings(f).last_crossing], [1, 'error', null]);
+      await spend(f, 1 * M); await q.deliver();
+      assert.deepEqual([settings(f).enabled, settings(f).last_outcome], [1, 'charged']);
+      assert.equal(s.created.length, 1); assert.equal(s.confirmed.size, 1);
+      assert.equal(f.db.prepare("SELECT COUNT(*) AS n FROM orders WHERE payment_intent_id LIKE 'pi_keyed%'").get().n, 1);
+      assert.deepEqual(notices(f), []);
+    } finally { s.restore(); f.db.close(); }
+  });
+}
+
+test('a key Stripe is still working on is a moment, not a bad card', async () => {
+  const f = await world(); enable(f); const q = onQueue(f); const s = keyedStripe();
+  try {
+    s.busy.add('confirm');
+    await spend(f, 10 * M); await q.deliver();
+    assert.deepEqual([settings(f).enabled, settings(f).last_outcome], [1, 'error']);
+    await spend(f, 1 * M); await q.deliver();
+    assert.equal(settings(f).last_outcome, 'charged'); assert.equal(s.confirmed.size, 1);
+  } finally { s.restore(); f.db.close(); }
+});
+
+test('a lost answer to the confirm, then new settings before the webhook: Stripe is asked first, and the card is charged once', async () => {
+  const f = await world(); enable(f); const q = onQueue(f); const s = keyedStripe();
+  try {
+    s.lose.add('confirm');
+    await spend(f, 10 * M); await q.deliver();
+    f.db.exec("UPDATE member_ai_auto_reload SET updated_at = datetime(updated_at, '+5 seconds')");
+    s.busy.add('read');
+    await spend(f, 1 * M); await q.deliver();
+    assert.deepEqual([settings(f).last_outcome, settings(f).last_crossing, s.created.length], ['error', null, 1], 'an unreadable payment charges nothing');
+    await spend(f, 1 * M); await q.deliver();
+    assert.deepEqual([settings(f).last_outcome, settings(f).last_crossing], ['charged', 'pi_first']);
+    assert.equal(s.created.length, 1); assert.equal(s.confirmed.size, 1);
+    const paid = f.db.prepare("SELECT payment_intent_id AS id, order_ref AS ref FROM ai_topup_purchases WHERE credited_at IS NULL AND payment_intent_id LIKE 'pi_keyed%'").get();
+    const before = balance(f);
+    for (let i = 0; i < 2; i++) await webhook(f, 'payment_intent.succeeded', { id: paid.id, status: 'succeeded', currency: 'usd', amount: 2500, amount_received: 2500, metadata: { kind: 'cart_order', order_ref: paid.ref, user_id: '2', auto_reload: '1' } });
+    assert.equal(balance(f), before + 27.5 * M, 'one pack for one payment');
+    await spend(f, 25 * M); await q.deliver();
+    assert.equal(s.confirmed.size, 2, 'the next crossing reloads as usual');
+  } finally { s.restore(); f.db.close(); }
+});
+
+test('a late failure webhook for an old payment leaves a newer attempt alone', async () => {
+  const f = await world(); enable(f); const q = onQueue(f); const s = keyedStripe();
+  try {
+    await spend(f, 10 * M); await q.deliver();
+    assert.equal(settings(f).last_outcome, 'charged');
+    await webhook(f, 'payment_intent.payment_failed', { id: 'pi_older', status: 'requires_payment_method', last_payment_error: { code: 'card_declined' },
+      metadata: { kind: 'cart_order', auto_reload: '1', user_id: '2', order_ref: 'MRD-old' } });
+    assert.deepEqual([settings(f).enabled, settings(f).last_crossing], [1, 'pi_first']);
+  } finally { s.restore(); f.db.close(); }
+});
+
+/** A pack order and its purchase row, as checkout or a reload leaves them before the webhook. */
+function uncredited(f: any, pi: string, origin?: string) {
+  f.db.prepare(`INSERT INTO orders(id,order_ref,user_id,currency,subtotal_cents,vat_cents,total_cents,payment_intent_id,items_json,status)
+    VALUES(?,?,2,'usd',2500,0,2500,?,?,'pending')`).run(`ord_${pi}`, `MRD-${pi}`, pi, JSON.stringify([{ price_id: PACK, quantity: 1, ...(origin ? { origin } : {}) }]));
+  f.db.prepare(`INSERT INTO ai_topup_purchases(payment_intent_id,order_ref,user_id,price_id,credit_microusd,expected_total_cents,currency,pack_uid,bonus_microusd,first_purchase_only)
+    VALUES(?,?,2,?,?,2500,'usd','pack25',0,0)`).run(pi, `MRD-${pi}`, PACK, 25 * M);
+}
+
+test('the last reload decides: one still processing holds the next, and a refused, unknown or older one does not', async () => {
+  const cases: [string, [string, string | null][], string, number][] = [
+    ['processing', [['pi_a', 'processing']], 'charged', 0],
+    ['refused', [['pi_a', 'requires_payment_method']], 'charged', 1],
+    ['unknown to Stripe', [['pi_a', null]], 'charged', 1],
+    ['an older refusal, then a paid one', [['pi_a', 'requires_payment_method'], ['pi_b', 'succeeded']], 'charged', 0],
+  ];
+  for (const [name, past, outcome, confirms] of cases) {
+    const f = await world(); enable(f); const q = onQueue(f); const s = keyedStripe();
+    try {
+      for (const [pi, status] of past) { uncredited(f, pi, 'auto_reload'); if (status) s.state.set(pi, status); }
+      await spend(f, 10 * M); await q.deliver();
+      assert.deepEqual([settings(f).enabled, settings(f).last_outcome, s.confirmed.size], [1, outcome, confirms], name);
+    } finally { s.restore(); f.db.close(); }
+  }
+});
+
+test('a pack the member is buying by hand is not a reload: it neither holds one nor hides its failure', async () => {
+  const f = await world(); enable(f); const q = onQueue(f); const s = keyedStripe();
+  try {
+    uncredited(f, 'pi_byhand'); s.state.set('pi_byhand', 'processing');
+    await spend(f, 10 * M); await q.deliver();
+    assert.equal(s.confirmed.size, 1);
+    const reload = s.created[0];
+    uncredited(f, 'pi_byhand2');
+    await webhook(f, 'payment_intent.payment_failed', { id: reload, status: 'requires_payment_method', last_payment_error: { code: 'card_declined' },
+      metadata: { kind: 'cart_order', auto_reload: '1', user_id: '2' } });
+    assert.deepEqual([settings(f).enabled, settings(f).disabled_reason], [0, 'card_declined']);
+  } finally { s.restore(); f.db.close(); }
+});
+
+test('a retry whose total has changed is refused by its key and charges nothing: auto-reload stays on', async () => {
+  const f = await world(); enable(f); const q = onQueue(f); const s = keyedStripe();
+  try {
+    s.lose.add('create');
+    await spend(f, 10 * M); await q.deliver();
+    f.db.exec("INSERT INTO orders(id,order_ref,user_id,currency,subtotal_cents,vat_cents,total_cents,items_json,status,billing_country) VALUES('ord_ae','MRD-AE',2,'usd',100,5,105,'[]','paid','AE')");
+    await spend(f, 1 * M); await q.deliver();
+    assert.deepEqual([settings(f).enabled, settings(f).last_outcome, s.confirmed.size], [1, 'error', 0]);
+    assert.deepEqual(notices(f), []);
   } finally { s.restore(); f.db.close(); }
 });

@@ -26,7 +26,12 @@
  *     own save moves: after a declined card, a re-enabled reload is a new
  *     attempt, not a replay of the decline.
  *   - A transient failure (Stripe 5xx, 429, the network) hands the crossing
- *     back, and the next settlement tries again with the same key.
+ *     back, and the next settlement tries again with the same key. The order
+ *     reference comes from the attempt too: Stripe refuses a key that returns
+ *     with other parameters.
+ *   - A lost answer may hide a payment that went through. Before another
+ *     attempt, Stripe is asked what became of the last reload that has credited
+ *     nothing (`uncreditedReload`), whatever the settings are now.
  *
  * A CARD THAT FAILS TURNS AUTO-RELOAD OFF. A declined card, a bank asking to
  * authenticate, or a saved card Stripe will not charge sets `enabled = 0` with
@@ -130,11 +135,44 @@ async function limitStop(env: Env, userId: number, packMicrousd: number, now: Da
   return true;
 }
 
-/** A Stripe failure that may pass on a retry: 5xx, 429, or no answer at all. */
+/**
+ * A Stripe failure that says nothing about the card: 5xx, 429, no answer at
+ * all, or a refused idempotency key (409 while the first request still runs,
+ * 400 when its parameters have changed).
+ */
 function transient(e: unknown): boolean {
   const status = (e as { status?: unknown })?.status;
   if (typeof status !== 'number') return true;
-  return status >= 500 || status === 429;
+  return status >= 500 || status === 429 || status === 409
+    || (e as { type?: unknown }).type === 'idempotency_error';
+}
+
+/** The payment of the member's latest reload, and whether it has credited its pack. */
+async function latestReload(env: Env, userId: number): Promise<{ id: string; credited_at: string | null } | null> {
+  return env.DB.prepare(`SELECT p.payment_intent_id AS id, p.credited_at FROM ai_topup_purchases p
+      JOIN orders o ON o.order_ref = p.order_ref
+      WHERE p.user_id = ? AND o.items_json LIKE '%"origin":"auto_reload"%' ORDER BY p.created_at DESC, p.rowid DESC LIMIT 1`)
+    .bind(userId).first<{ id: string; credited_at: string | null }>();
+}
+
+/**
+ * Whether the latest reload took the member's money and its webhook has not
+ * credited it yet. Every attempt asks this first, so only the latest can be in
+ * doubt. A payment Stripe does not know took nothing; any other failed read
+ * throws, and nothing is charged.
+ */
+async function uncreditedReload(env: Env, userId: number): Promise<boolean> {
+  const latest = await latestReload(env, userId);
+  if (!latest || latest.credited_at !== null) return false;
+  const { stripeCall } = await import('../routes/billing');
+  try {
+    const intent = await stripeCall<{ status?: string }>(env, `/payment_intents/${encodeURIComponent(latest.id)}`, {}, { method: 'GET' });
+    if (typeof intent.status !== 'string') throw new Error('reload payment unreadable');
+    return intent.status === 'succeeded' || intent.status === 'processing';
+  } catch (e) {
+    if ((e as { status?: unknown }).status === 404) return false;
+    throw e;
+  }
 }
 
 /** Which reason a failed off-session charge turns auto-reload off for. */
@@ -203,18 +241,23 @@ async function reload(env: Env, userId: number): Promise<ReloadOutcome> {
   const vatCents = Math.round(cart.subtotal * orders.vatRate(billingCountry));
   const total = cart.subtotal + vatCents;
 
-  // The attempt: this crossing under these settings. Claimed before Stripe is called.
+  let paid: boolean;
+  try { paid = await uncreditedReload(env, userId); } catch { await noteOutcome(env, userId, 'error'); return 'error'; }
+
+  // The attempt: this crossing under these settings. Claimed before Stripe is asked for a payment.
   const version = String(settings.updated_at).replace(/[^0-9]/g, '');
   const attempt = `reload:${userId}:${crossing}:${version}`;
   const claim = await env.DB.prepare(`UPDATE member_ai_auto_reload SET last_crossing = ?, last_outcome = 'charging', last_attempt_at = strftime('%Y-%m-%d %H:%M:%f', 'now')
       WHERE user_id = ? AND enabled = 1 AND last_crossing IS NOT ?`).bind(crossing, userId, crossing).run();
   if (Number(claim.meta?.changes ?? 0) !== 1) return 'not_due';
+  if (paid) { await noteOutcome(env, userId, 'charged'); return 'charged'; }
   const handBack = () => env.DB.prepare(`UPDATE member_ai_auto_reload SET last_crossing = ? WHERE user_id = ? AND last_crossing = ?`)
     .bind(state.last_crossing, userId, crossing).run();
 
-  const orderId = `ord_${await orders.sha1Hex(attempt)}`;
+  const attemptHash = await orders.sha1Hex(attempt);
+  const orderId = `ord_${attemptHash}`;
   const prior = await env.DB.prepare('SELECT order_ref FROM orders WHERE id = ?').bind(orderId).first<{ order_ref: string }>().catch(() => null);
-  const orderRef = prior?.order_ref ?? orders.makeOrderRef();
+  const orderRef = prior?.order_ref ?? `MRD-AR-${attemptHash.slice(0, 12).toUpperCase()}`;
   const { stripeCall } = await import('../routes/billing');
   try {
     const intent = await stripeCall<{ id: string }>(env, '/payment_intents', {
@@ -263,13 +306,16 @@ async function reload(env: Env, userId: number): Promise<ReloadOutcome> {
 
 /**
  * The verified `payment_intent.payment_failed` webhook, for a reload whose
- * charge failed after it was confirmed. Any other payment is left alone.
+ * charge failed after it was confirmed. Any other payment is left alone, and so
+ * is a late notice about a reload that a newer one has followed.
  */
 export async function onReloadPaymentFailed(env: Env, pi: any): Promise<boolean> {
   const meta = pi?.metadata ?? {};
   if (meta.kind !== 'cart_order' || meta.auto_reload !== '1') return false;
   const userId = Number(meta.user_id);
   if (!Number.isSafeInteger(userId) || userId <= 0) return false;
+  const latest = await latestReload(env, userId);
+  if (latest && latest.id !== pi.id) return false;
   return disableAutoReload(env, userId, reasonFor(pi.last_payment_error?.code ?? null));
 }
 
