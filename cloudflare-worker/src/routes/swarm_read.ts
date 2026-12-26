@@ -38,6 +38,7 @@ import { readSwarmAdmissionEvents } from '../services/agents/swarmAudit';
 import { capacityReadModel, readBottlenecks } from '../services/agents/swarmCapacity';
 import { SWARM_RETENTION_MS } from '../services/agents/swarmRetention';
 import { readImageModelCapacity, readRegisteredAgents } from '../services/agents/swarmRecorders';
+import { readStorageUsed } from '../services/agents/swarmStorage';
 import { readVenturePolicy } from '../services/agents/swarmPolicyRecord';
 
 const r = new Hono<{ Bindings: Env }>();
@@ -102,12 +103,13 @@ r.get('/capacity', async (c) => {
   // D5586-p6: the venture's policy record. Only a recorded one feeds the read model; with no row (which admits nothing)
   // or one that does not read, its concurrency, budget and storage stay `not_recorded` rather than a 0.
   const recorded = policyRead.state === 'recorded' ? policyRead.policy : null;
+  const storageUsed = recorded ? await readStorageUsed(c.env, venture) : null;
   const signals = bottlenecks && bottlenecks.ok ? { ...bottlenecks.bottlenecks, image_model_capacity: image } : null;
   const agents = typeof registered === 'object' ? registered.registered : null;
   let capacity: unknown = 'unavailable';
   let retention: unknown = 'unavailable';
   if (snapshot.ok) {
-    const ventures = recorded ? { [ventureKey(venture)]: { policy: recorded, storage_used_bytes: null } } : {};
+    const ventures = recorded ? { [ventureKey(venture)]: { policy: recorded, storage_used_bytes: storageUsed } } : {};
     const model = capacityReadModel({ swarm: snapshot.value, now, halted: false, scope: venture, ventures, registeredAgents: agents, bottlenecks: signals });
     // An agent count that could not be read is `unavailable`, not the read model's `not_recorded`.
     capacity = { ...model, registered_agents: typeof registered === 'object' ? registered.registered : registered };

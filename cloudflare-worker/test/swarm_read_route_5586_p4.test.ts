@@ -255,6 +255,14 @@ test('6. D5586-p6: a recorded venture policy feeds the read model; one that does
   assert.deepEqual(Object.keys(b.policy.modalities), ['document']);
   const v = b.capacity.by_venture['t7:c70'];
   assert.equal(v.max_concurrent, 3, 'the recorded concurrency, not not_recorded');
+  // D5586-p8: storage use is read too: a real 0 with nothing stored, the bytes once stored, not_recorded when the read fails.
+  const storage = async () => (await get(env, `/capacity?${Q}`)).body.capacity.by_venture['t7:c70'].storage;
+  assert.deepEqual([v.storage.quota_bytes, v.storage.used_bytes], [100000, 0]);
+  w.db.prepare(`INSERT INTO work_graph_blobs (tenant_id, company_id, digest, byte_length, created_at) VALUES (7, 70, ?, 640, '2026-12-23T00:00:00Z')`).run('a'.repeat(64));
+  assert.equal((await storage()).used_bytes, 640);
+  w.db.exec('ALTER TABLE work_graph_blobs RENAME TO gone');
+  assert.equal(await storage(), 'not_recorded');
+  w.db.exec('ALTER TABLE gone RENAME TO work_graph_blobs');
   assert.ok(!b.not_recorded.includes('venture_policy'), 'the policy is recorded');
   assert.deepEqual(b.not_recorded, SWARM_NOT_RECORDED.filter(n => n !== 'venture_policy'));
   // A row whose modality list does not read is unavailable as a whole, and the model goes back to not_recorded.
