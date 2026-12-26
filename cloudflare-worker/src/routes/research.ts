@@ -3843,6 +3843,9 @@ research.get('/drafts', async (c) => {
   const user = await requireAuth(c);
   const surface = String(c.req.query('surface') || '');
   if (!DRAFT_SURFACES[surface]) return c.json({ detail: 'unknown_surface' }, 400);
+  // D10640 part 12: a saved draft holds what the page showed when it was written, so it closes with the page.
+  const closed = await draftClosed(c.env, user, surface);
+  if (closed) return refuse(c, 403, { code: 'function_denied', message: closed });
   // A page about ONE record (one room) asks for that record's drafts only, so
   // a memo on one company's room never shows on another's. Pages that omit
   // `scope_key` read the surface's newest drafts, as they always have.
@@ -4110,6 +4113,8 @@ research.patch('/drafts/:uid', async (c) => {
     `SELECT * FROM research_zone_drafts WHERE uid = ? AND owner_user_id = ?`
   ).bind(uid, user.id).first<ZoneDraftRow>();
   if (!current) return c.json({ detail: 'not_found' }, 404);
+  const closed = await draftClosed(c.env, user, current.surface);
+  if (closed) return refuse(c, 403, { code: 'function_denied', message: closed });
   const hook = DRAFT_SURFACES[current.surface]?.accept;
   if (hook) {
     const refused = await hook(c, user.id, current.scope_key || '', edited || current.body);

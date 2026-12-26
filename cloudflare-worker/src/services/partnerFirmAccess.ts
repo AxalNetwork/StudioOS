@@ -12,6 +12,7 @@ import type { Env, User } from '../types';
 import { getCurrentUser } from '../auth';
 import { isAdmin } from '../routes/_t13t14t15_helpers';
 import { refuse } from '../util/refusal';
+import { holdsLicence } from './accountLicences';
 import { logActorAct } from './actorLog';
 import { FUNCTIONS, limitsOf, type Access, type OpportunityFunction, type Part } from './growOpportunityAccess';
 import { Refused } from './growWriters';
@@ -60,15 +61,16 @@ export const notYours = (a: Access) => `Not part of what you do in this firm (${
 
 /** Which area an Eadwyn draft reads. A page of the firm that is not listed is closed to a limited person. */
 export async function draftClosed(env: Env, user: User, key: string): Promise<string | null> {
-  if (!/^(pipeline|delivery|offers)\//.test(key)) return null;
+  if (key !== 'home/brief' && !/^(pipeline|delivery|offers)\//.test(key)) return null;
   const a = await firmAccess(env, user);
   if (!a.sees) return null;
-  const area: Area | 'any' | null = key === 'pipeline/retainers' ? 'renewal'
-    : key === 'delivery/health' ? 'renewal'
-      : key.startsWith('delivery/') ? 'work'
-        : ['offers/catalog', 'offers/proof', 'offers/perk-deals', 'offers/visibility'].includes(key) ? 'any'
-          : key.startsWith('pipeline/') || key === 'offers/audience-fit' ? 'unsigned' : null;
-  const open = area === 'any' || (area != null && maySee(a, area) && (key !== 'delivery/health' || maySee(a, 'work')));
+  // These two name renewal dates beside the state of the work, so they need both.
+  const both = key === 'delivery/health' || key === 'home/brief';
+  const area: Area | 'any' | null = key === 'pipeline/retainers' || both ? 'renewal'
+    : key.startsWith('delivery/') ? 'work'
+      : ['offers/catalog', 'offers/proof', 'offers/perk-deals', 'offers/visibility'].includes(key) ? 'any'
+        : key.startsWith('pipeline/') || key === 'offers/audience-fit' ? 'unsigned' : null;
+  const open = area === 'any' || (area != null && maySee(a, area) && (!both || maySee(a, 'work')));
   return open ? null : notYours(a);
 }
 
@@ -137,7 +139,7 @@ export const ENGAGEMENTS: Rules = {
 };
 
 /** Keys a denied state is known by, matched by shape so a new `_cents` column starts hidden. */
-const PRICE = /(_cents|_dollars|_usd)$|(^|_)(price|amount|budget|mrr)(_|$)/;
+const PRICE = /(_cents|_dollars|_usd|_value|_monthly)$|(^|_)(price|amount|budget|mrr)(_|$)/;
 const RENEWAL = /(^|_)(renews?|renewal|retainers?)(_|$)/;
 const COLLECTION = /(^|_)(invoice|invoiced|paid)(_|$)/;
 const CONTACT = /^(client|founder|consenter)_(email|phone)$/;
@@ -158,10 +160,16 @@ export function maskFor(a: Access, body: unknown): unknown {
   return Array.isArray(out) ? out : { ...out as object, limited: { functions: a.functions, reason: notYours(a) } };
 }
 
-/** Someone who is also the founder on this record reads their own side of it, which the firm's functions do not limit. */
-async function onClientSide(c: C, user: User, base: string, path: string, id: string | undefined): Promise<boolean> {
+/** The client's own acts on an engagement. Every other write on these routers is the firm's. No other router here has these two paths. */
+const CLIENT_ACTS = ['POST /:id/cancel', 'POST /:id/reviews'];
+/**
+ * Someone who is also the founder on this record reads their own side of it, and does what a client does there. The firm's
+ * functions limit neither. Being the founder takes the licence as well as the id, as the routes themselves ask.
+ */
+async function onClientSide(c: C, user: User, base: string, method: string, path: string, id: string | undefined): Promise<boolean> {
   const founder = (user as Row).founder_id;
-  if (!founder) return false;
+  if (!founder || !holdsLicence(user, 'founder')) return false;
+  if (method !== 'GET' && !CLIENT_ACTS.includes(`${method} ${path}`)) return false;
   if (base === '/api/needs' && path === '/') return true;
   const table = base === '/api/needs' ? 'founder_needs' : base === '/api/engagements' ? 'engagements' : null;
   if (!table || !path.startsWith('/:id') || !/^[0-9]+$/.test(id ?? '')) return false;
@@ -185,7 +193,7 @@ export function firmLimits(base: string, rules: Rules, mask = true): MiddlewareH
     let a: Access;
     try {
       a = await firmAccess(c.env, user);
-      if (!a.sees || await onClientSide(c, user, base, path, c.req.path.slice(base.length).split('/')[1])) return next();
+      if (!a.sees || await onClientSide(c, user, base, hit.method, path, c.req.path.slice(base.length).split('/')[1])) return next();
     } catch (e) {
       return refuse(c, 503, { code: 'access_unread', message: 'What you may see in this firm could not be read. Try again.', raw: e });
     }
