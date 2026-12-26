@@ -97,8 +97,8 @@ test('an edit made on an older revision is refused and nothing is overwritten', 
   const w = world(t);
   const uid = await w.make(); const placement = await w.place(uid, 'homepage', HERO);
   await w.ok(w.post(`/${uid}/revisions`, { base_revision: 1, wording: 'Second.' }));
-  await w.ok(w.post(`/placements/${placement}/revisions`, { base_revision: 1, wording: 'Second hero.' }));
-  for (const [path, body] of [[`/${uid}/revisions`, {}], [`/placements/${placement}/revisions`, {}], [`/${uid}/placements`, { channel: 'email', label: 'note' }]] as const) {
+  await w.ok(w.post(`/placements/${placement}/revisions`, { base_revision: 1, claim_revision: 2, wording: 'Second hero.' }));
+  for (const [path, body] of [[`/${uid}/revisions`, {}], [`/placements/${placement}/revisions`, { claim_revision: 2 }], [`/${uid}/placements`, { channel: 'email', label: 'note' }]] as const) {
     const r = await w.post(path, { base_revision: 1, wording: 'Late.', ...body });
     assert.equal(r.status, 409, path);
   }
@@ -120,14 +120,19 @@ test('each placement keeps its own wording, and several can share one channel', 
     ['homepage', 'hero', HERO, null, true, true], ['homepage', 'feature', 'Feature copy.', null, false, true],
     ['email', 'Launch note', `Hi, ${HERO}`, 'We tested it', false, true], ['linkedin', 'post', short, null, false, false],
   ]);
-  await w.ok(w.post(`/placements/${post}/revisions`, { base_revision: 1, wording: 'New post.' }));
+  await w.ok(w.post(`/placements/${post}/revisions`, { base_revision: 1, claim_revision: 1, wording: 'New post.' }));
   await w.ok(w.post(`/${uid}/revisions`, { base_revision: 1, wording: 'New claim.' }));
   c = await w.claim(uid);
   assert.deepEqual(c.placements.map((p: any) => [p.current.wording, p.current.revision, p.claim_changed_since, p.same_wording_as_claim]), [
     [HERO, 1, true, false], ['Feature copy.', 1, true, false], [`Hi, ${HERO}`, 1, true, false], ['New post.', 2, true, false],
   ], 'neither edit rewrites another placement');
   assert.equal(c.placements[0].channel_permitted, null, 'no channels recorded is not a refusal');
-  await w.ok(w.post(`/placements/${hero}/revisions`, { base_revision: 1, wording: 'New claim.' }));
+  const edit = (claim_revision?: number) => w.post(`/placements/${hero}/revisions`, { base_revision: 1, claim_revision, wording: 'New claim.' });
+  assert.equal((await edit(1)).status, 409, 'the claim changed while this was being written');
+  assert.equal((await edit(3)).status, 409, 'nor a revision that does not exist');
+  assert.deepEqual([(await edit()).status, (await edit()).body.field], [400, 'claim_revision']);
+  assert.equal((await w.claim(uid)).placements[0].current.wording, HERO, 'nothing was saved');
+  await w.ok(edit(2));
   const again = (await w.claim(uid)).placements[0];
   assert.deepEqual([again.current.claim_revision, again.claim_changed_since, again.same_wording_as_claim, again.earlier_revisions[0].wording], [2, false, true, HERO]);
   assert.equal((await w.post(`/${uid}/placements`, { base_revision: 2, channel: 'linkedin', label: 'p', wording: 'x', subject: 'No' })).body.field, 'subject');
@@ -263,7 +268,7 @@ test('withdrawing one claim suspends its placements only, and asking again chang
 test('a withdrawal that lands between the read and the write stops the write', async (t) => {
   const w = world(t);
   const uid = await w.make(); const placement = await w.place(uid, 'homepage', HERO);
-  const calls = [[`/${uid}/revisions`, { base_revision: 1, wording: 'x' }], [`/${uid}/placements`, { base_revision: 1, channel: 'email', label: 'x', wording: 'x' }], [`/placements/${placement}/revisions`, { base_revision: 1, wording: 'x' }], [`/${uid}/evidence`, { class: 'measured', document_uid: 'own-doc' }]] as const;
+  const calls = [[`/${uid}/revisions`, { base_revision: 1, wording: 'x' }], [`/${uid}/placements`, { base_revision: 1, channel: 'email', label: 'x', wording: 'x' }], [`/placements/${placement}/revisions`, { base_revision: 1, claim_revision: 1, wording: 'x' }], [`/${uid}/evidence`, { class: 'measured', document_uid: 'own-doc' }]] as const;
   for (const [path, body] of calls) {
     const DB = onStatements(w.env.DB, (sql: string) => {
       if (/^\s*INSERT INTO grow_campaign/.test(sql)) w.db.exec("UPDATE grow_campaign_claims SET withdrawn_at = '2026-12-26 00:00:00', withdrawn_by = 1, withdraw_reason = 'raced' WHERE withdrawn_at IS NULL");

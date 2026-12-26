@@ -6,7 +6,7 @@
  *   POST /api/grow/claims/:uid/revisions { project, base_revision, wording, ... }        a new exact wording
  *   POST /api/grow/claims/:uid/evidence { project, class, document_uid?, valid_until? }  the caller's own Library document
  *   POST /api/grow/claims/:uid/placements { project, base_revision, channel, label, wording, subject? }
- *   POST /api/grow/claims/placements/:uid/revisions { project, base_revision, wording, subject? }
+ *   POST /api/grow/claims/placements/:uid/revisions { project, base_revision, claim_revision, wording, subject? }
  *   POST /api/grow/claims/:uid/withdraw { project, reason }  this claim only; asking twice changes nothing
  *   POST /api/grow/claims/:uid/corrections { project, place, correction }
  *   POST /api/grow/claims/corrections/:uid/done { project }

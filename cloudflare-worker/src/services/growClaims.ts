@@ -67,11 +67,10 @@ function channels(b: Body): string | null {
   const chosen = new Set(b.channels.map((v) => oneOf(v, 'channels', CLAIM_CHANNELS)));
   return JSON.stringify(CLAIM_CHANNELS.filter((c) => chosen.has(c)));
 }
-function base(b: Body): number {
-  if (typeof b.base_revision !== 'number' || !Number.isSafeInteger(b.base_revision) || b.base_revision < 1) {
-    throw new Refused(400, 'base_revision must be the revision you edited', 'base_revision');
-  }
-  return b.base_revision;
+function base(b: Body, field = 'base_revision', is = 'the revision you edited'): number {
+  const v = b[field];
+  if (typeof v !== 'number' || !Number.isSafeInteger(v) || v < 1) throw new Refused(400, `${field} must be ${is}`, field);
+  return v;
 }
 
 async function rows<T>(env: Env, sql: string, ...args: unknown[]): Promise<T[]> {
@@ -326,6 +325,7 @@ export async function createPlacement(env: Env, pid: number, user: User, uid: st
   return { uid: placement, campaign: campaign.uid };
 }
 
+/** Names both revisions: the placement's own, and the claim wording its author had in view. */
 export async function revisePlacement(env: Env, pid: number, user: User, uid: string, b: Body) {
   const p = await env.DB.prepare(
     `SELECT p.id, p.channel, l.uid AS claim FROM grow_campaign_claim_placements p JOIN grow_campaign_claims l ON l.id = p.claim_id
@@ -333,11 +333,12 @@ export async function revisePlacement(env: Env, pid: number, user: User, uid: st
   ).bind(uid, pid).first<{ id: number; channel: string; claim: string }>();
   if (!p) return missing('placement');
   const { claim, campaign } = await claimOf(env, pid, p.claim); live(claim, campaign);
-  const from = base(b); const { subject, wording } = placed(b, p.channel);
+  const from = base(b); const seen = base(b, 'claim_revision', 'the claim revision you wrote from'); const { subject, wording } = placed(b, p.channel);
   const result = await env.DB.batch([
-    env.DB.prepare(`${PLACED} SELECT ?, ?, (SELECT MAX(revision_no) FROM grow_campaign_claim_revisions WHERE claim_id = ?), ?, ?, ?, ?
-      WHERE ? = (SELECT MAX(revision_no) FROM grow_campaign_placement_revisions WHERE placement_id = ?) AND ${LIVE}`)
-      .bind(p.id, from + 1, claim.id, subject, wording, await sha256Hex(wording), user.id, from, p.id, claim.id),
+    env.DB.prepare(`${PLACED} SELECT ?, ?, ?, ?, ?, ?, ?
+      WHERE ? = (SELECT MAX(revision_no) FROM grow_campaign_placement_revisions WHERE placement_id = ?)
+        AND ? = (SELECT MAX(revision_no) FROM grow_campaign_claim_revisions WHERE claim_id = ?) AND ${LIVE}`)
+      .bind(p.id, from + 1, seen, subject, wording, await sha256Hex(wording), user.id, from, p.id, seen, claim.id, claim.id),
     audit(env, pid, user, uid, 'grow_claim_placement_revised'),
   ]);
   if (!result[0].meta.changes) return moved();
