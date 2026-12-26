@@ -22,6 +22,7 @@ import {
   attachEvidence, campaignClaims, createClaim, createPlacement, finishCorrection, recordCorrection, reviseClaim, revisePlacement, withdrawClaim, type Venture,
 } from '../services/growClaims';
 import { Refused } from '../services/growWriters';
+import { readJsonObject } from '../util/jsonBody';
 
 const router = new Hono<{ Bindings: Env }>();
 type C = Context<{ Bindings: Env }>;
@@ -42,8 +43,8 @@ type Written = { campaign: string } & Record<string, unknown>;
 const write = (fn: (env: Env, venture: Venture, user: User, b: Body, uid: string) => Promise<Written>, status: 200 | 201 = 201) => async (c: C) => {
   try {
     const user = await requireAuth(c);
-    const b = await c.req.json<Body>().catch(() => null);
-    if (!b || typeof b !== 'object' || Array.isArray(b)) throw new Refused(400, 'Send the form fields.');
+    const b = await readJsonObject<Body>(c);
+    if (b instanceof Response) return b;
     const venture = await access(c, user, b.project, true);
     const { campaign, ...done } = await fn(c.env, venture, user, b, c.req.param('uid') ?? '');
     return c.json({ ...done, ...await campaignClaims(c.env, venture, user, campaign, true) }, status);

@@ -290,8 +290,8 @@ export async function attachEvidence(env: Env, pid: number, user: User, uid: str
   const result = await env.DB.batch([
     // Once synthetic, always synthetic: another document must not take "not a customer" off the claim's placements.
     env.DB.prepare(`INSERT INTO grow_campaign_claim_evidence (uid, claim_id, evidence_class, document_uid, document_version, valid_until, attached_by)
-      SELECT ?, ?, ?, ?, ?, ?, ? WHERE ${LIVE} AND (? = '${SYNTHETIC}' OR NOT EXISTS (SELECT 1 FROM grow_campaign_claim_evidence WHERE claim_id = ? AND evidence_class = '${SYNTHETIC}'))`)
-      .bind(newUid(), claim.id, kind, document, version, until, user.id, claim.id, kind, claim.id),
+      SELECT ?, ?, ?, ?, ?, ?, ? WHERE ${LIVE} AND (? = ? OR NOT EXISTS (SELECT 1 FROM grow_campaign_claim_evidence WHERE claim_id = ? AND evidence_class = ?))`)
+      .bind(newUid(), claim.id, kind, document, version, until, user.id, claim.id, kind, SYNTHETIC, claim.id, SYNTHETIC),
     audit(env, pid, user, uid, 'grow_claim_evidence_attached'),
   ]);
   if (!result[0].meta.changes) {

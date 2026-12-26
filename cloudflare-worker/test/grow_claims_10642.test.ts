@@ -62,7 +62,7 @@ function world(t: TestContext) {
   const call = async (who: number, method: string, path: string, body?: Record<string, unknown>, over = {}) => {
     const token = await new SignJWT({ user_id: who, role: who === ADMIN ? 'admin' : 'founder' }).setProtectedHeader({ alg: 'HS256' }).setIssuedAt().setExpirationTime('1h').sign(new TextEncoder().encode(JWT_SECRET));
     const res = await app.fetch(new Request(`http://t/api/grow/claims${path}`, {
-      method, headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: body && JSON.stringify({ project: 7, ...body }),
+      method, headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body && typeof body === 'object' && !Array.isArray(body) ? { project: 7, ...body } : body),
     }), { ...env, ...over });
     const text = await res.text();
     return { status: res.status, text, body: JSON.parse(text) as any };
@@ -329,6 +329,12 @@ test('an advisor reads and never writes; another venture sees and changes nothin
   assert.equal((await w.call(OTHER, 'GET', '?project=7&campaign=launch')).status, 403);
   assert.equal((await w.call(OTHER, 'GET', '?project=8&campaign=launch')).status, 404);
   assert.equal(JSON.stringify(await w.read()), before);
+});
+
+test('a body that is not a JSON object is refused and nothing is written', async (t) => {
+  const w = world(t);
+  for (const body of [null, [], 'x']) assert.equal((await w.call(OWNER, 'POST', '', body as any)).status, 400, JSON.stringify(body));
+  assert.equal(w.count('grow_campaign_claims'), 0);
 });
 
 test('nothing served says approved, no log holds the words, and a deleted venture takes its claims', async (t) => {
