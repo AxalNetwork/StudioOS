@@ -132,13 +132,19 @@ type Row = {
   uid: string; person_ref: string; intent: string; tone: string; length: string; refs_json: string; blocks_json: string;
   subject: string; body: string; parent_uid: string | null; instruction: string | null; model: string | null;
   prompt_tokens: number | null; completion_tokens: number | null; cost_micro_usd: number | null; created_at: string;
+  family: string | null;
   edited_to: string | null; edited_subject: string | null; edited_body: string | null; edit_revision: number | null; edited_at: string | null;
 };
+/*
+ * D9830 part 2: `family`, in every read below, is the draft a version belongs to. It is recorded on the version
+ * (`family_uid`); a version with no parent is its own family even when the Worker that wrote it did not record one.
+ * Anything else is NULL: not recorded. The expression is written out in each statement, so the SQL guards read it whole.
+ */
 const json = (v: string) => { try { const x = JSON.parse(v); return Array.isArray(x) ? x : []; } catch { return []; } };
 
 export function draftView(r: Row) {
   return {
-    uid: r.uid, parent_uid: r.parent_uid, person: r.person_ref, intent: r.intent, tone: r.tone, length: r.length,
+    uid: r.uid, parent_uid: r.parent_uid, family_uid: r.family ?? null, person: r.person_ref, intent: r.intent, tone: r.tone, length: r.length,
     subject: r.subject, body: r.body, instruction: r.instruction, sources: json(r.refs_json), blocks: json(r.blocks_json),
     model: r.model, cost: { charged_microusd: r.cost_micro_usd == null ? null : Number(r.cost_micro_usd) }, created_at: r.created_at,
     edit: editOf(r),
@@ -165,7 +171,7 @@ export function currentText(r: Row): { subject: string; body: string } {
 export type DraftView = ReturnType<typeof draftView>;
 
 export type NewDraft = {
-  ask: DraftAsk; sources: PackItem[]; blocks: Block[]; subject: string; body: string; parentUid: string | null; instruction: string | null;
+  ask: DraftAsk; sources: PackItem[]; blocks: Block[]; subject: string; body: string; parentUid: string | null; familyUid?: string | null; instruction: string | null;
   model: string | null; promptTokens: number | null; completionTokens: number | null; chargedMicro: number | null;
 };
 
@@ -174,16 +180,18 @@ export async function insertDraft(env: Env, user: User, d: NewDraft): Promise<Dr
   const sources = d.sources.map(({ ref, label, as_of, link }) => ({ ref, label, as_of, link }));
   const blocks = d.blocks.map(({ kind, as_of, link }) => ({ kind, as_of, link }));
   await env.DB.prepare(
-    `INSERT INTO mail_drafts (uid, user_id, person_ref, intent, tone, length, refs_json, blocks_json, subject, body, parent_uid, instruction, model, prompt_tokens, completion_tokens, cost_micro_usd)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    `INSERT INTO mail_drafts (uid, user_id, person_ref, intent, tone, length, refs_json, blocks_json, subject, body, parent_uid, instruction, model, prompt_tokens, completion_tokens, cost_micro_usd, family_uid)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   ).bind(uid, user.id, d.ask.person, d.ask.intent.key, d.ask.tone, d.ask.length, JSON.stringify(sources), JSON.stringify(blocks),
-    d.subject, d.body, d.parentUid, d.instruction, d.model, d.promptTokens, d.completionTokens, d.chargedMicro).run();
+    d.subject, d.body, d.parentUid, d.instruction, d.model, d.promptTokens, d.completionTokens, d.chargedMicro,
+    // A first version is its own family. A revision takes its parent's, and records none when its parent has none.
+    d.parentUid ? d.familyUid ?? null : uid).run();
   return (await draftOf(env, user, uid))!;
 }
 
 async function rowOf(env: Env, user: User, uid: string): Promise<Row | null> {
   if (!/^[a-f0-9]{32}$/.test(uid)) return null;
-  return await env.DB.prepare('SELECT uid, person_ref, intent, tone, length, refs_json, blocks_json, subject, body, parent_uid, instruction, model, prompt_tokens, completion_tokens, cost_micro_usd, created_at, edited_to, edited_subject, edited_body, edit_revision, edited_at FROM mail_drafts WHERE uid = ? AND user_id = ?').bind(uid, user.id).first<Row>();
+  return await env.DB.prepare(`SELECT uid, person_ref, intent, tone, length, refs_json, blocks_json, subject, body, parent_uid, instruction, model, prompt_tokens, completion_tokens, cost_micro_usd, created_at, edited_to, edited_subject, edited_body, edit_revision, edited_at, COALESCE(family_uid, CASE WHEN parent_uid IS NULL THEN uid END) AS family FROM mail_drafts WHERE uid = ? AND user_id = ?`).bind(uid, user.id).first<Row>();
 }
 
 export async function draftOf(env: Env, user: User, uid: string): Promise<DraftView | null> {
@@ -191,12 +199,42 @@ export async function draftOf(env: Env, user: User, uid: string): Promise<DraftV
   return r ? draftView(r) : null;
 }
 
-/** The member's own drafts, newest first; `person` narrows to one recipient. */
+/** The newest versions one list read names. */
+export const LIST_MAX = 100;
+
+/** The member's own drafts, newest first; `person` narrows to one recipient. `more` says older versions were left out. */
 export async function listDrafts(env: Env, user: User, person: string | null) {
   const rows = person
-    ? await env.DB.prepare('SELECT uid, person_ref, intent, tone, length, refs_json, blocks_json, subject, body, parent_uid, instruction, model, prompt_tokens, completion_tokens, cost_micro_usd, created_at, edited_to, edited_subject, edited_body, edit_revision, edited_at FROM mail_drafts WHERE user_id = ? AND person_ref = ? ORDER BY created_at DESC, id DESC LIMIT 100').bind(user.id, person).all<Row>()
-    : await env.DB.prepare('SELECT uid, person_ref, intent, tone, length, refs_json, blocks_json, subject, body, parent_uid, instruction, model, prompt_tokens, completion_tokens, cost_micro_usd, created_at, edited_to, edited_subject, edited_body, edit_revision, edited_at FROM mail_drafts WHERE user_id = ? ORDER BY created_at DESC, id DESC LIMIT 100').bind(user.id).all<Row>();
-  return (rows.results || []).map(draftView);
+    ? await env.DB.prepare(`SELECT uid, person_ref, intent, tone, length, refs_json, blocks_json, subject, body, parent_uid, instruction, model, prompt_tokens, completion_tokens, cost_micro_usd, created_at, edited_to, edited_subject, edited_body, edit_revision, edited_at, COALESCE(family_uid, CASE WHEN parent_uid IS NULL THEN uid END) AS family FROM mail_drafts WHERE user_id = ? AND person_ref = ? ORDER BY created_at DESC, id DESC LIMIT ?`).bind(user.id, person, LIST_MAX + 1).all<Row>()
+    : await env.DB.prepare(`SELECT uid, person_ref, intent, tone, length, refs_json, blocks_json, subject, body, parent_uid, instruction, model, prompt_tokens, completion_tokens, cost_micro_usd, created_at, edited_to, edited_subject, edited_body, edit_revision, edited_at, COALESCE(family_uid, CASE WHEN parent_uid IS NULL THEN uid END) AS family FROM mail_drafts WHERE user_id = ? ORDER BY created_at DESC, id DESC LIMIT ?`).bind(user.id, LIST_MAX + 1).all<Row>();
+  const found = rows.results || [];
+  return { drafts: found.slice(0, LIST_MAX).map(draftView), more: found.length > LIST_MAX };
+}
+
+/** The most versions one family read names. Each is a paid run, so a real draft holds a handful. */
+export const FAMILY_MAX = 500;
+
+/**
+ * D9830 part 2: every version of the member's draft that `uid` belongs to, oldest first, without their text: what a
+ * delete of the whole draft goes through. `complete` is false when there are more than FAMILY_MAX. `family_uid` is null
+ * when it is not recorded, and then only `uid` itself is named: nothing is guessed. Null when the member has no such draft.
+ */
+export async function draftFamily(env: Env, user: User, uid: string) {
+  const row = await rowOf(env, user, uid);
+  if (!row) return null;
+  type Light = Pick<Row, 'uid' | 'created_at' | 'edit_revision' | 'cost_micro_usd' | 'refs_json'>;
+  const found = row.family == null ? [row as Light] : (await env.DB.prepare(
+    `SELECT uid, created_at, edit_revision, cost_micro_usd, refs_json FROM mail_drafts
+      WHERE user_id = ?1 AND (family_uid = ?2 OR (uid = ?2 AND parent_uid IS NULL)) ORDER BY created_at, id LIMIT ?3`,
+  ).bind(user.id, row.family, FAMILY_MAX + 1).all<Light>()).results || [];
+  return {
+    family_uid: row.family ?? null,
+    complete: found.length <= FAMILY_MAX,
+    versions: found.slice(0, FAMILY_MAX).map((r) => ({
+      uid: r.uid, created_at: r.created_at, edited: Number(r.edit_revision ?? 0) > 0, edit_revision: Number(r.edit_revision ?? 0),
+      cost: { charged_microusd: r.cost_micro_usd == null ? null : Number(r.cost_micro_usd) }, has_sources: json(r.refs_json).length > 0,
+    })),
+  };
 }
 
 export const EDIT_SUBJECT_MAX = 200;
@@ -238,7 +276,7 @@ export async function saveDraftEdit(env: Env, user: User, uid: string, input: { 
   return { ok: true, draft: (await draftOf(env, user, uid))! };
 }
 
-/** Deletes one of the member's own drafts. Its revisions keep their parent's uid, which then names nothing. */
+/** Deletes one of the member's own versions. Its revisions keep their parent's uid, which then names nothing, and their family. */
 export async function deleteDraft(env: Env, user: User, uid: string): Promise<boolean> {
   if (!/^[a-f0-9]{32}$/.test(uid)) return false;
   const r = await env.DB.prepare('DELETE FROM mail_drafts WHERE uid = ? AND user_id = ?').bind(uid, user.id).run();
@@ -279,7 +317,7 @@ export type DraftOutcome =
  * and the MCP tool `mail_draft`, so either is charged once, by the router, and
  * stores one `mail_drafts` row with its sources and that charge.
  */
-export async function runDraft(env: Env, user: User, input: { ask: DraftAsk; pack: Pack; sources: PackItem[]; blocks: Block[]; parent: { uid: string; revision: Revision } | null; rail?: RailContext; pinMicrousd?: number }): Promise<DraftOutcome> {
+export async function runDraft(env: Env, user: User, input: { ask: DraftAsk; pack: Pack; sources: PackItem[]; blocks: Block[]; parent: { uid: string; family: string | null; revision: Revision } | null; rail?: RailContext; pinMicrousd?: number }): Promise<DraftOutcome> {
   const { ask, pack, sources, blocks, parent } = input;
   const opts = draftRunOptions(user, pack, ask, sources, blocks, parent?.revision ?? null, input.rail);
   // The page and the rail are named at the call, where D552's and D765's scans read them.
@@ -292,7 +330,7 @@ export async function runDraft(env: Env, user: User, input: { ask: DraftAsk; pac
   const drafted = parseDraft(out.output);
   if (!drafted) return { ok: false, refusal: null, code: 'draft_unreadable', message: 'Eadwyn’s answer was not an email. Try again; the run may still be charged.' };
   const draft = await insertDraft(env, user, {
-    ask, sources, blocks, ...drafted, parentUid: parent?.uid ?? null, instruction: parent?.revision.instruction ?? null,
+    ask, sources, blocks, ...drafted, parentUid: parent?.uid ?? null, familyUid: parent?.family ?? null, instruction: parent?.revision.instruction ?? null,
     model: out.usage?.model ?? null, promptTokens: out.usage?.prompt_tokens ?? null, completionTokens: out.usage?.completion_tokens ?? null,
     chargedMicro: await chargedOf(env, out.usageLogId, Number(user.id)),
   });
