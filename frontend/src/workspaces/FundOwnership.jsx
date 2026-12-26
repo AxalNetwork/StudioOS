@@ -29,7 +29,7 @@ export function FundCrumb({ label, to, current, separator = '›', className = '
 
 /** `from` is the page it is drawn on: 'axal' or 'own'. */
 export function FundCrossLine({ from, className = 'mt-2' }) {
-  const { lp, gp } = useFundStanding();
+  const { lp, gp, lpAxal } = useFundStanding();
   const cls = `flex flex-wrap items-center gap-x-1 text-[13px] text-gray-700 dark:text-gray-300 ${className}`;
   if (from === 'axal') {
     return gp === 'gp'
@@ -37,7 +37,7 @@ export function FundCrossLine({ from, className = 'mt-2' }) {
       : null;
   }
   return lp === 'lp'
-    ? <p className={cls} data-testid="fund-cross-line">Your own LP seat in Axal VC is in <Link to={AXAL_FUND_PATH} className={LINK}>Axal VC Fund ›</Link></p>
+    ? <p className={cls} data-testid="fund-cross-line">Your own LP seat{lpAxal ? ' in Axal VC' : ''} is in <Link to={AXAL_FUND_PATH} className={LINK}>Axal VC Fund ›</Link></p>
     : null;
 }
 
