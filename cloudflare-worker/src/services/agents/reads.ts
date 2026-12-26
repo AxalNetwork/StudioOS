@@ -147,7 +147,8 @@ async function sponsorOf(env: Env, c: ReadContext) {
   return userAsCaller(env, Number((c.agent as AgentRow | undefined)?.sponsor_user_id));
 }
 
-async function userAsCaller(env: Env, id: number) {
+/** A person as auth would hydrate them, or null when inactive. #9283 asks a room's people through it too. */
+export async function userAsCaller(env: Env, id: number) {
   if (!Number.isSafeInteger(id) || id <= 0) return null;
   // As auth hydrates a caller: the row and the licences it holds, so a source's own rule sees the same person.
   const u = await env.DB.prepare('SELECT * FROM users WHERE id = ? AND is_active = 1').bind(id).first<any>();

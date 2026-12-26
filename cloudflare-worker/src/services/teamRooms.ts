@@ -132,6 +132,19 @@ export async function eraseRoomAuthorship(env: Env, userId: number): Promise<voi
     if (/no such table/i.test(String((e as Error)?.message ?? e))) return;
     throw e;
   }
+  // #9283 part 2: a request to an agent shows its asker and approver by their account, so an erased one is unlinked.
+  // An open answer whose approver is erased can then only be discarded (`roomDecisionRefusal`).
+  try {
+    await env.DB.prepare(
+      `UPDATE team_room_agent_requests
+          SET requested_by_user_id = CASE WHEN requested_by_user_id = ? THEN NULL ELSE requested_by_user_id END,
+              approver_user_id = CASE WHEN approver_user_id = ? THEN NULL ELSE approver_user_id END
+        WHERE requested_by_user_id = ? OR approver_user_id = ?`,
+    ).bind(userId, userId, userId, userId).run();
+  } catch (e) {
+    if (/no such table/i.test(String((e as Error)?.message ?? e))) return;
+    throw e;
+  }
 }
 
 export function publicAudience(a: Audience): { people: number; agents: number; line: string } {

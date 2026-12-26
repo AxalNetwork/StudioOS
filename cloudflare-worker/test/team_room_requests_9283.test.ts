@@ -1,0 +1,355 @@
+/**
+ * #9283 (D9283 part 2): a person in a team room asks an agent, one named person decides, and the approved answer comes
+ * back to the room (`services/teamRoomRequests.ts`, `routes/team_rooms.ts`). The engine's own world
+ * (`_agent_engine_fixture.ts`): real migrations, the scope object's admission, the task loop and the approvals route,
+ * with a fake model call. Every name and id is synthetic.
+ *
+ * Kestrel's room: SPONSOR and MEMBER are its two owners (both managers), HELPER an accepted co-founder who is not a
+ * manager. STRANGER is on no team.
+ *
+ *   node --experimental-strip-types --import ./cloudflare-worker/test/_ts-loader.mjs --test cloudflare-worker/test/team_room_requests_9283.test.ts
+ */
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { SignJWT } from 'jose';
+import { Hono } from 'hono';
+import { COMPANY, MEMBER, PROJECT, SPONSOR, STRANGER, fakeAgentRun, harness, hex, loopDeps, world, type World } from './_agent_engine_fixture.ts';
+import { AUTH_ERROR_STATUSES } from '../src/util/authErrors.ts';
+import { after, runTaskLoop } from '../src/agents/loop.ts';
+import { decideRail } from '../src/services/railProposals.ts';
+import teamRooms, { __setTeamRoomRuntime } from '../src/routes/team_rooms.ts';
+import teamAgentRoutes from '../src/routes/team_agents.ts';
+import railProposalRoutes from '../src/routes/ai_rail_proposals.ts';
+import { eraseRoomAuthorship } from '../src/services/teamRooms.ts';
+import { roomReads } from '../src/services/teamRoomRequests.ts';
+
+const HELPER = 21, ADVISOR = 22, SIBLING = 8;
+const agentUid = (id: number) => hex(id, 'b');
+
+async function setup(o: Parameters<typeof world>[0] = {}) {
+  const w = world(o);
+  w.db.exec(`
+    UPDATE users SET founder_id = 100 WHERE id = ${MEMBER};
+    INSERT INTO users (id, uid, email, name, role, is_active) VALUES
+      (${HELPER}, 'u-helper', 'helper@example.test', 'Hana Helper', 'founder', 1),
+      (${ADVISOR}, 'u-advisor', 'advisor@example.test', 'Avery Advisor', 'founder', 1);
+    INSERT INTO project_members (project_id, user_id, role, status) VALUES (${PROJECT}, ${HELPER}, 'cofounder', 'accepted');
+    INSERT INTO projects (id, uid, name, founder_id, company_id, description) VALUES (${SIBLING}, 'p8', 'Osprey', 100, ${COMPANY}, 'Osprey sibling secret.');
+  `);
+  __setTeamRoomRuntime(async () => w.runtime);
+  const r = await call(w, SPONSOR, 'POST', '/api/team-rooms', { scope: 'project', id: PROJECT });
+  assert.equal(r.status, 201, JSON.stringify(r.body));
+  return { w, room: r.body.room.uid as string };
+}
+
+async function call(w: World, who: number, method: string, path: string, body?: unknown) {
+  const jwt = await new SignJWT({ user_id: who }).setProtectedHeader({ alg: 'HS256' }).setIssuedAt().setExpirationTime('1h')
+    .sign(new TextEncoder().encode(w.env.JWT_SECRET));
+  const a = new Hono();
+  a.onError((e: any, c) => c.json({ detail: String(e?.message) }, (AUTH_ERROR_STATUSES as any)[e?.message] ?? 500));
+  a.route('/api/team-rooms', teamRooms);
+  a.route('/api/teams', teamAgentRoutes);
+  a.route('/api/ai/rail/proposals', railProposalRoutes);
+  const r = await a.request(path, {
+    method, headers: { Authorization: `Bearer ${jwt}`, 'content-type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body),
+  }, w.env);
+  return { status: r.status, body: await r.json() as any };
+}
+
+let sent = 0;
+const ask = (w: World, room: string, agent: number | string, o: { who?: number; approver?: string; key?: string; text?: string; more?: object } = {}) =>
+  call(w, o.who ?? HELPER, 'POST', `/api/team-rooms/${room}/messages`, {
+    body: o.text ?? 'What should we plan next?', request_key: o.key ?? `request-${sent += 1}`,
+    mention: { agent: typeof agent === 'number' ? agentUid(agent) : agent, approver: o.approver ?? 'u-member', ...(o.more ?? {}) },
+  });
+const messages = async (w: World, room: string, who = HELPER) => (await call(w, who, 'GET', `/api/team-rooms/${room}/messages`)).body.messages as any[];
+const n = (w: World, table: 'scope_tasks' | 'agent_task_runs' | 'team_room_messages' | 'team_room_agent_requests') =>
+  Number((w.db.prepare(`SELECT COUNT(*) AS n FROM ${table}`).get() as any).n);
+const runOf = (w: World) => (w.db.prepare('SELECT uid FROM agent_task_runs ORDER BY id DESC').get() as any).uid as string;
+const askRow = (w: World) => w.db.prepare('SELECT * FROM team_room_agent_requests ORDER BY id DESC').get() as any;
+
+/** The run up to its proposal: what the Workflow does before it waits for a person. */
+async function work(w: World, text?: string) {
+  const uid = runOf(w);
+  const fake = fakeAgentRun(w);
+  const d = loopDeps(w, fake.fn);
+  const h = harness();
+  h.opts.decision = 'timeout';
+  h.opts.beforeStep = (name) => { if (name === 'after') throw new Error('stop here'); };
+  await runTaskLoop(uid, h.step, d).catch((e) => { if (!/stop here/.test(String(e))) throw e; });
+  if (text) w.db.prepare('UPDATE ai_rail_proposals SET payload_json = ? WHERE run_key = ?').run(JSON.stringify({ text }), `agent:${uid}`);
+  return { uid, prompt: fake.state.prompts.at(-1) ?? '', proposal: `prop-${uid}`, d };
+}
+const decide = (w: World, who: number, proposal: string, decision = 'accept') => call(w, who, 'POST', `/api/teams/queue/${proposal}/decide`, { decision });
+
+test('the list holds this space\'s own agents, whether each is ready, and only the people who may approve', async () => {
+  const { w, room } = await setup();
+  try {
+    w.agent(60, 'ceo'); w.agent(61, 'cmo', { status: 'paused' }); w.agent(62, 'ceo', { scope: 'company' }); w.agent(63, 'cto', { status: 'removed' });
+    w.db.prepare(`INSERT INTO team_agents (id, uid, scope_kind, project_id, role_key, first_name, model_id, sponsor_user_id, monthly_cap_microusd, created_by, status)
+      VALUES (64, ?, 'project', ?, 'ceo', 'Sib', 'm', ?, 5000000, ?, 'active')`).run(agentUid(64), SIBLING, SPONSOR, SPONSOR);
+    const r = await call(w, HELPER, 'GET', `/api/team-rooms/${room}/agents`);
+    assert.equal(r.status, 200);
+    assert.deepEqual(r.body.agents.map((a: any) => [a.uid, a.ready, a.stopped?.code ?? null]), [[agentUid(60), true, null], [agentUid(61), false, 'agent_paused']]);
+    assert.deepEqual(r.body.agents[0].approvers.map((p: any) => p.uid).sort(), ['u-member', 'u-sponsor'], 'someone who may not decide is offered as an approver');
+    assert.ok(r.body.agents[0].actions.length > 0);
+    assert.doesNotMatch(JSON.stringify(r.body), /@example\.test/);
+    assert.equal((await call(w, STRANGER, 'GET', `/api/team-rooms/${room}/agents`)).status, 404);
+  } finally { w.close(); }
+});
+
+test('asking makes one message, one task under the agent and one run; the same send again makes nothing more', async () => {
+  const { w, room } = await setup();
+  try {
+    w.agent(60, 'ceo');
+    const one = await ask(w, room, 60, { key: 'same-send-1' });
+    assert.equal(one.status, 201, JSON.stringify(one.body));
+    assert.deepEqual([one.body.message.request.state, one.body.message.request.requested_by, one.body.message.request.approver], ['working', 'Hana Helper', 'Max Member']);
+    const t = w.db.prepare('SELECT * FROM scope_tasks').get() as any;
+    assert.deepEqual([t.source_kind, t.source_ref, t.assignee_agent_id, t.project_id, t.created_by_user_id, t.detail],
+      ['manual', `team_room_message:${one.body.message.uid}`, 60, PROJECT, HELPER, 'What should we plan next?']);
+    const two = await ask(w, room, 60, { key: 'same-send-1' });
+    assert.equal(two.status, 200);
+    assert.equal(two.body.message.uid, one.body.message.uid);
+    assert.deepEqual([n(w, 'scope_tasks'), n(w, 'agent_task_runs'), n(w, 'team_room_messages'), n(w, 'team_room_agent_requests')], [1, 1, 1, 1]);
+    // By name: the agent's own, whatever the case.
+    w.db.exec("UPDATE agent_task_runs SET status = 'done'");
+    assert.equal((await ask(w, room, '@agent60')).body.message.request.agent, 'Agent60');
+  } finally { w.close(); }
+});
+
+test('two sends at the same moment, and one cut off before its run, still make one task and one run', async () => {
+  const { w, room } = await setup();
+  try {
+    w.agent(60, 'ceo');
+    const [a, b] = await Promise.all([ask(w, room, 60, { key: 'race-send-1' }), ask(w, room, 60, { key: 'race-send-1' })]);
+    assert.equal(a.body.message.uid, b.body.message.uid);
+    assert.deepEqual([n(w, 'scope_tasks'), n(w, 'agent_task_runs'), n(w, 'team_room_messages')], [1, 1, 1]);
+    // As if the first send had stopped after its message: the retry carries on from there.
+    w.db.exec('DELETE FROM agent_task_runs; DELETE FROM scope_tasks;');
+    await ask(w, room, 60, { key: 'race-send-1' });
+    assert.deepEqual([n(w, 'scope_tasks'), n(w, 'agent_task_runs'), n(w, 'team_room_messages')], [1, 1, 1]);
+  } finally { w.close(); }
+});
+
+test('an agent that cannot start says why on the message, and there is no task and no run', async () => {
+  const { w, room } = await setup();
+  try {
+    w.agent(61, 'cmo', { status: 'paused' });
+    w.agent(65, 'research_analyst');
+    w.db.prepare(`INSERT INTO team_rulebooks (uid, scope_kind, project_id, role_key, version, rules_json, created_by)
+      VALUES ('rb-1', 'project', ?, 'research_analyst', 1, ?, ?)`).run(PROJECT, JSON.stringify({
+      mission: 'm', works_in: ['market-intelligence', 'research'], reads: ['research.library'], may_propose: ['draft:research/ask', 'analyse:competitors', 'draft:research/library'],
+      may_do_automatically: [], always_asks_human: [], escalates_when: [], kpis: [], tone: 't' }), SPONSOR);
+    const paused = await ask(w, room, 61);
+    assert.equal(paused.status, 201);
+    assert.deepEqual([paused.body.message.request.state, paused.body.message.request.stopped.code], ['refused', 'agent_paused']);
+    const library = await ask(w, room, 65);
+    assert.equal(library.body.message.request.stopped.message, "Agent65 can't read its library yet. Nothing was started.");
+    w.env.TEAM_AGENTS_ENABLED = 'false';
+    assert.equal((await ask(w, room, 61)).body.message.request.stopped.code, 'agents_off');
+    assert.deepEqual([n(w, 'scope_tasks'), n(w, 'agent_task_runs'), n(w, 'team_room_messages')], [0, 0, 3]);
+  } finally { w.close(); }
+});
+
+test('a run the engine will not admit, or cannot reach, leaves a cancelled task and the reason', async () => {
+  const { w, room } = await setup();
+  try {
+    w.agent(60, 'ceo'); w.agent(66, 'cmo');
+    __setTeamRoomRuntime(async () => ({ ...w.runtime, admit: async () => ({ ok: false, status: 409, code: 'scope_busy', message: 'Busy team.' }) }) as any);
+    const busy = await ask(w, room, 60);
+    assert.deepEqual(busy.body.message.request.stopped, { code: 'scope_busy', message: 'Busy team.' });
+    __setTeamRoomRuntime(async () => { throw new Error('down'); });
+    assert.equal((await ask(w, room, 66)).body.message.request.stopped.code, 'start_failed');
+    assert.deepEqual((w.db.prepare('SELECT status FROM scope_tasks').all() as any[]).map((t) => t.status), ['cancelled', 'cancelled']);
+  } finally { w.close(); }
+});
+
+test('a request that names no agent, approver or action of this room posts nothing', async () => {
+  const { w, room } = await setup();
+  try {
+    w.agent(60, 'ceo'); w.agent(62, 'ceo', { scope: 'company' }); w.agent(67, 'cmo'); w.agent(68, 'cto');
+    w.db.exec("UPDATE team_agents SET first_name = 'Twin' WHERE id IN (67, 68)");
+    const cases: [Promise<any>, number, string][] = [
+      [ask(w, room, 62), 422, 'agent_not_in_room'], [ask(w, room, 'Nobody'), 422, 'agent_not_in_room'], [ask(w, room, 'twin'), 422, 'agent_ambiguous'],
+      [ask(w, room, 60, { approver: 'u-helper' }), 422, 'approver_not_allowed'], [ask(w, room, 60, { approver: 'u-stranger' }), 422, 'approver_not_allowed'],
+      [ask(w, room, 60, { approver: 'u-admin' }), 422, 'approver_not_allowed'],
+      [ask(w, room, 60, { more: { module: 'cap-table' } }), 422, 'action_not_allowed'], [ask(w, room, 60, { key: 'short' }), 400, 'request_key_required'],
+      [call(w, HELPER, 'POST', `/api/team-rooms/${room}/messages`, { body: 'x', mention: { agent: agentUid(60) }, request_key: 'long-enough' }), 400, 'mention_invalid'],
+      [ask(w, room, 60, { who: STRANGER }), 404, 'not_found'],
+    ];
+    for (const [p, status, code] of cases) { const r = await p; assert.deepEqual([r.status, r.body.error], [status, code]); }
+    assert.deepEqual([n(w, 'team_room_messages'), n(w, 'team_room_agent_requests'), n(w, 'scope_tasks')], [0, 0, 0]);
+  } finally { w.close(); }
+});
+
+test('the run reads only what everyone in the room may open, says what was left out, and nothing of a sibling project', async () => {
+  const { w, room } = await setup();
+  try {
+    w.agent(60, 'people');
+    // Owners and co-founders may open the cap table in full, so all three may.
+    await ask(w, room, 60);
+    const open = await work(w);
+    assert.match(open.prompt, /read:cap_table\.read/);
+    assert.doesNotMatch(open.prompt, /Osprey/);
+    // An advisor joins the room: the cap table closes to its runs, even when the task's words and source are edited.
+    w.db.exec(`INSERT INTO project_members (project_id, user_id, role, status) VALUES (${PROJECT}, ${ADVISOR}, 'advisor', 'accepted')`);
+    await ask(w, room, 60, { approver: 'u-sponsor' });
+    w.db.exec("UPDATE scope_tasks SET source_ref = NULL, title = 'Edited' WHERE id = (SELECT MAX(id) FROM scope_tasks)");
+    const shut = await work(w);
+    assert.doesNotMatch(shut.prompt, /read:cap_table\.read/);
+    assert.match(shut.prompt, /read:project\.summary/);
+    assert.match(shut.prompt, /not known to be open to everyone there: the cap table\./);
+    assert.deepEqual([askRow(w).reads_json, askRow(w).left_out_json], ['["project.summary","team.roster"]', '["cap_table.read"]']);
+    // The same agent, asked outside the room, reads as it always did.
+    w.db.exec("UPDATE agent_task_runs SET status = 'done'");
+    w.task(900, 60);
+    w.db.exec("UPDATE scope_tasks SET module = 'founding-team', option = 'draft:grow/talent' WHERE id = 900");
+    const own = await w.runtime.admit({ kind: 'project', id: PROJECT }, { agentId: 60, taskId: 900, by: SPONSOR, source: 'person' });
+    assert.equal(own.ok, true, JSON.stringify(own));
+    assert.match((await work(w)).prompt, /read:cap_table\.read/);
+  } finally { w.close(); }
+});
+
+test('what everyone may open: the company profile only when all of them are in the company; reads with no gate never', async () => {
+  const { w } = await setup();
+  try {
+    w.agent(60, 'ceo');
+    const a = w.db.prepare('SELECT * FROM team_agents WHERE id = 60').get() as any;
+    const scope = { kind: 'project' as const, id: PROJECT, name: 'Kestrel', founder_id: 100, company_id: COMPANY };
+    const keys = ['project.summary', 'company.profile', 'stripe.revenue', 'network.relationships', 'fund.performance'];
+    const left = ['stripe.revenue', 'network.relationships', 'fund.performance'];
+    assert.deepEqual(await roomReads(w.env, scope, a, keys, PROJECT), { reads: ['project.summary'], left_out: ['company.profile', ...left] });
+    for (const id of [SPONSOR, MEMBER, HELPER]) w.db.prepare('INSERT INTO user_company_links (uid, user_id, company_id) VALUES (?, ?, ?)').run(`link-${id}`, id, COMPANY);
+    assert.deepEqual(await roomReads(w.env, scope, a, keys, PROJECT), { reads: ['project.summary', 'company.profile'], left_out: left });
+    // A gate that cannot be read is not a yes, and an empty room opens nothing.
+    const broken = { 'mercury.balances': async () => { throw new Error('down'); } } as any;
+    assert.deepEqual((await roomReads(w.env, scope, a, ['mercury.balances'], PROJECT, broken)).left_out, ['mercury.balances']);
+    w.db.exec(`DELETE FROM project_members; UPDATE users SET founder_id = NULL`);
+    assert.deepEqual((await roomReads(w.env, scope, a, ['project.summary'], PROJECT)).left_out, ['project.summary']);
+  } finally { w.close(); }
+});
+
+test('only the named approver decides, on every route; then the answer lands once with both names', async () => {
+  const { w, room } = await setup();
+  try {
+    w.agent(60, 'ceo');
+    await ask(w, room, 60);
+    const run = await work(w, 'Plan the launch.\n{"handoff":{"to_role":"cmo","title":"t"}}');
+    assert.deepEqual((await messages(w, room)).map((m) => [m.author.kind, m.request?.state]), [['human', 'waiting']], 'an undecided answer is in the room');
+    for (const [who, may] of [[SPONSOR, false], [MEMBER, true]] as const) {
+      const q = await call(w, who, 'GET', `/api/teams/project/${PROJECT}/queue`);
+      assert.deepEqual(q.body.items.map((x: any) => [x.can_decide, x.approver?.name ?? null]), [[may, may ? null : 'Max Member']]);
+      assert.equal((await call(w, who, 'GET', `/api/teams/queue/${run.proposal}`)).body.item.can_decide, may);
+    }
+    // SPONSOR is the agent's sponsor and a manager, and was not named.
+    for (const decision of ['accept', 'discard']) {
+      const r = await decide(w, SPONSOR, run.proposal, decision);
+      assert.deepEqual([r.status, r.body.error, r.body.approver], [403, 'named_approver_only', { uid: 'u-member', name: 'Max Member' }]);
+      assert.equal(await decideRail(w.env, SPONSOR, run.proposal, decision as any), null);
+      const own = await call(w, SPONSOR, 'POST', `/api/ai/rail/proposals/${run.proposal}/decide`, { decision });
+      assert.deepEqual([own.status, own.body.error], [403, 'named_approver_only']);
+    }
+    // The other route tells someone else's proposal apart from none by nothing.
+    assert.equal((await call(w, STRANGER, 'POST', `/api/ai/rail/proposals/${run.proposal}/decide`, { decision: 'accept' })).status, 409);
+    assert.equal((await decide(w, MEMBER, run.proposal)).status, 200);
+    await after(run.d, run.uid, { status: 'accepted' });
+    const [reply, asked, ...rest] = await messages(w, room);
+    assert.equal(rest.length, 0, 'the answer was posted twice');
+    assert.deepEqual([reply.author.kind, reply.author.name, reply.body], ['agent', 'Agent60', 'Plan the launch.\n\nNot read, because it is not known to be open to everyone in this room: the company profile.']);
+    assert.deepEqual(reply.reply, { requested_by: 'Hana Helper', approved_by: 'Max Member' });
+    assert.equal(asked.request.state, 'approved');
+  } finally { w.close(); }
+});
+
+test('an answer that used something now closed to someone in the room stays in Approvals', async () => {
+  const { w, room } = await setup();
+  try {
+    w.agent(60, 'people');
+    await ask(w, room, 60);
+    const run = await work(w, 'Dana holds 40%.');
+    w.db.exec(`INSERT INTO project_members (project_id, user_id, role, status) VALUES (${PROJECT}, ${ADVISOR}, 'advisor', 'accepted')`);
+    assert.equal((await decide(w, MEMBER, run.proposal)).status, 200);
+    const [reply] = await messages(w, room, ADVISOR);
+    assert.equal(reply.body, 'This was approved, but it uses the cap table, which not everyone in this room may open now. Read it in Approvals.');
+  } finally { w.close(); }
+});
+
+test('a discarded answer posts nothing; when the approver has left, a manager may discard and nobody may approve', async () => {
+  const { w, room } = await setup();
+  try {
+    w.agent(60, 'ceo');
+    await ask(w, room, 60, { key: 'declined-1' });
+    const run = await work(w);
+    w.db.exec(`UPDATE users SET founder_id = NULL WHERE id = ${MEMBER}`);
+    const yes = await decide(w, SPONSOR, run.proposal);
+    assert.deepEqual([yes.status, yes.body.error], [403, 'named_approver_only']);
+    assert.match(yes.body.message, /can no longer decide it/);
+    assert.equal((await decide(w, SPONSOR, run.proposal, 'discard')).status, 200);
+    await after(run.d, run.uid, { status: 'discarded' });
+    assert.deepEqual((await messages(w, room)).map((m) => [m.author.kind, m.request?.state]), [['human', 'declined']]);
+    // The task is open again; the old send, repeated, does not run it again.
+    assert.equal((w.db.prepare('SELECT status FROM scope_tasks').get() as any).status, 'open');
+    await ask(w, room, 60, { key: 'declined-1' });
+    assert.equal(n(w, 'agent_task_runs'), 1);
+  } finally { w.close(); }
+});
+
+test('only a run of the request itself is posted: one started by hand on its task is not', async () => {
+  const { w, room } = await setup();
+  try {
+    w.agent(60, 'ceo');
+    await ask(w, room, 60);
+    const task = w.db.prepare('SELECT id, option FROM scope_tasks').get() as any;
+    w.db.prepare(`INSERT INTO ai_rail_proposals (uid, user_id, rail_page, rail_option, kind, payload_json, agent_id, task_id, run_key)
+      VALUES ('by-hand', ?, 'Founder · Build', ?, 'draft', '{"text":"From a private read."}', 60, ?, 'agent:hand-started-1')`).run(SPONSOR, task.option, task.id);
+    assert.equal((await decide(w, MEMBER, 'by-hand')).status, 200);
+    assert.equal((await messages(w, room)).length, 1);
+  } finally { w.close(); }
+});
+
+test('a run that ends without an answer is shown as ended, with its own code', async () => {
+  const { w, room } = await setup();
+  try {
+    w.agent(60, 'ceo');
+    await ask(w, room, 60);
+    const uid = runOf(w);
+    await runTaskLoop(uid, harness().step, loopDeps(w, fakeAgentRun(w, { refuse: { status: 409, code: 'model_throttled' } }).fn));
+    const [m] = await messages(w, room);
+    assert.deepEqual([m.request.state, m.request.stopped.code], ['ended', 'model_throttled']);
+  } finally { w.close(); }
+});
+
+test('an erased person is unlinked from what they asked and approve, and an open answer can then only be discarded', async () => {
+  const { w, room } = await setup();
+  try {
+    w.agent(60, 'ceo');
+    await ask(w, room, 60);
+    const run = await work(w);
+    await eraseRoomAuthorship(w.env, MEMBER);
+    await eraseRoomAuthorship(w.env, SPONSOR);
+    let [m] = await messages(w, room);
+    assert.deepEqual([m.request.requested_by, m.request.approver], ['Hana Helper', 'Former member']);
+    await eraseRoomAuthorship(w.env, HELPER);
+    [m] = await messages(w, room, MEMBER);
+    assert.equal(m.request.requested_by, 'Former member');
+    assert.equal((await decide(w, MEMBER, run.proposal)).status, 403);
+    assert.equal((await decide(w, MEMBER, run.proposal, 'discard')).status, 200);
+  } finally { w.close(); }
+});
+
+test('the answer reaches the room with the engine off, and the run\'s last step posts one the press could not', async () => {
+  const { w, room } = await setup();
+  try {
+    w.agent(60, 'ceo');
+    await ask(w, room, 60);
+    const run = await work(w);
+    w.env.AGENT_ENGINE = 'off';
+    assert.equal((await decide(w, MEMBER, run.proposal)).status, 200);
+    assert.equal((await messages(w, room)).length, 2);
+    w.env.AGENT_ENGINE = 'on';
+    w.db.exec("UPDATE team_room_agent_requests SET reply_message_id = NULL; DELETE FROM team_room_messages WHERE author_kind = 'agent'");
+    await after(run.d, run.uid, { status: 'accepted' });
+    assert.equal((await messages(w, room)).length, 2);
+  } finally { w.close(); }
+});
