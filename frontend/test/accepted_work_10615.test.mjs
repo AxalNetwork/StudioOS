@@ -56,7 +56,7 @@ test('exclusions, maturity and revisions: reasons and counts, each against its s
   assert.match(t, /Withdrew before a first request No record names one\. Not recorded Not recorded/);
   assert.match(t, /Excluded in all 1 1/);
   assert.match(t, /10 Dec 2026 First acceptance, Week of 23 Nov 2026 AW1-2026-12-07 5 of 8 4 of 8 A verdict was reopened/);
-  assert.match(text(ready({ revisions: [] }), 'panel=exclusions'), /None yet\. No figure of these cohorts has moved since a stored snapshot/);
+  assert.match(text(ready({ revisions: [] }), 'panel=exclusions'), /None yet\. No acceptance, verdict, review or came-back figure of these cohorts has moved since a stored snapshot\. Exclusion counts are not checked\./);
 });
 
 test('one state at a time: loading, refused, unreadable, bad address, empty and stale', () => {

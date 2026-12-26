@@ -67,8 +67,8 @@ function whyOf(measure: string, original: Figure, then: Figure, now: Figure): Wh
 }
 
 /**
- * The daily step: stores the latest Monday's snapshot when it is missing, then checks every snapshot of the last
- * `COHORT_WEEKS` weeks and records what has moved. A second run on the same day writes nothing.
+ * The daily step: stores every Monday missing since the newest stored snapshot (the first run stores the latest), then
+ * checks every snapshot of the last `COHORT_WEEKS` weeks and records what has moved. A second run on the same day writes nothing.
  */
 export async function keepAcceptedWork(env: Env, nowMs: number): Promise<{ stored: number; corrected: number; unreadable: number }> {
   const monday = mondayOf(nowMs);
@@ -77,10 +77,16 @@ export async function keepAcceptedWork(env: Env, nowMs: number): Promise<{ store
   const [facts, answers] = await Promise.all([packetFactsBetween(env, iso(windowStart(midnight(oldest))), iso(nowMs)), followUps(env)]);
   const at = (cutoff: string, known: number) => foldAcceptedWork(facts, midnight(cutoff), known, answers).filter((c) => midnight(c.id) >= windowStart(midnight(cutoff)));
 
-  const text = JSON.stringify(at(monday, midnight(monday)));
-  const wrote = await env.DB.prepare('INSERT INTO hq_accepted_work_snapshots (cutoff, rules_version, cohorts_json, sha256) VALUES (?, ?, ?, ?) ON CONFLICT (cutoff, rules_version) DO NOTHING')
-    .bind(monday, RULES_VERSION, text, await sha256Hex(text)).run();
-  const result = { stored: wrote.meta.changes > 0 ? 1 : 0, corrected: 0, unreadable: 0 };
+  const result = { stored: 0, corrected: 0, unreadable: 0 };
+  const newest = await latestStored(env, monday);
+  const from = newest === null ? midnight(monday) : Math.max(midnight(newest) + 7 * DAY, midnight(oldest));
+  for (let ms = from; ms <= midnight(monday); ms += 7 * DAY) {
+    const cutoff = iso(ms).slice(0, 10);
+    const text = JSON.stringify(at(cutoff, ms));
+    const wrote = await env.DB.prepare('INSERT INTO hq_accepted_work_snapshots (cutoff, rules_version, cohorts_json, sha256) VALUES (?, ?, ?, ?) ON CONFLICT (cutoff, rules_version) DO NOTHING')
+      .bind(cutoff, RULES_VERSION, text, await sha256Hex(text)).run();
+    if (wrote.meta.changes > 0) result.stored += 1;
+  }
 
   const snapshots = await all<SnapshotRow>(env.DB.prepare('SELECT id, cutoff, cohorts_json, sha256, stored_at FROM hq_accepted_work_snapshots WHERE rules_version = ? AND cutoff >= ? ORDER BY cutoff')
     .bind(RULES_VERSION, oldest));

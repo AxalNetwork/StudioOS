@@ -75,19 +75,19 @@ test('a step that missed Monday stores it later, as it stood then', async () => 
   w.reopen(1, MONDAY + DAY);
   assert.equal((await w.run(RUN + 2 * DAY)).stored, 1);
   assert.equal((await w.read()).compared[0].first_acceptance.numerator, 2, 'the snapshot does not know of the reopening');
-  assert.deepEqual(w.ledger().map((l) => l[0]), ['Accepted packets', 'First acceptance'], 'the correction does');
+  assert.deepEqual(w.ledger().map((l) => l[0]), ['Open requests', 'Accepted packets', 'First acceptance'], 'the correction does');
 });
 
 test('a reopening is recorded against the earlier snapshot, which keeps its counts; the next change starts from the last one', async () => {
   const w = world();
   await w.run();
   w.reopen(1, MONDAY + DAY);
-  assert.deepEqual(await w.run(RUN + 2 * DAY), { stored: 0, corrected: 2, unreadable: 0 });
-  assert.deepEqual(w.ledger(), [['Accepted packets', 2, null, 1, null, 'reopened'], ['First acceptance', 2, 3, 1, 3, 'reopened']]);
+  assert.deepEqual(await w.run(RUN + 2 * DAY), { stored: 0, corrected: 3, unreadable: 0 });
+  assert.deepEqual(w.ledger(), [['Open requests', 1, null, 2, null, 'reopened'], ['Accepted packets', 2, null, 1, null, 'reopened'], ['First acceptance', 2, 3, 1, 3, 'reopened']]);
   assert.equal((await w.run(RUN + 3 * DAY)).corrected, 0, 'one change, one correction');
   w.reopen(2, MONDAY + 3 * DAY);
   await w.run(RUN + 4 * DAY);
-  assert.deepEqual(w.ledger().slice(2), [['Accepted packets', 1, null, 0, null, 'reopened'], ['First acceptance', 1, 3, 0, 3, 'reopened']]);
+  assert.deepEqual(w.ledger().slice(3), [['Open requests', 2, null, 3, null, 'reopened'], ['Accepted packets', 1, null, 0, null, 'reopened'], ['First acceptance', 1, 3, 0, 3, 'reopened']]);
   const read = await w.read(MONDAY, RUN + 4 * DAY);
   assert.equal(read.compared[0].first_acceptance.numerator, 2);
   assert.deepEqual(read.revisions[0], { recorded_on: '2026-12-18', cohort: WEEK, measure: 'First acceptance', snapshot: 'AW1-2026-12-14', cutoff: '2026-12-14',
@@ -95,6 +95,50 @@ test('a reopening is recorded against the earlier snapshot, which keeps its coun
   const before = await acceptedWork(w.env, MONDAY - 7 * DAY, RUN + 4 * DAY, [WEEK]);
   assert.ok(before?.available);
   assert.deepEqual(before.revisions, [], 'an earlier cutoff lists nothing about a later snapshot');
+});
+
+test('a reopening that only opens a request again is a correction too: an accept after day 14', async () => {
+  // Mutation checked: 'Open requests' left out of `figuresOf` → nothing is recorded and the page says no figure moved.
+  const w = world();
+  w.db.exec("INSERT INTO users (id, name, email, role) VALUES (905, 'Invented Late', 'l@example.test', 'founder')");
+  w.send(5, 905, T0, T0 + 15 * DAY);
+  await w.run();
+  assert.equal((await w.read()).compared[0].review.open, 1, 'the packet no one decided');
+  w.reopen(5, MONDAY + DAY);
+  assert.equal((await w.run(RUN + 2 * DAY)).corrected, 1);
+  assert.deepEqual(w.ledger(), [['Open requests', 1, null, 2, null, 'reopened']]);
+  assert.equal((await w.read(MONDAY, RUN + 2 * DAY)).compared[0].review.open, 1, 'the snapshot keeps its count');
+});
+
+test('a step that missed whole weeks stores each Monday it missed, as it stood then', async () => {
+  // Mutation checked: only the latest Monday stored → 21 December has no snapshot, for good.
+  const w = world();
+  await w.run();
+  w.reopen(1, MONDAY + 9 * DAY);
+  assert.equal((await w.run(RUN + 15 * DAY)).stored, 2);
+  assert.deepEqual(w.rows('hq_accepted_work_snapshots').map((s) => s.cutoff), ['2026-12-14', '2026-12-21', '2026-12-28']);
+  assert.equal((await w.read(MONDAY + 7 * DAY, RUN + 15 * DAY)).compared[0].accepted_packets, 2, 'the missed one does not know of the reopening');
+  assert.equal((await w.run(RUN + 15 * DAY)).stored, 0);
+});
+
+test('an account that leaves the cohort moves the review minutes and the rework count too', async () => {
+  // Mutation checked: either figure left out of `figuresOf` → its row is missing.
+  const w = world();
+  await w.run();
+  w.db.exec("UPDATE users SET role = 'investor' WHERE id = 901");
+  await w.run(RUN + DAY);
+  const moved = Object.fromEntries(w.ledger().map(([measure, ...rest]) => [measure, rest]));
+  assert.deepEqual(moved['Median human review'], [20, null, 10, null, 'accounts']);
+  assert.deepEqual(moved['Reviews with rework'], [0, 2, 0, 1, 'accounts']);
+});
+
+test('a step that missed more than the window stores only the Mondays inside it', async () => {
+  // Mutation checked: no lower limit → Mondays older than the facts this step reads are stored as empty.
+  const w = world();
+  await w.run();
+  const { stored } = await w.run(RUN + 40 * 7 * DAY);
+  assert.equal(stored, 27, 'the latest Monday and the 26 before it');
+  assert.equal(w.rows('hq_accepted_work_snapshots')[1].cutoff, '2027-03-22');
 });
 
 test('a late follow-up answer is a correction; a changed account says so; one that comes back says that', async () => {
@@ -106,10 +150,10 @@ test('a late follow-up answer is a correction; a changed account says so; one th
   assert.deepEqual(w.ledger(), [['Came back, no', 0, 3, 1, 3, 'follow_up']]);
   w.db.exec("UPDATE users SET role = 'investor' WHERE id = 903");
   await w.run(RUN + 3 * DAY);
-  assert.deepEqual(w.ledger().slice(1).map((l) => [l[0], l[4], l[5]]), [['First acceptance', 2, 'accounts'], ['Different packet', 2, 'accounts'], ['Verdict in 7 days', 2, 'accounts'], ['Came back, yes', 2, 'accounts'], ['Came back, no', 2, 'both']]);
+  assert.deepEqual(w.ledger().slice(1).map((l) => [l[0], l[4], l[5]]), [['Open requests', null, 'accounts'], ['First acceptance', 2, 'accounts'], ['Different packet', 2, 'accounts'], ['Verdict in 7 days', 2, 'accounts'], ['Came back, yes', 2, 'accounts'], ['Came back, no', 2, 'both']]);
   w.db.exec("UPDATE users SET role = 'founder' WHERE id = 903");
   await w.run(RUN + 4 * DAY);
-  assert.deepEqual(w.ledger().slice(6).map((l) => [l[0], l[4], l[5]]), [['First acceptance', 3, 'restored'], ['Different packet', 3, 'restored'], ['Verdict in 7 days', 3, 'restored'], ['Came back, yes', 3, 'restored'], ['Came back, no', 3, 'follow_up']]);
+  assert.deepEqual(w.ledger().slice(7).map((l) => [l[0], l[4], l[5]]), [['Open requests', null, 'restored'], ['First acceptance', 3, 'restored'], ['Different packet', 3, 'restored'], ['Verdict in 7 days', 3, 'restored'], ['Came back, yes', 3, 'restored'], ['Came back, no', 3, 'follow_up']]);
 });
 
 test('a first answer after the snapshot moves it from nothing recorded, and deleting an account keeps the stored count', async () => {

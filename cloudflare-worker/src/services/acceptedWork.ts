@@ -169,6 +169,9 @@ export function figuresOf(c: CohortFigures | undefined): Record<string, Figure> 
   const over = (m?: { numerator: number; denominator: number }) => ({ value: m?.numerator ?? 0, of: m?.denominator ?? 0 });
   const back = (key: 'yes' | 'no') => (c?.continuation.recorded ? { value: c.continuation[key], of: c.continuation.asked } : { value: null, of: null });
   return {
+    'Open requests': { value: c?.review.open ?? 0, of: null },
+    'Median human review': { value: c?.review.median_human_min ?? null, of: null },
+    'Reviews with rework': { value: c?.review.rework ?? 0, of: c?.review.reviews ?? 0 },
     'Accepted packets': { value: c?.accepted_packets ?? 0, of: null },
     'First acceptance': over(c?.first_acceptance),
     'Different packet': over(c?.different_packet),

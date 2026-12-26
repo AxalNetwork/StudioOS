@@ -84,7 +84,7 @@ export function ExclusionsPanel({ read, place }) {
       <Card data-testid="aw-revisions">
         <H2 id="revisions">Revisions since earlier snapshots</H2>
         {read.revisions.length === 0
-          ? <p className="mt-2 text-[12.5px]"><span aria-hidden="true">∅ </span>None yet. No figure of these cohorts has moved since a stored snapshot.</p>
+          ? <p className="mt-2 text-[12.5px]"><span aria-hidden="true">∅ </span>None yet. No acceptance, verdict, review or came-back figure of these cohorts has moved since a stored snapshot. Exclusion counts are not checked.</p>
           : (
             <Table caption={`Corrections recorded against stored snapshots up to ${read.snapshot.id}`} head={['Recorded on', 'Measure', 'Earlier snapshot', 'Was', 'Now', 'Why']} rows={read.revisions.map((r) => [
               utcDay(r.recorded_on), `${r.measure}, ${cohortLabel({ id: r.cohort })}`,
