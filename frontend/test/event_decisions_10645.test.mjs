@@ -340,11 +340,11 @@ test('EVD-04: a follow-up waits for a purpose and a permitted use; an outside ad
 });
 
 test('EVD-05: outcomes and answers apart; nothing called accepted; no eligible meeting is Rate unmeasured', async () => {
-  const open = (c) => ({ review: { state: 'open', opens_on: '2026-12-12', research: { accepted: null, reason: 'review_not_available', questions: [{ index: 0, text: 'Q', notes: 0 }] }, commercial: { meetings: [], scanned_only: ['Operator Y'], ...c }, decision: { choice: 'in_person', decided_at: '2026-10-14 09:00:00', planned: { money_minor: 77000, currency: 'EUR', days: 2.5 }, spent: null } } });
+  const open = (c) => ({ review: { state: 'open', opens_on: '2026-12-12', research: { accepted: null, reason: 'no_answer_linked', questions: [{ index: 0, text: 'Q', notes: 0, answer: null }] }, commercial: { meetings: [], scanned_only: ['Operator Y'], ...c }, decision: { choice: 'in_person', decided_at: '2026-10-14 09:00:00', planned: { money_minor: 77000, currency: 'EUR', days: 2.5 }, spent: null } } });
   const a = await show(after('review', stub({ review: open({ eligible: 2, confirmed: 1, rate: 0.5, reason: null, meetings: [{ uid: 'f1', organisation: 'Operator X', status: 'missed', outcome: null, eligible: false }] }) })));
   try {
     assert.match(textOf(a.all('event-review-commercial')[0]), /1 of 2 eligible meetings.*missed, so not eligible.*badge scan, no permission/);
-    assert.match(textOf(a.all('event-review-research')[0]), /0 notes.*none is called accepted or refused/);
+    assert.match(textOf(a.all('event-review-research')[0]), /Not recorded.*0 notes.*none is called accepted or refused/);
     assert.match(a.text(), /€770 \+ 2.5 days/);
   } finally { await a.unmount(); }
   const b = await show(after('review', stub({ review: open({ eligible: 0, confirmed: 0, rate: null, reason: 'no_followups' }) })));
@@ -353,6 +353,52 @@ test('EVD-05: outcomes and answers apart; nothing called accepted; no eligible m
   try { assert.match(textOf(w.all('event-review-commercial')[0]), /Rate unmeasured.*no result recorded yet/); assert.doesNotMatch(w.text(), /none was held/); } finally { await w.unmount(); }
   const c = await show(after('review', stub({ review: { review: { state: 'not_yet', opens_on: '2027-02-11' } } })));
   try { assert.match(c.text(), /opens on 11 Feb 2027/); assert.equal(c.all('event-review').length, 0); } finally { await c.unmount(); }
+});
+
+const packetAnswer = (o = {}) => ({ state: 'accepted', packet_uid: 'p1', title: 'Pilot packet', version: 1, latest_version: 1, evidence: null, decided_at: '2026-11-20 09:00:00', reviewer: 'Example Reviewer', ...o });
+const reviewed = (questions, accepted, reason = null) => ({ review: { state: 'open', opens_on: '2026-12-12', research: { accepted, reason, questions }, commercial: { eligible: 0, confirmed: 0, rate: null, reason: 'no_followups', meetings: [], scanned_only: [] },
+  decision: { choice: 'in_person', decided_at: '2026-10-14 09:00:00', planned: { money_minor: null, currency: null, days: null }, spent: null } } });
+const asked = (index, answer) => ({ index, text: `Q${index}`, notes: 1, answer });
+
+test('EVD-05: only the packet’s reviewer accepts an answer; each other state says so, and an unlinked question is not recorded', async () => {
+  const ui = await show(after('review', stub({ review: reviewed([asked(0, packetAnswer({ evidence: 'Signed pilot' })), asked(1, packetAnswer({ state: 'returned', latest_version: 2 })), asked(2, null)], 1) })));
+  try {
+    const [a, b, c] = ui.all('event-answer-row').map(textOf);
+    assert.match(textOf(ui.all('event-review-research')[0]), /1 of 3 accepted.*It is not refused/);
+    assert.match(a, /Accepted · 20 Nov 2026.*From Pilot packet, version 1 · Signed pilot · decided by Example Reviewer/);
+    assert.match(b, /Returned, not accepted.*Version 2 is newer/); assert.doesNotMatch(a, /is newer/);
+    assert.match(c, /Not recorded.*Link an answer/); assert.doesNotMatch(c, /ccepted|Unlink/);
+  } finally { await ui.unmount(); }
+  assert.deepEqual(['declined', 'not_decided', 'unavailable'].map((state) => m.answerChip({ state, decided_at: '2026-11-20 09:00:00' }).label), ['Declined, not accepted · 20 Nov 2026', 'Linked, not decided yet', 'Packet unavailable']);
+  assert.match(m.answerLine({ state: 'unavailable' }), /not counted/);
+  assert.deepEqual([m.researchOf({ accepted: 0, questions: [asked(0, packetAnswer())] }), m.researchOf({ accepted: null, reason: 'answers_unavailable', questions: [] }).count], [{ count: '0 of 1', reason: null }, null]);
+});
+
+test('EVD-05: an answer is linked at the version shown; a failed read of packets is not an empty list; unlinking says so', async () => {
+  const packets = { more: false, packets: [{ uid: 'p1', title: 'Pilot packet', version: 2, study: 'Example study', evidence: [{ key: 'a', label: 'Signed pilot' }] }, { uid: 'p2', title: 'Bare packet', version: 1, study: 'Example study', evidence: [] }] };
+  const s = stub({ review: reviewed([asked(0, null), asked(1, packetAnswer())], 1), packets, linkAnswer: {}, unlinkAnswer: {} });
+  const ui = await show(after('review', s));
+  try {
+    await ui.press('event-answer-link-0');
+    await ui.press('event-answer-dialog-save'); assert.equal(s.of('linkAnswer').length, 0, 'held until a packet is chosen');
+    assert.match(textOf(ui.all('event-answer-dialog-hold')[0]), /Choose a packet/); assert.equal(ui.all('event-answer-dialog-refusal').length, 0);
+    await ui.type('event-answer-packet', 'p1'); await ui.type('event-answer-item', 'a');
+    await ui.press('event-answer-dialog-save');
+    assert.deepEqual(s.of('linkAnswer')[0].slice(1), ['b1', 0, { packet_uid: 'p1', version: 2, item_key: 'a' }]);
+    assert.match(textOf(ui.all('event-after-said')[0]), /Answer linked to Pilot packet, version 2/); assert.equal(s.of('review').length, 2, 'the review is read again');
+    await ui.press('event-answer-link-0'); await ui.type('event-answer-packet', 'p1'); await ui.type('event-answer-item', 'a'); await ui.type('event-answer-packet', 'p2');
+    assert.equal(ui.all('event-answer-item').length, 0); await ui.press('event-answer-dialog-save');
+    assert.deepEqual(s.of('linkAnswer')[1].slice(1), ['b1', 0, { packet_uid: 'p2', version: 1 }], 'evidence of another packet is not sent');
+    await ui.press('event-answer-unlink-1');
+    assert.deepEqual(s.of('unlinkAnswer')[0].slice(1), ['b1', 1]); assert.match(textOf(ui.all('event-after-said')[0]), /Answer unlinked/);
+  } finally { await ui.unmount(); }
+  const bad = await show(after('review', stub({ review: reviewed([asked(0, null), asked(1, packetAnswer())], 1), packets: new Error('x'), unlinkAnswer: new Error('Try again in a moment.') })));
+  try {
+    await bad.press('event-answer-unlink-1'); assert.match(textOf(bad.all('event-after-said')[0]), /Try again in a moment/);
+    await bad.press('event-answer-link-0'); assert.match(textOf(bad.all('event-answer-dialog')[0]), /not the same as having none/); assert.equal(bad.all('event-answer-none').length, 0);
+  } finally { await bad.unmount(); }
+  const none = await show(after('review', stub({ review: reviewed([asked(0, null)], null, 'no_answer_linked'), packets: { more: false, packets: [] } })));
+  try { await none.press('event-answer-link-0'); assert.match(textOf(none.all('event-answer-none')[0]), /not frozen a decision packet yet/); } finally { await none.unmount(); }
 });
 
 test('Past: a teammate’s shared note and a follow-up given to you; your own note is not repeated', async () => {

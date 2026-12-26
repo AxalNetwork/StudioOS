@@ -8,6 +8,9 @@
  *   PUT  /briefs/:uid                  its fields, on the revision that was read
  *   POST /briefs/:uid/decision         attend in person, attend remotely, host or decline
  *   GET  /briefs/:uid/review           the 30-day review
+ *   PUT  /briefs/:uid/answers/:question  link one question to a version of the member's own decision packet (#10613)
+ *   DELETE /briefs/:uid/answers/:question  take that link off
+ *   GET  /packets                      the member's packets that can be linked
  *   POST /briefs/:uid/notes            a note or a badge scan
  *   POST /briefs/:uid/followups        a follow-up, one per organisation
  *   POST /briefs/:uid/merge            two names, one organisation
@@ -26,8 +29,8 @@ import { readJsonObject } from '../util/jsonBody';
 import type { RouteMount } from '../util/routeRegistry';
 import { visibleEventIds } from './events';
 import {
-  EventDecisionRefusal, addFollowup, addNote, assignedFollowups, closeFollowup, createBrief, decide, deleteNote, listBriefs, mergeOrganisations,
-  readBrief, review, revokeNote, shareNote, sharedNotes, updateBrief, type SeeEvents,
+  EventDecisionRefusal, addFollowup, addNote, answerPackets, assignedFollowups, closeFollowup, createBrief, decide, deleteNote, linkAnswer, listBriefs, mergeOrganisations,
+  readBrief, review, revokeNote, shareNote, sharedNotes, unlinkAnswer, updateBrief, type SeeEvents,
 } from '../services/eventDecisions';
 
 type Ctx = Context<{ Bindings: Env }>;
@@ -58,6 +61,9 @@ r.get('/briefs/:uid', (c) => run(c, async (x) => ({ brief: await readBrief(x.env
 r.put('/briefs/:uid', (c) => write(c, async (x, b) => ({ brief: await updateBrief(x.env, x.user, x.uid, b, x.see, x.now) })));
 r.post('/briefs/:uid/decision', (c) => write(c, async (x, b) => ({ brief: await decide(x.env, x.user, x.uid, b, x.see, x.now) })));
 r.get('/briefs/:uid/review', (c) => run(c, async (x) => ({ review: await review(x.env, x.user, x.uid, x.see, x.now) })));
+r.put('/briefs/:uid/answers/:question', (c) => write(c, (x, b) => linkAnswer(x.env, x.user, x.uid, c.req.param('question') ?? '', b)));
+r.delete('/briefs/:uid/answers/:question', (c) => run(c, (x) => unlinkAnswer(x.env, x.user, x.uid, c.req.param('question') ?? '')));
+r.get('/packets', (c) => run(c, (x) => answerPackets(x.env, x.user)));
 r.post('/briefs/:uid/notes', (c) => write(c, async (x, b) => ({ note: await addNote(x.env, x.user, x.uid, b, x.now) }), 201));
 r.post('/briefs/:uid/followups', (c) => write(c, async (x, b) => ({ followup: await addFollowup(x.env, x.user, x.uid, b) }), 201));
 r.post('/briefs/:uid/merge', (c) => write(c, (x, b) => mergeOrganisations(x.env, x.user, x.uid, b)));

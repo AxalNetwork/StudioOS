@@ -29,8 +29,10 @@ const PAST = {
   followups: [f('f1', 'Operator X', 'open', 'Get the downtime cost estimate', 'One call, agreed in person'), f('f2', 'Buyer W', 'outcome', 'Price a three-month pilot', 'Asked us to send a proposal', { outcome: 'Pilot signed' }), f('f3', 'Insurer Z', 'missed', 'See their renewal checklist', 'They booked the slot')],
   notes_per_question: [{ index: 0, count: 1 }, { index: 1, count: 0 }, { index: 2, count: 1 }],
 };
+const answer = (state, reviewer) => ({ state, packet_uid: 'p1', title: 'Example pilot packet', version: 1, latest_version: state === 'returned' ? 2 : 1, evidence: 'Signed pilot with a cold-store operator', decided_at: '2026-10-20 09:00:00', reviewer });
+const PACKETS = { more: false, packets: [{ uid: 'p1', title: 'Example pilot packet', version: 2, study: 'Example cold-chain study', evidence: [{ key: 'a', label: 'Signed pilot with a cold-store operator' }] }] };
 const REVIEW = {
-  state: 'open', opens_on: '2026-10-10', research: { accepted: null, reason: 'review_not_available', questions: PAST.questions.map((q) => ({ ...q, notes: q.index === 1 ? 0 : 1 })) },
+  state: 'open', opens_on: '2026-10-10', research: { accepted: 1, reason: null, questions: PAST.questions.map((q) => ({ ...q, notes: q.index === 1 ? 0 : 1, answer: [answer('accepted', 'Example Reviewer'), answer('returned', 'Example Reviewer'), null][q.index] })) },
   commercial: { eligible: 1, confirmed: 1, rate: 1, reason: null, meetings: PAST.followups.map((x) => ({ uid: x.uid, organisation: x.organisation, status: x.status, outcome: x.outcome, eligible: x.status === 'outcome' })), scanned_only: ['Operator Y'] },
   decision: { choice: 'in_person', decided_at: '2026-08-14 09:00:00', planned: { money_minor: 77000, currency: 'EUR', days: 2.5 }, spent: null },
 };
@@ -124,6 +126,41 @@ for (const theme of ['light', 'dark']) for (const width of [1440, 390]) {
     await expect(page.getByTestId('event-sheet-alternative')).toHaveValue('Two buyer calls');
     await page.screenshot({ path: testInfo.outputPath(`read-again-${width}-${theme}.png`), fullPage: true });
     await sound(page, page.getByTestId('event-brief-sheet'), 'event-brief-sheet', 'read again', width);
+  });
+
+  test(`an answer is linked by keyboard, a refusal stays in the dialog and focus comes back, at ${width}px, ${theme}`, async ({ page, request }, testInfo) => {
+    let packetsDown = true, refuse = true;
+    const sent = [];
+    await open(page, request, { width, theme, at: '/my/events/past?brief=past&view=review', answer: (p, method) => {
+      if (p === '/api/event-decisions/packets') return packetsDown ? no(503, 'event_decisions_unreadable', 'Your event records could not be reached.') : { json: PACKETS };
+      if (!p.endsWith('/answers/2')) return null;
+      sent.push(method);
+      return refuse ? no(404, 'packet_not_found', 'That packet version is not one of yours.') : { json: { question: 2, linked: true } };
+    } });
+    const link = page.getByTestId('event-answer-link-2'), dialog = page.getByTestId('event-answer-dialog');
+    // A long state goes under its question; it never squeezes the question or covers it.
+    await expect(page.getByTestId('event-answer-row')).toHaveCount(3);
+    for (const row of await page.getByTestId('event-answer-row').all()) expect(await row.locator('> div > span').first().evaluate((n) => n.getBoundingClientRect().width)).toBeGreaterThanOrEqual(150);
+    await link.focus(); await page.keyboard.press('Enter');
+    await expect(dialog).toContainText('This is not the same as having none');
+    await page.screenshot({ path: testInfo.outputPath(`answer-unread-${width}-${theme}.png`), fullPage: true });
+    packetsDown = false;
+    await dialog.getByRole('button', { name: 'Retry' }).click();
+    await page.getByTestId('event-answer-packet').selectOption('p1');
+    await page.getByTestId('event-answer-item').selectOption('a');
+    await sound(page, dialog, 'event-answer-dialog', 'link an answer', width);
+    await page.screenshot({ path: testInfo.outputPath(`answer-${width}-${theme}.png`), fullPage: true });
+    await page.getByTestId('event-answer-dialog-save').click();
+    await expect(page.getByTestId('event-answer-dialog-refusal')).toContainText('not one of yours');
+    await expect(page.getByTestId('event-answer-item')).toHaveValue('a');
+    refuse = false;
+    await page.getByTestId('event-answer-dialog-save').press('Enter');
+    await expect(dialog).toHaveCount(0);
+    await expect(page.getByTestId('event-after-said')).toContainText('Answer linked to Example pilot packet, version 2');
+    await expect(link).toBeFocused();
+    expect(sent).toEqual(['PUT', 'PUT']);
+    await link.press('Enter'); await page.keyboard.press('Escape');
+    await expect(dialog).toHaveCount(0); await expect(link).toBeFocused();
   });
 
   test(`ventures that could not be read are said, with a Retry, at ${width}px, ${theme}`, async ({ page, request }, testInfo) => {

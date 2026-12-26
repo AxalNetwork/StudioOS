@@ -9,6 +9,8 @@
  *     back. The reader's and the author's place on that team is checked again on every read.
  *   · A badge scan stores the organisation and the time. It is not permission to contact anyone.
  *   · A follow-up needs an owner, a purpose and a permitted use, and there is one per organisation.
+ *   · An answer is accepted only by the standing decision on the packet version it is linked to (#10613), read each time.
+ *     A question nobody linked is not recorded, never refused. Only the member's own packets can be linked.
  *   · Nothing here writes to an event, a listing or a directory, and nothing is sent.
  */
 import type { Env, User } from '../types';
@@ -464,6 +466,69 @@ export async function mergeOrganisations(env: Env, user: User, briefUid: string,
   return { org_key: into.key, notes_moved: r[0].meta.changes, reminders_merged: a && z ? 2 : 0 };
 }
 
+// ─────────────────────────────────────────────────────────────── answers, from the member's own decision packets
+
+const PACKETS_SHOWN = 100;
+/** The newest frozen version of each of the member's packets, and the evidence in it. An assumption or an open question answers nothing. */
+export async function answerPackets(env: Env, user: User) {
+  const found = (await env.DB.prepare(`SELECT v.id, k.uid, v.title, v.version, p.title AS study FROM research_packets k JOIN research_projects p ON p.id = k.project_id
+      JOIN research_packet_versions v ON v.packet_id = k.id AND v.version = (SELECT MAX(x.version) FROM research_packet_versions x WHERE x.packet_id = k.id)
+      WHERE p.owner_user_id = ? ORDER BY v.id DESC LIMIT ?`).bind(user.id, PACKETS_SHOWN + 1).all<{ id: number; uid: string; title: string; version: number; study: string }>()).results;
+  const shown = found.slice(0, PACKETS_SHOWN);
+  const items = (await env.DB.prepare(`SELECT version_id, item_key, substr(COALESCE(title, body, item_key), 1, 200) AS label FROM research_packet_items
+      WHERE kind = 'evidence' AND version_id IN (SELECT value FROM json_each(?)) ORDER BY version_id, position`).bind(JSON.stringify(shown.map((v) => v.id))).all<{ version_id: number; item_key: string; label: string }>()).results;
+  return { more: found.length > shown.length, packets: shown.map((v) => ({ uid: v.uid, title: v.title, version: v.version, study: v.study,
+    evidence: items.filter((i) => i.version_id === v.id).map((i) => ({ key: i.item_key, label: i.label })) })) };
+}
+function askedOn(b: BriefRow, place: string): number {
+  const q = questionsOf(b).find((x) => String(x.index) === place);
+  if (!q) throw no(404, 'question_not_found', 'That question is not on this brief.');
+  return q.index;
+}
+export async function linkAnswer(env: Env, user: User, uid: string, place: string, b: Body) {
+  only(b, ['packet_uid', 'version', 'item_key']);
+  const brief = await mine(env, user, uid), question = askedOn(brief, place);
+  // Until then a question can still be reworded, moved or taken off, and a link keeps only its place.
+  if (!brief.choice) throw no(409, 'decision_required', 'Record your decision first. An answer is linked to a question that no longer changes.');
+  if (brief.choice === 'decline') throw no(409, 'event_declined', 'You declined this event, so it has no answers to review.');
+  const v = uidOk(b.packet_uid) ? await env.DB.prepare(`SELECT v.id FROM research_packet_versions v JOIN research_packets k ON k.id = v.packet_id JOIN research_projects p ON p.id = k.project_id
+      WHERE k.uid = ? AND v.version = ? AND p.owner_user_id = ?`).bind(b.packet_uid, id(b.version, 'The version'), user.id).first<{ id: number }>() : null;
+  if (!v) throw no(404, 'packet_not_found', 'That packet version is not one of yours.');
+  const item = text(b.item_key, 'The evidence', 64);
+  if (item && !(await env.DB.prepare(`SELECT 1 AS yes FROM research_packet_items WHERE version_id = ? AND item_key = ? AND kind = 'evidence'`).bind(v.id, item).first())) throw no(400, 'item_not_evidence', 'Choose a piece of evidence in that version. An assumption or an open question is not an answer.');
+  await env.DB.prepare(`INSERT INTO event_answer_links (brief_id, question, packet_version_id, item_key) VALUES (?, ?, ?, ?)
+      ON CONFLICT (brief_id, question) DO UPDATE SET packet_version_id = excluded.packet_version_id, item_key = excluded.item_key, linked_at = datetime('now')`).bind(brief.id, question, v.id, item).run();
+  return { question, linked: true };
+}
+export async function unlinkAnswer(env: Env, user: User, uid: string, place: string) {
+  const brief = await mine(env, user, uid), question = askedOn(brief, place);
+  await env.DB.prepare('DELETE FROM event_answer_links WHERE brief_id = ? AND question = ?').bind(brief.id, question).run();
+  return { question, linked: false };
+}
+type AnswerRow = { question: number; owner_user_id: number; packet_uid: string; title: string; version: number; latest: number; item: string | null; kind: 'accept' | 'return' | 'decline' | null; recorded_at: string | null; reviewer: string | null };
+const VERDICT = { accept: 'accepted', return: 'returned', decline: 'declined' } as const;
+/** Each linked question's answer, by the decision that stands on that version: the newest one nobody has reopened. */
+async function answersOf(env: Env, b: BriefRow) {
+  const rows = (await env.DB.prepare(`SELECT l.question, p.owner_user_id, k.uid AS packet_uid, v.title, v.version, (SELECT MAX(x.version) FROM research_packet_versions x WHERE x.packet_id = k.id) AS latest,
+        substr(COALESCE(i.title, i.body, i.item_key), 1, 200) AS item, d.kind, d.recorded_at, u.name AS reviewer
+      FROM event_answer_links l JOIN research_packet_versions v ON v.id = l.packet_version_id JOIN research_packets k ON k.id = v.packet_id JOIN research_projects p ON p.id = k.project_id
+      LEFT JOIN research_packet_items i ON i.version_id = v.id AND i.item_key = l.item_key
+      LEFT JOIN research_packet_decisions d ON d.id = (SELECT MAX(y.id) FROM research_packet_decisions y WHERE y.version_id = v.id AND NOT EXISTS (SELECT 1 FROM research_packet_reopenings o WHERE o.decision_id = y.id))
+      LEFT JOIN users u ON u.id = d.reviewer_user_id WHERE l.brief_id = ?`).bind(b.id).all<AnswerRow>()).results;
+  // A study that is no longer this member's says nothing about its packet, and is not counted either way.
+  return new Map(rows.map((r) => [r.question, r.owner_user_id !== b.user_id ? { state: 'unavailable' as const }
+    : { state: r.kind ? VERDICT[r.kind] : 'not_decided' as const, packet_uid: r.packet_uid, title: r.title, version: r.version, latest_version: r.latest, evidence: r.item, decided_at: r.recorded_at, reviewer: r.reviewer }]));
+}
+function researchOf(b: BriefRow, notes: NoteRow[], answers: Awaited<ReturnType<typeof answersOf>>) {
+  const readable = [...answers.values()].filter((a) => a.state !== 'unavailable');
+  return {
+    accepted: readable.length ? readable.filter((a) => a.state === 'accepted').length : null,
+    // Nothing linked is not an answer refused, so there is no 0 to show.
+    reason: readable.length ? null : answers.size ? 'answers_unavailable' as const : 'no_answer_linked' as const,
+    questions: questionsOf(b).map((q) => ({ ...q, notes: notes.filter((n) => n.question === q.index).length, answer: answers.get(q.index) ?? null })),
+  };
+}
+
 // ─────────────────────────────────────────────────────────────── one brief, and its 30-day review
 
 const parts = async (env: Env, b: BriefRow) => {
@@ -498,14 +563,13 @@ export async function review(env: Env, user: User, uid: string, see: SeeEvents, 
   const opens = stamp(date.ends_at ?? date.starts_at!) + REVIEW_AFTER_DAYS * DAY;
   const opens_on = dayIn(opens, date.timezone);
   if (now < opens) return { state: 'not_yet' as const, opens_on };
-  const { notes, follow } = await parts(env, b);
+  const [{ notes, follow }, answers] = await Promise.all([parts(env, b), answersOf(env, b)]);
   const rows = follow.filter((f) => f.status !== 'merged');
   const eligible = rows.filter((f) => f.status === 'outcome' || f.status === 'no_outcome').length, confirmed = rows.filter((f) => f.status === 'outcome').length;
   const chosen = (JSON.parse(b.options_json) as Record<Choice, Option>)[b.choice];
   return {
     state: 'open' as const, opens_on,
-    // #10613 records who accepted an answer. Until it does, no answer is called accepted, and none is called refused.
-    research: { accepted: null, reason: 'review_not_available', questions: questionsOf(b).map((q) => ({ ...q, notes: notes.filter((n) => n.question === q.index).length })) },
+    research: researchOf(b, notes, answers),
     commercial: {
       eligible, confirmed, rate: eligible ? confirmed / eligible : null,
       // An open follow-up has no result yet, which is not the same as a meeting nobody held.
