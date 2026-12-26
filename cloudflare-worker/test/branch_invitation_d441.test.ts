@@ -32,7 +32,9 @@ const USERS = `
     name TEXT,
     role TEXT NOT NULL DEFAULT 'exploring',
     is_active INTEGER NOT NULL DEFAULT 1,
-    email_verified INTEGER NOT NULL DEFAULT 0
+    email_verified INTEGER NOT NULL DEFAULT 0,
+    jwt_min_iat INTEGER, password_hash TEXT, totp_recovery_codes TEXT, tfa_methods TEXT,
+    linkedin_sub TEXT, linkedin_email TEXT, linkedin_name TEXT, linkedin_connected_at TEXT
   );
   CREATE TABLE activity_logs (
     id INTEGER PRIMARY KEY AUTOINCREMENT,

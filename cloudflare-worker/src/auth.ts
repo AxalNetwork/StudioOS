@@ -573,7 +573,8 @@ async function resolveCurrentUser(c: Context<{ Bindings: Env }>): Promise<User |
  *      the token, so signing the operator out ends the support sessions they
  *      hold. Ending the record ends the token on its next request.
  *   3. A token with a `jti` must match a `user_sessions` row that is not
- *      revoked.
+ *      revoked, and is refused while an account that signed up from a deck link
+ *      has not proven its email.
  *
  * Any store that cannot be read is a refusal (`*_unavailable`). A token
  * without its binding (`jti`, or `sid` for an HQ support session) is a shape
@@ -592,6 +593,7 @@ export type SessionStanding =
       | 'below_floor'
       | 'session_unknown'
       | 'session_revoked'
+      | 'email_unproven'
       | 'session_store_unavailable'
       | 'support_session_unbound'
       | 'support_session_ended'
@@ -607,7 +609,7 @@ function iatSeconds(iat: unknown): number | null {
 export async function sessionStanding(
   env: Env,
   payload: JWTPayload,
-  user: { id: number; jwt_min_iat?: number | null },
+  user: { id: number; jwt_min_iat?: number | null; email_verified?: unknown },
 ): Promise<SessionStanding> {
   const iat = iatSeconds(payload.iat);
   const floor = Number(user.jwt_min_iat ?? 0);
@@ -672,6 +674,19 @@ export async function sessionStanding(
   }
   if (!sess) return { ok: false, reason: 'session_unknown' };
   if (sess.revoked_at) return { ok: false, reason: 'session_revoked' };
+  // A deck link used to sign a new account in before its email was proven. No path does now; one opened earlier ends
+  // here until the email is proven, whatever factor it was raised to since. A support session is an operator's.
+  if (payload.sid == null && !operator && !user.email_verified) {
+    try {
+      const fromDeck = await env.DB.prepare(
+        "SELECT 1 AS x FROM deck_share_conversions WHERE user_id = ? AND type = 'signup' LIMIT 1",
+      ).bind(payload.user_id).first();
+      if (fromDeck) return { ok: false, reason: 'email_unproven' };
+    } catch (e) {
+      // No table: no account here ever signed up from a deck link.
+      if (!/no such table/i.test(String((e as Error)?.message ?? ''))) return { ok: false, reason: 'session_store_unavailable' };
+    }
+  }
   try {
     // T22.6 — Coalesce last_seen_at writes. Only update if the row's
     // existing value is >5 min old. Prevents a write per request on a

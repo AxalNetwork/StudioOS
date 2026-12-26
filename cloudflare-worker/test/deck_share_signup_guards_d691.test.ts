@@ -41,8 +41,8 @@ const SOLVED = 'solved-challenge-d691';
 const DECK = 5;
 const IP = '198.51.100.77';
 const EMAIL = 'deck.viewer.d691@example.test';
-// D4669 — `user_sessions`: the signup's session is bound to a row like every other sign-in.
-const TABLES = ['users', 'activity_logs', 'onboarding_progress', 'pitch_decks', 'projects', 'pitch_deck_share_tokens', 'user_sessions'];
+// D11319: `user_sessions` stays empty; the emailed link signs the viewer in.
+const TABLES = ['users', 'activity_logs', 'onboarding_progress', 'pitch_decks', 'projects', 'pitch_deck_share_tokens', 'user_sessions', 'user_role_review'];
 
 function b64url(bytes: Uint8Array): string {
   let s = '';
@@ -157,7 +157,7 @@ test('an existing email behind a failed challenge gets 403, not the 409 that wou
   assert.equal(r.body.requires_login, undefined);
 });
 
-test('a solved challenge creates the user exactly as before', async () => {
+test('a solved challenge creates an Exploring account and signs nobody in (D11319)', async () => {
   const { db, env } = fixture();
   await liveLink(db);
   const r = await signup(env, { turnstileToken: SOLVED });
@@ -165,11 +165,10 @@ test('a solved challenge creates the user exactly as before', async () => {
   assert.equal(r.body.ok, true);
   assert.equal(r.body.email, EMAIL);
   const u = db.prepare('SELECT email, role, email_verified FROM users').all() as any[];
-  assert.deepEqual(u.map((x) => ({ ...x })), [{ email: EMAIL, role: 'investor', email_verified: 0 }]);
+  assert.deepEqual(u.map((x) => ({ ...x })), [{ email: EMAIL, role: 'exploring', email_verified: 0 }]);
   assert.equal(count(db, `SELECT COUNT(*) AS n FROM activity_logs WHERE action = 'user_registered'`), 1);
   assert.equal(count(db, `SELECT COUNT(*) AS n FROM activity_logs WHERE action = 'turnstile_failed'`), 0);
-  assert.equal(count(db, `SELECT COUNT(*) AS n FROM user_sessions WHERE factor = 'deck_share'`), 1,
-    'the signup session has no row that could end it');
+  assert.equal(count(db, 'SELECT COUNT(*) AS n FROM user_sessions'), 0, 'the signup opened a session');
   // The existing-email refusal stays, behind a solved challenge.
   const again = await signup(env, { turnstileToken: SOLVED });
   assert.equal(again.status, 409);

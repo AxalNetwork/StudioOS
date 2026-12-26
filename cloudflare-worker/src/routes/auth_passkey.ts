@@ -35,6 +35,7 @@ import { hashEmail } from '../util/hashEmail';
 import { AUTH_ERROR_STATUSES } from '../util/authErrors';
 import { rpID, rpName, expectedOrigins } from '../util/webauthn';
 import { normalizeEmail } from '../util/accountEmail';
+import { refuse } from '../util/refusal';
 
 const passkey = new Hono<{ Bindings: Env }>();
 
@@ -295,6 +296,8 @@ passkey.post('/auth-verify', async (c) => {
       if (!rows.length) { await sql.end(); await passkeyRefuse('account_not_found', { userId: Number(stored.user_id) }); return c.json({ error: 'Account not found.' }, 401); }
       user = rows[0];
       if (Number(user.is_active ?? 1) === 0) { await sql.end(); await passkeyRefuse('inactive', { userId: Number(user.id), email: String(user.email) }); return c.json({ error: 'Your Axal account is inactive. Contact support.' }, 403); }
+      // As /login and SMS sign-in do: an account signs in only once its email is proven.
+      if (!user.email_verified) { await sql.end(); await passkeyRefuse('email_unverified', { userId: Number(user.id), email: String(user.email) }); return refuse(c, 403, { code: 'email_unverified', message: 'Confirm your email first: ask for a sign-in link on the sign-in page.' }); }
 
       const jti = crypto.randomUUID();
       const jwtToken = await createJWT(c.env, user.id, user.email, user.role, undefined, jti);
