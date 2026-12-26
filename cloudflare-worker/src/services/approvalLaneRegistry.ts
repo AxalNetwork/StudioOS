@@ -255,7 +255,8 @@ export const APPROVAL_LANES: Readonly<Record<ApprovalLaneKey, LaneFacts>> = {
   },
   formation_cases: {
     label: 'Formation cases waiting on HQ', group: 'hq', scope: 'hq', notifies: 'Nobody yet',
-    decidedOn: null, undecidedReason: 'Read and assign here. Case actions are recorded in Formation.',
+    // D6701 (#6701): HQ's formation console, where a case's actions are taken.
+    decidedOn: 'Programs › Formation',
     decisions: { recorded: false, reason: 'This lane assigns HQ owners. The case timeline records formation actions.' },
   },
 };

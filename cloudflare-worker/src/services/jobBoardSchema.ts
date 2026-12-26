@@ -12,9 +12,15 @@
  * the founder-facing hiring board.
  */
 import type { Env } from '../types';
-import { bindingKey } from '../util/schemaBootstrap';
+import { bindingKey, runSchemaGroups } from '../util/schemaBootstrap';
 
 const READY = new WeakMap<object, boolean>();
+
+/** What the three job-board routers answer (503) while the tables are not usable. */
+export const JOB_BOARD_NOT_READY = {
+  code: 'job_board_schema_not_ready',
+  message: 'The job board is not available right now. Nothing was changed. Please try again in a moment.',
+};
 
 const STATEMENTS: string[] = [
   `CREATE TABLE IF NOT EXISTS job_postings (
@@ -72,8 +78,7 @@ const STATEMENTS: string[] = [
   `CREATE INDEX IF NOT EXISTS idx_job_applications_email
      ON job_applications (email)`,
   // D664 (migration 443): a team and target start on a role, a moving stage on
-  // an application. On an older dev database these fail as duplicates once
-  // applied, which the loop below treats as already done.
+  // an application. `runSchemaBootstrap` skips each one whose column exists.
   `ALTER TABLE job_postings ADD COLUMN team TEXT`,
   `ALTER TABLE job_postings ADD COLUMN target_start TEXT`,
   `ALTER TABLE job_applications ADD COLUMN stage TEXT NOT NULL DEFAULT 'applied' CHECK (stage IN ('applied', 'screen', 'interview', 'offer', 'hired', 'declined'))`,
@@ -92,6 +97,11 @@ const STATEMENTS: string[] = [
   `ALTER TABLE job_postings ADD COLUMN published_at TEXT`,
 ];
 
+/**
+ * True when the job-board tables are usable. False after a genuine failure,
+ * which is not remembered: the routers answer 503 and the next request tries
+ * again (#5343).
+ */
 export async function ensureJobBoardSchema(env: Env): Promise<boolean> {
   if (READY.get(bindingKey(env))) return true;
   // Production migrations own this schema. Keep the lazy setup for local and
@@ -100,20 +110,7 @@ export async function ensureJobBoardSchema(env: Env): Promise<boolean> {
     READY.set(bindingKey(env), true);
     return true;
   }
-  try {
-    for (const ddl of STATEMENTS) {
-      try {
-        await env.DB.prepare(ddl).run();
-      } catch (e) {
-        // An individual already-exists / partial-state statement must not
-        // abort the rest of the bootstrap.
-        console.warn('[jobBoardSchema] statement failed (continuing)', (e as Error).message);
-      }
-    }
-    READY.set(bindingKey(env), true);
-    return true;
-  } catch (e) {
-    console.error('[jobBoardSchema] bootstrap failed', e);
-    return false;
-  }
+  const ok = await runSchemaGroups(env, 'jobBoardSchema', [STATEMENTS]);
+  if (ok) READY.set(bindingKey(env), true);
+  return ok;
 }

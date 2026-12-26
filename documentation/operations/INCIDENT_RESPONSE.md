@@ -308,6 +308,8 @@ finish technical mitigation.
 
 ### Independent file copy and heartbeat (D6653)
 
+To restore files, follow [`FILE_RECOVERY.md`](FILE_RECOVERY.md). It covers both copies and lists what is still to be proven.
+
 Provision the independent bucket and its retention policy outside the production
 account, with the same approved record-class/legal-basis limits. Values belong
 only in Actions settings. No outside bucket, credential or enable flag is

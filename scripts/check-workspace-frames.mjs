@@ -200,22 +200,10 @@ const KNOWN_FAILED_READ_DEFECTS = new Map([
     { claim: 'zero', text: 'Open slots 0 after buffers and cap · 0 slots in the grid' },
     { claim: 'zero', text: 'Held unpaid 0 nothing is waiting on a payout account' },
   ] }],
-  ['advisor /practice/earnings', { issue: 10345, findings: [
-    // The Card's text starts with the month ("Note for December 2026"), so the empty claim is named by its phrase.
-    { claim: 'empty', includes: 'No runs of this yet, so there is no average to quote.' },
-  ] }],
   ['partner /network/relationships', { issue: 10341, findings: [
     { claim: 'zero', text: 'Contacts 0 across 0 organizations' },
     { claim: 'zero', text: 'Unassigned 0 no one at the firm owns these' },
     { claim: 'zero', text: 'Platform-sourced 0 read-only to the firm' },
-  ] }],
-  ['partner /network/introductions', { issue: 10342, findings: [
-    { claim: 'zero', text: 'Made 0 outcome recorded' },
-    { claim: 'zero', text: 'At a gate 0 cannot advance without consent' },
-    { claim: 'zero', text: 'Declined 0 terminal, not re-asked' },
-    { claim: 'zero', text: 'With economics 0 referral fee stated on the row' },
-    { claim: 'empty', text: 'No introductions yet Complete your profile and values assessment so the matching engine can curate '
-      + 'the right people for you — then check back, or search now.' },
   ] }],
 ]);
 // An exemption with no tracking issue, or a malformed one, fails every run rather than quietly matching nothing.

@@ -9,3 +9,8 @@ The campaign wizard uses one venture/segment consent-summary reading in
 Audience and Schedule. Unrecorded segment or imported-list membership remains
 Not recorded. Marketing consent and venture suppression remain the stores
 introduced by #4511. This integration adds no sending or migration.
+
+D10823 (#10823) builds DS7 and MK7: the card's last recorded event with the
+sent step and its day (`step_sent`), and the sheet's Sequence line and sent
+steps (`sequences`, `steps_sent` on `GET /api/grow/prospects/:uid`), with Book
+a demo beside Move to.
