@@ -7,6 +7,8 @@ import { bucketForPath, zoneForPath } from '../shellConfig';
 import { COMPARE, PAGE_LINE as DEAL_FLOW_LINE, ROOMS, ROUND_CALLS, TITLE as DEAL_FLOW_TITLE, compareIds, dealsPageTitle, viewOf as dealFlowViewOf } from '../../pages/investor/dealflow/dealFlowModel';
 import { STATES as ROOM_STATES } from '../../components/deals/dealRoomCopy';
 
+/** D5918 part 2 (#5918, Deals v2 DE18): the rail's foot on every Deals page. */
+export const DEALS_TRUST = 'Eadwyn drafts and explains. It never makes the investment decision.';
 const COMPARE_TITLE = 'Compare';
 const ROOMS_TITLE = 'Deal rooms';
 // D4815 (#4815): the deal rooms at their own route, `/deals/rooms` (owner's pick B, 2026-11-09).
@@ -125,6 +127,7 @@ export default function InvestorDealsRoutes() {
           workspace="Deals"
           role="investor"
           stance="Manual workspace"
+          trust={DEALS_TRUST}
           note="Your pipeline, deal rooms, votes and invitations work without AI. Scores appear only when they exist in the live deal record. Eadwyn drafts only when you ask. This view never invents a memo, cost, model, or result."
           coverage={[`${isRoundCalls ? ROUND_CALLS_TITLE : isRooms ? ROOMS_TITLE : isRoot || isCompare ? DEAL_FLOW_TITLE : zone?.label || DEAL_FLOW_TITLE} · live deal records only`]}
           coverageNote="Founder-sourced and shared objects retain their provenance. Existing server access controls remain authoritative."
