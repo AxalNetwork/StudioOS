@@ -12,7 +12,7 @@ import { CONTRACT_DOC_TYPES } from './admin_contracts';
 import { getActiveTemplateBody, getTemplate } from '../services/legalTemplateStore';
 import { applyMergeFields } from '../services/mergeFields';
 import { checkCompanyName } from '../services/nameCheck';
-import { catalogueHandoffSteps, catalogueJurisdictions } from '../services/formationCatalogueReaders';
+import { catalogueHandoffSteps, catalogueJurisdiction, catalogueJurisdictions } from '../services/formationCatalogueReaders';
 import { orderQuoteRefusal } from '../services/incorporationQuote';
 import { stripeCall } from './billing';
 import { invoiceClientSecret, invoicePaymentIntentId } from '../services/stripeInvoiceShape';
@@ -129,7 +129,7 @@ legal.get('/name-check', async (c) => {
   const jurisdictionId = (c.req.query('jurisdiction_id') || '').trim();
   const name = (c.req.query('name') || '').trim();
   if (name.length < 2) return c.json({ error: 'A company name of at least 2 characters is required.' }, 400);
-  if (!JURISDICTIONS.some((j) => j.id === jurisdictionId)) {
+  if (!await catalogueJurisdiction(c.env, jurisdictionId, JURISDICTIONS)) {
     return c.json({ error: `Unknown jurisdiction: ${jurisdictionId}` }, 400);
   }
 
@@ -241,7 +241,7 @@ legal.post('/incorporate/wizard', async (c) => {
     registered_agent_address?: string;
   }>();
 
-  const j = JURISDICTIONS.find((x) => x.id === body.jurisdiction_id);
+  const j = await catalogueJurisdiction(c.env, body.jurisdiction_id, JURISDICTIONS);
   if (!j) return c.json({ error: `Unknown jurisdiction: ${body.jurisdiction_id}` }, 400);
   if (!body.company_name?.trim()) return c.json({ error: 'company_name is required' }, 400);
 
@@ -474,7 +474,7 @@ legal.post('/incorporate/checkout', async (c) => {
 
   const { kase, refused } = await orderCase(c, user, body);
   if (refused) return refused;
-  const j = kase ? { id: kase.formKey, label: kase.formKey } : JURISDICTIONS.find((x) => x.id === body.jurisdiction_id);
+  const j = kase ? { id: kase.formKey, label: kase.formKey } : await catalogueJurisdiction(c.env, body.jurisdiction_id, JURISDICTIONS);
   if (!j) return c.json({ error: `Unknown jurisdiction: ${body.jurisdiction_id}` }, 400);
   if (!body.company_name?.trim()) return c.json({ error: 'company_name is required' }, 400);
   if (body.company_uid != null && body.project_id != null) return c.json({ error: 'Order for a venture or for a company, not both' }, 400);
@@ -708,7 +708,7 @@ legal.post('/incorporation/order', async (c) => {
 
   const { kase, refused } = await orderCase(c, user, body);
   if (refused) return refused;
-  const j = kase ? { id: kase.formKey, label: kase.formKey } : JURISDICTIONS.find((x) => x.id === body.jurisdiction_id);
+  const j = kase ? { id: kase.formKey, label: kase.formKey } : await catalogueJurisdiction(c.env, body.jurisdiction_id, JURISDICTIONS);
   if (!j) return c.json({ error: `Unknown jurisdiction: ${body.jurisdiction_id}` }, 400);
   const companyName = body.company_name?.trim();
   if (!companyName) return c.json({ error: 'company_name is required' }, 400);
@@ -883,7 +883,7 @@ legal.post('/incorporation/order', async (c) => {
 legal.get('/incorporation/quote', async (c) => {
   await requireAuth(c);
   const jurisdictionId = String(c.req.query('jurisdiction_id') || '');
-  const j = JURISDICTIONS.find((x) => x.id === jurisdictionId);
+  const j = await catalogueJurisdiction(c.env, jurisdictionId, JURISDICTIONS);
   if (!j) {
     return c.json({ error: 'unknown_jurisdiction', message: 'That jurisdiction cannot be formed here.' }, 400);
   }
