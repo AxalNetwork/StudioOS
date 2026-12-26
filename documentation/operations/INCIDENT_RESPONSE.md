@@ -162,10 +162,19 @@ There is one Super Admin, so nobody can do this from inside the product. Use the
 
 1. **Check that it is real.** Do not reply to the message or use its links or numbers. Open the provider's own site
    yourself, or call a number you already had.
-2. Cut the provider off for everyone. There is no switch for this yet, so it is a release
-   ([DEPLOY.md](DEPLOY.md)). Asking each customer to disconnect is slower and is never the only step.
-3. Tell the affected customers the same day.
-4. Switch it back on only after the provider confirms new keys, and one test connection works.
+2. **Cut the provider off for everyone.** A Super Admin throws its switch on HQ · Platform → Switches, with a reason
+   ([D11104](../architecture/decisions/D11104.md)). With the console down, use
+   `POST /api/admin/platform/switches/provider_off:<provider key>` with `action: "throw"` and a reason;
+   `GET /api/admin/platform/switches` lists the keys. It reaches everywhere in the times given for Eadwyn above, and a
+   sync that has already started finishes. Then check that the switch reads as thrown.
+   - Google Calendar and Google Workspace share one sign-in, so either switch stops both.
+   - The switch does not cover LinkedIn, Telegram, WhatsApp, custom connectors or "Sign in with Google". Those still take a
+     release ([DEPLOY.md](DEPLOY.md)).
+   - It does not reach branch deployments, and it revokes nothing at the provider: customers keep their connection, and
+     their keys there still work.
+3. Tell the affected customers the same day, and ask them to remove Axal's access at the provider if it advises that.
+4. Release the switch only after the provider confirms new keys. Then check at once that one test connection works, and
+   throw it again if it does not: no connection can be tested while the switch is thrown.
 
 ### A data room reached the wrong person
 
@@ -509,5 +518,6 @@ non-involved engineer.
   a "Mitigated" template, and the DEPLOY.md pointer for stuck releases.
 - **2026-12-24** — Owner walk-through (#10620): the pilot's roles, stopping one agent run, and the steps for one
   account, provider or data room.
+- **2026-12-26** — A breached provider is cut off with its switch, not a release (#11104).
 
 R2 retention reference: [Cloudflare bucket locks](https://developers.cloudflare.com/r2/buckets/bucket-locks/).
