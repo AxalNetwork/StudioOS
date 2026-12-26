@@ -52,6 +52,7 @@ import { mappingSignature } from './signature';
 import { retractTypeformReviews } from './reviewCleanup';
 import { TypeformReadError, answerFor, formFields, responseHead, responsesLink, typeformRead, RESPONSE_ID, type FetchLike, type FormField, type ReadTarget, type TypeformErrorCode, type TypeformRegion } from './api';
 import { qualifyingAnswer, typeformMapping, MAX_MAPPINGS, type MappingRule } from './mappings';
+import { ProviderPausedError } from '../providerPause';
 
 export const SYNC_LIMITS = Object.freeze({ pageSize: 200, pagesPerRun: 10, reconcileBatch: 25, reconcileLookupsPerRun: 8 });
 export const LEASE_MS = 5 * 60_000;
@@ -208,7 +209,7 @@ export const validatedRegion = (value: unknown): TypeformRegion | null => (value
 async function target(env: Env, deps: ImportDeps, row: SyncRow): Promise<ReadTarget> {
   let session: ImportSession;
   try { session = await deps.session(row.integration_id); } catch (e) {
-    if (e instanceof TypeformReadError || e instanceof TypeformSessionBusy) throw e;
+    if (e instanceof TypeformReadError || e instanceof TypeformSessionBusy || e instanceof ProviderPausedError) throw e;
     throw new TypeformReadError('access_revoked');
   }
   const region = validatedRegion(session?.region);
@@ -286,6 +287,7 @@ export async function syncTypeformForm(env: Env, deps: ImportDeps, key: SyncKey)
     ).bind(out.outcome, nowIso, nowIso, done ? 1 : 0, sync.id).run();
   } catch (e) {
     if (e instanceof TypeformSessionBusy) { out.outcome = 'busy'; return out; }
+    if (e instanceof ProviderPausedError) throw e; // D11104: nothing is stored on the form; the route says who paused it
     const f = failure(e, now);
     out.outcome = f.state; out.retry_after = f.retryAfter;
     await setState(env, sync.id, f.state, nowIso, { retryAfter: f.retryAfter }).catch(() => {});
@@ -390,6 +392,7 @@ export async function reconcileTypeformDeletions(env: Env, deps: ImportDeps, key
     }
   } catch (e) {
     if (e instanceof TypeformSessionBusy) { out.outcome = 'busy'; return out; }
+    if (e instanceof ProviderPausedError) throw e; // D11104: nothing is stored on the form; the route says who paused it
     const f = failure(e, now);
     out.outcome = f.state;
     await setState(env, sync.id, f.state, nowIso, { retryAfter: f.retryAfter }).catch(() => {});

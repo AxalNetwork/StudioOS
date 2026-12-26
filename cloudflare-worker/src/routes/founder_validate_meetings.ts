@@ -55,7 +55,7 @@ import { IntakeError, openSession, writableInterview, writableSession, type Scop
 import { providerAvailable } from '../services/channels/connections';
 import { MEETING_PROVIDERS, PROVIDER_LABEL, type MeetingProvider } from '../services/channels/types';
 import {
-  MEETING_ERRORS, MeetingProviderError, cancelRef, importMeetingRef, loadRef, meetingView, memberRef, withinCallSlot,
+  MEETING_ERRORS, MeetingProviderError, PAUSED_CODES, cancelRef, importMeetingRef, loadRef, meetingView, memberRef, withinCallSlot,
   type MeetingErrorCode, type MeetingImporter, type MeetingRef,
 } from '../services/channels/meetings';
 import { readCappedBody } from '../services/channels/events';
@@ -803,6 +803,8 @@ meetings.post('/interviews/:id/meetings/:refUid/import', async (c) => {
   if (!available(c.env, ref.provider)) return refuse(c, 503, { code: 'provider_unavailable', message: UNAVAILABLE[ref.provider] });
   // Run here rather than queued: the member pressed the button and waits for the answer.
   const outcome = await IMPORTERS[ref.provider](c.env, ref, {});
+  // D11104: the call was left waiting, and the member is told who paused it.
+  if (outcome.code && PAUSED_CODES.has(outcome.code)) return providerRefusal(c, new MeetingProviderError(outcome.code, true));
   const fresh = await loadRef(c.env, ref.uid);
   if (!fresh) return refuse(c, 404, { code: 'meeting_not_found', message: 'That call no longer exists.' });
   return c.json({ meeting: view(fresh), outcome: outcome.status, segments: outcome.segments });

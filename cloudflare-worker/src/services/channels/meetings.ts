@@ -71,6 +71,7 @@ export const MEETING_ERRORS = {
   zoom_not_connected: 'Zoom is not connected to your Axal account. Connect it in Account › Connectors, then retry.',
   zoom_reconnect: 'Zoom no longer accepts Axal’s access. Reconnect Zoom in Account › Connectors, then retry.',
   zoom_unreachable: 'Zoom did not answer. Try again in a minute.',
+  zoom_paused: 'Axal has paused Zoom for every customer. Nothing is wrong with your connection. Try again once Axal turns it back on.',
   // D886 (#2582): the notetaker's Zoom join token.
   zoom_waiting_for_host: 'Join the call first; Eadwyn AI follows.',
   zoom_obf_scope_missing: 'Reconnect Zoom in Account › Connectors so the notetaker may join your calls, then retry.',
@@ -112,6 +113,9 @@ export const MEETING_ERRORS = {
   stt_failed: 'The call’s audio could not be transcribed. Try again in a minute.',
 } as const;
 export type MeetingErrorCode = keyof typeof MEETING_ERRORS;
+
+/** D11104: HQ switched the provider off. Nothing went wrong with the call, so neither code is ever stored on one. */
+export const PAUSED_CODES: ReadonlySet<MeetingErrorCode> = new Set<MeetingErrorCode>(['zoom_paused', 'meet_paused']);
 
 /** The code behind a stored sentence, or null (no error, or one from an older wording). */
 export function errorCodeOf(lastError: string | null): MeetingErrorCode | null {
@@ -363,6 +367,11 @@ export async function importMeetingRef(
   if (got.kind === 'none') {
     await setRefStatus(env, ref.id, 'no_transcript', got.code);
     return { status: 'no_transcript', code: got.code, retryable: false, segments: 0 };
+  }
+  if (got.kind === 'error' && PAUSED_CODES.has(got.code)) {
+    // D11104: the call keeps waiting, so the sweep imports it once the provider is back on. One that had failed waits again.
+    if (ref.status === 'failed') await setRefStatus(env, ref.id, 'ended', null);
+    return { status: 'waiting', code: got.code, retryable: true, segments: 0 };
   }
   if (got.kind === 'error') {
     await setRefStatus(env, ref.id, 'failed', got.code);
