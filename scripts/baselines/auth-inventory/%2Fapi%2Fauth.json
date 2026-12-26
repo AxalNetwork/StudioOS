@@ -36,7 +36,9 @@
   "GET /api/auth/magic/verify": {
     "review": "no_gate_found",
     "kind": "sign_in",
-    "state": "unreviewed"
+    "state": "verified",
+    "test": "cloudflare-worker/test/authz_signin_links_d4570.test.ts",
+    "note": "D4570-p31: the link is claimed in one statement, so it opens one session, for the account of its own address; expired, spent and unknown read the same. The session is email_only, with a step-up due in seven days. A new address becomes an exploring member, never a role."
   },
   "GET /api/auth/recover/email/verify": {
     "review": "no_gate_found",
@@ -53,7 +55,9 @@
   "GET /api/auth/verify-email": {
     "review": "no_gate_found",
     "kind": "sign_in",
-    "state": "unreviewed"
+    "state": "verified",
+    "test": "cloudflare-worker/test/authz_signin_links_d4570.test.ts",
+    "note": "D4570-p31: the emailed token is matched by its SHA-256 hash only; the answer says whether the link is live and names nobody, and nothing changes. Ten tries per network, closed when the limiter cannot be read."
   },
   "POST /api/auth/apple/callback": {
     "review": "no_gate_found",
@@ -63,7 +67,9 @@
   "POST /api/auth/confirm-verify-email": {
     "review": "no_gate_found",
     "kind": "sign_in",
-    "state": "unreviewed"
+    "state": "verified",
+    "test": "cloudflare-worker/test/authz_signin_links_d4570.test.ts",
+    "note": "D4570-p31: the emailed token is matched by its SHA-256 hash, proves only the account it was issued for, and works once; an inactive account is a 403. The session is email_only, with a step-up due in seven days. A body cannot name another account or a role."
   },
   "POST /api/auth/google/popup": {
     "review": "no_gate_found",
@@ -85,7 +91,9 @@
   "POST /api/auth/magic/start": {
     "review": "no_gate_found",
     "kind": "sign_in",
-    "state": "unreviewed"
+    "state": "verified",
+    "test": "cloudflare-worker/test/authz_signin_links_d4570.test.ts",
+    "note": "D4570-p31: one 202 for every valid address, account or not; the link goes only to the address given, only its hash is kept, and a new link retires that address's earlier ones. Limited per network and per address, closed when the limiter cannot be read."
   },
   "POST /api/auth/passkey/auth-options": {
     "review": "no_gate_found",
@@ -180,7 +188,9 @@
   "POST /api/auth/support/redeem": {
     "review": "no_gate_found",
     "kind": "sign_in",
-    "state": "unreviewed"
+    "state": "verified",
+    "test": "cloudflare-worker/test/authz_signin_links_d4570.test.ts",
+    "note": "D4570-p31: a branch only; HQ is a 404. HQ's one-time code is matched by its SHA-256 hash and claimed in one statement for its own active account; unknown, used and expired read the same. The session lasts 30 minutes and is recorded."
   },
   "POST /api/auth/verify-totp": {
     "review": "no_gate_found",
