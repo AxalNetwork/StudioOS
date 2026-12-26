@@ -56,6 +56,7 @@ function world({ migrate = true } = {}) {
   addColumnsFrom(db, sql('migrations/597_company_archive_and_events.sql'), 'company_profiles');
   db.exec(sql('migrations/712_team_agents.sql'));
   if (migrate) db.exec(PERSONA_MIGRATION);
+  db.exec(sql('migrations/202612231603_10630_agent_reassignments.sql')); // D10630 part 2: the revision an edit checks
   db.exec(stripForeignKeys(sql('migrations/727_scope_goals_and_tasks.sql')));
   const user = db.prepare("INSERT INTO users (id, uid, email, name, role, founder_id, subscription_tier, subscription_status) VALUES (?, ?, ?, ?, ?, ?, ?, 'active')");
   user.run(EDITOR, 'u-editor', 'editor@example.test', 'Eve Editor', 'founder', 100, 'growth');

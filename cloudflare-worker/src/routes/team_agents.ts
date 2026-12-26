@@ -77,6 +77,7 @@ import { AREAS, ROLE_PERSONA, VALUE_LEGEND, personaOf } from '../services/agents
 import { PLATFORM_CAP_MAX_MICROUSD, RETIRED_PAUSE, galleryPersonas, loadPersonaSettings, maxCapOf, personaView, statusOf, unavailable } from '../services/agents/rosterAdmin';
 import { capAboveOffer, deployPlan, deployStatements, isDeployed, maxCapOfCopy, offerableOf, offersWithEntries } from '../services/agents/registryDeploy';
 import { checkRules, diffRules } from '../services/agents/rulebook';
+import { HANDOFF_PAUSE, endRunsStatements, forgetRuns, openRequest, type Assigned } from '../services/agents/reassignment';
 import { SPONSOR_WORDS, capResumesAt, sponsorRefusal, teamMembers } from '../services/agents/sponsor';
 import { notify } from '../services/notify';
 import { outsideBindingForAgent, revokeOutsideBinding, OutsideProviderCleanupPending } from '../services/agents/outsideAssistant';
@@ -540,6 +541,10 @@ router.patch('/agents/:uid', async (c) => {
           && statusOf((await loadPersonaSettings(c.env)).get(a.persona_key)) === 'retired') {
           return say(c, 409, 'persona_retired', 'Axal VC HQ retired this agent. It cannot be resumed.');
         }
+        // D10630 part 2: while someone is being asked to take the agent, it waits for them or for the request's cancel.
+        if (b.status === 'active' && a.paused_reason === HANDOFF_PAUSE && await openRequest(c.env, a.id)) {
+          return say(c, 409, 'handoff_open', 'This agent is waiting for its new sponsor to accept. Cancel the request to resume it.');
+        }
         next.status = b.status; next.paused_reason = b.status === 'paused' ? 'manual' : null;
         events.push([b.status === 'paused' ? 'paused' : 'resumed', b.status === 'paused' ? { reason: 'manual' } : undefined]);
       }
@@ -568,10 +573,14 @@ router.patch('/agents/:uid', async (c) => {
       if (!n.ok) return say(c, 400, 'invalid_name', `A name is at most ${NAME_MAX} characters.`);
       next[k] = n.value;
     }
-    await c.env.DB.prepare(
+    // D10630 part 2: only over what was read. A sponsor who accepted meanwhile keeps the cap they accepted.
+    const u = await c.env.DB.prepare(
       `UPDATE team_agents SET status = ?, paused_reason = ?, monthly_cap_microusd = ?, first_name = ?, last_name = ?,
-         updated_at = CURRENT_TIMESTAMP WHERE id = ?`,
-    ).bind(next.status, next.paused_reason, next.cap, next.first_name, next.last_name, a.id).run();
+         updated_at = CURRENT_TIMESTAMP
+       WHERE id = ? AND assignment_revision = ? AND status = ? AND paused_reason IS ? AND monthly_cap_microusd = ?`,
+    ).bind(next.status, next.paused_reason, next.cap, next.first_name, next.last_name,
+      a.id, (a as Assigned).assignment_revision, a.status, a.paused_reason, a.monthly_cap_microusd).run();
+    if (!u.meta?.changes) return say(c, 409, 'agent_changed_meanwhile', 'Someone changed this agent a moment ago. Reload it and try again.');
     for (const [kind, detail] of events) await logEvent(c.env, a.id, user.id, kind, detail);
     const fresh = await c.env.DB.prepare('SELECT * FROM team_agents WHERE id = ?').bind(a.id).first<AgentRow>();
     return c.json({ agent: await agentDto(c.env, fresh!) });
@@ -648,14 +657,17 @@ router.put('/agents/:uid/sponsor', async (c) => {
     }
     const resume = a.status === 'paused' && a.paused_reason === 'sponsor_left';
     // Only from the sponsor this read saw: a change made meanwhile is not overwritten.
-    const u = await c.env.DB.prepare(
+    // Its unfinished runs end with it (D10630 part 2), so none finishes on the new sponsor's tokens.
+    const [u, , ended] = await c.env.DB.batch([c.env.DB.prepare(
       `UPDATE team_agents SET sponsor_user_id = ?, tool_grants_json = ?,
          status = CASE WHEN status = 'paused' AND paused_reason = 'sponsor_left' THEN 'active' ELSE status END,
          paused_reason = CASE WHEN status = 'paused' AND paused_reason = 'sponsor_left' THEN NULL ELSE paused_reason END,
          updated_at = CURRENT_TIMESTAMP
        WHERE id = ? AND sponsor_user_id = ? AND status <> 'removed'`,
-    ).bind(target.id, grants.length ? '[]' : a.tool_grants_json, a.id, a.sponsor_user_id).run();
+    ).bind(target.id, grants.length ? '[]' : a.tool_grants_json, a.id, a.sponsor_user_id),
+    ...endRunsStatements(c.env, a.id, { sponsor: target.id, revision: (a as Assigned).assignment_revision + 1, decision: null })]);
     if (!u.meta?.changes) return say(c, 409, 'sponsor_changed_meanwhile', 'Someone changed this agent a moment ago. Reload it and try again.');
+    await forgetRuns(c.env, a, ended);
     await logEvent(c.env, a.id, user.id, 'sponsor_changed', {
       from: await personOf(c.env, a.sponsor_user_id), to: { uid: target.uid, name: target.name }, reason,
       ...(grants.length ? { tools_dropped: grants.length } : {}),

@@ -202,13 +202,15 @@ export async function railByRunKey(env: Env, userId: number, runKey: string): Pr
   return row ? (await withAgentDisclaimers(env, [row]))[0] : null;
 }
 
+// Literal SQL throughout this file, so the schema guards can read every statement.
+const ownRow = (env: Env, userId: number, uid: string) => env.DB.prepare(
+  `SELECT *
+     FROM ai_rail_proposals WHERE uid = ? AND user_id = ?`,
+).bind(uid, userId).first<Row>();
+
 /** One of the member's own proposals, by uid, or null. */
 export async function getRail(env: Env, userId: number, uid: string): Promise<RailProposal | null> {
-  // Literal SQL throughout this file, so the schema guards can read every statement.
-  const row = await env.DB.prepare(
-    `SELECT *
-       FROM ai_rail_proposals WHERE uid = ? AND user_id = ?`,
-  ).bind(uid, userId).first<Row>();
+  const row = await ownRow(env, userId, uid);
   return row ? (await withAgentDisclaimers(env, [row]))[0] : null;
 }
 
@@ -254,6 +256,23 @@ export async function decideRail(env: Env, userId: number, uid: string, decision
   return decideRailAs(env, { ownerId: userId, deciderId: null }, uid, decision, edited);
 }
 
+/** The refusal's words, wherever such a proposal can be accepted. */
+export const STALE_WORDS = 'This agent’s sponsor changed after it proposed this. Discard it and run the agent again for its new sponsor.';
+
+/**
+ * D10630 part 2: whether an agent's proposal was made for a sponsor who has since been replaced. It was read and paid
+ * for on their authority, so it can be discarded but not kept. The agent's events are asked too, for a sponsor who
+ * left and came back. False for a proposal no team agent made. Each UPDATE that keeps one (`decideRailAs`, `acceptDraft`,
+ * `acceptPlan`) repeats the condition, so a sponsor who changes after the read still stops the write.
+ */
+export async function agentProposalStale(env: Env, uid: string): Promise<boolean> {
+  return !!(await env.DB.prepare(
+    `SELECT 1 AS ok FROM ai_rail_proposals p JOIN team_agents a ON a.id = p.agent_id
+      WHERE p.uid = ? AND (p.user_id <> a.sponsor_user_id
+        OR EXISTS (SELECT 1 FROM team_agent_events e WHERE e.agent_id = p.agent_id AND e.kind = 'sponsor_changed' AND datetime(e.created_at) > datetime(p.created_at)))`,
+  ).bind(uid).first<{ ok: number }>());
+}
+
 /**
  * THE decide: the member's own press (`decideRail`) and, D1496 part 3
  * (#3843), a team manager's or the agent's sponsor's press on an agent's
@@ -269,7 +288,8 @@ export async function decideRailAs(env: Env, who: { ownerId: number; deciderId: 
   const status: RailProposalStatus | null = decision === 'accept' ? 'accepted' : decision === 'edit' ? 'edited' : decision === 'discard' ? 'discarded' : null;
   if (!status) return null;
   // D1263: these decisions must pin/link and audit in their own atomic founder writer.
-  const routed = await getRail(env, userId, uid);
+  const row = await ownRow(env, userId, uid);
+  const routed = row ? toProposal(row) : null;
   if (routed && ['raise:evidence', 'raise:evidence-link'].includes(routed.rail_option)) return null;
   // D1583 (#3830): a derived teaser, one-pager or memo is kept only by its own route, which stores it with the
   // accept in one batch (`routes/deck_derive.ts`); here it can only be discarded.
@@ -298,6 +318,8 @@ export async function decideRailAs(env: Env, who: { ownerId: number; deciderId: 
   if (status === 'accepted' || status === 'edited') {
     const open = routed;
     if (open && open.status === 'proposed') {
+      // D10630 part 2: the old sponsor's own press is refused here, the queue's before it gets here.
+      if (row?.agent_id != null && await agentProposalStale(env, uid)) return null;
       const stored = open.payload.field;
       if (typeof stored === 'string' && neverFillReason(stored)) {
         if (who.deciderId != null) {
@@ -320,7 +342,18 @@ export async function decideRailAs(env: Env, who: { ownerId: number; deciderId: 
     }
   }
   const kept = status === 'edited' ? JSON.stringify(edited) : null;
-  const res = who.deciderId != null
+  // D10630 part 2: keeping an agent's proposal asks `agentProposalStale` again inside the write, so a sponsor who
+  // changes after the check above still stops it.
+  const res = row?.agent_id != null && status !== 'discarded'
+    ? await env.DB.prepare(
+      `UPDATE ai_rail_proposals
+          SET status = ?, decided_payload_json = ?, decided_at = CURRENT_TIMESTAMP, decided_by_user_id = COALESCE(?, decided_by_user_id), updated_at = CURRENT_TIMESTAMP
+        WHERE uid = ? AND user_id = ? AND status = 'proposed'
+          AND NOT EXISTS (SELECT 1 FROM team_agents a WHERE a.id = ai_rail_proposals.agent_id AND a.sponsor_user_id <> ai_rail_proposals.user_id)
+          AND NOT EXISTS (SELECT 1 FROM team_agent_events e WHERE e.agent_id = ai_rail_proposals.agent_id AND e.kind = 'sponsor_changed'
+            AND datetime(e.created_at) > datetime(ai_rail_proposals.created_at))`,
+    ).bind(status, kept, who.deciderId, uid, userId).run()
+    : who.deciderId != null
     ? await env.DB.prepare(
       `UPDATE ai_rail_proposals
           SET status = ?, decided_payload_json = ?, decided_at = CURRENT_TIMESTAMP, decided_by_user_id = ?, updated_at = CURRENT_TIMESTAMP
