@@ -46,7 +46,9 @@ function everyCell(db: any): string {
   return tables.map((t) => JSON.stringify(rows(db, `SELECT * FROM "${t}"`))).join('\n');
 }
 
-test('minimisation: no account or routing number, memo digit run or EIN reaches a row, response or console line', async () => {
+test('minimisation: no account or routing number, memo digit run or EIN reaches a row, response or console line', async (t) => {
+  // As below: the first sync reads from 1 January of last year (#7124).
+  t.mock.timers.enable({ apis: ['Date'], now: Date.parse('2026-11-20T12:00:00Z') });
   const st = state();
   st.txns['acc-gp-chk'] = [
     { id: 'tx-1', amount: 1500.25, createdAt: '2026-10-01T10:00:00Z', postedAt: '2026-10-02T10:00:00Z', status: 'sent', kind: 'incomingDomesticWire',
@@ -73,7 +75,9 @@ test('minimisation: no account or routing number, memo digit run or EIN reaches 
   assert.deepEqual([toCents(12.3), toCents('12.30'), toCents(0.1 + 0.2), toCents(1.005), toCents('1.005'), toCents('abc')], [1230, 1230, 30, null, null, null]);
 });
 
-test('idempotence: a second sync adds nothing; a pending line that posts is updated in place, even when old; one snapshot a day', async () => {
+test('idempotence: a second sync adds nothing; a pending line that posts is updated in place, even when old; one snapshot a day', async (t) => {
+  // As below: the first sync reads from 1 January of last year (#7124).
+  t.mock.timers.enable({ apis: ['Date'], now: Date.parse('2026-11-20T12:00:00Z') });
   const st = state();
   st.txns['acc-gp-chk'] = [
     { id: 'tx-old-pending', amount: 900, createdAt: '2026-08-01T10:00:00Z', postedAt: null, status: 'pending' },
@@ -94,7 +98,9 @@ test('idempotence: a second sync adds nothing; a pending line that posts is upda
   assert.equal(one(s.db, 'SELECT COUNT(*) AS n FROM mercury_balance_snapshots').n, 2, 'one per account per day');
 });
 
-test('the cap: 2,500 lines are stored 2,000 oldest first and `partial`, then the rest on the next run', async () => {
+test('the cap: 2,500 lines are stored 2,000 oldest first and `partial`, then the rest on the next run', async (t) => {
+  // The first sync reads from 1 January of last year. These lines start on 2025-01-01, so the year is held (#7124).
+  t.mock.timers.enable({ apis: ['Date'], now: Date.parse('2026-11-20T12:00:00Z') });
   const st = state();
   const lines = [];
   for (let i = 0; i < 2500; i++) {

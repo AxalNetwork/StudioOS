@@ -189,7 +189,9 @@ test('preflight: an unmarked position, an uncomputable figure and a cut record a
   } finally { g.w.close(); }
 });
 
-test('manual: a run on a selected fund carries the figures it judged; one with no fund is refused before any charge', async () => {
+test('manual: a run on a selected fund carries the figures it judged; one with no fund is refused before any charge', async (t) => {
+  // A run reads the last quarter that has ended. The fixture's Q3 marks are that quarter until 2027 (#7124).
+  t.mock.timers.enable({ apis: ['Date'], now: Date.parse('2026-11-20T12:00:00Z') });
   const f = fundWorld();
   try {
     const none: any = await manual(f.w);
