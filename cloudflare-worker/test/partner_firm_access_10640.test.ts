@@ -44,6 +44,7 @@ pristine.exec(`PRAGMA foreign_keys = ON;
   INSERT INTO users (id, email, name, role, partner_id, founder_id, is_active) VALUES (1, 'priya@example.test', 'Priya N', 'partner', 1, NULL, 1), (2, 't@example.test', 'Tomas R', 'partner', 1, NULL, 1),
     (3, 'g@example.test', 'Gone', 'partner', 1, NULL, 0), (4, 'x@example.test', 'Xan', 'partner', 2, NULL, 1), (5, 'f@example.test', 'Fay', 'founder', NULL, 10, 1), (6, 'hq@example.test', 'HQ', 'admin', NULL, NULL, 1),
     (7, 'b@example.test', 'Bo', 'partner', 1, 11, 1);
+  INSERT INTO account_licences (user_id, licence, source) VALUES (7, 'founder', 'admin');
   INSERT INTO projects (id, name, founder_id) VALUES (7, 'Larch', 10), (8, 'Ost', 11);
   INSERT INTO founder_needs (id, uid, project_id, founder_id, category, title, description, status, budget_min, budget_max) VALUES
     (101, 'n1', 7, 10, 'gtm', 'Go-to-market sprint', 'Pilots', 'filled', 77101, 77102), (102, 'n2', 8, 11, 'ops', 'Sales ops reset', 'Forecast', 'filled', 77103, 77104),
@@ -58,6 +59,7 @@ pristine.exec(`PRAGMA foreign_keys = ON;
   INSERT INTO engagement_milestones (id, uid, engagement_id, title, due_at) VALUES (31, 'm1', 902, 'Audit read-out', '2026-12-20');
   INSERT INTO engagement_status_reports (id, uid, engagement_id, period, shipped, state) VALUES (41, 'r1', 902, '2026-12', 'Audit', 'draft');
   INSERT INTO partner_retainers (id, uid, engagement_id, shape, cadence, amount_cents, retained_hours, renews_at) VALUES (51, 't1', 902, 'retainer', 'monthly', 7730100, 40, '2027-01-20');
+  INSERT INTO engagement_seats (id, uid, engagement_id, holder_user_id, scope) VALUES (81, 's1', 902, 2, 'Board');
   INSERT INTO engagement_invoices (id, uid, invoice_number, engagement_id, partner_user_id, founder_user_id, subtotal_cents, total_cents, currency, status, issued_at, due_at)
     VALUES (61, 'i1', 'INV-61', 902, 2, 5, 7720200, 7720200, 'USD', 'issued', '2026-12-10', '2027-01-10');
   INSERT INTO research_market_readings (id, uid, owner_user_id, metric, range_low_cents, range_high_cents, comparable_count, ran_at) VALUES (71, 'mr1', 2, 'Sprint', 100, 200, 4, '2099-01-01');
@@ -131,6 +133,8 @@ test('no read gives a delivery person a price, a retainer, an invoice or a lead'
     '/api/partner/delivery/engagements/902/reviews', '/api/partner/delivery/health', '/api/partner/delivery/people', '/api/partner/delivery/status-reports', '/api/partner/offers/proof',
     '/api/partner/opportunities', '/api/partner/opportunities/102', '/api/partner/opportunities/deliverables?ids=21'].sort());
   const e = await f.call(TOMAS, 'GET', '/api/engagements/902');
+  const totals = async (who: number) => { const b = (await f.call(who, 'GET', '/api/partner/delivery/board')).body; return [b.project_value, b.embedded_monthly, b.embedded_monthly_cents]; };
+  assert.deepEqual([await totals(MAIN), await totals(TOMAS)], [[77201, 77301, 7730100], [null, null, null]], 'with one project and one retainer live, each total is that record’s own price');
   assert.deepEqual([e.body.price, e.body.invoice_id, e.body.delivery_notes, e.body.limited], [null, null, 'Rough week', { functions: ['delivery'], reason: 'Not part of what you do in this firm (delivery).', can: ['deliverables', 'recovery', 'review'], hidden: ['prices', 'renewals', 'invoices', 'client contacts'] }]);
 });
 
@@ -279,6 +283,26 @@ test('the client side is not limited, nor is a colleague reading their own ventu
   assert.equal((await f.call(BOTH, 'GET', '/api/needs/103')).status, 403);
 });
 
+test('on their own venture’s record a colleague does only what a client does; the firm’s writes keep their function', async () => {
+  const f = fixture(); f.hold(BOTH, 'delivery');
+  const count = () => (pristine.prepare('SELECT total_changes() AS n').get() as any).n; const before = count();
+  for (const [path, body] of [['/api/engagements/902/invoice/paid', {}], ['/api/engagements/902/invoice', {}], ['/api/needs/102/quotes', { price: 5 }]] as const) {
+    const r = await f.call(BOTH, 'POST', path, body); assert.deepEqual([r.status, r.body.error, count()], [403, 'function_denied', before], path);
+  }
+  f.sql("UPDATE engagements SET status = 'delivered' WHERE id = 902; UPDATE partner_firm_grants SET ended_at = '2026-12-20'"); f.hold(BOTH, 'finance');
+  assert.equal((await f.call(BOTH, 'POST', '/api/engagements/902/reviews', { rating: 4 })).status, 200, 'finance cannot review for the firm, and the client can');
+  f.sql("UPDATE engagements SET status = 'in_progress' WHERE id = 902");
+  assert.equal((await f.call(BOTH, 'POST', '/api/engagements/901/cancel', {})).body.error, 'function_denied', 'another client’s record');
+  assert.equal((await f.call(BOTH, 'POST', '/api/engagements/902/cancel', {})).status, 200);
+});
+
+test('a founder id without the founder licence opens nothing', async () => {
+  const f = fixture(); f.sql(`DELETE FROM account_licences WHERE user_id = ${BOTH}`); f.hold(BOTH, 'delivery');
+  for (const path of ['/api/needs', '/api/needs/102', '/api/needs/102/quotes']) { const r = await f.call(BOTH, 'GET', path); assert.deepEqual([r.status, r.body.error], [403, 'function_denied'], path); assert.doesNotMatch(r.text, MONEY); }
+  assert.equal((await f.call(BOTH, 'GET', '/api/engagements/902')).body.price, null);
+  assert.equal((await f.call(BOTH, 'POST', '/api/engagements/902/cancel', {})).status, 403);
+});
+
 test('an admin attached to a firm is not limited by it', async () => {
   const f = fixture(); f.sql(`UPDATE users SET partner_id = 1 WHERE id = ${HQ}`); f.hold(HQ, 'delivery');
   assert.equal((await f.call(HQ, 'GET', '/api/engagements/902')).body.price, 77202);
@@ -310,14 +334,25 @@ test('mail, calendar, Fill, a bank match and an Eadwyn draft hold to the same fu
 test('an Eadwyn draft is closed where its page is, and a firm page nobody listed is closed too', async () => {
   const f = fixture(); f.hold(TOMAS, 'delivery');
   const closed = async (key: string) => (await draftClosed(f.env, f.user(TOMAS), key)) !== null;
-  const answers = Object.fromEntries(await Promise.all(['delivery/board', 'delivery/health', 'pipeline/leads', 'pipeline/retainers', 'pipeline/analytics', 'offers/audience-fit', 'offers/proof', 'offers/new-page', 'build/retro'].map(async (k) => [k, await closed(k)])));
-  assert.deepEqual(answers, { 'delivery/board': false, 'delivery/health': true, 'pipeline/leads': true, 'pipeline/retainers': true, 'pipeline/analytics': true, 'offers/audience-fit': true, 'offers/proof': false, 'offers/new-page': true, 'build/retro': false });
+  const answers = Object.fromEntries(await Promise.all(['delivery/board', 'delivery/health', 'home/brief', 'pipeline/leads', 'pipeline/retainers', 'pipeline/analytics', 'offers/audience-fit', 'offers/proof', 'offers/new-page', 'build/retro'].map(async (k) => [k, await closed(k)])));
+  assert.deepEqual(answers, { 'delivery/board': false, 'delivery/health': true, 'home/brief': true, 'pipeline/leads': true, 'pipeline/retainers': true, 'pipeline/analytics': true, 'offers/audience-fit': true, 'offers/proof': false, 'offers/new-page': true, 'build/retro': false });
   assert.equal(await draftClosed(f.env, f.user(MAIN), 'pipeline/leads'), null);
   const r = await f.call(TOMAS, 'POST', '/api/research/drafts', { surface: 'pipeline/proposals' });
   assert.deepEqual([r.status, r.body.error], [403, 'function_denied']);
+  // One already saved, from before the limit, closes with its page: read, accept and edit. Discarding it stays open.
+  f.sql("INSERT INTO research_zone_drafts (uid, owner_user_id, surface, body) VALUES ('zd1', 2, 'pipeline/retainers', 'Renew at 77301'), ('zd2', 2, 'home/brief', 'Renews 2027-01-20'), ('zd3', 2, 'offers/proof', 'Ask Ost')");
+  for (const [uid, surface, status] of [['zd1', 'pipeline/retainers', 403], ['zd2', 'home/brief', 403], ['zd3', 'offers/proof', 200]] as const) {
+    for (const d of [await f.call(TOMAS, 'GET', `/api/research/drafts?surface=${surface}`), await f.call(TOMAS, 'PATCH', `/api/research/drafts/${uid}`, {})]) {
+      assert.equal(d.status, status, surface); if (status === 403) { assert.equal(d.body.error, 'function_denied'); assert.doesNotMatch(d.text, /77301|2027-01-20/); }
+    }
+  }
+  assert.deepEqual(f.all('SELECT uid FROM research_zone_drafts WHERE accepted_at IS NOT NULL').map((d) => d.uid), ['zd3']);
+  assert.equal((await f.call(TOMAS, 'DELETE', '/api/research/drafts/zd1')).status, 200);
   assert.equal((await f.call(MAIN, 'POST', '/api/research/drafts', { surface: 'offers/proof' })).body.detail, 'nothing_to_draft');
   f.sql("UPDATE partner_firm_grants SET ended_at = '2026-12-20'"); f.hold(TOMAS, 'finance');
-  assert.deepEqual([await closed('pipeline/retainers'), await closed('delivery/health'), await closed('delivery/board')], [false, true, true]);
+  assert.deepEqual([await closed('pipeline/retainers'), await closed('delivery/health'), await closed('home/brief'), await closed('delivery/board')], [false, true, true, true]);
+  f.sql("UPDATE partner_firm_grants SET ended_at = '2026-12-20'"); f.hold(TOMAS, 'sales');
+  assert.deepEqual([await closed('delivery/health'), await closed('home/brief')], [false, false]);
 });
 
 test('if the functions cannot be read, the page is not shown', async () => {
@@ -329,8 +364,8 @@ test('if the functions cannot be read, the page is not shown', async () => {
 
 test('a hidden value is null at any depth, and a new amount column starts hidden', () => {
   const a = { sees: null, functions: ['delivery'], edits: [], can_grant: false, owner_user_id: null, ...limitsOf(['delivery']) } as any;
-  assert.deepEqual(maskFor(a, { items: [{ title: 'x', new_fee_cents: 5, monthly_amount: 3, renews_at: 'd', client_email: 'c@example.test', retained_hours: 40, nested: { price: 1 } }] }),
-    { items: [{ title: 'x', new_fee_cents: null, monthly_amount: null, renews_at: null, client_email: null, retained_hours: 40, nested: { price: null } }], limited: { functions: ['delivery'], reason: 'Not part of what you do in this firm (delivery).', can: ['deliverables', 'recovery', 'review'], hidden: ['prices', 'renewals', 'invoices', 'client contacts'] } });
+  assert.deepEqual(maskFor(a, { items: [{ title: 'x', new_fee_cents: 5, monthly_amount: 3, project_value: 9, embedded_monthly: 4, renews_at: 'd', client_email: 'c@example.test', retained_hours: 40, nested: { price: 1 } }] }),
+    { items: [{ title: 'x', new_fee_cents: null, monthly_amount: null, project_value: null, embedded_monthly: null, renews_at: null, client_email: null, retained_hours: 40, nested: { price: null } }], limited: { functions: ['delivery'], reason: 'Not part of what you do in this firm (delivery).', can: ['deliverables', 'recovery', 'review'], hidden: ['prices', 'renewals', 'invoices', 'client contacts'] } });
   assert.deepEqual(maskFor({ ...a, sees: null }, { price: 1 }), { price: 1 });
   assert.ok(firmRoutes);
 });
