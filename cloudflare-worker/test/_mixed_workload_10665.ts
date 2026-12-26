@@ -4,7 +4,7 @@
  * WHAT IT RUNS. The Worker's own services over one migrated node:sqlite database (`benchWorld`, #4567), at once:
  * a chunked source import, five tenants searching their agents' approvals page by page, large files streamed with
  * their digest checked, tool reads that wait on the upstream lease, one job that fails until its retries run out,
- * and task runs parked on a person's decision. 200,000 rows of another tenant's history sit in the searched table.
+ * teams asking the capacity ledger for more than it has (#10617), and task runs parked on a person's decision. 200,000 rows of another tenant's history sit in the searched table.
  *
  * HOW TIME WORKS. Operations really run, one at a time, in the order a single-writer database would serve them. The
  * clock is virtual: an operation holds the database for the time its statements took, and everything that was ready
@@ -27,6 +27,7 @@ import { runTaskLoop, type LoopDeps } from '../src/agents/loop.ts';
 import { agentRun } from '../src/services/agents/agentRun.ts';
 import { queueList } from '../src/services/agents/queue.ts';
 import { READERS } from '../src/services/agents/reads.ts';
+import { admissionReport, admitAi, markAttempted, markUnknown, settleAdmission } from '../src/services/aiAdmission.ts';
 import { loadAiBudget } from '../src/services/aiBudget.ts';
 import { decideRail } from '../src/services/railProposals.ts';
 import { bodyJson, membershipDigest, openRun, sealRun, sha256Hex, writeChunk, type CellValue } from '../src/services/researchSourceRecords.ts';
@@ -44,12 +45,18 @@ export type Workload = { -readonly [K in keyof typeof ISSUE_WORKLOAD]: number };
 export const CEILING: Workload = { importRows: 20_000, chunkRows: IMPORT_LIMITS.MAX_CHUNK_RECORDS, chunkPauseMs: 10_000, searchTenants: 9, sweeps: 200, tenantRows: 5000,
   historyRows: 1_000_000, files: 16, fileBytes: 128 * 1024 * 1024, toolReads: 200, toolDelayMs: 60_000, approvals: 100, retryJobs: 20 };
 
-export const CLASSES = ['import', 'search', 'file', 'tool', 'job', 'approval'] as const;
+export const CLASSES = ['import', 'search', 'file', 'tool', 'job', 'hold', 'approval'] as const;
 export type Cls = (typeof CLASSES)[number];
 /** `max_retries` and `retry_delay` of `studioos-agent-queue` in wrangler.toml; the test reads that file to hold them to it. */
 export const AGENT_QUEUE_RETRIES = 3;
 /** A team holds at most five proposals waiting before admission refuses `queue_full`, so 100 of them are 20 teams. */
 export const WAITING_PER_TEAM = 5;
+/**
+ * #10617's capacity ledger under load. Each searching team asks for eight priced operations at once, each delivered
+ * twice, against limits that fit five a team and eighteen in all. The limits are the rehearsal's own and synthetic; the
+ * ledger is off in every environment, and the rehearsal's other runs do not pass through it.
+ */
+export const HOLDS = Object.freeze({ asks: 8, units: 100, settled: 60, limits: { window_s: 3600, platform_microusd: 1800, tenant_microusd: 500, workloads: {} } });
 const HISTORY_TENANT = 9, FIRST_APPROVAL_TENANT = 10, TENANTS = 30, STREAM_CHUNK = 256 * 1024;
 
 export type Options = Partial<Workload> & {
@@ -146,7 +153,7 @@ class Engine {
   }
 }
 
-// ── The six workloads ──────────────────────────────────────────────────────
+// ── The seven workloads ──────────────────────────────────────────────────────
 
 const RECIPE = { id: 'synthetic-10665', wholeRecordHash: (cells: Array<[string, CellValue]>) => sha256Hex(bodyJson(cells)) };
 const AT = new Date('2026-12-22T09:00:00Z');
@@ -308,6 +315,43 @@ async function* failingJob(w: World, t: Tenant, facts: Facts): AsyncGenerator<As
   yield op(() => deliver('studioos-agent-queue-dlq', 1, (b) => agentDlqConsumer(b, w.env, {} as any, async (m: any) => { facts.deadLetters += m.messages.length; for (const x of m.messages) x.ack(); })));
 }
 
+/** One team's burst against the capacity ledger: every operation delivered twice, one answer lost, then the refused ones asked again. */
+async function* holder(w: World, t: Tenant, eng: Engine, facts: Facts): AsyncGenerator<Ask, void, any> {
+  const env = { DB: w.env.DB, AI_ADMISSION_LIMITS: JSON.stringify(HOLDS.limits) }, h = facts.holds, tenant = `user:${t.userId}`;
+  const now = () => new Date(AT.getTime() + Math.round(eng.now)), op = (run: () => Promise<unknown>): Ask => ({ cls: 'hold', tenant: t.i, on: 'd1', run });
+  // Read from the rows themselves, so the ledger's own sums are not what vouches for them.
+  const used = (mine: string) => Number((w.db.prepare(`SELECT COALESCE(SUM(CASE status WHEN 'settled' THEN settled_microusd WHEN 'deferred' THEN 0 WHEN 'released' THEN 0 ELSE units_microusd END), 0) AS n FROM ai_admissions WHERE ? = '' OR tenant = ?`).get(mine, mine) as any).n);
+  const look = () => { h.peak = Math.max(h.peak, used('')); h.peakTenant = Math.max(h.peakTenant, used(tenant)); };
+  let open = Array.from({ length: HOLDS.asks }, (_, i) => `hold-t${t.i}-${i}`), lost = false;
+  for (let round = 0; round < 2; round++) {
+    const got: any = yield op(async () => {
+      // Both deliveries of every operation are in flight together, as two Worker isolates would have them.
+      const all = await Promise.all([...open, ...open].map((id) => admitAi(env, { operationId: id, digest: 'a'.repeat(64), tenant, workload: 'synthetic', units: HOLDS.units, rateRevision: 'synthetic' }, now())));
+      look();
+      return { all };
+    });
+    if (got.threw) return;
+    const taken: string[] = [], left: string[] = [];
+    open.forEach((id, i) => {
+      const two = [got.all[i], got.all[i + open.length]];
+      h.refused += two.filter((a) => !a.ok && a.kind === 'refuse').length;
+      const ok = two.filter((a) => a.ok);
+      if (ok.length) { taken.push(id); if (ok.filter((a) => !a.replayed).length !== 1) h.heldTwice++; } else left.push(id);
+    });
+    h.admitted += taken.length; h.deferred += left.length;
+    yield op(async () => { for (const id of taken) if (!(await markAttempted(env, id, null, now()))) h.refused++; look(); });
+    yield { sleep: 500 };
+    yield op(async () => {
+      for (const id of taken) {
+        // The first answer never comes back: whether the provider did the work is not known.
+        if (!lost) { lost = true; h.lost++; await markUnknown(env, id, now()); } else await settleAdmission(env, id, HOLDS.settled, now());
+      }
+      look();
+    });
+    open = left;
+  }
+}
+
 type Parked = { uid: string; tenant: Tenant; wake: (payload: unknown) => void; ended: Promise<unknown> };
 /** Runs the task's real loop to its wait. The loop then sits on one promise, as a Workflow sits on `waitForEvent`. */
 async function park(w: World, eng: Engine, t: Tenant, agentId: number, facts: Facts): Promise<Parked> {
@@ -350,6 +394,7 @@ export type Facts = {
   files: { watch: { given: number; taken: number; peak: number }; bytes: number; status: string }[];
   toolsDone: number; leasePeak: number; leasePeakTenant: number; leaseRefused: Record<string, number>; leaseLeft: number;
   jobs: string[]; jobDeliveries: number; deadLetters: number; jobsLost: number; waits: number; loopSleeps: number; stray: number; decided: number; approvalsDone: number; chargedTwice: number;
+  holds: { admitted: number; deferred: number; refused: number; heldTwice: number; lost: number; lostRoom: number; peak: number; peakTenant: number; unbalanced: number };
   retries: { tool: number; job: number }; threw: number; unfinished: string[];
 };
 
@@ -373,6 +418,13 @@ export function checks(f: Facts): { name: string; ok: boolean; saw: string }[] {
     `${f.toolsDone} of ${p.toolReads} done, at most ${f.leasePeak} at once and ${f.leasePeakTenant} for one tenant, ${f.leaseLeft} left held`);
   if (on('job')) add('no job was lost at the retry cutoff', f.jobs.length === p.retryJobs && f.jobsLost === 0 && f.deadLetters === p.retryJobs && f.jobDeliveries === p.retryJobs * (AGENT_QUEUE_RETRIES + 1),
     `${f.jobDeliveries} deliveries, ${f.deadLetters} dead-lettered, ${f.jobsLost} lost`);
+  if (on('hold')) {
+    const h = f.holds, L = HOLDS.limits;
+    add('budget holds stayed inside their limits', h.admitted > 0 && h.deferred > 0 && h.refused === 0 && h.peak <= L.platform_microusd && h.peakTenant <= L.tenant_microusd,
+      `${h.admitted} held, ${h.deferred} told to wait, ${h.refused} refused; at most ${h.peak} of ${L.platform_microusd} units, ${h.peakTenant} of ${L.tenant_microusd} for one team`);
+    add('no hold was taken twice or lost', h.heldTwice === 0 && h.lost > 0 && h.lostRoom === h.lost * HOLDS.units && h.unbalanced === 0,
+      `${h.heldTwice} held twice; ${h.lost} unknown outcomes keep ${h.lostRoom} units; ${h.unbalanced} units unaccounted for`);
+  }
   if (on('approval')) {
     add('waiting runs did not poll', f.waits === p.approvals && f.stray === 0 && f.loopSleeps === 0, `${f.waits} waits, ${f.stray} statements and ${f.loopSleeps} sleeps while waiting`);
     add('every waiting run ended once', f.decided === p.approvals && f.approvalsDone === p.approvals && f.chargedTwice === 0, `${f.approvalsDone} of ${p.approvals} done, ${f.chargedTwice} charged twice`);
@@ -411,6 +463,7 @@ export async function mixedWorkload(o: Options = {}) {
     const eng = new Engine(w, o.clock ?? 'measured', o.maxVirtualMs ?? 600_000);
     const facts: Facts = { planned: p, ran, importRows: 0, importStatus: 'not started', sweeps: {}, searchFailures: 0, crossTenant: 0, cursorRepeats: 0, cursorMissed: 0, files: [], toolsDone: 0,
       leasePeak: 0, leasePeakTenant: 0, leaseRefused: {}, leaseLeft: 0, jobs: [], jobDeliveries: 0, deadLetters: 0, jobsLost: 0, waits: 0, loopSleeps: 0, stray: 0, decided: 0, approvalsDone: 0, chargedTwice: 0,
+      holds: { admitted: 0, deferred: 0, refused: 0, heldTwice: 0, lost: 0, lostRoom: 0, peak: 0, peakTenant: 0, unbalanced: 0 },
       retries: { tool: 0, job: 0 }, threw: 0, unfinished: [] };
     const lease: Lease = { state: emptyUpstreamState(), peak: 0, peakTenant: 0, refused: {}, n: 0 };
 
@@ -431,6 +484,7 @@ export async function mixedWorkload(o: Options = {}) {
     revisions.forEach((r, i) => add('file', `file ${i}`, streamer(w, i, r, p, facts)));
     for (let i = 0; i < p.toolReads; i++) add('tool', `tool ${i}`, tool(w, i, p, eng, lease, facts));
     for (let i = 0; i < p.retryJobs; i++) add('job', `job ${i}`, failingJob(w, w.tenants[i % p.searchTenants], facts));
+    for (const t of w.tenants.slice(0, p.searchTenants)) add('hold', `holds ${t.i}`, holder(w, t, eng, facts));
     // The decisions come last: until then a parked run must have done nothing at all.
     add('approval', 'decisions', decider(w, parked, 100_000, facts));
     await eng.run(actors);
@@ -442,6 +496,12 @@ export async function mixedWorkload(o: Options = {}) {
     facts.jobsLost = facts.jobs.filter((u) => n("SELECT COUNT(*) AS n FROM agent_task_runs r JOIN scope_tasks t ON t.id = r.task_id WHERE r.uid = ? AND r.status = 'failed' AND r.refusal = 'queue_exhausted' AND t.status = 'open'", u) !== 1).length;
     facts.approvalsDone = parked.filter((x) => n("SELECT COUNT(*) AS n FROM agent_task_runs WHERE uid = ? AND status = 'done'", x.uid) === 1).length;
     facts.chargedTwice = n("SELECT COUNT(*) AS n FROM (SELECT reservation_uid FROM ai_credit_ledger WHERE kind = 'spend' AND reservation_uid IS NOT NULL GROUP BY reservation_uid HAVING COUNT(*) > 1)");
+
+    if (on('hold')) {
+      const { groups } = await admissionReport(w.env, AT), sum = (k: string) => groups.filter((g: any) => g.status !== 'deferred').reduce((s: number, g: any) => s + Number(g[k]), 0);
+      facts.holds.lostRoom = n("SELECT COALESCE(SUM(units_microusd), 0) AS n FROM ai_admissions WHERE status = 'reconcile'");
+      facts.holds.unbalanced = Math.abs(facts.holds.admitted * HOLDS.units - (sum('held_microusd') + sum('settled_microusd') + sum('released_microusd') - sum('over_microusd')));
+    }
 
     const list = checks(facts), busyD1 = eng.ops.filter((x) => x.on === 'd1');
     // The window the import and the searches share: later the database is idle, waiting on people and retries.

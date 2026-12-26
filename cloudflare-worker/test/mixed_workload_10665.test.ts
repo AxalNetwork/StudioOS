@@ -9,7 +9,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import {
-  AGENT_QUEUE_RETRIES, CEILING, CLASSES, ISSUE_WORKLOAD, NOT_MEASURED, agentFirst, checks, mixedWorkload, pulledBody, type Facts, type Options,
+  AGENT_QUEUE_RETRIES, CEILING, CLASSES, HOLDS, ISSUE_WORKLOAD, NOT_MEASURED, agentFirst, checks, mixedWorkload, pulledBody, type Facts, type Options,
 } from './_mixed_workload_10665.ts';
 import { removeMigratedDatabases } from './_storage_schema.ts';
 
@@ -32,7 +32,7 @@ test('everything at once completes, with every check named and every class repor
   small = await mixedWorkload(SMALL);
   assert.deepEqual(failed(small), []);
   assert.equal(small.outcome, 'complete');
-  assert.equal(small.checks.length, 11);
+  assert.equal(small.checks.length, 13);
   assert.deepEqual(Object.keys(small.classes), [...CLASSES]);
   for (const c of CLASSES) {
     const row: any = small.classes[c];
@@ -83,6 +83,7 @@ test('each check fails on the fault it names', () => {
   const good = small.facts, bad = (patch: Partial<Facts>) => checks({ ...structuredClone(good), ...patch }).filter((c) => !c.ok).map((c) => c.name);
   assert.deepEqual(bad({}), []);
   const file = (o: object) => good.files.map((f, i) => (i ? f : { ...f, ...o })) as Facts['files'];
+  const hold = (o: Partial<Facts['holds']>) => ({ holds: { ...good.holds, ...o } });
   const table: [string, Partial<Facts>][] = [
     ['every workload ended', { threw: 1 }], ['every workload ended', { unfinished: ['import'] }],
     ['the import is whole and sealed', { importRows: 199 }], ['the import is whole and sealed', { importStatus: 'partial' }],
@@ -94,6 +95,10 @@ test('each check fails on the fault it names', () => {
     ['tool reads stayed inside the upstream limits', { leasePeak: 9 }], ['tool reads stayed inside the upstream limits', { leasePeakTenant: 3 }],
     ['tool reads stayed inside the upstream limits', { toolsDone: 11 }], ['tool reads stayed inside the upstream limits', { leaseLeft: 1 }],
     ['no job was lost at the retry cutoff', { jobsLost: 1 }], ['no job was lost at the retry cutoff', { deadLetters: 0 }], ['no job was lost at the retry cutoff', { jobDeliveries: 5 }],
+    ['budget holds stayed inside their limits', hold({ peak: 1801 })], ['budget holds stayed inside their limits', hold({ peakTenant: 501 })],
+    ['budget holds stayed inside their limits', hold({ refused: 1 })], ['budget holds stayed inside their limits', hold({ deferred: 0 })], ['budget holds stayed inside their limits', hold({ admitted: 0 })],
+    ['no hold was taken twice or lost', hold({ heldTwice: 1 })], ['no hold was taken twice or lost', hold({ lostRoom: good.holds.lostRoom - HOLDS.units })], ['no hold was taken twice or lost', hold({ lost: 0, lostRoom: 0 })],
+    ['no hold was taken twice or lost', hold({ unbalanced: 40 })],
     ['waiting runs did not poll', { stray: 1 }], ['waiting runs did not poll', { loopSleeps: 1 }], ['waiting runs did not poll', { waits: 9 }],
     ['every waiting run ended once', { approvalsDone: 9 }], ['every waiting run ended once', { chargedTwice: 1 }],
   ];
@@ -108,6 +113,13 @@ test('the other team\'s history sits ahead of a searching team\'s rows, or behin
   assert.equal(other.plan.rows_newer_than_its_own, others, 'only the other searching teams\' rows are newer');
   // The small run also parks approvals, and those are newer still.
   assert.equal(small.plan.rows_newer_than_its_own, others + SMALL.historyRows! + SMALL.approvals!);
+});
+
+test('budget holds beside the other work: teams asking for more than there is wait, and no unit is counted twice or lost', () => {
+  const h = small.facts.holds;
+  assert.ok(h.peak > HOLDS.limits.platform_microusd - HOLDS.units && h.peakTenant === HOLDS.limits.tenant_microusd, `both limits were reached: ${h.peak}, ${h.peakTenant}`);
+  // Five a team and eighteen in all: 5 + 5 + 5 + 3. The fifth team asked last, holds nothing, and so has no answer to lose.
+  assert.deepEqual([h.lost, h.lostRoom, h.heldTwice, h.unbalanced], [4, 400, 0, 0]);
 });
 
 test('the rehearsal\'s retry cutoff is the agent queue\'s own, in both environments', () => {
