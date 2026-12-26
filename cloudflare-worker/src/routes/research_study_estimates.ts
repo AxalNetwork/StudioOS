@@ -56,10 +56,10 @@ estimates.get(`${at}/:est/scenarios/:sc`, (c) => read(c, async (e, s) => ({ scen
 estimates.post(`${at}/:est/benchmarks`, (c) => write(c, async (e, s, b, t) => ({ benchmark: await addBenchmark(e, s, p(c, 'est'), b, t) })));
 estimates.get(`${at}/:est/benchmarks/:b`, (c) => read(c, async (e, s) => ({ benchmark: await readBenchmarkRow(e, s, p(c, 'est'), p(c, 'b')) })));
 
-const HEAD = ['scenario', 'input_version', 'formula', 'metric', 'period', 'value', 'unit', 'result', 'source', 'read_on', 'tracked', 'compared'];
+const HEAD = ['scenario', 'input_version', 'formula', 'metric', 'period', 'value', 'unit', 'result', 'source', 'read_on', 'tracked', 'compared', 'excluded', 'disputed'];
 estimates.get(`${at}/:est/scenarios/:sc/export.csv`, (c) => run(c, async (e, s) => {
   const x = await readScenario(e, s, p(c, 'est'), p(c, 'sc'));
-  const rows = x.rows.map((r) => [`S-${x.number}`, `IV-${x.input.version}`, x.inputs.formula, r.metric, r.period, r.value, r.unit, r.result, r.source, r.read_on, r.tracked, r.compared]);
+  const rows = x.rows.map((r) => [`S-${x.number}`, `IV-${x.input.version}`, x.inputs.formula, r.metric, r.period, r.value, r.unit, r.result, r.source, r.read_on, r.tracked, r.compared, r.excluded, r.disputed]);
   return new Response([HEAD, ...rows].map((r) => r.map(csvCell).join(',')).join('\r\n') + '\r\n', { headers: {
     'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': `attachment; filename="market-estimate-s${x.number}-${x.fingerprint.slice(0, 8)}.csv"`, 'Cache-Control': 'private, no-store',
   } });
