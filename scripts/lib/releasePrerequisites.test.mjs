@@ -347,3 +347,58 @@ test('the candidate revision is carried unchanged through every folded outcome',
     assert.equal(fold(report, verdict).candidate, Q, verdict.state);
   }
 });
+
+/* ------------------------------------------------------------------ */
+/* Ways production could stop for good, or a record could be missed     */
+/* ------------------------------------------------------------------ */
+
+test('R1b a range past one compare answer is read page by page: production 400 commits behind still ships', async () => {
+  const filler = Array.from({ length: 400 }, (_, i) => ({ id: `f${i.toString(16).padStart(3, '0')}` }));
+  const tip = sha(filler.at(-1).id);
+  assert.deepEqual(await prerequisiteVerdict(tip, D, github([MATRIX[0], ...filler]).get), { state: 'clear', satisfied: [] });
+  // A record on the oldest commit of the range, which the newest 250 leave out, still holds.
+  const held = github([...upTo(2), ...filler], { pulls: { 902: { state: 'open' } } });
+  assert.equal((await prerequisiteVerdict(tip, D, held.get)).state, 'held');
+});
+
+test('RV4 reverting a commit whose record is malformed lifts the refusal, as it lifts a hold', async () => {
+  const steps = [{ id: 'd0' }, { id: 'a1', message: 'x (#901)\n\nRelease-Requires: 902' }, { id: 'e5', message: revertOf(P, 'sha') }];
+  assert.equal((await prerequisiteVerdict(P, D, github(steps).get)).state, 'unreadable');
+  assert.equal((await prerequisiteVerdict(sha('e5'), D, github(steps).get)).state, 'clear');
+});
+
+test('RV5 on a merged branch the record is on a branch commit: reverting the merge lifts it, in both forms', async () => {
+  const merged = [{ id: 'd0' }, { id: 'a1', parents: ['d0'], message: 'the change\n\nRelease-Requires: #902' },
+    { id: 'a2', parents: ['d0', 'a1'], message: 'Merge pull request #901 from AxalNetwork/agent/x/901\n\nthe change' }];
+  const open = { pulls: { 902: { state: 'open' } } };
+  assert.equal((await prerequisiteVerdict(sha('a2'), D, github(merged, open).get)).state, 'held');
+  const bySha = `Revert "the change"\n\nThis reverts commit ${sha('a2')}, reversing\nchanges made to ${D}.`;
+  for (const message of [bySha, revertOf(901, 'pr')]) {
+    const v = await prerequisiteVerdict(sha('e5'), D, github([...merged, { id: 'e5', parents: ['a2'], message }], open).get);
+    assert.deepEqual(v, { state: 'clear', satisfied: [], lifted: [{ by: P, pr: 902 }] }, message);
+  }
+  // The revert is itself a merged branch, and reverting that merge brings the hold back.
+  const again = [...merged, { id: 'e5', parents: ['a2'], message: bySha }, { id: 'e6', parents: ['a2', 'e5'], message: 'Merge pull request #905 from AxalNetwork/revert-901' }];
+  assert.equal((await prerequisiteVerdict(sha('e6'), D, github(again, open).get)).state, 'clear');
+  const back = [...again, { id: 'f6', parents: ['e6'], message: `Revert\n\nThis reverts commit ${sha('e6')}, reversing\nchanges made to ${sha('a2')}.` }];
+  assert.equal((await prerequisiteVerdict(sha('f6'), D, github(back, open).get)).state, 'held');
+});
+
+test('RV6 one squash commit that reverts two dependents lifts both', async () => {
+  const steps = [{ id: 'd0' }, { id: 'a1', pr: 901, requires: [902] }, { id: 'c3', pr: 903, requires: [902] },
+    { id: 'e5', message: `Revert both (#905)\n\n* one\n\nThis reverts commit ${P}.\n\n* two\n\nThis reverts commit ${sha('c3')}.` }];
+  assert.deepEqual(await prerequisiteVerdict(sha('e5'), D, github(steps, { pulls: { 902: { state: 'open' } } }).get),
+    { state: 'clear', satisfied: [], lifted: [{ by: P, pr: 902 }, { by: sha('c3'), pr: 902 }] });
+});
+
+test('parsing: the key is read in any case, as git reads a trailer, so a miscased record is never "no record"', () => {
+  for (const line of ['Release-requires: #902', 'release-requires: #902', 'Release-Requires : #902']) {
+    assert.deepEqual(readPrerequisites([{ sha: P, commit: { message: `x\n\n${line}` } }]).records, [{ by: P, pr: 902 }], line);
+  }
+});
+
+test('RV7 with the deployed version unreadable, a revert in the window lifts the record as it does in a range', async () => {
+  const steps = [...upTo(2), { id: 'e5', pr: 905, message: revertOf(P, 'sha') }];
+  const v = await prerequisiteVerdict(sha('e5'), null, github(steps, { pulls: { 902: { state: 'open' } } }).get);
+  assert.deepEqual(v, { state: 'clear', satisfied: [], lifted: [{ by: P, pr: 902 }] });
+});

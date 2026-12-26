@@ -11,37 +11,62 @@
 const apiRoot = '/repos/AxalNetwork/StudioOS';
 const fullSha = /^[0-9a-f]{40}$/;
 // A line that names the key. Its value must then be exactly `#<n>`; anything else is unreadable, not "no record".
-const KEYED_LINE = /^Release-Requires:(.*)$/;
+// The key is read in any case, as git reads a trailer: a miscased record must not read as none.
+const KEYED_LINE = /^Release-Requires[ \t]*:(.*)$/i;
 const VALUE = /^[ \t]*#([1-9][0-9]{0,6})[ \t]*$/;
-// GET /compare lists at most 250 commits; a range it cuts short cannot be read for records.
-export const SCAN_LIMIT = 250;
+// GET /compare lists at most 250 commits without a page; a longer range is read in pages of 100, up to this many
+// commits. Past it the range is refused, and refuses every later candidate until production moves.
+export const SCAN_LIMIT = 2000;
+const PAGE = 100;
 // The deployed version unreadable at the tip: scan the candidate's own D8932 window (MAX_BEHIND_COMMITS + 1).
 export const TIP_WINDOW = 31;
 
-// The two revert forms main carries: `git revert` ("This reverts commit <sha>.") and GitHub's revert button,
-// whose squash names the pull request it reverts ("Reverts AxalNetwork/StudioOS#<n>").
-const REVERTS_SHA = /^This reverts commit ([0-9a-f]{40})\.?[ \t]*$/;
+// The revert forms main carries: `git revert` ("This reverts commit <sha>.", or "<sha>, reversing" for a merge
+// commit) and GitHub's revert button, whose squash names the pull request it reverts ("Reverts AxalNetwork/StudioOS#<n>").
+const REVERTS_SHA = /^This reverts commit ([0-9a-f]{40})(?:\.?|, reversing)[ \t]*$/;
 const REVERTS_PR = /^Reverts AxalNetwork\/StudioOS#([1-9][0-9]{0,6})[ \t]*$/i;
-// A squash merge's subject ends with its pull request: "title (#901)".
+// A squash merge's subject ends with its pull request: "title (#901)". A merge commit's names it first.
 const SUBJECT_PR = /\(#([1-9][0-9]{0,6})\)[ \t]*$/;
+const MERGE_PR = /^Merge pull request #([1-9][0-9]{0,6}) from /;
 
 const lines = c => String(c?.commit?.message ?? '').replace(/\r\n?/g, '\n').split('\n');
+
+/** The merge commit on main's own (first-parent) line that brought each branch commit in, oldest merge first. */
+function landedBy(commits) {
+  const known = new Map(commits.map(c => [c.sha, c]));
+  const line = [];
+  for (let sha = commits.at(-1)?.sha; known.has(sha) && !line.includes(sha); sha = known.get(sha).parents?.[0]?.sha) line.unshift(sha);
+  const landed = new Map(), onLine = new Set(line);
+  for (const merge of line) {
+    const next = (known.get(merge).parents ?? []).slice(1).map(p => p.sha);
+    while (next.length) {
+      const sha = next.pop();
+      if (!known.has(sha) || onLine.has(sha) || landed.has(sha)) continue;
+      landed.set(sha, merge);
+      next.push(...(known.get(sha).parents ?? []).map(p => p.sha));
+    }
+  }
+  return landed;
+}
 
 /**
  * Which changes the range ends up reverting, in order: a revert of a revert restores its target.
  * Returns `reverted(sha, pr)`, true when the commit `sha` or the pull request `pr` stands reverted at the
- * candidate. Only reverts inside the range count; one already in production is in the deployed build.
+ * candidate. A branch commit
+ * also stands reverted when the merge that brought it in does. Only reverts inside the range count; one already
+ * in production is in the deployed build.
  */
 export function revertState(commits) {
-  const targets = new Map(); // revert commit sha -> { sha, pr } it reverts
+  const targets = []; // [revert commit sha, { sha, pr } it reverts]; one commit can revert several
+  const landed = landedBy(commits);
   for (const c of commits) {
     for (const line of lines(c)) {
       const bySha = REVERTS_SHA.exec(line), byPr = REVERTS_PR.exec(line);
-      if (bySha) targets.set(c.sha, { sha: bySha[1], pr: null });
-      else if (byPr) targets.set(c.sha, { sha: null, pr: Number(byPr[1]) });
+      if (bySha) targets.push([c.sha, { sha: bySha[1], pr: null }]);
+      else if (byPr) targets.push([c.sha, { sha: null, pr: Number(byPr[1]) }]);
     }
   }
-  const prOf = new Map(commits.map(c => [c.sha, Number(SUBJECT_PR.exec(lines(c)[0])?.[1]) || null]));
+  const prOf = new Map(commits.map(c => [c.sha, Number((SUBJECT_PR.exec(lines(c)[0]) ?? MERGE_PR.exec(lines(c)[0]))?.[1]) || null]));
   const order = commits.map(c => c.sha);
   const memo = new Map();
   // A commit is in effect unless a later commit in effect reverts it (by its sha or its pull request).
@@ -50,7 +75,7 @@ export function revertState(commits) {
     if (memo.has(key)) return memo.get(key);
     memo.set(key, true);
     const from = order.indexOf(sha);
-    let on = true;
+    let on = !landed.has(sha) || active(landed.get(sha));
     for (const [by, t] of targets) {
       if (order.indexOf(by) <= from) continue;
       if ((t.sha && t.sha === sha) || (t.pr && pr && t.pr === pr)) {
@@ -74,7 +99,7 @@ export function readPrerequisites(commits) {
       const value = VALUE.exec(keyed[1]);
       // A squash commit keeps every commit's trailer block, so the same line can repeat: count it once.
       if (value) { if (!records.some(r => r.by === c.sha && r.pr === Number(value[1]))) records.push({ by: c.sha, pr: Number(value[1]) }); }
-      else problems.push(`commit ${String(c.sha).slice(0, 10)}: Release-Requires value ${JSON.stringify(keyed[1].trim().slice(0, 40))} is not #<pull request>`);
+      else problems.push({ by: c.sha, detail: `commit ${String(c.sha).slice(0, 10)}: Release-Requires value ${JSON.stringify(keyed[1].trim().slice(0, 40))} is not #<pull request>` });
     }
   }
   return { records, problems };
@@ -87,13 +112,17 @@ export function readPrerequisites(commits) {
 async function unshipped(candidate, deployed, get) {
   if (deployed === candidate) return [];
   if (deployed && fullSha.test(deployed)) {
-    const range = await get(`${apiRoot}/compare/${deployed}...${candidate}`);
-    if (!Array.isArray(range?.commits) || !Number.isSafeInteger(range.total_commits) ||
-        range.total_commits > SCAN_LIMIT || range.total_commits !== range.commits.length) return null;
-    return range.commits;
+    const path = `${apiRoot}/compare/${deployed}...${candidate}`;
+    const range = await get(path);
+    const total = range?.total_commits;
+    if (!Array.isArray(range?.commits) || !Number.isSafeInteger(total) || total > SCAN_LIMIT) return null;
+    if (total === range.commits.length) return range.commits;
+    const pages = await Promise.all(Array.from({ length: Math.ceil(total / PAGE) }, (_, i) => get(`${path}?per_page=${PAGE}&page=${i + 1}`)));
+    const commits = pages.flatMap(p => (p?.total_commits === total && Array.isArray(p.commits) ? p.commits : []));
+    return commits.length === total && new Set(commits.map(c => c?.sha)).size === total ? commits : null;
   }
   const window = await get(`${apiRoot}/commits?sha=${candidate}&per_page=${TIP_WINDOW}`);
-  return Array.isArray(window) && window[0]?.sha === candidate ? window : null;
+  return Array.isArray(window) && window[0]?.sha === candidate ? [...window].reverse() : null; // newest first; a revert is read after its target
 }
 
 /**
@@ -111,8 +140,10 @@ export async function prerequisiteVerdict(candidate, deployed, get, { revertedPr
     const commits = await unshipped(candidate, deployed, get);
     if (!commits) return { state: 'unreadable', reason: deployed && fullSha.test(deployed) ? 'range' : 'window' };
     const { records, problems } = readPrerequisites(commits);
-    if (problems.length) return { state: 'unreadable', reason: 'record', detail: problems[0] };
     const reverted = revertState(commits);
+    // A malformed record refuses until its commit is reverted: main's history cannot be edited, so the revert is the way out.
+    const bad = problems.find(p => !reverted(p.by));
+    if (bad) return { state: 'unreadable', reason: 'record', detail: bad.detail };
     const missing = [], satisfied = [], lifted = [];
     const pulls = new Map(); // N8: one read per pull request, however many records name it
     for (const { by, pr } of records) {
