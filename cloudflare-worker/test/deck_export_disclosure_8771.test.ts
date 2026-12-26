@@ -33,6 +33,7 @@ import deckExports, { EXPORT_COPIES, REPORT_HEADER, copyOf, reportOf } from '../
 import decks from '../src/routes/decks.ts';
 import { FIT_FLOOR, writeEditableDeck } from '../src/services/decks/pptxEditable.ts';
 import { NATIVE_CHART_TYPES } from '../src/services/decks/pptxChart.ts';
+import { tableLines } from '../src/services/decks/tableCells.ts';
 import { NO_NOTES } from '../src/services/decks/offlineHtml.ts';
 import * as client from '../../frontend/src/pages/raise/pitch/exportDisclosureModel.js';
 import { d1Over } from './_d1_sqlite.mjs';
@@ -214,4 +215,15 @@ test('4. the HTML and .odp exports record what they carried; the .odp answers it
       { format: 'odp', notes: 0, sources: 0, copy: 'custom' },
     ]);
   } finally { restore(); f.db.close(); }
+});
+
+test('a table counts as editable text exactly when the file writes a line for it', () => {
+  const cells = [{ check: true }, { check: false }, { binding: { source_key: 'traction.customers' } }, { text: 'Customers' },
+    { text: '' }, { text: ' · ' }, { value: 'not drawn' }, {}, null, 'not a cell'];
+  for (const cell of cells) {
+    const table = { kind: 'table', rows: [[cell, { text: '' }]] };
+    const areas = (blocks: any[]) => (client.editabilityOf('pptx', [{ title: 'Synthetic', blocks }]) as any).find((r: any) => r.key === 'text').detail;
+    const [text, without] = [areas([{ kind: 'text', text: 'Heading' }, table]), areas([{ kind: 'text', text: 'Heading' }])];
+    assert.equal(text !== without, tableLines(table).length > 0, JSON.stringify(cell));
+  }
 });
