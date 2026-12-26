@@ -111,11 +111,9 @@ test('SAV00, SAV04 A: the day line names the date, the start and the zone; rows 
     ['10:00–10:45', 45, 'Maya Ruiz', 'Founder clinic · Advisor session · Video link recorded', 'Confirmed', 'Open session'],
     ['14:30–15:15', 45, 'Theo Lindqvist', 'Founder clinic · Advisor session · No place recorded', 'Confirmed', 'Open session'],
   ]);
-  // Two sessions on one day with one topic stay distinct: address, focus key and accessible name.
+  // Two sessions on one day with one topic stay distinct: address, focus key and words.
   assert.deepEqual(v.rows.map((r) => r.href), ['/calendar/item/advisor_booking/41', '/calendar/item/advisor_booking/44']);
   assert.deepEqual(v.rows.map((r) => r.focus), ['today-row-41', 'today-row-44']);
-  assert.equal(v.rows[0].label, 'Open session: 10:00 to 10:45, Maya Ruiz, Founder clinic, Confirmed');
-  assert.notEqual(v.rows[0].label, v.rows[1].label);
   assert.equal(v.readLine, 'Read 09:10 · bookings, calendar and slots');
   assert.equal(v.stale, null);
 });
@@ -130,7 +128,6 @@ test('SAV04: status, time and action words for each row kind; the open slot is n
   const cancelled = v.rows[2];
   assert.equal(cancelled.detail, 'Cancelled by the founder · ‘Travel clash’');
   assert.equal(cancelled.href, '/calendar/item/advisor_booking/43');
-  assert.equal(cancelled.label, 'View cancelled session: 12:00 to 12:45, Ana Duarte, Founder clinic, Cancelled');
   assert.equal(v.note, '2 sessions · 1 cancelled · 1 open slot', 'a cancelled booking is never counted as a session');
   assert.deepEqual(v.slots.map((s) => [s.time, s.minutes, s.label, s.detail, s.href]), [
     ['16:00–16:45', 45, 'Open slot, 16:00 to 16:45, not booked', 'Date-specific · bookable from your public profile', '/practice/sessions'],
@@ -190,7 +187,7 @@ const tile = async (today, opts = {}) => {
   return todayTile(today, todayState(today), { now: NOW, readAt: NOW, zone: ZONE, from: '/studio', onRetry() {}, onRefresh() {}, ...opts });
 };
 
-test('SAV00, SAV01: each booked row is one link to its drawer with its accessible name; the slot is a group with its own action', async () => {
+test('SAV00, SAV01: each booked row is one link to its drawer named by its own words; the slot is a group with its own action', async () => {
   const spec = await tile(day({}));
   assert.equal(spec.state, 'ready');
   assert.equal(spec.href, '/calendar');
@@ -200,10 +197,10 @@ test('SAV00, SAV01: each booked row is one link to its drawer with its accessibl
 const attr = (tag, name) => [...tag.matchAll(/\s([^\s=]+)="([^"]*)"/g)].find(([, key]) => key === name)?.[2];
   const links = [...html.matchAll(/<a [^>]*data-today-focus[^>]*>/g)].map(([tag]) => [attr(tag, 'href'), attr(tag, 'aria-label'), attr(tag, 'data-today-focus')]);
   assert.deepEqual(links, [
-    ['/calendar/item/advisor_booking/41', 'Open session: 10:00 to 10:45, Maya Ruiz, Founder clinic, Confirmed', 'today-row-41'],
-    ['/calendar/item/advisor_booking/44', 'Open session: 14:30 to 15:15, Theo Lindqvist, Founder clinic, Confirmed', 'today-row-44'],
+    ['/calendar/item/advisor_booking/41', undefined, 'today-row-41'],
+    ['/calendar/item/advisor_booking/44', undefined, 'today-row-44'],
   ]);
-  assert.match(html, /<li class="att-row att-row--slot" role="group" aria-label="Open slot, 16:00 to 16:45, not booked"/);
+  assert.match(html, /<li><div class="att-row att-row--slot" role="group" aria-label="Open slot, 16:00 to 16:45, not booked"/);
   assert.match(html, /<a class="att-slot-act" data-testid="link-advisor-today-manage-availability" href="\/practice\/sessions"[^>]*>Manage availability<\/a>/);
   assert.doesNotMatch(html, /group-advisor-today-slot-7"[^>]*>[^]*?calendar\/item/, 'the slot opens no booking');
   const text = renderedText(html);
@@ -216,7 +213,7 @@ const attr = (tag, name) => [...tag.matchAll(/\s([^\s=]+)="([^"]*)"/g)].find(([,
 
 test('SAV06C: a cancelled booking is struck through with its reason and opens View', async () => {
   const html = draw((await tile(day({ bookings: ready([MAYA, ANA, THEO]) }))).body);
-  assert.match(html, /<a class="att-row" data-state="cancelled" aria-label="View cancelled session: 12:00 to 12:45, Ana Duarte, Founder clinic, Cancelled" data-today-focus="today-row-43" data-testid="link-today-row-43" href="\/calendar\/item\/advisor_booking\/43"/);
+  assert.match(html, /<a class="att-row" data-state="cancelled" data-today-focus="today-row-43" data-testid="link-today-row-43" href="\/calendar\/item\/advisor_booking\/43"/);
   assert.match(renderedText(html), /Ana DuarteCancelled by the founder · ‘Travel clash’✕CancelledView ›/);
 });
 
@@ -379,22 +376,38 @@ test('SAV03: back on Studio, scroll and focus return to the row once Today has s
   const ui = await mountForm(h(Probe, { state: { focus: 'today-row-41', scroll: 420 }, settled: false }));
   const focused = [];
   const scrolled = [];
-  const row = { focus: () => focused.push('row'), setAttribute() {} };
-  const previousWindow = globalThis.window;
-  globalThis.window = { ...(previousWindow || {}), scrollTo: (x, y) => scrolled.push(y) };
+  const shown = [];
+  // The app's own container scrolls, not the window.
+  const scroller = { set scrollTop(y) { scrolled.push(y); } };
+  const row = { focus: () => focused.push('row'), setAttribute() {}, closest: (selector) => (selector === '[data-app-scroll]' ? scroller : null), scrollIntoView: (how) => shown.push(how.block) };
   const asked = [];
-  ui.doc.querySelector = (selector) => { asked.push(selector); return selector === '[data-today-focus="today-row-41"]' ? row : null; };
+  ui.doc.querySelector = (selector) => { asked.push(selector); return selector === '[data-today-focus="today-row-41"]' ? row : { focus: () => focused.push('heading'), setAttribute() {} }; };
   try {
     assert.deepEqual(focused, [], 'nothing before Today settles');
     await ui.render(h(Probe, { state: { focus: 'today-row-41', scroll: 420 }, settled: true }));
     assert.deepEqual(focused, ['row']);
     assert.deepEqual(scrolled, [420]);
+    assert.deepEqual(shown, ['nearest'], 'the focused row is brought on screen');
     // Today read again (Refresh, Retry): it settles a second time, and focus stays where the advisor put it.
     await ui.render(h(Probe, { state: { focus: 'today-row-41', scroll: 420 }, settled: false }));
     await ui.render(h(Probe, { state: { focus: 'today-row-41', scroll: 420 }, settled: true }));
     assert.deepEqual(focused, ['row'], 'once per mount');
     assert.deepEqual(scrolled, [420]);
-  } finally { await ui.unmount(); globalThis.window = previousWindow; }
+  } finally { await ui.unmount(); }
+
+  // Neither the row nor the heading is drawn yet: nothing is scrolled, and the return still happens once they are.
+  const early = await mountForm(h(Probe, { state: { focus: 'today-row-41', scroll: 420 }, settled: false }));
+  let drawn = false;
+  early.doc.querySelector = (selector) => (drawn && selector === '[data-today-focus="today-row-41"]' ? row : null);
+  try {
+    focused.length = 0; scrolled.length = 0;
+    await early.render(h(Probe, { state: { focus: 'today-row-41', scroll: 420 }, settled: true }));
+    assert.deepEqual([focused, scrolled], [[], []]);
+    drawn = true;
+    await early.render(h(Probe, { state: { focus: 'today-row-41', scroll: 420 }, settled: false }));
+    await early.render(h(Probe, { state: { focus: 'today-row-41', scroll: 420 }, settled: true }));
+    assert.deepEqual([focused, scrolled], [['row'], [420]]);
+  } finally { await early.unmount(); }
 
   const gone = await mountForm(h(Probe, { state: { focus: 'today-row-99' }, settled: false }));
   const heading = { attrs: {}, focus() { focused.push('heading'); }, setAttribute(k, v) { this.attrs[k] = v; } };
@@ -416,7 +429,7 @@ test('AdvisorStudioHome builds Today through the new tile, from its own address,
   const home = codeOnly(read('frontend/src/pages/advisor/AdvisorStudioHome.jsx'));
   assert.match(home, /todayTile\(today, todayKind, \{/);
   assert.match(home, /from: `\$\{location\.pathname\}\$\{location\.search \|\| ''\}`/);
-  assert.match(home, /useTodayReturn\(location\.state, todayKind !== 'loading' && bookings\.state !== 'loading'\)/);
+  assert.match(home, /useTodayReturn\(location\.state, todayKind !== 'loading' && bookings\.state !== 'loading' && studio\.layoutRead !== 'loading'\)/);
   assert.match(home, /onRefresh: clock\.getTime\(\) - readAt\.getTime\(\) >= STALE_AFTER_MS \? refreshToday : null/);
   assert.match(home, /if \(!keeping\.current\) set\(loading\);/, 'Refresh keeps the rows while it reads');
 });

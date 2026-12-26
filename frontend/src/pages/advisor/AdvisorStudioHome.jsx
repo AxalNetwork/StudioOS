@@ -118,9 +118,7 @@ export default function AdvisorStudioHome({
   // `clock` is a dependency so the list is judged again as time passes (a session that ends leaves Today).
   const today = useMemo(() => advisorToday({ bookings, calendar, slots }), [bookings, calendar, slots, clock]); // eslint-disable-line react-hooks/exhaustive-deps
   const todayKind = todayState(today);
-  // D8732 (SAV03): back from a session's drawer, focus and scroll return to its row once Today has settled.
   const location = useLocation();
-  useTodayReturn(location.state, todayKind !== 'loading' && bookings.state !== 'loading');
   // Retry asks again for the inputs that failed, and nothing else.
   const retryToday = useCallback(() => {
     if (today.failed.includes('bookings')) loadBookings();
@@ -174,6 +172,9 @@ export default function AdvisorStudioHome({
   ] : [];
   // D4362 (#4362): an admin previewing arranges their own Advisor Studio; its tiles stay withheld (`withheld`).
   const studio = useStudioLayout({ profile: 'advisor', viewer: user });
+  // D8732 (SAV03): back from a session's drawer, focus and scroll return to its row once Today has settled
+  // and the modules are drawn: until the saved layout has been read, Studio draws a skeleton in their place.
+  useTodayReturn(location.state, todayKind !== 'loading' && bookings.state !== 'loading' && studio.layoutRead !== 'loading');
   const withheld = { state: TILE.WITHHELD };
   const tiles = previewing ? Object.fromEntries(['today', 'storefront', 'engagements', 'consented_proof', 'earnings'].map((k) => [k, withheld])) : {
     today: todayTile(today, todayKind, {
