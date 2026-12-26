@@ -75,6 +75,8 @@ for (const event of LIFECYCLE_EVENTS) {
   test(`${event}: every store holds what the inventory says, and the control venture is untouched`, async () => {
     const w = event === 'hard_delete' ? held : full;
     await rolledBack(w, async () => {
+      // D5454 part 7: the company this project leaves keeps another one.
+      w.db.prepare("INSERT INTO projects (id, uid, name, company_id) VALUES (900001, 'p-stays', 'Stays', ?)").run(HOME);
       const before = snapshot(w);
       const res = await runEvent(w, event);
       assert.equal(res.status, 200, JSON.stringify(res.body));

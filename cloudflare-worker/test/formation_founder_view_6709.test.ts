@@ -154,6 +154,8 @@ test('an acceptance waits for HQ, then registration carries the record, the comp
 test('the registered company stays the one on the case’s order after the project moves to another company', async () => {
   const f = fixture('registered');
   try {
+    // D5454 part 7: the company this project leaves keeps another one.
+    f.db.exec("INSERT INTO projects (id, uid, name, company_id) VALUES (99, 'p-stays', 'Stays', 10)");
     f.db.exec(`INSERT INTO company_profiles (id, uid, company_name, legal_name) VALUES (11, 'company-other', 'Other', 'Unrelated Holdings Ltd');
       INSERT INTO projects (id, uid, name, founder_id, company_id) VALUES (12, 'project-second', 'Second project', 10, 10); -- a company keeps one (#5454)
       INSERT INTO incorporations (id, user_id, project_id, jurisdiction_id, company_name, amount_cents, currency, status, company_id) VALUES (5, 10, 10, 'uk_ltd', 'Working name', 40000, 'usd', 'filed', 10);

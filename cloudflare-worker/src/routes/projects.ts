@@ -1169,9 +1169,10 @@ projects.delete('/:id', async (c) => {
     // The service performs the explicit, atomic cascade and durable image purge.
     const { hardDeleteProject } = await import('../services/projectTrash');
     try {
-      await hardDeleteProject(c.env, id);
+      await hardDeleteProject(c.env, id, { companyKeepsOne: true });
     } catch (e) {
       await sql.end();
+      if (await isLastProject(c.env, id)) return refuse(c, 409, LAST_PROJECT); // it became the last while this ran
       console.error('[projects:delete:hard] cascade failed for', id, (e as Error).message);
       return refuse(c, 409, { code: 'hard_delete_failed', message: 'The project could not be deleted permanently: other records still point at it. Nothing was removed.', raw: e });
     }

@@ -2247,8 +2247,9 @@ admin.delete('/projects/:id/hard-delete', async (c) => {
   if (await isLastProject(c.env, id)) return refuse(c, 409, LAST_PROJECT);
   const { hardDeleteProject } = await import('../services/projectTrash');
   try {
-    await hardDeleteProject(c.env, id);
+    await hardDeleteProject(c.env, id, { companyKeepsOne: true });
   } catch (e) {
+    if (await isLastProject(c.env, id)) return refuse(c, 409, LAST_PROJECT); // it became the last while this ran
     console.error('[admin/hard-delete] failed', id, (e as Error).message);
     return refuse(c, 409, { code: 'hard_delete_failed', message: 'The project could not be deleted permanently: other records still point at it. Nothing was removed.', raw: e });
   }
