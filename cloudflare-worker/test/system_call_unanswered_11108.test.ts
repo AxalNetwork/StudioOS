@@ -4,7 +4,7 @@
  *   1. Lost answer: the provider takes the call and never answers → no other model, no second call on redelivery, no score written.
  *   2. Interruption: the delivery dies with the call out → the delivery that takes the claim over sends nothing.
  *   3. Recovery: the answer came and the job then failed → the redelivery writes that answer and calls nothing.
- *   4. A call the provider refused falls back and is asked again, as before.
+ *   4. A call the provider refused falls back and is asked again. When every model refuses, no default is written.
  *   5. Concurrent and late: a second delivery sends nothing while the first is out, and the first's late answer is kept.
  *   6. Two jobs are two calls; one job's row in D1 is one, on every drain.
  *   7. Jobs whose result does not come from the model (the LPA template, the buyer ranking) finish without a second call.
@@ -23,7 +23,7 @@ import { withGuard } from './_guard_stub.mjs';
 import { __resetForTest, ROUTE } from '../src/services/aiRouter.ts';
 import { queueConsumer } from '../src/queue-consumer.ts';
 import { processQueueBatch } from '../src/services/queueWorker.ts';
-import { SystemCallUnconfirmed, systemRun } from '../ai-workers/systemRun.ts';
+import { SystemCallRefused, SystemCallUnconfirmed, systemRun } from '../ai-workers/systemRun.ts';
 
 test.after(() => removeMigratedDatabases());
 
@@ -142,11 +142,35 @@ test('4. a refused call never ran, so the next model answers, and a refused job 
   const w = world(['refused']);
   try {
     const input = { messages: [{ role: 'user' as const, content: 'score it' }], max_tokens: 50, op: 'ai_scoring:job-9' };
-    assert.deepEqual(await systemRun(w.env, input), { response: '' });
+    await assert.rejects(systemRun(w.env, input), SystemCallRefused);
     assert.deepEqual([w.call('ai_scoring:job-9').state, w.call('ai_scoring:job-9').tries], ['refused', 1]);
     assert.deepEqual(await systemRun(w.env, input), { response: SCORE });
     assert.deepEqual([w.call('ai_scoring:job-9').state, w.call('ai_scoring:job-9').tries, w.took.length], ['answered', 2, 2]);
   } finally { w.db.close(); }
+});
+
+test('4b. every model refuses: no score, review or valuation is written, and the next delivery asks again', async () => {
+  // Mutation checked: the refusal read as an empty answer → a draft of 38, a "flat" review and a floor price; any one job's rethrow dropped → its own default.
+  const jobs = [
+    ['ai_scoring', { project_id: 1, name: 'Synthetic venture' }, SCORE, 'SELECT total_0_75 AS v FROM ai_score_drafts', undefined, 55],
+    ['traction_review', { project_id: 1 }, REVIEW, "SELECT json_extract(ai_review, '$.trend') AS v FROM metrics_snapshots WHERE id = 1", null, 'up'],
+    ['liquidity_valuation', { listing_id: 9, subsidiary_id: 5 }, '{"valuation_usd":2000000,"confidence":"low","rationale":"x"}', 'SELECT ai_valuation_cents AS v FROM secondary_listings WHERE id = 9', null, 200_000_000],
+  ] as const;
+  for (const [job, payload, reply, sql, before, after] of jobs) {
+    const script: Answer[] = ['refused', 'refused', 'refused', 'refused'];
+    const w = world(script, reply);
+    try {
+      w.db.exec(SNAPSHOT);
+      w.db.exec(`INSERT INTO subsidiaries (id, subsidiary_name, deal_id) VALUES (5, 'Synthetic Co', 1);
+        INSERT INTO secondary_listings (id, user_id, subsidiary_id, shares, asking_price_cents) VALUES (9, 3, 5, 100, 5000000);`);
+      const value = () => (w.db.prepare(sql).get() as any)?.v;
+      assert.equal(await w.deliver('job-1', job, payload), 'retry', job);
+      assert.deepEqual([value(), w.call(`${job}:job-1`).state], [before, 'refused'], job);
+      script.length = 0;
+      assert.equal(await w.deliver('job-1', job, payload), 'ack', job);
+      assert.deepEqual([value(), w.call(`${job}:job-1`).state, w.call(`${job}:job-1`).tries], [after, 'answered', 2], job);
+    } finally { w.db.close(); }
+  }
 });
 
 test('5. two at once make one call, and an answer that comes late is still this job\'s', async () => {

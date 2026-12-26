@@ -11,7 +11,7 @@
  *   2. Use deterministic features (sector overlap, capital availability) and
  *      ask the AI for a one-line explanation per top match.
  */
-import { systemRun, SystemCallUnconfirmed } from './systemRun';
+import { systemRun, SystemCallUnanswered } from './systemRun';
 import type { Env } from '../src/types';
 
 const MIN_VALUATION_CENTS = 25_000_00;          // $25k
@@ -70,7 +70,7 @@ Notes: ${ctx.notes ?? ''}`;
       max_tokens: 250,
     });
     parsed = safeJson(resp?.response ?? '');
-  } catch (e) { if (e instanceof SystemCallUnconfirmed) throw e; // no answer is not a valuation
+  } catch (e) { if (e instanceof SystemCallUnanswered) throw e; // no answer is not a valuation
     console.error('aiValueAsset failed', e); }
 
   const valuationUsd = Number(parsed.valuation_usd ?? 0);

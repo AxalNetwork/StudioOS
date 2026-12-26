@@ -14,7 +14,7 @@ they can later be lifted into a dedicated worker with zero refactor.
 
 | File | Purpose |
 | ---- | ------- |
-| `systemRun.ts` | D765: the one model call the jobs share, as a system call through the router. D11108 part 4: given the job's key it calls once per job, keeps the answer on `system_ai_calls`, and throws `SystemCallUnconfirmed` when a sent call never answered |
+| `systemRun.ts` | D765: the one model call the jobs share, as a system call through the router. D11108 part 4: given the job's key it calls once per job, keeps the answer on `system_ai_calls`, and throws when the call was refused (`SystemCallRefused`) or sent and never answered (`SystemCallUnconfirmed`) |
 | `scoring.ts` | Deal-flow scoring across market / team / product / capital |
 | `traction.ts` | Periodic traction review on metrics_snapshots |
 | `equity.ts` | Spin-out equity allocation recommendation |

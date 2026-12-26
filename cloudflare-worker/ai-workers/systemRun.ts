@@ -6,7 +6,7 @@
  * recorded them at all, on a model Cloudflare marks deprecated.
  *
  * The answer keeps Workers AI's `{ response }` shape, so each job's parsing
- * and its fallback on an empty answer are unchanged; a refusal reads as empty.
+ * and its fallback on an empty answer are unchanged; a refusal of a call with no key (`op`) reads as empty.
  *
  * D1478 §3937 fix 14: each job names its route, and none of them is the 8B —
  * `system_job` (valuation, equity, deal scoring), `system_legal` (the LPA) and
@@ -15,9 +15,10 @@
  * D11108 part 4 (#11108): a job that gives its key (`op`) makes its call once. The call is on `system_ai_calls`
  * before it goes out, and:
  *   · answered: every later delivery of that job reads the stored answer and calls nothing;
- *   · refused, with the provider having done nothing: reads as empty, as before, and a later delivery may ask again;
- *   · no answer, or another delivery's call still out: `SystemCallUnconfirmed`. Nothing is sent again, no other model
- *     is tried, and a job must not write its defaults as if the model had said them.
+ *   · refused, with the provider having done nothing: `SystemCallRefused`. A later delivery may ask again;
+ *   · no answer, or another delivery's call still out: `SystemCallUnconfirmed`. Nothing is sent again and no other
+ *     model is tried.
+ * Both are `SystemCallUnanswered`: a job must not write its defaults as if the model had said them.
  */
 import type { Env } from '../src/types';
 import { resultUnknown, run } from '../src/services/aiRouter';
@@ -26,8 +27,12 @@ type Message = { role: 'system' | 'user' | 'assistant'; content: string };
 
 export type SystemTask = 'system_job' | 'system_legal' | 'system_review';
 
-/** The job's model call has no answer to give: it may have run, or it could not be put on record and was not made. */
-export class SystemCallUnconfirmed extends Error {}
+/** The job's model call has no answer to give. */
+export class SystemCallUnanswered extends Error {}
+/** It may have run, or it could not be put on record and was not made. */
+export class SystemCallUnconfirmed extends SystemCallUnanswered {}
+/** It was refused and did not run. A later delivery may ask again. */
+export class SystemCallRefused extends SystemCallUnanswered {}
 
 /** How long a call's row is kept: longer than a queue message lives. */
 export const SYSTEM_CALL_KEEP_DAYS = 14;
@@ -72,8 +77,9 @@ export async function systemRun(env: Env, input: SystemInput): Promise<{ respons
     await end('unknown', null).catch(() => {});
     throw new SystemCallUnconfirmed('The model call was sent and never answered. It is not sent again.');
   }
-  const response = r.ok ? String(r.output ?? '') : '';
+  const response = r.ok ? String(r.output ?? '') : null;
   // The answer is in hand, so a row that cannot take it does not stop the job. The row then stays 'out', and a later delivery sends nothing.
-  await end(r.ok ? 'answered' : 'refused', r.ok ? response : null).catch(() => console.warn('[systemRun] answer_not_recorded', task));
+  await end(response === null ? 'refused' : 'answered', response).catch(() => console.warn('[systemRun] answer_not_recorded', task));
+  if (response === null) throw new SystemCallRefused('The model call was refused and did not run.');
   return { response };
 }

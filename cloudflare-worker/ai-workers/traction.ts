@@ -2,7 +2,7 @@
  * AI traction review: takes recent metrics_snapshots for a project and
  * returns a 1-paragraph health assessment + a numeric momentum score.
  */
-import { systemRun, SystemCallUnconfirmed } from './systemRun';
+import { systemRun, SystemCallUnanswered } from './systemRun';
 import type { Env } from '../src/types';
 
 export interface TractionInput {
@@ -39,7 +39,7 @@ ${lines}`;
     });
     const m = (resp?.response ?? '').match(/\{[\s\S]*\}/);
     if (m) parsed = JSON.parse(m[0]);
-  } catch (e) { if (e instanceof SystemCallUnconfirmed) throw e; // no answer is not a review
+  } catch (e) { if (e instanceof SystemCallUnanswered) throw e; // no answer is not a review
     console.error('aiTractionReview failed', e); }
   const momentum = Math.max(0, Math.min(10, Math.round(Number(parsed.momentum ?? 5))));
   const trend = ['up','flat','down'].includes(parsed.trend) ? parsed.trend : 'flat';
