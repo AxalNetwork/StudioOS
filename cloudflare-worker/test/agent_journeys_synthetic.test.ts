@@ -281,33 +281,32 @@ for (const r of TABLE.filter((x) => stateOf(x) === 'full')) {
     nothingCharged(f, r, before);
   }));
 
-  test(`${r.role}, sponsor kept only as an advisor: each source's own rule withholds it, and the run ends refused`, () => inWorld(r, async (f) => {
+  test(`${r.role}, sponsor kept only as an advisor: each source's own rule withholds it, and the run ends refused before any read`, () => inWorld(r, async (f) => {
     const start = f.stored();
     const uid = await admitted(f);
     assert.equal((await f.drive(uid, ['load', 'context'])).go, true);
     const before = f.byHand(start, demoteSponsor);
-    const blocks = await f.contextNow(uid);
+    const blocks = await f.sourcesNow();
     for (const key of f.reads) {
       const says = RECORDS[key].withheld;
       if (says) assert.deepEqual(blocks[key], { withheld: true, reason: says }, `${key} answered a sponsor who is not on the team`);
       else assert.equal(blocks[key]?.withheld, undefined, `${key} has a rule of its own now: give it a \`withheld\` sentence`);
     }
-    // A skill whose required evidence is withheld stops at its check; anything else at the sponsor's right to run it.
-    const evidence = missing.kind === 'record' && RECORDS[missing.read].withheld;
-    const code = evidence ? 'skill_not_ready' : 'sponsor_lost_access';
-    assert.deepEqual(await f.drive(uid, ['run']), { go: false, status: 'refused', refusal: code });
-    ended(f, uid, 'run', code);
-    assert.equal(await shown(f, uid, MEMBER), evidence
-      ? missing.says.replace(/\([^)]*\)\. Nothing/, '(the sponsor may not read it). Nothing') : 'The agent was paused.');
+    // D10503: an advisor sees the team and may not manage it, so the run stops at the sponsor's right before any read.
+    assert.deepEqual(await f.drive(uid, ['run']), { go: false, status: 'refused', refusal: 'sponsor_lost_access' });
+    ended(f, uid, 'run', 'sponsor_lost_access');
+    assert.equal(await shown(f, uid, MEMBER), 'The sponsor can no longer manage this team.');
+    assert.deepEqual([f.agent().status, f.agent().paused_reason], ['paused', 'sponsor_left']);
+    assert.equal(f.inputs.length, 0, 'the agent was run');
     nothingCharged(f, r, before);
   }));
 }
 
-/** Driven to its end, the run stops at `context`: the sponsor cannot see the team, and the agent waits for a new one. */
+/** Driven to its end, the run stops at `context`: the sponsor cannot manage the team, and the agent waits for a new one. */
 async function lostAccess(f: JourneyWorld, uid: string) {
   assert.deepEqual(await f.drive(uid), { go: false, status: 'refused', refusal: 'sponsor_lost_access' });
   ended(f, uid, 'context', 'sponsor_lost_access');
-  assert.equal(await shown(f, uid, MEMBER), 'The sponsor can no longer see this team.');
+  assert.equal(await shown(f, uid, MEMBER), 'The sponsor can no longer manage this team.');
   assert.deepEqual([f.agent().status, f.agent().paused_reason], ['paused', 'sponsor_left']);
   assert.equal(f.inputs.length, 0, 'the agent was run');
 }
