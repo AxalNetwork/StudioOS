@@ -128,7 +128,7 @@ test('the claim modal draws the canvas’s review and done steps', () => {
   assert.match(CLAIM, /<Link to="\/pricing"/);
   // A refusal prints the Worker's sentence and re-reads on the codes that mean the listing moved.
   assert.match(CLAIM, /setErr\(e\?\.message \|\| 'Could not claim this perk\.'\)/);
-  assert.match(CLAIM, /\['cap_reached', 'perk_ended', 'insufficient_credits', 'tier_required'\]\.includes\(e\?\.code\)/);
+  assert.match(CLAIM, /\['cap_reached', 'perk_ended', 'terms_expired', 'insufficient_credits', 'tier_required'\]\.includes\(e\?\.code\)/);
 });
 
 test('My perks draws the canvas’s three tiles from the Worker’s stats, and computes no dates', () => {
