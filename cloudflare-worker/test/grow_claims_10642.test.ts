@@ -24,7 +24,8 @@ import { SCHEMA_OPTIONS, loadSchema } from './_schema_once.mjs';
 const JWT_SECRET = 'unit-test-jwt-secret-d10642-campaign-claims-0123456789';
 const OWNER = 1, COFOUNDER = 2, ADVISOR = 3, OTHER = 4, ADMIN = 5;
 const sha = (s: string) => createHash('sha256').update(s).digest('hex');
-const day = (offset: number) => new Date(Date.now() + offset * 86_400_000).toISOString().slice(0, 10);
+const NOW = Date.UTC(2026, 11, 26, 12);
+const day = (offset: number) => new Date(NOW + offset * 86_400_000).toISOString().slice(0, 10);
 const HERO = 'In a 6-week pilot, 3 teams cut weekly reporting time by about a third.';
 
 const app = new Hono<any>();
@@ -35,6 +36,7 @@ function world(t: TestContext) {
   loadSchema(db);
   t.after(() => db.close());
   t.mock.method(console, 'error', () => {});
+  t.mock.timers.reset(); t.mock.timers.enable({ apis: ['Date'], now: NOW });
   db.exec('PRAGMA foreign_keys = ON');
   db.exec(`
     INSERT INTO founders (id, name, email) VALUES (10, 'Founder A', 'fa@example.test'), (20, 'Founder B', 'fb@example.test'), (30, 'Founder C', 'fc@example.test');
