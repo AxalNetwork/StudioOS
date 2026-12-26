@@ -937,13 +937,19 @@ export async function listDirectory(env: Env, q: DirectoryQuery, viewer?: OrgVie
   // D7750: each row's reported date, joined only when the statement store can be read. Both
   // texts are literals of this file and researchFundMandate.ts; `clause` as above.
   const { countSql, pageSql } = reportedReads(store, clause, q.sort);
-  const [count, page, whole, labels, age] = await Promise.all([
-    env.DB.prepare(countSql).bind(...binds).first<{ n: number; undated?: number | null }>(),
-    env.DB.prepare(pageSql).bind(...binds, ...order.binds, q.limit, q.offset).all<DirectoryRow & { rd_reported: string | null }>(),
+  // D10427: the count and the page in one batch, so both read one committed state (`snapshot`). The reads beside
+  // them (coverage, labels, record age) and the facets below are separate, each with its own denominator.
+  const [[counted, paged], whole, labels, age] = await Promise.all([
+    env.DB.batch([
+      env.DB.prepare(countSql).bind(...binds),
+      env.DB.prepare(pageSql).bind(...binds, ...order.binds, q.limit, q.offset),
+    ]),
     coverageAndSources(env, reviews),
     facetLabels(env),
     recordAgeCoverage(env, overrides, store),
   ]);
+  const count = (counted.results as { n: number; undated?: number | null }[] | undefined)?.[0];
+  const page = paged as D1Result<DirectoryRow & { rd_reported: string | null }>;
   const reportedOf = new Map((page.results || []).map((x) => [x.uid, x.rd_reported]));
   const rows: DirectoryRow[] = (page.results || []).map(({ rd_reported: _r, ...x }) => x);
   const mStage = matchesFor(q, r, 'stage'), mWhere = matchesFor(q, r, 'invests_in'), mCheque = matchesFor(q, r, 'cheque');
@@ -971,6 +977,8 @@ export async function listDirectory(env: Env, q: DirectoryQuery, viewer?: OrgVie
       reported: reportedBlock(store, reportedOf.get(row.uid)),
     })),
     total: Number(count?.n ?? 0),
+    // D10427: `total`, `reported_undated` and `items` were read from one state; the facets and coverage were not.
+    snapshot: true,
     // D7750: of the matches, how many have no reported date (they sort last); null when the store cannot be read.
     reported_undated: store ? Number(count?.undated ?? 0) : null,
     reported_from: q.reported_from ?? null,
