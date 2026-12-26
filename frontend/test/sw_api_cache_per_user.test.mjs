@@ -33,15 +33,17 @@ const SRC = readFileSync(resolve(process.cwd(), 'frontend/public/sw.js'), 'utf8'
    Keyed by URL only, deliberately: that IS the browser's behaviour absent a
    `Vary`, and a fake that keyed on headers would quietly assert the bug away. */
 class FakeCache {
-  constructor() { this.entries = new Map(); }
+  constructor(onPut) { this.entries = new Map(); this.onPut = onPut; }
   async match(req) { return this.entries.get(new URL(req.url).pathname + new URL(req.url).search); }
-  async put(req, res) { this.entries.set(new URL(req.url).pathname + new URL(req.url).search, res); }
+  async put(req, res) { this.entries.set(new URL(req.url).pathname + new URL(req.url).search, res); this.onPut(); }
   async addAll() { /* precache is not under test */ }
 }
 class FakeCaches {
-  constructor() { this.buckets = new Map(); }
+  constructor() { this.buckets = new Map(); this.onPut = () => {}; }
+  /** Resolves when the next response has been written to any bucket. */
+  written() { return new Promise((done) => { this.onPut = done; }); }
   async open(name) {
-    if (!this.buckets.has(name)) this.buckets.set(name, new FakeCache());
+    if (!this.buckets.has(name)) this.buckets.set(name, new FakeCache(() => this.onPut()));
     return this.buckets.get(name);
   }
   async keys() { return [...this.buckets.keys()]; }
@@ -76,13 +78,13 @@ function loadWorker({ online = true, body = 'net' } = {}) {
   new Function('self', 'caches', 'fetch', 'Response', 'Request', 'URL', SRC)(
     self, caches, fakeFetch, Response, Request, URL,
   );
-  const req = (path, identity) => new Request(`https://axal.vc${path}`, {
-    headers: identity ? { 'X-StudioOS-Identity': identity } : {},
+  const req = (path, identity, company) => new Request(`https://axal.vc${path}`, {
+    headers: { ...(identity ? { 'X-StudioOS-Identity': identity } : {}), ...(company ? { 'X-Company-Id': company } : {}) },
   });
   /** Fire the fetch handler; undefined means the worker stood aside. */
-  const go = async (path, identity) => {
+  const go = async (path, identity, company) => {
     let out;
-    handlers.fetch({ request: req(path, identity), respondWith: (p) => { out = p; }, waitUntil: () => {} });
+    handlers.fetch({ request: req(path, identity, company), respondWith: (p) => { out = p; }, waitUntil: () => {} });
     return out === undefined ? undefined : await out;
   };
   return {
@@ -99,6 +101,8 @@ function loadWorker({ online = true, body = 'net' } = {}) {
 const ALICE = '8';
 const BOB = '9';
 const OWN_DATA = '/api/projects/41';          // stale-while-revalidate
+const PROJECTS = '/api/projects';             // the list, for the open company
+const ACADEMY = '/api/academy/courses';       // the same for every company
 const OTHER_API = '/api/companies/mine';      // not intercepted (v19)
 
 test("a body cached for one account is not served to another, offline", async () => {
@@ -141,7 +145,7 @@ test('two accounts get two buckets, named apart', async () => {
   assert.equal(api.length, 2, `expected one API bucket per account, got ${JSON.stringify(api)}`);
   assert.equal(new Set(api).size, 2, 'both accounts resolved to the same bucket name');
   for (const id of [ALICE, BOB]) {
-    assert.ok(api.some((k) => k.endsWith(`-${id}`)), `no bucket carries account ${id}`);
+    assert.ok(api.some((k) => k.endsWith(`-${id}-company-none`)), `no bucket carries account ${id}`);
   }
 });
 
@@ -152,7 +156,7 @@ test('a request with no identity gets its own bucket, never a signed-in one', as
   const anon = await w.go(OWN_DATA, undefined);
   const seen = anon ? await anon.text() : '';
   assert.ok(!seen.includes('alice-secret'), "a request with no identity read Alice's bucket");
-  assert.ok((await w.caches.keys()).some((k) => k.endsWith('-anon')), 'there is no anonymous bucket');
+  assert.ok((await w.caches.keys()).some((k) => k.endsWith('-anon-company-none')), 'there is no anonymous bucket');
 });
 
 test('a crafted identity cannot name another bucket', async () => {
@@ -174,8 +178,59 @@ test('a crafted identity cannot name another bucket', async () => {
     assert.ok(!seen.includes('alice-secret'), `identity ${JSON.stringify(crafted)} reached Alice's bucket`);
   }
   const api = (await w.caches.keys()).filter((k) => k.startsWith('studioos-api-'));
-  assert.deepEqual(api.sort(), ['studioos-api-v19-2026-10-29-8', 'studioos-api-v19-2026-10-29-anon'],
+  assert.deepEqual(api.sort(), ['studioos-api-v20-2026-12-26-8-company-none', 'studioos-api-v20-2026-12-26-anon-company-none'],
     'a crafted identity created a bucket of its own');
+});
+
+/* ── D11164: one account, several companies ─────────────────────────── */
+
+/** `GET path` for one company while the network answers `body` (null: offline), then wait for the cache write. */
+const read = async (w, body, path, identity, company) => {
+  w.setNetwork(body !== null, body);
+  const written = body === null ? null : w.caches.written();
+  const text = await (await w.go(path, identity, company)).text();
+  await written;
+  return text;
+};
+
+test('the first list after a company switch is the new company\'s, and each keeps its own offline', async () => {
+  const w = loadWorker();
+  assert.equal(await read(w, 'list-of-10', PROJECTS, ALICE, '10'), 'list-of-10');
+  assert.equal(await read(w, 'list-of-20', PROJECTS, ALICE, '20'), 'list-of-20', 'the earlier company\'s list came first');
+  for (const path of [OWN_DATA, `${PROJECTS}?limit=5`]) {
+    assert.equal(await read(w, `ten ${path}`, path, ALICE, '10'), `ten ${path}`);
+    assert.equal(await read(w, `twenty ${path}`, path, ALICE, '20'), `twenty ${path}`, path);
+  }
+  assert.equal(await read(w, null, PROJECTS, ALICE, '10'), 'list-of-10');
+  assert.equal(await read(w, null, PROJECTS, ALICE, '20'), 'list-of-20');
+  assert.match(await read(w, null, PROJECTS, ALICE, '30'), /offline_no_cache/, 'a company never read has nothing kept');
+});
+
+test('a request that names no company, or not one, never reads or writes a company\'s bucket', async () => {
+  for (const crafted of [undefined, '10x', '../10', '10-20', 'none', '1234567890123456']) {
+    const w = loadWorker();
+    await read(w, 'list-of-10', PROJECTS, ALICE, '10');
+    assert.match(await read(w, null, PROJECTS, ALICE, crafted), /offline_no_cache/, `company ${crafted} read company 10's list`);
+    await read(w, 'crafted', PROJECTS, ALICE, crafted);
+    assert.equal(await read(w, null, PROJECTS, ALICE, '10'), 'list-of-10', `company ${crafted} wrote company 10's list`);
+    assert.deepEqual((await w.caches.keys()).map((k) => k.split('-8-')[1]).sort(), ['company-10', 'company-none']);
+  }
+});
+
+test('two accounts in one company still have two buckets', async () => {
+  const w = loadWorker();
+  await read(w, 'alice-secret', PROJECTS, ALICE, '10');
+  assert.match(await read(w, null, PROJECTS, BOB, '10'), /offline_no_cache/);
+  // An account and a company whose numbers trade places are not one bucket either.
+  await read(w, 'eight-in-nine', PROJECTS, ALICE, BOB);
+  assert.match(await read(w, null, PROJECTS, BOB, ALICE), /offline_no_cache/);
+});
+
+test('an academy answer is one per account and survives a company switch', async () => {
+  const w = loadWorker();
+  await read(w, 'courses', ACADEMY, ALICE, '10');
+  assert.equal(await read(w, null, ACADEMY, ALICE, '20'), 'courses');
+  assert.deepEqual((await w.caches.keys()).map((k) => k.slice(-2)), ['-8']);
 });
 
 test('identity is still never cached at all', async () => {
@@ -196,14 +251,16 @@ test('activate keeps this build\'s per-account buckets and drops every older one
   await w.go(OWN_DATA, ALICE);
   await w.go(OWN_DATA, BOB);
   await w.caches.open('studioos-api-v16-2026-09-10');   // the old SHARED bucket
+  await w.caches.open('studioos-api-v19-2026-10-29-8');  // one account, every company
   await w.caches.open('studioos-static-v9-old');
   await w.activate();
 
   const left = (await w.caches.keys()).sort();
-  assert.ok(left.includes('studioos-api-v19-2026-10-29-8'), "activate deleted an account's live bucket");
-  assert.ok(left.includes('studioos-api-v19-2026-10-29-9'), "activate deleted an account's live bucket");
+  assert.ok(left.includes('studioos-api-v20-2026-12-26-8-company-none'), "activate deleted an account's live bucket");
+  assert.ok(left.includes('studioos-api-v20-2026-12-26-9-company-none'), "activate deleted an account's live bucket");
   assert.ok(!left.includes('studioos-api-v16-2026-09-10'),
     'the shared bucket from the previous build survived — every browser keeps reading it');
+  assert.ok(!left.includes('studioos-api-v19-2026-10-29-8'), 'a bucket that mixes companies survived the update');
   assert.ok(!left.includes('studioos-static-v9-old'), 'a stale static cache survived');
 });
 
@@ -245,6 +302,15 @@ test('sign-out drops the buckets, and the page is what does it', async () => {
   assert.match(body, /n\.startsWith\('studioos-api-'\)/,
     'sign-out does not select the API buckets');
   assert.match(body, /caches\.delete\(n\)/, 'sign-out finds the buckets and leaves them there');
+  // Run the page's own selection over the names the worker makes: every company's bucket goes, and nothing else.
+  const picks = new Function('n', `return ${body.match(/names\.filter\(\(n\) => (n\.startsWith\('[^']+'\))\)/)[1]}`);
+  const w = loadWorker();
+  await w.go(ACADEMY, ALICE, '10');
+  for (const company of ['10', '20', undefined]) await w.go(PROJECTS, ALICE, company);
+  const names = await w.caches.keys();
+  assert.equal(names.length, 4);
+  assert.deepEqual(names.filter(picks), names, 'sign-out leaves a company\'s bucket behind');
+  assert.equal(picks('studioos-static-v20-2026-12-26'), false);
 });
 
 test('the identity reaches the worker on every API call', async () => {
