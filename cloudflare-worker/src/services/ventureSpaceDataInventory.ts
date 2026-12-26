@@ -406,6 +406,7 @@ const D1_TABLES: ReadonlyArray<readonly [string, Keyed, HardDelete]> = [
   ['roadmap_okrs', 'p', 'cleanup'],
   ['roadmap_releases', 'p', 'cascade'],
   ['roadmap_scenarios', 'p', 'left'],
+  ['role_requests', 'p', 'cascade'],
   ['round_calls', 'pc', 'cleanup'],
   ['rounds', 'p', 'left'],
   ['runway_pack_choices', 'p', 'cascade'],
