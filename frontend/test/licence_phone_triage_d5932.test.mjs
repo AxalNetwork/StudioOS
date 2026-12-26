@@ -205,7 +205,7 @@ test('L20 mounted: an unread agreement says Unavailable with its own Try again, 
   try {
     assert.match(v.textOf('licence-triage-requests'), /Requests and decisions.*None/);
     assert.match(v.textOf('licence-triage-agreement'), /Unavailable/);
-    const retry = v.nodes().find((n) => v.props(n)['aria-label'] === 'Try reading agreement again');
+    const retry = v.nodes().find((n) => v.props(n)['aria-label'] === 'Try again: read agreement');
     assert.ok(retry, 'Try again is offered');
     let p = retry; let inRow = false;
     while (p) { if (v.props(p)['data-testid'] === 'licence-triage-agreement') inRow = true; p = p.parentNode; }
