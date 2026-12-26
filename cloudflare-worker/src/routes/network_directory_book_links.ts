@@ -14,6 +14,7 @@ import type { Env, User } from '../types';
 import type { RouteMount } from '../util/routeRegistry';
 import { requireAuth, selectJwt } from '../auth';
 import { ACTIVE_COMPANY_HEADER, resolveActiveCompany } from '../middleware/activeCompany';
+import { readJsonObject } from '../util/jsonBody';
 import { refuse } from '../util/refusal';
 import { DirectoryRefusal } from '../services/networkDirectory';
 import { bookOfMember, bookRef, linkContact, linkInput, myRelationships, personContacts, pickContacts, unlinkContact, type Book } from '../services/networkDirectoryBookLinks';
@@ -50,10 +51,9 @@ links.get('/people/:uid', (c) => own(c, async (user) => {
 }));
 
 links.post('/', (c) => own(c, async (user) => {
-  let body: unknown = null;
-  try { body = await c.req.json(); } catch { /* refused below as a missing reference */ }
-  const input = linkInput(body && typeof body === 'object' && !Array.isArray(body) ? body as Record<string, unknown> : {});
-  const out = await linkContact(c.env, await book(c, user), input);
+  const body = await readJsonObject(c);
+  if (body instanceof Response) return body;
+  const out = await linkContact(c.env, await book(c, user), linkInput(body));
   return c.json(out, out.created ? 201 : 200);
 }));
 
