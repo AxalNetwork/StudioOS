@@ -1175,6 +1175,11 @@ r.put('/:uid', async (c) => {
     const termsJson = body.terms !== undefined ? (body.terms != null ? JSON.stringify(body.terms) : null) : d.terms_json;
     let status = d.status;
     if (body.status && ['draft', 'voting', 'decided'].includes(body.status)) status = body.status;
+    // D10798 part 3: voting and the roster are closed on a recorded decision until it is amended, so a status alone
+    // does not take it back.
+    if (d.status === 'decided' && status !== 'decided' && (body.decision === undefined || body.decision === d.decision)) {
+      return refuse(c, 409, { code: 'amendment_needed', message: IC_REFUSALS.amendment_needed });
+    }
     let decision = d.decision;
     let decidedAt = d.decided_at;
     // D10465: recording stores the meeting the decision was taken in.
@@ -1240,6 +1245,7 @@ r.put('/:uid', async (c) => {
 export const IC_REFUSALS = {
   amendment_reason_required: 'An amendment needs a reason. Nothing was changed.',
   amendment_decision_invalid: 'An amendment names the new decision: invest, pass or defer. Nothing was changed.',
+  amendment_needed: 'This decision has been recorded. It goes back to voting only when it is amended. Nothing was changed.',
   amendment_conflict: 'This decision changed while you were amending it. Read it again: nothing was changed.',
   meeting_link_needs_decision: 'A meeting is stored with a decision when it is recorded. Record the decision first.',
   meeting_not_for_deal: 'Name a meeting of this decision’s deal that was not cancelled.',
@@ -1548,17 +1554,26 @@ r.get('/:uid/roster', async (c) => {
     if (!d) return c.json({ detail: 'Not found' }, 404);
     const votes = await c.env.DB.prepare('SELECT user_id, vote FROM ic_votes WHERE ic_decision_id = ?')
       .bind(d.id).all<{ user_id: number; vote: string }>();
-    const mayEdit = d.created_by === user.id || isAdmin(user);
+    const setsRoster = d.created_by === user.id || isAdmin(user);
+    const closed = d.status === 'decided';
     const companyId = d.company_id ?? null;
     const voters = await loadVoters(c.env, d.id);
-    const pick = mayEdit && companyId != null;
+    const pick = setsRoster && companyId != null;
     return c.json({
       roster: rosterSummary(voters, (votes.results || []) as any[]),
-      may_edit: mayEdit,
+      may_edit: setsRoster && !closed,
+      closed,
       no_longer_eligible: pick ? await noLongerEligible(c.env, Number(companyId), voters) : null,
-      ...candidateFields(pick ? await rosterCandidates(c.env, Number(companyId)) : null),
+      ...candidateFields(pick && !closed ? await rosterCandidates(c.env, Number(companyId)) : null),
     });
   } catch (e) { return mapError(c, e); }
+});
+
+// D10798 part 3 (owner, 2026-12-26): the roster closes with the vote, when the decision is recorded. Amending the
+// decision opens both again.
+const rosterClosed = (c: any) => refuse(c, 409, {
+  code: 'roster_closed',
+  message: 'This decision has been recorded, so who votes on it cannot change. Amend the decision to change its voters.',
 });
 
 // PUT /api/ic/:uid/roster — replace the roster with `user_ids`.
@@ -1571,6 +1586,7 @@ r.put('/:uid/roster', async (c) => {
     const d = await loadDecision(c.env, user, c.req.param('uid'));
     if (!d) return c.json({ detail: 'Not found' }, 404);
     if (d.created_by !== user.id && !isAdmin(user)) return c.json({ detail: 'Forbidden' }, 403);
+    if (d.status === 'decided') return rosterClosed(c);
     const body = await c.req.json().catch(() => ({} as any));
     const votes = await c.env.DB.prepare('SELECT user_id, vote FROM ic_votes WHERE ic_decision_id = ?')
       .bind(d.id).all<{ user_id: number; vote: string }>();
@@ -1591,23 +1607,31 @@ r.put('/:uid/roster', async (c) => {
     const current = await loadVoters(c.env, d.id);
     const have = new Set(current.map((m) => Number(m.user_id)));
     const at = nowIso();
+    // Each write asks again whether the decision is still open: it may be recorded while this request runs.
     const stmts = [
       ...current.filter((m) => !wanted.has(Number(m.user_id))).map((m) => c.env.DB.prepare(
         // The votes were read before the eligibility checks, so a vote cast since then keeps its member here too.
         `DELETE FROM ic_decision_voters WHERE ic_decision_id = ? AND user_id = ?
-            AND NOT EXISTS (SELECT 1 FROM ic_votes v WHERE v.ic_decision_id = ? AND v.user_id = ?)`
-      ).bind(d.id, m.user_id, d.id, m.user_id)),
+            AND NOT EXISTS (SELECT 1 FROM ic_votes v WHERE v.ic_decision_id = ? AND v.user_id = ?)
+            AND EXISTS (SELECT 1 FROM ic_decisions d WHERE d.id = ? AND d.status <> 'decided')`
+      ).bind(d.id, m.user_id, d.id, m.user_id, d.id)),
       ...checked.ids.filter((n) => !have.has(n)).map((n) => c.env.DB.prepare(
-        'INSERT OR IGNORE INTO ic_decision_voters (ic_decision_id, user_id, added_by, added_at) VALUES (?, ?, ?, ?)'
-      ).bind(d.id, n, user.id, at)),
+        `INSERT OR IGNORE INTO ic_decision_voters (ic_decision_id, user_id, added_by, added_at)
+          SELECT ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM ic_decisions d WHERE d.id = ? AND d.status <> 'decided')`
+      ).bind(d.id, n, user.id, at, d.id)),
     ];
-    if (stmts.length) await c.env.DB.batch(stmts);
+    const wrote = stmts.length ? await c.env.DB.batch(stmts) : [];
+    if (stmts.length && !wrote.some((w: D1Result) => (w.meta?.changes ?? 0) > 0)) {
+      const now = await c.env.DB.prepare('SELECT status FROM ic_decisions WHERE id = ?').bind(d.id).first<{ status: string }>();
+      if (now?.status === 'decided') return rosterClosed(c);
+    }
     const saved = await loadVoters(c.env, d.id);
     const cast = await c.env.DB.prepare('SELECT user_id, vote FROM ic_votes WHERE ic_decision_id = ?')
       .bind(d.id).all<{ user_id: number; vote: string }>();
     return c.json({
       roster: rosterSummary(saved, (cast.results || []) as Array<{ user_id: number; vote: string }>),
       may_edit: true,
+      closed: false,
       no_longer_eligible: await noLongerEligible(c.env, Number(d.company_id), saved),
       ...candidateFields(await rosterCandidates(c.env, Number(d.company_id))),
     });

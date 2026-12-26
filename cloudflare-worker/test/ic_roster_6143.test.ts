@@ -464,3 +464,48 @@ test('a decision with no roster, and a decided one, answer as before for a membe
   db.prepare("UPDATE ic_decisions SET status = 'decided' WHERE uid = ?").run(DEC);
   assert.equal((await vote(db, colleague, DEC, 'yes')).body.error, 'voting_closed');
 });
+
+// ── D10798 part 3 (owner, 2026-12-26): the roster closes when the decision is recorded, and an amendment opens it ──
+const setRoster = (db: any, who: Who, ids: number[]) => call(db, who, `/${DEC}/roster`, { method: 'PUT', body: { user_ids: ids } });
+const wholeRoster = (db: any) => db.prepare('SELECT user_id, added_by, added_at FROM ic_decision_voters ORDER BY user_id').all();
+const statusOf = (db: any) => (db.prepare('SELECT status, decision, decided_at FROM ic_decisions WHERE uid = ?').get(DEC) as any);
+test('a recorded decision\'s roster is closed to its author and an Admin, until it is amended (D10798)', async () => {
+  const db = freshDb();
+  assert.equal((await setRoster(db, author, [COLLEAGUE, MEMBER_C])).body.closed, false);
+  assert.equal((await vote(db, colleague, DEC, 'yes')).status, 200);
+  assert.equal((await call(db, author, `/${DEC}`, { method: 'PUT', body: { decision: 'invest' } })).status, 200);
+  const before = wholeRoster(db);
+  for (const who of [author, admin]) for (const ids of [[COLLEAGUE], [COLLEAGUE, MEMBER_C, MEMBER_D], [COLLEAGUE, MEMBER_C]]) {
+    const res = await setRoster(db, who, ids);
+    assert.deepEqual([res.status, res.body.error], [409, 'roster_closed']);
+  }
+  assert.deepEqual(wholeRoster(db), before);
+  loses['left the firm'](db, MEMBER_C);
+  const read = (await call(db, author, `/${DEC}/roster`)).body;
+  assert.deepEqual([read.closed, read.may_edit, read.candidates, read.roster.eligible, read.no_longer_eligible], [true, false, null, 2, [MEMBER_C]]);
+  assert.equal((await setRoster(db, colleague, [COLLEAGUE])).status, 403, 'someone who never set it is told that, not that it is closed');
+  assert.equal((await call(db, author, `/${DEC}`, { method: 'PUT', body: { decision: 'pass', reason: 'New facts.' } })).status, 200);
+  const open = (await call(db, author, `/${DEC}/roster`)).body;
+  assert.deepEqual([open.closed, open.may_edit, Array.isArray(open.candidates)], [false, true, true]);
+  assert.equal((await setRoster(db, author, [COLLEAGUE, MEMBER_D])).status, 200);
+  assert.deepEqual(wholeRoster(db).map((r: any) => r.user_id), [COLLEAGUE, MEMBER_D]);
+});
+test('a decision recorded while a roster is being saved keeps the roster it was recorded with (D10798)', async () => {
+  for (const ids of [[COLLEAGUE], [COLLEAGUE, MEMBER_C, MEMBER_D]]) {
+    const db = freshDb(); await setRoster(db, author, [COLLEAGUE, MEMBER_C]); const before = wholeRoster(db);
+    const e = env(db), batch = e.DB.batch;
+    e.DB.batch = async (stmts: any[]) => { db.prepare("UPDATE ic_decisions SET status = 'decided', decision = 'invest' WHERE uid = ?").run(DEC); return batch(stmts); };
+    const res = await ic.request(`/${DEC}/roster`, { method: 'PUT', headers: { Authorization: `Bearer ${await token(AUTHOR, 'investor')}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ user_ids: ids }) }, e);
+    assert.deepEqual([res.status, ((await res.json()) as any).error], [409, 'roster_closed']);
+    assert.deepEqual(wholeRoster(db), before);
+  }
+});
+test('a recorded decision goes back to voting only by an amendment, not by a status alone (D10798)', async () => {
+  const db = freshDb(); await call(db, author, `/${DEC}`, { method: 'PUT', body: { decision: 'invest' } }); const before = statusOf(db);
+  for (const body of [{ status: 'voting' }, { status: 'draft' }, { status: 'voting', decision: 'invest' }, { status: 'draft', title: 'Other' }]) {
+    const res = await call(db, author, `/${DEC}`, { method: 'PUT', body });
+    assert.deepEqual([res.status, res.body.error], [409, 'amendment_needed'], JSON.stringify(body));
+  }
+  assert.deepEqual(statusOf(db), before);
+  assert.equal((await call(db, author, `/${DEC}`, { method: 'PUT', body: { status: 'decided', outcome: 'open', title: 'Renamed' } })).status, 200, 'its other fields still save');
+});

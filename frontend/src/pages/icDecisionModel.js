@@ -109,6 +109,7 @@ export function termLines(terms) {
 export const AMEND_REFUSALS = {
   amendment_reason_required: 'An amendment needs a reason. Nothing was changed.',
   amendment_decision_invalid: 'An amendment names the new decision: invest, pass or defer. Nothing was changed.',
+  amendment_needed: 'This decision has been recorded. It goes back to voting only when it is amended. Nothing was changed.',
   amendment_conflict: 'This decision changed while you were amending it. Read it again: nothing was changed.',
   meeting_link_needs_decision: 'A meeting is stored with a decision when it is recorded. Record the decision first.',
   meeting_not_for_deal: 'Pick a meeting of this decision’s deal that was not cancelled.',
