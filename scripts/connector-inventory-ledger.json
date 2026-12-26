@@ -1,0 +1,733 @@
+{
+ "about": "D10507 (#10507): one row per integration module, read by scripts/build-connector-inventory.mjs. This file is public: an unreviewed row says nothing but its status, and a finding goes to the owner privately (SECURITY.md).",
+ "modules": {
+  "../services/channels/zoom.ts": {
+   "status": "unreviewed"
+  },
+  "autopush.ts": {
+   "status": "reviewed",
+   "scope": "company",
+   "credential": [
+    {
+     "file": "integrations/providers/hubspot.ts",
+     "line": 188,
+     "call": "decryptCredentials(",
+     "in": "getActiveAccessToken"
+    },
+    {
+     "file": "integrations/providers/hubspot.ts",
+     "line": 178,
+     "call": "decryptCredentials(",
+     "in": "getActiveAccessToken.readCreds"
+    },
+    {
+     "file": "integrations/providers/salesforce.ts",
+     "line": 163,
+     "call": "decryptCredentials(",
+     "in": "getActiveAccessToken"
+    },
+    {
+     "file": "integrations/providers/salesforce.ts",
+     "line": 178,
+     "call": "decryptCredentials(",
+     "in": "refreshAndPersist.reread"
+    },
+    {
+     "file": "integrations/providers/salesforce.ts",
+     "line": 189,
+     "call": "decryptCredentials(",
+     "in": "refreshAndPersist"
+    },
+    {
+     "file": "routes/integrations.ts",
+     "line": 407,
+     "call": "decryptCredentials(",
+     "in": "listMine"
+    },
+    {
+     "file": "services/columnCipherRewrap.ts",
+     "line": 99,
+     "call": "decryptColumn(",
+     "in": "rewrapColumn"
+    }
+   ],
+   "check": [
+    {
+     "file": "integrations/autopush.ts",
+     "line": 77,
+     "call": "user_id = ?",
+     "in": "runPushInternal"
+    },
+    {
+     "file": "integrations/autopush.ts",
+     "line": 88,
+     "call": "projectEnabled(",
+     "in": "runPushInternal"
+    },
+    {
+     "file": "integrations/providers/hubspot.ts",
+     "line": 352,
+     "call": "refuseHiddenDeal(",
+     "in": "pushOne"
+    },
+    {
+     "file": "integrations/providers/salesforce.ts",
+     "line": 358,
+     "call": "refuseHiddenDeal(",
+     "in": "pushOne"
+    },
+    {
+     "file": "routes/integrations.ts",
+     "line": 383,
+     "call": "user_id = ${",
+     "in": "listMine"
+    },
+    {
+     "file": "routes/admin_column_cipher.ts",
+     "line": 52,
+     "call": "requireSuperAdminWriteBar(",
+     "in": "post /rewrap"
+    }
+   ],
+   "hosts": [],
+   "links": [],
+   "audit": [
+    {
+     "file": "integrations/autopush.ts",
+     "line": 110,
+     "call": "INSERT INTO integration_logs",
+     "in": "runPushInternal"
+    },
+    {
+     "file": "routes/admin_column_cipher.ts",
+     "line": 66,
+     "call": "logAdminAction(",
+     "in": "post /rewrap"
+    }
+   ]
+  },
+  "beehiivFeeds.ts": {
+   "status": "reviewed",
+   "handles": "nothing"
+  },
+  "customMcp.ts": {
+   "status": "unreviewed"
+  },
+  "facebookFeeds.ts": {
+   "status": "reviewed",
+   "handles": "nothing"
+  },
+  "githubFeeds.ts": {
+   "status": "reviewed",
+   "handles": "nothing"
+  },
+  "googleWorkspaceFeeds.ts": {
+   "status": "reviewed",
+   "handles": "nothing"
+  },
+  "lovableFeeds.ts": {
+   "status": "reviewed",
+   "handles": "nothing"
+  },
+  "mcpArgs.ts": {
+   "status": "reviewed",
+   "handles": "nothing"
+  },
+  "mcpClient.ts": {
+   "status": "unreviewed"
+  },
+  "mcpProviders.ts": {
+   "status": "reviewed",
+   "scope": "user",
+   "credential": "none",
+   "check": [
+    {
+     "file": "routes/integrations.ts",
+     "line": 855,
+     "call": "loadRow(",
+     "in": "delete /:uid"
+    },
+    {
+     "file": "routes/connector_mcp_oauth.ts",
+     "line": 160,
+     "call": "signInRefusal(",
+     "in": "createMcpOauthRouter.get /:key/start"
+    },
+    {
+     "file": "routes/connector_mcp_oauth.ts",
+     "line": 219,
+     "call": "consumeOauthState(",
+     "in": "createMcpOauthRouter.get /:key/callback"
+    },
+    {
+     "file": "routes/connector_mcp_oauth.ts",
+     "line": 242,
+     "call": "signInRefusal(",
+     "in": "createMcpOauthRouter.get /:key/callback"
+    }
+   ],
+   "hosts": [
+    "mcp.mercury.com",
+    "mcp.notion.com",
+    "mcp.facebook.com",
+    "mcp.posthog.com",
+    "mcp.linear.app",
+    "mcp.beehiiv.com"
+   ],
+   "links": [],
+   "audit": [
+    {
+     "file": "routes/integrations.ts",
+     "line": 885,
+     "call": "logEvent(",
+     "in": "delete /:uid"
+    },
+    {
+     "file": "routes/connector_mcp_oauth.ts",
+     "line": 303,
+     "call": "activity(",
+     "in": "createMcpOauthRouter.get /:key/callback"
+    }
+   ]
+  },
+  "mcpSignIn.ts": {
+   "status": "reviewed",
+   "scope": "user",
+   "credential": [
+    {
+     "file": "integrations/mcpClient.ts",
+     "line": 979,
+     "call": "decryptCredentials(",
+     "in": "mcpCredentialsOf"
+    },
+    {
+     "file": "routes/integrations.ts",
+     "line": 407,
+     "call": "decryptCredentials(",
+     "in": "listMine"
+    },
+    {
+     "file": "services/columnCipherRewrap.ts",
+     "line": 99,
+     "call": "decryptColumn(",
+     "in": "rewrapColumn"
+    }
+   ],
+   "check": [
+    {
+     "file": "routes/integrations.ts",
+     "line": 855,
+     "call": "loadRow(",
+     "in": "delete /:uid"
+    },
+    {
+     "file": "routes/connector_mcp_oauth.ts",
+     "line": 160,
+     "call": "signInRefusal(",
+     "in": "createMcpOauthRouter.get /:key/start"
+    },
+    {
+     "file": "routes/connector_mcp_oauth.ts",
+     "line": 219,
+     "call": "consumeOauthState(",
+     "in": "createMcpOauthRouter.get /:key/callback"
+    },
+    {
+     "file": "routes/connector_mcp_oauth.ts",
+     "line": 242,
+     "call": "signInRefusal(",
+     "in": "createMcpOauthRouter.get /:key/callback"
+    },
+    {
+     "file": "routes/integrations.ts",
+     "line": 383,
+     "call": "user_id = ${",
+     "in": "listMine"
+    },
+    {
+     "file": "routes/admin_column_cipher.ts",
+     "line": 52,
+     "call": "requireSuperAdminWriteBar(",
+     "in": "post /rewrap"
+    }
+   ],
+   "hosts": [],
+   "links": [],
+   "audit": [
+    {
+     "file": "routes/integrations.ts",
+     "line": 885,
+     "call": "logEvent(",
+     "in": "delete /:uid"
+    },
+    {
+     "file": "routes/connector_mcp_oauth.ts",
+     "line": 224,
+     "call": "activity(",
+     "in": "createMcpOauthRouter.get /:key/callback.fail"
+    },
+    {
+     "file": "routes/connector_mcp_oauth.ts",
+     "line": 303,
+     "call": "activity(",
+     "in": "createMcpOauthRouter.get /:key/callback"
+    },
+    {
+     "file": "routes/admin_column_cipher.ts",
+     "line": 66,
+     "call": "logAdminAction(",
+     "in": "post /rewrap"
+    }
+   ]
+  },
+  "mercuryFeeds.ts": {
+   "status": "reviewed",
+   "handles": "nothing"
+  },
+  "notionFeeds.ts": {
+   "status": "reviewed",
+   "handles": "nothing"
+  },
+  "oauth.ts": {
+   "status": "unreviewed"
+  },
+  "posthogFeeds.ts": {
+   "status": "reviewed",
+   "handles": "nothing"
+  },
+  "providers/affinity.ts": {
+   "status": "unreviewed"
+  },
+  "providers/beehiiv.ts": {
+   "status": "unreviewed"
+  },
+  "providers/calendly.ts": {
+   "status": "unreviewed"
+  },
+  "providers/carta.ts": {
+   "status": "unreviewed"
+  },
+  "providers/cloudflare.ts": {
+   "status": "reviewed",
+   "scope": "user",
+   "credential": [
+    {
+     "file": "integrations/providers/cloudflare.ts",
+     "line": 97,
+     "call": "decryptCredentials(",
+     "in": "readsFor"
+    },
+    {
+     "file": "routes/integrations.ts",
+     "line": 407,
+     "call": "decryptCredentials(",
+     "in": "listMine"
+    },
+    {
+     "file": "services/columnCipherRewrap.ts",
+     "line": 99,
+     "call": "decryptColumn(",
+     "in": "rewrapColumn"
+    }
+   ],
+   "check": [
+    {
+     "file": "routes/connectors_health.ts",
+     "line": 118,
+     "call": "user_id = ?",
+     "in": "get /"
+    },
+    {
+     "file": "routes/integrations.ts",
+     "line": 855,
+     "call": "loadRow(",
+     "in": "delete /:uid"
+    },
+    {
+     "file": "routes/admin_column_cipher.ts",
+     "line": 52,
+     "call": "requireSuperAdminWriteBar(",
+     "in": "post /rewrap"
+    },
+    {
+     "file": "routes/integrations.ts",
+     "line": 383,
+     "call": "user_id = ${",
+     "in": "listMine"
+    }
+   ],
+   "hosts": [
+    "api.cloudflare.com"
+   ],
+   "links": [],
+   "audit": [
+    {
+     "file": "routes/connectors_health.ts",
+     "line": 161,
+     "call": "recordCheck(",
+     "in": "get /"
+    },
+    {
+     "file": "routes/integrations.ts",
+     "line": 885,
+     "call": "logEvent(",
+     "in": "delete /:uid"
+    },
+    {
+     "file": "routes/admin_column_cipher.ts",
+     "line": 66,
+     "call": "logAdminAction(",
+     "in": "post /rewrap"
+    }
+   ]
+  },
+  "providers/crunchbase.ts": {
+   "status": "unreviewed"
+  },
+  "providers/docusign.ts": {
+   "status": "unreviewed"
+  },
+  "providers/facebook.ts": {
+   "status": "unreviewed"
+  },
+  "providers/github.ts": {
+   "status": "unreviewed"
+  },
+  "providers/github/company.ts": {
+   "status": "unreviewed"
+  },
+  "providers/github/lovableMark.ts": {
+   "status": "unreviewed"
+  },
+  "providers/github/mvp.ts": {
+   "status": "unreviewed"
+  },
+  "providers/github/roadmap.ts": {
+   "status": "unreviewed"
+  },
+  "providers/github/solutionDesign.ts": {
+   "status": "unreviewed"
+  },
+  "providers/github/team.ts": {
+   "status": "unreviewed"
+  },
+  "providers/google_search_console.ts": {
+   "status": "unreviewed"
+  },
+  "providers/hubspot.ts": {
+   "status": "unreviewed"
+  },
+  "providers/linear.ts": {
+   "status": "unreviewed"
+  },
+  "providers/mercury.ts": {
+   "status": "reviewed",
+   "scope": "user",
+   "credential": [
+    {
+     "file": "services/mercury/oauth.ts",
+     "line": 291,
+     "call": "decryptCredentials(",
+     "in": "mcpCredentialsOf"
+    },
+    {
+     "file": "services/mercury/connection.ts",
+     "line": 26,
+     "call": "decryptCredentials(",
+     "in": "bankReaderFor"
+    },
+    {
+     "file": "routes/integrations.ts",
+     "line": 407,
+     "call": "decryptCredentials(",
+     "in": "listMine"
+    },
+    {
+     "file": "services/columnCipherRewrap.ts",
+     "line": 99,
+     "call": "decryptColumn(",
+     "in": "rewrapColumn"
+    }
+   ],
+   "check": [
+    {
+     "file": "routes/integrations.ts",
+     "line": 855,
+     "call": "loadRow(",
+     "in": "delete /:uid"
+    },
+    {
+     "file": "routes/integrations.ts",
+     "line": 1202,
+     "call": "loadRow(",
+     "in": "patch /:uid/config"
+    },
+    {
+     "file": "routes/mercury_oauth.ts",
+     "line": 101,
+     "call": "signInRefusal(",
+     "in": "get /start"
+    },
+    {
+     "file": "routes/mercury_oauth.ts",
+     "line": 157,
+     "call": "signInRefusal(",
+     "in": "get /callback"
+    },
+    {
+     "file": "services/mercuryPersonal.ts",
+     "line": 166,
+     "call": "personalPolicy(",
+     "in": "personalConnection"
+    },
+    {
+     "file": "services/mercuryPersonal.ts",
+     "line": 169,
+     "call": "user_id = ?",
+     "in": "personalConnection"
+    },
+    {
+     "file": "services/mercury/oauth.ts",
+     "line": 373,
+     "call": "user_id = ?",
+     "in": "mercuryAccessFor"
+    },
+    {
+     "file": "routes/mercury_investor.ts",
+     "line": 186,
+     "call": "policy(",
+     "in": "createMercuryInvestor.get /accounts"
+    },
+    {
+     "file": "routes/mercury_investor.ts",
+     "line": 128,
+     "call": "user_id = ?",
+     "in": "openOwnInvestorMercuryWith"
+    },
+    {
+     "file": "routes/revenue.ts",
+     "line": 340,
+     "call": "mercuryOwnerOnly(",
+     "in": "get /projects/:projectId/mercury-credits"
+    },
+    {
+     "file": "routes/cycle_raise.ts",
+     "line": 1611,
+     "call": "mercuryOwner(",
+     "in": "post /mercury/sync"
+    },
+    {
+     "file": "routes/cycle_raise.ts",
+     "line": 1631,
+     "call": "mercuryOwner(",
+     "in": "post /mercury/proposals/:id/accept"
+    },
+    {
+     "file": "services/mercury/raiseAccess.ts",
+     "line": 24,
+     "call": "user_id = ?",
+     "in": "founderMercuryConnection"
+    },
+    {
+     "file": "routes/cycle_grow.ts",
+     "line": 886,
+     "call": "founderOf(",
+     "in": "post /mercury/sync"
+    },
+    {
+     "file": "routes/cycle_grow.ts",
+     "line": 887,
+     "call": "isSupportSession(",
+     "in": "post /mercury/sync"
+    },
+    {
+     "file": "services/mercury/growFeeds.ts",
+     "line": 863,
+     "call": "user_id = ?",
+     "in": "syncGrowFromMercury"
+    },
+    {
+     "file": "routes/integrations.ts",
+     "line": 383,
+     "call": "user_id = ${",
+     "in": "listMine"
+    },
+    {
+     "file": "routes/admin_column_cipher.ts",
+     "line": 52,
+     "call": "requireSuperAdminWriteBar(",
+     "in": "post /rewrap"
+    }
+   ],
+   "hosts": [
+    "mcp.mercury.com",
+    "api.mercury.com"
+   ],
+   "links": [],
+   "audit": [
+    {
+     "file": "routes/integrations.ts",
+     "line": 885,
+     "call": "logEvent(",
+     "in": "delete /:uid"
+    },
+    {
+     "file": "routes/integrations.ts",
+     "line": 1228,
+     "call": "logEvent(",
+     "in": "patch /:uid/config"
+    },
+    {
+     "file": "routes/mercury_oauth.ts",
+     "line": 225,
+     "call": "activity(",
+     "in": "get /callback"
+    },
+    {
+     "file": "routes/mercury_personal.ts",
+     "line": 117,
+     "call": "logPersonalRead(",
+     "in": "get /matches"
+    },
+    {
+     "file": "routes/mercury_personal.ts",
+     "line": 134,
+     "call": "logPersonalRead(",
+     "in": "post /matches"
+    },
+    {
+     "file": "routes/revenue.ts",
+     "line": 368,
+     "call": "logPersonalRead(",
+     "in": "get /projects/:projectId/mercury-credits"
+    },
+    {
+     "file": "routes/revenue.ts",
+     "line": 465,
+     "call": "logPersonalRead(",
+     "in": "post /projects/:projectId/entries/import-mercury"
+    },
+    {
+     "file": "routes/revenue.ts",
+     "line": 514,
+     "call": "logPersonalRead(",
+     "in": "get /projects/:projectId/mercury-spend"
+    },
+    {
+     "file": "routes/revenue.ts",
+     "line": 604,
+     "call": "logPersonalRead(",
+     "in": "post /projects/:projectId/mercury-spend/snapshot"
+    },
+    {
+     "file": "services/capitalAttestations.ts",
+     "line": 215,
+     "call": "logPersonalRead(",
+     "in": "ownAccounts"
+    },
+    {
+     "file": "services/capitalAttestations.ts",
+     "line": 287,
+     "call": "logPersonalRead(",
+     "in": "createAttestation"
+    },
+    {
+     "file": "routes/mercury_investor.ts",
+     "line": 190,
+     "call": "logRead(",
+     "in": "createMercuryInvestor.get /accounts"
+    },
+    {
+     "file": "routes/mercury_investor.ts",
+     "line": 274,
+     "call": "logRead(",
+     "in": "createMercuryInvestor.post /sync"
+    },
+    {
+     "file": "routes/mercury_investor.ts",
+     "line": 324,
+     "call": "logRead(",
+     "in": "createMercuryInvestor.decide"
+    },
+    {
+     "file": "routes/cycle_raise.ts",
+     "line": 1617,
+     "call": "log(",
+     "in": "post /mercury/sync"
+    },
+    {
+     "file": "services/mercury/raiseFeeds.ts",
+     "line": 734,
+     "call": "log(",
+     "in": "acceptStatement"
+    },
+    {
+     "file": "routes/cycle_grow.ts",
+     "line": 889,
+     "call": "logGrowWrite(",
+     "in": "post /mercury/sync"
+    },
+    {
+     "file": "routes/admin_column_cipher.ts",
+     "line": 66,
+     "call": "logAdminAction(",
+     "in": "post /rewrap"
+    }
+   ]
+  },
+  "providers/notion.ts": {
+   "status": "unreviewed"
+  },
+  "providers/posthog.ts": {
+   "status": "unreviewed"
+  },
+  "providers/quickbooks.ts": {
+   "status": "unreviewed"
+  },
+  "providers/salesforce.ts": {
+   "status": "unreviewed"
+  },
+  "providers/slack.ts": {
+   "status": "unreviewed"
+  },
+  "providers/stripe.ts": {
+   "status": "unreviewed"
+  },
+  "providers/tiktok.ts": {
+   "status": "unreviewed"
+  },
+  "providers/typeform.ts": {
+   "status": "unreviewed"
+  },
+  "providers/vercel.ts": {
+   "status": "unreviewed"
+  },
+  "providers/x.ts": {
+   "status": "unreviewed"
+  },
+  "quickbooksOAuth.ts": {
+   "status": "unreviewed"
+  },
+  "searchConsoleOAuth.ts": {
+   "status": "unreviewed"
+  },
+  "tiktokFeeds.ts": {
+   "status": "reviewed",
+   "handles": "nothing"
+  },
+  "tiktokOAuth.ts": {
+   "status": "unreviewed"
+  },
+  "typeformOAuth.ts": {
+   "status": "unreviewed"
+  },
+  "vercelFeeds.ts": {
+   "status": "reviewed",
+   "handles": "nothing"
+  },
+  "xFeeds.ts": {
+   "status": "reviewed",
+   "handles": "nothing"
+  }
+ }
+}
