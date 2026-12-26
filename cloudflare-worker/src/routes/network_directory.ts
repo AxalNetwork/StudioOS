@@ -286,13 +286,13 @@ async function auditApply(c: Ctx, admin: User, action: string, details: Record<s
  * One controlled apply (organisation or people contract): the write bar, then no support session, then the
  * byte-capped upload, the contract's envelope and its apply. The two contracts never share a route (D7674 part 4).
  */
-async function controlledApply(c: Ctx, action: string, run: (env: Env, body: Record<string, unknown>) => Promise<ApplyResult>) {
+async function controlledApply(c: Ctx, action: string, run: (env: Env, body: Record<string, unknown>, appliedBy: number) => Promise<ApplyResult>) {
   const admin = (await requireSuperAdminWriteBar(c)) as User;
   if ((await selectJwt(c))?.payload.impersonated_by) {
     return refuse(c, 403, { code: 'support_session_refused', message: 'A support session cannot apply a directory import.' });
   }
   try {
-    const out = await run(c.env, await uploadBody(c));
+    const out = await run(c.env, await uploadBody(c), admin.id);
     if (out.wrote) {
       await auditApply(c, admin, action, { run_uid: out.run_uid, status: out.status, applied_batches: out.applied_batches, pending_batches: out.pending_batches });
     }
@@ -307,11 +307,11 @@ async function controlledApply(c: Ctx, action: string, run: (env: Env, body: Rec
 }
 
 directory.post('/admin/organisation-apply', (c) => controlledApply(c, 'network_directory_organisation_apply',
-  (env, b) => applyOrganisationManifest(env, applyEnvelope(b, env))));
+  (env, b, by) => applyOrganisationManifest(env, applyEnvelope(b, env), by)));
 
 /* People-only controlled apply (D7674 part 4; `services/networkDirectoryPeopleApply.ts`): professional fields only. */
 directory.post('/admin/people-apply', (c) => controlledApply(c, 'network_directory_people_apply',
-  (env, b) => applyPeopleManifest(env, peopleEnvelope(b, env))));
+  (env, b, by) => applyPeopleManifest(env, peopleEnvelope(b, env), by)));
 
 export default directory;
 export const mount: RouteMount = { path: '/api/network/directory', router: directory, before: [network] };
