@@ -13,6 +13,8 @@ export function beehiivView(part) {
     reason: text(part.reason), source: text(part.source), note: text(part.note),
     publicationId: text(part.link?.publication_id), publication: text(part.link?.publication_name), servedBy: text(part.link?.served_by?.name),
     connected: part.link ? part.link.connected === true : false,
+    // D10822: the viewer's own sign-in, given only while no publication serves the venture. Unknown is never 'none'.
+    ownConnection: ['connected', 'none'].includes(part.own_connection) ? part.own_connection : 'unreadable',
     figuresFailed: part.figures_state === 'unreadable', figuresReason: text(part.figures_reason),
     postsFailed: part.posts_state === 'unreadable', postsReason: text(part.posts_reason),
     canSync: part.can_sync === true, canDelete: part.can_delete === true,

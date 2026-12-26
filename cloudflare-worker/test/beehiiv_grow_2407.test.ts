@@ -31,6 +31,7 @@ import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import { Hono } from 'hono';
 import { SignJWT } from 'jose';
+import { onStatements } from './_d1_sqlite.mjs';
 import cycleGrow from '../src/routes/cycle_grow.ts';
 import { encryptCredentials } from '../src/integrations/secrets.ts';
 import { CONNECTOR_METADATA } from '../src/integrations/registry.ts';
@@ -283,6 +284,15 @@ test('9. never 0 for a missing figure: it is null with its reason and is not lan
   const unlinked = (await read(env, fake, 'distribution')).body.parts.from_beehiiv;
   assert.deepEqual([unlinked.state, unlinked.reason, unlinked.connect_href, unlinked.can_sync], ['not_linked', SENTENCES.not_linked, '/account/connectors/beehiiv', false]);
   assert.doesNotMatch(JSON.stringify(unlinked), /"count":0|"value":0/);
+  // D10822: a member who is signed in chooses a publication; one who is not connects. Only their own sign-in counts.
+  assert.equal(unlinked.own_connection, 'connected');
+  const own = async (who = FOUNDER, support = false, e = env) => (await call(e, fake, who, 'GET', `/api/cycles/grow/modules/distribution?project=${PID}`, undefined, support)).body.parts.from_beehiiv.own_connection;
+  assert.equal(await own(COFOUNDER), 'none', 'a teammate’s sign-in is not theirs');
+  assert.equal(await own(FOUNDER, true), null, 'a support session reads no member’s connection');
+  const failing = { ...env, DB: onStatements(env.DB, (sql: string) => { if (/SELECT 1 AS yes FROM integrations/.test(sql)) throw new Error('down'); }) };
+  assert.equal(await own(FOUNDER, false, failing), 'unreadable', 'a failed read is never "none"');
+  db.prepare("UPDATE integrations SET status = 'revoked' WHERE id = ?").run(BEE);
+  assert.equal(await own(), 'none');
 });
 
 test('10. the feeds list, the connector page and the registry agree', () => {
