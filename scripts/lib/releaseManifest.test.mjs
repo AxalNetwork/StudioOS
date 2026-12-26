@@ -169,7 +169,8 @@ const git = (...args) => execFileSync('git', args, { cwd: REPO, encoding: 'utf8'
 git('init', '--quiet', '-b', 'main');
 git('commit', '--quiet', '--allow-empty', '-m', 'fixture');
 
-const plan = (rows) => `noise\n${PLAN_JSON_MARK}${JSON.stringify({ version: 1, candidate: null, database: 'fixture', generatedAt: '2026-12-01T00:00:00Z', schemaRead: true, rowCount: rows.length, rows })}\n[migrate-d1] Plan:\n`;
+const HEAD = git('rev-parse', 'HEAD');
+const plan = (rows, candidate = HEAD) => `noise\n${PLAN_JSON_MARK}${JSON.stringify({ version: 1, candidate, database: 'fixture', generatedAt: '2026-12-01T00:00:00Z', schemaRead: true, rowCount: rows.length, rows })}\n[migrate-d1] Plan:\n`;
 const ROWS = [ONE, TWO, THREE].map((file, i) => ({ action: i < 2 ? 'skip' : 'apply', file, checksum: sha256(`SELECT ${i + 1};`), ...(i < 2 ? {} : { prediction: 'apply' }) }));
 let n = 0;
 function cli(args, env = {}) {
@@ -238,6 +239,8 @@ test('CLI: verify and complete exit 1 with `identity unproven` and the field, an
     ['wranglerInstalled', {}, 'cloudflare-worker/node_modules/wrangler/package.json', '{"version":"4.100.1"}'],
     [`pendingMigrations.${THREE}`, { rows: [{ ...ROWS[2], checksum: hash('9') }] }],
     ['pendingMigrations.202612090000_1_stray.sql', { rows: [{ ...ROWS[2], file: '202612090000_1_stray.sql' }] }],
+    // A plan made for another commit, which knows nothing of the last migration, and one that names no commit.
+    ['pendingMigrations', { log: plan(ROWS.slice(0, 2), 'b'.repeat(40)) }], ['pendingMigrations', { log: plan(ROWS, null) }],
     ['pendingMigrations', { log: null }], ['pendingMigrations', { log: '[migrate-d1] Plan:\n' }], ['pendingMigrations', { log: `${plan(ROWS)}[migrate-d1] would REFUSE\n` }],
   ];
   for (const [field, spec, file = 'frontend/package-lock.json', data = '{}'] of cases) {

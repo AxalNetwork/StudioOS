@@ -47,10 +47,13 @@ function currentCandidate() {
 
 const installedWrangler = () => maybe(() => readJson(join(ROOT, 'cloudflare-worker/node_modules/wrangler/package.json')).version) ?? null;
 
-/** The plan's rows that will change the ledger, each with the hash the plan saw; null when the plan is not proof. */
-function pendingRows(evidence) {
+/**
+ * The plan's rows that will change the ledger, each with the hash the plan saw; null when the plan is not proof. A plan
+ * made for another commit is not: it may leave out a migration this one would apply.
+ */
+function pendingRows(evidence, sourceSha) {
   const plan = planFromLog(maybe(() => readFileSync(join(evidence, 'migration-plan.log'), 'utf8')));
-  if (plan.source !== 'json' || !Array.isArray(plan.pending)) return null;
+  if (plan.source !== 'json' || !Array.isArray(plan.pending) || plan.record.candidate !== sourceSha) return null;
   return plan.record.rows.filter((row) => row.action !== 'skip').map(({ file, checksum }) => ({ file, checksum }));
 }
 
@@ -69,9 +72,10 @@ function assetsDigest() {
 /** Exits 1 unless this checkout is the candidate admission recorded. Returns that candidate and the plan's rows. */
 function prove(evidence) {
   const recorded = maybe(() => candidatePart(readJson(join(evidence, 'release-candidate.json'))));
-  const pending = pendingRows(evidence);
+  const actual = currentCandidate();
+  const pending = pendingRows(evidence, actual.sourceSha);
   const fields = recorded
-    ? unprovenFields({ recorded, expectedDigest: process.env.RELEASE_CANDIDATE_DIGEST, actual: currentCandidate(), wranglerInstalled: installedWrangler(), pending })
+    ? unprovenFields({ recorded, expectedDigest: process.env.RELEASE_CANDIDATE_DIGEST, actual, wranglerInstalled: installedWrangler(), pending })
     : ['release-candidate.json'];
   if (fields.length) {
     const named = fields.length > 20 ? [...fields.slice(0, 20), `and ${fields.length - 20} more`] : fields;
