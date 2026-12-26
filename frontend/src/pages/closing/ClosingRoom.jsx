@@ -154,8 +154,8 @@ function DealRoom({ dealId, role, deal: given = null }) {
       <section className={box} data-testid="closing-head">
         <h2 className="m-0 text-[17px] font-bold">Closing · {deal.project_name || 'Venture not recorded'}{deal.instrument ? ` · ${deal.instrument}` : ''}</h2>
         <p className="m-0 text-[13px] text-gray-600 dark:text-gray-400">
-          Deadline {deal.closing_deadline ? String(deal.closing_deadline).slice(0, 10) : <Unrecorded reason="No closing deadline is recorded on this deal." />}
-          {' · '}Confirmed in the round <Money value={deal.capital_committed} currency={currency} reason="The confirmed total was not returned." />
+          Deadline {deal.closing_deadline ? String(deal.closing_deadline).slice(0, 10) : deal.nda_required ? 'after the NDA' : <Unrecorded reason="No closing deadline is recorded on this deal." />}
+          {' · '}Confirmed in the round {deal.nda_required ? 'after the NDA' : <Money value={deal.capital_committed} currency={currency} reason="The confirmed total was not returned." />}
         </p>
         <ol className="m-0 flex list-none flex-wrap gap-2 p-0 text-[12px]" aria-label="Closing steps" data-testid="closing-steps">
           {STEPS.map((s, i) => <li key={s} className="rounded-full border border-gray-200 px-2 py-0.5 dark:border-gray-700">{i + 1}. {s}</li>)}

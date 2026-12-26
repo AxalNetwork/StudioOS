@@ -29,6 +29,7 @@ import { neverFillReason } from './neverFill';
 import { isFounderChosen } from '../raiseEvidenceSources';
 import type { Citation } from './types';
 import type { ScopeContext } from './scopes';
+import { termsWithheldFromInvestor } from '../dealDiscovery';
 import { noteFirm } from '../dealNotes';
 import { studioOf } from '../programProposals';
 import { investorEvidence } from '../raiseEvidence';
@@ -404,16 +405,18 @@ export async function dealSummarySources(env: Env, userId: number, dealId: numbe
   let projectId: number | null = null;
   try {
     const d = await env.DB.prepare(`SELECT d.project_id, d.instrument, COALESCE(d.target_raise, d.amount) AS target, COALESCE(d.currency, 'USD') AS currency,
-        d.closing_deadline, p.sector FROM deals d JOIN projects p ON p.id = d.project_id AND p.deleted_at IS NULL WHERE d.id = ?`)
-      .bind(dealId).first<{ project_id: number; instrument: string | null; target: number | null; currency: string; closing_deadline: string | null; sector: string | null }>();
+        d.closing_deadline, p.sector, p.founder_id FROM deals d JOIN projects p ON p.id = d.project_id AND p.deleted_at IS NULL WHERE d.id = ?`)
+      .bind(dealId).first<{ project_id: number; instrument: string | null; target: number | null; currency: string; closing_deadline: string | null; sector: string | null; founder_id: number | null }>();
+    // D5458 part 7: what the deal page withholds before the NDA never reaches the draft.
+    const withheld = d != null && (await termsWithheldFromInvestor(env, userId, [{ id: dealId, founder_id: d.founder_id }])).has(dealId);
     projectId = d ? Number(d.project_id) : null;
     const terms = d ? [
       d.instrument ? `Instrument: ${d.instrument}` : null,
-      d.target != null ? `Target raise: ${Number(d.target)} ${d.currency}` : null,
-      d.closing_deadline ? `Closing date: ${d.closing_deadline}` : null,
+      !withheld && d.target != null ? `Target raise: ${Number(d.target)} ${d.currency}` : null,
+      !withheld && d.closing_deadline ? `Closing date: ${d.closing_deadline}` : null,
       d.sector ? `Sector: ${d.sector}` : null,
     ].filter((x): x is string => !!x) : [];
-    if (terms.length) { ctx.push(...terms); sources.push({ key: 'terms', label: 'The deal\'s terms', state: 'used', note: 'Instrument, target raise and closing date, as the deal states them.' }); }
+    if (terms.length) { ctx.push(...terms); sources.push({ key: 'terms', label: 'The deal\'s terms', state: 'used', note: withheld ? 'The instrument only. The other terms need the venture\'s NDA.' : 'Instrument, target raise and closing date, as the deal states them.' }); }
     else sources.push({ key: 'terms', label: 'The deal\'s terms', state: 'none', note: 'No terms are recorded on this deal.' });
   } catch { sources.push({ key: 'terms', label: 'The deal\'s terms', state: 'unreadable', note: 'The deal\'s terms could not be read.' }); }
 

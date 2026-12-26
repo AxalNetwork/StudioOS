@@ -138,6 +138,16 @@ export function closesOn(raw) {
 const blank = (v) => v == null || v === '';
 
 /**
+ * D5458 part 7 (owner, 2026-12-23: "Hide terms before NDA"): on a release to an invited audience the Worker sends an
+ * investor without the venture's NDA the teaser only, marked `nda_required`. A term it did not send is said to wait
+ * for the NDA, never that the deal does not record it.
+ */
+export const AFTER_NDA = 'After the NDA';
+export const AFTER_NDA_WHY = 'Shown once your NDA with the venture is in force. Sign it in Documents.';
+/** The words for a field the deal read did not carry. */
+export const missingWord = (deal) => (deal?.nda_required === true ? AFTER_NDA : 'Not recorded');
+
+/**
  * The one financial strip (DE04): Round, Instrument, Committed, Minimum,
  * Closes, every figure from the deal read and nowhere else above the fold.
  * A field the deal does not hold is Not recorded; a field it holds that
@@ -161,7 +171,8 @@ export function financialStrip(deal) {
     ['minimum', 'Minimum', money(deal?.minimum_check), 'No minimum check is recorded on this deal.'],
     ['closes', 'Closes', closes, 'No closing date is recorded on this deal.'],
   ];
-  return cells.map(([key, label, c, why]) => ({
+  const held = deal?.nda_required === true;
+  return cells.map(([key, label, c, why]) => (held && c.state === 'nr' ? { key, label, state: 'nda', value: AFTER_NDA, reason: AFTER_NDA_WHY, sub: null } : {
     key, label, state: c.state,
     value: c.state === 'value' ? c.value : c.state === 'nr' ? 'Not recorded' : 'Unreadable',
     reason: c.state === 'nr' ? why : c.state === 'ur' ? `The ${label.toLowerCase()} on this deal could not be read. That is not a claim that none is recorded.` : null,
@@ -208,7 +219,7 @@ export function termsAtGlance(deal) {
     ['Valuation cap', dealMoney(deal?.valuation_cap, cur)],
     ['Carry', pct(deal?.carry_pct)],
     ['Management fee', pct(deal?.management_fee_pct)],
-  ].map(([label, value]) => ({ label, value: value ?? 'Not recorded', missing: value == null }));
+  ].map(([label, value]) => ({ label, value: value ?? missingWord(deal), missing: value == null }));
 }
 
 /** What changed, in words, from part 2's `whats-new` (types and times only).

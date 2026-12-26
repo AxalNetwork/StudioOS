@@ -57,6 +57,18 @@ test('a room\'s access is open, refused or unreadable, and only an explicit bool
   for (const unknown of [{}, { can_read: 'true' }, { can_read: null }, null]) assert.equal(roomAccess(unknown), 'unreadable');
 });
 
+test('a release whose terms wait for the NDA says so, and a deal with no ask still says not recorded (#5458)', () => {
+  const base = { status: 'active', is_member: 0, can_read: true, instrument: 'SAFE', currency: 'USD' };
+  const out = list({ dealsState: { loading: false, error: false, deals: [
+    { ...base, id: 1, project_name: 'Harbor Ledger', nda_required: true }, { ...base, id: 2, project_name: 'Acme Robotics' },
+  ] } });
+  const [gated, plain] = rowsOf(out);
+  assert.match(gated, /data-testid="dr-round-nda"[^>]*>Terms need the venture’s NDA</);
+  assert.doesNotMatch(gated, /Ask not recorded|\$/);
+  assert.match(plain, /Ask not recorded/);
+  assert.doesNotMatch(plain, /dr-round-nda/);
+});
+
 test('the views count the live list that was read, and an unread list counts nothing', () => {
   const live = DEALS.filter((d) => d.status !== 'rejected');
   assert.deepEqual(roomFilterCounts(live), { all: 5, open: 2, requested: 2 });

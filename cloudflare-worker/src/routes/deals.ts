@@ -14,7 +14,8 @@ import { openConditionsOnDeal } from './ic';
 import { STARTUP_NOT_PUBLIC_STATUSES } from '../services/startupProfileVisibility';
 import { activeCompanyFor } from '../middleware/activeCompany';
 import { selectJwt, requireAuth, requireRole, requireApprovedKyc, requireAdmin, canAccessFounderResource } from '../auth';
-import { dealHiddenFrom, editorialKeys, hiddenDealIds, hiddenJson, preparationManagesDeal, PREPARATION_MANAGED_TERMS, readReleasedTerms, withoutHidden, type ReaderMode } from '../services/dealPreparation';
+import { allTermsWithheldFrom, dealsUnlistedTo, teaserRow, termsWithheldFrom } from '../services/dealDiscovery';
+import { dealHiddenFrom, editorialKeys, hiddenDealIds, hiddenJson, preparationManagesDeal, PREPARATION_MANAGED_TERMS, readReleasedTerms, withoutHidden } from '../services/dealPreparation';
 import { assertAdminAct } from '../services/fundAdminAccess';
 import { isPassReason, passReasonLabel, PASS_REASON_KEYS, PASS_REASON_UNRECORDED } from '../services/dealPassTaxonomy';
 import { buildPassBreakdown, buildStageFunnel, DEAL_METRIC_UNAVAILABLE } from '../services/dealAnalytics';
@@ -45,9 +46,6 @@ deals.use('/:id/*', async (c, next) => {
   if (await dealHiddenFrom(c.env, id, 'transactional')) return c.json({ error: 'Deal not found' }, 404);
   return next();
 });
-
-/** D5454: which preparation rule a list or count applies. Deal staff see released deals of every state; anyone else discovers only published ones. */
-const listMode = (user: User): ReaderMode => (isDealStaff(user) ? 'transactional' : 'discovery');
 
 // Task #4, #127, D4632 — the stages, and the one policy for birth and moves.
 const PIPELINE: readonly string[] = DEAL_PIPELINE;
@@ -183,6 +181,9 @@ deals.get('/', async (c) => {
   if (investorReader) {
     const unlisted = await hiddenDealIds(c.env, 'discovery');
     rows = (rows as any[]).filter((d: any) => !unlisted.has(Number(d.id)) || d.can_read === true);
+    // D5458 part 6: on a release to an invited audience, an investor without the venture's NDA reads the teaser.
+    const teaser = await termsWithheldFrom(c.env, user, (rows as any[]).map((d: any) => ({ id: Number(d.id), founder_id: d.row_founder_id ?? null })));
+    if (teaser.size) rows = (rows as any[]).map((d: any) => (teaser.has(Number(d.id)) ? teaserRow(d) : d));
   }
   // D4631: the studio's internal fields leave to staff by licence, not by primary role.
   // `row_founder_id` decided the row's audience; it is an internal key and never leaves.
@@ -196,16 +197,20 @@ deals.get('/funnel', async (c) => {
   const user = await requireAuth(c);
   if (!isPrivilegedRole(user)) return c.json({ stages: [], total: 0 });
   // D5454: counted over the same population the caller's list shows.
-  const hidden = hiddenJson(await hiddenDealIds(c.env, listMode(user)));
+  const hidden = hiddenJson(await dealsUnlistedTo(c.env, user));
+  // D5458 part 7: a deal whose terms wait for the venture's NDA is counted, and adds nothing to a stage's amounts.
+  const withheld = hiddenJson(await allTermsWithheldFrom(c.env, user));
   const sql = getSQL(c.env);
   const rows = await sql`
     SELECT d.status AS stage,
            COUNT(*) AS count,
-           COALESCE(SUM(COALESCE(d.target_raise, d.amount, 0)), 0) AS total_target,
-           COALESCE(SUM((SELECT COALESCE(SUM(cm.amount), 0) FROM commitments cm WHERE cm.deal_id = d.id AND cm.status = 'confirmed')), 0) AS total_committed,
+           COALESCE(SUM(CASE WHEN w.value IS NULL THEN COALESCE(d.target_raise, d.amount, 0) ELSE 0 END), 0) AS total_target,
+           COALESCE(SUM(CASE WHEN w.value IS NULL THEN (SELECT COALESCE(SUM(cm.amount), 0) FROM commitments cm WHERE cm.deal_id = d.id AND cm.status = 'confirmed') ELSE 0 END), 0) AS total_committed,
+           COUNT(w.value) AS terms_withheld,
            SUM(CASE WHEN d.created_at >= datetime('now', '-7 days') THEN 1 ELSE 0 END) AS added_7d
     FROM deals d
     LEFT JOIN projects p ON p.id = d.project_id
+    LEFT JOIN json_each(${withheld}) w ON CAST(w.value AS INTEGER) = d.id
     WHERE (p.id IS NULL OR p.deleted_at IS NULL)
       AND d.id NOT IN (SELECT CAST(value AS INTEGER) FROM json_each(${hidden}))
     GROUP BY d.status`;
@@ -219,6 +224,7 @@ deals.get('/funnel', async (c) => {
       count: Number(r.count || 0),
       total_target: Number(r.total_target || 0),
       total_committed: Number(r.total_committed || 0),
+      terms_withheld: Number(r.terms_withheld || 0),
       added_7d: Number(r.added_7d || 0),
     };
   });
@@ -250,7 +256,7 @@ deals.get('/pass-analytics', async (c) => {
   if (!isPrivilegedRole(user)) return c.json({ detail: 'Forbidden' }, 403);
   await ensureDealPassSchema(c.env);
   // D5454: the counts and the deals behind a bucket leave out what the caller's list leaves out.
-  const hidden = hiddenJson(await hiddenDealIds(c.env, listMode(user)));
+  const hidden = hiddenJson(await dealsUnlistedTo(c.env, user));
   const sql = getSQL(c.env);
 
   // D1242 (#2423 item 6): a round intake scoring set to Not raising is not a
@@ -362,7 +368,7 @@ deals.get('/stage-analytics', async (c) => {
 
   await sql.end();
   // D5454: transitions of a deal the caller's list leaves out are not counted.
-  const counted = withoutHidden(events, await hiddenDealIds(c.env, listMode(user)), (e: any) => e.deal_id);
+  const counted = withoutHidden(events, await dealsUnlistedTo(c.env, user), (e: any) => e.deal_id);
   const funnel = buildStageFunnel(PIPELINE, counted as any);
   return c.json({
     window_days: days,
@@ -696,6 +702,9 @@ deals.get('/:id', async (c) => {
   await sql.end();
   const { profile_uid: profileUid, profile_status: profileStatus, profile_deleted_at: profileDeletedAt, ...row } = rows[0];
   const deal = serializeDeal(row, isDealStaff(user) ? 'admin' : 'member');
+  // D5458 part 7: before the venture's NDA, an investor on an invited release reads the teaser here too.
+  const withheld = (await termsWithheldFrom(c.env, user, [{ id, founder_id: (rows[0] as any).project_founder_id }])).has(id);
+  const shown: any = withheld ? teaserRow(deal) : deal;
   if (freeInvestorReader(user, (rows[0] as any).project_founder_id)) {
     let own = null;
     let ownUnreadable = false;
@@ -706,11 +715,11 @@ deals.get('/:id', async (c) => {
       ).bind(id, user.id).first();
     } catch { ownUnreadable = true; }
     // A new field cannot accidentally expand a Free reader's response.
-    return c.json({ id: deal.id, project_name: deal.project_name, project_sector: deal.project_sector,
-      status: deal.status, currency: deal.currency ?? 'USD', instrument: deal.instrument,
-      target_raise: deal.target_raise ?? deal.amount ?? null, capital_committed: deal.capital_committed,
-      progress_pct: deal.progress_pct, closing_deadline: deal.closing_deadline,
-      my_commitment: own ?? null, my_commitment_unreadable: ownUnreadable, plan_limited: true });
+    return c.json({ id: shown.id, project_name: shown.project_name, project_sector: shown.project_sector,
+      status: shown.status, currency: shown.currency ?? 'USD', instrument: shown.instrument,
+      target_raise: shown.target_raise ?? shown.amount ?? null, capital_committed: shown.capital_committed,
+      progress_pct: shown.progress_pct, closing_deadline: shown.closing_deadline,
+      my_commitment: own ?? null, my_commitment_unreadable: ownUnreadable, plan_limited: true, ...(withheld ? { nda_required: true } : {}) });
   }
   const companyProfileUrl = typeof profileUid === 'string' && /^[a-z0-9_-]+$/i.test(profileUid) && profileDeletedAt == null
     && !STARTUP_NOT_PUBLIC_STATUSES.includes(String(profileStatus ?? '').toLowerCase())
@@ -719,12 +728,12 @@ deals.get('/:id', async (c) => {
   const founderId = row.project_founder_id;
   let releasedTerms: Awaited<ReturnType<typeof readReleasedTerms>> | { status: 'nda_required' };
   try {
-    const allowed = ndaExempt(user, founderId) || await hasActiveDealNda(c.env, Number(user.id), founderId);
+    const allowed = !withheld && (ndaExempt(user, founderId) || await hasActiveDealNda(c.env, Number(user.id), founderId));
     releasedTerms = allowed ? await readReleasedTerms(c.env, id, row.project_id) : { status: 'nda_required' };
   } catch {
     releasedTerms = { status: 'unavailable' };
   }
-  return c.json({ ...deal, company_profile_url: companyProfileUrl, released_terms: releasedTerms });
+  return c.json({ ...shown, company_profile_url: companyProfileUrl, released_terms: releasedTerms });
 });
 
 deals.put('/:id', async (c) => {
@@ -1248,16 +1257,17 @@ deals.post('/:id/commitments', async (c) => {
   const amount = Number(data.amount);
   if (!Number.isFinite(amount) || amount <= 0) return c.json({ detail: 'Commitment amount must be positive' }, 400);
   const db = c.env.DB;
-  const deal = await db.prepare('SELECT id, status, minimum_check FROM deals WHERE id = ?').bind(id).first<any>();
+  const deal = await db.prepare('SELECT d.id, d.status, d.minimum_check, p.founder_id FROM deals d LEFT JOIN projects p ON p.id = d.project_id WHERE d.id = ?').bind(id).first<any>();
   if (!deal) return c.json({ error: 'Deal not found' }, 404);
   if (deal.status !== 'active') return c.json({ detail: 'Deal is not open for commitments' }, 409);
-  if (amount < Number(deal.minimum_check || 0)) return c.json({ detail: 'Amount is below the deal minimum' }, 400);
   const firm = await transferFirm(c, user);
   if ('refuse' in firm) return firm.refuse;
   const companyId = firm.companyId;
   const invited = await db.prepare(`SELECT 1 FROM deal_invitations WHERE deal_id = ? AND investor_user_id = ?
     AND (company_id IS ? OR company_id IS NULL) LIMIT 1`).bind(id, user.id, companyId).first();
   if (!invited) return c.json({ detail: 'You must be invited to this deal before committing capital' }, 403);
+  // After the invitation: the minimum is a term, and only an investor on the deal is told it.
+  if (amount < Number(deal.minimum_check || 0)) return c.json({ detail: 'Amount is below the deal minimum' }, 400);
   const confirmed = await db.prepare(`SELECT id FROM commitments WHERE deal_id = ? AND investor_user_id = ?
     AND company_id IS ? AND status = 'confirmed' LIMIT 1`).bind(id, user.id, companyId).first();
   if (confirmed) return c.json({ detail: 'Withdraw the confirmed commitment before replacing it' }, 409);
@@ -1285,8 +1295,11 @@ deals.post('/:id/commitments', async (c) => {
   if (!results[0].meta?.changes && !results[1].meta?.changes) return c.json({ detail: 'Deal or commitment changed; refresh before retrying' }, 409);
   const saved = await db.prepare(`SELECT uid, route_preference FROM commitments WHERE deal_id = ? AND investor_user_id = ? AND company_id IS ? AND status = 'pending' ORDER BY id LIMIT 1`).bind(id, user.id, companyId).first<any>();
   await logDealRoomAction(c.env, user, 'deal_commitment_pending', id, { company_id: companyId, commitment_uid: saved?.uid ?? null });
+  const committed = { ok: true, uid: saved?.uid, route_preference: saved?.route_preference ?? null };
+  // D5458 part 7: the round's total is a term, so it waits for the venture's NDA here too.
+  if ((await termsWithheldFrom(c.env, user, [{ id, founder_id: deal.founder_id }])).has(id)) return c.json({ ...committed, capital_committed: null, nda_required: true });
   const total = await db.prepare(`SELECT COALESCE(SUM(amount), 0) AS total FROM commitments WHERE deal_id = ? AND status = 'confirmed'`).bind(id).first<any>();
-  return c.json({ ok: true, uid: saved?.uid, route_preference: saved?.route_preference ?? null, capital_committed: total?.total ?? 0 });
+  return c.json({ ...committed, capital_committed: total?.total ?? 0 });
 });
 
 /** D6195: the route preferences an investor may record (the closing line's routes are the studio's, D1205). */
@@ -2124,7 +2137,8 @@ deals.post('/:id/dealroom/join', async (c) => {
   const deal = await c.env.DB.prepare(`SELECT d.id FROM deals d LEFT JOIN projects p ON p.id = d.project_id
     WHERE d.id = ? AND d.status IN ('applied', 'scored', 'active', 'funded')
       AND (p.id IS NULL OR p.deleted_at IS NULL)`).bind(dealId).first<{ id: number }>();
-  if (!deal) return c.json({ error: 'deal_not_found' }, 404);
+  // D5458 part 6: a deal the caller's list leaves out is answered as one that does not exist.
+  if (!deal || (await dealsUnlistedTo(c.env, user)).has(dealId)) return c.json({ error: 'deal_not_found' }, 404);
 
   const companyId = await investorActiveCompany(c, user);
   const existingRequest = () => c.env.DB.prepare(

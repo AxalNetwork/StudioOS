@@ -24,13 +24,14 @@ import type { Env, User } from '../types';
 import { requireAuth } from '../auth';
 import { activeCompanyFor } from '../middleware/activeCompany';
 import { investorHasDealRelationship, ventureNdaStatus } from '../services/dealAccess';
+import { termsWithheldFrom } from '../services/dealDiscovery';
 import { dealPageRequestStatement, REQUEST_MESSAGE_MAX } from '../services/dataRoomRequests';
 
 export const WITHDRAW_REASON_MAX = 500;
 
 const r = new Hono<{ Bindings: Env }>();
 
-type Ctx = { user: User; dealId: number; projectId: number; currency: string };
+type Ctx = { user: User; dealId: number; projectId: number; founderId: number | null; currency: string };
 
 async function investorDeal(c: Context<{ Bindings: Env }>, action?: 'withdraw'): Promise<Ctx | { error: Response }> {
   const user = await requireAuth(c);
@@ -43,12 +44,12 @@ async function investorDeal(c: Context<{ Bindings: Env }>, action?: 'withdraw'):
   if (!/^[1-9][0-9]{0,14}$/.test(raw)) return { error: c.json({ error: 'deal_not_found' }, 404) };
   const dealId = Number(raw);
   const deal = await c.env.DB.prepare(
-    `SELECT d.id, d.project_id, COALESCE(d.currency, 'USD') AS currency FROM deals d
+    `SELECT d.id, d.project_id, p.founder_id, COALESCE(d.currency, 'USD') AS currency FROM deals d
        JOIN projects p ON p.id = d.project_id AND p.deleted_at IS NULL WHERE d.id = ?`,
-  ).bind(dealId).first<{ id: number; project_id: number; currency: string }>();
+  ).bind(dealId).first<{ id: number; project_id: number; founder_id: number | null; currency: string }>();
   // A deal that does not exist and one the investor cannot open answer the same way.
   if (!deal || !(await investorHasDealRelationship(c.env, user.id, dealId))) return { error: c.json({ error: 'deal_not_found' }, 404) };
-  return { user, dealId, projectId: Number(deal.project_id), currency: deal.currency };
+  return { user, dealId, projectId: Number(deal.project_id), founderId: deal.founder_id, currency: deal.currency };
 }
 
 /** The firm a commitment is held under: the active one, or the only one (as `deals.ts`' withdraw reads it). */
@@ -113,6 +114,10 @@ r.post('/:id/room-access/request', async (c) => {
 r.get('/:id/round', async (c) => {
   const x = await investorDeal(c);
   if ('error' in x) return x.error;
+  // D5458 part 7: how much the round has raised is a term; before the venture's NDA neither the totals nor the count is sent.
+  if ((await termsWithheldFrom(c.env, x.user, [{ id: x.dealId, founder_id: x.founderId }])).has(x.dealId)) {
+    return c.json({ investors: null, confirmed_total: null, pending_total: null, currency: x.currency, nda_required: true });
+  }
   const row = await c.env.DB.prepare(
     `SELECT COUNT(DISTINCT investor_user_id) AS investors,
             COALESCE(SUM(CASE WHEN status = 'confirmed' THEN amount END), 0) AS confirmed_total,

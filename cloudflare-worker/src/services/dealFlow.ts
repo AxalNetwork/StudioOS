@@ -20,7 +20,7 @@ import type { Env, User } from '../types';
 import { PASS_REASON_KEYS, PASS_TAXONOMY } from './dealPassTaxonomy';
 import { dealAudience, dealAudiences } from './dealAccess';
 import { notifyInvitationAnswer } from './dealInvitationAnswer';
-import { dealHiddenFrom } from './dealPreparation';
+import { dealOfferedTo, dealsUnlistedTo, invitedReleasesNotFor, termsWithheldFrom } from './dealDiscovery';
 import { computeThesisFit, readFitGeographies, readThesis, thesisIsSet } from './thesisFit';
 
 export const STAGES = ['sourcing', 'screening', 'diligence', 'commit', 'closing', 'passed'] as const;
@@ -91,12 +91,12 @@ const textOrNull = (v: unknown, max: number, code: string) => {
 };
 
 /** A deal an investor can add: it exists and its venture is not deleted. */
-async function liveDeal(env: Env, dealId: number) {
+async function liveDeal(env: Env, user: User, dealId: number) {
   const row = await env.DB.prepare('SELECT d.id FROM deals d JOIN projects p ON p.id = d.project_id WHERE d.id = ? AND p.deleted_at IS NULL')
     .bind(dealId).first<{ id: number }>();
   if (!row) throw new FlowError('deal_not_found', 404, 'No deal has that number.');
-  // D5454: a deal that is not listed is answered as one that does not exist.
-  if (await dealHiddenFrom(env, dealId, 'discovery')) throw new FlowError('deal_not_found', 404, 'No deal has that number.');
+  // D5454: a deal that is not listed is answered as one that does not exist. D5458 part 6: listed to this caller.
+  if (!(await dealOfferedTo(env, user, dealId))) throw new FlowError('deal_not_found', 404, 'No deal has that number.');
 }
 
 /** Closing follows a commitment: this investor's, or a seat's in the same firm, not withdrawn. */
@@ -150,8 +150,9 @@ const ROW_SELECT = `SELECT f.uid, f.deal_id, f.stage, f.owner_user_id, o.name AS
   FROM deal_flow_entries f JOIN deals d ON d.id = f.deal_id JOIN projects p ON p.id = d.project_id LEFT JOIN users o ON o.id = f.owner_user_id
   LEFT JOIN deal_invitations mi ON mi.deal_id = f.deal_id AND mi.investor_user_id = ?`;
 
-function shape(r: any, nowMs: number, canOpen: boolean) {
-  const ask = r.target_raise ?? r.amount;
+function shape(r: any, nowMs: number, canOpen: boolean, withheld: boolean) {
+  // D5458 part 7: the round's size is a term; before the venture's NDA it is withheld, and said to be.
+  const ask = withheld ? null : r.target_raise ?? r.amount;
   return {
     uid: r.uid, deal_id: Number(r.deal_id), venture: r.project_name ?? null, sector: r.sector ?? null,
     round_status: r.round_status, stage: r.stage,
@@ -159,6 +160,7 @@ function shape(r: any, nowMs: number, canOpen: boolean) {
     entered_via: r.entered_via, entered_at: r.entered_at, stage_changed_at: r.stage_changed_at,
     days_in_stage: daysIn(r.stage_changed_at, nowMs),
     ask: ask == null || !Number.isFinite(Number(ask)) ? null : Number(ask),
+    ...(withheld ? { nda_required: true } : {}),
     pass: r.stage === 'passed' ? { reason: r.pass_reason, passed_at: r.passed_at, revisit: r.revisit ?? null, revisit_at: r.revisit_at ?? null } : null,
     note: r.note ?? null,
     // D6425: the viewer's own invitation to this deal ('invited', 'interested', 'passed'), or null. A pass answers
@@ -169,13 +171,24 @@ function shape(r: any, nowMs: number, canOpen: boolean) {
   };
 }
 
+/**
+ * D5458 part 6: a firm's flow is read by every seat, so a release to an invited audience is left out for a seat that is
+ * not on it. An investor's own flow keeps what they put there.
+ */
+async function shownToCaller<T extends { deal_id: unknown; founder_id?: unknown }>(env: Env, scope: Scope, rows: T[]): Promise<T[]> {
+  if (scope.companyId == null || !rows.length) return rows;
+  const hidden = await invitedReleasesNotFor(env, scope.user, rows.map((r) => ({ id: Number(r.deal_id), founder_id: r.founder_id == null ? null : Number(r.founder_id) })));
+  return rows.filter((r) => !hidden.has(Number(r.deal_id)));
+}
+
 /** The flow, every stage, newest move first. */
 export async function readFlow(env: Env, scope: Scope, nowMs = Date.now()) {
   const rows = await env.DB.prepare(ROW_SELECT + ' WHERE f.scope_key = ? AND p.deleted_at IS NULL ORDER BY f.stage_changed_at DESC, f.id DESC')
     .bind(scope.user.id, scope.key).all<any>();
-  const candidates = rows.results || [];
+  const candidates = await shownToCaller(env, scope, rows.results || []);
   const audiences = await dealAudiences(env, scope.user, candidates.map((r) => ({ id: Number(r.deal_id), founder_id: r.founder_id })));
-  const items = candidates.map((r) => shape(r, nowMs, (audiences.get(Number(r.deal_id)) ?? 'none') !== 'none'));
+  const withheld = await termsWithheldFrom(env, scope.user, candidates.map((r) => ({ id: Number(r.deal_id), founder_id: r.founder_id })));
+  const items = candidates.map((r) => shape(r, nowMs, (audiences.get(Number(r.deal_id)) ?? 'none') !== 'none', withheld.has(Number(r.deal_id))));
   const by_stage = Object.fromEntries(STAGES.map((s) => [s, items.filter((i) => i.stage === s).length]));
   return { scope: scope.companyId != null ? 'firm' : 'you', items, by_stage };
 }
@@ -185,13 +198,16 @@ async function readOne(env: Env, scope: Scope, dealId: number, nowMs = Date.now(
     .bind(scope.user.id, scope.key, dealId).first<any>();
   if (!r) throw new FlowError('not_in_flow', 404, 'This deal is not in your deal flow.');
   const canOpen = r.deleted_at == null && await dealAudience(env, scope.user, dealId, r.founder_id) !== 'none';
-  return shape(r, nowMs, canOpen);
+  const withheld = await termsWithheldFrom(env, scope.user, [{ id: dealId, founder_id: r.founder_id }]);
+  return shape(r, nowMs, canOpen, withheld.has(dealId));
 }
 
 type Entry = { id: number; uid: string; stage: Stage; stage_changed_at: string | null };
 async function entryOf(env: Env, scope: Scope, dealId: number) {
-  return env.DB.prepare('SELECT id, uid, stage, stage_changed_at FROM deal_flow_entries WHERE scope_key = ? AND deal_id = ?').bind(scope.key, dealId)
-    .first<Entry>();
+  const entry = await env.DB.prepare(`SELECT f.id, f.uid, f.stage, f.stage_changed_at, f.deal_id, p.founder_id FROM deal_flow_entries f
+      LEFT JOIN deals d ON d.id = f.deal_id LEFT JOIN projects p ON p.id = d.project_id WHERE f.scope_key = ? AND f.deal_id = ?`).bind(scope.key, dealId)
+    .first<Entry & { deal_id: number; founder_id: number | null }>();
+  return entry && (await shownToCaller(env, scope, [entry])).length ? entry as Entry : null;
 }
 
 /**
@@ -215,7 +231,7 @@ const event = (env: Env, scope: Scope, dealId: number, uid: string, kind: string
 export async function addToFlow(env: Env, scope: Scope, input: Record<string, unknown>) {
   const dealId = Number(input.deal_id);
   if (!Number.isSafeInteger(dealId) || dealId <= 0) throw new FlowError('invalid_deal', 400, 'Choose a deal.');
-  await liveDeal(env, dealId);
+  await liveDeal(env, scope.user, dealId);
   const stage = (input.stage ?? 'sourcing') as Stage;
   if (!STAGES.includes(stage)) throw new FlowError('invalid_stage', 400, 'Choose one of the stages.');
   if (stage === 'passed') throw new FlowError('use_pass', 400, 'Pass with its reason instead.');
@@ -314,7 +330,7 @@ export async function passDeal(env: Env, scope: Scope, dealId: number, input: Re
     return answered;
   };
   if (!entry) {
-    await liveDeal(env, dealId);
+    await liveDeal(env, scope.user, dealId);
     let via: Via = 'added';
     if (input.via_key != null) {
       const item = (await inboxItems(env, scope)).items.find((i) => i.key === input.via_key && i.deal_id === dealId);
@@ -376,7 +392,7 @@ export async function readPasses(env: Env, scope: Scope, today = todayUtc()) {
     FROM deal_flow_entries f JOIN deals d ON d.id = f.deal_id JOIN projects p ON p.id = d.project_id
     WHERE f.scope_key = ? AND f.stage = 'passed' AND p.deleted_at IS NULL ORDER BY f.passed_at DESC, f.id DESC`)
     .bind(scope.key).all<any>();
-  const list = rows.results || [];
+  const list = await shownToCaller(env, scope, rows.results || []);
   const audiences = await dealAudiences(env, scope.user, list.map((r) => ({ id: Number(r.deal_id), founder_id: r.founder_id })));
   const items = list.map((r) => ({
     deal_id: Number(r.deal_id), venture: r.project_name ?? null, sector: r.sector ?? null, round_status: r.round_status,
@@ -438,7 +454,7 @@ const KEY = /^(invitation|room|commitment|introduction|syndicate|watchlist|revis
  * the caller may open the deal, as `GET /api/deals/fit` reads them. So no
  * match, and no reason, rests on a field an uninvited investor cannot read.
  */
-async function thesisMatches(env: Env, scope: Scope, otherDeals: Set<number>) {
+async function thesisMatches(env: Env, scope: Scope, otherDeals: Set<number>, unlisted: ReadonlySet<number>) {
   const thesis = await readThesis(env, scope.user.id);
   const policy = { threshold: 'high', min_score: THESIS_HIGH_FIT, cap: THESIS_MATCH_CAP, scan: THESIS_SCAN };
   if (!thesisIsSet(thesis)) return { items: [] as Item[], source: { recorded: false, available: true, thesis_set: false, reason: THESIS_NOT_SET, ...policy } };
@@ -450,10 +466,12 @@ async function thesisMatches(env: Env, scope: Scope, otherDeals: Set<number>) {
       AND NOT EXISTS (SELECT 1 FROM deal_flow_entries f WHERE f.scope_key = ? AND f.deal_id = d.id)
       AND NOT EXISTS (SELECT 1 FROM deal_flow_dismissals x WHERE x.scope_key = ? AND x.item_key = 'thesis:' || d.id)
     ORDER BY at DESC, d.id DESC LIMIT ?`).bind(OPEN_ROUND, scope.key, scope.key, THESIS_SCAN).all<any>()).results || [];
-  const rows = scanned.filter((r) => !otherDeals.has(Number(r.deal_id)));
+  const rows = scanned.filter((r) => !otherDeals.has(Number(r.deal_id)) && !unlisted.has(Number(r.deal_id)));
   const audiences = await dealAudiences(env, scope.user, rows.map((r) => ({ id: Number(r.deal_id), founder_id: r.founder_id })));
   const opens = (r: any) => (audiences.get(Number(r.deal_id)) ?? 'none') !== 'none';
   const readable = rows.filter(opens);
+  // D5458 part 7: a match says "ticket" only from a minimum check this investor may read.
+  const withheld = await termsWithheldFrom(env, scope.user, rows.map((r) => ({ id: Number(r.deal_id), founder_id: r.founder_id })));
   const geography = thesis!.regions.length && readable.length ? await readFitGeographies(env, readable.map((r) => Number(r.project_id))) : null;
   const matched: Item[] = [];
   for (const r of rows) {
@@ -463,7 +481,7 @@ async function thesisMatches(env: Env, scope: Scope, otherDeals: Set<number>) {
     if (geo?.unreadable) continue;
     const fit = computeThesisFit(thesis, {
       sector: r.sector ?? null, stage: open ? r.venture_stage ?? null : null,
-      minimumCheck: r.minimum_check == null ? null : Number(r.minimum_check), currency: r.currency ?? null,
+      minimumCheck: r.minimum_check == null ? null : Number(r.minimum_check), minimumWithheld: withheld.has(Number(r.deal_id)), currency: r.currency ?? null,
       regions: geo?.regions ?? null, geographyIncomplete: geo?.geographyIncomplete ?? false,
       updatedAt: { project: r.project_updated_at ?? null, deal: r.deal_updated_at ?? null, markets: geo?.updatedAt ?? null },
     });
@@ -494,14 +512,19 @@ export async function inboxItems(env: Env, scope: Scope, today = todayUtc()) {
   const dismissed = new Set(((await env.DB.prepare('SELECT item_key FROM deal_flow_dismissals WHERE scope_key = ?').bind(scope.key).all<{ item_key: string }>()).results || []).map((r) => r.item_key));
   // Every deal another way in brings (listed or dismissed): a thesis match never repeats it.
   const otherDeals = new Set<number>();
+  // D5458 part 6: what the caller's deal list leaves out is not suggested here either. Unread, every source below
+  // says it could not be read rather than suggest from an unfiltered list.
+  const unlisted = await dealsUnlistedTo(env, scope.user).catch(() => null);
+  const guard = () => { if (!unlisted) throw new Error('deal guard unreadable'); return unlisted; };
   for (const [name, spec] of Object.entries(SOURCES)) {
     try {
+      const left = guard();
       const binds = spec.binds(scope);
       const q = `SELECT s.item_key, s.deal_id, s.at, s.message, d.status AS round_status, p.name AS venture, p.sector AS sector, p.founder_id
         FROM (` + spec.sql + `) s JOIN deals d ON d.id = s.deal_id JOIN projects p ON p.id = d.project_id WHERE p.deleted_at IS NULL`;
       const rows = await env.DB.prepare(q).bind(...binds).all<any>();
       for (const row of rows.results || []) otherDeals.add(Number(row.deal_id));
-      const candidates = (rows.results || []).filter((row) => !inFlow.has(Number(row.deal_id)) && !dismissed.has(String(row.item_key)));
+      const candidates = (rows.results || []).filter((row) => !left.has(Number(row.deal_id)) && !inFlow.has(Number(row.deal_id)) && !dismissed.has(String(row.item_key)));
       const audiences = await dealAudiences(env, scope.user, candidates.map((r) => ({ id: Number(r.deal_id), founder_id: r.founder_id })));
       sources[name] = { available: true };
       for (const r of candidates) {
@@ -515,7 +538,7 @@ export async function inboxItems(env: Env, scope: Scope, today = todayUtc()) {
   }
   try {
     const rows = await env.DB.prepare(REVISIT_SQL).bind(scope.key, today).all<any>();
-    const candidates = (rows.results || []).filter((row) => !dismissed.has(String(row.item_key)));
+    const candidates = (await shownToCaller(env, scope, rows.results || [])).filter((row) => !dismissed.has(String(row.item_key)));
     const audiences = await dealAudiences(env, scope.user, candidates.map((r) => ({ id: Number(r.deal_id), founder_id: r.founder_id })));
     sources.revisit = { available: true };
     for (const r of candidates) {
@@ -529,7 +552,7 @@ export async function inboxItems(env: Env, scope: Scope, today = todayUtc()) {
   }
   sources.next_round = { detected: false, reason: NEXT_ROUND_REASON };
   try {
-    const thesis = await thesisMatches(env, scope, otherDeals);
+    const thesis = await thesisMatches(env, scope, otherDeals, guard());
     items.push(...thesis.items);
     sources.thesis = thesis.source;
   } catch (e) {

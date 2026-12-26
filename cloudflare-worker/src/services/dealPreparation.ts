@@ -100,6 +100,31 @@ const HIDDEN_TRANSACTIONAL_SQL = `SELECT deal_id FROM deal_preparations
     (released_revision_id IS NOT NULL AND (publication_state IS 'published' OR publication_state IS 'withdrawn' OR publication_state IS 'archived'))
     OR (released_revision_id IS NULL AND origin IS 'legacy_attach' AND publication_state IS 'unreleased'))
   ORDER BY deal_id LIMIT ?`;
+/**
+ * D5458 part 6 (the owner's decision of 2026-12-23): a release to an invited audience (`invited`, `invited_nda`) is
+ * listed only to the people on it, so it is out of discovery like an ended release; `dealDiscovery.ts` adds it back
+ * for the caller it is for. The audience is the live release row's. A published preparation with no live release row,
+ * or an audience this rule does not know, counts as invited.
+ */
+const INVITED_ONLY_SQL = `SELECT p.deal_id FROM deal_preparations p
+  WHERE p.deal_id IS NOT NULL AND p.released_revision_id IS NOT NULL AND p.publication_state IS 'published'
+    AND NOT EXISTS (SELECT 1 FROM deal_preparation_releases r
+      WHERE r.preparation_id = p.id AND r.state = 'published' AND r.audience = 'marketplace_teaser')
+  ORDER BY p.deal_id LIMIT ?`;
+const ONE_INVITED_ONLY_SQL = `SELECT 1 AS invited FROM deal_preparations p
+  WHERE p.deal_id = ? AND p.released_revision_id IS NOT NULL AND p.publication_state IS 'published'
+    AND NOT EXISTS (SELECT 1 FROM deal_preparation_releases r
+      WHERE r.preparation_id = p.id AND r.state = 'published' AND r.audience = 'marketplace_teaser') LIMIT 1`;
+/**
+ * D5458 part 7: the deals whose latest release went to an invited audience, whether it is live or was withdrawn or
+ * archived. Ending a release never opens its terms to someone who could not read them while it was live.
+ */
+const INVITED_RELEASE_SQL = `SELECT p.deal_id FROM deal_preparations p
+  WHERE p.deal_id IS NOT NULL AND p.released_revision_id IS NOT NULL AND p.publication_state IN ('published', 'withdrawn', 'archived')
+    AND NOT EXISTS (SELECT 1 FROM deal_preparation_releases r
+      WHERE r.id = (SELECT MAX(last.id) FROM deal_preparation_releases last WHERE last.preparation_id = p.id)
+        AND r.audience = 'marketplace_teaser')
+  ORDER BY p.deal_id LIMIT ?`;
 const ONE_PREPARATION_SQL = 'SELECT origin, publication_state, released_revision_id FROM deal_preparations WHERE deal_id = ? LIMIT 1';
 
 /**
@@ -113,8 +138,43 @@ export function isMissingPreparationTable(err: unknown): boolean {
   return /no such table:\s*deal_preparations\b/i.test(String((err as any)?.message ?? err ?? ''));
 }
 
+/** A database without the release table never published through it, so no release there has an audience. */
+const isMissingReleaseTable = (err: unknown) => /no such table:\s*deal_preparation_releases\b/i.test(String((err as any)?.message ?? err ?? ''));
+
+/** The deals released to an invited audience only. Bounded and failing closed as `hiddenDealIds` does. */
+export const invitedOnlyDealIds = (env: Env) => boundedDealIds(env, INVITED_ONLY_SQL);
+/** The same, with the releases to an invited audience that have ended: whose terms wait for the venture's NDA. */
+export const invitedReleaseDealIds = (env: Env) => boundedDealIds(env, INVITED_RELEASE_SQL);
+
+async function boundedDealIds(env: Env, statement: string): Promise<Set<number>> {
+  let rows: Array<{ deal_id: number }> = [];
+  try {
+    rows = (await env.DB.prepare(statement).bind(HIDDEN_SET_MAX + 1).all<{ deal_id: number }>()).results || [];
+  } catch (err) {
+    if (isMissingPreparationTable(err) || isMissingReleaseTable(err)) return new Set();
+    throw err;
+  }
+  if (rows.length > HIDDEN_SET_MAX) {
+    console.warn('[deal-preparation] invited-only set over bound', { over: true });
+    throw new Error('deal_preparation_hidden_set_over_bound');
+  }
+  return new Set(rows.map((r) => Number(r.deal_id)));
+}
+
+/** Whether one deal is released to an invited audience only. Same failure rule as `invitedOnlyDealIds`. */
+export async function dealInvitedOnly(env: Env, dealId: number): Promise<boolean> {
+  if (!Number.isSafeInteger(dealId) || dealId <= 0) return false;
+  try {
+    return !!(await env.DB.prepare(ONE_INVITED_ONLY_SQL).bind(dealId).first());
+  } catch (err) {
+    if (isMissingPreparationTable(err) || isMissingReleaseTable(err)) return false;
+    throw err;
+  }
+}
+
 /**
- * The deal ids a reader in `mode` must not return. One bound statement. Any error other than the missing table
+ * The deal ids a reader in `mode` must not return. One bound statement, and in `discovery` a second for the releases
+ * to an invited audience (D5458 part 6). Any error other than the missing table
  * throws, so the caller's request fails rather than serving an unfiltered list.
  */
 export async function hiddenDealIds(env: Env, mode: ReaderMode): Promise<Set<number>> {
@@ -131,7 +191,9 @@ export async function hiddenDealIds(env: Env, mode: ReaderMode): Promise<Set<num
     console.warn('[deal-preparation] hidden set over bound', { mode, over: true });
     throw new Error('deal_preparation_hidden_set_over_bound');
   }
-  return new Set(rows.map((r) => Number(r.deal_id)));
+  const hidden = new Set(rows.map((r) => Number(r.deal_id)));
+  if (mode === 'discovery') for (const id of await invitedOnlyDealIds(env)) hidden.add(id);
+  return hidden;
 }
 
 /** Whether one deal is hidden from a reader in `mode`. Same failure rule as `hiddenDealIds`. */
@@ -144,7 +206,7 @@ export async function dealHiddenFrom(env: Env, dealId: number, mode: ReaderMode)
     if (isMissingPreparationTable(err)) return false;
     throw err;
   }
-  return hiddenFor(mode, classifyPreparation(row));
+  return hiddenFor(mode, classifyPreparation(row)) || (mode === 'discovery' && row != null && await dealInvitedOnly(env, dealId));
 }
 
 /** Whether a deal's editorial terms are owned by a preparation (any preparation row, legacy attachments included). */
