@@ -9,6 +9,8 @@ import { chromeOf } from './complianceModel';
 import { aspectOf, ratioOf } from './gridModel';
 import { asList, currentVersion, versionLabel } from './pitchStudioModel';
 import { langAttrs } from './deckLanguage';
+import { drawnFace, faceTheme } from './deckFace';
+import { useThemeFonts } from './useThemeFonts';
 import {
   AUDIENCE, EMPTY_CARD, ESC_TO_EXIT, NO_CARDS, NO_VERSION, PRESENTER, READ_FAILED, SHOW_SOURCES, SOURCE_NOT_RECORDED,
   cardsOf, clock, countLabel, dotsOf, exitHref, notesOf, stepFor, swipeLine, swipeStep,
@@ -99,15 +101,12 @@ function useReducedMotion() {
   return reduced;
 }
 
-/** Present's card colours: the face is always the light one. */
-const FACE_COLOURS = { bg: '#fbfaf7', ink: '#0f2a3d', accent: '#6d28d9', muted: '#64748b' };
-
 const SHELL = 'fixed inset-0 z-50 flex flex-col overflow-hidden bg-[#0b1220] text-gray-200';
 const BAR = 'flex flex-wrap items-center justify-between gap-2 px-4 py-3 font-mono text-[12px] text-gray-400';
 const TOGGLE = 'inline-flex min-h-[32px] items-center rounded-[8px] border border-gray-700 px-3 text-[12px] font-bold';
 const ON = `${TOGGLE} bg-gray-100 text-gray-900`;
 const OFF = `${TOGGLE} text-gray-300 hover:bg-gray-800`;
-const FACE = 'flex aspect-video w-full flex-col gap-3 overflow-hidden rounded-[12px] bg-[#fbfaf7] p-[5%] text-[#0f2a3d]';
+const FACE = 'flex aspect-video w-full flex-col gap-3 overflow-hidden rounded-[12px] p-[5%]';
 
 function useVersion() {
   const [params] = useSearchParams();
@@ -178,6 +177,8 @@ export default function PitchPresent() {
   }, [status, deck]);
   // D1499: the deck's slide size, from its theme; 16:9 unless the theme says 4:3.
   const aspect = aspectOf(deck?.theme?.aspect);
+  // D8770-p7: a kept template's faces, loaded once for the whole show.
+  useThemeFonts(faceTheme(deck?.theme));
   const n = cards.length;
   const exit = exitHref(projectId);
 
@@ -302,7 +303,7 @@ export default function PitchPresent() {
           <RehearsePanel
             deck={deck}
             cards={cards}
-            renderCard={(k) => <Card card={cards[k]} sources={false} aspect={aspect} chrome={chromeOf(deck, k)} />}
+            renderCard={(k) => <Card card={cards[k]} sources={false} aspect={aspect} chrome={chromeOf(deck, k)} theme={deck?.theme} />}
             onClose={() => setView('presenter')}
           />
         </Suspense>
@@ -472,38 +473,41 @@ function Card({ card, sources, small = false, aspect = '16:9', chrome = null, th
   const enter = playing ? transitionMotion(card, reduced) : null;
   // D1571 (#3818): the card reads in the deck's language and direction; its text aligns to the start.
   const words = langAttrs(theme);
+  // D8770-p7: a kept template's palette and faces; the plain light face without one.
+  const { kept, colours, box } = drawnFace(theme);
+  const mute = kept ? { color: kept.muted } : undefined;
   const head = small ? 'text-[15px]' : 'text-[clamp(20px,3vw,40px)]';
   const body = small ? 'text-[12px]' : 'text-[clamp(13px,1.4vw,19px)]';
   if (card.blocks?.length) {
     return (
-      <div className="relative w-full overflow-hidden rounded-[12px] bg-[#fbfaf7] text-[#0f2a3d]" style={{ fontFamily: 'Outfit, sans-serif', aspectRatio: ratioOf(aspect), ...(enter ? { animation: enter } : {}) }} {...words} data-testid="pitch-present-card" data-layout="grid" data-transition={enter ? card.transition : undefined}>
-        <BlockGrid blocks={card.blocks} colours={FACE_COLOURS} live sources={sources} aspect={aspect} lang={words.lang} dir={words.dir} testId="pitch-present-blocks"
+      <div className="relative w-full overflow-hidden rounded-[12px]" style={{ ...box, aspectRatio: ratioOf(aspect), ...(enter ? { animation: enter } : {}) }} {...words} data-testid="pitch-present-card" data-layout="grid" data-transition={enter ? card.transition : undefined}>
+        <BlockGrid blocks={card.blocks} colours={colours} live sources={sources} aspect={aspect} lang={words.lang} dir={words.dir} testId="pitch-present-blocks"
           motion={playing ? (b) => areaMotion(card, b.id, shown, reduced) : null} />
-        {small ? null : <CardCompliance chrome={chrome} testId="pitch-present-compliance" />}
+        {small ? null : <CardCompliance chrome={chrome} colour={colours.muted} testId="pitch-present-compliance" />}
       </div>
     );
   }
   return (
-    <div className={`relative ${FACE} text-start`} style={{ fontFamily: 'Outfit, sans-serif' }} {...words} data-testid="pitch-present-card">
-      <span className="text-[11px] font-bold uppercase tracking-[.08em] text-axal-violet">{card.n} · {card.title}{card.appendix ? ' · Appendix' : ''}</span>
-      {card.sub ? <span className={`${head} font-bold leading-tight`}>{card.sub}</span> : null}
+    <div className={`relative ${FACE} text-start`} style={box} {...words} data-testid="pitch-present-card">
+      <span className="text-[11px] font-bold uppercase tracking-[.08em] text-axal-violet" style={kept ? { color: kept.accent } : undefined}>{card.n} · {card.title}{card.appendix ? ' · Appendix' : ''}</span>
+      {card.sub ? <span className={`${head} font-bold leading-tight`} style={kept ? { fontFamily: kept.display } : undefined}>{card.sub}</span> : null}
       {card.lines.map((l, k) => <p key={k} className={`m-0 whitespace-pre-line leading-[1.5] ${body}`}>{l}</p>)}
       {card.bullets.length ? <ul className={`m-0 list-disc ps-5 leading-[1.5] ${body}`}>{card.bullets.map((b, k) => <li key={k}>{b}</li>)}</ul> : null}
       {card.figures.length ? (
         <div className="grid grid-cols-[repeat(auto-fit,minmax(120px,1fr))] gap-2">
           {card.figures.map((f, k) => (
-            <div key={k} className="flex flex-col gap-0.5 rounded-[8px] border border-gray-200 p-2 dark:border-gray-200">
-              <span className="text-[11px] text-slate-500">{f.k}</span>
-              <span className={`${small ? 'text-[14px]' : 'text-[clamp(15px,1.8vw,24px)]'} font-bold`}>{f.v}</span>
-              {sources ? <span className="text-[10.5px] text-slate-500">{f.source || SOURCE_NOT_RECORDED}</span> : null}
+            <div key={k} className="flex flex-col gap-0.5 rounded-[8px] border border-gray-200 p-2 dark:border-gray-200" style={kept ? { borderColor: kept.hairline } : undefined}>
+              <span className="text-[11px] text-slate-500" style={mute}>{f.k}</span>
+              <span className={`${small ? 'text-[14px]' : 'text-[clamp(15px,1.8vw,24px)]'} font-bold`} style={kept ? { fontFamily: kept.display } : undefined}>{f.v}</span>
+              {sources ? <span className="text-[10.5px] text-slate-500" style={mute}>{f.source || SOURCE_NOT_RECORDED}</span> : null}
             </div>
           ))}
         </div>
       ) : null}
       {card.image ? <img src={card.image} alt={card.title} className="max-h-[50%] self-start rounded-[8px] object-contain" /> : null}
-      {card.empty ? <span className={`${body} text-slate-500`}>{EMPTY_CARD}</span> : null}
-      {sources && !card.figures.length && !card.empty ? <span className="mt-auto text-[10.5px] text-slate-500">{SOURCE_NOT_RECORDED}</span> : null}
-      {small ? null : <CardCompliance chrome={chrome} testId="pitch-present-compliance" />}
+      {card.empty ? <span className={`${body} text-slate-500`} style={mute}>{EMPTY_CARD}</span> : null}
+      {sources && !card.figures.length && !card.empty ? <span className="mt-auto text-[10.5px] text-slate-500" style={mute}>{SOURCE_NOT_RECORDED}</span> : null}
+      {small ? null : <CardCompliance chrome={chrome} colour={colours.muted} testId="pitch-present-compliance" />}
     </div>
   );
 }

@@ -41,6 +41,8 @@ import { DECK_SOURCES, bindingsOf } from './sources';
 import { cellText } from './slideModel';
 import { diagramLayout, diagramName, type DiagramLayout } from './diagramLayout';
 import { chartHeading } from './pptxChart';
+import { deckLook } from './deckLook';
+import { aspectOf } from './structures';
 
 export const NOT_RECORDED = 'Not recorded';
 export const NO_NOTES = 'No notes on this card.';
@@ -113,6 +115,8 @@ export type OfflineDeck = {
   /** D1571 (#3818): the deck's language and direction; each card's face carries them, and its text aligns to the start. */
   lang?: string | null;
   dir?: 'ltr' | 'rtl';
+  /** D8770-p7: the deck's stored theme: its slide size, and a template's kept palette and faces. */
+  theme?: any;
 };
 
 const esc = (s: unknown) => String(s ?? '')
@@ -385,6 +389,27 @@ const CSS = [
   "@media print{html,body{background:#fff}header{display:none}[hidden]{display:block!important}.card{break-after:page}.notes{background:#fff;color:#0f2a3d;border:1px solid #e5e7eb}}",
 ].join('');
 
+/**
+ * D8770-p7 (#8770): what the deck's theme changes: a 4:3 slide's shape, and a kept template's colours and faces, after
+ * the plain rules. The file asks for nothing, so a template face is drawn where the reader's computer has it and the
+ * file's own face stands in where it does not. A face name comes from the fixed font lists, so it cannot end the rule.
+ */
+export function lookCss(theme: any): string {
+  const size = aspectOf(theme?.aspect) === '4:3' ? '.face{aspect-ratio:4/3}' : '';
+  const look = deckLook(theme);
+  if (!look) return size;
+  const c = look.colours;
+  const faces = look.fonts
+    ? `.face{font-family:'${look.fonts.body}','Public Sans',system-ui,sans-serif}.face h2,.face h3,.face .tile b,.face .grid dd:not(.cell-sub){font-family:'${look.fonts.display}','Space Grotesk','Public Sans',sans-serif}` : '';
+  return size + faces + [
+    `.face{background:${c.ground};color:${c.ink}}.face .eye{color:${c.accent}}.face blockquote{border-color:${c.accent}}`,
+    `.face .sub,.face dt,.face .cell-sub,.face .nr,.face .missing,.face .tile span,.face .addr,.face .fn p,.face .conf,.face .dg .dn span,.face .dg .ax{color:${c.muted}}`,
+    `.face .grid div,.face .tile,.face .chart,.face .dg .dn,.face table.typed th,.face table.typed td{border-color:${c.hairline}}`,
+    `.face .dg .dn,.face table.typed th{background:${c.surface}}.face .dg line{stroke:${c.muted}}.face .dg marker path{fill:${c.muted}}.face .dg .dot{background:${c.muted}}`,
+    `.face .btn{background:${c.accent};color:${c.accent_ink ?? '#ffffff'}}`,
+  ].join('');
+}
+
 /** The whole file, as a string. Same input, same bytes: the ledger's hash names this exact file. */
 export async function writeOfflineDeck(d: OfflineDeck): Promise<string> {
   const title = String(d.title || '').trim() || 'Pitch deck';
@@ -398,7 +423,7 @@ export async function writeOfflineDeck(d: OfflineDeck): Promise<string> {
   return '<!doctype html><html lang="en"><head><meta charset="utf-8">'
     + `<meta http-equiv="Content-Security-Policy" content="${csp}">`
     + '<meta name="viewport" content="width=device-width,initial-scale=1">'
-    + `<title>${esc(label)}</title><style>${fontsCss()}${CSS}</style></head><body>`
+    + `<title>${esc(label)}</title><style>${fontsCss()}${CSS}${lookCss(d.theme)}</style></head><body>`
     + `<header><b>${esc(label)}</b><span id="count">${count}</span></header>`
     + `<main>${cards.join('')}</main>`
     + (d.footer ? `<footer>${esc(d.footer)}</footer>` : '')

@@ -14,6 +14,7 @@
  */
 import type { RenderableDeck, RenderableField, RenderableSlide } from './render';
 import type { DeckBrand } from './branding';
+import { ooxmlHex, recolour, slideGround, type DeckLook } from './deckLook';
 
 // ---------------------------------------------------------------------
 // Tiny store-mode zip writer (CRC-32 + central directory).
@@ -96,13 +97,15 @@ export function xmlEsc(s: any): string {
     ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&apos;' }[c] as string));
 }
 
-export function tf(text: string, opts: { bold?: boolean; size?: number; color?: string; italic?: boolean } = {}): string {
+export function tf(text: string, opts: { bold?: boolean; size?: number; color?: string; italic?: boolean; display?: boolean } = {}): string {
   const sz = opts.size ?? 18;
   const b = opts.bold ? '1' : '0';
   const it = opts.italic ? '1' : '0';
   const col = (opts.color || '111827').replace('#', '');
+  // The file's heading face (its theme's major font), when asked for (D8770-p7).
+  const latin = opts.display ? '<a:latin typeface="+mj-lt"/>' : '';
   // PowerPoint sizes are in hundredths of a point.
-  return `<a:r><a:rPr lang="en-US" sz="${sz * 100}" b="${b}" i="${it}"><a:solidFill><a:srgbClr val="${col}"/></a:solidFill></a:rPr><a:t>${xmlEsc(text)}</a:t></a:r>`;
+  return `<a:r><a:rPr lang="en-US" sz="${sz * 100}" b="${b}" i="${it}"><a:solidFill><a:srgbClr val="${col}"/></a:solidFill>${latin}</a:rPr><a:t>${xmlEsc(text)}</a:t></a:r>`;
 }
 
 export function shape(id: number, name: string, x: number, y: number, cx: number, cy: number, paragraphs: string[]): string {
@@ -146,12 +149,13 @@ function fieldToParagraphs(f: RenderableField): string[] {
   return [];
 }
 
-export function buildSlideXml(slide: RenderableSlide, brand: DeckBrand, idx: number, total: number): string {
+/** `look` is a template's kept palette and faces (D8770-p7); without one the slide is drawn as before. */
+export function buildSlideXml(slide: RenderableSlide, brand: DeckBrand, idx: number, total: number, look: DeckLook | null = null): string {
   const shapes: string[] = [];
   let id = 2;
   // Title bar.
   shapes.push(shape(id++, 'Title', 0.5, 0.3, 12.3, 0.8, [
-    tf(slide.title || 'Slide', { bold: true, size: 30, color: '0F172A' }),
+    tf(slide.title || 'Slide', { bold: true, size: 30, color: '0F172A', display: !!look }),
   ]));
   if (slide.subtitle) {
     shapes.push(shape(id++, 'Subtitle', 0.5, 1.1, 12.3, 0.4, [
@@ -183,10 +187,10 @@ export function buildSlideXml(slide: RenderableSlide, brand: DeckBrand, idx: num
 <p:sld xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"
        xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"
        xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main">
-  <p:cSld><p:spTree>
+  <p:cSld>${slideGround(null, look)}<p:spTree>
     <p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr>
     <p:grpSpPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="0" cy="0"/><a:chOff x="0" y="0"/><a:chExt cx="0" cy="0"/></a:xfrm></p:grpSpPr>
-    ${shapes.join('\n')}
+    ${recolour(shapes.join('\n'), look)}
   </p:spTree></p:cSld>
 </p:sld>`;
 }
@@ -273,13 +277,22 @@ export function buildNotesSlideXml(idx: number, text: string): string {
 </p:notes>`;
 }
 
+/** The file's own colour list, so a shape the founder adds in PowerPoint matches the deck (D8770-p7). */
+function lookScheme(look: DeckLook): string {
+  const c = look.colours;
+  const series = Array.from({ length: 5 }, (_, i) => look.chart[i] ?? c.accent);
+  const slots: Array<[string, string]> = [['dk1', c.ink], ['lt1', c.ground], ['dk2', c.muted], ['lt2', c.surface], ['accent1', c.accent],
+    ...series.map((v, i) => [`accent${i + 2}`, v] as [string, string]), ['hlink', c.accent], ['folHlink', c.muted]];
+  return `<a:clrScheme name="Deck">${slots.map(([k, v]) => `<a:${k}><a:srgbClr val="${ooxmlHex(v)}"/></a:${k}>`).join('')}</a:clrScheme>`;
+}
+
 /**
  * The package around the slides, with speaker notes: content types, the
  * presentation and its rels, theme, master, layout and notes master. The
  * image-mode writer and D904's editable writer share it. `defaults` are extra
  * `<Default Extension=…/>` lines (the media the slides embed).
  */
-export function notesPackageParts(slideCount: number, defaults: string[], meta: { title: string; lang: string } | null = null): ZipEntry[] {
+export function notesPackageParts(slideCount: number, defaults: string[], meta: { title: string; lang: string } | null = null, look: DeckLook | null = null): ZipEntry[] {
   const enc = new TextEncoder();
   const entries: ZipEntry[] = [];
   // D1578 (#3825): the file's title and language (docProps/core.xml), which a screen reader announces.
@@ -347,14 +360,14 @@ ${defaults.map((d) => `  ${d}\n`).join('')}  <Override PartName="/ppt/presentati
     data: enc.encode(`<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <a:theme xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" name="Office Theme">
   <a:themeElements>
-    <a:clrScheme name="Office"><a:dk1><a:srgbClr val="000000"/></a:dk1><a:lt1><a:srgbClr val="FFFFFF"/></a:lt1>
+    ${look ? lookScheme(look) : `<a:clrScheme name="Office"><a:dk1><a:srgbClr val="000000"/></a:dk1><a:lt1><a:srgbClr val="FFFFFF"/></a:lt1>
       <a:dk2><a:srgbClr val="1F2937"/></a:dk2><a:lt2><a:srgbClr val="F8FAFC"/></a:lt2>
       <a:accent1><a:srgbClr val="7C3AED"/></a:accent1><a:accent2><a:srgbClr val="A78BFA"/></a:accent2>
       <a:accent3><a:srgbClr val="C4B5FD"/></a:accent3><a:accent4><a:srgbClr val="EDE9FE"/></a:accent4>
       <a:accent5><a:srgbClr val="6D28D9"/></a:accent5><a:accent6><a:srgbClr val="4C1D95"/></a:accent6>
-      <a:hlink><a:srgbClr val="2563EB"/></a:hlink><a:folHlink><a:srgbClr val="6D28D9"/></a:folHlink></a:clrScheme>
-    <a:fontScheme name="Office"><a:majorFont><a:latin typeface="Calibri"/><a:ea typeface=""/><a:cs typeface=""/></a:majorFont>
-      <a:minorFont><a:latin typeface="Calibri"/><a:ea typeface=""/><a:cs typeface=""/></a:minorFont></a:fontScheme>
+      <a:hlink><a:srgbClr val="2563EB"/></a:hlink><a:folHlink><a:srgbClr val="6D28D9"/></a:folHlink></a:clrScheme>`}
+    <a:fontScheme name="Office"><a:majorFont><a:latin typeface="${look?.fonts?.display ?? 'Calibri'}"/><a:ea typeface=""/><a:cs typeface=""/></a:majorFont>
+      <a:minorFont><a:latin typeface="${look?.fonts?.body ?? 'Calibri'}"/><a:ea typeface=""/><a:cs typeface=""/></a:minorFont></a:fontScheme>
     <a:fmtScheme name="Office"><a:fillStyleLst><a:solidFill><a:schemeClr val="phClr"/></a:solidFill><a:solidFill><a:schemeClr val="phClr"/></a:solidFill><a:solidFill><a:schemeClr val="phClr"/></a:solidFill></a:fillStyleLst>
       <a:lnStyleLst><a:ln/><a:ln/><a:ln/></a:lnStyleLst><a:effectStyleLst><a:effectStyle><a:effectLst/></a:effectStyle><a:effectStyle><a:effectLst/></a:effectStyle><a:effectStyle><a:effectLst/></a:effectStyle></a:effectStyleLst>
       <a:bgFillStyleLst><a:solidFill><a:schemeClr val="phClr"/></a:solidFill><a:solidFill><a:schemeClr val="phClr"/></a:solidFill><a:solidFill><a:schemeClr val="phClr"/></a:solidFill></a:bgFillStyleLst></a:fmtScheme>
@@ -368,7 +381,7 @@ ${defaults.map((d) => `  ${d}\n`).join('')}  <Override PartName="/ppt/presentati
 <p:sldMaster xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"
              xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"
              xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main">
-  <p:cSld><p:bg><p:bgPr><a:solidFill><a:srgbClr val="FFFFFF"/></a:solidFill><a:effectLst/></p:bgPr></p:bg>
+  <p:cSld><p:bg><p:bgPr><a:solidFill><a:srgbClr val="${look ? ooxmlHex(look.colours.ground) : 'FFFFFF'}"/></a:solidFill><a:effectLst/></p:bgPr></p:bg>
     <p:spTree><p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr>
       <p:grpSpPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="0" cy="0"/><a:chOff x="0" y="0"/><a:chExt cx="0" cy="0"/></a:xfrm></p:grpSpPr>
     </p:spTree></p:cSld>

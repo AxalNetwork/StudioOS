@@ -52,6 +52,7 @@ import { decorPlan, type DecorDraw } from './arrange';
 import { FILTER_SPECS, blipEffectsXml, filterOf, srcRectXml, visibleSource, washColour } from './imageLook';
 import { imageSize } from './imageBytes';
 import { DEFAULT_INK } from './images';
+import { deckLook, recolour, slideGround, type DeckLook } from './deckLook';
 import { diagramLayout, diagramName, type DiagramLayout } from './diagramLayout';
 import { SLIDE, boxOf } from './designSystem';
 import { decorSvg, type IconGeometry } from './elements';
@@ -105,7 +106,6 @@ export function printRect(g: Grid): Rect {
 
 const emu = (px: number) => Math.round(px * EMU_PER_PX);
 const MEDIA: Partial<Record<ImageKind, string>> = { png: 'png', jpeg: 'jpeg', gif: 'gif' };
-const COLOUR = /^#[0-9a-f]{6}$/i;
 
 /** D1533: the Arrange set's Lock, as PowerPoint's own: the shape cannot be moved or resized. */
 const LOCKS = 'noMove="1" noResize="1"';
@@ -309,7 +309,7 @@ export function withGroups(placed: Placed[], nextId: () => number): string[] {
 
 const INK = '0F172A';
 const MUTED = '64748B';
-const run = (t: string, o: { size: number; bold?: boolean; italic?: boolean; color?: string }) => tf(t, { ...o, color: o.color ?? INK });
+const run = (t: string, o: { size: number; bold?: boolean; italic?: boolean; color?: string; display?: boolean }) => tf(t, { ...o, color: o.color ?? INK });
 const bullet = (t: string, size: number) => `<a:pPr marL="342900" indent="-342900"><a:buChar char="•"/></a:pPr>${run(t, { size })}`;
 
 const todayOf = () => new Date().toISOString().slice(0, 10);
@@ -335,13 +335,13 @@ export function chartParagraphs(b: any, today: string = todayOf()): string[] {
   return out;
 }
 
-/** One block's text, or null when the block draws nothing (an empty text block). */
-export function blockParagraphs(b: any): string[] | null {
+/** One block's text, or null when the block draws nothing (an empty text block). `display`: headings and figures in the heading face (D8770-p7). */
+export function blockParagraphs(b: any, display = false): string[] | null {
   switch (b?.kind) {
     case 'text': {
       const t = String(b.text ?? '').trim();
       if (!t) return null;
-      if (b.style === 'heading') return [run(t, { size: pt(64), bold: true })];
+      if (b.style === 'heading') return [run(t, { size: pt(64), bold: true, display })];
       if (b.style === 'list') return t.split(/\r?\n/).map((l) => l.trim()).filter(Boolean).map((l) => bullet(l, pt(30)));
       return t.split(/\r?\n/).map((l) => run(l, { size: pt(30) }));
     }
@@ -349,7 +349,7 @@ export function blockParagraphs(b: any): string[] | null {
       const v = String(b.value ?? '').trim();
       return [
         run(String(b.label || 'Metric').toUpperCase(), { size: pt(22), bold: true, color: MUTED }),
-        v ? run(v, { size: pt(60), bold: true }) : run(NOT_RECORDED, { size: pt(26), italic: true }),
+        v ? run(v, { size: pt(60), bold: true, display }) : run(NOT_RECORDED, { size: pt(26), italic: true }),
       ];
     }
     case 'chart': return chartParagraphs(b);
@@ -382,6 +382,8 @@ export type EditableInput = {
   dir?: 'ltr' | 'rtl';
   /** D1574: each bound series' points as its store reads them now (`chartSeries.readSeries`), by source key. */
   series?: ResolvedSeries | null;
+  /** D8770-p7: the deck's stored theme; a template's kept palette and faces are drawn, any other theme as before. */
+  theme?: unknown;
   /** D1574: today's date (YYYY-MM-DD), which decides what is a projection; today when not given. */
   today?: string;
   /** D1578 (#3825): the file's title and language (docProps/core.xml); none when not given. */
@@ -554,7 +556,7 @@ export function timingXml(card: any, spidOf: Map<string, number>): string {
     + '</p:childTnLst></p:cTn></p:par></p:tnLst></p:timing>';
 }
 
-async function blockSlideXml(slide: any, idx: number, total: number, input: EditableInput, media: Media[], charts: ChartPart[], counts: Counts, shots: { left: number }): Promise<{ xml: string; rels: string[] }> {
+async function blockSlideXml(slide: any, idx: number, total: number, input: EditableInput, media: Media[], charts: ChartPart[], counts: Counts, shots: { left: number }, look: DeckLook | null): Promise<{ xml: string; rels: string[] }> {
   const shapes: string[] = [];
   const rels: string[] = [];
   const today = input.today ?? todayOf();
@@ -580,7 +582,7 @@ async function blockSlideXml(slide: any, idx: number, total: number, input: Edit
       continue;
     }
     // D1574: an icon, texture or other drawn item as its SVG, the art the editor shows.
-    const svg = decorSvgFor(d, input.icons ?? null);
+    const svg = decorSvgFor(look ? { ...d, colour: look.colours[d.tone as 'ink' | 'accent' | 'muted' | 'surface'] ?? d.colour } : d, input.icons ?? null);
     // D4574 H3: counted, not dropped in silence — an item the library cannot
     // draw, or an icon whose nodes could not be read.
     if (!svg) { counts.decor_not_drawn += 1; continue; }
@@ -617,7 +619,7 @@ async function blockSlideXml(slide: any, idx: number, total: number, input: Edit
       // D1574: a native chart, its numbers editable in PowerPoint.
       const plan = chartPlan(b, input.series, today);
       if (plan) {
-        charts.push({ xml: chartPartXml(plan, 'rId1'), workbook: chartWorkbook(plan) });
+        charts.push({ xml: chartPartXml(plan, 'rId1', look), workbook: chartWorkbook(plan) });
         const rid = rel('chart', `../charts/chart${charts.length}.xml`);
         put(b, r, chartFrameXml(id++, `Chart ${b.id}`, chartTitle(b, today, input.series ?? null), { x: emu(r.x), y: emu(r.y), w: emu(r.w), h: emu(r.h) }, rid, b.pinned === true));
         counts.native += 1;
@@ -641,7 +643,7 @@ async function blockSlideXml(slide: any, idx: number, total: number, input: Edit
         continue;
       }
     }
-    const paras = b.kind === 'chart' ? chartParagraphs(b, today) : blockParagraphs(b);
+    const paras = b.kind === 'chart' ? chartParagraphs(b, today) : blockParagraphs(b, !!look);
     if (!paras) continue;
     if (b.kind === 'chart') counts.as_text += 1;
     const said = input.dir === 'rtl' ? paras.map(rtlParagraph) : paras;
@@ -660,8 +662,7 @@ async function blockSlideXml(slide: any, idx: number, total: number, input: Edit
   const lines = input.compliance?.footnotes[idx] ?? [];
   if (lines.length) shapes.push(textBox(id++, 'Footnote', { x: 112, y: FOOT_Y - 8 - 30 * lines.length, w: CARD_W - 224, h: 30 * lines.length }, lines.map((l) => run(l, { size: 9, italic: true, color: '64748B' }))));
   if (input.compliance?.confidential) shapes.push(textBox(id++, 'Confidential', { x: CARD_W - 112 - 520, y: FOOT_Y, w: 300, h: 40 }, [`<a:pPr algn="r"/>${run(CONFIDENTIAL, { size: 10, color: '94A3B8' })}`]));
-  const colour = COLOUR.test(String(slide?.background?.color || '')) ? String(slide.background.color).slice(1).toUpperCase() : null;
-  const bg = colour ? `<p:bg><p:bgPr><a:solidFill><a:srgbClr val="${colour}"/></a:solidFill><a:effectLst/></p:bgPr></p:bg>` : '';
+  const bg = slideGround(slide?.background?.color, look);
   const xml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <p:sld xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"
        xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"
@@ -669,7 +670,7 @@ async function blockSlideXml(slide: any, idx: number, total: number, input: Edit
   <p:cSld>${bg}<p:spTree>
     <p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr>
     <p:grpSpPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="0" cy="0"/><a:chOff x="0" y="0"/><a:chExt cx="0" cy="0"/></a:xfrm></p:grpSpPr>
-    ${shapes.join('\n')}
+    ${recolour(shapes.join('\n'), look)}
   </p:spTree></p:cSld>${transitionXml(slide?.transition)}${timingXml(slide, spidOf)}
 </p:sld>`;
   return { xml, rels };
@@ -683,6 +684,7 @@ async function blockSlideXml(slide: any, idx: number, total: number, input: Edit
 export async function writeEditableDeck(input: EditableInput): Promise<EditableReport> {
   const enc = new TextEncoder();
   const total = input.renderable.length;
+  const look = deckLook(input.theme);
   const media: Media[] = [];
   const charts: ChartPart[] = [];
   const counts: Counts = { native: 0, pictured: 0, as_text: 0, placed: 0, not_placed: 0, shapes: 0, svg: 0, decor_not_drawn: 0, text_boxes: 0, shrunk: 0, smallest: 1, diagrams: 0 };
@@ -694,8 +696,8 @@ export async function writeEditableDeck(input: EditableInput): Promise<EditableR
     const blocks = Array.isArray(stored?.blocks) && stored.blocks.length ? stored : null;
     let xml: string;
     let rels: string[] = [];
-    if (blocks) { ({ xml, rels } = await blockSlideXml(blocks, i, total, input, media, charts, counts, shots)); fromBlocks += 1; }
-    else xml = buildSlideXml(input.renderable[i], input.brand, i, total);
+    if (blocks) { ({ xml, rels } = await blockSlideXml(blocks, i, total, input, media, charts, counts, shots, look)); fromBlocks += 1; }
+    else xml = buildSlideXml(input.renderable[i], input.brand, i, total, look);
     parts.push({ name: `ppt/slides/slide${i + 1}.xml`, data: enc.encode(xml) });
     parts.push({
       name: `ppt/slides/_rels/slide${i + 1}.xml.rels`,
@@ -737,7 +739,7 @@ export async function writeEditableDeck(input: EditableInput): Promise<EditableR
     '<Default Extension="svg" ContentType="image/svg+xml"/>',
     '<Default Extension="xlsx" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"/>',
     ...charts.map((_, i) => `<Override PartName="/ppt/charts/chart${i + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.drawingml.chart+xml"/>`),
-  ], input.meta ?? null), ...parts];
+  ], input.meta ?? null, look), ...parts];
   return {
     bytes: buildZip(entries),
     charts: { native: counts.native, pictured: counts.pictured, as_text: counts.as_text },

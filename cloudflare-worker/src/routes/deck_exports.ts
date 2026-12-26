@@ -303,6 +303,7 @@ deckExports.post('/:id/export/html', async (c) => {
     // D1571 (#3818): the deck's language and direction on every card of the file.
     lang: typeof themeOfRow(row)?.lang === 'string' ? themeOfRow(row).lang : null,
     dir: dirOf(themeOfRow(row)?.lang, themeOfRow(row)?.dir),
+    theme: themeOfRow(row),
   });
   const bytes = new TextEncoder().encode(html);
   const hash = await sha256Hex(bytes);
@@ -443,7 +444,7 @@ deckExports.post('/:id/export/google-slides', async (c) => {
   const deck = await writeEditableDeck({ slides, renderable: renderable.slides, brand, notes: opts.notes, images, chartShot, compliance: deckCompliance(slides, themeOfRow(row)), dir: dirOf(themeOfRow(row)?.lang, themeOfRow(row)?.dir), series,
     // D4574 H3 (#4574): the icon set's nodes are a static asset now, so the writer is given them.
     icons: await loadIconGeometry(c.env),
-    meta: { title: row.title || 'Pitch deck', lang: pdfLangOf(themeOfRow(row)) } });
+    meta: { title: row.title || 'Pitch deck', lang: pdfLangOf(themeOfRow(row)) }, theme: themeOfRow(row) });
   const hash = await sha256Hex(deck.bytes);
 
   let created;
@@ -573,7 +574,7 @@ deckExports.post('/:id/export', async (c, next) => {
     compliance: deckCompliance(slides, theme), dir: dirOf(theme?.lang, theme?.dir), series: await boundSeries(c.env, projectId, slides),
     // D4574 H3 (#4574): the icon set's nodes are a static asset now, so the writer is given them.
     icons: await loadIconGeometry(c.env),
-    meta: { title: row.title || 'Pitch deck', lang: pdfLangOf(theme) },
+    meta: { title: row.title || 'Pitch deck', lang: pdfLangOf(theme) }, theme,
   });
   await auditDeckWrite(c, user, projectId, 'deck_exported', 'Deck exported');
   const fname = (row.title || 'pitch-deck').replace(/[^A-Za-z0-9_-]+/g, '-').slice(0, 80);

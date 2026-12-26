@@ -29,6 +29,7 @@
  */
 import { buildZip, xmlEsc, type ZipEntry } from './pptx';
 import { PROJECTION_LABEL } from './recordSources';
+import { ooxmlHex, type DeckLook } from './deckLook';
 
 export type Point = { x: string; y: number };
 /** A bound series' points by its source key, as the store reads them now. */
@@ -134,13 +135,17 @@ const PALETTE = ['2563EB', '0F172A', '14B8A6', 'F59E0B', 'A855F7', 'EF4444'];
 const num = (v: number) => (Number.isInteger(v) ? String(v) : String(Math.round(v * 1e6) / 1e6));
 
 /** The chart part. `workbookRid` is the relationship to the embedded sheet. */
-export function chartPartXml(plan: ChartPlan, workbookRid: string): string {
+export function chartPartXml(plan: ChartPlan, workbookRid: string, look: DeckLook | null = null): string {
+  // D8770-p7: a kept template's series, label and grid colours.
+  const palette = look ? (look.chart.length ? look.chart : [look.colours.accent]).map(ooxmlHex) : PALETTE;
+  const mute = look ? ooxmlHex(look.colours.muted) : '64748B';
+  const line = (plain: string) => (look ? ooxmlHex(look.colours.hairline) : plain);
   const n = plan.categories.length;
   const now = plan.projectionFrom;
   const catCache = `<c:strCache><c:ptCount val="${n}"/>${plan.categories.map((c, i) => `<c:pt idx="${i}"><c:v>${xmlEsc(c)}</c:v></c:pt>`).join('')}</c:strCache>`;
   const ser = plan.series.map((s, si) => {
     const col = COL(si);
-    const colour = PALETTE[si % PALETTE.length];
+    const colour = palette[si % palette.length];
     const look = plan.kind === 'line'
       ? `<c:spPr><a:ln w="38100" cap="rnd"><a:solidFill><a:srgbClr val="${colour}"/></a:solidFill><a:round/></a:ln></c:spPr><c:marker><c:symbol val="none"/></c:marker>`
       : `<c:spPr><a:solidFill><a:srgbClr val="${colour}"/></a:solidFill></c:spPr><c:invertIfNegative val="0"/>`;
@@ -162,20 +167,20 @@ export function chartPartXml(plan: ChartPlan, workbookRid: string): string {
   const body = plan.kind === 'line'
     ? `<c:lineChart><c:grouping val="standard"/><c:varyColors val="0"/>${ser}<c:marker val="1"/>${axes}</c:lineChart>`
     : `<c:barChart><c:barDir val="${plan.dir}"/><c:grouping val="${plan.grouping}"/><c:varyColors val="0"/>${ser}<c:gapWidth val="60"/>${plan.grouping === 'clustered' ? '' : '<c:overlap val="100"/>'}${axes}</c:barChart>`;
-  const axisText = '<c:txPr><a:bodyPr/><a:lstStyle/><a:p><a:pPr><a:defRPr sz="1200"><a:solidFill><a:srgbClr val="64748B"/></a:solidFill></a:defRPr></a:pPr><a:endParaRPr lang="en-US"/></a:p></c:txPr>';
+  const axisText = `<c:txPr><a:bodyPr/><a:lstStyle/><a:p><a:pPr><a:defRPr sz="1200"><a:solidFill><a:srgbClr val="${mute}"/></a:solidFill></a:defRPr></a:pPr><a:endParaRPr lang="en-US"/></a:p></c:txPr>`;
   const catPos = plan.dir === 'bar' ? 'l' : 'b';
   const valPos = plan.dir === 'bar' ? 'b' : 'l';
   const title = now
-    ? `<c:title><c:tx><c:rich><a:bodyPr/><a:lstStyle/><a:p><a:pPr><a:defRPr sz="1400" b="1"/></a:pPr><a:r><a:rPr lang="en-US" sz="1400" b="1"><a:solidFill><a:srgbClr val="64748B"/></a:solidFill></a:rPr><a:t>${xmlEsc(PROJECTION_LABEL)}</a:t></a:r></a:p></c:rich></c:tx><c:overlay val="0"/></c:title><c:autoTitleDeleted val="0"/>`
+    ? `<c:title><c:tx><c:rich><a:bodyPr/><a:lstStyle/><a:p><a:pPr><a:defRPr sz="1400" b="1"/></a:pPr><a:r><a:rPr lang="en-US" sz="1400" b="1"><a:solidFill><a:srgbClr val="${mute}"/></a:solidFill></a:rPr><a:t>${xmlEsc(PROJECTION_LABEL)}</a:t></a:r></a:p></c:rich></c:tx><c:overlay val="0"/></c:title><c:autoTitleDeleted val="0"/>`
     : '<c:autoTitleDeleted val="1"/>';
   return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <c:chartSpace xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
 <c:roundedCorners val="0"/>
 <c:chart>${title}<c:plotArea><c:layout/>${body}`
-    + `<c:catAx><c:axId val="500000001"/><c:scaling><c:orientation val="${plan.dir === 'bar' ? 'maxMin' : 'minMax'}"/></c:scaling><c:delete val="0"/><c:axPos val="${catPos}"/><c:numFmt formatCode="General" sourceLinked="0"/><c:majorTickMark val="none"/><c:minorTickMark val="none"/><c:tickLblPos val="nextTo"/><c:spPr><a:ln><a:solidFill><a:srgbClr val="E5E7EB"/></a:solidFill></a:ln></c:spPr>${axisText}<c:crossAx val="500000002"/><c:crosses val="autoZero"/><c:auto val="1"/><c:lblAlgn val="ctr"/><c:lblOffset val="100"/><c:noMultiLvlLbl val="0"/></c:catAx>`
-    + `<c:valAx><c:axId val="500000002"/><c:scaling><c:orientation val="minMax"/></c:scaling><c:delete val="0"/><c:axPos val="${valPos}"/><c:majorGridlines><c:spPr><a:ln><a:solidFill><a:srgbClr val="F1F5F9"/></a:solidFill></a:ln></c:spPr></c:majorGridlines><c:numFmt formatCode="${plan.grouping === 'percentStacked' ? '0%' : 'General'}" sourceLinked="0"/><c:majorTickMark val="none"/><c:minorTickMark val="none"/><c:tickLblPos val="nextTo"/><c:spPr><a:ln><a:noFill/></a:ln></c:spPr>${axisText}<c:crossAx val="500000001"/><c:crosses val="${plan.dir === 'bar' ? 'max' : 'autoZero'}"/><c:crossBetween val="between"/></c:valAx>`
+    + `<c:catAx><c:axId val="500000001"/><c:scaling><c:orientation val="${plan.dir === 'bar' ? 'maxMin' : 'minMax'}"/></c:scaling><c:delete val="0"/><c:axPos val="${catPos}"/><c:numFmt formatCode="General" sourceLinked="0"/><c:majorTickMark val="none"/><c:minorTickMark val="none"/><c:tickLblPos val="nextTo"/><c:spPr><a:ln><a:solidFill><a:srgbClr val="${line('E5E7EB')}"/></a:solidFill></a:ln></c:spPr>${axisText}<c:crossAx val="500000002"/><c:crosses val="autoZero"/><c:auto val="1"/><c:lblAlgn val="ctr"/><c:lblOffset val="100"/><c:noMultiLvlLbl val="0"/></c:catAx>`
+    + `<c:valAx><c:axId val="500000002"/><c:scaling><c:orientation val="minMax"/></c:scaling><c:delete val="0"/><c:axPos val="${valPos}"/><c:majorGridlines><c:spPr><a:ln><a:solidFill><a:srgbClr val="${line('F1F5F9')}"/></a:solidFill></a:ln></c:spPr></c:majorGridlines><c:numFmt formatCode="${plan.grouping === 'percentStacked' ? '0%' : 'General'}" sourceLinked="0"/><c:majorTickMark val="none"/><c:minorTickMark val="none"/><c:tickLblPos val="nextTo"/><c:spPr><a:ln><a:noFill/></a:ln></c:spPr>${axisText}<c:crossAx val="500000001"/><c:crosses val="${plan.dir === 'bar' ? 'max' : 'autoZero'}"/><c:crossBetween val="between"/></c:valAx>`
     + `</c:plotArea>${plan.series.length > 1 ? '<c:legend><c:legendPos val="b"/><c:overlay val="0"/></c:legend>' : ''}<c:plotVisOnly val="1"/><c:dispBlanksAs val="gap"/></c:chart>
-<c:txPr><a:bodyPr/><a:lstStyle/><a:p><a:pPr><a:defRPr sz="1200"/></a:pPr><a:endParaRPr lang="en-US"/></a:p></c:txPr>
+<c:txPr><a:bodyPr/><a:lstStyle/><a:p><a:pPr><a:defRPr sz="1200"${look ? `><a:solidFill><a:srgbClr val="${ooxmlHex(look.colours.ink)}"/></a:solidFill></a:defRPr>` : '/>'}</a:pPr><a:endParaRPr lang="en-US"/></a:p></c:txPr>
 <c:externalData r:id="${workbookRid}"><c:autoUpdate val="0"/></c:externalData>
 </c:chartSpace>`;
 }

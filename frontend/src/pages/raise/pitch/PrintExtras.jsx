@@ -5,6 +5,8 @@ import { EMPTY_CARD, NO_NOTES, cardOf } from './presentExportModel';
 import CardCompliance from './CardCompliance';
 import { langAttrs } from './deckLanguage';
 import { decorBox, decorPlan, placeBox } from './arrangeModel';
+import { drawnFace, faceTheme, keptFace, toneColour } from './deckFace';
+import { useThemeFonts } from './useThemeFonts';
 
 /**
  * D1112 (#2992) — what the headless print page (`/deck/print-export/:token`)
@@ -31,7 +33,6 @@ import { decorBox, decorPlan, placeBox } from './arrangeModel';
 export const PAGE_W = 1920;
 export const PAGE_H = 1080;
 const PAGE = { width: PAGE_W, height: PAGE_H, boxSizing: 'border-box', position: 'relative', overflow: 'hidden', background: '#fbfaf7', color: '#0f2a3d', fontFamily: 'Outfit, sans-serif' };
-const COLOURS = { bg: '#fbfaf7', ink: '#0f2a3d', accent: '#6d28d9', muted: '#64748b' };
 const EYE = { fontSize: 24, letterSpacing: 4, textTransform: 'uppercase', color: '#6d28d9', fontWeight: 700 };
 export const NOTES_PER_PAGE = 6;
 export const NO_SOURCES = 'This version does not record where its figures come from.';
@@ -45,35 +46,39 @@ export function StudioPrintCard({ slide, index, aspect = '16:9', chrome = null, 
   const card = cardOf(slide, index);
   // D1571 (#3818): the printed page reads in the deck's language and direction.
   const words = langAttrs(theme);
+  // D8770-p7: a kept template's palette and faces, as the editor and Present draw them.
+  const { kept, colours, box } = drawnFace(theme);
+  useThemeFonts(faceTheme(theme));
+  const display = kept?.display ? { fontFamily: kept.display } : null;
   if (card.blocks.length) {
     // D1499: the page is the slide itself, 1920 × 1080 or 1440 × 1080, so `boxOf`'s boxes print at their own pixels.
     return (
-      <div data-slide-frame="" style={{ ...PAGE, width: SLIDE_SIZES[aspectOf(aspect)].width }} {...words} data-testid={`print-card-${index}`} data-layout="grid">
-        <PrintDecor slide={slide} aspect={aspect} index={index} />
-        <BlockGrid blocks={card.blocks} colours={COLOURS} live size="print" aspect={aspect} lang={words.lang} dir={words.dir} testId={`print-blocks-${index}`} onButton={onButton ? (b) => onButton(slide, b) : null} />
-        <CardCompliance chrome={chrome} size="print" testId={`print-compliance-${index}`} />
+      <div data-slide-frame="" style={{ ...PAGE, ...box, width: SLIDE_SIZES[aspectOf(aspect)].width }} {...words} data-testid={`print-card-${index}`} data-layout="grid">
+        <PrintDecor slide={slide} aspect={aspect} index={index} theme={theme} />
+        <BlockGrid blocks={card.blocks} colours={colours} live size="print" aspect={aspect} lang={words.lang} dir={words.dir} testId={`print-blocks-${index}`} onButton={onButton ? (b) => onButton(slide, b) : null} />
+        <CardCompliance chrome={chrome} colour={colours.muted} size="print" testId={`print-compliance-${index}`} />
       </div>
     );
   }
   return (
-    <div data-slide-frame="" style={{ ...PAGE, padding: 96, display: 'flex', flexDirection: 'column', gap: 28, textAlign: 'start' }} {...words} data-testid={`print-card-${index}`}>
-      <div style={EYE}>{card.n} · {card.title}{card.appendix ? ' · Appendix' : ''}</div>
-      {card.sub ? <div style={{ fontSize: 64, fontWeight: 700, lineHeight: 1.15 }}>{card.sub}</div> : null}
+    <div data-slide-frame="" style={{ ...PAGE, ...box, padding: 96, display: 'flex', flexDirection: 'column', gap: 28, textAlign: 'start' }} {...words} data-testid={`print-card-${index}`}>
+      <div style={{ ...EYE, color: colours.accent }}>{card.n} · {card.title}{card.appendix ? ' · Appendix' : ''}</div>
+      {card.sub ? <div style={{ fontSize: 64, fontWeight: 700, lineHeight: 1.15, ...display }}>{card.sub}</div> : null}
       {card.lines.map((l, k) => <p key={k} style={{ margin: 0, fontSize: 30, lineHeight: 1.5, whiteSpace: 'pre-line' }}>{l}</p>)}
       {card.bullets.length ? <ul style={{ margin: 0, paddingInlineStart: 40, fontSize: 30, lineHeight: 1.5 }}>{card.bullets.map((b, k) => <li key={k}>{b}</li>)}</ul> : null}
       {card.figures.length ? (
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: 20 }}>
           {card.figures.map((f, k) => (
-            <div key={k} style={{ border: '2px solid #e5e7eb', borderRadius: 16, padding: 20 }}>
-              <div style={{ fontSize: 22, color: '#64748b' }}>{f.k}</div>
-              <div style={{ fontSize: 44, fontWeight: 700 }}>{f.v}</div>
+            <div key={k} style={{ border: `2px solid ${colours.hairline || '#e5e7eb'}`, borderRadius: 16, padding: 20 }}>
+              <div style={{ fontSize: 22, color: colours.muted }}>{f.k}</div>
+              <div style={{ fontSize: 44, fontWeight: 700, ...display }}>{f.v}</div>
             </div>
           ))}
         </div>
       ) : null}
       {card.image ? <img src={card.image} alt={card.title} style={{ maxHeight: '45%', alignSelf: 'flex-start', objectFit: 'contain', borderRadius: 12 }} /> : null}
-      {card.empty ? <p style={{ margin: 0, fontSize: 30, color: '#64748b' }}>{EMPTY_CARD}</p> : null}
-      <CardCompliance chrome={chrome} size="print" testId={`print-compliance-${index}`} />
+      {card.empty ? <p style={{ margin: 0, fontSize: 30, color: colours.muted }}>{EMPTY_CARD}</p> : null}
+      <CardCompliance chrome={chrome} colour={colours.muted} size="print" testId={`print-compliance-${index}`} />
     </div>
   );
 }
@@ -83,7 +88,8 @@ export function StudioPrintCard({ slide, index, aspect = '16:9', chrome = null, 
  * blocks: a circle, a square, a rounded square or a divider line in its tone.
  * An item with no native shape is placed in neither export.
  */
-export function PrintDecor({ slide, aspect = '16:9', index = 0 }) {
+export function PrintDecor({ slide, aspect = '16:9', index = 0, theme = null }) {
+  const kept = keptFace(theme);
   const plan = decorPlan(slide).filter((d) => d.geometry);
   if (!plan.length) return null;
   return (
@@ -92,8 +98,8 @@ export function PrintDecor({ slide, aspect = '16:9', index = 0 }) {
         const box = decorBox(d, aspect);
         const at = placeBox(box, aspect);
         const style = d.geometry === 'line'
-          ? { ...at, top: `calc(${at.top} + ${at.height} / 2 - 2px)`, height: 4, background: d.colour }
-          : { ...at, background: d.colour, borderRadius: d.geometry === 'ellipse' ? '50%' : d.geometry === 'roundRect' ? Math.round(Math.min(box.w, box.h) / 6) : 0 };
+          ? { ...at, top: `calc(${at.top} + ${at.height} / 2 - 2px)`, height: 4, background: toneColour(kept, d) }
+          : { ...at, background: toneColour(kept, d), borderRadius: d.geometry === 'ellipse' ? '50%' : d.geometry === 'roundRect' ? Math.round(Math.min(box.w, box.h) / 6) : 0 };
         return <span key={d.id} style={style} data-geometry={d.geometry} data-layer={d.layer} data-group={d.group || undefined} data-pinned={d.pinned ? 'true' : undefined} data-testid={`print-decor-${index}-${d.id}`} />;
       })}
     </div>

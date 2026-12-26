@@ -69,7 +69,7 @@ test('sourceOf: the grades only; no binding is null, so the card says Source: No
   assert.equal(sourceOf({ source_key: 'grow.mrr', grade: 'Excellent' }), SOURCE_NOT_ON_STUDIOOS, 'a grade the Worker never writes');
   // The page draws the figure's own line, and the fallback only when it has none.
   const present = read('frontend/src/pages/raise/pitch/PitchPresent.jsx');
-  assert.match(present, /\{sources \? <span className="text-\[10\.5px\] text-slate-500">\{f\.source \|\| SOURCE_NOT_RECORDED\}<\/span> : null\}/);
+  assert.match(present, /\{sources \? <span className="text-\[10\.5px\] text-slate-500" style=\{mute\}>\{f\.source \|\| SOURCE_NOT_RECORDED\}<\/span> : null\}/);
   assert.equal(SOURCE_NOT_RECORDED, 'Source: Not recorded');
 });
 

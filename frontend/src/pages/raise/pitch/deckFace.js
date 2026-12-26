@@ -62,3 +62,14 @@ export function keptFace(theme) {
 }
 /** The theme whose faces a drawn card needs loaded, or null when `keptFace` draws none. */
 export const faceTheme = (theme) => (keptFace(theme) ? theme : null);
+
+/** The plain face Present and the print page draw for a deck with no kept palette. */
+export const PLAIN_FACE = Object.freeze({ bg: '#fbfaf7', ink: '#0f2a3d', accent: '#6d28d9', muted: '#64748b' });
+/** D8770-p7: the face Present and the print page draw: `colours` for the blocks, `box` for the card, `kept` the palette or null. */
+export function drawnFace(theme) {
+  const kept = keptFace(theme);
+  const c = kept || PLAIN_FACE;
+  return { kept, colours: c, box: { background: c.bg, color: c.ink, fontFamily: kept?.body || 'Outfit, sans-serif' } };
+}
+/** A decor item's colour: its tone in the kept palette, else the colour its plan gave it. */
+export const toneColour = (kept, d) => (kept && typeof kept[d.tone] === 'string' ? kept[d.tone] : d.colour);
