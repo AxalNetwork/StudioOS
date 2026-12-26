@@ -362,7 +362,7 @@ test('nothing served says approved, no log holds the words, and a deleted ventur
 test('the lists the Worker accepts are the lists the schema accepts', async (t) => {
   const w = world(t);
   const sql = (name: string) => (w.db.prepare('SELECT sql FROM sqlite_schema WHERE name = ?').get(name) as any).sql as string;
-  const list = (table: string, column: string) => new RegExp(`${column} IN \\(([^)]*)\\)`).exec(sql(table))![1].replace(/'/g, '').split(',');
-  assert.deepEqual(list('grow_campaign_claim_placements', 'channel'), [...CLAIM_CHANNELS]);
-  assert.deepEqual(list('grow_campaign_claim_evidence', 'evidence_class'), [...EVIDENCE_CLASSES]);
+  const list = (table: string, allowed: RegExp) => allowed.exec(sql(table))![1].replace(/'/g, '').split(',');
+  assert.deepEqual(list('grow_campaign_claim_placements', /channel IN \(([^)]*)\)/), [...CLAIM_CHANNELS]);
+  assert.deepEqual(list('grow_campaign_claim_evidence', /evidence_class IN \(([^)]*)\)/), [...EVIDENCE_CLASSES]);
 });
