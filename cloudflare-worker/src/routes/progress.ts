@@ -70,7 +70,7 @@ import { planImport } from '../services/metricsCsv';
 // no error anywhere.
 import { weekStartOf, weekWindows, type MoveRow } from '../services/okrWeeks';
 import { summarise as summariseSaasMetrics, sparkline as saasSparkline, type Snapshot as SaasSnapshot } from '../services/saasMetrics';
-import { bindingKey } from '../util/schemaBootstrap';
+import { bindingKey, runSchemaGroups } from '../util/schemaBootstrap';
 import { refuse, refusalBody } from '../util/refusal';
 import { INTERVIEWS_TARGET_KEY, WAITLIST_TARGET_KEY } from '../services/validateWriters';
 import { deleteInterview } from '../services/interviewWriters';
@@ -2023,21 +2023,23 @@ export async function ensureProjectMetricsSchema(env: Env): Promise<void> {
           + ` ON project_metrics(project_id, snapshot_date, source)`,
       ); } catch (e) { void e; }
     } else {
-      const required: Array<[string, string]> = [
-        ['arr', 'REAL'], ['cac', 'REAL'], ['ltv', 'REAL'],
-        ['monthly_churn_pct', 'REAL'], ['new_users', 'INTEGER'],
+      const ready = await runSchemaGroups(env, 'progress project_metrics', [
+        `ALTER TABLE project_metrics ADD COLUMN arr REAL`,
+        `ALTER TABLE project_metrics ADD COLUMN cac REAL`,
+        `ALTER TABLE project_metrics ADD COLUMN ltv REAL`,
+        `ALTER TABLE project_metrics ADD COLUMN monthly_churn_pct REAL`,
+        `ALTER TABLE project_metrics ADD COLUMN new_users INTEGER`,
         // Board-reporting metrics (migration 173). Runway is deliberately
         // absent: it is derived from cash ÷ net_burn, and a stored copy
         // would drift from the two numbers printed beside it.
-        ['net_burn', 'REAL'], ['cash_balance', 'REAL'], ['headcount', 'INTEGER'],
-        ['nrr_pct', 'REAL'], ['paying_accounts', 'INTEGER'],
-      ];
-      for (const [col, decl] of required) {
-        if (!have.has(col)) {
-          try { await env.DB.exec(`ALTER TABLE project_metrics ADD COLUMN ${col} ${decl}`); }
-          catch (e) { void e; }
-        }
-      }
+        `ALTER TABLE project_metrics ADD COLUMN net_burn REAL`,
+        `ALTER TABLE project_metrics ADD COLUMN cash_balance REAL`,
+        `ALTER TABLE project_metrics ADD COLUMN headcount INTEGER`,
+        `ALTER TABLE project_metrics ADD COLUMN nrr_pct REAL`,
+        `ALTER TABLE project_metrics ADD COLUMN paying_accounts INTEGER`,
+      ].map((sql) => [sql]));
+      // A column that could not be added is logged and tried again on the next call (#5343).
+      if (!ready) return;
     }
     PROJECT_METRICS_READY.set(key, true);
   } catch (e) {
@@ -2368,35 +2370,27 @@ interface MetricTargetRow {
 // and production sharing one build is where it bites. Fixed here rather than left
 // beside its own fix — the pattern is `services/painGroups.ts`'s.
 const METRIC_TARGETS_READY = new WeakMap<object, boolean>();
-async function ensureMetricTargetsSchema(env: Env): Promise<void> {
+export async function ensureMetricTargetsSchema(env: Env): Promise<void> {
   const readyKey = env.DB as unknown as object;
   if (METRIC_TARGETS_READY.get(readyKey)) return;
-  try {
-    await env.DB.exec(
-      'CREATE TABLE IF NOT EXISTS metric_targets ('
-      + 'id INTEGER PRIMARY KEY AUTOINCREMENT, '
-      + 'project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE, '
-      + 'metric_key TEXT NOT NULL, '
-      + 'target_value REAL NOT NULL, '
-      + "direction TEXT NOT NULL DEFAULT 'up' CHECK (direction IN ('up', 'down')), "
-      + 'label TEXT, '
-      + 'created_by INTEGER REFERENCES users(id), '
-      + "created_at TEXT NOT NULL DEFAULT (datetime('now')), "
-      + "updated_at TEXT NOT NULL DEFAULT (datetime('now')), "
-      + 'UNIQUE (project_id, metric_key))',
-    );
-    await env.DB.exec(
-      'CREATE INDEX IF NOT EXISTS idx_metric_targets_project ON metric_targets(project_id)',
-    );
-    const columns = await env.DB.prepare('PRAGMA table_info(metric_targets)').all<{ name: string }>();
-    if (!(columns.results || []).some((col) => col.name === 'is_focus')) {
-      await env.DB.exec('ALTER TABLE metric_targets ADD COLUMN is_focus INTEGER CHECK (is_focus IN (0, 1))');
-    }
-    await env.DB.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_metric_targets_focus ON metric_targets(project_id) WHERE is_focus = 1');
-    METRIC_TARGETS_READY.set(readyKey, true);
-  } catch (e) {
-    console.error('[progress] ensureMetricTargetsSchema:', (e as Error).message);
-  }
+  // One group, in order: the last index needs the column before it.
+  const ready = await runSchemaGroups(env, 'progress metric_targets', [[
+    'CREATE TABLE IF NOT EXISTS metric_targets ('
+    + 'id INTEGER PRIMARY KEY AUTOINCREMENT, '
+    + 'project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE, '
+    + 'metric_key TEXT NOT NULL, '
+    + 'target_value REAL NOT NULL, '
+    + "direction TEXT NOT NULL DEFAULT 'up' CHECK (direction IN ('up', 'down')), "
+    + 'label TEXT, '
+    + 'created_by INTEGER REFERENCES users(id), '
+    + "created_at TEXT NOT NULL DEFAULT (datetime('now')), "
+    + "updated_at TEXT NOT NULL DEFAULT (datetime('now')), "
+    + 'UNIQUE (project_id, metric_key))',
+    'CREATE INDEX IF NOT EXISTS idx_metric_targets_project ON metric_targets(project_id)',
+    'ALTER TABLE metric_targets ADD COLUMN is_focus INTEGER CHECK (is_focus IN (0, 1))',
+    'CREATE UNIQUE INDEX IF NOT EXISTS idx_metric_targets_focus ON metric_targets(project_id) WHERE is_focus = 1',
+  ]]);
+  if (ready) METRIC_TARGETS_READY.set(readyKey, true);
 }
 
 function serializeTarget(row: MetricTargetRow) {
@@ -2960,14 +2954,14 @@ const LIFECYCLE_STAGE_META: Record<LifecycleStage, { label: string; goal: string
 // ensure* helpers in routes/projects.ts so a cold D1 isolate / dev SQLite works
 // before migration 139 applies.
 const _lifecycleColsReady = new WeakMap<object, true>();
-async function ensureLifecycleColumns(env: Env): Promise<void> {
+export async function ensureLifecycleColumns(env: Env): Promise<void> {
   const db = env.DB as unknown as object;
   if (_lifecycleColsReady.has(db)) return;
-  try { await env.DB.exec(`ALTER TABLE projects ADD COLUMN lifecycle_stage TEXT`); }
-  catch (_e) { /* duplicate column on re-run is fine */ }
-  try { await env.DB.exec(`ALTER TABLE projects ADD COLUMN lifecycle_manual_checks TEXT`); }
-  catch (_e) { /* duplicate column on re-run is fine */ }
-  _lifecycleColsReady.set(db, true);
+  const ready = await runSchemaGroups(env, 'progress lifecycle', [
+    [`ALTER TABLE projects ADD COLUMN lifecycle_stage TEXT`],
+    [`ALTER TABLE projects ADD COLUMN lifecycle_manual_checks TEXT`],
+  ]);
+  if (ready) _lifecycleColsReady.set(db, true);
 }
 
 function normalizeLifecycleStage(raw: unknown): LifecycleStage | null {

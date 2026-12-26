@@ -16,7 +16,7 @@
  * rounding cannot drift across several partials.
  */
 import type { Env } from '../types';
-import { bindingKey } from '../util/schemaBootstrap';
+import { bindingKey, runSchemaGroups } from '../util/schemaBootstrap';
 
 export interface ClawbackResult {
   // 'reversed'         — commission reduced (partial) or fully reversed.
@@ -35,17 +35,16 @@ const READY = new WeakMap<object, boolean>();
 /**
  * Dev/preview only — production owns these columns via migration 563 (D958).
  * Mirrors the production-no-DDL rule established for the apex cutover.
+ * Each column is added only where it is missing; a failure is logged and tried again (#5343).
  */
-async function ensureClawbackColumns(env: Env): Promise<void> {
+export async function ensureClawbackColumns(env: Env): Promise<void> {
   if (READY.get(bindingKey(env))) return;
   if (env.ENVIRONMENT === 'production') { READY.set(bindingKey(env), true); return; }
-  for (const stmt of [
-    `ALTER TABLE commissions ADD COLUMN reversed_amount_cents INTEGER NOT NULL DEFAULT 0`,
-    `ALTER TABLE commissions ADD COLUMN reversed_at TIMESTAMP`,
-  ]) {
-    try { await env.DB.prepare(stmt).run(); } catch { /* already present */ }
-  }
-  READY.set(bindingKey(env), true);
+  const ready = await runSchemaGroups(env, 'referral clawback', [
+    [`ALTER TABLE commissions ADD COLUMN reversed_amount_cents INTEGER NOT NULL DEFAULT 0`],
+    [`ALTER TABLE commissions ADD COLUMN reversed_at TIMESTAMP`],
+  ]);
+  if (ready) READY.set(bindingKey(env), true);
 }
 
 /**

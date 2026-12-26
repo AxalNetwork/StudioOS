@@ -14,7 +14,7 @@
  */
 import { fetchWithTimeout } from '../util/fetchWithTimeout';
 import type { Env } from '../types';
-import { bindingKey } from '../util/schemaBootstrap';
+import { bindingKey, runSchemaGroups } from '../util/schemaBootstrap';
 
 // ---------------------------------------------------------------------------
 // Schema bootstrap (defensive — same lazy pattern as services/trust.ts)
@@ -23,8 +23,8 @@ import { bindingKey } from '../util/schemaBootstrap';
 // separately from the sanctions table because the Trust Center NDA routes
 // (`/trust/agreements`, `/trust/pairwise-ndas`) need them even on requests
 // that never touch the sanctions service. Exporting it as a standalone
-// helper lets the routes call it directly. D1's ALTER ADD COLUMN has no
-// IF NOT EXISTS, so we swallow duplicate-column errors.
+// helper lets the routes call it directly. Each column is added only where it is
+// missing; a failure is logged, holds nothing else back and is tried again (#5343).
 const PAIRWISE_COLUMNS_READY = new WeakMap<object, boolean>();
 export async function ensurePairwiseNdaColumns(env: Env): Promise<void> {
   if (PAIRWISE_COLUMNS_READY.get(bindingKey(env))) return;
@@ -33,12 +33,15 @@ export async function ensurePairwiseNdaColumns(env: Env): Promise<void> {
     `ALTER TABLE pairwise_ndas ADD COLUMN voided_at TIMESTAMP`,
     `ALTER TABLE pairwise_ndas ADD COLUMN voided_reason TEXT`,
   ];
-  for (const s of stmts) { try { await env.DB.prepare(s).run(); } catch {} }
-  PAIRWISE_COLUMNS_READY.set(bindingKey(env), true);
+  if (await runSchemaGroups(env, 'pairwise NDAs', stmts.map((s) => [s]))) PAIRWISE_COLUMNS_READY.set(bindingKey(env), true);
 }
 
 const SANCTIONS_SCHEMA_READY = new WeakMap<object, boolean>();
 export async function ensureSanctionsSchema(env: Env): Promise<void> {
+  // Sanctions screening flows also benefit from the pairwise columns being
+  // present (admin sees both views in one session). They keep their own memo,
+  // so trouble with one table is not remembered against the other.
+  await ensurePairwiseNdaColumns(env);
   if (SANCTIONS_SCHEMA_READY.get(bindingKey(env))) return;
   const stmts = [
     `CREATE TABLE IF NOT EXISTS sanctions_screenings (
@@ -58,11 +61,7 @@ export async function ensureSanctionsSchema(env: Env): Promise<void> {
     `CREATE INDEX IF NOT EXISTS idx_sanctions_run_at ON sanctions_screenings(run_at)`,
     `CREATE INDEX IF NOT EXISTS idx_sanctions_hit    ON sanctions_screenings(hit, run_at)`,
   ];
-  for (const s of stmts) { try { await env.DB.prepare(s).run(); } catch {} }
-  // Sanctions screening flows also benefit from the pairwise columns being
-  // present (admin sees both views in one session), so chain the helper.
-  await ensurePairwiseNdaColumns(env);
-  SANCTIONS_SCHEMA_READY.set(bindingKey(env), true);
+  if (await runSchemaGroups(env, 'sanctions', stmts.map((s) => [s]))) SANCTIONS_SCHEMA_READY.set(bindingKey(env), true);
 }
 
 // ---------------------------------------------------------------------------

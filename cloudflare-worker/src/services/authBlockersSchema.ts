@@ -18,7 +18,7 @@
  */
 import type { Env } from '../types';
 import { withDeadline } from '../util/deadline';
-import { bindingKey } from '../util/schemaBootstrap';
+import { bindingKey, runSchemaGroups } from '../util/schemaBootstrap';
 
 // Twelve sequential D1 statements on the most latency-sensitive route in the
 // product. On a migrated database every one is a no-op that still costs a round
@@ -32,7 +32,8 @@ const BOOTSTRAP_DEADLINE_MS = 3_000;
 const BOOTSTRAP_COOLDOWN_MS = 60_000;
 
 const READY = new WeakMap<object, boolean>();
-let _skipUntil = 0;
+/** Until when the bootstrap is left alone, per database: one that fails does not hold back another. */
+const SKIP_UNTIL = new WeakMap<object, number>();
 
 /**
  * Lazily create the auth-blockers tables, WITHOUT letting that hold up a
@@ -44,11 +45,11 @@ let _skipUntil = 0;
  */
 export async function ensureAuthBlockersSchema(env: Env): Promise<void> {
   if (READY.get(bindingKey(env))) return;
-  if (Date.now() < _skipUntil) return;
+  if (Date.now() < (SKIP_UNTIL.get(bindingKey(env)) ?? 0)) return;
   try {
     await withDeadline(bootstrap(env), BOOTSTRAP_DEADLINE_MS, 'authBlockersSchema');
   } catch (e) {
-    _skipUntil = Date.now() + BOOTSTRAP_COOLDOWN_MS;
+    SKIP_UNTIL.set(bindingKey(env), Date.now() + BOOTSTRAP_COOLDOWN_MS);
     // Literal format string, value as an argument — Semgrep's
     // unsafe-formatstring rule, and it is right on principle even though this
     // particular value is a module constant: a log line has no reason to build
@@ -61,10 +62,11 @@ export async function ensureAuthBlockersSchema(env: Env): Promise<void> {
 }
 
 async function bootstrap(env: Env): Promise<void> {
-  const db = env.DB;
-
-  try {
-    await db.prepare(
+  // One group to a table, then one to a column: a table that cannot be created holds nothing else back. An ALTER runs
+  // only where the column is missing. Anything that fails is logged by name and the bootstrap is not marked ready:
+  // it throws, so the caller waits out the cooldown and then tries again (#5343).
+  const ready = await runSchemaGroups(env, 'ensureAuthBlockersSchema', [
+    [
       `CREATE TABLE IF NOT EXISTS magic_link_tokens (
         id          INTEGER PRIMARY KEY AUTOINCREMENT,
         email       TEXT NOT NULL,
@@ -75,13 +77,10 @@ async function bootstrap(env: Env): Promise<void> {
         ip          TEXT,
         user_agent  TEXT
       )`,
-    ).run();
-    await db.prepare(`CREATE INDEX IF NOT EXISTS idx_magic_link_email ON magic_link_tokens(email, created_at DESC)`).run();
-    await db.prepare(`CREATE INDEX IF NOT EXISTS idx_magic_link_hash ON magic_link_tokens(token_hash)`).run();
-  } catch (e) { console.error('[ensureAuthBlockersSchema] magic_link_tokens', e); }
-
-  try {
-    await db.prepare(
+      `CREATE INDEX IF NOT EXISTS idx_magic_link_email ON magic_link_tokens(email, created_at DESC)`,
+      `CREATE INDEX IF NOT EXISTS idx_magic_link_hash ON magic_link_tokens(token_hash)`,
+    ],
+    [
       `CREATE TABLE IF NOT EXISTS passkeys (
         id            INTEGER PRIMARY KEY AUTOINCREMENT,
         user_id       INTEGER NOT NULL,
@@ -96,13 +95,10 @@ async function bootstrap(env: Env): Promise<void> {
         created_at    TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
         last_used_at  TIMESTAMP
       )`,
-    ).run();
-    await db.prepare(`CREATE INDEX IF NOT EXISTS idx_passkeys_user ON passkeys(user_id)`).run();
-    await db.prepare(`CREATE INDEX IF NOT EXISTS idx_passkeys_cred ON passkeys(credential_id)`).run();
-  } catch (e) { console.error('[ensureAuthBlockersSchema] passkeys', e); }
-
-  try {
-    await db.prepare(
+      `CREATE INDEX IF NOT EXISTS idx_passkeys_user ON passkeys(user_id)`,
+      `CREATE INDEX IF NOT EXISTS idx_passkeys_cred ON passkeys(credential_id)`,
+    ],
+    [
       `CREATE TABLE IF NOT EXISTS webauthn_challenges (
         id          INTEGER PRIMARY KEY AUTOINCREMENT,
         challenge   TEXT NOT NULL UNIQUE,
@@ -112,30 +108,22 @@ async function bootstrap(env: Env): Promise<void> {
         expires_at  TIMESTAMP NOT NULL,
         used_at     TIMESTAMP
       )`,
-    ).run();
-    await db.prepare(`CREATE INDEX IF NOT EXISTS idx_webauthn_chal ON webauthn_challenges(challenge)`).run();
-  } catch (e) { console.error('[ensureAuthBlockersSchema] webauthn_challenges', e); }
-
-  // SQLite/D1 has no ADD COLUMN IF NOT EXISTS — swallow the "duplicate column"
-  // error so replays are no-ops. user_sessions is NOT at the ALTER limit.
-  //
-  // `factor` JOINED ITS THREE SIBLINGS HERE IN D192, and the move is what made
-  // `routes/settings.ts` repairable at all. It was declared by
-  // `services/authSms.ts`'s MODULE-PRIVATE `ensureSchema`, so settings.ts — a
-  // file that creates `user_sessions` with eight columns and then UPDATEs all
-  // four of these in ONE statement at its step-up handler — had nothing it
-  // could import, and the only repair available to it was declaring the
-  // columns a second time. That is the defect this guard exists to catch.
-  // Auth state belongs beside auth state; an exported bootstrap can be awaited
-  // and a private one cannot.
-  for (const ddl of [
-    `ALTER TABLE user_sessions ADD COLUMN last_step_up_at TIMESTAMP`,
-    `ALTER TABLE user_sessions ADD COLUMN step_up_due_at TIMESTAMP`,
-    `ALTER TABLE user_sessions ADD COLUMN assurance_level TEXT`,
-    `ALTER TABLE user_sessions ADD COLUMN factor TEXT`,
-  ]) {
-    try { await db.prepare(ddl).run(); } catch {}
-  }
-
+      `CREATE INDEX IF NOT EXISTS idx_webauthn_chal ON webauthn_challenges(challenge)`,
+    ],
+    // `factor` JOINED ITS THREE SIBLINGS HERE IN D192, and the move is what made
+    // `routes/settings.ts` repairable at all. It was declared by
+    // `services/authSms.ts`'s MODULE-PRIVATE `ensureSchema`, so settings.ts — a
+    // file that creates `user_sessions` with eight columns and then UPDATEs all
+    // four of these in ONE statement at its step-up handler — had nothing it
+    // could import, and the only repair available to it was declaring the
+    // columns a second time. That is the defect this guard exists to catch.
+    // Auth state belongs beside auth state; an exported bootstrap can be awaited
+    // and a private one cannot.
+    [`ALTER TABLE user_sessions ADD COLUMN last_step_up_at TIMESTAMP`],
+    [`ALTER TABLE user_sessions ADD COLUMN step_up_due_at TIMESTAMP`],
+    [`ALTER TABLE user_sessions ADD COLUMN assurance_level TEXT`],
+    [`ALTER TABLE user_sessions ADD COLUMN factor TEXT`],
+  ]);
+  if (!ready) throw new Error('part of the schema could not be prepared');
   READY.set(bindingKey(env), true);
 }

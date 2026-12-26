@@ -54,7 +54,7 @@ import {
 import {
   safeHarbourStatus, triggerChecklist, commonToPreferredRatio, type TriggerKind,
 } from '../services/valuation409a';
-import { bindingKey } from '../util/schemaBootstrap';
+import { bindingKey, runSchemaGroups } from '../util/schemaBootstrap';
 import { refuse } from '../util/refusal';
 import {
   saveScenario, logScenarioAct, loadScenarioByUid as loadByUid, type ScenarioRow,
@@ -84,7 +84,7 @@ import { eraseRecordObjects } from '../services/recordErasure';
  * ensureCapTableVariantColumn above. Cached per isolate.
  */
 const SHARE_SCHEMA_READY = new WeakMap<object, boolean>();
-async function ensureCapTableShareSchema(env: Env): Promise<void> {
+export async function ensureCapTableShareSchema(env: Env): Promise<void> {
   if (SHARE_SCHEMA_READY.get(bindingKey(env))) return;
   const stmts = [
     `CREATE TABLE IF NOT EXISTS captable_share_tokens (
@@ -114,18 +114,14 @@ async function ensureCapTableShareSchema(env: Env): Promise<void> {
      )`,
     `CREATE INDEX IF NOT EXISTS idx_captable_share_views_token ON captable_share_views(share_token_id)`,
     `CREATE INDEX IF NOT EXISTS idx_captable_share_views_scenario ON captable_share_views(scenario_uid, created_at)`,
-    // D1019 (#2856) — migration 575's venture-link columns. On a database that
-    // has 575 these fail as duplicates, and the catch below lets them.
+    // D1019 (#2856) — migration 575's venture-link columns, added only where one is missing (#5343).
     `ALTER TABLE captable_share_tokens ADD COLUMN project_id INTEGER`,
     `ALTER TABLE captable_share_tokens ADD COLUMN level TEXT`,
     `ALTER TABLE captable_share_tokens ADD COLUMN holders_attested_at TEXT`,
     `ALTER TABLE captable_share_tokens ADD COLUMN holders_attested_by INTEGER`,
   ];
-  for (const s of stmts) {
-    try { await env.DB.prepare(s).run(); }
-    catch (e) { console.warn('[captable] share schema bootstrap:', (e as Error).message); }
-  }
-  SHARE_SCHEMA_READY.set(bindingKey(env), true);
+  // One statement to a group: a failure is logged, holds nothing else back and is tried again.
+  if (await runSchemaGroups(env, 'captable share', stmts.map((s) => [s]))) SHARE_SCHEMA_READY.set(bindingKey(env), true);
 }
 
 const captable = new Hono<{ Bindings: Env }>();
