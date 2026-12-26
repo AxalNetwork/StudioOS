@@ -49,7 +49,10 @@ function world({ budget = true } = {}) {
   db.exec(sql('migrations/712_team_agents.sql'));
   db.exec(sql('migrations/202611021724_team_agents_persona.sql'));
   db.exec(stripForeignKeys(sql('migrations/727_scope_goals_and_tasks.sql')));
+  db.exec(stripForeignKeys(sql('migrations/762_scope_task_work_board.sql')));
+  db.exec(stripForeignKeys(tableFromBaseline(sql('migrations/728_agent_engine.sql'), 'agent_task_runs'))); // a change of sponsor ends the runs still going
   db.exec(sql(THIS));
+  db.exec(sql('migrations/202612231603_10630_agent_reassignments.sql')); // D10630 part 2: the revision an edit checks
   if (budget) {
     db.exec(AI_BUDGET_MIGRATION + sql('migrations/525_ai_reservation_idempotency.sql') + sql('migrations/632_ai_hold_context.sql'));
   }
