@@ -7,12 +7,12 @@
  *   commitments  `money.ts` over Capital relationships' commitments (D1190)
  */
 import type { Env, User } from '../../types';
-import { commitmentsRead, dollarsToCents } from '../capRelReads';
+import { commitmentsRead, dollarsToCents, type CommitInvestor } from '../capRelReads';
 import { entityId, staleBalance } from '../runwayBridge/bridge';
 import { readBooks } from '../runwayBridge/store';
 import { base, scenario, view, PlanError } from '../useOfFunds/store';
 import { SECTION_LABELS } from '../useOfFunds/legacy';
-import { moneyIn, type WithdrawnRow } from './money';
+import { cameIn, moneyIn, type WithdrawnRow } from './money';
 import type { Terms } from './terms';
 
 export type Scope = { user: User; projectId: number; founderId: number | null; owner: boolean };
@@ -48,7 +48,27 @@ export async function usesOf(env: Env, s: Scope, t: Terms): Promise<Uses> {
   return { ...out, state: 'recorded', reason: null, difference_minor: t.target_minor - total };
 }
 
-export async function cashOf(env: Env, s: Scope, t: Terms, uses: Awaited<ReturnType<typeof block<Uses>>>, today: string) {
+/** Every investor's lines, read once for the money lines and for what the opening cash may already hold. */
+export type Lines = { investors: CommitInvestor[] };
+export async function linesOf(env: Env, s: Scope): Promise<Lines> {
+  // Settled bank credits are the founder's own connection; a co-founder is told so and reads no received total.
+  const read = await commitmentsRead(env, s.projectId, s.owner ? Number(s.user.id) : null);
+  if (read.totals.partial) throw new Error('partial');
+  return { investors: read.investors };
+}
+
+/**
+ * Why the round's target cannot be added to a balance of `asOf`: money that has arrived is in the balance already, and
+ * in the target too. A wire somebody typed counts whatever its day, which may be the day it was typed.
+ */
+function alreadyIn(s: Scope, lines: Lines | { state: 'unreadable' }, asOf: string): string | null {
+  if (!('investors' in lines)) return 'The receipts could not be read, so whether this balance already holds some of the round is not known. Try again.';
+  if (!s.owner) return 'Only the founder reads the bank’s receipts, so whether this balance already holds some of the round is not known here.';
+  return cameIn(lines.investors).some((l) => l.status === 'wired' || !l.on || l.on <= asOf)
+    ? 'Money recorded as received may already be in this balance, so the whole target is not added to it.' : null;
+}
+
+export async function cashOf(env: Env, s: Scope, t: Terms, uses: Awaited<ReturnType<typeof block<Uses>>>, investors: Lines | { state: 'unreadable' }, today: string) {
   const ledgers = (await readBooks(env, { user: s.user, projectId: s.projectId }, today)).map((b) => {
     const last = b.periods.at(-1)!, stale = staleBalance(b, today);
     const state = last.unrestricted_minor !== null ? 'recorded' as const : last.closing.state === 'unreadable' ? 'unreadable' as const : 'not_recorded' as const;
@@ -62,10 +82,11 @@ export async function cashOf(env: Env, s: Scope, t: Terms, uses: Awaited<ReturnT
   const cost = uses.state === 'recorded' ? (uses as Uses).total_minor : null;
   const why = uses.state === 'unreadable' ? 'The Use of funds plan could not be read, so what is left after the planned costs is not known.'
     : uses.state === 'other_currency' ? 'The planned costs are in another currency, so they are not taken from it.' : 'The planned costs are not recorded, so none are taken from it.';
+  const reason = cost === null ? why : alreadyIn(s, investors, own[0].as_of);
   return {
     state: 'recorded' as const, reason: null, ledgers, opening: own[0],
-    after_plan_minor: cost === null ? null : own[0].unrestricted_minor + t.target_minor - cost,
-    after_plan_reason: cost === null ? why : null,
+    after_plan_minor: reason !== null ? null : own[0].unrestricted_minor + t.target_minor - cost!,
+    after_plan_reason: reason,
   };
 }
 
@@ -74,10 +95,7 @@ const WITHDRAWN = `SELECT d.currency, c.amount, (SELECT substr(MAX(a.created_at)
       WHERE a.entity_type = 'deal' AND a.entity_id = CAST(c.deal_id AS TEXT) AND a.action = 'deal_commitment_withdrawn'
         AND CASE WHEN json_valid(a.details) THEN json_extract(a.details, '$.commitment_uid') END = c.uid) AS withdrawn_on
     FROM commitments c JOIN deals d ON d.id = c.deal_id WHERE d.project_id = ? AND c.status = 'withdrawn' ORDER BY c.id LIMIT 2000`;
-export async function commitmentsOf(env: Env, s: Scope) {
-  // Settled bank credits are the founder's own connection; a co-founder is told so and reads no received total.
-  const read = await commitmentsRead(env, s.projectId, s.owner ? Number(s.user.id) : null);
-  if (read.totals.partial) throw new Error('partial');
+export async function commitmentsOf(env: Env, s: Scope, read: Lines) {
   const gone = await block('Withdrawn commitments', async () => ({ rows: (await env.DB.prepare(WITHDRAWN).bind(s.projectId).all<{ currency: string | null; amount: number | null; withdrawn_on: string | null }>()).results ?? [] }));
   const withdrawn: WithdrawnRow[] | null = 'rows' in gone ? gone.rows.map((r) => {
     const currency = String(r.currency || 'USD').toUpperCase();
@@ -87,6 +105,7 @@ export async function commitmentsOf(env: Env, s: Scope) {
     state: read.investors.length || withdrawn?.length ? 'recorded' as const : 'not_recorded' as const,
     reason: read.investors.length || withdrawn?.length ? null : 'No indication or commitment is recorded.',
     currencies: moneyIn(read.investors, withdrawn, s.owner),
+    covers: 'Every commitment recorded for this venture, whichever round it was made in.',
     received_reason: s.owner ? null : 'Settled receipts are read from the founder’s own bank connection.',
     withdrawn_reason: withdrawn ? null : 'Withdrawn commitments could not be read. Try again.',
   };

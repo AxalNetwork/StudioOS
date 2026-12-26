@@ -26,6 +26,14 @@ const put = (m: Money, minor: number | null, on: (string | null)[]) => {
 };
 const strongest = (lines: CommitLine[], rank: string[]) => [...lines].sort((a, b) => rank.indexOf(a.status) - rank.indexOf(b.status) || (b.cents ?? -1) - (a.cents ?? -1))[0];
 
+/** The lines that say one investor's money arrived: the bank's credits or, where it shows none, the strongest typed wire. */
+const arrived = (lines: CommitLine[]): CommitLine[] => {
+  const settled = lines.filter((l) => l.status === 'received'), wired = lines.filter((l) => l.status === 'wired');
+  return settled.length ? settled : wired.length ? [strongest(wired, ['wired'])] : [];
+};
+/** Every line that says money arrived, whatever its currency. */
+export const cameIn = (investors: Pick<CommitInvestor, 'lines'>[]): CommitLine[] => investors.flatMap((i) => arrived(i.lines));
+
 /**
  * `bank` is whether settled credits were read for this caller; when they were not, received is null, never 0.
  * `withdrawn` is null when it could not be read.
@@ -39,8 +47,7 @@ export function moneyIn(investors: Pick<CommitInvestor, 'lines'>[], withdrawn: W
   for (const inv of investors) {
     for (const currency of new Set(inv.lines.map((l) => l.currency))) {
       const line = of(currency), lines = inv.lines.filter((l) => l.currency === currency);
-      const settled = lines.filter((l) => l.status === 'received'), wired = lines.filter((l) => l.status === 'wired');
-      const came = settled.length ? settled : wired.length ? [strongest(wired, ['wired'])] : [];
+      const came = arrived(lines);
       const receivedMinor = came.some((l) => l.cents === null) ? null : came.reduce((n, l) => n + l.cents!, 0);
       if (came.length && line.received) put(line.received, receivedMinor, came.map((l) => l.on));
       const firm = lines.filter((l) => FIRM.has(l.status));

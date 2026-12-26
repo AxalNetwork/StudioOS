@@ -76,6 +76,9 @@ export function readTerms(body: Record<string, unknown>, before: Terms | null): 
   if (given('currency') && before && terms.currency !== before.currency && !given('target_minor')) {
     throw invalid('A new currency needs its own target. An amount is never converted.', 'target_minor');
   }
+  if (given('currency') && before && terms.currency !== before.currency && before.price_per_share_micros !== null && !given('price_per_share_micros')) {
+    throw invalid('A new currency needs its own price per share, or none. A price is never converted.', 'price_per_share_micros');
+  }
   if (terms.period_start && terms.period_end && terms.period_end < terms.period_start) throw invalid('The raise ends before it starts.', 'period_end');
   return terms;
 }
@@ -83,9 +86,11 @@ export function readTerms(body: Record<string, unknown>, before: Terms | null): 
 /** The parts of a round two sets of terms differ in, in the words `raise_round_gaps.about` uses. */
 export function changedParts(before: Terms, after: Terms): string[] {
   const differs = (...keys: (keyof Terms)[]) => keys.some((k) => JSON.stringify(before[k]) !== JSON.stringify(after[k]));
+  // The same number in another currency is another price.
+  const priced = before.price_per_share_micros !== null || after.price_per_share_micros !== null;
   return [
     differs('target_minor', 'currency') && 'target', differs('period_start', 'period_end', 'close_on') && 'period',
-    differs('price_per_share_micros') && 'price', differs('pool_top_up_shares') && 'pool',
+    (differs('price_per_share_micros') || (priced && differs('currency'))) && 'price', differs('pool_top_up_shares') && 'pool',
     differs('milestones') && 'milestones', differs('required_evidence') && 'evidence',
   ].filter((x): x is string => !!x);
 }

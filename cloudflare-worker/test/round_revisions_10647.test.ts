@@ -445,7 +445,7 @@ test('a plan or cash in another currency is not compared with the target', async
   assert.deepEqual([r.cash.state, r.cash.opening, r.cash.ledgers.map((l: any) => [l.currency, l.unrestricted_minor])], ['not_recorded', null, [['EUR', 90_000]]]);
   await books(w); await books(w, '100.00', { entity_key: 'inc-2' });
   assert.deepEqual([(await latest(w.env)).cash.state, (await latest(w.env)).cash.opening], ['several_ledgers', null], 'two companies’ cash is not added');
-  await save(w.env, 1, { target_minor: 250_000_000, currency: 'EUR' });
+  await save(w.env, 1, { target_minor: 250_000_000, currency: 'EUR', price_per_share_micros: 1_110_000 });
   const e = await latest(w.env);
   assert.deepEqual([e.uses.state, e.ownership.after.figures, e.ownership.after.missing[0].state], ['recorded', null, 'other_currency']);
 });
@@ -666,6 +666,10 @@ test('a gap about an instrument that has since converted stays done, and can sti
   const [done, open] = (await latest(w.env)).gaps.items;
   assert.deepEqual([done.state, done.evidence?.ref, open.state], ['done', 'data_room_files:10', 'open']);
   assert.equal((await call(w.env, 'PATCH', `/${P}/gaps/${open.uid}`, FAY, { expected_version: 1, state: 'done' })).status, 200);
+  // The conversion is voided, so the instrument is outstanding again. No revision between them holds its terms, so nothing says they are the same.
+  w.db.exec("UPDATE cap_table_issuances SET status = 'void', void_reason = 'Entered in error' WHERE uid = 'conv'");
+  await save(w.env, 2, {});
+  assert.deepEqual((await latest(w.env)).gaps.items.map((g: any) => [g.state, g.evidence]), [['open', null], ['open', null]]);
 });
 
 test('a gap whose evidence has gone can be assigned and dated, and not marked done again without it', async () => {
@@ -687,6 +691,65 @@ test('cash says why no planned costs were taken from it', async () => {
   assert.match((await latest(w.env)).cash.after_plan_reason, /another currency/);
   const cash = (await call(failing(w.env, 'uof_scenarios'), 'GET', `/${P}`)).body.latest.cash;
   assert.deepEqual([cash.state, cash.after_plan_minor], ['recorded', null]); assert.match(cash.after_plan_reason, /could not be read/);
+});
+
+test('money that may already be in the balance is not added to it a second time', async () => {
+  const w = world(); plan(w.db); await books(w); await save(w.env, 0, TERMS);
+  const cash = async (who = FAY, env = w.env) => (await latest(env, who)).cash;
+  assert.equal((await cash()).after_plan_minor, 42_000_000);
+  const co = await cash(CID);
+  assert.deepEqual([co.state, co.opening.unrestricted_minor, co.after_plan_minor], ['recorded', 42_000_000, null]);
+  assert.match(co.after_plan_reason, /Only the founder reads/);
+  w.db.exec("INSERT INTO raise_prospects (id, uid, project_id, name, stage, commit_status, commitment_minor, commitment_currency, commitment_revision, updated_at) VALUES (1, 'p1', 50, 'Investor A', 'committed', 'signed', 50000000, 'USD', 1, '2026-11-02')");
+  mercury(w.db, 1, 50_000_000, '2026-12-01');
+  assert.deepEqual([(await cash()).after_plan_minor, (await cash()).after_plan_reason], [42_000_000, null], 'it arrived the day after the balance');
+  for (const day of ["'2026-11-30'", "'2026-11-02'"]) {
+    w.db.exec(`UPDATE mercury_personal_matches SET posted_on = ${day}`);
+    const c = await cash();
+    assert.deepEqual([c.opening.unrestricted_minor, c.after_plan_minor], [42_000_000, null], day);
+    assert.match(c.after_plan_reason, /may already be in this balance/);
+  }
+  // A typed wire with no bank credit: its day may be the day it was typed.
+  w.db.exec("DELETE FROM mercury_personal_matches; UPDATE raise_prospects SET commit_status = 'wired', updated_at = '2026-12-20'");
+  assert.equal((await cash()).after_plan_minor, null);
+  const broken = await cash(FAY, failing(w.env, 'raise_prospects'));
+  assert.deepEqual([broken.state, broken.after_plan_minor], ['recorded', null]);
+  assert.match(broken.after_plan_reason, /could not be read/);
+});
+
+test('a price is never carried into another currency, and a gap about it reopens', async () => {
+  const w = world();
+  const r = await save(w.env, 0, TERMS);
+  await gap(w.env, r.uid, { label: 'Price agreed', about: 'price', state: 'done', evidence_ref: 'data_room_files:10' });
+  const no = await call(w.env, 'POST', `/${P}/revisions`, FAY, { currency: 'EUR', target_minor: 250_000_000, expected_revision: 1, request_key: key() });
+  assert.equal(no.status, 400); assert.match(no.text, /price per share, or none/);
+  assert.equal(count(w.db, 'raise_round_revisions'), 1);
+  // The same number, said again for the new currency, is a new price.
+  await save(w.env, 1, { currency: 'EUR', target_minor: 250_000_000, price_per_share_micros: TERMS.price_per_share_micros });
+  const two = await latest(w.env);
+  assert.deepEqual(two.changed, ['target', 'price']);
+  assert.deepEqual(two.gaps.items.map((g: any) => [g.state, g.evidence]), [['open', null]]);
+  await save(w.env, 2, { price_per_share_micros: null });
+  await save(w.env, 3, { currency: 'USD', target_minor: 300_000_000 });
+  assert.deepEqual((await latest(w.env)).changed, ['target'], 'with no price there is none to change');
+});
+
+test('evidence stays only while what it was for is unchanged, on an open gap too', async () => {
+  const w = world(); const doc = 'data_room_files:10';
+  const r = await save(w.env, 0, { ...TERMS, pool_top_up_shares: 500_000 });
+  const cap = { about: 'instrument', instrument_uid: 'safe-1', term: 'cap', evidence_ref: doc };
+  await gap(w.env, r.uid, { ...cap, state: 'done' });
+  await gap(w.env, r.uid, { ...cap, term: 'amount', state: 'done' });
+  await gap(w.env, r.uid, { ...cap, state: 'in_progress' });
+  await gap(w.env, r.uid, { state: 'open', evidence_ref: doc });
+  await gap(w.env, r.uid, { about: 'target', state: 'in_progress', evidence_ref: doc });
+  const now = async () => (await latest(w.env)).gaps.items.map((g: any) => [g.state, g.evidence?.ref ?? null]);
+  await save(w.env, 1, { close_on: '2027-03-31' });
+  assert.deepEqual(await now(), [['done', doc], ['done', doc], ['in_progress', doc], ['open', doc], ['in_progress', doc]]);
+  // The cap goes from 8,000,000 to 4,000,000 and the pool changes; the amount and the target do not.
+  w.db.exec("UPDATE cap_table_issuances SET cap_cents = 400000000 WHERE uid = 'safe-1'");
+  await save(w.env, 2, { pool_top_up_shares: 600_000 });
+  assert.deepEqual(await now(), [['open', null], ['done', doc], ['in_progress', null], ['open', null], ['in_progress', doc]]);
 });
 
 test('a matched bank credit is read end to end: this owner’s, confirmed, once', async () => {

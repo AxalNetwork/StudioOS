@@ -144,15 +144,19 @@ async function append(env: Env, s: Scope, body: Record<string, unknown>, from: R
           FROM raise_round_revisions r, json_each(?) j WHERE r.uid = ?`).bind(JSON.stringify(rows), uid),
   ];
   if (latest) {
-    // Each gap goes on with the round. A done one whose part changed, or whose outstanding instrument's term is missing again, opens and gives up its evidence, which was for the old terms.
+    // Each gap goes on with the round. When its part changed, or the recorded term it is about did, it gives up its evidence, which was for the old terms, and opens if it was done.
+    // `was` is the term as the last revision recorded it, `o` as this one holds it. An open gap that still waits for its term keeps what is attached.
     statements.push(env.DB.prepare(`WITH prior AS (
-          SELECT g.*, g.state = 'done' AND (g.about IN (SELECT value FROM json_each(?))
-              OR (g.term IS NOT NULL AND EXISTS (SELECT 1 FROM raise_round_term_states o WHERE o.revision_id = n.id AND o.instrument_uid = g.instrument_uid) AND NOT EXISTS (SELECT 1 FROM raise_round_term_states t WHERE t.revision_id = n.id AND t.instrument_uid = g.instrument_uid AND t.term = g.term AND t.state = 'recorded'))) AS reopens,
+          SELECT g.*, g.about IN (SELECT value FROM json_each(?))
+              OR (o.id IS NOT NULL AND (g.state = 'done' OR was.id IS NOT NULL) AND NOT (was.id IS NOT NULL AND o.state = 'recorded' AND o.value IS was.value)) AS moved,
             n.id AS next_id
-          FROM raise_round_gaps g JOIN raise_round_revisions n ON n.uid = ? WHERE g.revision_id = ?)
+          FROM raise_round_gaps g JOIN raise_round_revisions n ON n.uid = ?
+          LEFT JOIN raise_round_term_states o ON o.revision_id = n.id AND o.instrument_uid = g.instrument_uid AND o.term = g.term
+          LEFT JOIN raise_round_term_states was ON was.revision_id = g.revision_id AND was.instrument_uid = g.instrument_uid AND was.term = g.term AND was.state = 'recorded'
+          WHERE g.revision_id = ?)
         INSERT INTO raise_round_gaps (uid, project_id, revision_id, carried_from_id, label, about, holds_up, instrument_uid, term, evidence_ref, assignee_user_id, due_on, state, created_by_user_id, updated_by_user_id)
-        SELECT lower(hex(randomblob(16))), project_id, next_id, id, label, about, holds_up, instrument_uid, term, CASE WHEN reopens THEN NULL ELSE evidence_ref END,
-            assignee_user_id, due_on, CASE WHEN reopens THEN 'open' ELSE state END, created_by_user_id, ?
+        SELECT lower(hex(randomblob(16))), project_id, next_id, id, label, about, holds_up, instrument_uid, term, CASE WHEN moved THEN NULL ELSE evidence_ref END,
+            assignee_user_id, due_on, CASE WHEN moved AND state = 'done' THEN 'open' ELSE state END, created_by_user_id, ?
           FROM prior ORDER BY id`).bind(JSON.stringify(parts), uid, latest.id, s.user.id));
     // A request to review the old terms does not carry over to new ones.
     statements.push(env.DB.prepare(`INSERT INTO raise_round_revision_events (project_id, revision_id, seq, state, actor_user_id)

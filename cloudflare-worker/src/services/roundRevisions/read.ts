@@ -5,7 +5,7 @@
 import type { Env } from '../../types';
 import { readRecord } from '../capTableRecord';
 import { peopleOn, type Person } from './access';
-import { block, cashOf, commitmentsOf, usesOf, type Scope } from './position';
+import { block, cashOf, commitmentsOf, linesOf, usesOf, type Scope } from './position';
 import { instrumentsView, outstanding, type RecordRead, type TermRow } from './instruments';
 import { differenceOf, sideOf, todayOf, type Ask, type Side } from './ownership';
 import { RoundRefusal } from './refusal';
@@ -60,9 +60,10 @@ async function detail(env: Env, s: Scope, r: RevisionRow, before: RevisionRow | 
   const gaps = 'items' in people ? await block('The readiness list', () => gapsOf(env, s, r, people.items)) : people;
   const broken = { state: 'unreadable' as const, reason: BROKEN };
   const uses = terms ? await block('The Use of funds plan', () => usesOf(env, s, terms)) : broken;
+  const lines = await block('The commitments', () => linesOf(env, s));
   const [cash, commitments] = await Promise.all([
-    terms ? block('The accounting balances', () => cashOf(env, s, terms, uses, today)) : broken,
-    block('The commitments', () => commitmentsOf(env, s)),
+    terms ? block('The accounting balances', () => cashOf(env, s, terms, uses, lines, today)) : broken,
+    'investors' in lines ? block('The commitments', () => commitmentsOf(env, s, lines)) : lines,
   ]);
   const failed = cap.state === 'unreadable' ? cap : 'reason' in rows ? rows : null;
   return {
