@@ -34,7 +34,7 @@ export function PitchCrumb({ trail = null, query, ask = null, heading = null, to
           {/* D4254: the pages read "Pitch". The editor draws the deck bar (`DeckBar.jsx`) instead of this crumb. */}
           {trail ? <><Link to={studio} className={link}>Pitch deck</Link><span aria-hidden="true">›</span><span className="min-w-0 break-words" aria-current="page">{trail}</span></> : <span aria-current="page">Pitch</span>}
         </nav>
-        <Link to={trail ? studio : raise} className="inline-flex min-h-[44px] items-center text-[13px] font-bold text-axal-violet dark:text-violet-300 sm:hidden" data-testid="pitch-back">‹ {trail ? 'Pitch deck' : 'Raise'}</Link>
+        <Link to={trail ? studio : raise} className="inline-flex min-h-[44px] min-w-[44px] items-center text-[13px] font-bold text-axal-violet dark:text-violet-300 sm:hidden" data-testid="pitch-back">‹ {trail ? 'Pitch deck' : 'Raise'}</Link>
         {heading ? <h1 className="m-0 truncate text-[20px] font-extrabold leading-tight text-axal-ink dark:text-gray-100" data-testid="pitch-heading">{heading}</h1> : null}
       </div>
       {tools || (ask && !ask.readOnly && ask.projectId != null) ? (
