@@ -18,6 +18,7 @@ import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { MemoryRouter } from 'react-router-dom';
 import { installDocument } from './_contracts_dom.mjs';
+import { partner, A, A_PLAIN, B, D, REVIEW_IN, answerFor } from './_formationEditorsFixture.mjs';
 import FormationPartners from '../src/pages/admin/formation/FormationPartners.jsx';
 import FormationPartner from '../src/pages/admin/formation/FormationPartner.jsx';
 import FormationCatalogue from '../src/pages/admin/formation/FormationCatalogue.jsx';
@@ -36,74 +37,13 @@ const TODAY = '2026-11-20';
 const SUPER = { id: 7, is_super_admin: 1 };
 const ADMIN = { id: 8, is_super_admin: 0 };
 
-// ── sample partners ─────────────────────────────────────────────────────────
-const cover = (uid, country, form_key, on = true, prices = []) => ({ uid, country, form_key, service: 'formation', target_hours: null, priority: 1, on, switched: null, prices });
-const partner = (uid, name, over = {}) => ({
-  uid, partner: { uid: `firm-${uid}`, name, company: null }, status: 'verified', deal_id: 11,
-  verification: { by: 7, at: '2026-09-04 10:00:00', what_was_checked: 'contract, data agreement, licences', next_review_on: '2027-03-01' },
-  next_review_on: '2027-03-01',
-  data_terms: { data_role: 'processor', dpa_document_id: 3, dpa_signed_on: '2026-09-02', transfer_mechanism: null, retention_terms: null, deletion_contact: null, restricted_places: [] },
-  status_change: null,
-  credentials: [{ uid: `${uid}-c1`, country: 'GB', licence_type: 'AML supervision', licence_number: 'L-000', regulator: 'Sample supervisor', valid_until: '2027-06-30', current: true, evidence_document_id: 4, checked: { by: 7, on: '2026-09-04' } }],
-  coverage: [], members: [], cost_visible: false, created_at: '2026-09-01', updated_at: '2026-09-04', ...over,
-});
-const PRICE = { uid: 'pr1', founder_price_minor: 45000, currency: 'GBP', cadence: 'one_time', effective_from: '2026-09-01', effective_to: null, created_at: '2026-09-01' };
-const A = partner('pa', 'Sample Partner A', { coverage: [cover('a1', 'GB', 'uk_ltd', true, [{ ...PRICE, cost_minor: 30000 }]), cover('a2', 'GB', 'uk_llp'), cover('a3', 'IE', 'ie_ltd')], cost_visible: true });
-const A_PLAIN = { ...A, cost_visible: false, coverage: A.coverage.map((c) => ({ ...c, prices: c.prices.map(({ cost_minor, ...rest }) => rest) })) };
-const B = partner('pb', 'Sample Partner B', { coverage: [cover('b1', 'GB', 'uk_ltd'), cover('b2', 'SG', 'sg_pte')] });
-const D = partner('pd', 'Sample Partner D', {
-  status: 'draft', verification: null, deal_id: 12,
-  data_terms: { data_role: null, dpa_document_id: null, dpa_signed_on: null, transfer_mechanism: null, retention_terms: null, deletion_contact: null, restricted_places: [] },
-  credentials: [], coverage: [cover('d1', 'GB', 'uk_ltd', false)],
-});
-const listItem = (p) => ({ uid: p.uid, status: p.status, partner: p.partner, verified_at: null, next_review_on: p.next_review_on, dpa_signed: Boolean(p.data_terms.dpa_signed_on), coverage_on: 0, coverage_total: 0, licensed_countries: 1, members: 0 });
-
-// ── sample catalogue ────────────────────────────────────────────────────────
-const VERSIONS = { versions: [
-  { version: 4, status: 'draft', is_current: false, notes: null, created_by: 8, created_at: '2026-11-10', published_by: null, published_at: null, retired_at: null },
-  { version: 3, status: 'published', is_current: true, notes: null, created_by: 8, created_at: '2026-10-20', published_by: 9, published_at: '2026-10-28T10:00:00Z', retired_at: null },
-] };
-const FORMS = [
-  { form_key: 'uk_ltd', country: 'GB', subdivision: null, label: 'Private limited company (Ltd)', offer_mode: 'orderable', legal_form_family: null, legacy_gate: null, legacy_display: null, allow_axal_collection: 0, revision: 'r-f1' },
-  { form_key: 'sg_pte', country: 'SG', subdivision: null, label: 'Private company limited by shares (Pte Ltd)', offer_mode: 'orderable', legal_form_family: null, legacy_gate: null, legacy_display: null, allow_axal_collection: 0, revision: 'r-f2' },
-  { form_key: 'us_de_ccorp', country: 'US', subdivision: 'DE', label: 'Delaware C corporation', offer_mode: 'orderable', legal_form_family: null, legacy_gate: '1', legacy_display: null, allow_axal_collection: 1, revision: 'r-f3' },
-];
-const FACTS = [
-  { form_key: 'sg_pte', fact_key: 'min_directors', value: '1', status: 'recorded', blocking: 1, source_id: 1, checked_on: '2026-10-01', checked_by: 8, revision: 'r-x1' },
-  { form_key: 'sg_pte', fact_key: 'registration_fee', value: null, status: 'provisional', blocking: 1, source_id: null, checked_on: null, checked_by: null, revision: 'r-x2' },
-];
-const FEES = [{ form_key: 'sg_pte', line_key: 'gov_fee', label: 'Government fee', payee: 'Registry', collected_by: 'provider', currency: 'SGD', amount_cents: null, timing: 'at_formation', source_id: null, checked_on: null, checked_by: null, revision: 'r-e1' }];
-const CONTENT = (v, status) => ({
-  version: { version: v, status }, content: { countries: [], forms: FORMS, facts: FACTS, fees: FEES, pack: [], questions: [], scenarios: [
-    { form_key: 'sg_pte', scenario_key: 'corporate_shareholder', route: 'refer_counsel', waiver_allowed: 1, conditions: {}, revision: 'r-s1' },
-  ], rules: [{ rule_key: 'r1', kind: 'block', rule: { when: 'restricted_place' }, position: 1, revision: 'r-r1' }] },
-  content_sha256: 'sha-content', rules_sha256: 'sha-rules', form_templates: [],
-});
-const PUBLISHED = { version: { version: 3, published_at: '2026-10-28' }, forms: [
-  { key: 'uk_ltd', availability: 'orderable' }, { key: 'sg_pte', availability: 'information_only' }, { key: 'us_de_ccorp', availability: 'orderable' },
-] };
-const REVIEW_IN = { version: 4, status: 'in_review', last_editor_id: 7, review_round: 'round-1', content_sha256: 'sha-content', review_rules_sha256: 'sha-r', required_countries: ['SG'],
-  reviews: [{ id: 1, jurisdiction: 'SG', reviewer_id: 20, decision: null, decided_at: null, admitted: 1 }] };
-
 function handler(over = {}) {
   return (url, options = {}) => {
     const method = options.method || 'GET';
     for (const [k, f] of Object.entries(over)) if (url.includes(k) && (!f.method || f.method === method)) return f.answer(url, options);
     if (method !== 'GET') return response({ ok: true });
-    if (/\/admin\/formation\/partners\?status=verified$/.test(url)) return response({ items: [A, B].map(listItem) });
-    if (/\/admin\/formation\/partners$/.test(url)) return response({ items: [A, B, D].map(listItem) });
-    const one = /\/admin\/formation\/partners\/([a-z]+)$/.exec(url);
-    if (one) return response({ pa: A, pb: B, pd: D }[one[1]]);
-    if (url.endsWith('/admin/formation/catalogue/versions')) return response(VERSIONS);
-    if (/\/catalogue\/versions\/4$/.test(url)) return response(CONTENT(4, 'draft'));
-    if (/\/catalogue\/versions\/4\/diff$/.test(url)) return response({ from: { version: 3 }, to: { version: 4 }, totals: {}, changes: [] });
-    if (/\/catalogue\/versions\/4\/attention$/.test(url)) return response({ version: 4, max_age_days: 183, fresh_since: '2026-05-20', stale: [], disputed: [] });
-    if (url.endsWith('/catalogue/sources')) return response({ sources: [{ id: 1, kind: 'registry', title: 'Sample registry guidance' }] });
-    if (url.endsWith('/catalogue/restricted')) return response({ places: [] });
-    if (url.endsWith('/api/formation/catalogue')) return response(PUBLISHED);
-    if (/\/reviews\/versions\/4$/.test(url)) return response(REVIEW_IN);
-    if (url.endsWith('/reviews/admissions')) return response({ admissions: [{ user_id: 20, country: 'SG' }] });
-    if (url.endsWith('/admin/partners/directory')) return response({ partners: [{ uid: 'firm-new', name: 'Sample Firm N' }, { uid: 'firm-pa', name: 'Sample Partner A' }] });
+    const body = answerFor(url);
+    if (body) return response(body);
     return response({}, 404);
   };
 }

@@ -32,9 +32,9 @@ import {
  * likewise needs a source and a day. A version that is not a draft reads the
  * same, with no edit controls.
  *
- * Props: `version` (number), `formKey`, `basePath`.
+ * Props: `version` (number), `formKey`.
  */
-export default function FormationFormEditor({ version, formKey, basePath = '/admin/formation' }) {
+export default function FormationFormEditor({ version, formKey }) {
   const phone = usePhoneWidth();
   const [tick, setTick] = useState(0);
   const [sheet, setSheet] = useState(null);
@@ -44,7 +44,7 @@ export default function FormationFormEditor({ version, formKey, basePath = '/adm
   const sources = useRead('formation-editor-sources', tick, () => adminFormationCatalogueApi.sources());
   const review = useRead(`formation-editor-review:${version}`, tick, () => formationReviewsApi.version(version));
   const data = dataOf(read);
-  const crumbs = [{ label: 'Formation', to: basePath }, { label: 'Catalogue', to: `${basePath}/catalogue` }, { label: `v${version} · ${formKey}` }];
+  const crumbs = [{ label: 'Programs', to: '/admin/programs' }, { label: 'Formation', to: '/admin/formation' }, { label: 'Catalogue', to: '/admin/formation/catalogue' }, { label: `v${version} · ${formKey}` }];
   if (!data) {
     return (
       <div className="flex flex-col gap-4" data-testid="formation-editor">
@@ -80,7 +80,7 @@ export default function FormationFormEditor({ version, formKey, basePath = '/adm
             <span>Each save is checked against the revision you opened.</span>
           </>
         )}
-        actions={<Link to={`${basePath}/catalogue`} className={BTN}>Back to the catalogue</Link>}
+        actions={<Link to="/admin/formation/catalogue" className={BTN}>Back to the catalogue</Link>}
       />
       {!draft ? <p className={`${SUB} m-0`} data-testid="formation-editor-readonly">Only a draft is edited. A published version never changes; start a draft from the catalogue.</p> : null}
       {isFailed(sources) ? <Unreadable what="The sources" claim="Each source below is shown by its number until they read." onRetry={again} announce="after-action" /> : null}

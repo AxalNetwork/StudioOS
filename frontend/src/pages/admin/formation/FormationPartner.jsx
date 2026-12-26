@@ -29,10 +29,10 @@ import {
  * any HQ admin's; a price's cost is sent only by a Super Admin.
  *
  * Props: `uid` (the partner's reference, from the route), `viewer` (the
- * signed-in user: `id`, `is_super_admin`), `basePath`, and `today`
+ * signed-in user: `id`, `is_super_admin`), and `today`
  * (YYYY-MM-DD, for the current price; defaults to the browser's day).
  */
-export default function FormationPartner({ uid, viewer, basePath = '/admin/formation', today }) {
+export default function FormationPartner({ uid, viewer, today }) {
   const phone = usePhoneWidth();
   const day = today || new Date().toISOString().slice(0, 10);
   const [tick, setTick] = useState(0);
@@ -41,7 +41,7 @@ export default function FormationPartner({ uid, viewer, basePath = '/admin/forma
   const p = dataOf(read);
   const again = () => setTick((t) => t + 1);
   const sa = isSuperAdmin(viewer);
-  const crumbs = [{ label: 'Formation', to: basePath }, { label: 'Partners', to: `${basePath}/partners` }, { label: p ? partnerName(p) : 'Partner' }];
+  const crumbs = [{ label: 'Programs', to: '/admin/programs' }, { label: 'Formation', to: '/admin/formation' }, { label: 'Partners', to: '/admin/formation/partners' }, { label: p ? partnerName(p) : 'Partner' }];
 
   if (!p) {
     return (
