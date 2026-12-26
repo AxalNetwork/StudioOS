@@ -179,20 +179,21 @@ test('a key is counted at its own rate_per_minute: 429 with Retry-After past it'
 
 // ── The per-call checks ────────────────────────────────────────────────────
 
-test('a key without validate:write is not listed a write tool and cannot call one; the check itself answers insufficient_scope', async () => {
+test('a key without validate:write is not listed a write tool and cannot call one; the gate and the check answer the same insufficient_scope', async () => {
   const { env } = fixture();
   const { row, secret } = await key(env, { scopes: ['validate:read'] });
   const names = (await mcp(env, secret, 'tools/list')).body.result.tools.map((t: any) => t.name);
   assert.ok(!names.includes('submit_interview') && names.includes('list_companies'), names.join());
   const r = await call(env, secret, 'submit_interview', { company: P });
   assert.equal(r.body.result.isError, true);
-  assert.equal(json(r).error, server.NOT_AVAILABLE);
+  const gated = json(r);
   // Past the listing gate, the call's own scope check names the code and the key's remedy.
   const write = server.registeredTools().find((t) => t.name === 'submit_interview')!;
   const props = { userId: FOUNDER, clientId: `apikey:${row.uid}`, companies: [P], clientName: 'CI key', redirectHost: null, redirectUri: null, grantedAt: Math.floor(Date.now() / 1000) - 60, keyUid: row.uid };
   const direct = await server.callTool(env, props, null, write, { company: P }, ['validate:read']);
   const body = JSON.parse(direct.content[0].text);
   assert.deepEqual([body.code, body.error], ['insufficient_scope', 'This key needs validate:write for submit_interview. Create a key with that permission.']);
+  assert.deepEqual([gated.code, gated.error], [body.code, body.error], 'D10539: the listing gate answers the same');
   assert.match((direct as any)._meta[server.EXECUTION_META], UUID);
 });
 

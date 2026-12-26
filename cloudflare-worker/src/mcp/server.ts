@@ -32,8 +32,9 @@
  * its provider connected (`requiresConnection`). `createServer` registers
  * only the tools this principal may use: the token's scope covers the tool,
  * the plan is met, and the provider is connected and switched on for at least
- * one granted company. A tool left out answers a call by name exactly as an
- * unknown name does (`NOT_AVAILABLE`). Listing is not authorization: `callTool`
+ * one granted company. A tool left out for its scope or its connection answers a
+ * call by name with the code `callTool` gives (#10539, D10539); any other name
+ * answers as an unknown one does (`NOT_AVAILABLE`). Listing is not authorization: `callTool`
  * asks all of it again on every call. A tool's name is stable; a breaking
  * change registers `<name>_v2` beside it.
  */
@@ -194,7 +195,7 @@ function toolErrorCategory(status: number): UsageErrorCategory {
   return 'invalid_input';
 }
 
-/** What a tool this connection may not use answers, word for word what an unknown name answers. */
+/** What an unknown name answers, and the sentence for a tool whose plan or connection is missing. */
 export const NOT_AVAILABLE = 'That tool is not available on this connection.';
 /** The `_meta` keys a tool's listing and results carry. */
 export const META = { version: 'vc.axal/version', source: 'vc.axal/source' } as const;
@@ -229,12 +230,21 @@ export async function connectedCompanies(env: Env, userId: number, provider: str
   } catch { return []; }
 }
 
-/** Whether the principal may use the tool: its scope, its plan and, when it needs one, its connection. */
-export async function toolAvailable(env: Env, user: { id: number; role: string | null }, scope: readonly string[], companyIds: number[], tool: McpTool): Promise<boolean> {
-  if (!scope.some((granted) => granted === tool.requiredScope)) return false;
-  if (!(await toolEntitled(env, user, tool.entitlement))) return false;
-  if (tool.requiresConnection && !(await connectedCompanies(env, user.id, tool.provider, companyIds)).length) return false;
-  return true;
+/** What the principal lacks to use the tool, in the order `callTool` asks: its scope, its plan, then its connection. Null when nothing. */
+export async function toolLacks(env: Env, user: { id: number; role: string | null }, scope: readonly string[], companyIds: number[], tool: McpTool): Promise<'scope' | 'plan' | 'connection' | null> {
+  if (!scope.some((granted) => granted === tool.requiredScope)) return 'scope';
+  if (!(await toolEntitled(env, user, tool.entitlement))) return 'plan';
+  if (tool.requiresConnection && !(await connectedCompanies(env, user.id, tool.provider, companyIds)).length) return 'connection';
+  return null;
+}
+
+/** The missing-scope refusal: the listing gate and `callTool` answer the same sentence and code. */
+function scopeRefusal(tool: McpTool, props: GrantProps, outside: OutsidePrincipal | null): ToolRefused {
+  return new ToolRefused(outside && tool.name !== OUTSIDE_PROPOSE
+    ? 'This connection needs permission to read for its team role. Reconnect your assistant with Team read permission.'
+    : props.keyUid
+    ? `This key needs ${tool.requiredScope} for ${tool.name}. Create a key with that permission.`
+    : `This token needs ${tool.requiredScope} for ${tool.name}. Reconnect with that permission.`, 'insufficient_scope', 'scope');
 }
 
 /** The granted companies the user can still read. */
@@ -244,8 +254,12 @@ export async function liveCompanies(env: Env, props: GrantProps, user: Awaited<R
   }))).filter((c): c is { id: number; name: string } => c !== null);
 }
 
-/** The tools this principal is listed, or, when the grant no longer stands, none and the sentence why. */
-export async function listedTools(env: Env, props: GrantProps, scope: readonly string[], grantId: string | null = null): Promise<{ tools: McpTool[]; refusal: string | null }> {
+/**
+ * The tools this principal is listed, or, when the grant no longer stands, none and the sentence why.
+ * `denied` holds, by name and earlier name, the coded refusal of a tool left out for its scope or its
+ * connection (D10539). A tool left out for its plan, or for an outside assistant's role, is not in it.
+ */
+export async function listedTools(env: Env, props: GrantProps, scope: readonly string[], grantId: string | null = null): Promise<{ tools: McpTool[]; refusal: string | null; denied: Map<string, ToolRefused> }> {
   let principal: Awaited<ReturnType<typeof grantUser>>;
   let outside: OutsidePrincipal | null = null;
   try {
@@ -253,14 +267,20 @@ export async function listedTools(env: Env, props: GrantProps, scope: readonly s
     outside = await outsidePrincipal(env, props, grantId);
     if (outside) { props = outside.props; scope = outsideEffectiveScopes(scope); }
   } catch (e) {
-    if (e instanceof ToolRefused) return { tools: [], refusal: e.sentence };
+    if (e instanceof ToolRefused) return { tools: [], refusal: e.sentence, denied: new Map() };
     throw e;
   }
   const ids = (await liveCompanies(env, props, principal)).map((c) => c.id);
+  const denied = new Map<string, ToolRefused>();
   const ok = await Promise.all(REGISTRY.map(async (t) => {
     if (!outside && t.outsideOnly) return false;
     if (outside && !(await outsideToolAllowed(env, outside, t.name, t.requiredScope, t.readOnly))) return false;
-    return toolAvailable(env, principal, scope, ids, t);
+    const lacks = await toolLacks(env, principal, scope, ids, t);
+    if (lacks === 'scope' || lacks === 'connection') {
+      const answer = lacks === 'scope' ? scopeRefusal(t, props, outside) : new ToolRefused(NOT_AVAILABLE);
+      for (const n of [t.name, ...(t.aliases ?? [])]) denied.set(n, answer);
+    }
+    return lacks === null;
   }));
   const choices = outside ? outsideProposalChoices(outside) : [];
   return { tools: REGISTRY.filter((_, i) => ok[i]).map(t => outside && t.name === OUTSIDE_PROPOSE ? {
@@ -270,7 +290,7 @@ export async function listedTools(env: Env, props: GrantProps, scope: readonly s
       module: z.enum(choices.map(c => c.module) as [string, ...string[]]),
       option: z.enum([...new Set(choices.flatMap(c => c.options))] as [string, ...string[]]),
     },
-  } : t), refusal: null };
+  } : t), refusal: null, denied };
 }
 
 /**
@@ -328,11 +348,7 @@ export async function callTool(env: Env, props: GrantProps, grantId: string | nu
     }
     stage = 'scope';
     if (!scope.includes(tool.requiredScope)) {
-      throw new ToolRefused(outside && tool.name !== OUTSIDE_PROPOSE
-        ? 'This connection needs permission to read for its team role. Reconnect your assistant with Team read permission.'
-        : props.keyUid
-        ? `This key needs ${tool.requiredScope} for ${tool.name}. Create a key with that permission.`
-        : `This token needs ${tool.requiredScope} for ${tool.name}. Reconnect with that permission.`, 'insufficient_scope', 'scope');
+      throw scopeRefusal(tool, props, outside);
     }
     if (!(await toolEntitled(env, user, tool.entitlement))) throw new ToolRefused(NOT_AVAILABLE);
     if (grantId && !(await withinGrantLimit(env, grantId))) {
@@ -411,12 +427,15 @@ export async function callTool(env: Env, props: GrantProps, grantId: string | nu
 }
 
 /**
- * A call to a tool this principal is not listed is answered as an unknown
- * name is, in our words, before the SDK's handler: the SDK's own answer names
- * the tool as "not found". The SDK keeps its handlers in `_requestHandlers`;
+ * A call to a tool this principal is not listed is answered in our words,
+ * before the SDK's handler: the SDK's own answer names the tool as "not
+ * found". A tool missing its scope or its connection answers the code
+ * `callTool` gives (D10539), so a client can tell the two apart; any other
+ * name answers as an unknown one does, with no code. The SDK keeps its handlers in `_requestHandlers`;
  * `mcp_registry_d846.test.ts` fails if that ever moves.
  */
-function gateCalls(server: McpServer, listed: ReadonlySet<string>, refusal: string | null, aliases: ReadonlyMap<string, string> = new Map()) {
+function gateCalls(server: McpServer, listed: ReadonlySet<string>, refusal: string | null,
+  denied: ReadonlyMap<string, ToolRefused>, aliases: ReadonlyMap<string, string> = new Map()) {
   const handlers = (server.server as unknown as { _requestHandlers: Map<string, (req: any, extra: any) => Promise<unknown>> })._requestHandlers;
   const inner = handlers.get('tools/call');
   if (!inner) throw new Error('[mcp] the SDK has no tools/call handler to gate');
@@ -424,7 +443,10 @@ function gateCalls(server: McpServer, listed: ReadonlySet<string>, refusal: stri
     const asked = String(req?.params?.name);
     // D1315: an old name calls the listed tool it became, without being listed itself.
     const name = listed.has(asked) ? asked : aliases.get(asked);
-    if (!name) return Promise.resolve(text({ error: refusal ?? NOT_AVAILABLE }, true));
+    if (!name) {
+      const why = denied.get(asked);
+      return Promise.resolve(why ? errorResult(why.sentence, why.code, null) : text({ error: refusal ?? NOT_AVAILABLE }, true));
+    }
     return inner(name === asked ? req : { ...req, params: { ...req.params, name } }, extra);
   });
 }
@@ -439,7 +461,7 @@ export function toolAliases(tools: readonly McpTool[]): Map<string, string> {
 
 export async function createServer(env: Env, props: GrantProps, grantId: string | null, scope: readonly string[] = [], agentContext?: AgentMcpContext): Promise<McpServer> {
   const server = new McpServer({ name: 'StudioOS', version: '1.0.0' }, { jsonSchemaValidator: new CfWorkerJsonSchemaValidator() });
-  const { tools, refusal } = await listedTools(env, props, scope, grantId);
+  const { tools, refusal, denied } = await listedTools(env, props, scope, grantId);
   for (const tool of tools) {
     server.registerTool(tool.name, {
       title: tool.title,
@@ -451,7 +473,7 @@ export async function createServer(env: Env, props: GrantProps, grantId: string 
   }
   // With nothing listed the SDK never installs its tool handlers; install them so tools/list answers [].
   if (!tools.length) (server as unknown as { setToolRequestHandlers(): void }).setToolRequestHandlers();
-  gateCalls(server, new Set(tools.map((t) => t.name)), refusal, toolAliases(tools));
+  gateCalls(server, new Set(tools.map((t) => t.name)), refusal, denied, toolAliases(tools));
   return server;
 }
 

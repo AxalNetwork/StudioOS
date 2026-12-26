@@ -181,8 +181,9 @@ one updates this section in the same PR.
   - **On a tool call** (HTTP 200, a JSON-RPC result with `isError: true`).
     The text is `{ error: <sentence>, code, …extra }`, and `_meta` carries
     `vc.axal/execution_id`. The codes are:
-    - `insufficient_scope`: the key or token lacks the tool's scope. A tool the
-      principal is not listed answers `NOT_AVAILABLE`, as an unknown name does.
+    - `insufficient_scope`: the key or token lacks the tool's scope, whether or
+      not the tool was listed (D10539). A name no tool has answers
+      `NOT_AVAILABLE` with no code.
     - `insufficient_tokens`, with `status: 402`, `needed_microusd`,
       `available_microusd` and `add_tokens_href: "/pricing/products#token-packs"`.
       Both amounts are `null` until #2466's hold reports them, never 0.
@@ -192,7 +193,8 @@ one updates this section in the same PR.
     - `timeout`: past the tool's limit, 20 s unless the tool sets `timeoutMs`.
       The tool's `AbortSignal` aborts, so a hold can be released.
     - `unavailable`: our failure, an org cap or the kill switch.
-    - `refused`: any other check, such as a company outside the grant.
+    - `refused`: any other check, such as a company outside the grant or a
+      source that is not connected.
   - Every successful call's `_meta` also carries `vc.axal/execution_id`, a
     UUID per call. The tool receives it as `executionId`.
 - **Flag.** `API_KEYS_ENABLED`. When it is off, every route answers 404 and

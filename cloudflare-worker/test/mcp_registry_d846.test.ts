@@ -172,17 +172,32 @@ test('an unpaid plan drops a plan-gated tool; one Stripe is still retrying keeps
 
 // ── The hidden-tool call ─────────────────────────────────────────────────────
 
-test('a hidden tool called by name answers exactly as an unknown name does, and does not run', async () => {
+test('a hidden tool called by name: a missing connection is coded, a missing plan answers as an unknown name does, neither runs', async () => {
   const { env } = fixture();
   const client = await session(env, grant(BO, [P_BO]), READS);
   const hidden = await client.callTool({ name: 'get_build_progress', arguments: { company: P_BO } });
   const studio = await client.callTool({ name: 'd846_studio_only', arguments: {} });
   const unknown = await client.callTool({ name: 'no_such_tool', arguments: {} });
-  assert.deepEqual(hidden, unknown);
+  assert.deepEqual(body(hidden), { error: server.NOT_AVAILABLE, code: 'refused' }, 'D10539: the code callTool gives');
+  assert.equal(hidden.isError, true);
   assert.deepEqual(studio, unknown);
   assert.equal(unknown.isError, true);
   assert.deepEqual(body(unknown), { error: server.NOT_AVAILABLE });
   assert.ok(!JSON.stringify(hidden).includes('get_build_progress'), 'the answer does not name the tool');
+});
+
+test('a hidden tool missing its scope answers insufficient_scope by its name and its earlier name, before the connection is asked', async () => {
+  const { env } = fixture();
+  const client = await session(env, grant(BO, [P_BO]), ['connectors:read']);
+  const listed = await names(client);
+  for (const [name, now, scope] of [['get_build_progress', 'get_build_progress', 'build:read'], ['structure_with_axalvc', 'structure_with_axalvc', null], ['structure_with_studioos', 'structure_with_axalvc', null]] as const) {
+    assert.ok(!listed.includes(name), `${name} is not listed`);
+    const need = scope ?? server.registeredTools().find((t) => t.name === now)!.requiredScope;
+    const r = await client.callTool({ name, arguments: {} });
+    assert.equal(r.isError, true);
+    assert.deepEqual(body(r), { error: `This token needs ${need} for ${now}. Reconnect with that permission.`, code: 'insufficient_scope' }, name);
+  }
+  assert.deepEqual(body(await client.callTool({ name: 'no_such_tool', arguments: {} })), { error: server.NOT_AVAILABLE }, 'an unknown name still has no code');
 });
 
 test('a grant whose account has ended lists nothing, and a call answers why', async () => {
