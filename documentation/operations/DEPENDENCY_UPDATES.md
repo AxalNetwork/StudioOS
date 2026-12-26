@@ -35,6 +35,22 @@ successor: <PR link>   owner: <slot>, <session>
 
 Then close it. A bot pull request closed without this comment loses the link between the version and its repair.
 
+## The compatibility check
+
+An advisory job runs the contracts of the code that uses a changed manifest (D10421). It is not a required check, and it runs only once the owner has landed `dependency-compat.yml`.
+
+- **Mapped:** the job summary lists each contract and its result. A failed one names what broke. Its full output is in the `dependency-compat` artifact.
+- **Broad:** the change is too big for a shortcut, and the contracts job is skipped. Nothing was checked, so read the full suite.
+
+Run it on your own branch, from a clean checkout. It installs packages into the working tree:
+
+```sh
+node scripts/ci/dependency-compat.mjs plan --base "$(git merge-base origin/main HEAD)" --head HEAD
+node scripts/ci/dependency-compat.mjs run --base "$(git merge-base origin/main HEAD)" --head HEAD --evidence /tmp/dependency-compat
+```
+
+A new manifest needs a family in `scripts/lib/dependencyCompat.mjs`. Until it has one, its changes are broad.
+
 ## Evidence on a red run
 
 - **Image scans:** the meeting-bot and compute image workflows keep the scan report. #10419 makes the compute image keep its report, SBOM and phase status when its gate fails.
@@ -48,4 +64,4 @@ The images built from main get a weekly scheduled scan, with one maintenance iss
 
 - The retention figure for red-run dependency evidence.
 - Pairing a base-image digest with its matching package.
-- Whether the advisory dependency-compatibility battery (#10421) should exist.
+- Whether a transitive pre-1.0 or beta move should still make a change broad (D10421).
