@@ -147,7 +147,7 @@ export const EXISTING_FOUNDER_BANK: Question[] = [
 
   // ---- LEGAL ----------------------------------------------------------
   ...block('LEGAL', '/raise/legal-engine/incorporation', 'legal/incorporation', [
-    { id: 'founder.captable.entity', prompt: 'Are you incorporated? If yes, what entity (e.g. Delaware C-Corp)?', kind: 'short', imp: 'critical' },
+    { id: 'founder.captable.entity', prompt: 'Are you incorporated? If yes, what kind of company, and where?', kind: 'short', imp: 'critical' },
     { id: 'founder.captable.ownership', prompt: 'Roughly, who owns the company today? (e.g. "Founders 80%, ESOP 10%, Angels 10%")', imp: 'high' },
     { id: 'founder.compliance.status', prompt: 'Compliance — anything overdue (83(b), annual filings, taxes)?', imp: 'high' },
     { id: 'founder.legal.ip_assignment_status', prompt: 'Have all employees + contractors signed IP assignment agreements?', kind: 'select', opts: ['All signed','Partial','None','Unknown'], imp: 'high' },
