@@ -2,11 +2,8 @@
   "note": "Blind runtime ADD COLUMN per file, on record (#4568 R2-04). Only ever lowered: move a file onto runSchemaBootstrap or a migration, then lower or remove its entry.",
   "files": {
     "cloudflare-worker/src/routes/admin.ts": 8,
-    "cloudflare-worker/src/routes/contacts.ts": 2,
     "cloudflare-worker/src/routes/decks.ts": 13,
-    "cloudflare-worker/src/routes/email.ts": 3,
     "cloudflare-worker/src/routes/investor_signals.ts": 9,
-    "cloudflare-worker/src/routes/network.ts": 12,
     "cloudflare-worker/src/routes/projects.ts": 16,
     "cloudflare-worker/src/services/githubSync.ts": 9
   }

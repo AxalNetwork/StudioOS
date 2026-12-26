@@ -5,7 +5,7 @@ import { requireAuth, requireSuperAdmin } from '../auth';
 import { hashEmail } from '../util/hashEmail';
 import { generateUniqueShortReferralCode } from '../services/referrals/codes';
 import { resolveReferralCode } from '../services/referrals/resolveCode';
-import { bindingKey } from '../util/schemaBootstrap';
+import { bindingKey, runSchemaGroups } from '../util/schemaBootstrap';
 import { refuse } from '../util/refusal';
 import { isInfluencer, payoutGate, payoutReadiness } from '../services/influencer/payoutReadiness';
 import { logAdminAction } from '../services/adminAudit';
@@ -15,7 +15,7 @@ import { suffixAmount } from '../../../frontend/src/lib/money.js';
 const network = new Hono<{ Bindings: Env }>();
 
 const MIGRATED = new WeakMap<object, boolean>();
-async function ensureSchema(env: Env) {
+export async function ensureNetworkSchema(env: Env) {
   if (MIGRATED.get(bindingKey(env))) return;
   const db = env.DB;
   const stmts = [
@@ -104,7 +104,7 @@ async function ensureSchema(env: Env) {
     // D4292 (migration 202611031345): when a held subscription commission becomes payable.
     `ALTER TABLE commissions ADD COLUMN payable_at TEXT`,
   ];
-  for (const s of stmts) { try { await db.prepare(s).run(); } catch {} }
+  const ready = await runSchemaGroups(env, 'network', stmts.map((s) => [s]));
 
   // Seed default rules (idempotent via INSERT OR IGNORE)
   const seeds: Array<[string, string, number | null, number | null, string]> = [
@@ -119,7 +119,7 @@ async function ensureSchema(env: Env) {
       await db.prepare(`INSERT OR IGNORE INTO commission_rules (rule_key, source_type, amount_cents, percentage_bps, description) VALUES (?, ?, ?, ?, ?)`).bind(key, st, amt, bps, desc).run();
     } catch {}
   }
-  MIGRATED.set(bindingKey(env), true);
+  if (ready) MIGRATED.set(bindingKey(env), true);
 }
 
 // Task #4 (DH) — Brand-new codes use the 6-char Crockford-base32 short
@@ -164,7 +164,7 @@ export async function fireCommissionEvent(
   sourceId: string,
   amountForBps: number = 0,
 ): Promise<void> {
-  await ensureSchema(env);
+  await ensureNetworkSchema(env);
   const sql = getSQL(env);
   try {
     const refRows = await sql`SELECT id, referrer_id FROM referrals WHERE referred_id = ${referredUserId}`;
@@ -259,14 +259,14 @@ export async function firePurchaseCommission(
   const commissionCents = Math.round((args.amountCents * Math.min(pct, 100)) / 100);
   if (commissionCents <= 0) return;
 
-  await ensureSchema(env);
+  await ensureNetworkSchema(env);
   const currency = (args.currency || 'USD').toUpperCase();
   const description = args.productName
     ? `Referral commission (${pct}% of ${args.productName})`
     : `Referral commission (${pct}% of purchase)`;
 
   // Idempotent on (user_id, source_type, source_id) — UNIQUE index seeded in
-  // ensureSchema. source_id is the PaymentIntent id so a webhook retry no-ops
+  // ensureNetworkSchema. source_id is the PaymentIntent id so a webhook retry no-ops
   // on the row itself; `isNew` gates the once-only side effects below.
   const ins = await env.DB.prepare(
     `INSERT OR IGNORE INTO commissions
@@ -347,14 +347,10 @@ async function fireJoinedInviteNotifications(env: Env, newUserId: number): Promi
     rows = r?.results || [];
   } catch (e: any) {
     // joined_notified_at column may not exist on the oldest dev DBs —
-    // the lazy ensureSchema in email.ts adds it on first /invites read.
+    // the lazy ensureInviteSchema in email.ts adds it on first /invites read.
     // Trigger that path inline so registration still fires the notify.
     if (/no such column.*joined_notified_at/i.test(String(e?.message || ''))) {
-      try {
-        await env.DB.prepare(
-          `ALTER TABLE referral_invites ADD COLUMN joined_notified_at TIMESTAMP`
-        ).run();
-      } catch { /* duplicate — fine */ }
+      await runSchemaGroups(env, 'referral invites', [[`ALTER TABLE referral_invites ADD COLUMN joined_notified_at TIMESTAMP`]]);
       const r2: any = await env.DB.prepare(
         `SELECT id, sender_user_id
            FROM referral_invites
@@ -441,7 +437,7 @@ async function fireJoinedInviteNotifications(env: Env, newUserId: number): Promi
 // Internal: called from auth registration to attach a referrer
 export async function attachReferral(env: Env, newUserId: number, refCode: string): Promise<boolean> {
   if (!refCode) return false;
-  await ensureSchema(env);
+  await ensureNetworkSchema(env);
   // Task #4 (DH) — resolve through the back-compat helper so historical
   // `AXAL-XXXXXX(XX)` invite URLs still attach correctly.
   const referrerId = await resolveReferralCode(env, refCode);
@@ -498,7 +494,7 @@ export async function attachReferral(env: Env, newUserId: number, refCode: strin
 
 network.get('/referral/code', async (c) => {
   const user = await requireAuth(c);
-  await ensureSchema(c.env);
+  await ensureNetworkSchema(c.env);
   const code = await ensureReferralCode(c.env, user.id);
   const baseUrl = c.env.APP_URL || 'https://axal.vc';
   // Task #4 (DH) — surface the legacy AXAL- code (if present) so the
@@ -523,7 +519,7 @@ network.get('/referral/code', async (c) => {
 
 network.get('/referral/list', async (c) => {
   const user = await requireAuth(c);
-  await ensureSchema(c.env);
+  await ensureNetworkSchema(c.env);
   const sql = getSQL(c.env);
   // D572 — `referred_role` is the account's role as it stands now, which is
   // what the sign-up list shows. `users.role` is NOT NULL, so every row has one.
@@ -577,7 +573,7 @@ function currencyTotals(rows: any[]) {
 
 network.get('/commissions/me', async (c) => {
   const user = await requireAuth(c);
-  await ensureSchema(c.env);
+  await ensureNetworkSchema(c.env);
   const sql = getSQL(c.env);
   try {
     // `payout_id` is the payout that last claimed the commission, from the
@@ -600,7 +596,7 @@ network.get('/commissions/me', async (c) => {
 
 network.get('/admin/commissions', async (c) => {
   await requireSuperAdmin(c);
-  await ensureSchema(c.env);
+  await ensureNetworkSchema(c.env);
   const sql = getSQL(c.env);
   const rows = await sql`
     SELECT c.*, u.email, u.name,
@@ -612,7 +608,7 @@ network.get('/admin/commissions', async (c) => {
 
 network.get('/admin/commission-rules', async (c) => {
   await requireSuperAdmin(c);
-  await ensureSchema(c.env);
+  await ensureNetworkSchema(c.env);
   const sql = getSQL(c.env);
   const rows = await sql`
     SELECT r.*, u.name AS updated_by_name
@@ -645,7 +641,7 @@ function ruleIntOrNull(v: unknown, max: number): number | null | 'bad' {
  */
 network.patch('/admin/commission-rules/:key', async (c) => {
   const admin = await requireSuperAdmin(c);
-  await ensureSchema(c.env);
+  await ensureNetworkSchema(c.env);
   const key = c.req.param('key');
   const body = await c.req.json().catch(() => null);
   if (!body || typeof body !== 'object') {
@@ -781,7 +777,7 @@ export function readPayoutDestination(label: unknown, last4: unknown):
 
 network.get('/payouts/me', async (c) => {
   const user = await requireAuth(c);
-  await ensureSchema(c.env);
+  await ensureNetworkSchema(c.env);
   const sql = getSQL(c.env);
   try {
     const rows = await sql`SELECT * FROM payouts WHERE user_id = ${user.id} ORDER BY created_at DESC`;
@@ -792,7 +788,7 @@ network.get('/payouts/me', async (c) => {
 
 network.post('/payout/request', async (c) => {
   const user = await requireAuth(c);
-  await ensureSchema(c.env);
+  await ensureNetworkSchema(c.env);
   const {
     amount_cents, payout_method, payout_details, currency, destination_label, destination_last4,
   } = await c.req.json().catch(() => ({}));
@@ -896,7 +892,7 @@ network.post('/payout/request', async (c) => {
 
 network.patch('/admin/payouts/:id/process', async (c) => {
   const adminUser = await requireSuperAdmin(c);
-  await ensureSchema(c.env);
+  await ensureNetworkSchema(c.env);
   const id = parseInt(c.req.param('id'));
   const { action, failure_reason } = await c.req.json().catch(() => ({ action: 'complete' }));
   if (!['complete', 'fail', 'process'].includes(action)) return c.json({ error: 'action must be complete|fail|process' }, 400);
@@ -973,7 +969,7 @@ network.patch('/admin/payouts/:id/process', async (c) => {
 
 network.get('/admin/payouts', async (c) => {
   await requireSuperAdmin(c);
-  await ensureSchema(c.env);
+  await ensureNetworkSchema(c.env);
   const sql = getSQL(c.env);
   try {
     // D572 — the processor's name beside the id. LEFT JOIN: a payout nobody
