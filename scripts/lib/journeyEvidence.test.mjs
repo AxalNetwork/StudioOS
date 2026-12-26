@@ -1,10 +1,13 @@
 /** D10667 (#10667): what the journey evidence record counts, what it does not, and what it recommends. */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
 import { BROWSER, CASES, buildRecord, filesOf, indexProblems, judge, renderRecord } from './journeyEvidence.mjs';
 import { resultOf } from './journeyReporter.mjs';
-import { browserRuns } from '../journey-evidence.mjs';
+import { browserRuns, importedBy, productOf } from '../journey-evidence.mjs';
 
 const read = (p) => readFileSync(new URL(`../../${p}`, import.meta.url), 'utf8');
 const INDEX = JSON.parse(read('documentation/operations/JOURNEY_EVIDENCE.json'));
@@ -132,4 +135,30 @@ test('a skipped, todo or cancelled test is never written as a pass', () => {
   // On this record's first run every browser check failed because no browser could open; that says nothing about the product.
   const shut = { title: 'd', file: 'x.spec.mjs', tests: [{ results: [{ status: 'failed', retry: 0, error: { message: "browserType.launch: Executable doesn't exist" } }] }] };
   assert.equal(browserRuns({ suites: [{ specs: [shut] }] }, 'dir')[0].result, 'missing');
+});
+
+test('same product means every file that ships, with what the code imports from outside its folder, and no test', () => {
+  const root = mkdtempSync(join(tmpdir(), 'journey-product-'));
+  const git = (...a) => { const r = spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.test', '-c', 'commit.gpgsign=false', ...a], { cwd: root, encoding: 'utf8' }); assert.equal(r.status, 0, r.stderr); };
+  const put = (files) => { for (const [f, text] of Object.entries(files)) { mkdirSync(join(root, dirname(f)), { recursive: true }); writeFileSync(join(root, f), text); } git('add', '-A'); git('commit', '-qm', 'x'); return productOf('HEAD', root); };
+  try {
+    git('init', '-q');
+    const first = put({
+      'cloudflare-worker/src/a.ts': "import { b } from '../../scripts/lib/b.mjs';\nimport { d } from './d';\nconst e = await import('../jobs/e');\n", 'cloudflare-worker/src/d.ts': '',
+      'scripts/lib/b.mjs': "export { c } from './c.mjs';\n", 'scripts/lib/c.mjs': '1', 'scripts/lib/b.test.mjs': '1', 'cloudflare-worker/jobs/e.ts': '1',
+      'frontend/src/p.jsx': "import '../../shared/q.js';\n", 'shared/q.js': '1',
+      ...Object.fromEntries(['cloudflare-worker/sql/x.sql', 'cloudflare-worker/package-lock.json', 'frontend/public/x', 'frontend/index.html', 'frontend/package-lock.json', 'frontend/vite.config.js', 'package-lock.json', 'wrangler.toml'].map((f) => [f, '1'])),
+    });
+    assert.deepEqual(importedBy('HEAD', root), ['cloudflare-worker/jobs/e.ts', 'scripts/lib/b.mjs', 'scripts/lib/c.mjs', 'shared/q.js']);
+    assert.equal(put({ 'scripts/lib/b.test.mjs': '2', 'scripts/lib/unused.mjs': '1' }), first, 'a test is not the product');
+    let last = first;
+    for (const f of ['scripts/lib/c.mjs', 'cloudflare-worker/jobs/e.ts', 'shared/q.js', 'cloudflare-worker/package-lock.json', 'cloudflare-worker/src/d.ts']) {
+      const now = put({ [f]: '2' });
+      assert.ok(now && now !== last, `${f} changed and the product did not`);
+      last = now;
+    }
+  } finally { rmSync(root, { recursive: true, force: true }); }
+  // And on this repository: a script the Worker imports, and one that script imports.
+  const here = importedBy('HEAD');
+  for (const f of ['scripts/lib/prOverlap.mjs', 'scripts/lib/ciScorecard.mjs']) assert.ok(here.includes(f), f);
 });

@@ -42,7 +42,8 @@
               "file": "cloudflare-worker/test/research_fund_shortlist_7845.test.ts",
               "title": "runtime withdrawal between preflight and batch refuses all rows and leaves no request"
             }
-          ]
+          ],
+          "gap": "These withdraw the fund list. Nobody but the founder can read a shortlist yet, so a reader who loses access is not tested (#10632)."
         }
       },
       "browser": {
@@ -604,9 +605,13 @@
         {
           "file": "cloudflare-worker/test/agent_lifecycle_4594.test.ts",
           "title": "A3. Refusals: …"
+        },
+        {
+          "file": "cloudflare-worker/test/cloudflare_boundaries_10612.test.ts",
+          "title": "a request for another venture yields no fund, no count, no link, no write and no billable work"
         }
       ],
-      "gap": "The boundary matrix for every venture journey is #10612."
+      "gap": "Only the investor shortlist is tested across two ventures at every store. The other journeys are part of #4570."
     },
     {
       "id": "T02",
@@ -709,9 +714,17 @@
         {
           "file": "cloudflare-worker/test/deal_release_5458.test.ts",
           "title": "AC5 · retrieval decides again: …"
+        },
+        {
+          "file": "cloudflare-worker/test/data_room_privacy_10619.test.ts",
+          "title": "two companies and sibling ventures: …"
+        },
+        {
+          "file": "cloudflare-worker/test/data_room_privacy_10619.test.ts",
+          "title": "a deleted file restored from a local copy stays shut: …"
         }
       ],
-      "gap": "Uploaded files, retrieval and agent memory under one rule is #10619."
+      "gap": "These cover uploaded files and their search. Agent memory is not tested here."
     },
     {
       "id": "T08",
@@ -855,9 +868,13 @@
         {
           "file": "cloudflare-worker/test/byoc_runner_5572.test.ts",
           "title": "a runner missing any enforcement feature is refused untrusted work; …"
+        },
+        {
+          "file": "cloudflare-worker/test/data_room_privacy_10619.test.ts",
+          "title": "a file refused on its bytes is quarantined: …"
         }
       ],
-      "gap": "No test follows unreviewed content into retrieval; that is #10619."
+      "gap": "The check on an uploaded file covers its type and size, not what it says."
     },
     {
       "id": "T15",
@@ -936,7 +953,7 @@
           "title": "D9602 part 5: …"
         }
       ],
-      "gap": "One person holding different roles in two projects of a company is #10612."
+      "gap": "No test gives one person different roles in two projects of a company. The role matrix is #4570."
     },
     {
       "id": "T19",
@@ -1038,9 +1055,17 @@
         {
           "file": "cloudflare-worker/test/agent_lifecycle_4594.test.ts",
           "title": "A1. Workflow path: …"
+        },
+        {
+          "file": "cloudflare-worker/test/ai_admission_10617.test.ts",
+          "title": "a burst of 40 above the limit admits exactly what fits, …"
+        },
+        {
+          "file": "cloudflare-worker/test/ai_admission_10617.test.ts",
+          "title": "a redelivery reuses the reservation, …"
         }
       ],
-      "gap": "One hold across concurrent deliveries is #10617."
+      "gap": "The shared reservation ships switched off, and covers calls through the AI router only (D10617)."
     },
     {
       "id": "T25",

@@ -20,7 +20,7 @@ import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join, relative } from 'node:path';
+import { join, posix, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { VERSION_PATH } from './lib/deployProvenance.mjs';
@@ -28,15 +28,39 @@ import { HOSTS, buildRecord, filesOf, renderRecord } from './lib/journeyEvidence
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const INDEX = 'documentation/operations/JOURNEY_EVIDENCE.json';
-/** What a release ships. Two commits with the same trees here are the same product, whatever their tests say. */
-const PRODUCT = ['cloudflare-worker/src', 'cloudflare-worker/sql', 'frontend/src', 'frontend/public', 'frontend/index.html',
-  'frontend/package-lock.json', 'package-lock.json', 'wrangler.toml'];
+/** What a release ships, with every file those two source folders import from elsewhere (`importedBy`). Two commits with
+ * the same files here are the same product, whatever their tests say. */
+const SOURCES = ['cloudflare-worker/src', 'frontend/src'];
+const PRODUCT = [...SOURCES, 'cloudflare-worker/sql', 'cloudflare-worker/package-lock.json', 'frontend/public', 'frontend/index.html',
+  'frontend/package-lock.json', 'frontend/vite.config.js', 'package-lock.json', 'wrangler.toml'];
 
-const git = (...a) => { const r = spawnSync('git', a, { cwd: ROOT, encoding: 'utf8' }); return r.status === 0 ? r.stdout.trim() : null; };
+const gitIn = (root, ...a) => { const r = spawnSync('git', a, { cwd: root, encoding: 'utf8', maxBuffer: 1 << 28 }); return r.status === 0 ? r.stdout.trim() : null; };
+const git = (...a) => gitIn(ROOT, ...a);
 const commitOf = (ref) => git('rev-parse', '--verify', '--quiet', `${ref}^{commit}`);
-export function productOf(commit) {
-  const trees = PRODUCT.map((p) => git('rev-parse', '--verify', '--quiet', `${commit}:${p}`));
-  return trees.some((t) => !t) ? null : createHash('sha256').update(trees.join('\n')).digest('hex').slice(0, 16);
+const RELATIVE = /(?:from|import\(|import)\s*['"](\.[^'"]+)['"]/g;
+
+/** The files outside SOURCES that the code in them imports at this commit, and what those import in turn. */
+export function importedBy(commit, root = ROOT) {
+  const files = new Set((gitIn(root, 'ls-tree', '-r', '--name-only', commit) ?? '').split('\n'));
+  const found = new Set();
+  const follow = (from, text) => {
+    for (const [, spec] of text.matchAll(RELATIVE)) {
+      const at = posix.join(posix.dirname(from), spec);
+      const file = SOURCES.some((s) => at.startsWith(`${s}/`)) ? null : [at, ...['.ts', '.mjs', '.js', '.jsx'].map((x) => at + x)].find((f) => files.has(f));
+      if (file) found.add(file);
+    }
+  };
+  for (const line of (gitIn(root, 'grep', '-E', '[\'"]\\.\\./', commit, '--', ...SOURCES) ?? '').split('\n')) {
+    const [, from, text] = /^[^:]+:([^:]+):(.*)$/.exec(line) ?? [];
+    if (from) follow(from, text);
+  }
+  for (const file of found) follow(file, gitIn(root, 'show', `${commit}:${file}`) ?? ''); // a Set also visits what is added on the way
+  return [...found].sort();
+}
+
+export function productOf(commit, root = ROOT) {
+  const trees = [...PRODUCT, ...importedBy(commit, root)].map((p) => [p, gitIn(root, 'rev-parse', '--verify', '--quiet', `${commit}:${p}`)]);
+  return trees.some(([, t]) => !t) ? null : createHash('sha256').update(trees.map((t) => t.join(' ')).join('\n')).digest('hex').slice(0, 16);
 }
 const migrationsOf = (commit) => (git('ls-tree', '--name-only', `${commit}:cloudflare-worker/sql/migrations`) ?? '').split('\n').filter((f) => f.endsWith('.sql')).sort();
 
