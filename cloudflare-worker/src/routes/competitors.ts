@@ -359,14 +359,18 @@ const classOf = (c: Candidate): string | null => (c.classification ? JSON.string
 const storedClass = (row: { classification_json?: unknown }): StoredClass | null => safeParse(row.classification_json, null) as StoredClass | null;
 
 /**
- * D7837: the SET of a class a member saves. Changing it records it as theirs and drops the reasons, which were for the
- * class the pages gave. Binds the class three times: whether it was sent, then its value twice.
+ * D7837: a member's edit of one row; what was not sent stays. Changing the class records it as theirs and drops the
+ * reasons, which were for the class the pages gave. With a version, only while the analysis is still at it.
  */
-const MEMBER_CLASS_SQL = `classification_json = CASE WHEN ? AND category IS NOT ?
+const MEMBER_EDIT_SQL = `UPDATE competitor_candidates SET name = CASE WHEN ?1 THEN ?2 ELSE name END,
+    classification_json = CASE WHEN ?3 AND category IS NOT ?4
       THEN json_set(json_remove(COALESCE(classification_json, '{}'), '$.reasons'), '$.by', 'member') ELSE classification_json END,
-    category = CASE WHEN ? THEN ? ELSE category END`;
-const memberClassBinds = (category: string | undefined): Array<number | string | null> =>
-  [Number(category !== undefined), category ?? null, Number(category !== undefined), category ?? null];
+    category = CASE WHEN ?3 THEN ?4 ELSE category END, summary = CASE WHEN ?5 THEN ?6 ELSE summary END
+  WHERE analysis_id = ?7 AND id = ?8
+    AND (?9 IS NULL OR EXISTS (SELECT 1 FROM competitor_analysis_outputs WHERE analysis_id = ?7 AND version = ?9))`;
+const memberEdit = (db: Env['DB'], analysisId: string, id: string, edit: { name?: string | null; category?: string; summary?: string | null }, version: number | null) =>
+  db.prepare(MEMBER_EDIT_SQL).bind(Number(edit.name !== undefined), edit.name ?? null, Number(edit.category !== undefined), edit.category ?? null,
+    Number(edit.summary !== undefined), edit.summary ?? null, analysisId, id, version);
 
 const INSERT_SOURCE_SQL = "INSERT INTO competitor_sources (id, analysis_id, candidate_id, url, kind, title, status, fetched_at, origin, content_hash) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'fetched', ?)";
 
@@ -597,10 +601,7 @@ async function saveText(env: Env, userId: number, analysisId: string, body: Reco
     stmts.push(db.prepare(`UPDATE competitor_analysis_outputs SET output_json = ?, edited = 1, updated_at = ?, sections_edited_json = ?
       WHERE analysis_id = ? AND version = ?`).bind(JSON.stringify(next), at, JSON.stringify(edited), analysisId, current));
   }
-  for (const edit of edits) stmts.push(db.prepare(`UPDATE competitor_candidates SET
-    name = CASE WHEN ? THEN ? ELSE name END, ${MEMBER_CLASS_SQL}, summary = CASE WHEN ? THEN ? ELSE summary END
-    WHERE analysis_id = ? AND id = ? AND EXISTS (SELECT 1 FROM competitor_analysis_outputs WHERE analysis_id = ? AND version = ?)`)
-    .bind(Number(edit.name !== undefined), edit.name ?? null, ...memberClassBinds(edit.category), Number(edit.summary !== undefined), edit.summary ?? null, analysisId, edit.id, analysisId, current));
+  for (const edit of edits) stmts.push(memberEdit(db, analysisId, edit.id, edit, current));
   if (savesText || edits.length) stmts.push(db.prepare(`UPDATE competitor_analyses SET edited = 1, updated_at = ?
     WHERE id = ? AND EXISTS (SELECT 1 FROM competitor_analysis_outputs WHERE analysis_id = ? AND version = ?)`)
     .bind(at, analysisId, analysisId, current));
@@ -1049,9 +1050,11 @@ competitors.patch('/:id/candidates/:cid', async (c) => {
   if (isSubjectMatch(inputs.subject, { name: name ?? rows[0].name, url: rows[0].url, domain: rows[0].domain })) return c.json({ error: 'subject_not_candidate', message: 'The subject of this analysis cannot be its own competitor.' }, 400);
   const at = nowIso();
   await c.env.DB.batch([
-    c.env.DB.prepare(`UPDATE competitor_candidates SET name = CASE WHEN ? THEN ? ELSE name END,
-      ${MEMBER_CLASS_SQL}, summary = CASE WHEN ? THEN ? ELSE summary END WHERE analysis_id = ? AND id = ?`)
-      .bind(Number('name' in body), name, ...memberClassBinds('category' in body ? String(body.category) : undefined), Number('summary' in body), typeof body.summary === 'string' ? body.summary.slice(0, 4000) : null, id, cid),
+    memberEdit(c.env.DB, id, cid, {
+      name: 'name' in body ? name : undefined,
+      category: 'category' in body ? String(body.category) : undefined,
+      summary: 'summary' in body ? (typeof body.summary === 'string' ? body.summary.slice(0, 4000) : null) : undefined,
+    }, null),
     c.env.DB.prepare('UPDATE competitor_analyses SET edited = 1, updated_at = ? WHERE id = ?').bind(at, id),
   ]);
 
