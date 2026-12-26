@@ -224,7 +224,7 @@ export const NEW_FOUNDER_SPINOUT_BANK: Question[] = [
 
   // ---- WEEK 4 — Incorporation + Capital ------------------------------
   { id: 'founder.captable.entity', persona: 'founder', section: 'LEGAL',
-    prompt: 'Are you ready to incorporate? If so, what entity (e.g. Delaware C-Corp)?',
+    prompt: 'Are you ready to incorporate? If so, what kind of company, and where?',
     input_kind: 'short', importance: 'critical',
     unlock_required: { week: 4 },
     page_target: '/raise/legal-engine/incorporation', doc_anchor: 'legal/incorporation',
