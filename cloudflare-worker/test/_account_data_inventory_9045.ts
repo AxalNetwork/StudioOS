@@ -302,6 +302,8 @@ const D1_TABLES: ReadonlyArray<readonly [string, string, Group]> = [
   ['dd_findings', 'resolved_by_user_id owner_user_id raised_by_user_id', 'personal'],
   ['dd_item_evidence', 'added_by_user_id', 'personal'],
   ['dd_reports', 'generated_by_user_id', 'personal'],
+  ['dd_memo_items', 'owner_user_id', 'personal'],
+  ['dd_memo_versions', 'frozen_by', 'personal'],
   ['dd_request_reminders', 'sent_by_user_id', 'communications'],
   ['dd_requests', 'created_by_user_id withdrawn_by_user_id', 'personal'],
   ['dd_reviewers', 'user_id', 'personal'],
