@@ -1,8 +1,8 @@
 # 20-row task ledger — S07 / B1, 2026-12-14
 
-Statuses: `verified` (already on the PR head, checked here), `implemented locally` (new commit in the bundle,
-not pushed), `published for review`, `blocked`, `not started`. Main `5f02a5ad7f`. "Local" SHAs are in
-`s07-b1-2026-12-14.bundle`.
+Statuses: `verified` (already on the PR head, checked here), `implemented locally` (new commit, now in `patches/`,
+not pushed), `published for review`, `blocked`, `not started`. Main `5f02a5ad7f`. "Local" SHAs were in
+the git bundle, since removed (#10739); the same commits are in `patches/`.
 
 | # | Issue | Task | Status | Commit | Evidence | Remaining action |
 |---|---|---|---|---|---|---|
