@@ -47,6 +47,7 @@ import { missingTools } from './skills';
 import { skillByUid, versionRoles, versionTools, type SkillRow } from './skillLinks';
 import { skillRunRefusal } from './skillModeration';
 import { requireCapability, toolCapability } from '../agentCapabilities';
+import { effectiveBook } from './teams';
 
 type VersionRow = { version: number; roles_json: string; allowed_tools_json: string; output_kind: string; evidence_json: string | null };
 
@@ -147,8 +148,10 @@ export async function workflowContext(env: Env, companyId: number, def: Workflow
       if (!(await requireCapability(env, { id: a.id }, toolCapability(tool))).ok) continue;
       grants.push(tool);
     }
+    // #4535 part 6: the reads a run of this agent may carry, from the same book the run itself uses.
+    const { reads } = (await effectiveBook(env, { kind: 'company', id: companyId, uid: '', name: '' }, a.role_key)).rules;
     agents[role] = {
-      uid: a.uid, role_key: a.role_key, company_id: companyId, status: a.status, grants,
+      uid: a.uid, role_key: a.role_key, company_id: companyId, status: a.status, grants, reads: Array.isArray(reads) ? reads : [],
       pins: Object.fromEntries(links.map((l) => [l.uid, Number(l.version)])), model: a.model_id ?? null,
     };
   }
