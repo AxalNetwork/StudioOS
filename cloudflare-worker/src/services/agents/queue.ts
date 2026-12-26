@@ -31,7 +31,7 @@ import { chargedFor } from './agentRun';
 import { disclaimerKeyForRole } from './disclaimers';
 import { moduleOf } from './catalogue';
 import { personaDto, personaOf } from './personas';
-import { roomDecisionRefusal } from '../teamRoomRequests';
+import { SUPPORT_REFUSAL, askedInRoom, roomDecisionRefusal } from '../teamRoomRequests';
 import { NeverFillRefusal, decideRailAs, type RailDecision, type RailProposal, type RailProposalStatus } from '../railProposals';
 import { canManage, canRead, closedProjects, logEvent, scopeCols, scopeOfAgent, type AgentRow, type Scope, type Spend } from './teams';
 
@@ -293,9 +293,10 @@ export async function queueItem(env: Env, user: User, uid: string): Promise<{ ok
 
 /**
  * The press from the queue: the scope's manager or the agent's sponsor, once.
- * Throws `NeverFillRefusal` (from `decideRailAs`) for a field Eadwyn never fills.
+ * Throws `NeverFillRefusal` (from `decideRailAs`) for a field Eadwyn never fills. `support` says whether the press comes
+ * from a support session; it is asked only for a room's proposal, which only the named person may decide.
  */
-export async function queueDecide(env: Env, user: User, uid: string, decision: RailDecision, payload: Record<string, unknown> | null): Promise<{ ok: true; item: QueueItem } | QueueRefusal> {
+export async function queueDecide(env: Env, user: User, uid: string, decision: RailDecision, payload: Record<string, unknown> | null, support: () => Promise<boolean>): Promise<{ ok: true; item: QueueItem } | QueueRefusal> {
   const r = await rowByUid(env, uid);
   const s = r && await scopeOfAgent(env, agentPart(r));
   if (!r || !s) return missing();
@@ -305,6 +306,7 @@ export async function queueDecide(env: Env, user: User, uid: string, decision: R
   if (!sponsor && !(await canManage(env, s, user))) return no(403, 'not_manager', 'Only the team’s editors, or the person who added this agent, can decide its proposals.');
   if (r.status !== 'proposed') return closed(env, r);
   // #9283 part 2: asked for in a team room, it is decided by the person named there.
+  if (await askedInRoom(env, r.uid) && await support()) return no(403, SUPPORT_REFUSAL.code, SUPPORT_REFUSAL.message);
   const named = await roomDecisionRefusal(env, r.uid, user.id, decision);
   if (named) return no(403, named.code, named.message, { approver: named.approver });
   let decided: RailProposal | null;

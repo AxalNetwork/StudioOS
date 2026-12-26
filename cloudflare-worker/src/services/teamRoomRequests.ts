@@ -41,7 +41,7 @@ export const REQUEST_REFUSALS = Object.freeze({
   agent_ambiguous: 'More than one agent here has that name. Pick one from the list.',
   approver_not_allowed: 'Pick an approver who is in this room and is the agent\'s sponsor or a manager of this team.',
   action_not_allowed: 'That agent does not do this. Pick one of its own actions.',
-  request_key_reused: 'This was already sent with other words. Send it again as a new message.',
+  request_key_reused: 'This was already sent with other words, or to another agent or approver. Send it again as a new message.',
 });
 export type RequestRefusalCode = keyof typeof REQUEST_REFUSALS;
 
@@ -258,21 +258,42 @@ export type AskInput = {
 type Ask = { ok: true; messageUid: string; created: boolean } | { ok: false; status: number; code: RequestRefusalCode };
 const no = (status: number, code: RequestRefusalCode): Ask => ({ ok: false, status, code });
 
+/** Whether a mention's words are this agent's own name or its persona's. */
+const answersTo = (a: AgentRow, v: string): boolean => {
+  const want = v.trim().replace(/^@/, '').toLowerCase();
+  return !!want && [nameOf(a), a.first_name, personaOf(a.persona_key)?.name].some((n) => n && n.toLowerCase() === want);
+};
+
 /** The space's agent a mention names: by its uid, else by its own name or its persona's. */
 async function mentioned(env: Env, s: ScopeRef, v: string): Promise<AgentRow | 'ambiguous' | null> {
   const agents = await agentsOfSpace(env, s);
   const byUid = agents.find((a) => a.uid === v);
   if (byUid) return byUid;
-  const want = v.trim().replace(/^@/, '').toLowerCase();
-  const named = want ? agents.filter((a) => [nameOf(a), a.first_name, personaOf(a.persona_key)?.name].some((n) => n && n.toLowerCase() === want)) : [];
+  const named = agents.filter((a) => answersTo(a, v));
   return named.length > 1 ? 'ambiguous' : named[0] ?? null;
+}
+
+type Prior = RequestRow & { message_uid: string; message_body: string; message_deleted_at: string | null };
+
+/** Whether a repeated key repeats the same request: its words, agent and approver, and its action when it names one. */
+async function sameRequest(env: Env, before: Prior, i: AskInput, m: Mention): Promise<boolean> {
+  if (before.message_body !== i.text) return false;
+  if ((m.module !== undefined && m.module !== before.module) || (m.option !== undefined && m.option !== before.option)) return false;
+  // An agent or approver since erased is unlinked, and cannot be compared.
+  if (before.agent_id != null) {
+    const a = await env.DB.prepare('SELECT * FROM team_agents WHERE id = ?').bind(before.agent_id).first<AgentRow>();
+    if (a && a.uid !== m.agent && !answersTo(a, m.agent as string)) return false;
+  }
+  if (before.approver_user_id == null) return true;
+  const approver = await env.DB.prepare('SELECT id FROM users WHERE uid = ?').bind(m.approver).first<{ id: number }>();
+  return Number(approver?.id) === Number(before.approver_user_id);
 }
 
 async function priorRequest(env: Env, i: Pick<AskInput, 'room' | 'userId'>, key: string) {
   return env.DB.prepare(
     `SELECT r.*, m.uid AS message_uid, m.body AS message_body, m.deleted_at AS message_deleted_at FROM team_room_agent_requests r JOIN team_room_messages m ON m.id = r.message_id
       WHERE r.room_id = ? AND r.requested_by_user_id = ? AND r.request_key = ?`,
-  ).bind(i.room.id, i.userId, key).first<RequestRow & { message_uid: string; message_body: string; message_deleted_at: string | null }>();
+  ).bind(i.room.id, i.userId, key).first<Prior>();
 }
 
 /**
@@ -288,7 +309,7 @@ export async function askInRoom(env: Env, i: AskInput, runtime: (env: Env) => Pr
   const before = await priorRequest(env, i, i.requestKey);
   if (before) {
     if (before.message_deleted_at) return { ok: true, messageUid: before.message_uid, created: false }; // withdrawn: nothing starts again
-    if (before.message_body !== i.text) return no(409, 'request_key_reused');
+    if (!(await sameRequest(env, before, i, m))) return no(409, 'request_key_reused');
     await start(env, s, before.task_uid, before.message_body, i.userId, runtime);
     return { ok: true, messageUid: before.message_uid, created: false };
   }
@@ -322,6 +343,7 @@ export async function askInRoom(env: Env, i: AskInput, runtime: (env: Env) => Pr
   } catch (e) {
     const first = /UNIQUE/i.test(String((e as Error)?.message)) ? await priorRequest(env, i, i.requestKey) : null;
     if (!first) throw e;
+    if (!first.message_deleted_at && !(await sameRequest(env, first, i, m))) return no(409, 'request_key_reused');
     return { ok: true, messageUid: first.message_uid, created: false };
   }
   await start(env, s, uid, i.text, i.userId, runtime);
@@ -390,6 +412,20 @@ export async function withdrawRequest(env: Env, messageId: number): Promise<void
 }
 
 // ── Deciding (Q1) ───────────────────────────────────────────────────────────
+
+/** Whether a team room asked for this proposal. The room names who approved it, so a support session may not press for them. */
+export async function askedInRoom(env: Env, proposalUid: string): Promise<boolean> {
+  try {
+    return !!(await env.DB.prepare(`SELECT 1 AS ok FROM ai_rail_proposals p JOIN scope_tasks t ON t.id = p.task_id
+      JOIN team_room_agent_requests q ON q.task_uid = t.uid WHERE p.uid = ?`).bind(proposalUid).first<{ ok: number }>());
+  } catch (e) {
+    if (noTable(e)) return false;
+    throw e;
+  }
+}
+export const SUPPORT_REFUSAL = Object.freeze({
+  code: 'support_session_refused', message: 'A support session cannot write in a team room or decide for the person named there.',
+});
 
 export type RoomDecisionRefusal = { code: 'named_approver_only'; message: string; approver: { uid: string; name: string } | null };
 

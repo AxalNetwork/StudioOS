@@ -17,12 +17,12 @@
  */
 import { Hono } from 'hono';
 import type { Env } from '../types';
-import { requireAuth } from '../auth';
+import { onSupportSession, requireAuth } from '../auth';
 import { refuse } from '../util/refusal';
 import { readJsonObjectOrNull } from '../util/jsonBody';
 import type { RouteMount } from '../util/routeRegistry';
 import { agentRuntime, type AgentRuntime } from '../agents/runtime';
-import { REQUEST_REFUSALS, askInRoom, requestsOf, roomAgents, withdrawRequest } from '../services/teamRoomRequests';
+import { REQUEST_REFUSALS, SUPPORT_REFUSAL, askInRoom, requestsOf, roomAgents, withdrawRequest } from '../services/teamRoomRequests';
 import { parseSpaceRef, publicSpace, resolveSpace, spaceColumns, spaceRefOfRow, type Space } from '../services/eadwynSpace';
 import {
   MESSAGE_BODY_MAX,
@@ -149,6 +149,7 @@ teamRooms.post('/:uid/messages', async (c) => {
   const user = await requireAuth(c);
   const open = await requireRoomAccess(c, user);
   if (!open) return no(c, 404, 'not_found');
+  if (await onSupportSession(c, Number(user.id))) return refuse(c, 403, SUPPORT_REFUSAL); // the message would carry the member's name
   if (open.room.archived_at) return no(c, 409, 'room_archived');
   const body = await readJsonObjectOrNull<{ body?: unknown; cites?: unknown; mention?: unknown; request_key?: unknown }>(c);
   const text = typeof body?.body === 'string' ? body.body.trim() : '';
