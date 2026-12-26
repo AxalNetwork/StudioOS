@@ -10,11 +10,14 @@
 // the candidate's. Then `lib/releaseWindow.mjs`
 // runs the five steps and this writes the report.
 //
-//   node scripts/release-window-rehearsal.mjs --base <sha> --out <dir> [--base-deps install|link] [--keep]
+//   node scripts/release-window-rehearsal.mjs --base <sha> --out <dir> [--base-deps install|link] [--pending <file.json>] [--keep]
 //
 //   --base-deps install   (default, CI) `npm ci` in the base tree's cloudflare-worker/
 //   --base-deps link      reuse this checkout's cloudflare-worker/node_modules: quicker
 //                         locally, and wrong if the pull request changes a dependency
+//
+//   --pending <file.json> D10275: a JSON array of the exact files production has not applied. Without it, they are
+//                         the candidate's files the base commit lacks
 //
 // Writes <out>/release-window.json and <out>/release-window.md, appends the
 // markdown to $GITHUB_STEP_SUMMARY when set, and exits 1 when the verdict is
@@ -49,9 +52,12 @@ function main() {
   const out = outArg ? resolve(outArg) : mkdtempSync(join(tmpdir(), 'release-window-out-'));
   const deps = opt('--base-deps', 'install');
   if (!baseRef || !['install', 'link'].includes(deps)) {
-    console.error('usage: release-window-rehearsal.mjs --base <sha> --out <dir> [--base-deps install|link] [--keep]');
+    console.error('usage: release-window-rehearsal.mjs --base <sha> --out <dir> [--base-deps install|link] [--pending <file.json>] [--keep]');
     process.exit(2);
   }
+  const pendingArg = opt('--pending');
+  const pending = pendingArg ? JSON.parse(readFileSync(pendingArg, 'utf8')) : null;
+  if (pendingArg && !(Array.isArray(pending) && pending.every((n) => typeof n === 'string'))) throw new Error('--pending is not a JSON array of file names');
   mkdirSync(out, { recursive: true });
   const baseSha = sh('git', ['rev-parse', '--verify', `${baseRef}^{commit}`], { cwd: ROOT });
   const candidateSha = sh('git', ['rev-parse', 'HEAD'], { cwd: ROOT });
@@ -84,6 +90,7 @@ function main() {
       candidateWorker: join(ROOT, 'cloudflare-worker'),
       candidateToml: read(join(ROOT, 'wrangler.toml')),
       candidateFiles: listMigrationFiles(join(ROOT, 'cloudflare-worker', 'sql', 'migrations')),
+      pending,
     });
     report.base_deps = deps;
     const md = renderReport(report);

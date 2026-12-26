@@ -547,18 +547,30 @@ node scripts/release-window-rehearsal.mjs --base origin/main --out /tmp/release-
    sign-in, a free account holding an access grant to a project, an outsider,
    and a hashed SPA asset in the ASSETS stub.
 2. The candidate's pending migrations, planned and recorded as `migrate-d1.mjs`
-   does, each file as one transaction (§4c).
+   does, each file as one transaction (§4c). Then the foreign keys (D10470): the
+   step fails when the files leave a row that breaks one which none broke
+   before, or when the seeded writes fail on a relationship the files add or
+   change. Rows broken before the release are listed and do not fail it.
 3. **Publish stopped.** The base commit's Worker answers a fixed set of
    requests on the migrated database (sign-in and `/api/auth/me`, the paid
    and free answers of the plan gate, the granted and refused project read,
    a hashed asset and a missing one), and each must equal its answer before
    the migration. A difference means the release needs manual recovery.
 4. **Retry.** The ledger-driven re-run must plan nothing. Each pending file is
-   replayed once as if its ledger row had been lost: it must refuse and roll
-   back (the runner then stops and names it, §4) or change nothing; a file
-   that changes rows or schema a second time fails. Then the candidate Worker
-   on that database must answer exactly as it does on a clean build of the
-   candidate schema, and both ledgers must hold the same files and checksums.
+   retried once where a run that lost its ledger row would really retry it:
+   the files before it recorded, its own SQL committed, no later file applied
+   (D10471). The retry is the runner's own, adoption included (§4 (e)), and
+   the report gives every file one outcome: `converges` (nothing changed),
+   `adopted` (its columns were already present), `refused` (it failed and
+   rolled back, §4 (g)), `changed` (it altered schema or rows) or
+   `inconclusive` (a table could not be read, so nothing shows its rows are as
+   they were, D10470). The last two fail. Then the candidate Worker
+   must give the expected answer to every request of step 3, on that database
+   and on a clean build of the candidate schema (D10469). A wrong or missing
+   answer fails, even when both databases give the same one. The two sets must
+   also be equal, and both ledgers must hold the same files and checksums. The
+   expected answers are `HEALTHY` in `scripts/lib/releaseWindow.mjs`; a pull
+   request that changes one on purpose accepts the old and new answer there.
 5. A migration the rollback classifier calls `manual` for its statements, or any release whose
    step 3 differed, must name its forward fix in the file
    (`-- forward-fix: <path>.sql`, a SQL file in the repository or another
@@ -579,13 +591,40 @@ SHA, the candidate SHA and every pending file with its checksum, so a
 release's evidence can cite the rehearsal of the commit it ships. It
 rehearses; it does not gate the deploy.
 
+#### The live interval (D10275)
+
+The pull request's base is not what production serves: production can be many
+commits behind it, with several migrations waiting. `release-window-live.mjs`
+rehearses the interval a release really crosses, from the evidence its
+preflight records before any write:
+
+- the live Worker's commit, from `rollback-class.json` (checked against
+  `previous-deployments.json`);
+- exactly the pending files in `migration-plan.log`'s plan record. When an
+  earlier release migrated and then failed to publish, production's schema is
+  ahead of its Worker, and the rehearsal starts from that schema.
+
+It writes `live-window/live-window.json` and `.md` into the release evidence.
+The verdict is `pass`, `fail`, `unknown` (something could not be read, which is
+never a pass) or `stale` (the live version or the plan changed before the final
+admission). It is **report only**: the owner decides on holding a release once
+20 are recorded (#10275). The deploy workflow runs it once the owner lands the
+two steps in that issue's pull request.
+
+To rehearse an interval by hand, with the live commit and a JSON array of the
+pending file names:
+
+```bash
+node scripts/release-window-rehearsal.mjs --base <live commit> --pending pending.json --out /tmp/live-window
+```
+
 ---
 
 ## 4. If a migration fails
 
-`migrate-d1.mjs` aborts loudly and names the offending file. Six cases. The
-runner handles (e) itself, and (f) is read with `--reconcile` and closed with
-`--record` (D10468):
+`migrate-d1.mjs` aborts loudly and names the offending file. Seven cases. The
+runner handles (e) itself, and (f) and (g) are read with `--reconcile` and closed
+with `--record` (D10468):
 
 **(a) A genuinely new migration has bad SQL.**
 Fix the `.sql` file and re-run. The ledger only records files that applied
@@ -717,6 +756,23 @@ existing row. Then run `--dry-run` to see what a plain run will apply.
 A data-only file that ran without its row leaves nothing in the schema. The
 report calls it `not readable from the schema`, never `unapplied`, and that
 case stays a human check (D10468 §Limit).
+
+**(g) The rehearsal reported a pending file `refused` (D10471).**
+Nothing is wrong yet, and the release may go ahead. It means that **if** a run
+dies between that file's SQL and its ledger row, a plain re-run will not get
+past it: the runner prints `migration FAILED: <file>` with the error the
+rehearsal shows (for example `table … already exists`), rolls the file back
+and stops. No later file runs, and every re-run stops at the same place.
+
+If that happens, do not re-run and do not edit the file. Confirm that its SQL
+is fully present, then repair the ledger through case (f):
+
+1. `node scripts/migrate-d1.mjs --remote --reconcile` must call the file
+   `present without a ledger row`. `partial` or `not readable from the schema`
+   is a reviewed human step, and `--record` refuses both.
+2. `node scripts/migrate-d1.mjs --remote --record <file>` writes the row after
+   checking again. Never write it with a statement of your own.
+3. `--dry-run` must now plan only the files after it. Then release as usual.
 
 ### Two rules with no exceptions
 
