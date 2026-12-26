@@ -18,6 +18,7 @@ import { founderZoneActions } from '../../workspaces/founderZoneActions';
 import { founderZoneFilters } from '../../workspaces/founderZoneFilters';
 import { LensLink } from '../../workspaces/lens';
 import GrowOverviewLink from './GrowOverviewLink';
+import TalentGaps from './TalentGaps';
 
 const list = (value, ...keys) => {
   if (Array.isArray(value)) return value;
@@ -128,6 +129,7 @@ export default function FounderGrowTalent() {
     {error && <div className="a5-grow-error" role="status" data-testid="status-grow-talent-partial"><AlertCircle size={15} /><span>{error}</span><button type="button" onClick={retry}><RefreshCw size={13} /> Retry</button></div>}
     {loading ? <TalentSkeleton /> : !project ? (error ? null : <EmptyTalent />) : <>
       <TalentRoles key={project.id} projectId={project.id} query={query} />
+      <div className="a5-sections"><TalentGaps key={`gaps-${project.id}`} projectId={project.id} /></div>
       <TalentContent project={project} jobs={jobs} applications={applications} visible={visible} selectedJob={target.job || selectedJob} error={error}
       rank={{ target, ranked, total: filtered.length, run: () => growTalentApi.rank(String(project.id), target.job.id), onRanked: (answer) => setRank(answer ? { postingId: target.job.id, answer } : null) }} /></>}
     </main></RailFrame>;
