@@ -21,7 +21,7 @@ export function hypothesisVersionStatement(
             h.success_bar, h.disproof, h.owner_user_id, h.window_start, h.deadline,
             CASE WHEN ? = 1 THEN datetime('now') END, ?,
             CASE WHEN ? = 1 THEN h.has_had_result = 1 OR EXISTS (SELECT 1 FROM hypothesis_experiments e
-              WHERE e.hypothesis_id = h.id AND e.status = 'done' AND trim(COALESCE(e.result, '')) <> '') END
+              WHERE e.hypothesis_id = h.id AND trim(COALESCE(e.result, '')) <> '') END
        FROM hypotheses h
       WHERE h.id = COALESCE(?, (SELECT MAX(id) FROM hypotheses WHERE project_id = ?)) AND h.project_id = ?
         AND NOT EXISTS (SELECT 1 FROM hypothesis_versions v
@@ -41,12 +41,15 @@ export function versionedHypothesisWrite(
   ];
 }
 
-/** Keeps the mark of a result already recorded, for the batch that is about to replace or clear it. */
+/**
+ * Keeps the mark of a recorded result: before a write that may replace or clear it, and after one that records it. An
+ * observed result counts whatever the experiment's status: the form takes one for a running or stopped experiment too.
+ */
 export function resultSeenStatement(env: Env, input: { projectId: number; hypothesisId: number }) {
   return env.DB.prepare(
     `UPDATE hypotheses SET has_had_result = 1 WHERE id = ? AND project_id = ? AND has_had_result = 0
         AND EXISTS (SELECT 1 FROM hypothesis_experiments e
-              WHERE e.hypothesis_id = hypotheses.id AND e.status = 'done' AND trim(COALESCE(e.result, '')) <> '')`,
+              WHERE e.hypothesis_id = hypotheses.id AND trim(COALESCE(e.result, '')) <> '')`,
   ).bind(input.hypothesisId, input.projectId);
 }
 

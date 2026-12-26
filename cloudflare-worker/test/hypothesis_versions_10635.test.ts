@@ -77,6 +77,24 @@ test('running, or done with nothing observed, is not a result; nor is another hy
   assert.deepEqual(await f.marks(h.id), [[1, 'A', false], [2, 'B', false]]);
 });
 
+test('a result recorded while the experiment runs, is stopped or is planned counts too', async () => {
+  for (const status of ['running', 'stopped', 'planned']) {
+    const f = fixture(); const { h, set } = await withExperiment(f, { success_bar: '5 of 12' });
+    await set(status, '3 of 12');
+    await updateHypothesis(f.env, { ...f.at, hypothesisId: h.id, success_bar: '3 of 12' });
+    assert.deepEqual(await f.marks(h.id), [[1, 'A', false], [2, 'A', true]], status); assert.equal((await f.read(h.id)).before_results, 1);
+  }
+});
+
+test('a result still counts for its hypothesis once a retried proposal moves the experiment to another', async () => {
+  const f = fixture(); const a = await createHypothesis(f.env, { ...f.at, claim: 'A' }); const b = await createHypothesis(f.env, { ...f.at, claim: 'B' });
+  const x = await addExperiment(f.env, { ...f.at, hypothesisId: a.id, title: 'Trial', sourceProposalId: 7 });
+  await setExperimentStatus(f.env, { ...f.at, hypothesisId: a.id, experiment_id: x.id, status: 'done', result: '3 of 12' });
+  await addExperiment(f.env, { ...f.at, hypothesisId: b.id, title: 'Trial', sourceProposalId: 7 });
+  await updateHypothesis(f.env, { ...f.at, hypothesisId: a.id, claim: 'A2' });
+  assert.deepEqual(await f.marks(a.id), [[1, 'A', false], [2, 'A2', true]]);
+});
+
 test('text saved without a version keeps its words, with when, who and order Not recorded', async () => {
   const f = fixture();
   f.db.exec("INSERT INTO hypotheses (id, project_id, code, claim, created_by) VALUES (40, 1, 'H40', 'Old words', 2)");

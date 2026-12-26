@@ -1811,13 +1811,14 @@ export async function setExperimentStatus(
   const direction = input.result_direction === undefined ? (status === 'done' ? ex.result_direction ?? null : null) : trimOrNull(input.result_direction, 30);
   if (direction != null && !['supports', 'contradicts', 'inconclusive'].includes(direction)) throw new WriterError(400, 'Choose a valid result direction');
   if (direction && (status !== 'done' || !result)) throw new WriterError(400, 'A result direction needs a completed experiment with an observed result');
-  await env.DB.batch([resultSeenStatement(env, { projectId: input.projectId, hypothesisId: input.hypothesisId }), env.DB.prepare(`UPDATE hypothesis_experiments SET status = ?, result = ?, result_direction = ?,
+  const seen = () => resultSeenStatement(env, { projectId: input.projectId, hypothesisId: input.hypothesisId });
+  await env.DB.batch([seen(), env.DB.prepare(`UPDATE hypothesis_experiments SET status = ?, result = ?, result_direction = ?,
     stopped_at = CASE WHEN ? = 'stopped' THEN COALESCE(stopped_at, datetime('now')) ELSE NULL END,
     result_recorded_at = CASE WHEN ? = 'done' AND ? IS NOT NULL THEN
       CASE WHEN result IS ? THEN COALESCE(result_recorded_at, datetime('now')) ELSE datetime('now') END ELSE NULL END,
     updated_at = datetime('now') WHERE id = ? AND project_id = ?`)
     .bind(status === 'stopped' ? 'planned' : status, result, status === 'done' ? direction : null,
-      status, status, result, result, ex.id, input.projectId)]);
+      status, status, result, result, ex.id, input.projectId), seen()]);
   await recordActor(env, input.userId, input.projectId, 'experiments', input.hypothesisId, 'experiment_status_set', `${ex.code} experiment ${status}`);
 }
 
