@@ -31,6 +31,7 @@ import {
   computeRoundProgress, rollUpTranches, computeProRata, postRoundStake,
 } from '../services/roundMath';
 import { bindingKey } from '../util/schemaBootstrap';
+import { jsonList } from '../util/boundParams';
 import { LIST_PAGE_DEFAULT, decodeCursor, encodeCursor, listLimit, trimPage } from '../util/keyset';
 import { logCycleWrite } from '../services/cycleActivity';
 import { exemptionInput, unpublishRoundLinks, unpublishes } from '../services/decks/roundExemption';
@@ -709,8 +710,8 @@ r.get('/', async (c) => {
     if (await capitalRestricted(c, user)) where += " AND c.audience != 'investor' AND COALESCE(c.promoted_to, '') != 'raise' AND NOT EXISTS (SELECT 1 FROM raise_prospects p WHERE p.contact_id = c.id)";
     if (scope !== 'all') {
       if (scope.length === 0) return c.json({ items: [], counts: {}, total: 0, has_more: false, next_cursor: null, scope: 'authorized projects' });
-      where += ` AND c.project_id IN (${scope.map(() => '?').join(',')})`;
-      params.push(...scope);
+      where += ' AND c.project_id IN (SELECT value FROM json_each(?))';
+      params.push(jsonList(scope));
     }
     // THE PROJECT FILTER, INSIDE THE AUTHORIZED SCOPE AND BEFORE THE LIMIT.
     // `scope` has already narrowed `where` to projects this caller may read,
@@ -992,8 +993,8 @@ r.get('/raise-prospects', async (c) => {
     const params: any[] = [];
     if (scope !== 'all') {
       if (scope.length === 0) return c.json({ items: [], stages: RAISE_STAGES });
-      where += ` AND project_id IN (${scope.map(() => '?').join(',')})`;
-      params.push(...scope);
+      where += ' AND project_id IN (SELECT value FROM json_each(?))';
+      params.push(jsonList(scope));
     }
     const pid = c.req.query('project_id');
     if (pid) { where += ' AND project_id = ?'; params.push(Number(pid)); }

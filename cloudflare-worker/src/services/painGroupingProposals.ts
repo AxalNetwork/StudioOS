@@ -28,6 +28,7 @@
  * NO PRODUCER. Nothing here calls a model, bills, or defaults a selection. `proposeGrouping` is the typed
  * ingress a later producer calls with members it already chose.
  */
+import { jsonList } from '../util/boundParams';
 import type { Env } from '../types';
 import { MAX_PAIN_PHRASE } from '../routes/_founder_validate_writes';
 import { normPhrase, ensurePainGroupsSchema } from './painGroups';
@@ -81,7 +82,6 @@ type Row = {
   decided_at: string | null; accepted_group_id: number | null;
 };
 
-const ids = (n: number) => Array.from({ length: n }, () => '?').join(', ');
 const parseStrings = (raw: string | null | undefined): string[] => {
   try { const v = raw ? JSON.parse(raw) : []; return Array.isArray(v) ? v.map((x) => (typeof x === 'string' ? x : String(x ?? ''))) : []; }
   catch { return []; }
@@ -112,8 +112,8 @@ async function loadInterviews(env: Env, projectId: number, interviewIds: number[
   if (!interviewIds.length) return out;
   const res = await env.DB.prepare(
     `SELECT id, interviewee_name, quote_consent, pains_json FROM discovery_interviews
-      WHERE project_id = ? AND id IN (${ids(interviewIds.length)})`,
-  ).bind(projectId, ...interviewIds).all<{ id: number; interviewee_name: string | null; quote_consent: number | null; pains_json: string | null }>();
+      WHERE project_id = ? AND id IN (SELECT value FROM json_each(?))`,
+  ).bind(projectId, jsonList(interviewIds)).all<{ id: number; interviewee_name: string | null; quote_consent: number | null; pains_json: string | null }>();
   for (const r of res.results ?? []) {
     out.set(Number(r.id), {
       norms: new Set(parseStrings(r.pains_json).map((p) => memberWording(p)?.norm).filter((n): n is string => !!n)),

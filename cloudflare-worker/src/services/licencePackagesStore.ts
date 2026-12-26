@@ -21,6 +21,7 @@
  * rename "Core Network" without the key moving). `program_key` is validated against the live registry
  * (`services/programRegistry.ts`) at write time, so a typo is refused before it is frozen, never after.
  */
+import { jsonList } from '../util/boundParams';
 import type { Env } from '../types';
 import { programOf } from './programGrants';
 import { clearGuard, decisionGuard, runDecision } from './decisionBatch';
@@ -289,7 +290,7 @@ export function validatePackageInput(body: unknown): { ok: true; value: PackageI
 export async function unknownProgramKeys(env: Env, items: ItemInput[]): Promise<string[]> {
   if (!items.length) return [];
   const keys = items.map((i) => i.program_key);
-  const r = await env.DB.prepare(`SELECT key FROM programs WHERE key IN (${keys.map(() => '?').join(',')})`).bind(...keys).all<{ key: string }>();
+  const r = await env.DB.prepare(`SELECT key FROM programs WHERE key IN (SELECT value FROM json_each(?))`).bind(jsonList(keys)).all<{ key: string }>();
   const known = new Set((r.results || []).map((x) => x.key));
   return keys.filter((k) => !known.has(k));
 }

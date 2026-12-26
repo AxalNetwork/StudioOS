@@ -1,62 +1,11 @@
 {
   "note": "D10431: placeholder lists sized from an array in cloudflare-worker/src, per file in order. D1 binds at most 100 parameters per statement. Only shrinks: move a site onto boundChunks or jsonList (util/boundParams.ts), or mark a real cap on its line with `// bound-params: <the bound>`, then run `node scripts/check-bound-params.mjs --write`.",
   "files": {
-    "models/jobs.ts": [
-      {
-        "site": "ids",
-        "class": "unverified",
-        "why": "no bound found on this pass: treat as reachable until one is shown"
-      }
-    ],
-    "routes/_t13t14t15_helpers.ts": [
-      {
-        "site": "Array.from({length:n}",
-        "class": "unverified",
-        "why": "no bound found on this pass: treat as reachable until one is shown"
-      }
-    ],
-    "routes/admin.ts": [
-      {
-        "site": "convIds",
-        "class": "reachable",
-        "why": "conversation ids from a LIMIT 5000 read",
-        "fix": "follow-up issue (D10431 stop rule)"
-      },
-      {
-        "site": "deduped",
-        "class": "reachable",
-        "why": "PARTICIPANT_ROWS = 400",
-        "fix": "follow-up issue (D10431 stop rule)"
-      },
-      {
-        "site": "deduped",
-        "class": "reachable",
-        "why": "PARTICIPANT_ROWS = 400",
-        "fix": "follow-up issue (D10431 stop rule)"
-      }
-    ],
     "routes/admin_contracts.ts": [
       {
         "site": "contractTypes",
         "class": "bounded",
         "bound": "CONTRACT_DOC_TYPES, a fixed set of document types"
-      },
-      {
-        "site": "projectIds",
-        "class": "unverified",
-        "why": "no bound found on this pass: treat as reachable until one is shown"
-      },
-      {
-        "site": "uids",
-        "class": "unverified",
-        "why": "no bound found on this pass: treat as reachable until one is shown"
-      }
-    ],
-    "routes/admin_licences_terms.ts": [
-      {
-        "site": "wanted",
-        "class": "unverified",
-        "why": "no bound found on this pass: treat as reachable until one is shown"
       }
     ],
     "routes/admin_network_reads.ts": [
@@ -71,70 +20,6 @@
         "bound": "CARD_ACTIONS, a subset of HISTORY_ACTIONS"
       }
     ],
-    "routes/admin_x.ts": [
-      {
-        "site": "parts",
-        "class": "reachable",
-        "why": "comma-separated status values from the query string",
-        "fix": "follow-up issue (D10431 stop rule)"
-      }
-    ],
-    "routes/advisors.ts": [
-      {
-        "site": "advisorIds",
-        "class": "reachable",
-        "why": "every advisor",
-        "fix": "follow-up issue (D10431 stop rule)"
-      }
-    ],
-    "routes/advisory.ts": [
-      {
-        "site": "ids",
-        "class": "reachable",
-        "why": "profiles from a LIMIT 500 read",
-        "fix": "follow-up issue (D10431 stop rule)"
-      },
-      {
-        "site": "toRemove",
-        "class": "unverified",
-        "why": "no bound found on this pass: treat as reachable until one is shown"
-      }
-    ],
-    "routes/cofounder.ts": [
-      {
-        "site": "userIds",
-        "class": "reachable",
-        "why": "profiles from LIMIT max(limit * 4, 200)",
-        "fix": "follow-up issue (D10431 stop rule)"
-      },
-      {
-        "site": "candidateIds",
-        "class": "reachable",
-        "why": "profiles from LIMIT max(limit * 4, 200)",
-        "fix": "follow-up issue (D10431 stop rule)"
-      }
-    ],
-    "routes/compliance.ts": [
-      {
-        "site": "ids",
-        "class": "unverified",
-        "why": "no bound found on this pass: treat as reachable until one is shown"
-      }
-    ],
-    "routes/contacts.ts": [
-      {
-        "site": "scope",
-        "class": "reachable",
-        "why": "every project the user owns",
-        "fix": "follow-up issue (D10431 stop rule)"
-      },
-      {
-        "site": "scope",
-        "class": "reachable",
-        "why": "every project the user owns",
-        "fix": "follow-up issue (D10431 stop rule)"
-      }
-    ],
     "routes/cycle_build.ts": [
       {
         "site": "chunk",
@@ -142,41 +27,11 @@
         "bound": "chunks of TEST_IDS_PER_READ = 90"
       }
     ],
-    "routes/email.ts": [
-      {
-        "site": "cleaned",
-        "class": "reachable",
-        "why": "MAX_PER_REQUEST = 100 contacts",
-        "fix": "follow-up issue (D10431 stop rule)"
-      }
-    ],
     "routes/financials.ts": [
       {
         "site": "cols",
         "class": "bounded",
         "bound": "6 literal columns"
-      }
-    ],
-    "routes/follows.ts": [
-      {
-        "site": "userIds",
-        "class": "reachable",
-        "why": "follows from a LIMIT 500 read",
-        "fix": "follow-up issue (D10431 stop rule)"
-      },
-      {
-        "site": "projectIds",
-        "class": "reachable",
-        "why": "follows from a LIMIT 500 read",
-        "fix": "follow-up issue (D10431 stop rule)"
-      }
-    ],
-    "routes/founder_board.ts": [
-      {
-        "site": "ids",
-        "class": "reachable",
-        "why": "up to 200 card ids (refused only above 200)",
-        "fix": "follow-up issue (D10431 stop rule)"
       }
     ],
     "routes/founder_validate_structure.ts": [
@@ -193,26 +48,6 @@
         "why": "no bound found on this pass: treat as reachable until one is shown"
       }
     ],
-    "routes/insights.ts": [
-      {
-        "site": "projIds",
-        "class": "unverified",
-        "why": "no bound found on this pass: treat as reachable until one is shown"
-      },
-      {
-        "site": "entityIds",
-        "class": "unverified",
-        "why": "no bound found on this pass: treat as reachable until one is shown"
-      }
-    ],
-    "routes/learning_webinars.ts": [
-      {
-        "site": "rows",
-        "class": "reachable",
-        "why": "webinars from a LIMIT 100 read, plus other binds",
-        "fix": "follow-up issue (D10431 stop rule)"
-      }
-    ],
     "routes/licence.ts": [
       {
         "site": "SEAT_ROLES",
@@ -220,115 +55,11 @@
         "bound": "SEAT_ROLES, a literal list"
       }
     ],
-    "routes/lp_reports.ts": [
-      {
-        "site": "[...managed]",
-        "class": "reachable",
-        "why": "every fund the user manages",
-        "fix": "follow-up issue (D10431 stop rule)"
-      },
-      {
-        "site": "visible",
-        "class": "reachable",
-        "why": "every fund visible to the user",
-        "fix": "follow-up issue (D10431 stop rule)"
-      }
-    ],
-    "routes/market_intel.ts": [
-      {
-        "site": "targetUserIds",
-        "class": "unverified",
-        "why": "no bound found on this pass: treat as reachable until one is shown"
-      }
-    ],
-    "routes/needs.ts": [
-      {
-        "site": "needIds",
-        "class": "reachable",
-        "why": "quotes from a LIMIT 200 read",
-        "fix": "follow-up issue (D10431 stop rule)"
-      }
-    ],
     "routes/network.ts": [
       {
         "site": "ids",
         "class": "bounded",
         "bound": "payouts.slice(offset, offset + 80): pages of 80"
-      },
-      {
-        "site": "ids",
-        "class": "unverified",
-        "why": "no bound found on this pass: treat as reachable until one is shown"
-      },
-      {
-        "site": "usedIds",
-        "class": "unverified",
-        "why": "no bound found on this pass: treat as reachable until one is shown"
-      }
-    ],
-    "routes/networkfx.ts": [
-      {
-        "site": "ids",
-        "class": "reachable",
-        "why": "rows from a LIMIT 100 read, plus other binds",
-        "fix": "follow-up issue (D10431 stop rule)"
-      }
-    ],
-    "routes/notifications.ts": [
-      {
-        "site": "capped",
-        "class": "reachable",
-        "why": "ids.slice(0, 200)",
-        "fix": "follow-up issue (D10431 stop rule)"
-      }
-    ],
-    "routes/partners.ts": [
-      {
-        "site": "userIds",
-        "class": "reachable",
-        "why": "every partner with a user",
-        "fix": "follow-up issue (D10431 stop rule)"
-      },
-      {
-        "site": "userIds",
-        "class": "reachable",
-        "why": "every partner with a user",
-        "fix": "follow-up issue (D10431 stop rule)"
-      },
-      {
-        "site": "partnerUserIds",
-        "class": "reachable",
-        "why": "every partner with a user",
-        "fix": "follow-up issue (D10431 stop rule)"
-      }
-    ],
-    "routes/portfolio.ts": [
-      {
-        "site": "visible",
-        "class": "reachable",
-        "why": "every project the viewer can see (all, for an admin)",
-        "fix": "follow-up issue (D10431 stop rule)"
-      },
-      {
-        "site": "seed",
-        "class": "unverified",
-        "why": "no bound found on this pass: treat as reachable until one is shown"
-      }
-    ],
-    "routes/portfolio_updates.ts": [
-      {
-        "site": "ids",
-        "class": "reachable",
-        "why": "every project the reader can read",
-        "fix": "follow-up issue (D10431 stop rule)"
-      }
-    ],
-    "routes/projects.ts": [
-      {
-        "site": "memberIds",
-        "class": "reachable",
-        "why": "every project the user is a member of",
-        "fix": "follow-up issue (D10431 stop rule)"
       }
     ],
     "routes/public.ts": [
@@ -343,27 +74,6 @@
         "bound": "the same LIMIT 50 rows"
       }
     ],
-    "routes/trust.ts": [
-      {
-        "site": "ids",
-        "class": "reachable",
-        "why": "ids sliced to 200",
-        "fix": "follow-up issue (D10431 stop rule)"
-      },
-      {
-        "site": "uuids",
-        "class": "reachable",
-        "why": "envelopes from a LIMIT 200 read",
-        "fix": "follow-up issue (D10431 stop rule)"
-      }
-    ],
-    "services/accountsList.ts": [
-      {
-        "site": "Array.from({length:n}",
-        "class": "unverified",
-        "why": "no bound found on this pass: treat as reachable until one is shown"
-      }
-    ],
     "services/agents/swarmAudit.ts": [
       {
         "site": "COLUMNS",
@@ -371,46 +81,11 @@
         "bound": "COLUMNS: 11 literal columns"
       }
     ],
-    "services/aiCredits.ts": [
-      {
-        "site": "kinds",
-        "class": "unverified",
-        "why": "no bound found on this pass: treat as reachable until one is shown"
-      }
-    ],
-    "services/archetypeScoring.ts": [
-      {
-        "site": "questionIds",
-        "class": "unverified",
-        "why": "no bound found on this pass: treat as reachable until one is shown"
-      }
-    ],
     "services/axalFit.ts": [
-      {
-        "site": "questionIds",
-        "class": "unverified",
-        "why": "no bound found on this pass: treat as reachable until one is shown"
-      },
       {
         "site": "AXAL_VALUES",
         "class": "bounded",
         "bound": "AXAL_VALUES, a literal list"
-      }
-    ],
-    "services/calendar/sync.ts": [
-      {
-        "site": "Array.from(emails)",
-        "class": "reachable",
-        "why": "every attendee email of a calendar event",
-        "fix": "follow-up issue (D10431 stop rule)"
-      }
-    ],
-    "services/catalog.ts": [
-      {
-        "site": "ids",
-        "class": "reachable",
-        "why": "every Stripe product (NOT IN: needs jsonList, not chunks)",
-        "fix": "follow-up issue (D10431 stop rule)"
       }
     ],
     "services/dealTransitions.ts": [
@@ -420,68 +95,11 @@
         "bound": "the keys of a row this code builds: deals columns"
       }
     ],
-    "services/feedbackLoop.ts": [
-      {
-        "site": "companies",
-        "class": "unverified",
-        "why": "no bound found on this pass: treat as reachable until one is shown"
-      },
-      {
-        "site": "uids",
-        "class": "reachable",
-        "why": "MAX_TOLD = 100 uids plus the project id: 101 binds at the cap",
-        "fix": "follow-up issue (D10431 stop rule)"
-      }
-    ],
     "services/interviewFindings.ts": [
       {
         "site": "names",
         "class": "bounded",
         "bound": "literal table-name lists from its callers"
-      }
-    ],
-    "services/interviewSuggestions.ts": [
-      {
-        "site": "Array.from({length:n}",
-        "class": "unverified",
-        "why": "no bound found on this pass: treat as reachable until one is shown"
-      }
-    ],
-    "services/introductions.ts": [
-      {
-        "site": "ids",
-        "class": "unverified",
-        "why": "no bound found on this pass: treat as reachable until one is shown"
-      },
-      {
-        "site": "founderSides",
-        "class": "unverified",
-        "why": "no bound found on this pass: treat as reachable until one is shown"
-      },
-      {
-        "site": "partnerSides",
-        "class": "unverified",
-        "why": "no bound found on this pass: treat as reachable until one is shown"
-      },
-      {
-        "site": "investorSides",
-        "class": "unverified",
-        "why": "no bound found on this pass: treat as reachable until one is shown"
-      },
-      {
-        "site": "missingArch",
-        "class": "unverified",
-        "why": "no bound found on this pass: treat as reachable until one is shown"
-      },
-      {
-        "site": "pool",
-        "class": "unverified",
-        "why": "no bound found on this pass: treat as reachable until one is shown"
-      },
-      {
-        "site": "pool",
-        "class": "unverified",
-        "why": "no bound found on this pass: treat as reachable until one is shown"
       }
     ],
     "services/labIncorporationMilestone.ts": [
@@ -491,40 +109,11 @@
         "bound": "PAID_ORDER_STATUSES: 4 literals"
       }
     ],
-    "services/learningWebinars.ts": [
-      {
-        "site": "ids",
-        "class": "reachable",
-        "why": "webinar ids from callers reading up to 100 rows",
-        "fix": "follow-up issue (D10431 stop rule)"
-      }
-    ],
     "services/licenceLedgerReads.ts": [
       {
         "site": "part",
         "class": "bounded",
         "bound": "chunks of ID_CHUNK = 90"
-      }
-    ],
-    "services/licencePackagesStore.ts": [
-      {
-        "site": "keys",
-        "class": "unverified",
-        "why": "no bound found on this pass: treat as reachable until one is shown"
-      }
-    ],
-    "services/matchingConsent.ts": [
-      {
-        "site": "ids",
-        "class": "unverified",
-        "why": "no bound found on this pass: treat as reachable until one is shown"
-      }
-    ],
-    "services/matchingVectors.ts": [
-      {
-        "site": "ids",
-        "class": "unverified",
-        "why": "no bound found on this pass: treat as reachable until one is shown"
       }
     ],
     "services/onboardingProjection.ts": [
@@ -534,48 +123,11 @@
         "bound": "FILLABLE: a literal column list"
       }
     ],
-    "services/painGroupingProposals.ts": [
-      {
-        "site": "Array.from({length:n}",
-        "class": "unverified",
-        "why": "no bound found on this pass: treat as reachable until one is shown"
-      }
-    ],
-    "services/partnerProfiles.ts": [
-      {
-        "site": "refs",
-        "class": "reachable",
-        "why": "EXPORT_REFS_MAX = 100 refs plus the filter binds",
-        "fix": "follow-up issue (D10431 stop rule)"
-      }
-    ],
     "services/profileExpansion.ts": [
       {
         "site": "...cols",
         "class": "bounded",
         "bound": "the profile field list, literal"
-      }
-    ],
-    "services/signals/engine.ts": [
-      {
-        "site": "ids",
-        "class": "unverified",
-        "why": "no bound found on this pass: treat as reachable until one is shown"
-      }
-    ],
-    "services/telegramRedactCheck.ts": [
-      {
-        "site": "Array.from(emails)",
-        "class": "reachable",
-        "why": "every email address in a message body",
-        "fix": "follow-up issue (D10431 stop rule)"
-      }
-    ],
-    "services/wellbeing/match.ts": [
-      {
-        "site": "expertIds",
-        "class": "unverified",
-        "why": "no bound found on this pass: treat as reachable until one is shown"
       }
     ],
     "util/cronHistory.ts": [

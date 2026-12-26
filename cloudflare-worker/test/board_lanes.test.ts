@@ -28,6 +28,7 @@ import { fileURLToPath } from 'node:url';
 import { Hono } from 'hono';
 import founderBoard from '../src/routes/founder_board.ts';
 import { tableFromBaseline, wordInText } from './_baseline.mjs';
+import { withBoundLimit } from './_d1_bound_limit.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const SQL = resolve(HERE, '../sql');
@@ -486,20 +487,18 @@ test('an outsider cannot read or write another venture’s lanes', async () => {
   assert.equal((await call(e, 'PUT', `/${PROJECT}/lanes`, outsider, { name: 'Theirs' })).status, 403);
 });
 
-// ── the placeholder claim ─────────────────────────────────────────────────────
+// ── no interpolated SQL ───────────────────────────────────────────────────────
 
-test('the one SQL interpolation in this route is a bare placeholder string', () => {
-  // `check-sql-prepare` has `placeholders` on record as safe. The argument is in the
-  // route's own docblock; this is the part that HOLDS it, so the exception is not
-  // resting on a paragraph.
-  const m = /const placeholders = ([^;]+);/.exec(ROUTE_SRC);
-  assert.ok(m, 'the placeholder builder changed shape');
-  assert.equal(m[1].trim(), "ids.map(() => '?').join(',')");
+test('this route interpolates nothing into SQL: the card ids are one bound parameter', () => {
+  // D10431: `IN (SELECT value FROM json_each(?))`, so 200 cards bind one parameter
+  // and there is no placeholder string left to build.
+  const interpolated = [...ROUTE_SRC.matchAll(/prepare\(\s*`[^`]*\$\{(\w+)\}/g)].map((x) => x[1]);
+  assert.deepEqual(interpolated, []);
+  assert.doesNotMatch(ROUTE_SRC, /\$\{placeholders\}/);
+  assert.match(ROUTE_SRC, /const idList = jsonList\(ids\);/);
+  assert.equal([...ROUTE_SRC.matchAll(/IN \(SELECT value FROM json_each\(\?\)\)/g)].length, 5);
   // And `ids` is numbers only by the time it is built.
   assert.match(ROUTE_SRC, /Number\.isFinite\(n\)\)\)\]/);
-  // No interpolation anywhere in this file takes anything but `placeholders`.
-  const interpolated = [...ROUTE_SRC.matchAll(/prepare\(\s*`[^`]*\$\{(\w+)\}/g)].map((x) => x[1]);
-  assert.deepEqual([...new Set(interpolated)], ['placeholders']);
 });
 
 test('the WIP status list in SQL matches the one in code', () => {
@@ -513,4 +512,25 @@ test('the WIP status list in SQL matches the one in code', () => {
   assert.ok(sql, 'the SQL exclusion list is gone');
   const fromSql = [...sql[1].matchAll(/'([^']+)'/g)].map((x) => x[1]).sort();
   assert.deepEqual(fromSql, fromCode);
+});
+
+// ── D1's parameter limit ──────────────────────────────────────────────────────
+
+test('a bulk move of 200 cards into a limited lane binds within the D1 limit and moves only those cards', async () => {
+  const db = freshDb();
+  db.prepare('INSERT INTO project_lanes (project_id, name, wip_limit, sort_order) VALUES (?, ?, ?, ?)').run(PROJECT, 'GTM', 201, 1);
+  const ids = Array.from({ length: 200 }, (_, i) => addCard(db, PROJECT, `Card ${i}`));
+  const already = addCard(db, PROJECT, 'Already there', 'in_progress', 'GTM');
+  const left = addCard(db, PROJECT, 'Not selected');
+  const e = { ...env(db), DB: withBoundLimit(makeD1(db)) };
+  const r = await call(e, 'POST', `/${PROJECT}/cards/bulk`, owner, { ids, lane: 'GTM' });
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  assert.equal(r.body.moved, 200);
+  const inLane = cardLanes(db).filter((c) => c.lane === 'GTM').map((c) => c.id);
+  assert.deepEqual(inLane, [...ids, already]);
+  assert.equal(cardLanes(db).find((c) => c.id === left).lane, null);
+  // One more would pass the limit: the count reads the cards already there, not the moving ones twice.
+  const refused = await call(e, 'POST', `/${PROJECT}/cards/bulk`, owner, { ids: [left], lane: 'GTM' });
+  assert.equal(refused.status, 409);
+  assert.equal(refused.body.would_be, 202);
 });

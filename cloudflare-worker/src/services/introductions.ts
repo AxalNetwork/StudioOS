@@ -23,6 +23,7 @@
  * ../personas.ts. No new scoring stores — breakdowns are stamped onto the
  * proposition row at generation time so "why this intro" stays auditable.
  */
+import { jsonList } from '../util/boundParams';
 import { inGrace } from '../middleware/planSubscription';
 import { propositionDestination } from './introDestination';
 import type { Env } from '../types';
@@ -626,7 +627,6 @@ export async function loadIntroProfileFacts(
   const out = new Map<number, IntroProfileFacts>();
   const ids = [...new Set(userIds.filter((n) => Number.isFinite(n) && n > 0))];
   if (ids.length === 0) return out;
-  const ph = ids.map(() => '?').join(',');
 
   interface URow {
     id: number; role: string | null; country: string | null;
@@ -638,8 +638,8 @@ export async function loadIntroProfileFacts(
     const r = await env.DB.prepare(
       `SELECT id, role, country, nationality, tax_residency_country,
               founder_id, partner_id, investor_id
-         FROM users WHERE id IN (${ph})`,
-    ).bind(...ids).all<URow>();
+         FROM users WHERE id IN (SELECT value FROM json_each(?))`,
+    ).bind(jsonList(ids)).all<URow>();
     users = r.results || [];
   } catch { return out; }
 
@@ -663,10 +663,9 @@ export async function loadIntroProfileFacts(
   const founderSides = bySide('founder_id');
   if (founderSides.length) {
     try {
-      const fph = founderSides.map(() => '?').join(',');
       const r = await env.DB.prepare(
-        `SELECT id, domain_expertise FROM founders WHERE id IN (${fph})`,
-      ).bind(...founderSides.map((s) => s.sideId)).all<{ id: number; domain_expertise: string | null }>();
+        `SELECT id, domain_expertise FROM founders WHERE id IN (SELECT value FROM json_each(?))`,
+      ).bind(jsonList(founderSides.map((s) => s.sideId))).all<{ id: number; domain_expertise: string | null }>();
       const m = new Map<number, string | null>(
         (r.results || []).map((x) => [Number(x.id), x.domain_expertise ?? null]),
       );
@@ -679,10 +678,9 @@ export async function loadIntroProfileFacts(
   const partnerSides = bySide('partner_id');
   if (partnerSides.length) {
     try {
-      const pph = partnerSides.map(() => '?').join(',');
       const r = await env.DB.prepare(
-        `SELECT id, specialization FROM partners WHERE id IN (${pph})`,
-      ).bind(...partnerSides.map((s) => s.sideId)).all<{ id: number; specialization: string | null }>();
+        `SELECT id, specialization FROM partners WHERE id IN (SELECT value FROM json_each(?))`,
+      ).bind(jsonList(partnerSides.map((s) => s.sideId))).all<{ id: number; specialization: string | null }>();
       const m = new Map<number, string | null>(
         (r.results || []).map((x) => [Number(x.id), x.specialization ?? null]),
       );
@@ -695,10 +693,9 @@ export async function loadIntroProfileFacts(
   const investorSides = bySide('investor_id');
   if (investorSides.length) {
     try {
-      const iph = investorSides.map(() => '?').join(',');
       const r = await env.DB.prepare(
-        `SELECT id, sector_focus FROM investors WHERE id IN (${iph})`,
-      ).bind(...investorSides.map((s) => s.sideId)).all<{ id: number; sector_focus: string | null }>();
+        `SELECT id, sector_focus FROM investors WHERE id IN (SELECT value FROM json_each(?))`,
+      ).bind(jsonList(investorSides.map((s) => s.sideId))).all<{ id: number; sector_focus: string | null }>();
       const m = new Map<number, string | null>(
         (r.results || []).map((x) => [Number(x.id), x.sector_focus ?? null]),
       );
@@ -714,9 +711,9 @@ export async function loadIntroProfileFacts(
   try {
     const r = await env.DB.prepare(
       `SELECT user_id, archetype_slug, archetype_label
-         FROM profile_archetypes WHERE user_id IN (${ph})
+         FROM profile_archetypes WHERE user_id IN (SELECT value FROM json_each(?))
         ORDER BY computed_at ASC`,
-    ).bind(...ids).all<{ user_id: number; archetype_slug: string; archetype_label: string | null }>();
+    ).bind(jsonList(ids)).all<{ user_id: number; archetype_slug: string; archetype_label: string | null }>();
     for (const row of r.results || []) {
       const f = out.get(Number(row.user_id));
       if (f) { f.archetypeSlug = row.archetype_slug; f.archetypeLabel = row.archetype_label; }
@@ -725,13 +722,12 @@ export async function loadIntroProfileFacts(
   const missingArch = ids.filter((id) => !out.get(id)?.archetypeSlug);
   if (missingArch.length) {
     try {
-      const mph = missingArch.map(() => '?').join(',');
       const r = await env.DB.prepare(
         `SELECT user_id, archetype_slug, archetype_label
            FROM assessment_results
-          WHERE user_id IN (${mph}) AND archetype_slug IS NOT NULL
+          WHERE user_id IN (SELECT value FROM json_each(?)) AND archetype_slug IS NOT NULL
           ORDER BY updated_at ASC`,
-      ).bind(...missingArch).all<{ user_id: number; archetype_slug: string; archetype_label: string | null }>();
+      ).bind(jsonList(missingArch)).all<{ user_id: number; archetype_slug: string; archetype_label: string | null }>();
       for (const row of r.results || []) {
         const f = out.get(Number(row.user_id));
         if (f) { f.archetypeSlug = row.archetype_slug; f.archetypeLabel = row.archetype_label; }
@@ -743,8 +739,8 @@ export async function loadIntroProfileFacts(
   try {
     const r = await env.DB.prepare(
       `SELECT user_id, persona_id FROM user_personas
-        WHERE user_id IN (${ph}) AND is_primary = 1`,
-    ).bind(...ids).all<{ user_id: number; persona_id: string }>();
+        WHERE user_id IN (SELECT value FROM json_each(?)) AND is_primary = 1`,
+    ).bind(jsonList(ids)).all<{ user_id: number; persona_id: string }>();
     for (const row of r.results || []) {
       const f = out.get(Number(row.user_id));
       if (f) { f.personaId = row.persona_id; f.personaLabel = PERSONA_LABEL[row.persona_id] || null; }
@@ -792,14 +788,13 @@ export async function generateIntroPropositions(
   // …and has never been proposed to this user before (either direction —
   // a pair that already met through the mirror must not resurface).
   try {
-    const eph = pool.map(() => '?').join(',');
     const seen = await env.DB.prepare(
       `SELECT target_user_id AS other FROM intro_propositions
-        WHERE user_id = ? AND target_user_id IN (${eph})
+        WHERE user_id = ? AND target_user_id IN (SELECT value FROM json_each(?))
        UNION
        SELECT user_id AS other FROM intro_propositions
-        WHERE target_user_id = ? AND user_id IN (${eph})`,
-    ).bind(user.id, ...pool, user.id, ...pool).all<{ other: number }>();
+        WHERE target_user_id = ? AND user_id IN (SELECT value FROM json_each(?))`,
+    ).bind(user.id, jsonList(pool), user.id, jsonList(pool)).all<{ other: number }>();
     const seenSet = new Set((seen.results || []).map((r) => Number(r.other)));
     pool = pool.filter((id) => !seenSet.has(id));
   } catch { /* table cold → nothing seen */ }
@@ -819,16 +814,15 @@ export async function generateIntroPropositions(
   const followsOut = new Set<number>();
   const followsIn = new Set<number>();
   try {
-    const eph = pool.map(() => '?').join(',');
     const [o, i] = await Promise.all([
       env.DB.prepare(
         `SELECT entity_id FROM follows
-          WHERE follower_user_id = ? AND entity_type = 'user' AND entity_id IN (${eph})`,
-      ).bind(user.id, ...pool).all<{ entity_id: number }>(),
+          WHERE follower_user_id = ? AND entity_type = 'user' AND entity_id IN (SELECT value FROM json_each(?))`,
+      ).bind(user.id, jsonList(pool)).all<{ entity_id: number }>(),
       env.DB.prepare(
         `SELECT follower_user_id FROM follows
-          WHERE entity_type = 'user' AND entity_id = ? AND follower_user_id IN (${eph})`,
-      ).bind(user.id, ...pool).all<{ follower_user_id: number }>(),
+          WHERE entity_type = 'user' AND entity_id = ? AND follower_user_id IN (SELECT value FROM json_each(?))`,
+      ).bind(user.id, jsonList(pool)).all<{ follower_user_id: number }>(),
     ]);
     for (const r of o.results || []) followsOut.add(Number(r.entity_id));
     for (const r of i.results || []) followsIn.add(Number(r.follower_user_id));

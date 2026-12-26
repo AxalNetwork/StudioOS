@@ -13,6 +13,7 @@
  * Stripe-driven. Callers that still need a specific tier resolve it by
  * product/price metadata via the read endpoint, not hardcoded ids.
  */
+import { jsonList } from '../util/boundParams';
 import type { Env } from '../types';
 import { paidInvestorTier } from './investorTiers';
 import { stripeCall } from '../routes/billing';
@@ -457,9 +458,8 @@ export async function syncCatalog(env: Env): Promise<{ synced: number }> {
   // Drop rows that no longer exist in Stripe so the mirror stays clean.
   const ids = catalog.map((p) => p.id);
   if (ids.length > 0) {
-    const placeholders = ids.map(() => '?').join(',');
-    await env.DB.prepare(`DELETE FROM stripe_products WHERE id NOT IN (${placeholders})`)
-      .bind(...ids)
+    await env.DB.prepare('DELETE FROM stripe_products WHERE id NOT IN (SELECT value FROM json_each(?))')
+      .bind(jsonList(ids))
       .run();
   } else {
     // Stripe returned nothing (or is unconfigured) — leave the mirror intact

@@ -50,7 +50,8 @@ function makeStubEnv() {
     const lower = src.toLowerCase();
     if (lower.includes('calendar_copy_jobs')) return jobs.prepare(src).all(...params);
     if (/select id from users where lower\(email\) in/.test(lower)) {
-      const emails = params.map(String).map(s => s.toLowerCase());
+      // The addresses are bound as one JSON list (D10431).
+      const emails = (JSON.parse(params[0]) as string[]).map(s => s.toLowerCase());
       return tables.users.filter(u => emails.includes(u.email.toLowerCase())).map(u => ({ id: u.id }));
     }
     if (/from google_oauth_tokens/.test(lower) && /select refresh_token/.test(lower)) {

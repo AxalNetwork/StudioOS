@@ -22,6 +22,7 @@
  * Caching: ranked result sets are cached in KV (env.RATE_LIMITS) for a short TTL
  * so repeated dashboard loads are cheap; a refresh busts the cache.
  */
+import { jsonList } from '../../util/boundParams';
 import type { Env } from '../../types';
 import type {
   Signal,
@@ -128,12 +129,11 @@ async function loadSignalsFromDb(env: Env): Promise<DbSignals> {
   }
 
   const ids = rows.map((r) => r.id);
-  const ph = ids.map(() => '?').join(',');
 
   // The company map feeds the rank, so a failure here is a failed read.
   let mapRows: any[];
   try {
-    mapRows = await allRows(env.DB.prepare(`SELECT signal_id, symbol FROM signal_company_map WHERE signal_id IN (${ph})`).bind(...ids));
+    mapRows = await allRows(env.DB.prepare(`SELECT signal_id, symbol FROM signal_company_map WHERE signal_id IN (SELECT value FROM json_each(?))`).bind(jsonList(ids)));
   } catch (e) {
     throw new SignalsUnreadableError(e);
   }
@@ -142,7 +142,7 @@ async function loadSignalsFromDb(env: Env): Promise<DbSignals> {
   // 'unavailable'` (confidence null) rather than an empty list that scores 0.
   let evRows: any[] | null;
   try {
-    evRows = await allRows(env.DB.prepare(`SELECT * FROM signal_evidence WHERE signal_id IN (${ph})`).bind(...ids));
+    evRows = await allRows(env.DB.prepare(`SELECT * FROM signal_evidence WHERE signal_id IN (SELECT value FROM json_each(?))`).bind(jsonList(ids)));
   } catch {
     evRows = null;
   }
