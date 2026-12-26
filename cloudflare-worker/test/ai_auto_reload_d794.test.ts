@@ -560,3 +560,60 @@ test('over the queue: many settlements below the line before the job runs still 
     assert.equal(stripe.creates().length, 1);
   } finally { stripe.restore(); }
 });
+
+const limit = (f: any, usd: number) => f.db.prepare('INSERT INTO member_ai_spend_limits(user_id,monthly_limit_microusd) VALUES(2,?) ON CONFLICT(user_id) DO UPDATE SET monthly_limit_microusd=excluded.monthly_limit_microusd').run(usd * M);
+/** Every charge Stripe would take: one per distinct confirm key that succeeded. */
+const charges = (s: any) => new Set(s.calls.filter((c: any) => c.path.endsWith('/confirm')).map((c: any) => c.key)).size;
+
+test('over the queue: a reload the spend limit keeps stopping is made once the limit is raised', async () => {
+  // Mutation checked: `last_attempt_at` moved only by the first stop → the third settlement's key was already used, and nothing is charged.
+  const f = await world(); enable(f);
+  const q = onQueue(f); const s = stripeStub();
+  try {
+    limit(f, 12);
+    for (let i = 0; i < 4; i++) { await spend(f, (i ? 0.1 : 10) * M); await q.deliver(); if (!i) later(f); }
+    assert.equal(settings(f).last_outcome, 'spend_limit');
+    assert.equal(f.db.prepare("SELECT COUNT(*) AS n FROM notifications_inbox WHERE type='ai_auto_reload_limit'").get().n, 1, 'told once');
+    assert.equal(s.creates().length, 0);
+    limit(f, 500);
+    await spend(f, 0.1 * M); await q.deliver();
+    assert.equal(settings(f).last_outcome, 'charged');
+    assert.equal(charges(s), 1);
+  } finally { s.restore(); f.db.close(); }
+});
+
+test('over the queue: two stops inside one second do not use up the next settlement', async () => {
+  // Mutation checked: whole-second `last_attempt_at` → the second stop leaves the key it ran under, and the reload never runs again.
+  const f = await world(); enable(f);
+  const q = onQueue(f); const s = stripeStub();
+  try {
+    f.db.exec(M510);
+    f.db.prepare("INSERT INTO member_ai_pauses(user_id,paused_by,reason) VALUES(2,1,'Synthetic pause for this test')").run();
+    f.db.exec("UPDATE ai_topup_accounts SET balance_microusd = 5000000 WHERE user_id = 2");
+    const { queueAutoReloadIfDue } = await import('../src/services/aiAutoReloadDue.ts');
+    for (let i = 0; i < 3; i++) { await queueAutoReloadIfDue(f.env, 2); await q.deliver(); await new Promise((r) => setTimeout(r, 5)); }
+    f.db.exec('DELETE FROM member_ai_pauses');
+    await queueAutoReloadIfDue(f.env, 2); await q.deliver();
+    assert.equal(settings(f).last_outcome, 'charged');
+  } finally { s.restore(); f.db.close(); }
+});
+
+test('over the queue: an account stuck by the old key recovers, and a lost answer charges and credits one pack', async () => {
+  const f = await world(); enable(f);
+  const q = onQueue(f); let lost = true;
+  const s = stripeStub({ confirm: () => { if (lost) throw new TypeError('network'); return new Response(JSON.stringify({ id: 'pi_same', status: 'succeeded' }), { status: 200 }); } });
+  try {
+    f.db.prepare("INSERT INTO job_idempotency(idempotency_key,first_seen_at,result_json) VALUES('ai_auto_reload:2:pi_first',datetime('now','-1 day'),'{\"status\":\"completed\"}')").run();
+    await spend(f, 10 * M); await q.deliver();
+    assert.equal(settings(f).last_outcome, 'error');
+    later(f); lost = false;
+    await spend(f, 1 * M); await q.deliver();
+    assert.equal(settings(f).last_outcome, 'charged');
+    assert.equal(charges(s), 1, 'one confirm key across the retry');
+    await spend(f, 1 * M); await q.deliver();
+    assert.equal(s.creates().length, 2, 'nothing after the charge');
+    const before = balance(f), paid = f.db.prepare("SELECT payment_intent_id AS id, order_ref AS ref FROM ai_topup_purchases WHERE credited_at IS NULL ORDER BY rowid DESC LIMIT 1").get();
+    for (let i = 0; i < 2; i++) await webhook(f, 'payment_intent.succeeded', { id: paid.id, status: 'succeeded', currency: 'usd', amount: 2500, amount_received: 2500, metadata: { kind: 'cart_order', order_ref: paid.ref, user_id: '2', auto_reload: '1' } });
+    assert.equal(balance(f), before + 27.5 * M, 'two deliveries of the payment credit one pack');
+  } finally { s.restore(); f.db.close(); }
+});

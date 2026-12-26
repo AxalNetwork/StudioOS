@@ -58,7 +58,7 @@ export const DISABLED_WORDS: Readonly<Record<ReloadDisabledReason, string>> = Ob
 });
 
 async function noteOutcome(env: Env, userId: number, outcome: string): Promise<void> {
-  await env.DB.prepare(`UPDATE member_ai_auto_reload SET last_outcome = ?, last_attempt_at = datetime('now') WHERE user_id = ?`)
+  await env.DB.prepare(`UPDATE member_ai_auto_reload SET last_outcome = ?, last_attempt_at = strftime('%Y-%m-%d %H:%M:%f', 'now') WHERE user_id = ?`)
     .bind(outcome, userId).run();
 }
 
@@ -69,7 +69,7 @@ async function noteOutcome(env: Env, userId: number, outcome: string): Promise<v
  */
 export async function disableAutoReload(env: Env, userId: number, reason: ReloadDisabledReason): Promise<boolean> {
   const r = await env.DB.prepare(`UPDATE member_ai_auto_reload
-      SET enabled = 0, disabled_reason = ?, last_outcome = ?, last_crossing = NULL, last_attempt_at = datetime('now')
+      SET enabled = 0, disabled_reason = ?, last_outcome = ?, last_crossing = NULL, last_attempt_at = strftime('%Y-%m-%d %H:%M:%f', 'now')
     WHERE user_id = ? AND enabled = 1`).bind(reason, reason, userId).run();
   const turnedOff = Number(r.meta?.changes ?? 0) === 1;
   if (turnedOff) {
@@ -111,9 +111,12 @@ async function limitStop(env: Env, userId: number, packMicrousd: number, now: Da
   const { limitRefusal, usdText, dateText } = await import('./aiSpendLimit');
   const refused = await limitRefusal(env, userId, packMicrousd, now);
   if (!refused) return false;
-  const r = await env.DB.prepare(`UPDATE member_ai_auto_reload SET last_outcome = 'spend_limit', last_attempt_at = datetime('now')
+  const r = await env.DB.prepare(`UPDATE member_ai_auto_reload SET last_outcome = 'spend_limit', last_attempt_at = strftime('%Y-%m-%d %H:%M:%f', 'now')
       WHERE user_id = ? AND last_outcome IS NOT 'spend_limit'`).bind(userId).run();
-  if (Number(r.meta?.changes ?? 0) === 1) {
+  const first = Number(r.meta?.changes ?? 0) === 1;
+  // Every stop is an attempt: the queue key names the last one, so a stop that left it alone would be the last to run.
+  if (!first) await noteOutcome(env, userId, 'spend_limit');
+  if (first) {
     try {
       const { notify } = await import('./notify');
       await notify(env, {
@@ -203,7 +206,7 @@ async function reload(env: Env, userId: number): Promise<ReloadOutcome> {
   // The attempt: this crossing under these settings. Claimed before Stripe is called.
   const version = String(settings.updated_at).replace(/[^0-9]/g, '');
   const attempt = `reload:${userId}:${crossing}:${version}`;
-  const claim = await env.DB.prepare(`UPDATE member_ai_auto_reload SET last_crossing = ?, last_outcome = 'charging', last_attempt_at = datetime('now')
+  const claim = await env.DB.prepare(`UPDATE member_ai_auto_reload SET last_crossing = ?, last_outcome = 'charging', last_attempt_at = strftime('%Y-%m-%d %H:%M:%f', 'now')
       WHERE user_id = ? AND enabled = 1 AND last_crossing IS NOT ?`).bind(crossing, userId, crossing).run();
   if (Number(claim.meta?.changes ?? 0) !== 1) return 'not_due';
   const handBack = () => env.DB.prepare(`UPDATE member_ai_auto_reload SET last_crossing = ? WHERE user_id = ? AND last_crossing = ?`)
