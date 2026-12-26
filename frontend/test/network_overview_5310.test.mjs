@@ -13,6 +13,7 @@ import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { installDocument } from './_contracts_dom.mjs';
+import { networkLines } from './_network_sources.mjs';
 import {
   ACTIVITY_LIMIT, READ_LOADING, acceptGate, activityView, attentionRows, introGroups, isFirstRun, matchesView, overviewTiles, settle, sharingLine, staleNotice,
 } from '../src/pages/founder/networkOverviewModel.js';
@@ -172,7 +173,14 @@ async function mount(handler) {
   globalThis.localStorage = { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, String(v)), removeItem: (k) => store.delete(k) };
   globalThis.matchMedia = () => ({ matches: false, addEventListener() {}, removeEventListener() {} });
   const calls = [];
-  globalThis.fetch = async (u, init) => { calls.push(String(u)); return handler(String(u), init); };
+  // D11056: the page asks once; each source in that request is answered here by its own address, as the Worker does.
+  const sent = [];
+  globalThis.fetch = async (u, init) => {
+    sent.push(String(u));
+    const lines = await networkLines(String(u), async (path) => { calls.push(path); const r = await handler(path, init); return { status: r.status, body: await r.json() }; });
+    if (lines !== null) return new Response(lines);
+    calls.push(String(u)); return handler(String(u), init);
+  };
   const { default: Desk } = await import('../src/pages/founder/FounderNetworkDesk.jsx');
   const container = document.createElement('div'); document.body.appendChild(container);
   const root = createRoot(container);
@@ -186,7 +194,7 @@ async function mount(handler) {
   const text = (n) => (n?.nodeType === 3 ? n.textContent : n?.childNodes?.length ? n.childNodes.map(text).join('') : n?.textContent || '');
   const byId = (id) => walk(container).find((n) => props(n)['data-testid'] === id);
   return {
-    calls, has: (id) => !!byId(id), textOf: (id) => text(byId(id)), text: () => text(container),
+    calls, sent, has: (id) => !!byId(id), textOf: (id) => text(byId(id)), text: () => text(container),
     async click(id) { await act(async () => { props(byId(id)).onClick?.({ preventDefault() {} }); }); await settleAll(); },
     disabled: (id) => props(byId(id)).disabled === true,
     className: (id) => props(byId(id)).className || '',
@@ -250,7 +258,7 @@ test('NW8 mounted: the Section picker names each zone with its count and opens i
 
 // Mutation checked: first run shown over a failed book read (fails).
 test('NW1.2 mounted: an empty book with nothing in motion is the first-run board', async () => {
-  const empty = { 'contacts/book\\?': () => json({ total: 0, contacts: [] }), 'intro-requests': () => json({ sent: [], received: [], totals: { sent: 0, received: 0, sent_pending: 0, received_pending: 0 } }),
+  const empty = { 'contacts/book$': () => json({ total: 0, contacts: [] }), 'intro-requests': () => json({ sent: [], received: [], totals: { sent: 0, received: 0, sent_pending: 0, received_pending: 0 } }),
     propositions: () => json({ propositions: [], credits: { balance: 2 } }), summary: () => json({ ...SUMMARY.data, sharing: { opted_in: false, teams_shared: 0, teams_total: 1 } }) };
   const v = await mount(populated(empty));
   try {
@@ -261,7 +269,7 @@ test('NW1.2 mounted: an empty book with nothing in motion is the first-run board
     assert.match(v.textOf('text-network-sharing'), /You are not sharing your book/);
     assert.match(v.text(), /Spendable intro credits: 2/);
   } finally { await v.close(); }
-  const unread = await mount(populated({ ...empty, 'contacts/book\\?': () => json({ error: 'x' }, 500) }));
+  const unread = await mount(populated({ ...empty, 'contacts/book$': () => json({ error: 'x' }, 500) }));
   try {
     assert.ok(!unread.has('network-first-run'), 'an unread book is not a first run');
     assert.match(unread.textOf('tile-network-connections'), /Could not be read/);
@@ -307,5 +315,61 @@ test('NW5 mounted: a refresh that fails keeps what was read and says it is out o
     await v.click('button-network-refresh-intros');
     assert.match(v.textOf('status-network-stale'), /Partly out of date\.[\s\S]*Introductions could not be refreshed/);
     assert.match(v.textOf('tile-network-active'), /5[\s\S]*out of date/, 'the earlier read stays');
+  } finally { await v.close(); }
+});
+
+/* D11056 (#11056): the nine reads are one request. */
+
+const combined = (v) => v.sent.filter((u) => u.includes('/network-overview/sources'));
+const asked = (u) => new URL(u, 'http://unit.test').searchParams.get('keys').split(',');
+
+test('D11056: a cold load is one request for the nine, and none of them is also read alone', async () => {
+  const v = await mount(populated());
+  try {
+    assert.equal(combined(v).length, 1);
+    assert.deepEqual(asked(combined(v)[0]), ['book', 'followUps', 'summary', 'pending', 'accepted', 'made', 'propositions', 'contacts', 'activity']);
+    assert.deepEqual(v.sent.filter((u) => /\/api\/(contacts|relationships|introductions)/.test(u)), []);
+  } finally { await v.close(); }
+});
+
+test('D11056: Retry asks only for what failed, in one request; the rest stays drawn', async () => {
+  let down = true;
+  const v = await mount(populated({ 'follow-ups-due': () => (down ? json({ error: 'x' }, 503) : null) }));
+  try {
+    assert.match(v.textOf('tile-network-attention'), /Could not be read/);
+    assert.match(v.textOf('tile-network-connections'), /142/);
+    down = false;
+    await v.click('button-retry-tile-attention');
+    assert.deepEqual(combined(v).slice(1).map(asked), [['followUps']]);
+    assert.match(v.textOf('tile-network-attention'), /7/);
+    await v.click('button-network-refresh-intros');
+    assert.deepEqual(combined(v).slice(2).map(asked), [['pending', 'accepted', 'made', 'summary']]);
+  } finally { await v.close(); }
+});
+
+test('D11056: a request that fails, or ends early, fails only what it had not answered', async () => {
+  let cut = null;
+  const real = populated();
+  const v = await mount(real);
+  try {
+    // The next request answers `pending`, then breaks or ends before the others.
+    const inner = globalThis.fetch;
+    const line = JSON.stringify({ source: 'pending', status: 200, body: await real('/api/relationships/intro-requests?status=pending').json() });
+    globalThis.fetch = async (u, init) => {
+      if (!cut || !String(u).includes('/network-overview/sources')) return inner(u, init);
+      if (cut === 'refused') return json({ error: 'unavailable' }, 503);
+      return new Response(new ReadableStream({ async start(c) { c.enqueue(new TextEncoder().encode(`${line}\n`)); await null; if (cut === 'broken') c.error(new Error('synthetic cut')); else c.close(); } }));
+    };
+    assert.ok(!v.has('status-network-stale'));
+    cut = 'ended';
+    await v.click('button-network-refresh-intros');
+    assert.match(v.textOf('status-network-stale'), /Team requests, Introductions could not be refreshed/);
+    assert.match(v.textOf('tile-network-connections'), /142/);
+    cut = 'refused';
+    await v.click('button-network-refresh-stale');
+    assert.match(v.textOf('tile-network-active'), /5[\s\S]*out of date/, 'the earlier read stays');
+    cut = null;
+    await v.click('button-network-refresh-stale');
+    assert.ok(!v.has('status-network-stale'), 'Refresh asked for what was stale, and it came back');
   } finally { await v.close(); }
 });
