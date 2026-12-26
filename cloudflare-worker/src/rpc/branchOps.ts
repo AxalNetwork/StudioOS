@@ -52,7 +52,7 @@ import { notifyRequestAnswer } from '../services/escalationAnswerNotice';
 import { countsOnly, insightsParams, type InsightsLoader } from '../services/insightsScope';
 import { programsParams, type ProgramsLoader } from '../services/programCatalogue';
 import { subscriptionRevenue } from '../services/subscriptionRevenue';
-import { forwardingGap } from '../services/billingForward';
+import { forwardingGap } from '../services/billingForwardGap';
 import {
   aiPeriodGaps, aiReportLine, licenceAiPeriod, runLicenceUid, type LicenceAiPeriod,
 } from '../services/aiLicenceAttribution';

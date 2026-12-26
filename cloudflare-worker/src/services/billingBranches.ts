@@ -93,7 +93,7 @@ export async function decideBinding(env: Env, uid: string, decision: 'verify' | 
           SELECT 1 FROM stripe_customer_branches o WHERE o.customer_ref = ? AND o.state IN ('live', 'ended')
              AND (o.effective_to IS NULL OR o.effective_to > ?)) AND NOT EXISTS (
           SELECT 1 FROM financial_events e WHERE e.source = 'stripe' AND e.kind IN ('invoice', 'charge', 'payment')
-             AND e.customer_ref = ? AND e.occurred_at >= ? AND NOT EXISTS (SELECT 1 FROM stripe_event_forwards f WHERE f.event_id = e.source_event_id))))`,
+             AND e.customer_ref = ? AND datetime(e.occurred_at) >= datetime(?) AND NOT EXISTS (SELECT 1 FROM stripe_event_forwards f WHERE f.event_id = e.source_event_id))))`,
     ).bind(state, actorUserId, utcSecond(now), uid, state, row.customer_ref, row.effective_from, row.customer_ref, row.effective_from),
     adminAuditStatement(env, actorUserId, decision === 'verify' ? 'billing_branch_verified' : 'billing_branch_rejected',
       { binding_uid: uid, branch_code: row.branch_code }, { onlyIfChanged: true }),
