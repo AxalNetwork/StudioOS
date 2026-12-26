@@ -1,6 +1,7 @@
 /** #5350 retries stranded Research indexing and upgrades pre-D4605 vectors in bounded hourly batches. */
 import type { Env } from '../types';
 import { Jobs } from '../models/jobs';
+import { sweepRemovals } from './libraryRemovals';
 
 export const RESEARCH_PENDING_STALE_MINUTES = 60;
 export const RESEARCH_PENDING_LIMIT = 20;
@@ -21,6 +22,9 @@ export interface ResearchIndexSweepResult {
   legacy_enqueued: number;
   legacy_already_queued: number;
   legacy_done: boolean;
+  /** D10614 part 5: withdrawn documents whose text was still owed to be removed, and how many now are. */
+  removals_tried: number;
+  removals_confirmed: number;
 }
 
 const sqlTime = (d: Date) => d.toISOString().slice(0, 19).replace('T', ' ');
@@ -190,7 +194,11 @@ export async function sweepResearchIndex(env: Env, now = new Date()): Promise<Re
   const result: ResearchIndexSweepResult = {
     pending_scanned: 0, pending_enqueued: 0, pending_requeued: 0, pending_failed: 0,
     legacy_scanned: 0, legacy_enqueued: 0, legacy_already_queued: 0, legacy_done: false,
+    removals_tried: 0, removals_confirmed: 0,
   };
+  const removals = await sweepRemovals(env);
+  result.removals_tried = removals.tried;
+  result.removals_confirmed = removals.confirmed;
   await retryPending(env, now, result);
   await upgradeLegacy(env, now, result);
   return result;
