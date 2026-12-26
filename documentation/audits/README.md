@@ -9,6 +9,7 @@ code. Reading an old audit as a to-do list is how work gets redone.
 
 | File | Covers |
 | --- | --- |
+| `JOURNEY_EVIDENCE_2026-12-22.md`, `JOURNEY_EVIDENCE_2026-12-22.json` | #10667: what ten venture journeys and thirty isolation cases showed on `main` at `74254e2866`, run locally with a stubbed model. It recommends hold and names each gap (D10667). |
 | `PRODUCTION_OPS_2026-12-13.md` | #8797 and #8754: each scheduled production job's state on 2026-12-13 by cause (operational, scheduling, permission or credential), what the hourly check reported and missed, and the six approvals, secrets and decisions only the owner or the admin slot can make. |
 | `EADWYN_RUNTIME_2026-11-29.md` | #9291: the #9271 supplement's nine-area Eadwyn verification matrix run against `main` at `d47ab3e59b`. Each case is Observed (none: no real-role accounts until #8688), Fixture-tested (the passing test named) or Blocked (the open issue that unblocks it); no defect found beyond the filed tasks. |
 | `INCORPORATION_STATE_2026-11-15.md` | #6684 (E4 of #6680): what the read-only `scripts/report-incorporation-state.mjs` reports per incorporation jurisdiction (orders by status, a Stripe one-time price yes/no, template bodies and counsel approvals), how it is kept read only, and the operator's step 2 (results pending). |
