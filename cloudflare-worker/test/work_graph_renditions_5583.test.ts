@@ -23,6 +23,8 @@ const webp = (w: number, h: number, salt = 0) => Uint8Array.from([...ascii('RIFF
 const AVIF = Uint8Array.from([0, 0, 0, 16, ...ascii('ftypavif'), 0, 0, 0, 0]);
 const provenance = () => ({ origin: 'upload' as const, rights: { basis: 'owned' as const, usageScope: ['deck'] } });
 
+/** Lets other work run for `n` turns of the event loop; no clock is read. */
+const turns = async (n: number) => { for (let i = 0; i < n; i += 1) await new Promise((r) => { setImmediate(r); }); };
 type Ask = { width: number; height: number; fit: string; format: string; anim: boolean; quality: number; input: Uint8Array };
 /** The Images binding: answers each request as asked, or with what `answer` gives. */
 function images(answer: (ask: Ask) => Uint8Array | null | Promise<Uint8Array | null> = () => null) {
@@ -31,7 +33,7 @@ function images(answer: (ask: Ask) => Uint8Array | null | Promise<Uint8Array | n
     live.now += 1; live.most = Math.max(live.most, live.now);
     try {
       const ask: Ask = { ...t, ...o, input: new Uint8Array(await new Response(stream).arrayBuffer()) };
-      asks.push(ask); await new Promise((r) => { setTimeout(r, 2); });
+      asks.push(ask); await turns(2);
       const own = await answer(ask);
       const bytes = own ?? (ask.format === 'image/avif' ? AVIF : webp(ask.width, Math.round(ask.width / 2)));
       return { response: () => new Response(bytes) };
@@ -170,7 +172,7 @@ test('one failed or wrong result stores nothing at all', async () => {
     await refuses(f, ask(revisionUid), code, 3); f.db.close();
   }
   // The first fails while the second is still running: the third is never started, and paid for.
-  const f = fixture(images(async (a) => { if (a.format === 'image/avif') { await new Promise((r) => { setTimeout(r, 30); }); return null; } throw new Error('synthetic'); })); const { revisionUid } = await master(f);
+  const f = fixture(images(async (a) => { if (a.format === 'image/avif') { await turns(50); return null; } throw new Error('synthetic'); })); const { revisionUid } = await master(f);
   await refuses(f, ask(revisionUid), 'transform_failed', 2); f.db.close();
 });
 
