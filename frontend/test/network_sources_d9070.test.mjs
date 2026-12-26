@@ -145,6 +145,8 @@ function worker({ fail = [], apply, runs } = {}) {
       if (fail.includes('runs')) return json({ error: 'import_runs_unavailable', message: 'Import runs cannot be read right now.' }, 503);
       if (fail.includes('runs403')) return json({ error: 'forbidden', message: 'Super Admin only.' }, 403);
       runReads += 1;
+      const answer = Array.isArray(runs) ? runs[Math.min(runReads, runs.length) - 1] : null;
+      if (answer?.status) return json({ error: 'synthetic', message: 'Synthetic refusal.' }, answer.status);
       // A list of answers is read in turn: the second read sees what another tab applied meanwhile.
       return json((Array.isArray(runs) ? runs[Math.min(runReads, runs.length) - 1] : runs) || { runs: [], total: 0, next_after: null });
     }
@@ -331,6 +333,40 @@ test('mounted runs: Refresh reads the runs again, so a run applied from another 
     assert.equal(m.seen.filter((s) => s.startsWith('GET /api/network/directory/admin/import-runs')).length, 2, 'one more read, on request');
     assert.match(m.of('nsrc-runs-count'), /2 of 2/);
     assert.match(m.of('nsrc-runs'), /run_test_fresh/);
+  } finally { await m.unmount(); }
+});
+
+test('mounted runs: a failed Refresh keeps the runs already read, says so, and can be pressed again', async () => {
+  const one = { runs: [RUN_DONE], total: 1, next_after: null };
+  const m = await mount('/admin/network-sources/coverage', { runs: [one, { status: 503 }, { runs: [RUN_FRESH, RUN_DONE], total: 2, next_after: null }] });
+  try {
+    assert.ok(!m.has('nsrc-runs-stale'));
+    await m.click('nsrc-runs-refresh');
+    assert.match(m.of('nsrc-runs-count'), /1 of 1/, 'the last good list stays');
+    assert.match(m.of('nsrc-runs-stale'), /The refresh failed\. These are the runs read before it; a newer run may be missing\./);
+    await m.click('nsrc-runs-refresh');
+    assert.match(m.of('nsrc-runs-count'), /2 of 2/);
+    assert.ok(!m.has('nsrc-runs-stale'), 'a good read clears the notice');
+  } finally { await m.unmount(); }
+});
+
+test('mounted runs: a Refresh that is refused clears the runs: the reader may no longer see them', async () => {
+  const m = await mount('/admin/network-sources/coverage', { runs: [{ runs: [RUN_DONE], total: 1, next_after: null }, { status: 403 }] });
+  try {
+    await m.click('nsrc-runs-refresh');
+    assert.ok(m.has('nsrc-refused'));
+    assert.ok(!m.has('nsrc-run-row') && !m.has('nsrc-runs-stale'));
+  } finally { await m.unmount(); }
+});
+
+test('mounted apply: the page claims a production hold only while the Worker holds one', async () => {
+  const held = /HELD_APPLY_ENVIRONMENTS[^=]*= Object\.freeze\(\[([^\]]*)\]\)/.exec(read('cloudflare-worker/src/services/networkDirectoryApply.ts'));
+  assert.ok(held, 'the hold is still that constant');
+  assert.equal(held[1].trim(), '', 'an environment is held again: say so in nsrc-apply-rule');
+  const m = await mount('/admin/network-sources/apply');
+  try {
+    assert.doesNotMatch(m.all(), /Held in production|queue alert/);
+    assert.match(m.of('nsrc-apply-rule'), /Applies only an upload reviewed for this environment, against its schema and mapping version\./);
   } finally { await m.unmount(); }
 });
 
