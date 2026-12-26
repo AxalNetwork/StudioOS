@@ -21,6 +21,7 @@ import { getStripe, buildAppearance } from '../lib/stripe';
 import { useCart } from '../components/products/useCart';
 import { formatMoney, vatRate, cycleCadenceLabel } from '../components/products/productsShared';
 import { canPay, promoRefusalOf, quoteFromIntent, quoteKey, quoteView } from './checkout/checkoutQuote.js';
+import { BILLING_MAX, IDENTITY_NOT_SAVED, IDENTITY_PAUSE_MS, billingFields, identityKey } from './checkout/billingIdentity.js';
 
 const PROMO_REASONS = {
   not_found: "That code isn't valid.",
@@ -317,6 +318,37 @@ export function Checkout({ cart, pack = null }) {
       (typeof crypto !== 'undefined' && crypto.randomUUID && crypto.randomUUID()) || String(Date.now());
   }
 
+  // D10438: the invoice's company and VAT number. They change no figure, so they never re-quote:
+  // `identityRef` is what is typed now, `intentRef` the order on screen (its request, its client
+  // secret and the identity it last recorded), and `savingRef` runs one save at a time.
+  const identityRef = useRef({ company: '', vatNumber: '' });
+  identityRef.current = { company, vatNumber };
+  const intentRef = useRef(null);
+  const savingRef = useRef(Promise.resolve());
+
+  // Resolves once the order on screen records what is typed; rejects when it could not.
+  const saveIdentity = useCallback(() => {
+    const next = savingRef.current.catch(() => {}).then(async () => {
+      const intent = intentRef.current;
+      const typed = identityRef.current;
+      if (!intent || identityKey(typed) === intent.saved) return;
+      intent.saved = null; // unknown until this answers: a lost answer may have been recorded
+      const res = await api.createOrderIntent({ ...intent.body, ...billingFields(typed) });
+      // The same cart answers the same payment. Anything else is not the one the card form is for.
+      if (res?.free || res?.client_secret !== intent.clientSecret) throw new Error(IDENTITY_NOT_SAVED);
+      intent.saved = identityKey(typed);
+    });
+    savingRef.current = next;
+    return next;
+  }, []);
+
+  // Typing saves after a pause; leaving the input saves at once; Pay waits for the save.
+  useEffect(() => {
+    if (!clientSecret || submitting) return undefined;
+    const timer = setTimeout(() => { saveIdentity().catch(() => {}); }, IDENTITY_PAUSE_MS);
+    return () => clearTimeout(timer);
+  }, [company, vatNumber, clientSecret, submitting, saveIdentity]);
+
   // Empty cart → nothing to check out.
   const empty = cart.items.length === 0;
 
@@ -332,12 +364,16 @@ export function Checkout({ cart, pack = null }) {
     setClientSecret(null);
     setOrderRef(null);
     setFreeOrder(false);
+    intentRef.current = null;
     const body = {
       items: cart.items.map((l) => ({ price_id: l.price_id, quantity: l.quantity })),
       nonce: nonceRef.current,
     };
     if (!pack && appliedPromo?.code) body.promo_code = appliedPromo.code;
     if (billingCountry) body.billing_country = billingCountry;
+    const identity = identityRef.current;
+    const cartBody = { ...body };
+    Object.assign(body, billingFields(identity));
     api.createOrderIntent(body)
       .then((res) => {
         if (cancelled) return;
@@ -353,6 +389,7 @@ export function Checkout({ cart, pack = null }) {
         } else {
           setFreeOrder(false);
           setClientSecret(res?.client_secret || null);
+          intentRef.current = { body: cartBody, clientSecret: res?.client_secret, saved: identityKey(identity) };
         }
       })
       .catch((e) => {
@@ -370,6 +407,8 @@ export function Checkout({ cart, pack = null }) {
       });
     return () => { cancelled = true; };
   }, [empty, stripeConfigured, cart.items, appliedPromo, billingCountry, pack, retryTick]);
+
+  const leaveIdentity = () => { if (clientSecret && !submitting) saveIdentity().catch(() => {}); };
 
   const finish = useCallback(async (paymentIntentId) => {
     try {
@@ -401,6 +440,13 @@ export function Checkout({ cart, pack = null }) {
       setSubmitting(false);
       return;
     }
+    // D10438: a paid order's identity is never rewritten, so what is typed is recorded before the charge.
+    try { await saveIdentity(); }
+    catch {
+      setPayError(IDENTITY_NOT_SAVED);
+      setSubmitting(false);
+      return;
+    }
     const { error: confirmError, paymentIntent } = await stripe.confirmPayment({
       elements,
       redirect: 'if_required',
@@ -428,7 +474,7 @@ export function Checkout({ cart, pack = null }) {
       setPayError(pack ? `The payment did not go through, so no tokens were added. ${message}` : message);
       setSubmitting(false);
     }
-  }, [submitting, fullName, email, savePm, finish, pack]);
+  }, [submitting, fullName, email, savePm, finish, pack, saveIdentity]);
 
   if (empty) {
     return (
@@ -485,17 +531,20 @@ export function Checkout({ cart, pack = null }) {
             </div>
           )}
 
-          {/* Optional company / VAT + save-card toggle */}
+          {/* Optional company / VAT, recorded on the order (D10438). A free order is already issued and an
+              unconfigured checkout makes none, so neither offers inputs whose text would go nowhere. */}
+          {stripeConfigured !== false && !freeOrder && (
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <label className="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">Company (optional)</label>
-              <input value={company} onChange={(e) => setCompany(e.target.value)} className="w-full rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 px-3 py-2 text-sm text-gray-900 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-violet-500" />
+              <input value={company} onChange={(e) => setCompany(e.target.value)} onBlur={leaveIdentity} disabled={submitting} maxLength={BILLING_MAX.company} data-testid="checkout-company" className="w-full rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 px-3 py-2 text-sm text-gray-900 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-violet-500" />
             </div>
             <div>
               <label className="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">VAT number (optional)</label>
-              <input value={vatNumber} onChange={(e) => setVatNumber(e.target.value)} className="w-full rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 px-3 py-2 text-sm text-gray-900 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-violet-500" />
+              <input value={vatNumber} onChange={(e) => setVatNumber(e.target.value)} onBlur={leaveIdentity} disabled={submitting} maxLength={BILLING_MAX.vatNumber} data-testid="checkout-vat-number" className="w-full rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 px-3 py-2 text-sm text-gray-900 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-violet-500" />
             </div>
           </div>
+          )}
 
           {stripeConfigured === true && freeOrder && (
             <div className="space-y-3">

@@ -121,10 +121,16 @@ interface OrderRow {
   invoice_number: string | null;
   created_at: string;
   paid_at: string | null;
+  /** D10438: the buyer as they were at purchase. All null on an order made before the columns existed. */
+  billing_name: string | null;
+  billing_email: string | null;
+  billing_company: string | null;
+  billing_vat_number: string | null;
 }
 
 // ---------------------------------------------------------------------------
-// Schema bootstrap (idempotent; mirrors sql/migrations/152_cart_orders.sql).
+// Schema bootstrap (idempotent; mirrors sql/migrations/152_cart_orders.sql
+// and, for the four billing identity columns, D10438's migration).
 // ---------------------------------------------------------------------------
 const SCHEMA_READY = new WeakMap<object, boolean>();
 export async function ensureOrdersSchema(env: Env): Promise<void> {
@@ -146,7 +152,11 @@ export async function ensureOrdersSchema(env: Env): Promise<void> {
       items_json        TEXT NOT NULL DEFAULT '[]',
       invoice_number    TEXT,
       created_at        TEXT NOT NULL DEFAULT (datetime('now')),
-      paid_at           TEXT
+      paid_at           TEXT,
+      billing_name       TEXT,
+      billing_email      TEXT,
+      billing_company    TEXT,
+      billing_vat_number TEXT
     )`,
     `CREATE INDEX IF NOT EXISTS idx_orders_user ON orders(user_id, created_at DESC)`,
     `CREATE UNIQUE INDEX IF NOT EXISTS idx_orders_pi ON orders(payment_intent_id) WHERE payment_intent_id IS NOT NULL`,
@@ -428,6 +438,54 @@ export async function listOrdersForUser(env: Env, userId: number): Promise<Order
  * dedicated `sig` we stamp into the order's id prefix.
  */
 
+/** D10438: what the buyer typed at checkout, already cleaned by `cleanBillingText`. */
+export interface BillingIdentityInput {
+  name?: string | null;
+  company?: string | null;
+  vatNumber?: string | null;
+}
+
+/** D10438: the longest value kept for each typed field, in characters. The checkout inputs stop at the same lengths. */
+export const BILLING_TEXT_MAX = { name: 200, company: 200, vatNumber: 40 } as const;
+
+/** One line of plain text: control and direction-override characters out, runs of space closed, cut to `max`. Null when nothing is left. */
+export function cleanBillingText(raw: unknown, max: number): string | null {
+  if (typeof raw !== 'string') return null;
+  const line = raw
+    .replace(/[\p{Cc}\u2028\u2029]+/gu, ' ')
+    .replace(/[\u202A-\u202E\u2066-\u2069]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+  return [...line].slice(0, max).join('').trim() || null;
+}
+
+/** The four stored values: the account's email and name now, with what was typed over them. */
+async function identityAtPurchase(env: Env, args: UpsertPendingArgs): Promise<Array<string | null>> {
+  const account = await accountIdentity(env, args.userId);
+  return [
+    args.billing?.name || account?.name || null,
+    account?.email || null,
+    args.billing?.company || null,
+    args.billing?.vatNumber || null,
+  ];
+}
+
+async function accountIdentity(env: Env, userId: number): Promise<{ email: string | null; name: string | null } | null> {
+  return env.DB.prepare('SELECT email, name FROM users WHERE id = ?')
+    .bind(userId)
+    .first<{ email: string | null; name: string | null }>();
+}
+
+/**
+ * D10438: the buyer an order's invoice names, read from the order. An order
+ * with neither name nor email stored was made before the columns existed, and
+ * reads the account.
+ */
+async function buyerOnOrder(env: Env, row: OrderRow): Promise<{ email: string | null; name: string | null }> {
+  if (row.billing_email || row.billing_name) return { email: row.billing_email, name: row.billing_name };
+  return (await accountIdentity(env, row.user_id)) ?? { email: null, name: null };
+}
+
 export interface UpsertPendingArgs {
   id: string;
   orderRef: string;
@@ -441,6 +499,8 @@ export interface UpsertPendingArgs {
   billingCountry: string | null;
   paymentIntentId: string | null;
   items: OrderLine[];
+  /** D10438: typed at checkout. Left out, the order still records the account's name and email. */
+  billing?: BillingIdentityInput;
 }
 
 /**
@@ -465,7 +525,8 @@ export async function upsertPendingOrder(
         `UPDATE orders SET
            currency = ?, subtotal_cents = ?, discount_cents = ?, vat_cents = ?,
            total_cents = ?, promo_code = ?, billing_country = ?,
-           payment_intent_id = ?, items_json = ?
+           payment_intent_id = ?, items_json = ?,
+           billing_name = ?, billing_email = ?, billing_company = ?, billing_vat_number = ?
          WHERE id = ? AND status = 'pending'`,
       )
         .bind(
@@ -478,6 +539,7 @@ export async function upsertPendingOrder(
           args.billingCountry,
           args.paymentIntentId,
           JSON.stringify(args.items),
+          ...(await identityAtPurchase(env, args)),
           args.id,
         )
         .run();
@@ -490,8 +552,9 @@ export async function upsertPendingOrder(
   await env.DB.prepare(
     `INSERT INTO orders
        (id, order_ref, user_id, status, currency, subtotal_cents, discount_cents,
-        vat_cents, total_cents, promo_code, billing_country, payment_intent_id, items_json)
-     VALUES (?, ?, ?, 'pending', ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        vat_cents, total_cents, promo_code, billing_country, payment_intent_id, items_json,
+        billing_name, billing_email, billing_company, billing_vat_number)
+     VALUES (?, ?, ?, 'pending', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   )
     .bind(
       args.id,
@@ -506,6 +569,7 @@ export async function upsertPendingOrder(
       args.billingCountry,
       args.paymentIntentId,
       JSON.stringify(args.items),
+      ...(await identityAtPurchase(env, args)),
     )
     .run();
   return (await env.DB.prepare('SELECT * FROM orders WHERE id = ?')
@@ -528,13 +592,21 @@ export async function insertPaidFreeOrder(
   const existing = await env.DB.prepare('SELECT * FROM orders WHERE id = ?')
     .bind(args.id)
     .first<OrderRow>();
-  if (existing) return existing;
+  if (existing) {
+    // D10438: a free order whose fulfilment failed is still pending, so its buyer may still change.
+    if (existing.status !== 'pending') return existing;
+    await env.DB.prepare(
+      `UPDATE orders SET billing_name = ?, billing_email = ?, billing_company = ?, billing_vat_number = ?
+         WHERE id = ? AND status = 'pending'`,
+    ).bind(...(await identityAtPurchase(env, args)), args.id).run();
+    return (await env.DB.prepare('SELECT * FROM orders WHERE id = ?').bind(args.id).first<OrderRow>())!;
+  }
   await env.DB.prepare(
     `INSERT INTO orders
        (id, order_ref, user_id, status, currency, subtotal_cents, discount_cents,
         vat_cents, total_cents, promo_code, billing_country, payment_intent_id,
-        items_json)
-     VALUES (?, ?, ?, 'pending', ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        items_json, billing_name, billing_email, billing_company, billing_vat_number)
+     VALUES (?, ?, ?, 'pending', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   )
     .bind(
       args.id,
@@ -549,6 +621,7 @@ export async function insertPaidFreeOrder(
       args.billingCountry,
       args.paymentIntentId,
       JSON.stringify(args.items),
+      ...(await identityAtPurchase(env, args)),
     )
     .run();
   return (await env.DB.prepare('SELECT * FROM orders WHERE id = ?')
@@ -734,10 +807,9 @@ async function stampInvoiceNumber(env: Env, row: OrderRow): Promise<EffectOutcom
 /** The branded confirmation email, with the PDF attached. */
 async function sendOrderReceipt(env: Env, row: OrderRow, items: OrderLine[]): Promise<EffectOutcome | null> {
   const orderRef = row.order_ref;
-  const buyer = await env.DB.prepare('SELECT email, name FROM users WHERE id = ?')
-    .bind(row.user_id)
-    .first<{ email: string; name: string | null }>();
-  if (!buyer?.email) return { state: 'not_applicable', reason: 'no_email_on_file' };
+  // D10438: the receipt names the buyer the order recorded. It is delivered to the account's address
+  // now (the `order_receipt` binding below reads it), so the account decides whether it can be sent.
+  if (!(await accountIdentity(env, row.user_id))?.email) return { state: 'not_applicable', reason: 'no_email_on_file' };
   // D10439: a failed render is logged and the receipt names the download page instead.
   const invoice = await renderInvoiceAttachment(orderRef, () => renderOrderInvoicePdf(env, orderRef), {
     downloadUrl: orderInvoiceDownloadUrl(String(env.PUBLIC_BASE_URL || (env as any).APP_URL || 'https://axal.vc'), orderRef),
@@ -755,7 +827,7 @@ async function sendOrderReceipt(env: Env, row: OrderRow, items: OrderLine[]): Pr
   // `billing:order_receipt:<order_ref>:1`: a re-run of this step for the
   // same order is answered from the ledger instead of mailed again.
   const sent = await sendBrandedInvoiceEmailBound(env, { flow: 'billing', subject: { kind: 'order_receipt', id: orderRef }, attempt: 1 }, {
-    name: buyer.name,
+    name: (await buyerOnOrder(env, row)).name,
     amountCents: row.total_cents,
     currency: row.currency,
     description: items.map((l) => `${l.name} ×${l.quantity}`).join(', ') || 'Axal StudioOS',
@@ -832,7 +904,7 @@ function formatMoneyCents(cents: number, currency: string): string {
   return suffixAmount(cents, (currency || 'usd').toUpperCase()) ?? '';
 }
 
-/** D10439 (#10439): the invoice's words for `layoutOrderInvoice`, read from the order (and, today, the account). */
+/** D10439 (#10439): the invoice's words for `layoutOrderInvoice`, read from the order (D10438: the buyer too). */
 export async function orderInvoiceInput(env: Env, orderRef: string): Promise<InvoiceLayoutInput> {
   const row = await getOrderRow(env, orderRef);
   if (!row) throw new Error('order_not_found');
@@ -843,16 +915,17 @@ export async function orderInvoiceInput(env: Env, orderRef: string): Promise<Inv
       return [] as OrderLine[];
     }
   })();
-  const buyer = await env.DB.prepare('SELECT email, name FROM users WHERE id = ?')
-    .bind(row.user_id)
-    .first<{ email: string; name: string | null }>();
+  const buyer = await buyerOnOrder(env, row);
 
   // D10439 (#10439): the words only; encoding, truncation and pages are `orderInvoicePdf.ts`'s.
   // D755 (#1914): every cart order is `marketplace`, paid to Management
   // (D707), so the seller is Axal VC Management LLC.
   const seller = AXAL_ENTITIES.management;
   const billedTo: string[] = [];
-  if (buyer?.email) billedTo.push(`Billed to: ${buyer.name ? `${buyer.name} · ` : ''}${buyer.email}`);
+  const named = [buyer.name, buyer.email].filter(Boolean).join(' · ');
+  if (named) billedTo.push(`Billed to: ${named}`);
+  if (row.billing_company) billedTo.push(`Company: ${row.billing_company}`);
+  if (row.billing_vat_number) billedTo.push(`VAT number: ${row.billing_vat_number}`);
   const { isTokenPackPrice } = await import('./aiCredits');
   const packLines = await Promise.all(items.map((l) => isTokenPackPrice(env, l.price_id)));
   const totals: InvoiceLayoutInput['totals'] = [{ label: 'Subtotal', amount: formatMoneyCents(row.subtotal_cents, row.currency) }];
