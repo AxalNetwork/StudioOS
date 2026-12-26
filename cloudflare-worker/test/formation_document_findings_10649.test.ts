@@ -129,6 +129,16 @@ test('who: the case owner and a Super Admin; nobody else reads or writes, and a 
   assert.deepEqual(logged(), []); assert.equal((await call(env, SUPER, 'signed', body)).status, 201); assert.equal((await call(env, SUPER, 'signed')).status, 200); assert.deepEqual(logged(), [SUPER]);
   db.exec('DROP TABLE formation_case_access_log'); const r = await call(env, OWNER, 'signed'); assert.deepEqual([r.status, r.body.history], [503, undefined], 'no log, no read');
 });
+test('a support session as the case owner neither reads nor records: a kept finding would name the wrong person', async () => {
+  const { db, env } = fixture();
+  const token = await new SignJWT({ user_id: OWNER, impersonated_by: SUPER }).setProtectedHeader({ alg: 'HS256' }).setIssuedAt().setExpirationTime('1h').sign(new TextEncoder().encode(JWT_SECRET));
+  const headers = { Authorization: `Bearer ${token}`, 'content-type': 'application/json' };
+  for (const init of [{ headers }, { method: 'POST', headers, body: JSON.stringify({ part: 'issuer', finding: 'confirmed', sha256: SIGNED, note: 'n' }) }]) {
+    const r = await app.request('/api/admin/formation/cases/fc_a/documents/signed/findings', init, env);
+    assert.deepEqual([r.status, (await r.json() as any).error], [403, 'support_session_refused']);
+  }
+  for (const table of ['formation_document_findings', 'formation_case_access_log']) assert.equal(db.prepare(`SELECT COUNT(*) n FROM ${table}`).get()!.n, 0, table);
+});
 test('a finding is never edited or deleted, and the store itself refuses a confirmation without a digest', async () => {
   const { db, env } = fixture(); await send(env, 'signed', 'issuer', 'pending', SIGNED);
   assert.throws(() => db.exec("UPDATE formation_document_findings SET finding = 'confirmed'"), /never edited/); assert.throws(() => db.exec('DELETE FROM formation_document_findings'), /never deleted/);

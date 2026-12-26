@@ -5,7 +5,7 @@
  *   POST /api/admin/formation/cases/:uid/documents/:doc/findings   record one finding on the bytes that were read
  *
  * HQ admins only, and only the case's assigned HQ owner or a Super Admin, as for the case's documents. Each read is
- * written to the case's access log first. Nothing here reaches a founder or a partner.
+ * written to the case's access log first. A support session is refused: a finding is never edited, so it must name who made it. Nothing here reaches a founder or a partner.
  */
 import { Hono, type Context } from 'hono';
 import type { Env, User } from '../types';
@@ -13,6 +13,7 @@ import { isSuperAdmin, requireHqAdmin } from '../auth';
 import { readJsonObject } from '../util/jsonBody';
 import { refuse } from '../util/refusal';
 import type { RouteMount } from '../util/routeRegistry';
+import { isSupportSession } from '../services/companyAccess';
 import { readCaseByUid } from '../services/formationQueue';
 import { documentQualification, recordDocumentFinding } from '../services/formationDocumentFindings';
 
@@ -21,6 +22,7 @@ const findings = new Hono<{ Bindings: Env }>();
 const UID = /^[A-Za-z0-9_-]{1,64}$/;
 
 const REFUSALS: Record<string, string> = {
+  support_session_refused: 'A support session cannot review a case’s documents. Use your own staff account.',
   case_owner_required: 'Only the assigned HQ owner or a Super Admin can review this case’s documents.',
   document_not_found: 'This case has no such document.',
   document_changed: 'This document is not the one you read. Reload it before recording a finding.',
@@ -40,6 +42,7 @@ const unreadable = (c: Ctx, raw: unknown) =>
 async function reviewed(c: Ctx): Promise<{ user: User; caseId: number; doc: string } | Response> {
   const user = await requireHqAdmin(c);
   c.header('Cache-Control', 'private, no-store');
+  if (await isSupportSession(c)) return no(c, 403, 'support_session_refused');
   const uid = String(c.req.param('uid')), doc = String(c.req.param('doc'));
   const row = UID.test(uid) && UID.test(doc) ? await readCaseByUid(c.env, uid) : null;
   if (!row) return no(c, 404, 'document_not_found');
