@@ -59,6 +59,9 @@ export const SURFACES = [
   ['copy', 'frontend/src/ui/RailShell.jsx', 'the Eadwyn rail\'s proposals, state blocks and settings sheet (D9834)'],
   ['copy', 'frontend/src/ui/eadwynRun.js', 'the "with Eadwyn" control\'s confirmation, failures and refusals (D9834 part 2)'],
   ['copy', 'frontend/src/ui/EadwynControls.jsx', 'the "with Eadwyn" control, its run panel and the proposal block (D9834 part 2)'],
+  ['copy', 'frontend/src/pages/founder/callEadwynModel.js', 'Calls follow-through\'s three controls: labels, refusals and what Keep does (D7512)'],
+  ['copy', 'frontend/src/pages/founder/CallEadwyn.jsx', 'Calls follow-through\'s proposal, its editor and its source rows (D7512)'],
+  ['copy', 'frontend/src/pages/docs/v2/HelpEadwyn.jsx', 'Help\'s cited answer and its ticket draft (D7514)'],
   // D698 — the rail's phone panel and the page's own Eadwyn button.
   ['copy', 'frontend/src/ui/EadwynPanel.jsx', 'the Eadwyn AI panel on a phone, and the button that opens it'],
   ['copy', 'frontend/src/components/advisor/PersonalAdvisor.jsx', 'the chatbot UI — header, placeholder, empty states'],

@@ -3,6 +3,7 @@
  * D4864 (#4864, GR-12, GR-15): the snapshot's figures and the domain tiles in the platform's states
  * (D5129), each with its source, freshness and one recovery action; a failed refresh keeps the last
  * good read only for the same venture and the same viewer, marked Stale, never as current.
+ * D4865 (#4865, ERL-19 to ERL-21): the Channels and Feedback themes cards with their ✦ controls (`GrowEadwynCards.jsx`).
  * D4866 (#4866, GR-02): "For this job" closes the page, links picked by the current task (`GrowRelated.jsx`).
  */
 import { useEffect, useRef } from 'react';
@@ -14,6 +15,7 @@ import { GROW_AREAS, focusValue, growPrimary, signalCount, growPeriod } from './
 import { growDomain, lastGoodFor, rememberRead, viewerKey } from './growKpiModel';
 import GrowSnapshot from './GrowSnapshot';
 import GrowRelated from './GrowRelated';
+import GrowEadwynCards from './GrowEadwynCards';
 import { projectSearch } from './founderToolNavigation';
 import HeaderAsk from '../../ui/HeaderAsk';
 import { DataState, StateChip, Unreadable, staleAge } from '../../ui';
@@ -143,7 +145,7 @@ export default function GrowOverview(props) {
 }
 
 /** The overview for one read and the store of earlier ones (`prior`), so a test can draw a kept read. */
-export function GrowOverviewView({ raw, data, status, search, action, onRetry, readOnly = false, message = '', more = null, prior = null, now }) {
+export function GrowOverviewView({ raw, data, status, search, action, onRetry, readOnly = false, message = '', more = null, prior = null, now, projectId = null }) {
   prior = prior || { read: null, figures: {} };
   // GR-15 "Refresh failed": the last good read of THIS venture by THIS viewer, never another's.
   const kept = status === 'unreadable' && prior.read ? prior.read : null;
@@ -182,6 +184,8 @@ export function GrowOverviewView({ raw, data, status, search, action, onRetry, r
             {sparse && !locked && !kept ? <div className="order-2"><Setup attention={attention} search={search} /></div> : null}
             <div className={sparse ? 'order-3' : 'order-3 lg:order-1'}>{snapshot}</div>
             <Domains cards={cards} attention={attention} search={search} readOnly={locked || Boolean(kept)} />
+            {/* A kept read is not current, so nothing is asked of it. */}
+            {kept ? null : <GrowEadwynCards raw={shown.raw} projectId={projectId} search={search} readOnly={locked} onRetry={onRetry} />}
             {/* D4866 (GR-02): related links for the current task, in place of the static "Also in Grow"; a kept read names no task. */}
             <GrowRelated attention={kept ? null : attention} search={search} />
           </div>}

@@ -1,5 +1,6 @@
 import { createContext, createElement, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { useLocation } from 'react-router-dom';
+import { useAuth } from '../hooks/useAuthSync.jsx';
 import { crumbsOfKey, pageFor, setCurrentRail } from '../lib/railPages.js';
 
 /**
@@ -36,6 +37,22 @@ const clean = (v) => {
 const cleanRef = (ref) => (ref && clean(ref.type) && ref.id != null && String(ref.id).trim()
   ? { type: clean(ref.type), id: String(ref.id).trim() } : null);
 
+const HELP_PATH = /^\/help(?:\/|$)/;
+
+/**
+ * D7514 (#7514): the page the member was on before Help, as its page key and nothing else: no address, query string,
+ * fragment or record id. Help is drawn outside the signed-in shell, so the shell's provider leaves the key here for
+ * Help's own (`pages/docs/v2/HelpRail.jsx`). It is held in this tab's memory, never stored, and answers only the same
+ * member in the same profile. Null when Help was opened directly or from a page with no key.
+ */
+let pageBefore = { key: null, userId: null };
+const profileOf = (key) => String(key || '').split(' · ')[0];
+function usePageBefore(pageKey, inHelp) {
+  const userId = useAuth()?.user?.id ?? null;
+  useEffect(() => { if (!inHelp) pageBefore = { key: pageKey, userId }; }, [inHelp, pageKey, userId]);
+  return inHelp && userId != null && pageBefore.userId === userId && pageBefore.key && profileOf(pageBefore.key) === profileOf(pageKey) ? pageBefore.key : null;
+}
+
 /** The shell's provider: the route's page entry, the open option and the record. */
 export function RailPageProvider({ role, children }) {
   const location = useLocation();
@@ -49,14 +66,15 @@ export function RailPageProvider({ role, children }) {
   const clearOption = useCallback((k) => setOptionState((o) => (o && o.key === k ? null : o)), []);
   const setRecord = useCallback((next) => setRecordState({ title: clean(next?.record), ref: cleanRef(next?.ref) }), []);
   const pageKey = entry?.key ?? null;
+  const cameFrom = usePageBefore(pageKey, HELP_PATH.test(location.pathname));
   // What a run started from this tab carries (`currentRail`, lib/railPages.js).
   useEffect(() => {
     setCurrentRail({ page: pageKey, option: option?.key ?? null, record: record.ref });
     return () => setCurrentRail(null);
   }, [pageKey, option, record.ref]);
   const page = useMemo(
-    () => ({ page: pageKey, offCanvas: !!entry?.offCanvas, option, record, setOption, clearOption, setRecord }),
-    [pageKey, entry, option, record, setOption, clearOption, setRecord],
+    () => ({ page: pageKey, offCanvas: !!entry?.offCanvas, cameFrom, option, record, setOption, clearOption, setRecord }),
+    [pageKey, entry, cameFrom, option, record, setOption, clearOption, setRecord],
   );
   const { section, module } = crumbsOfKey(pageKey);
   const crumbs = useMemo(
