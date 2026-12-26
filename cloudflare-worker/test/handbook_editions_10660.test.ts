@@ -18,7 +18,7 @@ import { BATCH_MAX, ITEM_KINDS } from '../src/services/handbookEditions.ts';
 
 const JWT_SECRET = 'synthetic-10660-only-not-a-real-credential'.repeat(2);
 const ADMIN = 1, FOUNDER = 2, PARTNER = 3;
-const TABLES = ['handbooks', 'handbook_editions', 'handbook_items', 'handbook_claims', 'handbook_claim_items', 'handbook_corrections'];
+const TABLES = ['handbooks', 'handbook_editions', 'handbook_items', 'handbook_claims', 'handbook_claim_items', 'handbook_corrections', 'handbook_correction_items'];
 
 async function world() {
   const db = openSchema();
@@ -79,7 +79,7 @@ test('one correction finds every item that rests on it in three editions, and no
 test('a true zero, an incomplete count and Not recorded are three different answers', async () => {
   const w = await world(), h = await handbook(w);
   const i = await w.ok('GET', `/${h.book}/corrections/${h.correction}/impact`);
-  const read = (k: string, e: string) => { const { resting: _, edition: __, ...c } = cell(i, k, e); return c; };
+  const read = (k: string, e: string) => { const { resting: _, edition: __, unlinked: ___, ...c } = cell(i, k, e); return c; };
   assert.deepEqual(read('objective', 'kids'), { state: 'recorded', affected: 0, complete: true, items: 1, linked: 1, never_linked: 0 }, 'linked to the other claim only: a true zero');
   assert.deepEqual(read('transcript', 'kids'), { state: 'not_recorded', affected: null, complete: false, items: 1, linked: 0, never_linked: 1 }, 'never linked: not a zero');
   assert.deepEqual(read('transcript', 'expert'), { state: 'not_recorded', affected: null, complete: false, items: 0, linked: 0, never_linked: 0 }, 'no such item');
@@ -152,6 +152,7 @@ test('every write is audited with its actor, and a refused one saves and records
     [kids, { items: Array.from({ length: BATCH_MAX + 1 }, (_, n) => ({ kind: 'passage', ref: `r${n}` })) }, 400, 'invalid_items'], [kids, { items: [item, { kind: 'passage', ref: '2.4' }] }, 409, 'item_exists'],
     [`/${h.book}/claims`, { ref: 'Claim 3' }, 400, 'invalid_claim'], [`/${h.book}/claims`, { ref: 'Claim 1', statement: 'x' }, 409, 'claim_exists'], ['/nope/claims', { ref: 'a', statement: 'b' }, 404, 'handbook_not_found'],
     [`/${h.book}/claims/${h.one}/links`, { items: [] }, 400, 'invalid_links'], [`/${h.book}/claims/${h.one}/links`, { items: [7] }, 400, 'invalid_links'],
+    [`/${h.book}/corrections/${h.correction}/withdraw`, { reason: ' ' }, 400, 'invalid_reason'], [`/${h.book}/corrections/nope/withdraw`, { reason: 'x' }, 404, 'correction_not_found'],
     [`/${h.book}/claims/${h.one}/corrections`, { ref: 'C-2' }, 400, 'invalid_correction'], [`/${h.book}/claims/${h.one}/corrections`, { ref: 'C-1', change_note: 'x' }, 409, 'correction_exists'],
   ];
   for (const [path, body, status, code] of cases) {
@@ -167,7 +168,7 @@ test('only an admin reads or writes, and a learner has no way in', async () => {
   const routes: Array<[string, string, unknown?]> = [
     ['GET', '/'], ['GET', `/${h.book}`], ['GET', `/${h.book}/corrections/${h.correction}/impact`], ['POST', '/', { title: 'x' }], ['POST', `/${h.book}/editions`, { audience: 'kids' }],
     ['POST', `/${h.book}/editions/${h.editions.kids}/items`, { items: [{ kind: 'passage', ref: 'x' }] }], ['POST', `/${h.book}/claims`, { ref: 'x', statement: 'x' }],
-    ['POST', `/${h.book}/claims/${h.one}/links`, { items: [h.at['kids 1.1']] }], ['DELETE', `/${h.book}/claims/${h.one}/links/${h.at['kids 2.4']}`], ['POST', `/${h.book}/claims/${h.one}/corrections`, { ref: 'x', change_note: 'x' }],
+    ['POST', `/${h.book}/claims/${h.one}/links`, { items: [h.at['kids 1.1']] }], ['DELETE', `/${h.book}/claims/${h.one}/links/${h.at['kids 2.4']}`], ['POST', `/${h.book}/claims/${h.one}/corrections`, { ref: 'x', change_note: 'x' }], ['POST', `/${h.book}/corrections/${h.correction}/withdraw`, { reason: 'x' }],
   ];
   assert.equal(routes.length, mount.router.routes.length, 'every route is tried');
   for (const [m, path, body] of routes) {
@@ -186,6 +187,45 @@ test('a failed read is Unavailable, never a zero, and a failed write says nothin
   w.env.DB.batch = async () => { throw new Error('UNIQUE constraint failed: handbook_items.edition_id, handbook_items.kind, handbook_items.position'); };
   const race = await w.call('POST', `/${h.book}/editions/${h.editions.kids}/items`, { items: [{ kind: 'passage', ref: 'x' }] }); assert.deepEqual([race.status, race.body.error], [503, 'handbook_not_saved'], 'a lost race is not a duplicate');
   w.env.DB.batch = batch; assert.equal(w.count('SELECT COUNT(*) n FROM handbook_claims'), 2);
+});
+
+test('a correction keeps what it touched when it was recorded, and names every link changed since', async () => {
+  const w = await world(), h = await handbook(w), impact = () => w.ok('GET', `/${h.book}/corrections/${h.correction}/impact`), links = `/${h.book}/claims/${h.one}/links`;
+  assert.deepEqual((await impact()).since_recorded, { items_when_recorded: RESTS.length, linked: [], unlinked: [] });
+  await w.ok('DELETE', `${links}/${h.at['expert 4.3']}`); await w.ok('POST', links, { items: [h.at['kids 1.1'], h.at['beginner Audio 3']] });
+  const i = await impact(), names = (xs: any[]) => xs.map((x) => `${x.edition} ${x.kind} ${x.ref}`).sort();
+  assert.deepEqual([i.since_recorded.items_when_recorded, names(i.since_recorded.linked), names(i.since_recorded.unlinked)], [RESTS.length, ['beginner transcript Audio 3', 'kids passage 1.1'], ['expert passage 4.3']]);
+  assert.equal(i.since_recorded.unlinked[0].uid, h.at['expert 4.3']); assert.equal(cell(i, 'passage', 'expert').affected, 2, 'the figures are today’s');
+  const later = (await w.ok('POST', `/${h.book}/claims/${h.one}/corrections`, { ref: 'C-2', change_note: 'A second made-up change' })).correction.uid;
+  assert.deepEqual((await w.ok('GET', `/${h.book}/corrections/${later}/impact`)).since_recorded, { items_when_recorded: RESTS.length + 1, linked: [], unlinked: [] }, 'a later correction starts from the links it found');
+  assert.deepEqual((await w.ok('GET', `/${h.book}`)).claims[0].corrections.map((c: any) => [c.ref, c.items_when_recorded, c.withdrawn_at]), [['C-1', RESTS.length, null], ['C-2', RESTS.length + 1, null]]);
+});
+
+test('a mistaken correction is withdrawn once, with a reason, and stays in the history', async () => {
+  const w = await world(), h = await handbook(w), path = `/${h.book}/corrections/${h.correction}`, audits = () => w.count("SELECT COUNT(*) n FROM admin_audit_log WHERE action = 'handbook_correction_withdrawn'");
+  assert.equal((await w.ok('GET', `${path}/impact`)).correction.withdrawn, null);
+  const other = await handbook(w, 'Another made-up handbook'); assert.equal((await w.call('POST', `/${other.book}/corrections/${h.correction}/withdraw`, { reason: 'x' })).body.error, 'correction_not_found');
+  const both = await Promise.all([w.call('POST', `${path}/withdraw`, { reason: 'The made-up figure was right' }), w.call('POST', `${path}/withdraw`, { reason: 'A second reason' })]);
+  assert.deepEqual(both.map((r) => r.status).sort(), [201, 409]); assert.equal(both.find((r) => r.status === 409)!.body.error, 'already_withdrawn'); assert.equal(audits(), 1);
+  const kept = both[0].status === 201 ? 'The made-up figure was right' : 'A second reason';
+  const i = await w.ok('GET', `${path}/impact`); assert.equal(i.correction.withdrawn.reason, kept); assert.ok(i.correction.withdrawn.at); assert.equal(i.since_recorded.items_when_recorded, RESTS.length); assert.equal(cell(i, 'passage', 'expert').affected, 3);
+  const [c] = (await w.ok('GET', `/${h.book}`)).claims[0].corrections; assert.deepEqual([c.ref, c.withdrawn_reason], ['C-1', kept]);
+  assert.equal(w.count(`SELECT withdrawn_by_user_id n FROM handbook_corrections WHERE uid = '${h.correction}'`), ADMIN);
+  assert.equal((await w.call('POST', `/${h.book}/claims/${h.one}/corrections`, { ref: 'C-1', change_note: 'x' })).body.error, 'correction_exists', 'its reference is not used again');
+  for (const [who, sql] of [[h.correction, 'withdrawn_at = NULL, withdrawn_reason = NULL'], [other.correction, "change_note = 'other words'"], [other.correction, "created_at = '2020-01-01'"]]) assert.throws(() => w.db.prepare(`UPDATE handbook_corrections SET ${sql} WHERE uid = ?`).run(who), /never changed/, sql);
+});
+
+test('each edition is counted on its own, and an incomplete count names what it leaves out', async () => {
+  const w = await world(), h = await handbook(w), i = await w.ok('GET', `/${h.book}/corrections/${h.correction}/impact`);
+  assert.deepEqual(i.by_edition, ['kids', 'beginner', 'expert'].map((edition) => {
+    const all = Object.values(HELD[edition]).flat().map((r) => `${edition} ${r}`), linked = all.filter((k) => RESTS.includes(k) || OTHER.includes(k));
+    return { edition, state: 'recorded', affected: RESTS.filter((k) => k.startsWith(edition)).length, complete: false, items: all.length, linked: linked.length, never_linked: all.length - linked.length };
+  }));
+  const out = i.rows.flatMap((r: any) => r.cells.flatMap((c: any) => { assert.equal(c.unlinked.length, c.never_linked); return c.unlinked.map((x: any) => `${c.edition} ${x.ref}`); })).sort();
+  assert.deepEqual(out, Object.entries(HELD).flatMap(([e, kinds]) => Object.values(kinds).flat().map((r) => `${e} ${r}`)).filter((k) => !RESTS.includes(k) && !OTHER.includes(k)).sort());
+  const bare = (await w.ok('POST', '/', { title: 'An empty made-up handbook' })).handbook.uid, c = (await w.ok('POST', `/${bare}/claims`, { ref: 'A', statement: 'x' })).claim.uid;
+  await w.ok('POST', `/${bare}/editions`, { audience: 'kids' }); const k = (await w.ok('POST', `/${bare}/claims/${c}/corrections`, { ref: 'C-1', change_note: 'x' })).correction.uid;
+  assert.deepEqual((await w.ok('GET', `/${bare}/corrections/${k}/impact`)).by_edition, [{ edition: 'kids', state: 'not_recorded', affected: null, complete: false, items: 0, linked: 0, never_linked: 0 }]);
 });
 
 test('it stands apart from publications, articles and the assessment pilot', () => {

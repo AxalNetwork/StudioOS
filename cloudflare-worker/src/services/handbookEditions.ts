@@ -149,6 +149,18 @@ export async function addCorrection(env: Env, user: User, book: string, claim: s
   return Array.isArray(r) ? { ok: true, correction: { uid: id, ref, change_note: note } } : r;
 }
 
+/** Marks a mistaken correction as withdrawn, once and with a reason. It stays in the history and its impact stays readable. */
+export async function withdrawCorrection(env: Env, user: User, book: string, correction: string, body: any): Out<{ withdrawn: true }> {
+  const reason = words(body.reason, 1000);
+  if (!reason) return no(400, 'invalid_reason');
+  const k = await env.DB.prepare('SELECT k.id FROM handbook_corrections k JOIN handbook_claims c ON c.id = k.claim_id JOIN handbooks h ON h.id = c.handbook_id WHERE k.uid = ? AND h.uid = ?').bind(correction, book).first<{ id: number }>();
+  if (!k) return no(404, 'correction_not_found');
+  const r = await commit(env, user, 'handbook_correction_withdrawn', { handbook: book, correction, reason },
+    [env.DB.prepare("UPDATE handbook_corrections SET withdrawn_at = datetime('now'), withdrawn_by_user_id = ?, withdrawn_reason = ? WHERE id = ? AND withdrawn_at IS NULL").bind(user.id, reason, k.id)], 'already_exists');
+  if (!Array.isArray(r)) return r;
+  return Number(r[0].meta?.changes) ? { ok: true, withdrawn: true } : no(409, 'already_withdrawn');
+}
+
 export async function listHandbooks(env: Env): Out<{ handbooks: unknown[] }> {
   const { results } = await env.DB.prepare('SELECT uid, title, created_at FROM handbooks ORDER BY id').all();
   return { ok: true, handbooks: results };
@@ -167,7 +179,7 @@ export async function readHandbook(env: Env, book: string): Out<{ handbook: unkn
   const [ed, it, cl, co] = await env.DB.batch<any>([
     env.DB.prepare(EDITIONS_SQL).bind(h.id), env.DB.prepare(ITEMS_SQL).bind(h.id),
     env.DB.prepare('SELECT c.id, c.uid, c.ref, c.statement, (SELECT COUNT(*) FROM handbook_claim_items l WHERE l.claim_id = c.id) AS linked_items FROM handbook_claims c WHERE c.handbook_id = ? ORDER BY c.id').bind(h.id),
-    env.DB.prepare('SELECT k.uid, k.claim_id, k.ref, k.change_note, k.created_at FROM handbook_corrections k JOIN handbook_claims c ON c.id = k.claim_id WHERE c.handbook_id = ? ORDER BY k.id').bind(h.id),
+    env.DB.prepare('SELECT k.uid, k.claim_id, k.ref, k.change_note, k.created_at, k.withdrawn_at, k.withdrawn_reason, (SELECT COUNT(*) FROM handbook_correction_items t WHERE t.correction_id = k.id) AS items_when_recorded FROM handbook_corrections k JOIN handbook_claims c ON c.id = k.claim_id WHERE c.handbook_id = ? ORDER BY k.id').bind(h.id),
   ]);
   const items = it.results as ItemRow[];
   return {
@@ -177,6 +189,7 @@ export async function readHandbook(env: Env, book: string): Out<{ handbook: unkn
   };
 }
 
+type Named = { uid: string; ref: string; title: string | null; position: number };
 export type Cell = {
   /** Not recorded: no item of this kind in this edition has a link to any claim, so nothing can be said. */
   state: 'recorded' | 'not_recorded';
@@ -185,32 +198,37 @@ export type Cell = {
   /** True when every item of the kind has a link to some claim, so the count is the whole answer. */
   complete: boolean;
   items: number; linked: number; never_linked: number;
-  resting: Array<{ uid: string; ref: string; title: string | null; position: number }>;
+  resting: Named[];
+  /** The items nobody has linked to any claim: what an incomplete count leaves out. */
+  unlinked: Named[];
 };
 
 /** One kind in one edition. `any` holds the items with a link to some claim, `here` those that rest on this one. */
 export function cellOf(items: readonly ItemRow[], any: ReadonlySet<number>, here: ReadonlySet<number>): Cell {
   const linked = items.filter((i) => any.has(i.id)).length;
-  const resting = items.filter((i) => here.has(i.id)).map(({ uid: u, ref, title, position }) => ({ uid: u, ref, title, position }));
+  const named = (keep: (i: ItemRow) => boolean) => items.filter(keep).map(({ uid: u, ref, title, position }) => ({ uid: u, ref, title, position }));
+  const resting = named((i) => here.has(i.id)), unlinked = named((i) => !any.has(i.id));
   return {
     state: linked ? 'recorded' : 'not_recorded', affected: linked ? resting.length : null, complete: linked > 0 && linked === items.length,
-    items: items.length, linked, never_linked: items.length - linked, resting,
+    items: items.length, linked, never_linked: items.length - linked, resting, unlinked,
   };
 }
 
 /**
- * What one correction touches, per kind and edition (board PCE-01), and the passages not linked to its claim. All
- * four reads are one batch, so the counts agree with each other; a failed read throws and the route says Unavailable.
+ * What one correction touches, per kind and edition (board PCE-01), and the passages not linked to its claim. The
+ * figures are today's links; `since_recorded` names each item linked or unlinked after the correction was recorded. All the
+ * reads are one batch, so the counts agree with each other; a failed read throws and the route says Unavailable.
  */
 export async function impactOf(env: Env, book: string, correction: string): Out<Record<string, unknown>> {
   const k = await env.DB.prepare(
-    `SELECT k.uid, k.ref, k.change_note, k.created_at, c.id AS claim_id, c.uid AS claim_uid, c.ref AS claim_ref, c.statement, h.id AS handbook_id
+    `SELECT k.uid, k.ref, k.change_note, k.created_at, k.id, k.withdrawn_at, k.withdrawn_reason, c.id AS claim_id, c.uid AS claim_uid, c.ref AS claim_ref, c.statement, h.id AS handbook_id
      FROM handbook_corrections k JOIN handbook_claims c ON c.id = k.claim_id JOIN handbooks h ON h.id = c.handbook_id WHERE k.uid = ? AND h.uid = ?`,
   ).bind(correction, book).first<any>();
   if (!k) return no(404, 'correction_not_found');
-  const [ed, it, ln] = await env.DB.batch<any>([
+  const [ed, it, ln, was] = await env.DB.batch<any>([
     env.DB.prepare(EDITIONS_SQL).bind(k.handbook_id), env.DB.prepare(ITEMS_SQL).bind(k.handbook_id),
     env.DB.prepare('SELECT l.item_id, MAX(l.claim_id = ?) AS here FROM handbook_claim_items l JOIN handbook_claims c ON c.id = l.claim_id WHERE c.handbook_id = ? GROUP BY l.item_id').bind(k.claim_id, k.handbook_id),
+    env.DB.prepare('SELECT item_id FROM handbook_correction_items WHERE correction_id = ?').bind(k.id),
   ]);
   const editions = ed.results as EditionRow[], items = it.results as ItemRow[];
   const any = new Set<number>(ln.results.map((l: any) => Number(l.item_id)));
@@ -224,12 +242,16 @@ export async function impactOf(env: Env, book: string, correction: string): Out<
       total: { affected: known.length ? known.reduce((n, c) => n + (c.affected ?? 0), 0) : null, not_recorded_editions: cells.length - known.length, complete: cells.length > 0 && cells.every((c) => c.complete) },
     };
   });
+  const then = new Set<number>(was.results.map((l: any) => Number(l.item_id)));
+  const changed = (from: ReadonlySet<number>, to: ReadonlySet<number>) => items.filter((i) => to.has(i.id) && !from.has(i.id)).map((i) => ({ uid: i.uid, edition: audience.get(i.edition_id), kind: i.kind, ref: i.ref, title: i.title }));
+  const byEdition = editions.map((e) => { const { resting: _, unlinked: __, ...c } = cellOf(items.filter((i) => i.edition_id === e.id), any, here); return { edition: e.audience, ...c }; });
   const apart = items.filter((i) => i.kind === 'passage' && !here.has(i.id));
   return {
     ok: true,
-    correction: { uid: k.uid, ref: k.ref, change_note: k.change_note, recorded_at: k.created_at, reviewer: null },
+    correction: { uid: k.uid, ref: k.ref, change_note: k.change_note, recorded_at: k.created_at, reviewer: null, withdrawn: k.withdrawn_at ? { at: k.withdrawn_at, reason: k.withdrawn_reason } : null },
     claim: { uid: k.claim_uid, ref: k.claim_ref, statement: k.statement, source_version: null },
-    editions: editions.map(editionOut), rows,
+    editions: editions.map(editionOut), by_edition: byEdition, rows,
+    since_recorded: { items_when_recorded: then.size, linked: changed(then, here), unlinked: changed(here, then) },
     passages_not_linked: {
       count: apart.length, linked_to_another_claim: apart.filter((i) => any.has(i.id)).length, never_linked: apart.filter((i) => !any.has(i.id)).length,
       passages: apart.map((i) => ({ uid: i.uid, edition: audience.get(i.edition_id), ref: i.ref, title: i.title, linked_to_another_claim: any.has(i.id) })),

@@ -12,6 +12,7 @@
  *   POST   /:book/claims/:claim/links               { items: [item uid] }                 all or none
  *   DELETE /:book/claims/:claim/links/:item         takes back a link made by mistake
  *   POST   /:book/claims/:claim/corrections         { ref, change_note }
+ *   POST   /:book/corrections/:correction/withdraw  { reason }                            once; the correction is kept
  *
  * There is no learner or public read, and nothing here publishes. A read that failed is 503 `handbook_unavailable`,
  * never a zero.
@@ -23,7 +24,7 @@ import { requireAdmin } from '../auth';
 import { refuse } from '../util/refusal';
 import { readJsonObjectOrNull } from '../util/jsonBody';
 import {
-  BATCH_MAX, addClaim, addCorrection, addEdition, addItems, createHandbook, impactOf, linkItems, listHandbooks, readHandbook, unlinkItem, type Refused,
+  BATCH_MAX, addClaim, addCorrection, addEdition, addItems, createHandbook, impactOf, linkItems, listHandbooks, readHandbook, unlinkItem, withdrawCorrection, type Refused,
 } from '../services/handbookEditions';
 
 const r = new Hono<{ Bindings: Env }>();
@@ -51,6 +52,8 @@ export const MESSAGES: Readonly<Record<string, string>> = Object.freeze({
   edition_exists: 'This handbook already has that edition. Nothing was saved.',
   item_exists: 'The edition already has an item of that kind with that reference. Nothing was saved.',
   claim_exists: 'This handbook already has a claim with that reference. Nothing was saved.',
+  invalid_reason: 'Say why the correction is withdrawn. Nothing was saved.',
+  already_withdrawn: 'This correction was already withdrawn. Nothing was saved.',
   correction_exists: 'This claim already has a correction with that reference. Nothing was saved.',
 });
 
@@ -80,6 +83,7 @@ r.post('/:book/editions/:edition/items', write((c, user, body) => addItems(c.env
 r.post('/:book/claims', write((c, user, body) => addClaim(c.env, user, p(c, 'book'), body)));
 r.post('/:book/claims/:claim/links', write((c, user, body) => linkItems(c.env, user, p(c, 'book'), p(c, 'claim'), body)));
 r.post('/:book/claims/:claim/corrections', write((c, user, body) => addCorrection(c.env, user, p(c, 'book'), p(c, 'claim'), body)));
+r.post('/:book/corrections/:correction/withdraw', write((c, user, body) => withdrawCorrection(c.env, user, p(c, 'book'), p(c, 'correction'), body)));
 r.delete('/:book/claims/:claim/links/:item', async (c) => {
   const user = await requireAdmin(c);
   return answer(c, 'handbook_not_saved', () => unlinkItem(c.env, user, p(c, 'book'), p(c, 'claim'), p(c, 'item')));

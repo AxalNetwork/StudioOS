@@ -488,7 +488,7 @@ const D1_TABLES: ReadonlyArray<readonly [string, string, Group]> = [
   ['growth_partners', 'created_by contact_email', 'workspace'],
   ['handbook_claim_items', 'linked_by_user_id', 'workspace'],
   ['handbook_claims', 'created_by_user_id', 'workspace'],
-  ['handbook_corrections', 'created_by_user_id', 'workspace'],
+  ['handbook_corrections', 'created_by_user_id withdrawn_by_user_id', 'workspace'],
   ['handbook_editions', 'created_by_user_id', 'workspace'],
   ['handbook_items', 'created_by_user_id', 'workspace'],
   ['handbooks', 'created_by_user_id', 'workspace'],

@@ -2,7 +2,7 @@
 -- and which items rest on a claim, so one correction can be traced through
 -- every edition.
 --
--- Six new tables, additive and re-runnable; nothing is backfilled and no
+-- Seven new tables, additive and re-runnable; nothing is backfilled and no
 -- existing row changes. Nothing here links to `admin_publications`,
 -- `articles` or the adult assessment pilot.
 --
@@ -16,7 +16,11 @@
 --   handbook_claims        a statement the handbook makes.
 --   handbook_claim_items   the items that rest on a claim. An item with no row
 --                          here was never checked: that is not a zero.
---   handbook_corrections   a correction to one claim.
+--   handbook_corrections   a correction to one claim. Never edited or removed; a
+--                          mistaken one is withdrawn once, with a reason.
+--   handbook_correction_items  the items that rested on the claim when the
+--                          correction was recorded, so a link changed later does
+--                          not change what the correction touched.
 --
 -- A claim's exact source version is not stored: #10614 supplies it.
 --
@@ -86,8 +90,34 @@ CREATE TABLE IF NOT EXISTS handbook_corrections (
   change_note TEXT NOT NULL,
   created_by_user_id INTEGER NOT NULL REFERENCES users(id),
   created_at TEXT NOT NULL DEFAULT (datetime('now')),
-  UNIQUE (claim_id, ref)
+  withdrawn_at TEXT,
+  withdrawn_by_user_id INTEGER REFERENCES users(id),
+  withdrawn_reason TEXT,
+  UNIQUE (claim_id, ref),
+  CHECK ((withdrawn_at IS NULL) = (withdrawn_reason IS NULL))
 );
+
+CREATE TABLE IF NOT EXISTS handbook_correction_items (
+  correction_id INTEGER NOT NULL REFERENCES handbook_corrections(id),
+  item_id INTEGER NOT NULL REFERENCES handbook_items(id),
+  PRIMARY KEY (correction_id, item_id)
+);
+
+-- Recorded with the correction itself, whoever writes it.
+CREATE TRIGGER IF NOT EXISTS handbook_corrections_touched
+AFTER INSERT ON handbook_corrections
+BEGIN
+  INSERT INTO handbook_correction_items (correction_id, item_id)
+  SELECT NEW.id, item_id FROM handbook_claim_items WHERE claim_id = NEW.claim_id;
+END;
+
+CREATE TRIGGER IF NOT EXISTS handbook_corrections_fixed
+BEFORE UPDATE OF claim_id, ref, change_note, created_at, withdrawn_at, withdrawn_reason ON handbook_corrections
+WHEN OLD.withdrawn_at IS NOT NULL OR NEW.claim_id IS NOT OLD.claim_id OR NEW.ref IS NOT OLD.ref
+  OR NEW.change_note IS NOT OLD.change_note OR NEW.created_at IS NOT OLD.created_at
+BEGIN
+  SELECT RAISE(ABORT, 'handbook_corrections: a recorded correction is withdrawn, never changed');
+END;
 
 -- A claim reaches items of its own handbook only.
 CREATE TRIGGER IF NOT EXISTS handbook_claim_items_same_handbook
