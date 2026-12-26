@@ -38,3 +38,16 @@
   table[data-phone-table] > tbody > tr > td[data-label]::before { content: attr(data-label); font-family: inherit; font-size: 11.5px; font-weight: 600; }
   table[data-phone-table] > tbody > tr > td[data-label] > * { grid-column: 2; justify-self: start; }
 }
+
+/* D6063 part 2 (PS-09 D and E): on a phone each choice about a draft is a full-width 48px button on its own line. The order
+   is the page's own, so the keyboard meets the choices as they are read. */
+@media (max-width: 639.98px) {
+  .pitch-page-frame :is([data-testid="pitch-restore"], [data-testid="pitch-sync-error"], [data-testid="pitch-conflict"]) button[data-testid] {
+    flex: 1 0 100%;
+    min-height: 48px;
+  }
+  /* The save state, the menu, Present and Ask wrap as one row of controls, not as a group and one more. */
+  [data-testid="pitch-header-tools"] > [data-testid="deck-toolbar"] { display: contents; }
+  /* Both versions are read by scrolling the page, not a box inside it. */
+  .pitch-page-frame [data-testid="pitch-restore-both"] { max-height: none; overflow-y: visible; }
+}

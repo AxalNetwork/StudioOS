@@ -65,7 +65,7 @@ export default function DeckBar({ q = '', heading = null, tools = null, ask = nu
         </div>
       ) : null}
       {tools || ask ? (
-        <div className="flex shrink-0 flex-wrap items-center justify-end gap-2" data-testid="pitch-header-tools">
+        <div className="flex min-w-0 flex-wrap items-center justify-end gap-2 sm:shrink-0" data-testid="pitch-header-tools">
           {tools}
           {ask ? <div className="shrink-0" data-testid="pitch-header-ask">{ask}</div> : null}
         </div>

@@ -38,7 +38,7 @@ export function PitchCrumb({ trail = null, query, ask = null, heading = null, to
         {heading ? <h1 className="m-0 truncate text-[20px] font-extrabold leading-tight text-axal-ink dark:text-gray-100" data-testid="pitch-heading">{heading}</h1> : null}
       </div>
       {tools || (ask && !ask.readOnly && ask.projectId != null) ? (
-        <div className="flex shrink-0 flex-wrap items-center justify-end gap-2" data-testid="pitch-header-tools">
+        <div className="flex min-w-0 flex-wrap items-center justify-end gap-2 sm:shrink-0" data-testid="pitch-header-tools">
           {tools}
           {ask && !ask.readOnly && ask.projectId != null ? <div className="shrink-0" data-testid="pitch-header-ask"><DeckAsk {...ask} /></div> : null}
         </div>
