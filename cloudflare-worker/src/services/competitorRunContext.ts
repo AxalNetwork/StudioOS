@@ -42,17 +42,32 @@ export async function contextForRun(env: Env, userId: number, body: Record<strin
   }
 }
 
-/** The run's inputs with each blank filled from the context. What the member typed always stands. */
-export function fillFromContext(inputs: AnalysisInputs, context: RunContext | null): AnalysisInputs {
-  if (!context) return inputs;
+type Filled = Pick<AnalysisInputs, 'market' | 'target_customer' | 'geography' | 'problem'>;
+/** What a context says for each input it can fill; '' where it says nothing. */
+function fromContext(context: RunContext): Filled {
   const f = context.fields;
   const joined = (...parts: Array<string | null>) => parts.filter(Boolean).join('; ');
   return {
+    market: context.market_name || f.product || '',
+    target_customer: joined(f.buyer, f.customer_segment),
+    geography: f.customer_countries.join(', '),
+    problem: joined(f.customer_problem, f.use_case),
+  };
+}
+
+/**
+ * The run's inputs with each blank filled from the context. What the member typed always stands. With `sent`, a rerun's
+ * own fields, one sent blank was cleared on purpose and stays blank; the market is filled, as no run goes without one.
+ */
+export function fillFromContext(inputs: AnalysisInputs, context: RunContext | null, sent: Record<string, unknown> = {}): AnalysisInputs {
+  if (!context) return inputs;
+  const from = fromContext(context), cleared = (k: keyof Filled) => typeof sent[k] === 'string';
+  return {
     ...inputs,
-    market: inputs.market || context.market_name || f.product || '',
-    target_customer: inputs.target_customer || joined(f.buyer, f.customer_segment),
-    geography: inputs.geography || f.customer_countries.join(', '),
-    problem: inputs.problem || joined(f.customer_problem, f.use_case),
+    market: inputs.market || from.market,
+    target_customer: inputs.target_customer || (cleared('target_customer') ? '' : from.target_customer),
+    geography: inputs.geography || (cleared('geography') ? '' : from.geography),
+    problem: inputs.problem || (cleared('problem') ? '' : from.problem),
   };
 }
 
@@ -85,13 +100,18 @@ const LINES: ReadonlyArray<[string, (c: RunContext) => string | null]> = [
   ['Criteria', (c) => c.fields.criteria.map((k) => COMPANY_FACT_LABELS[k] ?? k).join(', ')],
 ];
 
-/** The Markdown export's context lines; `record` is the record it names, in the words of the export's subject line. None for a run without one. */
-export function contextLines(context: RunContext | null, record: string | null): string[] {
+const RAN_ON: ReadonlyArray<[string, keyof Filled]> = [['Market', 'market'], ['Target customer', 'target_customer'], ['Geography', 'geography'], ['Problem', 'problem']];
+
+/** The Markdown export's context lines, then each input the run used in place of the context's; `record` is the record it names, in the words of the export's subject line. None for a run without one. */
+export function contextLines(context: RunContext | null, record: string | null, inputs: Partial<AnalysisInputs> = {}): string[] {
   if (!context) return [];
+  const from = fromContext(context);
   const one = (v: string) => v.replace(/\s+/g, ' ').trim();
   return [
     `Context: ${one(context.fields.name)} (${context.uid}) · version ${context.version}`,
     ...(record ? [`- Company record: ${record}`] : []),
     ...LINES.flatMap(([label, read]) => { const v = read(context); return v ? [`- ${label}: ${one(v)}`] : []; }),
+    ...RAN_ON.flatMap(([label, k]) => (from[k] && one(inputs[k] ?? '') !== one(from[k])
+      ? [`- ${label} the run used: ${one(inputs[k] ?? '') || 'left blank'}`] : [])),
   ];
 }

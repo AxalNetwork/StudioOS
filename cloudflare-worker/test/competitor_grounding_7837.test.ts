@@ -145,7 +145,7 @@ test('without a version the run records the one it read; an edit or a delete aft
   assert.equal(a.context.version, 3);
   db.exec("UPDATE research_competitive_contexts SET version = 4, buyer = 'Someone else', market_slug = NULL");
   prompts = [];
-  // A rerun that clears the typed fields fills them from the copy.
+  // A rerun that sends only one field fills the others from the copy.
   const again = await call(db, 'POST', `/${a.id}/rerun`, { inputs: { problem: 'New problem' } });
   assert.equal(again.status, 200, again.text);
   assert.match(prompts.join(' '), /Practice manager/);
@@ -203,4 +203,37 @@ test('a run with no context works as before and prints no context line', async (
   assert.equal((db.prepare('SELECT context_json FROM competitor_analyses').get() as any).context_json, null);
   assert.doesNotMatch((await call(db, 'GET', `/${r.body.id}/export?format=md`)).text, /Context:|Company record: withheld/);
   assert.equal((await call(db, 'POST', '/analyze', {})).body.error, 'market_required');
+});
+
+test('a rerun keeps a field cleared on purpose blank, and never goes without a market', async () => {
+  const db = world();
+  context(db, 'context-one');
+  const { body: a } = await call(db, 'POST', '/analyze', { context_id: 'context-one' });
+  const again = await call(db, 'POST', `/${a.id}/rerun`, { inputs: { market: '', target_customer: ' ', geography: '', problem: '' } });
+  assert.equal(again.status, 200, again.text);
+  const kept = JSON.parse((db.prepare('SELECT inputs_json FROM competitor_rerun_proposals').get() as any).inputs_json);
+  assert.deepEqual([kept.market, kept.target_customer, kept.geography, kept.problem], ['Clinic software', '', '', '']);
+});
+
+test('the export says where the run used something other than the context', async () => {
+  const db = world();
+  context(db, 'context-one');
+  const { body: a } = await call(db, 'POST', '/analyze', { context_id: 'context-one', target_customer: 'Hospital\ngroups' });
+  const md = head((await call(db, 'GET', `/${a.id}/export?format=md`)).text);
+  assert.match(md, /- Buyer: Practice manager/);
+  assert.deepEqual(md.split('\n').filter((l) => l.includes('the run used')), ['- Target customer the run used: Hospital groups']);
+  // A context that says nothing about a field cannot be departed from.
+  context(db, 'context-bare', ME, { directory_record_uid: null, buyer: null, customer_segment: null });
+  const { body: b } = await call(db, 'POST', '/analyze', { context_id: 'context-bare', target_customer: 'Hospitals' });
+  assert.doesNotMatch((await call(db, 'GET', `/${b.id}/export?format=md`)).text, /the run used/);
+  db.prepare("UPDATE competitor_analyses SET inputs_json = json_set(inputs_json, '$.geography', '') WHERE id = ?").run(a.id);
+  assert.match((await call(db, 'GET', `/${a.id}/export?format=md`)).text, /- Geography the run used: left blank/);
+});
+
+test('a context with no market and no product is refused in its own words, unless a market is typed', async () => {
+  const db = world();
+  context(db, 'context-record', ME, { market_slug: null, product: null });
+  const r = await call(db, 'POST', '/analyze', { context_id: 'context-record' });
+  assert.deepEqual([r.status, r.body.error, n(db), prompts.length], [400, 'context_without_market', 0, 0]);
+  assert.equal((await call(db, 'POST', '/analyze', { context_id: 'context-record', market: 'Clinics' })).status, 200);
 });

@@ -740,6 +740,9 @@ competitors.post('/analyze', async (c) => {
     }
   }
 
+  if (!inputs.market && context) {
+    return refuse(c, 400, { code: 'context_without_market', message: 'This context has no market and no product. Add one to it, or type a market. Nothing was run.' });
+  }
   if (!inputs.market) {
     return c.json({ error: 'market_required', message: 'A market / industry is required to run the analysis.' }, 400);
   }
@@ -1125,9 +1128,9 @@ competitors.post('/:id/rerun', async (c) => {
   const body = (await c.req.json().catch(() => ({}))) as Record<string, unknown>;
 
   const stored = safeParse(analysis.inputs_json, {}) as AnalysisInputs;
-  // D7837: a blank the member sends is filled from the copy the first run kept, never from the context as it is now.
+  // D7837: a field not sent is filled from the copy the first run kept, never from the context as it is now; one sent blank stays blank.
   const inputs: AnalysisInputs = body.inputs && typeof body.inputs === 'object'
-    ? fillFromContext({ ...stored, ...coerceInputs(body.inputs as Record<string, unknown>) }, storedContext(analysis.context_json)) : stored;
+    ? fillFromContext({ ...stored, ...coerceInputs(body.inputs as Record<string, unknown>) }, storedContext(analysis.context_json), body.inputs as Record<string, unknown>) : stored;
   const version = Number((await c.env.DB.prepare('SELECT version FROM competitor_analysis_outputs WHERE analysis_id = ?')
     .bind(id).first<{ version: number }>())?.version ?? 1) || 1;
 
@@ -1513,7 +1516,7 @@ function renderMarkdown(a: Record<string, unknown>, subject: ExportSubject = nul
   lines.push('');
   lines.push(...subjectAndEvidenceLines(subject, evidence, a.status));
   // D7837: a run with no context prints no context line.
-  lines.push(...contextLines(a.context as RunContext | null, contextRecord && recordWords(contextRecord)));
+  lines.push(...contextLines(a.context as RunContext | null, contextRecord && recordWords(contextRecord), inputs));
   lines.push('');
   if (evidence?.status === 'insufficient') {
     lines.push((a.leads as unknown[] | undefined)?.length ? 'This run read no sources, and every name it found is a lead.' : 'This run found no companies and read no sources.');
