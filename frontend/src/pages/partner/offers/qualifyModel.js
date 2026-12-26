@@ -14,9 +14,9 @@ export function day(v) {
   const d = new Date(`${String(v || '').slice(0, 10)}T00:00:00Z`);
   return Number.isNaN(d.getTime()) ? null : d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
 }
-export const money = (cents, currency) => (cents == null ? null : formatMinor(cents, currency, { locale: 'en-US', trimWhole: true }).replace(/^-/, '−'));
+export const moneyCents = (cents, currency) => (cents == null ? null : formatMinor(cents, currency, { locale: 'en-US', trimWhole: true }).replace(/^-/, '−'));
 export const hours = (n) => (n == null ? null : `${String(n).replace(/^-/, '−')} h`);
-export const roomText = (room, currency) => (room ? `${money(room.from_cents, currency)}–${money(room.to_cents, currency)}` : null);
+export const roomText = (room, currency) => (room ? `${moneyCents(room.from_cents, currency)}–${moneyCents(room.to_cents, currency)}` : null);
 export const sourceLine = (v) => (v?.source || v?.date ? [v.source, v.date && day(v.date)].filter(Boolean).join(' · ') : null);
 
 /** A verdict as a mark, a word and a tone; the words alone carry it. */
@@ -45,8 +45,8 @@ const plain = (n) => String(n).replace(/^-/, '−');
 /** The worked formula with this version's own numbers. */
 export function formulaText({ hourly_value: rate, case_count: n }, scope, figures, currency) {
   const cash = figures.cash_avoided_per_case_cents;
-  return `${money(rate.cents, currency)} × (${plain(scope.baseline_hours.hours)} h − ${plain(figures.retained_hours_per_case)} h − ${plain(scope.setup_hours.hours)} h ÷ ${n.cases}) `
-    + `${cash < 0 ? '−' : '+'} ${money(Math.abs(cash), currency)} − ${money(scope.one_time_cash.cents, currency)} ÷ ${n.cases}`;
+  return `${moneyCents(rate.cents, currency)} × (${plain(scope.baseline_hours.hours)} h − ${plain(figures.retained_hours_per_case)} h − ${plain(scope.setup_hours.hours)} h ÷ ${n.cases}) `
+    + `${cash < 0 ? '−' : '+'} ${moneyCents(Math.abs(cash), currency)} − ${moneyCents(scope.one_time_cash.cents, currency)} ÷ ${n.cases}`;
 }
 
 const STATE_WORDS = { open: 'No decision yet', requested: 'Waiting for approval', approved: 'Approved', refused: 'Not approved', declined: 'Declined' };

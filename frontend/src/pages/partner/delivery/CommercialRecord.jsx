@@ -8,7 +8,7 @@ import { serviceComparisonsApi } from '../../../lib/api/serviceComparisons';
 import { Unreadable, Unrecorded } from '../../../ui/Honesty';
 import { Pill, SlideOver, isNoPartnerProfile, offerGhostButtonClass } from '../kit';
 import { LinkSaleForm, ProgressForm } from '../offers/SaleForms';
-import { day, hours, money } from '../offers/qualifyModel';
+import { day, hours, moneyCents } from '../offers/qualifyModel';
 import { EYEBROW, MUTED, QCard } from '../offers/qualifyParts';
 import { zoneReadError } from '../offers/useGuardedWrite';
 
@@ -25,7 +25,7 @@ function Tile({ label, chip, value, note, testId }) {
 
 function Record({ r, onOpen }) {
   const { signed_pilot: s, delivered_work: d, collected_cash: c, repeat_purchase: again, second_purchase: next } = r;
-  const m = (cents, cur = r.currency) => money(cents, cur);
+  const m = (cents, cur = r.currency) => moneyCents(cents, cur);
   return (
     <QCard title={`${r.service_name} for ${r.buyer_name}`} data-testid="commercial-record"
       aside={<Link className="inline-flex min-h-[44px] items-center text-[13px] font-semibold text-amber-800 underline dark:text-amber-300" to={`/offers/testing?comparison=${encodeURIComponent(r.uid)}&version=${r.version}`}>Comparison v{r.version}</Link>}>

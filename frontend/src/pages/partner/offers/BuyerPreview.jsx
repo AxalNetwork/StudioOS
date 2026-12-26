@@ -6,7 +6,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { Unreadable } from '../../../ui/Honesty';
 import { Pill, offerGhostButtonClass } from '../kit';
 import { zoneReadError } from './useGuardedWrite';
-import { day, hours, money, refusalText, sourceLine } from './qualifyModel';
+import { day, hours, moneyCents, refusalText, sourceLine } from './qualifyModel';
 import { Lines, MUTED, Notice, QCard } from './qualifyParts';
 
 export default function BuyerPreview({ api, uid, version, onBack }) {
@@ -23,7 +23,7 @@ export default function BuyerPreview({ api, uid, version, onBack }) {
   if (state.error) return <div className="space-y-4"><Unreadable what="The buyer preview" claim={state.error} onRetry={load} size="block" />{back}</div>;
   if (!p) return <p role="status" className={MUTED}>Loading the buyer preview.</p>;
   const { time: t, cash, assumptions: a, currency: cur } = p;
-  const m = (c) => money(c, cur);
+  const m = (c) => moneyCents(c, cur);
   return (
     <div className="space-y-4" data-testid="qualify-preview">
       <Notice><b>Left out of this preview:</b> your cost lines, your margin and the verdict. The buyer sees time, cash and the proposed price only. Nothing here is sent.</Notice>

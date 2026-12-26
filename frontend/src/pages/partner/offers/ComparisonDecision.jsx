@@ -9,7 +9,7 @@ import { parseMinor, toMajorString } from '../../../lib/money.js';
 import { OfferField, Pill, SlideOver, offerButtonClass, offerDangerButtonClass, offerGhostButtonClass, offerInputClass } from '../kit';
 import { LinkSaleForm, NotSaved, useSend } from './SaleForms';
 import { zoneReadError } from './useGuardedWrite';
-import { day, eventText, money, requestIds, roomText } from './qualifyModel';
+import { day, eventText, moneyCents, requestIds, roomText } from './qualifyModel';
 import { MUTED, Notice, QCard } from './qualifyParts';
 
 export const priceRoom = (v) => (v.evaluation.verdict === 'narrow_scope' ? v.evaluation.narrow.room : v.evaluation.room);
@@ -75,13 +75,13 @@ export default function ComparisonDecision({ api, view, onChanged, onRevise, onR
         {!latest && <Notice>v{version} is an earlier version. Decisions are made on v{view.latest_version}.</Notice>}
         {state === 'requested' && (
           <>
-            <Notice tone="warn" role="status">Approval requested from <b>{view.approver}</b> at <b>{money(view.price_cents, cur)}</b> per case. v{version} is locked while it waits. Its inputs and dates are kept as they are.</Notice>
+            <Notice tone="warn" role="status">Approval requested from <b>{view.approver}</b> at <b>{moneyCents(view.price_cents, cur)}</b> per case. v{version} is locked while it waits. Its inputs and dates are kept as they are.</Notice>
             {view.you_approve && (
               <div className="space-y-3" data-testid="qualify-answer">
                 <h4 className="text-[14px] font-bold">This request is for you</h4>
                 {reasonField('Reason, if you do not approve')}
                 <div className="flex flex-wrap gap-2">
-                  <button type="button" className={offerButtonClass} aria-disabled={busy || undefined} onClick={() => { setErrors({}); decide({ action: 'approve' }); }}>Approve {money(view.price_cents, cur)}</button>
+                  <button type="button" className={offerButtonClass} aria-disabled={busy || undefined} onClick={() => { setErrors({}); decide({ action: 'approve' }); }}>Approve {moneyCents(view.price_cents, cur)}</button>
                   <button type="button" className={offerDangerButtonClass} aria-disabled={busy || undefined} onClick={refuse}>Do not approve</button>
                 </div>
               </div>
@@ -89,7 +89,7 @@ export default function ComparisonDecision({ api, view, onChanged, onRevise, onR
             {latest && !view.you_approve && <button type="button" className={offerGhostButtonClass} aria-disabled={busy || undefined} onClick={() => decide({ action: 'withdraw' })}>Withdraw request</button>}
           </>
         )}
-        {state === 'approved' && <Notice tone="ok" role="status">✓ Approved at <b>{money(view.price_cents, cur)}</b> per case. This is not the buyer’s acceptance, and nothing has been sent.</Notice>}
+        {state === 'approved' && <Notice tone="ok" role="status">✓ Approved at <b>{moneyCents(view.price_cents, cur)}</b> per case. This is not the buyer’s acceptance, and nothing has been sent.</Notice>}
         {state === 'refused' && <Notice tone="strong" role="status">Not approved. Revise the scope to ask again.</Notice>}
         {state === 'declined' && <Notice tone="strong" role="status">You declined to quote this version. It stays readable.</Notice>}
         {latest && state === 'open' && (
@@ -131,7 +131,7 @@ export default function ComparisonDecision({ api, view, onChanged, onRevise, onR
         <ol className="space-y-2 text-[13px]">
           <li><b>v{version} saved</b> <span className={MUTED}>{day(view.saved_at)}{view.saved_by ? ` · ${view.saved_by}` : ''}</span></li>
           {mine.map((e) => (
-            <li key={e.uid}><b>{eventText(e)}{e.price_cents != null ? ` · ${money(e.price_cents, cur)}` : ''}</b> <span className={MUTED}>{day(e.at)} · {e.by}</span>{e.reason && <span className="block">{e.reason}</span>}</li>
+            <li key={e.uid}><b>{eventText(e)}{e.price_cents != null ? ` · ${moneyCents(e.price_cents, cur)}` : ''}</b> <span className={MUTED}>{day(e.at)} · {e.by}</span>{e.reason && <span className="block">{e.reason}</span>}</li>
           ))}
           <li>Buyer acceptance of v{version} <Unrecorded reason="A buyer’s acceptance cannot be recorded against a comparison yet." reasonVisible /></li>
           {pilots.length ? pilots.map((p, i) => <li key={i}>Signed pilot <b>{day(p.at)}</b>{p.state === 'cancelled' && <> <Pill tone="neutral">Cancelled</Pill></>}</li>) : <li>Signed pilot <Unrecorded /></li>}

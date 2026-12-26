@@ -9,7 +9,7 @@ import { usePhoneWidth } from '../../../ui/phone/usePhoneWidth';
 import { OfferHeading, SlideOver, isNoPartnerProfile, offerButtonClass, offerGhostButtonClass } from '../kit';
 import ComparisonForm from './ComparisonForm';
 import { zoneReadError } from './useGuardedWrite';
-import { day, money, stateText } from './qualifyModel';
+import { day, moneyCents, stateText } from './qualifyModel';
 import { EYEBROW, MUTED, TD, TH, VerdictChip } from './qualifyParts';
 
 const NONE = <><span aria-hidden="true">—</span><span className="sr-only">Not worked out</span></>;
@@ -53,8 +53,8 @@ export default function QualifySection({ api, onOpen }) {
                   <th scope="row" className={`${TD} text-left font-normal`}><b className="block">{c.service_name}</b><span className={MUTED}>{c.buyer_name} · {c.currency}</span></th>
                   <td className={TD}>v{c.version}</td>
                   <td className={`${TD} text-right tabular-nums`}>{c.cases ?? 'Not recorded'}</td>
-                  <td className={`${TD} text-right tabular-nums`}>{money(c.ceiling_cents, c.currency) ?? NONE}</td>
-                  <td className={`${TD} text-right tabular-nums`}>{money(c.full_cost_cents, c.currency) ?? NONE}</td>
+                  <td className={`${TD} text-right tabular-nums`}>{moneyCents(c.ceiling_cents, c.currency) ?? NONE}</td>
+                  <td className={`${TD} text-right tabular-nums`}>{moneyCents(c.full_cost_cents, c.currency) ?? NONE}</td>
                   <td className={TD}><VerdictChip result={c} currency={c.currency} />{status(c)}</td>
                   <td className={TD}>{day(c.saved_at)}</td>
                   <td className={`${TD} text-right`}>{open(c)}</td>
@@ -72,8 +72,8 @@ export default function QualifySection({ api, onOpen }) {
               <p className={MUTED}>v{c.version} · N = {c.cases ?? 'not recorded'} · {day(c.saved_at)}</p>
               <VerdictChip result={c} currency={c.currency} />{status(c)}
               <dl className="grid grid-cols-2 gap-2 tabular-nums">
-                <div><dt className={EYEBROW}>Buyer ceiling / case</dt><dd className="text-[15px] font-semibold">{money(c.ceiling_cents, c.currency) ?? NONE}</dd></div>
-                <div><dt className={EYEBROW}>Full cost / case</dt><dd className="text-[15px] font-semibold">{money(c.full_cost_cents, c.currency) ?? NONE}</dd></div>
+                <div><dt className={EYEBROW}>Buyer ceiling / case</dt><dd className="text-[15px] font-semibold">{moneyCents(c.ceiling_cents, c.currency) ?? NONE}</dd></div>
+                <div><dt className={EYEBROW}>Full cost / case</dt><dd className="text-[15px] font-semibold">{moneyCents(c.full_cost_cents, c.currency) ?? NONE}</dd></div>
               </dl>
               {open(c)}
             </li>

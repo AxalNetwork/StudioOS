@@ -12,7 +12,7 @@ import BuyerPreview from './BuyerPreview';
 import ComparisonDecision, { priceRoom } from './ComparisonDecision';
 import ComparisonForm from './ComparisonForm';
 import { zoneReadError } from './useGuardedWrite';
-import { COST_LINES, day, faultText, formulaText, hours, money, roomText, sourceLine, stateText, verdictOf } from './qualifyModel';
+import { COST_LINES, day, faultText, formulaText, hours, moneyCents, roomText, sourceLine, stateText, verdictOf } from './qualifyModel';
 import { EYEBROW, Figure, Lines, MUTED, Notice, QCard, TD, TH, VerdictChip } from './qualifyParts';
 
 const Missing = () => <DataState state="not_recorded" />;
@@ -21,14 +21,14 @@ const Dash = () => <><span aria-hidden="true">—</span><span className="sr-only
 /** One row per input: today, with the service, and where the figure came from. */
 function inputRows(scope, inputs, figures, currency) {
   const n = inputs.case_count.cases;
-  const cash = (m) => (m.cents == null ? <Missing /> : <>{money(m.cents, m.currency)}{m.currency !== currency && <b> {m.currency}</b>}</>);
+  const cash = (m) => (m.cents == null ? <Missing /> : <>{moneyCents(m.cents, m.currency)}{m.currency !== currency && <b> {m.currency}</b>}</>);
   const kept = scope.retained.length === 0 || scope.retained.some((r) => r.hours == null) ? <Missing /> : null;
   const over = (total, each) => <>{total}{each != null && <span className="block">÷ {n} = {each}</span>}</>;
   return [
     ['Labour per case', scope.baseline_hours.hours == null ? <Missing /> : hours(scope.baseline_hours.hours), kept || (figures ? `${hours(figures.retained_hours_per_case)} kept for review` : 'Kept for review, below'), sourceLine(scope.baseline_hours)],
     ['Setup', null, scope.setup_hours.hours == null ? <Missing /> : over(hours(scope.setup_hours.hours), figures && hours(figures.setup_hours_per_case)), sourceLine(scope.setup_hours)],
     ['External cash per case', cash(scope.external_cash_now), cash(scope.external_cash_assisted), [sourceLine(scope.external_cash_now), sourceLine(scope.external_cash_assisted)].filter((x, i, all) => x && all.indexOf(x) === i).join('; ') || null],
-    ['One-time cash cost', null, scope.one_time_cash.cents == null ? <Missing /> : over(cash(scope.one_time_cash), figures && money(figures.one_time_cash_per_case_cents, currency)), sourceLine(scope.one_time_cash)],
+    ['One-time cash cost', null, scope.one_time_cash.cents == null ? <Missing /> : over(cash(scope.one_time_cash), figures && moneyCents(figures.one_time_cash_per_case_cents, currency)), sourceLine(scope.one_time_cash)],
     ['Hourly value of buyer time', cash(inputs.hourly_value), cash(inputs.hourly_value), sourceLine(inputs.hourly_value)],
   ];
 }
@@ -102,16 +102,16 @@ function CasesCard({ api, view, phone }) {
       <p id="qualify-cases-note" role="status" className="text-[13px]">
         {cases === null ? 'Enter a whole number of 1 or more.'
           : row && row.ceiling_cents == null ? <>At {cases} cases: <b>no recommendation</b>. Finish the smaller scope’s inputs.</>
-          : row ? <>At {cases} cases: <b>buyer ceiling {money(row.ceiling_cents, cur)}</b> per case, {hours(row.hours_released_per_case)} released. {word(row).word}{word(row).detail ? `, ${word(row).detail}` : ''}.</>
+          : row ? <>At {cases} cases: <b>buyer ceiling {moneyCents(row.ceiling_cents, cur)}</b> per case, {hours(row.hours_released_per_case)} released. {word(row).word}{word(row).detail ? `, ${word(row).detail}` : ''}.</>
             : failed ? null : 'Working it out.'}
       </p>
       {failed && <Unreadable what={`The figure at ${cases} cases`} claim="The saved comparison is unchanged." onRetry={() => setAgain((n) => n + 1)} />}
-      {phone ? <Lines rows={rows.map((r) => [`N = ${r.cases}${r.cases === saved ? ' · saved' : ''}`, money(r.ceiling_cents, cur) ?? <Dash />, r.ceiling_cents == null ? word(r).word : `${hours(r.hours_released_per_case)} released · ${word(r).word}${r.scope_label ? ` · ${r.scope_label}` : ''}`, r.cases === saved])} /> : (
+      {phone ? <Lines rows={rows.map((r) => [`N = ${r.cases}${r.cases === saved ? ' · saved' : ''}`, moneyCents(r.ceiling_cents, cur) ?? <Dash />, r.ceiling_cents == null ? word(r).word : `${hours(r.hours_released_per_case)} released · ${word(r).word}${r.scope_label ? ` · ${r.scope_label}` : ''}`, r.cases === saved])} /> : (
         <table className="w-full border-collapse text-[13px] tabular-nums">
           <thead><tr>{['N', 'Hours released / case', 'Buyer ceiling / case', 'Verdict'].map((t) => <th key={t} scope="col" className={TH}>{t}</th>)}</tr></thead>
           <tbody>{rows.map((r) => (
             <tr key={r.cases} className={r.cases === cases ? 'bg-gray-50 font-semibold dark:bg-gray-800/60' : ''}>
-              <th scope="row" className={`${TD} text-left`}>{r.cases}{r.cases === saved ? ' · saved' : ''}</th><td className={TD}>{hours(r.hours_released_per_case) ?? <Dash />}</td><td className={TD}>{money(r.ceiling_cents, cur) ?? <Dash />}</td>
+              <th scope="row" className={`${TD} text-left`}>{r.cases}{r.cases === saved ? ' · saved' : ''}</th><td className={TD}>{hours(r.hours_released_per_case) ?? <Dash />}</td><td className={TD}>{moneyCents(r.ceiling_cents, cur) ?? <Dash />}</td>
               <td className={TD}><span aria-hidden="true">{word(r).mark} </span>{word(r).word}{word(r).detail ? ` · ${word(r).detail}` : ''}</td>
             </tr>
           ))}</tbody>
@@ -125,8 +125,8 @@ function CostCard({ title, costs, total, currency }) {
   return (
     <QCard title={title} data-testid="qualify-costs">
       <p className={MUTED}>Private to your firm. None of it appears in the buyer preview.</p>
-      <Lines rows={[...COST_LINES.map(([k, label]) => [label, costs[k].cents == null ? <Missing /> : <>{money(costs[k].cents, costs[k].currency)}{costs[k].currency !== currency && ` ${costs[k].currency}`}</>, sourceLine(costs[k])]),
-        ['Full cost', total == null ? <Dash /> : money(total, currency), null, true]]} />
+      <Lines rows={[...COST_LINES.map(([k, label]) => [label, costs[k].cents == null ? <Missing /> : <>{moneyCents(costs[k].cents, costs[k].currency)}{costs[k].currency !== currency && ` ${costs[k].currency}`}</>, sourceLine(costs[k])]),
+        ['Full cost', total == null ? <Dash /> : moneyCents(total, currency), null, true]]} />
     </QCard>
   );
 }
@@ -135,11 +135,11 @@ function CeilingCard({ title, view, scope, figures }) {
   const cur = view.currency, n = view.inputs.case_count.cases;
   return (
     <QCard title={title} data-testid="qualify-ceiling">
-      <p className="break-words text-[13px] tabular-nums">{formulaText(view.inputs, scope, figures, cur)} = <b>{money(figures.ceiling_cents, cur)} per case</b></p>
+      <p className="break-words text-[13px] tabular-nums">{formulaText(view.inputs, scope, figures, cur)} = <b>{moneyCents(figures.ceiling_cents, cur)} per case</b></p>
       <div className="grid gap-3 sm:grid-cols-3">
         <Figure label="Hours released · time" value={hours(figures.hours_released_per_case)} note={`per case · ${hours(figures.hours_released_total)} over ${n} cases`} />
-        <Figure label="Cash savings · money" value={money(figures.cash_saved_per_case_cents, cur)} note={`per case · ${money(figures.cash_avoided_per_case_cents, cur)} avoided less ${money(figures.one_time_cash_per_case_cents, cur)} one-time`} />
-        <Figure strong label="Buyer ceiling" value={money(figures.ceiling_cents, cur)} note={`per case · ${money(figures.time_value_per_case_cents, cur)} of time and ${money(figures.cash_saved_per_case_cents, cur)} of cash`} />
+        <Figure label="Cash savings · money" value={moneyCents(figures.cash_saved_per_case_cents, cur)} note={`per case · ${moneyCents(figures.cash_avoided_per_case_cents, cur)} avoided less ${moneyCents(figures.one_time_cash_per_case_cents, cur)} one-time`} />
+        <Figure strong label="Buyer ceiling" value={moneyCents(figures.ceiling_cents, cur)} note={`per case · ${moneyCents(figures.time_value_per_case_cents, cur)} of time and ${moneyCents(figures.cash_saved_per_case_cents, cur)} of cash`} />
       </div>
       <p className={MUTED}>Rounded down to the smallest unit, so a price at the ceiling never leaves the buyer worse off.</p>
     </QCard>
