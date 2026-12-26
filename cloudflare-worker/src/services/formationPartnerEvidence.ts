@@ -19,14 +19,19 @@
  * (D6651). The `documents` row carries no project and no company, so the
  * founder's document lists never show it; the case row is `hq_partner`.
  *
- * READING. The firm opens a file its own members uploaded, under the founder's
- * documents consent, and the access-log row is written before any byte is sent.
+ * WHO. The firm that forms the company, through its accepted `formation`
+ * assignment. A firm that holds only another service could never open its own
+ * file (the founder's consent names the forming firm), so it uploads none.
+ *
+ * READING. The pointer records the firm that uploaded the file, and only that
+ * firm opens it: who its members were or are now does not matter. It needs the
+ * founder's documents consent, and the access log is written before any byte.
  */
 import type { Env, User } from '../types';
 import { newUid } from '../routes/_t13t14t15_helpers';
 import { sha256Hex, sniffLetter } from './accreditationEvidence';
 import {
-  consented, fail, formationFirm, guarded, logged, PARTNER_EVENT, REQUIRE_CHANGE, STILL_ASSIGNED, type PartnerCase, type Refusal,
+  consented, fail, formationFirm, guarded, logged, PARTNER_EVENT, REQUIRE_CHANGE, type PartnerCase, type Refusal,
 } from './formationPartnerWrites';
 import { PARTNER_DOCUMENT_VISIBILITY, PARTNER_READ_SCOPES } from './formationPartnerActions';
 import { eraseRecordObjects } from './recordErasure';
@@ -55,10 +60,22 @@ const view = (r: StoredRow, already: boolean) => ({
   document: { uid: r.uid, class: r.class, file_name: r.title, sha256: r.sha256, filing: r.filing, created_at: r.created_at },
 });
 
-// This member's earlier upload of the same bytes, as the same class, for the same filing (or none).
+/** The firm that uploaded the document `d`, from its pointer. */
+const UPLOADED_BY_FIRM = "CASE WHEN json_valid(d.content) THEN json_extract(d.content, '$.formation_partner_uid') END";
+// The member still acts for the firm `f.uid`, which is still the one that forms the company.
+const STILL_FORMING = `SELECT CASE WHEN EXISTS (SELECT 1 FROM formation_case_assignments a
+     JOIN formation_partners f ON f.id = a.formation_partner_id AND f.status = 'verified' AND f.uid = ?
+     JOIN formation_partner_members m ON m.formation_partner_id = a.formation_partner_id AND m.user_id = ? AND m.revoked_at IS NULL
+     JOIN formation_cases c ON c.id = a.case_id AND c.closed_at IS NULL AND c.partner_id = a.partner_id
+    WHERE a.case_id = ? AND a.service = 'formation' AND a.state = 'accepted'
+  ) THEN 1 ELSE abs(-9223372036854775808) END`;
+// This member's earlier upload for the same firm: the same bytes, as the same class, for the same filing (or none).
 const SAME_FILE = `SELECT cd.uid, cd.class, cd.sha256, cd.created_at, d.title, f.uid AS filing
     FROM formation_case_documents cd JOIN documents d ON d.id = cd.document_id LEFT JOIN formation_filings f ON f.id = cd.filing_id
-   WHERE cd.case_id = ? AND cd.class = ? AND cd.sha256 = ? AND COALESCE(cd.filing_id, 0) = ? AND d.uploaded_by = ? AND d.template_name = ?`;
+   WHERE cd.case_id = ? AND cd.class = ? AND cd.sha256 = ? AND COALESCE(cd.filing_id, 0) = ? AND d.uploaded_by = ? AND d.template_name = ? AND ${UPLOADED_BY_FIRM} = ?`;
+// One file of the case that this firm uploaded.
+const FIRM_FILE = `SELECT d.title, d.content FROM formation_case_documents cd JOIN documents d ON d.id = cd.document_id
+   WHERE cd.uid = ? AND cd.case_id = ? AND d.template_name = ? AND cd.visible_to IN (SELECT value FROM json_each(?)) AND ${UPLOADED_BY_FIRM} = ?`;
 const INSERT_ONCE = 'INSERT INTO documents (uid, project_id, company_id, title, doc_type, status, content, template_name, uploaded_by) '
   + "SELECT ?, NULL, NULL, ?, 'other', 'generated', ?, ?, ? WHERE NOT EXISTS (" + SAME_FILE + ')';
 
@@ -73,11 +90,12 @@ export async function uploadPartnerEvidence(env: Env, user: User, kase: PartnerC
   if (file.size > PARTNER_EVIDENCE_MAX_BYTES) return refuse(413, 'file_too_large');
   const caseId = Number(kase.id);
   const userId = Number(user.id);
+  const firm = (await formationFirm(env, user, caseId))?.formation_partner_uid;
+  if (!firm) return fail(403, 'formation_firm_only');
 
   let filingId = 0;
   const filingUid = form.get('filing_uid');
   if (filingUid != null && filingUid !== '') {
-    if (!(await formationFirm(env, user, caseId))) return fail(403, 'formation_firm_only');
     const row = typeof filingUid === 'string' && UID.test(filingUid)
       ? await env.DB.prepare('SELECT id FROM formation_filings WHERE case_id = ? AND uid = ?').bind(caseId, filingUid).first<{ id: number }>() : null;
     if (!row) return fail(400, 'filing_not_on_case');
@@ -89,23 +107,23 @@ export async function uploadPartnerEvidence(env: Env, user: User, kase: PartnerC
   if (!env.FILES) return refuse(503, 'storage_unavailable');
   const sha256 = await sha256Hex(bytes);
   const db = env.DB;
-  const same = () => db.prepare(SAME_FILE).bind(caseId, cls, sha256, filingId, userId, PARTNER_EVIDENCE_TEMPLATE).first<StoredRow>();
+  const same = () => db.prepare(SAME_FILE).bind(caseId, cls, sha256, filingId, userId, PARTNER_EVIDENCE_TEMPLATE, firm).first<StoredRow>();
   const earlier = await same();
   if (earlier) return view(earlier, true);
 
   const key = `${PARTNER_EVIDENCE_PREFIX}${kase.uid}/${crypto.randomUUID()}.pdf`;
   const docUid = newUid();
   const uid = newUid();
-  const pointer = JSON.stringify({ kind: PARTNER_EVIDENCE_TEMPLATE, r2_key: key, content_type: 'application/pdf', sha256, size_bytes: bytes.byteLength });
+  const pointer = JSON.stringify({ kind: PARTNER_EVIDENCE_TEMPLATE, formation_partner_uid: firm, r2_key: key, content_type: 'application/pdf', sha256, size_bytes: bytes.byteLength });
   await putRecordOrThrow(env.FILES, key, bytes, { httpMetadata: { contentType: 'application/pdf' }, customMetadata: { sha256 } });
 
   let written: unknown;
   try {
     written = await guarded(() => db.batch([
-      db.prepare(STILL_ASSIGNED).bind(userId, caseId),
+      db.prepare(STILL_FORMING).bind(firm, userId, caseId),
       db.prepare(INSERT_ONCE)
         .bind(docUid, evidenceFileName(file.name), pointer, PARTNER_EVIDENCE_TEMPLATE, userId,
-          caseId, cls, sha256, filingId, userId, PARTNER_EVIDENCE_TEMPLATE),
+          caseId, cls, sha256, filingId, userId, PARTNER_EVIDENCE_TEMPLATE, firm),
       db.prepare(REQUIRE_CHANGE),
       db.prepare(`INSERT INTO formation_case_documents (uid, case_id, filing_id, document_id, class, visible_to, added_by, sha256)
                   SELECT ?, ?, ?, d.id, ?, 'hq_partner', ?, ? FROM documents d WHERE d.uid = ?`)
@@ -139,21 +157,15 @@ async function dropUnnamed(env: Env, key: string, docUid: string) {
   } catch { console.warn('[formation-evidence] orphan_not_erased'); }
 }
 
-/** A file this user's own firm uploaded to the case, as bytes. The access log is written before the file is fetched. */
+/** A file the user's firm uploaded to the case, as bytes. The access log is written before the file is fetched. */
 export async function readPartnerEvidence(env: Env, user: User, kase: PartnerCase, uid: string) {
   if (!UID.test(uid)) return fail(404, 'evidence_not_found');
   const caseId = Number(kase.id);
   const userId = Number(user.id);
+  const firm = (await formationFirm(env, user, caseId))?.formation_partner_uid;
+  if (!firm) return fail(403, 'formation_firm_only');
   if (!(await consented(env, user, kase, PARTNER_READ_SCOPES.documents))) return fail(403, 'consent_required');
-  // The uploader is, or was, a member of a firm this user is a live member of and that holds the case.
-  const row = await env.DB.prepare(
-    `SELECT d.title, d.content FROM formation_case_documents cd JOIN documents d ON d.id = cd.document_id
-      WHERE cd.uid = ? AND cd.case_id = ? AND d.template_name = ? AND cd.visible_to IN (SELECT value FROM json_each(?))
-        AND EXISTS (SELECT 1 FROM formation_partner_members up
-              JOIN formation_partner_members me ON me.formation_partner_id = up.formation_partner_id AND me.user_id = ? AND me.revoked_at IS NULL
-              JOIN formation_case_assignments a ON a.formation_partner_id = me.formation_partner_id AND a.case_id = cd.case_id AND a.state = 'accepted'
-             WHERE up.user_id = d.uploaded_by)`,
-  ).bind(uid, caseId, PARTNER_EVIDENCE_TEMPLATE, JSON.stringify(PARTNER_DOCUMENT_VISIBILITY), userId).first<{ title: string; content: string }>();
+  const row = await env.DB.prepare(FIRM_FILE).bind(uid, caseId, PARTNER_EVIDENCE_TEMPLATE, JSON.stringify(PARTNER_DOCUMENT_VISIBILITY), firm).first<{ title: string; content: string }>();
   if (!row) return fail(404, 'evidence_not_found');
   if (!env.FILES) return refuse(503, 'storage_unavailable');
   await env.DB.prepare("INSERT INTO formation_case_access_log (case_id, viewer_user_id, what) VALUES (?, ?, 'documents')").bind(caseId, userId).run();

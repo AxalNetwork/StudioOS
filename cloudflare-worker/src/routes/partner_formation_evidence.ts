@@ -23,6 +23,7 @@ import { Hono, type Context, type Next } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import type { Env } from '../types';
 import { requireAuth } from '../auth';
+import { isSupportSession } from '../services/companyAccess';
 import { canAccessFormationCase } from '../services/formationAssignments';
 import { partnerFormationOn } from '../services/formationPartnerActions';
 import { PARTNER_EVIDENCE_MAX_BYTES, readPartnerEvidence, uploadPartnerEvidence } from '../services/formationPartnerEvidence';
@@ -45,7 +46,8 @@ const REFUSALS: Record<string, string> = {
   case_moved: 'This case changed. Reload it before trying again.',
   case_on_hold: 'This case is on hold. HQ has to release it first.',
   consent_required: 'The founder has not consented to share this with your firm.',
-  formation_firm_only: 'Only the firm that forms the company records its filings.',
+  formation_firm_only: 'Only the firm that forms the company adds evidence and records filings on this case.',
+  support_session: 'A file is uploaded by the firm itself. This cannot be done from a support session.',
   invalid_form: 'Send the file as a form upload.',
   class_invalid: 'Choose what this file is from the list.',
   class_set_by_filing: 'Upload a filing pack or certificate as evidence, then name it on the filing.',
@@ -87,6 +89,8 @@ async function acceptedCase(c: Ctx, user: any): Promise<PartnerCase | Response> 
 partnerFormationEvidence.post('/cases/:uid/evidence', switchedOn, uploadLimit, async (c) => {
   const user = await requireAuth(c);
   try {
+    // The upload states that the file is not an identity document, which only the member can say.
+    if (await isSupportSession(c)) return said(c, 403, 'support_session');
     const kase = await acceptedCase(c, user);
     if (kase instanceof Response) return kase;
     let form: FormData;
