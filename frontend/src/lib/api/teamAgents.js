@@ -14,7 +14,8 @@
 //   POST   /api/teams/:scope/:id/agents                   { role_key, persona_key?, first_name?, last_name?, model_id, tool_grants?, monthly_cap_microusd }
 //                                                         → 201 { agent }; 400 invalid_persona; 403 not_manager | plan_required; 409 role_taken | persona_on_team;
 //                                                           422 model_not_offered | tool_not_approved
-//   GET    /api/teams/agents/:uid                         → { agent, can_manage, rulebook, matrix, cap_microusd, month_spend, proposals, events }
+//   GET    /api/teams/agents/:uid                         → { agent, can_manage, rulebook, matrix, works, cap_microusd, month_spend, proposals, events };
+//                                                           works (#8767): [{ module, label, options: [{ key, label }] }], what it may be given
 //   PATCH  /api/teams/agents/:uid                         { status?, monthly_cap_microusd?, first_name?, last_name? } → { agent }
 //   DELETE /api/teams/agents/:uid                         → { ok: true }
 // D4387 (#4387), a manager only (403 not_manager):
