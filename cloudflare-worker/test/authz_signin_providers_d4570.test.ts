@@ -246,6 +246,14 @@ test('a link binds the provider to the account that asked, opens no session, and
   assert.equal(all('SELECT id FROM user_sessions').length, 2);
 });
 
+test('an account closed while its person was at Apple is not linked', async () => {
+  const s = await start('apple', '?action=link', await bearer(HOLDER, 'hana@gmail.com', 'founder'));
+  db.prepare('UPDATE users SET is_active = 0 WHERE id = ?').run(HOLDER);
+  const before = state(), no = await comeBack('apple', s, { sub: 'a-hana' });
+  assert.equal(new URL(no.to).searchParams.get('apple_error'), 'account_inactive'); assert.equal(no.session, undefined);
+  assert.equal(state(), before, 'nothing is linked');
+});
+
 test('a token meant for someone else, or signed by someone else, signs nobody in', async () => {
   linkTo('google', HOLDER, 'g-hana'); linkTo('apple', HOLDER, 'a-hana');
   const before = state();
