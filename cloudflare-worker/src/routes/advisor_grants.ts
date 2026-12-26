@@ -414,6 +414,9 @@ grants.get('/:projectUid/access-log', async (c) => {
 /**
  * Everything open to this advisor. The shape `GET /api/data-room/shared` set,
  * which is the product's entire "shared with me" mechanism.
+ *
+ * A deleted venture is left out, as `/shared/:projectUid/brief` refuses it: a
+ * soft delete keeps the grant, so restoring the venture brings the row back.
  */
 grants.get('/shared/list', async (c) => {
   const user = await requireAuth(c);
@@ -423,7 +426,7 @@ grants.get('/shared/list', async (c) => {
             g.scope_project, g.scope_data_room, g.scope_sessions, g.granted_by_user_id,
             p.uid AS project_uid, p.name AS project_name
        FROM advisor_client_grants g
-       JOIN projects p ON p.id = g.project_id
+       JOIN projects p ON p.id = g.project_id AND p.deleted_at IS NULL
       WHERE g.advisor_user_id = ? AND g.status = 'active'
         AND (g.expires_at IS NULL OR datetime(g.expires_at) > datetime('now'))
       ORDER BY g.created_at DESC LIMIT 200`,

@@ -158,6 +158,10 @@ export function storedReadings(summary) {
  * line, `GET /api/research/market-readings`) and the first catalogued line with
  * none ("No reading yet"). The stored count is its own read (`storedReadings`),
  * so a failed count is Unreadable beside readings that did load.
+ *
+ * The list leaves out a reading whose service line was archived, so an empty
+ * list is not "none recorded": only the stored count can say that
+ * (`readingsAbsence`).
  */
 export function readingsCard(list) {
   const items = Array.isArray(list?.items) ? list.items : [];
@@ -174,7 +178,28 @@ export function readingsCard(list) {
   };
 }
 
+/**
+ * What an empty readings list means, from the stored count: `none` (a measured
+ * 0), `retired` (`n` stored, none on a current service line), or the count's
+ * own `loading` / `unreadable`, which claims nothing.
+ */
+export function readingsAbsence(stored) {
+  if (stored?.state !== 'ready') return { state: stored?.state === 'loading' ? 'loading' : 'unreadable' };
+  return stored.n > 0 ? { state: 'retired', n: stored.n } : { state: 'none' };
+}
+
 const STATUS_WORD = { complete: 'Complete', running: 'Running', pending: 'Running', queued: 'Running', failed: 'Failed', error: 'Failed' };
+
+/**
+ * An analysis's recorded subject, by the Worker's own states (`SubjectState` in `routes/competitors.ts`). A subject
+ * that was withdrawn or left the directory has no name to serve, but it was recorded: never "No subject recorded".
+ */
+function subjectOf(a) {
+  if (a.subject_name) return { name: a.subject_name };
+  if (a.subject_state === 'withdrawn') return { gone: 'Subject withdrawn from the directory' };
+  if (a.subject_state === 'removed') return { gone: 'Subject no longer in the directory' };
+  return { unreadable: true };
+}
 
 /** Companies (advisor only): the advisor's own analyses, the three most recently updated. */
 export function companiesCard(payload) {
@@ -185,8 +210,7 @@ export function companiesCard(payload) {
     rows: [...items].sort(newestFirst('updated_at')).slice(0, 3).map((a) => ({
       id: a.id,
       title: a.title || 'Untitled analysis',
-      // `subject_state: 'unreadable'` is a failed directory read: the analysis still opens.
-      subject: a.subject_uid ? (a.subject_state === 'unreadable' ? { unreadable: true } : { name: a.subject_name || null }) : null,
+      subject: a.subject_uid ? subjectOf(a) : null,
       status: STATUS_WORD[a.status] || 'Not recorded',
       updated: a.updated_at || null,
     })),
