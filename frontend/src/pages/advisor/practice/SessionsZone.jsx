@@ -1,7 +1,7 @@
 import { centsToInput } from '../../../lib/moneyInput.js';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { Card, Skeleton } from '../../../ui';
+import { Card, Skeleton, StateChip } from '../../../ui';
 import { api } from '../../../lib/api';
 import { railProposalsApi } from '../../../lib/api/railProposals.js';
 import {
@@ -134,7 +134,8 @@ export default function SessionsZone() {
   const [tab, setTab] = useState('upcoming');
   // The hours grid's own window.
   const [view, setView] = useState('two_weeks');
-  const [slots, setSlots] = useState({ loading: true, error: '', items: [] });
+  // `view` is the window `items` answer; null until one has been read (#8677).
+  const [slots, setSlots] = useState({ loading: true, error: '', items: [], view: null });
   const [rules, setRules] = useState(EMPTY_RULES);
   // WHETHER THE RULES WERE READ AT ALL, which the four fields cannot say: an
   // unreadable rule set and an unset one both arrive as nulls, and they are
@@ -159,7 +160,11 @@ export default function SessionsZone() {
   const [shareNote, setShareNote] = useState(null);
   const [publishOpen, setPublishOpen] = useState(false);
 
+  // The latest hours read. A reply for a window the advisor has left is dropped, so it can neither replace the chosen
+  // window's hours nor leave its tiles on Reading… with nothing in flight (#8677).
+  const slotsRead = useRef(0);
   const loadSlots = useCallback(async (forView) => {
+    const mine = ++slotsRead.current;
     setSlots((c) => ({ ...c, loading: true, error: '' }));
     try {
       const days = forView === 'month' ? VIEW_DAYS.month
@@ -168,9 +173,11 @@ export default function SessionsZone() {
             : VIEW_DAYS.two_weeks;
       // #4702: the past view reads the window that just ended, not the one ahead.
       const res = await api.listMyAdvisorSlots({ days, from: windowFrom(forView, days) });
-      setSlots({ loading: false, error: '', items: Array.isArray(res?.items) ? res.items : [], truncated: res?.truncated === true });
+      if (mine !== slotsRead.current) return;
+      setSlots({ loading: false, error: '', items: Array.isArray(res?.items) ? res.items : [], truncated: res?.truncated === true, view: forView });
     } catch (e) {
-      setSlots({ loading: false, error: zoneError(e, e?.message || 'Your calendar could not be read.', 'practice'), items: [] });
+      if (mine !== slotsRead.current) return;
+      setSlots({ loading: false, error: zoneError(e, e?.message || 'Your calendar could not be read.', 'practice'), items: [], view: null });
     }
   }, []);
 
@@ -230,6 +237,12 @@ export default function SessionsZone() {
   const hours = useMemo(() => narrowSlots(slots.items, view), [slots.items, view]);
   const counts = useMemo(() => slotCounts(hours), [hours]);
   const days = useMemo(() => groupByDay(hours), [hours]);
+  // #8677 part 6: the three hours tiles state a count only for the window they were read for. A failed read is
+  // Unavailable and a read in flight is Reading…; `slotCounts([])` answers zeros for both, which nobody recorded.
+  const hoursRead = slots.error ? 'unavailable' : slots.view === view ? 'read' : 'loading';
+  const hoursTile = (value, note) => (hoursRead === 'read' ? { value, note }
+    : hoursRead === 'loading' ? { value: <Unrecorded>Reading…</Unrecorded>, note: 'reading your hours' }
+      : { value: <StateChip kind="unavailable" />, note: 'your hours could not be read' });
 
   // The fourth tile. The cap is a RULE, not a count, so it reads from the rules
   // card and says "Not set" rather than 0 when nobody set one.
@@ -455,12 +468,12 @@ export default function SessionsZone() {
         </div>
         <SaveNote note={billingNotice} />
         <div className="mt-3">
-          <ZoneBody loading={bookings.loading} error={bookings.error} onRetry={loadBookings} isEmpty={false}>
+          <ZoneBody loading={bookings.loading} error={bookings.error} onRetry={loadBookings} retryLabel="Read your sessions again" isEmpty={false}>
             <SessionLifecyclePanel bookings={bookings.items} loading={bookings.loading} onChanged={loadBookings}
               tab={tab} now={now} renderOpen={renderOpen} />
           </ZoneBody>
         </div>
-        <p className="mt-3 max-w-2xl text-[11px] leading-relaxed text-axal-faint">
+        <p className="mt-3 max-w-2xl text-[11px] leading-relaxed text-axal-muted">
           Prices are your own record of what you charged and whether you were paid. Nothing is billed,
           invoiced or collected through Axal — this is bookkeeping, not a payment rail.
         </p>
@@ -478,7 +491,7 @@ export default function SessionsZone() {
               <button key={key} type="button" aria-pressed={view === key} onClick={() => setView(key)}
                 data-testid={`hours-${key}`}
                 className={`${TAP} rounded-full border px-3 py-1 text-[11.5px] font-semibold ${view === key
-                  ? 'border-emerald-700 bg-emerald-700 text-white dark:border-emerald-500 dark:bg-emerald-600'
+                  ? 'border-emerald-700 bg-emerald-700 text-white dark:border-emerald-500 dark:bg-emerald-700'
                   : 'border-axal-hairline bg-white text-axal-muted hover:bg-axal-ground dark:border-gray-700 dark:bg-gray-900 dark:text-gray-300 dark:hover:bg-gray-800'}`}>
                 {label}
               </button>
@@ -487,10 +500,10 @@ export default function SessionsZone() {
         </div>
 
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-          <Stat label="Booked" value={counts.booked} note={bookedNote(counts)} />
-          <Stat label="Open slots" value={counts.open} note={openNote(counts)} />
-          <Stat label="Held unpaid" value={counts.held}
-            note={counts.held ? 'booked while payout pending' : 'nothing is waiting on a payout account'} />
+          <Stat label="Booked" {...hoursTile(counts.booked, bookedNote(counts))} />
+          <Stat label="Open slots" {...hoursTile(counts.open, openNote(counts))} />
+          <Stat label="Held unpaid"
+            {...hoursTile(counts.held, counts.held ? 'booked while payout pending' : 'nothing is waiting on a payout account')} />
           {/* A CAP NOBODY SET IS NOT A CAP OF ZERO. Zero means "accept no paid
               sessions" and is a decision; absent means the question was never
               answered, and rendering it as a number would put words in the
@@ -507,7 +520,7 @@ export default function SessionsZone() {
         <PublishAvailabilityCard open={publishOpen} onToggle={() => setPublishOpen((v) => !v)}
           onPublished={() => loadSlots(view)} />
 
-        <ZoneBody loading={slots.loading} error={slots.error} onRetry={() => loadSlots(view)}
+        <ZoneBody loading={slots.loading} error={slots.error} onRetry={() => loadSlots(view)} retryLabel="Read your hours again"
           isEmpty={!slots.loading && !slots.error && days.length === 0}
           empty={<NothingYet
             title="No slots in this window"
@@ -517,13 +530,13 @@ export default function SessionsZone() {
           <Card padding="md">
             <div className="flex flex-wrap items-baseline justify-between gap-2">
               <h3 className={SECTION_TITLE}>The grid</h3>
-              <span className="text-[10.5px] text-axal-faint">Recording state per slot</span>
+              <span className="text-[10.5px] text-axal-muted">Recording state per slot</span>
             </div>
             <div className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-5">
               {days.map((day) => (
                 <div key={day.key} data-testid={`day-pr4-${day.key}`}
                   className="rounded-[11px] border border-axal-hairline bg-axal-ground p-2.5 dark:border-gray-700 dark:bg-gray-900/40">
-                  <div className="text-[9px] font-extrabold uppercase tracking-[.09em] text-axal-faint">
+                  <div className="text-[9px] font-extrabold uppercase tracking-[.09em] text-axal-muted">
                     {day.label}
                   </div>
                   <div className="mt-2 grid gap-1.5">
@@ -545,7 +558,7 @@ export default function SessionsZone() {
                 that says so.
               </p>
             )}
-            <p className="mt-3 text-[11px] leading-relaxed text-axal-faint">{ruleNote(counts)}</p>
+            <p className="mt-3 text-[11px] leading-relaxed text-axal-muted">{ruleNote(counts)}</p>
           </Card>
         </ZoneBody>
       </section>
@@ -561,7 +574,7 @@ export default function SessionsZone() {
           <Card padding="md" id="availability" className="scroll-mt-24">
             <div className="flex flex-wrap items-baseline justify-between gap-2">
               <h3 className={SECTION_TITLE}>Availability</h3>
-              <span className="text-[10.5px] text-axal-faint">The rules that generate your hours</span>
+              <span className="text-[10.5px] text-axal-muted">The rules that generate your hours</span>
             </div>
             <RulesBody rules={rules} read={rulesRead} onSaved={loadRest} />
           </Card>
@@ -569,7 +582,7 @@ export default function SessionsZone() {
           <Card padding="md" id="session-types" className="scroll-mt-24 lg:col-span-2">
             <div className="flex flex-wrap items-baseline justify-between gap-2">
               <h3 className={SECTION_TITLE}>Session types</h3>
-              <span className="text-[10.5px] text-axal-faint">What can be booked</span>
+              <span className="text-[10.5px] text-axal-muted">What can be booked</span>
             </div>
             <SessionTypesPanel types={types} loading={restLoading} read={typesRead} onChanged={loadRest} />
           </Card>
@@ -577,7 +590,7 @@ export default function SessionsZone() {
           <Card padding="md" id="booking-links" className="scroll-mt-24 lg:col-span-3">
             <div className="flex flex-wrap items-baseline justify-between gap-2">
               <h3 className={SECTION_TITLE}>Booking links</h3>
-              <span className="text-[10.5px] text-axal-faint">Only here</span>
+              <span className="text-[10.5px] text-axal-muted">Only here</span>
             </div>
             <BookingLinksPanel links={links} types={types} loading={restLoading} read={linksRead}
               typesRead={typesRead} onChanged={loadRest} />
@@ -602,9 +615,9 @@ export default function SessionsZone() {
 function Stat({ label, value, note }) {
   return (
     <Card padding="md">
-      <div className="text-[10px] font-extrabold uppercase tracking-[.07em] text-axal-faint">{label}</div>
+      <div className="text-[10px] font-extrabold uppercase tracking-[.07em] text-axal-muted">{label}</div>
       <div className="mt-1.5 text-[22px] font-extrabold leading-none tracking-tight tabular-nums">{value}</div>
-      <div className="mt-1.5 text-[11px] leading-relaxed text-axal-faint">{note}</div>
+      <div className="mt-1.5 text-[11px] leading-relaxed text-axal-muted">{note}</div>
     </Card>
   );
 }
@@ -621,7 +634,7 @@ function SlotCard({ slot }) {
       <div className="text-[11.5px] font-bold tabular-nums">
         {slotTime(slot.starts_at) ?? <Unrecorded>No time</Unrecorded>}
       </div>
-      <div className="mt-0.5 text-[10.5px] leading-snug text-axal-faint">
+      <div className="mt-0.5 text-[10.5px] leading-snug text-axal-muted">
         {kind === 'blocked'
           ? (slot.blocked_reason || 'Blocked')
           : (slot.notes || KIND_LABEL[kind])}
@@ -651,24 +664,24 @@ function SessionDetail({ booking: b, onSaved, onChanged }) {
   return (
     <div className="space-y-2" data-testid={`billing-pr4-${b.id}`}>
       <dl className="grid gap-1.5 text-[12px] sm:grid-cols-[140px_minmax(0,1fr)]">
-        <dt className="text-axal-faint">Client</dt>
+        <dt className="text-axal-muted">Client</dt>
         <dd className="min-w-0 break-words">
           {b.counterpartyName || <Unrecorded>Counterparty not recorded</Unrecorded>}
           {b.counterpartyEmail && b.counterpartyEmail !== b.counterpartyName ? ` · ${b.counterpartyEmail}` : ''}
         </dd>
-        <dt className="text-axal-faint">Booked on</dt>
+        <dt className="text-axal-muted">Booked on</dt>
         <dd className="min-w-0 break-words">{offerLine(b.offer) ?? <Unrecorded>Terms not recorded</Unrecorded>}</dd>
-        <dt className="text-axal-faint">What each session was worth</dt>
+        <dt className="text-axal-muted">What each session was worth</dt>
         <dd className="min-w-0 font-bold tabular-nums">
           {money(b.amount_cents) ?? <Unrecorded />}
-          <span className="font-normal text-axal-faint"> · {price.label}{paid ? ` · ${paid.label}` : ''}</span>
+          <span className="font-normal text-axal-muted"> · {price.label}{paid ? ` · ${paid.label}` : ''}</span>
         </dd>
-        {b.note && <><dt className="text-axal-faint">Note</dt><dd className="min-w-0 whitespace-pre-wrap break-words">{b.note}</dd></>}
+        {b.note && <><dt className="text-axal-muted">Note</dt><dd className="min-w-0 whitespace-pre-wrap break-words">{b.note}</dd></>}
       </dl>
       {priceable
         ? <BillingEditor booking={b} onSaved={onSaved} onChanged={onChanged} />
         : (
-          <p className="text-[11.5px] leading-relaxed text-axal-faint">
+          <p className="text-[11.5px] leading-relaxed text-axal-muted">
             Only confirmed and completed sessions are priced. A request you have not answered yet has no
             agreed session to price, and a cancelled or no-show session has no amount to record.
           </p>
@@ -747,7 +760,7 @@ function RulesBody({ rules, read: readState, onSaved }) {
       <dl className="mt-3 grid gap-1.5" data-testid="availability-rules">
         {rows.map(([k, v, why]) => (
           <div key={k} className="flex items-baseline justify-between gap-3">
-            <dt className="text-[11.5px] text-axal-faint">{k}</dt>
+            <dt className="text-[11.5px] text-axal-muted">{k}</dt>
             <dd className="min-w-0 text-right text-[12px] font-bold tabular-nums">
               {loadingRules ? <Unrecorded>Reading…</Unrecorded>
                 : (v ?? (why && read
@@ -782,7 +795,7 @@ function RulesBody({ rules, read: readState, onSaved }) {
             <Skeleton className="h-3.5 w-3/4" />
             <Skeleton className="h-3.5 w-2/5" />
           </div>
-          <p className="mt-2 text-[11.5px] leading-relaxed text-axal-faint" role="status">
+          <p className="mt-2 text-[11.5px] leading-relaxed text-axal-muted" role="status">
             Loading your current schedule… Save stays disabled until it has loaded, so defaults can’t replace it.
           </p>
           <div className="mt-2 flex flex-wrap justify-end gap-2">
@@ -887,7 +900,7 @@ function BillingEditor({ booking, onSaved, onChanged }) {
   return (
     <form data-testid="session-billing-editor" onSubmit={save} className="mt-3 border-t border-axal-hairline pt-3 dark:border-gray-700">
       {included && (
-        <p className="mb-2 text-[11.5px] leading-relaxed text-axal-faint" data-testid="session-billing-included">
+        <p className="mb-2 text-[11.5px] leading-relaxed text-axal-muted" data-testid="session-billing-included">
           Recorded as included in an engagement: it has no price of its own and counts in no billed total.
           Record an amount to bill it separately instead.
         </p>
