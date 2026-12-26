@@ -1,0 +1,26 @@
+{
+  "GET /api/round-revisions/:projectId": {
+    "kind": "target"
+  },
+  "GET /api/round-revisions/:projectId/compare": {
+    "kind": "target"
+  },
+  "GET /api/round-revisions/:projectId/revisions/:uid": {
+    "kind": "target"
+  },
+  "PATCH /api/round-revisions/:projectId/gaps/:uid": {
+    "kind": "target"
+  },
+  "POST /api/round-revisions/:projectId/revisions": {
+    "kind": "target"
+  },
+  "POST /api/round-revisions/:projectId/revisions/:uid/gaps": {
+    "kind": "target"
+  },
+  "POST /api/round-revisions/:projectId/revisions/:uid/return": {
+    "kind": "target"
+  },
+  "POST /api/round-revisions/:projectId/revisions/:uid/review": {
+    "kind": "target"
+  }
+}

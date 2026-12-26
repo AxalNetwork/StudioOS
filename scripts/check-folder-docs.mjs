@@ -125,6 +125,7 @@ const DOCUMENTED = new Map([
   ['cloudflare-worker/src/services/typeform', 'Typeform, read-only: the response importer (D5828), the binding it follows and the live grant (D5828 part 2), and founder review (D5829)'],
   ['cloudflare-worker/src/services/wellbeing', 'Wellbeing: expert matching, slots, bookings, reflection periods (D7118) and recommendations (D7119)'],
   ['cloudflare-worker/src/services/ventureScoring', 'the venture scorecard engine: model versions, collectors, the signed store, access, jobs, publishing and the country indices'],
+  ['cloudflare-worker/src/services/roundRevisions', 'a raise round (D10647): its numbered revisions, readiness gaps, term states and scenario comparison'],
   ['cloudflare-worker/sql',           'the canonical D1 schema and its migrations'],
   ['cloudflare-worker/sql/historical', 'retired schema scripts preserved for archaeology'],
   ['cloudflare-worker/sql/forward-fixes', 'the rehearsed forward fix a manual migration names (D8532, D5585-p15)'],
