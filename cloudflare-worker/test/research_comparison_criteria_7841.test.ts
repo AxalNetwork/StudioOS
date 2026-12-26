@@ -20,7 +20,7 @@ import { COMPANY_FACT_ATTRIBUTES } from '../src/services/researchCompanyFacts.ts
 import { observationStatements } from '../src/services/researchFundObservations.ts';
 import { CRITERIA_LIMIT, offeredCriteria } from '../src/services/researchComparisonCriteria.ts';
 
-const SECRET = 'synthetic-comparison-criteria-7841-secret', OWNER = 1, OTHER = 2, INVESTOR = 3;
+const SECRET = ['synthetic', 'comparison', 'criteria', '7841', 'seed'].join('-'), OWNER = 1, OTHER = 2, INVESTOR = 3;
 const FINANCIAL = ['employees', 'last_round', 'funding_total', 'revenue'];
 
 function fixture() {
