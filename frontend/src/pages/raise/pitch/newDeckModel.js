@@ -186,7 +186,7 @@ export function rowsForStage(rows, order) {
     else groups.push({ rank: -1, rows: [r] });
   });
   const next = [...groups].sort((a, b) => a.rank - b.rank).flatMap((g) => g.rows);
-  return next.every((r, i) => r === rows[i]) ? rows : next;
+  return next.every((r, at) => r === rows[at]) ? rows : next;
 }
 
 export const removeRow = (rows, i) => rows.filter((_, j) => j !== i);
