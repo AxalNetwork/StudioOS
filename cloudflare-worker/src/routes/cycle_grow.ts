@@ -110,7 +110,7 @@ import { growProposalReceipts, rememberGrowProposal, undoGrowProposal } from '..
 import { Hono } from 'hono';
 import type { Context } from 'hono';
 import type { Env, User } from '../types';
-import { requireAuth } from '../auth';
+import { requireAuth, selectJwt } from '../auth';
 import { canAccessProject } from '../services/projectAccess';
 import { AI_SURFACE } from '../services/aiSurfaces';
 import { MATCH_DEPS, MatchRefused, matchRows } from '../services/ai/matchRows';
@@ -725,7 +725,8 @@ r.get('/distribution/overview', async (c) => {
   try {
     const user = await requireAuth(c);
     const pid = await project(c, user, c.req.query('project'), false);
-    return c.json(await distributionOverview(c.env, pid, { week: c.req.query('week'), userId: user.id, canWrite: await writes(c, user, pid), canAddProspects: user.role === 'founder' }));
+    const support = !!(await selectJwt(c))?.payload.impersonated_by;
+    return c.json(await distributionOverview(c.env, pid, { week: c.req.query('week'), user, support, canWrite: await writes(c, user, pid), canAddProspects: user.role === 'founder' }));
   } catch (e) { return fail(c, e); }
 });
 r.get('/campaigns', async (c) => {

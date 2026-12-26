@@ -1,5 +1,6 @@
 /** D4485 (#4485): venture-scoped Distribution overview reads, preserving missing and unreadable figures. */
-import type { Env } from '../../types';
+import type { Env, User } from '../../types';
+import { connectionSummary } from '../growChannels';
 import { campaigns } from '../growCampaigns';
 import { Refused } from '../growWriters';
 import { calendarDay } from '../growKpis';
@@ -62,7 +63,7 @@ export function overviewSpend(active: CampaignView[], month?: string) {
 function budget(active: CampaignView[]) { return active.some((c) => c.budget_cents === null) ? null : active.reduce((sum, c) => sum + c.budget_cents!, 0); }
 
 /** Called only after the existing Grow project read gate; no request-controlled id is interpolated. */
-export async function distributionOverview(env: Env, projectId: number, options: { week?: string; now?: Date; readCampaigns?: CampaignReader; userId?: number; canWrite?: boolean; canAddProspects?: boolean } = {}) {
+export async function distributionOverview(env: Env, projectId: number, options: { week?: string; now?: Date; readCampaigns?: CampaignReader; user?: User; support?: boolean; canWrite?: boolean; canAddProspects?: boolean } = {}) {
   const now = options.now ?? new Date();
   const range = overviewWeek(options.week, now);
   const month = `${day(now).slice(0, 7)}-01`;
@@ -123,15 +124,10 @@ export async function distributionOverview(env: Env, projectId: number, options:
   const channels: { items: { name: string; status: string }[] | null; reason: string | null } = {
     items: null, reason: 'Not recorded: no signed-in connection owner is available',
   };
-  if (options.userId) {
-    try {
-      // Marketing apps are not offered yet. A LinkedIn profile sign-in is not an ad grant.
-      const link = await env.DB.prepare(`SELECT status, last_error FROM integrations
-        WHERE user_id = ? AND provider_key = 'whatsapp_link' ORDER BY id DESC LIMIT 1`).bind(options.userId).first<{ status: string; last_error: string | null }>();
-      channels.items = ['LinkedIn ads', 'X', 'Meta ads', 'Google Ads', 'Newsletter · Resend'].map((name) => ({ name, status: 'Not offered yet' }));
-      channels.items.push({ name: 'WhatsApp capture', status: !link ? 'Not connected' : link.last_error || link.status === 'error' ? 'Reconnect' : link.status === 'active' ? 'Connected' : link.status === 'paused' ? 'Paused' : 'Not connected' });
-      channels.reason = null;
-    } catch { channels.reason = unreadable('connected channels'); }
+  if (options.user) {
+    // D10818: the Channels tab's own cards, so the two pages cannot disagree. A LinkedIn profile sign-in is still not an ad grant.
+    try { channels.items = await connectionSummary(env, options.user, projectId, options.support === true); channels.reason = null; }
+    catch { channels.reason = unreadable('connected channels'); }
   }
   return { month: month.slice(0, 7), update_asks: updateAsks, channels, kpis: { reach: unavailable(noReach), clicks: unavailable(noReach), leads, replies, cost_per_lead: cost, spend_vs_budget: spend },
     campaigns: { items: active, total, reason: campaignReason }, week };
