@@ -71,7 +71,7 @@ test('an Execute with other proceeds is refused while the first job is still to 
   assert.equal((await execute(130_000_000, { event: null })).kind, 'recorded', 'nor a run that names no event');
 
   // The first job died: the amount can be corrected, and the correction is what is paid.
-  db.exec("UPDATE queue_jobs SET status = 'dead'");
+  db.exec("UPDATE queue_jobs SET status = 'failed'");
   const corrected = await execute(130_000_000, { key: 'corrected-press-0001' });
   assert.equal(corrected.kind, 'recorded');
   await refused(execute(120_000_000));
