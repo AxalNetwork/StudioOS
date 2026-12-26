@@ -15,6 +15,11 @@
  *   C6b the announcement belongs to the cohort the retry was made in, even if a retry's own answer lands late
  *   C7  the assignment list failing has one named recovery after its heading, and the header no second alert; two
  *       failed sections get one batch action ahead of the sections, in reading order
+ *   C8  a founder read still out, and an answered empty roster, each stay inside Cohort progress: the selected cohort,
+ *       figures, calendar and guidance are drawn around them, and a waiting read is neither failed nor recorded as none
+ *   C9  with no founder visible, a failed week record keeps its own named retry, and that retry reads only it
+ *   C10 while nothing has answered yet, the attention list gives no count and no all-clear
+ *   C11 a figure whose read failed says Unavailable, and only that figure; a refused read says the same
  *
  *   node --import ./frontend/test/_deck-loader.mjs --test frontend/test/advisor_cohorts_recovery_8677.test.mjs
  */
@@ -243,4 +248,89 @@ test('C7 · a failed assignment list has one recovery after its heading; two fai
     assert.equal(two.count('calendar'), 2);
     assert.equal(two.count('guidance'), 2);
   } finally { await two.close(); }
+});
+
+const inside = (box, heading) => {
+  const card = walk(box).find((n) => props(n)['aria-labelledby'] === heading);
+  assert.ok(card, `a section headed by ${heading}`);
+  return text(card);
+};
+const question = { counts: { open: 1 }, items: [{ uid: 'q1', kind: 'question', body: '[An open question]', posted_at: iso(-1), created_at: iso(-1), status: 'published' }] };
+
+test('C8 · a founder read still out, or answered empty, is a state of Cohort progress and leaves the rest drawn', async () => {
+  const pending = deferred();
+  const w = await world({ ...READABLE, founders: () => pending.promise, guidance: () => question });
+  const around = (when) => {
+    assert.equal(String(props(byTestId(w.box, 'cohort-selector')).value), '12', when);
+    assert.match(inside(w.box, 'ov-upcoming'), /\[Office hours\]/, when);
+    assert.match(inside(w.box, 'ov-attention'), /\[An open question\]/, when);
+    assert.ok(byTestId(w.box, 'overview-figures'), when);
+    assert.ok(inside(w.box, 'ov-activity'), when);
+  };
+  try {
+    around('waiting');
+    assert.match(inside(w.box, 'ov-progress'), /Loading November 2026…/);
+    assert.match(inside(w.box, 'ov-attention'), /Still loading: founders\./);
+    assert.doesNotMatch(text(w.box), /could not be read|Nothing needs you/, 'waiting is not failed, and not all clear');
+    const figure = (label) => text(byTestId(w.box, 'overview-figures').childNodes.find((n) => text(n).startsWith(label)));
+    assert.match(figure('Founders visible'), /Loading…/);
+    assert.match(figure('Needing attention'), /Loading…/);
+    await act(async () => pending.resolve({ items: [] }));
+    await w.settle();
+    around('empty');
+    assert.match(inside(w.box, 'ov-progress'), /No founders are visible to you/);
+    assert.equal(byTestId(w.box, 'progress-grid'), undefined, 'no empty table');
+    assert.match(figure('Founders visible'), /^Founders visible0/);
+    assert.doesNotMatch(text(w.box), /Still loading|could not be read/);
+  } finally { await w.close(); }
+});
+
+test('C9 · with no founder visible, a failed week record keeps its own retry and nothing else is read again', async () => {
+  let down = true;
+  const w = await world({ ...READABLE, founders: () => ({ items: [] }), weeks: () => { if (down) throw fail(503); return weeksFor([]); } });
+  try {
+    assert.match(inside(w.box, 'ov-progress'), /No founders are visible to you/);
+    assert.match(inside(w.box, 'ov-progress'), /Week record could not be read\./);
+    assert.doesNotMatch(inside(w.box, 'ov-attention'), /founders could not be read|Founder states need/, 'the roster did answer');
+    assert.match(text(byTestId(w.box, 'overview-figures')), /Needing attention0/, 'the figure agrees: nobody to need it');
+    const before = { founders: w.count('founders'), calendar: w.count('calendar'), guidance: w.count('guidance') };
+    down = false;
+    await w.click('Retry week record');
+    assert.doesNotMatch(inside(w.box, 'ov-progress'), /could not be read/);
+    assert.deepEqual({ founders: w.count('founders'), calendar: w.count('calendar'), guidance: w.count('guidance') }, before);
+    assert.equal(text(byTestId(w.box, 'cohort-recovery-status')), 'Week record updated.');
+  } finally { await w.close(); }
+});
+
+test('C10 · a section whose sources are not read yet gives no count and no all-clear', async () => {
+  const never = () => new Promise(() => {});
+  const w = await world({ ...READABLE, founders: never, weeks: never, guidance: never, calendar: never });
+  try {
+    assert.match(inside(w.box, 'ov-attention'), /Still loading: founders, guidance, calendar\./);
+    assert.doesNotMatch(inside(w.box, 'ov-attention'), /\d|Nothing needs you|could not be read/);
+    assert.doesNotMatch(text(byTestId(w.box, 'overview-figures')), /Not recorded/);
+  } finally { await w.close(); }
+  // The founders answered; their states still wait for the week record, and a retry of nothing is offered.
+  const half = await world({ ...READABLE, weeks: never });
+  try {
+    assert.match(inside(half.box, 'ov-attention'), /Still loading: founders\./);
+    assert.match(inside(half.box, 'ov-progress'), /Loading November 2026…/);
+    assert.doesNotMatch(text(half.box), /could not be read/);
+  } finally { await half.close(); }
+});
+
+test('C11 · a figure whose read failed says Unavailable, and the others keep their numbers', async () => {
+  const LABELS = ['Founders visible', 'Needing attention', 'Guidance awaiting response', 'Upcoming sessions'];
+  const cases = { founders: [0, 1], weeks: [1], guidance: [2], calendar: [3] };
+  for (const status of [503, 403]) {
+    for (const [source, down] of Object.entries(cases)) {
+      const w = await world({ ...READABLE, guidance: () => question, [source]: () => { throw fail(status); } });
+      try {
+        const cards = byTestId(w.box, 'overview-figures').childNodes.map(text);
+        const unavailable = LABELS.map((label, i) => (cards.find((t) => t.startsWith(label)).startsWith(`${label}Unavailable`) ? i : null)).filter((i) => i != null);
+        assert.deepEqual(unavailable, down, `${source} ${status}`);
+        assert.doesNotMatch(cards.join(' '), /Not recorded|Loading/, `${source} ${status}`);
+      } finally { await w.close(); }
+    }
+  }
 });
