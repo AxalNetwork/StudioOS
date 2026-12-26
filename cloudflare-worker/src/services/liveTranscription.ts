@@ -43,6 +43,7 @@ import type { CatalogueSwitches } from './ai/catalogue';
 import type { PlanTier } from './ai/drawJobs';
 import { liveInputFor, mipOptOut, mipPriceFactor, parseLiveEvent } from './sttFormats';
 import { websocketUnits, type Units } from './ai/shapes';
+import { currentRequestId, withRequestId } from '../util/requestContext';
 import { labelSegments, recordReceipt, storeLiveSegment, type SessionRow } from './interviewSessions';
 
 /** Under the reservation's five-minute expiry, so a held block never lapses mid-stream. */
@@ -224,6 +225,8 @@ export async function relayLive(
   const server = pair[1];
   server.accept();
 
+  // D8522: the stream settles from a socket listener, outside the request that opened it, so the id is kept here.
+  const requestId = currentRequestId();
   const startedAt = Date.now();
   const holds: aiBudget.AiReservation[] = [first];
   let pending: Promise<unknown> | null = null;
@@ -235,7 +238,7 @@ export async function relayLive(
     try { upstream.close(); } catch { /* already closed */ }
     try { server.close(reason?.code ?? 1000, reason?.text ?? 'done'); } catch { /* already closed */ }
     const elapsed = Date.now() - startedAt;
-    const done = Promise.resolve(pending).then(() => owner.settle(holds, elapsed));
+    const done = Promise.resolve(pending).then(() => withRequestId(requestId, () => owner.settle(holds, elapsed)));
     ctx?.waitUntil(done);
   };
 

@@ -1,3 +1,4 @@
+import { requestIdOf, withRequestId } from '../util/requestContext';
 import type { MiddlewareHandler } from 'hono';
 import type { Env } from '../types';
 import { getCurrentUser } from '../auth';
@@ -98,7 +99,8 @@ export const observabilityMiddleware = (opts: ObservabilityOptions = {}): Middle
 
     let errored: any = null;
     try {
-      await next();
+      // D8522: everything the request runs can read its id, so its AI usage rows name it.
+      await withRequestId(requestIdOf(c.req.header('cf-ray')), next);
     } catch (err) {
       errored = err;
       throw err;

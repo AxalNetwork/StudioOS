@@ -61,6 +61,7 @@ function freshDb() {
     enableDoubleQuotedStringLiterals: true,
   });
   for (const t of TABLES) db.exec(ddl(t));
+  db.exec('ALTER TABLE ai_usage_logs ADD COLUMN tokens_reported INTEGER'); // migration 202611250054 (D8522)
   const u = db.prepare('INSERT INTO users (id, role, name, email, is_active) VALUES (?, ?, ?, ?, 1)');
   u.run(SUPER, 'admin', 'Sam Super', 'super@axal.example');
   u.run(PLAIN, 'admin', 'Pat Plain', 'plain@axal.example');

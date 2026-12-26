@@ -51,6 +51,7 @@ import { RAIL_KIND_JOBS, jobStep } from './ai/modelUseCases';
 import { runSchemaBootstrap } from '../util/schemaBootstrap';
 import { inferenceBinding } from './ai/inferenceStub';
 import { contractProblems, usageContract } from './aiUsageContract';
+import { currentRequestId } from '../util/requestContext';
 import { admissionOn, admitAi, inputDigest, markAttempted, markUnknown, releaseAdmission, returnAdmission, settleAdmission } from './aiAdmission';
 
 // ---------------------------------------------------------------------------
@@ -268,7 +269,8 @@ export interface RunOptions {
   // recorded". Re-validated in `recordUsage` against SURFACE_RE, so a caller
   // that forwards a request field cannot put anything else into the column.
   surface?: string;
-  // D8522: the id of the request this call serves, written to `ai_usage_logs.request_id`; absent reads 'not reported'.
+  // D8522: the id of the request this call serves, written to `ai_usage_logs.request_id`. Absent, the
+  // current request's own id is used (`util/requestContext.ts`); outside a request the row reads 'not reported'.
   requestId?: string;
   // D762 (#2019): the AI rail's page, option and record the run was asked
   // from, written to `ai_usage_logs.rail_page`, `rail_option` and `record_ref`
@@ -1441,7 +1443,7 @@ export async function recordUsage(env: Env, who: UsageWho, usage: UsageMeta, ref
     surface: normaliseSurface(who.surface), model: usage.model,
     provider: usage.provider ?? charge.units?.provider,
     prompt_tokens: usage.prompt_tokens, completion_tokens: usage.completion_tokens, tokens_reported: reported,
-    user_id: who.userId, agent_id: agentId, request_id: who.requestId,
+    user_id: who.userId, agent_id: agentId, request_id: who.requestId ?? currentRequestId(),
   });
   const problems = contractProblems(contract);
   if (problems.length) console.warn('[aiRouter] usage row breaks the contract:', problems.join(','));
@@ -2331,7 +2333,9 @@ export async function run(env: Env, input: RunOptions): Promise<RunResult> {
   // D765: a member's rail context is what the log row records.
   const opts: RunOptions = input.rail
     ? { ...input, railPage: input.rail.page, railOption: input.rail.option ?? undefined, recordRef: input.rail.record ?? undefined }
-    : input;
+    : { ...input };
+  // D8522: read now. A streamed run writes its rows as its reader finishes, when the request's context is gone.
+  opts.requestId ??= currentRequestId() ?? undefined;
   const route = ROUTE[opts.task];
   const startedAt = Date.now();
 
