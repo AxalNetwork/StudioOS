@@ -90,7 +90,7 @@ test('D531: the repo now builds production\'s 37 columns for this table, and lac
   // creates, so both leave with 405. D9029's first company-facts manifest
   // reads sic_codes too (it writes only research_company_facts), so it leaves
   // with them. D7829's summary migration puts its triggers on D7821's
-  // mapping table, so it leaves with D7821's.
+  // mapping table, and D7837's adds an index to it, so they leave with D7821's.
   const LATER = new Set([
     '405_research_company_directory_companies_house.sql',
     '202611180051_7175_competitor_subject_and_verified_website.sql',
@@ -98,6 +98,7 @@ test('D531: the repo now builds production\'s 37 columns for this table, and lac
     '202611200106_7821_research_classification_crosswalk_uk_sic.sql',
     '202611291230_9029_research_company_facts_first.sql',
     '202612091440_7829_research_company_directory_summary.sql',
+    '202612261215_7837_research_company_mapping_market_index.sql',
   ]);
   const later = postCutoffMigrations(ROOT).filter((m) => !LATER.has(m.name));
   assert.ok(later.some((m) => m.name === FILE), '375 is not among the migrations above the cutoff');
