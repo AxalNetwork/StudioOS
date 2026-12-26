@@ -397,7 +397,7 @@ test("#4535 part 6: a read the agent's rule book does not grant covers nothing, 
   const book = async () => (await effectiveBook(w.env, scope, 'general_counsel')).rules;
   const runs = async () => skillEvidenceForRun(w.env, {
     agent, scope, rules: await book(), slug: STARTUP_ASSESSMENT_SKILLS.legal_compliance_review.slug, projectId: null,
-    readers: { 'raise.diligence': async () => ({ records: [{ at: new Date().toISOString() }], coverage: { returned: 1, total: 1, omitted: 0, complete: true } }) } as any,
+    readers: { 'raise.diligence': async () => ({ records: [{ at: '2026-12-25T12:00:00.000Z' }], coverage: { returned: 1, total: 1, omitted: 0, complete: true } }) } as any,
   });
   const run: any = await runs();
   assert.equal(run.ok, false);
