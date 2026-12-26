@@ -342,7 +342,7 @@ export class ReviewRefusal extends Error {
  * The member's decision on one of their own suggestions. Merge (book rows
  * only) folds the imported row into the one already there: blanks are filled,
  * never overwritten; its sources move across with `created_row = 0`, since the
- * row they now describe was there first; its notes and tasks move too; then
+ * row they now describe was there first; its notes, tasks and directory link move too; then
  * the imported row goes. Keep both and Dismiss change no contact.
  */
 export async function decideReview(env: Env, owner: number, uid: string, decision: ReviewDecision) {
@@ -375,6 +375,9 @@ export async function decideReview(env: Env, owner: number, uid: string, decisio
     env.DB.prepare('UPDATE network_contact_notes SET contact_id = ? WHERE owner_user_id = ? AND contact_id = ?').bind(keep, owner, drop),
     env.DB.prepare('UPDATE network_contact_tasks SET contact_id = ? WHERE owner_user_id = ? AND contact_id = ?').bind(keep, owner, drop),
     env.DB.prepare(`UPDATE contact_match_reviews SET status = 'dismissed', decided_at = datetime('now') WHERE owner_user_id = ? AND contact_id = ? AND status = 'pending'`).bind(owner, drop),
+    // D11297: its private link to a directory person moves too, unless the kept contact already has its own.
+    env.DB.prepare(`UPDATE OR IGNORE network_directory_book_links SET book_record_id = ? WHERE owner_user_id = ? AND book_kind = 'network_connections' AND book_record_id = ?`).bind(String(keep), owner, String(drop)),
+    env.DB.prepare(`DELETE FROM network_directory_book_links WHERE owner_user_id = ? AND book_kind = 'network_connections' AND book_record_id = ?`).bind(owner, String(drop)),
     env.DB.prepare('DELETE FROM network_connections WHERE id = ? AND user_id = ?').bind(drop, owner),
   ]);
   if (!(results[0] as any)?.results?.length) throw new ReviewRefusal(409, 'decided', 'That suggestion has already been decided.');

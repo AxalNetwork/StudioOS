@@ -3,7 +3,7 @@
  * from `/api/network/directory/entries/:uid`, the shared profile above and the viewer's own private record
  * below. Opened from People (#9025) and from an organization's people (#9071, which passes `context`, the
  * affiliation it was opened from, as D7680 NPO-07's context bar). The shared profile is the same for every
- * viewer; only `PersonOverlay` depends on who is looking.
+ * viewer; only `PersonBookLinks` (D11297) and `PersonOverlay` depend on who is looking.
  */
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
@@ -11,6 +11,7 @@ import { networkDirectoryApi } from '../../../lib/api/networkDirectory.js';
 import { Sheet } from '../../../ui';
 import { DataState } from '../../../ui/Honesty.jsx';
 import { GHOST, INK, MUTED, PRIMARY } from './DirectorySearch.jsx';
+import PersonBookLinks from './PersonBookLinks.jsx';
 import PersonOverlay from './PersonOverlay.jsx';
 import {
   AFFILIATION_STATUS, currentLine, dateSpan, day, entryFailure, focusLine, personLink, verificationWord,
@@ -92,9 +93,10 @@ export function SharedProfile({ entry, affiliations, orgHref }) {
 
 /**
  * `uid` is the person; `onClose` returns to the list (focus goes back to the opener, `returnFocusTo`).
- * `context` is `{ name, title, current }` when opened from an organization (#9071).
+ * `context` is `{ name, title, current }` when opened from an organization (#9071). `onLinksChanged` runs after the
+ * viewer links or unlinks a contact, so a list of their relationships can be read again.
  */
-export default function PersonSheet({ uid, onClose, returnFocusTo, context = null, orgHref = null, api = networkDirectoryApi }) {
+export default function PersonSheet({ uid, onClose, returnFocusTo, context = null, orgHref = null, api = networkDirectoryApi, onLinksChanged }) {
   const [read, setRead] = useState({ state: 'loading', data: null, failure: null });
   const [attempt, setAttempt] = useState(0);
   const [copied, setCopied] = useState('');
@@ -146,6 +148,7 @@ export default function PersonSheet({ uid, onClose, returnFocusTo, context = nul
           </p>
         ) : null}
         <SharedProfile entry={entry} affiliations={affiliations} orgHref={orgHref} />
+        <PersonBookLinks uid={entry.uid} name={entry.name} api={api} onChanged={onLinksChanged} />
         <PersonOverlay uid={entry.uid} name={entry.name} api={api} />
       </div>
     );
