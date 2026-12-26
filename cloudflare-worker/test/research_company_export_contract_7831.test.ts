@@ -297,14 +297,14 @@ test('projection: rows carry the review status and reason, never the review\'s i
   }
 });
 
-test('columns: every column served by the list is on each list item; review status is on the profile only', async () => {
+test('columns: every column served by the list is on each list item; its review status never says held', async () => {
   const env = fixture();
   const items = (await call(env, `${DIRECTORY}?limit=100`, 'Founder')).body.items;
   for (const c of EXPORT_COLUMNS.filter((c) => c.served === 'list')) {
     assert.ok(items.every((i: any) => Object.hasOwn(i, c.field)), `${c.heading} (${c.field})`);
   }
-  // So neither scope can write Review status from the list rows alone; a listed record can still be 'admitted'.
-  assert.ok(items.every((i: any) => !Object.hasOwn(i, 'review_status')), 'the list does not serve review_status');
+  // D7830: the list says a row's review status. A held record is in no row, so its status still comes from the profile.
+  assert.deepEqual([...new Set(items.map((i: any) => i.review_status))].filter((s) => s !== 'not_recorded' && s !== 'admitted'), []);
   assert.ok(items.every((i: any) => i.as_of === '' || /^\d{4}-\d{2}-\d{2}$/.test(i.as_of)), 'source date is a calendar day');
 });
 

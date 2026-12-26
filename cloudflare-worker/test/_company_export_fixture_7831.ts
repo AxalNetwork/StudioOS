@@ -386,7 +386,7 @@ export const EXPORT_COLUMNS: Array<{ heading: string; field: string; served: 'li
   { heading: 'Website state', field: 'website_status', served: 'profile' },
   { heading: 'Sector label', field: 'sector', served: 'list' },
   { heading: 'Tracked market', field: 'tracked_market', served: 'mapping' },
-  { heading: 'Review status', field: 'review_status', served: 'profile' },
+  { heading: 'Review status', field: 'review_status', served: 'list' },
   { heading: 'Publisher', field: 'source_name', served: 'list' },
   { heading: 'Source link', field: 'source_url', served: 'list' },
   { heading: 'Licence', field: 'source_license', served: 'list' },
