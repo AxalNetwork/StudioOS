@@ -17,4 +17,7 @@ note count and its open follow-ups; `q` matches name or company with `%` and
 `_` literal. Network › Relationships lazy-mounts `pages/NetworkContacts.jsx`
 ("Your contacts": search, "From LinkedIn" / "From a spreadsheet" / "Added by
 hand" chips, notes and follow-ups) under the relationship requests.
+`GET /api/contacts/book/export.csv` answers every row the list shows for the
+same `q`, `source` and `follow_up`, as CSV (D10555, #10555); a support session
+is refused, and so is a book over 20,000 contacts.
 

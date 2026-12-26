@@ -34,6 +34,7 @@ function insertSynthetic(db: Db, table: string, projectId: number, n: number) {
   // Where a table's CHECK ties two nullable columns together, the fixture names one (n keeps rows distinct).
   const OVERRIDES: Record<string, Record<string, unknown>> = {
     research_study_links: { question_id: n + 1 },
+    research_market_estimates: { currency: 'EUR' },
   };
   const values: Record<string, unknown> = { project_id: projectId, ...(OVERRIDES[table] ?? {}) };
   for (const c of cols) {

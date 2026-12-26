@@ -1,19 +1,16 @@
 /**
  * The owner's copy for the Firm, Platform and Administrators pages (D677,
  * #1551), from the logic script of `design/canvases/integrated/Axal VC
- * Website.dc.html` (`philosophy`, `criteria`, `platformLayers`, `dataFlows`,
- * `adminBlocks`, `adminLicences`, `adminFaq`).
+ * Website.dc.html` (`philosophy`, `criteria`, `adminBlocks`, `adminLicences`, `adminFaq`).
  *
  * The wording is the canvas's. Where the canvas says something the code does
  * not do, the claim is dropped, not reworded, and the drop is listed in
- * `documentation/architecture/decisions/D677.md`. Two counts are read from the
- * code instead of typed, so they cannot drift from it: the scoring engine's
- * dimensions (`DIMENSIONS`) and the deck's slides (`SLIDE_META`).
+ * `documentation/architecture/decisions/D677.md`. The scoring engine's
+ * dimensions are counted from the code (`DIMENSIONS`), never typed. The Firm
+ * and Platform pages have since moved to newer canvases (D7013, D7010).
  * `firm_platform_admin_d677.test.mjs` pins all of it.
  */
 import { DIMENSIONS } from './scoringViewModel';
-import { SLIDE_META } from './pitchDeckViewModel';
-import { numberWordCap } from './numberWords';
 
 /* ------------------------------------------------------------------ FIRM -- */
 
@@ -111,70 +108,77 @@ export function teamMember(row) {
 /* -------------------------------------------------------------- PLATFORM -- */
 
 /**
- * The four layers. Every module names a tool that runs today, and `to` is the
- * route that opens it: the Spin-Out Lab's own page for that tool, which is the
- * page the canvas's module copy was drawn from. Those routes are
- * `guard(labRoles(['admin']))` (and `['admin', 'founder']` for Brand), so a
- * visitor signs in first and a cohort admits them.
- *
- * Dropped from the canvas, because the code does not do it:
- *   - Layer 01, "measured rather than claimed": the skills radar is the mean
- *     of the founder's own self-ratings (`SpinoutLabProfilingPage.jsx`).
- *   - Profiling, "blend with confidence bands": one archetype is stored, with
- *     no runner-up or blend, and the per-axis band is evidence coverage.
- *   - Scoring Engine, "Nine … with evidence provenance per score": the engine
- *     has `DIMENSIONS.length` weighted dimensions, and its run integrity is
- *     run provenance, which the page refuses to call evidence.
- *   - Capital, "warm-intro routing, SAFE generation": the Capital tool omits
- *     warm intros, and a SAFE is recorded terms until counsel's text is
- *     registered (D578).
+ * The Platform page, `/platform`: boards SITE-01, SITE-05 (390) and SITE-07
+ * (768) of the Public Site Platform canvas (D6980), built by #7010 (D7010).
+ * Two demonstrations come first, then the tools.
  */
-export const PLATFORM_LAYERS = [
-  { n: 'Layer 01', t: 'Founder intelligence', d: 'Who the founder is — the input to every match downstream.',
-    mods: [
-      { t: 'Profiling', d: 'Skills radar, values graph, archetype', to: '/spinout-lab/profiling' },
-      { t: 'Scoring Engine', d: `${numberWordCap(DIMENSIONS.length)} weighted dimensions`, to: '/spinout-lab/scoring' },
-      { t: 'Startups', d: 'Company record, founding team, and data-room completeness', to: '/spinout-lab/startup' },
-    ] },
-  { n: 'Layer 02', t: 'Evidence capture', d: 'Everything a founder learns becomes structured, reusable, and citable.',
-    mods: [
-      { t: 'Customer Discovery', d: 'Interview logs, pain severity, ICP fit, deck-eligible quotes', to: '/spinout-lab/discovery' },
-      { t: 'Market Intel', d: 'TAM/SAM/SOM with methodology and competitive positioning', to: '/spinout-lab/market' },
-      { t: 'Revenue', d: 'Stripe sync, document import, or manual entry with proof grading', to: '/spinout-lab/revenue' },
-    ] },
-  { n: 'Layer 03', t: 'Execution systems', d: 'The working surfaces where founders actually build, decide, and ship.',
-    mods: [
-      { t: 'Roadmap', d: 'MVP prioritisation by added value, effort, and cycle assignment', to: '/spinout-lab/roadmap' },
-      { t: 'Brand & Landing Pages', d: 'Audience-specific pages routing inbound leads to the right tool', to: '/spinout-lab/brand' },
-      { t: 'Pitch Deck Builder', d: `${numberWordCap(SLIDE_META.length)} slides generated from the founder’s own recorded data`, to: '/spinout-lab/pitch-deck' },
-    ] },
-  { n: 'Layer 04', t: 'Formation & capital', d: 'The irreversible decisions, with defaults, deadlines, and expert review attached.',
-    mods: [
-      { t: 'Incorporate', d: 'Entity recommendation with rationale, docs, filing tracker, EIN', to: '/spinout-lab/incorporate' },
-      { t: 'Cap Table', d: 'Founder stock, vesting, SAFEs, option pool, dilution simulator', to: '/spinout-lab/captable' },
-      { t: 'Capital', d: 'Investor pipeline, data room', to: '/spinout-lab/capital' },
-    ] },
-];
+export const PLATFORM_HERO = {
+  eyebrow: 'The platform · StudioOS',
+  title: 'See how an interview becomes a slide.',
+  copy: 'StudioOS keeps what you learn from customers and uses it in your pitch. Two examples first, then the full list of tools.',
+};
+
+/** "Creating an account is free" and the review are what `/register` says (`lib/registerCopy.js`). */
+export const PLATFORM_ACCOUNT_NOTE = 'Creating an account is free. Your membership is reviewed after you sign up.';
 
 /**
- * "The data model is the product." Each sentence and each flow is a link the
- * code makes. Dropped, because nothing in the code makes the link:
- *   - "Their cap table drives their 83(b) deadline" and the flow "Cap table
- *     stock issuance → 83(b) filing deadline": the deadline is computed from
- *     the transfer date the founder types on the 83(b) page
- *     (`routes/legal_83b.ts`); the cap table supplies the share count only.
- *   - "Their scoring dimensions select their advisor": the advisor match is
- *     domain overlap, values and skill complement (`routes/advisors.ts`).
- *   - "+ LP report" on the use-of-funds flow: no LP report reads it.
- *   - "Revenue proof grading → Scoring Engine traction dimension": the engine
- *     has no traction dimension and does not read the revenue ledger.
+ * Example one. The company, the person and the quote are invented. The link is
+ * real: the deck's Problem slide prints a discovery quote beside the founder's
+ * own problem statement, with the person's name or role under it
+ * (`services/decks/spinoutDeckData.ts`, `problem.quote` and `quoteAttr`).
  */
-export const COMPOUNDS_COPY = 'A founder’s discovery log becomes their problem slide. Their allocation model writes their use-of-funds. One entry, many consequences.';
+export const QUOTE_EXAMPLE = {
+  title: 'Example one: a customer quote',
+  note: 'Interview note · Interview 2',
+  context: 'Operations lead at a mid-sized logistics firm. Talked through how delivery notes reach the office.',
+  quote: 'We re-key every delivery note by hand.',
+  slide: { label: 'Problem', headline: 'Mid-sized logistics teams re-enter delivery notes by hand', source: 'Operations lead' },
+  limit: 'A made-up example. StudioOS does not check that a customer’s statement is true.',
+};
 
-export const DATA_FLOWS = [
-  { from: 'Customer Discovery interviews', to: 'Pitch deck problem slide' },
-  { from: 'Use of Funds allocation', to: 'Use-of-funds slide' },
-  { from: 'Profiling skill gaps', to: 'Advisor and co-founder matching' },
+/**
+ * Example two. The split is invented and adds up to 100. The link is real: the
+ * Ask slide draws the founder's own allocation under "Use of funds"
+ * (`services/decks/spinoutDeckData.ts`, `ask.funds`).
+ */
+export const FUNDS_EXAMPLE = {
+  title: 'Example two: a use-of-funds plan',
+  split: [{ k: 'Engineering', v: 50 }, { k: 'Sales', v: 30 }, { k: 'Operations', v: 20 }],
+  limit: 'The split is whatever the founder entered. StudioOS does not judge whether it is sensible.',
+};
+
+/**
+ * The tools, in the owner's four plain groups (D6980). Every tool runs today.
+ * `to` is the route it opens at, which `lib/siteModules.js` counts; the page
+ * never links it, because each of those routes is guarded and a visitor would
+ * land on a sign-in wall. `img` is `public/site/tool-<img>.webp`; a tool with
+ * no artwork draws an empty tile, as the canvas has it.
+ */
+export const PLATFORM_LAYERS = [
+  { t: 'About you and your team',
+    mods: [
+      { t: 'Profiling', d: 'Your skills, values and founder type.', to: '/spinout-lab/profiling', img: 'profiling' },
+      { t: 'Startup record', d: 'The company, its founding team and its data room.', to: '/spinout-lab/startup' },
+      { t: `Venture scoring · ${DIMENSIONS.length} dimensions`, d: 'Scores the venture on weighted dimensions.', to: '/spinout-lab/scoring', img: 'scoring' },
+    ] },
+  { t: 'What customers said',
+    mods: [
+      { t: 'Customer discovery', d: 'Interview notes and the quotes a pitch can use.', to: '/spinout-lab/discovery', img: 'discovery' },
+      { t: 'Market research', d: 'Market size with its method, and competitors.', to: '/spinout-lab/market', img: 'market' },
+      { t: 'Revenue', d: 'Revenue from Stripe, a document or entered by hand.', to: '/spinout-lab/revenue' },
+    ] },
+  { t: 'Running the company',
+    mods: [
+      { t: 'Roadmap', d: 'What to build first, by value and effort.', to: '/spinout-lab/roadmap' },
+      { t: 'Brand and landing pages', d: 'A page for each audience, sending leads to the right place.', to: '/spinout-lab/brand' },
+      { t: 'Pitch deck', d: 'Slides built from what you recorded.', to: '/spinout-lab/pitch-deck', img: 'pitch' },
+    ] },
+  { t: 'Formation and funding',
+    mods: [
+      { t: 'Incorporate', d: 'Which entity to form, the documents and the filing.', to: '/spinout-lab/incorporate', img: 'incorporate' },
+      { t: 'Cap table', d: 'Founder stock, vesting, SAFEs and the option pool.', to: '/spinout-lab/captable', img: 'captable' },
+      { t: 'Capital', d: 'Your investor pipeline and data room.', to: '/spinout-lab/capital', img: 'capital' },
+    ] },
 ];
 
 /* -------------------------------------------------------- ADMINISTRATORS -- */

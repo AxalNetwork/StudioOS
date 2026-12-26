@@ -46,9 +46,10 @@ import { sanitizeBinding } from '../services/decks/sources';
 import { saveGateRefusal } from '../services/decks/saveGates';
 import { brandLocksFor } from '../services/decks/brandLocks';
 import { themeForKeep, type KeptPart } from '../services/decks/templateTheme';
+import { TEMPLATE_METHOD } from '../services/decks/templates';
 import {
   AUDIENCES, BLOCK_KINDS, CHART_RANGES, LIBRARY_CHART_TYPES, TYPED_CHART_TYPES, GRID_COLS, GRID_ROWS, IMAGE_FITS, IMAGE_TAGS, LAYOUTS, MAX_BLOCKS, NOTES_MAX, OVERLAYS,
-  TEXT_STYLES, THEME_KINDS, VIDEO_RATIOS, contentHash, modelProblems, sanitizeModel, sanitizeTheme, assignCardUids, MODEL_VERSION, visibleCards,
+  TEXT_STYLES, THEME_KINDS, VIDEO_RATIOS, contentHash, modelProblems, sanitizeModel, sanitizeTheme, themeOriginOf, withoutOrigin, assignCardUids, MODEL_VERSION, visibleCards,
 } from '../services/decks/slideModel';
 import { checkVideoLink } from '../services/decks/videoLink';
 import { ensureDeckVersionColumns, ensureProposalOutlineColumns } from '../services/decks/deckVersionColumns';
@@ -530,6 +531,8 @@ export function rowToDeck(row: any, withSlides = true): any {
 export function publicDeckOf(row: any): any {
   const { audience, round, by, content_hash, ...deck } = rowToDeck(row);
   void audience; void round; void by; void content_hash;
+  // D8770-p5 (#8770): which template the theme came from is the venture's, as who saved it is.
+  deck.theme = withoutOrigin(deck.theme);
   // D1545 (#3788): a hidden card reaches no reader: not Present, the share page or the print page.
   deck.slides = visibleCards(deck.slides || []).map((s: any) => {
     // D1579 (#3826): a card's status and assignee are the venture's working state, never an outside reader's.
@@ -2140,12 +2143,17 @@ export async function ownedProposal(c: any, user: any, id: number): Promise<any 
  * D8770-p4 (#8770, Q4 = A) — the theme a kept proposal's version takes: the template's, when the proposal
  * came from a template (`theme_json`), with the venture's locked brand-kit parts kept from `baseTheme`;
  * else `baseTheme`, as D898 does. Used by Keep here and by `keep-slides` (deck_new.ts).
+ * D8770-p5 (Q5 = A): the kept theme says which template it came from. The name is the template's now, read by
+ * the uid in the proposal's `method_id`; a template that cannot be read leaves the theme with no origin.
  */
 export async function themeOnKeep(env: Env, row: any, baseTheme: any): Promise<{ theme: any; kept: KeptPart[]; applied: boolean }> {
   const templateTheme = themeOfRow(row);
   if (!templateTheme) return { theme: baseTheme ?? null, kept: [], applied: false };
   const { theme, kept } = themeForKeep(templateTheme, baseTheme, await brandLocksFor(env, Number(row.project_id)));
-  return { theme, kept, applied: true };
+  const uid = String(row.method_id || '').startsWith(TEMPLATE_METHOD) ? String(row.method_id).slice(TEMPLATE_METHOD.length) : null;
+  const template = uid ? await env.DB.prepare('SELECT name FROM deck_templates WHERE uid = ?').bind(uid).first<{ name: string }>().catch(() => null) : null;
+  const origin = template ? themeOriginOf({ template_uid: uid, name: template.name, kept_at: new Date().toISOString() }) : null;
+  return { theme: origin ? { ...withoutOrigin(theme), origin } : withoutOrigin(theme), kept, applied: true };
 }
 
 /**

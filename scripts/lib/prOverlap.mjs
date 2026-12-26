@@ -75,7 +75,13 @@ function pairText(p) {
 }
 const num = (v, unit) => Number.isFinite(v) ? `${v} ${unit}` : 'not measured';
 const names = xs => xs.map(escape).join(', ');
-/** One line per PR: the four evidence fields, never conflated and never 0 when unknown. */
+// The wait is given by its start, so an unchanged wait does not rewrite the sticky comment every hour.
+const REVIEW = {
+  reviewed: r => `first review after ${num(r.delayMinutes, 'min')}`,
+  waiting: r => `none yet, waiting since ${escape(r.since)}`,
+};
+const reviewText = r => REVIEW[r.status]?.(r) ?? `${escape(r.status)} (${escape(r.reason)})`;
+/** One line per PR: the evidence fields, never conflated and never 0 when unknown. */
 export function evidenceText(pr) {
   if (pr.stale) return `#${pr.number}: stale (head changed during the scan); not classified`;
   if (!pr.evidence) return `#${pr.number}: evidence not read`;
@@ -86,7 +92,7 @@ export function evidenceText(pr) {
     : c.status === 'unknown' ? `unknown (${escape(c.reason)})${c.failedAny?.length ? `; failed (required set unknown): ${names(c.failedAny)}` : ''}` : escape(c.status);
   const queue = q.status === 'measured' ? `max ${num(q.maxMinutes, 'min')} over ${q.jobs} jobs${q.stillQueued ? `, ${q.stillQueued} still queued (longest ${q.longestQueuedMinutes} min)` : ''}` : `not measured (${escape(q.reason)})`;
   const base = b.status === 'measured' ? `${b.behindBy} commits behind, merge base ${num(b.ageHours, 'h')} old` : `unknown (${escape(b.reason)})`;
-  return `#${pr.number}: merge vs base: ${escape(e.merge.status)}${e.merge.mergeableState !== 'unknown' ? ` (${escape(e.merge.mergeableState)})` : ''} · required checks: ${checks} · CI queue: ${queue} · base: ${base}`;
+  return `#${pr.number}: merge vs base: ${escape(e.merge.status)}${e.merge.mergeableState !== 'unknown' ? ` (${escape(e.merge.mergeableState)})` : ''} · required checks: ${checks} · CI queue: ${queue} · base: ${base} · review: ${reviewText(e.review)}`;
 }
 const notesText = notes => notes.length ? '\n\n' + notes.map(n => `- ${escape(n)}`).join('\n') : '';
 export function render(pr, overlaps, { partial = false } = {}) {
