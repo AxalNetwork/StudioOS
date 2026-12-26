@@ -84,13 +84,13 @@ function breaks(w: W, re: RegExp) {
   return () => hits;
 }
 
-test('a team agent: who it is, whom it acts for, its tools and the editors who can step in', async () => {
+test('a team agent: who it is, whom it acts for, its tools and the editors who can step in', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: Date.UTC(2026, 11, 26, 12, 30) });
   const w = world();
-  const before = Date.now();
   const r = await get(w, MAX, `/agents/${AG(1)}/identity`);
   assert.equal(r.status, 200, r.text);
   const { as_of, ...card } = r.body.card;
-  assert.ok(Date.parse(as_of) >= before && Date.parse(as_of) <= Date.now(), 'the time of this read');
+  assert.equal(as_of, '2026-12-26T12:30:00.000Z', 'the time of this read');
   assert.deepEqual(card, {
     who: { kind: 'team_agent', label: 'AI assistant', name: 'Vesta', uid: AG(1), role_key: 'cfo', outside: false },
     venture: { kind: 'company', id: 'co-1', name: 'Acme' },
