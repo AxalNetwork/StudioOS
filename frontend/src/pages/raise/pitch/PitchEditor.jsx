@@ -59,9 +59,10 @@ import { reflowCards } from './deckReflow';
 import { movedLine } from './structureModel';
 import { scriptOfTheme } from './deckLanguage';
 import { apply as applyOp, editKey, emptyHistory, findIn, historyCounts, perform, redo as redoStep, undo as undoStep } from './gridOps';
+import { draftCompare } from './compareModel';
 import { createAutosave, clockOf, idbStore, keyOf, restoreOffer } from './deckAutosave';
 import { discardDraft as discardDraftAdapter, draft as draftAdapter, saveCard as saveCardAdapter, saveDoc as saveDocAdapter } from './deckV2Adapter';
-import { ConflictView, FindReplaceSheet, RestoreBanner, StillCharged, SyncLine } from './EditingParts';
+import { ConflictView, FindReplaceSheet, ReadOnlyLine, RestoreBanner, StillCharged, SyncLine } from './EditingParts';
 import usePreflight from './usePreflight';
 import { isQualitative, markLabel } from './versionReviewModel';
 import { FindingStrip, PreflightGate, PreflightMeasure, PreflightPanel } from './PreflightPanel';
@@ -600,6 +601,7 @@ function Editor({ project, deck, model, kit, refresh, sources, charts, versions,
   useEffect(() => {
     if (readOnly || deckId == null) return undefined;
     const store = idbStore();
+    setSync(null); // #6058: the last version's save state is not this one's
     const a = createAutosave({ deckId, save: saveCardAdapter, saveDoc: saveDocAdapter, store, onChange: setSync });
     a.base(cardsOf(deck), { theme: deck.theme ?? null, audience: deck.audience ?? null });
     // Nothing is sent until the restore question, if any, is answered.
@@ -628,6 +630,8 @@ function Editor({ project, deck, model, kit, refresh, sources, charts, versions,
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [deckId, readOnly]);
   useEffect(() => { autosave.current?.edit(ed.doc); }, [ed.doc]);
+  // #6058 (PS-04): what the offer holds that the opened version does not, for the banner and its Compare.
+  const offered = useMemo(() => (offer ? draftCompare({ cards: base.cards, theme: base.theme, audience: base.audience }, offer.doc) : null), [offer, base]);
   const restore = () => {
     if (!offer) return;
     autosave.current?.revisions(offer.revs, offer.docRev);
@@ -693,8 +697,9 @@ function Editor({ project, deck, model, kit, refresh, sources, charts, versions,
 
   const syncPanel = (
     <>
-      {offer && !readOnly ? <RestoreBanner at={offer.at} busy={restoring} onRestore={restore} onDiscard={discardOffer} /> : null}
-      {!readOnly ? <SyncLine sync={sync} /> : null}
+      {readOnly ? <ReadOnlyLine /> : null}
+      {offer && !readOnly ? <RestoreBanner at={offer.at} from={offer.from} compare={offered} busy={restoring} onRestore={restore} onDiscard={discardOffer} /> : null}
+      {!readOnly ? <SyncLine sync={sync} onRetry={() => autosave.current?.retry()} /> : null}
       {pasteBanner}
       {pastedLine}
       {conflict && !readOnly ? (
