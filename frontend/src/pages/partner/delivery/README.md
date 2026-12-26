@@ -9,7 +9,9 @@ maps each address to its zone; the bucket root's board is
 | --- | --- |
 | `BoardZone.jsx` | `/delivery/board`, and `/delivery` itself since D4822: the action-first Board (Attention/All/Projects/Embedded), one empty state, the engagement Sheet, and the lifecycle from `EngagementLifecycle.jsx` (D395). |
 | `EngagementLifecycle.jsx` | An engagement's lifecycle and invoice ledger, drawn inside the board. |
-| `DeliverablesZone.jsx` | `/delivery/deliverables`. |
+| `DeliverablesPage.jsx` | D10654: what `/delivery/deliverables` mounts: the commercial record, then `DeliverablesZone.jsx`. |
+| `CommercialRecord.jsx` | D10654 (QV-07): signed pilot, delivered work, collected cash and repeat purchase, as four records per pilot. |
+| `DeliverablesZone.jsx` | The deliverables log on `/delivery/deliverables`. |
 | `CapacityZone.jsx` | `/delivery/capacity`: seats inside client systems, client and internal hours, the firm's own cap. |
 | `StatusReportsZone.jsx` | `/delivery/status-reports`. Its amber header primary "New report" (D1424) opens and focuses the Composer, where Ask fills Done and Next (D1329). The other four zones have no primary: their header ops are stated gaps (owner answer I). |
 | `statusReportDraft.js` | #4673 (D4673): a composed report belongs to the engagement and period it was composed for. `latestOnly` drops a response that lands after the selection moved, `draftFrom` keeps the identity asked for, and `saveRequest` saves into the draft's own engagement and period, which the Worker checks. |
