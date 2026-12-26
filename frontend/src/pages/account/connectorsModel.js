@@ -950,15 +950,19 @@ export function accountDisconnectNote(p, companies) {
   return `This removes ${p?.display_name || 'the tool'} from your account.${scope} ${disconnectNote(p)}`;
 }
 
+const plural = (n, one) => `${n} ${one}${n === 1 ? '' : 's'}`;
+const inBuildWords = (n) => andList([plural(n.issues, 'issue'), plural(n.pull_requests, 'pull request'), plural(n.releases, 'release'), plural(n.contributors, 'contributor')]);
+
 /**
  * D8774 part 3 (BLS07): Review, the second of Scope → Review → Result. It says
  * what stops, what stays and who acts, as label and value rows, before
  * anything is sent. `choice` is 'stop' (Stop using for {company}: the existing
  * `PUT /:uid/companies` without it) or 'account' (the existing `DELETE /:uid`).
- * Counts are not in the connections list, so what stays is named, never
+ * What stays is counted only from `inBuild` (D9927: what the venture's last
+ * sync recorded, with its time); without it the items are named, never
  * counted. `actor` is the signed-in name, or null.
  */
-export function disconnectReview(p, choice, { scope = null, companies = null, ventureName = null, actor = null } = {}) {
+export function disconnectReview(p, choice, { scope = null, companies = null, ventureName = null, actor = null, inBuild = null } = {}) {
   const tool = p?.display_name || 'The tool';
   const who = actor ? `You, ${actor}.` : 'You.';
   if (choice === 'stop') {
@@ -967,7 +971,7 @@ export function disconnectReview(p, choice, { scope = null, companies = null, ve
     const { repos } = repositoriesOf(p?.connection);
     const rows = [
       ['Stops', `New items from ${tool} for ${company}’s ventures${ventureName ? `, ${ventureName} among them` : ''}.`],
-      ['Stays', `Items already in Build. ${tool} on your account${others.length ? `, and its use for ${andList(others)}` : ''}.`],
+      ['Stays', `${inBuild ? `${inBuildWords(inBuild)} already in ${ventureName || 'this venture'}’s Build, as of the last sync (${inBuild.at}).` : 'Items already in Build.'} ${tool} on your account${others.length ? `, and its use for ${andList(others)}` : ''}.`],
     ];
     if (VENTURE_BOUND.has(p?.key) && repos.length) rows.push(['Repositories', `${andList(repos)} ${repos.length === 1 ? 'is' : 'are'} let go for ${ventureName || 'this venture'}.`]);
     rows.push(['Who', who]);
@@ -1011,6 +1015,24 @@ export function disconnectResult(p, choice, { scope = null, companies = null, ve
   return { title: `${tool} is disconnected from your account`, detail: `${when} Data already in StudioOS stays.` };
 }
 
+/** The viewer's own GitHub connection's binding to this venture, from that read. */
+function myBinding(tools) {
+  const systems = Array.isArray(tools?.code?.systems) ? tools.code.systems : [];
+  return systems.find((sys) => sys?.owner === 'You' && sys?.binding && typeof sys.binding === 'object')?.binding ?? null;
+}
+
+/**
+ * D9927 (#9927 item 1, BLS07 "Stays"): what the viewer's GitHub had in this
+ * venture's Build when it was last read, with that time. Null when the sync
+ * recorded none (one before D9927), or the read is pending or failed.
+ */
+export function rowInBuild(tools) {
+  const read = myBinding(tools)?.last_good_read;
+  const n = read?.in_build;
+  if (!n || typeof read.at !== 'string') return null;
+  return { issues: n.issues, pull_requests: n.pull_requests, releases: n.releases, contributors: n.contributors, at: `${read.at.slice(0, 16).replace('T', ' ')} UTC` };
+}
+
 /**
  * D8774 part 3 (BLS04, BLS05): the last successful read of this venture on
  * Connect a tool's GitHub row, from Operating systems' Code system for the
@@ -1018,10 +1040,8 @@ export function disconnectResult(p, choice, { scope = null, companies = null, ve
  * when the read holds no such system.
  */
 export function rowLastRead(tools, ventureName = null) {
-  const systems = Array.isArray(tools?.code?.systems) ? tools.code.systems : [];
-  const mine = systems.find((sys) => sys?.owner === 'You' && sys?.binding && typeof sys.binding === 'object');
-  if (!mine) return null;
-  const b = mine.binding;
+  const b = myBinding(tools);
+  if (!b) return null;
   const read = b.last_good_read && typeof b.last_good_read.at === 'string' ? b.last_good_read : null;
   const venture = ventureName || 'this venture';
   const text = read

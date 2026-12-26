@@ -38,6 +38,12 @@
   "GET /api/captable/register/:projectId/export.csv": {
     "kind": "target"
   },
+  "GET /api/captable/register/:projectId/export/download": {
+    "kind": "target"
+  },
+  "GET /api/captable/register/:projectId/export/preview": {
+    "kind": "target"
+  },
   "GET /api/captable/scenarios": {
     "kind": "filter"
   },

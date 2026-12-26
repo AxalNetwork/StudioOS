@@ -1,0 +1,19 @@
+### Customer opportunities (D10640, #10640; part of #10610)
+
+Canvas: `design/incoming/grow-customer-opportunities/`, boards COR-01 to COR-22. **Built: the founder's list (part 7) and an opportunity's detail (parts 8 and 9).**
+The founder flow opens over `/grow/customers` and the partner flow over `/pipeline/leads`, with no new address.
+**Part 1, Worker only:** `grow_opportunities.ts` at `/api/grow/opportunities` (`GET /`, `GET /:uid`, `POST /`,
+`PATCH /:uid`, `POST /import`), from `services/growOpportunities.ts`: the record, its next action and an import that
+merges a repeated row and sends nothing. **Part 2, Worker only:** `services/growOpportunityDelivery.ts` behind
+`POST /:uid/proposals`, `PATCH /:uid/proposals/:proposal`, `POST /:uid/deliverables` and
+`POST /:uid/deliverables/:deliverable/events`: proposal versions, deliverables, a disputed acceptance and its recovery.
+**Part 3, Worker only:** `services/growOpportunityCollection.ts` behind `POST /:uid/invoices`,
+`POST /:uid/invoices/:invoice/void`, `POST /:uid/invoices/:invoice/payments` and `POST /:uid/payments/:payment/refunds`.
+**Part 4, Worker only:** `services/growOpportunityRenewals.ts` behind `POST /:uid/renewals`.
+**Part 5, Worker only:** `services/growOpportunityAccess.ts` behind `POST /:uid/grants`, and applied to every read and write above.
+**Part 6, Worker only:** `services/growOpportunityReviews.ts` behind `POST /:uid/reviews`, which opens a Grow › Feedback item.
+**Part 7, the first page:** `/grow/customers` draws the list (COR-01, its phone cards COR-09 and the states COR-19) with Add and Import, in
+`pages/founder/GrowOpportunities.jsx`, over the older customer records, which stay below it.
+**Part 8, the detail:** `pages/founder/GrowOpportunityDetail.jsx` opens over the list with no new address (COR-02, and the dispute and recovery of COR-03).
+**Part 9, the rest of the detail:** `pages/founder/GrowOpportunityMoney.jsx` adds collection and refunds (COR-04), the renewal decision (COR-05), the product review a dispute or a loss opens, and who does what (COR-20).
+Left: the partner hand-off (COR-06 to COR-08).

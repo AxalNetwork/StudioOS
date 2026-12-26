@@ -65,8 +65,16 @@ const CAREFUL: readonly SupportAction[] = ['answer', 'qualify', 'ask_for_evidenc
 const squash = (s: string) => s.replace(/\s+/g, ' ').trim();
 const bare = (s: string) => squash(s.replace(/\s*\[\d[\d\s,;–-]*\]/g, '').replace(/\*\*|__/g, '').replace(/^[\s*#>•-]+/, ''));
 
-interface Statement { raw: string; text: string; cited: number[] }
-const statementsOf = (answer: string): Statement[] => sentencesOf(answer).map((s) => s.trim()).map((raw) => ({ raw, text: bare(raw), cited: citedNumbers(raw) }));
+/** `at`: where the statement starts in the answer. Another statement may hold the same words, so its text cannot find it. */
+interface Statement { raw: string; at: number; text: string; cited: number[] }
+function statementsOf(answer: string): Statement[] {
+  let from = 0;
+  return sentencesOf(answer).map((s) => s.trim()).map((raw) => {
+    const at = answer.indexOf(raw, from);
+    from = at + raw.length;
+    return { raw, at, text: bare(raw), cited: citedNumbers(raw) };
+  });
+}
 /** What is judged: a sentence with at least three words once its references are off. */
 const isClaim = (s: Statement) => (s.text.match(/[\p{L}\p{N}]+/gu) ?? []).length >= 3;
 
@@ -150,10 +158,12 @@ export async function checkClaimSupport(input: {
   const { question, passages, run } = input;
   const granted = passages.filter((p) => p.granted);
   const hidden = new Set(passages.filter((p) => !p.granted).map((p) => p.n));
-  let answer = input.answer;
-  const hide = (c: Statement) => { answer = answer.replace(c.raw, () => WITHHELD_STATEMENT); return withheld(); };
+  const out = new Set<number>();
+  const hide = (c: Statement) => { out.add(c.at); return withheld(); };
   const all = statementsOf(input.answer);
   const claims = all.filter(isClaim);
+  /** The answer less what was hidden, each statement taken out where it stands. */
+  const servedAnswer = () => all.filter((s) => out.has(s.at)).reduceRight((a, s) => a.slice(0, s.at) + WITHHELD_STATEMENT + a.slice(s.at + s.raw.length), input.answer);
 
   // The answer was written while every passage could be read. With one gone, a claim stays open only if it cites a
   // passage the reader still has and repeats nothing from the one they do not.
@@ -166,7 +176,7 @@ export async function checkClaimSupport(input: {
   const open = claims.flatMap((c, i) => (verdicts[i] ? [] : [{ ...c, i }]));
   const unchecked = () => {
     for (const c of open) if (c.cited.some((n) => hidden.has(n))) hide(c);
-    return { answer, claim_support: 'not_verified' as const };
+    return { answer: servedAnswer(), claim_support: 'not_verified' as const };
   };
   if (!claims.length || claims.length > MAX_CLAIMS) return unchecked();
 
@@ -192,7 +202,7 @@ export async function checkClaimSupport(input: {
   }
   const done = verdicts as ClaimVerdict[];
   const action = CAREFUL[Math.max(...done.map((v) => CAREFUL.indexOf(v.action)))];
-  return { answer, claim_support: { step: CLAIM_SUPPORT_STEP, action, claims: done, checked_by } };
+  return { answer: servedAnswer(), claim_support: { step: CLAIM_SUPPORT_STEP, action, claims: done, checked_by } };
 }
 
 /**

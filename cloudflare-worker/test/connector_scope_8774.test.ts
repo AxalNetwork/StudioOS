@@ -164,6 +164,21 @@ test('2. the Code system carries the binding and the last successful read of THI
   db.close();
 });
 
+test('2c. the last read carries what the venture held then, and nothing when a figure is missing or is not a count (#9927)', async () => {
+  const { db, env } = fixture();
+  github(db, { project_id: 101, repositories: ['acme/app'] });
+  const good = { issues: 14, pull_requests: 6, releases: 0, contributors: 3 };
+  const read = async (id = 1) => (await tools(env, 101, id)).code.systems[0].binding.last_good_read;
+  log(db, 1, 'sync', 'ok', { project_id: 101, in_build: good }, '2026-10-01 09:00:00');
+  assert.deepEqual((await read()).in_build, good);
+  let n = 1;
+  for (const bad of [undefined, 'x', { ...good, issues: undefined }, { ...good, releases: -1 }, { ...good, contributors: '3' }]) {
+    log(db, n += 1, 'sync', 'ok', { project_id: 101, in_build: bad }, '2026-10-02 09:00:00');
+    assert.equal('in_build' in (await read()), false, JSON.stringify(bad));
+  }
+  db.close();
+});
+
 test('2b. failing and no repository read as such on the Code system', async () => {
   const { db, env } = fixture();
   github(db, { project_id: 101, repositories: [] });

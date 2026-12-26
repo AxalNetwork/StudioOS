@@ -31,7 +31,7 @@ import { projectOwned } from '../services/decks/access';
 import { refuse } from '../util/refusal';
 import { newUid } from './_t13t14t15_helpers';
 import { getDeckRow, proposeFill, rowToDeck, sanitizeSlides, themeOfRow } from './decks';
-import { AUDIENCES } from '../services/decks/slideModel';
+import { AUDIENCES, withoutOrigin } from '../services/decks/slideModel';
 import {
   ATTESTATION, AUDIENCE_LABEL, CONTRACT, STAGES, STAGE_LABEL, STYLES, TEMPLATE_METHOD, coverOf, metaOf, pickTemplate, stripDeck, templateProblems, toSlides,
   type TemplateMeta,
@@ -171,7 +171,8 @@ deckTemplates.post('/:id{[0-9]+}/save-as-template', async (c) => {
   const name = typeof b?.name === 'string' ? b.name.trim() : '';
   if (!name || name.length > 40) return say(c, 400, 'invalid_name', 'Name the template in up to 40 characters.');
   const slides = stripDeck(rowToDeck(deck).slides ?? []);
-  const theme = themeOfRow(deck);
+  // D8770-p5 (#8770): a deck saved as a template is its own; it does not carry the template it started from.
+  const theme = withoutOrigin(themeOfRow(deck));
   const t = {
     contract: CONTRACT, uid: `tpl_user_${newUid().slice(0, 24)}`, name, description: null, stage: null, audience_tags: [], deck_audience: null,
     style: null, swatch: null, length: 'full', aspect: theme?.aspect ?? '16:9', card_count: slides.length, theme,

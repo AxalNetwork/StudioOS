@@ -41,10 +41,11 @@ test('each of the six outcomes is produced, and a run still moving is not classi
   const waiting = (status) => unrun(null, { status, completed_at: null });
   const cases = [
     ['published', null, shipped()],
-    ['superseded', 'too_far_behind_main', [admission(), unrun('skipped')], 'superseded'],
+    ['superseded', 'newer_commit_on_main', [admission(), unrun('skipped')], 'superseded'],
     ['superseded', 'older_than_production', [admission(), unrun('skipped')], 'stale'],
     ['admission_failed', 'admission_failure', [admission('failure'), unrun('skipped')]],
     ['admission_failed', 'admission_cancelled', [admission('cancelled'), unrun('skipped')]],
+    ['superseded', 'cancelled_before_admission', [admission('cancelled', { runner_id: 0, steps: [] }), unrun('skipped')]],
     ['verified_awaiting_execution', 'awaiting_approval', [admission(), waiting('waiting')]],
     ['verified_awaiting_execution', 'awaiting_runner', [admission(), waiting('queued')]],
     ['verified_then_cancelled', 'no_publisher_execution', [admission(), unrun('cancelled')]],
@@ -73,7 +74,7 @@ test('nothing is published unless the publish step concluded success', () => {
     assert.notEqual(record(jobs).outcome, 'published', String(conclusion));
   }
   const green = record([admission(), unrun('skipped')], { run: run({ conclusion: 'success' }), decision: 'superseded' });
-  assert.deepEqual([green.outcome, statuses(green).publication], ['superseded', 'not_applicable: too_far_behind_main'], 'a green run that skipped its deploy');
+  assert.deepEqual([green.outcome, statuses(green).publication], ['superseded', 'not_applicable: newer_commit_on_main'], 'a green run that skipped its deploy');
   assert.equal(record([admission(), deploy('failure', 'success'), ...follows()]).outcome, 'published', 'a later step failing does not undo the publish');
   assert.equal(statuses(record([admission(), deploy('failure', 'failure')])).publication, 'failed: publish_failed');
   assert.equal(statuses(record([admission(), deploy('cancelled', 'cancelled')])).publication, 'unavailable: publish_interrupted', 'the provider may have taken it');
@@ -182,7 +183,7 @@ test('the reader pages its listings, takes the decision and version from the log
   const skipped = { jobs: [admission(), unrun('skipped')], logs: { '/actions/jobs/2/logs': report('stale') } };
   assert.equal((await readRelease(reader(skipped))).reason, 'older_than_production');
   const given = reader(skipped);
-  assert.equal((await readRelease({ ...given, decision: 'superseded' })).reason, 'too_far_behind_main');
+  assert.equal((await readRelease({ ...given, decision: 'superseded' })).reason, 'newer_commit_on_main');
   assert.ok(!given.read.some((path) => path.endsWith('/logs')));
   assert.equal((await readRelease(reader({ ...skipped, fail: (path) => path.endsWith('/logs') }))).reason, 'decision_unreadable');
 
