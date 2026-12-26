@@ -19,8 +19,8 @@ export interface FundDistribution {
 }
 
 export const Distributions = {
-  async insertMany(env: Env, items: Array<Partial<FundDistribution>>) {
-    if (!items.length) return;
+  /** The guarded inserts, for a caller that commits them in its own batch (D10900). */
+  insertStatements(env: Env, items: Array<Partial<FundDistribution>>) {
     // One line per (event, fund, LP), safe under a redelivered job and a second
     // job for the same event. D9854 (#9854): this said "OR IGNORE relies on the
     // unique (event, fund, lp) index", but no such index exists (the baseline
@@ -28,7 +28,7 @@ export const Distributions = {
     // guard is the NOT EXISTS below, and the batch is one transaction. A UNIQUE
     // index would need production checked for duplicates first, because a
     // failed migration stops the deploy.
-    const stmts = items.map(d =>
+    return items.map(d =>
       env.DB.prepare(
         `INSERT INTO fund_distributions
           (fund_id, lp_id, amount_cents, distribution_type, source_liquidity_event_id, status, notes)
@@ -39,7 +39,6 @@ export const Distributions = {
       ).bind(d.fund_id, d.lp_id, d.amount_cents, d.distribution_type,
              d.source_liquidity_event_id ?? null, d.status ?? 'pending', d.notes ?? null)
     );
-    await env.DB.batch(stmts);
   },
   async listByFund(env: Env, fundId: number, limit = 100) {
     const r = await env.DB.prepare(
