@@ -5,7 +5,9 @@
  *
  * `overview(projectId)` → `{ entities, combined, revisions, pack, viewer, people, today }`.
  * `revision(projectId, uid)` → one saved revision exactly as saved: `{ revision, fingerprint, saved_at, view, stale, export }`.
- * `saveRevision(projectId, { entity, assumptions?, scenarios? })`: what is left out is carried from the latest revision.
+ * `saveRevision(projectId, { entity, assumptions?, scenarios?, expected_revision? })`: what is left out is carried from
+ * the latest revision. Sending assumptions or scenarios needs `expected_revision`, the number read (0 for none): a newer
+ * save answers 409 `revision_changed` and writes nothing.
  * `markRestricted`, `releaseRestricted`: Q3 A's dated reason. No page calls them yet: the canvas draws no screen for it.
  * `choose(projectId, eventId, { revision_uid, expected_seq })`: one revision per board pack.
  * `exportCsv(projectId, eventId, meetingOn)`: downloads the board export of the revision that pack uses.
