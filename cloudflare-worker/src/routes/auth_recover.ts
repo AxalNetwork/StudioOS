@@ -93,6 +93,8 @@ const RECOVERY_COOL_OFF_HOURS = 24;
 const STEP_UP_DEADLINE_DAYS = 7;
 const TICKET_TTL_HOURS = 48;
 const EMAIL_MAGIC_TTL_MIN = 15;
+/** The one status, per layer, in which a ticket holds a claim link nobody has used. */
+const CLAIMABLE_STATUS: Record<string, string> = { trusted_contact: 'awaiting_admin', admin_manual: 'awaiting_admin_cosign' };
 
 function nowIso(): string { return new Date().toISOString(); }
 function inHours(h: number): string { return new Date(Date.now() + h * 3600 * 1000).toISOString(); }
@@ -905,12 +907,34 @@ recover.post('/claim', async (c) => {
     await recoveryRefusal(c, 'claim', 'already_used', { userId: Number(row.user_id) });
     return c.json({ error: 'already_used' }, 400);
   }
+  // A claim link is live only while its ticket waits for the claim. A ticket
+  // that was denied (or closed any other way) keeps its token hash as
+  // evidence, so the status has to refuse it.
+  if (row.status !== CLAIMABLE_STATUS[String(row.layer)]) {
+    await recoveryRefusal(c, 'claim', 'invalid_or_used', { userId: Number(row.user_id) });
+    return c.json({ error: 'invalid_or_used' }, 400);
+  }
 
   const sql = getSQL(c.env);
   const users = await sql`SELECT * FROM users WHERE id = ${row.user_id}`;
   await sql.end();
   if (!users.length) { await recoveryRefusal(c, 'claim', 'account_not_found', { userId: Number(row.user_id) }); return c.json({ error: 'Account not found' }, 401); }
   const user = users[0];
+  if (!user.is_active) {
+    await recoveryRefusal(c, 'claim', 'inactive', { userId: Number(row.user_id) });
+    return c.json({ error: 'Your Axal account is inactive. Contact support.' }, 403);
+  }
+
+  // Spend the ticket in one statement, so a denial or a second claim that
+  // lands between the read above and here wins or loses outright.
+  const spent = await c.env.DB.prepare(
+    `UPDATE auth_recovery_tickets SET status = 'resolved', resolved_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP
+      WHERE id = ? AND status = ?`,
+  ).bind(ticketId, row.status).run();
+  if (!spent.meta?.changes) {
+    await recoveryRefusal(c, 'claim', 'invalid_or_used', { userId: Number(row.user_id) });
+    return c.json({ error: 'invalid_or_used' }, 400);
+  }
 
   await setCoolOffAndAssurance(c.env, user.id);
   await transitionTicket(c.env, ticketId, user,
