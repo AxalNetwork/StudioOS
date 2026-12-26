@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { ArrowLeft, Check, Loader2, Power } from 'lucide-react';
 import { api } from '../../lib/api';
 import { reportError } from '../../lib/log';
-import { SWITCH_TONE, operatorLine, setByLabel } from '../../lib/platformSwitches';
+import { SWITCH_TONE, operatorLine, setByLabel, switchProvider } from '../../lib/platformSwitches';
 import { Card, RailFrame, WorkerRail, Unrecorded, Unreadable } from '../../ui';
 
 /**
@@ -29,6 +29,10 @@ import { Card, RailFrame, WorkerRail, Unrecorded, Unreadable } from '../../ui';
  * session minted without TOTP is told what to do about it, and the step-up
  * prompt comes from lib/api.js on the 403.
  *
+ * CONNECTED PROVIDERS (D11104). One switch per provider a customer can connect,
+ * drawn by the same card: every provider that is not plainly on, and the one
+ * the reader picks. A provider has no deployment half, so none is drawn.
+ *
  * A FORM THE SERVER CAN ONLY REFUSE IS NOT DRAWN. When the operator store
  * cannot be read, this page cannot tell a throw from a release, and the write
  * would fail on the same store — so the switch says why there is no form
@@ -48,6 +52,7 @@ export function SwitchForm({ sw, action, propagationSeconds, reasonMin, onDone }
   const [error, setError] = useState(null);
   const throwing = action === 'throw';
   const deployHolds = sw.deploy === 'on';
+  const provider = switchProvider(sw);
 
   const submit = async (e) => {
     e.preventDefault();
@@ -79,15 +84,18 @@ export function SwitchForm({ sw, action, propagationSeconds, reasonMin, onDone }
         <input
           value={reason}
           onChange={(e) => setReason(e.target.value)}
-          placeholder={throwing ? 'e.g. Eadwyn is answering from a bad index — stopping it while we rebuild' : 'e.g. The index is rebuilt and checked'}
-          className="mt-1 w-full max-w-xl rounded-md border border-axal-hairline bg-white px-2.5 py-1.5 text-[12.5px] font-normal text-axal-ink dark:bg-gray-900"
+          placeholder={provider ? (throwing ? `e.g. ${provider} reported a breach this morning` : `e.g. ${provider} confirmed it is fixed`) : throwing ? 'e.g. Eadwyn is answering from a bad index — stopping it while we rebuild' : 'e.g. The index is rebuilt and checked'}
+          className="mt-1 block w-full max-w-xl rounded-md border border-axal-hairline bg-white px-2.5 py-1.5 text-[12.5px] font-normal text-axal-ink dark:bg-gray-900"
           data-testid="hq-switch-reason"
         />
       </label>
       <label className="flex items-start gap-2 text-[11.5px] text-axal-muted">
         <input type="checkbox" checked={ack} onChange={(e) => setAck(e.target.checked)} className="mt-0.5" />
         <span data-testid="hq-switch-ack">
-          {throwing
+          {provider ? (throwing
+            ? `I understand every customer's ${provider} connection on HQ's deployment stops within about a minute, that nobody can connect it, and that this is recorded with my name and this reason.`
+            : `I understand ${provider} works again for every customer on HQ's deployment within about a minute, and that this is recorded with my name and this reason.`)
+            : throwing
             ? deployHolds
               // The deployment already holds it off, so the throw changes
               // nothing a user sees today. What it does is outlast the
@@ -110,7 +118,7 @@ export function SwitchForm({ sw, action, propagationSeconds, reasonMin, onDone }
         {busy ? <Loader2 size={13} className="animate-spin" /> : <Power size={13} />}
         {throwing ? `Throw: ${sw.label}` : `Release: ${sw.label}`}
       </button>
-      <p className="text-[10.5px] text-axal-faint">
+      <p className="text-[10.5px] text-axal-muted">
         Needs a session signed in with your authenticator app and a code entered in the last few minutes.
         At least {reasonMin} characters of reason.
       </p>
@@ -130,7 +138,7 @@ export function SwitchCard({ sw, propagationSeconds, reasonMin, onDone }) {
       <div className="flex flex-wrap items-baseline justify-between gap-3" data-testid="hq-switch-card">
         <h2 className="text-[14.5px] font-extrabold tracking-tight">{sw.label}</h2>
         <span className="space-x-1.5">
-          <span className="font-mono text-[10px] text-axal-faint">{setByLabel(sw.set_by)}</span>
+          <span className="font-mono text-[10px] text-axal-muted">{switchProvider(sw) ? 'set by HQ' : setByLabel(sw.set_by)}</span>
           <span className={`rounded-full px-2 py-0.5 text-[10.5px] font-bold uppercase ${SWITCH_TONE[sw.state] || SWITCH_TONE.unreadable}`}>
             {sw.state}
           </span>
@@ -138,16 +146,16 @@ export function SwitchCard({ sw, propagationSeconds, reasonMin, onDone }) {
       </div>
       <p className="mt-1 text-[12.5px] leading-relaxed text-axal-muted">While on: {sw.effect}</p>
       <dl className="mt-3 grid gap-2 text-[12px] sm:grid-cols-2">
-        <div className="rounded-lg border border-axal-hairline bg-axal-ground px-3 py-2">
-          <dt className="text-[8.5px] font-extrabold uppercase tracking-[.09em] text-axal-faint">Deployment</dt>
+        {!switchProvider(sw) && <div className="rounded-lg border border-axal-hairline bg-axal-ground px-3 py-2">
+          <dt className="text-[8.5px] font-extrabold uppercase tracking-[.09em] text-axal-muted">Deployment</dt>
           <dd className="mt-0.5" data-testid="hq-switch-deploy">
             {sw.deploy === 'on'
               ? 'Holds it on. Only a deployment turns this half off.'
               : 'Does not hold it.'}
           </dd>
-        </div>
+        </div>}
         <div className="rounded-lg border border-axal-hairline bg-axal-ground px-3 py-2">
-          <dt className="text-[8.5px] font-extrabold uppercase tracking-[.09em] text-axal-faint">HQ</dt>
+          <dt className="text-[8.5px] font-extrabold uppercase tracking-[.09em] text-axal-muted">HQ</dt>
           <dd className="mt-0.5" data-testid="hq-switch-operator">
             {op && !op.available
               ? <Unrecorded reason={op.reason}>{line}</Unrecorded>
@@ -155,7 +163,7 @@ export function SwitchCard({ sw, propagationSeconds, reasonMin, onDone }) {
           </dd>
         </div>
       </dl>
-      {sw.reason && <p className="mt-2 text-[11.5px] leading-snug text-axal-faint">{sw.reason}</p>}
+      {sw.reason && <p className="mt-2 text-[11.5px] leading-snug text-axal-muted">{sw.reason}</p>}
       {op?.available && op.stale_reason && (
         <p className="mt-1 text-[11px] text-amber-700 dark:text-amber-300">{op.stale_reason}</p>
       )}
@@ -172,17 +180,57 @@ export function SwitchCard({ sw, propagationSeconds, reasonMin, onDone }) {
         : (
           <p className="mt-3 border-t border-axal-hairline pt-3 text-[12px] text-axal-muted" data-testid="hq-switch-no-form">
             No control is drawn: the stored half could not be read, so this page cannot tell whether a throw or a
-            release is the act on offer, and the write would meet the same store. The deployment can still switch
-            Eadwyn off.
+            release is the act on offer, and the write would meet the same store.{switchProvider(sw) ? '' : ' The deployment can still switch Eadwyn off.'}
           </p>
         )}
     </Card>
   );
 }
 
+/**
+ * The providers customers connect. Every one whose state is not `off` is drawn, so a paused provider cannot hide
+ * behind the picker; the rest are one choice away.
+ */
+export function ProviderSwitches({ providers, reach, picked, onPick, propagationSeconds, reasonMin, onDone }) {
+  const shown = providers.filter((sw) => sw.state !== 'off' || sw.key === picked);
+  const off = providers.filter((sw) => sw.state === 'on').length;
+  const unread = providers.filter((sw) => sw.state === 'unreadable').length;
+  return (
+    <section className="space-y-3" data-testid="hq-provider-switches">
+      <div>
+        <h2 className="text-[14.5px] font-extrabold tracking-tight">Connected providers</h2>
+        <p className="mt-1 max-w-2xl text-[12.5px] leading-relaxed text-axal-muted">
+          Turn one provider off for every customer, for example when it reports a breach. Connections are kept, and customers can still disconnect.
+        </p>
+        <p className="mt-1 text-[12.5px]" data-testid="hq-provider-count">
+          {off ? `${off} of ${providers.length} switched off.` : unread ? '' : `None of ${providers.length} is switched off.`}
+          {unread ? ` ${unread} could not be read.` : ''}
+        </p>
+      </div>
+      <label className="block text-[11px] font-semibold text-axal-muted">
+        Provider
+        <select
+          value={picked}
+          onChange={(e) => onPick(e.target.value)}
+          className="mt-1 block w-full max-w-xs rounded-md border border-axal-hairline bg-white px-2.5 py-1.5 text-[12.5px] font-normal text-axal-ink max-lg:min-h-[44px] dark:bg-gray-900 dark:text-gray-100"
+          data-testid="hq-provider-pick"
+        >
+          <option value="">Choose a provider</option>
+          {providers.map((sw) => <option key={sw.key} value={sw.key}>{switchProvider(sw)}{sw.state === 'on' ? ' (off)' : ''}</option>)}
+        </select>
+      </label>
+      {shown.map((sw) => (
+        <SwitchCard key={sw.key} sw={sw} propagationSeconds={propagationSeconds} reasonMin={reasonMin} onDone={onDone} />
+      ))}
+      {reach && <p className="text-[11.5px] leading-relaxed text-axal-muted" data-testid="hq-provider-reach">{reach}</p>}
+    </section>
+  );
+}
+
 export default function PlatformSwitchesPage() {
   const [data, setData] = useState(null);
   const [done, setDone] = useState(null);
+  const [picked, setPicked] = useState('');
   const load = useCallback(() => {
     setData(null);
     api.hqPlatformSwitches().then(setData, (e) => {
@@ -194,6 +242,7 @@ export default function PlatformSwitchesPage() {
 
   const ready = data && data !== UNAVAILABLE && data.available;
   const items = ready ? data.items || [] : [];
+  const providers = ready ? data.providers || [] : [];
 
   // One line per read that answered (D126), so the rail can run over what
   // this page actually holds and says so when it holds nothing.
@@ -202,6 +251,7 @@ export default function PlatformSwitchesPage() {
     ...items.map((sw) => (sw.operator?.available
       ? `${sw.label}: ${sw.state}, ${sw.operator.thrown ? 'thrown by HQ' : 'not thrown by HQ'}, deployment ${sw.deploy === 'on' ? 'holds it on' : 'does not hold it'}`
       : null)),
+    ...providers.filter((sw) => sw.state === 'on').map((sw) => `${switchProvider(sw)}: switched off for every customer`),
   ].filter(Boolean);
 
   const onDone = (res) => {
@@ -220,7 +270,7 @@ export default function PlatformSwitchesPage() {
       coverageNote={coverage.length ? undefined
         : (data === null ? 'Loading the switches…' : 'The switches could not be read, so there is nothing to read back.')}
       unavailable={[
-        ['Branch reach', 'A switch thrown here stops Eadwyn on HQ\'s deployment only; a branch reads its own database.'],
+        ['Branch reach', 'A switch thrown here reaches HQ\'s deployment only; a branch reads its own database.'],
         ['Switches set at deploy', 'Only a deployment changes them. They are listed read-only on Platform.'],
       ]}
       data-testid="hq-switches-rail"
@@ -266,10 +316,21 @@ export default function PlatformSwitchesPage() {
                 onDone={onDone}
               />
             ))}
-            <p className="text-[11.5px] leading-relaxed text-axal-faint" data-testid="hq-switches-reach">
+            <p className="text-[11.5px] leading-relaxed text-axal-muted" data-testid="hq-switches-reach">
               {data.reach} This deployment sees a change at once; every other instance within
               {' '}{data.propagation_seconds} seconds.
             </p>
+            {providers.length > 0 && (
+              <ProviderSwitches
+                providers={providers}
+                reach={data.providers_reach}
+                picked={picked}
+                onPick={setPicked}
+                propagationSeconds={data.propagation_seconds}
+                reasonMin={data.reason_min}
+                onDone={onDone}
+              />
+            )}
           </>
         )}
       </div>

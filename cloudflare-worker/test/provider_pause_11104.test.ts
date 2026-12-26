@@ -34,6 +34,7 @@ import {
 } from '../src/services/calendar.ts';
 import { exchangeSheetsCode, refreshSheetsAccessToken } from '../src/services/fundSheets.ts';
 import { exchangeCode, gmailAdapter, outlookAdapter } from '../src/services/mail/adapters/oauth.ts';
+import calendar, { buildGoogleOAuthStartResponse, buildMicrosoftOAuthStartResponse } from '../src/routes/calendar.ts';
 import '../src/services/channels/zoom.ts';
 import { migratedDatabase, removeMigratedDatabases } from './_storage_schema.ts';
 
@@ -120,6 +121,7 @@ function app() {
   a.route('/api/integrations/mercury/oauth', mercuryOauth);
   a.route('/api/integrations/mcp', connectorMcp);
   a.route('/api/integrations', integrations);
+  a.route('/api/calendar', calendar);
   a.route('/api/admin/platform', platform);
   a.onError((e: any, c) => c.json({ detail: e.message }, AUTH_ERROR_STATUSES[e.message] || 500));
   return a;
@@ -197,6 +199,24 @@ test('Google and Microsoft: no token is made while either is off, and Google\'s 
     const on = await world(); const off = await world(); throwIn(off, key);
     for (const [name, run] of calls(on.env)) assert.equal((await sent(() => quiet(run))).length > 0, true, `${key} ${name} calls out while on`);
     for (const [name, run] of calls(off.env)) assert.deepEqual(await sent(() => quiet(run)), [], `${key} ${name}`);
+  }
+});
+
+test('Google and Microsoft: the sign-in is refused before it leaves, and the status says Axal paused it', async () => {
+  for (const [path, key, start] of [
+    ['google', 'google_workspace', buildGoogleOAuthStartResponse], ['microsoft', 'microsoft_365', buildMicrosoftOAuthStartResponse],
+  ] as const) {
+    const on = await world();
+    assert.equal((await call(on, 'GET', `/api/calendar/${path}/status`)).body.paused_by_axal, false);
+    assert.notEqual((await start(on.env, MEMBER)).body?.error?.code, 'provider_paused');
+    const off = await world(); throwIn(off, key);
+    const status = await call(off, 'GET', `/api/calendar/${path}/status`);
+    assert.equal(status.status, 200);
+    assert.equal(status.body.paused_by_axal, true);
+    assert.match(status.body.paused_message, /^Axal has paused/);
+    const refused = await start(off.env, MEMBER);
+    assert.equal(refused.status, 503);
+    assert.equal(refused.body.error.code, 'provider_paused');
   }
 });
 

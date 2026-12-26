@@ -1464,6 +1464,12 @@ const COPIES_NOT_REMOVED = {
   message: 'Some copies could not be removed from your calendar, so nothing was disconnected. Try again, or disconnect and keep them.',
 };
 
+/** D11104: what a status says while HQ has the provider switched off. The connection itself is unchanged. */
+async function pausedFields(env: Env, provider: string, name: string) {
+  const paused = await providerPaused(env, provider);
+  return { paused_by_axal: paused, paused_message: paused ? pausedSentence(name) : null };
+}
+
 calendar.get('/google/status', safe('g_status', 'Could not load Google status', async (c) => {
   const user = await requireAuth(c);
   await ensureCalendarOAuthSchema(c.env);
@@ -1481,6 +1487,7 @@ calendar.get('/google/status', safe('g_status', 'Could not load Google status', 
     scope: row?.scope || null,
     meet_transcripts: meetTranscriptsState(c.env, row?.scope),
     ...await syncErrorFields(c.env, user.id, 'google', !!row),
+    ...await pausedFields(c.env, 'google_calendar', 'Google'),
   });
 }));
 
@@ -1643,6 +1650,8 @@ export async function buildGoogleOAuthStartResponse(
   stateMarker = '',
   workspaceFiles = false,
 ): Promise<{ status: 200 | 500 | 503; body: any }> {
+  // D11104: refused here, before the member is sent to Google.
+  if (await providerPaused(env, 'google_calendar')) return { status: 503, body: { error: { code: 'provider_paused', message: pausedSentence('Google') } } };
   const missing = preflightOAuthSecrets(env, 'google');
   if (missing.length > 0) {
     // D9192: not configured is 503 with our sentence; the setting names are
@@ -1690,6 +1699,7 @@ export async function buildMicrosoftOAuthStartResponse(
   userId: number,
   tag = '',
 ): Promise<{ status: 200 | 500 | 503; body: any }> {
+  if (await providerPaused(env, 'microsoft_365')) return { status: 503, body: { error: { code: 'provider_paused', message: pausedSentence('Microsoft 365') } } };
   const missing = preflightOAuthSecrets(env, 'microsoft');
   if (missing.length > 0) {
     // D9192: not configured is 503 with our sentence; the setting names are
@@ -2169,6 +2179,7 @@ calendar.get('/microsoft/status', safe('m_status', 'Could not load Microsoft sta
     last_synced_at: row?.last_synced_at || null,
     scope: row?.scope || null,
     ...await syncErrorFields(c.env, user.id, 'microsoft', !!row),
+    ...await pausedFields(c.env, 'microsoft_365', 'Microsoft 365'),
   });
 }));
 
